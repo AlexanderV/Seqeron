@@ -79,7 +79,43 @@ public static partial class MetagenomicsAnalyzer
         double ShannonDiversity,
         double SimpsonDiversity,
         int TotalReads,
-        int ClassifiedReads);
+        int ClassifiedReads)
+    {
+        /// <summary>Reads per class name / <see cref="ClassifiedReads"/>.</summary>
+        public IReadOnlyDictionary<string, double> ClassAbundance { get; init; } = new Dictionary<string, double>();
+
+        /// <summary>Reads per order name / <see cref="ClassifiedReads"/>.</summary>
+        public IReadOnlyDictionary<string, double> OrderAbundance { get; init; } = new Dictionary<string, double>();
+
+        /// <summary>Reads per family name / <see cref="ClassifiedReads"/>.</summary>
+        public IReadOnlyDictionary<string, double> FamilyAbundance { get; init; } = new Dictionary<string, double>();
+
+        /// <summary>
+        /// One entry per distinct taxon at each of the seven standard ranks, keyed by full lineage (and by
+        /// taxon id when the profile was built with a taxonomy), so homonymous taxa stay separate — unlike the
+        /// name-keyed maps, which sum same-named taxa of a rank. Ordered by rank (kingdom first), then by first
+        /// appearance.
+        /// </summary>
+        public IReadOnlyList<CladeAbundance> Clades { get; init; } = Array.Empty<CladeAbundance>();
+    }
+
+    /// <summary>
+    /// Clade-rooted abundance of one taxon (a Kraken report line / MetaPhlAn <c>clade_name</c> row).
+    /// </summary>
+    /// <param name="Rank"><c>kingdom</c>, <c>phylum</c>, <c>class</c>, <c>order</c>, <c>family</c>, <c>genus</c> or <c>species</c>.</param>
+    /// <param name="Name">Taxon name.</param>
+    /// <param name="Lineage">MetaPhlAn-style lineage <c>k__…|p__…|c__…|o__…|f__…|g__…|s__…</c> down to this taxon;
+    /// ranks absent from the lineage are omitted.</param>
+    /// <param name="TaxonId">NCBI-style taxon id when a taxonomy was supplied, otherwise null.</param>
+    /// <param name="ReadCount">Classified reads in the clade rooted at this taxon.</param>
+    /// <param name="Abundance"><paramref name="ReadCount"/> / <c>ClassifiedReads</c>.</param>
+    public readonly record struct CladeAbundance(
+        string Rank,
+        string Name,
+        string Lineage,
+        int? TaxonId,
+        int ReadCount,
+        double Abundance);
 
     /// <summary>
     /// Represents alpha diversity metrics.
@@ -370,31 +406,43 @@ public static partial class MetagenomicsAnalyzer
     /// <summary>
     /// Reads the seven standard ranks off the assigned taxon's lineage (root path), keyed by the
     /// lowercased rank label on each node, for compatibility with the downstream profile.
-    /// The <c>Kingdom</c> slot holds the top-level (Kraken report code "D") taxon: NCBI
-    /// <c>superkingdom</c> and its 2025 rename <c>domain</c> (kraken2 <c>src/reports.cc</c> maps both to
-    /// "D"); a <c>kingdom</c>-ranked node is used only when the lineage has no D-level node. The walk
-    /// is leaf→root and later (root-ward) writes win, so a D-level node always overrides a kingdom node.
     /// </summary>
-    private static Dictionary<string, string> ExtractRankLineage(int taxonId, TaxonomyTree taxonomy)
+    private static Dictionary<string, string> ExtractRankLineage(int taxonId, TaxonomyTree taxonomy) =>
+        ExtractRankNodes(taxonId, taxonomy).ToDictionary(kv => kv.Key, kv => kv.Value.Name);
+
+    /// <summary>
+    /// The nodes of the seven standard ranks on a taxon's root path. The <c>kingdom</c> slot holds the
+    /// top-level (Kraken report code "D") taxon: NCBI <c>superkingdom</c> and its 2025 rename <c>domain</c>
+    /// (kraken2 <c>src/reports.cc</c> maps both to "D"); a <c>kingdom</c>-ranked node is used only when the
+    /// lineage has no D-level node (the walk is leaf→root and root-ward writes win).
+    /// </summary>
+    private static Dictionary<string, TaxonNode> ExtractRankNodes(int taxonId, TaxonomyTree taxonomy)
     {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (int node in taxonomy.GetPathToRoot(taxonId))
+        var result = new Dictionary<string, TaxonNode>(StringComparer.Ordinal);
+        bool topLevelIsDomain = false;
+        foreach (int id in taxonomy.GetPathToRoot(taxonId))
         {
-            var n = taxonomy.GetNode(node);
-            string rank = (n.Rank ?? "").ToLowerInvariant();
+            var node = taxonomy.GetNode(id);
+            string rank = (node.Rank ?? "").ToLowerInvariant();
             switch (rank)
             {
-                case "kingdom":
                 case "domain":
                 case "superkingdom":
-                    result["kingdom"] = n.Name; break;
+                    result["kingdom"] = node;
+                    topLevelIsDomain = true;
+                    break;
+                case "kingdom":
+                    if (!topLevelIsDomain)
+                        result["kingdom"] = node;
+                    break;
                 case "phylum":
                 case "class":
                 case "order":
                 case "family":
                 case "genus":
                 case "species":
-                    result[rank] = n.Name; break;
+                    result[rank] = node;
+                    break;
             }
         }
         return result;
@@ -465,53 +513,137 @@ public static partial class MetagenomicsAnalyzer
     /// same helpers as <see cref="CalculateAlphaDiversity"/>; the helpers renormalise, so
     /// pᵢ = cᵢ / Σ<sub>species</sub> c. Values match scikit-bio <c>shannon</c> (natural log) and
     /// <c>dominance</c> on those counts.</para>
-    /// <para>Limitation: taxa are keyed by name within each rank, so homonymous taxa at the same rank
-    /// (e.g. the genus name <i>Bacillus</i>, used for both a bacterial and a stick-insect genus) are merged. The
-    /// class / order / family ranks carried by <see cref="TaxonomicClassification"/> are not profiled.</para>
+    /// <para>The name-keyed maps sum homonymous taxa of a rank (e.g. the genus name <i>Bacillus</i>, used for
+    /// both a bacterial and a stick-insect genus). <see cref="TaxonomicProfile.Clades"/> keeps them apart by
+    /// full lineage (MetaPhlAn <c>clade_name</c>), and the species diversity is computed over those distinct
+    /// clades. Use the overload taking a <see cref="TaxonomyTree"/> to key clades by taxon id, as Kraken /
+    /// Bracken reports do.</para>
     /// </remarks>
     public static TaxonomicProfile GenerateTaxonomicProfile(
-        IEnumerable<TaxonomicClassification> classifications)
+        IEnumerable<TaxonomicClassification> classifications) =>
+        BuildTaxonomicProfile(classifications, taxonomy: null);
+
+    /// <summary>
+    /// Generates a taxonomic profile with <see cref="TaxonomicProfile.Clades"/> keyed by taxon id: each
+    /// classified read counts towards every standard-rank ancestor of its <c>TaxonId</c> (the clade counts of
+    /// a Kraken report). All other fields are those of the overload without a taxonomy.
+    /// </summary>
+    /// <param name="classifications">Per-read classifications made against <paramref name="taxonomy"/>.</param>
+    /// <param name="taxonomy">Taxonomy containing every classified read's taxon id.</param>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="KeyNotFoundException">A classified read's taxon id is not in the taxonomy.</exception>
+    public static TaxonomicProfile GenerateTaxonomicProfile(
+        IEnumerable<TaxonomicClassification> classifications,
+        TaxonomyTree taxonomy)
     {
+        ArgumentNullException.ThrowIfNull(taxonomy);
+        return BuildTaxonomicProfile(classifications, taxonomy);
+    }
+
+    private static readonly (string Rank, char Prefix)[] ProfileRanks =
+    {
+        ("kingdom", 'k'), ("phylum", 'p'), ("class", 'c'), ("order", 'o'),
+        ("family", 'f'), ("genus", 'g'), ("species", 's'),
+    };
+
+    private static TaxonomicProfile BuildTaxonomicProfile(
+        IEnumerable<TaxonomicClassification> classifications,
+        TaxonomyTree? taxonomy)
+    {
+        ArgumentNullException.ThrowIfNull(classifications);
         var classList = classifications.ToList();
         int totalReads = classList.Count;
         var classified = classList.Where(c => c.Kingdom != "Unclassified" && !string.IsNullOrEmpty(c.Kingdom)).ToList();
         int classifiedReads = classified.Count;
 
-        var kingdomCounts = new Dictionary<string, int>();
-        var phylumCounts = new Dictionary<string, int>();
-        var genusCounts = new Dictionary<string, int>();
-        var speciesCounts = new Dictionary<string, int>();
-
-        foreach (var c in classified)
-        {
-            IncrementCount(kingdomCounts, c.Kingdom);
-            IncrementCount(phylumCounts, c.Phylum);
-            IncrementCount(genusCounts, c.Genus);
-            IncrementCount(speciesCounts, c.Species);
-        }
-
         double total = classifiedReads > 0 ? classifiedReads : 1;
 
-        var kingdomAbundance = kingdomCounts.ToDictionary(kv => kv.Key, kv => kv.Value / total);
-        var phylumAbundance = phylumCounts.Where(kv => !string.IsNullOrEmpty(kv.Key))
-            .ToDictionary(kv => kv.Key, kv => kv.Value / total);
-        var genusAbundance = genusCounts.Where(kv => !string.IsNullOrEmpty(kv.Key))
-            .ToDictionary(kv => kv.Key, kv => kv.Value / total);
-        var speciesAbundance = speciesCounts.Where(kv => !string.IsNullOrEmpty(kv.Key))
-            .ToDictionary(kv => kv.Key, kv => kv.Value / total);
+        var clades = CountClades(classified, taxonomy, total);
 
-        double shannon = CalculateShannonIndex(speciesAbundance.Values);
-        double simpson = CalculateSimpsonIndex(speciesAbundance.Values);
+        // Name-keyed relative abundances of one rank.
+        Dictionary<string, double> ByName(Func<TaxonomicClassification, string> name)
+        {
+            var counts = new Dictionary<string, int>();
+            foreach (var c in classified)
+                IncrementCount(counts, name(c));
+            return counts.ToDictionary(kv => kv.Key, kv => kv.Value / total);
+        }
+
+        // Diversity over distinct species taxa (homonyms are not merged).
+        var speciesValues = clades.Where(c => c.Rank == "species").Select(c => c.Abundance).ToList();
 
         return new TaxonomicProfile(
-            KingdomAbundance: kingdomAbundance,
-            PhylumAbundance: phylumAbundance,
-            GenusAbundance: genusAbundance,
-            SpeciesAbundance: speciesAbundance,
-            ShannonDiversity: shannon,
-            SimpsonDiversity: simpson,
+            KingdomAbundance: ByName(c => c.Kingdom),
+            PhylumAbundance: ByName(c => c.Phylum),
+            GenusAbundance: ByName(c => c.Genus),
+            SpeciesAbundance: ByName(c => c.Species),
+            ShannonDiversity: CalculateShannonIndex(speciesValues),
+            SimpsonDiversity: CalculateSimpsonIndex(speciesValues),
             TotalReads: totalReads,
-            ClassifiedReads: classifiedReads);
+            ClassifiedReads: classifiedReads)
+        {
+            ClassAbundance = ByName(c => c.Class),
+            OrderAbundance = ByName(c => c.Order),
+            FamilyAbundance = ByName(c => c.Family),
+            Clades = clades,
+        };
+    }
+
+    // Clade counts per rank, keyed by (lineage, taxon id).
+    private static List<CladeAbundance> CountClades(
+        List<TaxonomicClassification> classified, TaxonomyTree? taxonomy, double total)
+    {
+        var perRank = ProfileRanks
+            .Select(_ => (Order: new List<(string Lineage, int? TaxonId, string Name)>(),
+                          Counts: new Dictionary<(string Lineage, int? TaxonId), int>()))
+            .ToArray();
+
+        var lineage = new StringBuilder();
+        foreach (var c in classified)
+        {
+            var nodes = taxonomy is null ? null : ExtractRankNodes(c.TaxonId, taxonomy);
+            string[] names = { c.Kingdom, c.Phylum, c.Class, c.Order, c.Family, c.Genus, c.Species };
+            lineage.Clear();
+            for (int r = 0; r < ProfileRanks.Length; r++)
+            {
+                string name;
+                int? taxonId = null;
+                if (nodes is null)
+                {
+                    name = names[r];
+                }
+                else if (nodes.TryGetValue(ProfileRanks[r].Rank, out var node))
+                {
+                    name = node.Name;
+                    taxonId = node.Id;
+                }
+                else
+                {
+                    continue;
+                }
+                if (string.IsNullOrEmpty(name)) continue;
+
+                if (lineage.Length > 0) lineage.Append('|');
+                lineage.Append(ProfileRanks[r].Prefix).Append("__").Append(name);
+
+                var key = (lineage.ToString(), taxonId);
+                var (order, counts) = perRank[r];
+                if (!counts.TryGetValue(key, out int count))
+                    order.Add((key.Item1, taxonId, name));
+                counts[key] = count + 1;
+            }
+        }
+
+        var clades = new List<CladeAbundance>();
+        for (int r = 0; r < ProfileRanks.Length; r++)
+        {
+            foreach (var (path, taxonId, name) in perRank[r].Order)
+            {
+                int count = perRank[r].Counts[(path, taxonId)];
+                clades.Add(new CladeAbundance(ProfileRanks[r].Rank, name, path, taxonId, count, count / total));
+            }
+        }
+        return clades;
     }
 
     private static void IncrementCount(Dictionary<string, int> counts, string key)

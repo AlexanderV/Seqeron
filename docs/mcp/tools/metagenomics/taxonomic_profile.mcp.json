@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MetagenomicsAnalyzer.GenerateTaxonomicProfile",
-  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L420",
-  "description": "Aggregate per-read classifications into rank-wise abundances plus Shannon/Simpson diversity (computed at species level). Unclassified reads are excluded from the classified count and the abundance denominator.",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs",
+  "description": "Aggregate per-read classifications into abundances at the seven standard ranks, per-taxon clade counts (lineage / taxon id) plus Shannon/Simpson diversity (computed at species level). Unclassified reads are excluded from the classified count and the abundance denominator.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -27,6 +27,11 @@
           },
           "required": ["readId", "kingdom", "phylum", "genus", "species"]
         }
+      },
+      "taxonomy": {
+        "type": "array",
+        "description": "Optional taxonomy tree the reads were classified against; gives each clade its taxon id.",
+        "items": { "type": "object", "properties": { "id": { "type": "integer" }, "name": { "type": "string" }, "rank": { "type": "string" }, "parentId": { "type": "integer" } }, "required": ["id", "name", "rank", "parentId"] }
       }
     },
     "required": ["classifications"]
@@ -41,7 +46,11 @@
       "shannonDiversity": { "type": "number", "description": "Shannon index at species level." },
       "simpsonDiversity": { "type": "number", "description": "Simpson index at species level." },
       "totalReads": { "type": "integer" },
-      "classifiedReads": { "type": "integer" }
+      "classifiedReads": { "type": "integer" },
+      "classAbundance": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" }, "fraction": { "type": "number" } }, "required": ["name", "fraction"] } },
+      "orderAbundance": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" }, "fraction": { "type": "number" } }, "required": ["name", "fraction"] } },
+      "familyAbundance": { "type": "array", "items": { "type": "object", "properties": { "name": { "type": "string" }, "fraction": { "type": "number" } }, "required": ["name", "fraction"] } },
+      "clades": { "type": "array", "items": { "type": "object", "properties": { "rank": { "type": "string" }, "name": { "type": "string" }, "lineage": { "type": "string" }, "taxonId": { "type": ["integer", "null"] }, "readCount": { "type": "integer" }, "abundance": { "type": "number" } }, "required": ["rank", "name", "lineage", "readCount", "abundance"] } }
     },
     "required": ["kingdomAbundance", "phylumAbundance", "genusAbundance", "speciesAbundance", "shannonDiversity", "simpsonDiversity", "totalReads", "classifiedReads"]
   },

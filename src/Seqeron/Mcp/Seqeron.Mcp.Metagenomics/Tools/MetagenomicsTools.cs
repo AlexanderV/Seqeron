@@ -60,15 +60,19 @@ public class MetagenomicsTools
 
     /// <summary>
     /// Aggregate per-read classifications into a sample-level taxonomic profile
-    /// (per-rank abundances + Shannon / Simpson diversity at species level).
+    /// (per-rank abundances, per-taxon clade counts and Shannon / Simpson diversity at species level).
     /// </summary>
     [McpServerTool(Name = "taxonomic_profile", Title = "Metagenomics — Taxonomic Profile", ReadOnly = true)]
-    [Description("Aggregate per-read classifications into rank-wise abundances plus Shannon/Simpson diversity (computed at species level).")]
+    [Description("Aggregate per-read classifications into abundances at kingdom, phylum, class, order, family, genus and species level, per-taxon clade counts keyed by full lineage (MetaPhlAn-style, homonyms kept apart) plus Shannon/Simpson diversity (computed at species level). With taxonomy, clades are also keyed by taxon id, as in Kraken/Bracken reports.")]
     public static TaxonomicProfileResult TaxonomicProfile(
         [Description("Per-read classifications produced by classify_reads.")]
-        IReadOnlyList<MetagenomicsAnalyzer.TaxonomicClassification> classifications)
+        IReadOnlyList<MetagenomicsAnalyzer.TaxonomicClassification> classifications,
+        [Description("Optional taxonomy tree the reads were classified against; gives each clade its taxon id.")]
+        IReadOnlyList<TaxonNodeInput>? taxonomy = null)
     {
-        var profile = MetagenomicsAnalyzer.GenerateTaxonomicProfile(classifications);
+        var profile = taxonomy is null
+            ? MetagenomicsAnalyzer.GenerateTaxonomicProfile(classifications)
+            : MetagenomicsAnalyzer.GenerateTaxonomicProfile(classifications, ToTaxonomyTree(taxonomy));
         return new TaxonomicProfileResult(
             KingdomAbundance: ToAbundanceList(profile.KingdomAbundance),
             PhylumAbundance: ToAbundanceList(profile.PhylumAbundance),
@@ -77,7 +81,11 @@ public class MetagenomicsTools
             ShannonDiversity: profile.ShannonDiversity,
             SimpsonDiversity: profile.SimpsonDiversity,
             TotalReads: profile.TotalReads,
-            ClassifiedReads: profile.ClassifiedReads);
+            ClassifiedReads: profile.ClassifiedReads,
+            ClassAbundance: ToAbundanceList(profile.ClassAbundance),
+            OrderAbundance: ToAbundanceList(profile.OrderAbundance),
+            FamilyAbundance: ToAbundanceList(profile.FamilyAbundance),
+            Clades: profile.Clades);
     }
 
     /// <summary>

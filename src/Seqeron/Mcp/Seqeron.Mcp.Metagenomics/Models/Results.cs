@@ -70,7 +70,11 @@ public record TaxonomicProfileResult(
     double ShannonDiversity,
     double SimpsonDiversity,
     int TotalReads,
-    int ClassifiedReads);
+    int ClassifiedReads,
+    IReadOnlyList<AbundanceItem> ClassAbundance,
+    IReadOnlyList<AbundanceItem> OrderAbundance,
+    IReadOnlyList<AbundanceItem> FamilyAbundance,
+    IReadOnlyList<global::Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.CladeAbundance> Clades);
 
 /// <summary>Result of bin_contigs.</summary>
 public record BinContigsResult(
