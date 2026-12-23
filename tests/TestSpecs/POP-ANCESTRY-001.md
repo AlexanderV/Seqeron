@@ -210,3 +210,17 @@ In-scope cases: 15. ✅ count: 15. No ❌/⚠ remaining.
 ## 7. Open Questions / Decisions
 
 1. The pre-existing implementation used a per-population genotype-likelihood responsibility update, which is NOT ADMIXTURE Eq. 4 (it produces 0.941 instead of 0.8 after one iteration on M1). Decision: correct the implementation to Eq. 4 (Present-but-nonconforming → fixed).
+
+---
+
+## Supervised mode, cross-validation, penalized estimation (2026-12-23)
+
+File: `PopulationGeneticsAnalyzer_AncestrySupervisedCv_Tests.cs` (ADMIXTURE 1.3.0 reference values).
+
+| ID | Test | Status |
+|----|------|--------|
+| SV1 | `EstimateAncestrySupervised_MatchesAdmixture` (lambda 0, 5) | ✅ |
+| PN1 | `EstimateAncestry_Penalized_MatchesAdmixtureProjection` (lambda 0, 3) | ✅ |
+| CV1 | `CrossValidateAncestry_LeaveOneOut_IsTheMeanDevianceResidual` | ✅ |
+| CV2 | `CrossValidateAncestry_IsDeterministic_AndSupportsSupervisedMode` | ✅ |
+| V1 | `SupervisedCvAndPenalty_InvalidInput_Throws` | ✅ |

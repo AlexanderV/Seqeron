@@ -53,7 +53,7 @@ and a **square symmetric** matrix; sizes must match (errors 1001/1002).
   replicate vs the reference.
 - `bootstrap_support` gives per-branch resampling support (report the replicate count): `supportType` Felsenstein (proportion of
   replicates containing the branch; clades for UPGMA, bipartitions for NJ) or `TransferBootstrapExpectation` (Lemoine 2018,
-  more informative for deep branches); `blockSize=3` resamples whole codons; the RNG seed is fixed, so results repeat.
+  more informative for deep branches); `blockSize=3` resamples whole codons; `seed` (default 42) makes results repeat; `completeDeletion`/`gammaShape` (also on `build_phylogenetic_tree`) set the distance options; at most 10000 replicates.
   `transfer_bootstrap_support`(referenceTree, replicateTrees) gives TBE from replicate trees you generated elsewhere.
 - Newick round-trips: `to_newick`(tree) ⇄ `parse_newick`(newick). Newick strings end with `;`.
 

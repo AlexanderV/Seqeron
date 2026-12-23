@@ -69,6 +69,18 @@ Unsupervised: random start, five EM steps, then each iteration updates every ind
 
 Standard errors (ADMIXTURE `-B` [1][3]): moving-block bootstrap with blocks of h consecutive SNPs, h = ceil(10 Mb / mean within-chromosome marker spacing) (or given), ceil(J/h) blocks per replicate truncated to J SNPs; each replicate is re-estimated from the point estimate with 3 iterations; SE = sample standard deviation (B - 1), bias = mean - estimate.
 
+### 2.7 Supervised estimation (`--supervised`)
+
+Reference individuals have 100 % ancestry from one population: their rows of Q are constants and F is estimated from **all** individuals together with the Q of the unlabelled ones [2][3, §2.10]. `populationLabels` follows the `.pop` file: a label beginning with a letter or digit is a reference; null, blank, `-` or any other first character is unknown; K = number of distinct labels, ordered by first appearance (ADMIXTURE 1.3.0 `.Q` columns). As in ADMIXTURE's output a reference q is 1 − (K−1)·1e-5 / 1e-5. This differs from projection (`EstimateAncestry`), where F is given.
+
+### 2.8 Cross-validation (`--cv`)
+
+The non-missing genotypes are partitioned at random into v (default 5) roughly equally sized folds [2][3, §2.1]. For each fold its genotypes are masked as missing, Q and F are re-estimated from the full-data estimate with `iterations` (ADMIXTURE `-c`, default 3) iterations, each masked genotype is predicted by μ̂ = 2 Σ_k q̃_ik f̃_kj, and the reported error is the mean over all masked entries of the deviance residual d(n, μ̂) = n ln(n/μ̂) + (2−n) ln((2−n)/(2−μ̂)) (Eq. 3 of [2]). ADMIXTURE 1.3.0 assigns each genotype an independent random fold; here fold sizes differ by at most one. Its random stream is not reproduced, so errors agree statistically.
+
+### 2.9 Penalized estimation (`-l`, `-e`)
+
+Maximize L(Q,F) − λ Σ_ik ln(1 + q_ik/ε) / ln(1 + 1/ε) [2][3, §2.12], an approximate ℓ0 penalty that drives small coefficients to zero; ε ∈ (0,1) (default 0.1, the value ADMIXTURE 1.3.0 applies when `-e` is omitted). Each q update replaces the concave penalty by its tangent at the current q (reweighted ℓ1, the reference the paper cites for the penalty), solves the same quadratic programme and accepts only an increase of the penalized objective. The objective is not concave: the result is a local maximum. Block relaxation only (ADMIXTURE 1.3.0: "Penalized EM algorithm not implemented").
+
 ## 3. Contract
 
 ### 3.1 Inputs and Parameters
@@ -81,7 +93,7 @@ Standard errors (ADMIXTURE `-B` [1][3]): moving-block bootstrap with blocks of h
 | algorithm | AncestryAlgorithm | BlockRelaxation | `BlockRelaxation` or `FrappeEm` | defined enum value |
 | tolerance | double | 1e-4 | Stop when the log-likelihood gain is below this (Eq. 5; ADMIXTURE `-C`) | ≥ 0 |
 
-`EstimateAncestryUnsupervised(individuals, populations, UnsupervisedAncestryOptions?)`: K ≥ 2; options `Seed` (43), `Algorithm`, `SecantConditions` (3; 0 = none), `Tolerance` (1e-4), `MaxIterations` (1000), `Bootstrap` (null). `EstimateAncestryBootstrap(individuals, referencePops, AncestryBootstrapOptions?, maxIterations, tolerance)`: supervised estimates with standard errors. `AncestryBootstrapOptions`: `Replicates` (200, ≥ 2), `BlockSize` or `SnpPositions` (one required; h < J), `Iterations` (3), `Seed` (43).
+`EstimateAncestryUnsupervised(individuals, populations, UnsupervisedAncestryOptions?)`: K ≥ 1; options `Seed` (43), `Algorithm`, `SecantConditions` (3; 0 = none), `Tolerance` (1e-4), `MaxIterations` (1000), `Bootstrap` (null), `Lambda` (0), `Epsilon` (0.1). `EstimateAncestrySupervised(individuals, populationLabels, options?)` (§2.7). `CrossValidateAncestry(individuals, populations, folds = 5, options?, iterations = 3, populationLabels?)` (§2.8). `EstimateAncestry` and `EstimateAncestryBootstrap` take `lambda` (0) and `epsilon` (0.1) (§2.9). `EstimateAncestryBootstrap(individuals, referencePops, AncestryBootstrapOptions?, maxIterations, tolerance)`: supervised estimates with standard errors. `AncestryBootstrapOptions`: `Replicates` (200, ≥ 2), `BlockSize` or `SnpPositions` (one required; h < J), `Iterations` (3), `Seed` (43).
 
 ### 3.2 Output / Return Value
 
@@ -148,7 +160,9 @@ Genotypes are indexed parallel to the reference allele-frequency vectors. Empty 
 
 **Differences from the ADMIXTURE program:** supervised estimation has no quasi-Newton acceleration (with F fixed each individual is one concave problem) and no clamping of q or f. The random start and bootstrap generator are not ADMIXTURE's, so a given seed does not reproduce its draws.
 
-**Not implemented:** cross-validation for choosing K (`--cv`), penalized estimation (`-l`, `-e`), and ADMIXTURE's `--supervised` mode (training individuals inside the data set).
+**Also implemented:** `--supervised` (§2.7), `--cv` (§2.8), `-l`/`-e` (§2.9).
+
+**Not implemented:** ADMIXTURE's `--haploid` option (§2.13 of [3]; hemizygous genotypes treated as single draws).
 
 ### 5.4 Deviations and Assumptions
 
