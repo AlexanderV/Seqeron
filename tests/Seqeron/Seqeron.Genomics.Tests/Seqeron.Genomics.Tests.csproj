@@ -554,6 +554,7 @@
 
     <!-- DATA-RESOURCES-001: checksum-format and RFC 9110 range oracle tables
          (tools/review/oracles/B29/data_resources_oracle.py). -->
+    <EmbeddedResource Include="TestData\RnaStructure\*.gz" />
     <EmbeddedResource Include="TestData\Resources\data_resources_checksum_formats.jsonl.gz" />
     <EmbeddedResource Include="TestData\Resources\data_resources_http_range_tables.jsonl.gz" />
     <!-- NEO-TCR-001 (B31): IEDB Class I Immunogenicity tool 3.0 output (tools/review/oracles/B31/neo_tcr_oracle.py). -->

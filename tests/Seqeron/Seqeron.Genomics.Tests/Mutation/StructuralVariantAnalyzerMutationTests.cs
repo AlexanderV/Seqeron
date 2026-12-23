@@ -310,9 +310,10 @@ public class StructuralVariantAnalyzerMutationTests
         Assert.That(ann.AffectedGenes, Is.EquivalentTo(new[] { "g1" }));      // g2 excluded (kills overlap boundary)
         Assert.That(ann.AffectedExons, Is.EquivalentTo(new[] { "g1:exon2" })); // 1-based index (kills i+1 → i-1)
         Assert.That(ann.FunctionalImpact, Is.EqualTo("HIGH"));                 // deletion hitting exon
-        // 150-160 also removes the two intronic bases before exon2 (153-154), the splice acceptor.
-        Assert.That(ann.Consequences, Has.Member(ConsequenceType.SpliceAcceptorVariant)
-            .And.Member(ConsequenceType.FeatureTruncation));
+        // 150-160 also removes the two intronic bases before exon2; VEP applies its splice predicates to sequence
+        // variants only (Constants.pm variant_feature_class VariationFeature), so no splice term appears.
+        Assert.That(ann.Consequences, Has.Member(ConsequenceType.FeatureTruncation)
+            .And.No.Member(ConsequenceType.SpliceAcceptorVariant));
         Assert.That(ann.IsPathogenic, Is.False);                              // not assessed from overlap
     }
 
@@ -337,11 +338,13 @@ public class StructuralVariantAnalyzerMutationTests
     [TestCase(100, 500, SVType.Duplication, "HIGH", ConsequenceType.TranscriptAmplification)]
     [TestCase(215, 225, SVType.Duplication, "HIGH", ConsequenceType.FeatureElongation)]
     [TestCase(215, 225, SVType.Insertion, "HIGH", ConsequenceType.FeatureElongation)]
-    [TestCase(215, 225, SVType.Inversion, "MODIFIER", ConsequenceType.CodingSequenceVariant)]
+    [TestCase(215, 225, SVType.Inversion, "MODIFIER", ConsequenceType.NonCodingTranscriptExonVariant)]
     [TestCase(250, 260, SVType.Deletion, "MODIFIER", ConsequenceType.IntronVariant)]
-    [TestCase(231, 232, SVType.Deletion, "HIGH", ConsequenceType.SpliceDonorVariant)]
-    [TestCase(298, 299, SVType.Deletion, "HIGH", ConsequenceType.SpliceAcceptorVariant)]
-    [TestCase(900, 999, SVType.Deletion, "MODIFIER", ConsequenceType.IntergenicVariant)]
+    [TestCase(231, 232, SVType.Deletion, "MODIFIER", ConsequenceType.NonCodingTranscriptVariant)]
+    [TestCase(298, 299, SVType.Deletion, "MODIFIER", ConsequenceType.NonCodingTranscriptVariant)]
+    [TestCase(900, 999, SVType.Deletion, "MODIFIER", ConsequenceType.DownstreamGeneVariant)]
+    [TestCase(150, 160, SVType.Deletion, "MODIFIER", ConsequenceType.UpstreamGeneVariant)]
+    [TestCase(9000, 9100, SVType.Deletion, "MODIFIER", ConsequenceType.IntergenicVariant)]
     public void AnnotateSVs_AppliesVepConsequencePredicates(
         int start, int end, SVType type, string impact, ConsequenceType mostSevere)
     {

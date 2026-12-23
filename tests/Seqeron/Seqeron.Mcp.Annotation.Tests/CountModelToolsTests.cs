@@ -128,6 +128,21 @@ public class CountModelToolsTests
         Assert.That(result.Results[10].Log2FoldChange, Is.EqualTo(2).Within(0.6), "four times 250 of 290");
     }
 
+    [TestCase("greaterAbs", FoldChangeAlternative.GreaterAbsolute)]
+    [TestCase("lessAbs", FoldChangeAlternative.LessAbsolute)]
+    [TestCase("greater", FoldChangeAlternative.Greater)]
+    [TestCase("less", FoldChangeAlternative.Less)]
+    public void CountModelWaldTest_AgainstAThreshold_InvokesSuccessfully(string name, FoldChangeAlternative alternative)
+    {
+        var model = Model();
+        var expected = model.WaldTest(model.Design.Contrast("condition", "b", "a"), 0.1, 0.8, alternative: alternative);
+        var result = AnnotationTools.CountModelWaldTest(Genes, Design, new("condition", "b", "a"), 0.1, 0.8, alternative: name);
+        Assert.That(result.Results.Select(r => (r.PValue, r.AdjustedPValue, r.IsSignificant)),
+            Is.EqualTo(expected.Select(r => (r.PValue, r.AdjustedPValue, r.IsSignificant))));
+        Assert.Throws<ArgumentException>(
+            () => AnnotationTools.CountModelWaldTest(Genes, Design, new("condition", "b", "a"), alternative: "two-sided"));
+    }
+
     [Test]
     public void CountModelWaldTest_EquivalentDesignsAndContrasts_GiveTheSameResult()
     {

@@ -201,9 +201,9 @@
 | methylation_from_bisulfite_reads | Annotation | EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L535 | 0/0 | – | – | Build-Ready |
 | calculate_size_factors | Annotation | TranscriptomeAnalyzer.CalculateSizeFactors | Annotation/TranscriptomeAnalyzer.Normalization.cs#L20 | 2/2 | ✓ | ✓ | Ready |
 | calculate_tmm_factors | Annotation | TranscriptomeAnalyzer.CalculateTmmFactors | Annotation/TranscriptomeAnalyzer.Normalization.cs#L63 | 2/2 | ✓ | ✓ | Ready |
-| count_model_wald_test | Annotation | TranscriptomeAnalyzer.CountModel.WaldTest | Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L307 | 2/2 | ✓ | ✓ | Ready |
-| count_model_likelihood_ratio_test | Annotation | TranscriptomeAnalyzer.CountModel.LikelihoodRatioTest | Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L352 | 2/2 | ✓ | ✓ | Ready |
-| count_model_shrink_fold_changes | Annotation | TranscriptomeAnalyzer.CountModel.ShrinkFoldChanges | Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L390 | 2/2 | ✓ | ✓ | Ready |
+| count_model_wald_test | Annotation | TranscriptomeAnalyzer.CountModel.WaldTest | Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L348 | 2/2 | ✓ | ✓ | Ready |
+| count_model_likelihood_ratio_test | Annotation | TranscriptomeAnalyzer.CountModel.LikelihoodRatioTest | Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L410 | 2/2 | ✓ | ✓ | Ready |
+| count_model_shrink_fold_changes | Annotation | TranscriptomeAnalyzer.CountModel.ShrinkFoldChanges | Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L448 | 2/2 | ✓ | ✓ | Ready |
 | gene_set_enrichment_analysis | Annotation | TranscriptomeAnalyzer.PerformGeneSetEnrichmentAnalysis | Annotation/TranscriptomeAnalyzer.cs#L821 | 2/2 | ✓ | ✓ | Ready |
 | find_alternative_splicing_events | Annotation | TranscriptomeAnalyzer.FindAlternativeSplicingEvents | Annotation/TranscriptomeAnalyzer.SplicingEvents.cs#L101 | 2/2 | ✓ | ✓ | Ready |
 | calculate_event_psi | Annotation | TranscriptomeAnalyzer.CalculateEventPSI | Annotation/TranscriptomeAnalyzer.SplicingEvents.cs#L150 | 2/2 | ✓ | ✓ | Ready |

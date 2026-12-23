@@ -31,6 +31,7 @@ Windows (start, length) with start = 0, step, 2·step, … and minWindow ≤ len
 | `minLoopSize` | integer | No | Minimum hairpin loop size (default 3; smaller clamped) |
 | `temperature` | number | No | Kelvin, default 310.15 |
 | `maxWindows` | integer | No | Maximum windows returned (>= 1, default 1000) |
+| `model` | string | No | Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set). |
 
 ## Output Schema
 
@@ -49,6 +50,7 @@ Windows (start, length) with start = 0, step, 2·step, … and minWindow ≤ len
 | 1002 | maxWindows ('{value}') must be greater than or equal to '1'. | maxWindows < 1 |
 | 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
 | 1001 | The input is too long for this quadratic-memory computation: a {rows} × {width} table exceeds the largest array ({max} elements). | sequence longer than 46340 nt and maxWindow above 23170 |
+| 1002 | Unknown energy model '{model}'; expected turner2004 or turner1999. | `model` is neither value |
 
 ## Examples
 

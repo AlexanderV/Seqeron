@@ -14,12 +14,14 @@ Annotate structural variants with overlapping genes/exons and a coarse functiona
 
 ## Description
 
-For each structural variant (both breakends of a translocation), finds the genes and exons (`GENE:exonN`,
-1-based) it overlaps and assigns Ensembl VEP structural-variant consequence terms; `functionalImpact` is the
-IMPACT of the most severe term, `HIGH` (transcript_ablation / amplification, feature_truncation / elongation,
-splice donor / acceptor) or `MODIFIER` (coding_sequence_variant, intron_variant, intergenic_variant). Genes are
-taken as single transcripts and, having no strand, as forward-strand for donor/acceptor naming.
-`isPathogenic` is always `false` and `populationFrequency` 0: neither is assessed.
+For each structural variant (both breakends of a translocation), evaluates every gene model as one transcript
+with the Ensembl VEP (release 115) structural-variant predicates and reports the overlapped genes and exons
+(`GENE:exonN`, numbered in transcript order): transcript_ablation / amplification, feature_truncation /
+elongation, frameshift, inframe_deletion, start_lost, stop_lost, coding_sequence, 5' / 3' UTR,
+non_coding_transcript_exon, intron, polypyrimidine tract, upstream / downstream (5 kb) and intergenic terms.
+VEP does not report splice donor / acceptor terms for structural variants. The variant's `start..end` is the
+affected interval (VCF symbolic records: POS + 1 to END). `functionalImpact` is the IMPACT of the most severe
+term. `isPathogenic` is always `false` and `populationFrequency` 0: neither is assessed.
 
 ## Core Documentation Reference
 
@@ -30,7 +32,7 @@ taken as single transcripts and, having no strand, as forward-strand for donor/a
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `variants` | array | Yes | Structural variants `{ id, chromosome, start, end, type, length, quality, supportingReads, insertedSequence? }` |
-| `genes` | array | Yes | Gene models `{ geneId, chromosome, start, end, exons[] }` |
+| `genes` | array | Yes | Gene models `{ geneId, chromosome, start, end, exons[], strand? (+), cdsStart?, cdsEnd?, cdsPhase?, cdsStartNotFound?, cdsEndNotFound? }`; without CDS bounds the gene is non-coding |
 
 ## Output Schema
 

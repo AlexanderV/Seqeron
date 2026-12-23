@@ -14,7 +14,7 @@ untestable events left out of the correction) and from PyDESeq2 are in the docum
 
 ## Programs that were only run
 
-DESeq2 1.42.0 (LGPL), limma 3.58.1, edgeR 4.0.16, locfit 1.5-9.8 and R 4.3.3 (GPL) served as references for the output; their source was not
+DESeq2 1.42.0 (LGPL), limma 3.58.1, edgeR 4.0.16, locfit 1.5-9.8, apeglm 1.24.0 and R 4.3.3 (GPL) served as references for the output; their source was not
 read or copied. rMATS (academic and non-profit use only) was neither read nor run: `TestDifferentialSplicingByLikelihoodRatio` follows the
 article of Shen S et al. (2014), PNAS 111:E5593.
 
