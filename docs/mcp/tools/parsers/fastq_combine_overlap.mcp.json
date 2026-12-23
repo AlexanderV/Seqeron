@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fastq_combine_overlap",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "QualityScoreAnalyzer.CombineOverlap",
+  "docRef": "Seqeron.Genomics.IO/QualityScoreAnalyzer.cs#L1058",
+  "description": "Combine two aligned, equally long overlap segments of a read pair (read 2 already reverse-complemented) into consensus bases and qualities with the FLASH rule.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence1": {
+        "type": "string",
+        "description": "Overlap of read 1",
+        "minLength": 1
+      },
+      "quality1": {
+        "type": "string",
+        "description": "Qualities of sequence1"
+      },
+      "sequence2": {
+        "type": "string",
+        "description": "Overlap of read 2 in read-1 orientation"
+      },
+      "quality2": {
+        "type": "string",
+        "description": "Qualities of sequence2"
+      },
+      "encoding": {
+        "type": "string",
+        "description": "Quality encoding",
+        "enum": [
+          "phred33",
+          "phred64",
+          "solexa",
+          "auto"
+        ],
+        "default": "phred33"
+      }
+    },
+    "required": [
+      "sequence1",
+      "quality1",
+      "sequence2",
+      "quality2"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Combined bases"
+      },
+      "quality": {
+        "type": "string",
+        "description": "Combined quality string"
+      },
+      "length": {
+        "type": "integer",
+        "description": "Overlap length"
+      }
+    },
+    "required": [
+      "sequence",
+      "quality",
+      "length"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "Strings differ in length"
+    },
+    {
+      "code": 1003,
+      "message": "Quality character outside the encoding range"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Mismatch column",
+      "input": {
+        "sequence1": "AC",
+        "quality1": "5I",
+        "sequence2": "AG",
+        "quality2": "I5"
+      },
+      "output": {
+        "sequence": "AC",
+        "quality": "I5",
+        "length": 2
+      }
+    }
+  ]
+}

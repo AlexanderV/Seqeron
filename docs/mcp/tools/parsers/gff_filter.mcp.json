@@ -68,7 +68,9 @@
         "strand": { "type": "string" },
         "phase": { "type": ["integer", "null"] },
         "attributes": { "type": "object", "additionalProperties": { "type": "string" } },
-        "geneName": { "type": ["string", "null"] }
+        "geneName": { "type": ["string", "null"] },
+        "target": { "type": ["object", "null"], "description": "Parsed Target: targetId, start, end, strand" },
+        "gap": { "type": ["array", "null"], "description": "Parsed Gap operations: code, length" }
       }
     }
   },

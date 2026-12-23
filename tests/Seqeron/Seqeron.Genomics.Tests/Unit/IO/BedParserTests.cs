@@ -844,11 +844,11 @@ chr1	100	200";
         var record = records[0];
 
         // Feature length
-        int featureLength = record.ChromEnd - record.ChromStart; // 4000
+        long featureLength = record.ChromEnd - record.ChromStart; // 4000
 
         // Last block: starts at 3700 (relative), size 300
-        int lastBlockStart = record.BlockStarts![record.BlockCount!.Value - 1];
-        int lastBlockSize = record.BlockSizes![record.BlockCount!.Value - 1];
+        long lastBlockStart = record.BlockStarts![record.BlockCount!.Value - 1];
+        long lastBlockSize = record.BlockSizes![record.BlockCount!.Value - 1];
 
         Assert.That(lastBlockStart + lastBlockSize, Is.EqualTo(featureLength),
             "Final blockStart + final blockSize must equal feature length");

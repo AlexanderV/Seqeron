@@ -148,3 +148,7 @@ For GFF3 input (`format` `gff3`, or `auto` without a GTF/GFF2 version directive)
 ## Behaviour note (B20)
 
 `auto` reads header-less GTF / GFF2 (dialect from column 9; before, GTF returned no records). An explicit `format` is not overridden by `##gff-version`. GTF / GFF2: quoted values may contain `;`/`#`, trailing `#` comments are dropped, repeated tags are joined with ',' and lines with start < 1, start > end, or a bad score, strand or frame are skipped.
+
+## Target and Gap (B20)
+
+Each record also has `target` (`targetId`, `start`, `end`, `strand`; from the GFF3 `Target` attribute) and `gap` (list of `code` `M I D F R` and `length`; from `Gap`). Both are null when the attribute is absent or malformed; the raw text stays in `attributes`.
