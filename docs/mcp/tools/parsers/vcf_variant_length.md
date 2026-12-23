@@ -14,11 +14,11 @@ Get the length difference of a variant.
 
 ## Description
 
-Calculates the absolute length difference between reference and alternate alleles. For SNPs this returns 0. For indels, it returns the size of the insertion or deletion.
+Calculates the absolute length difference between reference and alternate alleles. For SNPs this returns 0. For indels, it returns the size of the insertion or deletion. Symbolic alleles given without INFO (SVLEN/END), `*` and `.` return 0.
 
 ## Core Documentation Reference
 
-- Source: [VcfParser.cs#L421](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L421)
+- Source: [VcfParser.cs#L506](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L506)
 
 ## Input Schema
 

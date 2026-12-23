@@ -584,7 +584,7 @@ public class ParsersTools
     [Description("Filter VCF variants by type, quality, chromosome, or PASS status.")]
     public static VcfFilterResult VcfFilter(
         [Description("VCF format content to filter")] string content,
-        [Description("Filter by variant type: 'snp', 'indel', 'insertion', 'deletion', 'complex'")] string? variantType = null,
+        [Description("Filter by variant type (any ALT allele): 'snp', 'mnp', 'indel', 'insertion', 'deletion', 'complex', 'symbolic'")] string? variantType = null,
         [Description("Filter by chromosome name")] string? chrom = null,
         [Description("Minimum quality score")] double? minQuality = null,
         [Description("Only include PASS variants")] bool passOnly = false)
@@ -602,10 +602,12 @@ public class ParsersTools
             {
                 "snp" => VcfParser.FilterSNPs(filtered),
                 "indel" => VcfParser.FilterIndels(filtered),
+                "mnp" => VcfParser.FilterByType(filtered, VcfParser.VariantType.MNP),
+                "symbolic" => VcfParser.FilterByType(filtered, VcfParser.VariantType.Symbolic),
                 "insertion" => VcfParser.FilterByType(filtered, VcfParser.VariantType.Insertion),
                 "deletion" => VcfParser.FilterByType(filtered, VcfParser.VariantType.Deletion),
                 "complex" => VcfParser.FilterByType(filtered, VcfParser.VariantType.Complex),
-                _ => throw new ArgumentException($"Invalid variant type: {variantType}. Use 'snp', 'indel', 'insertion', 'deletion', or 'complex'", nameof(variantType))
+                _ => throw new ArgumentException($"Invalid variant type: {variantType}. Use 'snp', 'mnp', 'indel', 'insertion', 'deletion', 'complex', or 'symbolic'", nameof(variantType))
             };
         }
 
@@ -648,7 +650,7 @@ public class ParsersTools
     }
 
     [McpServerTool(Name = "vcf_classify", Title = "VCF — Classify Variant Type", ReadOnly = true)]
-    [Description("Classify variant type for a VCF record. Returns SNP, MNP, Insertion, Deletion, Complex, Symbolic, or Unknown.")]
+    [Description("Classify a REF/ALT allele pair as htslib does (shared leading/trailing bases ignored). Returns SNP, MNP, Insertion, Deletion, Complex, Symbolic, Reference (no variation), or Unknown.")]
     public static VcfClassifyResult VcfClassify(
         [Description("Reference allele")] string refAllele,
         [Description("Alternate allele")] string altAllele)
@@ -731,44 +733,39 @@ public class ParsersTools
     }
 
     [McpServerTool(Name = "vcf_is_hom_ref", Title = "VCF — Is Homozygous Reference", ReadOnly = true)]
-    [Description("Check if a genotype is homozygous reference (0/0 or 0|0).")]
+    [Description("Check if a genotype is homozygous reference: every allele called and 0, any ploidy (0, 0/0, 0|0, 0/0/0).")]
     public static VcfGenotypeCheckResult VcfIsHomRef(
         [Description("Genotype string (e.g., '0/0', '0/1', '1/1')")] string genotype)
     {
         if (string.IsNullOrEmpty(genotype))
             throw new ArgumentException("Genotype cannot be null or empty", nameof(genotype));
 
-        var isHomRef = genotype == "0/0" || genotype == "0|0";
+        var isHomRef = VcfParser.IsHomRefGenotype(genotype);
         return new VcfGenotypeCheckResult(isHomRef, genotype, "HomozygousReference");
     }
 
     [McpServerTool(Name = "vcf_is_hom_alt", Title = "VCF — Is Homozygous Alternate", ReadOnly = true)]
-    [Description("Check if a genotype is homozygous alternate (e.g., 1/1, 2/2).")]
+    [Description("Check if a genotype is homozygous alternate: every allele called and the same ALT, any ploidy (1, 1/1, 2|2).")]
     public static VcfGenotypeCheckResult VcfIsHomAlt(
         [Description("Genotype string (e.g., '0/0', '0/1', '1/1')")] string genotype)
     {
         if (string.IsNullOrEmpty(genotype))
             throw new ArgumentException("Genotype cannot be null or empty", nameof(genotype));
 
-        var alleles = genotype.Replace('|', '/').Split('/');
-        var isHomAlt = alleles.Length == 2 &&
-                       alleles[0] == alleles[1] &&
-                       alleles[0] != "0" &&
-                       alleles[0] != ".";
+        var isHomAlt = VcfParser.IsHomAltGenotype(genotype);
 
         return new VcfGenotypeCheckResult(isHomAlt, genotype, "HomozygousAlternate");
     }
 
     [McpServerTool(Name = "vcf_is_het", Title = "VCF — Is Heterozygous", ReadOnly = true)]
-    [Description("Check if a genotype is heterozygous (different alleles).")]
+    [Description("Check if a genotype is heterozygous: at least two different alleles; false if any allele is missing (.).")]
     public static VcfGenotypeCheckResult VcfIsHet(
         [Description("Genotype string (e.g., '0/0', '0/1', '1/1')")] string genotype)
     {
         if (string.IsNullOrEmpty(genotype))
             throw new ArgumentException("Genotype cannot be null or empty", nameof(genotype));
 
-        var alleles = genotype.Replace('|', '/').Split('/');
-        var isHet = alleles.Length == 2 && alleles[0] != alleles[1];
+        var isHet = VcfParser.IsHetGenotype(genotype);
 
         return new VcfGenotypeCheckResult(isHet, genotype, "Heterozygous");
     }

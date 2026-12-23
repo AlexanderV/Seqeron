@@ -795,44 +795,23 @@ public static class SequenceIO
             yield return record;
     }
 
+    // Field parsing is VcfParser's; only this record's raw FILTER and sample strings are kept here.
     private static VcfRecord? ParseVcfLine(string line)
     {
+        if (VcfParser.ParseLine(line, sampleNames: null) is not { } parsed)
+            return null;
+
         var fields = line.Split('\t');
-        if (fields.Length < 8) return null;
-
-        if (!int.TryParse(fields[1], out int pos)) return null;
-
-        double? qual = fields[5] != "." && double.TryParse(fields[5], NumberStyles.Float, CultureInfo.InvariantCulture, out double q) ? q : null;
-
-        var alts = fields[4].Split(',').ToList();
-
-        // Parse INFO field
-        var info = new Dictionary<string, string>();
-        if (fields[7] != ".")
-        {
-            foreach (var item in fields[7].Split(';'))
-            {
-                var eqPos = item.IndexOf('=');
-                if (eqPos > 0)
-                    info[item.Substring(0, eqPos)] = item.Substring(eqPos + 1);
-                else
-                    info[item] = "true";
-            }
-        }
-
-        // Sample data (if present)
-        var sampleData = fields.Length > 9 ? fields.Skip(9).ToList() : new List<string>();
-
         return new VcfRecord(
-            Chromosome: fields[0],
-            Position: pos,
-            Id: fields[2],
-            Reference: fields[3],
-            Alternatives: alts,
-            Quality: qual,
+            Chromosome: parsed.Chrom,
+            Position: parsed.Pos,
+            Id: parsed.Id,
+            Reference: parsed.Ref,
+            Alternatives: parsed.Alt,
+            Quality: parsed.Qual,
             Filter: fields[6],
-            Info: info,
-            SampleData: sampleData);
+            Info: parsed.Info,
+            SampleData: fields.Skip(9).ToList());
     }
 
     #endregion

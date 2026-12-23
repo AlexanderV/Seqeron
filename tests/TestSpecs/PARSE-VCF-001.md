@@ -175,7 +175,9 @@ chr1	300	.	G	A	10	LowQual;LowCov	.
 
 ## Deviations and Assumptions
 
-**None.** Implementation strictly follows VCF 4.3 specification (SAMtools hts-specs), Wikipedia, Danecek et al. (2011), and GATK documentation.
+Allele typing, genotype classes, statistics and Ti/Tv follow htslib/bcftools (see Evidence §7); the two
+intentional differences from bcftools 1.19 (`A>a` is Reference; padded `TA>TG` is counted in Ti/Tv) are listed
+there. The S/M rows above that cite Wikipedia for variant types are superseded by §"Conformance" below.
 
 All behaviors are evidence-backed:
 
@@ -233,3 +235,11 @@ All behaviors are evidence-backed:
 - [x] Theory compliance verified
 - [x] All 74 tests pass
 - [x] Zero deviations from spec
+
+## Conformance (review 2026-09, B20)
+
+`Unit/IO/VcfParserSpecConformanceTests.cs` and `Seqeron.Mcp.Parsers.Tests/VcfSpecConformanceTests.cs` lock:
+spec §1.1 example statistics (bcftools stats), htslib allele types, any-ALT type filters, Ti/Tv exclusions, all
+transition/transversion pairs, htslib genotype classes, AC/AN, case sensitivity, VCF float forms, POS domain,
+symbolic lengths, missing AD, header without `#CHROM`, meta-line round trip and modification, sample-less record
+output, QUAL precision, gzip input, SequenceIO delegation.

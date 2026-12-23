@@ -17,17 +17,24 @@ Classify variant type for a VCF record.
 Classifies a variant based on its reference and alternate alleles. Returns the variant type along with length information.
 
 Variant types:
-- **SNP**: Single Nucleotide Polymorphism (ref and alt both 1 bp)
-- **MNP**: Multi-Nucleotide Polymorphism (ref and alt same length > 1 bp)
-- **Insertion**: Alt longer than ref
-- **Deletion**: Ref longer than alt
-- **Complex**: Multiple indels or substitutions
-- **Symbolic**: Structural variants (starts with <, [, or ])
-- **Unknown**: Cannot classify
+Classification follows htslib (`bcf_get_variant_type`, as `bcftools view -v` / `bcftools stats`): bases shared
+by REF and ALT at both ends are ignored, comparison is case-insensitive.
+
+- **SNP**: one substituted base (`A>G`, and padded forms such as `AT>GT`)
+- **MNP**: several substituted bases (`AC>GT`)
+- **Insertion**: ALT adds bases to REF (`A>ATG`, `GTC>GTCT`)
+- **Deletion**: ALT removes bases from REF (`ATG>A`, `GTC>G`)
+- **Complex**: any other sequence change (`A>TG`, `AT>G`)
+- **Symbolic**: `*`, `<ID>` alleles and breakends
+- **Reference**: no variation (`.`, ALT equal to REF, `<*>`, `<NON_REF>`)
+- **Unknown**: empty allele
+
+`lengthDifference` is |len(ALT) − len(REF)| for sequence alleles and 0 for symbolic and reference alleles (no
+SVLEN/END is available from the two allele strings).
 
 ## Core Documentation Reference
 
-- Source: [VcfParser.cs#L376](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L376)
+- Source: [VcfParser.cs#L414](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L414)
 
 ## Input Schema
 
