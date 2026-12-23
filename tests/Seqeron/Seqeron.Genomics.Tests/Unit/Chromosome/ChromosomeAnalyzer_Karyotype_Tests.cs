@@ -664,6 +664,31 @@ public class ChromosomeAnalyzer_Karyotype_Tests
         });
     }
 
+    // The total of 2 is normal, the composition is not: "46, YY embryos are presumed to be non-viable" (PMC9784364); a conceptus
+    // has the X of the egg (in birds the Z of the sperm).
+    [TestCase("chrY_1,chrY_2", 2, "Nullisomy chrX")]
+    [TestCase("Y_1,Y_2", 2, "Nullisomy X")]
+    [TestCase("chry_1,chry_2", 2, "Nullisomy chrx")]
+    [TestCase("chrW_1,chrW_2", 2, "Nullisomy chrZ")]
+    [TestCase("chrY", 2, "Monosomy chrY;Nullisomy chrX")]
+    [TestCase("chrY_1,chrY_2,chrY_3", 3, "Nullisomy chrX")]
+    [TestCase("chrX,chrY_1,chrY_2", 3, "")]
+    [TestCase("chrY", 1, "")]
+    [TestCase("chrY1,chrY2", 2, "")]
+    public void AnalyzeKaryotype_SexChromosomeComposition_IsChecked(string sexChromosomes, int ploidy, string expected)
+    {
+        var chromosomes = Enumerable.Range(1, ploidy).Select(i => ($"chr1_{i}", 100L, false))
+            .Concat(sexChromosomes.Split(',').Select(n => (n, 50L, true)));
+
+        var result = ChromosomeAnalyzer.AnalyzeKaryotype(chromosomes, ploidy);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(string.Join(";", result.Abnormalities), Is.EqualTo(expected));
+            Assert.That(result.HasAneuploidy, Is.EqualTo(expected.Length > 0));
+        });
+    }
+
     [TestCase("chrX,chrY")]
     [TestCase("chrX_1,chrX_2")]
     [TestCase("chrZ,chrW")]
