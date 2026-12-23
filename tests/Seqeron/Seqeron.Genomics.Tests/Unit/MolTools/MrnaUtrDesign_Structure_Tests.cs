@@ -7,6 +7,7 @@
 //         Lorenz R et al. (2011) ViennaRNA Package 2.0, Algorithms Mol Biol 6:26. https://doi.org/10.1186/1748-7188-6-26
 
 using System.Text.Json;
+using Throws = NUnit.Framework.Throws;
 using Rows = Seqeron.Genomics.Tests.Unit.MolTools.MrnaUtrDesign_OracleRows;
 
 namespace Seqeron.Genomics.Tests.Unit.MolTools;

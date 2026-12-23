@@ -85,6 +85,8 @@ All opened directly unless noted; User-Agent `Seqeron-review/1.0`.
 
 **Comparison:** 60 random matrices (12-59 genes, 8-23 samples, half of them rounded to one decimal so that ties occur), 26 085 values: COPA, singscore and CORG genes identical to at most 5e-16; combined z-score 9e-16; OS 4e-15; ORT and ssGSEA 1.4e-14 (largest absolute differences). OS, ORT and CORG were compared with R code written from the equations, because no original program was found.
 
+**Outlier pairs (added 2026-12-23):** Bioconductor `copa` 1.82.0 (`copa`, `copaPerm`, `do.copaFilter`) installed and run by `tools/review/oracles/B25/copa_pairs_oracle.R` on 60 random matrices (15-59 genes, half rounded to one decimal, some genes with a MAD of 0; cutoffs 3 and 5, overlaps 0-2, 25 permutations with `set.seed`): pairs, order, permuted counts, p and FDR identical, largest difference 5e-15. In one matrix a single pair is left and the package stops with an indexing error. `CreateClassPermutations` gives the labels of `set.seed` + `sample`.
+
 **MOST:** μ_k, σ_k against the closed forms for m = 2 and 3 and scipy `dblquad` of the joint density of the two largest values (m = 5: 1.657983444098262, 1.098960845632998), and 4 000 000 simulated samples of m = 20 (k = 4: 5.3277, 1.3515; computed 5.3270, 1.3521).
 
 ---

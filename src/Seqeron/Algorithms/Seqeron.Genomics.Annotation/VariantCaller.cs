@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Core;
+
 namespace Seqeron.Genomics.Annotation;
 
 /// <summary>
@@ -253,8 +255,9 @@ public static class VariantCaller
     #region Mutation Classification
 
     /// <summary>
-    /// Classifies a SNP as transition or transversion (case-insensitive); non-SNPs and SNPs involving a
-    /// base other than A/C/G/T (e.g. N) are <see cref="MutationType.Other"/>.
+    /// Classifies a SNP as transition or transversion with the canonical
+    /// <see cref="SubstitutionClassifier"/> (case-insensitive, as <c>bcftools stats</c>); non-SNPs, a base
+    /// replaced by itself and SNPs involving a base other than A/C/G/T (e.g. N) are <see cref="MutationType.Other"/>.
     /// </summary>
     /// <param name="variant">The SNP variant to classify.</param>
     /// <returns>Mutation type classification.</returns>
@@ -263,24 +266,13 @@ public static class VariantCaller
         if (variant.Type != VariantType.SNP)
             return MutationType.Other;
 
-        char refBase = char.ToUpperInvariant(variant.ReferenceAllele[0]);
-        char altBase = char.ToUpperInvariant(variant.AlternateAllele[0]);
-
-        // Transition/transversion is defined only between the purines A,G and pyrimidines C,T.
-        // An ambiguous base (N, IUPAC codes) is neither, so the change is Other — as bcftools stats,
-        // which counts REF=A ALT=N as a SNP but neither a transition nor a transversion.
-        if (!IsUnambiguousBase(refBase) || !IsUnambiguousBase(altBase))
-            return MutationType.Other;
-
-        bool refPurine = refBase is 'A' or 'G';
-        bool altPurine = altBase is 'A' or 'G';
-
-        // Transition: purine <-> purine or pyrimidine <-> pyrimidine
-        // Transversion: purine <-> pyrimidine
-        return refPurine == altPurine ? MutationType.Transition : MutationType.Transversion;
+        return SubstitutionClassifier.Classify(variant.ReferenceAllele[0], variant.AlternateAllele[0]) switch
+        {
+            SubstitutionClass.Transition => MutationType.Transition,
+            SubstitutionClass.Transversion => MutationType.Transversion,
+            _ => MutationType.Other
+        };
     }
-
-    private static bool IsUnambiguousBase(char upperBase) => upperBase is 'A' or 'C' or 'G' or 'T';
 
     /// <summary>
     /// Calculates the transition/transversion ratio (Ti/Tv).

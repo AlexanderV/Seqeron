@@ -54,7 +54,7 @@ and a **square symmetric** matrix; sizes must match (errors 1001/1002).
 - `bootstrap_support` gives per-branch resampling support (report the replicate count): `supportType` Felsenstein (proportion of
   replicates containing the branch; clades for UPGMA, bipartitions for NJ) or `TransferBootstrapExpectation` (Lemoine 2018,
   more informative for deep branches); `blockSize=3` resamples whole codons; `seed` (default 42) makes results repeat; `completeDeletion`/`gammaShape` (also on `build_phylogenetic_tree`) set the distance options; at most 10000 replicates.
-  `transfer_bootstrap_support`(referenceTree, replicateTrees) gives TBE from replicate trees you generated elsewhere.
+  `transfer_bootstrap_support`(referenceTree, replicateTrees) gives TBE from replicate trees you generated elsewhere; `transfer_bootstrap_statistics` adds booster's average transfer distance per branch and the transfer index per taxon (percent; `null` unless a branch has p ≥ ⌈1/`distanceCutoff`+1⌉ in every replicate). `consensus_tree`(trees, method=`Strict`|`MajorityRule`|`ExtendedMajorityRule`, p, rooted) builds the consensus of replicate or candidate trees (default: splits, rooted next to the first leaf; keys name the side without it); `node_depths`(newick) gives the depth of every node as Bio.Phylo `depths()`.
 - Newick round-trips: `to_newick`(tree) ⇄ `parse_newick`(newick). Newick strings end with `;`.
 
 ## Population genetics — inputs & conventions
@@ -123,7 +123,7 @@ and a **square symmetric** matrix; sizes must match (errors 1001/1002).
 ## Selection scans & ancestry
 
 - `ihs_from_haplotypes`(haplotypes, positions, coreIndex) — Voight 2006 / scikit-allel / rehh: trapezoid integration of EHH down to `minEhh`
-  (0.05), gap rescaling beyond `gapScale` (20 kb) and a null result beyond `maxGap` (200 kb), `minMaf` 0.05, optional genetic-map positions.
+  (0.05), gap rescaling beyond `gapScale` (20 kb) and a null result beyond `maxGap` (200 kb), `minMaf` 0.05, optional genetic-map positions, optional `isAccessible` mask (scikit-allel `is_accessible`: marker distances become the accessible fraction of each gap and `gapScale` is not applied; also on `xpehh_scan`, scikit_allel method).
   Returns the *unstandardized* `ln(iHH_ancestral/iHH_derived)`; standardize across many SNPs with `standardize_ihs` (frequency bins) and summarize
   with `scan_ihs_windows`. Missing alleles: `missingAlleleHandling` (`assume_shared` / `exclude_chromosome`).
 - `ihs_unphased` (selscan `--unphased`), `nsl_from_haplotypes` (Ferrer-Admetlla 2014; no EHH cutoff; `convention` scikit_allel or selscan with `positions`), `ihh12_from_haplotypes`

@@ -5795,11 +5795,11 @@ DnaSequence.Complement   DnaSequence.ReverseComplement
 | **Area** | MiRNA |
 | **Status** | ☑ Complete (independently validated 2026-06-25); B13 review: in-repo ridge-logistic model retrained reproducibly (F24, = scikit-learn), plus the published Triplet-SVM (F42, 40/40 vs libsvm) and MiPred random forest (F47) opt-in; microPred (F49) not implemented (owner decision) |
 | **Evidence** | Bonnet et al. (2004), Xue et al. (2005), Jiang et al. (2007), miRBase (public domain), Zhang (2006) MFEI |
-| **Source** | `MiRnaAnalyzer.cs`, `MiRnaAnalyzer.TripletSvm.cs`, `MiRnaAnalyzer.MiPred.cs` |
+| **Source** | `MiRnaAnalyzer.cs`, `MiRnaAnalyzer.TripletSvm.cs`, `MiRnaAnalyzer.MiPred.cs`, `MiRnaAnalyzer.MicroPredClassifier.cs` (+ `MiRnaAnalyzer.MicroPred.cs`) |
 
-**Methods:** `ClassifyPreMiRna` (in-repo logistic ridge over MFE/AMFE/MFEI/GC/%paired), `ClassifyPreMiRnaTripletSvm` (Triplet-SVM), `ClassifyPreMiRnaMiPred` (MiPred), `CalculateRandfoldPValue` (randfold, Bonnet 2004), `DinucleotideShuffle` (uShuffle-exact)
+**Methods:** `ClassifyPreMiRna` (in-repo logistic ridge over MFE/AMFE/MFEI/GC/%paired), `ClassifyPreMiRnaTripletSvm` (Triplet-SVM), `ClassifyPreMiRnaMiPred` (MiPred), `ClassifyPreMiRnaMicroPred` (microPred, Batuwita & Palade 2009; authors' model, `docs/THIRD_PARTY_DATA.md`), `CalculateRandfoldPValue` (randfold, Bonnet 2004), `DinucleotideShuffle` (uShuffle-exact)
 
-**Tests:** `MiRnaAnalyzer_PreMiRna_Tests.cs`, `MiRnaAnalyzer_TripletSvm_Tests.cs`, `MiRnaAnalyzer_MiPred_Tests.cs`
+**Tests:** `MiRnaAnalyzer_PreMiRna_Tests.cs`, `MiRnaAnalyzer_TripletSvm_Tests.cs`, `MiRnaAnalyzer_MiPred_Tests.cs`, `MiRnaAnalyzer_MicroPredClassifier_Tests.cs`
 
 ---
 

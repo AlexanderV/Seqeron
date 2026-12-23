@@ -1,5 +1,8 @@
 # Validation Report: PROTMOTIF-HMM-001 — Plan7 Profile-HMM Domain Search
 
+> **Superseded in part by B14 F33-F35 (2026-12-23;** [review report](../review-2026-09/B14.md)**).** The text below is the earlier record.
+> No longer valid: the glocal score against `COMPO` and the whole-sequence span of `FindDomainsByHmm`. The bundled-profile methods now return `hmmsearch` domains, and the parser is stricter.
+
 - **Validated:** 2026-06-25   **Area:** ProteinMotif
 - **Canonical method(s):** `Plan7ProfileHmm.{Viterbi,Forward,LocalForward}Score`, `HmmSearchBitScore`,
   `LocalForwardBitScore`, `Null2BiasBits`, `FindDomains`, the Gumbel/exponential survival + P/E-value

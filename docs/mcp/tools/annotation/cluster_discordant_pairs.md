@@ -30,7 +30,7 @@ default. Algorithm and deviations: [SV_Detection.md](../../../algorithms/Structu
 |-----------|------|----------|-------------|
 | `discordantPairs` | array | Yes | Discordant read-pair signatures |
 | `clusterDistance` | integer | No | Max anchor distance within a cluster (default 500) |
-| `minSupport` | integer | No | Minimum supporting pairs per cluster (default 3) |
+| `minSupport` | integer | No | Minimum supporting pairs per cluster (BreakDancer `-r`, default 2) |
 | `expectedInsertSize` / `insertSizeStdDev` | integer | No | Library statistics (400 / 50) |
 | `cutoffSd` | number | No | Cutoff in standard deviations (3) |
 | `minScore` | integer | No | Report scores above this; negative keeps all (-1) |
@@ -58,7 +58,7 @@ Three chr1→chr2 pairs at nearby anchors form one Translocation with 3 supporti
 
 ### Example 2: Below minimum support
 
-Two supporting pairs are below the default `minSupport` of 3:
+A single anomalous pair is below the default `minSupport` of 2 (BreakDancer `-r`):
 
 **Response:**
 ```json

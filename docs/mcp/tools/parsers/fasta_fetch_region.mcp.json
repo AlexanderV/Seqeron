@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fasta_fetch_region",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "IndexedFasta.Fetch",
+  "docRef": "Seqeron.Genomics.IO/IndexedFasta.cs#L233",
+  "description": "Fetch a region of an uncompressed FASTA or FASTQ file of the workspace like 'samtools faidx' (1-based, inclusive), optionally reverse complemented.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "fastaHandle": {
+        "type": "string",
+        "description": "Workspace handle of the uncompressed FASTA or FASTQ file",
+        "minLength": 1
+      },
+      "region": {
+        "type": "string",
+        "description": "samtools region: name, name:start-end, name:start-, name:-end, {name}:start-end",
+        "minLength": 1
+      },
+      "reverseComplement": {
+        "type": "boolean",
+        "description": "Return the reverse complement, as samtools faidx -i",
+        "default": false
+      },
+      "faiHandle": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Handle of the .fai (default: fastaHandle + '.fai' if it exists, else indexed in memory)",
+        "default": null
+      },
+      "maxBases": {
+        "type": "integer",
+        "description": "Largest number of bases returned",
+        "minimum": 1,
+        "maximum": 1048576,
+        "default": 65536
+      }
+    },
+    "required": [
+      "fastaHandle",
+      "region"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "region": {
+        "type": "string",
+        "description": "The region as given"
+      },
+      "sequence": {
+        "type": "string",
+        "description": "Bases as stored, without line breaks"
+      },
+      "length": {
+        "type": "integer",
+        "description": "Length of the whole fetched region"
+      },
+      "truncated": {
+        "type": "boolean",
+        "description": "True if sequence holds only the first maxBases bases"
+      },
+      "reverseComplement": {
+        "type": "boolean",
+        "description": "Whether the sequence is reverse complemented"
+      },
+      "indexHandle": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Handle of the .fai used; omitted if the file was indexed in memory"
+      }
+    },
+    "required": [
+      "region",
+      "sequence",
+      "length",
+      "truncated",
+      "reverseComplement"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "maxBases must be between 1 and 1048576."
+    },
+    {
+      "code": 1002,
+      "message": "Reference '<name>' is not in the index."
+    },
+    {
+      "code": 1003,
+      "message": "Invalid workspace handle / No file at '<handle>'."
+    },
+    {
+      "code": 2001,
+      "message": "Malformed region, start below 1 or after the end."
+    },
+    {
+      "code": 2002,
+      "message": "The index does not fit the file."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Fetch across a line break",
+      "input": {
+        "fastaHandle": "ref.fa",
+        "region": "chr1:8-13"
+      },
+      "output": {
+        "region": "chr1:8-13",
+        "sequence": "TACGGG",
+        "length": 6,
+        "truncated": false,
+        "reverseComplement": false,
+        "indexHandle": "ref.fa.fai"
+      }
+    },
+    {
+      "name": "Reverse complement",
+      "input": {
+        "fastaHandle": "ref.fa",
+        "region": "chr2",
+        "reverseComplement": true
+      },
+      "output": {
+        "region": "chr2",
+        "sequence": "RYNNacgt",
+        "length": 8,
+        "truncated": false,
+        "reverseComplement": true,
+        "indexHandle": "ref.fa.fai"
+      }
+    },
+    {
+      "name": "Region past the end is truncated",
+      "input": {
+        "fastaHandle": "ref.fa",
+        "region": "chr1:20-100"
+      },
+      "output": {
+        "region": "chr1:20-100",
+        "sequence": "ATTTT",
+        "length": 5,
+        "truncated": false,
+        "reverseComplement": false,
+        "indexHandle": "ref.fa.fai"
+      }
+    }
+  ]
+}

@@ -1,0 +1,1522 @@
+using System.Text;
+using Seqeron.Genomics.IO;
+
+namespace Seqeron.Genomics.Oncology;
+
+public static partial class OncologyAnalyzer
+{
+    #region Fusion transcripts resolved from gene annotation (ONCO-FUSION-003)
+
+    // Which reference defines what (review 2026-09, A1-14):
+    //  * Arriba (suhrig/arriba v2.5.1, annotation.cpp / output_fusions.cpp / annotate_protein_domains.cpp): annotation loading, the
+    //    inclusive breakpoint convention, site1/site2, the isoform that is reported (get_transcripts + the in-frame loop of
+    //    write_fusions_to_file), reading_frame and peptide_sequence.
+    //  * AGFusion (murphycj/AGFusion 1.5.0, model.py / utils.py): enumeration of every isoform pair, junction location classes,
+    //    CODING_COMBINATIONS (which pairs have protein coding potential) and the spliced CDS pieces handed to PredictFusionProtein.
+    //    Deliberate deviation: the junction base is always retained (AGFusion drops it when it is the first base of a 5' CDS segment or the
+    //    last base of a 3' CDS segment: junctions on the 1st, 2nd, 3rd base of a 5' segment retain 0, 2, 3 of its bases).
+    // Both are MIT licensed (Copyright Sebastian Uhrig; Copyright Charlie Murphy).
+
+    /// <summary>Arriba <c>max_gene_size</c>: genes/transcripts spanning more are treated as non-unique identifiers and ignored.</summary>
+    private const long MaxAnnotatedGeneSize = 3_000_000;
+
+    /// <summary>
+    /// GENCODE/Ensembl transcripts that <c>read_annotation_gtf</c> removes ("fix some errors in the Gencode annotation"):
+    /// (transcript, contig, forward strand).
+    /// </summary>
+    private static readonly HashSet<(string Transcript, string Contig, bool Forward)> MalformedAnnotationTranscripts =
+    [
+        ("ENST00000507166", "4", true),     // FIP1L1:PDGFRA
+        ("ENST00000467125", "6", false),    // GOPC:ROS1
+        ("ENST00000404796", "9", true),     // MTAP:CDKN2B-AS1
+        ("ENST00000577563", "9", true),     // MTAP:CDKN2B-AS1
+        ("ENST00000580900", "9", true),     // MTAP:CDKN2B-AS1
+        ("ENSMUST00000124096", "7", false), // Fgfr2 in mouse
+    ];
+
+    /// <summary>A breakpoint in genome coordinates.</summary>
+    /// <param name="Chromosome">Contig name (<c>chr1</c> and <c>1</c>, <c>chrM</c> and <c>MT</c> are the same contig, as in Arriba).</param>
+    /// <param name="Position">1-based position of the last retained base next to the junction (Arriba <c>breakpoint1/2</c>).</param>
+    /// <param name="Direction">
+    /// Arriba <c>direction1/2</c>: <see cref="BreakpointDirection.Downstream"/> = the partner is fused at a higher coordinate, i.e. the
+    /// part with coordinates ≤ <paramref name="Position"/> is retained; <see cref="BreakpointDirection.Upstream"/> = coordinates ≥ it.
+    /// </param>
+    public readonly record struct FusionGenomicBreakpoint(string Chromosome, long Position, BreakpointDirection Direction);
+
+    /// <summary>An annotated exon and its coding part (1-based, inclusive, genome coordinates; coding bounds are 0 when non-coding).</summary>
+    public readonly record struct FusionExon(long Start, long End, long CodingStart, long CodingEnd)
+    {
+        /// <summary>The exon carries coding bases (stop codon excluded).</summary>
+        public bool IsCoding => CodingStart > 0;
+
+        /// <summary>Number of coding bases of the exon.</summary>
+        public long CodingLength => IsCoding ? CodingEnd - CodingStart + 1 : 0;
+
+        internal bool Contains(long position) => Start <= position && position <= End;
+    }
+
+    /// <summary>A transcript isoform built from annotation records.</summary>
+    public sealed class FusionTranscript
+    {
+        internal FusionTranscript(string id, int order, bool forward, IReadOnlyList<FusionExon> exons,
+            IReadOnlyList<long> stopCodon, bool? hasStartCodon, bool isCanonical)
+        {
+            (TranscriptId, Order, OnForwardStrand, Exons, StopCodon, HasStartCodon, IsCanonical) =
+                (id, order, forward, exons, stopCodon, hasStartCodon, isCanonical);
+            Start = exons.Min(e => e.Start);
+            End = exons.Max(e => e.End);
+            CodingLength = exons.Sum(e => e.CodingLength);
+        }
+
+        /// <summary>Transcript identifier as written in the annotation (version included).</summary>
+        public string TranscriptId { get; }
+
+        /// <summary>Strand of the gene.</summary>
+        public bool OnForwardStrand { get; }
+
+        /// <summary>Exons sorted by genome coordinate.</summary>
+        public IReadOnlyList<FusionExon> Exons { get; }
+
+        /// <summary>
+        /// Genome positions of the annotated stop codon in ascending order; empty when the annotation has none. The stop codon is never
+        /// part of the coding bounds of <see cref="Exons"/>.
+        /// </summary>
+        public IReadOnlyList<long> StopCodon { get; }
+
+        /// <summary>
+        /// Whether this transcript has a start codon: from the <c>start_codon</c> records; for GFF3 without such records from the CDS (not
+        /// tagged <c>cds_start_NF</c>, phase 0, ATG if the reference was given). <see langword="null"/> when nothing is known (GTF without
+        /// <c>start_codon</c> records).
+        /// </summary>
+        public bool? HasStartCodon { get; }
+
+        /// <summary>The transcript carries the GENCODE/Ensembl tag <c>Ensembl_canonical</c>.</summary>
+        public bool IsCanonical { get; }
+
+        /// <summary>Lowest coordinate.</summary>
+        public long Start { get; }
+
+        /// <summary>Highest coordinate.</summary>
+        public long End { get; }
+
+        /// <summary>Number of coding bases (stop codon excluded), Arriba <c>coding_length</c>.</summary>
+        public long CodingLength { get; }
+
+        /// <summary>The transcript has a coding region.</summary>
+        public bool IsProteinCoding => CodingLength > 0;
+
+        /// <summary>Order of first appearance in the annotation (Arriba's tie breaker).</summary>
+        internal int Order { get; }
+
+        /// <summary>Maps a genome position to a coordinate that increases in the direction of transcription.</summary>
+        internal long ToSense(long position) => OnForwardStrand ? position : -position;
+    }
+
+    /// <summary>A gene with all its annotated isoforms.</summary>
+    public sealed class FusionGene
+    {
+        internal FusionGene(string geneId, string geneName, string chromosome, bool forward, IReadOnlyList<FusionTranscript> transcripts,
+            bool isProteinCoding)
+        {
+            (GeneId, GeneName, Chromosome, OnForwardStrand, Transcripts, IsProteinCoding) =
+                (geneId, geneName, chromosome, forward, transcripts, isProteinCoding);
+            Start = transcripts.Min(t => t.Start);
+            End = transcripts.Max(t => t.End);
+        }
+
+        /// <summary>Gene identifier as written in the annotation (version included).</summary>
+        public string GeneId { get; }
+
+        /// <summary>Gene symbol (gene identifier when the annotation has no symbol).</summary>
+        public string GeneName { get; }
+
+        /// <summary>Contig name as written in the annotation.</summary>
+        public string Chromosome { get; }
+
+        /// <summary>Strand of the gene.</summary>
+        public bool OnForwardStrand { get; }
+
+        /// <summary>Isoforms in order of first appearance in the annotation.</summary>
+        public IReadOnlyList<FusionTranscript> Transcripts { get; }
+
+        /// <summary>At least one isoform has a CDS (Arriba <c>is_protein_coding</c>).</summary>
+        public bool IsProteinCoding { get; }
+
+        /// <summary>Lowest exon coordinate.</summary>
+        public long Start { get; }
+
+        /// <summary>Highest exon coordinate.</summary>
+        public long End { get; }
+    }
+
+    /// <summary>Gene models used to resolve fusion breakpoints (<see cref="BuildFusionGeneAnnotation"/>).</summary>
+    public sealed class FusionGeneAnnotation
+    {
+        private readonly Dictionary<string, FusionGene> _byId = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, FusionGene> _byName = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, long[]> _exonBoundaries;
+
+        internal FusionGeneAnnotation(IReadOnlyList<FusionGene> genes)
+        {
+            Genes = genes;
+            foreach (FusionGene gene in genes)
+            {
+                // Arriba: gene_ids[...] / gene_names[...] = gene, so the last gene with an identifier or symbol wins.
+                _byId[StripEnsemblVersion(gene.GeneId)] = gene;
+                _byName[gene.GeneName] = gene;
+            }
+
+            _exonBoundaries = genes
+                .GroupBy(g => NormalizeContig(g.Chromosome), StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => AnnotationIndexKeys(
+                    g.SelectMany(gene => gene.Transcripts).SelectMany(t => t.Exons).Select(e => (e.Start, e.End))), StringComparer.Ordinal);
+        }
+
+        /// <summary>Genes in order of first appearance in the annotation.</summary>
+        public IReadOnlyList<FusionGene> Genes { get; }
+
+        /// <summary>
+        /// Finds a gene by identifier (an Ensembl version suffix is ignored) and otherwise by symbol; <see langword="null"/> when there is
+        /// none. When several genes share the key the last one in the annotation is returned, as Arriba's maps do.
+        /// </summary>
+        public FusionGene? FindGene(string geneIdOrName)
+        {
+            ArgumentNullException.ThrowIfNull(geneIdOrName);
+            return FindGene(geneIdOrName, geneIdOrName);
+        }
+
+        internal FusionGene? FindGene(string geneId, string geneName) =>
+            _byId.TryGetValue(StripEnsemblVersion(geneId), out FusionGene? byId) ? byId : _byName.GetValueOrDefault(geneName);
+
+        internal bool HasContig(string normalizedContig) => _exonBoundaries.ContainsKey(normalizedContig);
+
+        internal long[] ExonBoundaries(string normalizedContig) => _exonBoundaries.GetValueOrDefault(normalizedContig, []);
+    }
+
+    /// <summary>Options of <see cref="ResolveFusionTranscripts"/>.</summary>
+    /// <param name="ReferenceSequence">
+    /// Returns the forward-strand reference bases of <c>(chromosome, start, end)</c> (1-based, inclusive), or <see langword="null"/> when
+    /// the contig is unknown. The chromosome is passed as written in the gene annotation. Without it neither the fusion peptide nor the
+    /// CDS strings can be derived and the frame is called from the annotation alone.
+    /// </param>
+    /// <param name="TranscribedSegments5Prime">
+    /// Genome intervals of the 5' gene that the fusion reads cover (aligned blocks, introns excluded). They select the reported isoform.
+    /// <see langword="null"/> = only the breakpoint base is known to be transcribed.
+    /// </param>
+    /// <param name="TranscribedSegments3Prime">The same for the 3' gene.</param>
+    /// <param name="NonTemplateBases">Non-template bases between the two breakpoints, in transcript orientation (Arriba <c>|...|</c>).</param>
+    public sealed record FusionTranscriptOptions(
+        Func<string, long, long, string?>? ReferenceSequence = null,
+        IReadOnlyList<(long Start, long End)>? TranscribedSegments5Prime = null,
+        IReadOnlyList<(long Start, long End)>? TranscribedSegments3Prime = null,
+        string NonTemplateBases = "");
+
+    /// <summary>
+    /// Junction location of one transcript, AGFusion <c>JUNCTION_LOCATIONS</c>. <see cref="Intron"/> is AGFusion's unspecific value: it
+    /// also covers introns next to the last CDS segment that <c>predict_effect</c> does not label <c>intron (cds)</c>.
+    /// </summary>
+    public enum FusionJunctionLocation
+    {
+        /// <summary><c>CDS</c></summary>
+        Cds,
+        /// <summary><c>CDS (start)</c>: first coding base.</summary>
+        CdsStart,
+        /// <summary><c>CDS (end)</c>: last base of the stop codon.</summary>
+        CdsEnd,
+        /// <summary><c>5UTR</c></summary>
+        FivePrimeUtr,
+        /// <summary><c>5UTR (end)</c></summary>
+        FivePrimeUtrEnd,
+        /// <summary><c>3UTR</c></summary>
+        ThreePrimeUtr,
+        /// <summary><c>3UTR (start)</c></summary>
+        ThreePrimeUtrStart,
+        /// <summary><c>exon</c>: exon of a transcript without complete CDS.</summary>
+        Exon,
+        /// <summary><c>intron</c></summary>
+        Intron,
+        /// <summary><c>intron (cds)</c></summary>
+        IntronCds,
+        /// <summary><c>intron (before cds)</c></summary>
+        IntronBeforeCds,
+        /// <summary><c>intron (after cds)</c></summary>
+        IntronAfterCds,
+        /// <summary>The junction lies outside the transcript (AGFusion <c>Outside transcript boundry</c>).</summary>
+        OutsideTranscript,
+    }
+
+    /// <summary>
+    /// AGFusion <c>utils.CODING_COMBINATIONS[...]["protein_coding_potential"]</c>: rows = 5' location, columns = 3' location, both in the
+    /// order of <see cref="FusionJunctionLocation"/>.
+    /// </summary>
+    private static readonly string[] CodingPotential =
+    [
+        "111111101111", // CDS
+        "010000001111", // CDS (start)
+        "111111101111", // CDS (end)
+        "010000000010", // 5UTR
+        "010000000010", // 5UTR (end)
+        "111111101111", // 3UTR
+        "111111101111", // 3UTR (start)
+        "000000000000", // exon
+        "010110000010", // intron
+        "111111101100", // intron (cds)
+        "010110000010", // intron (before cds)
+        "111111101111", // intron (after cds)
+    ];
+
+    /// <summary>One 5' × 3' isoform combination.</summary>
+    /// <param name="FivePrime">5' isoform.</param>
+    /// <param name="ThreePrime">3' isoform; <see langword="null"/> when no isoform of the 3' gene is transcribed (Arriba <c>transcript_id2 = .</c>).</param>
+    /// <param name="Breakpoint">
+    /// Input of <see cref="AnalyzeBreakpoint"/>: per-isoform sites, 5' coding bases, the 3' phase (extended over retained non-coding
+    /// bases), stop-codon retention and retained 3' coding bases.
+    /// </param>
+    /// <param name="FrameStatus">
+    /// Arriba <c>reading_frame</c> of the pair: from <paramref name="FusionPeptide"/> when it is available, otherwise
+    /// <see cref="AnalyzeBreakpoint"/> of <paramref name="Breakpoint"/> (NotPredicted when the 5' isoform is known to lack a start codon).
+    /// The annotation alone cannot reveal stop codons outside the CDS, so the peptide-based value is the exact one.
+    /// </param>
+    /// <param name="FusionPeptide">
+    /// Peptide in Arriba's notation (<c>|</c> = junction, lower case = not in the frame of the wild-type protein), usable as
+    /// <see cref="FusionCandidate.FusionPeptide"/>. Arriba prints <c>.</c> instead when the frame is <c>stop-codon</c>.
+    /// Without <c>|</c> the 3' part ends inside the junction-spanning codon; the frame is then NotPredicted (Arriba's <c>is_in_frame</c>
+    /// compares with <c>npos</c> there and reads past the end of the string). <see langword="null"/> without reference sequence or without
+    /// transcribed 3' bases.
+    /// </param>
+    /// <param name="FivePrimeLocation">AGFusion location class of the 5' junction.</param>
+    /// <param name="ThreePrimeLocation">AGFusion location class of the 3' junction.</param>
+    /// <param name="HasCodingPotential">AGFusion <c>has_coding_potential</c>.</param>
+    /// <param name="FivePrimeCdsLength">Bases of the 5' CDS (start to stop codon, introns removed) in the fusion, AGFusion <c>transcript_cds_junction_5prime</c>.</param>
+    /// <param name="ThreePrimeCdsOffset">0-based offset of the first retained base in the 3' CDS, AGFusion <c>transcript_cds_junction_3prime</c>.</param>
+    /// <param name="FivePrimeCds">CDS of the 5' isoform including the stop codon; <see langword="null"/> without reference sequence or CDS.</param>
+    /// <param name="ThreePrimeCds">CDS of the 3' isoform including the stop codon.</param>
+    /// <param name="Protein">
+    /// <see cref="PredictFusionProtein"/> for the spliced fusion CDS (retained introns/UTRs are not translated), as AGFusion reports it;
+    /// <see langword="null"/> without coding potential or reference sequence.
+    /// </param>
+    public sealed record FusionTranscriptPair(
+        FusionTranscript FivePrime,
+        FusionTranscript? ThreePrime,
+        FusionBreakpoint Breakpoint,
+        BreakpointFrameStatus FrameStatus,
+        string? FusionPeptide,
+        FusionJunctionLocation FivePrimeLocation,
+        FusionJunctionLocation ThreePrimeLocation,
+        bool HasCodingPotential,
+        int FivePrimeCdsLength,
+        int ThreePrimeCdsOffset,
+        string? FivePrimeCds,
+        string? ThreePrimeCds,
+        FusionProteinPrediction? Protein)
+    {
+        /// <summary>
+        /// The breakpoint in the form <see cref="PredictFusionProtein"/> expects: <see cref="FusionBreakpoint.FivePrimeCodingBases"/> =
+        /// <see cref="FivePrimeCdsLength"/>, <see cref="FusionBreakpoint.ThreePrimeStartPhase"/> = <see cref="ThreePrimeCdsOffset"/>.
+        /// </summary>
+        public FusionBreakpoint CdsBreakpoint =>
+            Breakpoint with { FivePrimeCodingBases = FivePrimeCdsLength, ThreePrimeStartPhase = ThreePrimeCdsOffset };
+    }
+
+    /// <summary>Result of <see cref="ResolveFusionTranscripts"/>.</summary>
+    /// <param name="Site5Prime">Arriba site of the 5' breakpoint over all isoforms of the gene.</param>
+    /// <param name="Site3Prime">Arriba site of the 3' breakpoint over all isoforms of the gene.</param>
+    /// <param name="FivePrimeSense">The retained 5' part is the 5' part of the gene (transcription in sense orientation).</param>
+    /// <param name="ThreePrimeSense">The retained 3' part is the 3' part of the gene.</param>
+    /// <param name="Pairs">
+    /// Every isoform combination (AGFusion <c>noncanonical</c>), largest coding length first on both sides (then genomic length, then
+    /// annotation order: Arriba's order). Empty when either gene is fused in antisense orientation.
+    /// </param>
+    /// <param name="Selected">
+    /// The combination Arriba reports: among the isoforms that match the transcribed bases best, the first in-frame pair, otherwise the
+    /// pair of the largest ones. <see langword="null"/> when no 5' isoform is transcribed (Arriba <c>transcript_id1 = .</c>).
+    /// </param>
+    /// <param name="FrameStatus">Arriba <c>reading_frame</c> of the fusion (that of <paramref name="Selected"/>).</param>
+    public sealed record FusionTranscriptResolution(
+        BreakpointSite Site5Prime,
+        BreakpointSite Site3Prime,
+        bool FivePrimeSense,
+        bool ThreePrimeSense,
+        IReadOnlyList<FusionTranscriptPair> Pairs,
+        FusionTranscriptPair? Selected,
+        BreakpointFrameStatus FrameStatus);
+
+    /// <summary>Arriba <c>removeChr</c>: contig names are compared without the <c>chr</c> prefix, <c>M</c> = <c>MT</c>.</summary>
+    private static string NormalizeContig(string contig)
+    {
+        string name = contig.StartsWith("chr", StringComparison.Ordinal) ? contig[3..] : contig;
+        return name == "M" ? "MT" : name;
+    }
+
+    /// <summary>Arriba <c>strip_ensembl_version_number</c>: only identifiers that start with <c>ENS</c> have a version suffix.</summary>
+    private static string StripEnsemblVersion(string id)
+    {
+        int dot = id.StartsWith("ENS", StringComparison.Ordinal) ? id.LastIndexOf('.') : -1;
+        return dot < 0 ? id : id[..dot];
+    }
+
+    /// <summary>
+    /// Keys of Arriba's <c>make_annotation_index</c>: a contig is cut into disjoint intervals at the end of every feature and before the
+    /// start of every feature; an interval is named by its last position and carries the features overlapping it.
+    /// </summary>
+    private static long[] AnnotationIndexKeys(IEnumerable<(long Start, long End)> features)
+    {
+        var keys = new SortedSet<long>();
+        foreach ((long start, long end) in features)
+        {
+            keys.Add(start - 1);
+            keys.Add(end);
+        }
+
+        return [.. keys];
+    }
+
+    /// <summary>Index of the first key ≥ <paramref name="value"/> (std::map::lower_bound).</summary>
+    private static int LowerBound(long[] keys, long value)
+    {
+        int index = Array.BinarySearch(keys, value);
+        return index < 0 ? ~index : index;
+    }
+
+    private static List<(long Start, long End)> MergeAdjacent(IEnumerable<(long Start, long End)> intervals)
+    {
+        var merged = new List<(long Start, long End)>();
+        foreach ((long start, long end) in intervals.OrderBy(i => i.Start))
+        {
+            if (merged.Count > 0 && start <= merged[^1].End + 1)
+            {
+                merged[^1] = (merged[^1].Start, Math.Max(merged[^1].End, end));
+            }
+            else
+            {
+                merged.Add((start, end));
+            }
+        }
+
+        return merged;
+    }
+
+    #region Annotation loading
+
+    /// <summary>
+    /// Builds gene models from the records of <see cref="GffParser"/> (GTF or GFF3; e.g. <c>GffParser.ParseFile(path)</c>), with the rules
+    /// of Arriba's <c>read_annotation_gtf</c>: <c>exon</c> and <c>CDS</c> records are used, isoforms and genes are identified by
+    /// (identifier without Ensembl version, contig, strand), the gene bounds are those of its exons, coding bounds are the overlap of CDS
+    /// and exon, a CDS without exon is ignored, genes spanning more than 3 Mb (non-unique identifiers) and six erroneous GENCODE
+    /// transcripts are dropped.
+    /// <para>
+    /// GTF records name gene and transcript by <c>gene_id</c>, <c>gene_name</c>, <c>transcript_id</c>. GFF3 records (records with a
+    /// <c>Parent</c>; not read by Arriba) are resolved through <c>Parent</c>/<c>ID</c>; the symbol is <c>gene_name</c>, <c>Name</c> or
+    /// <c>gene</c> of the gene record.
+    /// </para>
+    /// <para>
+    /// The coding bounds never contain the stop codon (Arriba relies on the GTF convention). <c>stop_codon</c> records are cut from the CDS
+    /// where the file includes them. A GFF3 CDS includes the stop codon by specification ("The START and STOP codons are included in the
+    /// CDS", GFF3 v1.26), so for GFF3 isoforms without <c>stop_codon</c> record the last three CDS bases are taken as stop codon, unless the
+    /// CDS is not a whole number of codons or is tagged <c>cds_end_NF</c>. <paramref name="cdsIncludesStopCodon"/> overrides the convention.
+    /// </para>
+    /// <para>
+    /// Files without <c>start_codon</c>/<c>stop_codon</c> records or <c>cds_start_NF</c>/<c>cds_end_NF</c> tags (e.g. Ensembl GFF3) do not
+    /// reveal that a CDS is incomplete. With <paramref name="referenceSequence"/> the first and last codon of such isoforms are read: only
+    /// ATG counts as start codon and only TAA, TAG, TGA as stop codon.
+    /// </para>
+    /// </summary>
+    /// <param name="records">Annotation records in file order.</param>
+    /// <param name="cdsIncludesStopCodon">Whether CDS records include the stop codon; <see langword="null"/> = GFF3 yes, GTF no.</param>
+    /// <param name="referenceSequence">
+    /// Optional callback (contig, start, end; 1-based inclusive) that returns the forward-strand bases or null for an unknown contig.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="records"/> is null.</exception>
+    /// <exception cref="ArgumentException">The reference callback returns a sequence of the wrong length.</exception>
+    public static FusionGeneAnnotation BuildFusionGeneAnnotation(
+        IEnumerable<GffParser.GffRecord> records, bool? cdsIncludesStopCodon = null,
+        Func<string, long, long, string?>? referenceSequence = null)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+
+        var features = new List<GffParser.GffRecord>();
+        var parents = new Dictionary<string, GffParser.GffRecord>(StringComparer.Ordinal);
+        bool startCodonsAnnotated = false;
+        foreach (GffParser.GffRecord record in records)
+        {
+            switch (record.Type)
+            {
+                case "start_codon":
+                    startCodonsAnnotated = true;
+                    features.Add(record);
+                    break;
+                case "exon" or "CDS" or "stop_codon":
+                    features.Add(record);
+                    break;
+                default:
+                    if (record.Attributes.TryGetValue("ID", out string? id))
+                    {
+                        parents.TryAdd(id, record);
+                    }
+
+                    break;
+            }
+        }
+
+        var transcripts = new Dictionary<(string Id, string Contig, bool Forward), TranscriptBuilder>();
+        var genes = new Dictionary<(string Id, string Contig, bool Forward), GeneBuilder>();
+        var geneOrder = new List<GeneBuilder>();
+        int order = 0;
+        foreach (GffParser.GffRecord record in features)
+        {
+            if (record.Type != "exon")
+            {
+                continue;
+            }
+
+            foreach (TranscriptReference reference in TranscriptReferences(record, parents))
+            {
+                string contig = NormalizeContig(record.Seqid);
+                bool forward = record.Strand == '+';
+                var transcriptKey = (StripEnsemblVersion(reference.TranscriptId), contig, forward);
+                if (!transcripts.TryGetValue(transcriptKey, out TranscriptBuilder? transcript))
+                {
+                    transcript = new TranscriptBuilder(reference.TranscriptId, order++, forward);
+                    transcripts.Add(transcriptKey, transcript);
+                }
+
+                var geneKey = (StripEnsemblVersion(reference.GeneId), contig, forward);
+                if (!genes.TryGetValue(geneKey, out GeneBuilder? gene))
+                {
+                    gene = new GeneBuilder(reference.GeneId, reference.GeneName, record.Seqid, forward);
+                    genes.Add(geneKey, gene);
+                    geneOrder.Add(gene);
+                }
+
+                transcript.Exons.Add((record.Start, record.End));
+                transcript.IsCanonical |= reference.HasTag(record, "Ensembl_canonical");
+                if (!gene.Transcripts.Contains(transcript))
+                {
+                    gene.Transcripts.Add(transcript);
+                }
+            }
+        }
+
+        foreach (GffParser.GffRecord record in features)
+        {
+            if (record.Type == "exon")
+            {
+                continue;
+            }
+
+            foreach (TranscriptReference reference in TranscriptReferences(record, parents))
+            {
+                var key = (StripEnsemblVersion(reference.TranscriptId), NormalizeContig(record.Seqid), record.Strand == '+');
+                if (transcripts.TryGetValue(key, out TranscriptBuilder? transcript))
+                {
+                    transcript.AddCodingRecord(record, reference);
+                }
+            }
+        }
+
+        var result = new List<FusionGene>(geneOrder.Count);
+        foreach (GeneBuilder gene in geneOrder)
+        {
+            long start = gene.Transcripts.Min(t => t.Exons.Min(e => e.Start));
+            long end = gene.Transcripts.Max(t => t.Exons.Max(e => e.End));
+            string contig = NormalizeContig(gene.Chromosome);
+            Func<long[], string?> readCodon = codon => referenceSequence is null
+                ? null
+                : ReadTranscribedBases(referenceSequence, gene.Chromosome, gene.Forward, MergeAdjacent([.. codon.Select(p => (p, p))]))?.Sequence;
+            var isoforms = gene.Transcripts
+                .Select(t => t.Build(cdsIncludesStopCodon, startCodonsAnnotated, readCodon))
+                .Where(t => !MalformedAnnotationTranscripts.Contains((StripEnsemblVersion(t.TranscriptId), contig, gene.Forward)))
+                .ToList();
+            if (isoforms.Count > 0 && end - start <= MaxAnnotatedGeneSize)
+            {
+                result.Add(new FusionGene(gene.GeneId, gene.GeneName, gene.Chromosome, gene.Forward, isoforms,
+                    gene.Transcripts.Exists(t => t.Coding.Count > 0)));
+            }
+        }
+
+        return new FusionGeneAnnotation(result);
+    }
+
+    private readonly record struct TranscriptReference(
+        string TranscriptId, string GeneId, string GeneName, bool FromParent, GffParser.GffRecord? TranscriptRecord = null)
+    {
+        /// <summary>The feature or, in GFF3 files that do not repeat the tags on every feature (Ensembl), its transcript carries the tag.</summary>
+        public bool HasTag(GffParser.GffRecord feature, string tag) =>
+            AttributeValues(feature, "tag").Contains(tag)
+            || (TranscriptRecord is { } transcript && AttributeValues(transcript, "tag").Contains(tag));
+    }
+
+    /// <summary>Gene and transcript of a feature: GFF3 <c>Parent</c> chain when present, otherwise the GTF attributes.</summary>
+    private static IEnumerable<TranscriptReference> TranscriptReferences(
+        GffParser.GffRecord record, Dictionary<string, GffParser.GffRecord> parents)
+    {
+        IReadOnlyList<string> parentIds = AttributeValues(record, "Parent");
+        if (parentIds.Count == 0)
+        {
+            if (record.Attributes.TryGetValue("gene_id", out string? geneId)
+                && record.Attributes.TryGetValue("transcript_id", out string? transcriptId))
+            {
+                yield return new TranscriptReference(transcriptId, geneId, record.Attributes.GetValueOrDefault("gene_name", geneId), false);
+            }
+
+            yield break;
+        }
+
+        foreach (string parentId in parentIds)
+        {
+            if (!parents.TryGetValue(parentId, out GffParser.GffRecord transcript))
+            {
+                yield return new TranscriptReference(parentId, parentId, parentId, true);
+                continue;
+            }
+
+            string geneKey = AttributeValues(transcript, "Parent") is [string first, ..] ? first : parentId;
+            GffParser.GffRecord gene = parents.GetValueOrDefault(geneKey, transcript);
+            string geneId = gene.Attributes.GetValueOrDefault("gene_id", geneKey);
+            string geneName = FirstAttribute(gene, "gene_name", "Name", "gene") ?? geneId;
+            yield return new TranscriptReference(
+                transcript.Attributes.GetValueOrDefault("transcript_id", parentId), geneId, geneName, true, transcript);
+        }
+    }
+
+    private static string? FirstAttribute(GffParser.GffRecord record, params ReadOnlySpan<string> tags)
+    {
+        foreach (string tag in tags)
+        {
+            if (record.Attributes.TryGetValue(tag, out string? value))
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
+    private static IReadOnlyList<string> AttributeValues(GffParser.GffRecord record, string tag)
+    {
+        if (record.AttributeValues is { } lists)
+        {
+            return lists.GetValueOrDefault(tag, []);
+        }
+
+        return record.Attributes.TryGetValue(tag, out string? joined) ? joined.Split(',') : [];
+    }
+
+    private sealed class GeneBuilder(string geneId, string geneName, string chromosome, bool forward)
+    {
+        public string GeneId { get; } = geneId;
+        public string GeneName { get; } = geneName;
+        public string Chromosome { get; } = chromosome;
+        public bool Forward { get; } = forward;
+        public List<TranscriptBuilder> Transcripts { get; } = [];
+    }
+
+    private sealed class TranscriptBuilder(string id, int order, bool forward)
+    {
+        private readonly SortedSet<long> _stopCodon = [];
+        private bool _hasStartCodon;
+        private bool _codingEndNotFound;
+        private bool _codingStartNotFound;
+        private bool _fromGff3;
+
+        public List<(long Start, long End)> Exons { get; } = [];
+        public List<(long Start, long End, int? Phase)> Coding { get; } = [];
+        public bool IsCanonical { get; set; }
+
+        public void AddCodingRecord(GffParser.GffRecord record, TranscriptReference reference)
+        {
+            _fromGff3 |= reference.FromParent;
+            _codingEndNotFound |= reference.HasTag(record, "cds_end_NF");
+            _codingStartNotFound |= reference.HasTag(record, "cds_start_NF");
+            switch (record.Type)
+            {
+                case "CDS":
+                    Coding.Add((record.Start, record.End, record.Phase));
+                    break;
+                case "start_codon":
+                    _hasStartCodon = true;
+                    break;
+                default:
+                    for (long position = record.Start; position <= record.End; position++)
+                    {
+                        _stopCodon.Add(position);
+                    }
+
+                    break;
+            }
+        }
+
+        /// <param name="cdsIncludesStopCodon">Convention of the CDS records; null = GFF3 yes, GTF no.</param>
+        /// <param name="startCodonsAnnotated">The annotation has <c>start_codon</c> records.</param>
+        /// <param name="readCodon">Reads the bases at sense coordinates; null when the bases are unknown.</param>
+        public FusionTranscript Build(bool? cdsIncludesStopCodon, bool startCodonsAnnotated, Func<long[], string?> readCodon)
+        {
+            // Arriba annotation_record_t::operator<: by end, then start.
+            var exons = Exons.OrderBy(e => e.End).ThenBy(e => e.Start).Select(e => new FusionExon(e.Start, e.End, 0, 0)).ToArray();
+            foreach ((long start, long end, int? _) in Coding)
+            {
+                for (int i = 0; i < exons.Length; i++)
+                {
+                    if (exons[i].Start <= end && start <= exons[i].End)
+                    {
+                        exons[i] = exons[i] with { CodingStart = Math.Max(start, exons[i].Start), CodingEnd = Math.Min(end, exons[i].End) };
+                    }
+                }
+            }
+
+            long[] coding = SenseCodingPositions(exons);
+            if (_stopCodon.Count == 0 && (cdsIncludesStopCodon ?? _fromGff3) && !_codingEndNotFound && Coding.Count > 0)
+            {
+                TakeStopCodonFromCds(coding, readCodon);
+            }
+
+            if (_stopCodon.Count > 0)
+            {
+                CutStopCodon(exons);
+            }
+
+            return new FusionTranscript(id, order, forward, exons, [.. _stopCodon],
+                HasStartCodon(startCodonsAnnotated, coding, readCodon), IsCanonical);
+        }
+
+        private bool? HasStartCodon(bool startCodonsAnnotated, long[] coding, Func<long[], string?> readCodon)
+        {
+            if (startCodonsAnnotated)
+            {
+                return _hasStartCodon;
+            }
+
+            if (!_fromGff3 || coding.Length == 0)
+            {
+                return null;
+            }
+
+            // GFF3 files without start_codon records: the CDS starts with the start codon unless it is marked as incomplete.
+            return !_codingStartNotFound && FirstCodingPhase() == 0 && coding.Length >= CodonLength
+                && readCodon(coding[..CodonLength]) is null or "ATG";
+        }
+
+        /// <summary>Coding bases in the direction of transcription; negated positions on the reverse strand.</summary>
+        private long[] SenseCodingPositions(FusionExon[] exons)
+        {
+            var positions = new List<long>();
+            foreach (FusionExon exon in exons.Where(e => e.IsCoding))
+            {
+                for (long position = exon.CodingStart; position <= exon.CodingEnd; position++)
+                {
+                    positions.Add(forward ? position : -position);
+                }
+            }
+
+            positions.Sort();
+            return [.. positions];
+        }
+
+        private int FirstCodingPhase()
+        {
+            var first = forward ? Coding.MinBy(c => c.Start) : Coding.MaxBy(c => c.End);
+            return first.Phase ?? 0;
+        }
+
+        private void TakeStopCodonFromCds(long[] coding, Func<long[], string?> readCodon)
+        {
+            long codingBases = coding.Length - FirstCodingPhase();
+            if (codingBases < CodonLength || codingBases % CodonLength != 0)
+            {
+                return;
+            }
+
+            long[] lastCodon = coding[^CodonLength..];
+            if (readCodon(lastCodon) is null or "TAA" or "TAG" or "TGA")
+            {
+                _stopCodon.UnionWith(lastCodon.Select(Math.Abs));
+            }
+        }
+
+        private void CutStopCodon(FusionExon[] exons)
+        {
+            for (int i = 0; i < exons.Length; i++)
+            {
+                if (!exons[i].IsCoding)
+                {
+                    continue;
+                }
+
+                long start = forward ? exons[i].CodingStart : Math.Max(exons[i].CodingStart, _stopCodon.Max + 1);
+                long end = forward ? Math.Min(exons[i].CodingEnd, _stopCodon.Min - 1) : exons[i].CodingEnd;
+                exons[i] = start <= end
+                    ? exons[i] with { CodingStart = start, CodingEnd = end }
+                    : exons[i] with { CodingStart = 0, CodingEnd = 0 };
+            }
+        }
+    }
+
+    #endregion
+
+    #region Resolution
+
+    /// <summary>
+    /// Resolves a genomic breakpoint pair against annotated isoforms: for every 5' × 3' isoform combination it derives the inputs of
+    /// <see cref="AnalyzeBreakpoint"/> and <see cref="PredictFusionProtein"/> and reports the combination that Arriba would report.
+    /// <para>
+    /// The fusion transcript of a combination is the 5' isoform from its first base to the breakpoint (including the bases of an intron
+    /// or intergenic region up to the breakpoint) followed by the 3' isoform from the breakpoint on. Arriba translates retained non-coding
+    /// bases; AGFusion (<see cref="FusionTranscriptPair.Protein"/>) splices them out. For a transcript-level breakpoint (RNA-seq) use the
+    /// Arriba values, for a DNA breakpoint inside an intron the AGFusion values.
+    /// </para>
+    /// </summary>
+    /// <param name="annotation">Gene models that contain both genes.</param>
+    /// <param name="gene5Prime">5' fusion partner.</param>
+    /// <param name="breakpoint5Prime">Breakpoint in the 5' partner.</param>
+    /// <param name="gene3Prime">3' fusion partner.</param>
+    /// <param name="breakpoint3Prime">Breakpoint in the 3' partner.</param>
+    /// <param name="options">Reference sequence, transcribed segments, non-template bases.</param>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// A breakpoint is on another contig than its gene, a transcribed segment is not on the retained side of the breakpoint, or the
+    /// reference callback returns a sequence of the wrong length.
+    /// </exception>
+    public static FusionTranscriptResolution ResolveFusionTranscripts(
+        FusionGeneAnnotation annotation,
+        FusionGene gene5Prime,
+        FusionGenomicBreakpoint breakpoint5Prime,
+        FusionGene gene3Prime,
+        FusionGenomicBreakpoint breakpoint3Prime,
+        FusionTranscriptOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(annotation);
+        ArgumentNullException.ThrowIfNull(gene5Prime);
+        ArgumentNullException.ThrowIfNull(gene3Prime);
+        RequireSameContig(gene5Prime, breakpoint5Prime, nameof(breakpoint5Prime));
+        RequireSameContig(gene3Prime, breakpoint3Prime, nameof(breakpoint3Prime));
+        options ??= new FusionTranscriptOptions();
+
+        bool sense5 = IsSenseOrientation(gene5Prime, breakpoint5Prime, fivePrimeEnd: true);
+        bool sense3 = IsSenseOrientation(gene3Prime, breakpoint3Prime, fivePrimeEnd: false);
+        BreakpointSite site5 = ClassifyArribaSite(gene5Prime.Transcripts, gene5Prime, breakpoint5Prime.Position);
+        BreakpointSite site3 = ClassifyArribaSite(gene3Prime.Transcripts, gene3Prime, breakpoint3Prime.Position);
+        if (!sense5)
+        {
+            return new FusionTranscriptResolution(site5, site3, sense5, sense3, [], null, BreakpointFrameStatus.NotPredicted);
+        }
+
+        var sides5 = SortByArribaSize(gene5Prime.Transcripts)
+            .ToDictionary(t => t, t => new FusionSide(gene5Prime, t, breakpoint5Prime.Position, true, options.ReferenceSequence));
+        var sides3 = !sense3 ? [] : SortByArribaSize(gene3Prime.Transcripts)
+            .ToDictionary(t => t, t => new FusionSide(gene3Prime, t, breakpoint3Prime.Position, false, options.ReferenceSequence));
+
+        var pairs = new List<FusionTranscriptPair>(sides5.Count * sides3.Count);
+        var byTranscripts = new Dictionary<(FusionTranscript, FusionTranscript), FusionTranscriptPair>();
+        foreach (FusionTranscript t5 in SortByArribaSize(gene5Prime.Transcripts))
+        {
+            foreach (FusionTranscript t3 in sense3 ? SortByArribaSize(gene3Prime.Transcripts) : [])
+            {
+                FusionTranscriptPair pair = BuildPair(gene5Prime, sides5[t5], gene3Prime, sides3[t3], options.NonTemplateBases);
+                pairs.Add(pair);
+                byTranscripts.Add((t5, t3), pair);
+            }
+        }
+
+        // write_fusions_to_file: try the best matching isoforms until a pair is in-frame; the last pair tried is reported.
+        IReadOnlyList<FusionTranscript> best5 = SelectTranscripts(annotation, gene5Prime, breakpoint5Prime, options.TranscribedSegments5Prime,
+            breakpointIsHighestSenseBase: true);
+        IReadOnlyList<FusionTranscript> best3 = !sense3 ? [] : SelectTranscripts(annotation, gene3Prime, breakpoint3Prime,
+            options.TranscribedSegments3Prime, breakpointIsHighestSenseBase: false);
+        FusionTranscriptPair? selected = null;
+        if (best5.Count > 0 && best3.Count == 0)
+        {
+            selected = BuildUnannotatedThreePrimePair(gene5Prime, sides5[best5[0]], gene3Prime, breakpoint3Prime, site3, options);
+        }
+        else
+        {
+            foreach (FusionTranscript t5 in best5)
+            {
+                foreach (FusionTranscript t3 in best3)
+                {
+                    selected = byTranscripts[(t5, t3)];
+                    if (selected.FrameStatus == BreakpointFrameStatus.InFrame)
+                    {
+                        break;
+                    }
+                }
+
+                if (selected?.FrameStatus == BreakpointFrameStatus.InFrame)
+                {
+                    break;
+                }
+            }
+        }
+
+        return new FusionTranscriptResolution(site5, site3, sense5, sense3, pairs, selected,
+            selected?.FrameStatus ?? BreakpointFrameStatus.NotPredicted);
+    }
+
+    private static void RequireSameContig(FusionGene gene, FusionGenomicBreakpoint breakpoint, string parameter)
+    {
+        if (breakpoint.Chromosome is null || NormalizeContig(gene.Chromosome) != NormalizeContig(breakpoint.Chromosome))
+        {
+            throw new ArgumentException(
+                $"The breakpoint is on contig '{breakpoint.Chromosome}', gene {gene.GeneName} on '{gene.Chromosome}'.", parameter);
+        }
+    }
+
+    /// <summary>A 5' partner retains its transcript start, a 3' partner its transcript end, when it is transcribed in sense orientation.</summary>
+    private static bool IsSenseOrientation(FusionGene gene, FusionGenomicBreakpoint breakpoint, bool fivePrimeEnd) =>
+        (breakpoint.Direction == BreakpointDirection.Downstream) == (gene.OnForwardStrand == fivePrimeEnd);
+
+    /// <summary>Arriba <c>sort_best_transcripts_by_size</c>.</summary>
+    private static IEnumerable<FusionTranscript> SortByArribaSize(IEnumerable<FusionTranscript> transcripts) =>
+        transcripts.OrderByDescending(t => t.CodingLength).ThenByDescending(t => t.End - t.Start).ThenBy(t => t.Order);
+
+    /// <summary>
+    /// Arriba <c>get_fusion_site</c> (output_fusions.cpp) for a breakpoint and a set of isoforms: intergenic outside the gene, intron
+    /// without overlapping exon, CDS when any isoform is coding there, otherwise 5'UTR/3'UTR by majority of the isoforms (UTR on a tie,
+    /// exon when no isoform with an exon there is coding).
+    /// </summary>
+    private static BreakpointSite ClassifyArribaSite(IReadOnlyList<FusionTranscript> transcripts, FusionGene gene, long position)
+    {
+        if (position < transcripts.Min(t => t.Start) || position > transcripts.Max(t => t.End))
+        {
+            return BreakpointSite.Intergenic;
+        }
+
+        bool hasExon = false;
+        int before = 0, after = 0;
+        foreach (FusionTranscript transcript in transcripts)
+        {
+            for (int i = 0; i < transcript.Exons.Count; i++)
+            {
+                FusionExon exon = transcript.Exons[i];
+                if (!exon.Contains(position))
+                {
+                    continue;
+                }
+
+                hasExon = true;
+                if (exon.IsCoding && exon.CodingStart <= position && position <= exon.CodingEnd)
+                {
+                    return BreakpointSite.Cds;
+                }
+
+                bool codingAbove = exon.IsCoding ? exon.CodingStart > position : transcript.Exons.Skip(i + 1).Any(e => e.IsCoding);
+                bool codingBelow = !codingAbove && (exon.IsCoding || transcript.Exons.Take(i).Any(e => e.IsCoding));
+                if (codingAbove || codingBelow)
+                {
+                    _ = codingAbove == gene.OnForwardStrand ? before++ : after++;
+                }
+            }
+        }
+
+        if (!hasExon)
+        {
+            return BreakpointSite.Intron;
+        }
+
+        return (after - before) switch
+        {
+            > 0 => BreakpointSite.ThreePrimeUtr,
+            < 0 => BreakpointSite.FivePrimeUtr,
+            _ => after == 0 ? BreakpointSite.Exon : BreakpointSite.Utr,
+        };
+    }
+
+    /// <summary>
+    /// Arriba <c>get_transcripts</c> (output_fusions.cpp): scores every isoform of the gene by how well the transcribed bases match its
+    /// exons (+1 per transcribed exonic base, −1 per exonic base that is skipped, +10 when the breakpoint is within 2 bases of a splice
+    /// site) and returns those with the best peak score, the largest first and again last.
+    /// The candidates are visited in annotation order; Arriba visits them in the order of an <c>unordered_map</c> keyed by address, which
+    /// matters only when the UTR/coding preference makes the comparison non-transitive.
+    /// </summary>
+    private static List<FusionTranscript> SelectTranscripts(
+        FusionGeneAnnotation annotation, FusionGene gene, FusionGenomicBreakpoint breakpoint,
+        IReadOnlyList<(long Start, long End)>? segments, bool breakpointIsHighestSenseBase)
+    {
+        long[] transcribed = TranscribedPositions(breakpoint, segments);
+        long breakpointBase = breakpointIsHighestSenseBase == gene.OnForwardStrand ? transcribed[^1] : transcribed[0];
+        long lastBase = transcribed[^1];
+        long[] boundaries = annotation.ExonBoundaries(NormalizeContig(gene.Chromosome));
+
+        var score = new Dictionary<FusionTranscript, uint>();
+        var peak = new SortedDictionary<FusionTranscript, uint>(Comparer<FusionTranscript>.Create((x, y) => x.Order.CompareTo(y.Order)));
+        var codingAtBreakpoint = new HashSet<FusionTranscript>();
+        var utrBases = new Dictionary<FusionTranscript, uint>();
+        int next = 0;
+        for (int k = LowerBound(boundaries, transcribed[0]); k < boundaries.Length && next < transcribed.Length; k++)
+        {
+            long key = boundaries[k];
+            var exons = gene.Transcripts
+                .SelectMany(t => t.Exons.Where(e => e.Contains(key)).Select(e => (Transcript: t, Exon: e))).ToList();
+            long lastTranscribed = lastBase;
+            for (; next < transcribed.Length && transcribed[next] <= key; next++)
+            {
+                long position = transcribed[next];
+                foreach ((FusionTranscript transcript, FusionExon exon) in exons.Where(e => e.Exon.Contains(position)))
+                {
+                    score[transcript] = score.GetValueOrDefault(transcript) + 1;
+                    lastTranscribed = position;
+                    bool isFirst = exon.Start == transcript.Start, isLast = exon.End == transcript.End;
+                    if (isFirst || isLast)
+                    {
+                        utrBases[transcript] = utrBases.GetValueOrDefault(transcript) + 1;
+                    }
+
+                    if (position != breakpointBase)
+                    {
+                        continue;
+                    }
+
+                    if (exon.IsCoding && exon.CodingStart <= position && position <= exon.CodingEnd)
+                    {
+                        codingAtBreakpoint.Add(transcript);
+                    }
+
+                    if ((position - exon.Start <= 2 && !isFirst) || (exon.End - position <= 2 && !isLast))
+                    {
+                        score[transcript] += 10;
+                    }
+                }
+            }
+
+            foreach ((FusionTranscript transcript, FusionExon exon) in exons)
+            {
+                uint current = score.GetValueOrDefault(transcript);
+                peak[transcript] = Math.Max(current, peak.GetValueOrDefault(transcript));
+
+                // The difference is computed as unsigned int in Arriba: an interval beyond the last transcribed base resets the score.
+                long exonStart = k > 0 ? boundaries[k - 1] : exon.Start - 1;
+                uint skipped = unchecked((uint)(Math.Min(key, lastBase) - Math.Max(lastTranscribed + 1, exonStart) + 1));
+                score[transcript] = current - Math.Min(skipped, current);
+            }
+        }
+
+        var best = new List<FusionTranscript>();
+        foreach ((FusionTranscript transcript, uint value) in peak)
+        {
+            if (best.Count == 0)
+            {
+                best.Add(transcript);
+                continue;
+            }
+
+            FusionTranscript top = best[0];
+            uint topValue = peak[top];
+            bool coding = codingAtBreakpoint.Contains(transcript), topCoding = codingAtBreakpoint.Contains(top);
+            uint utr = utrBases.GetValueOrDefault(transcript), topUtr = utrBases.GetValueOrDefault(top);
+            if (value == topValue && coding == topCoding)
+            {
+                best.Add(transcript);
+            }
+            else if (value > topValue
+                || (!topCoding && coding && (value == topValue
+                    || (utr > 0 && topUtr > 0 && unchecked(value - utr) >= unchecked(topValue - topUtr)))))
+            {
+                best.Clear();
+                best.Add(transcript);
+            }
+        }
+
+        if (best.Count == 0 || peak[best[0]] == 0)
+        {
+            return [];
+        }
+
+        List<FusionTranscript> sorted = [.. SortByArribaSize(best)];
+        if (sorted.Count > 1)
+        {
+            sorted.Add(sorted[0]);
+        }
+
+        return sorted;
+    }
+
+    private static long[] TranscribedPositions(FusionGenomicBreakpoint breakpoint, IReadOnlyList<(long Start, long End)>? segments)
+    {
+        var positions = new SortedSet<long> { breakpoint.Position };
+        foreach ((long start, long end) in segments ?? [])
+        {
+            bool retained = breakpoint.Direction == BreakpointDirection.Downstream ? end <= breakpoint.Position : start >= breakpoint.Position;
+            if (end < start || !retained)
+            {
+                throw new ArgumentException(
+                    $"Transcribed segment {start}-{end} is not on the retained side of the breakpoint {breakpoint.Position}.", nameof(segments));
+            }
+
+            for (long position = start; position <= end; position++)
+            {
+                positions.Add(position);
+            }
+        }
+
+        return [.. positions];
+    }
+
+    private static FusionTranscriptPair BuildPair(
+        FusionGene gene5, FusionSide side5, FusionGene gene3, FusionSide side3, string nonTemplateBases)
+    {
+        long phase = (side3.CodingOffset - side3.NonCodingGap - side5.NonCodingGap - nonTemplateBases.Length) % CodonLength;
+        var breakpoint = new FusionBreakpoint(gene5.GeneName, gene3.GeneName, side5.Site, side3.Site,
+            (int)side5.CodingBases, (int)((phase + CodonLength) % CodonLength), side5.StopCodonRetained, (int)side3.RetainedCodingBases);
+
+        string? peptide = side3.Bases is { Positions.Length: > 0 } bases3 ? BuildArribaPeptide(side5, bases3, side3, nonTemplateBases) : null;
+        bool codingPotential = side5.HasCompleteCodingAnnotation && side3.HasCompleteCodingAnnotation
+            && side5.Location != FusionJunctionLocation.OutsideTranscript && side3.Location != FusionJunctionLocation.OutsideTranscript
+            && CodingPotential[(int)side5.Location][(int)side3.Location] == '1';
+        var pair = new FusionTranscriptPair(side5.Transcript, side3.Transcript, breakpoint, CallFrame(side5, breakpoint, peptide), peptide,
+            side5.Location, side3.Location, codingPotential, (int)side5.CdsJunction, (int)side3.CdsJunction, side5.Cds, side3.Cds, null);
+        return codingPotential && pair.FivePrimeCds is { } cds5 && pair.ThreePrimeCds is { } cds3
+            ? pair with { Protein = PredictFusionProtein(pair.CdsBreakpoint, (cds5, cds3)) }
+            : pair;
+    }
+
+    /// <summary>
+    /// The fusion of a 5' isoform with a 3' part that matches no isoform (antisense, intronic or intergenic reads): the 3' part consists
+    /// of the transcribed segments only; without them the frame is unknown.
+    /// </summary>
+    private static FusionTranscriptPair BuildUnannotatedThreePrimePair(
+        FusionGene gene5, FusionSide side5, FusionGene gene3, FusionGenomicBreakpoint breakpoint3, BreakpointSite site3,
+        FusionTranscriptOptions options)
+    {
+        var breakpoint = new FusionBreakpoint(gene5.GeneName, gene3.GeneName, side5.Site, site3, (int)side5.CodingBases, 0,
+            side5.StopCodonRetained, ThreePrimeCodingBases: 0);
+        BreakpointFrameStatus frame = BreakpointFrameStatus.NotPredicted;
+        string? peptide = null;
+        if (options.TranscribedSegments3Prime is { Count: > 0 } segments)
+        {
+            // The 3' part of a fusion transcript starts at the breakpoint, so its strand follows from the direction.
+            bool forward = breakpoint3.Direction == BreakpointDirection.Upstream;
+            long[] positions = TranscribedPositions(breakpoint3, segments);
+            IEnumerable<(long, long)> sense = forward
+                ? positions.Select(p => (p, p))
+                : positions.Reverse().Select(p => (-p, -p));
+            peptide = options.ReferenceSequence is { } reference
+                && ReadTranscribedBases(reference, gene3.Chromosome, forward, sense) is { } bases3
+                ? BuildArribaPeptide(side5, bases3, null, options.NonTemplateBases)
+                : null;
+            frame = CallFrame(side5, breakpoint, peptide);
+        }
+
+        return new FusionTranscriptPair(side5.Transcript, null, breakpoint, frame, peptide, side5.Location,
+            FusionJunctionLocation.OutsideTranscript, false, (int)side5.CdsJunction, 0, side5.Cds, null, null);
+    }
+
+    private static BreakpointFrameStatus CallFrame(FusionSide side5, FusionBreakpoint breakpoint, string? peptide)
+    {
+        if (peptide is not null)
+        {
+            return ToBreakpointFrameStatus(ClassifyFusionPeptide(peptide));
+        }
+
+        return side5.HasUsableStartCodon ? AnalyzeBreakpoint(breakpoint).FrameStatus : BreakpointFrameStatus.NotPredicted;
+    }
+
+    /// <summary>
+    /// Reads genome intervals given in sense coordinates (negated positions on the reverse strand) in the direction of transcription;
+    /// <see langword="null"/> when the reference does not know the contig.
+    /// </summary>
+    private static (string Sequence, long[] Positions)? ReadTranscribedBases(Func<string, long, long, string?> reference, string chromosome,
+        bool forward, IEnumerable<(long Start, long End)> senseIntervals)
+    {
+        var sequence = new StringBuilder();
+        var positions = new List<long>();
+        foreach ((long senseStart, long senseEnd) in senseIntervals)
+        {
+            (long start, long end) = forward ? (senseStart, senseEnd) : (-senseEnd, -senseStart);
+            string? bases = reference(chromosome, start, end);
+            if (bases is null)
+            {
+                return null;
+            }
+
+            if (bases.Length != end - start + 1)
+            {
+                throw new ArgumentException($"The reference callback returned {bases.Length} bases for {chromosome}:{start}-{end}.");
+            }
+
+            string upper = bases.ToUpperInvariant();
+            sequence.Append(forward ? upper : DnaSequence.GetReverseComplementString(upper));
+            for (long position = senseStart; position <= senseEnd; position++)
+            {
+                positions.Add(position);
+            }
+        }
+
+        return (sequence.ToString(), [.. positions]);
+    }
+
+    private static BreakpointFrameStatus ToBreakpointFrameStatus(FusionReadingFrame frame) => frame switch
+    {
+        FusionReadingFrame.InFrame => BreakpointFrameStatus.InFrame,
+        FusionReadingFrame.OutOfFrame => BreakpointFrameStatus.OutOfFrame,
+        FusionReadingFrame.StopCodon => BreakpointFrameStatus.StopCodon,
+        _ => BreakpointFrameStatus.NotPredicted,
+    };
+
+    /// <summary>One isoform cut at its breakpoint. Coordinates with suffix "sense" increase in the direction of transcription.</summary>
+    private sealed class FusionSide
+    {
+        private readonly bool _isFivePrime;
+        private readonly long _breakpoint;
+        private readonly (long Start, long End)[] _exons;
+        private readonly (long Start, long End)[] _coding;
+        private readonly long[] _stop;
+
+        public FusionSide(FusionGene gene, FusionTranscript transcript, long position, bool isFivePrime,
+            Func<string, long, long, string?>? reference)
+        {
+            Transcript = transcript;
+            _isFivePrime = isFivePrime;
+            _breakpoint = transcript.ToSense(position);
+            _exons = ToSenseIntervals(transcript, transcript.Exons.Select(e => (e.Start, e.End)));
+            _coding = ToSenseIntervals(transcript, transcript.Exons.Where(e => e.IsCoding).Select(e => (e.CodingStart, e.CodingEnd)));
+            _stop = [.. (transcript.StopCodon.Count > 0 ? transcript.StopCodon.Select(transcript.ToSense) : BasesAfterCds()).Order()];
+
+            Retained = RetainedIntervals();
+
+            // Arriba reads three contiguous genome bases at the CDS start and gives up when they are not ATG.
+            HasUsableStartCodon = transcript.HasStartCodon != false && _coding.Length > 0 && _coding[0].End - _coding[0].Start + 1 >= CodonLength;
+            if (reference is not null)
+            {
+                Bases = LoadBases(gene.Chromosome, reference, out string? cds, out bool? startsWithAtg, out Dictionary<long, char> protein);
+                (Cds, HasUsableStartCodon, ReferenceProtein) = (cds, startsWithAtg ?? HasUsableStartCodon, protein);
+            }
+
+            Site = ClassifyArribaSite([transcript], gene, position);
+            long codingBefore = _coding.Sum(c => Overlap(c, (long.MinValue, _breakpoint)));
+            if (isFivePrime)
+            {
+                CodingBases = codingBefore;
+                long lastCoding = _coding.Where(c => c.Start <= _breakpoint).Select(c => Math.Min(c.End, _breakpoint)).DefaultIfEmpty(long.MaxValue).Last();
+                NonCodingGap = CodingBases == 0 ? 0 : Retained.Sum(r => Overlap(r, (lastCoding + 1, _breakpoint)));
+                StopCodonRetained = _coding.Length > 0 && _stop.Length == CodonLength && _stop[^1] <= _breakpoint;
+            }
+            else
+            {
+                CodingOffset = _coding.Sum(c => Overlap(c, (long.MinValue, _breakpoint - 1)));
+                // Without start codon the reading frame of the 3' gene is unknown (get_reading_frame returns -1): nothing is in frame.
+                RetainedCodingBases = HasUsableStartCodon ? transcript.CodingLength - CodingOffset : 0;
+                long firstCoding = _coding.Where(c => c.End >= _breakpoint).Select(c => Math.Max(c.Start, _breakpoint)).FirstOrDefault(long.MinValue);
+                NonCodingGap = RetainedCodingBases == 0 ? 0 : Retained.Sum(r => Overlap(r, (_breakpoint, firstCoding - 1)));
+            }
+
+            var cdsWithStop = MergeAdjacent([.. _coding, .. transcript.StopCodon.Select(transcript.ToSense).Select(p => (p, p))]);
+            CdsJunction = cdsWithStop.Sum(c => Overlap(c, (long.MinValue, isFivePrime ? _breakpoint : _breakpoint - 1)));
+            HasCompleteCodingAnnotation = transcript.HasStartCodon == true && transcript.StopCodon.Count > 0 && _coding.Length > 0;
+            Location = ClassifyAgFusionLocation(cdsWithStop);
+        }
+
+        public FusionTranscript Transcript { get; }
+        public BreakpointSite Site { get; }
+        public FusionJunctionLocation Location { get; }
+
+        /// <summary>Transcribed intervals in sense coordinates; the interval next to the junction includes retained non-exonic bases.</summary>
+        public IReadOnlyList<(long Start, long End)> Retained { get; }
+
+        /// <summary>5' side: coding bases up to the breakpoint.</summary>
+        public long CodingBases { get; }
+
+        /// <summary>3' side: coding bases before the breakpoint.</summary>
+        public long CodingOffset { get; }
+
+        /// <summary>3' side: coding bases from the breakpoint on.</summary>
+        public long RetainedCodingBases { get; }
+
+        /// <summary>Retained non-coding bases between the junction and the nearest retained coding base.</summary>
+        public long NonCodingGap { get; }
+
+        public bool StopCodonRetained { get; }
+        public long CdsJunction { get; }
+        public bool HasCompleteCodingAnnotation { get; }
+
+        /// <summary>Transcribed bases (sense strand) with their sense coordinate; null without reference sequence.</summary>
+        public (string Sequence, long[] Positions)? Bases { get; }
+        public string? Cds { get; }
+
+        /// <summary>
+        /// The three genome bases at the CDS start read ATG (Arriba does not splice them); without reference sequence: a start codon is not
+        /// ruled out by the annotation.
+        /// </summary>
+        public bool HasUsableStartCodon { get; }
+
+        /// <summary>Amino acid of the wild-type protein by sense coordinate of the last base of its codon.</summary>
+        public IReadOnlyDictionary<long, char> ReferenceProtein { get; } = new Dictionary<long, char>();
+        public long CodingStart => _coding[0].Start;
+        public bool HasTranscribedCodingBase => _coding.Any(c => Retained.Any(r => Overlap(c, r) > 0));
+
+        private static (long Start, long End)[] ToSenseIntervals(FusionTranscript transcript, IEnumerable<(long Start, long End)> intervals) =>
+            [.. intervals.Select(i => transcript.OnForwardStrand ? i : (-i.End, -i.Start)).OrderBy(i => i.Item1)];
+
+        private static long Overlap((long Start, long End) x, (long Start, long End) y) =>
+            Math.Max(0, Math.Min(x.End, y.End) - Math.Max(x.Start, y.Start) + 1);
+
+        /// <summary>The spliced bases that follow the CDS: the stop codon of an annotation without stop_codon records.</summary>
+        private IEnumerable<long> BasesAfterCds()
+        {
+            if (_coding.Length == 0)
+            {
+                return [];
+            }
+
+            long codingEnd = _coding[^1].End;
+            return _exons.Where(e => e.End > codingEnd)
+                .SelectMany(e => Enumerable.Range(0, CodonLength).Select(k => Math.Max(e.Start, codingEnd + 1) + k).Where(p => p <= e.End))
+                .Take(CodonLength);
+        }
+
+        private List<(long Start, long End)> RetainedIntervals()
+        {
+            var retained = new List<(long Start, long End)>();
+            if (_isFivePrime)
+            {
+                retained.AddRange(_exons.Where(e => e.Start <= _breakpoint).Select(e => (e.Start, Math.Min(e.End, _breakpoint))));
+                if (retained.Count > 0 && retained[^1].End < _breakpoint)
+                {
+                    retained.Add((retained[^1].End + 1, _breakpoint));
+                }
+            }
+            else
+            {
+                retained.AddRange(_exons.Where(e => e.End >= _breakpoint).Select(e => (Math.Max(e.Start, _breakpoint), e.End)));
+                if (retained.Count > 0 && retained[0].Start > _breakpoint)
+                {
+                    retained.Insert(0, (_breakpoint, retained[0].Start - 1));
+                }
+            }
+
+            return retained;
+        }
+
+        /// <summary>
+        /// AGFusion <c>_fetch_transcript_cdna</c> + <c>predict_effect</c> (model.py), including two peculiarities of the original: a
+        /// junction on the first base of a 5' exon or on the last base of a 3' exon counts as not reaching/passing that exon, and an intron
+        /// between CDS segments is labelled <c>intron (cds)</c> only by the condition reproduced below (strand dependent).
+        /// </summary>
+        private FusionJunctionLocation ClassifyAgFusionLocation(List<(long Start, long End)> cds)
+        {
+            if (_breakpoint < _exons[0].Start || _breakpoint > _exons[^1].End)
+            {
+                return FusionJunctionLocation.OutsideTranscript;
+            }
+
+            bool inIntron = !_exons.Any(e => e.Start <= _breakpoint && _breakpoint <= e.End);
+            bool complete = Transcript.HasStartCodon == true && Transcript.StopCodon.Count == CodonLength
+                && cds.Sum(c => c.End - c.Start + 1) % CodonLength == 0;
+            if (!complete)
+            {
+                return inIntron ? FusionJunctionLocation.Intron : FusionJunctionLocation.Exon;
+            }
+
+            if (inIntron)
+            {
+                return ClassifyAgFusionIntron(cds);
+            }
+
+            long junction = 0;
+            foreach ((long start, long end) in _exons)
+            {
+                if (_breakpoint >= end)
+                {
+                    junction += end - start + 1;
+                }
+                else if (_breakpoint > start)
+                {
+                    junction += _breakpoint - start + (_isFivePrime ? 1 : 0);
+                }
+            }
+
+            long length = _exons.Sum(e => e.End - e.Start + 1);
+            long utr5 = _exons.Sum(e => Overlap(e, (long.MinValue, cds[0].Start - 1)));
+            long utr3 = _exons.Sum(e => Overlap(e, (cds[^1].End + 1, long.MaxValue)));
+            if (length - junction <= utr3)
+            {
+                return length - junction == utr3 ? FusionJunctionLocation.ThreePrimeUtrStart : FusionJunctionLocation.ThreePrimeUtr;
+            }
+
+            if (junction <= utr5)
+            {
+                return junction == utr5 ? FusionJunctionLocation.FivePrimeUtrEnd : FusionJunctionLocation.FivePrimeUtr;
+            }
+
+            if (_breakpoint == cds[0].Start)
+            {
+                return FusionJunctionLocation.CdsStart;
+            }
+
+            if (_breakpoint == cds[^1].End)
+            {
+                return FusionJunctionLocation.CdsEnd;
+            }
+
+            return cds.Exists(c => c.Start <= _breakpoint && _breakpoint <= c.End) ? FusionJunctionLocation.Cds : FusionJunctionLocation.Exon;
+        }
+
+        private FusionJunctionLocation ClassifyAgFusionIntron(List<(long Start, long End)> cds)
+        {
+            int last = cds.Count - 1;
+            for (int n = 0; n <= last; n++)
+            {
+                if (n == 0 && _breakpoint < cds[0].Start)
+                {
+                    return FusionJunctionLocation.IntronBeforeCds;
+                }
+
+                if (n == last && _breakpoint > cds[last].End)
+                {
+                    return FusionJunctionLocation.IntronAfterCds;
+                }
+
+                // junction < cds[n].low || junction > cds[n + 1].high, in genome coordinates.
+                if (n != 0 && n != last && (Transcript.OnForwardStrand
+                        ? _breakpoint < cds[n].Start || _breakpoint > cds[n + 1].End
+                        : _breakpoint > cds[n].End || _breakpoint < cds[n + 1].Start))
+                {
+                    return FusionJunctionLocation.IntronCds;
+                }
+            }
+
+            return FusionJunctionLocation.Intron;
+        }
+
+        private (string, long[])? LoadBases(string chromosome, Func<string, long, long, string?> reference,
+            out string? cds, out bool? startsWithAtg, out Dictionary<long, char> protein)
+        {
+            cds = null;
+            startsWithAtg = null;
+            protein = [];
+            if (_coding.Length > 0)
+            {
+                if (Read(_coding) is not { } coding)
+                {
+                    return null;
+                }
+
+                startsWithAtg = Read([(CodingStart, CodingStart + CodonLength - 1)])?.Sequence == "ATG";
+                for (int i = CodonLength - 1; i < coding.Positions.Length; i += CodonLength)
+                {
+                    protein[coding.Positions[i]] = TranslateReferenceCodon(coding.Sequence.AsSpan(i - CodonLength + 1, CodonLength));
+                }
+
+                if (_stop.Length == CodonLength && Read(_stop.Select(p => (p, p))) is { } stop
+                    && (Transcript.StopCodon.Count > 0 || TranslateReferenceCodon(stop.Sequence) == StopCodonSymbol))
+                {
+                    cds = coding.Sequence + stop.Sequence;
+                }
+                else
+                {
+                    cds = coding.Sequence;
+                }
+            }
+
+            return Read(Retained);
+
+            (string Sequence, long[] Positions)? Read(IEnumerable<(long Start, long End)> intervals) =>
+                ReadTranscribedBases(reference, chromosome, Transcript.OnForwardStrand, intervals);
+        }
+
+        private static char TranslateReferenceCodon(ReadOnlySpan<char> codon)
+        {
+            Span<char> clean = stackalloc char[CodonLength];
+            for (int i = 0; i < clean.Length; i++)
+            {
+                clean[i] = codon[i] is 'A' or 'C' or 'G' or 'T' ? codon[i] : 'N';
+            }
+
+            return GeneticCode.Standard.Translate(clean.ToString());
+        }
+    }
+
+    /// <summary>
+    /// Arriba <c>get_fusion_peptide_sequence</c> (annotate_protein_domains.cpp) for the fusion transcript of an isoform pair:
+    /// translation from the start codon of the 5' isoform through the junction to a stop codon in the 3' part; residues that differ from
+    /// the wild-type protein of their gene, junction-spanning codons and everything out of frame are lower case, <c>|</c> marks the end
+    /// of the 5' part and, with non-template bases, the start of the 3' part.
+    /// Returns <see langword="null"/> when the 5' bases are unknown and <c>.</c> when the 5' part has no translatable coding region.
+    /// </summary>
+    private static string? BuildArribaPeptide(
+        FusionSide side5, (string Sequence, long[] Positions) bases3, FusionSide? side3, string nonTemplateBases)
+    {
+        if (side5.Bases is not { } bases5)
+        {
+            return null;
+        }
+
+        if (!side5.HasUsableStartCodon || !side5.HasTranscribedCodingBase)
+        {
+            return ".";
+        }
+
+        // transcript_sequence = 5' part | [non-template bases |] 3' part; control characters have no genome position.
+        string junction = nonTemplateBases.Length == 0 ? "|" : $"|{nonTemplateBases.ToUpperInvariant()}|";
+        string sequence = bases5.Sequence + junction + bases3.Sequence;
+        int end5 = bases5.Sequence.Length - 1;
+        int start3 = bases5.Sequence.Length + junction.Length;
+        int end3 = sequence.Length - 1;
+        IReadOnlyDictionary<long, char> protein3 = side3 is { HasUsableStartCodon: true, HasTranscribedCodingBase: true } ? side3.ReferenceProtein : new Dictionary<long, char>();
+
+        var peptide = new StringBuilder((sequence.Length / CodonLength) + 2);
+        var codon = new StringBuilder(CodonLength);
+        int codon5Bases = 0, codon3Bases = 0;
+
+        // The 5' part starts at the first base of the isoform, so translation starts at the first coding base.
+        // As in Arriba the last base of the transcript is not translated ("position < transcription_3_end").
+        for (int i = Array.FindIndex(bases5.Positions, p => p >= side5.CodingStart); i < end3; i++)
+        {
+            if (sequence[i] is 'A' or 'C' or 'G' or 'T')
+            {
+                if (codon.Length == 0)
+                {
+                    codon5Bases = codon3Bases = 0;
+                }
+
+                if (i <= end5)
+                {
+                    codon5Bases++;
+                }
+                else if (i >= start3)
+                {
+                    codon3Bases++;
+                }
+
+                codon.Append(sequence[i]);
+            }
+
+            if (codon.Length == CodonLength)
+            {
+                char aminoAcid = GeneticCode.Standard.Translate(codon.ToString());
+                codon.Clear();
+                bool wildType = i <= end5
+                    ? codon5Bases == CodonLength && side5.ReferenceProtein.TryGetValue(bases5.Positions[i], out char reference5) && reference5 == aminoAcid
+                    : i >= start3 && codon3Bases == CodonLength
+                        && protein3.TryGetValue(bases3.Positions[i - start3], out char reference3) && reference3 == aminoAcid;
+                peptide.Append(wildType ? aminoAcid : char.ToLowerInvariant(aminoAcid));
+                if (codon3Bases >= 2 && aminoAcid == StopCodonSymbol)
+                {
+                    break;
+                }
+            }
+
+            if ((i == end5 && codon.Length <= 1) || (codon5Bases == 2 && codon.Length == 0))
+            {
+                MarkJunction();
+            }
+
+            if (nonTemplateBases.Length > 0 && ((i + 2 == start3 && codon.Length <= 1) || (codon3Bases == 1 && codon.Length == 0)))
+            {
+                MarkJunction();
+            }
+        }
+
+        return peptide.Length == 0 ? "." : peptide.ToString();
+
+        void MarkJunction()
+        {
+            if (peptide.Length == 0 || peptide[^1] != '|')
+            {
+                peptide.Append('|');
+            }
+        }
+    }
+
+    #endregion
+
+    #endregion
+}

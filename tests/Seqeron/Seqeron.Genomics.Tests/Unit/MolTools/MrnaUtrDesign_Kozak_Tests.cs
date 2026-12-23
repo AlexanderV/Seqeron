@@ -7,6 +7,7 @@
 //         Noderer WL et al. (2014) Mol Syst Biol 10:748. https://doi.org/10.15252/msb.20145136
 
 using System.Text.Json;
+using Throws = NUnit.Framework.Throws;
 using Rows = Seqeron.Genomics.Tests.Unit.MolTools.MrnaUtrDesign_OracleRows;
 
 namespace Seqeron.Genomics.Tests.Unit.MolTools;
@@ -123,7 +124,8 @@ public class MrnaUtrDesign_Kozak_Tests
         foreach (char m3 in "ACGU")
             foreach (char p4 in "ACGU")
             {
-                string seq = "CC" + m3 + "AUG" + p4;
+                // -3 is the third base before the A of AUG (Kozak 1987 numbering): m3 + two bases + AUG (the test had m3 at -1).
+                string seq = m3 + "CC" + "AUG" + p4;
                 KozakContext r = MrnaUtrDesign.ScoreKozak(seq, 3);
                 int holds = ((m3 == 'A' || m3 == 'G') ? 1 : 0) + (p4 == 'G' ? 1 : 0);
                 KozakStrength expected = holds == 2 ? KozakStrength.Strong : holds == 1 ? KozakStrength.Adequate : KozakStrength.Weak;

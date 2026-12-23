@@ -63,6 +63,8 @@ Missing values are left out of μ and σ. The all-sample program can first repla
 
 μ_k and σ_k are the mean and deviation of the sum of the k largest of m standard normal values. Given the (k+1)-th largest value t, the k largest are independent normals truncated to (t, ∞), so both moments are one-dimensional integrals over the density of t.
 
+**Mutually exclusive outlier pairs** [13]. Two genes that fuse with the same partner in different tumours have outliers in different samples. Every gene is centred and scaled as for COPA over all samples. Genes with outliers (scaled value > 5) in normal samples are removed, then genes whose number of outlying cancer samples is below a quantile (0.95) of these numbers. Of the remaining pairs, those with at most `MaximumOverlap` (0) shared outlying samples are ordered by their total number of outliers, then by the sum of q75(cancer) − q75(normal). Their significance is judged by permuting the classes and counting again: with T_b the number of pairs with at least o outliers in permutation b, p = mean(T_b ≥ g) and FDR = mean(T_b)/g for g pairs.
+
 **Condition-responsive genes (CORG)** [4]. Pathway genes are ranked by their pooled two-sample t (ascending if the mean t is negative, else descending). Starting with the first gene, the next one is added as long as the t of the combined z-score improves.
 
 **ssGSEA** [10][5]. With ranks r (1 = lowest), a gene set G of k genes among n and L(g) = number of list positions from gene g to the end of the descending list: ES = Σ_G r^α·L / Σ_G r^α − Σ_notG L / (n − k), α = 0.25; optionally divided by the range of all scores.
@@ -141,6 +143,7 @@ Null cohorts/dictionaries → `ArgumentNullException`. A cohort without a define
 | CalculateSignatureScore | O(k) | O(1) | k = signature size |
 | COPA, OS, ORT | O(n log n) | O(n) | sorting |
 | MOST | O(n log n + 769·m) | O(n) | m = cancer samples; 769 integration points per k |
+| Outlier pairs | O(g·n log n + g′²·n/64), times B for the permutations | O(g·n + g′²) | g′ = genes left by the filter |
 | ssGSEA, singscore | O(n log n) per sample | O(n) | n = genes |
 
 ## 5. Implementation Notes
@@ -154,6 +157,7 @@ Null cohorts/dictionaries → `ArgumentNullException`. A cohort without a define
 - `OncologyAnalyzer.CalculateSignatureScore(IReadOnlyList<double>)`: combined z-score signature activity.
 - `OncologyAnalyzer.CalculateDiploidExpressionZScores`, `CalculateAllSampleExpressionZScores`: cBioPortal cohort z-scores.
 - `OncologyAnalyzer.CalculateCopaScore`, `CalculateOutlierSum`, `CalculateTwoSidedOutlierSum`, `CalculateOutlierRobustT`, `CalculateMaximumOrderedSubsetT`: outlier statistics of one gene.
+- `OncologyAnalyzer.FindMutuallyExclusiveOutlierPairs`, `AssessMutuallyExclusiveOutlierPairs`, `CreateClassPermutations` ([OncologyAnalyzer.ExpressionOutlierSignificance.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ExpressionOutlierSignificance.cs)): gene pairs and their significance.
 - `OncologyAnalyzer.CalculateCombinedZScores`, `IdentifyConditionResponsiveGenes`, `CalculateSsGseaScores`, `CalculateSingscore`: signature scores.
 
 ### 5.2 Current Behavior
@@ -176,7 +180,7 @@ Reference cohorts and the signature gene set are caller-supplied; the unit does 
 
 **Not implemented:**
 
-- OUTRIDER (negative binomial autoencoder on RNA-seq counts), permutation p-values/FDR for COPA, OS, ORT and MOST, and the mutually exclusive gene-pair search of the Bioconductor `copa` package; **users should rely on:** the original packages.
+- OUTRIDER (negative binomial autoencoder on RNA-seq counts) and permutation p-values/FDR for COPA, OS, ORT and MOST; **users should rely on:** the original packages.
 
 ### 5.4 Deviations and Assumptions
 
@@ -185,9 +189,10 @@ Reference cohorts and the signature gene set are caller-supplied; the unit does 
 | 1 | Caller supplies reference/signature | Assumption | scope of inputs | accepted | ASM-01 |
 | 2 | Input on z-meaningful scale | Assumption | interpretation | accepted | ASM-02 |
 | 3 | Constant gene after `log2Transform` | Deviation | NaN instead of ±1.0 | accepted | rounding leaves σ ≈ 1e-16 in the Python program, which then prints 1.0; its documentation says NA when σ = 0 |
-| 4 | Zero MAD in COPA | Deviation | NaN | accepted | the `copa` package divides by 0.001 instead, an arbitrary constant |
+| 4 | Zero MAD in COPA and OS | Deviation | NaN by default | accepted | `zeroMadReplacement` = 0.001 gives the value of the `copa` package; the pair search always uses it, as the package does |
 | 5 | t in CORG | Choice | pooled variance | accepted | the paper cites Fisher 1925 without a formula |
 | 6 | Program output rounded to 4 decimals | Deviation | full precision returned | accepted | output format only |
+| 7 | One gene, or one pair, left by the pair search | Deviation | empty list, or the pair | accepted | `copa()` stops with an indexing error |
 
 ## 6. Edge Cases and Limitations
 
@@ -224,7 +229,8 @@ double activity = OncologyAnalyzer.CalculateSignatureScore(new[] { 3.0, 1.0, -1.
 
 - Tests: [OncologyAnalyzer_IdentifyOutlierGenes_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_IdentifyOutlierGenes_Tests.cs) — covers INV-01..INV-06
 - Tests: [OncologyAnalyzer_ExpressionOutlierStatistics_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ExpressionOutlierStatistics_Tests.cs) — cohort z-scores, outlier statistics, signature scores
-- Oracle: `tools/review/oracles/B25/expr_outlier_oracle.R`
+- Tests: [OncologyAnalyzer_ExpressionOutlierSignificance_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ExpressionOutlierSignificance_Tests.cs) — outlier pairs, zero MAD
+- Oracles: `tools/review/oracles/B25/expr_outlier_oracle.R`, `copa_pairs_oracle.R`
 - Evidence: [ONCO-EXPR-001-Evidence.md](../../../docs/Evidence/ONCO-EXPR-001-Evidence.md)
 - Related algorithms: [Tumor_Heterogeneity_Analysis](./Tumor_Heterogeneity_Analysis.md)
 
@@ -242,3 +248,4 @@ double activity = OncologyAnalyzer.CalculateSignatureScore(new[] { 3.0, 1.0, -1.
 10. Barbie DA, et al. 2009. Systematic RNA interference reveals that oncogenic KRAS-driven cancers require TBK1. Nature 462:108-112 (ssGSEA; implemented from GSVA `R/ssgsea.R`).
 11. Foroutan M, et al. 2018. Single sample scoring of molecular phenotypes. BMC Bioinformatics 19:404; Bhuva DD, et al. 2020 (stable genes). Implemented from Bioconductor singscore `R/rankAndScoring.R`.
 12. cBioPortal. NormalizeExpressionLevels_allsampleref.py. https://github.com/cBioPortal/datahub-study-curation-tools/tree/master/zscores/zscores_relative_allsamples
+13. MacDonald JW, Ghosh D. 2006. COPA: cancer outlier profile analysis. Bioinformatics 22:2950-2951. Implemented from Bioconductor `copa` 1.82.0 `R/copa.R` (Artistic-2.0); the paper itself was not opened.

@@ -126,7 +126,7 @@ Implements `FrameKmer.kmer_ratio` frame-0 path verbatim [2]. The `coding == 0 &&
 
 **Intentionally simplified:** none.
 
-**Not bundled (licence):** CPAT's prebuilt organism hexamer tables / logit models are GNU GPL v2+ (CPAT `LICENSE.txt`) and cannot be shipped in this MIT library. The library instead ships its own clean-room models (`CpatModel.BuiltIn("human" | "mouse" | "fly")`, trained by `CpatModel.Train` on GENCODE v50 / GENCODE vM39 / Ensembl 116 BDGP6.54, held-out AUC 0.9849 / 0.9849 / 0.9895 vs CPAT 0.9851 / 0.9850 / 0.9864; Evidence F66, F68; no zebrafish model: AUC 0.9449 vs 0.9549, outside the 0.01 criterion); CPAT's tables can still be loaded with `CpatModel.ParseHexamerTable` and the coefficients listed in the Evidence (§10).
+**Not bundled (licence):** CPAT's prebuilt organism hexamer tables / logit models are GNU GPL v2+ (CPAT `LICENSE.txt`) and cannot be shipped in this MIT library. The library instead ships its own clean-room models (`CpatModel.BuiltIn("human" | "mouse" | "fly" | "zebrafish")`, trained by `CpatModel.Train` on GENCODE v50 / GENCODE vM39 / Ensembl 116 BDGP6.54 / Ensembl 116 + NCBI RefSeq GRCz11, held-out AUC 0.9849 / 0.9849 / 0.9895 / 0.9822 vs CPAT 0.9851 / 0.9850 / 0.9864 / 0.9831; Evidence F66, F68, F76; zebrafish: the F68 attempt on Ensembl alone missed the criterion (0.9449 vs 0.9549), the F76 model uses RefSeq as well, a coding-exon filter of the lncRNA class and a locus + sequence-identity split); CPAT's tables can still be loaded with `CpatModel.ParseHexamerTable` and the coefficients listed in the Evidence (§10).
 
 ### 5.4 Deviations and Assumptions
 
