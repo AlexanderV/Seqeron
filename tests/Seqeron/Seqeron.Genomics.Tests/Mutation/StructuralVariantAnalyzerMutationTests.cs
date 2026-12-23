@@ -5,6 +5,8 @@ using ReadPairSignature = Seqeron.Genomics.Annotation.StructuralVariantAnalyzer.
 using SplitRead = Seqeron.Genomics.Annotation.StructuralVariantAnalyzer.SplitRead;
 using CopyNumberSegment = Seqeron.Genomics.Annotation.StructuralVariantAnalyzer.CopyNumberSegment;
 
+using ConsequenceType = Seqeron.Genomics.Annotation.VariantAnnotator.ConsequenceType;
+
 namespace Seqeron.Genomics.Tests.Mutation;
 
 /// <summary>
@@ -50,22 +52,32 @@ public class StructuralVariantAnalyzerMutationTests
 
     #endregion
 
-    #region GenotypeSV — VAF-based genotype + quality
+    #region GenotypeSV — SVTyper bayes_gt (values computed with hall-lab/svtyper statistics.py)
 
-    [TestCase(20, 1, 100, "0/0", 60.0)]   // AF 0.01 < 0.1 ⇒ hom-ref, q = refReads·3
-    [TestCase(1, 30, 31, "1/1", 90.0)]    // AF 0.97 > 0.9 ⇒ hom-alt, q = altReads·3
-    [TestCase(5, 5, 10, "0/1", 20.0)]     // AF 0.5 ∈ [0.3,0.7] ⇒ het, q = (ref+alt)·2
-    [TestCase(7, 3, 10, "0/1", 20.0)]     // AF 0.3 boundary ⇒ het (kills >= → >)
-    [TestCase(3, 7, 10, "0/1", 20.0)]     // AF 0.7 boundary ⇒ het (kills <= → <)
-    [TestCase(8, 2, 10, "0/1", 15.0)]     // AF 0.2 ⇒ likely-het else branch, q = (ref+alt)·1.5
-    [TestCase(90, 10, 100, "0/1", 99.0)]  // AF 0.1 boundary ⇒ NOT hom-ref (kills < → <=)
-    [TestCase(10, 90, 100, "0/1", 99.0)]  // AF 0.9 boundary ⇒ NOT hom-alt (kills > → >=)
+    [TestCase(20, 1, 100, "0/0", 33.0)]
+    [TestCase(1, 30, 31, "1/1", 69.0)]
+    [TestCase(5, 5, 10, "0/1", 22.0)]
+    [TestCase(7, 3, 10, "0/1", 41.0)]
+    [TestCase(3, 7, 10, "0/1", 3.0)]
+    [TestCase(8, 2, 10, "0/1", 29.0)]
+    [TestCase(90, 10, 100, "0/0", 0.0)]   // near tie 0/0 vs 0/1
+    [TestCase(10, 90, 100, "1/1", 159.0)]
+    [TestCase(0, 200, 200, "1/1", 200.0)] // GQ capped at 200
     public void GenotypeSV_VafThresholds(int refReads, int altReads, int total, string gt, double q)
     {
         var sv = MakeSV("SV1", "chr1", 100, 200, SVType.Deletion, 100, 60, 5);
         var (genotype, quality) = GenotypeSV(sv, refReads, altReads, total);
         Assert.That(genotype, Is.EqualTo(gt));
         Assert.That(quality, Is.EqualTo(q).Within(Tol));
+    }
+
+    [Test]
+    public void GenotypeSV_DuplicationUsesItsOwnAlleleModel()
+    {
+        var dup = MakeSV("SV1", "chr1", 100, 200, SVType.Duplication, 100, 60, 5);
+        var (genotype, quality) = GenotypeSV(dup, 8, 2, 10);
+        Assert.That(genotype, Is.EqualTo("0/1"));
+        Assert.That(quality, Is.EqualTo(1));
     }
 
     [Test]
@@ -151,14 +163,15 @@ public class StructuralVariantAnalyzerMutationTests
     public void MergeOverlappingSVs_MergesAtExactlyHalfReciprocalOverlap()
     {
         var a = MakeSV("A", "chr1", 100, 200, SVType.Deletion, 100, 60, 3, inserted: "AAA");
-        var b = MakeSV("B", "chr1", 150, 250, SVType.Deletion, 100, 80, 4, inserted: "GGG");
-        // overlap = 50 / min(100,100) = 0.5 == fraction ⇒ merge (kills >= → >).
-        var merged = MergeOverlappingSVs(new[] { a, b }, overlapFraction: 0.5).ToList();
+        var b = MakeSV("B", "chr1", 150, 249, SVType.Deletion, 100, 80, 4, inserted: "GGG");
+        var a2 = a with { End = 199 };
+        // closed intervals [100,199] and [150,249]: reciprocal overlap 50/100 = 0.5 == fraction ⇒ merge (kills >= → >).
+        var merged = MergeOverlappingSVs(new[] { a2, b }, overlapFraction: 0.5).ToList();
 
         Assert.That(merged, Has.Count.EqualTo(1));
         Assert.That(merged[0].Start, Is.EqualTo(100));
-        Assert.That(merged[0].End, Is.EqualTo(250));
-        Assert.That(merged[0].Length, Is.EqualTo(150));            // max(End) − min(Start)
+        Assert.That(merged[0].End, Is.EqualTo(249));
+        Assert.That(merged[0].Length, Is.EqualTo(149));            // max(End) − min(Start)
         Assert.That(merged[0].SupportingReads, Is.EqualTo(7));     // 3 + 4
         Assert.That(merged[0].Quality, Is.EqualTo(80).Within(Tol)); // max(60,80)
         Assert.That(merged[0].InsertedSequence, Is.EqualTo("AAA")); // current ?? next (kills coalescing mutants)
@@ -214,7 +227,10 @@ public class StructuralVariantAnalyzerMutationTests
         Assert.That(ann.AffectedGenes, Is.EquivalentTo(new[] { "g1" }));      // g2 excluded (kills overlap boundary)
         Assert.That(ann.AffectedExons, Is.EquivalentTo(new[] { "g1:exon2" })); // 1-based index (kills i+1 → i-1)
         Assert.That(ann.FunctionalImpact, Is.EqualTo("HIGH"));                 // deletion hitting exon
-        Assert.That(ann.IsPathogenic, Is.True);                               // HIGH ⇒ pathogenic (kills || → &&)
+        // 150-160 also removes the two intronic bases before exon2 (153-154), the splice acceptor.
+        Assert.That(ann.Consequences, Has.Member(ConsequenceType.SpliceAcceptorVariant)
+            .And.Member(ConsequenceType.FeatureTruncation));
+        Assert.That(ann.IsPathogenic, Is.False);                              // not assessed from overlap
     }
 
     [Test]
@@ -233,6 +249,99 @@ public class StructuralVariantAnalyzerMutationTests
     }
 
     #endregion
+
+    [TestCase(100, 500, SVType.Deletion, "HIGH", ConsequenceType.TranscriptAblation)]
+    [TestCase(100, 500, SVType.Duplication, "HIGH", ConsequenceType.TranscriptAmplification)]
+    [TestCase(215, 225, SVType.Duplication, "HIGH", ConsequenceType.FeatureElongation)]
+    [TestCase(215, 225, SVType.Insertion, "HIGH", ConsequenceType.FeatureElongation)]
+    [TestCase(215, 225, SVType.Inversion, "MODIFIER", ConsequenceType.CodingSequenceVariant)]
+    [TestCase(250, 260, SVType.Deletion, "MODIFIER", ConsequenceType.IntronVariant)]
+    [TestCase(231, 232, SVType.Deletion, "HIGH", ConsequenceType.SpliceDonorVariant)]
+    [TestCase(298, 299, SVType.Deletion, "HIGH", ConsequenceType.SpliceAcceptorVariant)]
+    [TestCase(900, 999, SVType.Deletion, "MODIFIER", ConsequenceType.IntergenicVariant)]
+    public void AnnotateSVs_AppliesVepConsequencePredicates(
+        int start, int end, SVType type, string impact, ConsequenceType mostSevere)
+    {
+        var genes = new (string, string, int, int, IReadOnlyList<(int, int)>)[]
+        {
+            ("g", "chr1", 200, 400, new[] { (200, 230), (300, 400) }),
+        };
+
+        var ann = AnnotateSVs(new[] { MakeSV("S", "chr1", start, end, type, end - start, 60, 5) }, genes).Single();
+
+        Assert.That(ann.FunctionalImpact, Is.EqualTo(impact));
+        Assert.That(ann.Consequences[0], Is.EqualTo(mostSevere));
+    }
+
+    [Test]
+    public void AnnotateSVs_TranslocationAnnotatesBothBreakends()
+    {
+        var genes = new (string, string, int, int, IReadOnlyList<(int, int)>)[]
+        {
+            ("a", "chr1", 100, 200, new[] { (100, 200) }),
+            ("between", "chr1", 1000, 2000, new[] { (1000, 2000) }), // lies between the two coordinates
+            ("b", "chr2", 4900, 5100, new[] { (4900, 5100) }),
+        };
+        var tra = MakeSV("T", "chr1", 150, 5000, SVType.Translocation, 0, 60, 5) with { Chromosome2 = "chr2" };
+
+        var ann = AnnotateSVs(new[] { tra }, genes).Single();
+
+        Assert.That(ann.AffectedGenes, Is.EqualTo(new[] { "a", "b" }));
+        Assert.That(ann.FunctionalImpact, Is.EqualTo("HIGH"));
+    }
+
+    [Test]
+    public void MergeOverlappingSVs_OtherTypeInBetweenDoesNotBlockMerging()
+    {
+        var merged = MergeOverlappingSVs(new[]
+        {
+            MakeSV("A", "chr1", 100, 1000, SVType.Deletion, 900, 60, 3),
+            MakeSV("B", "chr1", 110, 1010, SVType.Duplication, 900, 60, 3),
+            MakeSV("C", "chr1", 120, 1020, SVType.Deletion, 900, 60, 3),
+        }).ToList();
+
+        Assert.That(merged.Select(v => (v.Id, v.Start, v.End, v.SupportingReads)),
+            Is.EqualTo(new[] { ("A", 100, 1020, 6), ("B", 110, 1010, 3) }));
+    }
+
+    [Test]
+    public void MergeOverlappingSVs_RequiresReciprocalOverlap()
+    {
+        // The small call lies inside the large one (100 % of it, 1 % of the large one).
+        var merged = MergeOverlappingSVs(new[]
+        {
+            MakeSV("big", "chr1", 0, 9999, SVType.Deletion, 9999, 60, 3),
+            MakeSV("small", "chr1", 100, 199, SVType.Deletion, 99, 60, 3),
+        });
+
+        Assert.That(merged.Count(), Is.EqualTo(2));
+    }
+
+    [Test]
+    public void MergeOverlappingSVs_TranslocationsByBreakendDistance()
+    {
+        StructuralVariant Tra(string id, int start, int end, string chr2) =>
+            MakeSV(id, "chr1", start, end, SVType.Translocation, 0, 60, 3) with { Chromosome2 = chr2 };
+
+        var merged = MergeOverlappingSVs(new[]
+        {
+            Tra("A", 1000, 90_000, "chr2"),
+            Tra("B", 1500, 89_200, "chr2"),   // both breakends within 1000 bp
+            Tra("C", 1600, 95_000, "chr2"),   // second breakend far away
+            Tra("D", 1000, 90_000, "chr3"),   // other partner chromosome
+        }).ToList();
+
+        Assert.That(merged.Select(v => (v.Id, v.SupportingReads)),
+            Is.EquivalentTo(new[] { ("A", 6), ("C", 3), ("D", 3) }));
+    }
+
+    [Test]
+    public void FilterSVs_DoesNotApplyLengthBoundsToTranslocations()
+    {
+        var tra = MakeSV("T", "chr1", 10, 20, SVType.Translocation, 0, 60, 5) with { Chromosome2 = "chr2" };
+
+        Assert.That(FilterSVs(new[] { tra }), Is.EqualTo(new[] { tra }));
+    }
 
     #region FindMicrohomology + CreateBreakpoint quality
 
@@ -260,7 +369,7 @@ public class StructuralVariantAnalyzerMutationTests
         var bp = FindBreakpoints(reads, clusterTolerance: 5, minSupport: 2).Single();
         Assert.That(bp.SupportingReads, Is.EqualTo(2));
         Assert.That(bp.Position1, Is.EqualTo(1001));                 // round(mean(1000,1002))
-        Assert.That(bp.Quality, Is.EqualTo(30).Within(Tol));        // min(2·15, 100)
+        Assert.That(bp.Quality, Is.EqualTo(2).Within(Tol));         // supporting reads (no sourced probability model)
     }
 
     #endregion

@@ -21,13 +21,14 @@ FDR-adjusted p-value across all genes; results are sorted by p-value. A gene is 
 
 | `method` | Input values | Test |
 |----------|--------------|------|
-| `welch-t` (default) | normalised, linear scale, ≥ 0 | Welch t-test, exact Student t tail (R `t.test`); pseudocount 0.01 in the fold change; p = 1 with fewer than 2 replicates |
+| `welch-t` (default) | normalised, linear scale, ≥ 0 | Welch t-test, exact Student t tail (R `t.test`); `pseudocount` in the fold change; p = 1 with fewer than 2 replicates |
 | `moderated-t` | log2 scale | empirical Bayes moderated t-test (Smyth 2004, limma `eBayes`); more power with few replicates |
-| `negative-binomial` | raw read counts, same samples in every gene | DESeq2 model (Love et al. 2014): median-of-ratios size factors, shrunken dispersions, Wald test, Cook's distance outliers, independent filtering |
+| `moderated-t-trend` | log2 scale, for example log2 counts per million | the same with a prior variance that follows the mean expression (limma-trend, Law et al. 2014) |
+| `negative-binomial` | raw read counts, same samples in every gene | DESeq2 model (Love et al. 2014): median-of-ratios size factors, dispersions shrunk towards a parametric or local trend, Wald test, Cook's distance outliers, independent filtering |
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L429](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L429)
+- Source: [TranscriptomeAnalyzer.cs#L430](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L430)
 
 ## Input Schema
 
@@ -36,7 +37,9 @@ FDR-adjusted p-value across all genes; results are sorted by p-value. A gene is 
 | `expressionData` | array | Yes | Per-gene `{ geneId, group1[], group2[] }` |
 | `foldChangeThreshold` | number | No | Minimum \|log2FC\| for significance (default 1.0) |
 | `pValueThreshold` | number | No | Adjusted-p-value threshold (default 0.05) |
-| `method` | string | No | `welch-t` (default), `moderated-t` or `negative-binomial` |
+| `method` | string | No | `welch-t` (default), `moderated-t`, `moderated-t-trend` or `negative-binomial` |
+| `pseudocount` | number | No | Added to both group means in the fold change of `welch-t` (default 1, ≥ 0) |
+| `foldChangeShrinkage` | string | No | `none` (default), `normal` (Love et al. 2014) or `cauchy` (apeglm, Zhu et al. 2019); only with `negative-binomial`. Replaces the fold changes, also for the threshold, by posterior modes; p-values stay the same |
 
 ## Output Schema
 
@@ -57,6 +60,8 @@ FDR-adjusted p-value across all genes; results are sorted by p-value. A gene is 
 | 1001 | expressionData cannot be empty. |
 | 1001 | Expression values must be non-negative and finite (linear scale) |
 | 1001 | Unknown method |
+| 1001 | Unknown shrinkage, or shrinkage with another method than `negative-binomial` |
+| 1001 | The pseudocount is negative or not finite |
 
 ## Examples
 

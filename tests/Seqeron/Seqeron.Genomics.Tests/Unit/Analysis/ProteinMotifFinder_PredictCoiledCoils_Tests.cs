@@ -247,10 +247,12 @@ public class ProteinMotifFinder_PredictCoiledCoils_Tests
     }
 
     // ncoils skips X in the mean and leaves it unscored, so the coil is reported in two parts: 2-14 and 16-29.
-    [Test]
-    public void PredictCoiledCoils_UnknownResidue_IsSkippedAndSplitsTheRegion()
+    // U+017F (long s) is no residue either; char.ToUpperInvariant would read it as Ser.
+    [TestCase('X')]
+    [TestCase('\u017F')]
+    public void PredictCoiledCoils_UnknownResidue_IsSkippedAndSplitsTheRegion(char unknown)
     {
-        string sequence = LeucineZipper[..14] + "X" + LeucineZipper[15..];
+        string sequence = LeucineZipper[..14] + unknown + LeucineZipper[15..];
 
         var regions = ProteinMotifFinder.PredictCoiledCoils(sequence).ToList();
         var profile = ProteinMotifFinder.PredictCoiledCoilProfile(sequence);

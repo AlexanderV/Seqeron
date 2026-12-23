@@ -72,7 +72,7 @@ m('E01', 'the count is one short', RULE, 'long count = hi - lo + 1;\n        if 
 m('E02', 'a seed of exactly the maximum is withheld', RULE, 'if (count > maxOccurrences)', 'if (count >= maxOccurrences)')
 m('E03', 'the withheld interval starts at 1', RULE, '            lo = 0;\n            hi = -1;', '            lo = 1;\n            hi = -1;')
 m('E04', 'the withheld interval ends at 0 (one position)', RULE, '            lo = 0;\n            hi = -1;', '            lo = 0;\n            hi = 0;')
-m('E05', 'every seed is flagged as of the first pass', RULE, 'sink.Add(new Seed(strand, start, length, count, lo, hi, reseed));', 'sink.Add(new Seed(strand, start, length, count, lo, hi, false));')
+m('E05', 'every seed is flagged as of the first pass', RULE, 'sink.Add(new Seed(strand, start, length, count, lo, hi, reseed));', 'sink.Add(new Seed(strand, start, length, count, lo, hi, reseed && start < 0));')
 m('E06', 'the strand of a seed is always forward', RULE, 'sink.Add(new Seed(strand, start, length, count, lo, hi, reseed));', 'sink.Add(new Seed(strand - (int)strand, start, length, count, lo, hi, reseed));')
 m('E07', 'the length of a seed is one short', RULE, 'sink.Add(new Seed(strand, start, length, count, lo, hi, reseed));', 'sink.Add(new Seed(strand, start, length - 1, count, lo, hi, reseed));')
 
@@ -164,5 +164,20 @@ m('B11', 'Dispose does nothing', STR, 'public void Dispose() => _core.Walk.Dispo
 m('B12', 'Consumed is one too high', STR, 'public long Consumed => _core.Walk.Consumed;', 'public long Consumed => _core.Walk.Consumed + 1;')
 
 # the arguments of the mutants that cannot be told apart from the product by any answer
-EQUIVALENT = {}
-ARGUED_SURVIVORS = {}
+EQUIVALENT = {
+    'R06': 'the split length is read only by Remember, which runs only when re-seeding is on; its value with re-seeding off changes nothing',
+    'T06': 'every start has exactly one event, in ascending order, and a middle is at or after the start whose seed recorded it: the start equals the middle before it can exceed it, so <= and == pick the same event',
+    'T08': 'the middles of two seeds are different numbers (starts and ends both increase by at least 1, so the sum of the two grows by at least 2): at most one pending middle per start',
+    'C01': 'every rank of the interval is an occurrence of the seed, and the window reads the letters of the seed only: any occurrence reads the same letters',
+    'C05': 'the cover keeps one more seed in some states; the four slots still suffice (a new seed starts at or before the start of the event, which lies before the end of every kept seed that holds the floor, so from the third on it replaces the last) and the window starts at or before where it started, which only adds work to the second pass',
+    'C06': 'a seed that starts exactly where the one before the last ends shares no point with it (half-open intervals): keeping the last one too keeps the property that at most two kept seeds hold any one point, so four slots suffice; the window is the same or starts earlier',
+    'C11': 'the start of the event is also a lower bound of every middle that can still come, a weaker one: more seeds are kept (still within the four slots, by the same property of the greedy cover), and the window starts at the same seed or an earlier one',
+    'C12': 'a seed that ends exactly at the floor is kept one event longer; it cannot share a point with two later kept seeds (greedy property), so the slots suffice, and every match that covers a later middle still starts after it',
+    'C21': 'a covering seed that ends exactly at the middle is taken as the second seed of the window: the window then starts at it or earlier (never later than needed) and the latest seed, which starts at or before the middle, still covers the letters from the middle on',
+    'A07': 'the long views answer as the 32-bit views on every index that both serve (the walk is one loop; S3.4 compares the two): only speed differs',
+}
+# survivors that no answer can tell apart but that are not equivalent in the code: the reason why no test reaches the difference
+ARGUED_SURVIVORS = {
+    'C03': 'a second line of defence that the walk does not reach: the seed exists only if the walk has read the suffix-array entry of its first rank (the child key or an edge symbol of that node) and matched a letter there; a position at or beyond the end reads as no letter, so the walk itself loses the seed before re-seeding reads the entry (SeedDamageTests: no wrong answer in 531 damaged containers)',
+    'C04': 'the same as C03',
+}

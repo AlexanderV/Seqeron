@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 638 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 683 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 642 | 642 |
-| Schema+Binding tests | 642 | 642 |
-| Docs (.md + .mcp.json) | 642 | 642 |
+| Gold-standard binding | 683 | 683 |
+| Schema+Binding tests | 683 | 683 |
+| Docs (.md + .mcp.json) | 683 | 683 |
 
 ## Per-server summary
 
@@ -21,13 +21,13 @@
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 79 | 79/79 | 79/79 | 79/79 | ✅ done |
-| Analysis | Seqeron.Mcp.Analysis | 139 | 139/139 | 139/139 | 139/139 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 131 | 131/131 | 131/131 | 131/131 | ✅ done |
+| Analysis | Seqeron.Mcp.Analysis | 144 | 144/144 | 144/144 | 144/144 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 132 | 132/132 | 132/132 | 132/132 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 69 | 69/69 | 69/69 | 69/69 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 59 | 59/59 | 59/59 | 59/59 | ✅ done |
-| Phylogenetics | Seqeron.Mcp.Phylogenetics | 13 | 13/13 | 13/13 | 13/13 | ✅ done |
-| Population | Seqeron.Mcp.Population | 20 | 20/20 | 20/20 | 20/20 | ✅ done |
+| Phylogenetics | Seqeron.Mcp.Phylogenetics | 15 | 15/15 | 15/15 | 15/15 | ✅ done |
+| Population | Seqeron.Mcp.Population | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
 
 ## Per-tool ledger
 
@@ -243,7 +243,7 @@
 | 78 | `abyss_contiguity_stats` | ☑ | ☑ | ☑ |
 | 79 | `abyss_distance_est` | ☑ | ☑ | ☑ |
 
-### Analysis (Seqeron.Mcp.Analysis) — 139 tools
+### Analysis (Seqeron.Mcp.Analysis) — 144 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -258,135 +258,140 @@
 | 9 | `can_pair` | ☑ | ☑ | ☑ |
 | 10 | `chou_fasman_assign` | ☑ | ☑ | ☑ |
 | 11 | `codon_frequencies` | ☑ | ☑ | ☑ |
-| 12 | `compare_genomes` | ☑ | ☑ | ☑ |
-| 13 | `compression_ratio` | ☑ | ☑ | ☑ |
-| 14 | `count_kmers` | ☑ | ☑ | ☑ |
-| 15 | `count_kmers_both_strands` | ☑ | ☑ | ☑ |
-| 16 | `create_alphabet_pwm` | ☑ | ☑ | ☑ |
-| 17 | `create_pwm` | ☑ | ☑ | ☑ |
-| 18 | `cumulative_gc_skew` | ☑ | ☑ | ☑ |
-| 19 | `dangling_end_energy` | ☑ | ☑ | ☑ |
-| 20 | `detect_pseudoknots` | ☑ | ☑ | ☑ |
-| 21 | `detect_rearrangements` | ☑ | ☑ | ☑ |
-| 22 | `dinucleotide_frequencies` | ☑ | ☑ | ☑ |
-| 23 | `dinucleotide_ratios` | ☑ | ☑ | ☑ |
-| 24 | `discover_motifs` | ☑ | ☑ | ☑ |
-| 25 | `disorder_propensity` | ☑ | ☑ | ☑ |
-| 26 | `dust_score` | ☑ | ☑ | ☑ |
-| 27 | `dyad_analysis` | ☑ | ☑ | ☑ |
-| 28 | `entropy_profile` | ☑ | ☑ | ☑ |
-| 29 | `find_approximate_direct_repeats` | ☑ | ☑ | ☑ |
-| 30 | `find_approximate_tandem_repeats` | ☑ | ☑ | ☑ |
-| 31 | `find_clump_windows` | ☑ | ☑ | ☑ |
-| 32 | `find_clumps` | ☑ | ☑ | ☑ |
-| 33 | `find_common_regions` | ☑ | ☑ | ☑ |
-| 34 | `find_conserved_clusters` | ☑ | ☑ | ☑ |
-| 35 | `find_degenerate_motif` | ☑ | ☑ | ☑ |
-| 36 | `find_degenerate_repeats` | ☑ | ☑ | ☑ |
-| 37 | `find_direct_repeats` | ☑ | ☑ | ☑ |
-| 38 | `find_exact_motif` | ☑ | ☑ | ☑ |
-| 39 | `find_inverted_repeats` | ☑ | ☑ | ☑ |
-| 40 | `find_inverted_repeats_scored` | ☑ | ☑ | ☑ |
-| 41 | `find_known_motifs` | ☑ | ☑ | ☑ |
-| 42 | `find_longdust_regions` | ☑ | ☑ | ☑ |
-| 43 | `find_low_complexity_intervals` | ☑ | ☑ | ☑ |
-| 44 | `find_low_complexity_regions` | ☑ | ☑ | ☑ |
-| 45 | `find_microsatellites` | ☑ | ☑ | ☑ |
-| 46 | `find_motif` | ☑ | ☑ | ☑ |
-| 47 | `find_motif_by_pattern` | ☑ | ☑ | ☑ |
-| 48 | `find_motif_by_prosite` | ☑ | ☑ | ☑ |
-| 49 | `find_open_reading_frames` | ☑ | ☑ | ☑ |
-| 50 | `find_orthologs` | ☑ | ☑ | ☑ |
-| 51 | `find_palindromes` | ☑ | ☑ | ☑ |
-| 52 | `find_promoter_elements_by_matrix` | ☑ | ☑ | ☑ |
-| 53 | `find_protein_domains` | ☑ | ☑ | ☑ |
-| 54 | `find_protein_low_complexity_regions` | ☑ | ☑ | ☑ |
-| 55 | `find_protein_motifs` | ☑ | ☑ | ☑ |
-| 56 | `find_reciprocal_best_hits` | ☑ | ☑ | ☑ |
-| 57 | `find_regulatory_elements` | ☑ | ☑ | ☑ |
-| 58 | `find_regulatory_elements_both_strands` | ☑ | ☑ | ☑ |
-| 59 | `find_repeats` | ☑ | ☑ | ☑ |
-| 60 | `find_reverse_complement_repeats` | ☑ | ☑ | ☑ |
-| 61 | `find_rna_inverted_repeats` | ☑ | ☑ | ☑ |
-| 62 | `find_shared_motifs` | ☑ | ☑ | ☑ |
-| 63 | `find_sigma70_promoters` | ☑ | ☑ | ☑ |
-| 64 | `find_stem_loops` | ☑ | ☑ | ☑ |
-| 65 | `find_supermaximal_repeats` | ☑ | ☑ | ☑ |
-| 66 | `find_syntenic_blocks` | ☑ | ☑ | ☑ |
-| 67 | `find_tandem_repeats` | ☑ | ☑ | ☑ |
-| 68 | `flush_coaxial_stacking` | ☑ | ☑ | ☑ |
-| 69 | `gc_content_profile` | ☑ | ☑ | ☑ |
-| 70 | `gc_skew` | ☑ | ☑ | ☑ |
-| 71 | `generate_all_kmers` | ☑ | ☑ | ☑ |
-| 72 | `generate_cavener_consensus` | ☑ | ☑ | ☑ |
-| 73 | `generate_consensus` | ☑ | ☑ | ☑ |
-| 74 | `generate_decipher_consensus` | ☑ | ☑ | ☑ |
-| 75 | `generate_dot_plot` | ☑ | ☑ | ☑ |
-| 76 | `generate_dumb_consensus` | ☑ | ☑ | ☑ |
-| 77 | `generate_emboss_consensus` | ☑ | ☑ | ☑ |
-| 78 | `generate_random_rna` | ☑ | ☑ | ☑ |
-| 79 | `hairpin_loop_energy` | ☑ | ☑ | ☑ |
-| 80 | `hydrophobicity_profile` | ☑ | ☑ | ☑ |
-| 81 | `internal_loop_energy` | ☑ | ☑ | ☑ |
-| 82 | `is_disorder_promoting` | ☑ | ☑ | ☑ |
-| 83 | `kmer_d2_statistics` | ☑ | ☑ | ☑ |
-| 84 | `kmer_distance` | ☑ | ☑ | ☑ |
-| 85 | `kmer_frequencies` | ☑ | ☑ | ☑ |
-| 86 | `kmer_jaccard` | ☑ | ☑ | ☑ |
-| 87 | `kmer_positions` | ☑ | ☑ | ☑ |
-| 88 | `kmer_spectrum` | ☑ | ☑ | ☑ |
-| 89 | `kmers_with_min_count` | ☑ | ☑ | ☑ |
-| 90 | `lempel_ziv_complexity` | ☑ | ☑ | ☑ |
-| 91 | `longdust_score` | ☑ | ☑ | ☑ |
-| 92 | `mask_approximate_tandem_repeats` | ☑ | ☑ | ☑ |
-| 93 | `mask_low_complexity` | ☑ | ☑ | ☑ |
-| 94 | `minimum_free_energy` | ☑ | ☑ | ☑ |
-| 95 | `mismatch_coaxial_stacking` | ☑ | ☑ | ☑ |
-| 96 | `most_frequent_kmers` | ☑ | ☑ | ☑ |
-| 97 | `multibranch_loop_energy` | ☑ | ☑ | ☑ |
-| 98 | `oligo_analysis` | ☑ | ☑ | ☑ |
-| 99 | `parse_dot_bracket` | ☑ | ☑ | ☑ |
-| 100 | `predict_chou_fasman` | ☑ | ☑ | ☑ |
-| 101 | `predict_coiled_coils` | ☑ | ☑ | ☑ |
-| 102 | `predict_disorder` | ☑ | ☑ | ☑ |
-| 103 | `predict_low_complexity_seg` | ☑ | ☑ | ☑ |
-| 104 | `predict_morfs` | ☑ | ☑ | ☑ |
-| 105 | `predict_replication_origin` | ☑ | ☑ | ☑ |
-| 106 | `predict_rna_structure` | ☑ | ☑ | ☑ |
-| 107 | `predict_sigma70_promoters` | ☑ | ☑ | ☑ |
-| 108 | `predict_signal_peptide` | ☑ | ☑ | ☑ |
-| 109 | `predict_transmembrane_helices` | ☑ | ☑ | ☑ |
-| 110 | `prosite_to_regex` | ☑ | ☑ | ☑ |
-| 111 | `pseudoknot_orders` | ☑ | ☑ | ☑ |
-| 112 | `pwm_score_pvalue` | ☑ | ☑ | ☑ |
-| 113 | `pwm_score_thresholds` | ☑ | ☑ | ☑ |
-| 114 | `reversal_distance` | ☑ | ☑ | ☑ |
-| 115 | `rna_complement_base` | ☑ | ☑ | ☑ |
-| 116 | `rna_loop_energy` | ☑ | ☑ | ☑ |
-| 117 | `rna_mfe_structure` | ☑ | ☑ | ☑ |
-| 118 | `rna_partition_function` | ☑ | ☑ | ☑ |
-| 119 | `rna_pseudoknot_structure` | ☑ | ☑ | ☑ |
-| 120 | `rna_region_accessibility` | ☑ | ☑ | ☑ |
-| 121 | `rna_structure_energy` | ☑ | ☑ | ☑ |
-| 122 | `rna_structure_probability` | ☑ | ☑ | ☑ |
-| 123 | `rna_to_dot_bracket` | ☑ | ☑ | ☑ |
-| 124 | `rna_window_mfe` | ☑ | ☑ | ☑ |
-| 125 | `rna_windowed_accessibility` | ☑ | ☑ | ☑ |
-| 126 | `scan_with_alphabet_pwm` | ☑ | ☑ | ☑ |
-| 127 | `scan_with_pwm` | ☑ | ☑ | ☑ |
-| 128 | `scan_with_pwm_both_strands` | ☑ | ☑ | ☑ |
-| 129 | `shared_motifs_significance` | ☑ | ☑ | ☑ |
-| 130 | `spaced_word_distance` | ☑ | ☑ | ☑ |
-| 131 | `standardize_repeat_motif` | ☑ | ☑ | ☑ |
-| 132 | `stem_energy` | ☑ | ☑ | ☑ |
-| 133 | `tandem_repeat_bernoulli_statistics` | ☑ | ☑ | ☑ |
-| 134 | `tandem_repeat_summary` | ☑ | ☑ | ☑ |
-| 135 | `terminal_mismatch_energy` | ☑ | ☑ | ☑ |
-| 136 | `unique_kmers` | ☑ | ☑ | ☑ |
-| 137 | `validate_dot_bracket` | ☑ | ☑ | ☑ |
-| 138 | `windowed_complexity` | ☑ | ☑ | ☑ |
-| 139 | `windowed_gc_skew` | ☑ | ☑ | ☑ |
-### Annotation (Seqeron.Mcp.Annotation) — 131 tools
+| 12 | `coiled_coil_profile` | ☑ | ☑ | ☑ |
+| 13 | `compare_genomes` | ☑ | ☑ | ☑ |
+| 14 | `compression_ratio` | ☑ | ☑ | ☑ |
+| 15 | `count_kmers` | ☑ | ☑ | ☑ |
+| 16 | `count_kmers_both_strands` | ☑ | ☑ | ☑ |
+| 17 | `create_alphabet_pwm` | ☑ | ☑ | ☑ |
+| 18 | `create_pwm` | ☑ | ☑ | ☑ |
+| 19 | `cumulative_gc_skew` | ☑ | ☑ | ☑ |
+| 20 | `dangling_end_energy` | ☑ | ☑ | ☑ |
+| 21 | `detect_pseudoknots` | ☑ | ☑ | ☑ |
+| 22 | `detect_rearrangements` | ☑ | ☑ | ☑ |
+| 23 | `dinucleotide_frequencies` | ☑ | ☑ | ☑ |
+| 24 | `dinucleotide_ratios` | ☑ | ☑ | ☑ |
+| 25 | `discover_motifs` | ☑ | ☑ | ☑ |
+| 26 | `disorder_propensity` | ☑ | ☑ | ☑ |
+| 27 | `dust_score` | ☑ | ☑ | ☑ |
+| 28 | `dyad_analysis` | ☑ | ☑ | ☑ |
+| 29 | `entropy_profile` | ☑ | ☑ | ☑ |
+| 30 | `find_approximate_direct_repeats` | ☑ | ☑ | ☑ |
+| 31 | `find_approximate_tandem_repeats` | ☑ | ☑ | ☑ |
+| 32 | `find_clump_windows` | ☑ | ☑ | ☑ |
+| 33 | `find_clumps` | ☑ | ☑ | ☑ |
+| 34 | `find_common_regions` | ☑ | ☑ | ☑ |
+| 35 | `find_conserved_clusters` | ☑ | ☑ | ☑ |
+| 36 | `find_degenerate_motif` | ☑ | ☑ | ☑ |
+| 37 | `find_degenerate_repeats` | ☑ | ☑ | ☑ |
+| 38 | `find_direct_repeats` | ☑ | ☑ | ☑ |
+| 39 | `find_exact_motif` | ☑ | ☑ | ☑ |
+| 40 | `find_inverted_repeats` | ☑ | ☑ | ☑ |
+| 41 | `find_inverted_repeats_scored` | ☑ | ☑ | ☑ |
+| 42 | `find_known_motifs` | ☑ | ☑ | ☑ |
+| 43 | `find_longdust_regions` | ☑ | ☑ | ☑ |
+| 44 | `find_low_complexity_intervals` | ☑ | ☑ | ☑ |
+| 45 | `find_low_complexity_regions` | ☑ | ☑ | ☑ |
+| 46 | `find_microsatellites` | ☑ | ☑ | ☑ |
+| 47 | `find_motif` | ☑ | ☑ | ☑ |
+| 48 | `find_motif_by_pattern` | ☑ | ☑ | ☑ |
+| 49 | `find_motif_by_prosite` | ☑ | ☑ | ☑ |
+| 50 | `find_open_reading_frames` | ☑ | ☑ | ☑ |
+| 51 | `find_orthologs` | ☑ | ☑ | ☑ |
+| 52 | `find_palindromes` | ☑ | ☑ | ☑ |
+| 53 | `find_promoter_elements_by_matrix` | ☑ | ☑ | ☑ |
+| 54 | `find_protein_domains` | ☑ | ☑ | ☑ |
+| 55 | `find_protein_domains_hmm` | ☑ | ☑ | ☑ |
+| 56 | `find_protein_low_complexity_regions` | ☑ | ☑ | ☑ |
+| 57 | `find_protein_motifs` | ☑ | ☑ | ☑ |
+| 58 | `find_reciprocal_best_hits` | ☑ | ☑ | ☑ |
+| 59 | `find_regulatory_elements` | ☑ | ☑ | ☑ |
+| 60 | `find_regulatory_elements_both_strands` | ☑ | ☑ | ☑ |
+| 61 | `find_repeats` | ☑ | ☑ | ☑ |
+| 62 | `find_reverse_complement_repeats` | ☑ | ☑ | ☑ |
+| 63 | `find_rna_inverted_repeats` | ☑ | ☑ | ☑ |
+| 64 | `find_shared_motifs` | ☑ | ☑ | ☑ |
+| 65 | `find_sigma70_promoters` | ☑ | ☑ | ☑ |
+| 66 | `find_signal_peptide_cleavage_sites` | ☑ | ☑ | ☑ |
+| 67 | `find_stem_loops` | ☑ | ☑ | ☑ |
+| 68 | `find_supermaximal_repeats` | ☑ | ☑ | ☑ |
+| 69 | `find_syntenic_blocks` | ☑ | ☑ | ☑ |
+| 70 | `find_tandem_repeats` | ☑ | ☑ | ☑ |
+| 71 | `flush_coaxial_stacking` | ☑ | ☑ | ☑ |
+| 72 | `gc_content_profile` | ☑ | ☑ | ☑ |
+| 73 | `gc_skew` | ☑ | ☑ | ☑ |
+| 74 | `generate_all_kmers` | ☑ | ☑ | ☑ |
+| 75 | `generate_cavener_consensus` | ☑ | ☑ | ☑ |
+| 76 | `generate_consensus` | ☑ | ☑ | ☑ |
+| 77 | `generate_decipher_consensus` | ☑ | ☑ | ☑ |
+| 78 | `generate_dot_plot` | ☑ | ☑ | ☑ |
+| 79 | `generate_dumb_consensus` | ☑ | ☑ | ☑ |
+| 80 | `generate_emboss_consensus` | ☑ | ☑ | ☑ |
+| 81 | `generate_random_rna` | ☑ | ☑ | ☑ |
+| 82 | `hairpin_loop_energy` | ☑ | ☑ | ☑ |
+| 83 | `hmmsearch` | ☑ | ☑ | ☑ |
+| 84 | `hydrophobicity_profile` | ☑ | ☑ | ☑ |
+| 85 | `internal_loop_energy` | ☑ | ☑ | ☑ |
+| 86 | `is_disorder_promoting` | ☑ | ☑ | ☑ |
+| 87 | `kmer_d2_statistics` | ☑ | ☑ | ☑ |
+| 88 | `kmer_distance` | ☑ | ☑ | ☑ |
+| 89 | `kmer_frequencies` | ☑ | ☑ | ☑ |
+| 90 | `kmer_jaccard` | ☑ | ☑ | ☑ |
+| 91 | `kmer_positions` | ☑ | ☑ | ☑ |
+| 92 | `kmer_spectrum` | ☑ | ☑ | ☑ |
+| 93 | `kmers_with_min_count` | ☑ | ☑ | ☑ |
+| 94 | `lempel_ziv_complexity` | ☑ | ☑ | ☑ |
+| 95 | `longdust_score` | ☑ | ☑ | ☑ |
+| 96 | `mask_approximate_tandem_repeats` | ☑ | ☑ | ☑ |
+| 97 | `mask_low_complexity` | ☑ | ☑ | ☑ |
+| 98 | `minimum_free_energy` | ☑ | ☑ | ☑ |
+| 99 | `mismatch_coaxial_stacking` | ☑ | ☑ | ☑ |
+| 100 | `most_frequent_kmers` | ☑ | ☑ | ☑ |
+| 101 | `multibranch_loop_energy` | ☑ | ☑ | ☑ |
+| 102 | `oligo_analysis` | ☑ | ☑ | ☑ |
+| 103 | `parse_dot_bracket` | ☑ | ☑ | ☑ |
+| 104 | `predict_chou_fasman` | ☑ | ☑ | ☑ |
+| 105 | `predict_coiled_coils` | ☑ | ☑ | ☑ |
+| 106 | `predict_disorder` | ☑ | ☑ | ☑ |
+| 107 | `predict_low_complexity_seg` | ☑ | ☑ | ☑ |
+| 108 | `predict_morfs` | ☑ | ☑ | ☑ |
+| 109 | `predict_replication_origin` | ☑ | ☑ | ☑ |
+| 110 | `predict_rna_structure` | ☑ | ☑ | ☑ |
+| 111 | `predict_sigma70_promoters` | ☑ | ☑ | ☑ |
+| 112 | `predict_signal_peptide` | ☑ | ☑ | ☑ |
+| 113 | `predict_transmembrane_helices` | ☑ | ☑ | ☑ |
+| 114 | `prosite_expected_matches` | ☑ | ☑ | ☑ |
+| 115 | `prosite_to_regex` | ☑ | ☑ | ☑ |
+| 116 | `pseudoknot_orders` | ☑ | ☑ | ☑ |
+| 117 | `pwm_score_pvalue` | ☑ | ☑ | ☑ |
+| 118 | `pwm_score_thresholds` | ☑ | ☑ | ☑ |
+| 119 | `reversal_distance` | ☑ | ☑ | ☑ |
+| 120 | `rna_complement_base` | ☑ | ☑ | ☑ |
+| 121 | `rna_loop_energy` | ☑ | ☑ | ☑ |
+| 122 | `rna_mfe_structure` | ☑ | ☑ | ☑ |
+| 123 | `rna_partition_function` | ☑ | ☑ | ☑ |
+| 124 | `rna_pseudoknot_structure` | ☑ | ☑ | ☑ |
+| 125 | `rna_region_accessibility` | ☑ | ☑ | ☑ |
+| 126 | `rna_structure_energy` | ☑ | ☑ | ☑ |
+| 127 | `rna_structure_probability` | ☑ | ☑ | ☑ |
+| 128 | `rna_to_dot_bracket` | ☑ | ☑ | ☑ |
+| 129 | `rna_window_mfe` | ☑ | ☑ | ☑ |
+| 130 | `rna_windowed_accessibility` | ☑ | ☑ | ☑ |
+| 131 | `scan_with_alphabet_pwm` | ☑ | ☑ | ☑ |
+| 132 | `scan_with_pwm` | ☑ | ☑ | ☑ |
+| 133 | `scan_with_pwm_both_strands` | ☑ | ☑ | ☑ |
+| 134 | `shared_motifs_significance` | ☑ | ☑ | ☑ |
+| 135 | `spaced_word_distance` | ☑ | ☑ | ☑ |
+| 136 | `standardize_repeat_motif` | ☑ | ☑ | ☑ |
+| 137 | `stem_energy` | ☑ | ☑ | ☑ |
+| 138 | `tandem_repeat_bernoulli_statistics` | ☑ | ☑ | ☑ |
+| 139 | `tandem_repeat_summary` | ☑ | ☑ | ☑ |
+| 140 | `terminal_mismatch_energy` | ☑ | ☑ | ☑ |
+| 141 | `unique_kmers` | ☑ | ☑ | ☑ |
+| 142 | `validate_dot_bracket` | ☑ | ☑ | ☑ |
+| 143 | `windowed_complexity` | ☑ | ☑ | ☑ |
+| 144 | `windowed_gc_skew` | ☑ | ☑ | ☑ |
+### Annotation (Seqeron.Mcp.Annotation) — 132 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -521,6 +526,7 @@
 | 129 | `variant_statistics` | ☑ | ☑ | ☑ |
 | 130 | `variants_to_vcf` | ☑ | ☑ | ☑ |
 | 131 | `annotate_repeats_with_library` | ☑ | ☑ | ☑ |
+| 132 | `find_split_read_breakpoints` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 69 tools
 
@@ -684,7 +690,7 @@
 | 58 | `find_sites_custom_enzyme` | ☑ | ☑ | ☑ |
 | 59 | `restriction_digest_custom_enzyme` | ☑ | ☑ | ☑ |
 
-### Phylogenetics (Seqeron.Mcp.Phylogenetics) — 13 tools
+### Phylogenetics (Seqeron.Mcp.Phylogenetics) — 15 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -698,34 +704,53 @@
 | 8 | `patristic_distance` | ☑ | ☑ | ☑ |
 | 9 | `robinson_foulds_distance` | ☑ | ☑ | ☑ |
 | 10 | `to_newick` | ☑ | ☑ | ☑ |
-| 11 | `tree_depth` | ☑ | ☑ | ☑ |
-| 12 | `tree_leaves` | ☑ | ☑ | ☑ |
-| 13 | `tree_length` | ☑ | ☑ | ☑ |
+| 11 | `transfer_bootstrap_support` | ☑ | ☑ | ☑ |
+| 12 | `tree_depth` | ☑ | ☑ | ☑ |
+| 13 | `tree_leaves` | ☑ | ☑ | ☑ |
+| 14 | `tree_length` | ☑ | ☑ | ☑ |
+| 15 | `unrooted_robinson_foulds_distance` | ☑ | ☑ | ☑ |
 
-### Population (Seqeron.Mcp.Population) — 20 tools
+### Population (Seqeron.Mcp.Population) — 37 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
 | 1 | `allele_frequencies` | ☑ | ☑ | ☑ |
 | 2 | `diversity_statistics` | ☑ | ☑ | ☑ |
-| 3 | `estimate_ancestry` | ☑ | ☑ | ☑ |
-| 4 | `f_statistics` | ☑ | ☑ | ☑ |
-| 5 | `filter_variants_by_maf` | ☑ | ☑ | ☑ |
-| 6 | `fst` | ☑ | ☑ | ☑ |
-| 7 | `haplotype_blocks` | ☑ | ☑ | ☑ |
-| 8 | `hardy_weinberg_multiallelic_test` | ☑ | ☑ | ☑ |
-| 9 | `hardy_weinberg_test` | ☑ | ☑ | ☑ |
-| 10 | `hardy_weinberg_x_test` | ☑ | ☑ | ☑ |
-| 11 | `inbreeding_from_roh` | ☑ | ☑ | ☑ |
-| 12 | `integrated_haplotype_score` | ☑ | ☑ | ☑ |
-| 13 | `linkage_disequilibrium` | ☑ | ☑ | ☑ |
-| 14 | `minor_allele_frequency` | ☑ | ☑ | ☑ |
-| 15 | `nucleotide_diversity` | ☑ | ☑ | ☑ |
-| 16 | `pairwise_fst` | ☑ | ☑ | ☑ |
-| 17 | `runs_of_homozygosity` | ☑ | ☑ | ☑ |
-| 18 | `scan_selection_signals` | ☑ | ☑ | ☑ |
-| 19 | `tajimas_d` | ☑ | ☑ | ☑ |
-| 20 | `wattersons_theta` | ☑ | ☑ | ☑ |
+| 3 | `ehh` | ☑ | ☑ | ☑ |
+| 4 | `ehh_decay` | ☑ | ☑ | ☑ |
+| 5 | `estimate_ancestry` | ☑ | ☑ | ☑ |
+| 6 | `estimate_ancestry_unsupervised` | ☑ | ☑ | ☑ |
+| 7 | `f_statistics` | ☑ | ☑ | ☑ |
+| 8 | `filter_variants_by_maf` | ☑ | ☑ | ☑ |
+| 9 | `fst` | ☑ | ☑ | ☑ |
+| 10 | `haplotype_blocks` | ☑ | ☑ | ☑ |
+| 11 | `hardy_weinberg_multiallelic_test` | ☑ | ☑ | ☑ |
+| 12 | `hardy_weinberg_test` | ☑ | ☑ | ☑ |
+| 13 | `hardy_weinberg_x_test` | ☑ | ☑ | ☑ |
+| 14 | `ihh12_from_haplotypes` | ☑ | ☑ | ☑ |
+| 15 | `ihs_from_haplotypes` | ☑ | ☑ | ☑ |
+| 16 | `ihs_unphased` | ☑ | ☑ | ☑ |
+| 17 | `inbreeding_from_roh` | ☑ | ☑ | ☑ |
+| 18 | `integrated_haplotype_score` | ☑ | ☑ | ☑ |
+| 19 | `linkage_disequilibrium` | ☑ | ☑ | ☑ |
+| 20 | `minor_allele_frequency` | ☑ | ☑ | ☑ |
+| 21 | `multiallelic_allele_frequencies` | ☑ | ☑ | ☑ |
+| 22 | `multiallelic_minor_allele_frequency` | ☑ | ☑ | ☑ |
+| 23 | `nei_gst` | ☑ | ☑ | ☑ |
+| 24 | `nsl_from_haplotypes` | ☑ | ☑ | ☑ |
+| 25 | `nucleotide_diversity` | ☑ | ☑ | ☑ |
+| 26 | `observed_heterozygosity` | ☑ | ☑ | ☑ |
+| 27 | `pairwise_fst` | ☑ | ☑ | ☑ |
+| 28 | `rehh_cross_population` | ☑ | ☑ | ☑ |
+| 29 | `rehh_scan` | ☑ | ☑ | ☑ |
+| 30 | `runs_of_homozygosity` | ☑ | ☑ | ☑ |
+| 31 | `scan_ihs_windows` | ☑ | ☑ | ☑ |
+| 32 | `scan_selection_signals` | ☑ | ☑ | ☑ |
+| 33 | `standardize_ihs` | ☑ | ☑ | ☑ |
+| 34 | `tajimas_d` | ☑ | ☑ | ☑ |
+| 35 | `wattersons_theta` | ☑ | ☑ | ☑ |
+| 36 | `weir_cockerham_fst` | ☑ | ☑ | ☑ |
+| 37 | `xpehh_scan` | ☑ | ☑ | ☑ |
 
 ## Planned (not started, 2026-11-10) — oncology and the neoantigen vaccine pipeline
 

@@ -58,7 +58,12 @@ WebFetch of the PMC text.
    describe two *different* fusions (e.g. a reciprocal fusion). A directional lookup must not treat them as
    equal. (Derived from point 2: order is fixed by 5′/3′ role, not alphabetical.)
 2. **Hyphen ≠ double colon:** `INS-IGF2` (read-through, hyphen) must not be confused with a fusion
-   designation; this unit produces `::` designations for true fusions only.
+   designation. Updated 2026-12 (B23 WP5, A1-15): the unit now also produces the hyphen designation for read-through
+   events (`GetFusionAnnotation(.., isReadThrough: true)`; `MatchKnownFusions` keys a `FusionCall` with `IsReadThrough` as
+   `A-B`). Source re-read: "The HGNC has approved the use of the hyphen separator" for "denoting readthrough transcripts,
+   e.g., INS-IGF2"; "The double colon (::) should be used for all types of gene fusions". There is no fallback between spellings.
+3. **Reciprocal key (Arriba, F18):** the reciprocal `B::A` key is tried only when the caller flags the 5'/3' orientation as
+   ambiguous (`orientationAmbiguous`, Arriba `known_fusions` spec / `recover_known_fusions.cpp`); the default stays strictly directional.
 
 ---
 
@@ -106,7 +111,8 @@ WebFetch of the PMC text.
 1. **MUST Test:** `GetFusionAnnotation("BCR","ABL1") == "BCR::ABL1"` (5′ first, `::` separator) — Evidence: Bruford et al. (2021) points 1,2,5.
 2. **MUST Test:** Direction matters — `GetFusionAnnotation("ABL1","BCR") == "ABL1::BCR"` ≠ `BCR::ABL1` — Evidence: point 2.
 3. **MUST Test:** `MatchKnownFusions` returns the annotation for a designation present in the caller's set, keyed by `5′::3′` — Evidence: points 1,2.
-4. **MUST Test:** `MatchKnownFusions` returns no-match when only the reciprocal `B::A` is in the set (directional) — Evidence: corner case 1.
+4. **MUST Test:** `MatchKnownFusions` returns no-match when only the reciprocal `B::A` is in the set (directional, default) — Evidence: corner case 1; reciprocal rescue only with `orientationAmbiguous` (F18).
+4b. **MUST Test:** read-through call → `A-B` designation and key; `A::B` entry does not match (A1-15) — Evidence: Bruford 2021.
 5. **SHOULD Test:** case-insensitive symbol match (`bcr`/`abl1`) — Rationale: Assumption 2.
 6. **MUST Test:** null/empty symbol and null arguments rejected — Rationale: input-validation contract (mirrors sibling methods).
 7. **COULD Test:** annotation string round-trips through `MatchKnownFusions` on a `FusionCall` produced by `DetectFusions` — Rationale: integration with ONCO-FUSION-001.
@@ -123,3 +129,10 @@ WebFetch of the PMC text.
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+
+- **2026-12 (B23 WP5)**: stale wording refreshed (reciprocal rescue F18, read-through hyphen A1-15).
+
+- **2026-12-23 (B23 A1-32)**: opened the Arriba v2.5.1 release tarball (md5 2368f5e6…): `database/known_fusions_hg38_GRCh38_v2.5.1.tsv.gz` (md5
+  2d6975f9c9379085d67f44cf45eac15f; 542 pairs, 624 range lines), `known_fusions_hg19_hs37d5_GRCh37_v2.5.1.tsv.gz` (md5 2f063a0065c1c88d86c859b924d8d590; 545 pairs, 606 range lines),
+  `LICENSE` ("License of arriba (code & executable), documentation, and database files": MIT/Expat) and `database/CREDITS` (source: Mitelman Database 2020); and
+  https://mitelmandatabase.isb-cgc.org/about ("licensed under a Creative Commons Attribution 4.0 International License"). Both files are bundled unmodified with the notices.

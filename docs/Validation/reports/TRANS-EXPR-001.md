@@ -89,3 +89,9 @@ This section supersedes the verdicts above.
 | MCP `log2_transform` with a sum ≤ 0 | −∞/NaN could not be written as JSON | `"-Infinity"`, `"NaN"` |
 
 Added: effective lengths, explicit read total N, second tie rule (`QuantileAtMeanRank`). Numbers and scripts: Evidence document, section "Reference software and further sources".
+
+### Follow-up: normalisation factors (2026-12-23)
+
+TMM added (`CalculateTmmFactors`, Robinson & Oshlack 2010): equal to edgeR 4.0.16 within 5e-15 in 402 random count tables of 3 to
+5000 genes, among them sparse ones with many ties. Median of ratios was already available as `CalculateSizeFactors`; the
+documentation still listed it as not implemented.

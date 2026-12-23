@@ -96,18 +96,22 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
-    /// Decides whether ctDNA is detectable: at least one mutant molecule must be expected (λ = n·d·k ≥ 1)
-    /// AND the Poisson detection probability must reach <paramref name="minDetectionProbability"/>. Source:
-    /// the Poisson detection model (US Patent 11,085,084 B2; Avanzini et al. 2020) gives the probability;
-    /// Newman et al. (2014), <i>Nat. Med.</i> 20(5):548–554 establish a validated detection range
-    /// (0.025%–10% allele fraction) at the conventional 95% operating point. The λ ≥ 1 requirement enforces
-    /// the physical limit that no mutant molecule can be observed when fewer than one is expected.
+    /// Decides whether ctDNA is detectable: the Poisson detection probability p = 1 − e^(−n·d·k)
+    /// (<see cref="CtDnaDetectionProbability"/>) must reach <paramref name="minDetectionProbability"/>. Source:
+    /// the Poisson detection model (US Patent 11,085,084 B2; Avanzini et al. 2020) gives the probability; the 0.95
+    /// default is the conventional 95% operating point, not part of the model. The model has no lower limit on λ:
+    /// λ is an expectation, and at λ = 0.5 at least one mutant molecule is still sampled with probability 0.39.
     /// </summary>
     /// <param name="genomeEquivalents">Sequenced haploid genome equivalents n (≥ 0).</param>
     /// <param name="mutantAlleleFraction">Mutant allele fraction d ∈ [0, 1].</param>
     /// <param name="reporterCount">Independent tumour reporters k (≥ 1). Default 1.</param>
     /// <param name="minDetectionProbability">Minimum p to call detected; default <see cref="DefaultCtDnaDetectionProbability"/> (0.95).</param>
-    /// <returns><c>true</c> if λ ≥ 1 and p ≥ <paramref name="minDetectionProbability"/>; otherwise <c>false</c>.</returns>
+    /// <param name="requireExpectedMolecule">
+    /// Additionally require at least one expected mutant molecule (λ ≥ 1), a stricter caller-chosen rule that is not
+    /// part of the published model. Default <c>false</c>. It can only matter for
+    /// <paramref name="minDetectionProbability"/> &lt; 1 − e^(−1) ≈ 0.632.
+    /// </param>
+    /// <returns><c>true</c> if p ≥ <paramref name="minDetectionProbability"/> (and λ ≥ 1 when requested); otherwise <c>false</c>.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Domain limits of <see cref="CtDnaDetectionProbability"/>, or <paramref name="minDetectionProbability"/> ∉ (0, 1].
     /// </exception>
@@ -115,7 +119,8 @@ public static partial class OncologyAnalyzer
         int genomeEquivalents,
         double mutantAlleleFraction,
         int reporterCount = 1,
-        double minDetectionProbability = DefaultCtDnaDetectionProbability)
+        double minDetectionProbability = DefaultCtDnaDetectionProbability,
+        bool requireExpectedMolecule = false)
     {
         if (double.IsNaN(minDetectionProbability) || minDetectionProbability <= 0.0 || minDetectionProbability > 1.0)
         {
@@ -125,7 +130,7 @@ public static partial class OncologyAnalyzer
         }
 
         double lambda = ExpectedMutantMolecules(genomeEquivalents, mutantAlleleFraction, reporterCount);
-        if (lambda < MinExpectedMutantMolecules)
+        if (requireExpectedMolecule && lambda < MinExpectedMutantMolecules)
         {
             return false;
         }
@@ -139,6 +144,7 @@ public static partial class OncologyAnalyzer
     /// (v = TF/2), so tumour fraction = 2 · (mean VAF). The mean is taken over the supplied variants'
     /// plasma VAFs (alt / total reads). Source: Antonello et al. (2024), CNAqc, <i>Genome Biology</i> 25:38
     /// (m = 1, n_tot = 2 special case of v = m·π / [2(1−π) + π·n_tot] gives v = π/2). Because every per-variant VAF must be ≤ 0.5, the result lies in [0, 1].
+    /// For loci with other multiplicities or copy numbers use <see cref="CalculateTumorFractionFromCopyNumber"/>.
     /// </summary>
     /// <param name="variants">Clonal heterozygous somatic SNVs observed in plasma (each VAF ≤ 0.5).</param>
     /// <returns>Estimated ctDNA tumour fraction ∈ [0, 1].</returns>
@@ -156,6 +162,46 @@ public static partial class OncologyAnalyzer
         // TF = 2·v̄ (CNAqc clonal-het-diploid identity). Every per-variant VAF ≤ 0.5 ⇒ v̄ ≤ 0.5 ⇒ TF ≤ 1,
         // so the result is already in [0, 1] and no clamp is needed.
         return TumorFractionFromVafFactor * meanVaf;
+    }
+
+    /// <summary>
+    /// Estimates the ctDNA tumour fraction from clonal somatic mutations with known multiplicity m and tumour total
+    /// copy number n: each plasma VAF v is inverted with the canonical <see cref="EstimatePurity"/> relation
+    /// <code>
+    /// π = 2·v / (m + 2·v − n·v)
+    /// </code>
+    /// (Antonello et al. 2024, CNAqc, <i>Genome Biology</i> 25:38; <c>purity_estimation_fun</c> in the CNAqc source),
+    /// and the per-variant values are averaged, so that m = 1, n = 2 gives the same result as
+    /// <see cref="CalculateTumorFraction"/>. The tumour fraction is the fraction of tumour <i>genomes</i> (cells)
+    /// contributing to the cfDNA, i.e. the plasma analogue of purity; the tumour-derived share of the DNA
+    /// <i>molecules</i> at a locus is π·n / (2(1−π) + π·n), which differs from π where n ≠ 2.
+    /// </summary>
+    /// <param name="variants">Clonal somatic mutations with plasma VAF, multiplicity and copy numbers.</param>
+    /// <returns>Mean per-variant tumour fraction ∈ [0, 1].</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="variants"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="variants"/> is empty (tumour fraction undefined).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A variant is outside the domain of <see cref="EstimatePurity"/> or its VAF implies a tumour fraction &gt; 1.
+    /// </exception>
+    public static double CalculateTumorFractionFromCopyNumber(IEnumerable<PurityVariant> variants)
+    {
+        ArgumentNullException.ThrowIfNull(variants);
+
+        double sum = 0.0;
+        int count = 0;
+        foreach (PurityVariant variant in variants)
+        {
+            sum += EstimatePurityFromAlleleSpecificVaf(variant);
+            count++;
+        }
+
+        if (count == 0)
+        {
+            throw new ArgumentException(
+                "Cannot estimate tumour fraction from an empty variant set.", nameof(variants));
+        }
+
+        return sum / count;
     }
 
     /// <summary>

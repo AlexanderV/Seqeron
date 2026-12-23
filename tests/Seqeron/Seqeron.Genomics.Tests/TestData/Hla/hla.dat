@@ -1,0 +1,325 @@
+ID   HLA99001; SV 2; standard; DNA; HUM; 685 BP.
+XX
+AC   HLA99001;
+XX
+SV   HLA99001.2
+XX
+DT   01-JAN-2099 (Rel. 3.99.0, Created, Version 1)
+DT   01-JAN-2099 (Rel. 3.99.0, Last Updated, Version 1)
+XX
+DE   HLA-A*90:01:01:01, Human MHC Class I sequence
+XX
+KW   Human MHC; HLA; Class I; HLA-A; Allele; HLA-A*90:01:01:01;
+XX
+OS   Homo Sapiens (human)
+OC   Eukaryota; Metazoa.
+XX
+CC   --------------------------------------------------------------------------
+CC   IPD-IMGT/HLA Release Version 3.99.0
+CC   SYNTHETIC TEST FIXTURE written by hand for Seqeron; not IPD-IMGT/HLA data.
+CC   --------------------------------------------------------------------------
+XX
+FH   Key             Location/Qualifiers
+FH
+FT   source          1..685
+FT                   /organism="Homo sapiens"
+FT                   /mol_type="genomic DNA"
+FT                   /cell_line="SYN-1"
+FT                   /cell_line="SYN-2"
+FT   UTR             1..12
+FT   UTR             676..685
+FT   CDS             join(13..45,142..186,261..296,399..437,518..547,646..675)
+FT                   /codon_start=1
+FT                   /gene="HLA-A"
+FT                   /allele="HLA-A*90:01:01:01"
+FT                   /product="MHC SYNTHETIC HLA-A*90:01:01:01 sequence"
+FT                   /translation="MKTAYIAKQRQISFVKSHFSRQLEEDLGLIEGPAGWHNPDCVTTM
+FT                   SRYLDGIPQLKGAWYRVNEHFSTDP"
+FT   misc_feature    3..7
+FT                   /note="unknown key, tolerated"
+FT   exon            13..45
+FT                   /number="1"
+FT   exon            142..186
+FT                   /number="2"
+FT   exon            261..296
+FT                   /number="3"
+FT   exon            399..437
+FT                   /number="4"
+FT   exon            518..547
+FT                   /number="5"
+FT   exon            646..675
+FT                   /number="6"
+FT   intron          46..141
+FT                   /number="1"
+FT   intron          187..260
+FT                   /number="2"
+FT   intron          297..398
+FT                   /number="3"
+FT   intron          438..517
+FT                   /number="4"
+FT   intron          548..645
+FT                   /number="5"
+SQ   Sequence 685 BP; 185 A; 156 C; 155 G; 189 T; 0 other;
+     aaaacgagag aaatgaaaac tgcttatatt gctaaacaac gtcaagtata taatcgtgga        60
+     aagaactttc tttcggtctg agtcatcaac tcccggtatt tcatctccat aggccaaatg       120
+     acgagagacg cattgataga gatttctttt gttaaatctc atttttctcg tcaattagaa       180
+     gaagatgtta gccccccggt tccgcgcagt tctcagcaag cctgcacgcg gaataaggat       240
+     ctactaggga acgagacaag ttaggtttaa ttgaaggtcc tgctggttgg cataatgtag       300
+     cctaagaatg tcctcgcgta gcgaccaccc gactgcgcct gagtgaggag tgaataatct       360
+     acgatctcac tcgagccagt aacagccgtc cgcgccagcc tgattgtgtt actactatgt       420
+     ctcgttattt agatggtgtg ataagtagct cccgagataa gcaacacgtc tgctagcatt       480
+     atctttccct acccgaagac ttcacgacaa tgaccagatt cctcaattaa aaggtgcttg       540
+     gtatcgtgtg gtccggtgcc acaaactaga cccggagtcg gctatgtgat gactgttggg       600
+     gcggtttcac taactaaact cttctccggt ttccggcatc gataggttaa tgaacatttt       660
+     tctactgatc cttaatagga cgtga                                             685
+//
+ID   HLA99002; SV 2; standard; DNA; HUM; 685 BP.
+XX
+AC   HLA99002;
+XX
+SV   HLA99002.2
+XX
+DT   01-JAN-2099 (Rel. 3.99.0, Created, Version 1)
+DT   01-JAN-2099 (Rel. 3.99.0, Last Updated, Version 1)
+XX
+DE   HLA-A*90:01:01:02N, Human MHC Class I sequence
+XX
+KW   Human MHC; HLA; Class I; HLA-A; Allele; HLA-A*90:01:01:02N;
+XX
+OS   Homo Sapiens (human)
+OC   Eukaryota; Metazoa.
+XX
+CC   --------------------------------------------------------------------------
+CC   IPD-IMGT/HLA Release Version 3.99.0
+CC   SYNTHETIC TEST FIXTURE written by hand for Seqeron; not IPD-IMGT/HLA data.
+CC   --------------------------------------------------------------------------
+XX
+FH   Key             Location/Qualifiers
+FH
+FT   source          1..685
+FT                   /organism="Homo sapiens"
+FT                   /mol_type="genomic DNA"
+FT                   /cell_line="SYN-1"
+FT                   /cell_line="SYN-2"
+FT   CDS             join(13..45,142..186,261..296,399..437,518..547,646..675)
+FT                   /codon_start=1
+FT                   /gene="HLA-A"
+FT                   /allele="HLA-A*90:01:01:02N"
+FT                   /product="MHC SYNTHETIC HLA-A*90:01:01:02N sequence"
+FT                   /translation="MKTAYIAKQRQISFVKSHF"
+FT   exon            13..45
+FT                   /number="1"
+FT   exon            142..186
+FT                   /number="2"
+FT   exon            261..296
+FT                   /number="3"
+FT   exon            399..437
+FT                   /number="4"
+FT   exon            518..547
+FT                   /number="5"
+FT   exon            646..675
+FT                   /number="6"
+FT   intron          46..141
+FT                   /number="1"
+FT   intron          187..260
+FT                   /number="2"
+FT   intron          297..398
+FT                   /number="3"
+FT   intron          438..517
+FT                   /number="4"
+FT   intron          548..645
+FT                   /number="5"
+SQ   Sequence 685 BP; 187 A; 155 C; 155 G; 188 T; 0 other;
+     aaaacgagag aaatgaaaac tgcttatatt gctaaacaac gtcaagtata taatcgtgga        60
+     aagaactttc tttcggtctg agtcatcaac tcccggtatt tcatctccat aggccaaatg       120
+     acgagagacg cattgataga gatttctttt gttaaatctc atttttaacg tcaattagaa       180
+     gaagatgtta gccccccggt tccgcgcagt tctcagcaag cctgcacgcg gaataaggat       240
+     ctactaggga acgagacaag ttaggtttaa ttgaaggtcc tgctggttgg cataatgtag       300
+     cctaagaatg tcctcgcgta gcgaccaccc gactgcgcct gagtgaggag tgaataatct       360
+     acgatctcac tcgagccagt aacagccgtc cgcgccagcc tgattgtgtt actactatgt       420
+     ctcgttattt agatggtgtg ataagtagct cccgagataa gcaacacgtc tgctagcatt       480
+     atctttccct acccgaagac ttcacgacaa tgaccagatt cctcaattaa aaggtgcttg       540
+     gtatcgtgtg gtccggtgcc acaaactaga cccggagtcg gctatgtgat gactgttggg       600
+     gcggtttcac taactaaact cttctccggt ttccggcatc gataggttaa tgaacatttt       660
+     tctactgatc cttaatagga cgtga                                             685
+//
+ID   HLA99011; SV 2; standard; DNA; HUM; 97 BP.
+XX
+AC   HLA99011;
+XX
+SV   HLA99011.2
+XX
+DT   01-JAN-2099 (Rel. 3.99.0, Created, Version 1)
+DT   01-JAN-2099 (Rel. 3.99.0, Last Updated, Version 1)
+XX
+DE   HLA-A*90:05:01:01, Human MHC Class I sequence (partial)
+XX
+KW   Human MHC; HLA; Class I; HLA-A; Allele; HLA-A*90:05:01:01;
+XX
+OS   Homo Sapiens (human)
+OC   Eukaryota; Metazoa.
+XX
+CC   --------------------------------------------------------------------------
+CC   IPD-IMGT/HLA Release Version 3.99.0
+CC   SYNTHETIC TEST FIXTURE written by hand for Seqeron; not IPD-IMGT/HLA data.
+CC   --------------------------------------------------------------------------
+XX
+FH   Key             Location/Qualifiers
+FH
+FT   source          1..97
+FT                   /organism="Homo sapiens"
+FT                   /mol_type="genomic DNA"
+FT                   /cell_line="SYN-1"
+FT                   /cell_line="SYN-2"
+FT   CDS             join(<1..46,59..>97)
+FT                   /codon_start=2
+FT                   /partial
+FT                   /gene="HLA-A"
+FT                   /allele="HLA-A*90:05:01:01"
+FT                   /product="MHC SYNTHETIC HLA-A*90:05:01:01 sequence"
+FT                   /translation="GSHSMRYFVTSVSRPGRGEPRFIAVGYV"
+FT   exon            1..46
+FT                   /number="2"
+FT   exon            59..97
+FT                   /number="3"
+FT   intron          47..58
+FT                   /number="2"
+SQ   Sequence 97 BP; 11 A; 16 C; 25 G; 45 T; 0 other;
+     gggttctcat tctatgcgtt attttgttac ttctgtttct cgtcctgttg caggtaaggg        60
+     tcgtggtgaa cctcgtttta ttgctgttgg ttatgtt                                 97
+//
+ID   HLA99012; SV 1; standard; DNA; HUM; 120 BP.
+XX
+AC   HLA99012;
+XX
+SV   HLA99012.1
+XX
+DT   01-JAN-2099 (Rel. 3.99.0, Created, Version 1)
+DT   01-JAN-2099 (Rel. 3.99.0, Last Updated, Version 1)
+XX
+DE   HLA-A*90:06:01:01, Human MHC Class I sequence
+XX
+KW   Human MHC; HLA; Class I; HLA-A; Allele; HLA-A*90:06:01:01;
+XX
+OS   Homo Sapiens (human)
+OC   Eukaryota; Metazoa.
+XX
+CC   --------------------------------------------------------------------------
+CC   IPD-IMGT/HLA Release Version 3.99.0
+CC   SYNTHETIC TEST FIXTURE written by hand for Seqeron; not IPD-IMGT/HLA data.
+CC   --------------------------------------------------------------------------
+XX
+FH   Key             Location/Qualifiers
+FH
+FT   source          1..120
+FT                   /organism="Homo sapiens"
+FT                   /mol_type="genomic DNA"
+FT                   /cell_line="SYN-1"
+FT                   /cell_line="SYN-2"
+FT   CDS             join(1..60,80..120)
+FT                   /codon_start=1
+FT                   /pseudo
+FT                   /gene="HLA-A"
+FT                   /allele="HLA-A*90:06:01:01"
+FT                   /product="MHC SYNTHETIC HLA-A*90:06:01:01 sequence"
+FT   exon            1..60
+FT                   /number="1"
+FT   exon            80..120
+FT                   /number="2"
+FT   intron          61..79
+FT                   /number="1"
+SQ   Sequence 120 BP; 30 A; 24 C; 38 G; 28 T; 0 other;
+     tgcgatctaa agtcctatgc gaaaacaatg agaggtgttt tgcgggttag attgccgagc        60
+     gaatcatgga cgcggggttt cgactgcctc gacaggtcaa ctcaaggagc ggaggcttat       120
+//
+ID   HLA99009; SV 1; standard; DNA; HUM; 93 BP.
+XX
+AC   HLA99009;
+XX
+SV   HLA99009.1
+XX
+DT   01-JAN-2099 (Rel. 3.99.0, Created, Version 1)
+DT   01-JAN-2099 (Rel. 3.99.0, Last Updated, Version 1)
+XX
+DE   MICA*090:01, Human MHC Class I chain-related gene
+XX
+KW   Human MHC; MICA; Allele; MICA*090:01;
+XX
+OS   Homo Sapiens (human)
+OC   Eukaryota; Metazoa.
+XX
+CC   --------------------------------------------------------------------------
+CC   IPD-IMGT/HLA Release Version 3.99.0
+CC   SYNTHETIC TEST FIXTURE written by hand for Seqeron; not IPD-IMGT/HLA data.
+CC   --------------------------------------------------------------------------
+XX
+FH   Key             Location/Qualifiers
+FH
+FT   source          1..93
+FT                   /organism="Homo sapiens"
+FT                   /mol_type="genomic DNA"
+FT                   /cell_line="SYN-1"
+FT                   /cell_line="SYN-2"
+FT   CDS             join(8..37,52..84)
+FT                   /codon_start=1
+FT                   /gene="MICA"
+FT                   /allele="MICA*090:01"
+FT                   /product="MHC SYNTHETIC MICA*090:01 sequence"
+FT                   /translation="MRLLPALLCLVLGTAAQVSA"
+FT   exon            8..37
+FT                   /number="1"
+FT   exon            52..84
+FT                   /number="2"
+FT   intron          38..51
+FT                   /number="1"
+SQ   Sequence 93 BP; 20 A; 15 C; 19 G; 39 T; 0 other;
+     tacaactatg cgtttattac ctgctttatt atgtttagtt attgaaggca ggttttaggt        60
+     actgctgctc aagtttctgc ttaagctcat ggt                                     93
+//
+ID   HLA99900; SV 1; standard; DNA; HUM; 0 BP.
+XX
+AC   HLA99900;
+XX
+SV   HLA99900.1
+XX
+DT   16-FEB-1999 (Rel. 1.01.2, Created, Version 1)
+DT   16-FEB-1999 (Rel. 1.01.2, Last Updated, Version 1)
+XX
+DE   HLA-A*9005N, Human MHC Class I sequence
+DE   Sequence shown to be identical to A*90:01:01:02N (July 2001)
+XX
+KW   Human MHC; HLA; Class I; HLA-A; Allele; HLA-A*9005N;
+XX
+OS   Homo Sapiens (human)
+OC   Eukaryota; Metazoa.
+XX
+CC   --------------------------------------------------------------------------
+CC   IPD-IMGT/HLA Release Version 3.99.0
+CC   SYNTHETIC TEST FIXTURE written by hand for Seqeron; not IPD-IMGT/HLA data.
+CC   --------------------------------------------------------------------------
+XX
+SQ   Sequence 0 BP; 0 A; 0 C; 0 G; 0 T; 0 other;
+                                                                            0
+//
+ID   HLA99901; SV 1; standard; DNA; HUM; 0 BP.
+XX
+AC   HLA99901;
+XX
+SV   HLA99901.1
+XX
+DT   16-FEB-1999 (Rel. 1.01.2, Created, Version 1)
+DT   16-FEB-1999 (Rel. 1.01.2, Last Updated, Version 1)
+XX
+DE   2011)
+XX
+OS   Homo Sapiens (human)
+OC   Eukaryota; Metazoa.
+XX
+CC   --------------------------------------------------------------------------
+CC   IPD-IMGT/HLA Release Version 3.99.0
+CC   SYNTHETIC TEST FIXTURE written by hand for Seqeron; not IPD-IMGT/HLA data.
+CC   --------------------------------------------------------------------------
+XX
+SQ   Sequence 0 BP; 0 A; 0 C; 0 G; 0 T; 0 other;
+                                                                            0
+//

@@ -5,7 +5,7 @@
 **Algorithm:** Structural Variant Detection from Paired-End Mapping signatures
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -40,6 +40,23 @@
 1. Treating a same-orientation inter-chromosomal pair as an inversion — it is a translocation; chromosome difference takes precedence (Medvedev et al. 2009; resolved via ASSUMPTION A1).
 
 ---
+
+## 1.5 Review 2026-12-23 (supersedes the clustering rules of sections 3-4 where they differ)
+
+Calling follows BreakDancerMax (docs/algorithms/StructuralVar/SV_Detection.md): a call needs regions longer than
+7 bases, `minSupport` pairs and a score above 30. Additional MUST tests:
+
+| ID | Test | Expected | Evidence |
+|----|------|----------|----------|
+| R1 | reference scenario | 6 calls equal to BreakDancerMax (position, type, size, score, support) | BreakDancerMax build |
+| R2 | swapped mates, signed insert size | same calls | SAM read order is arbitrary |
+| R3 | reverse mate listed first, concordant | not discordant | same |
+| R4 | mate-pair library | outward = concordant orientation | DELLY |
+| R5 | two libraries | pooled support | BreakDancer multi-library |
+| R6 | merge: reciprocal overlap, interleaved types, translocations by breakend distance | see Mutation tests | bedtools, SURVIVOR |
+| R7 | annotate: VEP terms and IMPACT, both translocation breakends | see Mutation tests | ensembl-variation 112 |
+| R8 | genotype | SVTyper bayes_gt GT/GQ | SVTyper |
+| R9 | filter keeps translocations regardless of length bounds | kept | SURVIVOR filter |
 
 ## 2. Canonical Methods Under Test
 

@@ -327,4 +327,77 @@ public class OncologyAnalyzer_DetectLOH_Tests
     }
 
     #endregion
+
+    #region LOH fraction reference definition and overlapping segments (B22, 2026-12)
+
+    // Expected values: facets-suite calculate_loh per-chromosome expression sum(length[lcn==0])/sum(length)
+    // evaluated in R 4.3.3 on the same table (0.5); ASCAT's sum(size[nMinor==0])/sum(size) also counts 0|0.
+    private static Segment[] HomozygousDeletionTable() => new[]
+    {
+        new Segment("9", 0, 30_000_000, 1, 0),
+        new Segment("9", 30_000_000, 40_000_000, 0, 0),
+        new Segment("9", 40_000_000, 90_000_000, 1, 1),
+        new Segment("9", 90_000_000, 100_000_000, 4, 0),
+    };
+
+    [Test]
+    public void CalculateLOHFraction_HomozygousDeletion_CountedAsInAscatAndFacets()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.CalculateLOHFraction(HomozygousDeletionTable(), "9"),
+                Is.EqualTo(0.5).Within(1e-12), "(30 + 10 + 10) / 100 Mb: minor == 0 includes 0|0.");
+            Assert.That(OncologyAnalyzer.CalculateLOHFraction(HomozygousDeletionTable(), "9",
+                    includeHomozygousDeletions: false),
+                Is.EqualTo(0.4).Within(1e-12), "scarHRD criterion (major != 0): (30 + 10) / 100 Mb.");
+        });
+    }
+
+    // Contradictory states on the same interval made the HRD-LOH count depend on input order (INV-06).
+    [TestCase(false)]
+    [TestCase(true)]
+    public void DetectLOH_OverlappingSegments_Throws(bool reversed)
+    {
+        var segments = new[]
+        {
+            new Segment("1", 0, 20_000_000, 1, 0),
+            new Segment("1", 0, 20_000_000, 1, 1),
+            new Segment("1", 20_000_000, 40_000_000, 1, 0),
+        };
+        if (reversed)
+        {
+            Array.Reverse(segments);
+        }
+
+        Assert.That(() => OncologyAnalyzer.DetectLOH(segments), NUnit.Framework.Throws.ArgumentException);
+    }
+
+    [Test]
+    public void CalculateLOHFraction_DuplicatedSegment_Throws()
+    {
+        // Previously double-counted: 40 / 80 Mb instead of 20 / 60 Mb.
+        var segments = new[]
+        {
+            new Segment("1", 0, 20_000_000, 1, 0),
+            new Segment("1", 0, 20_000_000, 1, 0),
+            new Segment("1", 20_000_000, 60_000_000, 1, 1),
+        };
+
+        Assert.That(() => OncologyAnalyzer.CalculateLOHFraction(segments, "1"), NUnit.Framework.Throws.ArgumentException);
+    }
+
+    [Test]
+    public void DetectLOH_NestedSegmentAfterLongerOne_Throws()
+    {
+        var segments = new[]
+        {
+            new Segment("1", 0, 50_000_000, 1, 1),
+            new Segment("1", 1_000_000, 2_000_000, 1, 1),
+            new Segment("1", 10_000_000, 30_000_000, 1, 0),
+        };
+
+        Assert.That(() => OncologyAnalyzer.DetectLOH(segments), NUnit.Framework.Throws.ArgumentException);
+    }
+
+    #endregion
 }

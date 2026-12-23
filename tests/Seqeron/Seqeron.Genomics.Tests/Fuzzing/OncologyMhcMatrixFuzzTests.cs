@@ -9,11 +9,11 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// <see cref="OncologyAnalyzer.PredictBindingHalfLifeBimas(string, OncologyAnalyzer.PmhcScoringMatrix)"/>
 /// (BIMAS / Parker 1994 product rule → predicted half-time of dissociation),
 /// <see cref="OncologyAnalyzer.PredictIc50Smm(string, OncologyAnalyzer.PmhcScoringMatrix)"/>
-/// (SMM / Peters &amp; Sette 2005 additive log50k → <c>IC50 = 50000^(1−score)</c>), and the
+/// (SMM / Peters &amp; Sette 2005 + IEDB <c>mhc_i</c> additive log10(IC50) → <c>IC50 = 10^score</c>), and the
 /// <see cref="OncologyAnalyzer.PredictAndClassifySmm(string, OncologyAnalyzer.PmhcScoringMatrix)"/>
 /// predict→classify wrapper, all in
-/// src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.cs (the
-/// <see cref="OncologyAnalyzer.PmhcScoringMatrix"/> record + the three predictors, ~lines 8330–8552).
+/// src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.Neoantigen.cs (the
+/// <see cref="OncologyAnalyzer.PmhcScoringMatrix"/> record + the three predictors).
 ///
 /// This file is scoped STRICTLY to the MATRIX predictors. The threshold classifiers
 /// (<see cref="OncologyAnalyzer.ClassifyBindingAffinity(double)"/>,
@@ -43,7 +43,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     crash: BIMAS contributes the neutral coefficient 1.0 (multiplicative identity), SMM contributes 0
 ///     (additive identity) (INV-06 / §2.2). Must NOT throw KeyNotFound.
 ///   • "empty matrix" (BE) — 0 position rows → DOCUMENTED <see cref="ArgumentException"/> (INV-07), never
-///     a silent empty-product (1·const) / empty-sum (50000^(1−intercept)) result.
+///     a silent empty-product (1·const) / empty-sum (10^intercept) result.
 ///   • "non-AA" (MC) — non-amino-acid characters in the peptide (digits, punctuation, whitespace, unicode)
 ///     are simply residues absent from every row → treated as the neutral contribution, never a crash.
 ///
@@ -54,12 +54,12 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   • §2.2 / INV-06: BIMAS T½ = FinalConstant · ∏_i coeff[i][peptide[i]]; running score starts at 1.0;
 ///     an unlisted residue contributes the neutral coefficient 1.0. Higher T½ = stronger binder.
 ///   • §2.2 / INV-05: SMM score = intercept + Σ_i contrib[i][peptide[i]] (unlisted residue → 0);
-///     IC50 = 50000^(1 − score), strictly decreasing in score, always finite &amp; &gt; 0
-///     (score 0 → 50000 nM, score 1 → 1 nM, score 0.5 → √50000). Lower IC50 = stronger binder.
+///     IC50 = 10^score (IEDB SMM: log10 IC50 nM), strictly INCREASING in score, always finite &amp; &gt; 0
+///     (score 0 → 1 nM, score 1 → 10 nM, score 3 → 1000 nM). Lower IC50 = stronger binder.
 ///   • §7.1 worked examples (HAND-DERIVED here, asserted by equality):
 ///       BIMAS: CONST=10, coeffs L=2.0, M=3.0, V=1.5 for "LMV" ⇒ T½ = 10·(2·3·1.5) = 90.
-///       SMM: contributions for a peptide summing to score 1.0 (intercept 0) ⇒ IC50 = 50000^0 = 1 nM → Strong;
-///            a peptide matching NO listed residue ⇒ score 0 ⇒ IC50 = 50000^1 = 50000 nM → NonBinder.
+///       SMM: contributions for a peptide summing to score 1.0 (intercept 0) ⇒ IC50 = 10^1 = 10 nM → Strong;
+///            a peptide matching NO listed residue, intercept 3 ⇒ score 3 ⇒ IC50 = 10^3 = 1000 nM → NonBinder.
 ///   • INV-07 / §3.3: the predictors require a non-empty matrix and peptide.Length == matrix.Rows.Count,
 ///     else ArgumentException; a null peptide throws ArgumentNullException.
 ///
@@ -101,7 +101,7 @@ public sealed class OncologyMhcMatrixFuzzTests
         return score * matrix.FinalConstant;
     }
 
-    // SMM IC50 oracle re-derived from §2.2 / INV-05, independent of the implementation's loop.
+    // SMM IC50 oracle re-derived from §2.2 / INV-05 (IEDB mhc_i: IC50 = math.pow(10, score)), independent of the implementation's loop.
     private static double ExpectedSmmIc50(string peptide, PmhcScoringMatrix matrix)
     {
         double score = matrix.FinalConstant; // intercept
@@ -110,7 +110,7 @@ public sealed class OncologyMhcMatrixFuzzTests
             char r = char.ToUpperInvariant(peptide[i]);
             score += matrix.Rows[i].TryGetValue(r, out double v) ? v : 0.0; // neutral 0.0
         }
-        return Math.Pow(50000.0, 1.0 - score);
+        return Math.Pow(10.0, score);
     }
 
     #region MHC-MATRIX-001 — Hand-derived BIMAS / SMM worked-example equality pins (§7.1)
@@ -142,50 +142,51 @@ public sealed class OncologyMhcMatrixFuzzTests
         PredictBindingHalfLifeBimas("LXV", matrix).Should().Be(30.0);
     }
 
-    // §7.1 / §2.2: SMM IC50 = 50000^(1 − score). A peptide whose contributions sum to score 1.0 with
-    // intercept 0 ⇒ IC50 = 50000^0 = 1 nM → Strong. Hand-built so the three contributions sum to 1.0.
+    // §7.1 / §2.2: SMM IC50 = 10^score (IEDB). A peptide whose contributions sum to score 1.0 with
+    // intercept 0 ⇒ IC50 = 10^1 = 10 nM → Strong. Hand-built so the three contributions sum to 1.0.
     [Test]
-    public void Smm_ContributionsSumToOne_GiveIc50OneNm_Strong()
+    public void Smm_ContributionsSumToOne_GiveIc50TenNm_Strong()
     {
         var matrix = Matrix(0.0, // intercept
             Row(('A', 0.5)),
             Row(('C', 0.3)),
             Row(('D', 0.2))); // 0.5 + 0.3 + 0.2 = 1.0
 
-        PredictIc50Smm("ACD", matrix).Should().BeApproximately(1.0, 1e-9);
+        PredictIc50Smm("ACD", matrix).Should().BeApproximately(10.0, 1e-9);
 
         var (ic50, strength) = PredictAndClassifySmm("ACD", matrix);
-        ic50.Should().BeApproximately(1.0, 1e-9);
-        strength.Should().Be(BindingStrength.Strong); // 1 nM < 50 nM
+        ic50.Should().BeApproximately(10.0, 1e-9);
+        strength.Should().Be(BindingStrength.Strong); // 10 nM < 50 nM
     }
 
-    // §7.1 / §2.2: a peptide matching NONE of the listed residues scores 0 (intercept 0 + three neutral 0s)
-    // ⇒ IC50 = 50000^(1−0) = 50000 nM → NonBinder. Hand-derived, exact-ish equality + category.
+    // §7.1 / §2.2: a peptide matching NONE of the listed residues scores the intercept (3.0 + three neutral 0s)
+    // ⇒ IC50 = 10^3 = 1000 nM → NonBinder. Hand-derived, exact-ish equality + category.
     [Test]
-    public void Smm_NoMatchingResidue_GivesMaxIc50_NonBinder()
+    public void Smm_NoMatchingResidue_ScoresIntercept_NonBinder()
     {
-        var matrix = Matrix(0.0,
-            Row(('A', 0.5)),
-            Row(('C', 0.3)),
-            Row(('D', 0.2)));
+        var matrix = Matrix(3.0,
+            Row(('A', -0.5)),
+            Row(('C', -0.3)),
+            Row(('D', -0.2)));
 
-        // "WWW" matches no row ⇒ score 0 ⇒ IC50 = 50000.
-        PredictIc50Smm("WWW", matrix).Should().BeApproximately(50000.0, 1e-6);
+        // "WWW" matches no row ⇒ score 3.0 ⇒ IC50 = 1000.
+        PredictIc50Smm("WWW", matrix).Should().BeApproximately(1000.0, 1e-6);
 
         var (ic50, strength) = PredictAndClassifySmm("WWW", matrix);
-        ic50.Should().BeApproximately(50000.0, 1e-6);
-        strength.Should().Be(BindingStrength.NonBinder); // 50000 ≥ 500 nM
+        ic50.Should().BeApproximately(1000.0, 1e-6);
+        strength.Should().Be(BindingStrength.NonBinder); // 1000 ≥ 500 nM
     }
 
-    // INV-05 spot checks: score 0 → 50000, score 1 → 1, score 0.5 → √50000. Intercept carries the whole
-    // score here (empty-contribution rows), so this isolates the 50000^(1−score) transform.
+    // INV-05 spot checks: score 0 → 1, score 1 → 10, score 0.5 → √10, score 3 → 1000. Intercept carries the whole
+    // score here (empty-contribution rows), so this isolates the 10^score transform (IEDB SMM).
     [Test]
     public void Smm_TransformSpotChecks_ScoreToIc50()
     {
         // score = intercept (rows contribute 0 for the unlisted 'A').
-        PredictIc50Smm("A", Matrix(0.0, Row(('Q', 9.9)))).Should().BeApproximately(50000.0, 1e-6); // 50000^1
-        PredictIc50Smm("A", Matrix(1.0, Row(('Q', 9.9)))).Should().BeApproximately(1.0, 1e-9);      // 50000^0
-        PredictIc50Smm("A", Matrix(0.5, Row(('Q', 9.9)))).Should().BeApproximately(Math.Sqrt(50000.0), 1e-6);
+        PredictIc50Smm("A", Matrix(0.0, Row(('Q', 9.9)))).Should().BeApproximately(1.0, 1e-9);       // 10^0
+        PredictIc50Smm("A", Matrix(1.0, Row(('Q', 9.9)))).Should().BeApproximately(10.0, 1e-9);      // 10^1
+        PredictIc50Smm("A", Matrix(0.5, Row(('Q', 9.9)))).Should().BeApproximately(Math.Sqrt(10.0), 1e-9);
+        PredictIc50Smm("A", Matrix(3.0, Row(('Q', 9.9)))).Should().BeApproximately(1000.0, 1e-6);    // 10^3
     }
 
     #endregion
@@ -269,7 +270,7 @@ public sealed class OncologyMhcMatrixFuzzTests
     #region MHC-MATRIX-001 — BE: empty matrix (0 rows) ⇒ documented ArgumentException
 
     // INV-07 / §3.3: a matrix with 0 position rows is rejected with ArgumentException — NOT silently scored
-    // as an empty product (1·const) for BIMAS or empty sum (50000^(1−intercept)) for SMM. Even an
+    // as an empty product (1·const) for BIMAS or empty sum (10^intercept) for SMM. Even an
     // empty-peptide + empty-matrix (where lengths "match" at 0) must still throw the no-rows exception.
     [Test]
     public void Bimas_EmptyMatrix_ThrowsArgumentException()
@@ -345,11 +346,11 @@ public sealed class OncologyMhcMatrixFuzzTests
     public void Smm_AllNonAaPeptide_ScoresIntercept_NoThrow()
     {
         var matrix = Matrix(0.4, Row(('A', 0.5)), Row(('C', 0.5))); // intercept 0.4
-        // " @" matches nothing ⇒ score = 0.4 ⇒ IC50 = 50000^(1−0.4) = 50000^0.6.
+        // " @" matches nothing ⇒ score = 0.4 ⇒ IC50 = 10^0.4 = 2.5118864315095801.
         double ic50 = 0;
         Action act = () => ic50 = PredictIc50Smm(" @", matrix);
         act.Should().NotThrow();
-        ic50.Should().BeApproximately(Math.Pow(50000.0, 0.6), 1e-6);
+        ic50.Should().BeApproximately(2.5118864315095801, 1e-9);
         ic50.Should().BeApproximately(ExpectedSmmIc50(" @", matrix), 1e-6);
         double.IsFinite(ic50).Should().BeTrue("the SMM transform must never produce NaN/Inf");
         ic50.Should().BeGreaterThan(0.0);
@@ -409,7 +410,7 @@ public sealed class OncologyMhcMatrixFuzzTests
             t.Should().BeApproximately(ExpectedBimas(peptide, bimasMatrix), 1e-9);
             ic50.Should().BeApproximately(ExpectedSmmIc50(peptide, smmMatrix), Math.Abs(ExpectedSmmIc50(peptide, smmMatrix)) * 1e-9 + 1e-9);
             double.IsFinite(ic50).Should().BeTrue($"SMM IC50 must be finite for '{peptide}'");
-            ic50.Should().BeGreaterThan(0.0, $"SMM IC50 = 50000^(1−score) is always > 0 for '{peptide}'");
+            ic50.Should().BeGreaterThan(0.0, $"SMM IC50 = 10^score is always > 0 for '{peptide}'");
         }
     }
 
@@ -431,11 +432,11 @@ public sealed class OncologyMhcMatrixFuzzTests
         tStrong.Should().Be(4.0); // 1·(4·1)
     }
 
-    // INV-05 strict monotonicity: IC50 = 50000^(1−score) is strictly DECREASING in score. Over random
-    // score pairs, the larger total score must give the smaller (stronger) IC50.
+    // INV-05 strict monotonicity: IC50 = 10^score (score = log10 IC50) is strictly INCREASING in score. Over random
+    // score pairs, the larger total score must give the larger (weaker-binder) IC50.
     [Test]
     [CancelAfter(20_000)]
-    public void Smm_Ic50_StrictlyDecreasingInScore()
+    public void Smm_Ic50_StrictlyIncreasingInScore()
     {
         var rng = new Random(246_0003);
         for (int i = 0; i < 20_000; i++)
@@ -449,8 +450,8 @@ public sealed class OncologyMhcMatrixFuzzTests
 
             double.IsFinite(ic50Low).Should().BeTrue();
             double.IsFinite(ic50High).Should().BeTrue();
-            ic50High.Should().BeLessThan(ic50Low,
-                $"larger SMM score {sHigh} ⇒ smaller (stronger) IC50 than score {sLow}");
+            ic50High.Should().BeGreaterThan(ic50Low,
+                $"larger SMM score {sHigh} (= log10 IC50) ⇒ larger (weaker-binder) IC50 than score {sLow}");
         }
     }
 

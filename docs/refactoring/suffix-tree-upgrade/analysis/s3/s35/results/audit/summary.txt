@@ -1,0 +1,1 @@
+127 mutants in the list; verdicts of the last run of each: equivalent 10, killed 115, survived-argued 2; judged: 127

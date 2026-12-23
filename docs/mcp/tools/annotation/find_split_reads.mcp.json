@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.FindSplitReads",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L414",
-  "description": "Find split reads from soft-clipped CIGAR alignments.",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L111",
+  "description": "Find split reads from soft-clipped CIGAR alignments (SAM semantics); each read reports its junction coordinate and clip side.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -42,7 +42,8 @@
             "primaryPosition": { "type": "integer" },
             "supplementaryPosition": { "type": "integer" },
             "clipLength": { "type": "integer" },
-            "clippedSequence": { "type": "string" }
+            "clippedSequence": { "type": "string" },
+            "clipSide": { "type": "string", "enum": ["Left", "Right", "Unknown"] }
           },
           "required": ["readId", "chromosome", "primaryPosition", "supplementaryPosition", "clipLength", "clippedSequence"]
         }
@@ -60,7 +61,7 @@
         "alignments": [ { "readId": "split", "chromosome": "chr1", "position": 1000, "cigar": "30S70M", "sequence": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCC…" } ],
         "minClipLength": 20
       },
-      "output": { "reads": [ { "readId": "split", "primaryPosition": 1000, "clipLength": 30 } ] }
+      "output": { "reads": [ { "readId": "split", "primaryPosition": 1000, "clipLength": 30, "clipSide": "Left" } ] }
     },
     {
       "name": "Fully matched read",

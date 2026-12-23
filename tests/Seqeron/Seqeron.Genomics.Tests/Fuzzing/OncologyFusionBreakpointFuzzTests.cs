@@ -56,11 +56,12 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// ───────────────────────────────────────────────────────────────────────────
 /// Fusion_Breakpoint_Analysis.md (docs/algorithms/Oncology/Fusion_Breakpoint_Analysis.md):
 ///   • Site categories = {5'UTR, 3'UTR, UTR, CDS, exon, intron, intergenic}    (§2.2)
-///   • A reading-frame call (InFrame/OutOfFrame) is made ONLY when BOTH breakpoints are
-///     CDS; else NotPredicted (Arriba reading_frame = '.')                     (INV-01, §6.1)
+///   • Arriba reading_frame: '.' (NotPredicted) iff the 5' breakpoint does not overlap a coding region
+///     (5'UTR / intergenic); stop-codon when the 5' breakpoint is in the 3'UTR; out-of-frame when the 3'
+///     breakpoint is in the 3'UTR / intergenic; otherwise the codon-phase rule   (INV-01, §6.1)
 ///   • InFrame ⟺ (fivePrimeCodingBases − threePrimeStartPhase) mod 3 == 0      (INV-02)
 ///   • BreakpointInCoding == (Site5==CDS && Site3==CDS); partners carried through (§3.2)
-///   • AnalyzeBreakpoint validates the frame quantities ONLY when both sites are CDS,
+///   • AnalyzeBreakpoint throws on invalid frame quantities ONLY when both sites are CDS,
 ///     delegating to IsInFrame (ArgumentOutOfRangeException: phase ∉ {0,1,2})  (§3.3, §6.1)
 ///   • ChimericCds = 5' CDS prefix [0:junction5] ++ 3' CDS suffix [junction3:] (INV-04, §4.1)
 ///   • Breakpoint OFFSETS: junction5 = FivePrimeCodingBases, junction3 = ThreePrimeStartPhase;
@@ -101,6 +102,20 @@ public sealed class OncologyFusionBreakpointFuzzTests
     // EXACTLY (both sites CDS), a frame is called IFF both sites are CDS (INV-01), and the
     // frame label is never a value outside the documented enum. This is what stops a fuzz
     // test from rubber-stamping a fabricated frame call (e.g. InFrame on an intron) green.
+    // Independent oracle of the Arriba reading_frame table (annotate_protein_domains.cpp / 05-Output-files).
+    private static Frame ExpectedFrame(Site site5, Site site3, int b, int phase)
+    {
+        if (site5 is Site.FivePrimeUtr or Site.Intergenic) return Frame.NotPredicted;
+        if (site5 == Site.ThreePrimeUtr) return Frame.StopCodon;
+        if (site5 != Site.Cds && b == 0) return Frame.NotPredicted;
+        if (site3 is Site.ThreePrimeUtr or Site.Intergenic) return Frame.OutOfFrame;
+        if (b < 0 || phase < 0 || phase >= CodonLength) return Frame.NotPredicted;
+        // Executed Arriba (WP5): no complete upper-case 5' codon (< 3 coding bases upstream) -> out-of-frame;
+        // a non-CDS 5' site with no coding base upstream -> '.'.
+        if (b < 3) return Frame.OutOfFrame;
+        return (b - phase) % CodonLength == 0 ? Frame.InFrame : Frame.OutOfFrame;
+    }
+
     private static void AssertWellFormedAnalysis(BreakpointAnalysis a, FusionBreakpoint src)
     {
         a.Gene5Prime.Should().Be(src.Gene5Prime, "partners are carried through unchanged (§3.2)");
@@ -112,16 +127,7 @@ public sealed class OncologyFusionBreakpointFuzzTests
         a.BreakpointInCoding.Should().Be(bothCoding,
             "BreakpointInCoding ⟺ both breakpoints are CDS (§3.2)");
 
-        if (bothCoding)
-        {
-            a.FrameStatus.Should().BeOneOf(new[] { Frame.InFrame, Frame.OutOfFrame },
-                "a coding-to-coding junction is called in- or out-of-frame (INV-01/02)");
-        }
-        else
-        {
-            a.FrameStatus.Should().Be(Frame.NotPredicted,
-                "a non-coding junction has no frame call (INV-01, Arriba reading_frame = '.')");
-        }
+        a.FrameStatus.Should().BeOneOf(Enum.GetValues<Frame>(), "the frame label is a documented enum value");
     }
 
     #region ONCO-FUSION-003 — positive sanity (CDS boundary IS classified in-frame; an intron IS NotPredicted)
@@ -155,15 +161,16 @@ public sealed class OncologyFusionBreakpointFuzzTests
     // direct counterpart of the in-frame positive: the SAME frame quantities that would
     // be in-frame in CDS produce NO frame call once a partner is intronic.
     [Test]
-    public void AnalyzeBreakpoint_IntronicThreePrimeBreakpoint_IsNotPredicted_NotCoding()
+    public void AnalyzeBreakpoint_IntronicThreePrimeBreakpoint_NotCoding_FrameFromPhaseRule()
     {
         var bp = Bp(Site.Cds, Site.Intron, fivePrimeCodingBases: 6, threePrimeStartPhase: 0);
 
         var analysis = AnalyzeBreakpoint(bp);
 
         analysis.BreakpointInCoding.Should().BeFalse("an intronic breakpoint is not coding (§2.2)");
-        analysis.FrameStatus.Should().Be(Frame.NotPredicted,
-            "frame is undefined off CDS (INV-01, Arriba reading_frame = '.')");
+        analysis.FrameStatus.Should().Be(Frame.InFrame,
+            "Arriba predicts the peptide through an intronic 3' breakpoint (reading_frame '.' only when the 5' breakpoint " +
+            "does not overlap a coding region): (6 - 0) mod 3 == 0 → in-frame");
         AssertWellFormedAnalysis(analysis, bp);
     }
 
@@ -175,7 +182,9 @@ public sealed class OncologyFusionBreakpointFuzzTests
     // 5' coding-base count that is EXACTLY a multiple of 3 sits on a codon boundary and is
     // in-frame; one base either side is out-of-frame. This pins the boundary to the base —
     // no off-by-one in (b − p) mod 3.
-    [TestCase(0, 0, Frame.InFrame,    TestName = "b=0  phase=0 → on codon boundary → InFrame")]
+    // WP5: executed Arriba calls a junction with fewer than 3 upstream coding bases out-of-frame (no complete upper-case 5' codon,
+    // e.g. peptide "i|GLSEP..."), so the boundary cases start at b=3.
+    [TestCase(0, 0, Frame.OutOfFrame, TestName = "b=0  phase=0 → no complete 5' codon → OutOfFrame (Arriba executed)")]
     [TestCase(3, 0, Frame.InFrame,    TestName = "b=3  phase=0 → on codon boundary → InFrame")]
     [TestCase(6, 0, Frame.InFrame,    TestName = "b=6  phase=0 → on codon boundary → InFrame")]
     [TestCase(2, 0, Frame.OutOfFrame, TestName = "b=2  phase=0 → 1 base short → OutOfFrame")]
@@ -195,11 +204,12 @@ public sealed class OncologyFusionBreakpointFuzzTests
     // The phase boundary: phase ∈ {0,1,2} is the inclusive valid set; the in-frame base
     // count shifts with the phase. b = phase (any of 0,1,2) is always in-frame
     // ((phase−phase) mod 3 == 0); b = phase+1 is always out-of-frame.
-    [TestCase(0, 0, Frame.InFrame,    TestName = "phase=0 b=0 → InFrame")]
+    [TestCase(0, 0, Frame.OutOfFrame, TestName = "phase=0 b=0 → OutOfFrame (< 1 complete 5' codon, Arriba executed)")]
     [TestCase(0, 1, Frame.OutOfFrame, TestName = "phase=0 b=1 → OutOfFrame")]
-    [TestCase(1, 1, Frame.InFrame,    TestName = "phase=1 b=1 → InFrame")]
+    [TestCase(1, 1, Frame.OutOfFrame, TestName = "phase=1 b=1 → OutOfFrame (< 1 complete 5' codon, Arriba executed)")]
     [TestCase(1, 2, Frame.OutOfFrame, TestName = "phase=1 b=2 → OutOfFrame")]
-    [TestCase(2, 2, Frame.InFrame,    TestName = "phase=2 b=2 → InFrame")]
+    [TestCase(2, 2, Frame.OutOfFrame, TestName = "phase=2 b=2 → OutOfFrame (< 1 complete 5' codon, Arriba executed)")]
+    [TestCase(0, 3, Frame.InFrame,    TestName = "phase=0 b=3 → InFrame (first complete codon)")]
     [TestCase(2, 5, Frame.InFrame,    TestName = "phase=2 b=5 → InFrame (5−2=3)")]
     public void AnalyzeBreakpoint_PhaseBoundary_FrameTracksCodonPhase(
         int phase, int fivePrimeCodingBases, Frame expected)
@@ -231,35 +241,33 @@ public sealed class OncologyFusionBreakpointFuzzTests
     // NotPredicted, whatever the frame quantities would otherwise compute. Spans the full
     // non-CDS vocabulary on the 5' side, with 3' fixed CDS.
     [Test]
-    public void AnalyzeBreakpoint_NonCdsFivePrimeSite_IsAlwaysNotPredicted([ValueSource(nameof(NonCdsSites))] Site site5)
+    public void AnalyzeBreakpoint_NonCdsFivePrimeSite_FollowsArribaSiteTable([ValueSource(nameof(NonCdsSites))] Site site5)
     {
-        // Frame quantities that WOULD be in-frame in CDS::CDS — proving the site, not the
-        // arithmetic, drives the NotPredicted call.
         var bp = Bp(site5, Site.Cds, fivePrimeCodingBases: 9, threePrimeStartPhase: 0);
 
         var analysis = AnalyzeBreakpoint(bp);
 
-        analysis.FrameStatus.Should().Be(Frame.NotPredicted,
-            "a non-CDS 5' breakpoint ({0}) has no frame call (INV-01)", site5);
+        analysis.FrameStatus.Should().Be(ExpectedFrame(site5, Site.Cds, 9, 0),
+            "5' site {0}: 5'UTR/intergenic → '.', 3'UTR → stop-codon, else codon-phase rule (Arriba)", site5);
         analysis.BreakpointInCoding.Should().BeFalse();
         AssertWellFormedAnalysis(analysis, bp);
     }
 
     [Test]
-    public void AnalyzeBreakpoint_NonCdsThreePrimeSite_IsAlwaysNotPredicted([ValueSource(nameof(NonCdsSites))] Site site3)
+    public void AnalyzeBreakpoint_NonCdsThreePrimeSite_FollowsArribaSiteTable([ValueSource(nameof(NonCdsSites))] Site site3)
     {
         var bp = Bp(Site.Cds, site3, fivePrimeCodingBases: 9, threePrimeStartPhase: 0);
 
         var analysis = AnalyzeBreakpoint(bp);
 
-        analysis.FrameStatus.Should().Be(Frame.NotPredicted,
-            "a non-CDS 3' breakpoint ({0}) has no frame call (INV-01)", site3);
+        analysis.FrameStatus.Should().Be(ExpectedFrame(Site.Cds, site3, 9, 0),
+            "3' site {0}: 3'UTR/intergenic → out-of-frame, else codon-phase rule (Arriba)", site3);
         analysis.BreakpointInCoding.Should().BeFalse();
         AssertWellFormedAnalysis(analysis, bp);
     }
 
-    // A non-CDS partner short-circuits the frame quantities: AnalyzeBreakpoint validates
-    // them ONLY for a coding-to-coding junction (§3.3). So even an INVALID phase (3) or a
+    // A non-CDS partner never throws on the frame quantities: AnalyzeBreakpoint validates
+    // them ONLY for a coding-to-coding junction (§3.3); invalid quantities give NotPredicted. So even an INVALID phase (3) or a
     // NEGATIVE coding-base count must NOT throw when a site is intronic — it is simply
     // NotPredicted, never an ArgumentOutOfRangeException leak.
     [TestCase(-1, 0, TestName = "intron + negative coding bases → NotPredicted, no throw")]
@@ -274,7 +282,7 @@ public sealed class OncologyFusionBreakpointFuzzTests
         {
             var analysis = AnalyzeBreakpoint(bp);
             analysis.FrameStatus.Should().Be(Frame.NotPredicted,
-                "frame quantities are not validated for a non-coding junction (§3.3)");
+                "invalid/absent coding quantities on a non-CDS junction give no frame call (§3.3)");
         };
 
         act.Should().NotThrow("a non-CDS junction short-circuits the frame check (§3.3)");
@@ -286,7 +294,7 @@ public sealed class OncologyFusionBreakpointFuzzTests
     // the result must always be well-formed.
     [Test]
     [CancelAfter(10000)]
-    public void AnalyzeBreakpoint_FuzzSitePairs_FrameCalledIffBothCds([Random(1, 100000, 50)] int seed)
+    public void AnalyzeBreakpoint_FuzzSitePairs_MatchArribaSiteTable([Random(1, 100000, 50)] int seed)
     {
         var rng = new Random(seed);
         Site[] allSites = Enum.GetValues<Site>();
@@ -299,18 +307,8 @@ public sealed class OncologyFusionBreakpointFuzzTests
         var bp = Bp(site5, site3, b, phase);
         var analysis = AnalyzeBreakpoint(bp);
 
-        bool bothCds = site5 == Site.Cds && site3 == Site.Cds;
-        if (bothCds)
-        {
-            Frame expected = (b - phase) % CodonLength == 0 ? Frame.InFrame : Frame.OutOfFrame;
-            analysis.FrameStatus.Should().Be(expected,
-                "CDS::CDS is called by the codon-phase rule (INV-02, seed {0})", seed);
-        }
-        else
-        {
-            analysis.FrameStatus.Should().Be(Frame.NotPredicted,
-                "a non-CDS junction is NotPredicted (INV-01, seed {0})", seed);
-        }
+        analysis.FrameStatus.Should().Be(ExpectedFrame(site5, site3, b, phase),
+            "Arriba site table + codon-phase rule (INV-01/02, seed {0}, {1}/{2})", seed, site5, site3);
 
         AssertWellFormedAnalysis(analysis, bp);
     }

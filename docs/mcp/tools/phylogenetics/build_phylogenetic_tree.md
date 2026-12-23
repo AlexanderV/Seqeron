@@ -20,7 +20,7 @@ Computes a pairwise distance matrix using the chosen substitution model (`PDista
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L137](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L137)
+- Source: [PhylogeneticAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## Input Schema
 
@@ -81,7 +81,7 @@ Computes a pairwise distance matrix using the chosen substitution model (`PDista
 ## References
 
 - Sokal R, Michener C (1958). UPGMA. — Saitou N, Nei M (1987). *The neighbor-joining method.* Mol Biol Evol 4(4):406–425.
-- [PhylogeneticAnalyzer.BuildTree](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L137)
+- [PhylogeneticAnalyzer.BuildTree](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## See Also
 

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "workspace_read_text",
+  "serverName": "Workspace",
+  "version": "1.0.0",
+  "stability": "stable",
+  "readOnly": true,
+  "methodId": "WorkspaceTools.WorkspaceReadText",
+  "docRef": "Seqeron.Mcp.Workspace/WorkspaceTools.cs#L51",
+  "description": "Read the beginning of a workspace file as UTF-8 text, at most maxBytes bytes; a multi-byte character is never split and truncated tells whether more data exists.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "handle": { "type": "string", "minLength": 1, "description": "Root-relative file handle with '/' separators." },
+      "maxBytes": { "type": "integer", "minimum": 1, "maximum": 1048576, "default": 65536, "description": "Maximum number of bytes to read (1 to 1,048,576; default 65,536)." }
+    },
+    "required": ["handle"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "handle": { "type": "string", "description": "The handle as supplied" },
+      "size": { "type": "integer", "description": "Full length of the file in bytes" },
+      "text": { "type": "string", "description": "Decoded prefix; whole UTF-8 characters only" },
+      "truncated": { "type": "boolean", "description": "True when the file is longer than maxBytes" }
+    },
+    "required": ["handle", "size", "text", "truncated"]
+  },
+  "errors": [
+    { "code": 1001, "message": "maxBytes must be between 1 and 1048576." },
+    { "code": 1001, "message": "Invalid workspace handle: <reason> (<violation>)." },
+    { "code": 1001, "message": "No file at '<handle>'." }
+  ],
+  "examples": [
+    {
+      "name": "Small file read whole",
+      "input": { "handle": "notes/abc.txt" },
+      "output": { "handle": "notes/abc.txt", "size": 3, "text": "abc", "truncated": false }
+    },
+    {
+      "name": "Cap reached: prefix returned, size is the full length",
+      "input": { "handle": "notes/abc.txt", "maxBytes": 2 },
+      "output": { "handle": "notes/abc.txt", "size": 3, "text": "ab", "truncated": true }
+    }
+  ]
+}

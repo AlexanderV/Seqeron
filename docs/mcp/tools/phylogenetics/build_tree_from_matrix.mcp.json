@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.BuildTreeFromMatrix",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L178",
-  "description": "Build a phylogenetic tree directly from a precomputed symmetric distance matrix.",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Build a phylogenetic tree directly from a precomputed symmetric distance matrix (UPGMA or NeighborJoining). Useful for verifying tree-construction algorithms against reference matrices. The matrix must be finite, symmetric with a zero diagonal, and taxon names unique.",
   "inputSchema": {
     "type": "object",
     "properties": {

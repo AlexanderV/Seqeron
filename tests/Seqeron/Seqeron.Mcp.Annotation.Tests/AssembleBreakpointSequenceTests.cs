@@ -25,7 +25,7 @@ public class AssembleBreakpointSequenceTests
     [Test]
     public void AssembleBreakpointSequence_MultipleSplits_ReturnsLongestClippedSequence()
     {
-        // Assembly returns the ClippedSequence of the read with the largest ClipLength (r2, 50 nt).
+        // The shorter clips are contained in the 50 nt clip, so the OLC contig equals it.
         var result = AnnotationTools.AssembleBreakpointSequence(Splits());
 
         Assert.That(result.Sequence, Is.Not.Null);
