@@ -325,19 +325,29 @@ public static class MrnaIvtTemplate
 
     private static LinearizationAssessment Assess(string seq, int polyAEnd, bool reversed, RestrictionEnzyme enzyme, bool circular)
     {
-        bool palindromic = IsPalindromic(enzyme.RecognitionSequence);
         bool typeIIS = enzyme.CutPositionForward < 0 || enzyme.CutPositionForward > enzyme.RecognitionLength
             || enzyme.CutPositionReverse < 0 || enzyme.CutPositionReverse > enzyme.RecognitionLength;
         OverhangType overhang = enzyme.OverhangType;
         bool dsRnaRisk = overhang == OverhangType.ThreePrime;
 
-        // One record per physical site (Biopython search): a palindromic enzyme is reported on both strands.
-        var sites = RestrictionAnalyzer.FindSites(seq, enzyme.Name, circular ? MoleculeTopology.Circular : MoleculeTopology.Linear)
-            .Where(r => !palindromic || r.IsForwardStrand).ToList();
+        // One record per site as Biopython search counts it: its single regex alternation reports a window once, as a forward
+        // hit when both strands match, and only then drops cuts outside a linear molecule. The window-level preference is
+        // therefore read from the circular records (nothing is dropped there), the cuts from the requested topology.
+        var records = RestrictionAnalyzer.FindSites(seq, enzyme.Name, circular ? MoleculeTopology.Circular : MoleculeTopology.Linear).ToList();
+        var forwardWindows = (circular ? records : RestrictionAnalyzer.FindSites(seq, enzyme.Name, MoleculeTopology.Circular))
+            .Where(r => r.IsForwardStrand).Select(r => r.Position).ToHashSet();
+        var sites = records
+            .Where(r => r.IsForwardStrand || !forwardWindows.Contains(r.Position))
+            .GroupBy(r => (r.Position, r.IsSecondCut))
+            .Select(g => g.First())
+            .ToList();
 
-        LinearizationAssessment Result(LinearizationStatus status, int? runOff, int? extra) =>
-            new(enzyme.Name, status, sites.Count, runOff is null ? null : (reversed ? seq.Length - runOff : runOff), extra,
-                overhang, typeIIS, dsRnaRisk);
+        LinearizationAssessment Result(LinearizationStatus status, int? runOff, int? extra)
+        {
+            int? reported = runOff;
+            if (runOff is not null && reversed) reported = seq.Length - runOff.Value;
+            return new(enzyme.Name, status, sites.Count, reported, extra, overhang, typeIIS, dsRnaRisk);
+        }
 
         if (sites.Count == 0) return Result(LinearizationStatus.NoSite, null, null);
         if (sites.Count > 1) return Result(LinearizationStatus.MultipleSites, null, null);
@@ -383,8 +393,9 @@ public static class MrnaIvtTemplate
         var signals = new List<IvtTerminationSignal>();
         int stem = 0;
 
-        var (oriented, orientedEnd, _) = Orient(p, polyAEnd);
-        T7PromoterHit? promoter = promoters.FirstOrDefault(h => h.IsForwardStrand == (oriented == p)) ?? promoters.FirstOrDefault();
+        var (oriented, orientedEnd, reversed) = Orient(p, polyAEnd);
+        T7PromoterHit? promoter = promoters.FirstOrDefault(h => h.IsForwardStrand != reversed);
+        if (promoter is null && promoters.Count > 0) promoter = promoters[0];
         if (promoter is null)
         {
             warnings.Add("No T7 promoter (TAATACGACTCACTATAG) found on either strand.");
@@ -417,7 +428,7 @@ public static class MrnaIvtTemplate
 
     private static string NormalizeDna(string? sequence, string paramName)
     {
-        ArgumentNullException.ThrowIfNull(sequence, paramName);
+        if (sequence is null) throw new ArgumentNullException(paramName);
         if (sequence.Length == 0)
             throw new ArgumentException("Sequence cannot be empty.", paramName);
         string u = sequence.ToUpperInvariant();
@@ -436,20 +447,6 @@ public static class MrnaIvtTemplate
         var r = new char[dna.Length];
         for (int i = 0; i < dna.Length; i++) r[dna.Length - 1 - i] = Complement(dna[i]);
         return new string(r);
-    }
-
-    private static char IupacComplement(char c) => c switch
-    {
-        'A' => 'T', 'T' => 'A', 'C' => 'G', 'G' => 'C', 'R' => 'Y', 'Y' => 'R', 'K' => 'M', 'M' => 'K',
-        'B' => 'V', 'V' => 'B', 'D' => 'H', 'H' => 'D', _ => c, // S, W, N self-complementary
-    };
-
-    private static bool IsPalindromic(string recognition)
-    {
-        string site = recognition.ToUpperInvariant();
-        for (int i = 0; i < site.Length; i++)
-            if (site[i] != IupacComplement(site[site.Length - 1 - i])) return false;
-        return true;
     }
 
     #endregion

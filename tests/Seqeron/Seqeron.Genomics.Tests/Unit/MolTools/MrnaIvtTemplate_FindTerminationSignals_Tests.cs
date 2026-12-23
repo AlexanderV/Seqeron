@@ -111,8 +111,10 @@ public class MrnaIvtTemplate_FindTerminationSignals_Tests
     [Test]
     public void FindTerminationSignals_RepeatedCall_IsIdentical()
     {
-        Assert.That(MrnaIvtTemplate.FindTerminationSignals(TphiWindow()),
-            Is.EqualTo(MrnaIvtTemplate.FindTerminationSignals(TphiWindow())));
+        var first = MrnaIvtTemplate.FindTerminationSignals(TphiWindow());
+        var second = MrnaIvtTemplate.FindTerminationSignals(TphiWindow());
+
+        Assert.That(second, Is.EqualTo(first));
     }
 
     // S8 - case-insensitive.
