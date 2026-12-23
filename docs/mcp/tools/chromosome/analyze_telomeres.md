@@ -23,7 +23,7 @@ measured tract (length > 0) is shorter than `criticalLength`, also one too short
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L510](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L510)
+- Source: [ChromosomeAnalyzer.cs#L514](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L514)
 
 ## Input Schema
 
@@ -33,8 +33,8 @@ measured tract (length > 0) is shorter than `criticalLength`, also one too short
 | `sequence` | string | Yes | Chromosome nucleotide sequence. |
 | `telomereRepeat` | string | No | Repeat unit (default `TTAGGG`). |
 | `searchLength` | integer | No | End-region search length in bp (default 10000, > 0). |
-| `minTelomereLength` | integer | No | Minimum length to call a telomere present (default 500). |
-| `criticalLength` | integer | No | Critical shortening threshold (default 3000). |
+| `minTelomereLength` | integer | No | Minimum length to call a telomere present (default 300, as teloscope). |
+| `criticalLength` | integer | No | A tract shorter than this is critically short (default 3000; human blood studies count telomeres below 3 kb as short). |
 | `penalty` | integer | No | Score penalty of a non-repeat k-mer (default 1, ≥ 0). |
 | `maxDrop` | integer | No | Allowed drop below the maximal score (default 2000, ≥ 0). |
 | `variantRepeats` | string[] | No | Variant units that count as the repeat, same length, e.g. `TCAGGG`, `TGAGGG`, `TTGGGG` (default none). |
@@ -79,4 +79,4 @@ with `CCCTAA` so no 5' telomere is called.
 
 ## References
 
-- [ChromosomeAnalyzer.AnalyzeTelomeres](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L510)
+- [ChromosomeAnalyzer.AnalyzeTelomeres](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L514)

@@ -89,7 +89,7 @@ Described in `docs/algorithms/Chromosome_Analysis/Synteny_Analysis.md`, sections
 | All same chromosome, same strand | Return empty (no rearrangements) | Definition |
 | '-' block in place | Inversion of that block | SyRI |
 | Block at another place or chromosome | Translocation of that block | SyRI |
-| Gap asymmetry between neighbours in place | Deletion or insertion | Repository rule (factor 2 by default); SyRI: HDR |
+| Gap asymmetry between neighbours in place | Deletion or insertion | Repository rule (factor 2 by default, section 11); SyRI: HDR |
 | Overlapping source coords, different targets | Duplication detected | SyRI |
 
 ---
@@ -257,3 +257,26 @@ Reasons for the differences:
 - Insertions and deletions cannot be compared, because they were filtered out of the files.
 
 `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Syri/plotsr_col_ler_chr5.tsv` is an excerpt with the licence notice: Chr5, 10.0–14.5 Mb, 39 rearrangements of all labels but one, all reproduced.
+
+---
+
+## 11. Ratio for deletions and insertions
+
+`gapAsymmetryRatio` separates a gap of similar length in both genomes from one that lost or gained sequence. The numbers of genes in the
+gaps between neighbouring MCScanX blocks tell the two apart independently of base pairs. `tools/review/oracles/B19/synt_gap_ratio.py` took the
+block files of the two MCScanX sample datasets and called a gap equal when the gene numbers differ by at most 10 %, unequal when one is at least twice the other;
+k is the smallest number of genes in the gap.
+
+| Dataset | k | Equal, unequal gaps | Length ratio above 2: equal, unequal | Best cutoff |
+|---|---|---|---|---|
+| Rice/sorghum | 1 | 8777, 11028 | 34 %, 61 % | 2.4 |
+| Rice/sorghum | 2 | 2654, 5351 | 20 %, 51 % | 2.05 |
+| Rice/sorghum | 5 | 640, 781 | 12 %, 63 % | 1.75 |
+| Rice/sorghum | 10 | 434, 149 | 8 %, 72 % | 1.85 |
+| Arabidopsis/grape | 1 | 2780, 8253 | 74 %, 88 % | 6.65 |
+| Arabidopsis/grape | 2 | 516, 4186 | 79 %, 93 % | 6.6 |
+| Arabidopsis/grape | 5 | 70, 1414 | 83 %, 99 % | 5.1 |
+
+The default of 2 is near the best cutoff for the pair with similar gene density. In Arabidopsis/grape even gaps with equal gene numbers have a
+median length ratio of 3.2 to 3.3, because the genomes differ in size, so the ratio has to be raised. In the SyRI files of
+section 10, where both sides are aligned at base level, 19-20 % of the highly diverged regions exceed a ratio of 2 (median 1.15).

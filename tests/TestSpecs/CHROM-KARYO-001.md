@@ -32,9 +32,9 @@ MCP `analyze_karyotype`, `detect_ploidy`, `estimate_ploidy_from_segmented_depth`
 | M2 | AnalyzeKaryotype with trisomy detects aneuploidy | Trisomy = 3 copies of chromosome | Wikipedia Aneuploidy |
 | M3 | AnalyzeKaryotype with monosomy detects aneuploidy | Monosomy = 1 copy of chromosome | Wikipedia Aneuploidy |
 | M4 | AnalyzeKaryotype empty input returns empty karyotype | Graceful degradation | Design Decision DD1 |
-| M5 | DetectPloidy with diploid depth returns ploidy 2 | Ratio = 1.0 → ploidy 2, confidence 1.0 | Wikipedia Ploidy |
-| M6 | DetectPloidy with tetraploid depth returns ploidy 4 | Ratio = 2.0 → ploidy 4, confidence 1.0 | Wikipedia Ploidy |
-| M7 | DetectPloidy empty input returns default | Default diploid, zero confidence | Design Decision DD2 |
+| M5 | DetectPloidy with diploid depth returns ploidy 2 | Ratio = 1.0 → ploidy 2, unrounded 2.0 | Wikipedia Ploidy |
+| M6 | DetectPloidy with tetraploid depth returns ploidy 4 | Ratio = 2.0 → ploidy 4, unrounded 4.0 | Wikipedia Ploidy |
+| M7 | DetectPloidy empty input returns default | Default diploid, unrounded value NaN | Design Decision DD2 |
 | M8 | Tetrasomy (4 copies) uses correct ISCN nomenclature | Tetrasomy = 4 copies | Wikipedia Aneuploidy |
 | M9 | Pentasomy (5 copies) uses correct ISCN nomenclature | Pentasomy = 5 copies | Wikipedia Aneuploidy |
 | M10 | Tetraploid context: 3 copies = Trisomy (absolute count) | Terminology is absolute, not relative | Wikipedia Aneuploidy |
@@ -55,8 +55,8 @@ MCP `analyze_karyotype`, `detect_ploidy`, `estimate_ploidy_from_segmented_depth`
 | S1 | AnalyzeKaryotype correctly separates sex chromosomes | Karyotype distinguishes autosomes from allosomes |
 | S2 | AnalyzeKaryotype calculates total genome size correctly | Sum of all chromosome lengths |
 | S3 | AnalyzeKaryotype calculates mean chromosome length | TotalSize / TotalChromosomes |
-| S4 | DetectPloidy with haploid depth returns ploidy 1 | Ratio = 0.5 → ploidy 1, confidence 1.0 |
-| S5 | DetectPloidy between-ploidy ratio reduces confidence | Confidence = 1.0 − |ratio×2 − ploidy| × 2 |
+| S4 | DetectPloidy with haploid depth returns ploidy 1 | Ratio = 0.5 → ploidy 1, unrounded 1.0 |
+| S5 | DetectPloidy between two ploidies returns the unrounded value | UnroundedPloidy = ratio × 2 |
 | S6 | AnalyzeKaryotype with custom ploidy level works | Support for polyploid organisms |
 | S7 | `expectedSexChromosomeCount` overrides the default (X0 = 1) | Other sex-determination systems |
 | S8 | `maxPloidy` raises the clamp (6× → 12) | Higher polyploids |
@@ -81,9 +81,8 @@ MCP `analyze_karyotype`, `detect_ploidy`, `estimate_ploidy_from_segmented_depth`
 
 ### DetectPloidy Invariants
 1. `PloidyLevel ∈ [1, maxPloidy]`
-2. `Confidence ∈ [0, 1]`
-3. Uniform depth data → high confidence
-4. Empty input → (2, 0) default
+2. `PloidyLevel = clamp(round(UnroundedPloidy))`
+3. Empty input → (2, NaN) default
 
 ---
 
@@ -134,11 +133,11 @@ ChromosomeAnalyzer_Karyotype_Tests
 │   ├── Empty input (M7)
 │   ├── High ploidy clamping (C1)
 │   ├── Low ploidy clamping (C1)
-│   ├── Between-ploidy confidence (S5)
+│   ├── Between-ploidy value (S5)
 │   ├── Single value input
 │   ├── Custom expected depth
 │   ├── Invariant: Ploidy in [1, maxPloidy]
-│   └── Invariant: Confidence in [0, 1]
+│   └── Invariant: level is the rounded, clamped value
 ```
 
 ---
@@ -159,7 +158,7 @@ None.
 
 1. **D1:** Maintain karyotype tests separate from other chromosome analysis tests for clarity
 2. **D2:** Use Assert.Multiple for invariant checking to catch all violations
-3. **D3:** Default ploidy for empty input is (2, 0) — diploid is most common; zero confidence signals no data
+3. **D3:** Default ploidy for empty input is (2, NaN) — diploid is most common; NaN signals no data
 4. **D4:** Aneuploidy terminology uses absolute copy count per ISCN / Wikipedia Aneuploidy standard
 5. **D5:** Sex chromosomes are assessed by total number; this replaces the earlier exclusion, which contradicted the Evidence row "Turner syndrome (45,X) → Monosomy"
 6. **D6:** The composition is checked only where the total hides a missing obligate chromosome (Y without X, W without Z)

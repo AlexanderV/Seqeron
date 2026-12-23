@@ -36,8 +36,8 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
                 "All bins should have copy number 2 for normal depth");
             Assert.That(results[0].LogRatio, Is.EqualTo(0.0).Within(1e-10),
                 "log2(1.0) = 0.0");
-            Assert.That(results[0].Confidence, Is.EqualTo(1.0).Within(1e-10),
-                "Exact ratio match yields confidence 1.0");
+            Assert.That(results[0].UnroundedCopyNumber, Is.EqualTo(2.0).Within(1e-10),
+                "The depth is an exact multiple of one copy");
         });
     }
 
@@ -61,8 +61,8 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
                 "1.5× depth should yield copy number 3 (trisomy)");
             Assert.That(results[0].LogRatio, Is.EqualTo(Math.Log2(1.5)).Within(1e-10),
                 "log2(1.5) ≈ 0.585");
-            Assert.That(results[0].Confidence, Is.EqualTo(1.0).Within(1e-10),
-                "Exact ratio match yields confidence 1.0");
+            Assert.That(results[0].UnroundedCopyNumber, Is.EqualTo(3.0).Within(1e-10),
+                "The depth is an exact multiple of one copy");
         });
     }
 
@@ -86,8 +86,8 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
                 "0.5× depth should yield copy number 1 (monosomy)");
             Assert.That(results[0].LogRatio, Is.EqualTo(-1.0).Within(1e-10),
                 "log2(0.5) = -1.0");
-            Assert.That(results[0].Confidence, Is.EqualTo(1.0).Within(1e-10),
-                "Exact ratio match yields confidence 1.0");
+            Assert.That(results[0].UnroundedCopyNumber, Is.EqualTo(1.0).Within(1e-10),
+                "The depth is an exact multiple of one copy");
         });
     }
 
@@ -111,8 +111,8 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
                 "Zero depth should yield copy number 0 (nullisomy)");
             Assert.That(results[0].LogRatio, Is.EqualTo(double.NegativeInfinity),
                 "log2(0) = -∞");
-            Assert.That(results[0].Confidence, Is.EqualTo(1.0).Within(1e-10),
-                "Nullisomy boundary yields confidence 1.0");
+            Assert.That(results[0].UnroundedCopyNumber, Is.EqualTo(0.0).Within(1e-10),
+                "The depth is an exact multiple of one copy");
         });
     }
 
@@ -136,8 +136,8 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
                 "2× depth should yield copy number 4 (tetrasomy)");
             Assert.That(results[0].LogRatio, Is.EqualTo(1.0).Within(1e-10),
                 "log2(2.0) = 1.0");
-            Assert.That(results[0].Confidence, Is.EqualTo(1.0).Within(1e-10),
-                "Exact ratio match yields confidence 1.0");
+            Assert.That(results[0].UnroundedCopyNumber, Is.EqualTo(4.0).Within(1e-10),
+                "The depth is an exact multiple of one copy");
         });
     }
 
@@ -319,8 +319,8 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
     #region DetectAneuploidy - Output Invariants
 
     [Test]
-    [Description("Confidence equals 1.0 for exact copy-number boundary ratios")]
-    public void DetectAneuploidy_Confidence_ExactForBoundaryRatios()
+    [Description("The unrounded copy number equals the call for exact copy-number ratios")]
+    public void DetectAneuploidy_UnroundedCopyNumber_EqualsCallForExactRatios()
     {
         // Arrange: All depth values are exact CN boundaries
         var depthData = new[]
@@ -336,13 +336,12 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
         var results = ChromosomeAnalyzer.DetectAneuploidy(
             depthData, medianDepth: MedianDepth).ToList();
 
-        // Assert: exact boundary ratios yield confidence = 1.0
+        // Assert
         Assert.Multiple(() =>
         {
             foreach (var r in results)
             {
-                Assert.That(r.Confidence, Is.EqualTo(1.0).Within(1e-10),
-                    $"Exact CN boundary (CN={r.CopyNumber}) should give confidence \u2248 1.0");
+                Assert.That(r.UnroundedCopyNumber, Is.EqualTo(r.CopyNumber).Within(1e-10));
             }
         });
     }
@@ -428,7 +427,7 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
         var states = Enumerable.Range(0, 100)
             .Select(i => new ChromosomeAnalyzer.CopyNumberState(
                 "chr21", i * DefaultBinSize, (i + 1) * DefaultBinSize - 1,
-                CopyNumber: 3, LogRatio: 0.58, Confidence: 0.9));
+                CopyNumber: 3, LogRatio: 0.58, UnroundedCopyNumber: 3));
 
         // Act
         var results = ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(states).ToList();
@@ -451,7 +450,7 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
         var states = Enumerable.Range(0, 100)
             .Select(i => new ChromosomeAnalyzer.CopyNumberState(
                 "chrX", i * DefaultBinSize, (i + 1) * DefaultBinSize - 1,
-                CopyNumber: 1, LogRatio: -1.0, Confidence: 0.9));
+                CopyNumber: 1, LogRatio: -1.0, UnroundedCopyNumber: 1));
 
         // Act
         var results = ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(states).ToList();
@@ -474,7 +473,7 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
         var states = Enumerable.Range(0, 100)
             .Select(i => new ChromosomeAnalyzer.CopyNumberState(
                 "chr1", i * DefaultBinSize, (i + 1) * DefaultBinSize - 1,
-                CopyNumber: 0, LogRatio: double.NegativeInfinity, Confidence: 0.9));
+                CopyNumber: 0, LogRatio: double.NegativeInfinity, UnroundedCopyNumber: 0));
 
         // Act
         var results = ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(states).ToList();
@@ -496,7 +495,7 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
         var states = Enumerable.Range(0, 100)
             .Select(i => new ChromosomeAnalyzer.CopyNumberState(
                 "chr1", i * DefaultBinSize, (i + 1) * DefaultBinSize - 1,
-                CopyNumber: 4, LogRatio: 1.0, Confidence: 0.9));
+                CopyNumber: 4, LogRatio: 1.0, UnroundedCopyNumber: 4));
 
         // Act
         var results = ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(states).ToList();
@@ -518,7 +517,7 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
         var states = Enumerable.Range(0, 100)
             .Select(i => new ChromosomeAnalyzer.CopyNumberState(
                 "chr1", i * DefaultBinSize, (i + 1) * DefaultBinSize - 1,
-                CopyNumber: 2, LogRatio: 0.0, Confidence: 0.95));
+                CopyNumber: 2, LogRatio: 0.0, UnroundedCopyNumber: 2));
 
         // Act
         var results = ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(states).ToList();
@@ -536,7 +535,7 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
         var states = Enumerable.Range(0, 100)
             .Select(i => new ChromosomeAnalyzer.CopyNumberState(
                 "chr1", i * DefaultBinSize, (i + 1) * DefaultBinSize - 1,
-                CopyNumber: 5, LogRatio: 1.32, Confidence: 0.9));
+                CopyNumber: 5, LogRatio: 1.32, UnroundedCopyNumber: 5));
 
         // Act
         var results = ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(states).ToList();
@@ -558,7 +557,7 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
         var states = Enumerable.Range(0, 100)
             .Select(i => new ChromosomeAnalyzer.CopyNumberState(
                 "chr1", i * DefaultBinSize, (i + 1) * DefaultBinSize - 1,
-                CopyNumber: 7, LogRatio: 1.8, Confidence: 0.9));
+                CopyNumber: 7, LogRatio: 1.8, UnroundedCopyNumber: 7));
 
         // Act
         var results = ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(states).ToList();
@@ -586,13 +585,13 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
         {
             states.Add(new ChromosomeAnalyzer.CopyNumberState(
                 "chr21", i * DefaultBinSize, (i + 1) * DefaultBinSize - 1,
-                CopyNumber: 3, LogRatio: 0.58, Confidence: 0.9));
+                CopyNumber: 3, LogRatio: 0.58, UnroundedCopyNumber: 3));
         }
         for (int i = 70; i < 100; i++)
         {
             states.Add(new ChromosomeAnalyzer.CopyNumberState(
                 "chr21", i * DefaultBinSize, (i + 1) * DefaultBinSize - 1,
-                CopyNumber: 2, LogRatio: 0.0, Confidence: 0.9));
+                CopyNumber: 2, LogRatio: 0.0, UnroundedCopyNumber: 2));
         }
 
         // Act
@@ -613,13 +612,13 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
         {
             states.Add(new ChromosomeAnalyzer.CopyNumberState(
                 "chr21", i * DefaultBinSize, (i + 1) * DefaultBinSize - 1,
-                CopyNumber: 3, LogRatio: 0.58, Confidence: 0.9));
+                CopyNumber: 3, LogRatio: 0.58, UnroundedCopyNumber: 3));
         }
         for (int i = 80; i < 100; i++)
         {
             states.Add(new ChromosomeAnalyzer.CopyNumberState(
                 "chr21", i * DefaultBinSize, (i + 1) * DefaultBinSize - 1,
-                CopyNumber: 2, LogRatio: 0.0, Confidence: 0.9));
+                CopyNumber: 2, LogRatio: 0.0, UnroundedCopyNumber: 2));
         }
 
         // Act
@@ -641,13 +640,13 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
         {
             states.Add(new ChromosomeAnalyzer.CopyNumberState(
                 "chr21", i * DefaultBinSize, (i + 1) * DefaultBinSize - 1,
-                CopyNumber: 3, LogRatio: 0.58, Confidence: 0.9));
+                CopyNumber: 3, LogRatio: 0.58, UnroundedCopyNumber: 3));
         }
         for (int i = 60; i < 100; i++)
         {
             states.Add(new ChromosomeAnalyzer.CopyNumberState(
                 "chr21", i * DefaultBinSize, (i + 1) * DefaultBinSize - 1,
-                CopyNumber: 2, LogRatio: 0.0, Confidence: 0.9));
+                CopyNumber: 2, LogRatio: 0.0, UnroundedCopyNumber: 2));
         }
 
         // Act: With minFraction = 0.5, 60% should pass
@@ -669,10 +668,10 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
         {
             states.Add(new ChromosomeAnalyzer.CopyNumberState(
                 "chr21", i * DefaultBinSize, (i + 1) * DefaultBinSize - 1,
-                CopyNumber: 3, LogRatio: 0.58, Confidence: 0.9));
+                CopyNumber: 3, LogRatio: 0.58, UnroundedCopyNumber: 3));
             states.Add(new ChromosomeAnalyzer.CopyNumberState(
                 "chr1", i * DefaultBinSize, (i + 1) * DefaultBinSize - 1,
-                CopyNumber: 2, LogRatio: 0.0, Confidence: 0.95));
+                CopyNumber: 2, LogRatio: 0.0, UnroundedCopyNumber: 2));
         }
 
         // Act
@@ -712,7 +711,7 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
         {
             new ChromosomeAnalyzer.CopyNumberState(
                 "chr21", 0, DefaultBinSize - 1,
-                CopyNumber: 3, LogRatio: 0.58, Confidence: 0.9)
+                CopyNumber: 3, LogRatio: 0.58, UnroundedCopyNumber: 3)
         };
 
         // Act
@@ -763,7 +762,7 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
         Assert.Multiple(() =>
         {
             Assert.That(state.CopyNumber, Is.EqualTo(expectedCopyNumber));
-            Assert.That(state.Confidence, Is.EqualTo(1.0).Within(1e-12), "depth is exactly the called multiple of the baseline");
+            Assert.That(state.UnroundedCopyNumber, Is.EqualTo(expectedCopyNumber).Within(1e-12), "depth is exactly the called multiple of the baseline");
         });
     }
 
@@ -789,9 +788,9 @@ public class ChromosomeAnalyzer_Aneuploidy_Tests
         Assert.Multiple(() =>
         {
             Assert.That(naive.CopyNumber, Is.EqualTo(2));
-            Assert.That(naive.Confidence, Is.EqualTo(0.85).Within(1e-12));
+            Assert.That(naive.UnroundedCopyNumber, Is.EqualTo(2.3).Within(1e-12));
             Assert.That(corrected.CopyNumber, Is.EqualTo(3));
-            Assert.That(corrected.Confidence, Is.EqualTo(1.0).Within(1e-12));
+            Assert.That(corrected.UnroundedCopyNumber, Is.EqualTo(3.0).Within(1e-12));
         });
     }
 

@@ -15,15 +15,15 @@ Detect ploidy level from read depths calibrated to a known diploid depth.
 ## Description
 
 Takes the median of the depths, forms `ratio = median / expectedDiploidDepth`, and reports
-`ploidy = round(ratio * 2)` (half-to-even) clamped to `[1, maxPloidy]`. Confidence is
-`1 - 2 * |ratio * 2 - ploidy|` (clamped at 0): a distance-to-integer score, not a probability.
+`ploidy = round(ratio * 2)` (half-to-even) clamped to `[1, maxPloidy]`. `unroundedPloidy` is
+`ratio * 2` itself: far from `ploidyLevel` the depth fits no integer ploidy or was clamped.
 The depths must keep the scale of `expectedDiploidDepth`; depths normalized by their own mean always give 2
 (the C# method `ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth` handles uncalibrated profiles). An empty depth list yields ploidy 2 with
-confidence 0.
+`unroundedPloidy` null.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L345](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L345)
+- Source: [ChromosomeAnalyzer.cs#L346](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L346)
 
 ## Input Schema
 
@@ -38,7 +38,7 @@ confidence 0.
 | Field | Type | Description |
 |-------|------|-------------|
 | `ploidyLevel` | integer | Detected ploidy, `[1, maxPloidy]`. |
-| `confidence` | number | Distance-to-integer score, `[0, 1]`. |
+| `unroundedPloidy` | number or null | `2 * median / expectedDiploidDepth`; null for empty input. |
 
 ## Errors
 
@@ -51,9 +51,9 @@ confidence 0.
 
 ## Example
 
-Depths `[1.0, 1.0, 1.0]` with `expectedDiploidDepth = 1.0` → `{ "ploidyLevel": 2, "confidence": 1.0 }`.
-Depths `[2.0, 2.0, 2.0]` → `{ "ploidyLevel": 4, "confidence": 1.0 }`.
+Depths `[1.0, 1.0, 1.0]` with `expectedDiploidDepth = 1.0` → `{ "ploidyLevel": 2, "unroundedPloidy": 2.0 }`.
+Depths `[2.0, 2.0, 2.0]` → `{ "ploidyLevel": 4, "unroundedPloidy": 4.0 }`.
 
 ## References
 
-- [ChromosomeAnalyzer.DetectPloidy](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L345)
+- [ChromosomeAnalyzer.DetectPloidy](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L346)

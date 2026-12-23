@@ -5,14 +5,14 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.EstimateTelomereLengthFromTSRatio",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L646",
-  "description": "Estimate telomere length in bp from a qPCR Telomere/Single-copy gene (T/S) ratio against a reference or by a linear calibration (intercept + slope * tsRatio).",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L649",
+  "description": "Estimate telomere length in bp from a qPCR Telomere/Single-copy gene (T/S) ratio: against one reference DNA of known length (referenceLength * tsRatio / referenceRatio) or by a laboratory's own linear calibration (intercept + slope * tsRatio). Give either referenceLength, or slope and intercept; there are no universal values.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "tsRatio": { "type": "number", "minimum": 0, "description": "Sample T/S ratio." },
       "referenceRatio": { "type": "number", "default": 1.0, "exclusiveMinimum": 0, "description": "Reference T/S ratio." },
-      "referenceLength": { "type": "number", "default": 7000, "exclusiveMinimum": 0, "description": "Telomere length (bp) at the reference ratio." },
+      "referenceLength": { "type": ["number", "null"], "default": null, "exclusiveMinimum": 0, "description": "Telomere length measured for the reference DNA in bp; required without slope and intercept." },
       "slope": { "type": "number", "exclusiveMinimum": 0, "description": "Calibration slope in bp per T/S unit; requires intercept." },
       "intercept": { "type": "number", "description": "Calibration length in bp at T/S = 0; requires slope." }
     },
@@ -27,10 +27,11 @@
     { "code": 1001, "message": "Reference ratio must be positive" },
     { "code": 1002, "message": "Reference length must be positive" },
     { "code": 1003, "message": "T/S ratio must be finite and non-negative" },
-    { "code": 1004, "message": "Slope and intercept must be given together" }
+    { "code": 1004, "message": "Slope and intercept must be given together" },
+    { "code": 1005, "message": "Give referenceLength, or slope and intercept" }
   ],
   "examples": [
-    { "name": "Twice the reference", "input": { "tsRatio": 2.0 }, "output": { "telomereLength": 14000.0 } },
+    { "name": "Twice the reference", "input": { "tsRatio": 2.0, "referenceLength": 7000 }, "output": { "telomereLength": 14000.0 } },
     { "name": "Custom reference", "input": { "tsRatio": 0.5, "referenceRatio": 2.0, "referenceLength": 10000 }, "output": { "telomereLength": 2500.0 } },
     { "name": "NHANES calibration", "input": { "tsRatio": 1.0, "slope": 2413, "intercept": 3274 }, "output": { "telomereLength": 5687.0 } }
   ]

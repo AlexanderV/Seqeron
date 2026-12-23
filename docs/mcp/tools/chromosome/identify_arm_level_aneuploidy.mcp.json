@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "identify_arm_level_aneuploidy",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ChromosomeAnalyzer.IdentifyArmLevelAneuploidy",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.ArmLevelAneuploidy.cs#L58",
+  "description": "Gains and losses of chromosome arms and whole chromosomes, complete (>= 80 % of the region) or partial (>= 20 %), from copy-number states: the longest segment joined over at most 20 % unaltered length (Taylor et al. 2018).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "copyNumberStates": { "type": "array", "items": { "type": "object", "description": "CopyNumberState, typically from detect_aneuploidy; states must not overlap." } },
+      "centromeres": { "type": ["object", "null"], "default": null, "additionalProperties": { "type": "object", "properties": { "start": { "type": "integer", "minimum": 0 }, "end": { "type": "integer", "minimum": 0 } }, "required": ["start", "end"] }, "description": "Centromere per chromosome, 0-based, end exclusive. A chromosome without one is assessed as a whole only." },
+      "expectedPloidyLevel": { "type": "integer", "default": 2, "minimum": 1, "description": "Ploidy of the sample, rounded." },
+      "expectedCopyNumbers": { "type": ["object", "null"], "default": null, "additionalProperties": { "type": "integer", "minimum": 0 }, "description": "Normal copies of chromosomes that differ, e.g. {\"chrX\":1,\"chrY\":1} for a male." },
+      "armFraction": { "type": "number", "default": 0.8, "exclusiveMinimum": 0, "maximum": 1, "description": "Smallest fraction of a complete gain or loss." },
+      "partialFraction": { "type": "number", "default": 0.2, "exclusiveMinimum": 0, "maximum": 1, "description": "Smallest fraction of a partial gain or loss; at most armFraction." },
+      "maxInterruption": { "type": "number", "default": 0.2, "minimum": 0, "exclusiveMaximum": 1, "description": "Largest share of a joined segment without the alteration." }
+    },
+    "required": ["copyNumberStates"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": { "type": "array", "items": { "type": "object", "properties": { "chromosome": { "type": "string" }, "region": { "type": "string", "enum": ["p", "q", "whole"] }, "type": { "type": "string", "enum": ["Gain", "Loss", "PartialGain", "PartialLoss"] }, "start": { "type": "integer" }, "end": { "type": "integer" }, "copyNumber": { "type": "integer" }, "fraction": { "type": "number" } }, "required": ["chromosome", "region", "type", "start", "end", "copyNumber", "fraction"] } }
+    },
+    "required": ["items"]
+  },
+  "errors": [
+    { "code": 1001, "message": "Copy-number states cannot be null" },
+    { "code": 1002, "message": "Invalid or overlapping state" },
+    { "code": 1003, "message": "A fraction, the ploidy, an expected copy number or a centromere is out of range" }
+  ],
+  "examples": [
+    { "name": "Loss of 3p", "input": { "copyNumberStates": "[chr3 bins: copy number 1 on the p arm, 2 on the q arm]", "centromeres": { "chr3": { "start": 87900000, "end": 93900000 } } }, "output": { "items": [ { "chromosome": "chr3", "region": "p", "type": "Loss", "start": 0, "end": 87899999, "copyNumber": 1, "fraction": 1.0 } ] } },
+    { "name": "Diploid", "input": { "copyNumberStates": "[bins of copy number 2]" }, "output": { "items": [] } }
+  ]
+}

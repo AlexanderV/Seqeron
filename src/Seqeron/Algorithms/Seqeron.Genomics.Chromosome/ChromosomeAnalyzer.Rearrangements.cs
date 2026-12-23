@@ -42,7 +42,9 @@ public static partial class ChromosomeAnalyzer
     /// </remarks>
     /// <param name="syntenyBlocks">Blocks between two genomes, for example from <see cref="FindSyntenyBlocks"/>.</param>
     /// <param name="gapAsymmetryRatio">A distance between neighbouring blocks more than this many times that in the other genome is
-    /// a deletion or an insertion of the difference; at least 1. With infinity only when the other distance is zero.</param>
+    /// a deletion or an insertion of the difference; at least 1. With infinity only when the other distance is zero. Cutoffs of
+    /// 1.75-2.05 separate distances with equal and with unequal gene content best between the genomes of rice and sorghum;
+    /// genomes of very different size need more (Arabidopsis/grape 5-7), see docs/Evidence/CHROM-SYNT-001-Evidence.md.</param>
     /// <param name="reportDivergedRegions">Whether to report the remaining distances on both sides as <b>DivergedRegion</b>, the
     /// highly diverged region (HDR) of SyRI.</param>
     /// <param name="maxMergeDistance">Distance in bp from which translocated or duplicated blocks are not merged (SyRI:

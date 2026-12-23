@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.CalculateBinGcContent",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L799",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L802",
   "description": "GC fraction of consecutive bins of one chromosome: the value for this chromosome in the binGcContent input of detect_aneuploidy. A bin without A, C, G, T or U is \"NaN\".",
   "inputSchema": {
     "type": "object",

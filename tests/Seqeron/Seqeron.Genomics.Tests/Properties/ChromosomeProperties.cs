@@ -170,7 +170,7 @@ public class ChromosomeProperties
         return Prop.ForAll(Telomeric3PrimeArbitrary(), t =>
         {
             var (seq, k) = t;
-            const int minLen = 500;
+            const int minLen = 300;
             var r = ChromosomeAnalyzer.AnalyzeTelomeres("chr", seq, minTelomereLength: minLen);
             bool purityPerfect = Math.Abs(r.RepeatPurity3Prime - 1.0) < 1e-12;
             bool flag = r.Has3PrimeTelomere == (6 * k >= minLen);
@@ -738,7 +738,7 @@ public class ChromosomeProperties
     // Covers ChromosomeAnalyzer.AnalyzeKaryotype and ChromosomeAnalyzer.DetectPloidy
     // (Karyotype_Analysis.md §2.4 INV-01..INV-04, §4.2 ploidy formula + aneuploidy table, §6 edges).
     //
-    //   R  chromosome count > 0 for non-empty input; depth-ploidy ∈ [1,8], confidence ∈ [0,1]
+    //   R  chromosome count > 0 for non-empty input; depth-ploidy ∈ [1,8]
     //   D  identical input → identical result (both methods)
     //   P  every karyotype field recomputed by an independent oracle, including the
     //      per-autosome-group aneuploidy classification (P: each chrom group has a classification)
@@ -816,14 +816,13 @@ public class ChromosomeProperties
     /// even count); <c>ratio = median / expectedDiploidDepth</c>;
     /// <c>ploidy = clamp(Math.Round(ratio*2), 1, 8)</c> using .NET banker's rounding
     /// (<see cref="MidpointRounding.ToEven"/>, the default of <see cref="Math.Round(double)"/>);
-    /// <c>confidence = max(0, 1 − |ratio*2 − ploidy| · 2)</c> using the CLAMPED ploidy.
-    /// Empty input ⇒ (2, 0).
+    /// the second value is <c>ratio*2</c> itself. Empty input ⇒ (2, NaN).
     /// </summary>
-    private static (int PloidyLevel, double Confidence) ExpectedPloidy(
+    private static (int PloidyLevel, double UnroundedPloidy) ExpectedPloidy(
         IReadOnlyList<double> depths, double expectedDiploidDepth)
     {
         if (depths.Count == 0)
-            return (2, 0);
+            return (2, double.NaN);
 
         var sorted = depths.OrderBy(d => d).ToList();
         double median = sorted.Count % 2 == 1
@@ -833,9 +832,7 @@ public class ChromosomeProperties
 
         int ploidy = (int)Math.Round(ratio * 2); // banker's rounding (round-half-to-even)
         ploidy = Math.Max(1, Math.Min(8, ploidy));
-
-        double confidence = Math.Max(0.0, 1.0 - Math.Abs(ratio * 2 - ploidy) * 2);
-        return (ploidy, confidence);
+        return (ploidy, ratio * 2);
     }
 
     // ===================== Generators =====================
@@ -1064,9 +1061,9 @@ public class ChromosomeProperties
 
     /// <summary>
     /// INV-04 + §4.2 formula: production <c>DetectPloidy</c> equals the independent oracle exactly
-    /// (PloidyLevel identical, Confidence within 1e-9), reproducing TRUE-median + banker's-rounding
-    /// arithmetic. Also confirms the range guarantees <c>PloidyLevel ∈ [1,8]</c> and
-    /// <c>Confidence ∈ [0,1]</c> for non-empty input.
+    /// (PloidyLevel identical, UnroundedPloidy within 1e-9), reproducing TRUE-median + banker's-rounding
+    /// arithmetic. Also confirms the range guarantees <c>PloidyLevel ∈ [1,8]</c>
+    /// for non-empty input.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property DetectPloidy_MatchesFormulaOracle()
@@ -1074,14 +1071,14 @@ public class ChromosomeProperties
         return Prop.ForAll(DepthsArbitrary(), t =>
         {
             var (depths, expectedDiploid) = t;
-            var (ploidy, conf) = ChromosomeAnalyzer.DetectPloidy(depths, expectedDiploid);
-            var (oPloidy, oConf) = ExpectedPloidy(depths, expectedDiploid);
+            var (ploidy, unrounded) = ChromosomeAnalyzer.DetectPloidy(depths, expectedDiploid);
+            var (oPloidy, oUnrounded) = ExpectedPloidy(depths, expectedDiploid);
 
-            bool matches = ploidy == oPloidy && Math.Abs(conf - oConf) < 1e-9;
-            bool ranges = ploidy is >= 1 and <= 8 && conf is >= 0.0 and <= 1.0 + 1e-12;
+            bool matches = ploidy == oPloidy && Math.Abs(unrounded - oUnrounded) < 1e-9;
+            bool ranges = ploidy is >= 1 and <= 8;
             return (matches && ranges)
                 .Label($"depths(n={depths.Count}), diploid={expectedDiploid}: " +
-                       $"got ({ploidy},{conf}), oracle ({oPloidy},{oConf})");
+                       $"got ({ploidy},{unrounded}), oracle ({oPloidy},{oUnrounded})");
         });
     }
 
@@ -1102,39 +1099,38 @@ public class ChromosomeProperties
     }
 
     /// <summary>
-    /// §4.2/§6.1 boundary anchors: ratio 0.5 ⇒ ploidy 1, conf 1; ratio 1.0 ⇒ ploidy 2, conf 1;
-    /// ratio 2.0 ⇒ ploidy 4, conf 1; an extreme ratio (depth 10) ⇒ ploidy clamped to 8 with
-    /// confidence 0. Each uses a single-element depth list so the median is the value itself.
+    /// §4.2/§6.1 boundary anchors: ratio 0.5 ⇒ ploidy 1; ratio 1.0 ⇒ ploidy 2; ratio 2.0 ⇒ ploidy 4; an extreme
+    /// ratio (depth 10) ⇒ ploidy clamped to 8, unrounded 20. Each uses a single-element depth list so the median is the value itself.
     /// </summary>
-    [TestCase(0.5, 1, 1.0, TestName = "ratio 0.5 → ploidy 1, conf 1")]
-    [TestCase(1.0, 2, 1.0, TestName = "ratio 1.0 → ploidy 2, conf 1")]
-    [TestCase(2.0, 4, 1.0, TestName = "ratio 2.0 → ploidy 4, conf 1")]
-    [TestCase(10.0, 8, 0.0, TestName = "ratio 10 → ploidy clamped 8, conf 0")]
+    [TestCase(0.5, 1, 1.0, TestName = "ratio 0.5 → ploidy 1")]
+    [TestCase(1.0, 2, 2.0, TestName = "ratio 1.0 → ploidy 2")]
+    [TestCase(2.0, 4, 4.0, TestName = "ratio 2.0 → ploidy 4")]
+    [TestCase(10.0, 8, 20.0, TestName = "ratio 10 → ploidy clamped 8")]
     [Category("Property")]
-    public void DetectPloidy_BoundaryRatios(double depth, int expectedPloidy, double expectedConf)
+    public void DetectPloidy_BoundaryRatios(double depth, int expectedPloidy, double expectedUnrounded)
     {
-        var (ploidy, conf) = ChromosomeAnalyzer.DetectPloidy(new[] { depth }, expectedDiploidDepth: 1.0);
+        var (ploidy, unrounded) = ChromosomeAnalyzer.DetectPloidy(new[] { depth }, expectedDiploidDepth: 1.0);
         Assert.Multiple(() =>
         {
             Assert.That(ploidy, Is.EqualTo(expectedPloidy));
-            Assert.That(conf, Is.EqualTo(expectedConf).Within(1e-9));
+            Assert.That(unrounded, Is.EqualTo(expectedUnrounded).Within(1e-9));
         });
     }
 
-    /// <summary>Edge (§6.1): empty depth list ⇒ exactly (2, 0).</summary>
+    /// <summary>Edge (§6.1): empty depth list ⇒ exactly (2, NaN).</summary>
     [Test]
     [Category("Property")]
-    public void DetectPloidy_Empty_ReturnsDiploidZeroConfidence()
+    public void DetectPloidy_Empty_ReturnsDiploidWithoutValue()
     {
-        var (ploidy, conf) = ChromosomeAnalyzer.DetectPloidy(Enumerable.Empty<double>());
+        var (ploidy, unrounded) = ChromosomeAnalyzer.DetectPloidy(Enumerable.Empty<double>());
         Assert.Multiple(() =>
         {
             Assert.That(ploidy, Is.EqualTo(2));
-            Assert.That(conf, Is.Zero);
+            Assert.That(unrounded, Is.NaN);
         });
     }
 
-    /// <summary>D (determinism): identical depth inputs ⇒ identical <c>(PloidyLevel, Confidence)</c>.</summary>
+    /// <summary>D (determinism): identical depth inputs ⇒ identical <c>(PloidyLevel, UnroundedPloidy)</c>.</summary>
     [FsCheck.NUnit.Property]
     public Property DetectPloidy_IsDeterministic()
     {
@@ -1155,7 +1151,7 @@ public class ChromosomeProperties
     // (Aneuploidy_Detection.md §2.4 INV-01..INV-03, §4.2 per-bin formula + ratio table +
     // whole-chromosome label map, §3 contract, §6 edge cases).
     //
-    //   R  copy number ≥ 0 (INV-01: CopyNumber ∈ [0,10]); confidence ∈ [0,1] (INV-02)
+    //   R  copy number ≥ 0 (INV-01: CopyNumber ∈ [0,10]), equal to the rounded, capped unrounded value (INV-02)
     //   M  higher depth → higher CN (CopyNumber = clamp(round(2·mean/median),0,10) is monotone non-decreasing in mean)
     //   D  deterministic (identical inputs → identical output sequences for both methods)
     //
@@ -1175,8 +1171,7 @@ public class ChromosomeProperties
     /// <c>logRatio = Math.Log2(observed)</c>;
     /// <c>copyNumber = clamp((int)Math.Round(2 · observed), 0, 10)</c> using .NET banker's rounding
     /// (<see cref="MidpointRounding.ToEven"/>, the default of <see cref="Math.Round(double)"/>);
-    /// <c>expected = copyNumber / 2.0</c>;
-    /// <c>confidence = 1 - min(1, |expected - observed|)</c>;
+    /// <c>unrounded = 2 · observed</c>;
     /// <c>Start = binIndex · binSize</c>, <c>End = (binIndex + 1) · binSize - 1</c>.
     /// </summary>
     private static ChromosomeAnalyzer.CopyNumberState ExpectedBinState(
@@ -1186,15 +1181,13 @@ public class ChromosomeProperties
         double logRatio = Math.Log2(observed);
         int copyNumber = (int)Math.Round(observed * 2.0); // round-half-to-even, matching source
         copyNumber = Math.Max(0, Math.Min(10, copyNumber));
-        double expected = copyNumber / 2.0;
-        double confidence = 1.0 - Math.Min(1.0, Math.Abs(expected - observed));
         return new ChromosomeAnalyzer.CopyNumberState(
             chromosome,
             binIndex * binSize,
             (binIndex + 1) * binSize - 1,
             copyNumber,
             logRatio,
-            confidence);
+            observed * 2.0);
     }
 
     /// <summary>
@@ -1293,7 +1286,7 @@ public class ChromosomeProperties
     /// fewer "noise" bins of a different CN, so no fraction tie can occur. The dominant CN and its
     /// fraction span disomy (⇒ nothing emitted), sub-threshold dominance (⇒ nothing emitted), and
     /// clearly-dominant non-disomic states (⇒ emitted). The non-state fields (Start/End/LogRatio/
-    /// Confidence) are irrelevant to whole-chromosome classification and set to fixed dummies.
+    /// UnroundedCopyNumber) are irrelevant to whole-chromosome classification and set to fixed dummies.
     /// Yields (states, minFraction).
     /// </summary>
     private static Arbitrary<(List<ChromosomeAnalyzer.CopyNumberState> states, double minFraction)>
@@ -1322,9 +1315,9 @@ public class ChromosomeProperties
     /// §4.2 per-bin oracle (INV-01/INV-02 + coordinates): for arbitrary grouped depth data the
     /// production <c>DetectAneuploidy</c> output equals the independent oracle field-by-field —
     /// same chromosome ordering, same ascending bin order, integer fields exact, doubles
-    /// (LogRatio, Confidence) within 1e-9. The oracle recomputes <c>CopyNumber =
+    /// (LogRatio, UnroundedCopyNumber) within 1e-9. The oracle recomputes <c>CopyNumber =
     /// clamp(round(2·mean/median),0,10)</c>, <c>LogRatio = log2(mean/median)</c>, and
-    /// <c>Confidence = 1 - min(1, |CopyNumber/2 - mean/median|)</c> independently of the code.
+    /// <c>UnroundedCopyNumber = 2·mean/median</c> independently of the code.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property DetectAneuploidy_PerBin_MatchesOracle()
@@ -1347,7 +1340,7 @@ public class ChromosomeProperties
                             && a.End == e.End
                             && a.CopyNumber == e.CopyNumber
                             && Math.Abs(a.LogRatio - e.LogRatio) < 1e-9
-                            && Math.Abs(a.Confidence - e.Confidence) < 1e-9;
+                            && Math.Abs(a.UnroundedCopyNumber - e.UnroundedCopyNumber) < 1e-9;
                 if (!same)
                     return false.Label($"bin {i}: got {a}, oracle {e}");
             }
@@ -1357,7 +1350,7 @@ public class ChromosomeProperties
 
     /// <summary>
     /// INV-01 (R: copy number ≥ 0) + INV-02 + valid coordinates: for arbitrary inputs every emitted
-    /// state has <c>CopyNumber ∈ [0,10]</c>, <c>Confidence ∈ [0,1]</c>, <c>Start ≤ End</c>, and the
+    /// state has <c>CopyNumber ∈ [0,10]</c>, <c>CopyNumber = min(10, round(UnroundedCopyNumber))</c>, <c>Start ≤ End</c>, and the
     /// bin coordinates satisfy <c>End = Start + binSize - 1</c> with <c>Start</c> a non-negative
     /// multiple of <c>binSize</c>.
     /// </summary>
@@ -1370,12 +1363,12 @@ public class ChromosomeProperties
             foreach (var s in ChromosomeAnalyzer.DetectAneuploidy(data, median, binSize))
             {
                 bool cnOk = s.CopyNumber is >= 0 and <= 10;                       // INV-01
-                bool confOk = s.Confidence is >= 0.0 and <= 1.0 + 1e-12;          // INV-02
+                bool roundedOk = s.CopyNumber == Math.Min(10, Math.Round(s.UnroundedCopyNumber)); // INV-02
                 bool coordOk = s.Start <= s.End
                                && s.End == s.Start + binSize - 1
                                && s.Start >= 0
                                && s.Start % binSize == 0;
-                if (!(cnOk && confOk && coordOk))
+                if (!(cnOk && roundedOk && coordOk))
                     return false.Label($"invariant violated for {s} (binSize {binSize})");
             }
             return true.ToProperty();

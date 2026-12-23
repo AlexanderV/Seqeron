@@ -11,7 +11,7 @@ alpha caveat) is delegated to `bio-rigor` — not restated here.
 | Tool | Key params (default) |
 |---|---|
 | `analyze_centromere` | `windowSize=100000`, `minAlphaSatelliteContent=0.3` (shortest region in bp; minimum fraction of it covered by the repeat) |
-| `analyze_telomeres` | `telomereRepeat=TTAGGG` (5′ matched vs reverse-complement `CCCTAA`), `searchLength=10000`, `minTelomereLength=500`, `criticalLength=3000`, `penalty=1`, `maxDrop=2000` (scan of `seqtk telo`), `variantRepeats` (none) |
+| `analyze_telomeres` | `telomereRepeat=TTAGGG` (5′ matched vs reverse-complement `CCCTAA`), `searchLength=10000`, `minTelomereLength=300`, `criticalLength=3000`, `penalty=1`, `maxDrop=2000` (scan of `seqtk telo`), `variantRepeats` (none) |
 | `find_heterochromatin_regions` | `minRepeatLength=3000`, `maxGap=5000`, `minUnclassifiedLength` (off; set for non-human satellites); class by repeat consensus, not by position |
 | `predict_g_bands` | `centromereStart`/`centromereEnd` (none), `localWindow=2500000`, `regionalWindow=9300000`, `step=10000` — dark where local GC < regional GC |
 | `analyze_karyotype` | `expectedPloidyLevel=2` (>0); strips trailing `_N` copy suffix (`chr1_1`,`chr1_2`→`chr1`); sex chromosomes listed separately and assessed by total number (45,X = monosomy, 47,XXY = trisomy; `expectedSexChromosomeCount` overrides) |

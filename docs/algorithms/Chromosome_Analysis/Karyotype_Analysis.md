@@ -10,7 +10,7 @@
 
 ## 1. Overview
 
-Karyotype analysis summarizes chromosome composition by counting chromosomes, separating autosomes from sex chromosomes, and reporting whole-chromosome count abnormalities. In this repository, `AnalyzeKaryotype` operates on an explicit list of chromosome tuples, while `DetectPloidy` estimates ploidy from read depths calibrated to a known diploid depth and `EstimatePloidyFromSegmentedDepth` from an uncalibrated segmented profile (Ginkgo sum-of-squares).[5] The terminology for monosomy, trisomy, tetrasomy, and pentasomy follows standard cytogenetic usage.[1][3] The implementation is intentionally compact: it is useful for chromosome-set summaries and depth-based ploidy heuristics, but it does not model cytogenetic morphology or banding.[1][4]
+Karyotype analysis summarizes chromosome composition by counting chromosomes, separating autosomes from sex chromosomes, and reporting whole-chromosome count abnormalities. In this repository, `AnalyzeKaryotype` operates on an explicit list of chromosome tuples, while `DetectPloidy` estimates ploidy from read depths calibrated to a known diploid depth and `EstimatePloidyFromSegmentedDepth` from an uncalibrated segmented profile (Ginkgo sum-of-squares).[5] The terminology for monosomy, trisomy, tetrasomy, and pentasomy follows standard cytogenetic usage.[1][3] The implementation is intentionally compact: it is useful for chromosome-set summaries and ploidy from read depth, but it does not model cytogenetic morphology or banding.[1][4]
 
 ## 2. Scientific / Formal Basis
 
@@ -28,7 +28,7 @@ Aneuploidy refers to gain or loss of individual chromosomes rather than whole ch
 
 ### 2.2 Core Model
 
-`AnalyzeKaryotype` uses absolute chromosome-copy counts per chromosome group and labels any non-expected autosome count with standard cytogenetic terminology. Sex chromosomes are judged by their total number, as sex-chromosome aneuploidies are named: 45,X is a monosomy, 47,XXX / 47,XXY / 47,XYY are trisomies, 48,XXYY a tetrasomy, 49,XXXXY a pentasomy.[6] A Y without an X (46,YY) has a normal total, but such embryos "are presumed to be non-viable"[7]: the X is missing, and this is reported as `Nullisomy chrX` (for W without Z, `Nullisomy chrZ`). `DetectPloidy` uses the ratio between the median normalized depth and an expected diploid depth to estimate the most likely ploidy level, with a confidence score that decreases as the observed ratio moves away from an integer copy-state boundary.[2][3]
+`AnalyzeKaryotype` uses absolute chromosome-copy counts per chromosome group and labels any non-expected autosome count with standard cytogenetic terminology. Sex chromosomes are judged by their total number, as sex-chromosome aneuploidies are named: 45,X is a monosomy, 47,XXX / 47,XXY / 47,XYY are trisomies, 48,XXYY a tetrasomy, 49,XXXXY a pentasomy.[6] A Y without an X (46,YY) has a normal total, but such embryos "are presumed to be non-viable"[7]: the X is missing, and this is reported as `Nullisomy chrX` (for W without Z, `Nullisomy chrZ`). `DetectPloidy` uses the ratio between the median normalized depth and an expected diploid depth to estimate the most likely ploidy level, and also returns the value before rounding.[2][3]
 
 ### 2.3 Modeling Assumptions
 
@@ -45,7 +45,7 @@ Aneuploidy refers to gain or loss of individual chromosomes rather than whole ch
 | INV-01 | `TotalChromosomes == AutosomeCount + SexChromosomes.Count`. | `AnalyzeKaryotype` partitions the input into autosomes and sex chromosomes before computing the summary. |
 | INV-02 | `TotalGenomeSize` equals the sum of input chromosome lengths, and `MeanChromosomeLength` is derived from that total when chromosomes are present. | The implementation computes both directly from the materialized input list. |
 | INV-03 | `HasAneuploidy` is true exactly when the abnormality list is non-empty. | The flag is computed as `Abnormalities.Count > 0`. |
-| INV-04 | `DetectPloidy` returns `PloidyLevel` in `[1, maxPloidy]` (default 8) and `Confidence` in `[0, 1]` for non-empty input, and `(2, 0)` for empty input. | The implementation clamps both values, rejects non-finite or negative depths, and special-cases empty input. |
+| INV-04 | `DetectPloidy` returns `PloidyLevel` in `[1, maxPloidy]` (default 8), the rounded and clamped `UnroundedPloidy`, for non-empty input, and `(2, NaN)` for empty input. | The implementation clamps the level, rejects non-finite or negative depths, and special-cases empty input. |
 
 ## 3. Contract
 
@@ -77,7 +77,7 @@ Aneuploidy refers to gain or loss of individual chromosomes rather than whole ch
 | `Karyotype.HasAneuploidy` | `bool` | Whether `Abnormalities` is non-empty. |
 | `Karyotype.Abnormalities` | `IReadOnlyList<string>` | Abnormality labels such as `Trisomy chr21`, `Monosomy chrX` or `Trisomy sex chromosomes (chrX, chrX, chrY)`. |
 | `DetectPloidy.PloidyLevel` | `int` | Median-depth-based ploidy estimate. |
-| `DetectPloidy.Confidence` | `double` | Distance-to-integer score for that estimate (not a probability). |
+| `DetectPloidy.UnroundedPloidy` | `double` | `2 · median / expectedDiploidDepth`. Half-way between two integers the depth fits neither ploidy; a value outside `[1, maxPloidy]` was clamped. |
 | `DepthPloidyEstimate` | record | `Ploidy` (mean copy number), `SumOfSquares`, integer `CopyNumbers` per bin. |
 
 ### 3.3 Preconditions and Validation
@@ -94,7 +94,7 @@ Aneuploidy refers to gain or loss of individual chromosomes rather than whole ch
    Compare the total number of sex chromosomes with its expectation in the same way. For ploidy 2 or more, add a nullisomy of X when Y is present without X, and of Z when W is present without Z.
 4. Compute total chromosome count, total genome size, and mean chromosome length, then return a `Karyotype` summary.
 5. For `DetectPloidy`, sort the depth values and compute the true median.
-6. Convert the median-depth ratio into a rounded ploidy estimate, clamp it to `[1, maxPloidy]`, compute confidence from the distance to the nearest integer copy state, and return the result.
+6. Convert the median-depth ratio into a rounded ploidy estimate, clamp it to `[1, maxPloidy]`, and return it with the unrounded value.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
@@ -103,10 +103,8 @@ The repository implementation uses the following operational rules for ploidy es
 ```text
 medianDepth = median(sortedDepths)
 ratio = medianDepth / expectedDiploidDepth
-ploidy = round(ratio * 2)
-ploidy = clamp(ploidy, 1, maxPloidy)
-fractionalPart = |ratio * 2 - ploidy|
-confidence = max(0, 1 - fractionalPart * 2)
+unroundedPloidy = ratio * 2
+ploidy = clamp(round(unroundedPloidy), 1, maxPloidy)
 ```
 
 `EstimatePloidyFromSegmentedDepth` follows the "SoS Method" block of Ginkgo `scripts/process.R`:[5]
@@ -176,15 +174,15 @@ Autosome group counts are labeled with the following absolute terms: `0 -> Nulli
 | Case | Expected Behavior | Rationale |
 |------|-------------------|-----------|
 | Empty chromosome list | Returns a zeroed `Karyotype` with no abnormalities. | Source code special-cases empty input. |
-| Empty depth list | Returns `(2, 0)`. | The implementation treats diploid as the default with zero confidence when no data are available. |
-| `ratio = 0.5` | Returns ploidy `1` with high confidence. | This is the documented haploid boundary case. |
-| `ratio = 1.0` | Returns ploidy `2` with high confidence. | This is the documented diploid boundary case. |
-| `ratio = 2.0` | Returns ploidy `4` with high confidence. | This is the documented tetraploid boundary case. |
-| Extreme depth ratios | Ploidy is clamped into `[1, maxPloidy]`, confidence 0. | The implementation bounds the estimate to a fixed range. |
+| Empty depth list | Returns `(2, NaN)`. | Diploid is the default; NaN shows that nothing was measured. |
+| `ratio = 0.5` | Returns ploidy `1`, unrounded 1.0. | This is the documented haploid boundary case. |
+| `ratio = 1.0` | Returns ploidy `2`, unrounded 2.0. | This is the documented diploid boundary case. |
+| `ratio = 2.0` | Returns ploidy `4`, unrounded 4.0. | This is the documented tetraploid boundary case. |
+| Extreme depth ratios | Ploidy is clamped into `[1, maxPloidy]`. | `UnroundedPloidy` shows the clamp. |
 
 ### 6.2 Limitations
 
-The repository implementation provides count-based karyotype summaries and a depth-based ploidy heuristic, not a full cytogenetic analysis. `AnalyzeKaryotype` depends on a chromosome-naming convention to group homologs. `DetectPloidy` reduces the entire depth profile to a single median-derived estimate, so it does not distinguish mixed ploidy states or regional copy-number structure.
+The methods count chromosomes and derive ploidy from read depth; they are not a full cytogenetic analysis. `AnalyzeKaryotype` depends on a chromosome-naming convention to group homologs. `DetectPloidy` rounds twice the ratio of the median depth to a known diploid depth, so it needs that calibration and does not see mixed ploidies or regional changes. `EstimatePloidyFromSegmentedDepth` needs no calibration but a segmented profile (Ginkgo[5]). Regional changes: [Aneuploidy_Detection.md](Aneuploidy_Detection.md).
 
 ## 7. Examples and Related Material
 

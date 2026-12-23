@@ -94,7 +94,7 @@ public class ChromosomeSnapshotTests
         }
 
         var states = ChromosomeAnalyzer.DetectAneuploidy(depthData, medianDepth: 30.0, binSize: 2000000)
-            .Select(s => new { s.Chromosome, s.CopyNumber, s.LogRatio, s.Confidence })
+            .Select(s => new { s.Chromosome, s.CopyNumber, s.LogRatio, s.UnroundedCopyNumber })
             .ToList();
 
         return Verify(new { States = states });

@@ -13,8 +13,9 @@ Verify schemas in `docs/mcp/tools/chromosome/<tool>.md`. GC-skew & replication-o
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `analyze_karyotype` | `ChromosomeAnalyzer.AnalyzeKaryotype` | Group autosomes by base name, flag ISCN aneuploidy vs `expectedPloidyLevel` from descriptors. | `analyze_karyotype.md` |
-| `detect_aneuploidy` | `ChromosomeAnalyzer.DetectAneuploidy` | Per-bin `logRatio`/`copyNumber`/confidence from depth samples + genome median. | `detect_aneuploidy.md` |
+| `detect_aneuploidy` | `ChromosomeAnalyzer.DetectAneuploidy` | Per-bin `logRatio`/`copyNumber`/`unroundedCopyNumber` from depth samples + genome median. | `detect_aneuploidy.md` |
 | `identify_whole_chromosome_aneuploidy` | `ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy` | Dominant per-chromosome CN ≠ expected (2, or `expectedCopyNumbers`) covering ≥ `minFraction` → ISCN aneuploidy. | `identify_whole_chromosome_aneuploidy.md` |
+| `identify_arm_level_aneuploidy` | `ChromosomeAnalyzer.IdentifyArmLevelAneuploidy` | Longest joined altered segment per arm and chromosome: ≥ 80 % gain/loss, ≥ 20 % partial (Taylor 2018). | `identify_arm_level_aneuploidy.md` |
 | `detect_ploidy` | `ChromosomeAnalyzer.DetectPloidy` | Genome-wide `ploidy = round(median/expectedDiploidDepth × 2)`, clamped [1,8]. | `detect_ploidy.md` |
 | `estimate_ploidy_from_segmented_depth` | `ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth` | Mean and per-bin copy numbers from segmented depth without a diploid reference depth (Ginkgo). | `estimate_ploidy_from_segmented_depth.md` |
 | `calculate_bin_gc_content` | `ChromosomeAnalyzer.CalculateBinGcContent` | GC fraction of the depth bins → `binGcContent` of `detect_aneuploidy`. | `calculate_bin_gc_content.md` |
