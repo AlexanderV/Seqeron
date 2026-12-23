@@ -118,4 +118,20 @@ public class EstimateAncestryTests
                 NUnit.Framework.Throws.ArgumentException);
         });
     }
+
+    // ADMIXTURE --haploid="male:23": a male X genotype is one allele, so individual M weighs SNP 2 by 1/2.
+    [Test]
+    public void EstimateAncestry_Haploid_HalvesTheHemizygousTerm()
+    {
+        var panels = new[] { Ref("A", 0.8, 0.8), Ref("B", 0.2, 0.2) };
+        var individuals = new[] { Ind("M", 1, 2) };
+
+        var result = PopulationTools.EstimateAncestry(individuals, panels, maxIterations: 1, algorithm: "em",
+            haploid: "male:23", sexes: [1], snpChromosomes: ["1", "23"]);
+
+        // EM from q = 0.5: the diploid SNP gives 0.8 + 0.2 = 1 allele for A, the haploid one 0.8; 3 alleles.
+        Assert.That(result.Items[0].Proportions["A"], Is.EqualTo(1.8 / 3).Within(1e-12));
+        Assert.That(() => PopulationTools.EstimateAncestry(individuals, panels, haploid: "*"),
+            NUnit.Framework.Throws.ArgumentException);
+    }
 }
