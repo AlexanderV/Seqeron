@@ -208,3 +208,15 @@
 | `TransferBootstrapSupport_IdenticalReplicates_IsOne_AndInvalidInputThrows` | 1.0; empty / mismatched / null replicates |
 | `Bootstrap_TransferSupport_IsAtLeastFelsenstein` | TBE = FBP at p = 2 (NJ), TBE >= clade FBP (UPGMA) |
 | MCP `BootstrapSupport_BlockSizeAndTransferSupport_Delegate` | `jumble`, `blockSize`, `supportType` |
+
+## 8. Consensus trees and booster auxiliary outputs (2026-12-23, R3-WP-D / R3-WP-F)
+
+New tests in `PhylogeneticAnalyzer_Consensus_Tests.cs` (10) and MCP `ConsensusDepthsAndTransferStatisticsTests` (4):
+
+| Test | Evidence |
+|------|----------|
+| `ConsensusTree_Rooted_SetA_/Unrooted_SetA_/SetB_MatchesApe` | ape 5.7.1 `consensus(p = 1 / 0.5 / 0.7, rooted = TRUE/FALSE)` on fixed 5-tree sets (frequencies, topology); 3 x 300 random sets agree for 2400 trees each |
+| `ConsensusTree_ExtendedMajorityRule_AddsCompatibleMinorityClade` | PHYLIP 3.697 `consense` (MRe): ABC (0.4) added after the 0.6 / 0.8 clades |
+| `ConsensusTree_ExactlyHalf_IsNotMajority_...`, `ConsensusTree_SingleTree_...` | Margush & McMorris 1981 (more than half); ape `p = 0.5` -> 0.5000001; argument validation |
+| `TransferBootstrapStatistics_MatchesBooster`, `_NoCloseBranch_IsNaN_...` | `booster -a tbe -S -d 0.5` (MeanMinDist, tIndex) on fixed trees; 0/0 = NaN; 600 random sets agree (5e-7) |
+| MCP `ConsensusTree_Binding`, `TransferBootstrapStatistics_Binding`, `Schema_ValidatesCorrectly` | delegation, JSON null for undefined indices |

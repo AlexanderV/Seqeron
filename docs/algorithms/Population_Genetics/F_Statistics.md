@@ -241,7 +241,7 @@ Genotype-level `CalculateWeirCockerham` / `CalculateNeiGst` (2026-12-23, audit A
 
 ### 6.2 Limitations
 
-`CalculateFStatistics` compares two populations at biallelic loci from summary counts; for more populations, multi-allelic loci or genotype input use `CalculateWeirCockerham` (section 4.D). `CalculateNeiGst` is diploid only. Loci are matched by position, not by identifier. $F_{ST}$ is not a metric distance.
+`CalculateFStatistics` compares two populations at biallelic loci from summary counts; for more populations, multi-allelic loci or genotype input use `CalculateWeirCockerham` (section 4.D). `CalculateNeiGst` takes diploid genotypes; haploid data go to `CalculateNeiGstHaploid`. Loci are matched by position, not by identifier. $F_{ST}$ is not a metric distance.
 
 ## 7. Examples and Related Material
 

@@ -56,6 +56,7 @@ minimises the number of layers (e.g. pairs (0,4),(1,12),(2,6),(3,10),(8,13),(9,1
 
 | Code | Message | When |
 |------|---------|------|
+| 1001 | Base pairs cannot contain a null element | a basePairs element is null |
 | 1001 | Unknown base pair type: {type} | a basePairs item has a type other than WatsonCrick, Wobble or NonCanonical |
 | 1002 | length ('{value}') must be a non-negative value. | length < 0 |
 | 1001 | Base pair ({i},{j}) pairs a position with itself. | a pair has position1 = position2 |

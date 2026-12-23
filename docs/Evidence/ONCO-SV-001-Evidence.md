@@ -34,7 +34,7 @@
 
 **Key Extracted Points:**
 
-1. **First-pass operational threshold (Magrangeas et al. 2011):** "a common sense approach was to adopt operational definitions that would require, say, 10, 20, or 50 oscillating copy number changes" for first-pass screening (verbatim). The lowest commonly cited first-pass cutoff is **10 oscillating copy-number changes**.
+1. **First-pass operational threshold (examples given by this review, which cites Magrangeas et al. 2011):** "a common sense approach was to adopt operational definitions that would require, say, 10, 20, or 50 oscillating copy number changes" for first-pass screening (verbatim). The lowest of these examples, **10 oscillating copy-number changes**, is used for the screen. It is an illustration, not a calibrated cutoff.
 2. **Two-state hallmark:** the canonical chromothripsis signature is an alternating profile between **two** copy-number states (loss and retention), contrasting with gradual models that produce multiple amplified levels.
 3. **Exponential null for breakpoints:** "The degree of clustering can be assessed by simple statistical methods because the null hypothesis of random breakpoints predicts that the distance between breakpoints should be distributed exponentially."
 
@@ -84,10 +84,30 @@
 | 1,100 random inputs of the three tests against R | equal; `ks.test` limit-distribution values within 4e-5 (R stops the series at 1e-6), confirmed with `scipy.special.kolmogorov` |
 | Share of random (exponential) breakpoint sets with CV > 1, 5,000 sets of 10 / 20 / 50 gaps | 26 % / 32 % / 37 %; with the test p < 0.05 added 0.1 % / 0.2 % / 0.2 % |
 
+### Baca et al. (2013) — ChainFinder, Cell 153:666–677 (added 2026-12-23)
+
+**Opened:** publisher PDF with the Extended Experimental Procedures (ars.els-cdn.com, supplementary file 8, 57 pages) and the author
+manuscript PMC3690918 (NCBI BioC API). **Authority rank:** 1. Formulas read from the page images (Figures 2B, S2C, S2E).
+
+1. "P_XY = 1 − (1 − 2μ_local)^L"; "μ_local = μ_global ρ"; ρ: "dividing the genome into 1Mb windows and counting the number of tumors with
+   one or more breaks within a given window"; neighbours "within 1Mb of each other".
+2. Neighbours are linked when P is rejected "with control of the false-discovery rate at 10⁻²".
+3. Bridges: breakpoint "within 8 SNP probes of the boundary"; ends "not fused to each other"; reads "point towards" the deletion.
+4. Cycles: "tests the pairwise products of all P_XY values within a cycle … with control of the family-wise error rate (FWER; [Holm, 1979]) at 10⁻²".
+5. Competing bridges: share no breakpoint; the overlap "must demonstrate a consistently lower copy number"; the combination with the most breakpoints;
+   "If multiple optimal interpretations exist, only bridges that are included in all of these interpretations are kept."
+6. Chain: "a 'chain' with two or more other rearrangements"; "Chromoplectic chains of five or more rearrangements".
+7. Genes: "at least partially within a deletion bridge in the chain or within 10 kb of a copy-neutral rearrangement in the chain".
+
+**Program:** not obtainable (broadinstitute.org/cancer/cga/chainfinder answers 403; the archive host is outside the session network). Oracle:
+`tools/review/oracles/B25/sv_chainfinder_oracle.py`, written from the text by the same author as the C#, but with a different algorithm
+(all cycles and all compatible bridge sets enumerated; networkx, statsmodels, mpmath). 4,500 random tumours (32,371 cycles, 16,496 accepted;
+27,287 pairs; 3,580 candidate bridges, 2,906 competing): chains, linked pairs and bridges identical, P within 7e-16. This confirms
+the search and the arithmetic, not the reading of the open points (algorithm document §5.5).
+
 ### Not reachable
 
-Korbel & Campbell 2013 and Baca et al. 2013 full texts (publisher answers HTTP 403). The K&C criteria are quoted from the review above
-and from [2]; the ChainFinder probability model is therefore not documented here.
+Korbel & Campbell 2013 full text (publisher answers HTTP 403). The K&C criteria are quoted from the review above and from [2].
 
 ---
 
@@ -109,7 +129,7 @@ and from [2]; the ChainFinder probability model is therefore not documented here
 
 ### Dataset: Korbel & Campbell screening threshold (oscillating CN changes)
 
-**Source:** Korbel & Campbell 2013; Magrangeas et al. 2011 (first-pass cutoff), via PMC3861665.
+**Source:** Korbel & Campbell 2013 via PMC3861665; first-pass cutoff: PMC3861665 itself.
 
 | Parameter | Value |
 |-----------|-------|
@@ -130,12 +150,13 @@ and from [2]; the ChainFinder probability model is therefore not documented here
 
 ### Dataset: Hand-constructed two-state oscillating CN profile (worked example)
 
-**Source:** Derived from criterion B (two-state oscillation) + the ≥10 oscillation screen (Korbel & Campbell 2013 / Magrangeas et al. 2011).
+**Source:** Derived from criterion B (two-state oscillation) + the ≥10 oscillation screen (Korbel & Campbell 2013 / PMC3861665).
 
 | Profile (per-segment integer CN) | Oscillation count | States | Expected |
 |-----------|-------|--------|----------|
 | 2,1,2,1,2,1,2,1,2,1,2 (11 segments) | 10 | {1,2} (2 states) | Chromothripsis (10 ≥ 10, 2 states) |
 | 2,1,2,1,2,1 (6 segments) | 5 | {1,2} | NotComplex (5 < 10) |
+| 1,2,3,1,2,3,1,2,3,1,2 (staircase) | 10 changes, longest two-state run 2 | {1,2,3} | NotComplex (no run of ≥ 4 two-state segments, the lowest published tier) |
 | 2,3,4,5,6,7 (monotone rising) | 5 changes, longest two-state run 2 | 6 states | NotComplex (progressive amplification, not 2-state oscillation) |
 
 ---
@@ -156,7 +177,7 @@ and from [2]; the ChainFinder probability model is therefore not documented here
 1. **MUST Test:** Two-state oscillating profile with exactly 10 transitions → classified Chromothripsis. — Evidence: Korbel & Campbell 2013 criterion B + ≥10 first-pass screen (PMC3861665).
 2. **MUST Test:** Profile with 5 transitions → NotComplex (below 10 screen). — Evidence: PMC3861665.
 3. **MUST Test:** Monotone rising CN (no reversals, >3 states) → NotComplex even if many segments. — Evidence: two-state hallmark, criterion B.
-4. **MUST Test:** Oscillation counting matches per-segment state-transition count on hand inputs. — Evidence: Magrangeas / Korbel & Campbell.
+4. **MUST Test:** Oscillation counting matches per-segment state-transition count on hand inputs. — Evidence: PMC3861665 / Korbel & Campbell.
 5. **MUST Test:** SV burden below 6 → not eligible for chromothripsis (focal exclusion). — Evidence: Cortés-Ciriano 2020.
 6. **SHOULD Test:** Confidence tier ≥7 oscillating segments → high vs 4–6 → low. — Rationale: Cortés-Ciriano 2020 tiering.
 7. **SHOULD Test:** Breakpoint clustering (p < 0.05 and CV > 1) flagged, regular spacing (CV≈0) not flagged. — Rationale: exponential null (Korbel & Campbell).
@@ -168,7 +189,7 @@ and from [2]; the ChainFinder probability model is therefore not documented here
 
 1. Korbel JO, Campbell PJ. (2013). Criteria for Inference of Chromothripsis in Cancer Genomes. Cell 152(6):1226–1236. https://doi.org/10.1016/j.cell.2013.02.023 (PMID 23498933)
 2. Cortés-Ciriano I, Lee JJ-K, Xi R, et al. (2020). Comprehensive analysis of chromothripsis in 2,658 human cancers using whole-genome sequencing. Nature Genetics 52:331–341. https://doi.org/10.1038/s41588-019-0576-7 (PMCID PMC7058534)
-3. Magrangeas F, Avet-Loiseau H, Munshi NC, Minvielle S. (2011). Chromothripsis identifies a rare and aggressive entity among newly diagnosed multiple myeloma patients. Blood 118(3):675–678. https://doi.org/10.1182/blood-2011-03-344069 (first-pass ≥10 oscillating-CN-change screen, cited via PMC3861665)
+3. Magrangeas F, Avet-Loiseau H, Munshi NC, Minvielle S. (2011). Chromothripsis identifies a rare and aggressive entity among newly diagnosed multiple myeloma patients. Blood 118(3):675–678. https://doi.org/10.1182/blood-2011-03-344069 (PMC3142904; opened 2026-12-23: describes 10 cases, gives no copy-number-change threshold)
 4. Zhang C-Z et al. 2013. Chromothripsis and beyond: rapid genome evolution from complex chromosomal rearrangements. Genes & Development 27:2513–2530. https://pmc.ncbi.nlm.nih.gov/articles/PMC3861665/ (review stating the Korbel & Campbell criteria)
 
 ---
@@ -176,4 +197,5 @@ and from [2]; the ChainFinder probability model is therefore not documented here
 ## Change History
 
 - **2026-06-15**: Initial documentation (ONCO-SV-001).
+- **2026-12-23**: ChainFinder (Baca et al. 2013) added.
 - **2026-12-23**: Review campaign B25: Supplementary Note, ShatterSeek and gGnome added; cross-checks; citation of PMC3861665 corrected (was "Maher & Wilson").

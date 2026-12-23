@@ -5,6 +5,7 @@
 // Source: Krieg AM et al. (1995) Nature 374:546. https://doi.org/10.1038/374546a0
 //         Hemmi H et al. (2000) Nature 408:740. https://doi.org/10.1038/35047123
 
+using Throws = NUnit.Framework.Throws;
 using Rows = Seqeron.Genomics.Tests.Unit.MolTools.MrnaImmunostim_OracleRows;
 
 namespace Seqeron.Genomics.Tests.Unit.MolTools;

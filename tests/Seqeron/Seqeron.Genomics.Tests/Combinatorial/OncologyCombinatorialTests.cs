@@ -2897,7 +2897,7 @@ public class OncologyCombinatorialTests
     // Spec: tests/TestSpecs/ONCO-SV-001.md (OncologyAnalyzer.ClassifyComplexRearrangement / TestBreakpointClustering).
     // ADVANCED_TESTING_CHECKLIST.md §10.
     //
-    // Sources: Korbel & Campbell (2013); Cortés-Ciriano et al. (2020); Magrangeas et al. (2011) —
+    // Sources: Korbel & Campbell (2013); Cortés-Ciriano et al. (2020); Zhang et al. (2013) —
     // chromothripsis ⟺ copy number oscillates between 2-3 states AND ≥ 10 oscillations AND ≥ 6 clustered SVs.
     //
     // Checklist axes nBreakpoints(3) × clustering(3) × svType(3) map onto the three AND-gates of the call:
@@ -2941,7 +2941,7 @@ public class OncologyCombinatorialTests
             for (int length = 2; from + length <= profile.Count; length++)
                 if (profile.Skip(from).Take(length).Distinct().Count() == 2)
                     oscillatingSegments = Math.Max(oscillatingSegments, length);
-        bool chromo = distinct is >= 2 and <= 3 && oscillations >= 10 && svBurden >= 6;
+        bool chromo = distinct is >= 2 and <= 3 && oscillations >= 10 && oscillatingSegments >= 4 && svBurden >= 6;
         var expectedConfidence = oscillatingSegments >= 7 ? OncologyAnalyzer.ChromothripsisConfidence.High
             : oscillatingSegments >= 4 ? OncologyAnalyzer.ChromothripsisConfidence.Low
             : OncologyAnalyzer.ChromothripsisConfidence.None;

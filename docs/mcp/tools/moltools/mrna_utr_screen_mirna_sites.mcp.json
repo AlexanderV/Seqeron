@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_utr_screen_mirna_sites",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaUtrDesign.ScreenMiRnaSites",
+  "docRef": "Seqeron.Genomics.Annotation/MrnaUtrDesign.cs#L233",
+  "description": "Screens a 3'UTR for target sites of the given mature miRNAs with the canonical site finder (8mer, 7mer-m8, 7mer-A1, 6mer, offset 6mer; Bartel 2009; TargetScan-style scores): one entry per miRNA in input order. Use it to check that a vaccine 3'UTR carries no site of a detargeting miRNA (miR-122, miR-142; Brown 2006) or to verify a designed site. Positions are 0-based, end inclusive. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "three_prime_utr": {
+        "type": "string",
+        "description": "3'UTR sequence (DNA or RNA alphabet, any case)."
+      },
+      "mirnas": {
+        "type": "array",
+        "description": "Mature miRNAs as {name, sequence} objects (miRBase, RNA or DNA alphabet).",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "miRNA name."
+            },
+            "sequence": {
+              "type": "string",
+              "description": "Mature sequence."
+            }
+          },
+          "required": [
+            "name",
+            "sequence"
+          ]
+        }
+      },
+      "min_score": {
+        "type": "number",
+        "description": "Minimum predicted-repression score of a reported site (default 0 = all).",
+        "default": 0
+      }
+    },
+    "required": [
+      "three_prime_utr",
+      "mirnas"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "screens": {
+        "type": "array",
+        "description": "One entry per miRNA, in input order.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "miRnaName": {
+              "type": "string",
+              "description": "miRNA name."
+            },
+            "sites": {
+              "type": "array",
+              "description": "Target sites.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "start": {
+                    "type": "integer",
+                    "description": "0-based start in the 3'UTR."
+                  },
+                  "end": {
+                    "type": "integer",
+                    "description": "0-based end, inclusive."
+                  },
+                  "type": {
+                    "type": "string",
+                    "description": "Seed8mer | Seed7merM8 | Seed7merA1 | Seed6mer | Offset6mer."
+                  },
+                  "targetSequence": {
+                    "type": "string",
+                    "description": "Target sequence of the duplex."
+                  },
+                  "seedMatchLength": {
+                    "type": "integer",
+                    "description": "Seed match length."
+                  },
+                  "score": {
+                    "type": "number",
+                    "description": "Predicted repression max(0, -context score)."
+                  },
+                  "contextScore": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "TargetScan 5.0 context score; null when undefined."
+                  }
+                },
+                "required": [
+                  "start",
+                  "end",
+                  "type",
+                  "targetSequence",
+                  "seedMatchLength",
+                  "score",
+                  "contextScore"
+                ]
+              }
+            }
+          },
+          "required": [
+            "miRnaName",
+            "sites"
+          ]
+        }
+      }
+    },
+    "required": [
+      "screens"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "3'UTR cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "At least one miRNA is required."
+    },
+    {
+      "code": 1003,
+      "message": "Every miRNA needs a non-empty sequence."
+    },
+    {
+      "code": 1004,
+      "message": "Character outside ACGTU."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Verify a designed miR-122 site",
+      "input": {
+        "three_prime_utr": "GCGCGCCAAACACCAUUGUCACACUCCACGCGCG",
+        "mirnas": [
+          {
+            "name": "hsa-miR-122-5p",
+            "sequence": "UGGAGUGUGACAAUGGUGUUUG"
+          }
+        ]
+      },
+      "output": {
+        "screens": [
+          {
+            "miRnaName": "hsa-miR-122-5p",
+            "sites": [
+              {
+                "start": 20,
+                "end": 27,
+                "type": "Seed8mer",
+                "targetSequence": "CAAACACCAUUGUCACACUCCA",
+                "seedMatchLength": 8,
+                "score": 0.2779,
+                "contextScore": -0.2779
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

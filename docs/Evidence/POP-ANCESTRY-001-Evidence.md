@@ -123,7 +123,7 @@ After 1 EM iteration q = (0.8, 0.2) **exactly**; L is strictly increasing each s
 4. **MUST Test:** identical panels keep a uniform individual at uniform (uninformative fixed point). — Evidence: Eq. 4 (Test Dataset 3).
 5. **MUST Test:** convergence — many iterations drive the diagnostic individual to its source population (q → (1,0)). — Evidence: Eq. 4 monotone ascent (Test Dataset 1).
 6. **SHOULD Test:** log-likelihood (Eq. 2) is non-decreasing across iterations (EM ascent property / Eq. 5 basis). — Rationale: invariant from the EM theory.
-7. **SHOULD Test:** empty individuals or empty reference panels → empty result; individual whose genotype length ≠ J is skipped. — Rationale: documented validation behavior.
+7. **SHOULD Test:** empty individuals or empty reference panels → empty result; individual whose genotype length ≠ J → `ArgumentException` naming the individual. — Rationale: index alignment with the panel is impossible; no source prescribes dropping the sample (review 2026-09, R3-WP-B).
 8. **COULD Test:** label/order independence — permuting reference panels permutes the returned proportions consistently (Eq. 2 label invariance). — Rationale: identifiability note.
 
 ---

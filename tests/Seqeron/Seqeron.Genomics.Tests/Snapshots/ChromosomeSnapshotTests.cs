@@ -103,10 +103,9 @@ public class ChromosomeSnapshotTests
     [Test]
     public Task AnalyzeCentromere_KnownSequence_MatchesSnapshot()
     {
-        // Build a sequence with alpha-satellite repeats in center
-        string flank = new string('A', 5000);
-        string alphaRepeat = string.Concat(Enumerable.Repeat("AATGGAAATGAAATCCAACT", 300)); // ~171bp alpha satellite unit approximation
-        string chromosome = flank + alphaRepeat + flank;
+        // 35 copies (5985 bp) of the alpha-satellite consensus monomer between runs of N, which end the array exactly
+        string flank = new string('N', 5000);
+        string chromosome = flank + string.Concat(Enumerable.Repeat(ChromosomeAnalyzer.AlphaSatelliteConsensus, 35)) + flank;
 
         var result = ChromosomeAnalyzer.AnalyzeCentromere("chr1", chromosome,
             windowSize: 1000, minAlphaSatelliteContent: 0.1);
@@ -119,6 +118,8 @@ public class ChromosomeSnapshotTests
             result.Length,
             result.CentromereType,
             AlphaSatellite = Math.Round(result.AlphaSatelliteContent, 4),
+            result.TandemRepeatContent,
+            result.MonomerLength,
             result.IsAcrocentric
         });
     }

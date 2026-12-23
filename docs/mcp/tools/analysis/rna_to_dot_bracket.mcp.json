@@ -50,6 +50,7 @@
     ]
   },
   "errors": [
+    {"code": 1001, "message": "Base pairs cannot contain a null element", "condition": "a basePairs element is null"},
     {"code": 1002, "message": "length ('{value}') must be a non-negative value.", "condition": "length < 0"},
     {"code": 1001, "message": "Base pair ({i},{j}) pairs a position with itself.", "condition": "a pair has position1 = position2"},
     {"code": 1001, "message": "Base pair ({i},{j}) lies outside [0, {length}).", "condition": "a position is negative or >= length"},
