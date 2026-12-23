@@ -27,7 +27,7 @@
   },
   "errors": [
     { "code": 2001, "message": "Newick string is empty" },
-    { "code": 2002, "message": "Malformed Newick string (unbalanced parentheses or trailing garbage)" }
+    { "code": 2002, "message": "Malformed Newick string (unbalanced parentheses, trailing garbage or non-numeric branch length)" }
   ],
   "examples": [
     {

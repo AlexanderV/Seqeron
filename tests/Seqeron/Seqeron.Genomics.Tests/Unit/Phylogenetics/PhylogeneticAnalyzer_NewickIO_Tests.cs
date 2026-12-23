@@ -1165,4 +1165,52 @@ public class PhylogeneticAnalyzer_NewickIO_Tests
     }
 
     #endregion
+    #region Branch-length strictness (B13 F56 for B16; review request 4b)
+
+    // Felsenstein: a branch length is "a real number, with or without decimal point ... preceded by a colon";
+    // Olsen: branch_length ==> signed_number | unsigned_number. Biopython 1.88 does not reject these
+    // (it drops the ':' or splits "1.2.3" into 1.2 + label ".3"), so the grammar is the oracle here.
+    [TestCase("(A:1.2.3,B:e);")]
+    [TestCase("(A:,B);")]
+    [TestCase("(A:e,B);")]
+    [TestCase("(A:1e,B);")]
+    [TestCase("(A:.,B);")]
+    [TestCase("(A:-,B);")]
+    [TestCase("(A:--1,B);")]
+    [TestCase("(A::1,B);")]
+    [TestCase("(A:abc,B);")]
+    [TestCase("(A,B:);")]
+    [TestCase("((A,B):x,C);")]
+    [TestCase("(A,B):;")]
+    [TestCase("(A,B)R: ;")]
+    [TestCase("A:;")]
+    public void ParseNewick_MalformedBranchLength_Throws(string newick)
+    {
+        var ex = Assert.Throws<FormatException>(() => PhylogeneticAnalyzer.ParseNewick(newick));
+        Assert.That(ex!.Message, Does.Contain("branch length"));
+    }
+
+    // Values equal to Biopython 1.88 Phylo.read; "1.", which Biopython's regex splits, stays accepted as before.
+    [TestCase("1", 1.0)]
+    [TestCase("+1", 1.0)]
+    [TestCase("-2.5E+2", -250.0)]
+    [TestCase("1e-3", 0.001)]
+    [TestCase(".5", 0.5)]
+    [TestCase("1.", 1.0)]
+    [TestCase("  7.25 ", 7.25)]
+    [TestCase("\r\n\t3", 3.0)]
+    public void ParseNewick_ValidBranchLengthForms_Unchanged(string token, double expected)
+    {
+        var node = PhylogeneticAnalyzer.ParseNewick($"('a b':{token},B):{token};");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(node.Children[0].Name, Is.EqualTo("a b"));
+            Assert.That(node.Children[0].BranchLength, Is.EqualTo(expected));
+            Assert.That(node.BranchLength, Is.EqualTo(expected));
+        });
+    }
+
+    #endregion
+
 }

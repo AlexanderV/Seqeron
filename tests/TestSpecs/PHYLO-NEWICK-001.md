@@ -94,6 +94,7 @@
 | Root branch length | `"(A,B):0.0;"` | Parse root branch length | Olsen Grammar: `tree ==> ... [:branch_length] ;` | M14 |
 | Root name + length | `"(A,B)Root:0.5;"` | Parse root name and length | Olsen Grammar | M15 |
 | Invalid internal name | `ToNewick` of UPGMA tree | Omit metacharacter names | Olsen: unquoted label restrictions | M18 |
+| Non-numeric branch length | `"(A:,B);"`, `"(A:1.2.3,B:e);"`, `"(A,B):;"` | `FormatException` | Felsenstein: a real number after the colon; Olsen: `branch_length ==> signed_number \| unsigned_number` | `ParseNewick_MalformedBranchLength_Throws` |
 
 ---
 
