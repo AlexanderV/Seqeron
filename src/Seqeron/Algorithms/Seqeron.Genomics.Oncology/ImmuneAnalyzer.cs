@@ -1,5 +1,4 @@
 using System.Globalization;
-using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Oncology;
 

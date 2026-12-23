@@ -3480,7 +3480,7 @@ public static partial class OncologyAnalyzer
     /// <c>set.seed(spec.Seed)</c> stream.
     /// </summary>
     private static void RegenotypeMaleXNonPar(
-        AlleleSpecificLocus[] loci, bool[] het, AscatMaleXGenotyping? spec, string paramName, RMersenneTwister? rng = null)
+        AlleleSpecificLocus[] loci, bool[] het, AscatMaleXGenotyping? spec, string paramName, RDefaultRandom? rng = null)
     {
         if (spec is null || !spec.IsActive)
         {
@@ -3530,7 +3530,7 @@ public static partial class OncologyAnalyzer
             het[i] = false;
         }
 
-        rng ??= new RMersenneTwister(spec.Seed);
+        rng ??= new RDefaultRandom(spec.Seed);
         if (gbaf is not null)
         {
             // DIST = 1 - max(x, 1 - x); rank(DIST, ties.method = "random") = sort.list(order(DIST, runif(m))).
@@ -3544,7 +3544,7 @@ public static partial class OncologyAnalyzer
 
             for (int t = 0; t < m; t++)
             {
-                tieBreak[t] = rng.UnifRand();
+                tieBreak[t] = rng.NextUniform();
             }
 
             if (autosomalHet == 0)
@@ -5645,7 +5645,7 @@ public static partial class OncologyAnalyzer
         }
 
         int rSeed = seed ?? AscatMaleXGenotyping.DefaultSeed();
-        var rng = new RMersenneTwister(rSeed); // ascat.aspcf: set.seed(seed) before the sample loop.
+        var rng = new RDefaultRandom(rSeed); // ascat.aspcf: set.seed(seed) before the sample loop.
         var results = new AspcfSegmentation[samples.Count];
         for (int s = 0; s < samples.Count; s++)
         {
@@ -5665,7 +5665,7 @@ public static partial class OncologyAnalyzer
         IReadOnlyList<bool> germlineHeterozygous,
         AscatMaleXGenotyping? maleX,
         double penalty,
-        RMersenneTwister? rng = null)
+        RDefaultRandom? rng = null)
     {
         ArgumentNullException.ThrowIfNull(loci);
         ArgumentNullException.ThrowIfNull(germlineHeterozygous);
@@ -7708,7 +7708,7 @@ public static partial class OncologyAnalyzer
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(permutations, 1);
         return BattenbergDetermineCopyNumber(
-            segments, purity, ploidy, new RMersenneTwister(seed), gamma, significanceLevel, maxBafDistance, permutations);
+            segments, purity, ploidy, new RDefaultRandom(seed), gamma, significanceLevel, maxBafDistance, permutations);
     }
 
     /// <summary>
@@ -7720,7 +7720,7 @@ public static partial class OncologyAnalyzer
         IReadOnlyList<SubclonalSegmentSnpBafs> segments,
         double purity,
         double ploidy,
-        RMersenneTwister rng,
+        RDefaultRandom rng,
         double gamma,
         double significanceLevel,
         double maxBafDistance,
@@ -7745,7 +7745,7 @@ public static partial class OncologyAnalyzer
 
     /// <summary>The sub-clonal branch of <c>determine_copynumber</c>: six solutions with SDfrac and bootstrap columns.</summary>
     private static BattenbergSubclonalSolution[] BattenbergSolutions(
-        BattenbergSegmentGeometry g, double rho, IReadOnlyList<double> bafke, int noperms, RMersenneTwister rng)
+        BattenbergSegmentGeometry g, double rho, IReadOnlyList<double> bafke, int noperms, RDefaultRandom rng)
     {
         (double Maj1, double Min1, double Maj2, double Min2)[] edges = BattenbergAllEdges(g.SquareLevel2, g.SquareLevel3, g.L, g.Ntot, g.X, g.Y);
         double l = g.L;
@@ -7764,7 +7764,7 @@ public static partial class OncologyAnalyzer
             {
                 for (int k = 0; k < n; k++)
                 {
-                    perm[k] = bafke[rng.UnifIndex(n)];
+                    perm[k] = bafke[rng.NextIndex(n)];
                 }
 
                 double permMean = n == 0 ? double.NaN : StatisticsHelper.RMean(perm);
@@ -7879,135 +7879,6 @@ public static partial class OncologyAnalyzer
 
         valid.AddRange(invalid);
         return valid.ToArray();
-    }
-
-    /// <summary>
-    /// R's default RNG (RNG.c): Mersenne-Twister (<c>MT_genrand</c>, unsigned 32-bit state, output ·2.3283064365386963e−10,
-    /// <c>fixup</c> into (0, 1)), seeded as <c>set.seed(seed)</c> does (<c>Randomize</c>: 50 LCG scrambles
-    /// <c>seed = 69069·seed + 1</c>, then 625 LCG values fill <c>dummy[0..624]</c>, <c>dummy[0] = mti = 624</c>), with R ≥ 3.6
-    /// <c>sample.kind = "Rejection"</c> integer draws (<c>R_unif_index</c>: <c>rbits(ceil(log2(n)))</c> until &lt; n).
-    /// E.g. <c>set.seed(42); sample(5, 10, TRUE)</c> = 1 5 1 1 2 4 2 2 1 4.
-    /// </summary>
-    private sealed class RMersenneTwister
-    {
-        private const int N = 624;
-        private const int M = 397;
-        private const uint MatrixA = 0x9908b0df;
-        private const uint UpperMask = 0x80000000;
-        private const uint LowerMask = 0x7fffffff;
-        private const double TwoTo32Inverse = 2.3283064365386963e-10;
-        private const double I2To32M1 = 2.328306437080797e-10;
-        private readonly uint[] _mt = new uint[N];
-        private int _mti;
-
-        public RMersenneTwister(int seed)
-        {
-            uint s = unchecked((uint)seed);
-            for (int j = 0; j < 50; j++)
-            {
-                s = unchecked((69069u * s) + 1u);
-            }
-
-            s = unchecked((69069u * s) + 1u); // dummy[0] (mti), overwritten by FixupSeeds
-            for (int j = 0; j < N; j++)
-            {
-                s = unchecked((69069u * s) + 1u);
-                _mt[j] = s;
-            }
-
-            _mti = N;
-        }
-
-        /// <summary>R <c>unif_rand()</c>.</summary>
-        public double UnifRand()
-        {
-            double v = Genrand();
-            if (v <= 0.0)
-            {
-                return 0.5 * I2To32M1;
-            }
-
-            return 1.0 - v <= 0.0 ? 1.0 - (0.5 * I2To32M1) : v;
-        }
-
-        /// <summary>R <c>R_unif_index(n)</c> (rejection sampling); 0-based index in [0, n).</summary>
-        public int UnifIndex(int n)
-        {
-            if (n <= 0)
-            {
-                return 0;
-            }
-
-            int bits = (int)Math.Ceiling(Math.Log2(n));
-            double dv;
-            do
-            {
-                long v = 0;
-                for (int k = 0; k <= bits; k += 16)
-                {
-                    int v1 = (int)Math.Floor(UnifRand() * 65536);
-                    v = (65536 * v) + v1;
-                }
-
-                dv = v & ((1L << bits) - 1);
-            }
-            while (n <= dv);
-
-            return (int)dv;
-        }
-
-        /// <summary>R <c>sample.int(n, k)</c> without replacement (random.c <c>do_sample</c>, equal probabilities,
-        /// n ≤ 1e7): <c>x = 0..n−1</c>; k times <c>j = R_unif_index(n); y[i] = x[j]; x[j] = x[--n]</c>. 0-based indices in
-        /// draw order.</summary>
-        public int[] SampleWithoutReplacement(int n, int k)
-        {
-            var x = new int[n];
-            for (int i = 0; i < n; i++)
-            {
-                x[i] = i;
-            }
-
-            var y = new int[k];
-            for (int i = 0; i < k; i++)
-            {
-                int j = UnifIndex(n);
-                y[i] = x[j];
-                x[j] = x[--n];
-            }
-
-            return y;
-        }
-
-        private double Genrand()
-        {
-            uint y;
-            if (_mti >= N)
-            {
-                int kk;
-                for (kk = 0; kk < N - M; kk++)
-                {
-                    y = (_mt[kk] & UpperMask) | (_mt[kk + 1] & LowerMask);
-                    _mt[kk] = _mt[kk + M] ^ (y >> 1) ^ ((y & 1u) != 0 ? MatrixA : 0u);
-                }
-
-                for (; kk < N - 1; kk++)
-                {
-                    y = (_mt[kk] & UpperMask) | (_mt[kk + 1] & LowerMask);
-                    _mt[kk] = _mt[kk + (M - N)] ^ (y >> 1) ^ ((y & 1u) != 0 ? MatrixA : 0u);
-                }
-
-                y = (_mt[N - 1] & UpperMask) | (_mt[0] & LowerMask);
-                _mt[N - 1] = _mt[M - 1] ^ (y >> 1) ^ ((y & 1u) != 0 ? MatrixA : 0u);
-                _mti = 0;
-            }
-
-            y = _mt[_mti++];
-            y ^= y >> 11;
-            y ^= (y << 7) & 0x9d2c5680u;
-            y ^= (y << 15) & 0xefc60000u;
-            y ^= y >> 18;
-            return y * TwoTo32Inverse;
-        }
     }
 
     #endregion
@@ -9284,7 +9155,7 @@ public static partial class OncologyAnalyzer
         BattenbergSegmentBafOption bafOption = BattenbergSegmentBafOption.MedianUnlessExtreme)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(permutations, 1);
-        var rng = new RMersenneTwister(seed);
+        var rng = new RDefaultRandom(seed);
         List<BattenbergSegmentCall> initial = BattenbergDetermineCopyNumber(
             BuildBattenbergSegments(segmentedSnps, logR), purity, ploidy, rng, gamma, significanceLevel, maxBafDistance, permutations);
         BattenbergSegmentMerge merge = MergeBattenbergSegments(initial, segmentedSnps, logR, purity, ploidy, gamma, bafOption);
@@ -10022,7 +9893,7 @@ public static partial class OncologyAnalyzer
         bool fitMixture = ResolveFitMixturePeaks(options, analysed.SelectMany(k => byKaryotype[k]), nameof(mutations));
 
         // One R random stream for the whole call (set.seed before analyze_peaks_common), consumed karyotype by karyotype.
-        RMersenneTwister? rng = fitMixture || options.BootstrapCount > 1 ? new RMersenneTwister(options.Seed) : null;
+        RDefaultRandom? rng = fitMixture || options.BootstrapCount > 1 ? new RDefaultRandom(options.Seed) : null;
         var karyotypes = new List<PurityPeakKaryotype>(analysed.Count);
         var allMatches = new List<PurityPeakMatch>();
         foreach ((int major, int minor) in analysed)
@@ -10118,7 +9989,7 @@ public static partial class OncologyAnalyzer
 
     private static PurityPeakKaryotype AnalyzePurityPeaksKaryotype(
         int major, int minor, List<PurityPeakMutation> group, double weight, double purity, PurityPeakOptions options,
-        bool fitMixture, IReadOnlyList<double>? mixturePeaks, RMersenneTwister? rng)
+        bool fitMixture, IReadOnlyList<double>? mixturePeaks, RDefaultRandom? rng)
     {
         int ploidy = major + minor;
         var vafs = group.Select(g => g.Vaf).ToList();
@@ -10417,7 +10288,7 @@ public static partial class OncologyAnalyzer
         }
 
         // Data peaks in group_split(karyotype) order (C collation) — the order the R random stream is consumed in.
-        RMersenneTwister? rng = options.BootstrapCount > 1 ? new RMersenneTwister(options.Seed) : null;
+        RDefaultRandom? rng = options.BootstrapCount > 1 ? new RDefaultRandom(options.Seed) : null;
         var fits = new Dictionary<(int Major, int Minor), (KernelDensityEstimate Density, List<PurityDataPeak> Peaks)>();
         foreach ((int major, int minor) in analysis.OrderBy(k => $"{k.Major}:{k.Minor}", StringComparer.Ordinal))
         {
@@ -10470,7 +10341,7 @@ public static partial class OncologyAnalyzer
     // (phase_to_density), and the new x values appended (distinct(x) after the full-data peaks).
     private static (KernelDensityEstimate Density, List<PurityDataPeak> Peaks) SimplePeakDetector(
         IReadOnlyList<double> vafs, double kernelAdjust, bool legacyCoordinates, string label,
-        int bootstrapCount = 1, RMersenneTwister? rng = null)
+        int bootstrapCount = 1, RDefaultRandom? rng = null)
     {
         (KernelDensityEstimate density, List<PurityDataPeak> peaks) = KdeSingleRun(vafs, kernelAdjust, legacyCoordinates, label);
         if (bootstrapCount > 1)
@@ -10499,10 +10370,10 @@ public static partial class OncologyAnalyzer
     }
 
     // dplyr sample_n(x, nrow(x), replace = TRUE) = x[sample.int(n, n, replace = TRUE)]: n draws R_unif_index(n).
-    private static List<T> BootstrapResample<T>(IReadOnlyList<T> rows, RMersenneTwister rng)
+    private static List<T> BootstrapResample<T>(IReadOnlyList<T> rows, RDefaultRandom rng)
     {
         var sample = new List<T>(rows.Count);
-        for (int i = 0; i < rows.Count; i++) sample.Add(rows[rng.UnifIndex(rows.Count)]);
+        for (int i = 0; i < rows.Count; i++) sample.Add(rows[rng.NextIndex(rows.Count)]);
         return sample;
     }
 
@@ -10539,7 +10410,7 @@ public static partial class OncologyAnalyzer
     // peaks are those of n resampled fits (each snapped to its own resample's density), distinct(x), with heights read
     // from the density of one further resample (single_run_kde).
     private static List<PurityDataPeak> MixturePeakDetector(
-        List<PurityPeakMutation> group, double kernelAdjust, bool legacyCoordinates, int bootstrapCount, RMersenneTwister rng)
+        List<PurityPeakMutation> group, double kernelAdjust, bool legacyCoordinates, int bootstrapCount, RDefaultRandom rng)
     {
         if (group.Select(g => g.Vaf).Distinct().Count() == 1) return new List<PurityDataPeak>(); // returns NULL
 
@@ -10752,7 +10623,7 @@ public static partial class OncologyAnalyzer
 
         // subclonal_calls = filter(n > n_min); expectations for every segment first (one R RNG stream), then data peaks.
         var calls = all.Where(s => s.Vafs.Count > options.MinMutations).ToList();
-        var rng = new RMersenneTwister(options.Seed);
+        var rng = new RDefaultRandom(options.Seed);
         string start = $"{startMajor}:{startMinor}";
         var expectations = new List<List<CnaqcModelPeak>?>(calls.Count);
         foreach (SubclonalPeakSegment s in calls)
@@ -10806,7 +10677,7 @@ public static partial class OncologyAnalyzer
 
     // expectations_subclonal(starting, CCF_1, karyotype_1, karyotype_2, purity); null when CNAqc aborts (no model).
     private static List<CnaqcModelPeak>? CnaqcExpectationsSubclonal(
-        string starting, double ccf, string karyotype1, string karyotype2, double purity, RMersenneTwister rng)
+        string starting, double ccf, string karyotype1, string karyotype2, double purity, RDefaultRandom rng)
     {
         static bool AnyZeroPart(string k) => k.Split(':').Any(p => p == "0");
         static bool NoZeroPart(string k) => k.Split(':').All(p => p != "0");
@@ -10821,7 +10692,7 @@ public static partial class OncologyAnalyzer
     }
 
     private static IEnumerable<CnaqcModelPeak> CnaqcBranching(
-        string starting, string left, string right, double ccf, double purity, RMersenneTwister rng)
+        string starting, string left, string right, double ccf, double purity, RDefaultRandom rng)
     {
         List<CnaqcAllele> start = CnaqcInitialState(starting, rng);
         List<List<CnaqcAllele>> branchLeft = CnaqcEvolve(start, left, rng);
@@ -10836,7 +10707,7 @@ public static partial class OncologyAnalyzer
     }
 
     private static IEnumerable<CnaqcModelPeak> CnaqcLinear(
-        string starting, string first, string second, double ccf, double purity, RMersenneTwister rng)
+        string starting, string first, string second, double ccf, double purity, RDefaultRandom rng)
     {
         List<CnaqcAllele> start = CnaqcInitialState(starting, rng);
         List<List<CnaqcAllele>> firstChildren = CnaqcEvolve(start, first, rng);
@@ -10926,14 +10797,14 @@ public static partial class OncologyAnalyzer
     }
 
     // initial_state(target): A1, B1 with one mutation each; evolve to the target (first reached state) unless 1:1.
-    private static List<CnaqcAllele> CnaqcInitialState(string target, RMersenneTwister rng)
+    private static List<CnaqcAllele> CnaqcInitialState(string target, RDefaultRandom rng)
     {
         var state = CnaqcMutation(new List<CnaqcAllele> { new("A1", Array.Empty<string>()), new("B1", Array.Empty<string>()) }, rng);
         return target == "1:1" ? state : CnaqcEvolve(state, target, rng)[0];
     }
 
     // mutation(copy_state): every allele gains a fresh identifier not yet used in the state.
-    private static List<CnaqcAllele> CnaqcMutation(List<CnaqcAllele> state, RMersenneTwister rng)
+    private static List<CnaqcAllele> CnaqcMutation(List<CnaqcAllele> state, RDefaultRandom rng)
     {
         var rows = new List<CnaqcAllele>(state);
         for (int i = 0; i < rows.Count; i++)
@@ -10943,7 +10814,7 @@ public static partial class OncologyAnalyzer
             do
             {
                 var chars = new char[8];
-                for (int k = 0; k < 8; k++) chars[k] = (char)('A' + rng.UnifIndex(26)); // sample(LETTERS, 8, replace = TRUE)
+                for (int k = 0; k < 8; k++) chars[k] = (char)('A' + rng.NextIndex(26)); // sample(LETTERS, 8, replace = TRUE)
                 id = new string(chars);
             }
             while (used.Contains(id));
@@ -10955,7 +10826,7 @@ public static partial class OncologyAnalyzer
     }
 
     // evolve(copy_state, target)
-    private static List<List<CnaqcAllele>> CnaqcEvolve(List<CnaqcAllele> state, string target, RMersenneTwister rng)
+    private static List<List<CnaqcAllele>> CnaqcEvolve(List<CnaqcAllele> state, string target, RDefaultRandom rng)
     {
         if (CnaqcKaryotype(state) == target) return new List<List<CnaqcAllele>> { CnaqcMutation(state, rng) };
 
@@ -11083,11 +10954,11 @@ public static partial class OncologyAnalyzer
         componentCounts ??= new[] { 1, 2, 3, 4 };
         if (componentCounts.Count == 0 || componentCounts.Any(k => k < 1))
             throw new ArgumentOutOfRangeException(nameof(componentCounts), "Component counts must be ≥ 1.");
-        return BMixFit(successes, trials, componentCounts, new RMersenneTwister(seed));
+        return BMixFit(successes, trials, componentCounts, new RDefaultRandom(seed));
     }
 
     private static (BinomialMixtureFit Best, IReadOnlyList<BinomialMixtureFit?> Grid) BMixFit(
-        IReadOnlyList<int> successes, IReadOnlyList<int> trials, IReadOnlyList<int> componentCounts, RMersenneTwister rng)
+        IReadOnlyList<int> successes, IReadOnlyList<int> trials, IReadOnlyList<int> componentCounts, RDefaultRandom rng)
     {
         const int Samples = 2;
         var grid = new List<BinomialMixtureFit?>();
@@ -11109,7 +10980,7 @@ public static partial class OncologyAnalyzer
     }
 
     // BMix runner(): up to 14 attempts of bmixfit_EM; an error retries, the 15th "attempt" propagates it.
-    private static BinomialMixtureFit? BMixRunner(IReadOnlyList<int> successes, IReadOnlyList<int> trials, int k, RMersenneTwister rng)
+    private static BinomialMixtureFit? BMixRunner(IReadOnlyList<int> successes, IReadOnlyList<int> trials, int k, RDefaultRandom rng)
     {
         for (int attempt = 0; attempt < 14; attempt++)
         {
@@ -11121,7 +10992,7 @@ public static partial class OncologyAnalyzer
     }
 
     // bmixfit_EM(data, K = c(k, 0), epsilon = 1e-8); null = R error.
-    private static BinomialMixtureFit? BMixEm(IReadOnlyList<int> successes, IReadOnlyList<int> trials, int k, RMersenneTwister rng)
+    private static BinomialMixtureFit? BMixEm(IReadOnlyList<int> successes, IReadOnlyList<int> trials, int k, RDefaultRandom rng)
     {
         int n = successes.Count;
         var frequencies = new double[n];
@@ -11132,7 +11003,7 @@ public static partial class OncologyAnalyzer
         (double[] kmCenters, int[] kmCluster) = km.Value;
 
         // centres = sample(km$centers[, 1]): a permutation (K = 1: sample.int(1) still draws once).
-        int[] order = k == 1 ? new[] { rng.UnifIndex(1) } : rng.SampleWithoutReplacement(k, k);
+        int[] order = k == 1 ? new[] { rng.NextIndex(1) } : rng.SampleWithoutReplacement(k, k);
         var centres = order.Select(o => kmCenters[o]).ToArray();
 
         var means = new double[k];
@@ -11195,12 +11066,12 @@ public static partial class OncologyAnalyzer
     }
 
     // R runif(1, a, b) (nmath/runif.c): a + (b − a)·u.
-    private static double RUnif(RMersenneTwister rng, double a, double b)
+    private static double RUnif(RDefaultRandom rng, double a, double b)
     {
         double u;
         do
         {
-            u = rng.UnifRand();
+            u = rng.NextUniform();
         }
         while (u <= 0 || u >= 1);
         return a + ((b - a) * u);
@@ -11208,7 +11079,7 @@ public static partial class OncologyAnalyzer
 
     // R stats::kmeans(x, centers = k, nstart, algorithm = "Hartigan-Wong", iter.max = 10) for one-column x;
     // null = R error (fewer distinct values than k; kmns IFAULT 1 or 3). Cluster labels are 1-based.
-    private static (double[] Centers, int[] Cluster)? RKMeans(double[] x, int k, int nstart, RMersenneTwister rng)
+    private static (double[] Centers, int[] Cluster)? RKMeans(double[] x, int k, int nstart, RDefaultRandom rng)
     {
         var distinct = new List<double>(); // unique(x): first occurrences
         var seen = new HashSet<double>();
