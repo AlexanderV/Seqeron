@@ -206,10 +206,9 @@ PROSITE-pattern `FindDomains` path and its defaults are unchanged. Evidence: Evi
 
 ### A.4 Honest residual
 
-Exact `hmmsearch` bit-score / E-value parity is NOT reproduced (filter pipeline, null2, Gumbel
-calibration out of scope); the DP is verified exactly on the hand HMM (1e-9) and by correct
-ranking on real true/false positives. Only 3 Pfam domains bundled. This keeps the unit's status
-as an honest, partial-but-verified fix (Status remains ☐ in the root registry).
+**Closed (2026-12-23).** The filter pipeline, null2, calibration and E-values are implemented; the bundled-profile methods return
+the `hmmsearch` 3.4 domains (`PROTMOTIF-HMM-001.md` §6, R1-R4). The glocal scores equal `p7_GViterbi` / `p7_GForward` (R5). Three Pfam families are
+bundled; other profiles are supplied by the caller (`Plan7ProfileHmm.HmmSearch`).
 
 ### A.5 Post-implementation coverage (HMM)
 
@@ -267,13 +266,8 @@ statistics from profile STATS".
 
 ### B.4 Honest residual (narrowed)
 
-The Gumbel/exponential P-value and `E = P·Z` are now implemented exactly (and read the profile's own
-`STATS LOCAL` calibration). What remains out of scope is exact `hmmsearch`-**reported** E-value
-*pipeline* parity: HMMER applies these formulas to its local-multihit sequence bit score after the
-MSV/bias prefilters and the **null2 biased-composition correction**, which this glocal scorer does
-not compute, so absolute bit scores (and hence absolute reported E-values) differ from `hmmsearch`.
-Pfam coverage beyond the three bundled (caller-supplied `.hmm`) profiles is likewise out of scope.
-Status remains ☐ in the root registry (independent re-validation).
+**Closed (2026-12-23).** Reported scores and E-values are those of the `hmmsearch` pipeline, no longer of the glocal score
+(`PROTMOTIF-HMM-001.md` §6, R1-R4). Only the bundled coverage (three families) remains.
 
 ### B.5 Post-implementation coverage (statistics)
 
@@ -326,13 +320,8 @@ existing defaults/tests are unchanged. A real HMMER reference was obtained via *
 
 ### C.4 Honest residual
 
-`pre_score` (local-multihit Forward) and the null2 correction now reproduce HMMER (pyhmmer 0.12.1) to
-single-precision rounding. The remaining residual is HMMER's automatic **multi-domain envelope
-decomposition** (region detection + stochastic-traceback clustering): null2 is applied over the
-caller-supplied sequence/envelope, so a single well-resolved domain matches `hmmsearch`'s corrected
-score, but a multi-domain target must be scored per-envelope. The MSV/bias prefilters (which only
-gate which sequences reach Forward, not a hit's score) and the full Pfam library remain out of scope.
-Status remains ☐ in the root registry (independent re-validation).
+**Closed.** Envelope decomposition: addendum D; clustering of overlapping domains: addendum E; MSV, bias and Viterbi filters:
+`Plan7ProfileHmm.RunHmmerFilters` (review batch B10). Only the bundled coverage (three families) remains.
 
 ### C.5 Post-implementation coverage
 
@@ -379,7 +368,7 @@ pyhmmer 0.12.1 `hmmsearch` — GBB1_HUMAN (P62873, L=340) vs PF00400 → **7** d
 - INV-HMM-09: domain count and per-envelope `EnvelopeStart`/`EnvelopeEnd` reproduce hmmsearch
   (well-separated domains).
 - INV-HMM-10: per-domain `BitScore` reproduces hmmsearch's per-domain score to single precision
-  (~1e-2 bits, float32 vs float64); `IndependentEValue` to a 5% band.
+  (~1e-2 bits); `IndependentEValue` to a 5% band.
 - INV-HMM-11: a single well-resolved domain → exactly one envelope; its score ≈ the per-sequence
   `HmmSearchBitScore`.
 
@@ -418,10 +407,8 @@ Canonical file: `tests/Seqeron/Seqeron.Genomics.Tests/ProteinMotifFinder_FindDom
 
 ### D.6 Residual
 
-Stochastic-traceback clustering (`region_trace_ensemble`) for regions the `rt3` test flags as
-closely-overlapping multi-domain is NOT implemented; such a region is emitted as a single envelope.
-Verified path = well-separated domains (tandem repeats, multi-domain propellers). Full unfiltered
-suite green. Work Queue Remaining = 0.
+**Closed** by addendum E: regions flagged by the `rt3` test are resolved by stochastic-traceback clustering
+(`clusterOverlapping: true`, the default).
 
 ---
 
@@ -479,11 +466,11 @@ Canonical file: `tests/Seqeron/Seqeron.Genomics.Tests/ProteinMotifFinder_FindDom
 | H20d | FindDomains_Ensemble_IsDeterministicAcrossRuns | ✅ |
 | H20e | FindDomains_WellSeparatedTandemSh3_StillSplitsByFlankBound | ✅ |
 | H20f | FindDomains_SingleDomain_StillYieldsOneEnvelope_UnderEnsembleDefault | ✅ |
+| H20g | Plan7ProfileHmm_SseTraceback_Tests.RegionEnsemble_EqualsInstrumentedHmmsearch (8 targets) | ✅ |
+| H20h | Plan7ProfileHmm_SseTraceback_Tests.PyrrolysineAndSelenocysteine_FollowEaselRounding | ✅ |
 
 ### E.6 Residual
 
-Envelope **count** and **coordinates** reproduce `hmmsearch` exactly (scores within ~0.06 bits). The
-only residual is **exact RNG-bit parity** of the per-sample trace ensemble: HMMER samples in float32
-with the Easel LCG (ported verbatim here), but this engine computes the Forward matrix in float64; the
-200-sample consensus is robust to that, so coordinates match but per-sample trace-by-trace bit parity
-is not asserted. Full unfiltered suite green. Work Queue Remaining = 0.
+Envelope count and coordinates equal `hmmsearch` on the constructs above (scores within ~0.06 bits). On repeat-rich
+targets the Forward matrix, the sampled traces, envelopes and scores equal `hmmsearch` 3.4 bit for bit (F2193, closed):
+`Plan7ProfileHmm_SseTraceback_Tests` and `Plan7ProfileHmm_HmmsearchFiltersReal_R22c_Tests.HmmSearch_RepeatCorpus_MatchesHmmsearch`.

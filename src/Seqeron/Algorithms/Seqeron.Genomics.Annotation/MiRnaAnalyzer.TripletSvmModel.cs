@@ -13,6 +13,8 @@
 // Terms: neither the package readme nor the mirror states a licence; the package is distributed by its authors for download
 //   and use ("Please use version 2.36 of libsvm", readme). Only the numeric model parameters are bundled; cite
 //   Xue et al. 2005, BMC Bioinformatics 6:310, doi:10.1186/1471-2105-6-310.
+// Provenance record (authors, exact source URL, retrieval date, checksum, what Seqeron added, upstream licence status, removal path):
+//   docs/THIRD_PARTY_DATA.md. Seqeron claims no authorship of these numbers; they are reproduced unchanged.
 
 namespace Seqeron.Genomics.Annotation;
 
