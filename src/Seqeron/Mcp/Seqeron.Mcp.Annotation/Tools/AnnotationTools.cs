@@ -1749,6 +1749,34 @@ public partial class AnnotationTools
             r.PValue, r.Features, r.RealVotes, r.TreeCount, r.RealProbability, r.IsPreMiRna, seed, shuffleCount);
     }
 
+    private const int MaxMicroPredShuffles = 10000;
+    private const int MaxMicroPredLength = 250;
+
+    /// <summary>Published microPred SVM pre-miRNA classifier (Batuwita &amp; Palade 2009), authors' trained model.</summary>
+    [McpServerTool(Name = "classify_pre_mirna_micropred", Title = "miRNA — Classify Pre-miRNA (microPred)", ReadOnly = true)]
+    [Description("Published microPred pre-miRNA classifier (Batuwita & Palade 2009, Bioinformatics 25:989-995; model, range file and feature definitions of the authors' package, reproduced unchanged: docs/THIRD_PARTY_DATA.md) with the authors' trained libsvm RBF SVM (908 support vectors) over 21 features (%GC, MFEI1-4, dG, dQ, dF, zD, NEFE, Diff, dS, dS/L, Avg_BP_Stems, pair-type fractions, Diversity). Steps: canonical MFE fold (Turner 2004; the package used RNAfold 1.6.4 / UNAfold, Turner 1999) or the supplied structure -> 21 features (tree-graph Fiedler value dF, entropy change dS, ensemble features from the partition function, zD = z-score of the ensemble base-pair distance against shuffleCount dinucleotide shuffles drawn from System.Random(seed)) -> svm-scale range -> RBF decision value; isPreMiRna when > 0. Results are close to, not identical with, the package (Turner 2004 vs 1999: on the authors' own training sets Se 82 % / Sp 80 % vs 93 % / 98 % for the authors' feature table); zD is statistical (fixed seed = reproducible). zeroDiversityLikePackage = true reproduces the shipped pipeline's bug (feature 21 = 0). COST: one MFE fold + (shuffleCount + 1) partition functions of a sequence of <= 250 nt, run in parallel (about 4 s for the 71-nt hsa-mir-21 hairpin and the default 1000 shuffles on 4 cores); lower shuffleCount for quick checks. found=false when nothing remains of the sequence or a feature is undefined (no base pair, no helix in the tree graph, no G/C).")]
+    public static ClassifyPreMiRnaMicroPredResult ClassifyPreMiRnaMicroPred(
+        [Description("Candidate hairpin sequence (RNA or DNA, case-insensitive, <= 250 nt; without dotBracket characters other than A/C/G/T/U are dropped, T read as U)")] string sequence,
+        [Description("Optional structure in .() notation of the same length (A/C/G/T/U only sequence); default = canonical MFE structure")] string? dotBracket = null,
+        [Description("Seed of the System.Random that drives the shuffles for zD (default 1); fixed seed = reproducible result")] int seed = MiRnaAnalyzer.MicroPredDefaultSeed,
+        [Description("Number of dinucleotide shuffles for zD (default 1000 = package value, 2..10000)")] int shuffleCount = MiRnaAnalyzer.MicroPredDefaultShuffleCount,
+        [Description("Minimum hairpin loop size of the folder (NNDB minimum 3)")] int minLoopSize = 3,
+        [Description("Use 0 for the scaled Diversity feature like the shipped package pipeline (default false = all 21 features as in the paper)")] bool zeroDiversityLikePackage = false)
+    {
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
+        if (sequence.Length > MaxMicroPredLength)
+            throw new ArgumentOutOfRangeException(nameof(sequence), $"sequence must be at most {MaxMicroPredLength} nt (cost grows with shuffleCount x length^3)");
+        if (shuffleCount < 2 || shuffleCount > MaxMicroPredShuffles)
+            throw new ArgumentOutOfRangeException(nameof(shuffleCount), $"shuffleCount must be in [2, {MaxMicroPredShuffles}]");
+        if (minLoopSize < 0)
+            throw new ArgumentOutOfRangeException(nameof(minLoopSize), "minLoopSize must be >= 0");
+
+        if (MiRnaAnalyzer.ClassifyPreMiRnaMicroPred(sequence, dotBracket, new Random(seed), shuffleCount, minLoopSize, zeroDiversityLikePackage) is not { } r)
+            return new ClassifyPreMiRnaMicroPredResult(false, "", "", 0, null, null, 0, false, seed, shuffleCount);
+        return new ClassifyPreMiRnaMicroPredResult(true, r.Sequence, r.DotBracket, r.FreeEnergy, r.Features, r.ScaledFeatures,
+            r.DecisionValue, r.IsPreMiRna, seed, shuffleCount);
+    }
+
     /// <summary>The 34 MiPred features of a sequence + structure + MFE + p-value.</summary>
     [McpServerTool(Name = "compute_mipred_features", Title = "miRNA — MiPred Features", ReadOnly = true)]
     [Description("The 34 MiPred features V1..V34 (Jiang et al. 2007; package microRNAcheck_parallel.pl): V1..V32 = frequencies of the 32 triplet elements (centre nucleotide A,U,G,C x local structure '(((', '((.', '(.(', '(..', '.((', '.(.', '..(', '...'; closing brackets not counted, positions 2..n-1) divided by the sequence length, V33 = freeEnergy, V34 = pValue (both supplied by the caller). Pure counting, no folding or shuffling: instant. The structure must be '.()' notation of the same length as the sequence (A/C/G/T/U only).")]

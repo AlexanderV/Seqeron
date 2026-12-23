@@ -130,6 +130,7 @@
 | classify_pre_mirna | Annotation | MiRnaAnalyzer.ClassifyPreMiRna | Annotation/MiRnaAnalyzer.cs#L3540 | 4/4 | ✓ | ✓ | Ready |
 | classify_pre_mirna_triplet_svm | Annotation | MiRnaAnalyzer.ClassifyPreMiRnaTripletSvm | Annotation/MiRnaAnalyzer.TripletSvm.cs#L59 | 4/4 | ✓ | ✓ | Ready |
 | classify_pre_mirna_mipred | Annotation | MiRnaAnalyzer.ClassifyPreMiRnaMiPred | Annotation/MiRnaAnalyzer.MiPred.cs#L92 | 5/5 | ✓ | ✓ | Ready |
+| classify_pre_mirna_micropred | Annotation | MiRnaAnalyzer.ClassifyPreMiRnaMicroPred | Annotation/MiRnaAnalyzer.MicroPredClassifier.cs#L77 | 4/4 | ✓ | ✓ | Ready |
 | compute_mipred_features | Annotation | MiRnaAnalyzer.ComputeMiPredFeatures | Annotation/MiRnaAnalyzer.MiPred.cs#L146 | 3/3 | ✓ | ✓ | Ready |
 | assign_targetscan_utr_bin | Annotation | MiRnaAnalyzer.AssignTargetScanUtrBin | Annotation/MiRnaAnalyzer.TargetScanConservation.cs#L459 | 3/3 | ✓ | ✓ | Ready |
 | compute_branch_length_score | Annotation | MiRnaAnalyzer.ComputeBranchLengthScore | Annotation/MiRnaAnalyzer.cs#L2122 | 4/4 | ✓ | ✓ | Ready |

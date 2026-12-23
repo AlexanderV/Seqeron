@@ -54,6 +54,14 @@ public static partial class MiRnaAnalyzer
     /// <exception cref="ArgumentNullException"><paramref name="dotBracket"/> is null.</exception>
     /// <exception cref="ArgumentException">The structure is unbalanced or contains crossing base pairs (a pseudoknot).</exception>
     public static double CalculateMicroPredFiedlerValue(string dotBracket)
+        => MicroPredTreeGraph(dotBracket).Fiedler;
+
+    /// <summary>
+    /// Vertices, edges and Fiedler value of the microPred RNA tree graph (see <see cref="CalculateMicroPredFiedlerValue"/>).
+    /// The package's <c>RNAspectral</c> reports the vertex count as "loops" and the edge count as "stems"; they enter the
+    /// MFEI2, MFEI3 and base-pair-per-stem features.
+    /// </summary>
+    private static (int Vertices, int Edges, double Fiedler) MicroPredTreeGraph(string dotBracket)
     {
         ArgumentNullException.ThrowIfNull(dotBracket);
         if (!RnaSecondaryStructure.TryParseDotBracket(dotBracket, out var pairs))
@@ -77,7 +85,7 @@ public static partial class MiRnaAnalyzer
         int vertexCount = 0;
         BuildLoopTree(partner, 0, n - 1, -1, true, ref vertexCount, edges);
         if (vertexCount < 2)
-            return 0.0;
+            return (vertexCount, edges.Count, 0.0);
 
         var laplacian = new double[vertexCount, vertexCount];
         foreach (var (u, v) in edges)
@@ -87,7 +95,7 @@ public static partial class MiRnaAnalyzer
             laplacian[u, u] += 1.0;
             laplacian[v, v] += 1.0;
         }
-        return StatisticsHelper.SymmetricEigenvalues(laplacian)[1];
+        return (vertexCount, edges.Count, StatisticsHelper.SymmetricEigenvalues(laplacian)[1]);
     }
 
     /// <summary>Temperature of the microPred thermodynamic features, 37 °C (<c>melt.pl</c>: <c>273.15 + $temp</c>).</summary>

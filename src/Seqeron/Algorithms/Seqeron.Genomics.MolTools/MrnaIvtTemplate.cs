@@ -257,7 +257,9 @@ public static class MrnaIvtTemplate
     /// (<see cref="RestrictionAnalyzer.FindSites(string, string, MoleculeTopology)"/>).
     /// </summary>
     /// <param name="plasmid">Plasmid, DNA, top strand.</param>
-    /// <param name="polyAEnd">Exclusive 0-based end of the poly(A) tract in the transcript direction's coordinates (0..length).</param>
+    /// <param name="polyAEnd">Boundary after the poly(A) tract in the transcript direction, as a 0-based boundary index of the supplied strand
+    /// (0..length): exclusive end of the tract when the promoter is on the supplied strand; first index of the poly(T) tract when only the
+    /// reverse strand carries a promoter.</param>
     /// <param name="enzymeName">Enzyme name (case-insensitive; the 754 REBASE enzymes).</param>
     /// <param name="circular">Plasmid topology (default circular).</param>
     /// <exception cref="ArgumentNullException">Null plasmid or enzyme name.</exception>
@@ -269,8 +271,8 @@ public static class MrnaIvtTemplate
         ArgumentOutOfRangeException.ThrowIfNegative(polyAEnd);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(polyAEnd, p.Length);
         RestrictionEnzyme enzyme = ResolveEnzyme(enzymeName);
-        var (oriented, orientedEnd, reversed) = Orient(p, polyAEnd);
-        return Assess(oriented, orientedEnd, reversed, enzyme, circular);
+        var (oriented, orientedEnd, reversed, plusOne) = Orient(p, polyAEnd);
+        return Assess(oriented, orientedEnd, reversed, plusOne, enzyme, circular);
     }
 
     /// <summary>
@@ -294,9 +296,9 @@ public static class MrnaIvtTemplate
             ? RestrictionAnalyzer.RebaseEnzymes.Values.ToList()
             : enzymeNames.Select(ResolveEnzyme).DistinctBy(e => e.Name, StringComparer.Ordinal).ToList();
 
-        var (oriented, orientedEnd, reversed) = Orient(p, polyAEnd);
+        var (oriented, orientedEnd, reversed, plusOne) = Orient(p, polyAEnd);
         return panel
-            .Select(e => Assess(oriented, orientedEnd, reversed, e, circular))
+            .Select(e => Assess(oriented, orientedEnd, reversed, plusOne, e, circular))
             .Where(a => a.Status == LinearizationStatus.Eligible)
             .OrderBy(a => a.ExtraBases == 0 ? 0 : 1)
             .ThenBy(a => a.Overhang == OverhangType.ThreePrime ? 1 : 0)
@@ -312,18 +314,28 @@ public static class MrnaIvtTemplate
             ?? throw new ArgumentException($"Unknown restriction enzyme '{name}'.", nameof(name));
     }
 
-    /// <summary>Returns the plasmid in transcript direction (reverse-complemented when the sole promoter is on the reverse strand).</summary>
-    private static (string Seq, int PolyAEnd, bool Reversed) Orient(string plasmid, int polyAEnd)
+    /// <summary>
+    /// Returns the plasmid in transcript direction (reverse-complemented when only the reverse strand carries a promoter)
+    /// and the +1 of the promoter that defines the transcript (the first promoter on the transcript strand; null when none).
+    /// </summary>
+    private static (string Seq, int PolyAEnd, bool Reversed, int? PlusOne) Orient(string plasmid, int polyAEnd)
     {
         var hits = FindT7Promoters(plasmid);
         bool hasForward = hits.Any(h => h.IsForwardStrand);
         bool hasReverse = hits.Any(h => !h.IsForwardStrand);
-        return hasReverse && !hasForward
-            ? (ReverseComplement(plasmid), plasmid.Length - polyAEnd, true)
-            : (plasmid, polyAEnd, false);
+        bool reversed = hasReverse && !hasForward;
+        T7PromoterHit? promoter = hits.FirstOrDefault(h => h.IsForwardStrand != reversed);
+        int? plusOne = null;
+        if (promoter is not null)
+            plusOne = promoter.IsForwardStrand ? promoter.TranscriptionStart : plasmid.Length - 1 - promoter.TranscriptionStart;
+        return reversed
+            ? (ReverseComplement(plasmid), plasmid.Length - polyAEnd, true, plusOne)
+            : (plasmid, polyAEnd, false, plusOne);
     }
 
-    private static LinearizationAssessment Assess(string seq, int polyAEnd, bool reversed, RestrictionEnzyme enzyme, bool circular)
+    private static int Mod(int value, int modulus) => ((value % modulus) + modulus) % modulus;
+
+    private static LinearizationAssessment Assess(string seq, int polyAEnd, bool reversed, int? plusOne, RestrictionEnzyme enzyme, bool circular)
     {
         bool typeIIS = enzyme.CutPositionForward < 0 || enzyme.CutPositionForward > enzyme.RecognitionLength
             || enzyme.CutPositionReverse < 0 || enzyme.CutPositionReverse > enzyme.RecognitionLength;
@@ -358,13 +370,25 @@ public static class MrnaIvtTemplate
         int top = site.IsForwardStrand ? site.CutPosition : site.CutPosition + siteOvhg;
         if (circular) top = ((top % seq.Length) + seq.Length) % seq.Length;
         int runOffEnd = top - siteOvhg;
-        int extra = runOffEnd - polyAEnd;
+
+        // Coordinates along the transcript. Linear, or circular without a promoter: the supplied numbering. Circular with a
+        // promoter: the polymerase starts at +1 and may pass the origin, so both the poly(A) end and the run-off end are
+        // measured from +1 around the circle (U8 F-IVT-1); a site between +1 and the poly(A) end is inside the transcript
+        // wherever the origin lies, and a site beyond the poly(A) end is reached after the origin when it lies upstream of +1.
+        int polyAPos = polyAEnd;
+        int runOffPos = runOffEnd;
+        if (circular && plusOne is int start)
+        {
+            polyAPos = Mod(polyAEnd - start - 1, seq.Length) + 1;
+            runOffPos = Mod(runOffEnd - start, seq.Length);
+        }
+        int extra = runOffPos - polyAPos;
 
         if (extra >= 0) return Result(LinearizationStatus.Eligible, runOffEnd, extra);
 
-        int runStart = polyAEnd;
-        while (runStart > 0 && seq[runStart - 1] == 'A') runStart--;
-        return Result(runOffEnd > runStart ? LinearizationStatus.TruncatesPolyA : LinearizationStatus.SiteInsideTranscript, runOffEnd, extra);
+        int runStart = polyAPos;
+        for (int i = polyAEnd; i > 0 && seq[i - 1] == 'A'; i--) runStart--;
+        return Result(runOffPos > runStart ? LinearizationStatus.TruncatesPolyA : LinearizationStatus.SiteInsideTranscript, runOffEnd, extra);
     }
 
     #endregion
@@ -393,22 +417,26 @@ public static class MrnaIvtTemplate
         var signals = new List<IvtTerminationSignal>();
         int stem = 0;
 
-        var (oriented, orientedEnd, reversed) = Orient(p, polyAEnd);
-        T7PromoterHit? promoter = promoters.FirstOrDefault(h => h.IsForwardStrand != reversed);
-        if (promoter is null && promoters.Count > 0) promoter = promoters[0];
-        if (promoter is null)
+        var (oriented, orientedEnd, _, plusOne) = Orient(p, polyAEnd);
+        if (plusOne is not int start)
         {
             warnings.Add("No T7 promoter (TAATACGACTCACTATAG) found on either strand.");
         }
         else
         {
-            int plusOne = promoter.IsForwardStrand ? promoter.TranscriptionStart : oriented.Length - 1 - promoter.TranscriptionStart;
-            if (plusOne < orientedEnd)
+            string? transcript = null;
+            if (start < orientedEnd)
+                transcript = oriented.Substring(start, orientedEnd - start);
+            else if (circular)
+                transcript = string.Concat(oriented.AsSpan(start), oriented.AsSpan(0, orientedEnd)); // the transcript passes the origin
+            else
+                warnings.Add("The poly(A) end precedes the +1 of the promoter on a linear molecule: no transcript to check.");
+
+            if (transcript is not null)
             {
-                string transcript = oriented.Substring(plusOne, orientedEnd - plusOne);
                 signals.AddRange(FindTerminationSignals(transcript));
                 if (signals.Count > 0)
-                    warnings.Add($"{signals.Count} premature-termination signal(s) in the transcript (Macdonald 1993/1994).");
+                    warnings.Add($"{signals.Count} premature-termination signal(s) in the transcript (Macdonald 1993/1994; the stem-loop, U-run and gap thresholds are ASSUMPTIONS A1-A3 of MRNA-IVT-001).");
                 stem = ThreePrimeSelfComplementarityStem(transcript);
                 if (stem >= 3)
                     warnings.Add($"The transcript 3' end can fold a {stem}-bp stem: risk of RNA-templated extension (Gholamalipour 2018; ASSUMPTION A4).");
