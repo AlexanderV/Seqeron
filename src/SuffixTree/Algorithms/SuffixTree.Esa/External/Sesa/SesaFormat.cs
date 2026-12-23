@@ -111,6 +111,12 @@ internal static class SesaFormat
     /// <summary>CHILD_ESC (format 1.1, ADR-005 section 6): the escapes of CHILD codec 3; optional, ignored by a reader that does not know it.</summary>
     internal const int KindChildEsc = 15;
 
+    /// <summary>COLLECTION (format 1.2, ADR-006 section 6, work package S3.6): the text is a collection of documents with one separator letter between two consecutive documents; optional, ignored by a reader that does not know it, and it needs DOCMAP.</summary>
+    internal const int KindCollection = 16;
+
+    /// <summary>The minor version of a container that has a section that format 1.2 defines (<see cref="KindCollection"/>): exactly then the writer says 2.</summary>
+    internal const int VersionMinor12 = 2;
+
     /// <summary>The bytes of zero padding that end a section of 5-byte entries (and of 10-byte pairs) inside its payload (ADR-005 section 6.1): the load of the last entry reads 8 bytes.</summary>
     internal const int Padding5 = PosReader.Padding40;
 
@@ -149,6 +155,16 @@ internal static class SesaFormat
         return false;
     }
 
+    /// <summary>Whether the section table has a section defined by format 1.2 (<see cref="KindCollection"/>): the writer says 1.2 for such a table, and a reader of this version asks a container that says 1.2 for one.</summary>
+    internal static bool HasSectionOf12(IReadOnlyList<SesaSection> sections)
+    {
+        foreach (SesaSection s in sections)
+        {
+            if (s.Kind == KindCollection) return true;
+        }
+        return false;
+    }
+
     /// <summary>The LCP codec of the table (0 when there is no LCP section).</summary>
     internal static int LcpCodecOf(IReadOnlyList<SesaSection> sections)
     {
@@ -169,7 +185,11 @@ internal static class SesaFormat
     }
 
     /// <summary>The minor version that the writer says for this header and these sections: 1 when the container needs a feature of format 1.1 (positions of 5 bytes, an LCP array of 8 bytes) or has a section that 1.1 defines, else 0.</summary>
-    internal static int MinorOf(SesaHeader header, IReadOnlyList<SesaSection> sections) => FeatureOf11(header.PosWidth, LcpCodecOf(sections)) is null && !HasSectionOf11(sections) ? VersionMinor : VersionMinor11;
+    internal static int MinorOf(SesaHeader header, IReadOnlyList<SesaSection> sections)
+    {
+        if (HasSectionOf12(sections)) return VersionMinor12;
+        return FeatureOf11(header.PosWidth, LcpCodecOf(sections)) is null && !HasSectionOf11(sections) ? VersionMinor : VersionMinor11;
+    }
 
     /// <summary>
     /// The header page: the header, the section table in the order given, zero padding to <see cref="PageBytes"/>. The CRC covers the bytes <c>[0, 124)</c> and the table, computed with the magic in place;

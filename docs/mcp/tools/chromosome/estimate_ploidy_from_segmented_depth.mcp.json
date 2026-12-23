@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_ploidy_from_segmented_depth",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L412",
+  "description": "Mean copy number of a genome and integer copy number of every bin from a segmented read-depth profile without a diploid reference depth: the multiplier that brings all bins closest to integers (Ginkgo, sum of squares). A flat profile fits every integer and gives the lowest one.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segmentedDepths": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Depth of every equal-sized bin, set to the median of its segment. Finite, not negative, not all 0.",
+        "minItems": 1
+      },
+      "minPloidy": {
+        "type": "number",
+        "default": 1.5,
+        "description": "Smallest candidate (default 1.5).",
+        "exclusiveMinimum": 0
+      },
+      "maxPloidy": {
+        "type": "number",
+        "default": 6.0,
+        "description": "Largest candidate (default 6).",
+        "exclusiveMinimum": 0
+      },
+      "step": {
+        "type": "number",
+        "default": 0.05,
+        "description": "Step between the candidates (default 0.05).",
+        "exclusiveMinimum": 0
+      },
+      "priorPloidy": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Independent ploidy estimate (default none).",
+        "exclusiveMinimum": 0
+      }
+    },
+    "required": [
+      "segmentedDepths"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "ploidy": {
+        "type": "number",
+        "description": "Mean copy number of the genome."
+      },
+      "sumOfSquares": {
+        "type": "number",
+        "description": "Sum of squared distances of the scaled depths to the nearest integers."
+      },
+      "copyNumbers": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "Copy number of every bin."
+      }
+    },
+    "required": [
+      "ploidy",
+      "sumOfSquares",
+      "copyNumbers"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Depths are empty, all zero, negative or not finite"
+    },
+    {
+      "code": 1002,
+      "message": "minPloidy, maxPloidy or step out of range"
+    },
+    {
+      "code": 1003,
+      "message": "No candidate is close to priorPloidy"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Diploid genome with a gain and a loss",
+      "input": {
+        "segmentedDepths": [
+          1,
+          1,
+          1,
+          1.5,
+          0.5
+        ]
+      },
+      "output": {
+        "ploidy": 2,
+        "sumOfSquares": 0,
+        "copyNumbers": [
+          2,
+          2,
+          2,
+          3,
+          1
+        ]
+      }
+    }
+  ]
+}

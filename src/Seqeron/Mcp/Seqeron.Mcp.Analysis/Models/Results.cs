@@ -737,7 +737,11 @@ public record PrositeDatabaseHitItem(
     string Documentation,
     bool SkipFlag,
     double Score,
-    double EValue);
+    double EValue)
+{
+    /// <summary>ps_scan <c>-b</c>: <c>(0)</c> or <c>(-1)</c> from the mini-profile of the pattern; <c>null</c> without evaluation.</summary>
+    public string? LevelTag { get; init; }
+}
 
 /// <summary>
 /// A profile hit of <c>scan_prosite_database</c>; <c>Start</c> and <c>End</c> are 0-based inclusive, profile positions 1-based.

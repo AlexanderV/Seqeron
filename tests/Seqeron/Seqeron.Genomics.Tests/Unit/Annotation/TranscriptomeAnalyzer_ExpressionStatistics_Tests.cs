@@ -129,6 +129,22 @@ public class TranscriptomeAnalyzer_ExpressionStatistics_Tests
     }
 
     [Test]
+    public void Moderated_InfinitePriorWithUnequalReplicates_UsesThePlainMeanVariance()
+    {
+        // limma 3.58.1 squeezeVar: variances 2, 0.8, 1, 0.7025 on 2, 10, 4, 6 df give df.prior = Inf and var.prior = 1.125625,
+        // their plain mean (the df-weighted pooled variance would be 0.91).
+        var results = FindDifferentiallyExpressedModerated(new[]
+        {
+            ("a", V(1, 3), V(4, 6)),
+            ("b", V(1, 3, 1, 3, 2, 2), V(4, 6, 4, 6, 5, 5)),
+            ("c", V(2, 4, 3), V(5, 7, 6)),
+            ("d", V(3, 5.1, 4, 4), V(3, 5, 4, 4.1)),
+        });
+        Assert.That(results.Select(r => r.PValue),
+            Is.EqualTo(new[] { 0.00979974046204158, 6.7526906708655e-05, 0.00221106312670981, 1.0 }).Within(1e-12));
+    }
+
+    [Test]
     public void Moderated_SingleGene_IsThePooledTTest()
     {
         // Nothing to borrow from: R t.test(..., var.equal = TRUE), here with equal variances the Welch value.

@@ -82,6 +82,8 @@
 7. **Sample** (`oncokb-annotator` `process_clinical_data`): highest level per axis over all variants; therapy counts over distinct variants, other counts over rows. SOMATIC_ONCOGENIC, GERMLINE_PATHOGENIC and RESISTANCE_MUTATIONS hold one entry per row, without merging; a structural variant is named by its FUSION column, else "A-B fusion" / "A intragenic deletion". Checked by running the unmodified function (commit 77521cd2) with `tools/review/oracles/B25/action_annotator_sample_oracle.py`.
 8. **Alteration names** (`ProteinChangeParser`, `annotateAlteration`): a name is tried as delins/ins/del, splice, range (mis, trunc, mut, dup, fs), frameshift, residue event, extension, silent, substitution, in this order; anything else has no position and consequence "NA". A supplied consequence wins unless it is "any", "protein_altering_variant", or missense for a residue without a variant.
 9. **Matching to curated alterations** (`AlterationBoImpl.findRelevantAlterationsSub`, `IndicatorUtils`): rules in §4.2 of the algorithm document. `FindRelevantAlterationsTest` needs the licensed database, so its 67 distinct rows are run on catalogues rebuilt from the names in the rows; the oncogenic effects are those the rows state or imply.
+10. **Mutation effect** (`IndicatorUtils.getMutationEffect`, `MainUtils.getMutationEffectFromAlternativeAlleles`, `setToAlternativeAlleleMutationEffect`, `HotspotUtils.getMutationEffect`): own effect; else the common "likely" form of the alleles (`MainUtilsTest`: neutral, likely neutral, inconclusive → nothing; gain, likely gain → likely gain); else the first conclusive relevant entry. The hotspot fallback sets "Unknown" and only adds a text. Germline (`processQueryGermline`): the curated effect only.
+11. **KRAS/NRAS wildtype** (`IndicatorUtils.processQuerySomatic`): treatments and both highest levels are removed unless the upward tumor types contain the main type Colorectal Cancer. The reference leaves its separate FDA-level field set; here the FDA level belongs to a therapy and goes with it. No published test.
 
 ---
 
@@ -147,6 +149,13 @@ One-off checks on 2026-12-23, not stored: the three sizes were reproduced exactl
 random cases (22 tumor types, 6 main types and 3 groups; 1–7 rows) gave the same therapies and levels as an independent Python
 transcription of the reference methods (0 differences).
 
+### Dataset: mutation effect, all combinations
+
+**Source:** `tools/review/oracles/B25/action_mutation_effect_oracle.py`, an independent transcription of the reference rules (declared oracle: the original Java was not run). Input: `tools/review/oracles/B25/mutation_effect`.
+
+BRAF V600E and V600, each with five curated entries (itself, V600G, V600K, two ranges) in 13 states (absent, not curated, unknown
+significance, ten effects): 2 × 371 293 cases, 0 differences; in 4 732 of them the reference fails (all alleles "unknown") and nothing is compared.
+
 ---
 
 ## Assumptions
@@ -183,3 +192,4 @@ transcription of the reference methods (0 differences).
 - **2026-12-23**: OncoKB server rules (tumor type, propagation, same therapy), Dx/Px, FDA, sample level, OncoTree.
 - **2026-12-23** (audit A10): sample variant lists and structural-variant names.
 - **2026-12-23** (audit A11): alteration names, matching to curated alterations.
+- **2026-12-23** (audit R2-B1, R2-B2): inferred mutation effect, KRAS/NRAS wildtype.

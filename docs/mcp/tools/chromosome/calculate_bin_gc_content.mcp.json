@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "calculate_bin_gc_content",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ChromosomeAnalyzer.CalculateBinGcContent",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L799",
+  "description": "GC fraction of consecutive bins of one chromosome: the value for this chromosome in the binGcContent input of detect_aneuploidy. A bin without A, C, G, T or U is \"NaN\".",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Sequence (not empty).",
+        "minLength": 1
+      },
+      "binSize": {
+        "type": "integer",
+        "default": 1000000,
+        "description": "Bin size in bp (default 1,000,000).",
+        "exclusiveMinimum": 0
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "gcContent": {
+        "type": "array",
+        "items": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "description": "GC fraction (0-1) of every bin; \"NaN\" for a bin without bases."
+      }
+    },
+    "required": [
+      "gcContent"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "binSize must be positive"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Bins of 4 bp",
+      "input": {
+        "sequence": "GCATggccNNNNNGNNAC",
+        "binSize": 4
+      },
+      "output": {
+        "gcContent": [
+          0.5,
+          1,
+          "NaN",
+          1,
+          0.5
+        ]
+      }
+    }
+  ]
+}

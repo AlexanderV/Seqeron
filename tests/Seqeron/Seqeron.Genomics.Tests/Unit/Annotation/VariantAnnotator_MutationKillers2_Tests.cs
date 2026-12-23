@@ -74,6 +74,8 @@ public class VariantAnnotator_MutationKillers2_Tests
 
     #region PredictPathogenicity (ACMG point accumulation)
 
+    private static readonly Pvs1Assessment VeryStrongPvs1 = new(EvidenceStrength.VeryStrong, "predicted to undergo NMD");
+
     private static VariantAnnotation Annotation(
         ConsequenceType consequence, ImpactLevel impact,
         double? sift = null, double? polyphen = null) =>
@@ -89,7 +91,7 @@ public class VariantAnnotator_MutationKillers2_Tests
         var ann = Annotation(ConsequenceType.StopGained, ImpactLevel.High);
         var p = PredictPathogenicity(ann, inClinvar: true, clinvarSignificance: "Pathogenic",
             functionalEvidence: new FunctionalEvidence(FunctionalStudyOutcome.Damaging),
-            lossOfFunctionIsKnownMechanism: true, useReputableSourceCriteria: true);
+            lossOfFunctionIsKnownMechanism: true, useReputableSourceCriteria: true, pvs1: VeryStrongPvs1);
         Assert.That(p.ClinicalSignificance, Is.EqualTo(13));
 
         Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.Pathogenic));
@@ -101,7 +103,7 @@ public class VariantAnnotator_MutationKillers2_Tests
     {
         // PVS1(8) alone ⇒ net 8 ⇒ Likely Pathogenic (still actionable).
         var p = PredictPathogenicity(Annotation(ConsequenceType.FrameshiftVariant, ImpactLevel.High),
-            lossOfFunctionIsKnownMechanism: true);
+            lossOfFunctionIsKnownMechanism: true, pvs1: VeryStrongPvs1);
         Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.LikelyPathogenic));
         Assert.That(p.IsActionable, Is.True);
     }

@@ -272,8 +272,13 @@ exact-substring search, so the repository suffix tree does not apply.
   roll within one rounding error of a path boundary changes every later sampled trace. **Measured (F2193):** against `hmmer-3.4` instrumented to print
   its matrices and traces (`tools/review/oracles/B14/hmmer_region_trace_oracle.py`), two corpora of 3,200 repeat-rich targets each (one with
   B, J, Z, X, O, U) give the same Forward matrix bytes and sampled segments in all 2,554 multi-domain regions, and the same envelope,
-  envelope score, bias sum and alignment in all 23,198 envelopes. The stand-alone scores (`LocalForwardScore`, `HmmSearchBitScore`, the glocal scores) and the
-  Forward stage of the filter cascade stay in double precision.
+  envelope score, bias sum and alignment in all 23,198 envelopes. The stand-alone scores (`LocalForwardScore`, `HmmSearchBitScore`, the glocal scores)
+  stay in double precision.
+- **Single-precision filter cascade** (`RunHmmerFilters`, `MsvFilterScore`, `BiasFilterScore`, `ViterbiFilterScore`): all scores are the `float`
+  values of `p7_pipeline.c`; the Forward stage is `p7_ForwardParser` in the operation order above. The threshold decision therefore equals
+  `hmmsearch` 3.4 also for a P-value next to `--F1` or `--F3`. **Measured:** 537 (profile, target) pairs give the same filter score floats
+  as the HMMER 3.4 functions, and in 1,422 checks with the `hmmsearch` binary the target passes with `--F1` or `--F3` set to its P-value and fails
+  at the next smaller `double` (`tools/review/oracles/B14/hmmer_filter_thresholds_oracle.py`).
 
 **Intentionally simplified:**
 
@@ -290,6 +295,7 @@ exact-substring search, so the repository suffix tree does not apply.
 |---|------|------|--------|--------|-------|
 | 1 | `ViterbiScore` / `ForwardScore` are glocal; HMMER3 programs score locally only | Design | valid for excised domains; GA thresholds and `STATS LOCAL` do not apply to them | accepted | §5.1 |
 | 2 | Multi-domain envelope decomposition is opt-in (`FindDomains`); clustering of overlapping-domain regions is on by default (`clusterOverlapping=true`) | Design | same envelopes, alignments and scores as x86-64 `hmmsearch` 3.4 | accepted | §5.3 "Implemented"/"Not implemented"; §6.2 |
+| 3 | Bias filter of a profile without a `COMPO` line | Deviation from `hmmsearch` 3.4 | bias filter score, only for such files (`hmmbuild` always writes the line) | accepted | here the composition `p7_hmm_SetComposition` would store; `hmmsearch` does not call it on reading and uses the unset placeholder −1 as the probability of every residue |
 
 ## 6. Edge Cases and Limitations
 

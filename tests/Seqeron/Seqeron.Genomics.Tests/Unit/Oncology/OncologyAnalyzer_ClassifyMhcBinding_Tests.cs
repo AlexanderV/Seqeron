@@ -395,7 +395,8 @@ public class OncologyAnalyzer_ClassifyMhcBinding_Tests
     // P5a — IEDB reference values. The real IEDB HLA-A*02:01 9-mer SMM matrix (offset 5.08211) gives the additive
     // scores below (computed with IEDB's own seqpredictor.py logic from the IEDB_MHC_I-3.1.7 package); the live
     // IEDB web API (tools_api/mhci, method=smm, HLA-A*02:01, length 9, 2026-12-23) reports the IC50s in the last
-    // column. The matrix itself is not redistributed (non-commercial licence), so only the scores are used here.
+    // column. The matrix itself is not embedded (IEDB package licence: NPOSL 3.0, copyleft; owner decision), so only the scores are used here;
+    // the opt-in OncologyAnalyzer_IedbSmmDump_Tests reproduce the same values from a user's own copy of the package.
     // The competing log50k form 50000^(1-score) would give 4.8e-4 / 2.6e-12 / 5.9e-4 nM — absurd for these binders.
     [TestCase("SLYNTVATL", 1.707110, 50.95)]
     [TestCase("SYFPEITHI", 3.467110, 2931.64)]

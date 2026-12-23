@@ -3,6 +3,7 @@
 // minus-strand transcripts below; normalisation expectations are the output of bcftools norm 1.24.
 
 using NUnit.Framework;
+using Seqeron.Genomics.Analysis;
 using Seqeron.Genomics.Annotation;
 using static Seqeron.Genomics.Annotation.VariantAnnotator;
 using Variant = Seqeron.Genomics.Annotation.VariantAnnotator.Variant;
@@ -124,11 +125,17 @@ public class VariantAnnotator_Reference_Tests
     [Test]
     public void PredictTfBindingChange_SiteOnReverseStrand_IsDetected()
     {
-        // Motif GATA lies on the reverse strand (TATC); the SNV at index 4 (T->G) destroys it.
-        var variant = new Variant("c", 5, "T", "G", VariantType.SNV);
+        // The GATA site lies on the reverse strand (TTATCT = AGATAA); oracle: Biopython 1.89, AT-rich background,
+        // pseudocounts equal to the background (motifbreakR method="log").
+        double[] background = [0.3, 0.2, 0.2, 0.3];
+        var pwm = MotifFinder.CreatePwm(
+            ["AGATAA", "TGATAA", "AGATAG", "AGATAA", "TGATAA", "AGATTA"], background, background);
+        var variant = new Variant("c", 13, "A", "G", VariantType.SNV);
 
-        var change = PredictTfBindingChange(variant, [("GATA1", "GATA", 1.0)], "CCCCTATCCCC", contextOffset: 4).Single();
+        var change = PredictTfBindingChange(
+            variant, [("GATA1", pwm, 5.0)], "CCCCCCCCCCTTATCTCCCCCCCCCC", contextOffset: 12).Single();
 
-        Assert.That((change.RefScore, change.AltScore), Is.EqualTo((1.0, 0.75)));
+        Assert.That(change.RefScore, Is.EqualTo(9.0219197852638).Within(1e-9));
+        Assert.That(change.AltScore, Is.EqualTo(4.629602362485039).Within(1e-9));
     }
 }

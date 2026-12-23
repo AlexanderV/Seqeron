@@ -432,14 +432,25 @@ public static partial class OncologyAnalyzer
     /// the score is their sum (Peters &amp; Sette 2005; IEDB SMM).</description></item>
     /// </list>
     /// <para>
-    /// <b>This matrix is caller-supplied, not bundled.</b> No redistributable, cross-verifiable trained
-    /// HLA coefficient matrix was obtainable for embedding: the public BIMAS coefficient files are served
-    /// only by a now-defunct dynamic CGI (not archived) and the Parker (1994) table is behind a paywall;
-    /// the IEDB SMM matrices carry a non-commercial / no-redistribution licence (like CIBERSORT LM22).
-    /// The library therefore implements the published <i>scoring rules</i> and the loaders
-    /// <see cref="LoadScoringMatrix(IEnumerable{string})"/> (generic text rows) and <see cref="LoadIedbSmmMatrix"/>
-    /// (the IEDB SMM matrix file format), and the caller provides the coefficient values under their own licence
-    /// (ONCO-MHC-001).
+    /// <b>Where the values come from.</b>
+    /// <list type="bullet">
+    /// <item><description><b>BIMAS (bundled).</b> The 41 BIMAS HLA class I coefficient tables of Parker, Bednarek &amp;
+    /// Coligan (1994) — 8-mer and 9-mer tables for 33 alleles (HLA-A: 9, HLA-B: 20, HLA-C: 4), as redistributed by
+    /// epytope 4.0.1 (BSD-3-Clause; <c>Resources/BIMAS_NOTICE.txt</c>) — are embedded and returned by
+    /// <see cref="LoadBundledBimasMatrix"/> (the allele list: <see cref="GetBundledBimasAlleles"/>). Not bundled:
+    /// the BIMAS 10-mer tables (the epytope copy has none and the NIH server could not be reached to obtain them),
+    /// and any allele outside the 41 tables.</description></item>
+    /// <item><description><b>IEDB SMM / SMMPMBEC (not bundled).</b> The IEDB MHC-I package ships its matrices under the
+    /// Non-Profit Open Software License 3.0, a copyleft licence (section 1(c): copies of the Original Work and of
+    /// Derivative Works that are distributed "shall be licensed under this Non-Profit Open Software License"); whether
+    /// such a data set may enter this MIT-licensed assembly is an owner decision, so the matrices are not embedded.
+    /// The loader <see cref="LoadIedbSmmMatrix"/> reads the IEDB text layout, and
+    /// <c>tools/review/oracles/B26/iedb_smm_dump.py</c> writes that layout from the user's own copy of the package.</description></item>
+    /// <item><description><b>Anything else</b> (another allele, another length, a re-trained matrix): the generic text loader
+    /// <see cref="LoadScoringMatrix(IEnumerable{string})"/>; the caller supplies the values under their own licence.</description></item>
+    /// </list>
+    /// This is not the trained NetMHCpan-4.1 / MHCflurry predictor (for MHCflurry see
+    /// <see cref="MhcflurryAffinityPredictor"/>) (ONCO-MHC-001).
     /// </para>
     /// </summary>
     /// <param name="Rows">Per-position residue→value maps; <c>Rows[i]</c> is position <c>i</c> (0-based).</param>
@@ -499,11 +510,10 @@ public static partial class OncologyAnalyzer
     /// every predicted IC50 by 10).
     /// </para>
     /// <para>
-    /// <b>Licence / provenance.</b> The matrix VALUES are NOT supplied by this library — see
-    /// <see cref="PmhcScoringMatrix"/>. Obtain coefficients from a source you are licensed to use (the
-    /// public-domain BIMAS/Parker 1994 HLA-A2 table, or an IEDB SMM matrix under its non-commercial licence)
-    /// and pass them here. The library bundles only the published scoring <i>rules</i>. IEDB SMM matrix files
-    /// are read directly by <see cref="LoadIedbSmmMatrix"/>.
+    /// <b>Provenance.</b> This loader reads the library's own <c>RESIDUE=VALUE</c> rows and supplies no values. The bundled
+    /// BIMAS tables are obtained with <see cref="LoadBundledBimasMatrix"/> (no loader call needed); IEDB SMM matrix files
+    /// are read directly by <see cref="LoadIedbSmmMatrix"/>; use this loader for a table the library does not ship
+    /// (another allele or length, a re-trained matrix) — see <see cref="PmhcScoringMatrix"/>.
     /// </para>
     /// </summary>
     /// <param name="lines">Matrix text lines: optional <c>CONST=…</c> plus one line per position.</param>
@@ -593,9 +603,12 @@ public static partial class OncologyAnalyzer
     /// Source: IEDB <c>mhc_i</c> <c>seqpredictor.py</c> <c>SMMMatrix.load_text_file</c> /
     /// <c>predict_peptide_list</c>; the EpitopePrediction R package reads the same layout.
     /// <para>
-    /// The matrix values are NOT supplied by this library (IEDB SMM matrices carry a non-commercial licence);
-    /// the caller provides the file content. Parsing is strict: a missing/duplicate/unknown residue row, a wrong
-    /// value count, a non-numeric value or a missing intercept is a <see cref="FormatException"/>.
+    /// The matrix values are NOT embedded in this library: the IEDB package carries them under the Non-Profit Open
+    /// Software License 3.0 (copyleft), which is an owner decision for an MIT-licensed assembly (see
+    /// <see cref="PmhcScoringMatrix"/>). The caller provides the file content, e.g. written by
+    /// <c>tools/review/oracles/B26/iedb_smm_dump.py</c> from the user's own copy of the IEDB package. Parsing is strict:
+    /// a missing/duplicate/unknown residue row, a wrong value count, a non-numeric value or a missing intercept is a
+    /// <see cref="FormatException"/>.
     /// </para>
     /// </summary>
     /// <param name="lines">The lines of an IEDB SMM matrix file (blank lines are ignored).</param>
@@ -703,7 +716,7 @@ public static partial class OncologyAnalyzer
     /// by multiplying together the corresponding coefficients").
     /// </summary>
     /// <param name="peptide">The peptide; its length must equal <c>matrix.Rows.Count</c>.</param>
-    /// <param name="matrix">A caller-supplied BIMAS-convention coefficient matrix (see <see cref="PmhcScoringMatrix"/>).</param>
+    /// <param name="matrix">A BIMAS-convention coefficient matrix: a bundled table (<see cref="LoadBundledBimasMatrix"/>) or a caller-supplied one (<see cref="LoadScoringMatrix(IEnumerable{string})"/>; see <see cref="PmhcScoringMatrix"/>).</param>
     /// <returns>The predicted half-time of dissociation (BIMAS units; higher = stronger binding).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="peptide"/> is null.</exception>
     /// <exception cref="ArgumentException">The matrix has no rows, or the peptide length ≠ row count.</exception>
@@ -712,8 +725,8 @@ public static partial class OncologyAnalyzer
         ArgumentNullException.ThrowIfNull(peptide);
         ValidateMatrixAgainstPeptide(peptide, matrix);
 
-        // Matrix score from a caller-supplied matrix — not a bundled validated matrix nor the trained
-        // NetMHCpan/MHCflurry predictor. Strict mode throws; Moderate/Permissive allow it.
+        // Matrix score (the bundled BIMAS 8/9-mer tables or a caller-supplied matrix) — not the trained
+        // NetMHCpan/MHCflurry predictor, and nothing beyond the bundled tables. Strict mode throws; Moderate/Permissive allow it.
         Seqeron.Genomics.Core.LimitationPolicy.Enforce("ONCO-MHC-001");
 
         double score = 1.0; // BIMAS: "The initial (running) score is set to 1.0."
@@ -750,7 +763,7 @@ public static partial class OncologyAnalyzer
         ArgumentNullException.ThrowIfNull(peptide);
         ValidateMatrixAgainstPeptide(peptide, matrix);
 
-        // Matrix score from a caller-supplied matrix — not a bundled validated matrix nor the trained
+        // Matrix score from a caller-supplied SMM matrix (no SMM matrix is bundled) — not the trained
         // NetMHCpan/MHCflurry predictor. Strict mode throws; Moderate/Permissive allow it.
         Seqeron.Genomics.Core.LimitationPolicy.Enforce("ONCO-MHC-001");
 
@@ -798,6 +811,273 @@ public static partial class OncologyAnalyzer
                 $"Peptide length {peptide.Length} does not match the matrix position count {matrix.Rows.Count}.",
                 nameof(peptide));
         }
+    }
+
+    #endregion
+
+    #region Bundled BIMAS coefficient tables (ONCO-MHC-001)
+
+    /// <summary>
+    /// One allele of the bundled BIMAS table set and the peptide lengths for which a table is bundled.
+    /// </summary>
+    /// <param name="Allele">Allele label in the IEDB style, e.g. <c>HLA-A*02:01</c> (see <see cref="GetBundledBimasAlleles"/>
+    /// for the two labels that are not standard two-field alleles).</param>
+    /// <param name="Lengths">Ascending peptide lengths (8 and/or 9) with a bundled table.</param>
+    public readonly record struct BundledBimasAllele(string Allele, IReadOnlyList<int> Lengths);
+
+    private const string BimasResourceName = "Seqeron.Genomics.Oncology.Resources.bimas_hla_class1.tsv";
+
+    /// <summary>The peptide lengths the bundled BIMAS tables cover (8- and 9-mers).</summary>
+    private const string BundledBimasLengthsText = "8 and 9";
+
+    private sealed record BimasTableSet(
+        IReadOnlyDictionary<(string Allele, int Length), PmhcScoringMatrix> Matrices,
+        IReadOnlyList<BundledBimasAllele> Alleles);
+
+    private static readonly Lazy<BimasTableSet> BimasTables = new(LoadBimasTables);
+
+    [System.Text.RegularExpressions.GeneratedRegex(
+        @"^(?:HLA[-_]?)?(?<locus>A|B|C|CW)[*_]?(?<f1>\d{2})(?::?(?<f2>\d{2}))?(?::\d+)*$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex BimasAlleleRegex();
+
+    /// <summary>
+    /// Lists the alleles of the bundled BIMAS coefficient tables (see <see cref="LoadBundledBimasMatrix"/>) with the
+    /// peptide lengths available for each: 41 tables for 33 alleles (HLA-A 9, HLA-B 20, HLA-C 4), 9-mer tables for all
+    /// and 8-mer tables for 8 of them. Ordered by allele label (ordinal). Two labels are not standard two-field
+    /// alleles and are kept as epytope names them, for traceability: <c>HLA-B*40</c> is the BIMAS "B 40" table
+    /// (a different 9-mer table from <c>HLA-B*40:01</c>), and <c>HLA-B*04:01</c> is epytope's label for a table
+    /// whose allele name is not a valid IMGT/HLA allele (no B*04 group exists; the NIH server's own label could not be
+    /// opened). Source: Parker, Bednarek &amp; Coligan (1994), <i>J. Immunol.</i> 152(1):163–175; BIMAS
+    /// (https://www-bimas.cit.nih.gov/molbio/hla_bind/) as redistributed by epytope 4.0.1 (BSD-3-Clause,
+    /// <c>Resources/BIMAS_NOTICE.txt</c>).
+    /// </summary>
+    /// <returns>A read-only list, one entry per allele.</returns>
+    public static IReadOnlyList<BundledBimasAllele> GetBundledBimasAlleles() => BimasTables.Value.Alleles;
+
+    /// <summary>
+    /// Returns the bundled BIMAS coefficient table of an HLA class I allele for 8- or 9-mer peptides, in the
+    /// <see cref="PmhcScoringMethod.BimasHalfLife"/> convention: <c>Rows[i]</c> maps each of the 20 standard residues to its
+    /// multiplicative coefficient at position <c>i + 1</c> (0-based <c>i</c>, as the position numbering of Parker et al.),
+    /// and <see cref="PmhcScoringMatrix.FinalConstant"/> is the table's final constant, so that
+    /// <see cref="PredictBindingHalfLifeBimas"/> returns the BIMAS estimate of the half-time of dissociation (arbitrary
+    /// scale, minutes) of the peptide–HLA complex. The coefficients are the BIMAS values to two significant digits (for
+    /// HLA-A*02:01 9-mers, position 2: L 72, M 52, I 9.9, V 6.3, Q 7.3; position 9: V 14, L 4.3, I 2.1, T 1.5; constant
+    /// 0.069).
+    /// <para>
+    /// Only the 41 tables of the epytope 4.0.1 copy of BIMAS (8- and 9-mers; <see cref="GetBundledBimasAlleles"/>) are
+    /// bundled. BIMAS 10-mer tables and every allele outside that list are not available here (the NIH server could not
+    /// be reached from the build environment, and no other source of those tables was obtainable): use
+    /// <see cref="LoadScoringMatrix(IEnumerable{string})"/> with your own table.
+    /// </para>
+    /// <para>
+    /// The allele is normalised before the lookup: <c>HLA-A*02:01</c>, <c>A*02:01</c>, <c>HLA-A0201</c>, <c>HLA-A*0201</c>,
+    /// <c>A_0201</c> (BIMAS style), <c>HLA-A*02:01:01</c> (fields beyond the second are ignored) and lower-case spellings
+    /// are the same allele; <c>Cw</c> is accepted for <c>C</c>. A two-digit allele (<c>HLA-B*40</c>) names the
+    /// group-level BIMAS table of that name, not <c>HLA-B*40:01</c>.
+    /// </para>
+    /// <para>
+    /// The returned matrix is immutable and shared between calls (the parse is done once, thread-safely).
+    /// </para>
+    /// </summary>
+    /// <param name="allele">The allele, in any of the spellings above.</param>
+    /// <param name="peptideLength">8 or 9.</param>
+    /// <returns>The coefficient matrix of the allele for that peptide length.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="allele"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="peptideLength"/> is not 8 or 9, the allele is not one of the
+    /// bundled alleles, or the allele has no table of that length; the message names the supported set.</exception>
+    public static PmhcScoringMatrix LoadBundledBimasMatrix(string allele, int peptideLength)
+    {
+        ArgumentNullException.ThrowIfNull(allele);
+
+        BimasTableSet set = BimasTables.Value;
+        if (peptideLength != 8 && peptideLength != 9)
+        {
+            throw new ArgumentException(
+                $"BIMAS tables are bundled for peptide lengths {BundledBimasLengthsText} only (got {peptideLength}).",
+                nameof(peptideLength));
+        }
+
+        if (!TryNormalizeBimasAllele(allele, out string key))
+        {
+            throw new ArgumentException(
+                $"'{allele}' is not a recognisable HLA class I allele (expected e.g. 'HLA-A*02:01'). Bundled BIMAS alleles: {DescribeBundledBimas(set)}.",
+                nameof(allele));
+        }
+
+        if (set.Matrices.TryGetValue((key, peptideLength), out PmhcScoringMatrix matrix))
+        {
+            return matrix;
+        }
+
+        BundledBimasAllele? known = null;
+        foreach (BundledBimasAllele a in set.Alleles)
+        {
+            if (a.Allele == key)
+            {
+                known = a;
+                break;
+            }
+        }
+
+        if (known is null)
+        {
+            throw new ArgumentException(
+                $"No bundled BIMAS table for allele '{key}'. Bundled BIMAS alleles: {DescribeBundledBimas(set)}.",
+                nameof(allele));
+        }
+
+        throw new ArgumentException(
+            $"The bundled BIMAS tables of '{key}' cover peptide length(s) {string.Join(", ", known.Value.Lengths)}, not {peptideLength}.",
+            nameof(peptideLength));
+    }
+
+    private static string DescribeBundledBimas(BimasTableSet set)
+    {
+        var parts = new List<string>(set.Alleles.Count);
+        foreach (BundledBimasAllele a in set.Alleles)
+        {
+            parts.Add($"{a.Allele} ({string.Join("/", a.Lengths)})");
+        }
+
+        return string.Join(", ", parts);
+    }
+
+    /// <summary>
+    /// Normalises an HLA class I allele spelling to the label used in the bundled BIMAS set (<c>HLA-A*02:01</c>;
+    /// two-digit group names <c>HLA-B*40</c>). No lookup is done here.
+    /// </summary>
+    private static bool TryNormalizeBimasAllele(string allele, out string key)
+    {
+        key = string.Empty;
+        System.Text.RegularExpressions.Match m = BimasAlleleRegex().Match(allele.Trim());
+        if (!m.Success)
+        {
+            return false;
+        }
+
+        string locus = m.Groups["locus"].Value.ToUpperInvariant() == "CW" ? "C" : m.Groups["locus"].Value.ToUpperInvariant();
+        key = m.Groups["f2"].Success
+            ? $"HLA-{locus}*{m.Groups["f1"].Value}:{m.Groups["f2"].Value}"
+            : $"HLA-{locus}*{m.Groups["f1"].Value}";
+        return true;
+    }
+
+    /// <summary>
+    /// Parses the embedded <c>bimas_hla_class1.tsv</c> (columns allele, length, position, residue, coefficient; position 0
+    /// with residue <c>CONST</c> is the final constant; <c>#</c> lines are comments) into immutable matrices. The parse is
+    /// strict: a malformed row, a duplicate or a table without all 20 residues at every position and a constant is a
+    /// corrupted resource (<see cref="InvalidOperationException"/>).
+    /// </summary>
+    private static BimasTableSet LoadBimasTables()
+    {
+        var asm = typeof(OncologyAnalyzer).Assembly;
+        using Stream stream = asm.GetManifestResourceStream(BimasResourceName)
+            ?? throw new InvalidOperationException($"Bundled BIMAS resource '{BimasResourceName}' was not found.");
+        using var reader = new StreamReader(stream);
+
+        var building = new Dictionary<(string Allele, int Length), (Dictionary<char, double>[] Rows, double? Constant)>();
+        bool headerSeen = false;
+        int lineNumber = 0;
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            lineNumber++;
+            if (line.Length == 0 || line[0] == '#')
+            {
+                continue;
+            }
+
+            string[] f = line.Split('\t');
+            if (!headerSeen)
+            {
+                headerSeen = true;
+                if (f[0] == "allele")
+                {
+                    continue;
+                }
+            }
+
+            if (f.Length != 5
+                || !int.TryParse(f[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int length)
+                || length < 1
+                || !int.TryParse(f[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int position)
+                || position > length
+                || !double.TryParse(f[4], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double coefficient)
+                || !double.IsFinite(coefficient) || coefficient <= 0)
+            {
+                throw new InvalidOperationException($"Bundled BIMAS resource: malformed row at line {lineNumber}.");
+            }
+
+            if (!building.TryGetValue((f[0], length), out var table))
+            {
+                var rows = new Dictionary<char, double>[length];
+                for (int i = 0; i < length; i++)
+                {
+                    rows[i] = new Dictionary<char, double>(IedbSmmResidues.Length);
+                }
+
+                table = (rows, null);
+            }
+
+            if (position == 0)
+            {
+                if (f[3] != "CONST" || table.Constant is not null)
+                {
+                    throw new InvalidOperationException($"Bundled BIMAS resource: bad or duplicate constant at line {lineNumber}.");
+                }
+
+                table.Constant = coefficient;
+            }
+            else
+            {
+                if (f[3].Length != 1 || IedbSmmResidues.IndexOf(f[3][0]) < 0 || !table.Rows[position - 1].TryAdd(f[3][0], coefficient))
+                {
+                    throw new InvalidOperationException($"Bundled BIMAS resource: bad or duplicate residue at line {lineNumber}.");
+                }
+            }
+
+            building[(f[0], length)] = table;
+        }
+
+        var matrices = new Dictionary<(string Allele, int Length), PmhcScoringMatrix>(building.Count);
+        var lengthsByAllele = new SortedDictionary<string, List<int>>(StringComparer.Ordinal);
+        foreach (((string allele, int length), (Dictionary<char, double>[] rows, double? constant)) in building)
+        {
+            if (constant is null)
+            {
+                throw new InvalidOperationException($"Bundled BIMAS resource: table {allele}/{length} has no final constant.");
+            }
+
+            var readOnlyRows = new IReadOnlyDictionary<char, double>[length];
+            for (int i = 0; i < length; i++)
+            {
+                if (rows[i].Count != IedbSmmResidues.Length)
+                {
+                    throw new InvalidOperationException(
+                        $"Bundled BIMAS resource: table {allele}/{length} position {i + 1} lists {rows[i].Count} of {IedbSmmResidues.Length} residues.");
+                }
+
+                readOnlyRows[i] = new System.Collections.ObjectModel.ReadOnlyDictionary<char, double>(rows[i]);
+            }
+
+            matrices[(allele, length)] = new PmhcScoringMatrix(Array.AsReadOnly(readOnlyRows), constant.Value);
+            if (!lengthsByAllele.TryGetValue(allele, out List<int>? lengths))
+            {
+                lengthsByAllele[allele] = lengths = new List<int>();
+            }
+
+            lengths.Add(length);
+        }
+
+        var alleles = new List<BundledBimasAllele>(lengthsByAllele.Count);
+        foreach (KeyValuePair<string, List<int>> kv in lengthsByAllele)
+        {
+            kv.Value.Sort();
+            alleles.Add(new BundledBimasAllele(kv.Key, Array.AsReadOnly(kv.Value.ToArray())));
+        }
+
+        return new BimasTableSet(matrices, alleles.AsReadOnly());
     }
 
     #endregion

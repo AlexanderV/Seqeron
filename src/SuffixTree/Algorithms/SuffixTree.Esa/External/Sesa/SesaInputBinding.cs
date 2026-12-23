@@ -17,7 +17,7 @@ internal sealed record SesaInputBinding(string Kind, long Bytes, string Sha256, 
 
     /// <summary>The options of the ingest as the state writes them: <c>case_fold=1;n_policy=keep;records=concatenate;record_table=1</c>.</summary>
     internal static string IngestOf(FastaOptions options) => string.Create(CultureInfo.InvariantCulture,
-        $"case_fold={(options.CaseFold ? 1 : 0)};n_policy={(options.NPolicy == FastaNPolicy.Reject ? "reject" : "keep")};records={(options.Records == FastaRecords.First ? "first" : "concatenate")};record_table={(options.RecordTable ? 1 : 0)}");
+        $"case_fold={(options.CaseFold ? 1 : 0)};n_policy={(options.NPolicy == FastaNPolicy.Reject ? "reject" : "keep")};records={(options.Records == FastaRecords.First ? "first" : "concatenate")};record_table={(options.RecordTable ? 1 : 0)}{(options.Separator is { } separator ? $";separator={(int)separator}" : string.Empty)}");
 
     /// <summary>The name that each option has on the command line of the Bench and in the messages (the key of <see cref="Ingest"/> to the option).</summary>
     private static string OptionName(string key) => key switch
@@ -26,6 +26,7 @@ internal sealed record SesaInputBinding(string Kind, long Bytes, string Sha256, 
         "n_policy" => "--n-policy",
         "records" => "--records",
         "record_table" => "--no-record-table",
+        "separator" => "--separator",
         _ => key,
     };
 

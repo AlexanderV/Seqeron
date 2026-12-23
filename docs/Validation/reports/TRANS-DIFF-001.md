@@ -1,5 +1,7 @@
 # Validation Report: TRANS-DIFF-001 — Differential Expression (log2 fold change, Welch t-test, BH FDR)
 
+> **Superseded (campaign B19):** the current verdict is in "Re-review 2026-12-23" at the end of this file.
+
 - **Validated:** 2026-06-15   **Area:** Transcriptome
 - **Canonical method(s):** `TranscriptomeAnalyzer.CalculateFoldChange(expression1, expression2)`, `TranscriptomeAnalyzer.FindDifferentiallyExpressed(genes, alpha, log2FoldChangeThreshold)`
 - **Stage A verdict:** PASS

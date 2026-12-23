@@ -97,9 +97,21 @@
 
 ---
 
+## Gene teams (added 2026-12-23)
+
+### He & Goldwasser — "Identifying Conserved Gene Clusters in the Presence of Homology Families" (J Comput Biol 12:638, 2005)
+
+**URL:** https://cs.slu.edu/~goldwasser/publications/JCB2005.pdf (author's copy, fetched and read with `pdftotext`)
+
+1. Definitions 7–11: δ-subsequence (adjacent members at most δ apart in position), δ-chain, δ-set (δ-chain of both chromosomes), δ-team (δ-set with a witness not contained in the witness of a larger δ-set).
+2. Examples 3 and 12: `C = <c**eda*b*ed>`, `D = <ab*ba**c*dee*a>`, δ = 2: non-trivial teams {a,b}, {d,e}, {a,d,e}; {a,d} is not a δ-set.
+3. §3.2: reduces to the gene teams of Béal et al. (2004) when each family occurs once; §4: divide and conquer over δ-runs; §2: with no gap allowed the teams problem covers common intervals of sequences; Béal et al. generalise to c chromosomes.
+
+**Reference cross-check:** Python brute force written from the definitions vs. the C# on 12,000 random inputs (2–4 genomes, paralogs, several chromosomes, gap 0–3): 4,249 common intervals and 4,438 teams, 0 mismatches.
+
 ## Assumptions
 
-1. **ASSUMPTION: maxGap parameter** — The public method retains a `maxGap` parameter (API/MCP backward compatibility). The strict common-interval model (Uno & Yagiura 2000; Heber & Stoye 2001) is **gap-free**: a cluster must occupy a *contiguous* window in every genome. The validated, tested behaviour is therefore the strict model (the cluster's group set equals the set of all groups in some window, no foreign groups inside). `maxGap` does not relax this strict definition in the validated path and the gene-teams gapped extension (Bergeron, Corteel & Raffinot 2002) is **not** implemented because its source was not retrievable in this session. This is API-shape only; the correctness contract is the strict common-interval definition.
+1. **`maxGap`** — number of other genes allowed between neighbouring members, δ = `maxGap` + 1 in gene ranks ([He & Goldwasser] allows any position unit). `maxGap` = 0 (default) reports all common intervals; `maxGap` > 0 reports δ-teams. (Until 2026-12-23 the parameter was accepted and ignored.)
 
 ---
 

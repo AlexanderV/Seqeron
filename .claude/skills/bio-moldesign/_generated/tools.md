@@ -49,11 +49,18 @@
 | `hairpin_potential` | MolTools | `PrimerDesigner.HasHairpinPotential` | [doc](../../../../docs/mcp/tools/moltools/hairpin_potential.md) |
 | `longest_dinucleotide_repeat` | MolTools | `PrimerDesigner.FindLongestDinucleotideRepeat` | [doc](../../../../docs/mcp/tools/moltools/longest_dinucleotide_repeat.md) |
 | `longest_homopolymer` | MolTools | `PrimerDesigner.FindLongestHomopolymer` | [doc](../../../../docs/mcp/tools/moltools/longest_homopolymer.md) |
+| `mrna_aup_init` | MolTools | `MrnaStability.CalculateAupInit` | [doc](../../../../docs/mcp/tools/moltools/mrna_aup_init.md) |
 | `mrna_cap_start_check` | MolTools | `MrnaTailCap.AnalyzeTranscriptionStart` | [doc](../../../../docs/mcp/tools/moltools/mrna_cap_start_check.md) |
+| `mrna_cleavage_rate` | MolTools | `MrnaStability.EstimateCleavageRatePerMinute` | [doc](../../../../docs/mcp/tools/moltools/mrna_cleavage_rate.md) |
 | `mrna_codon_count_codings` | MolTools | `MrnaCodonStructure.CountSynonymousCodingsLog10` | [doc](../../../../docs/mcp/tools/moltools/mrna_codon_count_codings.md) |
 | `mrna_codon_design` | MolTools | `MrnaCodonStructure.Design` | [doc](../../../../docs/mcp/tools/moltools/mrna_codon_design.md) |
 | `mrna_codon_mfe` | MolTools | `MrnaCodonStructure.CalculateMfeNoDangles` | [doc](../../../../docs/mcp/tools/moltools/mrna_codon_mfe.md) |
 | `mrna_codon_score` | MolTools | `MrnaCodonStructure.CalculateObjective` | [doc](../../../../docs/mcp/tools/moltools/mrna_codon_score.md) |
+| `mrna_construct_assemble` | MolTools | `MrnaConstructAssembler.Assemble` | [doc](../../../../docs/mcp/tools/moltools/mrna_construct_assemble.md) |
+| `mrna_construct_gc_report` | MolTools | `MrnaConstructAssembler.AnalyzeGc` | [doc](../../../../docs/mcp/tools/moltools/mrna_construct_gc_report.md) |
+| `mrna_construct_junction_screen` | MolTools | `MrnaConstructAssembler.ScreenJunctions` | [doc](../../../../docs/mcp/tools/moltools/mrna_construct_junction_screen.md) |
+| `mrna_construct_verify_round_trip` | MolTools | `MrnaConstructAssembler.VerifyRoundTrip` | [doc](../../../../docs/mcp/tools/moltools/mrna_construct_verify_round_trip.md) |
+| `mrna_degscore` | MolTools | `MrnaStability.CalculateDegScore` | [doc](../../../../docs/mcp/tools/moltools/mrna_degscore.md) |
 | `mrna_immunostim_profile` | MolTools | `MrnaImmunostim.Analyze` | [doc](../../../../docs/mcp/tools/moltools/mrna_immunostim_profile.md) |
 | `mrna_ivt_assess_linearization` | MolTools | `MrnaIvtTemplate.AssessLinearization` | [doc](../../../../docs/mcp/tools/moltools/mrna_ivt_assess_linearization.md) |
 | `mrna_ivt_find_promoters` | MolTools | `MrnaIvtTemplate.FindT7Promoters` | [doc](../../../../docs/mcp/tools/moltools/mrna_ivt_find_promoters.md) |
@@ -71,6 +78,8 @@
 | `mrna_polya_analyze` | MolTools | `MrnaTailCap.AnalyzeTail` | [doc](../../../../docs/mcp/tools/moltools/mrna_polya_analyze.md) |
 | `mrna_polya_build` | MolTools | `MrnaTailCap.BuildSegmentedPolyATail` | [doc](../../../../docs/mcp/tools/moltools/mrna_polya_build.md) |
 | `mrna_signal_insert` | MolTools | `MrnaSignal.Insert` | [doc](../../../../docs/mcp/tools/moltools/mrna_signal_insert.md) |
+| `mrna_stability_assess` | MolTools | `MrnaStability.AssessStability` | [doc](../../../../docs/mcp/tools/moltools/mrna_stability_assess.md) |
+| `mrna_unpaired_profile` | MolTools | `MrnaStability.CalculateUnpairedProfile` | [doc](../../../../docs/mcp/tools/moltools/mrna_unpaired_profile.md) |
 | `mrna_utr_analyze_five_prime` | MolTools | `MrnaUtrDesign.AnalyzeFivePrimeUtr` | [doc](../../../../docs/mcp/tools/moltools/mrna_utr_analyze_five_prime.md) |
 | `mrna_utr_design_mirna_sites` | MolTools | `MrnaUtrDesign.DesignTargetSites` | [doc](../../../../docs/mcp/tools/moltools/mrna_utr_design_mirna_sites.md) |
 | `mrna_utr_library` | MolTools | `MrnaUtrDesign.Library` | [doc](../../../../docs/mcp/tools/moltools/mrna_utr_library.md) |

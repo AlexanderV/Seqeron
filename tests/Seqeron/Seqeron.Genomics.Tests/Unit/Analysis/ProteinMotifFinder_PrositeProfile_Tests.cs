@@ -233,6 +233,27 @@ public class ProteinMotifFinder_PrositeProfile_Tests
         Assert.That(global.FindBestMatch("ACD"), Is.Null, "a global profile of 12 positions with 2 deletable ones");
     }
 
+    // Unicode upper-casing maps U+017F to S and lower-casing U+212A to k; neither character is a residue code.
+    [TestCase("S", 20)]
+    [TestCase("s", 20)]
+    [TestCase("\u017F", 3)]
+    [TestCase("1", 3)]
+    public void FindBestMatch_LongS_ScoresAsUnknownNotAsSerine(string sequence, int expectedScore)
+    {
+        var profile = PrositeProfile.Parse("""
+            /GENERAL_SPEC: ALPHABET='AS'; LENGTH=1; /DISJOINT: DEFINITION=PROTECT; N1=1; N2=1; /CUT_OFF: LEVEL=0; SCORE=10;
+            /M: SY='S'; M0=3; M=-99,20;
+            """);
+
+        var match = profile.FindBestMatch(sequence)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(match.RawScore, Is.EqualTo(expectedScore));
+            Assert.That(match.Alignment, Is.EqualTo(sequence == "s" ? "S" : sequence));
+            Assert.That(profile.FindMatches(sequence), Has.Count.EqualTo(expectedScore == 20 ? 1 : 0));
+        });
+    }
+
     // The protected area is deleted, so the match bars no residue; the search must still end.
     [Test]
     public void FindMatches_MatchWithoutProtectedResidue_Terminates()
