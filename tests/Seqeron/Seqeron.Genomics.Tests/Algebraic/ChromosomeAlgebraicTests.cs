@@ -108,20 +108,17 @@ public class ChromosomeAlgebraicTests
     // Unit: CHROM-ALPHASAT-001 — Alpha-satellite detection (Chromosome), row 257.
     //
     // Model: a centromeric alpha-satellite array is a tandem array of ~171-bp AT-rich monomers,
-    //        many carrying the 17-bp CENP-B box (Willard 1985; Masumoto et al. 1989). Detection
-    //        requires all three signals: 171-bp periodicity, AT-richness, and the CENP-B motif.
+    //        many carrying the 17-bp CENP-B box (Willard 1985; Masumoto et al. 1989). Detection is
+    //        homology of the monomers to alpha satellite; periodicity, AT content and boxes are reported.
     //   — ChromosomeAnalyzer.DetectAlphaSatellite; TestSpec CHROM-ALPHASAT-001.
     //
-    // Laws (row 257): ID — a 171-bp-periodic + AT-rich + CENP-B-box tandem array is detected
+    // Laws (row 257): ID — a tandem array of an alpha-satellite monomer with a CENP-B box is detected
     //                 (BestPeriod = 171, one CENP-B box per monomer).  IDEMP — deterministic.
     // ═══════════════════════════════════════════════════════════════════════
 
-    // 171-bp AT-rich monomer carrying one CENP-B box: 77 'A' + box(17) + 77 'T'.
-    // box = TTTCGTTGGAAGCGGGA is a Y→T, R→G instance of the consensus YTTCGTTGGAARCGGGA.
-    private const string AlphaSatMonomer =
-        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-        + "TTTCGTTGGAAGCGGGA"
-        + "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT";
+    // D1 consensus monomer: 171 bp with one CENP-B box.
+    private static string AlphaSatMonomer =>
+        ChromosomeAnalyzer.LoadSuprachromosomalFamilyReference().Single(m => m.Name == "D1").Sequence;
 
     private static string AlphaSatArray(int copies) => string.Concat(Enumerable.Repeat(AlphaSatMonomer, copies));
 
@@ -133,7 +130,7 @@ public class ChromosomeAlgebraicTests
 
         var result = ChromosomeAnalyzer.DetectAlphaSatellite(AlphaSatArray(copies));
 
-        result.IsAlphaSatellite.Should().BeTrue("171-bp-periodic + AT-rich + CENP-B array is alpha-satellite");
+        result.IsAlphaSatellite.Should().BeTrue("the array repeats an alpha-satellite monomer");
         result.BestPeriod.Should().Be(ChromosomeAnalyzer.AlphaSatelliteMonomerLength); // 171
         result.AtContent.Should().BeGreaterThan(0.50);
         result.CenpBBoxCount.Should().Be(copies, "exactly one CENP-B box per monomer");

@@ -8261,7 +8261,8 @@ public class OncologyProperties
     //   • CHIP heuristic: gene in the driver panel AND plasma VAF ≥ 2% (default).   (P gene ∧ VAF band)
     //   • IdentifyCHIPVariants keeps the input subset meeting the heuristic, in order.
     //   • FilterCHIP retains a cfDNA variant iff it is NOT in the matched WBC at the    (P survivors ⊆ input)
-    //     same locus (alt ≥ cutoff) AND does NOT meet the CHIP heuristic.
+    //     same locus (alt ≥ cutoff) AND does NOT meet the CHIP heuristic — except that a locus genotyped
+    //     negative in the WBC (all entries 0 alt reads, VAF 0) is retained whatever its gene (Razavi 2019).
     //
     // The panel membership, heuristic and matched-WBC subtraction are reconstructed
     // independently — NOT routed through production — so a wrong gene set, VAF sense,
@@ -8276,6 +8277,19 @@ public class OncologyProperties
 
     private static bool OracleInPanel(string gene) =>
         ChipPanelOracle.Any(g => string.Equals(g, gene, StringComparison.OrdinalIgnoreCase));
+
+    // Loci genotyped in the matched WBC with no mutant signal in any entry.
+    private static HashSet<(string, int, string, string)> OracleWbcNegativeLoci(OncologyAnalyzer.ChipVariant[] wbc) =>
+        wbc.GroupBy(w => (w.Chromosome, w.Position, w.ReferenceAllele, w.AlternateAllele))
+            .Where(g => g.All(w => w.AltReads == 0 && w.Vaf == 0.0))
+            .Select(g => g.Key)
+            .ToHashSet();
+
+    // WBC genotypes: a third of them are negative (0 alt reads, VAF 0).
+    private static Gen<OncologyAnalyzer.ChipVariant> WbcGenotypeGen() =>
+        from variant in ChipVariantGen()
+        from negative in Gen.Elements(true, false, false)
+        select negative ? variant with { Vaf = 0.0, AltReads = 0 } : variant;
 
     private static Gen<OncologyAnalyzer.ChipVariant> ChipVariantGen() =>
         from chrom in Gen.Elements("1", "2")
@@ -8314,7 +8328,7 @@ public class OncologyProperties
     public Property FilterCHIP_RetainsNonWbcNonChipSubset_InOrder()
     {
         var arb = (from variants in ChipVariantGen().ArrayOf()
-                   from wbc in ChipVariantGen().ArrayOf()
+                   from wbc in WbcGenotypeGen().ArrayOf()
                    from minVafMilli in Gen.Choose(10, 200)
                    from minWbc in Gen.Choose(1, 3)
                    select (variants, wbc, minVaf: minVafMilli / 1000.0, minWbc)).ToArbitrary();
@@ -8326,9 +8340,11 @@ public class OncologyProperties
             var wbcLoci = t.wbc.Where(w => w.AltReads >= t.minWbc)
                 .Select(w => (w.Chromosome, w.Position, w.ReferenceAllele, w.AlternateAllele))
                 .ToHashSet();
+            var negative = OracleWbcNegativeLoci(t.wbc);
             var expected = t.variants.Where(v =>
                 !wbcLoci.Contains((v.Chromosome, v.Position, v.ReferenceAllele, v.AlternateAllele))
-                && !(OracleInPanel(v.Gene) && v.Vaf >= t.minVaf)).ToList();
+                && (negative.Contains((v.Chromosome, v.Position, v.ReferenceAllele, v.AlternateAllele))
+                    || !(OracleInPanel(v.Gene) && v.Vaf >= t.minVaf))).ToList();
 
             return retained.SequenceEqual(expected).Label($"retained {retained.Count} ≠ oracle {expected.Count}");
         });
@@ -8342,7 +8358,7 @@ public class OncologyProperties
     public Property FilterCHIP_Survivors_AreCleanInputVariants()
     {
         var arb = (from variants in ChipVariantGen().ArrayOf()
-                   from wbc in ChipVariantGen().ArrayOf()
+                   from wbc in WbcGenotypeGen().ArrayOf()
                    select (variants, wbc)).ToArbitrary();
 
         return Prop.ForAll(arb, t =>
@@ -8352,10 +8368,12 @@ public class OncologyProperties
                 .Select(w => (w.Chromosome, w.Position, w.ReferenceAllele, w.AlternateAllele))
                 .ToHashSet();
 
+            var negative = OracleWbcNegativeLoci(t.wbc);
             return retained.All(v =>
                 t.variants.Contains(v)
                 && !wbcLoci.Contains((v.Chromosome, v.Position, v.ReferenceAllele, v.AlternateAllele))
-                && !(OracleInPanel(v.Gene) && v.Vaf >= OncologyAnalyzer.ChipVafThreshold))
+                && (negative.Contains((v.Chromosome, v.Position, v.ReferenceAllele, v.AlternateAllele))
+                    || !(OracleInPanel(v.Gene) && v.Vaf >= OncologyAnalyzer.ChipVafThreshold)))
                 .Label("a retained variant was a WBC/CHIP confounder or not an input");
         });
     }
@@ -8392,6 +8410,34 @@ public class OncologyProperties
             bool filterOk = OncologyAnalyzer.FilterCHIP(t.variants, t.wbc, ChipPanelOracle)
                 .SequenceEqual(OncologyAnalyzer.FilterCHIP(t.variants, t.wbc, ChipPanelOracle));
             return (idOk && filterOk).Label("CHIP filtering is not deterministic for identical arguments");
+        });
+    }
+
+    /// <summary>
+    /// P (joint cfDNA–WBC model, US 11,961,589 B2): the posterior lies in [0, 1], rises with the plasma alt reads and falls with
+    /// the WBC alt reads (the fold k is non-decreasing in the WBC allele frequency), with and without sequencing noise.
+    /// </summary>
+    [FsCheck.NUnit.Property]
+    public Property CfDnaExceedsWbcProbability_IsBoundedAndMonotone()
+    {
+        var arb = (from dpCf in Gen.Choose(1, 5000)
+                   from adCf in Gen.Choose(0, Math.Min(dpCf, 400) - 1)
+                   from dpWbc in Gen.Choose(1, 5000)
+                   from adWbc in Gen.Choose(0, Math.Min(dpWbc, 400) - 1)
+                   from noise in Gen.Elements(0.0, 2e-4)
+                   select (adCf, dpCf, adWbc, dpWbc, noise)).ToArbitrary();
+
+        return Prop.ForAll(arb, t =>
+        {
+            var model = new OncologyAnalyzer.CfDnaOriginModel
+            {
+                CfDnaNoiseRate = t.noise, CfDnaNoiseDispersion = 2.0, WbcNoiseRate = t.noise, WbcNoiseDispersion = 2.0,
+            };
+            double p = OncologyAnalyzer.CfDnaExceedsWbcProbability(t.adCf, t.dpCf, t.adWbc, t.dpWbc, model);
+            double moreCfDna = OncologyAnalyzer.CfDnaExceedsWbcProbability(t.adCf + 1, t.dpCf, t.adWbc, t.dpWbc, model);
+            double moreWbc = OncologyAnalyzer.CfDnaExceedsWbcProbability(t.adCf, t.dpCf, t.adWbc + 1, t.dpWbc, model);
+            return (p is >= 0 and <= 1 && moreCfDna >= p - 1e-9 && moreWbc <= p + 1e-9)
+                .Label($"{t}: p={p:R}, +cfDNA={moreCfDna:R}, +WBC={moreWbc:R}");
         });
     }
 

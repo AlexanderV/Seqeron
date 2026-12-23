@@ -202,3 +202,17 @@ Oracle runs (scratch harness `GffParser.TryParseGff3Line` over stdin, random lin
 - **gffutils 0.14 on the lines accepted by both (92):** coordinates, strand and per-tag value lists equal for all, except gffutils' own placeholder artefact for `.`/empty column 9 (`{'.': []}`); 0 other differences.
 - `GenomeAnnotator_GFF3_Tests` (94 cases, independent spec oracle, 528/528 features, `ANNOT-GFF-001-Evidence.md`) pass unchanged against the IO-backed adapter.
 - Writer output (awkward seqid, `; = & ,` and TAB in values, multi-value tag) is accepted by `gt gff3validator`.
+
+---
+
+## B20 addendum: GTF 2.2 / GFF2, detection, merge, gene models (2026-12-23)
+
+Sources opened: GTF2.2 specification (http://mblab.wustl.edu/GTF22.html); UCSC FAQ format3/format4; GMOD GFF2 page (http://gmod.org/wiki/GFF2); GFF3 v1.26 (gff3.md: canonical gene, `##FASTA`, `##sequence-region`, circular genomes); BioPerl `Bio::Tools::GFF::_from_gff2_string`.
+
+Reference runs:
+- BioPerl `Bio::Tools::GFF` (gff_version 2): 600 random column-9 strings (quoted `;`/`#`, repeated tags, multi-values, trailing comments): 0 differences; GFF2 write/read round trip of the same records equal.
+- gffread 0.12.7: GTF with end < start, strand `x`/`?`, frame 5 or a non-numeric score is rejected; `gffread -T` of the written GTF equals that of the source (1948 lines). gffread accepts start 0; the parser follows GTF2.2 ("numbering starts at 1").
+- gffutils 0.14: GTF gene/transcript inference, 200 genes, 605 gene/transcript extents, 0 differences; GFF3 spec canonical gene: 3 mRNA, 5 exons, 11 CDS-per-parent rows, equal.
+- bedtools 2.31.1 `merge` (default, `-d 7`, `-d -5`, `-s`): 3000 random features, identical intervals; `getfasta -s` on `acgTNRacgt` [0,6) `-` gives `YNAcgt`.
+
+Note: the "< 8 fields" and GTF example sections above are superseded where they disagree with this addendum.

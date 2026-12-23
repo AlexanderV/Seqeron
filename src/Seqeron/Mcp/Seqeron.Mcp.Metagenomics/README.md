@@ -32,7 +32,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `differential_abundance` | Welch's t-test for differential taxon abundance between two condition groups. |
 | `find_genome_specific_genes` | For each genome, list the cluster ids that occur only in that genome (singleton accessory clusters). |
 | `find_resistance_genes` | Search nucleotide genes for antibiotic-resistance markers via motif containment against a resistance database; |
-| `fit_heaps_law` | Fit Heaps' law n(N) = Intercept · N^(-Alpha) to the permuted new-gene-discovery curve (Tettelin 2008; |
+| `fit_heaps_law` | Fit Heaps' law n(N) = Intercept · N^(-Alpha) to the order-averaged new-gene-discovery curve (Tettelin 2008; |
 | `functional_diversity` | Compute functional richness, Shannon functional diversity, and per-pathway hit counts from a set of functional annotations. |
 | `gene_presence_absence_matrix` | Build a per-genome gene presence/absence matrix against a list of gene clusters. |
 | `predict_functions` | Predict functional annotations for proteins by motif containment against a function database, returning function/pathway/KO and inferred… |

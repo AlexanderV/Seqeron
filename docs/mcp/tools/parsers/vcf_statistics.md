@@ -18,7 +18,7 @@ Calculates comprehensive statistics for VCF variant data including counts by var
 
 ## Core Documentation Reference
 
-- Source: [VcfParser.cs#L633](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L633)
+- Source: [VcfParser.cs#L759](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L759)
 
 ## Input Schema
 
@@ -31,12 +31,15 @@ Calculates comprehensive statistics for VCF variant data including counts by var
 | Field | Type | Description |
 |-------|------|-------------|
 | `totalVariants` | integer | Total number of variants |
-| `snpCount` | integer | Number of SNPs |
-| `indelCount` | integer | Number of insertions + deletions |
-| `complexCount` | integer | Number of complex variants |
+| `snpCount` | integer | Records with at least one SNP allele |
+| `indelCount` | integer | Records with at least one insertion or deletion allele |
+| `complexCount` | integer | Records with at least one complex allele |
 | `passingCount` | integer | Number of variants with PASS filter |
 | `chromosomeCounts` | object | Variant counts per chromosome |
 | `meanQuality` | number? | Average quality score |
+
+As in `bcftools stats`, a multiallelic record counts once under every type among its ALT alleles, so the
+type counts may sum to more than `totalVariants`. Records without ALT (`.`) are not SNPs.
 
 ## Examples
 

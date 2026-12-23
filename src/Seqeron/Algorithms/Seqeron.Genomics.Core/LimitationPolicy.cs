@@ -196,15 +196,15 @@ public static class LimitationCatalog
                 Category: LimitationCategory.DataBlocked,
                 MinimumMode: LimitationMode.Permissive,
                 Branch: "SF1-vs-SF2 separation (dimeric alpha-satellite)",
-                Summary: "The array is dimeric (A->B) but SF1 (J1.J2) and SF2 (D1.D2) cannot be separated from the " +
-                         "bundled CC0 reference — the result is Sf1OrSf2Dimeric, not a single SF.",
-                RelatedTo: "SF1 and SF2 share the identical A->B dimeric box pattern; resolving them needs an " +
-                           "SF-resolved consensus-monomer library that is not CC0/redistributable " +
-                           "(HumAS-HMMER / logsdon-lab).",
-                Workaround: "Pass an SF-resolved consensus-monomer reference to " +
-                            "AssignSuprachromosomalFamily(sequence, reference) to obtain SF1 vs SF2; or classify with " +
-                            "HumAS-HMMER / the T2T-CHM13 cenSat AS-HOR-SF annotation. The dimeric call itself, the HOR " +
-                            "period, and the box pattern are exact and available under Permissive.",
+                Summary: "The array is dimeric (A->B) but the reference monomers passed by the caller carry only an A/B box " +
+                         "type and no family, so SF1 (J1.J2) and SF2 (D1.D2) cannot be separated: the result is " +
+                         "Sf1OrSf2Dimeric, not a single SF.",
+                RelatedTo: "SF1 and SF2 share the identical A->B dimeric box pattern; they differ in the monomer " +
+                           "sequences.",
+                Workaround: "Call AssignSuprachromosomalFamily(sequence) without a reference: the bundled " +
+                            "family-resolved monomers separate SF1 from SF2. Or set Family on the monomers of your own " +
+                            "reference. The dimeric call itself, the HOR period and the box pattern are available " +
+                            "under Permissive.",
                 ReportPath: "docs/Validation/reports/CHROM-CENT-001.md"),
 
             new LimitationInfo(

@@ -1765,4 +1765,733 @@ public static partial class OncologyAnalyzer
 
     #endregion
 
+    #region Clonal hematopoiesis: published panels, WHO driver criteria, cfDNA–WBC origin (ONCO-CHIP-001)
+
+    /// <summary>
+    /// The 15 canonical clonal-hematopoiesis genes of Razavi et al. (2019), <i>Nat Med</i> 25:1928–1937 (<c>chip_genes</c> in the
+    /// paper's code, ndbrown6/MSK-GRAIL-TECHVAL, <c>R/0_exec_config.R</c>).
+    /// </summary>
+    public static readonly IReadOnlyCollection<string> RazaviChipGenes = new[]
+    {
+        "DNMT3A", "TET2", "ASXL1", "PPM1D", "TP53", "JAK2", "RUNX1", "SF3B1", "SRSF2", "IDH1", "IDH2", "U2AF1", "CBL",
+        "ATM", "CHEK2",
+    };
+
+    /// <summary>Protein-level class of a mutation, as distinguished by the WHO CH driver criteria.</summary>
+    public enum ChipMutationClass
+    {
+        /// <summary>Frameshift insertion or deletion.</summary>
+        Frameshift,
+
+        /// <summary>Premature stop codon.</summary>
+        Nonsense,
+
+        /// <summary>Splice-site mutation.</summary>
+        SpliceSite,
+
+        /// <summary>Single amino-acid substitution.</summary>
+        Missense,
+
+        /// <summary>In-frame deletion.</summary>
+        InFrameDeletion,
+
+        /// <summary>In-frame insertion or duplication.</summary>
+        InFrameInsertion,
+
+        /// <summary>In-frame deletion–insertion.</summary>
+        InFrameDelins,
+
+        /// <summary>Any other change (synonymous, UTR, intronic, …); never a WHO CH driver.</summary>
+        Other,
+    }
+
+    /// <summary>The protein-level description of a mutation on the WHO reference transcript of its gene.</summary>
+    /// <param name="Class">Mutation class.</param>
+    /// <param name="FirstResidue">First affected residue (1-based), or <c>null</c> when unknown.</param>
+    /// <param name="LastResidue">Last affected residue; <c>null</c> = <paramref name="FirstResidue"/>. For an insertion, the two flanking residues.</param>
+    /// <param name="ReferenceResidue">One-letter reference residue of a substitution, or <c>null</c>.</param>
+    /// <param name="AlternateResidues">One-letter substituted or inserted residue(s), or <c>null</c>.</param>
+    /// <param name="Exon">Exon number, or <c>null</c> when unknown.</param>
+    public readonly record struct ChipMutation(
+        ChipMutationClass Class,
+        int? FirstResidue = null,
+        int? LastResidue = null,
+        string? ReferenceResidue = null,
+        string? AlternateResidues = null,
+        int? Exon = null);
+
+    /// <summary>Outcome of the WHO CH driver-mutation criteria.</summary>
+    public enum ChipDriverStatus
+    {
+        /// <summary>The mutation does not meet the criteria, or the gene is not in the table.</summary>
+        NotDriver,
+
+        /// <summary>The mutation meets the criteria.</summary>
+        Driver,
+
+        /// <summary>
+        /// Not decidable: the residue or exon that the criterion needs was not supplied, or the table itself gives no
+        /// coordinates (ZBTB33: "Missense involving functional domains").
+        /// </summary>
+        Undetermined,
+    }
+
+    // One row of WHO Table S1. Residue and exon intervals are closed. Truncating = frameshift / nonsense / splice-site.
+    private sealed record WhoDriverRule(string Gene)
+    {
+        public bool Truncating { get; init; }
+        public bool FrameshiftOnly { get; init; }
+        public (int First, int Last)? TruncatingExons { get; init; }
+        public (int First, int Last)? TruncatingResidues { get; init; }
+        public (int First, int Last)[] Missense { get; init; } = [];
+        public (int First, int Last)? MissenseExons { get; init; }
+        public bool MissenseUnspecified { get; init; }
+        public string[] Substitutions { get; init; } = [];
+        public (int First, int Last)? InFrameWithin { get; init; }
+        public (int First, int Last)? DeletionWithin { get; init; }
+        public (int First, int Last)[] ExactDeletions { get; init; } = [];
+        public int? InsertionAt { get; init; }
+        public (int First, int Last, string Inserted)? ExactDelins { get; init; }
+    }
+
+    private static readonly IReadOnlyDictionary<string, WhoDriverRule> WhoDriverRules = new WhoDriverRule[]
+    {
+        new("DNMT3A") { Truncating = true, Missense = [(292, 350), (482, 614), (634, 912)] },
+        new("TET2") { Truncating = true, Missense = [(1104, 1481), (1843, 2002)] },
+        new("ASXL1") { Truncating = true, TruncatingExons = (11, 12) },
+        new("JAK2") { Substitutions = ["V617F"], Missense = [(536, 547)], InFrameWithin = (536, 547) },
+        new("TP53") { Truncating = true, Missense = [(72, 72), (95, 288), (337, 337)] },
+        new("SF3B1") { Missense = [(529, 1201)] },
+        new("PPM1D") { Truncating = true, TruncatingExons = (5, 6) },
+        new("SRSF2") { Missense = [(95, 95)], DeletionWithin = (95, 95) },
+        new("ZBTB33") { MissenseUnspecified = true },
+        new("IDH1") { Missense = [(132, 132)] },
+        new("IDH2") { Missense = [(140, 140), (172, 172)] },
+        new("U2AF1") { Missense = [(34, 34), (156, 156), (157, 157)] },
+        new("KRAS") { Missense = [(12, 12), (13, 13), (61, 61), (146, 146)] },
+        new("NRAS") { Missense = [(12, 12), (13, 13), (61, 61)] },
+        new("CTCF") { Truncating = true, Substitutions = ["R377C", "R377H", "P378A", "P378L"] },
+        new("CBL") { Missense = [(345, 434)] },
+        new("GNB1") { Missense = [(57, 57), (53, 53), (81, 81)] },
+        new("BRCC3") { Truncating = true },
+        new("PTPN11") { Missense = [(58, 76), (491, 510)] },
+        new("GNAS") { Missense = [(201, 201)] },
+        new("BCOR") { Truncating = true },
+        new("BCORL1") { Truncating = true },
+        new("BRAF") { Missense = [(590, 615), (469, 469)] },
+        new("CALR") { Truncating = true, FrameshiftOnly = true, TruncatingExons = (9, 9) },
+        new("CEBPA") { Truncating = true },
+        new("CREBBP") { Truncating = true },
+        new("CSF1R") { Missense = [(301, 301), (969, 969)] },
+        new("CSF3R") { Truncating = true, TruncatingResidues = (741, 791), Substitutions = ["T615A", "T618I"] },
+        new("CUX1") { Truncating = true },
+        new("ETV6") { Truncating = true },
+        new("EZH2") { Truncating = true, Missense = [(617, 732)] },
+        new("GATA2")
+        {
+            Truncating = true,
+            Substitutions =
+            [
+                "R293Q", "N317H", "A318T", "A318V", "A318G", "G320D", "L321P", "L321F", "L321V", "Q328P", "R330Q", "R361L",
+                "L359V", "A372T", "R384G", "R384K",
+            ],
+        },
+        new("JAK3") { Substitutions = ["M511T", "M511I", "A572V", "A572T", "A573V", "R657Q", "V715I", "V715A"] },
+        new("KDM6A") { Truncating = true },
+        new("KIT")
+        {
+            InsertionAt = 503,
+            ExactDeletions = [(560, 560), (579, 579), (551, 559)],
+            Substitutions =
+            [
+                "V559A", "V559D", "V559G", "V559I", "V560D", "V560A", "V560G", "V560E", "E561K", "P627L", "P627T", "R634W",
+                "K642E", "K642Q", "V654A", "V654E", "H697Y", "H697D", "E761D", "K807R", "D816H", "D816Y", "D816F", "D816I",
+                "D816V",
+            ],
+        },
+        new("KMT2A") { Truncating = true },
+        new("MPL")
+        {
+            ExactDeletions = [(513, 513)],
+            ExactDelins = (515, 518, "KT"),
+            Substitutions =
+            [
+                "S505G", "S505N", "S505C", "L510P", "W515A", "W515R", "W515K", "W515S", "W515L", "A519T", "A519V", "Y591D",
+            ],
+        },
+        new("MYD88") { Substitutions = ["L265P"] },
+        new("NOTCH1") { Truncating = true, TruncatingExons = (26, 34), MissenseExons = (26, 34) },
+        new("PHF6") { Truncating = true },
+        new("PIGA") { Truncating = true },
+        new("PRPF40B") { Truncating = true },
+        new("PTEN") { Truncating = true },
+        new("RAD21") { Truncating = true },
+        new("RUNX1")
+        {
+            Truncating = true,
+            Substitutions =
+            [
+                "S73F", "H78Q", "H78L", "R80C", "R80P", "R80H", "L85Q", "P86L", "P86H", "S114L", "D133Y", "L134P", "R135G",
+                "R135K", "R135S", "R139Q", "R142S", "A165V", "R174Q", "R177L", "R177Q", "A224T", "D171G", "D171V", "D171N",
+                "R205W", "R223C",
+            ],
+        },
+        new("SETBP1") { Substitutions = ["D868N", "D868T", "S869N", "G870S", "I871T", "D880N", "D880Q"] },
+        new("SF1") { Truncating = true },
+        new("SF3A1") { Truncating = true },
+        new("SMC1A") { Missense = [(96, 96), (586, 586)] },
+        new("SMC3") { Truncating = true },
+        new("STAG2") { Truncating = true },
+        new("STAT3") { Missense = [(580, 670)] },
+        new("U2AF2") { Missense = [(149, 231), (259, 337), (381, 462)] },
+        new("WT1") { Truncating = true },
+        new("ZRSR2") { Truncating = true },
+    }.ToDictionary(rule => rule.Gene, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Genes with clonal-haematopoiesis driver mutations in the WHO classification, 5th edition: Khoury et al. (2022),
+    /// <i>Leukemia</i> 36:1703–1719, Supplemental Table S1 ("Examples of clonal haematopoiesis driver mutations").
+    /// </summary>
+    public static readonly IReadOnlyCollection<string> WhoChipGenes = WhoDriverRules.Values.Select(rule => rule.Gene).ToArray();
+
+    /// <summary>
+    /// Applies the "Criteria for classification as a CH driver mutation" of the WHO classification, 5th edition
+    /// (Khoury et al. 2022, <i>Leukemia</i> 36:1703–1719, Supplemental Table S1) to one mutation. Residue and exon numbers refer
+    /// to the reference transcript listed in that table (e.g. DNMT3A NM_022552, TP53 NM_001126112).
+    /// </summary>
+    /// <param name="gene">HGNC gene symbol (case-insensitive); null/empty ⇒ <see cref="ChipDriverStatus.NotDriver"/>.</param>
+    /// <param name="mutation">Protein-level description of the mutation.</param>
+    /// <returns>Whether the mutation is a WHO CH driver, or <see cref="ChipDriverStatus.Undetermined"/> when a needed coordinate is missing.</returns>
+    public static ChipDriverStatus ClassifyWhoChipDriver(string? gene, ChipMutation mutation)
+    {
+        if (string.IsNullOrEmpty(gene) || !WhoDriverRules.TryGetValue(gene, out WhoDriverRule? rule))
+        {
+            return ChipDriverStatus.NotDriver;
+        }
+
+        int? first = mutation.FirstResidue;
+        int? last = mutation.LastResidue ?? first;
+        switch (mutation.Class)
+        {
+            case ChipMutationClass.Frameshift or ChipMutationClass.Nonsense or ChipMutationClass.SpliceSite:
+                return ClassifyWhoTruncation(rule, mutation);
+
+            case ChipMutationClass.Missense:
+                return ClassifyWhoMissense(rule, mutation);
+
+            case ChipMutationClass.InFrameDeletion:
+                return AnyOf(
+                    Overlaps(first, last, rule.InFrameWithin),
+                    Overlaps(first, last, rule.DeletionWithin),
+                    ClassifyExactDeletion(rule, first, last));
+
+            case ChipMutationClass.InFrameInsertion:
+                return AnyOf(
+                    Overlaps(first, last, rule.InFrameWithin),
+                    rule.InsertionAt is { } site ? Overlaps(first, last, (site, site)) : ChipDriverStatus.NotDriver);
+
+            case ChipMutationClass.InFrameDelins:
+                return AnyOf(Overlaps(first, last, rule.InFrameWithin), ClassifyExactDelins(rule, mutation, first, last));
+
+            default:
+                return ChipDriverStatus.NotDriver;
+        }
+    }
+
+    private static ChipDriverStatus ClassifyWhoTruncation(WhoDriverRule rule, ChipMutation mutation)
+    {
+        if (!rule.Truncating || (rule.FrameshiftOnly && mutation.Class != ChipMutationClass.Frameshift))
+        {
+            return ChipDriverStatus.NotDriver;
+        }
+
+        if (rule.TruncatingExons is { } exons)
+        {
+            return Within(mutation.Exon, exons);
+        }
+
+        return rule.TruncatingResidues is { } residues ? Within(mutation.FirstResidue, residues) : ChipDriverStatus.Driver;
+    }
+
+    private static ChipDriverStatus ClassifyExactDeletion(WhoDriverRule rule, int? first, int? last)
+    {
+        if (rule.ExactDeletions.Length == 0)
+        {
+            return ChipDriverStatus.NotDriver;
+        }
+
+        return first is { } f && last is { } l ? Decide(rule.ExactDeletions.Contains((f, l))) : ChipDriverStatus.Undetermined;
+    }
+
+    private static ChipDriverStatus ClassifyWhoMissense(WhoDriverRule rule, ChipMutation mutation)
+    {
+        ChipDriverStatus byResidue = ChipDriverStatus.NotDriver;
+        foreach ((int First, int Last) interval in rule.Missense)
+        {
+            byResidue = AnyOf(byResidue, Within(mutation.FirstResidue, interval));
+        }
+
+        ChipDriverStatus bySubstitution = ChipDriverStatus.NotDriver;
+        if (rule.Substitutions.Length > 0)
+        {
+            bySubstitution = mutation is { FirstResidue: { } position, ReferenceResidue: { } from, AlternateResidues: { } to }
+                ? Decide(rule.Substitutions.Contains(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{from}{position}{to}"), StringComparer.OrdinalIgnoreCase))
+                : ChipDriverStatus.Undetermined;
+        }
+
+        return AnyOf(
+            byResidue,
+            bySubstitution,
+            rule.MissenseExons is { } exons ? Within(mutation.Exon, exons) : ChipDriverStatus.NotDriver,
+            rule.MissenseUnspecified ? ChipDriverStatus.Undetermined : ChipDriverStatus.NotDriver);
+    }
+
+    private static ChipDriverStatus ClassifyExactDelins(WhoDriverRule rule, ChipMutation mutation, int? first, int? last)
+    {
+        if (rule.ExactDelins is not { } delins)
+        {
+            return ChipDriverStatus.NotDriver;
+        }
+
+        if (first is null || mutation.AlternateResidues is null)
+        {
+            return ChipDriverStatus.Undetermined;
+        }
+
+        return Decide(first == delins.First && last == delins.Last
+            && string.Equals(mutation.AlternateResidues, delins.Inserted, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static ChipDriverStatus Decide(bool met) => met ? ChipDriverStatus.Driver : ChipDriverStatus.NotDriver;
+
+    private static ChipDriverStatus Within(int? value, (int First, int Last) interval) =>
+        value is { } v ? Decide(v >= interval.First && v <= interval.Last) : ChipDriverStatus.Undetermined;
+
+    private static ChipDriverStatus Overlaps(int? first, int? last, (int First, int Last)? interval)
+    {
+        if (interval is not { } i)
+        {
+            return ChipDriverStatus.NotDriver;
+        }
+
+        return first is { } f && last is { } l ? Decide(f <= i.Last && l >= i.First) : ChipDriverStatus.Undetermined;
+    }
+
+    // Logical OR of criteria: one met criterion is enough; an undecidable one prevents a definite "no".
+    private static ChipDriverStatus AnyOf(params ReadOnlySpan<ChipDriverStatus> statuses)
+    {
+        if (statuses.Contains(ChipDriverStatus.Driver))
+        {
+            return ChipDriverStatus.Driver;
+        }
+
+        return statuses.Contains(ChipDriverStatus.Undetermined) ? ChipDriverStatus.Undetermined : ChipDriverStatus.NotDriver;
+    }
+
+    /// <summary>
+    /// Selects the variants of a blood sample that meet the CHIP definition of the WHO classification, 5th edition (Khoury et al.
+    /// 2022): a mutation that fulfils the CH driver criteria (<see cref="ClassifyWhoChipDriver"/>) at VAF ≥ 2%, or ≥ 4% for an
+    /// X-linked gene in a male. The remaining, clinical part of the definition (no diagnosed haematologic disorder, no
+    /// unexplained cytopenia) is a property of the patient, not of the variant.
+    /// </summary>
+    /// <param name="variants">Blood variants with their protein-level description (non-null).</param>
+    /// <param name="isMale">Whether the patient is male (selects the X-linked threshold).</param>
+    /// <returns>The variants that meet the definition, in input order; undetermined mutations are not included.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="variants"/> is null.</exception>
+    public static IReadOnlyList<ChipVariant> IdentifyWhoChipDrivers(
+        IEnumerable<(ChipVariant Variant, ChipMutation Mutation)> variants, bool isMale)
+    {
+        ArgumentNullException.ThrowIfNull(variants);
+        return variants
+            .Where(v => MeetsChipVaf(v.Variant, ChipVafThreshold, isMale)
+                && ClassifyWhoChipDriver(v.Variant.Gene, v.Mutation) == ChipDriverStatus.Driver)
+            .Select(v => v.Variant)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Parameters of the cfDNA–WBC origin call (<see cref="CallCfDnaVariantOrigin"/>): the joint model of GRAIL's assay
+    /// (US 11,961,589 B2, section VI) and the label rules of Razavi et al. (2019) (<c>label_bio_source</c>).
+    /// </summary>
+    public sealed record CfDnaOriginModel
+    {
+        /// <summary>
+        /// Breast and prostate cancer: k rises from 1.9 at WBC AF 0 to 3 at 1/3 (US 11,961,589 B2 Fig. 13, curve 1310, read from
+        /// the drawing), posterior threshold 0.79 (Razavi et al. 2019 code, <c>gdna_params</c>).
+        /// </summary>
+        public static CfDnaOriginModel BreastProstate { get; } = new() { MinPosterior = 0.79 };
+
+        /// <summary>Lung cancer: k rises from 1.7 (Fig. 13, curve 1320) to 3, posterior threshold 0.82 (<c>gdna_params</c>).</summary>
+        public static CfDnaOriginModel Lung { get; } = new() { FoldAtZero = 1.7, MinPosterior = 0.82 };
+
+        /// <summary>k at a WBC allele frequency of 0 (default 1.9, the stricter of the two published curves); ≥ 0.</summary>
+        public double FoldAtZero { get; init; } = 1.9;
+
+        /// <summary>k at and above <see cref="FoldHinge"/> (3); ≥ 0.</summary>
+        public double MaxFold { get; init; } = 3.0;
+
+        /// <summary>WBC allele frequency from which k is constant (1/3); in (0, 1].</summary>
+        public double FoldHinge { get; init; } = 1.0 / 3.0;
+
+        /// <summary>
+        /// Posterior P(AF<sub>cfDNA</sub> ≥ k·AF<sub>WBC</sub>) below which a variant is not separable from the WBC (default 0.8,
+        /// the paper's fixed threshold); in [0, 1].
+        /// </summary>
+        public double MinPosterior { get; init; } = 0.8;
+
+        /// <summary>Mean plasma error rate per read, m in noise ~ NB(mean m·depth, size r); assay-specific, default 0 (no noise); ≥ 0.</summary>
+        public double CfDnaNoiseRate { get; init; }
+
+        /// <summary>Plasma noise dispersion r (NB size); &gt; 0, default ∞ (Poisson noise).</summary>
+        public double CfDnaNoiseDispersion { get; init; } = double.PositiveInfinity;
+
+        /// <summary>Mean WBC error rate per read; assay-specific, default 0 (no noise); ≥ 0.</summary>
+        public double WbcNoiseRate { get; init; }
+
+        /// <summary>WBC noise dispersion r (NB size); &gt; 0, default ∞ (Poisson noise).</summary>
+        public double WbcNoiseDispersion { get; init; } = double.PositiveInfinity;
+
+        /// <summary>Minimum plasma depth (200); lower depths are labelled <see cref="CfDnaOrigin.LowDepth"/>.</summary>
+        public int MinCfDnaDepth { get; init; } = 200;
+
+        /// <summary>WBC allele frequency AD/(depth + 0.5) above which a variant is germline (0.15, <c>germline_alpha</c>).</summary>
+        public double GermlineWbcFrequency { get; init; } = 0.15;
+
+        /// <summary>WBC evidence score AD/√(AD + 2) that must be exceeded for the ratio rule (2).</summary>
+        public double WbcScoreThreshold { get; init; } = 2.0;
+
+        /// <summary>Smoothed cfDNA/WBC frequency ratio below which a variant with WBC evidence is WBC-matched (4).</summary>
+        public double MaxWbcMatchedRatio { get; init; } = 4.0;
+
+        /// <summary>The multiplier k for an observed WBC allele frequency: linear up to <see cref="FoldHinge"/>, then constant.</summary>
+        /// <param name="wbcAlleleFrequency">Observed WBC allele frequency in [0, 1].</param>
+        public double FoldFor(double wbcAlleleFrequency) =>
+            wbcAlleleFrequency >= FoldHinge
+                ? MaxFold
+                : FoldAtZero + ((MaxFold - FoldAtZero) * wbcAlleleFrequency / FoldHinge);
+
+        internal void Validate(string parameterName)
+        {
+            bool valid = FoldAtZero >= 0 && MaxFold >= 0 && double.IsFinite(FoldAtZero) && double.IsFinite(MaxFold)
+                && FoldHinge > 0 && FoldHinge <= 1
+                && MinPosterior >= 0 && MinPosterior <= 1
+                && CfDnaNoiseRate >= 0 && double.IsFinite(CfDnaNoiseRate) && CfDnaNoiseDispersion > 0
+                && WbcNoiseRate >= 0 && double.IsFinite(WbcNoiseRate) && WbcNoiseDispersion > 0
+                && MinCfDnaDepth >= 0
+                && !double.IsNaN(GermlineWbcFrequency) && !double.IsNaN(WbcScoreThreshold) && !double.IsNaN(MaxWbcMatchedRatio);
+            if (!valid)
+            {
+                throw new ArgumentException("The cfDNA origin model has a parameter outside its range.", parameterName);
+            }
+        }
+    }
+
+    /// <summary>Error-corrected read counts of one variant in plasma cfDNA and in the matched white blood cells.</summary>
+    /// <param name="Chromosome">Contig / chromosome identifier of the locus.</param>
+    /// <param name="Position">1-based reference position.</param>
+    /// <param name="ReferenceAllele">Reference allele.</param>
+    /// <param name="AlternateAllele">Alternate allele.</param>
+    /// <param name="Gene">Gene symbol (reported only; the origin call does not use it).</param>
+    /// <param name="CfDnaAltReads">Alternate reads in cfDNA; in [0, <paramref name="CfDnaDepth"/>].</param>
+    /// <param name="CfDnaDepth">cfDNA depth.</param>
+    /// <param name="WbcAltReads">Alternate reads in the WBC sample; in [0, <paramref name="WbcDepth"/>].</param>
+    /// <param name="WbcDepth">WBC depth; 0 = locus not covered.</param>
+    public readonly record struct CfDnaWbcCounts(
+        string Chromosome,
+        int Position,
+        string ReferenceAllele,
+        string AlternateAllele,
+        string Gene,
+        int CfDnaAltReads,
+        int CfDnaDepth,
+        int WbcAltReads,
+        int WbcDepth);
+
+    /// <summary>Origin of a plasma cfDNA variant (Razavi et al. 2019, "Source of origin of plasma variants").</summary>
+    public enum CfDnaOrigin
+    {
+        /// <summary>Plasma depth too low (<c>low_depth</c>, labelled noise).</summary>
+        LowDepth,
+
+        /// <summary>WBC allele frequency in the germline range (<c>germline</c> / <c>germlineish</c>).</summary>
+        Germline,
+
+        /// <summary>Not separable from the WBC and seen there (<c>blood</c>): WBC-matched, i.e. clonal hematopoiesis.</summary>
+        WbcMatchedJoint,
+
+        /// <summary>Passes the joint model but has WBC evidence and a low cfDNA/WBC ratio (<c>bloodier</c>): WBC-matched.</summary>
+        WbcMatchedRatio,
+
+        /// <summary>
+        /// Not separable from the WBC although no WBC read carries it (<c>bloodish</c>): the WBC depth does not suffice to exclude it.
+        /// </summary>
+        Ambiguous,
+
+        /// <summary>Not explained by the WBC (<c>somatic</c>): candidate tumour variant.</summary>
+        Somatic,
+    }
+
+    /// <summary>The origin call of one plasma variant with its evidence.</summary>
+    /// <param name="Counts">The read counts.</param>
+    /// <param name="Origin">The called origin.</param>
+    /// <param name="Posterior">P(AF<sub>cfDNA</sub> ≥ k·AF<sub>WBC</sub> | counts).</param>
+    /// <param name="SmoothedRatio">(AD<sub>cf</sub> + 2)(D<sub>wbc</sub> + 4) / ((AD<sub>wbc</sub> + 2)(D<sub>cf</sub> + 4)).</param>
+    /// <param name="WbcScore">AD<sub>wbc</sub>/√(AD<sub>wbc</sub> + 2).</param>
+    public readonly record struct CfDnaOriginCall(
+        CfDnaWbcCounts Counts,
+        CfDnaOrigin Origin,
+        double Posterior,
+        double SmoothedRatio,
+        double WbcScore)
+    {
+        /// <summary>Whether the variant is attributed to white blood cells (either WBC-matched label).</summary>
+        public bool IsWbcMatched => Origin is CfDnaOrigin.WbcMatchedJoint or CfDnaOrigin.WbcMatchedRatio;
+    }
+
+    /// <summary>
+    /// Calls the origin of plasma cfDNA variants from the matched white-blood-cell sample with the procedure of Razavi et al.
+    /// (2019), <i>Nat Med</i> 25:1928–1937. In order (<c>label_bio_source</c>, ndbrown6/MSK-GRAIL-TECHVAL):
+    /// <list type="number">
+    /// <item>plasma depth &lt; 200 ⇒ <see cref="CfDnaOrigin.LowDepth"/>;</item>
+    /// <item>WBC AD/(depth + 0.5) &gt; 0.15 ⇒ <see cref="CfDnaOrigin.Germline"/>;</item>
+    /// <item>posterior (<see cref="CfDnaExceedsWbcProbability"/>) &lt; threshold ⇒ <see cref="CfDnaOrigin.WbcMatchedJoint"/> if any WBC read
+    /// carries the variant, else <see cref="CfDnaOrigin.Ambiguous"/>;</item>
+    /// <item>WBC score &gt; 2 and smoothed ratio &lt; 4 ⇒ <see cref="CfDnaOrigin.WbcMatchedRatio"/>;</item>
+    /// <item>otherwise ⇒ <see cref="CfDnaOrigin.Somatic"/>.</item>
+    /// </list>
+    /// The gene is not used. The labels of <c>label_bio_source</c> that need data other than the counts of one variant are
+    /// upstream filters: base-quality score &lt; 60, read-edge artefacts, recurrence in &gt; 5% of a cohort, synonymous effect.
+    /// </summary>
+    /// <param name="variants">Read counts per variant (non-null).</param>
+    /// <param name="model">Model parameters; <c>null</c> = the defaults of <see cref="CfDnaOriginModel"/>.</param>
+    /// <returns>One call per variant, in input order.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="variants"/> is null.</exception>
+    /// <exception cref="ArgumentException">A count is negative or exceeds its depth, or a model parameter is out of range.</exception>
+    public static IReadOnlyList<CfDnaOriginCall> CallCfDnaVariantOrigin(
+        IEnumerable<CfDnaWbcCounts> variants, CfDnaOriginModel? model = null)
+    {
+        ArgumentNullException.ThrowIfNull(variants);
+        model ??= new CfDnaOriginModel();
+        model.Validate(nameof(model));
+
+        var calls = new List<CfDnaOriginCall>();
+        foreach (CfDnaWbcCounts c in variants)
+        {
+            ValidateReadCounts(c.CfDnaAltReads, c.CfDnaDepth, nameof(variants));
+            ValidateReadCounts(c.WbcAltReads, c.WbcDepth, nameof(variants));
+
+            double posterior = CfDnaExceedsWbcProbabilityCore(c.CfDnaAltReads, c.CfDnaDepth, c.WbcAltReads, c.WbcDepth, model);
+            double ratio = (c.CfDnaAltReads + 2.0) * (c.WbcDepth + 4.0) / ((c.WbcAltReads + 2.0) * (c.CfDnaDepth + 4.0));
+            double score = c.WbcAltReads / Math.Sqrt(c.WbcAltReads + 2.0);
+
+            CfDnaOrigin origin;
+            if (c.CfDnaDepth < model.MinCfDnaDepth)
+            {
+                origin = CfDnaOrigin.LowDepth;
+            }
+            else if (c.WbcAltReads / (c.WbcDepth + 0.5) > model.GermlineWbcFrequency)
+            {
+                origin = CfDnaOrigin.Germline;
+            }
+            else if (posterior < model.MinPosterior)
+            {
+                origin = c.WbcAltReads > 0 ? CfDnaOrigin.WbcMatchedJoint : CfDnaOrigin.Ambiguous;
+            }
+            else if (score > model.WbcScoreThreshold && ratio < model.MaxWbcMatchedRatio)
+            {
+                origin = CfDnaOrigin.WbcMatchedRatio;
+            }
+            else
+            {
+                origin = CfDnaOrigin.Somatic;
+            }
+
+            calls.Add(new CfDnaOriginCall(c, origin, posterior, ratio, score));
+        }
+
+        return calls;
+    }
+
+    /// <summary>
+    /// Posterior probability P(AF<sub>cfDNA</sub> ≥ k·AF<sub>WBC</sub> | counts) that the true plasma allele frequency exceeds k times
+    /// the true WBC allele frequency: the joint cfDNA–WBC model of GRAIL's assay (US 11,961,589 B2, section VI; the
+    /// <c>PGTKXGDNA</c> score of Razavi et al. 2019). In each sample the alternate reads are Poisson(depth·AF) signal plus
+    /// NB(mean m·depth, size r) noise, the priors on AF are independent and uniform on [0, 1], so the posterior density is
+    /// f(AF) ∝ Σ<sub>i ≤ AD</sub> Poisson(i; AF·depth)·NB(AD − i; m·depth, r) and
+    /// P = ∫ f<sub>WBC</sub>(y)·(1 − F<sub>cfDNA</sub>(k·y)) dy with k = <see cref="CfDnaOriginModel.FoldFor"/>(observed WBC AF).
+    /// F<sub>cfDNA</sub> is exact (regularised incomplete gamma functions); the integral uses Gauss–Legendre panels.
+    /// </summary>
+    /// <param name="cfDnaAltReads">Alternate reads in cfDNA.</param>
+    /// <param name="cfDnaDepth">cfDNA depth.</param>
+    /// <param name="wbcAltReads">Alternate reads in the WBC sample.</param>
+    /// <param name="wbcDepth">WBC depth; 0 leaves the uniform prior.</param>
+    /// <param name="model">Model parameters; <c>null</c> = the defaults of <see cref="CfDnaOriginModel"/>.</param>
+    /// <returns>The posterior probability in [0, 1].</returns>
+    /// <exception cref="ArgumentException">A count is negative or exceeds its depth, or a model parameter is out of range.</exception>
+    public static double CfDnaExceedsWbcProbability(
+        int cfDnaAltReads, int cfDnaDepth, int wbcAltReads, int wbcDepth, CfDnaOriginModel? model = null)
+    {
+        ValidateReadCounts(cfDnaAltReads, cfDnaDepth, nameof(cfDnaAltReads));
+        ValidateReadCounts(wbcAltReads, wbcDepth, nameof(wbcAltReads));
+        model ??= new CfDnaOriginModel();
+        model.Validate(nameof(model));
+        return CfDnaExceedsWbcProbabilityCore(cfDnaAltReads, cfDnaDepth, wbcAltReads, wbcDepth, model);
+    }
+
+    private static void ValidateReadCounts(int altReads, int depth, string parameterName)
+    {
+        if (altReads < 0 || altReads > depth)
+        {
+            throw new ArgumentException($"Alternate reads ({altReads}) must lie in [0, depth = {depth}].", parameterName);
+        }
+    }
+
+    private static double CfDnaExceedsWbcProbabilityCore(
+        int cfDnaAltReads, int cfDnaDepth, int wbcAltReads, int wbcDepth, CfDnaOriginModel model)
+    {
+        double fold = model.FoldFor(wbcDepth == 0 ? 0.0 : (double)wbcAltReads / wbcDepth);
+        var cfDna = new AlleleFrequencyPosterior(cfDnaAltReads, cfDnaDepth, model.CfDnaNoiseRate, model.CfDnaNoiseDispersion);
+        var wbc = new AlleleFrequencyPosterior(wbcAltReads, wbcDepth, model.WbcNoiseRate, model.WbcNoiseDispersion);
+
+        // The integrand is zero for k·y > 1. It varies on the scale of the WBC density inside its core, and on the scale of the
+        // cfDNA distribution (divided by k) inside that core; each piece is cut into panels of the finest active scale.
+        double end = Math.Min(wbc.Upper, fold > 1.0 ? 1.0 / fold : 1.0);
+        if (end <= wbc.Lower)
+        {
+            return 0.0;
+        }
+
+        double cfLower = fold > 0 ? Math.Clamp(cfDna.Lower / fold, wbc.Lower, end) : end;
+        double cfUpper = fold > 0 ? Math.Clamp(cfDna.Upper / fold, wbc.Lower, end) : end;
+        double integral = Integrate(wbc.Lower, cfLower, wbc.Scale)
+            + Integrate(cfLower, cfUpper, Math.Min(wbc.Scale, cfDna.Scale / Math.Max(fold, double.Epsilon)))
+            + Integrate(cfUpper, end, wbc.Scale);
+        return Math.Clamp(integral, 0.0, 1.0);
+
+        double Integrate(double from, double to, double scale)
+        {
+            if (!(to > from))
+            {
+                return 0.0;
+            }
+
+            int panels = (int)Math.Ceiling((to - from) / scale);
+            double half = (to - from) / panels / 2.0;
+            double sum = 0.0;
+            for (int panel = 0; panel < panels; panel++)
+            {
+                double centre = from + (((2 * panel) + 1) * half);
+                for (int node = 0; node < GaussLegendreNodes.Length; node++)
+                {
+                    double offset = half * GaussLegendreNodes[node];
+                    sum += GaussLegendreWeights[node] * (Value(centre - offset) + Value(centre + offset));
+                }
+            }
+
+            return sum * half;
+        }
+
+        double Value(double y) => wbc.Density(y) * cfDna.UpperTail(fold * y);
+    }
+
+    // Eight-point Gauss–Legendre rule on [−1, 1] (positive nodes; Abramowitz & Stegun, Table 25.4).
+    private static readonly double[] GaussLegendreNodes =
+        [0.1834346424956498, 0.5255324099163290, 0.7966664774136267, 0.9602898564975363];
+
+    private static readonly double[] GaussLegendreWeights =
+        [0.3626837833783620, 0.3137066458778873, 0.2223810344533745, 0.1012285362903763];
+
+    // Posterior of a true allele frequency under a uniform prior on [0, 1], given AD = Poisson(depth·AF) + NB noise: a mixture over
+    // the number i of signal reads, Poisson(i; AF·depth) weighted by NB(AD − i). ∫₀ˣ Poisson(i; t·depth) dt = P(i + 1, x·depth)/depth.
+    private sealed class AlleleFrequencyPosterior
+    {
+        private const double NegligibleWeight = 1e-20;
+        private readonly double _depth;
+        private readonly int _firstSignal;
+        private readonly double[] _weights;
+        private readonly double[] _upperTailsAtOne;
+        private readonly double _norm;
+
+        public AlleleFrequencyPosterior(int altReads, int depth, double noiseRate, double noiseDispersion)
+        {
+            _depth = depth;
+            var weights = new double[altReads + 1];
+            for (int i = 0; i <= altReads; i++)
+            {
+                weights[i] = StatisticsHelper.NegativeBinomialMuPmf(altReads - i, noiseDispersion, noiseRate * depth);
+            }
+
+            double largest = weights.Max();
+            if (!(largest > 0))
+            {
+                // Every weight underflows: the noise mean is far above AD, so the reads carry no signal.
+                weights = [1.0];
+                largest = 1.0;
+            }
+
+            _firstSignal = Array.FindIndex(weights, w => w >= NegligibleWeight * largest);
+            int lastSignal = Array.FindLastIndex(weights, w => w >= NegligibleWeight * largest);
+            _weights = weights[_firstSignal..(lastSignal + 1)];
+            _upperTailsAtOne = new double[_weights.Length];
+            if (depth == 0)
+            {
+                (_norm, Lower, Upper, Scale) = (1.0, 0.0, 1.0, 1.0);
+                return;
+            }
+
+            for (int j = 0; j < _weights.Length; j++)
+            {
+                _upperTailsAtOne[j] = StatisticsHelper.RegularizedGammaQ(_firstSignal + j + 1.0, _depth);
+                _norm += _weights[j] * (1.0 - _upperTailsAtOne[j]);
+            }
+
+            // Core of the mixture: ±12 standard deviations of the outer gamma components (+40 for the exponential tail).
+            double low = _firstSignal + 1.0, high = lastSignal + 1.0;
+            Lower = Math.Clamp((low - (12.0 * Math.Sqrt(low))) / _depth, 0.0, 1.0);
+            Upper = Math.Min(1.0, (high + (12.0 * Math.Sqrt(high)) + 40.0) / _depth);
+            Scale = Math.Sqrt(low) / _depth;
+        }
+
+        public double Lower { get; }
+
+        public double Upper { get; }
+
+        public double Scale { get; }
+
+        public double Density(double frequency)
+        {
+            if (_depth == 0)
+            {
+                return 1.0;
+            }
+
+            double sum = 0.0;
+            for (int j = 0; j < _weights.Length; j++)
+            {
+                sum += _weights[j]
+                    * StatisticsHelper.NegativeBinomialMuPmf(_firstSignal + j, double.PositiveInfinity, frequency * _depth);
+            }
+
+            return sum * _depth / _norm;
+        }
+
+        public double UpperTail(double frequency)
+        {
+            if (_depth == 0)
+            {
+                return 1.0 - frequency;
+            }
+
+            double sum = 0.0;
+            for (int j = 0; j < _weights.Length; j++)
+            {
+                sum += _weights[j]
+                    * (StatisticsHelper.RegularizedGammaQ(_firstSignal + j + 1.0, frequency * _depth) - _upperTailsAtOne[j]);
+            }
+
+            return Math.Max(0.0, sum / _norm);
+        }
+    }
+
+    #endregion
 }
