@@ -301,19 +301,12 @@ public static partial class ChromosomeAnalyzer
             {
                 int end = match.EndPosition + 1;
                 int length = Math.Min(end, pattern.Length + match.Distance);
-                string before = Reverse(bases.Substring(end - length, length));
-                int start = ApproximateMatcher.FindEditEndPositions(before, Reverse(pattern), match.Distance)
+                string before = SequenceExtensions.ReverseSequence(bases.Substring(end - length, length));
+                int start = ApproximateMatcher.FindEditEndPositions(before, SequenceExtensions.ReverseSequence(pattern), match.Distance)
                     .MinBy(m => m.Distance).EndPosition;
                 return (end - 1 - start, end);
             }
         }
-
-        static string Reverse(string text) =>
-            string.Create(text.Length, text, (span, source) =>
-            {
-                source.CopyTo(span);
-                span.Reverse();
-            });
     }
 
     /// <summary>Largest number of edits between a monomer and another one of its family.</summary>

@@ -88,22 +88,15 @@ public static class HierarchicalClustering
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(clusterCount);
 
         int count = merges.Count + 1;
-        int[] parent = Enumerable.Range(0, count).ToArray();
-        int Root(int item)
-        {
-            while (parent[item] != item)
-                item = parent[item] = parent[parent[item]];
-            return item;
-        }
-
+        var clusters = new DisjointSets(count);
         foreach (Merge merge in merges.Take(Math.Max(0, count - clusterCount)).TakeWhile(m => m.Height <= maxHeight))
-            parent[Root(merge.ItemB)] = Root(merge.ItemA);
+            clusters.Union(merge.ItemA, merge.ItemB);
 
         var labels = new Dictionary<int, int>();
         var result = new int[count];
         for (int i = 0; i < count; i++)
         {
-            int root = Root(i);
+            int root = clusters.Find(i);
             labels.TryAdd(root, labels.Count);
             result[i] = labels[root];
         }

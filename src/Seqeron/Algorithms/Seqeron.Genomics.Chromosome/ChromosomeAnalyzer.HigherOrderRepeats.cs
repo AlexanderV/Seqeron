@@ -184,10 +184,7 @@ public static partial class ChromosomeAnalyzer
                 {
                     int longer = Math.Max(distinct[i].Length, distinct[j].Length);
                     int maxEdits = (int)Math.Floor(longer * (1 - lowestSimilarityPercent / 100) + 1e-9);
-
-                    // q-gram lemma: strings within e edits share at least longer − q + 1 − q·e q-grams.
-                    int required = longer - IdentityFilterKmer + 1 - IdentityFilterKmer * maxEdits;
-                    if (profiles[i] is { } a && profiles[j] is { } b && SharedKmers(a, b) < required)
+                    if (profiles[i] is { } a && profiles[j] is { } b && SharedKmers(a, b) < RequiredSharedKmers(longer, maxEdits))
                         continue;
                     double similarity = 100 * (1 - ApproximateMatcher.EditDistance(distinct[i], distinct[j]) / (double)longer);
                     if (similarity > lowestSimilarityPercent)
@@ -338,12 +335,10 @@ public static partial class ChromosomeAnalyzer
         runs.Sort((a, b) => a.Start.CompareTo(b.Start));
         int[] unit = Rotate(runs[0].Unit, SmallestRotation(runs[0].Unit));
 
-        int covered = 0, reached = 0;
+        var union = new IntervalUnion();
         foreach (var run in runs)
-        {
-            covered += Math.Max(0, run.End - Math.Max(run.Start, reached));
-            reached = Math.Max(reached, run.End);
-        }
+            union.Add(run.Start, run.End);
+        int covered = union.Intervals.Sum(i => i.End - i.Start);
 
         int copies = runs.Sum(r => r.Copies);
         return new HigherOrderRepeat(

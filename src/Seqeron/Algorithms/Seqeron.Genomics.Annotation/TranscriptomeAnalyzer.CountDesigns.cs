@@ -517,7 +517,7 @@ public static partial class TranscriptomeAnalyzer
         // Love et al., "Composite null hypotheses". A null hypothesis with two sides is replaced by the two at its limits ±θ.
         private static double WaldPValue(double effect, double standardError, double threshold, FoldChangeAlternative alternative)
         {
-            double UpperTail(double distance) => StatisticsHelper.Erfc(distance / standardError / Math.Sqrt(2)) / 2;
+            double UpperTail(double distance) => StatisticsHelper.NormalUpperTail(distance / standardError);
             return alternative switch
             {
                 FoldChangeAlternative.NotZero => 2 * UpperTail(Math.Abs(effect)),

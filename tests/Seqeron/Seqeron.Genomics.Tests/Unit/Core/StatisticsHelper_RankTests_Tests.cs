@@ -94,4 +94,30 @@ public class StatisticsHelper_RankTests_Tests
             Assert.Throws<ArgumentException>(() => WilcoxonSignedRankTest([1, double.NaN], [2, 3]));
         });
     }
+
+    // Expected: scipy.stats.norm.sf, 2 * norm.sf.
+    [TestCase(0, 0.5, 1)]
+    [TestCase(1, 0.15865525393145707, 0.31731050786291415)]
+    [TestCase(-1, 0.8413447460685429, 0.31731050786291415)]
+    [TestCase(10, 7.61985302416047e-24, 1.523970604832094e-23)]
+    public void NormalTails_EqualScipy(double z, double upper, double twoSided)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(NormalUpperTail(z), Is.EqualTo(upper).Within(1e-11).Percent);
+            Assert.That(TwoSidedNormalPValue(z), Is.EqualTo(twoSided).Within(1e-11).Percent);
+        });
+    }
+
+    [Test]
+    public void DotProduct_SumsProductsAndRejectsUnequalLengths()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(DotProduct([1, 2, 3], [4, -5, 6]), Is.EqualTo(12));
+            Assert.That(DotProduct([], []), Is.Zero);
+            Assert.Throws<ArgumentException>(() => DotProduct([1], [1, 2]));
+            Assert.Throws<ArgumentNullException>(() => DotProduct(null!, [1]));
+        });
+    }
 }

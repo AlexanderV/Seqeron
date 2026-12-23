@@ -164,12 +164,7 @@ public static partial class TranscriptomeAnalyzer
             Math.Max(fit.SizeFactors[sample] * Math.Exp(Predict(sample, coefficients)), MinFittedMean);
     }
 
-    private static double Dot(double[] a, double[] b)
-    {
-        double sum = 0;
-        for (int i = 0; i < a.Length; i++) sum += a[i] * b[i];
-        return sum;
-    }
+    private static double Dot(double[] a, double[] b) => StatisticsHelper.DotProduct(a, b);
 
     private static double[] Multiply(double[,] matrix, double[] vector) => Enumerable.Range(0, matrix.GetLength(0))
         .Select(i => Enumerable.Range(0, vector.Length).Sum(k => matrix[i, k] * vector[k])).ToArray();
@@ -500,10 +495,9 @@ public static partial class TranscriptomeAnalyzer
     // Trimmed mean dispersion, the same for every gene.
     private static Func<double, double> MeanDispersion(List<CountFit> genes)
     {
-        var dispersions = genes.Select(g => g.GeneDispersion).Where(d => d > 10 * MinDispersion).Order().ToList();
+        var dispersions = genes.Select(g => g.GeneDispersion).Where(d => d > 10 * MinDispersion).ToList();
         if (dispersions.Count == 0) return _ => MinDispersion;
-        int trimmed = (int)(0.001 * dispersions.Count);
-        double average = dispersions.Skip(trimmed).Take(dispersions.Count - 2 * trimmed).Average();
+        double average = TrimmedMean(dispersions, 0.001);
         return _ => average;
     }
 

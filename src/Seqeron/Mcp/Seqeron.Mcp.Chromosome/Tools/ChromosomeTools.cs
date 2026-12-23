@@ -70,8 +70,7 @@ public partial class ChromosomeTools
     {
         if (string.IsNullOrEmpty(chromosomeName))
             throw new ArgumentException("Chromosome name cannot be null or empty", nameof(chromosomeName));
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        RequireSequence(sequence);
         if (string.IsNullOrEmpty(telomereRepeat))
             throw new ArgumentException("Telomere repeat cannot be null or empty", nameof(telomereRepeat));
         if (searchLength <= 0)
@@ -120,8 +119,7 @@ public partial class ChromosomeTools
     {
         if (string.IsNullOrEmpty(chromosomeName))
             throw new ArgumentException("Chromosome name cannot be null or empty", nameof(chromosomeName));
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        RequireSequence(sequence);
         if (windowSize is <= 0)
             throw new ArgumentException("Window size must be positive", nameof(windowSize));
         if (minAlphaSatelliteContent is < 0 or > 1)
@@ -143,8 +141,7 @@ public partial class ChromosomeTools
     {
         if (string.IsNullOrEmpty(chromosomeName))
             throw new ArgumentException("Chromosome name cannot be null or empty", nameof(chromosomeName));
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        RequireSequence(sequence);
 
         return new(SourceCa.PredictGBands(chromosomeName, sequence, centromereStart, centromereEnd, localWindow, regionalWindow, step));
     }
@@ -157,8 +154,7 @@ public partial class ChromosomeTools
         [Description("Largest distance in bp between neighbouring copies of a region (default 5000).")] int maxGap = 5_000,
         [Description("Also report tandem arrays of unknown families (units of 5-500 bp) of at least this length in bp. Omit to skip this search.")] int? minUnclassifiedLength = null)
     {
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        RequireSequence(sequence);
 
         return new(SourceCa.FindHeterochromatinRegions(sequence, minRepeatLength, maxGap, minUnclassifiedLength)
             .Select(r => new HeterochromatinRegion(r.Start, r.End, r.Type.ToString(), r.RepeatLength))
@@ -177,9 +173,7 @@ public partial class ChromosomeTools
         if (minGenes <= 0)
             throw new ArgumentException("Minimum genes must be positive", nameof(minGenes));
 
-        var tuples = orthologPairs.Select(p =>
-            (p.Chr1, p.Start1, p.End1, p.Gene1, p.Chr2, p.Start2, p.End2, p.Gene2));
-        return new(SourceCa.FindSyntenyBlocks(tuples, minGenes, maxGap).ToList());
+        return new(SourceCa.FindSyntenyBlocks(orthologPairs.Select(ToTuple), minGenes, maxGap).ToList());
     }
 
     [McpServerTool(Name = "detect_rearrangements", Title = "Rearrangements — Detect from synteny", ReadOnly = true)]

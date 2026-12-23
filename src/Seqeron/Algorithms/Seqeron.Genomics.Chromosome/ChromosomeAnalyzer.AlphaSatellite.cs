@@ -494,8 +494,12 @@ public static partial class ChromosomeAnalyzer
             support.Count / (double)eligible);
     }
 
+    /// <summary>q-gram lemma: strings within e edits share at least max(m, n) − q + 1 − q·e q-grams.</summary>
+    private static int RequiredSharedKmers(int longerLength, int maxEdits) =>
+        longerLength - IdentityFilterKmer + 1 - IdentityFilterKmer * maxEdits;
+
     /// <summary>
-    /// Exact filter (q-gram lemma: two strings within e edits share at least max(m, n) − q + 1 − q·e q-grams): false only
+    /// Exact filter (<see cref="RequiredSharedKmers"/>): false only
     /// when the identity cannot reach <see cref="InterHorMinIdentityPercent"/>, so no alignment is needed.
     /// </summary>
     private static bool CanBeNearIdentical(
@@ -507,7 +511,7 @@ public static partial class ChromosomeAnalyzer
         // identity = matches / (matches + edits) and matches <= min(m, n).
         const double editsPerMatch = 100.0 / InterHorMinIdentityPercent - 1;
         int maxEdits = (int)Math.Floor(Math.Min(a.Length, b.Length) * editsPerMatch + 1e-9);
-        int required = Math.Max(a.Length, b.Length) - IdentityFilterKmer + 1 - IdentityFilterKmer * maxEdits;
+        int required = RequiredSharedKmers(Math.Max(a.Length, b.Length), maxEdits);
         if (required <= 0)
             return true;
 

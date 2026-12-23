@@ -533,62 +533,17 @@ public static partial class ChromosomeAnalyzer
         if (penalty < 0) penalty = -penalty; // seqtk: if (penalty < 0) penalty = -penalty
         sequence = SequenceCase.ToUpperAscii(sequence);
         int n = sequence.Length;
-        int k = telomereRepeat.Length;
         int window = Math.Min(Math.Max(searchLength, 0), n);
 
         var rotations3 = Rotations(units);
         var rotations5 = Rotations(units.Select(DnaSequence.GetReverseComplementString));
 
-        // 5' end: k-mer ending at i vs rotations of RC(motif) (CCCTAA for TTAGGG).
-        long score = 0, max = 0;
-        int maxI = -1, run = 0, hits = 0, hitsAtMax = 0;
-        for (int i = 0; i < window; i++)
-        {
-            bool hit = false;
-            if (IsAcgt(sequence[i]))
-            {
-                if (++run >= k && rotations5.Contains(sequence.Substring(i - k + 1, k)))
-                    hit = true;
-            }
-            else run = 0;
-
-            if (i >= k)
-            {
-                score += hit ? 1 : -penalty;
-                if (hit) hits++;
-            }
-            if (score > max) { max = score; maxI = i; hitsAtMax = hits; }
-            else if (max - score > maxDrop) break;
-        }
-        int length5 = max > 0 ? maxI + 1 : 0;
-        int scored5 = max > 0 ? maxI - k + 1 : 0;
-        double purity5 = scored5 > 0 ? hitsAtMax / (double)scored5 : 0;
+        var (length5, purity5) = ScanTelomere(sequence, rotations5, fromStart: true, window, penalty, maxDrop);
         bool has5Prime = length5 >= minTelomereLength && length5 > 0;
 
-        // 3' end: k-mer starting at i vs rotations of the motif; do not enter an accepted 5' tract.
+        // The scan from the 3' end does not enter an accepted 5' tract.
         int stop = Math.Max(has5Prime ? length5 : 0, n - window);
-        score = 0; max = 0; maxI = -1; run = 0; hits = 0; hitsAtMax = 0;
-        for (int i = n - 1; i >= stop; i--)
-        {
-            bool hit = false;
-            if (IsAcgt(sequence[i]))
-            {
-                if (++run >= k && rotations3.Contains(sequence.Substring(i, k)))
-                    hit = true;
-            }
-            else run = 0;
-
-            if (n - i >= k)
-            {
-                score += hit ? 1 : -penalty;
-                if (hit) hits++;
-            }
-            if (score > max) { max = score; maxI = i; hitsAtMax = hits; }
-            else if (max - score > maxDrop) break;
-        }
-        int length3 = max > 0 ? n - maxI : 0;
-        int scored3 = max > 0 ? n - maxI - k + 1 : 0;
-        double purity3 = scored3 > 0 ? hitsAtMax / (double)scored3 : 0;
+        var (length3, purity3) = ScanTelomere(sequence, rotations3, fromStart: false, n - stop, penalty, maxDrop);
         bool has3Prime = length3 >= minTelomereLength && length3 > 0;
 
         bool isCritical = (length5 > 0 && length5 < criticalLength) ||
@@ -600,6 +555,33 @@ public static partial class ChromosomeAnalyzer
             has3Prime, length3,
             purity5, purity3,
             isCritical);
+    }
+
+    // Best-scoring tract at one end, and the fraction of its scored k-mers that are repeats. A k-mer is scored where its base
+    // farthest from the end is reached; as in seqtk, the outermost k-mer is scored at the 3' end only.
+    private static (int Length, double Purity) ScanTelomere(
+        string sequence, HashSet<string> rotations, bool fromStart, int count, int penalty, int maxDrop)
+    {
+        int k = rotations.First().Length;
+        int firstScored = fromStart ? k : k - 1;
+        long score = 0, max = 0;
+        int best = -1, run = 0, hits = 0, hitsAtBest = 0;
+        for (int distance = 0; distance < count; distance++)
+        {
+            int i = fromStart ? distance : sequence.Length - 1 - distance;
+            run = IsAcgt(sequence[i]) ? run + 1 : 0;
+            bool hit = run >= k && rotations.Contains(sequence.Substring(fromStart ? i - k + 1 : i, k));
+            if (distance >= firstScored)
+            {
+                score += hit ? 1 : -penalty;
+                if (hit) hits++;
+            }
+
+            if (score > max) (max, best, hitsAtBest) = (score, distance, hits);
+            else if (max - score > maxDrop) break;
+        }
+
+        return max > 0 ? (best + 1, hitsAtBest / (double)(best - firstScored + 1)) : (0, 0);
     }
 
     private static bool IsAcgt(char c) => c is 'A' or 'C' or 'G' or 'T';

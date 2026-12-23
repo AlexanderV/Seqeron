@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Infrastructure;
+
 namespace Seqeron.Genomics.Chromosome;
 
 public static partial class ChromosomeAnalyzer
@@ -122,11 +124,7 @@ public static partial class ChromosomeAnalyzer
             // Blocks in place before and after each block; only blocks that share a space between them can move together.
             int[] left = [], right = [];
             if (inPlace is not null)
-            {
-                left = blocks.Select(b => inPlace.FindLastIndex(p => Follows(p, b))).ToArray();
-                right = blocks.Select(b => inPlace.FindIndex(p => Follows(b, p)))
-                    .Select(k => k < 0 ? inPlace.Count : k).ToArray();
-            }
+                (left, right) = NeighboursInPlace(blocks, inPlace);
 
             var next = new List<int>[blocks.Count];
             for (int i = 0; i < blocks.Count; i++)
@@ -146,11 +144,6 @@ public static partial class ChromosomeAnalyzer
             bool ShareSpace(int i, int j) =>
                 (right[i] - 1 >= left[j] + 1 && right[i] <= right[j]) || (left[i] >= left[j] && left[i] + 1 <= right[j] - 1);
         }
-
-        private static long Gap1(OrientedBlock previous, OrientedBlock next) => next.Start1 - previous.End1;
-
-        private static long Gap2(OrientedBlock previous, OrientedBlock next) =>
-            next.IsInverted ? previous.Start2 - next.End2 : next.Start2 - previous.End2;
 
         private static IEnumerable<int[]> Components(List<int>[] next)
         {
@@ -495,29 +488,9 @@ public static partial class ChromosomeAnalyzer
                 || (bestScore - score < MinScoreIncrease && count < bestCount);
 
             // Free sequence covered by the members in both genomes.
-            private long Score(Func<int, bool> isMember)
-            {
-                return Union(_order1, i => _items[i].IsFree1, i => _items[i].Region1)
-                    + Union(_order2, i => _items[i].IsFree2, i => _items[i].Region2);
-
-                long Union(int[] order, Func<int, bool> isFree, Func<int, Interval> region)
-                {
-                    long length = 0, end = 0;
-                    string? chromosome = null;
-                    foreach (int i in order)
-                    {
-                        if (!isMember(i) || !isFree(i))
-                            continue;
-                        var r = region(i);
-                        if (r.Chromosome != chromosome)
-                            (chromosome, end) = (r.Chromosome, r.Start);
-                        length += Math.Max(0, r.End - Math.Max(r.Start, end));
-                        end = Math.Max(end, r.End);
-                    }
-
-                    return length;
-                }
-            }
+            private long Score(Func<int, bool> isMember) =>
+                CoveredLength(_order1.Where(i => isMember(i) && _items[i].IsFree1).Select(i => _items[i].Region1))
+                + CoveredLength(_order2.Where(i => isMember(i) && _items[i].IsFree2).Select(i => _items[i].Region2));
 
             private sealed class GrowingSet
             {
@@ -591,19 +564,5 @@ public static partial class ChromosomeAnalyzer
                     || (_cluster._items[i].IsFree2 && !_cluster._covering2[i].Exists(k => _isChosen[k] || k == added));
             }
         }
-    }
-
-    private sealed class DisjointSets(int count)
-    {
-        private readonly int[] _parents = Enumerable.Range(0, count).ToArray();
-
-        public int Find(int i)
-        {
-            while (_parents[i] != i)
-                i = _parents[i] = _parents[_parents[i]];
-            return i;
-        }
-
-        public void Union(int i, int j) => _parents[Find(j)] = Find(i);
     }
 }
