@@ -67,6 +67,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `cluster_discordant_pairs` | A | Cluster pairs → SV candidates | `StructuralVariantAnalyzer.ClusterDiscordantPairs` |
 | `find_split_reads` | A | Split reads from soft-clipped CIGAR | `StructuralVariantAnalyzer.FindSplitReads` |
 | `cluster_split_reads` | A | Cluster split reads → breakpoints | `StructuralVariantAnalyzer.ClusterSplitReads` |
+| `find_split_read_breakpoints` | A | Two-sided split-read SV breakpoints (DELLY) | `StructuralVariantAnalyzer.FindSplitReadBreakpoints` |
 | `assemble_breakpoint_sequence` | A | Assemble junction from clipped frags | `StructuralVariantAnalyzer.AssembleBreakpointSequence` |
 | `find_microhomology` | A | Longest microhomology at a junction | `StructuralVariantAnalyzer.FindMicrohomology` |
 | `identify_cnvs` | A | CN segments → del/dup SVs | `StructuralVariantAnalyzer.IdentifyCNVs` |

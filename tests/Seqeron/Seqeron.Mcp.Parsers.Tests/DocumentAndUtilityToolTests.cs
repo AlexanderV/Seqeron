@@ -88,6 +88,15 @@ public class DocumentAndUtilityToolTests
         Assert.That(result.Records.Single().Diagnostics, Is.Empty);
     }
 
+    [Test]
+    public void ContigAssemble_GapsLongerThanAString_ThrowsArgumentException()
+    {
+        string content = Con.Replace("gap(2)", "gap(2000000000),gap(2000000000)");
+
+        Assert.That(() => ParsersTools.ContigAssemble(content, ">AB1.1\nAACCGG\n>AB2.1\nAAACGT\n"),
+            Throws.ArgumentException.With.Message.Contains("1073741791"));
+    }
+
     private const string Vcf =
         "##fileformat=VCFv4.3\n##INFO=<ID=AF,Number=A,Type=Float,Description=\"f\">\n" +
         "##INFO=<ID=NOTE,Number=.,Type=String,Description=\"n\">\n" +

@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **137 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **138 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -27,7 +27,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `annotate_svs` | Annotate structural variants with overlapping genes and exons and a coarse functional impact (HIGH / MODERATE / MODIFIER / LOW). |
 | `annotate_variant_on_transcripts` | VEP-like annotation: predict consequence, impact, codon/AA change, SIFT/PolyPhen for one variant against transcripts. |
 | `annotate_variants` | Call and annotate all variants between reference and query (effect + Ti/Tv classification). |
-| `assemble_breakpoint_sequence` | Heuristically assemble a breakpoint-junction sequence from split-read clipped fragments (returns null if no reads). |
+| `assemble_breakpoint_sequence` | Assemble the junction sequence from split-read clipped sequences (overlap-layout-consensus; null without sequences). |
 | `build_coexpression_network` | Build a gene co-expression network by emitting all gene pairs whose Pearson correlation magnitude meets or exceeds the threshold. |
 | `calculate_conservation` | Compute PhyloP-, PhastCons-, GERP-like conservation scores from per-position multi-species alleles. |
 | `calculate_randfold_pvalue` | randfold randomisation test (Bonnet, Wuyts, Rouze & Van de Peer 2004, Bioinformatics 20:2911; dinucleotide mode randfold -d): the input is MFE-folded (canonical Turner 2004 engine), `iterations` Altschul-Erickson dinucleotide shuffles are folded, and P = (1 + #{shuffle dG <= input dG}) / (iterations + 1) (\|diff\| <= 1e-7 counts |
@@ -88,6 +88,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_skipped_exon_events` | Compute Percent Spliced In (PSI) of skipped-exon events from read counts, optionally length-normalized (rMATS). |
 | `find_snps` | Detect only SNPs between two DNA sequences using global alignment. |
 | `find_snps_direct` | Detect SNPs by direct positional comparison without alignment. |
+| `find_split_read_breakpoints` | Two-sided SV breakpoints from split alignments (DELLY split-read method). |
 | `find_split_reads` | Find split reads from soft-clipped CIGAR alignments. |
 | `find_targetscan_site_groups` | Port of targetscan_70.pl: finds 8mer / 7mer-m8 / 7mer-A1 / 6mer seed-match sites of a miRNA family in every species of a multi-species 3'UTR alignment (alignedUtrs: species identifier → aligned UTR with '-' gaps; lower-case letters flag ORF overlap; the first 14 nt of each UTR are masked as TargetScan does) and groups sites that |
 | `fold_mirna_duplex` | Minimum-free-energy miRNA·target duplex (RNAduplex / duplexfold model): one contiguous duplex with internal loops and bulges up to maxLoopSize per side, scored with Turner 2004 nearest-neighbor parameters (kcal/mol, 37 °C). |

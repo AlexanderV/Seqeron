@@ -163,3 +163,12 @@ Sources: Alexander et al. (2009) (block relaxation, convergence, five EM priming
 - **2026-06-13**: Initial documentation.
 - **2026-12-23**: ADMIXTURE 1.3.0 / scipy cross-check; block relaxation default; validation rules.
 - **2026-12-23**: unsupervised estimation and bootstrap standard errors.
+
+## Supervised mode, cross-validation and penalized estimation (2026-12-23)
+
+Sources opened: Alexander & Lange (2011) BMC Bioinformatics 12:246 (PDF, BioMed Central); ADMIXTURE manual §2.1, §2.10, §2.12 (dalexander.github.io PDF). Oracle: ADMIXTURE 1.3.0 binary.
+
+- `--supervised`, 30 x 500, K=3: logL -14620.3309 (ADMIXTURE) vs -14620.3308, max |dQ| 7e-6; columns follow first appearance of the labels; K different from the number of labels is rejected by ADMIXTURE ("Error reading .pop file").
+- `-l`/`-e`: the binary's "Objective function" equals L - lambda * sum ln(1+q/e)/ln(1+1/e) of its own `.Q` (lambda 5 and 20, e 0.1 and 0.5); omitted `-e` = 0.1. Supervised lambda=10: -15005.807955 in both. Projection lambda=5, 20: objectives within 0.004, max |dQ| 1.4e-4 (the objective is not concave).
+- `--cv`: with as many folds as genotypes the binary reproduces the analytic leave-one-out mean of d(n, mu) (0.62708 vs 0.627113), which fixes the definition (mean of d, not 2d). I=60, J=1000, mean over 5 seeds, ADMIXTURE vs here: K=1 0.6186/0.6174, K=2 0.6312/0.6307, K=3 0.6474/0.6474, K=4 0.6933/0.6957.
+- Observed, not copied: ADMIXTURE draws an independent fold per genotype (fold sizes vary); here the folds are equal-sized as the paper states. With 2 folds and K=1 ADMIXTURE's 3 re-estimation iterations are not converged (mean 0.685; with `-c=100` 0.654, the converged value).

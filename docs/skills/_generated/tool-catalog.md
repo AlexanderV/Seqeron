@@ -247,7 +247,7 @@
 | `windowed_complexity` | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../mcp/tools/analysis/windowed_gc_skew.md) |
 
-## Annotation (137 tools)
+## Annotation (138 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -334,6 +334,7 @@
 | `find_skipped_exon_events` | `TranscriptomeAnalyzer.FindSkippedExonEvents` | [doc](../../mcp/tools/annotation/find_skipped_exon_events.md) |
 | `find_snps` | `VariantCaller.FindSnps` | [doc](../../mcp/tools/annotation/find_snps.md) |
 | `find_snps_direct` | `VariantCaller.FindSnpsDirect` | [doc](../../mcp/tools/annotation/find_snps_direct.md) |
+| `find_split_read_breakpoints` | `StructuralVariantAnalyzer.FindSplitReadBreakpoints` | [doc](../../mcp/tools/annotation/find_split_read_breakpoints.md) |
 | `find_split_reads` | `StructuralVariantAnalyzer.FindSplitReads` | [doc](../../mcp/tools/annotation/find_split_reads.md) |
 | `find_targetscan_site_groups` | `MiRnaAnalyzer.FindTargetScanSiteGroups` | [doc](../../mcp/tools/annotation/find_targetscan_site_groups.md) |
 | `fold_mirna_duplex` | `MiRnaAnalyzer.FoldMiRnaDuplex` | [doc](../../mcp/tools/annotation/fold_mirna_duplex.md) |
@@ -655,7 +656,7 @@
 | `tree_length` | `PhylogeneticAnalyzer.CalculateTreeLength` | [doc](../../mcp/tools/phylogenetics/tree_length.md) |
 | `unrooted_robinson_foulds_distance` | `PhylogeneticAnalyzer.CalculateUnrootedRobinsonFoulds` | [doc](../../mcp/tools/phylogenetics/unrooted_robinson_foulds_distance.md) |
 
-## Population (37 tools)
+## Population (36 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -664,7 +665,6 @@
 | `ehh` | `PopulationGeneticsAnalyzer.CalculateEhh(haplotypes, handling, missingAlleles)` | [doc](../../mcp/tools/population/ehh.md) |
 | `ehh_decay` | `PopulationGeneticsAnalyzer.CalculateEhhDecay` | [doc](../../mcp/tools/population/ehh_decay.md) |
 | `estimate_ancestry` | `PopulationGeneticsAnalyzer.EstimateAncestry` | [doc](../../mcp/tools/population/estimate_ancestry.md) |
-| `estimate_ancestry_unsupervised` | `PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised` | [doc](../../mcp/tools/population/estimate_ancestry_unsupervised.md) |
 | `f_statistics` | `PopulationGeneticsAnalyzer.CalculateFStatistics` | [doc](../../mcp/tools/population/f_statistics.md) |
 | `filter_variants_by_maf` | `PopulationGeneticsAnalyzer.FilterByMAF` | [doc](../../mcp/tools/population/filter_variants_by_maf.md) |
 | `fst` | `PopulationGeneticsAnalyzer.CalculateFst` | [doc](../../mcp/tools/population/fst.md) |

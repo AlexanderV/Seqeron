@@ -6,11 +6,11 @@
 | Test Unit ID | ONCO-SIG-003 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Framework |
-| Last Reviewed | 2026-06-23 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-This algorithm quantifies the uncertainty of mutational-signature exposures (activities) by the **parametric bootstrap**. Given an observed integer mutational catalog and a set of caller-supplied reference signatures, it repeatedly resamples the catalog, refits each resample to the signatures by non-negative least squares (NNLS), and reports a two-sided percentile confidence interval for each signature's exposure [1][3]. Two resampling schemes are supported, selected by the `resampling` parameter: the **fixed-N multinomial** scheme (default — a draw of N = Σ catalog mutations from Multinomial(N, p), the sigminer scheme [3]) and the **Poisson** scheme (each channel count drawn independently as Poisson(observedₖ), the Senkin 2021 MSA Poisson variant where the total burden is not fixed [1]). It is a probabilistic (Monte-Carlo) method: outputs depend on a random resampling that is made reproducible with a fixed seed. It complements the point exposure estimate of ONCO-SIG-002 (`FitSignatures`) by answering "how stable is each exposure?" — the standard confidence measure for signature attribution [1][2].
+This algorithm quantifies the uncertainty of mutational-signature exposures (activities) by the **parametric bootstrap**. Given an observed integer mutational catalog and a set of caller-supplied reference signatures, it repeatedly resamples the catalog, refits each resample to the signatures by non-negative least squares (NNLS), and reports a two-sided percentile confidence interval for each signature's exposure [1][3]. Three resampling schemes are selected by the `resampling` parameter: **fixed-N multinomial** (default, the sigminer scheme [3]), **independent binomial** Binomial(N, pₖ) per channel (the MSA default [1][8]) and **Poisson** Poisson(dₖ) per channel. It is a Monte-Carlo method made reproducible by a fixed seed. It complements the point estimate of ONCO-SIG-002 (`FitSignatures`) [1][2].
 
 ## 2. Scientific / Formal Basis
 
@@ -23,7 +23,8 @@ A single-base-substitution (SBS) mutational catalog d is a vector of per-channel
 Let d ∈ ℤ≥0ⁿ be the observed catalog with total N = Σₖ dₖ and per-channel probabilities pₖ = dₖ / N. The parametric bootstrap models the mutations as accumulating by Poisson/multinomial processes per channel [1]. For each replicate b = 1…R, draw a resampled catalog d⁽ᵇ⁾ by the selected scheme, then refit x⁽ᵇ⁾ = argminₓ‖S·x − d⁽ᵇ⁾‖², x ≥ 0 (NNLS) [1]:
 
 - **Multinomial** (default): d⁽ᵇ⁾ ~ Multinomial(N, p) — distribute N mutations over the channels with probabilities pₖ [1][3]. (sigminer realises this as `sample(K, N, replace=TRUE, prob=d/Σd)` then tabulating [3].) The total burden is held fixed at N.
-- **Poisson** (Senkin 2021 variant [1]): each channel is drawn independently d⁽ᵇ⁾ₖ ~ Poisson(dₖ), so "for any given mutation category … the distribution of bootstrapped mutation counts follows a Poisson distribution" and "the total mutational burden is no longer fixed" [1]. By the Poisson property the variance of each channel equals its mean (the observed count). Senkin notes the two schemes are linked because "the conditional distribution of a vector of independent Poisson variables is equivalent to multinomial distribution" [1].
+- **Binomial** (MSA default [1][8]): d⁽ᵇ⁾ₖ ~ Binomial(N, pₖ), independently per channel (`np.random.binomial(N, p)`), so "the total mutational burden is no longer fixed" [1]; Var = dₖ(1−pₖ).
+- **Poisson**: d⁽ᵇ⁾ₖ ~ Poisson(dₖ), independently per channel; Var = dₖ. This is the per-class Poisson accumulation model Senkin assumes [1]; the MSA code samples the binomial scheme [8].
 
 For signature j, the bootstrap distribution {x⁽ᵇ⁾ⱼ}ᵇ gives the two-sided confidence interval at level c by the **percentile method** [4]:
 
@@ -52,12 +53,12 @@ Q(p) = x₍⌊h⌋₎ + (h − ⌊h⌋)·(x₍⌊h⌋₊₁₎ − x₍⌊h⌋�
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
-| INV-01 | All exposures and bounds ≥ 0 | NNLS enforces x ≥ 0 [6]; multinomial/Poisson counts ≥ 0 |
+| INV-01 | All exposures and bounds ≥ 0 | NNLS enforces x ≥ 0 [6]; resampled counts ≥ 0 |
 | INV-02 | lower_j ≤ upper_j | (1−c)/2 < 1−(1−c)/2 and Q is monotone in p [4] |
 | INV-03 | Determinism for fixed (d, S, R, c, seed, scheme) | RNG seeded from a fixed value |
 | INV-04 | One interval per signature, in signature order; PointEstimate_j = NNLS exposure of d (scheme-independent) | by construction [1] |
-| INV-05 | N = 0 ⇒ every interval is [0,0] with point 0 (both schemes) | empty multinomial / all Poisson means 0; NNLS of zero vector is zero |
-| INV-06 | Poisson scheme: a channel with observed count 0 resamples to 0 every replicate | Poisson(0) = 0 [1] |
+| INV-05 | N = 0 ⇒ every interval is [0,0] with point 0 (both schemes) | all resamples are zero; NNLS of zero vector is zero |
+| INV-06 | All schemes: a channel with observed count 0 resamples to 0 every replicate | p = 0 / λ = 0 |
 
 ### 2.5 Comparison with Related Methods
 
@@ -78,7 +79,7 @@ Q(p) = x₍⌊h⌋₎ + (h − ⌊h⌋)·(x₍⌊h⌋₊₁₎ − x₍⌊h⌋�
 | replicates | `int` | 1000 | Number of bootstrap resamples | ≥ 1 |
 | confidence | `double` | 0.95 | Two-sided confidence level | in (0, 1) |
 | seed | `int` | 42 | RNG seed for resampling | any int |
-| resampling | `BootstrapResampling` | `Multinomial` | Resampling scheme: fixed-N `Multinomial` or per-channel `Poisson` (Senkin 2021) | a defined enum value |
+| resampling | `BootstrapResampling` | `Multinomial` | Resampling scheme: fixed-N `Multinomial`, per-channel `Poisson`, or independent `Binomial` (MSA) | a defined enum value |
 
 ### 3.2 Output / Return Value
 
@@ -110,50 +111,49 @@ Counts are 0-based channel-indexed integers. Validation: null `catalog`/`signatu
 
 - **Replicate count:** default 1000 (Senkin 2021, Fig. 2); ≥ 100 recommended (sigminer) [1][3].
 - **Percentile bounds:** 2.5%/97.5% for the default 95% level [1][4].
-- **Quantile estimator:** type-7 linear interpolation, h = p·(n−1) [5].
-- **Multinomial draw:** sequential conditional-binomial construction — channel k receives Binomial(remaining, pₖ / Σ_{i≥k} pᵢ); Binomial sampled as a sum of Bernoulli trials.
-- **Poisson draw:** each channel k drawn independently as Poisson(dₖ) [1], realised by Knuth's multiplication-of-uniforms generator [7]; λ = 0 returns 0.
+- **Quantile estimator:** type-7 linear interpolation [5], via the canonical `StatisticsHelper.SampleQuantileType7` (equals `numpy.percentile`, which MSA uses [8]).
+- **Multinomial draw:** NumPy `random_multinomial` — sequential conditional binomials, the last non-empty channel takes the remainder [9].
+- **Binomial draw:** NumPy `random_binomial` — inversion for n·min(p,1−p) ≤ 30, BTPE otherwise [9][10].
+- **Poisson draw:** NumPy `random_poisson` — multiplication of uniforms [7] for λ < 10, Hörmann PTRS for λ ≥ 10 [9][11]; λ = 0 returns 0.
 
 ### 4.3 Complexity
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
-| BootstrapExposures | O(R·(N + NNLS(n,k))) | O(R·k + n) | R replicates; each resamples (Multinomial: ~N Bernoulli trials; Poisson: ~Σλ = N uniform draws total) and runs one NNLS fit (n channels, k signatures) |
+| BootstrapExposures | O(R·(n + NNLS(n,k))) | O(R·k + n) | sampler cost does not grow with N |
 | Percentile (per signature) | O(R log R) | O(R) | one sort of the replicate distribution |
 
 ## 5. Implementation Notes
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [OncologyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.cs)
+**Implementation location:** [OncologyAnalyzer.Signatures.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs)
 
-- `OncologyAnalyzer.BootstrapExposures(catalog, signatures, replicates, confidence, seed, resampling)`: the public entry point; returns one `ExposureConfidenceInterval` per signature. The `resampling` parameter defaults to `Multinomial`, preserving the historical behaviour byte-for-byte.
-- `OncologyAnalyzer.BootstrapResampling`: enum selecting the `Multinomial` (default) or `Poisson` scheme.
+- `OncologyAnalyzer.BootstrapExposures(catalog, signatures, replicates, confidence, seed, resampling)`: the public entry point; `resampling` defaults to `Multinomial`.
+- `OncologyAnalyzer.BootstrapResampling`: `Multinomial` (default), `Poisson`, `Binomial`.
 - `OncologyAnalyzer.ExposureConfidenceInterval`: the per-signature result record.
-- Internal: `MultinomialResample`, `SampleBinomial`, `PoissonResample`, `SamplePoisson`, `Percentile`, `Mean` (private helpers); reuses `FitSignatures` / NNLS from ONCO-SIG-002.
+- Internal: `MultinomialResample`, `BinomialResample`, `PoissonResample`, `SampleBinomial`, `SamplePoisson`; reuses `FitSignatures` (ONCO-SIG-002) and `StatisticsHelper` (`SampleQuantileType7`, `LogPoissonRangeProbability`, `Log1P`).
 
 ### 5.2 Current Behavior
 
-Reference signatures are **not** hardcoded — they are caller-supplied (Framework status), consistent with ONCO-SIG-001/002. The point estimate is exactly `FitSignatures(observed).Exposures` and is independent of the resampling scheme. The multinomial resample is implemented by the conditional-binomial construction rather than R's `sample`+`table`; both produce a Multinomial(N, p) draw, so the distribution is identical (only the RNG stream differs). The Poisson resample draws each channel independently as Poisson(dₖ) via Knuth's generator [7]; the default scheme remains multinomial so existing callers are unaffected. This is **not** a search/matching unit, so the repository suffix tree is not applicable.
+Reference signatures are caller-supplied (Framework status). The point estimate is exactly `FitSignatures(observed).Exposures` and does not depend on the scheme. The samplers return the same variates as NumPy 2.5.3 `libnpyrandom` when fed the same uniform stream (only the RNG differs: `System.Random`). This is not a search/matching unit, so the repository suffix tree is not applicable.
 
 ### 5.3 Conformance to Theory / Spec
 
 **Implemented (verbatim from the cited theory/spec):**
 
-- Multinomial resampling of the count catalog with N = Σ catalog, pₖ = dₖ/N [1][3].
-- Poisson resampling: each channel drawn independently as Poisson(dₖ); total burden not fixed — the Senkin 2021 MSA Poisson variant [1].
+- Multinomial (N = Σ catalog, pₖ = dₖ/N) [3], independent binomial [1][8] and Poisson(dₖ) [1] resampling.
+- NumPy samplers: inversion/BTPE binomial, multiplication/PTRS Poisson [9].
 - NNLS refit per replicate [1].
 - Percentile confidence interval [(1−c)/2, 1−(1−c)/2]; 2.5%/97.5% at 95% [1][4].
 - Point estimate = NNLS fit of the observed catalog [1][2].
 - Default 1000 replicates [1].
 
-**Intentionally simplified:**
-
-- Binomial and Poisson draws use exact definitional samplers (Bernoulli-sum for Binomial; Knuth multiplication-of-uniforms for Poisson [7]) rather than O(1) inversion/BTPE/PTRS samplers; **consequence:** per-replicate resampling cost grows with N / Σλ — fine for catalog magnitudes, slower for very large N.
+**Intentionally simplified:** none.
 
 **Not implemented:**
 
-- The MSA Gaussian noise model (default in MSA, σ = 10% of mutational burden) [1]; **users should rely on:** the two count-based schemes here (multinomial, Poisson), which are the discrete-count resamplers; the Gaussian model is a continuous-noise alternative outside the count-resampling scope of this unit.
+- MSA's other bootstrap options (`classic` row resampling, `bootstrap_residuals`, `multinomial_weight`, Poisson(1) weights) [8] and the Gaussian noise used by MSA to simulate data [1].
 - Bayesian credible intervals and p-value tests of signature presence; **users should rely on:** external tools (sigfit, signeR, sigminer `report_bootstrap_p_value`).
 
 ### 5.4 Deviations and Assumptions
@@ -171,14 +171,15 @@ Reference signatures are **not** hardcoded — they are caller-supplied (Framewo
 |------|-------------------|-----------|
 | N = 0 (all-zero catalog) | All intervals [0,0], point/mean 0 | empty multinomial / all Poisson means 0 ⇒ zero resamples ⇒ NNLS(0)=0 (INV-05) |
 | Single non-zero channel (Multinomial) | Every replicate exposure = point estimate; lower=upper=mean=point | multinomial over one outcome is deterministic |
-| Single non-zero channel (Poisson) | Interval has positive width centred near the point estimate | Poisson(λ) fluctuates (variance = mean) |
+| Single non-zero channel (Poisson) | Interval has positive width centred near the point estimate | variance = mean |
+| Single non-zero channel (Binomial) | As Multinomial: every replicate equals the observed catalog | Binomial(N, 1) = N |
 | Zero-count channel (Poisson) | That channel/signature is 0 in every replicate | Poisson(0) = 0 (INV-06) |
 | replicates = 1 | lower = upper = mean = the single replicate exposure | percentile of a 1-element sample |
 | null / ragged / mismatched / negative input / undefined scheme | Argument*Exception per §3.3 | input contract |
 
 ### 6.2 Limitations
 
-Confidence intervals are conditional on the supplied signature set (ASM-02): an incomplete or wrong reference panel yields tight but biased intervals. The parametric bootstrap assumes per-channel Poisson/multinomial independence (ASM-01); over-dispersed or correlated processes are not modelled. The method requires integer counts, not proportions (ASM-03). Very large N makes the exact Bernoulli-sum sampler slow.
+Confidence intervals are conditional on the supplied signature set (ASM-02): an incomplete or wrong reference panel yields tight but biased intervals. The parametric bootstrap assumes per-channel Poisson/multinomial independence (ASM-01); over-dispersed or correlated processes are not modelled. The method requires integer counts, not proportions (ASM-03).
 
 ## 7. Examples and Related Material
 
@@ -198,7 +199,7 @@ var signatures = new IReadOnlyList<double>[]
 var intervals = OncologyAnalyzer.BootstrapExposures(
     catalog, signatures, replicates: 1000, confidence: 0.95, seed: 42);
 
-// Senkin 2021 Poisson variant (per-channel Poisson(observed); total burden not fixed):
+// Per-channel Poisson(observed); total burden not fixed (use .Binomial for the MSA default):
 var poissonIntervals = OncologyAnalyzer.BootstrapExposures(
     catalog, signatures, replicates: 1000, confidence: 0.95, seed: 42,
     resampling: OncologyAnalyzer.BootstrapResampling.Poisson);
@@ -226,3 +227,7 @@ For catalog `[10]` and signature `[[1.0]]`: N = 10, p = [1]. Every multinomial d
 5. Hyndman R.J., Fan Y. 1996. Sample Quantiles in Statistical Packages. *The American Statistician* 50(4):361–365. https://doi.org/10.1080/00031305.1996.10473566
 6. Lawson C.L., Hanson R.J. 1974. Solving Least Squares Problems, Ch. 23 (NNLS). https://en.wikipedia.org/wiki/Non-negative_least_squares
 7. Knuth D.E. 1997. *The Art of Computer Programming*, Vol. 2: Seminumerical Algorithms, §3.4.1 (Poisson deviate generation). https://en.wikipedia.org/wiki/Poisson_distribution#Random_variate_generation
+8. Senkin S. MSA source, `bin/run_NNLS.py`, `bin/common_methods.py`. https://gitlab.com/s.senkin/MSA
+9. NumPy `random/src/distributions/distributions.c`. https://github.com/numpy/numpy
+10. Kachitvichyanukul V., Schmeiser B.W. 1988. Binomial random variate generation. *CACM* 31(2):216–222.
+11. Hörmann W. 1993. The transformed rejection method for generating Poisson random variables. *Insurance: Mathematics and Economics* 12:39–45.

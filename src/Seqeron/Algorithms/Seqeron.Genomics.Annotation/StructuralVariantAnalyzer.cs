@@ -5,7 +5,7 @@ namespace Seqeron.Genomics.Annotation;
 /// <summary>
 /// Provides algorithms for structural variant detection and analysis.
 /// </summary>
-public static class StructuralVariantAnalyzer
+public static partial class StructuralVariantAnalyzer
 {
     #region Constants
 
@@ -123,7 +123,17 @@ public static class StructuralVariantAnalyzer
         int Position2,
         char Strand2,
         int SupportingReads,
-        double Quality);
+        double Quality)
+    {
+        /// <summary>
+        /// Structural-variant type implied by the two breakend orientations; <see langword="null"/> for a
+        /// one-sided junction (soft-clip clusters carry no partner).
+        /// </summary>
+        public SVType? Type { get; init; }
+
+        /// <summary>Mean inserted-sequence length of a split-read insertion call, otherwise <see langword="null"/>.</summary>
+        public int? InsertionLength { get; init; }
+    }
 
     /// <summary>
     /// Represents copy number segment.
@@ -160,7 +170,24 @@ public static class StructuralVariantAnalyzer
         int PrimaryPosition,
         int SupplementaryPosition,
         int ClipLength,
-        string ClippedSequence);
+        string ClippedSequence)
+    {
+        /// <summary>Which end of the aligned segment was clipped.</summary>
+        public ClipSide ClipSide { get; init; }
+    }
+
+    /// <summary>Side of an alignment that carries the soft clip (ClipCrop's L- and R-breakpoints).</summary>
+    public enum ClipSide
+    {
+        /// <summary>Not recorded.</summary>
+        Unknown,
+
+        /// <summary>Leading clip: the aligned segment starts at the junction.</summary>
+        Left,
+
+        /// <summary>Trailing clip: the aligned segment ends at the junction.</summary>
+        Right
+    }
 
     /// <summary>
     /// Represents SV annotation.
@@ -761,323 +788,6 @@ public static class StructuralVariantAnalyzer
 
         double phred = -10 * logP / Math.Log(10);
         return phred > MaxScore ? MaxScore : (int)(phred + 0.5);
-    }
-
-    #endregion
-
-    #region Split Read Analysis
-
-    /// <summary>
-    /// Identifies split reads from soft-clipped alignments.
-    /// </summary>
-    public static IEnumerable<SplitRead> FindSplitReads(
-        IEnumerable<(string ReadId, string Chromosome, int Position, string Cigar, string Sequence)> alignments,
-        int minClipLength = 20)
-    {
-        foreach (var (readId, chromosome, position, cigar, sequence) in alignments)
-        {
-            var clips = ParseSoftClips(cigar);
-
-            foreach (var (_, clipLen, isLeft) in clips)
-            {
-                if (clipLen >= minClipLength)
-                {
-                    int clipStart = isLeft ? 0 : sequence.Length - clipLen;
-                    string clippedSeq = sequence.Substring(clipStart, clipLen);
-
-                    int suppPos = isLeft ? position : position + GetAlignedLength(cigar);
-
-                    yield return new SplitRead(
-                        ReadId: readId,
-                        Chromosome: chromosome,
-                        PrimaryPosition: position,
-                        SupplementaryPosition: suppPos,
-                        ClipLength: clipLen,
-                        ClippedSequence: clippedSeq);
-                }
-            }
-        }
-    }
-
-    private static List<(int Position, int Length, bool IsLeft)> ParseSoftClips(string cigar)
-    {
-        var clips = new List<(int, int, bool)>();
-        int pos = 0;
-        int numStart = 0;
-
-        for (int i = 0; i < cigar.Length; i++)
-        {
-            if (char.IsDigit(cigar[i]))
-            {
-                if (numStart < 0)
-                    numStart = i;
-            }
-            else
-            {
-                if (numStart >= 0)
-                {
-                    int len = int.Parse(cigar.Substring(numStart, i - numStart));
-
-                    if (cigar[i] == 'S')
-                    {
-                        clips.Add((pos, len, pos == 0));
-                    }
-                    else if (cigar[i] == 'M' || cigar[i] == 'D' || cigar[i] == 'N')
-                    {
-                        pos += len;
-                    }
-                }
-                numStart = -1;
-            }
-        }
-
-        return clips;
-    }
-
-    private static int GetAlignedLength(string cigar)
-    {
-        int length = 0;
-        int numStart = -1;
-
-        for (int i = 0; i < cigar.Length; i++)
-        {
-            if (char.IsDigit(cigar[i]))
-            {
-                if (numStart < 0)
-                    numStart = i;
-            }
-            else
-            {
-                if (numStart >= 0)
-                {
-                    int len = int.Parse(cigar.Substring(numStart, i - numStart));
-                    if (cigar[i] == 'M' || cigar[i] == 'D' || cigar[i] == 'N')
-                    {
-                        length += len;
-                    }
-                }
-                numStart = -1;
-            }
-        }
-
-        return length;
-    }
-
-    /// <summary>
-    /// Clusters split reads to identify breakpoints.
-    /// </summary>
-    public static IEnumerable<Breakpoint> ClusterSplitReads(
-        IEnumerable<SplitRead> splitReads,
-        int clusterDistance = 10,
-        int minSupport = 2)
-    {
-        var reads = splitReads.OrderBy(r => r.Chromosome).ThenBy(r => r.PrimaryPosition).ToList();
-
-        if (reads.Count == 0)
-            yield break;
-
-        var clusters = new List<List<SplitRead>>();
-        var currentCluster = new List<SplitRead> { reads[0] };
-
-        for (int i = 1; i < reads.Count; i++)
-        {
-            var prev = reads[i - 1];
-            var curr = reads[i];
-
-            bool sameCluster = prev.Chromosome == curr.Chromosome &&
-                               Math.Abs(curr.PrimaryPosition - prev.PrimaryPosition) <= clusterDistance;
-
-            if (sameCluster)
-            {
-                currentCluster.Add(curr);
-            }
-            else
-            {
-                if (currentCluster.Count >= minSupport)
-                {
-                    clusters.Add(currentCluster);
-                }
-                currentCluster = new List<SplitRead> { curr };
-            }
-        }
-
-        if (currentCluster.Count >= minSupport)
-        {
-            clusters.Add(currentCluster);
-        }
-
-        foreach (var cluster in clusters)
-        {
-            int pos = (int)cluster.Average(r => r.PrimaryPosition);
-            int suppPos = (int)cluster.Average(r => r.SupplementaryPosition);
-
-            yield return new Breakpoint(
-                Chromosome1: cluster[0].Chromosome,
-                Position1: pos,
-                Strand1: '+',
-                Chromosome2: cluster[0].Chromosome,
-                Position2: suppPos,
-                Strand2: '-',
-                SupportingReads: cluster.Count,
-                Quality: Math.Min(cluster.Count * 15.0, 100.0));
-        }
-    }
-
-    /// <summary>
-    /// Detects structural-variant breakpoints from split (soft-clipped) reads. Each split read
-    /// contributes its aligned/clipped junction coordinate (the single-base breakpoint, i.e. the
-    /// "marginal point between a clipped sequence and matched sequence" of Suzuki et al. 2011);
-    /// reads on the same chromosome whose junctions agree within <paramref name="clusterTolerance"/>
-    /// are grouped, and a breakpoint is reported for every group meeting <paramref name="minSupport"/>.
-    /// This is the canonical breakpoint-detection entry point.
-    /// </summary>
-    /// <remarks>
-    /// Method (source-traceable):
-    /// <list type="number">
-    /// <item>The per-read breakpoint coordinate is <see cref="SplitRead.SupplementaryPosition"/>, the
-    /// junction between aligned and clipped portions (ClipCrop, Suzuki et al. 2011; single-base
-    /// resolution per Tattini et al. 2015).</item>
-    /// <item>Junctions are sorted by chromosome then position and split into clusters whenever the gap
-    /// to the previous junction exceeds <paramref name="clusterTolerance"/> or the chromosome changes
-    /// (ClipCrop "clustered within 5-base differences"; SAM POS is per-contig).</item>
-    /// <item>A cluster is reported only when it contains at least <paramref name="minSupport"/> reads,
-    /// and its support count is the cluster size (SoftSearch, Hart et al. 2013: "at least x
-    /// soft-clipped reads beginning at position y").</item>
-    /// </list>
-    /// The reported coordinate is the rounded mean of the member junctions (ASSUMPTION A1: the sources
-    /// fix the junction and the tolerance window but not the summary statistic; the mean stays inside
-    /// the same ≤ tolerance neighbourhood and does not change cluster membership or support).
-    /// </remarks>
-    /// <param name="splitReads">Split reads, each carrying its anchored position and junction coordinate.</param>
-    /// <param name="clusterTolerance">Maximum junction-position gap (bases) to keep adjacent reads in one breakpoint (ClipCrop, default 5).</param>
-    /// <param name="minSupport">Minimum supporting split reads to report a breakpoint (SoftSearch, default 2).</param>
-    /// <exception cref="ArgumentNullException"><paramref name="splitReads"/> is null.</exception>
-    public static IEnumerable<Breakpoint> FindBreakpoints(
-        IEnumerable<SplitRead> splitReads,
-        int clusterTolerance = DefaultBreakpointClusterTolerance,
-        int minSupport = DefaultBreakpointMinSupport)
-    {
-        ArgumentNullException.ThrowIfNull(splitReads);
-
-        return FindBreakpointsIterator(splitReads, clusterTolerance, minSupport);
-    }
-
-    private static IEnumerable<Breakpoint> FindBreakpointsIterator(
-        IEnumerable<SplitRead> splitReads,
-        int clusterTolerance,
-        int minSupport)
-    {
-        // Sort by chromosome then by the junction coordinate so a single linear scan can group
-        // adjacent junctions (ClipCrop: breakpoints are "sorted and clustered").
-        var reads = splitReads
-            .OrderBy(r => r.Chromosome, StringComparer.Ordinal)
-            .ThenBy(r => r.SupplementaryPosition)
-            .ToList();
-
-        if (reads.Count == 0)
-            yield break;
-
-        var currentCluster = new List<SplitRead> { reads[0] };
-
-        for (int i = 1; i < reads.Count; i++)
-        {
-            var prev = reads[i - 1];
-            var curr = reads[i];
-
-            // Same breakpoint iff same chromosome and junction within the tolerance window.
-            // The gap is computed in 64-bit width: junctions are reference coordinates that
-            // may span the full Int32 range, and an Int32 subtraction (or Math.Abs of
-            // int.MinValue) would overflow and throw on extreme/opposite-sign coordinates.
-            bool sameCluster =
-                prev.Chromosome == curr.Chromosome &&
-                Math.Abs((long)curr.SupplementaryPosition - prev.SupplementaryPosition) <= clusterTolerance;
-
-            if (sameCluster)
-            {
-                currentCluster.Add(curr);
-            }
-            else
-            {
-                if (currentCluster.Count >= minSupport)
-                    yield return CreateBreakpoint(currentCluster);
-
-                currentCluster = new List<SplitRead> { curr };
-            }
-        }
-
-        if (currentCluster.Count >= minSupport)
-            yield return CreateBreakpoint(currentCluster);
-    }
-
-    private static Breakpoint CreateBreakpoint(List<SplitRead> cluster)
-    {
-        // Reported coordinate = rounded mean of member junctions (ASSUMPTION A1; sub-tolerance only).
-        int position = (int)Math.Round(cluster.Average(r => (double)r.SupplementaryPosition));
-
-        return new Breakpoint(
-            Chromosome1: cluster[0].Chromosome,
-            Position1: position,
-            Strand1: '+',
-            Chromosome2: cluster[0].Chromosome,
-            Position2: position,
-            Strand2: '-',
-            SupportingReads: cluster.Count,
-            Quality: Math.Min(cluster.Count * 15.0, 100.0));
-    }
-
-    /// <summary>
-    /// Refines a candidate breakpoint region to its consensus single-base junction using the split
-    /// reads whose junction falls inside the region. Returns the most frequently observed junction
-    /// coordinate (the mode; ties broken by the rounded mean of the modal coordinates), or
-    /// <see langword="null"/> when no split read supports the region.
-    /// </summary>
-    /// <remarks>
-    /// Source-traceable: the breakpoint is the aligned/clipped junction (Suzuki et al. 2011); the
-    /// junction shared by the most reads is the best single-base estimate (SoftSearch, Hart et al.
-    /// 2013: a breakpoint is the position where soft-clipped reads accumulate). The region bounds are
-    /// inclusive.
-    /// </remarks>
-    /// <param name="chromosome">Chromosome of the candidate region.</param>
-    /// <param name="regionStart">Inclusive start of the candidate region (reference coordinate).</param>
-    /// <param name="regionEnd">Inclusive end of the candidate region (reference coordinate).</param>
-    /// <param name="splitReads">Split reads to draw junction support from.</param>
-    /// <returns>The consensus junction coordinate, or null if no read's junction lies in the region.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="splitReads"/> is null.</exception>
-    public static int? RefineBreakpoint(
-        string chromosome,
-        int regionStart,
-        int regionEnd,
-        IEnumerable<SplitRead> splitReads)
-    {
-        ArgumentNullException.ThrowIfNull(splitReads);
-
-        var junctions = splitReads
-            .Where(r => r.Chromosome == chromosome &&
-                        r.SupplementaryPosition >= regionStart &&
-                        r.SupplementaryPosition <= regionEnd)
-            .Select(r => r.SupplementaryPosition)
-            .ToList();
-
-        if (junctions.Count == 0)
-            return null;
-
-        // Consensus = the junction supported by the most reads (mode). The position where clipped
-        // reads accumulate is the breakpoint (SoftSearch, Hart et al. 2013).
-        int maxCount = junctions
-            .GroupBy(p => p)
-            .Max(g => g.Count());
-
-        var modalPositions = junctions
-            .GroupBy(p => p)
-            .Where(g => g.Count() == maxCount)
-            .Select(g => g.Key)
-            .ToList();
-
-        // Single mode → that coordinate; tie → rounded mean of the tied modal coordinates (they are
-        // already within the same support neighbourhood).
-        return modalPositions.Count == 1
-            ? modalPositions[0]
-            : (int)Math.Round(modalPositions.Average(p => (double)p));
     }
 
     #endregion
@@ -1747,57 +1457,6 @@ public static class StructuralVariantAnalyzer
         string genotype = best switch { 0 => "0/0", 1 => "0/1", _ => "1/1" };
 
         return (genotype, quality);
-    }
-
-    #endregion
-
-    #region Breakpoint Assembly
-
-    /// <summary>
-    /// Assembles breakpoint junction sequence from split reads.
-    /// </summary>
-    public static string? AssembleBreakpointSequence(
-        IEnumerable<SplitRead> splitReads,
-        int minOverlap = 10)
-    {
-        var reads = splitReads.OrderBy(r => r.ClipLength).ToList();
-
-        if (reads.Count == 0)
-            return null;
-
-        // Simple assembly: use longest clipped sequence
-        var longest = reads.MaxBy(r => r.ClipLength);
-        return longest.ClippedSequence;
-    }
-
-    /// <summary>
-    /// Identifies microhomology at breakpoint junctions.
-    /// </summary>
-    public static (int MicrohomologyLength, string Sequence) FindMicrohomology(
-        string leftFlank,
-        string rightFlank,
-        int maxLength = 20)
-    {
-        if (string.IsNullOrEmpty(leftFlank) || string.IsNullOrEmpty(rightFlank))
-            return (0, "");
-
-        leftFlank = leftFlank.ToUpperInvariant();
-        rightFlank = rightFlank.ToUpperInvariant();
-
-        int maxMH = Math.Min(maxLength, Math.Min(leftFlank.Length, rightFlank.Length));
-
-        for (int len = maxMH; len >= 1; len--)
-        {
-            string leftEnd = leftFlank.Substring(leftFlank.Length - len);
-            string rightStart = rightFlank.Substring(0, len);
-
-            if (leftEnd == rightStart)
-            {
-                return (len, leftEnd);
-            }
-        }
-
-        return (0, "");
     }
 
     #endregion

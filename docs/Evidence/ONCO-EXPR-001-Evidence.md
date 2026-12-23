@@ -32,7 +32,9 @@
 1. **Formula (verbatim comment):** `(r - mu)/sigma` … `zScore <- (value - mean)/sd`.
 2. **Mean (`avg`):** `avg = (Σ vᵢ) / v.length` — arithmetic mean over the reference values.
 3. **Standard deviation divisor (`std`):** `std = Σ(vᵢ-avg)² ; std = std/(double)(v.length-1) ; std = sqrt(std)` — i.e. **sample standard deviation, divisor (n−1)**. This authoritatively resolves the n-vs-(n−1) question that the prose spec leaves unstated.
-4. **Zero standard deviation:** `getZ` calls `fatalError("cannot normalize relative to distribution with standard deviation of 0.0.")` (throws `RuntimeException`).
+4. **Zero standard deviation:** `getZscore` calls `getZ` only when `0.0d < std` and otherwise returns null, for which `computeZScoreXP` writes `NA` for every sample and continues with the next gene. The `fatalError` inside `getZ` carries the comment "this should not happen" and is not reachable. (Corrected 2026-12-23; the earlier note said the program aborts.)
+5. **Missing values:** `NA`, `NaN` and `null` are left out of the diploid values and get no z-score.
+6. **Minimum diploids:** 10 by default (`DEFAULT_MIN_NUM_DIPLOIDS`), at least 3; below it the gene is NA.
 
 ### cBioPortal — FAQ: default z-score threshold
 
@@ -68,11 +70,30 @@
 
 ---
 
+### Sources added 2026-12-23
+
+All opened directly unless noted; User-Agent `Seqeron-review/1.0`.
+
+1. **NormalizeExpressionLevels.java** (cbioportal-core, raw.githubusercontent.com) compiled with stubs for the gene database and run: published RPS11 example reproduced for all 18 samples; missing value → left out of μ and σ; constant gene → NA; 9 diploid samples → NA (with minimum 9: 1.0337, 0.9138, ...).
+2. **NormalizeExpressionLevels_allsampleref.py** (datahub-study-curation-tools), run with every combination of `-l` and `-e`. `calculate_std` divides by **n**, not n − 1. Published `-l` example reproduced (1.2879, 1.1378, 0.1177, ...). With `-l` a constant row prints 1.0 (σ ≈ 1e-16 from rounding) although the documentation says NA.
+3. **Tibshirani & Hastie 2007** (full PDF): Eq. 2.2-2.4, two-sided form, COPA definition with r = 0.75, 0.90, 0.95.
+4. **Wu 2007** (full PDF): COPA and OS restated with MAD factor 1.4826 (Eq. 2.3-2.6), ORT Eq. 2.8-2.9, down-expressed form in section 5.
+5. **Lian 2008** (arXiv 0709.1307, full text): MOST Eq. 6-8.
+6. **Lee et al. 2008** (PLoS XML, full text): combined z-score and greedy CORG search; t cites Fisher 1925.
+7. **GSVA** devel `R/ssgsea.R`, `R/zscore.R`; **singscore** `R/rankAndScoring.R`; **copa** 1.82.0 `R/copa.R`: original functions run by `tools/review/oracles/B25/expr_outlier_oracle.R` (R 4.3.3; no package code stored).
+8. Tomlins 2005, Barbie 2009, Foroutan 2018 and Bhuva 2020 were **not** opened; their methods are taken from 3, 4 and 7.
+
+**Comparison:** 60 random matrices (12-59 genes, 8-23 samples, half of them rounded to one decimal so that ties occur), 26 085 values: COPA, singscore and CORG genes identical to at most 5e-16; combined z-score 9e-16; OS 4e-15; ORT and ssGSEA 1.4e-14 (largest absolute differences). OS, ORT and CORG were compared with R code written from the equations, because no original program was found.
+
+**MOST:** μ_k, σ_k against the closed forms for m = 2 and 3 and scipy `dblquad` of the joint density of the two largest values (m = 5: 1.657983444098262, 1.098960845632998), and 4 000 000 simulated samples of m = 20 (k = 4: 5.3277, 1.3515; computed 5.3270, 1.3521).
+
+---
+
 ## Documented Corner Cases and Failure Modes
 
 ### From cBioPortal NormalizeExpressionLevels.java / spec
 
-1. **Zero standard deviation reference:** the reference implementation aborts (`fatalError`) — a degenerate (constant) reference gene has no defined z-score. We surface this as a thrown exception.
+1. **Zero standard deviation reference:** the reference implementation writes NA for the gene and continues. The single z-score method throws; the outlier method leaves the gene out; the cohort methods return NaN.
 2. **Empty / single-sample reference:** the (n−1) divisor is undefined for n ≤ 1 (a single reference value has no spread); the sample SD requires at least 2 reference samples.
 3. **Threshold boundary:** the rule is strict `> 2` / `< -2`; a z of exactly ±2 is **not** an outlier.
 
@@ -128,7 +149,7 @@
 1. **MUST Test:** per-gene z-score equals (x−μ)/σ with σ the sample SD (n−1), on the hand-derived cohort {2,2,4,6,6} (μ=4, σ=2): x=10→3.0, x=4→0.0, x=−1→−2.5. — Evidence: cBioPortal formula + NormalizeExpressionLevels.java `std()`.
 2. **MUST Test:** outlier classification uses strict thresholds >2 / <−2: x=10 over, x=−1 under, x=8 (z=2.0) and x=4 NOT outlier. — Evidence: cBioPortal FAQ "z-scores >2 or <-2 … considered altered".
 3. **MUST Test:** combined signature score a = Σz/√k = 2.0 for z={3,1,−1,1}; a=2.5 for single-gene {2.5}. — Evidence: Lee et al. (2008).
-4. **MUST Test:** zero-SD reference (constant cohort) throws. — Evidence: NormalizeExpressionLevels.java `fatalError`.
+4. **MUST Test:** zero-SD reference (constant cohort): the single z-score throws, the outlier method skips the gene. — Evidence: NormalizeExpressionLevels.java writes NA.
 5. **SHOULD Test:** null/empty cohort, reference of size 1 (SD undefined), empty signature — argument validation. — Rationale: (n−1) divisor and √k undefined for these inputs.
 6. **COULD Test:** symmetry/monotonicity property (z increases with x for fixed cohort; sign flips). — Rationale: invariant check.
 
@@ -147,3 +168,4 @@
 ## Change History
 
 - **2026-06-15**: Initial documentation.
+- **2026-12-23**: Review B25: NA handling corrected; cohort z-score programs, outlier statistics and signature scores added.

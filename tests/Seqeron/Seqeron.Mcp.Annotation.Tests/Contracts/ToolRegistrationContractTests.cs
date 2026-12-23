@@ -103,6 +103,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "find_skipped_exon_events",
         "find_snps",
         "find_snps_direct",
+        "find_split_read_breakpoints",
         "find_split_reads",
         "format_vcf_info",
         "generate_seed_variants",

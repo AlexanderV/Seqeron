@@ -314,3 +314,7 @@ Sources opened: hierfstat 0.5.11 R source (`wc`, `basic.stats`, printed from the
 - Nei & Chesser (1983): H̃s, H̃t with the observed heterozygosity term, harmonic mean sample size, as hierfstat `basic.stats`; mmod uses 2ñ gametes without the heterozygosity term (a different, also sourced, estimator, offered as `AlleleSampling`).
 - Oracle runs (not stored): 150 seeded random data sets (1-5 loci, 2-5 populations, 2-6 alleles, 3-30 individuals, 0/10/25 % missing): hierfstat wc θ/f 5e-16/7e-16; basic.stats overall 9e-16 .. 1.5e-15; mmod 1.2e-15 .. 2e-15; scikit-allel 149/150 sets 3e-16 (the other has an empty population at a locus: convention difference above). The stored test values are three of those data sets.
 - Decisions: loci with r < 2 or n̄ ≤ 1 are skipped (b divides by n̄ − 1); an infinite/undefined statistic at a locus is left out of that statistic's mean over loci (hierfstat `is.na<-` + `na.rm`).
+
+## Haploid input (2026-12-23)
+
+R hierfstat 0.5.11, functions `wc` and `basic.stats` printed and run with `diploid=FALSE` on 3 populations (6, 5, 4 haploids), 3 multi-allelic loci with missing values: `CalculateWeirCockerhamHaploid` / `CalculateNeiGstHaploid` reproduce sigma components, FST, per-locus and overall statistics to 1e-11 (`PopulationGeneticsAnalyzer_HaploidDifferentiation_Tests.cs`).

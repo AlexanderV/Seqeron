@@ -13,6 +13,7 @@ public static partial class PopulationGeneticsAnalyzer
     private const int AncestryEmPrimingSteps = 5;              // ADMIXTURE: "Performing five EM steps"
     private const double AncestryBlockLengthBp = 10_000_000;   // Alexander et al. 2009: h spans 10 cM
     private const int DefaultAncestrySeed = 43;                // ADMIXTURE default --seed
+    private const double DefaultAncestryPenaltyEpsilon = 0.1;  // ADMIXTURE default -e (1.3.0 output)
 
     /// <summary>
     /// Parameters of the moving block bootstrap (ADMIXTURE <c>-B</c>; Alexander et al. 2009, "Standard errors").
@@ -64,6 +65,16 @@ public static partial class PopulationGeneticsAnalyzer
 
         /// <summary>Bootstrap standard errors of Q; null = point estimates only.</summary>
         public AncestryBootstrapOptions? Bootstrap { get; init; }
+
+        /// <summary>
+        /// Strength λ of the sparsity penalty of penalized estimation (ADMIXTURE <c>-l</c>; Alexander &amp; Lange
+        /// 2011): the objective is L(Q,F) − λ Σ_ik ln(1 + q_ik/ε) / ln(1 + 1/ε). 0 (default) = maximum likelihood.
+        /// Needs <see cref="AncestryAlgorithm.BlockRelaxation"/>.
+        /// </summary>
+        public double Lambda { get; init; }
+
+        /// <summary>Penalty shape ε in (0, 1) (ADMIXTURE <c>-e</c>, default 0.1).</summary>
+        public double Epsilon { get; init; } = DefaultAncestryPenaltyEpsilon;
     }
 
     /// <summary>Block-bootstrap uncertainty of the ancestry proportions (ADMIXTURE <c>.Q_se</c> and <c>.Q_bias</c>).</summary>
@@ -91,7 +102,24 @@ public static partial class PopulationGeneticsAnalyzer
         double LogLikelihood,
         int Iterations,
         bool Converged,
-        AncestryBootstrapSummary? Bootstrap);
+        AncestryBootstrapSummary? Bootstrap)
+    {
+        /// <summary>
+        /// The maximized objective: <see cref="LogLikelihood"/> minus the penalty of
+        /// <see cref="UnsupervisedAncestryOptions.Lambda"/> (equal to it for λ = 0).
+        /// </summary>
+        public double Objective { get; init; }
+    }
+
+    /// <summary>Result of <see cref="CrossValidateAncestry"/>.</summary>
+    /// <param name="Error">Cross-validation error: the mean binomial deviance residual
+    /// d(n, μ) = n ln(n/μ) + (2−n) ln((2−n)/(2−μ)) over all held-out genotypes (ADMIXTURE "CV error").</param>
+    /// <param name="FoldErrors">The same mean within each fold.</param>
+    /// <param name="Model">The estimate from all genotypes, from which every fold was re-estimated.</param>
+    public sealed record AncestryCrossValidationResult(
+        double Error,
+        IReadOnlyList<double> FoldErrors,
+        AncestryModelResult Model);
 
     /// <summary>Result of <see cref="EstimateAncestryBootstrap"/>.</summary>
     public sealed record SupervisedAncestryBootstrapResult(
@@ -112,11 +140,12 @@ public static partial class PopulationGeneticsAnalyzer
     /// and the population labels are arbitrary.
     /// </remarks>
     /// <param name="individuals">Id and allele-1 counts (0, 1, 2; any other value = missing) over the same SNPs.</param>
-    /// <param name="populations">K, the number of ancestral populations (at least 2).</param>
+    /// <param name="populations">K, the number of ancestral populations (at least 1; K = 1 is the
+    /// no-structure model that cross-validation compares against).</param>
     /// <param name="options">ADMIXTURE defaults when null.</param>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
     /// <exception cref="ArgumentException">No individuals, unequal genotype lengths, or an individual without any
-    /// genotype; bootstrap requested without a usable block size.</exception>
+    /// genotype; bootstrap requested without a usable block size; penalty requested with FRAPPE EM.</exception>
     /// <exception cref="ArgumentOutOfRangeException">K or an option out of range.</exception>
     public static AncestryModelResult EstimateAncestryUnsupervised(
         IEnumerable<(string IndividualId, IReadOnlyList<int> Genotypes)> individuals,
@@ -124,27 +153,206 @@ public static partial class PopulationGeneticsAnalyzer
         UnsupervisedAncestryOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(individuals);
+        ArgumentOutOfRangeException.ThrowIfLessThan(populations, 1);
+        var ids = Enumerable.Range(1, populations).Select(k => "K" + k.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        return FitAncestry(individuals.ToList(), ids, null, options ?? new UnsupervisedAncestryOptions()).Result;
+    }
+
+    /// <summary>
+    /// ADMIXTURE <c>--supervised</c> estimation (Alexander &amp; Lange 2011, "Supervised learning of admixture
+    /// coefficients"): labelled reference individuals keep a fixed ancestry of 100 % of their own population,
+    /// while the allele frequencies F are estimated from all individuals and Q from the unlabelled ones.
+    /// </summary>
+    /// <remarks>
+    /// This differs from <see cref="EstimateAncestry"/> (ADMIXTURE <c>-P</c> projection), where F is given and fixed.
+    /// Optimizer, bounds, penalty and bootstrap are those of <see cref="EstimateAncestryUnsupervised"/>; as in the
+    /// ADMIXTURE output, a reference q is 1 − (K−1)·10⁻⁵ for its own population and 10⁻⁵ elsewhere.
+    /// </remarks>
+    /// <param name="individuals">As in <see cref="EstimateAncestryUnsupervised"/>.</param>
+    /// <param name="populationLabels">One entry per individual, in the same order (the ADMIXTURE <c>.pop</c> file):
+    /// a label beginning with a letter or digit marks a reference individual of that population; null, blank,
+    /// "-" or any label beginning with another character marks an individual whose ancestry is estimated.
+    /// K is the number of distinct labels; the populations are ordered by first appearance.</param>
+    /// <param name="options">ADMIXTURE defaults when null.</param>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">As <see cref="EstimateAncestryUnsupervised"/>; the label count differs from
+    /// the individual count, or no individual is labelled.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An option out of range.</exception>
+    public static AncestryModelResult EstimateAncestrySupervised(
+        IEnumerable<(string IndividualId, IReadOnlyList<int> Genotypes)> individuals,
+        IReadOnlyList<string?> populationLabels,
+        UnsupervisedAncestryOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(individuals);
+        ArgumentNullException.ThrowIfNull(populationLabels);
+        var list = individuals.ToList();
+        var (ids, references) = ParseAncestryLabels(populationLabels, list.Count);
+        return FitAncestry(list, ids, references, options ?? new UnsupervisedAncestryOptions()).Result;
+    }
+
+    /// <summary>
+    /// v-fold cross-validation error of the admixture model (ADMIXTURE <c>--cv</c>; Alexander &amp; Lange 2011,
+    /// "Cross-validation"), used to choose K: the K with the smallest error predicts held-out genotypes best.
+    /// </summary>
+    /// <remarks>
+    /// The observed genotypes are partitioned at random into <paramref name="folds"/> folds of (nearly) equal size.
+    /// For each fold its genotypes are masked as missing, the model is re-estimated from the full-data estimate with
+    /// <paramref name="iterations"/> iterations (ADMIXTURE <c>-c</c>, default 3), every masked genotype is predicted
+    /// by μ = 2 Σ_k q_ik f_kj, and the deviance residuals are averaged over all masked entries of all folds.
+    /// The fold assignment comes from the seed of <paramref name="options"/> and does not reproduce ADMIXTURE's
+    /// random stream, so errors agree with ADMIXTURE statistically, not digit by digit.
+    /// </remarks>
+    /// <param name="individuals">As in <see cref="EstimateAncestryUnsupervised"/>.</param>
+    /// <param name="populations">K (at least 1).</param>
+    /// <param name="folds">Number of folds v (ADMIXTURE default 5; 2 … number of observed genotypes).</param>
+    /// <param name="options">Estimation options (including the penalty, whose λ and ε can be chosen this way).</param>
+    /// <param name="iterations">Re-estimation iterations per fold (at least 1).</param>
+    /// <param name="populationLabels">When given, the supervised mode of <see cref="EstimateAncestrySupervised"/>;
+    /// K must equal the number of distinct labels.</param>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">As <see cref="EstimateAncestryUnsupervised"/>; K disagrees with the labels.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">K, folds, iterations or an option out of range.</exception>
+    public static AncestryCrossValidationResult CrossValidateAncestry(
+        IEnumerable<(string IndividualId, IReadOnlyList<int> Genotypes)> individuals,
+        int populations,
+        int folds = 5,
+        UnsupervisedAncestryOptions? options = null,
+        int iterations = 3,
+        IReadOnlyList<string?>? populationLabels = null)
+    {
+        ArgumentNullException.ThrowIfNull(individuals);
+        ArgumentOutOfRangeException.ThrowIfLessThan(populations, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(folds, 2);
+        ArgumentOutOfRangeException.ThrowIfLessThan(iterations, 1);
         options ??= new UnsupervisedAncestryOptions();
-        ArgumentOutOfRangeException.ThrowIfLessThan(populations, 2);
+
+        var list = individuals.ToList();
+        string[] ids;
+        int[]? references = null;
+        if (populationLabels is null)
+        {
+            ids = Enumerable.Range(1, populations).Select(k => "K" + k.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        }
+        else
+        {
+            (ids, references) = ParseAncestryLabels(populationLabels, list.Count);
+            if (ids.Length != populations)
+                throw new ArgumentException($"K = {populations}, but there are {ids.Length} distinct population labels.", nameof(populations));
+        }
+
+        var fit = FitAncestry(list, ids, references, options);
+
+        // Random partition of the observed genotypes: shuffle, then deal to the folds in turn.
+        var observed = new List<(int Individual, int Snp)>();
+        for (int i = 0; i < fit.Informative.Length; i++)
+        {
+            foreach (int snp in fit.Informative[i])
+                observed.Add((i, snp));
+        }
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(folds, observed.Count);
+        var order = observed.ToArray();
+        new Random(options.Seed).Shuffle(order);
+        var foldOf = new int[list.Count][];
+        for (int i = 0; i < foldOf.Length; i++)
+            foldOf[i] = new int[list[i].Genotypes.Count];
+        for (int t = 0; t < order.Length; t++)
+            foldOf[order[t].Individual][order[t].Snp] = t % folds;
+
+        var foldErrors = new double[folds];
+        double total = 0;
+        for (int fold = 0; fold < folds; fold++)
+        {
+            var masked = fit.Model.Mask((i, snp) => foldOf[i][snp] == fold);
+            var (state, _, _, _) = masked.Optimize(
+                fit.State, options.Algorithm, options.SecantConditions, iterations, 0);
+
+            double sum = 0;
+            int count = 0;
+            for (int t = fold; t < order.Length; t += folds)
+            {
+                var (i, snp) = order[t];
+                double predicted = 0;
+                for (int k = 0; k < populations; k++)
+                    predicted += state.Q[i][k] * state.F[k][snp];
+                sum += BinomialDevianceResidual(list[i].Genotypes[snp], 2 * predicted);
+                count++;
+            }
+            foldErrors[fold] = sum / count;
+            total += sum;
+        }
+
+        return new AncestryCrossValidationResult(total / observed.Count, foldErrors, fit.Result);
+    }
+
+    // d(n, μ) = n ln(n/μ) + (2−n) ln((2−n)/(2−μ)), with 0·ln 0 = 0 (Alexander & Lange 2011, Equation 3).
+    private static double BinomialDevianceResidual(int genotype, double predicted)
+    {
+        double value = 0;
+        if (genotype > 0)
+            value += genotype * Math.Log(genotype / predicted);
+        if (genotype < 2)
+            value += (2 - genotype) * Math.Log((2 - genotype) / (2 - predicted));
+        return value;
+    }
+
+    // The .pop file rules of the ADMIXTURE manual, section "Supervised analysis".
+    private static (string[] Ids, int[] References) ParseAncestryLabels(IReadOnlyList<string?> labels, int individuals)
+    {
+        if (labels.Count != individuals)
+            throw new ArgumentException("One population label (or null) per individual is required.", nameof(labels));
+
+        var ids = new List<string>();
+        var references = new int[labels.Count];
+        for (int i = 0; i < labels.Count; i++)
+        {
+            string label = labels[i]?.Trim() ?? string.Empty;
+            if (label.Length == 0 || !char.IsLetterOrDigit(label[0]))
+            {
+                references[i] = -1;
+                continue;
+            }
+            int k = ids.IndexOf(label);
+            if (k < 0)
+            {
+                k = ids.Count;
+                ids.Add(label);
+            }
+            references[i] = k;
+        }
+
+        if (ids.Count == 0)
+            throw new ArgumentException("At least one individual needs a population label.", nameof(labels));
+        return (ids.ToArray(), references);
+    }
+
+    private sealed record AncestryFit(AncestryModelResult Result, AncestryModel Model, AncestryState State, int[][] Informative);
+
+    // Joint estimation of Q and F; references[i] >= 0 fixes the q of individual i (supervised mode).
+    private static AncestryFit FitAncestry(
+        List<(string IndividualId, IReadOnlyList<int> Genotypes)> individuals,
+        string[] ids,
+        int[]? references,
+        UnsupervisedAncestryOptions options)
+    {
+        int populations = ids.Length;
         if (options.MaxIterations < 0 || options.SecantConditions < 0)
             throw new ArgumentOutOfRangeException(nameof(options), options, "Iteration and secant counts must not be negative.");
         if (!(options.Tolerance >= 0))
             throw new ArgumentOutOfRangeException(nameof(options), options.Tolerance, "Tolerance must be non-negative.");
         if (!Enum.IsDefined(options.Algorithm))
             throw new ArgumentOutOfRangeException(nameof(options), options.Algorithm, "Unknown ancestry algorithm.");
-
-        var list = individuals.ToList();
-        if (list.Count == 0)
+        ValidateAncestryPenalty(options.Lambda, options.Epsilon, options.Algorithm);
+        if (individuals.Count == 0)
             throw new ArgumentException("At least one individual is required.", nameof(individuals));
 
-        int snps = list[0].Genotypes?.Count ?? 0;
-        var genotypes = new IReadOnlyList<int>[list.Count];
-        var informative = new int[list.Count][];
-        for (int i = 0; i < list.Count; i++)
+        int snps = individuals[0].Genotypes?.Count ?? 0;
+        var genotypes = new IReadOnlyList<int>[individuals.Count];
+        var informative = new int[individuals.Count][];
+        for (int i = 0; i < individuals.Count; i++)
         {
-            var (id, g) = list[i];
+            var (id, g) = individuals[i];
             if (g is null || g.Count != snps)
-                throw new ArgumentException($"Individual '{id}' needs a genotype list of the common length.", nameof(individuals));
+                throw new ArgumentException($"Individual '{id}' needs a genotype individuals of the common length.", nameof(individuals));
             genotypes[i] = g;
             informative[i] = CalledSnps(g);
             if (informative[i].Length == 0)
@@ -155,7 +363,7 @@ public static partial class PopulationGeneticsAnalyzer
 
         // Random start (uniform on the simplex and on the unit interval), then EM priming.
         var random = new Random(options.Seed);
-        var q = new double[list.Count][];
+        var q = new double[individuals.Count][];
         for (int i = 0; i < q.Length; i++)
         {
             q[i] = new double[populations];
@@ -167,6 +375,11 @@ public static partial class PopulationGeneticsAnalyzer
             }
             for (int k = 0; k < populations; k++)
                 q[i][k] /= sum;
+            if (references is not null && references[i] >= 0)
+            {
+                Array.Clear(q[i]);
+                q[i][references[i]] = 1;
+            }
             ProjectOntoFlooredSimplex(q[i], AncestryParameterFloor);
         }
 
@@ -179,7 +392,9 @@ public static partial class PopulationGeneticsAnalyzer
                 f[k][snp] = ClipFrequency(random.NextDouble(), AncestryParameterFloor);
         }
 
-        var model = new AncestryModel(genotypes, informative, populations, AncestryParameterFloor, fixedF: false);
+        var fixedQ = references?.Select(r => r >= 0).ToArray();
+        var model = new AncestryModel(genotypes, informative, populations, AncestryParameterFloor, fixedF: false,
+            fixedQ, options.Lambda, options.Epsilon);
         var state = new AncestryState(q, f);
         if (options.MaxIterations > 0)
         {
@@ -187,17 +402,18 @@ public static partial class PopulationGeneticsAnalyzer
                 state = model.EmStep(state);
         }
 
-        var (final, logLikelihood, iterations, converged) = model.Optimize(
+        var (final, objective, iterations, converged) = model.Optimize(
             state, options.Algorithm, options.SecantConditions, options.MaxIterations, options.Tolerance);
+        double logLikelihood = options.Lambda > 0 ? model.LogLikelihood(final) : objective;
 
-        var ids = Enumerable.Range(1, populations).Select(k => "K" + k.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-        var proportions = ToProportions(list.Select(x => x.IndividualId).ToList(), ids, final.Q);
+        var individualIds = individuals.Select(x => x.IndividualId).ToList();
+        var proportions = ToProportions(individualIds, ids, final.Q);
 
         AncestryBootstrapSummary? bootstrap = null;
         if (options.Bootstrap is { } b)
         {
             bootstrap = BootstrapAncestry(model, final, options.Algorithm, options.SecantConditions,
-                list.Select(x => x.IndividualId).ToList(), ids, b, blockSize);
+                individualIds, ids, b, blockSize);
         }
 
         var estimated = new List<(string, IReadOnlyList<double>)>(populations);
@@ -210,7 +426,33 @@ public static partial class PopulationGeneticsAnalyzer
         for (int k = 0; k < populations; k++)
             estimated.Add((ids[k], final.F[k].Select((value, snp) => hasGenotype[snp] ? value : double.NaN).ToArray()));
 
-        return new AncestryModelResult(proportions, estimated, logLikelihood, iterations, converged, bootstrap);
+        var result = new AncestryModelResult(proportions, estimated, logLikelihood, iterations, converged, bootstrap)
+        {
+            Objective = objective,
+        };
+        return new AncestryFit(result, model, final, informative);
+    }
+
+    private static void ValidateAncestryPenalty(double lambda, double epsilon, AncestryAlgorithm algorithm)
+    {
+        if (!(lambda >= 0) || !double.IsFinite(lambda))
+            throw new ArgumentOutOfRangeException(nameof(lambda), lambda, "Lambda must be a non-negative number.");
+        if (!(epsilon > 0 && epsilon < 1))
+            throw new ArgumentOutOfRangeException(nameof(epsilon), epsilon, "Epsilon must lie between 0 and 1.");
+        // ADMIXTURE 1.3.0: "Penalized EM algorithm not implemented!"
+        if (lambda > 0 && algorithm != AncestryAlgorithm.BlockRelaxation)
+            throw new ArgumentException("Penalized estimation needs block relaxation.", nameof(algorithm));
+    }
+
+    // λ Σ_k ln(1 + q_k/ε) / ln(1 + 1/ε) for one individual (Alexander & Lange 2011).
+    private static double AncestryPenalty(double[] q, double lambda, double epsilon)
+    {
+        if (lambda == 0)
+            return 0;
+        double sum = 0;
+        foreach (double value in q)
+            sum += Math.Log(1 + value / epsilon);
+        return lambda * sum / Math.Log(1 + 1 / epsilon);
     }
 
     /// <summary>
@@ -224,6 +466,8 @@ public static partial class PopulationGeneticsAnalyzer
     /// <param name="bootstrap">Replicates and block size (or SNP positions).</param>
     /// <param name="maxIterations">Iteration limit of the point estimate.</param>
     /// <param name="tolerance">Stopping tolerance of the point estimate.</param>
+    /// <param name="lambda">Penalty strength, as in <see cref="EstimateAncestry"/>.</param>
+    /// <param name="epsilon">Penalty shape, as in <see cref="EstimateAncestry"/>.</param>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="ArgumentException">Invalid input (see <see cref="EstimateAncestry"/>) or block size.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An option out of range.</exception>
@@ -232,7 +476,9 @@ public static partial class PopulationGeneticsAnalyzer
         IEnumerable<(string PopulationId, IReadOnlyList<double> AlleleFrequencies)> referencePops,
         AncestryBootstrapOptions bootstrap,
         int maxIterations = 100,
-        double tolerance = AncestryLogLikelihoodTolerance)
+        double tolerance = AncestryLogLikelihoodTolerance,
+        double lambda = 0,
+        double epsilon = DefaultAncestryPenaltyEpsilon)
     {
         ArgumentNullException.ThrowIfNull(individuals);
         ArgumentNullException.ThrowIfNull(referencePops);
@@ -243,7 +489,8 @@ public static partial class PopulationGeneticsAnalyzer
         if (list.Count == 0 || references.Count == 0)
             throw new ArgumentException("At least one individual and one reference population are required.", nameof(individuals));
 
-        var estimates = EstimateAncestry(list, references, maxIterations, AncestryAlgorithm.BlockRelaxation, tolerance).ToList();
+        var estimates = EstimateAncestry(
+            list, references, maxIterations, AncestryAlgorithm.BlockRelaxation, tolerance, lambda, epsilon).ToList();
         if (estimates.Count != list.Count)
             throw new ArgumentException("Every individual needs one genotype per reference SNP.", nameof(individuals));
 
@@ -255,7 +502,7 @@ public static partial class PopulationGeneticsAnalyzer
         var f = references.Select(r => r.AlleleFrequencies.ToArray()).ToArray();
         var genotypes = list.Select(x => x.Genotypes).ToArray();
         var informative = genotypes.Select(g => InformativeAncestrySnps(g, references)).ToArray();
-        var model = new AncestryModel(genotypes, informative, ids.Length, 0, fixedF: true);
+        var model = new AncestryModel(genotypes, informative, ids.Length, 0, fixedF: true, null, lambda, epsilon);
 
         var summary = BootstrapAncestry(model, new AncestryState(q, f), AncestryAlgorithm.BlockRelaxation,
             3, list.Select(x => x.IndividualId).ToList(), ids, bootstrap, blockSize);
@@ -432,8 +679,22 @@ public static partial class PopulationGeneticsAnalyzer
 
     // The likelihood of one data set and the fixed-point maps of its maximization.
     private sealed class AncestryModel(
-        IReadOnlyList<int>[] genotypes, int[][] informative, int populations, double floor, bool fixedF)
+        IReadOnlyList<int>[] genotypes, int[][] informative, int populations, double floor, bool fixedF,
+        bool[]? fixedQ, double lambda, double epsilon)
     {
+        // The same data with the selected genotypes treated as missing (cross-validation).
+        public AncestryModel Mask(Func<int, int, bool> masked) => new(
+            genotypes,
+            informative.Select((snps, i) => snps.Where(snp => !masked(i, snp)).ToArray()).ToArray(),
+            populations, floor, fixedF, fixedQ, lambda, epsilon);
+
+        private bool KeepsQ(int individual) =>
+            informative[individual].Length == 0 || (fixedQ is not null && fixedQ[individual]);
+
+        // Equation 2 minus the sparsity penalty (the quantity that is maximized).
+        public double Objective(AncestryState state) =>
+            LogLikelihood(state) - state.Q.Sum(q => AncestryPenalty(q, lambda, epsilon));
+
         public AncestryModel Resample(int[] columns)
         {
             var resampled = new IReadOnlyList<int>[genotypes.Length];
@@ -454,7 +715,7 @@ public static partial class PopulationGeneticsAnalyzer
                 resampled[i] = row;
                 called[i] = rowCalled.ToArray();
             }
-            return new AncestryModel(resampled, called, populations, floor, fixedF);
+            return new AncestryModel(resampled, called, populations, floor, fixedF, fixedQ, lambda, epsilon);
         }
 
         private static List<(string, IReadOnlyList<double>)> Panels(double[][] f) =>
@@ -476,7 +737,7 @@ public static partial class PopulationGeneticsAnalyzer
             var q = new double[genotypes.Length][];
             Parallel.For(0, genotypes.Length, i =>
             {
-                if (informative[i].Length == 0)
+                if (KeepsQ(i))
                 {
                     q[i] = state.Q[i];
                     return;
@@ -537,13 +798,14 @@ public static partial class PopulationGeneticsAnalyzer
             var q = new double[genotypes.Length][];
             Parallel.For(0, genotypes.Length, i =>
             {
-                if (informative[i].Length == 0)
+                if (KeepsQ(i))
                 {
                     q[i] = state.Q[i];
                     return;
                 }
                 double current = AncestryLogLikelihood(genotypes[i], informative[i], panels, state.Q[i]);
-                (q[i], _) = AncestrySqpStep(genotypes[i], informative[i], panels, state.Q[i], current, floor);
+                (q[i], _) = AncestrySqpStep(genotypes[i], informative[i], panels, state.Q[i],
+                    current - AncestryPenalty(state.Q[i], lambda, epsilon), floor, lambda, epsilon);
             });
 
             if (fixedF)
@@ -626,12 +888,12 @@ public static partial class PopulationGeneticsAnalyzer
         // Main loop: plain iteration of the map, or quasi-Newton acceleration (Zhou, Alexander & Lange 2011):
         // with x1 = M(x), x2 = M(x1), secant pairs u = x1 − x, v = x2 − x1, the extrapolated point is
         // x1 − V (UᵀU − UᵀV)⁻¹ Uᵀ (x − x1), projected onto the constraints; it is taken only if it raises
-        // the log-likelihood above that of x, otherwise x2 is taken.
+        // the (penalized) log-likelihood above that of x, otherwise x2 is taken.
         public (AncestryState State, double LogLikelihood, int Iterations, bool Converged) Optimize(
             AncestryState state, AncestryAlgorithm algorithm, int secantConditions, int maxIterations, double tolerance)
         {
             Func<AncestryState, AncestryState> map = algorithm == AncestryAlgorithm.FrappeEm ? EmStep : BlockStep;
-            double logLikelihood = LogLikelihood(state);
+            double logLikelihood = Objective(state);   // the penalized objective when lambda > 0
             var u = new List<double[]>();
             var v = new List<double[]>();
 
@@ -642,7 +904,7 @@ public static partial class PopulationGeneticsAnalyzer
                 if (secantConditions == 0)
                 {
                     next = map(state);
-                    value = LogLikelihood(next);
+                    value = Objective(next);
                 }
                 else
                 {
@@ -663,7 +925,7 @@ public static partial class PopulationGeneticsAnalyzer
                     if (accelerated is not null)
                     {
                         var candidate = Unflatten(accelerated, state);
-                        double candidateValue = LogLikelihood(candidate);
+                        double candidateValue = Objective(candidate);
                         if (candidateValue > logLikelihood)
                         {
                             next = candidate;
@@ -671,7 +933,7 @@ public static partial class PopulationGeneticsAnalyzer
                         }
                     }
                     if (double.IsNaN(value))
-                        value = LogLikelihood(second);
+                        value = Objective(second);
                 }
 
                 bool converged = Math.Abs(value - logLikelihood) < tolerance;

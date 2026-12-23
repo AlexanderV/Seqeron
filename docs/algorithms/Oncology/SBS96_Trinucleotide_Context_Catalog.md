@@ -168,8 +168,10 @@ the repository suffix tree is not applicable to this unit.
 
 - Signature reference profiles / decomposition (NMF, COSMIC fitting): out of scope; **users should rely on**
   caller-supplied signature matrices and ONCO-SIG-002..004 (fitting, NMF extraction, bootstrap).
-- Genome trinucleotide-frequency normalisation of the spectrum: out of scope; **users should rely on** a
-  separate normalisation step when comparing to COSMIC profiles.
+- Genome trinucleotide-frequency normalisation of the spectrum is now provided by
+  `OncologyAnalyzer.NormalizeToTrinucleotideFrequencies` (deconstructSigs `tri.counts.method`: default / exome /
+  genome / exome2genome / genome2exome / custom factors; see Mutational_Signature_Extraction_NMF.md §2.2). The catalog
+  itself stays unnormalised counts.
 - DBS / ID / SBS-1536 catalogues: out of scope; **users should rely on** dedicated catalogues.
 
 ## 6. Edge Cases and Limitations
@@ -188,8 +190,9 @@ the repository suffix tree is not applicable to this unit.
 
 Single-base substitutions only; the caller must supply the flanking reference bases (this unit does not read a
 reference genome — extracting the trinucleotide context from a genome is the responsibility of ONCO-SIG-002).
-The catalog is unnormalised counts, not genome-frequency-normalised proportions, so it should be normalised
-before direct comparison against COSMIC reference profiles.
+The catalog is unnormalised counts, not genome-frequency-normalised proportions; pass it to
+`NormalizeToTrinucleotideFrequencies` (deconstructSigs semantics) before direct comparison against COSMIC reference
+profiles built for a different sequencing region. The human exome/genome tables are the deconstructSigs ones (hg19).
 
 ## 7. Examples and Related Material (Optional)
 

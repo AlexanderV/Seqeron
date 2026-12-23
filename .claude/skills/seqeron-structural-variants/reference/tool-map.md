@@ -21,8 +21,9 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `find_split_reads` | `StructuralVariantAnalyzer.FindSplitReads` | Parse CIGAR soft-clips (`S`) ≥ `minClipLength`; emit primary + inferred supplementary position, clip length, clipped sequence. Single-base breakpoint evidence. | `find_split_reads.md` |
-| `cluster_split_reads` | `StructuralVariantAnalyzer.ClusterSplitReads` | Group same-chr split reads within `clusterDistance` of primary position; emit breakpoint per cluster ≥ `minSupport`; position = mean(primary,supplementary), quality = `min(support·15, 100)`. | `cluster_split_reads.md` |
-| `assemble_breakpoint_sequence` | `StructuralVariantAnalyzer.AssembleBreakpointSequence` | Heuristic junction sequence = clipped sequence of the read with the largest `clipLength`; `null` if no reads. `minOverlap` reserved (not used today). | `assemble_breakpoint_sequence.md` |
+| `cluster_split_reads` | `StructuralVariantAnalyzer.ClusterSplitReads` | Group split reads by chromosome, clip side and junction (gap ≤ `clusterDistance`); breakpoint per cluster ≥ `minSupport`; position = mean junction, quality = supporting reads. | `cluster_split_reads.md` |
+| `find_split_read_breakpoints` | `StructuralVariantAnalyzer.FindSplitReadBreakpoints` | DELLY split-read method: typed two-sided breakpoints (DEL/DUP/INV/INS/TRA) from primary + supplementary alignment records; quality = mean MAPQ. | `find_split_read_breakpoints.md` |
+| `assemble_breakpoint_sequence` | `StructuralVariantAnalyzer.AssembleBreakpointSequence` | Overlap-layout-consensus of the clipped sequences (`minOverlap`); longest contig, `null` without sequences. | `assemble_breakpoint_sequence.md` |
 | `find_microhomology` | `StructuralVariantAnalyzer.FindMicrohomology` | Longest (≤ `maxLength`) sequence that is both a suffix of `leftFlank` and a prefix of `rightFlank`; case-insensitive, upper-cased result. MMBIR/MMEJ signature. | `find_microhomology.md` |
 
 ## Read-depth copy number

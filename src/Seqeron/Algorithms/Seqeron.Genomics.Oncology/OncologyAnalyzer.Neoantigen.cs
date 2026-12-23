@@ -196,7 +196,7 @@ public static partial class OncologyAnalyzer
         /// <summary>MHC class I (HLA-A/B/C). Presented peptide length 8–14 (NetMHCpan-4.1 class I window).</summary>
         ClassI,
 
-        /// <summary>MHC class II (HLA-DR/DQ/DP). Peptide length 13–25.</summary>
+        /// <summary>MHC class II (HLA-DR/DQ/DP). Peptide length 13–25 (the IEDB "typical" range).</summary>
         ClassII
     }
 
@@ -348,8 +348,10 @@ public static partial class OncologyAnalyzer
     /// Determines whether <paramref name="length"/> is a valid presented-peptide length for the given MHC
     /// class: class I 8–14 (the NetMHCpan-4.1 class I peptide window — Reynisson et al. 2020, <i>Nucleic Acids
     /// Res.</i> 48(W1):W449–W454; matching <see cref="MhcClassIMinPeptideLength"/>/<see
-    /// cref="MhcClassIMaxPeptideLength"/>), class II 13–25 (IEDB MHC class II tool description). Both bounds
-    /// are inclusive.
+    /// cref="MhcClassIMaxPeptideLength"/>), class II 13–25 (IEDB MHC class II tool description: peptides binding
+    /// MHC class II "typically range between 13 and 25 amino acids long" — a typical range, not a hard limit of
+    /// the predictors: NetMHCIIpan-4.0 accepts peptides of any length, so this gate is a presentability policy).
+    /// Both bounds are inclusive.
     /// </summary>
     /// <param name="length">Peptide length (residue count).</param>
     /// <param name="mhcClass">MHC class selecting the accepted length range.</param>
@@ -405,9 +407,13 @@ public static partial class OncologyAnalyzer
 
         /// <summary>
         /// SMM (Peters &amp; Sette 2005) / IEDB convention: the prediction is the <b>sum</b> of the
-        /// position-specific values plus an intercept, giving a <c>log50k</c> score, which is converted to
-        /// an IC50 (nM) by <c>IC50 = 50000^(1 − score)</c>. Lower IC50 = stronger binder. Source:
-        /// Peters &amp; Sette (2005), <i>BMC Bioinformatics</i> 6:132; IEDB <c>log50k = 1 − log(IC50)/log(50000)</c>.
+        /// position-specific values plus an intercept (offset), which is <c>log10(IC50 in nM)</c>; the IC50
+        /// is <c>10^score</c>. Lower IC50 = stronger binder. Source: Peters &amp; Sette (2005), <i>BMC
+        /// Bioinformatics</i> 6:132 ("log(IC50) values should be used" as the fitted target of the additive
+        /// model); IEDB <c>mhc_i</c> reference implementation (<c>SMMMatrix.predict_peptide_list</c>:
+        /// <c>score = offset + Σ mat[aa][pos]</c>, <c>IC50 = math.pow(10, score)</c>, unit "IC50 (nM)").
+        /// The <c>50000^(1 − score)</c> "log50k" transform belongs to the neural-network predictors
+        /// (NetMHC / MHCflurry), not to SMM matrices.
         /// </summary>
         SmmIc50
     }
@@ -421,17 +427,19 @@ public static partial class OncologyAnalyzer
     /// <item><description><see cref="PmhcScoringMethod.BimasHalfLife"/>: each value is a multiplicative
     /// coefficient (default 1.0 ≡ neutral), and <see cref="FinalConstant"/> is the BIMAS per-allele final
     /// multiplier; the score is their product (Parker 1994 / BIMAS).</description></item>
-    /// <item><description><see cref="PmhcScoringMethod.SmmIc50"/>: each value is an additive log50k
-    /// contribution (default 0.0 ≡ neutral), and <see cref="FinalConstant"/> is the SMM intercept; the score
-    /// is their sum (Peters &amp; Sette 2005).</description></item>
+    /// <item><description><see cref="PmhcScoringMethod.SmmIc50"/>: each value is an additive log10(IC50 nM)
+    /// contribution (default 0.0 ≡ neutral), and <see cref="FinalConstant"/> is the SMM intercept (offset);
+    /// the score is their sum (Peters &amp; Sette 2005; IEDB SMM).</description></item>
     /// </list>
     /// <para>
     /// <b>This matrix is caller-supplied, not bundled.</b> No redistributable, cross-verifiable trained
     /// HLA coefficient matrix was obtainable for embedding: the public BIMAS coefficient files are served
     /// only by a now-defunct dynamic CGI (not archived) and the Parker (1994) table is behind a paywall;
     /// the IEDB SMM matrices carry a non-commercial / no-redistribution licence (like CIBERSORT LM22).
-    /// The library therefore implements the published <i>scoring rules</i> and a <see cref="LoadScoringMatrix"/>
-    /// loader, and the caller provides the coefficient values under their own licence (ONCO-MHC-001).
+    /// The library therefore implements the published <i>scoring rules</i> and the loaders
+    /// <see cref="LoadScoringMatrix(IEnumerable{string})"/> (generic text rows) and <see cref="LoadIedbSmmMatrix"/>
+    /// (the IEDB SMM matrix file format), and the caller provides the coefficient values under their own licence
+    /// (ONCO-MHC-001).
     /// </para>
     /// </summary>
     /// <param name="Rows">Per-position residue→value maps; <c>Rows[i]</c> is position <c>i</c> (0-based).</param>
@@ -441,11 +449,13 @@ public static partial class OncologyAnalyzer
         double FinalConstant);
 
     /// <summary>
-    /// Largest possible IC50 (nM) produced by the SMM transform, reached at score 0:
-    /// <c>50000^(1 − 0) = 50000</c>. Source: IEDB <c>log50k = 1 − log(IC50)/log(50000)</c> (Peters &amp;
-    /// Sette 2005, <i>BMC Bioinformatics</i> 6:132), so IC50 = 50000^(1 − score).
+    /// Base of the logarithm in which an SMM matrix prediction is expressed: the additive score is
+    /// <c>log10(IC50 in nM)</c>, so <c>IC50 = 10^score</c>. Source: IEDB <c>mhc_i</c> reference implementation
+    /// (<c>seqpredictor.py</c>, <c>SMMMatrix.predict_peptide_list</c>: <c>score=math.pow(10,score)</c>, unit
+    /// "IC50 (nM)"); Peters &amp; Sette (2005), <i>BMC Bioinformatics</i> 6:132 — the additive model is fitted to
+    /// log(IC50) values. (Not the NN "log50k" scale, <c>50000^(1 − x)</c>, used by NetMHC/MHCflurry.)
     /// </summary>
-    public const double SmmIc50Base = 50000.0;
+    public const double SmmLogBase = 10.0;
 
     /// <summary>
     /// Default neutral BIMAS coefficient: an amino acid "not known to make either a favorable or unfavorable
@@ -456,34 +466,65 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Default neutral SMM contribution: 0.0 (additive identity), so an unlisted residue does not move the
-    /// log50k score. Source: SMM is an additive position-specific model (Peters &amp; Sette 2005).
+    /// log10(IC50) score. Source: SMM is an additive position-specific model (Peters &amp; Sette 2005).
     /// </summary>
     private const double SmmNeutralContribution = 0.0;
 
     /// <summary>
-    /// Loads a caller-supplied position-specific peptide–MHC scoring matrix from text rows. Each non-blank,
-    /// non-comment line is one matrix position and lists residue values as whitespace- or comma-separated
-    /// <c>RESIDUE=VALUE</c> tokens (e.g. <c>L=2.5 M=1.8 V=1.1</c>); the very first token of the form
-    /// <c>CONST=VALUE</c> (or a line <c>CONST VALUE</c>) sets <see cref="PmhcScoringMatrix.FinalConstant"/>.
-    /// Lines beginning with <c>#</c> are comments. Residues are upper-cased.
-    /// <para>
-    /// <b>Licence / provenance.</b> The matrix VALUES are NOT supplied by this library — see
-    /// <see cref="PmhcScoringMatrix"/>. Obtain coefficients from a source you are licensed to use (the
-    /// public-domain BIMAS/Parker 1994 HLA-A2 table, or an IEDB SMM matrix under its non-commercial licence)
-    /// and pass them here. The library bundles only the published scoring <i>rules</i>.
-    /// </para>
+    /// Loads a caller-supplied position-specific peptide–MHC scoring matrix from text rows, using the BIMAS
+    /// (product) convention for the default constant — equivalent to
+    /// <see cref="LoadScoringMatrix(IEnumerable{string}, PmhcScoringMethod)"/> with
+    /// <see cref="PmhcScoringMethod.BimasHalfLife"/>. Use that overload with
+    /// <see cref="PmhcScoringMethod.SmmIc50"/> for an additive SMM matrix without an explicit <c>CONST</c>.
     /// </summary>
     /// <param name="lines">Matrix text lines: optional <c>CONST=…</c> plus one line per position.</param>
     /// <returns>The parsed scoring matrix.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="lines"/> is null.</exception>
     /// <exception cref="FormatException">A token is malformed or a value is non-numeric.</exception>
     public static PmhcScoringMatrix LoadScoringMatrix(IEnumerable<string> lines)
+        => LoadScoringMatrix(lines, PmhcScoringMethod.BimasHalfLife);
+
+    /// <summary>
+    /// Loads a caller-supplied position-specific peptide–MHC scoring matrix from text rows. Each non-blank,
+    /// non-comment line is one matrix position and lists residue values as whitespace- or comma-separated
+    /// <c>RESIDUE=VALUE</c> tokens (e.g. <c>L=2.5 M=1.8 V=1.1</c>). A <c>CONST=VALUE</c> token (conventionally on a
+    /// line of its own; the bare form <c>CONST VALUE</c> without <c>=</c> is NOT accepted) sets
+    /// <see cref="PmhcScoringMatrix.FinalConstant"/>; a line holding only a <c>CONST</c> token is not a position.
+    /// Lines beginning with <c>#</c> are comments. Residues are upper-cased.
+    /// <para>
+    /// When no <c>CONST</c> token is given, <see cref="PmhcScoringMatrix.FinalConstant"/> is the identity of
+    /// the chosen convention: <c>1.0</c> for <see cref="PmhcScoringMethod.BimasHalfLife"/> (multiplicative
+    /// identity — the product is unscaled) and <c>0.0</c> for <see cref="PmhcScoringMethod.SmmIc50"/> (additive
+    /// identity — no intercept; a default of 1.0 would shift every SMM log10(IC50) by one unit, i.e. multiply
+    /// every predicted IC50 by 10).
+    /// </para>
+    /// <para>
+    /// <b>Licence / provenance.</b> The matrix VALUES are NOT supplied by this library — see
+    /// <see cref="PmhcScoringMatrix"/>. Obtain coefficients from a source you are licensed to use (the
+    /// public-domain BIMAS/Parker 1994 HLA-A2 table, or an IEDB SMM matrix under its non-commercial licence)
+    /// and pass them here. The library bundles only the published scoring <i>rules</i>. IEDB SMM matrix files
+    /// are read directly by <see cref="LoadIedbSmmMatrix"/>.
+    /// </para>
+    /// </summary>
+    /// <param name="lines">Matrix text lines: optional <c>CONST=…</c> plus one line per position.</param>
+    /// <param name="method">Scoring convention that selects the default constant when no <c>CONST</c> is given.</param>
+    /// <returns>The parsed scoring matrix.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="lines"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="method"/> is not a defined value.</exception>
+    /// <exception cref="FormatException">A token is malformed or a value is non-numeric.</exception>
+    public static PmhcScoringMatrix LoadScoringMatrix(IEnumerable<string> lines, PmhcScoringMethod method)
     {
         ArgumentNullException.ThrowIfNull(lines);
 
+        // Identity element of the convention: product → 1.0 (BIMAS), sum → 0.0 (SMM intercept).
+        double finalConstant = method switch
+        {
+            PmhcScoringMethod.BimasHalfLife => BimasNeutralCoefficient,
+            PmhcScoringMethod.SmmIc50 => SmmNeutralContribution,
+            _ => throw new ArgumentOutOfRangeException(nameof(method), method, "Unknown scoring method."),
+        };
+
         var rows = new List<IReadOnlyDictionary<char, double>>();
-        double finalConstant = BimasNeutralCoefficient; // 1.0: neutral for product; harmless if overridden.
-        bool constantSet = false;
 
         foreach (string raw in lines)
         {
@@ -503,18 +544,13 @@ public static partial class OncologyAnalyzer
             foreach (string token in tokens)
             {
                 int eq = token.IndexOf('=');
-                string keyPart;
-                string valuePart;
-                if (eq >= 0)
+                if (eq < 0)
                 {
-                    keyPart = token[..eq];
-                    valuePart = token[(eq + 1)..];
-                }
-                else
-                {
-                    // Allow a bare "CONST 1234" pair only when it is the line's sole content handled below.
                     throw new FormatException($"Malformed matrix token '{token}': expected RESIDUE=VALUE or CONST=VALUE.");
                 }
+
+                string keyPart = token[..eq];
+                string valuePart = token[(eq + 1)..];
 
                 if (!double.TryParse(valuePart, System.Globalization.NumberStyles.Float,
                         System.Globalization.CultureInfo.InvariantCulture, out double value))
@@ -525,7 +561,6 @@ public static partial class OncologyAnalyzer
                 if (string.Equals(keyPart, "CONST", StringComparison.OrdinalIgnoreCase))
                 {
                     finalConstant = value;
-                    constantSet = true;
                     continue;
                 }
 
@@ -543,10 +578,117 @@ public static partial class OncologyAnalyzer
             }
         }
 
-        // If no CONST token was given, leave the additive/multiplicative identity (1.0); callers using SMM
-        // can pass CONST=<intercept>. constantSet is retained only to make the intent explicit.
-        _ = constantSet;
         return new PmhcScoringMatrix(rows, finalConstant);
+    }
+
+    /// <summary>The 20 standard amino-acid one-letter codes an IEDB SMM matrix file lists (one row each).</summary>
+    private const string IedbSmmResidues = "ACDEFGHIKLMNPQRSTVWY";
+
+    /// <summary>
+    /// Loads an <b>IEDB SMM</b> scoring-matrix text file (the stabilized-matrix-method files of Peters &amp; Sette
+    /// 2005 / IEDB <c>mhc_i</c>, also used for SMMPMBEC): a header line <c>NumCols: L</c> (the peptide length),
+    /// then 20 lines <c>AA v₁ … v_L</c> (one per standard amino acid, one value per position), then the matrix
+    /// intercept (offset) as a bare number — or as an <c>Intercept v</c> row, the form of IEDB's matrix source
+    /// tables. The result scores with <see cref="PredictIc50Smm"/>: <c>IC50 = 10^(offset + Σ_i M[peptide_i][i])</c>.
+    /// Source: IEDB <c>mhc_i</c> <c>seqpredictor.py</c> <c>SMMMatrix.load_text_file</c> /
+    /// <c>predict_peptide_list</c>; the EpitopePrediction R package reads the same layout.
+    /// <para>
+    /// The matrix values are NOT supplied by this library (IEDB SMM matrices carry a non-commercial licence);
+    /// the caller provides the file content. Parsing is strict: a missing/duplicate/unknown residue row, a wrong
+    /// value count, a non-numeric value or a missing intercept is a <see cref="FormatException"/>.
+    /// </para>
+    /// </summary>
+    /// <param name="lines">The lines of an IEDB SMM matrix file (blank lines are ignored).</param>
+    /// <returns>A matrix with one row per peptide position (residue → additive log10(IC50) contribution) and
+    /// <see cref="PmhcScoringMatrix.FinalConstant"/> = the intercept.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="lines"/> is null.</exception>
+    /// <exception cref="FormatException">The text does not follow the IEDB SMM matrix layout.</exception>
+    public static PmhcScoringMatrix LoadIedbSmmMatrix(IEnumerable<string> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+
+        var content = new List<string[]>();
+        foreach (string? raw in lines)
+        {
+            if (!string.IsNullOrWhiteSpace(raw))
+            {
+                content.Add(raw.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            }
+        }
+
+        if (content.Count == 0 || content[0].Length < 2
+            || !int.TryParse(content[0][1], System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out int length) || length < 1)
+        {
+            throw new FormatException("IEDB SMM matrix: the first line must be a header such as 'NumCols: 9'.");
+        }
+
+        if (content.Count != 1 + IedbSmmResidues.Length + 1)
+        {
+            throw new FormatException(
+                $"IEDB SMM matrix: expected 1 header + {IedbSmmResidues.Length} residue rows + 1 intercept line, " +
+                $"got {content.Count} non-blank lines.");
+        }
+
+        var rows = new Dictionary<char, double>[length];
+        for (int i = 0; i < length; i++)
+        {
+            rows[i] = new Dictionary<char, double>(IedbSmmResidues.Length);
+        }
+
+        for (int r = 1; r <= IedbSmmResidues.Length; r++)
+        {
+            string[] tokens = content[r];
+            if (tokens[0].Length != 1 || IedbSmmResidues.IndexOf(char.ToUpperInvariant(tokens[0][0])) < 0)
+            {
+                throw new FormatException($"IEDB SMM matrix: row key '{tokens[0]}' is not a standard amino-acid letter.");
+            }
+
+            char residue = char.ToUpperInvariant(tokens[0][0]);
+            if (rows[0].ContainsKey(residue))
+            {
+                throw new FormatException($"IEDB SMM matrix: residue '{residue}' is listed twice.");
+            }
+
+            if (tokens.Length != length + 1)
+            {
+                throw new FormatException(
+                    $"IEDB SMM matrix: row '{residue}' has {tokens.Length - 1} values, expected {length}.");
+            }
+
+            for (int pos = 0; pos < length; pos++)
+            {
+                rows[pos][residue] = ParseSmmNumber(tokens[pos + 1]);
+            }
+        }
+
+        string[] last = content[^1];
+        double intercept;
+        if (last.Length == 1)
+        {
+            intercept = ParseSmmNumber(last[0]);
+        }
+        else if (last.Length == 2 && string.Equals(last[0], "Intercept", StringComparison.OrdinalIgnoreCase))
+        {
+            intercept = ParseSmmNumber(last[1]);
+        }
+        else
+        {
+            throw new FormatException("IEDB SMM matrix: the last line must be the intercept (a number or 'Intercept <number>').");
+        }
+
+        return new PmhcScoringMatrix(rows, intercept);
+    }
+
+    private static double ParseSmmNumber(string token)
+    {
+        if (!double.TryParse(token, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double value) || !double.IsFinite(value))
+        {
+            throw new FormatException($"IEDB SMM matrix: '{token}' is not a finite number.");
+        }
+
+        return value;
     }
 
     /// <summary>
@@ -586,15 +728,20 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
-    /// Predicts the IC50 (nM) of a peptide–MHC pair under the SMM / IEDB convention: the log50k score is the
-    /// <b>sum</b> of the position-specific values plus the matrix intercept, and the IC50 is recovered by
-    /// <c>IC50 = 50000^(1 − score)</c>. A residue absent from a position's row contributes 0 (no effect).
-    /// Source: IEDB linearisation <c>log50k = 1 − log(IC50)/log(50000)</c> (inverted gives
-    /// <c>IC50 = 50000^(1 − log50k)</c>); Peters &amp; Sette (2005), <i>BMC Bioinformatics</i> 6:132 (SMM is
-    /// an additive position-specific model fitted on log-transformed IC50).
+    /// Predicts the IC50 (nM) of a peptide–MHC pair under the SMM / IEDB convention: the score is the
+    /// <b>sum</b> of the position-specific values plus the matrix intercept (offset) and is the base-10
+    /// logarithm of the IC50 in nM, so <c>IC50 = 10^score</c> (<see cref="SmmLogBase"/>). A residue absent from
+    /// a position's row contributes 0 (no effect; IEDB's own tool rejects non-standard residues instead).
+    /// Source: IEDB <c>mhc_i</c> reference implementation (<c>seqpredictor.py</c>, <c>SMMMatrix</c>:
+    /// <c>score = offset + Σ mat[aa][pos]</c>, <c>IC50 = math.pow(10, score)</c>, unit "IC50 (nM)"); Peters &amp;
+    /// Sette (2005), <i>BMC Bioinformatics</i> 6:132 (SMM is an additive position-specific model whose
+    /// predictions are sums, "log(IC50) values should be used" as the fitted target). Verified against the
+    /// IEDB HLA-A*02:01 9-mer SMM matrix: SLYNTVATL 50.946 nM, SYFPEITHI 2931.64 nM, GILGFVFTL 48.653 nM
+    /// (identical to the IEDB web API, 50.95 / 2931.64 / 48.65). Not the neural-network "log50k" transform
+    /// <c>50000^(1 − x)</c> of NetMHC/MHCflurry.
     /// </summary>
     /// <param name="peptide">The peptide; its length must equal <c>matrix.Rows.Count</c>.</param>
-    /// <param name="matrix">A caller-supplied SMM-convention matrix (values = additive log50k contributions; <see cref="PmhcScoringMatrix.FinalConstant"/> = intercept).</param>
+    /// <param name="matrix">A caller-supplied SMM-convention matrix (values = additive log10(IC50 nM) contributions; <see cref="PmhcScoringMatrix.FinalConstant"/> = intercept; e.g. from <see cref="LoadIedbSmmMatrix"/>).</param>
     /// <returns>The predicted IC50 in nM (lower = stronger binding).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="peptide"/> is null.</exception>
     /// <exception cref="ArgumentException">The matrix has no rows, or the peptide length ≠ row count.</exception>
@@ -614,8 +761,8 @@ public static partial class OncologyAnalyzer
             score += matrix.Rows[i].TryGetValue(residue, out double v) ? v : SmmNeutralContribution;
         }
 
-        // IC50 = 50000^(1 - score)  ⇔  log50k = 1 - log(IC50)/log(50000).
-        return Math.Pow(SmmIc50Base, 1.0 - score);
+        // IEDB SMM: the additive score is log10(IC50 nM) ⇒ IC50 = 10^score (seqpredictor.py: math.pow(10, score)).
+        return Math.Pow(SmmLogBase, score);
     }
 
     /// <summary>
@@ -623,6 +770,8 @@ public static partial class OncologyAnalyzer
     /// classifies it into <see cref="BindingStrength"/> via the existing <see cref="ClassifyBindingAffinity"/>
     /// (strong &lt; 50 nM, weak &lt; 500 nM, else non-binder). This chains the matrix-based predictor into the
     /// established threshold classifier so prediction and classification compose end-to-end (ONCO-MHC-001).
+    /// A score so large/small that <c>10^score</c> overflows/underflows to ∞/0 is not a finite positive IC50 and
+    /// is rejected by <see cref="ClassifyBindingAffinity"/> (<see cref="ArgumentOutOfRangeException"/>).
     /// </summary>
     /// <param name="peptide">The peptide; length must equal <c>matrix.Rows.Count</c>.</param>
     /// <param name="matrix">A caller-supplied SMM-convention matrix.</param>
