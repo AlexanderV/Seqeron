@@ -3019,11 +3019,23 @@ public partial class AnnotationTools
         [Description("Minimum |log2 fold change| required for significance")] double foldChangeThreshold = 1.0,
         [Description("Adjusted-p-value threshold for significance")] double pValueThreshold = 0.05,
         [Description("'welch-t' (normalised linear-scale values), 'moderated-t' or 'moderated-t-trend' (log2 values) or 'negative-binomial' (raw read counts, same samples in every gene)")] string method = "welch-t",
-        [Description("Value added to both group means in the fold change of 'welch-t' (>= 0); the other methods do not use it")] double pseudocount = 1.0)
+        [Description("Value added to both group means in the fold change of 'welch-t' (>= 0); the other methods do not use it")] double pseudocount = 1.0,
+        [Description("Prior that shrinks the fold changes of 'negative-binomial' (p-values stay the same): 'none', 'normal' (Love et al. 2014) or 'cauchy' (apeglm, Zhu et al. 2019; keeps large fold changes)")] string foldChangeShrinkage = "none")
     {
         ArgumentNullException.ThrowIfNull(expressionData);
         if (expressionData.Count == 0)
             throw new ArgumentException("expressionData cannot be empty.", nameof(expressionData));
+
+        TranscriptomeAnalyzer.FoldChangePrior prior = foldChangeShrinkage switch
+        {
+            "none" => TranscriptomeAnalyzer.FoldChangePrior.None,
+            "normal" => TranscriptomeAnalyzer.FoldChangePrior.Normal,
+            "cauchy" => TranscriptomeAnalyzer.FoldChangePrior.Cauchy,
+            _ => throw new ArgumentException(
+                $"Unknown shrinkage '{foldChangeShrinkage}'; use 'none', 'normal' or 'cauchy'.", nameof(foldChangeShrinkage)),
+        };
+        if (prior != TranscriptomeAnalyzer.FoldChangePrior.None && method != "negative-binomial")
+            throw new ArgumentException("Only the method 'negative-binomial' shrinks fold changes.", nameof(foldChangeShrinkage));
 
         var input = expressionData.Select(d => (d.GeneId, d.Group1, d.Group2));
         IEnumerable<DifferentialExpressionDto> results = method switch
@@ -3035,7 +3047,7 @@ public partial class AnnotationTools
                     input, pValueThreshold, foldChangeThreshold, meanVarianceTrend: method == "moderated-t-trend")
                 .Select(ToDto),
             "negative-binomial" => TranscriptomeAnalyzer
-                .FindDifferentiallyExpressedFromCounts(input, pValueThreshold, foldChangeThreshold)
+                .FindDifferentiallyExpressedFromCounts(input, pValueThreshold, foldChangeThreshold, foldChangePrior: prior)
                 .Select(r => new DifferentialExpressionDto(
                     r.GeneId, r.Log2FoldChange, r.PValue, r.AdjustedPValue, r.IsSignificant, r.Regulation)),
             _ => throw new ArgumentException(
