@@ -278,7 +278,7 @@ internal sealed class TurnerModel
         {
             var codes = new byte[loop.Length];
             for (int i = 0; i < codes.Length; i++) codes[i] = CodeOf(loop[i]);
-            specialHairpin[SpecialKey(codes)] = Scaled(g, h);
+            specialHairpin.TryAdd(SpecialKey(codes), Scaled(g, h));   // first entry wins, as ViennaRNA
         }
     }
 

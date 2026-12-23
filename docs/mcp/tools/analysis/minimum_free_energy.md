@@ -29,8 +29,8 @@ in kcal/mol; a sequence that cannot form any structure returns 0. Loops shorter 
 |-----------|------|----------|-------------|
 | `rnaSequence` | string | Yes | RNA sequence (min length 1) |
 | `minLoopSize` | integer | No | Minimum hairpin loop size (default 3; values < 3 clamped) |
-| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); every Turner 2004 parameter is rescaled with its enthalpy, dG(T) = dH - (dH - dG37)*T/310.15 (ViennaRNA md.temperature); must be positive |
-| `model` | string | No | Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB, ViennaRNA 2.x loop rules; for reproducing tools trained on ViennaRNA 1.x). |
+| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); every parameter of the selected set is rescaled with its enthalpy, dG(T) = dH - (dH - dG37)*T/310.15 (ViennaRNA md.temperature); must be positive |
+| `model` | string | No | Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set). |
 
 ## Output Schema
 

@@ -30,7 +30,7 @@ Hairpin loop when `p = q = -1`, otherwise the stack, bulge or interior loop betw
 | `p` | integer | No | 5' position of the inner pair, or -1 for a hairpin (default -1) |
 | `q` | integer | No | 3' position of the inner pair, or -1 for a hairpin (default -1) |
 | `temperature` | number | No | Kelvin, default 310.15 |
-| `model` | string | No | Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB, ViennaRNA 2.x loop rules; for reproducing tools trained on ViennaRNA 1.x). |
+| `model` | string | No | Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set). |
 
 ## Output Schema
 

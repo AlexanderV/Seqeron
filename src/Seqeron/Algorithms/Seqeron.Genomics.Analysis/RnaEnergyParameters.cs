@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace Seqeron.Genomics.Analysis;
 
@@ -29,8 +28,8 @@ namespace Seqeron.Genomics.Analysis;
 /// </para>
 /// <para>
 /// Bundled 1999 enthalpies: Watson–Crick and G·U stacks (Xia et al. 1998; Mathews et al. 1999), dangling ends and
-/// terminal mismatches (Serra &amp; Turner 1995) and the terminal A·U/G·U term, as tabulated by the NNDB; no enthalpy
-/// was published in 1999 for loop initiation, the internal-loop tables, multiloop terms or tetraloop bonuses, so those
+/// terminal mismatches (Serra &amp; Turner 1995) and the terminal A·U/G·U term, as tabulated by the NNDB; the NNDB tabulates
+/// no 1999 enthalpy for loop initiation, the internal-loop tables, multiloop terms or tetraloop bonuses, so those
 /// are 0.
 /// </para>
 /// </remarks>
@@ -71,7 +70,8 @@ public sealed class RnaEnergyParameters
     /// <param name="name">Name reported by <see cref="Name"/>.</param>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="FormatException">The header, a section name, a section length or a value is invalid
-    /// (the ViennaRNA symbolic values INF, DEF = -50 and NST = 0 are accepted).</exception>
+    /// (the ViennaRNA symbolic values INF, DEF = -50 and NST = 0 are accepted; the reader tokens <c>*</c> and <c>x</c>,
+    /// which keep a ViennaRNA program default, are not), or the closing <c>#END</c> line is missing.</exception>
     public static RnaEnergyParameters ParseViennaRnaParameterFile(string content, string name = "custom")
     {
         ArgumentNullException.ThrowIfNull(content);
@@ -238,10 +238,26 @@ internal sealed class ViennaParameterTables
         throw new FormatException($"Parameter file: invalid value '{token}' in section '# {section}'.");
     }
 
-    // Section name -> whitespace-separated tokens, /* comments */ removed, everything after "#END" ignored.
+    // /* comments */ replaced by a space, in one linear pass; an unterminated comment is kept (and then rejected).
+    private static string StripComments(string content)
+    {
+        var text = new System.Text.StringBuilder(content.Length);
+        int from = 0;
+        while (true)
+        {
+            int open = content.IndexOf("/*", from, StringComparison.Ordinal);
+            int close = open < 0 ? -1 : content.IndexOf("*/", open + 2, StringComparison.Ordinal);
+            if (close < 0) break;
+            text.Append(content, from, open - from).Append(' ');
+            from = close + 2;
+        }
+        return text.Append(content, from, content.Length - from).ToString();
+    }
+
+    // Section name -> whitespace-separated tokens, comments removed; "#END" is required, what follows it is ignored.
     private static Dictionary<string, List<string>> Split(string content)
     {
-        string text = Regex.Replace(content, @"/\*.*?\*/", " ", RegexOptions.Singleline, TimeSpan.FromSeconds(10));
+        string text = StripComments(content);
         using var reader = new StringReader(text);
         string? line = reader.ReadLine();
         if (line is null || !line.TrimStart('\uFEFF').StartsWith(Header, StringComparison.Ordinal))
@@ -249,6 +265,7 @@ internal sealed class ViennaParameterTables
 
         var sections = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         List<string>? current = null;
+        bool ended = false;
         while ((line = reader.ReadLine()) is not null)
         {
             line = line.Trim();
@@ -256,7 +273,11 @@ internal sealed class ViennaParameterTables
             if (line.StartsWith('#'))
             {
                 string name = line.TrimStart('#').Trim();
-                if (name == "END") break;
+                if (name == "END")
+                {
+                    ended = true;
+                    break;
+                }
                 // ViennaRNA 2.8 writes "internal" where earlier 2.x releases wrote "interior".
                 name = name.Replace("internal", "interior", StringComparison.Ordinal);
                 current = [];
@@ -268,6 +289,8 @@ internal sealed class ViennaParameterTables
                 throw new FormatException("Parameter file: values before the first section.");
             current.AddRange(line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         }
+        if (!ended)
+            throw new FormatException("Parameter file: '#END' is missing (truncated file?).");
         return sections;
     }
 }

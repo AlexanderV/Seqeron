@@ -3697,12 +3697,12 @@ public class AnalysisTools
     };
 
     [McpServerTool(Name = "minimum_free_energy", Title = "RNA — Minimum Free Energy (Zuker)", ReadOnly = true)]
-    [Description("Zuker-style minimum free energy with Turner 2004 parameters (O(n³)). Returns kcal/mol.")]
+    [Description("Zuker-style minimum free energy (Turner 2004 by default, see model; O(n³)). Returns kcal/mol.")]
     public static MinimumFreeEnergyResult MinimumFreeEnergy(
         [Description("RNA sequence.")] string rnaSequence,
         [Description("Minimum hairpin loop size (default 3; values <3 are clamped).")] int minLoopSize = 3,
-        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C). Every Turner 2004 parameter is rescaled with its enthalpy, dG(T) = dH - (dH - dG37)*T/310.15 (ViennaRNA md.temperature).")] double temperature = 310.15,
-        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB, ViennaRNA 2.x loop rules; for reproducing tools trained on ViennaRNA 1.x).")] string model = "turner2004")
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C). Every parameter of the selected set is rescaled with its enthalpy, dG(T) = dH - (dH - dG37)*T/310.15 (ViennaRNA md.temperature).")] double temperature = 310.15,
+        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set).")] string model = "turner2004")
     {
         RequireSequence(rnaSequence, nameof(rnaSequence));
 
@@ -3710,12 +3710,12 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "rna_structure_energy", Title = "RNA — Structure Free Energy (eval)", ReadOnly = true)]
-    [Description("Turner 2004 free energy (kcal/mol) of a given pseudoknot-free dot-bracket structure, loop by loop with the same model as minimum_free_energy (ViennaRNA RNAeval -d2 counterpart).")]
+    [Description("Nearest-neighbour free energy (kcal/mol, Turner 2004 by default, see model) of a given pseudoknot-free dot-bracket structure, loop by loop with the same model as minimum_free_energy (ViennaRNA RNAeval -d2 counterpart).")]
     public static RnaStructureEnergyResult RnaStructureEnergy(
         [Description("RNA sequence (T read as U, case-insensitive).")] string rnaSequence,
         [Description("Dot-bracket structure of the same length using only '(', ')' and '.'.")] string dotBracket,
-        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies.")] double temperature = 310.15,
-        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB, ViennaRNA 2.x loop rules; for reproducing tools trained on ViennaRNA 1.x).")] string model = "turner2004")
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); parameters of the selected set rescaled with their enthalpies.")] double temperature = 310.15,
+        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set).")] string model = "turner2004")
     {
         RequireSequence(rnaSequence, nameof(rnaSequence));
         if (dotBracket is null)
@@ -3725,12 +3725,12 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "rna_mfe_structure", Title = "RNA — MFE Secondary Structure (fold)", ReadOnly = true)]
-    [Description("Minimum-free-energy secondary structure (Zuker DP traceback, Turner 2004, dangles d2; ViennaRNA RNAfold counterpart): dot-bracket, base pairs and MFE (kcal/mol, equals minimum_free_energy). T read as U, case-insensitive.")]
+    [Description("Minimum-free-energy secondary structure (Zuker DP traceback, Turner 2004 by default (see model), dangles d2; ViennaRNA RNAfold counterpart): dot-bracket, base pairs and MFE (kcal/mol, equals minimum_free_energy). T read as U, case-insensitive.")]
     public static RnaMfeStructureResult RnaMfeStructure(
         [Description("RNA sequence (T read as U, case-insensitive; other characters never pair).")] string rnaSequence,
         [Description("Minimum hairpin loop size (default 3; values <3 are clamped).")] int minLoopSize = 3,
-        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies.")] double temperature = 310.15,
-        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB, ViennaRNA 2.x loop rules; for reproducing tools trained on ViennaRNA 1.x).")] string model = "turner2004")
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); parameters of the selected set rescaled with their enthalpies.")] double temperature = 310.15,
+        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set).")] string model = "turner2004")
     {
         RequireSequence(rnaSequence, nameof(rnaSequence));
 
@@ -3939,7 +3939,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "rna_window_mfe", Title = "RNA — Minimum Free Energy of Every Window", ReadOnly = true)]
-    [Description("Minimum free energy (kcal/mol, Turner 2004, dangles d2) of every window of a sequence in one pass: windows (start, length) with start = 0, step, 2*step, ... and minWindow <= length <= maxWindow inside the sequence; each energy equals rna_mfe_structure of that window (ViennaRNA RNAfold of the window). Ordered by start then length. At most maxWindows windows are returned (truncated = true when more exist). T read as U, case-insensitive.")]
+    [Description("Minimum free energy (kcal/mol, Turner 2004 by default (see model), dangles d2) of every window of a sequence in one pass: windows (start, length) with start = 0, step, 2*step, ... and minWindow <= length <= maxWindow inside the sequence; each energy equals rna_mfe_structure of that window (ViennaRNA RNAfold of the window). Ordered by start then length. At most maxWindows windows are returned (truncated = true when more exist). T read as U, case-insensitive.")]
     public static RnaWindowMfeResult RnaWindowMfe(
         [Description("RNA sequence (T read as U, case-insensitive; other characters never pair).")] string rnaSequence,
         [Description("Shortest window length (>= 1).")] int minWindow,
@@ -3948,7 +3948,7 @@ public class AnalysisTools
         [Description("Minimum hairpin loop size (default 3; values <3 are clamped).")] int minLoopSize = 3,
         [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15,
         [Description("Maximum number of windows returned (>= 1; default 1000).")] int maxWindows = 1000,
-        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB, ViennaRNA 2.x loop rules; for reproducing tools trained on ViennaRNA 1.x).")] string model = "turner2004")
+        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set).")] string model = "turner2004")
     {
         RequireSequence(rnaSequence, nameof(rnaSequence));
         ArgumentOutOfRangeException.ThrowIfLessThan(maxWindows, 1);
@@ -3962,7 +3962,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "rna_loop_energy", Title = "RNA — Loop Free Energy by Positions", ReadOnly = true)]
-    [Description("Free energy (kcal/mol, Turner 2004) of the single degree-2 loop closed by the base pair (i, j): the hairpin loop when p = q = -1, otherwise the stack, bulge or interior loop between (i, j) and the inner pair (p, q) with i < p < q < j (0-based). Same term as the MFE evaluator (ViennaRNA eval_hp_loop / eval_int_loop), including the closing pair's terminal AU/GU penalty for a hairpin; a hairpin of fewer than 3 nucleotides returns the sentinel 100. Both pairs must be canonical (A-U, G-C, G-U). T read as U, case-insensitive.")]
+    [Description("Free energy (kcal/mol, Turner 2004 by default (see model)) of the single degree-2 loop closed by the base pair (i, j): the hairpin loop when p = q = -1, otherwise the stack, bulge or interior loop between (i, j) and the inner pair (p, q) with i < p < q < j (0-based). Same term as the MFE evaluator (ViennaRNA eval_hp_loop / eval_int_loop), including the closing pair's terminal AU/GU penalty for a hairpin; a hairpin of fewer than 3 nucleotides returns the sentinel 100. Both pairs must be canonical (A-U, G-C, G-U). T read as U, case-insensitive.")]
     public static RnaLoopEnergyResult RnaLoopEnergy(
         [Description("RNA sequence (the loop and its neighbouring bases are read from it).")] string rnaSequence,
         [Description("0-based 5' position of the closing pair.")] int i,
@@ -3970,7 +3970,7 @@ public class AnalysisTools
         [Description("0-based 5' position of the inner pair, or -1 (with q = -1) for a hairpin loop.")] int p = -1,
         [Description("0-based 3' position of the inner pair, or -1 (with p = -1) for a hairpin loop.")] int q = -1,
         [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15,
-        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB, ViennaRNA 2.x loop rules; for reproducing tools trained on ViennaRNA 1.x).")] string model = "turner2004")
+        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set).")] string model = "turner2004")
     {
         RequireSequence(rnaSequence, nameof(rnaSequence));
         return new RnaLoopEnergyResult(RnaSecondaryStructure.CalculateLoopEnergy(rnaSequence, ParseEnergyModel(model), i, j, p, q, temperature));

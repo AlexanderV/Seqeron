@@ -1894,7 +1894,7 @@ public static partial class RnaSecondaryStructure
             // fewer than 3 positions cannot enclose another pair, so it always closes such a hairpin.
             if (b - a - 1 < MinHairpinLoop)
                 throw new ArgumentException(
-                    $"Pair ({a},{b}) closes a hairpin loop of {b - a - 1} nucleotides; Turner 2004 prohibits hairpin loops of fewer than 3.",
+                    $"Pair ({a},{b}) closes a hairpin loop of {b - a - 1} nucleotides; the nearest-neighbour rules prohibit hairpin loops of fewer than 3.",
                     nameof(dotBracket));
         }
         int[] partner = BuildPartnerTable(n, pairs, nameof(dotBracket));

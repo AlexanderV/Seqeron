@@ -34,8 +34,8 @@ multiloops, bulges and interior loops.
 |-----------|------|----------|-------------|
 | `rnaSequence` | string | Yes | RNA sequence; T read as U, case-insensitive; other characters (N, IUPAC, gaps) never pair |
 | `minLoopSize` | integer | No | Minimum hairpin loop size (default 3; values < 3 behave as 3, as ViennaRNA `md.min_loop_size`) |
-| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); every Turner 2004 parameter is rescaled with its enthalpy, dG(T) = dH - (dH - dG37)*T/310.15 (ViennaRNA md.temperature); must be positive |
-| `model` | string | No | Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB, ViennaRNA 2.x loop rules; for reproducing tools trained on ViennaRNA 1.x). |
+| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); every parameter of the selected set is rescaled with its enthalpy, dG(T) = dH - (dH - dG37)*T/310.15 (ViennaRNA md.temperature); must be positive |
+| `model` | string | No | Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set). |
 
 ## Output Schema
 

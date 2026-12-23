@@ -193,6 +193,18 @@ public class RnaSecondaryStructure_Turner1999_Tests
         Assert.That(CalculateFreeEnergy(loop, db, def), Is.Not.EqualTo(CalculateFreeEnergy(loop, db, reference)));
     }
 
+    // T99-011: a special hairpin listed twice takes its first entry, as ViennaRNA does.
+    [Test]
+    public void Parser_DuplicateSpecialHairpin_FirstEntryWins()
+    {
+        var duplicated = RnaEnergyParameters.ParseViennaRnaParameterFile(
+            SyntheticText().Replace("# Tetraloops\n", "# Tetraloops\nGGGGAC -900 0\nGGGGAC 900 0\n"));
+        var first = RnaEnergyParameters.ParseViennaRnaParameterFile(
+            SyntheticText().Replace("# Tetraloops\n", "# Tetraloops\nGGGGAC -900 0\n"));
+        Assert.That(CalculateLoopEnergy("GGGGAC", duplicated, 0, 5), Is.EqualTo(-9.0));
+        Assert.That(CalculateLoopEnergy("GGGGAC", first, 0, 5), Is.EqualTo(-9.0));
+    }
+
     // T99-010: malformed files and null arguments are rejected.
     [Test]
     public void Parser_RejectsMalformedFiles()
@@ -206,8 +218,12 @@ public class RnaSecondaryStructure_Turner1999_Tests
                 NUnit.Framework.Throws.TypeOf<FormatException>());
             Assert.That(() => RnaEnergyParameters.ParseViennaRnaParameterFile(text.Replace("# NINIO\n", "# NINIO\nabc ")),
                 NUnit.Framework.Throws.TypeOf<FormatException>());
-            Assert.That(() => RnaEnergyParameters.ParseViennaRnaParameterFile(text + "\n# NINIO\n1 2 3\n".Replace("# END", "")),
-                NUnit.Framework.Throws.Nothing, "content after '#END' is ignored");
+            Assert.That(() => RnaEnergyParameters.ParseViennaRnaParameterFile(text.Replace("#END", "")),
+                NUnit.Framework.Throws.TypeOf<FormatException>(), "a truncated file has no #END");
+            Assert.That(() => RnaEnergyParameters.ParseViennaRnaParameterFile(text + "\n# NINIO\n1 2 3\n"),
+                NUnit.Framework.Throws.Nothing, "content after #END is ignored");
+            Assert.That(() => RnaEnergyParameters.ParseViennaRnaParameterFile("## RNAfold parameter file v2.0\n# stack\n/* /* "),
+                NUnit.Framework.Throws.TypeOf<FormatException>(), "unterminated comment");
             Assert.That(() => CalculateMfeStructure("GGGAAACCC", (RnaEnergyParameters)null!), NUnit.Framework.Throws.ArgumentNullException);
         });
     }
