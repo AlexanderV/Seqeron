@@ -125,6 +125,21 @@ public class MsRmqWriterTests
     }
 
     [Test]
+    public void AnOverflowListOfMoreThanOneBlockOfPairs_IsReadBlock_By_Block_AndTheSectionIsTheBuilders()
+    {
+        // 16 * escapes <= n puts the 8-bit array with an overflow list in charge: more than 65,536 pairs (the block of the cursor) need a repeat of more than 66,000 symbols in a text of more than 1,048,576
+        using var dir = new TempDir();
+        string text = WithRepeat(1_200_000, 70_000, 18);
+        string with = Build(dir, text, "with", rmq: true);
+        string without = Build(dir, text, "without", rmq: false);
+        SesaOracle o = SesaOracle.Read(without);
+        Assert.That(o.Get(SesaFormat.KindLcp).Codec, Is.EqualTo(1), "an 8-bit array");
+        Assert.That(o.Get(SesaFormat.KindLcpOverflow).Count, Is.GreaterThan(65_536), "more pairs than one block of the cursor");
+        Assert.That(EsaRmqWriter.AddRmqSection(without, fsync: false), Is.EqualTo(RmqWriter.LengthFor(text.Length + 1)));
+        Assert.That(File.ReadAllBytes(without), Is.EqualTo(File.ReadAllBytes(with)));
+    }
+
+    [Test]
     public void TheTexts_CoverEveryWidthOfTheLcpArray_WithAndWithoutAnOverflowList_AndEveryDepthOfThePyramid()
     {
         var seen = new HashSet<string>();
@@ -370,7 +385,9 @@ public class MsRmqWriterTests
         yield return new TestCaseData("past-the-end", "lies outside").SetArgDisplayNames("the last section ends past FILE_SIZE");
         yield return new TestCaseData("size-beyond", "the last section ends").SetArgDisplayNames("FILE_SIZE is past the end of the last section");
         yield return new TestCaseData("unmatched-pair", "does not match the escapes").SetArgDisplayNames("a pair of the overflow list that no escape asks for");
+        yield return new TestCaseData("unmatched-first", "has no pair in the overflow list").SetArgDisplayNames("a pair of the overflow list that no escape asks for, in front of the others");
         yield return new TestCaseData("one-byte-short", "FILE_SIZE is").SetArgDisplayNames("the file is one byte shorter than FILE_SIZE");
+        yield return new TestCaseData("major-version", "major version").SetArgDisplayNames("a major version that this writer does not read");
     }
 
     private static void Damage(string name, byte[] image, SesaOracle o)
@@ -385,7 +402,9 @@ public class MsRmqWriterTests
             case "past-the-end": Bump(image, o, o.Sections.OrderBy(x => x.Offset).Last().Kind, 16, 10); break;
             case "size-beyond": BinaryPrimitives.WriteInt64LittleEndian(image.AsSpan(32), BinaryPrimitives.ReadInt64LittleEndian(image.AsSpan(32)) + 64); break;
             case "unmatched-pair": RemoveLastEscape(image, o); break;
+            case "unmatched-first": RemoveFirstEscape(image, o); break;
             case "one-byte-short": break;
+            case "major-version": BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(8), 2); break;
             default: throw new ArgumentOutOfRangeException(nameof(name), name, "no such damage");
         }
     }
@@ -398,6 +417,21 @@ public class MsRmqWriterTests
     }
 
     private static void SetCodec(byte[] image, SesaOracle o, int codec) => BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(128 + (64 * o.Get(SesaFormat.KindLcp).Index) + 36), codec);
+
+    /// <summary>The first escape of the base array becomes a small value: the first pair of the overflow list is in front of the pair that the next escape asks for.</summary>
+    private static void RemoveFirstEscape(byte[] image, SesaOracle o)
+    {
+        OracleSection lcp = o.Get(SesaFormat.KindLcp);
+        Assert.That(lcp.Codec, Is.EqualTo(1), "an 8-bit array with escapes");
+        for (long i = lcp.Offset; i < lcp.Offset + lcp.Length; i++)
+        {
+            if (image[i] != byte.MaxValue) continue;
+            image[i] = 7;
+            return;
+        }
+
+        Assert.Fail("no escape in the base array");
+    }
 
     /// <summary>The last escape of the base array becomes a small value: the last pair of the overflow list is asked for by no entry.</summary>
     private static void RemoveLastEscape(byte[] image, SesaOracle o)
@@ -422,7 +456,7 @@ public class MsRmqWriterTests
         if (name == "size-beyond") image = [.. image, .. new byte[64]];
         if (name == "one-byte-short") image = image[..^1];
         Damage(name, image, SesaOracle.FromBytes(image));
-        if (name == "unmatched-pair") SesaTestFile.Reseal(image);
+        if (name is "unmatched-pair" or "unmatched-first") SesaTestFile.Reseal(image);
         else SesaTestFile.ResealHeader(image);
         string path = dir.File(name + ".sesa");
         File.WriteAllBytes(path, image);
