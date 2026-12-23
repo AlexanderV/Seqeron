@@ -367,7 +367,7 @@
 | pseudoknot_orders | Analysis | RnaSecondaryStructure.AssignPseudoknotOrders | RnaSecondaryStructure.cs#L2163 | 3/3 | ✓ | ✓ | Ready |
 | pwm_score_pvalue | Analysis | MotifFinder.PwmScorePValue | MotifFinder.PwmPValue.cs#L89 | 4/4 | ✓ | ✓ | Ready |
 | pwm_score_thresholds | Analysis | PositionWeightMatrix.ScoreDistribution | MotifFinder.PwmScoring.cs#L376 | 2/2 | ✓ | ✓ | Ready |
-| reversal_distance | Analysis | ComparativeGenomics.CalculateReversalDistance | ComparativeGenomics.cs#L425 | 0/0 | – | – | Build-Ready |
+| reversal_distance | Analysis | ComparativeGenomics.CalculateReversalDistance | ComparativeGenomics.Reversals.cs | 0/0 | – | – | Build-Ready |
 | rna_complement_base | Analysis | RnaSecondaryStructure.GetComplement | RnaSecondaryStructure.cs#L183 | 0/0 | – | – | Build-Ready |
 | rna_mfe_structure | Analysis | RnaSecondaryStructure.PredictStructureMfe | RnaSecondaryStructure.cs#L1546 | 2/2 | ✓ | ✓ | Ready |
 | rna_partition_function | Analysis | RnaSecondaryStructure.CalculatePartitionFunction | RnaSecondaryStructure.PartitionFunction.cs#L161 | 4/4 | ✓ | ✓ | Ready |

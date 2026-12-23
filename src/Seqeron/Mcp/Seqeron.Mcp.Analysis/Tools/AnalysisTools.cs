@@ -3015,10 +3015,11 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "reversal_distance", Title = "Comparative — Reversal Distance", ReadOnly = true)]
-    [Description("Lower-bound reversal distance via breakpoint count for two equal-length permutations.")]
+    [Description("Exact reversal (inversion) distance between two linear gene orders. Unsigned (default): NP-hard, solved by branch and bound, fails with bounds when too large. signed=true: Hannenhalli-Pevzner distance for strand-signed gene ids.")]
     public static ReversalDistanceResult ReversalDistance(
-        [Description("Permutation 1.")] int[] permutation1,
-        [Description("Permutation 2 (same length as permutation1).")] int[] permutation2)
+        [Description("Permutation 1 (gene ids in order).")] int[] permutation1,
+        [Description("Permutation 2 (same genes as permutation1).")] int[] permutation2,
+        [Description("Treat the sign of each non-zero id as the gene's strand (default false).")] bool signed = false)
     {
         if (permutation1 is null)
             throw new ArgumentException("Permutation cannot be null", nameof(permutation1));
@@ -3027,8 +3028,11 @@ public class AnalysisTools
         if (permutation1.Length != permutation2.Length)
             throw new ArgumentException("Permutations must have the same length", nameof(permutation2));
 
-        var distance = global::Seqeron.Genomics.Analysis.ComparativeGenomics
-            .CalculateReversalDistance(permutation1, permutation2);
+        var distance = signed
+            ? global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .CalculateSignedReversalDistance(permutation1, permutation2)
+            : global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .CalculateReversalDistance(permutation1, permutation2);
         return new ReversalDistanceResult(distance);
     }
 
