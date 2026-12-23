@@ -59,6 +59,18 @@ public abstract class StdioServerContractTestsBase
         return json.RootElement.Clone();
     }
 
+    /// <summary>Calls a tool that must fail and returns the error text the client receives.</summary>
+    protected async Task<string> CallForErrorAsync(string tool, object arguments)
+    {
+        var args = JsonSerializer.SerializeToElement(arguments)
+            .EnumerateObject()
+            .ToDictionary(p => p.Name, p => (object?)p.Value);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var result = await _client.CallToolAsync(tool, args, cancellationToken: timeout.Token);
+        Assert.That(result.IsError, Is.True, $"{tool} did not fail");
+        return result.Content.OfType<TextContentBlock>().First().Text;
+    }
+
     [Test]
     public async Task ServerListsTheDocumentedToolsAndInputs()
     {

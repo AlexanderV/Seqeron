@@ -12,6 +12,8 @@ Compute the symmetric pairwise distance matrix for a list of aligned sequences.
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
 
+**RNA.** `U` is read as `T`, so RNA (and mixed DNA/RNA) input gives the DNA distances.
+
 ## Description
 
 Computes the symmetric `n × n` pairwise distance matrix for aligned sequences under the chosen substitution model (`PDistance` | `JukesCantor` | `Kimura2Parameter` | `Hamming`). The diagonal is zero and `d(i,j) = d(j,i)`. Gaps (`-`) and non-standard/ambiguous bases are skipped per column; case is ignored. 

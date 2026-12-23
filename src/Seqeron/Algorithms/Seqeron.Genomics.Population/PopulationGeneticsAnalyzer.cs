@@ -1026,8 +1026,11 @@ public static class PopulationGeneticsAnalyzer
     /// <param name="pop2Name">Label of the second population.</param>
     /// <param name="variantData">
     /// Per locus: observed heterozygote count and number of diploid individuals for each population, and the
-    /// frequency of the same allele in each. The counts must be consistent with the frequency
-    /// (heterozygotes ≤ 2n·min(p, 1−p), with a rounding allowance of 0.5 + 0.001n).
+    /// frequency of the same allele in each. The counts must be consistent with the frequency: since
+    /// p = c/(2n) with c = 2·n(homozygotes) + heterozygotes, there must be an integer allele count c with
+    /// |c/(2n) − p| ≤ 0.0005 (frequencies may be rounded to three or more decimals) such that
+    /// heterozygotes ≤ min(c, 2n − c) and c − heterozygotes is even. p = 0 and p = 1 therefore admit no
+    /// heterozygote within the frequency's own definition and are taken as exact (monomorphic).
     /// </param>
     /// <param name="estimator">
     /// <see cref="FStatisticsEstimator.Wright"/> (default) or <see cref="FStatisticsEstimator.WeirCockerham"/>.
@@ -1123,16 +1126,40 @@ public static class PopulationGeneticsAnalyzer
             throw new ArgumentOutOfRangeException(paramName, alleleFreq, "Allele frequency must be in [0, 1].");
     }
 
+    /// <summary>Largest accepted |c/(2n) − p|: half a unit of the third decimal place.</summary>
+    private const double FrequencyRoundingTolerance = 0.0005;
+
     private static void ValidateGenotypeSample(int hetObs, int sampleSize, double alleleFreq, string paramName)
     {
         ValidateAlleleSample(alleleFreq, sampleSize, paramName);
         if (hetObs < 0 || hetObs > sampleSize)
             throw new ArgumentOutOfRangeException(paramName, hetObs,
                 "Observed heterozygote count must be between 0 and the sample size.");
-        if (sampleSize > 0 &&
-            hetObs > 2.0 * sampleSize * Math.Min(alleleFreq, 1 - alleleFreq) + 0.5 + 0.001 * sampleSize)
+        if (sampleSize > 0 && !HasGenotypeCounts(hetObs, sampleSize, alleleFreq))
             throw new ArgumentOutOfRangeException(paramName, hetObs,
-                "Observed heterozygote count exceeds the number of allele copies implied by the frequency.");
+                "Observed heterozygote count is impossible for the allele frequency and sample size: no allele " +
+                "count c with |c/(2n) - p| <= 0.0005 has hetObs <= min(c, 2n - c) and c - hetObs even " +
+                "(p = 0 or 1 allows no heterozygote).");
+    }
+
+    /// <summary>
+    /// Whether non-negative genotype counts exist for n diploids with <paramref name="hetObs"/> heterozygotes
+    /// and allele frequency <paramref name="alleleFreq"/>: n(AA) = (c − H)/2 and n(aa) = (2n − c − H)/2.
+    /// </summary>
+    private static bool HasGenotypeCounts(int hetObs, int sampleSize, double alleleFreq)
+    {
+        long copies = 2L * sampleSize;
+        // p = 0 / 1 means the sample is monomorphic (a rounded value could not be told apart from it).
+        if (alleleFreq == 0 || alleleFreq == 1)
+            return hetObs == 0;
+
+        // The 1e-6 absorbs floating-point error of copies·(p ± tolerance).
+        long low = (long)Math.Ceiling(copies * (alleleFreq - FrequencyRoundingTolerance) - 1e-6);
+        long high = (long)Math.Floor(copies * (alleleFreq + FrequencyRoundingTolerance) + 1e-6);
+        long first = Math.Max(low, hetObs);
+        if (((first - hetObs) & 1) != 0)
+            first++;
+        return first <= Math.Min(high, copies - hetObs);
     }
 
     #endregion

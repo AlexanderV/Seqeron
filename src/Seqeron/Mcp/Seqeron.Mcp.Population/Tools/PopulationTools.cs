@@ -160,7 +160,7 @@ public class PopulationTools
     public static FstResult Fst(
         [Description("Per-variant {alleleFreq, sampleSize} for population 1.")] AlleleItem[] population1,
         [Description("Per-variant {alleleFreq, sampleSize} for population 2.")] AlleleItem[] population2,
-        [Description("Estimator: wright (default) or hudson.")] string estimator = "wright")
+        [Description("Estimator: wright (default) or hudson; case-insensitive.")] string? estimator = "wright")
     {
         var p1 = population1.Select(a => (a.AlleleFreq, a.SampleSize));
         var p2 = population2.Select(a => (a.AlleleFreq, a.SampleSize));
@@ -172,7 +172,7 @@ public class PopulationTools
     [Description("Compute pairwise Fst (wright or hudson, see the fst tool) for a set of populations; returns the population id list and the symmetric Fst matrix (diagonal 0; null when undefined).")]
     public static PairwiseFstResult PairwiseFst(
         [Description("Populations with their per-variant allele frequencies.")] PopulationItem[] populations,
-        [Description("Estimator: wright (default) or hudson.")] string estimator = "wright")
+        [Description("Estimator: wright (default) or hudson; case-insensitive.")] string? estimator = "wright")
     {
         var input = populations.Select(p =>
             (p.PopulationId,
@@ -197,17 +197,17 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "f_statistics", Title = "Population — F-statistics (Fis, Fit, Fst)", ReadOnly = true)]
-    [Description("Compute F-statistics (Fis, Fit, Fst) between two populations from per-variant heterozygote counts, diploid sample sizes and allele frequencies: Wright's heterozygosity ratios (default, plug-in) or the Weir & Cockerham (1984) estimators. null when undefined (no variation).")]
+    [Description("Compute F-statistics (Fis, Fit, Fst) between two populations from per-variant heterozygote counts, diploid sample sizes and allele frequencies: Wright's heterozygosity ratios (default, plug-in) or the Weir & Cockerham (1984) estimators. Heterozygote counts must be possible for the frequency (integer genotype counts with |c/2n - p| <= 0.0005; none at p = 0 or 1). null when undefined (no variation).")]
     public static FStatisticsResult FStatistics(
         [Description("Population 1 name.")] string pop1Name,
         [Description("Population 2 name.")] string pop2Name,
         [Description("Per-variant data: observed heterozygote counts and sample sizes for each population, plus allele frequencies.")] VariantDataItem[] variantData,
-        [Description("Estimator: wright (default) or weir_cockerham.")] string estimator = "wright")
+        [Description("Estimator: wright (default) or weir_cockerham; case-insensitive.")] string? estimator = "wright")
     {
-        var fEstimator = estimator switch
+        var fEstimator = NormalizeOption(estimator) switch
         {
             "" or "wright" => PopulationGeneticsAnalyzer.FStatisticsEstimator.Wright,
-            "weir_cockerham" => PopulationGeneticsAnalyzer.FStatisticsEstimator.WeirCockerham,
+            "weircockerham" => PopulationGeneticsAnalyzer.FStatisticsEstimator.WeirCockerham,
             _ => throw new ArgumentException($"Unknown estimator '{estimator}': expected wright or weir_cockerham.", nameof(estimator)),
         };
         var data = variantData.Select(v =>
@@ -216,7 +216,11 @@ public class PopulationTools
         return new FStatisticsResult(NullIfNotFinite(r.Fst), NullIfNotFinite(r.Fis), NullIfNotFinite(r.Fit), r.Population1, r.Population2);
     }
 
-    private static PopulationGeneticsAnalyzer.FstEstimator ParseFstEstimator(string estimator) => estimator switch
+    // Option strings are matched ignoring case, surrounding blanks, '-' and '_'; null means the default.
+    private static string NormalizeOption(string? value) =>
+        (value ?? string.Empty).Trim().ToLowerInvariant().Replace("-", "").Replace("_", "");
+
+    private static PopulationGeneticsAnalyzer.FstEstimator ParseFstEstimator(string? estimator) => NormalizeOption(estimator) switch
     {
         "" or "wright" => PopulationGeneticsAnalyzer.FstEstimator.Wright,
         "hudson" => PopulationGeneticsAnalyzer.FstEstimator.Hudson,
@@ -249,7 +253,9 @@ public class PopulationTools
         [Description("Upper D' confidence bound for strong LD (default 0.98).")] double strongHighCi = 0.98,
         [Description("Upper D' confidence bound below which a pair shows recombination (default 0.90).")] double recombinationHighCi = 0.90,
         [Description("Strong-LD share of informative pairs that must be exceeded (default 0.95).")] double informativeFraction = 0.95,
-        [Description("Maximum block span in bp (default 200000).")] int maxSpan = 200_000)
+        [Description("Maximum block span in bp (default 200000).")] int maxSpan = 200_000,
+        [Description("Limit 2-variant blocks to 20 kb and 3-variant blocks to 30 kb (default true).")] bool limitSmallBlockSpan = true,
+        [Description("Haplotypes of a block with a smaller estimated frequency are not reported (default 0.01).")] double minHaplotypeFrequency = 0.01)
     {
         var input = variants.Select(v => (v.VariantId, v.Position, (IReadOnlyList<int>)v.Genotypes.ToArray()));
         var options = new PopulationGeneticsAnalyzer.HaplotypeBlockOptions
@@ -260,6 +266,8 @@ public class PopulationTools
             RecombinationHighCi = recombinationHighCi,
             InformativeFraction = informativeFraction,
             MaxSpan = maxSpan,
+            LimitSmallBlockSpan = limitSmallBlockSpan,
+            MinHaplotypeFrequency = minHaplotypeFrequency,
         };
         var blocks = PopulationGeneticsAnalyzer
             .FindHaplotypeBlocks(input, options)

@@ -17,7 +17,7 @@ public class PhylogeneticsTools
 
     /// <summary>Build a phylogenetic tree from aligned sequences.</summary>
     [McpServerTool(Name = "build_phylogenetic_tree", Title = "Phylogenetics — Build Tree", ReadOnly = true)]
-    [Description("Build a phylogenetic tree from a set of named, pre-aligned sequences. Computes a pairwise distance matrix using the chosen substitution model (PDistance | JukesCantor | Kimura2Parameter | Hamming) and constructs the tree using UPGMA or NeighborJoining. Returns the Newick string, taxa, distance matrix, and method name. Fails if any pair has a non-finite distance (no comparable site, or saturated JukesCantor/Kimura2Parameter distance).")]
+    [Description("Build a phylogenetic tree from a set of named, pre-aligned sequences. U (RNA) is read as T. Computes a pairwise distance matrix using the chosen substitution model (PDistance | JukesCantor | Kimura2Parameter | Hamming) and constructs the tree using UPGMA or NeighborJoining. Returns the Newick string, taxa, distance matrix, and method name. Fails if any pair has a non-finite distance (no comparable site, or saturated JukesCantor/Kimura2Parameter distance).")]
     public static PhyloTreeBuildResult BuildPhylogeneticTree(
         [Description("Aligned sequences keyed by taxon name. All values must be the same length.")] Dictionary<string, string> sequences,
         [Description("Distance method: PDistance | JukesCantor | Kimura2Parameter | Hamming. Default: JukesCantor.")] string? distanceMethod = null,
@@ -63,7 +63,7 @@ public class PhylogeneticsTools
 
     /// <summary>Compute the pairwise distance matrix for aligned sequences.</summary>
     [McpServerTool(Name = "distance_matrix", Title = "Phylogenetics — Distance Matrix", ReadOnly = true)]
-    [Description("Compute the symmetric pairwise distance matrix for a list of aligned sequences using the chosen substitution model (PDistance | JukesCantor | Kimura2Parameter | Hamming). Diagonal is zero. JSON has no NaN/Infinity: a pair without a finite distance is null in the matrix and listed in nonFinitePairs as 'undefined' (no comparable site: p, JC69, K80) or 'saturated' (JC69 p >= 0.75, or a non-positive K80 logarithm argument).")]
+    [Description("Compute the symmetric pairwise distance matrix for a list of aligned sequences using the chosen substitution model (PDistance | JukesCantor | Kimura2Parameter | Hamming). U (RNA) is read as T. Diagonal is zero. JSON has no NaN/Infinity: a pair without a finite distance is null in the matrix and listed in nonFinitePairs as 'undefined' (no comparable site: p, JC69, K80) or 'saturated' (JC69 p >= 0.75, or a non-positive K80 logarithm argument).")]
     public static DistanceMatrixResult DistanceMatrix(
         [Description("Aligned sequences (equal length).")] string[] alignedSequences,
         [Description("Distance method: PDistance | JukesCantor | Kimura2Parameter | Hamming. Default: JukesCantor.")] string? method = null)
@@ -91,7 +91,7 @@ public class PhylogeneticsTools
 
     /// <summary>Calculate evolutionary distance between two aligned sequences.</summary>
     [McpServerTool(Name = "pairwise_distance", Title = "Phylogenetics — Pairwise Distance", ReadOnly = true)]
-    [Description("Calculate the evolutionary distance between two aligned sequences under a chosen substitution model: p-distance, Hamming, Jukes-Cantor (JC69), or Kimura 2-parameter (K80). JSON has no NaN/Infinity: distance is null with status 'undefined' (no comparable site, i.e. every column has a gap or non-ACGT base: p, JC69, K80; Hamming is 0) or 'saturated' (JC69 p >= 0.75, or a non-positive K80 logarithm argument); otherwise status is 'ok'.")]
+    [Description("Calculate the evolutionary distance between two aligned sequences under a chosen substitution model: p-distance, Hamming, Jukes-Cantor (JC69), or Kimura 2-parameter (K80). U (RNA) is read as T. JSON has no NaN/Infinity: distance is null with status 'undefined' (no comparable site, i.e. every column has a gap or a base other than A/C/G/T/U: p, JC69, K80; Hamming is 0) or 'saturated' (JC69 p >= 0.75, or a non-positive K80 logarithm argument); otherwise status is 'ok'.")]
     public static PairwiseDistanceResult PairwiseDistance(
         [Description("First aligned sequence.")] string seq1,
         [Description("Second aligned sequence (same length as seq1).")] string seq2,
@@ -225,7 +225,7 @@ public class PhylogeneticsTools
 
     /// <summary>Non-parametric bootstrap support for clades of the reference tree.</summary>
     [McpServerTool(Name = "bootstrap_support", Title = "Phylogenetics — Bootstrap Support", ReadOnly = true)]
-    [Description("Non-parametric bootstrap support for the branches of a reference tree. Resamples alignment columns with replacement (taxon order randomized per replicate) and reports the proportion of replicates in which each non-trivial reference branch reappears: clades for UPGMA (rooted), bipartitions for NeighborJoining (unrooted), as ape boot.phylo. The internal RNG is seeded with constant 42, so results are deterministic for identical inputs. Cost is O(replicates * n^2 * L). Fails if the alignment or a resampled replicate has a non-finite distance (e.g. JukesCantor saturation; use PDistance).")]
+    [Description("Non-parametric bootstrap support for the branches of a reference tree. U (RNA) is read as T. Resamples alignment columns with replacement (taxon order randomized per replicate) and reports the proportion of replicates in which each non-trivial reference branch reappears: clades for UPGMA (rooted), bipartitions for NeighborJoining (unrooted), as ape boot.phylo. The internal RNG is seeded with constant 42, so results are deterministic for identical inputs. Cost is O(replicates * n^2 * L). Fails if the alignment or a resampled replicate has a non-finite distance (e.g. JukesCantor saturation; use PDistance).")]
     public static BootstrapSupportResult BootstrapSupport(
         [Description("Aligned sequences keyed by taxon name (equal length).")] Dictionary<string, string> sequences,
         [Description("Number of bootstrap replicates. Default: 100.")] int replicates = 100,

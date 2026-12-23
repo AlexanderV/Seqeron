@@ -679,4 +679,52 @@ public class PhylogeneticAnalyzer_DistanceMatrix_Tests
     }
 
     #endregion
+
+    #region R03-R05: RNA input, argument validation
+
+    [Test]
+    [Description("R03: U is read as T (EMBOSS Ebases.iub: U = T; scikit-bio 0.7.4 RNA distances). Same values as the DNA spelling; before the fix every U column was deleted and ACGU/ACGA gave p = 0")]
+    [TestCase("ACGU", "ACGA", 1, 0.25)]
+    [TestCase("acgu", "ACGT", 0, 0.0)]
+    [TestCase("ACGUACGUAC-GUNACGURA", "GCUUACCUACAGUAACGAYA", 4, 0.23529411764705882)]
+    public void CalculatePairwiseDistance_Rna_UracilIsThymine(string a, string b, int hamming, double p)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(PhylogeneticAnalyzer.CalculatePairwiseDistance(a, b, PhylogeneticAnalyzer.DistanceMethod.Hamming), Is.EqualTo(hamming));
+            Assert.That(PhylogeneticAnalyzer.CalculatePairwiseDistance(a, b, PhylogeneticAnalyzer.DistanceMethod.PDistance), Is.EqualTo(p).Within(1e-12));
+        });
+    }
+
+    [Test]
+    [Description("R03b: U<->C is a transition for K80 (scikit-bio 0.7.4 k2p on RNA)")]
+    public void CalculatePairwiseDistance_Rna_K80_MatchesScikitBio()
+    {
+        double k2p = PhylogeneticAnalyzer.CalculatePairwiseDistance(
+            "ACGUACGUAC-GUNACGURA", "GCUUACCUACAGUAACGAYA", PhylogeneticAnalyzer.DistanceMethod.Kimura2Parameter);
+
+        Assert.That(k2p, Is.EqualTo(0.28298286494856933).Within(1e-12));
+    }
+
+    [Test]
+    [Description("R04: an undefined DistanceMethod value throws instead of silently returning the p-distance")]
+    public void UndefinedDistanceMethod_Throws()
+    {
+        var bad = (PhylogeneticAnalyzer.DistanceMethod)99;
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => PhylogeneticAnalyzer.CalculatePairwiseDistance("ACGT", "ACGA", bad));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PhylogeneticAnalyzer.CalculatePairwiseDistance("----", "NNNN", bad));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PhylogeneticAnalyzer.CalculateDistanceMatrix(new[] { "ACGT" }, bad));
+        });
+    }
+
+    [Test]
+    [Description("R05: a null sequence list throws ArgumentNullException (was NullReferenceException)")]
+    public void CalculateDistanceMatrix_Null_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(() => PhylogeneticAnalyzer.CalculateDistanceMatrix(null!));
+    }
+
+    #endregion
 }

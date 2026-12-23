@@ -64,6 +64,33 @@ public sealed class StdioServerContractTests : StdioServerContractTestsBase
     }
 
     [Test]
+    public async Task DocumentedErrorMessages_ReachTheClient()
+    {
+        // Wrapper argument check, library argument check and library range check.
+        var estimator = await CallForErrorAsync("fst", new
+        {
+            population1 = new[] { new { alleleFreq = 0.5, sampleSize = 10 } },
+            population2 = new[] { new { alleleFreq = 0.5, sampleSize = 10 } },
+            estimator = "nei",
+        });
+        var counts = await CallForErrorAsync("allele_frequencies",
+            new { homozygousMajor = -1, heterozygous = 0, homozygousMinor = 0 });
+        var hets = await CallForErrorAsync("f_statistics", new
+        {
+            pop1Name = "a",
+            pop2Name = "b",
+            variantData = new[] { new { hetObs1 = 1, n1 = 1000, hetObs2 = 0, n2 = 10, alleleFreq1 = 0.0, alleleFreq2 = 0.0 } },
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(estimator, Does.Contain("Unknown estimator 'nei': expected wright or hudson."));
+            Assert.That(counts, Does.Contain("Genotype count cannot be negative."));
+            Assert.That(hets, Does.Contain("Observed heterozygote count is impossible"));
+        });
+    }
+
+    [Test]
     public async Task TajimasD_OverflowingStatistic_IsNullNotASerializationError()
     {
         var r = await CallAsync("tajimas_d", new { averagePairwiseDifferences = 1e308, segregatingSites = 1, sampleSize = 4 });

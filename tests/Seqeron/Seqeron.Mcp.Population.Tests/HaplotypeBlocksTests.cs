@@ -70,4 +70,23 @@ public class HaplotypeBlocksTests
             Assert.That(result.Items[1].Variants, Is.EqualTo(new[] { "V4", "V5" }));
         });
     }
+
+    [Test]
+    public void HaplotypeBlocks_SmallBlockSpanLimit_AndMinHaplotypeFrequency_AreApplied()
+    {
+        var geno = Balanced(10);
+        var far = new[] { new VariantGenotypesItem("V1", 100, geno), new VariantGenotypesItem("V2", 25_100, geno) };
+
+        Assert.Multiple(() =>
+        {
+            // A 2-variant block of 25 kb exceeds the 20 kb limit unless the limit is switched off.
+            Assert.That(PopulationTools.HaplotypeBlocks(far).Items, Is.Empty);
+            var blocks = PopulationTools.HaplotypeBlocks(far, limitSmallBlockSpan: false).Items;
+            Assert.That(blocks, Has.Count.EqualTo(1));
+            // Both haplotypes have frequency 0.5.
+            Assert.That(blocks[0].Haplotypes, Has.Count.EqualTo(2));
+            Assert.That(PopulationTools.HaplotypeBlocks(far, limitSmallBlockSpan: false, minHaplotypeFrequency: 0.6)
+                .Items[0].Haplotypes, Is.Empty);
+        });
+    }
 }

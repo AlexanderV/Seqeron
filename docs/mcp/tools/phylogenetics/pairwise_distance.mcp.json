@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.CalculatePairwiseDistance",
   "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L223",
-  "description": "Evolutionary distance between two aligned sequences under a chosen substitution model. JSON has no NaN/Infinity: a distance without a finite value is null, with status \"undefined\" (no comparable site, i.e. every column has a gap or non-ACGT base: PDistance, JukesCantor, Kimura2Parameter; Hamming is 0) or \"saturated\" (JukesCantor p >= 0.75, or a non-positive Kimura2Parameter logarithm argument).",
+  "description": "Evolutionary distance between two aligned sequences under a chosen substitution model. JSON has no NaN/Infinity: a distance without a finite value is null, with status \"undefined\" (no comparable site, i.e. every column has a gap or base other than A/C/G/T/U: PDistance, JukesCantor, Kimura2Parameter; Hamming is 0) or \"saturated\" (JukesCantor p >= 0.75, or a non-positive Kimura2Parameter logarithm argument). U (RNA) is read as T.",
   "inputSchema": {
     "type": "object",
     "properties": {

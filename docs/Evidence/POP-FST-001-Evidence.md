@@ -270,7 +270,7 @@ Test data (hetObs, n, p): locus 1 (20, 50, 0.4) / (24, 50, 0.5); locus 2 (30, 50
 | Test | Before | After |
 |------|--------|-------|
 | `UnequalSampleSizes_WeightedCalculation` | `> 0` and `≤ 1` | Exact: 0.006274… + comparison with equal-size Fst (4/21) |
-| `ReturnsAllComponents` | `Fst ≥ 0`, `IsFinite` | Exact: Fis = 1/19, Fit = 1/13, Fst = 1/39 |
+| `ReturnsAllComponents` | `Fst ≥ 0`, `IsFinite` | Exact: Fis = 7/95, Fit = 19/195, Fst = 1/39 (data (24, 50, 0.5) / (14, 50, 0.3): B16 round 1 A4) |
 | `HumanPopulationLikeDifferentiation` | Range 0.01–0.25 | Replaced with `MultiLocusModerate_ExactValue`: Fst = 1/19 (binary-exact inputs) |
 | `WrightInterpretationScale` | `< 0.05` / `> 0.15` | Exact: 1/2499 (little) and 61/198 (very great) |
 | `IslandModelConsistency` | Monotonicity only | Exact: 1/2499, 9/391, 49/351 + monotonicity |
@@ -298,3 +298,10 @@ All expected values are derived from Wright's formulas independently:
 - **CalculateFStatistics**: $F_{IS} = 1 - H_I/H_S$, $F_{IT} = 1 - H_I/H_T$, $F_{ST} = 1 - H_S/H_T$ — each test hand-calculates $H_I$, $H_S$, $H_T$ from raw counts
 - **Partition identity**: $(1-F_{IT}) = (1-F_{IS})(1-F_{ST})$ — algebraic, holds exactly for heterozygosity ratios
 - No test expected value was obtained by running the implementation first
+
+## Heterozygote-count consistency rule (2026-12, B16 A4)
+
+p is by definition the allele frequency of the genotyped individuals, p = c/(2n) with c = 2·n(AA) + H and
+n(aa) = (2n − c − H)/2. So counts exist only if H ≤ min(c, 2n − c) and c − H is even. Frequencies are accepted
+rounded to three decimals (|c/(2n) − p| ≤ 0.0005); p = 0 or 1 is taken as monomorphic (H = 0). This replaces
+the earlier unsourced allowance 0.5 + 0.001n, which accepted e.g. H = 1 at p = 0, n = 1000.

@@ -151,6 +151,8 @@ public static class PhylogeneticAnalyzer
     /// distance is not finite (<see cref="double.NaN"/>: no comparable site; +∞: saturated JC69/K80).
     /// Neither UPGMA nor NJ is defined for such a matrix (as ape <c>nj</c>, SciPy <c>linkage</c> and
     /// scikit-bio <c>upgma</c>, which reject it).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Undefined <paramref name="distanceMethod"/> or
+    /// <paramref name="treeMethod"/> value.</exception>
     public static PhylogeneticTree BuildTree(
         IReadOnlyDictionary<string, string> sequences,
         DistanceMethod distanceMethod = DistanceMethod.JukesCantor,
@@ -158,6 +160,8 @@ public static class PhylogeneticAnalyzer
     {
         if (sequences == null || sequences.Count < 2)
             throw new ArgumentException("At least 2 sequences required.", nameof(sequences));
+        ValidateMethod(distanceMethod, nameof(distanceMethod));
+        ValidateMethod(treeMethod, nameof(treeMethod));
 
         var taxa = sequences.Keys.ToList();
         var seqs = sequences.Values.ToList();
@@ -174,12 +178,7 @@ public static class PhylogeneticAnalyzer
         ValidateDistanceMatrix(taxa, distMatrix, nameof(sequences));
 
         // Build tree
-        PhyloNode root = treeMethod switch
-        {
-            TreeMethod.UPGMA => BuildUPGMA(taxa, distMatrix),
-            TreeMethod.NeighborJoining => BuildNeighborJoining(taxa, distMatrix),
-            _ => BuildUPGMA(taxa, distMatrix)
-        };
+        PhyloNode root = BuildRoot(taxa, distMatrix, treeMethod);
 
         return new PhylogeneticTree(root, taxa, distMatrix, treeMethod.ToString());
     }
@@ -193,7 +192,9 @@ public static class PhylogeneticAnalyzer
     /// <param name="treeMethod">Method for tree construction.</param>
     /// <returns>The constructed phylogenetic tree.</returns>
     /// <exception cref="ArgumentException">Fewer than 2 taxa, duplicate taxon names, wrong matrix
-    /// dimensions, or a matrix that is not finite, symmetric and zero on the diagonal.</exception>
+    /// dimensions, or a matrix that is not finite, symmetric and zero on the diagonal, or a branch length
+    /// that exceeds the double range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Undefined <paramref name="treeMethod"/> value.</exception>
     public static PhylogeneticTree BuildTreeFromMatrix(
         IReadOnlyList<string> taxa,
         double[,] distanceMatrix,
@@ -207,16 +208,66 @@ public static class PhylogeneticAnalyzer
             throw new ArgumentException("Distance matrix dimensions must match the number of taxa.");
         if (taxa.Distinct(StringComparer.Ordinal).Count() != taxa.Count)
             throw new ArgumentException("Taxon names must be unique.", nameof(taxa));
+        ValidateMethod(treeMethod, nameof(treeMethod));
         ValidateDistanceMatrix(taxa, distanceMatrix, nameof(distanceMatrix));
 
-        PhyloNode root = treeMethod switch
-        {
-            TreeMethod.UPGMA => BuildUPGMA(taxa.ToList(), distanceMatrix),
-            TreeMethod.NeighborJoining => BuildNeighborJoining(taxa.ToList(), distanceMatrix),
-            _ => BuildUPGMA(taxa.ToList(), distanceMatrix)
-        };
+        PhyloNode root = BuildRoot(taxa.ToList(), distanceMatrix, treeMethod);
 
         return new PhylogeneticTree(root, taxa, distanceMatrix, treeMethod.ToString());
+    }
+
+    private static void ValidateMethod<TEnum>(TEnum value, string paramName) where TEnum : struct, Enum
+    {
+        if (!Enum.IsDefined(value))
+            throw new ArgumentOutOfRangeException(paramName, value, $"Unknown {typeof(TEnum).Name}.");
+    }
+
+    /// <summary>Distances above this are rescaled before tree building (sums of them could overflow).</summary>
+    private const double RescaleThreshold = 1e290;
+
+    /// <summary>
+    /// Runs the tree builder. UPGMA and NJ are homogeneous of degree one in the distances, so a matrix
+    /// with huge (but finite) entries is divided by a power of two (exact in binary floating point) and
+    /// the branch lengths are multiplied back; without it the NJ row sums / Q values and the UPGMA
+    /// weighted averages overflow to infinity or NaN.
+    /// </summary>
+    private static PhyloNode BuildRoot(List<string> taxa, double[,] distMatrix, TreeMethod treeMethod)
+    {
+        double max = 0;
+        foreach (double d in distMatrix)
+            max = Math.Max(max, Math.Abs(d));
+
+        int exponent = max > RescaleThreshold ? Math.ILogB(max) : 0;
+        var input = distMatrix;
+        if (exponent != 0)
+        {
+            input = new double[taxa.Count, taxa.Count];
+            for (int i = 0; i < taxa.Count; i++)
+                for (int j = 0; j < taxa.Count; j++)
+                    input[i, j] = Math.ScaleB(distMatrix[i, j], -exponent);
+        }
+
+        PhyloNode root = treeMethod == TreeMethod.NeighborJoining
+            ? BuildNeighborJoining(taxa, input)
+            : BuildUPGMA(taxa, input);
+
+        if (exponent != 0)
+        {
+            var pending = new Stack<PhyloNode>();
+            pending.Push(root);
+            while (pending.Count > 0)
+            {
+                var node = pending.Pop();
+                node.BranchLength = Math.ScaleB(node.BranchLength, exponent);
+                if (!double.IsFinite(node.BranchLength))
+                    throw new ArgumentException(
+                        "A branch length exceeds the double range; rescale the distances.", nameof(distMatrix));
+                foreach (var child in node.Children)
+                    pending.Push(child);
+            }
+        }
+
+        return root;
     }
 
     /// <summary>Relative tolerance for the symmetry and zero-diagonal checks (round-off only).</summary>
@@ -254,10 +305,16 @@ public static class PhylogeneticAnalyzer
     /// <see cref="CalculatePairwiseDistance"/> for every pair i &lt; j (same gap/ambiguity and
     /// saturation semantics, including <see cref="double.NaN"/> for a pair with no comparable site).
     /// </summary>
+    /// <exception cref="ArgumentNullException">The list or one of its sequences is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Undefined <paramref name="method"/> value.</exception>
+    /// <exception cref="ArgumentException">Two sequences differ in length.</exception>
     public static double[,] CalculateDistanceMatrix(
         IReadOnlyList<string> alignedSequences,
         DistanceMethod method = DistanceMethod.JukesCantor)
     {
+        ArgumentNullException.ThrowIfNull(alignedSequences);
+        ValidateMethod(method, nameof(method));
+
         int n = alignedSequences.Count;
         var matrix = new double[n, n];
 
@@ -280,9 +337,11 @@ public static class PhylogeneticAnalyzer
     /// </summary>
     /// <remarks>
     /// <para>Sites are compared case-insensitively with <b>pairwise deletion</b>: a column is used only
-    /// when both sequences carry one of A/C/G/T; gaps, IUPAC ambiguity codes, U and any other symbol
+    /// when both sequences carry one of A/C/G/T; gaps, IUPAC ambiguity codes and any other symbol
     /// exclude the column (as ape <c>dist.dna(pairwise.deletion = TRUE)</c> and scikit-bio's
-    /// canonical-alphabet distances do). Consequently <see cref="DistanceMethod.Hamming"/> is the number
+    /// canonical-alphabet distances do). <c>U</c> is read as <c>T</c>, so RNA (and mixed DNA/RNA) input
+    /// gives the DNA distances (EMBOSS <c>Ebases.iub</c> codes U as T; scikit-bio compares RNA U like any
+    /// base; ape itself does not map U and would drop such columns). Consequently <see cref="DistanceMethod.Hamming"/> is the number
     /// of differences among comparable columns (ape model <c>"N"</c>), not the raw character Hamming
     /// distance of <c>SequenceExtensions.HammingDistance</c> / <c>ApproximateMatcher.HammingDistance</c>.</para>
     /// <para>p = differences / L (L = comparable columns); JC69 d = −¾·ln(1 − 4p/3) (Jukes &amp; Cantor 1969);
@@ -296,11 +355,13 @@ public static class PhylogeneticAnalyzer
     /// </remarks>
     /// <exception cref="ArgumentNullException">A sequence is null.</exception>
     /// <exception cref="ArgumentException">The sequences differ in length.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Undefined <paramref name="method"/> value.</exception>
     public static double CalculatePairwiseDistance(
         string seq1, string seq2, DistanceMethod method = DistanceMethod.JukesCantor)
     {
         ArgumentNullException.ThrowIfNull(seq1);
         ArgumentNullException.ThrowIfNull(seq2);
+        ValidateMethod(method, nameof(method));
         if (seq1.Length != seq2.Length)
             throw new ArgumentException("Sequences must have the same length.");
 
@@ -311,8 +372,8 @@ public static class PhylogeneticAnalyzer
 
         for (int i = 0; i < seq1.Length; i++)
         {
-            char c1 = char.ToUpperInvariant(seq1[i]);
-            char c2 = char.ToUpperInvariant(seq2[i]);
+            char c1 = NormalizeBase(seq1[i]);
+            char c2 = NormalizeBase(seq2[i]);
 
             // Skip gaps and ambiguous bases (only compare A, C, G, T)
             if (c1 == '-' || c2 == '-') continue;
@@ -344,8 +405,15 @@ public static class PhylogeneticAnalyzer
             DistanceMethod.Kimura2Parameter => Kimura2ParameterDistance(
                 (double)transitions / comparableSites,
                 (double)transversions / comparableSites),
-            _ => p
+            _ => throw new ArgumentOutOfRangeException(nameof(method), method, "Unknown DistanceMethod.")
         };
+    }
+
+    /// <summary>Upper-cases a site and reads uracil as thymine.</summary>
+    private static char NormalizeBase(char c)
+    {
+        char upper = char.ToUpperInvariant(c);
+        return upper == 'U' ? 'T' : upper;
     }
 
     private static bool IsStandardBase(char c) =>

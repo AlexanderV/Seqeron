@@ -12,6 +12,8 @@ Non-parametric bootstrap support for the branches of a phylogenetic tree.
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
 
+**RNA.** `U` is read as `T`, so RNA (and mixed DNA/RNA) input gives the DNA distances.
+
 ## Description
 
 Estimates branch support via Felsenstein's non-parametric bootstrap (Felsenstein 1985). A reference tree is built from the input alignment; then the alignment columns are resampled with replacement to a pseudo-alignment of the same length, the taxon order is randomized, a replicate tree is rebuilt, and each non-trivial branch of the reference tree is scored by the proportion of replicates that recover it: clades for UPGMA (rooted), bipartitions for NeighborJoining (unrooted), as ape `boot.phylo` does. Support values lie in `[0, 1]` (multiply by 100 for the published percentage). The internal RNG is seeded with a fixed constant (42), so results are deterministic for identical inputs. NeighborJoining with fewer than 4 taxa has no internal branch and returns an empty list. Cost is `O(replicates · (n² · L + n³))`.

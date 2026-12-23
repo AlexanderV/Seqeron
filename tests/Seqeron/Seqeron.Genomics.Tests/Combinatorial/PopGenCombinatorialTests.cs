@@ -213,7 +213,11 @@ public class PopGenCombinatorialTests
     private static readonly double[] BaseFreqs = { 0.5, 0.2, 0.8, 0.4, 0.6 };
 
     private static (double Freq, int N)[] PopProfile(int popIndex, int nSamples) =>
-        BaseFreqs.Select(b => (Math.Clamp(b + popIndex * 0.12, 0.0, 1.0), nSamples)).ToArray();
+        BaseFreqs.Select(b => (AlleleFraction(Math.Clamp(b + popIndex * 0.12, 0.0, 1.0), nSamples), nSamples)).ToArray();
+
+    /// <summary>Nearest frequency a sample of n diploids can show: c/(2n) with integer c.</summary>
+    private static double AlleleFraction(double frequency, int nSamples) =>
+        Math.Round(2 * nSamples * frequency) / (2 * nSamples);
 
     private static double IndepWrightFst((double Freq, int N)[] a, (double Freq, int N)[] b)
     {
@@ -232,10 +236,18 @@ public class PopGenCombinatorialTests
     {
         for (int i = 0; i < a.Length; i++)
         {
-            int h1 = (int)Math.Round(2 * a[i].Freq * (1 - a[i].Freq) * a[i].N);
-            int h2 = (int)Math.Round(2 * b[i].Freq * (1 - b[i].Freq) * b[i].N);
+            int h1 = Heterozygotes(a[i].Freq, a[i].N);
+            int h2 = Heterozygotes(b[i].Freq, b[i].N);
             yield return (h1, a[i].N, h2, b[i].N, a[i].Freq, b[i].Freq);
         }
+    }
+
+    /// <summary>Hardy-Weinberg heterozygote count, lowered to the parity of the allele count c (n(AA) integral).</summary>
+    private static int Heterozygotes(double p, int n)
+    {
+        int c = (int)Math.Round(2 * n * p);
+        int h = Math.Min((int)Math.Round(2 * p * (1 - p) * n), Math.Min(c, 2 * n - c));
+        return (c - h) % 2 == 0 ? h : h - 1;
     }
 
     private static double IndepHetFst((double Freq, int N)[] a, (double Freq, int N)[] b)

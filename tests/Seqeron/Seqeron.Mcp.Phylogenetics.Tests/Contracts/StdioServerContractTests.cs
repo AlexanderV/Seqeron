@@ -90,4 +90,24 @@ public sealed class StdioServerContractTests : StdioServerContractTestsBase
             Assert.That(parsed.GetProperty("leafCount").GetInt32(), Is.EqualTo(2));
         });
     }
+
+    [Test]
+    public async Task DocumentedErrorMessages_ReachTheClient()
+    {
+        // Wrapper ArgumentException, library ArgumentException and library FormatException.
+        var method = await CallForErrorAsync("pairwise_distance", new { seq1 = "A", seq2 = "A", method = "x" });
+        var taxa = await CallForErrorAsync("build_tree_from_matrix", new
+        {
+            taxa = new[] { "a", "a" },
+            distanceMatrix = new[] { new[] { 0.0, 1.0 }, new[] { 1.0, 0.0 } },
+        });
+        var newick = await CallForErrorAsync("parse_newick", new { newick = "(A:,B);" });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(method, Does.Contain("Unknown distance method: 'x'."));
+            Assert.That(taxa, Does.Contain("Taxon names must be unique."));
+            Assert.That(newick, Does.Contain("branch length"));
+        });
+    }
 }

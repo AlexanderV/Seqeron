@@ -65,6 +65,16 @@
         "type": "integer",
         "description": "Maximum block span, bp (default 200000).",
         "default": 200000
+      },
+      "limitSmallBlockSpan": {
+        "type": "boolean",
+        "description": "Limit 2-variant blocks to 20 kb and 3-variant blocks to 30 kb (default true).",
+        "default": true
+      },
+      "minHaplotypeFrequency": {
+        "type": "number",
+        "description": "Haplotypes of a block with a smaller estimated frequency are not reported (default 0.01).",
+        "default": 0.01
       }
     },
     "required": [
