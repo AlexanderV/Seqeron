@@ -1,6 +1,6 @@
 // TRANS-DIFF-001 — moderated t-test, over-representation, GSEA, co-expression, PCA and QC.
-// Reference values: tools/review/oracles/B19/diff_stats_oracle.R (R stats, limma 3.58.1) and diff_gsea_oracle.py (exact
-// enumeration of the null distribution).
+// Reference values: tools/review/oracles/B19/diff_stats_oracle.R (R stats, limma 3.58.1), diff_trend_oracle.R
+// (limma-trend) and diff_gsea_oracle.py (exact enumeration of the null distribution, gseapy).
 
 using static Seqeron.Genomics.Annotation.TranscriptomeAnalyzer;
 
@@ -136,6 +136,55 @@ public class TranscriptomeAnalyzer_ExpressionStatistics_Tests
         Assert.That(result.PValue, Is.EqualTo(0.001826260668259982).Within(1e-14));
     }
 
+    // The values of diff_trend_oracle.R: the variance falls with the mean.
+    private static List<(string, IReadOnlyList<double>, IReadOnlyList<double>)> FallingVariance(int genes, int first, int second)
+    {
+        double Value(int i, int j) => 1 + 12.0 * i / genes
+            + (.1 + 2 * Math.Exp(-4.0 * i / genes)) * Math.Sin(1.3 * i * i + 2.1 * i * j) * (i % 4 == 0 ? 3 : 1)
+            + (i % 5 == 0 && j > first ? 1 : 0);
+        IReadOnlyList<double> Row(int i, int from, int count) => Enumerable.Range(from, count).Select(j => Value(i, j)).ToArray();
+        return Enumerable.Range(1, genes).Select(i => ($"g{i}", Row(i, 1, first), Row(i, first + 1, second))).ToList();
+    }
+
+    [TestCase(5, 3, 3, new[] { 1, 2, 3, 4, 5 },
+        new[] { 0.9999565104078532, 0.9998780170437696, 0.273460648495501, 0.9990204651744932, 0.0002535914432611829 })]
+    [TestCase(12, 4, 2, new[] { 1, 3, 5, 8, 10, 12 },
+        new[] { 0.7827361426300046, 0.3451304558030204, 0.01249976107432807, 0.7130769864386142, 0.0007926019809487999, 0.02166890427476763 })]
+    [TestCase(40, 3, 3, new[] { 1, 9, 17, 24, 32, 40 },
+        new[] { 0.999954938615901, 0.5787425775120267, 0.9919424802844723, 0.9891507377963324, 0.9775263067101612, 0.01863721053545838 })]
+    [TestCase(35, 1, 2, new[] { 1, 8, 15, 21, 28, 35 },
+        new[] { 0.7761126896064564, 0.5705944942254331, 0.009351405364795458, 0.8447638418240748, 0.569177716333946, 0.00940409226442647 })]
+    public void Moderated_MeanVarianceTrend_MatchesLimmaTrend(int genes, int first, int second, int[] numbers, double[] pValues)
+    {
+        var results = FindDifferentiallyExpressedModerated(FallingVariance(genes, first, second), meanVarianceTrend: true);
+        for (int k = 0; k < numbers.Length; k++)
+            Assert.That(results[numbers[k] - 1].PValue, Is.EqualTo(pValues[k]).Within(1e-7).Percent, $"gene {numbers[k]}");
+    }
+
+    [Test]
+    public void Moderated_TrendWithEqualVariances_HasTheGeometricMeanVariance()
+    {
+        // All 7 genes have variance 1 on 4 degrees of freedom: the regression has no residual, d0 is infinite and the prior variance
+        // is exp(ln 1 − ψ(2) + ln 2). limma then uses at most the sum of all degrees of freedom, 28.
+        var genes = Enumerable.Range(0, 7).Select(i => ($"g{i}", V(i, i + 1, i + 2), V(i + 1, i + 2, i + 3)));
+        double t = 1 / Math.Sqrt(Math.Exp(Math.Log(2) - StatisticsHelper.Digamma(2)) * 2 / 3);
+        double expected = 2 * StatisticsHelper.StudentTCdf(-t, 28);
+        foreach (var r in FindDifferentiallyExpressedModerated(genes, meanVarianceTrend: true))
+            Assert.That(r.PValue, Is.EqualTo(expected).Within(1e-12), r.GeneId);
+    }
+
+    [Test]
+    public void Moderated_TooFewGenesOrOneMean_HasNoTrend()
+    {
+        var pair = new[] { ("a", V(1, 2, 3), V(4, 5, 7)), ("b", V(5, 6, 7), V(6, 7, 9)) };
+        var sameMean = new[] { ("a", V(1, 2, 3), V(1, 2, 3)), ("b", V(0, 2, 4), V(0, 2, 4)), ("c", V(-3, 2, 7), V(1, 2, 3)) };
+        foreach (var genes in new[] { pair, sameMean })
+        {
+            Assert.That(FindDifferentiallyExpressedModerated(genes, meanVarianceTrend: true).Select(r => r.PValue),
+                Is.EqualTo(FindDifferentiallyExpressedModerated(genes).Select(r => r.PValue)).Within(1e-15));
+        }
+    }
+
     [Test]
     public void Moderated_InvalidInput_Throws()
     {
@@ -219,6 +268,35 @@ public class TranscriptomeAnalyzer_ExpressionStatistics_Tests
         Assert.That(results[1].PValue, Is.EqualTo(0.10666666666666667).Within(0.007));
         Assert.That(results[1].NormalizedEnrichmentScore, Is.EqualTo(-1.4055371499371572).Within(0.02));
         Assert.That(results[1].LeadingEdge, Is.EqualTo(new[] { "G9", "G10", "G11" }));
+    }
+
+    [Test]
+    public void GseaFdr_PoolsTheNullScoresOfOneSign()
+    {
+        // gseapy.algorithm.gsea_fdr; the first by hand: 2 of the 12 null scores ≥ 0 and 1 of the 3 observed reach 1.8.
+        double[] observed = [1.8, 1.1, .7, -1.4, -.6];
+        double[][] nullScores =
+            [[1.9, -.5, .8, -1.2], [1.0, 1.2, -.9, .6], [-1.6, .9, 1.1, -.7], [.5, -1.4, 1.5, 1.3], [-.4, .7, -1.0, 1.8]];
+        Assert.That(GseaFalseDiscoveryRates(observed, nullScores),
+            Is.EqualTo(new[] { .5, .75, .8333333333333334, .5, .75 }).Within(1e-12));
+        Assert.That(GseaFalseDiscoveryRates([1.0, double.NaN], [[2.0, 1.0, .5], [3.0, -1, .1]]),
+            Is.EqualTo(new[] { .6, double.NaN }).Within(1e-12), "a score without a null distribution does not count");
+        Assert.That(GseaFalseDiscoveryRates([.5, .4], [[1.0, 1.0], [1.0, 1.0]]), Is.EqualTo(new[] { 1.0, 1.0 }), "at most 1");
+    }
+
+    [Test]
+    public void Gsea_FdrConvergesToTheExactValue()
+    {
+        // Enumeration of all sets of 2 to 5 genes, diff_gsea_oracle.py.
+        var results = PerformGeneSetEnrichmentAnalysis(
+            Ranked(),
+            new[]
+            {
+                ("A", "A", Hits(0, 1, 3, 6)), ("D", "D", Hits(1, 2, 4)), ("F", "F", Hits(4, 7, 8, 9, 11)), ("G", "G", Hits(8, 11)),
+            },
+            permutations: 50_000, minSize: 1);
+        Assert.That(results.Select(r => r.FdrQValue),
+            Is.EqualTo(new[] { 0.0588025, 0.1852160, 0.1895416, 0.2473451 }).Within(0.01));
     }
 
     [Test]

@@ -26,7 +26,7 @@ The `iHS` sign follows `integrated_haplotype_score` (positive = derived allele; 
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L1884](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L882)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [Integrated_Haplotype_Score.md](../../../algorithms/Population_Genetics/Integrated_Haplotype_Score.md)
 
 ## Input Schema

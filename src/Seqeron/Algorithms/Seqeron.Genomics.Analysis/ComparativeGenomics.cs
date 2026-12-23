@@ -7,7 +7,7 @@ namespace Seqeron.Genomics.Analysis;
 /// Provides comparative genomics algorithms for analyzing relationships between genomes.
 /// Includes synteny detection, genome rearrangements, and ortholog identification.
 /// </summary>
-public static class ComparativeGenomics
+public static partial class ComparativeGenomics
 {
     /// <summary>
     /// Represents a syntenic block between two genomes.
@@ -506,6 +506,9 @@ public static class ComparativeGenomics
     /// is the other gene. This is the symmetrical-best-hit criterion of Tatusov, Koonin &amp; Lipman
     /// (1997, <i>Science</i> 278:631–637) and the operational RBH definition of Moreno-Hagelsieb &amp;
     /// Latimer (2008, <i>Bioinformatics</i> 24:319–324). A one-directional best hit is NOT an ortholog.
+    /// Hits are ranked here by an alignment-free 5-mer Jaccard similarity (suited to closely related nucleotide
+    /// sequences; diverged proteins share few 5-mers). For protein orthologs ranked by alignment bit score as in the
+    /// cited paper use <see cref="FindOrthologsByAlignment"/>; for in-paralog-aware groups <see cref="FindInParanoidGroups"/>.
     /// </summary>
     /// <param name="genome1Genes">Genes of genome 1 (each must carry a non-empty <see cref="Gene.Sequence"/>).</param>
     /// <param name="genome2Genes">Genes of genome 2.</param>
@@ -523,12 +526,10 @@ public static class ComparativeGenomics
         => FindReciprocalBestHits(genome1Genes, genome2Genes, minIdentity, minCoverage);
 
     /// <summary>
-    /// Identifies within-genome paralog pairs (recent in-paralogs) as <b>mutual best hits inside the
-    /// same genome</b>. Paralogs arise by gene duplication within an organism's history (Fitch 1970,
-    /// <i>Syst. Zool.</i> 19:99–106); recent in-paralogs are within-species pairs reciprocally more
-    /// similar to each other than to outside genes (Remm, Storm &amp; Sonnhammer 2001, <i>J. Mol. Biol.</i>
-    /// 314:1041–1052). Each returned pair is an unordered pair of distinct genes that are mutual best
-    /// hits within <paramref name="genes"/>.
+    /// Identifies within-genome paralog pairs as <b>mutual best hits inside the same genome</b> (5-mer Jaccard ranking).
+    /// Paralogs arise by gene duplication (Fitch 1970, <i>Syst. Zool.</i> 19:99–106). This reports only each gene's
+    /// closest mutual relative and, having no second species, cannot separate in-paralogs from out-paralogs; for
+    /// in-paralogs in the sense of Remm, Storm &amp; Sonnhammer (2001) use <see cref="FindInParanoidGroups"/>.
     /// </summary>
     /// <param name="genes">Genes of a single genome (each must carry a non-empty <see cref="Gene.Sequence"/>).</param>
     /// <param name="minIdentity">Minimum similarity score for a qualifying hit (default 0.3).</param>
@@ -697,37 +698,26 @@ public static class ComparativeGenomics
         return rbh;
     }
 
+    /// <summary>
+    /// Alignment-free similarity of two gene sequences used by the k-mer best-hit methods: identity = Jaccard index of the
+    /// distinct 5-mer sets (<see cref="KmerAnalyzer.JaccardSimilarity(string, string, int)"/>); coverage = shared 5-mers over
+    /// the smaller set (the larger of the two <see cref="KmerAnalyzer.ContainmentIndex(string, string, int)"/> values);
+    /// alignment length = the shorter sequence length (no alignment is computed). All zero below 5 nt.
+    /// </summary>
     private static (double identity, double coverage, int alignLength) CalculateSequenceSimilarity(
         string seq1, string seq2)
     {
-        // Simple k-mer based similarity (faster than full alignment)
         const int k = 5;
 
         if (seq1.Length < k || seq2.Length < k)
             return (0, 0, 0);
 
-        var kmers1 = new HashSet<string>();
-        for (int i = 0; i <= seq1.Length - k; i++)
-            kmers1.Add(seq1.Substring(i, k).ToUpperInvariant());
+        double identity = KmerAnalyzer.JaccardSimilarity(seq1, seq2, k);
+        double coverage = Math.Max(
+            KmerAnalyzer.ContainmentIndex(seq1, seq2, k),
+            KmerAnalyzer.ContainmentIndex(seq2, seq1, k));
 
-        var kmers2 = new HashSet<string>();
-        for (int i = 0; i <= seq2.Length - k; i++)
-            kmers2.Add(seq2.Substring(i, k).ToUpperInvariant());
-
-        int shared = kmers1.Intersect(kmers2).Count();
-        int total = kmers1.Union(kmers2).Count();
-
-        // identity = k-mer Jaccard similarity (alignment-free; Ondov et al. 2016). Used only as the
-        // best-hit ranking score (Evidence Assumption 1).
-        double identity = total > 0 ? (double)shared / total : 0;
-        // coverage = fraction of the SHORTER sequence's k-mers that are shared; maps the
-        // ">= 50% coverage of any of the protein sequences" gate of Moreno-Hagelsieb & Latimer (2008)
-        // onto k-mer space. Identical sequences => coverage 1.0.
-        int minKmerCount = Math.Min(kmers1.Count, kmers2.Count);
-        double coverage = minKmerCount > 0 ? (double)shared / minKmerCount : 0;
-        int alignLen = Math.Min(seq1.Length, seq2.Length);
-
-        return (identity, coverage, alignLen);
+        return (identity, coverage, Math.Min(seq1.Length, seq2.Length));
     }
 
     // --- Signed-permutation breakpoint model (Bafna & Pevzner 1998; Tannier et al. 2009) ---

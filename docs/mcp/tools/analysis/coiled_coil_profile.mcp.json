@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "coiled_coil_profile",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ProteinMotifFinder.PredictCoiledCoilProfile",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.CoiledCoils.cs#L227",
+  "description": "COILS score, coiled-coil probability and heptad position (a-g) of every residue: the per-residue output of ncoils. predict_coiled_coils returns the regions above a probability threshold.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "proteinSequence": { "type": "string", "description": "Protein sequence", "minLength": 1 },
+      "windowSize": {
+        "type": "integer",
+        "description": "Window size: 14, 21 or 28 (default 28)",
+        "enum": [14, 21, 28],
+        "default": 28
+      },
+      "matrix": {
+        "type": "string",
+        "description": "Residue-frequency matrix: MTIDK (default) or MTK (the 1991 paper)",
+        "enum": ["MTIDK", "MTK"],
+        "default": "MTIDK"
+      },
+      "weightCorePositions": {
+        "type": "boolean",
+        "description": "Weight the core positions a and d 2.5 times (ncoils -w)",
+        "default": false
+      },
+      "scoreAllRegisters": {
+        "type": "boolean",
+        "description": "Score each window in all seven registers (as EMBOSS pepcoil)",
+        "default": false
+      }
+    },
+    "required": ["proteinSequence"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "position": { "type": "integer", "description": "0-based" },
+            "heptadPosition": { "type": "string", "description": "a-g, or x when no window scores the residue" },
+            "score": { "type": "number" },
+            "probability": { "type": "number" }
+          },
+          "required": ["position", "heptadPosition", "score", "probability"]
+        }
+      }
+    },
+    "required": ["items"]
+  },
+  "errors": [
+    { "code": 1001, "message": "Sequence cannot be null or empty" },
+    { "code": 1002, "message": "Window size must be 14, 21 or 28" },
+    { "code": 1003, "message": "Matrix must be 'MTIDK' or 'MTK'" }
+  ],
+  "examples": [
+    {
+      "name": "GCN4 leucine zipper",
+      "input": { "proteinSequence": "RMKQLEDKVEELLSKNYHLENEVARLKKLVGER" },
+      "output": {
+        "items": [
+          { "position": 0, "heptadPosition": "a", "score": 0.8205499584119218, "probability": 2.8795157786475027e-07 },
+          { "position": 1, "heptadPosition": "a", "score": 1.7584299834542703, "probability": 0.9999775069245125 },
+          { "position": 2, "heptadPosition": "b", "score": 1.7584299834542703, "probability": 0.9999775069245125 }
+        ]
+      }
+    },
+    {
+      "name": "Shorter than the window",
+      "input": { "proteinSequence": "LEALEKK" },
+      "output": {
+        "items": [
+          { "position": 0, "heptadPosition": "x", "score": 0, "probability": 0 },
+          { "position": 1, "heptadPosition": "x", "score": 0, "probability": 0 },
+          { "position": 2, "heptadPosition": "x", "score": 0, "probability": 0 },
+          { "position": 3, "heptadPosition": "x", "score": 0, "probability": 0 },
+          { "position": 4, "heptadPosition": "x", "score": 0, "probability": 0 },
+          { "position": 5, "heptadPosition": "x", "score": 0, "probability": 0 },
+          { "position": 6, "heptadPosition": "x", "score": 0, "probability": 0 }
+        ]
+      }
+    }
+  ]
+}

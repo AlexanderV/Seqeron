@@ -6,10 +6,10 @@ namespace Seqeron.Genomics.Alignment;
 /// <c>Blast_MaskTheResidues</c> (masked residues become X). Residues are NCBIstdaa codes
 /// (see <see cref="BlastCompositionAdjustment.StdAaLetters"/>). The composition-based statistics of tblastn run it on the subject window with
 /// window 10, locut 1.8, hicut 2.1 (<c>BLASTP_MASK_INSTRUCTIONS "S 10 1.8 2.1"</c>, <c>blast_kappa.c</c> <c>s_DoSegSequenceData</c>).
-/// <para><see cref="FindSegmentsNcbiSeg"/> runs the same core as Wootton &amp; Federhen's original stand-alone program <c>seg</c>
-/// (<c>seg.c</c>/<c>genwin.c</c>, Debian <c>ncbi-seg</c>), which differs from <c>blast_seg.c</c> in the defaults of the driver only:
-/// maximum trim 100 (not 50), no limit on non-standard residues per window (BLAST+: 2), overlapping segments merged, and
-/// windows holding a gap character are not evaluated.</para>
+/// <para><see cref="FindSegmentsNcbiSeg"/> (= <see cref="SegOptions.NcbiSeg"/>) runs the same core as Wootton &amp; Federhen's original stand-alone program <c>seg</c>
+/// (<c>seg.c</c>/<c>genwin.c</c>, Debian <c>ncbi-seg</c>), which differs from <c>blast_seg.c</c> in the driver only:
+/// maximum trim 100 (not 50), no limit on non-standard residues per window (BLAST+: 2), overlapping segments merged,
+/// windows of the input holding a gap character not evaluated, negative cut-offs not raised to 0, and its own entropy table.</para>
 /// </summary>
 public static class BlastSeg
 {
@@ -20,13 +20,7 @@ public static class BlastSeg
     private const double Ln2 = 0.69314718055994530941723212145818;
     private const double LnAlphabet = 2.9957322735539909;
     private const int AlphabetSize = 20;
-    private const int MaxTrim = 50, MaxBogus = 2;
-
-    /// <summary>The settings in which <c>blast_seg.c</c> and the original <c>seg.c</c> differ.</summary>
-    private sealed record Variant(int TrimLimit, int BogusLimit, double[]? WindowEntropyTerms, bool SkipGapWindows)
-    {
-        public static readonly Variant Blast = new(MaxTrim, MaxBogus, null, false);
-    }
+    private const byte GapCode = 0; // '-' in NCBIstdaa
 
     private static readonly double[] LnFact = BuildLnFact();
     private static readonly double[] LogWin10 = [0.0, -2.30258509, -1.60943791, -1.203982804, -0.91629073, -0.6931478, -0.510825623, -0.356674944, -0.22314355, -0.105360515, 0.0];
@@ -71,12 +65,16 @@ public static class BlastSeg
         public int[] Composition = [];
         public int[] State = [];
         public double Entropy;
-        public Variant Settings = Variant.Blast;
+        public double[]? EntropyTable; // seg.c arithmetic (genwin.c entray); null = blast_seg.c
     }
 
     private static Win OpenWin(Win parent, int start, int length)
     {
-        var w = new Win { Parent = parent, Settings = parent.Settings, Buffer = parent.Buffer, Pos = parent.Pos + start, Start = start, Length = length, Entropy = -2.0 };
+        var w = new Win
+        {
+            Parent = parent, Buffer = parent.Buffer, Pos = parent.Pos + start, Start = start, Length = length, Entropy = -2.0,
+            EntropyTable = parent.EntropyTable,
+        };
         w.Composition = new int[AlphabetSize];
         for (int k = 0; k < length; k++)
         {
@@ -92,17 +90,29 @@ public static class BlastSeg
         return w;
     }
 
-    // genwin.c entropy(): when the counted total equals the window, the sum of the precomputed terms -x*log2(x), x = n / window.
-    private static double EntropyOf(Win win) => win.Settings.WindowEntropyTerms is { } terms ? NcbiSegEntropy(win.State, terms) : EntropyOf(win.State);
+    private static double EntropyOf(Win win) => win.EntropyTable is { } table ? SegEntropy(win.State, table) : EntropyOf(win.State);
 
-    private static double NcbiSegEntropy(int[] sv, double[] terms)
+    // genwin.c entropy_init: -p log2 p of every count of a full window
+    private static double[] BuildSegEntropyTable(int window)
+    {
+        var table = new double[window + 1];
+        for (int i = 1; i <= window; i++)
+        {
+            double x = i / (double)window;
+            table[i] = -x * Math.Log(x) / Ln2;
+        }
+        return table;
+    }
+
+    // genwin.c entropy: the same quantity as EntropyOf in another order of operations, which decides ties with the cut-offs
+    private static double SegEntropy(int[] sv, double[] table)
     {
         int total = 0;
         for (int i = 0; sv[i] != 0; i++) total += sv[i];
         double ent = 0.0;
-        if (total == terms.Length - 1)
+        if (total == table.Length - 1)
         {
-            for (int i = 0; sv[i] != 0; i++) ent += terms[sv[i]];
+            for (int i = 0; sv[i] != 0; i++) ent += table[sv[i]];
             return ent;
         }
         if (total == 0) return 0.0;
@@ -166,7 +176,7 @@ public static class BlastSeg
         return true;
     }
 
-    private static double[]? SeqEntropy(Win seq, int window, int maxBogus)
+    private static double[]? SeqEntropy(Win seq, int window, int maxBogus, bool skipGaps)
     {
         int downset = (window + 1) / 2 - 1;
         int upset = window - downset;
@@ -178,9 +188,7 @@ public static class BlastSeg
         int first = downset, last = seq.Length - upset;
         for (int i = first; i <= last; i++)
         {
-            // seg.c tests for '-' on the whole input only: the sub-windows of the recursion carry punctuation = FALSE.
-            bool gap = win.Settings.SkipGapWindows && seq.Parent is null && Array.IndexOf(win.Buffer, (byte)0, win.Pos, window) >= 0;
-            if (gap || win.Bogus > maxBogus) { H[i] = -1.0; ShiftWin1(win); continue; }
+            if (win.Bogus > maxBogus || (skipGaps && win.Buffer.AsSpan(win.Pos, window).Contains(GapCode))) { H[i] = -1.0; ShiftWin1(win); continue; }
             H[i] = win.Entropy;
             ShiftWin1(win);
         }
@@ -258,11 +266,11 @@ public static class BlastSeg
         return ans1 + ans2 - totseq;
     }
 
-    private static void Trim(Win seq, ref int leftend, ref int rightend)
+    private static void Trim(Win seq, int maxTrim, ref int leftend, ref int rightend)
     {
         int lend = 0, rend = seq.Length - 1;
         int minlen = 1;
-        if (seq.Length - seq.Settings.TrimLimit > minlen) minlen = seq.Length - seq.Settings.TrimLimit;
+        if (seq.Length - maxTrim > minlen) minlen = seq.Length - maxTrim;
         double minprob = 1.0;
         for (int len = seq.Length; len > minlen; len--)
         {
@@ -286,14 +294,21 @@ public static class BlastSeg
         rightend -= seq.Length - rend - 1;
     }
 
-    private static void SegSeq(Win seq, double locut, double hicut, int window, List<(int Begin, int End)> segs, int offset)
+    private static void SegSeq(Win seq, SegOptions options, List<(int Begin, int End)> segs, int offset)
     {
+        int window = options.Window;
+        double locut = options.Locut, hicut = Math.Max(options.Locut, options.Hicut);
         if (window <= 0) return;
-        if (locut <= 0.0) locut = 0.0;
-        if (hicut <= 0.0) hicut = 0.0;
+        if (options.Compatibility != SegCompatibility.NcbiSeg) // seg.c clamps neither cut-off: a negative trigger finds nothing
+        {
+            if (locut <= 0.0) locut = 0.0;
+            if (hicut <= 0.0) hicut = 0.0;
+        }
         int downset = (window + 1) / 2 - 1;
         int upset = window - downset;
-        var H = SeqEntropy(seq, window, seq.Settings.BogusLimit);
+        // seg.c hasdash: only the sequence itself is marked as holding punctuation, not a part opened for the left trim
+        bool skipGaps = options is { MaxNonStandardResidues: null, Compatibility: SegCompatibility.NcbiSeg } && seq.Parent == null;
+        var H = SeqEntropy(seq, window, options.MaxNonStandardResidues ?? window, skipGaps);
         if (H == null) return;
         int first = downset, last = seq.Length - upset;
         int lowlim = first;
@@ -307,13 +322,17 @@ public static class BlastSeg
                 int leftend = loi - downset;
                 int rightend = hii + upset - 1;
                 var temp = OpenWin(seq, leftend, rightend - leftend + 1);
-                Trim(temp, ref leftend, ref rightend);
+                Trim(temp, options.MaxTrim, ref leftend, ref rightend);
                 if (i + upset - 1 < leftend)
                 {
                     int lend = loi - downset;
                     int rend = leftend - 1;
                     var leftSeq = OpenWin(seq, lend, rend - lend + 1);
-                    SegSeq(leftSeq, locut, hicut, window, segs, offset + lend);
+                    int known = segs.Count;
+                    SegSeq(leftSeq, options, segs, offset + lend);
+                    // blast_seg.c prepends each segment and then sets leftsegs->next = *segs: only the last one found stays in the list
+                    if (options.Compatibility == SegCompatibility.BlastPlus && segs.Count - known > 1)
+                        segs.RemoveRange(known, segs.Count - known - 1);
                 }
                 segs.Add((leftend + offset, rightend + offset));
                 i = Math.Min(hii, rightend + downset);
@@ -323,14 +342,69 @@ public static class BlastSeg
         }
     }
 
-    /// <summary><c>SeqBufferSeg</c>: low-complexity segments [begin, end] (inclusive) of a protein buffer.</summary>
+    /// <summary><c>SeqBufferSeg</c>: low-complexity segments [begin, end] (inclusive) of a protein buffer, in the order found and not merged.</summary>
     public static List<(int Begin, int End)> FindSegments(byte[] sequence, int window = KappaWindow, double locut = KappaLocut, double hicut = KappaHicut)
     {
-        if (locut > hicut) hicut = locut;
+        return FindRawSegments(sequence, new SegOptions { Window = window, Locut = locut, Hicut = hicut });
+    }
+
+    /// <summary>
+    /// <c>SeqBufferSeg</c> with the settings of <paramref name="options"/>, the merge stage included (<c>s_MergeSegs</c>; <c>mergesegs</c> of
+    /// <c>seg.c</c>): low-complexity segments [begin, end] (inclusive) of a protein buffer, ordered by begin.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A setting is out of range (window not positive, NaN cut-off, negative limit).</exception>
+    public static List<(int Begin, int End)> FindSegments(byte[] sequence, SegOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        ArgumentNullException.ThrowIfNull(options);
+        SegOptions.Validate(options);
+        return FindSegmentsCore(sequence, options);
+    }
+
+    private static List<(int Begin, int End)> FindSegmentsCore(byte[] sequence, SegOptions options)
+    {
+        var segs = FindRawSegments(sequence, options);
+        if (options.MergeOverlaps)
+        {
+            // seg.c merges in the order in which the segments were found
+            if (options.Compatibility != SegCompatibility.NcbiSeg) segs = [.. segs.OrderBy(s => s.Begin)];
+            segs = MergeSegments(segs, sequence.Length, options);
+        }
+        return [.. segs.OrderBy(s => s.Begin)];
+    }
+
+    private static List<(int Begin, int End)> FindRawSegments(byte[] sequence, SegOptions options)
+    {
         var root = new Win { Buffer = sequence, Pos = 0, Start = 0, Length = sequence.Length, Parent = null };
+        if (options.Compatibility == SegCompatibility.NcbiSeg && options.Window <= sequence.Length)
+            root.EntropyTable = BuildSegEntropyTable(options.Window);
         var segs = new List<(int, int)>();
-        SegSeq(root, locut, hicut, window, segs, 0);
+        SegSeq(root, options, segs, 0);
         return segs;
+    }
+
+    // Segments that share a residue, or leave fewer than hilenmin residues between them, are joined; segments that only touch stay separate.
+    private static List<(int Begin, int End)> MergeSegments(List<(int Begin, int End)> segs, int sequenceLength, SegOptions options)
+    {
+        int hilenmin = options.MinHighComplexityLength;
+        var merged = new List<(int Begin, int End)>(segs.Count);
+        foreach (var (begin, end) in segs)
+        {
+            if (merged.Count > 0 && begin - merged[^1].End - 1 < hilenmin)
+            {
+                var last = merged[^1];
+                merged[^1] = options.Compatibility == SegCompatibility.NcbiSeg
+                    ? (last.Begin, end) // seg.c: seg->end = nextseg->end
+                    : (last.Begin, Math.Max(last.End, end));
+            }
+            else merged.Add((begin, end));
+        }
+        if (merged.Count == 0) return merged;
+
+        if (merged[0].Begin < hilenmin) merged[0] = (0, merged[0].End);
+        if (sequenceLength - merged[^1].End - 1 < hilenmin) merged[^1] = (merged[^1].Begin, sequenceLength - 1);
+        return merged;
     }
 
     /// <summary>
@@ -347,39 +421,25 @@ public static class BlastSeg
         ArgumentNullException.ThrowIfNull(sequence);
         ArgumentOutOfRangeException.ThrowIfLessThan(window, 1);
         ArgumentOutOfRangeException.ThrowIfNegative(maxTrim);
-        if (locut > hicut) hicut = locut;
-        var merged = new List<(int Begin, int End)>();
-        if (window > sequence.Length) return merged;
-
-        // entropy_init(window)
-        var terms = new double[window + 1];
-        for (int n = 1; n <= window; n++)
-        {
-            double x = n / (double)window;
-            terms[n] = -x * Math.Log(x) / Ln2;
-        }
-
-        var root = new Win { Buffer = sequence, Length = sequence.Length, Settings = new Variant(maxTrim, int.MaxValue, terms, true) };
-        var segs = new List<(int Begin, int End)>();
-        // seg.c clamps neither cutoff: a negative one triggers nothing (SegSeq, the blast_seg.c port, would raise it to 0).
-        if (locut >= 0.0) SegSeq(root, locut, hicut, window, segs, 0);
-        foreach (var seg in segs)
-        {
-            if (merged.Count > 0 && merged[^1].End >= seg.Begin) merged[^1] = (merged[^1].Begin, seg.End);
-            else merged.Add(seg);
-        }
-        return merged;
+        return FindSegmentsCore(sequence, SegOptions.NcbiSeg with { Window = window, Locut = locut, Hicut = hicut, MaxTrim = maxTrim });
     }
 
     /// <summary>
     /// <c>s_DoSegSequenceData</c>: masks the low-complexity segments of a subject window with X (in place). Returns true if any segment was
     /// found (<c>is_seq_biased</c>).
     /// </summary>
-    public static bool MaskSequence(byte[] data, int start, int length)
+    public static bool MaskSequence(byte[] data, int start, int length) => MaskSequence(data, start, length, SegCompatibility.None);
+
+    /// <summary>
+    /// <see cref="MaskSequence(byte[], int, int)"/> with the choice of the program to reproduce: <see cref="SegCompatibility.BlastPlus"/>
+    /// masks exactly what the <c>tblastn</c> binary masks.
+    /// </summary>
+    public static bool MaskSequence(byte[] data, int start, int length, SegCompatibility compatibility)
     {
         var window = new byte[length];
         Array.Copy(data, start, window, 0, length);
-        var segs = FindSegments(window);
+        var segs = FindSegments(window,
+            new SegOptions { Window = KappaWindow, Locut = KappaLocut, Hicut = KappaHicut, Compatibility = compatibility });
         foreach (var (b, e) in segs)
             for (int i = b; i <= e; i++) data[start + i] = (byte)BlastCompositionAdjustment.XChar;
         return segs.Count > 0;

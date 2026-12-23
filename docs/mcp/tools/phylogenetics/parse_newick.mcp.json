@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.ParseNewick",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L716",
-  "description": "Parse a Newick-format tree and report a structural summary. Whitespace and [comments] between tokens (multi-line trees) and single-quoted labels are accepted.",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Parse a Newick-format tree string and report a summary: canonical re-serialization (round-trip), taxa list, leaf count, depth, and total branch length (null if it exceeds the double range). Trailing ';' is stripped; an optional root branch length is supported. Whitespace (space, tab, CR, LF) and [comments] are accepted between tokens (multi-line trees parse) and single-quoted labels are read ('' = quote). A ':' not followed by a finite number is a format error.",
   "inputSchema": {
     "type": "object",
     "properties": {

@@ -65,13 +65,13 @@ public static partial class SequenceIO
     /// </summary>
     public readonly record struct BedEntry(
         string Chromosome,
-        int Start,
-        int End,
+        long Start,
+        long End,
         string? Name = null,
         int? Score = null,
         char? Strand = null,
-        int? ThickStart = null,
-        int? ThickEnd = null,
+        long? ThickStart = null,
+        long? ThickEnd = null,
         string? ItemRgb = null);
 
     /// <summary>

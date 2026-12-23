@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fastq_position_quality",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "QualityScoreAnalyzer.CalculatePerPositionQualityDistribution",
+  "docRef": "Seqeron.Genomics.IO/QualityScoreAnalyzer.cs#L575",
+  "description": "Per-position Phred quality distribution of the reads (mean, median, quartiles, 10th/90th percentile), as FastQC 'Per base sequence quality' with --nogroup.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "content": {
+        "type": "string",
+        "description": "FASTQ content",
+        "minLength": 1
+      },
+      "encoding": {
+        "type": "string",
+        "description": "Quality encoding",
+        "enum": [
+          "phred33",
+          "phred64",
+          "solexa",
+          "auto"
+        ],
+        "default": "auto"
+      }
+    },
+    "required": [
+      "content"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "positions": {
+        "type": "array",
+        "description": "position, count, mean, median, lowerQuartile, upperQuartile, percentile10, percentile90",
+        "items": {
+          "type": "object"
+        }
+      },
+      "readCount": {
+        "type": "integer",
+        "description": "Number of reads"
+      }
+    },
+    "required": [
+      "positions",
+      "readCount"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Content cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "Invalid encoding"
+    },
+    {
+      "code": 1003,
+      "message": "Malformed FASTQ"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two reads",
+      "input": {
+        "content": "@a\nAC\n+\nII\n@b\nA\n+\n5\n",
+        "encoding": "phred33"
+      },
+      "output": {
+        "positions": [
+          {
+            "position": 1,
+            "count": 2,
+            "mean": 30,
+            "median": 20,
+            "lowerQuartile": 20,
+            "upperQuartile": 20,
+            "percentile10": 20,
+            "percentile90": 20
+          },
+          {
+            "position": 2,
+            "count": 1,
+            "mean": 40,
+            "median": 40,
+            "lowerQuartile": 40,
+            "upperQuartile": 40,
+            "percentile10": 40,
+            "percentile90": 40
+          }
+        ],
+        "readCount": 2
+      }
+    }
+  ]
+}

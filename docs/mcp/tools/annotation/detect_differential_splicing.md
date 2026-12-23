@@ -22,7 +22,7 @@ SUPPA2 test (`TranscriptomeAnalyzer.TestDifferentialSplicing`).
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L994](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L994)
+- Source: [TranscriptomeAnalyzer.cs#L1103](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1103)
 
 ## Input Schema
 

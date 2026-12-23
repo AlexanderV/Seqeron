@@ -383,13 +383,19 @@ public record AccessibilityRegionDto(
     IReadOnlyList<string> NearbyGenes,
     int SummitPosition = 0);
 
-/// <summary>Allele-specific methylation gene input for imprinting prediction.</summary>
+/// <summary>Allele-specific methylation gene input for imprinting prediction.
+/// <c>ProbeCount</c> (informative probes in the region) is required only by the Court2014 criterion.</summary>
 public record ImprintedGeneInputDto(
     string GeneId,
     int Start,
     int End,
     double MaternalMethylation,
-    double PaternalMethylation);
+    double PaternalMethylation,
+    int? ProbeCount = null,
+    double? NormalMethylation = null);
+
+/// <summary>Genomic interval (gene/feature id, 0-based half-open [Start, End)) used to populate nearbyGenes of accessible regions.</summary>
+public record GeneIntervalInputDto(string Id, int Start, int End);
 
 /// <summary>Predicted imprinted gene output.</summary>
 public record ImprintedGeneDto(

@@ -33,6 +33,10 @@ Horvath 2018 skin & blood, Levine 2018 PhenoAge, clinical Phenotypic Age) are C#
 (`CalculateEpigeneticAge(methylation)`, `CalculateSkinBloodAge`, `CalculatePhenoAge`, `CalculatePhenotypicAge`);
 see [Epigenetic_Age_Estimation](../../../algorithms/Epigenetics/Epigenetic_Age_Estimation.md).
 
+With `normalizeBmiq` the profile is first calibrated as in Horvath's calculator (`EpigeneticsAnalyzer.NormalizeBmiq`):
+it is taken on the 21,368 gold-standard probes (a missing probe takes its gold-standard value; 3000 or more missing is
+an error; other probes are ignored) and each sample is beta-mixture quantile calibrated to that gold standard.
+
 ## Core Documentation Reference
 
 - Source: [EpigeneticsAnalyzer.cs#L1672](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1672)
@@ -45,6 +49,7 @@ see [Epigenetic_Age_Estimation](../../../algorithms/Epigenetics/Epigenetic_Age_E
 | `methylationAtClockCpGs` | object | Yes | CpG ID → methylation β-value (0..1) |
 | `coefficients` | object | Yes | CpG ID → clock coefficient |
 | `intercept` | number | No | Model intercept (default 0.0) |
+| `normalizeBmiq` | boolean | No | BMIQ-calibrate the profile first (default false); supply the whole array |
 
 ## Output Schema
 
@@ -58,6 +63,7 @@ see [Epigenetic_Age_Estimation](../../../algorithms/Epigenetics/Epigenetic_Age_E
 |------|---------|
 | 1001 | Methylation map cannot be null or empty |
 | 1001 | Clock coefficient table cannot be null or empty |
+| 1001 | 3000 or more gold-standard probes are missing (`normalizeBmiq`) |
 
 ## Examples
 

@@ -216,3 +216,13 @@ Reference runs:
 - bedtools 2.31.1 `merge` (default, `-d 7`, `-d -5`, `-s`): 3000 random features, identical intervals; `getfasta -s` on `acgTNRacgt` [0,6) `-` gives `YNAcgt`.
 
 Note: the "< 8 fields" and GTF example sections above are superseded where they disagree with this addendum.
+
+---
+
+## B20 audit R1-WP5 addendum: GTF identifiers, Target / Gap, comments (2026-12-23)
+
+Sources: GFF3 v1.26 gff3.md ("The Gap Attribute", "Alignments", "Other Syntax": comments, `###`, `##FASTA`); GTF2.2; gffread 0.12.7 and its gclib `gff.cpp` (GFF3 `geneID`/`gene_id`/`gene_name` handling, `updateParent`); GenomeTools `gt gff3validator`.
+
+- GTF identifiers vs `gffread -T`: 1,500 generated annotations (genes of three types, 1-3 transcripts of seven types, shared multi-parent exons, CDS, orphan transcripts, missing gene parents, direct gene exons, explicit `geneID`/`gene_id`/`transcript_id`/`gene_name`): exon/CDS (transcript_id, gene_id, gene_name) and transcript -> gene pairs, 0 differences. `gffread -T` of the written GTF equals `gffread -T` of the GFF3 source in 1,500/1,500.
+- Divergences (deliberate): nested transcript `miRNA` under `primary_transcript` under `gene`: gffread writes `gene_id` = `pt`, here the gene; gffread synthesizes transcript and exon lines and drops gene lines, the writer keeps exactly the input lines. `gffread` fails ("no valid ID found") on a gene line with `transcript_id ""`, so gene lines omit it.
+- `Target`: `gt gff3validator` rejects `E 1` and `E 5 1` as does the parser; it accepts strand `?`, rejected here (spec: `+` or `-`). `gt` does not check `Gap`; expected values are the specification's examples (M8 D3 M6 I1 M6 on 1..23 vs 1..21; M451 D3499 M501 D1499 M2001 on 1050..9000 vs 12..2964; protein M3 I1 M2 D1 M4 on 100..129 vs 1..10; F1 / R1 variants 28 / 26 nt).
