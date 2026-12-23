@@ -354,7 +354,14 @@ public class VariantAnnotationFuzzTests
             FunctionalImpact fi = default;
             var act = () => fi = PredictFunctionalImpact(variant, t, RefWindow, RefStart);
 
-            act.Should().NotThrow($"(pos={pos}, ref='{refA}', alt='{altA}') must resolve cleanly");
+            // A REF that disagrees with the window is refused; the same record with the genome's REF resolves.
+            if (DisagreesWithWindow(pos, refA))
+            {
+                act.Should().Throw<ArgumentException>($"(pos={pos}, ref='{refA}') is not the genome").WithMessage(RefMismatch);
+                variant = variant with { Reference = AsInGenome(pos, refA) };
+            }
+
+            act.Should().NotThrow($"(pos={pos}, ref='{variant.Reference}', alt='{altA}') must resolve cleanly");
             AssertWellFormed(fi);
         }
     }
@@ -464,14 +471,35 @@ public class VariantAnnotationFuzzTests
             List<VariantAnnotation> result = null!;
             var act = () => result = Annotate(new[] { variant }, transcripts, RefWindow, RefStart).ToList();
 
+            if (DisagreesWithWindow(pos, refA))
+            {
+                act.Should().Throw<ArgumentException>($"(pos={pos}, ref='{refA}') is not the genome").WithMessage(RefMismatch);
+                variant = variant with { Reference = AsInGenome(pos, refA) };
+            }
+
             act.Should().NotThrow(
-                $"malformed record (pos={pos}, ref='{refA}', alt='{altA}') must resolve cleanly");
+                $"malformed record (pos={pos}, ref='{variant.Reference}', alt='{altA}') must resolve cleanly");
             result.Should().HaveCount(1);
             AssertWellFormed(result[0]);
         }
     }
 
     #endregion
+
+    private const string RefMismatch = "*does not match the reference sequence*";
+
+    // The documented REF check (VEP --check_ref, bcftools norm -c e): the stated REF bases that fall inside the
+    // window equal the reference, case ignored; "" and "-" state no base.
+    private static bool DisagreesWithWindow(int position, string refAllele) =>
+        refAllele != "-" && !string.Equals(refAllele, AsInGenome(position, refAllele), StringComparison.OrdinalIgnoreCase);
+
+    // The allele with every base that falls inside the window replaced by the genome's base.
+    private static string AsInGenome(int position, string refAllele) =>
+        new(refAllele.Select((c, i) =>
+        {
+            long offset = (long)position + i - RefStart;
+            return offset >= 0 && offset < RefWindow.Length ? RefWindow[(int)offset] : c;
+        }).ToArray());
 
     // Local mirror of the engine's internal coding-consequence predicate (the
     // source method is private). Kept in lockstep with VariantAnnotator

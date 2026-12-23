@@ -12,6 +12,32 @@ internal static class HostMemory
     internal static void Settle() => GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
 }
 
+/// <summary>A build in a process of its own (the Bench, which builds through <c>EsaIndexBuilder.Build</c>), for a figure that reads the whole process.</summary>
+internal static class OwnProcessBuild
+{
+    internal static double RssAnonPeakMb(TempDir dir, string input, int threads, int expectedThreadsUsed)
+    {
+        string host = Environment.ProcessPath is { } path && Path.GetFileNameWithoutExtension(path) == "dotnet" ? path : "dotnet";
+        var start = new System.Diagnostics.ProcessStartInfo(host) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (string arg in new[] { Path.Combine(AppContext.BaseDirectory, "SuffixTree.Esa.Bench.dll"), "sesa", "build", "--input", input, "--work", dir.Sub("own-process"), "--threads", threads.ToString(System.Globalization.CultureInfo.InvariantCulture), "--fsync", "false" })
+            start.ArgumentList.Add(arg);
+        using var process = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException("the Bench did not start");
+        Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+        Task<string> stderr = process.StandardError.ReadToEndAsync();
+        Assert.That(process.WaitForExit(TimeSpan.FromMinutes(3)), Is.True, "the Bench finished");
+        Assert.That(process.ExitCode, Is.Zero, stdout.Result + stderr.Result);
+        var rows = new Dictionary<string, string>();
+        foreach (string line in stdout.Result.Split('\n'))
+        {
+            string[] f = line.Split('\t');
+            if (f.Length >= 4 && f[0] == "R" && f[1] == "sesa") rows[f[2]] = f[3];
+        }
+        Assert.That(rows.GetValueOrDefault("path"), Is.EqualTo("facade"), "the Bench builds through EsaIndexBuilder");
+        Assert.That(rows.GetValueOrDefault("threads_used"), Is.EqualTo(expectedThreadsUsed.ToString(System.Globalization.CultureInfo.InvariantCulture)), "the measured build ran the same workers");
+        return double.Parse(rows["rssanon_peak_mb"], System.Globalization.CultureInfo.InvariantCulture);
+    }
+}
+
 internal sealed class TempDir : IDisposable
 {
     internal TempDir()
