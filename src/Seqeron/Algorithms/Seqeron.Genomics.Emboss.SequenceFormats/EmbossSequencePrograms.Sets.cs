@@ -34,6 +34,7 @@ public static partial class EmbossSequencePrograms
         var sets = EmbossSeqset.ReadAll("nthseqset", a.Raw("sequence") ?? "", files, a.Sequence("sequence"), ctx, "gapany", features);
         if (sets is null)
             return EmbossProgramBase.Died(ctx);
+        a.SaveInput("", a.Raw("sequence") ?? "");                 // the file of the set names an output that is given no value (acdOutFilename)
         int n;
         EmbossOutseqOptions outOptions;
         try

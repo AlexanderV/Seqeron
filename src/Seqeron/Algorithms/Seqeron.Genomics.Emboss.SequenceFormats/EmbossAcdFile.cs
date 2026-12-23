@@ -146,7 +146,8 @@ internal sealed class AcdFile
     /// <summary>The ACD text of <paramref name="program"/> in the files of a run, or null.</summary>
     public static string? TextOf(string program, IReadOnlyDictionary<string, string> files) => files.TryGetValue(Key(program), out string? text) ? text : null;
 
-    private int _lineNum;
+    private int _lineNum, _keywordLine;
+    private Func<string, string?> _named = _ => null;
     private string _stage = "";
     private AcdNode? _current;
     private List<(string Word, int Line)> _words = [];
@@ -166,10 +167,13 @@ internal sealed class AcdFile
 
     /// <summary>Reads the ACD text of <paramref name="program"/> (<c>ajAcdInitPV</c>: the file is cut at <c>#</c>, split into words, parsed, then <c>acdProcess</c>).</summary>
     /// <param name="fileName">The path the messages name (<c>acdFName</c>).</param>
+    /// <param name="named">The variables of <c>@(value:name)</c> in the flags that are read when the file is processed (null = none).</param>
     /// <exception cref="EmbossAcdFileException">The file is not valid ACD.</exception>
-    public static AcdFile Parse(string program, string text, string fileName)
+    public static AcdFile Parse(string program, string text, string fileName, Func<string, string?>? named = null)
     {
         var file = new AcdFile(program, fileName);
+        if (named is not null)
+            file._named = named;
         file._words = [];
         int lineNo = 0;
         foreach (string raw in text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
@@ -184,8 +188,16 @@ internal sealed class AcdFile
         }
 
         // the last "line" of a text that ends with a newline is empty and holds no word
-        file.ParseWords();
-        file.Process();
+        try
+        {
+            file.ParseWords();
+            file.Process();
+        }
+        catch (EmbossAcdFileException e) when (file.Warnings.Count > 0)
+        {
+            throw new EmbossAcdFileException([.. file.Warnings, .. e.Messages]);          // the warnings are printed as the library meets them
+        }
+
         for (int i = 0; i + 1 < file.List.Count; i++)
             file.List[i].Next = file.List[i + 1];
         return file;
@@ -479,7 +491,7 @@ internal sealed class AcdFile
 
     private AcdNode NewNode(string name, string token)
     {
-        var n = new AcdNode { Name = name, Token = token, LineNum = _lineNum };
+        var n = new AcdNode { Name = name, Token = token, LineNum = _keywordLine };          // acdLineNum: the line of the `type:` word of the definition
         List.Add(n);
         _current = n;
         return n;
@@ -594,6 +606,7 @@ internal sealed class AcdFile
             if (!NextName(out string type))
                 throw Error($"Unrecognized token '{type}'\n");
             count++;
+            _keywordLine = _lineNum;
             // acdStage: the keywords, then the item types (a type name or an unambiguous abbreviation)
             string stage = Stage(type);
             if (count == 1 && stage != "application")
@@ -742,8 +755,9 @@ internal sealed class AcdFile
             if (pa.Assoc || pa.DefStr is null)
                 continue;
             string flag = pa.DefStr[AcdNode.DefParameter];
-            if (flag.Contains("$(", StringComparison.Ordinal))
+            if (AcdValues.Reference.IsMatch(flag))                              // acdVarTest
                 throw ErrorAcd(pa, "'parameter' attribute cannot use a variable. It is used to define the command line before values have been set");
+            flag = Functions(flag);                                             // acdAttrToBool: acdAttrResolve evaluates the functions
             if (flag.Length == 0)
                 continue;
             if (!ToBool(flag, out bool isparam))
@@ -759,8 +773,14 @@ internal sealed class AcdFile
             pa.PNum = n;
             pa.Level = AcdLevel.Param;
             string standard = pa.DefStr[AcdNode.DefStandard];
-            if (!standard.Contains("$(", StringComparison.Ordinal) && standard.Length == 0)
-                pa.DefStr[AcdNode.DefStandard] = "Y";
+            if (!AcdValues.Reference.IsMatch(standard))
+            {
+                string resolved = Functions(standard);
+                if (resolved.Length == 0)
+                    pa.DefStr[AcdNode.DefStandard] = "Y";
+                else if (!ToBool(resolved, out _) && !AcdCommandLine.TryToInt(resolved, out _))
+                    throw ErrorAcd(pa, $"{pa.Name}: Bad attribute boolean value standard = {resolved}\n");
+            }
             if (pa.AssocQuals is not null)
             {
                 int i = List.IndexOf(pa.AssocQuals);
@@ -770,6 +790,14 @@ internal sealed class AcdFile
         }
 
         ParamCount = n;
+    }
+
+    // the functions @(...) of a text that holds no variable (acdVarResolve)
+    private string Functions(string text)
+    {
+        for (var f = AcdValues.Function.Match(text); f.Success; f = AcdValues.Function.Match(text))
+            text = f.Groups[1].Value + EmbossAcdFunctions.Resolve(f.Groups[2].Value, Warnings.Add, _named) + text[(f.Index + f.Length)..];
+        return text;
     }
 
     /// <summary><c>ajStrToBool</c>.</summary>

@@ -56,7 +56,8 @@ public class EmbossPrograms_Oracle_Tests
     private static readonly string[] Groups = ["acdsquick", "acdvar", "acdfun"];
 
     // the groups of B09 WP112u (F478 - F480): -help (acdhelp_<family>.u), the prompts (acdprompt_<family>.u) and the attribute values of the ACD files (acdattr_<family>.u); every row holds a synthetic ACD directory (owner decision O-15)
-    private static readonly string[] Wp112uGroups = ["acdhelp", "acdprompt", "acdattr", "acdreal"];
+    // B09 WP112w (R15-12n2): acdhelpexpr_<family>.u, -help of synthetic ACD files whose printed attributes hold $(...) / @(...) expressions (a few rows are prompted runs: the documentation line)
+    private static readonly string[] Wp112uGroups = ["acdhelp", "acdprompt", "acdattr", "acdreal", "acdhelpexpr"];
 
     // owner decision O-15: the text of the ACD files of the reference programs is third-party prose and is not stored; the sets acdreal_<family>.u hold the hash and the length of the error stream of runs with the INSTALLED ACD files,
     // and the test reads those files from the installation of the reference programs (skipped, with this message, when the installation is not on the machine)

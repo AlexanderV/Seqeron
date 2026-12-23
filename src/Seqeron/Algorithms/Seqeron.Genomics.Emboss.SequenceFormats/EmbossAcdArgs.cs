@@ -526,6 +526,12 @@ public sealed class EmbossAcdArgs
         return given;
     }
 
+    /// <summary>The text of an item as typed, its references not resolved: what <c>acdArgsParse</c> leaves in the default of the item (B09 WP112w: <c>-help</c> prints it); null = not given.</summary>
+    internal string? Typed(string name) => Find(name) is { } item ? _line.Given(item) : null;
+
+    /// <summary><see cref="Typed"/> of an associated qualifier.</summary>
+    internal string? TypedAssoc(string master, string name, int pnum) => FindAssoc(master, name, pnum) is { } item ? _line.Given(item) : null;
+
     /// <summary>The text of an associated qualifier (<c>-osformat</c> of the output <c>outseq</c>, number 0: unnumbered); null = not given.</summary>
     public string? RawAssoc(string master, string name, int pnum = 0)
     {

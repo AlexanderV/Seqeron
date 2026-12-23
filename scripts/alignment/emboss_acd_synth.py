@@ -3,12 +3,13 @@
 
 The ACD files of the installed EMBOSS 6.6.0 (acd/<program>.acd) are third-party text and are NOT committed. A row of the oracle sets holds instead an ACD file of its own that this module writes at generation time:
 the STRUCTURE of the installed file of the program (the items, their types and names, the data attributes: defaults, minimum, maximum, precision, parameter numbers, list values, expressions) is kept, the PROSE
-(information, help, prompt, expected, valid, documentation, comment, relations, groups, the descriptions of the values of a list) is replaced by invented text of our own, the layout is varied (comments, quotes, one line or
+(information, help, prompt, expected, valid, documentation, comment, relations, groups, the descriptions of the values of a list, the values of a selection, the headers of the menus, the titles of the graphs) is replaced by invented text of our own, the layout is varied (comments, quotes, one line or
 many) and the flags that decide which block of -help an item is in (standard, additional) are varied. The installed file is only read, at generation time, from the installation (default /usr/share/EMBOSS/acd/).
 
     synth(rnd, program, options) -> {'acd/<program>.acd': text, 'acd/codes.english': text, 'acd/knowntypes.standard': text}
 """
 import os
+import random
 import re
 
 ACD_DIR = os.environ.get('EMBOSS_ACD_INSTALLED', '/usr/share/EMBOSS/acd')
@@ -120,16 +121,39 @@ def quote(rnd, v):
     return '"' + v + '"'
 
 
-def retext_list_value(rnd, v):
-    """value: "1:Standard; 2:Vertebrate": the codes are data, the descriptions are replaced"""
-    out = []
-    for part in v.split(';'):
-        if ':' in part:
-            code, _, _ = part.partition(':')
-            out.append(code.strip() + ':' + prose(rnd, 1, 4, 0.0, 0.0).replace(':', '').replace(';', ''))
+def invented_name(rnd):
+    """one invented word or a few, without the punctuation that separates the values of a list"""
+    return ' '.join(word(rnd) for _ in range(rnd.randint(1, 3)))
+
+
+def retext_values(rnd, v, delimiter, codedelimiter, select):
+    """the values of a list or selection ("1:Standard; 2:Vertebrate" of a list: the codes are data, the descriptions are prose and replaced; the values of a selection are prose as a whole) -> (text, {old value: new value})"""
+    out, renamed = [], {}
+    for part in v.split(delimiter):
+        part = part.strip()
+        if not part:
+            continue
+        if not select and codedelimiter in part:
+            code = part.partition(codedelimiter)[0].strip()
+            out.append(code + codedelimiter + invented_name(rnd))
         else:
-            out.append(part.strip())
-    return '; '.join(out)
+            new = renamed.setdefault(part, invented_name(rnd))
+            out.append(new)
+    return (delimiter + ' ').join(out), renamed
+
+
+def retext_keeping_references(rnd, v):
+    """a title of a graph: the references $(...) are data, the words between them are replaced"""
+    pieces = re.split(r'(\$\([A-Za-z0-9_.]+\))', v)
+    return ''.join(p if p.startswith('$(') else (' ' + invented_name(rnd) + ' ' if p.strip() else p) for p in pieces).strip()
+
+
+TITLE_ATTRS = ('header', 'gtitle', 'gdesc', 'gxtitle', 'gytitle')
+
+
+def own_random(name, attribute, value):
+    """the generator of the text that replaces one value of the installed file: of its own, so that the rows drawn from the generator of the row are the same whatever is replaced"""
+    return random.Random('%s\0%s\0%s' % (name, attribute, value))
 
 
 def synth_entries(rnd, entries, opt):
@@ -149,6 +173,7 @@ def synth_entries(rnd, entries, opt):
             continue
         attrs = []
         have = {k for k, _ in e['attrs']}
+        renamed = {}
         for k, v in e['attrs']:
             if k in ('relations', 'groups', 'keywords', 'comment'):
                 if k == 'groups':
@@ -162,8 +187,12 @@ def synth_entries(rnd, entries, opt):
                 attrs.append((k, prose(rnd, 3, rnd.choice([8, 30, 60]), 0.03, 0.02)))
             elif k in ('information', 'help', 'prompt', 'expected', 'valid'):
                 continue                                             # decided below
-            elif k == 'value' and e['kind'] == 'list':
-                attrs.append((k, retext_list_value(rnd, v)))
+            elif k in ('value', 'values') and e['kind'] in ('list', 'select'):
+                data = dict(e['attrs'])
+                text, renamed = retext_values(own_random(e['name'], k, v), v, (data.get('delimiter') or ';')[:1], (data.get('codedelimiter') or ':')[:1], e['kind'] == 'select')
+                attrs.append((k, text))
+            elif k in TITLE_ATTRS:
+                attrs.append((k, retext_keeping_references(own_random(e['name'], k, v), v)))
             else:
                 attrs.append((k, v))
         if e['kind'] == 'application':
@@ -194,6 +223,8 @@ def synth_entries(rnd, entries, opt):
                     if rnd.random() < p_flip:
                         attrs = [(k, v) for k, v in attrs if k != flag]
                         attrs.append((flag, rnd.choice(['Y', 'N', 'Y', 'yes', 'no', 'true', 'false', '1', '0'])))
+        if renamed and e['kind'] == 'select':
+            attrs = [(k, renamed.get(v, v) if k == 'default' else v) for k, v in attrs]
         if opt.get('shuffle'):
             rnd.shuffle(attrs)
         e['attrs'] = attrs

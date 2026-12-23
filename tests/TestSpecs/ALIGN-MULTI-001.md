@@ -1190,6 +1190,12 @@ F409 - F415 (WP109): seven new oracle files in `Seqeron.Genomics.Emboss.Sequence
 - Without ACD text in the files of the run the runners throw `NotSupportedException` naming O-15.
 - Not covered (rows in the worklist): `-help` of expression-valued attributes (R15-12n2), `emma` rows (R15-12n3), the prompt remainder (R15-12o2), the attribute remainder (R15-12t3).
 
+## Audit R15-12n2 (B09 WP112w, F566 - F570): `-help` of expression-valued attributes
+
+- `EmbossPrograms_Oracle_Tests`, sets `acdhelpexpr_*.u` (808 rows, 6 families + `preg` / `dreg`) and `EmbossEmma_Oracle_Tests.Emma_HelpOfExpressions_EqualsTheInstalledProgram` (12 rows): `-help` (and a few prompted runs for the documentation line) of synthetic ACD files whose printed attributes hold `$(...)` / `@(...)`; status, standard output and error stream equal the installed program; runs that never end or die by a signal are refused (`InvalidOperationException`).
+- The sets `acdhelp_*`, `acdprompt_*`, `acdattr_*` were generated again without third-party ACD text (F568).
+- Sets `<program>.outname` (300 rows each): `getorf`, `nthseqset`, `seqretsetall`, `sizeseq` (F569: the default output file named after the input when `-outseq` is not given); `infoseq`, `seqret` (F570: prompt runs over synthetic ACD files, the files that output items leave, the default in the prompt, ` (optional)`).
+
 ## Audit R15-112h (B09 WP112h, F450): master merged into MAIN, requests of B10 re-read
 
 - `BowtieDp_IgnoreQuals_VersusSemiGlobalAffine_WP112h_Tests` (`Seqeron.Genomics.Tests`, 2): 1 200 seeded reads with random Phred 2 - 40 and `ReadPlacementOptions.IgnoreQualities`: `SequenceAssembler.AlignRead` equals `SequenceAligner.SemiGlobalAlignAffine(Fitting, 0 / -6 / -5 / -3)` whenever the semi-global optimum has no gap in the `--gbar` zone and is never above it (the reads where it is higher are exactly those with a barrier gap); the quality-aware score is above the ignoring one on reads with low qualities; one hand case (`#` quality: -2 with qualities, -6 with the option = the matrix score). Pins the decision "no quality / barrier variant of `SemiGlobalAlignAffine`" (request item 4) against the new master options; the WP97 pins of items 2, 3, 4 (`OverlapAlignment_VersusSemiGlobal_WP97_Tests`, `EmbossMerger_VersusOverlapAlignment_WP97_Tests`, `ConsensusRules_BuildVersusComputeVersusSummaryInfo_WP97_Tests`, `BowtieDp_VersusSemiGlobalAffine_WP97_Tests`) are re-run unchanged.

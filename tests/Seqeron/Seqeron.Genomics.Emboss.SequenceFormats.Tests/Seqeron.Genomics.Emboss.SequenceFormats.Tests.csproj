@@ -90,6 +90,8 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acd*.r5_oracle.jsonl.gz" />
     <!-- ALIGN-MULTI-001 (B09 WP113, A5-8c3h-db): dbtell / showdb / drfinddata over user configuration files (.embossrc) -->
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.userdb_oracle.jsonl.gz" />
+    <!-- B09 WP112w: the default output file names of the programs that write sequences -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.outname_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acd*.u_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_*.plot*_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_acdcmd_sequenceformats_oracle.jsonl.gz" />

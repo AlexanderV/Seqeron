@@ -60,7 +60,8 @@ public static class EmbossGetorfProgram
         {
             r = new EmbossGetorfRequest("", files, null,
                 int.Parse(a.Menu("table", "0", EmbossTrn.TableCodes()), CultureInfo.InvariantCulture), a.Int("minsize", 30), a.Int("maxsize", 1000000), int.Parse(a.Menu("find", "0", FindCodes), CultureInfo.InvariantCulture),
-                a.Bool("methionine", true), a.Bool("circular", false), a.Bool("reverse", true), a.Int("flanking", 100), a.Seqout("outseq"));
+                a.Bool("methionine", true), a.Bool("circular", false), a.Bool("reverse", true), a.Int("flanking", 100),
+                a.Seqout("outseq", seqall.Peek().Name, a.Raw("sequence") ?? "") with { Files = files, ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) });    // no value: named after the first sequence (acdOutFilename)
         }
         catch (EmbossAcdDieException e)
         {

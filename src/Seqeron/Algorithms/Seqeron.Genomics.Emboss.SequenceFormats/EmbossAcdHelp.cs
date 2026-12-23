@@ -157,27 +157,29 @@ internal static partial class EmbossAcdHelp
         return new string(c);
     }
 
+    // acdHelpVarResolve: a flag that holds a variable or a function is not evaluated by the help
     private static bool Unresolved(string text) => VarName().IsMatch(text) || Function().IsMatch(text);
 
-    private static NotSupportedException Expression(AcdNode node, string attribute) =>
-        new($"-help: the attribute '{attribute}' of '{node.Name}' is an expression ($(...) or @(...)); its value is the row R15-12t2 of the review (B09 WP112u).");
-
-    /// <summary>The documentation line of the application (<c>acdSetAppl</c>: wrapped at 75, with its line end) that a run without <c>-auto</c> prints first; empty when the application has none.</summary>
-    internal static string DocumentationLine(AcdFile file)
+    /// <summary>
+    /// The documentation line of the application (<c>acdSetAppl</c>: resolved, wrapped at 75, with its line end) that a run without <c>-auto</c> prints first, behind the warnings of its expressions; empty when the
+    /// application has none. <paramref name="values"/> resolves at the application (<see cref="AcdValues.Early"/>).
+    /// </summary>
+    internal static string DocumentationLine(AcdFile file, AcdValues values, bool warning)
     {
-        string doc = file.Application.AttrValueStr("documentation", "");
-        if (doc.Length == 0)
-            return "";
-        if (Unresolved(doc))
-            throw new NotSupportedException("The documentation of the application is an expression ($(...) or @(...)); its value is the row R15-12t2 of the review (B09 WP112u).");
-        return EmbossStrFmt.Wrap(doc, 75) + "\n";
+        string doc = values.Resolve(file.Application, file.Application.AttrValueStr("documentation", ""));
+        string warnings = warning ? EmbossRunResult.Join(values.Warnings) : "";
+        return doc.Length == 0 ? warnings : warnings + EmbossStrFmt.Wrap(doc, 75) + "\n";
     }
 
     /// <summary>
     /// <c>acdHelp</c>: the text the program writes to the error stream for <c>-help</c>. <paramref name="file"/> holds the defaults as the command line left them (<c>acdDef</c>); <paramref name="codes"/> is the text of
-    /// <c>codes.english</c> (null = the run has none: a help text that needs a code is the O-15 case).
+    /// <c>codes.english</c> (null = the run has none: a help text that needs a code is the O-15 case). <paramref name="values"/> resolves the expressions of the printed attributes at the item <c>help</c>
+    /// (B09 WP112w: the help text, the documentation, the version number, the flags <c>aligned</c> and <c>maxreads</c>, the name of a codon table); <paramref name="fatal"/> is the flag of <c>ajFatal</c>.
+    /// The library prints a warning when it meets it, the documentation when it has resolved it and the rest at the end: <paramref name="output"/> takes the error stream in that order
+    /// (<paramref name="warnings"/> hands over the lines printed so far), so that it holds what was printed also when the library stops.
     /// </summary>
-    internal static string Render(AcdFile file, string? codes, bool auto, bool verbose)
+    /// <exception cref="EmbossAcdDieException">A reference or a value of the file stops the library.</exception>
+    internal static void Render(AcdFile file, string? codes, bool auto, bool verbose, AcdValues values, bool fatal, StringBuilder output, Func<string> warnings)
     {
         Dictionary<string, string>? codeTable = null;
         Dictionary<string, string> Codes()
@@ -195,7 +197,7 @@ internal static partial class EmbossAcdHelp
         var ass = new StringBuilder();
         var gen = new StringBuilder();
         bool flagReq = false, flagOpt = false;
-        string applDoc = "", applVersion = "";
+        var context = new Context(file.Program, Codes, values, fatal, file);
         for (int index = 0; index < file.List.Count; index++)
         {
             var pa = file.List[index];
@@ -214,7 +216,7 @@ internal static partial class EmbossAcdHelp
                 if (!Unresolved(def[AcdNode.DefAdditional]))
                 {
                     if (!AcdFile.ToBool(def[AcdNode.DefAdditional], out b))
-                        throw FileError(file, pa, "Bad additional flag " + def[AcdNode.DefAdditional]);
+                        throw values.ItemError(pa, $"Bad additional flag {def[AcdNode.DefAdditional]}\n");
                 }
                 else
                 {
@@ -233,7 +235,7 @@ internal static partial class EmbossAcdHelp
                 if (!Unresolved(def[AcdNode.DefStandard]))
                 {
                     if (!AcdFile.ToBool(def[AcdNode.DefStandard], out b))
-                        throw FileError(file, pa, "Bad standard flag " + def[AcdNode.DefStandard]);
+                        throw values.ItemError(pa, $"Bad standard flag {def[AcdNode.DefStandard]}\n");
                 }
                 else
                 {
@@ -250,18 +252,14 @@ internal static partial class EmbossAcdHelp
                 helpType = "ASS";
             switch (helpType)
             {
-                case "APP":
-                    applDoc = pa.AttrValueStr("documentation", "");
-                    applVersion = pa.AttrValueStr("versionnumber", "");
-                    break;
                 case "REQ":
-                    Append(pa, req, flag, file.Program, Codes);
+                    Append(pa, req, flag, context);
                     break;
                 case "OPT":
-                    Append(pa, opt, flag, file.Program, Codes);
+                    Append(pa, opt, flag, context);
                     break;
                 case "ADV":
-                    Append(pa, adv, flag, file.Program, Codes);
+                    Append(pa, adv, flag, context);
                     break;
             }
 
@@ -274,19 +272,20 @@ internal static partial class EmbossAcdHelp
             }
         }
 
-        var sb = new StringBuilder();
+        // acdAttrResolve of the documentation (with -auto too: a bad reference stops the program) and of the version number, after the items
+        var appl = file.Application;
+        string applDoc = values.Resolve(appl, appl.AttrValueStr("documentation", ""));
+        output.Append(warnings());
         if (!auto && applDoc.Length > 0)
-        {
-            if (Unresolved(applDoc))
-                throw new NotSupportedException("-help: the documentation of the application is an expression ($(...) or @(...)); its value is the row R15-12t2 of the review (B09 WP112u).");
-            sb.Append(EmbossStrFmt.Wrap(applDoc, 75)).Append('\n');
-        }
+            output.Append(EmbossStrFmt.Wrap(applDoc, 75)).Append('\n');
 
         string version = "EMBOSS:6.6.0";
         if (version.Length < 14)
             version += ".0";
+        string applVersion = values.Resolve(appl, appl.AttrValueStr("versionnumber", ""));
         if (applVersion.Length > 0)
             version += " " + file.Program + ":" + applVersion;
+        var sb = new StringBuilder(warnings());
         sb.Append("Version: ").Append(version).Append("\n\n");
         Show(sb, req, flagReq ? "Standard (Mandatory) qualifiers (* if not always prompted)" : "Standard (Mandatory) qualifiers");
         Show(sb, opt, flagOpt ? "Additional (Optional) qualifiers (* if not always prompted)" : "Additional (Optional) qualifiers");
@@ -294,11 +293,11 @@ internal static partial class EmbossAcdHelp
         if (verbose)
             Show(sb, ass, "Associated qualifiers");
         Show(sb, gen, "General qualifiers");
-        return sb.ToString();
+        output.Append(sb);
     }
 
-    private static EmbossAcdFileException FileError(AcdFile file, AcdNode node, string message) =>
-        new([$"Error: File {file.FileName} line {node.LineNum}: {message}"]);
+    // what the line of an item needs: the program, the coded texts, the resolver of the expressions, the flag of ajFatal and the file
+    private sealed record Context(string Program, Func<Dictionary<string, string>> Codes, AcdValues Values, bool Fatal, AcdFile File);
 
     private static void Show(StringBuilder sb, StringBuilder block, string title)
     {
@@ -334,7 +333,7 @@ internal static partial class EmbossAcdHelp
     }
 
     /// <summary><c>acdHelpAppend</c>: the line of an item (the text is wrapped to 45 characters behind a margin of 34).</summary>
-    private static void Append(AcdNode node, StringBuilder str, char flag, string program, Func<Dictionary<string, string>> codes)
+    private static void Append(AcdNode node, StringBuilder str, char flag, Context context)
     {
         string typeName = node.Type!.Name == "list" ? "menu" : node.Type.Name;
         string defstr = node.DefStr is not null ? node.OrigStr : "";
@@ -344,13 +343,13 @@ internal static partial class EmbossAcdHelp
 
         string name = node.Level == AcdLevel.Param ? $"[-{no}{node.Name}]" : $" -{no}{node.Name}";
         string line = $"{flag} {name,-20} {typeName,-10} ";
-        string text = Expect(node, program);
+        string text = Expect(node, context);
         if (text.Length > 0)
             text = "[" + text + "] ";
-        text += HelpText(node, codes);
+        text += HelpText(node, context);
         if (text.Length > 0)
             text += " ";
-        text = Valid(node, text);
+        text = Valid(node, text, context);
         text = RemoveWhiteSpaces(text);
         text = TextFormat(text);
         text = WrapLeft(text, SectionWidth, SectionMargin, 0)[SectionMargin..];
@@ -364,8 +363,9 @@ internal static partial class EmbossAcdHelp
     }
 
     /// <summary><c>acdHelpExpect</c>.</summary>
-    private static string Expect(AcdNode node, string program)
+    private static string Expect(AcdNode node, Context context)
     {
+        string program = context.Program;
         if (node.AssocQuals is null)
         {
             string e = Value(node, "expected", "", out bool f);
@@ -383,7 +383,7 @@ internal static partial class EmbossAcdHelp
                 result = "*." + program;
                 break;
             case "codon":
-                result = Value(node, "name", "", out _);
+                result = context.Values.Resolve(node, Value(node, "name", "", out _));                  // acdHelpExpectCodon: acdAttrResolve
                 break;
             case "dirlist":
                 result = ".";
@@ -421,8 +421,9 @@ internal static partial class EmbossAcdHelp
     }
 
     /// <summary><c>acdHelpText</c> (<c>acdHelpTextSeq</c> and the others of the types): the help of the item.</summary>
-    private static string HelpText(AcdNode node, Func<Dictionary<string, string>> codes)
+    private static string HelpText(AcdNode node, Context context)
     {
+        var codes = context.Codes;
         var def = node.DefStr!;
         string msg;
         if (def[AcdNode.DefHelp].Length > 0)
@@ -443,7 +444,7 @@ internal static partial class EmbossAcdHelp
         }
         else if (node.Type!.HelpFunction.Length > 0 || node.Type.Name is "sequence" or "seqall" or "seqset" or "seqsetall" or "seqout" or "seqoutall" or "seqoutset")
         {
-            msg = TypeHelp(node);
+            msg = TypeHelp(node, context.Values);
         }
         else if (codes().TryGetValue("help" + node.Type.Name, out string? coded))
         {
@@ -454,9 +455,7 @@ internal static partial class EmbossAcdHelp
             msg = node.Assoc ? node.Type.Name + " value" : "(no help text) " + node.Type.Name + " value";
         }
 
-        if (Unresolved(msg))
-            throw Expression(node, "help");
-        return msg;
+        return context.Values.Resolve(node, msg);                                  // acdHelpText: acdVarResolve of the chosen text
     }
 
     internal static (string Kind, bool Gaps) SeqTypeInfo(string type) => SeqTypeSummary(type);
@@ -480,28 +479,32 @@ internal static partial class EmbossAcdHelp
         return ("", false);
     }
 
-    private static bool AttrBool(AcdNode node, string attribute, bool dflt)
+    // acdAttrToBool: the resolved attribute as a boolean, else as an integer, else the error of the item
+    private static bool AttrBool(AcdNode node, string attribute, bool dflt, AcdValues values)
     {
-        string v = Value(node, attribute, "", out bool found);
-        if (!found)
+        string v = values.Resolve(node, Value(node, attribute, "", out _));
+        if (v.Length == 0)
             return dflt;
-        if (Unresolved(v))
-            throw Expression(node, attribute);
-        return AcdFile.ToBool(v, out bool b) ? b : dflt;
+        if (AcdFile.ToBool(v, out bool b))
+            return b;
+        if (AcdCommandLine.TryToInt(v, out int i))
+            return i != 0;
+        throw values.ItemError(node, $"{node.Name}: Bad attribute boolean value {attribute} = {v}\n");
     }
 
-    private static int AttrInt(AcdNode node, string attribute, int dflt)
+    // acdAttrToInt
+    private static int AttrInt(AcdNode node, string attribute, int dflt, AcdValues values)
     {
-        string v = Value(node, attribute, "", out bool found);
-        if (!found)
+        string v = values.Resolve(node, Value(node, attribute, "", out _));
+        if (v.Length == 0)
             return dflt;
-        if (Unresolved(v))
-            throw Expression(node, attribute);
-        return AcdCommandLine.TryToInt(v, out int i) ? i : dflt;
+        if (AcdCommandLine.TryToInt(v, out int i))
+            return i;
+        throw values.ItemError(node, $"Bad attribute integer value {attribute} = {v}\n");
     }
 
     /// <summary>The help text of the types that have one of their own (<c>HelpSet</c> of the type table).</summary>
-    private static string TypeHelp(AcdNode node)
+    private static string TypeHelp(AcdNode node, AcdValues values)
     {
         string name = node.Type!.Name;
         if (name is "sequence" or "seqall" or "seqset" or "seqsetall" or "seqout" or "seqoutall" or "seqoutset")
@@ -511,7 +514,7 @@ internal static partial class EmbossAcdHelp
             bool output = name.StartsWith("seqout", StringComparison.Ordinal);
             if (name is "seqset" or "seqsetall")
             {
-                gaps = AttrBool(node, "aligned", gaps);
+                gaps = AttrBool(node, "aligned", gaps, values);
                 s += name == "seqset" ? " set" : " set(s)";
                 if (gaps)
                     s = "(aligned) " + s;
@@ -553,11 +556,11 @@ internal static partial class EmbossAcdHelp
             "resource" => "data resource",
             _ => name,
         };
-        return Title(AttrInt(node, "maxreads", 1) <= 1 ? word : word + "(s)") + " filename and optional format, or reference (input query)";
+        return Title(AttrInt(node, "maxreads", 1, values) <= 1 ? word : word + "(s)") + " filename and optional format, or reference (input query)";
     }
 
     /// <summary><c>acdHelpValid</c>: the text of the valid values behind the help of the item.</summary>
-    private static string Valid(AcdNode node, string text)
+    private static string Valid(AcdNode node, string text, Context context)
     {
         string v = Value(node, "valid", "", out bool found);
         if (found)
@@ -580,16 +583,16 @@ internal static partial class EmbossAcdHelp
                 text += " (" + GraphDevices + ")";
                 break;
             case "string":
-                text += ValidString(node);
+                text += ValidString(node, context);
                 break;
             case "regexp":
                 text = ValidRegexp(node);        // acdHelpValidRegexp assigns the text (the help text in front of it is lost)
                 break;
             case "list":
-                text += ValidList(node);
+                text += ValidList(node, context);
                 break;
             case "select":
-                text = ValidSelect(node, text);
+                text = ValidSelect(node, text, context);
                 break;
         }
 
@@ -642,13 +645,14 @@ internal static partial class EmbossAcdHelp
         return s + ")";
     }
 
-    private static string ValidString(AcdNode node)
+    private static string ValidString(AcdNode node, Context context)
     {
         int minlen = AcdCommandLine.TryToInt(Value(node, "minlength", "0", out _), out int a) ? a : 0;
         int maxlen = AcdCommandLine.TryToInt(Value(node, "maxlength", "0", out _), out int b) ? b : 0;
         string w = Value(node, "word", "0", out _);
         if (!AcdFile.ToBool(w, out bool word))
-            throw new EmbossAcdDieException(["Died: Bad boolean value"]);
+            // ajFatal of acdHelpValidString (printed while the flag -fatal is on); the line number is that of the installed library
+            throw new EmbossAcdDieException(context.Fatal ? ["\n   EMBOSS An error in ajacd.c at line 19006:\nBad boolean value"] : []);
         var s = new StringBuilder(" (");
         s.Append(word ? "Any word" : "Any string");
         if (maxlen > 0)
@@ -694,12 +698,12 @@ internal static partial class EmbossAcdHelp
         return list;
     }
 
-    private static string ValidList(AcdNode node)
+    private static string ValidList(AcdNode node, Context context)
     {
         string delim = Value(node, "delimiter", ";", out _);
         string value = Value(node, "value", "", out bool found);
         if (!found)
-            throw new EmbossAcdFileException(["Error: No value defined for list"]);
+            throw NoValue(context, "No value defined for list");
         string codeDelim = Value(node, "codedelimiter", ":", out _);
         var s = new StringBuilder(" (Values: ");
         foreach (string line in Tokens(value, delim))
@@ -715,6 +719,10 @@ internal static partial class EmbossAcdHelp
         return s.Append(')').ToString();
     }
 
+    // acdError while acdHelp runs: the line of the item that acdSetAll processes (the general qualifier help)
+    private static EmbossAcdDieException NoValue(Context context, string message) =>
+        new([$"Error: File {context.File.FileName} line {context.Values.Early!.LineNum}: {message}"]);
+
     private static string ParseToken(string text, ref int pos, string charset)
     {
         if (pos >= text.Length)
@@ -729,12 +737,12 @@ internal static partial class EmbossAcdHelp
         return token;
     }
 
-    private static string ValidSelect(AcdNode node, string text)
+    private static string ValidSelect(AcdNode node, string text, Context context)
     {
         string delim = Value(node, "delimiter", ";", out _);
         string value = Value(node, "value", "", out bool found);
         if (!found)
-            throw new EmbossAcdFileException(["Error: No value defined for selection"]);
+            throw NoValue(context, "No value defined for selection");
         var sb = new StringBuilder(text);
         foreach (string desc in Tokens(value, delim))
         {

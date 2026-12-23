@@ -112,6 +112,7 @@ public static class EmbossProgramRunner
             return new EmbossRunResult("", EmbossApplicationQualifiers.VersionText + "\n", 0, new Dictionary<string, string>());
         if (scan.Debug)
             throw new NotSupportedException("-debug: the program writes the debug trace <program>.dbg of the library, which holds heap addresses of the reference program (two runs of the same command differ in them) and is not reproducible (B09 WP112l, F458: BLOCKED with proof, row R15-12s).");
+        var configuration = new Lazy<EmbossNames>(() => EmbossConfigurationFiles.Read(files, environment));
         // the ACD file of the run (B09 WP112u): the prose of the library messages is its text, never the port's; a program whose file is among the files of the run takes its items from it
         AcdFile? acd = null;
         IDisposable? fileScope = null;
@@ -119,17 +120,25 @@ public static class EmbossProgramRunner
         {
             try
             {
-                acd = AcdFile.Parse(program, acdText, AcdFile.Key(program));
+                acd = AcdFile.Parse(program, acdText, AcdFile.Key(program), name => configuration.Value.ValueOf(name));
             }
             catch (EmbossAcdFileException e)
             {
-                return new EmbossRunResult("", scan.FilterText(EmbossRunResult.Join(e.Messages)), 1, new Dictionary<string, string>());
+                return new EmbossRunResult("", EmbossRunResult.Join(scan.Filter(e.Messages)), 1, new Dictionary<string, string>());          // a message is printed or dropped as a whole
             }
 
             fileScope = EmbossAcdProfiles.UseFile(AcdProfile.Parse(program, acd.ProfileTable()));
         }
 
         using var fileScopeHolder = fileScope;
+        var result = RunParsed(program, args, files, environment, run, scan, configuration, acd);
+        // acdProcess (the functions of the flags it reads) and the parser warn before the command line is looked at
+        return acd is { Warnings.Count: > 0 } ? result with { Stderr = EmbossRunResult.Join(scan.Filter(acd.Warnings)) + result.Stderr } : result;
+    }
+
+    private static EmbossRunResult RunParsed(string program, IReadOnlyList<string> args, IReadOnlyDictionary<string, string> files, EmbossRunEnvironment environment,
+        Func<EmbossAcdArgs, IReadOnlyDictionary<string, string>, EmbossRunResult> run, EmbossApplicationQualifiers scan, Lazy<EmbossNames> configuration, AcdFile? acd)
+    {
         string doc = "";
         bool autoRun = true;
         EmbossAcdArgs parsed;
@@ -144,7 +153,6 @@ public static class EmbossProgramRunner
         }
 
         EmbossApplicationQualifiers app;
-        var configuration = new Lazy<EmbossNames>(() => EmbossConfigurationFiles.Read(files, environment));
         parsed.NamedValues = name => configuration.Value.ValueOf(name);
         try
         {
@@ -153,7 +161,7 @@ public static class EmbossProgramRunner
             {
                 bool value = parsed.Bool(general.Name, general.Name == "auto" && environment.AutoByDefault);
                 if (general.Name == "help" && value)
-                    return Help(program, acd, files, parsed);
+                    return Help(program, acd, files, parsed, scan);
             }
 
             parsed.ResolveReferences();
@@ -166,7 +174,16 @@ public static class EmbossProgramRunner
                 // a run without -auto: the documentation line of the application, then the prompts of the items (B09 WP112u, F479)
                 if (acd is null)
                     throw new NotSupportedException($"A run of '{program}' without -auto prints the documentation of the ACD file of the program ({AcdFile.Key(program)}), third-party text that is not part of the port (owner decision O-15); the files of the run must hold it.");
-                doc = EmbossAcdHelp.DocumentationLine(acd);
+                var documentation = new AcdValues(acd, parsed, AcdFile.Key(program), parsed.NamedValue, files) { Early = acd.Application };
+                try
+                {
+                    doc = EmbossAcdHelp.DocumentationLine(acd, documentation, scan.Warning);
+                }
+                catch (EmbossAcdDieException e) when (documentation.Warnings.Count > 0)
+                {
+                    throw new EmbossAcdDieException([.. documentation.Warnings, .. e.Messages]);
+                }
+
                 var prompted = EmbossAcdPrompts.Run(acd, parsed, files, parsed.Bool("options", false), environment.Stdin, doc);
                 if (prompted is not null)
                     return prompted;
@@ -176,7 +193,7 @@ public static class EmbossProgramRunner
         }
         catch (EmbossAcdDieException e)
         {
-            return new EmbossRunResult("", scan.FilterText(EmbossRunResult.Join([.. parsed.AcdMessages, .. e.Messages])), 1, new Dictionary<string, string>());
+            return new EmbossRunResult("", EmbossRunResult.Join(scan.Filter([.. parsed.AcdMessages, .. e.Messages])), 1, new Dictionary<string, string>());
         }
 
         EmbossRunResult result;
@@ -235,7 +252,7 @@ public static class EmbossProgramRunner
     /// <c>-help</c> (<c>acdHelp</c> at the item <c>help</c>): the text of the library to the error stream, status 0. The text of the lines is the prose of the ACD file of the run (<c>acd/&lt;program&gt;.acd</c> and, for the coded texts,
     /// <c>acd/codes.english</c>); a run without it cannot be answered (owner decision O-15: the prose of the installation is not part of the port).
     /// </summary>
-    private static EmbossRunResult Help(string program, AcdFile? acd, IReadOnlyDictionary<string, string> files, EmbossAcdArgs parsed)
+    private static EmbossRunResult Help(string program, AcdFile? acd, IReadOnlyDictionary<string, string> files, EmbossAcdArgs parsed, EmbossApplicationQualifiers scan)
     {
         if (acd is null)
             throw new NotSupportedException($"-help of '{program}': the help text is made of the prose of the ACD file of the program ({AcdFile.Key(program)}), third-party text that is not part of the port (owner decision O-15); the files of the run must hold it.");
@@ -246,31 +263,39 @@ public static class EmbossProgramRunner
             if (node.DefStr is null || !node.IsQtype)
                 continue;
             string? given;
-            if (node.Assoc)
-            {
-                var master = acd.List.Skip(i).First(n => !n.Assoc);
-                given = parsed.RawAssoc(master.Name, node.Name, master.PNum);
-            }
+            var master = node.Assoc ? acd.List.Skip(i).First(n => !n.Assoc) : node;
+            if (node.Assoc && master.Level != AcdLevel.Appl)
+                given = parsed.TypedAssoc(master.Name, node.Name, master.PNum);
             else
-            {
-                given = parsed.Raw(node.Name);
-            }
+                given = parsed.Typed(node.Name);                // an item, or a general qualifier (an associated qualifier of the application)
+            if (given is null && master.Level == AcdLevel.Appl && node.Name == "auto" && EmbossRunEnvironment.Current.AutoByDefault)
+                given = "Y";
 
             if (given is not null)
                 node.DefStr[AcdNode.DefDefault] = given;
         }
 
         files.TryGetValue("acd/codes.english", out string? codes);
-        string text;
-        try
+        var values = new AcdValues(acd, parsed, AcdFile.Key(program), parsed.NamedValue, files) { Early = acd.List.First(n => n.Assoc && n.Name == "help") };
+        // the warnings of the file and of the expressions come in front of what the library prints behind them
+        var output = new StringBuilder();
+        string Printed(IEnumerable<string> last)
         {
-            text = EmbossAcdHelp.Render(acd, codes, parsed.Bool("auto", EmbossRunEnvironment.Current.AutoByDefault), parsed.Bool("verbose", false));
-        }
-        catch (EmbossAcdFileException e)
-        {
-            return new EmbossRunResult("", EmbossRunResult.Join(e.Messages), 1, new Dictionary<string, string>());
+            string lines = EmbossRunResult.Join(scan.Filter([.. parsed.AcdMessages, .. values.Warnings, .. last]));
+            values.Warnings.Clear();
+            return lines;
         }
 
-        return new EmbossRunResult("", text, 0, new Dictionary<string, string>());
+        try
+        {
+            // -filter sets acdAuto (acdSetQualAppl) before the help is processed
+            bool auto = parsed.Bool("auto", EmbossRunEnvironment.Current.AutoByDefault) || parsed.Bool("filter", false);
+            EmbossAcdHelp.Render(acd, codes, auto, parsed.Bool("verbose", false), values, scan.Fatal, output, () => Printed([]));
+            return new EmbossRunResult("", output.ToString(), 0, new Dictionary<string, string>());
+        }
+        catch (EmbossAcdDieException e)
+        {
+            return new EmbossRunResult("", output.Append(Printed(e.Messages)).ToString(), 1, new Dictionary<string, string>());
+        }
     }
 }

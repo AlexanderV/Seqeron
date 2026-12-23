@@ -97,28 +97,30 @@ internal static partial class EmbossAcdPrompts
             bool defined = parsed.Raw(node.Name) is not null;
             bool required = !defined && Required(state, node, options);
             if (state.Values.Warnings.Count > 0)
-                throw Unsupported("a warning of an expression of the ACD file (row WP112w)");
+                throw Unsupported("a warning of an expression of the ACD file (row R15-12o2)");
             if (required)
             {
                 string reply = ReplyDefault(state, node);
                 string menu = Menu(state, node);
                 string message = Message(state, node, std);
                 string prompt = reply.Length > 0 ? $"{message} [{reply}]: " : $"{message}: ";
+                if (state.Values.Warnings.Count > 0)
+                    menu = EmbossRunResult.Join(state.Values.Warnings) + menu;          // the expressions of the reply and the message warn while they are resolved, before the prompt is printed
                 if (!string.IsNullOrEmpty(stdin))
-                    throw Unsupported("the replies of the standard input (row WP112w)");
+                    throw Unsupported("the replies of the standard input (row R15-12o2)");
                 return new EmbossRunResult("", doc + menu + prompt + "Error: Unable to get reply from user - end of standard input\n", 1, OpenedFiles(state));
             }
 
-            if (!defined && node.Type!.Name is "sequence" or "seqall" or "seqset" or "seqsetall" && !SequenceNullOk(state, node))
+            if (!defined && node.Type!.Name is "sequence" or "seqall" or "seqset" or "seqsetall" && !Flag(state, node, "nullok"))
             {
                 // acdSetSeq without a value that is not required: the empty USA is read (ajSeqRead fails) and acdBadVal dies without a prompt
                 string def = node.DefStr![AcdNode.DefDefault];
                 if (def.Length > 0)
-                    throw Unsupported("a default USA of a sequence item that is not required (row WP112w)");
+                    throw Unsupported("a default USA of a sequence item that is not required (row R15-12o2)");
                 return new EmbossRunResult("", doc + $"Error: Failed to open filename ''\nError: Unable to read sequence ''\nDied: {state.Program} terminated: Bad value for '-{node.Name}' and no prompt\n", 1, new Dictionary<string, string>());
             }
 
-            if (!defined && !required && node.Type!.Name == "infile" && !SequenceNullOk(state, node) && node.DefStr![AcdNode.DefDefault].Length == 0 && node.AttrValueStr("name", "").Length == 0)
+            if (!defined && !required && node.Type!.Name == "infile" && !Flag(state, node, "nullok") && node.DefStr![AcdNode.DefDefault].Length == 0 && node.AttrValueStr("name", "").Length == 0)
                 return new EmbossRunResult("", doc + $"Error: Input file is required\nDied: {state.Program} terminated: Bad value for '-{node.Name}' and no prompt\n", 1, OpenedFiles(state));
             if (defined)
             {
@@ -128,7 +130,7 @@ internal static partial class EmbossAcdPrompts
             }
 
             if (node.Type!.Name is "outfile" or "seqout" or "seqoutall" or "seqoutset" or "align" or "report" or "featout")
-                Opened(state, node, parsed.Raw(node.Name), node.Type.Name is "outfile" or "report" or "align");
+                Opened(state, node, parsed.Raw(node.Name));
         }
 
         return null;
@@ -177,7 +179,7 @@ internal static partial class EmbossAcdPrompts
         if (!ask)
             return null;
         if (node.Type!.Name != "sequence")
-            throw Unsupported("-sask of a sequence stream (row WP112w)");
+            throw Unsupported("-sask of a sequence stream (row R15-12o2)");
         string prompt = null!;
         if (s.Parsed.RawAssoc(node.Name, "sbegin") is null)
             prompt = "     Begin at position [start]: ";
@@ -191,23 +193,33 @@ internal static partial class EmbossAcdPrompts
     }
 
     /// <summary>An output item that is processed opens its file (empty until the program writes): the files that exist when a later prompt ends the run.</summary>
-    private static void Opened(State s, AcdNode node, string? given, bool creates)
+    private static void Opened(State s, AcdNode node, string? given)
     {
-        if (given is not null)
+        if (given is null && NullDefault(s, node) && node.DefStr![AcdNode.DefDefault].Length == 0)
+            return;                                                  // nullok and nulldefault without a default attribute: left empty
+        string name = given ?? ReplyDefault(s, node);                // the reply of the item: its default attribute, else the name made of the input and the extension (acdOutFilename)
+        if (given is null || !NullDefault(s, node))
+            s.OutFiles++;
+        string type = node.Type!.Name;
+        bool sequences = type is "seqout" or "seqoutall" or "seqoutset";
+        bool usa = sequences || type == "featout";
+        if (usa)
         {
-            if (creates && given != "stdout" && !s.Opened.Contains(given))
-                s.Opened.Add(given);
-            if (!NullDefault(node))
-                s.OutFiles++;
-            return;
+            var split = System.Text.RegularExpressions.Regex.Match(name, "^[A-Za-z0-9-]*::?(.*)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.Singleline);
+            if (split.Success)
+                name = split.Groups[1].Value;                        // ajSeqoutUsaProcess, ajFeattabOutOpen: "format::file"
+            if (sequences && s.Parsed.RawAssoc(node.Name, "ossingle") is { } single && AcdFile.ToBool(single, out bool one) && one)
+                return;                                              // ajSeqoutOpen: with -ossingle the files are opened when the sequences are written
         }
 
-        if (NullDefault(node))
+        if (name is "stdout" or "stderr" or "")
             return;
-        string name = OutputName(s, node);
-        if (creates && name != "stdout")
+        if (usa)
+            name = EmbossOutPath.Combine(EmbossOutPath.FixDirectory(s.Parsed.RawAssoc(node.Name, sequences ? "osdirectory" : "ofdirectory")), name);
+        while (name.StartsWith("./", StringComparison.Ordinal))
+            name = name[2..];
+        if (!s.Opened.Contains(name))
             s.Opened.Add(name);
-        s.OutFiles++;
     }
 
     private static Dictionary<string, string> OpenedFiles(State s) => s.Opened.Distinct().ToDictionary(n => n, _ => "");
@@ -239,9 +251,10 @@ internal static partial class EmbossAcdPrompts
         return false;
     }
 
-    private static bool SequenceNullOk(State s, AcdNode node)
+    // acdAttrToBool: a flag attribute of the item (an expression is resolved first)
+    private static bool Flag(State s, AcdNode node, string attribute)
     {
-        string v = node.AttrValueStr("nullok", "N");
+        string v = node.AttrValueStr(attribute, "N");
         if (AcdValues.HasReference(v))
             v = s.Values.Resolve(node, v);
         return AcdFile.ToBool(v, out bool b) && b;
@@ -260,7 +273,7 @@ internal static partial class EmbossAcdPrompts
         string delim = node.AttrValueStr("delimiter", ";");
         string values = s.Values.Resolve(node, node.AttrValueStr("value", node.AttrValueStr("values", "")));
         if (values.Length == 0)
-            throw Unsupported("the known values of a list (row WP112w)");
+            throw Unsupported("the known values of a list (row R15-12o2)");
         string[] lines = Tokens(values, delim);
         if (type == "select")
         {
@@ -332,13 +345,13 @@ internal static partial class EmbossAcdPrompts
             case "outfile" or "seqout" or "seqoutall" or "seqoutset" or "align" or "report" or "featout":
                 return OutputName(s, node);
             case "directory":
-                return NullDefault(node) ? "" : ".";
+                return NullDefault(s, node) ? "" : ".";
             case "codon":
                 return s.Values.Resolve(node, node.AttrValueStr("name", ""));
             case "graph" or "xygraph":
-                return NullDefault(node) ? "" : s.Parsed.NamedValue("GRAPHICS") ?? "x11";
+                return NullDefault(s, node) ? "" : s.Parsed.NamedValue("GRAPHICS") ?? "x11";
             default:
-                throw Unsupported($"the default of the reply of an item of type '{node.Type.Name}' (row WP112w)");
+                throw Unsupported($"the default of the reply of an item of type '{node.Type.Name}' (row R15-12o2)");
         }
     }
 
@@ -346,9 +359,9 @@ internal static partial class EmbossAcdPrompts
     private static string OutputName(State s, AcdNode node)
     {
         if (s.OtherInputs > 0)
-            throw Unsupported($"the default name of an output that follows an input that is no sequence ({s.OtherName}; row WP112w)");
+            throw Unsupported($"the default name of an output that follows an input that is no sequence ({s.OtherName}; row R15-12o2)");
         if (s.Parsed.Raw("odirectory") is not null || s.Parsed.Raw("stdout") is not null)
-            throw Unsupported("the output directory and -stdout change the default name of an output (row WP112w)");
+            throw Unsupported("the output directory and -stdout change the default name of an output (row R15-12o2)");
         string name, ext;
         string type = node.Type!.Name;
         if (type == "outfile")
@@ -359,27 +372,27 @@ internal static partial class EmbossAcdPrompts
         else if (type == "report" || type == "align")
         {
             string p = type == "report" ? "r" : "a";
-            name = AssocDefault(node, p + "name") ?? "";
-            ext = AssocDefault(node, p + "extension") ?? "";
+            name = Assoc(s, node, p + "name") ?? "";
+            ext = Assoc(s, node, p + "extension") ?? "";
         }
         else if (type == "featout")
         {
-            name = AssocDefault(node, "ofname") ?? node.AttrValueStr("name", "");
-            ext = AssocDefault(node, "offormat") ?? node.AttrValueStr("extension", "");
+            name = Assoc(s, node, "ofname") ?? node.AttrValueStr("name", "");
+            ext = Assoc(s, node, "offormat") ?? node.AttrValueStr("extension", "");
             if (ext.Length == 0)
                 ext = "gff";
         }
         else
         {
-            name = AssocDefault(node, "osname") ?? node.AttrValueStr("name", "");
-            ext = AssocDefault(node, "osextension") ?? node.AttrValueStr("extension", "");
+            name = Assoc(s, node, "osname") ?? node.AttrValueStr("name", "");
+            ext = Assoc(s, node, "osextension") ?? node.AttrValueStr("extension", "");
             if (ext.Length == 0)
-                ext = AssocDefault(node, "osformat") ?? "";
+                ext = Assoc(s, node, "osformat") ?? "";
             if (ext.Length == 0)
                 ext = "fasta";
         }
 
-        if (NullDefault(node))
+        if (NullDefault(s, node))
             return "";
         if (name.Length > 0)
             name = Word(name);
@@ -394,12 +407,7 @@ internal static partial class EmbossAcdPrompts
         return name + "." + ext;
     }
 
-    private static bool NullDefault(AcdNode node)
-    {
-        bool nullok = AcdFile.ToBool(node.AttrValueStr("nullok", "N"), out bool nb) && nb;
-        bool nulldefault = AcdFile.ToBool(node.AttrValueStr("nulldefault", "N"), out bool db) && db;
-        return nullok && nulldefault;
-    }
+    private static bool NullDefault(State s, AcdNode node) => Flag(s, node, "nullok") && Flag(s, node, "nulldefault");
 
     /// <summary><c>ajStrFmtWord</c>: the first word.</summary>
     private static string Word(string s)
@@ -408,6 +416,9 @@ internal static partial class EmbossAcdPrompts
         int i = s.IndexOfAny([' ', '\t', '\n', '\r']);
         return i < 0 ? s : s[..i];
     }
+
+    // acdGetValueAssoc: the value of an associated qualifier on the command line, else its default
+    private static string? Assoc(State s, AcdNode node, string token) => s.Parsed.RawAssoc(node.Name, token) ?? AssocDefault(node, token);
 
     private static string? AssocDefault(AcdNode node, string token)
     {
@@ -459,7 +470,14 @@ internal static partial class EmbossAcdPrompts
                 break;
         }
 
-        if (def[AcdNode.DefDefault].Length == 0 && (node.AttrValue("nullok") ?? "").Length > 0)
+        // " (optional)": nullok is defined and there is no default. acdReplyInit has stored the computed reply as the default before the prompt is made, so an output or codon item has "no default" only when that reply is empty
+        bool noReply = function switch
+        {
+            "Outfile" or "Seqout" or "Align" or "Report" or "Featout" or "Directory" or "Graph" => NullDefault(s, node),
+            "Codon" => s.Values.Resolve(node, node.AttrValueStr("name", "")).Length == 0,
+            _ => true,
+        };
+        if (def[AcdNode.DefDefault].Length == 0 && (node.AttrValue("nullok") ?? "").Length > 0 && noReply)
             result += " (optional)";
         return result;
     }

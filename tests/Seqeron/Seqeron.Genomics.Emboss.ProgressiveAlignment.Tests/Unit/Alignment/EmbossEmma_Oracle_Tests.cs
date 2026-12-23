@@ -24,6 +24,7 @@ public class EmbossEmma_Oracle_Tests
     private const string AcdResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_acdcmd_emma_oracle.jsonl.gz";
     private const string SquickResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_acdsquick_emma_oracle.jsonl.gz";
     private const string VarResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_acdvar_emma_oracle.jsonl.gz";
+    private const string HelpExpressionResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_acdhelpexpr_emma_oracle.jsonl.gz";
     private const string RcResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma_clustalw_rc_oracle.jsonl.gz";
 
     private sealed record Row(JsonElement Json, int Id, List<string> Args, Dictionary<string, string> Files, int Rc, bool Refusal, EmbossRunEnvironment Environment);
@@ -49,6 +50,8 @@ public class EmbossEmma_Oracle_Tests
                 ExecutablePrograms = j.TryGetProperty("executable", out var executable) ? executable.EnumerateArray().Select(x => x.GetString()!).ToList() : null,
                 RcDirectory = j.TryGetProperty("rc_dir", out var rcDir) ? rcDir.GetString() : null,
                 RcHome = j.TryGetProperty("rchome_env", out var rcHome) ? rcHome.GetString() : null,
+                // a row whose arguments are the whole command line (no -auto in front)
+                AutoByDefault = !(j.TryGetProperty("auto", out var auto) && auto.ValueKind == JsonValueKind.False),
             };
             yield return new Row(j, j.GetProperty("id").GetInt32(), j.GetProperty("args").EnumerateArray().Select(x => x.GetString()!).ToList(), files, rc, j.GetProperty("hang").GetBoolean() || rc < 0, env);
         }
@@ -170,6 +173,18 @@ public class EmbossEmma_Oracle_Tests
     {
         var (rows, _, _, _) = Compare(OutseqResource);
         Assert.That(rows, Is.GreaterThanOrEqualTo(300), "at least 300 real runs");
+    }
+
+    /// <summary>
+    /// B09 WP112w (R15-12n2): <c>-help</c> of synthetic ACD files of <c>emma</c> whose printed attributes hold <c>$(...)</c> / <c>@(...)</c> expressions: the rows of
+    /// TestData/Alignment/emboss_prog_acdhelpexpr_emma_oracle.jsonl.gz (scripts/alignment/generate_emboss_prog_wp112w_oracle.py emma) are reproduced byte for byte.
+    /// </summary>
+    [Test]
+    public void Emma_HelpOfExpressions_EqualsTheInstalledProgram()
+    {
+        var (rows, _, died, _) = Compare(HelpExpressionResource);
+        Assert.That(rows, Is.GreaterThanOrEqualTo(5), "the rows of the family (the group has at least 200 over all families: EmbossPrograms_Oracle_Tests)");
+        Assert.That(died, Is.GreaterThan(0), "runs that a reference stops");
     }
 
     private static (int Rows, int Aligned, int Died, int WithoutClustalw) Compare(string resource)
