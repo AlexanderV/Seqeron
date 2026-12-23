@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 734 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 744 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 734 | 734 |
-| Schema+Binding tests | 734 | 734 |
-| Docs (.md + .mcp.json) | 734 | 734 |
+| Gold-standard binding | 744 | 744 |
+| Schema+Binding tests | 744 | 744 |
+| Docs (.md + .mcp.json) | 744 | 744 |
 
 ## Per-server summary
 
@@ -21,7 +21,7 @@
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
-| Analysis | Seqeron.Mcp.Analysis | 150 | 150/150 | 150/150 | 150/150 | ✅ done |
+| Analysis | Seqeron.Mcp.Analysis | 160 | 160/160 | 160/160 | 160/160 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 153 | 153/153 | 153/153 | 153/153 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 70 | 70/70 | 70/70 | 70/70 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
@@ -243,7 +243,7 @@
 | 78 | `abyss_contiguity_stats` | ☑ | ☑ | ☑ |
 | 79 | `abyss_distance_est` | ☑ | ☑ | ☑ |
 
-### Analysis (Seqeron.Mcp.Analysis) — 150 tools
+### Analysis (Seqeron.Mcp.Analysis) — 160 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -396,6 +396,17 @@
 | 147 | `predict_iupred2_long` | ☑ | ☑ | ☑ |
 | 148 | `predict_anchor2` | ☑ | ☑ | ☑ |
 | 149 | `predict_morfs_anchor2` | ☑ | ☑ | ☑ |
+| 150 | `scan_prosite_database` | ☑ | ☑ | ☑ |
+| 151 | `predict_iupred2_short` | ☑ | ☑ | ☑ |
+| 152 | `predict_iupred2_glob` | ☑ | ☑ | ☑ |
+| 153 | `predict_iupred3` | ☑ | ☑ | ☑ |
+| 154 | `predict_iupred3_glob` | ☑ | ☑ | ☑ |
+| 155 | `predict_iupred3_redox` | ☑ | ☑ | ☑ |
+| 156 | `predict_morfchibi` | ☑ | ☑ | ☑ |
+| 157 | `predict_globplot` | ☑ | ☑ | ☑ |
+| 158 | `predict_iupred1` | ☑ | ☑ | ☑ |
+| 159 | `predict_disembl` | ☑ | ☑ | ☑ |
+| 160 | `predict_mobidb_lite_consensus` | ☑ | ☑ | ☑ |
 ### Annotation (Seqeron.Mcp.Annotation) — 153 tools
 
 | # | tool | B | T | D |

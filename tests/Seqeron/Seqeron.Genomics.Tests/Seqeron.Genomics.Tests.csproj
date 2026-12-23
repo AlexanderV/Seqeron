@@ -26,6 +26,14 @@
     <EmbeddedResource Include="TestData\Azimuth\nopos_oracle.csv" />
     <!-- DISORDER-LC-001: segments reported by the original SEG program (ncbi-seg). -->
     <EmbeddedResource Include="TestData\Disorder\ncbi_seg_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\iupred_synth_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\mdb_flavor_v3v4.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\iupred1_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\disembl_globplot_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\consensus_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\mdb_member_seqs.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\mc2_synth_data.pkl" />
+    <EmbeddedResource Include="TestData\Disorder\mc2_synth_oracle.tsv" />
     <!-- EPIGEN-METHYL-001: Bismark methylation_call contexts (perl, unmodified) and scipy binomial/BH profile oracle. -->
     <EmbeddedResource Include="TestData\Epigenetics\bismark_context_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\methylation_profile_binomial_oracle.tsv" />

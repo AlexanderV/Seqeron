@@ -115,18 +115,22 @@ public class MrnaCodonStructure_CalculateMfeNoDangles_Tests
 
     #region d2 vs d0 (COULD)
 
-    // C1 / INV-13 - dangles only stabilise: d2 <= d0 + 0.05; the pairs differ by 0.3, 0.7, 1.2, 0.0 (oracle vienna_d2_mfe - vienna_d0_mfe).
+    // C1 / INV-13 - dangles only stabilise: the reference d2 model (ViennaRNA 2.8.0 default = oracle vienna_d2_mfe, ViennaRNA model.h) is not above the
+    // dangle-free value of the same sequence, and the pairs differ by 0.3, 0.7, 1.2, 0.0 (oracle vienna_d2_mfe - vienna_d0_mfe).
+    // U8 note: this test used to take d2 from the repository's RnaSecondaryStructure.CalculateMinimumFreeEnergy and assert it equals ViennaRNA d2 within 0.05.
+    // That is a property of B12, not of this unit, and B12 documents the opposite (NNDB-precision parameters kept; |d MFE| to the default file up to
+    // 3.33, mean 0.35 on 400 random RNAs, B12.md "RNA-INTERNAL-001"): on these four sequences the repository d2 is -1.26, -6.80, -14.64, -0.96 against
+    // ViennaRNA d2 -1.4, -6.7, -14.7, -1.1. The reference values stay the oracle's; the deviation is registered in QUEUE.md "Requests to finished batches".
     [TestCaseSource(nameof(ReadmeCases))]
-    public void Readme_D2NotAboveD0_DifferencesAsOracle(int index)
+    public void Readme_ViennaD2NotAboveD0_DifferencesAsOracle(int index)
     {
         JsonElement r = Rows.OfKind("readme").ElementAt(index);
         string seq = Rows.Str(r.GetProperty("printed"), "sequence");
         double d0 = MrnaCodonStructure.CalculateMfeNoDangles(seq);
-        double d2 = RnaSecondaryStructure.CalculateMinimumFreeEnergy(seq);
+        double d2 = Rows.Num(r, "vienna_d2_mfe");
 
         Assert.That(d2, Is.LessThanOrEqualTo(d0 + 0.05), "INV-13 dangles only stabilise (ViennaRNA model.h)");
-        Assert.That(d0 - d2, Is.EqualTo(new[] { 0.3, 0.7, 1.2, 0.0 }[index]).Within(0.05), "C1: oracle d0 - d2 differences 0.3, 0.7, 1.2, 0.0");
-        Assert.That(d2, Is.EqualTo(Rows.Num(r, "vienna_d2_mfe")).Within(0.05), "repository d2 equals ViennaRNA d2 (oracle)");
+        Assert.That(d0 - d2, Is.EqualTo(new[] { 0.3, 0.7, 1.2, 0.0 }[index]).Within(0.05), "C1: d0 - ViennaRNA d2 = 0.3, 0.7, 1.2, 0.0 (oracle)");
     }
 
     #endregion

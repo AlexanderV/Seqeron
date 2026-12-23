@@ -221,7 +221,9 @@ public static class MrnaCodonStructure
 
     private static string NormalizeProtein(string protein, bool allowInternalStop)
     {
-        string prot = protein.ToUpperInvariant();
+        // ASCII-only case folding: invariant upper-casing would map U+017F (long s) to 'S' and U+0131 (dotless i) to 'I' and accept
+        // letters that are not one-letter amino-acid codes (the reference tool accepts the ASCII letters only).
+        string prot = SequenceCase.ToUpperAscii(protein);
         for (int k = 0; k < prot.Length; k++)
         {
             char r = prot[k];
@@ -241,7 +243,7 @@ public static class MrnaCodonStructure
         var letters = new byte[rna.Length];
         for (int k = 0; k < rna.Length; k++)
         {
-            letters[k] = char.ToUpperInvariant(rna[k]) switch
+            letters[k] = SequenceCase.ToUpperAscii(rna[k]) switch
             {
                 'A' => 0,
                 'C' => 1,
@@ -255,7 +257,7 @@ public static class MrnaCodonStructure
 
     private static string NormalizeCds(string cds)
     {
-        string s = cds.ToUpperInvariant().Replace('T', 'U');
+        string s = SequenceCase.ToUpperAscii(cds).Replace('T', 'U');
         if (s.Length % 3 != 0) throw new ArgumentException($"The coding sequence length ({s.Length}) is not a multiple of 3.", nameof(cds));
         return s;
     }
@@ -284,7 +286,7 @@ public static class MrnaCodonStructure
         var seen = new bool[64];
         foreach (var (codon, f) in table.CodonFrequencies)
         {
-            string key = codon.ToUpperInvariant().Replace('T', 'U');
+            string key = SequenceCase.ToUpperAscii(codon).Replace('T', 'U');
             if (key.Length != 3) throw new ArgumentException($"'{codon}' is not a codon.", nameof(table));
             int idx = CodonIndex(key);
             if (seen[idx]) throw new ArgumentException($"Codon {key} occurs twice in the table.", nameof(table));

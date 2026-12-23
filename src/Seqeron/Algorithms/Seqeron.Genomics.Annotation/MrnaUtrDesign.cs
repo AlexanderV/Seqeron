@@ -217,11 +217,12 @@ public static class MrnaUtrDesign
     }
 
     /// <summary>The Kozak context of the CDS start, the upstream AUGs and the structure check of a 5'UTR (default 30 nt CDS head).</summary>
-    public static FivePrimeUtrReport AnalyzeFivePrimeUtr(string fivePrimeUtr, string cds)
+    /// <exception cref="ArgumentOutOfRangeException">Negative head length.</exception>
+    public static FivePrimeUtrReport AnalyzeFivePrimeUtr(string fivePrimeUtr, string cds, int cdsHeadLength = 30)
     {
         (string utr, _) = NormalizePair(fivePrimeUtr, cds);
         return new FivePrimeUtrReport(utr, ScoreKozak(fivePrimeUtr, cds), FindUpstreamAugs(fivePrimeUtr, cds),
-            CheckFivePrimeStructure(fivePrimeUtr, cds));
+            CheckFivePrimeStructure(fivePrimeUtr, cds, cdsHeadLength));
     }
 
     /// <summary>

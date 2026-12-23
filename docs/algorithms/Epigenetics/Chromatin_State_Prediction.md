@@ -181,8 +181,10 @@ P < 0.05 leg needs per-probe data and is not evaluated) or `Akbari2022Delta` (|�
 counts, see below). `ImprintingScore` is |Δ| and `HasDMR` the criterion outcome. The older `PredictImprintedGenes`
 (default `minDifference` 0.4, relative score, `HasDMR = |Δ| > 0.5`) is kept as the **legacy** overload; its values are declared
 library policy. `PredictImprintedGenesFromAlleleCounts` adds the statistical version (Fisher exact +
-Benjamini–Hochberg, Akbari 2022 defaults). Sequence-feature imprint classifiers (Luedi 2005/2007) are trained models whose
-parameters are not published; AIMER (Comput Struct Biotechnol J 2023) is a read-level caller needing aligned bisulfite
+Benjamini–Hochberg, Akbari 2022 defaults). Sequence-feature imprint classifiers (Luedi 2005/2007) are not implemented: the
+final models are RBF-kernel SVMs/SMLR models whose support vectors, kernel width, intercept and feature scaling are not published
+(only the feature-selection weights, Supplemental Tables 4–5, are) and their inputs need a genome-scale RepeatMasker/RGSiteScan
+feature pipeline (audit A19, retrieval attempted: see the EPIGEN-CHROM-001 Evidence); AIMER (Comput Struct Biotechnol J 2023) is a read-level caller needing aligned bisulfite
 BAMs — neither is implemented.
 
 ### 5.3 Conformance to Theory / Spec
