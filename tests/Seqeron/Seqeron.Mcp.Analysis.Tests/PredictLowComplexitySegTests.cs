@@ -36,5 +36,10 @@ public class PredictLowComplexitySegTests
         // All 20 amino acids twice -> maximal complexity -> no region.
         var complex = AnalysisTools.PredictLowComplexitySeg("ACDEFGHIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWY").Items;
         Assert.That(complex, Is.Empty);
+
+        // ncbi-seg (`seg -l`): 1-20 and 81-100 (raw contigs trimmed to the two runs).
+        var twoRuns = new string('Q', 20) + string.Concat(Enumerable.Repeat("ACDEFGHIKLMNPQRSTVWY", 3)) + new string('A', 20);
+        Assert.That(AnalysisTools.PredictLowComplexitySeg(twoRuns).Items.Select(i => (i.Start, i.End)),
+            Is.EqualTo(new[] { (0, 19), (80, 99) }));
     }
 }

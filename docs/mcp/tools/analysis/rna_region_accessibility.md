@@ -43,7 +43,7 @@ hard-constraint ratio `exp(-(G_constrained - G_ensemble)/RT)`. It is not the sli
 |-------|------|-------------|
 | `windowStart`, `windowEnd`, `windowLength` | integer | The queried region (0-based inclusive) |
 | `unpairedProbability` | number | Z_open / Z in [0, 1] |
-| `openingEnergy` | number or null | -RT ln P (kcal/mol); null when P underflows to 0 |
+| `openingEnergy` | number or null | -RT ln P (kcal/mol), computed in the log domain: finite even when `unpairedProbability` underflows to 0 |
 | `temperature` | number | Kelvin |
 
 ## Errors

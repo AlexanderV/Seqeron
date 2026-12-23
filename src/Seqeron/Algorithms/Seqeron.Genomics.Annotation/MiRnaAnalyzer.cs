@@ -2146,27 +2146,38 @@ public static partial class MiRnaAnalyzer
     }
 
     // Post-order walk returning the number of species-with-site leaves in the subtree of
-    // <paramref name="node"/>. When totalPresent ≥ 0, each child edge whose subtree holds between 1
+    // <paramref name="root"/>. When totalPresent ≥ 0, each child edge whose subtree holds between 1
     // and totalPresent − 1 such leaves lies on a path between two of them and is added to total.
-    // The root has no parent edge, so its BranchLength is never counted.
+    // The root has no parent edge, so its BranchLength is never counted. Explicit stack: ParseNewick
+    // reads trees of any depth, so the walk must not recurse.
     private static int CountAndSumConnectingEdges(
-        PhylogeneticAnalyzer.PhyloNode node,
+        PhylogeneticAnalyzer.PhyloNode root,
         HashSet<string> present,
         ref double total,
         int totalPresent)
     {
-        if (node.IsLeaf)
-            return present.Contains(node.Name) ? 1 : 0;
-
-        int count = 0;
-        foreach (var child in node.Children)
+        var path = new Stack<(PhylogeneticAnalyzer.PhyloNode Node, int NextChild, int Count)>();
+        path.Push((root, 0, 0));
+        while (true)
         {
-            int inChild = CountAndSumConnectingEdges(child, present, ref total, totalPresent);
-            if (inChild > 0 && inChild < totalPresent)
-                total += child.BranchLength;
-            count += inChild;
+            var (node, next, count) = path.Pop();
+            if (next < node.Children.Count)
+            {
+                path.Push((node, next + 1, count));
+                path.Push((node.Children[next], 0, 0));
+                continue;
+            }
+
+            if (node.IsLeaf)
+                count = present.Contains(node.Name) ? 1 : 0;
+            if (path.Count == 0)
+                return count;
+
+            if (count > 0 && count < totalPresent)
+                total += node.BranchLength;
+            var parent = path.Pop();
+            path.Push((parent.Node, parent.NextChild, parent.Count + count));
         }
-        return count;
     }
 
     /// <summary>

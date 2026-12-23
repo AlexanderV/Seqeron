@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.FindLowComplexityRegions",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1132",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1495",
   "description": "Low-complexity regions in a protein via the SEG algorithm (Wootton & Federhen 1993): sliding-window Shannon entropy (bits/residue), two-pass K1 trigger / K2 extension.",
   "inputSchema": {
     "type": "object",

@@ -510,6 +510,7 @@ internal sealed class TurnerModel
     public double Bulge(int size, int bulged, int outer5, int outer3, int inner5, int inner3,
         int numStates = 1, bool? bulgeOn5PrimeStrand = null)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(numStates, 1);
         double e = size <= MaxTabulatedLoop ? bulgeInit[size] : bulgeInit[6] + lxcHairpinBulge * Math.Log(size / 6.0);
         int t1 = PairType(outer5, outer3), t2 = PairType(inner5, inner3);
         if (size == 1)
@@ -529,10 +530,10 @@ internal sealed class TurnerModel
         return Round(e);
     }
 
-    private double InternalInit(int n)
+    private double InternalInit(long n) // long: n1 + n2 of the public evaluator
         => n <= MaxTabulatedLoop ? internalInit[n] : internalInit[6] + lxcInternal * Math.Log(n / 6.0);
 
-    private double Asymmetry(int d) => Math.Min(MaxNinio, ninio * d);
+    private double Asymmetry(long d) => Math.Min(MaxNinio, ninio * d);
 
     /// <summary>
     /// Degree-2 loop with n1 / n2 unpaired nucleotides (ViennaRNA <c>vrna_E_internal</c>): stack (0,0), bulge (one side
@@ -559,7 +560,7 @@ internal sealed class TurnerModel
                 return n1 == 1
                     ? int21[(((type * 8 + type2) * 5 + si1) * 5 + sq1) * 5 + sj1]
                     : int21[(((type2 * 8 + type) * 5 + sq1) * 5 + si1) * 5 + sp1];
-            return Round(InternalInit(nl + 1) + Asymmetry(nl - ns)
+            return Round(InternalInit(nl + 1L) + Asymmetry(nl - ns)
                 + mismatch1n[(type * 5 + si1) * 5 + sj1] + mismatch1n[(type2 * 5 + sq1) * 5 + sp1]);
         }
         if (ns == 2 && nl == 2)
@@ -567,7 +568,7 @@ internal sealed class TurnerModel
         if (ns == 2 && nl == 3)
             return Round(InternalInit(5) + ninio
                 + mismatch23[(type * 5 + si1) * 5 + sj1] + mismatch23[(type2 * 5 + sq1) * 5 + sp1]);
-        return Round(InternalInit(nl + ns) + Asymmetry(nl - ns)
+        return Round(InternalInit((long)nl + ns) + Asymmetry(nl - ns)
             + mismatchInterior[(type * 5 + si1) * 5 + sj1] + mismatchInterior[(type2 * 5 + sq1) * 5 + sp1]);
     }
 

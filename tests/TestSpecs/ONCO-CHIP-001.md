@@ -5,7 +5,7 @@
 **Algorithm:** Clonal Hematopoiesis (CHIP) Filtering for cfDNA Liquid Biopsy
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-23
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -20,6 +20,9 @@
 | 3 | Razavi et al. (2019) *Nat Med* 25:1928–1937 — matched-WBC cfDNA filtering | 1 | https://doi.org/10.1038/s41591-019-0652-7 | 2026-06-15 |
 | 4 | Arango-Argoty et al. (2025) *NPJ Precis Oncol* 9:147 — matched-WBC rule, top-3 genes | 3 | https://doi.org/10.1038/s41698-025-00921-w (PMC12092662) | 2026-06-15 |
 | 5 | Bolton et al. (2020) *Nat Genet* 52(11):1219–1226 — strict matched-WBC origin rule | 1 | https://doi.org/10.1038/s41588-020-00710-0 (PMC7891089) | 2026-06-23 |
+| 6 | Khoury et al. (2022) *Leukemia* 36:1703–1719 + Suppl. Table S1 — WHO CHIP definition, CH driver criteria | 1 | https://doi.org/10.1038/s41375-022-01613-1 (PMC9252913) | 2026-12-23 |
+| 7 | US 11,961,589 B2 (GRAIL) — joint cfDNA–WBC model | 2 | https://patents.google.com/patent/US11961589B2/en | 2026-12-23 |
+| 8 | Razavi 2019 analysis code, ndbrown6/MSK-GRAIL-TECHVAL @ 4fa6d77 | 1 | https://github.com/ndbrown6/MSK-GRAIL-TECHVAL | 2026-12-23 |
 
 ### 1.2 Key Evidence Points
 
@@ -50,6 +53,10 @@
 | `FilterCHIP(variants, whiteBloodCellVariants, ...)` | OncologyAnalyzer | Canonical | Matched-WBC subtraction (Razavi 2019) |
 | `CallVariantOrigin(variants, whiteBloodCellObservations, wbcVafFold?, chipMinWbcVaf?, minWbcAltReads?)` | OncologyAnalyzer | Canonical | Strict matched-WBC origin call (Bolton 2020) |
 | `IsCanonicalChipGene(gene, chipGenes?)` | OncologyAnalyzer | Internal | Case-insensitive gene membership |
+| `CallCfDnaVariantOrigin(variants, model?)` | OncologyAnalyzer | Canonical | Plasma origin labels (Razavi 2019) |
+| `CfDnaExceedsWbcProbability(...)` | OncologyAnalyzer | Canonical | Joint posterior (US 11,961,589 B2) |
+| `ClassifyWhoChipDriver(gene, mutation)` | OncologyAnalyzer | Canonical | WHO Table S1 criteria |
+| `IdentifyWhoChipDrivers(variants, isMale)` | OncologyAnalyzer | Canonical | WHO definition: criteria + VAF |
 
 ---
 
@@ -61,11 +68,13 @@
 | INV-2 | VAF threshold is inclusive at 0.02 (≥, not >) | Yes | Steensma 2015 ("≥2%") |
 | INV-3 | `FilterCHIP` output ⊆ input, preserving input order | Yes | deterministic-filter contract |
 | INV-4 | A cfDNA variant present in matched WBC is removed regardless of gene | Yes | Razavi 2019 |
-| INV-5 | A cfDNA variant absent from matched WBC is retained | Yes | Razavi 2019 |
+| INV-5 | A cfDNA variant genotyped negative in the matched WBC is retained whatever its gene; without WBC data it is retained unless it meets the gene+VAF heuristic | Yes | Razavi 2019 |
 | INV-6 | Gene membership comparison is case-insensitive | Yes | HGNC symbol convention (ASSUMPTION) |
 | INV-7 | `CallVariantOrigin` calls CHIP ⟺ WBC VAF ≥ τ_w (0.02) AND WBC reads ≥ ρ (10) AND WBC VAF ≥ φ·tumour VAF (φ=2.0; 1.5 lymph node), at the matched locus | Yes | Bolton 2020 |
 | INV-8 | `CallVariantOrigin` calls tumour when the locus is absent from matched WBC (even a CH driver gene) | Yes | Bolton 2020 (no WBC evidence ⇒ tumour) |
 | INV-9 | `CallVariantOrigin` emits exactly one call per input variant, in input order | Yes | single-pass contract |
+| INV-10 | The joint posterior is in [0, 1], non-decreasing in cfDNA alt reads, non-increasing in WBC alt reads | Yes | US 11,961,589 B2 |
+| INV-11 | On chromosome X in a male the VAF threshold is 0.04, inclusive | Yes | Khoury 2022 |
 
 ---
 
@@ -79,7 +88,7 @@
 | M2 | CHIP gene below threshold | DNMT3A, VAF 0.01 | not CHIP | Steensma 2015 |
 | M3 | Non-CHIP gene high VAF | EGFR, VAF 0.30 | not CHIP | Steensma 2015 (driver-gene rule) |
 | M4 | VAF exactly at 0.02 | TET2, VAF 0.02 | flagged CHIP (inclusive ≥) | Steensma 2015 ("≥2%") |
-| M5 | All canonical genes recognized | each of DNMT3A,TET2,ASXL1,TP53,JAK2,SF3B1,SRSF2,PPM1D at VAF 0.10 | all flagged CHIP | Genovese 2014 / Steensma 2015 |
+| M5 | Default panel is the published list | the 19 genes of Fig. 2A at VAF 0.10 | all flagged CHIP; panel = list + KMT2D | Steensma 2015 Fig. 2A |
 | M6 | Caller-supplied panel | gene "ABCX" with custom panel {ABCX} | flagged CHIP | Razavi/Arango-Argoty (caller panel) |
 | M7 | Default panel excludes non-member | "ABCX" with default panel | not CHIP | Steensma 2015 set |
 | M8 | FilterCHIP removes WBC-matched | EGFR variant present in matched WBC | removed | Razavi 2019 |
@@ -94,6 +103,18 @@
 | OC5 | CallVariantOrigin: WBC VAF below 2% | tumour 0.005, WBC 0.015, 50 reads | Tumor | Bolton 2020 (VAF ≥ 2%) |
 | OC6 | CallVariantOrigin: WBC VAF below fold | tumour 0.30, WBC 0.40, 40 reads | Tumor | Bolton 2020 (≥ 2×) |
 | OC7 | CallVariantOrigin: lymph-node fold changes call | tumour 0.25, WBC 0.40, 40 reads | Tumor (2.0) / Chip (1.5) | Bolton 2020 (1.5× lymph node) |
+| OC10 | CallVariantOrigin: polymorphism | gnomAD 0.005 / 0.0051, ratio passed | Chip / Germline | Bolton 2020 |
+| OC11 | CallVariantOrigin: repeated locus | 5 reads at 0.50 and 40 reads at 0.30 | Chip from the 40-read observation | Bolton 2020 |
+| N1 | FilterCHIP: CHIP gene, WBC genotyped negative | TP53 0.40, WBC 0 reads | retained | Razavi 2019 |
+| N2 | FilterCHIP: WBC signal below the cutoff | TP53 0.40, WBC 2 reads, cutoff 3 | removed (fallback) | contract |
+| X1 | X-linked gene in a male | BCOR 0.039 / 0.04 | not CHIP / CHIP | Khoury 2022 |
+| R1 | Plasma origin labels | 22 read-count cases | label, posterior, ratio and score of the original R code | Razavi 2019 code |
+| R2 | Joint posterior with noise, truncation, uncovered WBC, lung k | 5 cases | scipy quadrature | US 11,961,589 B2 |
+| R3 | Joint posterior without noise | 4 cases up to depth 1e5 | incomplete beta closed form | derivation |
+| R4 | Published presets | k(AF), thresholds | 1.9 / 1.7 → 3 at 1/3; 0.79 / 0.82 / 0.8 | Fig. 13; `gdna_params` |
+| R5 | Same VAF in plasma and WBC | 250/5000 vs 240/5000 | WBC-matched; biopsy rule says Tumor | Razavi 2019, Bolton 2020 |
+| W1–W3 | WHO driver criteria and definition | 28 substitutions, 25 other mutations, 5 variants | Table S1 | Khoury 2022 |
+| W4 | Panel sizes | WHO, Razavi | 55, 15 | Khoury 2022; Razavi 2019 code |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -232,8 +253,8 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Default canonical CHIP gene set {DNMT3A,TET2,ASXL1,TP53,JAK2,SF3B1,SRSF2,PPM1D}; case-insensitive | M5, M7, S1, INV-6 |
-| 2 | "Present in matched WBC" = ≥ 1 alt read at the same locus (Wan 2020 convention), configurable | M8, S2 |
+| 1 | Gene symbols are compared case-insensitively | S1, INV-6 |
+| 2 | "Present in matched WBC" in `FilterCHIP` = ≥ 1 alt read at the same locus, configurable | M8, S2 |
 
 ---
 
