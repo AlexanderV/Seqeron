@@ -35,7 +35,7 @@ public class SeedEdgeCaseTests
         foreach (long min in new long[] { 0, -1, long.MinValue })
         {
             var error = Assert.Throws<ArgumentOutOfRangeException>(() => _ = new SeedOptions(min));
-            Assert.That(error!.ParamName, Is.EqualTo("MinLength"));
+            Assert.That(error!.ParamName, Is.EqualTo("minLength"), "the constructor names its own parameter (the argument the caller passed), not the property that stores it");
         }
 
         var again = Assert.Throws<ArgumentOutOfRangeException>(() => _ = new SeedOptions(5) with { MinLength = 0 });
