@@ -1,0 +1,12 @@
+p1 S35-MEM n=100000000 reseed=0 reads=1000000 baselineMb=128.5 afterOpenMb=128.5 peakMb=148.7 samples=9678 seeds=1915482 sumLength=143544021 sumCount=1915489 limitMb=320
+p1 S35-MEM n=100000000 reseed=0 reads=1000000 baselineMb=128.5 afterOpenMb=128.5 peakMb=148.7 samples=9678 seeds=1915482 sumLength=143544021 sumCount=1915489 limitMb=320
+p2 S35-MEM n=100000000 reseed=0 reads=1000000 baselineMb=132.8 afterOpenMb=132.8 peakMb=153.0 samples=9380 seeds=1915482 sumLength=143544021 sumCount=1915489 limitMb=320
+p2 S35-MEM n=100000000 reseed=0 reads=1000000 baselineMb=132.8 afterOpenMb=132.8 peakMb=153.0 samples=9380 seeds=1915482 sumLength=143544021 sumCount=1915489 limitMb=320
+p3 S35-MEM n=100000000 reseed=0 reads=1000000 baselineMb=134.4 afterOpenMb=134.4 peakMb=154.4 samples=9866 seeds=1915482 sumLength=143544021 sumCount=1915489 limitMb=320
+p3 S35-MEM n=100000000 reseed=0 reads=1000000 baselineMb=134.4 afterOpenMb=134.4 peakMb=154.4 samples=9866 seeds=1915482 sumLength=143544021 sumCount=1915489 limitMb=320
+p1 S35-MEM n=100000000 reseed=1.5 reads=1000000 baselineMb=137.4 afterOpenMb=137.5 peakMb=157.2 samples=17868 seeds=1923986 sumLength=143708602 sumCount=1932497 limitMb=320
+p1 S35-MEM n=100000000 reseed=1.5 reads=1000000 baselineMb=137.4 afterOpenMb=137.5 peakMb=157.2 samples=17868 seeds=1923986 sumLength=143708602 sumCount=1932497 limitMb=320
+p2 S35-MEM n=100000000 reseed=1.5 reads=1000000 baselineMb=137.1 afterOpenMb=137.1 peakMb=158.3 samples=16908 seeds=1923986 sumLength=143708602 sumCount=1932497 limitMb=320
+p2 S35-MEM n=100000000 reseed=1.5 reads=1000000 baselineMb=137.1 afterOpenMb=137.1 peakMb=158.3 samples=16908 seeds=1923986 sumLength=143708602 sumCount=1932497 limitMb=320
+p3 S35-MEM n=100000000 reseed=1.5 reads=1000000 baselineMb=135.7 afterOpenMb=135.8 peakMb=155.5 samples=18819 seeds=1923986 sumLength=143708602 sumCount=1932497 limitMb=320
+p3 S35-MEM n=100000000 reseed=1.5 reads=1000000 baselineMb=135.7 afterOpenMb=135.8 peakMb=155.5 samples=18819 seeds=1923986 sumLength=143708602 sumCount=1932497 limitMb=320

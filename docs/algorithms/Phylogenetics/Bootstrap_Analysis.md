@@ -56,6 +56,8 @@ A group appearing in 100% of replicates has support 1.0 [1].
 | Branch match | exact leaf-set identity (binary) [2] | gradual transfer distance [2] |
 | Behavior on large trees | support drops with a single misplaced taxon | more robust to rogue taxa |
 
+**TBE (Lemoine et al. 2018 [2]; `supportType: TransferBootstrapExpectation`).** For a reference split b with p taxa on its smaller side, the transfer distance to a replicate split b* is `min(H, n − H)` (H = Hamming distance of the side vectors), `φ(b)` its minimum over **all** replicate branches, leaf branches included (so φ ≤ p − 1), and `TBE(b) = 1 − mean(φ)/(p − 1)`. All trees are read as unrooted; splits with p < 2 have no value.
+
 ## 3. Contract
 
 ### 3.1 Inputs and Parameters
@@ -68,6 +70,8 @@ A group appearing in 100% of replicates has support 1.0 [1].
 | `treeMethod` | `TreeMethod` | `UPGMA` | Tree-construction method | UPGMA or NeighborJoining |
 | `seed` | `int` | 42 | RNG seed for resampling | any int; fixed ⇒ reproducible |
 | `jumble` | `bool` | `true` | Randomize the taxon order in each replicate (ape `boot.phylo`: "to avoid artificially too large bootstrap values associated with very short branches" [4]) | — |
+| `blockSize` | `int` | 1 | Adjacent columns resampled together (ape `boot.phylo(block = )`; 3 = codons): L/blockSize blocks are drawn with replacement | ≥ 1, L a multiple of it |
+| `supportType` | `BootstrapSupportType` | `Felsenstein` | `Felsenstein` or `TransferBootstrapExpectation` | — |
 
 ### 3.2 Output / Return Value
 
@@ -80,6 +84,7 @@ A group appearing in 100% of replicates has support 1.0 [1].
 - `sequences == null` → `ArgumentNullException`.
 - `sequences.Count < 2` → `ArgumentException` (a tree needs ≥2 taxa).
 - `replicates < 1` → `ArgumentException` (the denominator must be ≥1).
+- `blockSize < 1` or an undefined `supportType` → `ArgumentOutOfRangeException`; L not a multiple of `blockSize` → `ArgumentException` (for such lengths ape drops trailing columns or, via R recycling, repeats them).
 - A null sequence or unequal sequence lengths raise `ArgumentException` (from `BuildTree`).
 - Distance computation uppercases bases and ignores gaps/ambiguous characters (per `CalculatePairwiseDistance`); clade comparison is by leaf-name set, case-sensitive on taxon names.
 
@@ -110,7 +115,8 @@ A group appearing in 100% of replicates has support 1.0 [1].
 
 **Implementation location:** [PhylogeneticAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
-- `PhylogeneticAnalyzer.Bootstrap(sequences, replicates, distanceMethod, treeMethod, seed, jumble)`: runs the resampling, returns clade→support proportions.
+- `PhylogeneticAnalyzer.Bootstrap(sequences, replicates, distanceMethod, treeMethod, seed, jumble, blockSize, supportType)`: runs the resampling, returns clade→support values.
+- `PhylogeneticAnalyzer.TransferBootstrapSupport(referenceTree, replicateTrees)`: TBE for trees built elsewhere (the interface of `booster`); O(n²) per replicate.
 - Reuses `BuildTree` / `CalculateDistanceMatrix` / `BuildTreeFromMatrix` (reference and replicate trees) and `CollectClusters` (branch matching).
 
 ### 5.2 Current Behavior
@@ -135,8 +141,9 @@ A group appearing in 100% of replicates has support 1.0 [1].
 **Not implemented:**
 
 - Majority-rule consensus tree construction from the replicates; **users should rely on:** the per-branch support map plus the reference tree (no current in-repo consensus-tree builder) [1].
-- Block (e.g. codon) resampling (ape `block`); **users should rely on:** ape.
-- Transfer Bootstrap Expectation (TBE) gradual support; **users should rely on:** external tools (booster) [2].
+- Booster's auxiliary outputs (average transfer distance files, per-taxon transfer index).
+
+**Checks.** Block resampling: ape 5.7.1 `boot.phylo(block = 3, B = 100000)`, NJ and UPGMA, within Monte Carlo error. TBE: `booster -a tbe` (built from the authors' source; no code copied) on 300 random reference/replicate tree sets (5–40 taxa, polytomies), 5497 branches, maximum difference 5e-7 (booster prints 6 decimals).
 
 ### 5.4 Deviations and Assumptions
 

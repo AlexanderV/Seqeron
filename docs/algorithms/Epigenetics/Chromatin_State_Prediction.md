@@ -6,18 +6,26 @@
 | Test Unit ID | EPIGEN-CHROM-001 |
 | Related Projects | Seqeron.Genomics.Annotation |
 | Implementation Status | Reference |
-| Last Reviewed | 2026-06-13 |
+| Last Reviewed | 2026-10-16 (B15 review) |
 
 ## 1. Overview
 
 Chromatin state prediction labels a genomic locus as a regulatory element class
 (active promoter, enhancer, transcribed gene body, Polycomb-repressed, heterochromatin,
 bivalent, or quiescent) from the combination of histone-modification signals present at
-that locus. This implementation reproduces the deterministic, source-defined core of the
-ChromHMM/Roadmap Epigenomics approach: each mark is binarized to present/absent and the
-present-mark *set* is mapped to its canonical chromatin state [1][3]. It is a rule-based,
-specification-driven classifier — not the full unsupervised HMM, whose emission and
-transition probabilities are learned per dataset.
+that locus. The unit has three layers:
+
+1. **The published ChromHMM model** [1][2] (`ChromHmmModel`): the Roadmap Epigenomics 15-state and 18-state
+   joint models [3] (initial, transition and per-mark Bernoulli emission probabilities) are embedded verbatim;
+   posterior decoding (forward-backward), maximum-posterior segmentation (`SegmentChromatinStates`),
+   the single-locus Roadmap call (`PredictRoadmapChromatinState`) and ChromHMM's Poisson-background
+   binarization (`BinarizeReadCounts`) reproduce `ChromHMM.jar` v1.28 exactly (oracle-tested).
+2. **The signature table** `PredictChromatinState`: each mark is binarized at a fixed threshold and the
+   present-mark *set* is mapped to its canonical state per the Roadmap mnemonic definitions [3]. It is a
+   context-free summary of those definitions, not the learned HMM (it agrees with the 18-state model on
+   39 of the 64 binary patterns; see 2.5).
+3. **Accessibility peaks and imprinting screens** (`FindAccessibleRegions` = MACS3 `bdgpeakcall`;
+   `PredictImprintedGenes[FromAlleleCounts]`), see 5.2.
 
 ## 2. Scientific / Formal Basis
 
@@ -61,11 +69,17 @@ H3K27ac [3]. The canonical mark-set → state mapping used here [3]:
 
 ### 2.5 Comparison with Related Methods (Optional)
 
-| Aspect | This (rule-based signature) | ChromHMM (full) |
+| Aspect | `PredictChromatinState` (signature table) | `ChromHmmModel` (implemented) |
 |--------|----------------------------|-----------------|
-| Parameters | fixed canonical mark→state map | emission/transition probabilities learned per dataset |
-| Spatial context | none (per-locus) | HMM transitions across the genome |
-| Determinism | deterministic, dataset-independent | depends on training data |
+| Parameters | fixed canonical mark→state map | the Roadmap 15/18-state emission/transition probabilities (learned on 127 epigenomes, embedded) |
+| Spatial context | none (per-locus) | HMM transitions across the genome (`Posterior`, `SegmentChromatinStates`); a single locus uses prior × emissions |
+| Determinism | deterministic, dataset-independent | deterministic given the model; `LearnModel` (training) is not implemented |
+
+Conformance of the table with the 18-state model (stationary prior, 64 patterns of the six marks, collapsed to the
+nine classes): 39 agree, 25 differ. The differences are the model's finer states: any H3K9me3 together with H3K36me3 or
+H3K4me3 → ZNF/Rpts (the table says Transcribed / ActivePromoter); H3K27ac alone → EnhA2 (table: LowSignal); H3K4me1 or
+H3K27ac with H3K36me3 → genic enhancer (table: Weak/ActiveEnhancer/Transcribed); H3K36me3 + H3K27me3 → ReprPC (table:
+Transcribed). H3K9me3 alone is a near tie (ZNF/Rpts 0.4412 vs Het 0.4156), resolved as Heterochromatin by the table.
 
 ## 3. Contract
 
@@ -118,6 +132,8 @@ when both H3K4me3 and H3K4me1 are present reflects the Roadmap TSS-above-Enh ord
 | PredictChromatinState | O(1) | O(1) | constant six-mark decision |
 | AnnotateHistoneModifications | O(n) | O(1) streamed | n = number of regions |
 | FindAccessibleRegions | O(n log n) | O(n) | dominated by sorting positions |
+| ChromHmmModel.Posterior / DecodeStates | O(T·S²) | O(T·S) | T bins, S states |
+| BinarizeReadCounts | O(T log c) | O(T) | one Poisson-threshold search per bin (O(1) without control) |
 
 ## 5. Implementation Notes
 
@@ -127,16 +143,31 @@ when both H3K4me3 and H3K4me1 are present reflects the Roadmap TSS-above-Enh ord
 
 - `EpigeneticsAnalyzer.PredictChromatinState(...)`: six-mark signature → `ChromatinState`.
 - `EpigeneticsAnalyzer.AnnotateHistoneModifications(...)`: labels each region by its single mark's state.
-- `EpigeneticsAnalyzer.FindAccessibleRegions(...)`: peak-calls an accessibility (ATAC-seq-like) track.
+- `EpigeneticsAnalyzer.FindAccessibleRegions(...)`: MACS3 `bdgpeakcall` narrow-peak calling over a score track (see 5.2).
+- `EpigeneticsAnalyzer.ChromHmmModel`, `SegmentChromatinStates`, `PredictRoadmapChromatinState`, `CollapseRoadmap18Mnemonic`, `BinarizeReadCounts`: the ChromHMM model layer ([EpigeneticsAnalyzer.ChromHmm.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs)).
+- `EpigeneticsAnalyzer.PredictImprintedGenes` / `PredictImprintedGenesFromAlleleCounts`: allelic-methylation screens.
 
 ### 5.2 Current Behavior
 
 `presenceThreshold` defaults to 0.5 on a normalized [0,1] signal and is an inclusive call
-(`signal >= threshold`). The search/peak-calling in `FindAccessibleRegions` is a single
-left-to-right scan over position-sorted samples merging gaps ≤ `maxGap`; the repository
-suffix tree is **not** applicable (this is threshold-based numeric peak calling over a
-signal track, not exact substring matching), so a linear scan is used. `PeakType` is a
-cosmetic strength label and does not affect which regions are returned.
+(`signal >= threshold`). `FindAccessibleRegions` follows MACS3 `bdgpeakcall` (`BedGraph.call_peaks`): a sample is a bedGraph bin
+`[position, position + binWidth)` (default 1 bp); bins with `signal >= threshold` are merged while the gap
+(next start − previous end) is `<= maxGap`; a peak is kept when `lastEnd − firstStart >= minWidth`; `Start` is the first bin
+start and `End` the last covered base (the MACS bed end is `End + 1`); the score is the maximum signal and
+`SummitPosition` the MACS summit (the middle of the runs of equal adjacent bins tied for the maximum, a run being
+represented by its midpoint, because MACS merges equal adjacent bedGraph rows). Verified against `macs3 bdgpeakcall` 3.1.0
+over 10 parameter sets. MACS stores scores as float32; this implementation compares doubles (differences only for scores
+within 1e-7 relative of the cutoff). `PeakType` (Strong > 0.8, Moderate > 0.5) is an unsourced presentation label and does not
+affect which regions are returned. The repository suffix tree is **not** applicable (numeric peak calling). The full MACS
+`callpeak` upstream stages (fragment pileup, local λ, Poisson −log10 p/q) need aligned reads and a control track and are not
+part of this score-track API.
+
+**Imprinting.** `PredictImprintedGenes` is an allelic-methylation-difference screen with the criterion of published
+imprinting screens (|Δ| > 0.30, Court 2014; |Δ| > 0.20 with p < 0.001, Akbari 2022); its default 0.4, score and `HasDMR`
+flag are declared library policy. `PredictImprintedGenesFromAlleleCounts` adds the statistical version (Fisher exact +
+Benjamini–Hochberg, Akbari 2022 defaults). Sequence-feature imprint classifiers (Luedi 2005/2007) are trained models whose
+parameters are not published; AIMER (Comput Struct Biotechnol J 2023) is a read-level caller needing aligned bisulfite
+BAMs — neither is implemented.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -146,20 +177,26 @@ cosmetic strength label and does not affect which regions are returned.
 - Canonical mark-set → state mapping from the Roadmap 15/18-state models [3].
 - Bivalent state detection for H3K4me3+H3K27me3 and H3K4me1+H3K27me3 [3].
 
-**Intentionally simplified:**
+**Also implemented (B15 review, oracle-checked against `ChromHMM.jar` v1.28):** the Roadmap 15/18-state models
+(`ChromHmmModel.Roadmap15CoreMarks` / `Roadmap18CoreK27ac`, verbatim model files), forward-backward posteriors, ChromHMM
+segmentation (each bin takes its maximum-posterior state — `MakeSegmentation` writes the argmax of `-printposterior`, not the
+Viterbi path), single-locus 18-state calls with a stationary/initial/uniform prior, the Poisson-background binarization of
+read counts (`BinarizeReadCounts`: present iff count ≥ max{t : P(X ≥ t) ≥ p}, never for count 0; control scaling
+λ_i = mean · s_i / mean(s) with s_i = Σ_{|k−i|≤w}(control_k+u)/(2w+1); `-f`, `-g`, `-strictthresh`, missing = 2).
 
-- Per-locus rule-based classification instead of the learned multivariate HMM; **consequence:** no spatial/transition modelling and no dataset-specific emission probabilities — output is a deterministic function of the present marks only.
-- Single fixed presence threshold instead of ChromHMM's Poisson background binarization; **consequence:** the caller must supply normalized signals and may tune the threshold.
+**Intentionally simplified (declared):**
+
+- `PredictChromatinState`/`AnnotateHistoneModifications` are context-free signature tables over a fixed presence threshold (default 0.5 on a normalized signal), not the model; the model path is `PredictRoadmapChromatinState` / `SegmentChromatinStates` / `BinarizeReadCounts`.
 
 **Not implemented:**
 
-- Model learning (`LearnModel`), genome segmentation, and the full 15/18-state granularity (sub-states like TssAFlnk, EnhG1/G2); **users should rely on:** ChromHMM for de novo state discovery.
+- Model learning (`LearnModel`: EM training of a new model on user data), and the ChromHMM enrichment/browser utilities; **users should rely on:** ChromHMM for de novo state discovery.
 
 ### 5.4 Deviations and Assumptions (Optional)
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | presence-call threshold value | Assumption | controls binarization; state logic itself is sourced | accepted | default 0.5; tests use unambiguous magnitudes |
+| 1 | presence-call threshold value (signature table only; `BinarizeReadCounts` is ChromHMM's Poisson rule) | Assumption | controls binarization; state logic itself is sourced | accepted | default 0.5; tests use unambiguous magnitudes |
 | 2 | H3K4me3 precedence over H3K4me1 at one locus | Assumption | classification when both active marks co-occur | accepted | Roadmap ranks TSS above Enh [3] |
 
 ## 6. Edge Cases and Limitations
@@ -176,9 +213,9 @@ cosmetic strength label and does not affect which regions are returned.
 
 ### 6.2 Limitations
 
-Per-locus only — no spatial context or genome segmentation; assumes pre-normalized input
-signals; does not reproduce dataset-specific ChromHMM probabilities or the finer-grained
-sub-states. Not a substitute for training a model on real ChIP-seq data.
+`PredictChromatinState` is per-locus only and assumes pre-normalized signals (use `ChromHmmModel`/`BinarizeReadCounts` for the
+model with spatial context); ChromHMM model *training* is not implemented; the single-locus 18-state posterior depends on
+the chosen prior and is near-tied for some patterns (H3K9me3 alone: ZNF/Rpts 0.441 vs Het 0.416).
 
 ## 7. Examples and Related Material (Optional)
 
@@ -211,3 +248,8 @@ var state = EpigeneticsAnalyzer.PredictChromatinState(
 7. Ferrari KJ et al. 2014. Polycomb-dependent H3K27me1 and H3K27me2 regulate active transcription and enhancer fidelity. Molecular Cell 53(1):49–62. https://doi.org/10.1016/j.molcel.2013.10.030
 8. Nicetto D et al. 2019. H3K9me3-heterochromatin loss at protein-coding genes enables developmental lineage specification. Science 363(6424):294–297. https://doi.org/10.1126/science.aau0583
 9. Kimura H. 2013. Histone modifications for human epigenome analysis. Journal of Human Genetics 58(7):439–445. https://doi.org/10.1038/jhg.2013.66
+10. Roadmap Epigenomics Consortium et al. 2015. Integrative analysis of 111 reference human epigenomes. Nature 518:317–330; model files `model_15_coreMarks.txt`, `model_18_core_K27ac.txt`, https://egg2.wustl.edu/roadmap/data/byFileType/chromhmmSegmentations/ChmmModels/
+11. Ernst J, Kellis M. 2017. Chromatin-state discovery and genome annotation with ChromHMM. Nature Protocols 12:2478–2492 (binarization, `ChromHMM.jar` v1.28 manual).
+12. Zhang Y et al. 2008. Model-based analysis of ChIP-Seq (MACS). Genome Biology 9:R137; MACS3 3.1.0 `bdgpeakcall` (`MACS3/Signal/BedGraph.py`).
+13. Akbari V et al. 2022. Genome-wide detection of imprinted differentially methylated regions using nanopore sequencing. eLife 11:e77898 (allelic DMR p < 0.001, |Δ| > 0.20).
+14. Court F et al. 2014. Genome-wide parent-of-origin DNA methylation analysis reveals the intricacies of human imprinting. Genome Research 24:554–569.

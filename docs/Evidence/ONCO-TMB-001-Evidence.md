@@ -103,9 +103,16 @@
 
 ---
 
-## Assumptions
+## Addendum 2026-12-23 (re-validation)
 
-1. **ASSUMPTION: Two-tier (High vs Not-High) classification using the single FDA ≥10 cutoff.** The only TMB threshold retrieved from authoritative sources is the FDA/F1CDx TMB-high cutoff of **≥10 mut/Mb** (PMC8416776). The Registry by-area note lists "Low (<6/Mb), Intermediate (6–20/Mb), High (>20/Mb)", but **no authoritative source was retrieved that defines those 6 and 20 boundaries**; they are tumor-type-specific research cut-points, not a harmonized standard. Per the evidence-first / no-fabrication policy, `ClassifyTMB` implements the source-backed **TMB-High = TMB ≥ 10**, TMB-Low = TMB < 10. The unsupported 6/20 boundaries are NOT implemented (would be fabricated constants). Conflict noted in TestSpec §7 and the checklist.
+Opened in this review:
+
+- **Chalmers 2017** full text (link.springer.com/article/10.1186/s13073-017-0424-2), Methods: synonymous counted; non-coding not counted; COSMIC known somatic alterations and tumor-suppressor truncations not counted; germline removed by SGZ, cohort recurrence, dbSNP, ExAC count ≥ 2; no VAF threshold stated; "above 20 mutations/Mb ... designated as high TMB".
+- **FDA SSED PMA P170019/S016** (accessdata.fda.gov/cdrh_docs/pdf17/P170019S016B.pdf): F1CDx counts synonymous and non-synonymous substitutions and indels at VAF ≥ 5%, removes germline (dbSNP, ExAC, SGZ) and known / likely driver mutations, divides by 793 kb.
+- **Goodman et al. 2017**, Mol Cancer Ther 16:2598 (pmc.ncbi.nlm.nih.gov/articles/PMC5670009/, via WebFetch extraction): "low (1–5 mutations/mb), intermediate (6–19 mutations/mb), and high (≥ 20 mutations/mb)", from Foundation Medicine's reports.
+- **maftools** `R/tmb.R` (TMB = variant count / capture size in Mb) and **pyTMB** `pytmb/tmb.py` (keeps VAF ≥ threshold; optional synonymous / non-coding / hotspot / polymorphism filters), source read, not executed.
+
+This supersedes the 2026-06-14 assumption that the 6 / 20 boundaries had no authoritative source.
 
 ---
 

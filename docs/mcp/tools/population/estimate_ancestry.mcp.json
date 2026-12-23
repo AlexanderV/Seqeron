@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.EstimateAncestry",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L1264",
-  "description": "Estimate per-individual ancestry proportions across reference populations via a supervised (fixed reference frequencies) ADMIXTURE/FRAPPE EM procedure.",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Estimate per-individual ancestry proportions against fixed reference allele frequencies (supervised/projection ADMIXTURE): maximum likelihood of the binomial admixture model.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -34,7 +34,9 @@
           "required": ["populationId", "alleleFrequencies"]
         }
       },
-      "maxIterations": { "type": "integer", "description": "Maximum EM iterations per individual (default 100).", "minimum": 0, "default": 100 }
+      "maxIterations": { "type": "integer", "description": "Maximum iterations per individual (default 100).", "minimum": 0, "default": 100 },
+      "algorithm": { "type": "string", "enum": ["block", "em"], "description": "block = ADMIXTURE block relaxation (default); em = FRAPPE EM.", "default": "block" },
+      "tolerance": { "type": "number", "description": "Stop when the log-likelihood gain is below this value.", "minimum": 0, "default": 0.0001 }
     },
     "required": ["individuals", "referencePops"]
   },
@@ -59,7 +61,11 @@
     },
     "required": ["items"]
   },
-  "errors": [],
+  "errors": [
+    "Reference frequency outside [0,1], panels of different length or duplicate populationId",
+    "An individual with no informative genotype",
+    "maxIterations or tolerance negative; unknown algorithm"
+  ],
   "examples": [
     {
       "name": "One EM iteration on a symmetric 2-population panel",
@@ -69,7 +75,8 @@
           { "populationId": "A", "alleleFrequencies": [0.8, 0.2] },
           { "populationId": "B", "alleleFrequencies": [0.2, 0.8] }
         ],
-        "maxIterations": 1
+        "maxIterations": 1,
+        "algorithm": "em"
       },
       "output": { "items": [{ "individualId": "IND1", "proportions": { "A": 0.8, "B": 0.2 } }] }
     },

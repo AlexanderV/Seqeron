@@ -321,11 +321,11 @@ public class MetagenomicsTools
     }
 
     /// <summary>
-    /// Concatenate a single genome's representative sequences for the supplied
-    /// core clusters into a per-genome alignment block.
+    /// One genome's row of the core genome alignment of the supplied core clusters
+    /// (per-cluster multiple alignment, concatenated; gaps for absent genes).
     /// </summary>
     [McpServerTool(Name = "core_genome_alignment", Title = "Pan-genome — Core Genome Alignment", ReadOnly = true)]
-    [Description("Concatenate a single genome's representative sequences for the supplied core clusters into a per-genome alignment block.")]
+    [Description("Core genome alignment row of one genome: each supplied core cluster is aligned (centre-star, BLASTN scores), rows are concatenated in cluster order, absent genes are gaps and paralog clusters are left out (Roary).")]
     public static CoreGenomeAlignmentResult CoreGenomeAlignment(
         [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
         [Description("Core gene clusters (e.g. from core_gene_clusters).")]
@@ -380,7 +380,7 @@ public class MetagenomicsTools
     /// (Ding et al. 2018, panX; Page et al. 2015, Roary).
     /// </summary>
     [McpServerTool(Name = "select_phylogenetic_markers", Title = "Pan-genome — Select Phylogenetic Markers", ReadOnly = true)]
-    [Description("Pick phylogenetic markers: single-copy core clusters (present in all genomes with exactly one gene each) with >= 1 parsimony-informative site, ranked by descending parsimony-informative-site count, capped at maxMarkers (panX/Roary).")]
+    [Description("Pick phylogenetic markers: single-copy core clusters (present in all genomes with exactly one gene each) whose aligned members have >= 1 parsimony-informative site, ranked by descending parsimony-informative-site count, capped at maxMarkers.")]
     public static SelectPhylogeneticMarkersResult SelectPhylogeneticMarkers(
         [Description("Genomes (id + ordered list of genes), used to recover each cluster's member sequences.")]
         IReadOnlyList<GenomeInput> genomes,

@@ -1,0 +1,375 @@
+// EPIGEN-AGE-001 — reference-locked tests of the three embedded clocks, missing-CpG handling and the
+// clinical (blood-chemistry) Phenotypic Age.
+// Evidence: docs/Evidence/EPIGEN-AGE-001-Evidence.md   TestSpec: tests/TestSpecs/EPIGEN-AGE-001.md
+//
+// Oracles (all executed, not recalled):
+//   * Horvath 2013 / 2018 / Levine 2018 ages: R (Rscript) running Horvath's own `anti.trafo`
+//     (horvath2013.R) and the StepwiseAnalysis.R prediction `anti.trafo(intercept + sum(beta*coef))`
+//     on the supplement CSVs (Springer MOESM3, aging-us SD5 / SD2); independently reproduced to <= 2e-6
+//     (float32 weights) with the pyaging 0.6 `horvath2013` / `skinandblood` / `dnamphenoage` model files.
+//   * Gold-standard imputation values: `probeAnnotation21kdatMethUsed$goldstandard2`
+//     (aldringsvitenskap/epigeneticclock), equal to pyaging's `horvath2013` reference_values.
+//   * Clinical Phenotypic Age: BioAge `phenoage_calc.R`, `orig = TRUE` branch, executed in R, and the
+//     Levine (2018) Supplement 1 two-step formula (mortality score → years) evaluated in R.
+// Deterministic test profiles: probes sorted by ordinal id, i = 1..n,
+//   g1(i) = ((i*7919 + 13) mod 1000)/1000,  g2(i) = ((i*31337 + 101) mod 1009)/1008.
+
+namespace Seqeron.Genomics.Tests.Unit.Annotation;
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Seqeron.Genomics.Annotation;
+
+[TestFixture]
+public class EpigeneticsAnalyzer_ClockReference_Tests
+{
+    private const double Tol = 1e-9;
+
+    private static Dictionary<string, double> Profile(IReadOnlyDictionary<string, double> clock, Func<int, double> g)
+    {
+        var ids = clock.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
+        var profile = new Dictionary<string, double>();
+        for (int i = 1; i <= ids.Count; i++)
+            profile[ids[i - 1]] = g(i);
+        return profile;
+    }
+
+    private static double G1(int i) => ((i * 7919 + 13) % 1000) / 1000.0;
+    private static double G2(int i) => ((i * 31337 + 101) % 1009) / 1008.0;
+
+    private static string NthOrdinal(IReadOnlyDictionary<string, double> clock, int oneBased) =>
+        clock.Keys.OrderBy(k => k, StringComparer.Ordinal).ElementAt(oneBased - 1);
+
+    #region Horvath 2013 — full-profile reference ages
+
+    [Test]
+    public void Horvath2013_GoldStandardTable_MatchesProbeAnnotation21k()
+    {
+        var gold = EpigeneticsAnalyzer.HorvathMultiTissueGoldStandard;
+        Assert.Multiple(() =>
+        {
+            Assert.That(gold.Count, Is.EqualTo(353));
+            Assert.That(gold.Keys.OrderBy(k => k, StringComparer.Ordinal),
+                Is.EqualTo(EpigeneticsAnalyzer.HorvathMultiTissueCoefficients.Keys.OrderBy(k => k, StringComparer.Ordinal)),
+                "gold standard covers exactly the 353 clock CpGs");
+            Assert.That(gold["cg00075967"], Is.EqualTo(0.790221397).Within(1e-12), "first clock probe (goldstandard2)");
+            Assert.That(gold["cg00374717"], Is.EqualTo(0.89001929).Within(1e-12));
+            Assert.That(gold["cg00864867"], Is.EqualTo(0.059106387).Within(1e-12));
+            Assert.That(gold["cg27544190"], Is.EqualTo(0.079760704).Within(1e-12), "last clock probe (goldstandard2)");
+        });
+    }
+
+    // R: anti.trafo(0.695507258 + sum(goldstandard2 * CoefficientTraining)) = 37.206298507985167
+    [Test]
+    public void Horvath2013_GoldStandardProfile_MatchesReferenceR()
+    {
+        double age = EpigeneticsAnalyzer.CalculateEpigeneticAge(
+            new Dictionary<string, double>(EpigeneticsAnalyzer.HorvathMultiTissueGoldStandard),
+            EpigeneticsAnalyzer.ClockMissingCpGHandling.Throw);
+
+        Assert.That(age, Is.EqualTo(37.206298507985167).Within(Tol));
+    }
+
+    // R: g1 profile → Y < 0 (exponential branch) 3.1727621534818597; g2 → linear branch 92.40752651977084
+    [Test]
+    public void Horvath2013_DeterministicProfiles_MatchReferenceR()
+    {
+        var clock = EpigeneticsAnalyzer.HorvathMultiTissueCoefficients;
+        Assert.Multiple(() =>
+        {
+            Assert.That(EpigeneticsAnalyzer.CalculateEpigeneticAge(Profile(clock, G1)),
+                Is.EqualTo(3.1727621534818597).Within(Tol), "g1: Y < 0 → 21·exp(Y) − 1");
+            Assert.That(EpigeneticsAnalyzer.CalculateEpigeneticAge(Profile(clock, G2)),
+                Is.EqualTo(92.40752651977084).Within(Tol), "g2: Y ≥ 0 → 21·Y + 20");
+            Assert.That(EpigeneticsAnalyzer.CalculateEpigeneticAge(Profile(clock, _ => 0.0)),
+                Is.EqualTo(34.605652417999998).Within(Tol), "all β = 0 → anti.trafo(intercept)");
+        });
+    }
+
+    #endregion
+
+    #region Horvath 2013 — missing CpGs (StepwiseAnalysis.R: NA → goldstandard2)
+
+    // R: g1 profile with β at sorted positions 1,2,3,100,353 replaced by goldstandard2 → 5.2674597586843346.
+    [Test]
+    public void Horvath2013_NaNBetas_AreImputedFromGoldStandard()
+    {
+        var clock = EpigeneticsAnalyzer.HorvathMultiTissueCoefficients;
+        var profile = Profile(clock, G1);
+        int[] positions = [1, 2, 3, 100, 353];
+
+        var withNaN = new Dictionary<string, double>(profile);
+        var withAbsent = new Dictionary<string, double>(profile);
+        foreach (int p in positions)
+        {
+            string id = NthOrdinal(clock, p);
+            withNaN[id] = double.NaN;
+            withAbsent.Remove(id);
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(EpigeneticsAnalyzer.CalculateEpigeneticAge(withNaN),
+                Is.EqualTo(5.2674597586843346).Within(Tol), "NaN β → goldstandard2");
+            Assert.That(EpigeneticsAnalyzer.CalculateEpigeneticAge(withAbsent),
+                Is.EqualTo(5.2674597586843346).Within(Tol), "absent β → goldstandard2 (default)");
+        });
+    }
+
+    // R: gold-standard profile with only cg00864867 measured (β = 1) → 68.815661823977422.
+    [Test]
+    public void Horvath2013_SingleMeasuredProbe_RestImputed_MatchesReferenceR()
+    {
+        double age = EpigeneticsAnalyzer.CalculateEpigeneticAge(
+            new Dictionary<string, double> { ["cg00864867"] = 1.0 });
+
+        Assert.That(age, Is.EqualTo(68.815661823977422).Within(Tol));
+    }
+
+    [Test]
+    public void Horvath2013_EmptyMap_DefaultsToGoldStandardProfileAge()
+    {
+        Assert.That(EpigeneticsAnalyzer.CalculateEpigeneticAge(new Dictionary<string, double>()),
+            Is.EqualTo(37.206298507985167).Within(Tol));
+    }
+
+    [Test]
+    public void Horvath2013_NonClockCpGs_AreIgnoredByEveryHandlingMode()
+    {
+        var profile = Profile(EpigeneticsAnalyzer.HorvathMultiTissueCoefficients, G2);
+        var extra = new Dictionary<string, double>(profile) { ["cg_not_in_clock"] = 0.99, ["cg00000029"] = 0.5 };
+
+        foreach (var mode in Enum.GetValues<EpigeneticsAnalyzer.ClockMissingCpGHandling>())
+        {
+            Assert.That(EpigeneticsAnalyzer.CalculateEpigeneticAge(extra, mode),
+                Is.EqualTo(EpigeneticsAnalyzer.CalculateEpigeneticAge(profile, mode)).Within(1e-12), mode.ToString());
+        }
+    }
+
+    [Test]
+    public void Horvath2013_ThrowMode_NamesMissingCpGs()
+    {
+        var ex = Assert.Throws<ArgumentException>(() => EpigeneticsAnalyzer.CalculateEpigeneticAge(
+            new Dictionary<string, double> { ["cg00864867"] = 1.0 },
+            EpigeneticsAnalyzer.ClockMissingCpGHandling.Throw));
+
+        Assert.That(ex!.Message, Does.Contain("352 of 353").And.Contain("cg00075967"));
+    }
+
+    // Skip = partial sum = β 0 for every missing CpG (not the reference procedure; documented).
+    [Test]
+    public void Horvath2013_SkipMode_IsPartialSum()
+    {
+        double age = EpigeneticsAnalyzer.CalculateEpigeneticAge(
+            new Dictionary<string, double> { ["cg00864867"] = 1.0 },
+            EpigeneticsAnalyzer.ClockMissingCpGHandling.Skip);
+
+        Assert.That(age, Is.EqualTo(68.200697468).Within(Tol), "21·(0.695507258 + 1.59976405) + 20");
+    }
+
+    [Test]
+    public void ClockCalculators_UndefinedHandlingValue_Throws()
+    {
+        var bad = (EpigeneticsAnalyzer.ClockMissingCpGHandling)99;
+        var empty = new Dictionary<string, double>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => EpigeneticsAnalyzer.CalculateEpigeneticAge(empty, bad), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => EpigeneticsAnalyzer.CalculateSkinBloodAge(empty, bad), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => EpigeneticsAnalyzer.CalculatePhenoAge(empty, bad), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
+        });
+    }
+
+    #endregion
+
+    #region Horvath 2018 skin & blood and Levine 2018 DNAm PhenoAge — full-profile reference ages
+
+    [Test]
+    public void SkinBlood_DeterministicProfiles_MatchReferenceR()
+    {
+        var clock = EpigeneticsAnalyzer.HorvathSkinBloodCoefficients;
+        Assert.Multiple(() =>
+        {
+            Assert.That(EpigeneticsAnalyzer.CalculateSkinBloodAge(Profile(clock, G1)),
+                Is.EqualTo(50.179470931882989).Within(Tol), "R: anti.trafo(-0.447119319 + Σ coef·g1)");
+            Assert.That(EpigeneticsAnalyzer.CalculateSkinBloodAge(Profile(clock, G2)),
+                Is.EqualTo(28.829808190687494).Within(Tol));
+            Assert.That(EpigeneticsAnalyzer.CalculateSkinBloodAge(Profile(clock, _ => 0.0)),
+                Is.EqualTo(12.428819664840216).Within(Tol));
+        });
+    }
+
+    [Test]
+    public void PhenoAge_DeterministicProfiles_MatchReferenceR()
+    {
+        var clock = EpigeneticsAnalyzer.PhenoAgeCoefficients;
+        Assert.Multiple(() =>
+        {
+            Assert.That(EpigeneticsAnalyzer.CalculatePhenoAge(Profile(clock, G1)),
+                Is.EqualTo(-13.764360562069996).Within(Tol), "R: 60.664 + Σ weight·g1 (no transform; can be negative)");
+            Assert.That(EpigeneticsAnalyzer.CalculatePhenoAge(Profile(clock, G2)),
+                Is.EqualTo(97.120510042041658).Within(Tol));
+            Assert.That(EpigeneticsAnalyzer.CalculatePhenoAge(Profile(clock, _ => 0.0)),
+                Is.EqualTo(60.664000000000001).Within(Tol));
+        });
+    }
+
+    [Test]
+    public void SkinBloodAndPhenoAge_PartialProfile_ThrowsByDefault()
+    {
+        var one = new Dictionary<string, double> { ["cg12140144"] = 1.0, ["cg15611364"] = 1.0 };
+        Assert.Multiple(() =>
+        {
+            var sb = Assert.Throws<ArgumentException>(() => EpigeneticsAnalyzer.CalculateSkinBloodAge(one));
+            Assert.That(sb!.Message, Does.Contain("390 of 391"));
+            var pa = Assert.Throws<ArgumentException>(() => EpigeneticsAnalyzer.CalculatePhenoAge(one));
+            Assert.That(pa!.Message, Does.Contain("512 of 513"));
+        });
+    }
+
+    [Test]
+    public void SkinBloodAndPhenoAge_ImputeWithoutReferenceMeans_ThrowsAskingForThem()
+    {
+        var empty = new Dictionary<string, double>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => EpigeneticsAnalyzer.CalculateSkinBloodAge(
+                    empty, EpigeneticsAnalyzer.ClockMissingCpGHandling.ImputeReferenceMeans),
+                NUnit.Framework.Throws.TypeOf<ArgumentException>().With.Message.Contain("referenceMeans"));
+            Assert.That(() => EpigeneticsAnalyzer.CalculatePhenoAge(
+                    empty, EpigeneticsAnalyzer.ClockMissingCpGHandling.ImputeReferenceMeans),
+                NUnit.Framework.Throws.TypeOf<ArgumentException>().With.Message.Contain("referenceMeans"));
+        });
+    }
+
+    // Imputing every CpG with a caller reference mean equals supplying that value for every CpG.
+    [Test]
+    public void SkinBloodAndPhenoAge_ImputeWithCallerReferenceMeans_EqualsMeasuredValues()
+    {
+        var sbMeans = Profile(EpigeneticsAnalyzer.HorvathSkinBloodCoefficients, G2);
+        var paMeans = Profile(EpigeneticsAnalyzer.PhenoAgeCoefficients, G2);
+        var none = new Dictionary<string, double>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(EpigeneticsAnalyzer.CalculateSkinBloodAge(
+                    none, EpigeneticsAnalyzer.ClockMissingCpGHandling.ImputeReferenceMeans, sbMeans),
+                Is.EqualTo(28.829808190687494).Within(Tol));
+            Assert.That(EpigeneticsAnalyzer.CalculatePhenoAge(
+                    none, EpigeneticsAnalyzer.ClockMissingCpGHandling.ImputeReferenceMeans, paMeans),
+                Is.EqualTo(97.120510042041658).Within(Tol));
+        });
+    }
+
+    [Test]
+    public void PhenoAge_GenericOverload_ThrowModeAndImputation()
+    {
+        var coefficients = new Dictionary<string, double> { ["a"] = 2.0, ["b"] = -1.0 };
+        var measured = new Dictionary<string, double> { ["a"] = 0.5, ["b"] = double.NaN };
+        var means = new Dictionary<string, double> { ["b"] = 0.25 };
+        Assert.Multiple(() =>
+        {
+            Assert.That(EpigeneticsAnalyzer.CalculatePhenoAge(
+                    measured, coefficients, 10.0, EpigeneticsAnalyzer.ClockMissingCpGHandling.ImputeReferenceMeans, means),
+                Is.EqualTo(10.0 + 2.0 * 0.5 - 1.0 * 0.25).Within(1e-12), "NaN β → reference mean");
+            Assert.That(() => EpigeneticsAnalyzer.CalculatePhenoAge(
+                    measured, coefficients, 10.0, EpigeneticsAnalyzer.ClockMissingCpGHandling.Throw),
+                NUnit.Framework.Throws.TypeOf<ArgumentException>());
+        });
+    }
+
+    #endregion
+
+    #region Clinical (blood-chemistry) Phenotypic Age — Levine 2018
+
+    private static EpigeneticsAnalyzer.PhenotypicAgeBiomarkers Biomarkers(
+        double albumin, double creat, double glucose, double crp, double lymph, double mcv, double rdw, double alp, double wbc, double age) =>
+        new(age, albumin, creat, glucose, crp, lymph, mcv, rdw, alp, wbc);
+
+    // (albumin g/L, creatinine µmol/L, glucose mmol/L, CRP mg/dL, lymph %, MCV fL, RDW %, ALP U/L, WBC, age) →
+    // (BioAge orig phenoage0, mortality score) executed in R.
+    private static readonly object[] ClinicalCases =
+    [
+        new object[] { 42.0, 80.0, 5.0, 0.3, 30.0, 90.0, 13.0, 70.0, 6.5, 45.0, 39.969278367237123, 0.018934196045738205 },
+        new object[] { 45.0, 70.0, 4.6, 0.2, 28.0, 88.0, 12.5, 60.0, 5.5, 30.0, 20.151246288788471, 0.0031963804581887079 },
+        new object[] { 38.0, 110.0, 7.5, 3.0, 18.0, 98.0, 15.0, 120.0, 9.5, 70.0, 88.938949860236875, 0.79424698801902949 },
+        new object[] { 48.0, 60.0, 4.2, 0.1, 35.0, 85.0, 11.9, 55.0, 5.0, 25.0, 7.4904463451329093, 0.0010217810689047147 },
+    ];
+
+    [TestCaseSource(nameof(ClinicalCases))]
+    public void PhenotypicAge_MatchesBioAgeOriginalFormula(
+        double albumin, double creat, double glucose, double crp, double lymph, double mcv, double rdw, double alp, double wbc, double age,
+        double expectedAge, double expectedMortality)
+    {
+        var b = Biomarkers(albumin, creat, glucose, crp, lymph, mcv, rdw, alp, wbc, age);
+
+        Assert.Multiple(() =>
+        {
+            // BioAge uses the literal 1.51714 for e^{120γ}−1 (exact value 1.5171404622): ≤ 3.4e-6 y difference.
+            Assert.That(EpigeneticsAnalyzer.CalculatePhenotypicAge(b), Is.EqualTo(expectedAge).Within(1e-5));
+            Assert.That(EpigeneticsAnalyzer.CalculatePhenotypicMortalityScore(b), Is.EqualTo(expectedMortality).Within(1e-12));
+        });
+    }
+
+    // Levine Supplement 1 two-step formula with the printed (rounded) 0.00553 differs only by that rounding:
+    // ln(0.0055305/0.00553)/0.090165 = 0.001003 years (R: two-step 39.968279 vs BioAge 39.969278).
+    [Test]
+    public void PhenotypicAge_AgreesWithSupplementTwoStepFormula_UpToPrintedRounding()
+    {
+        var b = Biomarkers(42, 80, 5, 0.3, 30, 90, 13, 70, 6.5, 45);
+
+        double mortality = EpigeneticsAnalyzer.CalculatePhenotypicMortalityScore(b);
+        double twoStep = 141.50225 + Math.Log(-0.00553 * Math.Log(1 - mortality)) / 0.090165;
+
+        Assert.That(EpigeneticsAnalyzer.CalculatePhenotypicAge(b) - twoStep, Is.EqualTo(0.001003).Within(5e-6));
+        Assert.That(twoStep, Is.EqualTo(39.968279008586222).Within(1e-6), "R two-step value");
+    }
+
+    [Test]
+    public void PhenotypicAge_IncreasesWithChronologicalAge_AndMortalityStaysInUnitInterval()
+    {
+        double previous = double.NegativeInfinity;
+        for (int age = 20; age <= 90; age += 5)
+        {
+            var b = Biomarkers(42, 80, 5, 0.3, 30, 90, 13, 70, 6.5, age);
+            double pheno = EpigeneticsAnalyzer.CalculatePhenotypicAge(b);
+            double m = EpigeneticsAnalyzer.CalculatePhenotypicMortalityScore(b);
+            Assert.That(pheno, Is.GreaterThan(previous));
+            Assert.That(m, Is.InRange(0.0, 1.0));
+            previous = pheno;
+        }
+    }
+
+    // exp(xb) overflows the naive 1−M path (M rounds to 1 or 0); the closed form stays finite.
+    [Test]
+    public void PhenotypicAge_ExtremeBiomarkers_RemainFinite()
+    {
+        var sick = Biomarkers(10, 900, 40, 50, 2, 130, 30, 900, 60, 95);
+        var healthy = Biomarkers(60, 30, 2, 0.01, 60, 70, 9, 20, 2, 18);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(double.IsFinite(EpigeneticsAnalyzer.CalculatePhenotypicAge(sick)));
+            Assert.That(double.IsFinite(EpigeneticsAnalyzer.CalculatePhenotypicAge(healthy)));
+            Assert.That(EpigeneticsAnalyzer.CalculatePhenotypicMortalityScore(sick), Is.EqualTo(1.0).Within(1e-12));
+            Assert.That(EpigeneticsAnalyzer.CalculatePhenotypicMortalityScore(healthy), Is.InRange(0.0, 1e-3));
+        });
+    }
+
+    [Test]
+    public void PhenotypicAge_InvalidInputs_Throw()
+    {
+        var ok = Biomarkers(42, 80, 5, 0.3, 30, 90, 13, 70, 6.5, 45);
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => EpigeneticsAnalyzer.CalculatePhenotypicAge(ok with { CReactiveProteinMgPerDl = 0.0 }),
+                NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>(), "ln CRP undefined");
+            Assert.That(() => EpigeneticsAnalyzer.CalculatePhenotypicAge(ok with { AlbuminGPerL = double.NaN }),
+                NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => EpigeneticsAnalyzer.CalculatePhenotypicMortalityScore(ok with { AgeYears = double.PositiveInfinity }),
+                NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
+        });
+    }
+
+    #endregion
+}

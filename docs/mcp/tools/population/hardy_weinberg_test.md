@@ -26,9 +26,9 @@ From observed genotype counts AA/Aa/aa, estimates the allele frequency `p = (2·
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `variantId` | string | Yes | Variant identifier (echoed in result) |
-| `observedAA` | integer | Yes | Observed homozygous-AA count |
-| `observedAa` | integer | Yes | Observed heterozygous-Aa count |
-| `observedaa` | integer | Yes | Observed homozygous-aa count |
+| `observedHomozygousMajor` | integer | Yes | Observed homozygous-AA count |
+| `observedHeterozygous` | integer | Yes | Observed heterozygous-Aa count |
+| `observedHomozygousMinor` | integer | Yes | Observed homozygous-aa count |
 | `significanceLevel` | number | No | Significance level α in [0, 1] (default 0.05) |
 | `method` | string | No | `chisquare` (default), `exact` or `midp` (case-insensitive) |
 
@@ -37,8 +37,8 @@ From observed genotype counts AA/Aa/aa, estimates the allele frequency `p = (2·
 | Field | Type | Description |
 |-------|------|-------------|
 | `variantId` | string | Echoed variant id |
-| `observedAA` / `observedAa` / `observedaa` | integer | Echoed observed counts |
-| `expectedAA` / `expectedAa` / `expectedaa` | number | HWE-expected counts (p²n, 2pqn, q²n) |
+| `observedHomozygousMajor` / `observedHeterozygous` / `observedHomozygousMinor` | integer | Echoed observed counts |
+| `expectedHomozygousMajor` / `expectedHeterozygous` / `expectedHomozygousMinor` | number | HWE-expected counts (p²n, 2pqn, q²n) |
 | `chiSquare` | number | Chi-square statistic |
 | `pValue` | number | P-value of the selected method |
 | `inEquilibrium` | boolean | True iff pValue ≥ significanceLevel |
@@ -58,16 +58,16 @@ A negative count, a significance level outside [0, 1] or an unknown `method` is 
 ```json
 {
   "tool": "hardy_weinberg_test",
-  "arguments": { "variantId": "FORD_MOTH", "observedAA": 1469, "observedAa": 138, "observedaa": 5 }
+  "arguments": { "variantId": "FORD_MOTH", "observedHomozygousMajor": 1469, "observedHeterozygous": 138, "observedHomozygousMinor": 5 }
 }
 ```
 
 **Response (key fields):**
 ```json
 {
-  "expectedAA": 1467.40,
-  "expectedAa": 141.21,
-  "expectedaa": 3.40,
+  "expectedHomozygousMajor": 1467.40,
+  "expectedHeterozygous": 141.21,
+  "expectedHomozygousMinor": 3.40,
   "chiSquare": 0.8309,
   "inEquilibrium": true
 }
@@ -84,16 +84,16 @@ A negative count, a significance level outside [0, 1] or an unknown `method` is 
 ```json
 {
   "tool": "hardy_weinberg_test",
-  "arguments": { "variantId": "EXCESS_HET", "observedAA": 10, "observedAa": 80, "observedaa": 10 }
+  "arguments": { "variantId": "EXCESS_HET", "observedHomozygousMajor": 10, "observedHeterozygous": 80, "observedHomozygousMinor": 10 }
 }
 ```
 
 **Response (key fields):**
 ```json
 {
-  "expectedAA": 25.0,
-  "expectedAa": 50.0,
-  "expectedaa": 25.0,
+  "expectedHomozygousMajor": 25.0,
+  "expectedHeterozygous": 50.0,
+  "expectedHomozygousMinor": 25.0,
   "chiSquare": 36.0,
   "inEquilibrium": false
 }

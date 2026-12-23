@@ -5,9 +5,8 @@ namespace Seqeron.Genomics.Analysis;
 // and the cascade of p7_pipeline.c p7_Pipeline (F1 0.02 MSV, bias, F2 1e-3 Viterbi, F3 1e-5 Forward, thresholds from the
 // STATS LOCAL lines of the profile). Additive: the existing scores and searches are unchanged.
 //
-// Differences from the binary (documented): HMMER runs the SIMD filters p7_MSVFilter (8-bit, scale 3/ln2, final "-3.0" instead of
-// the exact N/C/J loop costs) and p7_ViterbiFilter (16-bit), which approximate the generic float routines used here (the generic
-// p7_GMSV / p7_GViterbi are the reference implementations the SIMD code is tested against); a borderline P-value can differ.
+// The cascade thresholds the integer filters of the binary: MsvFilterScore = p7_MSVFilter (8-bit, scale 3/ln2, final "-3.0" instead of the exact
+// N/C/J loop costs) and ViterbiFilterScore = p7_ViterbiFilter (16-bit). MsvScore / LocalViterbiScore are the generic float p7_GMSV / p7_GViterbi.
 // Degenerate letters B, J, Z, X score as the background-weighted expectation of their members (R19d, F1389); the nonresidue and unknown letters score 0 (odds 1).
 public sealed partial class Plan7ProfileHmm
 {
@@ -334,15 +333,13 @@ public sealed partial class Plan7ProfileHmm
         double l1 = Length / 8.0;
         double[,] t = { { p1, 1.0 - p1 }, { 1.0 / (l1 + 1.0), l1 / (l1 + 1.0) } };
         double[] pi = { 1.0 - FilterPi1, FilterPi1 };
-        var compo = new double[20];
-        for (int a = 0; a < 20; a++) compo[a] = Math.Exp(_backgroundLn[a]);
 
         double logsc = 0.0;
         double d0 = 0, d1 = 0;
         for (int i = 1; i <= n; i++)
         {
             int x = ResidueOf(sequence[i - 1]);
-            double eo0 = 1.0, eo1 = BiasFilterOdds(compo, x);
+            double eo0 = 1.0, eo1 = BiasFilterOdds(_compoProb, x);
             double n0, n1;
             if (i == 1) { n0 = eo0 * pi[0]; n1 = eo1 * pi[1]; }
             else

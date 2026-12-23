@@ -213,7 +213,11 @@ public class PopGenCombinatorialTests
     private static readonly double[] BaseFreqs = { 0.5, 0.2, 0.8, 0.4, 0.6 };
 
     private static (double Freq, int N)[] PopProfile(int popIndex, int nSamples) =>
-        BaseFreqs.Select(b => (Math.Clamp(b + popIndex * 0.12, 0.0, 1.0), nSamples)).ToArray();
+        BaseFreqs.Select(b => (AlleleFraction(Math.Clamp(b + popIndex * 0.12, 0.0, 1.0), nSamples), nSamples)).ToArray();
+
+    /// <summary>Nearest frequency a sample of n diploids can show: c/(2n) with integer c.</summary>
+    private static double AlleleFraction(double frequency, int nSamples) =>
+        Math.Round(2 * nSamples * frequency) / (2 * nSamples);
 
     private static double IndepWrightFst((double Freq, int N)[] a, (double Freq, int N)[] b)
     {
@@ -232,10 +236,18 @@ public class PopGenCombinatorialTests
     {
         for (int i = 0; i < a.Length; i++)
         {
-            int h1 = (int)Math.Round(2 * a[i].Freq * (1 - a[i].Freq) * a[i].N);
-            int h2 = (int)Math.Round(2 * b[i].Freq * (1 - b[i].Freq) * b[i].N);
+            int h1 = Heterozygotes(a[i].Freq, a[i].N);
+            int h2 = Heterozygotes(b[i].Freq, b[i].N);
             yield return (h1, a[i].N, h2, b[i].N, a[i].Freq, b[i].Freq);
         }
+    }
+
+    /// <summary>Hardy-Weinberg heterozygote count, lowered to the parity of the allele count c (n(AA) integral).</summary>
+    private static int Heterozygotes(double p, int n)
+    {
+        int c = (int)Math.Round(2 * n * p);
+        int h = Math.Min((int)Math.Round(2 * p * (1 - p) * n), Math.Min(c, 2 * n - c));
+        return (c - h) % 2 == 0 ? h : h - 1;
     }
 
     private static double IndepHetFst((double Freq, int N)[] a, (double Freq, int N)[] b)
@@ -479,7 +491,7 @@ public class PopGenCombinatorialTests
     // ═══════════════════════════════════════════════════════════════════════
     // Unit: POP-ROH-001 — Runs of homozygosity (PopGen)
     // Checklist: docs/checklists/09_COMBINATORIAL_TESTING.md, row 208.
-    // Spec: tests/TestSpecs/POP-ROH-001.md (canonical FindROH / CalculateInbreedingFromROH). ADVANCED §10.
+    // Spec: tests/TestSpecs/POP-ROH-001.md (FindROHConsecutive / CalculateInbreedingFromROH). ADVANCED §10.
     // Dimensions: minLen(3) × density(3). Grid 3×3 = 9 (full, exhaustive ⊇ pairwise).
     //
     // Model (Marras 2015; PLINK --homozyg): a run of consecutive homozygous SNPs is reported when it
@@ -499,7 +511,7 @@ public class PopGenCombinatorialTests
         var genotypes = Enumerable.Range(0, 10).Select(i => (i * spacing, 0)).ToList(); // 10 homozygous SNPs
         int span = 9 * spacing;
 
-        var roh = PopulationGeneticsAnalyzer.FindROH(genotypes, minSnps: 5, minLength: minLen,
+        var roh = PopulationGeneticsAnalyzer.FindROHConsecutive(genotypes, minSnps: 5, minLength: minLen,
             maxHeterozygotes: 1, maxGap: 1_000_000).ToList();
 
         bool expectReported = span >= minLen;
@@ -531,7 +543,7 @@ public class PopGenCombinatorialTests
         genos.Add((7 * 10_000, 1));
         for (int i = 8; i < 14; i++) genos.Add((i * 10_000, 0));
 
-        var roh = PopulationGeneticsAnalyzer.FindROH(genos, minSnps: 5, minLength: 10_000,
+        var roh = PopulationGeneticsAnalyzer.FindROHConsecutive(genos, minSnps: 5, minLength: 10_000,
             maxHeterozygotes: 1, maxGap: 1_000_000).ToList();
         roh.Should().HaveCount(2, "the heterozygote stretch splits the ROH into two");
 

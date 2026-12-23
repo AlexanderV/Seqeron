@@ -496,4 +496,158 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
     }
 
     #endregion
+
+    #region WP6: block (codon) bootstrap
+
+    private static Dictionary<string, string> CodonSet(params string[] rows) =>
+        rows.Select((r, i) => (Name: "ABCDE"[i].ToString(), Seq: r.ToUpperInvariant()))
+            .ToDictionary(x => x.Name, x => x.Seq);
+
+    private static readonly string[] CodonSet3 =
+    {
+        "gcgtggaggatgaaaggcaatctaactggggtgaag", "gcgtggggtatgctacccaatctagcgcttgtgaag",
+        "gcgtggcgctagctaggcaggcaaactactgtgaag", "gcgtggtcattgtgaggcaattgcactcttgtgaag",
+        "gcgctctcattgtgcggcaatctaactcgggtgaag"
+    };
+
+    private static readonly string[] CodonSet4 =
+    {
+        "gcattcagaaaagtcacccacctcaggctcccgcgc", "gcattcctcaaagtcggccacctccaactccttcgc",
+        "ctcttcgtaaaagtcacccaactcgaaagccttcgc", "ctcttctgtactgtcatacacctcgaactcctttcc",
+        "ctcatttgttctgtcacctacctcaatctccttcgc"
+    };
+
+    // Oracle: ape 5.7.1 boot.phylo(tree, x, FUN, B = 100000, block = 1 | 3), FUN = nj(dist.dna(z, "raw")) or
+    // as.phylo(hclust(dist.dna(z, "raw"), "average")); values are BP / B (Monte Carlo sd ~0.0015).
+    [TestCase(3, PhylogeneticAnalyzer.TreeMethod.NeighborJoining, 1, "B|C=0.56538;D|E=0.80735")]
+    [TestCase(3, PhylogeneticAnalyzer.TreeMethod.NeighborJoining, 3, "B|C=0.48467;D|E=0.71387")]
+    [TestCase(3, PhylogeneticAnalyzer.TreeMethod.UPGMA, 1, "D|E=0.65047;A|B|C=0.297;A|B=0.33899")]
+    [TestCase(3, PhylogeneticAnalyzer.TreeMethod.UPGMA, 3, "D|E=0.53543;A|B|C=0.26227;A|B=0.28619")]
+    [TestCase(4, PhylogeneticAnalyzer.TreeMethod.NeighborJoining, 1, "C|D|E=0.76832;D|E=0.91623")]
+    [TestCase(4, PhylogeneticAnalyzer.TreeMethod.NeighborJoining, 3, "C|D|E=0.6142;D|E=0.78181")]
+    [TestCase(4, PhylogeneticAnalyzer.TreeMethod.UPGMA, 1, "D|E=0.68999;A|B|C=0.47986;A|B=0.59241")]
+    [TestCase(4, PhylogeneticAnalyzer.TreeMethod.UPGMA, 3, "D|E=0.5606;A|B|C=0.38735;A|B=0.51373")]
+    public void Bootstrap_BlockSize_MatchesApeBootPhylo(
+        int set, PhylogeneticAnalyzer.TreeMethod method, int blockSize, string expected)
+    {
+        var support = PhylogeneticAnalyzer.Bootstrap(
+            CodonSet(set == 3 ? CodonSet3 : CodonSet4), 100000,
+            PhylogeneticAnalyzer.DistanceMethod.PDistance, method, blockSize: blockSize);
+
+        var reference = expected.Split(';').Select(x => x.Split('='))
+            .ToDictionary(x => x[0], x => double.Parse(x[1], System.Globalization.CultureInfo.InvariantCulture));
+
+        // For NJ a split is keyed by the leaf set below the node of the reference tree, which depends on
+        // where the unrooted tree is drawn from: accept the complement.
+        double Lookup(string key) => support.TryGetValue(key, out var v)
+            ? v
+            : support[string.Join("|", "ABCDE".Select(c => c.ToString()).Except(key.Split('|')))];
+
+        Assert.That(support, Has.Count.EqualTo(reference.Count));
+        foreach (var (key, value) in reference)
+            Assert.That(Lookup(key), Is.EqualTo(value).Within(0.008), key);
+    }
+
+    [Test]
+    public void Bootstrap_BlockSize_InvalidValuesThrow()
+    {
+        var set = CodonSet(CodonSet3);
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => PhylogeneticAnalyzer.Bootstrap(set, 10, blockSize: 0));
+            Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.Bootstrap(set, 10, blockSize: 5));
+        });
+    }
+
+    #endregion
+
+    #region WP7: transfer bootstrap expectation (Lemoine et al. 2018)
+
+    private const PhylogeneticAnalyzer.BootstrapSupportType Tbe =
+        PhylogeneticAnalyzer.BootstrapSupportType.TransferBootstrapExpectation;
+
+    // Oracle: booster -a tbe (github.com/evolbioinfo/booster, built from source) on the same reference and
+    // replicate trees; booster prints 6 decimals. The C# code agreed on all 5497 branches of 300 random cases.
+    [Test]
+    public void TransferBootstrapSupport_MatchesBooster()
+    {
+        var reference = PhylogeneticAnalyzer.ParseNewick(
+            "(t3,((t10,t8),(t11,(t1,(t9,t5)))),((t6,(t7,t2)),t4));");
+        var replicates = new[]
+        {
+            "(((t2,t8),(t4,(t11,(t9,t5)))),t3,((t6,(t7,t1)),t10));",
+            "(t2,((t8,t9),(t11,(t1,(t4,t5)))),((t6,(t7,t3)),t10));",
+            "(((t6,(t7,t2)),t4),((t10,t8),(t11,(t1,(t9,t5)))),t3);",
+            "(((t11,t10),(t9,(t1,(t2,t6)))),((t7,(t8,t5)),t4),t3);",
+            "((t1,(t7,(t2,t9))),((t5,t4),((t8,t10),t11)),(t3,t6));",
+            "(((t6,t8),(t10,(t4,(t9,t5)))),((t3,(t7,t2)),t11),t1);",
+            "(t2,(t3,((t7,t9),((t6,t4),(t10,(t5,t8))))),(t11,t1));",
+            "(((t6,(t7,t2)),t4),t3,((t10,t8),(t11,(t1,(t9,t5)))));"
+        }.Select(PhylogeneticAnalyzer.ParseNewick);
+
+        var support = PhylogeneticAnalyzer.TransferBootstrapSupport(reference, replicates);
+
+        var booster = new Dictionary<string, double>
+        {
+            ["t10|t8"] = 0.375000,
+            ["t5|t9"] = 0.500000,
+            ["t1|t5|t9"] = 0.375000,
+            ["t1|t11|t5|t9"] = 0.458333,
+            ["t1|t10|t11|t5|t8|t9"] = 0.500000,
+            ["t2|t7"] = 0.375000,
+            ["t2|t6|t7"] = 0.375000,
+            ["t2|t4|t6|t7"] = 0.375000,
+        };
+        Assert.That(support.Keys, Is.EquivalentTo(booster.Keys));
+        foreach (var (key, value) in booster)
+            Assert.That(support[key], Is.EqualTo(value).Within(1e-6), key);
+    }
+
+    [Test]
+    public void TransferBootstrapSupport_IdenticalReplicates_IsOne_AndInvalidInputThrows()
+    {
+        var tree = PhylogeneticAnalyzer.ParseNewick("((A,B),(C,D),(E,F));");
+        var support = PhylogeneticAnalyzer.TransferBootstrapSupport(tree, new[] { tree, tree });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(support.Keys, Is.EquivalentTo(new[] { "A|B", "C|D", "E|F" }));
+            Assert.That(support.Values, Is.All.EqualTo(1.0));
+            Assert.Throws<ArgumentException>(() =>
+                PhylogeneticAnalyzer.TransferBootstrapSupport(tree, Array.Empty<PhylogeneticAnalyzer.PhyloNode>()));
+            Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.TransferBootstrapSupport(
+                tree, new[] { PhylogeneticAnalyzer.ParseNewick("((A,B),(C,D),(E,G));") }));
+            Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.TransferBootstrapSupport(
+                tree, new[] { PhylogeneticAnalyzer.ParseNewick("((A,B),(C,D),E);") }));
+            Assert.Throws<ArgumentNullException>(() => PhylogeneticAnalyzer.TransferBootstrapSupport(tree, null!));
+        });
+    }
+
+    // Same seed, same replicate trees: the transfer distance is 0 exactly when the branch is present and at
+    // most p - 1, so TBE >= FBP on every branch with p >= 2.
+    [TestCase(PhylogeneticAnalyzer.TreeMethod.NeighborJoining)]
+    [TestCase(PhylogeneticAnalyzer.TreeMethod.UPGMA)]
+    public void Bootstrap_TransferSupport_IsAtLeastFelsenstein(PhylogeneticAnalyzer.TreeMethod method)
+    {
+        var set = CodonSet(CodonSet4);
+        var fbp = PhylogeneticAnalyzer.Bootstrap(set, 500, PhylogeneticAnalyzer.DistanceMethod.PDistance, method);
+        var tbe = PhylogeneticAnalyzer.Bootstrap(
+            set, 500, PhylogeneticAnalyzer.DistanceMethod.PDistance, method, supportType: Tbe);
+
+        Assert.That(tbe, Is.Not.Empty);
+        foreach (var (key, value) in tbe)
+        {
+            // With 5 taxa every scored branch has p = 2, where the split is either found (distance 0) or at
+            // distance 1: TBE equals the split-based FBP of NJ. UPGMA's FBP counts rooted clades, which a
+            // replicate can miss although it has the split (drawn as the complementary clade), so only >=.
+            if (method == PhylogeneticAnalyzer.TreeMethod.NeighborJoining)
+                Assert.That(value, Is.EqualTo(fbp[key]).Within(1e-12), key);
+            else
+                Assert.That(value, Is.GreaterThanOrEqualTo(fbp[key]), key);
+        }
+        Assert.Throws<ArgumentOutOfRangeException>(() => PhylogeneticAnalyzer.Bootstrap(
+            set, 10, supportType: (PhylogeneticAnalyzer.BootstrapSupportType)9));
+    }
+
+    #endregion
 }
