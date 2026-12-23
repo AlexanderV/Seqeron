@@ -201,4 +201,4 @@ var regions = ProteinMotifFinder
 6. Pei J, Grishin NV. 2005. A new algorithm for detecting low-complexity regions in protein sequences. Bioinformatics 21(2):160–166. https://academic.oup.com/bioinformatics/article/21/2/160/187330
 7. Wootton JC, Federhen S. 1996. Analysis of compositionally biased regions in sequence databases. Methods in Enzymology 266:554–571. (Equation 3 as cited in `blast_seg.c`; paper not opened.)
 
-- Related algorithm: [Low_Complexity_Region_Detection.md](../ProteinPred/Low_Complexity_Region_Detection.md) (`DisorderPredictor.PredictLowComplexityRegions`, an approximation without the optimisation stage).
+- Related algorithm: [Low_Complexity_Region_Detection.md](../ProteinPred/Low_Complexity_Region_Detection.md) (`DisorderPredictor.PredictLowComplexityRegions`: the same SEG core with the settings of the `ncbi-seg` program, plus a composition type for each segment).
