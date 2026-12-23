@@ -7,7 +7,7 @@ namespace Seqeron.Genomics.Infrastructure;
 /// <remarks>
 /// Follows <c>read_data.cc</c> (match filter), <c>dagchainer.cc</c> and <c>permutation.cc</c> of github.com/wyp1125/MCScanX.
 /// Chains with equal score and equal end coordinates are taken in anchor order; MCScanX leaves that order to
-/// <c>std::sort</c>. The tandem check that MCScanX applies when a chromosome is compared with itself is not included.
+/// <c>std::sort</c>.
 /// </remarks>
 public static class CollinearityChainer
 {
@@ -49,7 +49,7 @@ public static class CollinearityChainer
     /// <param name="Anchors">Indices of the anchors in the input, by increasing rank on the first chromosome.</param>
     /// <param name="IsInverted">True when the ranks on the second chromosome decrease along the chain.</param>
     /// <param name="Score">MatchScore per anchor plus the gap penalties.</param>
-    /// <param name="EValue">Expected number of such blocks by chance.</param>
+    /// <param name="EValue">Expected number of such blocks by chance; at least 2 for a single anchor.</param>
     public sealed record Chain(IReadOnlyList<int> Anchors, bool IsInverted, long Score, double EValue);
 
     /// <summary>
@@ -59,14 +59,26 @@ public static class CollinearityChainer
     /// <remarks>
     /// An anchor belongs to at most one chain per orientation. As in MCScanX, the inverted search can use the anchors of the
     /// forward chains found in the last round, so an anchor between a forward and an inverted segment can end both.
+    /// A single anchor (possible with MatchSize 1) is reported once, as not inverted.
+    /// <para>For a chromosome compared with itself, every anchor joins two genes of the same ranking, with RankX &lt; RankY. A
+    /// chain in the same orientation whose two segments overlap is a tandem array, not a duplicated segment: it is dropped, and
+    /// its anchors are not used again. The segments of an inverted chain cannot overlap. (MCScanX applies the test to the
+    /// inverted search as well, but on mirrored ranks, and so loses blocks that do not overlap.)</para>
     /// </remarks>
+    /// <param name="anchors">Homologous gene pairs of one pair of chromosomes.</param>
+    /// <param name="options">Scores and cutoffs.</param>
+    /// <param name="isSelfComparison">True when both chromosomes are the same one.</param>
+    /// <exception cref="ArgumentException">An anchor of a self-comparison does not have RankX &lt; RankY.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="anchors"/> or <paramref name="options"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is out of range.</exception>
-    public static IReadOnlyList<Chain> FindChains(IReadOnlyList<Anchor> anchors, Options options)
+    public static IReadOnlyList<Chain> FindChains(
+        IReadOnlyList<Anchor> anchors, Options options, bool isSelfComparison = false)
     {
         ArgumentNullException.ThrowIfNull(anchors);
         ArgumentNullException.ThrowIfNull(options);
         Validate(options);
+        if (isSelfComparison && anchors.Any(a => a.RankX >= a.RankY))
+            throw new ArgumentException("In a self-comparison RankX must be less than RankY.", nameof(anchors));
 
         var chains = new List<Chain>();
         if (anchors.Count == 0)
@@ -75,8 +87,8 @@ public static class CollinearityChainer
         List<int> nodes = CollapseNearbyMatches(anchors, options.OverlapWindow);
         int maxRankY = nodes.Max(i => anchors[i].RankY);
 
-        List<int> remaining = new Pass(anchors, nodes, options, inverted: false, maxRankY).Run(chains);
-        new Pass(anchors, options.ReuseAnchors ? nodes : remaining, options, inverted: true, maxRankY).Run(chains);
+        List<int> remaining = new Pass(anchors, nodes, options, inverted: false, maxRankY).Run(chains, isSelfComparison);
+        new Pass(anchors, options.ReuseAnchors ? nodes : remaining, options, inverted: true, maxRankY).Run(chains, dropOverlapping: false);
         return chains;
     }
 
@@ -154,7 +166,7 @@ public static class CollinearityChainer
         }
 
         /// <summary>Adds the chains and returns the anchors that were available in the last round.</summary>
-        public List<int> Run(List<Chain> chains)
+        public List<int> Run(List<Chain> chains, bool dropOverlapping)
         {
             for (int j = 0; j < _nodes.Length; j++)
                 FindBestPredecessor(j);
@@ -163,7 +175,7 @@ public static class CollinearityChainer
             {
                 // Anchors still available when the round starts: also the background of the E-value.
                 int[] available = Enumerable.Range(0, _nodes.Length).Where(j => !_used[j]).ToArray();
-                if (ExtractRound(available, chains))
+                if (ExtractRound(available, chains, dropOverlapping))
                     return available.Select(j => _nodes[j]).ToList();
                 RepairBrokenPaths();
             }
@@ -205,7 +217,7 @@ public static class CollinearityChainer
 
         // Takes chains by decreasing score until one runs into an anchor used in this round. Returns false in that case:
         // the scores are then outdated and the search has to go on with the remaining anchors.
-        private bool ExtractRound(int[] available, List<Chain> chains)
+        private bool ExtractRound(int[] available, List<Chain> chains, bool dropOverlapping)
         {
             var ends = available.Where(IsReportable)
                 .OrderByDescending(j => _score[j])
@@ -227,6 +239,12 @@ public static class CollinearityChainer
                 path.Reverse();
                 foreach (int j in path)
                     _used[j] = true;
+
+                if (_inverted && path.Count == 1)
+                    continue; // one anchor has no orientation: the forward search has already taken it
+
+                if (dropOverlapping && _y[path[0]] <= _x[path[^1]])
+                    continue; // check_overlap
 
                 double eValue = CalculateEValue(path, available);
                 if (double.IsPositiveInfinity(_options.MaxEValue) || eValue < _options.MaxEValue)
@@ -259,7 +277,8 @@ public static class CollinearityChainer
         }
 
         // E = 2 · P(N, m) · Π (l1ᵢ·l2ᵢ)/(L1·L2): N matches in the region, m anchors, l distances between neighbouring
-        // anchors, L extents of the region.
+        // anchors, L extents of the region. A single anchor has no distances (empty product). MCScanX evaluates 0 · log 0
+        // there, and the NaN drops the chain whatever the cutoff.
         private double CalculateEValue(List<int> path, int[] available)
         {
             Anchor first = _anchors[_nodes[path[0]]];
@@ -275,17 +294,24 @@ public static class CollinearityChainer
                     matches++;
             }
 
-            double logDistances = 0;
-            for (int k = 1; k < path.Count; k++)
-            {
-                Anchor a = _anchors[_nodes[path[k - 1]]];
-                Anchor b = _anchors[_nodes[path[k]]];
-                logDistances += Math.Log(Math.Abs((double)b.StartX - a.StartX)) + Math.Log(Math.Abs((double)b.StartY - a.StartY));
-            }
+            double logRatios = LogDistanceRatios(a => a.StartX) + LogDistanceRatios(a => a.StartY);
 
             double logPermutations = StatisticsHelper.LogGamma(matches + 1.0) - StatisticsHelper.LogGamma(matches - path.Count + 1.0);
-            double logExtents = Math.Log((double)last.StartX - first.StartX) + Math.Log((double)highY - lowY);
-            return Math.Exp(Math.Log(2) + logPermutations + logDistances - (path.Count - 1) * logExtents);
+            return Math.Exp(Math.Log(2) + logPermutations + logRatios);
+
+            // Σ ln(lᵢ/L) on one chromosome. Anchors that all start at one position have no extent: every ratio counts as 1.
+            double LogDistanceRatios(Func<Anchor, int> start)
+            {
+                double extent = Math.Abs((double)start(last) - start(first));
+                double sum = 0;
+                for (int k = 1; k < path.Count && extent > 0; k++)
+                {
+                    double distance = Math.Abs((double)start(_anchors[_nodes[path[k]]]) - start(_anchors[_nodes[path[k - 1]]]));
+                    sum += Math.Log(distance) - Math.Log(extent);
+                }
+
+                return sum;
+            }
         }
     }
 }

@@ -15,18 +15,20 @@ Compute Percent Spliced In (PSI) for skipped-exon candidates.
 ## Description
 
 For each candidate exon, computes the Percent Spliced In value `PSI = inclusion / (inclusion + skipping)`
-(PMC3330053; SUPPA2) and emits a `SkippedExon` event with that inclusion level. Exons with zero total reads
+(PMC3330053; SUPPA2) and emits a `SkippedExon` event with that inclusion level. When an exon carries both
+effective lengths, the rMATS form `(I/lI) / (I/lI + S/lS)` is used; without them PSI is overestimated, because the
+inclusion form offers more read positions (two junctions against one). Exons with zero total reads
 are skipped (undefined PSI). Delta-PSI is 0 because this is a single-sample measurement.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L948](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L948)
+- Source: [TranscriptomeAnalyzer.cs#L959](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L959)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `exonData` | array | Yes | Per-exon `{ geneId, exonStart, exonEnd, inclusionReads, skippingReads }` |
+| `exonData` | array | Yes | Per-exon `{ geneId, exonStart, exonEnd, inclusionReads, skippingReads, inclusionEffectiveLength?, skippingEffectiveLength? }` |
 
 ## Output Schema
 
@@ -43,6 +45,7 @@ are skipped (undefined PSI). Delta-PSI is 0 because this is a single-sample meas
 | Code | Message |
 |------|---------|
 | 1001 | exonData cannot be null |
+| 1002 | A read count or length is negative or not finite |
 
 ## Examples
 

@@ -32,21 +32,15 @@ public class PerformPcaTests
     [Test]
     public void PerformPca_Binding_InvokesSuccessfully()
     {
-        // TranscriptomeAnalyzer.PerformPCA: selects top-variance genes, then approximates
-        // PC1 = sum of the first half of selected values, PC2 = sum of the second half.
-        // All 4 genes selected; A -> PC1 = 4+4 = 8, PC2 = 8; B -> 0, 0.
+        // Two samples lie at ±½ of their distance √(4·4²) = 8 on the only component.
         var result = AnnotationTools.PerformPca(Samples());
 
-        Assert.That(result.Points, Has.Count.EqualTo(2));
         Assert.Multiple(() =>
         {
-            var a = result.Points.Single(p => p.SampleId == "A");
-            Assert.That(a.Pc1, Is.EqualTo(8.0).Within(1e-9));
-            Assert.That(a.Pc2, Is.EqualTo(8.0).Within(1e-9));
-
-            var b = result.Points.Single(p => p.SampleId == "B");
-            Assert.That(b.Pc1, Is.EqualTo(0.0).Within(1e-9));
-            Assert.That(b.Pc2, Is.EqualTo(0.0).Within(1e-9));
+            Assert.That(result.Points.Select(p => p.SampleId), Is.EqualTo(new[] { "A", "B" }));
+            Assert.That(result.Points.Select(p => p.Pc1), Is.EqualTo(new[] { 4.0, -4.0 }).Within(1e-9));
+            Assert.That(result.Points.Select(p => p.Pc2), Is.EqualTo(new[] { 0.0, 0.0 }).Within(1e-9));
+            Assert.That(result.ExplainedVarianceRatio, Is.EqualTo(new[] { 1.0, 0.0 }).Within(1e-9));
         });
     }
 
