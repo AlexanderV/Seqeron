@@ -42,7 +42,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `parse_busco_length_cutoffs` | Parses a BUSCO odb10 `lengths_cutoff` file (text; sd 0 becomes 1). |
 | `agp_component_type_of` | AGP v2.1 component type of a gap length (`U` for exactly 100, else `N`). |
 | `analyze_reference_alignments` | QUAST reference analysis of caller-supplied alignments (misassemblies, NA50/NGA50, genome fraction, duplication ratio). |
-| `find_heterochromatin_regions` | Identify heterochromatin regions by k-mer repeat content; |
+| `find_heterochromatin_regions` | Constitutive-heterochromatin DNA by repeat family (alpha, beta, gamma satellite, human satellites 1-3, telomere). |
 | `find_repetitive_regions` | Identify repetitive regions across assembled sequences using k-mer copy-number frequency. |
 | `find_suspicious_regions` | Sequence-only screen: N-rich windows, GC-outlier windows and SDUST low-complexity intervals (measured values, no composite score). |
 | `find_syntenic_blocks_assemblies` | Find syntenic blocks between two assemblies as nucmer does (MUM anchors clustered by mgaps, defaults -c 65 -l 20); |
@@ -54,7 +54,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `local_quality` | Compute per-window local quality metrics (GC content, N count, linguistic complexity). |
 | `nx_curve` | Compute Nx/Lx for multiple thresholds (default 10..90 step 10). |
 | `nx_statistics` | Compute Nx and Lx for a single threshold given pre-sorted (descending) sequence lengths and total length. |
-| `predict_g_bands` | Predict cytogenetic G-band pattern from sequence GC content (gpos100/gpos50/gneg, simplified). |
+| `predict_g_bands` | G-band pattern from local versus regional GC content (Niimura & Gojobori 2002). |
 | `repeat_content` | Compute total repeat length, repeat percentage and per-class lengths from repeat annotations. |
 | `filter_by_length` | Keep sequences with minLength <= length <= maxLength (inclusive, QUAST --min-contig / seqkit seq -m/-M), input order. |
 | `find_marker_hits` | Both-strand local alignments of one nucleotide marker gene to an assembly (BLAST scoring, identity, coverage, bit score, E-value). |

@@ -92,34 +92,6 @@ public class ChromosomeAnalyzerMutationTests
         ChromosomeAnalyzer.ClassifyChromosomeByArmRatio(armRatio).Should().Be("Telocentric");
     }
 
-    // ── G-band stain thresholds, gene-density, coordinates, naming, arm switch ────────
-
-    [Test]
-    public void PredictGBands_StainGeneDensityCoordinatesAndArmSwitch_AreExact()
-    {
-        // 3 bands of 10 bp: GC 0% (dark), 40% (medium), 100% (light).
-        string seq = "AAAAAAAAAA" + "GCGCAAAAAA" + "GCGCGCGCGC"; // 30 bp
-        var bands = ChromosomeAnalyzer.PredictGBands("chr1", seq, bandSize: 10).ToList();
-
-        bands.Should().HaveCount(3);
-
-        bands[0].Stain.Should().Be("gpos100");       // GC 0 < 0.37 → dark
-        bands[0].GcContent.Should().BeApproximately(0.0, 1e-9);
-        bands[0].GeneDensity.Should().BeApproximately(0.0, 1e-9); // gc × 2
-        bands[0].Start.Should().Be(0);
-        bands[0].End.Should().Be(9);
-        bands[0].Name.Should().Be("chr1p1");
-
-        bands[1].Stain.Should().Be("gpos50");        // 0.37 ≤ 0.40 < 0.45 → medium
-        bands[1].GcContent.Should().BeApproximately(0.4, 1e-9);
-        bands[1].GeneDensity.Should().BeApproximately(0.8, 1e-9);
-        bands[1].Name.Should().Be("chr1p2");
-
-        bands[2].Stain.Should().Be("gneg");          // 1.0 ≥ 0.45 → light
-        bands[2].GeneDensity.Should().BeApproximately(2.0, 1e-9);
-        bands[2].Name.Should().Be("chr1q1");         // arm switched to q at midpoint
-    }
-
     // ── Telomere measurement (TTAGGG / CCCTAA repeats) ────────────────────────────────
 
     [Test]
@@ -167,28 +139,6 @@ public class ChromosomeAnalyzerMutationTests
         ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength(10000).Should().BeApproximately(100.0, 1e-9);
         // One bp per division, one bp lost.
         ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength(14999, lossPerDivision: 1).Should().Be(1);
-    }
-
-    // ── Heterochromatin: repeat-content threshold + region accumulation ───────────────
-
-    [Test]
-    public void FindHeterochromatinRegions_FullyRepetitive_YieldsOneSpanningRegion()
-    {
-        string seq = string.Concat(Enumerable.Repeat("ACGT", 45)); // 180 bp tandem
-        var regions = ChromosomeAnalyzer.FindHeterochromatinRegions(seq, windowSize: 60).ToList();
-
-        regions.Should().ContainSingle();
-        regions[0].Start.Should().Be(0);
-        regions[0].End.Should().Be(seq.Length - 1);
-        regions[0].Type.Should().Be("Constitutive");
-    }
-
-    [Test]
-    public void FindHeterochromatinRegions_NoRepeats_YieldsNothing()
-    {
-        // 'N' k-mers are excluded → repeat content 0 → below threshold everywhere.
-        var regions = ChromosomeAnalyzer.FindHeterochromatinRegions(new string('N', 180), windowSize: 60).ToList();
-        regions.Should().BeEmpty();
     }
 
     // ── Synteny blocks: collinear runs, strand, gene count, coordinates ───────────────
@@ -384,43 +334,6 @@ public class ChromosomeAnalyzerMutationTests
         blocks.Should().OnlyContain(b => b.GeneCount == 3);
     }
 
-    // ── Heterochromatin DetermineHeterochromatinType: position-based classification ───
-
-    [Test]
-    public void FindHeterochromatinRegions_RegionNearStart_IsTelomeric()
-    {
-        // Repetitive block at the very start, then a long N tail → region midpoint position < 0.05.
-        string seq = string.Concat(Enumerable.Repeat("ACGT", 15)) + new string('N', 3000); // 3060 bp
-        var regions = ChromosomeAnalyzer.FindHeterochromatinRegions(seq, windowSize: 60).ToList();
-
-        regions.Should().NotBeEmpty();
-        regions[0].Start.Should().Be(0);
-        regions[0].End.Should().Be(29, "region closes at the first low-repeat window i=30 → end i−1");
-        regions[0].Type.Should().Be("Telomeric");
-    }
-
-    [Test]
-    public void FindHeterochromatinRegions_RegionNearMiddle_IsCentromeric()
-    {
-        // Repetitive block centered in the sequence → region midpoint position in (0.45, 0.55).
-        string seq = new string('N', 1500) + string.Concat(Enumerable.Repeat("ACGT", 15)) + new string('N', 1500);
-        var regions = ChromosomeAnalyzer.FindHeterochromatinRegions(seq, windowSize: 60).ToList();
-
-        regions.Should().ContainSingle();
-        regions[0].Type.Should().Be("Centromeric");
-    }
-
-    [Test]
-    public void FindHeterochromatinRegions_RegionOffCentre_IsConstitutive()
-    {
-        // Repetitive block at ~20% position → neither telomeric (<0.05/>0.95) nor centromeric (0.45-0.55).
-        string seq = new string('N', 600) + string.Concat(Enumerable.Repeat("ACGT", 15)) + new string('N', 2400);
-        var regions = ChromosomeAnalyzer.FindHeterochromatinRegions(seq, windowSize: 60).ToList();
-
-        regions.Should().NotBeEmpty();
-        regions[0].Type.Should().Be("Constitutive");
-    }
-
     // ── AnalyzeCentromere: arrays between runs of N, which end an array exactly ──
 
     private static string BetweenGaps(string array, int left, int right) =>
@@ -465,34 +378,6 @@ public class ChromosomeAnalyzerMutationTests
         ChromosomeAnalyzer.FindCentromereCandidates("chr1", SyntheticSatellite.Array(1200, 150),
                 new() { MinPeriod = minPeriod, MaxPeriod = maxPeriod, MinRegionLength = 500 })
             .Should().HaveCount(expectedRegions);
-    }
-
-    // ── G-band stain thresholds at exact GC boundaries (37% dark/medium, 45% medium/light) ──
-
-    [Test]
-    public void PredictGBands_ExactThresholdGc_UsesStrictLessThan()
-    {
-        // 100-bp bands with EXACTLY 37% and 45% GC (achievable only at 100-bp granularity).
-        string gc37 = new string('G', 37) + new string('A', 63); // GC = 0.37
-        string gc45 = new string('G', 45) + new string('A', 55); // GC = 0.45
-        string seq = gc37 + gc45;
-
-        var bands = ChromosomeAnalyzer.PredictGBands("chr1", seq, bandSize: 100).ToList();
-
-        // gcContent 0.37 is NOT < 0.37 → medium (gpos50), not dark.
-        bands[0].Stain.Should().Be("gpos50");
-        // gcContent 0.45 is NOT < 0.45 → light (gneg), not medium.
-        bands[1].Stain.Should().Be("gneg");
-    }
-
-    [Test]
-    public void PredictGBands_AllN_UsesDefaultHalfGc()
-    {
-        // No valid bases → total == 0 → default GC 0.5 → light band (gneg), not GC 0 (dark).
-        var bands = ChromosomeAnalyzer.PredictGBands("chr1", new string('N', 50), bandSize: 100).ToList();
-        bands.Should().ContainSingle();
-        bands[0].Stain.Should().Be("gneg");
-        bands[0].GcContent.Should().BeApproximately(0.5, 1e-9);
     }
 
     // ── Rearrangement negative cases: pin the deletion/duplication GUARDS ─────────────
