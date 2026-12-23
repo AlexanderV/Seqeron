@@ -739,13 +739,38 @@ public record PrositeDatabaseHitItem(
     double Score,
     double EValue);
 
-/// <summary>Result of <c>scan_prosite_database</c>: hits in file order of the entries, and what was scanned.</summary>
+/// <summary>
+/// A profile hit of <c>scan_prosite_database</c>; <c>Start</c> and <c>End</c> are 0-based inclusive, profile positions 1-based.
+/// </summary>
+public record PrositeProfileHitItem(
+    int Start,
+    int End,
+    string Sequence,
+    string Accession,
+    string Id,
+    string Description,
+    string Documentation,
+    bool SkipFlag,
+    int RawScore,
+    double? NormalizedScore,
+    int Level,
+    string LevelTag,
+    int ProfileStart,
+    int ProfileEnd,
+    string Alignment);
+
+/// <summary>
+/// Result of <c>scan_prosite_database</c>: hits in file order of the entries, and what was scanned. <c>ProfilesNotScanned</c>
+/// counts the profiles left out by <c>scanProfiles=false</c> or <c>skipFrequent</c>.
+/// </summary>
 public record ScanPrositeDatabaseResult(
     int EntriesRead,
     int PatternsScanned,
     int FrequentPatternsSkipped,
     int ProfilesNotScanned,
-    PrositeDatabaseHitItem[] Hits);
+    PrositeDatabaseHitItem[] Hits,
+    int ProfilesScanned,
+    PrositeProfileHitItem[] ProfileHits);
 
 /// <summary>Result of <c>prosite_to_regex</c>.</summary>
 public record PrositeRegexResult(string Regex);

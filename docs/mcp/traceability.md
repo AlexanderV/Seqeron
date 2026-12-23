@@ -378,7 +378,7 @@
 | coiled_coil_profile | Analysis | ProteinMotifFinder.PredictCoiledCoilProfile | ProteinMotifFinder.CoiledCoils.cs#L227 | 4/4 | ✓ | ✓ | Ready |
 | find_protein_domains_hmm | Analysis | ProteinMotifFinder.FindDomainHitsByHmm | ProteinMotifFinder.cs#L1549 | 3/3 | ✓ | ✓ | Ready |
 | hmmsearch | Analysis | Plan7ProfileHmm.HmmSearch | Plan7ProfileHmm.HmmSearch.cs#L65 | 8/8 | ✓ | ✓ | Ready |
-| scan_prosite_database | Analysis | ProteinMotifFinder.FindPrositeEntryMatches | ProteinMotifFinder.PrositeDatabase.cs#L162 | 5/5 | ✓ | ✓ | Ready |
+| scan_prosite_database | Analysis | ProteinMotifFinder.FindPrositeEntryMatches | ProteinMotifFinder.PrositeDatabase.cs#L178 | 5/5 | ✓ | ✓ | Ready |
 | abyss_contiguity_stats | Alignment | SequenceAssembler.CalculateAbyssContiguity | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFac.cs#L44 | 0/0 | – | – | Build-Ready |
 | abyss_distance_est | Alignment | SequenceAssembler.EstimateAbyssDistances | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L92 | 0/0 | – | – | Build-Ready |
 | alignment_statistics | Alignment | SequenceAligner.CalculateStatistics | Alignment/SequenceAligner.cs#L543 | 0/0 | – | – | Build-Ready |

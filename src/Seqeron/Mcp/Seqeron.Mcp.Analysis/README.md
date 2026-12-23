@@ -149,7 +149,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `rna_to_dot_bracket` | Render a base-pair set as dot-bracket(-letter) notation. |
 | `rna_window_mfe` | Minimum free energy of every window of an RNA sequence in one pass. |
 | `rna_windowed_accessibility` | RNAplfold local partition function: window-averaged probability that a u-nucleotide region ending at each position is unpaired, plus window-averaged base-pair probabilities. |
-| `scan_prosite_database` | Scan a protein against the patterns of a prosite.dat file you supply (ps_scan -r -d, with -s and -p). |
+| `scan_prosite_database` | Scan a protein against the patterns and profiles of a prosite.dat file you supply (ps_scan -d, with -s, -p and -l). |
 | `scan_with_alphabet_pwm` | Build a PWM over an arbitrary alphabet from aligned instances (as create_alphabet_pwm) and score every window of a sequence (Biopython pssm.calculate rule)… |
 | `scan_with_pwm` | Scan a DNA sequence with a 4×L Position Weight Matrix; |
 | `scan_with_pwm_both_strands` | Scan both strands of a DNA sequence with a 4×L PWM (rows A,C,G,T), as Biopython pssm.search(both=True): minus strand scored with the revers… |

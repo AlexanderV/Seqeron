@@ -52,6 +52,9 @@
 | `ReadPrositeEntries(reader)` | ProteinMotifFinder | **Canonical** | Entries of a `prosite.dat` text |
 | `SelectPrositePatterns(entries, options)` | ProteinMotifFinder | **Canonical** | Entry selection (`-s`, `-p`) |
 | `FindPrositeEntryMatches(sequence, entries, options)` | ProteinMotifFinder | **Canonical** | Scan against the entries (`ps_scan -r -d`) |
+| `PrositeProfile.Parse(matrix)` | PrositeProfile | **Canonical** | Generalized profile from its `MA` lines |
+| `FindMatches(sequence, options)`, `FindBestMatch(...)` | PrositeProfile | **Canonical** | Profile alignment (`pfscan`) |
+| `LoadPrositeProfiles(...)`, `FindPrositeProfileMatches(...)` | ProteinMotifFinder | **Canonical** | Scan against the profile entries (`ps_scan -m -d`) |
 
 ---
 
@@ -142,12 +145,31 @@ attribution and four synthetic ones); oracle `tools/review/oracles/B14/prosite_d
 |----|------|----------|
 | D1 | `ReadPrositeEntries_Excerpt_ReturnsEntriesInFileOrder` | all fields of the 8 entries; header block skipped; multi-line `DE` / `PA` joined |
 | D2 | `ReadPrositeEntries_WindowsLineEndings_GiveTheSameEntries`, `_NoEntries_ReturnsNothing`, `_OtherEntryType_IsKeptButNotScanned` | as named |
-| D3 | `ReadPrositeEntries_Malformed_Throws` (6 cases) | `FormatException`: truncated, no `AC` / `ID` / `PA`, no entry type |
+| D3 | `ReadPrositeEntries_Malformed_Throws` (7 cases) | `FormatException`: truncated, no `AC` / `ID` / `PA` / `MA`, no entry type |
 | D4 | `FindPrositeEntryMatches_EqualsPsScan` (12 option sets × 7 sequences) | hit list of `ps_scan.pl` in its order |
 | D5 | `FindPrositeEntryMatches_Hit_CarriesEntryIdentityAndPatternStatistics` | name = ID, pattern = accession, score and E-value of the pattern |
 | D6 | `FindPrositeEntryMatches_UnknownAccession_ThrowsAtCallTime`, `_ProfileAccession_Throws` | `ArgumentException` (ps_scan stops with an error) |
 | D7 | `FindPrositeEntryMatches_NoSequence_ReturnsNothing`, `_MalformedPattern_NamesTheEntry` | empty; `FormatException` with the accession |
 | D8 | `SelectPrositePatterns_LeavesOutProfilesAndFlaggedEntries` | 7 patterns; 4 with `-s` |
+| D9 | `ReadPrositeEntries_ProfileLines_AreKept` | `MA` and `PP` lines without line codes |
+
+### 4.6 Generalized profiles (2026-12 review)
+
+References, run as programs: `pfscan` 2.3 (pftools 3.2.12) and `ps_scan.pl` 1.91; oracles
+`tools/review/oracles/B14/prosite_profile_pfscan_oracle.py` and `prosite_profile_ps_scan_oracle.py`. Data in `TestData/Prosite/`:
+the two example profiles of the freely copyable syntax document, and 17 synthetic profiles with 61 sequences written by
+`prosite_profile_test_data.py`. No PROSITE profile is stored.
+
+| ID | Test | Expected |
+|----|------|----------|
+| G1 | `FindMatches_EqualsPfscan` (4 option sets × 2 profile sets) | matches of `pfscan`: raw and normalized score, level, sequence and profile positions, alignment |
+| G2 | `FindBestMatch_EqualsPfscanA` | best alignment of every pair for which `pfscan -a` gives one (1038) |
+| G3 | `FindBestMatch_PromoterLinker_ScoresAsTabulated` (15–21 bp) | linker scores 1, 6, 14, 6, 1, 1, 1 of Section 4.1 of the syntax document |
+| G4 | `FindBestMatch_SeveralNormalizations_PriorityDecides`, `FindMatches_ScoreAtCutOff_FollowsSinglePrecisionOfPfscan`, `_MissingLevel_UsesTheNearest`, `_RawCutOff_ReplacesTheLevel` | cut-off and normalization rules of `pfscan` |
+| G5 | `FindMatches_NoSequence_ReturnsNothing`, `FindBestMatch_NoPossibleAlignment_IsNull`, `FindMatches_MatchWithoutProtectedResidue_Terminates`, `FindMatches_CircularProfile_JoinsTandemRepeats` | as named |
+| G6 | `Parse_SyntaxExamples_ReadsHeader`, `Parse_Malformed_Throws`, `Parse_Null_Throws`, `Parse_AdjacentInsertBlocks_ImplyDefaultMatchPosition` | fields of the document; `FormatException` naming the fault |
+| G7 | `FindPrositeProfileMatches_EqualsPsScan` (levels 0 / −1, with and without `--nopp`) | hits, levels and level tags of `ps_scan.pl` |
+| G8 | `FindPrositeProfileMatches_FromEntries_AppliesSelection`, `LoadPrositeProfiles_MalformedProfile_NamesTheEntry` | selection by accession and skip flag; the accession in the message |
 
 ---
 
@@ -201,7 +223,8 @@ The former `*`-rejection tests were replaced by P1/P2 (ps_scan supports `*`); `?
 | File | Role | Test Count |
 |------|------|------------|
 | `ProteinMotifFinder_PrositePattern_Tests.cs` | Canonical PROSITE tests | 35 |
-| `ProteinMotifFinder_PrositeDatabase_Tests.cs` | PROSITE data file (§4.5) | 102 |
+| `ProteinMotifFinder_PrositeDatabase_Tests.cs` | PROSITE data file (§4.5) | 104 |
+| `ProteinMotifFinder_PrositeProfile_Tests.cs` | Generalized profiles (§4.6) | 67 |
 
 ---
 

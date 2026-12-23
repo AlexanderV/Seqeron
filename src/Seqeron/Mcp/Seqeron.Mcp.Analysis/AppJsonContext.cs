@@ -152,6 +152,8 @@ namespace Seqeron.Mcp.Analysis;
 [JsonSerializable(typeof(FindProteinMotifsResult))]
 [JsonSerializable(typeof(PrositeDatabaseHitItem))]
 [JsonSerializable(typeof(PrositeDatabaseHitItem[]))]
+[JsonSerializable(typeof(PrositeProfileHitItem))]
+[JsonSerializable(typeof(PrositeProfileHitItem[]))]
 [JsonSerializable(typeof(ScanPrositeDatabaseResult))]
 [JsonSerializable(typeof(PrositeRegexResult))]
 [JsonSerializable(typeof(PrositeExpectedMatchesResult))]

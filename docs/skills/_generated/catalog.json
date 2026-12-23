@@ -1537,7 +1537,7 @@
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindPrositeEntryMatches",
     "docPath": "docs/mcp/tools/analysis/scan_prosite_database.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeDatabase.cs#L162"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeDatabase.cs#L178"
   },
   {
     "tool": "scan_with_alphabet_pwm",

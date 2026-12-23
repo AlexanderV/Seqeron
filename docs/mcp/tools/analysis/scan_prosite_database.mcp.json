@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "toolName": "scan_prosite_database",
   "serverName": "Analysis",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.FindPrositeEntryMatches",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeDatabase.cs#L162",
-  "description": "Scan a protein sequence against the patterns of a prosite.dat file on the server's disk, as ps_scan.pl -r -d does. The file is not bundled (PROSITE is CC BY-NC-ND 4.0). skipFrequent=true leaves out motifs that match almost any protein. Profile entries are not scanned; profilesNotScanned counts them. Positions are 0-based inclusive.",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeDatabase.cs#L178",
+  "description": "Scan a protein sequence against the patterns and generalized profiles of a prosite.dat file on the server's disk, as ps_scan.pl -d does. The file is not bundled (PROSITE is CC BY-NC-ND 4.0). skipFrequent=true leaves out motifs that match almost any protein. Pattern hits are in hits, profile (domain) hits with raw and normalized score, level and alignment in profileHits. Positions are 0-based inclusive.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -30,7 +30,7 @@
         "items": {
           "type": "string"
         },
-        "description": "ps_scan -p: scan only these PROSITE accessions. Default: all patterns."
+        "description": "ps_scan -p: scan only these PROSITE accessions, patterns or profiles. Default: all entries."
       },
       "nonGreedy": {
         "type": "boolean",
@@ -50,6 +50,21 @@
       "maxUnknownResidues": {
         "type": "integer",
         "description": "ps_scan -x: how many X of the sequence may lie on positions that accept specific residues; negative = no limit. Default: option not given (a hit that runs over such an X is dropped; with 0 the shorter hit without X is found)."
+      },
+      "scanProfiles": {
+        "type": "boolean",
+        "description": "Scan the profile entries too (default true; false = ps_scan -r).",
+        "default": true
+      },
+      "profileLevel": {
+        "type": "integer",
+        "description": "ps_scan -l: lowest cut-off level of the profile hits. 0 = the hits PROSITE counts (default), -1 = also weak ones.",
+        "default": 0
+      },
+      "postProcessProfiles": {
+        "type": "boolean",
+        "description": "Adjust the levels of profile hits by the repeat and competition rules of PROSITE (default true; false = ps_scan --nopp).",
+        "default": true
       }
     },
     "required": [
@@ -74,7 +89,7 @@
       },
       "profilesNotScanned": {
         "type": "integer",
-        "description": "Profile entries in the file (0 when accessions is given)"
+        "description": "Profile entries left out by scanProfiles=false or skipFrequent"
       },
       "hits": {
         "type": "array",
@@ -125,6 +140,83 @@
             "eValue"
           ]
         }
+      },
+      "profilesScanned": {
+        "type": "integer",
+        "description": "Profile entries scanned"
+      },
+      "profileHits": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "accession": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "documentation": {
+              "type": "string"
+            },
+            "skipFlag": {
+              "type": "boolean"
+            },
+            "rawScore": {
+              "type": "integer"
+            },
+            "normalizedScore": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "level": {
+              "type": "integer"
+            },
+            "levelTag": {
+              "type": "string"
+            },
+            "profileStart": {
+              "type": "integer"
+            },
+            "profileEnd": {
+              "type": "integer"
+            },
+            "alignment": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "start",
+            "end",
+            "sequence",
+            "accession",
+            "id",
+            "description",
+            "documentation",
+            "skipFlag",
+            "rawScore",
+            "normalizedScore",
+            "level",
+            "levelTag",
+            "profileStart",
+            "profileEnd",
+            "alignment"
+          ]
+        }
       }
     },
     "required": [
@@ -132,7 +224,9 @@
       "patternsScanned",
       "frequentPatternsSkipped",
       "profilesNotScanned",
-      "hits"
+      "hits",
+      "profilesScanned",
+      "profileHits"
     ]
   },
   "errors": [
@@ -154,11 +248,11 @@
     },
     {
       "code": 1005,
-      "message": "PROSITE entries not found, or a requested entry is not a pattern"
+      "message": "PROSITE entries not found, or profiles requested with scanProfiles=false"
     },
     {
       "code": 1006,
-      "message": "Malformed entry, truncated file or invalid pattern syntax"
+      "message": "Malformed entry, truncated file, or invalid pattern or profile syntax"
     }
   ],
   "examples": [
@@ -203,6 +297,36 @@
             "start": 13,
             "end": 15,
             "accession": "PS00016"
+          }
+        ]
+      }
+    },
+    {
+      "name": "A domain profile",
+      "input": {
+        "proteinSequence": "GGVTTFVALYDYESRTETDLSFKKGERLQIVNNTEGDWWLAHSLSTGQTGYIPSNYVAPSD",
+        "databasePath": "/data/prosite.dat",
+        "accessions": [
+          "PS50002"
+        ]
+      },
+      "output": {
+        "patternsScanned": 0,
+        "profilesScanned": 1,
+        "hits": [],
+        "profileHits": [
+          {
+            "start": 0,
+            "end": 60,
+            "accession": "PS50002",
+            "id": "SH3",
+            "rawScore": 2962,
+            "normalizedScore": 29.772,
+            "level": 0,
+            "levelTag": "",
+            "profileStart": 1,
+            "profileEnd": 60,
+            "alignment": "GGVTTFVALYDYESRTETDLSFKKGERLQIVNNTEGDWWLAHSLsTGQTGYIPSNYVAPSD-"
           }
         ]
       }

@@ -5,12 +5,12 @@
 | Algorithm Group | ProteinMotif |
 | Test Unit ID | PROTMOTIF-PROSITE-001 |
 | Related Projects | Seqeron.Genomics |
-| Implementation Status | Complete (pattern syntax + ps_scan matching semantics) |
+| Implementation Status | Complete (pattern syntax, ps_scan matching semantics, generalized profiles) |
 | Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-PROSITE pattern matching in this repository converts PROSITE pattern syntax into .NET regular expressions and then searches protein sequences with the converted regex. The focus is the formal PROSITE pattern language itself, including anchors, exclusions, repetitions, and the rare `[G>]` C-terminal bracket form documented by PROSITE. Matching is deterministic and case-insensitive and reproduces the PROSITE reference scanner `ps_scan.pl` (ScanProsite): the tokenizing grammar of `prositeToRegexp` (including the extended-syntax Kleene star `*` and IUBMB `B`/`Z` ambiguity handling) and the default greedy / overlap / no-include scan of `scanPattern`. A caller-supplied `prosite.dat` can be scanned as a whole (§4.4). PROSITE profiles are outside this document.
+PROSITE pattern matching in this repository converts PROSITE pattern syntax into .NET regular expressions and then searches protein sequences with the converted regex. The focus is the formal PROSITE pattern language itself, including anchors, exclusions, repetitions, and the rare `[G>]` C-terminal bracket form documented by PROSITE. Matching is deterministic and case-insensitive and reproduces the PROSITE reference scanner `ps_scan.pl` (ScanProsite): the tokenizing grammar of `prositeToRegexp` (including the extended-syntax Kleene star `*` and IUBMB `B`/`Z` ambiguity handling) and the default greedy / overlap / no-include scan of `scanPattern`. A caller-supplied `prosite.dat` can be scanned as a whole (§4.4). The profile entries (`MATRIX`) of that file are searched with the generalized-profile alignment of `pfscan` (§4.5).
 
 ## 2. Scientific / Formal Basis
 
@@ -107,12 +107,14 @@ scans the protein with each pattern entry in file order, as `ps_scan.pl -r -d pr
 | `CC   /SKIP-FLAG=TRUE;` | `SkipFlag` | frequent, unspecific motif |
 | `CC   /TAXO-RANGE=…;` | `TaxonomicRange` | information only: ps_scan does not filter by it, and release 2026_04 has no such line |
 | `DO   PDOCnnnnn;` | `Documentation` | |
+| `MA` | `Matrix` | profile text (§4.5) |
+| `PP` | `PostProcessing` | rules between profile hits (§4.5) |
 | `//` | end of entry | |
 
 | Option | ps_scan | Default |
 |--------|---------|---------|
 | `SkipFrequentMotifs` | `-s`; also removes a flagged entry that is named in `Accessions` | off |
-| `Accessions` | `-p PSnnnnn`; unknown accessions and profile accessions are errors | all patterns |
+| `Accessions` | `-p PSnnnnn`; unknown accessions and accessions of the other entry type are errors | all entries of the type |
 | `NonGreedy`, `NoOverlaps`, `AllowIncludes` | `-g`, `-v`, `-i` | off |
 | `MaxUnknownResidues` | `-x`; `null` = option not given | `null` |
 
@@ -120,6 +122,41 @@ scans the protein with each pattern entry in file order, as `ps_scan.pl -r -d pr
 that used one; with `-x 0` it does not add it. `A-C(1,3)` on `ACX` gives no hit without `-x` and `AC` with `-x 0`.
 
 The PROSITE data file is not part of this repository (CC BY-NC-ND 4.0); it is at https://ftp.expasy.org/databases/prosite/prosite.dat.
+
+### 4.5 Generalized profiles
+
+`PrositeProfile.Parse(matrix)` reads the `MA` lines (Bucher's syntax, version 1.3 [8]). `FindMatches` and `FindBestMatch` align the
+profile to a sequence as `pfscan` does; `FindPrositeProfileMatches(protein, entries, options)` scans all profile entries of a data
+file and then applies the level rules of `ps_scan.pl`.
+
+**Model.** A profile of length *L* has match positions 1…*L* (score per residue, score `D` of a deletion) and insert positions
+0…*L* between them (score per inserted residue, the 16 transitions between the states B, M, I, D, E, and the initiation and
+termination scores `B0/B1`, `E0/E1` for alignments that start or end at a sequence end or inside). The score of an alignment is
+the sum along its path.
+
+**Search.**
+
+1. The best alignment is found by dynamic programming in O(*n*·*L*). It must touch the protected area N1–N2 of the profile.
+2. Residues aligned to the protected area are barred from further matches (`DISJOINT: DEFINITION=PROTECT`); this repeats until no
+   alignment reaches the cut-off. `UNIQUE` allows one match only.
+3. A `TOPOLOGY=CIRCULAR` profile continues from position *L* to position 1, so tandem repeats form one match.
+
+**Scores.**
+
+| Item | Rule |
+|------|------|
+| Raw score | integer sum along the alignment |
+| Normalized score | `LINEAR`: R1 + R2·raw; `GLE_ZSCORE`: (raw / (R1·(1 − e^(R2·n − R3))) − R4) / R5, *n* = sequence length [8]; single precision as in pfscan |
+| Normalization used | lowest `PRIORITY` among the modes named in the level 0 cut-off |
+| Selection | raw ≥ the smallest raw score that reaches N_SCORE, ⌈(N_SCORE − R1)/R2⌉ for `LINEAR`; raw ≥ `SCORE` when there is no normalization or `UseRawScores` is set |
+| Level | highest cut-off level whose score is reached; 0 = PROSITE counts the hit, −1 = weak |
+
+The normalized score of a PROSITE profile is a per-residue log expectation value: −log10 of the number of random matches expected
+per residue [9].
+
+**Level rules of ps_scan** (`PostProcess`, default on; off = `--nopp`): a repeat profile (level text `R`, `R?` or `RR`) raises its
+weak hits when a strong one, or a sufficient sum of weak ones, is present; `PP` lines raise (`PROMOTED_BY`) or lower
+(`DEMOTED_BY`, `COMPETES_HIT_WITH`, `COMPETES_SEQ_WITH`) hits when another profile matches. `LevelTag` names the rule.
 
 ## 5. Implementation Notes
 
@@ -131,6 +168,7 @@ The PROSITE data file is not part of this repository (CC BY-NC-ND 4.0); it is at
 - `ProteinMotifFinder.ConvertPrositeToRegex(string, bool matchAmbiguityCodes)`: same grammar; `true` adds the ps_scan B/Z ambiguity alternatives.
 - `ProteinMotifFinder.FindMotifByProsite(string, string, string)`: converts in ambiguity mode and scans with the ps_scan defaults; the overload with `PrositeScanOptions` sets `-g`, `-v`, `-i`, `-x`.
 - `ProteinMotifFinder.ReadPrositeEntries(TextReader)`, `.SelectPrositePatterns(...)`, `.FindPrositeEntryMatches(...)`: PROSITE data file (§4.4).
+- `PrositeProfile.Parse(string)`, `.FindMatches(...)`, `.FindBestMatch(...)`; `ProteinMotifFinder.LoadPrositeProfiles(...)`, `.FindPrositeProfileMatches(...)`: generalized profiles (§4.5).
 - `ProteinMotifFinder.FindMotifByPattern(string, string, string, string)`: supplies the overlap-aware regex matcher used by the end-to-end PROSITE helper.
 
 ### 5.2 Current Behavior
@@ -156,16 +194,22 @@ Repository-specific behavior confirmed by source and tests:
 
 **Intentionally simplified:**
 
-- Only pattern entries are scanned; **consequence:** the profile (`MATRIX`) entries, 1452 of 2763 in release 2026_04, give no hits (ps_scan `-r`).
 - `ReadPrositeEntries` throws `FormatException` for an entry without `ID`, `AC` or `PA` line and for a truncated file; ps_scan drops such entries silently.
 - `Score` and `EValue` are not `ps_scan` output (it prints none for pattern hits); see Pattern_Matching_Methods.md §2.2.
 - Conversion targets .NET regex constructs directly; matching was cross-checked hit-for-hit against ps_scan.pl (28 patterns incl. PS00001/4/5/6/7/8/9/16/17/18/28/29/267/539, `*`, B/Z/X, × 70 sequences with B/Z/X: 3388/3388 identical hits).
 - ps_scan's `-g`, `-v`, `-i` and `-x` are options (`PrositeScanOptions`); 61 440 / 61 440 option/sequence/pattern combinations identical to `ps_scan.pl` 1.91.
 - Data file scan: `prosite.dat` 2026_04 (1311 patterns) on 1206 human sequences (half with B/Z/X substitutions) gives the 49 956 hits of `ps_scan.pl -r -d`, in the same order; also identical with `-s`, `-g`, `-v`, `-i`, `-x 0`, `-x 2`, `-x -1` and `-p` (10 runs).
 
+- Profiles, all 1452 of `prosite.dat` 2026_04 on the same 1206 sequences at level −1: the 9287 matches of `pfsearch` 2.3 with equal raw and normalized scores, levels, positions and alignments. `FindPrositeProfileMatches` on 101 of these sequences: the 803 hits (level −1), 907 (level −1, `--nopp`) and 479 (level 0) of `ps_scan.pl` with equal levels and level tags.
+- Profile matches are listed by position, pfscan lists them in the order in which its algorithm completes them.
+- Characters that are not letters count as unknown residues, so positions refer to the caller's string; pfscan deletes them.
+- Where pfscan reports "Illegal alignment" or a score of −99999 (`-a` on pairs without a possible alignment), `FindBestMatch` returns `null` or the valid low-scoring alignment.
+- Differences from `pfsearch` remain for artificial profiles only: far below the cut-off with a protected area much shorter than the match (9 of 655 random pairs), and for random circular profiles. The four circular profiles of PROSITE agree (596 of 596 pairs at 0.3 × cut-off).
+- ps_scan applies the rules between profiles in Perl hash order; here they are applied in file order.
+
 **Not implemented:**
 
-- PROSITE profile matching, and the profile-based evaluation of pattern hits (ps_scan `-b evaluator.dat`); **users should rely on:** ps_scan with pfscan, or Pfam profiles with `Plan7ProfileHmm.HmmSearch`.
+- The profile-based evaluation of pattern hits (ps_scan `-b evaluator.dat`); **users should rely on:** ps_scan with pfscan.
 - Alternate output conventions such as 1-based coordinates; **users should rely on:** no current alternative in this repository.
 
 ## 6. Edge Cases and Limitations
@@ -182,7 +226,7 @@ Repository-specific behavior confirmed by source and tests:
 
 ### 6.2 Limitations
 
-PROSITE profiles are not scanned and nothing is downloaded: the caller supplies the data file. A protein without pattern hits can still contain a PROSITE domain that is described by a profile only.
+Nothing is downloaded: the caller supplies the data file. A protein without pattern hits can still contain a PROSITE domain that is described by a profile only.
 
 ## 8. References
 
@@ -193,3 +237,6 @@ PROSITE profiles are not scanned and nothing is downloaded: the caller supplies 
 5. PROSITE PS00267. Tachykinin family signature. https://prosite.expasy.org/PS00267
 6. PROSITE PS00539. Pyrokinins signature. https://prosite.expasy.org/PS00539
 7. ps_scan.pl 1.91 (`parseProsite`, `processMotif`, `scanPattern`). https://raw.githubusercontent.com/ebi-pf-team/interproscan/master/core/jms-implementation/support-mini-x86-32/bin/prosite/ps_scan.pl
+8. Bucher P. A generalised profile syntax for protein and nucleic acid sequence motifs, version 1.3 (1997). `profile.txt` of the pftools package. https://gensoft.pasteur.fr/docs/pftools/3.2.5/doc/profile.txt
+9. PROSITE documentation PDOC50099 (normalization of profile scores). https://prosite.expasy.org/PDOC50099
+10. pfscan 2.3, pftools 3.2.12 (run as the reference program). https://github.com/sib-swiss/pftools3

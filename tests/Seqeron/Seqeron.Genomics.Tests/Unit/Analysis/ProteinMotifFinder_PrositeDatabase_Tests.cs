@@ -23,19 +23,32 @@ public class ProteinMotifFinder_PrositeDatabase_Tests
     [Test]
     public void ReadPrositeEntries_Excerpt_ReturnsEntriesInFileOrder()
     {
-        Assert.That(Excerpt, Is.EqualTo(new PrositeEntry[]
+        Assert.That(Excerpt.Select(e => e with { Matrix = "" }), Is.EqualTo(new PrositeEntry[]
         {
             new("PS00001", "ASN_GLYCOSYLATION", PrositeEntryType.Pattern, "N-glycosylation site.", "N-{P}-[ST]-{P}", "PDOC00001", true, ""),
             new("PS00016", "RGD", PrositeEntryType.Pattern, "Cell attachment sequence.", "R-G-D", "PDOC00016", true, ""),
             new("PS00028", "ZINC_FINGER_C2H2_1", PrositeEntryType.Pattern, "Zinc finger C2H2 type domain signature.",
                 "C-x(2,4)-C-x(3)-[LIVMFYWC]-x(8)-H-x(3,5)-H", "PDOC00028", false, ""),
             new("PS00267", "TACHYKININ", PrositeEntryType.Pattern, "Tachykinin family signature.", "F-[IVFY]-G-[LM]-M-[G>]", "PDOC00240", false, ""),
-            new("SYN00001", "SYN_PROFILE", PrositeEntryType.Profile, "Synthetic profile entry, not scanned.", "", "", true, ""),
+            new("SYN00001", "SYN_PROFILE", PrositeEntryType.Profile, "Synthetic profile entry.", "", "", true, ""),
             new("SYN00002", "SYN_RANGE", PrositeEntryType.Pattern, "Synthetic range on a residue position.", "A-C(1,3)", "", false, "A?EP?"),
             new("SYN00003", "SYN_MULTILINE", PrositeEntryType.Pattern, "Synthetic pattern that continues on a second line.",
                 "[DN]-x(2,4)-[QE]-K", "", false, "??E??"),
             new("SYN00004", "SYN_NTERM", PrositeEntryType.Pattern, "Synthetic N-terminal pattern.", "<M-x(0,2)-K", "", true, ""),
         }));
+    }
+
+    [Test]
+    public void ReadPrositeEntries_ProfileLines_AreKept()
+    {
+        var entry = Read("ID   T; MATRIX.\nAC   T00001;\nMA   /M: M=1;\nMA      /I: MI=0;\nPP   /COMPETES_HIT_WITH: T00002(4);\nPP   /DEMOTED_BY: T00003;\n//\n").Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(entry.Matrix, Is.EqualTo("/M: M=1;\n/I: MI=0;\n"));
+            Assert.That(entry.PostProcessing, Is.EqualTo("/COMPETES_HIT_WITH: T00002(4);\n/DEMOTED_BY: T00003;"));
+            Assert.That(Excerpt.Where(e => e.Matrix.Length > 0).Select(e => e.Accession), Is.EqualTo(new[] { "SYN00001" }));
+        });
     }
 
     [Test]
@@ -64,6 +77,7 @@ public class ProteinMotifFinder_PrositeDatabase_Tests
     [TestCase("AC   T00001;\nPA   R-G-D.\n//\n", "ID line", TestName = "ReadPrositeEntries_NoId_Throws")]
     [TestCase("PA   R-G-D.\n//\n", "ID and AC", TestName = "ReadPrositeEntries_OnlyPattern_Throws")]
     [TestCase("ID   T; PATTERN.\nAC   T00001;\n//\n", "PA line", TestName = "ReadPrositeEntries_NoPattern_Throws")]
+    [TestCase("ID   T; MATRIX.\nAC   T00001;\n//\n", "MA line", TestName = "ReadPrositeEntries_NoProfile_Throws")]
     [TestCase("ID   T PATTERN.\nAC   T00001;\n//\n", "without entry type", TestName = "ReadPrositeEntries_NoType_Throws")]
     public void ReadPrositeEntries_Malformed_Throws(string text, string expectedMessage) =>
         Assert.That(() => Read(text), NUnit.Framework.Throws.TypeOf<FormatException>().With.Message.Contains(expectedMessage));

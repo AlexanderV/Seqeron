@@ -11,7 +11,7 @@ public static partial class ProteinMotifFinder
         /// <summary><c>PATTERN</c>: a regular-expression-like signature (<c>PA</c> lines).</summary>
         Pattern,
 
-        /// <summary><c>MATRIX</c>: a generalized profile (<c>MA</c> lines), not scanned here.</summary>
+        /// <summary><c>MATRIX</c>: a generalized profile (<c>MA</c> lines), see <see cref="PrositeProfile"/>.</summary>
         Profile,
 
         /// <summary>Any other type, e.g. <c>RULE</c> of old releases; not scanned.</summary>
@@ -19,7 +19,7 @@ public static partial class ProteinMotifFinder
     }
 
     /// <summary>
-    /// One entry of a PROSITE data file, with the fields that <c>ps_scan.pl</c> <c>parseProsite</c> uses for patterns.
+    /// One entry of a PROSITE data file, with the fields that <c>ps_scan.pl</c> uses for scanning.
     /// </summary>
     /// <param name="Accession"><c>AC</c> line, e.g. <c>PS00016</c>.</param>
     /// <param name="Id"><c>ID</c> line, e.g. <c>RGD</c>.</param>
@@ -39,7 +39,15 @@ public static partial class ProteinMotifFinder
         string Pattern,
         string Documentation,
         bool SkipFlag,
-        string TaxonomicRange);
+        string TaxonomicRange)
+    {
+        /// <summary>Content of the <c>MA</c> lines, for <see cref="PrositeProfile.Parse"/>; empty for pattern entries.</summary>
+        public string Matrix { get; init; } = "";
+
+        /// <summary>Content of the <c>PP</c> lines, one per line: how hits of other entries affect the level of the hits of
+        /// this one (<see cref="PrositeProfileDatabaseScanOptions"/>); mostly empty.</summary>
+        public string PostProcessing { get; init; } = "";
+    }
 
     /// <summary>Options of a scan against PROSITE entries. The default instance is <c>ps_scan.pl -r -d prosite.dat</c>.</summary>
     /// <param name="SkipFrequentMotifs"><c>-s</c>: leave out entries with <see cref="PrositeEntry.SkipFlag"/>, also when
@@ -74,7 +82,7 @@ public static partial class ProteinMotifFinder
     /// <param name="reader">Text of the file; read lazily and not disposed.</param>
     /// <exception cref="ArgumentNullException"><paramref name="reader"/> is null.</exception>
     /// <exception cref="FormatException">Thrown while enumerating: an entry lacks its <c>ID</c>, <c>AC</c> or (pattern
-    /// entries) <c>PA</c> line, or the text ends inside an entry. ps_scan drops such entries silently.</exception>
+    /// entries) <c>PA</c> or (profile entries) <c>MA</c> line, or the text ends inside an entry. ps_scan drops such entries silently.</exception>
     public static IEnumerable<PrositeEntry> ReadPrositeEntries(TextReader reader)
     {
         ArgumentNullException.ThrowIfNull(reader);
@@ -112,9 +120,16 @@ public static partial class ProteinMotifFinder
     public static IReadOnlyList<PrositeEntry> SelectPrositePatterns(
         IEnumerable<PrositeEntry> entries, PrositeDatabaseScanOptions? options = null)
     {
-        ArgumentNullException.ThrowIfNull(entries);
         options ??= new PrositeDatabaseScanOptions();
-        HashSet<string>? wanted = options.Accessions is { Count: > 0 } accessions
+        return SelectPrositeEntries(entries, PrositeEntryType.Pattern, options.Accessions, options.SkipFrequentMotifs, nameof(options));
+    }
+
+    private static List<PrositeEntry> SelectPrositeEntries(
+        IEnumerable<PrositeEntry> entries, PrositeEntryType type, IReadOnlyCollection<string>? requested, bool skipFrequentMotifs,
+        string parameterName)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        HashSet<string>? wanted = requested is { Count: > 0 } accessions
             ? new HashSet<string>(accessions, StringComparer.Ordinal)
             : null;
 
@@ -125,21 +140,21 @@ public static partial class ProteinMotifFinder
             if (wanted is not null && !wanted.Remove(entry.Accession))
                 continue;
 
-            if (entry.Type != PrositeEntryType.Pattern)
+            if (entry.Type != type)
             {
                 if (wanted is not null)
                     throw new ArgumentException(
-                        $"PROSITE entry {entry.Accession} ({entry.Id}) is not a pattern; only patterns can be scanned.", nameof(options));
+                        $"PROSITE entry {entry.Accession} ({entry.Id}) is not a {type.ToString().ToLowerInvariant()}.", parameterName);
                 continue;
             }
 
-            if (!(options.SkipFrequentMotifs && entry.SkipFlag))
+            if (!(skipFrequentMotifs && entry.SkipFlag))
                 selected.Add(entry);
         }
 
         if (wanted is { Count: > 0 })
             throw new ArgumentException(
-                $"PROSITE entries not found: {string.Join(", ", wanted.Order(StringComparer.Ordinal))}.", nameof(options));
+                $"PROSITE entries not found: {string.Join(", ", wanted.Order(StringComparer.Ordinal))}.", parameterName);
 
         return selected;
     }
@@ -150,8 +165,9 @@ public static partial class ProteinMotifFinder
     /// <see cref="FindMotifByProsite(string, string, PrositeScanOptions, string)"/>.
     /// </summary>
     /// <remarks>
-    /// Profile (<c>MATRIX</c>) entries, about half of PROSITE, are not scanned (ps_scan <c>-r</c>), so a protein
-    /// without hits can still contain a PROSITE domain. ps_scan prints 1-based positions.
+    /// Profile (<c>MATRIX</c>) entries, about half of PROSITE, are not scanned (ps_scan <c>-r</c>); use
+    /// <see cref="FindPrositeProfileMatches(string, IEnumerable{PrositeEntry}, PrositeProfileDatabaseScanOptions)"/> for them.
+    /// ps_scan prints 1-based positions.
     /// </remarks>
     /// <param name="proteinSequence">Protein sequence, any case; null/empty gives no hits.</param>
     /// <param name="entries">Entries from <see cref="ReadPrositeEntries"/>.</param>
@@ -190,6 +206,8 @@ public static partial class ProteinMotifFinder
         private const int ContentColumn = 5;
 
         private readonly StringBuilder _pattern = new();
+        private readonly StringBuilder _matrix = new();
+        private readonly List<string> _postProcessing = [];
         private readonly List<string> _description = [];
         private string _id = "";
         private string _type = "";
@@ -235,6 +253,12 @@ public static partial class ProteinMotifFinder
                 case "PA   ":
                     _pattern.Append(content);
                     break;
+                case "MA   ":
+                    _matrix.Append(content).Append('\n');
+                    break;
+                case "PP   ":
+                    _postProcessing.Add(content.ToString());
+                    break;
                 case "DO   " when _documentation.Length == 0:
                     _documentation = content.TrimEnd(';').ToString();
                     break;
@@ -274,9 +298,15 @@ public static partial class ProteinMotifFinder
                 pattern = pattern[..^1];
             if (type == PrositeEntryType.Pattern && pattern.Length == 0)
                 throw Missing("PA line");
+            if (type == PrositeEntryType.Profile && _matrix.Length == 0)
+                throw Missing("MA line");
 
             return new PrositeEntry(_accession, _id, type, string.Join(' ', _description), pattern,
-                _documentation, _skipFlag, _taxonomicRange);
+                _documentation, _skipFlag, _taxonomicRange)
+            {
+                Matrix = _matrix.ToString(),
+                PostProcessing = string.Join('\n', _postProcessing),
+            };
 
             FormatException Missing(string what) =>
                 new(string.Create(CultureInfo.InvariantCulture, $"PROSITE entry {Label} that ends at line {lineNumber} has no {what}."));
