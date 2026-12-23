@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateFlushCoaxialStacking",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L934",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1029",
   "description": "Coaxial stacking energy (kcal/mol) for two RNA helices with no intervening unpaired bases (flush stack), from the Turner 2004 WC/GU stacking table.",
   "inputSchema": {
     "type": "object",
@@ -13,7 +13,8 @@
       "base5_1": { "type": "string", "minLength": 1, "maxLength": 1 },
       "base3_1": { "type": "string", "minLength": 1, "maxLength": 1 },
       "base5_2": { "type": "string", "minLength": 1, "maxLength": 1 },
-      "base3_2": { "type": "string", "minLength": 1, "maxLength": 1 }
+      "base3_2": { "type": "string", "minLength": 1, "maxLength": 1 },
+      "temperature": { "type": "number", "description": "Absolute temperature in Kelvin (default 310.15 = 37 C); Turner 2004 parameters rescaled with their enthalpies", "default": 310.15, "exclusiveMinimum": 0 }
     },
     "required": ["base5_1", "base3_1", "base5_2", "base3_2"]
   },

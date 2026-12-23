@@ -109,6 +109,11 @@
             "start": 20,
             "length": 12,
             "freeEnergy": 0.0
+          },
+          {
+            "start": 30,
+            "length": 12,
+            "freeEnergy": -5.1
           }
         ],
         "truncated": false

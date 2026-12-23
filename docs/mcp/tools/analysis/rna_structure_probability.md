@@ -18,7 +18,7 @@ p(S) = exp((G_ens − E_S)/RT), with G_ens = −RT ln Z the ensemble free energy
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.PartitionFunction.cs#L257](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L257)
+- Source: [RnaSecondaryStructure.PartitionFunction.cs#L299](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L299)
 
 ## Input Schema
 

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateMultibranchLoopEnergy",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L846",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L941",
   "description": "Multibranch-loop free energy (kcal/mol). Default: linear Turner 2004 DP model 9.3 + 0*unpaired - 0.9*helices (+ stacking), the MFE engine's model. With unpairedBetweenHelices: NNDB efn2 model 9.25 + 0.91*min(2, average asymmetry) - 0.63*helices + 3.14 strain (3-way, <2 unpaired) (+ stacking).",
   "inputSchema": {
     "type": "object",
@@ -41,7 +41,7 @@
         "default": null,
         "description": "efn2 input: unpaired nucleotides between consecutive helices, 5'->3' starting after the closing pair"
       },
-      "temperature": { "type": "number", "description": "Absolute temperature in Kelvin (default 310.15 = 37 C); Turner 2004 parameters rescaled with their enthalpies (linear model only; the NNDB efn2 model with unpairedBetweenHelices is 37 C only and rejects another temperature)", "default": 310.15, "exclusiveMinimum": 0 }
+      "temperature": { "type": "number", "description": "Absolute temperature in Kelvin (default 310.15 = 37 C); Turner 2004 parameters rescaled with their enthalpies", "default": 310.15, "exclusiveMinimum": 0 }
     },
     "required": [
       "numHelices",
