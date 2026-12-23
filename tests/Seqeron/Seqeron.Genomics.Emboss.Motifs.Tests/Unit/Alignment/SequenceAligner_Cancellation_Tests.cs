@@ -48,21 +48,21 @@ public class SequenceAligner_Cancellation_Tests
     public void CancelledWhileRunning_FuzztranTranslatedPatternHits_StopsPromptly()
     {
         string nt = Random(600_000, 81);
-        AssertCancelsPromptly(ct => EmbossMotifPrograms.FindTranslatedPatternHits(nt, "L-x-S", "F", 0, ct), pollInside: "FindTranslatedPatternHits");
+        AssertCancelsPromptly(ct => EmbossMotifPrograms.FindTranslatedPatternHits(nt, "L-x-S", "F", 0, ct), pollInside: "EmbossPat.PollCancel");
     }
 
     [Test]
     public void CancelledWhileRunning_FuzzproProteinPatternHits_StopsPromptly_InsideThePositionLoop()
     {
         string protein = Random(300_000, 86, "ACDEFGHIKLMNPQRSTVWY");
-        AssertCancelsPromptly(ct => EmbossMotifPrograms.FindProteinPatternHits(protein, "L-x-S", ct), pollInside: "ProteinPatternHitsCore");
+        AssertCancelsPromptly(ct => EmbossMotifPrograms.FindProteinPatternHits(protein, "L-x-S", ct), pollInside: "EmbossPat.PollCancel");
     }
 
     [Test]
     public void CancelledWhileRunning_Consambig_StopsPromptly()
     {
         var rows = Enumerable.Range(0, 20).Select(i => Random(40_000, 90 + i)).ToList();
-        AssertCancelsPromptly(ct => EmbossMotifPrograms.GenerateEmbossAmbiguousConsensus(rows, cancellationToken: ct), pollInside: "GenerateEmbossAmbiguousConsensus");
+        AssertCancelsPromptly(ct => EmbossMotifPrograms.GenerateEmbossAmbiguousConsensus(rows, cancellationToken: ct), pollInside: "AmbiguousColumns");
     }
 
     /// <summary>

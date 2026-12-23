@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 
 namespace Seqeron.Genomics.Alignment;
@@ -14,22 +15,23 @@ namespace Seqeron.Genomics.Alignment;
 public static class AlignmentCancellation
 {
     private static readonly AsyncLocal<CancellationToken> Current = new();
-    private static readonly AsyncLocal<Action?> PollProbe = new();
+    private static readonly AsyncLocal<Action<string, string>?> PollProbe = new();
 
     /// <summary>The token of the innermost cancellable scope (<c>default</c> = never cancelled).</summary>
     public static CancellationToken Token => Current.Value;
 
-    /// <summary>Throws <see cref="OperationCanceledException"/> when the scope's token is cancelled (a plain field read when no scope is active).</summary>
-    public static void ThrowIfRequested()
+    /// <summary>Throws <see cref="OperationCanceledException"/> when the scope's token is cancelled (a plain field read when no scope is active).
+    /// Do not pass <paramref name="member"/> / <paramref name="file"/>: the compiler fills in the calling member and its source file (the poll site the test seam reports).</summary>
+    public static void ThrowIfRequested([CallerMemberName] string member = "", [CallerFilePath] string file = "")
     {
-        PollProbe.Value?.Invoke();
+        PollProbe.Value?.Invoke(member, file);
         Current.Value.ThrowIfCancellationRequested();
     }
 
-    /// <summary>Polls a local token (a <c>cancellationToken</c> parameter of an overload) and the ambient scope token.</summary>
-    public static void Poll(CancellationToken local)
+    /// <summary>Polls a local token (a <c>cancellationToken</c> parameter of an overload) and the ambient scope token; <paramref name="member"/> / <paramref name="file"/> as in <see cref="ThrowIfRequested"/>.</summary>
+    public static void Poll(CancellationToken local, [CallerMemberName] string member = "", [CallerFilePath] string file = "")
     {
-        PollProbe.Value?.Invoke();
+        PollProbe.Value?.Invoke(member, file);
         local.ThrowIfCancellationRequested();
         Current.Value.ThrowIfCancellationRequested();
     }
@@ -40,6 +42,17 @@ public static class AlignmentCancellation
     /// </summary>
     public static IDisposable OnPoll(Action probe)
     {
+        ArgumentNullException.ThrowIfNull(probe);
+        return OnPollSite((_, _) => probe());
+    }
+
+    /// <summary>
+    /// <see cref="OnPoll"/> with the poll site: <paramref name="probe"/> receives the member that polls and the path of its source file. Both are compile-time constants of the call
+    /// (<see cref="CallerMemberNameAttribute"/> / <see cref="CallerFilePathAttribute"/>), so a test that cancels inside a named method does not depend on which methods and delegates the JIT inlines
+    /// (a stack walk does: tiered compilation removes the frames of the probe, of the poll and of small pollers).
+    /// </summary>
+    public static IDisposable OnPollSite(Action<string, string> probe)
+    {
         var previous = PollProbe.Value;
         PollProbe.Value = probe;
         return new ProbeScope(previous);
@@ -47,8 +60,8 @@ public static class AlignmentCancellation
 
     private sealed class ProbeScope : IDisposable
     {
-        private readonly Action? _previous;
-        public ProbeScope(Action? previous) => _previous = previous;
+        private readonly Action<string, string>? _previous;
+        public ProbeScope(Action<string, string>? previous) => _previous = previous;
         public void Dispose() => PollProbe.Value = _previous;
     }
 

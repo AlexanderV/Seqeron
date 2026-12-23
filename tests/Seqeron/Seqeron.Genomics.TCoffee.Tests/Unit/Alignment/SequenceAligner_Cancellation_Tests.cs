@@ -121,15 +121,15 @@ public class SequenceAligner_Cancellation_Tests
     public void CancelledWhileRunning_StarMultipleAlign_StopsPromptly()
     {
         var dna = Enumerable.Range(0, 5).Select(i => new DnaSequence(Random(600, 10 + i))).ToArray();
-        AssertCancelsPromptly(ct => SequenceAligner.MultipleAlign(dna, null, new ConsistencyMsaOptions { GapModel = MsaGapModel.Affine, CancellationToken = ct }), pollInside: "StarAlignCore");
+        AssertCancelsPromptly(ct => SequenceAligner.MultipleAlign(dna, null, new ConsistencyMsaOptions { GapModel = MsaGapModel.Affine, CancellationToken = ct }), pollInside: "LinearSpaceAlign");
     }
 
     [Test]
     public void CancelledWhileRunning_ProgressiveAndIterative_StopPromptly()
     {
         var dna = Enumerable.Range(0, 4).Select(i => new DnaSequence(Random(500, 20 + i))).ToArray();
-        AssertCancelsPromptly(ct => Seqeron.Genomics.ClustalW.ClustalWAligner.MultipleAlignProgressive(dna, null, new ConsistencyMsaOptions { CancellationToken = ct }), pollInside: "PairwiseIdentityDistance");
-        AssertCancelsPromptly(ct => Seqeron.Genomics.ClustalW.ClustalWAligner.MultipleAlignIterative(dna, null, new ConsistencyMsaOptions { CancellationToken = ct }), pollInside: "PairwiseIdentityDistance");
+        AssertCancelsPromptly(ct => Seqeron.Genomics.ClustalW.ClustalWAligner.MultipleAlignProgressive(dna, null, new ConsistencyMsaOptions { CancellationToken = ct }), pollInside: "LinearIdentityCount");
+        AssertCancelsPromptly(ct => Seqeron.Genomics.ClustalW.ClustalWAligner.MultipleAlignIterative(dna, null, new ConsistencyMsaOptions { CancellationToken = ct }), pollInside: "LinearIdentityCount");
     }
 
     [Test]
@@ -150,14 +150,14 @@ public class SequenceAligner_Cancellation_Tests
     public void CancelledWhileRunning_TCoffeeProbaPair_StopsPromptly()
     {
         var seqs = Pair(s => s, 400, "ACDEFGHIKLMNPQRSTVWY");
-        AssertCancelsPromptly(ct => Seqeron.Genomics.TCoffee.TCoffeeAligner.MultipleAlignTCoffeeProgram(seqs, new TCoffeeProgramOptions { CancellationToken = ct }), pollInside: "TcPairHmm.Forward");
+        AssertCancelsPromptly(ct => Seqeron.Genomics.TCoffee.TCoffeeAligner.MultipleAlignTCoffeeProgram(seqs, new TCoffeeProgramOptions { CancellationToken = ct }), pollInside: "ProbaVector.Forward");
     }
 
     [Test]
     public void CancelledWhileRunning_TopNCoOptimalAndGeneralGap_StopPromptly()
     {
         string a = Random(600, 31), b = Random(600, 32);
-        AssertCancelsPromptly(ct => SequenceAligner.WithCancellation(ct, () => SequenceAligner.LocalAlignTopN(a, b, null, 5, 1)), pollInside: "LocalDeclumper");
+        AssertCancelsPromptly(ct => SequenceAligner.WithCancellation(ct, () => SequenceAligner.LocalAlignTopN(a, b, null, 5, 1)), pollInside: "TopN..ctor");
         AssertCancelsPromptly(ct => SequenceAligner.WithCancellation(ct, () => SequenceAligner.LocalAlignAffine(a, b)), pollInside: "AffineFill");
         AssertCancelsPromptly(ct => SequenceAligner.WithCancellation(ct, () => SequenceAligner.GlobalAlignAffine(Random(800, 33), Random(800, 34))), pollInside: "AffineFill");
         string g1 = Random(1200, 35), g2 = Random(1200, 36);
@@ -208,7 +208,7 @@ public class SequenceAligner_Cancellation_Tests
     public void CancelledWhileRunning_TCoffeePrimaryLibrary_StopsPromptly()
     {
         string a = Random(2000, 60), b = Random(2000, 61);
-        AssertCancelsPromptly(ct => SequenceAligner.WithCancellation(ct, () => Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeeSlowPairAlign(a, b)), pollInside: "MyersMillerState");
+        AssertCancelsPromptly(ct => SequenceAligner.WithCancellation(ct, () => Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeeSlowPairAlign(a, b)), pollInside: "Primary.Diff");
     }
 
     [Test]
@@ -223,7 +223,7 @@ public class SequenceAligner_Cancellation_Tests
     public void CancelledWhileRunning_MuscleRefinement_StopsPromptly()
     {
         var seqs = Enumerable.Range(0, 24).Select(i => Random(300, 300 + i, "ACDEFGHIKLMNPQRSTVWY")).ToArray();
-        AssertCancelsPromptly(ct => SequenceAligner.MultipleAlignMuscle(seqs, new MuscleOptions { MaxIterations = 16, SequenceType = MuscleSequenceType.Protein, CancellationToken = ct }), pollInside: "Refine");
+        AssertCancelsPromptly(ct => SequenceAligner.MultipleAlignMuscle(seqs, new MuscleOptions { MaxIterations = 16, SequenceType = MuscleSequenceType.Protein, CancellationToken = ct }), pollInside: "RefineHeightParts");
     }
 
     [Test]
@@ -244,14 +244,14 @@ public class SequenceAligner_Cancellation_Tests
         var anchors = new MinimapAnchor[100_000];
         for (int i = 0; i < anchors.Length; i++)
             anchors[i] = new MinimapAnchor(0, false, 100 + 20 * i, 100 + 20 * i, 15);
-        AssertCancelsPromptly(ct => Minimap2Chaining.Chain(anchors, cancellationToken: ct), pollInside: "Chain");
+        AssertCancelsPromptly(ct => Minimap2Chaining.Chain(anchors, cancellationToken: ct), pollInside: "ChainCore");
     }
 
     [Test]
     public void CancelledWhileRunning_Minimap2CollectAnchors_StopsPromptly()
     {
         string target = Random(300_000, 75), query = Random(300_000, 76);
-        AssertCancelsPromptly(ct => Minimap2Chaining.CollectAnchors([target], query, cancellationToken: ct), pollInside: "CollectAnchors");
+        AssertCancelsPromptly(ct => Minimap2Chaining.CollectAnchors([target], query, cancellationToken: ct), pollInside: "Minimap2Chaining.Sketch");
     }
 
     [Test]

@@ -59,7 +59,7 @@ public class SequenceAligner_Cancellation_Tests
     public void CancelledWhileRunning_Stretcher_StopsPromptly()
     {
         string a = Random(3000, 53), b = Random(3000, 54);
-        AssertCancelsPromptly(ct => SequenceAligner.WithCancellation(ct, () => EmbossPairwisePrograms.StretcherAlign(a, b)), pollInside: "StretcherEngine");
+        AssertCancelsPromptly(ct => SequenceAligner.WithCancellation(ct, () => EmbossPairwisePrograms.StretcherAlign(a, b)), pollInside: "Stretcher.Align");
     }
 
     [Test]
@@ -87,7 +87,7 @@ public class SequenceAligner_Cancellation_Tests
     public void CancelledWhileRunning_DotMatcher_StopsPromptly()
     {
         string a = Random(3000, 73), b = Random(3000, 74);
-        AssertCancelsPromptly(ct => DotMatcher.Compute(a, b, cancellationToken: ct), pollInside: "Diagonal");
+        AssertCancelsPromptly(ct => DotMatcher.Compute(a, b, cancellationToken: ct), pollInside: "DotMatcher.Plot");
     }
 
     [Test]
@@ -101,7 +101,7 @@ public class SequenceAligner_Cancellation_Tests
     public void CancelledWhileRunning_TopNSim_StopsPromptly()
     {
         string a = Random(600, 79), b = Random(600, 80);
-        AssertCancelsPromptly(ct => SequenceAligner.WithCancellation(ct, () => EmbossPairwisePrograms.LocalAlignAffineTopN(a, b, new ScoringMatrix(5, -4, -10, -4), 40, 0, TopNTieOrder.Sim)), pollInside: "SimMatcher");
+        AssertCancelsPromptly(ct => SequenceAligner.WithCancellation(ct, () => EmbossPairwisePrograms.LocalAlignAffineTopN(a, b, new ScoringMatrix(5, -4, -10, -4), 40, 0, TopNTieOrder.Sim)), pollInside: "TopNSim.BigPass");
     }
 
     [Test]
@@ -118,7 +118,26 @@ public class SequenceAligner_Cancellation_Tests
         // the consensus of 150 000 columns is computed first (its own poll), then 150 000 one-column blocks are written (the poll of Output)
         string row1 = Random(150_000, 82), row2 = Random(150_000, 83);
         AssertCancelsPromptly(ct => MultipleAlignmentDisplay.ShowAlign(["a", "b"], [row1, row2], new ShowAlignOptions { Width = 1, CancellationToken = ct }), pollInside: "Output");
-        AssertCancelsPromptly(ct => MultipleAlignmentDisplay.ShowAlign(["a", "b"], [row1, row2], new ShowAlignOptions { Width = 1, CancellationToken = ct }), pollInside: "EmbossConsensusCore");
+        AssertCancelsPromptly(ct => MultipleAlignmentDisplay.ShowAlign(["a", "b"], [row1, row2], new ShowAlignOptions { Width = 1, CancellationToken = ct }), pollInside: "EmbossConsensusScored");
+    }
+
+    [Test]
+    public void PollSite_IsCompileTimeInformation_OfThePollingMethod()
+    {
+        // B09 F580: the tests above name the polling method; the seam reports it from the caller information of the poll, not from the stack (the JIT removes frames of hot methods and delegates)
+        var sites = new List<string>();
+        using (AlignmentCancellation.OnPollSite((member, file) => sites.Add(System.IO.Path.GetFileNameWithoutExtension(file) + "." + member)))
+            EmbossAlignmentStatistics.CalculateDistanceMatrix(["ACGT", "ACGA", "ACCA"], new MsaDistanceOptions());
+        Assert.That(sites, Is.EqualTo(Enumerable.Repeat("EmbossAlignmentStatistics.Distmat.CalcMatch", 3)
+            .Concat(Enumerable.Repeat("EmbossAlignmentStatistics.Distmat.DistUncorrected", 3))
+            .Concat(Enumerable.Repeat("EmbossAlignmentStatistics.Distmat.CalculateDistanceMatrix", 3))));
+        Assert.Multiple(() =>
+        {
+            Assert.That(PollCancellation.IsSite(sites[0], "CalcMatch"), Is.True);
+            Assert.That(PollCancellation.IsSite(sites[0], "Distmat.CalcMatch"), Is.True);
+            Assert.That(PollCancellation.IsSite(sites[0], "Match"), Is.False, "no substring of a member name");
+            Assert.That(PollCancellation.IsSite(sites[^1], "DistanceMatrix"), Is.False, "nor the name of the test that runs");
+        });
     }
 
     /// <summary>

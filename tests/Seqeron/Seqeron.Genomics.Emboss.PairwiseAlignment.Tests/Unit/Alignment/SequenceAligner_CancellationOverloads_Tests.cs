@@ -38,7 +38,7 @@ public class SequenceAligner_CancellationOverloads_Tests
         string a = Random(600, 71), b = Random(600, 72);
         Assert.That(PollCancellation.CancelInside(ct => SequenceAligner.LocalAlignAffine(a, b, new MatrixScoring(SubstitutionMatrix.EdnaFull, -5, -2), ct), "AffineFill"), Does.Contain("AffineFill"));
         Assert.That(PollCancellation.CancelInside(ct => SequenceAligner.GlobalAlignAffine(a, b, new ScoringMatrix(2, -1, -3, -1), ct), "AffineFill"), Does.Contain("AffineFill"));
-        Assert.That(PollCancellation.CancelInside(ct => EmbossPairwisePrograms.LocalAlignTopN(a, b, new ScoringMatrix(2, -1, -3, -1), 5, 1, TopNTieOrder.WatermanEggert, ct), "LocalDeclumper"), Does.Contain("LocalDeclumper"));
+        Assert.That(PollCancellation.CancelInside(ct => EmbossPairwisePrograms.LocalAlignTopN(a, b, new ScoringMatrix(2, -1, -3, -1), 5, 1, TopNTieOrder.WatermanEggert, ct), "TopN..ctor"), Does.Contain("TopN..ctor"));
         Assert.That(PollCancellation.CancelInside(ct => EmbossPairwisePrograms.NeedleAlign(a, b, null, 10, 0.5, false, 10, 0.5, ct), "NeedleCore"), Does.Contain("NeedleCore"));
         Assert.That(PollCancellation.CancelInside(ct => EmbossPairwisePrograms.WaterAlign(a, b, null, 10, 0.5, ct), "WaterCore"), Does.Contain("WaterCore"));
     }

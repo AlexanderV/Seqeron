@@ -180,7 +180,7 @@ public class SequenceAligner_TCoffeeLimits_Tests
     public void LalignAndSlowPair_Cancel_AtAMidRunPoll()
     {
         string a = Dna(250, 18), b = Dna(250, 19);
-        PollCancellation.CancelInside(ct => SequenceAligner.WithCancellation(ct, () => TCoffeeAligner.TCoffeeLalignTopAlignments(a, b, 5)), "TcSim");
-        PollCancellation.CancelInside(ct => SequenceAligner.WithCancellation(ct, () => TCoffeeAligner.TCoffeeSlowPairAlign(a, b)), "MyersMillerState");
+        PollCancellation.CancelInside(ct => SequenceAligner.WithCancellation(ct, () => TCoffeeAligner.TCoffeeLalignTopAlignments(a, b, 5)), "Primary.BigPass");
+        PollCancellation.CancelInside(ct => SequenceAligner.WithCancellation(ct, () => TCoffeeAligner.TCoffeeSlowPairAlign(a, b)), "Primary.Diff");
     }
 }
