@@ -15,7 +15,8 @@ public static partial class OncologyAnalyzer
     /// </code>
     /// Source: US Patent 11,085,084 B2 ("the probability of observing a single tumor reporter in cfDNA
     /// follows a Poisson distribution with mean λ = n × d … x = 1 − e^(−nd) … for k independent reporters
-    /// p = 1 − e^(−ndk)"); Avanzini et al. (2020), <i>Science Advances</i> 6(50):eabc4308.
+    /// p = 1 − e^(−ndk)"). In the shedding model of Avanzini et al. (2020), <i>Science Advances</i> 6(50):eabc4308, the
+    /// number of circulating mutant genomes is Poisson distributed as well; that paper does not state this closed form.
     /// </summary>
     /// <param name="genomeEquivalents">Number of sequenced haploid genome equivalents n (≥ 0).</param>
     /// <param name="mutantAlleleFraction">Mutant allele fraction d ∈ [0, 1] (the ctDNA detection-limit fraction).</param>
@@ -62,8 +63,8 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
-    /// Expected number of mutant molecules λ = n·d·k for a ctDNA sample. Source: US Patent 11,085,084 B2 /
-    /// Avanzini et al. (2020) — Poisson mean λ = n × d (× k reporters); corroborated by the worked example of
+    /// Expected number of mutant molecules λ = n·d·k for a ctDNA sample. Source: US Patent 11,085,084 B2 —
+    /// Poisson mean λ = n × d (× k reporters); corroborated by the worked example of
     /// Pessoa et al. (2023): n = 15,000 genome equivalents at d = 0.001 (0.1% VAF) ⇒ λ = 15 mutant molecules.
     /// </summary>
     /// <param name="genomeEquivalents">Sequenced haploid genome equivalents n (≥ 0).</param>
@@ -98,7 +99,7 @@ public static partial class OncologyAnalyzer
     /// <summary>
     /// Decides whether ctDNA is detectable: the Poisson detection probability p = 1 − e^(−n·d·k)
     /// (<see cref="CtDnaDetectionProbability"/>) must reach <paramref name="minDetectionProbability"/>. Source:
-    /// the Poisson detection model (US Patent 11,085,084 B2; Avanzini et al. 2020) gives the probability; the 0.95
+    /// the Poisson detection model (US Patent 11,085,084 B2) gives the probability; the 0.95
     /// default is the conventional 95% operating point, not part of the model. The model has no lower limit on λ:
     /// λ is an expectation, and at λ = 0.5 at least one mutant molecule is still sampled with probability 0.39.
     /// </summary>
@@ -387,7 +388,7 @@ public static partial class OncologyAnalyzer
     /// fraction (IMAF) is the depth-weighted mean plasma VAF across loci (Wan et al. 2020), and the
     /// panel-level Poisson detection probability p = 1 − e^(−n·f·m) reuses
     /// <see cref="CtDnaDetectionProbability"/> with m = number of tracked markers (Signatera white paper,
-    /// Figure 2; Avanzini et al. 2020).
+    /// Figure 2).
     /// </summary>
     /// <param name="tumorMarkers">Patient-specific tracked markers with plasma read evidence (non-empty).</param>
     /// <param name="positivityThreshold">Minimum detected variants to call positive (default <see cref="DefaultMrdPositivityThreshold"/>).</param>
@@ -1385,7 +1386,7 @@ public static partial class OncologyAnalyzer
 
         List<InvarLocus> selected = materialised
             .Where(l => l.LocusNoisePass && l.BothStrandsPass && l.TumorAlleleFraction > 0.0 && l.PlasmaTotalReads > 0
-                && PlasmaAlleleFraction(l) <= alleleFrequencyThreshold && l.PlasmaAltReads <= maximumMutantReads)
+                && CalculateVaf(l.PlasmaAltReads, l.PlasmaTotalReads) <= alleleFrequencyThreshold && l.PlasmaAltReads <= maximumMutantReads)
             .ToList();
         double pEstimate = EstimateOutlierNullFraction(selected);
         double pThreshold = outlierSuppression / selected.Count; // +∞ for an empty selection
@@ -1403,10 +1404,6 @@ public static partial class OncologyAnalyzer
         return results;
     }
 
-    /// <summary>Plasma allele fraction of a covered locus, alt reads clamped to the depth.</summary>
-    private static double PlasmaAlleleFraction(InvarLocus locus) =>
-        (double)Math.Clamp(locus.PlasmaAltReads, 0, locus.PlasmaTotalReads) / locus.PlasmaTotalReads;
-
     /// <summary>INVAR2 <c>repolish</c> <c>P_ESTIMATE</c> of the selected loci.</summary>
     private static double EstimateOutlierNullFraction(IReadOnlyList<InvarLocus> selected)
     {
@@ -1420,7 +1417,7 @@ public static partial class OncologyAnalyzer
         foreach (InvarLocus locus in selected)
         {
             double locusWeight = locus.PlasmaTotalReads * locus.TumorAlleleFraction;
-            weightedAf += PlasmaAlleleFraction(locus) * locusWeight;
+            weightedAf += CalculateVaf(locus.PlasmaAltReads, locus.PlasmaTotalReads) * locusWeight;
             weight += locusWeight;
         }
 

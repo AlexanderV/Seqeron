@@ -521,7 +521,8 @@ public static partial class OncologyAnalyzer
     /// <remarks>
     /// GSVA <c>ssgseaParam</c>: average ranks truncated to integers, genes with equal ranks in input order, and, with
     /// <paramref name="normalize"/>, division by the range of all scores (all sets and samples), which needs a non-zero
-    /// range. A set that covers every gene has no score (NaN), and then normalisation is refused as in GSVA.
+    /// range. A set that covers every gene has no score (NaN), and then normalisation is refused as in GSVA. The paper
+    /// normalises over all samples without giving a formula.
     /// </remarks>
     /// <param name="genes">Gene of each row; unique.</param>
     /// <param name="expression">Expression, one row per gene and one column per sample; finite.</param>
@@ -615,7 +616,10 @@ public static partial class OncologyAnalyzer
     /// <remarks>
     /// Bioconductor <c>singscore</c>: <c>simpleScore(rankGenes(x))</c> with ties given the smallest rank and the MAD as
     /// dispersion. With <paramref name="stableGenes"/> (Bhuva et al. 2020) the rank is (1 + number of stable genes below the
-    /// gene)/(1 + number of stable genes). Unknown and duplicate signature genes are ignored.
+    /// gene)/(1 + number of stable genes). Unknown and duplicate signature genes are ignored. For an undirected set of k
+    /// among N genes the package is followed: distance from the rounded-up median rank, bounds (⌊k/2⌋ + 1)/2 and
+    /// (2⌈N/2⌉ − ⌊k/2⌋ + 1)/2. The paper prints the centre ⌈N/2⌉ (one rank lower for even N) and bounds with ⌈k/2⌉ and N.
+    /// With either form extreme sets can score slightly below 0, and the maximum stays below 1.
     /// </remarks>
     /// <param name="sample">Expression per gene; finite.</param>
     /// <param name="upSet">Up-regulated genes, or the whole signature.</param>

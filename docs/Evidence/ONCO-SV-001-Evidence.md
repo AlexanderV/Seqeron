@@ -100,6 +100,18 @@ each with randomly changed copy numbers: 105 graphs, 454 clusters (27 BFB, 8 tyf
 and all counts identical, with and without `mark.nos`. The 26 / 31 junction limits are reached rarely there; the unit-test graphs
 at both sides of each limit were also run through the original and agree. Function default jcn.thresh is 8 (its help text says 9).
 
+### gGnome `simple()` and the methods text of Hadi et al. (added 2026-12-23)
+
+**Opened:** PMC7912537 (NCBI BioC API; without STAR Methods) and the preprint bioRxiv 836296v2 (PDF, supplementary methods). Same gGnome commit.
+
+1. Preprint: inversions and inverted duplications are "pairs of overlapping, oppositely oriented, INV-like junctions of the same JCN as well as
+   equal left and right vertex CN, with no third junction or a loose end interfering"; translocations "single or reciprocal pairs of TRA-like
+   junctions connecting two different reference chromosomes that are not connected by any other junctions".
+2. Cross-check with `tools/review/oracles/B25/sv_gGnome_simple_oracle.R`: 16 cell-line graphs of the package and 172 random genomes with
+   planted events. Inversions (114) and inverted duplications (100) identical, except 13 pairs that start at one base (the program lists each
+   under both classes). Single translocations identical. Reciprocal pairs: the unmodified program finds none; with its
+   translocation block replaced by a restatement of the text (same author) the calls agree. One of the 16 cell lines has such a pair.
+
 ### Baca et al. (2013) — ChainFinder, Cell 153:666–677 (added 2026-12-23)
 
 **Opened:** publisher PDF with the Extended Experimental Procedures (ars.els-cdn.com, supplementary file 8, 57 pages) and the author

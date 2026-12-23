@@ -207,7 +207,10 @@ public record TranscriptDto(
     IReadOnlyList<GenomicIntervalDto> Exons,
     IReadOnlyList<GenomicIntervalDto> CodingExons,
     int? CdsStart,
-    int? CdsEnd);
+    int? CdsEnd,
+    int CdsPhase = 0,
+    bool CdsStartNotFound = false,
+    bool CdsEndNotFound = false);
 
 /// <summary>VEP-like variant annotation against a single transcript.</summary>
 public record VariantAnnotationDto(

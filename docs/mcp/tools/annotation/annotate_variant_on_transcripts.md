@@ -25,7 +25,7 @@ VEP-like annotation (Ensembl VEP consequence rules): consequence, impact, codon/
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `variant` | object | Yes | `{ chromosome, position, reference, alternate, type, quality?, id? }` (1-based position) |
-| `transcripts` | array | Yes | Transcript models `{ transcriptId, geneId, geneName, chromosome, start, end, strand, exons[], codingExons[], cdsStart?, cdsEnd? }` (min 1) |
+| `transcripts` | array | Yes | Transcript models `{ transcriptId, geneId, geneName, chromosome, start, end, strand, exons[], codingExons[], cdsStart?, cdsEnd?, cdsPhase?, cdsStartNotFound?, cdsEndNotFound? }` (min 1). `cdsStart`/`cdsEnd` must lie in exons (or both be null); `cdsPhase` is the GFF3 phase of the first CDS segment in transcript order |
 | `referenceSequence` | string | No | Reference sequence used for codon/AA change prediction |
 | `populationFrequencies` | object | No | Map of population frequency labels to values |
 
@@ -43,6 +43,7 @@ VEP-like annotation (Ensembl VEP consequence rules): consequence, impact, codon/
 | 1001 | Variant chromosome / reference / alternate cannot be empty |
 | 1001 | Transcripts cannot be null or empty |
 | 1002 | Unknown variant type |
+| 1001 | Reference allele does not match referenceSequence (as `bcftools norm -c e`) |
 
 
 ## Performance

@@ -443,3 +443,19 @@ block, on and after a block boundary, before and inside the end-of-file marker; 
 keys, END, local alleles, reserved tables); vcf-validator 0.10.2 `record.cpp` and binary run on the same records.
 `bcftools view` and pysam fail on every cut, also on a block boundary ("no BGZF EOF marker"); `bgzip -t`, `gzip -t`
 and `tabix` accept the boundary cut. Corpus of 1002 files: diagnostics unchanged.
+
+## VCF 4.5 base modifications (F137)
+
+Source: samtools/hts-specs `VCFv4.5.tex`, "Individual format field format", the GT key and the reserved keys
+(read 2026-12-23). The four example records are the oracle (values per record: 1, 3, 2 + 2, 5); htslib and
+vcf-validator 0.10.2 do not check these counts.
+
+## Pipes and streaming file readers (F138, F139)
+
+No format rule changes, so the oracle is the previous implementation: `ValidateFile` diagnostics (all fields),
+`ParseFile` and `ParseFileWithHeader` results and exceptions are identical before and after on 3411 VCF / BCF files
+(the vcf-validator 0.10.2 test files, earlier review fixtures and generated line-separator, byte-order-mark,
+encoding and truncation cases) and on 1500 generated files of duplicate and unsorted variants. Fed through a FIFO
+the results are the same except the messages for truncated BGZF input. A 290 MB VCF of 7,000,000 records (and its
+BGZF, gzip and BCF forms) validates and parses with a peak resident set of 58-70 MB under a 256 MB heap limit;
+the previous code ran out of memory under that limit.

@@ -62,9 +62,13 @@ public sealed class BcfWriter : IDisposable
         VcfParser.VcfHeader header, IReadOnlyList<string>? sampleNames = null, bool compressed = true)
     {
         ArgumentNullException.ThrowIfNull(records);
-        using var writer = Create(filePath, header, sampleNames, compressed);
-        foreach (var record in records)
-            writer.Write(record);
+        OutputFile.Write(filePath, file =>
+        {
+            Stream stream = compressed ? new BgzfWriter(file, leaveOpen: true) : file;
+            using var writer = new BcfWriter(stream, header, sampleNames, leaveOpen: !compressed);
+            foreach (var record in records)
+                writer.Write(record);
+        });
     }
 
     /// <summary>
