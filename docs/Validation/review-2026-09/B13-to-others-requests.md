@@ -30,6 +30,8 @@ Already done by B13 in finished batches (no action): B07 `NtthalDimer.ReverseStr
 3. **[CLOSED 2026-12-22: answered by B12 df404c71e, no action]** **(information, optional)** `CalculateWindowedUnpairedProbabilities` equals ViennaRNA's default-parameter `pfl_fold_up` only to max |Δp| 0.25 on 1228 random cases (median log10 0.05) because the library uses NNDB-precision
    Turner tables (B13 F50). Isolating the cause (default parameter-file rounding vs the 2015 Vienna version) would close the residual vs TargetScan's `_lunp`.
 
+3b. **[OPEN, found by B13 WP7 2026-12-22]** **`minLoopSize` overflow.** `RnaSecondaryStructure.CalculateMfeStructure("ACGU...", int.MaxValue)` throws `IndexOutOfRangeException`: the bounds `minLoopSize + 2` (early return, `CalculateMfe` / `CalculateMfeStructure`) and `minLoopSize + 1` (`HasPairablePositions`, DP loops) overflow (`ClampMinLoop` only clamps from below). Request: clamp from above too (e.g. to the sequence length; no pair is possible either way), and check `CalculateWindowMfe` and the RNA MCP tools that forward `minLoopSize`. B13 clamps before its own calls (F57), so nothing in B13 depends on it.
+
 ## To B16 (Phylogenetics / PopGen) — `Phylogenetics/PhylogeneticAnalyzer.cs`
 
 4. **[DONE 2026-12-21 by B13 itself in B16's file, B13 F52; B16.md "Post-completion changes"]** **`ParseNewick` rejects interior whitespace.** `PhylogeneticAnalyzer.cs:677` (`ParseNewick`, ~720 first-character check): `"(A:1, (B:2,C:3):1);"` throws `FormatException`; Biopython 1.88 (`Phylo.read(..., "newick")`)
@@ -37,7 +39,7 @@ Already done by B13 in finished batches (no action): B07 `NtthalDimer.ReverseStr
    (B13 bundles single-line trees to avoid it). Acceptance: whitespace (space/tab/CR/LF) allowed between all tokens (not inside unquoted labels), quoted labels keep their blanks, trees from `Tree.generic.txt` /
    `Tree.bin_*.txt` of TargetScan 7 parse unchanged; tests for each rule + the Biopython oracle on 50 random trees. B13 follow-up: none (its bundled trees stay valid).
 
-4b. **[OPEN, found by B13 WP6 2026-12-22]** **`ParseNewick` silently reads a malformed branch length as 0.** `PhylogeneticAnalyzer.ParseNumber` returns 0 when `double.TryParse` fails, so `"(A:1.2.3,B:e);"` and `"(A:,B);"` parse with both lengths 0 instead of failing. Acceptance: a `:` followed by a non-number throws `FormatException` (check what existing B16 tests expect for an empty length first).
+4b. **[DONE 2026-12-22 by B13 itself in B16's file, B13 F56; B16.md "Post-completion changes"] (found by B13 WP6)** **`ParseNewick` silently reads a malformed branch length as 0.** `PhylogeneticAnalyzer.ParseNumber` returns 0 when `double.TryParse` fails, so `"(A:1.2.3,B:e);"` and `"(A:,B);"` parse with both lengths 0 instead of failing. Acceptance: a `:` followed by a non-number throws `FormatException` (check what existing B16 tests expect for an empty length first).
 
 ## To B15 (Disorder / Epigenetics) — DONE 2026-12-21 (B15.md Post-completion) — `Analysis/DisorderPredictor.cs`
 

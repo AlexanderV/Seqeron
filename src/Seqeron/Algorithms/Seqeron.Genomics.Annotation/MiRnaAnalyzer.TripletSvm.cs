@@ -73,7 +73,7 @@ public static partial class MiRnaAnalyzer
         string structure;
         if (dotBracket is null)
         {
-            structure = RnaSecondaryStructure.CalculateMfeStructure(seq, minLoopSize).DotBracket;
+            structure = RnaSecondaryStructure.CalculateMfeStructure(seq, FolderMinLoop(minLoopSize, seq)).DotBracket;
         }
         else
         {
