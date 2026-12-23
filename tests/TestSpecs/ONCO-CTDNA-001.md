@@ -48,8 +48,9 @@
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
 | `CtDnaDetectionProbability(int genomeEquivalents, double mutantAlleleFraction, int reporterCount)` | OncologyAnalyzer | Canonical | p = 1 − e^(−n·d·k) |
-| `IsCtDnaDetected(int genomeEquivalents, double mutantAlleleFraction, int reporterCount, double minDetectionProbability)` | OncologyAnalyzer | Canonical | detect ⇔ λ≥1 AND p≥threshold |
+| `IsCtDnaDetected(int genomeEquivalents, double mutantAlleleFraction, int reporterCount, double minDetectionProbability)` | OncologyAnalyzer | Canonical | detect ⇔ p≥threshold (λ≥1 opt-in) |
 | `CalculateTumorFraction(IEnumerable<VariantObservation>)` | OncologyAnalyzer | Canonical | 2 × mean clonal het VAF |
+| `CalculateTumorFractionFromCopyNumber(IEnumerable<PurityVariant>)` | OncologyAnalyzer | Canonical | mean of 2v/(m + 2v − n·v) |
 | `CalculateMeanVaf(IEnumerable<VariantObservation>)` | OncologyAnalyzer | Canonical | mean of altReads/totalReads |
 | `HaploidGenomeEquivalents(double cfDnaNanograms)` | OncologyAnalyzer | Canonical | ng → GE via 3.3 pg/GE |
 
@@ -77,8 +78,8 @@
 | M2 | DetectionProbability k-reporter | n=1000, d=0.001, k=1 ⇒ λ=1 | p = 1 − e^(−1) = 0.6321205588… | Patent US11085084 (p=1−e^(−ndk)) |
 | M3 | DetectionProbability multi-reporter raises p | n=1000, d=0.001, k=10 ⇒ λ=10 | p = 1 − e^(−10) = 0.9999546000… (> M2) | Patent US11085084 |
 | M4 | DetectionProbability λ=0 | n=0 or d=0 | p = 0 | Poisson: 1−e⁰=0 |
-| M5 | IsCtDnaDetected above LoD | n=15000, d=0.001, k=1, thr=0.95 | true (λ=15≥1, p≈1≥0.95) | Patent US11085084; Newman 2014 |
-| M6 | IsCtDnaDetected below LoD (sub-molecule) | n=100, d=0.0001(0.01%), k=1 ⇒ λ=0.01 | false (λ<1; p=0.00995<0.95) | Newman 2014 (LoD); λ≥1 rule |
+| M5 | IsCtDnaDetected above LoD | n=15000, d=0.001, k=1, thr=0.95 | true (p≈1≥0.95) | Patent US11085084; Newman 2014 |
+| M6 | IsCtDnaDetected below LoD (sub-molecule) | n=100, d=0.0001(0.01%), k=1 ⇒ λ=0.01 | false (p=0.00995<0.95) | Poisson model |
 | M7 | CalculateTumorFraction = 2×mean VAF | two clonal het SNVs VAF 0.10 & 0.20 (mean 0.15) | TF = 0.30 | Antonello 2024 (TF=2·v) |
 | M8 | CalculateTumorFraction clamps at 1.0 | mean VAF 0.6 ⇒ 2·0.6=1.2 | TF = 1.0 (clamped) | TF is a fraction ∈[0,1] |
 | M9 | CalculateMeanVaf | reporters (alt 5/100, 30/100, 1/100) | mean = (0.05+0.30+0.01)/3 = 0.12 | Newman 2014 (per-reporter fraction) |
@@ -87,6 +88,9 @@
 | M12 | DetectionProbability null variants → invalid d/n | d=−0.1 or d=1.1 | ArgumentOutOfRangeException | d is a fraction ∈[0,1] |
 | M13 | CalculateTumorFraction null | null input | ArgumentNullException | domain guard |
 | M14 | CalculateTumorFraction empty | empty input | ArgumentException | TF undefined with no variants |
+| M15 | CalculateTumorFractionFromCopyNumber per variant (audit A4) | 8 (v, m, n) rows, karyotypes 1:0, 1:1, 2:0, 2:1, 2:2 | e.g. (0.05, 2, 3) → 0.051282051282051287; (0.66, 2, 3) → 0.98507462686567182 | CNAqc `purity_estimation_fun` run in R |
+| M16 | mean over mixed copy numbers (audit A4) | (0.05,1,2), (0.05,2,3), (0.08,1,4) | 0.11391941391941393 | R mean of the CNAqc values |
+| M17 | reduces to `CalculateTumorFraction` (audit A4) | m=1, n=2; VAF 0.01, 0.02, 0.09 | 0.08 | TF = 2·mean VAF |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -97,7 +101,7 @@
 | S3 | CalculateMeanVaf null/empty | null; empty | ArgumentNullException; ArgumentException | domain guards |
 | S4 | CalculateTumorFraction VAF>0.5 | a variant VAF 0.6 | ArgumentOutOfRangeException (per-variant het cap) | het diploid SNV ≤0.5 |
 | S5 | HaploidGenomeEquivalents negative | −1 ng | ArgumentOutOfRangeException | mass ≥ 0 |
-| S6 | IsCtDnaDetected λ≥1 but p<threshold | n=1000, d=0.001, k=1 ⇒ λ=1, p=0.6321 < 0.95 | false (and true at thr=0.5) | second AND-condition; Patent US11085084 formula |
+| S6 | IsCtDnaDetected p<threshold | n=1000, d=0.001, k=1 ⇒ λ=1, p=0.6321 < 0.95 | false (and true at thr=0.5) | Patent US11085084 formula |
 | S7 | IsCtDnaDetected threshold ∉ (0,1] | thr=0.0, 1.1, NaN | ArgumentOutOfRangeException | documented contract bound |
 | S8 | ExpectedMutantMolecules k scaling | n=15000, d=0.001, k=10 | λ = 150 | λ = n·d·k (Patent US11085084) |
 | S9 | ExpectedMutantMolecules invalid args | n=−1; d=1.1; d=NaN; k=0 | ArgumentOutOfRangeException | domain guards mirror CtDnaDetectionProbability |
@@ -105,6 +109,8 @@
 | S11 | DetectionProbability sub-resolution λ (review 2026-09) | n=1, d=1e-300 | p = 1e-300 (not 0) | 1 − e^(−λ) = λ + O(λ²) |
 | S12 | IsCtDnaDetected uses the same p (review 2026-09) | n=1000, d=0.003 ⇒ λ=3, thr = returned p | p = 0.950212931632136; detected | Poisson P(X≥1) |
 | S13 | DetectionProbability λ with subnormal e^(−λ) (review 2026-09) | n=720, 744; d=1 | p = 1.0 | −numpy.expm1(−λ) = 1.0 |
+| S14 | IsCtDnaDetected λ < 1 (audit A2) | λ=0.5, p=0.39347; thr 0.39 / 0.40; opt-in floor | true / false; false with `requireExpectedMolecule` | −numpy.expm1(−0.5) |
+| S15 | CalculateTumorFractionFromCopyNumber guards (audit A4) | null; empty; implied TF 1.2; m > n | ArgumentNull / Argument / OutOfRange | domain guards |
 
 ### 4.3 COULD Tests (Nice to have)
 
@@ -194,6 +200,9 @@
 | S11 | ✅ | DetectionProbability_SubnormalLambda_ReturnsLambdaNotZero |
 | S12 | ✅ | IsCtDnaDetected_ThresholdEqualToReturnedProbability_IsDetected |
 | S13 | ✅ | DetectionProbability_LambdaWithSubnormalExp_ReturnsOne |
+| M15–M17 | ✅ | CalculateTumorFractionFromCopyNumber_* |
+| S14 | ✅ | IsCtDnaDetected_LambdaBelowOne_FollowsPoissonProbability |
+| S15 | ✅ | CalculateTumorFractionFromCopyNumber_InvalidInput_Throws |
 | C1 | ✅ | DetectionProbability_IncreasingAlleleFraction_IsMonotone |
 | C2 | ✅ | DetectionProbability_LargeLambda_BoundedByOne |
 
@@ -205,7 +214,7 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Detection-decision rule combines the source-exact probability p = 1 − e^(−ndk) with λ≥1 and a caller-supplied probability threshold (default 0.95). Only the boolean `IsCtDnaDetected` depends on the 0.95 default; `CtDnaDetectionProbability` is fully source-exact. | M5, M6 |
+| 1 | Detection-decision rule compares the source-exact probability p = 1 − e^(−ndk) with a caller-supplied probability threshold (default 0.95). Only the boolean `IsCtDnaDetected` depends on the 0.95 default; `CtDnaDetectionProbability` is fully source-exact. | M5, M6 |
 
 ---
 
