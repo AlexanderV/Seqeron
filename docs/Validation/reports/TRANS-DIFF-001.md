@@ -121,3 +121,11 @@ DESeq2 1.42.0 was run on the 120 random designs of `diff_count_model_oracle.py` 
 The six designs that differed from PyDESeq2 (3 against 3, seeds 4, 26, 31, 50, 52, 59): against DESeq2 the largest p-value
 difference is 0.002, 0.004, 0.009, 0.0002, not comparable (DESeq2 uses a local trend) and 0.0004. The independent filtering gives the
 adjusted p-values of DESeq2 exactly when it gets its p-values.
+
+### Follow-up: local trend, limma-trend, GSEA q-value (2026-12-23)
+
+| Point | Before | Now | Reference |
+|-------|--------|-----|-----------|
+| Dispersion trend without a parametric fit | exact search for a maximum, else the mean dispersion: p-values up to 0.41 from DESeq2 | reweighted least squares, whose failure selects a local regression, as DESeq2: 0.0023 and 0.0053 on the two designs; 8v7s55 0.077, where the choice in DESeq2 is not stable | DESeq2 1.42.0, locfit 1.5-9.8 |
+| Mean-variance trend of the moderated t-test | not implemented | `meanVarianceTrend`; MCP method `moderated-t-trend` | limma 3.58.1: ≤ 2e-11 relative |
+| GSEA FDR q-value | not implemented | `GeneSetEnrichment.FdrQValue` | gseapy 1.3.2, enumeration |

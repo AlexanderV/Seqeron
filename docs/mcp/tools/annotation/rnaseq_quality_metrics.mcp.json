@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.CalculateQualityMetrics",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1243",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1352",
   "description": "Compute basic RNA-seq QC metrics: mapping rate, exonic rate, rRNA rate, and number of detected genes.",
   "inputSchema": {
     "type": "object",

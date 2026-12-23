@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.CalculateEnrichmentScore",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L749",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L788",
   "description": "GSEA running-sum enrichment score of a gene set in a ranked gene list. With rankingMetric the score is weighted by the metric (standard GSEA), without it unweighted (Kolmogorov-Smirnov). With permutations > 0 also the normalised score (NES), a gene-permutation p-value and the leading edge (pre-ranked GSEA).",
   "inputSchema": {
     "type": "object",
