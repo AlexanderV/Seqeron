@@ -14,6 +14,7 @@
   Cortés-Ciriano et al. (2020) [2]: interleaved SV clusters, three statistical tests, high / low confidence, multi-chromosome events.
 - `FindRearrangementChains` finds **chromoplexy** chains with the statistical method of ChainFinder (Baca et al. 2013) [6].
 - `DetectChromoplexy` finds chromoplexy chains with the distance rules of gGnome `chromoplexy()` [5].
+- `DetectTemplatedInsertions` finds **templated insertion chains and cycles** with the rules of gGnome `tic()` [5].
 - `ClassifyComplexRearrangement` and `TestBreakpointClustering` are first-pass screens for callers that only have a copy-number
   profile, an SV count or breakpoint positions.
 
@@ -80,6 +81,14 @@ Source: Extended Experimental Procedures (EEP) of [6], "Detection of Chained Rea
    A chain has ≥ 3 rearrangements; ≥ 5 is the size [6] counts as "chromoplectic" (`IsChromoplectic`).
 7. **Disrupted genes** (`GetGenesDisruptedByChain`): overlap with a deletion bridge, or ≤ 10 kb from another breakpoint of the chain.
 
+### 2.3b Templated insertion chains and cycles (gGnome) [5]
+
+1. Deletion- and duplication-like junctions ≤ 10 kb are ignored. Breakends are clustered per chromosome (spacing < 1 Mb).
+2. A cluster of two breakends of different junctions ≤ 500 kb apart, the left one '-' and the right one '+', delimits an inserted segment.
+   Two breakends facing outwards are simply not an insertion.
+3. Junctions that share insertions form a chain or a cycle. The whole event is discarded when one of its junctions has a breakend in a
+   cluster of > 2, in a pair > 500 kb apart, or in a pair with a junction that spans < 1 Mb.
+
 ### 2.4 First-pass screens
 
 - `ClassifyComplexRearrangement`: chromothripsis pattern when the profile has ≥ 10 copy-number changes [4] over 2–3 states [1], a
@@ -144,6 +153,7 @@ then not made). 1,000 SVs: about 0.1 s spread over the genome, about 1.5 s in th
 
 - [OncologyAnalyzer.ComplexRearrangements.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ComplexRearrangements.cs): `DetectChromothripsis`, `DetectChromoplexy`, `ClassifyFragmentJoin`
 - [OncologyAnalyzer.RearrangementChains.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.RearrangementChains.cs): `FindRearrangementChains`, `GetGenesDisruptedByChain`
+- [OncologyAnalyzer.TemplatedInsertions.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.TemplatedInsertions.cs): `DetectTemplatedInsertions`
 - [OncologyAnalyzer.ClinicalMisc.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ClinicalMisc.cs): `ClassifyComplexRearrangement`, `TestBreakpointClustering`, `CountCopyNumberStateOscillations`
 - [StatisticsHelper.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Infrastructure/StatisticsHelper.cs): the three tests and the FDR correction
 
@@ -194,6 +204,15 @@ published method does; this makes it conservative.
 | 8 | bridges "link distinct chains" but are kept only when the ends "arose non-independently" | they join two chains of ≥ 3 rearrangements; a bridge to a rearrangement outside every chain is dropped unless a cycle supports it |
 | 9 | "copy-neutral rearrangement" (genes) | every breakpoint of the chain that is not the end of a retained bridge |
 
+### 5.6 Templated insertions: differences from gGnome `tic()`
+
+- gGnome walks a genome graph and needs a path along the inserted segment. The input here is a junction list; the reference between the two
+  breakends is taken as intact. Loose ends are no input (gGnome ignores them by default).
+- Two breakends at one base ('-' and '+') are a one-base insertion here; gGnome accepts them only when the '-' end comes first in its input.
+- An ignored small deletion inside an inserted segment: gGnome routes its path through the deletion and marks two shorter segments; here the
+  whole segment is reported. The event is the same.
+- When no walk reaches the minimum length gGnome stops with an error; here the result is empty.
+
 ## 6. Edge Cases
 
 | Case | Behaviour |
@@ -223,9 +242,9 @@ var screen = OncologyAnalyzer.ClassifyComplexRearrangement(
 // Chromothripsis, High, 10 changes, 11 oscillating segments, 2 states
 ```
 
-- Tests: [FindRearrangementChains](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_FindRearrangementChains_Tests.cs), [DetectChromothripsis](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectChromothripsis_Tests.cs), [ClassifyComplexRearrangement](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifyComplexRearrangement_Tests.cs), [StatisticsHelper](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/StatisticsHelper_GoodnessOfFit_Tests.cs)
+- Tests: [DetectTemplatedInsertions](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectTemplatedInsertions_Tests.cs), [FindRearrangementChains](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_FindRearrangementChains_Tests.cs), [DetectChromothripsis](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectChromothripsis_Tests.cs), [ClassifyComplexRearrangement](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifyComplexRearrangement_Tests.cs), [StatisticsHelper](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/StatisticsHelper_GoodnessOfFit_Tests.cs)
 - Evidence: [ONCO-SV-001-Evidence.md](../../Evidence/ONCO-SV-001-Evidence.md); TestSpec: [ONCO-SV-001.md](../../../tests/TestSpecs/ONCO-SV-001.md)
-- Oracles: `tools/review/oracles/B25/sv_shatterseek_oracle.R`, `sv_gGnome_chromoplexy_oracle.R`, `sv_chainfinder_oracle.py`
+- Oracles: `tools/review/oracles/B25/sv_shatterseek_oracle.R`, `sv_gGnome_chromoplexy_oracle.R`, `sv_gGnome_tic_oracle.R`, `sv_chainfinder_oracle.py`
 
 ## 8. References
 
