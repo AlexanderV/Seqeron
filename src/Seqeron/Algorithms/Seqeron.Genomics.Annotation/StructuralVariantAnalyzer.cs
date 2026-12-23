@@ -892,13 +892,14 @@ public static partial class StructuralVariantAnalyzer
     /// </summary>
     /// <remarks>
     /// Segment coordinates are closed, so the length is <c>End − Start + 1</c>; <paramref name="minLength"/> is a
-    /// reporting filter. No published per-call quality exists for this rule: <c>Quality</c> and
+    /// reporting filter, off by default (CNVkit <c>export vcf</c> emits every non-neutral segment whatever its
+    /// size). No published per-call quality exists for this rule: <c>Quality</c> and
     /// <c>SupportingReads</c> are the number of probes (bins) of the segment.
     /// </remarks>
     public static IEnumerable<StructuralVariant> IdentifyCNVs(
         IEnumerable<CopyNumberSegment> segments,
         int normalCopyNumber = 2,
-        int minLength = 10000)
+        int minLength = 0)
     {
         int id = 1;
 
@@ -1331,10 +1332,18 @@ public static partial class StructuralVariantAnalyzer
     /// Filters structural variants by quality, support and length. Translocations have no length and are not
     /// subjected to the length bounds (SURVIVOR <c>filter</c> does not assess the size of TRA/BND calls).
     /// </summary>
+    /// <remarks>
+    /// <c>Quality</c> and <c>SupportingReads</c> are on the scale of the producing method (BreakDancer score and
+    /// read pairs for paired-end calls, read counts for split reads, probe or window counts for copy-number
+    /// calls), so no single cutoff applies to all of them: both filters are off by default and the caller sets
+    /// them for the input at hand (BreakDancer's own <c>-y</c>/<c>-r</c> cutoffs are applied by
+    /// <c>DetectSVs</c>). The default <paramref name="minLength"/> of 50 bp is the operational boundary between
+    /// indels and structural variants (Alkan, Coe &amp; Eichler 2011, Nat. Rev. Genet. 12:363).
+    /// </remarks>
     public static IEnumerable<StructuralVariant> FilterSVs(
         IEnumerable<StructuralVariant> variants,
-        double minQuality = 20,
-        int minSupport = 2,
+        double minQuality = 0,
+        int minSupport = 0,
         int minLength = 50,
         int maxLength = 100_000_000)
     {

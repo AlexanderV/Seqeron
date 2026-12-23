@@ -103,7 +103,7 @@ public class StructuralVariantAnalyzerMutationTests
             MakeSV("MAX", "chr1", 0, 100, SVType.Deletion, 100_000_000, 50, 5),   // length == maxLength
             MakeSV("LowQ","chr1", 0, 100, SVType.Deletion, 100, 19, 5),           // quality below min ⇒ dropped
         };
-        var kept = FilterSVs(svs).Select(v => v.Id).ToList();
+        var kept = FilterSVs(svs, minQuality: 20, minSupport: 2).Select(v => v.Id).ToList();
         Assert.That(kept, Is.EquivalentTo(new[] { "Q", "S", "L", "MAX" }));
     }
 
@@ -279,8 +279,9 @@ public class StructuralVariantAnalyzerMutationTests
             Seg("chr1", 5000, 25000, 0.585, 3),  // duplication, length 20001
             Seg("chr1", 5000, 12000, -1.0, 1),   // length 7001 < 10000 ⇒ skipped
         };
-        var cnvs = IdentifyCNVs(segments).ToList();
+        var cnvs = IdentifyCNVs(segments, minLength: 10000).ToList();
 
+        Assert.That(IdentifyCNVs(segments).Count(), Is.EqualTo(3)); // no size filter by default
         Assert.That(cnvs, Has.Count.EqualTo(2));
         var del = cnvs.Single(c => c.Type == SVType.Deletion);
         Assert.That(del.Length, Is.EqualTo(20001));        // closed interval End − Start + 1
