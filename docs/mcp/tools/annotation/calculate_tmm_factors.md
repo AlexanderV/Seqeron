@@ -19,7 +19,7 @@ reads times its factor. The factors correct for RNA composition only, not for de
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.Normalization.cs#L63](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.Normalization.cs#L63)
+- Source: [TranscriptomeAnalyzer.Normalization.cs#L159](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.Normalization.cs#L159)
 
 ## Input Schema
 
@@ -61,5 +61,5 @@ The six common genes take 600 of 1400 reads in sample 1 and all 1200 in sample 2
 
 ## References
 
-- [TranscriptomeAnalyzer.CalculateTmmFactors](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.Normalization.cs#L63)
+- [TranscriptomeAnalyzer.CalculateTmmFactors](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.Normalization.cs#L159)
 - [Expression_Quantification.md](../../../algorithms/Transcriptome/Expression_Quantification.md)

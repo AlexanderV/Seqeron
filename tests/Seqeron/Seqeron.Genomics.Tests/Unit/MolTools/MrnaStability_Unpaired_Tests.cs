@@ -455,18 +455,12 @@ public class MrnaStability_Unpaired_Tests
     #region Large input guard (S6)
 
     // S6 - random sequences (fixed seed) complete within the engine limits; measured on the repo engine: 1000 nt about 9 s, 2000 nt about 85 s, 5000 nt
-    // about 20 min (O(n^3)), so the 5000-nt case of the TestSpec is Explicit (hand-off note) and the fast tier runs 1000 nt.
+    // about 20 min (O(n^3)), so the fast tier runs 1000 nt and the 5000-nt case of the TestSpec lives in the heavy tier
+    // (Performance/B32HeavyPerformanceTests.cs, MrnaStability_CalculateUnpairedProfile_FiveThousandNucleotides_Completes).
     [Test]
     public void CalculateUnpairedProfile_OneThousandNucleotides_Completes()
     {
         AssertLargeInputCompletes(1000);
-    }
-
-    [Test]
-    [Explicit("S6: 5000 nt takes about 20 minutes on the O(n^3) McCaskill engine - run manually")]
-    public void CalculateUnpairedProfile_FiveThousandNucleotides_Completes()
-    {
-        AssertLargeInputCompletes(5000);
     }
 
     private static void AssertLargeInputCompletes(int n)

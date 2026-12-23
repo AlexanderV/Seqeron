@@ -20,7 +20,7 @@ sum as `"NaN"` (strings, because JSON has no such numbers).
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L402](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L402)
+- Source: [TranscriptomeAnalyzer.cs#L313](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L313)
 
 ## Input Schema
 

@@ -6,75 +6,62 @@
 | Test Unit ID | COMPGEN-ANI-001 |
 | Related Projects | Seqeron.Genomics.Analysis |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-23 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Average Nucleotide Identity (ANI) measures whole-genome relatedness between two prokaryotic
-genomes as the mean nucleotide identity of their conserved (alignable) genomic fragments [1]. It
-is the in-silico replacement for laboratory DNA-DNA hybridization (DDH): an ANI of ≈95 %
-corresponds to the 70 % DDH species boundary [1], with ≈94 % reported by an independent study [2].
-The query genome is cut into fixed-length fragments, each fragment is aligned to the reference,
-and qualifying fragments (passing identity and alignable-length cut-offs) are averaged [1]. The
-method is heuristic with respect to alignment but the averaging formula is exact.
+Average Nucleotide Identity (ANI) measures the relatedness of two prokaryotic genomes as the mean nucleotide
+identity of their conserved genomic fragments [1]. About 95 % ANI corresponds to the 70 % DNA-DNA hybridization
+(DDH) species boundary [1]; about 94 % was reported independently [2]. This library implements the BLASTN variant,
+ANIb, as the reference tool pyani runs it [3].
 
 ## 2. Scientific / Formal Basis
 
 ### 2.1 Domain Context
 
-Bacterial/archaeal species have traditionally been delineated by DDH ≥ 70 %. DDH fragments
-genomic DNA to ~1 kb pieces and measures cross-hybridization. ANI reproduces this in silico by
-fragmenting one genome into ~1 kb pieces and aligning them to the other, then averaging the
-identities of the conserved fragments [1][2].
+DDH fragments genomic DNA into pieces of about 1 kb and measures cross-hybridization. ANIb reproduces this in
+silico by cutting one genome into 1020 nt fragments and searching each in the other genome with BLASTN [1].
 
 ### 2.2 Core Model
 
-Let the query genome `Q` be cut into consecutive non-overlapping fragments `f_1, …, f_n` of
-length `L` (Goris et al. use `L = 1020` nt) [1]. For each fragment `f_i` let `a_i` be its best
-alignment against the reference `R`, with identity recalculated over the whole fragment length:
+Query `Q` is cut into consecutive fragments `f_1 .. f_n` of length `L` = 1020 (pyani keeps the shorter trailing
+remainder as a fragment) [3]. Each fragment is searched against reference `R` with
+`blastn -task blastn -xdrop_gap_final 150 -dust no -evalue 1e-15 -max_target_seqs 1` [3]. For the reported match,
+with `len` = alignment columns, `gaps` = gap columns, `nid` = identical columns:
 
 ```
-id(f_i) = (matching bases of f_i in a_i) / L
-cov(f_i) = (alignable length of f_i) / L
+fragment identity = nid / |f_i|            (pyani ani_pid = ani_alnids / qlen)
+alignable fraction = (len - gaps) / |f_i|  (pyani ani_coverage)
+match qualifies iff fragment identity > 0.30 and alignable fraction >= 0.70
+ANI(Q, R) = mean over qualifying matches of nid / len   (pyani blast_pid)
 ```
 
-A fragment qualifies iff `id(f_i) > 0.30` and `cov(f_i) ≥ 0.70` [1]. Then
-
-```
-ANI(Q, R) = mean over qualifying f_i of id(f_i)
-```
-
-— "the mean identity of all BLASTN matches that showed more than 30 % overall sequence identity
-(recalculated to an identity along the entire sequence) over an alignable region of at least 70 %
-of their length" [1].
+The 30 % / 70 % cut-offs are Goris's "more than 30 % overall sequence identity (recalculated to an identity along
+the entire sequence) over an alignable region of at least 70 % of their length" [1]. The recalculated identity is
+the filter; the averaged value is the identity of the BLAST match (pyani `filtered["blast_pid"].mean()`, kept for
+concordance with JSpecies) [3]. pyani filters coverage with `>`; this library uses Goris's "at least" (`>=`).
 
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
-| INV-01 | `0 ≤ ANI ≤ 1` | each `id(f_i) ∈ [0,1]`; the mean preserves the bound [1] |
-| INV-02 | Identical genomes → ANI = 1.0 | every fragment is a perfect substring, `id = 1` [1] |
-| INV-03 | Only fragments with `id > 0.30` and `cov ≥ 0.70` contribute | Goris cut-off clause [1] |
-| INV-04 | Fragmentation is consecutive, non-overlapping; trailing partial fragment (< L) is dropped | "consecutive 1020 nt fragments" [1] |
-| INV-05 | No qualifying fragment / empty / null input → 0 | mean over the empty set is reported as 0 |
+| INV-01 | `0 <= ANI <= 1` | mean of identities in [0,1] |
+| INV-02 | Identical genomes give ANI = 1 (when fragments are long enough to give a hit) | every fragment has an exact match |
+| INV-03 | Only matches passing both cut-offs contribute | Goris clause [1] |
+| INV-04 | Both strands of the reference are searched | BLASTN [3] |
+| INV-05 | No qualifying match, empty or null input gives 0 | mean over the empty set is reported as 0 |
 
 ### 2.5 Comparison with Related Methods
 
-| Aspect | ANIb (this) | OrthoANI [3] |
+| Aspect | ANIb (this) | OrthoANI [4] |
 |--------|-------------|--------------|
-| Fragment matching | best one-way gapped BLASTN-style hit (or fast ungapped) | reciprocal orthologous fragment pairs |
-| Both genomes fragmented | single direction, or reciprocal mean of both directions | yes |
-| Symmetry | direction-dependent (one way); symmetric (reciprocal mean) | symmetric |
+| Fragment matching | best one-way BLASTN hit | reciprocal orthologous fragment pairs |
+| Symmetry | direction dependent; symmetric as reciprocal mean | symmetric |
 
-### 2.6 Reciprocal (bidirectional) ANI
+### 2.6 Reciprocal ANI
 
-Goris et al. perform the BLASTN search in both directions: "reverse searching, i.e. in which the
-reference genome is used as the query, was also performed to provide reciprocal values" [1]. The
-reciprocal (symmetric) ANI is the arithmetic mean of the two directional values:
-
-```
-ANI_reciprocal(A, B) = (ANI(A → B) + ANI(B → A)) / 2
-```
+Goris also ran the reverse search "to provide reciprocal values" [1]. `CalculateReciprocalAni` returns
+`(ANI(A->B) + ANI(B->A)) / 2`.
 
 ## 3. Contract
 
@@ -82,182 +69,106 @@ ANI_reciprocal(A, B) = (ANI(A → B) + ANI(B → A)) / 2
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `querySequence` | `string` | required | Query genome (the one fragmented) | DNA; case-insensitive |
-| `referenceSequence` | `string` | required | Reference genome searched against | DNA; case-insensitive |
+| `querySequence` | `string` | required | Genome that is fragmented | IUPAC DNA/RNA, case-insensitive |
+| `referenceSequence` | `string` | required | Genome searched (both strands) | same |
 | `fragmentLength` | `int` | 1020 | Fragment length in nt [1] | > 0 |
-| `minIdentity` | `double` | 0.30 | Min per-fragment identity (over fragment length) [1] | [0,1] |
-| `minAlignableFraction` | `double` | 0.70 | Min fraction of fragment that must align [1] | [0,1] |
-| `gapped` | `bool` | false | If true, each fragment is placed by gapped Smith-Waterman local alignment (as Goris use gapped BLASTN); if false, fast ungapped best-offset placement [1][4] | — |
+| `minIdentity` | `double` | 0.30 | Cut-off on identity over the fragment [1] | [0,1] |
+| `minAlignableFraction` | `double` | 0.70 | Cut-off on aligned fraction [1] | [0,1] |
+| `gapped` | `bool` | true | false = ungapped BLASTN (`-ungapped`) | |
 
-`CalculateReciprocalAni(genomeA, genomeB, fragmentLength, minIdentity, minAlignableFraction, gapped)`
-takes the same parameters and returns the mean of the two directional ANIs.
+`CalculateAniForContigs(querySequences, referenceSequences, ...)` takes multi-record (draft) genomes: each query
+record is fragmented on its own and all reference records form the database [3].
 
 ### 3.2 Output / Return Value
 
-| Field | Type | Description |
-|-------|------|-------------|
-| (return) | `double` | ANI as a fraction in [0, 1]: mean identity of qualifying fragments, else 0 |
+ANI as a `double` fraction in [0, 1]; 0 when no fragment has a qualifying match.
 
 ### 3.3 Preconditions and Validation
 
-Null or empty `querySequence`/`referenceSequence` → 0. `fragmentLength ≤ 0` →
-`ArgumentOutOfRangeException`. Input is uppercased (`ToUpperInvariant`) before comparison; the
-DNA alphabet is assumed (no IUPAC degeneracy handling). Coordinates are 0-based internally.
+Null or empty input gives 0. `fragmentLength <= 0` throws `ArgumentOutOfRangeException`. U is read as T; a symbol
+that is not an IUPAC code is read as N. Sequences too short to give a hit with E <= 1e-15 (a few dozen nt, or no
+shared 11-mer) give 0.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. Validate inputs; uppercase both sequences.
-2. Cut the query into consecutive non-overlapping fragments of `fragmentLength` (drop trailing partial).
-3. For each fragment, find the best placement in the reference — gapped Smith-Waterman local
-   alignment when `gapped = true`, else fast ungapped full-length scan; compute identity =
-   identical (aligned) bases / fragmentLength, and alignable fraction = ungapped aligned columns /
-   fragmentLength (both recalculated over the whole fragment, per Goris/pyani) [1][4].
-4. Keep fragments with `identity > minIdentity` and `alignableFraction ≥ minAlignableFraction`.
-5. Return the mean identity of the kept fragments (0 if none).
+1. Index the exact words of every reference record (suffix tree).
+2. For each query fragment and both orientations: find exact 11-mer seeds; extend each seeded diagonal without gaps
+   (X-drop 20 bits); from segments reaching the 27-bit gap trigger run a preliminary gapped X-drop extension
+   (30 bits); keep alignments with E <= 1e-15.
+3. Re-align each with traceback (X-drop 150 bits) from the BLAST start point; port of NCBI `ALIGN_EX` [5].
+4. Take the best-scoring reference record; use its highest-scoring match passing both cut-offs.
+5. Average the identities of those matches.
 
-**Reciprocal ANI** (`CalculateReciprocalAni`): run step 1-5 in both directions (A→B and B→A) and
-return the mean of the two directional ANIs [1].
-
-### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
+### 4.2 Constants
 
 | Constant | Value | Source |
 |----------|-------|--------|
-| Fragment length | 1020 nt | Goris et al. 2007 [1] |
-| Min identity | 0.30 | Goris et al. 2007 [1] |
-| Min alignable fraction | 0.70 | Goris et al. 2007 [1] |
-| Species boundary (interpretation only) | ≈95 % ANI | Goris et al. 2007 [1]; ≈94 % [2] |
+| Fragment length, cut-offs | 1020 nt, 30 %, 70 % | [1] |
+| E-value cut-off, final X-drop | 1e-15, 150 bits | pyani command line [3] |
+| Word size, reward/penalty, gap costs | 11, +2/-3, 5 + 2k | BLAST+ `blastn` task |
+| Ungapped X-drop, gap trigger, gapped X-drop | 20, 27, 30 bits | BLAST+ defaults [5] |
+| IUPAC ambiguity score | rounded degeneracy average (N: -2) | `blast_stat.c` [5] |
 
 ### 4.3 Complexity
 
-| Operation | Time | Space | Notes |
-|-----------|------|-------|-------|
-| CalculateANI (ungapped) | O((n/L) × m × L) = O(n × m) | O(1) | n = query length, m = reference length, L = fragmentLength; ungapped sliding placement per fragment |
-| CalculateANI (gapped) | O((n/L) × L × m) = O(n × m) | O(L × m) | Smith-Waterman DP per fragment (L × m matrix); reuses `SequenceAligner.LocalAlign` |
-| CalculateReciprocalAni | 2 × CalculateANI | as above | both directions then mean |
+Seeding and ungapped extension are linear in the number of seeds times the fragment length; the X-drop DP visits a
+band around each alignment. A 1 Mb pair takes about 12 s per direction on one core. Exact tandem repeats or
+homopolymers produce many seeds per fragment and are much slower (20 kb homopolymer: about 15 s).
 
 ## 5. Implementation Notes
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [ComparativeGenomics.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs)
+**Implementation location:** [ComparativeGenomics.Ani.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.Ani.cs)
 
-- `ComparativeGenomics.CalculateANI(query, reference, fragmentLength, minIdentity, minAlignableFraction, gapped)`: public single-direction ANI entry point.
-- `ComparativeGenomics.CalculateReciprocalAni(genomeA, genomeB, fragmentLength, minIdentity, minAlignableFraction, gapped)`: public reciprocal (symmetric) ANI = mean of both directions.
-- `ComparativeGenomics.BestUngappedFragmentMatch(...)` (private): best ungapped full-length placement and identity for one fragment.
-- `ComparativeGenomics.BestGappedFragmentMatch(...)` (private): best gapped Smith-Waterman placement (via `SequenceAligner.LocalAlign`); identity and coverage recalculated over the fragment length.
-
-### 5.2 Current Behavior
-
-Fragmentation is consecutive and non-overlapping (a trailing fragment shorter than
-`fragmentLength` is ignored). Per fragment there are two placement modes:
-
-- **Ungapped (default):** the implementation slides the fragment across every full-length offset of
-  the reference and counts matching bases at the best offset; identity is that count divided by the
-  fragment length. The alignable fraction is 1.0 whenever the reference is at least as long as the
-  fragment, and 0 otherwise (reference too short → fragment excluded by the 70 % cut-off). Exact for
-  substitution-only divergence.
-- **Gapped (`gapped = true`):** the fragment is placed by Smith-Waterman local alignment against the
-  reference via `SequenceAligner.LocalAlign` (BLAST DNA scoring), as Goris et al. use gapped BLASTN
-  [1]. Identity = identical aligned columns / fragment length; alignable fraction = ungapped aligned
-  columns (alignment length minus gap columns) / fragment length — both recalculated over the whole
-  fragment, matching pyani's `ani_pid = ani_alnids / qlen` and `ani_coverage = ani_alnlen / qlen`
-  with `ani_alnlen = blast_alnlen - blast_gaps` [4]. This recovers indels that the ungapped scan
-  cannot (e.g. an 8-nt fragment with one inserted base in the reference scores 1.0 gapped vs 0.875
-  ungapped).
-
-**Reciprocal ANI** reuses `CalculateANI` for both directions and averages them [1].
-
-**Search-reuse decision:** the repository suffix tree (`SuffixTree`) supports *exact* occurrence
-enumeration only; ANI requires *identity over mismatches and indels* (approximate, scoring-based)
-which the suffix tree does not provide. The gapped path reuses the library's own
-`SequenceAligner` (Smith-Waterman) rather than a bespoke aligner. The previous implementation
-misused `LongestCommonSubstring` as an identity proxy, which is not nucleotide identity and was a
-defect. So the suffix tree is not used here.
+- `ComparativeGenomics.CalculateANI`, `CalculateAniForContigs`, `CalculateReciprocalAni`.
+- E-values come from `BlastStatistics`, scoring from `SequenceAligner.BlastDna`, the ungapped segment from the same
+  helper as the ortholog significance test.
 
 ### 5.3 Conformance to Theory / Spec
 
-**Implemented (verbatim from the cited theory/spec):**
+**Cross-check (BLAST+ 2.12.0 with pyani's command line and filter):** 20 simulated genome pairs (substitutions 0-30 %,
+indels, reverse complement, rearrangements, contigs, repeats, N runs, GC 30-70 %, unrelated): all 20 gapped and all 20
+ungapped values equal to 4 decimals of a percentage, and every qualifying fragment (272 inspected) has the same
+identities and columns. 120 further random pairs with injected tandem repeats, IUPAC codes and contigs: gapped 115
+equal, 4 differ by 0.01-0.085 points, 1 by 0.0026; ungapped 119 equal, 1 differs by 0.59 points (IUPAC-rich input).
 
-- Consecutive non-overlapping query fragmentation at a fixed length (default 1020 nt) [1].
-- Per-fragment identity recalculated over the whole fragment length [1][4].
-- ANI = mean of fragment identities passing `> 30 %` identity and `≥ 70 %` alignable cut-offs [1].
-- Default fragment length and cut-offs taken directly from Goris et al. 2007 [1].
-- **Gapped** per-fragment placement via Smith-Waterman (Goris use gapped BLASTN) [1][4], with
-  identity and coverage recalculated over the fragment length (pyani convention) [4].
-- **Reciprocal (bidirectional) ANI** = mean of both search directions [1].
+**Residual difference:** this is a port of the BLAST procedure, not NCBI's binary. The start point of an extension is
+chosen from this library's own seeds rather than BLAST's lookup table and byte-packed preliminary pass, so in
+repetitive or ambiguity-rich regions a different (higher- or lower-scoring) alignment can be reported.
 
-**Intentionally simplified:**
-
-- The gapped path uses the library's Smith-Waterman (`SequenceAligner`, BLAST DNA scoring) rather
-  than NCBI BLASTN's exact heuristic seeding/X-drop parameters (X=150, q=-1) [1]; the alignment is
-  full dynamic programming (more sensitive than BLAST's heuristic, not less), and identity/coverage
-  are computed by the same recalculated-over-fragment definition. Numeric ANI on real genomes may
-  differ slightly from NCBI-BLASTN-based pipelines because the aligner engine differs.
-
-**Not implemented:**
-
-- The OrthoANI orthologous-pair refinement (reciprocal best fragment *pairs*, both genomes
-  fragmented and intersected) [3]; **users should rely on:** dedicated tools (OrthoANI, FastANI)
-  for that specific variant. The Goris reciprocal *mean* is implemented (`CalculateReciprocalAni`).
-
-### 5.4 Deviations and Assumptions
-
-| # | Item | Type | Impact | Status | Notes |
-|---|------|------|--------|--------|-------|
-| 1 | Gapped path uses library Smith-Waterman, not NCBI BLASTN engine | Decision | ANI numerics may differ slightly from BLASTN-based pipelines; gapped indel handling is correct | accepted | §5.3 simplified; reuses `SequenceAligner` |
+**Not implemented:** ANIm (MUMmer), TETRA, OrthoANI [4], FastANI (Mashmap).
 
 ## 6. Edge Cases and Limitations
 
-### 6.1 Edge Cases
+| Case | Expected Behavior |
+|------|-------------------|
+| Null / empty input | 0 |
+| `fragmentLength <= 0` | `ArgumentOutOfRangeException` |
+| Sequences of a few dozen nt or less | 0 (no significant hit) |
+| Unrelated genomes | 0 |
 
-| Case | Expected Behavior | Rationale |
-|------|-------------------|-----------|
-| Null / empty input | return 0 | Validation contract |
-| `fragmentLength ≤ 0` | `ArgumentOutOfRangeException` | Validation contract |
-| Query shorter than `fragmentLength` | return 0 | No full fragment fits |
-| Reference shorter than `fragmentLength` | return 0 | No fragment can align ≥ 70 % (INV-03) |
-| No fragment passes cut-offs | return 0 | Mean over empty set (INV-05) |
-
-### 6.2 Limitations
-
-In the default ungapped mode, gaps/indels are not modelled (use `gapped = true`). Neither mode
-handles IUPAC degenerate bases or reverse-complement matching. For taxonomy-grade ANI on real
-genomes prefer a BLASTN-engine pipeline (pyani, FastANI); this implementation is an exact
-realization of the Goris ANI averaging formula over conserved fragments, with gapped placement and
-reciprocal averaging supported.
+ANIb is defined for related prokaryotic genomes; below about 70-75 % ANI few fragments align and the value is not
+informative.
 
 ## 7. Examples and Related Material
 
-### 7.1 Worked Example
-
-**API usage example:**
-
 ```csharp
-// Identical genomes → ANI = 1.0
-double ani = ComparativeGenomics.CalculateANI(
-    "AAAACCCCGGGGTTTT", "AAAACCCCGGGGTTTT", fragmentLength: 4);
-// One substitution in the last fragment ("TTTA"): (1+1+1+0.75)/4 = 0.9375
-double ani2 = ComparativeGenomics.CalculateANI(
-    "AAAACCCCGGGGTTTA", "AAAACCCCGGGGTTTT", fragmentLength: 4);
-// Gapped placement recovers an indel: 8-nt fragment vs reference with one inserted base → 1.0
-double aniGapped = ComparativeGenomics.CalculateANI(
-    "AAAACCCC", "AAAATCCCC", fragmentLength: 8, gapped: true);   // 1.0 (ungapped would give 0.875)
-// Reciprocal (symmetric) ANI = mean of both directions
-double aniRecip = ComparativeGenomics.CalculateReciprocalAni(
-    "AAAACCCCGGGGTTTT", "AAAACCCCGGGGTTTA", fragmentLength: 4);
+double ani = ComparativeGenomics.CalculateANI(genomeA, genomeB);              // ANIb, A fragmented
+double both = ComparativeGenomics.CalculateReciprocalAni(genomeA, genomeB);   // mean of both directions
+double draft = ComparativeGenomics.CalculateAniForContigs(contigsA, contigsB);
 ```
 
-### 7.3 Related Tests, Evidence, or Documents
-
-- Tests: [ComparativeGenomics_CalculateANI_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/ComparativeGenomics_CalculateANI_Tests.cs) — covers INV-01..INV-05
+- Tests: [ComparativeGenomics_CalculateANI_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/ComparativeGenomics_CalculateANI_Tests.cs)
 - Evidence: [COMPGEN-ANI-001-Evidence.md](../../../docs/Evidence/COMPGEN-ANI-001-Evidence.md)
 - TestSpec: [COMPGEN-ANI-001.md](../../../tests/TestSpecs/COMPGEN-ANI-001.md)
 
 ## 8. References
 
-1. Goris J, Konstantinidis KT, Klappenbach JA, Coenye T, Vandamme P, Tiedje JM. 2007. DNA-DNA hybridization values and their relationship to whole-genome sequence similarities. Int J Syst Evol Microbiol 57(1):81-91. https://doi.org/10.1099/ijs.0.64483-0
-2. Konstantinidis KT, Tiedje JM. 2005. Genomic insights that advance the species definition for prokaryotes. Proc Natl Acad Sci USA 102(7):2567-2572. https://doi.org/10.1073/pnas.0409727102
-3. Lee I, Ouk Kim Y, Park S-C, Chun J. 2016. OrthoANI: An improved algorithm and software for calculating average nucleotide identity. Int J Syst Evol Microbiol 66(2):1100-1103. https://doi.org/10.1099/ijsem.0.000760
-4. Pritchard L, et al. pyani ANIb documentation. https://pyani.readthedocs.io/en/latest/api/pyani.anib.html
+1. Goris J, Konstantinidis KT, Klappenbach JA, Coenye T, Vandamme P, Tiedje JM. 2007. Int J Syst Evol Microbiol 57(1):81-91. https://doi.org/10.1099/ijs.0.64483-0
+2. Konstantinidis KT, Tiedje JM. 2005. Proc Natl Acad Sci USA 102(7):2567-2572. https://doi.org/10.1073/pnas.0409727102
+3. Pritchard L et al. pyani 0.2.12, `pyani/anib.py` (PyPI).
+4. Lee I et al. 2016. OrthoANI. Int J Syst Evol Microbiol 66(2):1100-1103. https://doi.org/10.1099/ijsem.0.000760
+5. NCBI BLAST+ source, `algo/blast/core/blast_gapalign.c`, `blast_stat.c` (github.com/ncbi/ncbi-cxx-toolkit-public).

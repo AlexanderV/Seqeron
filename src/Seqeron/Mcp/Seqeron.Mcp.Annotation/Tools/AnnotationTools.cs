@@ -3365,7 +3365,9 @@ public partial class AnnotationTools
         [Description("'welch-t' (normalised linear-scale values), 'moderated-t' or 'moderated-t-trend' (log2 values) or 'negative-binomial' (raw read counts, same samples in every gene)")] string method = "welch-t",
         [Description("Value added to both group means in the fold change of 'welch-t' (>= 0); the other methods do not use it")] double pseudocount = 1.0,
         [Description("Prior that shrinks the fold changes of 'negative-binomial' (p-values stay the same): 'none', 'normal' (Love et al. 2014) or 'cauchy' (apeglm, Zhu et al. 2019; keeps large fold changes)")] string foldChangeShrinkage = "none",
-        [Description("What a significant test shows about the log2 fold change b and the threshold: 'notZero' (b differs from 0; the threshold only filters the estimates), 'greaterAbs' (|b| above it; limma treat, DESeq2 lfcThreshold), and with 'negative-binomial' also 'lessAbs' (|b| below it), 'greater' (b above it) or 'less' (b below minus the threshold). 'welch-t' has only 'notZero'")] string alternative = "notZero")
+        [Description("What a significant test shows about the log2 fold change b and the threshold: 'notZero' (b differs from 0; the threshold only filters the estimates), 'greaterAbs' (|b| above it; limma treat, DESeq2 lfcThreshold), and with 'negative-binomial' also 'lessAbs' (|b| below it), 'greater' (b above it) or 'less' (b below minus the threshold). 'welch-t' has only 'notZero'")] string alternative = "notZero",
+        [Description("Estimation of the size factors of 'negative-binomial': 'medianOfRatios' (genes with reads in every sample) or 'poscounts' (sparse data)")] string sizeFactorMethod = "medianOfRatios",
+        [Description("Known size factors for 'negative-binomial', used instead of estimated ones: the samples of group 1, then those of group 2")] IReadOnlyList<double>? sizeFactors = null)
     {
         ArgumentNullException.ThrowIfNull(expressionData);
         if (expressionData.Count == 0)
@@ -3388,6 +3390,10 @@ public partial class AnnotationTools
             && !(againstThreshold && method.StartsWith("moderated-t", StringComparison.Ordinal)))
             throw new ArgumentException($"The method '{method}' has no test with the alternative '{alternative}'.", nameof(alternative));
 
+        var normalization = ToNormalization(sizeFactorMethod, sizeFactors);
+        if ((sizeFactors is not null || sizeFactorMethod != "medianOfRatios") && method != "negative-binomial")
+            throw new ArgumentException("Only the method 'negative-binomial' uses size factors.", nameof(sizeFactorMethod));
+
         var input = expressionData.Select(d => (d.GeneId, d.Group1, d.Group2));
         IEnumerable<DifferentialExpressionDto> results = method switch
         {
@@ -3400,7 +3406,8 @@ public partial class AnnotationTools
                 .Select(ToDto),
             "negative-binomial" => TranscriptomeAnalyzer
                 .FindDifferentiallyExpressedFromCounts(
-                    input, pValueThreshold, foldChangeThreshold, foldChangePrior: prior, alternative: foldChangeAlternative)
+                    input, pValueThreshold, foldChangeThreshold, foldChangePrior: prior, alternative: foldChangeAlternative,
+                    normalization: normalization)
                 .Select(r => new DifferentialExpressionDto(
                     r.GeneId, r.Log2FoldChange, r.PValue, r.AdjustedPValue, r.IsSignificant, r.Regulation)),
             _ => throw new ArgumentException(

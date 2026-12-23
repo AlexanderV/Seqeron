@@ -67,9 +67,13 @@ public static partial class TranscriptomeAnalyzer
     /// <summary>Linear combination of the coefficients of a design. Created by <see cref="CountModelDesign"/>.</summary>
     public sealed class CountModelContrast
     {
-        internal CountModelContrast(CountModelDesign design, double[] weights, IReadOnlyList<int>? comparedSamples)
+        private readonly Func<(CountModelDesign Design, int Index)> _asCoefficient;
+        private readonly IReadOnlyList<int>? _comparedSamples; // of the two compared levels
+
+        internal CountModelContrast(
+            CountModelDesign design, double[] weights, Func<(CountModelDesign, int)> asCoefficient, IReadOnlyList<int>? comparedSamples = null)
         {
-            (Design, WeightValues, ComparedSamples) = (design, weights, comparedSamples);
+            (Design, WeightValues, _asCoefficient, _comparedSamples) = (design, weights, asCoefficient, comparedSamples);
         }
 
         /// <summary>Weight of every coefficient.</summary>
@@ -78,16 +82,20 @@ public static partial class TranscriptomeAnalyzer
         internal CountModelDesign Design { get; }
         internal double[] WeightValues { get; }
 
-        /// <summary>Samples of the two compared levels; null for a contrast that does not compare two levels.</summary>
-        internal IReadOnlyList<int>? ComparedSamples { get; }
+        /// <summary>The contrast compares two levels of a factor that both have no reads: the fold change is 0.</summary>
+        internal bool ComparesEmptyLevels(double[] counts) => _comparedSamples is { } samples && samples.All(j => counts[j] == 0);
+
+        /// <summary>The contrast was given by the name of a coefficient.</summary>
+        internal bool IsCoefficient { get; init; }
+
+        /// <summary>Design of the same model in which the contrast is the coefficient with the given index.</summary>
+        internal (CountModelDesign Design, int Index) AsCoefficient() => _asCoefficient();
     }
 
     /// <summary>Design matrix of a count model: a row for every sample, a column for every coefficient.</summary>
     public sealed class CountModelDesign
     {
         private const string InterceptName = "Intercept";
-        // Smallest 1 − R² of a column on the preceding ones.
-        private const double CollinearityTolerance = 1e-12;
         private readonly IReadOnlyList<CountModelVariable> _variables;
 
         private CountModelDesign(IReadOnlyList<string> names, double[][] rows, IReadOnlyList<CountModelVariable> variables)
@@ -98,7 +106,7 @@ public static partial class TranscriptomeAnalyzer
                 throw new ArgumentException("The names of the coefficients must be unique.");
             if (rows.Any(row => !row.All(double.IsFinite)))
                 throw new ArgumentException("The values of a design must be finite.");
-            if (!StatisticsHelper.TryCholesky(CrossProduct(rows, _ => 1), CollinearityTolerance, out _))
+            if (!HasFullRank(rows))
                 throw new ArgumentException("The design does not have full rank: a coefficient is a combination of the others.");
             (CoefficientNames, Rows, _variables) = (names, rows, variables);
         }
@@ -175,7 +183,15 @@ public static partial class TranscriptomeAnalyzer
             Add(denominator, -1);
             var samples = Enumerable.Range(0, SampleCount)
                 .Where(j => variable.SampleLevels![j] == numerator || variable.SampleLevels[j] == denominator).ToList();
-            return new CountModelContrast(this, weights, samples);
+            return new CountModelContrast(this, weights, WithReference, samples);
+
+            (CountModelDesign, int) WithReference()
+            {
+                if (denominator == variable.Levels[0]) return (this, IndexOf($"{factor}_{numerator}_vs_{denominator}"));
+                CountModelDesign design = Create(_variables.Select(v =>
+                    v == variable ? CountModelVariable.Factor(factor, variable.SampleLevels!, denominator) : v).ToArray());
+                return (design, design.IndexOf($"{factor}_{numerator}_vs_{denominator}"));
+            }
         }
 
         /// <summary>A single coefficient.</summary>
@@ -183,8 +199,9 @@ public static partial class TranscriptomeAnalyzer
         public CountModelContrast Contrast(string coefficient)
         {
             var weights = new double[CoefficientNames.Count];
-            weights[IndexOf(coefficient)] = 1;
-            return new CountModelContrast(this, weights, null);
+            int index = IndexOf(coefficient);
+            weights[index] = 1;
+            return new CountModelContrast(this, weights, () => (this, index)) { IsCoefficient = true };
         }
 
         /// <summary>Any linear combination of the coefficients.</summary>
@@ -194,7 +211,85 @@ public static partial class TranscriptomeAnalyzer
             ArgumentNullException.ThrowIfNull(weights);
             if (weights.Count != CoefficientNames.Count || !weights.All(double.IsFinite) || weights.All(w => w == 0))
                 throw new ArgumentException("A contrast needs a finite weight for every coefficient, not all of them 0.", nameof(weights));
-            return new CountModelContrast(this, weights.ToArray(), null);
+            double[] values = weights.ToArray();
+            return new CountModelContrast(this, values, () => WithContrast(values));
+        }
+
+        // The contrast γ = Σ w_i·β_i takes the place of the coefficient k with the largest weight: β_k = (γ − Σ' w_i·β_i)/w_k.
+        private (CountModelDesign Design, int Index) WithContrast(double[] weights)
+        {
+            int index = Enumerable.Range(0, weights.Length).MaxBy(i => Math.Abs(weights[i]));
+            var names = CoefficientNames.ToArray();
+            names[index] = "contrast of all coefficients";
+            double[][] rows = Rows.Select(row => row
+                .Select((x, i) => i == index ? x / weights[index] : x - row[index] * weights[i] / weights[index]).ToArray()).ToArray();
+            return (new CountModelDesign(names, rows, []), index);
+        }
+
+        /// <summary>
+        /// Parametrisation in which the normal prior shrinks a contrast. A coefficient chosen by its name keeps this design. For other
+        /// contrasts every level of a factor has a coefficient, also the reference (Love et al., "Expanded design matrices"), so that the
+        /// result does not depend on the reference; the matrix has no full rank and needs the prior.
+        /// </summary>
+        /// <returns>The matrix; for every column the contrasts of this design whose variance is that of its prior (none for the
+        /// intercept, which has no prior); the weights of the contrast.</returns>
+        /// <exception cref="ArgumentException">A design without variables does not tell which columns belong to one factor.</exception>
+        internal (double[][] Rows, IReadOnlyList<IReadOnlyList<double[]>> Comparisons, double[] Weights) ForNormalPrior(CountModelContrast contrast)
+        {
+            int size = CoefficientNames.Count;
+            double[] weights = contrast.WeightValues;
+            if (contrast.IsCoefficient)
+            {
+                return (Rows, Enumerable.Range(0, size)
+                    .Select(i => (IReadOnlyList<double[]>)(Rows.All(row => row[i] == 1) ? [] : [Difference(i, null)])).ToList(), weights);
+            }
+
+            if (_variables.Count == 0)
+            {
+                throw new ArgumentException(
+                    "For a design matrix the normal prior shrinks only single coefficients; use the Cauchy prior or a design of variables.",
+                    nameof(contrast));
+            }
+
+            var columns = new List<double[]> { Rows.Select(_ => 1.0).ToArray() };
+            var comparisons = new List<IReadOnlyList<double[]>> { Array.Empty<double[]>() };
+            var expandedWeights = new List<double> { weights[0] };
+            int next = 1;
+            foreach (CountModelVariable variable in _variables)
+            {
+                int[] own = Enumerable.Range(next, variable.Columns.Count).ToArray();
+                next += own.Length;
+                if (variable.SampleLevels is not { } levels)
+                {
+                    columns.AddRange(variable.Columns);
+                    comparisons.AddRange(own.Select(i => (IReadOnlyList<double[]>)[Difference(i, null)]));
+                    expandedWeights.AddRange(own.Select(i => weights[i]));
+                    continue;
+                }
+
+                // The coefficients here are differences from the reference, and the intercept contains its coefficient.
+                List<double[]> pairs = own.Select(i => Difference(i, null))
+                    .Concat(own.SelectMany(i => own.Where(k => k < i).Select(k => Difference(i, k)))).ToList();
+                foreach (string level in variable.Levels)
+                {
+                    columns.Add(levels.Select(l => l == level ? 1.0 : 0.0).ToArray());
+                    comparisons.Add(pairs);
+                }
+
+                expandedWeights.Add(weights[0] - own.Sum(i => weights[i]));
+                expandedWeights.AddRange(own.Select(i => weights[i]));
+            }
+
+            return (Enumerable.Range(0, SampleCount).Select(j => columns.Select(c => c[j]).ToArray()).ToArray(), comparisons,
+                expandedWeights.ToArray());
+
+            double[] Difference(int plus, int? minus)
+            {
+                var difference = new double[size];
+                difference[plus] = 1;
+                if (minus is { } index) difference[index] = -1;
+                return difference;
+            }
         }
 
         internal int IndexOf(string coefficient)
@@ -266,11 +361,24 @@ public static partial class TranscriptomeAnalyzer
     /// <param name="handleOutliers">Detect count outliers by Cook's distance: in a group of samples (equal rows of the design) with
     /// seven or more replicates they are replaced and the gene is fitted again, with 3 to 6 the gene gets no p-value. Smaller groups,
     /// so also most designs with a continuous covariate, are not examined.</param>
-    /// <exception cref="ArgumentException">Counts that do not match the design, no residual degree of freedom, invalid counts, or no
-    /// gene with reads in every sample.</exception>
+    /// <param name="normalization">Factors that make the samples comparable; <see cref="CountNormalization.MedianOfRatios"/> by
+    /// default.</param>
+    /// <param name="observationWeights">Weight of every count in the likelihood, one list per gene with a value for every sample, for
+    /// example the probability that a zero of a single-cell experiment is no dropout (Van den Berge et al. 2018). Only the ratios of the
+    /// weights of a gene matter: they are divided by the largest one. By default all are 1.</param>
+    /// <remarks>
+    /// The weights multiply the log-likelihood of the counts and the matrix W of the fit. The mean of the normalised counts, on which
+    /// the dispersion trend and the independent filtering depend, is Σ w·k/s over the number of samples. Size factors, residual degrees
+    /// of freedom and the detection of outliers do not use the weights, except that a sample of weight 0.01 or less is no replicate.
+    /// A gene has no result (NaN) when its counts of positive weight do not determine all coefficients.
+    /// </remarks>
+    /// <exception cref="ArgumentException">Counts, factors or weights that do not match the design, no residual degree of freedom,
+    /// invalid counts or weights, or no gene with reads in every sample (use <see cref="CountNormalization.PositiveCounts"/>
+    /// then).</exception>
     /// <exception cref="ArgumentOutOfRangeException">A count above 2^53, where doubles stop being exact integers.</exception>
     public static CountModel FitCountModel(
-        IEnumerable<(string GeneId, IReadOnlyList<double> Counts)> genes, CountModelDesign design, bool handleOutliers = true)
+        IEnumerable<(string GeneId, IReadOnlyList<double> Counts)> genes, CountModelDesign design, bool handleOutliers = true,
+        CountNormalization? normalization = null, IReadOnlyList<IReadOnlyList<double>>? observationWeights = null)
     {
         ArgumentNullException.ThrowIfNull(genes);
         ArgumentNullException.ThrowIfNull(design);
@@ -281,7 +389,30 @@ public static partial class TranscriptomeAnalyzer
             throw new ArgumentException("The dispersion needs more samples than coefficients.", nameof(design));
         if (input.Any(g => g.Counts.Any(count => count > MaxCount)))
             throw new ArgumentOutOfRangeException(nameof(genes), "Counts above 2^53 are not supported.");
-        return new CountModel(input, design, handleOutliers);
+        foreach (double count in input.SelectMany(g => g.Counts)) RequireNonNegativeFinite(count, nameof(genes));
+        IReadOnlyList<double[]> factors = (normalization ?? CountNormalization.MedianOfRatios)
+            .FactorsOf(input.Select(g => g.Counts).ToList(), design.SampleCount);
+        return new CountModel(input, design, factors, ScaleWeights(observationWeights, input.Count, design.SampleCount), handleOutliers);
+    }
+
+    // Weights with the maximum 1 in every gene; a gene without any stays at 0.
+    private static IReadOnlyList<double[]> ScaleWeights(IReadOnlyList<IReadOnlyList<double>>? weights, int geneCount, int sampleCount)
+    {
+        if (weights is null)
+        {
+            double[] ones = Enumerable.Repeat(1.0, sampleCount).ToArray();
+            return Enumerable.Repeat(ones, geneCount).ToList();
+        }
+
+        if (weights.Count != geneCount || weights.Any(row => row.Count != sampleCount))
+            throw new ArgumentException("Every count needs a weight.", nameof(weights));
+        if (weights.Any(row => row.Any(w => !(w >= 0) || double.IsInfinity(w))))
+            throw new ArgumentException("Weights must be finite and not negative.", nameof(weights));
+        return weights.Select(row =>
+        {
+            double largest = row.Max();
+            return row.Select(w => largest > 0 ? w / largest : 0).ToArray();
+        }).ToList();
     }
 
     private static void RequireThreshold(double log2FoldChangeThreshold, FoldChangeAlternative alternative)
@@ -310,22 +441,28 @@ public static partial class TranscriptomeAnalyzer
         private readonly DispersionPrior? _prior;
 
         internal CountModel(
-            List<(string GeneId, IReadOnlyList<double> Counts)> genes, CountModelDesign design, bool handleOutliers)
+            List<(string GeneId, IReadOnlyList<double> Counts)> genes, CountModelDesign design, IReadOnlyList<double[]> sizeFactors,
+            IReadOnlyList<double[]> weights, bool handleOutliers)
         {
             Design = design;
             _geneIds = genes.Select(g => g.GeneId).ToList();
-            _fits = genes.Select(g => new CountFit(g.Counts.ToArray())).ToList();
+            _fits = genes.Select((g, i) => new CountFit(
+                g.Counts.ToArray(), sizeFactors[i], weights[i], DeterminesCoefficients(design, weights[i]))).ToList();
             if (genes.Count == 0) return;
 
-            var samples = Enumerable.Range(0, design.SampleCount)
-                .Select(j => (IReadOnlyList<double>)genes.Select(g => g.Counts[j]).ToArray()).ToList();
-            _matrix = new CountDesign(CalculateSizeFactors(samples).ToArray(), design.Rows);
-            var expressed = _fits.Where(f => f.IsExpressed).ToList();
+            _matrix = new CountDesign(design.Rows);
+            foreach (CountFit fit in _fits) fit.BaseMean = fit.WeightedNormalizedCounts().Average();
+            var expressed = _fits.Where(f => f.IsEstimable).ToList();
             foreach (CountFit fit in expressed) EstimateGeneDispersion(fit, _matrix);
             _prior = DispersionPrior.Estimate(expressed, _matrix);
             foreach (CountFit fit in expressed) FitGene(fit, _matrix, _prior);
             if (handleOutliers) HandleOutliers(expressed, _matrix, _prior);
         }
+
+        // The weights of the fit are proportional to those of the counts: a column that only counts of nearly no weight determine would
+        // not be separable from the ridge.
+        private static bool DeterminesCoefficients(CountModelDesign design, double[] weights) =>
+            weights.All(w => w == 1) || HasFullRank(design.Rows.Select((row, j) => row.Select(x => weights[j] * x).ToArray()).ToArray());
 
         /// <summary>The design of the model.</summary>
         public CountModelDesign Design { get; }
@@ -349,10 +486,8 @@ public static partial class TranscriptomeAnalyzer
             CountModelContrast contrast, double alpha = 0.05, double log2FoldChangeThreshold = 0, bool independentFiltering = true,
             FoldChangeAlternative alternative = FoldChangeAlternative.NotZero)
         {
-            ArgumentNullException.ThrowIfNull(contrast);
+            RequireOwn(contrast);
             RequireThreshold(log2FoldChangeThreshold, alternative);
-            if (!ReferenceEquals(contrast.Design, Design))
-                throw new ArgumentException("The contrast belongs to another design.", nameof(contrast));
 
             var tests = _fits.Select(fit => Test(fit, contrast, log2FoldChangeThreshold * Math.Log(2), alternative)).ToList();
             double[] pValues = tests.Select(t => t.PValue).ToArray();
@@ -370,13 +505,11 @@ public static partial class TranscriptomeAnalyzer
         private static (double Effect, double StandardError, double PValue) Test(
             CountFit fit, CountModelContrast contrast, double threshold, FoldChangeAlternative alternative)
         {
-            if (!fit.IsExpressed) return (double.NaN, double.NaN, double.NaN);
+            if (!fit.IsEstimable) return (double.NaN, double.NaN, double.NaN);
             if (fit.IsEmptied) return (0, 0, 1);
 
             double[] weights = contrast.WeightValues;
-            double effect = contrast.ComparedSamples is { } samples && samples.All(j => fit.Counts[j] == 0)
-                ? 0
-                : Dot(weights, fit.Coefficients);
+            double effect = contrast.ComparesEmptyLevels(fit.Counts) ? 0 : Dot(weights, fit.Coefficients);
             double standardError = Math.Sqrt(Dot(weights, Multiply(fit.Covariance, weights)));
             return (effect, standardError, fit.HasOutlier ? double.NaN : WaldPValue(effect, standardError, threshold, alternative));
         }
@@ -416,13 +549,13 @@ public static partial class TranscriptomeAnalyzer
                 throw new ArgumentException("The reduced design must be nested in the design of the model.", nameof(reducedDesign));
             if (_matrix is null) return [];
 
-            var reduced = new CountDesign(_matrix.SizeFactors, reducedDesign.Rows);
+            var reduced = new CountDesign(reducedDesign.Rows);
             double[] ridge = UniformRidge(reduced);
             double[] statistics = _fits.Select(fit =>
             {
-                if (!fit.IsExpressed) return double.NaN;
+                if (!fit.IsEstimable) return double.NaN;
                 if (fit.IsEmptied) return 0;
-                double[] coefficients = FitCoefficients(fit.Counts, fit.Dispersion, reduced, ridge);
+                double[] coefficients = FitCoefficients(fit, fit.Dispersion, reduced, ridge);
                 double difference = LogLikelihoodOf(fit, _matrix, fit.Coefficients) - LogLikelihoodOf(fit, reduced, coefficients);
                 return Math.Max(2 * difference, 0);
             }).ToArray();
@@ -434,8 +567,8 @@ public static partial class TranscriptomeAnalyzer
                 _geneIds[i], fit.BaseMean, fit.Dispersion, statistics[i], pValues[i], adjusted[i], adjusted[i] < alpha)).ToList();
         }
 
-        private static double LogLikelihoodOf(CountFit fit, CountDesign design, double[] coefficients) => LogLikelihood(
-            fit.Counts, j => design.SizeFactors[j] * Math.Exp(design.Predict(j, coefficients)), fit.Dispersion);
+        private static double LogLikelihoodOf(CountFit fit, CountDesign design, double[] coefficients) =>
+            LogLikelihood(fit, design.Means(fit, coefficients), fit.Dispersion);
 
         /// <summary>
         /// Shrinks the fold changes of one coefficient towards 0, strongly where the counts carry little information.
@@ -445,20 +578,46 @@ public static partial class TranscriptomeAnalyzer
         /// <returns>The scale of the prior, estimated from all genes, and the mode and deviation of the posterior distributions.
         /// </returns>
         /// <exception cref="ArgumentException">Unknown coefficient or prior.</exception>
-        public FoldChangeShrinkage ShrinkFoldChanges(string coefficient, FoldChangePrior prior = FoldChangePrior.Cauchy)
+        public FoldChangeShrinkage ShrinkFoldChanges(string coefficient, FoldChangePrior prior = FoldChangePrior.Cauchy) =>
+            ShrinkFoldChanges(Design.Contrast(coefficient), prior);
+
+        /// <summary>
+        /// Shrinks the fold changes of a contrast towards 0, strongly where the counts carry little information.
+        /// </summary>
+        /// <param name="contrast">Contrast created by the design of this model.</param>
+        /// <param name="prior">Normal prior of Love et al. (2014) or Cauchy prior of Zhu et al. (2019).</param>
+        /// <remarks>
+        /// The Cauchy prior needs a design in which the contrast is a coefficient. For two levels of a factor the denominator becomes the
+        /// reference; for given weights the contrast replaces the coefficient with the largest one.
+        /// The normal prior acts on every level of a factor, with the average variance of all comparisons of its levels (<c>lfcShrink</c> of
+        /// DESeq2 with <c>contrast</c>), so the result does not depend on the reference. For a coefficient chosen by its name it acts on
+        /// the coefficients of the design instead (<c>coef</c>).
+        /// </remarks>
+        /// <returns>The scale of the prior of the contrast, estimated from all genes, and the mode and deviation of the posterior
+        /// distributions.</returns>
+        /// <exception cref="ArgumentException">Contrast of another design, unknown prior, or the normal prior for a contrast that is no
+        /// coefficient of a design given as a matrix.</exception>
+        public FoldChangeShrinkage ShrinkFoldChanges(CountModelContrast contrast, FoldChangePrior prior = FoldChangePrior.Cauchy)
         {
-            int index = Design.IndexOf(coefficient);
+            RequireOwn(contrast);
             if (prior is not (FoldChangePrior.Normal or FoldChangePrior.Cauchy))
                 throw new ArgumentException("A prior is needed to shrink fold changes.", nameof(prior));
             if (_matrix is null) return new FoldChangeShrinkage(double.NaN, []);
 
             var (scale, posteriors) = prior == FoldChangePrior.Normal
-                ? ShrinkWithNormalPrior(_fits, _matrix, _prior!, index)
-                : ShrinkWithCauchyPrior(_fits, _matrix, index);
+                ? ShrinkWithNormalPrior(_fits, _prior!, contrast)
+                : ShrinkWithCauchyPrior(_fits, _matrix, contrast);
             double[] falseSignRates = posteriors.Select(FalseSignRate).ToArray();
             double[] sValues = SValues(falseSignRates);
             return new FoldChangeShrinkage(scale / Math.Log(2), posteriors.Select((posterior, i) => new ShrunkenFoldChange(
                 _geneIds[i], posterior.Mode / Math.Log(2), posterior.Deviation / Math.Log(2), falseSignRates[i], sValues[i])).ToList());
+        }
+
+        private void RequireOwn(CountModelContrast contrast)
+        {
+            ArgumentNullException.ThrowIfNull(contrast);
+            if (!ReferenceEquals(contrast.Design, Design))
+                throw new ArgumentException("The contrast belongs to another design.", nameof(contrast));
         }
 
         private double[] Adjust(double[] pValues, double alpha, bool independentFiltering) => independentFiltering && _fits.Count > 0

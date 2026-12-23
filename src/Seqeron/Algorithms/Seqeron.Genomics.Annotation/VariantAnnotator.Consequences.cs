@@ -38,9 +38,20 @@ public static partial class VariantAnnotator
         public readonly string? Utr5;
         public readonly string? Utr3;
         public readonly string? Peptide;
+        private readonly string? _reference;
+        private readonly int _referenceStart;
         public readonly bool ProteinCodingBiotype;
         public readonly bool NonsenseMediatedDecay;
         private readonly (int Start, int End)[] _matureMirna;
+
+        /// <summary>Upper-case genomic base; null without a reference or outside its window.</summary>
+        public char? BaseAt(int position)
+        {
+            int offset = position - _referenceStart;
+            return _reference is not null && offset >= 0 && offset < _reference.Length
+                ? char.ToUpperInvariant(_reference[offset])
+                : null;
+        }
 
         /// <summary>VEP <c>within_mature_miRNA</c>.</summary>
         public bool OverlapsMatureMirna(int start, int end) =>
@@ -48,6 +59,8 @@ public static partial class VariantAnnotator
 
         public TranscriptModel(Transcript transcript, string? reference, int sequenceStart, GeneticCode code)
         {
+            _reference = reference;
+            _referenceStart = sequenceStart;
             ProteinCodingBiotype = transcript.Biotype == "protein_coding" ||
                                    (transcript.Biotype is null && transcript.CdsStart is not null);
             NonsenseMediatedDecay = transcript.Biotype == "nonsense_mediated_decay";
@@ -145,7 +158,7 @@ public static partial class VariantAnnotator
             new($"Transcript '{transcript.TranscriptId}': {reason}", nameof(transcript));
 
         /// <summary>1-based cDNA position of an exonic genomic position; null outside the exons.</summary>
-        private int? ExonicCdna(int position)
+        public int? ExonicCdna(int position)
         {
             int before = 0;
             foreach (var exon in Exons)
@@ -858,46 +871,5 @@ public static partial class VariantAnnotator
         for (int i = Math.Max(0, offset); i < offset + length && i < chars.Length; i++)
             chars[i] = char.ToUpperInvariant(chars[i]);
         return new string(chars);
-    }
-
-    // HGVS-style c./p. descriptions for substitutions (equal-length alleles) wholly inside the CDS.
-    private static (string? CodonChange, string? AminoAcidChange) DescribeSubstitution(TranscriptEffect effect)
-    {
-        if (effect.ReferenceAllele.Length != effect.AlternateAllele.Length || effect.ReferenceAllele.Length == 0 ||
-            effect.CdsStart is not int cdsStart || effect.CdsEnd is not int cdsEnd ||
-            cdsEnd - cdsStart + 1 != effect.ReferenceAllele.Length)
-        {
-            return (null, null);
-        }
-
-        string reference = effect.ReferenceAllele;
-        string alternate = effect.AlternateAllele;
-        int first = 0, last = reference.Length - 1;
-        while (first < last && reference[first] == alternate[first]) first++;
-        while (last > first && reference[last] == alternate[last]) last--;
-
-        string coding = first == last
-            ? $"c.{cdsStart + first}{reference[first]}>{alternate[first]}"
-            : $"c.{cdsStart + first}_{cdsStart + last}delins{alternate[first..(last + 1)]}";
-
-        string? r = effect.RefPeptide, a = effect.AltPeptide;
-        if (r is null || a is null || r.Length != a.Length || r.Contains('X') || a.Contains('X') ||
-            effect.ProteinStart is not int protein)
-        {
-            return (coding, null);
-        }
-
-        if (effect.Terms.Contains(ConsequenceType.StartLost))
-            return (coding, $"p.{r[0]}1?");
-
-        int from = 0, to = r.Length - 1;
-        while (from < r.Length && r[from] == a[from]) from++;
-        if (from == r.Length)
-            return (coding, $"p.{r[0]}{protein}=");
-        while (r[to] == a[to]) to--;
-
-        return (coding, from == to
-            ? $"p.{r[from]}{protein + from}{a[from]}"
-            : $"p.{r[from]}{protein + from}_{r[to]}{protein + to}delins{a[from..(to + 1)]}");
     }
 }

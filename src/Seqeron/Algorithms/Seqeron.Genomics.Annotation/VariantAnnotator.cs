@@ -514,7 +514,7 @@ public static partial class VariantAnnotator
                 continue;
 
             any = true;
-            var (codonChange, aminoAcidChange) = DescribeSubstitution(effect);
+            var (codonChange, aminoAcidChange) = DescribeHgvs(variant, model, effect.Terms, code);
             yield return new VariantAnnotation(
                 variant,
                 transcript.TranscriptId,
@@ -668,8 +668,9 @@ public static partial class VariantAnnotator
 
         var code = geneticCode ?? StandardCode;
         CheckReferenceAllele(variant, referenceSequence, sequenceStart);
-        var effect = Evaluate(variant, new TranscriptModel(transcript, referenceSequence, sequenceStart, code), code);
-        var (codonChange, aminoAcidChange) = DescribeSubstitution(effect);
+        var model = new TranscriptModel(transcript, referenceSequence, sequenceStart, code);
+        var effect = Evaluate(variant, model, code);
+        var (codonChange, aminoAcidChange) = DescribeHgvs(variant, model, effect.Terms, code);
 
         string? codons = effect.RefCodon is null || effect.AltCodon is null
             ? null
