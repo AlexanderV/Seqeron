@@ -484,6 +484,7 @@ sentence, B05 D3 rationale.
 
 ## Requests to the owner (open)
 
+- (B32, 2026-12-23) MRNA-CODON-STRUCT-001 implements the LinearDesign algorithm (Zhang et al. 2023, Nature 621:396) clean-room from the paper. The tool's README says Baidu Research filed a patent; its Zenodo licence allows academic/research use and forbids redistributing the code. Nothing of the tool's code or binary is committed. The oracle corpus holds the tool's two 64-row codon-frequency tables (human, yeast) as data; their provenance is not stated. Owner decision needed: accept research-grade use, or replace the tables with Kazusa-derived ones (oracle redo). Details: docs/Evidence/MRNA-CODON-STRUCT-001-Evidence.md.
 - (none yet) New batches B27-B34 write here, one line each: the numeric acceptance threshold of a BENCH-* unit proposed BEFORE its measurement (unit, stage, proposed number, reference tool, data set), or any other decision only the owner can take. The orchestrator relays them.
 
 ## Requests to the suffix-tree campaign
