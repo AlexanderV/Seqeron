@@ -35,6 +35,8 @@ public static partial class TranscriptomeAnalyzer
     private const double MinFittedMean = 0.5;
     private const double CoefficientRidge = 1e-6;
     private const int CoefficientCount = 2; // intercept and condition
+    // Larger counts are no longer exact in a double, and their squares can overflow.
+    private const double MaxCount = 1L << 53;
     private const int MinReplicatesToReplaceOutliers = 7;
     private const double SmallestPriorVariance = 0.25;
 
@@ -89,6 +91,7 @@ public static partial class TranscriptomeAnalyzer
     /// </remarks>
     /// <exception cref="ArgumentException">Genes with different numbers of samples, a condition without samples, no replicate,
     /// invalid counts, or no gene with reads in every sample.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A count above 2^53, where doubles stop being exact integers.</exception>
     public static IReadOnlyList<CountDifferentialExpression> FindDifferentiallyExpressedFromCounts(
         IEnumerable<(string GeneId, IReadOnlyList<double> Condition1, IReadOnlyList<double> Condition2)> genes,
         double alpha = 0.05,
@@ -150,6 +153,8 @@ public static partial class TranscriptomeAnalyzer
                 throw new ArgumentException("Every gene must have the same samples.", nameof(genes));
             if (first == 0 || second == 0 || first + second <= CoefficientCount)
                 throw new ArgumentException("Both conditions need a sample and at least one needs a replicate.", nameof(genes));
+            if (genes.Any(g => g.Condition1.Concat(g.Condition2).Any(count => count > MaxCount)))
+                throw new ArgumentOutOfRangeException(nameof(genes), "Counts above 2^53 are not supported.");
 
             var samples = Enumerable.Range(0, first + second)
                 .Select(j => (IReadOnlyList<double>)genes
@@ -258,11 +263,12 @@ public static partial class TranscriptomeAnalyzer
 
         double position = Math.Clamp(centre, low, high), loss = Loss(position);
         double direction = Loss(Math.Min(high, position + Step)) < loss ? Step : -Step;
+        // Ends at the bound at the latest, where the position stays the same; a NaN loss ends it too.
         while (true)
         {
             double next = Math.Clamp(position + direction, low, high);
             double nextLoss = Loss(next);
-            if (nextLoss >= loss) break;
+            if (!(nextLoss < loss)) break;
             (position, loss) = (next, nextLoss);
         }
 

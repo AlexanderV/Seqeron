@@ -49,7 +49,7 @@ public static class CollinearityChainer
     /// <param name="Anchors">Indices of the anchors in the input, by increasing rank on the first chromosome.</param>
     /// <param name="IsInverted">True when the ranks on the second chromosome decrease along the chain.</param>
     /// <param name="Score">MatchScore per anchor plus the gap penalties.</param>
-    /// <param name="EValue">Expected number of such blocks by chance.</param>
+    /// <param name="EValue">Expected number of such blocks by chance; at least 2 for a single anchor.</param>
     public sealed record Chain(IReadOnlyList<int> Anchors, bool IsInverted, long Score, double EValue);
 
     /// <summary>
@@ -59,6 +59,7 @@ public static class CollinearityChainer
     /// <remarks>
     /// An anchor belongs to at most one chain per orientation. As in MCScanX, the inverted search can use the anchors of the
     /// forward chains found in the last round, so an anchor between a forward and an inverted segment can end both.
+    /// A single anchor (possible with MatchSize 1) is reported once, as not inverted.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="anchors"/> or <paramref name="options"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is out of range.</exception>
@@ -228,6 +229,9 @@ public static class CollinearityChainer
                 foreach (int j in path)
                     _used[j] = true;
 
+                if (_inverted && path.Count == 1)
+                    continue; // one anchor has no orientation: the forward search has already taken it
+
                 double eValue = CalculateEValue(path, available);
                 if (double.IsPositiveInfinity(_options.MaxEValue) || eValue < _options.MaxEValue)
                     chains.Add(new Chain(path.ConvertAll(j => _nodes[j]), _inverted, _score[end], eValue));
@@ -259,7 +263,8 @@ public static class CollinearityChainer
         }
 
         // E = 2 · P(N, m) · Π (l1ᵢ·l2ᵢ)/(L1·L2): N matches in the region, m anchors, l distances between neighbouring
-        // anchors, L extents of the region.
+        // anchors, L extents of the region. A single anchor has no distances (empty product). MCScanX evaluates 0 · log 0
+        // there, and the NaN drops the chain whatever the cutoff.
         private double CalculateEValue(List<int> path, int[] available)
         {
             Anchor first = _anchors[_nodes[path[0]]];
@@ -275,17 +280,24 @@ public static class CollinearityChainer
                     matches++;
             }
 
-            double logDistances = 0;
-            for (int k = 1; k < path.Count; k++)
-            {
-                Anchor a = _anchors[_nodes[path[k - 1]]];
-                Anchor b = _anchors[_nodes[path[k]]];
-                logDistances += Math.Log(Math.Abs((double)b.StartX - a.StartX)) + Math.Log(Math.Abs((double)b.StartY - a.StartY));
-            }
+            double logRatios = LogDistanceRatios(a => a.StartX) + LogDistanceRatios(a => a.StartY);
 
             double logPermutations = StatisticsHelper.LogGamma(matches + 1.0) - StatisticsHelper.LogGamma(matches - path.Count + 1.0);
-            double logExtents = Math.Log((double)last.StartX - first.StartX) + Math.Log((double)highY - lowY);
-            return Math.Exp(Math.Log(2) + logPermutations + logDistances - (path.Count - 1) * logExtents);
+            return Math.Exp(Math.Log(2) + logPermutations + logRatios);
+
+            // Σ ln(lᵢ/L) on one chromosome. Anchors that all start at one position have no extent: every ratio counts as 1.
+            double LogDistanceRatios(Func<Anchor, int> start)
+            {
+                double extent = Math.Abs((double)start(last) - start(first));
+                double sum = 0;
+                for (int k = 1; k < path.Count && extent > 0; k++)
+                {
+                    double distance = Math.Abs((double)start(_anchors[_nodes[path[k]]]) - start(_anchors[_nodes[path[k - 1]]]));
+                    sum += Math.Log(distance) - Math.Log(extent);
+                }
+
+                return sum;
+            }
         }
     }
 }

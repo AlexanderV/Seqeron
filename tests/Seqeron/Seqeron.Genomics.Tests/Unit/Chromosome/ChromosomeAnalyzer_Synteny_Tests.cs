@@ -624,8 +624,8 @@ public class ChromosomeAnalyzer_Synteny_Tests
         .. Enumerable.Range(0, 9).Select(i => (20 + i, 50 - 2 * i)), (33, 3), (35, 5),
     ];
 
-    private static IEnumerable<(string, int, string)> AllGenes(string chromosome, string prefix) =>
-        Enumerable.Range(0, 61).Select(i => (chromosome, i * 1000, $"{prefix}{i}"));
+    private static IEnumerable<(string, int, string)> AllGenes(string chromosome, string prefix, int count = 61) =>
+        Enumerable.Range(0, count).Select(i => (chromosome, i * 1000, $"{prefix}{i}"));
 
     [Test]
     public void FindCollinearBlocks_DefaultOptions_MatchMcScanX()
@@ -658,6 +658,33 @@ public class ChromosomeAnalyzer_Synteny_Tests
 
         Assert.That(all.Single().EValue, Is.EqualTo(eValue).Within(1e-9).Percent);
         Assert.That(ChromosomeAnalyzer.FindCollinearBlocks(pairs), Has.Count.EqualTo(passes ? 1 : 0));
+    }
+
+    // E = 2 · P(N, m) · Π (l1·l2)/(L1·L2) (Wang et al. 2006): one anchor leaves 2 · P(1, 1) = 2.
+    [TestCase(1e-5, 0)]
+    [TestCase(2.0, 0)]
+    [TestCase(2.1, 3)]
+    [TestCase(double.PositiveInfinity, 3)]
+    public void FindCollinearBlocks_SingleAnchors_HaveEValueTwo(double maxEValue, int expected)
+    {
+        // Far apart on alternating chromosomes, so that no two pairs chain.
+        var pairs = new[] { Pair(0, 0), Pair(100, 200), Pair(200, 100) };
+        var options = new CollinearityChainer.Options(MatchSize: 1, MaxGaps: 0, MaxEValue: maxEValue);
+
+        var blocks = ChromosomeAnalyzer.FindCollinearBlocks(pairs, AllGenes("1", "g", 300), AllGenes("A", "h", 300), options);
+
+        Assert.That(blocks.Select(b => b.EValue), Is.EqualTo(Enumerable.Repeat(2.0, expected)).Within(1e-12));
+    }
+
+    [Test]
+    public void FindChains_AnchorsWithoutExtent_HaveAnEValue()
+    {
+        // Three genes that start at the same position of the first chromosome: only the second one gives ratios.
+        var anchors = Enumerable.Range(0, 3).Select(i => new CollinearityChainer.Anchor(i, i, 50, 60 + i, 100 * i, 100 * i + 9)).ToList();
+
+        var chain = CollinearityChainer.FindChains(anchors, new(MatchSize: 3, MaxEValue: 100))[0];
+
+        Assert.That(chain.EValue, Is.EqualTo(2 * 6 * 0.25).Within(1e-9)); // 2 · 3! · (100/200)²
     }
 
     [Test]

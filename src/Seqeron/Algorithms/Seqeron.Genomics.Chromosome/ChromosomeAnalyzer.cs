@@ -14,6 +14,12 @@ public static partial class ChromosomeAnalyzer
     public const string HumanTelomereRepeat = "TTAGGG";
 
     /// <summary>
+    /// Variant units interspersed with TTAGGG in the proximal part of human telomeres (Baird et al. 1995, EMBO J 14:5433).
+    /// </summary>
+    public static IReadOnlyList<string> HumanTelomereVariantRepeats { get; } =
+        Array.AsReadOnly(new[] { "TCAGGG", "TGAGGG", "TTGGGG" });
+
+    /// <summary>
     /// Human alpha-satellite consensus monomer (171 bp): Vissel B, Choo KH (1987), Nucleic Acids Res 15:6751-6752,
     /// "Human alpha satellite DNA - consensus sequence and conserved regions"; EMBL/ENA entry X07685.1.
     /// </summary>
@@ -478,16 +484,26 @@ public static partial class ChromosomeAnalyzer
     /// <paramref name="searchLength"/> bases from each end; presence is gated by the tract length
     /// (<paramref name="minTelomereLength"/>) instead of seqtk's min score (default 300);
     /// <c>RepeatPurity</c> = motif hits / scored positions inside the reported tract (derived from the
-    /// same score profile: purity = (maxScore + p·scored) / ((1 + p)·scored)).</para>
+    /// same score profile: purity = (maxScore + p·scored) / ((1 + p)·scored)); rotations of the
+    /// <paramref name="variantRepeats"/> can count as hits too. The proximal part of human telomeres contains TCAGGG,
+    /// TGAGGG and TTGGGG units (Baird et al. 1995, EMBO J 14:5433), which seqtk scores as misses.</para>
+    /// <para><c>IsCriticallyShort</c> looks at every measured tract, also one below
+    /// <paramref name="minTelomereLength"/>, because the shortest telomere decides (Hemann et al. 2001, Cell 107:67). An
+    /// end without any tract is not assessed: the sequence may simply not reach the chromosome end.</para>
     /// </remarks>
     /// <param name="chromosomeName">Name copied to the result.</param>
-    /// <param name="sequence">Chromosome sequence (5'→3', top strand). Null/empty → no telomeres, critically short.</param>
+    /// <param name="sequence">Chromosome sequence (5'→3', top strand). Null/empty → no telomeres.</param>
     /// <param name="telomereRepeat">3'-end (G-rich) repeat unit, A/C/G/T only (default TTAGGG).</param>
     /// <param name="searchLength">Maximum distance from each end that is scanned.</param>
     /// <param name="minTelomereLength">Minimum tract length for <c>Has*Telomere</c>.</param>
-    /// <param name="criticalLength">A detected tract shorter than this sets <c>IsCriticallyShort</c>.</param>
+    /// <param name="criticalLength">A measured tract (length &gt; 0) shorter than this sets <c>IsCriticallyShort</c>.</param>
     /// <param name="penalty">Score penalty for a non-motif position (seqtk <c>-p</c>, default 1; sign ignored).</param>
     /// <param name="maxDrop">X-drop: stop when the score falls this far below the maximum (seqtk <c>-d</c>, default 2000).</param>
+    /// <param name="variantRepeats">Variant units that count as hits, 3'-end orientation, as long as
+    /// <paramref name="telomereRepeat"/>, e.g. <see cref="HumanTelomereVariantRepeats"/>. Null = none, as in seqtk.</param>
+    /// <exception cref="ArgumentException">A repeat is empty, holds a base other than A/C/G/T, or a variant differs in
+    /// length.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxDrop"/> is negative.</exception>
     public static TelomereResult AnalyzeTelomeres(
         string chromosomeName,
         string sequence,
@@ -496,24 +512,16 @@ public static partial class ChromosomeAnalyzer
         int minTelomereLength = 500,
         int criticalLength = 3000,
         int penalty = 1,
-        int maxDrop = 2000)
+        int maxDrop = 2000,
+        IReadOnlyCollection<string>? variantRepeats = null)
     {
         if (string.IsNullOrEmpty(sequence))
         {
-            return new TelomereResult(chromosomeName, false, 0, false, 0, 0, 0, true);
+            return new TelomereResult(chromosomeName, false, 0, false, 0, 0, 0, false);
         }
 
-        if (string.IsNullOrEmpty(telomereRepeat))
-            throw new ArgumentException("Telomere repeat cannot be null or empty.", nameof(telomereRepeat));
-
-        telomereRepeat = SequenceCase.ToUpperAscii(telomereRepeat);
-        foreach (char c in telomereRepeat)
-        {
-            if (c is not ('A' or 'C' or 'G' or 'T'))
-                throw new ArgumentException(
-                    "Telomere repeat must contain only A/C/G/T (seqtk telo asserts an unambiguous motif).",
-                    nameof(telomereRepeat));
-        }
+        ArgumentOutOfRangeException.ThrowIfNegative(maxDrop);
+        var units = ValidateTelomereRepeats(telomereRepeat, variantRepeats);
 
         if (penalty < 0) penalty = -penalty; // seqtk: if (penalty < 0) penalty = -penalty
         sequence = SequenceCase.ToUpperAscii(sequence);
@@ -521,8 +529,8 @@ public static partial class ChromosomeAnalyzer
         int k = telomereRepeat.Length;
         int window = Math.Min(Math.Max(searchLength, 0), n);
 
-        var rotations3 = Rotations(telomereRepeat);
-        var rotations5 = Rotations(DnaSequence.GetReverseComplementString(telomereRepeat));
+        var rotations3 = Rotations(units);
+        var rotations5 = Rotations(units.Select(DnaSequence.GetReverseComplementString));
 
         // 5' end: k-mer ending at i vs rotations of RC(motif) (CCCTAA for TTAGGG).
         long score = 0, max = 0;
@@ -576,8 +584,8 @@ public static partial class ChromosomeAnalyzer
         double purity3 = scored3 > 0 ? hitsAtMax / (double)scored3 : 0;
         bool has3Prime = length3 >= minTelomereLength && length3 > 0;
 
-        bool isCritical = (has5Prime && length5 < criticalLength) ||
-                          (has3Prime && length3 < criticalLength);
+        bool isCritical = (length5 > 0 && length5 < criticalLength) ||
+                          (length3 > 0 && length3 < criticalLength);
 
         return new TelomereResult(
             chromosomeName,
@@ -585,28 +593,99 @@ public static partial class ChromosomeAnalyzer
             has3Prime, length3,
             purity5, purity3,
             isCritical);
+    }
 
-        static bool IsAcgt(char c) => c is 'A' or 'C' or 'G' or 'T';
+    private static bool IsAcgt(char c) => c is 'A' or 'C' or 'G' or 'T';
 
-        static HashSet<string> Rotations(string motif)
+    private static HashSet<string> Rotations(IEnumerable<string> units) =>
+        units.SelectMany(unit => Enumerable.Range(0, unit.Length).Select(r => unit[r..] + unit[..r]))
+            .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>The repeat followed by its variants, in upper case.</summary>
+    private static List<string> ValidateTelomereRepeats(string telomereRepeat, IReadOnlyCollection<string>? variantRepeats)
+    {
+        RequireUnambiguous(telomereRepeat, nameof(telomereRepeat));
+        var units = new List<string> { SequenceCase.ToUpperAscii(telomereRepeat) };
+        foreach (string variant in variantRepeats ?? [])
         {
-            var set = new HashSet<string>(StringComparer.Ordinal);
-            for (int r = 0; r < motif.Length; r++)
-                set.Add(motif[r..] + motif[..r]);
-            return set;
+            RequireUnambiguous(variant, nameof(variantRepeats));
+            if (variant.Length != telomereRepeat.Length)
+                throw new ArgumentException("A variant repeat must be as long as the telomere repeat.", nameof(variantRepeats));
+            units.Add(SequenceCase.ToUpperAscii(variant));
+        }
+
+        return units;
+
+        static void RequireUnambiguous(string repeat, string paramName)
+        {
+            if (string.IsNullOrEmpty(repeat))
+                throw new ArgumentException("Telomere repeat cannot be null or empty.", paramName);
+            if (!SequenceCase.ToUpperAscii(repeat).All(IsAcgt))
+                throw new ArgumentException(
+                    "Telomere repeat must contain only A/C/G/T (seqtk telo asserts an unambiguous motif).", paramName);
         }
     }
 
     /// <summary>
-    /// Estimates telomere length from qPCR T/S ratio.
+    /// Estimates telomere length (bp) from a qPCR T/S ratio with a single-point calibration:
+    /// <c>referenceLength · tsRatio / referenceRatio</c>.
     /// </summary>
+    /// <remarks>
+    /// T/S is proportional to the average telomere length (Cawthon 2002, Nucleic Acids Res 30:e47). TRF lengths also
+    /// contain a subtelomeric part, so a calibration against TRF has an intercept: use
+    /// <see cref="EstimateTelomereLengthFromCalibration"/> for those.
+    /// </remarks>
+    /// <param name="tsRatio">T/S ratio of the sample (finite, ≥ 0).</param>
+    /// <param name="referenceRatio">T/S ratio of the reference DNA (finite, &gt; 0).</param>
+    /// <param name="referenceLength">Telomere length of the reference DNA in bp (finite, &gt; 0). The default 7000 is only a
+    /// placeholder; use the length measured for the reference DNA of the assay.</param>
+    /// <exception cref="ArgumentOutOfRangeException">An argument is out of range.</exception>
     public static double EstimateTelomereLengthFromTSRatio(
         double tsRatio,
         double referenceRatio = 1.0,
         double referenceLength = 7000)
     {
-        // T/S ratio is proportional to telomere length
+        RequireTsRatio(tsRatio);
+        RequireFinitePositive(referenceRatio, nameof(referenceRatio));
+        RequireFinitePositive(referenceLength, nameof(referenceLength));
+
         return referenceLength * tsRatio / referenceRatio;
+    }
+
+    /// <summary>
+    /// Estimates telomere length (bp) from a qPCR T/S ratio with a linear calibration against TRF lengths:
+    /// <c>intercept + slope · tsRatio</c>.
+    /// </summary>
+    /// <remarks>
+    /// Example: NHANES 1999-2002 (Blackburn laboratory, IMR90 fibroblasts at different population doublings) gives
+    /// bp = 3274 + 2413 · T/S. The coefficients hold only for the reference DNA and the protocol they were measured with
+    /// (NHANES documentation, TELO_A), so there are no defaults. The line is not clamped: with a negative intercept a T/S
+    /// ratio below the calibrated range can give a negative length.
+    /// </remarks>
+    /// <param name="tsRatio">T/S ratio of the sample (finite, ≥ 0).</param>
+    /// <param name="slope">bp per unit of T/S (finite, &gt; 0).</param>
+    /// <param name="intercept">Length in bp at T/S = 0 (finite).</param>
+    /// <exception cref="ArgumentOutOfRangeException">An argument is out of range.</exception>
+    public static double EstimateTelomereLengthFromCalibration(double tsRatio, double slope, double intercept)
+    {
+        RequireTsRatio(tsRatio);
+        RequireFinitePositive(slope, nameof(slope));
+        if (!double.IsFinite(intercept))
+            throw new ArgumentOutOfRangeException(nameof(intercept), intercept, "Must be finite.");
+
+        return intercept + slope * tsRatio;
+    }
+
+    private static void RequireTsRatio(double tsRatio)
+    {
+        if (!double.IsFinite(tsRatio) || tsRatio < 0)
+            throw new ArgumentOutOfRangeException(nameof(tsRatio), tsRatio, "The T/S ratio must be finite and non-negative.");
+    }
+
+    private static void RequireFinitePositive(double value, string paramName)
+    {
+        if (!double.IsFinite(value) || value <= 0)
+            throw new ArgumentOutOfRangeException(paramName, value, "Must be finite and positive.");
     }
 
     #endregion
@@ -765,9 +844,7 @@ public static partial class ChromosomeAnalyzer
     }
 
     /// <summary>
-    /// Determines centromere type based on arm ratio per Levan et al. (1964).
-    /// Source: Levan A, Fredga K, Sandberg AA. "Nomenclature for centromeric position
-    /// on chromosomes". Hereditas. 1964;52(2):201-220.
+    /// Levan category of a chromosome whose centromere is the midpoint of the region; "Unknown" without a region.
     /// </summary>
     private static string DetermineCentromereType(int chromosomeLength, int? centStart, int? centEnd)
     {
@@ -775,21 +852,7 @@ public static partial class ChromosomeAnalyzer
             return "Unknown";
 
         int centMid = (centStart.Value + centEnd.Value) / 2;
-        int pArm = Math.Min(centMid, chromosomeLength - centMid);
-        int qArm = Math.Max(centMid, chromosomeLength - centMid);
-
-        if (pArm == 0)
-            return "Telocentric";
-
-        double armRatio = (double)qArm / pArm;
-
-        return armRatio switch
-        {
-            <= 1.7 => "Metacentric",
-            <= 3.0 => "Submetacentric",
-            < 7.0 => "Subtelocentric",
-            _ => "Acrocentric"
-        };
+        return ClassifyChromosomeByArmRatio(CalculateArmRatio(centMid, chromosomeLength));
     }
 
     #endregion
@@ -859,18 +922,30 @@ public static partial class ChromosomeAnalyzer
     /// <summary>
     /// Identifies heterochromatin regions.
     /// </summary>
+    /// <param name="sequence">Chromosome sequence (case-insensitive). Null or empty → no regions.</param>
+    /// <param name="windowSize">Window length in bp (≥ 1); the step is half of it, at least 1. Repeats are counted as
+    /// 15-mers, so windows below 30 bp have no repeat content.</param>
+    /// <param name="minRepeatContent">Minimum fraction of repeated 15-mers in a window.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> &lt; 1.</exception>
     public static IEnumerable<(int Start, int End, string Type)> FindHeterochromatinRegions(
         string sequence,
         int windowSize = 100000,
         double minRepeatContent = 0.5)
     {
-        if (string.IsNullOrEmpty(sequence))
-            yield break;
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(windowSize);
+        return string.IsNullOrEmpty(sequence)
+            ? []
+            : ScanHeterochromatin(SequenceCase.ToUpperAscii(sequence), windowSize, minRepeatContent);
+    }
 
-        sequence = SequenceCase.ToUpperAscii(sequence);
+    private static IEnumerable<(int Start, int End, string Type)> ScanHeterochromatin(
+        string sequence, int windowSize, double minRepeatContent)
+    {
+        int step = Math.Max(1, windowSize / 2);
         int? regionStart = null;
 
-        for (int i = 0; i < sequence.Length - windowSize; i += windowSize / 2)
+        // Every window inside the sequence, including one that ends exactly at its end.
+        for (int i = 0; i <= sequence.Length - windowSize; i += step)
         {
             string window = sequence.Substring(i, windowSize);
             double repeatContent = EstimateRepeatContent(window);
@@ -1095,10 +1170,17 @@ public static partial class ChromosomeAnalyzer
     /// <summary>
     /// Calculates chromosome arm ratio (p/q).
     /// </summary>
+    /// <param name="centromerePosition">Length of the first arm (0 to <paramref name="chromosomeLength"/>).</param>
+    /// <param name="chromosomeLength">Chromosome length (≥ 1).</param>
+    /// <returns>p/q; 0 when one arm is absent (centromere at either end), which
+    /// <see cref="ClassifyChromosomeByArmRatio"/> names telocentric.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The length is not positive or the centromere lies outside the
+    /// chromosome.</exception>
     public static double CalculateArmRatio(int centromerePosition, int chromosomeLength)
     {
-        if (centromerePosition <= 0 || chromosomeLength <= 0)
-            return 0;
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(chromosomeLength);
+        ArgumentOutOfRangeException.ThrowIfNegative(centromerePosition);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(centromerePosition, chromosomeLength);
 
         int pArmLength = centromerePosition;
         int qArmLength = chromosomeLength - centromerePosition;
@@ -1111,17 +1193,19 @@ public static partial class ChromosomeAnalyzer
     /// "Nomenclature for centromeric position on chromosomes", Hereditas 52(2):201-220.
     /// </summary>
     /// <param name="armRatio">Arm-length ratio of the two arms (either p/q or q/p — the value is
-    /// normalised internally to r = long/short ≥ 1). A value ≤ 0 denotes a degenerate single-arm
+    /// normalised internally to r = long/short ≥ 1). A value ≤ 0 or +∞ denotes a degenerate single-arm
     /// chromosome (one arm absent).</param>
     /// <returns>The Levan category. With r = long-arm / short-arm:
     /// metacentric (1.0 ≤ r ≤ 1.7), submetacentric (1.7 &lt; r ≤ 3.0),
-    /// subtelocentric (3.0 &lt; r &lt; 7.0), acrocentric (r ≥ 7.0); telocentric when one arm is absent.
-    /// Boundaries 1.7 / 3.0 / 7.0 and the long/short normalisation match
-    /// <see cref="DetermineCentromereType"/>.</returns>
+    /// subtelocentric (3.0 &lt; r &lt; 7.0), acrocentric (r ≥ 7.0); telocentric when one arm is absent.</returns>
+    /// <exception cref="ArgumentException"><paramref name="armRatio"/> is NaN.</exception>
     public static string ClassifyChromosomeByArmRatio(double armRatio)
     {
+        if (double.IsNaN(armRatio))
+            throw new ArgumentException("The arm ratio is not a number.", nameof(armRatio));
+
         // Degenerate / single-arm chromosome → telocentric (centromere at one end).
-        if (armRatio <= 0)
+        if (armRatio <= 0 || double.IsPositiveInfinity(armRatio))
             return "Telocentric";
 
         // Normalise to r = long arm / short arm (≥ 1); the input may be p/q or q/p.
@@ -1137,15 +1221,27 @@ public static partial class ChromosomeAnalyzer
     }
 
     /// <summary>
-    /// Estimates chromosome age from telomere length.
+    /// Estimates the number of cell divisions (population doublings) from the telomere length lost since birth:
+    /// <c>max(0, (birthLength − currentLength) / lossPerDivision)</c>.
     /// </summary>
+    /// <remarks>
+    /// Linear loss without telomerase. In cultured human fibroblasts the mean loss is about 50 bp per generation (Levy et
+    /// al. 1992, J Mol Biol 225:951); reviews give 30-150 bp for other cells. Telomeres at birth are 5-15 kb; the default
+    /// is the upper end, so it gives the largest estimate. Pass measured values for a real estimate.
+    /// </remarks>
+    /// <param name="currentLength">Current mean telomere length in bp (≥ 0).</param>
+    /// <param name="birthLength">Mean telomere length at birth in bp (≥ 1).</param>
+    /// <param name="lossPerDivision">Mean loss per cell division in bp (≥ 1).</param>
+    /// <returns>Cell divisions, not rounded; 0 when the telomeres are not shorter than at birth.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">An argument is out of range.</exception>
     public static double EstimateCellDivisionsFromTelomereLength(
         int currentLength,
         int birthLength = 15000,
         int lossPerDivision = 50)
     {
-        if (lossPerDivision <= 0)
-            return 0;
+        ArgumentOutOfRangeException.ThrowIfNegative(currentLength);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(birthLength);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(lossPerDivision);
 
         int lost = birthLength - currentLength;
         return Math.Max(0, lost / (double)lossPerDivision);

@@ -56,14 +56,17 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "analyze_telomeres", Title = "Telomeres — Analyze ends", ReadOnly = true)]
-    [Description("Analyze 5'/3' telomere repeat tracts on a chromosome sequence; reports lengths, repeat purity, and whether critically short.")]
+    [Description("Analyze 5'/3' telomere repeat tracts on a chromosome sequence; reports lengths, repeat purity, and whether a measured tract is critically short (seqtk telo scan).")]
     public static SourceCa.TelomereResult AnalyzeTelomeres(
         [Description("Chromosome name.")] string chromosomeName,
         [Description("Chromosome sequence.")] string sequence,
         [Description("Telomere repeat unit (default TTAGGG, vertebrate).")] string telomereRepeat = "TTAGGG",
         [Description("End-region search length in bp (default 10000).")] int searchLength = 10000,
         [Description("Minimum length to call a telomere present (default 500).")] int minTelomereLength = 500,
-        [Description("Critical telomere shortening threshold (default 3000).")] int criticalLength = 3000)
+        [Description("Critical telomere shortening threshold (default 3000).")] int criticalLength = 3000,
+        [Description("Score penalty of a k-mer that is not the repeat (>= 0, default 1; seqtk telo -p).")] int penalty = 1,
+        [Description("Stop scanning when the score falls this far below its maximum (>= 0, default 2000; seqtk telo -d).")] int maxDrop = 2000,
+        [Description("Variant repeats that count as the repeat, same length and orientation, e.g. TCAGGG, TGAGGG, TTGGGG for human (default none).")] IReadOnlyList<string>? variantRepeats = null)
     {
         if (string.IsNullOrEmpty(chromosomeName))
             throw new ArgumentException("Chromosome name cannot be null or empty", nameof(chromosomeName));
@@ -73,17 +76,30 @@ public class ChromosomeTools
             throw new ArgumentException("Telomere repeat cannot be null or empty", nameof(telomereRepeat));
         if (searchLength <= 0)
             throw new ArgumentException("Search length must be positive", nameof(searchLength));
+        if (penalty < 0)
+            throw new ArgumentException("Penalty cannot be negative", nameof(penalty));
+        if (maxDrop < 0)
+            throw new ArgumentException("Maximum drop cannot be negative", nameof(maxDrop));
 
-        return SourceCa.AnalyzeTelomeres(chromosomeName, sequence, telomereRepeat, searchLength, minTelomereLength, criticalLength);
+        return SourceCa.AnalyzeTelomeres(chromosomeName, sequence, telomereRepeat, searchLength, minTelomereLength,
+            criticalLength, penalty, maxDrop, variantRepeats);
     }
 
     [McpServerTool(Name = "estimate_telomere_length_from_ts_ratio", Title = "Telomeres — Length from qPCR T/S ratio", ReadOnly = true)]
-    [Description("Estimate telomere length in bp from a qPCR Telomere/Single-copy gene (T/S) ratio against a reference.")]
+    [Description("Estimate telomere length in bp from a qPCR Telomere/Single-copy gene (T/S) ratio: against one reference (referenceLength * tsRatio / referenceRatio) or, when slope and intercept are given, by a laboratory's own linear calibration (intercept + slope * tsRatio).")]
     public static TelomereLengthEstimate EstimateTelomereLengthFromTsRatio(
         [Description("Sample T/S ratio.")] double tsRatio,
         [Description("Reference T/S ratio (default 1.0).")] double referenceRatio = 1.0,
-        [Description("Telomere length corresponding to reference ratio in bp (default 7000).")] double referenceLength = 7000)
+        [Description("Telomere length corresponding to reference ratio in bp (default 7000).")] double referenceLength = 7000,
+        [Description("Calibration slope in bp per T/S unit (> 0); requires intercept and replaces the reference.")] double? slope = null,
+        [Description("Calibration length in bp at T/S = 0; requires slope.")] double? intercept = null)
     {
+        if (!double.IsFinite(tsRatio) || tsRatio < 0)
+            throw new ArgumentException("T/S ratio must be finite and non-negative", nameof(tsRatio));
+        if (slope.HasValue != intercept.HasValue)
+            throw new ArgumentException("Slope and intercept must be given together", nameof(slope));
+        if (slope.HasValue && intercept.HasValue)
+            return new(SourceCa.EstimateTelomereLengthFromCalibration(tsRatio, slope.Value, intercept.Value));
         if (referenceRatio <= 0)
             throw new ArgumentException("Reference ratio must be positive", nameof(referenceRatio));
         if (referenceLength <= 0)
@@ -234,7 +250,7 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "classify_chromosome_by_arm_ratio", Title = "Chromosome — Classify by arm ratio", ReadOnly = true)]
-    [Description("Classify a chromosome (Metacentric/Submetacentric/Acrocentric/Telocentric) from its p/q arm ratio per Levan et al. (1964).")]
+    [Description("Classify a chromosome (Metacentric/Submetacentric/Subtelocentric/Acrocentric/Telocentric) from its p/q arm ratio per Levan et al. (1964).")]
     public static ChromosomeClassification ClassifyChromosomeByArmRatio(
         [Description("Arm ratio (p/q or q/p; normalized internally).")] double armRatio)
     {
@@ -245,7 +261,7 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "estimate_cell_divisions_from_telomere_length", Title = "Telomeres — Estimate cell divisions", ReadOnly = true)]
-    [Description("Estimate the number of cell divisions from current telomere length given birth length and per-division loss rate.")]
+    [Description("Estimate the number of cell divisions from telomere shortening: max(0, (birthLength - currentLength) / lossPerDivision). The defaults are rough human values; pass measured ones.")]
     public static CellDivisionsEstimate EstimateCellDivisionsFromTelomereLength(
         [Description("Current telomere length in bp.")] int currentLength,
         [Description("Birth telomere length in bp (default 15000).")] int birthLength = 15000,

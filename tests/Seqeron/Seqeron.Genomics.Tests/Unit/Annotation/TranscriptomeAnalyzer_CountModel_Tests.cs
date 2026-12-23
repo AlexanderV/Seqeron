@@ -201,6 +201,24 @@ public class TranscriptomeAnalyzer_CountModel_Tests
         }
     }
 
+    [Test, CancelAfter(60_000)]
+    public void Counts_HugeCounts_AreRejectedAndTheLimitIsFitted()
+    {
+        const double limit = 9007199254740992; // 2^53
+        static IReadOnlyList<TranscriptomeAnalyzer.CountDifferentialExpression> Run(
+            params (string, IReadOnlyList<double>, IReadOnlyList<double>)[] genes) =>
+            TranscriptomeAnalyzer.FindDifferentiallyExpressedFromCounts(genes);
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => Run(
+                ("a", new[] { 1e160, 2e160 }, new[] { 3e160, 1e160 }), ("b", new[] { 5e160, 2e160 }, new[] { 3e160, 9e160 })));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Run(("a", new[] { 1, 2 * limit }, new double[] { 2, 3 })));
+            var fitted = Run(("a", new[] { limit, limit / 2 }, new[] { limit / 4, limit / 3 }), ("b", new[] { limit / 9, limit }, new[] { limit, limit }));
+            Assert.That(fitted.Select(g => g.Dispersion), Is.All.InRange(1e-8, 10));
+            Assert.That(fitted.Select(g => g.PValue), Is.All.InRange(0, 1));
+        });
+    }
+
     [Test]
     public void Counts_InvalidInput_Throws()
     {
