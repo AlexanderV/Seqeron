@@ -236,3 +236,7 @@ Sources: kent `src/lib/bigBed.c` (`bigBedIntervalQuery`), `bbiRead.c`, `cirTree.
 - Strict score: `bedToBigBed` v2.10 rejects `1001, -1, 1.5, ., abc, +5, 1e2`, empty, `2147483648`, ` 5`; accepts `0, 1000, 007, -0, -00, 0000000001000`.
 - bigBed summaries: kent `bigBedSummary`, `bigBedNamedItems`, `bigBedInfo` and pyBigWig 0.3.30; kent `bbiRead.c` (`bbiSummaryArray`), `rangeTree.c`. 8 seeds x 1,000 summaries (all types, zoom and item paths, compressed and not, up to 60,000 items) and 40 name queries per file, 0 differences; pyBigWig header summary equal.
 - autoSql: AutoSql grammar (kent `asParse.c`), `basicBed.c` `loadAndValidateBed`; `bedToBigBed -as` on 2,400 random rows, 0 differences in accept/reject.
+
+## 12. Audit R2-WP4 (A2-15): bigBed writing
+
+Sources: kent `bedToBigBed.c`, `bbiWrite.c`, `bPlusTree.c`, `cirTree.c`, `rangeTree.c`, `basicBed.c` (raw.githubusercontent.com). Oracle: `tools/review/oracles/B20/writers_crosscheck.py bigbed` (UCSC `bedToBigBed` v2.10, `bigBedToBed`, `bigBedInfo`, pyBigWig 0.3.30): 43 cases (BED3-BED15 and BED6+4 with autoSql, 1-300 chromosomes, 1-100,000 items, zero-length and nested items, `-blockSize` 2-256, `-itemsPerSlot` 1-512, `-extraIndex`), every `-unc` file byte-identical; compressed files equal in `bigBedInfo`, `bigBedToBed`, pyBigWig entries and zoom records. Kent defects found: BED15 `expScores` truncated to the first value; zoom reduction `int` wrap (1999999500 -> 3705030704).

@@ -352,4 +352,141 @@ public partial class ParsersTools
             return new TabixQueryResult(reader.SequenceNames.ToList(), headerLines, lines, lines.Count, truncated);
         });
     }
+
+    // ========================
+    // Binary / Index Writers
+    // ========================
+
+    private static void RequireOtherPath(string source, string destination, string name)
+    {
+        RequireText(destination, name);
+        if (string.Equals(Path.GetFullPath(source), Path.GetFullPath(destination), StringComparison.Ordinal))
+            throw new ArgumentException($"{name} must differ from the input file", name);
+    }
+
+    [McpServerTool(Name = "bgzf_compress", Title = "BGZF — Compress File", ReadOnly = false)]
+    [Description("Compress a file in BGZF, the block gzip format of bgzip (65280-byte blocks and the EOF marker), so that it can be indexed with tabix_index. Creates or overwrites the output file.")]
+    public static BgzfCompressResult BgzfCompress(
+        [Description("Path of the file to compress")] string inputPath,
+        [Description("Path of the BGZF file to write, e.g. input.vcf.gz")] string outputPath)
+    {
+        RequireFile(inputPath, nameof(inputPath));
+        RequireOtherPath(inputPath, outputPath, nameof(outputPath));
+        BgzfWriter.CompressFile(inputPath, outputPath);
+        return new BgzfCompressResult(outputPath, new FileInfo(inputPath).Length, new FileInfo(outputPath).Length);
+    }
+
+    [McpServerTool(Name = "tabix_index", Title = "Tabix / CSI — Build Index", ReadOnly = false)]
+    [Description("Build the tabix (.tbi) or CSI (.csi) index of a coordinate-sorted BGZF file, as tabix (or, for BCF, bcftools index) does. Creates or overwrites the index file.")]
+    public static TabixIndexResult TabixIndexBuild(
+        [Description("Path of the BGZF-compressed file")] string filePath,
+        [Description("'vcf' (default), 'bed', 'gff', 'sam', 'bcf' (always CSI) or 'generic' (columns given below)")] string preset = "vcf",
+        [Description("Write a CSI index instead of TBI (needed for sequences longer than 2^29)")] bool csi = false,
+        [Description("CSI minimal interval size in bits (default 14)")] int minShift = 14,
+        [Description("Index path; default: filePath + .tbi or .csi")] string? indexPath = null,
+        [Description("generic: 1-based sequence name column")] int sequenceColumn = 1,
+        [Description("generic: 1-based start column")] int beginColumn = 2,
+        [Description("generic: 1-based end column; 0 = no end column")] int endColumn = 0,
+        [Description("generic: coordinates are 0-based half-open, as in BED")] bool zeroBased = false,
+        [Description("generic: lines starting with this character are headers")] string commentChar = "#",
+        [Description("generic: number of leading lines to skip")] int skipLines = 0)
+    {
+        RequireFile(filePath, nameof(filePath));
+        if (indexPath is not null)
+            RequireOtherPath(filePath, indexPath, nameof(indexPath));
+        if (minShift is < 1 or > 30)
+            throw new ArgumentException("minShift must be between 1 and 30", nameof(minShift));
+
+        var kind = preset?.ToLowerInvariant();
+        if (kind == "bcf")
+        {
+            var written = Read(nameof(filePath), () => TabixIndexWriter.BuildBcf(filePath, minShift, indexPath));
+            return new TabixIndexResult(written, "csi");
+        }
+
+        if (commentChar is not { Length: 1 } || !char.IsAscii(commentChar[0]))
+            throw new ArgumentException("commentChar must be one ASCII character", nameof(commentChar));
+        if (sequenceColumn < 1 || beginColumn < 1 || endColumn < 0 || skipLines < 0)
+            throw new ArgumentException("Columns are 1-based (endColumn 0 = none) and skipLines is not negative", nameof(sequenceColumn));
+        var config = kind switch
+        {
+            "vcf" => TabixConfig.Vcf,
+            "bed" => TabixConfig.Bed,
+            "gff" => TabixConfig.Gff,
+            "sam" => TabixConfig.Sam,
+            "generic" => new TabixConfig(zeroBased ? 0x10000 : 0, sequenceColumn, beginColumn, endColumn, commentChar[0], skipLines),
+            _ => throw new ArgumentException($"Invalid preset: {preset}. Use 'vcf', 'bed', 'gff', 'sam', 'bcf' or 'generic'", nameof(preset))
+        };
+
+        var path = Read(nameof(filePath), () => TabixIndexWriter.Build(filePath, config, csi, minShift, indexPath));
+        return new TabixIndexResult(path, csi ? "csi" : "tbi");
+    }
+
+    [McpServerTool(Name = "bcf_write", Title = "BCF — Write to File", ReadOnly = false)]
+    [Description("Encode VCF text as a BCF 2.2 file, as bcftools view -Ob (or -Ou). Every contig, FILTER, INFO and FORMAT used must be declared in the header. Creates or overwrites the file; nothing is written when a record is invalid.")]
+    public static BcfWriteResult BcfWrite(
+        [Description("File path to write BCF output")] string filePath,
+        [Description("VCF format content to write (header and records)")] string content,
+        [Description("BGZF-compress the output (default true)")] bool compressed = true)
+    {
+        RequireText(filePath, nameof(filePath));
+        RequireText(content, nameof(content));
+
+        using var bytes = new MemoryStream();
+        int count = Read(nameof(content), () =>
+        {
+            var (header, _) = VcfParser.ParseWithHeader(content);
+            using Stream output = compressed ? new BgzfWriter(bytes, leaveOpen: true) : bytes;
+            using var writer = new BcfWriter(output, header, leaveOpen: true);
+            int written = 0;
+            using var lines = new StringReader(content);
+            while (lines.ReadLine() is { } line)
+            {
+                if (line.Length == 0 || line[0] == '#')
+                    continue;
+                writer.WriteVcfLine(line);
+                written++;
+            }
+
+            return written;
+        });
+        File.WriteAllBytes(filePath, bytes.ToArray());
+
+        return new BcfWriteResult(filePath, count, compressed);
+    }
+
+    [McpServerTool(Name = "bigbed_write", Title = "bigBed — Write to File", ReadOnly = false)]
+    [Description("Convert sorted BED text to a bigBed file as bedToBigBed does (index, zoom levels, optional autoSql and name indexes). Items of a chromosome must be together and sorted by start. Creates or overwrites the file; nothing is written when an item is invalid.")]
+    public static BigBedWriteResult BigBedWrite(
+        [Description("File path to write bigBed output")] string filePath,
+        [Description("BED content, sorted by chromosome and start")] string content,
+        [Description("chrom.sizes content: chromosome name and length per line")] string chromSizes,
+        [Description("autoSql (.as) text naming every column; needs bedFields")] string? autoSql = null,
+        [Description("Number of standard BED columns, 3-15 (the n of bedToBigBed -type=bedN+m); default min(columns, 15)")] int? bedFields = null,
+        [Description("Comma-separated string columns to index by name (-extraIndex)")] string? extraIndex = null,
+        [Description("zlib-compress the data blocks (default true)")] bool compress = true)
+    {
+        RequireText(filePath, nameof(filePath));
+        RequireText(content, nameof(content));
+        RequireText(chromSizes, nameof(chromSizes));
+
+        var options = new BigBedWriteOptions
+        {
+            AutoSql = autoSql,
+            DefinedFieldCount = bedFields,
+            Compress = compress,
+            ExtraIndexFields = extraIndex?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? []
+        };
+        Read(nameof(content), () =>
+        {
+            using var bed = new StringReader(content);
+            using var sizes = new StringReader(chromSizes);
+            BigBedWriter.Write(filePath, BigBedWriter.ReadBedItems(bed), BigBedWriter.ReadChromosomeSizes(sizes), options);
+            return true;
+        });
+
+        using var reader = BigBedReader.Open(filePath);
+        return new BigBedWriteResult(filePath, reader.ItemCount, reader.Chromosomes.Count, reader.FieldCount,
+            reader.DefinedFieldCount, reader.ZoomLevels.Count);
+    }
 }

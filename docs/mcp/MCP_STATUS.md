@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 638 | 638 |
-| Schema+Binding tests | 638 | 638 |
-| Docs (.md + .mcp.json) | 638 | 638 |
+| Gold-standard binding | 642 | 642 |
+| Schema+Binding tests | 642 | 642 |
+| Docs (.md + .mcp.json) | 642 | 642 |
 
 ## Per-server summary
 
@@ -19,7 +19,7 @@
 |---|---|---:|:--:|:--:|:--:|---|
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
-| Parsers | Seqeron.Mcp.Parsers | 56 | 56/56 | 56/56 | 56/56 | ✅ done |
+| Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 79 | 79/79 | 79/79 | 79/79 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 139 | 139/139 | 139/139 | 139/139 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 131 | 131/131 | 131/131 | 131/131 | ✅ done |
@@ -94,66 +94,70 @@
 | 34 | `translate_dna` | ☑ | ☑ | ☑ |
 | 35 | `translate_rna` | ☑ | ☑ | ☑ |
 
-### Parsers (Seqeron.Mcp.Parsers) — 56 tools
+### Parsers (Seqeron.Mcp.Parsers) — 60 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
 | 1 | `bcf_read` | ☑ | ☑ | ☑ |
-| 2 | `bed_filter` | ☑ | ☑ | ☑ |
-| 3 | `bed_intersect` | ☑ | ☑ | ☑ |
-| 4 | `bed_merge` | ☑ | ☑ | ☑ |
-| 5 | `bed_parse` | ☑ | ☑ | ☑ |
-| 6 | `bigbed_read` | ☑ | ☑ | ☑ |
-| 7 | `clustal_parse` | ☑ | ☑ | ☑ |
-| 8 | `contig_assemble` | ☑ | ☑ | ☑ |
-| 9 | `embl_features` | ☑ | ☑ | ☑ |
-| 10 | `embl_parse` | ☑ | ☑ | ☑ |
-| 11 | `embl_statistics` | ☑ | ☑ | ☑ |
-| 12 | `fasta_format` | ☑ | ☑ | ☑ |
-| 13 | `fasta_parse` | ☑ | ☑ | ☑ |
-| 14 | `fasta_write` | ☑ | ☑ | ☑ |
-| 15 | `fastq_combine_overlap` | ☑ | ☑ | ☑ |
-| 16 | `fastq_detect_encoding` | ☑ | ☑ | ☑ |
-| 17 | `fastq_encode_quality` | ☑ | ☑ | ☑ |
-| 18 | `fastq_error_to_phred` | ☑ | ☑ | ☑ |
-| 19 | `fastq_filter` | ☑ | ☑ | ☑ |
-| 20 | `fastq_format` | ☑ | ☑ | ☑ |
-| 21 | `fastq_parse` | ☑ | ☑ | ☑ |
-| 22 | `fastq_phred_to_error` | ☑ | ☑ | ☑ |
-| 23 | `fastq_position_quality` | ☑ | ☑ | ☑ |
-| 24 | `fastq_statistics` | ☑ | ☑ | ☑ |
-| 25 | `fastq_trim_adapter` | ☑ | ☑ | ☑ |
-| 26 | `fastq_trim_quality` | ☑ | ☑ | ☑ |
-| 27 | `fastq_write` | ☑ | ☑ | ☑ |
-| 28 | `genbank_extract_sequence` | ☑ | ☑ | ☑ |
-| 29 | `genbank_features` | ☑ | ☑ | ☑ |
-| 30 | `genbank_parse` | ☑ | ☑ | ☑ |
-| 31 | `genbank_parse_location` | ☑ | ☑ | ☑ |
-| 32 | `genbank_statistics` | ☑ | ☑ | ☑ |
-| 33 | `gff_convert` | ☑ | ☑ | ☑ |
-| 34 | `gff_document` | ☑ | ☑ | ☑ |
-| 35 | `gff_filter` | ☑ | ☑ | ☑ |
-| 36 | `gff_parse` | ☑ | ☑ | ☑ |
-| 37 | `gff_statistics` | ☑ | ☑ | ☑ |
-| 38 | `phylip_parse` | ☑ | ☑ | ☑ |
-| 39 | `phylip_write` | ☑ | ☑ | ☑ |
-| 40 | `sam_parse` | ☑ | ☑ | ☑ |
-| 41 | `sam_write` | ☑ | ☑ | ☑ |
-| 42 | `tabix_query` | ☑ | ☑ | ☑ |
-| 43 | `vcf_classify` | ☑ | ☑ | ☑ |
-| 44 | `vcf_filter` | ☑ | ☑ | ☑ |
-| 45 | `vcf_has_flag` | ☑ | ☑ | ☑ |
-| 46 | `vcf_is_het` | ☑ | ☑ | ☑ |
-| 47 | `vcf_is_hom_alt` | ☑ | ☑ | ☑ |
-| 48 | `vcf_is_hom_ref` | ☑ | ☑ | ☑ |
-| 49 | `vcf_is_indel` | ☑ | ☑ | ☑ |
-| 50 | `vcf_is_snp` | ☑ | ☑ | ☑ |
-| 51 | `vcf_parse` | ☑ | ☑ | ☑ |
-| 52 | `vcf_query_region` | ☑ | ☑ | ☑ |
-| 53 | `vcf_statistics` | ☑ | ☑ | ☑ |
-| 54 | `vcf_validate` | ☑ | ☑ | ☑ |
-| 55 | `vcf_variant_length` | ☑ | ☑ | ☑ |
-| 56 | `vcf_write` | ☑ | ☑ | ☑ |
+| 2 | `bcf_write` | ☑ | ☑ | ☑ |
+| 3 | `bed_filter` | ☑ | ☑ | ☑ |
+| 4 | `bed_intersect` | ☑ | ☑ | ☑ |
+| 5 | `bed_merge` | ☑ | ☑ | ☑ |
+| 6 | `bed_parse` | ☑ | ☑ | ☑ |
+| 7 | `bgzf_compress` | ☑ | ☑ | ☑ |
+| 8 | `bigbed_read` | ☑ | ☑ | ☑ |
+| 9 | `bigbed_write` | ☑ | ☑ | ☑ |
+| 10 | `clustal_parse` | ☑ | ☑ | ☑ |
+| 11 | `contig_assemble` | ☑ | ☑ | ☑ |
+| 12 | `embl_features` | ☑ | ☑ | ☑ |
+| 13 | `embl_parse` | ☑ | ☑ | ☑ |
+| 14 | `embl_statistics` | ☑ | ☑ | ☑ |
+| 15 | `fasta_format` | ☑ | ☑ | ☑ |
+| 16 | `fasta_parse` | ☑ | ☑ | ☑ |
+| 17 | `fasta_write` | ☑ | ☑ | ☑ |
+| 18 | `fastq_combine_overlap` | ☑ | ☑ | ☑ |
+| 19 | `fastq_detect_encoding` | ☑ | ☑ | ☑ |
+| 20 | `fastq_encode_quality` | ☑ | ☑ | ☑ |
+| 21 | `fastq_error_to_phred` | ☑ | ☑ | ☑ |
+| 22 | `fastq_filter` | ☑ | ☑ | ☑ |
+| 23 | `fastq_format` | ☑ | ☑ | ☑ |
+| 24 | `fastq_parse` | ☑ | ☑ | ☑ |
+| 25 | `fastq_phred_to_error` | ☑ | ☑ | ☑ |
+| 26 | `fastq_position_quality` | ☑ | ☑ | ☑ |
+| 27 | `fastq_statistics` | ☑ | ☑ | ☑ |
+| 28 | `fastq_trim_adapter` | ☑ | ☑ | ☑ |
+| 29 | `fastq_trim_quality` | ☑ | ☑ | ☑ |
+| 30 | `fastq_write` | ☑ | ☑ | ☑ |
+| 31 | `genbank_extract_sequence` | ☑ | ☑ | ☑ |
+| 32 | `genbank_features` | ☑ | ☑ | ☑ |
+| 33 | `genbank_parse` | ☑ | ☑ | ☑ |
+| 34 | `genbank_parse_location` | ☑ | ☑ | ☑ |
+| 35 | `genbank_statistics` | ☑ | ☑ | ☑ |
+| 36 | `gff_convert` | ☑ | ☑ | ☑ |
+| 37 | `gff_document` | ☑ | ☑ | ☑ |
+| 38 | `gff_filter` | ☑ | ☑ | ☑ |
+| 39 | `gff_parse` | ☑ | ☑ | ☑ |
+| 40 | `gff_statistics` | ☑ | ☑ | ☑ |
+| 41 | `phylip_parse` | ☑ | ☑ | ☑ |
+| 42 | `phylip_write` | ☑ | ☑ | ☑ |
+| 43 | `sam_parse` | ☑ | ☑ | ☑ |
+| 44 | `sam_write` | ☑ | ☑ | ☑ |
+| 45 | `tabix_index` | ☑ | ☑ | ☑ |
+| 46 | `tabix_query` | ☑ | ☑ | ☑ |
+| 47 | `vcf_classify` | ☑ | ☑ | ☑ |
+| 48 | `vcf_filter` | ☑ | ☑ | ☑ |
+| 49 | `vcf_has_flag` | ☑ | ☑ | ☑ |
+| 50 | `vcf_is_het` | ☑ | ☑ | ☑ |
+| 51 | `vcf_is_hom_alt` | ☑ | ☑ | ☑ |
+| 52 | `vcf_is_hom_ref` | ☑ | ☑ | ☑ |
+| 53 | `vcf_is_indel` | ☑ | ☑ | ☑ |
+| 54 | `vcf_is_snp` | ☑ | ☑ | ☑ |
+| 55 | `vcf_parse` | ☑ | ☑ | ☑ |
+| 56 | `vcf_query_region` | ☑ | ☑ | ☑ |
+| 57 | `vcf_statistics` | ☑ | ☑ | ☑ |
+| 58 | `vcf_validate` | ☑ | ☑ | ☑ |
+| 59 | `vcf_variant_length` | ☑ | ☑ | ☑ |
+| 60 | `vcf_write` | ☑ | ☑ | ☑ |
 
 ### Alignment (Seqeron.Mcp.Alignment) — 79 tools
 

@@ -331,6 +331,10 @@ public record SamParseResult(
     int Count,
     bool Truncated);
 public record SamWriteResult(string FilePath, int HeaderLinesWritten, int RecordsWritten);
+public record BgzfCompressResult(string OutputPath, long UncompressedBytes, long CompressedBytes);
+public record TabixIndexResult(string IndexPath, string Format);
+public record BcfWriteResult(string FilePath, int RecordsWritten, bool Compressed);
+public record BigBedWriteResult(string FilePath, long ItemCount, int Chromosomes, int FieldCount, int DefinedFieldCount, int ZoomLevels);
 public record AlignmentEntryInput(string Name, string Sequence);
 public record AlignmentEntryResult(string Name, string Sequence, int Length);
 public record AlignmentParseResult(List<AlignmentEntryResult> Entries, int Count);

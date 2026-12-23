@@ -91,6 +91,30 @@
       "truncated": {
         "type": "boolean",
         "description": "True when more items follow maxRecords"
+      },
+      "fieldNames": {
+        "type": ["array", "null"],
+        "description": "Column names from the autoSql (or the BED defaults)"
+      },
+      "indexedFields": {
+        "type": ["array", "null"],
+        "description": "Fields with a name index"
+      },
+      "totalSummary": {
+        "type": ["object", "null"],
+        "description": "validCount, min, max, sum, sumSquares of the coverage depth"
+      },
+      "zoomReductionLevels": {
+        "type": ["array", "null"],
+        "description": "Bases per zoom record, one per level"
+      },
+      "summary": {
+        "type": ["array", "null"],
+        "description": "One value per bin (null = no data); only with summaryBins"
+      },
+      "validationErrors": {
+        "type": ["array", "null"],
+        "description": "Column-definition problems; only with validate"
       }
     },
     "required": [

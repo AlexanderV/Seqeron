@@ -564,16 +564,19 @@
 | `three_prime_stability` | `PrimerDesigner.Calculate3PrimeStability` | [doc](../../mcp/tools/moltools/three_prime_stability.md) |
 | `validate_probe` | `ProbeDesigner.ValidateProbe` | [doc](../../mcp/tools/moltools/validate_probe.md) |
 
-## Parsers (56 tools)
+## Parsers (60 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
 | `bcf_read` | `BcfReader.ReadRecords` | [doc](../../mcp/tools/parsers/bcf_read.md) |
+| `bcf_write` | `BcfWriter.WriteVcfLine` | [doc](../../mcp/tools/parsers/bcf_write.md) |
 | `bed_filter` | `BedParser.FilterBy*` | [doc](../../mcp/tools/parsers/bed_filter.md) |
 | `bed_intersect` | `BedParser.Intersect` | [doc](../../mcp/tools/parsers/bed_intersect.md) |
 | `bed_merge` | `BedParser.MergeOverlapping` | [doc](../../mcp/tools/parsers/bed_merge.md) |
 | `bed_parse` | `BedParser.Parse` | [doc](../../mcp/tools/parsers/bed_parse.md) |
+| `bgzf_compress` | `BgzfWriter.CompressFile` | [doc](../../mcp/tools/parsers/bgzf_compress.md) |
 | `bigbed_read` | `BigBedReader.Query` | [doc](../../mcp/tools/parsers/bigbed_read.md) |
+| `bigbed_write` | `BigBedWriter.Write` | [doc](../../mcp/tools/parsers/bigbed_write.md) |
 | `clustal_parse` | `SequenceIO.ParseClustal` | [doc](../../mcp/tools/parsers/clustal_parse.md) |
 | `contig_assemble` | `GenBankParser.AssembleContig` | [doc](../../mcp/tools/parsers/contig_assemble.md) |
 | `embl_features` | `EmblParser.GetFeatures` | [doc](../../mcp/tools/parsers/embl_features.md) |
@@ -609,6 +612,7 @@
 | `phylip_write` | `SequenceIO.ToPhylip` | [doc](../../mcp/tools/parsers/phylip_write.md) |
 | `sam_parse` | `SequenceIO.ReadSam` | [doc](../../mcp/tools/parsers/sam_parse.md) |
 | `sam_write` | `SequenceIO.WriteSam` | [doc](../../mcp/tools/parsers/sam_write.md) |
+| `tabix_index` | `TabixIndexWriter.Build` | [doc](../../mcp/tools/parsers/tabix_index.md) |
 | `tabix_query` | `TabixReader.Query` | [doc](../../mcp/tools/parsers/tabix_query.md) |
 | `vcf_classify` | `VcfParser.ClassifyVariant` | [doc](../../mcp/tools/parsers/vcf_classify.md) |
 | `vcf_filter` | `VcfParser.Filter*` | [doc](../../mcp/tools/parsers/vcf_filter.md) |

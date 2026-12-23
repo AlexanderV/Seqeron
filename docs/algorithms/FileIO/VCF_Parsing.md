@@ -268,8 +268,18 @@ tab or newline characters into record fields they write (encode them, 4.4).
   is used as stored (as `bcftools` does), and the index is built from it.
 - A record can only be found through the bins its indexer put it in: an index written by an older htslib that
   ignores `SVLEN` (e.g. `tabix` 1.19) does not reach such a record beyond its `REF`/`END` span.
-- Not exposed through MCP: the MCP parser tools take text content, which cannot carry binary input. Writing
-  BGZF, BCF or indexes is not provided (reading only).
+- **MCP:** `bcf_read`, `vcf_query_region`, `tabix_query` (file paths); writers `bgzf_compress`, `tabix_index`,
+  `bcf_write`.
+- **BGZF writing** (`BgzfWriter`, SAMv1 §4.1): blocks of 0xff00 input bytes with the `BC` subfield and the
+  28-byte EOF marker, as `bgzip`; the deflate bytes differ from zlib's.
+- **Index writing** (`TabixIndexWriter.Build` / `BuildBcf`): a port of htslib `hts_idx_push` / `hts_idx_finish`
+  and `tbx_index` / `bcf_index` (TBI and CSI). Contents equal htslib's (htslib writes bins in hash order). The
+  input must be BGZF, each sequence contiguous and sorted; TBI is limited to positions below 2^29.
+- **BCF writing** (`BcfWriter`): the encoding of htslib `vcf_parse` (header with `PASS` first and `IDX`, smallest
+  integer types, missing / END_OF_VECTOR, GT with VCF 4.4 phasing, `rlen` of `get_rlen`); uncompressed bytes equal
+  `bcftools view -Ob/-Ou` for valid input. Undeclared contig, FILTER, INFO or FORMAT names are errors (htslib
+  adds them to the header with a warning). Writing from `VcfRecord` cannot keep a value-less non-Flag INFO key
+  (the record model stores it as `true`); `WriteVcfLine` keeps the text.
 
 ## 6. Edge Cases and Limitations
 
@@ -292,6 +302,7 @@ tab or newline characters into record fields they write (encode them, 4.4).
 
 - Tests: [VcfParserTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/VcfParserTests.cs)
 - Binary/indexed readers: [BinaryVariantReaderTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BinaryVariantReaderTests.cs)
+- Binary/index writers: [BinaryWriterTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BinaryWriterTests.cs)
 - Related tests: [VcfParseTests.cs](../../../tests/Seqeron/Seqeron.Mcp.Parsers.Tests/VcfParseTests.cs), [VcfUtilityTests.cs](../../../tests/Seqeron/Seqeron.Mcp.Parsers.Tests/VcfUtilityTests.cs)
 - Test specification: [PARSE-VCF-001.md](../../../tests/TestSpecs/PARSE-VCF-001.md)
 

@@ -3682,6 +3682,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BcfReader.cs#L18"
   },
   {
+    "tool": "bcf_write",
+    "server": "Parsers",
+    "methodId": "BcfWriter.WriteVcfLine",
+    "docPath": "docs/mcp/tools/parsers/bcf_write.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BcfWriter.cs#L74"
+  },
+  {
     "tool": "bed_filter",
     "server": "Parsers",
     "methodId": "BedParser.FilterBy*",
@@ -3710,11 +3717,25 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BedParser.cs#L102"
   },
   {
+    "tool": "bgzf_compress",
+    "server": "Parsers",
+    "methodId": "BgzfWriter.CompressFile",
+    "docPath": "docs/mcp/tools/parsers/bgzf_compress.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BgzfWriter.cs#L47"
+  },
+  {
     "tool": "bigbed_read",
     "server": "Parsers",
     "methodId": "BigBedReader.Query",
     "docPath": "docs/mcp/tools/parsers/bigbed_read.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BigBedReader.cs#L30"
+  },
+  {
+    "tool": "bigbed_write",
+    "server": "Parsers",
+    "methodId": "BigBedWriter.Write",
+    "docPath": "docs/mcp/tools/parsers/bigbed_write.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BigBedWriter.cs#L63"
   },
   {
     "tool": "clustal_parse",
@@ -3960,6 +3981,13 @@
     "methodId": "SequenceIO.WriteSam",
     "docPath": "docs/mcp/tools/parsers/sam_write.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Sam.cs#L392"
+  },
+  {
+    "tool": "tabix_index",
+    "server": "Parsers",
+    "methodId": "TabixIndexWriter.Build",
+    "docPath": "docs/mcp/tools/parsers/tabix_index.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/TabixIndexWriter.cs#L27"
   },
   {
     "tool": "tabix_query",

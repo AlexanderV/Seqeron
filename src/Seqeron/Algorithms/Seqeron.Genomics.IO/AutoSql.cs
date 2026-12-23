@@ -171,33 +171,38 @@ public sealed record AutoSqlDefinition(string Kind, string Name, string Comment,
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(definedFieldCount, 3);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(definedFieldCount, 15);
-
-        var standard = Parse(StandardBed).Columns;
-        var columns = standard.Take(definedFieldCount).ToList();
-        for (int i = definedFieldCount + 1; i <= totalFieldCount; i++)
-            columns.Add(new AutoSqlColumn("lstring", $"field{i + 1}", "Undocumented field"));
-        return new AutoSqlDefinition("table", "bed", "Browser Extensible Data", columns);
+        return Parse(BedText(definedFieldCount, totalFieldCount));
     }
 
-    private const string StandardBed = """
-        table bed "Browser Extensible Data" (
-        string chrom; "Reference sequence chromosome or scaffold"
-        uint chromStart; "Start position in chromosome"
-        uint chromEnd; "End position in chromosome"
-        string name; "Name of item."
-        uint score; "Score (0-1000)"
-        char[1] strand; "+ or - for strand"
-        uint thickStart; "Start of where display should be thick (start codon)"
-        uint thickEnd; "End of where display should be thick (stop codon)"
-        uint reserved; "Used as itemRgb as of 2004-11-22"
-        int blockCount; "Number of blocks"
-        int[blockCount] blockSizes; "Comma separated list of block sizes"
-        int[blockCount] chromStarts; "Start positions relative to chromStart"
-        int expCount; "Experiment count"
-        int[expCount] expIds; "Comma separated list of experiment ids. Always 0,1,2,3...."
-        float[expCount] expScores; "Comma separated list of experiment scores."
-        )
-        """;
+    // The text of kent bedAsDef, byte for byte: bedToBigBed stores it in a file written without -as.
+    internal static string BedText(int definedFieldCount, int totalFieldCount)
+    {
+        var text = new StringBuilder("table bed\n\"Browser Extensible Data\"\n   (\n");
+        for (int i = 0; i < definedFieldCount; i++)
+            text.Append(StandardBedColumns[i]).Append('\n');
+        for (int i = definedFieldCount + 1; i <= totalFieldCount; i++)
+            text.Append(CultureInfo.InvariantCulture, $"lstring field{i + 1};\t\"Undocumented field\"\n");
+        return text.Append("   )\n").ToString();
+    }
+
+    private static readonly string[] StandardBedColumns =
+    [
+        "   string chrom;       \"Reference sequence chromosome or scaffold\"",
+        "   uint   chromStart;  \"Start position in chromosome\"",
+        "   uint   chromEnd;    \"End position in chromosome\"",
+        "   string name;        \"Name of item.\"",
+        "   uint score;          \"Score (0-1000)\"",
+        "   char[1] strand;     \"+ or - for strand\"",
+        "   uint thickStart;   \"Start of where display should be thick (start codon)\"",
+        "   uint thickEnd;     \"End of where display should be thick (stop codon)\"",
+        "   uint reserved;     \"Used as itemRgb as of 2004-11-22\"",
+        "   int blockCount;    \"Number of blocks\"",
+        "   int[blockCount] blockSizes; \"Comma separated list of block sizes\"",
+        "   int[blockCount] chromStarts; \"Start positions relative to chromStart\"",
+        "   int expCount;\t\"Experiment count\"",
+        "   int[expCount] expIds;\t\"Comma separated list of experiment ids. Always 0,1,2,3....\"",
+        "   float[expCount] expScores; \"Comma separated list of experiment scores.\""
+    ];
 
     /// <summary>
     /// Type check of the columns from <paramref name="firstColumn"/> on, with the rules
