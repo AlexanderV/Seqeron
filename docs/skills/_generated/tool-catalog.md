@@ -98,7 +98,7 @@
 | `trim_adapters` | `SequenceAssembler.TrimAdapters` | [doc](../../mcp/tools/alignment/trim_adapters.md) |
 | `trim_read_pairs` | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../mcp/tools/alignment/trim_read_pairs.md) |
 
-## Analysis (144 tools)
+## Analysis (145 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -232,6 +232,7 @@
 | `rna_to_dot_bracket` | `RnaSecondaryStructure.ToDotBracket` | [doc](../../mcp/tools/analysis/rna_to_dot_bracket.md) |
 | `rna_window_mfe` | `RnaSecondaryStructure.CalculateWindowMfe` | [doc](../../mcp/tools/analysis/rna_window_mfe.md) |
 | `rna_windowed_accessibility` | `RnaSecondaryStructure.CalculateWindowedPartition` | [doc](../../mcp/tools/analysis/rna_windowed_accessibility.md) |
+| `scan_prosite_database` | `ProteinMotifFinder.FindPrositeEntryMatches` | [doc](../../mcp/tools/analysis/scan_prosite_database.md) |
 | `scan_with_alphabet_pwm` | `MotifFinder.ScanWithAlphabetPwm` | [doc](../../mcp/tools/analysis/scan_with_alphabet_pwm.md) |
 | `scan_with_pwm` | `MotifFinder.ScanWithPwm` | [doc](../../mcp/tools/analysis/scan_with_pwm.md) |
 | `scan_with_pwm_both_strands` | `MotifFinder.ScanWithPwmBothStrands` | [doc](../../mcp/tools/analysis/scan_with_pwm_both_strands.md) |
@@ -505,7 +506,7 @@
 | `select_phylogenetic_markers` | `PanGenomeAnalyzer.SelectPhylogeneticMarkers` | [doc](../../mcp/tools/metagenomics/select_phylogenetic_markers.md) |
 | `taxonomic_profile` | `MetagenomicsAnalyzer.GenerateTaxonomicProfile` | [doc](../../mcp/tools/metagenomics/taxonomic_profile.md) |
 
-## MolTools (64 tools)
+## MolTools (67 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -552,10 +553,13 @@
 | `hairpin_potential` | `PrimerDesigner.HasHairpinPotential` | [doc](../../mcp/tools/moltools/hairpin_potential.md) |
 | `longest_dinucleotide_repeat` | `PrimerDesigner.FindLongestDinucleotideRepeat` | [doc](../../mcp/tools/moltools/longest_dinucleotide_repeat.md) |
 | `longest_homopolymer` | `PrimerDesigner.FindLongestHomopolymer` | [doc](../../mcp/tools/moltools/longest_homopolymer.md) |
+| `mrna_cap_start_check` | `MrnaTailCap.AnalyzeTranscriptionStart` | [doc](../../mcp/tools/moltools/mrna_cap_start_check.md) |
 | `mrna_linker_build` | `MrnaLinkerLibrary.BuildFlexibleLinker / BuildRigidLinker` | [doc](../../mcp/tools/moltools/mrna_linker_build.md) |
 | `mrna_linker_catalogue` | `MrnaLinkerLibrary.Catalogue` | [doc](../../mcp/tools/moltools/mrna_linker_catalogue.md) |
 | `mrna_linker_join` | `MrnaLinkerLibrary.Join` | [doc](../../mcp/tools/moltools/mrna_linker_join.md) |
 | `mrna_linker_junction_kmers` | `MrnaLinkerLibrary.GetJunctionKmers` | [doc](../../mcp/tools/moltools/mrna_linker_junction_kmers.md) |
+| `mrna_polya_analyze` | `MrnaTailCap.AnalyzeTail` | [doc](../../mcp/tools/moltools/mrna_polya_analyze.md) |
+| `mrna_polya_build` | `MrnaTailCap.BuildSegmentedPolyATail` | [doc](../../mcp/tools/moltools/mrna_polya_build.md) |
 | `mrna_signal_insert` | `MrnaSignal.Insert` | [doc](../../mcp/tools/moltools/mrna_signal_insert.md) |
 | `oligo_concentration_from_absorbance` | `ProbeDesigner.CalculateConcentration` | [doc](../../mcp/tools/moltools/oligo_concentration_from_absorbance.md) |
 | `oligo_extinction_coefficient` | `ProbeDesigner.CalculateExtinctionCoefficient` | [doc](../../mcp/tools/moltools/oligo_extinction_coefficient.md) |
@@ -727,5 +731,20 @@
 | `thermodynamics` | `SequenceStatistics.CalculateThermodynamics` | [doc](../../mcp/tools/sequence/thermodynamics.md) |
 | `translate_dna` | `Translator.Translate(DnaSequence)` | [doc](../../mcp/tools/sequence/translate_dna.md) |
 | `translate_rna` | `Translator.Translate(RnaSequence)` | [doc](../../mcp/tools/sequence/translate_rna.md) |
+
+## Workspace (10 tools)
+
+| tool | Method ID | doc |
+|------|-----------|-----|
+| `job_cancel` | `JobManager.Cancel` | [doc](../../mcp/tools/workspace/job_cancel.md) |
+| `job_list` | `JobManager.List` | [doc](../../mcp/tools/workspace/job_list.md) |
+| `job_status` | `JobManager.Get` | [doc](../../mcp/tools/workspace/job_status.md) |
+| `provenance_block` | `ProvenanceLog.RenderBlock` | [doc](../../mcp/tools/workspace/provenance_block.md) |
+| `provenance_list` | `ProvenanceLog.Read` | [doc](../../mcp/tools/workspace/provenance_list.md) |
+| `workspace_describe` | `WorkspaceRoot.Describe` | [doc](../../mcp/tools/workspace/workspace_describe.md) |
+| `workspace_info` | `WorkspaceTools.WorkspaceInfo` | [doc](../../mcp/tools/workspace/workspace_info.md) |
+| `workspace_list` | `WorkspaceRoot.List` | [doc](../../mcp/tools/workspace/workspace_list.md) |
+| `workspace_read_text` | `WorkspaceTools.WorkspaceReadText` | [doc](../../mcp/tools/workspace/workspace_read_text.md) |
+| `workspace_write_text` | `WorkspaceRoot.Write` | [doc](../../mcp/tools/workspace/workspace_write_text.md) |
 
 <!-- END generated -->

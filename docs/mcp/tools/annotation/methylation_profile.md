@@ -35,7 +35,7 @@ levels"), clamped at 0.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L764](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L764)
+- Source: [EpigeneticsAnalyzer.cs#L780](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L780)
 
 ## Input Schema
 

@@ -956,14 +956,14 @@
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindMotifByPattern",
     "docPath": "docs/mcp/tools/analysis/find_motif_by_pattern.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L309"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L315"
   },
   {
     "tool": "find_motif_by_prosite",
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindMotifByProsite",
     "docPath": "docs/mcp/tools/analysis/find_motif_by_prosite.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L392"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L398"
   },
   {
     "tool": "find_open_reading_frames",
@@ -998,28 +998,28 @@
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindDomains",
     "docPath": "docs/mcp/tools/analysis/find_protein_domains.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1396"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1402"
   },
   {
     "tool": "find_protein_domains_hmm",
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindDomainHitsByHmm",
     "docPath": "docs/mcp/tools/analysis/find_protein_domains_hmm.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1543"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1549"
   },
   {
     "tool": "find_protein_low_complexity_regions",
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindLowComplexityRegions",
     "docPath": "docs/mcp/tools/analysis/find_protein_low_complexity_regions.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1285"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1291"
   },
   {
     "tool": "find_protein_motifs",
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindCommonMotifs",
     "docPath": "docs/mcp/tools/analysis/find_protein_motifs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L255"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L261"
   },
   {
     "tool": "find_reciprocal_best_hits",
@@ -1082,7 +1082,7 @@
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindSignalPeptideCleavageSites",
     "docPath": "docs/mcp/tools/analysis/find_signal_peptide_cleavage_sites.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L984"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L990"
   },
   {
     "tool": "find_stem_loops",
@@ -1404,28 +1404,28 @@
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.PredictSignalPeptide",
     "docPath": "docs/mcp/tools/analysis/predict_signal_peptide.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L946"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L952"
   },
   {
     "tool": "predict_transmembrane_helices",
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.PredictTransmembraneHelices",
     "docPath": "docs/mcp/tools/analysis/predict_transmembrane_helices.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1139"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1145"
   },
   {
     "tool": "prosite_expected_matches",
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.ExpectedRandomMatches",
     "docPath": "docs/mcp/tools/analysis/prosite_expected_matches.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L439"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L445"
   },
   {
     "tool": "prosite_to_regex",
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.ConvertPrositeToRegex",
     "docPath": "docs/mcp/tools/analysis/prosite_to_regex.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L537"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L567"
   },
   {
     "tool": "pseudoknot_orders",
@@ -1531,6 +1531,13 @@
     "methodId": "RnaSecondaryStructure.CalculateWindowedPartition",
     "docPath": "docs/mcp/tools/analysis/rna_windowed_accessibility.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.WindowedPartition.cs#L79"
+  },
+  {
+    "tool": "scan_prosite_database",
+    "server": "Analysis",
+    "methodId": "ProteinMotifFinder.FindPrositeEntryMatches",
+    "docPath": "docs/mcp/tools/analysis/scan_prosite_database.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeDatabase.cs#L178"
   },
   {
     "tool": "scan_with_alphabet_pwm",
@@ -3598,6 +3605,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/PrimerDesigner.cs#L1673"
   },
   {
+    "tool": "mrna_cap_start_check",
+    "server": "MolTools",
+    "methodId": "MrnaTailCap.AnalyzeTranscriptionStart",
+    "docPath": "docs/mcp/tools/moltools/mrna_cap_start_check.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaTailCap.cs#L127"
+  },
+  {
     "tool": "mrna_linker_build",
     "server": "MolTools",
     "methodId": "MrnaLinkerLibrary.BuildFlexibleLinker / BuildRigidLinker",
@@ -3624,6 +3638,20 @@
     "methodId": "MrnaLinkerLibrary.GetJunctionKmers",
     "docPath": "docs/mcp/tools/moltools/mrna_linker_junction_kmers.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaLinker.cs#L174"
+  },
+  {
+    "tool": "mrna_polya_analyze",
+    "server": "MolTools",
+    "methodId": "MrnaTailCap.AnalyzeTail",
+    "docPath": "docs/mcp/tools/moltools/mrna_polya_analyze.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaTailCap.cs#L254"
+  },
+  {
+    "tool": "mrna_polya_build",
+    "server": "MolTools",
+    "methodId": "MrnaTailCap.BuildSegmentedPolyATail",
+    "docPath": "docs/mcp/tools/moltools/mrna_polya_build.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaTailCap.cs#L189"
   },
   {
     "tool": "mrna_signal_insert",
@@ -4681,5 +4709,75 @@
     "methodId": "Translator.Translate(RnaSequence)",
     "docPath": "docs/mcp/tools/sequence/translate_rna.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Core/Translator.cs#L97"
+  },
+  {
+    "tool": "job_cancel",
+    "server": "Workspace",
+    "methodId": "JobManager.Cancel",
+    "docPath": "docs/mcp/tools/workspace/job_cancel.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/Jobs.cs#L97"
+  },
+  {
+    "tool": "job_list",
+    "server": "Workspace",
+    "methodId": "JobManager.List",
+    "docPath": "docs/mcp/tools/workspace/job_list.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/Jobs.cs#L85"
+  },
+  {
+    "tool": "job_status",
+    "server": "Workspace",
+    "methodId": "JobManager.Get",
+    "docPath": "docs/mcp/tools/workspace/job_status.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/Jobs.cs#L82"
+  },
+  {
+    "tool": "provenance_block",
+    "server": "Workspace",
+    "methodId": "ProvenanceLog.RenderBlock",
+    "docPath": "docs/mcp/tools/workspace/provenance_block.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/Provenance.cs#L151"
+  },
+  {
+    "tool": "provenance_list",
+    "server": "Workspace",
+    "methodId": "ProvenanceLog.Read",
+    "docPath": "docs/mcp/tools/workspace/provenance_list.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/Provenance.cs#L127"
+  },
+  {
+    "tool": "workspace_describe",
+    "server": "Workspace",
+    "methodId": "WorkspaceRoot.Describe",
+    "docPath": "docs/mcp/tools/workspace/workspace_describe.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/WorkspaceRoot.cs#L228"
+  },
+  {
+    "tool": "workspace_info",
+    "server": "Workspace",
+    "methodId": "WorkspaceTools.WorkspaceInfo",
+    "docPath": "docs/mcp/tools/workspace/workspace_info.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/WorkspaceTools.cs#L33"
+  },
+  {
+    "tool": "workspace_list",
+    "server": "Workspace",
+    "methodId": "WorkspaceRoot.List",
+    "docPath": "docs/mcp/tools/workspace/workspace_list.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/WorkspaceRoot.cs#L294"
+  },
+  {
+    "tool": "workspace_read_text",
+    "server": "Workspace",
+    "methodId": "WorkspaceTools.WorkspaceReadText",
+    "docPath": "docs/mcp/tools/workspace/workspace_read_text.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/WorkspaceTools.cs#L51"
+  },
+  {
+    "tool": "workspace_write_text",
+    "server": "Workspace",
+    "methodId": "WorkspaceRoot.Write",
+    "docPath": "docs/mcp/tools/workspace/workspace_write_text.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/WorkspaceRoot.cs#L263"
   }
 ]

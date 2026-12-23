@@ -278,10 +278,12 @@ exact-substring search, so the repository suffix tree does not apply.
   fixed-seed LCG, but bit-for-bit identity of every sampled trace would additionally require HMMER's
   single-precision (`float`) Forward matrix and `esl_vec_FLogNorm`/`esl_rnd_FChoose` float arithmetic
   (this engine computes the Forward matrix in `double`). The consensus endpoints (a tally over 200
-  samples) are robust to that difference, so coordinates match; per-sample trace-by-trace bit parity
-  is the residual. Measured (R13): on the 163 real hmmsearch 3.4 rows (including the 10 rows that were
+  samples) usually, but not always, survive that difference. **Measured (F2193, `docs/Validation/review-2026-09/B10.md`):**
+  on 12,245 sequence comparisons built from tandem repeats and overlapping duplications (`hmmer_h74_oracle.py`), 8 sequences get
+  another domain definition than `hmmsearch` 3.4: 3 another number of domains, the others another envelope border or alignment.
+  The float32 traceback is the suspected cause, not a proven one. On ordinary targets (R13): on the 163 real hmmsearch 3.4 rows (including the 10 rows that were
   outside tolerance before) the sequence score and every domain score are within 0.05 bit, so the residual
-  has no observable effect on this corpus.
+  has no observable effect on that corpus.
 - The full Pfam library beyond the three bundled (caller-supplied `.hmm`) profiles is out of scope.
 
 ### 5.4 Deviations and Assumptions
@@ -289,7 +291,7 @@ exact-substring search, so the repository suffix tree does not apply.
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | `ViterbiScore` / `ForwardScore` are glocal; HMMER3 programs score locally only | Design | valid for excised domains; GA thresholds and `STATS LOCAL` do not apply to them | accepted | §5.1 |
-| 2 | Multi-domain envelope decomposition is opt-in (`FindDomains`); stochastic clustering of overlapping-domain regions is implemented (default `clusterOverlapping=true`) but not RNG-bit-exact | Design | Well-separated AND closely-overlapping domains decompose with hmmsearch envelope-coordinate parity; only per-sample trace-by-trace bit parity (float32 RNG/DP) is unreached | accepted | §5.3 "Implemented"/"Not implemented"; §6.2 |
+| 2 | Multi-domain envelope decomposition is opt-in (`FindDomains`); stochastic clustering of overlapping-domain regions is implemented (default `clusterOverlapping=true`) but not RNG-bit-exact | Design | Well-separated AND closely-overlapping domains decompose with hmmsearch envelope-coordinate parity, except 8 of 12,245 repeat-rich comparisons (F2193) | accepted | §5.3 "Implemented"/"Not implemented"; §6.2 |
 
 ## 6. Edge Cases and Limitations
 
@@ -319,8 +321,8 @@ multi-domain takes) is now also reproduced (opt-in, default on) and **verified a
 0.12.1**: a closely-overlapping tandem-SH3 construct splits into the same overlapping envelopes
 (coordinates exact, scores within ~0.06 bits, deterministic). The only remaining residual is exact
 RNG-bit parity of the per-sample trace ensemble (HMMER samples in float32 with a fixed-seed LCG; this
-engine ports the LCG verbatim but computes the Forward matrix in float64 — the consensus endpoints are
-robust to this, so envelope coordinates match).
+engine ports the LCG verbatim but computes the Forward matrix in float64). On repeat-rich targets this
+probably explains the 8 of 12,245 comparisons whose domains differ from `hmmsearch` (F2193, §5.3).
 
 ## 7. Examples and Related Material
 

@@ -1,5 +1,8 @@
 # Validation Report: PROTMOTIF-DOMAIN-001 — Protein Domain Identification
 
+> **Superseded in part by B14 F6-F8, F33-F35 (2026-12-23;** [review report](../review-2026-09/B14.md)**).** The text below is the earlier record.
+> No longer valid: PS00017 as a protein kinase signature (kinases now use PS00107), and the glocal scores and residuals in the profile-HMM updates.
+
 ## Update 2026-06-25 — FRESH INDEPENDENT RE-VALIDATION of the canonical exact-PROSITE-pattern surface → CLEAN (☐ → ☑)
 
 This is a fresh, from-sources re-validation of the unit's **OWN canonical surface** —

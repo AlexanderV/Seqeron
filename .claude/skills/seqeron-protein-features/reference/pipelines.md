@@ -42,6 +42,7 @@ Coordinates: **0-based residue indices**; regions `[start,end]` inclusive. Repor
 - `hmmsearch`(**hmmText**, **targets**`[{name,sequence}]`, `cutoff`?="ga" for Pfam) → domains of any family whose HMMER3 profile you have; 1-based coordinates.
 - `find_protein_domains`(**proteinSequence**) → domains with an exact PROSITE pattern (zinc finger, WD signature, kinase ATP site, P-loop).
 - `find_protein_motifs`(**proteinSequence**) → common protein sequence motifs.
+- `scan_prosite_database`(**proteinSequence**, **databasePath**, `skipFrequent`=true) → all PROSITE patterns (`hits`) and profiles (`profileHits`; `profileLevel=-1` adds weak ones) of a local `prosite.dat` (not bundled).
 - Targeted PROSITE: `prosite_to_regex`(**prositePattern**) → inspect the compiled regex, then
   `find_motif_by_prosite`(**proteinSequence**, **prositePattern**, `motifName`?=Custom) → hits.
   `prosite_expected_matches`(**prositePattern**, `residueCount`=protein length) → hits expected by chance.
