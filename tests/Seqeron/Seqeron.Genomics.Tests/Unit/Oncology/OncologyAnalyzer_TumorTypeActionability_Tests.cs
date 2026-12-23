@@ -383,6 +383,27 @@ public class OncologyAnalyzer_TumorTypeActionability_Tests
         });
     }
 
+    // IndicatorUtils.processQuerySomatic, special case "KRAS wildtype": treatments and levels are removed unless the tumour
+    // type belongs to the main type Colorectal Cancer. No published test; expectations derived from the source.
+    [TestCase("KRAS", "Wildtype", "READ", "1: Cetuximab")]
+    [TestCase("NRAS", "KRAS WILDTYPE", "M:Colorectal Cancer", "1: Cetuximab")]
+    [TestCase("KRAS", "Wildtype", "MEL", "")]
+    [TestCase("NRAS", "wildtype", "All Solid Tumors", "")]
+    [TestCase("KRAS", "Wildtype", "ARMM", "", Description = "bowel, but main type Melanoma")]
+    [TestCase("KRAS", "Wildtype", null, "", Description = "no tumour type")]
+    [TestCase("HRAS", "Wildtype", "MEL", "3B: Cetuximab")]
+    [TestCase("KRAS", "G12C", "MEL", "3B: Cetuximab")]
+    public void AssessTumorTypeActionability_RasWildtype_OnlyInColorectalCancer(
+        string gene, string alteration, string? tumorType, string expected)
+    {
+        var type = tumorType is null ? null : tumorType.StartsWith("M:", StringComparison.Ordinal) ? MainType(tumorType[2..]) : Type(tumorType);
+
+        var result = AssessTumorTypeActionability(gene, alteration, new[] { Row(Level.Level1, MainType("Colorectal Cancer"), "Cetuximab") }, type);
+
+        Assert.That(Text(result), Is.EqualTo(expected));
+        Assert.That(result.Assessment.IsActionable, Is.EqualTo(expected.Length > 0));
+    }
+
     #endregion
 
     #region FDA, diagnostic and prognostic levels
