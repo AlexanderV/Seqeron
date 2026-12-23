@@ -98,7 +98,7 @@
 | `trim_adapters` | `SequenceAssembler.TrimAdapters` | [doc](../../mcp/tools/alignment/trim_adapters.md) |
 | `trim_read_pairs` | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../mcp/tools/alignment/trim_read_pairs.md) |
 
-## Analysis (143 tools)
+## Analysis (144 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -207,6 +207,7 @@
 | `parse_dot_bracket` | `RnaSecondaryStructure.ParseDotBracket` | [doc](../../mcp/tools/analysis/parse_dot_bracket.md) |
 | `predict_chou_fasman` | `SequenceStatistics.PredictSecondaryStructure` | [doc](../../mcp/tools/analysis/predict_chou_fasman.md) |
 | `predict_coiled_coils` | `ProteinMotifFinder.PredictCoiledCoils` | [doc](../../mcp/tools/analysis/predict_coiled_coils.md) |
+| `predict_disorder` | `DisorderPredictor.PredictDisorderRegions` | [doc](../../mcp/tools/analysis/predict_disorder.md) |
 | `predict_low_complexity_seg` | `DisorderPredictor.PredictLowComplexityRegions` | [doc](../../mcp/tools/analysis/predict_low_complexity_seg.md) |
 | `predict_morfs` | `DisorderPredictor.PredictMoRFs` | [doc](../../mcp/tools/analysis/predict_morfs.md) |
 | `predict_replication_origin` | `GcSkewCalculator.PredictReplicationOrigin` | [doc](../../mcp/tools/analysis/predict_replication_origin.md) |
@@ -310,7 +311,7 @@
 | `find_cpg_sites` | `EpigeneticsAnalyzer.FindCpGSites` | [doc](../../mcp/tools/annotation/find_cpg_sites.md) |
 | `find_deletions` | `VariantCaller.FindDeletions` | [doc](../../mcp/tools/annotation/find_deletions.md) |
 | `find_discordant_pairs` | `StructuralVariantAnalyzer.FindDiscordantPairs` | [doc](../../mcp/tools/annotation/find_discordant_pairs.md) |
-| `find_dmrs` | `EpigeneticsAnalyzer.FindDMRs` | [doc](../../mcp/tools/annotation/find_dmrs.md) |
+| `find_dmrs` | `EpigeneticsAnalyzer.FindDMRsWithReplicates` | [doc](../../mcp/tools/annotation/find_dmrs.md) |
 | `find_dominant_isoforms` | `TranscriptomeAnalyzer.FindDominantIsoforms` | [doc](../../mcp/tools/annotation/find_dominant_isoforms.md) |
 | `find_donor_sites` | `SpliceSitePredictor.FindDonorSites` | [doc](../../mcp/tools/annotation/find_donor_sites.md) |
 | `find_indels` | `VariantCaller.FindIndels` | [doc](../../mcp/tools/annotation/find_indels.md) |
@@ -643,7 +644,7 @@
 | `tree_leaves` | `PhylogeneticAnalyzer.GetLeaves` | [doc](../../mcp/tools/phylogenetics/tree_leaves.md) |
 | `tree_length` | `PhylogeneticAnalyzer.CalculateTreeLength` | [doc](../../mcp/tools/phylogenetics/tree_length.md) |
 
-## Population (30 tools)
+## Population (31 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -651,6 +652,7 @@
 | `diversity_statistics` | `PopulationGeneticsAnalyzer.CalculateDiversityStatistics` | [doc](../../mcp/tools/population/diversity_statistics.md) |
 | `ehh_decay` | `PopulationGeneticsAnalyzer.CalculateEhhDecay` | [doc](../../mcp/tools/population/ehh_decay.md) |
 | `estimate_ancestry` | `PopulationGeneticsAnalyzer.EstimateAncestry` | [doc](../../mcp/tools/population/estimate_ancestry.md) |
+| `estimate_ancestry_unsupervised` | `PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised` | [doc](../../mcp/tools/population/estimate_ancestry_unsupervised.md) |
 | `f_statistics` | `PopulationGeneticsAnalyzer.CalculateFStatistics` | [doc](../../mcp/tools/population/f_statistics.md) |
 | `filter_variants_by_maf` | `PopulationGeneticsAnalyzer.FilterByMAF` | [doc](../../mcp/tools/population/filter_variants_by_maf.md) |
 | `fst` | `PopulationGeneticsAnalyzer.CalculateFst` | [doc](../../mcp/tools/population/fst.md) |

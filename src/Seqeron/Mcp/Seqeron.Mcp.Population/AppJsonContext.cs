@@ -71,6 +71,11 @@ namespace Seqeron.Mcp.Population;
 [JsonSerializable(typeof(RefPopItem[]))]
 [JsonSerializable(typeof(AncestryProportionItem))]
 [JsonSerializable(typeof(EstimateAncestryResult))]
+[JsonSerializable(typeof(SnpPositionItem))]
+[JsonSerializable(typeof(SnpPositionItem[]))]
+[JsonSerializable(typeof(AncestralPopulationItem))]
+[JsonSerializable(typeof(EstimateAncestryUnsupervisedResult))]
+[JsonSerializable(typeof(bool[]))]
 [JsonSerializable(typeof(Dictionary<string, double>))]
 [JsonSerializable(typeof(IReadOnlyDictionary<string, double>))]
 // --- Inbreeding / ROH

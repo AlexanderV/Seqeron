@@ -22,7 +22,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `allele_frequencies` | Calculate major and minor allele frequencies from diploid genotype counts (homozygous-major, heterozygous, homozygous-minor). |
 | `diversity_statistics` | Compute combined diversity statistics (π, Watterson's θ, Tajima's D, segregating sites, biased/unbiased expected heterozygosity) from aligned se… |
 | `ehh_decay` | Extended haplotype homozygosity (EHH) of the chromosomes carrying a core allele, at every marker away from the core; missing alleles as scikit-allel (assume_shared) or rehh (exclude_chromosome). |
-| `estimate_ancestry` | Estimate per-individual ancestry proportions across reference populations via a simplified ADMIXTURE-like EM procedure. |
+| `estimate_ancestry` | Supervised ADMIXTURE: ancestry proportions against fixed reference frequencies, optionally with block-bootstrap standard errors. |
+| `estimate_ancestry_unsupervised` | Unsupervised ADMIXTURE: joint ancestry proportions and ancestral allele frequencies. |
 | `f_statistics` | Compute Wright's F-statistics (Fis, Fit, Fst) between two populations from per-variant heterozygosities and allele frequencies. |
 | `filter_variants_by_maf` | Filter variants whose minor allele frequency lies within [minMAF, maxMAF]. |
 | `fst` | Compute Wright's variance-based Fst between two populations from per-variant allele frequencies and sample sizes (Wright 1965). |

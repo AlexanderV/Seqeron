@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.EstimateAncestry",
   "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
-  "description": "Estimate per-individual ancestry proportions against fixed reference allele frequencies (supervised/projection ADMIXTURE): maximum likelihood of the binomial admixture model.",
+  "description": "Estimate per-individual ancestry proportions against fixed reference allele frequencies (supervised/projection ADMIXTURE): maximum likelihood of the binomial admixture model, optionally with block-bootstrap standard errors.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -16,10 +16,20 @@
         "items": {
           "type": "object",
           "properties": {
-            "individualId": { "type": "string" },
-            "genotypes": { "type": "array", "items": { "type": "integer" } }
+            "individualId": {
+              "type": "string"
+            },
+            "genotypes": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            }
           },
-          "required": ["individualId", "genotypes"]
+          "required": [
+            "individualId",
+            "genotypes"
+          ]
         }
       },
       "referencePops": {
@@ -28,17 +38,83 @@
         "items": {
           "type": "object",
           "properties": {
-            "populationId": { "type": "string" },
-            "alleleFrequencies": { "type": "array", "items": { "type": "number" } }
+            "populationId": {
+              "type": "string"
+            },
+            "alleleFrequencies": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
           },
-          "required": ["populationId", "alleleFrequencies"]
+          "required": [
+            "populationId",
+            "alleleFrequencies"
+          ]
         }
       },
-      "maxIterations": { "type": "integer", "description": "Maximum iterations per individual (default 100).", "minimum": 0, "default": 100 },
-      "algorithm": { "type": "string", "enum": ["block", "em"], "description": "block = ADMIXTURE block relaxation (default); em = FRAPPE EM.", "default": "block" },
-      "tolerance": { "type": "number", "description": "Stop when the log-likelihood gain is below this value.", "minimum": 0, "default": 0.0001 }
+      "maxIterations": {
+        "type": "integer",
+        "description": "Maximum iterations per individual (default 100).",
+        "minimum": 0,
+        "default": 100
+      },
+      "algorithm": {
+        "type": "string",
+        "enum": [
+          "block",
+          "em"
+        ],
+        "description": "block = ADMIXTURE block relaxation (default); em = FRAPPE EM.",
+        "default": "block"
+      },
+      "tolerance": {
+        "type": "number",
+        "description": "Stop when the log-likelihood gain is below this value.",
+        "minimum": 0,
+        "default": 0.0001
+      },
+      "bootstrapReplicates": {
+        "type": "integer",
+        "description": "Moving-block-bootstrap replicates (ADMIXTURE -B; 0 = none).",
+        "minimum": 0,
+        "default": 0
+      },
+      "bootstrapBlockSize": {
+        "type": "integer",
+        "description": "Block length in SNPs; default derived from snpPositions (ceil(10 Mb / mean marker spacing)).",
+        "minimum": 1
+      },
+      "snpPositions": {
+        "type": "array",
+        "description": "Chromosome and position of every SNP, to derive the bootstrap block length.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "position": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "chromosome",
+            "position"
+          ]
+        }
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed (default 43).",
+        "default": 43
+      }
     },
-    "required": ["individuals", "referencePops"]
+    "required": [
+      "individuals",
+      "referencePops"
+    ]
   },
   "outputSchema": {
     "type": "object",
@@ -48,49 +124,201 @@
         "items": {
           "type": "object",
           "properties": {
-            "individualId": { "type": "string" },
+            "individualId": {
+              "type": "string"
+            },
             "proportions": {
               "type": "object",
-              "description": "Ancestry fraction per reference-population id; sums to 1.",
-              "additionalProperties": { "type": "number" }
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Ancestry fraction per population id; sums to 1."
+            },
+            "standardErrors": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Block-bootstrap standard errors (bootstrap only)."
+            },
+            "bias": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number"
+              },
+              "description": "Mean of the bootstrap replicates minus the estimate (bootstrap only)."
             }
           },
-          "required": ["individualId", "proportions"]
+          "required": [
+            "individualId",
+            "proportions"
+          ]
         }
+      },
+      "blockSize": {
+        "type": "integer",
+        "description": "Bootstrap block length (bootstrap only)."
       }
     },
-    "required": ["items"]
+    "required": [
+      "items"
+    ]
   },
   "errors": [
     "Reference frequency outside [0,1], panels of different length or duplicate populationId",
     "An individual with no informative genotype",
-    "maxIterations or tolerance negative; unknown algorithm"
+    "maxIterations or tolerance negative; unknown algorithm",
+    "bootstrapReplicates of 1 or negative, algorithm em with bootstrap, neither block size nor positions, block size not smaller than the SNP count, or (with bootstrap) a genotype count differing from the panels"
   ],
   "examples": [
     {
       "name": "One EM iteration on a symmetric 2-population panel",
       "input": {
-        "individuals": [{ "individualId": "IND1", "genotypes": [2, 0] }],
+        "individuals": [
+          {
+            "individualId": "IND1",
+            "genotypes": [
+              2,
+              0
+            ]
+          }
+        ],
         "referencePops": [
-          { "populationId": "A", "alleleFrequencies": [0.8, 0.2] },
-          { "populationId": "B", "alleleFrequencies": [0.2, 0.8] }
+          {
+            "populationId": "A",
+            "alleleFrequencies": [
+              0.8,
+              0.2
+            ]
+          },
+          {
+            "populationId": "B",
+            "alleleFrequencies": [
+              0.2,
+              0.8
+            ]
+          }
         ],
         "maxIterations": 1,
         "algorithm": "em"
       },
-      "output": { "items": [{ "individualId": "IND1", "proportions": { "A": 0.8, "B": 0.2 } }] }
+      "output": {
+        "items": [
+          {
+            "individualId": "IND1",
+            "proportions": {
+              "A": 0.8,
+              "B": 0.2
+            }
+          }
+        ]
+      }
     },
     {
       "name": "Converged diagnostic individual",
       "input": {
-        "individuals": [{ "individualId": "IND1", "genotypes": [2, 0] }],
+        "individuals": [
+          {
+            "individualId": "IND1",
+            "genotypes": [
+              2,
+              0
+            ]
+          }
+        ],
         "referencePops": [
-          { "populationId": "A", "alleleFrequencies": [0.8, 0.2] },
-          { "populationId": "B", "alleleFrequencies": [0.2, 0.8] }
+          {
+            "populationId": "A",
+            "alleleFrequencies": [
+              0.8,
+              0.2
+            ]
+          },
+          {
+            "populationId": "B",
+            "alleleFrequencies": [
+              0.2,
+              0.8
+            ]
+          }
         ],
         "maxIterations": 1000
       },
-      "output": { "items": [{ "individualId": "IND1", "proportions": { "A": 1.0, "B": 0.0 } }] }
+      "output": {
+        "items": [
+          {
+            "individualId": "IND1",
+            "proportions": {
+              "A": 1.0,
+              "B": 0.0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Block-bootstrap standard errors",
+      "input": {
+        "individuals": [
+          {
+            "individualId": "IND1",
+            "genotypes": [
+              1,
+              2,
+              0,
+              1,
+              1,
+              1
+            ]
+          }
+        ],
+        "referencePops": [
+          {
+            "populationId": "A",
+            "alleleFrequencies": [
+              0.9,
+              0.8,
+              0.1,
+              0.2,
+              0.5,
+              0.5
+            ]
+          },
+          {
+            "populationId": "B",
+            "alleleFrequencies": [
+              0.1,
+              0.2,
+              0.9,
+              0.8,
+              0.5,
+              0.5
+            ]
+          }
+        ],
+        "bootstrapReplicates": 100,
+        "bootstrapBlockSize": 2
+      },
+      "output": {
+        "items": [
+          {
+            "individualId": "IND1",
+            "proportions": {
+              "A": 0.845875,
+              "B": 0.154125
+            },
+            "standardErrors": {
+              "A": 0.137582,
+              "B": 0.137582
+            },
+            "bias": {
+              "A": 0.01231,
+              "B": -0.01231
+            }
+          }
+        ],
+        "blockSize": 2
+      }
     }
   ]
 }

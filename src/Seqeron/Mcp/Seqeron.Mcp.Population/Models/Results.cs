@@ -348,13 +348,31 @@ public record IndividualItem(string IndividualId, IReadOnlyList<int> Genotypes);
 /// <summary>Reference population with per-SNP allele frequencies.</summary>
 public record RefPopItem(string PopulationId, IReadOnlyList<double> AlleleFrequencies);
 
-/// <summary>Ancestry proportion for one individual across reference populations.</summary>
+/// <summary>Ancestry proportion for one individual across reference populations; standard errors and bias
+/// only when bootstrap replicates were requested.</summary>
 public record AncestryProportionItem(
     string IndividualId,
-    IReadOnlyDictionary<string, double> Proportions);
+    IReadOnlyDictionary<string, double> Proportions,
+    IReadOnlyDictionary<string, double>? StandardErrors = null,
+    IReadOnlyDictionary<string, double>? Bias = null);
 
 /// <summary>Result of estimate_ancestry operation.</summary>
-public record EstimateAncestryResult(IReadOnlyList<AncestryProportionItem> Items);
+public record EstimateAncestryResult(IReadOnlyList<AncestryProportionItem> Items, int? BlockSize = null);
+
+/// <summary>Chromosome and base-pair position of one SNP (bootstrap block size).</summary>
+public record SnpPositionItem(string Chromosome, long Position);
+
+/// <summary>Estimated allele frequencies of one ancestral population (null for a SNP without genotypes).</summary>
+public record AncestralPopulationItem(string PopulationId, IReadOnlyList<double?> AlleleFrequencies);
+
+/// <summary>Result of estimate_ancestry_unsupervised operation.</summary>
+public record EstimateAncestryUnsupervisedResult(
+    IReadOnlyList<AncestryProportionItem> Items,
+    IReadOnlyList<AncestralPopulationItem> Populations,
+    double LogLikelihood,
+    int Iterations,
+    bool Converged,
+    int? BlockSize = null);
 
 // ================================
 // Inbreeding / ROH

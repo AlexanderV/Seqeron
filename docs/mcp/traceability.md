@@ -92,7 +92,7 @@
 | simulate_bisulfite_conversion | Annotation | EpigeneticsAnalyzer.SimulateBisulfiteConversion | Annotation/EpigeneticsAnalyzer.cs#L632 | 0/0 | – | – | Build-Ready |
 | methylation_from_bisulfite | Annotation | EpigeneticsAnalyzer.CalculateMethylationFromBisulfite | Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L59 | 0/0 | – | – | Build-Ready |
 | methylation_profile | Annotation | EpigeneticsAnalyzer.GenerateMethylationProfile | Annotation/EpigeneticsAnalyzer.cs#L764 | 0/0 | – | – | Build-Ready |
-| find_dmrs | Annotation | EpigeneticsAnalyzer.FindDMRs | Annotation/EpigeneticsAnalyzer.cs#L963 | 0/0 | – | – | Build-Ready |
+| find_dmrs | Annotation | EpigeneticsAnalyzer.FindDMRsWithReplicates | Annotation/EpigeneticsAnalyzer.Dmr.cs | 0/0 | – | – | Build-Ready |
 | predict_chromatin_state | Annotation | EpigeneticsAnalyzer.PredictChromatinState | Annotation/EpigeneticsAnalyzer.cs#L1220 | 0/0 | – | – | Build-Ready |
 | annotate_histone_modifications | Annotation | EpigeneticsAnalyzer.AnnotateHistoneModifications | Annotation/EpigeneticsAnalyzer.cs#L1309 | 0/0 | – | – | Build-Ready |
 | find_accessible_regions | Annotation | EpigeneticsAnalyzer.FindAccessibleRegions | Annotation/EpigeneticsAnalyzer.cs#L1423 | 0/0 | – | – | Build-Ready |

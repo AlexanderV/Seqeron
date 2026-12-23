@@ -1358,6 +1358,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.CoiledCoils.cs#L168"
   },
   {
+    "tool": "predict_disorder",
+    "server": "Analysis",
+    "methodId": "DisorderPredictor.PredictDisorderRegions",
+    "docPath": "docs/mcp/tools/analysis/predict_disorder.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L238"
+  },
+  {
     "tool": "predict_low_complexity_seg",
     "server": "Analysis",
     "methodId": "DisorderPredictor.PredictLowComplexityRegions",
@@ -2046,9 +2053,9 @@
   {
     "tool": "find_dmrs",
     "server": "Annotation",
-    "methodId": "EpigeneticsAnalyzer.FindDMRs",
+    "methodId": "EpigeneticsAnalyzer.FindDMRsWithReplicates",
     "docPath": "docs/mcp/tools/annotation/find_dmrs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L963"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Dmr.cs"
   },
   {
     "tool": "find_dominant_isoforms",
@@ -4186,6 +4193,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs"
   },
   {
+    "tool": "estimate_ancestry_unsupervised",
+    "server": "Population",
+    "methodId": "PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised",
+    "docPath": "docs/mcp/tools/population/estimate_ancestry_unsupervised.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.Ancestry.cs"
+  },
+  {
     "tool": "f_statistics",
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.CalculateFStatistics",
@@ -4211,7 +4225,7 @@
     "server": "Population",
     "methodId": "PopulationGeneticsAnalyzer.FindHaplotypeBlocks",
     "docPath": "docs/mcp/tools/population/haplotype_blocks.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L1412"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L2694"
   },
   {
     "tool": "hardy_weinberg_multiallelic_test",
