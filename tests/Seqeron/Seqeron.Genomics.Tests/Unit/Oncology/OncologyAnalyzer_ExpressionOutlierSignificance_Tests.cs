@@ -1,6 +1,9 @@
 // ONCO-EXPR-001 - mutually exclusive outlier pairs and permutation significance of the cancer outlier statistics
 // Evidence: docs/Evidence/ONCO-EXPR-001-Evidence.md; TestSpec: tests/TestSpecs/ONCO-EXPR-001.md
-// Expected values come from the original Bioconductor package copa 1.82.0, run by tools/review/oracles/B25/copa_pairs_oracle.R.
+// Expected values come from the original Bioconductor packages copa 1.82.0 (pairs, permuted labels) and qvalue 2.46.0 (p-values)
+// and from the equations of the papers in R; run by tools/review/oracles/B25/copa_pairs_oracle.R, outlier_permutation_oracle.R.
+
+using static Seqeron.Genomics.Oncology.OncologyAnalyzer;
 
 namespace Seqeron.Genomics.Tests.Unit.Oncology;
 
@@ -164,6 +167,113 @@ public class OncologyAnalyzer_ExpressionOutlierSignificance_Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.CalculateCopaScore(normal, cancer, 0.9, -1));
             Assert.Throws<ArgumentOutOfRangeException>(
                 () => OncologyAnalyzer.CalculateOutlierSum(normal, cancer, zeroMadReplacement: double.NaN));
+        });
+    }
+
+    #endregion
+
+    #region Permutation significance
+
+    // Matrix without G9; 50 permutations of set.seed(3). p-values as counts of 50 and of 550 = 11 x 50 permuted statistics.
+    [TestCase(CancerOutlierStatistic.Copa, ExpressionDirection.Over,
+        new[] { 9.3169656909, 14.0698772427, 6.8605345821, 6.84126341755, 24.1917352399, 4.91029272899, 6.85600019044, 3.40136054422, 2.78227438284, 0.688690564939, 1.23861030377 },
+        new[] { 22, 21, 20, 15, 18, 17, 16, 28, 45, 45, 38 },
+        new[] { 121, 64, 164, 195, 18, 237, 180, 322, 349, 534, 447 },
+        new[] { 0.65, 0.64, 0.65, 0.65, 0.36, 0.677142857143, 0.65, 0.775555555556, 0.775555555556, 0.970909090909, 0.894 })]
+    [TestCase(CancerOutlierStatistic.Copa, ExpressionDirection.Under,
+        new[] { -0.791402491119, -1.03871576959, -1.04064288605, -0.71303308859, -0.539592607581, -1.61877782274, -0.65068520326, -0.780482164537, -1.43329286389, -0.688690564939, -0.674490759477 },
+        new[] { 39, 28, 41, 37, 44, 20, 32, 20, 18, 44, 34 },
+        new[] { 276, 165, 157, 363, 466, 20, 441, 300, 77, 390, 427 },
+        new[] { 0.847272727273, 0.825, 0.825, 0.847272727273, 0.847272727273, 0.4, 0.847272727273, 0.847272727273, 0.77, 0.847272727273, 0.847272727273 })]
+    [TestCase(CancerOutlierStatistic.OutlierSum, ExpressionDirection.Over,
+        new[] { 23.8320068348, 0.0, 19.2711645565, 14.8387967085, 55.5330725302, 18.4810468097, 14.9975004166, 9.87647183519, 13.5741265345, 0.0, 2.51401101259 },
+        new[] { 11, 50, 20, 15, 8, 17, 16, 34, 45, 50, 30 },
+        new[] { 86, 550, 122, 199, 8, 139, 173, 257, 211, 550, 377 },
+        new[] { 0.602857142857, 1.0, 0.602857142857, 0.602857142857, 0.16, 0.602857142857, 0.602857142857, 0.6425, 0.602857142857, 1.0, 0.837777777778 })]
+    [TestCase(CancerOutlierStatistic.OutlierSum, ExpressionDirection.Under,
+        new[] { -1.43891362022, 0.0, -2.11982810121, 0.0, 0.0, -2.69796303791, 0.0, 0.0, 0.0, 0.0, 0.0 },
+        new[] { 47, 50, 29, 50, 50, 30, 50, 50, 50, 50, 50 },
+        new[] { 106, 550, 74, 550, 550, 45, 550, 550, 550, 550, 550 },
+        new[] { 0.706666666667, 1.0, 0.706666666667, 1.0, 1.0, 0.706666666667, 1.0, 1.0, 1.0, 1.0, 1.0 })]
+    [TestCase(CancerOutlierStatistic.OutlierRobustT, ExpressionDirection.Over,
+        new[] { 35.625, 95, 28, 19.1578947368, 65.75, 30.8888888889, 27.0, 14.0, 24, 0.0, 0.0 },
+        new[] { 10, 1, 19, 16, 17, 8, 14, 23, 37, 50, 50 },
+        new[] { 121, 5, 179, 260, 25, 150, 190, 304, 220, 550, 550 },
+        new[] { 0.628571428571, 0.1, 0.628571428571, 0.65, 0.25, 0.628571428571, 0.628571428571, 0.675555555556, 0.628571428571, 1.0, 1.0 })]
+    [TestCase(CancerOutlierStatistic.OutlierRobustT, ExpressionDirection.Under,
+        new[] { -2.75, -4.5, 0.0, -1.68421052632, -0.75, -4.22222222222, 0.0, -2.13333333333, -12.3333333333, 0.0, 0.0 },
+        new[] { 27, 3, 50, 9, 18, 19, 50, 18, 1, 50, 50 },
+        new[] { 161, 80, 550, 213, 224, 82, 550, 197, 9, 550, 550 },
+        new[] { 0.64, 0.546666666667, 1.0, 0.64, 0.64, 0.546666666667, 1.0, 0.64, 0.18, 1.0, 1.0 })]
+    [TestCase(CancerOutlierStatistic.MaximumOrderedSubsetT, ExpressionDirection.Over,
+        new[] { 16.6439174229, 38.1065010193, 21.0490794054, 8.78723908237, 36.6518919848, 28.3562072091, 10.7981092031, 13.3121205543, 24.5951855454, -1.53724207027, 1.27685123046 },
+        new[] { 22, 2, 15, 36, 38, 14, 34, 15, 36, 47, 41 },
+        new[] { 218, 59, 166, 355, 69, 99, 321, 274, 122, 526, 468 },
+        new[] { 0.726666666667, 0.61, 0.664, 0.788888888889, 0.61, 0.61, 0.788888888889, 0.782857142857, 0.61, 0.956363636364, 0.936 })]
+    [TestCase(CancerOutlierStatistic.MaximumOrderedSubsetT, ExpressionDirection.Under,
+        new[] { -0.368595747408, 2.59320881276, 1.38430899228, -1.11088859396, -1.5539619019, 2.27979034078, -1.0525591808, -0.077116568471, 7.49269669277, 1.60191555376, 2.16020733574 },
+        new[] { 48, 6, 16, 41, 41, 15, 34, 33, 1, 10, 9 },
+        new[] { 362, 86, 202, 444, 491, 100, 435, 345, 18, 177, 110 },
+        new[] { 0.888, 0.55, 0.673333333333, 0.888, 0.892727272727, 0.55, 0.888, 0.888, 0.36, 0.673333333333, 0.55 })]
+    public void OutlierSignificance_MatchesReference(
+        CancerOutlierStatistic statistic, ExpressionDirection direction,
+        double[] statistics, int[] geneCounts, int[] pooledCounts, double[] falseDiscoveryRates)
+    {
+        string[] genes = [.. Genes.Where(g => g != "G9")];
+        double[][] matrix = [.. Matrix.Where((_, i) => i != 8)];
+
+        var result = CalculateOutlierSignificance(
+            genes, matrix, IsCancer, statistic, CreateClassPermutations(IsCancer, 50, seed: 3), direction);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Select(r => r.Gene), Is.EqualTo(genes));
+            Assert.That(result.Select(r => r.Statistic), Is.EqualTo(statistics).Within(1e-9));
+            Assert.That(result.Select(r => r.PValue * 50), Is.EqualTo(geneCounts).Within(1e-9));
+            Assert.That(result.Select(r => r.PooledPValue * 550), Is.EqualTo(pooledCounts).Within(1e-9));
+            Assert.That(result.Select(r => r.FalseDiscoveryRate), Is.EqualTo(falseDiscoveryRates).Within(1e-9));
+        });
+    }
+
+    // The gene with a MAD of 0 has no value and does not change the pooled results of the others; with 0.001 it has one.
+    [Test]
+    public void OutlierSignificance_ZeroMad_IsNaNUnlessReplaced()
+    {
+        var permutations = CreateClassPermutations(IsCancer, 50, seed: 3);
+
+        var all = CalculateOutlierSignificance(Genes, Matrix, IsCancer, CancerOutlierStatistic.Copa, permutations);
+        var without = CalculateOutlierSignificance(
+            [.. Genes.Where(g => g != "G9")], [.. Matrix.Where((_, i) => i != 8)], IsCancer, CancerOutlierStatistic.Copa, permutations);
+        var replaced = CalculateOutlierSignificance(
+            Genes, Matrix, IsCancer, CancerOutlierStatistic.Copa, permutations, zeroMadReplacement: CopaZeroMadReplacement);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(all[8], Is.EqualTo(new OutlierSignificance("G9", double.NaN, double.NaN, double.NaN, double.NaN)));
+            Assert.That(all.Where(r => r.Gene != "G9"), Is.EqualTo(without));
+            Assert.That(replaced[8].Statistic, Is.EqualTo(40).Within(1e-9));
+            Assert.That(replaced[8].PValue, Is.InRange(1 / 50.0, 1));
+        });
+    }
+
+    [Test]
+    public void OutlierSignificance_InvalidArguments_Throw()
+    {
+        const CancerOutlierStatistic Copa = CancerOutlierStatistic.Copa;
+        bool[][] one = [IsCancer];
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => CalculateOutlierSignificance(Genes, Matrix, null!, Copa, one));
+            Assert.Throws<ArgumentNullException>(() => CalculateOutlierSignificance(Genes, Matrix, IsCancer, Copa, null!));
+            Assert.Throws<ArgumentException>(() => CalculateOutlierSignificance(Genes, Matrix, IsCancer, Copa, []));
+            Assert.Throws<ArgumentException>(() => CalculateOutlierSignificance(Genes, Matrix, new bool[14], Copa, one));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => CalculateOutlierSignificance(Genes, Matrix, IsCancer, (CancerOutlierStatistic)9, one));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => CalculateOutlierSignificance(Genes, Matrix, IsCancer, Copa, one, copaPercentile: 2));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => CalculateOutlierSignificance(Genes, Matrix, IsCancer, Copa, one, zeroMadReplacement: -1));
         });
     }
 

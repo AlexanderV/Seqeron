@@ -6,11 +6,11 @@
 | Test Unit ID | CHROM-ANEU-001 |
 | Related Projects | N/A |
 | Implementation Status | N/A |
-| Last Reviewed | 2026-12-22 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Aneuploidy detection estimates abnormal chromosome copy number from sequencing depth and classifies whole-chromosome gains or losses. In this repository, `DetectAneuploidy` aggregates depth into genomic bins, converts the depth ratio relative to a diploid baseline into a log2 ratio and integer copy number, and emits per-bin `CopyNumberState` values; the conversion is the clonal method of `cnvkit call`.[4] `IdentifyWholeChromosomeAneuploidy` then summarizes those states per chromosome and reports the dominant copy number when it differs from the expected one and meets a minimum-fraction threshold. The methods cover the calling step only: bias correction and segmentation belong before it. Standard cytogenetic terms such as nullisomy, monosomy, trisomy, tetrasomy, and pentasomy follow the definitions summarized in the repository sources.[1][3]
+Aneuploidy detection estimates abnormal chromosome copy number from sequencing depth and classifies whole-chromosome gains or losses. In this repository, `DetectAneuploidy` aggregates depth into genomic bins, converts the depth ratio relative to a diploid baseline into a log2 ratio and integer copy number, and emits per-bin `CopyNumberState` values; the conversion is the clonal method of `cnvkit call`.[4] `IdentifyWholeChromosomeAneuploidy` then summarizes those states per chromosome and reports the dominant copy number when it differs from the expected one and meets a minimum-fraction threshold. GC bias can be corrected on request (`binGcContent`); mappability correction and segmentation belong before the call. Standard cytogenetic terms such as nullisomy, monosomy, trisomy, tetrasomy, and pentasomy follow the definitions summarized in the repository sources.[1][3]
 
 ## 2. Scientific / Formal Basis
 
@@ -74,6 +74,8 @@ With v = log2(depth / baseline), r = copies at the baseline, p = fraction of abe
 | `[DetectAneuploidy] purity` | `double` | `1.0` | Fraction of cells carrying the aberrations (CNVkit `--purity`). | (0, 1] |
 | `[DetectAneuploidy] expectedCopyNumbers` | `IReadOnlyDictionary<string, int>?` | `null` | Copies in the normal cells where different from `ploidy`. Used only when `purity < 1`. | ≥ 0 |
 | `[DetectAneuploidy] maxCopyNumber` | `int` | `10` | Largest reported copy number. | ≥ 1 |
+| `[DetectAneuploidy] binGcContent` | `IReadOnlyDictionary<string, IReadOnlyList<double>>?` | `null` | GC fraction of every bin per chromosome (`CalculateBinGcContent`, same `binSize`). Turns GC correction on. | 0-1 for every occupied bin; NaN = bin left uncorrected |
+| `[DetectAneuploidy] gcSpan` | `double` | `0.05` | Fraction of the bins in each local fit. | (0, 1]; must cover ≥ 10 bins |
 | `[IdentifyWholeChromosomeAneuploidy] copyNumberStates` | `IEnumerable<CopyNumberState>` | required | Bin-level copy-number states to summarize per chromosome. | Empty input produces no output. States must have equal width. |
 | `[IdentifyWholeChromosomeAneuploidy] minFraction` | `double` | `0.8` | Minimum dominant-state fraction required for whole-chromosome classification. | In (0, 1]. |
 | `[IdentifyWholeChromosomeAneuploidy] expectedPloidyLevel` | `int` | `2` | Normal copies of a chromosome. | ≥ 1 |
@@ -105,6 +107,9 @@ Both methods check their arguments when called, not on enumeration, and throw `A
 2. Group observations by chromosome, then group each chromosome into bins using integer division by `binSize`.
 3. For each bin, average the depth values, compute a log2 ratio against `medianDepth`, convert that ratio to an integer copy number (`CopyNumberMath.Log2RatioToAbsolute`, half-to-even rounding), cap it, and compute a confidence score.
 4. Emit one `CopyNumberState` per chromosome/bin pair in ascending bin order within each chromosome.
+   With `binGcContent`, first replace each non-zero mean depth *d* by *d* / exp(f(GC)) × *m*: f is the LOWESS curve of ln *d* against
+   GC over the bins of all chromosomes (`lowess.gc` of Baslan et al.[6]; R `lowess` with `delta = 0`), *m* the median depth of these
+   bins (as in Yoon et al.[7]).
 5. Group `CopyNumberState` values by chromosome and then by `CopyNumber`.
 6. For each chromosome, emit a whole-chromosome classification only when a single dominant copy number differs from the expected one and occupies at least `minFraction` of the bins.
 
@@ -149,6 +154,8 @@ Whole-chromosome labels are assigned with the following mapping from the dominan
 
 - `ChromosomeAnalyzer.DetectAneuploidy(...)`: bins depth values by chromosome and position, computes `CopyNumberState` outputs, and yields them in chromosome/bin order.
 - `ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(...)`: summarizes per-bin states per chromosome and emits whole-chromosome calls.
+- `ChromosomeAnalyzer.CalculateBinGcContent(...)`: (G + C) / (A + C + G + T) per bin; NaN for a bin without bases.
+- `StatisticsHelper.Lowess(...)` (Infrastructure): R `lowess`.
 - `CopyNumberMath.Log2RatioToAbsolute(...)` (Infrastructure): shared CNVkit conversion.
 
 ### 5.2 Current Behavior
@@ -199,7 +206,9 @@ Output coordinates are the full bin bounds rather than the min/max positions see
 
 ### 6.2 Limitations
 
-The calls are as good as the depths: GC and mappability bias are not corrected, bins are called independently, and a wrong baseline shifts every call. A bin near a half-integer copy number can fall on either side.
+The calls are as good as the depths: mappability bias is not corrected, GC bias only on request, bins are called independently, and a wrong baseline shifts every call. A bin near a half-integer copy number can fall on either side.
+
+GC correction needs a whole genome. On a single chromosome, or when an aneuploid chromosome fills a GC range of its own, the curve follows the copy number and removes it; the same happens with a small `gcSpan` and few bins, hence the minimum of 10 bins per fit.
 
 ## 7. Examples and Related Material
 
@@ -216,3 +225,5 @@ The calls are as good as the depths: GC and mappability bias are not corrected, 
 3. Griffiths AJF, Miller JH, Suzuki DT, Lewontin RC, Gelbart WM. 2000. An Introduction to Genetic Analysis. 7th ed. W. H. Freeman. N/A
 4. Talevich E, Shain AH, Botton T, Bastian BC. 2016. CNVkit: genome-wide copy number detection and visualization from targeted DNA sequencing. PLoS Comput Biol 12:e1004873. Code: https://github.com/etal/cnvkit `cnvlib/call.py`.
 5. Taylor AM, et al. 2018. Genomic and functional approaches to understanding cancer aneuploidy. Cancer Cell 33:676-689. https://doi.org/10.1016/j.ccell.2018.03.007
+6. Baslan T, et al. 2012. Genome-wide copy number analysis of single cells. Nat Protoc 7:1024-1041. https://doi.org/10.1038/nprot.2012.039. The function is also in Ginkgo, `scripts/process.R`.
+7. Yoon S, et al. 2009. Sensitive and accurate detection of copy number variants using read depth of coverage. Genome Res 19:1586-1592.

@@ -4232,7 +4232,7 @@
     "server": "Parsers",
     "methodId": "BigBedWriter.Write",
     "docPath": "docs/mcp/tools/parsers/bigbed_write.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BigBedWriter.cs#L63"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BigBedWriter.cs#L50"
   },
   {
     "tool": "clustal_parse",
@@ -4589,7 +4589,7 @@
     "server": "Parsers",
     "methodId": "VcfParser.Validate",
     "docPath": "docs/mcp/tools/parsers/vcf_validate.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.Validation.cs#L144"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.Validation.cs#L239"
   },
   {
     "tool": "vcf_variant_length",

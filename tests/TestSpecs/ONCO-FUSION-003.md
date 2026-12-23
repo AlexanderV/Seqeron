@@ -3,9 +3,9 @@
 **Test Unit ID:** ONCO-FUSION-003
 **Area:** Oncology
 **Algorithm:** Fusion Breakpoint Analysis (junction reading-frame consequence + fusion protein prediction)
-**Status:** ☐ In Progress
+**Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-14
+**Last Updated:** 2026-12-23 (review 2026-09, B23)
 
 ---
 
@@ -25,14 +25,14 @@
 ### 1.2 Key Evidence Points
 
 1. Arriba `reading_frame` ∈ {`in-frame`, `out-of-frame`, `stop-codon`, `.`}; the dot means the peptide could not be predicted (breakpoint not in coding context) — Source 1.
-2. Arriba `site` categories: `5'UTR`, `3'UTR`, `UTR`, `CDS`, `exon`, `intron`, `intergenic`; a frame call requires both breakpoints in coding context — Source 1.
+2. Arriba `site` categories: `5'UTR`, `3'UTR`, `UTR`, `CDS`, `exon`, `intron`, `intergenic`; the frame does not require both breakpoints in the CDS: a dot is given "because the breakpoint of the 5' gene does not overlap a coding region", while the 5' 3'UTR gives `stop-codon` and a missing coding part of the 3' gene gives `out-of-frame` — Sources 1 and 4 (ordered rules: Fusion_Gene_Detection.md, section 2.2).
 3. AGFusion frame rule: in-frame iff the chimeric CDS keeps the junction at a codon boundary — the per-segment fractional codon parts must complement; otherwise out-of-frame. The decisive quantity is `(5' coding bases − 3' coding-start phase) mod 3` (reading frames are triplets) — Sources 2, 3.
 4. AGFusion protein prediction: chimeric CDS = `cds_5prime_prefix + cds_3prime_suffix`, then `translate()` and truncate at the first stop codon `*` — Source 2.
 5. AGFusion out-of-frame: trim the CDS to whole codons (`cds[0:3*(len//3)]`) before translation; the 3' partner is read in a shifted frame — Source 2.
 
 ### 1.3 Documented Corner Cases
 
-- Breakpoint outside CDS (UTR/intron/intergenic) → no in/out-of-frame call (Arriba `.`).
+- 5' breakpoint in the 5'UTR, or 5' breakpoint outside the CDS without a coding base before it → unknown (Arriba `.`). 5' breakpoint in the 3'UTR → `stop-codon`. 3' breakpoint in the 3'UTR → out-of-frame. An intron or 5'UTR site of the 3' partner does not prevent a call (Source 4).
 - Premature stop in the chimeric ORF → translation truncated at first `*` (AGFusion); Arriba `stop-codon`.
 - Out-of-frame fusion → 3' partner read in a frameshifted frame, usually truncated early.
 
@@ -61,7 +61,7 @@
 | ID | Invariant | Verifiable | Evidence |
 |----|-----------|------------|----------|
 | INV-1 | The frame call follows the Arriba site table (see the reviews below); it is not restricted to CDS-to-CDS junctions. | Yes | executed Arriba (Source 4) |
-| INV-2 | `InFrame` ⟺ `(fivePrimeCodingBases − threePrimeStartPhase) mod 3 == 0`. | Yes | AGFusion frame rule + triplet reading (Sources 2, 3) |
+| INV-2 | `InFrame` ⇒ `(fivePrimeCodingBases − threePrimeStartPhase) mod 3 == 0`, `fivePrimeCodingBases` ≥ 3 and no known 3' coding part shorter than 3 bases. The converse holds when no site rule applies. | Yes | AGFusion frame rule + triplet reading (Sources 2, 3), `is_in_frame` (Source 4) |
 | INV-3 | The predicted peptide contains no internal stop `*`; translation ends at the first stop codon. | Yes | AGFusion translate+truncate (Source 2) |
 | INV-4 | The chimeric CDS equals 5' CDS prefix (to breakpoint) ++ 3' CDS suffix (from breakpoint). | Yes | AGFusion concatenation (Source 2) |
 | INV-5 | An out-of-frame chimeric CDS is trimmed to a whole number of codons before translation. | Yes | AGFusion out-of-frame branch (Source 2) |
@@ -143,7 +143,7 @@ All expected values are outputs of the executed originals unless noted.
 
 ### 5.3 Consolidation Plan
 
-- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/OncologyAnalyzer_AnalyzeBreakpoint_Tests.cs` — all ONCO-FUSION-003 tests.
+- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_AnalyzeBreakpoint_Tests.cs` — all ONCO-FUSION-003 tests.
 - **Remove:** none (no prior tests for this unit).
 
 ### 5.4 Final State After Consolidation

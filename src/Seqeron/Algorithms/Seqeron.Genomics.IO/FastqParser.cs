@@ -48,11 +48,11 @@ public static class FastqParser
         var actualEncoding = encoding;
         if (encoding == QualityEncoding.Auto)
         {
-            using var detectReader = new StreamReader(filePath);
+            using var detectReader = CompressedTextInput.OpenText(filePath);
             actualEncoding = DetectFileEncoding(ReadRawRecords(detectReader));
         }
 
-        using var reader = new StreamReader(filePath);
+        using var reader = CompressedTextInput.OpenText(filePath);
         foreach (var raw in ReadRawRecords(reader))
             yield return CreateRecord(raw, actualEncoding);
     }

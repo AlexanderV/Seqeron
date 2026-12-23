@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Seqeron.Genomics.Core;
 
 namespace Seqeron.Genomics.IO;
 
@@ -506,53 +507,16 @@ public static partial class SequenceIO
         }
     }
 
+    // SAMv1 §1.4.6 through the canonical Core.Cigar: grammar, clip placement, query length = SEQ length.
     private static void ValidateSamCigar(string? cigar, string sequence, int lineNumber)
     {
+        if (!Cigar.TryParse(cigar, out var operations, out var error))
+            throw SamError(lineNumber, error!);
         if (cigar == "*")
             return;
-        if (string.IsNullOrEmpty(cigar))
-            throw SamError(lineNumber, "empty CIGAR");
-
-        var operations = new List<char>();
-        long queryLength = 0;
-        long length = 0;
-        bool hasLength = false;
-        foreach (var c in cigar)
-        {
-            if (char.IsAsciiDigit(c))
-            {
-                length = length * 10 + (c - '0');
-                hasLength = true;
-                if (length > int.MaxValue)
-                    throw SamError(lineNumber, $"CIGAR operation length too large in '{cigar}'");
-                continue;
-            }
-
-            if (!hasLength || !"MIDNSHP=X".Contains(c))
-                throw SamError(lineNumber, $"invalid CIGAR '{cigar}'");
-            if ("MIS=X".Contains(c))
-                queryLength += length;
-            operations.Add(c);
-            length = 0;
-            hasLength = false;
-        }
-
-        if (hasLength)
-            throw SamError(lineNumber, $"invalid CIGAR '{cigar}'");
-
-        // H only first/last; S may only have H between it and the ends.
-        int first = 0, last = operations.Count - 1;
-        if (first <= last && operations[first] == 'H') first++;
-        if (first <= last && operations[last] == 'H') last--;
-        if (first <= last && operations[first] == 'S') first++;
-        if (first <= last && operations[last] == 'S') last--;
-        for (int i = first; i <= last; i++)
-        {
-            if (operations[i] is 'H' or 'S')
-                throw SamError(lineNumber, $"misplaced clipping operation in CIGAR '{cigar}'");
-        }
-
-        if (sequence != "*" && queryLength != sequence.Length)
+        if (!Cigar.HasValidClipping(operations))
+            throw SamError(lineNumber, $"misplaced clipping operation in CIGAR '{cigar}'");
+        if (sequence != "*" && Cigar.QueryLength(operations) != sequence.Length)
             throw SamError(lineNumber, "CIGAR and query sequence are of different length");
     }
 

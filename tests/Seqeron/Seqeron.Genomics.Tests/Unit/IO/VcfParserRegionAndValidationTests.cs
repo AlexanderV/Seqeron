@@ -127,7 +127,7 @@ public class VcfParserRegionAndValidationTests
         Validate(ValidationHeader + columns.Replace(' ', '\t') + "\n");
 
     [TestCase("1 100 . A G . . DP=3;AF=0.5;AD=1,2;DB;C=%3A GT:AD:PL 0/1:1,2:1,2,3")]
-    [TestCase("1 100 rs1;rs2 acgtn a,*,<DEL> 1e3 PASS AF=inf,nan,. GT:PL 1|2|0:.")]
+    [TestCase("1 100 rs1;rs2 acgtn a,*,<DEL> inf PASS AF=1e-3,nan,. GT:PL 1|2|0:.")]   // vcf_validator accepts nan, not inf, in AF
     [TestCase("1 100 . A G 30 q10 DP=. GT:AD:PL 1:1,2:1,2")]
     [TestCase("1 0 . N .[13:123457[ . . . GT ./.")]
     [TestCase("1 100 . T ]13:123456]T,C[<c1>:1[,.TG,TG. . . . GT 0/1")]
@@ -192,7 +192,8 @@ public class VcfParserRegionAndValidationTests
                 (13, VcfDiagnosticKind.ValueCount, 0)
             }));
             Assert.That(Parse(content).Single().Info["DP"], Is.EqualTo("abc"));
-            Assert.That(Validate(""), Is.Empty);
+            // VCF 4.3 §1.4.2: the fileformat line is required (vcf_validator rejects an empty file).
+            Assert.That(Validate("").Select(d => d.Kind), Is.EqualTo(new[] { VcfDiagnosticKind.InvalidFileFormat }));
         });
     }
 

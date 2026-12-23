@@ -277,6 +277,10 @@ public static class VariantCaller
     /// <summary>
     /// Calculates the transition/transversion ratio (Ti/Tv).
     /// </summary>
+    /// <returns>
+    /// Transitions / transversions over the SNPs; 0 when there is no transversion (also with transitions
+    /// present), as <c>bcftools stats</c> prints it (<c>vcfstats.c</c>: <c>tv?(float)ts/tv:0</c>).
+    /// </returns>
     public static double CalculateTiTvRatio(IEnumerable<Variant> variants)
     {
         ArgumentNullException.ThrowIfNull(variants);
@@ -688,6 +692,15 @@ public readonly record struct AnnotatedVariant(
 /// <summary>
 /// Statistics about variants between two sequences.
 /// </summary>
+/// <param name="TotalVariants">Number of variants (one per substitution column or indel block).</param>
+/// <param name="Snps">Single-nucleotide substitutions.</param>
+/// <param name="Insertions">Insertion events.</param>
+/// <param name="Deletions">Deletion events.</param>
+/// <param name="TiTvRatio">Transitions / transversions; 0 when there is no transversion.</param>
+/// <param name="VariantDensity">Variants per kilobase of reference: 1000 × <paramref name="TotalVariants"/> /
+/// <paramref name="ReferenceLength"/> (0 for an empty reference).</param>
+/// <param name="ReferenceLength">Reference length in bases.</param>
+/// <param name="QueryLength">Query length in bases.</param>
 public readonly record struct VariantStatistics(
     int TotalVariants,
     int Snps,

@@ -58,11 +58,11 @@ public static partial class OncologyAnalyzer
     /// <summary>A transcript isoform built from annotation records.</summary>
     public sealed class FusionTranscript
     {
-        internal FusionTranscript(string id, int order, bool forward, IReadOnlyList<FusionExon> exons,
+        internal FusionTranscript(string id, int order, bool forward, IReadOnlyList<FusionExon> exons, IReadOnlyList<(int Order, int Gene)> exonRecords,
             IReadOnlyList<long> stopCodon, bool? hasStartCodon, bool isCanonical)
         {
-            (TranscriptId, Order, OnForwardStrand, Exons, StopCodon, HasStartCodon, IsCanonical) =
-                (id, order, forward, exons, stopCodon, hasStartCodon, isCanonical);
+            (TranscriptId, Order, OnForwardStrand, Exons, ExonRecords, StopCodon, HasStartCodon, IsCanonical) =
+                (id, order, forward, exons, exonRecords, stopCodon, hasStartCodon, isCanonical);
             Start = exons.Min(e => e.Start);
             End = exons.Max(e => e.End);
             CodingLength = exons.Sum(e => e.CodingLength);
@@ -108,6 +108,12 @@ public static partial class OncologyAnalyzer
         /// <summary>Order of first appearance in the annotation (Arriba's tie breaker).</summary>
         internal int Order { get; }
 
+        /// <summary>
+        /// For every exon of <see cref="Exons"/> its number among all exon records of the annotation (the order in which Arriba keeps the exons) and the <see cref="FusionGene.Order"/> of the gene
+        /// that the record names; files that use a transcript identifier in several genes have transcripts with exons of several genes.
+        /// </summary>
+        internal IReadOnlyList<(int Order, int Gene)> ExonRecords { get; }
+
         /// <summary>Maps a genome position to a coordinate that increases in the direction of transcription.</summary>
         internal long ToSense(long position) => OnForwardStrand ? position : -position;
     }
@@ -116,13 +122,15 @@ public static partial class OncologyAnalyzer
     public sealed class FusionGene
     {
         internal FusionGene(string geneId, string geneName, string chromosome, bool forward, IReadOnlyList<FusionTranscript> transcripts,
-            bool isProteinCoding)
+            bool isProteinCoding, int order, long annotatedEnd)
         {
-            (GeneId, GeneName, Chromosome, OnForwardStrand, Transcripts, IsProteinCoding) =
-                (geneId, geneName, chromosome, forward, transcripts, isProteinCoding);
-            Start = transcripts.Min(t => t.Start);
-            End = transcripts.Max(t => t.End);
+            (GeneId, GeneName, Chromosome, OnForwardStrand, Transcripts, IsProteinCoding, Order, AnnotatedEnd) =
+                (geneId, geneName, chromosome, forward, transcripts, isProteinCoding, order, annotatedEnd);
+            Start = transcripts.Min(t => OwnExons(t).Min(e => e.Start));
+            End = transcripts.Max(t => OwnExons(t).Max(e => e.End));
         }
+
+        private IEnumerable<FusionExon> OwnExons(FusionTranscript transcript) => transcript.Exons.Where((_, i) => transcript.ExonRecords[i].Gene == Order);
 
         /// <summary>Gene identifier as written in the annotation (version included).</summary>
         public string GeneId { get; }
@@ -139,8 +147,14 @@ public static partial class OncologyAnalyzer
         /// <summary>Isoforms in order of first appearance in the annotation.</summary>
         public IReadOnlyList<FusionTranscript> Transcripts { get; }
 
-        /// <summary>At least one isoform has a CDS (Arriba <c>is_protein_coding</c>).</summary>
+        /// <summary>At least one exon has a CDS (Arriba <c>is_protein_coding</c>).</summary>
         public bool IsProteinCoding { get; }
+
+        /// <summary>Order of first appearance in the annotation.</summary>
+        internal int Order { get; }
+
+        /// <summary><see cref="End"/> with the erroneous GENCODE transcripts that are left out of <see cref="Transcripts"/>; Arriba compares this one with the length of the contig.</summary>
+        internal long AnnotatedEnd { get; }
 
         /// <summary>Lowest exon coordinate.</summary>
         public long Start { get; }
@@ -461,7 +475,7 @@ public static partial class OncologyAnalyzer
         var transcripts = new Dictionary<(string Id, string Contig, bool Forward), TranscriptBuilder>();
         var genes = new Dictionary<(string Id, string Contig, bool Forward), GeneBuilder>();
         var geneOrder = new List<GeneBuilder>();
-        int order = 0;
+        int order = 0, exonOrder = 0;
         foreach (GffParser.GffRecord record in features)
         {
             if (record.Type != "exon")
@@ -483,12 +497,12 @@ public static partial class OncologyAnalyzer
                 var geneKey = (StripEnsemblVersion(reference.GeneId), contig, forward);
                 if (!genes.TryGetValue(geneKey, out GeneBuilder? gene))
                 {
-                    gene = new GeneBuilder(reference.GeneId, reference.GeneName, record.Seqid, forward);
+                    gene = new GeneBuilder(reference.GeneId, reference.GeneName, record.Seqid, forward, geneOrder.Count);
                     genes.Add(geneKey, gene);
                     geneOrder.Add(gene);
                 }
 
-                transcript.Exons.Add((record.Start, record.End));
+                transcript.Exons.Add((record.Start, record.End, exonOrder++, gene.Order));
                 transcript.IsCanonical |= reference.HasTag(record, "Ensembl_canonical");
                 if (!gene.Transcripts.Contains(transcript))
                 {
@@ -517,8 +531,8 @@ public static partial class OncologyAnalyzer
         var result = new List<FusionGene>(geneOrder.Count);
         foreach (GeneBuilder gene in geneOrder)
         {
-            long start = gene.Transcripts.Min(t => t.Exons.Min(e => e.Start));
-            long end = gene.Transcripts.Max(t => t.Exons.Max(e => e.End));
+            var ownExons = gene.Transcripts.SelectMany(t => t.Exons.Where(e => e.Gene == gene.Order).Select(e => (e.Start, e.End, Transcript: t))).ToList();
+            long start = ownExons.Min(e => e.Start), end = ownExons.Max(e => e.End);
             string contig = NormalizeContig(gene.Chromosome);
             Func<long[], string?> readCodon = codon => referenceSequence is null
                 ? null
@@ -530,7 +544,7 @@ public static partial class OncologyAnalyzer
             if (isoforms.Count > 0 && end - start <= MaxAnnotatedGeneSize)
             {
                 result.Add(new FusionGene(gene.GeneId, gene.GeneName, gene.Chromosome, gene.Forward, isoforms,
-                    gene.Transcripts.Exists(t => t.Coding.Count > 0)));
+                    ownExons.Exists(e => e.Transcript.Coding.Exists(c => c.Start <= e.End && e.Start <= c.End)), gene.Order, end));
             }
         }
 
@@ -602,12 +616,13 @@ public static partial class OncologyAnalyzer
         return record.Attributes.TryGetValue(tag, out string? joined) ? joined.Split(',') : [];
     }
 
-    private sealed class GeneBuilder(string geneId, string geneName, string chromosome, bool forward)
+    private sealed class GeneBuilder(string geneId, string geneName, string chromosome, bool forward, int order)
     {
         public string GeneId { get; } = geneId;
         public string GeneName { get; } = geneName;
         public string Chromosome { get; } = chromosome;
         public bool Forward { get; } = forward;
+        public int Order { get; } = order;
         public List<TranscriptBuilder> Transcripts { get; } = [];
     }
 
@@ -619,7 +634,7 @@ public static partial class OncologyAnalyzer
         private bool _codingStartNotFound;
         private bool _fromGff3;
 
-        public List<(long Start, long End)> Exons { get; } = [];
+        public List<(long Start, long End, int Order, int Gene)> Exons { get; } = [];
         public List<(long Start, long End, int? Phase)> Coding { get; } = [];
         public bool IsCanonical { get; set; }
 
@@ -652,7 +667,8 @@ public static partial class OncologyAnalyzer
         public FusionTranscript Build(bool? cdsIncludesStopCodon, bool startCodonsAnnotated, Func<long[], string?> readCodon)
         {
             // Arriba annotation_record_t::operator<: by end, then start.
-            var exons = Exons.OrderBy(e => e.End).ThenBy(e => e.Start).Select(e => new FusionExon(e.Start, e.End, 0, 0)).ToArray();
+            var sorted = Exons.OrderBy(e => e.End).ThenBy(e => e.Start).ToArray();
+            var exons = Array.ConvertAll(sorted, e => new FusionExon(e.Start, e.End, 0, 0));
             foreach ((long start, long end, int? _) in Coding)
             {
                 for (int i = 0; i < exons.Length; i++)
@@ -675,7 +691,7 @@ public static partial class OncologyAnalyzer
                 CutStopCodon(exons);
             }
 
-            return new FusionTranscript(id, order, forward, exons, [.. _stopCodon],
+            return new FusionTranscript(id, order, forward, exons, Array.ConvertAll(sorted, e => (e.Order, e.Gene)), [.. _stopCodon],
                 HasStartCodon(startCodonsAnnotated, coding, readCodon), IsCanonical);
         }
 

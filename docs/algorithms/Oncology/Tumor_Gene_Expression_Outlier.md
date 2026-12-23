@@ -63,6 +63,8 @@ Missing values are left out of μ and σ. The all-sample program can first repla
 
 μ_k and σ_k are the mean and deviation of the sum of the k largest of m standard normal values. Given the (k+1)-th largest value t, the k largest are independent normals truncated to (t, ∞), so both moments are one-dimensional integrals over the density of t.
 
+**Permutation significance of COPA, OS, ORT and MOST** [7][9][14][15]. The statistic s of every gene is recomputed for B permutations of the classes, giving null values s₀. The gene-specific p-value is the fraction of the gene's own null values ≥ s, the pooled p-value the fraction of the null values of all m genes ≥ s; neither is reported below one over the number of null values. The FDR at the threshold s is the mean number of genes per permutation with s₀ ≥ s divided by the number of genes with an observed value ≥ s (SAM), made monotone; this equals the Benjamini-Hochberg adjustment of the pooled p-values. The proportion of unchanged genes is taken as 1 (conservative).
+
 **Mutually exclusive outlier pairs** [13]. Two genes that fuse with the same partner in different tumours have outliers in different samples. Every gene is centred and scaled as for COPA over all samples. Genes with outliers (scaled value > 5) in normal samples are removed, then genes whose number of outlying cancer samples is below a quantile (0.95) of these numbers. Of the remaining pairs, those with at most `MaximumOverlap` (0) shared outlying samples are ordered by their total number of outliers, then by the sum of q75(cancer) − q75(normal). Their significance is judged by permuting the classes and counting again: with T_b the number of pairs with at least o outliers in permutation b, p = mean(T_b ≥ g) and FDR = mean(T_b)/g for g pairs.
 
 **Condition-responsive genes (CORG)** [4]. Pathway genes are ranked by their pooled two-sample t (ascending if the mean t is negative, else descending). Starting with the first gene, the next one is added as long as the t of the combined z-score improves.
@@ -70,6 +72,23 @@ Missing values are left out of μ and σ. The all-sample program can first repla
 **ssGSEA** [10][5]. With ranks r (1 = lowest), a gene set G of k genes among n and L(g) = number of list positions from gene g to the end of the descending list: ES = Σ_G r^α·L / Σ_G r^α − Σ_notG L / (n − k), α = 0.25; optionally divided by the range of all scores.
 
 **singscore** [11]. Mean rank of the set, scaled between its smallest (k + 1)/2 and largest (2n − k + 1)/2 value; for a down set 1 − score; both are centred by −0.5 and added.
+
+**Aberrant expression from read counts (OUTRIDER)** [16]. The count k of gene j in sample i follows a negative binomial distribution with mean μ = a_j·c_ij and variance μ + μ²/θ_j, θ in [0.01, 1000].
+
+- c is the expected (controlled) count. Without control for confounders it is the size factor of the sample (median of ratios) times the mean of the gene.
+- a_j and θ_j are maximum likelihood estimates (Eq. 12).
+- Two-sided p = 2·min(½, P(K ≤ k), P(K ≥ k)) (Eq. 9), adjusted by Benjamini-Yekutieli over the genes of each sample.
+- Z-scores standardise log2((k + 1)/(c + 1)) over the samples of the gene, with divisor n − 1 (Eq. 10).
+- Excluded samples take no part in the fit but are tested.
+
+Control for confounders (`ConfounderControl`), with the encoding dimension q given by the caller:
+
+- **Autoencoder** (the method of the paper): c = s·exp(x̃·We·Wd + b), x̃ the gene-centred ln((k + 1)/s) (Eq. 2-6), a = 1. We and Wd start as the first q principal component loadings, θ by the method of moments. Encoder, decoder with bias, and θ (Brent's method on [0.01, 1000]) are fitted in turn by negative binomial likelihood, at most 15 times, until no step changes the average loss by 1e-5.
+- **Principal components**: c is the reconstruction from the first q components; a and θ are fitted per gene (Eq. 12).
+
+The encoder and decoder steps use L-BFGS-B with the settings of R `optim` (`StatisticsHelper.MinimizeLbfgsb`: 5 corrections, relative reduction 1e7 times machine epsilon, at most 100 iterations). These settings are part of the method. The encoder has more weights than data; minimising each step to full accuracy (tried with Newton's method) gave 16 instead of 28 events in the 770 x 119 example table.
+
+**The autoencoder result is reproducible only within limits.** Rounding errors are amplified from step to step. When only the samples of that table are reordered, the original package itself finds 18 to 25 of its 28 events (FDR ≤ 0.05) again, and this implementation finds 20 to 23 of them; neither finds others. Events close to the cutoff should be treated with care.
 
 ### 2.3 Modeling Assumptions
 
@@ -143,7 +162,10 @@ Null cohorts/dictionaries → `ArgumentNullException`. A cohort without a define
 | CalculateSignatureScore | O(k) | O(1) | k = signature size |
 | COPA, OS, ORT | O(n log n) | O(n) | sorting |
 | MOST | O(n log n + 769·m) | O(n) | m = cancer samples; 769 integration points per k |
+| Permutation significance | O(g·B) times the statistic + O(gB log gB) | O(g·B) | g genes, B permutations; the MOST moments are computed once |
 | Outlier pairs | O(g·n log n + g′²·n/64), times B for the permutations | O(g·n + g′²) | g′ = genes left by the filter |
+| OUTRIDER test | O(g·n) times the evaluations of the likelihood (about 60 values of θ) | O(g·n) | genes in parallel |
+| OUTRIDER autoencoder | O(g·n·q) per evaluation of the encoder loss, up to about 100 per iteration | O(g·(n + q)) | 770 genes x 119 samples, q = 10: 3 s |
 | ssGSEA, singscore | O(n log n) per sample | O(n) | n = genes |
 
 ## 5. Implementation Notes
@@ -157,7 +179,9 @@ Null cohorts/dictionaries → `ArgumentNullException`. A cohort without a define
 - `OncologyAnalyzer.CalculateSignatureScore(IReadOnlyList<double>)`: combined z-score signature activity.
 - `OncologyAnalyzer.CalculateDiploidExpressionZScores`, `CalculateAllSampleExpressionZScores`: cBioPortal cohort z-scores.
 - `OncologyAnalyzer.CalculateCopaScore`, `CalculateOutlierSum`, `CalculateTwoSidedOutlierSum`, `CalculateOutlierRobustT`, `CalculateMaximumOrderedSubsetT`: outlier statistics of one gene.
+- `OncologyAnalyzer.CalculateOutlierSignificance`: outlier statistic of every gene with permutation p-values and FDR.
 - `OncologyAnalyzer.FindMutuallyExclusiveOutlierPairs`, `AssessMutuallyExclusiveOutlierPairs`, `CreateClassPermutations` ([OncologyAnalyzer.ExpressionOutlierSignificance.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ExpressionOutlierSignificance.cs)): gene pairs and their significance.
+- `OncologyAnalyzer.DetectAberrantExpression` ([OncologyAnalyzer.AberrantExpression.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.AberrantExpression.cs), [OncologyAnalyzer.AberrantExpression.Autoencoder.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.AberrantExpression.Autoencoder.cs)): expression outliers of single samples from read counts.
 - `OncologyAnalyzer.CalculateCombinedZScores`, `IdentifyConditionResponsiveGenes`, `CalculateSsGseaScores`, `CalculateSingscore`: signature scores.
 
 ### 5.2 Current Behavior
@@ -180,7 +204,7 @@ Reference cohorts and the signature gene set are caller-supplied; the unit does 
 
 **Not implemented:**
 
-- OUTRIDER (negative binomial autoencoder on RNA-seq counts) and permutation p-values/FDR for COPA, OS, ORT and MOST; **users should rely on:** the original packages.
+- Choice of the encoding dimension of OUTRIDER; **users should rely on:** the original package.
 
 ### 5.4 Deviations and Assumptions
 
@@ -192,6 +216,10 @@ Reference cohorts and the signature gene set are caller-supplied; the unit does 
 | 4 | Zero MAD in COPA and OS | Deviation | NaN by default | accepted | `zeroMadReplacement` = 0.001 gives the value of the `copa` package; the pair search always uses it, as the package does |
 | 5 | t in CORG | Choice | pooled variance | accepted | the paper cites Fisher 1925 without a formula |
 | 6 | Program output rounded to 4 decimals | Deviation | full precision returned | accepted | output format only |
+| 8 | Null values equal to the observed one | Deviation | count as at least as extreme | accepted | definition of the papers and of `qvalue::empPvals`; the code of its pooled branch counts them as smaller, which matters for OS and ORT (many zeros) |
+| 9 | θ without control for confounders, or after PCA | Deviation | limited to 1000 | accepted | the interval is that of the paper; the package has no upper limit in this step, so genes with (almost) Poisson counts get p-values that differ (largest difference 0.024 in 770 genes x 119 samples) |
+| 11 | First bias of the autoencoder | Deviation | mean of ln(k + 1), as in the package; the paper writes ln((k + 1)/s) | accepted | the first decoder step fits the bias |
+| 10 | Upper tail of the negative binomial | Deviation | exact below 1e-16 | accepted | the package forms it as 1 − P(K ≤ k) + P(K = k) |
 | 7 | One gene, or one pair, left by the pair search | Deviation | empty list, or the pair | accepted | `copa()` stops with an indexing error |
 
 ## 6. Edge Cases and Limitations
@@ -209,7 +237,7 @@ Reference cohorts and the signature gene set are caller-supplied; the unit does 
 
 ### 6.2 Limitations
 
-The z-score is only as good as the supplied reference cohort; with tumor-only cohorts the ±2 default "oftentimes [is] not meaningful" [3]. Batch effects are not corrected. The outlier statistics are rankings without a p-value.
+The z-score is only as good as the supplied reference cohort; with tumor-only cohorts the ±2 default "oftentimes [is] not meaningful" [3]. Batch effects are not corrected. The outlier statistics alone are rankings; use `CalculateOutlierSignificance` for p-values. With few samples there are few distinct permutations, which limits the smallest gene-specific p-value.
 
 ## 7. Examples and Related Material
 
@@ -229,8 +257,9 @@ double activity = OncologyAnalyzer.CalculateSignatureScore(new[] { 3.0, 1.0, -1.
 
 - Tests: [OncologyAnalyzer_IdentifyOutlierGenes_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_IdentifyOutlierGenes_Tests.cs) — covers INV-01..INV-06
 - Tests: [OncologyAnalyzer_ExpressionOutlierStatistics_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ExpressionOutlierStatistics_Tests.cs) — cohort z-scores, outlier statistics, signature scores
-- Tests: [OncologyAnalyzer_ExpressionOutlierSignificance_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ExpressionOutlierSignificance_Tests.cs) — outlier pairs, zero MAD
-- Oracles: `tools/review/oracles/B25/expr_outlier_oracle.R`, `copa_pairs_oracle.R`
+- Tests: [OncologyAnalyzer_ExpressionOutlierSignificance_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ExpressionOutlierSignificance_Tests.cs) — outlier pairs, zero MAD, permutation significance
+- Tests: [OncologyAnalyzer_DetectAberrantExpression_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectAberrantExpression_Tests.cs) — expression outliers from read counts
+- Oracles: `tools/review/oracles/B25/expr_outlier_oracle.R`, `copa_pairs_oracle.R`, `outlier_permutation_oracle.R`, `outrider_oracle.R`
 - Evidence: [ONCO-EXPR-001-Evidence.md](../../../docs/Evidence/ONCO-EXPR-001-Evidence.md)
 - Related algorithms: [Tumor_Heterogeneity_Analysis](./Tumor_Heterogeneity_Analysis.md)
 
@@ -249,3 +278,7 @@ double activity = OncologyAnalyzer.CalculateSignatureScore(new[] { 3.0, 1.0, -1.
 11. Foroutan M, et al. 2018. Single sample scoring of molecular phenotypes. BMC Bioinformatics 19:404; Bhuva DD, et al. 2020 (stable genes). Implemented from Bioconductor singscore `R/rankAndScoring.R`.
 12. cBioPortal. NormalizeExpressionLevels_allsampleref.py. https://github.com/cBioPortal/datahub-study-curation-tools/tree/master/zscores/zscores_relative_allsamples
 13. MacDonald JW, Ghosh D. 2006. COPA: cancer outlier profile analysis. Bioinformatics 22:2950-2951. Implemented from Bioconductor `copa` 1.82.0 `R/copa.R` (Artistic-2.0); the paper itself was not opened.
+14. Tusher VG, Tibshirani R, Chu G. 2001. Significance analysis of microarrays applied to the ionizing radiation response. PNAS 98:5116-5121. https://pmc.ncbi.nlm.nih.gov/articles/PMC33173/
+15. Storey JD, Tibshirani R. 2003. Statistical significance for genomewide studies. PNAS 100:9440-9445 (remark C). https://pmc.ncbi.nlm.nih.gov/articles/PMC170937/
+16. Brechtmann F, Mertes C, Matusevičiūtė A, Yépez VA, Avsec Ž, Herzog M, Bader DM, Prokisch H, Gagneur J. 2018. OUTRIDER: a statistical method for detecting aberrantly expressed genes in RNA sequencing data. Am J Hum Genet 103:907-917. https://pmc.ncbi.nlm.nih.gov/articles/PMC6288422/. The Bioconductor package OUTRIDER is licensed CC BY-NC 4.0; it was read and run for comparison, no code of it is included.
+17. Byrd RH, Lu P, Nocedal J, Zhu C. 1995. A limited memory algorithm for bound constrained optimization. SIAM J Sci Comput 16:1190-1208 (not opened; the algorithm was read in the source of R 4.3, `src/appl/lbfgsb.c`, the original Fortran program translated to C).

@@ -53,6 +53,8 @@
 | `CalculateSignatureScore(IReadOnlyList<double>)` | OncologyAnalyzer | Canonical | combined z-score a = Σz/√k |
 | `CalculateDiploidExpressionZScores`, `CalculateAllSampleExpressionZScores` | OncologyAnalyzer | Canonical | cBioPortal cohort programs |
 | `CalculateCopaScore`, `CalculateOutlierSum`, `CalculateTwoSidedOutlierSum`, `CalculateOutlierRobustT`, `CalculateMaximumOrderedSubsetT` | OncologyAnalyzer | Canonical | cancer outlier statistics |
+| `CalculateOutlierSignificance` | OncologyAnalyzer | Canonical | SAM FDR, pooled and gene-specific p-values; tests P7–P9 |
+| `DetectAberrantExpression` | OncologyAnalyzer | Canonical | OUTRIDER; tests O1–O5 |
 | `FindMutuallyExclusiveOutlierPairs`, `AssessMutuallyExclusiveOutlierPairs`, `CreateClassPermutations` | OncologyAnalyzer | Canonical | Bioconductor `copa`, `copaPerm`; tests P1–P6 |
 | `CalculateCombinedZScores`, `IdentifyConditionResponsiveGenes`, `CalculateSsGseaScores`, `CalculateSingscore` | OncologyAnalyzer | Canonical | signature scores |
 | `ExpressionDirection` (enum), `ExpressionOutlier` (record) | OncologyAnalyzer | Internal | result types, tested via IdentifyOutlierGenes |
@@ -137,6 +139,25 @@ Added by review B25 (2026-12-23); expected values from the original programs or 
 | P4 | gene percentile 0.9 and 0.95 | G5–G2 only; empty (one gene left) |
 | P5 | invalid matrix, classes, options, permutations; all quantiles 0 | exceptions |
 | P6 | MAD of 0 | NaN by default; 40, 200, −100 with 0.001 (`do.copaFilter` scaling) |
+| P7 | COPA, OS, ORT, MOST, over and under; 50 permutations, seed 3 | statistics, both p-values and FDR of `outlier_permutation_oracle.R` (8 cases) |
+| P8 | gene with a MAD of 0 | NaN, pooled results of the other genes unchanged; a value with 0.001 |
+| P9 | invalid arguments | exceptions |
+
+### 4.5 Aberrant expression from read counts (`OncologyAnalyzer_DetectAberrantExpression_Tests`; expected values from Bioconductor `OUTRIDER`)
+
+| ID | Test Case | Expected Outcome |
+|----|-----------|------------------|
+| O1 | 16 genes x 12 samples, no control for confounders | size factors, θ, means, p, FDR, z, log2 fold changes of the package |
+| O2 | two samples excluded from the fit | θ, means and p of the package |
+| O3 | two-sided p in both tails, down to 1e-84 | `pnbinom` of R, relative 1e-9 |
+| O4 | counts without overdispersion; caller's interval | θ at the limit |
+| O5 | invalid arguments | exceptions |
+| O6 | principal components, q = 2; same with two excluded samples | a, θ, c, p, z of the package |
+| O7 | autoencoder, q = 2 | loss of every step, θ, c, p, FDR, z of the package |
+| O8 | autoencoder with two excluded samples | loss of the first steps, θ within 1 % |
+| O9 | iteration limit and threshold; invalid control options | number of steps; exceptions |
+
+`StatisticsHelper.MinimizeLbfgsb` is tested in `StatisticsHelper_Lbfgsb_Tests` against R `optim` (no active bound, optimum at a bound, 24 of 25 variables at a bound, start outside the bounds, iteration limit, other settings).
 
 ---
 

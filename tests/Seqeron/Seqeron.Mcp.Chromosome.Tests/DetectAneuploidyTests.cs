@@ -82,6 +82,34 @@ public class DetectAneuploidyTests
         });
     }
 
+    [Test]
+    public void DetectAneuploidy_GcContent_IsForwarded()
+    {
+        // 40 bins of two copies whose depth is a step function of GC: the correction must make them equal.
+        var depth = Enumerable.Range(0, 40).Select(i => new DepthSample("chr1", i * 1000, i % 2 == 0 ? 30.0 : 48.0)).ToList();
+        var gc = new Dictionary<string, IReadOnlyList<double>> { ["chr1"] = Enumerable.Range(0, 40).Select(i => i % 2 == 0 ? 0.4 : 0.6).ToList() };
+
+        var raw = ChromosomeTools.DetectAneuploidy(depth, 39.0, 1000);
+        var corrected = ChromosomeTools.DetectAneuploidy(depth, 39.0, 1000, binGcContent: gc, gcSpan: 0.4);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(raw.Items.Select(s => s.LogRatio).Distinct().Count(), Is.EqualTo(2));
+            Assert.That(corrected.Items.Max(s => Math.Abs(s.LogRatio)), Is.LessThan(1e-9));
+            Assert.That(() => ChromosomeTools.DetectAneuploidy(depth, 39.0, 1000, binGcContent: gc), Throws.ArgumentException,
+                "the default span covers 2 bins");
+        });
+    }
+
+    [Test]
+    public void DetectAneuploidy_GcContentNaN_IsReadableFromJson()
+    {
+        var gc = JsonSerializer.Deserialize<Dictionary<string, IReadOnlyList<double>>>(
+            """{"chr1":[0.41,"NaN"]}""", McpJsonUtilities.DefaultOptions)!;
+
+        Assert.That(gc["chr1"], Is.EqualTo(new[] { 0.41, double.NaN }));
+    }
+
     [TestCase("detect_aneuploidy")]
     [TestCase("identify_whole_chromosome_aneuploidy")]
     [TestCase("find_synteny_blocks")]
