@@ -34,7 +34,7 @@ models whose parameters are not published and are not implemented.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1362](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1362)
+- Source: [EpigeneticsAnalyzer.cs#L1370](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1370)
 
 ## Input Schema
 

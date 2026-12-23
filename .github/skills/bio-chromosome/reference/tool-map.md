@@ -21,7 +21,7 @@ Verify schemas in `docs/mcp/tools/chromosome/<tool>.md`. GC-skew & replication-o
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `analyze_centromere` | `ChromosomeAnalyzer.AnalyzeCentromere` | Alpha-satellite window scan → centromere `start`/`end` + Levan type. | `analyze_centromere.md` |
+| `analyze_centromere` | `ChromosomeAnalyzer.AnalyzeCentromere` | Largest region of the most abundant tandem repeat (monomer 100-200 bp) → centromere `start`/`end` + Levan type. | `analyze_centromere.md` |
 | `arm_ratio` | `ChromosomeAnalyzer.CalculateArmRatio` | `p=centromerePos`, `q=len-pos`, `armRatio=q/p`. | `arm_ratio.md` |
 | `classify_chromosome_by_arm_ratio` | `ChromosomeAnalyzer.ClassifyChromosomeByArmRatio` | long/short ratio → Metacentric…Acrocentric/Telocentric. | `classify_chromosome_by_arm_ratio.md` |
 | `predict_g_bands` | `ChromosomeAnalyzer.PredictGBands` | Windowed GC → gpos100 (dark) / gpos50 / gneg cytobands. | `predict_g_bands.md` |

@@ -249,3 +249,11 @@ Tests: `EpigeneticsAnalyzer_ChromHmmLearn_Tests` (Unit/Annotation) and `ChromHmm
 | `NeighborhoodEnrichment` | default, `-nostrand`, `-signal` |
 | `CompareModels`, `ReorderStates`, `ReorderSegments` | jar tables; marks matched by name; invalid input |
 | Browser BED | dense, expanded, labelled, `-n 18` colours; Roadmap colormaps |
+
+## 10. Audit A26 (B15): float32 parity and `callpeak` from reads
+
+- `FindAccessibleRegions` rounds scores and threshold to float32 before comparing, as MACS3; oracle
+  `TestData/Epigenetics/macs3_bdgpeakcall_float32_oracle.tsv` (10 cases with values one ulp around the cutoff).
+- `CallPeaks`: oracle `TestData/Epigenetics/macs3_callpeak_oracle.tsv.gz` (macs3 3.1.0 `callpeak -B`, 21 parameter sets; peaks, d, tag totals,
+  alternative d, treatment/lambda tracks of 3 cases). Plus Poisson tail (scipy), duplicate default, invalid input.
+- Tests: `EpigeneticsAnalyzer_PeakCalling_Tests`, `EpigeneticsAnalyzer_AccessibleRegions_Tests`; MCP `SequencingReadToolsTests`.
