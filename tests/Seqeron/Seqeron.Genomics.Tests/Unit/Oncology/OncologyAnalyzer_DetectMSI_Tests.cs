@@ -307,6 +307,179 @@ public class OncologyAnalyzer_DetectMSI_Tests
 
     #endregion
 
+    #region Large Bethesda panels (> 5 markers)
+
+    // NCI workshop (Boland 1998) "30-40%" rule, quoted with the 30% bound by doi:10.1038/sj.bjc.6602534;
+    // the absolute >=2 rule applies to the 5-marker reference panel only.
+    [TestCase(0, 20, OncologyAnalyzer.MsiStatus.MSS)]
+    [TestCase(2, 20, OncologyAnalyzer.MsiStatus.MSI_Low)]   // 10% (previously misreported as MSI-H)
+    [TestCase(5, 20, OncologyAnalyzer.MsiStatus.MSI_Low)]   // 25%
+    [TestCase(6, 20, OncologyAnalyzer.MsiStatus.MSI_High)]  // 30%, inclusive
+    [TestCase(2, 6, OncologyAnalyzer.MsiStatus.MSI_High)]   // 33%
+    [TestCase(1, 6, OncologyAnalyzer.MsiStatus.MSI_Low)]
+    public void ClassifyBethesdaPanel_LargePanel_UsesFraction(int unstable, int total, OncologyAnalyzer.MsiStatus expected)
+    {
+        Assert.That(OncologyAnalyzer.ClassifyBethesdaPanel(unstable, total), Is.EqualTo(expected));
+    }
+
+    // Umar et al. 2004 (citing Dietmaier 1997): MSI-H >= 40%, MSI-L < 40%.
+    [Test]
+    public void ClassifyBethesdaPanel_LargePanel_FortyPercentCutoff()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.ClassifyBethesdaPanel(7, 20, 0.40), Is.EqualTo(OncologyAnalyzer.MsiStatus.MSI_Low));
+            Assert.That(OncologyAnalyzer.ClassifyBethesdaPanel(8, 20, 0.40), Is.EqualTo(OncologyAnalyzer.MsiStatus.MSI_High));
+            Assert.That(OncologyAnalyzer.BethesdaLargePanelMsiHighFraction, Is.EqualTo(0.30));
+            Assert.That(OncologyAnalyzer.BethesdaReferencePanelSize, Is.EqualTo(5));
+        });
+    }
+
+    [TestCase(0.0)]
+    [TestCase(1.01)]
+    [TestCase(double.NaN)]
+    public void ClassifyBethesdaPanel_InvalidFraction_Throws(double fraction)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.ClassifyBethesdaPanel(1, 10, fraction));
+    }
+
+    #endregion
+
+    #region Paired MSIsensor test from length histograms
+
+    // Reference values: statistic/df/p from scipy.stats.chi2_contingency(correction=False); difference from
+    // niu-lab/msisensor DistanceBetweenTwo compiled from source (element i = reads with i+1 repeat units).
+    private static OncologyAnalyzer.MsiLocusHistogram Locus(string id, int[] normal, int[] tumor) => new(id, normal, tumor);
+
+    private static readonly OncologyAnalyzer.MsiLocusHistogram Shifted =
+        Locus("L1", [0, 0, 0, 0, 30, 10], [0, 0, 10, 20, 8, 2]);
+    private static readonly OncologyAnalyzer.MsiLocusHistogram Stable =
+        Locus("L2", [0, 0, 0, 2, 38, 10], [0, 0, 0, 3, 36, 11]);
+    private static readonly OncologyAnalyzer.MsiLocusHistogram Contracted =
+        Locus("L3", [0, 0, 0, 0, 25, 5], [0, 0, 0, 12, 16, 2]);
+
+    [Test]
+    public void DetectMSIFromLengthDistributions_MatchesReferenceValues()
+    {
+        var lowCoverage = Locus("L4", [0, 0, 5, 10], [0, 0, 0, 30]); // normal 15 < 20 reads
+
+        var result = OncologyAnalyzer.DetectMSIFromLengthDistributions([Shifted, Stable, Contracted, lowCoverage]);
+
+        var l = result.Loci;
+        Assert.Multiple(() =>
+        {
+            Assert.That(l[0].ChiSquare, Is.EqualTo(48.07017543859649).Within(1e-12));
+            Assert.That(l[0].DegreesOfFreedom, Is.EqualTo(3));
+            Assert.That(l[0].PValue, Is.EqualTo(2.0575014131956927e-10).Within(1e-21));
+            Assert.That(l[0].Difference, Is.EqualTo(0.8571428571428571).Within(1e-12));
+            Assert.That(l[0].Fdr, Is.EqualTo(3 * 2.0575014131956927e-10).Within(1e-20));
+            Assert.That(l[1].ChiSquare, Is.EqualTo(0.3016731016731017).Within(1e-12));
+            Assert.That(l[1].PValue, Is.EqualTo(0.859988251532557).Within(1e-12));
+            Assert.That(l[1].Difference, Is.EqualTo(0.076923076923076983).Within(1e-12));
+            Assert.That(l[2].ChiSquare, Is.EqualTo(15.261324041811847).Within(1e-12));
+            Assert.That(l[2].PValue, Is.EqualTo(0.00048533944710119813).Within(1e-15));
+            Assert.That(l[2].Difference, Is.EqualTo(0.5714285714285714).Within(1e-12));
+            Assert.That(l.Select(x => x.IsUnstable), Is.EqualTo(new[] { true, false, true, false }));
+            Assert.That(l[3].IsEvaluated, Is.False);
+            Assert.That(l[3].NormalCoverage, Is.EqualTo(15));
+            Assert.That(result.Summary.UnstableLoci, Is.EqualTo(2));
+            Assert.That(result.Summary.TotalLoci, Is.EqualTo(3), "uncovered loci are not valid sites");
+            Assert.That(result.Summary.Score, Is.EqualTo(2.0 / 3.0).Within(1e-12));
+            Assert.That(result.Summary.Status, Is.EqualTo(OncologyAnalyzer.MsiStatus.MSI_High));
+        });
+    }
+
+    // MSIsensor's approximate chi-square integral returns 1e-14 ("unstable") for this near-identical pair;
+    // the exact upper tail (scipy: chi2 0.010024422558143287, df 9, p 0.9999999999991499) is used instead.
+    [Test]
+    public void DetectMSIFromLengthDistributions_NearIdenticalManyBins_IsStable()
+    {
+        var locus = Locus("q", [1, 1, 1, 1, 1, 1, 1, 1, 30, 40], [1, 1, 1, 1, 1, 1, 1, 1, 31, 40]);
+
+        var result = OncologyAnalyzer.DetectMSIFromLengthDistributions([locus]);
+
+        Assert.That(result.Loci[0].ChiSquare, Is.EqualTo(0.010024422558143287).Within(1e-12));
+        Assert.That(result.Loci[0].PValue, Is.EqualTo(0.9999999999991499).Within(1e-12));
+        Assert.That(result.Summary.Status, Is.EqualTo(OncologyAnalyzer.MsiStatus.MSS));
+    }
+
+    // msisensor -z 1: the lower-coverage histogram is scaled up and truncated ([0,0,0,0,30,10] -> ×4.5).
+    [Test]
+    public void DetectMSIFromLengthDistributions_CoverageNormalization()
+    {
+        var locus = Locus("n", [0, 0, 0, 0, 30, 10], [0, 0, 0, 0, 100, 80]);
+
+        var raw = OncologyAnalyzer.DetectMSIFromLengthDistributions([locus]).Loci[0];
+        var normalized = OncologyAnalyzer.DetectMSIFromLengthDistributions(
+            [locus], new() { NormalizeCoverage = true }).Loci[0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(raw.ChiSquare, Is.EqualTo(5.118708452041784).Within(1e-12));
+            Assert.That(raw.PValue, Is.EqualTo(0.023669226656259847).Within(1e-12));
+            Assert.That(normalized.ChiSquare, Is.EqualTo(15.01276595744681).Within(1e-12));
+            Assert.That(normalized.PValue, Is.EqualTo(0.00010678635428978778).Within(1e-15));
+            Assert.That(normalized.Difference, Is.EqualTo(raw.Difference), "difference uses raw counts");
+            Assert.That(normalized.NormalCoverage, Is.EqualTo(40));
+        });
+    }
+
+    // p = 0.0319 and 0.0455: MSIsensor tests each p·N/rank alone (0.0638 fails, 0.0455 passes);
+    // BH step-up (scipy false_discovery_control) rejects both.
+    [Test]
+    public void DetectMSIFromLengthDistributions_FdrMethods()
+    {
+        OncologyAnalyzer.MsiLocusHistogram[] loci = [Locus("a", [50, 50], [35, 65]), Locus("b", [50, 50], [36, 64])];
+
+        var sensor = OncologyAnalyzer.DetectMSIFromLengthDistributions(loci);
+        var bh = OncologyAnalyzer.DetectMSIFromLengthDistributions(
+            loci, new() { FdrMethod = OncologyAnalyzer.MsiFdrMethod.BenjaminiHochberg });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sensor.Loci[0].Fdr, Is.EqualTo(2 * 0.03190525523659659).Within(1e-12));
+            Assert.That(sensor.Loci.Select(x => x.IsUnstable), Is.EqualTo(new[] { false, true }));
+            Assert.That(bh.Summary.UnstableLoci, Is.EqualTo(2));
+            Assert.That(bh.Loci[0].Fdr, Is.EqualTo(0.04554434264935725).Within(1e-12));
+        });
+    }
+
+    // Niu et al. 2014: paired cohort separated at MSIsensor score 3.5 (%).
+    [TestCase(24, OncologyAnalyzer.MsiStatus.MSI_High)] // 1/25 = 4%
+    [TestCase(29, OncologyAnalyzer.MsiStatus.MSS)]      // 1/30 = 3.3%
+    public void DetectMSIFromLengthDistributions_PairedCutoff(int stableLoci, OncologyAnalyzer.MsiStatus expected)
+    {
+        var loci = Enumerable.Repeat(Stable, stableLoci).Append(Shifted);
+
+        var result = OncologyAnalyzer.DetectMSIFromLengthDistributions(loci);
+
+        Assert.That(result.Summary.UnstableLoci, Is.EqualTo(1));
+        Assert.That(result.Summary.Status, Is.EqualTo(expected));
+        Assert.That(OncologyAnalyzer.MsiSensorPairedScoreThreshold, Is.EqualTo(0.035));
+    }
+
+    [Test]
+    public void DetectMSIFromLengthDistributions_InvalidInput_Throws()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.DetectMSIFromLengthDistributions(null!));
+            Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.DetectMSIFromLengthDistributions([]));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => OncologyAnalyzer.DetectMSIFromLengthDistributions([Locus("low", [5], [5])]));
+            Assert.Throws<ArgumentException>(
+                () => OncologyAnalyzer.DetectMSIFromLengthDistributions([Locus("neg", [-1, 30], [30])]));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => OncologyAnalyzer.DetectMSIFromLengthDistributions([Stable], new() { MinimumCoverage = 0 }));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => OncologyAnalyzer.DetectMSIFromLengthDistributions([Stable], new() { FdrThreshold = 1.5 }));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => OncologyAnalyzer.DetectMSIFromLengthDistributions([Stable], new() { MsiHighScoreThreshold = -0.1 }));
+        });
+    }
+
+    #endregion
+
     #region Helpers
 
     private static bool[] MakeFlags(int unstable, int total)

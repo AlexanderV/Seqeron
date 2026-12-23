@@ -191,3 +191,14 @@ Sources opened: scikit-allel 1.3.13 `allel/opt/stats.pyx` (`ihh_scan`, `ssl01_sc
 
 - **2026-06-13**: Initial documentation.
 - **2026-12-23**: B16 review (scikit-allel / rehh cross-check, edge/gap/MAF rules, NaN contract, Fst p-value removed).
+
+## Unphased iHS, nSL, iHH12, XP-EHH, Rsb (2026-12-23, B16 audit A18-A20)
+
+Sources opened: selscan 3.2.0 source (`selscan-data.cpp`, `stats/ihs.cpp`, `stats/xpehh.cpp`; built and run), scikit-allel 1.3.13 `allel/opt/stats.pyx` and `allel/stats/selection.py` (`nsl01_scan`, `ihh_scan`, `xpehh`), rehh 3.2.3 source (`R/*.R`, `src/*.c`: `scan_hh`, `integrate`, `calc_ehhs`, `ihh2ihs`, `ies2xpehh`, `ines2rsb`) and Klassmann and Gautier 2022.
+
+- Unphased iHS (selscan MLG): group identity includes the genotype class; per-class cutoff for iHH0 / iHH2, complements over the whole loop; `s2 > s0 ? s2 : -s0`; core skips for MAF, monomorphic class and heterozygote fraction. 3 x 60 random data sets agree with selscan to its printed precision.
+- nSL: scikit-allel convention (ln(SL1/SL0), no cutoff, core counted per direction); matches `allel.nsl` to 1.9e-15. selscan nSL differs by a constant shift and is not implemented.
+- iHH12: EHH12 over all chromosomes with the core allele in the haplotype identity; selscan `--pmap` distances are in Mb.
+- XP-EHH: two defined variants (scikit-allel, selscan). selscan removes pooled-monomorphic sites before integrating, which changes the gaps; this is reproduced.
+- rehh: `integrate` differs from the trapezoid rule (interpolated last segment, area above the limit); unphased EHH is the fraction of core-homozygous individuals homozygous over the window; Rsb centres on the median, XP-EHH on the mean.
+- Not reproduced by rehh itself: wholly missing haplogroup (see 6.3).
