@@ -2760,7 +2760,7 @@ public static partial class MiRnaAnalyzer
         // structure is). Those tracebacks are independent folds: they run in parallel and are emitted in the sequential
         // order (start ascending, length ascending).
         var screened = Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateWindowMfe(
-                upper, minHairpinLength, maxHairpinLength, 1, minLoopSize)
+                upper, minHairpinLength, maxHairpinLength, 1, FolderMinLoop(minLoopSize, upper))
             .Where(w => MfeIndexOrZero(w.FreeEnergy, w.Length, w.Sequence.CalculateGcContentFast()) >= minMfei)
             .ToList();
 
@@ -2785,6 +2785,10 @@ public static partial class MiRnaAnalyzer
         }
     }
 
+    // A hairpin loop cannot exceed the sequence, so capping at its length changes no fold (no pair is possible either way);
+    // it keeps the folder's minLoopSize + 1 / + 2 bounds from overflowing for huge caller values.
+    private static int FolderMinLoop(int minLoopSize, string sequence) => Math.Min(minLoopSize, sequence.Length);
+
     /// <summary>
     /// Folds a single candidate with the MFE engine and, if its MFE structure is a single dominant
     /// hairpin meeting the pre-miRNA structural thresholds, returns the derived features; otherwise
@@ -2802,7 +2806,7 @@ public static partial class MiRnaAnalyzer
             return null;
 
         return AssessFoldedHairpin(
-            Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateMfeStructure(candidate, minLoopSize), minMfei);
+            Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateMfeStructure(candidate, FolderMinLoop(minLoopSize, candidate)), minMfei);
     }
 
     // Shared core of AssessHairpinByMfe and the window scan: the structural (single hairpin, ≥ 16 bp, loop 3–25 nt)
@@ -3471,7 +3475,7 @@ public static partial class MiRnaAnalyzer
         if (string.IsNullOrEmpty(sequence))
             return null;
 
-        var mfe = RnaSecondaryStructure.CalculateMfeStructure(sequence, minLoopSize);
+        var mfe = RnaSecondaryStructure.CalculateMfeStructure(sequence, FolderMinLoop(minLoopSize, sequence));
         string seq = mfe.Sequence;
         int n = seq.Length;
         if (n == 0)
@@ -3579,6 +3583,7 @@ public static partial class MiRnaAnalyzer
             return null;
 
         const double Epsilon = 0.0000001; // randfold.c: epsilon for comparing doubles
+        minLoopSize = FolderMinLoop(minLoopSize, sequence);
         double mfe = RnaSecondaryStructure.CalculateMfeStructure(sequence, minLoopSize).FreeEnergy;
         int lowerOrEqual = 0;
         for (int i = 0; i < iterations; i++)

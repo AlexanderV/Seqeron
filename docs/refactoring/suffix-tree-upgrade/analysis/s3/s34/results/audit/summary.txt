@@ -1,0 +1,11 @@
+194 mutants in the list; 194 run; verdicts of the last run of each: equivalent-survived 15, killed 173, survived-argued 6; judged (not BUILD-FAIL): 194
+ids 194 {'killed': 173, 'survived-argued': 6, 'equivalent-survived': 15}
+killed by stage Counter({'1': 157, '3': 16})
+killed with an oracle comparison among failing tests 120
+by series {'E': 29, 'V': 25, 'W': 12, 'N': 18, 'S': 24, 'A': 13, 'T': 12, 'L': 8, 'R': 53}
+series killed {'E': 29, 'V': 22, 'W': 10, 'N': 15, 'S': 23, 'A': 9, 'T': 11, 'L': 8, 'R': 46}
+rerun ids 60
+build-fail attempts left in history 26
+equivalent ['V34', 'N09', 'S39', 'A02', 'A03', 'A11', 'A17', 'T23', 'R12', 'R16', 'R17', 'R20', 'R31', 'R36', 'R52']
+argued ['V29', 'V40', 'W26', 'W33', 'N13', 'N25']
+unargued survivors []

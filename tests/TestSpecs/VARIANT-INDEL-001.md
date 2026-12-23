@@ -5,7 +5,7 @@
 **Algorithm:** Indel Detection (`VariantCaller.FindInsertions` / `FindDeletions`)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-22 (B21 review: one event per contiguous gap run; M9, V1–V7 added)
 
 ---
 
@@ -59,9 +59,9 @@
 |----|-----------|------------|----------|
 | INV-01 | Identical sequences produce no insertions and no deletions. | Yes | Source 1 (an indel is a length-changing difference; none exist for identical input). |
 | INV-02 | Every variant from `FindInsertions` has `Type == Insertion`; every variant from `FindDeletions` has `Type == Deletion`. | Yes | Source 1 (insertion/deletion are distinct classes); filter contract. |
-| INV-03 | An Insertion column has `ReferenceAllele == "-"` and a non-gap `AlternateAllele` (ALT longer than REF). | Yes | Source 1 (insertion ⇒ ALT longer than REF); Source 3 (directional length). |
-| INV-04 | A Deletion column has `AlternateAllele == "-"` and a non-gap `ReferenceAllele` (REF longer than ALT). | Yes | Source 1 (deletion ⇒ REF longer than ALT); Source 3. |
-| INV-05 | For an input where a contiguous block of `k` bases is inserted (resp. deleted) within an otherwise unique alignment, the number of insertion (resp. deletion) columns equals `k`. | Yes | Source 1 (each extra/absent base is one indel event). |
+| INV-03 | An Insertion has `ReferenceAllele == "-"` and the whole inserted block as `AlternateAllele`. | Yes | Source 1; Source 3. |
+| INV-04 | A Deletion has `AlternateAllele == "-"` and the whole deleted block as `ReferenceAllele`. | Yes | Source 1; Source 3. |
+| INV-05 | A contiguous inserted (deleted) block of `k` bases is one variant with a `k`-base allele. | Yes | Source 1 (§1.1: one allele per indel); GATK `EventMap`. |
 | INV-06 | Every reported indel `Position` is within `[0, reference.Length]`. | Yes | Structural invariant (reference-coordinate bookkeeping). |
 
 ---
@@ -76,8 +76,8 @@
 | M2 | `FindDeletions_SingleDeletedBase_ReturnsExactDeletion` | ref `ATGTCAT` vs query `ATGCAT`: the `T` at ref index 3 deleted (unique alignment). | 1 Deletion; `ReferenceAllele == "T"`, `AlternateAllele == "-"`, `Type == Deletion`; `Position == 3`. | Source 1 (deletion REF=TC/ALT=T, REF longer than ALT). |
 | M3 | `FindInsertions_ReturnsInsertionsOnly` | Input with one insertion and one substitution; `FindInsertions` filters. | Only Insertion(s) returned; no SNP, no Deletion. | Source 1 (distinct classes); filter contract (INV-02). |
 | M4 | `FindDeletions_ReturnsDeletionsOnly` | Input with one deletion and one substitution; `FindDeletions` filters. | Only Deletion(s) returned; no SNP, no Insertion. | Source 1; INV-02. |
-| M5 | `FindInsertions_MultiBaseInsertion_ReturnsConsecutiveColumns` | ref `ATGCAT` vs query `ATGTTCAT`: two `T` bases inserted after ref index 2 (unique alignment). | 2 Insertions; both `Type == Insertion`, `AlternateAllele == "T"`, `ReferenceAllele == "-"`; both at `Position == 3`. | Source 1 (microsatellite multi-base indel; INV-05). |
-| M6 | `FindDeletions_MultiBaseDeletion_ReturnsConsecutiveColumns` | ref `ATGTTCAT` vs query `ATGCAT`: two `T` bases deleted at ref indices 3,4 (unique alignment). | 2 Deletions; both `Type == Deletion`, `ReferenceAllele == "T"`, `AlternateAllele == "-"`; positions `{3,4}`. | Source 1; INV-05. |
+| M5 | `FindInsertions_MultiBaseInsertion_ReturnsOneEvent` | `ATGCAT` vs `ATGTTCAT` | 1 Insertion `-`→`TT` at 3 | Source 1; INV-05. |
+| M6 | `FindDeletions_MultiBaseDeletion_ReturnsOneEvent` | `ATGTTCAT` vs `ATGCAT` | 1 Deletion `TT`→`-` at 3 | Source 1; INV-05. |
 | M7 | `FindInsertions_IdenticalSequences_ReturnsEmpty` | ref `ATGCATGC` vs identical query. | No insertions. | Source 1 (no length-changing difference); INV-01. |
 | M8 | `FindDeletions_IdenticalSequences_ReturnsEmpty` | ref `ATGCATGC` vs identical query. | No deletions. | Source 1; INV-01. |
 
@@ -97,7 +97,15 @@
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
-| C1 | `FindInsertions_ContiguousBlock_CountEqualsBlockLength` | Property: insert a contiguous block of `k` bases in a unique alignment; count insertion columns. | Exactly `k` insertions, all `Type == Insertion`, all `Position` within reference bounds. | INV-05, INV-06; O(n×m) algorithm property test. |
+| C1 | `FindInsertions_ContiguousBlock_AlleleLengthEqualsBlockLength` | k=3 block | 1 Insertion with allele `TTT` | INV-05, INV-06. |
+| M9 | `FindDeletions_ThreeBaseDeletion_IsNotScattered` | 30-mer with `GTC` deleted | 1 Deletion at 14 | `bcftools norm` keeps POS 14 TGTC>T |
+| V1 | coding indel effects | -3 / +3 / -1 bp | InframeDeletion / InframeInsertion / Frameshift | SO:0001822 / 0001821 / 0001589 |
+| V2 | statistics | 3-bp insertion | Insertions = 1 | bcftools stats counts records |
+| V3 | custom scoring overload | adjacent swap | default 2 SNPs; cheap gaps → indels | GATK NEW_SW_PARAMETERS |
+| V4 | padded VCF | ins/del mid and at position 1 | VCF REF rule | VCF spec; `bcftools norm` |
+| V5 | SNP on padding base | one combined record | `G`→`AT` | GATK `makeCompoundEvents` |
+| V6 | indel without reference | `ArgumentException` | bcftools rejects REF `.` |
+| V7 | REF mismatch | `ArgumentException` | `bcftools norm --check-ref e` |
 
 ---
 
@@ -191,7 +199,7 @@
 | # | Assumption | Used In |
 |---|-----------|---------|
 | ASM-01 | In-memory indels use the `"-"` gap sentinel for the absent allele (not the VCF padded-allele form). Not correctness-affecting for detection (counts/types unchanged); representation only. | INV-03, INV-04, M1, M2, M5, M6 |
-| ASM-02 | Indels are not left-aligned / parsimony-normalized; position is alignment-dependent in repeats. | M1, M2, M5, M6 (mitigated by unique-alignment inputs) |
+| ASM-02 | Single indels are left-aligned by the traceback; no post-hoc normalization of multiple nearby events. | M1, M2, M5, M6 (mitigated by unique-alignment inputs) |
 | ASM-03 | `Variant.Position` is 0-based in the in-memory model (1-based only in `ToVcfLines`). | M1, M2, M5, M6 |
 
 ---
