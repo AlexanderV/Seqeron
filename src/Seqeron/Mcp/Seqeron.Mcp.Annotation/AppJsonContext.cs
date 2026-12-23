@@ -76,6 +76,8 @@ namespace Seqeron.Mcp.Annotation.Json;
 // VariantAnnotator — shared DTOs
 [JsonSerializable(typeof(AnnotatorVariantDto))]
 [JsonSerializable(typeof(GenomicIntervalDto))]
+[JsonSerializable(typeof(ProteinRegionDto))]
+[JsonSerializable(typeof(IReadOnlyList<ProteinRegionDto>))]
 [JsonSerializable(typeof(TranscriptDto))]
 [JsonSerializable(typeof(VariantAnnotationDto))]
 [JsonSerializable(typeof(PathogenicityPredictionDto))]

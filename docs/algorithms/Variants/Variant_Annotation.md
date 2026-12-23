@@ -44,7 +44,10 @@ segmentation of already computed scores (`maxGap`, `minLength`).
 
 - `PredictPathogenicity`: ACMG/AMP 2015 criteria decidable from the inputs, in the Tavtigian et al. 2020 point
   system (Pathogenic >= 10, Likely pathogenic 6-9, VUS 0-5, Likely benign -1 to -6, Benign <= -7; BA1 stand-alone).
-  PVS1 requires `lossOfFunctionIsKnownMechanism`; PM2 is supporting and only for absent alleles; BS1 requires
+  PVS1 requires `lossOfFunctionIsKnownMechanism` and takes its strength from `AssessPvs1`, the ClinGen SVI
+  decision tree (Abou Tayoun et al. 2018): predicted messenger (nearest qualifying MaxEntScan cryptic site as in
+  AutoPVS1, else exon skipping, intron retention for a terminal exon), NMD outside the last exon and the 3'-most
+  50 nt of the penultimate one, critical regions, LoF frequency, >10 % of the protein, initiation codon; PM2 is supporting and only for absent alleles; BS1 requires
   `maxCredibleAlleleFrequency`; PP3/BP4 need two or more agreeing lines (SIFT, PolyPhen-2, GERP++ > 2);
   PS3 / BS3 come from a typed `FunctionalEvidence` (damaging / no damaging effect; Strong by default, other
   strengths as in Brnich et al. 2019); PP5 / BP6 are opt-in (`useReputableSourceCriteria`) and match exact ClinVar

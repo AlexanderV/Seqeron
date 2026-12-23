@@ -284,12 +284,15 @@ public static partial class OncologyAnalyzer
     }
 
     // The model needs at least one read of every gene in every 100 samples.
+    private const double SamplesPerRead = 100.0;
+
+    private static bool HasEnoughReads(double[] counts) => counts.Sum() >= counts.Length / SamplesPerRead;
+
     private static void ValidateFittedCounts(IReadOnlyList<string> genes, double[][] k, bool[] fitted)
     {
-        const double SamplesPerRead = 100.0;
         for (int j = 0; j < k.Length; j++)
         {
-            if (k[j].Sum() < k[j].Length / SamplesPerRead || !k[j].Where((v, i) => fitted[i] && v > 0.0).Any())
+            if (!HasEnoughReads(k[j]) || !k[j].Where((v, i) => fitted[i] && v > 0.0).Any())
             {
                 throw new ArgumentException(
                     $"Gene '{genes[j]}' has too few reads: at least one per {SamplesPerRead} samples is needed. Remove it first.", nameof(genes));
