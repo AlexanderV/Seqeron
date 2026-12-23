@@ -76,13 +76,15 @@ classified on its own.
 
 Null arguments → `ArgumentNullException`; thresholds outside [0, 1], `wordSize` < 1, `allowedOverlap` < 0,
 `maxEValue` ≤ 0 → `ArgumentOutOfRangeException`. Sequences are compared case-insensitively; U is read as T; in the
-nucleotide search an ambiguous base never counts as an identity (IUPAC scoring as BLAST). References shorter than `wordSize` cannot be hit.
+nucleotide search identities are equal codes (as BLAST+; IUPAC scoring as BLAST). References shorter than `wordSize` cannot be hit.
 
 ## 4. Algorithm
 
 Nucleotide: `BlastNucleotideSearch` (`Seqeron.Genomics.Alignment`), the `blastn` megablast pipeline with the
 reference genes as subject database and each contig (both strands) as query: exact word hits met in the BLAST+
-subject-scan order; one-hit ungapped X-drop (20 bits); greedy gapped extension [4] with preliminary X-drop 25 bits and
+subject-scan order, including the BLAST+ mini-extension on the 2-bit packed query, word verification and the packing of
+subject ambiguity codes into pseudo-random bases (`CRandom` seeded with the subject length); one-hit ungapped extension
+(X-drop equal to the ungapped cut-off score); greedy gapped extension [4] with preliminary X-drop 25 bits and
 final X-drop 100 bits; containment, common-endpoint and ambiguity re-evaluation steps; percent-identity filter;
 Karlin-Altschul E-value ≤ 10 over the effective search space of the whole gene database (NCBI `algo/blast/core`:
 `na_ungapped.c`, `greedy_align.c`, `blast_gapalign.c`, `blast_traceback.c`, `blast_hits.c`, `blast_itree.c`). A contig
@@ -108,9 +110,9 @@ The repository suffix tree is not used: seeds are fixed-length words of many ref
 
 Oracle `tools/review/oracles/B17/resistance_oracle.py` (cgecore 2.0.1 `Blaster`, BLAST+ 2.12.0): 3400 / 3400 random
 cases identical in every hit (contig/reference coordinates, identity, coverage; 7706 hits). The alignment search alone,
-`blastn_oracle.py` (all HSPs, scores, coordinates, identities, gaps, bit scores, E-values): 3000 / 3000 random cases
-without tandem repeats or query ambiguity codes identical (8995 HSPs); with 15 % of the cases carrying tandem repeats and
-ambiguity codes 2994 / 3000 and 599 / 600. RGI rules over default `blastp`: 800 / 800 random cases identical (3635
+`blastn_oracle.py` (all HSPs, scores, coordinates, identities, gaps, bit scores, E-values) against BLAST+ 2.12.0: every
+random case identical, including tandem repeats and ambiguity codes in the query (9000 cases), no repeats (6000), word
+sizes 4-48 with many ambiguity codes and long queries (3000) and IUPAC codes / N runs in the subjects (6000). RGI rules over default `blastp`: 800 / 800 random cases identical (3635
 HSPs: model, category, bit score, coordinates). Variant, overexpression, rRNA and nudge:
 `rgi_models_oracle.py` runs RGI 6.0.8's own model classes on generated `card.json` fragments (hit set, category,
 nudge, SNP and query SNP, coordinates, scores).
@@ -119,9 +121,7 @@ nudge, SNP and query SNP, coordinates, scores).
 
 | # | Item | Effect |
 |---|------|--------|
-| 1 | Tandem repeats (nucleotide) | Among co-optimal or mutually redundant alignments inside a tandem repeat, a few HSPs can differ from `blastn` (gap placement, or which of two equivalent windows is kept) |
-| 2 | Ambiguity codes in a contig | BLAST+ packs the query into 2 bits for its exact word extension, so an R/Y/... code there can create or lose a seed depending on its position in the subject; here an ambiguous base never seeds |
-| 3 | BLASTP only (protein) | RGI can also run DIAMOND (`-a DIAMOND`), whose bit scores differ slightly from BLASTP |
+| 1 | BLASTP only (protein) | RGI can also run DIAMOND (`-a DIAMOND`), whose bit scores differ slightly from BLASTP |
 
 ## 6. Limitations
 

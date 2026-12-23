@@ -3,6 +3,8 @@
 Usage:
     python -I blastn_oracle.py gen N SEED            > cases.jsonl   # includes tandem repeats and N/R/Y codes
     python -I blastn_oracle.py plain N SEED          > cases.jsonl   # ambiguity codes replaced, no tandem inserts
+    python -I blastn_oracle.py wide N SEED           > cases.jsonl   # word sizes 4-48, many ambiguity codes, long queries
+    python -I blastn_oracle.py samb N SEED           > cases.jsonl   # IUPAC codes and N runs in the subjects
     dotnet run -c Release blastn_driver.cs -- cases.jsonl results.jsonl
     python -I blastn_oracle.py check cases.jsonl results.jsonl
 """
@@ -74,6 +76,38 @@ def gen(n, seed, plain=False):
         yield {"query": query, "subjects": subjects, "word": rng.choice([28, 28, 28, 11, 16]),
                "evalue": rng.choice([10, 10, 10, 1e-20]), "pid": rng.choice([0, 0, 80, 90, 95])}
 
+def wide(n, seed):
+    """Every lookup table type (small / megablast, direct / aligned / general extension) and the diagonal hash."""
+    rng = random.Random(seed)
+    for i, c in enumerate(gen(n, seed + 2)):
+        c["word"] = rng.choice([4, 7, 8, 9, 10, 11, 12, 15, 20, 24, 28, 32, 48])
+        q = list(c["query"])
+        for _ in range(rng.choice([0, 0, 3, 15, 40])):
+            q[rng.randrange(len(q))] = rng.choice("NRYKMSWBDHV")
+        c["query"] = "".join(q)
+        if i % 10 == 0:
+            c["query"] += dna(rng, rng.choice([3000, 6000, 12000, 30000])) + c["query"][:200]
+        if c["word"] <= 8:
+            c["query"] = c["query"][:600]
+        yield c
+
+def samb(n, seed):
+    """Ambiguity codes in the subjects: blastn -subject packs them as pseudo-random bases for seeding."""
+    rng = random.Random(seed)
+    for c in gen(n, seed):
+        subjects = []
+        for s in c["subjects"]:
+            s = list(s)
+            for _ in range(rng.choice([1, 3, 8])):
+                p = rng.randrange(len(s))
+                if rng.random() < 0.3:
+                    s[p:p + rng.randint(2, 30)] = "N" * rng.randint(2, 30)
+                else:
+                    s[p] = rng.choice("NRYKMSWBDHV")
+            subjects.append("".join(s))
+        c["subjects"] = subjects
+        yield c
+
 def blastn(c):
     with tempfile.TemporaryDirectory() as d:
         open(f"{d}/q.fa", "w").write(f">q\n{c['query']}\n")
@@ -93,8 +127,10 @@ def blastn(c):
     return out
 
 if __name__ == "__main__":
-    if sys.argv[1] in ("gen", "plain"):
-        for c in gen(int(sys.argv[2]), int(sys.argv[3]), sys.argv[1] == "plain"):
+    if sys.argv[1] in ("gen", "plain", "wide", "samb"):
+        n, seed = int(sys.argv[2]), int(sys.argv[3])
+        mode = sys.argv[1]
+        for c in wide(n, seed) if mode == "wide" else samb(n, seed) if mode == "samb" else gen(n, seed, mode == "plain"):
             print(json.dumps(c))
     else:
         bad = total = hs = setbad = 0

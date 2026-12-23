@@ -56,6 +56,7 @@ Reference code (authoritative for the rules below): `cgecore` 2.0.1 `blaster.py`
 | M4b | 300-bp insertion in a gene | the two `blastn` X-drop HSPs, one split gene |
 | M4c | HSPs sharing the cgecore hit key (repeated segment) | one entry; nothing at coverage 0.6, one hit at 0.5 (`Blaster`) |
 | M10 | `blastn` HSPs: mismatches, reverse strand with deletion, insertion split, ambiguous base, E-value / identity cut-offs, repeated segment | score, bit score, E-value, coordinates of `blastn` 2.12.0 |
+| M10b | `blastn` word finder: query N before the only long run, low-complexity gap placement, subject ambiguity codes, N against N | hit set, score, identities, gaps of `blastn` 2.12.0 |
 | M5 | overlapping alleles | best identity only |
 | M6 | identity threshold, lower case | sourced |
 | M7 | gene shorter than the word size | no hit; hit with smaller word |

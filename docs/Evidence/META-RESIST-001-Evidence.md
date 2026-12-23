@@ -84,6 +84,7 @@
 - arpcard/rgi `app/HomologModel.py`, `app/Base.py`, `app/Blast.py`, `app/Diamond.py`, `app/MainBase.py` (raw.githubusercontent.com).
 - Oracle `tools/review/oracles/B17/resistance_oracle.py` (runs `Blaster` with BLAST+ 2.12.0).
 - NCBI BLAST+ core sources (raw.githubusercontent.com, `ncbi-cxx-toolkit-public`, `src/algo/blast/core` and `api/blast_nucl_options.cpp`): `na_ungapped.c`, `blast_nalookup.c`, `blast_extend.c`, `greedy_align.c`, `blast_gapalign.c`, `blast_traceback.c`, `blast_engine.c`, `blast_hits.c`, `blast_itree.c`, `blast_parameters.c`, `blast_setup.c`, `blast_stat.c` (the megablast pipeline ported as `BlastNucleotideSearch`).
+- Word finder and packing: `core/{blast_lookup,blast_nascan,blast_util}.c`, `api/blast_objmgr_tools.cpp` (`s_Ncbi4naToNcbi2na`), `util/random_gen.{cpp,hpp}` (`CRandom`).
 - Oracle `tools/review/oracles/B17/blastn_oracle.py` (`blastn` 2.12.0, default task, `-dust no -subject`).
 - Correction: the earlier "one best gene per contig" reading was wrong: ResFinder keeps the best gene per contig locus. The gapless-model assumption below is withdrawn.
 

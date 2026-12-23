@@ -106,4 +106,81 @@ public class BlastNucleotideSearch_Tests
             Assert.That(new BlastNucleotideSearch.Database([]).Search(Gene), Is.Empty);
         });
     }
+
+    // blastn 2.12.0 -dust no. In the small-table mini-extension BLAST+ compares the query packed to 2 bits, where N reads
+    // as G: the seed "matches" across the N and is then rejected by the lookup-table verification (s_TypeOfWord).
+    [TestCase('N', 0)]
+    [TestCase('R', 1)]
+    public void Search_AmbiguityBeforeTheOnlyLongRun_SeedsAsBlastPacksIt(char ambiguity, int expectedHits)
+    {
+        const string subject = "TGCAGAGCCGCCCCGCCTTTGTGATAGCCTAAATGAATCATTTTAAAAGCGAGGCGGATTCACGACG";
+        string query = "TGCAGAGCCGCCCC" + ambiguity + "CCTTTGTGATAGCCTAAATGAATCCTTTTATAAGCGAGCCGGGC";
+
+        var hits = new BlastNucleotideSearch.Database([subject], 24).Search(query);
+
+        Assert.That(hits, Has.Count.EqualTo(expectedHits));
+    }
+
+    // blastn 2.12.0 -dust no -word_size 11: the ungapped X-drop equals the cut-off score (x_dropoff_init is 0), which
+    // decides the gapped start and so the alignment inside this G-rich repeat.
+    [Test]
+    public void Search_LowComplexityRepeat_MatchesBlastGapPlacement()
+    {
+        const string query = "GGGGGCGGGGGTTAGGGGGGGCGGCGGTGGGAGGGGACGGGTACTG";
+        const string subject = "GGGGGCGGGGGGGTGGGGGGGGGGCGGGGTGGGGGGGGCGGGTCTG";
+
+        var hit = new BlastNucleotideSearch.Database([subject], 11).Search(query).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((hit.Score, hit.Identities, hit.Gaps, hit.Columns), Is.EqualTo((19, 40, 6, 49)));
+            Assert.That((hit.QueryStart, hit.QueryEnd, hit.SubjectStart, hit.SubjectEnd), Is.EqualTo((0, 45, 0, 45)));
+            Assert.That(hit.BitScore, Is.EqualTo(36.2066).Within(1e-3));
+        });
+    }
+
+    [Test]
+    public void Search_ReportsAlignedRowsInQueryOrientation()
+    {
+        const string subject = "ACGTTGCATGGACCATTTGACAGGCATCAGTTACGGATCCAATG";
+        string query = Seqeron.Genomics.Core.DnaSequence.GetReverseComplementString(subject);
+
+        var hit = new BlastNucleotideSearch.Database([subject]).Search(query).Single();
+
+        // BLAST+ writes Hsp_qseq forward and Hsp_hseq reverse-complemented for a minus-strand hit.
+        Assert.Multiple(() =>
+        {
+            Assert.That(hit.IsReverseStrand, Is.True);
+            Assert.That(hit.AlignedQuery, Is.EqualTo(query));
+            Assert.That(hit.AlignedSubject, Is.EqualTo(query));
+        });
+    }
+
+    // blastn 2.12.0 -subject: no exact 16-mer exists between these rows. The hit is seeded only because BLAST+ packs each
+    // subject ambiguity code as a pseudo-random base (CRandom seeded with the subject length).
+    [Test]
+    public void Search_AmbiguitiesInTheSubject_SeedOnTheBasesBlastPacksThem()
+    {
+        const string query = "CGTGCGAACGCAGCGTAAGAGGAGGGCTAGCTGCGTCGAGATCGGGATCTCAAAACCATC";
+        const string subject = "CGTGCGAACGCARCGTAAGAGGAGGNCTAGCTGCGTCGNGATCGGGATCTCRAAACCATC";
+
+        var hit = new BlastNucleotideSearch.Database([subject], 16).Search(query).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((hit.Score, hit.Identities, hit.Gaps, hit.Columns), Is.EqualTo((52, 56, 0, 60)));
+            Assert.That(hit.BitScore, Is.EqualTo(97.1461).Within(1e-3));
+        });
+    }
+
+    // blastn 2.12.0 counts equal codes as identities: N against N is identical, although it does not score as a match.
+    [Test]
+    public void Search_SameAmbiguityCodeInBothSequences_CountsAsIdentity()
+    {
+        const string sequence = "CGTGCGAACGCAGCGTAAGAGGAGGGCTAGNTGCGTCGAGATCGGGATCTCAAAACCATC";
+
+        var hit = new BlastNucleotideSearch.Database([sequence], 16).Search(sequence).Single();
+
+        Assert.That((hit.Score, hit.Identities, hit.Columns), Is.EqualTo((58, 60, 60)));
+    }
 }

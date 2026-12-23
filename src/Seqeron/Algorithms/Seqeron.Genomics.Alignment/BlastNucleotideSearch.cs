@@ -12,11 +12,11 @@ namespace Seqeron.Genomics.Alignment;
 /// Ported from the NCBI C++ Toolkit <c>algo/blast/core</c>: <c>na_ungapped.c</c>, <c>greedy_align.c</c>
 /// (<c>BLAST_GreedyAlign</c>), <c>blast_gapalign.c</c> (<c>BLAST_GreedyGappedAlignment</c>, <c>s_ReduceGaps</c>,
 /// <c>BlastGetStartForGappedAlignmentNucl</c>), <c>blast_traceback.c</c>, <c>blast_hits.c</c>, <c>blast_itree.c</c>
-/// (containment test) and <c>blast_parameters.c</c>. Every IUPAC ambiguity code never counts as an identity and
-/// scores as in <c>BlastScoreBlkNuclMatrixCreate</c> (−1 when compatible, −2 otherwise); symbols that are not IUPAC
+/// (containment test) and <c>blast_parameters.c</c>. As in BLAST+, identities are equal residue codes (an ambiguity code against itself included), an ambiguity code never
+/// extends a greedy run and scores as in <c>BlastScoreBlkNuclMatrixCreate</c> (−1 when compatible, −2 otherwise); symbols that are not IUPAC
 /// codes are read as N, U as T.
 /// </remarks>
-public static class BlastNucleotideSearch
+public static partial class BlastNucleotideSearch
 {
 #pragma warning disable S3398 // the BLAST stage routines stay in the outer class, apart from the word index
     /// <summary>Default word size of the megablast task.</summary>
@@ -25,9 +25,8 @@ public static class BlastNucleotideSearch
     private const int Reward = 1;
     private const int Penalty = -2;
 
-    // blast_options.h: BLAST_UNGAPPED_X_DROPOFF_NUCL, BLAST_GAP_TRIGGER_NUCL, BLAST_GAP_X_DROPOFF_GREEDY,
+    // blast_options.h: BLAST_GAP_X_DROPOFF_GREEDY,
     // BLAST_GAP_X_DROPOFF_FINAL_NUCL (bits); SetMBHitSavingOptionsDefaults: min_diag_separation 6.
-    private const double UngappedXDropBits = 20.0;
     private const double GapXDropBits = 25.0;
     private const double FinalGapXDropBits = 100.0;
     private const int MinDiagonalSeparation = 6;
@@ -80,14 +79,13 @@ public static class BlastNucleotideSearch
         public string AlignedSubject { get; init; } = string.Empty;
     }
 
-    /// <summary>Subjects indexed by their words.</summary>
+    /// <summary>The subjects of a search, encoded once.</summary>
     public sealed class Database
     {
         private readonly byte[][] _subjects;
-        private readonly Dictionary<string, List<(int Subject, int Position)>> _words = new(StringComparer.Ordinal);
         private readonly int _wordSize;
 
-        /// <summary>Indexes <paramref name="subjects"/> for word size <paramref name="wordSize"/> (≥ 1).</summary>
+        /// <summary>Encodes <paramref name="subjects"/> for searches with word size <paramref name="wordSize"/> (≥ 1).</summary>
         public Database(IReadOnlyList<string> subjects, int wordSize = DefaultWordSize)
         {
             ArgumentNullException.ThrowIfNull(subjects);
@@ -95,22 +93,11 @@ public static class BlastNucleotideSearch
                 throw new ArgumentOutOfRangeException(nameof(wordSize), wordSize, "Word size must be positive.");
             _wordSize = wordSize;
             _subjects = new byte[subjects.Count][];
-            var lookup = _words.GetAlternateLookup<ReadOnlySpan<char>>();
             for (int s = 0; s < subjects.Count; s++)
             {
                 if (subjects[s] is null)
                     throw new ArgumentNullException(nameof(subjects), "Subjects must not be null.");
                 _subjects[s] = Encode(subjects[s]);
-                string text = Normalize(_subjects[s]);
-                for (int i = 0; i + wordSize <= text.Length; i++)
-                {
-                    ReadOnlySpan<char> word = text.AsSpan(i, wordSize);
-                    if (word.Contains('N'))
-                        continue;
-                    if (!lookup.TryGetValue(word, out var list))
-                        lookup[word] = list = new List<(int, int)>();
-                    list.Add((s, i));
-                }
             }
         }
 
@@ -139,40 +126,24 @@ public static class BlastNucleotideSearch
                 minus[i] = Complement(plus[plus.Length - 1 - i]);
             byte[][] strands = [plus, minus];
 
-            // Starts of the maximal exact matches of at least the word size, by subject.
-            var seeds = new SortedDictionary<int, List<(int S, int Strand, int Q)>>();
-            var lookup = _words.GetAlternateLookup<ReadOnlySpan<char>>();
-            for (int strand = 0; strand < 2; strand++)
-            {
-                byte[] q = strands[strand];
-                string text = Normalize(q);
-                for (int i = 0; i + _wordSize <= text.Length; i++)
-                {
-                    if (!lookup.TryGetValue(text.AsSpan(i, _wordSize), out var list))
-                        continue;
-                    foreach (var (subject, j) in list)
-                    {
-                        if (i > 0 && j > 0 && IsMatch(q[i - 1], _subjects[subject][j - 1]))
-                            continue;
-                        if (!seeds.TryGetValue(subject, out var found))
-                            seeds[subject] = found = new List<(int, int, int)>();
-                        found.Add((j, strand, i));
-                    }
-                }
-            }
-
-            bool[][]? masked = MaskByStrand(options.QueryMask, query.Length);
+            var words = new QueryWords(strands, _wordSize, options.QueryMask);
 
             Statistics parameters = Statistics.Instance;
             // The subjects form the database of the statistics (effective lengths as BLAST+ computes them for -subject).
             long total = _subjects.Sum(x => (long)x.Length);
             int adjustment = BlastStatistics.ComputeLengthAdjustment(parameters.Gapped, query.Length, Math.Max(total, 1), _subjects.Length);
             double searchSpace = (double)(query.Length - adjustment) * Math.Max(total - _subjects.Length * (long)adjustment, 1);
+            // BLAST_Cutoffs: the smallest score with E ≤ expect.
+            int cutoff = Math.Max(1, (int)Math.Ceiling(
+                Math.Log(parameters.Gapped.K * searchSpace / options.MaxEValue) / parameters.Gapped.Lambda));
             var bySubject = new List<List<Hit>>();
-            foreach (var (subject, found) in seeds)
+            for (int subject = 0; subject < _subjects.Length; subject++)
             {
-                found.Sort();
-                var hits = SearchSubject(strands, _subjects[subject], subject, found, _wordSize, searchSpace, options, parameters, masked);
+                byte[] packed = PackSubject(_subjects[subject]);
+                var ungapped = FindUngapped(words, packed, cutoff, parameters);
+                if (ungapped.Count == 0)
+                    continue;
+                var hits = SearchSubject(strands, _subjects[subject], packed, subject, ungapped, cutoff, searchSpace, options, parameters);
                 if (hits.Count > 0)
                     bySubject.Add(hits);
             }
@@ -186,30 +157,11 @@ public static class BlastNucleotideSearch
         }
     }
 
-    // The query mask on the plus strand and mirrored on the minus strand.
-    private static bool[][]? MaskByStrand(IReadOnlyList<(int Start, int End)>? intervals, int length)
-    {
-        if (intervals is null || intervals.Count == 0)
-            return null;
-        var plus = new bool[length];
-        foreach (var (start, end) in intervals)
-        {
-            if (start < 0 || end > length || start > end)
-                throw new ArgumentOutOfRangeException(nameof(intervals), "Query mask intervals must lie in the query.");
-            plus.AsSpan(start, end - start).Fill(true);
-        }
-
-        var minus = (bool[])plus.Clone();
-        Array.Reverse(minus);
-        return [plus, minus];
-    }
-
     private sealed class Statistics
     {
         public static readonly Statistics Instance = new();
         public readonly BlastStatistics.Parameters Gapped =
             BlastStatistics.GetBlastnGappedParameters(new ScoringMatrix(Reward, Penalty, 0, 0));
-        public readonly int UngappedXDrop = (int)Math.Ceiling(UngappedXDropBits * Math.Log(2) / UngappedLambda);
         public int GapXDrop => (int)(GapXDropBits * Math.Log(2) / Gapped.Lambda);
         public int FinalGapXDrop => Math.Max((int)(FinalGapXDropBits * Math.Log(2) / Gapped.Lambda), GapXDrop);
     }
@@ -224,93 +176,12 @@ public static class BlastNucleotideSearch
 
     private const byte Substitution = 0, GapInSubject = 1, GapInQuery = 2;
 
-    // The initial word hits in the order BLAST+ meets them: the subject is scanned every
-    // word − lookup width + 1 bases, a hit is extended exactly to the left (at most word − lookup width bases) and
-    // kept when the exact match reaches the word size (blast_nascan.c, na_ungapped.c). A long exact run therefore
-    // offers several start points; the diagonal bookkeeping decides which of them are extended.
-    private static IEnumerable<(int S, int Strand, int Q)> ScanHits(byte[][] strands, byte[] subject,
-        List<(int S, int Strand, int Q)> runs, int wordSize, bool[][]? masked)
-    {
-        int width = LookupWidth(wordSize, 2L * strands[0].Length);
-        int step = wordSize - width + 1;
-        var hits = new List<(int Scan, int Strand, int Q, int S)>();
-        foreach (var (start, strand, q) in runs)
-        {
-            byte[] query = strands[strand];
-            int length = 0;
-            while (q + length < query.Length && start + length < subject.Length
-                   && IsMatch(query[q + length], subject[start + length]))
-                length++;
-
-            for (int scan = (start + step - 1) / step * step; scan + width <= start + length; scan += step)
-            {
-                int s = Math.Max(start, scan - (wordSize - width));
-                if (masked is not null)
-                {
-                    // The word must be unmasked: the left extension stops at a masked base (s_IsSeedMasked).
-                    bool[] mask = masked[strand];
-                    int left = scan;
-                    while (left > s && !mask[q + left - 1 - start])
-                        left--;
-                    s = left;
-                    if (s + wordSize > start + length || mask.AsSpan(q + s - start, wordSize).Contains(true))
-                        continue;
-                }
-
-                if (s + wordSize <= start + length)
-                    hits.Add((scan, strand, q + scan - start, s));
-            }
-        }
-
-        hits.Sort();
-        return hits.Select(h => (h.S, h.Strand, h.Q - (h.Scan - h.S)));
-    }
-
-    // Lookup-table word width chosen by BlastChooseNaLookupTable (blast_nalookup.c) from the word size and the
-    // number of query words (both strands).
-    private static int LookupWidth(int wordSize, long entries)
-    {
-        // Rows: (entry-count limit, width); the last width applies above every limit.
-        (long Limit, int Width)[] rows = wordSize switch
-        {
-            <= 6 => [(long.MaxValue, wordSize)],
-            7 => [(250, 6), (long.MaxValue, 7)],
-            8 => [(8500, 7), (long.MaxValue, 8)],
-            9 => [(1250, 7), (21000, 8), (long.MaxValue, 9)],
-            10 => [(1250, 7), (8500, 8), (18000, 9), (long.MaxValue, 10)],
-            11 => [(12000, 8), (180000, 10), (long.MaxValue, 11)],
-            12 => [(8500, 8), (18000, 9), (60000, 10), (900000, 11), (long.MaxValue, 12)],
-            _ => [(8500, 8), (300000, 11), (long.MaxValue, 12)],
-        };
-        return Array.Find(rows, r => entries < r.Limit).Width;
-    }
-
-    private static List<Hit> SearchSubject(byte[][] strands, byte[] subject, int subjectIndex,
-        List<(int S, int Strand, int Q)> seeds, int wordSize, double searchSpace, Options options, Statistics statistics,
-        bool[][]? masked)
+    // packed: the subject as seeding and the preliminary extension read it (PackSubject); subject: as given.
+    private static List<Hit> SearchSubject(byte[][] strands, byte[] subject, byte[] packed, int subjectIndex, List<Hsp> ungapped,
+        int cutoff, double searchSpace, Options options, Statistics statistics)
     {
         int queryLength = strands[0].Length;
         var parameters = statistics.Gapped;
-        // BLAST_Cutoffs: the smallest score with E ≤ expect.
-        int cutoff = Math.Max(1, (int)Math.Ceiling(Math.Log(parameters.K * searchSpace / options.MaxEValue) / parameters.Lambda));
-
-        // Ungapped extensions, one per explored diagonal region.
-        // As BLAST+ for concatenated queries up to 8000 (both strands), the diagonals share a circular array of the
-        // next power of two, so a hit can be covered by an extension on an aliased diagonal (na_ungapped.c).
-        int concatenated = 2 * queryLength + 1;
-        int mask = concatenated > 8000 ? -1 : (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)concatenated) - 1;
-        var diagonalEnd = new Dictionary<int, int>();
-        var ungapped = new List<Hsp>();
-        foreach (var (s, strand, q) in ScanHits(strands, subject, seeds, wordSize, masked))
-        {
-            int key = (s - q - strand * (queryLength + 1)) & mask;
-            if (diagonalEnd.TryGetValue(key, out int end) && s < end)
-                continue;
-            Hsp hsp = ExtendUngapped(strands[strand], subject, q, s, -statistics.UngappedXDrop);
-            hsp.Strand = strand;
-            diagonalEnd[key] = Math.Max(hsp.SEnd, s + wordSize);
-            ungapped.Add(hsp);
-        }
 
         // Preliminary gapped stage.
         var preliminary = new List<Hsp>();
@@ -329,7 +200,7 @@ public static class BlastNucleotideSearch
             if (IsContained(tree, initial))
                 continue;
             int half = (initial.QEnd - initial.QStart) / 2;
-            Hsp gapped = ExtendGreedy(strands[initial.Strand], subject, initial.QStart + half, initial.SStart + half,
+            Hsp gapped = ExtendGreedy(strands[initial.Strand], packed, initial.QStart + half, initial.SStart + half,
                 statistics.GapXDrop, traceback: false);
             gapped.Strand = initial.Strand;
             if (gapped.Score >= cutoff)
@@ -727,7 +598,8 @@ public static class BlastNucleotideSearch
             {
                 for (int k = 0; k < length; k++, q++, s++)
                 {
-                    if (IsMatch(query[q], subject[s]))
+                    // Blast_HSPGetNumIdentities: equal codes, an ambiguity code against itself included.
+                    if (query[q] == subject[s])
                         identities++;
                 }
             }
@@ -828,7 +700,7 @@ public static class BlastNucleotideSearch
         int offset = Math.Min(hsp.SSeed - hsp.SStart, hsp.QSeed - hsp.QStart);
         int score = -1;
         int q = hsp.QSeed, s = hsp.SSeed;
-        while (q < hsp.QEnd && s < subject.Length && IsMatch(query[q++], subject[s++]))
+        while (q < hsp.QEnd && s < subject.Length && query[q++] == subject[s++])
         {
             if (++score > maxIdentityRun)
                 return;
@@ -836,7 +708,7 @@ public static class BlastNucleotideSearch
 
         q = hsp.QSeed;
         s = hsp.SSeed;
-        while (q >= 0 && s >= 0 && q < query.Length && s < subject.Length && IsMatch(query[q--], subject[s--]))
+        while (q >= 0 && s >= 0 && q < query.Length && s < subject.Length && query[q--] == subject[s--])
         {
             if (++score > maxIdentityRun)
                 return;
@@ -851,7 +723,7 @@ public static class BlastNucleotideSearch
         int index;
         for (index = qStart; index < qStart + length; index++)
         {
-            match = IsMatch(query[index], subject[index + sStart - qStart]);
+            match = query[index] == subject[index + sStart - qStart];
             if (match != previous)
             {
                 previous = match;
@@ -1434,12 +1306,4 @@ public static class BlastNucleotideSearch
 
         return codes;
     }
-
-    // Word text: the four bases, N for every ambiguous residue (never indexed).
-    private static string Normalize(byte[] codes)
-        => string.Create(codes.Length, codes, static (span, values) =>
-        {
-            for (int i = 0; i < span.Length; i++)
-                span[i] = values[i] switch { 1 => 'A', 2 => 'C', 4 => 'G', 8 => 'T', _ => 'N' };
-        });
 }
