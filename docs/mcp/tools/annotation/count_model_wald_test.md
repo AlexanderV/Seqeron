@@ -26,13 +26,13 @@ default the adjusted p-value refers to any change, also a small one.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.CountDesigns.cs#L348](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L348)
+- Source: [TranscriptomeAnalyzer.CountDesigns.cs#L485](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L485)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `genes` | object[] | Yes | `{ geneId, counts }`: raw (not normalised) read counts, in the order of the samples of the design. Give all genes, since they share the dispersion trend. |
+| `genes` | object[] | Yes | `{ geneId, counts, weights?, normalizationFactors? }`: raw (not normalised) read counts, in the order of the samples of the design. Give all genes, since they share the dispersion trend. `weights`: weight of every count in the likelihood (≥ 0; only the ratios within a gene matter), e.g. of zero-inflated single-cell data. `normalizationFactors`: factor of every sample for this gene, e.g. for GC content or transcript length, used instead of size factors. Both for all genes or for none. |
 | `design` | object | Yes | Design. Either `{ variables }`, an additive model with intercept: `{ name, levels, reference? }` for a factor (one level per sample; reference defaults to the alphabetically first level) or `{ name, values }` for a numeric covariate; or `{ coefficientNames, matrix }` with one row per sample. |
 | `contrast` | object | Yes | `{ factor, numerator, denominator }`, `{ coefficient }` or `{ weights }`; exactly one form. |
 | `alpha` | number | No | Threshold of the adjusted p-value and target of the independent filtering (default 0.05). |
@@ -40,6 +40,8 @@ default the adjusted p-value refers to any change, also a small one.
 | `independentFiltering` | boolean | No | Leave genes with low mean counts out of the multiple-testing correction where that gives more significant genes (default true). |
 | `handleOutliers` | boolean | No | Detect count outliers by Cook's distance; needs groups of three or more replicates (default true). |
 | `alternative` | string | No | What a significant test shows about the log2 fold change b and the threshold: notZero (default): b differs from 0 and the threshold only filters the estimates; greaterAbs: \|b\| is above the threshold; lessAbs: \|b\| is below it (threshold > 0); greater: b is above it; less: b is below minus the threshold. |
+| `sizeFactorMethod` | string | No | Estimation of the size factors: `medianOfRatios` (default; genes with reads in every sample) or `poscounts` (all genes; for sparse data). |
+| `sizeFactors` | number[] | No | Known size factor of every sample, used instead of estimated ones. |
 
 ## Output Schema
 
@@ -58,6 +60,8 @@ default the adjusted p-value refers to any change, also a small one.
 | 1004 | The design does not have full rank, or has as many coefficients as samples |
 | 1005 | The contrast is missing, ambiguous, or names an unknown factor, level or coefficient |
 | 1006 | Unknown alternative, or a tested threshold that is negative (or 0 with `lessAbs`) |
+| 1007 | Unknown size-factor method; a size factor is not positive and finite, or their number differs from the samples; sizeFactors and normalizationFactors are both given; every gene has a sample without reads (use poscounts) |
+| 1008 | `weights` or `normalizationFactors` are given for some genes only, have the wrong length, or are negative (factors: or 0) or not finite |
 
 ## Example
 
@@ -186,5 +190,5 @@ Two groups in two batches:
 
 ## References
 
-- [TranscriptomeAnalyzer.CountModel.WaldTest](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L348)
+- [TranscriptomeAnalyzer.CountModel.WaldTest](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L485)
 - [Differential_Expression.md](../../../algorithms/Transcriptome/Differential_Expression.md)

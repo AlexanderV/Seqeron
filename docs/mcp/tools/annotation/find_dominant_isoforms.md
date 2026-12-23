@@ -20,7 +20,7 @@ is not expressed).
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1151](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1151)
+- Source: [TranscriptomeAnalyzer.cs#L1080](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1080)
 
 ## Input Schema
 
