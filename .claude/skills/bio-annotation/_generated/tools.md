@@ -151,6 +151,7 @@
 | `rna_to_dot_bracket` | Analysis | `RnaSecondaryStructure.ToDotBracket` | [doc](../../../../docs/mcp/tools/analysis/rna_to_dot_bracket.md) |
 | `rna_window_mfe` | Analysis | `RnaSecondaryStructure.CalculateWindowMfe` | [doc](../../../../docs/mcp/tools/analysis/rna_window_mfe.md) |
 | `rna_windowed_accessibility` | Analysis | `RnaSecondaryStructure.CalculateWindowedPartition` | [doc](../../../../docs/mcp/tools/analysis/rna_windowed_accessibility.md) |
+| `scan_prosite_database` | Analysis | `ProteinMotifFinder.FindPrositeEntryMatches` | [doc](../../../../docs/mcp/tools/analysis/scan_prosite_database.md) |
 | `scan_with_alphabet_pwm` | Analysis | `MotifFinder.ScanWithAlphabetPwm` | [doc](../../../../docs/mcp/tools/analysis/scan_with_alphabet_pwm.md) |
 | `scan_with_pwm` | Analysis | `MotifFinder.ScanWithPwm` | [doc](../../../../docs/mcp/tools/analysis/scan_with_pwm.md) |
 | `scan_with_pwm_both_strands` | Analysis | `MotifFinder.ScanWithPwmBothStrands` | [doc](../../../../docs/mcp/tools/analysis/scan_with_pwm_both_strands.md) |
@@ -194,6 +195,7 @@
 | `chromatin_overlap_enrichment` | Annotation | `EpigeneticsAnalyzer.OverlapEnrichment` | [doc](../../../../docs/mcp/tools/annotation/chromatin_overlap_enrichment.md) |
 | `classify_mutation` | Annotation | `VariantCaller.ClassifyMutation` | [doc](../../../../docs/mcp/tools/annotation/classify_mutation.md) |
 | `classify_pre_mirna` | Annotation | `MiRnaAnalyzer.ClassifyPreMiRna` | [doc](../../../../docs/mcp/tools/annotation/classify_pre_mirna.md) |
+| `classify_pre_mirna_micropred` | Annotation | `MiRnaAnalyzer.ClassifyPreMiRnaMicroPred` | [doc](../../../../docs/mcp/tools/annotation/classify_pre_mirna_micropred.md) |
 | `classify_pre_mirna_mipred` | Annotation | `MiRnaAnalyzer.ClassifyPreMiRnaMiPred` | [doc](../../../../docs/mcp/tools/annotation/classify_pre_mirna_mipred.md) |
 | `classify_pre_mirna_triplet_svm` | Annotation | `MiRnaAnalyzer.ClassifyPreMiRnaTripletSvm` | [doc](../../../../docs/mcp/tools/annotation/classify_pre_mirna_triplet_svm.md) |
 | `classify_repeat` | Annotation | `GenomeAnnotator.ClassifyRepeat` | [doc](../../../../docs/mcp/tools/annotation/classify_repeat.md) |

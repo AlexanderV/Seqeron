@@ -826,8 +826,6 @@ public class ProteinMotifFinder_FindDomainsByHmm_Tests
     //   4  216-254 40.454269  0.039276  1.3608e-14
     //   5  259-298 23.443121  0.197371  3.3071e-09
     //   6  303-340 27.824228  0.672585  1.3565e-10
-    // HMMER computes these in single precision (float32); this double-precision engine matches the
-    // scores to ~1e-3 bits, the envelope bounds exactly, and the i-Evalues to ~3 sig figs.
     private static readonly (int From, int To, double Score, double Ie)[] Gbb1Wd40Domains =
     {
         (45, 83, 31.139467, 1.2100929e-11),
@@ -839,7 +837,7 @@ public class ProteinMotifFinder_FindDomainsByHmm_Tests
         (303, 340, 27.824228, 1.3564733e-10),
     };
 
-    // Tolerances: scores to 1e-2 bits (HMMER float32 vs our float64); i-Evalues to a 5% relative
+    // Tolerances: scores to 1e-2 bits ; i-Evalues to a 5% relative
     // band (a ~1e-3 bit score difference is amplified by the exp in the survival function).
     private const double DomainScoreToleranceBits = 1e-2;
     private const double IEvalueRelativeTolerance = 0.05;
@@ -1020,8 +1018,6 @@ public class ProteinMotifFinder_FindDomainsByHmm_Tests
     //   coretrim12 (L=84): dom0 env 1-37 sc=48.047169 iE=3.660439e-17 ; dom1 env 37-84 sc=66.678467 iE=5.545048e-23
     //   coretrim4  (L=92): dom0 env 1-46 sc=57.023777                 ; dom1 env 45-92 sc=66.338997
     //   coretrim16 (L=80): dom0 env 1-33 sc=40.831696                 ; dom1 env 33-80 sc=66.867706
-    // HMMER samples in single precision with a fixed-seed LCG; this double-precision engine reproduces
-    // the domain COUNT and the envelope COORDINATES exactly, and the per-domain scores within ~0.1 bit.
     // The 48-aa SH3 core = residues 3..50 of Sh3TruePositive (env 3-50 of the single-domain match).
     private static string Sh3Core => Sh3TruePositive.Substring(2, 48);
 

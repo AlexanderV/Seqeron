@@ -5,8 +5,9 @@ description: >-
   Seqeron (MCP tools OR the C# API). Phylogenetics: distance matrices
   (p-distance / Jukes-Cantor / Kimura-2P / Hamming), tree construction
   (Neighbor-Joining, UPGMA), Newick parse/serialize, tree stats (depth, length,
-  leaves, MRCA, patristic + rooted/unrooted Robinson-Foulds distance), bootstrap
-  support (Felsenstein, transfer/TBE). Population genetics: allele/genotype
+  leaves, node depths, MRCA, patristic + rooted/unrooted Robinson-Foulds distance),
+  bootstrap support (Felsenstein, transfer/TBE + transfer index), consensus trees
+  (strict / majority-rule / extended). Population genetics: allele/genotype
   frequencies (biallelic and multi-allelic), minor allele frequency (MAF) + MAF
   filtering, Hardy-Weinberg equilibrium (chi-square, exact, X-linked,
   multi-allelic), Fst / F-statistics (Wright, Hudson, Weir-Cockerham, Nei Gst),
@@ -23,7 +24,7 @@ allowed-tools: Read, Bash, Grep, Glob
 
 # bio-phylo-popgen — phylogeny + population genetics
 
-Routing + orchestration skill for the **Phylogenetics** (15) and **Population** (37) servers = **52 tools**.
+Routing + orchestration skill for the **Phylogenetics** (18) and **Population** (37) servers = **55 tools**.
 It picks the right tool for a tree-building or popgen question and gives a **dual-mode** recipe
 (MCP tool calls **and** the equivalent `Seqeron.Genomics` C# `Method ID`s).
 
@@ -45,10 +46,11 @@ It picks the right tool for a tree-building or popgen question and gives a **dua
 | Pairwise **distance matrix** of aligned seqs | `distance_matrix` / `PhylogeneticAnalyzer.CalculateDistanceMatrix` |
 | Evolutionary **distance between two** aligned seqs | `pairwise_distance` / `PhylogeneticAnalyzer.CalculatePairwiseDistance` |
 | **Serialize / parse** Newick | `to_newick` / `.ToNewick` · `parse_newick` / `.ParseNewick` |
-| Tree **stats** (height / total length / leaves) | `tree_depth` `.GetTreeDepth` · `tree_length` `.CalculateTreeLength` · `tree_leaves` `.GetLeaves` |
+| Tree **stats** (height / total length / leaves) | `tree_depth` `.GetTreeDepth` · `tree_length` `.CalculateTreeLength` · `tree_leaves` `.GetLeaves` · per-node depth (Bio.Phylo `depths()`) `node_depths` `.GetNodeDepths` |
 | **MRCA** / path length between taxa | `mrca` `.FindMRCA` · `patristic_distance` `.PatristicDistance` |
 | **Compare two trees** (topology distance) | rooted `robinson_foulds_distance` `.RobinsonFouldsDistance` · unrooted + normalized `unrooted_robinson_foulds_distance` `.CalculateUnrootedRobinsonFoulds` / `.CalculateNormalizedUnrootedRobinsonFoulds` |
-| **Clade support** (resampling) | `bootstrap_support` `.Bootstrap` (Felsenstein or TBE, codon blocks) · `transfer_bootstrap_support` `.TransferBootstrapSupport` (TBE from replicate trees you supply) |
+| **Clade support** (resampling) | `bootstrap_support` `.Bootstrap` (Felsenstein or TBE, codon blocks) · `transfer_bootstrap_support` `.TransferBootstrapSupport` (TBE from replicate trees you supply) · `transfer_bootstrap_statistics` `.TransferBootstrapStatistics` (booster average transfer distance per branch + transfer index per taxon) |
+| **Consensus tree** of replicate / candidate trees (strict, majority-rule p, extended) | `consensus_tree` `.ConsensusTree` |
 | **Allele frequencies** from genotype counts · **any number of alleles** | `allele_frequencies` `.CalculateAlleleFrequencies(AA,Aa,aa)` · `multiallelic_allele_frequencies` `.CalculateAlleleFrequencies(calls)` |
 | **MAF** from a genotype vector · **multi-allelic MAF** · **filter** variants by MAF | `minor_allele_frequency` `.CalculateMAF` · `multiallelic_minor_allele_frequency` `.CalculateMultiallelicMAF` · `filter_variants_by_maf` `.FilterByMAF` |
 | **Observed heterozygosity** from individuals' genotypes | `observed_heterozygosity` / `.CalculateObservedHeterozygosity` |

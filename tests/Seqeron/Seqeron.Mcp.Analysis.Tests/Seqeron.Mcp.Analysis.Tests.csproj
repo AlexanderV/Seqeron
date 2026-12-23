@@ -25,6 +25,7 @@
     <Compile Include="..\Seqeron.Genomics.Tests\Helpers\Mc2SyntheticFiles.cs" Link="Helpers\Mc2SyntheticFiles.cs" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\mc2_synth_data.pkl" Link="TestData\Disorder\mc2_synth_data.pkl" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\mc2_synth_oracle.tsv" Link="TestData\Disorder\mc2_synth_oracle.tsv" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Prosite\prosite_excerpt.dat" Link="TestData\Prosite\prosite_excerpt.dat" />
   </ItemGroup>
 
   <ItemGroup>

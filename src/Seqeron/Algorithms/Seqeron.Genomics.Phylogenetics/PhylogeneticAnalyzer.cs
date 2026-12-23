@@ -7,7 +7,7 @@ namespace Seqeron.Genomics.Phylogenetics;
 /// Provides phylogenetic tree construction and analysis algorithms.
 /// Supports UPGMA, Neighbor-Joining, and distance matrix calculations.
 /// </summary>
-public static class PhylogeneticAnalyzer
+public static partial class PhylogeneticAnalyzer
 {
     /// <summary>
     /// Represents a node in a phylogenetic tree.
@@ -417,15 +417,7 @@ public static class PhylogeneticAnalyzer
     /// <exception cref="ArgumentOutOfRangeException">Undefined <paramref name="method"/> value.</exception>
     public static double CalculatePairwiseDistance(
         string seq1, string seq2, DistanceMethod method = DistanceMethod.JukesCantor)
-    {
-        ArgumentNullException.ThrowIfNull(seq1);
-        ArgumentNullException.ThrowIfNull(seq2);
-        ValidateMethod(method, nameof(method));
-        if (seq1.Length != seq2.Length)
-            throw new ArgumentException("Sequences must have the same length.");
-
-        return DistanceFromCounts(CountSites(seq1, seq2, usable: null), method, gammaShape: null);
-    }
+        => CalculatePairwiseDistance(seq1, seq2, method, new DistanceOptions());
 
     /// <summary>
     /// <see cref="CalculatePairwiseDistance(string, string, DistanceMethod)"/> with gamma-distributed
@@ -1914,7 +1906,46 @@ public static class PhylogeneticAnalyzer
         ArgumentNullException.ThrowIfNull(referenceTree);
         ArgumentNullException.ThrowIfNull(replicateTrees);
 
-        var accumulator = new TransferAccumulator(referenceTree);
+        return Accumulate(new TransferAccumulator(referenceTree), replicateTrees).Support();
+    }
+
+    /// <summary>
+    /// The auxiliary outputs of <c>booster -a tbe</c> (Lemoine et al. 2018): for every internal branch of the
+    /// reference tree its topological depth, average transfer distance and support, and for every taxon the
+    /// transfer index.
+    /// </summary>
+    /// <remarks>
+    /// <para>Branches, distances and supports are those of <see cref="TransferBootstrapSupport"/>; the depth p is
+    /// the number of taxa on the smaller side. The two branches at a bifurcating root are listed separately (as
+    /// booster does) and both enter the transfer index.</para>
+    /// <para>Transfer index of a taxon (booster <c>-S</c>, "tIndex"): in one replicate, the fraction of the
+    /// <em>close</em> reference branches — p ≥ ⌈1/c + 1⌉ and distance / (p − 1) ≤ c, with c =
+    /// <paramref name="distanceCutoff"/> — for which the taxon has to be moved to reach the closest replicate
+    /// branch (ties: the first in post-order of the replicate tree); averaged over the replicates and expressed
+    /// in percent. It is NaN for every taxon when some replicate has no close branch (booster's 0/0), in
+    /// particular when no reference branch is deep enough (p ≥ 5 for the default c = 0.3).</para>
+    /// </remarks>
+    /// <param name="referenceTree">Tree whose branches are scored.</param>
+    /// <param name="replicateTrees">Replicate trees (≥1) with the same leaf names.</param>
+    /// <param name="distanceCutoff">Normalised transfer distance cutoff of the transfer index, in (0, 1]
+    /// (booster <c>-d</c>, default 0.3).</param>
+    /// <returns>The branch statistics and the transfer index by taxon name.</returns>
+    /// <exception cref="ArgumentNullException">A tree or the sequence of trees is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The cutoff is outside (0, 1].</exception>
+    /// <exception cref="ArgumentException">No replicate tree, repeated leaf names, or different leaf sets.</exception>
+    public static TransferBootstrapStatisticsResult TransferBootstrapStatistics(
+        PhyloNode referenceTree, IEnumerable<PhyloNode> replicateTrees, double distanceCutoff = 0.3)
+    {
+        ArgumentNullException.ThrowIfNull(referenceTree);
+        ArgumentNullException.ThrowIfNull(replicateTrees);
+        if (!(distanceCutoff is > 0 and <= 1))
+            throw new ArgumentOutOfRangeException(nameof(distanceCutoff), distanceCutoff, "The cutoff must be in (0, 1].");
+
+        return Accumulate(new TransferAccumulator(referenceTree, distanceCutoff), replicateTrees).Statistics();
+    }
+
+    private static TransferAccumulator Accumulate(TransferAccumulator accumulator, IEnumerable<PhyloNode> replicateTrees)
+    {
         foreach (var replicate in replicateTrees)
         {
             if (replicate is null)
@@ -1925,7 +1956,7 @@ public static class PhylogeneticAnalyzer
         if (accumulator.Replicates == 0)
             throw new ArgumentException("At least 1 replicate tree required.", nameof(replicateTrees));
 
-        return accumulator.Support();
+        return accumulator;
     }
 
     /// <summary>Sums, over replicate trees, the minimum transfer distance of each reference branch.</summary>
@@ -1935,10 +1966,15 @@ public static class PhylogeneticAnalyzer
         private readonly List<(string Key, bool[] Members, int Size)> _branches = new();
         private readonly long[] _sums;
 
+        // booster's taxon transfer index; null when only the supports are wanted.
+        private readonly double? _cutoff;
+        private readonly double[] _taxonIndexSums;
+
         public int Replicates { get; private set; }
 
-        public TransferAccumulator(PhyloNode reference)
+        public TransferAccumulator(PhyloNode reference, double? transferIndexCutoff = null)
         {
+            _cutoff = transferIndexCutoff;
             foreach (var leaf in GetLeaves(reference))
             {
                 if (!_taxa.TryAdd(leaf.Name, _taxa.Count))
@@ -1947,6 +1983,7 @@ public static class PhylogeneticAnalyzer
 
             int n = _taxa.Count;
             var (nodes, _) = Flatten(reference);
+            long keyCharacters = 0;
             foreach (var node in nodes)
             {
                 var clade = GetLeaves(node).Select(l => l.Name).ToList();
@@ -1956,10 +1993,16 @@ public static class PhylogeneticAnalyzer
                 var members = new bool[n];
                 foreach (var name in clade)
                     members[_taxa[name]] = true;
-                _branches.Add((FormatCladeKey(clade), members, clade.Count));
+                var key = FormatCladeKey(clade);
+                AddToKeyBudget(ref keyCharacters, key.Length);
+                if ((long)n * (_branches.Count + 1) > MaxBranchMembershipCells)
+                    throw new ArgumentException(
+                        $"The reference tree is too large: taxa × branches is limited to {MaxBranchMembershipCells}.", nameof(reference));
+                _branches.Add((key, members, clade.Count));
             }
 
             _sums = new long[_branches.Count];
+            _taxonIndexSums = new double[n];
         }
 
         public void Add(PhyloNode tree)
@@ -1995,6 +2038,9 @@ public static class PhylogeneticAnalyzer
                     "A replicate tree must have exactly the leaf names of the reference tree.", nameof(tree));
 
             var common = new int[nodes.Count];
+            int[]? postOrder = _cutoff is null ? null : PostOrderWithoutRoot(nodes, firstChild);
+            var moved = new int[n];
+            int closeBranches = 0;
             for (int b = 0; b < _branches.Count; b++)
             {
                 var (_, members, branchSize) = _branches[b];
@@ -2012,22 +2058,117 @@ public static class PhylogeneticAnalyzer
                 }
 
                 _sums[b] += best;
+
+                if (postOrder is null)
+                    continue;
+
+                // booster: a branch counts for the transfer index when it is close enough to a replicate
+                // branch (normalised distance <= cutoff) and deep enough (p >= ceil(1/cutoff + 1)).
+                int depth = Math.Min(branchSize, n - branchSize);
+                double cutoff = _cutoff!.Value;
+                if (!((double)best / (depth - 1.0) <= cutoff && depth >= Math.Ceiling(1.0 / cutoff + 1.0)))
+                    continue;
+
+                closeBranches++;
+                if (best > 0)
+                    CountMovedTaxa(members, branchSize, best, postOrder, size, common, taxon, nodes, firstChild, moved);
+            }
+
+            if (postOrder != null)
+            {
+                // As booster: 0/0 (no close branch in this replicate) makes the index NaN.
+                for (int t = 0; t < n; t++)
+                    _taxonIndexSums[t] += (double)moved[t] / closeBranches;
             }
 
             Replicates++;
         }
 
+        /// <summary>
+        /// Adds to <paramref name="moved"/> the taxa transferred between a reference branch and its closest
+        /// replicate branch; ties go to the first one in post-order of the replicate tree, as in booster.
+        /// </summary>
+        private static void CountMovedTaxa(
+            bool[] members, int branchSize, int distance, int[] postOrder, int[] size, int[] common, int[] taxon,
+            List<PhyloNode> nodes, List<int> firstChild, int[] moved)
+        {
+            int n = members.Length;
+            foreach (int v in postOrder)
+            {
+                int hamming = size[v] + branchSize - 2 * common[v];
+                if (Math.Min(hamming, n - hamming) != distance)
+                    continue;
+
+                var below = new bool[n];
+                var pending = new Stack<int>();
+                pending.Push(v);
+                while (pending.Count > 0)
+                {
+                    int u = pending.Pop();
+                    if (taxon[u] >= 0)
+                        below[taxon[u]] = true;
+                    for (int c = 0; c < nodes[u].Children.Count; c++)
+                        pending.Push(firstChild[u] + c);
+                }
+
+                // The smaller of the two sets: the taxa on which the sides differ, or those on which they agree.
+                bool takeDifferent = hamming < n - hamming;
+                for (int t = 0; t < n; t++)
+                    if ((members[t] != below[t]) == takeDifferent)
+                        moved[t]++;
+                return;
+            }
+        }
+
+        /// <summary>Indices of all nodes but the root (index 0), children in order before their parent.</summary>
+        private static int[] PostOrderWithoutRoot(List<PhyloNode> nodes, List<int> firstChild)
+        {
+            // Reverse of the preorder that visits children from last to first.
+            var order = new int[nodes.Count];
+            int filled = nodes.Count;
+            var pending = new Stack<int>();
+            pending.Push(0);
+            while (pending.Count > 0)
+            {
+                int v = pending.Pop();
+                order[--filled] = v;
+                for (int c = 0; c < nodes[v].Children.Count; c++)
+                    pending.Push(firstChild[v] + c);
+            }
+
+            return order[..^1];
+        }
+
+        public TransferBootstrapStatisticsResult Statistics()
+        {
+            var index = _taxa.ToDictionary(
+                kv => kv.Key, kv => _taxonIndexSums[kv.Value] * 100.0 / Replicates, StringComparer.Ordinal);
+            return new TransferBootstrapStatisticsResult(Branches(), index);
+        }
+
         public IReadOnlyDictionary<string, double> Support()
         {
             var support = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (var branch in Branches())
+                support[branch.Clade] = branch.Support;
+
+            return support;
+        }
+
+        // Per reference branch: smaller side p, mean transfer distance δ̄ and TBE support 1 − δ̄/(p − 1).
+        private List<TransferBranchStatistics> Branches()
+        {
+            int n = _taxa.Count;
+            var branches = new List<TransferBranchStatistics>(_branches.Count);
             for (int b = 0; b < _branches.Count; b++)
             {
                 var (key, _, branchSize) = _branches[b];
-                int p = Math.Min(branchSize, _taxa.Count - branchSize);
-                support[key] = 1.0 - (double)_sums[b] / Replicates / (p - 1);
+                int p = Math.Min(branchSize, n - branchSize);
+                double average = (double)_sums[b] / Replicates;
+                branches.Add(new TransferBranchStatistics(key, p, average, 1.0 - average / (p - 1)));
             }
 
-            return support;
+            return branches;
         }
     }
 
@@ -2059,6 +2200,22 @@ public static class PhylogeneticAnalyzer
         }
 
         return branches;
+    }
+
+    /// <summary>
+    /// Every branch is identified by the list of its leaves, so the output of the per-branch methods grows with the
+    /// square of the taxon count; this bounds the total length of those keys.
+    /// </summary>
+    public const long MaxCladeKeyCharacters = 50_000_000;
+
+    private const long MaxBranchMembershipCells = 200_000_000;
+
+    private static void AddToKeyBudget(ref long total, int keyLength)
+    {
+        total += keyLength;
+        if (total > MaxCladeKeyCharacters)
+            throw new ArgumentException(
+                $"The trees are too large: the branch keys would exceed {MaxCladeKeyCharacters} characters in total.");
     }
 
     /// <summary>Ordinally sorted, <c>|</c>-joined leaf names; names that would be ambiguous are quoted.</summary>

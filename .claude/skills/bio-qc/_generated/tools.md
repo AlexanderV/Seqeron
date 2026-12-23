@@ -20,6 +20,8 @@
 | `embl_features` | Parsers | `EmblParser.GetFeatures` | [doc](../../../../docs/mcp/tools/parsers/embl_features.md) |
 | `embl_parse` | Parsers | `EmblParser.Parse` | [doc](../../../../docs/mcp/tools/parsers/embl_parse.md) |
 | `embl_statistics` | Parsers | `EmblParser.Statistics` | [doc](../../../../docs/mcp/tools/parsers/embl_statistics.md) |
+| `fasta_build_index` | Parsers | `IndexedFasta.BuildIndex` | [doc](../../../../docs/mcp/tools/parsers/fasta_build_index.md) |
+| `fasta_fetch_region` | Parsers | `IndexedFasta.Fetch` | [doc](../../../../docs/mcp/tools/parsers/fasta_fetch_region.md) |
 | `fasta_format` | Parsers | `FastaParser.ToFasta` | [doc](../../../../docs/mcp/tools/parsers/fasta_format.md) |
 | `fasta_parse` | Parsers | `FastaParser.Parse` | [doc](../../../../docs/mcp/tools/parsers/fasta_parse.md) |
 | `fasta_write` | Parsers | `FastaParser.WriteFile` | [doc](../../../../docs/mcp/tools/parsers/fasta_write.md) |

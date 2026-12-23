@@ -2316,6 +2316,93 @@ public class AnalysisTools
         return new FindProteinMotifsResult(items);
     }
 
+    [McpServerTool(Name = "scan_prosite_database", Title = "Protein — Scan with a PROSITE Data File", ReadOnly = true)]
+    [Description("Scan a protein sequence against the patterns and generalized profiles of a prosite.dat file on the server's disk, as ps_scan.pl -d does. The file is not bundled (PROSITE is CC BY-NC-ND 4.0; download it from ftp.expasy.org/databases/prosite). Set skipFrequent=true for functional annotation: it leaves out motifs that match almost any protein. Pattern hits are in hits, profile (domain) hits with raw and normalized score, level and alignment in profileHits. Positions are 0-based inclusive.")]
+    public static ScanPrositeDatabaseResult ScanPrositeDatabase(
+        [Description("Protein sequence.")] string proteinSequence,
+        [Description("Path of the PROSITE data file (prosite.dat format); must exist.")] string databasePath,
+        [Description("ps_scan -s: leave out entries flagged SKIP-FLAG=TRUE (frequent, unspecific motifs), also when named in accessions (default false, as ps_scan).")] bool skipFrequent = false,
+        [Description("ps_scan -p: scan only these PROSITE accessions, e.g. [\"PS00028\", \"PS50002\"]. Default: all entries.")] string[]? accessions = null,
+        [Description("ps_scan -g: ranges (n,m) take as few residues as possible (default false).")] bool nonGreedy = false,
+        [Description("ps_scan -v: continue after the end of a hit instead of one residue after its start (default false).")] bool noOverlaps = false,
+        [Description("ps_scan -i: also report hits that lie entirely inside the previous hit (default false).")] bool allowIncludes = false,
+        [Description("ps_scan -x: how many X of the sequence may lie on positions that accept specific residues; negative = no limit. Default: option not given (a hit that runs over such an X is dropped; with 0 the shorter hit without X is found).")] int? maxUnknownResidues = null,
+        [Description("Scan the profile entries too (default true; false = ps_scan -r). All profiles of PROSITE take a few seconds per protein.")] bool scanProfiles = true,
+        [Description("ps_scan -l: lowest cut-off level of the profile hits. 0 = the hits PROSITE counts (default), -1 = also weak ones.")] int profileLevel = 0,
+        [Description("Adjust the levels of profile hits by the repeat and competition rules of PROSITE (default true; false = ps_scan --nopp).")] bool postProcessProfiles = true)
+    {
+        if (string.IsNullOrEmpty(proteinSequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
+        if (string.IsNullOrWhiteSpace(databasePath))
+            throw new ArgumentException("databasePath cannot be null or empty", nameof(databasePath));
+        if (!File.Exists(databasePath))
+            throw new ArgumentException($"PROSITE data file not found: '{databasePath}'", nameof(databasePath));
+
+        List<global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeEntry> entries;
+        using (var reader = new StreamReader(databasePath))
+            entries = global::Seqeron.Genomics.Analysis.ProteinMotifFinder.ReadPrositeEntries(reader).ToList();
+        if (entries.Count == 0)
+            throw new ArgumentException($"No PROSITE entries in '{databasePath}'", nameof(databasePath));
+
+        // Requested accessions may name both kinds of entries; each scan accepts only its own.
+        var profileAccessions = entries
+            .Where(e => e.Type == global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeEntryType.Profile)
+            .Select(e => e.Accession)
+            .ToHashSet();
+        bool selected = accessions is { Length: > 0 };
+        string[] requestedProfiles = selected ? accessions!.Where(profileAccessions.Contains).ToArray() : [];
+        string[] requestedPatterns = selected ? accessions!.Where(a => !profileAccessions.Contains(a)).ToArray() : [];
+        if (!scanProfiles && requestedProfiles.Length > 0)
+            throw new ArgumentException($"PROSITE profiles requested with scanProfiles=false: {string.Join(", ", requestedProfiles)}", nameof(accessions));
+
+        PrositeDatabaseHitItem[] hits = [];
+        int patternsScanned = 0, patternsSkipped = 0;
+        if (!selected || requestedPatterns.Length > 0)
+        {
+            var options = new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeDatabaseScanOptions(
+                skipFrequent, requestedPatterns, nonGreedy, noOverlaps, allowIncludes, maxUnknownResidues);
+            var candidates = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
+                .SelectPrositePatterns(entries, options with { SkipFrequentMotifs = false });
+            var scanned = global::Seqeron.Genomics.Analysis.ProteinMotifFinder.SelectPrositePatterns(entries, options);
+            var byAccession = scanned.DistinctBy(e => e.Accession).ToDictionary(e => e.Accession);
+            patternsScanned = scanned.Count;
+            patternsSkipped = candidates.Count - scanned.Count;
+            hits = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
+                .FindPrositeEntryMatches(proteinSequence, entries, options)
+                .Select(m =>
+                {
+                    var entry = byAccession[m.Pattern];
+                    return new PrositeDatabaseHitItem(m.Start, m.End, m.Sequence, m.Pattern, m.MotifName,
+                        entry.Description, entry.Documentation, entry.SkipFlag, m.Score, m.EValue);
+                })
+                .ToArray();
+        }
+
+        PrositeProfileHitItem[] profileHits = [];
+        int profilesScanned = 0;
+        if (scanProfiles && (!selected || requestedProfiles.Length > 0))
+        {
+            var profiles = global::Seqeron.Genomics.Analysis.ProteinMotifFinder.LoadPrositeProfiles(entries, requestedProfiles, skipFrequent);
+            var byAccession = profiles.DistinctBy(p => p.Entry.Accession).ToDictionary(p => p.Entry.Accession, p => p.Entry);
+            profilesScanned = profiles.Count;
+            profileHits = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
+                .FindPrositeProfileMatches(proteinSequence, profiles, profileLevel, postProcessProfiles)
+                .Select(h =>
+                {
+                    var entry = byAccession[h.Accession];
+                    var m = h.Match;
+                    return new PrositeProfileHitItem(m.Start, m.End, proteinSequence[m.Start..(m.End + 1)], h.Accession, h.Id,
+                        entry.Description, entry.Documentation, entry.SkipFlag, m.RawScore, m.NormalizedScore, h.Level, h.LevelTag,
+                        m.ProfileStart, m.ProfileEnd, m.Alignment);
+                })
+                .ToArray();
+        }
+
+        int profilesNotScanned = (selected ? requestedProfiles.Length : profileAccessions.Count) - profilesScanned;
+        return new ScanPrositeDatabaseResult(
+            entries.Count, patternsScanned, patternsSkipped, profilesNotScanned, hits, profilesScanned, profileHits);
+    }
+
     [McpServerTool(Name = "prosite_to_regex", Title = "Protein — PROSITE → Regex", ReadOnly = true)]
     [Description("Translate a PROSITE pattern string to a .NET regex string.")]
     public static PrositeRegexResult PrositeToRegex(
@@ -2976,20 +3063,34 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "compare_genomes", Title = "Comparative — Full Comparison", ReadOnly = true)]
-    [Description("End-to-end comparative pipeline: RBH orthologs + synteny + rearrangements + summary stats.")]
+    [Description("Two-genome comparison: ortholog pairs, MCScanX syntenic blocks, breakpoint rearrangements, core/genome-specific gene counts (Tettelin) and the fraction of collinear genes.")]
     public static CompareGenomesResult CompareGenomes(
         [Description("Genes of genome 1.")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2.")] GeneInput[] genome2Genes,
-        [Description("Minimum ortholog identity (default 0.3).")] double minOrthologIdentity = 0.3,
-        [Description("MCScanX MATCH_SIZE for synteny blocks (default 5); blocks also need E-value < 1e-5.")] int minSyntenicBlockSize = 5)
+        [Description("Minimum 5-mer Jaccard similarity of a 'kmer' reciprocal best hit (default 0.3); not used by the other methods.")] double minOrthologIdentity = 0.3,
+        [Description("MCScanX MATCH_SIZE for synteny blocks (default 5); blocks also need E-value < 1e-5.")] int minSyntenicBlockSize = 5,
+        [Description("Ortholog detection: 'kmer' (default; alignment-free RBH, closely related nucleotide genes), 'alignment' (protein sequences: Smith-Waterman bit-score RBH).")] string orthologMethod = "kmer",
+        [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null)
     {
         if (genome1Genes is null || genome1Genes.Length == 0)
             throw new ArgumentException("Genome 1 must contain at least one gene", nameof(genome1Genes));
         if (genome2Genes is null || genome2Genes.Length == 0)
             throw new ArgumentException("Genome 2 must contain at least one gene", nameof(genome2Genes));
 
+        var genes1 = ToGenes(genome1Genes);
+        var genes2 = ToGenes(genome2Genes);
+        IEnumerable<global::Seqeron.Genomics.Analysis.ComparativeGenomics.OrthologPair> orthologs = orthologMethod switch
+        {
+            "kmer" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindReciprocalBestHits(genes1, genes2, minOrthologIdentity),
+            "alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindOrthologsByAlignment(genes1, genes2),
+            _ => throw new ArgumentException(
+                "orthologMethod must be 'kmer' or 'alignment'", nameof(orthologMethod))
+        };
+
         var r = global::Seqeron.Genomics.Analysis.ComparativeGenomics
-            .CompareGenomes(ToGenes(genome1Genes), ToGenes(genome2Genes), minOrthologIdentity, minSyntenicBlockSize);
+            .CompareGenomes(genes1, genes2, orthologs, minSyntenicBlockSize, circularChromosomes);
         return new CompareGenomesResult(
             r.SyntenicBlocks.Select(MapBlock).ToArray(),
             r.Orthologs.Select(MapOrtholog).ToArray(),
@@ -4079,11 +4180,13 @@ public class AnalysisTools
         [Description("Structure length (number of positions); every position must be < length.")] int length)
     {
         var bps = (basePairs ?? Array.Empty<BasePairItem>()).Select(FromItem).ToArray();
+        // Rendered first: it validates every position against length, so an error names [0, length).
+        var viennaRna = RnaSecondaryStructure.ToDotBracket(length, bps.Select(b => (b.Position1, b.Position2)));
         var orders = RnaSecondaryStructure.AssignPseudoknotOrders(bps).ToArray();
         return new PseudoknotOrdersResult(
             orders,
             RnaSecondaryStructure.ToDotBracketByPseudoknotOrder(length, bps),
-            RnaSecondaryStructure.ToDotBracket(length, bps.Select(b => (b.Position1, b.Position2))),
+            viennaRna,
             RnaSecondaryStructure.MinimumPseudoknotLayers(bps),
             RnaSecondaryStructure.AssignMinimumPseudoknotLayers(bps).ToArray());
     }
@@ -4134,8 +4237,10 @@ public class AnalysisTools
         [Description("Ensemble free energy -RT ln Z (kcal/mol).")] double ensembleEnergy,
         [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15)
     {
-        return new RnaStructureProbabilityResult(
-            RnaSecondaryStructure.CalculateStructureProbability(structureEnergy, ensembleEnergy, temperature));
+        double p = RnaSecondaryStructure.CalculateStructureProbability(structureEnergy, ensembleEnergy, temperature);
+        if (!double.IsFinite(p)) // JSON has no infinity or NaN
+            throw new ArgumentException("The probability exp((ensembleEnergy - structureEnergy)/RT) is not a finite number.");
+        return new RnaStructureProbabilityResult(p);
     }
 
     [McpServerTool(Name = "rna_window_mfe", Title = "RNA — Minimum Free Energy of Every Window", ReadOnly = true)]
