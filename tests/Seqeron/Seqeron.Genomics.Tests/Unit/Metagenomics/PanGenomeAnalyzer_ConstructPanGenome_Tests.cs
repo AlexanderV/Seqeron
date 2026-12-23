@@ -19,7 +19,7 @@ public class PanGenomeAnalyzer_ConstructPanGenome_Tests
     }
 
     // Distinct 30-bp sequences: identical strings cluster together and different strings
-    // (pairwise ungapped identity < 0.9) form separate clusters under the CD-HIT clusterer.
+    // (pairwise CD-HIT identity < 0.9) form separate clusters under the CD-HIT clusterer.
     private const string SeqCore = "ATGCGATCGATCGATCGATCGATCGATCGA"; // shared "core" gene
     private const string SeqShared2 = "TTACGGCATTACGGCATTACGGCATTACGG"; // shared by two genomes
     private const string SeqU1 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -337,7 +337,7 @@ public class PanGenomeAnalyzer_ConstructPanGenome_Tests
     // Gene identifiers need not be unique across genomes (e.g. the same gene name "x" in two
     // genomes). micropan panMatrix(): cell [i,j] = number of members genome i has in cluster
     // j — keyed by the genome each member sequence came from, not by its name. Here g1's "x"
-    // (poly-A) and g2's "x" (poly-C) have ungapped identity 0 -> two singleton clusters, each
+    // (poly-A) and g2's "x" (poly-C) have CD-HIT identity 0 -> two singleton clusters, each
     // present in exactly one genome: expected rows g1 = [1,0], g2 = [0,1], PresentGenes 1 each
     // (Python reference: binarised panMatrix of clustering {g1_x:1, g2_x:2}).
     [Test]

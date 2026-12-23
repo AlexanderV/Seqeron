@@ -251,11 +251,12 @@ public class MetagenomicsTools
     }
 
     /// <summary>
-    /// Cluster genes from multiple genomes into ortholog groups using a 7-mer
-    /// Jaccard similarity threshold.
+    /// Cluster genes from multiple genomes into ortholog groups with the CD-HIT greedy
+    /// incremental model and CD-HIT's global identity (identities in its band alignment /
+    /// shorter length); delegates to <see cref="PanGenomeAnalyzer.ClusterGenes(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double)"/>.
     /// </summary>
     [McpServerTool(Name = "cluster_genes", Title = "Pan-genome — Cluster Genes", ReadOnly = true)]
-    [Description("Cluster genes from multiple genomes into ortholog groups using 7-mer Jaccard similarity. Returns clusters with member gene/genome ids, average identity, and a representative consensus sequence.")]
+    [Description("Cluster genes from multiple genomes into ortholog groups with the CD-HIT greedy incremental model (longest gene first; a gene joins the first representative whose CD-HIT global identity, identical residues in CD-HIT's band alignment / shorter length, reaches the threshold). Nucleotide or protein alphabet is detected. Returns clusters with member gene/genome ids, average identity, and the representative (longest) sequence.")]
     public static ClusterGenesResult ClusterGenes(
         [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
         [Description("Sequence-identity threshold for cluster membership (default 0.9).")] double identityThreshold = 0.9)

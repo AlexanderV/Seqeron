@@ -5,12 +5,12 @@
 | Algorithm Group | PanGenome |
 | Test Unit ID | PANGEN-CLUSTER-001 |
 | Related Projects | Seqeron.Genomics.Metagenomics |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-06-13 |
+| Implementation Status | Complete (CD-HIT port; optional CD-HIT word-filter emulation) |
+| Last Reviewed | 2026-12-22 (B18 review, F3–F5) |
 
 ## 1. Overview
 
-Gene clustering groups genes from multiple genomes into homolog families ("ortholog groups") so that downstream pan-genome analysis can decide which gene clusters are core, accessory, or unique. This implementation follows the CD-HIT greedy incremental clustering model [1][2]: sequences are processed from longest to shortest, the longest sequence seeds a cluster as its representative, and each subsequent sequence joins the first existing representative whose global sequence identity meets the threshold, otherwise it starts a new cluster. Membership is decided by **global sequence identity** — identical residues divided by the length of the shorter sequence [2] — not by k-mer or alignment-score heuristics. The result is a deterministic, threshold-controlled partition of all input genes into clusters; it is a heuristic clusterer, not an exact optimum.
+Gene clustering groups genes from multiple genomes into homolog families ("ortholog groups") so that downstream pan-genome analysis can decide which gene clusters are core, accessory, or unique. This implementation follows the CD-HIT greedy incremental clustering model [1][2]: sequences are processed from longest to shortest, the longest sequence seeds a cluster as its representative, and each subsequent sequence joins the first existing representative whose global sequence identity meets the threshold, otherwise it starts a new cluster. Membership is decided by **global sequence identity** — identical residues in CD-HIT's own band alignment divided by the length of the shorter sequence [2] — computed by a port of CD-HIT's pairwise stage (`diag_test_aapn`/`diag_test_aapn_est` + `local_band_align`, `cdhit-common.c++` [6]). The result is a deterministic, threshold-controlled partition of all input genes into clusters; it is a heuristic clusterer, not an exact optimum.
 
 ## 2. Scientific / Formal Basis
 
@@ -24,11 +24,18 @@ Pan-genome pipelines (e.g., Roary [3]) first reduce coding sequences into homolo
 
 > "global sequence identity calculated as: number of identical amino acids in alignment divided by the full length of the shorter sequence."
 
-For two sequences `s1`, `s2` with `m = min(|s1|, |s2|)` and `k` identical residues in the (ungapped) positional alignment:
+For a query `q` (the shorter / later sequence) and a representative `r`, with `k` identical aligned residues in CD-HIT's band alignment:
 
 ```
-identity(s1, s2) = k / m            (1.0 if both empty; 0.0 if exactly one empty)
+identity(q, r) = k / |q|            (1.0 if both empty; 0.0 if exactly one empty)
 ```
+
+**CD-HIT's alignment** [6] (ported exactly; 48,000 random pairs bit-identical to CD-HIT's own functions):
+
+- Residues: letters only, upper-cased (`Sequence::Read`), coded by `na2idx` (A,C,G,T/U, everything else N) or `aa2idx` (20 amino acids; B→N, Z→E, J/O/U/X → CD-HIT's index 20).
+- Band: diagonal histogram of shared 4-mers without N (nucleotide) or dipeptides (protein), weighted by word complexity; the best window of 20 diagonals (`-b 20`) trimmed by `emax = int((1−c)·mlen)+1` (`diag_test_aapn(_est)`).
+- Banded DP (`local_band_align`): scores ×655360; nucleotide `BLOSUM62_na` (match 2, mismatch −2; N reads the U row) with gap −6/−1; protein BLOSUM62 (the canonical `ProteinAligner.Score` table) with gap −11/−1; leading end gaps cost an extension per residue, a gap touching the last row/column opens at the extension cost, a positive match gains 4/3/2/1 by distance to the best diagonal; identities (`count3`) are counted on the traceback. A band that cannot be placed (`band_right ≥ |r|`, `band_left ≤ −|q|`) fails ⇒ not similar.
+- Decision (`CheckOne`/`CheckOneEST`): aligned, `iden_no ≥ required_aa1` (`ComputeRequiredBases`; ≥1 for nucleotides), and `(float)iden_no/|q| ≥ c` — **single precision**, so 9/10 does not reach `c = 0.9`.
 
 **Greedy incremental clustering** [1]:
 
@@ -42,7 +49,7 @@ A query joins the first representative `r` with `identity(query, r) >= idThresho
 
 | ID | Assumption | Consequence if Violated |
 |----|------------|--------------------------|
-| ASM-01 | Sequences differ only by substitutions or length (no internal indels) | Identity over the ungapped shared prefix underestimates CD-HIT's gapped identity; near-homologs requiring internal gaps may be split into separate clusters |
+| ASM-01 | Genes are given in coding orientation (cd-hit-est `-r 0`) | A reverse-complemented copy is not matched (cd-hit-est's default `-r 1` also tries the minus strand) |
 | ASM-02 | Homolog grouping is sufficient (no paralog separation) | Paralogous copies may share a cluster; Roary's gene-neighbourhood ortholog split [3] is not performed |
 
 ### 2.4 Properties and Invariants
@@ -51,7 +58,7 @@ A query joins the first representative `r` with `identity(query, r) >= idThresho
 |----|-----------|---------------|
 | INV-01 | Every input gene is in exactly one cluster (partition) | Each sequence is either redundant (joins one cluster) or a new representative [1] |
 | INV-02 | Σ cluster sizes = number of input genes | Direct consequence of INV-01 |
-| INV-03 | 0 ≤ identity ≤ 1; identical = 1.0, disjoint = 0.0 | Ratio of identical positions to shorter length [2] |
+| INV-03 | 0 ≤ identity ≤ 1; identical = 1.0 | Identical aligned residues ≤ query length [2][6] |
 | INV-04 | Members of a cluster have identity ≥ threshold to its representative | Greedy join condition [1] |
 | INV-05 | The cluster representative is the longest member | Long→short processing order [1] |
 | INV-06 | A singleton cluster has AverageIdentity = 1.0 | A sequence is 100% identical to itself |
@@ -72,7 +79,9 @@ A query joins the first representative `r` with `identity(query, r) >= idThresho
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
 | `genomes` | `IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>>` | required | Genome id → genes | null → empty result; null inner lists skipped |
-| `identityThreshold` | `double` | `0.9` (CD-HIT `-c` default [2]) | Global-identity cutoff for joining a cluster | typically in [0,1]; inclusive (`>=`) |
+| `identityThreshold` | `double` | `0.9` (CD-HIT `-c` default [2]) | Global-identity cutoff for joining a cluster | typically in [0,1]; inclusive (`>=`, single precision as CD-HIT); CD-HIT itself accepts 0.8–1 (cd-hit-est) / 0.4–1 (cd-hit) |
+| `sequenceType` (overload) | `GeneSequenceType` | `Auto` | `Nucleotide` (cd-hit-est scoring), `Protein` (cd-hit scoring), `Auto` = nucleotide iff every letter is A/C/G/T/U/N | — |
+| `emulateCdHitWordFilter` (overload) | `bool` | `false` | `true`: CD-HIT's word index, short-word filter (`required_aan`, `required_aas`) and word-hit candidate order (`WordTable::CountWords`), reproducing the `cd-hit` / `cd-hit-est -r 0` program output | word length 10 (nt); 5, or the longest of 4..2 accepted by `Options::Validate` (protein) |
 
 ### 3.2 Output / Return Value
 
@@ -87,7 +96,7 @@ A query joins the first representative `r` with `identity(query, r) >= idThresho
 
 ### 3.3 Preconditions and Validation
 
-`null` `genomes` → empty enumeration (no throw), matching the sibling `ConstructPanGenome` contract. Null inner gene lists are skipped. Empty input → empty enumeration. Identity is case-sensitive positional comparison (no T↔U normalization). Two empty sequences are defined identical (1.0); one empty + one non-empty → 0.0.
+`null` `genomes` → empty enumeration (no throw), matching the sibling `ConstructPanGenome` contract. Null inner gene lists are skipped. Empty input → empty enumeration. Only letters count and case is ignored (CD-HIT `Sequence::Read`); T and U are the same nucleotide code. Two empty sequences are defined identical (1.0); one empty + one non-empty → 0.0. CD-HIT discards sequences of ≤ 10 residues (`-l 10`); this API keeps them, and they go through the same band alignment (two short sequences that share no 4-mer/dipeptide get a corner band and usually no identities).
 
 ## 4. Algorithm
 
@@ -95,13 +104,13 @@ A query joins the first representative `r` with `identity(query, r) >= idThresho
 
 1. Flatten all genomes into `(genomeId, geneId, sequence)` records (skip null lists).
 2. Order record indices by **decreasing sequence length** (stable; ties keep input order) [1].
-3. For each record in that order: compare to existing representatives; join the first whose global identity ≥ `identityThreshold`; otherwise create a new cluster with this record as representative [1].
+3. For each record in that order: compare to existing representatives (creation order; with `emulateCdHitWordFilter`, only those passing CD-HIT's word filter, in its word-hit order); join the first that CD-HIT's decision accepts; otherwise create a new cluster with this record as representative [1][6].
 4. For each cluster, compute distinct genome ids, mean pairwise identity (1.0 for singletons), and set the representative (longest member) as the consensus.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-- **Identity cutoff:** inclusive `>=` `identityThreshold`; default 0.9 [2].
-- **Global identity:** identical positions over `min(|s1|,|s2|)` [2].
+- **Identity cutoff:** inclusive `>=` `identityThreshold` on the single-precision identity; default 0.9 [2][6].
+- **Global identity:** identical residues in CD-HIT's band alignment over the query (shorter) length [2][6].
 - **Representative selection:** longest member by construction (long→short order) [1].
 
 ### 4.3 Complexity
@@ -109,7 +118,7 @@ A query joins the first representative `r` with `identity(query, r) >= idThresho
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
 | `ClusterGenes` | O(g·c·s) ≤ O(g²·s) | O(g) | g = total genes, c = clusters, s = sequence length; each gene compared to current representatives only (not all-pairs), so cost is bounded by clusters, worst case all-singletons = O(g²·s) |
-| `CalculateSequenceIdentity` | O(s) | O(1) | positional scan of shorter length |
+| CD-HIT pairwise test | O(s·b) | O(s·b) | band alignment, b ≤ 21 diagonals, plus the k-mer diagonal histogram O(s + hits) |
 
 ## 5. Implementation Notes
 
@@ -118,25 +127,26 @@ A query joins the first representative `r` with `identity(query, r) >= idThresho
 **Implementation location:** [PanGenomeAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs)
 
 - `PanGenomeAnalyzer.ClusterGenes(genomes, identityThreshold)`: greedy CD-HIT clustering into `GeneCluster` records.
-- `PanGenomeAnalyzer.CalculateSequenceIdentity(seq1, seq2)` (private): global sequence identity.
+- `PanGenomeAnalyzer.ClusterGenes(genomes, identityThreshold, sequenceType[, emulateCdHitWordFilter])`: alphabet / CD-HIT program emulation overloads.
+- Private CD-HIT port: `CreateCdHitContext`, `CdHitRequiredBases` (`ComputeRequiredBases`), `CdHitDiagonalBand` (`diag_test_aapn(_est)`), `CdHitLocalBandAlign` (`local_band_align`), `IsCdHitRedundant` (`CheckOne(EST)` decision), `CdHitEncodeWords` / `CdHitCandidates` / `CdHitAddWordCounts` (`EncodeWords`, `WordTable::CountWords`, `AddWordCounts`).
 - `PanGenomeAnalyzer.CreatePresenceAbsenceMatrix(genomes, clusters)`: gene presence/absence rows derived from clusters (delegate).
 
 ### 5.2 Current Behavior
 
-Each query is compared against cluster **representatives** (the first/longest member), not against all members, matching CD-HIT fast mode [1] and bounding cost below the naive all-pairs O(g²). Clustering is deterministic: the long→short ordering is a stable sort, so equal-length genes retain input order. The **suffix tree was not used**: the operation is identity-scored similarity over whole gene sequences (an O(s) positional comparison per pair), not exact-substring occurrence search, so the repository suffix tree (`Contains`/`FindAllOccurrences`) does not apply.
+Each query is compared against cluster **representatives** (the first/longest member), not against all members, matching CD-HIT fast mode [1] and bounding cost below the naive all-pairs O(g²). Clustering is deterministic: the long→short ordering is a stable sort (CD-HIT's counting sort is stable too), so equal-length genes retain input order. AverageIdentity is the mean over all member pairs of the CD-HIT identity of the later (shorter) member to the earlier one; a pair whose band cannot be placed contributes 0. The **suffix tree was not used**: the operation is identity-scored similarity over whole gene sequences (an O(s) positional comparison per pair), not exact-substring occurrence search, so the repository suffix tree (`Contains`/`FindAllOccurrences`) does not apply.
 
 ### 5.3 Conformance to Theory / Spec
 
 **Implemented (verbatim from the cited theory/spec):**
 
-- Global sequence identity = identical residues / length of shorter sequence (CD-HIT `-G 1` default) [2].
+- Global sequence identity = identical residues in CD-HIT's band alignment / query length (CD-HIT `-G 1` default) [2][6], ported from `cdhit-common.c++`.
 - Greedy incremental clustering: long→short order, longest-as-representative, first-match join, new-representative fallback [1].
-- Inclusive identity cutoff with default 0.9 [2].
+- Cutoff default 0.9, compared in single precision [2][6].
+- Optional (`emulateCdHitWordFilter`): CD-HIT's word table, short-word filter and candidate order; output identical to `cd-hit-est -r 0` (35 datasets, c 0.8–1.0) and `cd-hit` (45 datasets, c 0.4–1.0) in the B18 cross-check.
 
-**Intentionally simplified:**
+**Default differs from the CD-HIT program (documented choice):**
 
-- Identity is computed over an **ungapped** positional alignment of the shared prefix; **consequence:** for homologs separated by internal insertions/deletions the identity is underestimated relative to CD-HIT's banded gapped alignment, so such pairs may be split (ASM-01).
-- No CD-HIT short-word index/filter (performance only, not output): the implementation does the exact positional comparison directly.
+- By default every representative is aligned, in creation order (no short-word filter): the filter is CD-HIT's speed device and also rejects some pairs that pass its alignment test (e.g. 37/41 = 0.902 at `-c 0.9` rejected for 23 < 24 band 4-mers), and it only exists for CD-HIT's accepted cutoffs and lengths > 10; the emulation reproduces it exactly when wanted.
 
 **Not implemented:**
 
@@ -147,10 +157,12 @@ Each query is compared against cluster **representatives** (the first/longest me
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Ungapped identity | Assumption | Internal indels underestimate identity | accepted | ASM-01; exact for substitution/length-only differences |
+| 1 | Forward strand only (`-r 0`) | Assumption | Reverse-complemented genes not matched | accepted | ASM-01; genes are in coding orientation |
 | 2 | Homolog (not ortholog) clustering | Assumption | Paralogs may share a cluster | accepted | ASM-02 |
 | 3 | API name `CreatePresenceAbsenceMatrix` vs checklist `GeneratePresenceAbsenceMatrix` | Deviation | Naming only | accepted | non-correctness-affecting; sibling-consistent name kept |
 | 4 | Prior k-mer Jaccard "identity" replaced by CD-HIT global identity | Deviation (fix) | Corrected misclassification of near-identical genes | fixed | conformance to [2] |
+| 5 | Ungapped positional identity replaced by CD-HIT's band alignment (F3), single-precision cutoff and letter-only upper-cased reading (F4), optional word-filter emulation (F5) | Deviation (fix) | Internal indels no longer split homologs; boundary and case behaviour as CD-HIT | fixed | B18 review 2026-12 |
+| 6 | Default mode aligns every representative (no short-word filter, creation order) | Deviation | May join pairs CD-HIT's filter skips, or pick another qualifying representative | accepted | `emulateCdHitWordFilter: true` reproduces the program |
 
 ## 6. Edge Cases and Limitations
 
@@ -163,12 +175,15 @@ Each query is compared against cluster **representatives** (the first/longest me
 | genome with empty gene list | contributes nothing | nothing to add |
 | both sequences empty | identity 1.0 | 0 differences over 0 positions |
 | one sequence empty | identity 0.0 | no shared residues |
-| `idThreshold = 1.0` | only exact-identity-over-shorter-length sequences cluster | inclusive cutoff [2] |
+| `idThreshold = 1.0` | only sequences whose every residue aligns identically cluster | inclusive cutoff [2] |
+| `idThreshold = 0.0` | genes with no identical aligned residue still separate | `iden_no ≥ required_aa1 ≥ 1` (nucleotide) [6] |
+| identity exactly 9/10 at 0.9 | not clustered | single-precision `tiden_pc` [6] |
+| lower case, spaces, digits | ignored / upper-cased | CD-HIT reads letters only [6] |
 | singleton cluster | AverageIdentity 1.0 | self-identity (INV-06) |
 
 ### 6.2 Limitations
 
-Heuristic (greedy, order-dependent on length) — not an optimal clustering. No internal-gap alignment, no paralog separation, no BLASTP/MCL refinement. Identity is case-sensitive and assumes a consistent alphabet across input genes.
+Heuristic (greedy, order-dependent on length) — not an optimal clustering. No paralog separation, no BLASTP/MCL refinement, forward strand only. One alphabet per call (all nucleotide or all protein).
 
 ## 7. Examples and Related Material
 
@@ -189,7 +204,9 @@ foreach (var cluster in PanGenomeAnalyzer.ClusterGenes(genomes, identityThreshol
 // cluster_2: occupancy=1  (b)
 ```
 
-**Numerical walk-through:** sequences `AAAAAAAAAA` (R), `AAAAAAAAAT` (Q1, 9/10=0.9), `CCCCCCCCCC` (Q3, 0/10=0.0). At threshold 0.9: R seeds cluster 1; Q1 joins (0.9 ≥ 0.9); Q3 starts cluster 2. Two clusters.
+**Numerical walk-through:** sequences `AAAAAAAAAA` (R), `AAAAAAAAAT` (Q1, 9/10=0.9), `CCCCCCCCCC` (Q3, 0/10=0.0). At threshold 0.8: R seeds cluster 1; Q1 joins (0.9 ≥ 0.8); Q3 starts cluster 2. Two clusters. At 0.9 Q1 would not join: CD-HIT compares the single-precision 0.9f = 0.89999998 with the cutoff.
+
+**Indel example (cd-hit-est -c 0.9 -r 0):** a 60-nt gene and its copy with one internal deletion: CD-HIT aligns all 59 residues (“+/100.00%”) and clusters them; the former ungapped comparison gave 38/59 = 0.644.
 
 ### 7.3 Related Tests, Evidence, or Documents
 
@@ -204,3 +221,4 @@ foreach (var cluster in PanGenomeAnalyzer.ClusterGenes(genomes, identityThreshol
 3. Page AJ, Cummins CA, Hunt M, et al. 2015. Roary: rapid large-scale prokaryote pan genome analysis. Bioinformatics 31(22):3691–3693. https://doi.org/10.1093/bioinformatics/btv421
 4. Li W, Godzik A. 2006. Cd-hit: a fast program for clustering and comparing large sets of protein or nucleotide sequences. Bioinformatics 22(13):1658–1659. https://doi.org/10.1093/bioinformatics/btl158
 5. EMBOSS needle manual (percent-identity convention). https://galaxy-iuc.github.io/emboss-5.0-docs/needle.html
+6. CD-HIT source, weizhongli/cdhit master: `cdhit-common.c++` (`diag_test_aapn`, `diag_test_aapn_est`, `local_band_align`, `ComputeRequiredBases`, `CheckOne`, `CheckOneEST`, `WordTable::CountWords`, `naa_stat`, `BLOSUM62`, `BLOSUM62_na`, `aa2idx`/`na2idx`), `cdhit-common.h` (defaults), `cdhit-est.c++` (NAA 10, `set_to_na`). https://github.com/weizhongli/cdhit

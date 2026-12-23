@@ -175,4 +175,64 @@ public class StatisticsHelper_GaussianKde_Tests
         Assert.Throws<ArgumentOutOfRangeException>(() => StatisticsHelper.PeakPick(new[] { 1.0, 2, 1 }, -1));
         Assert.Throws<ArgumentNullException>(() => StatisticsHelper.PeakPick(null!, 1));
     }
+
+    // R density.default(c(40, 100, 120), weights = c(.5, .3, .2), bw = 6, from = 59.5, to = 300.5) at grid points 1, 60, 87, 130, 512;
+    // current lattice: density.R of R trunk, legacy lattice: R 4.3.3 (tools/review/oracles/B25/mrd_invar2_oracle.R).
+    [TestCase(false, 0.00017111519624822533, 0.0021516580835504095, 0.019984812282793925, 0.013325903111615953)]
+    [TestCase(true, 0.00017288190364624987, 0.002161019236253395, 0.019985426625522242, 0.013326694542953004)]
+    public void WeightedGaussianKernelDensity_MatchesR(bool legacy, double y1, double y60, double y87, double y130)
+    {
+        KernelDensityEstimate density = StatisticsHelper.WeightedGaussianKernelDensity(
+            [40, 100, 120], [0.5, 0.3, 0.2], 6, 59.5, 300.5, legacyCoordinates: legacy);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(density.Bandwidth, Is.EqualTo(6));
+            Assert.That(new[] { density.X[0], density.X[59], density.X[511] }, Is.EqualTo(new[] { 59.5, 87.325831702544036, 300.5 }).Within(1e-12));
+            Assert.That(
+                new[] { density.Y[0], density.Y[59], density.Y[86], density.Y[129], density.Y[511] },
+                Is.EqualTo(new[] { y1, y60, y87, y130, 0 }).Within(1e-15));
+        });
+    }
+
+    [Test]
+    public void WeightedGaussianKernelDensity_EqualWeightsAndRange_IsGaussianKernelDensity()
+    {
+        double[] x = [0.1, 0.4, 0.45, 0.9, 0.7];
+        KernelDensityEstimate expected = StatisticsHelper.GaussianKernelDensity(x);
+
+        KernelDensityEstimate actual = StatisticsHelper.WeightedGaussianKernelDensity(
+            x, [0.2, 0.2, 0.2, 0.2, 0.2], expected.Bandwidth, 0.1 - (3 * expected.Bandwidth), 0.9 + (3 * expected.Bandwidth));
+
+        Assert.That(actual.Y, Is.EqualTo(expected.Y));
+    }
+
+    [Test]
+    public void WeightedGaussianKernelDensity_InvalidArguments_Throw()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => StatisticsHelper.WeightedGaussianKernelDensity(null!, [1], 1, 0, 1));
+            Assert.Throws<ArgumentNullException>(() => StatisticsHelper.WeightedGaussianKernelDensity([1], null!, 1, 0, 1));
+            Assert.Throws<ArgumentException>(() => StatisticsHelper.WeightedGaussianKernelDensity([1, 2], [1], 1, 0, 1));
+            Assert.Throws<ArgumentException>(() => StatisticsHelper.WeightedGaussianKernelDensity([double.NaN], [1], 1, 0, 1));
+            Assert.Throws<ArgumentException>(() => StatisticsHelper.WeightedGaussianKernelDensity([1], [-1], 1, 0, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => StatisticsHelper.WeightedGaussianKernelDensity([1], [1], 0, 0, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => StatisticsHelper.WeightedGaussianKernelDensity([1], [1], 1, 1, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => StatisticsHelper.WeightedGaussianKernelDensity([1], [1], 1, 0, 1, 1));
+        });
+    }
+
+    // Piecewise-linear density (0,0) (1,2) (3,0): the integral is exact, also between the knots.
+    [TestCase(0.0, 3.0, 3.0)]
+    [TestCase(0.5, 2.0, 2.25)]
+    [TestCase(1.5, 1.5, 0.0)]
+    public void KernelDensityEstimate_Integrate_IsExactForLinearInterpolant(double from, double to, double expected)
+    {
+        var density = new KernelDensityEstimate([0, 1, 3], [0, 2, 0], 1);
+
+        Assert.That(density.Integrate(from, to), Is.EqualTo(expected).Within(1e-15));
+        Assert.Throws<ArgumentOutOfRangeException>(() => density.Integrate(-0.1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => density.Integrate(2, 3.1));
+    }
 }
