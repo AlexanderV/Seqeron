@@ -43,6 +43,12 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `predict_chromatin_state` | `EpigeneticsAnalyzer.PredictChromatinState` | ChromHMM-style (Ernst & Kellis 2012) over six marks binarised at 0.5, priority: BivalentPromoter → BivalentEnhancer → ActivePromoter → Active/WeakEnhancer → Transcribed → Repressed → Heterochromatin → LowSignal. Signals **0..1** or throws. | `predict_chromatin_state.md` |
+| `learn_chromatin_model` | `EpigeneticsAnalyzer.LearnChromHmmModel` | ChromHMM LearnModel (Baum-Welch) on binarized mark matrices; jar defaults. | `learn_chromatin_model.md` |
+| `reorder_chromatin_model` | `EpigeneticsAnalyzer.ChromHmmModel.ReorderStates` | ChromHMM Reorder. | `reorder_chromatin_model.md` |
+| `compare_chromatin_models` | `EpigeneticsAnalyzer.CompareModels` | ChromHMM CompareModels (best emission correlation per state). | `compare_chromatin_models.md` |
+| `chromatin_overlap_enrichment` | `EpigeneticsAnalyzer.OverlapEnrichment` | ChromHMM OverlapEnrichment of a segmentation for annotations. | `chromatin_overlap_enrichment.md` |
+| `chromatin_neighborhood_enrichment` | `EpigeneticsAnalyzer.NeighborhoodEnrichment` | ChromHMM NeighborhoodEnrichment around anchors. | `chromatin_neighborhood_enrichment.md` |
+| `chromatin_browser_bed` | `EpigeneticsAnalyzer.ToBrowserDenseBed` | ChromHMM MakeBrowserFiles dense/expanded BED; Roadmap palettes. | `chromatin_browser_bed.md` |
 | `annotate_histone_modifications` | `EpigeneticsAnalyzer.AnnotateHistoneModifications` | Per-interval `{start,end,mark,signal}` → canonical Roadmap state for one mark (H3K4me3→ActivePromoter, H3K4me1→WeakEnhancer, H3K27ac→ActiveEnhancer, H3K36me3→Transcribed, H3K27me3→Repressed, H3K9me3→Heterochromatin, H3K9ac→ActivePromoter); below 0.5 → LowSignal. | `annotate_histone_modifications.md` |
 | `find_accessible_regions` | `EpigeneticsAnalyzer.FindAccessibleRegions` | Merge position-sorted signal ≥ `threshold`, split at gaps > `maxGap`, keep spans ≥ `minWidth`; `accessibilityScore`=max signal, `peakType` Strong(>0.8)/Moderate(>0.5)/Weak; `nearbyGenes` empty here. Defaults 0.5 / 100 / 50. | `find_accessible_regions.md` |
 

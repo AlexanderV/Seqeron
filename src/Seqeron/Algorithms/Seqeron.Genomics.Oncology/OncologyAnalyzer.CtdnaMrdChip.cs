@@ -1164,7 +1164,7 @@ public static partial class OncologyAnalyzer
             return (Normalise(mutantCounts), Normalise(normalCounts));
         }
 
-        private static void ValidateWindow(int minLength, int maxLength)
+        internal static void ValidateWindow(int minLength, int maxLength)
         {
             if (minLength <= 0 || maxLength < minLength)
             {
@@ -1787,7 +1787,11 @@ public static partial class OncologyAnalyzer
     /// <param name="onlyWeighMutants">See <see cref="EstimateInvarSignalWithSize"/>; ignored without a profile.</param>
     /// <param name="iterations">Number of scores (≥ 1; default <see cref="InvarDefaultControlIterations"/>).</param>
     /// <param name="seed">Seed of the resampling.</param>
-    /// <returns>One score per iteration; the mutant-read flag and the read count are those of the whole sample.</returns>
+    /// <returns>
+    /// One score per iteration; the mutant-read flag and the read count are those of the whole sample. The read count is the
+    /// number of molecules given; INVAR2 counts the reads they were selected from
+    /// (<see cref="InvarMoleculeSelection.InformativeReads"/>).
+    /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="molecules"/> is null.</exception>
     /// <exception cref="ArgumentException">As for <see cref="EstimateInvarSignalWithSize"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="iterations"/> &lt; 1, or a molecule is out of range.</exception>

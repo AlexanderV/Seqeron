@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "reorder_chromatin_model",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.ChromHmmModel.ReorderStates",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Learn.cs#L918",
+  "description": "Reorder the states of a ChromHMM model (ChromHMM Reorder).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "model": {
+        "type": "string",
+        "description": "ChromHMM model file text"
+      },
+      "stateOrder": {
+        "type": "array",
+        "description": "Element k is the old 1-based state placed at position k+1"
+      },
+      "stateOrdering": {
+        "type": "string",
+        "description": "emission (default) or transition; used without stateOrder"
+      }
+    },
+    "required": [
+      "model"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "model": {
+        "type": "string",
+        "description": "Reordered model file text (header log-likelihood and iterations are 0)"
+      },
+      "marks": {
+        "type": "array",
+        "description": "Mark names"
+      },
+      "emissions": {
+        "type": "array",
+        "description": "[state][mark]"
+      },
+      "transitions": {
+        "type": "array",
+        "description": "[from][to]"
+      },
+      "logLikelihood": {
+        "type": "null",
+        "description": ""
+      },
+      "iterations": {
+        "type": "null",
+        "description": ""
+      },
+      "markDisplayOrder": {
+        "type": "array",
+        "description": "Correlation ordering of the marks"
+      }
+    },
+    "required": [
+      "model",
+      "marks",
+      "emissions",
+      "transitions",
+      "markDisplayOrder"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Unparsable model (FormatException), or stateOrder not a permutation (ArgumentException)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example 1",
+      "input": {
+        "model": "<ChromHMM model file text>",
+        "stateOrder": [
+          2,
+          1
+        ]
+      }
+    }
+  ]
+}

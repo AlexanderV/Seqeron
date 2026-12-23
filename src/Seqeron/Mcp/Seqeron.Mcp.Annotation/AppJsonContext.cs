@@ -10,6 +10,17 @@ namespace Seqeron.Mcp.Annotation.Json;
 /// </summary>
 [JsonSourceGenerationOptions(WriteIndented = false)]
 [JsonSerializable(typeof(string))]
+// ChromHMM learning and utilities (EPIGEN-CHROM-001)
+[JsonSerializable(typeof(int[][][]))]
+[JsonSerializable(typeof(double?[][]))]
+[JsonSerializable(typeof(IReadOnlyList<ChromatinSegmentDto>))]
+[JsonSerializable(typeof(IReadOnlyList<ChromatinAnnotationSetDto>))]
+[JsonSerializable(typeof(IReadOnlyList<ChromatinAnchorDto>))]
+[JsonSerializable(typeof(ChromatinModelResult))]
+[JsonSerializable(typeof(ChromatinOverlapEnrichmentResult))]
+[JsonSerializable(typeof(ChromatinNeighborhoodEnrichmentResult))]
+[JsonSerializable(typeof(CompareChromatinModelsResult))]
+[JsonSerializable(typeof(ChromatinBrowserBedResult))]
 // Shared DTOs
 [JsonSerializable(typeof(OrfDto))]
 [JsonSerializable(typeof(LongestOrfFrame))]
