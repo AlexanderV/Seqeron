@@ -14,14 +14,13 @@ Genotype a structural variant from supporting-read counts.
 
 ## Description
 
-Assigns a diploid genotype from the alternate-allele read fraction (`altReads / totalReads`):
-`altFraction < 0.1` → **0/0** (quality `refReads·3`); `altFraction > 0.9` → **1/1** (quality `altReads·3`);
-`0.3 ≤ altFraction ≤ 0.7` → **0/1** (quality `(ref+alt)·2`); otherwise **0/1** (quality `(ref+alt)·1.5`).
-Quality is capped at 99. Zero total reads yields the missing genotype **./.** with quality 0.
+Genotypes with the Bayesian model of SVTyper (`bayes_gt`): probability of an alternate read 0.001 / 0.5 / 0.9
+for 0/0, 0/1, 1/1 (0.01 / 0.2 / 1/3 for duplications). `quality` is GQ = min(200, floor(10 x log10 likelihood
+difference between the two best genotypes)). `totalReads` = 0 or `refReads + altReads` = 0 gives `./.`.
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L1220](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1220)
+- Source: [StructuralVariantAnalyzer.cs#L1718](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1718)
 
 ## Input Schema
 
@@ -37,7 +36,7 @@ Quality is capped at 99. Zero total reads yields the missing genotype **./.** wi
 | Field | Type | Description |
 |-------|------|-------------|
 | `genotype` | string | `0/0`, `0/1`, `1/1`, or `./.` |
-| `quality` | number | Genotype quality (capped at 99) |
+| `quality` | number | Genotype quality (capped at 200) |
 
 ## Errors
 
@@ -50,11 +49,11 @@ Quality is capped at 99. Zero total reads yields the missing genotype **./.** wi
 
 ### Example 1: Heterozygous
 
-10 ref / 10 alt of 20 total (altFraction 0.5) → `0/1`, quality 40.
+10 ref / 10 alt of 20 total → `0/1`, quality 44.
 
 **Response:**
 ```json
-{ "genotype": "0/1", "quality": 40 }
+{ "genotype": "0/1", "quality": 44 }
 ```
 
 ### Example 2: Homozygous reference

@@ -21,7 +21,7 @@ clipped sequence. Split reads pinpoint breakpoints at single-base resolution.
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L414](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L414)
+- Source: [StructuralVariantAnalyzer.cs#L773](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L773)
 
 ## Input Schema
 

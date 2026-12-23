@@ -656,6 +656,8 @@ public static partial class VariantAnnotator
             ConsequenceType.StopLost => ImpactLevel.High,
             ConsequenceType.StartLost => ImpactLevel.High,
             ConsequenceType.TranscriptAmplification => ImpactLevel.High,
+            ConsequenceType.FeatureElongation => ImpactLevel.High,
+            ConsequenceType.FeatureTruncation => ImpactLevel.High,
 
             ConsequenceType.InframeInsertion => ImpactLevel.Moderate,
             ConsequenceType.InframeDeletion => ImpactLevel.Moderate,
