@@ -290,8 +290,8 @@ public class StructuralVariantAnalyzer_FindBreakpoints_Tests
     }
 
     // S3b — Region bounds are inclusive: a junction sitting exactly on regionStart/regionEnd is in
-    // the region. Junctions {4990,5010} are the two endpoints of [4990,5010]; both are included,
-    // each a singleton mode, so the consensus is their rounded mean round((4990+5010)/2)=5000.
+    // the region. Junctions 4990 and 5010 are 20 b apart, i.e. two breakpoints (ClipCrop 5 b); with equal
+    // support the leftmost is returned, not the average 5000 that no read supports.
     [Test]
     public void RefineBreakpoint_JunctionsOnRegionBounds_AreInclusive()
     {
@@ -303,8 +303,11 @@ public class StructuralVariantAnalyzer_FindBreakpoints_Tests
 
         var refined = RefineBreakpoint("chr1", 4990, 5010, reads);
 
-        Assert.That(refined, Is.EqualTo(5000),
-            "Junctions on the inclusive region bounds [4990,5010] are both counted; with a tie the consensus is their rounded mean = 5000.");
+        Assert.Multiple(() =>
+        {
+            Assert.That(refined, Is.EqualTo(4990), "Equally supported distinct breakpoints: the leftmost.");
+            Assert.That(RefineBreakpoint("chr1", 5010, 5010, reads), Is.EqualTo(5010), "The bounds are inclusive.");
+        });
     }
 
     // C1 — Null input throws ArgumentNullException (input-validation contract).

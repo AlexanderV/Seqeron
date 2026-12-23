@@ -224,6 +224,7 @@
 | `find_skipped_exon_events` | Annotation | `TranscriptomeAnalyzer.FindSkippedExonEvents` | [doc](../../../../docs/mcp/tools/annotation/find_skipped_exon_events.md) |
 | `find_snps` | Annotation | `VariantCaller.FindSnps` | [doc](../../../../docs/mcp/tools/annotation/find_snps.md) |
 | `find_snps_direct` | Annotation | `VariantCaller.FindSnpsDirect` | [doc](../../../../docs/mcp/tools/annotation/find_snps_direct.md) |
+| `find_split_read_breakpoints` | Annotation | `StructuralVariantAnalyzer.FindSplitReadBreakpoints` | [doc](../../../../docs/mcp/tools/annotation/find_split_read_breakpoints.md) |
 | `find_split_reads` | Annotation | `StructuralVariantAnalyzer.FindSplitReads` | [doc](../../../../docs/mcp/tools/annotation/find_split_reads.md) |
 | `find_targetscan_site_groups` | Annotation | `MiRnaAnalyzer.FindTargetScanSiteGroups` | [doc](../../../../docs/mcp/tools/annotation/find_targetscan_site_groups.md) |
 | `fold_mirna_duplex` | Annotation | `MiRnaAnalyzer.FoldMiRnaDuplex` | [doc](../../../../docs/mcp/tools/annotation/fold_mirna_duplex.md) |

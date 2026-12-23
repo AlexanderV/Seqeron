@@ -23,7 +23,7 @@ taken as single transcripts and, having no strand, as forward-strand for donor/a
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L1552](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1552)
+- Source: [StructuralVariantAnalyzer.cs#L1262](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1262)
 
 ## Input Schema
 
