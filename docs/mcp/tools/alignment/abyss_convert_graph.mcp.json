@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_convert_graph",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.ConvertAbyssGraph",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssGraphIO.cs#L42",
+  "description": "Converts a contig graph between the ABySS formats as abyss-todot does: the input (adj, GraphViz dot, GFA 1 / 2, ASQG or a contig FASTA) is detected from its first character, the output is adj, dot, dot-meancov, gfa1, gfa2, asqg or sam. Equal to the real abyss-todot on 238 generated runs; like the binary it cannot read back a SAM graph.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "graph": {
+        "type": "string",
+        "description": "The input graph."
+      },
+      "k": {
+        "type": "integer",
+        "description": "-k k-mer size (default edge distance -(k-1))."
+      },
+      "format": {
+        "type": "string",
+        "description": "Output format: adj, dot (default), dot-meancov, gfa1, gfa2, asqg or sam."
+      }
+    },
+    "required": [
+      "graph",
+      "k"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "result": {
+        "type": "string",
+        "description": "The converted graph"
+      }
+    },
+    "required": [
+      "result"
+    ]
+  }
+}
