@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.ScanXpEhh",
   "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
-  "description": "XP-EHH scan: ln(iHH1/iHH2) at every marker between two populations. Sabeti et al.",
+  "description": "Unstandardized cross-population EHH ln(iHH1/iHH2) at every marker (Sabeti et al. 2007), positive when population 1 has the longer haplotypes. method scikit_allel (default): each population's whole-sample EHH is integrated to its own cutoff (scikit-allel xpehh). method selscan: both integrated over the range where the pooled EHH exceeds the cutoff, sites monomorphic in the pooled sample dropped, no missing alleles (selscan --xpehh, natural log). Null where undefined.",
   "inputSchema": {
     "type": "object",
     "properties": {

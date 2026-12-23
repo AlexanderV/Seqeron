@@ -78,6 +78,12 @@ public record TreeDepthResult(int Depth);
 /// <summary>Result of robinson_foulds_distance.</summary>
 public record RobinsonFouldsDistanceResult(int Distance);
 
+/// <summary>Result of unrooted_robinson_foulds_distance.</summary>
+public record UnrootedRobinsonFouldsDistanceResult(int Distance, double NormalizedDistance);
+
+/// <summary>Result of transfer_bootstrap_support.</summary>
+public record TransferBootstrapSupportResult(IReadOnlyList<BootstrapSupportItem> Items);
+
 /// <summary>Result of mrca.</summary>
 public record MrcaResult(bool Found, string Name, IReadOnlyList<string> Taxa);
 

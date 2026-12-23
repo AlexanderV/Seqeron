@@ -97,7 +97,7 @@ Consequence of the default rule: up to six residues at the C-terminal end of a c
 
 - `PredictCoiledCoils(sequence, windowSize, threshold)`, `PredictCoiledCoils(sequence, options)`, `PredictCoiledCoilProfile(sequence, options)`.
 - The normal density is `StatisticsHelper.NormalPDF`.
-- MCP tool: `predict_coiled_coils`.
+- MCP tools: `predict_coiled_coils`, `coiled_coil_profile`.
 
 ### 5.1 Differences from the reference programs
 

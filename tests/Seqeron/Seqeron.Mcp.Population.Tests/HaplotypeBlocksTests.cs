@@ -89,4 +89,25 @@ public class HaplotypeBlocksTests
                 .Items[0].Haplotypes, Is.Empty);
         });
     }
+
+    // PLINK --ld on chrX (males hemizygous): haplotypes 11 0.5, 00 0.473684, 10 0.026316.
+    [Test]
+    public void HaplotypeBlocks_ChromosomeXAndFounders_AreForwarded()
+    {
+        static int[] G(string s) => (s + s + s).Select(c => c - '0').ToArray();
+        var variants = new[] { V("s0", 100, G("2222220000001111220022")), V("s1", 200, G("2222220000001111220020")) };
+        var males = G("0000000000000000111111").Select(x => x == 1).ToArray();
+
+        var block = PopulationTools.HaplotypeBlocks(variants, chromosomeX: true, males: males).Items.Single();
+        var noFounders = PopulationTools.HaplotypeBlocks(
+            variants, chromosomeX: true, males: males, founders: new bool[males.Length]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(block.Haplotypes.Select(h => h.Haplotype), Is.EqualTo(new[] { "11", "00", "10" }));
+            Assert.That(block.Haplotypes[1].Frequency, Is.EqualTo(0.473684).Within(5e-7));
+            Assert.That(noFounders.Items, Is.Empty);
+            Assert.That(() => PopulationTools.HaplotypeBlocks(variants, chromosomeX: true), NUnit.Framework.Throws.ArgumentException);
+        });
+    }
 }

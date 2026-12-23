@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_cap_start_check",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaTailCap.AnalyzeTranscriptionStart",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaTailCap.cs#L127",
+  "description": "Finds the T7 class III promoter TAATACGACTCACTATA (first occurrence defines +1), reads +1+2 and validates it against the cap analogue: ARCA needs G at +1; CleanCap AG and the BNT162b2 analogue need AG (TriLink N-7113); trinucleotide m7GpppN(m)pG needs N+G (Sikorski 2020). Warnings: non-purine +1, AG start without AG cap, GGG slippage, low capping of pyrimidine-first trinucleotides (Imburgio 2000; Kuzmine 2003). Compatible = no Error issue. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "template": {
+        "type": "string",
+        "description": "Template coding strand, 5'->3' (U read as T; case-insensitive)."
+      },
+      "analogue": {
+        "type": "string",
+        "description": "none | arca | cleancap_ag | cleancap_ag_3ome | bnt162b2 | trinucleotide (default none)."
+      },
+      "first_nucleotide": {
+        "type": "string",
+        "description": "A, C, G, T/U; required for trinucleotide."
+      },
+      "with_2ome": {
+        "type": "boolean",
+        "description": "Trinucleotide with 2'-O-methyl (Cap1, default true); false = Cap0."
+      }
+    },
+    "required": [
+      "template"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "promoterIndex": {
+        "type": "integer",
+        "description": "0-based index of the promoter, -1 if absent."
+      },
+      "initiator": {
+        "type": "string",
+        "description": "Template +1+2."
+      },
+      "requiredInitiator": {
+        "type": "string",
+        "description": "Initiator the analogue requires (empty for none)."
+      },
+      "capType": {
+        "type": "string",
+        "description": "None | Cap0 | Cap1 | Cap2."
+      },
+      "isCompatible": {
+        "type": "boolean",
+        "description": "True iff no Error issue."
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Coded issues {code, severity, message}."
+      }
+    },
+    "required": [
+      "promoterIndex",
+      "initiator",
+      "requiredInitiator",
+      "capType",
+      "isCompatible",
+      "issues"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Template cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "Unknown analogue 'X'. Expected: none | arca | cleancap_ag | cleancap_ag_3ome | bnt162b2 | trinucleotide."
+    },
+    {
+      "code": 1003,
+      "message": "first_nucleotide (one of A, C, G, T, U) is required for a trinucleotide."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Check an IVT template start against a cap analogue.",
+      "input": {
+        "template": "TAATACGACTCACTATAGGGCCACC",
+        "analogue": "cleancap_ag"
+      },
+      "output": {
+        "promoterIndex": 0,
+        "initiator": "GG",
+        "requiredInitiator": "AG",
+        "capType": "Cap1",
+        "isCompatible": false,
+        "issues": [
+          {
+            "code": "INITIATOR_MISMATCH",
+            "severity": "Error",
+            "message": "..."
+          },
+          {
+            "code": "START_GGG_SLIPPAGE",
+            "severity": "Warning",
+            "message": "..."
+          }
+        ]
+      }
+    }
+  ]
+}

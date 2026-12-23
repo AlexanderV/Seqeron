@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.CalculatePairwiseDistance",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L223",
-  "description": "Evolutionary distance between two aligned sequences under a chosen substitution model. JSON has no NaN/Infinity: a distance without a finite value is null, with status \"undefined\" (no comparable site, i.e. every column has a gap or base other than A/C/G/T/U: PDistance, JukesCantor, Kimura2Parameter; Hamming is 0) or \"saturated\" (JukesCantor p >= 0.75, or a non-positive Kimura2Parameter logarithm argument). U (RNA) is read as T.",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Calculate the evolutionary distance between two aligned sequences under a chosen substitution model: p-distance, Hamming, Jukes-Cantor (JC69), or Kimura 2-parameter (K80). U (RNA) is read as T. JSON has no NaN/Infinity: distance is null with status 'undefined' (no comparable site, i.e. every column has a gap or a base other than A/C/G/T/U: p, JC69, K80; Hamming is 0) or 'saturated' (JC69 p >= 0.75, or a non-positive K80 logarithm argument); otherwise status is 'ok'. Options as ape dist.dna: gammaShape (JukesCantor/Kimura2Parameter); variance=true adds variance (null when the distance is null) and comparableSites (not for Hamming). completeDeletion is accepted for symmetry with distance_matrix (identical to pairwise deletion for two sequences).",
   "inputSchema": {
     "type": "object",
     "properties": {

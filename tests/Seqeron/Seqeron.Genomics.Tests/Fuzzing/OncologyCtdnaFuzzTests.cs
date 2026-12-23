@@ -15,7 +15,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///       Poisson detection probability p = 1 − e^(−n·d·k);
 ///   • <see cref="OncologyAnalyzer.ExpectedMutantMolecules(int, double, int)"/> — λ = n·d·k;
 ///   • <see cref="OncologyAnalyzer.IsCtDnaDetected(int, double, int, double)"/> —
-///       detected ⇔ λ ≥ 1 AND p ≥ threshold (default 0.95).
+///       detected ⇔ p ≥ threshold (default 0.95).
 /// (Minimal-residual-disease entry points — DetectMRD / TrackVariantsOverTime — are ONCO-MRD-001,
 ///  row 112, and are intentionally OUT OF SCOPE here.)
 ///
@@ -53,7 +53,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///       at VAF = 0.5 (TF = 2·0.5 = 1.0, the upper boundary); a per-reporter VAF > 0.5 (alt > total/2)
 ///       is a documented throw (§6.1), never a TF > 1 leak. The Poisson model saturates p → 1 (clamped).
 ///   • "ultra-low depth" ⇒ depth 1 or a handful of total reads. The estimate is still finite and in
-///       [0, 1]; the Poisson decision is below the limit of detection when λ < 1 (§2.2 low-burden regime),
+///       [0, 1]; the Poisson decision is below the limit of detection when p is under the threshold (§2.2 low-burden regime),
 ///       with no DivideByZero on tiny denominators and no nonsense fraction.
 ///
 /// ───────────────────────────────────────────────────────────────────────────
@@ -65,7 +65,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   • Mean VAF = arithmetic mean of per-reporter alt/total (§2.2 "Mean VAF").
 ///   • Poisson detection: p = 1 − e^(−n·d·k) ∈ [0, 1] (INV-01); p = 0 ⇔ λ = 0 ⇔ n = 0 or d = 0 (INV-02);
 ///       p is non-decreasing in n, d, k (INV-03).
-///   • Detection decision: detected ⇔ λ ≥ 1 AND p ≥ threshold (default 0.95) (§3 step 3).
+///   • Detection decision: detected ⇔ p ≥ threshold (default 0.95) (§3 step 3).
 ///   • genomeEquivalents < 0, mutantAlleleFraction ∉ [0,1] or NaN, reporterCount < 1, and
 ///       minDetectionProbability ∉ (0,1] ⇒ ArgumentOutOfRangeException (§3.3).
 ///   • Null variant collection ⇒ ArgumentNullException; empty ⇒ ArgumentException (statistic undefined)
@@ -139,7 +139,7 @@ public sealed class OncologyCtdnaFuzzTests
         p.Should().BeInRange(0.0, 1.0);
 
         ExpectedMutantMolecules(15_000, 0.001, 1).Should().BeApproximately(15.0, 1e-9);
-        IsCtDnaDetected(15_000, 0.001, 1).Should().BeTrue("λ = 15 ≥ 1 and p ≈ 1 ≥ 0.95");
+        IsCtDnaDetected(15_000, 0.001, 1).Should().BeTrue("λ = 15 ⇒ p ≈ 1 ≥ 0.95");
     }
 
     [Test]
@@ -323,7 +323,7 @@ public sealed class OncologyCtdnaFuzzTests
     public void CtDnaDetection_UltraLowGenomeEquivalents_BelowLimitOfDetection()
     {
         // Ultra-low input (a single genome equivalent at a sub-LoD allele fraction)
-        // gives λ = n·d·k < 1 ⇒ NOT detected (the λ ≥ 1 physical floor), even though
+        // gives p = 1e-4 < 0.95 ⇒ NOT detected, even though
         // the probability is a finite positive number (§3 step 3, low-burden regime).
         double lambda = ExpectedMutantMolecules(1, 0.0001, 1);
         lambda.Should().BeLessThan(1.0);
@@ -332,7 +332,7 @@ public sealed class OncologyCtdnaFuzzTests
         p.Should().BeInRange(0.0, 1.0);
         double.IsNaN(p).Should().BeFalse();
 
-        IsCtDnaDetected(1, 0.0001, 1).Should().BeFalse("λ < 1 ⇒ below the limit of detection");
+        IsCtDnaDetected(1, 0.0001, 1).Should().BeFalse("p = 1e-4 < 0.95 ⇒ below the limit of detection");
     }
 
     #endregion

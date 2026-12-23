@@ -18,7 +18,7 @@ Parses a Newick tree and returns its total length: the sum of the branch lengths
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L830](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L830)
+- Source: [PhylogeneticAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## Input Schema
 
@@ -58,7 +58,7 @@ Four leaf edges (1 each) plus two internal edges (1 each) sum to 6. A caterpilla
 ## References
 
 - DendroPy `Tree.length()`; Biopython `Tree.total_branch_length`; Rzhetsky & Nei (1992).
-- [PhylogeneticAnalyzer.CalculateTreeLength](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L830)
+- [PhylogeneticAnalyzer.CalculateTreeLength](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## See Also
 

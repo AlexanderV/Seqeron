@@ -6,7 +6,7 @@
 | Test Unit ID | PROTMOTIF-COMMON-001 |
 | Related Projects | Seqeron.Genomics.Analysis |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-14 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -38,18 +38,36 @@ PROSITE pattern element syntax (verbatim from the ScanProsite documentation) [2]
 - `x(n,m)` — between `n` and `m` arbitrary residues.
 - `-` separates consecutive elements.
 
-The library patterns used here, each verified against its official ExPASy entry:
+The library holds 18 patterns. The 13 PROSITE entries equal the `ID`/`PA` lines of `prosite.dat` release 2026_04
+(04-Nov-2026) [3]; the entries marked *skip* carry `SKIP-FLAG=TRUE` there (PROSITE: frequently matching patterns):
+
+| Accession | Name | Pattern | PROSITE flag |
+|-----------|------|---------|--------------|
+| PS00001 | ASN_GLYCOSYLATION | `N-{P}-[ST]-{P}` | skip |
+| PS00005 | PKC_PHOSPHO_SITE | `[ST]-x-[RK]` | skip |
+| PS00006 | CK2_PHOSPHO_SITE | `[ST]-x(2)-[DE]` | skip |
+| PS00004 | CAMP_PHOSPHO_SITE | `[RK](2)-x-[ST]` | skip |
+| PS00007 | TYR_PHOSPHO_SITE_1 | `[RK]-x(2)-[DE]-x(3)-Y` | skip |
+| PS60007 | TYR_PHOSPHO_SITE_2 | `[RK]-x(3)-[DE]-x(2)-Y` | skip |
+| PS00008 | MYRISTYL | `G-{EDRKHPFYW}-x(2)-[STAGCN]-{P}` | skip |
+| PS00009 | AMIDATION | `x-G-[RK]-[RK]` | skip |
+| PS00016 | RGD | `R-G-D` | skip |
+| PS00017 | ATP_GTP_A | `[AG]-x(4)-G-K-[ST]` | skip |
+| PS00018 | EF_HAND_1 | `D-{W}-[DNS]-{ILVFYW}-[DENSTG]-[DNQGHRK]-{GP}-[LIVMC]-[DENQSTAGC]-x(2)-[DE]-[LIVMFYW]` | |
+| PS00028 | ZINC_FINGER_C2H2_1 | `C-x(2,4)-C-x(3)-[LIVMFYWC]-x(8)-H-x(3,5)-H` | |
+| PS00029 | LEUCINE_ZIPPER | `L-x(6)-L-x(6)-L-x(6)-L` | skip |
+
+PS00007 and PS60007 are the two tyrosine kinase patterns of one PROSITE document (PDOC00007).
+
+The other five are published consensus sequences written in PROSITE syntax:
 
 | Accession | Name | Pattern | Source |
 |-----------|------|---------|--------|
-| PS00001 | ASN_GLYCOSYLATION | `N-{P}-[ST]-{P}` | [3] |
-| PS00005 | PKC_PHOSPHO_SITE | `[ST]-x-[RK]` | [4] |
-| PS00006 | CK2_PHOSPHO_SITE | `[ST]-x(2)-[DE]` | [5] |
-| PS00016 | RGD | `R-G-D` | [6] |
-| PS00017 | ATP_GTP_A | `[AG]-x(4)-G-K-[ST]` | [7] |
-
-(The full library additionally includes PS00004, PS00007–PS00009, PS00018, PS00028, PS00029
-and several literature-derived motifs; all are cited inline in the source file.)
+| NLS1 | NLS_MONOPARTITE | `K-[KR]-x-[KR]` | K(K/R)X(K/R), Lys required at P1 [4]; proposed by Chelsky et al. 1989 [5] |
+| NES1 | NES | `[LIVFM]-x(2,3)-[LIVFM]-x(2,3)-[LIVFM]-x-[LIVFM]` | Φ1-x(2,3)-Φ2-x(2,3)-Φ3-x-Φ4, Φ = L/V/I/F/M [6][7] |
+| SIM1 | SUMO_INTERACTION | `[VIL]-x-[VIL]-[VIL]` | hydrophobic core Ψ-x-Ψ-Ψ [8] |
+| WW1 | WW_BINDING | `P-P-x-Y` | core of XPPXY [9]; ELM LIG_WW_1 `PP.Y` |
+| SH3_1 | SH3_BINDING_1 | `[RK]-x(2)-P-x(2)-P` | class I ligand +xxPxxP [10][11]; ELM LIG_SH3_1 `[RKY]..P..P` |
 
 ### 2.4 Properties and Invariants
 
@@ -66,7 +84,7 @@ and several literature-derived motifs; all are cited inline in the source file.)
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| proteinSequence | `string` | required | Protein sequence to scan | Upper-cased internally; non-residue characters simply fail to match patterns |
+| proteinSequence | `string` | required | Protein sequence to scan | ASCII case-insensitive; `B`/`Z` match as in `ps_scan`, `X` only at `x` and `{..}` positions; other characters are ordinary non-matching symbols |
 
 ### 3.2 Output / Return Value
 
@@ -84,7 +102,8 @@ and several literature-derived motifs; all are cited inline in the source file.)
 Null or empty input yields an empty sequence (no exception). Coordinates are 0-based and
 inclusive (repository convention; PROSITE itself reports 1-based [2]). Input is upper-cased
 before matching (case-insensitive). Alphabet is protein single-letter codes; the patterns are
-PROSITE-defined over the 20 standard amino acids [1].
+PROSITE-defined over the 20 standard amino acids [1]. A sequence `B` satisfies a position that accepts D or N,
+a sequence `Z` one that accepts E or Q (`BGTA` is a PS00001 hit), as in `ps_scan` [2].
 
 ## 4. Algorithm
 
@@ -121,14 +140,16 @@ stores both the PROSITE pattern string and the equivalent .NET regex. Per-patter
 
 Returns matches grouped by pattern in dictionary-iteration order; within a pattern, matches
 are in increasing start order. Matching is case-insensitive (input upper-cased). Overlapping
-occurrences are reported by the shared scan loop.
+occurrences are reported by the shared scan loop. On 1205 human protein sequences (some with `B`/`Z`/`X`
+substitutions) all 64 429 hits of the 18 patterns equal those of the original `ps_scan.pl` 1.91
+(`tools/review/oracles/B14/common_motifs_ps_scan_oracle.pl`).
 
 **Search-infrastructure decision (suffix tree):** the repository `SuffixTree`
 (`FindAllOccurrences`/`CountOccurrences`) performs *exact substring* matching only and cannot
 express PROSITE pattern elements — allowed sets `[ST]`, excluded sets `{P}`, wildcards `x`, or
 variable gaps `x(n,m)`. Common-motif finding is therefore class-based pattern matching, not
 literal substring search, so the suffix tree is **not used**; matching is delegated to the
-regex-based `FindMotifByPattern`. Using the suffix tree would require enumerating every literal
+PROSITE scan (`ScanProsite`, the engine of `FindMotifByProsite`). Using the suffix tree would require enumerating every literal
 expansion of each pattern, which is exponential and incorrect for variable-length elements.
 
 ### 5.3 Conformance to Theory / Spec
@@ -136,7 +157,7 @@ expansion of each pattern, which is exponential and incorrect for variable-lengt
 **Implemented (verbatim from the cited theory/spec):**
 
 - PROSITE element semantics `[..]`, `{..}`, `x`, `x(n)`, `x(n,m)`, `-` [2].
-- Library patterns PS00001/PS00005/PS00006/PS00016/PS00017 (and the rest of `CommonMotifs`) matching their official ExPASy entries [3][4][5][6][7].
+- All 13 PROSITE entries, identical to `prosite.dat` 2026_04 [3]; the five literature consensus sequences [4]-[11].
 - Overlapping-occurrence reporting (PROSITE default) [2].
 
 **Intentionally simplified:**
@@ -145,6 +166,7 @@ expansion of each pattern, which is exponential and incorrect for variable-lengt
 
 **Not implemented:**
 
+- SUMO-interacting motifs with the inverted core Ψ-Ψ-x-Ψ (e.g. TTRAP `IVDV`) and the flanking acidic stretch described in [8]; class II SH3 ligands `PxxPx+`; **users should rely on:** `FindMotifByProsite` with the corresponding pattern.
 - N-/C-terminal anchors (`<`/`>`) inside the curated library entries here (none of the bundled patterns are anchored); **users should rely on:** `FindMotifByProsite` / `ConvertPrositeToRegex` (PROTMOTIF-PROSITE-001) for arbitrary anchored PROSITE patterns.
 
 ### 5.4 Deviations and Assumptions
@@ -162,6 +184,7 @@ expansion of each pattern, which is exponential and incorrect for variable-lengt
 |------|-------------------|-----------|
 | null / empty input | empty result | guard clause |
 | Pro at a `{P}` position | no N-glycosylation match | PS00001 excluded set [3] |
+| `RLIEDNEY` (SRC Tyr-419) | PS00007 and PS60007 hits at 0-7 | both patterns fit; `ps_scan` |
 | two adjacent RGD sites | two matches reported | overlap/multi-occurrence reporting [2][6] |
 | lowercase input | matched (case-insensitive) | input upper-cased |
 | sequence with no motif | empty result | no window satisfies any pattern |
@@ -171,7 +194,8 @@ expansion of each pattern, which is exponential and incorrect for variable-lengt
 The library is a fixed curated subset of PROSITE plus a few literature motifs; it is not the
 full PROSITE database. Patterns are exact (no scoring profile / HMM); biologically these motifs
 have high false-positive rates and PROSITE supplies skip-rules and profiles for some entries
-that are not modelled here. For arbitrary patterns use `FindMotifByProsite`.
+that are not modelled here (the skip flags are listed in §2.2; hits are not filtered by them). The NES consensus
+finds about 65 % of known signals with about 12 % precision [7]. For arbitrary patterns use `FindMotifByProsite`.
 
 ## 7. Examples and Related Material
 
@@ -201,8 +225,12 @@ satisfies all four elements is positions 4–7 = `N`,`F`(≠P),`T`(∈{S,T}),`A`
 
 1. Sigrist CJA, de Castro E, Cerutti L, et al. 2013. New and continuing developments at PROSITE. Nucleic Acids Research 41(D1):D344–D347. https://doi.org/10.1093/nar/gks1067
 2. ExPASy. ScanProsite documentation — pattern syntax, overlap and coordinate reporting. https://prosite.expasy.org/scanprosite/scanprosite_doc.html (accessed 2026-06-14).
-3. ExPASy PROSITE. PS00001 — N-glycosylation site (ASN_GLYCOSYLATION). https://prosite.expasy.org/PS00001 (accessed 2026-06-14).
-4. ExPASy PROSITE. PS00005 — PKC phosphorylation site. https://prosite.expasy.org/PS00005 (accessed 2026-06-14).
-5. ExPASy PROSITE. PS00006 — CK2 phosphorylation site. https://prosite.expasy.org/PS00006 (accessed 2026-06-14).
-6. ExPASy PROSITE. PS00016 — Cell attachment sequence (RGD). https://prosite.expasy.org/PS00016 (accessed 2026-06-14).
-7. ExPASy PROSITE. PS00017 — ATP/GTP-binding site motif A (P-loop). https://prosite.expasy.org/PS00017 (accessed 2026-06-14).
+3. PROSITE, `prosite.dat` release 2026_04 (04-Nov-2026), entries as listed in §2.2 (opened 2026-12-22).
+4. Lange A, Mills RE, Lange CJ, Stewart M, Devine SE, Corbett AH. 2007. Classical nuclear localization signals: definition, function, and interaction with importin α. J Biol Chem 282(8):5101–5105. PMC4502416 (opened).
+5. Chelsky D, Ralph R, Jonak G. 1989. Sequence requirements for synthetic peptide-mediated translocation to the nucleus. Mol Cell Biol 9(6):2487–2492. PMC362321 (abstract opened; the consensus itself is quoted from [4]).
+6. la Cour T, Kiemer L, Mølgaard A, Gupta R, Skriver K, Brunak S. 2004. Analysis and prediction of leucine-rich nuclear export signals. Protein Eng Des Sel 17(6):527–536 (not opened; consensus as restated in [7]).
+7. Xu D, Marquis K, Pei J, et al. 2015. LocNES: a computational tool for locating classical NESs in CRM1 cargo proteins. Bioinformatics. PMC4410651 (opened).
+8. Hecker CM, Rabiller M, Haglund K, Bayer P, Dikic I. 2006. Specification of SUMO1- and SUMO2-interacting motifs. J Biol Chem 281(23):16117–16127 (opened).
+9. Chen HI, Sudol M. 1995. The WW domain of Yes-associated protein binds a proline-rich ligand that differs from the consensus established for Src homology 3-binding modules. PNAS 92(17):7819–7823. PMC41237 (abstract opened).
+10. Mayer BJ. 2001. SH3 domains: complexity in moderation. J Cell Sci 114(7):1253–1263 (not opened; consensus as restated in [11]).
+11. Musi V, Birdsall B, et al. New approaches to high-throughput structure characterization of SH3 complexes. Protein Science. PMC2242487 (opened). ELM patterns: http://elm.eu.org (LIG_SH3_1, LIG_WW_1; opened).
