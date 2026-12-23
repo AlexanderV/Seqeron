@@ -74,7 +74,7 @@ internal static partial class EmbossAcdPrompts
         public IReadOnlyDictionary<string, int> ObjectFormats { get; set; } = new Dictionary<string, int>();
 
         /// <summary>The first input the items saved (<c>acdInFileSave</c>: its name and USA name the outputs); the name is null when no item saved one.</summary>
-        public (string? Name, string Spec) FirstInput { get; set; }
+        public (string? Name, string Spec, bool NoSequence) FirstInput { get; set; }
 
         /// <summary><c>ajUtilGetInputs</c>: the lines <c>-item reply</c>.</summary>
         public IReadOnlyList<string> SavedInputs { get; set; } = [];
@@ -141,7 +141,7 @@ internal static partial class EmbossAcdPrompts
         result.SavedInputs = state.SavedInputs;
         result.SetRanges = state.Parsed.SetRanges;
         result.ObjectFormats = state.Parsed.ObjectFormats;
-        result.FirstInput = (state.Parsed.SavedInputName, state.Parsed.SavedInputSpec ?? "");
+        result.FirstInput = (state.Parsed.SavedInputName, state.Parsed.SavedInputSpec ?? "", state.Parsed.NamingInput is not null);
         result.Replies.AddRange(state.Replies);
         result.Opened = state.OpenedFiles();
         result.StdinRead = state.SequenceStdin ?? state.StdinPos;
@@ -617,8 +617,8 @@ internal static partial class EmbossAcdPrompts
         });
         if (typed)
             s.Reply(node, text);
-        if (text.Length > 0 && s.Parsed.SavedInputName is null)
-            s.Parsed.SaveInput("", text);
+        if (text.Length > 0)
+            s.Parsed.SaveInput("", text, fix: false, noSequence: true);
     }
 
     // acdSetInfile: the file (in the directory of the item when the name has none) is opened; a nullok and trydefault default may be missing
@@ -643,7 +643,7 @@ internal static partial class EmbossAcdPrompts
         if (typed)
             s.Reply(node, text);
         if (text.Length > 0)
-            s.Parsed.SaveInput("", text);
+            s.Parsed.SaveInput("", text, noSequence: true);
     }
 
     // acdSetDirectory
@@ -832,7 +832,7 @@ internal static partial class EmbossAcdPrompts
                 continue;
             if (typed)
                 s.Reply(node, reply);
-            s.Parsed.SaveInput("", reply);                                    // the sequence, when there is one, has given the name
+            s.Parsed.SaveInput(table.SeqId, reply, noSequence: true);         // nothing, when a sequence in front has given the name
             if (s.Parsed.RawAssoc(node.Name, "fask") is { } fask && AcdFile.ToBool(fask, out bool ask) && ask)
                 AskFeatures(s, node, table.Length);
             return;
@@ -1057,7 +1057,7 @@ internal static partial class EmbossAcdPrompts
     private static void OtherItem(State s, AcdNode node, bool required)
     {
         // the inputs of the data resources save the name of their object, which the port does not read
-        if (s.Parsed.SavedInputName is null && s.Parsed.Raw(node.Name) is { Length: > 0 } && node.Type!.Name is "assembly" or "obo" or "refseq" or "resource" or "taxon" or "url" or "variation")
+        if (!s.Parsed.InputNameFixed && s.Parsed.Raw(node.Name) is { Length: > 0 } && node.Type!.Name is "assembly" or "obo" or "refseq" or "resource" or "taxon" or "url" or "variation")
         {
             s.OtherInputs++;
             s.OtherName = node.Name + ":" + node.Type.Name;

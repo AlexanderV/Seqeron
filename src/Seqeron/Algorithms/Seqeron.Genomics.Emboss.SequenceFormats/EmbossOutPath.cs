@@ -232,6 +232,8 @@ public static class EmbossOutPath
     // acdInFileSave (the name of the first sequence, else the USA) + ajFilenameTrimAll + ajStrFmtLower, then ajStrFmtWord of acdOutFilename
     public static string DefaultBaseName(string seqName, string usa)
     {
+        if (EmbossAcdArgs.CurrentRun?.NamingInput is { } saved)         // acdInFileSave: an input that is no sequence and stands in front of the sequences names the outputs
+            (seqName, usa) = saved;
         string name = TrimAll(seqName.Length > 0 ? seqName : usa).ToLowerInvariant();
         int blank = name.IndexOfAny([' ', '\t', '\n', '\r']);
         name = blank >= 0 ? name[..blank] : name;

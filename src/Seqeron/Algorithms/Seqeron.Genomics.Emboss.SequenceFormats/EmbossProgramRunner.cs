@@ -246,7 +246,7 @@ public static class EmbossProgramRunner
             parsed.CopySetRanges(items.SetRanges);
             parsed.CopyObjectFormats(items.ObjectFormats);
             if (items.FirstInput.Name is { } first)
-                parsed.SaveInput(first, items.FirstInput.Spec);        // the first input the library saved names the outputs, whichever the program reads first
+                parsed.SaveInput(first, items.FirstInput.Spec, noSequence: items.FirstInput.NoSequence);        // the first input the library saved names the outputs, whichever the program reads first
         }
 
         EmbossRunResult result;

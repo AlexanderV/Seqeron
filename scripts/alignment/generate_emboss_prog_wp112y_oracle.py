@@ -141,10 +141,10 @@ def items_of(entries):
     return [e for e in U.items_of(entries) if e['name'] not in QUIET]
 
 
-def load(rnd, prog, real):
+def load(rnd, prog, real, mutate=None):
     if real:
         return {}, A.structure(prog)
-    return A.synth(rnd, prog, p_flip=rnd.choice([0.0, 0.0, 0.0, 0.1]), p_code=0.06, p_prompt=0.3)
+    return A.synth(rnd, prog, p_flip=rnd.choice([0.0, 0.0, 0.0, 0.1]), p_code=0.06, p_prompt=0.3, mutate=mutate)
 
 
 def quiet_graphs(items, args):
@@ -431,6 +431,43 @@ def case_extra(rnd, prog, items, files):
     return args, ''.join(x + '\n' for x in stdin + [''] * 30)
 
 
+def reorder(prog):
+    """a user's ACD file with an input that is no sequence in front of a sequence: acdInFileSave names the outputs after it. featreport: the features first; makenucseq: a sequence behind the codon usage file
+    (which does not fix the name); every other program with a sequence input: an added input file in front of it"""
+    def mutate(rnd, entries):
+        at = next((i for i, e in enumerate(entries) if e['kind'] in SEQ), None)
+        if prog == 'featreport':
+            entries.insert(at, entries.pop(next(i for i, e in enumerate(entries) if e['kind'] == 'features')))
+        elif prog == 'makenucseq':
+            for e in entries:
+                if e['name'] == 'outseq':
+                    e['attrs'] = [(k, v) for k, v in e['attrs'] if k != 'name']
+            entries.insert(next(i for i, e in enumerate(entries) if e['kind'] == 'codon') + 1,
+                           {'kind': 'sequence', 'name': 'zzsequence', 'attrs': [('standard', 'Y'), ('type', 'any')], 'value': None})
+        elif at is not None:
+            entries.insert(at, {'kind': 'infile', 'name': 'zzfile', 'attrs': [('standard', 'Y')], 'value': None})
+        return entries
+    return mutate
+
+
+def case_order(rnd, prog, items, files):
+    """a run of a reordered ACD file (reorder) with no output name given"""
+    added = {'featreport': 'features', 'makenucseq': 'zzsequence'}.get(prog, 'zzfile')
+    if not any(e['name'] == added for e in items):
+        return None
+    name = rnd.choice(['My.List.txt', 'in.txt', 'sub/Other_2.dat', 'noext', 'Two.dots.in'])
+    given = {'featreport': ['-features', 'g.gff'], 'makenucseq': ['-zzsequence', 'n.fa']}.get(prog, ['-zzfile', name])
+    if prog == 'featreport':
+        files['g.gff'] = files['f.gff'].replace('seqa', rnd.choice(['Other', 'Reg.Two', 'a_B']))
+    elif prog != 'makenucseq':
+        files[name] = 'made text\n'
+    skip = {e['name'] for e in items if e['kind'] in OUTPUTS and e['kind'] not in ('graph', 'xygraph')} | {added}
+    flags = rnd.choice([['-auto'], ['-auto'], [], ['-options']])
+    args = flags + complete_args(rnd, items, skip=skip) + given
+    quiet_graphs(items, args)
+    return args, None if '-auto' in flags else '\n' * 60
+
+
 CASES = [case_replies, case_bad, case_replies, case_ask, case_names, case_replies, case_bad, case_names]
 
 
@@ -438,12 +475,19 @@ def make(rnd, i, progs, real, per_program):
     prog = progs[i % len(progs)]
     j = i // len(progs)
     INSTALLED[0] = real
-    synth_files, entries = load(rnd, prog, real)
+    synth_files, entries = load(rnd, prog, real, reorder(prog) if j == per_program + 2 else None)
     items = items_of(entries)
     files = dict(synth_files)
     files.update(extra_files(rnd))
     extra = {'prog': prog, 'auto': False, 'acdroot': not real}
-    if j > per_program:
+    if j == per_program + 2:
+        got = case_order(rnd, prog, items, files)
+        args, stdin = got if got is not None else case_defaults(rnd, prog, items)
+        if prog == 'patmatmotifs':                            # the PROSITE data of the row, not those of the installation
+            files['q.fa'] = '>qmade\n%s\n' % ''.join(prosite(rnd, files))
+            args[args.index('-sequence') + 1] = 'q.fa'
+            extra['edata'] = True
+    elif j == per_program + 1:
         args, stdin = case_extra(rnd, prog, items, files)
     elif j == per_program:
         args, stdin = case_defaults(rnd, prog, items)
@@ -482,7 +526,7 @@ def drop_overwriting(out):
 def run_group(group, family, out, per_program, seed):
     progs = sorted(U.FAMILIES[family])
     real = group == 'acdreal'
-    rows = (per_program + (1 if real else 2)) * len(progs)  # one more row for every program: case_defaults; with a synthetic ACD file another one: case_extra
+    rows = (per_program + (1 if real else 3)) * len(progs)  # one more row for every program: case_defaults; with a synthetic ACD file two more: case_extra, case_order
     sys.argv = [sys.argv[0], out, str(rows), str(seed)]
     L.main(progs[0], lambda rnd, i, gdir: make(rnd, i, progs, real, per_program), rows, seed)
     drop_overwriting(out)

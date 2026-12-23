@@ -50,7 +50,7 @@ public static class EmbossProgramBase
             a.RecordSequence(parameter, firstSequence, single);               // the calculated attributes of the item ($(sequence.length) ...)
         }
 
-        if (all is not null && a.SavedInputName is null)
+        if (all is not null && !a.InputNameFixed)
         {
             try
             {

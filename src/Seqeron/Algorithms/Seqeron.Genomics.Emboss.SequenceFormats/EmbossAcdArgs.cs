@@ -59,19 +59,33 @@ public sealed class EmbossAcdArgs
     private AcdItem? _stdoutItem, _stdinItem;
     private readonly HashSet<string> _opened = new(StringComparer.Ordinal);
     private string? _savedName, _savedSpec;
+    private bool _savedFixed, _savedByObject;
 
-    /// <summary>The name of the first sequence input (<c>acdInFileSave</c>): null until an input has been opened.</summary>
+    /// <summary>True when an input has given the output files their name for good (<c>acdInFileSet</c>): a later input does not change it.</summary>
+    internal bool InputNameFixed => _savedFixed;
+
+    /// <summary>The name of the input object that names the output files (<c>acdInFileSave</c>): null until an input has been opened.</summary>
     internal string? SavedInputName => _savedName;
 
     /// <summary>The USA of the first input (see <see cref="SavedInputName"/>).</summary>
     internal string? SavedInputSpec => _savedSpec;
 
-    /// <summary>The first input names the output files of the program (<c>acdOutFilename</c>): the name of its first sequence, else its USA.</summary>
-    internal void SaveInput(string firstSequenceName, string inputSpec)
+    /// <summary>
+    /// <c>acdInFileSave</c>: the input that names the output files of the program (<c>acdOutFilename</c>) - the name of its object (the first sequence, the feature table), else its USA. An input that does not
+    /// <paramref name="fix"/> the name (a codon usage file) gives it only when there is none, and a later input replaces it.
+    /// </summary>
+    internal void SaveInput(string objectName, string inputSpec, bool fix = true, bool noSequence = false)
     {
-        _savedName ??= firstSequenceName;
-        _savedSpec ??= inputSpec;
+        if (_savedFixed || (!fix && _savedName is not null) || (objectName.Length == 0 && inputSpec.Length == 0))
+            return;
+        _savedName = objectName;
+        _savedSpec = inputSpec;
+        _savedFixed = fix;
+        _savedByObject = noSequence;
     }
+
+    /// <summary>The saved input when it is no sequence (a file, a feature table, a codon usage file): the outputs are named after it, not after the sequence a program names them after. Else null.</summary>
+    internal (string Name, string Spec)? NamingInput => _savedByObject ? (_savedName ?? "", _savedSpec ?? "") : null;
 
     /// <summary>The ACD file of the run (null: the files of the run hold none).</summary>
     internal AcdFile? FileOfRun { get; set; }

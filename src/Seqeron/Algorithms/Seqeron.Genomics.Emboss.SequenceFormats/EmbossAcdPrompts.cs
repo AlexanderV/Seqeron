@@ -393,7 +393,7 @@ internal static partial class EmbossAcdPrompts
         if (s.OutFiles == 0 && (s.Parsed.Bool("stdout", false) || s.Parsed.Bool("filter", false)) && CallsOutFilename(s, node))
             return "stdout";
         if (s.OtherInputs > 0)
-            throw Unsupported($"the default name of an output that follows an input whose object names it ({s.OtherName}; row R15-12o2)");
+            throw Unsupported($"the default name of an output that follows an input whose object names it ({s.OtherName}; B09 WP112y Leftover L1)");
         string name, ext;
         string type = node.Type!.Name;
         if (type == "outfile")
