@@ -31,7 +31,7 @@ shorter than 2 bp or contains no C/G (expected = 0).
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L282](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L282)
+- Source: [EpigeneticsAnalyzer.cs#L368](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L368)
 
 ## Input Schema
 

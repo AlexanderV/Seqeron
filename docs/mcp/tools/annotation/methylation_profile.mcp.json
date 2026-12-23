@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.GenerateMethylationProfile",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L616",
-  "description": "Aggregate methylation sites into a global/CpG/CHG/CHH profile with per-position methylation.",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L714",
+  "description": "Aggregate methylation sites into a global/CpG/CHG/CHH profile of weighted methylation levels (Schultz 2012: Σ methylated reads / Σ reads) with per-position methylation. With nonConversionRate, only sites passing a per-context binomial test (Benjamini-Hochberg FDR) contribute methylated reads (Schultz 2012 Box 1; Lister 2009).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -20,11 +20,14 @@
             "type": { "type": "string", "description": "CpG, CHG, CHH, N6A, or N4C" },
             "context": { "type": "string" },
             "methylationLevel": { "type": "number" },
-            "coverage": { "type": "integer" }
+            "coverage": { "type": "integer" },
+            "reverseStrand": { "type": "boolean", "default": false }
           },
           "required": ["position", "type", "context", "methylationLevel", "coverage"]
         }
-      }
+      },
+      "nonConversionRate": { "type": "number", "minimum": 0, "maximum": 1, "description": "Background (non-conversion + sequencing error) rate; omit for the ungated weighted level and the descriptive level >= 0.5 CpG count" },
+      "fdr": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 0.01, "description": "Benjamini-Hochberg FDR cutoff of the binomial test; used only with nonConversionRate" }
     },
     "required": ["sites"]
   },
@@ -36,7 +39,7 @@
       "cHGMethylation": { "type": "number" },
       "cHHMethylation": { "type": "number" },
       "totalCpGSites": { "type": "integer" },
-      "methylatedCpGSites": { "type": "integer", "description": "CpG sites with level >= 0.5" },
+      "methylatedCpGSites": { "type": "integer", "description": "CpG sites with level >= 0.5 (descriptive); with nonConversionRate: CpG sites passing the binomial test" },
       "methylationByPosition": {
         "type": "array",
         "items": {
@@ -53,7 +56,8 @@
   },
   "errors": [
     { "code": 1001, "message": "sites cannot be null" },
-    { "code": 1002, "message": "Unknown methylation type '<value>'." }
+    { "code": 1002, "message": "Unknown methylation type '<value>'." },
+    { "code": 1003, "message": "Methylation level must be in [0, 1], coverage non-negative, nonConversionRate in [0, 1], fdr in (0, 1]." }
   ],
   "examples": [
     {
@@ -77,6 +81,21 @@
           { "position": 20, "level": 0.0 },
           { "position": 30, "level": 0.5 }
         ]
+      }
+    },
+    {
+      "name": "Binomial gate (Schultz 2012 Box 1)",
+      "input": {
+        "sites": [
+          { "position": 0, "type": "CpG", "context": "CGA", "methylationLevel": 0.01, "coverage": 100 },
+          { "position": 1, "type": "CpG", "context": "CGA", "methylationLevel": 0.5, "coverage": 100 }
+        ],
+        "nonConversionRate": 0.01
+      },
+      "output": {
+        "globalMethylation": 0.25, "cpGMethylation": 0.25, "cHGMethylation": 0, "cHHMethylation": 0,
+        "totalCpGSites": 2, "methylatedCpGSites": 1,
+        "methylationByPosition": [ { "position": 0, "level": 0.01 }, { "position": 1, "level": 0.5 } ]
       }
     },
     {

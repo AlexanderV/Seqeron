@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.SimulateBisulfiteConversion",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L491",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L577",
   "description": "Simulate bisulfite conversion (unmethylated C → T) given a set of methylated positions to protect.",
   "inputSchema": {
     "type": "object",

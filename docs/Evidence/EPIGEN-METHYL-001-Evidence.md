@@ -67,6 +67,18 @@
 
 ---
 
+### Schultz et al. (2012) full text (PMC3523709, opened 2026-12-23 via pmc.ncbi.nlm.nih.gov) — binomial gate, Box 1
+
+Opened in full. Key statements: "a binomial test is used to determine if the observed methylation frequency is above the background expected from inefficiencies in the bisulfite conversion reaction and sequencing errors"; the weighted methylation level weights each site "by the sequencing depth at each site"; **Box 1: "the number of methylated reads at a site that failed to pass the binomial test should be set to zero regardless of the number of methylated reads detected at that site"** (failing sites stay in the calculation); reads supporting A or G at a cytosine are ignored; the text example is 90 methylated of 100 reads vs 1 of 2 reads. Figure 1 formulas use an indicator M<sub>i</sub> = 1 when the binomial test called the position methylated. The paper does not fix the p-value/FDR threshold; Lister 2009 / methylpy use Benjamini–Hochberg FDR 0.01 (default `sig_cutoff` = 0.01).
+
+### Bismark v0.24.2 `methylation_call` (raw.githubusercontent.com FelixKrueger/Bismark/v0.24.2/bismark, lines 4772–4990)
+
+Top strand (`CT`): C with downstream `G` → CpG (`Z`/`z`); `N`/`X` → unknown (`U`/`u`); else second downstream `G` → CHG (`X`/`x`), `N`/`X` → unknown, else CHH (`H`/`h`). Bottom strand (`GA`): a forward `G` (`genomic[index+2]`); upstream `C` → CpG; `N` → unknown; else second upstream `C` → CHG; `N` → unknown; else CHH. The subroutine was run unmodified (Perl) on 400 random A/C/G/T/N sequences to produce `TestData/Epigenetics/bismark_context_oracle.tsv`.
+
+### methylpy 1.4.7 (PyPI sdist, `call_mc_se.py`)
+
+`allc_run_binom_tests`: p = `scipy.stats.binom.sf(m − 1, n, non_conversion)` for sites with m ≠ 0 (and n ≥ min_cov); `benjamini_hochberg_correction_call_methylated_sites`: BH per `mc_class`, cutoff 0.01. Running the function shows an off-by-one in the rank (N = 1, p = 0.012 reports FDR 0.006; true BH q = 0.012), so it is not used as numeric oracle; `scipy.stats.false_discovery_control(method="bh")` is.
+
 ## Documented Corner Cases and Failure Modes
 
 ### From IUPAC (Cornish-Bowden 1985) / Bismark (2011)
@@ -120,7 +132,7 @@
 ## Assumptions
 
 1. **ASSUMPTION: Per-cytosine level for sequence-only input is 0.** `FindMethylationSites(sequence)` has no bisulfite read data, so each site's `MethylationLevel` and `Coverage` are 0 until measured. This is a representational default (the site is *potentially* methylatable); it is not a claim from the sources that the level is zero. Used only by the sequence-only entry point; methylation values come from `CalculateMethylationFromBisulfite` (out of this unit's scope) or caller-supplied sites.
-2. **ASSUMPTION: "Methylated CpG" summary threshold in the profile (level ≥ 0.5).** The `MethylatedCpGSites` count uses a 0.5 binary cutoff. Schultz (2012) recommends a binomial test rather than a fixed fraction cutoff; 0.5 is a descriptive convenience for the count field and does not affect the continuous methylation-level outputs, which follow Schultz (2012) exactly.
+2. **ASSUMPTION: "Methylated CpG" summary threshold in the profile (level ≥ 0.5) — single-argument overload only; the `nonConversionRate` overload uses the binomial test.** The `MethylatedCpGSites` count uses a 0.5 binary cutoff. Schultz (2012) recommends a binomial test rather than a fixed fraction cutoff; 0.5 is a descriptive convenience for the count field and does not affect the continuous methylation-level outputs, which follow Schultz (2012) exactly.
 
 ---
 
@@ -149,3 +161,4 @@
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-12-23** (B15 review): added Bismark `methylation_call` (both strands) and Schultz 2012 Box 1 / methylpy binomial-gate evidence; Assumption 2 now applies to the single-argument overload only.

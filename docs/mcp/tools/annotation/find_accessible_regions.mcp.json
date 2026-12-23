@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.FindAccessibleRegions",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1103",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1330",
   "description": "Identify accessible chromatin regions (ATAC-seq-like peaks) from per-position accessibility signal.",
   "inputSchema": {
     "type": "object",

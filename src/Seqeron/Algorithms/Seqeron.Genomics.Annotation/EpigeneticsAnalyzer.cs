@@ -13,12 +13,21 @@ public static partial class EpigeneticsAnalyzer
     /// <summary>
     /// Represents a methylation site.
     /// </summary>
+    /// <param name="Position">0-based position on the supplied (forward) sequence; for a reverse-strand site the position of the
+    /// reference base opposite the cytosine (the <c>G</c> on the forward strand).</param>
+    /// <param name="Type">Sequence context of the cytosine.</param>
+    /// <param name="Context">The cytosine and up to two downstream bases, read 5'→3' on the strand that carries the cytosine.</param>
+    /// <param name="MethylationLevel">Fraction of methylated reads, methylated / (methylated + unmethylated), in [0, 1].</param>
+    /// <param name="Coverage">Number of informative (C or T) reads.</param>
+    /// <param name="ReverseStrand"><c>true</c> when the cytosine is on the reverse (bottom) strand — the Bismark
+    /// <c>GA</c>/OB orientation; <c>false</c> (default) for the supplied (top) strand.</param>
     public readonly record struct MethylationSite(
         int Position,
         MethylationType Type,
         string Context,
         double MethylationLevel,
-        int Coverage);
+        int Coverage,
+        bool ReverseStrand = false);
 
     /// <summary>
     /// Type of DNA methylation.
@@ -173,44 +182,52 @@ public static partial class EpigeneticsAnalyzer
     /// <remarks>
     /// Context definitions: Krueger &amp; Andrews (2011) Bismark; Lister et al. (2009).
     /// H = A, C, or T per IUPAC nucleotide nomenclature (Cornish-Bowden 1985).
+    /// Equals the Bismark <c>methylation_call</c> classification (v0.24.2) for every cytosine whose two
+    /// downstream bases are available, on genomes over {A,C,G,T,N}: an <c>N</c> in a context position gives
+    /// Bismark's "unknown context" (<c>U</c>/<c>u</c>), reported here as <c>null</c>. Other IUPAC letters
+    /// (R, Y, …) are also left unclassified (Bismark's genome preparation maps them to N).
+    /// Only the supplied strand is examined; see <see cref="GetMethylationContext(string,int,bool)"/> for the
+    /// opposite strand.
     /// </remarks>
-    public static MethylationType? GetMethylationContext(string sequence, int index)
+    public static MethylationType? GetMethylationContext(string sequence, int index) =>
+        GetMethylationContext(sequence, index, reverseStrand: false);
+
+    /// <summary>
+    /// Classifies the cytosine at <paramref name="index"/> on the supplied strand
+    /// (<paramref name="reverseStrand"/> = <c>false</c>) or on the opposite strand
+    /// (<paramref name="reverseStrand"/> = <c>true</c>).
+    /// </summary>
+    /// <param name="sequence">DNA sequence of the forward strand (case-insensitive).</param>
+    /// <param name="index">
+    /// 0-based position on the forward strand. For the reverse strand it must be the position of the
+    /// <c>G</c> opposite the cytosine; the context is read from the complement of
+    /// <c>sequence[index]</c>, <c>sequence[index-1]</c>, <c>sequence[index-2]</c> (5'→3' on the reverse strand).
+    /// </param>
+    /// <param name="reverseStrand"><c>true</c> to classify the cytosine on the complementary strand.</param>
+    /// <returns>As <see cref="GetMethylationContext(string,int)"/>; <c>null</c> when not a cytosine / incomplete / non-ACGT.</returns>
+    /// <remarks>
+    /// Reverse-strand rule = Bismark <c>methylation_call</c>, <c>GA</c> branch (the cytosine of an OB/CTOB read is
+    /// identified by a <c>G</c> in the forward reference and its context by the one or two upstream bases):
+    /// upstream base <c>C</c> → CpG; else second upstream base <c>C</c> → CHG; else CHH.
+    /// Equivalent to classifying the same base in the reverse complement of the sequence.
+    /// </remarks>
+    public static MethylationType? GetMethylationContext(string sequence, int index, bool reverseStrand)
     {
         if (string.IsNullOrEmpty(sequence) || index < 0 || index >= sequence.Length)
             return null;
 
-        if (ToUpperBase(sequence[index]) != 'C')
-            return null;
+        if (!reverseStrand)
+        {
+            return ClassifyContext(
+                SequenceExtensions.ToUpperAscii(sequence[index]),
+                index + 1 < sequence.Length ? SequenceExtensions.ToUpperAscii(sequence[index + 1]) : NoBase,
+                index + 2 < sequence.Length ? SequenceExtensions.ToUpperAscii(sequence[index + 2]) : NoBase);
+        }
 
-        // Need at least one downstream base to classify any context.
-        if (index + 1 >= sequence.Length)
-            return null;
-
-        char next = ToUpperBase(sequence[index + 1]);
-
-        // CpG: cytosine immediately followed by guanine (Bismark; Lister 2009).
-        if (next == 'G')
-            return MethylationType.CpG;
-
-        // Non-CpG contexts require the second base to be H (A, C, or T).
-        if (!IsHBase(next))
-            return null;
-
-        // CHG / CHH require a third base in the window.
-        if (index + 2 >= sequence.Length)
-            return null;
-
-        char third = ToUpperBase(sequence[index + 2]);
-
-        // CHG: C, H, G (symmetric context). H already validated above.
-        if (third == 'G')
-            return MethylationType.CHG;
-
-        // CHH: C, H, H (asymmetric context); third base must also be H.
-        if (IsHBase(third))
-            return MethylationType.CHH;
-
-        return null;
+        return ClassifyContext(
+            ComplementOrOther(sequence[index]),
+            index - 1 >= 0 ? ComplementOrOther(sequence[index - 1]) : NoBase,
+            index - 2 >= 0 ? ComplementOrOther(sequence[index - 2]) : NoBase);
     }
 
     /// <summary>
@@ -223,40 +240,109 @@ public static partial class EpigeneticsAnalyzer
     /// <see cref="MethylationSite.Coverage"/> are 0 here because sequence-only input
     /// carries no bisulfite read evidence; measured levels come from
     /// <see cref="CalculateMethylationFromBisulfite"/> or caller-supplied sites.
+    /// Only the supplied strand is scanned; use <see cref="FindMethylationSites(string,bool)"/> to include
+    /// the cytosines of the complementary strand.
     /// </remarks>
-    public static IEnumerable<MethylationSite> FindMethylationSites(string sequence)
+    public static IEnumerable<MethylationSite> FindMethylationSites(string sequence) =>
+        FindMethylationSites(sequence, includeReverseStrand: false);
+
+    /// <summary>
+    /// Finds all potential cytosine methylation sites on the supplied strand and, optionally, on the
+    /// complementary strand (Lister et al. 2009 and Bismark report methylation on both strands).
+    /// </summary>
+    /// <param name="sequence">Forward-strand DNA sequence (case-insensitive).</param>
+    /// <param name="includeReverseStrand">
+    /// When <c>true</c>, every <c>G</c> of the forward strand whose complementary cytosine has a complete
+    /// CpG/CHG/CHH context is also reported with <see cref="MethylationSite.ReverseStrand"/> = <c>true</c>,
+    /// <see cref="MethylationSite.Position"/> = its forward coordinate and
+    /// <see cref="MethylationSite.Context"/> = the context read 5'→3' on the reverse strand.
+    /// </param>
+    /// <returns>Sites in ascending forward position (a position is either a forward C or a reverse-strand C, never both).</returns>
+    /// <remarks>
+    /// See <see cref="GetMethylationContext(string,int,bool)"/> for the per-strand rule. Level and coverage are 0
+    /// (sequence-only input).
+    /// </remarks>
+    public static IEnumerable<MethylationSite> FindMethylationSites(string sequence, bool includeReverseStrand)
     {
         if (string.IsNullOrEmpty(sequence))
             yield break;
 
         for (int i = 0; i < sequence.Length; i++)
         {
-            MethylationType? context = GetMethylationContext(sequence, i);
+            MethylationType? context = GetMethylationContext(sequence, i, reverseStrand: false);
+            if (context is not null)
+            {
+                // Context window: 3 bases when available, otherwise the terminal CpG pair.
+                int windowSize = Math.Min(MethylationContextWindow, sequence.Length - i);
+                yield return new MethylationSite(
+                    Position: i,
+                    Type: context.Value,
+                    Context: SequenceCase.ToUpperAscii(sequence.Substring(i, windowSize)),
+                    MethylationLevel: 0, // Unknown without bisulfite data
+                    Coverage: 0);
+                continue;
+            }
+
+            if (!includeReverseStrand)
+                continue;
+
+            context = GetMethylationContext(sequence, i, reverseStrand: true);
             if (context is null)
                 continue;
 
-            // Context window: 3 bases when available, otherwise the terminal CpG pair.
-            int windowSize = Math.Min(MethylationContextWindow, sequence.Length - i);
-            string contextString = sequence.Substring(i, windowSize).ToUpperInvariant();
-
+            int start = Math.Max(0, i - (MethylationContextWindow - 1));
             yield return new MethylationSite(
                 Position: i,
                 Type: context.Value,
-                Context: contextString,
-                MethylationLevel: 0, // Unknown without bisulfite data
-                Coverage: 0);
+                Context: SequenceExtensions.ReverseComplementAcgt(
+                    sequence.AsSpan(start, i - start + 1), nonAcgt: null, foldCase: true),
+                MethylationLevel: 0,
+                Coverage: 0,
+                ReverseStrand: true);
         }
     }
 
     // CpG/CHG/CHH context spans the cytosine plus up to two downstream bases.
     private const int MethylationContextWindow = 3;
 
+    // Marks a context position that lies beyond the end of the sequence.
+    private const char NoBase = '\0';
+
+    /// <summary>
+    /// Bismark <c>methylation_call</c> decision on the cytosine and its two downstream bases (already on the
+    /// strand that carries the cytosine, upper case; <see cref="NoBase"/> = past the end of the sequence):
+    /// next base G → CpG; next base H and third base G → CHG; next and third base H → CHH; anything else
+    /// (incomplete window, N, other IUPAC letter) → unclassified.
+    /// </summary>
+    private static MethylationType? ClassifyContext(char cytosine, char next, char third)
+    {
+        if (cytosine != 'C' || next == NoBase)
+            return null;
+
+        // CpG: cytosine immediately followed by guanine (Bismark; Lister 2009).
+        if (next == 'G')
+            return MethylationType.CpG;
+
+        // Non-CpG contexts require the second base to be H (A, C, or T).
+        if (!IsHBase(next) || third == NoBase)
+            return null;
+
+        // CHG: C, H, G (symmetric context).
+        if (third == 'G')
+            return MethylationType.CHG;
+
+        // CHH: C, H, H (asymmetric context); third base must also be H.
+        return IsHBase(third) ? MethylationType.CHH : null;
+    }
+
     // IUPAC code H = A, C, or T ("not G") — Cornish-Bowden (1985), Nucleic Acids Res. 13:3021–3030.
     private static bool IsHBase(char upperBase) =>
         upperBase is 'A' or 'C' or 'T';
 
-    private static char ToUpperBase(char c) =>
-        (char)(c >= 'a' && c <= 'z' ? c - ('a' - 'A') : c);
+    // Strict A/C/G/T complement (canonical SequenceExtensions.ComplementAcgt); every other character maps to
+    // '?' so it can never be classified as C, G or H.
+    private static char ComplementOrOther(char c) =>
+        SequenceExtensions.ComplementAcgt(c, nonAcgt: '?', foldCase: true);
 
     #endregion
 
@@ -610,12 +696,26 @@ public static partial class EpigeneticsAnalyzer
     /// of that context, i.e. Σ(level·coverage) / Σ(coverage). When every site has equal
     /// coverage this equals the unweighted mean of per-site fractions; under unequal
     /// coverage the weighted level is the correct aggregate. Sites with zero coverage
-    /// (e.g. sequence-only sites from <see cref="FindMethylationSites"/>) fall back to an
+    /// (e.g. sequence-only sites from <see cref="FindMethylationSites(string)"/>) fall back to an
     /// unweighted mean of per-site levels so they are not silently dropped.
+    /// Every supplied site enters <see cref="MethylationProfile.GlobalMethylation"/> regardless of its type.
+    /// <para>
+    /// This overload applies no significance test: every site counts as methylated reads in proportion to its
+    /// level (Schultz's formula with all indicator values M = 1), and <see cref="MethylationProfile.MethylatedCpGSites"/>
+    /// is the descriptive count of CpG sites with level ≥ 0.5. Schultz et al. (2012, Box 1) recommend gating each
+    /// site with a binomial test against the non-conversion/error rate; that is
+    /// <see cref="GenerateMethylationProfile(IEnumerable{MethylationSite},double,double)"/>.
+    /// </para>
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="sites"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A site has a level that is NaN or outside [0, 1], or a negative coverage.
+    /// </exception>
     public static MethylationProfile GenerateMethylationProfile(IEnumerable<MethylationSite> sites)
     {
+        ArgumentNullException.ThrowIfNull(sites);
         var siteList = sites.ToList();
+        ValidateProfileSites(siteList);
 
         if (siteList.Count == 0)
         {
@@ -635,11 +735,6 @@ public static partial class EpigeneticsAnalyzer
         // Descriptive count of "methylated" CpG sites using a fractional cutoff.
         int methylatedCpG = cpgSites.Count(s => s.MethylationLevel >= MethylatedSiteThreshold);
 
-        var byPosition = siteList
-            .Select(s => (s.Position, s.MethylationLevel))
-            .OrderBy(x => x.Position)
-            .ToList();
-
         return new MethylationProfile(
             GlobalMethylation: globalMeth,
             CpGMethylation: cpgMeth,
@@ -647,12 +742,144 @@ public static partial class EpigeneticsAnalyzer
             CHHMethylation: chhMeth,
             TotalCpGSites: totalCpG,
             MethylatedCpGSites: methylatedCpG,
-            MethylationByPosition: byPosition);
+            MethylationByPosition: MethylationByPositionOf(siteList));
     }
 
-    // Fractional-methylation cutoff used only for the descriptive MethylatedCpGSites count.
-    // Schultz et al. (2012) recommend a binomial test; 0.5 is a convenience threshold and
-    // does not affect the continuous (weighted) methylation-level outputs.
+    /// <summary>
+    /// Generates a methylation profile whose weighted methylation levels count only the methylated reads of sites
+    /// that pass a binomial test against the background (non-conversion + sequencing error) rate, as recommended by
+    /// Schultz et al. (2012, Box 1) and used for methylated-cytosine calling by Lister et al. (2009).
+    /// </summary>
+    /// <param name="sites">Measured sites; methylated reads of a site = round(level · coverage).</param>
+    /// <param name="nonConversionRate">
+    /// Background probability that a read at an unmethylated cytosine still reads C (bisulfite non-conversion and
+    /// sequencing error; e.g. estimated from an unmethylated control such as chloroplast DNA), in [0, 1].
+    /// </param>
+    /// <param name="fdr">False-discovery-rate cutoff of the Benjamini–Hochberg correction, in (0, 1]; default 0.01 (Lister 2009).</param>
+    /// <remarks>
+    /// <para>
+    /// For every site with at least one methylated read, p = P(X ≥ m), X ~ Binomial(n, <paramref name="nonConversionRate"/>)
+    /// (m methylated reads of n). The p-values of each cytosine context (CpG, CHG, CHH, …) are corrected separately by the
+    /// Benjamini–Hochberg procedure (<see cref="StatisticsHelper.BenjaminiHochbergAdjust"/>); a site is methylated when its
+    /// adjusted p-value is ≤ <paramref name="fdr"/> (up to 1e-12 relative floating-point slack at the exact boundary). Sites without a methylated read, or without coverage, cannot be tested
+    /// and count as unmethylated.
+    /// </para>
+    /// <para>
+    /// Weighted methylation level of a context (Schultz 2012, Figure 1 / Box 1): Σ M<sub>i</sub>·m<sub>i</sub> / Σ n<sub>i</sub>, where
+    /// M<sub>i</sub> = 1 when site i passed the test and 0 otherwise — sites that fail the test stay in the denominator but
+    /// contribute no methylated reads. A context without any coverage has level 0 (there is no unweighted fallback here).
+    /// <see cref="MethylationProfile.MethylatedCpGSites"/> is the number of CpG sites that passed the test;
+    /// <see cref="MethylationProfile.MethylationByPosition"/> keeps the raw per-site level.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="sites"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="nonConversionRate"/> outside [0, 1], <paramref name="fdr"/> outside (0, 1], or an invalid site (see the
+    /// single-argument overload).
+    /// </exception>
+    public static MethylationProfile GenerateMethylationProfile(
+        IEnumerable<MethylationSite> sites,
+        double nonConversionRate,
+        double fdr = DefaultMethylationFdr)
+    {
+        ArgumentNullException.ThrowIfNull(sites);
+        if (!(nonConversionRate >= 0.0 && nonConversionRate <= 1.0))
+            throw new ArgumentOutOfRangeException(nameof(nonConversionRate), nonConversionRate, "Non-conversion rate must be in [0, 1].");
+        if (!(fdr > 0.0 && fdr <= 1.0))
+            throw new ArgumentOutOfRangeException(nameof(fdr), fdr, "FDR cutoff must be in (0, 1].");
+
+        var siteList = sites.ToList();
+        ValidateProfileSites(siteList);
+
+        if (siteList.Count == 0)
+        {
+            return new MethylationProfile(0, 0, 0, 0, 0, 0, new List<(int, double)>());
+        }
+
+        // Binomial test per testable site, BH-corrected within each context class.
+        var significant = new bool[siteList.Count];
+        foreach (var byType in Enumerable.Range(0, siteList.Count).GroupBy(i => siteList[i].Type))
+        {
+            var testable = byType
+                .Where(i => siteList[i].Coverage > 0 && MethylatedReads(siteList[i]) > 0)
+                .ToList();
+            if (testable.Count == 0)
+                continue;
+
+            double[] p = testable
+                .Select(i => StatisticsHelper.BinomialUpperTail(
+                    MethylatedReads(siteList[i]), siteList[i].Coverage, nonConversionRate))
+                .ToArray();
+            double[] q = StatisticsHelper.BenjaminiHochbergAdjust(p);
+            for (int k = 0; k < testable.Count; k++)
+                significant[testable[k]] = q[k] <= fdr * (1.0 + SignificanceRoundingTolerance);
+        }
+
+        double Weighted(Func<MethylationSite, bool> inContext)
+        {
+            long total = 0;
+            long methylated = 0;
+            for (int i = 0; i < siteList.Count; i++)
+            {
+                if (!inContext(siteList[i]))
+                    continue;
+                total += siteList[i].Coverage;
+                if (significant[i])
+                    methylated += MethylatedReads(siteList[i]);
+            }
+            return total == 0 ? 0 : (double)methylated / total;
+        }
+
+        int totalCpG = siteList.Count(s => s.Type == MethylationType.CpG);
+        int methylatedCpG = Enumerable.Range(0, siteList.Count)
+            .Count(i => significant[i] && siteList[i].Type == MethylationType.CpG);
+
+        return new MethylationProfile(
+            GlobalMethylation: Weighted(_ => true),
+            CpGMethylation: Weighted(s => s.Type == MethylationType.CpG),
+            CHGMethylation: Weighted(s => s.Type == MethylationType.CHG),
+            CHHMethylation: Weighted(s => s.Type == MethylationType.CHH),
+            TotalCpGSites: totalCpG,
+            MethylatedCpGSites: methylatedCpG,
+            MethylationByPosition: MethylationByPositionOf(siteList));
+    }
+
+    // Lister et al. (2009): methylated cytosines are called at FDR < 1 %.
+    private const double DefaultMethylationFdr = 0.01;
+
+    // A p-value that equals the cutoff exactly in real arithmetic (e.g. 1 methylated read of 1 at background rate
+    // 0.05 → p = 0.05 = FDR) can come out a few ulp above it; the 1e-12 relative slack keeps the exact-boundary
+    // decision of the reference (scipy returns exactly 0.05 there).
+    private const double SignificanceRoundingTolerance = 1e-12;
+
+    // Number of methylated reads of a site: level = methylated / coverage.
+    private static int MethylatedReads(MethylationSite s) =>
+        (int)Math.Round(s.MethylationLevel * s.Coverage);
+
+    private static List<(int Position, double Level)> MethylationByPositionOf(List<MethylationSite> siteList) =>
+        siteList
+            .Select(s => (s.Position, s.MethylationLevel))
+            .OrderBy(x => x.Position)
+            .ToList();
+
+    // INV-04 (level ∈ [0,1], Schultz 2012) and coverage ≥ 0: other values would silently yield levels outside [0,1] or NaN.
+    private static void ValidateProfileSites(List<MethylationSite> siteList)
+    {
+        foreach (var s in siteList)
+        {
+            if (!(s.MethylationLevel >= 0.0 && s.MethylationLevel <= 1.0))
+                throw new ArgumentOutOfRangeException(nameof(siteList), s.MethylationLevel,
+                    $"Methylation level of the site at position {s.Position} must be in [0, 1].");
+            if (s.Coverage < 0)
+                throw new ArgumentOutOfRangeException(nameof(siteList), s.Coverage,
+                    $"Coverage of the site at position {s.Position} must be non-negative.");
+        }
+    }
+
+    // Fractional-methylation cutoff used only for the descriptive MethylatedCpGSites count of the
+    // single-argument overload. 0.5 is a convenience threshold (not a statistical call; Schultz et al. 2012
+    // recommend the binomial test of the three-argument overload) and does not affect the continuous
+    // (weighted) methylation-level outputs.
     private const double MethylatedSiteThreshold = 0.5;
 
     /// <summary>

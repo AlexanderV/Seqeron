@@ -23,7 +23,7 @@ reference (or at its last position) are ignored.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L543](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L543)
+- Source: [EpigeneticsAnalyzer.cs#L629](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L629)
 
 ## Input Schema
 

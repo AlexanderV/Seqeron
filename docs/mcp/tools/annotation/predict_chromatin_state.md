@@ -28,7 +28,7 @@ marks. Each mark is binarised at a presence threshold of 0.5 and the state is de
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L995](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L995)
+- Source: [EpigeneticsAnalyzer.cs#L1222](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1222)
 
 ## Input Schema
 

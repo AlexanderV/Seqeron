@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.FindDMRs",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L716",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L943",
   "description": "Identify differentially methylated regions (DMRs) between two methylation samples using a sliding window.",
   "inputSchema": {
     "type": "object",

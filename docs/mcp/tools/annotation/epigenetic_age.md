@@ -29,8 +29,8 @@ built-in clock.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1251](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1251)
-- Inverse transform: [EpigeneticsAnalyzer.cs#L1310](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1310)
+- Source: [EpigeneticsAnalyzer.cs#L1478](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1478)
+- Inverse transform: [EpigeneticsAnalyzer.cs#L1537](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1537)
 
 ## Input Schema
 

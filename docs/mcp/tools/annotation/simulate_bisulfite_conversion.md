@@ -22,7 +22,7 @@ strand is converted (the protocol is strand-specific). The result has the same l
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L491](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L491)
+- Source: [EpigeneticsAnalyzer.cs#L577](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L577)
 
 ## Input Schema
 

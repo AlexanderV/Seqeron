@@ -1001,14 +1001,15 @@ public partial class AnnotationTools
 
     /// <summary>Find candidate cytosine methylation sites and classify context.</summary>
     [McpServerTool(Name = "find_methylation_sites", Title = "Epigenetics — Find Methylation Sites", ReadOnly = true)]
-    [Description("Find candidate cytosine methylation sites and classify context (CpG/CHG/CHH).")]
+    [Description("Find candidate cytosine methylation sites and classify context (CpG/CHG/CHH, H = A/C/T; Bismark/Lister definitions). Optionally include the cytosines of the complementary strand.")]
     public static FindMethylationSitesResult FindMethylationSites(
-        [Description("Nucleotide sequence to scan")] string sequence)
+        [Description("Nucleotide sequence to scan")] string sequence,
+        [Description("Also report cytosines on the complementary strand (reported at the forward position of the opposite G, reverseStrand = true, context read 5'→3' on that strand); default false")] bool includeReverseStrand = false)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
-        var sites = EpigeneticsAnalyzer.FindMethylationSites(sequence).Select(ToDto).ToList();
+        var sites = EpigeneticsAnalyzer.FindMethylationSites(sequence, includeReverseStrand).Select(ToDto).ToList();
         return new FindMethylationSitesResult(sites);
     }
 
@@ -1084,13 +1085,18 @@ public partial class AnnotationTools
 
     /// <summary>Aggregate methylation sites into a global / CpG / CHG / CHH profile.</summary>
     [McpServerTool(Name = "methylation_profile", Title = "Epigenetics — Methylation Profile", ReadOnly = true)]
-    [Description("Aggregate methylation sites into a global/CpG/CHG/CHH profile with per-position methylation.")]
+    [Description("Aggregate methylation sites into a global/CpG/CHG/CHH profile of weighted methylation levels (Schultz 2012: Σ methylated reads / Σ reads) with per-position methylation. With nonConversionRate, only sites passing a per-context binomial test (Benjamini-Hochberg FDR) contribute methylated reads (Schultz 2012 Box 1; Lister 2009).")]
     public static MethylationProfileDto MethylationProfile(
-        [Description("Methylation sites to aggregate")] IReadOnlyList<MethylationSiteDto> sites)
+        [Description("Methylation sites to aggregate")] IReadOnlyList<MethylationSiteDto> sites,
+        [Description("Background (non-conversion + sequencing error) rate in [0,1]; omit for the ungated weighted level and the descriptive level >= 0.5 CpG count")] double? nonConversionRate = null,
+        [Description("Benjamini-Hochberg FDR cutoff of the binomial test, in (0,1]; used only with nonConversionRate (default 0.01)")] double fdr = 0.01)
     {
         ArgumentNullException.ThrowIfNull(sites);
 
-        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(sites.Select(FromDto));
+        var domainSites = sites.Select(FromDto);
+        var profile = nonConversionRate is { } rate
+            ? EpigeneticsAnalyzer.GenerateMethylationProfile(domainSites, rate, fdr)
+            : EpigeneticsAnalyzer.GenerateMethylationProfile(domainSites);
         return ToDto(profile);
     }
 
@@ -1220,7 +1226,7 @@ public partial class AnnotationTools
     // ================================
 
     private static MethylationSiteDto ToDto(EpigeneticsAnalyzer.MethylationSite s) =>
-        new(s.Position, s.Type.ToString(), s.Context, s.MethylationLevel, s.Coverage);
+        new(s.Position, s.Type.ToString(), s.Context, s.MethylationLevel, s.Coverage, s.ReverseStrand);
 
     private static EpigeneticsAnalyzer.MethylationSite FromDto(MethylationSiteDto s)
     {
@@ -1229,7 +1235,7 @@ public partial class AnnotationTools
                 $"Unknown methylation type '{s.Type}'. Expected one of: CpG, CHG, CHH, N6A, N4C.",
                 nameof(s));
         return new EpigeneticsAnalyzer.MethylationSite(
-            s.Position, type, s.Context, s.MethylationLevel, s.Coverage);
+            s.Position, type, s.Context, s.MethylationLevel, s.Coverage, s.ReverseStrand);
     }
 
     private static MethylationProfileDto ToDto(EpigeneticsAnalyzer.MethylationProfile p) =>
