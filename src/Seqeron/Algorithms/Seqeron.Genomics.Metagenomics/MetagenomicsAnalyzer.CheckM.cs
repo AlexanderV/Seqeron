@@ -109,7 +109,34 @@ public static partial class MetagenomicsAnalyzer
         ArgumentNullException.ThrowIfNull(markerHmms);
 
         return EstimateFromSearch(NamedGenes(genes), markerSets.ToList(), markerHmms.ToList(),
+            options ?? new MarkerDetectionOptions(), aaiStrainThreshold).Quality;
+    }
+
+    /// <summary>A bin's marker quality together with the marker copies it was computed from.</summary>
+    /// <param name="Quality">As <see cref="EstimateBinQualityFromGenes"/>.</param>
+    /// <param name="Hits">As <see cref="FindMarkerGeneHits"/>: marker id to its copies.</param>
+    public sealed record BinGeneAssessment(
+        BinMarkerQuality Quality,
+        IReadOnlyDictionary<string, IReadOnlyList<MarkerGeneHit>> Hits);
+
+    /// <summary>
+    /// <see cref="EstimateBinQualityFromGenes"/> that also returns the marker copies of the same (single) search.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">If an argument is null.</exception>
+    public static BinGeneAssessment AssessBinFromGenes(
+        IEnumerable<(string Name, string Sequence)> genes,
+        IEnumerable<MarkerSet> markerSets,
+        IEnumerable<MarkerHmm> markerHmms,
+        MarkerDetectionOptions? options = null,
+        double aaiStrainThreshold = DefaultAaiStrainThreshold)
+    {
+        ArgumentNullException.ThrowIfNull(genes);
+        ArgumentNullException.ThrowIfNull(markerSets);
+        ArgumentNullException.ThrowIfNull(markerHmms);
+
+        var (quality, hits) = EstimateFromSearch(NamedGenes(genes), markerSets.ToList(), markerHmms.ToList(),
             options ?? new MarkerDetectionOptions(), aaiStrainThreshold);
+        return new BinGeneAssessment(quality, hits);
     }
 
     /// <summary>
@@ -468,7 +495,7 @@ public static partial class MetagenomicsAnalyzer
         };
     }
 
-    private static BinMarkerQuality EstimateFromSearch(
+    private static (BinMarkerQuality Quality, IReadOnlyDictionary<string, IReadOnlyList<MarkerGeneHit>> Hits) EstimateFromSearch(
         IReadOnlyList<(string Name, string Sequence)> genes,
         IReadOnlyList<MarkerSet> markerSets,
         IReadOnlyList<MarkerHmm> markers,
@@ -496,7 +523,7 @@ public static partial class MetagenomicsAnalyzer
                 .ToList());
         }
 
-        return quality with { StrainHeterogeneity = CalculateStrainHeterogeneity(aligned, aaiStrainThreshold) };
+        return (quality with { StrainHeterogeneity = CalculateStrainHeterogeneity(aligned, aaiStrainThreshold) }, hits);
     }
 
     // The model (match) columns of a sequence's alignment: the optimal-accuracy alignment of its best-scoring domain.

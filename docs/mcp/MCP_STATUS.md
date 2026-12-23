@@ -24,7 +24,7 @@
 | Analysis | Seqeron.Mcp.Analysis | 144 | 144/144 | 144/144 | 144/144 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 132 | 132/132 | 132/132 | 132/132 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 69 | 69/69 | 69/69 | 69/69 | ✅ done |
-| Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
+| Metagenomics | Seqeron.Mcp.Metagenomics | 27 | 27/27 | 27/27 | 27/27 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 59 | 59/59 | 59/59 | 59/59 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 15 | 15/15 | 15/15 | 15/15 | ✅ done |
 | Population | Seqeron.Mcp.Population | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
@@ -589,7 +589,7 @@
 | 68 | `map_miniprot_protein` | ☑ | ☑ | ☑ |
 | 69 | `nucmer_align_assemblies` | ☑ | ☑ | ☑ |
 
-### Metagenomics (Seqeron.Mcp.Metagenomics) — 19 tools
+### Metagenomics (Seqeron.Mcp.Metagenomics) — 27 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -597,21 +597,29 @@
 | 2 | `alpha_diversity` | ☑ | ☑ | ☑ |
 | 3 | `beta_diversity` | ☑ | ☑ | ☑ |
 | 4 | `bin_contigs` | ☑ | ☑ | ☑ |
-| 5 | `build_kmer_database` | ☑ | ☑ | ☑ |
-| 6 | `classify_reads` | ☑ | ☑ | ☑ |
-| 7 | `cluster_genes` | ☑ | ☑ | ☑ |
-| 8 | `construct_pangenome` | ☑ | ☑ | ☑ |
-| 9 | `core_gene_clusters` | ☑ | ☑ | ☑ |
-| 10 | `core_genome_alignment` | ☑ | ☑ | ☑ |
-| 11 | `differential_abundance` | ☑ | ☑ | ☑ |
-| 12 | `find_genome_specific_genes` | ☑ | ☑ | ☑ |
-| 13 | `find_resistance_genes` | ☑ | ☑ | ☑ |
-| 14 | `fit_heaps_law` | ☑ | ☑ | ☑ |
-| 15 | `functional_diversity` | ☑ | ☑ | ☑ |
-| 16 | `gene_presence_absence_matrix` | ☑ | ☑ | ☑ |
-| 17 | `predict_functions` | ☑ | ☑ | ☑ |
-| 18 | `select_phylogenetic_markers` | ☑ | ☑ | ☑ |
-| 19 | `taxonomic_profile` | ☑ | ☑ | ☑ |
+| 5 | `build_bracken_distribution` | ☑ | ☑ | ☑ |
+| 6 | `build_kmer_database` | ☑ | ☑ | ☑ |
+| 7 | `classify_reads` | ☑ | ☑ | ☑ |
+| 8 | `cluster_genes` | ☑ | ☑ | ☑ |
+| 9 | `construct_pangenome` | ☑ | ☑ | ☑ |
+| 10 | `core_gene_clusters` | ☑ | ☑ | ☑ |
+| 11 | `core_genome_alignment` | ☑ | ☑ | ☑ |
+| 12 | `differential_abundance` | ☑ | ☑ | ☑ |
+| 13 | `estimate_bin_quality` | ☑ | ☑ | ☑ |
+| 14 | `estimate_bracken_abundance` | ☑ | ☑ | ☑ |
+| 15 | `find_genome_specific_genes` | ☑ | ☑ | ☑ |
+| 16 | `find_pathway_enrichment` | ☑ | ☑ | ☑ |
+| 17 | `find_resistance_genes` | ☑ | ☑ | ☑ |
+| 18 | `find_significant_taxa` | ☑ | ☑ | ☑ |
+| 19 | `fit_heaps_law` | ☑ | ☑ | ☑ |
+| 20 | `functional_diversity` | ☑ | ☑ | ☑ |
+| 21 | `gene_presence_absence_matrix` | ☑ | ☑ | ☑ |
+| 22 | `mann_whitney_u` | ☑ | ☑ | ☑ |
+| 23 | `predict_functions` | ☑ | ☑ | ☑ |
+| 24 | `select_phylogenetic_markers` | ☑ | ☑ | ☑ |
+| 25 | `taxonomic_profile` | ☑ | ☑ | ☑ |
+| 26 | `tetranucleotide_correlation` | ☑ | ☑ | ☑ |
+| 27 | `tetranucleotide_zscores` | ☑ | ☑ | ☑ |
 
 ### MolTools (Seqeron.Mcp.MolTools) — 59 tools
 

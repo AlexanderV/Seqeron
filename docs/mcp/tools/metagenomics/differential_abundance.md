@@ -33,6 +33,7 @@ the p-value (raw, or adjusted with `useAdjustedPValue`) is below `pValueThreshol
 | `condition2Samples` | AbundanceSample[] | Yes | Per-sample vectors for condition 2. |
 | `pValueThreshold` | number | No | Significance threshold (default 0.05). |
 | `useAdjustedPValue` | boolean | No | Judge significance on the adjusted p-value (default false). |
+| `alternative` | string | No | Welch alternative about condition 1 relative to condition 2: `two-sided` (default), `greater` (higher mean in condition 1), `less`; as R `t.test`. `foldChange` stays log2(mean2/mean1). |
 
 Each `AbundanceSample` wraps an `items` array of `{ name, fraction }`.
 

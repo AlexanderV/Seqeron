@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_bin_quality",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MetagenomicsAnalyzer.AssessBinFromGenes",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.CheckM.cs#L126",
+  "description": "CheckM-style completeness, contamination and strain heterogeneity of a genome bin (Parks 2015). Give the bin as exactly one of genes (protein sequences, searched with the marker HMMs; names scaffold_number enable merging of adjacent-gene hits) or markerCounts (copy number per marker; no strain heterogeneity). Markers: the bundled domain-level CC0 Pfam sets (markerSet \"bacteria\" = 6 bac120, \"archaea\" = 35 ar122, \"ribosomal\" = 9) or caller-supplied HMMER3 profiles (hmmProfiles) / collocated sets (markerSets). Not lineage-specific CheckM (no reference-tree placement).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "genes": {
+        "description": "The bin's predicted proteins (unique gene id + amino-acid sequence).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "geneId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "proteinSequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "geneId",
+            "proteinSequence"
+          ]
+        },
+        "default": null
+      },
+      "markerCounts": {
+        "description": "Copy number of each marker found in the bin.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "markerId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "count": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "markerId",
+            "count"
+          ]
+        },
+        "default": null
+      },
+      "markerSet": {
+        "description": "Bundled set: \"bacteria\" (default), \"archaea\" or \"ribosomal\". Ignored when hmmProfiles (genes) or markerSets (markerCounts) is given.",
+        "type": "string",
+        "default": "bacteria"
+      },
+      "hmmProfiles": {
+        "description": "genes only: HMMER3 ASCII profile files (contents; each may hold several profiles), replacing the bundled HMMs. Marker id = accession, else name.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      },
+      "markerSets": {
+        "description": "Collocated marker sets (lists of marker ids). Default: one set per marker.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "default": null
+      },
+      "mergeAdjacentGenes": {
+        "description": "genes only: merge hits to one marker on consecutive genes (CheckM default true).",
+        "type": "boolean",
+        "default": true
+      },
+      "pfamClansText": {
+        "description": "genes only: content of Pfam-A.hmm.dat, enabling CheckM's best-hit-per-clan filter.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "aaiStrainThreshold": {
+        "description": "genes only: amino-acid identity above which two copies count as strain variation (CheckM 0.9).",
+        "type": "number",
+        "default": 0.9
+      },
+      "individualMarkers": {
+        "description": "markerCounts only: CheckM --individual_markers (markers scored one by one, not averaged over sets).",
+        "type": "boolean",
+        "default": false
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "completeness": {
+        "type": "number"
+      },
+      "contamination": {
+        "type": "number"
+      },
+      "markerSetCount": {
+        "type": "integer"
+      },
+      "markerCount": {
+        "type": "integer"
+      },
+      "markersPresent": {
+        "type": "integer"
+      },
+      "markers": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "markerId": {
+              "type": "string"
+            },
+            "copies": {
+              "type": "integer"
+            },
+            "geneIds": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "markerId",
+            "copies"
+          ]
+        }
+      },
+      "strainHeterogeneity": {
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "completeness",
+      "contamination",
+      "markerSetCount",
+      "markerCount",
+      "markersPresent",
+      "markers"
+    ]
+  },
+  "errors": [
+    "Both or neither of genes / markerCounts, unknown markerSet, duplicate ids, unparsable profiles, and options of the other input mode are rejected. Rejected under the Strict limitation policy (META-BIN-001)."
+  ],
+  "examples": [
+    {
+      "name": "How complete is a bin with one copy of PF00380 and two of PF00410?",
+      "input": {
+        "markerCounts": [
+          {
+            "markerId": "PF00380",
+            "count": 1
+          },
+          {
+            "markerId": "PF00410",
+            "count": 2
+          }
+        ]
+      },
+      "output": {
+        "completeness": 33.333333333333336,
+        "contamination": 16.666666666666668,
+        "markerSetCount": 6,
+        "markerCount": 6,
+        "markersPresent": 2,
+        "markers": [
+          {
+            "markerId": "PF00380",
+            "copies": 1
+          },
+          {
+            "markerId": "PF00410",
+            "copies": 2
+          }
+        ]
+      }
+    }
+  ]
+}

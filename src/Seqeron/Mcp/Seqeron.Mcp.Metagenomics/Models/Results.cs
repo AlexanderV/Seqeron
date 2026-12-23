@@ -128,6 +128,59 @@ public record DifferentialAbundanceItem(
 /// <summary>Result of differential_abundance.</summary>
 public record DifferentialAbundanceResult(IReadOnlyList<DifferentialAbundanceItem> Items);
 
+/// <summary>One pathway (id + member genes) for find_pathway_enrichment.</summary>
+public record PathwayInput(string PathwayId, IReadOnlyList<string> Genes);
+
+/// <summary>One pathway's enrichment; <c>QValue</c> is null when pi0 cannot be estimated.</summary>
+public record PathwayEnrichmentItem(
+    string Pathway,
+    int Overlap,
+    int PathwaySize,
+    int QuerySize,
+    int BackgroundSize,
+    double PValue,
+    double AdjustedPValue,
+    double? QValue);
+
+/// <summary>Result of find_pathway_enrichment.</summary>
+public record PathwayEnrichmentResult(IReadOnlyList<PathwayEnrichmentItem> Items);
+
+/// <summary>Result of find_significant_taxa.</summary>
+public record FindSignificantTaxaResult(
+    IReadOnlyList<global::Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.SignificantTaxon> Items);
+
+/// <summary>Result of build_bracken_distribution.</summary>
+public record BrackenDistributionResult(
+    IReadOnlyList<global::Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.BrackenKmerDistributionEntry> Items);
+
+/// <summary>Reads assigned directly to a taxon.</summary>
+public record TaxonReadCount(int TaxonId, long Reads);
+
+/// <summary>Copy number of one marker.</summary>
+public record MarkerCountItem(string MarkerId, int Count);
+
+/// <summary>Copies of one marker; <c>GeneIds</c> are the genes carrying them (gene-based search only).</summary>
+public record MarkerCopiesItem(string MarkerId, int Copies, IReadOnlyList<string>? GeneIds = null);
+
+/// <summary>Result of estimate_bin_quality.</summary>
+public record BinQualityResult(
+    double Completeness,
+    double Contamination,
+    double? StrainHeterogeneity,
+    int MarkerSetCount,
+    int MarkerCount,
+    int MarkersPresent,
+    IReadOnlyList<MarkerCopiesItem> Markers);
+
+/// <summary>One tetranucleotide z-score.</summary>
+public record TetranucleotideZScoreItem(string Tetranucleotide, double ZScore);
+
+/// <summary>Result of tetranucleotide_zscores.</summary>
+public record TetranucleotideZScoresResult(IReadOnlyList<TetranucleotideZScoreItem> Items);
+
+/// <summary>Result of tetranucleotide_correlation.</summary>
+public record TetranucleotideCorrelationResult(double? Correlation);
+
 // =====================================================================
 // PanGenomeAnalyzer result DTOs
 // =====================================================================

@@ -2,7 +2,7 @@
 
 MCP server — **Taxonomic classification, diversity, pan-genome and functional profiling.**
 
-Exposes **19 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **27 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/metagenomics/`](../../../../docs/mcp/tools/metagenomics). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Metagenomics
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Metagenomics"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (19)
+## Tools (27)
 
 | Tool | Description |
 |------|-------------|
@@ -23,6 +23,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `alpha_diversity` | Compute Shannon, Simpson, inverse Simpson, Chao1 (Chao 1984), observed species, and Pielou's evenness for a sample's abundance vector. |
 | `beta_diversity` | Compute Bray–Curtis and Jaccard distances plus shared/unique species counts between two samples; optional rooted Newick tree adds unweighted / weighted / normalized weighted UniFrac. |
 | `bin_contigs` | Cluster contigs into metagenome-assembled genomes: k-means over GC content, scaled coverage and TETRA z-scores (default) or MetaBAT 2 (`algorithm=metabat2`); completeness / contamination are proxies; `kmerDatabase` + `taxonomy` fill `predictedTaxonomy`. |
+| `build_bracken_distribution` | Bracken k-mer distribution of a Kraken database (`bracken-build`). |
 | `build_kmer_database` | Build a Kraken canonical-k-mer→taxon-id database from labeled reference sequences. |
 | `classify_reads` | Classify metagenomic reads with the Kraken k-mer/LCA algorithm against a canonical-k-mer→taxon-id database and a taxonomy tree. |
 | `cluster_genes` | Cluster genes from multiple genomes into ortholog groups (CD-HIT greedy incremental clustering, CD-HIT global identity over its band alignment). |
@@ -30,11 +31,18 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `core_gene_clusters` | Filter gene clusters down to the core set: those with genomeCount / totalGenomes >= threshold (Roary: present in at least 99% of samples). |
 | `core_genome_alignment` | Core genome alignment row of one genome: each supplied core cluster is aligned (centre-star, BLASTN scores), rows are concatenated in cluster order, absent genes are gaps and paralog clusters are left out (Roary). |
 | `differential_abundance` | Welch's t-test for differential taxon abundance between two condition groups, with log2 fold change and Benjamini-Hochberg adjusted p-value. |
+| `estimate_bin_quality` | CheckM-style completeness, contamination and strain heterogeneity from bin proteins (bundled or caller-supplied marker HMMs) or marker copy numbers. |
+| `estimate_bracken_abundance` | Bracken abundance re-estimation (`est_abundance.py`). |
 | `find_genome_specific_genes` | For each genome, list the cluster ids that occur only in that genome (singleton accessory clusters). |
+| `find_pathway_enrichment` | Hypergeometric pathway over-representation with `p.adjust` adjustment and Storey q-values. |
 | `find_resistance_genes` | Antibiotic-resistance search over one caller-supplied database: exact marker motifs, ResFinder acquired-gene nucleotide search (`referenceGenes`), or CARD RGI protein homolog model (`proteinModels`). |
+| `find_significant_taxa` | Per-taxon Mann-Whitney U test between two sample groups with Benjamini-Hochberg adjustment. |
 | `fit_heaps_law` | Fit Heaps' law n(N) = Intercept · N^(-Alpha) to the order-averaged new-gene-discovery curve (Tettelin 2008; |
 | `functional_diversity` | Compute functional richness, Shannon functional diversity, and per-pathway hit counts from a set of functional annotations. |
 | `gene_presence_absence_matrix` | Build a per-genome gene presence/absence matrix against a list of gene clusters. |
+| `mann_whitney_u` | Mann-Whitney U test of two samples (two-sided or one-sided), as SciPy. |
 | `predict_functions` | Transfer function / pathway / KO / COG annotations by motif containment (`functionDatabase`) or by BLOSUM62 local-alignment search with blastp statistics (`referenceProteins`). |
 | `select_phylogenetic_markers` | Pick phylogenetic markers: single-copy core clusters (present in all genomes with exactly one gene each) whose aligned members have >= 1 parsimony-informative site, ranked by descending parsimony-informative-site count, capped at maxMarkers. |
 | `taxonomic_profile` | Aggregate per-read classifications into rank-wise abundances plus Shannon/Simpson diversity (computed at species level). |
+| `tetranucleotide_correlation` | Pearson correlation of TETRA z-score signatures. |
+| `tetranucleotide_zscores` | TETRA tetranucleotide z-scores of a DNA sequence. |

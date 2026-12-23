@@ -80,6 +80,15 @@ namespace Seqeron.Mcp.Metagenomics;
 [JsonSerializable(typeof(GenePresenceRowDto))]
 [JsonSerializable(typeof(AccessoryGeneItem))]
 [JsonSerializable(typeof(GenomeSpecificGeneItem))]
+[JsonSerializable(typeof(PathwayEnrichmentResult))]
+[JsonSerializable(typeof(PathwayEnrichmentItem))]
+[JsonSerializable(typeof(FindSignificantTaxaResult))]
+[JsonSerializable(typeof(BrackenDistributionResult))]
+[JsonSerializable(typeof(BinQualityResult))]
+[JsonSerializable(typeof(MarkerCopiesItem))]
+[JsonSerializable(typeof(TetranucleotideZScoresResult))]
+[JsonSerializable(typeof(TetranucleotideZScoreItem))]
+[JsonSerializable(typeof(TetranucleotideCorrelationResult))]
 internal partial class AppJsonContext : JsonSerializerContext
 {
 }

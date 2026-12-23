@@ -2461,7 +2461,7 @@ public static partial class MetagenomicsAnalyzer
         ArgumentNullException.ThrowIfNull(markerHmms);
 
         return EstimateFromSearch(UnnamedGenes(proteins), markerSets.ToList(), markerHmms.ToList(),
-            UnnamedOptions, DefaultAaiStrainThreshold);
+            UnnamedOptions, DefaultAaiStrainThreshold).Quality;
     }
 
     /// <summary>

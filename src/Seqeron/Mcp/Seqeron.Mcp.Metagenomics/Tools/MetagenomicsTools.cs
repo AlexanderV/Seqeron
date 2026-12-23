@@ -9,7 +9,7 @@ namespace Seqeron.Mcp.Metagenomics.Tools;
 /// MCP tools for metagenomics analysis operations.
 /// </summary>
 [McpServerToolType]
-public class MetagenomicsTools
+public partial class MetagenomicsTools
 {
     // Utility holder for static MCP tools; never instantiated (S1118).
     private MetagenomicsTools() { }
@@ -319,12 +319,13 @@ public class MetagenomicsTools
         [Description("Per-sample abundance vectors for condition 1.")] IReadOnlyList<AbundanceSample> condition1Samples,
         [Description("Per-sample abundance vectors for condition 2.")] IReadOnlyList<AbundanceSample> condition2Samples,
         [Description("p-value significance threshold (default 0.05).")] double pValueThreshold = 0.05,
-        [Description("Judge significance on the Benjamini-Hochberg adjusted p-value instead of the raw one (default false).")] bool useAdjustedPValue = false)
+        [Description("Judge significance on the Benjamini-Hochberg adjusted p-value instead of the raw one (default false).")] bool useAdjustedPValue = false,
+        [Description("Alternative of the Welch test about condition 1 relative to condition 2: \"two-sided\" (default), \"greater\" (higher mean in condition 1) or \"less\".")] string alternative = "two-sided")
     {
         var c1 = condition1Samples.Select(s => (IReadOnlyDictionary<string, double>)ToAbundanceDict(s.Items));
         var c2 = condition2Samples.Select(s => (IReadOnlyDictionary<string, double>)ToAbundanceDict(s.Items));
 
-        var items = MetagenomicsAnalyzer.AnalyzeDifferentialAbundance(c1, c2, pValueThreshold, useAdjustedPValue)
+        var items = MetagenomicsAnalyzer.AnalyzeDifferentialAbundance(c1, c2, ParseAlternative(alternative), pValueThreshold, useAdjustedPValue)
             .Select(t => new DifferentialAbundanceItem(t.Taxon, t.Log2FoldChange, t.PValue, t.Significant, t.AdjustedPValue))
             .ToList();
         return new DifferentialAbundanceResult(items);

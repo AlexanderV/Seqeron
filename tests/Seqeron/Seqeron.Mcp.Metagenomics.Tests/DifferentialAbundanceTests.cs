@@ -78,4 +78,16 @@ public class DifferentialAbundanceTests
             Assert.That(System.Text.Json.JsonSerializer.Serialize(result), Does.Contain("\"Infinity\""));
         });
     }
+
+    // R t.test(c(19,22,16,29,24), c(20,11,17,12), alternative = "greater")$p.value.
+    [Test]
+    public void DifferentialAbundance_Alternative_MatchesR()
+    {
+        static AbundanceSample[] S(params double[] v)
+            => v.Select(x => new AbundanceSample(new[] { new AbundanceItem("T", x) })).ToArray();
+
+        var r = MetagenomicsTools.DifferentialAbundance(S(19, 22, 16, 29, 24), S(20, 11, 17, 12), alternative: "greater");
+
+        Assert.That(r.Items.Single().PValue, Is.EqualTo(0.02837546296093785).Within(1e-12));
+    }
 }
