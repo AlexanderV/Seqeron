@@ -107,7 +107,13 @@ public class RnaSecondaryStructure_PartitionFunction_Tests
     // ViennaRNA 2.7.2, RNA.fold_compound(seq, md).mfe()/pf()/bpp()/pr_structure()/mean_bp_distance()/centroid(),
     // md.dangles = 2, md.temperature = Celsius, NNDB-precision parameter file (RNA.params_save() with the NNDB stacks, TerminalAU 0.45
     // and the 27 NNDB-vs-ViennaRNA table differences; see Evidence §12) loaded with RNA.params_load — the parameter set of this engine.
-    // Sequences contain no NNDB-only terms that ViennaRNA lacks. Unpaired = P(unpaired) at positions 0 / n/2 / n−1; Top = the two most
+    // Residual vs ViennaRNA pf() (measured, scratchpad t1.py / b12bf.py): the 10-40 nt sequences DO contain NNDB-only terms that ViennaRNA lacks,
+    // but only in high-energy structures: single-nucleotide-bulge degeneracy (-RT ln k, k = 2/3: -0.43/-0.68) and the special-C bulge (-0.9),
+    // e.g. .((....).) in GGGAAAACCC (brute-force over all 20 / 55 / 70 / 1022 / 3.5e6 structures: Vienna pf equals the exact Boltzmann sum of
+    // its own eval_structure to <= 1e-4, and the engine's G differs from it only through those terms, 2e-4 .. 1.3e-3 at 37 C, up to 9.2e-3 at 60 C
+    // where the penalised structures weigh more). The 76-nt sequence has no such structure in the Boltzmann ensemble (0 of 20000 pbacktrack samples
+    // carry an NNDB-only term; engine G equals pf() to 1e-5 at 20 / 37 / 60 C), so it is locked tightly (NoNndbOnlyTermsSeq). Unpaired and pair
+    // probabilities of the others deviate by the same terms (<= 1.6e-3 at 37 C, <= 9.5e-3 at 60 C). Unpaired = P(unpaired) at positions 0 / n/2 / n−1; Top = the two most
     // probable pairs. Vienna's pf() deviates from the exact Boltzmann sum over its own eval_structure energies by ≤ 0.017 kcal/mol
     // (SMOOTH() of exterior dangle weights, params.c); at ≠ 37 °C its MFE uses int-truncated parameters (TRUNC_MAYBE).
     public sealed record ViennaCase(string Seq, double Celsius, string Structure, double Mfe, double G, double PMfe,
@@ -134,6 +140,9 @@ public class RnaSecondaryStructure_PartitionFunction_Tests
         new("GCACACGCUGACUGUGAGAGACUCAGCACUCUCACACACUGCUGUACUGAUCACUCAUAGCUGAGUAGUGUACUCG", 60, "............((((((((........))))))))(((((((....(((....)))......)))))))......", -10.79, -12.8344, 0.0456, 15.9708, "............((((((((........))))))))(((((((....(((....)))......)))))))......", new[] { 0.8195, 0.2423, 0.8670 }, new[] { (15, 32, 0.9223), (17, 30, 0.9220) }),
     };
 
+    // Sequence whose Boltzmann ensemble carries no NNDB-only term (see above): engine == ViennaRNA pf() up to the 4-decimal rounding of the locked values.
+    private const string NoNndbOnlyTermsSeq = "GCACACGCUGACUGUGAGAGACUCAGCACUCUCACACACUGCUGUACUGAUCACUCAUAGCUGAGUAGUGUACUCG";
+
     public static IEnumerable<TestCaseData> ViennaData => ViennaCases.Select(c => new TestCaseData(c).SetName($"Vienna_{c.Seq.Length}nt_{c.Celsius:0}C_{c.Seq[..Math.Min(8, c.Seq.Length)]}"));
 
     [TestCaseSource(nameof(ViennaData))]
@@ -143,18 +152,21 @@ public class RnaSecondaryStructure_PartitionFunction_Tests
         var r = CalculatePartitionFunction(c.Seq, temperature: kelvin);
         int n = c.Seq.Length;
         bool ref37 = Math.Abs(c.Celsius - 37) < 1e-9;
+        bool exact = c.Seq == NoNndbOnlyTermsSeq;
+        double gTol = exact ? 2e-4 : 0.02;   // was 0.02 for all; measured residual 0 (+ 5e-5 rounding of the locked value)
+        double pTol = exact ? 2e-4 : 0.01;   // was 0.01 for all; measured residual 0 (+ 5e-5 rounding)
 
         Assert.Multiple(() =>
         {
-            Assert.That(r.EnsembleFreeEnergy, Is.EqualTo(c.G).Within(0.02), "ensemble free energy (pf)");
+            Assert.That(r.EnsembleFreeEnergy, Is.EqualTo(c.G).Within(gTol), "ensemble free energy (pf)");
             Assert.That(r.MfeFreeEnergy, Is.EqualTo(c.Mfe).Within(ref37 ? 1e-9 : 0.15), "MFE");
             Assert.That(r.MfeProbability, Is.EqualTo(c.PMfe).Within(0.03 * Math.Max(c.PMfe, 0.1) + (ref37 ? 0.0 : 0.15 * c.PMfe)), "P(MFE structure)");
             Assert.That(r.EnsembleDiversity, Is.EqualTo(c.Diversity).Within(0.03 + 0.02 * c.Diversity), "mean base-pair distance");
-            Assert.That(r.UnpairedProbabilities[0], Is.EqualTo(c.Unpaired[0]).Within(0.01));
-            Assert.That(r.UnpairedProbabilities[n / 2], Is.EqualTo(c.Unpaired[1]).Within(0.01));
-            Assert.That(r.UnpairedProbabilities[n - 1], Is.EqualTo(c.Unpaired[2]).Within(0.01));
+            Assert.That(r.UnpairedProbabilities[0], Is.EqualTo(c.Unpaired[0]).Within(pTol));
+            Assert.That(r.UnpairedProbabilities[n / 2], Is.EqualTo(c.Unpaired[1]).Within(pTol));
+            Assert.That(r.UnpairedProbabilities[n - 1], Is.EqualTo(c.Unpaired[2]).Within(pTol));
             foreach (var (i, j, p) in c.Top)
-                Assert.That(r.BasePairProbabilities[(i, j)], Is.EqualTo(p).Within(0.01), $"P({i},{j})");
+                Assert.That(r.BasePairProbabilities[(i, j)], Is.EqualTo(p).Within(pTol), $"P({i},{j})");
             if (ref37)
             {
                 Assert.That(r.MfeStructure, Is.EqualTo(c.Structure), "MFE structure");
@@ -163,6 +175,8 @@ public class RnaSecondaryStructure_PartitionFunction_Tests
         });
     }
 
+    // Tolerance 0.005 on G: engine -2.15347 vs pf() -2.15294 (5.3e-4) = single-nucleotide-bulge degeneracy / special-C bulge terms of NNDB that
+    // ViennaRNA lacks, present in high-energy structures such as .((....).) (see the locked-values header). Not a ViennaRNA-convention gap.
     // ViennaRNA GGGAAAACCC sanity value: MFE −2.02 kcal/mol for (((....))) (NNDB-precision parameters; the default file gives −2.10).
     [Test]
     public void CalculatePartitionFunction_SanityHairpin_GGGAAAACCC()
@@ -341,7 +355,8 @@ public class RnaSecondaryStructure_PartitionFunction_Tests
         Assert.That(CalculatePartitionFunction("RYKMSWRYKM").PartitionFunction, Is.EqualTo(1.0), "IUPAC ambiguity codes do not pair");
         // Gap / dot / IUPAC characters are unpairable like N: ensemble = ViennaRNA 2.7.2 pf of GGGAANACCCNN (NNDB-precision file, d2, 37 C):
         // G = -2.8701 kcal/mol, P(2,7) = 0.9284, P(1,8) = 0.9407. Tolerances 0.005 (G, as VP-007) and 0.002 (P): the engine's pf differs from
-        // ViennaRNA's by a constant-convention residual (GGGAAAACCC: -2.15347 vs -2.15294, P up to 1.1e-3), unrelated to the unknown-base handling.
+        // ViennaRNA's by the NNDB-only single-nucleotide-bulge degeneracy / special-C bulge terms in the high-energy structures of the G/C stem
+        // (measured here: G -2.87085 vs -2.87013, P(2,7) 0.92747 vs 0.92838, P(1,8) 0.93961 vs 0.94071; GGGAAAACCC: -2.15347 vs -2.15294), unrelated to the unknown-base handling.
         var mixed = CalculatePartitionFunction("GGGAA-ACCC.R");
         Assert.Multiple(() =>
         {

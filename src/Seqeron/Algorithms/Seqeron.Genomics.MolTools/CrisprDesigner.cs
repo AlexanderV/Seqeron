@@ -1,4 +1,3 @@
-using Seqeron.Genomics.Infrastructure;
 namespace Seqeron.Genomics.MolTools;
 
 /// <summary>
@@ -1316,7 +1315,7 @@ public static class CrisprDesigner
                 score += weight;
         }
 
-        double probability = StatisticsHelper.Sigmoid(score);
+        double probability = Seqeron.Genomics.Infrastructure.StatisticsHelper.Sigmoid(score);
         return probability * 100.0;
     }
 

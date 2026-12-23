@@ -1424,28 +1424,21 @@ public class FileIoFuzzTests
 
     /// <summary>
     /// BE (boundary value -1): a line with a NEGATIVE `chromStart` whose `start &lt;= end`.
-    /// `int.TryParse(NumberStyles.Integer)` accepts a leading '-', and the parser has NO
-    /// non-negative guard; per the repository contract (BED_Parsing.md §3.3 + INV-02) the
-    /// ONLY coordinate rejections are "not an integer" and "start &gt; end" — negativity by
-    /// itself is NOT a documented rejection. So this line PARSES with a negative
-    /// `ChromStart`. We pin the DOCUMENTED behavior exactly (parse, negative start
-    /// preserved) rather than asserting an idealized "reject all negatives" rule the
-    /// parser does not implement. A negative-start line whose start &gt; end is STILL
-    /// rejected by the start&gt;end guard — pinned in the companion below.
+    /// BEDv1 gives chromStart the range [0, 2^64-1]; UCSC bedToBigBed rejects it ("Unsigned integer may not
+    /// begin with minus sign (-) in field 2") and bedtools reports "Invalid record". The line is skipped
+    /// (B20 F12; before, the parser kept ChromStart = -5).
     /// </summary>
     [Test]
-    public void ParseBed_NegativeStartWithStartLeEnd_ParsesPerDocumentedContract()
+    public void ParseBed_NegativeStartWithStartLeEnd_IsRejected()
     {
-        const string bed = "chr1\t-5\t10\n";
+        const string bed = "chr1\t-5\t10\nchr1\t5\t10\n";
 
         List<BedParser.BedRecord> records = new();
         var act = () => records = BedParser.Parse(bed).ToList();
 
-        act.Should().NotThrow("a negative coordinate is parsed, not a crash");
-        records.Should().ContainSingle(
-            "negativity alone is not a documented rejection; only non-integer or start>end reject");
-        records[0].ChromStart.Should().Be(-5, "int.TryParse accepts the leading '-' and it is preserved");
-        records[0].ChromEnd.Should().Be(10);
+        act.Should().NotThrow("a negative coordinate is skipped, not a crash");
+        records.Should().ContainSingle("the negative-start line is not valid BED")
+            .Which.ChromStart.Should().Be(5);
     }
 
     /// <summary>
@@ -1558,32 +1551,23 @@ public class FileIoFuzzTests
     #region INJ — Tab injection: extra/interior tabs handled deterministically, no IndexOutOfRange
 
     /// <summary>
-    /// INJ: a line with EXTRA interior tabs between the required fields
-    /// (`chr1\t\t100\t200` → an empty field appears between chrom and start). The split
-    /// on '\t' produces an empty string field, shifting the coordinate columns so
-    /// `int.TryParse("")` fails on `fields[1]` and the line is cleanly SKIPPED — NOT an
-    /// IndexOutOfRange and NOT a corrupt record. The clean 3-column line FIRST sets the
-    /// Auto-mode expected field count to 3, so it parses; the 4-field injected-tab line
-    /// is then dropped by BOTH the field-count-consistency rule AND the empty-start
-    /// guard. The point is that injected tabs are absorbed deterministically by the
-    /// column split with no crash and no corrupt interval.
+    /// INJ: a line with EXTRA interior tabs between the required fields (`chr1\t\t100\t200`). BEDv1's field
+    /// separator is `[ \t]+`, so "\t\t" is one separator and the line is BED3 chr1:100-200; UCSC bedToBigBed
+    /// -type=bed3 accepts exactly this line (B20 F17). No crash, no corrupt interval.
     /// </summary>
     [Test]
-    public void ParseBed_ExtraInteriorTabs_HandledDeterministicallyNoCrash()
+    public void ParseBed_ExtraInteriorTabs_ReadAsOneSeparator()
     {
         const string bed =
-            "chr2\t100\t200\n" +    // clean line first → Auto sets expectedFieldCount = 3
-            "chr1\t\t100\t200\n";   // injected empty field → 4 fields + start="" → skipped
+            "chr2\t100\t200\n" +
+            "chr1\t\t100\t200\n";
 
         List<BedParser.BedRecord> records = new();
         var act = () => records = BedParser.Parse(bed).ToList();
 
         act.Should().NotThrow("injected interior tabs must not IndexOutOfRange on the split");
-        records.Should().ContainSingle("only the clean 3-column line parses")
-            .Which.Chrom.Should().Be("chr2");
-        records[0].ChromStart.Should().Be(100);
-        records.Should().NotContain(r => r.Length < 0,
-            "an injected-tab line must never yield a corrupt interval");
+        records.Select(r => (r.Chrom, r.ChromStart, r.ChromEnd)).Should().Equal(
+            ("chr2", 100, 200), ("chr1", 100, 200));
     }
 
     /// <summary>

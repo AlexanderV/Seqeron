@@ -100,8 +100,10 @@ public class RnaSecondaryStructure_WindowedAccessibility_Tests
         new TestCaseData(c.Seq, c.W, c.L, c.Celsius, c.End, c.Len, c.P)
             .SetName($"Vienna_{c.Seq.Length}nt_W{c.W}_L{c.L}_{c.Celsius:0}C_end{c.End}_u{c.Len}"));
 
-    // Agreement is 0.001 absolute on the selected cells (SMOOTH() of ViennaRNA's pf at the sequence ends and the
-    // parameter-file rounding account for the residual; the worst of 240 random sequences is 0.0066, see header).
+    // Tolerance kept loose on THESE cells: the 100-nt random windows contain NNDB-only terms ViennaRNA lacks (single-nucleotide-bulge degeneracy,
+    // special-C bulge, special-GU closure, all-C hairpin) and cannot be brute-forced, so no cell is provably free of them (the cause of the residual is
+    // proven on small windows, see NnndbNeutralSequences_MatchPflFoldToParameterRounding below). Agreement is 0.001 absolute on the selected
+    // cells (the 3' sequence-end SMOOTH() quirk and the NNDB-only terms account for the residual; the worst of 240 random sequences is 0.0066, see header).
     [TestCaseSource(nameof(ViennaData))]
     public void CalculateWindowedUnpairedProbabilities_MatchesViennaRnaPflFoldUp(string seq, int w, int l, double celsius, int end, int len, double expected)
     {
@@ -143,6 +145,88 @@ public class RnaSecondaryStructure_WindowedAccessibility_Tests
         var r = CalculateWindowedPartition(seq, w, l, 1);
         Assert.That(r.BasePairProbabilities.TryGetValue((i, j), out double p), Is.True, $"pair ({i},{j}) listed");
         Assert.That(p, Is.EqualTo(expected).Within(0.001));
+    }
+
+    // ------------------------------------------------------------------ NNDB-neutral sequences: the residual vs pfl_fold shrinks to parameter rounding
+    // Residual analysis (bisection, 2026-12-21; brute force over every window, n 14-26, W 8-14, L 6-10, u 1-6, 37/20/60 C):
+    //  (c) engine: equals the exhaustive per-window Boltzmann sum of CalculateFreeEnergy (RNAplfold averaging) to 2e-15 -> no defect;
+    //  (b) definition: the same enumeration scored with RNA.eval_structure (d2, NNDB-precision file) equals pfl_fold / pfl_fold_up to 3e-8 once ViennaRNA's
+    //      own pf-vs-eval gap is added: structures whose exterior pair closes at the LAST nucleotide of the sequence get a SMOOTH()ed dangle5-only term in
+    //      ViennaRNA's pf (e.g. -0.017 kcal/mol; eval_structure and pfl_fold see different energies of the same structure), only windows reaching the 3' end;
+    //  (a) our CalculateFreeEnergy minus eval_structure per structure is exactly the NNDB-only terms (single-nt bulge -RT ln(states) rounded to 0.01, special-C
+    //      bulge -0.9, special-GU closure -2.2, all-C hairpin), 0 unexplained over 328 distinct differences.
+    // The sequences below have NO structure with an NNDB-only term in any window (checked per structure, |dE| < 1e-6), so only the 3' SMOOTH term is left:
+    // every cell whose windows all end before the last nucleotide equals pfl_fold_up / pfl_fold to 1e-6 (observed <= 4e-8, float32 parameter rounding).
+    private static readonly (string Seq, int W, int L, (int End, int Len, double P)[] Cells, (int I, int J, double P)[] Pairs)[] NeutralCases =
+    {
+        ("UGACGUCAGUAGAGCGCUCGUG", 13, 8, new (int End, int Len, double P)[]
+        {
+            (0, 1, 0.95966177), (1, 1, 0.97136128), (2, 1, 0.69965095), (2, 3, 0.65658757), (3, 1, 0.75679112), (3, 3, 0.65450298), (4, 1, 0.99981246), (4, 3, 0.68304424), (5, 1, 0.92607642), (5, 3, 0.68938135), (6, 1, 0.91578354), (6, 3, 0.90449878), (7, 1, 0.99496543), (7, 3, 0.90357092), (8, 1, 0.86242635), (8, 3, 0.74975029), (9, 3, 0.84439355), (10, 3, 0.85126032)
+        }, new (int I, int J, double P)[]
+        {
+            (0, 7, 0.04027659), (1, 6, 0.02858974), (2, 9, 0.30034906), (3, 8, 0.24320887), (5, 12, 0.07357199), (6, 11, 0.07346777), (8, 14, 0.03790391)
+        }),
+        ("GUAUGCAGAGCGCAUGACGCGUAC", 10, 8, new (int End, int Len, double P)[]
+        {
+            (0, 1, 0.98952955), (1, 1, 0.99869994), (2, 1, 1.00000000), (2, 3, 0.98799175), (3, 1, 0.99766095), (3, 3, 0.99611845), (4, 1, 0.74827194), (4, 3, 0.78698261), (5, 1, 0.78742883), (5, 3, 0.75591176), (6, 1, 0.99991621), (6, 3, 0.74272473), (7, 1, 0.99415053), (7, 3, 0.78303869), (8, 1, 0.99795150), (8, 3, 0.99279149), (9, 1, 0.87521925), (9, 3, 0.83621160), (10, 1, 0.86893783), (10, 3, 0.83621341), (11, 1, 0.99547509), (11, 3, 0.87242399), (12, 1, 0.99288072), (12, 3, 0.90355947), (13, 1, 1.00000000), (13, 3, 0.98825139), (14, 3, 0.99095327), (15, 3, 0.99066336)
+        }, new (int I, int J, double P)[]
+        {
+            (4, 10, 0.31466007), (5, 9, 0.20755216)
+        }),
+        ("GAGCACGCGCAGAGAGCACAGACAG", 11, 8, new (int End, int Len, double P)[]
+        {
+            (0, 1, 0.99359279), (1, 1, 1.00000000), (2, 1, 0.21403888), (2, 3, 0.20825594), (3, 1, 0.41019711), (3, 3, 0.21260435), (4, 1, 1.00000000), (4, 3, 0.21244797), (5, 1, 0.98673161), (5, 3, 0.40156024), (6, 1, 1.00000000), (6, 3, 0.98857036), (7, 1, 0.97860011), (7, 3, 0.96909568), (8, 1, 0.73786538), (8, 3, 0.64318301), (9, 1, 0.76064127), (9, 3, 0.67979250), (10, 1, 1.00000000), (10, 3, 0.73355404), (11, 1, 0.98303536), (11, 3, 0.80501096), (12, 1, 1.00000000), (12, 3, 0.98214081), (13, 1, 0.98093262), (13, 3, 0.95879624), (14, 3, 0.98111705), (15, 3, 0.97789859)
+        }, new (int I, int J, double P)[]
+        {
+            (2, 9, 0.78460848), (3, 8, 0.58980286), (7, 13, 0.03126162)
+        }),
+        ("GAGACGCGAGCAGAGCACAGCGC", 11, 9, new (int End, int Len, double P)[]
+        {
+            (0, 1, 0.98619709), (1, 1, 1.00000000), (2, 1, 0.96689473), (2, 3, 0.95291799), (3, 1, 1.00000000), (3, 3, 0.96648802), (4, 1, 0.94954348), (4, 3, 0.93585882), (5, 1, 0.99311373), (5, 3, 0.93971974), (6, 1, 0.97398140), (6, 3, 0.91863771), (7, 1, 0.99861453), (7, 3, 0.96739712), (8, 1, 1.00000000), (8, 3, 0.97293520), (9, 1, 0.82286237), (9, 3, 0.85657865), (10, 1, 0.84784417), (10, 3, 0.83179042), (11, 1, 1.00000000), (11, 3, 0.80365847), (12, 3, 0.80072367), (13, 3, 0.98166335)
+        }, new (int I, int J, double P)[]
+        {
+            (2, 10, 0.03171578), (4, 9, 0.04176661), (6, 12, 0.02674879), (9, 15, 0.31087181), (10, 14, 0.21960703)
+        }),
+        ("CGUCGCUGUGUGUGCGUCGCGUGUC", 12, 9, new (int End, int Len, double P)[]
+        {
+            (0, 1, 0.99233983), (1, 1, 0.99649397), (2, 1, 0.99973994), (2, 3, 0.99035610), (3, 1, 0.81430609), (3, 3, 0.79649526), (4, 1, 0.69700061), (4, 3, 0.67335472), (5, 1, 0.73288523), (5, 3, 0.65477747), (6, 1, 0.99882810), (6, 3, 0.67962575), (7, 1, 0.93136515), (7, 3, 0.68114217), (8, 1, 0.94023410), (8, 3, 0.93407393), (9, 1, 0.91306511), (9, 3, 0.82417853), (10, 1, 0.92690402), (10, 3, 0.84480591), (11, 1, 0.75381404), (11, 3, 0.74628018), (12, 1, 0.77727175), (12, 3, 0.72270156), (13, 3, 0.57260578), (14, 3, 0.55733265)
+        }, new (int I, int J, double P)[]
+        {
+            (3, 11, 0.18175593), (4, 10, 0.15470982), (4, 12, 0.18373765), (5, 9, 0.12794361), (5, 11, 0.13405001), (7, 14, 0.10764720), (8, 13, 0.07139531), (11, 19, 0.33750057), (12, 18, 0.22490987), (12, 20, 0.14663801)
+        }),
+    };
+
+    public static IEnumerable<TestCaseData> NeutralData => NeutralCases.Select(c =>
+        new TestCaseData(c.Seq, c.W, c.L, c.Cells, c.Pairs).SetName($"Neutral_{c.Seq.Length}nt_W{c.W}_L{c.L}"));
+
+    // Cells start at x = end - len + 1 < n - W and pairs at i < n - W are in no window that reaches the last nucleotide.
+    [TestCaseSource(nameof(NeutralData))]
+    public void NnndbNeutralSequences_MatchPflFoldToParameterRounding(string seq, int w, int l, (int End, int Len, double P)[] cells, (int I, int J, double P)[] pairs)
+    {
+        var r = CalculateWindowedPartition(seq, w, l, 3);
+        foreach (var (end, len, p) in cells)
+        {
+            Assert.That(end - len + 1, Is.LessThan(seq.Length - w), "cell is outside every window that reaches the 3' end");
+            Assert.That(r.UnpairedProbabilities[end][len - 1], Is.EqualTo(p).Within(1e-6), $"P({len} nt ending at {end} unpaired)");
+        }
+        foreach (var (i, j, p) in pairs)
+        {
+            Assert.That(r.BasePairProbabilities.TryGetValue((i, j), out double q), Is.True, $"pair ({i},{j}) listed");
+            Assert.That(q, Is.EqualTo(p).Within(1e-6), $"pair ({i},{j})");
+        }
+    }
+
+    // The only remaining difference on an NNDB-neutral sequence sits in the windows that reach the 3' end (ViennaRNA SMOOTH() of the dangle5-only
+    // exterior term of a pair closing at the last nucleotide). Locked: pfl_fold_up 0.78611997 / pfl_fold 0.21388003 vs ours 0.79071613 / 0.20928387.
+    [Test]
+    public void NnndbNeutralSequence_ThreePrimeEndCells_DifferOnlyBySmoothQuirk()
+    {
+        const string seq = "GACUGUCUGUCUACGAC";
+        var r = CalculateWindowedPartition(seq, 10, 9, 4);
+        Assert.That(r.UnpairedProbabilities[16][0], Is.EqualTo(0.78611997).Within(0.005));
+        Assert.That(r.BasePairProbabilities[(8, 16)], Is.EqualTo(0.21388003).Within(0.005));
+        // away from the 3' end the same sequence agrees to rounding
+        Assert.That(r.UnpairedProbabilities[5][1], Is.EqualTo(0.98864128).Within(1e-6));
     }
 
     private static (int I, int J, double P) TopPair(string seq, int w, int l) => (seq, w, l) switch

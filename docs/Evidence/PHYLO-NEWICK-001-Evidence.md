@@ -145,6 +145,7 @@ Based on current implementation (`PhylogeneticAnalyzer.cs`):
 | Branch length format | ✅ Compliant | Uses `.` decimal separator via InvariantCulture |
 | Root branch length parsing | ✅ Compliant | Handles Olsen `[:branch_length]` after root subtree |
 | Parsing: balanced parens | ✅ Compliant | Recursive descent matches `(` `)` |
+| Multifurcation | ✅ Compliant | `BranchSet` of any size parsed into `PhyloNode.Children` and serialized |
 | Parsing: InvariantCulture | ✅ Compliant | `double.TryParse` with InvariantCulture |
 | Parsing: scientific notation | ✅ Compliant | Handles `e`, `E`, `+`, `-` in numbers |
 
@@ -170,7 +171,6 @@ Based on current implementation (`PhylogeneticAnalyzer.cs`):
 
 | Limitation | Spec Reference | Rationale |
 |------------|---------------|-----------|
-| Binary trees only | Wikipedia: `BranchSet → Branch \| Branch "," BranchSet` supports N children | UPGMA/NJ produce bifurcating trees |
 | Quoted labels (parse only) | Olsen: `quoted_label ==> ' string '` | Parsed since B13 F52 (`''` = literal quote, inner blanks kept); serializer never quotes |
 | No `[]` comments | Wikipedia Notes: comments in square brackets | Out of scope |
 | No underscore→blank | PHYLIP: underscore convention | Out of scope |

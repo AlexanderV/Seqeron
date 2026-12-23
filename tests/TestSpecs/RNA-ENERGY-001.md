@@ -206,6 +206,8 @@ Note: `CalculateStackingEnergy(bp1, bp2)` does not exist as a public method; sin
 | `CalculateLoopEnergy_EqualsPerLoopApis_OnRandomLoops` (3 temperatures) | 1500 random loops = `CalculateStemEnergy` / `CalculateBulgeLoopEnergy` / `CalculateInternalLoopEnergy` / `CalculateHairpinLoopEnergy` (+ closing AU/GU term) at 310.15 / 298.15 / 333.15 K |
 | `CalculateLoopEnergy_LowercaseAndDna_SameAsRna` | case-insensitive, T = U |
 | `CalculateLoopEnergy_InvalidArguments_Throw` | null, index order/range, only one of p/q, temperature, non-canonical pairs |
+| `LoopEvaluator_EqualsCalculateLoopEnergy_OnEveryLoopOfRandomSequences` (2 temperatures) | the prepared evaluator (`new LoopEvaluator(seq, T).Energy(i,j,p,q)`) is bit-identical to `CalculateLoopEnergy` for every loop of 40 random sequences (mixed case / DNA T) |
+| `LoopEvaluator_InvalidArguments_ThrowLikeCalculateLoopEnergy` | same exception types and `ParamName = rnaSequence` |
 | `CalculateLoopEnergy_HairpinShorterThanThree_ReturnsSentinel` / `CalculateLoopEnergy_Hairpin_DefaultTemperatureIs37C` | sentinel 100.0; default 310.15 K |
 
 ### 5.4 Minimum Free Energy — 10 test methods

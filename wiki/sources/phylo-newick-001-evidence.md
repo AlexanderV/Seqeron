@@ -5,17 +5,17 @@ tags: [validation, phylogenetics]
 doc_path: docs/Evidence/PHYLO-NEWICK-001-Evidence.md
 sources:
   - docs/Evidence/PHYLO-NEWICK-001-Evidence.md
-source_commit: 24402115d77d909285d42a30e194bcf6ecfcfa59
+source_commit: 89b72f49df55031f558037e8854e7cbae9eee1c4
 ingested: 2026-07-10
 created: 2026-07-10
-updated: 2026-07-10
+updated: 2026-12-23
 ---
 
 # Evidence: PHYLO-NEWICK-001
 
 The validation-evidence artifact for test unit **PHYLO-NEWICK-001** — **Newick I/O**
 (`PhylogeneticAnalyzer.ToNewick()` / `ParseNewick()`): the **serialization layer** of the
-phylogenetics family. It converts the rooted binary `PhyloNode` tree — the one built from an
+phylogenetics family. It converts the `PhyloNode` tree — the one built from an
 [[evolutionary-distance-matrix]] (PHYLO-DIST-001) by UPGMA/NJ, resampled by
 [[phylogenetic-bootstrap-support]] (PHYLO-BOOT-001), and read/queried by
 [[tree-comparison-metrics]] (PHYLO-COMP-001) — to and from the **Newick text format** (nested
@@ -50,10 +50,9 @@ page; the tree semantics it round-trips live in the PHYLO concept pages above. S
 
 No deviations — implementation is compliant on every checked spec row (semicolon termination,
 internal-node names, invalid-label suppression per Olsen rules, InvariantCulture number format, root
-branch-length parsing, balanced-paren recursive descent, scientific notation). **Documented
-scope limitations** (each with a spec reference, all out-of-scope choices rather than bugs):
-**binary trees only** (UPGMA/NJ produce bifurcating trees, though the grammar permits N children);
-**no quoted `'…'` labels**; **no `[]` comments**; **no underscore→blank** rewrite; float precision
-±0.00005 (F4, adequate for UPGMA/NJ; the spec imposes no precision limit). UPGMA/NJ labels
-containing Newick metacharacters are omitted on output per the Olsen label rules. No source
-contradictions.
+branch-length parsing, balanced-paren recursive descent, scientific notation, multifurcations of
+any size via `PhyloNode.Children`). Whitespace between tokens and single-quoted labels are parsed
+(B13 F52), and a `:` without a numeric length throws `FormatException` (B13 F56). **Documented
+scope limitations:** the serializer never quotes labels; **no `[]` comments**; **no underscore→blank**
+rewrite; float precision ±0.00005 (F4). UPGMA/NJ labels containing Newick metacharacters are omitted
+on output per the Olsen label rules. No source contradictions.
