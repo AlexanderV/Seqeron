@@ -109,18 +109,9 @@ public static partial class OncologyAnalyzer
         ArgumentNullException.ThrowIfNull(segments);
         ArgumentNullException.ThrowIfNull(rearrangements);
         options ??= new AmpliconOptions();
-        var junctions = rearrangements.Select(NormalizeRearrangement).ToArray();
-        foreach (var junction in junctions)
-        {
-            if (junction.Sv.JunctionCopyNumber is not { } copies || !double.IsFinite(copies) || copies < 0)
-            {
-                throw new ArgumentException($"Rearrangement {junction.Index} needs a finite junction copy number ≥ 0.", nameof(rearrangements));
-            }
-        }
-
+        var junctions = NormalizeCopyNumberedRearrangements(rearrangements);
         var profile = GroupCopyNumberSegments(segments);
-        double totalWidth = segments.Sum(WidthOf);
-        double ploidy = segments.Sum(s => s.TotalCopyNumber * WidthOf(s)) / totalWidth;
+        double ploidy = WidthWeightedPloidy(segments);
 
         var amplified = new List<TotalCopyNumberSegment>();
         var nodes = new Dictionary<(string Chromosome, int Index), int>();
@@ -167,25 +158,49 @@ public static partial class OncologyAnalyzer
         bool Touches((int? First, int? Second) end, int cluster)
             => end.First is { } a && clusters.Find(a) == cluster || end.Second is { } b && clusters.Find(b) == cluster;
 
-        // At a base shared by two segments a '+' breakend belongs to the left one, a '-' breakend to the right one.
         int? NodeAt(string chromosome, long position, char strand)
-        {
-            if (!profile.TryGetValue(chromosome, out var ordered))
-            {
-                return null;
-            }
-
-            int index = strand == '+'
-                ? Array.FindIndex(ordered, s => s.End >= position)
-                : Array.FindLastIndex(ordered, s => s.Start <= position);
-            return index >= 0 && ordered[index].Start <= position && position <= ordered[index].End
-                   && nodes.TryGetValue((chromosome.ToUpperInvariant(), index), out int node)
+            => SegmentIndexAt(profile, chromosome, position, strand) is { } index
+               && nodes.TryGetValue((chromosome.ToUpperInvariant(), index), out int node)
                 ? node
                 : null;
-        }
     }
 
     private static double WidthOf(TotalCopyNumberSegment segment) => (double)(segment.End - segment.Start) + 1;
+
+    private static double WidthWeightedPloidy(IReadOnlyList<TotalCopyNumberSegment> segments)
+        => segments.Sum(s => s.TotalCopyNumber * WidthOf(s)) / segments.Sum(WidthOf);
+
+    /// <summary>
+    /// Index of the segment that a breakend belongs to, null outside the profile. At a base shared by two segments a '+' breakend
+    /// belongs to the left one, a '-' breakend to the right one.
+    /// </summary>
+    private static int? SegmentIndexAt(Dictionary<string, TotalCopyNumberSegment[]> profile, string chromosome, long position, char strand)
+    {
+        if (!profile.TryGetValue(chromosome, out var ordered))
+        {
+            return null;
+        }
+
+        int index = strand == '+'
+            ? Array.FindIndex(ordered, s => s.End >= position)
+            : Array.FindLastIndex(ordered, s => s.Start <= position);
+        return index >= 0 && ordered[index].Start <= position && position <= ordered[index].End ? index : null;
+    }
+
+    /// <summary>Normalises the rearrangements; every one must carry a junction copy number.</summary>
+    private static IndexedRearrangement[] NormalizeCopyNumberedRearrangements(IReadOnlyList<SomaticRearrangement> rearrangements)
+    {
+        var junctions = rearrangements.Select(NormalizeRearrangement).ToArray();
+        foreach (var junction in junctions)
+        {
+            if (junction.Sv.JunctionCopyNumber is not { } copies || !double.IsFinite(copies) || copies < 0)
+            {
+                throw new ArgumentException($"Rearrangement {junction.Index} needs a finite junction copy number ≥ 0.", nameof(rearrangements));
+            }
+        }
+
+        return junctions;
+    }
 
     /// <summary>Applies the decision tree; null when the cluster is not reported.</summary>
     private static Amplicon? DescribeAmplicon(TotalCopyNumberSegment[] segments, IndexedRearrangement[] junctions, AmpliconOptions options)

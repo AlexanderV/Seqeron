@@ -263,10 +263,13 @@
 | `windowed_complexity` | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../mcp/tools/analysis/windowed_gc_skew.md) |
 
-## Annotation (167 tools)
+## Annotation (170 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
+| `aimer_bin_extension` | `EpigeneticsAnalyzer.ExtendAimerBins` | [doc](../../mcp/tools/annotation/aimer_bin_extension.md) |
+| `aimer_get_amr` | `EpigeneticsAnalyzer.ScoreAimerRegions` | [doc](../../mcp/tools/annotation/aimer_get_amr.md) |
+| `aimer_get_bin` | `EpigeneticsAnalyzer.CallAimerBin` | [doc](../../mcp/tools/annotation/aimer_get_bin.md) |
 | `align_bisulfite_reads` | `EpigeneticsAnalyzer.AlignBisulfiteReads` | [doc](../../mcp/tools/annotation/align_bisulfite_reads.md) |
 | `align_mirna_to_target` | `MiRnaAnalyzer.AlignMiRnaToTarget` | [doc](../../mcp/tools/annotation/align_mirna_to_target.md) |
 | `analyze_target_context` | `MiRnaAnalyzer.AnalyzeTargetContext` | [doc](../../mcp/tools/annotation/analyze_target_context.md) |
