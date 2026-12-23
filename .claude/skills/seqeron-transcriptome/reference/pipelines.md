@@ -9,8 +9,8 @@ Rigor (tool-only, provenance, cross-check, alpha caveat) is delegated to
 
 - `differential_expression`: `foldChangeThreshold` = 1.0 (|log2FC|), `pValueThreshold` = 0.05
   (BH-adjusted). Both must hold for `isSignificant`.
-- `perform_pca`: `topGenes` = 500 (most-variable genes selected). **Approximation, not SVD.**
-- `cluster_genes_by_expression`: `numClusters` = 5, `correlationThreshold` = 0.5 (informational only).
+- `perform_pca`: `topGenes` = 500 (most-variable genes selected; centred, not scaled).
+- `cluster_genes_by_expression`: `numClusters` = 5, `correlationThreshold` optional (clusters less correlated than this are not joined).
 - `build_coexpression_network`: `correlationThreshold` = 0.7 (|Pearson r| for an edge).
 - `log2_transform`: `pseudocount` = 1.0.
 - `detect_differential_splicing`: `deltaPsiThreshold` = 0.1.
@@ -28,7 +28,7 @@ Rigor (tool-only, provenance, cross-check, alpha caveat) is delegated to
 - `find_skipped_exon_events.exonData` = `[{ geneId, exonStart, exonEnd, inclusionReads, skippingReads }]`.
 - `detect_isoform_switching.isoformData` = `[{ isoform, expression1, expression2 }]`.
 - `over_representation_analysis` = `(differentiallyExpressedGenes[], pathways[{pathwayId,pathwayName,genes[]}], backgroundGeneCount)`.
-- `enrichment_score` = `(rankedGenes[], geneSet[])`.
+- `enrichment_score` = `(rankedGenes[], geneSet[], rankingMetric[]?, weight=1, permutations=0, seed=1)`.
 - `rnaseq_quality_metrics` = `(totalReads, mappedReads, exonicReads, rRnaReads, geneCounts[])`.
 
 ## 1. Quantify → normalize → differential expression
@@ -38,12 +38,14 @@ Rigor (tool-only, provenance, cross-check, alpha caveat) is delegated to
 1. **[MCP]** `calculate_tpm`(geneCounts=[{geneId,rawCount,length}]) → per-gene `{tpm,fpkm}`. TPM sums
    to 1,000,000 across the gene set; all-zero counts emit all-0 (not an error).
 2. **[MCP]** `quantile_normalize`(samples=number[][]) → identical per-sample distributions; then
-   `log2_transform`(values, pseudocount=1) → variance-stabilized.
+   `log2_transform`(values, pseudocount=1) → log2 values for PCA, clustering and
+   `method="moderated-t"`.
 3. **[MCP]** `differential_expression`(expressionData=[{geneId,group1[],group2[]}], foldChangeThreshold=1.0,
    pValueThreshold=0.05) → per-gene `{log2FoldChange, pValue, adjustedPValue, isSignificant, regulation}`.
+   Pass the quantile-normalized **linear** values: the default Welch test forms the log ratio itself.
    log2FC is group2 vs group1 (with a pseudocount); adjustedPValue is Benjamini-Hochberg across genes.
 
-- **[C# API]** `TranscriptomeAnalyzer.CalculateTPM` → `.QuantileNormalize` → `.Log2Transform` →
+- **[C# API]** `TranscriptomeAnalyzer.CalculateTPM` → `.QuantileNormalize` →
   `.AnalyzeDifferentialExpression`.
 
 ```
@@ -51,12 +53,12 @@ Provenance
 1) calculate_tpm(geneCounts) → tpm,fpkm (TPM sums to 1e6; FPKM = count·1e9/(length·N))
 2) quantile_normalize(samples); log2_transform(values,pseudocount=1)
 3) differential_expression(expressionData,foldChangeThreshold=1.0,pValueThreshold=0.05)
-   → log2FoldChange, pValue(t-test), adjustedPValue(BH), isSignificant, regulation(Up/Down/Unchanged)
+   → log2FoldChange, pValue(Welch t-test; method="moderated-t"|"negative-binomial" for log2 values|raw counts), adjustedPValue(BH), isSignificant, regulation(Up/Down/Unchanged)
 Cross-check: regulation direction matches raw TPM group means; replicate pearson_correlation high.
 Envelope: no guarded unit. Caveat: alpha — validate before use.
 ```
 
-## 2. DE genes → pathway enrichment (ORA + GSEA-like)
+## 2. DE genes → pathway enrichment (ORA + GSEA)
 
 **Goal.** Interpret a DE gene list at the pathway level, with an independent enrichment view.
 
@@ -64,14 +66,14 @@ Envelope: no guarded unit. Caveat: alpha — validate before use.
 2. **[MCP]** `over_representation_analysis`(differentiallyExpressedGenes, pathways=[{pathwayId,pathwayName,genes[]}],
    backgroundGeneCount) → per-pathway `{genesInPathway, overlappingGenes, enrichmentScore(>1=enriched),
    pValue, genes[]}` (hypergeometric over-representation).
-3. **[MCP]** rank genes by log2FC and run `enrichment_score`(rankedGenes, geneSet) → GSEA-like
+3. **[MCP]** rank genes by log2FC and run `enrichment_score`(rankedGenes, geneSet) → GSEA
    running-sum max deviation. Two independent enrichment signals should agree in direction.
 
 - **[C# API]** `TranscriptomeAnalyzer.PerformOverRepresentationAnalysis` · `.CalculateEnrichmentScore`.
 
 ```
 Provenance
-1) over_representation_analysis(deGenes,pathways,backgroundGeneCount) → overlappingGenes,enrichmentScore,pValue (hypergeometric)
+1) over_representation_analysis(deGenes,pathways,backgroundGeneCount) → overlappingGenes,enrichmentScore,pValue,adjustedPValue (exact hypergeometric, BH)
 2) enrichment_score(rankedGenes,geneSet) → running-sum score (rank-based, independent)
 Cross-check: ORA-enriched pathways trend positive under enrichment_score.
 Caveat: alpha.
@@ -81,11 +83,10 @@ Caveat: alpha.
 
 **Goal.** Confirm that samples group by condition and genes co-vary as expected.
 
-1. **[MCP]** `perform_pca`(samples=[{sampleId,expression[]}], topGenes=500) → `{pc1,pc2}` per sample.
-   **Approximation** (sum of first/second half of the top-variable-gene values), **not SVD** — do not
-   report variance-explained. <2 samples → origin (0,0).
-2. **[MCP]** `cluster_genes_by_expression`(geneProfiles=[{geneId,expression[]}], numClusters=5,
-   correlationThreshold=0.5) → clusters with member genes, meanCorrelation, representativeGene.
+1. **[MCP]** `perform_pca`(samples=[{sampleId,expression[]}], topGenes=500) → `{pc1,pc2}` per sample and
+   `explainedVarianceRatio`. Singular value decomposition of the centred top-variable genes; use log2
+   values. One sample → origin (0,0).
+2. **[MCP]** `cluster_genes_by_expression`(geneProfiles=[{geneId,expression[]}], numClusters=5) → clusters with member genes, meanCorrelation, representativeGene.
 3. **[MCP]** corroborate: `pearson_correlation`(expression1, expression2) between two samples/genes;
    `build_coexpression_network`(geneProfiles, correlationThreshold=0.7) → `{gene1,gene2,correlation}` edges.
 
@@ -94,11 +95,11 @@ Caveat: alpha.
 
 ```
 Provenance
-1) perform_pca(samples,topGenes=500) → pc1,pc2  [top-variable-gene approximation, NOT SVD]
-2) cluster_genes_by_expression(geneProfiles,numClusters=5,correlationThreshold=0.5) → clusters+meanCorrelation
+1) perform_pca(samples,topGenes=500) → pc1,pc2,explainedVarianceRatio
+2) cluster_genes_by_expression(geneProfiles,numClusters=5) → clusters+meanCorrelation
 3) pearson_correlation / build_coexpression_network(correlationThreshold=0.7) → independent correlation check
 Cross-check: same-condition samples co-cluster; replicate r high; network edges match cluster co-membership.
-Caveat: alpha; PCA approximate — report as PC1/PC2 projection, not SVD variance-explained.
+Caveat: alpha; the sign of a principal component is arbitrary.
 ```
 
 ## 4. Differential splicing (PSI / deltaPSI)
@@ -160,9 +161,7 @@ Caveat: alpha.
 
 - **No guarded `TranscriptomeAnalyzer` unit** in
   [`docs/Validation/LIMITATIONS.md`](../../../../docs/Validation/LIMITATIONS.md) — no
-  `SeqeronLimitationException` from these tools; no MinimumMode STOP applies. The only caveat is
-  documentary: **`perform_pca` is a top-variable-gene approximation, not SVD** — present PC1/PC2 as a
-  lightweight projection, never as SVD variance-explained.
+  `SeqeronLimitationException` from these tools; no MinimumMode STOP applies.
 
 ## Scope reminders
 

@@ -984,9 +984,9 @@ public record DiffExprInputDto(
 /// <summary>Differential-expression result for a single gene.</summary>
 public record DifferentialExpressionDto(
     string GeneId,
-    double Log2FoldChange,
-    double PValue,
-    double AdjustedPValue,
+    [property: System.Text.Json.Serialization.JsonNumberHandling(System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals)] double Log2FoldChange,
+    [property: System.Text.Json.Serialization.JsonNumberHandling(System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals)] double PValue,
+    [property: System.Text.Json.Serialization.JsonNumberHandling(System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals)] double AdjustedPValue,
     bool IsSignificant,
     string Regulation);
 
@@ -1004,7 +1004,8 @@ public record EnrichmentResultDto(
     int OverlappingGenes,
     double EnrichmentScore,
     double PValue,
-    IReadOnlyList<string> Genes);
+    IReadOnlyList<string> Genes,
+    double AdjustedPValue);
 
 /// <summary>Inclusion/skipping read counts for a candidate skipped exon.</summary>
 public record SkippedExonInputDto(
@@ -1107,8 +1108,12 @@ public record DifferentialExpressionResult(IReadOnlyList<DifferentialExpressionD
 /// <summary>Result of over_representation_analysis.</summary>
 public record OverRepresentationAnalysisResult(IReadOnlyList<EnrichmentResultDto> Results);
 
-/// <summary>Result of enrichment_score.</summary>
-public record EnrichmentScoreResult(double Score);
+/// <summary>Result of enrichment_score; the optional values are null without permutations.</summary>
+public record EnrichmentScoreResult(
+    double Score,
+    [property: System.Text.Json.Serialization.JsonNumberHandling(System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals)] double? NormalizedScore = null,
+    double? PValue = null,
+    IReadOnlyList<string>? LeadingEdge = null);
 
 /// <summary>Result of find_skipped_exon_events.</summary>
 public record FindSkippedExonEventsResult(IReadOnlyList<SplicingEventDto> Events);
@@ -1139,7 +1144,7 @@ public record RnaseqQualityMetricsResult(
     int DetectedGenes);
 
 /// <summary>Result of perform_pca.</summary>
-public record PerformPcaResult(IReadOnlyList<PcaPointDto> Points);
+public record PerformPcaResult(IReadOnlyList<PcaPointDto> Points, IReadOnlyList<double> ExplainedVarianceRatio);
 
 /// <summary>Result of assign_targetscan_utr_bin: bin 1-10, the median per-position branch length (null when the reference row has no nucleotide) and the 10 bin lower bounds (bundled generic tree).</summary>
 public record AssignTargetScanUtrBinResult(int Bin, double? MedianBranchLength, IReadOnlyList<double> BinThresholds);

@@ -14,14 +14,19 @@ Compute a GSEA-like running-sum enrichment score.
 
 ## Description
 
-Walks the ranked gene list, adding `1/hits` when a gene is in the gene set and subtracting `1/misses`
-otherwise, and returns the maximum-magnitude running-sum deviation. A positive score means the gene set is
-enriched near the top of the ranking; a negative score means it is enriched near the bottom. The score is 0
-when the ranked list contains all or none of the set (no meaningful walk).
+Walks the ranked gene list (Subramanian et al. 2005), adding `|metric|^weight / Σ|metric|^weight` when a gene is in the gene
+set and subtracting `1/misses` otherwise, and returns the largest deviation from zero. Without `rankingMetric` every gene of
+the set adds `1/hits` (unweighted Kolmogorov-Smirnov score); with it the genes are sorted by decreasing metric and the
+standard weighted GSEA score results. A positive score means the set is enriched near the top of the ranking; a negative
+score, near the bottom. When the highest and the lowest deviation are equally large the negative one is returned, as in the
+Broad Institute's GSEA. The score is 0 when the ranked list contains all or none of the set.
+
+With `permutations > 0` the gene labels are permuted (pre-ranked GSEA): the normalised score divides by the mean null score of
+the same sign, and the p-value is `(1 + null scores at least as extreme) / (1 + null scores)` of the same sign.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L850](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L850)
+- Source: [TranscriptomeAnalyzer.cs#L729](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L729)
 
 ## Input Schema
 
@@ -29,12 +34,19 @@ when the ranked list contains all or none of the set (no meaningful walk).
 |-----------|------|----------|-------------|
 | `rankedGenes` | string[] | Yes | Gene IDs ordered by ranking metric |
 | `geneSet` | string[] | Yes | Gene IDs in the tested set |
+| `rankingMetric` | number[] | No | Metric of every ranked gene (e.g. log2 fold change) |
+| `weight` | number | No | Exponent of the metric (default 1; 0 = unweighted) |
+| `permutations` | integer | No | Gene permutations for NES and p-value (default 0 = score only) |
+| `seed` | integer | No | Random seed (default 1) |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `score` | number | Max running-sum deviation |
+| `score` | number | Enrichment score (max running-sum deviation) |
+| `normalizedScore` | number \| null | NES; null without permutations, `"NaN"` if no null score has the sign of the score |
+| `pValue` | number \| null | Permutation p-value |
+| `leadingEdge` | string[] \| null | Genes of the set that produce the score |
 
 ## Errors
 
@@ -44,6 +56,8 @@ when the ranked list contains all or none of the set (no meaningful walk).
 | 1001 | geneSet cannot be null |
 | 1001 | rankedGenes cannot be empty. |
 | 1001 | geneSet cannot be empty. |
+| 1001 | rankingMetric must have one value per ranked gene. |
+| 1001 | permutations cannot be negative. |
 
 ## Examples
 
@@ -53,7 +67,7 @@ when the ranked list contains all or none of the set (no meaningful walk).
 
 **Response:**
 ```json
-{ "score": 1.0 }
+{ "score": 1.0, "normalizedScore": null, "pValue": null, "leadingEdge": null }
 ```
 
 ### Example 2: Set enriched at the bottom
@@ -62,13 +76,13 @@ when the ranked list contains all or none of the set (no meaningful walk).
 
 **Response:**
 ```json
-{ "score": -1.0 }
+{ "score": -1.0, "normalizedScore": null, "pValue": null, "leadingEdge": null }
 ```
 
 ## Performance
 
-- **Time Complexity:** O(n) for n ranked genes
-- **Space Complexity:** O(1)
+- **Time Complexity:** O(n log n) for n ranked genes, plus O(n + h log h) per permutation for h set genes
+- **Space Complexity:** O(n)
 
 ## See Also
 

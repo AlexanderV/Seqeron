@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.CalculateTPM",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L142",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L146",
   "description": "Compute Transcripts-Per-Million (TPM) and FPKM expression values from per-gene raw counts and gene lengths. Optionally corrects for the fragment length (effective length = length - meanFragmentLength + 1, or a per-gene effectiveLength). A gene without a positive (effective) length gets TPM = FPKM = 0 and does not enter the TPM sum.",
   "inputSchema": {
     "type": "object",

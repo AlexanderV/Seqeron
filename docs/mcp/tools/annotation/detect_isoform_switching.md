@@ -21,7 +21,7 @@ increasing isoform (`transcriptId2`), and a switch score `|deltaUp| + |deltaDown
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1180](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1180)
+- Source: [TranscriptomeAnalyzer.cs#L1154](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1154)
 
 ## Input Schema
 

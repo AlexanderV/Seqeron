@@ -14,14 +14,20 @@ Two-group differential-expression analysis.
 
 ## Description
 
-For each gene, computes the log2 fold change between the two groups' mean expression (with a pseudocount),
-a t-test p-value, and a Benjamini-Hochberg FDR-adjusted p-value across all genes. A gene is flagged
-significant when both `|log2 fold change| ≥ foldChangeThreshold` and `adjustedPValue < pValueThreshold`.
-Regulation is **Upregulated** (positive log2FC), **Downregulated** (negative), or **Unchanged**.
+For each gene, computes the log2 fold change of group2 over group1, a two-sided p-value and a Benjamini-Hochberg
+FDR-adjusted p-value across all genes; results are sorted by p-value. A gene is flagged significant when both
+`|log2 fold change| ≥ foldChangeThreshold` and `adjustedPValue < pValueThreshold`. Regulation is **Upregulated**
+(positive log2FC), **Downregulated** (negative), or **Unchanged**.
+
+| `method` | Input values | Test |
+|----------|--------------|------|
+| `welch-t` (default) | normalised, linear scale, ≥ 0 | Welch t-test, exact Student t tail (R `t.test`); pseudocount 0.01 in the fold change; p = 1 with fewer than 2 replicates |
+| `moderated-t` | log2 scale | empirical Bayes moderated t-test (Smyth 2004, limma `eBayes`); more power with few replicates |
+| `negative-binomial` | raw read counts, same samples in every gene | DESeq2 model (Love et al. 2014): median-of-ratios size factors, shrunken dispersions, Wald test, Cook's distance outliers, independent filtering |
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L404](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L404)
+- Source: [TranscriptomeAnalyzer.cs#L420](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L420)
 
 ## Input Schema
 
@@ -30,6 +36,7 @@ Regulation is **Upregulated** (positive log2FC), **Downregulated** (negative), o
 | `expressionData` | array | Yes | Per-gene `{ geneId, group1[], group2[] }` |
 | `foldChangeThreshold` | number | No | Minimum \|log2FC\| for significance (default 1.0) |
 | `pValueThreshold` | number | No | Adjusted-p-value threshold (default 0.05) |
+| `method` | string | No | `welch-t` (default), `moderated-t` or `negative-binomial` |
 
 ## Output Schema
 
@@ -37,8 +44,8 @@ Regulation is **Upregulated** (positive log2FC), **Downregulated** (negative), o
 |-------|------|-------------|
 | `results[].geneId` | string | Gene identifier |
 | `results[].log2FoldChange` | number | log2 fold change (group2 vs group1) |
-| `results[].pValue` | number | Raw t-test p-value |
-| `results[].adjustedPValue` | number | BH-adjusted p-value |
+| `results[].pValue` | number | Raw p-value; `"NaN"` with `negative-binomial` for a gene without reads or with a count outlier |
+| `results[].adjustedPValue` | number | BH-adjusted p-value; `"NaN"` also for genes removed by independent filtering |
 | `results[].isSignificant` | boolean | Both criteria satisfied |
 | `results[].regulation` | string | Upregulated / Downregulated / Unchanged |
 
@@ -48,6 +55,8 @@ Regulation is **Upregulated** (positive log2FC), **Downregulated** (negative), o
 |------|---------|
 | 1001 | expressionData cannot be null |
 | 1001 | expressionData cannot be empty. |
+| 1001 | Expression values must be non-negative and finite (linear scale) |
+| 1001 | Unknown method |
 
 ## Examples
 
@@ -67,4 +76,4 @@ Reversing the groups gives a negative log2 fold change and Downregulated.
 ## See Also
 
 - [over_representation_analysis](over_representation_analysis.md) — pathway ORA on DE genes
-- [enrichment_score](enrichment_score.md) — GSEA-like enrichment
+- [enrichment_score](enrichment_score.md) — GSEA enrichment score

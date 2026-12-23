@@ -19,7 +19,7 @@ its **dominance ratio** — its expression divided by the total expression of al
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1157](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1157)
+- Source: [TranscriptomeAnalyzer.cs#L1131](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1131)
 
 ## Input Schema
 

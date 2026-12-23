@@ -30,7 +30,7 @@ When all counts are zero the denominator is undefined, so every TPM and FPKM is 
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L142](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L142)
+- Source: [TranscriptomeAnalyzer.cs#L146](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L146)
 
 ## Input Schema
 

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.QuantileNormalize",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L283",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L287",
   "description": "Quantile-normalize multiple expression vectors of equal length so that each sample shares the same value distribution. Tied values get the mean of their reference quantiles (tieMethod MeanOfQuantiles, default) or the quantile at their mean rank (QuantileAtMeanRank, as R limma/preprocessCore). Missing values are supported through missingValue.",
   "inputSchema": {
     "type": "object",

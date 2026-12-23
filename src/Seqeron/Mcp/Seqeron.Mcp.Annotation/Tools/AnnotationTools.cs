@@ -2920,28 +2920,41 @@ public partial class AnnotationTools
 
     /// <summary>Differential expression analysis with log2 fold change, t-test, and BH correction.</summary>
     [McpServerTool(Name = "differential_expression", Title = "Transcriptome — Differential Expression", ReadOnly = true)]
-    [Description("Run a simple two-group differential-expression analysis using log2 fold change, Welch-style t-test p-values, and Benjamini–Hochberg FDR correction.")]
+    [Description("Two-group differential-expression analysis with Benjamini-Hochberg FDR correction, sorted by p-value. method 'welch-t' (default): Welch t-test on normalised linear-scale values; 'moderated-t': limma-style empirical Bayes t-test on log2 values, for few replicates; 'negative-binomial': DESeq2-style model on raw read counts.")]
     public static DifferentialExpressionResult DifferentialExpression(
         [Description("Per-gene replicates for the two groups")] IReadOnlyList<DiffExprInputDto> expressionData,
         [Description("Minimum |log2 fold change| required for significance")] double foldChangeThreshold = 1.0,
-        [Description("Adjusted-p-value threshold for significance")] double pValueThreshold = 0.05)
+        [Description("Adjusted-p-value threshold for significance")] double pValueThreshold = 0.05,
+        [Description("'welch-t' (normalised linear-scale values), 'moderated-t' (log2 values) or 'negative-binomial' (raw read counts, same samples in every gene)")] string method = "welch-t")
     {
         ArgumentNullException.ThrowIfNull(expressionData);
         if (expressionData.Count == 0)
             throw new ArgumentException("expressionData cannot be empty.", nameof(expressionData));
 
         var input = expressionData.Select(d => (d.GeneId, d.Group1, d.Group2));
-        var results = TranscriptomeAnalyzer
-            .AnalyzeDifferentialExpression(input, foldChangeThreshold, pValueThreshold)
-            .Select(r => new DifferentialExpressionDto(
-                r.GeneId, r.Log2FoldChange, r.PValue, r.AdjustedPValue, r.IsSignificant, r.Regulation))
-            .ToList();
-        return new DifferentialExpressionResult(results);
+        IEnumerable<DifferentialExpressionDto> results = method switch
+        {
+            "welch-t" => TranscriptomeAnalyzer
+                .AnalyzeDifferentialExpression(input, foldChangeThreshold, pValueThreshold).Select(ToDto),
+            "moderated-t" => TranscriptomeAnalyzer
+                .FindDifferentiallyExpressedModerated(input, pValueThreshold, foldChangeThreshold).Select(ToDto),
+            "negative-binomial" => TranscriptomeAnalyzer
+                .FindDifferentiallyExpressedFromCounts(input, pValueThreshold, foldChangeThreshold)
+                .Select(r => new DifferentialExpressionDto(
+                    r.GeneId, r.Log2FoldChange, r.PValue, r.AdjustedPValue, r.IsSignificant, r.Regulation)),
+            _ => throw new ArgumentException(
+                $"Unknown method '{method}'; use 'welch-t', 'moderated-t' or 'negative-binomial'.", nameof(method)),
+        };
+        return new DifferentialExpressionResult(
+            results.OrderBy(r => double.IsNaN(r.PValue) ? double.PositiveInfinity : r.PValue).ToList());
+
+        static DifferentialExpressionDto ToDto(TranscriptomeAnalyzer.DifferentialExpression r) => new(
+            r.GeneId, r.Log2FoldChange, r.PValue, r.AdjustedPValue, r.IsSignificant, r.Regulation);
     }
 
-    /// <summary>Pathway over-representation analysis (hypergeometric / Fisher approximation).</summary>
+    /// <summary>Pathway over-representation analysis (exact hypergeometric / one-sided Fisher test).</summary>
     [McpServerTool(Name = "over_representation_analysis", Title = "Transcriptome — Over-Representation Analysis", ReadOnly = true)]
-    [Description("Pathway / gene-set over-representation analysis (ORA) using a hypergeometric / Fisher's exact-test approximation.")]
+    [Description("Pathway / gene-set over-representation analysis (ORA): fold enrichment, exact one-sided hypergeometric (Fisher) p-value and Benjamini-Hochberg adjusted p-value of every gene set that shares a gene with the list.")]
     public static OverRepresentationAnalysisResult OverRepresentationAnalysis(
         [Description("Differentially expressed gene IDs")] IReadOnlyList<string> differentiallyExpressedGenes,
         [Description("Pathway / gene-set definitions")] IReadOnlyList<PathwayInputDto> pathways,
@@ -2961,17 +2974,21 @@ public partial class AnnotationTools
             .PerformOverRepresentationAnalysis(deSet, pathwayInput, backgroundGeneCount)
             .Select(r => new EnrichmentResultDto(
                 r.PathwayId, r.PathwayName, r.GenesInPathway, r.OverlappingGenes,
-                r.EnrichmentScore, r.PValue, r.Genes.ToList()))
+                r.EnrichmentScore, r.PValue, r.Genes.ToList(), r.AdjustedPValue))
             .ToList();
         return new OverRepresentationAnalysisResult(results);
     }
 
-    /// <summary>Compute a GSEA-like running-sum enrichment score over a ranked gene list.</summary>
+    /// <summary>Compute the GSEA enrichment score of a gene set, optionally with a permutation test.</summary>
     [McpServerTool(Name = "enrichment_score", Title = "Transcriptome — Enrichment Score", ReadOnly = true)]
-    [Description("Compute a GSEA-like running-sum enrichment score for a gene set against a ranked gene list.")]
+    [Description("GSEA running-sum enrichment score of a gene set in a ranked gene list. With rankingMetric the score is weighted by the metric (standard GSEA), without it unweighted (Kolmogorov-Smirnov). With permutations > 0 also the normalised score (NES), a gene-permutation p-value and the leading edge (pre-ranked GSEA).")]
     public static EnrichmentScoreResult EnrichmentScore(
         [Description("Gene IDs ordered by ranking metric (e.g., descending log2 fold change)")] IReadOnlyList<string> rankedGenes,
-        [Description("Gene IDs in the gene set being tested")] IReadOnlyList<string> geneSet)
+        [Description("Gene IDs in the gene set being tested")] IReadOnlyList<string> geneSet,
+        [Description("Optional ranking metric of every gene in rankedGenes; the genes are then sorted by decreasing metric")] IReadOnlyList<double>? rankingMetric = null,
+        [Description("Exponent of the ranking metric (1 = GSEA default, 0 = unweighted)")] double weight = 1.0,
+        [Description("Number of gene permutations; 0 computes the score only")] int permutations = 0,
+        [Description("Random seed of the permutations")] int seed = 1)
     {
         ArgumentNullException.ThrowIfNull(rankedGenes);
         ArgumentNullException.ThrowIfNull(geneSet);
@@ -2979,9 +2996,25 @@ public partial class AnnotationTools
             throw new ArgumentException("rankedGenes cannot be empty.", nameof(rankedGenes));
         if (geneSet.Count == 0)
             throw new ArgumentException("geneSet cannot be empty.", nameof(geneSet));
+        if (rankingMetric is not null && rankingMetric.Count != rankedGenes.Count)
+            throw new ArgumentException("rankingMetric must have one value per ranked gene.", nameof(rankingMetric));
+        if (permutations < 0)
+            throw new ArgumentException("permutations cannot be negative.", nameof(permutations));
 
-        var score = TranscriptomeAnalyzer.CalculateEnrichmentScore(rankedGenes, new HashSet<string>(geneSet));
-        return new EnrichmentScoreResult(score);
+        var set = new HashSet<string>(geneSet);
+        // Equal metrics keep the given order, so a list without metrics is scored as it is.
+        var genes = rankedGenes.Select((g, i) => (GeneId: g, Metric: rankingMetric?[i] ?? 1.0))
+            .OrderByDescending(g => g.Metric).ToList();
+        double score = TranscriptomeAnalyzer.CalculateEnrichmentScore(genes, set, weight);
+        if (permutations == 0)
+            return new EnrichmentScoreResult(score);
+
+        var tested = TranscriptomeAnalyzer.PerformGeneSetEnrichmentAnalysis(
+            genes, [("set", "set", set)], weight, permutations, minSize: 1, maxSize: int.MaxValue, seed);
+        return tested.Count == 0
+            ? new EnrichmentScoreResult(score)
+            : new EnrichmentScoreResult(
+                score, tested[0].NormalizedEnrichmentScore, tested[0].PValue, tested[0].LeadingEdge);
     }
 
     /// <summary>Compute Percent Spliced In (PSI) for skipped-exon candidates.</summary>
@@ -3086,19 +3119,21 @@ public partial class AnnotationTools
         return new BuildCoexpressionNetworkResult(edges);
     }
 
-    /// <summary>Cluster genes by expression-profile correlation (k-means-like).</summary>
+    /// <summary>Cluster genes by expression-profile correlation (average-linkage hierarchical clustering).</summary>
     [McpServerTool(Name = "cluster_genes_by_expression", Title = "Transcriptome — Cluster Genes By Expression", ReadOnly = true)]
-    [Description("Cluster genes by similarity of their expression profiles using a k-means-like procedure on Pearson correlation.")]
+    [Description("Average-linkage hierarchical clustering of genes with the distance 1 - Pearson correlation of their expression profiles, cut into flat clusters; the representative of a cluster is its gene with the highest mean correlation.")]
     public static ClusterGenesByExpressionResult ClusterGenesByExpression(
         [Description("Per-gene expression profiles across samples")] IReadOnlyList<GeneProfileInputDto> geneProfiles,
         [Description("Number of clusters to form")] int numClusters = 5,
-        [Description("Minimum mean within-cluster correlation (currently informational)")] double correlationThreshold = 0.5)
+        [Description("Optional: clusters whose mean correlation with each other is below this are not joined, so more than numClusters clusters can remain")] double? correlationThreshold = null,
+        [Description("Optional gene sets; those over-represented in a cluster (BH-adjusted p < 0.05, given genes as background) are reported in enrichedFunctions")] IReadOnlyList<PathwayInputDto>? functionalGeneSets = null)
     {
         ArgumentNullException.ThrowIfNull(geneProfiles);
 
         var input = geneProfiles.Select(g => (g.GeneId, g.Expression));
         var clusters = TranscriptomeAnalyzer
-            .ClusterGenesByExpression(input, numClusters, correlationThreshold)
+            .ClusterGenesByExpression(input, numClusters, correlationThreshold, functionalGeneSets?.Select(p =>
+                (p.PathwayId, p.PathwayName, (IReadOnlySet<string>)new HashSet<string>(p.Genes))))
             .Select(c => new CoExpressionClusterDto(
                 c.ClusterId,
                 c.Genes.ToList(),
@@ -3117,7 +3152,8 @@ public partial class AnnotationTools
         [Description("Reads mapped to the reference")] double mappedReads,
         [Description("Reads mapped to exonic regions")] double exonicReads,
         [Description("Reads mapped to rRNA loci")] double rRnaReads,
-        [Description("Per-gene read counts (used to count detected genes with count > 0)")] IReadOnlyList<double> geneCounts)
+        [Description("Per-gene read counts (used to count detected genes)")] IReadOnlyList<double> geneCounts,
+        [Description("Reads from which a gene counts as detected; default any positive count, RNA-SeQC uses 5")] double minimumGeneReads = 0)
     {
         ArgumentNullException.ThrowIfNull(geneCounts);
         if (totalReads < 0) throw new ArgumentException("totalReads cannot be negative.", nameof(totalReads));
@@ -3126,13 +3162,14 @@ public partial class AnnotationTools
         if (rRnaReads < 0) throw new ArgumentException("rRnaReads cannot be negative.", nameof(rRnaReads));
 
         var (mappingRate, exonicRate, rrnaRate, detectedGenes) =
-            TranscriptomeAnalyzer.CalculateQualityMetrics(totalReads, mappedReads, exonicReads, rRnaReads, geneCounts);
+            TranscriptomeAnalyzer.CalculateQualityMetrics(
+                totalReads, mappedReads, exonicReads, rRnaReads, geneCounts, minimumGeneReads);
         return new RnaseqQualityMetricsResult(mappingRate, exonicRate, rrnaRate, detectedGenes);
     }
 
     /// <summary>Project samples onto top-2 principal components from the most variable genes.</summary>
     [McpServerTool(Name = "perform_pca", Title = "Transcriptome — Perform PCA", ReadOnly = true)]
-    [Description("Project samples onto the first two principal components computed from the most variable genes (approximate PCA).")]
+    [Description("Project samples onto the first two principal components of the most variable genes (centred, not scaled; as DESeq2 plotPCA), with the share of variance each explains. Use log-scale expression.")]
     public static PerformPcaResult PerformPca(
         [Description("Per-sample expression vectors (all of equal length)")] IReadOnlyList<SampleExpressionInputDto> samples,
         [Description("Number of top-variable genes to use")] int topGenes = 500)
@@ -3153,11 +3190,12 @@ public partial class AnnotationTools
         }
 
         var input = samples.Select(s => (s.SampleId, s.Expression));
-        var points = TranscriptomeAnalyzer
-            .PerformPCA(input, topGenes)
-            .Select(p => new PcaPointDto(p.SampleId, p.PC1, p.PC2))
+        var pca = TranscriptomeAnalyzer.AnalyzePrincipalComponents(input, topGenes, componentCount: 2);
+        var points = samples
+            .Select((sample, i) => new PcaPointDto(
+                sample.SampleId, pca.Scores[i].ElementAtOrDefault(0), pca.Scores[i].ElementAtOrDefault(1)))
             .ToList();
-        return new PerformPcaResult(points);
+        return new PerformPcaResult(points, pca.ExplainedVarianceRatio);
     }
 
     // ================================

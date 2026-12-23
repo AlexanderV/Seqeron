@@ -1,6 +1,6 @@
 # perform_pca
 
-Project samples onto the first two principal components (approximate PCA).
+Project samples onto the first two principal components.
 
 ## Overview
 
@@ -14,14 +14,15 @@ Project samples onto the first two principal components (approximate PCA).
 
 ## Description
 
-Selects the `topGenes` most variable genes across the samples, then approximates each sample's first two
-principal-component scores as the sum of the first half (`PC1`) and second half (`PC2`) of its selected gene
-values. With fewer than two samples every sample projects to the origin (0, 0). This is a lightweight
-approximation, not a full SVD-based PCA.
+Principal component analysis of the samples: the `topGenes` genes with the highest variance are centred (not scaled) and
+decomposed by singular value decomposition, as DESeq2 `plotPCA(ntop = 500)` does with R `prcomp`. Returns the first two scores
+of every sample and the share of the variance of the selected genes that each component explains. The sign of a component is
+arbitrary; here its largest loading is positive. Use values on a log scale, otherwise a few highly expressed genes dominate.
+A single sample projects to the origin.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1396](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1396)
+- Source: [TranscriptomeAnalyzer.cs#L1374](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1374)
 
 ## Input Schema
 
@@ -37,6 +38,7 @@ approximation, not a full SVD-based PCA.
 | `points[].sampleId` | string | Sample id |
 | `points[].pc1` | number | PC1 score |
 | `points[].pc2` | number | PC2 score |
+| `explainedVarianceRatio` | number[] | Share of the variance explained by PC1 and PC2 |
 
 ## Errors
 
@@ -50,11 +52,11 @@ approximation, not a full SVD-based PCA.
 
 ### Example 1: Two contrasting samples
 
-All four genes are selected; A → PC1 = 4+4 = 8, PC2 = 8; B → 0, 0:
+`A = [4,4,4,4]`, `B = [0,0,0,0]` lie at ±½ of their distance 8 on the only component:
 
 **Response:**
 ```json
-{ "points": [ { "sampleId": "A", "pc1": 8, "pc2": 8 }, { "sampleId": "B", "pc1": 0, "pc2": 0 } ] }
+{ "points": [ { "sampleId": "A", "pc1": 4, "pc2": 0 }, { "sampleId": "B", "pc1": -4, "pc2": 0 } ], "explainedVarianceRatio": [1, 0] }
 ```
 
 ### Example 2: Single sample
@@ -63,13 +65,13 @@ A single sample projects to the origin:
 
 **Response:**
 ```json
-{ "points": [ { "sampleId": "A", "pc1": 0, "pc2": 0 } ] }
+{ "points": [ { "sampleId": "A", "pc1": 0, "pc2": 0 } ], "explainedVarianceRatio": [0] }
 ```
 
 ## Performance
 
-- **Time Complexity:** O(s · g) for s samples and g genes
-- **Space Complexity:** O(g)
+- **Time Complexity:** O(s · g + min(s, t)² · max(s, t)) per sweep for s samples, g genes and t = topGenes
+- **Space Complexity:** O(s · t)
 
 ## See Also
 

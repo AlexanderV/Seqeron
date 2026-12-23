@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.PerformPCA",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1396",
-  "description": "Project samples onto the first two principal components computed from the most variable genes (approximate PCA).",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1374",
+  "description": "Project samples onto the first two principal components of the most variable genes (centred, not scaled; as DESeq2 plotPCA), with the share of variance each explains. Use log-scale expression.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -40,9 +40,10 @@
           },
           "required": ["sampleId", "pc1", "pc2"]
         }
-      }
+      },
+      "explainedVarianceRatio": { "type": "array", "items": { "type": "number" }, "description": "Share of the variance explained by PC1 and PC2" }
     },
-    "required": ["points"]
+    "required": ["points", "explainedVarianceRatio"]
   },
   "errors": [
     { "code": 1001, "message": "samples cannot be null" },
@@ -58,12 +59,12 @@
           { "sampleId": "B", "expression": [0, 0, 0, 0] }
         ]
       },
-      "output": { "points": [ { "sampleId": "A", "pc1": 8, "pc2": 8 }, { "sampleId": "B", "pc1": 0, "pc2": 0 } ] }
+      "output": { "points": [ { "sampleId": "A", "pc1": 4, "pc2": 0 }, { "sampleId": "B", "pc1": -4, "pc2": 0 } ], "explainedVarianceRatio": [1, 0] }
     },
     {
       "name": "Single sample projects to origin",
       "input": { "samples": [ { "sampleId": "A", "expression": [1, 2, 3] } ] },
-      "output": { "points": [ { "sampleId": "A", "pc1": 0, "pc2": 0 } ] }
+      "output": { "points": [ { "sampleId": "A", "pc1": 0, "pc2": 0 } ], "explainedVarianceRatio": [0] }
     }
   ]
 }

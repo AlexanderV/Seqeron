@@ -3,7 +3,7 @@ namespace Seqeron.Genomics.Annotation;
 /// <summary>
 /// Provides algorithms for transcriptome analysis including expression quantification and differential expression.
 /// </summary>
-public static class TranscriptomeAnalyzer
+public static partial class TranscriptomeAnalyzer
 {
     #region Records and Types
 
@@ -38,7 +38,11 @@ public static class TranscriptomeAnalyzer
         int OverlappingGenes,
         double EnrichmentScore,
         double PValue,
-        IReadOnlyList<string> Genes);
+        IReadOnlyList<string> Genes)
+    {
+        /// <summary>Benjamini-Hochberg adjusted <see cref="PValue"/> over the gene sets reported together.</summary>
+        public double AdjustedPValue { get; init; } = PValue;
+    }
 
     /// <summary>
     /// Represents alternative splicing event.
@@ -398,76 +402,39 @@ public static class TranscriptomeAnalyzer
 
     #region Differential Expression Analysis
 
+    // Pseudocounts added to both group means before the log2 ratio, so that a zero mean keeps it defined.
+    private const double FoldChangePseudocount = 1.0;
+    private const double AnalysisPseudocount = 0.01;
+
+    // Fewer replicates give no unbiased variance (Welch 1947).
+    private const int MinReplicatesForTTest = 2;
+
     /// <summary>
-    /// Performs simple differential expression analysis using fold change and t-test.
+    /// Two-group differential expression as <see cref="FindDifferentiallyExpressed"/> (Welch t-test, Benjamini-Hochberg), with
+    /// the genes sorted by p-value, genes without values in one group left out, and a pseudocount of 0.01 in the fold change.
     /// </summary>
+    /// <param name="expressionData">Per-gene replicate values (normalised, linear scale) of the two groups.</param>
+    /// <param name="foldChangeThreshold">Minimum |log2 fold change| of a significant gene.</param>
+    /// <param name="pValueThreshold">A significant gene has an adjusted p-value below this.</param>
+    /// <exception cref="ArgumentException">An expression value is negative or not finite.</exception>
     public static IEnumerable<DifferentialExpression> AnalyzeDifferentialExpression(
         IEnumerable<(string GeneId, IReadOnlyList<double> Group1, IReadOnlyList<double> Group2)> expressionData,
         double foldChangeThreshold = 1.0,
         double pValueThreshold = 0.05)
     {
-        var genes = expressionData.ToList();
-
-        if (genes.Count == 0)
-            yield break;
-
-        var results = new List<(string GeneId, double Log2FC, double PValue)>();
-
-        foreach (var (geneId, group1, group2) in genes)
-        {
-            if (group1.Count == 0 || group2.Count == 0)
-                continue;
-
-            double mean1 = group1.Average();
-            double mean2 = group2.Average();
-
-            // Avoid division by zero
-            double log2FC = mean1 > 0
-                ? Math.Log2((mean2 + 0.01) / (mean1 + 0.01))
-                : 0;
-
-            double pValue = CalculateTTestPValue(group1, group2);
-
-            results.Add((geneId, log2FC, pValue));
-        }
-
-        // Multiple testing correction (Benjamini-Hochberg)
-        var sortedByPValue = results.OrderBy(r => r.PValue).ToList();
-        var adjustedPValues = BenjaminiHochberg(sortedByPValue.Select(r => r.PValue));
-        var adjustedList = adjustedPValues.ToList();
-
-        for (int i = 0; i < sortedByPValue.Count; i++)
-        {
-            var (geneId, log2FC, pValue) = sortedByPValue[i];
-            double adjPValue = adjustedList[i];
-            bool isSignificant = adjPValue < pValueThreshold && Math.Abs(log2FC) >= foldChangeThreshold;
-            string regulation = log2FC switch { > 0 => "Upregulated", < 0 => "Downregulated", _ => "Unchanged" };
-
-            yield return new DifferentialExpression(
-                GeneId: geneId,
-                Log2FoldChange: log2FC,
-                PValue: pValue,
-                AdjustedPValue: adjPValue,
-                IsSignificant: isSignificant,
-                Regulation: regulation);
-        }
+        ArgumentNullException.ThrowIfNull(expressionData);
+        var tests = expressionData
+            .Where(g => g.Group1.Count > 0 && g.Group2.Count > 0)
+            .Select(g => (g.GeneId, Log2FoldChange(g.Group1, g.Group2, AnalysisPseudocount), WelchPValue(g.Group1, g.Group2)))
+            .ToList();
+        return SummarizeTests(tests, pValueThreshold, foldChangeThreshold).OrderBy(r => r.PValue).ToList();
     }
-
-    // Pseudocount added to both group means before the log2 ratio so that a zero mean does not make
-    // log2(mean2/mean1) undefined. Standard regularization of the simple ratio estimator; value 1 keeps
-    // log2(1) = 0 for an absent/absent comparison. Source: log2 fold-change definition, Love et al. (2014)
-    // DESeq2; Science Park RNA-seq differential-expression lesson (degenerate-input convention).
-    private const double FoldChangePseudocount = 1.0;
-
-    // Minimum replicates per group required to form an unbiased (N-1) sample variance for Welch's t-test.
-    // Source: Welch (1947) — the corrected sample variance is undefined for N < 2.
-    private const int MinReplicatesForTTest = 2;
 
     /// <summary>
     /// Calculates the log2 fold change between two expression conditions as
-    /// log2((mean(expression2) + c) / (mean(expression1) + c)), where c is a pseudocount.
+    /// log2((mean(expression2) + c) / (mean(expression1) + c)), where c is a pseudocount of 1.
     /// </summary>
-    /// <param name="expression1">Replicate expression values for condition 1 (reference / control).</param>
+    /// <param name="expression1">Replicate expression values for condition 1 (reference / control), linear scale.</param>
     /// <param name="expression2">Replicate expression values for condition 2 (treatment); the numerator.</param>
     /// <returns>
     /// log2 fold change; positive means higher expression in condition 2 (treatment), negative means lower.
@@ -477,30 +444,21 @@ public static class TranscriptomeAnalyzer
     /// Fold change is the log2 ratio of mean expression between treatment and control.
     /// Source: Love, Huber &amp; Anders (2014) DESeq2 (log2 fold change between treatment and control);
     /// Science Park RNA-seq differential-expression lesson (log2(condition A / condition B), positive = up in numerator).
+    /// For log2 data the fold change is the difference of the means: see <see cref="FindDifferentiallyExpressedModerated"/>.
     /// </remarks>
+    /// <exception cref="ArgumentException">An expression value is negative or not finite.</exception>
     public static double CalculateFoldChange(
         IReadOnlyList<double> expression1,
-        IReadOnlyList<double> expression2)
-    {
-        if (expression1 is null || expression2 is null)
-            return 0;
-
-        if (expression1.Count == 0 || expression2.Count == 0)
-            return 0;
-
-        double mean1 = expression1.Average();
-        double mean2 = expression2.Average();
-
-        // log2((mean2 + c) / (mean1 + c)): positive = up in condition 2 (treatment).
-        return Math.Log2((mean2 + FoldChangePseudocount) / (mean1 + FoldChangePseudocount));
-    }
+        IReadOnlyList<double> expression2) =>
+        expression1 is null || expression2 is null || expression1.Count == 0 || expression2.Count == 0
+            ? 0
+            : Log2FoldChange(expression1, expression2, FoldChangePseudocount);
 
     /// <summary>
     /// Identifies differentially expressed genes between two conditions using the log2 fold change,
     /// a Welch (unequal-variance) two-sample t-test, and Benjamini-Hochberg FDR adjustment.
     /// </summary>
-    /// <param name="condition1">Per-gene replicate expression values for condition 1 (reference / control).</param>
-    /// <param name="condition2">Per-gene replicate expression values for condition 2 (treatment).</param>
+    /// <param name="genes">Per-gene replicate expression values (normalised, linear scale) of condition 1 (control) and 2 (treatment).</param>
     /// <param name="alpha">Adjusted-p-value significance threshold (FDR); a gene is significant only when its adjusted p-value is strictly below this.</param>
     /// <param name="log2FoldChangeThreshold">Minimum absolute log2 fold change required for significance.</param>
     /// <returns>
@@ -508,277 +466,152 @@ public static class TranscriptomeAnalyzer
     /// |log2 fold change| ≥ <paramref name="log2FoldChangeThreshold"/> AND adjusted p-value &lt; <paramref name="alpha"/>.
     /// </returns>
     /// <remarks>
-    /// Welch's t-statistic uses unbiased (N-1) variances and Welch-Satterthwaite degrees of freedom; the
-    /// two-sided p-value is the exact Student's t tail via the regularized incomplete beta function.
-    /// Raw p-values are corrected with the Benjamini-Hochberg step-up procedure (matches R's p.adjust BH).
-    /// A gene is differentially expressed only when both the fold-change and the adjusted-p criteria hold.
-    /// Sources: Welch (1947); Student's t-distribution CDF (regularized incomplete beta); Benjamini &amp; Hochberg (1995);
-    /// Love et al. (2014) DESeq2; Science Park RNA-seq lesson (two-criterion DE rule).
+    /// The p-value is that of R <c>t.test(x, y)</c> (Welch 1947; <see cref="StatisticsHelper.WelchTTestPValue"/>), adjusted as
+    /// R <c>p.adjust(p, "BH")</c> (Benjamini &amp; Hochberg 1995). A gene with fewer than two replicates in a group cannot be
+    /// tested and gets p = 1; without any variance p is 1 for equal and 0 for different means.
+    /// With few replicates <see cref="FindDifferentiallyExpressedModerated"/> has more power; for raw read counts use
+    /// <see cref="FindDifferentiallyExpressedFromCounts"/>.
     /// </remarks>
+    /// <exception cref="ArgumentException">An expression value is negative or not finite.</exception>
     public static IEnumerable<DifferentialExpression> FindDifferentiallyExpressed(
         IEnumerable<(string GeneId, IReadOnlyList<double> Condition1, IReadOnlyList<double> Condition2)> genes,
         double alpha = 0.05,
         double log2FoldChangeThreshold = 1.0)
     {
-        var geneList = genes?.ToList() ?? new List<(string, IReadOnlyList<double>, IReadOnlyList<double>)>();
-
-        if (geneList.Count == 0)
-            return Enumerable.Empty<DifferentialExpression>();
-
-        // Per-gene log2 fold change and raw two-sided Welch t-test p-value.
-        var perGene = new (string GeneId, double Log2FC, double PValue)[geneList.Count];
-        for (int g = 0; g < geneList.Count; g++)
-        {
-            var (geneId, c1, c2) = geneList[g];
-            double log2Fc = CalculateFoldChange(c1, c2);
-            double pValue = WelchTTestTwoSidedPValue(c1, c2);
-            perGene[g] = (geneId, log2Fc, pValue);
-        }
-
-        // Benjamini-Hochberg adjustment across all genes (multiple-testing correction).
-        double[] adjusted = BenjaminiHochbergAdjust(perGene.Select(x => x.PValue).ToArray());
-
-        var results = new DifferentialExpression[geneList.Count];
-        for (int g = 0; g < geneList.Count; g++)
-        {
-            var (geneId, log2Fc, pValue) = perGene[g];
-            double adjP = adjusted[g];
-
-            // DE = BOTH criteria: |log2FC| >= threshold AND adjusted p-value < alpha.
-            bool isSignificant = Math.Abs(log2Fc) >= log2FoldChangeThreshold && adjP < alpha;
-            string regulation = log2Fc switch { > 0 => "Upregulated", < 0 => "Downregulated", _ => "Unchanged" };
-
-            results[g] = new DifferentialExpression(
-                GeneId: geneId,
-                Log2FoldChange: log2Fc,
-                PValue: pValue,
-                AdjustedPValue: adjP,
-                IsSignificant: isSignificant,
-                Regulation: regulation);
-        }
-
-        return results;
+        if (genes is null) return [];
+        var tests = genes
+            .Select(g => (g.GeneId, CalculateFoldChange(g.Condition1, g.Condition2), WelchPValue(g.Condition1, g.Condition2)))
+            .ToList();
+        return SummarizeTests(tests, alpha, log2FoldChangeThreshold);
     }
 
     /// <summary>
-    /// Two-sided p-value of Welch's unequal-variance two-sample t-test using the exact Student's t tail.
+    /// Differential expression of two groups with the moderated t-test (Smyth 2004; limma <c>lmFit</c> + <c>eBayes</c>): the
+    /// variance of every gene is shrunk towards a common value estimated from all genes, which adds degrees of freedom when
+    /// there are few replicates.
     /// </summary>
+    /// <param name="genes">Per-gene replicate values on the log2 scale (for example from <see cref="Log2Transform"/>).</param>
+    /// <param name="alpha">A significant gene has a Benjamini-Hochberg adjusted p-value below this.</param>
+    /// <param name="log2FoldChangeThreshold">Minimum |log2 fold change| of a significant gene.</param>
+    /// <returns>One result per gene in input order; the log2 fold change is mean(condition 2) − mean(condition 1).</returns>
     /// <remarks>
-    /// t = (mean2 - mean1) / sqrt(s1²/N1 + s2²/N2) with unbiased (N-1) variances; Welch-Satterthwaite df.
-    /// p = I_{ν/(ν+t²)}(ν/2, 1/2). Source: Welch (1947); Student's t-distribution CDF (regularized incomplete beta).
+    /// Smyth (2004), Stat Appl Genet Mol Biol 3:3, sections 3 and 6.2: with the pooled variance s² on d degrees of freedom,
+    /// e = ln s² − ψ(d/2) + ln(d/2), ψ′(d₀/2) = var(e) − mean ψ′(d/2), s₀² = exp(ē + ψ(d₀/2) − ln(d₀/2)), posterior variance
+    /// s̃² = (d₀s₀² + ds²)/(d₀ + d), t̃ on d₀ + d degrees of freedom (at most the sum of all d, as limma). No mean-variance
+    /// trend is fitted. When var(e) does not exceed mean ψ′(d/2), d₀ is infinite and s̃² is the pooled variance of all genes.
+    /// Variances below 10⁻⁵ of the median, among them zeros, are raised to that value when d₀ and s₀² are
+    /// estimated, as limma does.
     /// </remarks>
-    private static double WelchTTestTwoSidedPValue(IReadOnlyList<double> group1, IReadOnlyList<double> group2)
+    /// <exception cref="ArgumentException">A value is not finite, a gene lacks values in a group, or no gene has a
+    /// replicate.</exception>
+    public static IReadOnlyList<DifferentialExpression> FindDifferentiallyExpressedModerated(
+        IEnumerable<(string GeneId, IReadOnlyList<double> Condition1, IReadOnlyList<double> Condition2)> genes,
+        double alpha = 0.05,
+        double log2FoldChangeThreshold = 1.0)
     {
-        if (group1 is null || group2 is null ||
-            group1.Count < MinReplicatesForTTest || group2.Count < MinReplicatesForTTest)
-            return 1.0; // Variance undefined for N < 2: gene not testable → not significant.
+        ArgumentNullException.ThrowIfNull(genes);
+        var fits = genes.Select(g => FitTwoGroups(g.GeneId, g.Condition1, g.Condition2)).ToList();
+        if (fits.Count == 0) return [];
 
-        int n1 = group1.Count;
-        int n2 = group2.Count;
-        double mean1 = group1.Average();
-        double mean2 = group2.Average();
+        var (priorDf, priorVariance) = EstimateVariancePrior(
+            fits.Where(f => f.Df > 0).Select(f => (f.Variance, f.Df)).ToList());
+        double pooledDf = fits.Sum(f => (double)f.Df);
 
-        // Unbiased sample variances (divide by N-1).
-        double var1 = group1.Sum(x => (x - mean1) * (x - mean1)) / (n1 - 1);
-        double var2 = group2.Sum(x => (x - mean2) * (x - mean2)) / (n2 - 1);
-
-        double se = Math.Sqrt(var1 / n1 + var2 / n2);
-        if (se == 0)
-            return mean1 == mean2 ? 1.0 : 0.0; // No variance: identical → p=1; separated → p=0.
-
-        double t = (mean2 - mean1) / se;
-
-        // Welch-Satterthwaite degrees of freedom.
-        double a = var1 / n1;
-        double b = var2 / n2;
-        double df = (a + b) * (a + b) /
-                    (a * a / (n1 - 1) + b * b / (n2 - 1));
-
-        // Two-sided p-value: P(|T| >= |t|) = I_{df/(df+t²)}(df/2, 1/2).
-        double x = df / (df + t * t);
-        return RegularizedIncompleteBeta(df / 2.0, 0.5, x);
+        var tests = fits.Select(f =>
+        {
+            double variance = double.IsPositiveInfinity(priorDf)
+                ? priorVariance
+                : (priorDf * priorVariance + f.Df * f.Variance) / (priorDf + f.Df);
+            double t = f.Log2FoldChange / Math.Sqrt(variance * f.UnscaledVariance);
+            double df = Math.Min(priorDf + f.Df, pooledDf);
+            // Without any variance t is 0/0 or ±∞: the same limits as in the Welch test.
+            double p = double.IsNaN(t) ? 1.0 : 2 * StatisticsHelper.StudentTCdf(-Math.Abs(t), df);
+            return (f.GeneId, f.Log2FoldChange, p);
+        }).ToList();
+        return SummarizeTests(tests, alpha, log2FoldChangeThreshold);
     }
 
-    /// <summary>
-    /// Benjamini-Hochberg step-up adjusted p-values, matching R's <c>p.adjust(method="BH")</c>.
-    /// </summary>
-    /// <remarks>
-    /// Sort p ascending; multiply each by m/rank; take the cumulative minimum from the largest p downward;
-    /// clamp to 1; restore the original order. Source: Benjamini &amp; Hochberg (1995); R stats p.adjust.
-    /// </remarks>
-    private static double[] BenjaminiHochbergAdjust(double[] pValues)
+    private static List<DifferentialExpression> SummarizeTests(
+        List<(string GeneId, double Log2FoldChange, double PValue)> tests, double alpha, double log2FoldChangeThreshold)
     {
-        int m = pValues.Length;
-        var adjusted = new double[m];
-        if (m == 0)
-            return adjusted;
+        double[] adjusted = StatisticsHelper.BenjaminiHochbergAdjust(tests.Select(t => t.PValue).ToList());
+        return tests.Select((t, i) => new DifferentialExpression(
+            GeneId: t.GeneId,
+            Log2FoldChange: t.Log2FoldChange,
+            PValue: t.PValue,
+            AdjustedPValue: adjusted[i],
+            IsSignificant: Math.Abs(t.Log2FoldChange) >= log2FoldChangeThreshold && adjusted[i] < alpha,
+            Regulation: RegulationOf(t.Log2FoldChange))).ToList();
+    }
 
-        // Indices of p-values sorted ascending.
-        var order = Enumerable.Range(0, m).OrderBy(i => pValues[i]).ToArray();
+    private static string RegulationOf(double log2FoldChange) =>
+        log2FoldChange switch { > 0 => "Upregulated", < 0 => "Downregulated", _ => "Unchanged" };
 
-        double runningMin = 1.0;
-        // Walk from the largest p-value (rank m) down to the smallest (rank 1).
-        for (int rank = m; rank >= 1; rank--)
+    private static double Log2FoldChange(IReadOnlyList<double> reference, IReadOnlyList<double> treatment, double pseudocount) =>
+        Math.Log2((MeanExpression(treatment) + pseudocount) / (MeanExpression(reference) + pseudocount));
+
+    private static double MeanExpression(IReadOnlyList<double> values)
+    {
+        foreach (double value in values)
         {
-            int idx = order[rank - 1];
-            double bh = pValues[idx] * m / rank; // m/rank inflation factor.
-            runningMin = Math.Min(runningMin, bh);
-            adjusted[idx] = Math.Min(runningMin, 1.0); // Clamp to 1.
+            if (!(value >= 0) || double.IsInfinity(value))
+                throw new ArgumentException($"Expression values must be non-negative and finite (linear scale); got {value}.", nameof(values));
         }
 
-        return adjusted;
+        return values.Average();
     }
 
-    /// <summary>
-    /// Regularized incomplete beta function I_x(a,b) via the Lentz continued-fraction expansion.
-    /// </summary>
-    /// <remarks>
-    /// Standard numerical evaluation (continued fraction betacf with symmetry I_x(a,b)=1-I_{1-x}(b,a)).
-    /// Used to compute the exact Student's t-distribution tail. Source: Student's t-distribution CDF
-    /// (regularized incomplete beta); Press et al., Numerical Recipes (betai/betacf).
-    /// </remarks>
-    private static double RegularizedIncompleteBeta(double a, double b, double x)
+    private static double WelchPValue(IReadOnlyList<double> group1, IReadOnlyList<double> group2)
     {
-        if (x <= 0.0)
-            return 0.0;
-        if (x >= 1.0)
+        if (group1 is null || group2 is null || group1.Count < MinReplicatesForTTest || group2.Count < MinReplicatesForTTest)
             return 1.0;
 
-        double logBeta = LogGamma(a + b) - LogGamma(a) - LogGamma(b);
-        double front = Math.Exp(logBeta + a * Math.Log(x) + b * Math.Log(1.0 - x));
+        double p = StatisticsHelper.WelchTTestPValue(group1, group2);
+        if (!double.IsNaN(p)) return p;
 
-        // Use the more rapidly converging branch.
-        if (x < (a + 1.0) / (a + b + 2.0))
-            return front * BetaContinuedFraction(a, b, x) / a;
-
-        // Deliberate symmetry swap I_x(a,b) = 1 - I_{1-x}(b,a); named args document the intended mapping.
-#pragma warning disable S2234
-        return 1.0 - front * BetaContinuedFraction(a: b, b: a, x: 1.0 - x) / b;
-#pragma warning restore S2234
+        // "Data are essentially constant" (R): the limit of t is 0/0 for equal and ±∞ for different means.
+        double mean1 = StatisticsHelper.RMean(group1), mean2 = StatisticsHelper.RMean(group2);
+        const double RelativeRounding = 1e-14;
+        return Math.Abs(mean1 - mean2) <= RelativeRounding * Math.Max(Math.Abs(mean1), Math.Abs(mean2)) ? 1.0 : 0.0;
     }
 
-    private static double BetaContinuedFraction(double a, double b, double x)
+    private static (string GeneId, double Log2FoldChange, double Variance, int Df, double UnscaledVariance) FitTwoGroups(
+        string geneId, IReadOnlyList<double> group1, IReadOnlyList<double> group2)
     {
-        const int maxIterations = 200;
-        const double epsilon = 3.0e-12;
-        const double tiny = 1.0e-300; // Guards against zero denominators (Lentz's method).
+        if (group1 is null || group2 is null || group1.Count == 0 || group2.Count == 0)
+            throw new ArgumentException($"Gene '{geneId}' has no value in one of the conditions.", nameof(group1));
+        if (group1.Concat(group2).Any(v => !double.IsFinite(v)))
+            throw new ArgumentException($"Gene '{geneId}' has a value that is not finite.", nameof(group1));
 
-        double qab = a + b;
-        double qap = a + 1.0;
-        double qam = a - 1.0;
-
-        double c = 1.0;
-        double d = 1.0 - qab * x / qap;
-        if (Math.Abs(d) < tiny) d = tiny;
-        d = 1.0 / d;
-        double h = d;
-
-        for (int mIter = 1; mIter <= maxIterations; mIter++)
-        {
-            int m2 = 2 * mIter;
-
-            double aa = mIter * (b - mIter) * x / ((qam + m2) * (a + m2));
-            d = 1.0 + aa * d;
-            if (Math.Abs(d) < tiny) d = tiny;
-            c = 1.0 + aa / c;
-            if (Math.Abs(c) < tiny) c = tiny;
-            d = 1.0 / d;
-            h *= d * c;
-
-            aa = -(a + mIter) * (qab + mIter) * x / ((a + m2) * (qap + m2));
-            d = 1.0 + aa * d;
-            if (Math.Abs(d) < tiny) d = tiny;
-            c = 1.0 + aa / c;
-            if (Math.Abs(c) < tiny) c = tiny;
-            d = 1.0 / d;
-            double del = d * c;
-            h *= del;
-
-            if (Math.Abs(del - 1.0) < epsilon)
-                break;
-        }
-
-        return h;
+        int df = group1.Count + group2.Count - 2;
+        double squares = group1.Count * StatisticsHelper.PopulationVariance(group1)
+                         + group2.Count * StatisticsHelper.PopulationVariance(group2);
+        return (geneId, StatisticsHelper.RMean(group2) - StatisticsHelper.RMean(group1),
+            df > 0 ? squares / df : 0, df, 1.0 / group1.Count + 1.0 / group2.Count);
     }
 
-    /// <summary>
-    /// Natural logarithm of the gamma function (Lanczos approximation).
-    /// </summary>
-    private static double LogGamma(double x)
+    // Smyth (2004), section 6.2.
+    private static (double Df, double Variance) EstimateVariancePrior(IReadOnlyList<(double Variance, int Df)> genes)
     {
-        // Lanczos coefficients (g = 7, n = 9). Source: Press et al., Numerical Recipes (gammln).
-        double[] coefficients =
-        {
-            0.99999999999980993,
-            676.5203681218851,
-            -1259.1392167224028,
-            771.32342877765313,
-            -176.61502916214059,
-            12.507343278686905,
-            -0.13857109526572012,
-            9.9843695780195716e-6,
-            1.5056327351493116e-7
-        };
+        const double SmallestRelativeVariance = 1e-5;
+        if (genes.Count == 0)
+            throw new ArgumentException("No gene has a replicate, so no variance can be estimated.", nameof(genes));
+        if (genes.Count == 1)
+            return (0, genes[0].Variance);
 
-        double xx = x - 1.0;
-        double a = coefficients[0];
-        double tVal = xx + 7.5;
-        for (int i = 1; i < coefficients.Length; i++)
-            a += coefficients[i] / (xx + i);
+        double median = StatisticsHelper.Median(genes.Select(g => g.Variance).ToList());
+        if (median == 0) median = 1; // as limma when more than half of the variances are zero
 
-        return 0.5 * Math.Log(2 * Math.PI) + (xx + 0.5) * Math.Log(tVal) - tVal + Math.Log(a);
-    }
+        double[] e = genes.Select(g => Math.Log(Math.Max(g.Variance, SmallestRelativeVariance * median))
+                                       - StatisticsHelper.Digamma(g.Df / 2.0) + Math.Log(g.Df / 2.0)).ToArray();
+        double mean = e.Average();
+        double excess = StatisticsHelper.RSampleVariance(e) - genes.Average(g => StatisticsHelper.Trigamma(g.Df / 2.0));
+        // All variances are then estimates of one common variance, whose maximum-likelihood estimate is the pooled one.
+        if (excess <= 0)
+            return (double.PositiveInfinity, genes.Sum(g => g.Df * g.Variance) / genes.Sum(g => (double)g.Df));
 
-    /// <summary>
-    /// Calculates a simple t-test p-value.
-    /// </summary>
-    private static double CalculateTTestPValue(IReadOnlyList<double> group1, IReadOnlyList<double> group2)
-    {
-        if (group1.Count < 2 || group2.Count < 2)
-            return 1.0;
-
-        double mean1 = group1.Average();
-        double mean2 = group2.Average();
-
-        double var1 = group1.Sum(x => (x - mean1) * (x - mean1)) / (group1.Count - 1);
-        double var2 = group2.Sum(x => (x - mean2) * (x - mean2)) / (group2.Count - 1);
-
-        double se = Math.Sqrt(var1 / group1.Count + var2 / group2.Count);
-
-        if (se == 0)
-            return mean1 == mean2 ? 1.0 : 0.0;
-
-        double t = Math.Abs(mean2 - mean1) / se;
-
-        // Approximate p-value using normal distribution
-        return 2 * (1 - StatisticsHelper.NormalCDF(t));
-    }
-
-    /// <summary>
-    /// Benjamini-Hochberg multiple testing correction.
-    /// </summary>
-    private static IEnumerable<double> BenjaminiHochberg(IEnumerable<double> pValues)
-    {
-        var pList = pValues.ToList();
-        int n = pList.Count;
-
-        if (n == 0)
-            yield break;
-
-        var adjusted = new double[n];
-        double minSoFar = 1.0;
-
-        for (int i = n - 1; i >= 0; i--)
-        {
-            double corrected = pList[i] * n / (i + 1);
-            corrected = Math.Min(corrected, minSoFar);
-            corrected = Math.Min(corrected, 1.0);
-            adjusted[i] = corrected;
-            minSoFar = corrected;
-        }
-
-        foreach (var adj in adjusted)
-            yield return adj;
+        double halfDf = StatisticsHelper.TrigammaInverse(excess);
+        return (2 * halfDf, Math.Exp(mean + StatisticsHelper.Digamma(halfDf) - Math.Log(halfDf)));
     }
 
     #endregion
@@ -786,105 +619,245 @@ public static class TranscriptomeAnalyzer
     #region Gene Set Enrichment
 
     /// <summary>
-    /// Performs over-representation analysis (ORA) for gene set enrichment.
+    /// Performs over-representation analysis (ORA): the one-sided Fisher exact (hypergeometric) test of every gene set.
     /// </summary>
+    /// <param name="differentiallyExpressedGenes">Genes of interest, all from the background.</param>
+    /// <param name="pathways">Gene sets, restricted to the background.</param>
+    /// <param name="backgroundGeneCount">Number of genes that could have been selected (the universe).</param>
+    /// <returns>
+    /// One result per gene set that shares a gene with the list: fold enrichment (observed / expected overlap), p-value
+    /// P(X ≥ overlap) and its Benjamini-Hochberg adjustment over the sets returned. Empty when there are no genes of interest
+    /// or no background.
+    /// </returns>
+    /// <remarks>
+    /// Boyle et al. (2004), Bioinformatics 20:3710. Equals R <c>phyper(k − 1, M, N − M, n, lower.tail = FALSE)</c>. Sets without
+    /// a gene of interest are not tested, as in clusterProfiler <c>enricher</c>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The background is smaller than the union of the list and a gene set.</exception>
     public static IEnumerable<EnrichmentResult> PerformOverRepresentationAnalysis(
         IReadOnlySet<string> differentiallyExpressedGenes,
         IEnumerable<(string PathwayId, string PathwayName, IReadOnlySet<string> Genes)> pathways,
         int backgroundGeneCount)
     {
-        if (differentiallyExpressedGenes.Count == 0 || backgroundGeneCount <= 0)
-            yield break;
+        ArgumentNullException.ThrowIfNull(differentiallyExpressedGenes);
+        ArgumentNullException.ThrowIfNull(pathways);
+        int selected = differentiallyExpressedGenes.Count;
+        if (selected == 0 || backgroundGeneCount <= 0)
+            return [];
 
+        var results = new List<EnrichmentResult>();
         foreach (var (pathwayId, pathwayName, pathwayGenes) in pathways)
         {
-            var overlapping = pathwayGenes.Intersect(differentiallyExpressedGenes).ToList();
-
+            List<string> overlapping = pathwayGenes.Where(differentiallyExpressedGenes.Contains).ToList();
             if (overlapping.Count == 0)
                 continue;
+            if ((long)selected + pathwayGenes.Count - overlapping.Count > backgroundGeneCount)
+            {
+                throw new ArgumentException(
+                    $"The background of {backgroundGeneCount} genes cannot contain the {selected} selected genes and gene set '{pathwayId}'.",
+                    nameof(backgroundGeneCount));
+            }
 
-            // Fisher's exact test approximation
-            double pValue = CalculateFisherPValue(
-                differentiallyExpressedGenes.Count,
-                pathwayGenes.Count,
-                overlapping.Count,
-                backgroundGeneCount);
-
-            // Enrichment score
-            double expected = (double)differentiallyExpressedGenes.Count * pathwayGenes.Count / backgroundGeneCount;
-            double enrichmentScore = expected > 0 ? overlapping.Count / expected : 0;
-
-            yield return new EnrichmentResult(
+            double expected = (double)selected * pathwayGenes.Count / backgroundGeneCount;
+            results.Add(new EnrichmentResult(
                 PathwayId: pathwayId,
                 PathwayName: pathwayName,
                 GenesInPathway: pathwayGenes.Count,
                 OverlappingGenes: overlapping.Count,
-                EnrichmentScore: enrichmentScore,
-                PValue: pValue,
-                Genes: overlapping);
+                EnrichmentScore: overlapping.Count / expected,
+                PValue: StatisticsHelper.HypergeometricUpperTail(
+                    overlapping.Count, backgroundGeneCount, pathwayGenes.Count, selected),
+                Genes: overlapping));
         }
+
+        double[] adjusted = StatisticsHelper.BenjaminiHochbergAdjust(results.Select(r => r.PValue).ToList());
+        return results.Select((r, i) => r with { AdjustedPValue = adjusted[i] }).ToList();
     }
 
     /// <summary>
-    /// Approximates Fisher's exact test p-value using hypergeometric distribution.
+    /// Calculates the unweighted ("classic", Kolmogorov-Smirnov) enrichment score of a gene set in a ranked gene list: GSEA with
+    /// weight 0. The standard GSEA score, weighted by the ranking metric, is
+    /// <see cref="CalculateEnrichmentScore(IReadOnlyList{ValueTuple{string, double}}, IReadOnlySet{string}, double)"/>.
     /// </summary>
-    private static double CalculateFisherPValue(int deGenes, int pathwaySize, int overlap, int background)
-    {
-        // Hypergeometric probability approximation
-        // Using normal approximation for large samples
-
-        double expectedOverlap = (double)deGenes * pathwaySize / background;
-        double variance = expectedOverlap * (1 - (double)pathwaySize / background) *
-                          (background - deGenes) / (background - 1);
-
-        if (variance <= 0)
-            return overlap >= expectedOverlap ? 0.0 : 1.0;
-
-        double z = (overlap - expectedOverlap) / Math.Sqrt(variance);
-        return 1 - StatisticsHelper.NormalCDF(z);
-    }
-
-    /// <summary>
-    /// Calculates Gene Set Enrichment Score (GSEA-like).
-    /// </summary>
+    /// <param name="rankedGenes">Genes ordered by the ranking metric.</param>
+    /// <param name="geneSet">Gene set.</param>
+    /// <returns>Score in [−1, 1]; 0 when the list contains all or none of the set.</returns>
     public static double CalculateEnrichmentScore(
         IReadOnlyList<string> rankedGenes,
-        IReadOnlySet<string> geneSet)
+        IReadOnlySet<string> geneSet) =>
+        CalculateEnrichmentScore(rankedGenes.Select(g => (g, 1.0)).ToList(), geneSet, weight: 0);
+
+    #endregion
+
+    #region Gene Set Enrichment Analysis (GSEA)
+
+    /// <summary>
+    /// Result of gene set enrichment analysis for one gene set.
+    /// </summary>
+    /// <param name="GeneSetId">Identifier of the gene set.</param>
+    /// <param name="GeneSetName">Name of the gene set.</param>
+    /// <param name="Size">Number of genes of the set in the ranked list.</param>
+    /// <param name="EnrichmentScore">Enrichment score ES.</param>
+    /// <param name="NormalizedEnrichmentScore">ES divided by the mean magnitude of the null scores of the same sign; NaN when no
+    /// permutation gave a score of that sign.</param>
+    /// <param name="PValue">Permutation p-value among the null scores of the same sign.</param>
+    /// <param name="AdjustedPValue">Benjamini-Hochberg adjusted p-value over the gene sets tested.</param>
+    /// <param name="LeadingEdge">Genes of the set that produce the score, in list order.</param>
+    public readonly record struct GeneSetEnrichment(
+        string GeneSetId,
+        string GeneSetName,
+        int Size,
+        double EnrichmentScore,
+        double NormalizedEnrichmentScore,
+        double PValue,
+        double AdjustedPValue,
+        IReadOnlyList<string> LeadingEdge);
+
+    /// <summary>
+    /// Calculates the GSEA enrichment score of a gene set (Subramanian et al. 2005): the largest deviation from zero of
+    /// P_hit − P_miss along the ranked list, where a gene of the set adds |metric|^weight and any other gene subtracts the same
+    /// amount.
+    /// </summary>
+    /// <param name="rankedGenes">Genes with their ranking metric, in ranking order.</param>
+    /// <param name="geneSet">Gene set.</param>
+    /// <param name="weight">Exponent p of the metric: 1 is the GSEA default, 0 the unweighted score.</param>
+    /// <returns>
+    /// Score in [−1, 1]; 0 when the list contains all or none of the set. If the highest and the lowest deviation are equally
+    /// large the negative one is returned, as in the Broad Institute's GSEA. A set whose metrics are all 0 is scored unweighted.
+    /// </returns>
+    /// <exception cref="ArgumentException">A metric is not finite.</exception>
+    public static double CalculateEnrichmentScore(
+        IReadOnlyList<(string GeneId, double Metric)> rankedGenes,
+        IReadOnlySet<string> geneSet,
+        double weight = 1.0)
     {
-        if (rankedGenes.Count == 0 || geneSet.Count == 0)
-            return 0;
+        ArgumentNullException.ThrowIfNull(rankedGenes);
+        ArgumentNullException.ThrowIfNull(geneSet);
+        double[] steps = HitWeights(rankedGenes, weight);
+        int[] hits = Enumerable.Range(0, rankedGenes.Count).Where(i => geneSet.Contains(rankedGenes[i].GeneId)).ToArray();
+        return RunningSumExtreme(steps, hits).Score;
+    }
 
-        int n = rankedGenes.Count;
-        int hitCount = rankedGenes.Count(g => geneSet.Contains(g));
-        int missCount = n - hitCount;
+    /// <summary>
+    /// Gene set enrichment analysis of a pre-ranked gene list (GSEA "preranked"): enrichment score, normalised score,
+    /// permutation p-value and leading edge of every gene set.
+    /// </summary>
+    /// <param name="genes">Genes with their ranking metric in any order (for example a log2 fold change or a test statistic);
+    /// they are sorted by decreasing metric, equal ones in input order.</param>
+    /// <param name="geneSets">Gene sets.</param>
+    /// <param name="weight">Exponent of the metric (1 = GSEA default).</param>
+    /// <param name="permutations">Number of random permutations of the gene labels.</param>
+    /// <param name="minSize">Sets with fewer genes in the list are skipped (GSEA default 15).</param>
+    /// <param name="maxSize">Sets with more genes in the list are skipped (GSEA default 500).</param>
+    /// <param name="seed">Seed of the permutations.</param>
+    /// <remarks>
+    /// Subramanian et al. (2005), PNAS 102:15545. The p-value is (1 + number of null scores of the same sign at least as
+    /// extreme) / (1 + number of null scores of the same sign), which cannot be 0 (Phipson &amp; Smyth 2010), and is adjusted
+    /// with Benjamini-Hochberg as in fgsea (Korotkevich et al.); GSEA's own FDR q-value is not computed. Permuting genes
+    /// ignores the correlation between genes, a limit of every pre-ranked analysis.
+    /// </remarks>
+    /// <exception cref="ArgumentException">A gene occurs twice or a metric is not finite.</exception>
+    public static IReadOnlyList<GeneSetEnrichment> PerformGeneSetEnrichmentAnalysis(
+        IEnumerable<(string GeneId, double Metric)> genes,
+        IEnumerable<(string PathwayId, string PathwayName, IReadOnlySet<string> Genes)> geneSets,
+        double weight = 1.0,
+        int permutations = 1000,
+        int minSize = 15,
+        int maxSize = 500,
+        int seed = 1)
+    {
+        ArgumentNullException.ThrowIfNull(genes);
+        ArgumentNullException.ThrowIfNull(geneSets);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(permutations);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(minSize);
 
-        if (hitCount == 0 || missCount == 0)
-            return 0;
-
-        double hitIncrement = 1.0 / hitCount;
-        double missDecrement = 1.0 / missCount;
-
-        double runningSum = 0;
-        double maxDeviation = 0;
-
-        foreach (var gene in rankedGenes)
+        var ranked = genes.OrderByDescending(g => g.Metric).ToList();
+        double[] steps = HitWeights(ranked, weight);
+        var position = new Dictionary<string, int>(ranked.Count);
+        foreach (var (geneId, _) in ranked)
         {
-            if (geneSet.Contains(gene))
-            {
-                runningSum += hitIncrement;
-            }
-            else
-            {
-                runningSum -= missDecrement;
-            }
+            if (!position.TryAdd(geneId, position.Count))
+                throw new ArgumentException($"Gene '{geneId}' occurs more than once.", nameof(genes));
+        }
 
-            if (Math.Abs(runningSum) > Math.Abs(maxDeviation))
+        // A set that contains every gene of the list has no misses and cannot be scored.
+        var tested = geneSets
+            .Select(s => (s.PathwayId, s.PathwayName,
+                Hits: s.Genes.Where(position.ContainsKey).Select(g => position[g]).Order().ToArray()))
+            .Where(s => s.Hits.Length >= minSize && s.Hits.Length <= maxSize && s.Hits.Length < ranked.Count)
+            .ToList();
+        var observed = tested.Select(s => RunningSumExtreme(steps, s.Hits)).ToList();
+
+        var sameSign = new int[tested.Count];
+        var atLeastAsExtreme = new int[tested.Count];
+        var magnitude = new double[tested.Count];
+        var random = new Random(seed);
+        int[] permuted = Enumerable.Range(0, ranked.Count).ToArray();
+        for (int iteration = 0; iteration < permutations; iteration++)
+        {
+            random.Shuffle(permuted);
+            for (int s = 0; s < tested.Count; s++)
             {
-                maxDeviation = runningSum;
+                double score = RunningSumExtreme(steps, tested[s].Hits.Select(h => permuted[h]).Order().ToArray()).Score;
+                if (score >= 0 != observed[s].Score >= 0) continue;
+                sameSign[s]++;
+                magnitude[s] += Math.Abs(score);
+                if (Math.Abs(score) >= Math.Abs(observed[s].Score) - ScoreRounding) atLeastAsExtreme[s]++;
             }
         }
 
-        return maxDeviation;
+        double[] pValues = tested.Select((_, s) => (1.0 + atLeastAsExtreme[s]) / (1.0 + sameSign[s])).ToArray();
+        double[] adjusted = StatisticsHelper.BenjaminiHochbergAdjust(pValues);
+        return tested.Select((set, s) => new GeneSetEnrichment(
+            set.PathwayId,
+            set.PathwayName,
+            set.Hits.Length,
+            observed[s].Score,
+            observed[s].Score / (magnitude[s] / sameSign[s]),
+            pValues[s],
+            adjusted[s],
+            set.Hits.Skip(observed[s].LeadingFrom).Take(observed[s].LeadingCount).Select(h => ranked[h].GeneId).ToList()))
+            .ToList();
+    }
+
+    // Deviations closer than this are equal; the running sum carries rounding errors of about this size.
+    private const double ScoreRounding = 1e-12;
+
+    private static double[] HitWeights(IReadOnlyList<(string GeneId, double Metric)> rankedGenes, double weight)
+    {
+        if (!(weight >= 0) || double.IsInfinity(weight))
+            throw new ArgumentOutOfRangeException(nameof(weight), weight, "The weight must be non-negative and finite.");
+        if (rankedGenes.Any(g => !double.IsFinite(g.Metric)))
+            throw new ArgumentException("Every ranking metric must be finite.", nameof(rankedGenes));
+        return rankedGenes.Select(g => weight == 0 ? 1.0 : Math.Pow(Math.Abs(g.Metric), weight)).ToArray();
+    }
+
+    // Extreme of P_hit − P_miss for hits at the given ascending positions, and the hits that form its leading edge.
+    private static (double Score, int LeadingFrom, int LeadingCount) RunningSumExtreme(double[] steps, int[] hits)
+    {
+        int misses = steps.Length - hits.Length;
+        if (hits.Length == 0 || misses == 0) return (0, 0, 0);
+
+        double total = hits.Sum(h => steps[h]);
+        bool unweighted = !(total > 0);
+        double highest = 0, lowest = 0, sum = 0;
+        int highestHit = -1, lowestHit = hits.Length;
+        for (int k = 0; k < hits.Length; k++)
+        {
+            // The sum has its local minima just before a hit and its local maxima just after one.
+            double missed = (double)(hits[k] - k) / misses;
+            double before = Hit(k) - missed;
+            if (before < lowest) (lowest, lowestHit) = (before, k);
+            sum += steps[hits[k]];
+            double after = Hit(k + 1) - missed;
+            if (after > highest) (highest, highestHit) = (after, k);
+        }
+
+        return highest > -lowest + ScoreRounding
+            ? (highest, 0, highestHit + 1)
+            : (lowest, lowestHit, hits.Length - lowestHit);
+
+        double Hit(int passed) => unweighted ? (double)passed / hits.Length : sum / total;
     }
 
     #endregion
@@ -1234,45 +1207,38 @@ public static class TranscriptomeAnalyzer
     /// <summary>
     /// Calculates Pearson correlation between gene expression profiles.
     /// </summary>
+    /// <returns>r in [−1, 1]; 0 when it is undefined (fewer than two samples, or a constant profile).</returns>
+    /// <remarks><see cref="StatisticsHelper.PearsonCorrelation"/>, where the undefined case is NaN.</remarks>
+    /// <exception cref="ArgumentException">The profiles differ in length or contain NaN.</exception>
     public static double CalculatePearsonCorrelation(
         IReadOnlyList<double> expression1,
         IReadOnlyList<double> expression2)
     {
-        if (expression1.Count != expression2.Count || expression1.Count < 2)
-            return 0;
-
-        int n = expression1.Count;
-        double mean1 = expression1.Average();
-        double mean2 = expression2.Average();
-
-        double covariance = 0;
-        double var1 = 0;
-        double var2 = 0;
-
-        for (int i = 0; i < n; i++)
-        {
-            double d1 = expression1[i] - mean1;
-            double d2 = expression2[i] - mean2;
-            covariance += d1 * d2;
-            var1 += d1 * d1;
-            var2 += d2 * d2;
-        }
-
-        if (var1 == 0 || var2 == 0)
-            return 0;
-
-        return covariance / Math.Sqrt(var1 * var2);
+        double r = StatisticsHelper.PearsonCorrelation(expression1, expression2);
+        if (!double.IsNaN(r)) return r;
+        if (expression1.Concat(expression2).Any(double.IsNaN))
+            throw new ArgumentException("Expression profiles must not contain NaN.", nameof(expression1));
+        return 0;
     }
 
     /// <summary>
-    /// Builds a co-expression network.
+    /// Builds a co-expression network: an edge joins every two genes whose |Pearson correlation| is at least the threshold
+    /// (relevance network; Butte &amp; Kohane 2000).
     /// </summary>
+    /// <param name="geneProfiles">Expression profiles of the genes over the same samples.</param>
+    /// <param name="correlationThreshold">Minimum |r| of an edge.</param>
+    /// <exception cref="ArgumentException">The profiles differ in length.</exception>
     public static IEnumerable<(string Gene1, string Gene2, double Correlation)> BuildCoExpressionNetwork(
         IEnumerable<(string GeneId, IReadOnlyList<double> Expression)> geneProfiles,
         double correlationThreshold = 0.7)
     {
-        var genes = geneProfiles.ToList();
+        ArgumentNullException.ThrowIfNull(geneProfiles);
+        return CorrelatedPairs(geneProfiles.ToList(), correlationThreshold);
+    }
 
+    private static IEnumerable<(string Gene1, string Gene2, double Correlation)> CorrelatedPairs(
+        List<(string GeneId, IReadOnlyList<double> Expression)> genes, double correlationThreshold)
+    {
         for (int i = 0; i < genes.Count; i++)
         {
             for (int j = i + 1; j < genes.Count; j++)
@@ -1288,83 +1254,74 @@ public static class TranscriptomeAnalyzer
     }
 
     /// <summary>
-    /// Performs hierarchical clustering of genes by expression.
+    /// Clusters genes by hierarchical average-linkage clustering of their expression profiles with the distance
+    /// 1 − Pearson correlation (Eisen et al. 1998), cut into flat clusters.
     /// </summary>
+    /// <param name="geneProfiles">Expression profiles of the genes over the same samples.</param>
+    /// <param name="numClusters">Number of clusters; every gene is its own cluster when there are fewer genes.</param>
+    /// <param name="correlationThreshold">Optional: clusters whose mean correlation with each other is below this are not
+    /// joined, so more than <paramref name="numClusters"/> clusters can remain.</param>
+    /// <param name="functionalGeneSets">Optional gene sets; the names of those over-represented in a cluster (adjusted
+    /// p &lt; 0.05, all given genes as background) are reported as its functions.</param>
+    /// <returns>
+    /// Clusters numbered from 1 by their first gene. The representative is the gene with the highest mean correlation to the
+    /// rest of its cluster; the mean correlation of a single gene is 0.
+    /// </returns>
+    /// <remarks>
+    /// Equals R <c>cutree(hclust(as.dist(1 - cor(t(x))), "average"), k)</c> when no two distances are equal. A constant profile
+    /// has correlation 0 with every gene (undefined in R).
+    /// </remarks>
+    /// <exception cref="ArgumentException">The profiles differ in length or contain NaN.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The number of clusters is not positive.</exception>
     public static IEnumerable<CoExpressionCluster> ClusterGenesByExpression(
         IEnumerable<(string GeneId, IReadOnlyList<double> Expression)> geneProfiles,
         int numClusters = 5,
-        double correlationThreshold = 0.5)
+        double? correlationThreshold = null,
+        IEnumerable<(string PathwayId, string PathwayName, IReadOnlySet<string> Genes)>? functionalGeneSets = null)
     {
+        const double FunctionFdr = 0.05;
+        ArgumentNullException.ThrowIfNull(geneProfiles);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(numClusters);
         var genes = geneProfiles.ToList();
+        if (genes.Count == 0) return [];
 
-        if (genes.Count == 0)
-            yield break;
+        double Correlation(int i, int j) => CalculatePearsonCorrelation(genes[i].Expression, genes[j].Expression);
+        var merges = HierarchicalClustering.AverageLinkage(genes.Count, (i, j) => 1 - Correlation(i, j));
+        int[] labels = HierarchicalClustering.Cut(
+            merges, numClusters, correlationThreshold is { } r ? 1 - r + ScoreRounding : double.PositiveInfinity);
 
-        // Simple k-means-like clustering based on correlation
-        var clusters = new List<List<(string GeneId, IReadOnlyList<double> Expression)>>();
+        var background = genes.Select(g => g.GeneId).ToHashSet();
+        var functions = functionalGeneSets?
+            .Select(s => (s.PathwayId, s.PathwayName, (IReadOnlySet<string>)s.Genes.Where(background.Contains).ToHashSet()))
+            .ToList();
 
-        // Initialize clusters with first genes
-        for (int i = 0; i < Math.Min(numClusters, genes.Count); i++)
+        return Enumerable.Range(0, genes.Count).GroupBy(i => labels[i]).Select(cluster =>
         {
-            clusters.Add(new List<(string, IReadOnlyList<double>)> { genes[i] });
-        }
+            int[] members = cluster.ToArray();
+            double[] meanCorrelation = members
+                .Select(i => members.Length == 1 ? 0 : members.Where(j => j != i).Average(j => Correlation(i, j)))
+                .ToArray();
+            List<string> ids = members.Select(i => genes[i].GeneId).ToList();
+            return new CoExpressionCluster(
+                ClusterId: cluster.Key + 1,
+                Genes: ids,
+                MeanCorrelation: meanCorrelation.Average(),
+                RepresentativeGene: ids[IndexOfLargest(meanCorrelation)],
+                EnrichedFunctions: functions is null
+                    ? []
+                    : PerformOverRepresentationAnalysis(ids.ToHashSet(), functions, background.Count)
+                        .Where(e => e.AdjustedPValue < FunctionFdr)
+                        .OrderBy(e => e.PValue)
+                        .Select(e => e.PathwayName)
+                        .ToList());
+        }).ToList();
+    }
 
-        // Assign remaining genes to nearest cluster
-        for (int i = numClusters; i < genes.Count; i++)
-        {
-            int bestCluster = 0;
-            double bestCorr = double.MinValue;
-
-            for (int c = 0; c < clusters.Count; c++)
-            {
-                // Calculate average correlation with cluster members
-                double avgCorr = clusters[c]
-                    .Select(m => CalculatePearsonCorrelation(genes[i].Expression, m.Expression))
-                    .Average();
-
-                if (avgCorr > bestCorr)
-                {
-                    bestCorr = avgCorr;
-                    bestCluster = c;
-                }
-            }
-
-            clusters[bestCluster].Add(genes[i]);
-        }
-
-        // Create cluster results
-        for (int c = 0; c < clusters.Count; c++)
-        {
-            if (clusters[c].Count == 0)
-                continue;
-
-            var clusterGenes = clusters[c].Select(g => g.GeneId).ToList();
-
-            // Calculate mean internal correlation
-            double meanCorr = 0;
-            int corrCount = 0;
-            for (int i = 0; i < clusters[c].Count; i++)
-            {
-                for (int j = i + 1; j < clusters[c].Count; j++)
-                {
-                    meanCorr += CalculatePearsonCorrelation(
-                        clusters[c][i].Expression,
-                        clusters[c][j].Expression);
-                    corrCount++;
-                }
-            }
-            meanCorr = corrCount > 0 ? meanCorr / corrCount : 0;
-
-            // Representative gene is one with highest mean correlation to others
-            string representative = clusterGenes[0];
-
-            yield return new CoExpressionCluster(
-                ClusterId: c + 1,
-                Genes: clusterGenes,
-                MeanCorrelation: meanCorr,
-                RepresentativeGene: representative,
-                EnrichedFunctions: new List<string>());
-        }
+    // First index whose value is the largest up to rounding.
+    private static int IndexOfLargest(double[] values)
+    {
+        double largest = values.Max();
+        return Array.FindIndex(values, v => v >= largest - ScoreRounding);
     }
 
     #endregion
@@ -1372,74 +1329,89 @@ public static class TranscriptomeAnalyzer
     #region RNA-seq Quality Control
 
     /// <summary>
-    /// Calculates basic RNA-seq quality metrics.
+    /// Calculates basic RNA-seq quality metrics with the definitions of RNA-SeQC 2 (Graubert et al. 2021).
     /// </summary>
+    /// <param name="totalReads">Sequenced reads.</param>
+    /// <param name="mappedReads">Mapped reads; the denominator of the exonic and rRNA rates.</param>
+    /// <param name="exonicReads">Mapped reads in exons.</param>
+    /// <param name="rRNAReads">Mapped reads in rRNA genes.</param>
+    /// <param name="geneCounts">Reads per gene.</param>
+    /// <param name="minimumGeneReads">Reads from which a gene counts as detected. By default any positive count; RNA-SeQC
+    /// uses 5.</param>
+    /// <returns>Rates are 0 when their denominator is 0.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A read number is negative or not finite.</exception>
     public static (double MappingRate, double ExonicRate, double RRNARate, int DetectedGenes)
         CalculateQualityMetrics(
             double totalReads,
             double mappedReads,
             double exonicReads,
             double rRNAReads,
-            IEnumerable<double> geneCounts)
+            IEnumerable<double> geneCounts,
+            double minimumGeneReads = 0)
     {
+        ArgumentNullException.ThrowIfNull(geneCounts);
+        RequireNonNegativeFinite(totalReads, nameof(totalReads));
+        RequireNonNegativeFinite(mappedReads, nameof(mappedReads));
+        RequireNonNegativeFinite(exonicReads, nameof(exonicReads));
+        RequireNonNegativeFinite(rRNAReads, nameof(rRNAReads));
+
         double mappingRate = totalReads > 0 ? mappedReads / totalReads : 0;
         double exonicRate = mappedReads > 0 ? exonicReads / mappedReads : 0;
         double rrnaRate = mappedReads > 0 ? rRNAReads / mappedReads : 0;
-        int detectedGenes = geneCounts.Count(c => c > 0);
+        int detectedGenes = geneCounts.Count(c => c > 0 && c >= minimumGeneReads);
 
         return (mappingRate, exonicRate, rrnaRate, detectedGenes);
     }
 
     /// <summary>
-    /// Identifies potential batch effects using PCA.
+    /// Projects samples onto the first two principal components of the most variable genes, for example to look for batch
+    /// effects. See <see cref="AnalyzePrincipalComponents"/>, which also returns the variance explained.
     /// </summary>
+    /// <param name="samples">Samples with the expression of the same genes, usually on a log scale.</param>
+    /// <param name="topGenes">Number of genes with the highest variance to use.</param>
+    /// <returns>One point per sample; a coordinate is 0 when the component has no variance (always for a single sample).</returns>
+    /// <exception cref="ArgumentException">Samples with different numbers of genes, or a value that is not finite.</exception>
     public static IEnumerable<(string SampleId, double PC1, double PC2)> PerformPCA(
         IEnumerable<(string SampleId, IReadOnlyList<double> Expression)> samples,
         int topGenes = 500)
     {
+        ArgumentNullException.ThrowIfNull(samples);
         var sampleList = samples.ToList();
+        var pca = AnalyzePrincipalComponents(sampleList, topGenes, componentCount: 2);
+        double Score(int sample, int component) =>
+            component < pca.Scores[sample].Length ? pca.Scores[sample][component] : 0;
+        return sampleList.Select((s, i) => (s.SampleId, Score(i, 0), Score(i, 1))).ToList();
+    }
 
-        if (sampleList.Count < 2)
-        {
-            foreach (var sample in sampleList)
-            {
-                yield return (sample.SampleId, 0, 0);
-            }
-            yield break;
-        }
+    /// <summary>
+    /// Principal component analysis of samples: the genes with the highest variance are centred, not scaled, and decomposed by
+    /// singular value decomposition, as DESeq2 <c>plotPCA(ntop = 500)</c> does with R <c>prcomp</c>.
+    /// </summary>
+    /// <param name="samples">Samples with the expression of the same genes, usually on a log scale.</param>
+    /// <param name="topGenes">Number of genes with the highest variance to use; equal variances in gene order.</param>
+    /// <param name="componentCount">Number of components.</param>
+    /// <returns>Scores per sample, loadings per component (over the selected genes, in gene order) and variances. The sign of a
+    /// component is arbitrary; see <see cref="PrincipalComponents"/>.</returns>
+    /// <exception cref="ArgumentException">Samples with different numbers of genes, or a value that is not finite.</exception>
+    public static PrincipalComponents.Result AnalyzePrincipalComponents(
+        IEnumerable<(string SampleId, IReadOnlyList<double> Expression)> samples,
+        int topGenes = 500,
+        int componentCount = 2)
+    {
+        ArgumentNullException.ThrowIfNull(samples);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(topGenes);
+        var rows = samples.Select(s => s.Expression).ToList();
+        int geneCount = rows.Count == 0 ? 0 : rows[0].Count;
+        if (rows.Any(r => r.Count != geneCount))
+            throw new ArgumentException("All samples must have the same number of genes.", nameof(samples));
 
-        int geneCount = sampleList[0].Expression.Count;
-
-        // Select top variable genes
-        var variances = new double[geneCount];
-        for (int g = 0; g < geneCount; g++)
-        {
-            var values = sampleList.Select(s => s.Expression[g]).ToList();
-            double mean = values.Average();
-            variances[g] = values.Sum(v => (v - mean) * (v - mean)) / values.Count;
-        }
-
-        var topGeneIndices = variances
-            .Select((v, i) => (v, i))
-            .OrderByDescending(x => x.v)
-            .Take(Math.Min(topGenes, geneCount))
-            .Select(x => x.i)
-            .ToHashSet();
-
-        // Simple PCA approximation using first two principal directions
-        // (Full PCA would require SVD)
-        foreach (var sample in sampleList)
-        {
-            var selectedValues = sample.Expression
-                .Where((v, i) => topGeneIndices.Contains(i))
-                .ToList();
-
-            // Approximate PC scores as weighted sums
-            double pc1 = selectedValues.Take(selectedValues.Count / 2).Sum();
-            double pc2 = selectedValues.Skip(selectedValues.Count / 2).Sum();
-
-            yield return (sample.SampleId, pc1, pc2);
-        }
+        int[] selected = Enumerable.Range(0, geneCount)
+            .OrderByDescending(g => StatisticsHelper.PopulationVariance(rows.Select(r => r[g]).ToList()))
+            .Take(topGenes)
+            .Order()
+            .ToArray();
+        return PrincipalComponents.Compute(
+            rows.Select(r => (IReadOnlyList<double>)selected.Select(g => r[g]).ToArray()).ToList(), componentCount);
     }
 
     #endregion
