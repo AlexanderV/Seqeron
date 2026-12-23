@@ -3,6 +3,7 @@ extern alias FrozenS2;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using SuffixTree.Esa.External;
+using SuffixTree.Indexing;
 using SuffixTree.Esa.Tests.External;
 using SuffixTree.Esa.Tests.TestSupport;
 using Frozen = FrozenS2::SuffixTree.Esa.FrozenS2.FrozenS2Reader;
@@ -36,7 +37,7 @@ public class FrozenReaderTests
         long n;
         using (EsaSuffixTree tree = CollectionSupport.Open(path, EsaValidationLevel.Structure))
         {
-            n = ((SuffixTree.Indexing.ISuffixIndex)tree).TextLength;
+            n = ((ISuffixIndex)tree).TextLength;
             expected = [.. patterns.Select(p => tree.LongCount(p))];
         }
 

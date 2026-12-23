@@ -20,7 +20,7 @@ internal static class ContainerCases
             string[] d = [.. docs];
             if (i % 5 == 1 && d.Length > 0) d[0] = d[0].ToLowerInvariant();
             byte[] fasta = CollectionSupport.Fasta(d, width: 1 + (i % 23), crlf: i % 3 == 0);
-            if (i % 11 == 4 && fasta.Length > 0 && fasta[^1] == (byte)'\n') fasta = fasta[..^1];
+            if (i % 11 == 4 && fasta.Length > 1 && fasta[^1] == (byte)'\n') fasta = fasta[..^(fasta[^2] == (byte)'\r' ? 2 : 1)]; // no line feed at the end (a CRLF goes whole: a lone CR is an error)
             bool reject = i % 7 == 6 && !d.Any(s => s.Contains('N', StringComparison.Ordinal));
             yield return ($"fasta {i}", fasta, i % 13 != 12, reject, i % 17 == 16, i % 4 != 3);
             i++;
@@ -220,7 +220,12 @@ public class CollectionContainerTests
     }
 
     [Test]
-    public void Generated10000Collections_RoundTrip() => RoundTrip.Run(10_000, S3Seeds.Default, "default");
+    public void Generated250Collections_RoundTrip() => RoundTrip.Run(250, S3Seeds.Default, "default");
+
+    [Test]
+    [Category("Exhaustive")]
+    [Explicit("Row R7 (d) of S3.6: 10^4 generated collections built from FASTA, opened at every validation level, answers equal to the oracle (4.5 minutes); run with --filter FullyQualifiedName~Generated10000Collections_RoundTrip")]
+    public void Generated10000Collections_RoundTrip() => RoundTrip.Run(10_000, S3Seeds.Exhaustive, "exhaustive");
 }
 
 /// <summary>R7 (d): the round trip of generated collections: build from FASTA, open at every validation level, the document map equals the oracle, the answers equal the per-document scan.</summary>

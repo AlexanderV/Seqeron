@@ -4,6 +4,7 @@ using System.Text.Json;
 using SuffixTree.Esa.External;
 using SuffixTree.Esa.Tests.External;
 using SuffixTree.Esa.Tests.Ingest;
+using SuffixTree.Esa.Tests.TestSupport;
 
 namespace SuffixTree.Esa.Tests.S3.Collections;
 
@@ -347,6 +348,12 @@ public class DocumentMapTests
     [Explicit("Measurement of row R6 of S3.6 (DocumentOf <= 130 ns at r = 10^5): builds containers of 10^7 symbols; run with --filter FullyQualifiedName~DocumentOf_AtMost130ns_AtR100000")]
     public void DocumentOf_AtMost130ns_AtR100000()
     {
-        DocumentMapCost.Run(S3Env.Symbols(10_000_000), 24, 1_000, 100_000);
+        long n = ProbeEnv.Number("S36_N", 10_000_000);
+        foreach (long r in new long[] { 24, 1_000, 100_000 })
+        {
+            DocumentOfProbe.Run(n, r, TestContext.Out.WriteLine, out double median, out long allocated);
+            Assert.That(allocated, Is.Zero, $"r = {r}: DocumentOf allocates nothing");
+            if (r >= 100_000) Assert.That(median, Is.LessThanOrEqualTo(130.0), $"r = {r}: DocumentOf by binary search at most 130 ns");
+        }
     }
 }
