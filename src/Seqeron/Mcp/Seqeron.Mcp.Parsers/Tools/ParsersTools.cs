@@ -392,45 +392,22 @@ public class ParsersTools
     // ========================
 
     [McpServerTool(Name = "bed_parse", Title = "BED — Parse", ReadOnly = true)]
-    [Description("Parse BED format content into genomic region records. Supports BED3, BED6, and BED12 formats.")]
+    [Description("Parse BED format content into genomic region records (0-based, half-open). 'auto' takes the layout from the first data line's field count; 'bed3'..'bed6'/'bed12' read exactly that many BED fields and ignore further custom fields (e.g. 'bed6' for BED6+4 narrowPeak). Lines that break the BED spec (negative or non-integer coordinates, start > end, bad strand/thick/itemRgb/blocks) are skipped.")]
     public static BedParseResult BedParse(
         [Description("BED format content to parse")] string content,
-        [Description("BED format: 'bed3', 'bed6', 'bed12', or 'auto' (default)")] string format = "auto")
+        [Description("BED format: 'bed3', 'bed4', 'bed5', 'bed6', 'bed12', or 'auto' (default)")] string format = "auto")
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
-        var bedFormat = format.ToLowerInvariant() switch
-        {
-            "bed3" => BedParser.BedFormat.BED3,
-            "bed6" => BedParser.BedFormat.BED6,
-            "bed12" => BedParser.BedFormat.BED12,
-            "auto" => BedParser.BedFormat.Auto,
-            _ => throw new ArgumentException($"Invalid format: {format}. Use 'bed3', 'bed6', 'bed12', or 'auto'", nameof(format))
-        };
-
-        var records = BedParser.Parse(content, bedFormat).ToList();
-        var results = records.Select(r => new BedRecordResult(
-            r.Chrom,
-            r.ChromStart,
-            r.ChromEnd,
-            r.Length,
-            r.Name,
-            r.Score,
-            r.Strand?.ToString(),
-            r.ThickStart,
-            r.ThickEnd,
-            r.ItemRgb,
-            r.BlockCount,
-            r.BlockSizes?.ToList(),
-            r.BlockStarts?.ToList()
-        )).ToList();
+        var records = BedParser.Parse(content, ParseBedFormat(format)).ToList();
+        var results = records.Select(ToBedRecordResult).ToList();
 
         return new BedParseResult(results, results.Count);
     }
 
     [McpServerTool(Name = "bed_filter", Title = "BED — Filter", ReadOnly = true)]
-    [Description("Filter BED records by chromosome, region, strand, length, or score. All filters are optional and can be combined.")]
+    [Description("Filter BED records by chromosome, region, strand, length, or score. All filters are optional and can be combined. Chromosome names match exactly (case-sensitive).")]
     public static BedFilterResult BedFilter(
         [Description("BED format content to filter")] string content,
         [Description("Filter by chromosome name (e.g., 'chr1')")] string? chrom = null,
@@ -440,12 +417,13 @@ public class ParsersTools
         [Description("Filter by minimum feature length")] int? minLength = null,
         [Description("Filter by maximum feature length")] int? maxLength = null,
         [Description("Filter by minimum score")] int? minScore = null,
-        [Description("Filter by maximum score")] int? maxScore = null)
+        [Description("Filter by maximum score")] int? maxScore = null,
+        [Description("BED format of the content: 'bed3', 'bed4', 'bed5', 'bed6', 'bed12', or 'auto' (default)")] string format = "auto")
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
-        var records = BedParser.Parse(content).ToList();
+        var records = BedParser.Parse(content, ParseBedFormat(format)).ToList();
         IEnumerable<BedParser.BedRecord> filtered = records;
 
         // Apply chromosome filter
@@ -480,22 +458,7 @@ public class ParsersTools
             filtered = BedParser.FilterByScore(filtered, minScore ?? 0, maxScore);
         }
 
-        var filteredList = filtered.ToList();
-        var results = filteredList.Select(r => new BedRecordResult(
-            r.Chrom,
-            r.ChromStart,
-            r.ChromEnd,
-            r.Length,
-            r.Name,
-            r.Score,
-            r.Strand?.ToString(),
-            r.ThickStart,
-            r.ThickEnd,
-            r.ItemRgb,
-            r.BlockCount,
-            r.BlockSizes?.ToList(),
-            r.BlockStarts?.ToList()
-        )).ToList();
+        var results = filtered.Select(ToBedRecordResult).ToList();
 
         return new BedFilterResult(
             results,
@@ -505,68 +468,68 @@ public class ParsersTools
     }
 
     [McpServerTool(Name = "bed_merge", Title = "BED — Merge Overlapping", ReadOnly = true)]
-    [Description("Merge overlapping BED records into single intervals. Adjacent or overlapping features on the same chromosome are combined.")]
+    [Description("Merge overlapping BED records into single intervals, like bedtools merge. Overlapping and book-ended (adjacent) features on the same chromosome are combined; results are BED3 intervals sorted by chromosome (ordinal) and start.")]
     public static BedMergeResult BedMerge(
-        [Description("BED format content to merge")] string content)
+        [Description("BED format content to merge")] string content,
+        [Description("bedtools -d: merge features whose gap is at most this many bases (0 = overlapping or book-ended; -1 = only features that overlap)")] int maxDistance = 0,
+        [Description("bedtools -s: merge only features on the same strand ('+' or '-'); features without a strand are left out")] bool strandSpecific = false,
+        [Description("BED format of the content: 'bed3', 'bed4', 'bed5', 'bed6', 'bed12', or 'auto' (default)")] string format = "auto")
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
-        var records = BedParser.Parse(content).ToList();
-        var merged = BedParser.MergeOverlapping(records).ToList();
-
-        var results = merged.Select(r => new BedRecordResult(
-            r.Chrom,
-            r.ChromStart,
-            r.ChromEnd,
-            r.Length,
-            r.Name,
-            r.Score,
-            r.Strand?.ToString(),
-            r.ThickStart,
-            r.ThickEnd,
-            r.ItemRgb,
-            r.BlockCount,
-            r.BlockSizes?.ToList(),
-            r.BlockStarts?.ToList()
-        )).ToList();
+        var records = BedParser.Parse(content, ParseBedFormat(format)).ToList();
+        var results = BedParser.MergeOverlapping(records, maxDistance, strandSpecific).Select(ToBedRecordResult).ToList();
 
         return new BedMergeResult(results, results.Count, records.Count);
     }
 
     [McpServerTool(Name = "bed_intersect", Title = "BED — Intersect", ReadOnly = true)]
-    [Description("Find intersecting regions between two BED datasets. Returns overlapping portions of features.")]
+    [Description("Find intersecting regions between two BED datasets, like bedtools intersect: one record per overlapping (A, B) pair with the overlapping part as coordinates and A's name, score and strand.")]
     public static BedIntersectResult BedIntersect(
         [Description("First BED format content (features to intersect)")] string contentA,
-        [Description("Second BED format content (reference features)")] string contentB)
+        [Description("Second BED format content (reference features)")] string contentB,
+        [Description("bedtools -s: report overlaps only between features on the same strand ('+' or '-')")] bool sameStrand = false,
+        [Description("BED format of both contents: 'bed3', 'bed4', 'bed5', 'bed6', 'bed12', or 'auto' (default)")] string format = "auto")
     {
         if (string.IsNullOrEmpty(contentA))
             throw new ArgumentException("Content A cannot be null or empty", nameof(contentA));
         if (string.IsNullOrEmpty(contentB))
             throw new ArgumentException("Content B cannot be null or empty", nameof(contentB));
 
-        var recordsA = BedParser.Parse(contentA).ToList();
-        var recordsB = BedParser.Parse(contentB).ToList();
-        var intersected = BedParser.Intersect(recordsA, recordsB).ToList();
-
-        var results = intersected.Select(r => new BedRecordResult(
-            r.Chrom,
-            r.ChromStart,
-            r.ChromEnd,
-            r.Length,
-            r.Name,
-            r.Score,
-            r.Strand?.ToString(),
-            r.ThickStart,
-            r.ThickEnd,
-            r.ItemRgb,
-            r.BlockCount,
-            r.BlockSizes?.ToList(),
-            r.BlockStarts?.ToList()
-        )).ToList();
+        var bedFormat = ParseBedFormat(format);
+        var recordsA = BedParser.Parse(contentA, bedFormat).ToList();
+        var recordsB = BedParser.Parse(contentB, bedFormat).ToList();
+        var results = BedParser.Intersect(recordsA, recordsB, sameStrand).Select(ToBedRecordResult).ToList();
 
         return new BedIntersectResult(results, results.Count, recordsA.Count, recordsB.Count);
     }
+
+    private static BedParser.BedFormat ParseBedFormat(string format) => format.ToLowerInvariant() switch
+    {
+        "bed3" => BedParser.BedFormat.BED3,
+        "bed4" => BedParser.BedFormat.BED4,
+        "bed5" => BedParser.BedFormat.BED5,
+        "bed6" => BedParser.BedFormat.BED6,
+        "bed12" => BedParser.BedFormat.BED12,
+        "auto" => BedParser.BedFormat.Auto,
+        _ => throw new ArgumentException($"Invalid format: {format}. Use 'bed3', 'bed4', 'bed5', 'bed6', 'bed12', or 'auto'", nameof(format))
+    };
+
+    private static BedRecordResult ToBedRecordResult(BedParser.BedRecord r) => new(
+        r.Chrom,
+        r.ChromStart,
+        r.ChromEnd,
+        r.Length,
+        r.Name,
+        r.Score,
+        r.Strand?.ToString(),
+        r.ThickStart,
+        r.ThickEnd,
+        r.ItemRgb,
+        r.BlockCount,
+        r.BlockSizes?.ToList(),
+        r.BlockStarts?.ToList());
 
     // ========================
     // VCF Tools

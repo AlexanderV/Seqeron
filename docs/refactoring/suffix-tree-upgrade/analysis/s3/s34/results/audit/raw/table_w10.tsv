@@ -1,0 +1,2 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+V45	narrow Link: the check of the PSI values against the text length is dropped	MsNavigators.cs	killed	1	no	APsiEntryOutsideTheRanks_IsInvalidData_EvenWhenTheContainerIsOpenedAsTrusted(banana);APsiEntryOutsideTheRanks_IsInvalidData_EvenWhenTheContainerIsOpenedAsTrusted(mississippi);APsiEntryOutsideTheRanks_IsInvalidData_EvenWhenTheContainerIsOpenedAsTrusted(dna (+1)	62

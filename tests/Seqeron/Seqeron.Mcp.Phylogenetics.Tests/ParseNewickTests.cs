@@ -19,6 +19,9 @@ public class ParseNewickTests
         // Malformed (unbalanced parens / trailing garbage) → FormatException.
         Assert.Throws<FormatException>(() => PhylogeneticsTools.ParseNewick("(A,B"));
         Assert.Throws<FormatException>(() => PhylogeneticsTools.ParseNewick("(A,B);extra"));
+        // ':' without a numeric branch length (B13 F56).
+        Assert.Throws<FormatException>(() => PhylogeneticsTools.ParseNewick("(A:,B);"));
+        Assert.Throws<FormatException>(() => PhylogeneticsTools.ParseNewick("(A:1.2.3,B:e);"));
     }
 
     [Test]
@@ -38,6 +41,11 @@ public class ParseNewickTests
             Assert.That(r.Newick, Does.EndWith(";"));
             Assert.That(r.Newick, Does.Contain("A").And.Contain("B").And.Contain("C").And.Contain("D"));
         });
+
+        // PHYLIP underscore-is-blank convention is opt-in (default keeps underscores, as Biopython).
+        Assert.That(PhylogeneticsTools.ParseNewick("(a_b:1,c:1);").Taxa, Is.EqualTo(new[] { "a_b", "c" }));
+        Assert.That(PhylogeneticsTools.ParseNewick("(a_b:1,c:1);", convertUnderscores: true).Taxa, Is.EqualTo(new[] { "a b", "c" }));
+        Assert.That(PhylogeneticsTools.ToNewick("(a_b:1,c:1);", convertUnderscores: true).Newick, Is.EqualTo("('a b':1,c:1);"));
 
         // Two-taxon tree: 2 leaves, depth 1 (PHYLO-STATS-001 S2).
         var two = PhylogeneticsTools.ParseNewick("(A:1,B:1);");

@@ -461,7 +461,7 @@ public sealed partial class Plan7ProfileHmm
     // Verbatim from p7_AminoFrequencies() (EddyRivasLab/hmmer src/hmmer.c): "average Swiss-Prot
     // residue composition". hmmsearch scores match emissions against THIS background (bg->f), not the
     // profile's COMPO line (which the glocal path uses); so the parity path uses these values.
-    private static readonly double[] HmmerAminoBackground =
+    internal static readonly double[] HmmerAminoBackground =
     {
         0.0787945, 0.0151600, 0.0535222, 0.0668298, 0.0397062, 0.0695071, 0.0229198, 0.0590092,
         0.0594422, 0.0963728, 0.0237718, 0.0414386, 0.0482904, 0.0395639, 0.0540978, 0.0683364,

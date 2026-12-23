@@ -328,7 +328,8 @@ public record MethylationSiteDto(
     string Type,
     string Context,
     double MethylationLevel,
-    int Coverage);
+    int Coverage,
+    bool ReverseStrand = false);
 
 /// <summary>Position-level methylation entry within a profile.</summary>
 public record MethylationByPositionDto(int Position, double Level);

@@ -219,7 +219,7 @@ public class MetagenomicsTools
     /// + open vs closed classification, Tettelin et al. 2005) from a set of genomes.
     /// </summary>
     [McpServerTool(Name = "construct_pangenome", Title = "Pan-genome — Construct", ReadOnly = true)]
-    [Description("Construct a pan-genome (core/accessory/unique partition, genome fluidity, open-vs-closed classification from the permutation-averaged Heaps' law fit, Tettelin 2008 / micropan heaps(): open when alpha < 1, needs >= 3 genomes) from a set of genomes.")]
+    [Description("Construct a pan-genome (core/accessory/unique partition, genome fluidity, open-vs-closed classification from the Heaps' law fit averaged over all genome orderings, Tettelin 2008 / micropan heaps(): open when alpha < 1, needs >= 3 genomes) from a set of genomes.")]
     public static PanGenomeResultDto ConstructPanGenome(
         [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
         [Description("Sequence-identity threshold for ortholog clustering (default 0.9).")] double identityThreshold = 0.9,
@@ -251,11 +251,12 @@ public class MetagenomicsTools
     }
 
     /// <summary>
-    /// Cluster genes from multiple genomes into ortholog groups using a 7-mer
-    /// Jaccard similarity threshold.
+    /// Cluster genes from multiple genomes into ortholog groups with the CD-HIT greedy
+    /// incremental model and CD-HIT's global identity (identities in its band alignment /
+    /// shorter length); delegates to <see cref="PanGenomeAnalyzer.ClusterGenes(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double)"/>.
     /// </summary>
     [McpServerTool(Name = "cluster_genes", Title = "Pan-genome — Cluster Genes", ReadOnly = true)]
-    [Description("Cluster genes from multiple genomes into ortholog groups using 7-mer Jaccard similarity. Returns clusters with member gene/genome ids, average identity, and a representative consensus sequence.")]
+    [Description("Cluster genes from multiple genomes into ortholog groups with the CD-HIT greedy incremental model (longest gene first; a gene joins the first representative whose CD-HIT global identity, identical residues in CD-HIT's band alignment / shorter length, reaches the threshold). Nucleotide or protein alphabet is detected. Returns clusters with member gene/genome ids, average identity, and the representative (longest) sequence.")]
     public static ClusterGenesResult ClusterGenes(
         [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
         [Description("Sequence-identity threshold for cluster membership (default 0.9).")] double identityThreshold = 0.9)
@@ -291,11 +292,11 @@ public class MetagenomicsTools
     /// presence/absence orderings (Tettelin et al. 2008; micropan heaps()).
     /// </summary>
     [McpServerTool(Name = "fit_heaps_law", Title = "Pan-genome — Fit Heaps' Law", ReadOnly = true)]
-    [Description("Fit Heaps' law n(N) = Intercept · N^(-Alpha) to the permuted new-gene-discovery curve (Tettelin 2008; micropan heaps). Pan-genome is open when Alpha < 1.")]
+    [Description("Fit Heaps' law n(N) = Intercept · N^(-Alpha) to the new-gene-discovery curve averaged over genome orderings (Tettelin 2008; micropan heaps). Pan-genome is open when Alpha < 1; Alpha = 1 (not open) when the data do not determine it (2 genomes or no new genes).")]
     public static HeapsLawFitDto FitHeapsLaw(
         [Description("Genomes (id + ordered list of genes).")] IReadOnlyList<GenomeInput> genomes,
         [Description("Sequence-identity threshold for ortholog clustering (default 0.9).")] double identityThreshold = 0.9,
-        [Description("Number of random genome-order permutations to pool over (default 100).")] int permutations = 100)
+        [Description("0 (default): average over all genome orderings (exact, order-independent). > 0: sample that many orderings (micropan n.perm; 1 = the given genome order).")] int permutations = 0)
     {
         var dict = ToGenomesDict(genomes);
         var fit = PanGenomeAnalyzer.FitHeapsLaw(dict, identityThreshold, permutations);

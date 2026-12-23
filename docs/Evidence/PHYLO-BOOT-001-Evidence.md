@@ -90,22 +90,34 @@
 
 **Derivation of expected support for clade {A,B} (and {C,D}):** Every column is either an all-`A`/all-`A` vs all-`G`/all-`G` site. After resampling *any* multiset of these 10 columns with replacement, the pairwise distances are unchanged: d(A,B)=0, d(C,D)=0, d(A,C)=d(A,D)=d(B,C)=d(B,D)=JC(p=1)=+∞ (saturated). Every bootstrap replicate therefore yields the same UPGMA topology grouping {A,B} and {C,D}. Hence support({A,B}) = support({C,D}) = 100/100 = **1.0** for all replicates and all seeds. (Felsenstein 1985: groups that appear in every replicate have P = 1.0.)
 
-### Dataset: All-identical alignment (no non-trivial internal clades on one side / degenerate distances)
+### Dataset: All-identical alignment
 
-**Source:** Edge case derived from the procedure; all distances are 0.
+**Source:** ape 5.7.1 `boot.phylo` on 4 identical sequences, UPGMA (`hclust` "average"), 6000 replicates.
 
 | Parameter | Value |
 |-----------|-------|
-| Taxa | A, B, C |
-| Each sequence | `ACGTACGT` |
-| Expected | Every reported clade has support 1.0 (every replicate produces an identical zero-distance matrix → identical reference and bootstrap topology) |
+| Taxa | A, B, C, D, each `ACGT` |
+| ape, `jumble = TRUE` | {A,B} 0.165, {A,B,C} 0.246 (analytic 1/6, 1/4) |
+| ape, `jumble = FALSE` | 1.0, 1.0 |
 
 ---
 
 ## Assumptions
 
-1. **ASSUMPTION: Rooted-clade scoring rather than unrooted bipartitions.** Felsenstein (1985) and Lemoine et al. (2018) describe bipartitions of unrooted trees, while the repository scores rooted clades (subtree leaf-sets) of UPGMA/NJ trees, matching Biopython's `get_support`, which compares clades by terminal set. For UPGMA (rooted, ultrametric) trees this is the conventional and consistent representation; it is the same entity Biopython scores. Documented as a modeling choice, not an unresolved correctness gap.
-2. **ASSUMPTION: Support reported as a proportion in [0,1] rather than a percentage.** Felsenstein/Lemoine express P as a percentage and Biopython multiplies by 100; the repository returns the raw proportion `count/replicates ∈ [0,1]`. This is a units/labeling choice (multiply by 100 to obtain the published percentage) and does not change which clades are reported or their relative ranking.
+1. **ASSUMPTION: Support reported as a proportion in [0,1] rather than a percentage.** Units only.
+
+(The earlier assumption that NJ trees could be scored by rooted clades was wrong; see the ape section below.)
+
+---
+
+## ape `boot.phylo` (reference implementation, added 2026-12-23)
+
+**URL:** https://raw.githubusercontent.com/cran/ape/master/R/dist.topo.R, `man/boot.phylo.Rd`, `R/nj.R` (ape 5.8-1 source opened; numbers from installed ape 5.7.1).
+
+1. `boot.phylo(..., rooted = is.rooted(phy), jumble = TRUE)`: unrooted (NJ) trees are scored by bipartitions, rooted trees by clades.
+2. `jumble`: "By default, the rows of x are randomized to avoid artificially too large bootstrap values associated with very short branches."
+3. `nj` stops on missing and infinite distances, so a replicate with an undefined or saturated distance aborts the bootstrap.
+4. Cross-check: identical replicate trees counted by `prop.clades` and by `Bootstrap`: 102/102 branches equal. 4-taxon, 200-column alignment (test R1): ape NJ split support 1.0; rooted-clade counting gave 0.793.
 
 ---
 
@@ -116,7 +128,7 @@
 3. **MUST Test:** Determinism — same seed and inputs give identical results across runs (resampling is RNG-driven). — Evidence: bootstrap is randomized (Felsenstein 1985); reproducibility requires a fixed seed.
 4. **MUST Test:** Keys of the returned dictionary equal exactly the non-trivial clades of the reference tree built from the original data. — Evidence: Biopython scores `target_tree.find_clades(terminal=False)`; Lemoine "support of every branch in the reference tree".
 5. **MUST Test:** Increasing/decreasing replicates changes the denominator; a support value is always `k/replicates` for integer k. — Evidence: Biopython `(t+1)*100/size`; proportion definition.
-6. **SHOULD Test:** All-identical sequences → all reported clades have support 1.0. — Rationale: degenerate zero-distance matrices reproduce one topology every replicate.
+6. **SHOULD Test:** All-identical sequences → tie-broken clades get about 1/C(n,k) (jumble), 1.0 without jumble. — Evidence: ape `boot.phylo`.
 7. **SHOULD Test:** Input validation — null sequences, fewer than 2 sequences, replicates < 1 throw `ArgumentException`/`ArgumentNullException`. — Rationale: `BuildTree` requires ≥2 sequences; a bootstrap with <1 replicate is undefined.
 8. **COULD Test:** Resampled alignment length equals the original alignment length (each replicate uses exactly `alignmentLength` columns). — Rationale: Felsenstein/Biopython same-length requirement.
 
@@ -133,3 +145,4 @@
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-12-23**: ape `boot.phylo` cross-check; splits for NJ, jumble, unambiguous ordinal keys.

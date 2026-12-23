@@ -39,7 +39,10 @@ public class MinorAlleleFrequencyTests
             Assert.That(PopulationTools.MinorAlleleFrequency(new[] { 0, 0, 0, 0, 0 }).Maf, Is.EqualTo(0.0));
             Assert.That(PopulationTools.MinorAlleleFrequency(new[] { 2, 2, 2, 2, 2 }).Maf, Is.EqualTo(0.0));
             // Empty → 0.
-            Assert.That(PopulationTools.MinorAlleleFrequency(Array.Empty<int>()).Maf, Is.EqualTo(0.0));
+            Assert.That(PopulationTools.MinorAlleleFrequency(Array.Empty<int>()).Maf, Is.Null);
+            // Negative = missing: alt 1 of 2 called chromosomes.
+            Assert.That(PopulationTools.MinorAlleleFrequency(new[] { -1, 1 }).Maf, Is.EqualTo(0.5));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationTools.MinorAlleleFrequency(new[] { 3 }));
         });
     }
 }

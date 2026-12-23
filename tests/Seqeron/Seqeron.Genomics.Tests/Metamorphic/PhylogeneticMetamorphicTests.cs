@@ -302,7 +302,7 @@ public class PhylogeneticMetamorphicTests
     // Checklist: docs/checklists/02_METAMORPHIC_TESTING.md, row 41.
     //
     // API under test (PhylogeneticAnalyzer.ToNewick / ParseNewick):
-    //   ToNewick emits the tree in Newick format with child branch lengths formatted "F4";
+    //   ToNewick emits the tree in Newick format with child branch lengths in shortest round-trip form;
     //   internal labels containing Newick metacharacters (e.g. auto-generated UPGMA names) are
     //   omitted per the Olsen spec. ParseNewick reads it back, trimming leading/trailing
     //   whitespace and the terminal ';'.
@@ -310,7 +310,7 @@ public class PhylogeneticMetamorphicTests
     // Relations (derived from the grammar, NOT from output):
     //   • COMP (round-trip identity): parsing a serialized tree and re-serializing reproduces
     //          the string exactly (re-serialization is idempotent): leaf names, child order and
-    //          the F4 branch lengths all survive a parse∘serialize cycle, and the reparsed tree
+    //          the branch lengths all survive a parse∘serialize cycle, and the reparsed tree
     //          has the identical topology (RF = 0) and leaf set.
     //   • INV (surrounding whitespace irrelevant): ParseNewick trims leading/trailing
     //          whitespace, so padding the string with spaces/tabs/newlines yields the same tree.
@@ -368,7 +368,7 @@ public class PhylogeneticMetamorphicTests
             var reparsed = PhylogeneticAnalyzer.ParseNewick(newick);
 
             PhylogeneticAnalyzer.ToNewick(reparsed).Should().Be(newick,
-                because: "leaf names, child order and the F4-formatted branch lengths all survive a parse∘serialize cycle, so re-serialization is idempotent");
+                because: "leaf names, child order and the branch lengths all survive a parse∘serialize cycle, so re-serialization is idempotent");
             PhylogeneticAnalyzer.RobinsonFouldsDistance(root, reparsed).Should().Be(0,
                 because: "the round-trip must preserve the tree topology exactly");
             SortedLeafNames(reparsed).Should().Equal(SortedLeafNames(root),
@@ -543,13 +543,13 @@ public class PhylogeneticMetamorphicTests
         const int seed = 123;
         const int replicates = 50;
 
-        var first = PhylogeneticAnalyzer.Bootstrap(BootAlignment(), replicates, seed: seed);
-        var again = PhylogeneticAnalyzer.Bootstrap(BootAlignment(), replicates, seed: seed);
+        var first = PhylogeneticAnalyzer.Bootstrap(BootAlignment(), replicates, PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: seed);
+        var again = PhylogeneticAnalyzer.Bootstrap(BootAlignment(), replicates, PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: seed);
 
         again.Should().BeEquivalentTo(first, because: "the bootstrap is deterministic for a fixed seed");
 
         // Taxa supplied in a different order: the symmetric distance makes the trees — and support — identical.
-        var reordered = PhylogeneticAnalyzer.Bootstrap(BootAlignment("D", "C", "B", "A"), replicates, seed: seed);
+        var reordered = PhylogeneticAnalyzer.Bootstrap(BootAlignment("D", "C", "B", "A"), replicates, PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: seed);
         reordered.Should().BeEquivalentTo(first, because: "support depends on the symmetric distance, not on taxa input order");
 
         first.Should().NotBeEmpty(because: "the reference tree has non-trivial clades to score — a non-vacuous fixture");

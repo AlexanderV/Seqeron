@@ -52,8 +52,8 @@ public class PopulationGeneticsAnalyzer_Diversity_Tests
     }
 
     [Test]
-    [Description("ND-M03: Single sequence returns π = 0 (undefined for n < 2)")]
-    public void CalculateNucleotideDiversity_SingleSequence_ReturnsZero()
+    [Description("ND-M03: Single sequence → π is undefined (NaN)")]
+    public void CalculateNucleotideDiversity_SingleSequence_ReturnsNaN()
     {
         // Arrange
         var sequences = new List<IReadOnlyList<char>>
@@ -65,12 +65,12 @@ public class PopulationGeneticsAnalyzer_Diversity_Tests
         double pi = PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(sequences);
 
         // Assert
-        Assert.That(pi, Is.EqualTo(0));
+        Assert.That(pi, Is.NaN);
     }
 
     [Test]
-    [Description("ND-M05: Empty input returns π = 0")]
-    public void CalculateNucleotideDiversity_EmptyInput_ReturnsZero()
+    [Description("ND-M05: Empty input → π is undefined (NaN)")]
+    public void CalculateNucleotideDiversity_EmptyInput_ReturnsNaN()
     {
         // Arrange
         var sequences = new List<IReadOnlyList<char>>();
@@ -79,7 +79,7 @@ public class PopulationGeneticsAnalyzer_Diversity_Tests
         double pi = PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(sequences);
 
         // Assert
-        Assert.That(pi, Is.EqualTo(0));
+        Assert.That(pi, Is.NaN);
     }
 
     [Test]
@@ -92,8 +92,7 @@ public class PopulationGeneticsAnalyzer_Diversity_Tests
             new() { "ACGT".ToList(), "ACGT".ToList() },
             new() { "AAAA".ToList(), "TTTT".ToList() },
             new() { "ACGT".ToList(), "ACGA".ToList(), "ACTT".ToList() },
-            new() { "A".ToList() },
-            new()
+            new() { "A".ToList(), "A".ToList() }
         };
 
         // Act & Assert
@@ -200,8 +199,8 @@ public class PopulationGeneticsAnalyzer_Diversity_Tests
     }
 
     [Test]
-    [Description("WT-M03: Sample size < 2 returns θ = 0")]
-    public void CalculateWattersonTheta_SampleSizeLessThanTwo_ReturnsZero()
+    [Description("WT-M03: Sample size < 2 → θ is undefined (NaN)")]
+    public void CalculateWattersonTheta_SampleSizeLessThanTwo_ReturnsNaN()
     {
         // Arrange & Act
         double theta1 = PopulationGeneticsAnalyzer.CalculateWattersonTheta(5, 1, 100);
@@ -210,24 +209,20 @@ public class PopulationGeneticsAnalyzer_Diversity_Tests
         // Assert
         Assert.Multiple(() =>
         {
-            Assert.That(theta1, Is.EqualTo(0), "n=1 should return 0");
-            Assert.That(theta0, Is.EqualTo(0), "n=0 should return 0");
+            Assert.That(theta1, Is.NaN, "n=1");
+            Assert.That(theta0, Is.NaN, "n=0");
         });
     }
 
     [Test]
-    [Description("WT-M04: Sequence length ≤ 0 returns θ = 0")]
-    public void CalculateWattersonTheta_InvalidSequenceLength_ReturnsZero()
+    [Description("WT-M04: L = 0 → per-site θ undefined (NaN); negative arguments are invalid")]
+    public void CalculateWattersonTheta_InvalidSequenceLength_NaNOrThrows()
     {
-        // Arrange & Act
-        double thetaZero = PopulationGeneticsAnalyzer.CalculateWattersonTheta(5, 10, 0);
-        double thetaNeg = PopulationGeneticsAnalyzer.CalculateWattersonTheta(5, 10, -1);
-
-        // Assert
         Assert.Multiple(() =>
         {
-            Assert.That(thetaZero, Is.EqualTo(0), "L=0 should return 0");
-            Assert.That(thetaNeg, Is.EqualTo(0), "L<0 should return 0");
+            Assert.That(PopulationGeneticsAnalyzer.CalculateWattersonTheta(5, 10, 0), Is.NaN);
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.CalculateWattersonTheta(5, 10, -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.CalculateWattersonTheta(-1, 10, 5));
         });
     }
 
@@ -357,54 +352,48 @@ public class PopulationGeneticsAnalyzer_Diversity_Tests
     }
 
     [Test]
-    [Description("TD-M04: Zero segregating sites returns D = 0")]
-    public void CalculateTajimasD_NoSegregatingSites_ReturnsZero()
+    [Description("TD-M04: No segregating site → D is 0/0, undefined (pegas tajima.test NaN)")]
+    public void CalculateTajimasD_NoSegregatingSites_ReturnsNaN()
     {
-        // Arrange
-        double kHat = 0;
-        int segregatingSites = 0;
-        int sampleSize = 50;
-
-        // Act
-        double d = PopulationGeneticsAnalyzer.CalculateTajimasD(
-            kHat, segregatingSites, sampleSize);
-
-        // Assert
-        Assert.That(d, Is.EqualTo(0));
+        Assert.That(PopulationGeneticsAnalyzer.CalculateTajimasD(0, 0, 50), Is.NaN);
     }
 
     [Test]
-    [Description("TD-M05: Sample size < 3 returns D = 0 (undefined)")]
-    public void CalculateTajimasD_SampleSizeLessThanThree_ReturnsZero()
+    [Description("TD-M05: n < 4 → e1 = e2 = 0, D undefined (pegas tajima.test NaN)")]
+    public void CalculateTajimasD_SampleSizeLessThanFour_ReturnsNaN()
     {
-        // Arrange & Act
-        double d1 = PopulationGeneticsAnalyzer.CalculateTajimasD(5.0, 10, 1);
-        double d2 = PopulationGeneticsAnalyzer.CalculateTajimasD(5.0, 10, 2);
-
-        // Assert
         Assert.Multiple(() =>
         {
-            Assert.That(d1, Is.EqualTo(0), "n=1 should return 0");
-            Assert.That(d2, Is.EqualTo(0), "n=2 should return 0");
+            foreach (int n in new[] { 0, 1, 2, 3 })
+                Assert.That(PopulationGeneticsAnalyzer.CalculateTajimasD(5.0, 10, n), Is.NaN, $"n={n}");
         });
     }
 
     [Test]
-    [Description("TD-M06: Minimum sample size n=3 produces valid D")]
+    [Description("TD-M06: Smallest sample with a defined D is n = 4 (value from scikit-allel / pegas formula)")]
     public void CalculateTajimasD_MinimumValidSampleSize_CalculatesValue()
     {
-        // Arrange
-        double kHat = 5.0; // average pairwise differences
-        int segregatingSites = 10;
-        int sampleSize = 3;
+        // n=4, S=1, k̂ = 2/3 (a 2:2 split of one site): D = 1.632993161855...
+        double d = PopulationGeneticsAnalyzer.CalculateTajimasD(2.0 / 3.0, 1, 4);
 
-        // Act
-        double d = PopulationGeneticsAnalyzer.CalculateTajimasD(
-            kHat, segregatingSites, sampleSize);
+        Assert.That(d, Is.EqualTo(1.6329931618554525).Within(1e-9));
+    }
 
-        // Assert - should produce a valid (possibly non-zero) result
-        Assert.That(double.IsNaN(d), Is.False);
-        Assert.That(double.IsInfinity(d), Is.False);
+    [TestCase(20000.0, 100000, 50, -0.382004750791059, 0.7024578407747617, 0.7443975284127804)]
+    [TestCase(30.0, 100, 20000, 5.306948062491206, 1.1147592418223726e-07, 2.047453610520833e-05)]
+    [TestCase(30.0, 100, 50000, 5.835550941415079, 5.361311277262835e-09, 5.205407208830337e-06)]
+    [Description("Large S and n (n² and 9n(n−1) overflow Int32) against scipy norm/beta")]
+    public void TestTajimasD_LargeSamples_MatchScipy(
+        double kHat, int s, int n, double d, double pNormal, double pBeta)
+    {
+        var test = PopulationGeneticsAnalyzer.TestTajimasD(kHat, s, n);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(test.D, Is.EqualTo(d).Within(1e-9));
+            Assert.That(test.PValueNormal, Is.EqualTo(pNormal).Within(1e-7).Percent);
+            Assert.That(test.PValueBeta, Is.EqualTo(pBeta).Within(1e-7).Percent);
+        });
     }
 
     [Test]
@@ -493,23 +482,25 @@ public class PopulationGeneticsAnalyzer_Diversity_Tests
         // Pairwise diffs: (1,2)=1, (1,3)=1, (2,3)=2, total=4, C(3,2)=3
         // k̂ = 4/3, π = 4/(3×8) = 1/6
         // a₁(3) = 1 + 1/2 = 3/2, θ_W = 2/(1.5×8) = 1/6
-        // k̂ = S/a₁ = 4/3 = 4/3 → D = 0
-        // H_exp = (4/9 + 4/9)/8 = 1/9, H_obs = 3/2 × 1/9 = 1/6
+        // n = 3 → Tajima's D undefined
+        // H_exp = (4/9 + 4/9)/8 = 1/9, unbiased = 3/2 × 1/9 = 1/6 = π
         Assert.Multiple(() =>
         {
             Assert.That(stats.SampleSize, Is.EqualTo(3));
             Assert.That(stats.SegregratingSites, Is.EqualTo(2), "S = 2 (positions 5, 7)");
             Assert.That(stats.NucleotideDiversity, Is.EqualTo(1.0 / 6.0).Within(0.0001), "π = 4/(3×8) = 1/6");
             Assert.That(stats.WattersonTheta, Is.EqualTo(1.0 / 6.0).Within(0.0001), "θ_W = 2/(1.5×8) = 1/6");
-            Assert.That(stats.TajimasD, Is.EqualTo(0).Within(0.001), "k̂ = S/a₁ → D = 0");
-            Assert.That(stats.HeterozygosityObserved, Is.EqualTo(1.0 / 6.0).Within(0.0001), "H_obs = n/(n-1) × H_exp = 1/6");
+            Assert.That(stats.TajimasD, Is.NaN, "n = 3");
+            Assert.That(stats.HeterozygosityObserved, Is.NaN, "not observable from haplotypes");
+            Assert.That(stats.HeterozygosityExpectedUnbiased, Is.EqualTo(1.0 / 6.0).Within(0.0001), "n/(n-1) × H_exp");
+            Assert.That(stats.AnalyzedSites, Is.EqualTo(8));
             Assert.That(stats.HeterozygosityExpected, Is.EqualTo(1.0 / 9.0).Within(0.0001), "H_exp = (8/9)/8 = 1/9");
         });
     }
 
     [Test]
-    [Description("DS-M02: Single sequence returns all zeros")]
-    public void CalculateDiversityStatistics_SingleSequence_ReturnsZeros()
+    [Description("DS-M02: Single sequence → statistics undefined (NaN)")]
+    public void CalculateDiversityStatistics_SingleSequence_ReturnsNaN()
     {
         // Arrange
         var sequences = new List<IReadOnlyList<char>>
@@ -523,17 +514,17 @@ public class PopulationGeneticsAnalyzer_Diversity_Tests
         // Assert
         Assert.Multiple(() =>
         {
-            Assert.That(stats.NucleotideDiversity, Is.EqualTo(0));
-            Assert.That(stats.WattersonTheta, Is.EqualTo(0));
-            Assert.That(stats.TajimasD, Is.EqualTo(0));
+            Assert.That(stats.NucleotideDiversity, Is.NaN);
+            Assert.That(stats.WattersonTheta, Is.NaN);
+            Assert.That(stats.TajimasD, Is.NaN);
             Assert.That(stats.SegregratingSites, Is.EqualTo(0));
             Assert.That(stats.SampleSize, Is.EqualTo(1));
         });
     }
 
     [Test]
-    [Description("DS-M03: Empty input returns all zeros")]
-    public void CalculateDiversityStatistics_EmptyInput_ReturnsZeros()
+    [Description("DS-M03: Empty input → statistics undefined (NaN)")]
+    public void CalculateDiversityStatistics_EmptyInput_ReturnsNaN()
     {
         // Arrange
         var sequences = new List<IReadOnlyList<char>>();
@@ -544,9 +535,9 @@ public class PopulationGeneticsAnalyzer_Diversity_Tests
         // Assert
         Assert.Multiple(() =>
         {
-            Assert.That(stats.NucleotideDiversity, Is.EqualTo(0));
-            Assert.That(stats.WattersonTheta, Is.EqualTo(0));
-            Assert.That(stats.TajimasD, Is.EqualTo(0));
+            Assert.That(stats.NucleotideDiversity, Is.NaN);
+            Assert.That(stats.WattersonTheta, Is.NaN);
+            Assert.That(stats.TajimasD, Is.NaN);
             Assert.That(stats.SegregratingSites, Is.EqualTo(0));
             Assert.That(stats.SampleSize, Is.EqualTo(0));
         });
@@ -611,7 +602,7 @@ public class PopulationGeneticsAnalyzer_Diversity_Tests
         // Assert
         Assert.Multiple(() =>
         {
-            Assert.That(stats.HeterozygosityObserved, Is.InRange(0, 1));
+            Assert.That(stats.HeterozygosityExpectedUnbiased, Is.InRange(0, 1));
             Assert.That(stats.HeterozygosityExpected, Is.InRange(0, 1));
         });
     }
@@ -637,6 +628,102 @@ public class PopulationGeneticsAnalyzer_Diversity_Tests
             Assert.That(stats.SegregratingSites, Is.EqualTo(0));
             Assert.That(stats.NucleotideDiversity, Is.EqualTo(0));
             Assert.That(stats.WattersonTheta, Is.EqualTo(0));
+        });
+    }
+
+    // Alignment with gap, N and R columns plus lower case. Expected values: pegas 1.4 / ape 5.7.1
+    // (nuc.div complete deletion; theta.s and tajima.test on the complete columns).
+    private static readonly string[] MissingDataAlignment =
+    {
+        "ACGTACGTAC-TACGTNCGA",
+        "ACGTATGTACGTACGTACGA",
+        "ACGAACGTACGTARGTACGT",
+        "acgtacgtacgtacgtacct",
+        "ACGTACGAACGTACG-ACGT",
+        "ACCTACGTACGTACGTACGT"
+    };
+
+    [Test]
+    [Description("Gaps, N, ambiguity codes and case: complete deletion, as pegas/ape")]
+    public void CalculateDiversityStatistics_MissingData_MatchesPegas()
+    {
+        var sequences = MissingDataAlignment.Select(x => (IReadOnlyList<char>)x.ToCharArray()).ToList();
+
+        var stats = PopulationGeneticsAnalyzer.CalculateDiversityStatistics(sequences);
+        var test = PopulationGeneticsAnalyzer.TestTajimasD(
+            stats.NucleotideDiversity * stats.AnalyzedSites, stats.SegregratingSites, stats.SampleSize);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stats.AnalyzedSites, Is.EqualTo(16));
+            Assert.That(stats.SegregratingSites, Is.EqualTo(6));
+            Assert.That(stats.NucleotideDiversity, Is.EqualTo(0.1375).Within(1e-12));
+            Assert.That(stats.WattersonTheta, Is.EqualTo(0.1642335766423358).Within(1e-12));
+            Assert.That(stats.TajimasD, Is.EqualTo(-0.9316883434551638).Within(1e-9));
+            Assert.That(stats.HeterozygosityExpected, Is.EqualTo(0.1145833333333333).Within(1e-12));
+            Assert.That(PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(sequences),
+                Is.EqualTo(0.1375).Within(1e-12));
+            Assert.That(test.PValueNormal, Is.EqualTo(0.3514976122769298).Within(1e-9));
+            Assert.That(test.PValueBeta, Is.EqualTo(0.4538913370918238).Within(1e-9));
+        });
+    }
+
+    [Test]
+    [Description("Case and U/T do not create polymorphism")]
+    public void CalculateNucleotideDiversity_CaseAndUracil_AreSameState()
+    {
+        var sequences = new List<IReadOnlyList<char>> { "acgu".ToList(), "ACGT".ToList() };
+
+        Assert.That(PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(sequences), Is.EqualTo(0));
+    }
+
+    [Test]
+    [Description("No complete column → every per-site statistic is undefined")]
+    public void CalculateDiversityStatistics_NoCompleteColumn_ReturnsNaN()
+    {
+        var sequences = new List<IReadOnlyList<char>> { "A-".ToList(), "-A".ToList() };
+
+        var stats = PopulationGeneticsAnalyzer.CalculateDiversityStatistics(sequences);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stats.AnalyzedSites, Is.EqualTo(0));
+            Assert.That(stats.NucleotideDiversity, Is.NaN);
+            Assert.That(stats.WattersonTheta, Is.NaN);
+            Assert.That(stats.TajimasD, Is.NaN);
+        });
+    }
+
+    [Test]
+    [Description("Unequal lengths are not an alignment")]
+    public void CalculateDiversityStatistics_UnequalLengths_Throws()
+    {
+        var longer = new List<IReadOnlyList<char>> { "ACGT".ToList(), "ACGTAAAA".ToList() };
+        var shorter = new List<IReadOnlyList<char>> { "ACGT".ToList(), "AC".ToList() };
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => PopulationGeneticsAnalyzer.CalculateDiversityStatistics(longer));
+            Assert.Throws<ArgumentException>(() => PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(shorter));
+        });
+    }
+
+    [Test]
+    [Description("Observed heterozygosity from genotypes: scikit-allel heterozygosity_observed = 2/5")]
+    public void CalculateObservedHeterozygosity_Genotypes_MatchesScikitAllel()
+    {
+        var calls = new IReadOnlyList<int>[]
+        {
+            new[] { 0, 0 }, new[] { 0, 1 }, new[] { 1, 1 }, new[] { 1, 2 }, new[] { 0, 0 },
+            new[] { -1, -1 }, new[] { 0, -1 }
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PopulationGeneticsAnalyzer.CalculateObservedHeterozygosity(calls),
+                Is.EqualTo(0.4).Within(1e-12));
+            Assert.That(PopulationGeneticsAnalyzer.CalculateObservedHeterozygosity(
+                Array.Empty<IReadOnlyList<int>>()), Is.NaN);
         });
     }
 

@@ -14,10 +14,11 @@ Predict the protein-level effect of a variant in a coding sequence.
 
 ## Description
 
-Predicts a SNP's protein-level consequence within a coding sequence. The reference and mutant codons
+Predicts a variant's protein-level consequence within a coding sequence. The reference and mutant codons
 at `variantPosition` are translated (standard genetic code): equal amino acids → `Synonymous`; a new
 stop → `Nonsense`; loss of a stop → `StopLoss`; any other change → `Missense`. Insertions/deletions
-return `Frameshift`, and out-of-range positions or other cases return `Unknown`.
+return `Frameshift` when the net length change is not a multiple of 3, else `InframeInsertion` /
+`InframeDeletion`;  out-of-range positions or other cases return `Unknown`.
 
 ## Core Documentation Reference
 
@@ -35,7 +36,7 @@ return `Frameshift`, and out-of-range positions or other cases return `Unknown`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `effect` | string | `Synonymous` / `Missense` / `Nonsense` / `StopLoss` / `Frameshift` / `Unknown` |
+| `effect` | string | `Synonymous` / `Missense` / `Nonsense` / `StopLoss` / `Frameshift` / `InframeInsertion` / `InframeDeletion` / `Unknown` |
 
 ## Errors
 

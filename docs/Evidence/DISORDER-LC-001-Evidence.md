@@ -72,7 +72,7 @@
 |------------------------------|-------------------|----------|------------------------------|
 | 12 × one residue (e.g. `QQQQQQQQQQQQ`) | 1 | 0.000000 | ≤ K1 → triggers |
 | 6 + 6 two residues (e.g. `AAAAAALLLLLL`) | 2 | 1.000000 | ≤ K1 → triggers |
-| 3 + 3 + 3 + 3 four residues (`AAABBBCCCDDD`) | 4 | 2.000000 | ≤ K1 → triggers; > 0.5 (strict K1) → no trigger |
+| 3 + 3 + 3 + 3 four residues (`AAACCCDDDEEE`) | 4 | 2.000000 | ≤ K1 → triggers; > 0.5 (strict K1) → no trigger |
 | 12 distinct (`ACDEFGHIKLMN`) | 12 | 3.584963 | > K2 → no trigger, no extension |
 
 ### Dataset: Maximum amino-acid complexity
@@ -85,10 +85,20 @@
 
 ---
 
+## 2026-12-23 review: original `seg` program as numeric oracle
+
+**Source opened:** `ncbi-seg_0.0.20000620.orig.tar.gz` (`seg.c`, `genwin.c`, `lnfac.h`) and the Debian patches from http://archive.ubuntu.com/ubuntu/pool/universe/n/ncbi-seg/; `blast_seg.c` from raw.githubusercontent.com/ncbi/ncbi-cxx-toolkit-public. The package binary `/usr/bin/ncbi-seg` was run as the oracle.
+
+- The method is more than trigger + extension: each raw segment is trimmed to the sub-segment of minimal compositional probability (`trim`, `getprob`, `maxtrim` = 100), the left remainder is re-segmented, and only overlapping segments are merged (`mergesegs`).
+- `blast_seg.c` differs from `seg.c` in the driver only: maxtrim 50, at most 2 non-standard residues per window, no merging.
+- The former trigger/extension implementation disagreed with `seg -l` on 1622 of 2000 random sequences (p53: 66-99 instead of 63-89; two runs around a diverse spacer: 1-35, 68-100 instead of 1-20, 81-100).
+- Current implementation: 0 mismatches on 8000 random sequences (19,518 segments) and one 82,857-residue sequence. Corpus locked in `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Disorder/ncbi_seg_oracle.tsv` (300 cases).
+
+The M6-type boundaries (0,34)/(67,99) recorded on 2026-06-14 and the assumption "greedy single-residue extension equals window-contig growth" were wrong and are withdrawn. `B` is an ambiguity code that SEG does not count, so the worked example `AAABBBCCCDDD` is replaced by `AAACCCDDDEEE` (H = 2.0).
+
 ## Assumptions
 
 1. **ASSUMPTION: Region-type label string (`"X-rich"`, `"X/Y-rich"`)** — The SEG specification defines *where* low-complexity segments are, not a textual composition label. The repository adds a convenience classification: the single most frequent residue when its fraction > 0.5 (`"X-rich"`), else the top two residues (`"X/Y-rich"`). This labelling is a presentation extension, not part of Wootton & Federhen; only the dominant-residue threshold (> 50 %) affects which label is produced and it does not change segment boundaries. Documented as a deviation, not source-derived.
-2. **ASSUMPTION: Greedy single-residue extension** — The reference SEG extends by merging length-W extension windows with complexity ≤ K2. The repository implements the equivalent contig-growth by extending one residue at a time while the *whole growing segment's* entropy stays ≤ K2. For the homopolymer/dipeptide test cases used here the boundaries are determined by the trigger spans and are identical; documented as an implementation variant.
 
 ---
 
@@ -96,7 +106,7 @@
 
 1. **MUST Test:** Homopolymer of length ≥ W (e.g. 26×Q) → exactly one segment spanning [0, n−1]; window entropy 0 ≤ K1. — Evidence: NCBI/GCG defaults + s_Entropy (H=0 for single residue).
 2. **MUST Test:** Sequence whose every W-window has W distinct residues (entropy log₂12 ≈ 3.585 > K2) → no segments. — Evidence: GCG max-complexity statement; hand-derived H.
-3. **MUST Test:** Four-types-×-3 window `AAABBBCCCDDD` (H = 2.0): triggers at default K1=2.2 (one segment) but NOT at a strict K1=0.5. — Evidence: hand-derived H = 2.0 vs the two cutoffs.
+3. **MUST Test:** Four-types-×-3 window `AAACCCDDDEEE` (H = 2.0): triggers at default K1=2.2 (one segment) but NOT at a strict K1=0.5. — Evidence: hand-derived H = 2.0 vs the two cutoffs.
 4. **MUST Test:** Two-residue block `12×A + 12×L` (each window H ≤ 1.0 ≤ K1) → single merged segment over [0,23]. — Evidence: hand-derived H = 1.0.
 5. **MUST Test:** Two homopolymer runs separated by a high-complexity spacer → two distinct segments, neither overlapping the spacer. — Evidence: trigger/extension semantics (stage 1+2) + entropy of spacer windows > K2.
 6. **SHOULD Test:** `minLength` filter removes a segment shorter than the threshold. — Rationale: documented minimum-length post-filter behavior.
@@ -117,3 +127,4 @@
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+- **2026-12-23**: Original `seg` oracle; approximation replaced by the full algorithm.

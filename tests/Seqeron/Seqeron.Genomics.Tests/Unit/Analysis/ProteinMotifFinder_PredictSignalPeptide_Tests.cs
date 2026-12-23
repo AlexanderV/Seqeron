@@ -113,8 +113,8 @@ public class ProteinMotifFinder_PredictSignalPeptide_Tests
     #region MUST: log-odds formula and preconditions
 
     // M10 — Score equals the hand-summed log-odds for a controlled 15-residue window.
-    // The single candidate site that produces a full window for a 15-residue input is index 13
-    // (positions -13..-1 map to indices 0..12, +1 to index 13, +2 out of range and skipped).
+    // A 15-residue input has two sites with 13 upstream residues: mature start 14 (full window) and 15 (no +2).
+    // EMBOSS sigcleave on this sequence: 3.243 at 2->14 (mature start 15) and 3.146 at 1->13.
     [Test]
     public void PredictSignalPeptide_LogOddsFormula_MatchesHandComputation()
     {
@@ -123,7 +123,7 @@ public class ProteinMotifFinder_PredictSignalPeptide_Tests
         const string seq = "AAAAAAAAAAAAGAN";
         var sp = PredictSignalPeptide(seq);
 
-        Assert.That(sp, Is.Not.Null, "15-residue sequence must yield exactly one full-window site");
+        Assert.That(sp, Is.Not.Null, "15-residue sequence must yield a best site");
 
         // Externally re-derived value (independent Python re-implementation using the verbatim
         // EMBOSS 6.6.0 data/Esig.euk matrix and natural-log transform): the best window of
@@ -168,7 +168,7 @@ public class ProteinMotifFinder_PredictSignalPeptide_Tests
     {
         var sp = PredictSignalPeptide("AAAAAAAAAAAAGAN");
 
-        Assert.That(sp, Is.Not.Null, "A 15-residue sequence has exactly one full window and must yield a result");
+        Assert.That(sp, Is.Not.Null, "A 15-residue sequence must yield a result");
         Assert.That(sp!.Value.CleavagePosition, Is.InRange(1, 15),
             "INV-02: cleavage position must be within [1, length]");
     }
@@ -241,6 +241,158 @@ public class ProteinMotifFinder_PredictSignalPeptide_Tests
         Assert.DoesNotThrow(() => sp = PredictSignalPeptide(seq),
             "Non-standard residue X must be tolerated (skipped), not throw");
         Assert.That(sp, Is.Not.Null, "A 15-residue sequence still yields a windowed result");
+    }
+
+    #endregion
+
+    #region Scan options, hit list and N-terminal windows (reference: EMBOSS 6.6.0 sigcleave binary)
+
+    // UniProt P0A910 (OMPA_ECOLI), residues 1..60; signal peptide 1..21 (experimental).
+    private const string OmpA = "MKKTAIAIAVALAGFATVAQAAPKDNTWYTGAKLGWSQYHDTGFINNNGPTHENQLGAGA";
+
+    // UniProt Q9H1E1 (RNAS7_HUMAN); signal peptide 1..28 (experimental).
+    private const string Rnas7 =
+        "MAPARAGFCPLLLLLLLGLWVAEIPVSAKPKGMTSSQWFKIQHMQPSPQACNSAMKNINKHTKRCKDLNTFLHEPFSSVAATCQTPKIACKNGDKNCHQSHGAVSL" +
+        "TMCKLTSGKHPNCRYKEKRQNKSYVVACKPPQKKDSQQFHLVPVHLDRVL";
+
+    // UniProt C0HMD7 (human, cytosolic, no signal peptide).
+    private const string CytosolicC0Hmd7 =
+        "MVNRHLASQGLAVKTESSVWAHSMRDCWTSVFGAGKNGELLWISIPVACHCEQCPVLLLPAALADVLSTSSRKFSNASSALLSPRADMVSAVIPGAPLMMLKKKEL" +
+        "KDETKNKTACKHLCSCCPQSPLPGYCQLPGPTFPKDQPGHSEGQR";
+
+    // M11 — the published sigcleave report for ACH2_DROME: nine hits above 3.5, best first.
+    [Test]
+    public void FindSignalPeptideCleavageSites_Ach2Drome_EqualsPublishedSigcleaveReport()
+    {
+        var hits = FindSignalPeptideCleavageSites(Ach2Drome);
+
+        // Mature start = last residue of the reported span + 1 ("residues 29->41" → 42).
+        Assert.That(hits.Select(h => (h.CleavagePosition, Math.Round(h.Score, 3))), Is.EqualTo(new[]
+        {
+            (42, 13.739), (39, 12.135), (41, 10.465), (541, 7.360), (343, 6.981),
+            (37, 5.057), (44, 4.026), (540, 3.751), (321, 3.632),
+        }));
+        Assert.Multiple(() =>
+        {
+            Assert.That(hits[3].WindowSequence, Is.EqualTo("FLWLFMIASLVGTFV"));
+            Assert.That(hits[3].SignalSequence, Is.EqualTo(Ach2Drome[..540]));
+            Assert.That(hits.All(h => h.IsLikelySignalPeptide), Is.True);
+            Assert.That(hits[0], Is.EqualTo(PredictSignalPeptide(Ach2Drome)));
+        });
+    }
+
+    // M12 — von Heijne (1986) scores the first 40 positions only: ACH2 site 39, not 42.
+    [Test]
+    public void PredictSignalPeptide_VonHeijne1986_SearchesFirst40Positions()
+    {
+        var sp = PredictSignalPeptide(Ach2Drome, SignalPeptideScanOptions.VonHeijne1986);
+
+        Assert.That(sp, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(sp!.Value.CleavagePosition, Is.EqualTo(39));
+            Assert.That(sp.Value.Score, Is.EqualTo(Ach2RunnerUpScore).Within(1e-9));
+            Assert.That(sp.Value.IsLikelySignalPeptide, Is.True);
+        });
+    }
+
+    // M13 — a cytosolic protein: the whole-chain scan accepts an internal site, the 1986 procedure rejects the protein.
+    [Test]
+    public void PredictSignalPeptide_CytosolicProtein_RejectedByVonHeijne1986Only()
+    {
+        var wholeChain = PredictSignalPeptide(CytosolicC0Hmd7)!.Value;
+        var original = PredictSignalPeptide(CytosolicC0Hmd7, SignalPeptideScanOptions.VonHeijne1986)!.Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(wholeChain.CleavagePosition, Is.EqualTo(69));
+            Assert.That(wholeChain.Score, Is.EqualTo(6.0805564080342105).Within(1e-9));
+            Assert.That(wholeChain.IsLikelySignalPeptide, Is.True);
+            Assert.That(original.CleavagePosition, Is.EqualTo(30));
+            Assert.That(original.Score, Is.EqualTo(-0.6854698974822833).Within(1e-9));
+            Assert.That(original.IsLikelySignalPeptide, Is.False);
+        });
+    }
+
+    // M14 — zero count at −1 (V): 1/161 (1986) keeps site 23 best, 1e-10 (1987, sigcleave) moves it to the true site 29.
+    [Test]
+    public void PredictSignalPeptide_ZeroCountRule_ChangesBestSite()
+    {
+        var rule1987 = PredictSignalPeptide(Rnas7, new SignalPeptideScanOptions(SearchLength: 40))!.Value;
+        var rule1986 = PredictSignalPeptide(Rnas7, SignalPeptideScanOptions.VonHeijne1986)!.Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rule1987.CleavagePosition, Is.EqualTo(29));
+            Assert.That(rule1987.Score, Is.EqualTo(6.0788413665411).Within(1e-9));
+            Assert.That(rule1986.CleavagePosition, Is.EqualTo(23));
+            Assert.That(rule1986.Score, Is.EqualTo(6.349596225633819).Within(1e-9));
+        });
+    }
+
+    // M15 — prokaryotic matrix value (sigcleave -prokaryote: 17.007 at residues 9->21).
+    [Test]
+    public void PredictSignalPeptide_OmpA_ProkaryoticScoreMatchesSigcleave()
+    {
+        var sp = PredictSignalPeptide(OmpA, new SignalPeptideScanOptions(
+            Prokaryote: true, MinWeight: ProkaryoticMinWeight, SearchLength: VonHeijneSearchLength))!.Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sp.CleavagePosition, Is.EqualTo(22), "experimental signal peptide 1..21");
+            Assert.That(sp.Score, Is.EqualTo(17.006909194440748).Within(1e-9));
+            Assert.That(sp.SignalSequence, Is.EqualTo("MKKTAIAIAVALAGFATVAQA"));
+            Assert.That(sp.IsLikelySignalPeptide, Is.True);
+        });
+    }
+
+    // M16 — single cells of the +2 column, isolated by replacing the last residue by X (contributes 0).
+    // Counts and Expect values from data/Esig.euk and data/Esig.pro.
+    [TestCase(false, 'N', 7.0, 7.1)]
+    [TestCase(false, 'P', 22.0, 7.4)]
+    [TestCase(true, 'E', 8.0, 2.2)]
+    [TestCase(true, 'Y', 1.0, 1.3)] // zero count → 1
+    public void PredictSignalPeptide_PlusTwoColumn_IsLogCountOverExpect(bool prokaryote, char plusTwo, double count, double expect)
+    {
+        var options = new SignalPeptideScanOptions(prokaryote, SearchLength: 14);
+        double with = PredictSignalPeptide("AAAAAAAAAAAAAA" + plusTwo, options)!.Value.Score;
+        double without = PredictSignalPeptide("AAAAAAAAAAAAAAX", options)!.Value.Score;
+
+        Assert.That(with - without, Is.EqualTo(Math.Log(count / expect)).Within(1e-12));
+    }
+
+    // M17 — a site needs 13 upstream residues. A window cut at the N-terminus would skip the −3/−1 penalties:
+    // AQP… used to be accepted as a one-residue signal peptide (score 4.0).
+    [TestCase("AQPDEKRDEKRDEKRDEKRDEKRDEKRDEKR")]
+    [TestCase("LLLAADEKRDEKRDEKRDEKRDEKRDEKRDEKR")]
+    public void PredictSignalPeptide_WindowCutAtNTerminus_IsNotASite(string protein)
+    {
+        var sp = PredictSignalPeptide(protein)!.Value;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sp.CleavagePosition, Is.GreaterThanOrEqualTo(14));
+            Assert.That(sp.WindowSequence, Has.Length.GreaterThanOrEqualTo(14));
+            Assert.That(sp.IsLikelySignalPeptide, Is.False);
+            Assert.That(FindSignalPeptideCleavageSites(protein), Is.Empty);
+        });
+    }
+
+    // M18 — search range limits.
+    [Test]
+    public void PredictSignalPeptide_SearchLength_Limits()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(PredictSignalPeptide(Ach2Drome, new SignalPeptideScanOptions(SearchLength: 13)), Is.Null);
+            Assert.That(PredictSignalPeptide(Ach2Drome, new SignalPeptideScanOptions(SearchLength: 14))!.Value.CleavagePosition, Is.EqualTo(14));
+            Assert.That(PredictSignalPeptide(Ach2Drome, new SignalPeptideScanOptions(SearchLength: 42))!.Value.CleavagePosition, Is.EqualTo(42));
+            Assert.That(PredictSignalPeptide(Ach2Drome, new SignalPeptideScanOptions(SearchLength: 41))!.Value.CleavagePosition, Is.EqualTo(39));
+            Assert.That(() => PredictSignalPeptide(Ach2Drome, new SignalPeptideScanOptions(SearchLength: 0)), NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => PredictSignalPeptide(Ach2Drome, null!), NUnit.Framework.Throws.ArgumentNullException);
+            Assert.That(FindSignalPeptideCleavageSites(null!), Is.Empty);
+            Assert.That(FindSignalPeptideCleavageSites("MKTLLLTLVVVTLV"), Is.Empty);
+        });
     }
 
     #endregion

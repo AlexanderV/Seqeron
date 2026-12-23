@@ -82,7 +82,7 @@
 | M3 | Single SNP via `CallVariants` | `CallVariants("ATGC","ATTC")` | 1 SNP, Position=2, REF="G", ALT="T" | Source 2; INV-04 |
 | M4 | Insertion column | `CallVariantsFromAlignment("AT-GC","ATTGC")` | 1 Insertion, Position=2, REF="-", ALT="T", QueryPosition=2 | Source 2 (microsat ins T); INV-04 |
 | M5 | Deletion column | `CallVariantsFromAlignment("ATTGC","AT-GC")` | 1 Deletion, Position=2, REF="T", ALT="-" | Source 2 (microsat del); INV-04 |
-| M6 | Two-base deletion (microsatellite) | `CallVariantsFromAlignment("GTCAA","G--AA")` | 2 Deletions of T then C at consecutive ref positions 1,2 | Source 2 §1.1 (deletion of 2 bases TC); INV-04 |
+| M6 | Two-base deletion (microsatellite) | `CallVariantsFromAlignment("GTCAA","G--AA")` | 1 Deletion `TC` at ref position 1 | Source 2 §1.1 (one allele: deletion of 2 bases TC); INV-04 |
 | M7 | Transition A→G | `ClassifyMutation(SNP A→G)` | Transition | Source 5; INV-05 |
 | M8 | Transition C→T | `ClassifyMutation(SNP C→T)` | Transition | Source 5; INV-05 |
 | M9 | Transition G→A and T→C | both | Transition | Source 5; INV-05 |
@@ -95,7 +95,7 @@
 
 | M16 | Case-only difference is not a variant (B21 2026-09) | `CallVariantsFromAlignment("acgtACGT","ACGTacgt")` | empty | Source 2 (REF/ALT case insensitive); bcftools norm rejects G/g as duplicate alleles |
 | M17 | Lowercase substitution still a SNP (B21 2026-09) | `CallVariantsFromAlignment("acgt","AGGT")` | 1 SNP, Position 1, REF "c", ALT "G" | Source 2 |
-| M18 | Indels in repeats are left-aligned (B21 2026-09) | `CallVariants` on ACGTTTTACG→ACGTTTACG / CAGAGAGT→CAGAGT / GCACAT→GCACACAT / ATTG→ATTTG | Deletion@3 (T); Deletions@1,2 (A,G); Insertions@1,1 (C,A); Insertion@1 (T) | Source 4; values = `bcftools norm -f` output (pysam 0.24.1) for right-shifted input records |
+| M18 | Indels in repeats are left-aligned (B21 2026-09) | `CallVariants` on ACGTTTTACG→ACGTTTACG / CAGAGAGT→CAGAGT / GCACAT→GCACACAT / ATTG→ATTTG | Deletion T@3; Deletion AG@1; Insertion CA@1; Insertion T@1 | Source 4; values = `bcftools norm -f` output (pysam) for right-shifted input records; one event per indel (VARIANT-INDEL-001) |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 

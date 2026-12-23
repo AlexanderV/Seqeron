@@ -6,7 +6,7 @@
 | Test Unit ID | POP-FREQ-001 |
 | Related Projects | N/A |
 | Implementation Status | N/A |
-| Last Reviewed | 2026-04-30 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -56,10 +56,12 @@ The original document also recorded the common population-genetics convention th
 | `[CalculateAlleleFrequencies] homozygousMajor` | `int` | required | Count of major-major genotypes | Must be non-negative; negative input throws `ArgumentOutOfRangeException`.[5][6][7] |
 | `[CalculateAlleleFrequencies] heterozygous` | `int` | required | Count of heterozygous genotypes | Must be non-negative; negative input throws `ArgumentOutOfRangeException`.[5][6][7] |
 | `[CalculateAlleleFrequencies] homozygousMinor` | `int` | required | Count of minor-minor genotypes | Must be non-negative; negative input throws `ArgumentOutOfRangeException`.[5][6][7] |
-| `[CalculateMAF] genotypes` | `IEnumerable<int>` | required | Diploid genotype codes | The documented convention is `0 = hom ref`, `1 = het`, `2 = hom alt`.[5][6][7] |
-| `[FilterByMAF] variants` | `IEnumerable<Variant>` | required | Variants to test against the MAF interval | Each `Variant` must already carry an `AlleleFrequency` value used by the filter.[6][7] |
-| `[FilterByMAF] minMAF` | `double` | `0.01` | Lower inclusive MAF threshold | Compared with `>=` in the current implementation.[7] |
-| `[FilterByMAF] maxMAF` | `double` | `0.5` | Upper inclusive MAF threshold | Compared with `<=` in the current implementation.[7] |
+| `[CalculateMAF] genotypes` | `IEnumerable<int>` | required | Diploid genotype codes | `0 = hom ref`, `1 = het`, `2 = hom alt`; negative = missing (excluded);[8][10] `> 2` throws `ArgumentOutOfRangeException`.
+| `[CalculateAlleleFrequencies(calls)] / [CalculateMultiallelicMAF] genotypeCalls` | `IEnumerable<IReadOnlyList<int>>` | required | Per-individual allele indices (VCF `GT`), any ploidy | Negative index = missing allele, excluded.[8] |
+| `[CalculateMultiallelicMAF] definition` | `MinorAlleleDefinition` | `SecondMostCommon` | `SecondMostCommon`[3] or `NonMajor`[11] | Identical at biallelic loci. | |
+| `[FilterByMAF] variants` | `IEnumerable<Variant>` | required | Variants to test against the MAF interval | Each `AlleleFrequency` must be in `[0, 1]` (otherwise `ArgumentOutOfRangeException` on enumeration); `NaN` (unknown) is not kept. |
+| `[FilterByMAF] minMAF` | `double` | `0.01` | Lower inclusive MAF threshold | Inclusive, with PLINK's relative tolerance `2^-44`.[9] `NaN`, or `minMAF > maxMAF`, throws `ArgumentException`. |
+| `[FilterByMAF] maxMAF` | `double` | `0.5` | Upper inclusive MAF threshold | Inclusive, with the same tolerance.[9] |
 
 ### 3.2 Output / Return Value
 
@@ -72,7 +74,7 @@ The original document also recorded the common population-genetics convention th
 
 ### 3.3 Preconditions and Validation
 
-`CalculateAlleleFrequencies` rejects negative genotype counts with `ArgumentOutOfRangeException` and returns `(0, 0)` when the total allele count is zero.[5][6][7] `CalculateMAF` returns `0` for an empty genotype collection.[5][6][7] `FilterByMAF` uses inclusive lower and upper bounds, preserves the input order because it yields matching items as it iterates, and does not recompute allele frequency from genotype calls.[5][6][7] The repository code does not perform additional validation on genotype codes passed to `CalculateMAF` or on `Variant.AlleleFrequency` values passed to `FilterByMAF`.[7]
+`CalculateAlleleFrequencies(int, int, int)` rejects negative genotype counts with `ArgumentOutOfRangeException`. When no allele is observed (all counts zero; empty or all-missing genotypes) the frequency is undefined and `NaN` is returned, as scikit-allel 1.3.13 `to_frequencies` returns `nan` and PLINK `--freq` writes `NA`;[8][10] the multi-allelic frequency overload returns an empty list. The MCP tools return `null` for these cases. `FilterByMAF` validates its bounds eagerly, preserves input order, and does not recompute allele frequency from genotype calls.
 
 ## 4. Algorithm
 
@@ -80,8 +82,8 @@ The original document also recorded the common population-genetics convention th
 
 1. For `CalculateAlleleFrequencies`, validate that all three genotype counts are non-negative.
 2. Compute the total number of allele copies as `2 * (homozygousMajor + heterozygous + homozygousMinor)`.
-3. Return `(0, 0)` when that total is zero; otherwise divide the counted major and minor allele copies by the total.
-4. For `CalculateMAF`, materialize the genotype sequence, sum alternate-allele copies from the documented `0/1/2` encoding, convert that sum to an alternate-allele frequency, and return `min(f, 1 - f)`.
+3. Return `(NaN, NaN)` when that total is zero; otherwise divide the counted major and minor allele copies by the total (64-bit counts).
+4. For `CalculateMAF`, stream the genotypes, skip missing (negative) calls, and return `min(alt, 2N - alt) / 2N` (folded on integer counts, so the complement is exact).
 5. For `FilterByMAF`, compute `min(AlleleFrequency, 1 - AlleleFrequency)` for each input `Variant` and yield only the records inside the inclusive threshold interval.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
@@ -93,7 +95,8 @@ The repository uses the genotype coding documented in both the current source an
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
 | `CalculateAlleleFrequencies` | `O(1)` | `O(1)` | Constant-time arithmetic on three counts.[5][7] |
-| `CalculateMAF` | `O(n)` | `O(n)` | Materializes the genotype sequence with `ToList()` before summing genotype codes.[5][7] |
+| `CalculateMAF` | `O(n)` | `O(1)` | Single streaming pass. |
+| `CalculateAlleleFrequencies(calls)` / `CalculateMultiallelicMAF` | `O(c + k log k)` | `O(k)` | `c` allele copies, `k` distinct alleles. |
 | `FilterByMAF` | `O(n)` | `O(1)` incremental | Iterator over the input sequence; output size depends on the number of retained variants.[5][7] |
 
 ## 5. Implementation Notes
@@ -105,11 +108,13 @@ The repository uses the genotype coding documented in both the current source an
 - `PopulationGeneticsAnalyzer.CalculateAlleleFrequencies(int, int, int)`: Validates non-negative counts and returns a `(MajorFreq, MinorFreq)` tuple.
 - `PopulationGeneticsAnalyzer.CalculateMAF(IEnumerable<int>)`: Computes `MAF` from genotype-coded alternate-allele counts.
 - `PopulationGeneticsAnalyzer.FilterByMAF(IEnumerable<PopulationGeneticsAnalyzer.Variant>, double, double)`: Lazily filters `Variant` records by an inclusive MAF interval.
+- `PopulationGeneticsAnalyzer.CalculateAlleleFrequencies(IEnumerable<IReadOnlyList<int>>)`: Per-allele-index frequencies (multi-allelic, any ploidy).
+- `PopulationGeneticsAnalyzer.CalculateMultiallelicMAF(..., MinorAlleleDefinition)`: MAF at multi-allelic loci.
 - `PopulationGeneticsAnalyzer.Variant`: Stores the `AlleleFrequency` value consumed by `FilterByMAF`.
 
 ### 5.2 Current Behavior
 
-The repository returns allele frequencies in `MajorFreq` / `MinorFreq` order rather than using reference/alternate naming.[7] `CalculateMAF` materializes the input sequence and sums the raw genotype integers, so the method assumes the documented `0/1/2` encoding rather than validating each element.[7] `FilterByMAF` is implemented with `yield return`, which preserves input order and evaluates items lazily as callers enumerate the result.[5][7]
+`CalculateAlleleFrequencies(int, int, int)` returns `(p, q)` for the alleles the caller labelled major and minor; it does not re-order them. `FilterByMAF` is lazy and preserves input order.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -118,14 +123,9 @@ The repository returns allele frequencies in `MajorFreq` / `MinorFreq` order rat
 - Biallelic diploid allele-frequency calculation from genotype counts using `2n_hom + n_het` allele accounting.[1][4][7]
 - Minor allele frequency as `min(f, 1 - f)`.[2][5][7]
 
-**Intentionally simplified:**
+**Intentionally simplified:** none. Genotype-string parsing (VCF `GT`) belongs to the VCF parser; `FilterByMAF` filters on `Variant.AlleleFrequency` by design (a record with one alternate allele is biallelic).
 
-- `CalculateMAF` accepts pre-encoded diploid genotype integers instead of parsing genotype strings or phased haplotypes; **consequence:** callers must normalize genotype representation before using the helper.
-- `FilterByMAF` operates on the stored `Variant.AlleleFrequency` field only; **consequence:** genotype-level allele counting is outside the filtering API.
-
-**Not implemented:**
-
-- Multi-allelic allele-frequency and MAF calculation; **users should rely on:** no current alternative.
+**Not implemented:** none for this unit.
 
 ## 6. Edge Cases and Limitations
 
@@ -133,17 +133,17 @@ The repository returns allele frequencies in `MajorFreq` / `MinorFreq` order rat
 
 | Case | Expected Behavior | Rationale |
 |------|-------------------|-----------|
-| Zero genotype counts in `CalculateAlleleFrequencies` | Returns `(0, 0)` | The implementation special-cases zero total allele count.[5][7] |
+| Zero genotype counts in `CalculateAlleleFrequencies` | Returns `(NaN, NaN)` | Allele number 0: undefined.[8] |
 | All homozygous major | Returns `(1.0, 0.0)` | All allele copies belong to the first allele.[5][6] |
 | All homozygous minor | Returns `(0.0, 1.0)` | All allele copies belong to the second allele.[5][6] |
 | All heterozygous | Returns `(0.5, 0.5)` | Each individual contributes one copy of each allele.[5][6] |
-| Empty genotype list in `CalculateMAF` | Returns `0` | The implementation returns zero for empty input.[5][6][7] |
+| Empty or all-missing genotypes in `CalculateMAF` | Returns `NaN` | Allele number 0: undefined.[8][10] |
 | Monomorphic genotype list | Returns `0` for `MAF` | A fixed locus has no minor allele frequency.[2][5][6] |
 | Empty variant list in `FilterByMAF` | Returns an empty sequence | The iterator simply yields no results.[5][6][7] |
 
 ### 6.2 Limitations
 
-The documented formulas and the repository helpers are restricted to diploid biallelic data.[1][2][7] `CalculateMAF` assumes `0/1/2` genotype encoding, and `FilterByMAF` assumes each `Variant` already carries a meaningful allele-frequency estimate.[6][7]
+The genotype-count and dosage methods are diploid biallelic; use the genotype-call overloads for multi-allelic loci or other ploidies.
 
 ## 7. Examples and Related Material
 
@@ -174,3 +174,7 @@ Minor allele frequency is commonly used to distinguish more common from rarer va
 5. [POP-FREQ-001.md](../../../tests/TestSpecs/POP-FREQ-001.md)
 6. [PopulationGeneticsAnalyzer_AlleleFrequency_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Population/PopulationGeneticsAnalyzer_AlleleFrequency_Tests.cs)
 7. [PopulationGeneticsAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
+8. scikit-allel 1.3.13, `AlleleCountsArray.to_frequencies` / `GenotypeArray.count_alleles` (run 2026-12-23).
+9. PLINK 1.9 `plink_filter.c` `enforce_minor_allele_thresholds`, `plink_common.h` `SMALL_EPSILON`. https://github.com/chrchang/plink-ng
+10. PLINK 1.9 `--freq` / `--maf` (Debian binary, run 2026-12-23).
+11. PLINK 2 `plink2_help.cc`, `--maf [freq] [mode]`. https://github.com/chrchang/plink-ng

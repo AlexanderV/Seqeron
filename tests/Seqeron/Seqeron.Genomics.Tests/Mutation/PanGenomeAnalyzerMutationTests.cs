@@ -54,16 +54,18 @@ public class PanGenomeAnalyzerMutationTests
     [Test]
     public void ClusterGenes_TwoSimilarGenes_AverageIdentityIsExact()
     {
-        // AAAA vs AAAT: global identity 3/4 = 0.75 ≥ threshold 0.7 ⇒ one 2-member cluster;
-        // the within-cluster average over its single pair = 0.75.
+        // A16 vs A15T: CD-HIT global identity 15/16 = 0.9375 >= 0.7 (cd-hit-est's own
+        // diag_test_aapn_est + local_band_align: iden_no 15, query length 16) ⇒ one 2-member
+        // cluster; the within-cluster average over its single pair = 0.9375. (A 4-nt pair is
+        // below CD-HIT's -l 10 and shares no 4-mer, so its band misses the alignment.)
         var g = Genomes(
-            ("g1", new[] { ("x", "AAAA") }),
-            ("g2", new[] { ("y", "AAAT") }));
+            ("g1", new[] { ("x", "AAAAAAAAAAAAAAAA") }),
+            ("g2", new[] { ("y", "AAAAAAAAAAAAAAAT") }));
         var clusters = ClusterGenes(g, identityThreshold: 0.7).ToList();
 
         Assert.That(clusters, Has.Count.EqualTo(1));
         Assert.That(clusters[0].GenomeCount, Is.EqualTo(2));
-        Assert.That(clusters[0].AverageIdentity, Is.EqualTo(0.75).Within(Tol)); // kills sum/pairs & loop bound
+        Assert.That(clusters[0].AverageIdentity, Is.EqualTo(0.9375).Within(Tol)); // kills sum/pairs & loop bound
     }
 
     [Test]

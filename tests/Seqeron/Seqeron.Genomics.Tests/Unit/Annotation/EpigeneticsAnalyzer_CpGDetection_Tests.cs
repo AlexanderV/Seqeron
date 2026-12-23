@@ -336,4 +336,149 @@ public class EpigeneticsAnalyzer_CpGDetection_Tests
     }
 
     #endregion
+
+    #region Takai & Jones (2002) Fig. 1 island search — reference-locked values
+
+    // Procedure: Takai & Jones 2002 PNAS 99:3740, Fig. 1 legend (PMC122594): A shift 1 bp to the first qualifying
+    // 200-bp window; B-D 200-bp jumps while windows qualify; E back-off 1 bp toward 5'; G/H total %GC + O/E, trim
+    // 1 bp per side until it passes; I join islands < 100 bp apart; J re-trim. Also "at least seven CpGs in these
+    // 200 bp" (optional here). Reference values come from a brute-force transcription of that legend (no shared
+    // code with the implementation: no prefix sums, string-based counts), cross-read against the independent
+    // TaJoCGI (lucasnell/TaJoCGI pyFuns.py) and cpgisle-core (window.rs) implementations; the C# result equals the
+    // transcription on 1600 random cases (window 50-200, min length up to 500, minWindowCpG 0/3/7, thresholds
+    // 0.45-0.55 / 0.5-0.65). GC fraction = (C+G)/(A+C+G+T+U); O/E = CpG*N/(C*G), N = region length.
+    // The generator is an LCG mirrored in the transcription (seed, then per base v = (x >> 8) % 100).
+
+    private static string Lcg(int seed, params (char Kind, int Len)[] segments)
+    {
+        long x = seed;
+        var sb = new System.Text.StringBuilder();
+        foreach (var (kind, len) in segments)
+        {
+            for (int k = 0; k < len; k++)
+            {
+                x = (x * 1103515245L + 12345L) & 0x7fffffffL;
+                int v = (int)((x >> 8) % 100);
+                if (kind == 'I') sb.Append(v < 30 ? 'C' : v < 60 ? 'G' : v < 80 ? 'A' : 'T');
+                else if (kind == 'R') sb.Append(v < 45 ? "CG" : v < 75 ? "A" : "T");
+                else sb.Append(v < 45 ? 'A' : v < 90 ? 'T' : v < 95 ? 'C' : 'G');
+            }
+        }
+        return sb.ToString();
+    }
+
+    private static void AssertIslands(string seq, (int S, int E, double Gc, double Oe)[] expected,
+        int minLength = 200, double minGc = 0.5, double minOe = 0.6, int joinGap = 100,
+        int? windowLength = null, int minWindowCpG = 0)
+    {
+        var got = EpigeneticsAnalyzer.FindCpGIslands(seq, minLength, minGc, minOe, joinGap, windowLength, minWindowCpG).ToList();
+        Assert.That(got, Has.Count.EqualTo(expected.Length));
+        for (int i = 0; i < expected.Length; i++)
+        {
+            Assert.That(got[i].Start, Is.EqualTo(expected[i].S));
+            Assert.That(got[i].End, Is.EqualTo(expected[i].E));
+            Assert.That(got[i].GcContent, Is.EqualTo(expected[i].Gc).Within(1e-6));
+            Assert.That(got[i].CpGRatio, Is.EqualTo(expected[i].Oe).Within(1e-6));
+        }
+    }
+
+    [Test]
+    public void FindCpGIslands_TakaiJones_RandomIslandInAtFlanks_MatchesReference() =>
+        AssertIslands(Lcg(7, ('T', 300), ('R', 450), ('T', 400)), [(243, 1051, 0.565594, 3.389495)]);
+
+    [Test]
+    public void FindCpGIslands_TakaiJones_TrimsOneBpPerSideUntilCriteriaMet_Fig1H() =>
+        // Before trimming the extended region is (319, 624); the reference trims 12 bp per side.
+        AssertIslands(Lcg(1, ('T', 100), ('I', 150), ('T', 120), ('R', 150), ('T', 100)), [(331, 612, 0.501779, 3.788129)]);
+
+    [Test]
+    public void FindCpGIslands_TakaiJones_TwoIslandsSeparatedByLowGc_MatchesReference() =>
+        AssertIslands(Lcg(11, ('T', 150), ('I', 260), ('T', 60), ('I', 300), ('T', 500)), [(87, 819, 0.527322, 1.159472)]);
+
+    [Test]
+    public void FindCpGIslands_TakaiJones_CloseCandidates_JoinedOnlyWhenGapBelowJoinGap()
+    {
+        // 300-bp CG repeat + 95 A + 300-bp CG repeat at minGc 0.6: two candidates (0,380),(380,695) touch; reference joins
+        // them (union passes) -> (0,695); with joinGap 0 they stay separate.
+        string seq = string.Concat(Enumerable.Repeat("CG", 150)) + new string('A', 95) + string.Concat(Enumerable.Repeat("CG", 150));
+        AssertIslands(seq, [(0, 695, 0.863309, 2.316667)], minGc: 0.6);
+        AssertIslands(seq, [(0, 380, 0.789474, 2.533333), (380, 695, 0.952381, 2.1)], minGc: 0.6, joinGap: 0);
+    }
+
+    [Test]
+    public void FindCpGIslands_TakaiJones_JoinThatCannotBeTrimmedIntoCriteria_KeepsIslandsApart_Fig1J() =>
+        // Two candidates 36 bp apart; the union fails %GC 0.6 / O/E 0.7 even after trimming -> kept separate.
+        AssertIslands(Lcg(1, ('I', 200), ('T', 60), ('I', 200)),
+            [(0, 205, 0.6, 0.761273), (241, 456, 0.604651, 0.868377)], minGc: 0.6, minOe: 0.7);
+
+    [Test]
+    public void FindCpGIslands_TakaiJones_Strict_500bp_55pct_065_FilterAppliedLast() =>
+        // Thresholds 0.55 / 0.65 at every step, 200-bp window, length >= 500 filter after joining (TaJoCGI convention).
+        AssertIslands(Lcg(5, ('T', 200), ('R', 700), ('T', 300), ('R', 800), ('T', 200)),
+            [(172, 1269, 0.605287, 3.264525), (1478, 2736, 0.5938, 3.336583)],
+            minLength: 500, minGc: 0.55, minOe: 0.65);
+
+    [Test]
+    public void FindCpGIslands_TakaiJones_ShortCandidates_JoinedBeforeLengthFilter()
+    {
+        // 300 + 50 A + 300: each CG-repeat part alone is < 500 bp, the joined island (0,650) passes the 500-bp filter.
+        string seq = string.Concat(Enumerable.Repeat("CG", 150)) + new string('A', 50) + string.Concat(Enumerable.Repeat("CG", 150));
+        AssertIslands(seq, [(0, 650, 0.923077, 2.166667)], minLength: 500, minGc: 0.55, minOe: 0.65);
+        // Same input but 300 bp alone is < 500
+        AssertIslands(string.Concat(Enumerable.Repeat("CG", 150)), [], minLength: 500, minGc: 0.55, minOe: 0.65);
+    }
+
+    [Test]
+    public void FindCpGIslands_ExplicitWindow_ChangesSearchWindow() =>
+        // Same sequence as the first test with a 100-bp window: the extended island differs from the 200-bp one.
+        AssertIslands(Lcg(7, ('T', 300), ('R', 450), ('T', 400)), [(276, 1012, 0.607337, 3.212429)],
+            windowLength: 100);
+
+    [Test]
+    public void FindCpGIslands_MathematicalCpGIsland_ExcludedByMinWindowCpGCount()
+    {
+        // Takai & Jones 2002 Materials and Methods: "a 300-bp sequence containing one G, 150 Cs, and only one CpG,
+        // which would meet the criteria of a CpG island" -> excluded by "at least seven CpGs in these 200 bp".
+        string seq = new string('A', 149) + new string('C', 150) + "G";
+        AssertIslands(seq, [(100, 300, 0.755, 1.333333)]);
+        AssertIslands(seq, [], minWindowCpG: 7);
+    }
+
+    [Test]
+    public void FindCpGIslands_MinWindowCpGCount_IsPerWindow_NotPerIsland()
+    {
+        // 400-bp CG repeat: every 200-bp window has 100 CpGs; threshold 100 passes, 101 fails.
+        string seq = string.Concat(Enumerable.Repeat("CG", 200));
+        AssertIslands(seq, [(0, 400, 1.0, 2.0)], minWindowCpG: 100);
+        AssertIslands(seq, [], minWindowCpG: 101);
+    }
+
+    [TestCase(0)]
+    [TestCase(-5)]
+    public void FindCpGIslands_NonPositiveWindow_YieldsNoIslands(int window)
+    {
+        string seq = string.Concat(Enumerable.Repeat("CG", 200));
+        Assert.That(EpigeneticsAnalyzer.FindCpGIslands(seq, windowLength: window), Is.Empty);
+    }
+
+    // R13 — O/E denominator uses the full length including N (Gardiner-Garden & Frommer: N = window length).
+    // pycoMeth CGI_Finder: obs_exp = cg_count / (c_count * g_count / win_len).
+    [Test]
+    public void CalculateCpGObservedExpected_LengthIncludesN()
+    {
+        // CpG=1, C=1, G=1, N=4 -> expected 0.25 -> 4.0
+        Assert.That(EpigeneticsAnalyzer.CalculateCpGObservedExpected("CGNN"), Is.EqualTo(4.0).Within(1e-12));
+    }
+
+    // R13 — differs from SequenceStatistics rho_CG (Karlin / seqinr): normalised by counted dinucleotides, not N.
+    // "ACGT": O/E = 1*4/(1*1) = 4.0, rho_CG = f_CG / (f_C f_G) = (1/3) / (1/4 * 1/4) = 5.3333.
+    [Test]
+    public void CalculateCpGObservedExpected_IsNotKarlinRho()
+    {
+        var rho = SequenceStatistics.CalculateDinucleotideRatios("ACGT", strandSymmetric: false);
+        Assert.That(EpigeneticsAnalyzer.CalculateCpGObservedExpected("ACGT"), Is.EqualTo(4.0).Within(1e-12));
+        Assert.That(rho["CG"], Is.EqualTo(16.0 / 3.0).Within(1e-12));
+    }
+
+    #endregion
 }
