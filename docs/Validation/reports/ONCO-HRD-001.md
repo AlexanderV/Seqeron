@@ -3,7 +3,7 @@
 - **Validated:** 2026-06-24   **Area:** Oncology
 - **Canonical method(s):** `OncologyAnalyzer.CalculateHRDScore(int,int,int)`, `ClassifyHRDStatus(int)`, `DetectHRD(HrdComponents)`, `DetectHRD(IEnumerable<AlleleSpecificSegment>, int tai, int lst)`, `CalculateHrdTaiScore(IEnumerable<AlleleSpecificSegment>, ReferenceGenome)`, `CalculateHrdLstScore(IEnumerable<AlleleSpecificSegment>, ReferenceGenome)`, `DetectHRD(IEnumerable<AlleleSpecificSegment>, ReferenceGenome)` (all-derived). Plus embedded `GRCh38Centromeres`/`GRCh37Centromeres` tables and helpers.
 - **Stage A verdict:** PASS
-- **Stage B verdict:** PASS
+- **Stage B verdict:** PASS **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 - **End-state:** CLEAN (one by-design residual documented: odd-ploidy TAI branch)
 
 ## Context
@@ -46,7 +46,7 @@ This re-validation covers the limitations-campaign extension (commits `601cfbdf`
 - Sub-1 Mb terminal fragment dropped before AI assignment (min.size). Single imbalanced segment = whole-chr (AI=3), not telomeric. Interstitial imbalance not counted. First segment crossing centromere (end ≥ cen start) not telomeric. Sex chromosomes excluded from both TAI and LST (autosome-only centromere table; scarHRD removes chr23/24/X/Y). All sourced and well-defined.
 
 ### Findings / divergences
-- One **by-design** residual: the odd-ploidy TAI branch of `calc.ai_new` (`seg[,7]+seg[,8]==ploidy & seg[,8]!=0`) is not reproduced because `AlleleSpecificSegment` lacks the ASCAT per-sample ploidy / aberrant-cell-fraction columns it needs. The implemented even-ploidy path (AI ⟺ major≠minor) is the dominant path and matches Birkbak's plain "regions of allelic imbalance". Documented in the TestSpec Assumption Register; not a defect.
+- One **by-design** residual: the odd-ploidy TAI branch of `calc.ai_new` (`seg[,7]+seg[,8]==ploidy & seg[,8]!=0`) is not reproduced because `AlleleSpecificSegment` lacks the ASCAT per-sample ploidy / aberrant-cell-fraction columns it needs. The implemented even-ploidy path (AI ⟺ major≠minor) is the dominant path and matches Birkbak's plain "regions of allelic imbalance". Documented in the TestSpec Assumption Register; not a defect. **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 
 ## Stage B — Implementation
 
@@ -85,10 +85,24 @@ A segment spanning the centromere (start ≤ cenStart AND end ≥ cenEnd) is sel
 `OncologyAnalyzer_CalculateHRDScore_Tests.cs` — 85 tests, **all pass** (filtered run: Failed 0, Passed 85). Every assertion uses `Is.EqualTo` with an exact sourced value or exact enum; null→throw, empty→0, negative→throw guards covered. No range/tolerance/`no-throw`-only assertions on the maths. M13–M24, S7–S11, P1 lock the TAI/LST/all-derived paths and the GRCh37 table.
 
 ### Findings / defects
-None. No code or test change required.
+None. No code or test change required. **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 
 ## Verdict & follow-ups
-- **Stage A: PASS** — TAI (`calc.ai_new`), LST (`calc.lst`), sum/cutoff all match the primary papers and the verbatim scarHRD source; 3/3 centromere coordinates match UCSC cytoBand acen exactly.
+- **Stage A: PASS** — TAI (`calc.ai_new`), LST (`calc.lst`), sum/cutoff all match the primary papers and the verbatim scarHRD source; 3/3 centromere coordinates match UCSC cytoBand acen exactly. **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 - **Stage B: PASS** — code realizes the validated formulas; 10 hand-computed TAI/LST cross-checks reproduce the code's results; full unfiltered suite green **18213 passed / 0 failed**.
 - **End-state: CLEAN.** The only residual (odd-ploidy TAI branch needing ASCAT columns absent from `AlleleSpecificSegment`) is by-design and documented in the Assumption Register; the implemented even-ploidy path is the dominant scarHRD path.
 - **Follow-ups:** none.
+
+---
+
+## 2026-09 campaign review (B22) — 2026-12-23
+
+Supersedes the 2026-06-24 verdicts and the marked statements, including the "matches scarHRD exactly" conclusions.
+**Stage A: FAIL (fixed). Stage B: FAIL (fixed). State: fixed** (B22.md F8). Code now in `OncologyAnalyzer.HrdLoh.cs`.
+
+Running scarHRD (commit 874c6ab) on 1200 random segment tables showed mismatches before the fix: HRD-LOH 1004,
+TAI 907, LST 513; after it: 0, 0, 0. Fixed: alleles ordered (major ≥ minor); X/Y excluded from HRD-LOH; segments
+merged across any gap; TAI and LST run after the preprocessing merge; the ploidy-by-chromosome TAI rule implemented
+(it needs only the segments, so the "by-design residual" no longer exists); LST no longer re-clamps the arm edge after
+smoothing. One upstream quirk (A-allele used as total copy number on scarHRD's plain-table path) is not reproduced.
+Details: `docs/Evidence/ONCO-HRD-001-Evidence.md`, "2026-12 review (B22)".

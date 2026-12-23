@@ -52,6 +52,19 @@ public static class BedParser
         Auto = 0
     }
 
+    /// <summary>How <see cref="Parse(TextReader, BedFormat, BedScoreRule)"/> treats column 5.</summary>
+    public enum BedScoreRule
+    {
+        /// <summary>An integer outside 0-1000 is clamped (kent <c>BED_FIX_SCORE</c>); any other text reads as no score.</summary>
+        Lenient = 0,
+
+        /// <summary>
+        /// The <c>bedToBigBed</c> rule: a line with a score field must hold a signed decimal integer
+        /// (no '+', point or exponent) with a value from 0 to 1000; any other line is rejected.
+        /// </summary>
+        Strict
+    }
+
     /// <summary>Represents a genomic interval</summary>
     public readonly record struct GenomicInterval(string Chrom, long Start, long End)
     {
@@ -131,7 +144,38 @@ public static class BedParser
     /// overlap, leave the feature or do not end at chromEnd. A score outside 0-1000 is clamped (kent
     /// <c>BED_FIX_SCORE</c>); a non-integer score is read as no score.</para>
     /// </remarks>
-    public static IEnumerable<BedRecord> Parse(TextReader reader, BedFormat format = BedFormat.Auto)
+    public static IEnumerable<BedRecord> Parse(TextReader reader, BedFormat format = BedFormat.Auto) =>
+        Parse(reader, format, BedScoreRule.Lenient);
+
+    /// <summary><see cref="Parse(string, BedFormat)"/> with an explicit score rule.</summary>
+    public static IEnumerable<BedRecord> Parse(string content, BedFormat format, BedScoreRule scoreRule)
+    {
+        if (string.IsNullOrEmpty(content))
+            yield break;
+
+        using var reader = new StringReader(content);
+        foreach (var record in Parse(reader, format, scoreRule))
+        {
+            yield return record;
+        }
+    }
+
+    /// <summary><see cref="ParseFile(string, BedFormat)"/> with an explicit score rule.</summary>
+    public static IEnumerable<BedRecord> ParseFile(string filePath, BedFormat format, BedScoreRule scoreRule)
+    {
+        using var reader = new StreamReader(filePath);
+        foreach (var record in Parse(reader, format, scoreRule))
+        {
+            yield return record;
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Parse(TextReader, BedFormat)"/> with an explicit score rule. With
+    /// <see cref="BedScoreRule.Strict"/> a line whose score <c>bedToBigBed</c> would refuse is skipped like any
+    /// other invalid line.
+    /// </summary>
+    public static IEnumerable<BedRecord> Parse(TextReader reader, BedFormat format, BedScoreRule scoreRule)
     {
         string? line;
         int? expectedFieldCount = null;
@@ -153,7 +197,7 @@ public static class BedParser
                     continue;
             }
 
-            var record = ParseFields(fields, format);
+            var record = ParseFields(fields, format, scoreRule);
             if (record.HasValue)
                 yield return record.Value;
         }
@@ -212,7 +256,8 @@ public static class BedParser
     private static bool TryParseCoordinate(string s, out long value) =>
         long.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out value);
 
-    internal static BedRecord? ParseFields(string[] fields, BedFormat format)
+    internal static BedRecord? ParseFields(
+        string[] fields, BedFormat format, BedScoreRule scoreRule = BedScoreRule.Lenient)
     {
         if (fields.Length < 3)
             return null;
@@ -245,9 +290,19 @@ public static class BedParser
         string? name = bedFieldCount > 3 ? fields[3] : null;
 
         int? score = null;
-        if (bedFieldCount > 4 &&
-            int.TryParse(fields[4], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int s))
-            score = Math.Clamp(s, 0, 1000); // BED score is 0-1000 (kent BED_FIX_SCORE clamps)
+        if (bedFieldCount > 4)
+        {
+            if (scoreRule == BedScoreRule.Strict)
+            {
+                if (!IsStrictScore(fields[4], out int strict))
+                    return null;
+                score = strict;
+            }
+            else if (int.TryParse(fields[4], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int s))
+            {
+                score = Math.Clamp(s, 0, 1000); // BED score is 0-1000 (kent BED_FIX_SCORE clamps)
+            }
+        }
 
         char? strand = null;
         if (bedFieldCount > 5)
@@ -309,6 +364,15 @@ public static class BedParser
             chrom, chromStart, chromEnd, name, score, strand,
             thickStart, thickEnd, itemRgb,
             blockCount, blockSizes, blockStarts);
+    }
+
+    // kent lineFileNeedNum ('-' then digits, no overflow) followed by the 0..1000 check of loadAndValidateBed.
+    private static bool IsStrictScore(string text, out int score)
+    {
+        score = 0;
+        return text.Length > 0 && text[0] != '+' &&
+               int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out score) &&
+               score is >= 0 and <= 1000;
     }
 
     /// <summary>
@@ -479,11 +543,25 @@ public static class BedParser
     /// default <c>chrom start end</c> output; with <paramref name="strandSpecific"/> the strand is kept), sorted by
     /// chromosome (ordinal, i.e. <c>LC_ALL=C</c>) and start.</returns>
     /// <remarks>Chromosome names are compared exactly (case-sensitive), as bedtools does. A zero-length interval is
-    /// treated as the half-open empty interval; bedtools instead widens it by one base on each side.</remarks>
+    /// treated as the half-open empty interval (BEDv1); use the <c>widenZeroLength</c> overload for the bedtools
+    /// behaviour.</remarks>
     public static IEnumerable<BedRecord> MergeOverlapping(
         IEnumerable<BedRecord> records,
         int maxDistance,
-        bool strandSpecific = false)
+        bool strandSpecific = false) =>
+        MergeOverlapping(records, maxDistance, strandSpecific, widenZeroLength: false);
+
+    /// <summary>
+    /// <see cref="MergeOverlapping(IEnumerable{BedRecord}, int, bool)"/>, optionally treating zero-length features
+    /// as bedtools 2.31.1 does: a feature with <c>ChromStart == ChromEnd == p</c> is read as <c>[p-1, p+1)</c>;
+    /// a cluster of one record keeps the record's own coordinates, a larger cluster is reported with the widened
+    /// bounds (so a zero-length feature at 0 merged with a neighbour gives start -1, as bedtools prints it).
+    /// </summary>
+    public static IEnumerable<BedRecord> MergeOverlapping(
+        IEnumerable<BedRecord> records,
+        int maxDistance,
+        bool strandSpecific,
+        bool widenZeroLength)
     {
         ArgumentNullException.ThrowIfNull(records);
 
@@ -493,8 +571,15 @@ public static class BedParser
         var merged = new List<BedRecord>();
         foreach (var group in groups)
         {
-            foreach (var (start, end, members) in ClusterIntervals(group, r => r.ChromStart, r => r.ChromEnd, maxDistance))
+            // bedtools reads a file sorted by the original coordinates and clusters the widened ones.
+            var ordered = group.OrderBy(r => r.ChromStart).ThenBy(r => r.ChromEnd);
+            foreach (var (widenedStart, widenedEnd, members) in ClusterIntervals(
+                         ordered, r => Bounds(r, widenZeroLength).Start, r => Bounds(r, widenZeroLength).End,
+                         maxDistance, presorted: true))
             {
+                var (start, end) = members.Count == 1
+                    ? (members[0].ChromStart, members[0].ChromEnd)
+                    : (widenedStart, widenedEnd);
                 merged.Add(new BedRecord(members[0].Chrom, start, end,
                     Strand: strandSpecific ? members[0].Strand : null));
             }
@@ -507,6 +592,12 @@ public static class BedParser
             .ThenBy(r => r.Strand);
     }
 
+    // bedtools Record::adjustZeroLength: a zero-length feature occupies one base on each side of its position.
+    private static (long Start, long End) Bounds(BedRecord record, bool widenZeroLength) =>
+        widenZeroLength && record.ChromStart == record.ChromEnd && record.ChromEnd < long.MaxValue
+            ? (record.ChromStart - 1, record.ChromEnd + 1)
+            : (record.ChromStart, record.ChromEnd);
+
     /// <summary>
     /// The bedtools <c>merge</c> clustering over half-open intervals of one chromosome (and strand): sorted
     /// by start then end, an interval joins the current cluster when <c>start - clusterEnd &lt;= maxDistance</c>.
@@ -516,11 +607,12 @@ public static class BedParser
         IEnumerable<T> intervals,
         Func<T, long> startOf,
         Func<T, long> endOf,
-        int maxDistance)
+        int maxDistance,
+        bool presorted = false)
     {
         long start = 0, end = 0;
         List<T>? members = null;
-        foreach (var next in intervals.OrderBy(startOf).ThenBy(endOf))
+        foreach (var next in presorted ? intervals : intervals.OrderBy(startOf).ThenBy(endOf))
         {
             if (members is not null && startOf(next) - end <= maxDistance)
             {
@@ -557,26 +649,44 @@ public static class BedParser
     /// <param name="sameStrand">bedtools <c>-s</c>: report an overlap only when A and B are on the same strand.
     /// A record whose strand is not <c>+</c> or <c>-</c> then matches nothing, as in bedtools.</param>
     /// <remarks>Half-open overlap (<c>a.Start &lt; b.End &amp;&amp; b.Start &lt; a.End</c>) with exact
-    /// (case-sensitive) chromosome names. bedtools additionally treats a zero-length feature as one base wide.</remarks>
+    /// (case-sensitive) chromosome names. A zero-length feature is the empty interval (BEDv1); use the
+    /// <c>widenZeroLength</c> overload for the bedtools behaviour.</remarks>
     public static IEnumerable<BedRecord> Intersect(
         IEnumerable<BedRecord> recordsA,
         IEnumerable<BedRecord> recordsB,
-        bool sameStrand)
+        bool sameStrand) =>
+        Intersect(recordsA, recordsB, sameStrand, widenZeroLength: false);
+
+    /// <summary>
+    /// <see cref="Intersect(IEnumerable{BedRecord}, IEnumerable{BedRecord}, bool)"/>, optionally treating
+    /// zero-length features as bedtools 2.31.1 does: a feature with <c>ChromStart == ChromEnd == p</c> overlaps as
+    /// <c>[p-1, p+1)</c>; a zero-length A keeps its own coordinates in the output, otherwise the overlap with the
+    /// widened B is reported.
+    /// </summary>
+    public static IEnumerable<BedRecord> Intersect(
+        IEnumerable<BedRecord> recordsA,
+        IEnumerable<BedRecord> recordsB,
+        bool sameStrand,
+        bool widenZeroLength)
     {
         ArgumentNullException.ThrowIfNull(recordsA);
         ArgumentNullException.ThrowIfNull(recordsB);
-        return IntersectIterator(recordsA, recordsB, sameStrand);
+        return IntersectIterator(recordsA, recordsB, sameStrand, widenZeroLength);
     }
 
     private static IEnumerable<BedRecord> IntersectIterator(
         IEnumerable<BedRecord> recordsA,
         IEnumerable<BedRecord> recordsB,
-        bool sameStrand)
+        bool sameStrand,
+        bool widenZeroLength)
     {
         var listA = recordsA.ToList();
         var listB = recordsB
             .GroupBy(r => r.Chrom, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.OrderBy(r => r.ChromStart).ToList(), StringComparer.Ordinal);
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(r => Bounds(r, widenZeroLength).Start).ToList(),
+                StringComparer.Ordinal);
 
         foreach (var a in listA)
         {
@@ -585,17 +695,20 @@ public static class BedParser
             if (sameStrand && a.Strand is not ('+' or '-'))
                 continue;
 
+            var (aStart, aEnd) = Bounds(a, widenZeroLength);
             foreach (var b in bList)
             {
-                if (b.ChromStart >= a.ChromEnd)
+                var (bStart, bEnd) = Bounds(b, widenZeroLength);
+                if (bStart >= aEnd)
                     break;
-                if (b.ChromEnd <= a.ChromStart)
+                if (bEnd <= aStart)
                     continue;
                 if (sameStrand && b.Strand != a.Strand)
                     continue;
 
-                long start = Math.Max(a.ChromStart, b.ChromStart);
-                long end = Math.Min(a.ChromEnd, b.ChromEnd);
+                bool keepA = widenZeroLength && a.ChromStart == a.ChromEnd;
+                long start = keepA ? a.ChromStart : Math.Max(aStart, bStart);
+                long end = keepA ? a.ChromEnd : Math.Min(aEnd, bEnd);
 
                 yield return new BedRecord(a.Chrom, start, end, a.Name, a.Score, a.Strand);
             }
@@ -607,12 +720,36 @@ public static class BedParser
     /// </summary>
     public static IEnumerable<BedRecord> Subtract(
         IEnumerable<BedRecord> recordsA,
-        IEnumerable<BedRecord> recordsB)
+        IEnumerable<BedRecord> recordsB) =>
+        Subtract(recordsA, recordsB, widenZeroLength: false);
+
+    /// <summary>
+    /// <see cref="Subtract(IEnumerable{BedRecord}, IEnumerable{BedRecord})"/>, optionally treating zero-length
+    /// features as bedtools 2.31.1 does: a feature with <c>ChromStart == ChromEnd == p</c> covers <c>[p-1, p+1)</c>;
+    /// a zero-length A is removed when B covers both bases and is otherwise reported unchanged.
+    /// </summary>
+    public static IEnumerable<BedRecord> Subtract(
+        IEnumerable<BedRecord> recordsA,
+        IEnumerable<BedRecord> recordsB,
+        bool widenZeroLength)
+    {
+        ArgumentNullException.ThrowIfNull(recordsA);
+        ArgumentNullException.ThrowIfNull(recordsB);
+        return SubtractIterator(recordsA, recordsB, widenZeroLength);
+    }
+
+    private static IEnumerable<BedRecord> SubtractIterator(
+        IEnumerable<BedRecord> recordsA,
+        IEnumerable<BedRecord> recordsB,
+        bool widenZeroLength)
     {
         var listA = recordsA.ToList();
         var listB = recordsB
             .GroupBy(r => r.Chrom, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.OrderBy(r => r.ChromStart).ToList(), StringComparer.Ordinal);
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(r => Bounds(r, widenZeroLength).Start).ToList(),
+                StringComparer.Ordinal);
 
         foreach (var a in listA)
         {
@@ -622,31 +759,40 @@ public static class BedParser
                 continue;
             }
 
-            var intervals = new List<(long Start, long End)> { (a.ChromStart, a.ChromEnd) };
+            var (aStart, aEnd) = Bounds(a, widenZeroLength);
+            var intervals = new List<(long Start, long End)> { (aStart, aEnd) };
 
             foreach (var b in bList)
             {
-                if (b.ChromStart >= a.ChromEnd)
+                var (bStart, bEnd) = Bounds(b, widenZeroLength);
+                if (bStart >= aEnd)
                     break;
-                if (b.ChromEnd <= a.ChromStart)
+                if (bEnd <= aStart)
                     continue;
 
                 var newIntervals = new List<(long Start, long End)>();
                 foreach (var (start, end) in intervals)
                 {
-                    if (b.ChromEnd <= start || b.ChromStart >= end)
+                    if (bEnd <= start || bStart >= end)
                     {
                         newIntervals.Add((start, end));
                     }
                     else
                     {
-                        if (b.ChromStart > start)
-                            newIntervals.Add((start, b.ChromStart));
-                        if (b.ChromEnd < end)
-                            newIntervals.Add((b.ChromEnd, end));
+                        if (bStart > start)
+                            newIntervals.Add((start, bStart));
+                        if (bEnd < end)
+                            newIntervals.Add((bEnd, end));
                     }
                 }
                 intervals = newIntervals;
+            }
+
+            if (widenZeroLength && a.ChromStart == a.ChromEnd)
+            {
+                if (intervals.Count > 0)
+                    yield return a;
+                continue;
             }
 
             foreach (var (start, end) in intervals)

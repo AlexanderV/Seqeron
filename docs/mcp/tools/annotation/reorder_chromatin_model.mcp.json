@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.ChromHmmModel.ReorderStates",
   "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Learn.cs#L918",
-  "description": "Reorder the states of a ChromHMM model (ChromHMM Reorder).",
+  "description": "Reorder the states of a ChromHMM model (ChromHMM Reorder): by an explicit order (stateOrder[newPosition] = old 1-based state) or by the emission-correlation / transition ordering. Returns the reordered model text, emissions and transitions; an optional segmentation of the old model is relabelled with the new state numbers.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -21,6 +21,43 @@
       "stateOrdering": {
         "type": "string",
         "description": "emission (default) or transition; used without stateOrder"
+      },
+      "segments": {
+        "description": "Segmentation (chromosome, start, end, 1-based state) of the old model to relabel",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "chromosome": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "state": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end",
+            "state"
+          ]
+        },
+        "default": null
       }
     },
     "required": [
@@ -57,6 +94,36 @@
       "markDisplayOrder": {
         "type": "array",
         "description": "Correlation ordering of the marks"
+      },
+      "segments": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "description": "The supplied segments with their state numbers relabelled to the new order",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "state": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end",
+            "state"
+          ]
+        }
       }
     },
     "required": [
@@ -75,12 +142,59 @@
   ],
   "examples": [
     {
-      "name": "Example 1",
+      "name": "Swap the two states of the learned model and relabel a segment",
       "input": {
-        "model": "<ChromHMM model file text>",
+        "model": "2\t2\tE\t-1.3862943613404384\t6\nprobinit\t1\t1.7351784435249117E-81\nprobinit\t2\t1\ntransitionprobs\t1\t1\t1\ntransitionprobs\t1\t2\t0\ntransitionprobs\t2\t1\t0.5\ntransitionprobs\t2\t2\t0.5\nemissionprobs\t1\t0\tH3K4me3\t0\t1\nemissionprobs\t1\t0\tH3K4me3\t1\t3.0400854591330825E-21\nemissionprobs\t1\t1\tH3K36me3\t0\t3.0400854591330825E-21\nemissionprobs\t1\t1\tH3K36me3\t1\t1\nemissionprobs\t2\t0\tH3K4me3\t0\t4.470130774978656E-143\nemissionprobs\t2\t0\tH3K4me3\t1\t1\nemissionprobs\t2\t1\tH3K36me3\t0\t1\nemissionprobs\t2\t1\tH3K36me3\t1\t4.470130774978656E-143\n",
         "stateOrder": [
           2,
           1
+        ],
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 0,
+            "end": 200,
+            "state": 1
+          }
+        ]
+      },
+      "output": {
+        "model": "2\t2\tU\t0\t0\nprobinit\t1\t1\nprobinit\t2\t1.7351784435249117E-81\ntransitionprobs\t1\t1\t0.5\ntransitionprobs\t1\t2\t0.5\ntransitionprobs\t2\t1\t0\ntransitionprobs\t2\t2\t1\nemissionprobs\t1\t0\tH3K4me3\t0\t4.470130774978656E-143\nemissionprobs\t1\t0\tH3K4me3\t1\t1\nemissionprobs\t1\t1\tH3K36me3\t0\t1\nemissionprobs\t1\t1\tH3K36me3\t1\t4.470130774978656E-143\nemissionprobs\t2\t0\tH3K4me3\t0\t1\nemissionprobs\t2\t0\tH3K4me3\t1\t3.0400854591330825E-21\nemissionprobs\t2\t1\tH3K36me3\t0\t3.0400854591330825E-21\nemissionprobs\t2\t1\tH3K36me3\t1\t1\n",
+        "marks": [
+          "H3K4me3",
+          "H3K36me3"
+        ],
+        "emissions": [
+          [
+            1,
+            4.470130774978656e-143
+          ],
+          [
+            3.0400854591330825e-21,
+            1
+          ]
+        ],
+        "transitions": [
+          [
+            0.5,
+            0.5
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "markDisplayOrder": [
+          "H3K4me3",
+          "H3K36me3"
+        ],
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 0,
+            "end": 200,
+            "state": 2
+          }
         ]
       }
     }

@@ -13,7 +13,9 @@ public static partial class OncologyAnalyzer
     /// ref/ref normal genotype (Saunders et al. 2012; Kim et al. 2018).
     /// <para>
     /// This is a deterministic VAF-threshold rule (tumor limit of detection τ_t, normal absence ceiling τ_n),
-    /// not a probabilistic caller: it does not weigh read depth or base quality. The published Mutect2
+    /// not a probabilistic caller: it does not weigh read depth or base quality. The published Strelka joint
+    /// allele-frequency model is available as
+    /// <see cref="CallStrelkaSomaticSnv(StrelkaSnvSite, StrelkaSnvModelOptions?)"/> and the Mutect2
     /// likelihood model (TLOD/NLOD) is available as
     /// <see cref="CallSomaticMutationsMutect2(IEnumerable{VariantObservation}, int, bool, double, double)"/>.
     /// </para>
@@ -144,7 +146,7 @@ public static partial class OncologyAnalyzer
     #endregion
 
 
-    #region Mutect2 somatic likelihoods model (count-based pileup form)
+    #region Mutect2 somatic likelihoods model (biallelic pileup form)
 
     /// <summary>
     /// Mutect2 default <c>--tumor-lod-to-emit</c>: an alt allele is emitted only when its tumor log10 odds
@@ -175,6 +177,20 @@ public static partial class OncologyAnalyzer
     private const double PairHmmTristateCorrection = 3.0;
 
     /// <summary>
+    /// Mutect2 default <c>--base-quality-score-threshold</c> (18): before the Pair-HMM, a base quality below this
+    /// value is replaced by <see cref="Mutect2MinUsableBaseQuality"/>. Source: GATK
+    /// <c>PairHMM.BASE_QUALITY_SCORE_THRESHOLD = 18</c>, applied by
+    /// <c>PairHMMLikelihoodCalculationEngine.capMinimumReadQualities</c>.
+    /// </summary>
+    public const int DefaultMutect2BaseQualityScoreThreshold = 18;
+
+    /// <summary>GATK <c>QualityUtils.MIN_USABLE_Q_SCORE = 6</c>, the quality assigned to sub-threshold bases.</summary>
+    private const int Mutect2MinUsableBaseQuality = 6;
+
+    /// <summary>Largest Phred value a GATK/SAM quality byte can hold here (MAPQ 255, base qualities &lt; 128).</summary>
+    private const int Mutect2MaxQuality = 255;
+
+    /// <summary>
     /// Convergence threshold of the Dirichlet mean-field iteration (L1 change / total &lt; 0.001).
     /// Source: GATK <c>SomaticLikelihoodsEngine.CONVERGENCE_THRESHOLD = 0.001</c>.
     /// </summary>
@@ -203,7 +219,57 @@ public static partial class OncologyAnalyzer
         double NormalVaf,
         double TumorLog10Odds,
         double NormalLog10Odds,
-        SomaticStatus Status);
+        SomaticStatus Status)
+    {
+        /// <summary>
+        /// Mutect2's Bayesian allele-fraction estimate of the alt allele in the tumor (the VCF <c>FORMAT/AF</c>
+        /// value): β_alt / (β_ref + β_alt), the mean of the Dirichlet posterior β = α + Σ_r z̄_r with flat prior
+        /// α = (1, 1) (GATK <c>SomaticGenotypingEngine.addGenotypes</c>). 0.5 (the prior mean) for an empty
+        /// pileup. Differs from the empirical <see cref="TumorVaf"/> by the pseudocounts and base-quality
+        /// weighting. GATK reports it only for emitted alleles; here it is computed for every input.
+        /// </summary>
+        public double TumorAlleleFraction { get; init; }
+
+        /// <summary>
+        /// The same estimate for the matched-normal sample (GATK writes <c>FORMAT/AF</c> per sample);
+        /// NaN when there is no matched normal.
+        /// </summary>
+        public double NormalAlleleFraction { get; init; }
+    }
+
+    /// <summary>One read (fragment) covering a variant site.</summary>
+    /// <param name="BaseQuality">Phred base quality of the read base at the site (0–255).</param>
+    /// <param name="MappingQuality">
+    /// Read mapping quality; when given, the base quality is capped by it as in Mutect2. Null applies no cap.
+    /// </param>
+    public readonly record struct Mutect2Read(int BaseQuality, int? MappingQuality = null);
+
+    /// <summary>Reads of one sample at a biallelic site, split by the allele their base supports.</summary>
+    /// <param name="RefReads">Reads whose base is the reference allele.</param>
+    /// <param name="AltReads">Reads whose base is the alternate allele.</param>
+    /// <param name="OtherReads">
+    /// Optional reads whose base matches neither allele. Mutect2 keeps them in the likelihood matrix as equally
+    /// unlikely (ε/3) under both alleles.
+    /// </param>
+    public sealed record Mutect2Pileup(
+        IReadOnlyList<Mutect2Read> RefReads,
+        IReadOnlyList<Mutect2Read> AltReads,
+        IReadOnlyList<Mutect2Read>? OtherReads = null);
+
+    /// <summary>A variant site with per-read tumor and (optionally) matched-normal evidence.</summary>
+    /// <param name="Chromosome">Chromosome name.</param>
+    /// <param name="Position">1-based position.</param>
+    /// <param name="ReferenceAllele">Reference allele.</param>
+    /// <param name="AlternateAllele">Alternate allele.</param>
+    /// <param name="Tumor">Tumor reads.</param>
+    /// <param name="Normal">Matched-normal reads; null selects tumor-only mode (an empty pileup is an uncovered normal).</param>
+    public sealed record Mutect2ReadEvidence(
+        string Chromosome,
+        int Position,
+        string ReferenceAllele,
+        string AlternateAllele,
+        Mutect2Pileup Tumor,
+        Mutect2Pileup? Normal = null);
 
     /// <summary>
     /// Classifies tumor variants with the GATK Mutect2 somatic likelihoods model evaluated on a biallelic
@@ -223,11 +289,13 @@ public static partial class OncologyAnalyzer
     /// </list>
     /// Read counts are the only evidence available in <see cref="VariantObservation"/>, so every read is
     /// assigned the same base quality <paramref name="baseQuality"/> and ref reads = total − alt (biallelic
-    /// site). Because the variant base is the only position at which the two haplotypes differ, the shared
-    /// likelihood of the remaining read bases cancels in both log-odds, so the count form reproduces
-    /// Mutect2's per-read computation exactly for uniform base quality. Not modelled here (they act on the
-    /// read level or in <c>FilterMutectCalls</c>): local assembly, fragment merging / PCR-quality capping of
-    /// overlapping mates, germline-resource population priors and the post-call filters.
+    /// site); use <see cref="CallSomaticMutationsMutect2(IEnumerable{Mutect2ReadEvidence}, double, double, int)"/>
+    /// for per-read qualities. As in Mutect2, a quality below
+    /// <see cref="DefaultMutect2BaseQualityScoreThreshold"/> is replaced by 6. The likelihoods are those of the
+    /// variant base under the ungapped alignment (the shared likelihood of the other read bases cancels in both
+    /// log-odds). Not modelled here (they need full reads or act in <c>FilterMutectCalls</c>): local assembly,
+    /// haplotype Pair-HMM gap paths, fragment merging / PCR-quality capping of overlapping mates,
+    /// germline-resource population priors and the post-call filters.
     /// </summary>
     /// <param name="variants">Tumor variant observations with matched-normal read evidence.</param>
     /// <param name="baseQuality">Phred base quality Q (≥ 1) assigned to every read.</param>
@@ -257,34 +325,103 @@ public static partial class OncologyAnalyzer
         var calls = new List<Mutect2SomaticCall>();
         foreach (VariantObservation variant in variants)
         {
-            double tumorVaf = CalculateVaf(variant.TumorAltReads, variant.TumorTotalReads);
-            double normalVaf = CalculateVaf(variant.NormalAltReads, variant.NormalTotalReads);
-
-            double tlod = CalculateMutect2TumorLog10Odds(
+            CalculateVaf(variant.TumorAltReads, variant.TumorTotalReads); // validates the counts
+            var tumor = Mutect2UniformReadClasses(
                 variant.TumorTotalReads - variant.TumorAltReads, variant.TumorAltReads, baseQuality);
-            double nlod = hasMatchedNormal
-                ? CalculateMutect2NormalLog10Odds(
-                    variant.NormalTotalReads - variant.NormalAltReads, variant.NormalAltReads, baseQuality)
-                : double.NaN;
-
-            SomaticStatus status;
-            if (!(tlod > tumorLog10OddsThreshold))
+            Mutect2ReadClass[]? normal = null;
+            if (hasMatchedNormal)
             {
-                status = SomaticStatus.NotDetected;
-            }
-            else if (!hasMatchedNormal || nlod > normalLog10OddsThreshold)
-            {
-                status = SomaticStatus.Somatic;
-            }
-            else
-            {
-                status = SomaticStatus.Germline;
+                CalculateVaf(variant.NormalAltReads, variant.NormalTotalReads);
+                normal = Mutect2UniformReadClasses(
+                    variant.NormalTotalReads - variant.NormalAltReads, variant.NormalAltReads, baseQuality);
             }
 
-            calls.Add(new Mutect2SomaticCall(variant, tumorVaf, normalVaf, tlod, nlod, status));
+            calls.Add(Mutect2Call(variant, tumor, normal, tumorLog10OddsThreshold, normalLog10OddsThreshold));
         }
 
         return calls;
+    }
+
+    /// <summary>
+    /// Classifies variants with the GATK Mutect2 somatic likelihoods model from per-read base qualities. Each
+    /// read's quality is first capped by its mapping quality (when given) and replaced by 6 when below
+    /// <paramref name="baseQualityScoreThreshold"/> (<c>capMinimumReadQualities</c>); the model is then that of
+    /// <see cref="CallSomaticMutationsMutect2(IEnumerable{VariantObservation}, int, bool, double, double)"/>:
+    /// likelihoods 1−ε / ε/3 with the Q45 mismapping floor, variational TLOD, diploid NLOD, and the posterior
+    /// allele fractions. A site is tumor-only when its <see cref="Mutect2ReadEvidence.Normal"/> is null. Each
+    /// read is treated as an independent fragment (supply one entry per overlapping mate pair).
+    /// </summary>
+    /// <param name="variants">Sites with per-read evidence.</param>
+    /// <param name="tumorLog10OddsThreshold">TLOD emission threshold (default 3.0).</param>
+    /// <param name="normalLog10OddsThreshold">NLOD threshold (default 2.2).</param>
+    /// <param name="baseQualityScoreThreshold">GATK <c>--base-quality-score-threshold</c> (default 18, at least 6).</param>
+    /// <returns>One call per site, in input order; the VCF-like <see cref="Mutect2SomaticCall.Variant"/> carries the read counts.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="variants"/>, a site, a tumor pileup or a read list is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A quality or threshold is out of range.</exception>
+    public static IReadOnlyList<Mutect2SomaticCall> CallSomaticMutationsMutect2(
+        IEnumerable<Mutect2ReadEvidence> variants,
+        double tumorLog10OddsThreshold = DefaultMutect2TumorLog10OddsThreshold,
+        double normalLog10OddsThreshold = DefaultMutect2NormalLog10OddsThreshold,
+        int baseQualityScoreThreshold = DefaultMutect2BaseQualityScoreThreshold)
+    {
+        ArgumentNullException.ThrowIfNull(variants);
+        ValidateFiniteThreshold(tumorLog10OddsThreshold, nameof(tumorLog10OddsThreshold));
+        ValidateFiniteThreshold(normalLog10OddsThreshold, nameof(normalLog10OddsThreshold));
+        ValidateBaseQualityScoreThreshold(baseQualityScoreThreshold);
+
+        var calls = new List<Mutect2SomaticCall>();
+        foreach (Mutect2ReadEvidence site in variants)
+        {
+            ArgumentNullException.ThrowIfNull(site);
+            var tumor = Mutect2PileupReadClasses(site.Tumor, baseQualityScoreThreshold);
+            var normal = site.Normal is null ? null : Mutect2PileupReadClasses(site.Normal, baseQualityScoreThreshold);
+            var variant = new VariantObservation(
+                site.Chromosome, site.Position, site.ReferenceAllele, site.AlternateAllele,
+                site.Tumor.AltReads.Count, Mutect2Depth(site.Tumor),
+                site.Normal?.AltReads.Count ?? 0, site.Normal is null ? 0 : Mutect2Depth(site.Normal));
+
+            calls.Add(Mutect2Call(variant, tumor, normal, tumorLog10OddsThreshold, normalLog10OddsThreshold));
+        }
+
+        return calls;
+    }
+
+    private static int Mutect2Depth(Mutect2Pileup pileup)
+        => pileup.RefReads.Count + pileup.AltReads.Count + (pileup.OtherReads?.Count ?? 0);
+
+    /// <summary>TLOD / NLOD / allele fractions and the emit / germline decision for one site.</summary>
+    private static Mutect2SomaticCall Mutect2Call(
+        VariantObservation variant, Mutect2ReadClass[] tumor, Mutect2ReadClass[]? normal,
+        double tumorLog10OddsThreshold, double normalLog10OddsThreshold)
+    {
+        double tlod = Mutect2TumorLog10Odds(tumor);
+        double nlod = normal is null ? double.NaN : Mutect2NormalLog10Odds(normal);
+
+        SomaticStatus status;
+        if (!(tlod > tumorLog10OddsThreshold))
+        {
+            status = SomaticStatus.NotDetected;
+        }
+        else if (normal is null || nlod > normalLog10OddsThreshold)
+        {
+            status = SomaticStatus.Somatic;
+        }
+        else
+        {
+            status = SomaticStatus.Germline;
+        }
+
+        return new Mutect2SomaticCall(
+            variant,
+            CalculateVaf(variant.TumorAltReads, variant.TumorTotalReads),
+            CalculateVaf(variant.NormalAltReads, variant.NormalTotalReads),
+            tlod,
+            nlod,
+            status)
+        {
+            TumorAlleleFraction = Mutect2AlleleFraction(tumor),
+            NormalAlleleFraction = normal is null ? double.NaN : Mutect2AlleleFraction(normal),
+        };
     }
 
     /// <summary>
@@ -292,7 +429,8 @@ public static partial class OncologyAnalyzer
     /// <paramref name="refReads"/> ref and <paramref name="altReads"/> alt reads at uniform base quality:
     /// the log10 ratio of the variational model evidence with alleles {ref, alt} to that with {ref} only
     /// (GATK <c>SomaticGenotypingEngine.somaticLogOdds</c> / <c>SomaticLikelihoodsEngine.logEvidence</c>,
-    /// flat Dirichlet prior (1, 1)). Returns 0 for an empty pileup (GATK: evidence 0 with no reads).
+    /// flat Dirichlet prior (1, 1)). A quality below 18 is replaced by 6, as in Mutect2. Returns 0 for an
+    /// empty pileup (GATK: evidence 0 with no reads).
     /// </summary>
     /// <param name="refReads">Reads supporting the reference allele (≥ 0).</param>
     /// <param name="altReads">Reads supporting the alternate allele (≥ 0).</param>
@@ -302,21 +440,20 @@ public static partial class OncologyAnalyzer
     {
         ValidateReadCounts(refReads, altReads);
         ValidateBaseQuality(baseQuality);
-        if (refReads + altReads == 0)
-        {
-            return 0.0;
-        }
+        return Mutect2TumorLog10Odds(Mutect2UniformReadClasses(refReads, altReads, baseQuality));
+    }
 
-        Mutect2ReadLogLikelihoods(baseQuality, out double logMatch, out double logMismatch);
-
-        // Two read classes: ref reads (ln ℓ_ref, ln ℓ_alt) = (match, mismatch); alt reads = (mismatch, match).
-        double logEvidenceBoth = Mutect2LogEvidenceBiallelic(refReads, altReads, logMatch, logMismatch);
-
-        // Ref-only allele set: a single allele with pseudocount 1 ⇒ g(α) = g(β) = 0 and every responsibility 1,
-        // so the evidence is Σ_r ln ℓ_r,ref.
-        double logEvidenceRefOnly = refReads * logMatch + altReads * logMismatch;
-
-        return (logEvidenceBoth - logEvidenceRefOnly) / Math.Log(10.0);
+    /// <summary>
+    /// <see cref="CalculateMutect2TumorLog10Odds(int, int, int)"/> from per-read qualities.
+    /// </summary>
+    /// <param name="pileup">Tumor reads.</param>
+    /// <param name="baseQualityScoreThreshold">Qualities below this are replaced by 6 (default 18, at least 6).</param>
+    /// <returns>TLOD in log10 units.</returns>
+    public static double CalculateMutect2TumorLog10Odds(
+        Mutect2Pileup pileup, int baseQualityScoreThreshold = DefaultMutect2BaseQualityScoreThreshold)
+    {
+        ValidateBaseQualityScoreThreshold(baseQualityScoreThreshold);
+        return Mutect2TumorLog10Odds(Mutect2PileupReadClasses(pileup, baseQualityScoreThreshold));
     }
 
     /// <summary>
@@ -332,14 +469,99 @@ public static partial class OncologyAnalyzer
     {
         ValidateReadCounts(refReads, altReads);
         ValidateBaseQuality(baseQuality);
+        return Mutect2NormalLog10Odds(Mutect2UniformReadClasses(refReads, altReads, baseQuality));
+    }
 
-        Mutect2ReadLogLikelihoods(baseQuality, out double logMatch, out double logMismatch);
+    /// <summary>
+    /// <see cref="CalculateMutect2NormalLog10Odds(int, int, int)"/> from per-read qualities.
+    /// </summary>
+    /// <param name="pileup">Matched-normal reads.</param>
+    /// <param name="baseQualityScoreThreshold">Qualities below this are replaced by 6 (default 18, at least 6).</param>
+    /// <returns>NLOD in log10 units.</returns>
+    public static double CalculateMutect2NormalLog10Odds(
+        Mutect2Pileup pileup, int baseQualityScoreThreshold = DefaultMutect2BaseQualityScoreThreshold)
+    {
+        ValidateBaseQualityScoreThreshold(baseQualityScoreThreshold);
+        return Mutect2NormalLog10Odds(Mutect2PileupReadClasses(pileup, baseQualityScoreThreshold));
+    }
 
-        double logHalf = Math.Log(0.5);
-        double hetPerRead = StatisticsHelper.LogAddExp(logMatch, logMismatch) + logHalf; // symmetric for ref and alt reads
-        double homRef = refReads * logMatch + altReads * logMismatch;
-        double het = (refReads + altReads) * hetPerRead;
-        return (homRef - het) / Math.Log(10.0);
+    /// <summary>
+    /// Mutect2's Bayesian alt allele-fraction estimate for a biallelic pileup at uniform base quality:
+    /// β_alt / (β_ref + β_alt) of the Dirichlet posterior with flat prior (1, 1); see
+    /// <see cref="Mutect2SomaticCall.TumorAlleleFraction"/>. 0.5 for an empty pileup.
+    /// </summary>
+    /// <param name="refReads">Reads supporting the reference allele (≥ 0).</param>
+    /// <param name="altReads">Reads supporting the alternate allele (≥ 0).</param>
+    /// <param name="baseQuality">Phred base quality Q (≥ 1).</param>
+    /// <returns>Allele fraction in (0, 1).</returns>
+    public static double CalculateMutect2AlleleFraction(int refReads, int altReads, int baseQuality)
+    {
+        ValidateReadCounts(refReads, altReads);
+        ValidateBaseQuality(baseQuality);
+        return Mutect2AlleleFraction(Mutect2UniformReadClasses(refReads, altReads, baseQuality));
+    }
+
+    /// <summary>
+    /// <see cref="CalculateMutect2AlleleFraction(int, int, int)"/> from per-read qualities.
+    /// </summary>
+    /// <param name="pileup">Reads of one sample.</param>
+    /// <param name="baseQualityScoreThreshold">Qualities below this are replaced by 6 (default 18, at least 6).</param>
+    /// <returns>Allele fraction in (0, 1).</returns>
+    public static double CalculateMutect2AlleleFraction(
+        Mutect2Pileup pileup, int baseQualityScoreThreshold = DefaultMutect2BaseQualityScoreThreshold)
+    {
+        ValidateBaseQualityScoreThreshold(baseQualityScoreThreshold);
+        return Mutect2AlleleFraction(Mutect2PileupReadClasses(pileup, baseQualityScoreThreshold));
+    }
+
+    /// <summary>Reads sharing the same (ln ℓ_ref, ln ℓ_alt): they have identical responsibilities.</summary>
+    private readonly record struct Mutect2ReadClass(double LogRef, double LogAlt, int Count);
+
+    private static Mutect2ReadClass[] Mutect2UniformReadClasses(int refReads, int altReads, int baseQuality)
+    {
+        int quality = Mutect2EffectiveBaseQuality(baseQuality, null, DefaultMutect2BaseQualityScoreThreshold);
+        Mutect2ReadLogLikelihoods(quality, out double logMatch, out double logMismatch);
+        return new[]
+        {
+            new Mutect2ReadClass(logMatch, logMismatch, refReads),
+            new Mutect2ReadClass(logMismatch, logMatch, altReads),
+        }.Where(c => c.Count > 0).ToArray();
+    }
+
+    private static Mutect2ReadClass[] Mutect2PileupReadClasses(Mutect2Pileup pileup, int baseQualityScoreThreshold)
+    {
+        ArgumentNullException.ThrowIfNull(pileup);
+        ArgumentNullException.ThrowIfNull(pileup.RefReads);
+        ArgumentNullException.ThrowIfNull(pileup.AltReads);
+
+        var classes = new Dictionary<(double LogRef, double LogAlt), int>();
+        Add(pileup.RefReads, supportsRef: true, supportsAlt: false);
+        Add(pileup.AltReads, supportsRef: false, supportsAlt: true);
+        Add(pileup.OtherReads ?? Array.Empty<Mutect2Read>(), supportsRef: false, supportsAlt: false);
+        return classes.Select(c => new Mutect2ReadClass(c.Key.LogRef, c.Key.LogAlt, c.Value)).ToArray();
+
+        void Add(IReadOnlyList<Mutect2Read> reads, bool supportsRef, bool supportsAlt)
+        {
+            foreach (Mutect2Read read in reads)
+            {
+                if (read.BaseQuality is < 0 or > Mutect2MaxQuality || read.MappingQuality is < 0 or > Mutect2MaxQuality)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(reads), read, "Base and mapping qualities must be in [0, 255].");
+                }
+
+                int quality = Mutect2EffectiveBaseQuality(read.BaseQuality, read.MappingQuality, baseQualityScoreThreshold);
+                Mutect2ReadLogLikelihoods(quality, out double logMatch, out double logMismatch);
+                var key = (supportsRef ? logMatch : logMismatch, supportsAlt ? logMatch : logMismatch);
+                classes[key] = classes.GetValueOrDefault(key) + 1;
+            }
+        }
+    }
+
+    /// <summary>GATK <c>capMinimumReadQualities</c>: cap by MAPQ, then replace sub-threshold qualities by 6.</summary>
+    private static int Mutect2EffectiveBaseQuality(int baseQuality, int? mappingQuality, int threshold)
+    {
+        int capped = mappingQuality is int mapq ? Math.Min(baseQuality, mapq) : baseQuality;
+        return capped < threshold ? Mutect2MinUsableBaseQuality : capped;
     }
 
     /// <summary>
@@ -359,57 +581,91 @@ public static partial class OncologyAnalyzer
         logMismatch = Math.Max(mismatch, cap);
     }
 
-    /// <summary>
-    /// Variational log model evidence ln P(R | {ref, alt}) of GATK <c>SomaticLikelihoodsEngine.logEvidence</c>
-    /// for two read classes (n_ref ref reads, n_alt alt reads) with a flat Dirichlet prior α = (1, 1):
-    /// iterate β = α + Σ_r z̄_r with z̄_ra ∝ exp(ψ(β_a) − ψ(Σβ))·ℓ_ra from β = (1, 1) until
-    /// ‖β_new − β‖₁ / Σβ_new &lt; 0.001, then
-    /// ln P = g(α) − g(β) + Σ_r Σ_a z̄_ra (ln ℓ_ra − ln z̄_ra), g(ω) = lnΓ(Σω) − Σ lnΓ(ω_a).
-    /// Reads of one class share identical responsibilities, so the per-read sums are class count × value.
-    /// </summary>
-    private static double Mutect2LogEvidenceBiallelic(int refReads, int altReads, double logMatch, double logMismatch)
+    private static double Mutect2TumorLog10Odds(Mutect2ReadClass[] reads)
     {
-        // Allele order (ref, alt). Ref-read column (logMatch, logMismatch); alt-read column (logMismatch, logMatch).
-        double[] prior = { 1.0, 1.0 };
+        if (reads.Length == 0)
+        {
+            return 0.0;
+        }
+
+        double[] posterior = Mutect2AlleleFractionsPosterior(reads);
+        double logEvidenceBoth = Mutect2LogEvidence(reads, posterior);
+
+        // Ref-only allele set: a single allele with pseudocount 1 ⇒ g(α) = g(β) = 0 and every responsibility 1,
+        // so the evidence is Σ_r ln ℓ_r,ref.
+        double logEvidenceRefOnly = reads.Sum(c => c.Count * c.LogRef);
+
+        return (logEvidenceBoth - logEvidenceRefOnly) / Math.Log(10.0);
+    }
+
+    private static double Mutect2NormalLog10Odds(Mutect2ReadClass[] reads)
+    {
+        double logHalf = Math.Log(0.5);
+        double homRef = reads.Sum(c => c.Count * c.LogRef);
+        double het = reads.Sum(c => c.Count * (StatisticsHelper.LogAddExp(c.LogRef, c.LogAlt) + logHalf));
+        return (homRef - het) / Math.Log(10.0);
+    }
+
+    private static double Mutect2AlleleFraction(Mutect2ReadClass[] reads)
+    {
+        // No reads: GATK uses the flat prior pseudocounts themselves.
+        double[] posterior = reads.Length == 0 ? new[] { 1.0, 1.0 } : Mutect2AlleleFractionsPosterior(reads);
+        return posterior[1] / (posterior[0] + posterior[1]);
+    }
+
+    /// <summary>
+    /// GATK <c>SomaticLikelihoodsEngine.alleleFractionsPosterior</c> for alleles (ref, alt) with a flat
+    /// Dirichlet prior α = (1, 1): iterate β = α + Σ_r z̄_r with z̄_ra ∝ exp(ψ(β_a) − ψ(Σβ))·ℓ_ra from
+    /// β = (1, 1) until ‖β_new − β‖₁ / Σβ_new &lt; 0.001.
+    /// </summary>
+    private static double[] Mutect2AlleleFractionsPosterior(Mutect2ReadClass[] reads)
+    {
         double[] posterior = { 1.0, 1.0 };
         bool converged = false;
         while (!converged)
         {
-            Mutect2Responsibilities(posterior, logMatch, logMismatch, out double refReadRef, out double refReadAlt,
-                out double altReadRef, out double altReadAlt);
-            double[] updated =
+            double[] updated = { 1.0, 1.0 };
+            foreach (Mutect2ReadClass c in reads)
             {
-                refReads * refReadRef + altReads * altReadRef + prior[0],
-                refReads * refReadAlt + altReads * altReadAlt + prior[1],
-            };
+                (double zRef, double zAlt) = Mutect2Responsibilities(posterior, c);
+                updated[0] += c.Count * zRef;
+                updated[1] += c.Count * zAlt;
+            }
+
             double distance = Math.Abs(posterior[0] - updated[0]) + Math.Abs(posterior[1] - updated[1]);
             converged = distance / (updated[0] + updated[1]) < Mutect2ConvergenceThreshold;
             posterior = updated;
         }
 
-        Mutect2Responsibilities(posterior, logMatch, logMismatch, out double rr, out double ra,
-            out double ar, out double aa);
-
-        double priorContribution = LogDirichletNormalization(prior);
-        double posteriorContribution = -LogDirichletNormalization(posterior);
-        double refReadTerm = LikelihoodTerm(logMatch, rr) + LikelihoodTerm(logMismatch, ra) - XLogX(rr) - XLogX(ra);
-        double altReadTerm = LikelihoodTerm(logMismatch, ar) + LikelihoodTerm(logMatch, aa) - XLogX(ar) - XLogX(aa);
-        return priorContribution + posteriorContribution + refReads * refReadTerm + altReads * altReadTerm;
+        return posterior;
     }
 
     /// <summary>
-    /// Mean-field responsibilities z̄_ra = softmax_a(ψ(β_a) − ψ(Σβ) + ln ℓ_ra) for a ref read and an alt read.
+    /// Variational log model evidence ln P(R | {ref, alt}) of GATK <c>SomaticLikelihoodsEngine.logEvidence</c>
+    /// at the converged posterior β:
+    /// ln P = g(α) − g(β) + Σ_r Σ_a z̄_ra (ln ℓ_ra − ln z̄_ra), g(ω) = lnΓ(Σω) − Σ lnΓ(ω_a).
     /// </summary>
-    private static void Mutect2Responsibilities(
-        double[] posterior, double logMatch, double logMismatch,
-        out double refReadRef, out double refReadAlt, out double altReadRef, out double altReadAlt)
+    private static double Mutect2LogEvidence(Mutect2ReadClass[] reads, double[] posterior)
+    {
+        double evidence = LogDirichletNormalization(new[] { 1.0, 1.0 }) - LogDirichletNormalization(posterior);
+        foreach (Mutect2ReadClass c in reads)
+        {
+            (double zRef, double zAlt) = Mutect2Responsibilities(posterior, c);
+            evidence += c.Count * (LikelihoodTerm(c.LogRef, zRef) + LikelihoodTerm(c.LogAlt, zAlt)
+                - XLogX(zRef) - XLogX(zAlt));
+        }
+
+        return evidence;
+    }
+
+    /// <summary>Mean-field responsibilities z̄_ra = softmax_a(ψ(β_a) − ψ(Σβ) + ln ℓ_ra) of one read class.</summary>
+    private static (double Ref, double Alt) Mutect2Responsibilities(double[] posterior, Mutect2ReadClass read)
     {
         double digammaSum = StatisticsHelper.Digamma(posterior[0] + posterior[1]);
         double logWeightRef = StatisticsHelper.Digamma(posterior[0]) - digammaSum;
         double logWeightAlt = StatisticsHelper.Digamma(posterior[1]) - digammaSum;
 
-        (refReadRef, refReadAlt) = Softmax2(logWeightRef + logMatch, logWeightAlt + logMismatch);
-        (altReadRef, altReadAlt) = Softmax2(logWeightRef + logMismatch, logWeightAlt + logMatch);
+        return Softmax2(logWeightRef + read.LogRef, logWeightAlt + read.LogAlt);
     }
 
     private static (double First, double Second) Softmax2(double a, double b)
@@ -447,6 +703,16 @@ public static partial class OncologyAnalyzer
         }
     }
 
+    private static void ValidateBaseQualityScoreThreshold(int threshold)
+    {
+        // GATK PairHMMLikelihoodCalculationEngine rejects a threshold below MIN_USABLE_Q_SCORE.
+        if (threshold is < Mutect2MinUsableBaseQuality or > Mutect2MaxQuality)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(threshold), threshold, "Base-quality score threshold must be in [6, 255].");
+        }
+    }
+
     private static void ValidateReadCounts(int refReads, int altReads)
     {
         if (refReads < 0)
@@ -471,13 +737,583 @@ public static partial class OncologyAnalyzer
     #endregion
 
 
+    #region Strelka somatic SNV model (Saunders et al. 2012)
+
+    /// <summary>
+    /// Strelka prior probability of a somatic state, P(S) = 1×10⁻⁶ (Saunders et al. 2012, §2.3; the
+    /// <c>somatic_snv_rate</c> default of the original <c>strelka_shared.hh</c>).
+    /// </summary>
+    public const double DefaultStrelkaSomaticSnvPrior = 1e-6;
+
+    /// <summary>
+    /// Strelka shared (tumor and normal) site noise rate μ = 5×10⁻⁷ for SNVs (Saunders et al. 2012, §2.3.1).
+    /// </summary>
+    public const double DefaultStrelkaNoiseRate = 5e-7;
+
+    /// <summary>Strelka fraction σ = 0.5 of SNV noise that is confined to one strand (Saunders et al. 2012, §2.3.1).</summary>
+    public const double DefaultStrelkaStrandNoiseFraction = 0.5;
+
+    /// <summary>Strelka germline SNV heterozygosity θ = 0.001 (Saunders et al. 2012, §2.3.1).</summary>
+    public const double DefaultStrelkaHeterozygosity = 0.001;
+
+    /// <summary>
+    /// Minimum normal-ref/ref somatic quality for a reported SNV: 15 (Strelka workflow
+    /// <c>ssnvQuality_LowerBound = 15</c>; Saunders et al. 2012 reports SNV calls with Q ≥ 15).
+    /// </summary>
+    public const int DefaultStrelkaMinSomaticQuality = 15;
+
+    /// <summary>Allele-frequency grid: 0, 0.1, …, 1 — 11 points per allele-pair axis (Saunders et al. 2012, §2.3.2).</summary>
+    private const int StrelkaFrequencySteps = 10;
+
+    private const int StrelkaBaseCount = 4;
+
+    /// <summary>Unordered base pairs (allele-frequency axes); bases are indexed A, C, G, T.</summary>
+    private static readonly (int First, int Second)[] StrelkaAllelePairs =
+        { (0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3) };
+
+    /// <summary>Frequency states: 4 homozygous + 6 axes × 9 interior frequencies.</summary>
+    private const int StrelkaStateCount = StrelkaBaseCount + 6 * (StrelkaFrequencySteps - 1);
+
+    /// <summary>Strand-noise states: 3 non-reference alleles × on-strand frequencies 0.1–0.4.</summary>
+    private const int StrelkaStrandStateCount = 3 * (StrelkaFrequencySteps / 2 - 1);
+
+    /// <summary>One base call covering a site, as used by the Strelka model.</summary>
+    /// <param name="Base">Called base (A, C, G or T).</param>
+    /// <param name="BaseQuality">Phred base quality Q (≥ 1); error probability e = 10^(−Q/10).</param>
+    /// <param name="IsForwardStrand">
+    /// Read strand. Null when unknown; the single-strand noise states are then not evaluated (see
+    /// <see cref="StrelkaSomaticSnvResult.StrandNoiseModelled"/>).
+    /// </param>
+    public readonly record struct StrelkaRead(char Base, int BaseQuality, bool? IsForwardStrand = null);
+
+    /// <summary>A candidate SNV site with tumor and matched-normal base calls.</summary>
+    /// <param name="ReferenceBase">Reference base (A, C, G or T).</param>
+    /// <param name="TumorReads">Tumor base calls (Strelka tier-1 filtering is the caller's responsibility).</param>
+    /// <param name="NormalReads">Matched-normal base calls (tier 1).</param>
+    /// <param name="TumorTier2Reads">
+    /// Optional tumor base calls under the permissive tier-2 read filtration; supply together with
+    /// <paramref name="NormalTier2Reads"/> to obtain Q = min(Q_tier1, Q_tier2).
+    /// </param>
+    /// <param name="NormalTier2Reads">Optional normal tier-2 base calls.</param>
+    public sealed record StrelkaSnvSite(
+        char ReferenceBase,
+        IReadOnlyList<StrelkaRead> TumorReads,
+        IReadOnlyList<StrelkaRead> NormalReads,
+        IReadOnlyList<StrelkaRead>? TumorTier2Reads = null,
+        IReadOnlyList<StrelkaRead>? NormalTier2Reads = null);
+
+    /// <summary>Parameters of the Strelka somatic SNV model; defaults are those of Saunders et al. 2012.</summary>
+    public sealed record StrelkaSnvModelOptions
+    {
+        /// <summary>Prior probability of a somatic state, P(S), in (0, 1).</summary>
+        public double SomaticPrior { get; init; } = DefaultStrelkaSomaticSnvPrior;
+
+        /// <summary>Shared site noise rate μ, in (0, 1).</summary>
+        public double NoiseRate { get; init; } = DefaultStrelkaNoiseRate;
+
+        /// <summary>Single-strand fraction σ of the noise, in [0, 1].</summary>
+        public double StrandNoiseFraction { get; init; } = DefaultStrelkaStrandNoiseFraction;
+
+        /// <summary>Germline heterozygosity θ, in (0, 0.5].</summary>
+        public double Heterozygosity { get; init; } = DefaultStrelkaHeterozygosity;
+
+        /// <summary>QSS_NT threshold used by <see cref="StrelkaSomaticSnvResult.IsSomatic"/>.</summary>
+        public int MinSomaticQuality { get; init; } = DefaultStrelkaMinSomaticQuality;
+    }
+
+    /// <summary>Most probable normal genotype (Strelka <c>NT</c>).</summary>
+    public enum StrelkaNormalGenotype
+    {
+        /// <summary>Homozygous reference.</summary>
+        Reference,
+
+        /// <summary>Heterozygous (any non-homozygous normal allele frequency).</summary>
+        Heterozygous,
+
+        /// <summary>Homozygous non-reference.</summary>
+        Homozygous,
+
+        /// <summary>Tier 1 and tier 2 disagree on the normal genotype.</summary>
+        Conflict,
+    }
+
+    /// <summary>Result of the Strelka somatic SNV model at one site.</summary>
+    /// <param name="SomaticQuality">
+    /// QSS: Phred-scaled posterior probability that there is no somatic variant, −10·log10(1 − P(S|D)),
+    /// rounded; the minimum over the two tiers when tier-2 evidence is supplied.
+    /// </param>
+    /// <param name="NormalGenotype">NT: most probable normal genotype.</param>
+    /// <param name="NormalGenotypeSomaticQuality">
+    /// QSS_NT: Phred-scaled 1 − P(S|D)·P(G_n|D_n) for G_n = <paramref name="NormalGenotype"/>, rounded;
+    /// 0 when QSS is 0 or the tiers disagree on G_n.
+    /// </param>
+    /// <param name="SomaticProbability">P(S|D) of the tier that determines <paramref name="SomaticQuality"/>.</param>
+    /// <param name="NormalGenotypeProbability">
+    /// P(G_n|D_n) of the most probable normal frequency state, for the tier that determines
+    /// <paramref name="NormalGenotypeSomaticQuality"/>.
+    /// </param>
+    /// <param name="IsSomatic">
+    /// True when NT is <see cref="StrelkaNormalGenotype.Reference"/> and QSS_NT is at least
+    /// <see cref="StrelkaSnvModelOptions.MinSomaticQuality"/>.
+    /// </param>
+    /// <param name="StrandNoiseModelled">
+    /// False when a read lacks strand information, so the single-strand noise states were not evaluated.
+    /// </param>
+    public readonly record struct StrelkaSomaticSnvResult(
+        int SomaticQuality,
+        StrelkaNormalGenotype NormalGenotype,
+        int NormalGenotypeSomaticQuality,
+        double SomaticProbability,
+        double NormalGenotypeProbability,
+        bool IsSomatic,
+        bool StrandNoiseModelled);
+
+    /// <summary>
+    /// Scores a candidate somatic SNV with the joint tumor/normal allele-frequency model of Strelka
+    /// (Saunders et al. 2012, Bioinformatics 28:1811, §2.3), as realized by the original Strelka strand-grid
+    /// SNV caller:
+    /// <list type="number">
+    /// <item><description>Each sample's likelihood L(f) = Π_b P(b | f) is evaluated on the frequency states
+    /// {A, C, G, T homozygous; six allele pairs × 0.1 … 0.9}; a base matches its allele with probability 1−e and
+    /// each other base has probability e/3, e = 10^(−Q/10).</description></item>
+    /// <item><description>Normal frequency prior π(f_n) = (1−μ)·P_diploid(f_n) + μ·P_noise(f_n): P_diploid from θ;
+    /// strand-symmetric noise (weight 1−σ) is uniform over the non-diploid frequencies of each axis, weighted by
+    /// that axis's diploid mass P(het) + [P(hom₁) + P(hom₂)]/3; single-strand noise (weight σ) mixes the
+    /// reference with one other allele at 0.1 … 0.4 on one strand only.</description></item>
+    /// <item><description>Joint prior: P(f_t, f_n) = π(f_n)·(1−γ) when f_t = f_n, and π(f_n)·γ·U(f_t) for
+    /// f_t ≠ f_n (γ = P(S)); single-strand noise is shared by construction.</description></item>
+    /// <item><description>QSS = −10·log10 P(f_t = f_n | D); QSS_NT = −10·log10(1 − P(S|D)·P(G_n|D_n)), where
+    /// P(G_n|D_n) is a single-sample posterior (Strelka's polymorphic-site genotype prior) over the normal
+    /// frequency states.</description></item>
+    /// </list>
+    /// Reads must already be filtered as desired (Strelka tiers filter by mapping quality and mismatch
+    /// density); contamination of the normal by tumor cells is not part of this 2012 model. The model is for
+    /// SNVs only. Tumor purity needs no parameter: low tumor allele frequencies are covered by the grid.
+    /// </summary>
+    /// <param name="site">Reference base and base calls.</param>
+    /// <param name="options">Model parameters; null selects the published defaults.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="site"/> or a required read list is null.</exception>
+    /// <exception cref="ArgumentException">A base is not A/C/G/T, or only one tier-2 list is supplied.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A quality or option is out of range.</exception>
+    public static StrelkaSomaticSnvResult CallStrelkaSomaticSnv(
+        StrelkaSnvSite site, StrelkaSnvModelOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(site);
+        options ??= new StrelkaSnvModelOptions();
+        ValidateStrelkaOptions(options);
+        int reference = StrelkaBaseIndex(site.ReferenceBase, nameof(site));
+        ValidateStrelkaReads(site.TumorReads, nameof(site.TumorReads));
+        ValidateStrelkaReads(site.NormalReads, nameof(site.NormalReads));
+        if ((site.TumorTier2Reads is null) != (site.NormalTier2Reads is null))
+        {
+            throw new ArgumentException("Tier-2 evidence needs both tumor and normal reads.", nameof(site));
+        }
+
+        IEnumerable<StrelkaRead> allReads = site.TumorReads.Concat(site.NormalReads);
+        if (site.TumorTier2Reads is not null)
+        {
+            ValidateStrelkaReads(site.TumorTier2Reads, nameof(site.TumorTier2Reads));
+            ValidateStrelkaReads(site.NormalTier2Reads!, nameof(site.NormalTier2Reads));
+            allReads = allReads.Concat(site.TumorTier2Reads).Concat(site.NormalTier2Reads!);
+        }
+
+        bool strand = allReads.All(r => r.IsForwardStrand.HasValue);
+        StrelkaPriors priors = BuildStrelkaPriors(reference, options);
+
+        StrelkaTier tier1 = EvaluateStrelkaTier(
+            reference, site.TumorReads, site.NormalReads, priors, options.SomaticPrior, strand);
+        StrelkaTier qssTier = tier1;
+        StrelkaTier ntTier = tier1;
+        bool conflict = false;
+        if (site.TumorTier2Reads is not null)
+        {
+            StrelkaTier tier2 = EvaluateStrelkaTier(
+                reference, site.TumorTier2Reads, site.NormalTier2Reads!, priors, options.SomaticPrior, strand);
+            if (tier2.Quality < tier1.Quality)
+            {
+                qssTier = tier2;
+            }
+
+            if (tier2.NormalGenotypeQuality < tier1.NormalGenotypeQuality)
+            {
+                ntTier = tier2;
+            }
+
+            conflict = tier1.NormalGenotype != tier2.NormalGenotype;
+        }
+
+        StrelkaNormalGenotype genotype = conflict ? StrelkaNormalGenotype.Conflict : ntTier.NormalGenotype;
+        int ntQuality = conflict || qssTier.Quality == 0 ? 0 : ntTier.NormalGenotypeQuality;
+        return new StrelkaSomaticSnvResult(
+            qssTier.Quality,
+            genotype,
+            ntQuality,
+            qssTier.SomaticProbability,
+            ntTier.NormalGenotypeProbability,
+            genotype == StrelkaNormalGenotype.Reference && ntQuality >= options.MinSomaticQuality,
+            strand);
+    }
+
+    /// <summary>
+    /// <see cref="CallStrelkaSomaticSnv(StrelkaSnvSite, StrelkaSnvModelOptions?)"/> from read counts: every read
+    /// gets base quality <paramref name="baseQuality"/> and the reference reads are total − alt. Counts carry no
+    /// strand, so the single-strand noise states are not evaluated.
+    /// </summary>
+    /// <param name="variant">A single-base substitution with tumor and normal counts.</param>
+    /// <param name="baseQuality">Phred base quality Q (≥ 1) of every read.</param>
+    /// <param name="options">Model parameters; null selects the published defaults.</param>
+    /// <exception cref="ArgumentException">The alleles are not two different A/C/G/T bases.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Counts, quality or options are out of range.</exception>
+    public static StrelkaSomaticSnvResult CallStrelkaSomaticSnv(
+        VariantObservation variant, int baseQuality, StrelkaSnvModelOptions? options = null)
+    {
+        ValidateBaseQuality(baseQuality);
+        CalculateVaf(variant.TumorAltReads, variant.TumorTotalReads); // validates the counts
+        CalculateVaf(variant.NormalAltReads, variant.NormalTotalReads);
+        if (variant.ReferenceAllele is not { Length: 1 } || variant.AlternateAllele is not { Length: 1 })
+        {
+            throw new ArgumentException("The Strelka model here scores single-base substitutions only.", nameof(variant));
+        }
+
+        char reference = variant.ReferenceAllele[0];
+        char alternate = variant.AlternateAllele[0];
+        if (StrelkaBaseIndex(reference, nameof(variant)) == StrelkaBaseIndex(alternate, nameof(variant)))
+        {
+            throw new ArgumentException("Reference and alternate bases must differ.", nameof(variant));
+        }
+
+        StrelkaRead[] Reads(int alt, int total) => Enumerable.Repeat(new StrelkaRead(reference, baseQuality), total - alt)
+            .Concat(Enumerable.Repeat(new StrelkaRead(alternate, baseQuality), alt))
+            .ToArray();
+
+        return CallStrelkaSomaticSnv(
+            new StrelkaSnvSite(
+                reference,
+                Reads(variant.TumorAltReads, variant.TumorTotalReads),
+                Reads(variant.NormalAltReads, variant.NormalTotalReads)),
+            options);
+    }
+
+    /// <summary>Log priors over the normal frequency states (natural log).</summary>
+    private sealed record StrelkaPriors(double[] Somatic, double[] NormalGenotype, double StrandState);
+
+    private readonly record struct StrelkaTier(
+        int Quality,
+        int NormalGenotypeQuality,
+        StrelkaNormalGenotype NormalGenotype,
+        double SomaticProbability,
+        double NormalGenotypeProbability);
+
+    private static StrelkaPriors BuildStrelkaPriors(int reference, StrelkaSnvModelOptions options)
+    {
+        double theta = options.Heterozygosity;
+
+        // Diploid genotype priors (10 genotypes: hom b, het pair p) of the genomic and polymorphic-site models.
+        var genomicHom = new double[StrelkaBaseCount];
+        var genomicHet = new double[StrelkaAllelePairs.Length];
+        var polyHom = new double[StrelkaBaseCount];
+        var polyHet = new double[StrelkaAllelePairs.Length];
+        double nonReference = 0.0;
+        for (int b = 0; b < StrelkaBaseCount; b++)
+        {
+            polyHom[b] = b == reference ? 0.25 * (1 - theta) : 0.25 / 3 * (1 - theta);
+            if (b != reference)
+            {
+                genomicHom[b] = theta / 3 / 2;
+                nonReference += genomicHom[b];
+            }
+        }
+
+        for (int p = 0; p < StrelkaAllelePairs.Length; p++)
+        {
+            bool hasReference = StrelkaAllelePairs[p].First == reference || StrelkaAllelePairs[p].Second == reference;
+            genomicHet[p] = hasReference ? theta / 3 : theta / 3 * theta;
+            polyHet[p] = hasReference ? 0.5 / 3 * (1 - theta) : theta / 3;
+            nonReference += genomicHet[p];
+        }
+
+        genomicHom[reference] = 1 - nonReference;
+
+        // Strand noise: half-axes reference + one allele, weighted by P(ref/ref)/3, spread over 2·4 frequencies.
+        double strandState = Math.Log(genomicHom[reference] / 3) +
+                             Math.Log(options.NoiseRate * options.StrandNoiseFraction) -
+                             Math.Log(StrelkaFrequencySteps - 2);
+
+        return new StrelkaPriors(
+            StrelkaFrequencyPrior(genomicHom, genomicHet, options),
+            StrelkaFrequencyPrior(polyHom, polyHet, options),
+            strandState);
+    }
+
+    /// <summary>(1−μ)·diploid prior at the diploid states, μ(1−σ)·axis mass/8 at the other frequencies.</summary>
+    private static double[] StrelkaFrequencyPrior(double[] hom, double[] het, StrelkaSnvModelOptions options)
+    {
+        double logSignal = Math.Log(1 - options.NoiseRate);
+        double logNoise = Math.Log(options.NoiseRate * (1 - options.StrandNoiseFraction)) -
+                          Math.Log(StrelkaFrequencySteps - 2);
+        var prior = new double[StrelkaStateCount];
+        for (int b = 0; b < StrelkaBaseCount; b++)
+        {
+            prior[b] = Math.Log(hom[b]) + logSignal;
+        }
+
+        for (int p = 0; p < StrelkaAllelePairs.Length; p++)
+        {
+            (int first, int second) = StrelkaAllelePairs[p];
+            double axis = Math.Log(het[p] + (hom[first] + hom[second]) / 3);
+            for (int k = 1; k < StrelkaFrequencySteps; k++)
+            {
+                prior[StrelkaPairState(p, k)] =
+                    k == StrelkaFrequencySteps / 2 ? Math.Log(het[p]) + logSignal : axis + logNoise;
+            }
+        }
+
+        return prior;
+    }
+
+    private static int StrelkaPairState(int pair, int step)
+        => StrelkaBaseCount + pair * (StrelkaFrequencySteps - 1) + step - 1;
+
+    /// <summary>ln L(f) over the frequency states; the pair frequency is that of the pair's first allele.</summary>
+    private static double[] StrelkaLogLikelihoods(IReadOnlyList<StrelkaRead> reads)
+    {
+        var likelihood = new double[StrelkaStateCount];
+        foreach (StrelkaRead read in reads)
+        {
+            int observed = StrelkaBaseIndex(read.Base, nameof(reads));
+            double error = Math.Pow(10.0, -read.BaseQuality / 10.0);
+            double match = 1 - error;
+            double mismatch = error / 3;
+            for (int b = 0; b < StrelkaBaseCount; b++)
+            {
+                likelihood[b] += Math.Log(observed == b ? match : mismatch);
+            }
+
+            for (int p = 0; p < StrelkaAllelePairs.Length; p++)
+            {
+                (int first, int second) = StrelkaAllelePairs[p];
+                for (int k = 1; k < StrelkaFrequencySteps; k++)
+                {
+                    double f = (double)k / StrelkaFrequencySteps;
+                    double pFirst = observed == first ? match : mismatch;
+                    double pSecond = observed == second ? match : mismatch;
+                    likelihood[StrelkaPairState(p, k)] += Math.Log(f * pFirst + (1 - f) * pSecond);
+                }
+            }
+        }
+
+        return likelihood;
+    }
+
+    /// <summary>
+    /// ln L of the single-strand noise states: one strand carries reference + allele at frequency f, the other
+    /// is error-only reference; the noisy strand is forward or reverse with probability ½ each.
+    /// </summary>
+    private static double[] StrelkaStrandLogLikelihoods(int reference, IReadOnlyList<StrelkaRead> reads)
+    {
+        var likelihood = new double[StrelkaStrandStateCount];
+        int state = 0;
+        for (int alternate = 0; alternate < StrelkaBaseCount; alternate++)
+        {
+            if (alternate == reference)
+            {
+                continue;
+            }
+
+            for (int k = 1; k < StrelkaFrequencySteps / 2; k++, state++)
+            {
+                double f = (double)k / StrelkaFrequencySteps;
+                double forwardNoise = 0.0;
+                double reverseNoise = 0.0;
+                foreach (StrelkaRead read in reads)
+                {
+                    int observed = StrelkaBaseIndex(read.Base, nameof(reads));
+                    double error = Math.Pow(10.0, -read.BaseQuality / 10.0);
+                    double match = 1 - error;
+                    double mismatch = error / 3;
+                    double onStrand, offStrand;
+                    if (observed == reference)
+                    {
+                        onStrand = match * (1 - f) + mismatch * f;
+                        offStrand = match;
+                    }
+                    else
+                    {
+                        onStrand = observed == alternate ? match * f + mismatch * (1 - f) : mismatch;
+                        offStrand = mismatch;
+                    }
+
+                    bool forward = read.IsForwardStrand == true;
+                    forwardNoise += Math.Log(forward ? onStrand : offStrand);
+                    reverseNoise += Math.Log(forward ? offStrand : onStrand);
+                }
+
+                likelihood[state] = StatisticsHelper.LogAddExp(forwardNoise, reverseNoise) + Math.Log(0.5);
+            }
+        }
+
+        return likelihood;
+    }
+
+    private static StrelkaTier EvaluateStrelkaTier(
+        int reference,
+        IReadOnlyList<StrelkaRead> tumorReads,
+        IReadOnlyList<StrelkaRead> normalReads,
+        StrelkaPriors priors,
+        double somaticPrior,
+        bool strand)
+    {
+        double[] tumor = StrelkaLogLikelihoods(tumorReads);
+        double[] normal = StrelkaLogLikelihoods(normalReads);
+
+        double logSame = Math.Log(1 - somaticPrior);
+        double logDifferent = Math.Log(somaticPrior) - Math.Log(StrelkaStateCount - 1);
+        double nonSomatic = double.NegativeInfinity;
+        double somatic = double.NegativeInfinity;
+        for (int n = 0; n < StrelkaStateCount; n++)
+        {
+            double weighted = priors.Somatic[n] + normal[n];
+            for (int t = 0; t < StrelkaStateCount; t++)
+            {
+                if (t == n)
+                {
+                    nonSomatic = StatisticsHelper.LogAddExp(nonSomatic, weighted + logSame + tumor[t]);
+                }
+                else
+                {
+                    somatic = StatisticsHelper.LogAddExp(somatic, weighted + logDifferent + tumor[t]);
+                }
+            }
+        }
+
+        if (strand && priors.StrandState > double.NegativeInfinity)
+        {
+            double[] tumorStrand = StrelkaStrandLogLikelihoods(reference, tumorReads);
+            double[] normalStrand = StrelkaStrandLogLikelihoods(reference, normalReads);
+            for (int s = 0; s < StrelkaStrandStateCount; s++)
+            {
+                nonSomatic = StatisticsHelper.LogAddExp(
+                    nonSomatic, priors.StrandState + logSame + normalStrand[s] + tumorStrand[s]);
+            }
+        }
+
+        double total = StatisticsHelper.LogAddExp(nonSomatic, somatic);
+        double logNonSomatic = nonSomatic - total;
+        double somaticProbability = Math.Exp(somatic - total);
+
+        // Single-sample normal posterior.
+        int best = 0;
+        var posterior = new double[StrelkaStateCount];
+        for (int n = 0; n < StrelkaStateCount; n++)
+        {
+            posterior[n] = priors.NormalGenotype[n] + normal[n];
+            if (posterior[n] > posterior[best])
+            {
+                best = n;
+            }
+        }
+
+        double evidence = double.NegativeInfinity;
+        double others = double.NegativeInfinity;
+        for (int n = 0; n < StrelkaStateCount; n++)
+        {
+            evidence = StatisticsHelper.LogAddExp(evidence, posterior[n]);
+            if (n != best)
+            {
+                others = StatisticsHelper.LogAddExp(others, posterior[n]);
+            }
+        }
+
+        double logOtherGenotype = others - evidence;
+        double logGenotype = posterior[best] - evidence;
+        // ln[1 − P(S)·P(G)] = ln[(1 − P(S)) + P(S)·(1 − P(G))].
+        double logWrong = StatisticsHelper.LogAddExp(logNonSomatic, (somatic - total) + logOtherGenotype);
+
+        StrelkaNormalGenotype genotype = StrelkaGenotypeOfState(best, reference);
+
+        return new StrelkaTier(
+            StrelkaPhred(logNonSomatic),
+            StrelkaPhred(logWrong),
+            genotype,
+            somaticProbability,
+            Math.Exp(logGenotype));
+    }
+
+    /// <summary>Strelka <c>NT</c> of a frequency state: any non-homozygous frequency is heterozygous.</summary>
+    private static StrelkaNormalGenotype StrelkaGenotypeOfState(int state, int reference)
+    {
+        if (state >= StrelkaBaseCount)
+        {
+            return StrelkaNormalGenotype.Heterozygous;
+        }
+
+        return state == reference ? StrelkaNormalGenotype.Reference : StrelkaNormalGenotype.Homozygous;
+    }
+
+    /// <summary>Strelka <c>error_prob_to_qphred</c>: ⌊−10·max(−307, log10 p) + ½⌋.</summary>
+    private static int StrelkaPhred(double logProbability)
+        => (int)Math.Floor(-10.0 * Math.Max(-307.0, logProbability / Math.Log(10.0)) + 0.5);
+
+    private static int StrelkaBaseIndex(char nucleotide, string parameterName)
+        => char.ToUpperInvariant(nucleotide) switch
+        {
+            'A' => 0,
+            'C' => 1,
+            'G' => 2,
+            'T' => 3,
+            _ => throw new ArgumentException($"Base '{nucleotide}' is not A, C, G or T.", parameterName),
+        };
+
+    private static void ValidateStrelkaReads(IReadOnlyList<StrelkaRead> reads, string parameterName)
+    {
+        if (reads is null)
+        {
+            throw new ArgumentNullException(parameterName);
+        }
+
+        foreach (StrelkaRead read in reads)
+        {
+            StrelkaBaseIndex(read.Base, parameterName);
+            ValidateBaseQuality(read.BaseQuality);
+        }
+    }
+
+    private static void ValidateStrelkaOptions(StrelkaSnvModelOptions options)
+    {
+        if (!(options.SomaticPrior > 0 && options.SomaticPrior < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.SomaticPrior, "SomaticPrior must be in (0, 1).");
+        }
+
+        if (!(options.NoiseRate > 0 && options.NoiseRate < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.NoiseRate, "NoiseRate must be in (0, 1).");
+        }
+
+        if (!(options.StrandNoiseFraction >= 0 && options.StrandNoiseFraction <= 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.StrandNoiseFraction, "StrandNoiseFraction must be in [0, 1].");
+        }
+
+        if (!(options.Heterozygosity > 0 && options.Heterozygosity <= 0.5))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.Heterozygosity, "Heterozygosity must be in (0, 0.5].");
+        }
+    }
+
+    #endregion
+
+
     #region Variant Allele Frequency
 
     /// <summary>
     /// Computes the empirical variant allele frequency (VAF) at a locus as the fraction of covering reads
     /// that support the alternate allele: VAF = altReads / totalReads. This is the model-free allele
     /// fraction derived from per-allele read depths (GATK <c>AD</c> field: alt AD / Σ AD; samtools read
-    /// counts), distinct from Mutect2's Bayesian <c>AF</c> estimate. A site with no coverage
+    /// counts), distinct from Mutect2's Bayesian <c>AF</c> estimate (the posterior mean under a flat
+    /// Dirichlet prior with base-quality weighting), which is
+    /// <see cref="CalculateMutect2AlleleFraction(int, int, int)"/> /
+    /// <see cref="Mutect2SomaticCall.TumorAlleleFraction"/>. A site with no coverage
     /// (totalReads == 0) returns 0, since an uncovered site provides no evidence of the allele.
     /// </summary>
     /// <param name="altReads">Reads supporting the alternate allele (≥ 0, ≤ <paramref name="totalReads"/>).</param>
