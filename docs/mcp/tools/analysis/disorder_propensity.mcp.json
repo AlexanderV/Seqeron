@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "DisorderPredictor.GetDisorderPropensity",
-  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1459",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1363",
   "description": "TOP-IDP disorder-propensity value for a single amino acid (Campen 2008). Range W=-0.884 (order) to P=0.987 (disorder); any non-standard character -> 0 (placeholder, not a scale value).",
   "inputSchema": {
     "type": "object",

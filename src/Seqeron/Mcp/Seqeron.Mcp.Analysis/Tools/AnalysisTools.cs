@@ -2803,7 +2803,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "predict_low_complexity_seg", Title = "Disorder — SEG Low-Complexity Regions", ReadOnly = true)]
-    [Description("SEG algorithm (Wootton & Federhen 1993/1996) for low-complexity protein regions: trigger window K1 + extension K2.")]
+    [Description("SEG algorithm (Wootton & Federhen 1993/1996, as the original seg program) for low-complexity protein regions: trigger K1, extension K2, probability-minimising trim; 0-based inclusive segments.")]
     public static PredictLowComplexitySegResult PredictLowComplexitySeg(
         [Description("Protein sequence.")] string sequence,
         [Description("Trigger window length (default 12).")] int triggerWindow = 12,

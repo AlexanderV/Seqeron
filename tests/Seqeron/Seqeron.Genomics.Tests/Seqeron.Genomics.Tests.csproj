@@ -14,6 +14,8 @@
          (this project's verified Python reference). Embedded so the suite is self-contained. -->
     <EmbeddedResource Include="TestData\Profile\*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Azimuth\nopos_oracle.csv" />
+    <!-- DISORDER-LC-001: segments reported by the original SEG program (ncbi-seg). -->
+    <EmbeddedResource Include="TestData\Disorder\ncbi_seg_oracle.tsv" />
     <EmbeddedResource Include="TestData\Azimuth\full_oracle.csv" />
     <!-- ANNOT-CODING-001 (B11 F66): 3000 CPAT training feature rows (GENCODE v50, one gene per row) on which |eta| exceeds 30 in the IRLS
          (R logit_mu_eta = DBL_EPSILON there): the mu.eta regression fixture. -->

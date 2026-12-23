@@ -22,7 +22,7 @@ placeholder and not a scale value (the paper defines none).
 
 ## Core Documentation Reference
 
-- Source: [DisorderPredictor.cs#L1459](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1459)
+- Source: [DisorderPredictor.cs#L1363](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1363)
 
 ## Input Schema
 

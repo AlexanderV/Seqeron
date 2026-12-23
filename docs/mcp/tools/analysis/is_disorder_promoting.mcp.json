@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "DisorderPredictor.IsDisorderPromoting",
-  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1470",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1374",
   "description": "Whether an amino acid is in Dunker's disorder-promoting set {A,R,G,Q,S,P,E,K} (Dunker 2001). Order-promoting and ambiguous residues return false.",
   "inputSchema": {
     "type": "object",

@@ -15,13 +15,18 @@ SEG low-complexity regions in a protein.
 ## Description
 
 Finds **low-complexity protein regions** with the SEG algorithm (Wootton & Federhen
-1993/1996): a sliding-window Shannon entropy with a K1 trigger window and K2 extension.
-Each region is classified by its dominant residue type (e.g. `Q-rich`). This is the
-DisorderPredictor SEG variant (see also `find_protein_low_complexity_regions`).
+1993/1996), segment-identical to the original `seg` program (`ncbi-seg`): windows with
+Shannon entropy <= K1 trigger, the raw segment extends over windows with entropy <= K2, is
+trimmed to the sub-segment of minimal compositional probability P0 (at most 100 residues),
+the left remainder is searched again and overlapping segments are merged (adjacent ones stay
+separate). Each segment is labelled by its dominant residue(s) (e.g. `Q-rich`; a repository
+extension). Coordinates are 0-based inclusive; residues other than the 20 amino acids keep
+their position and do not enter the composition. `find_protein_low_complexity_regions` is a
+different, window-run-only method that does not trim.
 
 ## Core Documentation Reference
 
-- Source: [DisorderPredictor.cs#L682](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L682)
+- Source: [DisorderPredictor.cs#L834](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L834)
 
 ## Input Schema
 
@@ -44,6 +49,7 @@ DisorderPredictor SEG variant (see also `find_protein_low_complexity_regions`).
 | Code | Message |
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
+| — | `triggerWindow` below 1 is rejected (out of range) |
 
 ## Examples
 
@@ -83,10 +89,27 @@ DisorderPredictor SEG variant (see also `find_protein_low_complexity_regions`).
 { "items": [] }
 ```
 
+### Example 3: Trimming to the biased core
+
+Two homopolymer runs around a 60-residue diverse spacer:
+
+**Expected Tool Call:**
+```json
+{
+  "tool": "predict_low_complexity_seg",
+  "arguments": { "sequence": "QQQQQQQQQQQQQQQQQQQQACDEFGHIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWYAAAAAAAAAAAAAAAAAAAA" }
+}
+```
+
+**Response:**
+```json
+{ "items": [ { "start": 0, "end": 19, "type": "Q-rich" }, { "start": 80, "end": 99, "type": "A-rich" } ] }
+```
+
 ## Performance
 
-- **Time Complexity:** O(n · window).
-- **Space Complexity:** O(number of regions).
+- **Time Complexity:** O(n · window) for the scan plus O(t · L) per raw segment of length L for the trim (t <= 100).
+- **Space Complexity:** O(n).
 
 ## See Also
 
