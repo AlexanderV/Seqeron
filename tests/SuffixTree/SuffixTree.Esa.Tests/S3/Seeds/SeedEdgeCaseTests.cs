@@ -267,6 +267,28 @@ public class SeedEdgeCaseTests
         Assert.That(without.Seeds, Is.EqualTo(SeedFinder.MaxPendingReseeds + 11), "without re-seeding the same query is answered");
     }
 
+    /// <summary>A sink is passed by reference and may hold values: the forward call, the strand call and both calls of a stream give it back with everything it received, the re-seeds included.</summary>
+    [Test]
+    public void Convention20_ASinkThatHoldsValues_GetsEverySeedBack()
+    {
+        using EsaSuffixTree tree = Tree("abcdefXbcdefgh");
+        var options = new SeedOptions(4) { ReseedFactor = 1.5 };
+        var finder = new SeedFinder(tree, options);
+        var forward = new SeedSumSink();
+        finder.Find("abcdefgh", ref forward);
+        Assert.That((forward.Seeds, forward.SumLength, forward.SumCount), Is.EqualTo((4L, 23L, 6L)));
+        var both = new SeedSumSink();
+        finder.Find("abcdefgh", StrandMode.Forward, StrandAlphabet.Create(new Dictionary<char, char> { ['a'] = 'a', ['b'] = 'b', ['c'] = 'c', ['d'] = 'd', ['e'] = 'e', ['f'] = 'f', ['g'] = 'g', ['h'] = 'h' }), ref both);
+        Assert.That((both.Seeds, both.SumLength, both.SumCount), Is.EqualTo((4L, 23L, 6L)));
+        using SeedStream stream = SeedStream.Create(tree, options);
+        var chunked = new SeedSumSink();
+        stream.Feed("abcdefgh", ref chunked);
+        long afterFeed = chunked.Seeds;
+        stream.Finish(ref chunked);
+        Assert.That(afterFeed, Is.GreaterThan(0).And.LessThan(4), "some seeds are decided by the chunk, the rest by Finish");
+        Assert.That((chunked.Seeds, chunked.SumLength, chunked.SumCount), Is.EqualTo((4L, 23L, 6L)));
+    }
+
     [Test]
     public void TheForwardQueryStart_OfAForwardSeed_IsTheQueryStart()
     {
