@@ -27,7 +27,8 @@
   "errors": [
     { "code": 1001, "message": "Invalid workspace handle: <reason> (<violation>)." },
     { "code": 1001, "message": "No file at '<handle>'." },
-    { "code": 1001, "message": "The file '<handle>' cannot be read." }
+    { "code": 1001, "message": "The file '<handle>' cannot be read." },
+    { "code": 1001, "message": "'<handle>' is not a regular file (a pipe, socket or device node is never read or written through a handle)." }
   ],
   "examples": [
     {

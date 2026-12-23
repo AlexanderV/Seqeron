@@ -33,7 +33,7 @@ an error; other probes are ignored) and each sample is beta-mixture quantile cal
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1701](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1701)
+- Source: [EpigeneticsAnalyzer.cs#L1709](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1709)
 - Inverse transform: [EpigeneticsAnalyzer.cs#L1788](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1788)
 
 ## Input Schema

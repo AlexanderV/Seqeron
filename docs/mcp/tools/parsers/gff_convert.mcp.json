@@ -44,7 +44,8 @@
           "any"
         ],
         "default": "nucleotide"
-      }
+      },
+      "keepDocumentLines": {"type": "boolean", "description": "GTF/GFF2 output: also keep comment and ## lines (and, for GFF2, the sequences as ##DNA/##Protein blocks). Default false, as gffread.", "default": false}
     },
     "required": [
       "content",

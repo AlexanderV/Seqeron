@@ -77,13 +77,11 @@ public class EstimateAncestryTests
     {
         Assert.Multiple(() =>
         {
-            // Mismatched genotype length → that individual is skipped.
-            var mixed = PopulationTools.EstimateAncestry(
+            // Mismatched genotype length → input error naming the individual.
+            var error = Assert.Throws<ArgumentException>(() => PopulationTools.EstimateAncestry(
                 new[] { Ind("SHORT", 2), Ind("OK", 2, 0) },
-                new[] { Ref("A", 0.8, 0.2), Ref("B", 0.2, 0.8) },
-                maxIterations: 1);
-            Assert.That(mixed.Items, Has.Count.EqualTo(1));
-            Assert.That(mixed.Items[0].IndividualId, Is.EqualTo("OK"));
+                new[] { Ref("A", 0.8, 0.2), Ref("B", 0.2, 0.8) }));
+            Assert.That(error!.Message, Does.Contain("'SHORT'"));
 
             // Zero iterations → uniform prior 1/K.
             var zero = PopulationTools.EstimateAncestry(

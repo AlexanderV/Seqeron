@@ -11,7 +11,7 @@ sources:
   - docs/Validation/review-2026-09/B11.md
 source_commit: 0e9784b971a9906244d67748d1e24b1e56eea651
 created: 2026-07-09
-updated: 2026-12-21
+updated: 2026-12-23
 graph:
   relationships:
     - predicate: relates_to
@@ -23,6 +23,8 @@ graph:
 ---
 
 # Coding potential (CPAT hexamer usage-bias score)
+
+> **Updated 2026-12-23 (B11 F76).** `CpatModel.BuiltIn("zebrafish")` shipped (Ensembl 116 + NCBI RefSeq GRCz11; trained on 2,824 + 2,824 transcripts; held-out AUC 0.9822 vs CPAT Zebrafish 0.9831, difference -0.00085, cutoff 0.42500): the F68 miss was a label-quality problem (lncRNA models sharing exons with coding genes, near-identical lncRNA copies across the split), not a data-size one: Ensembl alone with the same split but no coding-exon filter still misses (-0.0121), with it passes (-0.0021). The held-out split is by genomic locus cluster plus 16-mer sequence identity; NONCODE (via RNAcentral) was measured but not shipped (its own licence unverified).
 
 > **Updated 2026-12-21 (B11 F68).** `CpatModel.BuiltIn` also ships clean-room mouse (GENCODE vM39: held-out AUC 0.9849 vs CPAT Mouse 0.9850, cutoff 0.41002) and fly (Ensembl 116 / FlyBase BDGP6.54: 0.9895 vs 0.9864, cutoff 0.36261) models; zebrafish was trained and compared but not shipped (AUC 0.9449 vs 0.9549, outside the 0.01 criterion). CPAT 3.0.5 `make_logitModel` default stop list keeps blanks (`"TAG, TAA, TGA"`), so only TAG stops an ORF unless `-t TAG,TAA,TGA` is given.
 

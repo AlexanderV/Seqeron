@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_utr_library",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaUtrDesign.Library",
+  "docRef": "Seqeron.Genomics.Annotation/MrnaUtrDesign.cs#L97",
+  "description": "Lists the published UTR elements (DNA alphabet) with the citation of the opened source and their natural-gene segments: BNT162b2 5'UTR (52 nt) and 3'UTR (295 nt = AES 136 nt + mtRNR1 139 nt; WHO INN 11889), mRNA-1273 5'UTR (56 nt) and 3'UTR (116 nt; Moderna 3.2.S.1.2), human HBA1, HBA2 and HBB 5'/3'UTR (RefSeq). Optional id selects one element, optional part filters. The hBg / 2hBg 3'UTR elements are not included (source unreachable). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "Optional element id, e.g. BNT162b2_5UTR (case-insensitive)."
+      },
+      "part": {
+        "type": "string",
+        "description": "Optional filter: FivePrime | ThreePrime (case-insensitive)."
+      }
+    },
+    "required": []
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "elements": {
+        "type": "array",
+        "description": "Matching library elements.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Element id."
+            },
+            "part": {
+              "type": "string",
+              "description": "FivePrime | ThreePrime."
+            },
+            "sequence": {
+              "type": "string",
+              "description": "DNA alphabet sequence."
+            },
+            "source": {
+              "type": "string",
+              "description": "Citation of the opened source."
+            },
+            "segments": {
+              "type": "array",
+              "description": "Natural-gene segments.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Segment name."
+                  },
+                  "start": {
+                    "type": "integer",
+                    "description": "0-based start."
+                  },
+                  "end": {
+                    "type": "integer",
+                    "description": "0-based end-exclusive."
+                  },
+                  "reference": {
+                    "type": "string",
+                    "description": "Accession of the natural gene."
+                  },
+                  "identities": {
+                    "type": "integer",
+                    "description": "Identical aligned positions."
+                  },
+                  "alignedLength": {
+                    "type": "integer",
+                    "description": "Aligned length (= end - start)."
+                  }
+                },
+                "required": [
+                  "name",
+                  "start",
+                  "end",
+                  "reference",
+                  "identities",
+                  "alignedLength"
+                ]
+              }
+            }
+          },
+          "required": [
+            "id",
+            "part",
+            "sequence",
+            "source",
+            "segments"
+          ]
+        }
+      }
+    },
+    "required": [
+      "elements"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Unknown UTR element 'X'. Expected one of: ..."
+    },
+    {
+      "code": 1002,
+      "message": "Unknown part 'X'. Expected: FivePrime | ThreePrime."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Fetch the BNT162b2 3'UTR with its AES and mtRNR1 segments",
+      "input": {
+        "id": "BNT162b2_3UTR"
+      },
+      "output": {
+        "elements": [
+          {
+            "id": "BNT162b2_3UTR",
+            "part": "ThreePrime",
+            "sequence": "CTCGAGCTGGTACTGCATGCACGCAATGCTAGCTGCCCCTTTCCCGTCCTGGGTACCCCGAGTCTCCCCCGACCTCGGGTCCCAGGTATGCTCCCACCTCCACCTGCCCCACTCACCACCTCTGCTAGTTCCAGACACCTCCCAAGCACGCAGCAATGCAGCTCAAAACGCTTAGCCTAGCCACACCCCCACGGGAAACAGCAGTGATTAACCTTTAGCAATAAACGAAAGTTTAACTAAGCTATACTAACCCCAGGGTTGGTCAATTTCGTGCCAGCCACACCCTGGAGCTAGC",
+            "source": "WHO INN 11889 positions 3880-4174 (AES + mtRNR1 segments; Xia 2021 Vaccines 9:734)",
+            "segments": [
+              {
+                "name": "AES",
+                "start": 6,
+                "end": 142,
+                "reference": "NM_001130.6",
+                "identities": 134,
+                "alignedLength": 136
+              },
+              {
+                "name": "mtRNR1",
+                "start": 142,
+                "end": 281,
+                "reference": "NC_012920.1",
+                "identities": 139,
+                "alignedLength": 139
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

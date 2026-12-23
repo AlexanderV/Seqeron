@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic",
   "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
-  "description": "Exact Hardy-Weinberg test for a marker with any number of alleles, from lower-triangular genotype counts: full enumeration (Louis & Dempster 1987, default) or Monte Carlo permutation (Guo & Thompson 1992). With male allele counts the marker is X-chromosomal (Graffelman & Weir).",
+  "description": "Exact Hardy-Weinberg test for a marker with any number of alleles, from lower-triangular genotype counts: full enumeration (Louis & Dempster 1987, default) or Monte Carlo permutation (Guo & Thompson 1992). With male allele counts the marker is X-chromosomal (Graffelman & Weir). Work is bounded: exact fails beyond maxTables tables or 2e9 enumeration steps; Monte Carlo needs permutations x (2N + alleles) <= 1e9 (default permutations: up to about 5000 individuals).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -50,7 +50,7 @@
       },
       "permutations": {
         "type": "integer",
-        "description": "Monte Carlo replicates (default 100000, at most 10000000).",
+        "description": "Monte Carlo replicates (default 100000, at most 10000000; permutations x (2N + alleles) at most 1000000000).",
         "default": 100000,
         "minimum": 1
       },
@@ -158,7 +158,7 @@
     },
     {
       "code": 1001,
-      "message": "Unknown method, or the exact test needs more than maxTables tables."
+      "message": "Unknown method, or the exact test needs more than maxTables tables or 2e9 enumeration steps, or a Monte Carlo run exceeds its work budget, or maxTables/permutations exceed their limits."
     }
   ],
   "examples": [

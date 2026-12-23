@@ -14,9 +14,9 @@ sources:
   - docs/Evidence/RNA-STEMLOOP-001-Evidence.md
   - tests/TestSpecs/MIRNA-PRECURSOR-001.md
   - tests/TestSpecs/MIRNA-CLEAVAGE-001.md
-source_commit: 460ba105db28dc003c8ed2f92aea5db67a6b6c7a
+source_commit: bc5583fdb6503df9e4d7cdadff3f2304dcc13cbb
 created: 2026-07-09
-updated: 2026-12-22
+updated: 2026-12-23
 graph:
   relationships:
     - predicate: relates_to
@@ -142,6 +142,6 @@ fit (Newton/IRLS, evidence section added 2026-12-21) uses the shared `Statistics
 
 A [[scientific-rigor|research-grade]] hairpin-detection reference. **Blocked, with proof in B13.md:**
 the apical UGU/GUG motif and automatic basal-junction detection (Auyeung 2013 gives the position only in
-figure S7F, unavailable); microPred (closed binary). **Out of scope:** miRDeep2 read stacking (needs
+figure S7F, unavailable). microPred's structure features dF / dS / dS/L are ported (see [[pre-mirna-classifiers]]), its SVM is not bundled. **Out of scope:** miRDeep2 read stacking (needs
 sequencing reads) and pseudoknotted precursors. Mutually consistent sources: Bartel 2004/2009, Ambros
 2003, Zhang 2006, Han 2006, Zeng 2005, Park 2011, Auyeung 2013, Friedlaender 2008.

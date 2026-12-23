@@ -11,7 +11,7 @@
   "inputSchema": {
     "type": "object",
     "properties": {
-      "last": { "type": "integer", "minimum": 0, "description": "Only the last N records; omit for all." }
+      "last": { "type": "integer", "minimum": 0, "description": "Only the last N records (N >= 0); omit for all." }
     },
     "required": []
   },
@@ -20,7 +20,8 @@
     "description": "The rendered block: a 'Provenance' title line, one numbered 'N) tool(param=value, ...) -> status = s, outputs = [...]' line per call in call order, an 'Envelope:' line and a 'Caveat:' line."
   },
   "errors": [
-    { "code": 1001, "message": "Invalid workspace handle: the path leaves the workspace root (EscapesRoot)." }
+    { "code": 1001, "message": "Invalid workspace handle: the path leaves the workspace root (EscapesRoot)." },
+    { "code": 1001, "message": "last must not be negative: it is the number of records to return, counted back from the newest. (Parameter 'last')" }
   ],
   "examples": [
     {

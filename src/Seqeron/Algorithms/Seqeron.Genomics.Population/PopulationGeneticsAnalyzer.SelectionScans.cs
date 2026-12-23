@@ -287,6 +287,8 @@ public static partial class PopulationGeneticsAnalyzer
         ArgumentNullException.ThrowIfNull(positions);
         options ??= new IhsOptions();
         ValidateScanOptions(options);
+        if (options.IsAccessible != null)
+            throw new ArgumentException("An accessibility mask is defined for iHS and scikit-allel XP-EHH only.", nameof(options));
         var map = ValidateScanPanel(haplotypes, positions, coreIndex, mapPositions);
         RejectMissingAlleles(haplotypes, options.MissingAlleles);
 
@@ -617,6 +619,16 @@ public static partial class PopulationGeneticsAnalyzer
         /// <summary>Stop at the first marker at least this far from the core (selscan <c>--max-extend</c>, 1,000,000 there); null = off.</summary>
         public double? MaxExtend { get; init; }
 
+        /// <summary>Genome accessibility mask as <see cref="IhsOptions.IsAccessible"/> (scikit-allel <c>xpehh</c>
+        /// <c>is_accessible</c>); <see cref="XpEhhMethod.ScikitAllel"/> only. null = off.</summary>
+        public IReadOnlyList<bool>? IsAccessible
+        {
+            get => _isAccessible;
+            init => _isAccessible = AccessibilityMask.Snapshot(value);
+        }
+
+        private readonly IReadOnlyList<bool>? _isAccessible;
+
         /// <summary>Missing alleles in the haplotypes (<see cref="XpEhhMethod.ScikitAllel"/> only; default: sharing continues as in scikit-allel).</summary>
         public MissingAlleleHandling MissingData { get; init; } = MissingAlleleHandling.AssumeShared;
 
@@ -658,8 +670,11 @@ public static partial class PopulationGeneticsAnalyzer
         if (haplotypes1.Count == 0 || haplotypes2.Count == 0)
             throw new ArgumentException("Each population needs at least one haplotype.");
 
+        if (options.IsAccessible != null && options.Method == XpEhhMethod.Selscan)
+            throw new ArgumentException("An accessibility mask is defined for the scikit-allel method only.", nameof(options));
         var map = ValidateScanPanel(haplotypes1, positions, 0, mapPositions);
         ValidateScanPanel(haplotypes2, positions, 0, null);
+        ValidateAccessibility(options.IsAccessible, positions, nameof(options));
 
         var ihsOptions = new IhsOptions
         {
@@ -669,6 +684,7 @@ public static partial class PopulationGeneticsAnalyzer
             GapScale = options.GapScale,
             MaxGap = options.MaxGap,
             MaxExtend = options.MaxExtend,
+            IsAccessible = options.IsAccessible,
             MissingData = options.MissingData,
             MissingAlleles = options.MissingAlleles,
         };
