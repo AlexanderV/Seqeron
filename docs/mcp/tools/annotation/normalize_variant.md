@@ -1,6 +1,6 @@
 # normalize_variant
 
-Normalize a variant: trim shared suffix/prefix and, when referenceSequence is given, left-align indels (Tan et al. 2015, as bcftools norm); classifies type.
+Normalize a variant: trim shared suffix/prefix and, when referenceSequence is given, left-align indels (Tan et al. 2015, as bcftools norm); classifies type. With sequenceStart above 1, fails if the alignment reaches the start of the window.
 
 ## Overview
 
@@ -45,6 +45,8 @@ and returned VCF-padded; the reference allele must match the sequence.
 | 1001 | Chromosome cannot be null or empty |
 | 1001 | Reference allele cannot be null or empty |
 | 1001 | Alternate allele cannot be null or empty |
+| 1001 | The reference allele does not match the reference sequence |
+| 1001 | Left alignment reaches the start of the reference window (supply a sequence that starts further upstream) |
 
 ## Examples
 

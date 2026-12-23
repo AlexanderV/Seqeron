@@ -515,22 +515,6 @@ public static class QualityScoreAnalyzer
         string qualityString,
         QualityEncoding encoding = QualityEncoding.Phred33)
     {
-        if (string.IsNullOrEmpty(qualityString))
-        {
-            return new QualityStatistics(
-                MeanQuality: 0,
-                MedianQuality: 0,
-                MinQuality: 0,
-                MaxQuality: 0,
-                StandardDeviation: 0,
-                TotalBases: 0,
-                BasesAboveQ20: 0,
-                BasesAboveQ30: 0,
-                PercentAboveQ20: 0,
-                PercentAboveQ30: 0,
-                PerPositionMeanQuality: Array.Empty<double>());
-        }
-
         var phredScores = DecodeQualityStringLenient(qualityString, encoding);
         return CalculateStatisticsFromPhred(phredScores);
     }
@@ -919,17 +903,7 @@ public static class QualityScoreAnalyzer
     /// <summary>
     /// Formats a FastqRecord as FASTQ text lines.
     /// </summary>
-    public static IEnumerable<string> ToFastq(FastqRecord record)
-    {
-        string header = string.IsNullOrEmpty(record.Description)
-            ? $"@{record.Id}"
-            : $"@{record.Id} {record.Description}";
-
-        yield return header;
-        yield return record.Sequence;
-        yield return "+";
-        yield return record.QualityString;
-    }
+    public static IEnumerable<string> ToFastq(FastqRecord record) => FastqParser.RecordLines(record);
 
     /// <summary>
     /// Formats multiple records as FASTQ text.

@@ -17,6 +17,7 @@
 - `DetectTemplatedInsertions` finds **templated insertion chains and cycles** with the rules of gGnome `tic()` [5].
 - `ClassifyAmplicons` finds high-level amplicons and classifies them as **breakage–fusion–bridge, tyfonas, double minute or complex double
   minute** with the rules of gGnome `amp()` [5].
+- `DetectSimpleRearrangements` finds simple **inversions, inverted duplications and translocations** with the rules of gGnome `simple()` [5].
 - `ClassifyComplexRearrangement` and `TestBreakpointClustering` are first-pass screens for callers that only have a copy-number
   profile, an SV count or breakpoint positions.
 
@@ -108,6 +109,15 @@ Source: Extended Experimental Procedures (EEP) of [6], "Detection of Chained Rea
 
 Clusters below JCN 8 with ≥ 3 segments and ≥ 2 junctions are reported as `Unclassified` when `IncludeUnclassified` is set.
 
+### 2.3d Simple inversions, inverted duplications and translocations (gGnome) [5]
+
+1. Two inversion-like junctions of opposite orientation (+/+ and -/-) whose spans overlap form a pair when they have the same junction
+   copy number, all four joined segments have the same copy number, and no other junction spans or ends in the region of the two.
+   The pair is an **inversion** when the junction that starts further left is +/+, an **inverted duplication** when it is -/-.
+2. A **translocation** is a single interchromosomal junction or a reciprocal pair (opposite strands on both chromosomes, breakends at most
+   20,001 bp apart, i.e. their ±10 kb windows touch). Neither chromosome may have another interchromosomal breakend, and no
+   intrachromosomal junction may span or end within 1 Mb of the breakends.
+
 ### 2.4 First-pass screens
 
 - `ClassifyComplexRearrangement`: chromothripsis pattern when the profile has ≥ 10 copy-number changes [4] over 2–3 states [1], a
@@ -143,7 +153,7 @@ Clusters below JCN 8 with ≥ 3 segments and ≥ 2 junctions are reported as `Un
 | `CopyNumberLevelSegment` | Segment with a level on any monotone scale (log2 ratio or copies); only comparisons are used. |
 | `ChainFinderOptions` | Published thresholds; `ProbePositions` or `BoundaryToleranceBp` is required with a copy-number profile; lengths GRCh37 by default. |
 | `otherTumors` | The rest of the cohort, for ρ. Without it ρ is uniform. |
-| `TemplatedInsertionOptions`, `AmpliconOptions` | gGnome function defaults. `ClassifyAmplicons` needs a profile of the whole genome and a copy number for every junction. |
+| `TemplatedInsertionOptions`, `AmpliconOptions`, `SimpleRearrangementOptions` | gGnome function defaults. `ClassifyAmplicons` needs a profile of the whole genome; it and `DetectSimpleRearrangements` need a copy number for every junction. |
 | `ComplexRearrangementInput` | Copy numbers in genomic order and the number of clustered SVs. |
 
 ### 3.2 Outputs
@@ -175,6 +185,7 @@ then not made). 1,000 SVs: about 0.1 s spread over the genome, about 1.5 s in th
 - [OncologyAnalyzer.RearrangementChains.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.RearrangementChains.cs): `FindRearrangementChains`, `GetGenesDisruptedByChain`
 - [OncologyAnalyzer.TemplatedInsertions.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.TemplatedInsertions.cs): `DetectTemplatedInsertions`
 - [OncologyAnalyzer.Amplicons.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.Amplicons.cs): `ClassifyAmplicons`
+- [OncologyAnalyzer.SimpleRearrangements.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.SimpleRearrangements.cs): `DetectSimpleRearrangements`
 - [OncologyAnalyzer.ClinicalMisc.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ClinicalMisc.cs): `ClassifyComplexRearrangement`, `TestBreakpointClustering`, `CountCopyNumberStateOscillations`
 - [StatisticsHelper.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Infrastructure/StatisticsHelper.cs): the three tests and the FDR correction
 
@@ -242,6 +253,16 @@ published method does; this makes it conservative.
 - The input is a segment list and a junction list instead of a graph: touching segments are connected (all 15 graphs shipped with gGnome have
   a reference edge there), and a breakend belongs to the segment that contains it.
 
+### 5.8 Simple rearrangements: differences from gGnome `simple()`
+
+- **Reciprocal translocations.** The paper defines "single or reciprocal pairs of TRA-like junctions connecting two different reference
+  chromosomes that are not connected by any other junctions" (bioRxiv 836296v2, methods). The program misses the pairs: it
+  requires one step of breakend coverage per chromosome, and two overlapping windows give three; at a distance of exactly 20,001 bp it
+  reports two separate translocations. The text is followed. The strand condition is ours (it is what "reciprocal" means).
+- **Two junctions that start at the same base** (+/+ and -/-): the program reports the pair twice, as inversion and as inverted
+  duplication. That base is then present twice, so only the inverted duplication is reported here.
+- The paper also excludes pairs with a loose end in the region. The program does not check it, and loose ends are no input here.
+
 ## 6. Edge Cases
 
 | Case | Behaviour |
@@ -271,9 +292,9 @@ var screen = OncologyAnalyzer.ClassifyComplexRearrangement(
 // Chromothripsis, High, 10 changes, 11 oscillating segments, 2 states
 ```
 
-- Tests: [ClassifyAmplicons](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifyAmplicons_Tests.cs), [DetectTemplatedInsertions](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectTemplatedInsertions_Tests.cs), [FindRearrangementChains](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_FindRearrangementChains_Tests.cs), [DetectChromothripsis](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectChromothripsis_Tests.cs), [ClassifyComplexRearrangement](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifyComplexRearrangement_Tests.cs), [StatisticsHelper](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/StatisticsHelper_GoodnessOfFit_Tests.cs)
+- Tests: [DetectSimpleRearrangements](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectSimpleRearrangements_Tests.cs), [ClassifyAmplicons](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifyAmplicons_Tests.cs), [DetectTemplatedInsertions](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectTemplatedInsertions_Tests.cs), [FindRearrangementChains](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_FindRearrangementChains_Tests.cs), [DetectChromothripsis](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectChromothripsis_Tests.cs), [ClassifyComplexRearrangement](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifyComplexRearrangement_Tests.cs), [StatisticsHelper](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/StatisticsHelper_GoodnessOfFit_Tests.cs)
 - Evidence: [ONCO-SV-001-Evidence.md](../../Evidence/ONCO-SV-001-Evidence.md); TestSpec: [ONCO-SV-001.md](../../../tests/TestSpecs/ONCO-SV-001.md)
-- Oracles: `tools/review/oracles/B25/sv_shatterseek_oracle.R`, `sv_gGnome_chromoplexy_oracle.R`, `sv_gGnome_tic_oracle.R`, `sv_gGnome_amp_oracle.R`, `sv_chainfinder_oracle.py`
+- Oracles: `tools/review/oracles/B25/sv_shatterseek_oracle.R`, `sv_gGnome_chromoplexy_oracle.R`, `sv_gGnome_tic_oracle.R`, `sv_gGnome_amp_oracle.R`, `sv_gGnome_simple_oracle.R`, `sv_chainfinder_oracle.py`
 
 ## 8. References
 
@@ -281,5 +302,5 @@ var screen = OncologyAnalyzer.ClassifyComplexRearrangement(
 2. Cortés-Ciriano I, Lee JJ-K, Xi R, et al. 2020. Comprehensive analysis of chromothripsis in 2,658 human cancers using whole-genome sequencing. Nature Genetics 52:331–341, with Supplementary Note. https://doi.org/10.1038/s41588-019-0576-7 ; code https://github.com/parklab/ShatterSeek
 3. Magrangeas F, Avet-Loiseau H, Munshi NC, Minvielle S. 2011. Chromothripsis identifies a rare and aggressive entity among newly diagnosed multiple myeloma patients. Blood 118(3):675–678. https://doi.org/10.1182/blood-2011-03-344069
 4. Zhang C-Z et al. 2013. Chromothripsis and beyond: rapid genome evolution from complex chromosomal rearrangements. Genes & Development 27:2513–2530. https://pmc.ncbi.nlm.nih.gov/articles/PMC3861665/ (review stating the Korbel & Campbell criteria)
-5. Hadi K, et al. 2020. Distinct Classes of Complex Structural Variation Uncovered across Thousands of Cancer Genome Graphs. Cell 183:197–210. Code: https://github.com/mskilab-org/gGnome
+5. Hadi K, et al. 2020. Distinct Classes of Complex Structural Variation Uncovered across Thousands of Cancer Genome Graphs. Cell 183:197–210 (PMC7912537); detailed methods in the preprint, bioRxiv 836296v2. Code: https://github.com/mskilab-org/gGnome
 6. Baca SC, et al. 2013. Punctuated Evolution of Prostate Cancer Genomes. Cell 153:666–677, with Extended Experimental Procedures. https://doi.org/10.1016/j.cell.2013.03.021

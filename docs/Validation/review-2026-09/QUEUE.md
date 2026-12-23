@@ -463,6 +463,8 @@ B07, **B08 (2026-10-29, final report with `## Leftovers` in `B08.md`, 5-5 debt r
 DOABLE items. The model is recorded, not required: off-model entries go to the "5-5 debt" register above and do not
 hold the batch back (user 2026-10-14 23:15).
 
+**B20 finished 2026-12-23** (I/O parsers and quality scores): F1-F140 (F70-F72 are B11's), audit rounds 1-5, one duplication sweep, heavy tier once (42,439 / 0 / 8 skipped; MCP Parsers 258 / 0); `## Leftovers` in `B20.md`: DOABLE none, BLOCKED none.
+
 ## Requests to finished batches (register — orchestrator checks it on every check-in)
 | # | Target | File:line / test | Evidence | From | Status |
 |---|---|---|---|---|---|
