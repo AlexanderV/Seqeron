@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "phylip_write",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceIO.ToPhylip",
+  "docRef": "Seqeron.Genomics.IO/SequenceIO.Alignment.cs#L178",
+  "description": "Write aligned sequences to a PHYLIP file as Biopython's writers do. Sequences must have one length; names that coincide after cleaning and 10-character truncation are an error. Creates or overwrites the file.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "filePath": {
+        "description": "File path to write PHYLIP output",
+        "type": "string"
+      },
+      "sequences": {
+        "description": "Aligned sequences {name, sequence}, all of the same length",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "sequence"
+          ]
+        }
+      },
+      "format": {
+        "description": "Layout: 'interleaved' (default), 'sequential' (one line per sequence), or 'relaxed' (full names)",
+        "type": "string",
+        "default": "interleaved"
+      }
+    },
+    "required": [
+      "filePath",
+      "sequences"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "filePath": {
+        "type": "string",
+        "description": "File written"
+      },
+      "sequencesWritten": {
+        "type": "integer",
+        "description": "Sequences"
+      },
+      "alignmentLength": {
+        "type": "integer",
+        "description": "Sites"
+      }
+    },
+    "required": [
+      "filePath",
+      "sequencesWritten",
+      "alignmentLength"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "filePath cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "Sequences cannot be null or empty"
+    },
+    {
+      "code": 1003,
+      "message": "Invalid format"
+    },
+    {
+      "code": 1004,
+      "message": "PHYLIP: <violation>"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example",
+      "input": {
+        "filePath": "/data/out.phy",
+        "sequences": [
+          {
+            "name": "Human",
+            "sequence": "ACGTACGTACGT"
+          },
+          {
+            "name": "Chimp",
+            "sequence": "ACGTACGAACAT"
+          }
+        ]
+      },
+      "output": {
+        "filePath": "/data/out.phy",
+        "sequencesWritten": 2,
+        "alignmentLength": 12
+      }
+    }
+  ]
+}

@@ -64,11 +64,14 @@ traceback, structure evaluation and the partition function all read the same res
 
 **Numerical range.** Every inside/outside quantity of an `k`-nucleotide stretch is stored
 multiplied by `us^k`, `us = exp(1.07·MFE/(RT·n))` (ViennaRNA `pf_scale` from the MFE, `sfact = 1.07`). The doubles
-result is accepted only if every inside and outside table stays ≤ 1e285 (scaled by `min(1, Z)`), where neither
-underflow nor overflow can change a probability; otherwise (e.g. an A-only run next to a long GC helix) and below 200 K
-the same recursions run in extended-exponent arithmetic (double mantissa, 64-bit block exponent, no scale; several times
-slower, twice the table memory). Region accessibility runs inside fills only, so its double pass instead requires every
-value that must be positive to lie in [1e−150, 1e140]. `Z` is returned as a double (+∞ beyond ≈ e^709) next to
+result is accepted only if every recursion value that is mathematically positive (inside, exterior prefix and suffix,
+outside) lies in [1e−150, 1e140], so that no product or quotient the recursions form can lose a significant term;
+otherwise (e.g. an A-only run next to a long GC helix) and below 200 K the same recursions run in extended-exponent
+arithmetic (double mantissa, 64-bit block exponent, no scale; several times slower, twice the table memory). Region
+accessibility applies the same test to its two inside fills. A small `p_unpaired(i)` is summed over the loops that can
+hold `i` (the windowed read-out for one window) instead of being formed as `1 − Σ_j P(i,j)`, so it is relatively
+accurate. The special GGUC/CUGG total replaces its three stacks at every temperature, as in `CalculateFreeEnergy`; below ≈ 45 K,
+where the separate stacks would be more stable, the recursions exclude that path. `Z` is returned as a double (+∞ beyond ≈ e^709) next to
 its finite logarithm and `G`. Below 0.001 K the ground-state ensemble of 0.001 K is used (`ln Z = −G/RT`).
 
 ### 2.3 Modeling Assumptions

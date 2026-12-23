@@ -61,8 +61,8 @@
 |----|-----------|------------|----------|
 | INV-1 | Every reported fusion has gene5p ≠ gene3p | Yes | Registry invariant + fusion nomenclature |
 | INV-2 | TotalSupport = split_reads1 + split_reads2 + discordant_mates | Yes | Arriba output spec [4] |
-| INV-3 | A reported fusion satisfies: junctionReads ≥ minJunctionReads(=1) AND totalSupport ≥ minSumFrags(=2); OR (junctionReads==0 AND discordant ≥ minSpanningFragsOnly(=5)) | Yes | STAR-Fusion source [2] |
-| INV-4 | Results are ordered by descending TotalSupport | Yes | STAR-Fusion scoring by abundance [1][2] |
+| INV-3 | A reported fusion satisfies: totalSupport ≥ minSumFrags(=2) AND junctionReads ≥ minJunctionReads(=1) AND (junctionReads>0 OR discordant ≥ minSpanningFragsOnly(=5)) | Yes | STAR-Fusion.filter [2] |
+| INV-4 | Results are ordered by descending STAR-Fusion score 4J+S | Yes | score_fusion [2] |
 | INV-5 | In-frame ⇔ (fivePrimeCodingBases − threePrimeStartPhase) mod 3 == 0 | Yes | exon-phase [5] + modulo-3 [6] |
 
 ---
@@ -74,7 +74,7 @@
 | ID | Test Case | Description | Expected Outcome | Evidence |
 |----|-----------|-------------|------------------|----------|
 | M1 | Junction+sum pass | C1 EML4-ALK split1=3,split2=2,disc=4 | DETECTED, TotalSupport=9 | [2][4] |
-| M2 | Spanning-only pass | C4 CD74-ROS1 split=0,disc=5 | DETECTED, TotalSupport=5 | [2] MIN_SPANNING_FRAGS_ONLY=5 |
+| M2 | Spanning-only pass (min_junction_reads=0) | C4 CD74-ROS1 split=0,disc=5 | DETECTED, TotalSupport=5; at default min_junction_reads=1 REJECTED (M2b) | [2] MIN_SPANNING_FRAGS_ONLY=5 |
 | M3 | Spanning-only fail | C5 NCOA4-RET split=0,disc=4 | REJECTED (4<5) | [2] |
 | M4 | Sum<2 fail | C6 KIF5B-RET split1=1,disc=0 (junc=1,total=1) | REJECTED (1<2) | [2] MIN_SUM_FRAGS=2 |
 | M5 | Junc=1,sum=2 pass | C3 TMPRSS2-ERG split1=1,disc=1 | DETECTED, TotalSupport=2 | [2] |
@@ -83,7 +83,7 @@
 | M8 | In-frame phase 0 | F1 fivePrimeCodingBases=300, phase=0 | InFrame=true | [5][6] |
 | M9 | Out-of-frame phase 1 | F2 fivePrimeCodingBases=301, phase=0 | InFrame=false | [5][6] |
 | M10 | In-frame nonzero phase | F4 fivePrimeCodingBases=301, phase=1 | InFrame=true | [5][6] |
-| M11 | Ordering by support | mixed candidates | descending TotalSupport order | INV-4 [1][2] |
+| M11 | Ordering by score | mixed candidates | descending 4J+S order | INV-4 [2] |
 | M12 | Null candidates | DetectFusions(null) | ArgumentNullException | sibling convention |
 | M13 | Negative count | candidate split1=-1 | ArgumentException | sibling convention |
 | M14 | Empty input | DetectFusions(empty) | empty result | trivial |
@@ -92,7 +92,7 @@
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
-| S1 | Custom thresholds | min_spanning_frags_only=3, disc=4,split=0 | DETECTED | STAR-Fusion params configurable [2] |
+| S1 | Custom thresholds | min_junction_reads=0, min_spanning_frags_only=3, disc=4,split=0 | DETECTED | STAR-Fusion params configurable [2] |
 | S2 | Junction boundary | junc=0, disc=5 exactly | DETECTED (≥5) | boundary of MIN_SPANNING_FRAGS_ONLY |
 | S3 | Sum boundary | junc=1,total=2 exactly | DETECTED | boundary of MIN_SUM_FRAGS |
 | S4 | In-frame phase 2 | fivePrimeCodingBases=302, phase=0 | InFrame=false | [5][6] |
@@ -196,3 +196,82 @@
 
 1. Class placement: the session prompt mandates class `OncologyAnalyzer` (the Registry names a future `FusionDetector` class; per the prompt's hard requirement the methods are added to `OncologyAnalyzer`, consistent with the area's existing analyzer). Recorded.
 2. `FindChimericReads(bamFile)` and `ValidateFusion(fusion, refGenome)` (Registry "Read extraction"/"Validation" rows) are out of the canonical-threshold scope of this unit and are not implemented here; the count-based decision rule is the formally defined, source-backed core.
+
+
+## Review 2026-09 (B23) additions
+
+Reference-vector tests (`OncologyAnalyzer_DetectFusions_Reference_Tests.cs`): Arriba `is_in_frame` (69 vectors), `is_read_through` /
+`breakpoint_overlaps_both_genes` / `filter_marginal_read_through` / `filter_min_support` (60), `filter_proximal_read_through` (50), STAR-Fusion.filter +
+promiscuity_filter.pl Perl cascade (3 parameter sets over 60 candidates), FFPM rounding, non-reference splice, paralog predicate, locus re-count.
+
+
+## Audit round 1, WP1 additions (F22-F24)
+
+Reference tests (Perl originals incl. LDAS column and `AnnotFilterRule.pm`): `DetectFusions_MatchesStarFusionPerlPipeline_LdasBreakpointSelectionAndOrder` (18 ordered outputs),
+`HasJunctionReadsException_MatchesCtatAnnotFilterRule` (8), `DetectFusions_BuiltInJunctionReadsException_ExemptsIghCrlf2_AndCallerPredicateOverrides`,
+`DetectFusions_RequireLdas_DropsSplitOnlyWithoutLargeAnchorSupport`, `DetectFusions_SingleFusionPerBreakpoint_KeepsBestScore_AndTieBreaksByBreakpointDescending`.
+
+
+## Audit round 1, WP2 additions (F25-F27)
+
+Reference tests (Perl originals): `ExamineFusionPrediction_MatchesPerlAnnotFilterRule` (60), `FilterLikelyRtArtifacts_MatchesPerlFilterLikelyRtArtifacts` (8 groups of 14),
+`DetectFusions_MatchesStarFusionPerlPipelineOrder_BlastPromiscuitySortsAnnotationRtFfpm` (24 ordered outputs incl. FFPM),
+`DetectFusions_AnnotationFilter_DropsRedHerringsAndNameRules_FreePassRetains_CanBeDisabled`,
+`DetectFusions_RtArtifactFilter_DropsNonCanonicalDinucleotides_AndSkipsWhenNoneSupplied`.
+`DetectFusions_MatchesStarFusionPerlPipeline_LdasBreakpointSelectionAndOrder` now compares the surviving set and scores (output order is locked by the new end-to-end test, see F27).
+
+
+## Audit round 1, WP3 additions (F28-F30)
+
+New class `OncologyAnalyzer_DetectFusions_MergeBlast_Tests` (Perl originals: STAR-Fusion.filter merge subs, blast_filter.pl loop with a hash standing for `blast_pairs.idx`, the real `Gene_overlap_check.pm`):
+`DetectFusions_MatchesPerlMergeAndBlastFilter_OnRandomCandidates` (30 random sets x 6 parameter sets = 180 ordered outputs),
+`MergeNeighboringNonRefSplice_UnionsReadSets_ScoresAndKeepsTopBreakpoints`, `..._BeyondDistance_NotMerged_UntilDistanceRaised` (5 vs 6, disabled), `..._WithoutReadIds_LeavesCandidatesUntouched` (documented deviation),
+`BlastFilter_AlternatePartner_RemovesLowerScoringParalogFusion_UnlessGenesOverlap`, `BlastFilter_AlternateFivePrimePartner_AndReversedPairOrder`. No existing test was changed.
+
+## Audit round 1, WP4 additions (F31-F33)
+
+New class `OncologyAnalyzer_DetectFusions_ReadAssignmentEm_Tests` (Perl originals: the real `FusionEM.pm`; `EM_assign_reads_and_penalize_multimaps`, `remove_minor_nonref_isoforms` and the merge/support/score/select/sort subs of `util/STAR-Fusion.filter`; the blast_filter.pl loop and promiscuity subs reading `est_J`/`est_S`; `compute_FFPM` of `incorporate_FFPM_into_final_report.pl`):
+`DetectFusions_MatchesPerlReadAssignmentEm_OnRandomCandidates` (25 random sets x 7 parameter sets = 175 outputs incl. est_J/est_S/FFPM; 3 DIED runs must not throw), `DetectFusions_SkipEm_ReportsNoEstimates_AndCountsAsBefore`,
+`ReadAssignmentEm_SharedReads_AreSplitByEmExpression`, `ReadAssignmentEm_ExactRoundingTie_FollowsSprintfHalfToEven` (1.125 -> 1.12), `RemoveMinorIsoforms_BelowTenPercentOfDominant_IsRemoved_AndEmIsRedone` (+ skip_EM and `MinAltPctJunction` variants), `ReadAssignmentEm_CandidatesWithoutReadIds_AreNotTouched` (documented deviation).
+Changed existing test: `OncologyAnalyzer_DetectFusions_MergeBlast_Tests.Run` now passes `ApplyReadAssignmentEm: false` -- its Perl oracle (WP3) ran the stages without the EM (`--skip_EM`), so that is the setting the locked expectations belong to; the EM has its own oracle.
+
+
+## Audit round 1, WP8 additions (F42-F45)
+
+New class `OncologyAnalyzer_ArribaEventFilters_Tests` (oracle = executed Arriba v2.5.1 C++; data `TestData/Oncology/arriba_event_filters_oracle.tsv.gz`, `arriba_low_entropy_oracle.tsv.gz`):
+`IsArribaHomolog_MatchesExecutedArriba_ForEveryGenePair` (1 952 ordered pairs, 92 homologous), `Pipeline_MatchesExecutedArriba_AfterEveryStage` (43 cases x 14 stages: merge_adjacent, e-value bits, non_coding_neighbors, intragenic_exonic, min_support, relative_support, intronic, select_best, many_spliced, short_anchor, end_to_end, homologs, select_best again, isoforms; filter, split reads, e-value and remaining count of every event),
+`IsLowEntropyFragment_MatchesExecutedArriba` (1 500 fragments), `IsLowEntropyFragment_PolyA_Discarded_RandomSequence_Kept`, `Dataset_HasExpectedShape`,
+`DetectFusions_ArribaHomologs_OptIn_RemovesWeakerEventOfHomologousPartner` (off by default; A--B 7 reads vs A--C 3 reads with B = C), `DetectFusions_ArribaHomologs_DirectHomologPair_Removed_UnknownSequence_Kept`. No existing test was changed.
+
+
+## Audit round 1, WP9 additions (F47-F49)
+
+New class `OncologyAnalyzer_ArribaReadFilters_Tests` (oracle = executed Arriba v2.5.1 C++; data `TestData/Oncology/arriba_read_filters_oracle.tsv.gz`, generator `gen9.py`, harness `harness9.cpp`, merge `combine9.py`):
+- `ReadFilters_MatchExecutedArriba_OnEveryFilter_AndOnTheChain`: 70 cases (60 normal + 10 'LG' with reference skips up to 1.5 Mb), 3 900+ fragments; each of duplicates (own and external marking), uninteresting_contigs, inconsistently_clipped, homopolymer, small_insert_size, long_gap, same_gene, hairpin, mismatches on fresh state (remaining count + filter id of every fragment) and all nine in Arriba's `main()` order (state after each stage). Reason: the result of a record-level filter is a pure function of the C++ code; the executed code is the only reference. Asserted: every filter discards and keeps >20 fragments.
+- `ExonIndex_IsBreakpointSpliced_MatchesExecutedArriba`: upstream/downstream result of the real `is_breakpoint_spliced` on a grid (step 3, flank 4) of every gene of every case (> 5 000 positions).
+- `FilterArribaMultimappers_MatchesExecutedArriba`: 60 cases with 4-10 events whose read lists reference the fragments (clusters with `,HI` names, fragments shared by several events); fragment filters, event filter and the three decremented counters of every event; asserts > 300 discarded fragments, > 10 events that lose all reads and > 50 that survive.
+- Hand-derived (reasons in the code comments): `Duplicates_...` (soft clips added back, mate order swapped, external flag), `UninterestingContigs_...`, `InconsistentlyClipped_...` (3 vs 4 bases), `SmallInsertSize_...` (5 vs 6), `LongGap_...` (700 000 vs 699 999, flank 15 vs 20, insertions ignored), `SameGene_...`, `Hairpin_...`, `Homopolymer_...` (run of 6, spliced exemption, length 7), `Mismatches_FiveMismatchesIn100Bases_...` (P(4;100,0.01) = 0.0149 kept, P(5) = 0.0029 discarded), `Multimappers_...`, `ExonIndex_SpliceSite_...` (+-2 bases, terminal exons), `ParseCigar_...`.
+No existing test was changed. Targeted run (ArribaEventFilters|ArribaReadFilters|ArribaFrameOracle|DetectFusions|OncologyFusion|OncologyProperties|OncologyMetamorphic|OncologyCombinatorial): 1678/0.
+
+
+## Audit round 1, WP10 additions (F50-F54)
+
+New class `OncologyAnalyzer_ArribaCoverageStages_Tests` (oracle = executed Arriba v2.5.1 C++; data `TestData/Oncology/arriba_coverage_stages_oracle.tsv.gz`, generator `gen10.py`, harness `harness10.cpp`, merge `combine10.py`):
+- `Coverage_MatchesExecutedCoverageT`: 30 cases; all non-zero window entries of `fragment_starts`, `fragment_ends`, `coverage` after `add_fragment` and 80 queries per case (`fragment_starts_here`, `fragment_ends_here`, `get_coverage`) equal the real `coverage_t`.
+- `EventStages_MatchExecutedArriba` (no_coverage, itd, known_fusions, blacklist; 70 cases): remaining count, filter and split-read counts of every event, filters of every fragment; the events are handed over in the iteration order that the oracle prints. Each stage must change state (asserted) so that the branches are reached.
+- `InVitroAndSplicedStages_MatchExecutedArriba` (30 cases) and `ViralStages_MatchExecutedArriba` (viral, top_expressed, low_coverage; 15 cases).
+- Hand-derived (reasons in the code comments): single read window arithmetic and `get_coverage` conventions, soft-clipped proper pair not chimeric (`bam_cigar_type` quirk), blacklist/known-fusion range syntax on real known-fusion ranges (strand, `chr`, `M`, asterisk, strtol), known-fusion recovery (two reads, 5'->3' order, filter gate), viral mask.
+No existing test was changed. Targeted run: ArribaCoverageStages 15/0 with ArribaReadFilters and ArribaEventFilters 32/0.
+
+
+## Audit round 1, WP12 additions (F58-F60)
+
+New class `OncologyAnalyzer_ArribaGenomicSupportMismappers_Tests` (oracle = executed Arriba v2.5.1 C++: `filter_genomic_support.cpp` with one added line that prints the parsed adjacencies, unmodified `filter_mismappers.cpp`; data `TestData/Oncology/arriba_genomic_support_mismappers_oracle.tsv.gz`, generators `gen12.py` (165 random cases, seed 2027) and `hand12.py` (53 boundary cases), harness `harness12.cpp`, `instr12.py`, merge `combine12.py`):
+- `ParseArribaGenomicBreakpoints_MatchesExecutedArriba`: every line of the 124 breakpoint files (four-column in both notations, `chr`, `M`/`MT`, contig names with a colon, BND in the four bracket forms, DEL, DUP, INV, FILTER values, single breakends, 30 distinct malformed lines, carriage return, strtol acceptance and truncation): the parsed adjacencies in order and the lines reported as malformed.
+- `GenomicSupportAndConfidenceStages_MatchExecutedArriba`: closest genomic breakpoints, confidence, `no_genomic_support`, recovery and the second confidence run of every event. Asserted: more than 500 events marked and unmarked, 100 discarded, 100 recovered, 500 of every confidence level.
+- `Mismappers_MatchExecutedArriba`: k-mer positions, filter of every fragment, filter and counters of every event, remaining count (k 5/8/10/12, spliced / deleted / inserted / mutated / reverse-complemented segments, repeats, `N`, contig ends, overlapping genes, shared fragments, reads around 300 bases).
+- Hand-derived (reasons in the code comments, confirmed by the real code through `hand12.py`): the example of Arriba's documentation, the breakends of the VCF 4.2 specification (mates give the same adjacency), distance-rule limits (4 / 5 / 6 bases, gene end + 1 000), only-the-nearest rule for a downstream breakpoint 1, confidence ladder, overlapping coordinates on different contigs, filter + recovery, origin of the clipped segment, event threshold 1/1 .. 4/5, one-base clip, runs of 3 and 4 mismatches, last seed before the window end. Library contract (not from Arriba): variants in either order, k-mer index, argument validation.
+
+Sensitivity (temporary copies of the two source files, one changed operator or constant each, oracle tests only): 29 mutants. A random-only corpus, checked against the first 11 mutants, missed four of them (limits of the internal-tandem-duplication and deletion checks, coverage thresholds 0.07 and 0.15), hence the boundary cases. With the first 46 of those three mutants still survived (four consecutive mismatches, last seed at the window end, last k-mer of the index). The seven cases added for them (each confirmed by the real code) kill all three, so all 29 fail.
+
+No existing test was changed.

@@ -5,7 +5,7 @@
   `OncologyAnalyzer.CalculateTMB(IEnumerable<SomaticCall>, double)` (delegate, counts Somatic);
   `OncologyAnalyzer.ClassifyTMB(double tmb)` (Low/High at FDA ≥10 cutoff)
 - **Stage A verdict:** PASS
-- **Stage B verdict:** PASS
+- **Stage B verdict:** PASS **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 
 ## Stage A — Description
 
@@ -40,7 +40,7 @@
 - Sub-0.5-Mb panel → value still mathematically defined; instability is a documented limitation,
   not an error (Chalmers 2017 variance note; Wikipedia "CV rises below ~1 Mb"). Confirmed correct.
 - Boundary `tmb = 10.0` → High (inclusive). Confirmed against FDA "≥10."
-- Mutation counting/filtering (synonymous, germline, drivers) is platform-dependent and performed
+- Mutation counting/filtering (synonymous, germline, drivers) is platform-dependent and performed **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
   upstream (ONCO-SOMATIC-001); the unit correctly counts the caller-supplied somatic count.
 
 ### Independent cross-check (hand-computed, traced to sources)
@@ -55,13 +55,13 @@
 
 ### Findings / divergences
 
-- **Threshold conflict (pre-resolved, confirmed correct).** The Registry's old "Low <6 /
+- **Threshold conflict (pre-resolved, confirmed correct).** The Registry's old "Low <6 / **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
   Intermediate 6–20 / High >20" bands have **no retrievable authoritative source**; no source
   found this session defines 6 or 20. The only harmonized, FDA-approved cutoff is **≥10 mut/Mb**.
   The unit correctly implements the source-backed two-tier (Low/High @ ≥10) and does NOT fabricate
   the 6/20 bands. Registry note + TestSpec §7 already document this. No defect.
 - Mutation-type policy (synonymous vs nonsynonymous) is platform-dependent per the sources; the
-  unit correctly defers it upstream and computes the ratio on the supplied count. No divergence.
+  unit correctly defers it upstream and computes the ratio on the supplied count. No divergence. **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 
 Stage A = **PASS**: formula, units, inclusive cutoff, and edge semantics all match independently
 retrieved authoritative sources.
@@ -124,5 +124,20 @@ complete. One missing edge case (empty collection) was added and locked.
 - **Stage A: PASS** · **Stage B: PASS** · **End-state: CLEAN.**
 - **Test-quality gate: PASS** (exact sourced values, all branches + overloads covered, empty-
   collection gap fixed, full suite green).
-- No logged defects. The previously-resolved 6/20-band Registry conflict remains correctly handled
+- No logged defects. The previously-resolved 6/20-band Registry conflict remains correctly handled **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
   (no fabrication). No follow-ups.
+
+---
+
+## 2026-09 campaign review (B22) — 2026-12-23
+
+Supersedes the 2026-06-16 verdicts and the marked statements. **Stage A: FAIL (fixed). Stage B: PASS-with-notes.
+State: fixed** (B22.md F6; audit WP8). Code now in `OncologyAnalyzer.TmbMsi.cs`.
+
+- The 6 / 20 boundaries do have a source (Goodman et al. 2017, Mol Cancer Ther 16:2598): `ClassifyTmbTier` added.
+  `ClassifyTMB` keeps the FDA ≥ 10 cutoff.
+- Counting rules over annotated variants are implemented (`TmbVariant`, `TmbCountingRules`: `FoundationOneCdx`,
+  `Chalmers2017`, `NonSynonymousExome`). Effect, germline and driver annotation are still caller-supplied.
+- WP8: `CalculateCodingTargetSizeMb` computes the Mb denominator as union(targets) ∩ union(CDS); it matches
+  bedtools 2.31.1 `merge` + `intersect` base-for-base (zero-length intervals excluded: bedtools widens them).
+- The somatic-germline-zygosity model is not implemented (separate item, `review-2026-09/B22-SGZ-handoff.md`).

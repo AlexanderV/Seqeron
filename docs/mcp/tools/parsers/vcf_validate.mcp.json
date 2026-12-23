@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "VcfParser.Validate",
   "docRef": "Seqeron.Genomics.IO/VcfParser.Validation.cs#L144",
-  "description": "Check VCF data lines against VCF 4.3 (columns, REF/ALT, INFO/FORMAT/FILTER declarations, Number and Type, genotypes). Reports each violation and whether htslib rejects the line; header lines are not checked.",
+  "description": "Check VCF content against VCF 4.3: header (##fileformat, meta-information lines, required attributes, unique IDs, reserved key definitions, #CHROM line) and data lines (columns, REF/ALT, INFO/FORMAT/FILTER declarations, Number and Type, genotypes). Reports each violation and whether htslib rejects the line.",
   "inputSchema": {
     "type": "object",
     "properties": {

@@ -471,6 +471,79 @@ public class OncologyAnalyzer_TumorTypeActionability_Tests
         });
     }
 
+    // Expected values: output of the unmodified oncokb-annotator (77521cd2) process_clinical_data for the same tables,
+    // tools/review/oracles/B25/action_annotator_sample_oracle.py, sample S1.
+    [Test]
+    public void AssessSampleActionability_VariantLists_MatchAnnotator()
+    {
+        static AnnotatedSampleVariant Variant(
+            string gene, string change, Oncogenicity oncogenic, GermlinePathogenicity pathogenic, params TherapyAssociation[] therapies) =>
+            new(AssessActionability(new[] { new VariantActionabilityInput(gene, change, therapies) })[0])
+            {
+                Oncogenicity = oncogenic,
+                Pathogenicity = pathogenic
+            };
+        static AnnotatedSampleVariant Fusion(string geneA, string geneB, Oncogenicity oncogenic, params TherapyAssociation[] therapies) =>
+            Variant(geneA, geneB, oncogenic, GermlinePathogenicity.Unknown, therapies) with { VariantName = GetStructuralVariantName(geneA, geneB) };
+        const GermlinePathogenicity NoGermline = GermlinePathogenicity.Unknown;
+
+        var sample = AssessSampleActionability(new[]
+        {
+            Variant("BRAF", "V600E", Oncogenicity.Oncogenic, NoGermline, new("DrugA", Level.Level1), new("DrugB", Level.Level1)),
+            Variant("KRAS", "G12C", Oncogenicity.LikelyOncogenic, NoGermline, new TherapyAssociation("DrugC", Level.R1)),
+            Variant("EGFR", "T790M", Oncogenicity.Resistance, NoGermline, new TherapyAssociation("DrugD", Level.R1)),
+            Variant("TP53", "R175H", Oncogenicity.PredictedOncogenic, NoGermline),
+            Variant("BRAF", "V600E", Oncogenicity.Oncogenic, NoGermline, new TherapyAssociation("DrugA", Level.Level1)),
+            Variant("BRCA1", "E23fs", Oncogenicity.Unknown, GermlinePathogenicity.Pathogenic),
+            Variant("BRCA2", "K3326*", Oncogenicity.LikelyNeutral, GermlinePathogenicity.LikelyBenign),
+            Variant("ATM", "V2424G", Oncogenicity.Inconclusive, GermlinePathogenicity.LikelyPathogenic),
+            Variant("MYC", "Amplification", Oncogenicity.Unknown, NoGermline),
+            Fusion("EML4", "ALK", Oncogenicity.Oncogenic, new TherapyAssociation("DrugE", Level.Level1)),
+            Fusion("EGFR", "EGFR", Oncogenicity.LikelyOncogenic, new TherapyAssociation("DrugF", Level.Level3B)),
+            Fusion("egfr", "EGFR", Oncogenicity.LikelyOncogenic, new TherapyAssociation("DrugF", Level.Level3B))
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sample.OncogenicVariants, Is.EqualTo(new[]
+            {
+                "BRAF V600E", "KRAS G12C", "TP53 R175H", "BRAF V600E", "EML4-ALK fusion", "EGFR intragenic deletion", "egfr-EGFR fusion"
+            }));
+            Assert.That(sample.GermlinePathogenicVariants, Is.EqualTo(new[] { "BRCA1 E23fs", "ATM V2424G" }));
+            Assert.That(sample.ResistanceVariants, Is.EqualTo(new[] { "EGFR T790M" }));
+            Assert.That(sample.SensitiveVariantCount, Is.EqualTo(4));
+            Assert.That(sample.ResistanceVariantCount, Is.EqualTo(2));
+            Assert.That(sample.VariantCount, Is.EqualTo(12));
+            Assert.That(sample.TherapiesByLevel[Level.Level3B], Is.EqualTo(new[]
+            {
+                new SampleTherapy("DrugF", "EGFR intragenic deletion"), new SampleTherapy("DrugF", "egfr-EGFR fusion")
+            }));
+        });
+    }
+
+    [Test]
+    public void AssessSampleActionability_ReportedFusionName_IsUsedVerbatim()
+    {
+        // Annotator column FUSION; oracle sample S2: "KIF5B-RET", and one row that is both oncogenic and germline pathogenic.
+        static ActionabilityAssessment None(string gene, string change) =>
+            AssessActionability(new[] { new VariantActionabilityInput(gene, change, Array.Empty<TherapyAssociation>()) })[0];
+
+        var sample = AssessSampleActionability(new AnnotatedSampleVariant[]
+        {
+            new(None("PTEN", "R130*")) { Oncogenicity = Oncogenicity.LikelyOncogenic, Pathogenicity = GermlinePathogenicity.LikelyPathogenic },
+            new(None("RET", "")) { Oncogenicity = Oncogenicity.Oncogenic, VariantName = "KIF5B-RET" }
+        });
+
+        Assert.That(sample.OncogenicVariants, Is.EqualTo(new[] { "PTEN R130*", "KIF5B-RET" }));
+        Assert.That(sample.GermlinePathogenicVariants, Is.EqualTo(new[] { "PTEN R130*" }));
+        Assert.That(sample.ResistanceVariants, Is.Empty);
+    }
+
+    [TestCase(null, "ALK")]
+    [TestCase("EML4", " ")]
+    public void GetStructuralVariantName_MissingGene_Throws(string? geneA, string? geneB) =>
+        Assert.Catch<ArgumentException>(() => GetStructuralVariantName(geneA!, geneB!));
+
     [Test]
     public void AssessSampleActionability_NoVariants_IsEmpty()
     {

@@ -369,7 +369,7 @@ public class StructuralVariantAnalyzerMutationTests
         var bp = FindBreakpoints(reads, clusterTolerance: 5, minSupport: 2).Single();
         Assert.That(bp.SupportingReads, Is.EqualTo(2));
         Assert.That(bp.Position1, Is.EqualTo(1001));                 // round(mean(1000,1002))
-        Assert.That(bp.Quality, Is.EqualTo(30).Within(Tol));        // min(2·15, 100)
+        Assert.That(bp.Quality, Is.EqualTo(2).Within(Tol));         // supporting reads (no sourced probability model)
     }
 
     #endregion

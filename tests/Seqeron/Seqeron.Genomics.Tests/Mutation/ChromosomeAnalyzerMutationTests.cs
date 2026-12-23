@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Tests.TestData.AlphaSatellite;
+
 namespace Seqeron.Genomics.Tests.Mutation;
 
 /// <summary>
@@ -419,60 +421,50 @@ public class ChromosomeAnalyzerMutationTests
         regions[0].Type.Should().Be("Constitutive");
     }
 
-    // ── AnalyzeCentromere: deterministic detection (windowSize < 1000 ⇒ GcVariability ≡ 0,
-    //    so score == repeat content and the first maximal-repeat window is the centromere) ──
+    // ── AnalyzeCentromere: arrays between runs of N, which end an array exactly ──
 
-    private const string Diverse40 = "TTGCAACTGGAATCCGTACATGGCAATTCGGATCAACGTT"; // non-repetitive 40-mer
+    private static string BetweenGaps(string array, int left, int right) =>
+        new string('N', left) + array + new string('N', right);
 
     [Test]
-    public void AnalyzeCentromere_RepetitiveBlockBetweenDiverseFlanks_DetectedExactly()
+    public void AnalyzeCentromere_ArrayBetweenGaps_DetectedExactly()
     {
-        string seq = Diverse40 + string.Concat(Enumerable.Repeat("ACGT", 30)) + Diverse40; // 200 bp
+        var r = ChromosomeAnalyzer.AnalyzeCentromere(
+            "chr1", BetweenGaps(SyntheticSatellite.Array(1200), 400, 2400), windowSize: 1200, minAlphaSatelliteContent: 1);
 
-        var r = ChromosomeAnalyzer.AnalyzeCentromere("chr1", seq, windowSize: 40, minAlphaSatelliteContent: 0.3);
-
-        // First fully-repetitive window begins at index 40 (end 40+40=80).
-        r.Start.Should().Be(40);
-        r.End.Should().Be(80);
-        r.Length.Should().Be(40);
-        r.AlphaSatelliteContent.Should().BeApproximately(1.0, 1e-9, "repeat content of a perfect tandem window is 1.0");
-        // arm ratio q/p = 140/60 ≈ 2.33 → Submetacentric (Levan), not acrocentric.
-        r.CentromereType.Should().Be("Submetacentric");
+        (r.Start, r.End, r.Length).Should().Be((400, 1600, 1200));
+        r.TandemRepeatContent.Should().Be(1);
+        r.MonomerLength.Should().Be(171);
+        r.CentromereType.Should().Be("Submetacentric"); // arms 1000 and 3000: r = 3.0
         r.IsAcrocentric.Should().BeFalse();
     }
 
-    [Test]
-    public void AnalyzeCentromere_LargeWindow_ExtendsRightAcrossRepeatBlock()
+    [TestCase(1200, 1200)]
+    [TestCase(1201, 0)]
+    public void AnalyzeCentromere_WindowSize_IsTheInclusiveMinimumLength(int windowSize, int expectedLength)
     {
-        // windowSize 120 ⇒ half-window 60 ≥ kmer*2, so the boundary-extension loop runs.
-        // Repeat block [120,480) → detected window starts at 120, then extends right to 480.
-        // Flank120 is non-repetitive (no repeated 15-mer ⇒ repeat content 0), so it neither
-        // seeds nor extends the centromere.
-        const string Flank120 =
-            "AAGCCCAATAAACCACTCTGACTGGCCGAATAGGGATATAGGCAACGACATGTGCGGCGACCCTTGCGACAGTGACGCTTTCGCCGTTGCCTAAACCTATTTGAAGGAGTCTAGCAGCCG";
-        string seq = Flank120                                                // 120 bp diverse prefix
-                   + string.Concat(Enumerable.Repeat("ACGT", 90))           // 360 bp tandem
-                   + Flank120;                                               // 120 bp diverse suffix
-        var r = ChromosomeAnalyzer.AnalyzeCentromere("chr1", seq, windowSize: 120, minAlphaSatelliteContent: 0.3);
-
-        r.Start.Should().Be(120, "first maximal-repeat window begins where the tandem starts");
-        r.End.Should().Be(480, "right-extension walks 60-bp half-windows to the end of the repeat block");
-        r.Length.Should().Be(360);
-        r.AlphaSatelliteContent.Should().BeApproximately(1.0, 1e-9);
-        r.CentromereType.Should().Be("Metacentric"); // arm ratio 1.0
+        ChromosomeAnalyzer.AnalyzeCentromere("chr1", BetweenGaps(SyntheticSatellite.Array(1200), 400, 400), windowSize)
+            .Length.Should().Be(expectedLength);
     }
 
-    [Test]
-    public void AnalyzeCentromere_NoRepetitiveContent_ReturnsNoCentromere()
+    [TestCase(1000, 1)]
+    [TestCase(999, 2)]
+    public void FindCentromereCandidates_MaxGap_IsInclusive(int maxGap, int expectedRegions)
     {
-        // All-diverse sequence: repeat content never exceeds minAlphaSatelliteContent → no centromere.
-        string seq = string.Concat(Enumerable.Repeat(Diverse40, 5)); // 200 bp, non-repetitive
-        var r = ChromosomeAnalyzer.AnalyzeCentromere("chr1", seq, windowSize: 40, minAlphaSatelliteContent: 0.95);
+        string seq = SyntheticSatellite.Array(1200) + new string('N', 1000) + SyntheticSatellite.Array(1200);
 
-        r.Start.Should().BeNull();
-        r.End.Should().BeNull();
-        r.Length.Should().Be(0);
-        r.CentromereType.Should().Be("Unknown");
+        ChromosomeAnalyzer.FindCentromereCandidates("chr1", seq, new() { MinRegionLength = 500, MaxGap = maxGap })
+            .Should().HaveCount(expectedRegions);
+    }
+
+    [TestCase(150, 200, 1)]
+    [TestCase(151, 200, 0)]
+    [TestCase(100, 149, 0)]
+    public void FindCentromereCandidates_PeriodLimits_AreInclusive(int minPeriod, int maxPeriod, int expectedRegions)
+    {
+        ChromosomeAnalyzer.FindCentromereCandidates("chr1", SyntheticSatellite.Array(1200, 150),
+                new() { MinPeriod = minPeriod, MaxPeriod = maxPeriod, MinRegionLength = 500 })
+            .Should().HaveCount(expectedRegions);
     }
 
     // ── G-band stain thresholds at exact GC boundaries (37% dark/medium, 45% medium/light) ──

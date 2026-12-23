@@ -240,3 +240,12 @@ Doable items implemented (no BLOCKED leftovers): bottom strand and all contexts 
 with a documented determinism contract, non-conversion-rate estimation from an unmethylated control (methylpy oracle) and subtraction (Schultz),
 strand merging (Bismark `coverage2cytosine --merge_CpG` oracle). Oracle data: `TestData/Epigenetics/bismark_bisulfite_oracle.tsv`,
 `bismark_merge_oracle.tsv`, `methylpy_non_conversion_oracle.tsv`. Defect fixed: `ToUpperInvariant` in the calling path (context showed `S` for U+017F).
+
+## 9. Audit A16 + A18 (B15)
+
+- A16: `BisulfiteCallingOptions` (5'/3' trimming per mate, overlap removal, minimum base quality), `CalculateMethylationFromBisulfite(..., options)`,
+  `CalculateMethylationFromBisulfitePairs`, `ComputeMBias[Pairs]`. Oracle `TestData/Epigenetics/bismark_extractor_oracle.tsv`: Bismark v0.24.2
+  `bismark_methylation_extractor`, 240 single- and paired-end cases, 8251 calls (sites and M-bias tables equal). Hand cases: overlap, OB trimming,
+  quality filter, invalid input.
+- A18: `methylatedConversionRate` (over-conversion). Tests: end points, draw contract, binomial band (scipy), range check.
+- Tests: `EpigeneticsAnalyzer_BisulfiteExtraction_Tests`; MCP `SequencingReadToolsTests`.

@@ -33,7 +33,7 @@ minimises the number of layers (e.g. pairs (0,4),(1,12),(2,6),(3,10),(8,13),(9,1
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L1991](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1991)
+- Source: [RnaSecondaryStructure.cs#L2163](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2163)
 
 ## Input Schema
 
@@ -54,10 +54,16 @@ minimises the number of layers (e.g. pairs (0,4),(1,12),(2,6),(3,10),(8,13),(9,1
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1002 | Unknown base pair type: … |
-| 1001 | Self pair, position outside `[0, length)`, a position in two pairs, or more than 30 families needed (ViennaRNA would silently drop the excess pairs) |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Base pairs cannot contain a null element | a basePairs element is null |
+| 1001 | Unknown base pair type: {type} | a basePairs item has a type other than WatsonCrick, Wobble or NonCanonical |
+| 1002 | length ('{value}') must be a non-negative value. | length < 0 |
+| 1001 | Base pair ({i},{j}) pairs a position with itself. | a pair has position1 = position2 |
+| 1001 | Base pair ({i},{j}) lies outside [0, {length}). | a position is negative or >= length |
+| 1001 | Base pair ({i},{j}) reuses a position that is already paired; a secondary structure pairs each base at most once. | a position occurs in two pairs |
+| 1001 | The structure needs more than 30 pseudoknot orders. | more than 30 pseudoknot orders needed |
+| 1002 | Array dimensions exceeded supported range. | length near 2147483647 (exceeds the largest array) |
 
 ## Examples
 

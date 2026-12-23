@@ -16,6 +16,11 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
 
     protected override string[] ExpectedToolNames { get; } =
     {
+        "classify_disorder_flavor",
+        "disorder_flavor_subregions",
+        "predict_iupred2_long",
+        "predict_anchor2",
+        "predict_morfs_anchor2",
         "alphabet_pwm_score_pvalue",
         "alphabet_pwm_score_thresholds",
         "analyze_gc_content",

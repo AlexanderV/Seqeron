@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 670 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 712 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 670 | 670 |
-| Schema+Binding tests | 670 | 670 |
-| Docs (.md + .mcp.json) | 670 | 670 |
+| Gold-standard binding | 712 | 712 |
+| Schema+Binding tests | 712 | 712 |
+| Docs (.md + .mcp.json) | 712 | 712 |
 
 ## Per-server summary
 
@@ -19,13 +19,13 @@
 |---|---|---:|:--:|:--:|:--:|---|
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
-| Parsers | Seqeron.Mcp.Parsers | 47 | 47/47 | 47/47 | 47/47 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 79 | 79/79 | 79/79 | 79/79 | ✅ done |
-| Analysis | Seqeron.Mcp.Analysis | 145 | 145/145 | 145/145 | 145/145 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 131 | 131/131 | 131/131 | 131/131 | ✅ done |
-| Chromosome | Seqeron.Mcp.Chromosome | 69 | 69/69 | 69/69 | 69/69 | ✅ done |
+| Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
+| Analysis | Seqeron.Mcp.Analysis | 150 | 150/150 | 150/150 | 150/150 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 152 | 152/152 | 152/152 | 152/152 | ✅ done |
+| Chromosome | Seqeron.Mcp.Chromosome | 70 | 70/70 | 70/70 | 70/70 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
-| MolTools | Seqeron.Mcp.MolTools | 59 | 59/59 | 59/59 | 59/59 | ✅ done |
+| MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 15 | 15/15 | 15/15 | 15/15 | ✅ done |
 | Population | Seqeron.Mcp.Population | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
 
@@ -94,57 +94,70 @@
 | 34 | `translate_dna` | ☑ | ☑ | ☑ |
 | 35 | `translate_rna` | ☑ | ☑ | ☑ |
 
-### Parsers (Seqeron.Mcp.Parsers) — 47 tools
+### Parsers (Seqeron.Mcp.Parsers) — 60 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
-| 1 | `bed_filter` | ☑ | ☑ | ☑ |
-| 2 | `bed_intersect` | ☑ | ☑ | ☑ |
-| 3 | `bed_merge` | ☑ | ☑ | ☑ |
-| 4 | `bed_parse` | ☑ | ☑ | ☑ |
-| 5 | `contig_assemble` | ☑ | ☑ | ☑ |
-| 6 | `embl_features` | ☑ | ☑ | ☑ |
-| 7 | `embl_parse` | ☑ | ☑ | ☑ |
-| 8 | `embl_statistics` | ☑ | ☑ | ☑ |
-| 9 | `fasta_format` | ☑ | ☑ | ☑ |
-| 10 | `fasta_parse` | ☑ | ☑ | ☑ |
-| 11 | `fasta_write` | ☑ | ☑ | ☑ |
-| 12 | `fastq_combine_overlap` | ☑ | ☑ | ☑ |
-| 13 | `fastq_detect_encoding` | ☑ | ☑ | ☑ |
-| 14 | `fastq_encode_quality` | ☑ | ☑ | ☑ |
-| 15 | `fastq_error_to_phred` | ☑ | ☑ | ☑ |
-| 16 | `fastq_filter` | ☑ | ☑ | ☑ |
-| 17 | `fastq_format` | ☑ | ☑ | ☑ |
-| 18 | `fastq_parse` | ☑ | ☑ | ☑ |
-| 19 | `fastq_phred_to_error` | ☑ | ☑ | ☑ |
-| 20 | `fastq_position_quality` | ☑ | ☑ | ☑ |
-| 21 | `fastq_statistics` | ☑ | ☑ | ☑ |
-| 22 | `fastq_trim_adapter` | ☑ | ☑ | ☑ |
-| 23 | `fastq_trim_quality` | ☑ | ☑ | ☑ |
-| 24 | `fastq_write` | ☑ | ☑ | ☑ |
-| 25 | `genbank_extract_sequence` | ☑ | ☑ | ☑ |
-| 26 | `genbank_features` | ☑ | ☑ | ☑ |
-| 27 | `genbank_parse` | ☑ | ☑ | ☑ |
-| 28 | `genbank_parse_location` | ☑ | ☑ | ☑ |
-| 29 | `genbank_statistics` | ☑ | ☑ | ☑ |
-| 30 | `gff_convert` | ☑ | ☑ | ☑ |
-| 31 | `gff_document` | ☑ | ☑ | ☑ |
-| 32 | `gff_filter` | ☑ | ☑ | ☑ |
-| 33 | `gff_parse` | ☑ | ☑ | ☑ |
-| 34 | `gff_statistics` | ☑ | ☑ | ☑ |
-| 35 | `vcf_classify` | ☑ | ☑ | ☑ |
-| 36 | `vcf_filter` | ☑ | ☑ | ☑ |
-| 37 | `vcf_has_flag` | ☑ | ☑ | ☑ |
-| 38 | `vcf_is_het` | ☑ | ☑ | ☑ |
-| 39 | `vcf_is_hom_alt` | ☑ | ☑ | ☑ |
-| 40 | `vcf_is_hom_ref` | ☑ | ☑ | ☑ |
-| 41 | `vcf_is_indel` | ☑ | ☑ | ☑ |
-| 42 | `vcf_is_snp` | ☑ | ☑ | ☑ |
-| 43 | `vcf_parse` | ☑ | ☑ | ☑ |
-| 44 | `vcf_statistics` | ☑ | ☑ | ☑ |
-| 45 | `vcf_validate` | ☑ | ☑ | ☑ |
-| 46 | `vcf_variant_length` | ☑ | ☑ | ☑ |
-| 47 | `vcf_write` | ☑ | ☑ | ☑ |
+| 1 | `bcf_read` | ☑ | ☑ | ☑ |
+| 2 | `bcf_write` | ☑ | ☑ | ☑ |
+| 3 | `bed_filter` | ☑ | ☑ | ☑ |
+| 4 | `bed_intersect` | ☑ | ☑ | ☑ |
+| 5 | `bed_merge` | ☑ | ☑ | ☑ |
+| 6 | `bed_parse` | ☑ | ☑ | ☑ |
+| 7 | `bgzf_compress` | ☑ | ☑ | ☑ |
+| 8 | `bigbed_read` | ☑ | ☑ | ☑ |
+| 9 | `bigbed_write` | ☑ | ☑ | ☑ |
+| 10 | `clustal_parse` | ☑ | ☑ | ☑ |
+| 11 | `contig_assemble` | ☑ | ☑ | ☑ |
+| 12 | `embl_features` | ☑ | ☑ | ☑ |
+| 13 | `embl_parse` | ☑ | ☑ | ☑ |
+| 14 | `embl_statistics` | ☑ | ☑ | ☑ |
+| 15 | `fasta_format` | ☑ | ☑ | ☑ |
+| 16 | `fasta_parse` | ☑ | ☑ | ☑ |
+| 17 | `fasta_write` | ☑ | ☑ | ☑ |
+| 18 | `fastq_combine_overlap` | ☑ | ☑ | ☑ |
+| 19 | `fastq_detect_encoding` | ☑ | ☑ | ☑ |
+| 20 | `fastq_encode_quality` | ☑ | ☑ | ☑ |
+| 21 | `fastq_error_to_phred` | ☑ | ☑ | ☑ |
+| 22 | `fastq_filter` | ☑ | ☑ | ☑ |
+| 23 | `fastq_format` | ☑ | ☑ | ☑ |
+| 24 | `fastq_parse` | ☑ | ☑ | ☑ |
+| 25 | `fastq_phred_to_error` | ☑ | ☑ | ☑ |
+| 26 | `fastq_position_quality` | ☑ | ☑ | ☑ |
+| 27 | `fastq_statistics` | ☑ | ☑ | ☑ |
+| 28 | `fastq_trim_adapter` | ☑ | ☑ | ☑ |
+| 29 | `fastq_trim_quality` | ☑ | ☑ | ☑ |
+| 30 | `fastq_write` | ☑ | ☑ | ☑ |
+| 31 | `genbank_extract_sequence` | ☑ | ☑ | ☑ |
+| 32 | `genbank_features` | ☑ | ☑ | ☑ |
+| 33 | `genbank_parse` | ☑ | ☑ | ☑ |
+| 34 | `genbank_parse_location` | ☑ | ☑ | ☑ |
+| 35 | `genbank_statistics` | ☑ | ☑ | ☑ |
+| 36 | `gff_convert` | ☑ | ☑ | ☑ |
+| 37 | `gff_document` | ☑ | ☑ | ☑ |
+| 38 | `gff_filter` | ☑ | ☑ | ☑ |
+| 39 | `gff_parse` | ☑ | ☑ | ☑ |
+| 40 | `gff_statistics` | ☑ | ☑ | ☑ |
+| 41 | `phylip_parse` | ☑ | ☑ | ☑ |
+| 42 | `phylip_write` | ☑ | ☑ | ☑ |
+| 43 | `sam_parse` | ☑ | ☑ | ☑ |
+| 44 | `sam_write` | ☑ | ☑ | ☑ |
+| 45 | `tabix_index` | ☑ | ☑ | ☑ |
+| 46 | `tabix_query` | ☑ | ☑ | ☑ |
+| 47 | `vcf_classify` | ☑ | ☑ | ☑ |
+| 48 | `vcf_filter` | ☑ | ☑ | ☑ |
+| 49 | `vcf_has_flag` | ☑ | ☑ | ☑ |
+| 50 | `vcf_is_het` | ☑ | ☑ | ☑ |
+| 51 | `vcf_is_hom_alt` | ☑ | ☑ | ☑ |
+| 52 | `vcf_is_hom_ref` | ☑ | ☑ | ☑ |
+| 53 | `vcf_is_indel` | ☑ | ☑ | ☑ |
+| 54 | `vcf_is_snp` | ☑ | ☑ | ☑ |
+| 55 | `vcf_parse` | ☑ | ☑ | ☑ |
+| 56 | `vcf_query_region` | ☑ | ☑ | ☑ |
+| 57 | `vcf_statistics` | ☑ | ☑ | ☑ |
+| 58 | `vcf_validate` | ☑ | ☑ | ☑ |
+| 59 | `vcf_variant_length` | ☑ | ☑ | ☑ |
+| 60 | `vcf_write` | ☑ | ☑ | ☑ |
 
 ### Alignment (Seqeron.Mcp.Alignment) — 79 tools
 
@@ -230,7 +243,7 @@
 | 78 | `abyss_contiguity_stats` | ☑ | ☑ | ☑ |
 | 79 | `abyss_distance_est` | ☑ | ☑ | ☑ |
 
-### Analysis (Seqeron.Mcp.Analysis) — 145 tools
+### Analysis (Seqeron.Mcp.Analysis) — 150 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -364,22 +377,27 @@
 | 128 | `rna_to_dot_bracket` | ☑ | ☑ | ☑ |
 | 129 | `rna_window_mfe` | ☑ | ☑ | ☑ |
 | 130 | `rna_windowed_accessibility` | ☑ | ☑ | ☑ |
-| 131 | `scan_prosite_database` | ☑ | ☑ | ☑ |
-| 132 | `scan_with_alphabet_pwm` | ☑ | ☑ | ☑ |
-| 133 | `scan_with_pwm` | ☑ | ☑ | ☑ |
-| 134 | `scan_with_pwm_both_strands` | ☑ | ☑ | ☑ |
-| 135 | `shared_motifs_significance` | ☑ | ☑ | ☑ |
-| 136 | `spaced_word_distance` | ☑ | ☑ | ☑ |
-| 137 | `standardize_repeat_motif` | ☑ | ☑ | ☑ |
-| 138 | `stem_energy` | ☑ | ☑ | ☑ |
-| 139 | `tandem_repeat_bernoulli_statistics` | ☑ | ☑ | ☑ |
-| 140 | `tandem_repeat_summary` | ☑ | ☑ | ☑ |
-| 141 | `terminal_mismatch_energy` | ☑ | ☑ | ☑ |
-| 142 | `unique_kmers` | ☑ | ☑ | ☑ |
-| 143 | `validate_dot_bracket` | ☑ | ☑ | ☑ |
-| 144 | `windowed_complexity` | ☑ | ☑ | ☑ |
-| 145 | `windowed_gc_skew` | ☑ | ☑ | ☑ |
-### Annotation (Seqeron.Mcp.Annotation) — 131 tools
+| 131 | `scan_with_alphabet_pwm` | ☑ | ☑ | ☑ |
+| 132 | `scan_with_pwm` | ☑ | ☑ | ☑ |
+| 133 | `scan_with_pwm_both_strands` | ☑ | ☑ | ☑ |
+| 134 | `shared_motifs_significance` | ☑ | ☑ | ☑ |
+| 135 | `spaced_word_distance` | ☑ | ☑ | ☑ |
+| 136 | `standardize_repeat_motif` | ☑ | ☑ | ☑ |
+| 137 | `stem_energy` | ☑ | ☑ | ☑ |
+| 138 | `tandem_repeat_bernoulli_statistics` | ☑ | ☑ | ☑ |
+| 139 | `tandem_repeat_summary` | ☑ | ☑ | ☑ |
+| 140 | `terminal_mismatch_energy` | ☑ | ☑ | ☑ |
+| 141 | `unique_kmers` | ☑ | ☑ | ☑ |
+| 142 | `validate_dot_bracket` | ☑ | ☑ | ☑ |
+| 143 | `windowed_complexity` | ☑ | ☑ | ☑ |
+| 144 | `windowed_gc_skew` | ☑ | ☑ | ☑ |
+| 145 | `classify_disorder_flavor` | ☑ | ☑ | ☑ |
+| 146 | `disorder_flavor_subregions` | ☑ | ☑ | ☑ |
+| 147 | `predict_iupred2_long` | ☑ | ☑ | ☑ |
+| 148 | `predict_anchor2` | ☑ | ☑ | ☑ |
+| 149 | `predict_morfs_anchor2` | ☑ | ☑ | ☑ |
+| 150 | `scan_prosite_database` | ☑ | ☑ | ☑ |
+### Annotation (Seqeron.Mcp.Annotation) — 152 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -514,6 +532,27 @@
 | 129 | `variant_statistics` | ☑ | ☑ | ☑ |
 | 130 | `variants_to_vcf` | ☑ | ☑ | ☑ |
 | 131 | `annotate_repeats_with_library` | ☑ | ☑ | ☑ |
+| 132 | `learn_chromatin_model` | ☑ | ☑ | ☑ |
+| 133 | `reorder_chromatin_model` | ☑ | ☑ | ☑ |
+| 134 | `compare_chromatin_models` | ☑ | ☑ | ☑ |
+| 135 | `chromatin_overlap_enrichment` | ☑ | ☑ | ☑ |
+| 136 | `chromatin_neighborhood_enrichment` | ☑ | ☑ | ☑ |
+| 137 | `chromatin_browser_bed` | ☑ | ☑ | ☑ |
+| 138 | `find_split_read_breakpoints` | ☑ | ☑ | ☑ |
+| 139 | `phenotypic_age` | ☑ | ☑ | ☑ |
+| 140 | `horvath_anti_transform` | ☑ | ☑ | ☑ |
+| 141 | `hybrid_impute_clock_matrix` | ☑ | ☑ | ☑ |
+| 142 | `bmiq_calibrate` | ☑ | ☑ | ☑ |
+| 143 | `predict_roadmap_chromatin_state` | ☑ | ☑ | ☑ |
+| 144 | `segment_chromatin_states` | ☑ | ☑ | ☑ |
+| 145 | `binarize_read_counts` | ☑ | ☑ | ☑ |
+| 146 | `predict_imprinted_genes_from_allele_counts` | ☑ | ☑ | ☑ |
+| 147 | `annotate_dmrs` | ☑ | ☑ | ☑ |
+| 148 | `fisher_exact_test` | ☑ | ☑ | ☑ |
+| 149 | `get_methylation_context` | ☑ | ☑ | ☑ |
+| 150 | `merge_methylation_strands` | ☑ | ☑ | ☑ |
+| 151 | `bisulfite_mbias` | ☑ | ☑ | ☑ |
+| 152 | `call_peaks` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 69 tools
 

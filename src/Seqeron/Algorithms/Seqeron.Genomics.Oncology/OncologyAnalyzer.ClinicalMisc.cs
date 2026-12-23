@@ -27,6 +27,20 @@ public static partial class OncologyAnalyzer
         new(StringComparer.Ordinal) { "MICA", "MICB", "TAP1", "TAP2", "HFE" };
 
     /// <summary>
+    /// Every gene of IPD-IMGT/HLA release 3.66.0 whose official symbol starts with <c>HLA-</c>. The release files
+    /// (<c>Allelelist.txt</c>, <c>hla_nom_p.txt</c>, <c>hla_nom_g.txt</c>) list their names without that prefix
+    /// (<c>A*02:01</c>), so the prefix is restored for these genes. An unprefixed name of any other gene is rejected:
+    /// other gene families use star alleles too (<c>CYP2D6*04</c>).
+    /// </summary>
+    private static readonly HashSet<string> HlaGenes =
+        new(StringComparer.Ordinal)
+        {
+            "A", "B", "C", "E", "F", "G", "H", "J", "K", "L", "N", "P", "R", "S", "T", "U", "V", "W", "Y",
+            "DRA", "DRB1", "DRB2", "DRB3", "DRB4", "DRB5", "DRB6", "DRB7", "DRB8", "DRB9",
+            "DQA1", "DQA2", "DQB1", "DQB2", "DOA", "DOB", "DMA", "DMB", "DPA1", "DPA2", "DPB1", "DPB2",
+        };
+
+    /// <summary>
     /// Genes whose first field is three digits wide and may stand alone (<c>MICA*002:01</c>, <c>MICA*005</c>): all
     /// 1153 MICA, MICB and HFE names of IPD-IMGT/HLA release 3.66.0.
     /// </summary>
@@ -199,7 +213,8 @@ public static partial class OncologyAnalyzer
 
     /// <summary>Result of an allele-specific HLA LOH determination (LOHHLA classification).</summary>
     /// <param name="IsLoh">True iff allele-specific HLA LOH was called (one allele lost with significant imbalance).</param>
-    /// <param name="LostAllele">Which allele was lost (<see cref="HlaLostAllele.None"/> when no LOH).</param>
+    /// <param name="LostAllele">Which allele was lost (<see cref="HlaLostAllele.None"/> when no LOH;
+    /// <see cref="HlaLostAllele.Both"/>, with <paramref name="IsLoh"/> false, when both are below the threshold).</param>
     /// <param name="AllelicImbalanceSignificant">True iff the allelic-imbalance p value is below the threshold.</param>
     public readonly record struct HlaLohResult(bool IsLoh, HlaLostAllele LostAllele, bool AllelicImbalanceSignificant);
 
@@ -231,9 +246,10 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Parses and validates an allele name per the WHO HLA Nomenclature
-    /// (<c>HLA-&lt;Gene&gt;*F1:F2[:F3[:F4]][suffix]</c>). The input is trimmed and upper-cased; the <c>HLA-</c> prefix is
-    /// mandatory for HLA genes and optional for MICA, MICB, TAP1, TAP2 and HFE, whose official names do not carry it
-    /// (<see cref="HlaAllele.Name"/> drops it). Every field has at least two digits, a leading zero only pads 1–9 ("a
+    /// (<c>HLA-&lt;Gene&gt;*F1:F2[:F3[:F4]][suffix]</c>). The input is trimmed and upper-cased. The <c>HLA-</c> prefix may
+    /// be left out for the HLA genes of the IPD-IMGT/HLA database, whose release files write <c>A*02:01</c>;
+    /// <see cref="HlaAllele.Name"/> always has it. MICA, MICB, TAP1, TAP2 and HFE names do not officially carry the
+    /// prefix; it is accepted and dropped. Every field has at least two digits, a leading zero only pads 1–9 ("a
     /// single leading zero must be added to all fields containing the values 1–9, but beyond that no leading zeros are
     /// allowed", Marsh et al. 2010), and the first field of MICA, MICB and HFE is padded to three digits. An optional
     /// expression-status letter (N/L/S/C/A/Q) may follow the last field. Membership of the name in the IPD-IMGT/HLA
@@ -245,7 +261,7 @@ public static partial class OncologyAnalyzer
     /// <exception cref="ArgumentNullException"><paramref name="alleleName"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="alleleName"/> is empty or whitespace.</exception>
     /// <exception cref="FormatException">The name does not conform to WHO HLA nomenclature (missing
-    /// <c>HLA-</c> prefix or <c>*</c>; malformed gene symbol; wrong number of fields; a field that is not a correctly
+    /// <c>*</c>; malformed gene symbol; no <c>HLA-</c> prefix and not a gene of the database; wrong number of fields; a field that is not a correctly
     /// padded digit group; an invalid trailing letter, including the P and G group codes, for which see
     /// <see cref="ParseHlaAlleleGroup"/>).</exception>
     public static HlaAllele ParseHlaAllele(string alleleName)
@@ -274,7 +290,7 @@ public static partial class OncologyAnalyzer
     /// Parses and validates a WHO allele-group code: <c>HLA-&lt;Gene&gt;*F1:F2P</c> or
     /// <c>HLA-&lt;Gene&gt;*F1:F2:F3G</c>. "[P groups] will be designated by an upper case 'P' which follows the 2 field
     /// allele designation"; the 'G' "follows the first 3 fields" (hla.alleles.org "P Groups", "G Groups"; Marsh et al.
-    /// 2010). The letter is case-sensitive. Gene and field rules are those of <see cref="ParseHlaAllele(string)"/>.
+    /// 2010). The letter is case-sensitive. Gene, prefix and field rules are those of <see cref="ParseHlaAllele(string)"/>.
     /// </summary>
     /// <param name="groupName">The group code to parse.</param>
     /// <returns>The parsed <see cref="HlaAlleleGroup"/>.</returns>
@@ -389,9 +405,9 @@ public static partial class OncologyAnalyzer
             return "The HLA-C gene symbol of an allele name is 'C' since the April 2010 nomenclature update, not 'Cw'";
         }
 
-        if (!hasPrefix && !GenesWithoutHlaPrefix.Contains(gene))
+        if (!hasPrefix && !HlaGenes.Contains(gene) && !GenesWithoutHlaPrefix.Contains(gene))
         {
-            return $"HLA allele name must start with '{HlaGenePrefix}'";
+            return $"'{gene}' is not a gene of the IPD-IMGT/HLA database; a name of another HLA gene must start with '{HlaGenePrefix}'";
         }
 
         string fieldBlock = body[(star + 1)..];
@@ -426,8 +442,9 @@ public static partial class OncologyAnalyzer
     /// of the two homologous alleles has copy number strictly below
     /// <see cref="HlaLohCopyNumberThreshold"/> (0.5) <b>and</b> the allelic-imbalance p value is strictly
     /// below <see cref="HlaLohAllelicImbalancePValueThreshold"/> (0.01). If both alleles fall below the loss
-    /// threshold the locus is reported as homozygous loss (<see cref="HlaLostAllele.Both"/>), which is not
-    /// allele-specific LOH. Source: McGranahan et al. (2017), Cell 171(6):1259–1271 (PMC5720478) — "A copy
+    /// threshold the locus is reported as homozygous loss (<see cref="HlaLostAllele.Both"/>), whatever the p value: it is
+    /// not an allele-specific LOH call, and two alleles lost alike show no imbalance.
+    /// <see cref="HlaLohResult.AllelicImbalanceSignificant"/> tells whether p was below the threshold. Source: McGranahan et al. (2017), Cell 171(6):1259–1271 (PMC5720478) — "A copy
     /// number &lt; 0.5, is classified as subject to loss, and thereby indicative of LOH" and "Allelic
     /// imbalance is determined if p &lt; 0.01 using the paired Student's t-Test".
     /// </summary>
@@ -462,7 +479,7 @@ public static partial class OncologyAnalyzer
 
         if (allele1Lost && allele2Lost)
         {
-            // Both homologs below 0.5 → homozygous loss, not allele-specific LOH (Evidence assumption).
+            // Homozygous loss, not allele-specific LOH: the imbalance guard protects LOH calls only (ASM-01).
             return new HlaLohResult(false, HlaLostAllele.Both, imbalanceSignificant);
         }
 
@@ -1438,9 +1455,9 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Minimum number of oscillating copy-number changes (per-segment CN state transitions) required by
-    /// the first-pass chromothripsis screen. Source: Magrangeas et al. (2011), Blood 118(3):675–678 — the
-    /// lowest first-pass operational cutoff of "10, 20, or 50 oscillating copy number changes" cited by the
-    /// Korbel &amp; Campbell (2013) framework (Cell 152:1226–1236; review PMC3861665). Default = 10.
+    /// the first-pass chromothripsis screen. Source: the review of Zhang et al. (2013), Genes Dev. 27:2513–2530
+    /// (PMC3861665), which describes operational definitions "that would require, say, 10, 20, or 50 oscillating copy
+    /// number changes"; 10 is the lowest of these examples, not a calibrated cutoff.
     /// </summary>
     public const int MinOscillatingCopyNumberChanges = 10;
 
@@ -1494,7 +1511,7 @@ public static partial class OncologyAnalyzer
 
         /// <summary>
         /// Passes the first-pass chromothripsis screen: ≥ 10 copy-number changes over ≤ 3 (canonically 2)
-        /// states and ≥ 6 clustered SVs.
+        /// states, of which ≥ 4 contiguous segments alternate between two states, and ≥ 6 clustered SVs.
         /// </summary>
         Chromothripsis
     }
@@ -1560,7 +1577,7 @@ public static partial class OncologyAnalyzer
     /// Counts the number of oscillating copy-number changes along a region: the number of adjacent segments
     /// whose copy-number state differs from the immediately preceding segment. This is the "oscillating
     /// copy number changes" quantity used by the first-pass chromothripsis screen.
-    /// Source: Magrangeas et al. (2011), Blood 118(3):675–678; Korbel &amp; Campbell (2013), Cell 152:1226–1236.
+    /// Source: Zhang et al. (2013), Genes Dev. 27:2513–2530; Korbel &amp; Campbell (2013), Cell 152:1226–1236.
     /// For <c>n</c> segments the count is in [0, n−1]; fewer than two segments yields 0.
     /// </summary>
     /// <param name="segmentCopyNumbers">Per-segment integer copy numbers in genomic order.</param>
@@ -1622,11 +1639,13 @@ public static partial class OncologyAnalyzer
     /// <summary>
     /// First-pass chromothripsis screen for a region of which only the copy-number profile and the number of clustered SVs are
     /// known. The type is <see cref="ComplexRearrangementType.Chromothripsis"/> when the profile has at least
-    /// <see cref="MinOscillatingCopyNumberChanges"/> copy-number changes (Magrangeas et al. 2011) over 2 to
-    /// <see cref="MaxChromothripsisCopyNumberStates"/> states (Korbel &amp; Campbell 2013) and at least
-    /// <see cref="MinChromothripsisSvBurden"/> clustered SVs (Cortés-Ciriano et al. 2020).
-    /// The confidence is reported separately: it is the Cortés-Ciriano tier of the longest run of contiguous segments that
-    /// alternate between two states (≥ <see cref="HighConfidenceOscillatingSegments"/> → High;
+    /// <see cref="MinOscillatingCopyNumberChanges"/> copy-number changes (Zhang et al. 2013) over 2 to
+    /// <see cref="MaxChromothripsisCopyNumberStates"/> states (Korbel &amp; Campbell 2013), at least
+    /// <see cref="MinChromothripsisSvBurden"/> clustered SVs and a confidence other than
+    /// <see cref="ChromothripsisConfidence.None"/> (Cortés-Ciriano et al. 2020). A repeated staircase (1, 2, 3, 1, 2, 3, …)
+    /// changes often but does not oscillate, and is therefore not called.
+    /// The confidence is the Cortés-Ciriano tier of the longest run of contiguous segments that alternate
+    /// between two states (≥ <see cref="HighConfidenceOscillatingSegments"/> → High;
     /// ≥ <see cref="LowConfidenceOscillatingSegments"/> → Low; else None).
     /// </summary>
     /// <remarks>
@@ -1649,8 +1668,9 @@ public static partial class OncologyAnalyzer
 
         ChromothripsisConfidence confidence = OscillationConfidence(oscillatingSegments);
 
-        // First-pass screen: 2-3 states, ≥10 copy-number changes, ≥6 clustered SVs.
+        // First-pass screen: 2-3 states, ≥10 copy-number changes, a two-state run, ≥6 clustered SVs.
         bool isChromothripsis =
+            confidence != ChromothripsisConfidence.None &&
             distinctStates >= 2 &&
             distinctStates <= MaxChromothripsisCopyNumberStates &&
             oscillations >= MinOscillatingCopyNumberChanges &&

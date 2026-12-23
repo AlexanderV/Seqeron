@@ -241,4 +241,31 @@ public class StructuralVarMetamorphicTests
     }
 
     #endregion
+    // Split-read breakpoints (DELLY): shifting every alignment shifts both breakends; record order is irrelevant.
+    [Test]
+    public void SplitReadBreakpoints_ShiftAndRecordOrderInvariant()
+    {
+        var rng = new Random(2102);
+        for (int trial = 0; trial < 200; trial++)
+        {
+            var records = new List<Seqeron.Genomics.IO.SequenceIO.SamRecord>();
+            int start = rng.Next(1000, 5000), size = rng.Next(100, 3000), templates = rng.Next(1, 6);
+            for (int t = 0; t < templates; t++)
+            {
+                int aligned = rng.Next(40, 110);
+                records.Add(new($"r{t}", 0, "c1", start - aligned + rng.Next(3), 60, $"{aligned}M{150 - aligned}S", "*", "*"));
+                records.Add(new($"r{t}", 2048, "c1", start + size + rng.Next(3), 60, $"{aligned}H{150 - aligned}M", "*", "*"));
+            }
+
+            var calls = StructuralVariantAnalyzer.FindSplitReadBreakpoints(records);
+            calls.Count.Should().Be(templates >= 2 ? 1 : 0);
+
+            int shift = rng.Next(1, 100000);
+            var moved = StructuralVariantAnalyzer.FindSplitReadBreakpoints(
+                records.Select(r => r with { Position = r.Position + shift }).OrderBy(_ => rng.Next()).ToList());
+            moved.Select(c => (c.Position1 - shift, c.Position2 - shift, c.SupportingReads, c.Type))
+                .Should().Equal(calls.Select(c => (c.Position1, c.Position2, c.SupportingReads, c.Type)));
+        }
+    }
+
 }

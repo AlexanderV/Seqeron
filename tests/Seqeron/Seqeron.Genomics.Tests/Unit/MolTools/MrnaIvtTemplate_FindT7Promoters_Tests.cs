@@ -21,9 +21,9 @@ public class MrnaIvtTemplate_FindT7Promoters_Tests
     {
         JsonElement meta = Rows.Meta;
 
-        Assert.That(MrnaIvtTemplate.T7PromoterConsensus, Is.EqualTo(meta.GetProperty("consensus_m17_p6").GetString()),
+        Assert.That(meta.GetProperty("consensus_m17_p6").GetString(), Is.EqualTo(MrnaIvtTemplate.T7PromoterConsensus),
             "RefSeq NC_001604.1: column-wise majority of the 17 annotated promoters, -17..+6");
-        Assert.That(MrnaIvtTemplate.T7PromoterCore, Is.EqualTo(meta.GetProperty("core_18mer").GetString()),
+        Assert.That(meta.GetProperty("core_18mer").GetString(), Is.EqualTo(MrnaIvtTemplate.T7PromoterCore),
             "RefSeq NC_001604.1: -17..+1 core");
         Assert.That(MrnaIvtTemplate.T7PromoterCore, Has.Length.EqualTo(18));
         Assert.That(MrnaIvtTemplate.T7PromoterConsensus[..18], Is.EqualTo(MrnaIvtTemplate.T7PromoterCore));
@@ -136,7 +136,10 @@ public class MrnaIvtTemplate_FindT7Promoters_Tests
     {
         string seq = Rows.Seq(Rows.Template("T3"));
 
-        Assert.That(MrnaIvtTemplate.FindT7Promoters(seq, 2), Is.EqualTo(MrnaIvtTemplate.FindT7Promoters(seq, 2)));
+        var first = MrnaIvtTemplate.FindT7Promoters(seq, 2);
+        var second = MrnaIvtTemplate.FindT7Promoters(seq, 2);
+
+        Assert.That(second, Is.EqualTo(first));
     }
 
     // C3 - 20 kb random template (fixed seed) completes.

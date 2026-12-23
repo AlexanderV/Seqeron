@@ -16,7 +16,7 @@ sources:
   - docs/Evidence/MIRNA-PRECURSOR-001-Evidence.md
   - docs/Evidence/MIRNA-CLASSIFY-001-Evidence.md
   - tests/TestSpecs/MIRNA-CLASSIFY-001.md
-source_commit: 460ba105db28dc003c8ed2f92aea5db67a6b6c7a
+source_commit: bc5583fdb6503df9e4d7cdadff3f2304dcc13cbb
 created: 2026-12-21
 updated: 2026-12-22
 graph:
@@ -67,7 +67,12 @@ randomForest 4.7-1.1 votes on 560 rows (4 exact ties, 160 rows on split points) 
 differences: canonical Turner-2004 fold instead of RNAfold 1.x, uShuffle-exact shuffle with fixed seed instead of randfold's triplet swap;
 no licence stated by the package (numeric parameters only are bundled, flagged to the owner).
 
-**Not available.** microPred (Batuwita and Palade 2009) is blocked: closed `RNAspectral.exe`, no UNAfold
-enthalpies in the repository, model trained on Turner 1999 energies (F49). Model data licence: the
+**microPred structure features (F58, owner-approved clean-room port; the classifier itself is not bundled).** Batuwita and Palade 2009:
+`CalculateMicroPredFiedlerValue` = dF, the second Laplacian eigenvalue (`StatisticsHelper.SymmetricEigenvalues`) of the RNA tree graph
+(loops = vertices, helices = edges; 1-nt bulges / 1x1 mismatches absorbed, lone pairs removed), a rule fitted to the 1973 per-hairpin outputs
+shipped with SMIRP/HuntMi: **1973/1973** reproduced (the closed `RNAspectral.exe` was never run). `CalculateMicroPredEntropy` / `...PerLength` =
+dS, dS/L with the `melt.pl` formula 1000 (dH - dG)/310.15 and the library's Turner-2004 enthalpies (NNDB 1999 pages list dG only; UNAfold
+3.x is RPI academic-licence and was not used): statistical agreement only (Pearson 0.93 for dS, 0.39 for dS/L). SVM model, scale file and
+shipped tables are not bundled (no stated licence); a Turner-1999 mode would be a B12 request (3c). Other classifier-model data licence: the
 Triplet-SVM package and MiPred state none; owner chose to keep the numeric parameters bundled with source
 URL and SHA-256 in the generated headers. The miRDeep2 read-stacking signal stays out of scope (needs reads).
