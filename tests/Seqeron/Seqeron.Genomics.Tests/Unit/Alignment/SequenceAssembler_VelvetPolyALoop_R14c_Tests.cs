@@ -20,7 +20,7 @@ public class SequenceAssembler_VelvetPolyALoop_R14c_Tests
     private static List<string> Strings(System.Text.Json.JsonElement e) => e.EnumerateArray().Select(x => x.GetString()!).ToList();
 
     private static IReadOnlyList<string> Run(IReadOnlyList<string> reads, int k, bool binary = true)
-        => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], k, null, cleanGraph: true, coverageCutoff: 0, autoCoverageCutoff: false, minContigLength: 0, coverageMask: 0,
+        => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], k, null, coverageCutoff: 0, autoCoverageCutoff: false, minContigLength: 0, coverageMask: 0,
             emulatePackagedVelvetgUnguardedRead: binary);
 
     [Test]

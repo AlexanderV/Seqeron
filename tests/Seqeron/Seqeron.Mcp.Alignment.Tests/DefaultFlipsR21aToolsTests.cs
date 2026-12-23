@@ -43,13 +43,12 @@ public class DefaultFlipsR21aToolsTests
         double cov = (shorts.Length * 36.0 + longs.Length * 206.0) / genome.Length;
 
         var byDefault = AlignmentTools.ResolveRepeatsWithLongReads(longs, 15, cov, shorts);
-        Assert.That(byDefault.Contigs, Is.EqualTo(AlignmentTools.ResolveRepeatsWithLongReads(longs, 15, cov, shorts, velvetNodeGraph: true).Contigs));
+        Assert.That(byDefault.Contigs, Is.EqualTo(AlignmentTools.ResolveRepeatsWithLongReads(longs, 15, cov, shorts).Contigs));
         Assert.That(byDefault.Contigs, Is.EqualTo(global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLongReads(shorts, longs, 15, cov)));
         Assert.That(byDefault.LongestContig, Is.GreaterThan(genome.Length - 10));
         Assert.DoesNotThrow(() => AlignmentTools.ResolveRepeatsWithLongReads(longs, 15, null, shorts), "-exp_cov auto");
         Assert.That(AlignmentTools.ResolveRepeatsWithLongReads(longs, 16, cov, shorts).Contigs, Is.EqualTo(byDefault.Contigs), "k = 16 runs as k = 15");
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.ResolveRepeatsWithLongReads(longs, 16, cov, shorts, velvethHashLength: false));
-        Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithLongReads(longs, 15, cov, shorts, velvetNodeGraph: false), "the private-marker string model was deleted");
     }
 
     [Test]
@@ -69,6 +68,5 @@ public class DefaultFlipsR21aToolsTests
         var odd = AlignmentTools.ResolveRepeatsWithReadPairs(pairs.ToArray(), 21, 200, 15, 8);
         Assert.That(AlignmentTools.ResolveRepeatsWithReadPairs(pairs.ToArray(), 22, 200, 15, 8).Contigs, Is.EqualTo(odd.Contigs));
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.ResolveRepeatsWithReadPairs(pairs.ToArray(), 22, 200, 15, 8, velvethHashLength: false));
-        Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithReadPairs(pairs.ToArray(), 21, 200, 15, 8, velvetNodeGraph: false));
     }
 }

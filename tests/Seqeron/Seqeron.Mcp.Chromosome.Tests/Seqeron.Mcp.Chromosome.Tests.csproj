@@ -17,6 +17,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- real `busco -m proteins` 5.5.0 corpus of the Genomics tests, shared (not duplicated) -->
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Profile\busco_proteins_real_*.jsonl.gz" Link="TestData\%(Filename)%(Extension)" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.Chromosome\Seqeron.Mcp.Chromosome.csproj" />
     <ProjectReference Include="..\Seqeron.Mcp.Tests.Contracts\Seqeron.Mcp.Tests.Contracts.csproj" />
   </ItemGroup>

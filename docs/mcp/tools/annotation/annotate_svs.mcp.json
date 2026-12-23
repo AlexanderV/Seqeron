@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.AnnotateSVs",
   "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1262",
-  "description": "Annotate structural variants with genes, exons, VEP consequences and IMPACT (HIGH/MODIFIER); pathogenicity is not assessed.",
+  "description": "Annotate structural variants with genes, exons, VEP structural-variant consequences and IMPACT; pathogenicity is not assessed.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -31,7 +31,7 @@
       },
       "genes": {
         "type": "array",
-        "description": "Gene models with exon intervals",
+        "description": "Gene models (one transcript each): exon intervals, strand, optional CDS bounds",
         "items": {
           "type": "object",
           "properties": {
@@ -39,7 +39,15 @@
             "chromosome": { "type": "string" },
             "start": { "type": "integer" },
             "end": { "type": "integer" },
-            "exons": { "type": "array", "items": { "type": "object", "properties": { "start": { "type": "integer" }, "end": { "type": "integer" } }, "required": ["start", "end"] } }
+            "exons": { "type": "array", "items": { "type": "object", "properties": { "start": { "type": "integer" }, "end": { "type": "integer" } }, "required": ["start", "end"] } },
+            "strand": { "type": "string", "default": "+", "description": "+ or -" },
+            "cdsStart": { "type": ["integer", "null"], "description": "Genomic CDS start; omit with cdsEnd for a non-coding transcript" },
+            "cdsEnd": { "type": ["integer", "null"] },
+            "cdsPhase": { "type": "integer", "default": 0 },
+            "cdsStartNotFound": { "type": "boolean", "default": false },
+            "cdsEndNotFound": { "type": "boolean", "default": false },
+            "biotype": { "type": ["string", "null"] },
+            "matureMirnaRegions": { "type": ["array", "null"], "items": { "type": "object", "properties": { "start": { "type": "integer" }, "end": { "type": "integer" } }, "required": ["start", "end"] } }
           },
           "required": ["geneId", "chromosome", "start", "end", "exons"]
         }
@@ -58,7 +66,7 @@
             "svId": { "type": "string" },
             "affectedGenes": { "type": "array", "items": { "type": "string" } },
             "affectedExons": { "type": "array", "items": { "type": "string" } },
-            "functionalImpact": { "type": "string", "enum": ["HIGH", "MODIFIER"] },
+            "functionalImpact": { "type": "string", "enum": ["HIGH", "MODERATE", "LOW", "MODIFIER"] },
             "populationFrequency": { "type": "number" },
             "isPathogenic": { "type": "boolean" },
             "consequences": { "type": "array", "items": { "type": "string" } }

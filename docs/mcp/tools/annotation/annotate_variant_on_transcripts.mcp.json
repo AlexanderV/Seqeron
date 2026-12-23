@@ -45,7 +45,9 @@
             "cdsEnd": { "type": ["integer", "null"] },
             "cdsPhase": { "type": "integer", "description": "GFF3 phase (0-2) of the first CDS segment in transcript order" },
             "cdsStartNotFound": { "type": "boolean", "description": "cds_start_NF" },
-            "cdsEndNotFound": { "type": "boolean", "description": "cds_end_NF" }
+            "cdsEndNotFound": { "type": "boolean", "description": "cds_end_NF" },
+            "biotype": { "type": ["string", "null"], "description": "Transcript biotype; null: protein_coding with a CDS, non-coding without" },
+            "matureMirnaRegions": { "type": ["array", "null"], "items": { "type": "object", "properties": { "start": { "type": "integer" }, "end": { "type": "integer" } }, "required": ["start", "end"] }, "description": "Genomic intervals of the mature miRNA(s), biotype miRNA" }
           },
           "required": ["transcriptId", "geneId", "geneName", "chromosome", "start", "end", "strand", "exons", "codingExons"]
         }

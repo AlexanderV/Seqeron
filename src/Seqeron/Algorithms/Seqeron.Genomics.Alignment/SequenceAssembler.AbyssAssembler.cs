@@ -13,21 +13,31 @@ namespace Seqeron.Genomics.Alignment;
 /// <param name="MinKmerMultiplicity"><c>--kc</c>: remove k-mers with multiplicity below this.</param>
 /// <param name="BubbleLength"><c>-b</c>: pop bubbles shorter than this many bases (null = 3k, 0 = off).</param>
 /// <param name="StrandSpecific"><c>--SS</c>: strand-specific mode (no reverse-complement merging; reads named …/1 are reverse complemented).</param>
+/// <param name="BinaryContigOrder">Return the contigs in the order (and with the ids) of the binary's output FASTA, the iteration order of its
+/// k-mer hash table, instead of sorted by sequence.</param>
 public sealed record AbyssAssemblyOptions(
     int? Erode = null, int? ErodeStrand = null, int? TrimLength = null, double? Coverage = null,
-    int MinKmerMultiplicity = 0, int? BubbleLength = null, bool StrandSpecific = false);
+    int MinKmerMultiplicity = 0, int? BubbleLength = null, bool StrandSpecific = false, bool BinaryContigOrder = false);
 
 /// <summary>A contig of the ABySS k-mer assembler: the sequence and the summed k-mer multiplicity (the third header field of the contig FASTA).</summary>
 public sealed record AbyssContig(string Sequence, long KmerCoverage);
 
 /// <summary>Result of <see cref="SequenceAssembler.AssembleAbyss"/>.</summary>
-/// <param name="Contigs">The contigs, one per strand pair (the ABySS output orientation), ordered by sequence.</param>
+/// <param name="Contigs">The contigs, one per strand pair (the ABySS output orientation), ordered by sequence (by the binary's output order with
+/// <see cref="AbyssAssemblyOptions.BinaryContigOrder"/>: the index is then the contig id of <c>x-1.fa</c>).</param>
 /// <param name="LoadedKmers">Distinct k-mers loaded (<c>Loaded N k-mer</c>).</param>
 /// <param name="Erode">Effective <c>-e</c>.</param>
 /// <param name="ErodeStrand">Effective <c>-E</c>.</param>
 /// <param name="Coverage">Effective <c>-c</c>.</param>
 /// <param name="Stats">Contig statistics (QUAST definition; a read is assembled when one of its k-mers lies in a contig).</param>
-public sealed record AbyssAssemblyResult(IReadOnlyList<AbyssContig> Contigs, int LoadedKmers, int Erode, int ErodeStrand, double Coverage, SequenceAssembler.AssemblyResult Stats);
+public sealed record AbyssAssemblyResult(IReadOnlyList<AbyssContig> Contigs, int LoadedKmers, int Erode, int ErodeStrand, double Coverage, SequenceAssembler.AssemblyResult Stats)
+{
+    /// <summary>The popped bubbles as the <c>-s</c> file holds them: <c>&gt;Nx length coverage</c> (N = bubble number, x = A, B, C by decreasing coverage) and the branch sequence.</summary>
+    public string Bubbles { get; init; } = "";
+
+    /// <summary>The <c>--coverage-hist</c> file: k-mer multiplicity and number of distinct k-mers, ascending.</summary>
+    public IReadOnlyList<KeyValuePair<int, long>> CoverageHistogram { get; init; } = [];
+}
 
 public static partial class SequenceAssembler
 {
@@ -37,8 +47,9 @@ public static partial class SequenceAssembler
     /// set), erodes the ends of blunt contigs, trims tips (rounds of 1, 2, 4, … &lt; t, then t until nothing is removed), removes contigs of mean
     /// coverage below <c>c</c> (branch points split first) and re-erodes/re-trims, pops bubbles (up to 3 branches shorter than <c>b − k + 1</c> k-mers
     /// that re-join; the branch of highest summed multiplicity survives, ties to the later branch), splits at branch points and spells the contigs
-    /// (each strand pair once). Orders that depend on the binary's hash iteration (which of two overlapping bubbles is popped first, equal-coverage bubble
-    /// branches) cannot be reproduced; everything else is deterministic and equal to the binary.
+    /// (each strand pair once). The binary visits its k-mers in the iteration order of a google <c>sparse_hash_map</c> keyed by the first-seen
+    /// orientation of each k-mer and hashed with CityHash64; that order (which decides the contig order and ids, the orientation of single-k-mer
+    /// contigs and which of two overlapping bubbles is popped first) is reproduced for the single-process <c>ABYSS</c> (not for <c>ABYSS-P</c>).
     /// </summary>
     /// <param name="reads">The reads (case folded; <c>N</c> or any non-ACGT symbol skips the k-mers covering it).</param>
     /// <param name="k">The k-mer size (2..192 accepted).</param>
@@ -60,11 +71,16 @@ public static partial class SequenceAssembler
                 r = ReverseComplementAbyss(r);
             g.LoadRead(r);
         }
+        g.InitialiseHashOrder();
         if (g.Count == 0) return new AbyssAssemblyResult(Array.Empty<AbyssContig>(), 0, 0, 0, 0, CalculateStats(Array.Empty<string>(), reads.Count, 0));
         int loaded = g.Count;
 
         var (erode, erodeStrand, coverage) = g.SetCoverageParameters(options);
-        if (options.MinKmerMultiplicity > 0) g.ApplyKmerCoverageThreshold(options.MinKmerMultiplicity);
+        if (options.MinKmerMultiplicity > 0)
+        {
+            g.ApplyKmerCoverageThreshold(options.MinKmerMultiplicity);
+            g.Cleanup();
+        }
         g.GenerateAdjacency();
         double effectiveCoverage = coverage;
         int trimLen = options.TrimLength ?? k;
@@ -73,14 +89,20 @@ public static partial class SequenceAssembler
 
         while (true)
         {
-            if (erode > 0) g.ErodeEnds(erode, erodeStrand);
+            if (erode > 0)
+            {
+                g.ErodeEnds(erode, erodeStrand);
+                g.Cleanup();
+            }
             g.PerformTrim(trimLen);
+            g.Cleanup();
             if (coverage > 0)
             {
                 g.MarkAmbiguous();
                 g.Assemble(coverage, write: false);
                 g.SplitAmbiguous();
                 g.WipeMarks();
+                g.Cleanup();
                 coverage = 0;
                 continue;
             }
@@ -89,11 +111,11 @@ public static partial class SequenceAssembler
         if (bubbleLen > 0) g.PopBubbles(bubbleLen);
         g.MarkAmbiguous();
         var contigs = g.Assemble(0, write: true);
-        contigs.Sort((a, b) => string.CompareOrdinal(a.Sequence, b.Sequence));
+        if (!options.BinaryContigOrder) contigs.Sort((a, b) => string.CompareOrdinal(a.Sequence, b.Sequence));
         var sequences = contigs.Select(c => c.Sequence).ToList();
         var upper = reads.Select(r => r?.ToUpperInvariant()).ToList();
         var stats = CalculateStats(sequences, reads.Count, CountReadsInContigs(upper, sequences, k, !options.StrandSpecific));
-        return new AbyssAssemblyResult(contigs, loaded, erode, erodeStrand, effectiveCoverage, stats);
+        return new AbyssAssemblyResult(contigs, loaded, erode, erodeStrand, effectiveCoverage, stats) { Bubbles = g.Bubbles, CoverageHistogram = g.Histogram };
     }
 
     private static string ReverseComplementAbyss(string s)
@@ -113,13 +135,18 @@ public static partial class SequenceAssembler
         private readonly int k;
         private readonly bool ss;
         private readonly Dictionary<string, int> index = new(StringComparer.Ordinal);
-        private readonly List<string> seq = new();
+        private readonly List<string> seq = new();     // the first-seen orientation (the binary's hash key)
         private readonly List<int[]> mult = new();      // per strand, relative to the canonical orientation
         private readonly List<int[]> ext = new();       // 4-bit base sets, [Sense, Antisense], canonical orientation
         private readonly List<int> flags = new();
         private Action<int>? observer;
 
         public AbyssGraph(int k, bool ss) { this.k = k; this.ss = ss; }
+
+        private readonly System.Text.StringBuilder bubbles = new();
+        private int bubbleId;
+        public string Bubbles => bubbles.ToString();
+        public IReadOnlyList<KeyValuePair<int, long>> Histogram { get; private set; } = [];
 
         public int Count => seq.Count;
 
@@ -164,9 +191,13 @@ public static partial class SequenceAssembler
 
         private int Find(string kmer, out bool rc)
         {
-            string c = Canonical(kmer);
-            rc = !ss && c != kmer;
-            return index.TryGetValue(c, out int i) ? i : -1;
+            if (!index.TryGetValue(Canonical(kmer), out int i))
+            {
+                rc = false;
+                return -1;
+            }
+            rc = !ss && seq[i] != kmer;
+            return i;
         }
 
         // ---- loading ----
@@ -190,14 +221,16 @@ public static partial class SequenceAssembler
         private void Add(string kmer)
         {
             string c = Canonical(kmer);
-            bool rc = !ss && c != kmer;
             if (index.TryGetValue(c, out int i))
-                mult[i][rc ? Antisense : Sense] = Math.Min(mult[i][rc ? Antisense : Sense] + 1, CoverageMax);
+            {
+                int strand = !ss && seq[i] != kmer ? Antisense : Sense;
+                mult[i][strand] = Math.Min(mult[i][strand] + 1, CoverageMax);
+            }
             else
             {
                 index[c] = seq.Count;
-                seq.Add(c);
-                mult.Add(rc ? new[] { 0, 1 } : new[] { 1, 0 });
+                seq.Add(kmer);
+                mult.Add(new[] { 1, 0 });
                 ext.Add(new int[2]);
                 flags.Add(0);
             }
@@ -230,6 +263,58 @@ public static partial class SequenceAssembler
             for (int i = 0; i < flags.Count; i++) flags[i] &= ~(FlagMarkSense | FlagMarkAntisense);
         }
 
+        // ---- hash table order (google sparse_hash_map, Assembly/DBG.h SequenceCollectionHash) ----
+        private int[] order = [];       // the live entries in bucket order
+        private long buckets;
+
+        /// <summary>The table after loading: 2^30 buckets (<c>rehash(1&lt;&lt;29)</c>), maximum load 0.4, minimum load 0.2, then <c>shrink()</c>.</summary>
+        public void InitialiseHashOrder()
+        {
+            buckets = 1L << 30;
+            var entries = Enumerable.Range(0, seq.Count).ToArray();
+            order = Place(entries, buckets);
+            ShrinkHashTable();
+        }
+
+        /// <summary><c>cleanup()</c>: erases the deleted k-mers and shrinks the table.</summary>
+        public void Cleanup()
+        {
+            order = order.Where(i => !Deleted(i)).ToArray();
+            ShrinkHashTable();
+        }
+
+        /// <summary><c>maybe_shrink</c> + <c>move_from</c> of sparsehashtable.h.</summary>
+        private void ShrinkHashTable()
+        {
+            const float minLoad = 0.2f, maxLoad = 0.4f;
+            long n = order.Length;
+            if (!(n < (long)(buckets * minLoad) && buckets > 32)) return;
+            long size = buckets / 2;
+            while (size > 32 && n < (long)(size * minLoad)) size /= 2;
+            long wanted = 4;
+            while (wanted < size || n >= (long)(wanted * maxLoad)) wanted *= 2;
+            buckets = wanted;
+            order = Place(order, buckets);
+        }
+
+        /// <summary>Inserts the entries, in the given order, into an empty table with quadratic probing and returns them in bucket order.</summary>
+        private int[] Place(int[] entries, long size)
+        {
+            var taken = new HashSet<long>(entries.Length * 2);
+            var position = new long[entries.Length];
+            var result = new int[entries.Length];
+            for (int e = 0; e < entries.Length; e++)
+            {
+                long bucket = (long)(AbyssKmerHash(seq[entries[e]]) & (ulong)(size - 1));
+                long probes = 0;
+                while (!taken.Add(bucket)) bucket = (bucket + ++probes) & (size - 1);
+                position[e] = bucket;
+                result[e] = entries[e];
+            }
+            Array.Sort(position, result);
+            return result;
+        }
+
         // ---- coverage ----
         public (int erode, int erodeStrand, float coverage) SetCoverageParameters(AbyssAssemblyOptions o)
         {
@@ -239,6 +324,7 @@ public static partial class SequenceAssembler
                 int m = Mult(i);
                 h[m] = h.GetValueOrDefault(m) + 1;
             }
+            Histogram = h.ToList();
             float minCov = CalculateCoverageThreshold(h);
             if (minCov < 2) minCov = 2;
             int erode = o.Erode ?? (int)MathF.Round(minCov, MidpointRounding.AwayFromZero);
@@ -362,7 +448,7 @@ public static partial class SequenceAssembler
         // ---- erode ----
         public void ErodeEnds(int erode, int erodeStrand)
         {
-            var queue = new Queue<int>(Enumerable.Range(0, seq.Count));
+            var queue = new Queue<int>(order);
             void TryErode(int i)
             {
                 if (Deleted(i)) return;
@@ -453,7 +539,7 @@ public static partial class SequenceAssembler
         {
             int removed = 0;
             var marked = new List<int>();
-            for (int i = 0; i < seq.Count; i++)
+            foreach (int i in order)
             {
                 if (Deleted(i)) continue;
                 var status = CheckContiguity(i, out int dir, false);
@@ -482,7 +568,7 @@ public static partial class SequenceAssembler
         // ---- split ambiguous ----
         public void MarkAmbiguous()
         {
-            for (int i = 0; i < seq.Count; i++)
+            foreach (int i in order)
             {
                 if (Deleted(i)) continue;
                 string u = seq[i];
@@ -513,7 +599,7 @@ public static partial class SequenceAssembler
 
         public void SplitAmbiguous()
         {
-            for (int i = 0; i < seq.Count; i++)
+            foreach (int i in order)
             {
                 if (!Deleted(i)) continue;
                 for (int sense = Sense; sense <= Antisense; sense++)
@@ -526,8 +612,7 @@ public static partial class SequenceAssembler
         public List<AbyssContig> Assemble(float coverageCutoff, bool write)
         {
             var output = new List<AbyssContig>();
-            int n = seq.Count;
-            for (int i = 0; i < n; i++)
+            foreach (int i in order)
             {
                 if (Deleted(i)) continue;
                 var status = CheckContiguity(i, out int dir, true);
@@ -636,7 +721,7 @@ public static partial class SequenceAssembler
         {
             const int maxNumBranches = 3;
             uint maxLength = (uint)(bubbleLen - k + 1);
-            for (int i = 0; i < seq.Count; i++)
+            foreach (int i in order)
             {
                 if (Deleted(i)) continue;
                 var snapshot = (ext[i][Sense], ext[i][Antisense]);
@@ -662,11 +747,23 @@ public static partial class SequenceAssembler
                         if (status is 3 or 4 or 1) stop = true;
                         else if (status == 2)
                         {
+                            WriteBubble(group);
                             CollapseJoinedBranches(group);
                             stop = true;
                         }
                     }
                 }
+            }
+        }
+
+        private void WriteBubble(BranchGroup group)
+        {
+            bubbleId++;
+            char allele = 'A';
+            foreach (var branch in group.Branches)
+            {
+                string contig = Spell(branch);
+                bubbles.Append('>').Append(bubbleId).Append(allele++).Append(' ').Append(contig.Length).Append(' ').Append(branch.Multiplicity()).Append('\n').Append(contig).Append('\n');
             }
         }
 

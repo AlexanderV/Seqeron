@@ -18,7 +18,8 @@ public static partial class TranscriptomeAnalyzer
     /// <param name="PValue">Two-sided Wald p-value; NaN for a gene without reads or with a count outlier.</param>
     /// <param name="AdjustedPValue">Benjamini-Hochberg adjusted p-value; NaN when the gene has no p-value or was removed by
     /// independent filtering.</param>
-    /// <param name="IsSignificant">Both the fold-change and the adjusted-p criterion hold.</param>
+    /// <param name="IsSignificant">The adjusted p-value is below the significance threshold and, unless the test itself is against a
+    /// fold-change threshold, the fold change reaches its threshold.</param>
     /// <param name="Regulation">"Upregulated", "Downregulated" or "Unchanged", by the sign of the fold change.</param>
     public readonly record struct CountDifferentialExpression(
         string GeneId,
@@ -51,14 +52,16 @@ public static partial class TranscriptomeAnalyzer
     /// </summary>
     /// <param name="genes">Raw (not normalised) read counts per gene; the samples in the same order in every gene.</param>
     /// <param name="alpha">Significance threshold of the adjusted p-value; also the target of the independent filtering.</param>
-    /// <param name="log2FoldChangeThreshold">Minimum |log2 fold change| of a significant gene.</param>
+    /// <param name="log2FoldChangeThreshold">Threshold of the log2 fold change, used as <paramref name="alternative"/> says.</param>
     /// <param name="filterOutliers">Detect count outliers by Cook's distance: in a condition with seven or more replicates they
     /// are replaced and the gene is fitted again, otherwise a gene with an outlier gets no p-value.</param>
     /// <param name="independentFiltering">Leave out genes with low mean counts from the multiple-testing correction where that
     /// increases the number of significant genes.</param>
     /// <param name="foldChangePrior">Prior that shrinks the reported fold changes and replaces their standard errors by posterior
-    /// ones, see <see cref="CountModel.ShrinkFoldChanges"/>. The p-values do not change; the fold-change threshold applies to the
+    /// ones, see <see cref="CountModel.ShrinkFoldChanges"/>. The p-values do not change; a threshold that filters applies to the
     /// shrunken value.</param>
+    /// <param name="alternative">Alternative hypothesis, see <see cref="CountModel.WaldTest"/>: by default the fold change is tested
+    /// against 0 and the threshold filters the estimates; the others test against the threshold.</param>
     /// <remarks>
     /// Love et al. (2014), Methods. By default the fold change is the maximum-likelihood estimate, as <c>results()</c> of DESeq2
     /// since version 1.16. For more groups or covariates use <see cref="FitCountModel"/>. Differences from the R package: with three or fewer residual degrees of
@@ -67,16 +70,19 @@ public static partial class TranscriptomeAnalyzer
     /// </remarks>
     /// <exception cref="ArgumentException">Genes with different numbers of samples, a condition without samples, no replicate,
     /// invalid counts, or no gene with reads in every sample.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A count above 2^53, where doubles stop being exact integers.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A count above 2^53, where doubles stop being exact integers; an unknown alternative
+    /// or a threshold that it cannot test.</exception>
     public static IReadOnlyList<CountDifferentialExpression> FindDifferentiallyExpressedFromCounts(
         IEnumerable<(string GeneId, IReadOnlyList<double> Condition1, IReadOnlyList<double> Condition2)> genes,
         double alpha = 0.05,
         double log2FoldChangeThreshold = 1.0,
         bool filterOutliers = true,
         bool independentFiltering = true,
-        FoldChangePrior foldChangePrior = FoldChangePrior.None)
+        FoldChangePrior foldChangePrior = FoldChangePrior.None,
+        FoldChangeAlternative alternative = FoldChangeAlternative.NotZero)
     {
         ArgumentNullException.ThrowIfNull(genes);
+        RequireThreshold(log2FoldChangeThreshold, alternative);
         var input = genes.ToList();
         if (input.Count == 0) return [];
 
@@ -92,14 +98,15 @@ public static partial class TranscriptomeAnalyzer
         CountModel model = FitCountModel(
             input.Select(g => (g.GeneId, (IReadOnlyList<double>)g.Condition1.Concat(g.Condition2).ToArray())), design, filterOutliers);
         CountModelContrast effect = design.Contrast(Condition, "2", "1");
-        var results = model.WaldTest(effect, alpha, log2FoldChangeThreshold, independentFiltering);
+        var results = model.WaldTest(effect, alpha, log2FoldChangeThreshold, independentFiltering, alternative);
         if (foldChangePrior == FoldChangePrior.None) return results;
 
         return results.Zip(model.ShrinkFoldChanges(design.CoefficientNames[1], foldChangePrior).Genes, (tested, shrunken) => tested with
         {
             Log2FoldChange = shrunken.Log2FoldChange,
             StandardError = shrunken.PosteriorDeviation,
-            IsSignificant = Math.Abs(shrunken.Log2FoldChange) >= log2FoldChangeThreshold && tested.AdjustedPValue < alpha,
+            IsSignificant = IsSignificant(
+                shrunken.Log2FoldChange, tested.AdjustedPValue, alpha, log2FoldChangeThreshold, alternative),
             Regulation = RegulationOf(shrunken.Log2FoldChange),
         }).ToList();
     }
@@ -226,9 +233,11 @@ public static partial class TranscriptomeAnalyzer
     {
         public static DispersionPrior Estimate(List<CountFit> genes, CountDesign design)
         {
+            // Both curves leave out the genes at the lower bound, whose dispersion is not measurable: many of them among high counts
+            // would pull the curve below the others. The paper gives no limit; this one gives the trends of DESeq2.
             var informative = genes.Where(g => g.GeneDispersion >= 100 * MinDispersion).ToList();
             var trend = new DispersionPrior(
-                FitParametricTrend(genes) ?? FitLocalTrend(informative) ?? MeanDispersion(genes), 0, SmallestPriorVariance);
+                FitParametricTrend(informative) ?? FitLocalTrend(informative) ?? MeanDispersion(genes), 0, SmallestPriorVariance);
             var residuals = informative
                 .Select(g => Math.Log(g.GeneDispersion) - Math.Log(trend.Trend(g.BaseMean)))
                 .ToList();

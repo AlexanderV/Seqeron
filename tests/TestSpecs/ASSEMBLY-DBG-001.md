@@ -888,3 +888,52 @@ C4 (no behaviour change): `SequenceAssembler_AssembleDeBruijn_Tests` (cleaning a
 
 Changed tests: `SequenceAssembler_DeBruijnSpadesR19a_Tests.ContigLibraries_Untrusted_AreRejected_AndSingleCellTrustedIsAccepted` (was `..._UntrustedAndSingleCell_AreRejected`: `--sc` with a trusted-contig library is now accepted, untrusted still `NotSupportedException`), MCP `SpadesDriverModesTests.PathExtendTool_DisableRepeatResolution_AndSingleCellPreset` (`mode: sc` with an hq-mate-pair library now equals the core result and has no storages instead of throwing).
 Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R22b). **Open (DOABLE):** F1288 scaffold-graph output, B21 `amb_de`, B22 loop-traverser vertex order, `GAligner` (hand-off file `B10-R20a-galigner-handoff.md` unchanged).
+
+## R24a (2026-12-23): Velvet repeat-resolution defaults = velvetg (F2200-F2205)
+
+| Test (`SequenceAssembler_VelvetDefaults_R24a_Tests`; oracle `velvet_default_real_oracle.py`, real velveth/velvetg 1.2.10) | Asserts |
+|---|---|
+| `Defaults_EqualRealVelvetg_LetterCase` (pairs 100, long 80, single 80, polya 60) | contigs equal the real `contigs.fa`, letter case included, with no option beyond the velvetg command's |
+| `Corpus_DiscriminatesTheOldDefaults` | 320 rows, `-exp_cov auto` and numeric, masked contigs present |
+
+MCP: `VelvetDefaultsR24aToolsTests` (`LongReads_Default_CleansTheGraph_AsVelvetg_RawGraphIsExplicit`, `ReadPairs_Defaults_BindToTheCoreDefaults`); `VelvetMultiKToolsTests.EmulatePackagedVelvetg_IsTheDefault_PublishedTextIsExplicit`.
+
+F2206: the route gate passes `-min_pair_count` (`minPairCount`), 240/240. Unit: `ResolveRepeats_ErrorFreeLongReads_AllContigsAreGenomeSubstrings` now expects the one non-substring case 93 that real velvetg writes too.
+
+Changed: `velvetGraph: false` throw assertions removed with the parameter; `RockBandDefaultRoute_EqualsRealVelvetg` (R20d) 240/240; raw-graph transcription tests pass the old mode explicitly. Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R24a).
+
+
+## R25c (2026-12-23): BWA-MEM SAM output and paired-end `mem` (F2370-F2378)
+
+| Test (`BwaMem_SamPaired_Tests`; oracle `bwa_mem_sam_real_oracle.py`, real bwa 0.7.17) | Asserts |
+|---|---|
+| `SingleEnd_AllSamFields_MatchRealBwaMem` | every SAM line of >= 10,000 reads equals the real binary; supplementary, secondary, unmapped, XA, SA, hard clips, indels present |
+| `SingleEnd_ReadTypes_LongReads_MatchRealBwaMem` | the same for long reads with `-x pacbio / ont2d / intractg` |
+| `PairedEnd_AllSamFields_MatchRealBwaMem` | the same for >= 3,000 pairs, several batches |
+| `PairedEnd_MateRescue_IsExercised_AndSwitchingItOffChangesRecords` | with `-S` more than 100 records of more than 20 rows leave the real output |
+| `PairedEnd_InsertSizeStatistics_OfAnExactLibrary` | hand-derived `mem_pestat` values (mean 303.5, std sqrt(899/12), bounds 251-356), flags 99 / 147, TLEN, MC |
+| `ReadTypes_MatchScoreScaling_AndInputChecks` | `-x` / `-A` parameter values, input errors, `@RG` / `@SQ` header, unmapped record |
+| MCP `BwaMemToolTests` (3) | `bwa_mem` equals the library single-end, paired flags / insert mean / RG, invalid input |
+
+## R25b: Velvet binary sequence store (F2360-F2364)
+
+| Test | Checks |
+|------|--------|
+| `SequenceAssembler_VelvetBinaryReal_R25b_Tests.Write_EqualsRealCnyUnifiedSeqAndNames_AndReadReturnsTheReadsOfTheTextFile` | 177 real `velveth -create_binary` outputs and their read back |
+| `...RealVelvetg_GivesTheSameAssemblyFromBinaryAndTextReads_ExceptWhenTheTextFileIsForkFlushed` | recorded real velvetg equality |
+| `...Read_RefusesForeignUnfinishedAndDamagedFiles` | `importCnyReadSet` refusals |
+| `R25bToolsTests.ResolveRepeats_CreateBinary_AndCnyReadFile_GiveTheContigsOfTheTextReads` | MCP wrapper |
+
+## R24b tests (2026-12-23): SPAdes single-read repeat resolution and reads with N (F2220-F2223; real spades 3.15.5 as oracle)
+
+| Test (`SequenceAssembler_DeBruijnSpadesR24b_Tests`; corpus, oracle `tools/review/oracles/B10/spades_single_real.py`) | Asserts |
+|---|---|
+| `SingleReadRepeatResolution_RealBinaryRows_ContigsAndScaffoldsEqual` | 253 rows `-s`, `-1 -2 -s`, `--hqmp -s`, with and without `--only-assembler`: `contigs.fasta` / `scaffolds.fasta`; the only difference is seed 1197 (graph stage) |
+| `ReadsWithN_RealBinaryRows_ContigsAndScaffoldsEqual` | 122 rows with N / IUPAC / lowercase, single, mixed and paired: all equal |
+| `SingleReads_SpanningARepeat_ResolveIt_AndDisableRepeatResolutionKeepsTheGraphEdges` | spanned repeat gives the genome; `disableRepeatResolution` the graph edges |
+| `SingleReads_WithoutRepeat_ReturnTheContig_NotAnEmptyResult` | no silent empty result without libraries |
+| `PairedLibraryWithoutInsertSizeAndNoSingleReads_ReturnsBeforeRepeatResolution` | no valid library and no single read: contigs = `before_rr`, no scaffolds |
+| `MatePairsOnly_RepeatResolutionIsNotPorted_DisableRepeatResolutionAssembles` | explicit `NotSupportedException` |
+| `LongestValidRead_IsTheLongestAcgtStretch`, `ReadsWithN_AssembleLikeTheirLongestStretches` | F2221 |
+
+Changed expectations: `AssembleDeBruijnSpades` returns `contigs.fasta` by default, so the tests that compare with `before_rr.fasta` or the graph-stage transcription pass `disableRepeatResolution: true` (R4-R22 SPAdes classes, `BayesHammerLibrariesReal`, `AssemblersRealBinary`, MCP `SpadesAssemblyTests`).

@@ -75,7 +75,7 @@ public class SequenceAssembler_DeBruijnSpadesR6_Tests
     {
         var reads = c.GetProperty("reads").EnumerateArray().Select(x => x.GetString()!).ToList();
         var ks = c.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToList();
-        return AssembleDeBruijnSpades(reads, ks, NullableDouble(c, "ecBound"), NullableDouble(c, "meanCoverage"), c.GetProperty("careful").GetBoolean(), 0, options);
+        return AssembleDeBruijnSpades(reads, ks, NullableDouble(c, "ecBound"), NullableDouble(c, "meanCoverage"), c.GetProperty("careful").GetBoolean(), 0, options, disableRepeatResolution: true);
     }
 
     private static string[] Strings(JsonElement c, string name) => c.GetProperty(name).EnumerateArray().Select(x => x.GetString()!).ToArray();
@@ -150,8 +150,8 @@ public class SequenceAssembler_DeBruijnSpadesR6_Tests
         var rng = new Random(11);
         string genome = new(Enumerable.Range(0, 300).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
         var reads = Enumerable.Range(0, 63).Select(i => genome.Substring(i * 4, 50)).Append(genome.Substring(250, 50)).ToList();
-        var on = AssembleDeBruijnSpades(reads, [15, 23]);
-        var off = AssembleDeBruijnSpades(reads, [15, 23], null, null, false, 0, new SpadesSimplificationOptions { CorrectMismatches = false });
+        var on = AssembleDeBruijnSpades(reads, [15, 23], disableRepeatResolution: true);
+        var off = AssembleDeBruijnSpades(reads, [15, 23], null, null, false, 0, new SpadesSimplificationOptions { CorrectMismatches = false }, disableRepeatResolution: true);
         Assert.That(on.Contigs, Is.EqualTo(off.Contigs));
         Assert.That(on.Contigs, Is.EqualTo(new[] { genome }));
     }
@@ -244,53 +244,53 @@ public class SequenceAssembler_DeBruijnSpadesR6_Tests
         var o = new SpadesSimplificationOptions();
         Assert.That((o.ComplexTipClipper, o.ComplexTipMaxRelativeCoverage, o.ComplexTipMaxEdgeLength, o.ComplexTipCondition), Is.EqualTo((false, -1.0, 100, "{ tc_lb 3.5 }")));
         var reads = ErrorReads(9);
-        Assert.Throws<ArgumentNullException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { ComplexTipCondition = null! }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { ComplexTipMaxEdgeLength = -1 }));
-        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { ComplexTipClipper = true, ComplexTipCondition = "{ nbr }" }));
-        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { ComplexTipClipper = true, ComplexTipMaxRelativeCoverage = 1.0 }));
+        Assert.Throws<ArgumentNullException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { ComplexTipCondition = null! }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { ComplexTipMaxEdgeLength = -1 }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { ComplexTipClipper = true, ComplexTipCondition = "{ nbr }" }, disableRepeatResolution: true));
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { ComplexTipClipper = true, ComplexTipMaxRelativeCoverage = 1.0 }, disableRepeatResolution: true));
     }
 
     [Test]
     public void AssembleDeBruijnSpades_RelativeEdgeDisconnector_Validation()
     {
         var reads = ErrorReads(5);
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { RelativeEdgeDisconnector = true, RelativeEdgeDisconnectorDiffMultiplier = 1.0 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { RelativeEdgeDisconnector = true, RelativeEdgeDisconnectorUnconditionalMultiplier = 0.5 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { RelativeEdgeDisconnectorEdgeSum = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { RelativeEdgeDisconnector = true, RelativeEdgeDisconnectorDiffMultiplier = 1.0 }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { RelativeEdgeDisconnector = true, RelativeEdgeDisconnectorUnconditionalMultiplier = 0.5 }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { RelativeEdgeDisconnectorEdgeSum = -1 }, disableRepeatResolution: true));
         // a disabled disconnector ignores its parameters (as a disabled block of the config)
-        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { RelativeEdgeDisconnectorDiffMultiplier = 0.5 }));
-        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { RelativeEdgeDisconnector = true, RelativeEdgeDisconnectorDiffMultiplier = 3.0, RelativeEdgeDisconnectorEdgeSum = 0, RelativeEdgeDisconnectorUnconditionalMultiplier = 2.0 }));
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { RelativeEdgeDisconnectorDiffMultiplier = 0.5 }, disableRepeatResolution: true));
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { RelativeEdgeDisconnector = true, RelativeEdgeDisconnectorDiffMultiplier = 3.0, RelativeEdgeDisconnectorEdgeSum = 0, RelativeEdgeDisconnectorUnconditionalMultiplier = 2.0 }, disableRepeatResolution: true));
     }
 
     [Test]
     public void AssembleDeBruijnSpades_FinalTipClipperCondition_Parsing()
     {
         var reads = ErrorReads(7);
-        var empty = AssembleDeBruijnSpades(reads, [15], 0.0, 0.0);
+        var empty = AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, disableRepeatResolution: true);
         // "{ disabled }" never fires
-        var disabled = AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { FinalTipClipperCondition = "{ disabled }" });
+        var disabled = AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { FinalTipClipperCondition = "{ disabled }" }, disableRepeatResolution: true);
         Assert.That(disabled.Contigs, Is.EqualTo(empty.Contigs));
         // the documented tokens parse (a loop prefix, alternatives, relative coverage)
         Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions
-        { FinalTipClipperCondition = "loop 2 { tc_lb 3.5, cb 1000000, rctc 2.0 } { rlmk 2.0 icb auto } { to_ec_lb 5 ec_lb 20 lb 30 rl 1.0 }" }));
+        { FinalTipClipperCondition = "loop 2 { tc_lb 3.5, cb 1000000, rctc 2.0 } { rlmk 2.0 icb auto } { to_ec_lb 5 ec_lb 20 lb 30 rl 1.0 }" }, disableRepeatResolution: true));
         // tokens of the reference parser that are not ported are reported, not ignored
-        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { FinalTipClipperCondition = "{ nbr }" }));
-        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { DeadEndCondition = "{ mmm 1 }" }));
-        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { FinalTipClipperCondition = "tc_lb 3.5" }));
-        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { FinalTipClipperCondition = "loop 0 { tc_lb 3.5 }" }));
+        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { FinalTipClipperCondition = "{ nbr }" }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { DeadEndCondition = "{ mmm 1 }" }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { FinalTipClipperCondition = "tc_lb 3.5" }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { FinalTipClipperCondition = "loop 0 { tc_lb 3.5 }" }, disableRepeatResolution: true));
     }
 
     [Test]
     public void AssembleDeBruijnSpades_TopologyOptionValidation()
     {
         var reads = new[] { "ACGTACGTAC" };
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions { TecUniquenessLength = -1 } }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions { TrecUnreliableCoverage = -1 } }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions { TtcLengthCoefficient = -0.5 } }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions { IsecSpanDistance = -1 } }));
-        Assert.Throws<ArgumentNullException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { FinalTipClipperCondition = null! }));
-        Assert.Throws<ArgumentNullException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { DeadEndCondition = null! }));
-        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions() }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions { TecUniquenessLength = -1 } }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions { TrecUnreliableCoverage = -1 } }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions { TtcLengthCoefficient = -0.5 } }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions { IsecSpanDistance = -1 } }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentNullException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { FinalTipClipperCondition = null! }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentNullException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { DeadEndCondition = null! }, disableRepeatResolution: true));
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions() }, disableRepeatResolution: true));
     }
 
     [Test]
@@ -299,8 +299,8 @@ public class SequenceAssembler_DeBruijnSpadesR6_Tests
         // topology_simplif_enabled acts only when info_container_.main_iteration(): with a single k it is the main iteration
         var reads = ErrorReads(3);
         var topo = new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions { TecUniquenessLength = 30, TecPlausibilityLength = 20, TtcUniquenessLength = 30 } };
-        var a = AssembleDeBruijnSpades(reads, [15], 2.0, 0.0, false, 0, topo);
-        var b = AssembleDeBruijnSpades(reads, [15], 2.0, 0.0, false, 0, topo);
+        var a = AssembleDeBruijnSpades(reads, [15], 2.0, 0.0, false, 0, topo, disableRepeatResolution: true);
+        var b = AssembleDeBruijnSpades(reads, [15], 2.0, 0.0, false, 0, topo, disableRepeatResolution: true);
         Assert.That(a.Contigs, Is.EqualTo(b.Contigs));
     }
 

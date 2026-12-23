@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "experimental",
   "methodId": "MrnaConstructAssembler.AnalyzeGc",
-  "docRef": "Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L599",
+  "docRef": "Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L608",
   "description": "Global GC and the minimum / maximum GC of every sliding window of a coding sequence, with a breach flag against caller bounds (inclusive; a window at least as long as the sequence is the whole sequence). Report only, never a rewrite (MRNA-ASSEMBLE-001 rule R11; the default window 50 nt and bounds 0.30-0.70 are assumptions that enclose the published BNT162b2 CDS, 0.38-0.66). Research-grade, alpha, not for clinical or diagnostic use.",
   "inputSchema": {
     "type": "object",

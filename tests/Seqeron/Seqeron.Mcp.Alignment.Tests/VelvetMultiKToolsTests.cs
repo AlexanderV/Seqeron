@@ -44,10 +44,6 @@ public class VelvetMultiKToolsTests
         => Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithReadPairs([], 11, null, null, null, extraReads: Reads(5), kStep: 4));
 
     [Test]
-    public void MultiK_OnTheOlderModel_Throws()
-        => Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithReadPairs([], 11, null, null, null, extraReads: Reads(5), velvetNodeGraph: false, kMax: 17));
-
-    [Test]
     public void MultiK_EndNotAboveTheFirstHashLength_Throws()
         => Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.ResolveRepeatsWithReadPairs([], 11, null, null, null, extraReads: Reads(5), kMax: 11));
 
@@ -80,18 +76,16 @@ public class VelvetMultiKToolsTests
     public void RunReport_WithTheMultiKDriverOrTheOlderModel_Throws()
     {
         Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithReadPairs([], 11, null, null, null, extraReads: Reads(9), kMax: 17, runReport: true));
-        Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithReadPairs([], 11, null, null, null, extraReads: Reads(9), velvetNodeGraph: false, runReport: true));
     }
 
     [Test]
-    public void EmulatePackagedVelvetg_DelegatesToCore_AndIsOffByDefault()
+    public void EmulatePackagedVelvetg_IsTheDefault_PublishedTextIsExplicit()
     {
         var reads = new[] { "AAAAAAAAAAAAAAAAAGACTGCGAACGAAATGGGCTAGGCAAATGCTCACTGACGCGTACTGCGCT", "AAAAAAAAAAAAAAAAACTGCGAACGAAATGGGCTAGGCAAATGCTCACTGACGCGTACTGCGCTCT", "GCCAGGAATATAGTTGTTGGAGAGGAAACACGGAGATACGTGGGCAAGAT",
             "AAAAAAAAAAAAAAAAAAAGATAGTTGTTGGAGAGGAAAGACGGAGATACGTGGGCAAGATGTAGAT", "CTTGCCCACGTATCTCCGTGTTTCCTCTCCAACAACTATATTCCTGGCCA", "AAAAAAAAAAAAAAAAAAAAGTTGTTGGAGAGGAAACACGGAGATACGTGGGCAAGATGTAGATACTGTA" };
-        var plain = AlignmentTools.ResolveRepeatsWithReadPairs([], 17, null, null, null, extraReads: reads, cleanGraph: true);
-        var binary = AlignmentTools.ResolveRepeatsWithReadPairs([], 17, null, null, null, extraReads: reads, cleanGraph: true, emulatePackagedVelvetgUnguardedRead: true);
+        var plain = AlignmentTools.ResolveRepeatsWithReadPairs([], 17, null, null, null, extraReads: reads, emulatePackagedVelvetgUnguardedRead: false);
+        var binary = AlignmentTools.ResolveRepeatsWithReadPairs([], 17, null, null, null, extraReads: reads, coverageMask: 1);
         Assert.That(plain.Contigs.Select(c => c.Length).OrderBy(x => x), Is.EqualTo(new[] { 59, 64 }));
         Assert.That(binary.Contigs.Select(c => c.Length), Is.EqualTo(new[] { 78 }));
-        Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithReadPairs([], 17, null, null, null, extraReads: reads, velvetNodeGraph: false, emulatePackagedVelvetgUnguardedRead: true));
     }
 }

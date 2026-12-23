@@ -42,7 +42,17 @@ public enum SpadesLibraryType
 /// <param name="Type">Library type (default paired-end); <see cref="SpadesLibraryType.HighQualityMatePairs"/> libraries take part in the pair-info and PathExtend stages only (graph construction uses their reads like any other).</param>
 public sealed record SpadesPairedLibrary(
     double InsertSize, double InsertSizeDeviation = 0, SpadesLibraryOrientation Orientation = SpadesLibraryOrientation.ForwardReverse,
-    IReadOnlyList<(int Read1, int Read2)>? Pairs = null, SpadesLibraryType Type = SpadesLibraryType.PairedEnd);
+    IReadOnlyList<(int Read1, int Read2)>? Pairs = null, SpadesLibraryType Type = SpadesLibraryType.PairedEnd)
+{
+    /// <summary>Indices of the unpaired reads that belong to this library (<c>--pe1-s</c>, the orphans BayesHammer leaves in <c>corrected.yaml</c>). Reads that are in no pair and in no such list
+    /// belong to the first paired-end library (as <c>spades.py -1 -2 -s</c>); without a paired-end library they are the single-read library of <c>spades.py -s</c>. A library's single reads
+    /// take part in graph construction and count in its read length and total length, but not in its pairs.</summary>
+    public IReadOnlyList<int>? SingleReadIndices { get; init; }
+
+    /// <summary>The unpaired reads that are not listed in any <see cref="SingleReadIndices"/> are a library of their own (<c>spades.py --s1</c>) instead of the single reads of the first paired-end
+    /// library (<c>-s</c> next to <c>-1 -2</c>, the default): they are then mapped on the final graph, drive the single-read path extender and do not count in the paired library's read length.</summary>
+    public bool SeparateSingleReadLibrary { get; init; }
+}
 
 /// <summary>
 /// The <c>gap_closer</c> block of <c>config.info</c> (ablab/spades v3.15.5 <c>assembler/configs/debruijn/config.info</c>): the stage
@@ -108,7 +118,14 @@ public static partial class SequenceAssembler
     /// <summary><c>SequencingLibrary::is_mate_pair</c>: hq-mate-pairs and mate-pairs.</summary>
     internal static bool IsSpadesMatePair(SpadesLibraryType type) => type is SpadesLibraryType.HighQualityMatePairs or SpadesLibraryType.MatePairs;
 
-    private sealed record SpadesReadPairs(IReadOnlyList<(string First, string Second)> Pairs, SpadesLibraryType Type = SpadesLibraryType.PairedEnd);
+    private sealed record SpadesReadPairs(IReadOnlyList<(string First, string Second)> Pairs, SpadesLibraryType Type = SpadesLibraryType.PairedEnd)
+    {
+        /// <summary>The library's own single reads: their total length and the longest one.</summary>
+        /// <summary>Per pair, the symbols the N trimming cut before the first mate and after the second one, in the library's orientation (<c>PairedRead::corrected_insert_size</c>); null = none.</summary>
+        public IReadOnlyList<int>? TrimOffsets { get; init; }
+        public long SingleNucleotides { get; init; }
+        public int SingleMaxLength { get; init; }
+    }
 
     /// <summary>The libraries of one assembly call, validated: the first <paramref name="pairedLibrary"/> followed by <paramref name="additionalPairedLibraries"/> (the order of <c>--pe1</c>, <c>--pe2</c>, ...).</summary>
     private static IReadOnlyList<SpadesPairedLibrary> CollectSpadesLibraries(
@@ -163,7 +180,7 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>One library as mate pairs on one strand (the reads after the <c>OrientationChanger</c>).</summary>
-    private static SpadesReadPairs BuildSpadesReadPairs(IReadOnlyList<string> folded, SpadesPairedLibrary library)
+    private static SpadesReadPairs BuildSpadesReadPairs(IReadOnlyList<string> folded, SpadesPairedLibrary library, IReadOnlyList<(int Left, int Right)>? trims = null)
     {
         bool rcLeft = library.Orientation is SpadesLibraryOrientation.ReverseForward or SpadesLibraryOrientation.ReverseReverse;
         bool rcRight = library.Orientation is SpadesLibraryOrientation.ForwardReverse or SpadesLibraryOrientation.ReverseReverse;
@@ -179,11 +196,17 @@ public static partial class SequenceAssembler
             foreach (var (a, b) in library.Pairs) Add(a, b);
         }
 
-        return new SpadesReadPairs(pairs, library.Type);
+        if (trims == null) return new SpadesReadPairs(pairs, library.Type);
+        // a reverse-complemented mate swaps its offsets
+        var indices = library.Pairs ?? Enumerable.Range(0, folded.Count / 2).Select(i => (2 * i, 2 * i + 1)).ToList();
+        return new SpadesReadPairs(pairs, library.Type)
+        {
+            TrimOffsets = indices.Select(p => (rcLeft ? trims[p.Item1].Right : trims[p.Item1].Left) + (rcRight ? trims[p.Item2].Left : trims[p.Item2].Right)).ToList(),
+        };
     }
 
-    private static IReadOnlyList<SpadesReadPairs>? BuildSpadesReadPairs(IReadOnlyList<string> folded, IReadOnlyList<SpadesPairedLibrary> libraries)
-        => libraries.Count == 0 ? null : libraries.Select(l => BuildSpadesReadPairs(folded, l)).ToList();
+    private static IReadOnlyList<SpadesReadPairs>? BuildSpadesReadPairs(IReadOnlyList<string> folded, IReadOnlyList<SpadesPairedLibrary> libraries, IReadOnlyList<(int Left, int Right)>? trims = null)
+        => libraries.Count == 0 ? null : libraries.Select(l => BuildSpadesReadPairs(folded, l, trims)).ToList();
 
     private sealed partial class SpadesGraph
     {

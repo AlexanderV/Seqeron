@@ -18,7 +18,10 @@ Returns the subset of candidate regulatory regions that overlap a variant. A reg
 when it is on the same chromosome and the variant span `[start, end]` (1-based; `-` is an empty allele, padded indel
 alleles are trimmed as VEP does, and an insertion has `start = end + 1`, so both flanking bases must lie in the region)
 intersects the region interval `[start, end]`. Overlapping regions are echoed back with their
-feature type, cell type, score, and associated transcription factors.
+feature type, cell type, score, associated transcription factors and the Ensembl VEP terms (ensembl-variation
+release/115): `regulatory_region_variant`, or `TF_binding_site_variant` for a region of type `motif_feature` /
+`MotifFeature` / `TFBS`; a deletion covering the whole feature adds `regulatory_region_ablation` /
+`TFBS_ablation`, a tandem copy gain covering it `..._amplification`.
 
 ## Core Documentation Reference
 
@@ -35,7 +38,7 @@ feature type, cell type, score, and associated transcription factors.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `annotations` | array | Overlapping regions `{ chromosome, start, end, featureType, cellType?, score?, transcriptionFactors }` |
+| `annotations` | array | Overlapping regions `{ chromosome, start, end, featureType, cellType?, score?, transcriptionFactors, consequences[] }` |
 
 ## Errors
 
@@ -64,7 +67,7 @@ feature type, cell type, score, and associated transcription factors.
 
 **Response:**
 ```json
-{ "annotations": [ { "chromosome": "chr1", "start": 50, "end": 150, "featureType": "promoter" } ] }
+{ "annotations": [ { "chromosome": "chr1", "start": 50, "end": 150, "featureType": "promoter", "consequences": ["RegulatoryRegionVariant"] } ] }
 ```
 
 ### Example 2: No overlap

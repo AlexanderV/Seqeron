@@ -220,6 +220,26 @@ public static partial class TranscriptomeAnalyzer
         }
     }
 
+    /// <summary>What a test of a fold change against a threshold θ ≥ 0 shows when it is significant (β: true log2 fold change).</summary>
+    public enum FoldChangeAlternative
+    {
+        /// <summary>β ≠ 0. The threshold is no part of the test; it is a filter on the estimated fold change, so the adjusted p-value does
+        /// not control the rate of genes with a smaller true change.</summary>
+        NotZero,
+
+        /// <summary>|β| &gt; θ.</summary>
+        GreaterAbsolute,
+
+        /// <summary>|β| &lt; θ, for genes without a relevant change; θ must be positive.</summary>
+        LessAbsolute,
+
+        /// <summary>β &gt; θ.</summary>
+        Greater,
+
+        /// <summary>β &lt; −θ.</summary>
+        Less,
+    }
+
     /// <summary>Result of the likelihood-ratio test for one gene.</summary>
     /// <param name="GeneId">Gene identifier.</param>
     /// <param name="BaseMean">Mean of the normalised counts over all samples.</param>
@@ -264,6 +284,23 @@ public static partial class TranscriptomeAnalyzer
         return new CountModel(input, design, handleOutliers);
     }
 
+    private static void RequireThreshold(double log2FoldChangeThreshold, FoldChangeAlternative alternative)
+    {
+        if (!Enum.IsDefined(alternative))
+            throw new ArgumentOutOfRangeException(nameof(alternative), alternative, "Unknown alternative hypothesis.");
+        if (alternative == FoldChangeAlternative.NotZero) return;
+        if (!(log2FoldChangeThreshold >= 0) || double.IsInfinity(log2FoldChangeThreshold))
+            throw new ArgumentOutOfRangeException(
+                nameof(log2FoldChangeThreshold), log2FoldChangeThreshold, "A tested threshold must be finite and not negative.");
+        if (alternative == FoldChangeAlternative.LessAbsolute && log2FoldChangeThreshold == 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(log2FoldChangeThreshold), log2FoldChangeThreshold, "No fold change is smaller than 0 in absolute value.");
+    }
+
+    private static bool IsSignificant(
+        double log2FoldChange, double adjustedPValue, double alpha, double log2FoldChangeThreshold, FoldChangeAlternative alternative) =>
+        adjustedPValue < alpha && (alternative != FoldChangeAlternative.NotZero || Math.Abs(log2FoldChange) >= log2FoldChangeThreshold);
+
     /// <summary>Negative binomial model fitted to every gene. Created by <see cref="FitCountModel"/>.</summary>
     public sealed class CountModel
     {
@@ -294,24 +331,30 @@ public static partial class TranscriptomeAnalyzer
         public CountModelDesign Design { get; }
 
         /// <summary>
-        /// Wald test of a contrast (Love et al., "Wald test", "Contrasts"): <c>c'β</c> over <c>√(c'Σc)</c> against the standard normal
-        /// distribution. A comparison of two levels that both have no reads gives the fold change 0 and p = 1.
+        /// Wald test of a contrast (Love et al., "Wald test", "Contrasts", "Composite null hypotheses"): the distance of <c>c'β</c> from the
+        /// null hypothesis over <c>√(c'Σc)</c> against the standard normal distribution. A comparison of two levels that both have no reads
+        /// gives the fold change 0.
         /// </summary>
         /// <param name="contrast">Contrast created by the design of this model.</param>
         /// <param name="alpha">Significance threshold of the adjusted p-value; also the target of the independent filtering.</param>
-        /// <param name="log2FoldChangeThreshold">Minimum |log2 fold change| of a significant gene.</param>
+        /// <param name="log2FoldChangeThreshold">Threshold of the log2 fold change, used as <paramref name="alternative"/> says.</param>
         /// <param name="independentFiltering">Leave out genes with low mean counts from the multiple-testing correction where that
         /// increases the number of significant genes.</param>
+        /// <param name="alternative">Alternative hypothesis: by default a fold change that is not 0, with the threshold as a filter on the
+        /// estimates; the others test against the threshold (<c>altHypothesis</c> of <c>results()</c> in DESeq2).</param>
         /// <returns>One result per gene in the order of the input.</returns>
         /// <exception cref="ArgumentException">The contrast belongs to another design.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">Unknown alternative, or one that needs another threshold.</exception>
         public IReadOnlyList<CountDifferentialExpression> WaldTest(
-            CountModelContrast contrast, double alpha = 0.05, double log2FoldChangeThreshold = 0, bool independentFiltering = true)
+            CountModelContrast contrast, double alpha = 0.05, double log2FoldChangeThreshold = 0, bool independentFiltering = true,
+            FoldChangeAlternative alternative = FoldChangeAlternative.NotZero)
         {
             ArgumentNullException.ThrowIfNull(contrast);
+            RequireThreshold(log2FoldChangeThreshold, alternative);
             if (!ReferenceEquals(contrast.Design, Design))
                 throw new ArgumentException("The contrast belongs to another design.", nameof(contrast));
 
-            var tests = _fits.Select(fit => Test(fit, contrast)).ToList();
+            var tests = _fits.Select(fit => Test(fit, contrast, log2FoldChangeThreshold * Math.Log(2), alternative)).ToList();
             double[] pValues = tests.Select(t => t.PValue).ToArray();
             double[] adjusted = Adjust(pValues, alpha, independentFiltering);
             return tests.Select((test, i) =>
@@ -319,22 +362,37 @@ public static partial class TranscriptomeAnalyzer
                 double log2FoldChange = test.Effect / Math.Log(2);
                 return new CountDifferentialExpression(
                     _geneIds[i], _fits[i].BaseMean, log2FoldChange, test.StandardError / Math.Log(2), _fits[i].Dispersion,
-                    pValues[i], adjusted[i], Math.Abs(log2FoldChange) >= log2FoldChangeThreshold && adjusted[i] < alpha,
+                    pValues[i], adjusted[i], IsSignificant(log2FoldChange, adjusted[i], alpha, log2FoldChangeThreshold, alternative),
                     RegulationOf(log2FoldChange));
             }).ToList();
         }
 
-        private static (double Effect, double StandardError, double PValue) Test(CountFit fit, CountModelContrast contrast)
+        private static (double Effect, double StandardError, double PValue) Test(
+            CountFit fit, CountModelContrast contrast, double threshold, FoldChangeAlternative alternative)
         {
             if (!fit.IsExpressed) return (double.NaN, double.NaN, double.NaN);
             if (fit.IsEmptied) return (0, 0, 1);
 
             double[] weights = contrast.WeightValues;
-            double effect = Dot(weights, fit.Coefficients);
+            double effect = contrast.ComparedSamples is { } samples && samples.All(j => fit.Counts[j] == 0)
+                ? 0
+                : Dot(weights, fit.Coefficients);
             double standardError = Math.Sqrt(Dot(weights, Multiply(fit.Covariance, weights)));
-            double pValue = StatisticsHelper.Erfc(Math.Abs(effect / standardError) / Math.Sqrt(2));
-            if (contrast.ComparedSamples is { } samples && samples.All(j => fit.Counts[j] == 0)) (effect, pValue) = (0, 1);
-            return (effect, standardError, fit.HasOutlier ? double.NaN : pValue);
+            return (effect, standardError, fit.HasOutlier ? double.NaN : WaldPValue(effect, standardError, threshold, alternative));
+        }
+
+        // Love et al., "Composite null hypotheses". A null hypothesis with two sides is replaced by the two at its limits ±θ.
+        private static double WaldPValue(double effect, double standardError, double threshold, FoldChangeAlternative alternative)
+        {
+            double UpperTail(double distance) => StatisticsHelper.Erfc(distance / standardError / Math.Sqrt(2)) / 2;
+            return alternative switch
+            {
+                FoldChangeAlternative.NotZero => 2 * UpperTail(Math.Abs(effect)),
+                FoldChangeAlternative.GreaterAbsolute => 2 * UpperTail(Math.Max(Math.Abs(effect) - threshold, 0)),
+                FoldChangeAlternative.LessAbsolute => UpperTail(threshold - Math.Abs(effect)), // the larger of the two one-sided tests
+                FoldChangeAlternative.Greater => UpperTail(effect - threshold),
+                _ => UpperTail(-threshold - effect),
+            };
         }
 
         /// <summary>

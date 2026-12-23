@@ -1,6 +1,6 @@
 // B10 R21a (F1510-F1519; A23-11 a/b, D4/D5) - the two default flips that move the assembler defaults to the real tool, and the retirement of the models they left unreachable.
 //  (a) velvethHashLength = true everywhere (AssembleDeBruijn, ResolveRepeatsWith{ReadPairs,Libraries,LongReads}): velveth decrements an even k and clips k > 31 (run.c:172), so every k has a node graph.
-//  (b) ResolveRepeatsWithLongReads runs on Velvet's node graph (readCoherentGraph.c on VelvetGraph, then the single Pebble round of run2.c); velvetGraph false throws (the private-marker RockBandGraph and the
+//  (b) ResolveRepeatsWithLongReads runs on Velvet's node graph (readCoherentGraph.c on VelvetGraph, then the single Pebble round of run2.c); the velvetGraph parameter was removed in R24a (the private-marker RockBandGraph and the
 //      unitig-string PebbleGraph were deleted).
 // Gate: the real-binary Velvet classes (VelvetR19c, VelvetR20d, AssemblersRealBinary, VelvetRemainder_R10WP16, ...) run these defaults against velveth / velvetg 1.2.10; this class pins the API contract.
 // Evidence: docs/Evidence/ASSEMBLY-DBG-001-Evidence.md (R21a addendum); TestSpec: tests/TestSpecs/ASSEMBLY-DBG-001.md.
@@ -101,8 +101,7 @@ public class SequenceAssembler_DefaultFlips_R21a_Tests
     {
         var (shorts, longs, cov) = LongReadData();
         var byDefault = ResolveRepeatsWithLongReads(shorts, longs, 15, cov);
-        Assert.That(byDefault, Is.EqualTo(ResolveRepeatsWithLongReads(shorts, longs, 15, cov, velvetGraph: true)));
-        Assert.That(byDefault, Is.EqualTo(ResolveRepeatsWithLibraries(shorts, [], 15, cov, 5, 0.1, 0, true, true, false, 0, true, true, false, 0, true, longs)),
+                Assert.That(byDefault, Is.EqualTo(ResolveRepeatsWithLibraries(shorts, [], 15, cov, longReads: longs)),
             "Rock Band is readCoherentGraph + the single Pebble round of run2.c on the same graph");
         Assert.That(byDefault[0].Length, Is.GreaterThan(500), "the repeat-split genome is joined through the repeat");
         Assert.DoesNotThrow(() => ResolveRepeatsWithLongReads(shorts, longs, 15, null), "-exp_cov auto needs no numeric value any more");
@@ -115,9 +114,6 @@ public class SequenceAssembler_DefaultFlips_R21a_Tests
     public void RetiredStringModels_AreUnreachable()
     {
         var (shorts, longs, cov) = LongReadData();
-        Assert.Throws<ArgumentException>(() => ResolveRepeatsWithLongReads(shorts, longs, 15, cov, velvetGraph: false));
-        Assert.Throws<ArgumentException>(() => ResolveRepeatsWithReadPairs(shorts, [], 15, 200, 15, cov, velvetGraph: false));
-        Assert.Throws<ArgumentException>(() => ResolveRepeatsWithLibraries(shorts, [], 15, cov, velvetGraph: false));
         var type = typeof(SequenceAssembler);
         Assert.That(type.GetNestedType("RockBandGraph", System.Reflection.BindingFlags.NonPublic), Is.Null);
         Assert.That(type.GetNestedType("PebbleGraph", System.Reflection.BindingFlags.NonPublic), Is.Null);

@@ -75,4 +75,23 @@ public class AnnotateSvsTests
             Assert.That(a.IsPathogenic, Is.False);
         });
     }
+
+    // Ensembl VEP 115: a 362..355 deletion on a minus-strand coding transcript removes the start codon.
+    [Test]
+    public void AnnotateSvs_MinusStrandCds_ReportsCodingTerms()
+    {
+        var gene = Gene(200, 400, (200, 230), (300, 400)) with { Strand = '-', CdsStart = 211, CdsEnd = 360 };
+
+        var a = AnnotationTools.AnnotateSvs([Sv("Deletion", 355, 362)], [gene]).Annotations[0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(a.Consequences, Is.EqualTo(new[]
+            {
+                "FrameshiftVariant", "StartLost", "FeatureTruncation", "FivePrimeUtrVariant"
+            }));
+            Assert.That(a.AffectedExons, Is.EqualTo(new[] { "GENE1:exon1" }));
+            Assert.That(a.FunctionalImpact, Is.EqualTo("HIGH"));
+        });
+    }
 }

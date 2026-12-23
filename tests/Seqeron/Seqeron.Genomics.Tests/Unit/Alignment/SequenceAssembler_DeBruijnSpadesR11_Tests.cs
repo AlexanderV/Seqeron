@@ -205,9 +205,9 @@ public class SequenceAssembler_DeBruijnSpadesR11_Tests
         foreach (var row in ResourceRows("spades_r11_real_oracle.jsonl").Where(r => r.GetProperty("mode").GetString() == "gap"))
         {
             var libs = Libraries(row);
-            var got = AssembleDeBruijnSpades(Reads(row), Ks(row), null, null, false, 0, new SpadesSimplificationOptions { CorrectMismatches = true }, libs[0], libs.Skip(1).ToList());
+            var got = AssembleDeBruijnSpades(Reads(row), Ks(row), null, null, false, 0, new SpadesSimplificationOptions { CorrectMismatches = true }, libs[0], libs.Skip(1).ToList(), disableRepeatResolution: true);
             Assert.That(got.Contigs.ToArray(), Is.EqualTo(CanonicalSorted(row.GetProperty("beforeRr").EnumerateArray().Select(x => x.GetString()!))), $"real row {row.GetProperty("id").GetInt32()}");
-            var noLibrary = AssembleDeBruijnSpades(Reads(row), Ks(row), null, null, false, 0, new SpadesSimplificationOptions { CorrectMismatches = true });
+            var noLibrary = AssembleDeBruijnSpades(Reads(row), Ks(row), null, null, false, 0, new SpadesSimplificationOptions { CorrectMismatches = true }, disableRepeatResolution: true);
             if (row.GetProperty("log").GetProperty("filled").EnumerateArray().Any(x => x.GetInt32() > 0) && !got.Contigs.SequenceEqual(noLibrary.Contigs)) closed++;
             if (libs.Count > 1) multiLibrary++;
             if (Ks(row).Length > 1) multiK++;
@@ -233,10 +233,10 @@ public class SequenceAssembler_DeBruijnSpadesR11_Tests
             var libs = Libraries(row);
             var reads = Reads(row);
             var expected = CanonicalSorted(row.GetProperty("beforeRr").EnumerateArray().Select(x => x.GetString()!));
-            var driver = AssembleDeBruijnSpades(reads, Ks(row), null, null, false, 0, new SpadesSimplificationOptions { CorrectMismatches = true }, libs[0], libs.Skip(1).ToList());
+            var driver = AssembleDeBruijnSpades(reads, Ks(row), null, null, false, 0, new SpadesSimplificationOptions { CorrectMismatches = true }, libs[0], libs.Skip(1).ToList(), disableRepeatResolution: true);
             Assert.That(driver.Contigs.ToArray(), Is.EqualTo(expected), $"driver row {row.GetProperty("id").GetInt32()}");
             var everyK = AssembleDeBruijnSpades(reads, Ks(row), null, null, false, 0,
-                new SpadesSimplificationOptions { CorrectMismatches = true, DriverIterationSettings = false }, libs[0], libs.Skip(1).ToList());
+                new SpadesSimplificationOptions { CorrectMismatches = true, DriverIterationSettings = false }, libs[0], libs.Skip(1).ToList(), disableRepeatResolution: true);
             if (!everyK.Contigs.SequenceEqual(expected)) differs++;
         }
 
@@ -251,8 +251,8 @@ public class SequenceAssembler_DeBruijnSpadesR11_Tests
         {
             var libs = Libraries(row);
             var reads = Reads(row);
-            var a = AssembleDeBruijnSpades(reads, Ks(row), null, null, false, 0, new SpadesSimplificationOptions { DriverIterationSettings = true }, libs[0], libs.Skip(1).ToList());
-            var b = AssembleDeBruijnSpades(reads, Ks(row), null, null, false, 0, new SpadesSimplificationOptions { DriverIterationSettings = false }, libs[0], libs.Skip(1).ToList());
+            var a = AssembleDeBruijnSpades(reads, Ks(row), null, null, false, 0, new SpadesSimplificationOptions { DriverIterationSettings = true }, libs[0], libs.Skip(1).ToList(), disableRepeatResolution: true);
+            var b = AssembleDeBruijnSpades(reads, Ks(row), null, null, false, 0, new SpadesSimplificationOptions { DriverIterationSettings = false }, libs[0], libs.Skip(1).ToList(), disableRepeatResolution: true);
             Assert.That(a.Contigs.ToArray(), Is.EqualTo(b.Contigs.ToArray()), "the last k is every k: nothing to switch");
         }
     }
@@ -274,15 +274,15 @@ public class SequenceAssembler_DeBruijnSpadesR11_Tests
         var library = new SpadesPairedLibrary(150, 15);
         var options = new SpadesSimplificationOptions { CorrectMismatches = false };
         var hammer = new BayesHammerOptions();
-        var with = AssembleDeBruijnSpadesCorrectedPaired(left, null, right, null, new[] { 15 }, library, null, null, hammer, 0.0, 0.0, false, 0, options);
+        var with = AssembleDeBruijnSpadesCorrectedPaired(left, null, right, null, new[] { 15 }, library, null, null, hammer, 0.0, 0.0, false, 0, options, disableRepeatResolution: true);
         var corrected = CorrectReadsBayesHammer(left, null, right, null, null, null, hammer);
         var manual = AssembleDeBruijnSpades(corrected.GetAllReads(), new[] { 15 }, 0.0, 0.0, false, 0, options,
-            library with { Pairs = Enumerable.Range(0, corrected.LeftReads.Count).Select(i => (i, corrected.LeftReads.Count + i)).ToList() });
+            library with { Pairs = Enumerable.Range(0, corrected.LeftReads.Count).Select(i => (i, corrected.LeftReads.Count + i)).ToList() }, disableRepeatResolution: true);
         Assert.That(with.Contigs.ToArray(), Is.EqualTo(manual.Contigs.ToArray()), "the corrected pairs are (left[i], right[i]) of the corrected dataset");
-        var unpaired = AssembleDeBruijnSpades(corrected.GetAllReads(), new[] { 15 }, 0.0, 0.0, false, 0, options);
+        var unpaired = AssembleDeBruijnSpades(corrected.GetAllReads(), new[] { 15 }, 0.0, 0.0, false, 0, options, disableRepeatResolution: true);
         Assert.That(unpaired.Contigs.Count, Is.GreaterThanOrEqualTo(with.Contigs.Count), "without the library the gap stays open (or is closed by chance)");
-        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpadesCorrectedPaired(left, null, right, null, new[] { 15 }, library with { Pairs = new[] { (0, 1) } }));
-        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpadesCorrectedPaired(left, null, right.Take(3).ToList(), null, new[] { 15 }, library));
+        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpadesCorrectedPaired(left, null, right, null, new[] { 15 }, library with { Pairs = new[] { (0, 1) } }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpadesCorrectedPaired(left, null, right.Take(3).ToList(), null, new[] { 15 }, library, disableRepeatResolution: true));
     }
 
     [Test]
@@ -296,7 +296,7 @@ public class SequenceAssembler_DeBruijnSpadesR11_Tests
             var reads = Reads(row);
             var left = libs[0].Pairs!.Select(p => reads[p.Read1]).ToList();
             var right = libs[0].Pairs!.Select(p => reads[p.Read2]).ToList();
-            var got = AssembleDeBruijnSpadesCorrectedPaired(left, null, right, null, Ks(row), libs[0] with { Pairs = null });
+            var got = AssembleDeBruijnSpadesCorrectedPaired(left, null, right, null, Ks(row), libs[0] with { Pairs = null }, disableRepeatResolution: true);
             Assert.That(got.Contigs.ToArray(), Is.EqualTo(CanonicalSorted(row.GetProperty("beforeRr").EnumerateArray().Select(x => x.GetString()!))), $"hammer row {row.GetProperty("id").GetInt32()}");
             rows++;
         }
@@ -412,8 +412,8 @@ public class SequenceAssembler_DeBruijnSpadesR11_Tests
     public void AssembleDeBruijnSpades_AdditionalLibraries_AreValidated()
     {
         var reads = new List<string> { "ACGTACGTACGTACGTACGTACGT", "ACGTACGTACGTACGTACGTACGT" };
-        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, new[] { 11 }, additionalPairedLibraries: new SpadesPairedLibrary[] { null! }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 11 }, additionalPairedLibraries: new[] { new SpadesPairedLibrary(100, 0, SpadesLibraryOrientation.ForwardReverse, new[] { (0, 5) }) }));
-        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, new[] { 11 }, additionalPairedLibraries: new[] { new SpadesPairedLibrary(100) }));
+        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, new[] { 11 }, additionalPairedLibraries: new SpadesPairedLibrary[] { null! }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 11 }, additionalPairedLibraries: new[] { new SpadesPairedLibrary(100, 0, SpadesLibraryOrientation.ForwardReverse, new[] { (0, 5) }) }, disableRepeatResolution: true));
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, new[] { 11 }, additionalPairedLibraries: new[] { new SpadesPairedLibrary(100) }, disableRepeatResolution: true));
     }
 }

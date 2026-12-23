@@ -60,6 +60,7 @@ a **dual-mode** recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` 
 | Two-group differential expression (log2FC + Welch t / moderated t (± trend) / count model + BH FDR) | `differential_expression` / `TranscriptomeAnalyzer.AnalyzeDifferentialExpression` |
 | Counts with batches, covariates or > 2 groups: one contrast | `count_model_wald_test` / `…FitCountModel` → `CountModel.WaldTest` |
 | Counts: any difference between groups or over time | `count_model_likelihood_ratio_test` / `CountModel.LikelihoodRatioTest` |
+| Genes that change by **more than** a threshold (not only "changed, and estimate above it") | `alternative="greaterAbs"` in `count_model_wald_test` or `differential_expression` (`negative-binomial`, `moderated-t*`) / `FoldChangeAlternative`, `testAgainstThreshold` |
 | Shrunken fold changes for ranking and plots | `count_model_shrink_fold_changes` / `CountModel.ShrinkFoldChanges` |
 | PCA of samples (PC1/PC2 + variance explained) | `perform_pca` / `TranscriptomeAnalyzer.PerformPCA` |
 | Average-linkage clustering of gene profiles | `cluster_genes_by_expression` / `TranscriptomeAnalyzer.ClusterGenesByExpression` |

@@ -21,9 +21,9 @@ public class SequenceAssembler_ReadPairLinks_Tests
 
     private static string Rc(string s) => new(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
 
-    /// <summary>R21b (F1520): the default placement (Bowtie 2 heuristic) against the links built from the REAL bowtie2 2.5.2 placements of the same 34 cases.</summary>
+    /// <summary>R21b (F1520): the explicit Bowtie 2 heuristic placement (the default until F2260) against the links built from the REAL bowtie2 2.5.2 placements of the same 34 cases.</summary>
     [Test]
-    public void BuildScaffoldLinksFromPairs_DefaultPlacement_MatchesRealBowtie2PlacementAndSspaceOracle()
+    public void BuildScaffoldLinksFromPairs_Bowtie2Mode_MatchesRealBowtie2PlacementAndSspaceOracle()
     {
         int cases = 0, withLinks = 0, differFromHamming = 0;
         foreach (var c in ResourceRows("readpairs_links_real_oracle.jsonl"))
@@ -34,7 +34,7 @@ public class SequenceAssembler_ReadPairLinks_Tests
             double insert = c.GetProperty("insert").GetDouble(), sd = c.GetProperty("sd").GetDouble();
             var orientation = Enum.Parse<LibraryOrientation>(c.GetProperty("ori").GetString()!);
             var got = BuildScaffoldLinksFromPairs(contigs, pairs, insert, sd, c.GetProperty("k").GetInt32(), c.GetProperty("a").GetDouble(),
-                orientation, c.GetProperty("z").GetInt32(), uniqueOnly: c.GetProperty("unique").GetBoolean());
+                orientation, c.GetProperty("z").GetInt32(), placement: ReadPlacementOptions.EndToEnd, uniqueOnly: c.GetProperty("unique").GetBoolean());
             Assert.That(got.Select(l => (l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight)),
                 Is.EqualTo(LinkTuples(c.GetProperty("exp"))), $"case {cases}");
             cases++;

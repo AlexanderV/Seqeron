@@ -69,7 +69,7 @@ public class SequenceAssembler_VelvetR19c_Tests
     [Test]
     public void ReferenceBehindAnotherRead_EqualsRealVelvet() => Assert.That(Describe("latequirk"), Is.Empty);
 
-    /// <summary>F1654 / F1510 (default flipped in R21a): on the 20 single-library -long rows with an odd k the default route of ResolveRepeatsWithLongReads (the node graph) equals real velvetg on all of them (the retired unitig-string route did on none; with the F954 corpus: 30/30 vs 2/30).</summary>
+    /// <summary>F1654 / F1510 (default flipped in R21a): on the 20 single-library -long rows with an odd k ResolveRepeatsWithLongReads with no option beyond the corpus command's equals real velvetg on all of them (the retired unitig-string route did on none; with the F954 corpus: 30/30 vs 2/30).</summary>
     [Test]
     public void RockBandDefaultRoute_EqualsRealVelvetg()
     {
@@ -78,7 +78,6 @@ public class SequenceAssembler_VelvetR19c_Tests
         {
             Assert.That(routes, Has.Count.EqualTo(20));
             Assert.That(routes.Count(x => x.DefaultRoute), Is.EqualTo(20));
-            Assert.That(routes.Count(x => x.NodeRoute), Is.EqualTo(20));
         });
     }
 
@@ -153,9 +152,9 @@ public class SequenceAssembler_VelvetR19c_Tests
             reads.Add(genome.Substring(rng.Next(0, 360), 40));
         var plain = new VelvetRunReport();
         var late = new VelvetRunReport();
-        var a = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 21, null, cleanGraph: true, report: plain);
+        var a = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 21, null, report: plain);
         var order = Enumerable.Repeat(VelvetReadKind.Short, reads.Count).Append(VelvetReadKind.LateReference).ToList();
-        var b = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 21, null, cleanGraph: true, report: late, readOrder: order);
+        var b = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 21, null, report: late, readOrder: order);
         Assert.Multiple(() =>
         {
             Assert.That(b, Is.EqualTo(a));
@@ -178,9 +177,9 @@ public class SequenceAssembler_VelvetR19c_Tests
         var longs = new List<string> { genome.Substring(20, 300) };
         var order = Enumerable.Repeat(VelvetReadKind.Short, reads.Count).Append(VelvetReadKind.LateReference).Append(VelvetReadKind.Long).ToList();
         var report = new VelvetRunReport { ExportFiles = true };
-        var contigs = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 21, null, cleanGraph: true, longReads: longs, report: report, readOrder: order);
+        var contigs = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 21, null, longReads: longs, report: report, readOrder: order);
         var hashedOnly = new VelvetRunReport { ExportFiles = true };
-        var reference = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 21, null, cleanGraph: true, report: hashedOnly);
+        var reference = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 21, null, report: hashedOnly);
         Assert.Multiple(() =>
         {
             Assert.That(contigs, Is.EqualTo(reference), "the long read behind the late reference adds no k-mer to the graph");
@@ -203,7 +202,7 @@ public class SequenceAssembler_VelvetR19c_Tests
         string Stats(IReadOnlyList<int>? extra)
         {
             var report = new VelvetRunReport { ExportFiles = true };
-            SequenceAssembler.ResolveRepeatsWithLibraries(reads, [new PebbleLibrary(lib1, 200, 20), new PebbleLibrary(lib2, 300, 30, UnpairedReads: extra)], 21, 20, cleanGraph: true, report: report);
+            SequenceAssembler.ResolveRepeatsWithLibraries(reads, [new PebbleLibrary(lib1, 200, 20), new PebbleLibrary(lib2, 300, 30, UnpairedReads: extra)], 21, 20, report: report);
             return report.StatsText!;
         }
 
