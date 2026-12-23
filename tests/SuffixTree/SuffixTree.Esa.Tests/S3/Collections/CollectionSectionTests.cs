@@ -289,7 +289,8 @@ public class CollectionSectionTests
         Refuses("the payload version is 0", i => i[at] = 0, "version");
         Refuses("the payload letter is below the letter of the entry", i => i[at + 4] = (byte)'!', "separator");
         Refuses("the payload counts fewer documents than the entry", i => i[at + 8] = 3, "documents");
-        Refuses("the entry has COUNT 4 and ELEM_WIDTH 2", i => Set(i, 16, ElemWidthAt, 2, 4), "ELEM_WIDTH");
+        Refuses("ELEM_WIDTH is 1", i => Set(i, 16, ElemWidthAt, 1, 4), "ELEM_WIDTH");
+        Refuses("ELEM_WIDTH is 2", i => Set(i, 16, ElemWidthAt, 2, 4), "ELEM_WIDTH");
         Refuses("the codec is 0", i => Set(i, 16, CodecAt, 0, 4), "codec");
         Refuses("PARAM1 is 2", i => Set(i, 16, Param1At, 2, 8), "PARAM1");
         Refuses("the entry says COUNT 3 and DOCMAP lists 4 (the payload agrees with the entry)", i => { i[at + 8] = 3; Set(i, 16, CountAt, 3, 8); }, "DOCMAP");
