@@ -6,7 +6,7 @@
 | Test Unit ID | MCP-WORKSPACE-001 |
 | Related Projects | Seqeron.Mcp.Workspace (library referenced by the Seqeron MCP servers) |
 | Implementation Status | Simplified |
-| Last Reviewed | 2026-12-23 |
+| Last Reviewed | 2026-12-23 (independent Stage A/B + fix phase) |
 
 Research-grade, alpha, not for clinical or diagnostic use.
 
@@ -77,11 +77,16 @@ allowlists ... exclude directory separators" are the CWE-22 input-validation mit
 | 6a | no segment is empty | `EmptySegment` | `a//b` and a trailing `/` are not addressable names[10] |
 | 6b | no segment is `.` | `DotSegment` | dot "shall refer to the directory specified by its predecessor"[10] |
 | 6c | no segment is `..` | `ParentSegment` | relative path traversal (CWE-23)[8] |
-| 6d | no segment contains `< > : " \| ? *` or a code unit 1–31 | `IllegalCharacter` | Windows reserved characters and control range; `name:stream` alternate data streams[11] |
-| 6e | no segment ends with a space or a period | `TrailingDotOrSpace` | "all trailing periods and spaces (U+0020) are removed" by Windows normalization[11] |
+| 6d | no segment contains `< > : " \| ? *`, a code unit 1–31, or an **unpaired surrogate** | `IllegalCharacter` | Windows reserved characters and control range; `name:stream` alternate data streams;[11] a lone surrogate is invalid Unicode that RFC 8785 3.2.2.2 forbids canonicalizing, so a handle carrying one could never appear in a record[14] |
+| 6e | no segment ends with a space or a period (so a bare `...` is rejected, while a leading `...x` is accepted) | `TrailingDotOrSpace` | "Do not end a file or directory name with a space or a period" and "all trailing periods and spaces (U+0020) are removed" by Windows normalization; the same page's "A segment of three or more periods isn't normalized" is a statement about normalization, not a permission, and "it is acceptable to specify a period as the first character of a name"[11] |
 | 6f | no segment's stem (before the first `.`, case-insensitive) is a reserved device name | `ReservedDeviceName` | `NUL.tar.gz` ≡ `NUL`[11] |
-| 7 | the first segment is not the reserved directory | `ReservedPath` | the provenance log must not be rewritable through a tool (unit decision DEC-5) |
+| 7 | neither the first segment of the handle **nor the first segment of the canonical path below the root** is the reserved directory | `ReservedPath` | the provenance log must not be readable, listable or rewritable through a tool (unit decision DEC-5); deciding this on the handle text alone is the validate-before-canonicalize ordering error of CWE-180, and leaves the log reachable through any link whose target is the root[8] |
 | 8 | the canonical form of the resolved path stays inside the canonical root | `EscapesRoot` | CWE-59 link following; canonicalize-then-compare[8] |
+| 9 | what the handle finally resolves to is a regular file or a directory, not a FIFO, socket or device node | `NotRegularFile` (a `WorkspaceError`, not a `PathViolation`: it is a property of the target, not of the name) | accept known good applies to the file *type* too;[8] `open(2)` on such a path blocks until the other end is opened, and MCP cancellation cannot reach a blocking synchronous open[2][10] |
+
+Rules 1–7 (lexical half) are decided on the handle text, rules 7 (canonical half), 8 and 9 after the file-system walk.
+The lexical half of rule 7 is kept only so that the obvious spelling `.seqeron/x` fails without a file-system round
+trip; the canonical half is the one the invariant rests on.
 
 **Containment (rule 8).** Let `R` be the canonical root — `realpath` of the configured directory, so the root may itself
 be a link — and `P` the canonical form of `R/handle`, obtained by walking the segments and following every existing
@@ -122,6 +127,12 @@ where `JCS` is the RFC 8785 JSON Canonicalization Scheme: "Whitespace between JS
 "JSON object properties MUST be sorted recursively" as "arrays of UTF-16 code units ... treated as unsigned integers,
 independent of locale settings", and C0 control characters are escaped as `\b \t \n \f \r` or lower-case `\uhhhh`.[14]
 All parameter values are strings, so the ES6 number serialization of RFC 8785 section 3.2.2.3 is never exercised.
+Two further consequences of section 3.2.2.2 are load-bearing here. Characters *outside* U+0000–U+001F "are emitted as
+is", so U+2028, U+2029 and U+0085 stay literal and the JSON Lines framing of the log is **U+000A alone**: a reader must
+split on LF, never on "any Unicode line break". And "invalid Unicode data like 'lone surrogates' ... MUST cause a
+compliant JCS implementation to terminate with an appropriate error", so an unpaired surrogate is refused rather than
+emitted — emitting it would let UTF-8 encoding substitute U+FFFD and make the digest of the lone surrogate equal the
+digest of its U+FFFD twin, which would break INV-11.[14]
 
 **Jobs.** A job is a state machine over the MCP Tasks status names `working → {completed, failed, cancelled}`: "Tasks
 begin in the `working` status and transition to one of the terminal states ... Once in a terminal state, the status
@@ -160,13 +171,13 @@ IDs are those of the TestSpec (`INV-01` here is `INV-1` there), so a test, this 
 | INV-06 | A job is `Working` until it becomes exactly one of `Completed`, `Failed`, `Cancelled`, and a terminal state never changes | "Once in a terminal state, the status cannot change"[4][3] |
 | INV-07 | Recorded progress strictly increases; a report not greater than the last accepted one is ignored; `Total` is optional | "The `progress` value MUST increase with each notification, even if the total is unknown"; the total MAY be omitted[1] |
 | INV-08 | `Cancel` is cooperative: it signals the token of a working job and returns true at most once; for an unknown, already-signalled or finished job it returns false and changes nothing | a receiver MAY ignore cancellation for unknown or completed requests and MUST handle the completion race[2][3] |
-| INV-09 | The assembly never writes to `Console.Out` and references no network namespace | "The server MUST NOT write anything to its `stdout` that is not a valid MCP message"[5]; a local server keeps data on the machine[6] |
+| INV-09 | The helper assembly never writes to `Console.Out`, references no network assembly of its own and names no `System.Net` type in any member of its own types, so **the helper itself** makes no network call. (Scope: the MCP SDK and `Microsoft.Extensions.Hosting` pull HTTP into the *server process* transitively; nothing in this unit can prevent that, and the invariant does not claim to.) | "The server MUST NOT write anything to its `stdout` that is not a valid MCP message"[5]; a local server keeps data on the machine[6] |
 | INV-10 | Every tool-call scope leaves exactly one record in the log — `ok`, `failed` or `cancelled` — including when it is disposed without completing | a reported result without provenance is not reportable (repository provenance rule)[16] |
 | INV-11 | `inputsHash` is the SHA-256 of the JCS text of tool, version, inputs and parameters; it is independent of parameter insertion order and depends on input order, every input digest, every parameter value, the tool and its version | JCS sorts object members and preserves array order, so the text is a function of the value, not of the insertion order[14] |
-| INV-12 | The log is append-only; each record occupies exactly one line with no embedded newline; a record read back equals the record written | JCS escapes every C0 control character, `\n` and `\r` included, so no value can break the line[14] |
+| INV-12 | The log is append-only and framed on **U+000A (LF)**: each record occupies exactly one LF-delimited line with no U+000A or U+000D in it, a record read back equals the record written, and appends from several *processes* cannot interleave. A reader must split on LF alone - RFC 8785 requires U+2028, U+2029 and U+0085 to be emitted as is, so a value may contain them | JCS escapes every C0 control character, `\n` and `\r` included, so no value can break an LF-framed line, and it forbids escaping anything outside U+0000-U+001F[14]; an operating-system lock, not a process-wide one, is what excludes a second executable[6] |
 | INV-13 | Every record carries a disclaimer containing "research-grade", "alpha" and "not for clinical or diagnostic use" | repository rule for every unit of this campaign |
-| INV-14 | Exception messages and tool results never contain the root path or any absolute path | the machine layout is not the model's business; the root is configuration[6] |
-| INV-15 | The reserved directory is not addressable by any handle (read, write, list) | rule 7 of the grammar, so the provenance log cannot be rewritten through a tool |
+| INV-14 | Every message the helper **itself raises**, and every field it itself fills in a tool result, names handles only - never the root path or any absolute path. A message the helper only **stores** (the `Message` of a foreign exception given to `ToolCallScope.Fail`, or thrown by the work of a job) is kept verbatim, and keeping machine paths out of it is the tool author's duty - see L5 in 6.2 | the machine layout is not the model's business; the root is configuration[6]; a foreign message is the diagnostic value of the record |
+| INV-15 | The reserved directory is not addressable by any handle (read, write, list), **whichever link leads there**: the rule is decided on the canonical path, so a link whose target is the root does not expose it, and a directory that canonicalizes to the root never lists it | rule 7 of the grammar applied to the canonical form, which is also the order CWE-22 prescribes ("decoded and canonicalized ... before being validated (CWE-180)")[8] |
 | INV-16 | `WorkspaceException` is an `ArgumentException` | the servers' existing `ToolErrorMessages` call-tool filter re-throws `ArgumentException` as an `McpException` carrying the message[16] |
 
 ## 3. Contract
@@ -185,6 +196,7 @@ IDs are those of the TestSpec (`INV-01` here is `INV-1` there), so a test, this 
 | `tool`, `toolVersion` | string | required (`BeginCall`) | Activity identity in the provenance record[15] | `tool` non-empty |
 | `retention` | TimeSpan | 1 hour (ASM-01) | How long a terminal job stays readable[4] | measured from the job's finish time |
 | `clock` | TimeProvider | `TimeProvider.System` | Clock used for job timestamps and eviction | injected for deterministic retention tests |
+| `cancellationToken` | CancellationToken | `default` | Stops a hash or a write in progress; the SDK injects the request's token into `workspace_describe`, `workspace_read_text` and `workspace_write_text`[4] | a signalled token raises `OperationCanceledException`; "Stop processing the cancelled request"[2] |
 
 ### 3.2 Output / Return Value
 
@@ -204,11 +216,12 @@ Every path-taking entry point validates the handle first and throws `WorkspaceEx
 (INV-16) — with `Error = InvalidHandle` and the `PathViolation` of the first failing rule in the order of section 2.2.
 `Validate` returns the same code instead of throwing and never throws (INV-02). Other error kinds: `NotConfigured` (no
 root configured), `NotFound` (missing file or directory, a directory where a file is required, or an unreadable path),
-`AlreadyExists` (write without `overwrite`), `StaleHandle` (`Verify` found a different size or digest), `JobNotFound`
-(unknown or evicted job id). Handles are case-sensitive on POSIX and compared ordinal-ignore-case on Windows for
+`AlreadyExists` (write without `overwrite`), `StaleHandle` (`Verify` found a different size or digest), `TooLarge`
+(`maxBytes` outside 1 ... 1,048,576), `JobNotFound` (unknown or evicted job id), `NotRegularFile` (the handle resolves
+to a FIFO, socket or device node), `Busy` (another process held the provenance lock for longer than 30 seconds). Handles are case-sensitive on POSIX and compared ordinal-ignore-case on Windows for
 containment;[11] reserved device names and the reserved directory are matched case-insensitively on **every** operating
-system, so a workspace and its provenance log keep their meaning when moved between platforms.[11] No message contains
-an absolute path (INV-14).
+system, so a workspace and its provenance log keep their meaning when moved between platforms.[11] No message the
+helper raises contains an absolute path (INV-14).
 
 ## 4. Algorithm
 
@@ -222,15 +235,25 @@ an absolute path (INV-14).
    position with the link target (absolute, or relative to the current directory) and re-queue the remaining segments;
    stop following once a segment does not exist and append the remaining tail lexically. A hop budget bounds link
    chains; exceeding it (a loop) is unresolvable and therefore an escape, matching the POSIX `[ELOOP]` failure.[10]
-4. **Compare.** Accept only when the canonical path equals the canonical root or begins with `root + separator`
-   (INV-01).
+4. **Compare, then apply rule 7 to the canonical form.** Accept only when the canonical path equals the canonical root
+   or begins with `root + separator` (INV-01), and then reject it again when that canonical path is the reserved
+   directory or lies under it. Testing the reserved rule on the handle *text* alone is the validate-before-canonicalize
+   ordering error CWE-180 describes, and it leaves the provenance log reachable through any link whose target is the
+   root.[8] A handle that resolves to something other than a regular file or a directory is refused here as well
+   (`NotRegularFile`), because `open(2)` on a FIFO, socket or some device nodes blocks until the other end is opened and
+   no cancellation reaches a blocking synchronous open.[2][8]
 5. **Act.** Open, describe, write or list through the resolved path. `Write` creates parent directories inside the root
    and then *re-checks* containment of what was created, deleting it and refusing if the check fails — which narrows,
-   but cannot close, the check-then-use window of CWE-367.[8]
+   but cannot close, the check-then-use window of CWE-367.[8] A `Write` that fails for any reason removes the
+   directories *this call* created, so a refused write leaves the file system as it found it; directories that already
+   existed are kept.
 6. **Hash.** Read the file in fixed-size chunks into an incremental SHA-256 and render the digest as lower-case hex
    (INV-04, INV-05).[13]
 7. **Record.** On every tool call, open a scope, note inputs and outputs as described handles and parameters as strings,
-   compute `inputsHash` from the JCS text, and append exactly one canonical JSON line to the log (INV-10 … INV-13).[14][15]
+   compute `inputsHash` from the JCS text, and append exactly one canonical JSON line to the log while holding an
+   operating-system lock on the reserved directory's `provenance.lock` (INV-10 … INV-13).[14][15] A parameter, tool,
+   version or note carrying an unpaired surrogate is refused at the point of entry, because RFC 8785 3.2.2.2 requires a
+   compliant canonicaliser to terminate on one.[14]
 8. **Jobs.** Start work on the thread pool behind a generated id; accept only strictly increasing finite progress;
    signal the job's cancellation token on request; move to exactly one terminal state and evict it after the retention
    period (INV-06 … INV-08).[1][2][3]
@@ -248,6 +271,8 @@ an absolute path (INV-14).
 | Root configuration | `SEQERON_WORKSPACE_ROOT`, reserved directory `.seqeron` | naming decisions of this unit; no external standard. The *mechanism* (configuration, not a model parameter) is the MCP guidance after the deprecation of Roots[7] |
 | Hash read buffer | 81,920 bytes | implementation choice; INV-05 makes the digest independent of it |
 | Link hop budget | 40 | implementation choice bounding the POSIX "more symbolic links were followed than the implementation allows" case[10] |
+| File types accepted | regular file and directory; FIFO / socket / character or block device refused | POSIX `S_IFMT`; CWE-22 accept-known-good applied to the file *type*[8][10] |
+| Provenance lock | `<root>/<reserved>/provenance.lock`, `FileShare.None`, 30 s budget, 2 ms retry | unit decision: eleven server executables share one workspace (DEC-1) |
 | Read cap | default 65,536, maximum 1,048,576 bytes | ASM-02 (design limit, no source) |
 | Job retention | 1 hour by default | ASM-01, from the SDK sample[4] |
 
@@ -280,6 +305,8 @@ an absolute path (INV-14).
   `IJobProgress`, `JobManager` (`Start`, `Get`, `List`, `Cancel`, `WaitAsync`).
 - [`Provenance.cs`](../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/Provenance.cs) — `ProvenanceRecord`,
   `ProvenanceHash` (`CanonicalJson`, `InputsHash`), `ProvenanceLog` (`Append`, `Read`, `RenderBlock`), `ToolCallScope`.
+- [`NativeFileType.cs`](../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/NativeFileType.cs) — `FileKind`,
+  `NativeFileType.Of` (the file type from `statx(2)`, because the base class library does not expose it).
 - [`WorkspaceContext.cs`](../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/WorkspaceContext.cs) — `WorkspaceContext`
   (`Root`, `Jobs`, `Provenance`, `BeginCall`) and `AddSeqeronWorkspace`.
 - [`WorkspaceTools.cs`](../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/WorkspaceTools.cs) — the ten MCP tools
@@ -300,19 +327,34 @@ an absolute path (INV-14).
   "stop following at the first segment that does not exist" (needed so that a handle for a file that is about to be
   *created* can be validated). Link-target lookups that throw I/O, access, argument or not-supported exceptions are
   treated as "not a link".
-- **Link entries are not followed by `List`.** A link is listed as a non-directory of size 0 so that a caller sees the
-  name exists without the helper leaking the target, and a recursive listing cannot be steered out of the root.
-- **Write re-check.** After creation, containment is verified again and the created file is deleted if it fails; a
-  write is therefore never left outside the root by a link that appeared between resolution and creation (CWE-367,
-  narrowed — see 6.2).
+- **A link encountered while listing is not descended; a link passed as the directory handle is resolved.** A link met
+  while walking a directory is listed as a non-directory of size 0, so a caller sees that the name exists without the
+  helper leaking the target and a recursive listing cannot be steered out of the root. A link given to `List` *as* the
+  directory handle is a handle like any other and is resolved by the same canonicalize-then-compare step, so
+  `List("link_in")` lists the entries of `link_in`'s target: containment is decided on the canonical form, and there is
+  no separate, weaker rule for the first segment of a listing.[8] Because the reserved rule is canonical too (step 4),
+  a directory that canonicalizes to the root never lists `.seqeron`, whichever handle addressed it.
+- **Write re-check and clean-up.** After creation, containment is verified again and the created file is deleted if it
+  fails; a write is therefore never left outside the root by a link that appeared between resolution and creation
+  (CWE-367, narrowed — see 6.2). Whatever the reason a write fails, the parent directories *this call* created are
+  removed again, innermost first, stopping at a directory that is no longer empty; directories that already existed are
+  never touched. A target that exists but is not a regular file is refused before anything is opened.
 - **`workspace_read_text` never splits a character.** When the file is longer than the cap, the returned text is the
   longest prefix of the read bytes that ends on a UTF-8 character boundary, and `Truncated` is true; a file whose size
   equals the cap is not truncated.
 - **Hashing** uses `IncrementalHash` with `HashAlgorithmName.SHA256` and a fixed 81,920-byte buffer, and
   `Convert.ToHexStringLower` for the rendering, so `Sha256Hex(span)`, `Sha256Hex(stream)` and `Describe` agree.
-- **Provenance writes are serialized process-wide** by a static lock and opened in `FileMode.Append`, so concurrent
-  appends from several roots or several tools never interleave a partial line. `Read` returns every record in call
-  order and trims to the last N in memory. `RenderBlock` emits the repository's bio-rigor block: the title
+- **Provenance writes are serialized across processes** by an exclusive operating-system lock on
+  `<root>/.seqeron/provenance.lock` — `FileShare.None`, which is an exclusive share mode on Windows and an exclusive
+  `flock(2)` on POSIX — taken for the duration of one `FileMode.Append` write of the whole line. A lock inside the
+  process is not enough: eleven server executables share one workspace (DEC-1), and a process-wide lock let two of them
+  tear a record in half. The in-process lock that remains is per `ProvenanceLog` instance, so two workspaces no longer
+  serialize against each other. `Read` takes **no** lock, returns every record in call order and trims to the last N in
+  memory; a line it cannot use — a torn write left by a killed process, valid JSON that is not a record, or the
+  still-incomplete tail of an append in flight — is skipped and counted in the `skippedLines` output of the
+  `Read(last, out skippedLines)` overload, never thrown on, so one damaged line cannot make `provenance_list` /
+  `provenance_block` fail for good. A negative `last` is refused (`ArgumentOutOfRangeException`), matching the
+  `"minimum": 0` of the published schema. `RenderBlock` emits the repository's bio-rigor block: the title
   `Provenance`, one numbered `tool(param=value, …) → status = …, outputs = […]` line per call with parameters sorted by
   name, an `Envelope:` line carrying the distinct limitation notes (or `none guarded`) and a `Caveat:` line.[16]
 - **`ToolCallScope` is idempotent.** The first of `Complete`, `Fail` or `Dispose` writes the record; later calls return
@@ -363,17 +405,20 @@ an absolute path (INV-14).
 - Inode-level identity (hard-link detection). **Users should rely on:** operator discipline about what is placed in the
   workspace — see 6.2 and CWE-59, which judges links, not inodes.[8]
 - A maximum request timeout, which the cancellation page says implementations "SHOULD always enforce ... regardless of
-  progress notifications".[2] **Users should rely on:** the host's own request timeout and `job_cancel`; the helper
-  never imposes one on a tool body.
-- `WorkspaceError.TooLarge` is defined for future size limits but is never raised by the current code.
-  **Users should rely on:** the `maxBytes` range check of `workspace_read_text`, which reports an out-of-range cap as
-  an `ArgumentOutOfRangeException` (also an `ArgumentException`, so the servers' error filter passes its message on).
+  progress notifications".[2] **Users should rely on:** the host's own request timeout, `job_cancel`, and the
+  `CancellationToken` that `Describe`, `Verify`, `Write` and `Sha256Hex(Stream)` now accept and that the SDK injects
+  into `workspace_describe`, `workspace_read_text` and `workspace_write_text`;[4] the helper still imposes no deadline
+  of its own on a tool body. The one place where no token could help — a blocking `open(2)` on a non-regular file — is
+  closed by refusing that file instead (step 4).
+- Inode-level identity beyond the file *type*: a hard link is still indistinguishable from an ordinary file
+  (limitation L1), and on platforms other than Linux the type itself is not read at all (limitation L4).
+  **Users should rely on:** operator discipline about what is placed in the workspace.
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | `workspace_info.maxReadBytes` reports the *maximum* accepted cap (1,048,576), not the default (65,536) | Deviation | a client reading the field as "what I get if I pass nothing" over-estimates by 16× | open | the default is documented in the tool's own parameter description and in ASM-02 |
+| 1 | `workspace_info` reports `maxReadBytes` (1,048,576) **and** `defaultReadBytes` (65,536) | — | none | resolved | was a deviation: the maximum alone let a client reading the field as "what I get if I pass nothing" over-estimate by 16× |
 | 2 | Canonicalization uses `LinkTarget` per segment with a 40-hop budget instead of `ResolveLinkTarget(returnFinalTarget: true)` | Assumption | behaviour on Windows junctions and other reparse points is untested | open | see limitation L4 in 6.2; the Evidence artifact names `ResolveLinkTarget`, the code does the walk itself (5.2) |
 | 3 | `.seqeron` and `SEQERON_WORKSPACE_ROOT` are names chosen by this unit | Assumption | a workspace is not interchangeable with another tool's convention | accepted | no external standard exists; the *mechanism* is specification-driven[7] |
 | 4 | Job retention default (ASM-01) and read-cap default (ASM-02) | Assumption | see 2.3 | accepted | configurable; no test asserts either value |
@@ -395,6 +440,21 @@ an absolute path (INV-14).
 | `name:stream` | `IllegalCharacter` | alternate data streams[11] |
 | `%2e%2e/x.txt`, `..%2fetc/passwd`, `%252e%252e/x.txt` | accepted as **literal** names inside the root | no decoding, so no double decoding (CWE-174/180)[8][9] |
 | `.seqeron/x`, `.SEQERON/x` | `ReservedPath` on every OS | the provenance log is not writable through a tool (INV-15) |
+| `a/up_to_root/.seqeron/provenance.jsonl`, `selfroot/.seqeron/x` where the link resolves to the root | `ReservedPath` | rule 7 is decided on the canonical form, so no link exposes the log (INV-15, CWE-180)[8] |
+| `List` of a directory that canonicalizes to the root through a link | entries without `.seqeron` | the same canonical rule applies to listing |
+| `List("link_in")` (a link as the directory handle) | the entries of the link's target | a handle is a handle; containment is decided on the canonical form[8] |
+| `...`, `....`, `a/...` | `TrailingDotOrSpace` on every OS | "Do not end a file or directory name with a space or a period" and "all trailing periods and spaces ... are removed"; the "three or more periods" line of the same page is about *normalization*, not permission[11] |
+| `...x`, `.hidden` | accepted | "it is acceptable to specify a period as the first character of a name"[11] |
+| a handle with an unpaired surrogate (`x\uD800.txt`) | `IllegalCharacter` | RFC 8785 3.2.2.2: a lone surrogate MUST make a canonicaliser terminate, so it can never be part of a recorded handle[14] |
+| a parameter name or value, tool or version with an unpaired surrogate | `ArgumentException` at the point of entry | the same MUST; rejecting it early keeps INV-10 true[14] |
+| a 300-byte component / a 5,000-byte path | lexically accepted; the component fails at create time with `NotFound` | POSIX leaves `{NAME_MAX}` and `{PATH_MAX}` implementation-defined, so no length rule is part of a portable grammar[10] |
+| NFC and NFD spellings of one name; two handles differing only in case | two distinct files on a case-sensitive, non-normalizing file system | handles are never normalized (INV-03); "Do not assume case sensitivity" makes this a portability caveat, not a bug[11] |
+| a FIFO, socket or device node inside the root | `NotRegularFile`, promptly | `open(2)` would block until the other end is opened and no cancellation reaches it[2][8] |
+| a work function that returns null outputs | `Completed` with an empty `Outputs` | `JobSnapshot.Outputs` is non-nullable and is serialized into a tool payload |
+| a `Write` that fails after creating parents | the created directories are removed again | a refused write promises "nothing created on disk" (TestSpec M14) |
+| a provenance line that is torn, or is JSON but not a record | skipped and counted by `Read`, never thrown | a `JsonException` is neither an `ArgumentException` nor a `FormatException`, so throwing would hide the cause behind the SDK's generic text[16] |
+| `provenance_list(last: -1)` | `ArgumentOutOfRangeException` | the published schema declares `"minimum": 0` |
+| `workspace_read_text(maxBytes: 0 or 1,048,577)` | `WorkspaceException(TooLarge)` | a size-limit violation is what that error kind means (TestSpec M35) |
 | link inside the root pointing outside (file, directory, dangling, chain) | `EscapesRoot` | CWE-59 link following[8] |
 | link loop (`loop1 → loop2 → loop1`) | `EscapesRoot` (unresolvable) | POSIX `[ELOOP]` is an error, not a path[10] |
 | link to `..` that lands back on the root (`a/up_to_root/a/b.txt`) | accepted | the canonical path is inside the root; containment is decided on the canonical form[8] |
@@ -409,6 +469,7 @@ an absolute path (INV-14).
 | progress report after a terminal state, or NaN / ∞ / negative | ignored | notifications MUST stop after completion; a progress value is a number[1] |
 | scope disposed without `Complete` | one `failed` record | a result without provenance is not reportable (INV-10)[16] |
 | parameter value containing `\n` or `\r` | one log line, control characters escaped | JCS escaping[14] |
+| parameter value containing U+2028, U+2029 or U+0085 | one LF-delimited log line, the characters kept **literal** | RFC 8785 3.2.2.2 emits everything outside U+0000-U+001F "as is", so the framing is LF alone and a reader must not split on "any Unicode line break"[14] |
 
 ### 6.2 Limitations
 
@@ -422,10 +483,18 @@ an absolute path (INV-14).
 - **L3 — not a sandbox.** A tool body that opens a path itself bypasses the helper entirely; "any isolation or security
   fencing around a local server is the responsibility of the host application and of whoever operates the machine".[6]
   Every path a tool touches must come from `WorkspaceRoot`.
-- **L4 — Windows junctions untested.** Reparse points and junctions are followed only as far as `LinkTarget` exposes
-  them, and no Windows path was exercised: the unit was validated on Linux only. The lexical Windows forms (drive, UNC,
-  device, reserved names, trailing space/period) *are* rejected and tested on every platform; junction behaviour and
-  case-insensitive containment comparison remain a hand-off item.
+- **L4 — Windows and macOS untested.** Reparse points and junctions are followed only as far as `LinkTarget` exposes
+  them, and no Windows path was exercised: the unit was validated on Linux only. The same hand-off covers the file-type
+  check: it is implemented with `statx(2)`, so on Windows and macOS `NativeFileType.Of` answers `Unknown` and a
+  non-regular file placed in a workspace is not refused there. The lexical Windows forms (drive, UNC, device, reserved
+  names, trailing space/period) *are* rejected and tested on every platform; junction behaviour, the non-Linux file
+  type and case-insensitive containment comparison remain a hand-off item.
+- **L5 — foreign exception messages (scope of INV-14).** `ToolCallScope.Fail(ex)` stores the `Message` of a foreign
+  exception verbatim and `JobManager` stores the message of whatever the work threw, because that is the diagnostic
+  value of a failed record and the intended use by the domain tools. A tool body that puts an absolute path in its own
+  exception message therefore puts it in the provenance log and in `job_status`. Everything the helper itself raises
+  names handles only. The single alteration the helper makes is to substitute an unpaired surrogate in such a message,
+  without which RFC 8785 could not canonicalize the record at all.[14]
 - **Scope.** There is no size limit on `Write` or `Describe`, no quota, no expiry of files, no cross-process job
   registry (jobs live in the server process and are lost when it exits) and no authentication: the workspace is a
   containment and bookkeeping boundary, not an access-control system.
@@ -486,7 +555,7 @@ the same text and hash; changing the input's digest, the parameter value, the to
   `WorkspaceRoot_PathContainment_Tests.cs` (INV-01 … INV-03, INV-15), `WorkspaceRoot_Hashing_Tests.cs`
   (INV-04, INV-05), `JobManager_Tests.cs` (INV-06 … INV-08), `ProvenanceHash_Tests.cs` (INV-11),
   `ToolCallScope_Provenance_Tests.cs` (INV-10, INV-12, INV-13), `Workspace_Architecture_Tests.cs`
-  (INV-09, INV-14, INV-16), `WorkspaceTools_Tests.cs` (tool surface, read cap).
+  (INV-09, INV-14, INV-16), `WorkspaceTools_Tests.cs` (tool surface, read cap). 234 tests, 0 failed, 0 skipped.
 - Evidence: [MCP-WORKSPACE-001-Evidence.md](../../../docs/Evidence/MCP-WORKSPACE-001-Evidence.md)
 - Test specification: [MCP-WORKSPACE-001.md](../../../tests/TestSpecs/MCP-WORKSPACE-001.md)
 - Tool documentation: [`docs/mcp/tools/workspace/`](../../../docs/mcp/tools/workspace)
@@ -497,6 +566,7 @@ the same text and hash; changing the input's digest, the parameter value, the to
 | Date | Version | Changes |
 |------|---------|---------|
 | 2026-12-23 | 1.0.0 | Initial document (MCP-WORKSPACE-001, B34 U6). |
+| 2026-12-23 | 1.0.1 | Fix phase of the independent Stage A/B review (B34 U8, `docs/Validation/review-2026-09/B34.md`): rule 7 and the listing of the reserved directory moved to the canonical form (D1/A1); cross-process append lock and tolerant `Read` (D2/D12); lone surrogates refused (D3); non-regular files refused and a `CancellationToken` accepted (D4); null job outputs, left-over directories after a failed write, negative `last`, `defaultReadBytes`, `WorkspaceError.TooLarge` (D5, D6, D9, D10, D11); LF framing of the log stated explicitly (D7); the `List`-through-a-link wording corrected (D8); INV-09 and INV-14 restated to what is checkable, with L5 added (A4, A5); edge-case table extended (A3 and the untested edges). |
 
 ## 8. References
 
