@@ -987,16 +987,18 @@ public static partial class VariantAnnotator
     // CalculateConservation / PredictConservedElements: VariantAnnotator.Conservation.cs.
 
     /// <summary>
-    /// Threshold segmentation of per-position scores: joins positions with PhastCons ≥
-    /// <paramref name="threshold"/> that are at most <paramref name="maxGap"/> positions apart and keeps spans
-    /// of at least <paramref name="minLength"/>; the score is the mean PhastCons of the joined positions.
+    /// Threshold segmentation of per-position scores: keeps the positions with PhastCons ≥
+    /// <paramref name="threshold"/>, joins those at most <paramref name="maxGap"/> positions apart and keeps spans
+    /// of at least <paramref name="minLength"/>; the score is the mean PhastCons of the joined positions. This is
+    /// a value filter followed by <c>bedtools merge -d (maxGap − 1) -c … -o mean</c>; the defaults join adjacent
+    /// positions only and drop nothing. No published cut-off exists for PhastCons, so the caller chooses it.
     /// (phastCons' own element prediction is <see cref="PredictConservedElements"/>.)
     /// </summary>
     public static IEnumerable<(string Chromosome, int Start, int End, double Score)> FindConservedElements(
         IEnumerable<ConservationScore> scores,
-        double threshold = 0.8,
-        int minLength = 20,
-        int maxGap = 10)
+        double threshold,
+        int minLength = 1,
+        int maxGap = 1)
     {
         ArgumentNullException.ThrowIfNull(scores);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxGap, 1);

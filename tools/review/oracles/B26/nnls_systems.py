@@ -51,10 +51,7 @@ def make(rng, kind):
     raise ValueError(kind)
 
 
-if __name__ == "__main__":
-    out = sys.argv[1]
-    count = int(sys.argv[2]) if len(sys.argv) > 2 else 240
-    seed = int(sys.argv[3]) if len(sys.argv) > 3 else 20260923
+def write_systems(out, count=240, seed=20260923):
     rng = np.random.default_rng(seed)
     kinds = ["full", "noisy", "signed", "rankdef", "wide", "illcond", "negb"]
     with open(out, "w") as o:
@@ -68,3 +65,10 @@ if __name__ == "__main__":
             o.write(" ".join(repr(float(v)) for v in b) + "\n")
             o.write(" ".join(repr(float(v)) for v in x) + "\n")
             o.write("RNORM %r\n" % float(rnorm))
+
+
+if __name__ == "__main__":
+    out = sys.argv[1]
+    count = int(sys.argv[2]) if len(sys.argv) > 2 else 240
+    seed = int(sys.argv[3]) if len(sys.argv) > 3 else 20260923
+    write_systems(out, count, seed)
