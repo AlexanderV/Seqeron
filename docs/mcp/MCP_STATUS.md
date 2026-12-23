@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 670 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 676 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 670 | 670 |
-| Schema+Binding tests | 670 | 670 |
-| Docs (.md + .mcp.json) | 670 | 670 |
+| Gold-standard binding | 676 | 676 |
+| Schema+Binding tests | 676 | 676 |
+| Docs (.md + .mcp.json) | 676 | 676 |
 
 ## Per-server summary
 
@@ -22,7 +22,7 @@
 | Parsers | Seqeron.Mcp.Parsers | 47 | 47/47 | 47/47 | 47/47 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 79 | 79/79 | 79/79 | 79/79 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 144 | 144/144 | 144/144 | 144/144 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 132 | 132/132 | 132/132 | 132/132 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 138 | 138/138 | 138/138 | 138/138 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 69 | 69/69 | 69/69 | 69/69 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 59 | 59/59 | 59/59 | 59/59 | ✅ done |
@@ -378,7 +378,7 @@
 | 142 | `validate_dot_bracket` | ☑ | ☑ | ☑ |
 | 143 | `windowed_complexity` | ☑ | ☑ | ☑ |
 | 144 | `windowed_gc_skew` | ☑ | ☑ | ☑ |
-### Annotation (Seqeron.Mcp.Annotation) — 132 tools
+### Annotation (Seqeron.Mcp.Annotation) — 138 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -513,7 +513,13 @@
 | 129 | `variant_statistics` | ☑ | ☑ | ☑ |
 | 130 | `variants_to_vcf` | ☑ | ☑ | ☑ |
 | 131 | `annotate_repeats_with_library` | ☑ | ☑ | ☑ |
-| 132 | `find_split_read_breakpoints` | ☑ | ☑ | ☑ |
+| 132 | `learn_chromatin_model` | ☑ | ☑ | ☑ |
+| 133 | `reorder_chromatin_model` | ☑ | ☑ | ☑ |
+| 134 | `compare_chromatin_models` | ☑ | ☑ | ☑ |
+| 135 | `chromatin_overlap_enrichment` | ☑ | ☑ | ☑ |
+| 136 | `chromatin_neighborhood_enrichment` | ☑ | ☑ | ☑ |
+| 137 | `chromatin_browser_bed` | ☑ | ☑ | ☑ |
+| 138 | `find_split_read_breakpoints` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 69 tools
 

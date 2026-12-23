@@ -36,6 +36,9 @@
     <!-- EPIGEN-CHROM-001: ChromHMM.jar v1.28 (unmodified) MakeSegmentation (Viterbi/posterior, Roadmap 15/18-state models) and BinarizeSignal oracles. -->
     <EmbeddedResource Include="TestData\Epigenetics\chromhmm_decode_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\chromhmm_binarize_oracle.tsv" />
+    <!-- EPIGEN-CHROM-001 (B15 A9/A10): inputs and unmodified ChromHMM.jar v1.28 outputs of LearnModel, MakeSegmentation,
+         OverlapEnrichment, NeighborhoodEnrichment, CompareModels, Reorder and MakeBrowserFiles. -->
+    <EmbeddedResource Include="TestData\Epigenetics\ChromHmmLearn\*" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgpeakcall_oracle.tsv" />
     <EmbeddedResource Include="TestData\Azimuth\full_oracle.csv" />
     <!-- ANNOT-CODING-001 (B11 F66): 3000 CPAT training feature rows (GENCODE v50, one gene per row) on which |eta| exceeds 30 in the IRLS

@@ -305,6 +305,17 @@ unmodified, run by `tools/review/oracles/B25/mrd_invar2_pileup_oracle.R` on 32 r
 The minor-allele count is summed over samples (position 300: allele A has one read in each of two samples), and an allele whose record already
 failed a filter does not count (position 303).
 
+### Dataset: INVAR2 fragment-size sampling (review B25, 2026-12-23)
+
+**Source:** `equaliseSizeCounts` / `sampleFragments` / `resample` (`R/2_size_annotation/sizeAnnotation.R`) and the read-pair reduction of `doMain`
+(INVAR2 6b9ecf36), unmodified, run by `tools/review/oracles/B25/mrd_invar2_size_sampling_oracle.R`.
+
+| Case | R result | Theory |
+|---|---|---|
+| 4 loci, numbers matching or 0 | 13 reads → 7 molecules (145, 190, 160, 180, 150, 165, 200 bp) | no random choice |
+| 3 of 10 lengths, 20 000 seeds | no repeats; share per length 0.2944–0.3080; a given pair 0.0633 | 0.3; 1/15 |
+| 12 from 4 lengths, 20 000 seeds | count per length 2.985–3.021, variance 2.2569 | 3; 2.25 |
+
 ---
 
 ## Assumptions

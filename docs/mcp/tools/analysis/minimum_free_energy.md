@@ -21,7 +21,7 @@ in kcal/mol; a sequence that cannot form any structure returns 0. Loops shorter 
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L992](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L992)
+- Source: [RnaSecondaryStructure.cs#L1087](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1087)
 
 ## Input Schema
 

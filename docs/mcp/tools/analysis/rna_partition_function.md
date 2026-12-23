@@ -25,7 +25,7 @@ hold are computed in extended-exponent arithmetic (slower), so no range error or
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.PartitionFunction.cs#L149](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L149)
+- Source: [RnaSecondaryStructure.PartitionFunction.cs#L161](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L161)
 - Algorithm: [RNA_Partition_Function.md](../../../algorithms/RnaStructure/RNA_Partition_Function.md)
 
 ## Input Schema
