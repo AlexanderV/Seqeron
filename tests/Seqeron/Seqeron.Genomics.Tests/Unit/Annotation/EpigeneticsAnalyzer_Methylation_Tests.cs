@@ -5,6 +5,8 @@
 //         Krueger & Andrews (2011) Bioinformatics 27(11):1571–1572 (Bismark contexts);
 //         Lister et al. (2009) Nature 462:315–322; Schultz et al. (2012) Trends Genet. 28:583–585.
 
+using System.Globalization;
+
 namespace Seqeron.Genomics.Tests.Unit.Annotation;
 
 using MethylationType = EpigeneticsAnalyzer.MethylationType;
@@ -334,6 +336,292 @@ public class EpigeneticsAnalyzer_Methylation_Tests
             Assert.That(profile.TotalCpGSites, Is.EqualTo(0), "0 CpG sites");
             Assert.That(profile.MethylatedCpGSites, Is.EqualTo(0), "0 methylated CpG sites");
             Assert.That(profile.MethylationByPosition, Is.Empty, "No positions");
+        });
+    }
+
+    #endregion
+    #region Bismark oracle and both strands (EPIGEN-METHYL-001 F12)
+
+    // Corpus produced by running the unmodified Bismark v0.24.2 `methylation_call` (perl) on 400 random
+    // A/C/G/T/N sequences: letters Z = CpG, X = CHG, H = CHH, U = unknown context (N), . = not a cytosine.
+    private static List<(string Genomic, string Top, string Bottom)> LoadBismarkCorpus()
+    {
+        using var stream = typeof(EpigeneticsAnalyzer_Methylation_Tests).Assembly
+            .GetManifestResourceStream("Seqeron.Genomics.Tests.TestData.Epigenetics.bismark_context_oracle.tsv")!;
+        using var reader = new StreamReader(stream);
+        var rows = new List<(string, string, string)>();
+        for (string? line = reader.ReadLine(); line != null; line = reader.ReadLine())
+        {
+            if (line.StartsWith('#')) continue;
+            var f = line.Split('\t');
+            rows.Add((f[0], f[1], f[2]));
+        }
+        return rows;
+    }
+
+    private static MethylationType? FromBismarkLetter(char c) => c switch
+    {
+        'Z' => MethylationType.CpG,
+        'X' => MethylationType.CHG,
+        'H' => MethylationType.CHH,
+        _ => null, // '.', 'U' (unknown context)
+    };
+
+    // Top strand: GetMethylationContext / FindMethylationSites = Bismark CT-branch classification.
+    [Test]
+    public void GetMethylationContext_TopStrand_EqualsBismarkOnOracleCorpus()
+    {
+        var corpus = LoadBismarkCorpus();
+        int positions = 0, classified = 0;
+        var mismatches = new List<string>();
+        foreach (var (g, top, _) in corpus)
+        {
+            Assert.That(top.Length, Is.EqualTo(g.Length - 2));
+            var found = EpigeneticsAnalyzer.FindMethylationSites(g)
+                .Where(x => x.Position < g.Length - 2)
+                .ToDictionary(x => x.Position, x => x.Type);
+            for (int i = 0; i < top.Length; i++)
+            {
+                positions++;
+                var expected = FromBismarkLetter(top[i]);
+                if (expected != null) classified++;
+                if (EpigeneticsAnalyzer.GetMethylationContext(g, i) != expected
+                    || (found.TryGetValue(i, out var t) ? t : (MethylationType?)null) != expected)
+                    mismatches.Add($"{g} @{i}: Bismark {top[i]}");
+            }
+        }
+
+        Assert.That(corpus, Has.Count.EqualTo(400));
+        Assert.That(classified, Is.GreaterThan(2000), "the corpus must exercise all three contexts");
+        Assert.That(mismatches, Is.Empty);
+    }
+
+    // Bottom strand: reverse-strand classification = Bismark GA-branch (OB read) classification.
+    [Test]
+    public void GetMethylationContext_ReverseStrand_EqualsBismarkOnOracleCorpus()
+    {
+        var corpus = LoadBismarkCorpus();
+        int classified = 0;
+        var mismatches = new List<string>();
+        foreach (var (g, _, bottom) in corpus)
+        {
+            Assert.That(bottom.Length, Is.EqualTo(g.Length - 2));
+            // Bismark GA call k describes forward position k + 2 (two upstream flank bases).
+            var found = EpigeneticsAnalyzer.FindMethylationSites(g, includeReverseStrand: true)
+                .Where(x => x.ReverseStrand && x.Position >= 2)
+                .ToDictionary(x => x.Position, x => x.Type);
+            for (int k = 0; k < bottom.Length; k++)
+            {
+                int pos = k + 2;
+                var expected = FromBismarkLetter(bottom[k]);
+                if (expected != null) classified++;
+                if (EpigeneticsAnalyzer.GetMethylationContext(g, pos, reverseStrand: true) != expected
+                    || (found.TryGetValue(pos, out var t) ? t : (MethylationType?)null) != expected)
+                    mismatches.Add($"{g} @{pos}: Bismark {bottom[k]}");
+            }
+        }
+
+        Assert.That(classified, Is.GreaterThan(2000));
+        Assert.That(mismatches, Is.Empty);
+    }
+
+    // Classifying the G at i on the reverse strand = classifying the cytosine at L-1-i in the reverse complement,
+    // for every position (including the edges the Bismark flank convention does not cover).
+    [Test]
+    public void GetMethylationContext_ReverseStrand_EqualsForwardOfReverseComplement()
+    {
+        foreach (var (g, _, _) in LoadBismarkCorpus())
+        {
+            string rc = SequenceExtensions.ReverseComplementAcgt(g, nonAcgt: 'N');
+            for (int i = 0; i < g.Length; i++)
+            {
+                Assert.That(EpigeneticsAnalyzer.GetMethylationContext(g, i, reverseStrand: true),
+                    Is.EqualTo(EpigeneticsAnalyzer.GetMethylationContext(rc, g.Length - 1 - i)),
+                    $"{g} @{i}");
+            }
+        }
+    }
+
+    // Worked example: both strands of CGACAGCAA (C0 G1 A2 C3 A4 G5 C6 A7 A8).
+    [Test]
+    public void FindMethylationSites_BothStrands_ReturnsExactSites()
+    {
+        var sites = EpigeneticsAnalyzer.FindMethylationSites("CGACAGCAA", includeReverseStrand: true).ToList();
+
+        Assert.That(sites.Select(x => (x.Position, x.Type, x.Context, x.ReverseStrand)), Is.EqualTo(new[]
+        {
+            (0, MethylationType.CpG, "CGA", false),
+            (1, MethylationType.CpG, "CG", true),   // G1: C on the bottom strand, next = comp(C0) = G
+            (3, MethylationType.CHG, "CAG", false),
+            (5, MethylationType.CHG, "CTG", true),  // G5: comp(G5) C, comp(A4) T, comp(C3) G
+            (6, MethylationType.CHH, "CAA", false),
+        }));
+    }
+
+    // The default (top strand only) behaviour and the existing record shape are unchanged.
+    [Test]
+    public void FindMethylationSites_DefaultIsTopStrandOnly()
+    {
+        var sites = EpigeneticsAnalyzer.FindMethylationSites("CGACAGCAA").ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sites, Has.Count.EqualTo(3));
+            Assert.That(sites.Any(x => x.ReverseStrand), Is.False);
+            Assert.That(EpigeneticsAnalyzer.FindMethylationSites("cgacagcaa", true).Select(x => (x.Position, x.Context)),
+                Is.EqualTo(EpigeneticsAnalyzer.FindMethylationSites("CGACAGCAA", true).Select(x => (x.Position, x.Context))),
+                "case-insensitive on the reverse strand too");
+            Assert.That(EpigeneticsAnalyzer.GetMethylationContext("CAGG", 0, reverseStrand: true), Is.Null,
+                "a C is not a reverse-strand cytosine (its complement is G)");
+            Assert.That(EpigeneticsAnalyzer.GetMethylationContext("NG", 1, reverseStrand: true), Is.Null,
+                "N upstream of the G: unknown context (Bismark U)");
+            Assert.That(EpigeneticsAnalyzer.GetMethylationContext("CG", 1, reverseStrand: true), Is.EqualTo(MethylationType.CpG),
+                "terminal reverse-strand CpG needs only two bases");
+            Assert.That(EpigeneticsAnalyzer.GetMethylationContext("AG", 1, reverseStrand: true), Is.Null,
+                "reverse-strand CHG/CHH needs a third (second upstream) base");
+        });
+    }
+
+    #endregion
+
+    #region Binomial-gated weighted methylation level (EPIGEN-METHYL-001 F13)
+
+    // Schultz et al. 2012 Figure 1 / text: a site with 90 methylated of 100 reads and one with 1 of 2 reads.
+    [Test]
+    public void GenerateMethylationProfile_SchultzTextExample_WeightedVersusMean()
+    {
+        var sites = new[]
+        {
+            new MethylationSite(0, MethylationType.CpG, "CG", 0.9, 100),
+            new MethylationSite(1, MethylationType.CpG, "CG", 0.5, 2),
+        };
+
+        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(sites);
+
+        Assert.That(profile.CpGMethylation, Is.EqualTo(91.0 / 102.0).Within(1e-12),
+            "weighted = (90 + 1) / (100 + 2); the mean of the two fractions would be 0.7");
+    }
+
+    // Box 1: sites that fail the binomial test stay in the denominator but contribute no methylated reads.
+    // Values from scipy.stats.binom.sf: P(X>=1 | n=100, p=0.01) = 0.6339676587267705 (not significant),
+    // P(X>=50 | n=100, p=0.01) = 6.2e-72 (significant).
+    [Test]
+    public void GenerateMethylationProfile_BinomialGate_FailingSiteContributesNoMethylatedReads()
+    {
+        var sites = new[]
+        {
+            new MethylationSite(0, MethylationType.CpG, "CG", 0.01, 100),  // 1/100: background level
+            new MethylationSite(1, MethylationType.CpG, "CG", 0.50, 100),  // 50/100
+        };
+
+        var gated = EpigeneticsAnalyzer.GenerateMethylationProfile(sites, nonConversionRate: 0.01);
+        var plain = EpigeneticsAnalyzer.GenerateMethylationProfile(sites);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(gated.CpGMethylation, Is.EqualTo(50.0 / 200.0).Within(1e-12), "only the 50 methylated reads count");
+            Assert.That(gated.GlobalMethylation, Is.EqualTo(50.0 / 200.0).Within(1e-12));
+            Assert.That(gated.TotalCpGSites, Is.EqualTo(2));
+            Assert.That(gated.MethylatedCpGSites, Is.EqualTo(1), "one CpG passes the test");
+            Assert.That(gated.MethylationByPosition, Is.EqualTo(new[] { (0, 0.01), (1, 0.50) }), "raw per-site levels");
+            Assert.That(plain.CpGMethylation, Is.EqualTo(51.0 / 200.0).Within(1e-12), "ungated profile keeps the background read");
+        });
+    }
+
+    // Context classes are corrected separately (methylpy mc_class); no coverage / no methylated read → untested.
+    [Test]
+    public void GenerateMethylationProfile_BinomialGate_UntestableSitesAndEmptyInput()
+    {
+        var sites = new[]
+        {
+            new MethylationSite(0, MethylationType.CpG, "CG", 0.0, 30),    // no methylated read: unmethylated
+            new MethylationSite(1, MethylationType.CHH, "CAA", 1.0, 0),    // no coverage: cannot be tested
+        };
+
+        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(sites, 0.005);
+        var empty = EpigeneticsAnalyzer.GenerateMethylationProfile(Array.Empty<MethylationSite>(), 0.005);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(profile.CpGMethylation, Is.EqualTo(0.0));
+            Assert.That(profile.CHHMethylation, Is.EqualTo(0.0), "zero coverage → level 0, no unweighted fallback");
+            Assert.That(profile.MethylatedCpGSites, Is.EqualTo(0));
+            Assert.That(empty.GlobalMethylation, Is.EqualTo(0.0));
+            Assert.That(empty.MethylationByPosition, Is.Empty);
+        });
+    }
+
+    // 250 random profiles against scipy.stats.binom.sf + scipy.stats.false_discovery_control(method="bh") per context.
+    [Test]
+    public void GenerateMethylationProfile_BinomialGate_EqualsScipyOracleCorpus()
+    {
+        using var stream = typeof(EpigeneticsAnalyzer_Methylation_Tests).Assembly
+            .GetManifestResourceStream("Seqeron.Genomics.Tests.TestData.Epigenetics.methylation_profile_binomial_oracle.tsv")!;
+        using var reader = new StreamReader(stream);
+        int cases = 0, withCalls = 0;
+        var mismatches = new List<string>();
+        for (string? line = reader.ReadLine(); line != null; line = reader.ReadLine())
+        {
+            if (line.StartsWith('#')) continue;
+            var f = line.Split('\t');
+            double nc = double.Parse(f[0], CultureInfo.InvariantCulture), fdr = double.Parse(f[1], CultureInfo.InvariantCulture);
+            var sites = f[2].Split(';').Select(x =>
+            {
+                var a = x.Split(':');
+                int m = int.Parse(a[2], CultureInfo.InvariantCulture), n = int.Parse(a[3], CultureInfo.InvariantCulture);
+                return new MethylationSite(int.Parse(a[1], CultureInfo.InvariantCulture), Enum.Parse<MethylationType>(a[0]),
+                    a[0], n == 0 ? 0.0 : (double)m / n, n);
+            }).ToList();
+
+            var r = EpigeneticsAnalyzer.GenerateMethylationProfile(sites, nc, fdr);
+            double[] exp = f.Skip(3).Take(4).Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+            int totalCpG = int.Parse(f[7], CultureInfo.InvariantCulture), methCpG = int.Parse(f[8], CultureInfo.InvariantCulture);
+            cases++;
+            if (exp[0] > 0) withCalls++;
+            bool ok = Math.Abs(r.GlobalMethylation - exp[0]) < 1e-12 && Math.Abs(r.CpGMethylation - exp[1]) < 1e-12
+                && Math.Abs(r.CHGMethylation - exp[2]) < 1e-12 && Math.Abs(r.CHHMethylation - exp[3]) < 1e-12
+                && r.TotalCpGSites == totalCpG && r.MethylatedCpGSites == methCpG;
+            if (!ok) mismatches.Add(line);
+        }
+
+        Assert.That(cases, Is.EqualTo(250));
+        Assert.That(withCalls, Is.GreaterThan(200), "most cases must contain significant sites");
+        Assert.That(mismatches, Is.Empty);
+    }
+
+    #endregion
+
+    #region Argument validation (EPIGEN-METHYL-001 F14)
+
+    [Test]
+    public void GenerateMethylationProfile_InvalidSites_Throw()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => EpigeneticsAnalyzer.GenerateMethylationProfile(null!));
+            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.GenerateMethylationProfile(
+                new[] { new MethylationSite(0, MethylationType.CpG, "CG", 1.5, 10) }), "level > 1");
+            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.GenerateMethylationProfile(
+                new[] { new MethylationSite(0, MethylationType.CpG, "CG", -0.1, 10) }), "level < 0");
+            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.GenerateMethylationProfile(
+                new[] { new MethylationSite(0, MethylationType.CpG, "CG", double.NaN, 10) }), "NaN level");
+            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.GenerateMethylationProfile(
+                new[] { new MethylationSite(0, MethylationType.CpG, "CG", 0.5, -1) }), "negative coverage");
+        });
+    }
+
+    [Test]
+    public void GenerateMethylationProfile_BinomialOverload_InvalidParameters_Throw()
+    {
+        var ok = new[] { new MethylationSite(0, MethylationType.CpG, "CG", 0.5, 10) };
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.GenerateMethylationProfile(ok, -0.1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.GenerateMethylationProfile(ok, 1.1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.GenerateMethylationProfile(ok, double.NaN));
+            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.GenerateMethylationProfile(ok, 0.01, 0.0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.GenerateMethylationProfile(ok, 0.01, 1.5));
+            Assert.Throws<ArgumentNullException>(() => EpigeneticsAnalyzer.GenerateMethylationProfile(null!, 0.01));
         });
     }
 

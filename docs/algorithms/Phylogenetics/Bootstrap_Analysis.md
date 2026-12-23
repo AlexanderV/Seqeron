@@ -6,11 +6,11 @@
 | Test Unit ID | PHYLO-BOOT-001 |
 | Related Projects | Seqeron.Genomics.Phylogenetics |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-13 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Phylogenetic bootstrap analysis estimates how strongly the data support each grouping (clade) in an inferred tree. It is a probabilistic resampling procedure: the alignment columns are resampled with replacement many times, a tree is rebuilt on each pseudo-alignment, and the support of a clade is the proportion of replicate trees that recover it [1][2]. It is the standard way to attach confidence values to a phylogeny and should be used whenever a tree's branches need a quantitative support measure. The result is not exact but converges with the number of replicates; for fixed inputs and a fixed RNG seed it is reproducible.
+Phylogenetic bootstrap analysis estimates how strongly the data support each grouping (clade) in an inferred tree. It is a probabilistic resampling procedure: the alignment columns are resampled with replacement many times, a tree is rebuilt on each pseudo-alignment, and the support of a branch is the proportion of replicate trees that recover it [1][2]. It is the standard way to attach confidence values to a phylogeny and should be used whenever a tree's branches need a quantitative support measure. The result is not exact but converges with the number of replicates; for fixed inputs and a fixed RNG seed it is reproducible.
 
 ## 2. Scientific / Formal Basis
 
@@ -28,7 +28,7 @@ Given an alignment of length L over n taxa and a tree-building function T:
 
    support(c) = ( #{ r : c ∈ C(Tᵣ) } ) / B
 
-   i.e. the fraction of replicate trees that contain a clade with the identical leaf-name set [2][3]. Lemoine et al.: "measure the support of every branch in the reference tree as the proportion of pseudo-trees containing that branch" [2]. Biopython's `get_support` computes `(count) * 100 / size` over `find_clades(terminal=False)` comparing clades by their terminal bitstring [3].
+   i.e. the fraction of replicate trees that contain the branch [2]. A branch of a **rooted** tree (UPGMA) is a clade; a branch of an **unrooted** tree (Neighbor-Joining) is a bipartition (split) of the taxa, wherever the replicate tree happens to be drawn from. ape `boot.phylo` chooses the same way (`rooted = is.rooted(phy)`) [4]. Lemoine et al.: "measure the support of every branch in the reference tree as the proportion of pseudo-trees containing that branch" [2]. Biopython's `get_support` computes `(count) * 100 / size` over `find_clades(terminal=False)` comparing clades by their terminal bitstring [3].
 
 A group appearing in 100% of replicates has support 1.0 [1].
 
@@ -66,35 +66,37 @@ A group appearing in 100% of replicates has support 1.0 [1].
 | `replicates` | `int` | 100 | Number of bootstrap replicates B | ≥ 1 |
 | `distanceMethod` | `DistanceMethod` | `JukesCantor` | Pairwise distance model | — |
 | `treeMethod` | `TreeMethod` | `UPGMA` | Tree-construction method | UPGMA or NeighborJoining |
-| `seed` | `int` | 42 | RNG seed for column resampling | any int; fixed ⇒ reproducible |
+| `seed` | `int` | 42 | RNG seed for resampling | any int; fixed ⇒ reproducible |
+| `jumble` | `bool` | `true` | Randomize the taxon order in each replicate (ape `boot.phylo`: "to avoid artificially too large bootstrap values associated with very short branches" [4]) | — |
 
 ### 3.2 Output / Return Value
 
 | Field | Type | Description |
 |-------|------|-------------|
-| return | `IReadOnlyDictionary<string,double>` | Map from clade key (sorted, `\|`-joined leaf names) to support proportion in [0,1] |
+| return | `IReadOnlyDictionary<string,double>` | Map from clade key to support proportion in [0,1]. A key is the leaf names below that node of the reference tree, in ordinal order, joined by `\|`; a name containing `\|` or starting with `'` is single-quoted with inner quotes doubled |
 
 ### 3.3 Preconditions and Validation
 
 - `sequences == null` → `ArgumentNullException`.
 - `sequences.Count < 2` → `ArgumentException` (a tree needs ≥2 taxa).
 - `replicates < 1` → `ArgumentException` (the denominator must be ≥1).
-- Unequal sequence lengths surface as `ArgumentException` from `BuildTree` (alignment requirement).
+- A null sequence or unequal sequence lengths raise `ArgumentException` (from `BuildTree`).
 - Distance computation uppercases bases and ignores gaps/ambiguous characters (per `CalculatePairwiseDistance`); clade comparison is by leaf-name set, case-sensitive on taxon names.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. Validate inputs; build the reference tree T₀ and collect its non-trivial clades.
-2. Initialize a support counter to 0 for each reference clade.
-3. For B replicates: resample L column indices with replacement (seeded RNG), build the pseudo-alignment, build the replicate tree, and increment the counter of every reference clade present in it.
+1. Validate inputs; build the reference tree T₀ and collect its non-trivial branches (clades for UPGMA, splits for NJ).
+2. Initialize a support counter to 0 for each reference branch.
+3. For B replicates: resample L column indices with replacement (seeded RNG), randomize the taxon order (`jumble`), build the replicate tree, and increment the counter of every reference branch present in it.
 4. Return counter/B for each clade.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-- Clade identity key: the subtree's leaf names, sorted ascending and joined with `|` (see `GetClades`/`CollectClades`). Two clades match iff their key strings are equal — i.e. identical leaf-name sets, independent of branch length or internal labels [3].
-- Only non-trivial clades (more than one taxon and fewer than all) are scored, matching Biopython's `find_clades(terminal=False)` [3].
+- Branch identity (Day 1985, the canonical `CollectClusters` also used by Robinson–Foulds): leaves are numbered along the reference tree, so each reference cluster is an interval of numbers; a replicate cluster is the same set iff it has that interval and size. For NJ both trees are read from the first input taxon, which turns a split into the cluster on the other side. Names are compared ordinally; branch lengths and labels are ignored.
+- Only non-trivial branches are scored: clades of 2..n−1 taxa (UPGMA), splits with at least 2 taxa on each side (NJ). NJ with fewer than 4 taxa therefore returns an empty map.
+- Ties: UPGMA and NJ break ties by taxon order. NJ ties are frequent (with 4 taxa, Q(A,B) = Q(C,D) always, which is the same split), and programs may resolve them differently.
 
 ### 4.3 Complexity
 
@@ -108,40 +110,40 @@ A group appearing in 100% of replicates has support 1.0 [1].
 
 **Implementation location:** [PhylogeneticAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
-- `PhylogeneticAnalyzer.Bootstrap(sequences, replicates, distanceMethod, treeMethod, seed)`: runs the resampling, returns clade→support proportions.
-- Reuses `BuildTree` (reference and replicate trees) and the internal `GetClades`/`CollectClades` (clade key extraction and non-trivial filtering).
+- `PhylogeneticAnalyzer.Bootstrap(sequences, replicates, distanceMethod, treeMethod, seed, jumble)`: runs the resampling, returns clade→support proportions.
+- Reuses `BuildTree` / `CalculateDistanceMatrix` / `BuildTreeFromMatrix` (reference and replicate trees) and `CollectClusters` (branch matching).
 
 ### 5.2 Current Behavior
 
-- The reference tree is built once from the original data; its non-trivial clades define the keys of the result. Replicate trees only contribute counts; clades unique to replicates are never reported.
-- Column resampling uses a single `Random(seed)` instance; the seed is an explicit parameter (default 42) so callers can reproduce or vary results.
-- **Search reuse:** the repository suffix tree was evaluated and is **not used** — this unit performs RNG resampling, distance-matrix tree building, and leaf-set clade matching; there is no substring/pattern search, so the suffix tree does not apply.
+- The reference tree is built once from the original data in input order; its non-trivial branches define the keys of the result. Branches unique to replicates are never reported.
+- One `Random(seed)` instance drives column resampling and jumbling.
+- **Search reuse:** the repository suffix tree was evaluated and is **not used** — this unit has no substring/pattern search.
 
 ### 5.3 Conformance to Theory / Spec
 
 **Implemented (verbatim from the cited theory/spec):**
 
 - Resampling alignment columns with replacement to a pseudo-alignment of the same length L, keeping all taxa [1][3].
-- Support = proportion of replicate trees containing a clade with the identical leaf-set, computed over the reference tree's non-trivial clades [2][3].
-- A clade present in every replicate yields support 1.0 [1].
+- Support = proportion of replicate trees containing the branch [2][3].
+- Clades for rooted (UPGMA) trees, splits for unrooted (NJ) trees; randomized taxon order per replicate (ape `boot.phylo` [4]). Biopython `get_support` compares clades only [3], which for an NJ tree depends on where each replicate is drawn from.
+- Checked against ape 5.7.1: on 5000 identical replicate trees per data set (12 data sets, NJ and UPGMA, 102 branches) the counts equal `prop.clades` exactly.
 
 **Intentionally simplified:**
 
-- Clades are compared as **rooted** subtree leaf-sets (UPGMA/NJ produce rooted trees here) rather than as unrooted bipartitions; **consequence:** identical to Biopython's clade-based `get_support`, but a user expecting unrooted-bipartition counting on an explicitly unrooted tree should note the rooting convention [3].
 - Support is returned as a **proportion in [0,1]** rather than a percentage; **consequence:** multiply by 100 to obtain the value reported in Felsenstein (1985)/Lemoine (2018) [1][2].
 
 **Not implemented:**
 
-- Majority-rule consensus tree construction from the replicates; **users should rely on:** the per-clade support map plus the reference tree (no current in-repo consensus-tree builder) [1].
+- Majority-rule consensus tree construction from the replicates; **users should rely on:** the per-branch support map plus the reference tree (no current in-repo consensus-tree builder) [1].
+- Block (e.g. codon) resampling (ape `block`); **users should rely on:** ape.
 - Transfer Bootstrap Expectation (TBE) gradual support; **users should rely on:** external tools (booster) [2].
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Rooted-clade scoring vs unrooted bipartitions | Assumption | Affects interpretation only; matches Biopython | accepted | ASM-02; Evidence Assumption 1 |
-| 2 | Support as proportion [0,1] vs percentage | Assumption | Units/labeling only | accepted | ×100 = published percentage; Evidence Assumption 2 |
-| 3 | `seed` parameter added to a previously seed-hardcoded method | Deviation | Enables deterministic tests; default 42 preserves prior behavior | fixed | Existing callers unaffected (seed defaulted) |
+| 1 | Support as proportion [0,1] vs percentage | Assumption | Units/labeling only | accepted | ×100 = published percentage |
+| 2 | NJ ties may be resolved differently from ape | Deviation | ≤0.01 on tie-rich short alignments (7 taxa, 80 columns: 0.853 vs 0.861; all 277 of 20000 differing replicate topologies had an exact Q tie) | accepted | Tie resolution is not defined by the method |
 
 ## 6. Edge Cases and Limitations
 
@@ -152,14 +154,14 @@ A group appearing in 100% of replicates has support 1.0 [1].
 | `sequences == null` | `ArgumentNullException` | input contract |
 | fewer than 2 sequences | `ArgumentException` | cannot build a tree |
 | `replicates < 1` | `ArgumentException` | denominator must be ≥1 |
-| all-identical sequences | every reported clade has support 1.0 | zero-distance matrix reproduces one topology each replicate (INV-05) |
+| all-identical sequences | ties are broken at random: an arbitrary reference clade of k of n taxa gets about 1/C(n,k) under UPGMA; 1.0 only with `jumble: false` | ape `boot.phylo` jumble [4] |
 | two well-separated groups | support 1.0 for each group | distances invariant under column resampling (Evidence Dataset 1) |
 
 ### 6.2 Limitations
 
 - Distance-based bootstrap inherits UPGMA's molecular-clock assumption; support reflects the chosen distance/tree method, not maximum-likelihood or parsimony.
 - Support is sampling-noise sensitive for small B; the value is only reproducible for a fixed seed.
-- No consensus tree is produced; only per-clade support of the reference tree.
+- No consensus tree is produced; only per-branch support of the reference tree.
 
 **Undefined distances.** When a pair in the alignment, or in any resampled replicate, has no finite distance (no comparable site, or saturated JC69/K80, e.g. p ≥ ¾ under the default `JukesCantor`), no tree exists for it and `Bootstrap` throws `ArgumentException` (as ape `nj`/`boot.phylo` and SciPy `linkage` reject non-finite distances). Use `PDistance` for very divergent or very short alignments.
 
@@ -199,3 +201,4 @@ This is an O(B·n³) algorithm (B replicates, each an O(n³) tree build). Measur
 1. Felsenstein, J. 1985. Confidence Limits on Phylogenies: An Approach Using the Bootstrap. Evolution 39(4):783–791. https://doi.org/10.1111/j.1558-5646.1985.tb00420.x (text retrieved via https://www.osti.gov/biblio/6044842).
 2. Lemoine, F., et al. 2018. Renewing Felsenstein's phylogenetic bootstrap in the era of big data. Nature 556:452–456. https://pmc.ncbi.nlm.nih.gov/articles/PMC6030568/
 3. Biopython contributors. Bio.Phylo.Consensus (`bootstrap`, `bootstrap_trees`, `get_support`). https://raw.githubusercontent.com/biopython/biopython/master/Bio/Phylo/Consensus.py (accessed 2026-06-13).
+4. Paradis, E. et al. ape 5.8-1: `R/dist.topo.R` (`boot.phylo`, `prop.clades`), `man/boot.phylo.Rd`, `R/nj.R`. https://raw.githubusercontent.com/cran/ape/master/ (accessed 2026-12-23).

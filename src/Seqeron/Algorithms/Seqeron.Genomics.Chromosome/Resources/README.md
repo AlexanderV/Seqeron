@@ -1,10 +1,14 @@
-# Bundled alpha-satellite reference consensus monomers (CHROM-CENT-001)
+# Bundled alpha-satellite reference consensus monomers
 
-`AlphaSatelliteReference.fasta` holds **three CC0 (public-domain) human alpha-satellite
-consensus monomers** from the Dfam database. They are the reference set used by
-`ChromosomeAnalyzer.AssignSuprachromosomalFamily(...)` to (a) confirm a query monomer is
-alpha-satellite and (b) type each monomer as **A-type** or **B-type** (the sequence-defined
-monomer dichotomy of human alpha satellite).
+| File | Content | Loader |
+|------|---------|--------|
+| `AlphaSatelliteFamilyReference.fasta` | 13 family-resolved monomers derived from T2T-CHM13v2.0 (default reference) | `LoadSuprachromosomalFamilyReference()` |
+| `AlphaSatelliteReference.fasta` | 3 Dfam monomers, A/B type only | `LoadBundledAlphaSatelliteReference()` |
+
+# AlphaSatelliteReference.fasta (Dfam)
+
+Three CC0 (public-domain) human alpha-satellite consensus monomers from the Dfam database. They resolve
+alpha-satellite-or-not and A-type vs B-type, not the suprachromosomal family.
 
 | Record | Dfam acc | LENG | Box type | Title (Dfam) |
 |--------|----------|------|----------|--------------|
@@ -34,18 +38,47 @@ Dfam is released under the Creative Commons Zero ("CC0") public-domain dedicatio
 the data in the public domain, so it is freely redistributable; these consensus strings are
 embedded as-is.
 
-## Scope / residual
+Limit: the three consensus monomers type SF1 monomers correctly, but the B-type monomers of SF2 and SF3 arrays
+(D1, W1-W3) are closer to ALR/ALRa and come out as A.
 
-These three consensus monomers resolve **alpha-satellite-vs-not** and **A-type-vs-B-type
-monomer**. They do NOT carry the **suprachromosomal-family-resolved** consensus monomer
-sequences (J1, J2, D1, D2, W1–W5, M1, R1, R2). Those SF-resolved consensus sequences are
-published only in (i) supplementary matrices that are not machine-retrievable as plain FASTA
-and (ii) third-party HMM repositories (e.g. enigene/HumAS-HMMER, logsdon-lab) that ship **no
-LICENSE file** and are therefore not redistributable here. Consequently
-`AssignSuprachromosomalFamily` assigns the family from the two reproducible SF-determining
-signals defined in the literature — the **HOR periodicity** (SF1/SF2 dimeric, SF3 pentameric,
-SF4 monomeric, SF5 irregular) and the **A/B-type monomer composition** — which uniquely
-resolves SF3, SF4 and SF5 and narrows dimeric arrays to the {SF1, SF2} pair. Separating SF1
-from SF2 (both dimeric, same A→B alternation) would need the SF-resolved consensus monomer
-library, which is not CC0 / not redistributable — see the algorithm-doc residual and
-`docs/Validation/LIMITATIONS.md`.
+# AlphaSatelliteFamilyReference.fasta (T2T-CHM13v2.0)
+
+| Monomers | Family | Box type |
+|----------|--------|----------|
+| J1, J2 | SF1 | A, B |
+| D2, D1 | SF2 | A, B |
+| W1, W2, W3, W4, W5 | SF3 | B, B, B, A, A |
+| M1 | SF4 | A |
+| R2, R1 | SF5 | A, B |
+| SF6 | SF6 | A |
+
+## Derivation
+
+`tools/review/oracles/B19/derive_sf_consensus.py` (reproduces the file byte for byte):
+
+1. Take 20-kb slices of CHM13v2.0 (UCSC `hs1`) inside live HOR arrays whose family is given by the T2T centromere/satellite
+   annotation (array names such as `hor_7_2(S1C7H1L)`: SF1); the regions are listed in the script.
+2. Cut them into monomers (string decomposition, Dvorkina et al. 2020, doi:10.1093/bioinformatics/btaa454) and put them on
+   one strand.
+3. Cluster the monomers of each family into its number of classes (SF1, SF2, SF5: 2; SF3: 5; SF4, SF6: 1) and take
+   the majority consensus of each cluster.
+4. Name the classes by the published definitions (McNulty & Sullivan 2018, PMC6121732): the class with the CENP-B box is
+   B-type; W1-W5 follow the order B B B A A along the array.
+
+## Validation
+
+- Names agree with an independent profile set (HumAS-HMMER `AS-SFs-hmmer3.0.290621.hmm`, used only as an oracle, not
+  bundled because it has no licence): `sf_hmm_oracle.py`.
+- CHM13v2.0 HOR arrays of a single family SF1-SF6, including arrays not used in the derivation, get their annotated family.
+- 7611 blocks of other centromeric sequence (HSat1-3, beta/gamma satellite, transition regions) and random DNA are at
+  most 62.3 % identical to the closest monomer; the acceptance threshold is 65 %.
+
+## Licence
+
+The T2T-CHM13 assembly data are CC0 1.0 (README of github.com/marbl/CHM13).
+
+## Limits
+
+- The archaic families SF01/SF02 (between SF5 and SF1/SF2) have no class of their own.
+- SF7 and older monomeric layers are not separated from SF6: there is no redistributable labelled source of their
+  consensus monomers.

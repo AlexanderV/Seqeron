@@ -101,7 +101,7 @@ public static class PanGenomeAnalyzer
     /// <c>occupancy / N &gt;= coreFraction</c> (Roary: "a gene being in at least 99% of
     /// samples"; Page et al., 2015), otherwise <b>unique</b> (strain-specific) when
     /// occupancy = 1, otherwise <b>accessory</b>. Also reports genome fluidity
-    /// (Kislyuk et al., 2011) and the open/closed call from the permutation-averaged Heaps'
+    /// (Kislyuk et al., 2011) and the open/closed call from the all-orderings Heaps'
     /// law fit (<see cref="FitHeapsLaw(IEnumerable{GenePresenceRow}, int)"/>; micropan
     /// <c>heaps()</c>; open ⟺ alpha &lt; 1, requires N &gt;= 3, else Closed).
     /// </summary>
@@ -1123,15 +1123,19 @@ public static class PanGenomeAnalyzer
         {
             var presence = new Dictionary<string, bool>();
 
+            // Columns are cluster ids: entries repeating an id are one column (union).
             for (int i = 0; i < clusterList.Count; i++)
-                presence[clusterList[i].ClusterId] = clusterGenomes[i].Contains(genomeId);
+            {
+                string id = clusterList[i].ClusterId;
+                presence[id] = clusterGenomes[i].Contains(genomeId) || presence.GetValueOrDefault(id);
+            }
 
             int presentCount = presence.Values.Count(v => v);
 
             yield return new GenePresenceRow(
                 GenomeId: genomeId,
                 GenePresence: presence,
-                TotalGenes: clusterList.Count,
+                TotalGenes: presence.Count,
                 PresentGenes: presentCount);
         }
     }
@@ -1210,9 +1214,8 @@ public static class PanGenomeAnalyzer
     /// Determines whether the pan-genome is open or closed with the Heaps' law decay
     /// exponent of the new-gene-discovery curve (Tettelin et al., 2008), delegating to the
     /// canonical micropan <c>heaps()</c> implementation <see cref="FitHeapsLaw(IEnumerable{GenePresenceRow}, int)"/>:
-    /// the presence/absence matrix of the already-computed clusters is permuted over random
-    /// genome orderings (micropan n.perm = 100) and <c>n(N) = K·N^(-alpha)</c> is fitted to
-    /// the pooled points. Open when alpha &lt; 1, closed otherwise ("If alpha&lt;1.0 the
+    /// the new-gene curve of the already-computed clusters is averaged over all genome
+    /// orderings and <c>n(N) = K·N^(-alpha)</c> is fitted to it. Open when alpha &lt; 1, closed otherwise ("If alpha&lt;1.0 the
     /// pan-genome is open, if alpha&gt;1.0 it is closed"). The call is invariant to the
     /// order in which genomes are supplied, as a population property must be.
     /// </summary>
@@ -1244,37 +1247,85 @@ public static class PanGenomeAnalyzer
     // genome has no predecessor against which "new" can be defined (micropan: x = 2:ng).
     private const int HeapsFirstFittedIndex = 2;
 
-    // micropan default number of random genome-order permutations (heaps() n.perm
-    // default = 100; "The default value of 100 is certainly a minimum.").
-    private const int DefaultHeapsPermutations = 100;
+    // Default: average the new-gene curve over ALL genome orderings (closed form), i.e. the
+    // n.perm -> infinity limit of micropan heaps() ("n.perm should be as large as possible").
+    private const int AllGenomeOrderings = 0;
 
-    // Deterministic RNG seed so the permutation-averaged fit is reproducible.
+    // micropan's start value for alpha (p0 = c(mean(y at x==2), 1)); also reported when the
+    // data do not determine alpha (see FitHeapsCurve).
+    private const double HeapsAlphaStart = 1.0;
+
+    // Deterministic RNG seed so a sampled (permutations > 0) fit is reproducible.
     private const int HeapsPermutationSeed = 42;
 
     /// <summary>
     /// Fits Heaps' law to the pan-genome new-gene-discovery curve from a gene
     /// presence/absence matrix, following the micropan <c>heaps()</c> reference
-    /// implementation (Tettelin et al., 2008). For each of <paramref name="permutations"/>
-    /// random genome orderings, the number of new gene clusters contributed by the N-th
-    /// genome is recorded; the model <c>n(N) = K · N^(-alpha)</c> is then fit to the pooled
-    /// (N, new-gene-count) points for N = 2..G by minimizing
-    /// <c>J = sqrt(Σ (y − K·x^(−alpha))²) / |x|</c> over K ∈ [0,10000], alpha ∈ [0,2].
+    /// implementation (Tettelin et al., 2008): the number of new gene clusters contributed by
+    /// the N-th genome is modelled as <c>n(N) = K · N^(-alpha)</c> and fitted for N = 2..G by
+    /// minimizing <c>J = sqrt(Σ (y − K·x^(−alpha))²) / |x|</c> over K ∈ [0,10000],
+    /// alpha ∈ [0,2].
     /// </summary>
     /// <param name="matrix">
     /// Gene presence/absence rows (one per genome), e.g. from
     /// <see cref="CreatePresenceAbsenceMatrix"/>. A cluster is present in a genome when its
     /// entry in <see cref="GenePresenceRow.GenePresence"/> is <c>true</c>.
     /// </param>
-    /// <param name="permutations">Number of random genome-order permutations to pool over
-    /// (micropan n.perm; default 100).</param>
+    /// <param name="permutations">
+    /// 0 (default, also any negative value): y is the mean new-gene count over <em>all</em> G!
+    /// genome orderings, computed in closed form (Tettelin et al., 2005 average over every
+    /// ordering; hypergeometric rarefaction, as vegan <c>specaccum(method="exact")</c>). This
+    /// is the limit of micropan's estimator for n.perm → ∞ and does not depend on the row
+    /// order. A positive value samples that many orderings as micropan's <c>n.perm</c> does
+    /// (fixed seed): 1 uses the given row order only; larger values shuffle the rows sorted
+    /// by genome id (micropan <c>panMatrix()</c> row order).
+    /// </param>
     /// <returns>The fitted Intercept (K), decay exponent (alpha), open/closed flag, and a
-    /// predictor for new genes at the N-th genome.</returns>
+    /// predictor for new genes at the N-th genome. When alpha is not determined by the data
+    /// (only two genomes, or no new cluster at any N) alpha is 1 (micropan's start value,
+    /// neither open nor closed; <see cref="HeapsLawFit.IsOpen"/> is false). Fewer than two
+    /// genomes gives an all-zero fit.</returns>
     public static HeapsLawFit FitHeapsLaw(
         IEnumerable<GenePresenceRow> matrix,
-        int permutations = DefaultHeapsPermutations)
+        int permutations = AllGenomeOrderings)
     {
         var rows = matrix?.ToList() ?? new List<GenePresenceRow>();
-        return FitHeapsLawFromOrderings(BuildPermutedNewGeneCurves(rows, permutations));
+        if (rows.Count < HeapsFirstFittedIndex)
+            return EmptyHeapsFit();
+
+        // Sampled orderings must not depend on the order the genomes were supplied in.
+        if (permutations > 1)
+            rows = rows.OrderBy(r => r.GenomeId, StringComparer.Ordinal).ToList();
+
+        var presence = BinaryPresence(rows);
+        if (presence[0].Length == 0)
+            return EmptyHeapsFit();
+
+        var x = new List<double>();
+        var y = new List<double>();
+        if (permutations <= AllGenomeOrderings)
+        {
+            var expected = ExpectedNewGeneCurve(presence);
+            for (int k = 0; k < expected.Length; k++)
+            {
+                x.Add(HeapsFirstFittedIndex + k);
+                y.Add(expected[k]);
+            }
+        }
+        else
+        {
+            // Pooled points, micropan: x = rep(2:ng, n.perm), y = stacked new-gene counts.
+            foreach (var curve in SampledNewGeneCurves(presence, permutations))
+            {
+                for (int k = 0; k < curve.Length; k++)
+                {
+                    x.Add(HeapsFirstFittedIndex + k);
+                    y.Add(curve[k]);
+                }
+            }
+        }
+
+        return FitHeapsCurve(x, y, genomeCount: rows.Count);
     }
 
     /// <summary>
@@ -1285,7 +1336,7 @@ public static class PanGenomeAnalyzer
     public static HeapsLawFit FitHeapsLaw(
         IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
         double identityThreshold = DefaultIdentityThreshold,
-        int permutations = DefaultHeapsPermutations)
+        int permutations = AllGenomeOrderings)
     {
         if (genomes == null || genomes.Count == 0)
             return EmptyHeapsFit();
@@ -1296,43 +1347,67 @@ public static class PanGenomeAnalyzer
     }
 
     /// <summary>
-    /// Builds, for each random genome ordering, the per-step count of newly observed gene
-    /// clusters. A cluster is "new" at ordering position i (1-based, i &gt;= 2) when it is
-    /// present at position i but absent in all positions 1..i-1 — micropan's
-    /// <c>rowSums((cm == 1)[2:ng,] &amp; (cm == 0)[1:(ng-1),])</c> over the binary matrix.
+    /// Binary presence vector per genome over the union of cluster columns
+    /// (micropan: <c>pan.matrix[pan.matrix &gt; 0] &lt;- 1</c>).
     /// </summary>
-    private static List<int[]> BuildPermutedNewGeneCurves(
-        IReadOnlyList<GenePresenceRow> rows, int permutations)
+    private static bool[][] BinaryPresence(IReadOnlyList<GenePresenceRow> rows)
     {
-        var curves = new List<int[]>();
-        int genomeCount = rows.Count;
-        if (genomeCount < HeapsFirstFittedIndex)
-            return curves;
-
-        // Stable cluster ordering across all rows (the matrix columns).
         var clusterIds = rows
             .SelectMany(r => r.GenePresence.Keys)
             .Distinct()
             .ToList();
-        if (clusterIds.Count == 0)
-            return curves;
 
-        // Binary presence vector per genome (micropan: pan.matrix[pan.matrix > 0] <- 1).
-        var presence = rows
+        return rows
             .Select(r => clusterIds
                 .Select(c => r.GenePresence.TryGetValue(c, out bool p) && p)
                 .ToArray())
             .ToArray();
+    }
 
-        int permCount = Math.Max(1, permutations);
+    /// <summary>
+    /// Mean number of new clusters at positions N = 2..G over all G! genome orderings.
+    /// A cluster present in k of G genomes first appears at position N with probability
+    /// C(G−N, k−1)/C(G, k) = [Π_{i=0}^{N−2} (G−k−i)/(G−i)] · k/(G−N+1).
+    /// </summary>
+    private static double[] ExpectedNewGeneCurve(bool[][] presence)
+    {
+        int genomeCount = presence.Length;
+        var clustersByOccupancy = new int[genomeCount + 1];
+        for (int c = 0; c < presence[0].Length; c++)
+            clustersByOccupancy[presence.Count(row => row[c])]++;
+
+        var expected = new double[genomeCount - 1];
+        for (int k = 1; k <= genomeCount; k++)
+        {
+            if (clustersByOccupancy[k] == 0)
+                continue;
+
+            double notYetSeen = (double)(genomeCount - k) / genomeCount; // after position 1
+            for (int n = HeapsFirstFittedIndex; n <= genomeCount && notYetSeen > 0; n++)
+            {
+                int remaining = genomeCount - n + 1;
+                expected[n - HeapsFirstFittedIndex] += clustersByOccupancy[k] * notYetSeen * k / remaining;
+                notYetSeen *= (double)(remaining - k) / remaining;
+            }
+        }
+
+        return expected;
+    }
+
+    /// <summary>
+    /// Per-ordering counts of newly observed clusters (micropan
+    /// <c>rowSums((cm == 1)[2:ng,] &amp; (cm == 0)[1:(ng-1),])</c>). With one permutation the
+    /// given row order is used; otherwise every ordering is a Fisher-Yates shuffle.
+    /// </summary>
+    private static IEnumerable<int[]> SampledNewGeneCurves(bool[][] presence, int permutations)
+    {
+        int genomeCount = presence.Length;
         var random = new Random(HeapsPermutationSeed);
 
-        for (int perm = 0; perm < permCount; perm++)
+        for (int perm = 0; perm < permutations; perm++)
         {
             int[] order = Enumerable.Range(0, genomeCount).ToArray();
-            // First permutation uses the natural input order so a single-permutation,
-            // fixed-order fit is exactly reproducible; the rest are Fisher-Yates shuffles.
-            if (perm > 0)
+            if (permutations > 1)
             {
                 for (int i = genomeCount - 1; i > 0; i--)
                 {
@@ -1341,17 +1416,13 @@ public static class PanGenomeAnalyzer
                 }
             }
 
-            var seen = new bool[clusterIds.Count];
-            // Seed "seen" with the first genome; new counts are recorded from position 2.
-            for (int c = 0; c < clusterIds.Count; c++)
-                seen[c] = presence[order[0]][c];
-
+            var seen = (bool[])presence[order[0]].Clone();
             var newCounts = new int[genomeCount - 1]; // for positions 2..G
             for (int pos = 1; pos < genomeCount; pos++)
             {
                 int added = 0;
                 var pv = presence[order[pos]];
-                for (int c = 0; c < clusterIds.Count; c++)
+                for (int c = 0; c < seen.Length; c++)
                 {
                     if (pv[c] && !seen[c])
                     {
@@ -1361,41 +1432,31 @@ public static class PanGenomeAnalyzer
                 }
                 newCounts[pos - 1] = added;
             }
-            curves.Add(newCounts);
+            yield return newCounts;
         }
-
-        return curves;
     }
 
     /// <summary>
-    /// Fits n(N) = K · N^(-alpha) to the pooled (N, new-gene-count) points and returns the
-    /// micropan-style result. Pooling and the objective follow micropan <c>heaps()</c>:
-    /// x = rep(2:ng, n.perm), y = stacked new-gene counts.
+    /// Fits n(N) = K · N^(-alpha) to the (N, new-gene-count) points with micropan's
+    /// <c>heaps()</c> objective, bounds and start values.
     /// </summary>
-    private static HeapsLawFit FitHeapsLawFromOrderings(List<int[]> curves)
+    private static HeapsLawFit FitHeapsCurve(List<double> x, List<double> y, int genomeCount)
     {
-        if (curves.Count == 0)
-            return EmptyHeapsFit();
-
-        var x = new List<double>();
-        var y = new List<double>();
-        foreach (var curve in curves)
-        {
-            for (int k = 0; k < curve.Length; k++)
-            {
-                x.Add(HeapsFirstFittedIndex + k); // genome index N = 2, 3, ...
-                y.Add(curve[k]);
-            }
-        }
-
-        if (x.Count == 0)
-            return EmptyHeapsFit();
-
         // micropan start values: p0 = c(mean(y at x==2), 1).
-        double meanAtFirst = y.Where((_, i) => x[i] == HeapsFirstFittedIndex).DefaultIfEmpty(0).Average();
-        double k0 = Math.Clamp(meanAtFirst, HeapsInterceptLowerBound, HeapsInterceptUpperBound);
+        double meanAtFirst = y.Where((_, i) => x[i] == HeapsFirstFittedIndex).Average();
+        double intercept, alpha;
 
-        var (intercept, alpha) = MinimizeHeapsObjective(x, y, k0, HeapsAlphaOpenThreshold);
+        if (genomeCount == HeapsFirstFittedIndex || y.All(v => v == 0))
+        {
+            // Alpha is not identifiable: with x = {2} only the product K·2^(-alpha) is
+            // fixed, and an all-zero curve fits K = 0 with any alpha.
+            alpha = HeapsAlphaStart;
+            intercept = Math.Min(y.Average() * Math.Pow(HeapsFirstFittedIndex, alpha), HeapsInterceptUpperBound);
+        }
+        else
+        {
+            (intercept, alpha) = MinimizeHeapsObjective(x, y, meanAtFirst, HeapsAlphaStart);
+        }
 
         bool isOpen = alpha < HeapsAlphaOpenThreshold;
         Func<int, double> predictor = n => intercept * Math.Pow(n, -alpha);

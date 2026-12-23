@@ -59,4 +59,35 @@ public class MethylationProfileTests
             Assert.That(result.MethylationByPosition, Is.Empty);
         });
     }
+
+    [Test]
+    public void MethylationProfile_NonConversionRate_AppliesBinomialGate()
+    {
+        // Schultz 2012 Box 1: a site failing the binomial test (1/100 reads at background 0.01,
+        // P(X>=1) = 0.634) adds no methylated reads but stays in the denominator; 50/100 passes.
+        var sites = new List<MethylationSiteDto>
+        {
+            new(0, "CpG", "CGA", 0.01, 100),
+            new(1, "CpG", "CGA", 0.50, 100),
+        };
+
+        var gated = AnnotationTools.MethylationProfile(sites, nonConversionRate: 0.01);
+        var plain = AnnotationTools.MethylationProfile(sites);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(gated.CpGMethylation, Is.EqualTo(0.25).Within(1e-12));
+            Assert.That(gated.MethylatedCpGSites, Is.EqualTo(1));
+            Assert.That(plain.CpGMethylation, Is.EqualTo(0.255).Within(1e-12));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.MethylationProfile(sites, 1.5));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.MethylationProfile(sites, 0.01, 0.0));
+        });
+    }
+
+    [Test]
+    public void MethylationProfile_LevelOutsideUnitInterval_Throws()
+    {
+        var bad = new List<MethylationSiteDto> { new(1, "CpG", "CGA", 1.5, 10) };
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.MethylationProfile(bad));
+    }
 }

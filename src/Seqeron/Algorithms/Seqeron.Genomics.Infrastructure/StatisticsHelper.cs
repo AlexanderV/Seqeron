@@ -809,6 +809,41 @@ namespace Seqeron.Genomics.Infrastructure
         }
 
         /// <summary>
+        /// Benjamini–Hochberg FDR-adjusted p-values (the "BH step-up" adjustment of
+        /// Benjamini &amp; Hochberg 1995; R <c>p.adjust(p, "BH")</c>,
+        /// <c>scipy.stats.false_discovery_control(p, method="bh")</c>): with the m p-values sorted ascending,
+        /// q(i) = min over j ≥ i of min(1, m·p(j)/j). The result is returned in the input order; tied p-values
+        /// receive the same adjusted value. A hypothesis is rejected at false-discovery rate α iff q ≤ α.
+        /// </summary>
+        /// <param name="pValues">Raw p-values, each in [0, 1].</param>
+        /// <returns>Adjusted p-values (same length and order as <paramref name="pValues"/>).</returns>
+        /// <exception cref="ArgumentOutOfRangeException">A p-value is NaN or outside [0, 1].</exception>
+        public static double[] BenjaminiHochbergAdjust(IReadOnlyList<double> pValues)
+        {
+            ArgumentNullException.ThrowIfNull(pValues);
+            int m = pValues.Count;
+            var adjusted = new double[m];
+            if (m == 0)
+                return adjusted;
+
+            for (int i = 0; i < m; i++)
+            {
+                if (!(pValues[i] >= 0.0 && pValues[i] <= 1.0))
+                    throw new ArgumentOutOfRangeException(nameof(pValues), pValues[i], "p-values must be in [0, 1].");
+            }
+
+            var order = Enumerable.Range(0, m).OrderBy(i => pValues[i]).ToArray();
+            double runningMin = 1.0;
+            for (int rank = m; rank >= 1; rank--)
+            {
+                int idx = order[rank - 1];
+                runningMin = Math.Min(runningMin, pValues[idx] * m / rank);
+                adjusted[idx] = runningMin;
+            }
+            return adjusted;
+        }
+
+        /// <summary>
         /// Natural logarithm of the binomial upper tail ln P(X ≥ <paramref name="successes"/>), X ~ Binomial(n, p), with the
         /// success probability given as <paramref name="logP"/> = ln p (so p may be far below the double range, e.g. the
         /// expected frequency 4^−k of a long oligonucleotide). Equals <c>scipy.stats.binom.logsf(successes − 1, n, p)</c>.

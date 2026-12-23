@@ -2865,7 +2865,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "predict_low_complexity_seg", Title = "Disorder — SEG Low-Complexity Regions", ReadOnly = true)]
-    [Description("SEG algorithm (Wootton & Federhen 1993/1996) for low-complexity protein regions: trigger window K1 + extension K2.")]
+    [Description("SEG algorithm (Wootton & Federhen 1993/1996, as the original seg program) for low-complexity protein regions: trigger K1, extension K2, probability-minimising trim; 0-based inclusive segments.")]
     public static PredictLowComplexitySegResult PredictLowComplexitySeg(
         [Description("Protein sequence.")] string sequence,
         [Description("Trigger window length (default 12).")] int triggerWindow = 12,
@@ -2901,7 +2901,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "disorder_propensity", Title = "Disorder — TOP-IDP Propensity", ReadOnly = true)]
-    [Description("Returns the TOP-IDP propensity value for a single amino acid (Campen 2008).")]
+    [Description("Returns the TOP-IDP propensity value for a single amino acid (Campen 2008); 0 (a placeholder, not a scale value) for anything but the 20 standard residues.")]
     public static DisorderPropensityResult DisorderPropensity(
         [Description("Single amino acid letter (length-1 string).")] string aminoAcid)
     {

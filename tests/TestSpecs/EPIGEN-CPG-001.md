@@ -5,7 +5,7 @@
 **Algorithm:** CpG Site Detection
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-02-13
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -48,7 +48,7 @@
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
 | `FindCpGSites(sequence)` | EpigeneticsAnalyzer | Canonical | Returns 0-based positions of CpG dinucleotides |
-| `FindCpGIslands(sequence, minLength, minGc, minCpGRatio)` | EpigeneticsAnalyzer | Canonical | Sliding window CpG island detection |
+| `FindCpGIslands(sequence, minLength, minGc, minCpGRatio, joinGap, windowLength, minWindowCpGCount)` | EpigeneticsAnalyzer | Canonical | Takai & Jones (2002) Fig. 1 island search |
 | `CalculateCpGObservedExpected(sequence)` | EpigeneticsAnalyzer | Canonical | Gardiner-Garden & Frommer O/E ratio |
 
 ---
@@ -144,6 +144,10 @@
 
 ---
 
+### 4.4 Review additions (2026-12-23, reference-locked)
+
+`FindCpGIslands_TakaiJones_*` (random island in AT flanks; trim Fig. 1H; two islands; join Fig. 1I; failed join Fig. 1J; strict 500/0.55/0.65 with length filter last; short candidates joined before the length filter), `FindCpGIslands_ExplicitWindow_ChangesSearchWindow`, `FindCpGIslands_MathematicalCpGIsland_ExcludedByMinWindowCpGCount` (the paper's own 150 C + 1 G example), `FindCpGIslands_MinWindowCpGCount_IsPerWindow_NotPerIsland`, `FindCpGIslands_NonPositiveWindow_YieldsNoIslands`, `CalculateCpGObservedExpected_LengthIncludesN` (R13), `CalculateCpGObservedExpected_IsNotKarlinRho` (R13); MCP `FindCpGIslands_MinWindowCpGCount_ExcludesMathematicalIsland`, `FindCpGIslands_JoinGapAndWindow_AreForwarded`.
+
 ## 6. Deviations and Assumptions
 
 None — all behavior verified against external evidence sources.
@@ -153,5 +157,5 @@ None — all behavior verified against external evidence sources.
 | O/E formula: `CpG_count / (C_count × G_count / Length)` | Gardiner-Garden & Frommer (1987); Takai & Jones (2002) citing GGF as "ObsCpG/ExpCpG" | Exact match |
 | Threshold operators: `≥ 200 bp, ≥ 50% GC, ≥ 0.6 O/E` | Takai & Jones (2002): "length ≥ 200 bp, ObsCpG/ExpCpG ≥ 0.6, and %GC ≥ 50%" | Exact match |
 | CpG = C then G in 5'→3' direction only | Wikipedia CpG site, Gardiner-Garden & Frommer (1987) | Exact match |
-| Sliding window detection with 1-bp step | Gardiner-Garden & Frommer (1987) scanning method; Takai & Jones Fig. 1 step A | Exact match |
-| Merged island validated against GC% and O/E thresholds | Takai & Jones (2002) Fig. 1 steps G–H | Exact match |
+| Island search steps A–J (window, 200-bp jumps, back-off, symmetric trim, join < 100 bp, re-trim) | Takai & Jones (2002) Fig. 1 legend (PMC122594); brute-force transcription, equal on 1600 random cases; cross-read against TaJoCGI and cpgisle-core | Exact match (resume-after-untrimmed-end is an interpretation) |
+| O/E length N includes N characters | Gardiner-Garden & Frommer; pycoMeth CGI_Finder `cg/(c*g/win_len)` | Exact match |

@@ -98,6 +98,20 @@ SQ   Sequence 100 BP; 25 A; 25 C; 25 G; 25 T; 0 other;
     }
 
     [Test]
+    public void EmblParse_Binding_ReturnsAllAccessionsAndRepeatedQualifiers()
+    {
+        const string content = "ID   A1; SV 1; linear; DNA; STD; UNC; 4 BP.\nAC   A1; B2;\n" +
+            "FH   Key             Location/Qualifiers\nFT   gene            1..4\n" +
+            "FT                   /db_xref=\"a:1\"\nFT                   /db_xref=\"b:2\"\n" +
+            "SQ   Sequence 4 BP;\n     acgt 4\n//";
+
+        var record = ParsersTools.EmblParse(content).Records.Single();
+
+        Assert.That(record.Accessions, Is.EqualTo(new[] { "A1", "B2" }));
+        Assert.That(record.Features[0].QualifierValues["db_xref"], Is.EqualTo(new[] { "a:1", "b:2" }));
+    }
+
+    [Test]
     public void EmblParse_Binding_ParsesSequence()
     {
         var result = ParsersTools.EmblParse(TestEmbl);
