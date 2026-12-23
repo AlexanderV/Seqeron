@@ -17,6 +17,8 @@
     <EmbeddedResource Include="TestData\Prosite\*" />
     <!-- NEO-PROTEIN-001 (B30): varcode/pyensembl oracle corpora; tools/review/oracles/B30/neo_protein_oracle.py. -->
     <EmbeddedResource Include="TestData\NeoProteinOracle\*.jsonl.gz" />
+    <!-- NEO-STABILITY-001 (B31): closed-form transform grid, %Rank cases, real NetMHCstabpan printed pairs, mhctools reference-parser fixtures, Stability.txt aggregates; see docs/Evidence/NEO-STABILITY-001-Evidence.md -->
+    <EmbeddedResource Include="TestData\NetMHCstabpan\*.jsonl.gz" />
     <!-- CHROM-ALPHASAT-001 / CHROM-HOR-001 (B19): CC0 T2T-CHM13v2.0 slices; expected values: tools/review/oracles/B19/alpha_satellite_oracle.py. -->
     <EmbeddedResource Include="TestData\AlphaSatellite\chm13_v2_censat_slices.fasta" />
     <!-- Published SyRI output from plotsr (MIT, notice in the file). -->
