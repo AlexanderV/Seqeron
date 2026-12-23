@@ -18,7 +18,7 @@ Keeps only the variants whose folded minor allele frequency `MAF = min(alleleFre
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L298](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L298)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [Allele_Frequency.md](../../../algorithms/Population_Genetics/Allele_Frequency.md)
 
 ## Input Schema

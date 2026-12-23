@@ -98,5 +98,6 @@ ncoils gives the same residues (2-29, 1-based) a score of 1.758 and P = 1.000.
 
 ## See Also
 
+- [coiled_coil_profile](coiled_coil_profile.md) — score, probability and heptad position per residue
 - [predict_transmembrane_helices](predict_transmembrane_helices.md) — TM helix prediction
 - [find_protein_motifs](find_protein_motifs.md) — leucine-zipper and other motifs

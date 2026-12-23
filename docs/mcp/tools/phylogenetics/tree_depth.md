@@ -18,7 +18,7 @@ Parses a Newick tree and returns its height: the number of edges on the longest 
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L861](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L861)
+- Source: [PhylogeneticAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## Input Schema
 
@@ -58,7 +58,7 @@ The longest root→leaf path is root → internal → leaf = 2 edges. A caterpil
 ## References
 
 - Tree (graph theory) / Tree (abstract data type): height definition.
-- [PhylogeneticAnalyzer.GetTreeDepth](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L861)
+- [PhylogeneticAnalyzer.GetTreeDepth](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## See Also
 

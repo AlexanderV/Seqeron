@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "job_cancel",
+  "serverName": "Workspace",
+  "version": "1.0.0",
+  "stability": "stable",
+  "readOnly": false,
+  "methodId": "JobManager.Cancel",
+  "docRef": "Seqeron.Mcp.Workspace/Jobs.cs#L97",
+  "description": "Request cooperative cancellation of a working job; cancelled is true only when this call signalled a working job, false for unknown or finished jobs.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "jobId": { "type": "string", "minLength": 1, "description": "Job id returned when the job was started." }
+    },
+    "required": ["jobId"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "jobId": { "type": "string", "description": "The job id as supplied" },
+      "cancelled": { "type": "boolean", "description": "True only when this call signalled a working job" }
+    },
+    "required": ["jobId", "cancelled"]
+  },
+  "errors": [],
+  "examples": [
+    {
+      "name": "Cancel a working job",
+      "input": { "jobId": "9f1c3b7a5d2e4f608a1b2c3d4e5f6071" },
+      "output": { "jobId": "9f1c3b7a5d2e4f608a1b2c3d4e5f6071", "cancelled": true }
+    },
+    {
+      "name": "Unknown or already finished job is ignored",
+      "input": { "jobId": "00000000000000000000000000000000" },
+      "output": { "jobId": "00000000000000000000000000000000", "cancelled": false }
+    }
+  ]
+}

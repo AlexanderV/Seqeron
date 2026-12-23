@@ -42,4 +42,33 @@ public class FindProteinLowComplexityRegionsTests
         var none = AnalysisTools.FindProteinLowComplexityRegions("ACDEFGHIKLMNPQRSTVWY").Items;
         Assert.That(none, Is.Empty);
     }
+
+    [Test]
+    public void FindProteinLowComplexityRegions_SegOptions_ArePassedOn()
+    {
+        const string twoLeftTrimSegments = "PPQQQQPQPQQIYIIGKGKGMKKKGLLLLLLLLLLLLLLLLLLLL";
+        const string longRaw =
+            "TRTETETRTKRNRTNEEEERRTNTKRNKNTNTEEERRNKRKEKKKLKLKLKLCLKKKCKDSSSDDSDSDSSDDSDSSDDSDDDDDSSDSDSDDDDDSSSDDSSD";
+        const string polyQ = "ACDEFGHIKLMNQQQQQQQQQQQQQQQQQQQQNMLKIHGFEDCA";
+        const string nested = "IFQLGIICIFGILCCCKFFFILILFFKLQCLFLIIKQQF";
+
+        static (int, int)[] Spans(FindProteinLowComplexityRegionsResult result) =>
+            result.Items.Select(r => (r.Start, r.End)).ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Spans(AnalysisTools.FindProteinLowComplexityRegions(longRaw, maxTrim: 100)), Is.EqualTo(new[] { (0, 58), (59, 103) }));
+            Assert.That(Spans(AnalysisTools.FindProteinLowComplexityRegions("QQQQXXXQQQQQ", maxNonStandardResidues: -1)), Is.EqualTo(new[] { (0, 11) }));
+            Assert.That(Spans(AnalysisTools.FindProteinLowComplexityRegions("QQQQXXXQQQQQ")), Is.Empty);
+            Assert.That(Spans(AnalysisTools.FindProteinLowComplexityRegions(polyQ, minHighComplexityLength: 13)), Is.EqualTo(new[] { (0, 43) }));
+            Assert.That(Spans(AnalysisTools.FindProteinLowComplexityRegions(twoLeftTrimSegments, compatibility: "segmasker")), Is.EqualTo(new[] { (15, 24), (25, 44) }));
+            Assert.That(Spans(AnalysisTools.FindProteinLowComplexityRegions(nested, 7, 2.2, 2.5, 100, -1, compatibility: "seg")), Is.EqualTo(new[] { (5, 38) }));
+            Assert.That(Spans(AnalysisTools.FindProteinLowComplexityRegions(nested, 7, 2.2, 2.5, 100, -1, mergeOverlaps: false, compatibility: "seg")),
+                Is.EqualTo(new[] { (2, 38), (5, 6) }));
+            Assert.Throws<ArgumentException>(() => AnalysisTools.FindProteinLowComplexityRegions(polyQ, compatibility: "other"));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.FindProteinLowComplexityRegions(polyQ, maxTrim: -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.FindProteinLowComplexityRegions(polyQ, maxNonStandardResidues: -2));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.FindProteinLowComplexityRegions(polyQ, minHighComplexityLength: -1));
+        });
+    }
 }

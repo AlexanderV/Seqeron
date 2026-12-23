@@ -141,6 +141,15 @@ ADMIXTURE 1.3.0 (bioconda `admixture-1.3.0-0` binary), projection mode `admixtur
 
 Assumption 1 is replaced: the default optimizer is block relaxation; the FRAPPE EM of this document's derivations is selected with `AncestryAlgorithm.FrappeEm`. All-missing individuals are rejected instead of returning 1/K.
 
+## Unsupervised estimation and bootstrap (2026-12-23)
+
+Sources: Alexander et al. (2009) (block relaxation, convergence, five EM priming steps), Zhou, Alexander & Lange (2011) (quasi-Newton acceleration), ADMIXTURE manual (`-B`, default seed 43, block length from 10 Mb), OpenADMIXTURE.jl source (bounds, acceleration formula). Oracle: ADMIXTURE 1.3.0 binary.
+
+- Six simulated sets (I=40..500, J=300..5000, K=2..5, with missing calls), ADMIXTURE best of 5 seeds: five agree within 1e-3 in log-likelihood, max |ΔQ| 1.3e-5..3.8e-5, max |ΔF| up to 2e-4 (ADMIXTURE `.P` = 1 − F).
+- The sixth (I=40, J=300, K=3, 5% missing) has many local maxima and results differ by seed in both programs: best of 60 seeds was −11480.4757 here and −11480.3329 for ADMIXTURE. Agreement is not claimed for that set.
+- Supervised bootstrap (`-P -B`, J=4000, h=100, 1000 replicates): SE ratio mean 0.9986, median 1.0013, correlation 0.98. Unsupervised: SE ratio mean 1.001, correlation 0.9965. With ADMIXTURE's 3 re-estimation iterations SE is about 4% below the converged values; with 1 iteration about 20%.
+- Not reproduced: ADMIXTURE's random number stream.
+
 ## References
 
 1. Alexander DH, Novembre J, Lange K. 2009. Fast model-based estimation of ancestry in unrelated individuals. Genome Research 19(9):1655–1664. https://doi.org/10.1101/gr.094052.109 (open copy: https://faculty.eeb.ucla.edu/Novembre/AlexanderEtAl_GR_2009.pdf)
@@ -153,3 +162,4 @@ Assumption 1 is replaced: the default optimizer is block relaxation; the FRAPPE 
 
 - **2026-06-13**: Initial documentation.
 - **2026-12-23**: ADMIXTURE 1.3.0 / scipy cross-check; block relaxation default; validation rules.
+- **2026-12-23**: unsupervised estimation and bootstrap standard errors.

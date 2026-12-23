@@ -18,7 +18,7 @@ Parses a Newick tree and returns: a canonical re-serialization (round-trip), the
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L657](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L716)
+- Source: [PhylogeneticAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## Input Schema
 
@@ -64,7 +64,7 @@ Four leaf edges (1 each) plus two internal edges (1 each) sum to a total length 
 ## References
 
 - Olsen (1990); Wikipedia: Newick format.
-- [PhylogeneticAnalyzer.ParseNewick](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L716)
+- [PhylogeneticAnalyzer.ParseNewick](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## See Also
 
