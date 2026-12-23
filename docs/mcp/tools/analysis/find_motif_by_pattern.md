@@ -29,7 +29,7 @@ the hit is anchored to a terminus).
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L330](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L330)
+- Source: [ProteinMotifFinder.cs#L331](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L331)
 
 ## Input Schema
 

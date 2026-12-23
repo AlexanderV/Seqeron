@@ -1597,9 +1597,10 @@ public sealed partial class Plan7ProfileHmm
     /// </summary>
     /// <param name="pValue">A per-sequence P-value in [0, 1].</param>
     /// <param name="databaseSize">Z — the number of target sequences searched (must be ≥ 0).</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="databaseSize"/> is negative or NaN.</exception>
     public static double EValue(double pValue, double databaseSize)
     {
-        if (databaseSize < 0) throw new ArgumentOutOfRangeException(nameof(databaseSize), "Z must be ≥ 0.");
+        if (!(databaseSize >= 0)) throw new ArgumentOutOfRangeException(nameof(databaseSize), "Z must be ≥ 0.");
         return pValue * databaseSize;
     }
 

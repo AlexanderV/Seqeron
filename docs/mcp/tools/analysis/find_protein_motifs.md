@@ -22,7 +22,7 @@ E-value. Most entries are short patterns that match often by chance: a hit is a 
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L276](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L276)
+- Source: [ProteinMotifFinder.cs#L277](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L277)
 
 ## Input Schema
 

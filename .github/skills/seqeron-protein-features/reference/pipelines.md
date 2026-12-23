@@ -52,7 +52,10 @@ Coordinates: **0-based residue indices**; regions `[start,end]` inclusive. Repor
 
 ## 4. Protein low-complexity (SEG)
 
-Two equivalent SEG entry points (protein, entropy-based):
+Two entry points to the SEG algorithm (protein, entropy-based). Their default settings differ, so their regions can differ:
+`predict_low_complexity_seg` uses those of the stand-alone `seg` program (trim limit 100, no limit on non-standard
+residues), `find_protein_low_complexity_regions` defaults to those of BLAST+ `segmasker` (50 and 2). For the `seg` regions
+from the latter pass `maxTrim=100`, `maxNonStandardResidues=-1`, `compatibility="seg"`.
 
 - `predict_low_complexity_seg`(**sequence**, `triggerWindow`?=12, `triggerThreshold`?=2.2, `extensionThreshold`?=2.5, `minLength`?=1) — `DisorderPredictor.PredictLowComplexityRegions`.
 - `find_protein_low_complexity_regions`(**proteinSequence**, `windowSize`?=12, `triggerComplexity`?=2.2, `extensionComplexity`?=2.5, `maxTrim`?=50, `maxNonStandardResidues`?=2, `minHighComplexityLength`?=0, `mergeOverlaps`?=true, `compatibility`?=none) — `ProteinMotifFinder.FindLowComplexityRegions`.

@@ -87,6 +87,8 @@ Each match: `{ start, end, sequence, rawScore, normalizedScore, level, levelText
 
 ```json
 {
+  "profileLength": 3,
+  "circular": false,
   "matches": [
     { "start": 2, "end": 4, "sequence": "WCW", "rawScore": 300, "normalizedScore": 9.5, "level": 0, "levelText": "!",
       "profileStart": 1, "profileEnd": 3, "alignment": "WCW" }
