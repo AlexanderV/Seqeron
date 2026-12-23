@@ -24,7 +24,7 @@ non-canonical closing pair returns 0.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L562](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L562)
+- Source: [RnaSecondaryStructure.cs#L655](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L655)
 
 ## Input Schema
 

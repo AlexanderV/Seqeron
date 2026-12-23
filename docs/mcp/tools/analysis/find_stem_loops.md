@@ -31,7 +31,7 @@ GGUC/CUGG 3-stack, 1-nt bulge degeneracy).
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L235](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L235)
+- Source: [RnaSecondaryStructure.cs#L239](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L239)
 
 ## Input Schema
 
