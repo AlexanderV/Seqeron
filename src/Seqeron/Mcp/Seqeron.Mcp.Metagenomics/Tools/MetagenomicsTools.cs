@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using ModelContextProtocol.Server;
 using Seqeron.Genomics.Metagenomics;
+using Seqeron.Genomics.Phylogenetics;
 
 namespace Seqeron.Mcp.Metagenomics.Tools;
 
@@ -94,21 +95,30 @@ public class MetagenomicsTools
     }
 
     /// <summary>
-    /// Compute beta-diversity metrics (Bray–Curtis, Jaccard) between two samples.
+    /// Compute beta-diversity metrics (Bray–Curtis, Jaccard and, with a tree, UniFrac) between two samples.
     /// </summary>
     [McpServerTool(Name = "beta_diversity", Title = "Metagenomics — Beta Diversity", ReadOnly = true)]
-    [Description("Compute Bray–Curtis and Jaccard distances plus shared/unique species counts between two samples. UniFrac is reported as 0 (no phylogenetic tree input).")]
-    public static MetagenomicsAnalyzer.BetaDiversity BetaDiversity(
+    [Description("Compute Bray–Curtis dissimilarity and Jaccard distance plus shared/unique species counts between two samples; with a rooted Newick tree (treeNewick) also unweighted, weighted and normalized weighted UniFrac (scikit-bio definitions). Values that are not defined are null: brayCurtis when both samples are empty, the UniFrac fields without a tree.")]
+    public static BetaDiversityResult BetaDiversity(
         [Description("Name/identifier of sample 1.")] string sample1Name,
-        [Description("Sample 1 abundance vector.")] IReadOnlyList<AbundanceItem> sample1,
+        [Description("Sample 1 abundance vector (non-negative; unique names).")] IReadOnlyList<AbundanceItem> sample1,
         [Description("Name/identifier of sample 2.")] string sample2Name,
-        [Description("Sample 2 abundance vector.")] IReadOnlyList<AbundanceItem> sample2)
+        [Description("Sample 2 abundance vector (non-negative; unique names).")] IReadOnlyList<AbundanceItem> sample2,
+        [Description("Optional rooted Newick tree with branch lengths whose tip names include every species of both samples; enables UniFrac.")]
+        string? treeNewick = null)
     {
-        return MetagenomicsAnalyzer.CalculateBetaDiversity(
-            sample1Name,
-            ToAbundanceDict(sample1),
-            sample2Name,
-            ToAbundanceDict(sample2));
+        var first = ToAbundanceDict(sample1);
+        var second = ToAbundanceDict(sample2);
+        var r = string.IsNullOrWhiteSpace(treeNewick)
+            ? MetagenomicsAnalyzer.CalculateBetaDiversity(sample1Name, first, sample2Name, second)
+            : MetagenomicsAnalyzer.CalculateBetaDiversity(sample1Name, first, sample2Name, second,
+                PhylogeneticAnalyzer.ParseNewick(treeNewick));
+
+        static double? Defined(double value) => double.IsNaN(value) ? null : value;
+        return new BetaDiversityResult(
+            r.Sample1, r.Sample2, Defined(r.BrayCurtis), r.JaccardDistance, Defined(r.UniFracDistance),
+            r.SharedSpecies, r.UniqueToSample1, r.UniqueToSample2,
+            Defined(r.WeightedUniFracDistance), Defined(r.NormalizedWeightedUniFracDistance));
     }
 
     /// <summary>
@@ -417,7 +427,10 @@ public class MetagenomicsTools
     {
         var dict = new Dictionary<string, double>(items.Count);
         foreach (var item in items)
-            dict[item.Name] = item.Fraction;
+        {
+            if (!dict.TryAdd(item.Name, item.Fraction))
+                throw new ArgumentException($"Duplicate species name '{item.Name}' in an abundance vector.", nameof(items));
+        }
         return dict;
     }
 
