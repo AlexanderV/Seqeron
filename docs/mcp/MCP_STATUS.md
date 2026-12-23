@@ -407,8 +407,8 @@
 | 158 | `predict_iupred1` | ☑ | ☑ | ☑ |
 | 159 | `predict_disembl` | ☑ | ☑ | ☑ |
 | 160 | `predict_mobidb_lite_consensus` | ☑ | ☑ | ☑ |
+| 161 | `scan_prosite_profile` | ☑ | ☑ | ☑ |
 ### Annotation (Seqeron.Mcp.Annotation) — 167 tools
-| 132 | `scan_prosite_profile` | ☑ | ☑ | ☑ |
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
