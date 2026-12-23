@@ -119,18 +119,18 @@ public class SpadesAssemblyTests
         var arr = reads.ToArray();
 
         // complex bulge remover: the tool defaults are the SPAdes defaults (off), enabled it gives the core result (one contig instead of ten)
-        var off = AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false);
+        var off = AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, disableRepeatResolution: true);
         var coreOff = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, false, 0,
-            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = false });
+            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = false }, disableRepeatResolution: true);
         Assert.That(off.Contigs, Is.EqualTo(coreOff.Contigs));
         Assert.That(off.Contigs, Has.Length.EqualTo(10));
-        var on = AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, complexBulgeRemover: true, cbrMaxRelativeLength: 5.0, cbrMaxLengthDifference: 5);
+        var on = AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, disableRepeatResolution: true, complexBulgeRemover: true, cbrMaxRelativeLength: 5.0, cbrMaxLengthDifference: 5);
         var coreOn = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, false, 0,
-            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = false, ComplexBulgeRemover = true, ComplexBulgeMaxRelativeLength = 5.0, ComplexBulgeMaxLengthDifference = 5 });
+            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = false, ComplexBulgeRemover = true, ComplexBulgeMaxRelativeLength = 5.0, ComplexBulgeMaxLengthDifference = 5 }, disableRepeatResolution: true);
         Assert.That(on.Contigs, Is.EqualTo(coreOn.Contigs));
         Assert.That(on.Contigs, Has.Length.EqualTo(1));
         // a search length below one vertex distance leaves the graph alone
-        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, complexBulgeRemover: true, cbrMaxRelativeLength: 0.5).Contigs, Is.EqualTo(off.Contigs));
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, disableRepeatResolution: true, complexBulgeRemover: true, cbrMaxRelativeLength: 0.5).Contigs, Is.EqualTo(off.Contigs));
 
         // rcc and mfec: every parameter reaches the core
         var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, false, 0,
@@ -148,8 +148,8 @@ public class SpadesAssemblyTests
                 {
                     MaxFlowEcRemover = true, MfecMaxEcLengthCoefficient = 20, MfecUniquenessLength = 120, MfecPlausibilityLength = 60,
                 },
-            });
-        var tool = AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, topologySimplification: true,
+            }, disableRepeatResolution: true);
+        var tool = AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, disableRepeatResolution: true, topologySimplification: true,
             maxFlowEcRemover: true, mfecMaxEcLengthCoefficient: 20, mfecUniquenessLength: 120, mfecPlausibilityLength: 60,
             relativeCoverageComponentRemover: true, rccCoverageGap: 2.0, rccMaxLengthCoefficient: 3.0, rccMaxLengthWithTipsCoefficient: 4.0,
             rccMaxVertexCount: 50, rccMaxEcLengthCoefficient: 40, rccMaxCoverageCoefficient: -1.0);
@@ -424,7 +424,9 @@ public class SpadesAssemblyTests
             new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = true, EdgeIdOrder = global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex });
         Assert.That(viaBwa.Scaffolds.Select(c => c.Sequence), Is.EqualTo(coreBwa.Scaffolds.Select(c => c.Sequence)));
         Assert.That(viaBwa.Contigs.Select(c => c.Sequence), Is.EqualTo(coreBwa.Contigs.Select(c => c.Sequence)));
-        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(arr, [21], [inputs[1]], 0.0, 0.0), "a mate-pair library without a paired-end library");
+        // reads of no library are unpaired (-s): spades.py accepts --hqmp with -s; mate-pair reads alone are not ported
+        var mpOnly = mp.Select(i => arr[i]).ToArray();
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPaths(mpOnly, [21], [new SpadesLibraryInput(3000, 100, "rf", null, "hq-mate-pairs")], 0.0, 0.0), "mate-pair reads only");
     }
 
     [Test]

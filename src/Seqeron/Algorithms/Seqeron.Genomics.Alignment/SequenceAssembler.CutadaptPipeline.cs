@@ -9,7 +9,8 @@ namespace Seqeron.Genomics.Alignment;
 // override), pipeline.py Pipeline._set_output / PairedEndPipeline (filter order), steps.py PairedEndFilter (pair modes), predicates.py (TooShort, TooLong, TooManyN,
 // TooManyExpectedErrors, DiscardTrimmed, DiscardUntrimmed), modifiers.py (UnconditionalCutter, QualityTrimmer, NextseqQualityTrimmer, AdapterCutter, PairedAdapterCutter,
 // Shortener, NEndTrimmer). Oracle: tools/review/oracles/B10/cutadapt44_paired_oracle.py (real cutadapt 4.4, outputs and --json read counts).
-// Not ported: --poly-a (4.4 and 5.2 differ, see F1364), --revcomp for pairs (cutadapt refuses it), demultiplexing and the untrimmed/too-short side outputs, renaming.
+// Demultiplexing ({name}, {name1}/{name2}), the side outputs and --info-file/--rest-file/--wildcard-file: SequenceAssembler.CutadaptDemux.cs (B10 R25b).
+// Not ported: --poly-a (4.4 and 5.2 differ, see F1364), --revcomp for pairs (cutadapt refuses it), renaming.
 public static partial class SequenceAssembler
 {
     /// <summary>One sequencing read: name, bases and (for FASTQ) the quality characters.</summary>
@@ -88,14 +89,54 @@ public static partial class SequenceAssembler
         public bool DiscardUntrimmed { get; init; }
         /// <summary><c>--pair-filter</c> (default any).</summary>
         public CutadaptPairFilter PairFilter { get; init; } = CutadaptPairFilter.Any;
+        /// <summary>cutadapt's adapter index for more than five anchored adapters (<c>false</c> = <c>--no-index</c>). <c>null</c> (default): on when demultiplexing
+        /// (as the tool), off otherwise.</summary>
+        public bool? AdapterIndex { get; init; }
+        /// <summary>Score alignments as cutadapt 4.4 does (leading adapter deletions are not penalised) instead of the 5.x scoring of the port; this decides which of
+        /// several adapters wins for anchored and non-internal 5' adapters with indels. Default false.</summary>
+        public bool Cutadapt44Scoring { get; init; }
+        /// <summary><c>-o</c>: output path or template; <c>{name}</c> (with <c>{name}</c> in <c>-p</c> for pairs) demultiplexes by the adapter of read 1,
+        /// <c>{name1}</c> and <c>{name2}</c> in both paths demultiplex combinatorially. The paths are only used as keys of <see cref="CutadaptPipelineResult.Files"/>.</summary>
+        public string? Output { get; init; }
+        /// <summary><c>-p</c>: output path or template of read 2.</summary>
+        public string? PairedOutput { get; init; }
+        /// <summary><c>--untrimmed-output</c>: reads without adapter go there instead of the output (when demultiplexing: instead of the <c>unknown</c> file).</summary>
+        public string? UntrimmedOutput { get; init; }
+        /// <summary><c>--untrimmed-paired-output</c>.</summary>
+        public string? UntrimmedPairedOutput { get; init; }
+        /// <summary><c>--too-short-output</c> (used with <c>-m</c>).</summary>
+        public string? TooShortOutput { get; init; }
+        /// <summary><c>--too-short-paired-output</c>.</summary>
+        public string? TooShortPairedOutput { get; init; }
+        /// <summary><c>--too-long-output</c> (used with <c>-M</c>).</summary>
+        public string? TooLongOutput { get; init; }
+        /// <summary><c>--too-long-paired-output</c>.</summary>
+        public string? TooLongPairedOutput { get; init; }
+        /// <summary><c>--info-file</c> (read 1 of pairs): fill <see cref="CutadaptPipelineResult.InfoText"/>.</summary>
+        public bool WriteInfo { get; init; }
+        /// <summary><c>--rest-file</c>: fill <see cref="CutadaptPipelineResult.RestText"/>.</summary>
+        public bool WriteRest { get; init; }
+        /// <summary><c>--wildcard-file</c>: fill <see cref="CutadaptPipelineResult.WildcardText"/>.</summary>
+        public bool WriteWildcards { get; init; }
     }
 
     /// <summary>Read counts of <see cref="RunCutadaptPipeline"/> (pairs for paired input), as the <c>read_counts</c> of cutadapt's JSON report.</summary>
     public sealed record CutadaptPipelineCounts(int Input, int Output, int WithAdapter1, int WithAdapter2, int TooShort, int TooLong, int TooManyN,
         int TooManyExpectedErrors, int DiscardedTrimmed, int DiscardedUntrimmed);
 
-    /// <summary>Surviving reads (read 2 is <c>null</c> for single-end input) and the counts.</summary>
-    public sealed record CutadaptPipelineResult(IReadOnlyList<(SequencingRead Read1, SequencingRead? Read2)> Reads, CutadaptPipelineCounts Counts);
+    /// <summary>Surviving reads (read 2 is <c>null</c> for single-end input) and the counts. When demultiplexing, <see cref="Reads"/> holds every read written to
+    /// one of the demultiplexed files (the untrimmed ones included), in input order.</summary>
+    public sealed record CutadaptPipelineResult(IReadOnlyList<(SequencingRead Read1, SequencingRead? Read2)> Reads, CutadaptPipelineCounts Counts)
+    {
+        /// <summary>Every file cutadapt would write, by path: the records in order (files without records included). Filled for the paths given in the options.</summary>
+        public IReadOnlyDictionary<string, IReadOnlyList<SequencingRead>> Files { get; init; } = new Dictionary<string, IReadOnlyList<SequencingRead>>();
+        /// <summary>The <c>--info-file</c> text (<see cref="CutadaptPipelineOptions.WriteInfo"/>).</summary>
+        public string? InfoText { get; init; }
+        /// <summary>The <c>--rest-file</c> text (<see cref="CutadaptPipelineOptions.WriteRest"/>).</summary>
+        public string? RestText { get; init; }
+        /// <summary>The <c>--wildcard-file</c> text (<see cref="CutadaptPipelineOptions.WriteWildcards"/>).</summary>
+        public string? WildcardText { get; init; }
+    }
 
     /// <summary>
     /// Runs the cutadapt pipeline (see the file header for the order of the steps) over single-end reads (<paramref name="reads2"/> = null) or read pairs.
@@ -126,15 +167,17 @@ public static partial class SequenceAssembler
         CheckCuts(o.Cut1);
         CheckCuts(o.Cut2);
         ArgumentOutOfRangeException.ThrowIfLessThan(o.Times, 1);
-        var c1 = o.Adapters1.Count > 0 ? CompileAdapters(o.Adapters1, o.ErrorRate, o.MinOverlap, o.Indels, o.AdapterWildcards, o.ReadWildcards, o.KmerHeuristic) : null;
-        var c2 = o.Adapters2.Count > 0 ? CompileAdapters(o.Adapters2, o.ErrorRate, o.MinOverlap, o.Indels, o.AdapterWildcards, o.ReadWildcards, o.KmerHeuristic) : null;
+        var sink = CutadaptSink.Create(o, paired);
+        bool useIndex = !o.PairAdapters && (o.AdapterIndex ?? sink.Demultiplexing);
+        var c1 = o.Adapters1.Count > 0 ? CompileAdapters(o.Adapters1, o.ErrorRate, o.MinOverlap, o.Indels, o.AdapterWildcards, o.ReadWildcards, o.KmerHeuristic, useIndex, o.Cutadapt44Scoring) : null;
+        var c2 = o.Adapters2.Count > 0 ? CompileAdapters(o.Adapters2, o.ErrorRate, o.MinOverlap, o.Indels, o.AdapterWildcards, o.ReadWildcards, o.KmerHeuristic, useIndex, o.Cutadapt44Scoring) : null;
         if (!o.PairAdapters && o.Action is AdapterAction.Retain or AdapterAction.Crop && o.Times > 1)
             throw new ArgumentException("'retain' and 'crop' cannot be combined with times > 1");
         var q1 = o.QualityCutoff1;
         var q2 = o.QualityCutoff2 ?? (paired ? o.QualityCutoff1 : null);
 
         // cli.py: when only one read has adapters, --discard-untrimmed looks at the pair as "both reads untrimmed"
-        var untrimmedMode = paired && (o.Adapters1.Count == 0 || o.Adapters2.Count == 0) && o.DiscardUntrimmed ? CutadaptPairFilter.Both : o.PairFilter;
+        var untrimmedMode = paired && (o.Adapters1.Count == 0 || o.Adapters2.Count == 0) && (o.DiscardUntrimmed || o.UntrimmedOutput is not null) ? CutadaptPairFilter.Both : o.PairFilter;
 
         int n = reads1.Count;
         var output = new List<(SequencingRead, SequencingRead?)>();
@@ -143,7 +186,11 @@ public static partial class SequenceAssembler
         {
             var r1 = reads1[i];
             var r2 = paired ? reads2![i] : default;
-            int m1 = 0, m2 = 0;
+            List<AdapterMatch>? matches1 = null, matches2 = null;
+            var original1 = r1;
+            // --action lowercase upper-cases the read object in place, which the info file sees when no earlier step made a copy of read 1
+            if (o.Action == AdapterAction.Lowercase && !o.PairAdapters && c1 is not null && !o.Cut1.Any(c => c != 0) && o.NextSeqTrim is null && q1 is null)
+                original1 = r1 with { Sequence = SequenceCase.ToUpperAscii(r1.Sequence) };
             // modifiers in cutadapt order, each applied to read 1 then read 2
             r1 = Cut(r1, o.Cut1);
             if (paired) r2 = Cut(r2, o.Cut2);
@@ -158,20 +205,32 @@ public static partial class SequenceAssembler
 
             if (o.PairAdapters)
             {
+                sink.Searched = r1.Sequence;
                 var best = BestAdapterPair(c1!, c2!, r1.Sequence, r2.Sequence);
                 if (best is { } bp)
                 {
-                    r1 = ApplyOne(c1![bp], r1, o.Action, out _);
-                    r2 = ApplyOne(c2![bp], r2, o.Action, out _);
-                    m1 = m2 = 1;
+                    if (o.Action == AdapterAction.Lowercase && !o.Cut1.Any(c => c != 0) && o.NextSeqTrim is null && q1 is null)
+                        original1 = r1 with { Sequence = SequenceCase.ToUpperAscii(r1.Sequence) };
+                    r1 = ApplyOne(c1![bp], r1, o.Action, out matches1);
+                    r2 = ApplyOne(c2![bp], r2, o.Action, out matches2);
                     with1++; with2++;
+                    for (int m = 0; m < matches1.Count; m++) matches1[m] = matches1[m] with { AdapterIndex = bp };
+                    for (int m = 0; m < matches2.Count; m++) matches2[m] = matches2[m] with { AdapterIndex = bp };
                 }
             }
             else
             {
-                if (c1 is not null) { r1 = AdapterCut(c1, r1, o, out m1); if (m1 > 0) with1++; }
-                if (paired && c2 is not null) { r2 = AdapterCut(c2, r2, o, out m2); if (m2 > 0) with2++; }
+                if (c1 is not null)
+                {
+                    sink.Searched = r1.Sequence;
+                    r1 = AdapterCut(c1, r1, o, out matches1);
+                    if (matches1.Count > 0) with1++;
+                }
+
+                if (paired && c2 is not null) { r2 = AdapterCut(c2, r2, o, out matches2); if (matches2.Count > 0) with2++; }
             }
+
+            int m1 = matches1?.Count ?? 0, m2 = matches2?.Count ?? 0;
 
             if (o.Length is int len)
             {
@@ -185,18 +244,37 @@ public static partial class SequenceAssembler
                 if (paired) r2 = TrimFlankingN(r2);
             }
 
-            // filters (pipeline.py _set_output): -m, -M, --max-n, --max-ee, --discard-trimmed, --discard-untrimmed; the first one that fires consumes the pair
-            if (Filtered(paired, o.PairFilter, o.MinLength1 is int a ? r1.Sequence.Length < a : null, paired && o.MinLength2 is int b ? r2.Sequence.Length < b : null)) { tooShort++; continue; }
-            if (Filtered(paired, o.PairFilter, o.MaxLength1 is int a2 ? r1.Sequence.Length > a2 : null, paired && o.MaxLength2 is int b2 ? r2.Sequence.Length > b2 : null)) { tooLong++; continue; }
+            // --rest-file, --info-file, --wildcard-file see every read 1 before the filters
+            sink.Report(o, r1, original1, matches1);
+
+            // filters (pipeline.py _set_output): -m, -M, --max-n, --max-ee, then the demultiplexer or --discard-trimmed / --discard-untrimmed / --untrimmed-output; the first one that fires consumes the pair
+            if (Filtered(paired, o.PairFilter, o.MinLength1 is int a ? r1.Sequence.Length < a : null, paired && o.MinLength2 is int b ? r2.Sequence.Length < b : null))
+            { tooShort++; sink.Write(o.TooShortOutput, o.TooShortPairedOutput, r1, r2); continue; }
+            if (Filtered(paired, o.PairFilter, o.MaxLength1 is int a2 ? r1.Sequence.Length > a2 : null, paired && o.MaxLength2 is int b2 ? r2.Sequence.Length > b2 : null))
+            { tooLong++; sink.Write(o.TooLongOutput, o.TooLongPairedOutput, r1, r2); continue; }
             if (o.MaxN is double maxN && Filtered(paired, o.PairFilter, TooManyN(r1.Sequence, maxN), paired ? TooManyN(r2.Sequence, maxN) : null)) { tooManyN++; continue; }
             if (o.MaxExpectedErrors is double maxEe && r1.Quality is not null
                 && Filtered(paired, o.PairFilter, ExpectedErrors(r1.Quality) > maxEe, paired ? ExpectedErrors(r2.Quality ?? string.Empty) > maxEe : null)) { tooManyEe++; continue; }
+            if (sink.Demultiplexing)
+            {
+                if (!sink.Demultiplex(r1, r2, matches1, matches2, out bool untrimmedDiscarded))
+                {
+                    if (untrimmedDiscarded) discUntrimmed++;
+                    continue;
+                }
+
+                output.Add((r1, paired ? r2 : null));
+                continue;
+            }
+
             if (o.DiscardTrimmed && Filtered(paired, o.PairFilter, m1 > 0, paired ? m2 > 0 : null)) { discTrimmed++; continue; }
-            if (o.DiscardUntrimmed && Filtered(paired, untrimmedMode, m1 == 0, paired ? m2 == 0 : null)) { discUntrimmed++; continue; }
+            if ((o.DiscardUntrimmed || o.UntrimmedOutput is not null) && Filtered(paired, untrimmedMode, m1 == 0, paired ? m2 == 0 : null))
+            { discUntrimmed++; sink.Write(o.UntrimmedOutput, o.UntrimmedPairedOutput, r1, r2); continue; }
             output.Add((r1, paired ? r2 : null));
+            sink.Write(o.Output, o.PairedOutput, r1, r2);
         }
 
-        return new CutadaptPipelineResult(output, new CutadaptPipelineCounts(n, output.Count, with1, with2, tooShort, tooLong, tooManyN, tooManyEe, discTrimmed, discUntrimmed));
+        return sink.Result(new CutadaptPipelineResult(output, new CutadaptPipelineCounts(n, output.Count, with1, with2, tooShort, tooLong, tooManyN, tooManyEe, discTrimmed, discUntrimmed)));
     }
 
     // steps.py PairedEndFilter: with both predicates 'any'/'both'/'first'; a missing predicate 2 (null) leaves the decision to read 1 and a missing predicate 1 to read 2.
@@ -269,10 +347,10 @@ public static partial class SequenceAssembler
         return SubRead(r, start, stop);
     }
 
-    private static SequencingRead AdapterCut(ICompiledAdapter[] adapters, SequencingRead r, CutadaptPipelineOptions o, out int matchCount)
+    private static SequencingRead AdapterCut(ICompiledAdapter[] adapters, SequencingRead r, CutadaptPipelineOptions o, out List<AdapterMatch> found)
     {
         var (sequence, matches, from, to) = RunRoundsWithInterval(adapters, r.Sequence, o.Times, o.Action);
-        matchCount = matches.Count;
+        found = matches;
         // lowercase upper-cases the whole read first; the length never changes there, so the interval is the whole read
         return r with { Sequence = sequence, Quality = r.Quality is null ? null : r.Quality[from..to] };
     }
@@ -298,10 +376,10 @@ public static partial class SequenceAssembler
         return best;
     }
 
-    private static SequencingRead ApplyOne(ICompiledAdapter adapter, SequencingRead r, AdapterAction action, out int matchCount)
+    private static SequencingRead ApplyOne(ICompiledAdapter adapter, SequencingRead r, AdapterAction action, out List<AdapterMatch> found)
     {
         var (sequence, matches, from, to) = RunRoundsWithInterval(new[] { adapter }, r.Sequence, 1, action);
-        matchCount = matches.Count;
+        found = matches;
         return r with { Sequence = sequence, Quality = r.Quality is null ? null : r.Quality[from..to] };
     }
 

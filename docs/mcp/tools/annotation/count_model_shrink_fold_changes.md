@@ -20,7 +20,7 @@ al. 2014. Also returned: the probability that the sign is wrong and its cumulati
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.CountDesigns.cs#L390](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L390)
+- Source: [TranscriptomeAnalyzer.CountDesigns.cs#L448](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L448)
 
 ## Input Schema
 
@@ -137,5 +137,5 @@ Two groups:
 
 ## References
 
-- [TranscriptomeAnalyzer.CountModel.ShrinkFoldChanges](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L390)
+- [TranscriptomeAnalyzer.CountModel.ShrinkFoldChanges](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L448)
 - [Differential_Expression.md](../../../algorithms/Transcriptome/Differential_Expression.md)

@@ -53,8 +53,8 @@ public class SequenceAssembler_VelvetReference_R13_Tests
         }
 
         double lcut = kind == "reflong" && r.GetProperty("lcut").ValueKind == JsonValueKind.Number ? r.GetProperty("lcut").GetDouble() : -1;
-        return SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, k, exp == "auto" ? null : double.Parse(exp), cleanGraph: true,
-            coverageCutoff: cut is "auto" or "0" ? 0 : double.Parse(cut), autoCoverageCutoff: cut == "auto", minContigLength: kind == "ref" ? r.GetProperty("minlen").GetInt32() : 0,
+        return SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, k, exp == "auto" ? null : double.Parse(exp),
+            coverageCutoff: cut == "auto" ? null : double.Parse(cut), autoCoverageCutoff: cut == "auto", minContigLength: kind == "ref" ? r.GetProperty("minlen").GetInt32() : 0,
             coverageMask: mask, longReads: longs.Count > 0 ? longs : null, longMultCutoff: r.TryGetProperty("mult", out var m) ? m.GetInt32() : 2, longCoverageCutoff: lcut,
             references: refs.Count > 0 ? refs : null, longReadLibrary: longLibrary,
             maxCoverage: kind == "options" && r.GetProperty("maxcov").ValueKind == JsonValueKind.Number ? r.GetProperty("maxcov").GetDouble() : null, conserveLong: Conserve(r));
@@ -141,7 +141,7 @@ public class SequenceAssembler_VelvetReference_R13_Tests
         var (roadmaps, preGraph) = SequenceAssembler.VelvetReferenceStages(refs.Concat(reads).ToList(), 15, 1);
         Assert.That(roadmaps, Is.EqualTo("3\t1\t15\t1\nROADMAP 1\nROADMAP 2\nROADMAP 3\n"));
         Assert.That(preGraph, Is.EqualTo("0\t3\t15\t1\nSEQ\t1\n"));
-        Assert.That(SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, null, references: refs, cleanGraph: true), Is.Empty);
+        Assert.That(SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, null, references: refs), Is.Empty);
     }
 
     /// <summary>
@@ -156,7 +156,7 @@ public class SequenceAssembler_VelvetReference_R13_Tests
         var (roadmaps, preGraph) = SequenceAssembler.VelvetReferenceStages(refs.Concat(reads).ToList(), 15, 1);
         Assert.That(roadmaps, Is.EqualTo("8\t1\t15\t1\nROADMAP 1\nROADMAP 2\n-1\t1\t104\t91\nROADMAP 3\n-1\t1\t99\t91\n2\t1\t1\t3\nROADMAP 4\n-1\t1\t94\t91\n2\t1\t1\t3\n3\t1\t1\t6\nROADMAP 5\n2\t0\t2\t3\n3\t0\t1\t6\n4\t0\t1\t6\nROADMAP 6\n3\t0\t5\t6\n4\t0\t1\t6\n5\t0\t0\t5\nROADMAP 7\n4\t0\t5\t6\n5\t0\t0\t5\n6\t0\t0\t5\nROADMAP 8\n"));
         Assert.That(preGraph, Is.EqualTo("2\t8\t15\t1\nNODE\t1\t92\nGGCCCAGTCCAGATCCTCGGAAGTCCCAACTAACGAATAAGTAGATCCTTCTAAATAGTATACTATTTAGAAGGATCTACTTATTCGTTAGTTGGGACTTCCGAGG\nNODE\t2\t36\nAAGGATCTACTTATTCGTTAGTTGGGACTTCCGAGGATCTGGACTGGGCC\nSEQ\t1\n1\t0\t0\t92\n2\t22\t92\t13\n"));
-        Assert.That(CanonSorted(SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, null, references: refs, cleanGraph: true, coverageMask: 0)),
+        Assert.That(CanonSorted(SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, null, references: refs, coverageMask: 0)),
             Is.EqualTo(CanonSorted(["GGCCCAGTCCAGATCCTCGGAAGTCCCAACTAACGAATAAGTAGATCCTTCTAAATAGTATACTATTTAGAAGGATCTACTTATTCGTTAGTTGGGACTTCCGAGG", "AAGGATCTACTTATTCGTTAGTTGGGACTTCCGAGGATCTGGACTGGGCC"])));
     }
 
@@ -169,7 +169,7 @@ public class SequenceAssembler_VelvetReference_R13_Tests
     {
         string[] refs = ["TTTCCGGGTATTGGCCGCTTGGCTAGTCGTCGGCACTGGCTGCTGATACATGCAGAGCTCCTGATAAGCTACCCGCTACGTGGCAGTCGCGCCTCCCCGAATTATCGGTGGTTAGCTTGTGCAGCCTTGACATAGAATTCCGGTGACTCGGGGACGGGCAGAGGCCGTACATGTATCCCGATGTCAGTGATTCCATTTTTCATAGAGGAGTTGTTGAACTCCCAAGAAGCCCGACAGGAGCAGGATTCACGGATCGTACCGAATAACAACTCCCTTATTGCCGCCTACGTCTTCTTTAGG"];
         string[] reads = ["TTTCCGGGTATTGGCCGCTTGGCTAGTCGTCGGCAC", "CCGGGTATTGGCCGCTTGGCTAGTCGTCGGCACTGG", "GGTATTGGCCGCTTGGCTAGTCGTCGGCACTGGCTG", "ATTGGCCGCTTGGCTAGTCGTCGGCACTGGCTGCTG", "GGCCGCTTGGCTAGTCGTCGGCACTGGCTGCTGATA", "CGCTTGGCTAGTCGTCGGCACTGGCTGCTGATACAT", "TTGGCTAGTCGTCGGCACTGGCTGCTGATACATGCA", "GCTAGTCGTCGGCACTGGCTGCTGATACATGCAGAG", "AGTCGTCGGCACTGGCTGCTGATACATGCAGAGCTC", "CGTCGGCACTGGCTGCTGATACATGCAGAGCTCCTG", "CGGCACTGGCTGCTGATACATGCAGAGCTCCTGATA", "CACTGGCTGCTGATACATGCAGAGCTCCTGATAAGC", "TGGCTGCTGATACATGCAGAGCTCCTGATAAGCTAC", "CTGCTGATACATGCAGAGCTCCTGATAAGCTACCCG", "CTGATACATGCAGAGCTCCTGATAAGCTACCCGCTA", "ATACATGCAGAGCTCCTGATAAGCTACCCGCTACGT", "CATGCAGAGCTCCTGATAAGCTACCCGCTACGTGGC", "GCAGAGCTCCTGATAAGCTACCCGCTACGTGGCAGT", "GAGCTCCTGATAAGCTACCCGCTACGTGGCAGTCGC", "CTCCTGATAAGCTACCCGCTACGTGGCAGTCGCGCC", "CTGATAAGCTACCCGCTACGTGGCAGTCGCGCCTCC", "ATAAGCTACCCGCTACGTGGCAGTCGCGCCTCCCCG", "AGCTACCCGCTACGTGGCAGTCGCGCCTCCCCGAAT", "TACCCGCTACGTGGCAGTCGCGCCTCCCCGAATTAT", "CCGCTACGTGGCAGTCGCGCCTCCCCGAATTATCGG", "CTACGTGGCAGTCGCGCCTCCCCGAATTATCGGTGG", "CGTGGCAGTCGCGCCTCCCCGAATTATCGGTGGTTA", "GGCAGTCGCGCCTCCCCGAATTATCGGTGGTTAGCT", "AGTCGCGCCTCCCCGAATTATCGGTGGTTAGCTTGT", "CGCGCCTCCCCGAATTATCGGTGGTTAGCTTGTGCA", "GCCTCCCCGAATTATCGGTGGTTAGCTTGTGCAGCC", "TCCCCGAATTATCGGTGGTTAGCTTGTGCAGCCTTG", "CCGAATTATCGGTGGTTAGCTTGTGCAGCCTTGACA", "AATTATCGGTGGTTAGCTTGTGCAGCCTTGACATAG", "TATCGGTGGTTAGCTTGTGCAGCCTTGACATAGAAT", "CGGTGGTTAGCTTGTGCAGCCTTGACATAGAATTCC", "TGGTTAGCTTGTGCAGCCTTGACATAGAATTCCGGT", "TTAGCTTGTGCAGCCTTGACATAGAATTCCGGTGAC", "GCTTGTGCAGCCTTGACATAGAATTCCGGTGACTCG", "TGTGCAGCCTTGACATAGAATTCCGGTGACTCGGGG", "GCAGCCTTGACATAGAATTCCGGTGACTCGGGGACG", "GCCTTGACATAGAATTCCGGTGACTCGGGGACGGGC", "TTGACATAGAATTCCGGTGACTCGGGGACGGGCAGA", "ACATAGAATTCCGGTGACTCGGGGACGGGCAGAGGC", "TAGAATTCCGGTGACTCGGGGACGGGCAGAGGCCGT", "AATTCCGGTGACTCGGGGACGGGCAGAGGCCGTACA", "TCCGGTGACTCGGGGACGGGCAGAGGCCGTACATGT", "GGTGACTCGGGGACGGGCAGAGGCCGTACATGTATC", "GACTCGGGGACGGGCAGAGGCCGTACATGTATCCCG", "TCGGGGACGGGCAGAGGCCGTACATGTATCCCGATG", "AGTGCCGACGACTAGCCAAGCGGCCAATACCCGGAA", "AGCCAGTGCCGACGACTAGCCAAGCGGCCAATACCC", "CAGCAGCCAGTGCCGACGACTAGCCAAGCGGCCAAT", "GTATCAGCAGCCAGTGCCGACGACTAGCCAAGCGGC", "GCATGTATCAGCAGCCAGTGCCGACGACTAGCCAAG", "CTCTGCATGTATCAGCAGCCAGTGCCGACGACTAGC", "GGAGCTCTGCATGTATCAGCAGCCAGTGCCGACGAC", "ATCAGGAGCTCTGCATGTATCAGCAGCCAGTGCCGA", "GCTTATCAGGAGCTCTGCATGTATCAGCAGCCAGTG", "GGTAGCTTATCAGGAGCTCTGCATGTATCAGCAGCC", "AGCGGGTAGCTTATCAGGAGCTCTGCATGTATCAGC", "ACGTAGCGGGTAGCTTATCAGGAGCTCTGCATGTAT", "TGCCACGTAGCGGGTAGCTTATCAGGAGCTCTGCAT", "CGACTGCCACGTAGCGGGTAGCTTATCAGGAGCTCT", "GGCGCGACTGCCACGTAGCGGGTAGCTTATCAGGAG", "GGGAGGCGCGACTGCCACGTAGCGGGTAGCTTATCA", "TTCGGGGAGGCGCGACTGCCACGTAGCGGGTAGCTT", "ATAATTCGGGGAGGCGCGACTGCCACGTAGCGGGTA", "ACCGATAATTCGGGGAGGCGCGACTGCCACGTAGCG", "AACCACCGATAATTCGGGGAGGCGCGACTGCCACGT", "AGCTAACCACCGATAATTCGGGGAGGCGCGACTGCC", "CACAAGCTAACCACCGATAATTCGGGGAGGCGCGAC", "GCTGCACAAGCTAACCACCGATAATTCGGGGAGGCG", "CAAGGCTGCACAAGCTAACCACCGATAATTCGGGGA", "ATGTCAAGGCTGCACAAGCTAACCACCGATAATTCG", "TTCTATGTCAAGGCTGCACAAGCTAACCACCGATAA", "GGAATTCTATGTCAAGGCTGCACAAGCTAACCACCG", "CACCGGAATTCTATGTCAAGGCTGCACAAGCTAACC", "GAGTCACCGGAATTCTATGTCAAGGCTGCACAAGCT", "CCCCGAGTCACCGGAATTCTATGTCAAGGCTGCACA", "CCGTCCCCGAGTCACCGGAATTCTATGTCAAGGCTG", "CTGCCCGTCCCCGAGTCACCGGAATTCTATGTCAAG", "GCCTCTGCCCGTCCCCGAGTCACCGGAATTCTATGT", "TACGGCCTCTGCCCGTCCCCGAGTCACCGGAATTCT", "CATGTACGGCCTCTGCCCGTCCCCGAGTCACCGGAA", "GATACATGTACGGCCTCTGCCCGTCCCCGAGTCACC", "TCGGGATACATGTACGGCCTCTGCCCGTCCCCGAGT", "GACATCGGGATACATGTACGGCCTCTGCCCGTCCCC"];
-        var got = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 17, null, references: refs, cleanGraph: true, coverageMask: 1);
+        var got = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 17, null, references: refs, coverageMask: 1);
         Assert.That(CanonSorted(got), Is.EqualTo(CanonSorted(["TTTCCGGGTATTGGCCGCTTGGCTAGTCGTCGGCACTGGCTGCTGATACATGCAGAGCTCCTGATAAGCTACCCGCTACGTGGCAGTCGCGCCTCCCCGAATTATCGGTGGTTAGCTTGTGCAGCCTTGACATAGAATTCCGGTGACTCGGGGACGGGCAGAGGCCGTACATGTATCCCGATgtc"])));
         Assert.That(got.Any(c => c.Any(char.IsLower)), Is.True);
         Assert.That(got.All(c => c.Any(char.IsUpper)), Is.True);
@@ -183,19 +183,16 @@ public class SequenceAssembler_VelvetReference_R13_Tests
         var r = Rows("ref").First(x => !x.GetProperty("paired").GetBoolean() && Strings(x.GetProperty("refs")).Count == 1);
         var reads = Strings(r.GetProperty("reads"));
         int k = r.GetProperty("k").GetInt32();
-        Assert.That(SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], k, null, cleanGraph: true, references: []),
-            Is.EqualTo(SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], k, null, cleanGraph: true)));
+        Assert.That(SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], k, null, references: []),
+            Is.EqualTo(SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], k, null)));
     }
 
     [Test]
     public void References_OnTheRetiredStringModel_Throw_AndEvenKNeedsTheHashLengthRule()
     {
         string[] reads = { new string('A', 40) };
-        Assert.Throws<ArgumentException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, velvetGraph: false, references: ["ACGTACGTACGTACGTACGT"]));
         Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 16, 5.0, velvethHashLength: false, references: ["ACGTACGTACGTACGTACGT"]), "an even k without velveth's decrement has no node graph");
         Assert.DoesNotThrow(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 16, 5.0, references: ["ACGTACGTACGTACGTACGT"]), "velveth uses k - 1 (R21a default)");
-        Assert.Throws<ArgumentException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, velvetGraph: false, maxCoverage: 10));
-        Assert.Throws<ArgumentException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, velvetGraph: false, conserveLong: true));
     }
 
     [Test]
@@ -210,7 +207,6 @@ public class SequenceAssembler_VelvetReference_R13_Tests
         Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, longReads: longs, longReadLibrary: new PebbleLongReadLibrary([(1, 1)], 500, 50)));
         Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, longReads: longs, longReadLibrary: new PebbleLongReadLibrary([(0, 1)], 0, 50)));
         Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, longReads: longs, longReadLibrary: new PebbleLongReadLibrary([(0, 1)], 5, null)), "insert / 10 would be 0");
-        Assert.Throws<ArgumentException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, velvetGraph: false, longReads: longs, longReadLibrary: ok));
     }
 
     [Test]
@@ -220,7 +216,7 @@ public class SequenceAssembler_VelvetReference_R13_Tests
         Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, maxCoverage: -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, maxCoverage: double.NaN));
         // every node of covered reads has an integer coverage per k-mer of at least 1, so a cut-off of 0 removes them all
-        Assert.That(SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, cleanGraph: true, maxCoverage: 0), Is.Empty);
-        Assert.That(SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, cleanGraph: true, maxCoverage: 1000), Is.Not.Empty);
+        Assert.That(SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, maxCoverage: 0), Is.Empty);
+        Assert.That(SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, maxCoverage: 1000), Is.Not.Empty);
     }
 }

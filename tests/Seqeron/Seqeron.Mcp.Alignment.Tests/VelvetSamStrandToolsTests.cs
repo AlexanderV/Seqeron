@@ -70,7 +70,6 @@ public class VelvetSamStrandToolsTests
         var reads = pairs.SelectMany(p => new[] { p.Read1, p.Read2 }).ToList();
         var core = SequenceAssembler.ResolveRepeatsWithLibraries(reads, [new PebbleLibrary(Enumerable.Range(0, pairs.Count).Select(i => (2 * i, 2 * i + 1)).ToList(), 150, 15)], 15, null, cleanGraph: true, strandSpecific: true);
         Assert.That(tool.Contigs, Is.EqualTo(core.ToArray()));
-        Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithReadPairs(pairs.ToArray(), 15, 150, 15, null, velvetNodeGraph: false, strandSpecific: true));
     }
 
     [Test]
