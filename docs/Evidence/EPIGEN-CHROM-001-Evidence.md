@@ -212,7 +212,15 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 
 ---
 
+## Audit A14 + A15 (B15, 2026-12-23)
+
+- **Court et al. 2014, Genome Res 24:554 — opened** (https://pmc.ncbi.nlm.nih.gov/articles/PMC3975056/, full text): "Loci were identified which contained at least three Infinium probes with an average minimal difference of 0.3 β-values (absolute methylation difference >30%) between reciprocal genome-wide UPD leukocyte samples"; Methods: "three consecutive probes with an average β-value difference greater than 0.3 (Limma linear model P < 0.05)", plus "the average of three consecutive probes for the normal leukocytes is between the values for the reciprocal genome-wide UPDs" and "within the 0.25–0.75 intermediate methylation range". Implemented as `ImprintingCriterion.Court2014` (Limma leg not evaluable without per-probe data).
+- Akbari et al. 2022 eLife 11:e77898 (opened earlier, F29): allelic DMR p < 0.001, |Δ| > 0.20 → `Akbari2022Delta` (Δ leg) and `PredictImprintedGenesFromAlleleCounts` (both legs).
+- MACS `bdgpeakcall` output is a narrowPeak → `AccessibilityRegion.PeakType = "narrowPeak"`; the Strong/Moderate/Weak tiers had no source and were removed.
+- Roadmap 15-/18-state ChromHMM models (already embedded, F26): single-locus decode is the sourced path for `PredictChromatinState`/`AnnotateHistoneModifications`; oracle = numpy decode of the model files over all 64/32 patterns.
+
 ## Change History
 
+- **2026-12-23 (B15 audit A14/A15)**: Court 2014 criterion text (PMC), narrowPeak label, Roadmap single-locus decoders as the default call.
 - **2026-10-16 (B15 review)**: added the real ChromHMM model/decoding/binarization sources, MACS3 and imprinting-criteria sources and oracles (see "B15 review" above).
 - **2026-06-13**: Initial documentation.

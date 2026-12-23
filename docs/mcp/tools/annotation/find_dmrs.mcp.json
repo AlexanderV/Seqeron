@@ -4,9 +4,9 @@
   "serverName": "Annotation",
   "version": "1.0.0",
   "stability": "stable",
-  "methodId": "EpigeneticsAnalyzer.FindDMRs",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L963",
-  "description": "Identify differentially methylated regions (DMRs) between two single-sample methylation profiles with the methylKit pipeline: non-overlapping tiling windows, pooled-count methylation difference, two-sided Fisher's exact test and q-values (SLIM or BH), then q-value and difference cutoffs.",
+  "methodId": "EpigeneticsAnalyzer.FindDMRsWithReplicates",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Dmr.cs",
+  "description": "Identify differentially methylated regions (DMRs) with the methylKit pipeline: tiling windows (optionally overlapping, stepSize) of pooled read counts per sample, then for one sample per group two-sided Fisher's exact test (or mid-p), and with replicates (additionalControlSamples / additionalTreatmentSamples) logistic regression with optional covariates and overdispersion correction; p-values are adjusted (SLIM default) and windows filtered by q-value, methylation difference and direction.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -16,7 +16,18 @@
       "minDifference": { "type": "number", "description": "Minimum absolute methylation difference (0..1), strict", "default": 0.25 },
       "minCpGCount": { "type": "integer", "description": "Minimum covered CpGs per sample and window", "default": 3 },
       "maxQValue": { "type": "number", "description": "q-value cutoff (0..1], strict", "default": 0.01 },
-      "qValueMethod": { "type": "string", "description": "Multiple-testing adjustment: SLIM (methylKit default) or BH", "enum": ["SLIM", "BH"], "default": "SLIM" }
+      "qValueMethod": { "type": "string", "description": "Multiple-testing adjustment (methylKit adjust)", "enum": ["SLIM", "BH", "fdr", "holm", "hochberg", "hommel", "bonferroni", "BY", "none", "qvalue"], "default": "SLIM" },
+      "stepSize": { "type": ["integer", "null"], "description": "Distance between window starts in bp (step.size); null = windowSize", "default": null },
+      "destrand": { "type": "boolean", "description": "Pool both strands of every CpG before tiling", "default": false },
+      "direction": { "type": "string", "enum": ["all", "hyper", "hypo"], "description": "Windows returned", "default": "all" },
+      "additionalControlSamples": { "type": ["array", "null"], "description": "Further control replicates", "items": { "type": "array", "items": { "type": "object" } }, "default": null },
+      "additionalTreatmentSamples": { "type": ["array", "null"], "description": "Further treatment replicates", "items": { "type": "array", "items": { "type": "object" } }, "default": null },
+      "pairTest": { "type": "string", "enum": ["fisher", "midp"], "description": "One sample per group only", "default": "fisher" },
+      "overdispersion": { "type": "string", "enum": ["none", "MN", "shrinkMN"], "description": "Replicates: overdispersion correction", "default": "none" },
+      "test": { "type": "string", "enum": ["F", "Chisq"], "description": "Replicates: reference distribution", "default": "F" },
+      "effect": { "type": "string", "enum": ["wmean", "mean", "predicted"], "description": "Replicates: definition of the difference", "default": "wmean" },
+      "minSamplesPerGroup": { "type": ["integer", "null"], "description": "Replicates: min.per.group; null = all samples", "default": null },
+      "covariates": { "type": ["array", "null"], "description": "Replicates: numeric covariates, one row per sample, controls first", "items": { "type": "array", "items": { "type": "number" } }, "default": null }
     },
     "required": ["sample1", "sample2"]
   },
@@ -31,7 +42,7 @@
             "start": { "type": "integer" },
             "end": { "type": "integer" },
             "meanDifference": { "type": "number", "description": "pooled methylation difference C2/(C2+T2) - C1/(C1+T1) (coverage-weighted)" },
-            "pValue": { "type": "number", "description": "two-sided Fisher's exact test on pooled counts" },
+            "pValue": { "type": "number", "description": "p-value: Fisher exact / mid-p (one sample per group) or logistic-regression likelihood-ratio test (replicates)" },
             "qValue": { "type": "number", "description": "adjusted p-value over all tested windows" },
             "cpGCount": { "type": "integer" },
             "annotation": { "type": "string", "description": "Hypermethylated (positive diff) or Hypomethylated (negative)" }
@@ -46,7 +57,9 @@
     { "code": 1001, "message": "sample1 cannot be null" },
     { "code": 1001, "message": "sample2 cannot be null" },
     { "code": 1001, "message": "Both samples cannot be empty" },
-    { "code": 1001, "message": "qValueMethod must be 'SLIM' or 'BH'" }
+    { "code": 1001, "message": "<parameter> must be one of: ... (qValueMethod, direction, pairTest, overdispersion, test, effect)" },
+    { "code": 1001, "message": "Too many covariates/too few replicates." },
+    { "code": 1001, "message": "Every covariate row needs the same number of finite values." }
   ],
   "examples": [
     {

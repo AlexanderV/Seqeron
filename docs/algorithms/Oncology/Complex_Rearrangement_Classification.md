@@ -1,235 +1,190 @@
-# Somatic Complex Rearrangement Classification (Chromothripsis Inference)
+# Somatic Complex Rearrangement Classification (Chromothripsis and Chromoplexy)
 
 | Field | Value |
 |-------|-------|
 | Algorithm Group | Oncology / Somatic Structural Variation |
 | Test Unit ID | ONCO-SV-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-06-15 |
+| Implementation Status | Production (published rules; see §5.3 for what is not covered) |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-This algorithm classifies a chromosomal region's somatic copy-number / structural-variant profile as
-**chromothripsis** (a one-off catastrophic shattering-and-repair event) or not, using the inference criteria
-of Korbel & Campbell (2013) [1] together with the operational thresholds of Cortés-Ciriano et al. (2020) [2]
-and the first-pass screen of Magrangeas et al. (2011) [3]. It is the oncology-specific complex-rearrangement
-layer that sits above generic SV detection: generic DEL/DUP/INV/translocation typing from breakpoints is
-provided elsewhere (`StructuralVariantAnalyzer`); this unit recognises the *pattern* of clustered breakpoints
-with oscillating copy number that distinguishes chromothripsis from progressive amplification. The decision is
-a deterministic, rule-based screen, not a probabilistic clinical caller.
+- `DetectChromothripsis` calls **chromothripsis** from somatic SV and total copy-number calls with the ShatterSeek method of
+  Cortés-Ciriano et al. (2020) [2]: interleaved SV clusters, three statistical tests, high / low confidence, multi-chromosome events.
+- `DetectChromoplexy` finds **chromoplexy** chains with the rules of gGnome `chromoplexy()` [5].
+- `ClassifyComplexRearrangement` and `TestBreakpointClustering` are first-pass screens for callers that only have a copy-number
+  profile, an SV count or breakpoint positions.
+
+Generic DEL/DUP/INV/translocation detection from reads belongs to `StructuralVariantAnalyzer`.
 
 ## 2. Scientific / Formal Basis
 
 ### 2.1 Domain Context
 
-Chromothripsis is localized chromosome shattering and repair in a single catastrophic event, producing tens to
-hundreds of clustered rearrangements on one or a few chromosomes [1]. Korbel & Campbell (2013) proposed six
-hallmark criteria for inferring it from cancer genome data: (A) clustering of breakpoints; (B) regularity of
-oscillating copy-number states; (C) interspersed retention and loss of heterozygosity; (D) prevalence of
-rearrangements affecting a specific haplotype; (E) randomness of DNA fragment order and fragment joins; and
-(F) the ability to "walk" the derivative chromosome (invariant alternation between head and tail sequences) [1].
-The signature that most cleanly separates chromothripsis from gradual amplification (e.g. breakage-fusion-bridge)
-is criterion B: the copy number oscillates between (canonically) **two** states rather than climbing through many
-ascending levels [1].
+Korbel & Campbell (2013) [1] list six criteria for chromothripsis: (A) clustering of breakpoints; (B) regularity of oscillating
+copy-number states; (C) interspersed loss and retention of heterozygosity; (D) rearrangements on one haplotype; (E) randomness of
+fragment joins and fragment order; (F) the ability to walk the derivative chromosome. Chromoplexy is a chain of balanced
+rearrangements between distant loci [6].
 
-### 2.2 Core Model
+### 2.2 Chromothripsis (ShatterSeek) [2]
 
-- **Oscillating copy-number changes (criterion B).** Walking the per-segment integer copy numbers in genomic
-  order, an *oscillation* is a segment whose copy-number state differs from the immediately preceding segment.
-  The first-pass chromothripsis screen requires at least **10** oscillating copy-number changes [3] (the lowest
-  of the "10, 20, or 50" first-pass cutoffs cited in the Korbel & Campbell framework [4]). The profile must
-  oscillate between at most a small number of distinct states (canonically two, at most two-or-three) [1]; a
-  monotone or many-state ascending profile is progressive amplification, not chromothripsis.
-- **Structural-variant burden.** Cortés-Ciriano et al. (2020) exclude focal events "comprising fewer than six
-  SVs" [2], so at least **6** clustered intrachromosomal SVs are required.
-- **Confidence tier (segment count).** High-confidence calls "display oscillations between two states in at
-  least seven adjacent segments"; low-confidence calls "involve between four and six segments" [2]. The tier is
-  derived from the count of adjacent oscillating segments (a run of *k* transitions spans *k+1* segments).
-- **Breakpoint clustering (criterion A).** Under the null of uniformly random breakpoints, inter-breakpoint
-  distances are exponentially distributed [1][4]. The exponential distribution has coefficient of variation
-  (CV = sd/mean) equal to 1; over-dispersion toward many short gaps with a few long gaps (a tight cluster plus
-  outliers) gives CV > 1, flagging clustering.
+"SN" is the Supplementary Note of [2].
 
-### 2.3 Modeling Assumptions
+1. **Clusters.** Two intrachromosomal SVs are *interleaved* when their spans overlap and neither contains the other. The connected
+   component with most SVs is the candidate region of a chromosome (SN §1.1). Components tied for the largest size are pooled.
+2. **Interchromosomal SVs** of the region are those with a breakend inside it.
+3. **Copy number.** Adjacent segments of equal copy number are merged. The oscillation length is the longest run of contiguous
+   segments with x[i] = x[i+2].
+4. **Tests**, each corrected by Benjamini–Hochberg, level q ≤ 0.2 (SN §1.1):
+   - *fragment joins*: χ² fit of the DEL-like, DUP-like, head-to-head and tail-to-tail counts to equal proportions. Passes when
+     q > 0.2 (equal proportions not rejected);
+   - *chromosomal enrichment*: two-sided binomial test of the SVs that touch the chromosome, expected share = mappable length. Passes
+     when q ≤ 0.2 and there are more SVs than expected;
+   - *exponential distribution of breakpoints*: one-sample Kolmogorov–Smirnov test of the distances between neighbouring breakpoints
+     against an exponential distribution with the same mean. Passes when q ≤ 0.2.
+5. **Confidence** (SN §1.2):
 
-| ID | Assumption | Consequence if Violated |
-|----|------------|--------------------------|
-| ASM-01 | An "oscillating copy-number change" is operationalised as an adjacent per-segment CN-state transition, with the profile bounded to ≤ 3 distinct states. | If a tool counts oscillations differently (e.g. only full down-up cycles), the screen count differs; calls near the threshold could change. |
-| ASM-02 | Breakpoint clustering is summarised by the coefficient of variation of inter-breakpoint distances against the exponential null (CV = 1). | A different goodness-of-fit statistic (KS, χ²) could flag borderline cases differently; CV is a transparent proxy, not a clinical caller. |
+| Level | Interleaved SVs | Interchromosomal SVs | Oscillating segments | Tests |
+|---|---|---|---|---|
+| High (i) | ≥ 6 | – | ≥ 7 | joins, and enrichment or exponential |
+| High (ii) | ≥ 3 | ≥ 4 | ≥ 7 | joins |
+| High (iii), three sarcoma types only | ≥ 40 intra- + interchromosomal | | – | joins |
+| Low | ≥ 6 | – | 4–6 | joins, and enrichment or exponential |
 
-### 2.4 Properties and Invariants
+6. **Events.** Regions joined by ≥ 2 interchromosomal SVs within ±10 kb belong together, transitively (SN §1.6).
+7. **Canonical**: ≥ 60 % of the segments oscillate between two states. **Timing** (SN §1.7): two states of {0,1,2,3} → without
+   polyploidization; states ≥ 3 → after; in polyploid tumours multiples of two → before.
 
-| ID | Invariant | Holds because |
-|----|-----------|---------------|
-| INV-01 | Oscillation count ∈ [0, n−1] for n segments. | One transition per adjacent pair; n segments have n−1 pairs. |
-| INV-02 | Chromothripsis ⇒ distinct states ∈ [2, 3] AND oscillations ≥ 10 AND SV burden ≥ 6. | Conjunction of criterion B (two-state) [1], the ≥10 first-pass screen [3], and the ≥6 SV floor [2]. |
-| INV-03 | Confidence = High iff oscillating segments ≥ 7; Low iff in [4, 6]; None iff < 4. | Cortés-Ciriano 2020 segment thresholds [2]. |
-| INV-04 | A monotone profile with > 3 distinct states is never Chromothripsis, regardless of length. | Two-state hallmark, criterion B [1]; distinct-state cap in INV-02. |
-| INV-05 | Regular-spacing breakpoints give CV ≈ 0 (not clustered); over-dispersed give CV > 1 (clustered). | CV of equal gaps is 0; exponential null CV = 1 [1][4]. |
+### 2.3 Chromoplexy (gGnome) [5]
 
-### 2.5 Comparison with Related Methods
+Junctions whose breakends of opposite strand are < 10 kb apart form a chain (small DEL/DUP-like junctions ≤ 50 kb and junctions with
+copy number > 3 are left out). A chain is reported when it has ≥ 3 junctions and its long junctions (≥ 10 Mb or interchromosomal)
+leave ≥ 3 footprints after padding every breakend by 10 Mb. `ChainFraction` compares the chain with other junctions within 1 Mb.
 
-| Aspect | Chromothripsis (this layer) | Generic SV typing (`StructuralVariantAnalyzer`) |
-|--------|-----------------------------|--------------------------------------------------|
-| Output | Pattern class (chromothripsis vs not) + confidence | Individual SV type (DEL/DUP/INV/TRA) per breakpoint |
-| Key signal | Oscillating CN between ≤3 states + clustered breakpoints | Read-pair / split-read breakpoint orientation |
-| Scope | Oncology-specific complex-rearrangement recognition | Per-event detection/classification |
+### 2.4 First-pass screens
+
+- `ClassifyComplexRearrangement`: chromothripsis pattern when the profile has ≥ 10 copy-number changes [3][4] over 2–3 states [1] and
+  ≥ 6 clustered SVs [2]. Confidence is the tier of the longest two-state run (≥ 7 High, 4–6 Low) [2].
+- `TestBreakpointClustering`: criterion A. Clustered when the Kolmogorov–Smirnov test rejects the exponential null (p < 0.05) **and**
+  the distances are over-dispersed (CV > 1; regular spacing also rejects the null, with CV < 1).
+
+### 2.5 Properties and Invariants
+
+| ID | Invariant |
+|----|-----------|
+| INV-01 | Copy-number change count ∈ [0, n−1] for n segments. |
+| INV-02 | Screen = Chromothripsis ⇒ 2–3 states, ≥ 10 changes, ≥ 6 SVs. |
+| INV-03 | Screen confidence: High iff the longest two-state run ≥ 7; Low iff 4–6; else None. |
+| INV-04 | A profile with > 3 states never passes the screen. |
+| INV-05 | IsClustered ⇔ CV > 1 and p < 0.05; equal gaps are never clustered. |
+| INV-06 | Results of `DetectChromothripsis` do not depend on the order of SVs, breakends or segments, nor on split segments. |
+| INV-07 | A region is called only when its fragment joins test passes. |
 
 ## 3. Contract
 
-### 3.1 Inputs and Parameters
+### 3.1 Inputs
 
-| Name | Type | Default | Description | Constraints |
-|------|------|---------|-------------|-------------|
-| segmentCopyNumbers | IReadOnlyList&lt;int&gt; | required | Per-segment integer copy numbers in genomic order | non-null; may be empty |
-| StructuralVariantCount | int | required | Clustered intrachromosomal SV burden | ≥ 0 |
-| breakpointPositions | IReadOnlyList&lt;long&gt; | required | Genomic breakpoint coordinates (any order) | non-null; may be empty |
+| Type / parameter | Meaning |
+|------|-------------|
+| `SomaticRearrangement` | Two breakends (chromosome, position, strand) and an optional junction copy number. '+' = the sequence left of the breakpoint is joined, '-' = the sequence right of it; a deletion is +/−. |
+| `TotalCopyNumberSegment` | Chromosome, start, end, integer total copy number, optional minor copy number. |
+| `ChromothripsisOptions` | FDR 0.2, link margin 10 kb, lengths (hg19 mappable by default, `ChromosomeLengthsHg38` available), excluded chromosomes (Y, M), sarcoma flag, ploidy. |
+| `ChromoplexyOptions` | gGnome defaults; `MinChromosomes` = 3 gives the rule used in [2]. |
+| `ComplexRearrangementInput` | Copy numbers in genomic order and the number of clustered SVs. |
 
-### 3.2 Output / Return Value
+### 3.2 Outputs
 
-| Field | Type | Description |
-|-------|------|-------------|
-| Type | ComplexRearrangementType | NotComplex or Chromothripsis |
-| Confidence | ChromothripsisConfidence | None / Low / High from oscillating-segment count |
-| OscillationCount | int | Adjacent CN state transitions |
-| OscillatingSegmentCount | int | Segments participating in the oscillation (k transitions → k+1) |
-| DistinctStateCount | int | Number of distinct CN states |
-| StructuralVariantCount | int | Echo of the input SV burden |
-| BreakpointClusteringResult | record | BreakpointCount, MeanGap, CoefficientOfVariation, IsClustered |
+`ChromothripsisRegion` holds the region, the SV indices, join counts, oscillation lengths, p- and q-values, confidence, canonical flag,
+timing, linked regions and event number. All candidate regions are returned; **calls are those with `Confidence` other than `None`**.
+q-values are NaN for clusters of fewer than 3 SVs, which no criterion accepts. `ChromoplexyEvent` holds the junction indices, footprint
+counts and `ChainFraction`.
 
-### 3.3 Preconditions and Validation
+### 3.3 Validation
 
-`segmentCopyNumbers` and `breakpointPositions` must be non-null (`ArgumentNullException` otherwise). Empty or
-single-element copy-number lists yield 0 oscillations and `NotComplex`. Breakpoint sets with fewer than three
-positions cannot define a CV (fewer than two gaps) and return `IsClustered = false`. Copy numbers are 0-based
-integer states; breakpoints are genomic coordinates and are sorted internally. No randomness is used; output is
-fully deterministic.
+Null lists → `ArgumentNullException`. Empty chromosome names, negative positions, strands other than '+' / '-', overlapping segments,
+negative copy numbers or a minor copy number above half of the total → `ArgumentException`. Options out of range →
+`ArgumentOutOfRangeException`. SVs that touch a chromosome that is not analysed are ignored.
 
-## 4. Algorithm
+## 4. Complexity
 
-### 4.1 High-Level Steps
-
-1. Count adjacent CN-state transitions along the segment profile (oscillations).
-2. Derive oscillating-segment count (transitions + 1 when > 0) and distinct-state count.
-3. Assign confidence tier from oscillating-segment count (≥7 High; 4–6 Low; else None).
-4. Call Chromothripsis iff distinct states ∈ [2,3] AND oscillations ≥ 10 AND SV burden ≥ 6.
-5. (Clustering) Sort breakpoints, compute inter-breakpoint gaps, CV = sd/mean; flag clustered when CV > 1.
-
-### 4.2 Decision Rules, Scoring, Reference Tables
-
-| Constant | Value | Source |
-|----------|-------|--------|
-| MinOscillatingCopyNumberChanges | 10 | Magrangeas et al. 2011 first-pass screen [3][4] |
-| MaxChromothripsisCopyNumberStates | 3 | Korbel & Campbell 2013 (two-or-three state hallmark) [1] |
-| MinChromothripsisSvBurden | 6 | Cortés-Ciriano et al. 2020 (focal <6 SV exclusion) [2] |
-| HighConfidenceOscillatingSegments | 7 | Cortés-Ciriano et al. 2020 (≥7 adjacent segments) [2] |
-| LowConfidenceOscillatingSegments | 4 | Cortés-Ciriano et al. 2020 (4–6 segments) [2] |
-| Exponential-null CV | 1.0 | Korbel & Campbell 2013 (exponential inter-breakpoint distances) [1][4] |
-
-### 4.3 Complexity
-
-| Operation | Time | Space | Notes |
-|-----------|------|-------|-------|
-| CountCopyNumberStateOscillations | O(n) | O(1) | n segments |
-| ClassifyComplexRearrangement | O(n) | O(n) | distinct-state set |
-| TestBreakpointClustering | O(m log m) | O(m) | m breakpoints; dominated by the sort |
+`DetectChromothripsis`: O(n²) in the SVs of one chromosome in the worst case (heavily overlapping spans).
+`DetectChromoplexy`: near-linear for sparse breakends, O(n²) worst case. `TestBreakpointClustering`: O(m log m).
 
 ## 5. Implementation Notes
 
-### 5.1 Location and Entry Points
+### 5.1 Location
 
-**Implementation location:** [OncologyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.cs)
+- [OncologyAnalyzer.ComplexRearrangements.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ComplexRearrangements.cs): `DetectChromothripsis`, `DetectChromoplexy`, `ClassifyFragmentJoin`
+- [OncologyAnalyzer.ClinicalMisc.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ClinicalMisc.cs): `ClassifyComplexRearrangement`, `TestBreakpointClustering`, `CountCopyNumberStateOscillations`
+- [StatisticsHelper.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Infrastructure/StatisticsHelper.cs): the three tests and the FDR correction
 
-- `OncologyAnalyzer.CountCopyNumberStateOscillations(...)`: counts adjacent CN-state transitions.
-- `OncologyAnalyzer.TestBreakpointClustering(...)`: exponential-null CV clustering summary.
-- `OncologyAnalyzer.ClassifyComplexRearrangement(...)`: full chromothripsis classification with confidence tier.
+### 5.2 Licence note
 
-### 5.2 Current Behavior
+ShatterSeek (parklab/ShatterSeek) declares GPL-3 in its DESCRIPTION and "free for academic use only" in its README; gGnome is GPL-3.
+The C# was written from the Supplementary Note after reading both programs. No code or data of either is stored in this repository; the
+mappable hg19 chromosome lengths are the values ShatterSeek ships.
 
-The classifier is a deterministic rule screen. It does not call SVs from raw reads (that is
-`StructuralVariantAnalyzer`'s role); it consumes already-segmented per-region copy numbers and a clustered SV
-count. Criteria C/D/E/F of Korbel & Campbell (LOH interspersion, haplotype prevalence, fragment-join randomness,
-derivative-chromosome walk) are not evaluated; the implemented gate uses criteria A and B plus the
-Cortés-Ciriano SV-burden floor. **Search reuse:** the repository suffix tree is not applicable — there is no
-substring/pattern-matching step here (the work is numeric counting and a statistical summary), so it is not used.
+### 5.3 Not covered
 
-### 5.3 Conformance to Theory / Spec
+- **ChainFinder** [6], the original chromoplexy method: its probability model was not reachable (publisher pages refuse access), so
+  only the gGnome distance rule is available.
+- **Chromoanasynthesis**: the authors of [2] state that separating it from chromothripsis systematically is challenging and did it by hand.
+- **Criterion D** needs haplotype-phased SVs; **fragment order** (part of E) and **F** have no implemented procedure in ShatterSeek, and
+  SN §2 says the walk "is not used in practice". Criterion C is reported (`AlternatingLohBlocks`) but, as in [2], not used for calling.
+- **Visual review**: the authors reviewed all calls and removed 8.5 % of the high- and 10.4 % of the low-confidence ones (SN §1.3).
 
-**Implemented (verbatim from the cited theory/spec):**
+### 5.4 Where the published ShatterSeek code departs from the published method
 
-- Oscillating-CN-change count and the ≥10 first-pass screen (Magrangeas 2011 / Korbel & Campbell framework) [3][4].
-- Two-/three-state oscillation hallmark distinguishing chromothripsis from progressive amplification (criterion B) [1].
-- ≥6 clustered intrachromosomal SV burden floor (Cortés-Ciriano 2020) [2].
-- High/Low/None confidence tiers from adjacent oscillating-segment counts (≥7 / 4–6 / <4) (Cortés-Ciriano 2020) [2].
-- Breakpoint-clustering test against the exponential null via the coefficient of variation (criterion A) [1][4].
+The Supplementary Note is followed. These points of the code (commit 3b3f4cd) were **not** reproduced:
 
-**Intentionally simplified:**
+| # | ShatterSeek code | Here |
+|---|------------------|------|
+| 1 | Exponential test compares breakpoint *positions* with a rate estimated from the *distances* (and re-estimated from random draws) | distances, fixed rate 1/mean |
+| 2 | Enrichment and chromosome-level tests run on a table already filtered by the main loop | all SVs of the tumour |
+| 3 | Translocations are selected with `pos1` where the second breakend (`pos2`) is meant | the breakend on the chromosome |
+| 4 | Breakends are swapped by position without their strands, also for translocations | strands move with their breakends |
 
-- Breakpoint clustering: summarised by CV vs the exponential null rather than a formal goodness-of-fit test;
-  **consequence:** borderline clustering may be flagged differently than a KS/χ² test would.
-- Oscillation = adjacent state transition (not full down-up cycle); **consequence:** the screen count is the
-  transition count, which is the directly source-supported quantity.
+Because of 1 and 2 the p-values of the exponential and enrichment tests differ from those ShatterSeek prints.
 
-**Not implemented:**
+Declared choices, not stated in the sources: FDR correction runs over the candidate regions with ≥ 3 interleaved SVs of the tumour;
+the exponential test needs ≥ 6 breakpoints; a junction with both breakends at one base is a one-base duplication; states 4-6 in a
+polyploid tumour satisfy two timing rules and stay undetermined. The Kolmogorov–Smirnov test takes its rate from the same data, as the
+published method does; this makes it conservative.
 
-- Korbel & Campbell criteria C (interspersed LOH), D (haplotype prevalence), E (fragment-join randomness), and
-  F (derivative-chromosome walk); **users should rely on:** haplotype-aware / breakpoint-sequence tooling
-  (no current in-repo alternative for these criteria).
-- Other complex patterns (chromoplexy, BFB scoring); **users should rely on:** no current alternative.
+## 6. Edge Cases
 
-### 5.4 Deviations and Assumptions
+| Case | Behaviour |
+|------|-----------|
+| Empty / single segment | 0 changes, no oscillation |
+| Staircase 1,2,3,1,2,3,… | oscillation length 2, confidence None |
+| Equal neighbouring segments | merged |
+| < 3 breakpoints, or all at one position | not clustered, p = NaN |
+| No copy-number segments | regions reported, not called (except sarcoma rule iii) |
 
-| # | Item | Type | Impact | Status | Notes |
-|---|------|------|--------|--------|-------|
-| 1 | Oscillation = adjacent transition | Assumption | Affects screen count near threshold | accepted | ASM-01 |
-| 2 | Clustering via CV vs exponential null | Assumption | Borderline clustering flagging | accepted | ASM-02 |
-
-## 6. Edge Cases and Limitations
-
-### 6.1 Edge Cases
-
-| Case | Expected Behavior | Rationale |
-|------|-------------------|-----------|
-| Empty / single segment | 0 oscillations, NotComplex | INV-01 boundary |
-| Monotone rising/falling CN (>3 states) | NotComplex regardless of length | Two-state hallmark, INV-04 [1] |
-| 5 oscillations (below screen) | NotComplex; confidence Low if ≥4 segments | ≥10 screen [3]; tier [2] |
-| SV burden < 6 | NotComplex even if oscillations ≥ 10 | Focal exclusion [2] |
-| < 3 breakpoints | IsClustered = false | CV undefined with < 2 gaps |
-| null inputs | ArgumentNullException | API contract |
-
-### 6.2 Limitations
-
-Only criteria A and B of Korbel & Campbell, plus the Cortés-Ciriano SV-burden floor, are evaluated. The screen
-does not establish chromothripsis on its own (clustering is "necessary but not sufficient" [1][4]); it is a
-deterministic pattern recogniser, not a validated clinical diagnostic. Multi-chromosome events, chromoplexy, and
-breakage-fusion-bridge are out of scope.
-
-## 7. Examples and Related Material
-
-### 7.1 Worked Example
-
-**API usage example:**
+## 7. Examples
 
 ```csharp
-var input = new OncologyAnalyzer.ComplexRearrangementInput(
-    SegmentCopyNumbers: new[] { 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2 }, // 11 segments, 10 oscillations
-    StructuralVariantCount: 12);
-var result = OncologyAnalyzer.ClassifyComplexRearrangement(input);
-// result.Type == Chromothripsis; result.Confidence == High; result.OscillationCount == 10; DistinctStateCount == 2
+var regions = OncologyAnalyzer.DetectChromothripsis(svs, segments,
+    new OncologyAnalyzer.ChromothripsisOptions { MappableChromosomeLengths = OncologyAnalyzer.ChromosomeLengthsHg38 });
+var calls = regions.Where(r => r.Confidence != OncologyAnalyzer.ChromothripsisConfidence.None);
+
+var chains = OncologyAnalyzer.DetectChromoplexy(svs);
+
+var screen = OncologyAnalyzer.ClassifyComplexRearrangement(
+    new OncologyAnalyzer.ComplexRearrangementInput(new[] { 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2 }, StructuralVariantCount: 12));
+// Chromothripsis, High, 10 changes, 11 oscillating segments, 2 states
 ```
 
-**Numerical walk-through:** profile 2,1,2,1,2,1,2,1,2,1,2 → 10 transitions; 2 distinct states {1,2}; 11
-oscillating segments ≥ 7 → High; 10 ≥ 10 and 12 ≥ 6 and states ∈ [2,3] → Chromothripsis.
-
-### 7.3 Related Tests, Evidence, or Documents
-
-- Tests: [OncologyAnalyzer_ClassifyComplexRearrangement_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifyComplexRearrangement_Tests.cs) — covers INV-01..INV-05
-- Evidence: [ONCO-SV-001-Evidence.md](../../../docs/Evidence/ONCO-SV-001-Evidence.md)
+- Tests: [DetectChromothripsis](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectChromothripsis_Tests.cs), [ClassifyComplexRearrangement](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifyComplexRearrangement_Tests.cs), [StatisticsHelper](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/StatisticsHelper_GoodnessOfFit_Tests.cs)
+- Evidence: [ONCO-SV-001-Evidence.md](../../Evidence/ONCO-SV-001-Evidence.md); TestSpec: [ONCO-SV-001.md](../../../tests/TestSpecs/ONCO-SV-001.md)
+- Oracles: `tools/review/oracles/B25/sv_shatterseek_oracle.R`, `sv_gGnome_chromoplexy_oracle.R`
 
 ## 8. References
 
 1. Korbel JO, Campbell PJ. 2013. Criteria for Inference of Chromothripsis in Cancer Genomes. Cell 152(6):1226–1236. https://doi.org/10.1016/j.cell.2013.02.023
-2. Cortés-Ciriano I, Lee JJ-K, Xi R, et al. 2020. Comprehensive analysis of chromothripsis in 2,658 human cancers using whole-genome sequencing. Nature Genetics 52:331–341. https://doi.org/10.1038/s41588-019-0576-7
+2. Cortés-Ciriano I, Lee JJ-K, Xi R, et al. 2020. Comprehensive analysis of chromothripsis in 2,658 human cancers using whole-genome sequencing. Nature Genetics 52:331–341, with Supplementary Note. https://doi.org/10.1038/s41588-019-0576-7 ; code https://github.com/parklab/ShatterSeek
 3. Magrangeas F, Avet-Loiseau H, Munshi NC, Minvielle S. 2011. Chromothripsis identifies a rare and aggressive entity among newly diagnosed multiple myeloma patients. Blood 118(3):675–678. https://doi.org/10.1182/blood-2011-03-344069
-4. Maher CA, Wilson RK. 2012. Chromothripsis and human disease (review enumerating the Korbel & Campbell criteria). https://pmc.ncbi.nlm.nih.gov/articles/PMC3861665/
+4. Zhang C-Z et al. 2013. Chromothripsis and beyond: rapid genome evolution from complex chromosomal rearrangements. Genes & Development 27:2513–2530. https://pmc.ncbi.nlm.nih.gov/articles/PMC3861665/ (review stating the Korbel & Campbell criteria)
+5. Hadi K, et al. 2020. Distinct Classes of Complex Structural Variation Uncovered across Thousands of Cancer Genome Graphs. Cell 183:197–210. Code: https://github.com/mskilab-org/gGnome
+6. Baca SC, et al. 2013. Punctuated Evolution of Prostate Cancer Genomes. Cell 153:666–677.

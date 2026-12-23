@@ -5,7 +5,7 @@
 | Algorithm Group | FileIO |
 | Test Unit ID | PARSE-BED-001 |
 | Related Projects | N/A |
-| Implementation Status | Complete (BEDv1 text BED; bigBed not implemented) |
+| Implementation Status | Complete (BEDv1 text BED; bigBed reading) |
 | Last Reviewed | 2026-12-22 (B20 review, F12-F20) |
 
 ## 1. Overview
@@ -78,16 +78,16 @@ Zero-length features are allowed when `chromStart == chromEnd`, which represents
 | Field | Type | Description |
 |-------|------|-------------|
 | `Chrom` | `string` | Chromosome or scaffold identifier |
-| `ChromStart` | `int` | 0-based inclusive start coordinate |
-| `ChromEnd` | `int` | 0-based exclusive end coordinate |
+| `ChromStart` | `long` | 0-based inclusive start coordinate |
+| `ChromEnd` | `long` | 0-based exclusive end coordinate |
 | `Name` | `string?` | Optional feature name |
 | `Score` | `int?` | Optional score, clamped to `0..1000` (kent `BED_FIX_SCORE`[4]); a non-integer score is read as `null` |
 | `Strand` | `char?` | Optional strand character `+`, `-`, or `.` |
-| `ThickStart` / `ThickEnd` | `int?` | Optional BED display fields |
+| `ThickStart` / `ThickEnd` | `long?` | Optional BED display fields |
 | `ItemRgb` | `string?` | Optional BED display field |
 | `BlockCount` | `int?` | Optional BED12 block count |
-| `BlockSizes` / `BlockStarts` | `int[]?` | Optional BED12 block arrays |
-| `Length` | `int` | Derived feature length `ChromEnd - ChromStart` |
+| `BlockSizes` / `BlockStarts` | `long[]?` | Optional BED12 block arrays |
+| `Length` | `long` | Derived feature length `ChromEnd - ChromStart` |
 | `HasBlocks` | `bool` | Whether the parsed record carries BED12 block information |
 
 ### 3.3 Preconditions and Validation
@@ -103,7 +103,7 @@ Skipped lines: blank lines, comment lines (`#` with no whitespace before it[3]) 
 | blockCount >= 1; blockSizes / blockStarts are comma lists of exactly blockCount unsigned integers (optional trailing comma, no empty elements) | BEDv1 §1.10-1.12; kent |
 | first blockStart is 0; blocks ascend without overlap; each block after the first starts before chromEnd and every block ends within the feature; the last block ends at chromEnd | UCSC FAQ[1]; BEDv1 §1.12; kent |
 
-A score outside 0-1000 is clamped rather than rejected (kent `BED_FIX_SCORE`; plain `bedToBigBed` rejects it, custom tracks keep it). Coordinates are `int`: a coordinate above 2,147,483,647 is not representable and the line is skipped (see 6.2).
+A score outside 0-1000 is clamped rather than rejected (kent `BED_FIX_SCORE`; plain `bedToBigBed` rejects it, custom tracks keep it). Coordinates are signed 64-bit (see 6.2).
 
 ## 4. Algorithm
 
@@ -155,7 +155,11 @@ exonEnd   = exonStart + blockSizes[i]
 - `BedParser.FilterByChrom(...)`, `FilterByRegion(...)`, `FilterByStrand(...)`, `FilterByLength(...)`, `FilterByScore(...)`: Record-level filtering helpers.
 - `BedParser.MergeOverlapping(...)`, `Intersect(...)`, `Subtract(...)`, `ExpandIntervals(...)`: Interval operations over parsed records.
 - `BedParser.ExpandBlocks(...)`, `GetTotalBlockLength(...)`, `GetIntrons(...)`: BED12 block helpers.
-- `BedParser.CalculateStatistics(...)`, `Sort(...)`, `CalculateCoverage(...)`, `WriteToStream(...)`: Statistics, ordering, coverage, and writing utilities.
+- `BedParser.CalculateStatistics(...)`, `Sort(...)`, `CalculateCoverage(...)`, `WriteToStream(...)`: Statistics, ordering, coverage, and writing utilities. A sum of 64-bit lengths beyond 2^63-1 is reported as `long.MaxValue` (`TotalBases`, `GetTotalBlockLength`); the mean uses the exact sum (F103).
+- [BigBedReader.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BigBedReader.cs): `BigBedReader.Open(path)` / `new BigBedReader(stream)`; `Chromosomes`, `AutoSql`, `FieldCount`, `DefinedFieldCount`, `ItemCount`; `ReadItems()` / `Query(chrom, start, end)` (raw columns) and `ReadRecords()` / `QueryRecords(...)` (`BedRecord`).
+
+Indexed region queries on BGZF-compressed BED files with a tabix or CSI index return the raw lines through
+`TabixReader` (see [VCF_Parsing.md](VCF_Parsing.md) 5.4).
 
 ### 5.2 Current Behavior
 
@@ -163,7 +167,7 @@ exonEnd   = exonStart + blockSizes[i]
 - `MergeOverlapping(records, maxDistance = 0, strandSpecific = false)` = bedtools `merge [-d N] [-s]`: same-chromosome intervals merge when `next.start - current.end <= maxDistance` (0 merges book-ended intervals, -1 only overlapping ones); the result is BED3 (plus the strand with `strandSpecific`), sorted by chromosome and start. With `strandSpecific` records whose strand is not `+`/`-` are left out, as bedtools does.
 - `Intersect(a, b, sameStrand = false)` = bedtools `intersect -a A -b B [-s]`: one record per overlapping pair, overlap coordinates, A's name/score/strand (never B's). With `sameStrand` a record with strand `.` matches nothing.
 - `Subtract` keeps A's other fields on each remaining piece (bedtools `subtract`).
-- `ExpandIntervals` follows bedtools `slop -s -l upstream -r downstream`: on `-` the upstream amount extends chromEnd; starts are clamped at 0 (no chromosome-size clamp).
+- `ExpandIntervals` follows bedtools `slop -s -l upstream -r downstream`: on `-` the upstream amount extends chromEnd; starts are clamped at 0 (no chromosome-size clamp) and ends saturate at `long.MaxValue`.
 - `ExtractSequence` follows bedtools `getfasta -s`: on `-` the slice is reverse-complemented with the canonical IUPAC complement, keeping each base's case (`ACGTacgtNNRYacgT`, [2,14), `-` → `gtRYNNacgtAC`).
 - `CalculateCoverage` yields depth change points (one row per constant-depth segment) rather than one row per base.
 - `WriteToStream(..., BedFormat.Auto)` writes the smallest BEDn layout (3-9 or 12) that holds every populated field of every record, the same on every line, filling missing fields with the BEDv1 uninformative values.
@@ -184,7 +188,7 @@ exonEnd   = exonStart + blockSizes[i]
 
 **Not implemented:**
 
-- bigBed conversion and AutoSQL (`.as`) validation of custom fields; **users should rely on:** external UCSC tooling for those workflows.
+- Writing bigBed and AutoSQL (`.as`) validation of custom fields (the embedded autoSql text is returned as is); **users should rely on:** UCSC `bedToBigBed` for those workflows.
 
 ## 6. Edge Cases and Limitations
 
@@ -201,13 +205,17 @@ exonEnd   = exonStart + blockSizes[i]
 
 ### 6.2 Limitations
 
-Coordinates are stored as 32-bit `int` (`BedRecord`, `GenomicInterval`, MCP `BedRecordResult`), so a coordinate above 2,147,483,647 (BEDv1 allows up to 2^64-1; a few assemblies have longer chromosomes) is skipped as not representable. Widening to `long` is a breaking change of the public record types and of the shared MCP result DTO, recorded for an owner decision in the B20 report.
+Coordinates, thick bounds and block values are signed 64-bit (`BedRecord`, `GenomicInterval`, `SequenceIO.BedEntry`, MCP `BedRecordResult`), the range of bedtools (`CHRPOS = int64_t`). BEDv1 allows up to 2^64-1; a value above 2^63-1 is skipped, as bedtools rejects it.
 
 ## 7. Examples and Related Material
 
+### 7.1 bigBed Reading
+
+`BigBedReader` reads the binary indexed form of BED (Kent et al. 2010; layout as in kent `bbiFile.h`, `bPlusTree.c`, `cirTree.c`, `bigBed.c`): 64-byte header (magic `0x8789F2EB`, either byte order), zero-terminated autoSql text, chromosome B+ tree (`0x78CA8C91`), R-tree index (`0x2468ACE0`) and data blocks of `chromId, start, end, rest\0`, zlib-compressed when `uncompressBufSize > 0`. A region query is kent `bigBedIntervalQuery`: items with `start < qEnd && end > qStart`, plus zero-length items touching either end; an unknown `chr`-prefixed name is retried without the prefix. `ReadRecords`/`QueryRecords` read the first `definedFieldCount` columns (BED3-BED9 or BED12) by the `BedParser` field rules, so they equal parsing the `bigBedToBed` output; custom columns are in `BigBedItem.Rest`; an item that breaks a BED rule raises `InvalidDataException`. bigBed coordinates are unsigned 32-bit. Zoom levels, total summary and extra name indexes are not read.
+
 ### 7.3 Related Tests, Evidence, or Documents
 
-- Tests: [BedParserTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BedParserTests.cs), [BedParserSpecConformanceTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BedParserSpecConformanceTests.cs) (oracle-locked: bedToBigBed, bedtools 2.31.1)
+- Tests: [BedParserTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BedParserTests.cs), [BedParserSpecConformanceTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BedParserSpecConformanceTests.cs) (oracle-locked: bedToBigBed, bedtools 2.31.1), [BedParserInt64Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BedParserInt64Tests.cs), [BigBedReaderTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BigBedReaderTests.cs) (oracle-locked: bedToBigBed / bigBedToBed)
 - Related tests: [BedFilterTests.cs](../../../tests/Seqeron/Seqeron.Mcp.Parsers.Tests/BedFilterTests.cs), [BedIntersectTests.cs](../../../tests/Seqeron/Seqeron.Mcp.Parsers.Tests/BedIntersectTests.cs), [BedMergeTests.cs](../../../tests/Seqeron/Seqeron.Mcp.Parsers.Tests/BedMergeTests.cs)
 - Test specification: [PARSE-BED-001.md](../../../tests/TestSpecs/PARSE-BED-001.md)
 

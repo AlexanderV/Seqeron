@@ -2012,7 +2012,7 @@ public class OncologyCombinatorialTests
     // Sources: US Patent 11,085,084 B2 / Avanzini (2020) — Poisson λ = n·d·k, p = 1 − e^(−λ); Newman et al.
     // (2014) CAPP-Seq detection range; Pessoa et al. (2023) worked example (n=15000, d=0.001 → λ=15).
     //
-    // IsCtDnaDetected ⟺ λ = n·d·k ≥ 1 AND p = 1 − e^(−λ) ≥ minDetectionProbability (default 0.95).
+    // IsCtDnaDetected ⟺ p = 1 − e^(−n·d·k) ≥ minDetectionProbability (default 0.95).
     //
     // Checklist axes tumorFraction(3) × depth(3) × errorRate(2) map onto the real knobs:
     //   • tumorFraction → mutant allele fraction d ∈ {0.0005, 0.001, 0.01}.
@@ -2030,7 +2030,7 @@ public class OncologyCombinatorialTests
     /// <summary>
     /// For every (mutant allele fraction, genome equivalents, reporter count) the expected mutant-molecule
     /// count, the Poisson detection probability and the detection decision match the closed forms
-    /// λ = n·d·k, p = 1 − e^(−λ), detected ⟺ λ ≥ 1 ∧ p ≥ 0.95.
+    /// λ = n·d·k, p = 1 − e^(−λ), detected ⟺ p ≥ 0.95.
     /// </summary>
     [Test, Combinatorial]
     public void CtDnaDetection_FractionDepthReporterGrid_MatchesPoissonModel(
@@ -2040,14 +2040,14 @@ public class OncologyCombinatorialTests
     {
         double lambda = (double)genomeEquivalents * mutantAlleleFraction * reporterCount;
         double expectedProbability = 1.0 - Math.Exp(-lambda);
-        bool expectedDetected = lambda >= 1.0 && expectedProbability >= 0.95;
+        bool expectedDetected = expectedProbability >= 0.95;
 
         OncologyAnalyzer.ExpectedMutantMolecules(genomeEquivalents, mutantAlleleFraction, reporterCount)
             .Should().BeApproximately(lambda, 1e-9, "λ = n·d·k");
         OncologyAnalyzer.CtDnaDetectionProbability(genomeEquivalents, mutantAlleleFraction, reporterCount)
             .Should().BeApproximately(expectedProbability, 1e-12, "p = 1 − e^(−λ)");
         OncologyAnalyzer.IsCtDnaDetected(genomeEquivalents, mutantAlleleFraction, reporterCount)
-            .Should().Be(expectedDetected, "detected ⟺ λ ≥ 1 ∧ p ≥ 0.95");
+            .Should().Be(expectedDetected, "detected ⟺ p ≥ 0.95");
     }
 
     /// <summary>
@@ -2066,19 +2066,19 @@ public class OncologyCombinatorialTests
     }
 
     /// <summary>
-    /// Interaction witness (λ ≥ 1 physical gate): even when the probability clears a permissive threshold,
-    /// detection requires at least one expected mutant molecule — a sample with λ = 0.5 is undetectable
-    /// (no molecule expected) while λ = 1.2 is detected. Source: Poisson physical limit (US Patent 11,085,084).
+    /// Interaction witness (audit A2): the Poisson model has no λ ≥ 1 gate. λ = 0.5 gives p = 0.3935, which clears a
+    /// 0.3 threshold; the λ ≥ 1 rule applies only when the caller asks for it. Source: p = 1 − e^(−n·d·k)
+    /// (US Patent 11,085,084).
     /// </summary>
     [Test]
-    public void IsCtDnaDetected_LambdaBelowOne_IsUndetectableDespiteProbabilityThreshold()
+    public void IsCtDnaDetected_LambdaBelowOne_DependsOnOptionalMoleculeFloor()
     {
-        // λ = 1000·0.0005·1 = 0.5 → p ≈ 0.393 ≥ 0.3 threshold, but λ < 1 → not detected.
         OncologyAnalyzer.IsCtDnaDetected(1000, 0.0005, 1, minDetectionProbability: 0.3)
-            .Should().BeFalse("fewer than one expected mutant molecule cannot be detected");
-        // λ = 1200·0.001·1 = 1.2 → p ≈ 0.699 ≥ 0.3 and λ ≥ 1 → detected.
-        OncologyAnalyzer.IsCtDnaDetected(1200, 0.001, 1, minDetectionProbability: 0.3)
-            .Should().BeTrue("λ ≥ 1 and p clears the threshold");
+            .Should().BeTrue("λ = 0.5 ⇒ p = 0.3935 ≥ 0.3");
+        OncologyAnalyzer.IsCtDnaDetected(1000, 0.0005, 1, minDetectionProbability: 0.3, requireExpectedMolecule: true)
+            .Should().BeFalse("λ = 0.5 < 1 with the opt-in floor");
+        OncologyAnalyzer.IsCtDnaDetected(1200, 0.001, 1, minDetectionProbability: 0.3, requireExpectedMolecule: true)
+            .Should().BeTrue("λ = 1.2 ≥ 1 and p clears the threshold");
     }
 
     /// <summary>
@@ -2921,7 +2921,13 @@ public class OncologyCombinatorialTests
         for (int i = 1; i < profile.Count; i++)
             if (profile[i] != profile[i - 1]) oscillations++;
         int distinct = profile.Distinct().Count();
-        int oscillatingSegments = oscillations > 0 ? oscillations + 1 : 0;
+        // Longest run of contiguous segments alternating between two states (Cortés-Ciriano 2020); the profiles have no equal
+        // neighbours except the constant one, so it is the longest window with exactly two distinct values.
+        int oscillatingSegments = 0;
+        for (int from = 0; from < profile.Count; from++)
+            for (int length = 2; from + length <= profile.Count; length++)
+                if (profile.Skip(from).Take(length).Distinct().Count() == 2)
+                    oscillatingSegments = Math.Max(oscillatingSegments, length);
         bool chromo = distinct is >= 2 and <= 3 && oscillations >= 10 && svBurden >= 6;
         var expectedConfidence = oscillatingSegments >= 7 ? OncologyAnalyzer.ChromothripsisConfidence.High
             : oscillatingSegments >= 4 ? OncologyAnalyzer.ChromothripsisConfidence.Low

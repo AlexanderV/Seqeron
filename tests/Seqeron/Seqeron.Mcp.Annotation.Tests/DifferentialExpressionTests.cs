@@ -125,4 +125,20 @@ public class DifferentialExpressionTests
         });
         Assert.Throws<ArgumentException>(() => AnnotationTools.DifferentialExpression(log2, method: "deseq"));
     }
+
+    [Test]
+    public void DifferentialExpression_FoldChangeShrinkage()
+    {
+        // The reference values are in TranscriptomeAnalyzer_CountDesigns_Tests.
+        var counts = Enumerable.Range(0, 20)
+            .Select(i => new DiffExprInputDto($"c{i}", [50 + i, 60 - i, 55], [52, 58 - i, 50 + i])).ToList();
+        counts.Add(new DiffExprInputDto("few", [1, 2, 3], [4, 5, 6]));
+        double FoldChange(string shrinkage) => AnnotationTools
+            .DifferentialExpression(counts, method: "negative-binomial", foldChangeShrinkage: shrinkage)
+            .Results.Single(r => r.GeneId == "few").Log2FoldChange;
+        Assert.That(FoldChange("normal"), Is.GreaterThan(0).And.LessThan(FoldChange("none") / 2));
+        Assert.That(FoldChange("cauchy"), Is.GreaterThan(0).And.LessThan(FoldChange("none") / 2));
+        Assert.Throws<ArgumentException>(() => FoldChange("ashr"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.DifferentialExpression(counts, foldChangeShrinkage: "normal"));
+    }
 }

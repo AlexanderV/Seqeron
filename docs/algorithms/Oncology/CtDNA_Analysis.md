@@ -6,7 +6,7 @@
 | Test Unit ID | ONCO-CTDNA-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Production |
-| Last Reviewed | 2026-09-28 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -31,7 +31,13 @@ In the low-burden regime (λ < 3) detection is Poisson-limited: small changes in
 
 **Mass → genome equivalents.** One haploid human genome = 3.3 pg of DNA [5]; therefore genome equivalents = mass(ng) · 1000 / 3.3 (≈ 303 GE per ng) [6].
 
-**Tumour fraction.** For a clonal heterozygous somatic SNV at a copy-neutral diploid locus the expected VAF is v = π/2 (the m = 1, n_tot = 2 case of the CNAqc expected-VAF relation v = m·π / [2(1−π) + π·n_tot]) [4], so the tumour-derived fraction = 2·v.
+**Tumour fraction.** For a clonal heterozygous somatic SNV at a copy-neutral diploid locus the expected VAF is v = π/2 (the m = 1, n_tot = 2 case of the CNAqc expected-VAF relation v = m·π / [2(1−π) + π·n_tot]) [4], so the tumour-derived fraction = 2·v. For any known multiplicity m and tumour total copy number n the relation inverts to
+
+```
+π = 2·v / (m + 2·v − n·v)
+```
+
+(`purity_estimation_fun` in the CNAqc source). π is the fraction of tumour *genomes* (cells) contributing to the cfDNA; the tumour share of the DNA *molecules* at the locus is π·n / (2(1−π) + π·n), which equals π only for n = 2.
 
 **Mean VAF.** Per reporter VAF = alt reads / total reads; the ctDNA level is summarized as the mean fraction across reporters [3].
 
@@ -62,6 +68,8 @@ In the low-burden regime (λ < 3) detection is Poisson-limited: small changes in
 | `mutantAlleleFraction` | `double` | required | Mutant allele fraction d | finite, ∈ [0, 1] |
 | `reporterCount` | `int` | 1 | Independent tumour reporters k | ≥ 1 |
 | `minDetectionProbability` | `double` | 0.95 | Threshold p to call detected (`IsCtDnaDetected`) | ∈ (0, 1] |
+| `requireExpectedMolecule` | `bool` | `false` | Extra caller rule λ ≥ 1 (`IsCtDnaDetected`); not part of the model | — |
+| `variants` (copy-number form) | `IEnumerable<PurityVariant>` | required | Plasma VAF, multiplicity m, tumour total copy number n (normal copy number, default 2) | m ≤ n; implied π ≤ 1 |
 | `variants` | `IEnumerable<VariantObservation>` | required | Plasma reporters (tumour read counts used) | non-null, non-empty |
 | `cfDnaNanograms` | `double` | required | cfDNA input mass | finite, ≥ 0 |
 
@@ -71,8 +79,9 @@ In the low-burden regime (λ < 3) detection is Poisson-limited: small changes in
 |-------|------|-------------|
 | `CtDnaDetectionProbability` | `double` | p = 1 − e^(−n·d·k) ∈ [0, 1] |
 | `ExpectedMutantMolecules` | `double` | λ = n·d·k |
-| `IsCtDnaDetected` | `bool` | λ ≥ 1 AND p ≥ threshold |
+| `IsCtDnaDetected` | `bool` | p ≥ threshold (and λ ≥ 1 only with `requireExpectedMolecule`) |
 | `CalculateTumorFraction` | `double` | 2 · mean clonal het VAF ∈ [0, 1] |
+| `CalculateTumorFractionFromCopyNumber` | `double` | mean of 2v / (m + 2v − n·v) ∈ [0, 1] |
 | `CalculateMeanVaf` | `double` | mean of alt/total across reporters ∈ [0, 1] |
 | `HaploidGenomeEquivalents` | `double` | ng · 1000 / 3.3 |
 
@@ -86,7 +95,7 @@ In the low-burden regime (λ < 3) detection is Poisson-limited: small changes in
 
 1. Compute λ = n·d·k.
 2. Detection probability: p = 1 − e^(−λ).
-3. Detection decision: detected ⇔ λ ≥ 1 AND p ≥ threshold.
+3. Detection decision: detected ⇔ p ≥ threshold.
 4. Tumour fraction: mean of per-variant VAFs (each ≤ 0.5), multiply by 2 (result ∈ [0,1] by construction).
 5. Mean VAF: arithmetic mean of per-variant VAFs.
 6. Genome equivalents: ng · 1000 / 3.3.
@@ -98,7 +107,7 @@ In the low-burden regime (λ < 3) detection is Poisson-limited: small changes in
 | pg per haploid genome | 3.3 | Devonshire et al. 2014 [5] |
 | genome equivalents per ng | ≈ 303 (1000/3.3) | Alcaide et al. 2020 [6] |
 | tumour fraction factor | 2 (TF = 2·VAF) | Antonello et al. 2024 [4] |
-| min expected mutant molecules λ | 1 | Poisson detection model [2] |
+| optional λ floor (`requireExpectedMolecule`) | 1 | caller rule, not in the model |
 | default detection probability | 0.95 | 95% sensitivity convention; Newman 2014 [3] |
 
 ### 4.3 Complexity
@@ -106,7 +115,7 @@ In the low-burden regime (λ < 3) detection is Poisson-limited: small changes in
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
 | Detection probability / λ / GE | O(1) | O(1) | scalar arithmetic |
-| Tumour fraction / mean VAF | O(n) | O(1) | single pass over n reporters; matches Registry O(n) |
+| Tumour fraction (both forms) / mean VAF | O(n) | O(1) | single pass over n reporters; matches Registry O(n) |
 
 ## 5. Implementation Notes
 
@@ -116,8 +125,9 @@ In the low-burden regime (λ < 3) detection is Poisson-limited: small changes in
 
 - `OncologyAnalyzer.CtDnaDetectionProbability(int, double, int)`: p = 1 − e^(−n·d·k).
 - `OncologyAnalyzer.ExpectedMutantMolecules(int, double, int)`: λ = n·d·k.
-- `OncologyAnalyzer.IsCtDnaDetected(int, double, int, double)`: λ ≥ 1 AND p ≥ threshold.
+- `OncologyAnalyzer.IsCtDnaDetected(int, double, int, double, bool)`: p ≥ threshold, optional λ ≥ 1 rule.
 - `OncologyAnalyzer.CalculateTumorFraction(IEnumerable<VariantObservation>)`: 2 · mean clonal het VAF.
+- `OncologyAnalyzer.CalculateTumorFractionFromCopyNumber(IEnumerable<PurityVariant>)`: mean of the per-variant inversion used by `EstimatePurity` (which reports the median).
 - `OncologyAnalyzer.CalculateMeanVaf(IEnumerable<VariantObservation>)`: mean of alt/total.
 - `OncologyAnalyzer.HaploidGenomeEquivalents(double)`: ng → GE.
 
@@ -136,7 +146,7 @@ In the low-burden regime (λ < 3) detection is Poisson-limited: small changes in
 
 **Intentionally simplified:**
 
-- Detection decision: the literature gives the probability but no single universal "called detected" threshold; the boolean `IsCtDnaDetected` adds a caller-supplied probability threshold (default 0.95) and a λ ≥ 1 physical floor. **Consequence:** the boolean (not the probability) depends on the 0.95 default; callers needing a different operating point pass their own threshold.
+- Detection decision: the literature gives the probability but no single universal "called detected" threshold; the boolean `IsCtDnaDetected` adds a caller-supplied probability threshold (default 0.95). Until review 2026-09 it also required λ ≥ 1; that floor contradicted the model (λ = 0.5 still gives p = 0.39) and is now opt-in. The default threshold is unaffected, because p ≥ 0.95 already needs λ ≥ 2.996. **Consequence:** the boolean (not the probability) depends on the 0.95 default; callers needing a different operating point pass their own threshold.
 
 **Not implemented:**
 
@@ -150,14 +160,14 @@ In the low-burden regime (λ < 3) detection is Poisson-limited: small changes in
 | Case | Expected Behavior | Rationale |
 |------|-------------------|-----------|
 | n = 0 or d = 0 | p = 0; not detected | λ = 0 ⇒ 1 − e⁰ = 0 [2] |
-| Sub-molecule input (λ < 1) | not detected even if p > 0 | cannot observe < 1 expected mutant molecule [2] |
+| Sub-molecule input (λ < 1) | decided by p alone (λ = 0.5 ⇒ p = 0.3935) | λ is an expectation, not a count [2] |
 | VAF below assay LoD (~0.025%) | low p; typically not detected | validated detection range starts at 0.025% [3] |
 | Mean VAF > 0.5 in tumour-fraction | per-variant VAF > 0.5 throws | impossible for diploid het SNV [4] |
 | Empty / null variant set | `ArgumentException` / `ArgumentNullException` | statistic undefined |
 
 ### 6.2 Limitations
 
-The detection model assumes independent Poisson sampling and does not model PCR/library duplication, error-suppression (UMIs), or strand-specific recovery. Tumour-fraction estimation is valid only for clonal heterozygous copy-neutral diploid loci; sub-clonal variants or copy-number-altered loci bias the estimate. No fragmentomics (fragment-size distribution) is provided.
+The detection model assumes independent Poisson sampling and does not model PCR/library duplication, error-suppression (UMIs), or strand-specific recovery. Tumour-fraction estimation assumes clonal mutations; `CalculateTumorFraction` also assumes heterozygous copy-neutral diploid loci (use the copy-number form elsewhere). Sub-clonal variants bias both. No fragmentomics (fragment-size distribution) is provided.
 
 ## 7. Examples and Related Material
 

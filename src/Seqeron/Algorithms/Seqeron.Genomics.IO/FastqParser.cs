@@ -368,7 +368,7 @@ public static class FastqParser
     /// cutadapt's placement notation (<c>X</c>, <c>^</c>, <c>$</c>), 5' and linked adapters are offered by
     /// <c>SequenceAssembler.TrimAdapters</c> (Alignment).</param>
     /// <param name="minOverlap">cutadapt <c>-O</c>; at least 1 (cutadapt's own default is 3; this method's is 5).</param>
-    /// <param name="errorRate">cutadapt <c>-e</c>, default 0.1; a value ≥ 1 is an absolute number of errors; 0 = exact matching.</param>
+    /// <param name="errorRate">cutadapt <c>-e</c>, default 0.1; a value ≥ 1 is an absolute number of errors (more than the adapter length counts as the adapter length); 0 = exact matching.</param>
     /// <param name="indels">Allow insertions/deletions (cutadapt default); <c>false</c> = <c>--no-indels</c>.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="minOverlap"/> &lt; 1, or <paramref name="errorRate"/> negative or NaN.</exception>
     /// <exception cref="ArgumentException">The adapter is not an IUPAC sequence or consists of <c>N</c> only, or the read is not ASCII.</exception>
@@ -395,7 +395,11 @@ public static class FastqParser
         int nCount = reference.Count(c => c == 'N');
         if (nCount == reference.Length)
             throw new ArgumentException("Cannot have only N wildcards in the sequence.", nameof(adapter));
-        double maxErrorRate = errorRate >= 1 ? errorRate / (reference.Length - nCount) : errorRate;
+        // An alignment never needs more errors than the adapter is long, so a larger absolute count changes nothing
+        // (and, unclamped, would size cutadapt's k-mer chunks and error band by the number given).
+        double maxErrorRate = errorRate >= 1
+            ? Math.Min(errorRate, reference.Length) / (reference.Length - nCount)
+            : errorRate;
         int overlap = Math.Min(minOverlap, reference.Length);
         bool wildcards = reference.Any(c => c is not ('A' or 'C' or 'G' or 'T'));
 

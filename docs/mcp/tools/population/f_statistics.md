@@ -26,7 +26,7 @@ For both estimators (1 − Fit) = (1 − Fis)(1 − Fst). A statistic whose deno
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L996](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L996)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [F_Statistics.md](../../../algorithms/Population_Genetics/F_Statistics.md)
 
 ## Input Schema

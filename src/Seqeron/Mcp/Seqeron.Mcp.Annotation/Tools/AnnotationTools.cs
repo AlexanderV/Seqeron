@@ -1149,9 +1149,9 @@ public partial class AnnotationTools
         return ToDto(profile);
     }
 
-    /// <summary>Identify differentially methylated regions between two samples.</summary>
+    /// <summary>Identify differentially methylated regions between two groups of samples.</summary>
     [McpServerTool(Name = "find_dmrs", Title = "Epigenetics — Find DMRs", ReadOnly = true)]
-    [Description("Identify differentially methylated regions (DMRs) between two single-sample methylation profiles with the methylKit pipeline: non-overlapping tiling windows, pooled-count methylation difference, two-sided Fisher's exact test and q-values (SLIM or BH), then q-value and difference cutoffs.")]
+    [Description("Identify differentially methylated regions (DMRs) with the methylKit pipeline: tiling windows (optionally overlapping, stepSize) of pooled read counts per sample, then for one sample per group two-sided Fisher's exact test (or mid-p), and with replicates (additionalControlSamples / additionalTreatmentSamples) logistic regression with optional covariates and overdispersion correction; p-values are adjusted (SLIM default) and windows filtered by q-value, methylation difference and direction.")]
     public static FindDmrsResult FindDmrs(
         [Description("Methylation sites for sample 1 (control)")] IReadOnlyList<MethylationSiteDto> sample1,
         [Description("Methylation sites for sample 2 (treatment)")] IReadOnlyList<MethylationSiteDto> sample2,
@@ -1159,41 +1159,99 @@ public partial class AnnotationTools
         [Description("Minimum absolute methylation difference for a DMR (0..1), strict")] double minDifference = 0.25,
         [Description("Minimum covered CpGs per sample and window")] int minCpGCount = 3,
         [Description("q-value cutoff (0..1], strict; methylKit default 0.01")] double maxQValue = 0.01,
-        [Description("Multiple-testing adjustment of the Fisher p-values: 'SLIM' (methylKit default) or 'BH'")] string qValueMethod = "SLIM")
+        [Description("Multiple-testing adjustment: 'SLIM' (methylKit default), 'BH', 'fdr', 'holm', 'hochberg', 'hommel', 'bonferroni', 'BY', 'none' or 'qvalue'")] string qValueMethod = "SLIM",
+        [Description("Distance between window starts in bp (methylKit step.size); omit for non-overlapping windows")] int? stepSize = null,
+        [Description("Pool both strands of every CpG before tiling (methylKit destrand)")] bool destrand = false,
+        [Description("Windows returned: 'all', 'hyper' or 'hypo'")] string direction = "all",
+        [Description("Further control replicates (one site list per sample)")] IReadOnlyList<IReadOnlyList<MethylationSiteDto>>? additionalControlSamples = null,
+        [Description("Further treatment replicates (one site list per sample)")] IReadOnlyList<IReadOnlyList<MethylationSiteDto>>? additionalTreatmentSamples = null,
+        [Description("One sample per group only: 'fisher' (default) or 'midp'")] string pairTest = "fisher",
+        [Description("Replicates: 'none' (default), 'MN' or 'shrinkMN'")] string overdispersion = "none",
+        [Description("Replicates: 'F' (default; F test when overdispersion > 1) or 'Chisq'")] string test = "F",
+        [Description("Replicates: definition of the difference, 'wmean' (default), 'mean' or 'predicted'")] string effect = "wmean",
+        [Description("Replicates: minimum samples per group covering a window (methylKit min.per.group); omit to require all")] int? minSamplesPerGroup = null,
+        [Description("Replicates: numeric covariates, one row per sample, all control samples first")] IReadOnlyList<IReadOnlyList<double>>? covariates = null)
     {
         ArgumentNullException.ThrowIfNull(sample1);
         ArgumentNullException.ThrowIfNull(sample2);
         if (sample1.Count == 0 && sample2.Count == 0)
             throw new ArgumentException("Both samples cannot be empty", nameof(sample1));
 
-        var method = (qValueMethod ?? string.Empty).Trim().ToUpperInvariant() switch
+        var options = new EpigeneticsAnalyzer.DmrOptions
         {
-            "SLIM" => EpigeneticsAnalyzer.DmrQValueMethod.Slim,
-            "BH" => EpigeneticsAnalyzer.DmrQValueMethod.BenjaminiHochberg,
-            _ => throw new ArgumentException("qValueMethod must be 'SLIM' or 'BH'", nameof(qValueMethod))
+            WindowSize = windowSize,
+            StepSize = stepSize,
+            MinDifference = minDifference,
+            MinCpGCount = minCpGCount,
+            MaxQValue = maxQValue,
+            QValueMethod = ParseDmrChoice(qValueMethod, nameof(qValueMethod),
+                ("SLIM", EpigeneticsAnalyzer.DmrQValueMethod.Slim),
+                ("BH", EpigeneticsAnalyzer.DmrQValueMethod.BenjaminiHochberg),
+                ("fdr", EpigeneticsAnalyzer.DmrQValueMethod.BenjaminiHochberg),
+                ("holm", EpigeneticsAnalyzer.DmrQValueMethod.Holm),
+                ("hochberg", EpigeneticsAnalyzer.DmrQValueMethod.Hochberg),
+                ("hommel", EpigeneticsAnalyzer.DmrQValueMethod.Hommel),
+                ("bonferroni", EpigeneticsAnalyzer.DmrQValueMethod.Bonferroni),
+                ("BY", EpigeneticsAnalyzer.DmrQValueMethod.BenjaminiYekutieli),
+                ("none", EpigeneticsAnalyzer.DmrQValueMethod.None),
+                ("qvalue", EpigeneticsAnalyzer.DmrQValueMethod.StoreyQValue)),
+            Direction = ParseDmrChoice(direction, nameof(direction),
+                ("all", EpigeneticsAnalyzer.DmrDirection.All),
+                ("hyper", EpigeneticsAnalyzer.DmrDirection.Hyper),
+                ("hypo", EpigeneticsAnalyzer.DmrDirection.Hypo)),
+            Destrand = destrand,
+            PairTest = ParseDmrChoice(pairTest, nameof(pairTest),
+                ("fisher", EpigeneticsAnalyzer.DmrPairTest.FisherExact),
+                ("midp", EpigeneticsAnalyzer.DmrPairTest.MidP)),
+            Overdispersion = ParseDmrChoice(overdispersion, nameof(overdispersion),
+                ("none", EpigeneticsAnalyzer.DmrOverdispersion.None),
+                ("MN", EpigeneticsAnalyzer.DmrOverdispersion.MN),
+                ("shrinkMN", EpigeneticsAnalyzer.DmrOverdispersion.ShrinkMN)),
+            DispersionTest = ParseDmrChoice(test, nameof(test),
+                ("F", EpigeneticsAnalyzer.DmrDispersionTest.F),
+                ("Chisq", EpigeneticsAnalyzer.DmrDispersionTest.ChiSquared)),
+            Effect = ParseDmrChoice(effect, nameof(effect),
+                ("wmean", EpigeneticsAnalyzer.DmrEffect.WeightedMean),
+                ("mean", EpigeneticsAnalyzer.DmrEffect.Mean),
+                ("predicted", EpigeneticsAnalyzer.DmrEffect.Predicted)),
+            MinSamplesPerGroup = minSamplesPerGroup,
+            Covariates = covariates
         };
 
+        var controls = new[] { sample1 }.Concat(additionalControlSamples ?? []).Select(s => s?.Select(FromDto)!).ToList();
+        var treatments = new[] { sample2 }.Concat(additionalTreatmentSamples ?? []).Select(s => s?.Select(FromDto)!).ToList();
         var regions = EpigeneticsAnalyzer
-            .FindDMRs(
-                sample1.Select(FromDto),
-                sample2.Select(FromDto),
-                windowSize, minDifference, minCpGCount, maxQValue, method)
+            .FindDMRsWithReplicates(controls, treatments, options)
             .Select(r => new DmrDto(r.Start, r.End, r.MeanDifference, r.PValue, r.CpGCount, r.Annotation, r.QValue))
             .ToList();
         return new FindDmrsResult(regions);
     }
 
+    private static T ParseDmrChoice<T>(string value, string parameter, params (string Name, T Value)[] choices)
+    {
+        string trimmed = (value ?? string.Empty).Trim();
+        foreach (var choice in choices)
+        {
+            if (string.Equals(choice.Name, trimmed, StringComparison.OrdinalIgnoreCase))
+                return choice.Value;
+        }
+        throw new ArgumentException(
+            $"{parameter} must be one of: {string.Join(", ", choices.Select(c => $"'{c.Name}'"))}", parameter);
+    }
+
     /// <summary>Predict chromatin state from histone modification signal levels.</summary>
     [McpServerTool(Name = "predict_chromatin_state", Title = "Epigenetics — Predict Chromatin State", ReadOnly = true)]
-    [Description("Predict chromatin state from H3K4me3 / H3K4me1 / H3K27ac / H3K36me3 / H3K27me3 / H3K9me3 signal levels (0..1).")]
+    [Description("Predict chromatin state from H3K4me3 / H3K4me1 / H3K27ac / H3K36me3 / H3K27me3 / H3K9me3 signal levels (0..1). method 'Roadmap18' (default) decodes the locus with the published Roadmap Epigenomics 18-state ChromHMM model (stationary prior) and collapses the state to the nine-class summary; 'Roadmap15' uses the 15-state core-marks model (H3K27ac unused); 'SignatureTable' is the legacy hand-written rule (agrees with the 18-state model on 39/64 binary patterns).")]
     public static PredictChromatinStateResult PredictChromatinState(
         [Description("H3K4me3 signal (active promoter), 0..1")] double h3k4me3,
         [Description("H3K4me1 signal (enhancer), 0..1")] double h3k4me1,
         [Description("H3K27ac signal (active enhancer/promoter), 0..1")] double h3k27ac,
         [Description("H3K36me3 signal (transcription), 0..1")] double h3k36me3,
         [Description("H3K27me3 signal (Polycomb repression), 0..1")] double h3k27me3,
-        [Description("H3K9me3 signal (heterochromatin), 0..1")] double h3k9me3)
+        [Description("H3K9me3 signal (heterochromatin), 0..1")] double h3k9me3,
+        [Description("Decoder: 'Roadmap18' (default), 'Roadmap15' or 'SignatureTable' (legacy)")] string method = "Roadmap18")
     {
+        var decoder = ParseChromatinMethod(method);
         ValidateSignal(h3k4me3, nameof(h3k4me3));
         ValidateSignal(h3k4me1, nameof(h3k4me1));
         ValidateSignal(h3k27ac, nameof(h3k27ac));
@@ -1202,21 +1260,23 @@ public partial class AnnotationTools
         ValidateSignal(h3k9me3, nameof(h3k9me3));
 
         var state = EpigeneticsAnalyzer.PredictChromatinState(
-            h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3);
+            h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, method: decoder);
         return new PredictChromatinStateResult(state.ToString());
     }
 
     /// <summary>Annotate intervals with predicted chromatin state from a single histone mark.</summary>
     [McpServerTool(Name = "annotate_histone_modifications", Title = "Epigenetics — Annotate Histone Modifications", ReadOnly = true)]
-    [Description("Annotate intervals with predicted chromatin state from a histone mark and signal level.")]
+    [Description("Annotate intervals with predicted chromatin state from a histone mark and signal level (mark present at signal >= 0.5). method 'Roadmap18' (default) expands the single mark to the Roadmap 18-state model's mark vector and decodes it; 'Roadmap15' uses the 15-state model; 'SignatureTable' is the legacy single-mark table. Marks absent from the chosen model (e.g. H3K9ac) give LowSignal under the Roadmap methods.")]
     public static AnnotateHistoneModificationsResult AnnotateHistoneModifications(
-        [Description("Histone modification intervals (start, end, mark, signal)")] IReadOnlyList<HistoneModificationInputDto> modifications)
+        [Description("Histone modification intervals (start, end, mark, signal)")] IReadOnlyList<HistoneModificationInputDto> modifications,
+        [Description("Decoder: 'Roadmap18' (default), 'Roadmap15' or 'SignatureTable' (legacy)")] string method = "Roadmap18")
     {
         ArgumentNullException.ThrowIfNull(modifications);
+        var decoder = ParseChromatinMethod(method);
 
         var input = modifications.Select(m => (m.Start, m.End, m.Mark, m.Signal));
         var annotations = EpigeneticsAnalyzer
-            .AnnotateHistoneModifications(input)
+            .AnnotateHistoneModifications(input, method: decoder)
             .Select(h => new HistoneModificationAnnotationDto(
                 h.Start, h.End, h.Mark, h.Signal, h.PredictedState.ToString()))
             .ToList();
@@ -1225,19 +1285,22 @@ public partial class AnnotationTools
 
     /// <summary>Identify accessible chromatin regions (ATAC-seq-like) from a per-position score track (MACS3 bdgpeakcall).</summary>
     [McpServerTool(Name = "find_accessible_regions", Title = "Epigenetics — Find Accessible Regions", ReadOnly = true)]
-    [Description("Identify accessible chromatin regions (ATAC-/DNase-seq narrow peaks) from a per-position score track with the MACS3 bdgpeakcall rules: score >= threshold, bins merged while the gap is <= maxGap bp, peaks kept when their length is >= minWidth bp; each region carries its maximum score and MACS summit. Each sample covers [position, position + binWidth).")]
+    [Description("Identify accessible chromatin regions (ATAC-/DNase-seq narrow peaks) from a per-position score track with the MACS3 bdgpeakcall rules: score >= threshold, bins merged while the gap is <= maxGap bp, peaks kept when their length is >= minWidth bp; each region carries its maximum score and MACS summit; peakType is the constant 'narrowPeak' (MACS output class, not a strength grade). nearbyGenes lists the ids of the optional genes intervals that overlap the region. Each sample covers [position, position + binWidth).")]
     public static FindAccessibleRegionsResult FindAccessibleRegions(
         [Description("Per-position accessibility signal")] IReadOnlyList<AccessibilitySignalDto> accessibilitySignal,
         [Description("Signal threshold for an accessible position (inclusive)")] double threshold = 0.5,
         [Description("Minimum region width (bp)")] int minWidth = 100,
         [Description("Maximum gap in bp between accessible bins merged into one region")] int maxGap = 50,
-        [Description("Width in bp of every sample's bin (>= 1)")] int binWidth = 1)
+        [Description("Width in bp of every sample's bin (>= 1)")] int binWidth = 1,
+        [Description("Optional gene/feature intervals (id, start, end; half-open) in the signal's coordinates; overlapping ones populate nearbyGenes")] IReadOnlyList<GeneIntervalInputDto>? genes = null)
     {
         ArgumentNullException.ThrowIfNull(accessibilitySignal);
 
         var input = accessibilitySignal.Select(s => (s.Position, s.Signal));
+        var features = (genes ?? Array.Empty<GeneIntervalInputDto>())
+            .Select(g => new EpigeneticsAnalyzer.GeneAnnotation(g.Id, g.Start, g.End)).ToList();
         var regions = EpigeneticsAnalyzer
-            .FindAccessibleRegions(input, threshold, minWidth, maxGap, binWidth)
+            .FindAccessibleRegions(input, threshold, minWidth, maxGap, binWidth, features)
             .Select(r => new AccessibilityRegionDto(
                 r.Start, r.End, r.AccessibilityScore, r.PeakType, r.NearbyGenes.ToList(), r.SummitPosition))
             .ToList();
@@ -1246,17 +1309,40 @@ public partial class AnnotationTools
 
     /// <summary>Predict imprinted genes from allele-specific methylation differences.</summary>
     [McpServerTool(Name = "predict_imprinted_genes", Title = "Epigenetics — Predict Imprinted Genes", ReadOnly = true)]
-    [Description("Flag candidate imprinted genes where the maternal- and paternal-allele methylation fractions (0..1) differ by at least minDifference (allelic-DMR screen; library policy, default 0.4 — published screens use 0.2-0.3). parentalOrigin names the parent whose allele is the more methylated one.")]
+    [Description("Flag candidate imprinted genes from maternal/paternal-allele methylation fractions (0..1) by a published allelic-DMR criterion. criterion 'Akbari2022Delta' (default): |maternal - paternal| > 0.20 (Akbari 2022 eLife; its p < 0.001 leg needs read counts); 'Court2014': average |Δ| > 0.30 over >= 3 informative probes (probeCount required; optional normalMethylation applies Court's intermediate-methylation conditions); 'Legacy': |Δ| >= minDifference (default 0.4, library policy) with the unsourced relative score. imprintingScore is |Δ| and hasDMR true for the published criteria. parentalOrigin names the parent whose allele is the more methylated one.")]
     public static PredictImprintedGenesResult PredictImprintedGenes(
-        [Description("Per-gene allele-specific methylation values")] IReadOnlyList<ImprintedGeneInputDto> genes,
-        [Description("Minimum methylation difference between alleles, in (0, 1]")] double minDifference = 0.4)
+        [Description("Per-gene allele-specific methylation values (probeCount required for Court2014)")] IReadOnlyList<ImprintedGeneInputDto> genes,
+        [Description("Minimum methylation difference between alleles, in (0, 1]; used only by criterion 'Legacy'")] double minDifference = 0.4,
+        [Description("Criterion: 'Akbari2022Delta' (default), 'Court2014' or 'Legacy'")] string criterion = "Akbari2022Delta")
     {
         ArgumentNullException.ThrowIfNull(genes);
 
-        var input = genes.Select(g =>
-            (g.GeneId, g.Start, g.End, g.MaternalMethylation, g.PaternalMethylation));
-        var imprinted = EpigeneticsAnalyzer
-            .PredictImprintedGenes(input, minDifference)
+        IEnumerable<EpigeneticsAnalyzer.ImprintedGene> result;
+        switch (criterion)
+        {
+            case "Legacy":
+                result = EpigeneticsAnalyzer.PredictImprintedGenes(
+                    genes.Select(g => (g.GeneId, g.Start, g.End, g.MaternalMethylation, g.PaternalMethylation)), minDifference);
+                break;
+            case "Akbari2022Delta":
+                result = EpigeneticsAnalyzer.PredictImprintedGenesByCriterion(
+                    genes.Select(g => (g.GeneId, g.Start, g.End, g.MaternalMethylation, g.PaternalMethylation)),
+                    EpigeneticsAnalyzer.ImprintingCriterion.Akbari2022Delta);
+                break;
+            case "Court2014":
+                if (genes.Any(g => g.ProbeCount is null))
+                    throw new ArgumentException("criterion 'Court2014' requires probeCount for every gene.", nameof(genes));
+                var normal = genes.Where(g => g.NormalMethylation.HasValue)
+                    .ToDictionary(g => g.GeneId, g => g.NormalMethylation!.Value);
+                result = EpigeneticsAnalyzer.PredictImprintedGenesByCriterion(
+                    genes.Select(g => (g.GeneId, g.Start, g.End, g.MaternalMethylation, g.PaternalMethylation, g.ProbeCount!.Value)),
+                    EpigeneticsAnalyzer.ImprintingCriterion.Court2014, normal);
+                break;
+            default:
+                throw new ArgumentException("criterion must be 'Akbari2022Delta', 'Court2014' or 'Legacy'", nameof(criterion));
+        }
+
+        var imprinted = result
             .Select(g => new ImprintedGeneDto(
                 g.GeneId, g.Start, g.End, g.ImprintingScore, g.ParentalOrigin, g.HasDMR))
             .ToList();
@@ -1269,14 +1355,18 @@ public partial class AnnotationTools
     public static EpigeneticAgeResult EpigeneticAge(
         [Description("Methylation values at clock CpGs (CpG ID → methylation 0..1)")] Dictionary<string, double> methylationAtClockCpGs,
         [Description("Clock coefficients (CpG ID → coefficient); required — caller supplies the published clock table")] Dictionary<string, double> coefficients,
-        [Description("Model intercept added to the weighted sum before the Horvath inverse transform")] double intercept = 0.0)
+        [Description("Model intercept added to the weighted sum before the Horvath inverse transform")] double intercept = 0.0,
+        [Description("BMIQ-calibrate the whole profile to the gold standard of Horvath's calculator first (supply the whole array; fewer than 3000 of its 21368 probes may be missing)")] bool normalizeBmiq = false)
     {
         if (methylationAtClockCpGs is null || methylationAtClockCpGs.Count == 0)
             throw new ArgumentException("Methylation map cannot be null or empty", nameof(methylationAtClockCpGs));
         if (coefficients is null || coefficients.Count == 0)
             throw new ArgumentException("Clock coefficient table cannot be null or empty", nameof(coefficients));
 
-        var age = EpigeneticsAnalyzer.CalculateEpigeneticAge(methylationAtClockCpGs, coefficients, intercept);
+        IReadOnlyDictionary<string, double> methylation = normalizeBmiq
+            ? EpigeneticsAnalyzer.NormalizeBmiq(methylationAtClockCpGs)
+            : methylationAtClockCpGs;
+        var age = EpigeneticsAnalyzer.CalculateEpigeneticAge(methylation, coefficients, intercept);
         return new EpigeneticAgeResult(age);
     }
 
@@ -1308,6 +1398,14 @@ public partial class AnnotationTools
             p.MethylationByPosition
                 .Select(x => new MethylationByPositionDto(x.Position, x.Level))
                 .ToList());
+
+    private static EpigeneticsAnalyzer.ChromatinStateMethod ParseChromatinMethod(string method) => method switch
+    {
+        "Roadmap18" => EpigeneticsAnalyzer.ChromatinStateMethod.Roadmap18,
+        "Roadmap15" => EpigeneticsAnalyzer.ChromatinStateMethod.Roadmap15,
+        "SignatureTable" => EpigeneticsAnalyzer.ChromatinStateMethod.SignatureTable,
+        _ => throw new ArgumentException("method must be 'Roadmap18', 'Roadmap15' or 'SignatureTable'", nameof(method))
+    };
 
     private static void ValidateSignal(double value, string name)
     {
@@ -3019,11 +3117,23 @@ public partial class AnnotationTools
         [Description("Minimum |log2 fold change| required for significance")] double foldChangeThreshold = 1.0,
         [Description("Adjusted-p-value threshold for significance")] double pValueThreshold = 0.05,
         [Description("'welch-t' (normalised linear-scale values), 'moderated-t' or 'moderated-t-trend' (log2 values) or 'negative-binomial' (raw read counts, same samples in every gene)")] string method = "welch-t",
-        [Description("Value added to both group means in the fold change of 'welch-t' (>= 0); the other methods do not use it")] double pseudocount = 1.0)
+        [Description("Value added to both group means in the fold change of 'welch-t' (>= 0); the other methods do not use it")] double pseudocount = 1.0,
+        [Description("Prior that shrinks the fold changes of 'negative-binomial' (p-values stay the same): 'none', 'normal' (Love et al. 2014) or 'cauchy' (apeglm, Zhu et al. 2019; keeps large fold changes)")] string foldChangeShrinkage = "none")
     {
         ArgumentNullException.ThrowIfNull(expressionData);
         if (expressionData.Count == 0)
             throw new ArgumentException("expressionData cannot be empty.", nameof(expressionData));
+
+        TranscriptomeAnalyzer.FoldChangePrior prior = foldChangeShrinkage switch
+        {
+            "none" => TranscriptomeAnalyzer.FoldChangePrior.None,
+            "normal" => TranscriptomeAnalyzer.FoldChangePrior.Normal,
+            "cauchy" => TranscriptomeAnalyzer.FoldChangePrior.Cauchy,
+            _ => throw new ArgumentException(
+                $"Unknown shrinkage '{foldChangeShrinkage}'; use 'none', 'normal' or 'cauchy'.", nameof(foldChangeShrinkage)),
+        };
+        if (prior != TranscriptomeAnalyzer.FoldChangePrior.None && method != "negative-binomial")
+            throw new ArgumentException("Only the method 'negative-binomial' shrinks fold changes.", nameof(foldChangeShrinkage));
 
         var input = expressionData.Select(d => (d.GeneId, d.Group1, d.Group2));
         IEnumerable<DifferentialExpressionDto> results = method switch
@@ -3035,7 +3145,7 @@ public partial class AnnotationTools
                     input, pValueThreshold, foldChangeThreshold, meanVarianceTrend: method == "moderated-t-trend")
                 .Select(ToDto),
             "negative-binomial" => TranscriptomeAnalyzer
-                .FindDifferentiallyExpressedFromCounts(input, pValueThreshold, foldChangeThreshold)
+                .FindDifferentiallyExpressedFromCounts(input, pValueThreshold, foldChangeThreshold, foldChangePrior: prior)
                 .Select(r => new DifferentialExpressionDto(
                     r.GeneId, r.Log2FoldChange, r.PValue, r.AdjustedPValue, r.IsSignificant, r.Regulation)),
             _ => throw new ArgumentException(

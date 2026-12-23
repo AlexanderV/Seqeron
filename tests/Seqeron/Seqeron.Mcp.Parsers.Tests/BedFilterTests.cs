@@ -83,4 +83,16 @@ public class BedFilterTests
         var result = ParsersTools.BedFilter("chr1\t0\t10\nChr1\t0\t10", chrom: "chr1");
         Assert.That(result.PassedCount, Is.EqualTo(1));
     }
+
+    [Test]
+    public void BedFilter_CoordinatesAboveInt32_AreParsedAndFiltered()
+    {
+        var result = ParsersTools.BedFilter(
+            "chr1\t3000000000\t5000000000\ta\nchr1\t6000000000\t6000000100\tb",
+            chrom: "chr1", regionStart: 4_999_999_999, regionEnd: 5_000_000_001, minLength: 2_000_000_000);
+
+        Assert.That(result.TotalCount, Is.EqualTo(2));
+        Assert.That(result.Records.Single().ChromEnd, Is.EqualTo(5_000_000_000));
+        Assert.That(result.Records.Single().Length, Is.EqualTo(2_000_000_000));
+    }
 }

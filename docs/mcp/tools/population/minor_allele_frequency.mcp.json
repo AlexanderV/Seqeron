@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateMAF",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L235",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
   "description": "Compute minor allele frequency (MAF) from a vector of diploid genotypes encoded as 0 (hom-ref), 1 (het), or 2 (hom-alt); a negative value is a missing call and is excluded. Null when no genotype is called.",
   "inputSchema": {
     "type": "object",
