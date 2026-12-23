@@ -142,3 +142,8 @@ Re-baselined (default flip): `SequenceAssembler_StringGraph_Tests`, `_StringGrap
 Tests that lock the earlier vertex order now pass `HashOrder: false` / `hashOrder: false` (ascending id order, the Python models of R6-R8 and the ASQG oracle): `SequenceAssembler_StringGraphRemodel_R6WP2_Tests`, `_SgaSimplify_R8WP2_Tests`, `_SgaVariants_Tests`, `_Asqg_R7WP3_Tests`, `AssemblyR6Wp2FuzzTests`, `AssemblyR8Wp2FuzzTests`, MCP `ProcessSgaStringGraph_Binding_DelegatesToCore_AndRejectsNull`.
 Real-binary evidence outside the stored corpora (not re-runnable offline): 520 generated assemblies, ASQG byte-equal 520/520, contigs / variants / graph byte-equal on all 446 without a heap-order-sensitive bubble (462/520 overall); 80 `sga filter -t 1` read sets byte-equal (Evidence R16-WP16).
 
+## R24c tests (F2265)
+
+- `SequenceAssembler_SgaHashOrder_R13_Tests.ProcessSga_Defaults_EqualRealSgaAssemble_OnEveryCase` (23 real assemblies).
+- MCP `AssembleSgaAsqgTests.ProcessSgaAsqg_Defaults_AreThoseOfSgaAssemble`.
+- Tests of the graph primitives (`_StringGraphRemodel_R6WP2_`, `_SgaSimplify_R8WP2_`, `_SgaVariants_`, `_Asqg_R7WP3_`, fuzz R6/R8, MCP SGA tool tests) select `GraphPrimitives` / `fullAssemble: false` explicitly; their expectations are unchanged.

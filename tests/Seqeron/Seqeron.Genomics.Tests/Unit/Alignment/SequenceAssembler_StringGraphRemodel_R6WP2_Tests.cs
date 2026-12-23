@@ -20,7 +20,7 @@ public class SequenceAssembler_StringGraphRemodel_R6WP2_Tests
         var os = c.GetProperty("overlaps").EnumerateArray().Select(o => new SgaOverlapInput(
             o[0].GetString()!, o[1].GetString()!, o[2].GetInt32(), o[3].GetInt32(), o[4].GetInt32(), o[5].GetInt32(), o[6].GetInt32(), o[7].GetInt32(), o[8].GetBoolean(), o[9].GetInt32())).ToList();
         var opt = new SgaGraphOptions(c.GetProperty("errorRate").GetDouble(), c.GetProperty("minOverlap").GetInt32(), c.GetProperty("hasTransitive").GetBoolean(),
-            c.GetProperty("exact").GetBoolean(), c.GetProperty("loadMinOverlap").GetInt32(), c.GetProperty("maxEdges").GetInt32(), HashOrder: false);
+            c.GetProperty("exact").GetBoolean(), c.GetProperty("loadMinOverlap").GetInt32(), c.GetProperty("maxEdges").GetInt32(), FullAssemble: false, SmoothingRounds: 0, Simplify: false, HashOrder: false);
         return (vs, os, opt);
     }
 
@@ -83,7 +83,7 @@ public class SequenceAssembler_StringGraphRemodel_R6WP2_Tests
             new("A", "B", 10, 29, 30, 0, 19, 30, false),
             new("B", "C", 15, 29, 30, 0, 14, 30, false),
         };
-        var remodelled = ProcessSgaStringGraph(vs, os, new SgaGraphOptions(0.0, 5, HashOrder: false), removeContained: true);
+        var remodelled = ProcessSgaStringGraph(vs, os, SgaGraphOptions.GraphPrimitives with { MinOverlap = 5, HashOrder = false }, removeContained: true);
         Assert.That(remodelled.Vertices.Select(v => v.Id), Is.EqualTo(new[] { "A", "C" }));
         Assert.That(remodelled.ContainedRemoved, Is.EqualTo(1));
         var a = remodelled.Vertices[0];
@@ -92,12 +92,12 @@ public class SequenceAssembler_StringGraphRemodel_R6WP2_Tests
         var c = remodelled.Vertices[1];
         Assert.That(c.Edges.Select(e => (e.To, e.Antisense, e.MatchStart, e.MatchEnd)), Is.EqualTo(new[] { ("A", true, 0, 4) }));
         // without remodelling (exact mode, or an overlap set that still has transitive edges) the edges of B are just dropped
-        var exact = ProcessSgaStringGraph(vs, os, new SgaGraphOptions(0.0, 5, ExactMode: true, HashOrder: false), removeContained: true);
-        var trans = ProcessSgaStringGraph(vs, os, new SgaGraphOptions(0.0, 5, HasTransitive: true, HashOrder: false), removeContained: true);
+        var exact = ProcessSgaStringGraph(vs, os, SgaGraphOptions.GraphPrimitives with { MinOverlap = 5, ExactMode = true, HashOrder = false }, removeContained: true);
+        var trans = ProcessSgaStringGraph(vs, os, SgaGraphOptions.GraphPrimitives with { MinOverlap = 5, HasTransitive = true, HashOrder = false }, removeContained: true);
         Assert.That(exact.Vertices.Select(v => v.Edges.Count), Is.EqualTo(new[] { 0, 0 }));
         Assert.That(trans.Vertices.Select(v => v.Edges.Count), Is.EqualTo(new[] { 0, 0 }));
         // a minimum overlap above 5 keeps the 5-base overlap out
-        var strict = ProcessSgaStringGraph(vs, os, new SgaGraphOptions(0.0, 6, HashOrder: false), removeContained: true);
+        var strict = ProcessSgaStringGraph(vs, os, SgaGraphOptions.GraphPrimitives with { MinOverlap = 6, HashOrder = false }, removeContained: true);
         Assert.That(strict.Vertices.Select(v => v.Edges.Count), Is.EqualTo(new[] { 0, 0 }));
     }
 
@@ -111,7 +111,7 @@ public class SequenceAssembler_StringGraphRemodel_R6WP2_Tests
             new("a", "b", 0, 25, 26, 0, 25, 26, false), // identical: mutual containment
             new("a", "c", 8, 25, 26, 0, 17, 25, false),
         };
-        var res = ProcessSgaStringGraph(vs, os, new SgaGraphOptions(0.0, 5, HashOrder: false), removeIdentical: true, removeContained: false);
+        var res = ProcessSgaStringGraph(vs, os, SgaGraphOptions.GraphPrimitives with { MinOverlap = 5, HashOrder = false }, removeIdentical: true, removeContained: false);
         Assert.That(res.IdenticalRemoved, Is.EqualTo(1));
         Assert.That(res.Vertices.Select(v => v.Id).ToArray(), Has.Length.EqualTo(2));
         // mutual containment: SGA keeps the lexicographically lower id's counterpart... the contained one is the higher-index per getContainedIdx
@@ -128,7 +128,7 @@ public class SequenceAssembler_StringGraphRemodel_R6WP2_Tests
         Assert.That(empty.Vertices, Is.Empty);
         Assert.That(new SgaGraphOptions().MaxEdges, Is.EqualTo(128));
         // an overlap naming an unknown read is skipped
-        var r = ProcessSgaStringGraph(new[] { new SgaVertexInput("x", "ACGT") }, new[] { new SgaOverlapInput("x", "nope", 0, 3, 4, 0, 3, 4, false) });
+        var r = ProcessSgaStringGraph(new[] { new SgaVertexInput("x", "ACGT") }, new[] { new SgaOverlapInput("x", "nope", 0, 3, 4, 0, 3, 4, false) }, SgaGraphOptions.GraphPrimitives);
         Assert.That(r.Vertices.Single().Edges, Is.Empty);
         // invalid coordinate = SGA assert
         Assert.Throws<InvalidOperationException>(() => ProcessSgaStringGraph(new[] { new SgaVertexInput("x", "ACGT") }, new[] { new SgaOverlapInput("x", "x", 3, 1, 4, 0, 3, 4, false) }));
@@ -147,7 +147,7 @@ public class SequenceAssembler_StringGraphRemodel_R6WP2_Tests
             new("X", "Y", 10, 29, 30, 0, 19, 30, false), new("Y", "Z", 10, 29, 30, 0, 19, 30, false),
             new("X", "W", 8, 29, 30, 0, 21, 34, false), new("W", "Z", 12, 33, 34, 0, 21, 30, false),
         };
-        var res = ProcessSgaStringGraph(vs, os, new SgaGraphOptions(0.0, 5, HashOrder: false), removeContained: true);
+        var res = ProcessSgaStringGraph(vs, os, SgaGraphOptions.GraphPrimitives with { MinOverlap = 5, HashOrder = false }, removeContained: true);
         Assert.That(res.Vertices.Select(v => v.Id), Is.EqualTo(new[] { "W", "X", "Z" }));
         Assert.That(res.Vertices.Single(v => v.Id == "X").Edges.Select(e => e.To), Is.EqualTo(new[] { "W" }), "X keeps only its edge to W (X-Z is transitive through W)");
         Assert.That(res.Vertices.Single(v => v.Id == "Z").Edges.Select(e => e.To), Is.EqualTo(new[] { "W" }));
@@ -157,7 +157,7 @@ public class SequenceAssembler_StringGraphRemodel_R6WP2_Tests
         char[] z = g[20..50].ToCharArray();
         z[3] = z[3] == 'A' ? 'C' : 'A'; // inside the 10-base X-Z overlap (Z positions 0..9)
         mutated[2] = new SgaVertexInput("Z", new string(z));
-        var res2 = ProcessSgaStringGraph(mutated, os, new SgaGraphOptions(0.0, 5, HashOrder: false), removeContained: true);
+        var res2 = ProcessSgaStringGraph(mutated, os, SgaGraphOptions.GraphPrimitives with { MinOverlap = 5, HashOrder = false }, removeContained: true);
         Assert.That(res2.Vertices.Single(v => v.Id == "X").Edges.Select(e => e.To), Is.EqualTo(new[] { "W" }));
     }
 }

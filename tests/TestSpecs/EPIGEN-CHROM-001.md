@@ -257,3 +257,39 @@ Tests: `EpigeneticsAnalyzer_ChromHmmLearn_Tests` (Unit/Annotation) and `ChromHmm
 - `CallPeaks`: oracle `TestData/Epigenetics/macs3_callpeak_oracle.tsv.gz` (macs3 3.1.0 `callpeak -B`, 21 parameter sets; peaks, d, tag totals,
   alternative d, treatment/lambda tracks of 3 cases). Plus Poisson tail (scipy), duplicate default, invalid input.
 - Tests: `EpigeneticsAnalyzer_PeakCalling_Tests`, `EpigeneticsAnalyzer_AccessibleRegions_Tests`; MCP `SequencingReadToolsTests`.
+
+## 10b. Audit R2-A3 (B15): remaining `callpeak` modes, parsers, `bdgcmp`, `refinepeak`
+
+| Method | Class | Oracle / locked value |
+|--------|-------|-----------------------|
+| `CallPeaks` `CallSummits` | Canonical | `macs3_callpeak_modes_oracle.tsv.gz` `cs_*` (10 runs): narrowPeak lines incl. sub-peak names/summits; tag totals |
+| `CallPeaks` `Broad`, `BroadCutoff` | Canonical | `br_*` (7 runs): broadPeak and gappedPeak files field by field (thick range, blocks) |
+| `CallPeaks` `CutoffAnalysis` | Canonical | `ca_*` (4 runs): cutoff_analysis table (p, q, npeaks, length, avelen to 0.0051); narrow peaks unchanged |
+| `CallPeaks` `DownSample`, `Seed` | Canonical | `ds_*` (6 runs, single/paired, control larger/smaller, `ds_pe_control_padded`): peaks and kept tags; same seed reproducible |
+| `NumPyRandom.Shuffle` | Canonical | numpy `RandomState(7/0/123).shuffle`, `MT19937(SeedSequence(5))` |
+| `ParseBedReads`/`ParseBedpeFragments`/`ParseSamReads`, `CallPeaks(ParsedReads, ...)` | Canonical | `macs3_callpeak_parsers_oracle.tsv.gz` (6 runs): peaks and tag size; strands, header, CIGAR, `.fa` suffix, errors |
+| `ParseBedGraph`, `CompareBedGraphs` (8 methods) | Canonical | `macs3_bdgcmp_oracle.jsonl.gz` (7 pairs, 40 outputs); hand-computed FE/logFE/subtract/max/logLR/ppois |
+| `RefinePeakSummits`, `ParsePeakRegions` | Canonical | `macs3_refinepeak_oracle.jsonl.gz` (4 sets); errors |
+
+- Tests: `EpigeneticsAnalyzer_PeakCallingModes_Tests` (16), `EpigeneticsAnalyzer_BedGraphTools_Tests` (5), `NumPyRandom_Tests.Shuffle_*`; MCP `SequencingReadToolsTests` (call_peaks modes, `parse_alignment_reads`, `compare_bedgraphs`, `refine_peak_summits`).
+- Documented deviations: empty lines ignored by the parsers; BED end <= start is a `FormatException`; MACS3 3.1.0 SAM reverse-read `TypeError` is not reproduced.
+
+## 11. Audit R2-A1 (B15): AIMER allele-specific methylated regions
+
+Source: Luo et al. 2024 Comput Struct Biotechnol J 23:566–576 (Methods 2.3–2.5, Supplementary Fig. S1); AIMER 0.1.1 `examples/` (shipped
+`test.AIMER.bin.bed`, `test.AIMER.extended.bed`, MIT). Tests: `EpigeneticsAnalyzer_AlleleSpecificMethylation_Tests` (Unit/Annotation),
+`AimerToolsTests` (MCP Annotation).
+
+| ID | Test case | Expected | Oracle |
+|----|-----------|----------|--------|
+| AM1 | `FitAimerBinMixture` – four seeded simulated bins (imprinted, minor-group, poor start, single component) | m1, m2, α1 (1e-9), log-likelihood (1e-6), iteration count | independent numpy transcription of the paper's E/M formulas |
+| AM2 | Σ Q = α1·n; max-iteration stop; input validation | exact | paper formulas |
+| AM3 | `CallAimerBin` – columns, coverage (> 10) and CpG (≥ 5) filters, CpG-less reads dropped | exact | paper / README |
+| AM4 | `CallAimerReadCpGs` – both CpG cytosines through the Bismark-conformant caller, bin restriction | exact | hand-derived |
+| AM5 | `ExtendAimerBins` on the shipped 239-bin file | chr1, chr5, chr7, chr9, chr11, chr16 regions identical to the shipped `extended.bed` (start, end, length, score, max CpG, ratio at 2 dp) | AIMER 0.1.1 shipped output |
+| AM6 | gap rule (≤ 700), bins between valid bins included, thresholds strict (0.85 / 0.3 / 0.9 / 10 / 0.4), longest per chromosome | exact | paper Methods 2.4 |
+| AM7 | `AimerLogisticModel` sigmoid; `ScoreAimerRegions` ordering, TSS window (3000 inclusive of TSS ± 3000 overlap), known-DMR overlap, tissue annotation and exclusion | exact | construction (README semantics) |
+| AM8 | MCP `aimer_get_bin`, `aimer_bin_extension`, `aimer_get_amr` delegate and validate | exact | library |
+
+Not locked (declared in the Evidence and the algorithm doc): the get_amr coefficients (caller-supplied), the window/read assignment of
+`get_bin`, the shipped chr6/chr8/chr13 regions of `extended.bed` (boundary-bin rule of the reference package not stated in the paper).

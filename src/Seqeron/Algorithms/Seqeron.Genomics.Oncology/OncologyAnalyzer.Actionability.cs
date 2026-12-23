@@ -11,6 +11,8 @@ public static partial class OncologyAnalyzer
 
     private static readonly OncoKbLevel[] PropagationLevels = { OncoKbLevel.Level3B, OncoKbLevel.Level4, OncoKbLevel.None };
 
+    private const string ColorectalCancer = "Colorectal Cancer";
+
     private static readonly string[] KitTherapyOrder = { "Imatinib", "Sunitinib", "Regorafenib", "Sorafenib" };
 
     /// <summary>
@@ -348,6 +350,8 @@ public static partial class OncologyAnalyzer
     /// With a null <paramref name="tumorType"/> all rows keep their curated level and nothing is merged.
     /// Because of rule 2, a therapy with an R2 row and sensitivity rows that are curated only for a broader or another
     /// tumour type is reported at R2 only; this is what the reference code does.
+    /// KRAS or NRAS "wildtype" (any alteration name that contains the word) has therapies only in colorectal cancer; in
+    /// another or no tumour type the result is empty. Source: oncokb/oncokb <c>IndicatorUtils.processQuerySomatic</c>.
     /// </summary>
     /// <param name="gene">Gene symbol.</param>
     /// <param name="alteration">Assessed alteration (e.g. V600E; a leading "p." is ignored).</param>
@@ -357,7 +361,11 @@ public static partial class OncologyAnalyzer
     /// <exception cref="ArgumentNullException"><paramref name="evidence"/>, one of its rows or a list of a row is null.</exception>
     /// <exception cref="ArgumentException">A row is curated at 3B, or propagates to a level other than 3B, 4 or None.</exception>
     public static TumorTypeActionability AssessTumorTypeActionability(
-        string gene, string alteration, IEnumerable<CuratedTherapyEvidence> evidence, OncoTreeTumorType? tumorType)
+        string gene, string alteration, IEnumerable<CuratedTherapyEvidence> evidence, OncoTreeTumorType? tumorType) =>
+        AssessTumorType(gene, alteration, alteration, evidence, tumorType);
+
+    private static TumorTypeActionability AssessTumorType(
+        string gene, string query, string alteration, IEnumerable<CuratedTherapyEvidence> evidence, OncoTreeTumorType? tumorType)
     {
         ArgumentNullException.ThrowIfNull(evidence);
 
@@ -372,6 +380,11 @@ public static partial class OncologyAnalyzer
             {
                 rows.Add(new LeveledEvidence(row, level));
             }
+        }
+
+        if (IsRasWildtype(gene, query) && broaderTypes?.Any(t => t.Code is null && t.MainType == ColorectalCancer) != true)
+        {
+            rows.Clear();
         }
 
         var kept = tumorType is null ? rows : KeepHighestLevelPerTherapy(rows, tumorType, alteration);
@@ -482,6 +495,9 @@ public static partial class OncologyAnalyzer
             ResistanceVariants = resistance
         };
     }
+
+    private static bool IsRasWildtype(string? gene, string? alteration) =>
+        gene is "KRAS" or "NRAS" && alteration?.Contains("wildtype", StringComparison.OrdinalIgnoreCase) == true;
 
     /// <summary>An evidence row with its level in the assessed tumour.</summary>
     private sealed record LeveledEvidence(CuratedTherapyEvidence Row, OncoKbLevel Level);

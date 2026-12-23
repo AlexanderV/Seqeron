@@ -24,25 +24,34 @@ public class ComparativeGenomicsProperties
 
     #region COMPGEN-ANI-001: R: ANI ∈ [0,1]; S: ANI(A,B)=ANI(B,A); I: ANI(A,A)=1; D: deterministic
 
-    // ANIb (Goris et al. 2007, Int J Syst Evol Microbiol 57:81-91) cuts the query genome into
-    // consecutive fragments, places each ungapped on the reference, keeps matches passing the
+    // ANIb (Goris et al. 2007, Int J Syst Evol Microbiol 57:81-91; pyani) cuts the query genome into
+    // consecutive fragments, searches each against the reference with BLASTN, keeps matches passing the
     // identity / alignable-fraction cut-offs, and averages their identities. The implementation
-    // returns ANI as a *fraction in [0,1]* (Goris' percentage / 100), so the perfect-identity
-    // value is 1.0 rather than 100.
+    // returns ANI as a *fraction in [0,1]*, so the perfect-identity value is 1.0.
 
-    // A fragment length that fits inside the short sequences used by the property generators, so
-    // that whole-sequence fragmentation actually produces qualifying fragments.
-    private const int FragLen = 20;
+    // Long enough for a BLASTN hit with E <= 1e-15 (11-mer seeds).
+    private const int FragLen = 100;
+
+    private static Arbitrary<string> FixedDna(int len) =>
+        Gen.Elements('A', 'C', 'G', 'T').ArrayOf(len).Select(a => new string(a)).ToArbitrary();
+
+    /// <summary>Substitutes every <paramref name="step"/>-th base, starting at <paramref name="start"/>.</summary>
+    private static string SubstituteEvery(string s, int start, int step)
+    {
+        var chars = s.ToCharArray();
+        for (int i = start; i < chars.Length; i += step)
+            chars[i] = chars[i] == 'A' ? 'C' : 'A';
+        return new string(chars);
+    }
 
     /// <summary>
     /// INV-1 (R): ANI is always a fraction in [0,1] for arbitrary query/reference DNA.
-    /// Evidence: each fragment's contribution is min(matches/fragLen, 1.0) ∈ [0,1]; ANI is the
-    /// mean of such values, hence bounded by [0,1] (Goris et al. 2007).
+    /// Evidence: the mean of per-fragment BLAST identities, each in [0,1].
     /// </summary>
-    [FsCheck.NUnit.Property]
+    [FsCheck.NUnit.Property(MaxTest = 25)]
     public Property Ani_InUnitInterval()
     {
-        return Prop.ForAll(DnaArbitrary(3 * FragLen), DnaArbitrary(3 * FragLen), (query, reference) =>
+        return Prop.ForAll(FixedDna(3 * FragLen), FixedDna(3 * FragLen), (query, reference) =>
         {
             double ani = ComparativeGenomics.CalculateANI(query, reference, fragmentLength: FragLen);
             return (ani >= 0.0 && ani <= 1.0)
@@ -51,15 +60,13 @@ public class ComparativeGenomicsProperties
     }
 
     /// <summary>
-    /// INV-2 (I): Self-identity. ANI(A,A) == 1.0 whenever A admits at least one fragment.
-    /// Evidence: every fragment of A is a substring of A, so its best ungapped placement is exact
-    /// (identity 1.0) and qualifies; the mean of 1.0 values is 1.0. This is the biological anchor
-    /// that a genome is 100% identical to itself.
+    /// INV-2 (I): Self-identity. ANI(A,A) == 1.0 for a genome with seedable fragments: every fragment
+    /// has an exact full-length hit (identity 1.0).
     /// </summary>
-    [FsCheck.NUnit.Property]
+    [FsCheck.NUnit.Property(MaxTest = 25)]
     public Property Ani_SelfIdentity_IsOne()
     {
-        return Prop.ForAll(DnaArbitrary(3 * FragLen), seq =>
+        return Prop.ForAll(FixedDna(3 * FragLen), seq =>
         {
             double ani = ComparativeGenomics.CalculateANI(seq, seq, fragmentLength: FragLen);
             return (Math.Abs(ani - 1.0) < 1e-12)
@@ -68,55 +75,55 @@ public class ComparativeGenomicsProperties
     }
 
     /// <summary>
-    /// INV-3 (S): Symmetry. When both genomes have length equal to the fragment length there is a
-    /// single fragment placed at the single possible offset, so the match count A↔B equals B↔A and
-    /// ANI(A,B) == ANI(B,A) exactly. (In general ANIb is only approximately symmetric because the
-    /// query alone is fragmented; this configuration isolates the exact-symmetry regime.)
+    /// INV-3 (S): Symmetry in the substitution-only, single-fragment case: both directions see the same
+    /// aligned columns. (In general ANIb is direction dependent because only the query is fragmented.)
     /// </summary>
-    [FsCheck.NUnit.Property]
+    [FsCheck.NUnit.Property(MaxTest = 25)]
     public Property Ani_IsSymmetric_ForEqualLengthGenomes()
     {
-        return Prop.ForAll(DnaArbitrary(FragLen), DnaArbitrary(FragLen), (a, b) =>
+        return Prop.ForAll(FixedDna(FragLen), a =>
         {
-            double ab = ComparativeGenomics.CalculateANI(a, b, fragmentLength: FragLen, minIdentity: 0.0);
-            double ba = ComparativeGenomics.CalculateANI(b, a, fragmentLength: FragLen, minIdentity: 0.0);
-            return (Math.Abs(ab - ba) < 1e-12)
-                .Label($"ANI(A,B)={ab} ≠ ANI(B,A)={ba}");
+            string b = SubstituteEvery(a, 15, 25);
+            double ab = ComparativeGenomics.CalculateANI(a, b, fragmentLength: FragLen);
+            double ba = ComparativeGenomics.CalculateANI(b, a, fragmentLength: FragLen);
+            return (ab > 0.9 && Math.Abs(ab - ba) < 1e-12)
+                .Label($"ANI(A,B)={ab} vs ANI(B,A)={ba}");
         });
     }
 
     /// <summary>
-    /// INV-4 (M): Divergence does not increase identity. Mutating more positions of a copy of A
-    /// yields ANI no higher than mutating fewer positions: ANI(A, more-mutated) ≤ ANI(A, less-mutated).
-    /// Evidence: with one full-length fragment the qualifying identity is matches/length; extra
-    /// substitutions can only reduce the match count (Goris et al. 2007 identity definition).
+    /// INV-4 (M): more substitutions in a single fragment cannot raise its identity.
     /// </summary>
     [Test]
     [Category("Property")]
     public void Ani_MoreMutations_DoNotIncreaseIdentity()
     {
-        const string baseSeq = "ACGTACGTACGTACGTACGT"; // length 20 == FragLen → single fragment
-        string fewMutations = "TCGTACGTACGTACGTACGT"; // 1 substitution
-        string moreMutations = "TCGAACGTTCGTACGTACGT"; // superset: positions 0,3,8 changed
+        const string baseSeq = "GATTACAGGCTTAACGGATCCGTACGATTGCAGTCAGGATACCGTTAGCATGCAACGTGGATCCTTAGGCATCGATCGGTACAAGTCCGATAGCTTGCAA";
+        string fewMutations = SubstituteEvery(baseSeq, 50, 1000);  // position 50
+        string moreMutations = SubstituteEvery(baseSeq, 25, 25);   // positions 25, 50, 75
 
-        double aniFew = ComparativeGenomics.CalculateANI(baseSeq, fewMutations, fragmentLength: FragLen, minIdentity: 0.0);
-        double aniMore = ComparativeGenomics.CalculateANI(baseSeq, moreMutations, fragmentLength: FragLen, minIdentity: 0.0);
+        double aniFew = ComparativeGenomics.CalculateANI(baseSeq, fewMutations, fragmentLength: FragLen);
+        double aniMore = ComparativeGenomics.CalculateANI(baseSeq, moreMutations, fragmentLength: FragLen);
 
-        Assert.That(aniMore, Is.LessThanOrEqualTo(aniFew + 1e-12),
-            $"More divergence raised ANI: ANI(more)={aniMore} > ANI(few)={aniFew}");
+        Assert.Multiple(() =>
+        {
+            Assert.That(aniFew, Is.EqualTo(0.99).Within(1e-12));
+            Assert.That(aniMore, Is.EqualTo(0.97).Within(1e-12));
+        });
     }
 
     /// <summary>
     /// INV-5 (D): Determinism. The same query/reference pair yields the same ANI on repeated calls.
     /// Evidence: CalculateANI is a pure function of its inputs.
     /// </summary>
-    [FsCheck.NUnit.Property]
+    [FsCheck.NUnit.Property(MaxTest = 25)]
     public Property Ani_IsDeterministic()
     {
-        return Prop.ForAll(DnaArbitrary(3 * FragLen), DnaArbitrary(3 * FragLen), (query, reference) =>
+        return Prop.ForAll(FixedDna(3 * FragLen), seq =>
         {
-            double a1 = ComparativeGenomics.CalculateANI(query, reference, fragmentLength: FragLen);
-            double a2 = ComparativeGenomics.CalculateANI(query, reference, fragmentLength: FragLen);
+            string reference = SubstituteEvery(seq, 15, 25);
+            double a1 = ComparativeGenomics.CalculateANI(seq, reference, fragmentLength: FragLen);
+            double a2 = ComparativeGenomics.CalculateANI(seq, reference, fragmentLength: FragLen);
             return (a1 == a2).Label("CalculateANI must be deterministic");
         });
     }

@@ -20,18 +20,20 @@ coefficient left out. It says that something differs, not what: follow with `cou
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.CountDesigns.cs#L352](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L352)
+- Source: [TranscriptomeAnalyzer.CountDesigns.cs#L543](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L543)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `genes` | object[] | Yes | `{ geneId, counts }`: raw (not normalised) read counts, in the order of the samples of the design. Give all genes, since they share the dispersion trend. |
+| `genes` | object[] | Yes | `{ geneId, counts, weights?, normalizationFactors? }`: raw (not normalised) read counts, in the order of the samples of the design. Give all genes, since they share the dispersion trend. `weights`: weight of every count in the likelihood (≥ 0; only the ratios within a gene matter), e.g. of zero-inflated single-cell data. `normalizationFactors`: factor of every sample for this gene, e.g. for GC content or transcript length, used instead of size factors. Both for all genes or for none. |
 | `design` | object | Yes | Design. Either `{ variables }`, an additive model with intercept: `{ name, levels, reference? }` for a factor (one level per sample; reference defaults to the alphabetically first level) or `{ name, values }` for a numeric covariate; or `{ coefficientNames, matrix }` with one row per sample. |
 | `reducedDesign` | object | No | Reduced design in the same form; must be nested in the full one (default: the intercept alone). |
 | `alpha` | number | No | Threshold of the adjusted p-value and target of the independent filtering (default 0.05). |
 | `independentFiltering` | boolean | No | Leave genes with low mean counts out of the multiple-testing correction where that gives more significant genes (default true). |
 | `handleOutliers` | boolean | No | Detect count outliers by Cook's distance; needs groups of three or more replicates (default true). |
+| `sizeFactorMethod` | string | No | Estimation of the size factors: `medianOfRatios` (default; genes with reads in every sample) or `poscounts` (all genes; for sparse data). |
+| `sizeFactors` | number[] | No | Known size factor of every sample, used instead of estimated ones. |
 
 ## Output Schema
 
@@ -50,6 +52,8 @@ coefficient left out. It says that something differs, not what: follow with `cou
 | 1003 | A gene has a count for too few or too many samples |
 | 1004 | The design does not have full rank, or has as many coefficients as samples |
 | 1005 | The reduced design is not nested in the full design |
+| 1006 | Unknown size-factor method; a size factor is not positive and finite, or their number differs from the samples; sizeFactors and normalizationFactors are both given; every gene has a sample without reads (use poscounts) |
+| 1007 | `weights` or `normalizationFactors` are given for some genes only, have the wrong length, or are negative (factors: or 0) or not finite |
 
 ## Example
 
@@ -161,5 +165,5 @@ Condition, given the batch:
 
 ## References
 
-- [TranscriptomeAnalyzer.CountModel.LikelihoodRatioTest](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L352)
+- [TranscriptomeAnalyzer.CountModel.LikelihoodRatioTest](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L543)
 - [Differential_Expression.md](../../../algorithms/Transcriptome/Differential_Expression.md)

@@ -5,6 +5,7 @@ using CountModel = Seqeron.Genomics.Annotation.TranscriptomeAnalyzer.CountModel;
 using CountModelContrast = Seqeron.Genomics.Annotation.TranscriptomeAnalyzer.CountModelContrast;
 using CountModelDesign = Seqeron.Genomics.Annotation.TranscriptomeAnalyzer.CountModelDesign;
 using CountModelVariable = Seqeron.Genomics.Annotation.TranscriptomeAnalyzer.CountModelVariable;
+using CountNormalization = Seqeron.Genomics.Annotation.TranscriptomeAnalyzer.CountNormalization;
 
 namespace Seqeron.Mcp.Annotation.Tools;
 
@@ -14,11 +15,12 @@ public partial class AnnotationTools
     #region Normalisation factors
 
     /// <summary>Median-of-ratios size factors.</summary>
-    [McpServerTool(Name = "calculate_size_factors", Title = "Transcriptome — Size Factors (Median of Ratios)", ReadOnly = true)]
-    [Description("Size factor of every sample by the median-of-ratios method (Anders & Huber 2010; DESeq2). Divide the counts of a sample by its factor. Only genes with reads in every sample are used.")]
+    [McpServerTool(Name = "calculate_size_factors", Title = "Transcriptome — Size Factors", ReadOnly = true)]
+    [Description("Size factor of every sample by the median-of-ratios method (Anders & Huber 2010; DESeq2). Divide the counts of a sample by its factor. By default only genes with reads in every sample are used; for sparse data (metagenomes, single cells) use method 'poscounts'.")]
     public static CalculateSizeFactorsResult CalculateSizeFactors(
-        [Description("Raw counts, one list per sample, genes in the same order")] IReadOnlyList<IReadOnlyList<double>> samples) =>
-        new(TranscriptomeAnalyzer.CalculateSizeFactors(samples));
+        [Description("Raw counts, one list per sample, genes in the same order")] IReadOnlyList<IReadOnlyList<double>> samples,
+        [Description("'medianOfRatios' (genes with reads in every sample) or 'poscounts' (all genes, geometric means of the positive counts; DESeq2)")] string method = "medianOfRatios") =>
+        new(TranscriptomeAnalyzer.CalculateSizeFactors(samples, ToSizeFactorMethod(method)));
 
     /// <summary>TMM normalisation factors.</summary>
     [McpServerTool(Name = "calculate_tmm_factors", Title = "Transcriptome — TMM Factors", ReadOnly = true)]
@@ -38,19 +40,23 @@ public partial class AnnotationTools
     [McpServerTool(Name = "count_model_wald_test", Title = "Transcriptome — Count Model Wald Test", ReadOnly = true)]
     [Description("Differential expression from raw read counts with any design (covariates, more than two groups, custom matrix): negative binomial model as in DESeq2 and the Wald test of one contrast. For two groups without covariates use differential_expression with method 'negative-binomial'.")]
     public static CountModelWaldTestResult CountModelWaldTest(
-        [Description("Raw (not normalised) read counts per gene, in the order of the samples of the design")] IReadOnlyList<GeneCountsInputDto> genes,
+        [Description("Raw (not normalised) read counts per gene, in the order of the samples of the design; optionally weights (of every count in the likelihood) and normalizationFactors (per sample, instead of size factors) for all genes")] IReadOnlyList<GeneCountsInputDto> genes,
         [Description("Design: { variables: [{ name, levels, reference? } | { name, values }] } for an additive model with intercept, or { coefficientNames, matrix } with a row per sample")] CountModelDesignDto design,
         [Description("What to test: { factor, numerator, denominator } for two levels, { coefficient } for one coefficient, or { weights } for any combination")] CountModelContrastDto contrast,
         [Description("Significance threshold of the adjusted p-value; also the target of the independent filtering")] double alpha = 0.05,
-        [Description("Minimum |log2 fold change| of a significant gene")] double log2FoldChangeThreshold = 0,
+        [Description("Threshold of |log2 fold change|: a filter on the estimates, or part of the tested hypothesis, see alternative")] double log2FoldChangeThreshold = 0,
         [Description("Leave genes with low mean counts out of the multiple-testing correction where that gives more significant genes")] bool independentFiltering = true,
-        [Description("Detect count outliers by Cook's distance (groups of three or more replicates)")] bool handleOutliers = true)
+        [Description("Detect count outliers by Cook's distance (groups of three or more replicates)")] bool handleOutliers = true,
+        [Description("What a significant test shows about the log2 fold change b and the threshold: 'notZero' (b differs from 0; the threshold only filters), 'greaterAbs' (|b| above it), 'lessAbs' (|b| below it), 'greater' (b above it) or 'less' (b below minus the threshold); DESeq2 altHypothesis")] string alternative = "notZero",
+        [Description("Estimation of the size factors: 'medianOfRatios' (genes with reads in every sample) or 'poscounts' (sparse data)")] string sizeFactorMethod = "medianOfRatios",
+        [Description("Known size factor of every sample, used instead of estimated ones")] IReadOnlyList<double>? sizeFactors = null)
     {
         ArgumentNullException.ThrowIfNull(contrast);
-        CountModel model = FitCountModel(genes, design, handleOutliers);
+        var foldChangeAlternative = ToFoldChangeAlternative(alternative);
+        CountModel model = FitCountModel(genes, design, handleOutliers, sizeFactorMethod, sizeFactors);
         return new CountModelWaldTestResult(
             model.Design.CoefficientNames,
-            model.WaldTest(ToContrast(contrast, model.Design), alpha, log2FoldChangeThreshold, independentFiltering)
+            model.WaldTest(ToContrast(contrast, model.Design), alpha, log2FoldChangeThreshold, independentFiltering, foldChangeAlternative)
                 .Select(r => new CountWaldTestDto(r.GeneId, r.BaseMean, r.Log2FoldChange, r.StandardError, r.Dispersion,
                     r.PValue, r.AdjustedPValue, r.IsSignificant, r.Regulation)).ToList());
     }
@@ -59,14 +65,16 @@ public partial class AnnotationTools
     [McpServerTool(Name = "count_model_likelihood_ratio_test", Title = "Transcriptome — Count Model Likelihood-Ratio Test", ReadOnly = true)]
     [Description("Test all coefficients that a reduced design leaves out at once, for example any difference between more than two groups or over time: likelihood-ratio test of the negative binomial model of raw read counts (DESeq2 nbinomLRT).")]
     public static CountModelLikelihoodRatioTestResult CountModelLikelihoodRatioTest(
-        [Description("Raw (not normalised) read counts per gene, in the order of the samples of the design")] IReadOnlyList<GeneCountsInputDto> genes,
+        [Description("Raw (not normalised) read counts per gene, in the order of the samples of the design; optionally weights (of every count in the likelihood) and normalizationFactors (per sample, instead of size factors) for all genes")] IReadOnlyList<GeneCountsInputDto> genes,
         [Description("Full design: { variables: [{ name, levels, reference? } | { name, values }] } for an additive model with intercept, or { coefficientNames, matrix } with a row per sample")] CountModelDesignDto design,
         [Description("Reduced design in the same form, usually the full one without the tested variables; the intercept alone when omitted")] CountModelDesignDto? reducedDesign = null,
         [Description("Significance threshold of the adjusted p-value; also the target of the independent filtering")] double alpha = 0.05,
         [Description("Leave genes with low mean counts out of the multiple-testing correction where that gives more significant genes")] bool independentFiltering = true,
-        [Description("Detect count outliers by Cook's distance (groups of three or more replicates)")] bool handleOutliers = true)
+        [Description("Detect count outliers by Cook's distance (groups of three or more replicates)")] bool handleOutliers = true,
+        [Description("Estimation of the size factors: 'medianOfRatios' (genes with reads in every sample) or 'poscounts' (sparse data)")] string sizeFactorMethod = "medianOfRatios",
+        [Description("Known size factor of every sample, used instead of estimated ones")] IReadOnlyList<double>? sizeFactors = null)
     {
-        CountModel model = FitCountModel(genes, design, handleOutliers);
+        CountModel model = FitCountModel(genes, design, handleOutliers, sizeFactorMethod, sizeFactors);
         CountModelDesign reduced = reducedDesign is null
             ? CountModelDesign.InterceptOnly(model.Design.SampleCount)
             : ToDesign(reducedDesign, model.Design.SampleCount);
@@ -78,15 +86,18 @@ public partial class AnnotationTools
                     r.GeneId, r.BaseMean, r.Dispersion, r.Statistic, r.PValue, r.AdjustedPValue, r.IsSignificant)).ToList());
     }
 
-    /// <summary>Shrinks the fold changes of one coefficient of a negative binomial count model.</summary>
+    /// <summary>Shrinks the fold changes of one coefficient or contrast of a negative binomial count model.</summary>
     [McpServerTool(Name = "count_model_shrink_fold_changes", Title = "Transcriptome — Shrink Fold Changes", ReadOnly = true)]
-    [Description("Shrink the log2 fold changes of one coefficient of a count model towards 0, strongly where the counts carry little information, for ranking and plots. Also gives false sign rates and s-values. Tests are done by count_model_wald_test.")]
+    [Description("Shrink the log2 fold changes of one coefficient or contrast of a count model towards 0, strongly where the counts carry little information, for ranking and plots. Also gives false sign rates and s-values. Tests are done by count_model_wald_test.")]
     public static CountModelShrinkFoldChangesResult CountModelShrinkFoldChanges(
-        [Description("Raw (not normalised) read counts per gene, in the order of the samples of the design")] IReadOnlyList<GeneCountsInputDto> genes,
+        [Description("Raw (not normalised) read counts per gene, in the order of the samples of the design; optionally weights (of every count in the likelihood) and normalizationFactors (per sample, instead of size factors) for all genes")] IReadOnlyList<GeneCountsInputDto> genes,
         [Description("Design: { variables: [{ name, levels, reference? } | { name, values }] } for an additive model with intercept, or { coefficientNames, matrix } with a row per sample")] CountModelDesignDto design,
-        [Description("Coefficient to shrink; factor coefficients are named name_level_vs_reference")] string coefficient,
+        [Description("Coefficient to shrink; factor coefficients are named name_level_vs_reference. Give either this or contrast")] string? coefficient = null,
         [Description("'cauchy' (apeglm, Zhu et al. 2019; keeps large fold changes) or 'normal' (Love et al. 2014)")] string prior = "cauchy",
-        [Description("Detect count outliers by Cook's distance (groups of three or more replicates)")] bool handleOutliers = true)
+        [Description("Detect count outliers by Cook's distance (groups of three or more replicates)")] bool handleOutliers = true,
+        [Description("Estimation of the size factors: 'medianOfRatios' (genes with reads in every sample) or 'poscounts' (sparse data)")] string sizeFactorMethod = "medianOfRatios",
+        [Description("Known size factor of every sample, used instead of estimated ones")] IReadOnlyList<double>? sizeFactors = null,
+        [Description("Shrink this contrast instead of a coefficient: { factor, numerator, denominator } for two levels, { coefficient }, or { weights } for any combination")] CountModelContrastDto? contrast = null)
     {
         var foldChangePrior = prior switch
         {
@@ -94,22 +105,75 @@ public partial class AnnotationTools
             "normal" => TranscriptomeAnalyzer.FoldChangePrior.Normal,
             _ => throw new ArgumentException($"Unknown prior '{prior}'; use 'cauchy' or 'normal'.", nameof(prior)),
         };
-        var shrinkage = FitCountModel(genes, design, handleOutliers).ShrinkFoldChanges(coefficient, foldChangePrior);
+        if (coefficient is null == contrast is null)
+            throw new ArgumentException("Either coefficient or contrast is needed.", nameof(coefficient));
+        CountModel model = FitCountModel(genes, design, handleOutliers, sizeFactorMethod, sizeFactors);
+        var shrinkage = model.ShrinkFoldChanges(
+            contrast is null ? model.Design.Contrast(coefficient!) : ToContrast(contrast, model.Design), foldChangePrior);
         return new CountModelShrinkFoldChangesResult(
             shrinkage.PriorScale,
             shrinkage.Genes.Select(g => new ShrunkenFoldChangeDto(
                 g.GeneId, g.Log2FoldChange, g.PosteriorDeviation, g.FalseSignRate, g.SValue)).ToList());
     }
 
+    private static TranscriptomeAnalyzer.FoldChangeAlternative ToFoldChangeAlternative(string alternative) => alternative switch
+    {
+        "notZero" => TranscriptomeAnalyzer.FoldChangeAlternative.NotZero,
+        "greaterAbs" => TranscriptomeAnalyzer.FoldChangeAlternative.GreaterAbsolute,
+        "lessAbs" => TranscriptomeAnalyzer.FoldChangeAlternative.LessAbsolute,
+        "greater" => TranscriptomeAnalyzer.FoldChangeAlternative.Greater,
+        "less" => TranscriptomeAnalyzer.FoldChangeAlternative.Less,
+        _ => throw new ArgumentException(
+            $"Unknown alternative '{alternative}'; use 'notZero', 'greaterAbs', 'lessAbs', 'greater' or 'less'.", nameof(alternative)),
+    };
+
+    private static TranscriptomeAnalyzer.SizeFactorMethod ToSizeFactorMethod(string method) => method switch
+    {
+        "medianOfRatios" => TranscriptomeAnalyzer.SizeFactorMethod.MedianOfRatios,
+        "poscounts" => TranscriptomeAnalyzer.SizeFactorMethod.PositiveCounts,
+        _ => throw new ArgumentException($"Unknown size-factor method '{method}'; use 'medianOfRatios' or 'poscounts'.", nameof(method)),
+    };
+
+    private static CountNormalization ToNormalization(string sizeFactorMethod, IReadOnlyList<double>? sizeFactors)
+    {
+        var method = ToSizeFactorMethod(sizeFactorMethod);
+        if (sizeFactors is not null) return CountNormalization.FromSizeFactors(sizeFactors);
+        return method == TranscriptomeAnalyzer.SizeFactorMethod.PositiveCounts
+            ? CountNormalization.PositiveCounts
+            : CountNormalization.MedianOfRatios;
+    }
+
     private static CountModel FitCountModel(
-        IReadOnlyList<GeneCountsInputDto> genes, CountModelDesignDto design, bool handleOutliers)
+        IReadOnlyList<GeneCountsInputDto> genes, CountModelDesignDto design, bool handleOutliers,
+        string sizeFactorMethod, IReadOnlyList<double>? sizeFactors)
     {
         ArgumentNullException.ThrowIfNull(genes);
         ArgumentNullException.ThrowIfNull(design);
         if (genes.Count == 0)
             throw new ArgumentException("genes cannot be empty.", nameof(genes));
+
+        CountNormalization normalization = ToNormalization(sizeFactorMethod, sizeFactors);
+        if (OfAllGenes(genes, g => g.NormalizationFactors, "normalizationFactors") is { } geneFactors)
+        {
+            if (sizeFactors is not null)
+                throw new ArgumentException("Give either sizeFactors or the normalizationFactors of the genes.", nameof(sizeFactors));
+            normalization = CountNormalization.FromGeneFactors(geneFactors);
+        }
+
         return TranscriptomeAnalyzer.FitCountModel(
-            genes.Select(g => (g.GeneId, g.Counts)), ToDesign(design, genes[0].Counts.Count), handleOutliers);
+            genes.Select(g => (g.GeneId, g.Counts)), ToDesign(design, genes[0].Counts.Count), handleOutliers, normalization,
+            OfAllGenes(genes, g => g.Weights, "weights"));
+    }
+
+    // Null when no gene has the values.
+    private static List<IReadOnlyList<double>>? OfAllGenes(
+        IReadOnlyList<GeneCountsInputDto> genes, Func<GeneCountsInputDto, IReadOnlyList<double>?> values, string name)
+    {
+        var given = genes.Select(values).OfType<IReadOnlyList<double>>().ToList();
+        if (given.Count == 0) return null;
+        return given.Count == genes.Count
+            ? given
+            : throw new ArgumentException($"Either all genes need {name} or none.", nameof(genes));
     }
 
     private static CountModelDesign ToDesign(CountModelDesignDto design, int sampleCount)

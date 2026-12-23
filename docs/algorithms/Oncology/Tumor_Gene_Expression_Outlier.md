@@ -71,7 +71,9 @@ Missing values are left out of μ and σ. The all-sample program can first repla
 
 **ssGSEA** [10][5]. With ranks r (1 = lowest), a gene set G of k genes among n and L(g) = number of list positions from gene g to the end of the descending list: ES = Σ_G r^α·L / Σ_G r^α − Σ_notG L / (n − k), α = 0.25; optionally divided by the range of all scores.
 
-**singscore** [11]. Mean rank of the set, scaled between its smallest (k + 1)/2 and largest (2n − k + 1)/2 value; for a down set 1 − score; both are centred by −0.5 and added.
+**singscore** [11]. Mean rank of the set, scaled between its smallest (k + 1)/2 and largest (2n − k + 1)/2 value; for a down set 1 − score; both are centred by −0.5 and added. For a set of unknown direction the ranks are replaced by their distance from the rounded-up median rank, and the bounds are (⌊k/2⌋ + 1)/2 and (2⌈n/2⌉ − ⌊k/2⌋ + 1)/2.
+
+Permutation test of a singscore [11]: the sample is scored with B random signatures of the same size; p = max(1, number with a higher score)/B, one-sided.
 
 **Aberrant expression from read counts (OUTRIDER)** [16]. The count k of gene j in sample i follows a negative binomial distribution with mean μ = a_j·c_ij and variance μ + μ²/θ_j, θ in [0.01, 1000].
 
@@ -178,6 +180,7 @@ Null cohorts/dictionaries → `ArgumentNullException`. A cohort without a define
 | OUTRIDER test | O(g·n) times the evaluations of the likelihood (about 60 values of θ) | O(g·n) | genes in parallel |
 | OUTRIDER autoencoder | O(g·n·q) per evaluation of the encoder loss, up to about 100 per iteration | O(g·(n + q)) | 770 genes x 119 samples, q = 10: 3 s |
 | ssGSEA, singscore | O(n log n) per sample | O(n) | n = genes |
+| singscore permutation test | O(n log n + B·k log k) per sample | O(n + B·k) | k = signature genes; the sample is ranked once |
 
 ## 5. Implementation Notes
 
@@ -196,6 +199,7 @@ Null cohorts/dictionaries → `ArgumentNullException`. A cohort without a define
 - `OncologyAnalyzer.EstimateEncodingDimension`, `SearchEncodingDimension` ([OncologyAnalyzer.AberrantExpression.EncodingDimension.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.AberrantExpression.EncodingDimension.cs)): encoding dimension of the autoencoder.
 - `OncologyAnalyzer.SelectExpressedGenes`, `AdjustWithinGenesOfInterest`, `FindAberrantEvents` ([OncologyAnalyzer.AberrantExpression.Results.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.AberrantExpression.Results.cs)): steps before and after the test.
 - `OncologyAnalyzer.CalculateCombinedZScores`, `IdentifyConditionResponsiveGenes`, `CalculateSsGseaScores`, `CalculateSingscore`: signature scores.
+- `OncologyAnalyzer.TestSingscore`, `CreateRandomSignatures` ([OncologyAnalyzer.SingscoreSignificance.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.SingscoreSignificance.cs)): permutation test of a singscore.
 
 ### 5.2 Current Behavior
 
@@ -209,7 +213,7 @@ Reference cohorts and the signature gene set are caller-supplied; the unit does 
 - Strict outlier rule z > +t / z < −t, default t = 2 [3].
 - Combined z-score a = (Σ z)/√k [4].
 - Missing reference values skipped; no z-score for a gene with σ = 0 or too few values, without affecting other genes [2].
-- Both cBioPortal cohort programs [2][12]; COPA, OS, ORT, MOST [6]-[9]; CORG [4]; GSVA combined z-score and ssGSEA [5][10]; singscore with up, down, undirected and stable-gene forms [11].
+- Both cBioPortal cohort programs [2][12]; COPA, OS, ORT, MOST [6]-[9]; CORG [4]; GSVA combined z-score and ssGSEA [5][10]; singscore with up, down, undirected and stable-gene forms and its permutation test [11].
 - OUTRIDER: test, autoencoder and principal component control, choice of the encoding dimension, filter for expressed genes, FDR within genes of interest, list of events [16].
 
 **Intentionally simplified:**
@@ -234,6 +238,11 @@ Reference cohorts and the signature gene set are caller-supplied; the unit does 
 | 9 | θ without control for confounders, or after PCA | Deviation | limited to 1000 | accepted | the interval is that of the paper; the package has no upper limit in this step, so genes with (almost) Poisson counts get p-values that differ (largest difference 0.024 in 770 genes x 119 samples) |
 | 11 | First bias of the autoencoder | Deviation | mean of ln(k + 1), as in the package; the paper writes ln((k + 1)/s) | accepted | the first decoder step fits the bias |
 | 12 | μ(β) for the hard threshold | Deviation | exact to about 1e-12 | accepted | the package bisects to 0.001; ω differs by up to 5e-4 |
+| 13 | Centre and bounds of an undirected singscore set | Deviation from the paper | ranks 19 and 20 of 20: 0.833 instead of 0.944 | accepted | the paper prints the centre ⌈n/2⌉ and bounds with ⌈k/2⌉ and n; the package of its authors has the rounded-up median rank, ⌊k/2⌋ and 2⌈n/2⌉; the package is followed and was the oracle |
+| 15 | Null of an undirected singscore | Deviation from the package | the random signatures are scored as undirected sets too | accepted | `generateNull` takes `knownDirection` but does not use it: an undirected score is then compared with centred, directed scores. Its help text asks for the same setting "to generate a proper null distribution" |
+| 16 | Singscores that differ by rounding only | Deviation | equal within 1e-12, so not higher | accepted | the package counts a random set with the same score as higher when the sum is rounded differently (stable genes only) |
+| 17 | Random signatures | Choice | `set.seed` + `sample` of R; the caller can pass other sets | accepted | the package draws them on the random number streams of BiocParallel |
+| 14 | Normalised ssGSEA | Choice | division by the range over all sets and samples | accepted | GSVA; the paper normalises over all samples without a formula |
 | 10 | Upper tail of the negative binomial | Deviation | exact below 1e-16 | accepted | the package forms it as 1 − P(K ≤ k) + P(K = k) |
 | 7 | One gene, or one pair, left by the pair search | Deviation | empty list, or the pair | accepted | `copa()` stops with an indexing error |
 
@@ -252,7 +261,7 @@ Reference cohorts and the signature gene set are caller-supplied; the unit does 
 
 ### 6.2 Limitations
 
-The z-score is only as good as the supplied reference cohort; with tumor-only cohorts the ±2 default "oftentimes [is] not meaningful" [3]. Batch effects are not corrected. The outlier statistics alone are rankings; use `CalculateOutlierSignificance` for p-values. With few samples there are few distinct permutations, which limits the smallest gene-specific p-value.
+The z-score is only as good as the supplied reference cohort; with tumor-only cohorts the ±2 default "oftentimes [is] not meaningful" [3]. Batch effects are not corrected. The outlier statistics alone are rankings; use `CalculateOutlierSignificance` for p-values. With few samples there are few distinct permutations, which limits the smallest gene-specific p-value. The singscore test compares with random genes, not with other samples: a set of highly expressed genes (e.g. ribosomal) gets a small p-value in any sample [11].
 
 ## 7. Examples and Related Material
 
@@ -276,7 +285,8 @@ double activity = OncologyAnalyzer.CalculateSignatureScore(new[] { 3.0, 1.0, -1.
 - Tests: [OncologyAnalyzer_DetectAberrantExpression_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectAberrantExpression_Tests.cs) — expression outliers from read counts
 - Tests: [OncologyAnalyzer_EncodingDimension_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_EncodingDimension_Tests.cs) — encoding dimension
 - Tests: [OncologyAnalyzer_AberrantExpressionResults_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_AberrantExpressionResults_Tests.cs) — filter, genes of interest, events
-- Oracles: `tools/review/oracles/B25/expr_outlier_oracle.R`, `copa_pairs_oracle.R`, `outlier_permutation_oracle.R`, `outrider_oracle.R`, `outrider_dimension_oracle.R`, `outrider_results_oracle.R`
+- Tests: [OncologyAnalyzer_SingscoreSignificance_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_SingscoreSignificance_Tests.cs) — permutation test of a singscore
+- Oracles: `tools/review/oracles/B25/expr_outlier_oracle.R`, `expr_singscore_permutation_oracle.R`, `copa_pairs_oracle.R`, `outlier_permutation_oracle.R`, `outrider_oracle.R`, `outrider_dimension_oracle.R`, `outrider_results_oracle.R`
 - Evidence: [ONCO-EXPR-001-Evidence.md](../../../docs/Evidence/ONCO-EXPR-001-Evidence.md)
 - Related algorithms: [Tumor_Heterogeneity_Analysis](./Tumor_Heterogeneity_Analysis.md)
 
@@ -291,8 +301,8 @@ double activity = OncologyAnalyzer.CalculateSignatureScore(new[] { 3.0, 1.0, -1.
 7. Tibshirani R, Hastie T. 2007. Outlier sums for differential gene expression analysis. Biostatistics 8:2-8. https://doi.org/10.1093/biostatistics/kxl005
 8. Wu B. 2007. Cancer outlier differential gene expression detection. Biostatistics 8:566-575.
 9. Lian H. 2008. MOST: detecting cancer differential gene expression. Biostatistics 9:411-418. https://arxiv.org/abs/0709.1307
-10. Barbie DA, et al. 2009. Systematic RNA interference reveals that oncogenic KRAS-driven cancers require TBK1. Nature 462:108-112 (ssGSEA; implemented from GSVA `R/ssgsea.R`).
-11. Foroutan M, et al. 2018. Single sample scoring of molecular phenotypes. BMC Bioinformatics 19:404; Bhuva DD, et al. 2020 (stable genes). Implemented from Bioconductor singscore `R/rankAndScoring.R`.
+10. Barbie DA, et al. 2009. Systematic RNA interference reveals that oncogenic KRAS-driven cancers require TBK1. Nature 462:108-112 (ssGSEA; full text PMC2783335; implemented from GSVA `R/ssgsea.R`).
+11. Foroutan M, et al. 2018. Single sample scoring of molecular phenotypes. BMC Bioinformatics 19:404; Bhuva DD, et al. 2020 (stable genes). Implemented from Bioconductor singscore `R/rankAndScoring.R`, `R/permuTest.R`.
 12. cBioPortal. NormalizeExpressionLevels_allsampleref.py. https://github.com/cBioPortal/datahub-study-curation-tools/tree/master/zscores/zscores_relative_allsamples
 13. MacDonald JW, Ghosh D. 2006. COPA: cancer outlier profile analysis. Bioinformatics 22:2950-2951. Implemented from Bioconductor `copa` 1.82.0 `R/copa.R` (Artistic-2.0); the paper itself was not opened.
 14. Tusher VG, Tibshirani R, Chu G. 2001. Significance analysis of microarrays applied to the ionizing radiation response. PNAS 98:5116-5121. https://pmc.ncbi.nlm.nih.gov/articles/PMC33173/

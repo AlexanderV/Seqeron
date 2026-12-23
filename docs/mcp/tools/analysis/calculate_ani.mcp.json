@@ -5,15 +5,18 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ComparativeGenomics.CalculateANI",
-  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1076",
-  "description": "Average Nucleotide Identity (ANI) between two genome sequences (ANIb, Goris et al. 2007): fragment-and-match, mean identity of qualifying fragments.",
+  "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.Ani.cs",
+  "description": "Average Nucleotide Identity, ANIb (Goris et al. 2007, as pyani): fragments of genome 1 searched in genome 2 with a BLASTN-style search (both strands); mean identity of qualifying matches.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "genome1Sequence": { "type": "string", "description": "Query genome (fragmented)", "minLength": 1 },
       "genome2Sequence": { "type": "string", "description": "Reference genome", "minLength": 1 },
-      "fragmentSize": { "type": "integer", "description": "Fragment length in nt", "default": 1000, "minimum": 1 },
-      "minFragmentIdentity": { "type": "number", "description": "Minimum per-fragment identity (0-1) to keep a match", "default": 0.7, "minimum": 0, "maximum": 1 }
+      "fragmentSize": { "type": "integer", "description": "Fragment length in nt", "default": 1020, "minimum": 1 },
+      "minFragmentIdentity": { "type": "number", "description": "Identity over the fragment length a match must exceed (0-1)", "default": 0.3, "minimum": 0, "maximum": 1 },
+      "minAlignableFraction": { "type": "number", "description": "Minimum fraction of the fragment that must align (0-1)", "default": 0.7, "minimum": 0, "maximum": 1 },
+      "gapped": { "type": "boolean", "description": "Gapped search; false = ungapped BLASTN", "default": true },
+      "reciprocal": { "type": "boolean", "description": "Average both directions", "default": false }
     },
     "required": ["genome1Sequence", "genome2Sequence"]
   },
@@ -31,13 +34,13 @@
   "examples": [
     {
       "name": "Identical genomes",
-      "input": { "genome1Sequence": "AAAACCCCGGGGTTTT", "genome2Sequence": "AAAACCCCGGGGTTTT", "fragmentSize": 4 },
+      "input": { "genome1Sequence": "GATTACAGGCTTAACGGATCCGTACGATTGCAGTCAGGATACCGTTAGCATGCAACGTGGATCCTTAGGCATCGATCGGTACAAGTCCGATAGCTTGCAA", "genome2Sequence": "GATTACAGGCTTAACGGATCCGTACGATTGCAGTCAGGATACCGTTAGCATGCAACGTGGATCCTTAGGCATCGATCGGTACAAGTCCGATAGCTTGCAA", "fragmentSize": 100 },
       "output": { "ani": 1.0 }
     },
     {
       "name": "One substitution",
-      "input": { "genome1Sequence": "AAAACCCCGGGGTTTA", "genome2Sequence": "AAAACCCCGGGGTTTT", "fragmentSize": 4 },
-      "output": { "ani": 0.9375 }
+      "input": { "genome1Sequence": "GATTACAGGCTTAACGGATCCGTACGATTGCAGTCAGGATACCGTTAGCAAGCAACGTGGATCCTTAGGCATCGATCGGTACAAGTCCGATAGCTTGCAA", "genome2Sequence": "GATTACAGGCTTAACGGATCCGTACGATTGCAGTCAGGATACCGTTAGCATGCAACGTGGATCCTTAGGCATCGATCGGTACAAGTCCGATAGCTTGCAA", "fragmentSize": 100 },
+      "output": { "ani": 0.99 }
     }
   ]
 }

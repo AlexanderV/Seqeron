@@ -55,13 +55,19 @@ public sealed class BgzfReader : Stream
     internal static bool HasBlockHeader(Stream stream)
     {
         long start = stream.Position;
-        Span<byte> header = stackalloc byte[18];
+        Span<byte> header = stackalloc byte[BlockHeaderLength];
         int read = stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
         stream.Position = start;
-        return read == header.Length
-            && header[0] == 0x1f && header[1] == 0x8b && header[2] == 8 && (header[3] & 4) != 0
-            && header[12] == (byte)'B' && header[13] == (byte)'C';
+        return IsBlockHeader(header[..read]);
     }
+
+    internal const int BlockHeaderLength = 18;
+
+    // True when the bytes start with a BGZF block header.
+    internal static bool IsBlockHeader(ReadOnlySpan<byte> header) =>
+        header.Length >= BlockHeaderLength
+        && header[0] == 0x1f && header[1] == 0x8b && header[2] == 8 && (header[3] & 4) != 0
+        && header[12] == (byte)'B' && header[13] == (byte)'C';
 
     // Random access never reaches the end of the file, so the indexed readers look for the marker when they open,
     // as bcftools does.

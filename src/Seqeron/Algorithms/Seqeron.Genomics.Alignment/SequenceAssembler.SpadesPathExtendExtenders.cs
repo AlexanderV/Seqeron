@@ -493,8 +493,10 @@ public static partial class SequenceAssembler
         internal sealed class ShortLoopResolver
         {
             private readonly PeGraph _g;
-            private readonly PairedInfoLoopEstimator _est;
-            public ShortLoopResolver(PeGraph g, PairedInfoLoopEstimator est) { _g = g; _est = est; }
+            private readonly Func<PePath, int, int, int> _estimate;
+
+            /// <param name="estimate">The cycle count (path, back edge, exit edge) of the loop estimator.</param>
+            public ShortLoopResolver(PeGraph g, Func<PePath, int, int, int> estimate) { _g = g; _estimate = estimate; }
 
             public void Resolve(PePath path)
             {
@@ -527,7 +529,7 @@ public static partial class SequenceAssembler
             {
                 int fwd = path.Back;
                 UndoCycles(path, back, loopIncoming);
-                int count = _est.Estimate(path, back, loopOutgoing);
+                int count = _estimate(path, back, loopOutgoing);
                 if (count > 0)
                 {
                     path.PushBack(back);
@@ -631,9 +633,29 @@ public static partial class SequenceAssembler
             protected readonly bool InvestigateShortLoops;
             protected readonly IsLoopDetector Detector;
 
-            protected LoopDetectingExtender(PeGraph g, PeCoverMap map, bool investigateShortLoops, long isz)
+            private readonly bool _useCoverageLoopResolver;
+
+            protected LoopDetectingExtender(PeGraph g, PeCoverMap map, bool investigateShortLoops, long isz, bool useCoverageLoopResolver = false)
             {
-                G = g; Map = map; InvestigateShortLoops = investigateShortLoops; Detector = new IsLoopDetector(isz);
+                G = g; Map = map; InvestigateShortLoops = investigateShortLoops; Detector = new IsLoopDetector(isz); _useCoverageLoopResolver = useCoverageLoopResolver;
+            }
+
+            /// <summary><c>LoopDetectingPathExtender::ResolveShortLoopByCov</c>: the two-loop rule, else the cycle count of <see cref="CoverageLoopEstimator"/>.</summary>
+            private bool ResolveShortLoopByCoverage(PePath path)
+            {
+                if (TryTwoLoops(path)) return true;
+                long initLen = path.Length;
+                bool result = false;
+                var resolver = new ShortLoopResolver(G, new CoverageLoopEstimator(G).Estimate);
+                while (path.Size >= 1 && EdgeInShortLoop(G, path.Back))
+                {
+                    resolver.Resolve(path);
+                    if (initLen == path.Length) return result;
+                    result = true;
+                    initLen = path.Length;
+                }
+
+                return true;
             }
 
             /// <summary><c>UsedUniqueStorage</c> shared by the extenders of one launch (<c>null</c> = disabled, as for an empty unique-edge storage).</summary>
@@ -695,13 +717,14 @@ public static partial class SequenceAssembler
 
             private bool? TryShortLoop(PePath path)
             {
-                if (!path.Empty && InvestigateShortLoops && CanInvestigateShortLoop)
+                if (!path.Empty && InvestigateShortLoops && (_useCoverageLoopResolver || CanInvestigateShortLoop))
                 {
-                    if (EdgeInShortLoop(G, path.Back)) return ResolveShortLoop(path);
+                    bool Resolve(PePath p) => _useCoverageLoopResolver ? ResolveShortLoopByCoverage(p) : ResolveShortLoop(p);
+                    if (EdgeInShortLoop(G, path.Back)) return Resolve(path);
                     if (PrevEdgeInShortLoop(path))
                     {
                         path.PopBack();
-                        return ResolveShortLoop(path);
+                        return Resolve(path);
                     }
                 }
 
@@ -712,6 +735,12 @@ public static partial class SequenceAssembler
             {
                 if (path.IsCycle || Detector.InExistingLoop(path) || DetectCycle(path)) return false;
                 if (TryTwoLoops(path)) return true;
+                if (_useCoverageLoopResolver)
+                {
+                    var early = TryShortLoop(path);
+                    if (early.HasValue) return early.Value;
+                }
+
                 bool grown = SimpleStep(path);
                 if (DetectCycle(path)) return false;
                 var att = TryShortLoop(path);
@@ -726,12 +755,12 @@ public static partial class SequenceAssembler
             private readonly ShortLoopResolver? _loopResolver;
 
             /// <param name="chooser">A weight-counter based chooser (<see cref="SimpleChooser"/>) or one without a weight counter (<c>JointExtensionChooser</c>: <c>WeightCounterBased</c> false, no short-loop resolution).</param>
-            public SimpleExtender(PeGraph g, PeCoverMap map, IExtensionChooser chooser, bool investigateShortLoops, long isz, double weightThreshold)
-                : base(g, map, investigateShortLoops, isz)
+            public SimpleExtender(PeGraph g, PeCoverMap map, IExtensionChooser chooser, bool investigateShortLoops, long isz, double weightThreshold, bool useCoverageLoopResolver = false)
+                : base(g, map, investigateShortLoops, isz, useCoverageLoopResolver)
             {
                 _chooser = chooser;
                 if (chooser is SimpleChooser simple)
-                    _loopResolver = new ShortLoopResolver(g, new PairedInfoLoopEstimator(g, simple.Wc, weightThreshold));
+                    _loopResolver = new ShortLoopResolver(g, new PairedInfoLoopEstimator(g, simple.Wc, weightThreshold).Estimate);
             }
 
             protected override bool CanInvestigateShortLoop => _chooser.WeightCounterBased;

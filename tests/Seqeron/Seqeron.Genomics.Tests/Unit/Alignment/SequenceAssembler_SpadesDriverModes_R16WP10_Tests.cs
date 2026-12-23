@@ -34,7 +34,7 @@ public class SequenceAssembler_SpadesDriverModes_R16WP10_Tests
     {
         var reads = SequenceAssembler_DeBruijnSpadesR11_Tests.Reads(row);
         var libs = Libs(row);
-        return AssembleDeBruijnSpades(reads, ks, null, null, careful, 0, options, libs.Count > 0 ? libs[0] : null, libs.Skip(1).ToList(), mode, cutoff);
+        return AssembleDeBruijnSpades(reads, ks, null, null, careful, 0, options, libs.Count > 0 ? libs[0] : null, libs.Skip(1).ToList(), mode, cutoff, disableRepeatResolution: true);
     }
 
     private static int[]? RowKs(JsonElement row) => row.GetProperty("ks").ValueKind == JsonValueKind.Null ? null : SequenceAssembler_DeBruijnSpadesR11_Tests.Ks(row);
@@ -132,9 +132,9 @@ public class SequenceAssembler_SpadesDriverModes_R16WP10_Tests
     [Test]
     public void AutoK_NoReads_AreAnEmptyAssembly_AndTooShortReadsAreRejected()
     {
-        Assert.That(AssembleDeBruijnSpades(new List<string>(), null).Contigs, Is.Empty);
+        Assert.That(AssembleDeBruijnSpades(new List<string>(), null, disableRepeatResolution: true).Contigs, Is.Empty);
         var tooShort = new List<string> { new('A', 20), new('C', 20) };
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(tooShort, null));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(tooShort, null, disableRepeatResolution: true));
     }
 
     // ---- --careful / --isolate / --sc

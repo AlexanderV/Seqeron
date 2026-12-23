@@ -147,11 +147,11 @@ public static partial class SequenceAssembler
     public static AssemblyResult AssembleDeBruijnSpadesCorrected(
         IReadOnlyList<string> reads, IReadOnlyList<string?>? qualities, IReadOnlyList<int>? kSizes, BayesHammerOptions? hammerOptions = null,
         double? coverageBound = null, double? meanCoverage = null, bool careful = false, int minContigLength = 0, SpadesSimplificationOptions? options = null,
-        SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null)
+        SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null, bool disableRepeatResolution = false)
     {
         // --isolate implies --only-assembler (options_parser: the error correction stage is not run)
         var assemblyReads = mode == SpadesAssemblyMode.Isolate ? reads : CorrectReadsBayesHammer(reads, qualities, hammerOptions).GetAllReads();
-        return AssembleDeBruijnSpades(assemblyReads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, null, null, mode, coverageCutoff);
+        return AssembleDeBruijnSpades(assemblyReads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, null, null, mode, coverageCutoff, disableRepeatResolution);
     }
 
     /// <summary>
@@ -181,7 +181,8 @@ public static partial class SequenceAssembler
         IReadOnlyList<string> leftReads, IReadOnlyList<string?>? leftQualities, IReadOnlyList<string> rightReads, IReadOnlyList<string?>? rightQualities,
         IReadOnlyList<int>? kSizes, SpadesPairedLibrary library, IReadOnlyList<string>? singleReads = null, IReadOnlyList<string?>? singleQualities = null,
         BayesHammerOptions? hammerOptions = null, double? coverageBound = null, double? meanCoverage = null, bool careful = false, int minContigLength = 0,
-        SpadesSimplificationOptions? options = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null)
+        SpadesSimplificationOptions? options = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null,
+        bool disableRepeatResolution = false)
     {
         ArgumentNullException.ThrowIfNull(library);
         if (library.Pairs != null)
@@ -195,14 +196,17 @@ public static partial class SequenceAssembler
                 throw new ArgumentException("Pair of read files contain unequal amount of reads.", nameof(rightReads));
             var raw = leftReads.Concat(rightReads).Concat(singleReads ?? Array.Empty<string>()).ToList();
             var rawPairs = Enumerable.Range(0, leftReads.Count).Select(i => (i, leftReads.Count + i)).ToList();
-            return AssembleDeBruijnSpades(raw, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, library with { Pairs = rawPairs }, null, mode, coverageCutoff);
+            var rawSingles = Enumerable.Range(2 * leftReads.Count, raw.Count - 2 * leftReads.Count).ToList();
+            return AssembleDeBruijnSpades(raw, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, library with { Pairs = rawPairs, SingleReadIndices = rawSingles }, null, mode, coverageCutoff, disableRepeatResolution);
         }
 
         var corrected = CorrectReadsBayesHammer(leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities, hammerOptions);
         int pairCount = corrected.LeftReads.Count;
         var pairs = Enumerable.Range(0, pairCount).Select(i => (i, pairCount + i)).ToList();
-        return AssembleDeBruijnSpades(corrected.GetAllReads(), kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
-            library with { Pairs = pairs }, null, mode, coverageCutoff);
+        var all = corrected.GetAllReads();
+        var orphans = Enumerable.Range(2 * pairCount, all.Count - 2 * pairCount).ToList();
+        return AssembleDeBruijnSpades(all, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
+            library with { Pairs = pairs, SingleReadIndices = orphans }, null, mode, coverageCutoff, disableRepeatResolution);
     }
 
     /// <summary>
@@ -215,7 +219,8 @@ public static partial class SequenceAssembler
     public static AssemblyResult AssembleDeBruijnSpadesCorrectedLibraries(
         IReadOnlyList<SpadesHammerLibrary> libraries, IReadOnlyList<int>? kSizes, BayesHammerOptions? hammerOptions = null,
         double? coverageBound = null, double? meanCoverage = null, bool careful = false, int minContigLength = 0,
-        SpadesSimplificationOptions? options = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null)
+        SpadesSimplificationOptions? options = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null,
+        bool disableRepeatResolution = false)
     {
         ArgumentNullException.ThrowIfNull(libraries);
         foreach (var l in libraries)
@@ -238,7 +243,8 @@ public static partial class SequenceAssembler
                     throw new ArgumentException("Pair of read files contain unequal amount of reads.", nameof(libraries));
                 int start = all.Count, n = l.Reads.LeftReads.Count;
                 all.AddRange(l.Reads.LeftReads); all.AddRange(l.Reads.RightReads); all.AddRange(l.Reads.SingleReads ?? Array.Empty<string>());
-                if (l.Library != null) paired.Add(l.Library with { Pairs = Enumerable.Range(0, n).Select(i => (start + i, start + n + i)).ToList() });
+                if (l.Library != null)
+                    paired.Add(l.Library with { Pairs = Enumerable.Range(0, n).Select(i => (start + i, start + n + i)).ToList(), SingleReadIndices = Enumerable.Range(start + 2 * n, all.Count - start - 2 * n).ToList() });
             }
         }
         else
@@ -249,12 +255,12 @@ public static partial class SequenceAssembler
                 int start = all.Count, n = corrected[i].LeftReads.Count;
                 all.AddRange(corrected[i].GetAllReads());
                 if (libraries[i].Library != null)
-                    paired.Add(libraries[i].Library! with { Pairs = Enumerable.Range(0, n).Select(j => (start + j, start + n + j)).ToList() });
+                    paired.Add(libraries[i].Library! with { Pairs = Enumerable.Range(0, n).Select(j => (start + j, start + n + j)).ToList(), SingleReadIndices = Enumerable.Range(start + 2 * n, all.Count - start - 2 * n).ToList() });
             }
         }
 
         return AssembleDeBruijnSpades(all, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
-            paired.Count > 0 ? paired[0] : null, paired.Count > 1 ? paired.Skip(1).ToList() : null, mode, coverageCutoff);
+            paired.Count > 0 ? paired[0] : null, paired.Count > 1 ? paired.Skip(1).ToList() : null, mode, coverageCutoff, disableRepeatResolution);
     }
 
     private const int HammerK = 21;

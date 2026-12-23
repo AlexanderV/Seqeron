@@ -1,5 +1,32 @@
 # Validation Report: CHROM-TELO-001 — Telomere Analysis
 
+> **Superseded by the review of 2026-12-23 (campaign B19).** The CLEAN verdict and the method described below belong to the former
+> scan of fixed windows with a 70 % threshold.
+
+## Review 2026-12-23
+
+- **Stage A:** FAIL before the review, PASS after. No source supports fixed 6-bp windows locked to the end of the sequence, or a 70 %
+  threshold. The method is now that of `seqtk telo` (H. Li, seqtk 1.5-r133).
+- **Stage B:** FAIL before the review, PASS after. **State: FIXED.**
+
+| Defect | Before | Now (reference) |
+|--------|--------|-----------------|
+| Tract that ends in a partial unit | A×1000 + TTAGGG×200 + TTAG: 0 bp; AA + CCCTAA×200 + A×1000: 0 bp | 1204 and 1202 bp (seqtk) |
+| Tract of another hexamer | TTAGGA×200: 1200 bp | not detected (seqtk) |
+| Short tract | below `minTelomereLength` not critical; empty sequence critical | every measured tract below `criticalLength` is critical, a sequence without a tract is not (Hemann et al. 2001) |
+| Length from T/S | proportional only | also `EstimateTelomereLengthFromCalibration`, slope and intercept (NHANES: 3274 + 2413 · T/S) |
+| Variant units (TCAGGG, TGAGGG, TTGGGG) | misses | hits with `variantRepeats`; default as seqtk |
+| Interstitial arrays | not found | `FindInterstitialTelomericRepeats`, MCP `find_interstitial_telomeric_repeats` |
+| Invalid motif, lengths, ratios | accepted | throw |
+
+Checks: 66 sequences and 511 terminal tracts equal to compiled seqtk; 180 interstitial arrays in 60 sequences found by teloscope too, with
+edges that differ by partial units only; 400 random sequences equal to a definition-based oracle
+(`tools/review/oracles/B19/telo_interstitial_oracle.py`). About 50 bp lost per division: Levy et al. 1992.
+
+---
+
+*Earlier report (2026-06-24), superseded:*
+
 - **Validated:** 2026-06-24   **Area:** Chromosome
 - **Canonical method(s):** `ChromosomeAnalyzer.AnalyzeTelomeres(chromosomeName, sequence, telomereRepeat="TTAGGG", searchLength=10000, minTelomereLength=500, criticalLength=3000)`; `ChromosomeAnalyzer.EstimateTelomereLengthFromTSRatio(tsRatio, referenceRatio=1.0, referenceLength=7000)`; constant `HumanTelomereRepeat = "TTAGGG"`
 - **Stage A verdict:** PASS

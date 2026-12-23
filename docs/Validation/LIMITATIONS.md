@@ -1,6 +1,6 @@
 # Seqeron.Genomics — Current Limitations
 
-**Library:** Seqeron.Genomics (mission-critical)   **Last reviewed:** 2026-06-26
+**Library:** Seqeron.Genomics (mission-critical)   **Last reviewed:** 2026-06-26 (CHROM-CENT-001: 2026-12-23)
 
 This file lists **only what the library currently does NOT do** — genuine open limitations. Anything already
 implemented (including opt-in alternatives, convention-parity modes, and resolved defects) is deliberately
@@ -35,7 +35,8 @@ restrictive* than that limitation's **minimum access mode**. The default is **`M
 
 Rows below with **no runtime guard** (documented only): the irreducible **RNA-STRUCT-001** pair (the
 result is exact for the stated NN-energy model / csr-PK grammar, and the shortfall is undetectable per
-call) and **MIRNA-PRECURSOR-001** (read-stacking is not implemented — nothing is returned to gate).
+call) and **MIRNA-PRECURSOR-001** (read-stacking is not implemented — nothing is returned to gate), and the
+sequence-only centromere prediction of **CHROM-CENT-001** (the shortfall is undetectable per call).
 
 ---
 
@@ -64,6 +65,7 @@ call) and **MIRNA-PRECURSOR-001** (read-stacking is not implemented — nothing 
 |------|----------|-------------|
 | PROBE-DESIGN-001 | The quantitative **MGB (minor-groove binder) ΔTm**, and dual-quencher labelling. | The MGB ΔTm model (Kutyavin 2000 / MGB-Eclipse) is empirical/proprietary with no published closed form — use a chemistry-specific tool; dual-quencher has no Tm impact. |
 | MIRNA-TARGET-001 | A full context++ score from a single miRNA + 3'UTR: `PCT` needs multi-species alignment evidence (species carrying the site; the TargetScan trees and sigmoid parameters are bundled) and `Len_ORF` / `ORF8m` need the transcript's ORF sequence. `TA_3UTR` / `SPS` (bundled TargetScan table) and `SA` (RNAplfold -W 80 -L 40) are computed by default. | Supply `OrfSequence` and a `PctConservation` (species with the site, or `ScoreTargetScanConservation` from an alignment); `ComputeTa3Utr` is available for a custom 3'UTR set. |
+| CHROM-CENT-001 | `AnalyzeCentromere` / `FindCentromereCandidates` predict from the sequence only: neocentromeres and centromeres without a tandem repeat are not found, and monomers outside 100–200 bp need explicit period limits. | The position of a functional centromere is set by CENP-A chromatin: use CENP-A ChIP-seq or CUT&RUN data. For other monomer lengths set `MinPeriod` / `MaxPeriod` of `FindCentromereCandidates`. |
 | MIRNA-PRECURSOR-001 | The **read-stacking** (small-RNA-seq pileup) read-support score of miRDeep2. | Only the *qualitative* model is published (Friedländer 2008/2012); the closed-form log-odds exists only in a gated 2008 supplement and the GPL miRDeep2 source, so it is not re-implementable from retrievable sources. Use miRDeep2 with the caller's reads for the read-support signal. |
 
 ---

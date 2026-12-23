@@ -50,13 +50,13 @@ public class SequenceAssembler_GraphCleaning_Tests
             double cov = row.GetProperty("expCov").GetDouble();
             foreach (double cutoff in new[] { 0.0, 2.0 })
             {
-                var got = ResolveRepeatsWithLibraries(reads, [], k, cov, singleReadConnections: false, scaffolding: false, cleanGraph: true, coverageCutoff: cutoff);
+                var got = ResolveRepeatsWithLibraries(reads, [], k, cov, singleReadConnections: false, scaffolding: false, coverageCutoff: cutoff, coverageMask: 0);
                 // velvetg's node export keeps nodes of at least k k-mers (2k - 1 bases); AssembleDeBruijn's Velvet node route is the same cleaned graph
                 var want = AssembleDeBruijn(reads, new AssemblyParameters(KmerSize: k, MinContigLength: 2 * k - 1), true, true, 0, cutoff, false, true).Contigs
                     .Select(c => string.CompareOrdinal(c, RevComp(c)) <= 0 ? c : RevComp(c)).Distinct(StringComparer.Ordinal)
                     .OrderByDescending(c => c.Length).ThenBy(c => c, StringComparer.Ordinal).ToList();
                 Assert.That(got, Is.EqualTo(want));
-                var raw = ResolveRepeatsWithLibraries(reads, [], k, cov, singleReadConnections: false, scaffolding: false);
+                var raw = ResolveRepeatsWithLibraries(reads, [], k, cov, singleReadConnections: false, scaffolding: false, cleanGraph: false, coverageMask: 0);
                 if (!raw.SequenceEqual(got)) differs++;
             }
         }
@@ -72,7 +72,7 @@ public class SequenceAssembler_GraphCleaning_Tests
             int k = row.GetProperty("k").GetInt32();
             double cov = row.GetProperty("expCov").GetDouble();
             var got = ResolveRepeatsWithLongReads(reads, [], k, cov, 2, 0, -1, 2.0, true);
-            var want = ResolveRepeatsWithLibraries(reads, [], k, cov, cleanGraph: true, coverageCutoff: 2.0); // run2.c: Rock Band without long reads is the same cleaned graph followed by Pebble's single-read round
+            var want = ResolveRepeatsWithLibraries(reads, [], k, cov, coverageCutoff: 2.0); // run2.c: Rock Band without long reads is the same cleaned graph followed by Pebble's single-read round
             Assert.That(got, Is.EqualTo(want));
         }
     }

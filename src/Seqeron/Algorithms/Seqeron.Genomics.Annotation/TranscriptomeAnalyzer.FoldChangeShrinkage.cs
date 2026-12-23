@@ -2,7 +2,7 @@ namespace Seqeron.Genomics.Annotation;
 
 // Shrinkage of log fold changes: the normal prior of Love, Huber & Anders (2014, Genome Biology 15:550, "Shrinkage estimation of
 // logarithmic fold changes"; lfcShrink type "normal" of DESeq2) and the Cauchy prior of Zhu, Ibrahim & Love (2019, Bioinformatics 35:2084; apeglm).
-// Written from the papers, the manual pages of DESeq2 and PyDESeq2 0.7.0 (MIT licence). Oracles:
+// Written from the papers, the manual pages of DESeq2 and PyDESeq2 0.7.0 (MIT licence, see Data/TranscriptomeAnalyzer.LICENSE.md). Oracles:
 // tools/review/oracles/B19/diff_design_oracle.R and diff_design_oracle.py.
 public static partial class TranscriptomeAnalyzer
 {
@@ -58,32 +58,39 @@ public static partial class TranscriptomeAnalyzer
     }
 
     private static (double Scale, List<(double Mode, double Deviation)> Posteriors) ShrinkWithNormalPrior(
-        List<CountFit> fits, CountDesign design, DispersionPrior dispersions, int index)
+        List<CountFit> fits, DispersionPrior dispersions, CountModelContrast contrast)
     {
-        double[] scales = Enumerable.Range(0, design.CoefficientCount)
-            .Select(i => design.Rows.All(row => row[i] == 1) ? double.PositiveInfinity : NormalPriorScale(fits, dispersions, i)).ToArray();
-        double[] ridge = scales.Select(s => double.IsInfinity(s) ? CoefficientRidge : 1 / (s * s)).ToArray();
-        return (scales[index], fits.Select(fit =>
+        var (rows, comparisons, weights) = contrast.Design.ForNormalPrior(contrast);
+        double[] variances = comparisons.Select(c => c.Count == 0
+            ? double.PositiveInfinity
+            : c.Average(comparison => NormalPriorVariance(fits, dispersions, comparison))).ToArray();
+        double[] ridge = variances.Select(v => double.IsInfinity(v) ? CoefficientRidge : 1 / v).ToArray();
+        double scale = Math.Sqrt(weights.Zip(variances, (w, v) => w == 0 ? 0 : w * w * v).Sum());
+        var design = new CountDesign(rows, contrast.IsCoefficient ? 0 : CoefficientRidge);
+        return (scale, fits.Select(fit =>
         {
-            if (!fit.IsExpressed) return NoPosterior;
+            if (!fit.IsEstimable) return NoPosterior;
             if (fit.IsEmptied) return (0, 0);
-            double[] coefficients = FitCoefficients(fit.Counts, fit.Dispersion, design, ridge);
-            return (coefficients[index], Math.Sqrt(Covariance(fit, coefficients, design, ridge)[index, index]));
+            double[] coefficients = FitCoefficients(fit, fit.Dispersion, design, ridge);
+            double[,] covariance = Covariance(fit, coefficients, design, ridge);
+            double mode = contrast.ComparesEmptyLevels(fit.Counts) ? 0 : Dot(weights, coefficients);
+            return (mode, Math.Sqrt(Dot(weights, Multiply(covariance, weights))));
         }).ToList());
     }
 
-    // Standard deviation of the normal distribution whose 95 % quantile of |x| is that of the estimated coefficients (Love et al.,
+    // Variance of the normal distribution whose 95 % quantile of |x| is that of the estimates of a contrast (Love et al.,
     // "Empirical prior estimate"). A gene has the weight of the information in its log counts, 1/(1/mean + trend), which DESeq2 added after
     // the paper (manual page of nbinomWaldTest).
-    private static double NormalPriorScale(List<CountFit> fits, DispersionPrior dispersions, int index)
+    private static double NormalPriorVariance(List<CountFit> fits, DispersionPrior dispersions, double[] contrast)
     {
         const double UpperQuantile = 0.05;
         double extreme = 10 * Math.Log(2); // larger estimates (a group without reads) are left out, as in the paper
-        var genes = fits.Where(f => f.IsExpressed && !f.IsEmptied && Math.Abs(f.Coefficients[index]) < extreme).ToList();
+        var genes = fits.Where(f => f.IsEstimable && !f.IsEmptied)
+            .Select(f => (Size: Math.Abs(Dot(contrast, f.Coefficients)), Weight: 1 / (1 / f.BaseMean + dispersions.Trend(f.BaseMean))))
+            .Where(g => g.Size < extreme).ToList();
         if (genes.Count == 0) return double.PositiveInfinity;
-        double quantile = WeightedQuantile(
-            genes.Select(g => (Math.Abs(g.Coefficients[index]), 1 / (1 / g.BaseMean + dispersions.Trend(g.BaseMean)))), 1 - UpperQuantile);
-        return Math.Max(quantile, SmallestPriorScale) / StatisticsHelper.NormalQuantile(1 - UpperQuantile / 2);
+        double quantile = WeightedQuantile(genes, 1 - UpperQuantile);
+        return Math.Pow(Math.Max(quantile, SmallestPriorScale) / StatisticsHelper.NormalQuantile(1 - UpperQuantile / 2), 2);
     }
 
     // Quantile of type 7 of a sample in which every value is repeated as often as its weight says; the weights are scaled to a sum
@@ -109,37 +116,43 @@ public static partial class TranscriptomeAnalyzer
     }
 
     private static (double Scale, List<(double Mode, double Deviation)> Posteriors) ShrinkWithCauchyPrior(
-        List<CountFit> fits, CountDesign design, int index)
+        List<CountFit> fits, CountDesign model, CountModelContrast contrast)
     {
         const double LargestScale = 1; // natural log scale
         const double OtherCoefficientsDeviation = 15;
-        double scale = Math.Min(Math.Sqrt(EffectVariance(fits, index)), LargestScale);
+        double scale = Math.Min(Math.Sqrt(EffectVariance(fits, contrast.WeightValues)), LargestScale);
+        var (parametrization, index) = contrast.AsCoefficient();
+        bool isOwn = ReferenceEquals(parametrization, contrast.Design);
+        CountDesign design = isOwn ? model : new CountDesign(parametrization.Rows);
         double[] precisions = Enumerable.Repeat(1 / (OtherCoefficientsDeviation * OtherCoefficientsDeviation), design.CoefficientCount).ToArray();
         var prior = new CoefficientPrior(precisions, index, scale);
         return (scale, fits.Select(fit =>
         {
-            if (!fit.IsExpressed) return NoPosterior;
+            if (!fit.IsEstimable) return NoPosterior;
             if (fit.IsEmptied) return (0, 0);
 
             // The posterior can have a mode near 0 and another near the likelihood's maximum: the higher one counts.
-            double[] centred = (double[])fit.Coefficients.Clone();
+            double[] estimates = isOwn
+                ? fit.Coefficients
+                : design.LeastSquares(model.Rows.Select((_, j) => model.Predict(j, fit.Coefficients)).ToArray());
+            double[] centred = (double[])estimates.Clone();
             centred[index] = 0;
-            double[] mode = new[] { fit.Coefficients, centred }
-                .Select(start => MaximizePosterior(fit.Counts, fit.Dispersion, design, prior, start))
-                .MinBy(b => NegativeLogPosterior(fit.Counts, fit.Dispersion, design, prior, b))!;
-            double[] means = design.Rows.Select((_, j) => design.SizeFactors[j] * Math.Exp(design.Predict(j, mode))).ToArray();
-            double[,] information = PosteriorInformation(fit.Counts, means, fit.Dispersion, design, prior.Curvature, mode);
+            double[] mode = new[] { estimates, centred }
+                .Select(start => MaximizePosterior(fit, fit.Dispersion, design, prior, start))
+                .MinBy(b => NegativeLogPosterior(fit, fit.Dispersion, design, prior, b))!;
+            double[,] information = PosteriorInformation(fit, design.Means(fit, mode), fit.Dispersion, design, prior.Curvature, mode);
             return (mode[index], Math.Sqrt(Inverse(information)[index, index]));
         }).ToList());
     }
 
     // Variance A of the true effects when the estimates are N(0, A + SE²): the root of the likelihood equation
     // Σ (β² − SE² − A)/(A + SE²)² = 0 (Zhu et al. 2019, "Adaptive prior scale", after Efron & Morris 1975).
-    private static double EffectVariance(List<CountFit> fits, int index)
+    private static double EffectVariance(List<CountFit> fits, double[] contrast)
     {
         const double Smallest = SmallestPriorScale * SmallestPriorScale, Largest = 400;
-        var estimates = fits.Where(f => f.IsExpressed && !f.IsEmptied)
-            .Select(f => (Square: Math.Pow(f.Coefficients[index], 2), Variance: f.Covariance[index, index])).ToList();
+        var estimates = fits.Where(f => f.IsEstimable && !f.IsEmptied)
+            .Select(f => (Square: Math.Pow(Dot(contrast, f.Coefficients), 2), Variance: Dot(contrast, Multiply(f.Covariance, contrast))))
+            .ToList();
         double Score(double a) => estimates.Sum(e => (e.Square - e.Variance - a) / Math.Pow(a + e.Variance, 2));
 
         if (Score(Smallest) <= 0) return Smallest;

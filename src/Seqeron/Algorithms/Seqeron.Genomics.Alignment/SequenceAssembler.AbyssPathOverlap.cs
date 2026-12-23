@@ -105,7 +105,7 @@ public static partial class SequenceAssembler
     /// <c>ContigGraph&lt;DirectedGraph&lt;ContigProperties, Distance&gt;&gt;</c>: two vertices per contig (index = 2 id + sense), directed edges with their distance in insertion order, removed flags, vertex length /
     /// coverage. A <c>ContigNode</c> is the vertex index, an ambiguous node is <c>-length</c>.
     /// </summary>
-    private sealed class PoGraph : IAbyssGraph
+    private sealed partial class PoGraph : IAbyssGraph
     {
         public readonly List<List<int>> Out = [];
         public readonly List<List<int>> Dist = [];
@@ -148,6 +148,9 @@ public static partial class SequenceAssembler
 
         public static PoGraph ReadAdj(string text, int k)
         {
+            var head0 = text.AsSpan().TrimStart();
+            if (head0.Length > 0 && head0[0] is '@' or 'd' or 'g' or 'H' or '>') return ReadForeign(head0.ToString(), k); // read_graph dispatches on the first character
+
             var g = new PoGraph { K = k };
             var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
             if (lines.Count == 0) throw new ArgumentException("adjText: empty graph.");

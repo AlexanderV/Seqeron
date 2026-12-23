@@ -2,7 +2,7 @@ namespace Seqeron.Genomics.Chromosome;
 
 public static partial class ChromosomeAnalyzer
 {
-    // SyRI 1.x constants (syri.py, synsearchFunctions.pyx, findsv.pyx).
+    // SyRI 1.x constants (syri.py, synsearchFunctions.pyx, findsv.pyx; MIT, see Resources/ChromosomeAnalyzer.LICENSE.md).
     private const int CoordinateTolerance = 50;          // threshold
     private const int MinUniqueLength = 1000;            // --unic
     private const double MinUniqueFraction = 0.5;        // --unip

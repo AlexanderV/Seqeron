@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.CountModel.WaldTest",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L307",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L485",
   "description": "Differential expression from raw read counts with any design (covariates, more than two groups, custom matrix): negative binomial model as in DESeq2 and the Wald test of one contrast. For two groups without covariates use differential_expression with method 'negative-binomial'.",
   "inputSchema": {
     "type": "object",
@@ -23,6 +23,26 @@
               "items": {
                 "type": "number"
               }
+            },
+            "weights": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "number"
+              },
+              "default": null
+            },
+            "normalizationFactors": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "number"
+              },
+              "default": null
             }
           },
           "required": [
@@ -30,7 +50,7 @@
             "counts"
           ]
         },
-        "description": "{ geneId, counts }: raw (not normalised) read counts, in the order of the samples of the design. Give all genes, since they share the dispersion trend.",
+        "description": "{ geneId, counts, weights?, normalizationFactors? }: raw (not normalised) read counts, in the order of the samples of the design. Give all genes, since they share the dispersion trend. weights: weight of every count in the likelihood (>= 0; only the ratios within a gene matter). normalizationFactors: factor of every sample for this gene, used instead of size factors. Both for all genes or for none.",
         "minItems": 1
       },
       "design": {
@@ -159,7 +179,7 @@
       "log2FoldChangeThreshold": {
         "type": "number",
         "default": 0,
-        "description": "Minimum absolute log2 fold change of a significant gene (default 0).",
+        "description": "Threshold of the absolute log2 fold change (default 0): a filter on the estimates with alternative notZero, otherwise part of the tested hypothesis.",
         "minimum": 0
       },
       "independentFiltering": {
@@ -171,6 +191,38 @@
         "type": "boolean",
         "default": true,
         "description": "Detect count outliers by Cook's distance; needs groups of three or more replicates (default true)."
+      },
+      "alternative": {
+        "type": "string",
+        "enum": [
+          "notZero",
+          "greaterAbs",
+          "lessAbs",
+          "greater",
+          "less"
+        ],
+        "default": "notZero",
+        "description": "What a significant test shows about the log2 fold change b and the threshold: notZero (default): b differs from 0 and the threshold only filters the estimates; greaterAbs: |b| is above the threshold; lessAbs: |b| is below it (threshold > 0); greater: b is above it; less: b is below minus the threshold."
+      },
+      "sizeFactorMethod": {
+        "type": "string",
+        "enum": [
+          "medianOfRatios",
+          "poscounts"
+        ],
+        "default": "medianOfRatios",
+        "description": "Estimation of the size factors: medianOfRatios (default; genes with reads in every sample) or poscounts (all genes; for sparse data)."
+      },
+      "sizeFactors": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "number"
+        },
+        "default": null,
+        "description": "Known size factor of every sample, used instead of estimated ones."
       }
     },
     "required": [
@@ -280,6 +332,18 @@
     {
       "code": 1005,
       "message": "The contrast is missing, ambiguous, or names an unknown factor, level or coefficient"
+    },
+    {
+      "code": 1006,
+      "message": "Unknown alternative, or a tested threshold that is negative (or 0 with lessAbs)"
+    },
+    {
+      "code": 1007,
+      "message": "Unknown size-factor method; a size factor is not positive and finite, or their number differs from the samples; sizeFactors and normalizationFactors are both given; every gene has a sample without reads (use poscounts)"
+    },
+    {
+      "code": 1008,
+      "message": "weights or normalizationFactors are given for some genes only, have the wrong length, or are negative (factors: or 0) or not finite"
     }
   ],
   "examples": [

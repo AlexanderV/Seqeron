@@ -1,9 +1,10 @@
 // TRANS-DIFF-001 — count model with any design: covariates, more than two groups, contrasts, likelihood-ratio test, fold-change
 // shrinkage. Reference values: tools/review/oracles/B19/diff_design_oracle.py (PyDESeq2 0.7.0, statsmodels 0.15.0) and
-// diff_design_oracle.R (DESeq2 1.42.0).
+// diff_design_oracle.R (DESeq2 1.42.0), diff_threshold_oracle.R (DESeq2) and diff_apeglm_oracle.R (apeglm 1.24.0).
 
 using System.Globalization;
 using static Seqeron.Genomics.Annotation.TranscriptomeAnalyzer;
+using static Seqeron.Genomics.Tests.Unit.Annotation.TranscriptomeAnalyzer_CountModel_Tests;
 
 namespace Seqeron.Genomics.Tests.Unit.Annotation;
 
@@ -13,7 +14,7 @@ public class TranscriptomeAnalyzer_CountDesigns_Tests
     // counts | baseMean dispersion; log2 fold change, SE, p, padj of c over a; log2 fold change and p of c over b; statistic and p of
     // the likelihood-ratio test; mode and deviation with the normal prior; the same with the Cauchy prior (PyDESeq2). The other values
     // are from DESeq2, but the likelihood-ratio test of ManyReplicates is from statsmodels. b and c have no reads in gene 0.
-    private const string BatchAndCondition = """
+    internal const string BatchAndCondition = """
         160 65 0 0 0 0 198 83 95 0 0 0 0 0 | 50.866695 0.12554277 -10.13228 1.0801553 6.5727843e-21 3.9436706e-19 0 1 356.84141 3.2574111e-78 -5.8442112 0.43087741 -11.763252 3.1465345
         136 88 101 194 202 136 301 288 80 64 285 211 333 295 | 173.64635 0.086603253 -0.27591925 0.29599358 0.3512436 0.878109 -0.0022689535 0.99409195 1.2544237 0.53407883 -0.24997554 0.27133801 -0.23534872 0.27505807
         79 40 75 111 143 143 121 117 94 82 109 235 124 192 | 109.80979 0.073137385 0.10295409 0.2791598 0.71227693 0.98915987 0.15773759 0.5837806 0.31323479 0.85503113 0.096541332 0.25821561 0.089373488 0.25801196
@@ -202,8 +203,136 @@ public class TranscriptomeAnalyzer_CountDesigns_Tests
         320 428 268 391 492 527 380 154 60 35 24 77 130 55 52 56 323 409 328 288 379 406 339 271 | 261.4861 0.094854728 0.31414504 0.22552146 0.16362831 0.70126418 2.9466686 1.6057814e-36 149.40137 3.6133073e-33 0.35517058 0.21974823 0.29715724 0.23435819
         """;
 
-    private static readonly string[] Batches = "x x x x x x y y y y y y y y".Split(' ');
-    private static readonly string[] Unbalanced = "a a b b b c a a a b b c c c".Split(' ');
+    // BatchAndCondition, c against b with a threshold of 0.7 (diff_threshold_oracle.R): p and padj for |β| > 0.7, |β| < 0.7, β > 0.7, β < −0.7.
+    private const string Thresholds = """
+        1 0.31103971 0.68896029 0.68896029 1 0.59661412 1 1
+        1 0.011391937 0.98904282 0.98860806 1 0.11391937 1 1
+        1 0.029820178 0.97017982 0.99855492 1 0.22365133 1 1
+        0.11954692 0.94022654 1 0.059773459 0.7172815 1 1 0.81337809
+        1 0.49752388 0.50247612 0.90566679 1 0.7107484 1 1
+        1 0.10813651 0.96975969 0.89186349 1 0.3990095 1 1
+        1 0.49209838 0.62828802 0.50790162 1 0.7107484 1 1
+        1 0.035169733 0.96483027 0.99294204 1 0.23446489 1 1
+        1 0.47532014 0.76202827 0.52467986 1 0.7107484 1 1
+        1 0.25290335 0.74709665 0.99980192 1 0.54049001 1 1
+        1 0.39202842 0.99997948 0.60797158 1 0.66784966 1 1
+        1 0.12473685 0.99446618 0.87526315 1 0.3990095 1 1
+        1.9876457e-05 0.99999006 1 9.9382284e-06 0.00029814685 1 1 0.00029814685
+        1 0.10041863 0.96846618 0.89958137 1 0.3990095 1 1
+        1 0.21279272 0.78720728 0.99999951 1 0.51070254 1 1
+        1 0.08617665 0.97308131 0.91382335 1 0.3990095 1 1
+        0.92221558 0.53889221 0.46110779 0.79661036 1 0.75194262 1 1
+        1 0.0039828147 0.99601719 0.99872795 1 0.047793776 1 1
+        1.7935142e-07 0.99999991 1 8.9675711e-08 5.3805427e-06 1 1 5.3805427e-06
+        0.00025887168 0.99987056 0.00012943584 0.99999983 0.00292898 1 0.0025887168 1
+        1 0.32813777 0.67186223 0.97528215 1 0.59661412 1 1
+        1 0.25200401 0.98532437 0.74799599 1 0.54049001 1 1
+        0.39804887 0.80097557 0.19902443 0.91297129 1 1 1 1
+        1 0.26826704 0.99943792 0.73173296 1 0.54049001 1 1
+        1 0.13300317 0.86699683 0.99597286 1 0.3990095 1 1
+        1 0.013566713 0.98643329 0.99780178 1 0.11628611 1 1
+        1 0.0039666342 0.99603337 0.9999974 1 0.047793776 1 1
+        0.000292898 0.99985355 1 0.000146449 0.00292898 1 1 0.00292898
+        1 0.0038065768 0.99619342 0.998331 1 0.047793776 1 1
+        0.28694731 0.85652635 0.14347365 1 1 1 1 1
+        1 0.13180636 0.86819364 0.98181063 1 0.3990095 1 1
+        1 0.46481833 0.99859014 0.53518167 1 0.7107484 1 1
+        1 0.15861563 0.96163053 0.84138437 1 0.45318752 1 1
+        0.6283276 0.6858362 0.3141638 0.97409393 1 0.91444827 1 1
+        1 0.4007098 0.9972059 0.5992902 1 0.66784966 1 1
+        0.39979692 0.80010154 0.19989846 0.99999988 1 1 1 1
+        1 0.12211734 0.87788266 0.99914859 1 0.3990095 1 1
+        1 0.16648252 0.83351748 0.99138335 1 0.45404324 1 1
+        1 0.24966532 0.75033468 1 1 0.54049001 1 1
+        1 0.37795728 0.81434545 0.62204272 1 0.66698343 1 1
+        0.0047523223 0.99762384 0.0023761611 1 0.035642417 1 0.028513934 1
+        1 0.1985355 0.8014645 0.99999074 1 0.49633876 1 1
+        1 0.061029885 0.99925762 0.93897011 1 0.36617931 1 1
+        0.88845933 0.55577033 0.88288308 0.44422967 1 0.75786864 1 1
+        1 0.11081976 0.88918024 0.99926766 1 0.3990095 1 1
+        1 0.00063384666 0.99995735 0.99936615 1 0.0380308 1 1
+        1 0.27024501 0.97792217 0.72975499 1 0.54049001 1 1
+        1 0.31912787 0.99993461 0.68087213 1 0.59661412 1 1
+        1 0.17829355 0.82170645 0.93423427 1 0.4651136 1 1
+        1 0.45388523 0.98350919 0.54611477 1 0.7107484 1 1
+        1 0.49490136 0.50509864 0.9994638 1 0.7107484 1 1
+        0.55877481 0.7206126 0.99290865 0.2793874 1 0.93992947 1 1
+        1 0.13226301 0.99996293 0.86773699 1 0.3990095 1 1
+        0.004040714 0.99797964 0.002020357 1 0.034634692 1 0.028513934 1
+        1 0.081386337 0.91861366 0.99282822 1 0.3990095 1 1
+        5.0405196e-06 0.99999748 2.5202598e-06 1 0.00010081039 1 7.5607794e-05 1
+        0.13556302 0.93221849 1 0.067781508 0.73943463 1 1 0.81337809
+        3.8613348e-27 1 1.9306674e-27 1 2.3168009e-25 1 1.1584004e-25 1
+        1 0.0024185083 0.99989939 0.99758149 1 0.047793776 1 1
+        0.058510154 0.97074492 0.029255077 0.99773417 0.39006769 1 0.29255077 1
+        """;
+
+    // BatchAndCondition, c against a (diff_apeglm_oracle.R): mode, posterior deviation, false sign rate, s-value.
+    private const string Apeglm = """
+        -11.763991 3.1474179 9.2868855e-05 3.4456994e-05
+        -0.23409023 0.27497046 0.19729341 0.062828261
+        0.089348805 0.25800591 0.36455666 0.17199344
+        0.27540245 0.27828685 0.16117624 0.032926764
+        0.13078375 0.58290901 0.41123707 0.21229142
+        0.26781194 0.38663073 0.24425473 0.083788131
+        0.059885248 0.69476743 0.46565584 0.25400922
+        0.0025681376 0.28789084 0.49644127 0.27264838
+        -0.35280866 0.76063788 0.32138384 0.13727681
+        0.25506159 0.29676945 0.19504328 0.055751147
+        -0.72596611 0.30567572 0.0087755434 0.0011832473
+        0.096077259 0.32583004 0.38404688 0.18276293
+        -3.5443918 0.56086478 1.3119521e-10 5.5499546e-11
+        0.17930812 0.37868678 0.31792831 0.13113991
+        0.62956 0.2332086 0.0034715893 0.00042401766
+        -0.024560164 0.35366684 0.47231796 0.26524296
+        0.15767158 0.68490345 0.40896432 0.20776993
+        -0.035053215 0.22672342 0.43856525 0.23362025
+        -1.9692153 0.22256971 4.4697246e-19 4.4697246e-19
+        0.037263255 0.47944056 0.46902445 0.25784878
+        0.12354367 0.44582347 0.39084651 0.18796502
+        -0.56129393 0.43291211 0.097392343 0.0097948242
+        0.2264692 0.7410354 0.3799501 0.17746598
+        0.12001154 0.32273399 0.35499892 0.15521168
+        -0.061206783 0.32346407 0.42495909 0.22525087
+        0.062894266 0.25302224 0.4018459 0.19318162
+        0.12354981 0.18216592 0.24881395 0.090664207
+        -1.9221125 0.2972175 4.9976121e-11 3.0267659e-11
+        -0.0408661 0.23306657 0.43040589 0.2294377
+        0.65365562 0.17362278 8.3340091e-05 1.509385e-05
+        0.21600955 0.36622785 0.27765472 0.10462726
+        -0.50551444 0.40736217 0.10731286 0.016760398
+        0.096564715 0.41328525 0.40762777 0.20309099
+        0.20496348 0.57867272 0.36159606 0.16664446
+        -0.24180664 0.38826715 0.26671318 0.097706166
+        0.65355366 0.30800946 0.016924651 0.0024950309
+        0.2742203 0.28903646 0.17137657 0.048012696
+        0.073439655 0.34996898 0.41689386 0.2167393
+        1.3145896 0.20232169 4.0826855e-11 2.0413428e-11
+        -0.260675 0.6441141 0.34284787 0.14915752
+        0.94950153 0.28820543 0.00049293144 8.5398599e-05
+        0.24199698 0.24948191 0.16602372 0.040755997
+        -0.027146101 0.26861748 0.45975198 0.2460564
+        -0.36740976 0.72482072 0.3061134 0.11816838
+        0.015426529 0.28438847 0.47837016 0.26885528
+        -0.044230274 0.18364718 0.40483811 0.19822106
+        -0.039027604 0.43025134 0.46386197 0.25008984
+        -0.3358284 0.29940667 0.13100642 0.0243768
+        0.20830257 0.45562049 0.32376926 0.1431047
+        -0.43072328 0.50632297 0.19747112 0.069239825
+        0.26717416 0.35974048 0.22883595 0.076494195
+        -0.06812878 0.51979789 0.44786083 0.23782105
+        -0.12650945 0.25161237 0.30755419 0.12469893
+        0.92831821 0.24825216 9.2223995e-05 2.6112442e-05
+        0.022102076 0.31739748 0.47224196 0.26161006
+        -0.068335659 0.32636743 0.41707479 0.22100176
+        -1.0539922 0.24302462 7.2227857e-06 1.4446015e-06
+        -0.087761824 0.24557678 0.36040734 0.16107441
+        -0.11472345 0.19915721 0.28229249 0.11120746
+        0.073653305 0.61535787 0.45236364 0.24194687
+        """;
+
+    internal static readonly string[] Batches = "x x x x x x y y y y y y y y".Split(' ');
+    internal static readonly string[] Unbalanced = "a a b b b c a a a b b c c c".Split(' ');
     private static readonly double[] Ages = [2.14, -0.64, 0.3, -0.41, 1.05, -0.91, -0.86, 2.78, -1.12, -0.14, 0.5, -0.06];
 
     private static string[] Groups(int size) =>
@@ -212,13 +341,13 @@ public class TranscriptomeAnalyzer_CountDesigns_Tests
     private static double[] Numbers(string text) => text.Split(' ', StringSplitOptions.RemoveEmptyEntries)
         .Select(t => t == "nan" ? double.NaN : double.Parse(t, CultureInfo.InvariantCulture)).ToArray();
 
-    private static (List<(string, IReadOnlyList<double>)> Genes, List<double[]> Expected) Parse(string data)
+    internal static (List<(string, IReadOnlyList<double>)> Genes, List<double[]> Expected) Parse(string data)
     {
         var rows = data.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split('|')).ToList();
         return (rows.Select((r, i) => ($"g{i}", (IReadOnlyList<double>)Numbers(r[0]))).ToList(), rows.Select(r => Numbers(r[1])).ToList());
     }
 
-    private static CountModelVariable Condition(string[] levels, string? reference = null) =>
+    internal static CountModelVariable Condition(string[] levels, string? reference = null) =>
         CountModelVariable.Factor("condition", levels, reference);
 
     private static IEnumerable<TestCaseData> ReferenceDesigns()
@@ -259,10 +388,14 @@ public class TranscriptomeAnalyzer_CountDesigns_Tests
                 Assert.That(overReference[i].Log2FoldChange, Is.EqualTo(e[2]).Within(3e-4), $"g{i} fold change over the reference");
                 Assert.That(overReference[i].StandardError, Is.EqualTo(e[3]).Within(3e-4), $"g{i} standard error");
                 Assert.That(overReference[i].PValue, Is.EqualTo(e[4]).Within(3e-4), $"g{i} Wald test");
+                Assert.That(LogDifference(overReference[i].PValue, e[4]), Is.LessThan(1e-3), $"g{i} Wald test, ln p");
                 Assert.That(overReference[i].AdjustedPValue, Is.EqualTo(e[5]).Within(3e-4), $"g{i} adjusted");
                 Assert.That(betweenOthers[i].Log2FoldChange, Is.EqualTo(e[6]).Within(3e-4), $"g{i} fold change between the others");
                 Assert.That(betweenOthers[i].PValue, Is.EqualTo(e[7]).Within(3e-4), $"g{i} Wald test between the others");
+                Assert.That(LogDifference(betweenOthers[i].PValue, e[7]), Is.LessThan(1e-3), $"g{i} Wald test between the others, ln p");
                 Assert.That(ratio[i].PValue, Is.EqualTo(e[9]).Within(ratioTolerance), $"g{i} likelihood-ratio test");
+                if (hasCauchy)
+                    Assert.That(LogDifference(ratio[i].PValue, e[9]), Is.LessThan(1e-3), $"g{i} likelihood-ratio test, ln p");
                 if (hasCauchy || e[0] > 20 && i > 0)
                     Assert.That(ratio[i].Statistic, Is.EqualTo(e[8]).Within(Math.Max(3e-2, 2e-3 * e[8])), $"g{i} statistic");
                 Assert.That(normal[i].Log2FoldChange, Is.EqualTo(e[10]).Within(3e-4), $"g{i} normal prior");
@@ -274,21 +407,124 @@ public class TranscriptomeAnalyzer_CountDesigns_Tests
         }
     }
 
+    private static (CountModel Model, CountModelDesign Design) FitBatchAndCondition()
+    {
+        var design = CountModelDesign.Create(CountModelVariable.Factor("batch", Batches), Condition(Unbalanced));
+        return (FitCountModel(Parse(BatchAndCondition).Genes, design), design);
+    }
+
+    internal static double[][] Table(string data) => data.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(Numbers).ToArray();
+
+    [TestCase(FoldChangeAlternative.GreaterAbsolute, 0)]
+    [TestCase(FoldChangeAlternative.LessAbsolute, 1)]
+    [TestCase(FoldChangeAlternative.Greater, 2)]
+    [TestCase(FoldChangeAlternative.Less, 3)]
+    public void Wald_AgainstAThreshold_MatchesDESeq2(FoldChangeAlternative alternative, int column)
+    {
+        var (model, design) = FitBatchAndCondition();
+        var results = model.WaldTest(design.Contrast("condition", "c", "b"), 0.1, 0.7, alternative: alternative);
+        double[][] expected = Table(Thresholds);
+        Assert.That(results, Has.Count.EqualTo(expected.Length));
+        for (int i = 0; i < results.Count; i++)
+        {
+            var (r, p, adjusted) = (results[i], expected[i][column], expected[i][column + 4]);
+            Assert.Multiple(() =>
+            {
+                Assert.That(r.PValue, Is.EqualTo(p).Within(1e-4), $"g{i}");
+                Assert.That(LogDifference(r.PValue, p), Is.LessThan(5e-4), $"g{i} ln p");
+                Assert.That(r.AdjustedPValue, Is.EqualTo(adjusted).Within(2e-4), $"g{i} adjusted");
+                Assert.That(r.IsSignificant, Is.EqualTo(adjusted < 0.1), $"g{i} significance needs no filter on the estimate");
+            });
+        }
+
+        Assert.That(results.Count(r => r.IsSignificant), Is.EqualTo(new[] { 8, 5, 5, 3 }[column]));
+    }
+
+    [Test]
+    public void Wald_ThresholdZero_GivesTheTestsAgainstZero()
+    {
+        var (model, design) = FitBatchAndCondition();
+        var contrast = design.Contrast("condition", "c", "a");
+        var plain = model.WaldTest(contrast);
+        Assert.That(model.WaldTest(contrast, alternative: FoldChangeAlternative.GreaterAbsolute), Is.EqualTo(plain));
+        var greater = model.WaldTest(contrast, alternative: FoldChangeAlternative.Greater);
+        var less = model.WaldTest(contrast, alternative: FoldChangeAlternative.Less);
+        for (int i = 0; i < plain.Count; i++)
+        {
+            Assert.That(greater[i].PValue + less[i].PValue, Is.EqualTo(1).Within(1e-12), $"g{i}");
+            Assert.That(2 * Math.Min(greater[i].PValue, less[i].PValue), Is.EqualTo(plain[i].PValue).Within(1e-12), $"g{i}");
+        }
+    }
+
+    [Test]
+    public void Wald_GeneEmptiedByTheOutlierTreatment_IsNeverSignificant()
+    {
+        // The only count of the gene is an outlier and replaced by 0. DESeq2 gives p = 1 for every alternative, also for |β| < θ.
+        var random = new Random(1);
+        var genes = Enumerable.Range(0, 50).Select(i =>
+            ($"g{i}", (IReadOnlyList<double>)Enumerable.Range(0, 16).Select(_ => (double)random.Next(60, 140)).ToArray())).ToList();
+        genes.Add(("emptied", Enumerable.Range(0, 16).Select(j => j == 3 ? 500.0 : 0).ToArray()));
+        var design = CountModelDesign.Create(Condition([.. Enumerable.Repeat("a", 8), .. Enumerable.Repeat("b", 8)]));
+        CountModel model = FitCountModel(genes, design);
+        foreach (FoldChangeAlternative alternative in Enum.GetValues<FoldChangeAlternative>())
+        {
+            var result = model.WaldTest(design.Contrast("condition_b_vs_a"), log2FoldChangeThreshold: 1, alternative: alternative)[^1];
+            Assert.That((result.BaseMean, result.Log2FoldChange, result.PValue), Is.EqualTo((0.0, 0.0, 1.0)), $"{alternative}");
+        }
+    }
+
+    [Test]
+    public void TwoGroups_ThresholdTest_IsStricterThanTheFilter()
+    {
+        var genes = Parse(ManyReplicates).Genes
+            .Select(g => (g.Item1, (IReadOnlyList<double>)g.Item2.Take(8).ToArray(), (IReadOnlyList<double>)g.Item2.Skip(16).ToArray())).ToList();
+        HashSet<string> Significant(FoldChangeAlternative alternative, FoldChangePrior prior = FoldChangePrior.None) =>
+            FindDifferentiallyExpressedFromCounts(genes, log2FoldChangeThreshold: 0.5, foldChangePrior: prior, alternative: alternative)
+                .Where(r => r.IsSignificant).Select(r => r.GeneId).ToHashSet();
+
+        var filtered = Significant(FoldChangeAlternative.NotZero);
+        var tested = Significant(FoldChangeAlternative.GreaterAbsolute);
+        Assert.That(tested, Is.Not.Empty);
+        Assert.That(tested, Is.SubsetOf(filtered));
+        Assert.That(tested, Has.Count.LessThan(filtered.Count));
+        // Shrinkage changes the estimates, not the tests.
+        Assert.That(Significant(FoldChangeAlternative.GreaterAbsolute, FoldChangePrior.Cauchy), Is.EquivalentTo(tested));
+    }
+
+    // The search of apeglm stops at a distance of up to 0.011 (log2) from the mode, also with equal dispersions and prior.
+    [Test]
+    public void CauchyShrinkage_MatchesApeglm()
+    {
+        var genes = FitBatchAndCondition().Model.ShrinkFoldChanges("condition_c_vs_a").Genes;
+        double[][] expected = Table(Apeglm);
+        Assert.That(genes, Has.Count.EqualTo(expected.Length));
+        for (int i = 0; i < genes.Count; i++)
+        {
+            double[] e = expected[i];
+            Assert.Multiple(() =>
+            {
+                Assert.That(genes[i].Log2FoldChange, Is.EqualTo(e[0]).Within(9e-3), $"g{i} mode");
+                Assert.That(genes[i].PosteriorDeviation, Is.EqualTo(e[1]).Within(1e-3), $"g{i} deviation");
+                Assert.That(genes[i].FalseSignRate, Is.EqualTo(e[2]).Within(1.5e-2), $"g{i} false sign rate");
+                Assert.That(genes[i].SValue, Is.EqualTo(e[3]).Within(5e-3), $"g{i} s-value");
+            });
+        }
+    }
+
     [Test]
     public void PriorScales_MatchReferencePrograms()
     {
-        var design = CountModelDesign.Create(CountModelVariable.Factor("batch", Batches), Condition(Unbalanced));
-        CountModel model = FitCountModel(Parse(BatchAndCondition).Genes, design);
+        CountModel model = FitBatchAndCondition().Model;
         Assert.That(model.ShrinkFoldChanges("condition_c_vs_a", FoldChangePrior.Normal).PriorScale, Is.EqualTo(1.0179101).Within(1e-4), "DESeq2");
         Assert.That(model.ShrinkFoldChanges("condition_c_vs_a").PriorScale, Is.EqualTo(0.98412317).Within(1e-5), "PyDESeq2");
+        Assert.That(model.ShrinkFoldChanges("condition_c_vs_a").PriorScale, Is.EqualTo(0.984127263).Within(1e-5), "apeglm");
     }
 
     [TestCase(FoldChangePrior.Normal)]
     [TestCase(FoldChangePrior.Cauchy)]
     public void SValues_AreTheMeanFalseSignRateOfTheBetterGenes(FoldChangePrior prior)
     {
-        var design = CountModelDesign.Create(CountModelVariable.Factor("batch", Batches), Condition(Unbalanced));
-        var genes = FitCountModel(Parse(BatchAndCondition).Genes, design).ShrinkFoldChanges("condition_c_vs_a", prior).Genes;
+        var genes = FitBatchAndCondition().Model.ShrinkFoldChanges("condition_c_vs_a", prior).Genes;
         foreach (ShrunkenFoldChange gene in genes)
         {
             double expected = StatisticsHelper.NormalCDFAccurate(-Math.Abs(gene.Log2FoldChange / gene.PosteriorDeviation));
@@ -417,6 +653,15 @@ public class TranscriptomeAnalyzer_CountDesigns_Tests
             Assert.Throws<ArgumentException>(
                 () => FitCountModel([("g", new double[] { 1, 2 })], CountModelDesign.Create(Condition(["a", "b"]))), "no replicate");
             Assert.Throws<ArgumentException>(() => model.WaldTest(CountModelDesign.Create(Condition(levels)).Contrast([0, 1])), "other design");
+            var contrast = design.Contrast("condition_b_vs_a");
+            foreach (double threshold in new[] { -1, double.NaN, double.PositiveInfinity })
+            {
+                Assert.Throws<ArgumentOutOfRangeException>(
+                    () => model.WaldTest(contrast, log2FoldChangeThreshold: threshold, alternative: FoldChangeAlternative.Less), $"{threshold}");
+            }
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => model.WaldTest(contrast, alternative: FoldChangeAlternative.LessAbsolute), "θ = 0");
+            Assert.Throws<ArgumentOutOfRangeException>(() => model.WaldTest(contrast, alternative: (FoldChangeAlternative)9), "unknown");
             Assert.Throws<ArgumentException>(() => model.LikelihoodRatioTest(design), "nothing left out");
             Assert.Throws<ArgumentException>(
                 () => model.LikelihoodRatioTest(CountModelDesign.FromMatrix(["x"], new double[,] { { 1 }, { 2 }, { 3 }, { 4 } })), "not nested");

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.AnalyzeDifferentialExpression",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L430",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L341",
   "description": "Two-group differential-expression analysis with Benjamini-Hochberg FDR correction, sorted by p-value. method 'welch-t' (default): Welch t-test on normalised linear-scale values; 'moderated-t': limma-style empirical Bayes t-test on log2 values, for few replicates; 'moderated-t-trend': the same with a prior variance that follows the mean (limma-trend), for log2 counts per million; 'negative-binomial': DESeq2-style model on raw read counts.",
   "inputSchema": {
     "type": "object",
@@ -23,10 +23,14 @@
           "required": ["geneId", "group1", "group2"]
         }
       },
-      "foldChangeThreshold": { "type": "number", "description": "Minimum |log2 fold change| for significance", "default": 1.0 },
+      "foldChangeThreshold": { "type": "number", "description": "Threshold of the absolute log2 fold change (default 1): a filter on the estimates with alternative notZero, otherwise part of the tested hypothesis.", "default": 1.0 },
       "pValueThreshold": { "type": "number", "description": "Adjusted-p-value threshold", "default": 0.05 },
       "method": { "type": "string", "enum": ["welch-t", "moderated-t", "moderated-t-trend", "negative-binomial"], "description": "welch-t: normalised linear-scale values; moderated-t and moderated-t-trend: log2 values; negative-binomial: raw read counts, same samples in every gene", "default": "welch-t" },
-      "pseudocount": { "type": "number", "description": "Value added to both group means in the fold change of welch-t (>= 0); the other methods do not use it", "default": 1.0 }
+      "pseudocount": { "type": "number", "description": "Value added to both group means in the fold change of welch-t (>= 0); the other methods do not use it", "default": 1.0 },
+      "foldChangeShrinkage": { "type": "string", "enum": ["none", "normal", "cauchy"], "description": "Prior that shrinks the fold changes of negative-binomial; the p-values stay the same", "default": "none" },
+      "alternative": { "type": "string", "enum": ["notZero", "greaterAbs", "lessAbs", "greater", "less"], "description": "What a significant test shows about the log2 fold change b and the threshold: notZero (default): b differs from 0 and the threshold only filters the estimates; greaterAbs: |b| is above the threshold; lessAbs: |b| is below it (threshold > 0); greater: b is above it; less: b is below minus the threshold. With moderated-t and moderated-t-trend only notZero and greaterAbs (limma treat), with welch-t only notZero.", "default": "notZero" },
+      "sizeFactorMethod": { "type": "string", "enum": ["medianOfRatios", "poscounts"], "default": "medianOfRatios", "description": "Estimation of the size factors of negative-binomial: medianOfRatios (genes with reads in every sample) or poscounts (all genes; for sparse data)" },
+      "sizeFactors": { "type": ["array", "null"], "items": {"type": "number"}, "default": null, "description": "Known size factors for negative-binomial, used instead of estimated ones: the samples of group 1, then those of group 2" }
     },
     "required": ["expressionData"]
   },
@@ -56,7 +60,10 @@
     { "code": 1001, "message": "expressionData cannot be empty." },
     { "code": 1001, "message": "Expression values must be non-negative and finite (linear scale)" },
     { "code": 1001, "message": "Unknown method" },
-    { "code": 1001, "message": "The pseudocount is negative or not finite" }
+    { "code": 1001, "message": "Unknown shrinkage, or shrinkage with another method than negative-binomial" },
+    { "code": 1001, "message": "Unknown alternative, one that the method does not test, or a tested threshold that is negative (or 0 with lessAbs)" },
+    { "code": 1001, "message": "The pseudocount is negative or not finite" },
+    { "code": 1001, "message": "Unknown size-factor method, a size factor that is not positive and finite, the wrong number of them, or size factors with another method than negative-binomial" }
   ],
   "examples": [
     {

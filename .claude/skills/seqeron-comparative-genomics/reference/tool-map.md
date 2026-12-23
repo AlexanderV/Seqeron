@@ -13,7 +13,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `calculate_ani` | `ComparativeGenomics.CalculateANI` | ANIb (Goris 2007): genome-1 cut into `fragmentSize`-nt fragments, each placed by best ungapped match on genome 2; a fragment counts if identity > `minFragmentIdentity` **and** ≥70% of it aligns. Mean of qualifying fragments → fraction; ~0.95 = species boundary; **0** if empty / nothing qualifies. | `calculate_ani.md` |
+| `calculate_ani` | `ComparativeGenomics.CalculateANI` | ANIb (Goris 2007): genome-1 cut into `fragmentSize`-nt fragments, each searched in genome 2 (BLASTN-style, both strands, E ≤ 1e-15); a match counts if identity over the fragment > `minFragmentIdentity` **and** ≥70% of the fragment aligns. Mean BLAST identity of qualifying matches → fraction; ~0.95 = species boundary; **0** if empty / nothing qualifies. | `calculate_ani.md` |
 
 ## Orthology
 
@@ -34,7 +34,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `find_conserved_clusters` | `ComparativeGenomics.FindConservedClusters` | Conserved gene clusters as **common intervals** of ortholog-group permutations (Uno & Yagiura 2000; Heber & Stoye 2001). Genes → groups via `orthologGroups`; ungrouped genes break windows. Needs ≥2 genomes (else empty); strict gap-free (`maxGap` retained for compat only); `minClusterSize` ≥ 2 (default 3). → `clusters` (sorted group-id lists). | `find_conserved_clusters.md` |
+| `find_conserved_clusters` | `ComparativeGenomics.FindConservedClusters` | Conserved gene clusters as **common intervals** of ortholog-group permutations (Uno & Yagiura 2000; Heber & Stoye 2001). Genes → groups via `orthologGroups`; ungrouped genes are non-members. `maxGap`=0 (default) all common intervals, >0 gene teams (He & Goldwasser 2005). Needs ≥2 genomes (else empty); `minClusterSize` ≥ 2 (default 3). → `clusters` (sorted group-id lists). | `find_conserved_clusters.md` |
 | `generate_dot_plot` | `ComparativeGenomics.GenerateDotPlot` | For every shared `wordSize`-mer (default 10, slid by `stepSize` 1 along seq1, located in seq2 via suffix tree) emit `{x,y}`. Diagonal runs reveal collinear similarity. | `generate_dot_plot.md` |
 | `compare_genomes` | `ComparativeGenomics.CompareGenomes` | Full **two-genome** pipeline: RBH orthologs + syntenic blocks + rearrangements + summary → `syntenicBlocks`, `orthologs`, `rearrangements`, `overallSynteny`, `conservedGenes`, `genomeSpecificGenes1/2` (core/dispensable, Tettelin 2005). For >2 genomes / Heaps' law → bio-metagenomics `PanGenomeAnalyzer.*`. | `compare_genomes.md` |
 

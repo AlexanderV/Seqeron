@@ -183,10 +183,11 @@ public static partial class SequenceAssembler
     /// <paramref name="readWildcards"/>. With <paramref name="adapterWildcards"/> = false (cutadapt <c>-N</c>) bases are compared as
     /// upper-cased ASCII characters. Without <paramref name="indels"/> (<c>--no-indels</c>) the alignment is gap-free.</para>
     /// <para>cutadapt's k-mer pre-filter (<c>kmer_heuristic.py</c>, <paramref name="kmerHeuristic"/>, default on) is ported: it is not exact, so the real
-    /// tool also skips a few alignable reads (see <c>AdapterKmerFilter</c>); the adapter index for many anchored adapters is a pure speed-up and is not
-    /// ported. Linked adapters (<see cref="LinkedAdapterSpec"/>, <c>-a A...B</c>), <c>--revcomp</c>
+    /// tool also skips a few alignable reads (see <c>AdapterKmerFilter</c>); cutadapt's adapter index for more than five anchored
+    /// adapters (<c>-g ^…</c> / <c>-a …$</c>, the tool's default unless <c>--no-index</c>) is ported as <paramref name="adapterIndex"/> (opt-in, default off): it changes results
+    /// (the first adapter whose neighbourhood holds the read affix wins, the score is the number of matching bases, indexed adapters are searched last). Linked adapters (<see cref="LinkedAdapterSpec"/>, <c>-a A...B</c>), <c>--revcomp</c>
     /// (<paramref name="reverseComplement"/>), <c>--action</c> trim/retain/mask/lowercase/crop/none and cutadapt's adapter notation incl.
-    /// <c>file:</c> lists (<see cref="ParseAdapters"/>) are supported. Not part of the adapter cutter itself: the read filters (<c>--discard-trimmed</c>/<c>--discard-untrimmed</c>, <c>-m/-M/--max-n</c>), the paired-end options (<c>-A/-G/-B</c>, <c>--pair-adapters</c>, <c>--pair-filter</c>, <c>--interleaved</c>) and the modifier order of the whole tool live in <see cref="RunCutadaptPipeline"/> (<c>Quality_Trimming.md</c>); demultiplexing is not ported.</para>
+    /// <c>file:</c> lists (<see cref="ParseAdapters"/>) are supported. Not part of the adapter cutter itself: the read filters (<c>--discard-trimmed</c>/<c>--discard-untrimmed</c>, <c>-m/-M/--max-n</c>), the paired-end options (<c>-A/-G/-B</c>, <c>--pair-adapters</c>, <c>--pair-filter</c>, <c>--interleaved</c>) and the modifier order of the whole tool live in <see cref="RunCutadaptPipeline"/> (<c>Quality_Trimming.md</c>), as does demultiplexing.</para>
     /// </remarks>
     /// <param name="reads">Read sequences.</param>
     /// <param name="adapters">Adapters (<see cref="AdapterSpec"/> or <see cref="LinkedAdapterSpec"/>); only the best match per round is removed.</param>
@@ -199,6 +200,7 @@ public static partial class SequenceAssembler
     /// <param name="action">What to do with a found adapter (cutadapt <c>--action</c>).</param>
     /// <param name="reverseComplement">Search both the read and its reverse complement (cutadapt <c>--revcomp</c>); when the reverse complement gives the higher total match score it is trimmed and returned.</param>
     /// <param name="kmerHeuristic">Apply cutadapt's k-mer pre-filter before every alignment (default, as the real tool); <c>false</c> = the plain aligner.</param>
+    /// <param name="adapterIndex">Use cutadapt's index for more than five anchored adapters without wildcards and with at most two errors (the tool's default; <c>false</c>, the default here, = <c>--no-index</c>).</param>
     /// <returns>One result per read, in input order (empty reads are kept, as cutadapt does without <c>-m</c>).</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="reads"/> or <paramref name="adapters"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown on <see cref="AdapterAction.Retain"/>/<see cref="AdapterAction.Crop"/> with <paramref name="times"/> &gt; 1, <see cref="AdapterAction.Crop"/> when a linked adapter matches, an empty adapter, a non-IUPAC adapter character (when wildcards are on), an all-<c>N</c> adapter, a non-ASCII read, or a per-adapter minimum overlap on an anchored adapter.</exception>
@@ -214,12 +216,13 @@ public static partial class SequenceAssembler
         bool readWildcards = false,
         AdapterAction action = AdapterAction.Trim,
         bool reverseComplement = false,
-        bool kmerHeuristic = true)
+        bool kmerHeuristic = true,
+        bool adapterIndex = false)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(adapters);
         ArgumentOutOfRangeException.ThrowIfLessThan(times, 1);
-        var compiled = CompileAdapters(adapters, errorRate, minOverlap, indels, adapterWildcards, readWildcards, kmerHeuristic);
+        var compiled = CompileAdapters(adapters, errorRate, minOverlap, indels, adapterWildcards, readWildcards, kmerHeuristic, adapterIndex);
         // cutadapt modifiers.py AdapterCutter.__init__ / adapters.py LinkedMatch (no rstart for crop)
         if (action is AdapterAction.Retain or AdapterAction.Crop && times > 1)
             throw new ArgumentException("'retain' and 'crop' cannot be combined with times > 1");
@@ -277,7 +280,7 @@ public static partial class SequenceAssembler
         string current = read;
         var matches = new List<AdapterMatch>();
         RoundMatch last = default;
-        int start = 0, lastLength = 0;
+        int start = 0, lastLength = 0, rawStart = 0, rawLength = 0;
         for (int round = 0; round < times; round++)
         {
             var match = BestRound(adapters, current);
@@ -288,6 +291,9 @@ public static partial class SequenceAssembler
             // adapters.py remainder(): starts add up, the length is that of the last round
             start += last.RemStart;
             lastLength = last.RemStop - last.RemStart;
+            var (from0, to0) = last.Unclamped ?? (last.RemStart, last.RemStop);
+            rawStart += from0;
+            rawLength = to0 - from0;
             current = current[last.RemStart..last.RemStop];
         }
 
@@ -305,7 +311,11 @@ public static partial class SequenceAssembler
                 sequence = read.Substring(last.RetStart, last.RetStop - last.RetStart); from = last.RetStart; to = last.RetStop;
                 break;
             case AdapterAction.Mask:
-                sequence = new StringBuilder().Append('N', start).Append(read, start, stop - start).Append('N', read.Length - stop).ToString();
+                {
+                    // modifiers.py masked_read with Python's slicing (an index match longer than the read makes the masked read longer)
+                    int rawStop = rawStart + rawLength, a = Math.Min(rawStart, read.Length), b = rawStop < 0 ? Math.Max(0, read.Length + rawStop) : Math.Min(rawStop, read.Length);
+                    sequence = new StringBuilder().Append('N', rawStart).Append(read, a, Math.Max(0, b - a)).Append('N', Math.Max(0, read.Length - rawStop)).ToString();
+                }
                 break;
             case AdapterAction.Lowercase:
                 sequence = new StringBuilder().Append(SequenceCase.ToLowerAscii(read[..start])).Append(SequenceCase.ToUpperAscii(read[start..stop])).Append(SequenceCase.ToLowerAscii(read[stop..])).ToString();
@@ -325,7 +335,7 @@ public static partial class SequenceAssembler
 
     /// <summary>
     /// Finds the best-matching adapter in one read without trimming (cutadapt <c>MultipleAdapters.match_to</c>): highest score,
-    /// then fewest errors, then the first adapter. Parameters as <see cref="TrimAdapters(IReadOnlyList{string}, IReadOnlyList{IAdapterSpec}, double, int, int, bool, bool, bool, AdapterAction, bool, bool)"/>.
+    /// then fewest errors, then the first adapter. Parameters as <see cref="TrimAdapters(IReadOnlyList{string}, IReadOnlyList{IAdapterSpec}, double, int, int, bool, bool, bool, AdapterAction, bool, bool, bool)"/>.
     /// </summary>
     /// <returns>The match, or <c>null</c> when no adapter fits the minimum overlap and error-rate constraints.</returns>
     public static AdapterMatch? FindAdapterMatch(
@@ -360,7 +370,7 @@ public static partial class SequenceAssembler
     }
 
     private static ICompiledAdapter[] CompileAdapters(IReadOnlyList<IAdapterSpec> adapters, double errorRate, int minOverlap,
-        bool indels, bool adapterWildcards, bool readWildcards, bool kmerHeuristic)
+        bool indels, bool adapterWildcards, bool readWildcards, bool kmerHeuristic, bool adapterIndex = false, bool cutadapt44Scores = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(errorRate);
         if (double.IsNaN(errorRate))
@@ -378,7 +388,7 @@ public static partial class SequenceAssembler
                 throw new ArgumentException("'rightmost' only allowed with regular 5' and 3' adapters");
             double e = spec.ErrorRate ?? errorRate;
             ArgumentOutOfRangeException.ThrowIfNegative(e);
-            return new CompiledAdapter(spec, e, spec.MinOverlap ?? minOverlap, spec.Indels ?? indels, adapterWildcards, readWildcards, kmerHeuristic);
+            return new CompiledAdapter(spec, e, spec.MinOverlap ?? minOverlap, spec.Indels ?? indels, adapterWildcards, readWildcards, kmerHeuristic) { LegacyScores = cutadapt44Scores };
         }
 
         CompiledLinked CompileLinked(LinkedAdapterSpec linked)
@@ -403,11 +413,15 @@ public static partial class SequenceAssembler
             };
         }
 
-        return compiled;
+        return adapterIndex ? RegroupIntoIndexedAdapters(adapters, compiled) : compiled;
     }
 
     /// <summary>A match with the part of the searched read it leaves (<c>remainder_interval</c>) and the span <c>--action=retain</c> keeps (<c>retained_adapter_interval</c>).</summary>
-    private readonly record struct RoundMatch(AdapterMatch Match, int RemStart, int RemStop, int RetStart, int RetStop);
+    private readonly record struct RoundMatch(AdapterMatch Match, int RemStart, int RemStop, int RetStart, int RetStop)
+    {
+        /// <summary>Set for an index match longer than the read (cutadapt's unclamped <c>remainder_interval</c>, which <c>--action=mask</c> uses): start beyond the read, or a negative stop.</summary>
+        public (int Start, int Stop)? Unclamped { get; init; }
+    }
 
     private interface ICompiledAdapter
     {
@@ -578,6 +592,16 @@ public static partial class SequenceAssembler
             return AdapterKmerFilter.Create(seq, _minOverlap, _maxErrorRate, back, front, inner, _adapterWildcards, _readWildcards);
         }
 
+        public string Sequence => _sequence;
+        public bool LegacyScores { get; init; }
+        public double MaxErrorRate => _maxErrorRate;
+        public bool Indels => _indels;
+
+        // adapters.py IndexedAdapters._accept: an anchored adapter of the given type without wildcards and with at most 2 errors
+        public bool IsIndexable(AdapterType anchoredType)
+            => _spec.Type == anchoredType && !_spec.Anywhere && !_spec.Rightmost && !_readWildcards && !_adapterWildcards
+                && (int)(_sequence.Length * _maxErrorRate) <= 2;
+
         public RoundMatch? MatchRound(string read, int index)
         {
             var m = MatchTo(read, index);
@@ -635,9 +659,9 @@ public static partial class SequenceAssembler
             // Aligner state is per-call (locate allocates its own DP column), so the compiled aligners are shared.
             CutadaptAligner aligner;
             if (_spec.Rightmost)
-                aligner = _reversed ??= new CutadaptAligner(reference, _maxErrorRate, flags, _adapterWildcards, _readWildcards, _indels ? 1 : 100000, _minOverlap);
+                aligner = _reversed ??= new CutadaptAligner(reference, _maxErrorRate, flags, _adapterWildcards, _readWildcards, _indels ? 1 : 100000, _minOverlap) { LegacyScores = LegacyScores };
             else
-                aligner = _forward ??= new CutadaptAligner(reference, _maxErrorRate, flags, _adapterWildcards, _readWildcards, _indels ? 1 : 100000, _minOverlap);
+                aligner = _forward ??= new CutadaptAligner(reference, _maxErrorRate, flags, _adapterWildcards, _readWildcards, _indels ? 1 : 100000, _minOverlap) { LegacyScores = LegacyScores };
             return aligner.Locate(query);
         }
 
@@ -685,6 +709,9 @@ public static partial class SequenceAssembler
         private readonly bool _startInRef, _startInQuery, _stopInRef, _stopInQuery, _wildcardRef, _wildcardQuery;
         private readonly int _indelCost, _minOverlap, _effectiveLength;
         private readonly int[] _nCounts;
+
+        /// <summary>cutadapt 4.4 <c>_align.pyx</c>: the first column scores 0, so leading adapter deletions cost an error but no score (5.x: <c>i * DELETION_SCORE</c>).</summary>
+        public bool LegacyScores { get; init; }
 
         public CutadaptAligner(string reference, double maxErrorRate, int flags, bool wildcardRef, bool wildcardQuery, int indelCost, int minOverlap)
         {
@@ -747,7 +774,7 @@ public static partial class SequenceAssembler
             {
                 if (!_startInRef && !_startInQuery)
                 {
-                    score[i] = i * DeletionScore; cost[i] = Math.Max(i, minN) * delCost; origin[i] = 0;
+                    score[i] = LegacyScores ? 0 : i * DeletionScore; cost[i] = Math.Max(i, minN) * delCost; origin[i] = 0;
                 }
                 else if (_startInRef && !_startInQuery)
                 {
@@ -755,7 +782,7 @@ public static partial class SequenceAssembler
                 }
                 else if (!_startInRef && _startInQuery)
                 {
-                    score[i] = i * DeletionScore; cost[i] = i * delCost; origin[i] = Math.Max(0, minN - i);
+                    score[i] = LegacyScores ? 0 : i * DeletionScore; cost[i] = i * delCost; origin[i] = Math.Max(0, minN - i);
                 }
                 else
                 {

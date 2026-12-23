@@ -225,3 +225,6 @@ All expected values are outputs of the executed originals unless noted.
 ## Review 2026-12 (B23 WP13)
 - A1-14, A1-31: section 4.4 added. Tests: `OncologyAnalyzer_FusionTranscripts_Tests`, `OncologyAnalyzer_ArribaProteinDomains_Tests`. Oracle data and drivers: `TestData/Oncology/` (`fusion_transcripts_arriba_agfusion_oracle.tsv.gz`, `eml4_alk_ensembl116_arriba_oracle.tsv.gz`, `arriba_protein_domains_pfam_oracle.tsv.gz`, `gen13.py`, `select13.py`, `harness13.cpp`, `domreal13.cpp`, `agf13.py`, `combine13.py`).
 - INV-1 still stated the rule that F19 had replaced; corrected.
+
+## Review 2026-12 (B23 WP19)
+- F94, F95: `ResolveFusionTranscripts` with transcript identifiers that several genes use and with unknown reference bases; test `OncologyAnalyzer_ArribaOutput_Tests.ResolveFusionTranscripts_UnknownBasesAndSharedTranscriptIdentifiers_EqualArriba`. The selection of the isoforms, the translation and the site are now the same code as for the output files of Arriba.

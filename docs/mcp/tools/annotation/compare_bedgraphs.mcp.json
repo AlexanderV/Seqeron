@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "compare_bedgraphs",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.CompareBedGraphs",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L99",
+  "description": "Combine a treatment and a control bedGraph over their common chromosomes like macs3 bdgcmp: method ppois / qpois (-log10 Poisson p / BH q), subtract, logFE, FE, logLR, slogLR or max, with pseudocount (-p) and scaling factor (-S). Segments are the union of both tracks' breakpoints; output rows merge neighbours whose scores differ by <= 1e-5. Verified against macs3 3.1.0 output files.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "treatment": {
+        "description": "Treatment bedGraph text (chrom start end value; track/#/browse lines skipped)",
+        "type": "string"
+      },
+      "control": {
+        "description": "Control bedGraph text",
+        "type": "string"
+      },
+      "method": {
+        "description": "Method: ppois, qpois, subtract, logFE, FE, logLR, slogLR, max",
+        "type": "string",
+        "default": "ppois"
+      },
+      "pseudocount": {
+        "description": "Pseudocount added to both tracks (-p); default 0",
+        "type": "number",
+        "default": 0
+      },
+      "scalingFactor": {
+        "description": "Scaling factor (-S); default 1",
+        "type": "number",
+        "default": 1
+      }
+    },
+    "required": [
+      "treatment",
+      "control"
+    ]
+  },
+  "outputSchema": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "chromosome": {
+          "type": "string"
+        },
+        "start": {
+          "type": "integer"
+        },
+        "end": {
+          "type": "integer"
+        },
+        "value": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "treatment or control is empty"
+    },
+    {
+      "code": 1003,
+      "message": "Unknown method, malformed bedGraph row, no common chromosome, or a Poisson method with a control of 0 (MACS3: Lambda must > 0)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Fold enrichment with a pseudocount of 1",
+      "input": {
+        "treatment": "chr1\t0\t10\t4\nchr1\t10\t30\t1\n",
+        "control": "chr1\t0\t20\t1\nchr1\t20\t30\t3\n",
+        "method": "FE",
+        "pseudocount": 1.0
+      },
+      "output": [
+        {
+          "chromosome": "chr1",
+          "start": 0,
+          "end": 10,
+          "value": 2.5
+        },
+        {
+          "chromosome": "chr1",
+          "start": 10,
+          "end": 20,
+          "value": 1
+        },
+        {
+          "chromosome": "chr1",
+          "start": 20,
+          "end": 30,
+          "value": 0.5
+        }
+      ]
+    }
+  ]
+}

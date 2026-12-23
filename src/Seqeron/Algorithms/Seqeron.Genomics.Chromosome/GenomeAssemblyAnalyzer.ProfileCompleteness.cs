@@ -173,6 +173,19 @@ public static partial class GenomeAssemblyAnalyzer
         string scoresCutoffText, string? lengthsCutoffText, int minOrfLength = 1, GeneticCode? geneticCode = null,
         BuscoDatasetVersion datasetVersion = BuscoDatasetVersion.Odb10, Plan7ProfileHmm.Plan7SearchOptions? filters = null)
     {
+        var profiles = ParseBuscoProfiles(profileHmmTexts, scoresCutoffText, lengthsCutoffText, datasetVersion);
+        return AssessProfileCompleteness(assembly, profiles, minOrfLength, geneticCode, datasetVersion, filters).Summary;
+    }
+
+    /// <summary>
+    /// Builds the <see cref="BuscoProfile"/>s of a lineage from the HMMER3 texts and the <c>scores_cutoff</c> / <c>lengths_cutoff</c> files
+    /// (the <c>lengths_cutoff</c> layout follows <paramref name="datasetVersion"/>; legacy odb12 has none).
+    /// </summary>
+    /// <exception cref="ArgumentException">A profile has no cut-off entry.</exception>
+    public static IReadOnlyList<BuscoProfile> ParseBuscoProfiles(
+        IEnumerable<(string Id, string HmmText)> profileHmmTexts, string scoresCutoffText, string? lengthsCutoffText,
+        BuscoDatasetVersion datasetVersion = BuscoDatasetVersion.Odb10)
+    {
         ArgumentNullException.ThrowIfNull(profileHmmTexts);
         var scores = ParseBuscoScoreCutoffs(scoresCutoffText);
         IReadOnlyDictionary<string, (double MeanLength, double Sigma)>? lengths = datasetVersion switch
@@ -189,7 +202,7 @@ public static partial class GenomeAssemblyAnalyzer
             if (lengths is not null && !lengths.TryGetValue(id, out len)) throw new ArgumentException($"No lengths_cutoff entry for profile '{id}'.", nameof(lengthsCutoffText));
             profiles.Add(new BuscoProfile(id, Plan7ProfileHmm.Parse(text), new BuscoProfileCutoff(sc, len.MeanLength, len.Sigma)));
         }
-        return AssessProfileCompleteness(assembly, profiles, minOrfLength, geneticCode, datasetVersion, filters).Summary;
+        return profiles;
     }
 
     /// <summary>

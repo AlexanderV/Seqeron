@@ -521,7 +521,8 @@ public static partial class OncologyAnalyzer
     /// <remarks>
     /// GSVA <c>ssgseaParam</c>: average ranks truncated to integers, genes with equal ranks in input order, and, with
     /// <paramref name="normalize"/>, division by the range of all scores (all sets and samples), which needs a non-zero
-    /// range. A set that covers every gene has no score (NaN), and then normalisation is refused as in GSVA.
+    /// range. A set that covers every gene has no score (NaN), and then normalisation is refused as in GSVA. The paper
+    /// normalises over all samples without giving a formula.
     /// </remarks>
     /// <param name="genes">Gene of each row; unique.</param>
     /// <param name="expression">Expression, one row per gene and one column per sample; finite.</param>
@@ -615,7 +616,10 @@ public static partial class OncologyAnalyzer
     /// <remarks>
     /// Bioconductor <c>singscore</c>: <c>simpleScore(rankGenes(x))</c> with ties given the smallest rank and the MAD as
     /// dispersion. With <paramref name="stableGenes"/> (Bhuva et al. 2020) the rank is (1 + number of stable genes below the
-    /// gene)/(1 + number of stable genes). Unknown and duplicate signature genes are ignored.
+    /// gene)/(1 + number of stable genes). Unknown and duplicate signature genes are ignored. For an undirected set of k
+    /// among N genes the package is followed: distance from the rounded-up median rank, bounds (⌊k/2⌋ + 1)/2 and
+    /// (2⌈N/2⌉ − ⌊k/2⌋ + 1)/2. The paper prints the centre ⌈N/2⌉ (one rank lower for even N) and bounds with ⌈k/2⌉ and N.
+    /// With either form extreme sets can score slightly below 0, and the maximum stays below 1.
     /// </remarks>
     /// <param name="sample">Expression per gene; finite.</param>
     /// <param name="upSet">Up-regulated genes, or the whole signature.</param>
@@ -636,6 +640,17 @@ public static partial class OncologyAnalyzer
         bool centerScore = true,
         bool knownDirection = true)
     {
+        ValidateSingscoreInput(sample, upSet, downSet, knownDirection);
+        string[] up = SignatureGenesIn(sample, upSet);
+        string[]? down = downSet is null ? null : SignatureGenesIn(sample, downSet);
+        return up.Length == 0 || down is { Length: 0 }
+            ? null
+            : ScoreRankedSample(RankForSingscore(sample, stableGenes, knownDirection), up, down, stableGenes is not null, centerScore, knownDirection);
+    }
+
+    private static void ValidateSingscoreInput(
+        IReadOnlyDictionary<string, double> sample, IReadOnlyCollection<string> upSet, IReadOnlyCollection<string>? downSet, bool knownDirection)
+    {
         ArgumentNullException.ThrowIfNull(sample);
         ArgumentNullException.ThrowIfNull(upSet);
         if (sample.Values.Any(static v => !double.IsFinite(v)))
@@ -647,23 +662,16 @@ public static partial class OncologyAnalyzer
         {
             throw new ArgumentException("A down-regulated set has a known direction.", nameof(downSet));
         }
+    }
 
-        string[] up = upSet.Distinct().Where(sample.ContainsKey).ToArray();
-        string[]? down = downSet?.Distinct().Where(sample.ContainsKey).ToArray();
-        if (up.Length == 0 || down is { Length: 0 })
-        {
-            return null;
-        }
+    private static string[] SignatureGenesIn(IReadOnlyDictionary<string, double> sample, IReadOnlyCollection<string> set)
+        => set.Distinct().Where(sample.ContainsKey).ToArray();
 
-        Dictionary<string, double> ranks = RankForSingscore(sample, stableGenes);
-        bool stable = stableGenes is not null;
+    // simpleScore for one column of rankGenes; both sets hold only genes of the sample.
+    private static SingscoreResult ScoreRankedSample(
+        Dictionary<string, double> ranks, string[] up, string[]? down, bool stable, bool centerScore, bool knownDirection)
+    {
         double offset = centerScore && knownDirection ? -0.5 : 0.0;
-        if (!knownDirection)
-        {
-            double middle = Math.Ceiling(StatisticsHelper.Median(ranks.Values.ToArray()));
-            ranks = ranks.ToDictionary(static r => r.Key, r => Math.Abs(r.Value - middle));
-        }
-
         (double upScore, double upDispersion) = ScoreSingscoreSet(up);
         if (down is null)
         {
@@ -684,7 +692,7 @@ public static partial class OncologyAnalyzer
             {
                 // An undirected set has two genes at each distance from the middle, so half as many distinct ranks.
                 double size = knownDirection ? set.Length : Math.Floor(set.Length / 2.0);
-                double background = knownDirection ? sample.Count : Math.Ceiling(sample.Count / 2.0);
+                double background = knownDirection ? ranks.Count : Math.Ceiling(ranks.Count / 2.0);
                 low = (size + 1.0) / 2.0;
                 high = ((2.0 * background) - size + 1.0) / 2.0;
             }
@@ -694,8 +702,9 @@ public static partial class OncologyAnalyzer
     }
 
     // rankGenes: the smallest rank of the ties, or the rank among the stable genes scaled to (0, 1].
+    // For an unknown direction the distance from the middle rank.
     private static Dictionary<string, double> RankForSingscore(
-        IReadOnlyDictionary<string, double> sample, IReadOnlyCollection<string>? stableGenes)
+        IReadOnlyDictionary<string, double> sample, IReadOnlyCollection<string>? stableGenes, bool knownDirection)
     {
         double[] sorted = (stableGenes?.Distinct().Where(sample.ContainsKey).Select(g => sample[g]) ?? sample.Values)
             .Order().ToArray();
@@ -705,7 +714,14 @@ public static partial class OncologyAnalyzer
         }
 
         double scale = stableGenes is null ? 1.0 : sorted.Length + 1.0;
-        return sample.ToDictionary(static g => g.Key, g => (CountBelow(g.Value) + 1.0) / scale);
+        var ranks = sample.ToDictionary(static g => g.Key, g => (CountBelow(g.Value) + 1.0) / scale);
+        if (knownDirection)
+        {
+            return ranks;
+        }
+
+        double middle = Math.Ceiling(StatisticsHelper.Median(ranks.Values.ToArray()));
+        return ranks.ToDictionary(static r => r.Key, r => Math.Abs(r.Value - middle));
 
         int CountBelow(double value)
         {

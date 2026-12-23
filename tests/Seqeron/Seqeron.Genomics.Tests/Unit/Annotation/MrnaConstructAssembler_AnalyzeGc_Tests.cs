@@ -15,6 +15,27 @@ public class MrnaConstructAssembler_AnalyzeGc_Tests
 {
     #region AnalyzeGc(cds, window, min, max)
 
+    // U8g F3 - the report is the canonical windowed GC (GcSkewCalculator.CalculateWindowedGcContent, step 1, Biopython gc_fraction per window) and
+    // SequenceExtensions.CalculateGcFraction; no second implementation (DUP check). Lower case and RNA spelling give the same numbers.
+    [TestCase(1, 50)]
+    [TestCase(2, 7)]
+    [TestCase(3, 400)]
+    [TestCase(4, 1000)]
+    public void AnalyzeGc_EqualsTheCanonicalWindowedGcContent(int seed, int window)
+    {
+        var rng = new Random(seed);
+        string dna = new(Enumerable.Range(0, 400).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
+        var points = Seqeron.Genomics.Analysis.GcSkewCalculator.CalculateWindowedGcContent(dna, Math.Min(window, dna.Length), 1, fraction: true).Select(p => p.GcContent).ToList();
+        var r = MrnaConstructAssembler.AnalyzeGc(dna.ToLowerInvariant().Replace('t', 'u'), window, 0.0, 1.0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.MinWindowGc, Is.EqualTo(points.Min()).Within(1e-15));
+            Assert.That(r.MaxWindowGc, Is.EqualTo(points.Max()).Within(1e-15));
+            Assert.That(r.GlobalGc, Is.EqualTo(dna.Count(c => c is 'G' or 'C') / (double)dna.Length).Within(1e-15));
+        });
+    }
+
+
     // S2 - oracle GC values of the worked examples: global, window 50 and window 100 (min, max), tolerance 1e-12 (exact rational arithmetic in double).
     [TestCase(W1)]
     [TestCase(W2)]

@@ -5,7 +5,7 @@ namespace Seqeron.Genomics.Infrastructure;
 /// ranks, extraction of non-overlapping chains by score, and the block E-value of Wang et al. 2006 (BMC Bioinformatics 7:447).
 /// </summary>
 /// <remarks>
-/// Follows <c>read_data.cc</c> (match filter), <c>dagchainer.cc</c> and <c>permutation.cc</c> of github.com/wyp1125/MCScanX.
+/// Follows <c>read_data.cc</c> (match filter), <c>dagchainer.cc</c> and <c>permutation.cc</c> of github.com/wyp1125/MCScanX (BSD, see CollinearityChainer.LICENSE.md).
 /// Chains with equal score and equal end coordinates are taken in anchor order; MCScanX leaves that order to
 /// <c>std::sort</c>.
 /// </remarks>

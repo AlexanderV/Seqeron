@@ -18,6 +18,7 @@
 | `arm_ratio` | Chromosome | `ChromosomeAnalyzer.CalculateArmRatio` | [doc](../../../../docs/mcp/tools/chromosome/arm_ratio.md) |
 | `assembly_statistics` | Chromosome | `GenomeAssemblyAnalyzer.CalculateStatistics` | [doc](../../../../docs/mcp/tools/chromosome/assembly_statistics.md) |
 | `assess_busco_genome_completeness` | Chromosome | `GenomeAssemblyAnalyzer.AssessBuscoGenomeCompleteness` | [doc](../../../../docs/mcp/tools/chromosome/assess_busco_genome_completeness.md) |
+| `assess_busco_proteins_completeness` | Chromosome | `GenomeAssemblyAnalyzer.AssessProfileProteinCompleteness` | [doc](../../../../docs/mcp/tools/chromosome/assess_busco_proteins_completeness.md) |
 | `assess_completeness` | Chromosome | `GenomeAssemblyAnalyzer.AssessCompleteness` | [doc](../../../../docs/mcp/tools/chromosome/assess_completeness.md) |
 | `assess_profile_completeness` | Chromosome | `GenomeAssemblyAnalyzer.AssessProfileCompleteness` | [doc](../../../../docs/mcp/tools/chromosome/assess_profile_completeness.md) |
 | `assess_protein_completeness` | Chromosome | `GenomeAssemblyAnalyzer.AssessProteinCompleteness` | [doc](../../../../docs/mcp/tools/chromosome/assess_protein_completeness.md) |

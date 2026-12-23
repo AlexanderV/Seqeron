@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.BuildCoExpressionNetwork",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1239",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1271",
   "description": "Build a gene co-expression network: for every unordered gene pair, compute the Pearson correlation of their expression profiles and emit an edge when the magnitude meets or exceeds the threshold.",
   "inputSchema": {
     "type": "object",
