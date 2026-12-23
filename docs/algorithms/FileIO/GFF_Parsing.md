@@ -209,7 +209,7 @@ gt is more lenient than the spec in one place: it accepts a negative start (37 o
 
 ### 6.2 Limitations
 
-`Attributes` keeps the `Target`/`Gap` text; parsed forms come from the accessors (5.2.2). `GetGapBlocks` / `MapGap` place the `Gap` operations on reference and target coordinates (GFF3 v1.26 worked examples; on opposite strands the string is read left to right and the target runs backwards).
+`Attributes` keeps the `Target`/`Gap` text; parsed forms come from the accessors (5.2.2). `GetGapBlocks` / `MapGap` place the `Gap` operations on reference and target coordinates (GFF3 v1.26 worked examples; on opposite strands the string is read left to right and the target runs backwards). `F` / `R` can step past either end although the totals match; if a block then lies outside 1..2147483647, `GetGapBlocks` is null (`MapGap` throws `OverflowException`).
 
 ## 7. Examples and Related Material
 

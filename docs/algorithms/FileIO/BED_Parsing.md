@@ -188,7 +188,7 @@ Indexed region queries on BGZF-compressed BED files with a tabix or CSI index re
 
 **Not implemented:**
 
-- bigBed `-allow1bpOverlap`, `-sort`, `-udcDir`, chromosome aliases and `.2bit` chromosome sizes; **users should rely on:** UCSC `bedToBigBed`.
+- bigBed writing: `-fixScores`, compressed input files (`.gz`, `.bz2`, `.Z`, `.zip`) and remote URLs (`-udcDir`); **users should rely on:** UCSC `bedToBigBed`.
 
 ## 6. Edge Cases and Limitations
 
@@ -215,9 +215,21 @@ Coordinates, thick bounds and block values are signed 64-bit (`BedRecord`, `Geno
 
 ### 7.2 bigBed Writing
 
-`BigBedWriter.Write` (MCP `bigbed_write`) is a port of kent `bedToBigBed` (`bedToBigBed.c`, `bbiWrite.c`, `bPlusTree.c`, `cirTree.c`, `rangeTree.c`, `basicBed.c`): header, autoSql (given text verbatim, else `bedAsDef`), total summary, chromosome B+ tree (ids are name ranks), data blocks of at most `ItemsPerSlot` (512) items, R-tree of `BlockSize` (256), up to 10 coverage-depth zoom levels and `-extraIndex` name indexes. Input rules are those of `bedToBigBed`: the items of a chromosome together and sorted by start, ends within `chrom.sizes`, standard columns by the BED rules, custom columns by their autoSql types, and `DefinedFieldCount` (`-type`) required with autoSql. Invalid input throws before the file is created. With `Compress = false` the file is byte-identical to `bedToBigBed -unc`; with compression only the zlib streams differ.
+`BigBedWriter.Write` (MCP `bigbed_write`) is a port of kent `bedToBigBed` (`bedToBigBed.c`, `bbiWrite.c`, `bPlusTree.c`, `cirTree.c`, `rangeTree.c`, `basicBed.c`): header, autoSql (given text verbatim, else `bedAsDef`), total summary, chromosome B+ tree (ids are name ranks), data blocks of at most `ItemsPerSlot` (512) items, R-tree of `BlockSize` (256), up to 10 coverage-depth zoom levels and `-extraIndex` name indexes. Input rules are those of `bedToBigBed`: the items of a chromosome together and sorted by start, ends within `chrom.sizes`, standard columns by the BED rules, custom columns by their autoSql types, and `DefinedFieldCount` (`-type`) required with autoSql. Invalid input throws before the file is created.
 
-Differences from `bedToBigBed` v2.10, both where it loses data: a BED15 `expScores` list is stored whole (kent's `sqlFloatArray` splits the string in place and only the first value is written), and no zoom level of more than 2^32 bases per record is written (kent multiplies an `int`; for 1,000 items of 2 Gb it writes a second level 3705030704). A BED4 line with an empty name is rejected (`BigBedItem` cannot tell it from BED3; `bigBedToBed` prints it as three columns).
+`ReadBedItems` reads BED text as `bedToBigBed` does (kent `lineFileChopNext` / `lineFileChopCharNext`, `chopByWhite`, `chopByChar`): the first CR or LF decides the line ending (LF, CRLF, CR); empty and `#` lines are skipped (white-space-only lines and indented comments only before the first item when the separator is a tab); every line has the column count of the first. Without `TabSeparated` columns are runs of non-white characters (space, tab, VT, FF, CR, LF); with it they are split at single tabs, so a fourth column may be empty (BED4, `BigBedItem.HasEmptyName`). Lines `bedToBigBed` fails on throw `InvalidDataException`: track / browser lines (and a chromosome name starting with `track` / `browser` on the first line), leading white space without `-tab`, a byte order mark (it is part of the name), a NUL.
+
+| `bedToBigBed` option | Library | MCP `bigbed_write` |
+|---|---|---|
+| `-tab` | `BigBedInputOptions.TabSeparated` | `tabSeparated` |
+| `-sort` | `BigBedInputOptions.Sort` (order of `LC_ALL=C sort -k1,1 -k2,2n`, ties by the whole line) | `sort` |
+| `-allow1bpOverlap` | `BigBedWriteOptions.AllowOneBaseOverlap` | `allow1bpOverlap` |
+| `-sizesIs2Bit` | `BigBedWriter.ReadTwoBitSizes` | `sizesIs2Bit` |
+| `-sizesIsChromAliasBb` | `BigBedChromosomeAliases.Open` (kent `bbiAlias.c`) | `sizesIsChromAliasBb` |
+
+Without `DefinedFieldCount` empty input is an error (`bedToBigBed`: "is empty"); with it an empty bigBed is written. With `DefinedFieldCount` further columns are custom (`-type=bedN+m`). A file written with a one-base overlap is rejected by `ReadRecords` (BEDv1); `ReadItems` returns it. With `Compress = false` the file is byte-identical to `bedToBigBed -unc`; with compression only the zlib streams differ.
+
+Differences from `bedToBigBed` v2.10, both where it loses data: a BED15 `expScores` list is stored whole (kent's `sqlFloatArray` splits the string in place and only the first value is written), and no zoom level of more than 2^32 bases per record is written (kent multiplies an `int`; for 1,000 items of 2 Gb it writes a second level 3705030704).
 
 ### 7.3 Related Tests, Evidence, or Documents
 

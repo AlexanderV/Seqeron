@@ -15,7 +15,12 @@ public readonly record struct BigBedChromosome(string Name, uint Id, long Size);
 public readonly record struct BigBedItem(string Chrom, long Start, long End, string Rest)
 {
     /// <summary>The columns after chromEnd (empty list for BED3).</summary>
-    public IReadOnlyList<string> RestFields => Rest.Length == 0 ? Array.Empty<string>() : Rest.Split('\t');
+    public IReadOnlyList<string> RestFields => Rest.Length == 0 && !HasEmptyName ? Array.Empty<string>() : Rest.Split('\t');
+
+    /// <summary>
+    /// True for a BED4 item with an empty name, whose <see cref="Rest"/> is empty like that of a BED3 item.
+    /// </summary>
+    public bool HasEmptyName { get; init; }
 }
 
 /// <summary>
@@ -190,6 +195,9 @@ public sealed partial class BigBedReader : IDisposable
 
     // ── Data ──────────────────────────────────────────────────────────────────────────────
 
+    private BigBedItem Item(string chrom, long start, long end, string rest) =>
+        new(chrom, start, end, rest) { HasEmptyName = FieldCount == 4 && rest.Length == 0 };
+
     private IEnumerable<BigBedItem> QueryChromosome(BigBedChromosome chromosome, uint start, uint end)
     {
         // As kent: search the index with the region padded by one base so zero-length items at the ends are found.
@@ -207,7 +215,7 @@ public sealed partial class BigBedReader : IDisposable
                     ((itemStart < end && itemEnd > start) ||
                      (itemStart == itemEnd && (itemStart == end || itemEnd == start))))
                 {
-                    yield return new BigBedItem(chromosome.Name, itemStart, itemEnd, rest);
+                    yield return Item(chromosome.Name, itemStart, itemEnd, rest);
                 }
             }
         }

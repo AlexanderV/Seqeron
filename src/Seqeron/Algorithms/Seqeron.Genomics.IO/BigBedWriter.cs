@@ -29,6 +29,9 @@ public sealed record BigBedWriteOptions
     /// <summary>Items per data block (<c>-itemsPerSlot</c>).</summary>
     public int ItemsPerSlot { get; init; } = 512;
 
+    /// <summary>Let BED12 blocks overlap the previous block by one base (<c>-allow1bpOverlap</c>).</summary>
+    public bool AllowOneBaseOverlap { get; init; }
+
     /// <summary>String columns to build a name index for (<c>-extraIndex</c>).</summary>
     public IReadOnlyList<string> ExtraIndexFields { get; init; } = Array.Empty<string>();
 }
@@ -44,7 +47,7 @@ public sealed record BigBedWriteOptions
 /// the chromosome size, and satisfy the BED rules of their standard columns and the autoSql types of the others.
 /// Unless <see cref="BigBedWriteOptions.DefinedFieldCount"/> says otherwise, the first min(columns, 15) columns
 /// are standard BED.</remarks>
-public static class BigBedWriter
+public static partial class BigBedWriter
 {
     private const uint BigBedSignature = 0x8789F2EB;
     private const uint ChromTreeSignature = 0x78CA8C91;
@@ -53,11 +56,15 @@ public static class BigBedWriter
     private const int ZoomIncrement = 4;
     private const int ZoomRecordSize = 32;
     private const int MaxChromNameBytes = 254;
+    private const int MaxSniffedColumns = 256;
 
     /// <summary>Writes <paramref name="items"/> to a bigBed file.</summary>
     /// <param name="filePath">Output file.</param>
     /// <param name="items">Items, grouped by chromosome and sorted by start within it.</param>
-    /// <param name="chromosomeSizes">Length of every chromosome used (<c>chrom.sizes</c>).</param>
+    /// <param name="chromosomeSizes">
+    /// Length of every chromosome used (<c>chrom.sizes</c>; see also <see cref="ReadTwoBitSizes"/> and
+    /// <see cref="BigBedChromosomeAliases"/>).
+    /// </param>
     /// <param name="options">See <see cref="BigBedWriteOptions"/>.</param>
     /// <exception cref="InvalidDataException">The items cannot be stored (see remarks of the class).</exception>
     public static void Write(string filePath, IEnumerable<BigBedItem> items,
@@ -77,93 +84,6 @@ public static class BigBedWriter
         if (!output.CanWrite || !output.CanSeek || output.Position != 0)
             throw new ArgumentException("A bigBed stream must be writable, seekable and at position 0.", nameof(output));
         new Plan(items, chromosomeSizes, options ?? new BigBedWriteOptions()).Write(output);
-    }
-
-    /// <summary>
-    /// The items of a BED file as <c>bedToBigBed</c> reads it: empty lines, comments and leading
-    /// <c>track</c> / <c>browser</c> lines are skipped; columns are split at tabs (or, in a line without one, at
-    /// white space); every line must have as many columns as the first. A BED4 line with an empty name is
-    /// rejected: a <see cref="BigBedItem"/> cannot tell it from a BED3 item.
-    /// </summary>
-    public static IEnumerable<BigBedItem> ReadBedItems(string bedPath)
-    {
-        ArgumentNullException.ThrowIfNull(bedPath);
-        return Items(bedPath);
-
-        static IEnumerable<BigBedItem> Items(string path)
-        {
-            using var reader = new StreamReader(path);
-            foreach (var item in ReadBedItems(reader))
-                yield return item;
-        }
-    }
-
-    /// <summary><see cref="ReadBedItems(string)"/> over BED text.</summary>
-    public static IEnumerable<BigBedItem> ReadBedItems(TextReader reader)
-    {
-        ArgumentNullException.ThrowIfNull(reader);
-        return Items(reader);
-
-        static IEnumerable<BigBedItem> Items(TextReader text)
-        {
-            int number = 0, columns = 0;
-            bool header = true;
-            while (text.ReadLine() is { } line)
-            {
-                number++;
-                var trimmed = line.TrimStart();
-                if (trimmed.Length == 0 || trimmed[0] == '#')
-                    continue;
-                if (header && (IsDirective(trimmed, "track") || IsDirective(trimmed, "browser")))
-                    continue;
-                header = false;
-
-                var fields = line.Contains('\t')
-                    ? line.Split('\t')
-                    : line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-                if (fields.Length < 3
-                    || !long.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out long start)
-                    || !long.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture, out long end))
-                    throw new InvalidDataException($"Line {number} is not a BED line.");
-                if (fields.Length == 4 && fields[3].Length == 0)
-                    throw new InvalidDataException($"Line {number} has an empty name.");
-                if (columns == 0)
-                    columns = fields.Length;
-                if (fields.Length != columns)
-                    throw new InvalidDataException($"Line {number} has {fields.Length} columns, the first one {columns}.");
-                yield return new BigBedItem(fields[0], start, end, string.Join('\t', fields.Skip(3)));
-            }
-        }
-
-        static bool IsDirective(string line, string word) =>
-            line.StartsWith(word, StringComparison.Ordinal)
-            && (line.Length == word.Length || char.IsWhiteSpace(line[word.Length]));
-    }
-
-    /// <summary>Reads a <c>chrom.sizes</c> file (name and length per line).</summary>
-    public static IReadOnlyDictionary<string, long> ReadChromosomeSizes(string filePath)
-    {
-        ArgumentNullException.ThrowIfNull(filePath);
-        using var reader = new StreamReader(filePath);
-        return ReadChromosomeSizes(reader);
-    }
-
-    /// <summary><see cref="ReadChromosomeSizes(string)"/> over <c>chrom.sizes</c> text.</summary>
-    public static IReadOnlyDictionary<string, long> ReadChromosomeSizes(TextReader reader)
-    {
-        ArgumentNullException.ThrowIfNull(reader);
-        var sizes = new Dictionary<string, long>(StringComparer.Ordinal);
-        while (reader.ReadLine() is { } line)
-        {
-            var fields = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            if (fields.Length == 0 || fields[0][0] == '#')
-                continue;
-            if (fields.Length < 2 || !long.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out long size))
-                throw new InvalidDataException($"Not a chrom.sizes line: {line}");
-            sizes[fields[0]] = size;
-        }
-
-        return sizes;
     }
 
     // ------------------------------------------------------------------ input pass
@@ -238,6 +158,8 @@ public static class BigBedWriter
 
             int fieldCount = definition?.Columns.Count ?? 0;
             var closed = new HashSet<string>(StringComparer.Ordinal);
+            var aliases = sizes as BigBedChromosomeAliases;
+            var usedAliases = new HashSet<string>(StringComparer.Ordinal);
             Chromosome? current = null;
             foreach (var item in items)
             {
@@ -245,7 +167,13 @@ public static class BigBedWriter
                 if (string.IsNullOrEmpty(item.Chrom))
                     throw new InvalidDataException("An item has no chromosome name.");
                 if (fieldCount == 0)
-                    fieldCount = rest.Length == 0 ? 3 : 4 + rest.AsSpan().Count('\t');
+                {
+                    bool threeColumns = rest.Length == 0 && !item.HasEmptyName;
+                    fieldCount = threeColumns ? 3 : 4 + rest.AsSpan().Count('\t');
+                    if (fieldCount > MaxSniffedColumns && options.DefinedFieldCount == null)
+                        throw new InvalidDataException(
+                            $"Too many columns ({fieldCount}); state DefinedFieldCount for more than {MaxSniffedColumns}.");
+                }
 
                 if (current == null || current.Name != item.Chrom)
                 {
@@ -254,7 +182,17 @@ public static class BigBedWriter
                     if (closed.Contains(item.Chrom))
                         throw new InvalidDataException(
                             $"The items of '{item.Chrom}' are not contiguous; sort by chromosome and start.");
+                    // kent bbiAliasChromSizeExt: one name per sequence of a chromAlias file.
+                    if (aliases != null && usedAliases.Contains(item.Chrom))
+                        throw new InvalidDataException(
+                            $"'{item.Chrom}' is another name of a sequence already seen.");
                     current = NewChromosome(item.Chrom, sizes);
+                    if (aliases != null)
+                    {
+                        usedAliases.Add(item.Chrom);
+                        usedAliases.UnionWith(aliases.GetAliases(item.Chrom));
+                    }
+
                     _chromosomes.Add(current);
                 }
 
@@ -267,7 +205,7 @@ public static class BigBedWriter
                     throw new InvalidDataException($"'{item.Chrom}' is not sorted by start at {item.Start}.");
 
                 bool restMatches = fieldCount == 3 ? rest.Length == 0 : rest.AsSpan().Count('\t') == fieldCount - 4;
-                if (!restMatches || rest.AsSpan().IndexOfAny('\0', '\n', '\r') >= 0)
+                if (!restMatches || rest.AsSpan().IndexOfAny('\0', '\n') >= 0)
                     throw new InvalidDataException(
                         $"Item {item.Chrom}:{item.Start}-{item.End} does not have {fieldCount} columns.");
 
@@ -277,12 +215,15 @@ public static class BigBedWriter
                 _totalBases += item.End - item.Start;
             }
 
-            _fieldCount = fieldCount == 0 ? 3 : fieldCount;
+            // bedToBigBed without -type takes the column count from the first line, and fails when there is none.
+            if (fieldCount == 0 && options.DefinedFieldCount == null)
+                throw new InvalidDataException("There are no items (bedToBigBed: the input is empty).");
+            _fieldCount = fieldCount == 0 ? options.DefinedFieldCount!.Value : fieldCount;
             if (options.AutoSql != null && options.DefinedFieldCount == null)
                 throw new ArgumentException(
                     "With autoSql, DefinedFieldCount (the number of standard BED columns) is required.", nameof(options));
             _definedFieldCount = options.DefinedFieldCount ?? Math.Min(_fieldCount, 15);
-            if (_definedFieldCount < 3 || _definedFieldCount > Math.Min(_fieldCount, 15))
+            if (_definedFieldCount < 3 || _definedFieldCount > Math.Min(_fieldCount, 15) || _fieldCount < 3)
                 throw new ArgumentException(
                     $"DefinedFieldCount {_definedFieldCount} does not fit {_fieldCount} columns.", nameof(options));
             if (_fieldCount > ushort.MaxValue)
@@ -344,7 +285,8 @@ public static class BigBedWriter
                     string? error = null;
                     if (bedColumns > 3 && Encoding.UTF8.GetByteCount(all[3]) > 255)
                         error = "the name is longer than 255 characters";
-                    else if (BedParser.ParseFields(all, (BedParser.BedFormat)bedColumns, BedParser.BedScoreRule.Strict) == null)
+                    else if (BedParser.ParseFields(all, (BedParser.BedFormat)bedColumns, BedParser.BedScoreRule.Strict,
+                                 _options.AllowOneBaseOverlap) == null)
                         error = $"not a valid BED{bedColumns} record";
                     else if (ExperimentColumnError(all) is { } experiments)
                         error = experiments;

@@ -257,7 +257,8 @@ public static class BedParser
         long.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out value);
 
     internal static BedRecord? ParseFields(
-        string[] fields, BedFormat format, BedScoreRule scoreRule = BedScoreRule.Lenient)
+        string[] fields, BedFormat format, BedScoreRule scoreRule = BedScoreRule.Lenient,
+        bool allowOneBaseOverlap = false)
     {
         if (fields.Length < 3)
             return null;
@@ -352,7 +353,7 @@ public static class BedParser
             if (!TryParseCoordinateList(fields[10], bc, out var sizes) || !TryParseCoordinateList(fields[11], bc, out var starts))
                 return null;
 
-            if (!AreBlocksValid(sizes, starts, chromEnd - chromStart))
+            if (!AreBlocksValid(sizes, starts, chromEnd - chromStart, allowOneBaseOverlap ? 1 : 0))
                 return null;
 
             blockCount = bc;
@@ -427,7 +428,7 @@ public static class BedParser
     /// ascend without overlap; every block after the first starts before chromEnd (kent) and every block ends
     /// within the feature (BEDv1); the last block ends at chromEnd.
     /// </summary>
-    private static bool AreBlocksValid(long[] sizes, long[] starts, long featureLength)
+    private static bool AreBlocksValid(long[] sizes, long[] starts, long featureLength, int overlap)
     {
         int n = sizes.Length;
         if (starts[0] != 0)
@@ -442,7 +443,7 @@ public static class BedParser
             {
                 if (starts[i] >= featureLength)
                     return false;
-                if (starts[i] < starts[i - 1] + sizes[i - 1])
+                if (starts[i] < starts[i - 1] + sizes[i - 1] - overlap) // kent BED_ALLOW_1BP_OVERLAP
                     return false;
             }
         }

@@ -1,6 +1,6 @@
 # bigbed_write
 
-Convert sorted BED text to a bigBed file as bedToBigBed does (index, zoom levels, optional autoSql and name indexes). Items of a chromosome must be together and sorted by start. Creates or overwrites the file; nothing is written when an item is invalid.
+Convert BED text to a bigBed file as bedToBigBed does (index, zoom levels, optional autoSql and name indexes). Columns are split at white space unless tabSeparated; items of a chromosome must be together and sorted by start unless sort. Track and browser lines are rejected. Creates or overwrites the file; nothing is written when an item is invalid.
 
 ## Overview
 
@@ -18,19 +18,24 @@ A port of UCSC bedToBigBed: with compress=false the file is byte-identical to be
 
 ## Core Documentation Reference
 
-- Source: [BigBedWriter.cs#L63](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BigBedWriter.cs#L63)
+- Source: [BigBedWriter.cs#L50](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BigBedWriter.cs#L50)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `filePath` | string | Yes | File path to write bigBed output |
-| `content` | string | Yes | BED content, sorted by chromosome and start |
-| `chromSizes` | string | Yes | chrom.sizes content: name and length per line |
+| `content` | string | Yes | BED content, sorted by chromosome and start (or set sort) |
+| `chromSizes` | string | Yes | chrom.sizes content: name and length per line; with sizesIs2Bit or sizesIsChromAliasBb, a file path |
 | `autoSql` | string | No | autoSql (.as) text naming every column; needs bedFields |
 | `bedFields` | integer | No | Number of standard BED columns, 3-15; default min(columns, 15) |
 | `extraIndex` | string | No | Comma-separated string columns to index by name |
 | `compress` | boolean | No | zlib-compress the data blocks (default true) |
+| `tabSeparated` | boolean | No | Split columns at single tabs; columns may be empty or hold spaces (`-tab`) |
+| `sort` | boolean | No | Sort first, as `LC_ALL=C sort -k1,1 -k2,2n` (`-sort`) |
+| `allow1bpOverlap` | boolean | No | BED12 blocks may overlap by one base |
+| `sizesIs2Bit` | boolean | No | `chromSizes` is a `.2bit` file path |
+| `sizesIsChromAliasBb` | boolean | No | `chromSizes` is a chromAlias bigBed path; BED names may be any indexed alias |
 
 ## Output Schema
 
@@ -48,7 +53,8 @@ A port of UCSC bedToBigBed: with compress=false the file is byte-identical to be
 | Code | Message |
 |------|---------|
 | 1001 | filePath, content or chromSizes cannot be null or empty |
-| 1002 | Unsorted or invalid item, unknown chromosome or invalid autoSql |
+| 1002 | Unsorted or invalid item or line, unknown chromosome, invalid autoSql, .2bit or chromAlias file |
+| 1003 | sizesIs2Bit and sizesIsChromAliasBb both set, or the file does not exist |
 
 ## Examples
 

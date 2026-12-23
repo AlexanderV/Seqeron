@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "BigBedWriter.Write",
-  "docRef": "Seqeron.Genomics.IO/BigBedWriter.cs#L63",
-  "description": "Convert sorted BED text to a bigBed file as bedToBigBed does (index, zoom levels, optional autoSql and name indexes). Items of a chromosome must be together and sorted by start. Creates or overwrites the file; nothing is written when an item is invalid.",
+  "docRef": "Seqeron.Genomics.IO/BigBedWriter.cs#L50",
+  "description": "Convert BED text to a bigBed file as bedToBigBed does (index, zoom levels, optional autoSql and name indexes). Columns are split at white space unless tabSeparated; items of a chromosome must be together and sorted by start unless sort. Track and browser lines are rejected. Creates or overwrites the file; nothing is written when an item is invalid.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -15,11 +15,11 @@
         "type": "string"
       },
       "content": {
-        "description": "BED content, sorted by chromosome and start",
+        "description": "BED content, sorted by chromosome and start (or set sort)",
         "type": "string"
       },
       "chromSizes": {
-        "description": "chrom.sizes content: name and length per line",
+        "description": "chrom.sizes content: name and length per line; with sizesIs2Bit or sizesIsChromAliasBb, a file path",
         "type": "string"
       },
       "autoSql": {
@@ -36,6 +36,26 @@
       },
       "compress": {
         "description": "zlib-compress the data blocks (default true)",
+        "type": "boolean"
+      },
+      "tabSeparated": {
+        "description": "Split columns at single tabs (-tab)",
+        "type": "boolean"
+      },
+      "sort": {
+        "description": "Sort by chromosome and start first (-sort)",
+        "type": "boolean"
+      },
+      "allow1bpOverlap": {
+        "description": "BED12 blocks may overlap by one base",
+        "type": "boolean"
+      },
+      "sizesIs2Bit": {
+        "description": "chromSizes is a .2bit file path",
+        "type": "boolean"
+      },
+      "sizesIsChromAliasBb": {
+        "description": "chromSizes is a chromAlias bigBed path",
         "type": "boolean"
       }
     },
@@ -89,7 +109,11 @@
     },
     {
       "code": 1002,
-      "message": "Unsorted or invalid item, unknown chromosome or invalid autoSql"
+      "message": "Unsorted or invalid item or line, unknown chromosome, invalid autoSql, .2bit or chromAlias file"
+    },
+    {
+      "code": 1003,
+      "message": "sizesIs2Bit and sizesIsChromAliasBb both set, or the file does not exist"
     }
   ],
   "examples": [

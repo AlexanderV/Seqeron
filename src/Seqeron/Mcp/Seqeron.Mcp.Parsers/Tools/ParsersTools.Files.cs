@@ -456,32 +456,51 @@ public partial class ParsersTools
     }
 
     [McpServerTool(Name = "bigbed_write", Title = "bigBed — Write to File", ReadOnly = false)]
-    [Description("Convert sorted BED text to a bigBed file as bedToBigBed does (index, zoom levels, optional autoSql and name indexes). Items of a chromosome must be together and sorted by start. Creates or overwrites the file; nothing is written when an item is invalid.")]
+    [Description("Convert BED text to a bigBed file as bedToBigBed does (index, zoom levels, optional autoSql and name indexes). Columns are split at white space unless tabSeparated; items of a chromosome must be together and sorted by start unless sort. Track and browser lines are rejected. Creates or overwrites the file; nothing is written when an item is invalid.")]
     public static BigBedWriteResult BigBedWrite(
         [Description("File path to write bigBed output")] string filePath,
-        [Description("BED content, sorted by chromosome and start")] string content,
-        [Description("chrom.sizes content: chromosome name and length per line")] string chromSizes,
+        [Description("BED content, sorted by chromosome and start (or set sort)")] string content,
+        [Description("chrom.sizes content: chromosome name and length per line; with sizesIs2Bit or sizesIsChromAliasBb, the path of the .2bit or chromAlias bigBed file")] string chromSizes,
         [Description("autoSql (.as) text naming every column; needs bedFields")] string? autoSql = null,
         [Description("Number of standard BED columns, 3-15 (the n of bedToBigBed -type=bedN+m); default min(columns, 15)")] int? bedFields = null,
         [Description("Comma-separated string columns to index by name (-extraIndex)")] string? extraIndex = null,
-        [Description("zlib-compress the data blocks (default true)")] bool compress = true)
+        [Description("zlib-compress the data blocks (default true)")] bool compress = true,
+        [Description("Columns are separated by single tabs, so they may be empty or hold spaces (-tab)")] bool tabSeparated = false,
+        [Description("Sort the lines by chromosome and start first, as LC_ALL=C sort -k1,1 -k2,2n (-sort)")] bool sort = false,
+        [Description("Let BED12 blocks overlap by one base (-allow1bpOverlap)")] bool allow1bpOverlap = false,
+        [Description("chromSizes is the path of a UCSC .2bit file (-sizesIs2Bit)")] bool sizesIs2Bit = false,
+        [Description("chromSizes is the path of a chromAlias bigBed; BED names may be any indexed alias (-sizesIsChromAliasBb)")] bool sizesIsChromAliasBb = false)
     {
         RequireText(filePath, nameof(filePath));
         RequireText(content, nameof(content));
         RequireText(chromSizes, nameof(chromSizes));
+        if (sizesIs2Bit && sizesIsChromAliasBb)
+            throw new ArgumentException("sizesIs2Bit and sizesIsChromAliasBb cannot both be set", nameof(sizesIsChromAliasBb));
+        if (sizesIs2Bit || sizesIsChromAliasBb)
+            RequireFile(chromSizes, nameof(chromSizes));
 
+        var input = new BigBedInputOptions { TabSeparated = tabSeparated, Sort = sort };
         var options = new BigBedWriteOptions
         {
             AutoSql = autoSql,
             DefinedFieldCount = bedFields,
             Compress = compress,
+            AllowOneBaseOverlap = allow1bpOverlap,
             ExtraIndexFields = extraIndex?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? []
         };
+        var sizes = Read(nameof(chromSizes), () =>
+        {
+            if (sizesIs2Bit)
+                return BigBedWriter.ReadTwoBitSizes(chromSizes);
+            if (sizesIsChromAliasBb)
+                return BigBedChromosomeAliases.Open(chromSizes);
+            using var text = new StringReader(chromSizes);
+            return BigBedWriter.ReadChromosomeSizes(text);
+        });
         Read(nameof(content), () =>
         {
             using var bed = new StringReader(content);
-            using var sizes = new StringReader(chromSizes);
-            BigBedWriter.Write(filePath, BigBedWriter.ReadBedItems(bed), BigBedWriter.ReadChromosomeSizes(sizes), options);
+            BigBedWriter.Write(filePath, BigBedWriter.ReadBedItems(bed, input), sizes, options);
             return true;
         });
 

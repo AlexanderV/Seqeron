@@ -226,3 +226,5 @@ MCP wrapper tests remain separate with smoke-level coverage only.
 ## Audit R2-WP4 tests
 
 `BinaryWriterTests` (`BigBed_*`: bytes of `bedToBigBed -unc`, compressed round trip, BED15, 32-bit zoom limit, invalid input writes nothing); MCP `BinaryWriteToolTests`.
+
+`BinaryWriterTests` (audit R3-WP2, expected bytes from `bedToBigBed -unc`): `ReadBedItems_*` (tab / white-space tokenisation, BED4 empty name, line endings, rejected lines, `-sort`), `BigBed_EmptyInput_NeedsTheColumnCount`, `BigBed_AllowOneBaseOverlap_*`, `ReadTwoBitSizes_*`, `ChromAlias_*`, `QueryByName_RepeatedChromosomeId_ThrowsInvalidData`; MCP `BinaryWriteToolTests.BigBedWrite_InputOptions_FollowBedToBigBed`.
