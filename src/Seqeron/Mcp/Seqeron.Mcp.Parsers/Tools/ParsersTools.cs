@@ -427,11 +427,11 @@ public class ParsersTools
     public static BedFilterResult BedFilter(
         [Description("BED format content to filter")] string content,
         [Description("Filter by chromosome name (e.g., 'chr1')")] string? chrom = null,
-        [Description("Filter by region start position (requires chrom and regionEnd)")] int? regionStart = null,
-        [Description("Filter by region end position (requires chrom and regionStart)")] int? regionEnd = null,
+        [Description("Filter by region start position (requires chrom and regionEnd)")] long? regionStart = null,
+        [Description("Filter by region end position (requires chrom and regionStart)")] long? regionEnd = null,
         [Description("Filter by strand: '+' or '-'")] string? strand = null,
-        [Description("Filter by minimum feature length")] int? minLength = null,
-        [Description("Filter by maximum feature length")] int? maxLength = null,
+        [Description("Filter by minimum feature length")] long? minLength = null,
+        [Description("Filter by maximum feature length")] long? maxLength = null,
         [Description("Filter by minimum score")] int? minScore = null,
         [Description("Filter by maximum score")] int? maxScore = null,
         [Description("BED format of the content: 'bed3', 'bed4', 'bed5', 'bed6', 'bed12', or 'auto' (default)")] string format = "auto")

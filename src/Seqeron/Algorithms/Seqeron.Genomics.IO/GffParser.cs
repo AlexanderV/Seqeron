@@ -1270,7 +1270,7 @@ public static partial class GffParser
             .ThenBy(r => r.Strand);
     }
 
-    private static GffRecord Combine((int Start, int End, List<GffRecord> Members) cluster)
+    private static GffRecord Combine((long Start, long End, List<GffRecord> Members) cluster)
     {
         var members = cluster.Members;
         var first = members[0];
@@ -1285,8 +1285,8 @@ public static partial class GffParser
             first.Seqid,
             members.All(m => m.Source == first.Source) ? first.Source : UndefinedField,
             members.All(m => m.Type == first.Type) ? first.Type : "region",
-            cluster.Start + 1,
-            cluster.End,
+            (int)cluster.Start + 1,
+            (int)cluster.End,
             null,
             members.All(m => m.Strand == first.Strand) ? first.Strand : '.',
             null,

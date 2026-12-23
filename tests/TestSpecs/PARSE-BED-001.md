@@ -209,7 +209,8 @@ Spec-conformance tests added by the B20 review (F12-F20) live in `Unit/IO/BedPar
 - **Merge / intersect** = bedtools `merge [-d] [-s]` (BED3 output, F16) and `intersect [-s]` (A's fields only, F18); zero-length features are empty half-open intervals (bedtools widens them by one base — documented difference).
 - **ExtractSequence** = bedtools `getfasta -s` (IUPAC, case kept, F19). **WriteToStream(Auto)** = one layout wide enough for all records (F20).
 - **Header lines**: "track", "browser" (first word), "#" comment lines skipped.
-- **Limitation**: coordinates are `int` (> 2^31-1 skipped); widening is a breaking public/MCP change (owner decision).
+- **Coordinate range** (F95): signed 64-bit, as bedtools; values above 2^63-1 skipped. `Unit/IO/BedParserInt64Tests.cs` (bedtools 2.31.1 values).
+- **bigBed reading** (F96): `BigBedReader`; `Unit/IO/BigBedReaderTests.cs` compares header, items, autoSql and region queries of `bedToBigBed` fixtures (compressed little-endian; uncompressed big-endian) with `bigBedToBed`; truncated / non-bigBed input throws.
 
 ## 7. Canonical Test File
 

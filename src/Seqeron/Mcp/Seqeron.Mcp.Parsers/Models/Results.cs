@@ -46,18 +46,18 @@ public record FastqFormatResult(string Fastq);
 public record FastqWriteResult(string FilePath, int RecordsWritten, long TotalBases);
 public record BedRecordResult(
     string Chrom,
-    int ChromStart,
-    int ChromEnd,
-    int Length,
+    long ChromStart,
+    long ChromEnd,
+    long Length,
     string? Name = null,
     int? Score = null,
     string? Strand = null,
-    int? ThickStart = null,
-    int? ThickEnd = null,
+    long? ThickStart = null,
+    long? ThickEnd = null,
     string? ItemRgb = null,
     int? BlockCount = null,
-    List<int>? BlockSizes = null,
-    List<int>? BlockStarts = null);
+    List<long>? BlockSizes = null,
+    List<long>? BlockStarts = null);
 public record BedParseResult(List<BedRecordResult> Records, int Count);
 public record BedFilterResult(
     List<BedRecordResult> Records,
