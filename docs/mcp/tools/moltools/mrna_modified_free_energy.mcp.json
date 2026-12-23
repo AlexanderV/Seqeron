@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_modified_free_energy",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaModifiedNucleosides.CalculateFreeEnergy",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaModifiedNucleosides.cs",
+  "description": "Free energy of an RNA secondary structure with pseudouridine: the Turner 2004 energy (Psi read as U) with every stack containing a Psi-A pair next to a Watson-Crick pair replaced by its Hudson, Bloomingdale and Znosko 2013 Table 3 value and every exterior-loop / multiloop helix end closed by Psi-A charged 0.31 instead of 0.45 kcal/mol (37 C only). Un-parameterised Psi contexts keep the Turner value and are counted. Omit dot_bracket to use the repository MFE structure of the unmodified sequence (upper bound of the modified MFE). m1Psi, m5C and 5moU are refused. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "rna": {
+        "type": "string",
+        "description": "RNA sequence (DNA T read as U; case-insensitive)."
+      },
+      "psi_positions": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "Psi positions, 0-based, each a U; omit for every U."
+      },
+      "dot_bracket": {
+        "type": "string",
+        "description": "Dot-bracket structure of the same length; omit for the MFE structure."
+      },
+      "nucleoside": {
+        "type": "string",
+        "description": "pseudouridine (default); m1psi, m5c, 5mou are refused."
+      }
+    },
+    "required": [
+      "rna"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "dotBracket": {
+        "type": "string",
+        "description": "Structure evaluated."
+      },
+      "unmodified": {
+        "type": "number",
+        "description": "Turner 2004 energy, Psi read as U (kcal/mol)."
+      },
+      "delta": {
+        "type": "number",
+        "description": "Psi correction (kcal/mol, <= 0)."
+      },
+      "modified": {
+        "type": "number",
+        "description": "unmodified + delta."
+      },
+      "replacedStacks": {
+        "type": "integer",
+        "description": "Stacks replaced by Table 3."
+      },
+      "replacedTerminals": {
+        "type": "integer",
+        "description": "Helix ends charged 0.31."
+      },
+      "unparameterisedStacks": {
+        "type": "integer",
+        "description": "Psi stacks not in Table 3 (kept at Turner)."
+      }
+    },
+    "required": [
+      "dotBracket",
+      "unmodified",
+      "delta",
+      "modified",
+      "replacedStacks",
+      "replacedTerminals",
+      "unparameterisedStacks"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "RNA cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "Position outside the sequence / parent base mismatch."
+    },
+    {
+      "code": 1003,
+      "message": "No experimental nearest-neighbour parameters were opened for the requested nucleoside (NotSupported)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Free energy of a structure with pseudouridine.",
+      "input": {
+        "rna": "GCAUACGGAAACGUAUGC",
+        "psi_positions": [
+          3
+        ],
+        "dot_bracket": "(((((((....)))))))"
+      },
+      "output": {
+        "delta": -2.47,
+        "replacedStacks": 2,
+        "replacedTerminals": 0
+      }
+    }
+  ]
+}

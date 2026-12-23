@@ -37,6 +37,12 @@ Scans both populations as `rehh_scan` and merges the markers by position (rehh `
 | `minNhaplo` | integer \| null | No | Drop markers with fewer evaluated chromosomes than this (both alleles); null (default) = keep all |
 | `discardIntegrationAtBorder` | boolean | No | Null integrals when a curve has not decayed at an edge (default true) |
 | `missingAlleles` | string | No | Missing characters (".?") |
+| `polarized` | boolean | No | Default true |
+| `limEhhs` | number | No | EHHS limit; default = `limEhh` |
+| `limHaplo` | integer | No | Default 2 |
+| `limHomoHaplo` | integer | No | Default 2 |
+| `interpolate` | boolean | No | Default true |
+| `lowerEhhsYBound` | number | No | Lower y bound of the EHHS area; default = the EHHS limit |
 
 ## Output Schema
 

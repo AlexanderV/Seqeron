@@ -387,4 +387,22 @@ public class EpigeneticsAnalyzer_ChromHmm_Tests
     }
 
     #endregion
+
+    // numpy decode of the 15-state Roadmap model, stationary prior: no mark -> state 15 (Quies) 0.7264289318774744.
+    [Test]
+    public void DecodeLocus_IsArgMaxOfLocusPosterior()
+    {
+        var model = EpigeneticsAnalyzer.ChromHmmModel.Roadmap15CoreMarks;
+        int[] observation = [0, 0, 0, 0, 0];
+
+        var (state, posterior) = model.DecodeLocus(observation);
+
+        double[] all = model.LocusPosterior(observation);
+        Assert.Multiple(() =>
+        {
+            Assert.That(state, Is.EqualTo(14));
+            Assert.That(posterior, Is.EqualTo(0.7264289318774744).Within(1e-9));
+            Assert.That(posterior, Is.EqualTo(all.Max()));
+        });
+    }
 }

@@ -36,7 +36,7 @@ Rule [1] ("we simply require that >20% of the recorded mutations in the gene are
 
 **Count floors (optional).** For the COSMIC-wide analysis (404,863 mutations) at least 10 recurrent mutations were required for an oncogene and 7 inactivating for a TSG [6][7]. `DriverGeneRuleOptions.VogelsteinCountThresholds` applies them as `vogelstein_classifier.py` does; the default applies none (main-text rule), because these floors are calibrated to that database size.
 
-**Driver mutations.** "Driver genes may also contain passenger gene mutations" [1]. Following the "functional mutations" definition of [5]: oncogene → recurrent mutations; TSG → inactivating mutations; a TSG that also passes the oncogene criterion (the TP53 pattern, for which [5] considers both) → both.
+**Driver mutations.** "Driver genes may also contain passenger gene mutations" [1]. Following the "functional mutations" definition of [5]: oncogene → recurrent mutations; TSG → inactivating mutations; a TSG that also passes the oncogene criterion (the TP53 pattern, for which [5] considers both) → both. "Passes the oncogene criterion" means `f_OG > 0.20` and, when count floors are set, at least `MinOncogeneRecurrentMutations` recurrent mutations, as in the classification itself.
 
 ### 2.3 Modeling Assumptions
 

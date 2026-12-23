@@ -212,7 +212,7 @@ public static partial class OncologyAnalyzer
         double recurrentFraction = (double)recurrent / total;
 
         DriverGeneRole role;
-        if (recurrentFraction > DriverGeneFractionThreshold && recurrent >= options.MinOncogeneRecurrentMutations)
+        if (MeetsOncogeneCriterion(recurrentFraction, recurrent, options))
         {
             if (truncatingFraction <= OncogeneMaxTruncatingFraction)
             {
@@ -277,7 +277,9 @@ public static partial class OncologyAnalyzer
     /// <list type="bullet">
     /// <item>oncogene — recurrent missense / in-frame mutations;</item>
     /// <item>tumor suppressor — inactivating mutations; also the recurrent ones when the gene passes the
-    /// oncogene criterion too (the TP53 pattern, Pereira et al. 2016);</item>
+    /// oncogene criterion too, i.e. its recurrent fraction is above 0.20 and the
+    /// <see cref="DriverGeneRuleOptions.MinOncogeneRecurrentMutations"/> floor is reached (the TP53 pattern,
+    /// Pereira et al. 2016);</item>
     /// <item>any gene — a mutation at a caller-supplied known hotspot, unless its consequence is
     /// <see cref="MutationConsequence.Other"/>.</item>
     /// </list>
@@ -312,7 +314,7 @@ public static partial class OncologyAnalyzer
         var list = mutations as IReadOnlyList<GeneMutation> ?? mutations.ToList();
 
         // Classify each gene once from its full mutation spectrum.
-        var driverGenes = new Dictionary<string, (DriverGeneClassification Call, HashSet<int> Recurrent)>(
+        var driverGenes = new Dictionary<string, (DriverGeneRole Role, bool RecurrentAreDrivers, HashSet<int> Recurrent)>(
             StringComparer.Ordinal);
         foreach (var byGene in list.GroupBy(m => m.Gene, StringComparer.Ordinal))
         {
@@ -320,7 +322,10 @@ public static partial class OncologyAnalyzer
             var call = ClassifyGene(geneMutations, options);
             if (call.Role != DriverGeneRole.Ambiguous)
             {
-                driverGenes[byGene.Key] = (call, FindRecurrentPositions(geneMutations, options.RecurrentPositionMinCount));
+                var positions = FindRecurrentPositions(geneMutations, options.RecurrentPositionMinCount);
+                bool meetsOncogeneCriterion = MeetsOncogeneCriterion(
+                    call.RecurrentMissenseFraction, geneMutations.Count(m => IsRecurrent(m, positions)), options);
+                driverGenes[byGene.Key] = (call.Role, meetsOncogeneCriterion, positions);
             }
         }
 
@@ -333,11 +338,8 @@ public static partial class OncologyAnalyzer
 
             if (!isDriver && driverGenes.TryGetValue(mutation.Gene, out var gene))
             {
-                isDriver = gene.Call.Role == DriverGeneRole.Oncogene
-                    ? IsRecurrent(mutation, gene.Recurrent)
-                    : IsTruncating(mutation)
-                      || (gene.Call.RecurrentMissenseFraction > DriverGeneFractionThreshold
-                          && IsRecurrent(mutation, gene.Recurrent));
+                isDriver = (gene.Role == DriverGeneRole.TumorSuppressor && IsTruncating(mutation))
+                    || (gene.RecurrentAreDrivers && IsRecurrent(mutation, gene.Recurrent));
             }
 
             if (isDriver)
@@ -348,6 +350,10 @@ public static partial class OncologyAnalyzer
 
         return drivers;
     }
+
+    // The oncogene side of the 20/20 rule: recurrent fraction above 0.20 and the count floor reached.
+    private static bool MeetsOncogeneCriterion(double recurrentFraction, int recurrent, DriverGeneRuleOptions options) =>
+        recurrentFraction > DriverGeneFractionThreshold && recurrent >= options.MinOncogeneRecurrentMutations;
 
     private static bool IsTruncating(GeneMutation mutation) =>
         mutation.Consequence is MutationConsequence.Nonsense
@@ -396,39 +402,103 @@ public static partial class OncologyAnalyzer
     /// </summary>
     private const double MinFisherPValue = 1E-320;
 
+    /// <summary>
+    /// FisherStrand above which an SNV fails GATK's generic hard filter. Source: Broad Institute, gatk-docs
+    /// "(howto) Apply hard filters to a call set" (SNPs: <c>FS &gt; 60.0</c>).
+    /// </summary>
+    public const double SnvMaxFisherStrand = 60.0;
+
+    /// <summary>
+    /// StrandOddsRatio above which an SNV fails GATK's generic hard filter. Source: Broad Institute, gatk-docs
+    /// "(howto) Apply hard filters to a call set" (SNPs: <c>SOR &gt; 3.0</c>).
+    /// </summary>
+    public const double SnvMaxStrandOddsRatio = 3.0;
+
+    /// <summary>
+    /// Artifact-probability threshold of a single call: GATK <c>FilterMutectCalls --initial-threshold</c> default
+    /// (<c>M2FiltersArgumentCollection.DEFAULT_INITIAL_POSTERIOR_THRESHOLD</c>).
+    /// </summary>
+    public const double DefaultArtifactProbabilityThreshold = 0.1;
+
+    // GATK Mutect2FilteringEngine.EPSILON: the threshold is clamped to [ε, 1 − ε].
+    private const double ArtifactThresholdEpsilon = 1.0e-10;
+
     // GATK FisherStrand.TARGET_TABLE_SIZE: tables with more than twice this many reads are scaled down to it.
     private const int FisherTargetTableSize = 200;
 
     /// <summary>
-    /// Classes of sequencing artifact distinguished by substitution type (and, for OxoG, read-orientation
-    /// imbalance). The two artifact classes are disjoint by substitution: deamination is C:G&gt;T:A
-    /// (C&gt;T / G&gt;A), oxidation is G:C&gt;T:A read as G&gt;T / C&gt;A
-    /// (Do &amp; Dobrovic 2015; Chen et al. 2017).
+    /// Substitution class of a variant with respect to the two common chemistry artifacts. The class is a label,
+    /// not evidence: true somatic variants fall into the same classes. The two classes are disjoint:
+    /// deamination is C&gt;T / G&gt;A, oxidation G&gt;T / C&gt;A (Do &amp; Dobrovic 2015; Chen et al. 2017).
     /// </summary>
     public enum ArtifactType
     {
-        /// <summary>Not a recognized substitution-class artifact (a candidate true variant).</summary>
+        /// <summary>Not one of the two substitution classes (it can still be flagged by strand or orientation evidence).</summary>
         None,
 
         /// <summary>
-        /// FFPE cytosine-deamination artifact: C&gt;T or G&gt;A (collectively C:G&gt;T:A). Deaminated
+        /// FFPE cytosine-deamination class: C&gt;T or G&gt;A (collectively C:G&gt;T:A). Deaminated
         /// cytosine becomes uracil, which pairs with adenine. Source: Do &amp; Dobrovic (2015).
         /// </summary>
         FfpeDeamination,
 
         /// <summary>
-        /// OxoG (8-oxoguanine) oxidative artifact: G&gt;T (read 1) or C&gt;A (read 2, reverse complement).
+        /// OxoG (8-oxoguanine) oxidation class: G&gt;T (read 1) or C&gt;A (read 2, reverse complement).
         /// Source: Chen et al. (2017).
         /// </summary>
         OxoG
     }
 
+    /// <summary>How <see cref="ClassifyArtifact(ArtifactObservation, ArtifactFilterOptions)"/> decides that a call is an artifact.</summary>
+    public enum ArtifactDetectionMode
+    {
+        /// <summary>
+        /// Per-variant evidence only (default): GATK strand-bias hard filters (FS, SOR) and, when the orientation
+        /// counts and learned priors are supplied, the GATK read-orientation artifact posterior.
+        /// </summary>
+        EvidenceBased,
+
+        /// <summary>
+        /// Opt-in screen that flags every C&gt;T / G&gt;A call by substitution class, and every G&gt;T / C&gt;A call
+        /// whose per-variant R1/R2 ratio exceeds <see cref="DamagedGivThreshold"/>. True somatic variants are
+        /// removed too; no reference tool filters this way.
+        /// </summary>
+        SubstitutionClassScreen
+    }
+
+    /// <summary>Settings of artifact classification and filtering.</summary>
+    public sealed record ArtifactFilterOptions
+    {
+        /// <summary>Decision rule.</summary>
+        public ArtifactDetectionMode Mode { get; init; } = ArtifactDetectionMode.EvidenceBased;
+
+        /// <summary>
+        /// Priors of the sample, from <see cref="LearnReadOrientationModel"/>. Null: the orientation model is not
+        /// applied (as GATK <c>ReadOrientationFilter</c> without a prior table).
+        /// </summary>
+        public IReadOnlyDictionary<string, ReadOrientationPrior>? ReadOrientationPriors { get; init; }
+
+        /// <summary>
+        /// A call is an orientation artifact when its posterior exceeds this value (clamped to
+        /// [1e-10, 1 − 1e-10] as in GATK). Null (default): for a set of variants, the GATK
+        /// <c>FilterMutectCalls</c> optimal-F-score threshold of the set
+        /// (<see cref="CalculateOptimalFScoreThreshold"/>); for a single call,
+        /// <see cref="DefaultArtifactProbabilityThreshold"/>.
+        /// </summary>
+        public double? ArtifactProbabilityThreshold { get; init; }
+
+        /// <summary>A call with FS above this fails the strand-bias filter.</summary>
+        public double MaxFisherStrand { get; init; } = SnvMaxFisherStrand;
+
+        /// <summary>A call with SOR above this fails the strand-bias filter.</summary>
+        public double MaxStrandOddsRatio { get; init; } = SnvMaxStrandOddsRatio;
+    }
+
     /// <summary>
-    /// One observed candidate variant together with the strand- and read-orientation read evidence needed
-    /// for artifact classification. The strand counts feed the GATK FisherStrand 2×2 contingency table; the
-    /// read-mate counts (<paramref name="AltReadsR1"/> / <paramref name="AltReadsR2"/>) feed the OxoG GIV
-    /// imbalance. (The repository has no BAM reader; these counts are supplied directly rather than parsed
-    /// from a BAM file — an API-shape decision that does not change the classification rules.)
+    /// One observed candidate SNV with its read evidence. The strand counts feed FisherStrand and
+    /// StrandOddsRatio; <see cref="Orientation"/> feeds the read-orientation model. The read-mate counts
+    /// (<paramref name="AltReadsR1"/> / <paramref name="AltReadsR2"/>) feed only the reported GIV ratio and the
+    /// opt-in substitution-class screen. (The repository has no BAM reader; counts are supplied directly.)
     /// </summary>
     /// <param name="ReferenceAllele">Single reference base (A/C/G/T).</param>
     /// <param name="AlternateAllele">Single alternate base (A/C/G/T).</param>
@@ -452,21 +522,39 @@ public static partial class OncologyAnalyzer
         int AltForward,
         int AltReverse,
         int AltReadsR1,
-        int AltReadsR2);
+        int AltReadsR2)
+    {
+        /// <summary>
+        /// Reference context and F1R2 / F2R1 counts of the site; its alternate allele and middle context base must
+        /// equal <see cref="AlternateAllele"/> and <see cref="ReferenceAllele"/>. Null (or without alternate
+        /// reads): no orientation evidence, so the call is never flagged for orientation.
+        /// </summary>
+        public ReadOrientationSite? Orientation { get; init; }
+    }
 
-    /// <summary>
-    /// Classification of a single candidate variant as a sequencing artifact (or not), with the supporting
-    /// substitution class, GIV score and Phred-scaled strand-bias score.
-    /// </summary>
-    /// <param name="Type">Artifact class by substitution (and read orientation for OxoG).</param>
-    /// <param name="GivScore">GIV imbalance for this variant's substitution (R1/R2); 1.0 means balanced.</param>
+    /// <summary>Artifact classification of a candidate variant with the supporting evidence.</summary>
+    /// <param name="Type">Substitution class (a label, see <see cref="ArtifactType"/>).</param>
+    /// <param name="GivScore">The variant's R1/R2 ratio (<see cref="CalculateGivScore"/>); 1.0 means balanced.</param>
     /// <param name="StrandBiasPhred">Phred-scaled two-sided Fisher strand-bias score (FS); 0 means none.</param>
     /// <param name="IsArtifact">True when the variant is flagged as a likely artifact.</param>
     public readonly record struct ArtifactCall(
         ArtifactType Type,
         double GivScore,
         double StrandBiasPhred,
-        bool IsArtifact);
+        bool IsArtifact)
+    {
+        /// <summary>StrandOddsRatio (SOR) of the strand table.</summary>
+        public double StrandOddsRatio { get; init; }
+
+        /// <summary>Read-orientation artifact posterior; null when the model could not be applied.</summary>
+        public double? ReadOrientationProbability { get; init; }
+
+        /// <summary>True when FS or SOR exceeds its limit (evidence-based mode).</summary>
+        public bool FailsStrandBiasFilter { get; init; }
+
+        /// <summary>True when the orientation posterior exceeds the threshold (evidence-based mode).</summary>
+        public bool FailsReadOrientationFilter { get; init; }
+    }
 
     /// <summary>
     /// The read-1 / read-2 count ratio r1Count / r2Count of one read-oriented substitution. It equals the GIV
@@ -535,7 +623,7 @@ public static partial class OncologyAnalyzer
             altReverse = (int)(altReverse / factor);
         }
 
-        double pValue = StatisticsHelper.FisherExactTwoSided(
+        double pValue = StatisticsHelper.FisherExactTwoSidedPValue(
             refForward, refReverse, altForward, altReverse, static observed => observed * (1 - 10e-7));
         double floored = Math.Max(pValue, MinFisherPValue);
 
@@ -572,89 +660,237 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
-    /// Classifies one candidate variant as an artifact by substitution class. C&gt;T / G&gt;A are FFPE
-    /// cytosine-deamination artifacts (Do &amp; Dobrovic 2015); G&gt;T / C&gt;A are OxoG oxidative artifacts
-    /// (Chen et al. 2017). Any other substitution is <see cref="ArtifactType.None"/>. The returned call also
-    /// carries the GIV score (from the read-mate alt counts) and the Phred-scaled strand-bias FS, and flags
-    /// the variant as an artifact when it is a deamination class, OR an OxoG class whose GIV exceeds the
-    /// damaged threshold (1.5).
-    /// <para>This is a substitution-class screen, not a per-variant artifact test: every C&gt;T / G&gt;A call,
-    /// true somatic ones included, is flagged. Where per-read orientation counts (F1R2 / F2R1) are available, use
-    /// <see cref="LearnReadOrientationModel"/> and <see cref="CalculateReadOrientationArtifactProbability"/>
-    /// (the GATK read-orientation artifact model).</para>
+    /// Classifies one candidate variant with the default (evidence-based) options. Without learned priors only the
+    /// strand-bias filters apply; see <see cref="ClassifyArtifact(ArtifactObservation, ArtifactFilterOptions)"/>.
     /// </summary>
-    /// <param name="observation">The candidate variant with its strand / read-mate read evidence.</param>
+    /// <param name="observation">The candidate variant with its read evidence.</param>
     /// <returns>The artifact classification for this variant.</returns>
     public static ArtifactCall ClassifyArtifact(ArtifactObservation observation)
+        => ClassifyArtifact(observation, new ArtifactFilterOptions());
+
+    /// <summary>
+    /// Classifies one candidate SNV. In <see cref="ArtifactDetectionMode.EvidenceBased"/> mode it is an artifact
+    /// when (a) FS &gt; <see cref="ArtifactFilterOptions.MaxFisherStrand"/> or SOR &gt;
+    /// <see cref="ArtifactFilterOptions.MaxStrandOddsRatio"/> (GATK hard filters, stated by GATK for germline
+    /// SNPs as generic starting values), or (b) the GATK read-orientation posterior, computed when
+    /// <see cref="ArtifactObservation.Orientation"/> has alternate reads and the context has a learned prior,
+    /// exceeds the threshold. The substitution class alone never flags a call. In
+    /// <see cref="ArtifactDetectionMode.SubstitutionClassScreen"/> mode, C&gt;T / G&gt;A are flagged by class and
+    /// G&gt;T / C&gt;A when the R1/R2 ratio exceeds <see cref="DamagedGivThreshold"/>.
+    /// </summary>
+    /// <param name="observation">The candidate variant with its read evidence.</param>
+    /// <param name="options">Decision rule, priors and thresholds.</param>
+    /// <returns>The artifact classification for this variant.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentException">The orientation site contradicts the observation or is malformed.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A count is negative or an option is out of range.</exception>
+    public static ArtifactCall ClassifyArtifact(ArtifactObservation observation, ArtifactFilterOptions options)
     {
-        char reference = char.ToUpperInvariant(observation.ReferenceAllele);
-        char alternate = char.ToUpperInvariant(observation.AlternateAllele);
-
-        ArtifactType type = ClassifySubstitution(reference, alternate);
-        double giv = CalculateGivScore(observation.AltReadsR1, observation.AltReadsR2);
-        double strandBias = CalculateStrandBias(
-            observation.RefForward, observation.RefReverse, observation.AltForward, observation.AltReverse);
-
-        // Deamination (C>T/G>A) is flagged by substitution class alone; OxoG (G>T/C>A) is confirmed by the
-        // read-orientation imbalance (GIV > 1.5 = damaged, Chen et al. 2017).
-        bool isArtifact = type switch
-        {
-            ArtifactType.FfpeDeamination => true,
-            ArtifactType.OxoG => giv > DamagedGivThreshold,
-            _ => false
-        };
-
-        return new ArtifactCall(type, giv, strandBias, isArtifact);
+        RequireValid(options);
+        ArtifactCall call = EvaluateArtifactEvidence(observation, options);
+        return DecideArtifact(
+            call, options, options.ArtifactProbabilityThreshold ?? DefaultArtifactProbabilityThreshold);
     }
 
     /// <summary>
-    /// Detects OxoG (8-oxoguanine) artifacts among candidate variants: returns the calls for variants whose
-    /// substitution is the OxoG class (G&gt;T / C&gt;A) AND whose GIV read-orientation imbalance exceeds the
-    /// damaged threshold (GIV &gt; 1.5). Source: Chen et al. (2017).
+    /// The G&gt;T / C&gt;A calls of <paramref name="variants"/> flagged under the default (evidence-based) options;
+    /// see <see cref="DetectOxoGArtifacts(IEnumerable{ArtifactObservation}, ArtifactFilterOptions)"/>.
     /// </summary>
     /// <param name="variants">Candidate variant observations.</param>
-    /// <returns>The OxoG-artifact calls, in input order.</returns>
+    /// <returns>The flagged OxoG-class calls, in input order.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="variants"/> is null.</exception>
     public static IReadOnlyList<ArtifactCall> DetectOxoGArtifacts(IEnumerable<ArtifactObservation> variants)
-    {
-        ArgumentNullException.ThrowIfNull(variants);
-
-        var oxoG = new List<ArtifactCall>();
-        foreach (var variant in variants)
-        {
-            ArtifactCall call = ClassifyArtifact(variant);
-            if (call.Type == ArtifactType.OxoG && call.IsArtifact)
-            {
-                oxoG.Add(call);
-            }
-        }
-
-        return oxoG;
-    }
+        => DetectOxoGArtifacts(variants, new ArtifactFilterOptions());
 
     /// <summary>
-    /// Filters sequencing artifacts out of a candidate variant set, returning only the variants that are NOT
-    /// flagged as artifacts (per <see cref="ClassifyArtifact"/>). The result is always a subset of the input,
-    /// in input order. Source: composition of the FFPE-deamination and OxoG substitution-class rules
-    /// (Do &amp; Dobrovic 2015; Chen et al. 2017).
+    /// Returns the calls of the variants whose substitution is the OxoG class (G&gt;T / C&gt;A) and which are
+    /// flagged under <paramref name="options"/>. The probability threshold is learned from the whole set.
+    /// </summary>
+    /// <param name="variants">Candidate variant observations of one sample.</param>
+    /// <param name="options">Decision rule, priors and thresholds.</param>
+    /// <returns>The flagged OxoG-class calls, in input order.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public static IReadOnlyList<ArtifactCall> DetectOxoGArtifacts(
+        IEnumerable<ArtifactObservation> variants, ArtifactFilterOptions options)
+        => ClassifyArtifactSet(variants, options)
+            .Where(c => c.Call.Type == ArtifactType.OxoG && c.Call.IsArtifact)
+            .Select(c => c.Call)
+            .ToList();
+
+    /// <summary>
+    /// The variants not flagged under the default (evidence-based) options; see
+    /// <see cref="FilterArtifacts(IEnumerable{ArtifactObservation}, ArtifactFilterOptions)"/>.
     /// </summary>
     /// <param name="variants">Candidate variant observations.</param>
     /// <returns>The subset of <paramref name="variants"/> not classified as artifacts, in input order.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="variants"/> is null.</exception>
     public static IReadOnlyList<ArtifactObservation> FilterArtifacts(IEnumerable<ArtifactObservation> variants)
-    {
-        ArgumentNullException.ThrowIfNull(variants);
+        => FilterArtifacts(variants, new ArtifactFilterOptions());
 
-        var kept = new List<ArtifactObservation>();
-        foreach (var variant in variants)
+    /// <summary>
+    /// Returns the variants of one sample that are not flagged as artifacts
+    /// (<see cref="ClassifyArtifact(ArtifactObservation, ArtifactFilterOptions)"/>), in input order. When
+    /// <see cref="ArtifactFilterOptions.ArtifactProbabilityThreshold"/> is null, the orientation threshold is
+    /// learned from the whole set as GATK <c>FilterMutectCalls</c> does (variants without orientation evidence
+    /// count with probability 0). As in GATK, a set consisting only of probable artifacts yields threshold 1.
+    /// </summary>
+    /// <param name="variants">Candidate variant observations of one sample.</param>
+    /// <param name="options">Decision rule, priors and thresholds.</param>
+    /// <returns>The subset of <paramref name="variants"/> not classified as artifacts.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public static IReadOnlyList<ArtifactObservation> FilterArtifacts(
+        IEnumerable<ArtifactObservation> variants, ArtifactFilterOptions options)
+        => ClassifyArtifactSet(variants, options)
+            .Where(c => !c.Call.IsArtifact)
+            .Select(c => c.Observation)
+            .ToList();
+
+    /// <summary>
+    /// The probability threshold maximising the expected F<sub>β</sub> score of a call set, as GATK
+    /// <c>ThresholdCalculator.calculateThresholdBasedOnOptimalFScore</c> (the <c>FilterMutectCalls</c> default,
+    /// β = 1): with the artifact probabilities sorted ascending, calls up to index n are kept, each counting
+    /// 1 − p as a true and p as a false positive.
+    /// </summary>
+    /// <param name="artifactProbabilities">One artifact probability per call.</param>
+    /// <param name="beta">Weight of recall relative to precision (≥ 0).</param>
+    /// <returns>0 (filter all), 1 (filter none) or the largest probability to keep.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="artifactProbabilities"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A probability is outside [0, 1] or β is negative.</exception>
+    public static double CalculateOptimalFScoreThreshold(IEnumerable<double> artifactProbabilities, double beta = 1.0)
+    {
+        ArgumentNullException.ThrowIfNull(artifactProbabilities);
+        ArgumentOutOfRangeException.ThrowIfNegative(beta);
+
+        double[] p = artifactProbabilities.ToArray();
+        if (p.Any(v => !(v >= 0.0 && v <= 1.0)))
         {
-            if (!ClassifyArtifact(variant).IsArtifact)
+            throw new ArgumentOutOfRangeException(nameof(artifactProbabilities), "Probabilities must lie in [0, 1].");
+        }
+
+        Array.Sort(p);
+        double falseNegatives = 0.0;
+        foreach (double v in p)
+        {
+            falseNegatives += 1 - v;
+        }
+
+        double truePositives = 0.0, falsePositives = 0.0, best = 0.0;
+        int bestIndex = -1;
+        for (int n = 0; n < p.Length; n++)
+        {
+            truePositives += 1 - p[n];
+            falsePositives += p[n];
+            falseNegatives -= 1 - p[n];
+            double f = (1 + beta * beta) * truePositives
+                / ((1 + beta * beta) * truePositives + beta * beta * falseNegatives + falsePositives);
+            if (f >= best)
             {
-                kept.Add(variant);
+                bestIndex = n;
+                best = f;
             }
         }
 
-        return kept;
+        if (bestIndex == -1)
+        {
+            return 0.0;
+        }
+
+        return bestIndex == p.Length - 1 ? 1.0 : p[bestIndex];
+    }
+
+    private static List<(ArtifactObservation Observation, ArtifactCall Call)> ClassifyArtifactSet(
+        IEnumerable<ArtifactObservation> variants, ArtifactFilterOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(variants);
+        RequireValid(options);
+
+        var set = variants.Select(v => (Observation: v, Call: EvaluateArtifactEvidence(v, options))).ToList();
+        double threshold = options.ArtifactProbabilityThreshold
+            ?? CalculateOptimalFScoreThreshold(set.Select(c => c.Call.ReadOrientationProbability ?? 0.0));
+
+        for (int i = 0; i < set.Count; i++)
+        {
+            set[i] = (set[i].Observation, DecideArtifact(set[i].Call, options, threshold));
+        }
+
+        return set;
+    }
+
+    private static void RequireValid(ArtifactFilterOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (!Enum.IsDefined(options.Mode)
+            || options.ArtifactProbabilityThreshold is { } t && !(t >= 0.0 && t <= 1.0)
+            || !(options.MaxFisherStrand >= 0.0)
+            || !(options.MaxStrandOddsRatio >= 0.0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options));
+        }
+    }
+
+    // All per-variant measurements; IsArtifact and the filter flags are set by DecideArtifact.
+    private static ArtifactCall EvaluateArtifactEvidence(ArtifactObservation observation, ArtifactFilterOptions options)
+    {
+        char reference = char.ToUpperInvariant(observation.ReferenceAllele);
+        char alternate = char.ToUpperInvariant(observation.AlternateAllele);
+
+        double giv = CalculateGivScore(observation.AltReadsR1, observation.AltReadsR2);
+        double fs = CalculateStrandBias(
+            observation.RefForward, observation.RefReverse, observation.AltForward, observation.AltReverse);
+        double sor = CalculateStrandOddsRatio(
+            observation.RefForward, observation.RefReverse, observation.AltForward, observation.AltReverse);
+
+        double? probability = null;
+        if (observation.Orientation is { } site)
+        {
+            if (site.ReferenceContext is not { Length: 3 }
+                || char.ToUpperInvariant(site.ReferenceContext[1]) != reference
+                || char.ToUpperInvariant(site.AlternateAllele) != alternate)
+            {
+                throw new ArgumentException(
+                    "The orientation site's context and alternate allele must match the observation.", nameof(observation));
+            }
+
+            if (options.ReadOrientationPriors is { } priors
+                && site.AltF1R2 + site.AltF2R1 > 0
+                && priors.TryGetValue(site.ReferenceContext.ToUpperInvariant(), out ReadOrientationPrior? prior))
+            {
+                probability = CalculateReadOrientationArtifactProbability(prior, site);
+            }
+        }
+
+        return new ArtifactCall(ClassifySubstitution(reference, alternate), giv, fs, IsArtifact: false)
+        {
+            StrandOddsRatio = sor,
+            ReadOrientationProbability = probability
+        };
+    }
+
+    private static ArtifactCall DecideArtifact(ArtifactCall call, ArtifactFilterOptions options, double threshold)
+    {
+        if (options.Mode == ArtifactDetectionMode.SubstitutionClassScreen)
+        {
+            bool flagged = call.Type switch
+            {
+                ArtifactType.FfpeDeamination => true,
+                ArtifactType.OxoG => call.GivScore > DamagedGivThreshold,
+                _ => false
+            };
+            return call with { IsArtifact = flagged };
+        }
+
+        bool strand = call.StrandBiasPhred > options.MaxFisherStrand
+            || call.StrandOddsRatio > options.MaxStrandOddsRatio;
+        // GATK Mutect2FilteringEngine: the error probability must exceed the clamped threshold.
+        bool orientation = call.ReadOrientationProbability
+            > Math.Clamp(threshold, ArtifactThresholdEpsilon, 1 - ArtifactThresholdEpsilon);
+
+        return call with
+        {
+            IsArtifact = strand || orientation,
+            FailsStrandBiasFilter = strand,
+            FailsReadOrientationFilter = orientation
+        };
     }
 
     /// <summary>
@@ -740,7 +976,8 @@ public static partial class OncologyAnalyzer
                 continue;
             }
 
-            var reverse = (Ref: ComplementDnaBase(type.Ref), Read: ComplementDnaBase(type.Read));
+            // The script's %RC table: A/C/G/T complemented, the indel symbols '+' and '-' their own complement.
+            var reverse = (Ref: SequenceExtensions.ComplementAcgt(type.Ref), Read: SequenceExtensions.ComplementAcgt(type.Read));
             bool reverseSeen = types2.TryGetValue(reverse, out long reverseCount);
             long count = count1 + reverseCount;
             long total = nucleotides1[type.Ref] + (reverseSeen ? nucleotides2[reverse.Ref] : 0);
@@ -750,7 +987,7 @@ public static partial class OncologyAnalyzer
         var result = new List<GivEstimate>();
         foreach (var (type, value) in frequencies)
         {
-            var reverse = (ComplementDnaBase(type.Ref), ComplementDnaBase(type.Read));
+            var reverse = (SequenceExtensions.ComplementAcgt(type.Ref), SequenceExtensions.ComplementAcgt(type.Read));
             if (frequencies.TryGetValue(reverse, out var reverseValue))
             {
                 result.Add(new GivEstimate(
@@ -761,16 +998,6 @@ public static partial class OncologyAnalyzer
         result.Sort((x, y) => string.CompareOrdinal(x.VariantType, y.VariantType));
         return result;
     }
-
-    // Complement of A/C/G/T; the indel symbols '+' and '-' are their own complement (the script's %RC table).
-    private static char ComplementDnaBase(char symbol) => symbol switch
-    {
-        'A' => 'T',
-        'T' => 'A',
-        'C' => 'G',
-        'G' => 'C',
-        _ => symbol
-    };
 
     // estimate_damage.pl get_relative_count: (reference, read symbol) counts and per-reference-base totals.
     private static (Dictionary<(char Ref, char Read), long> Types, Dictionary<char, long> Nucleotides) CountPileupBases(
@@ -983,12 +1210,12 @@ public static partial class OncologyAnalyzer
             }
 
             string context = s.ReferenceContext;
-            string reverse = ReverseComplementContext(context);
+            string reverse = SequenceExtensions.ReverseComplementAcgt(context);
             if (string.CompareOrdinal(reverse, context) < 0)
             {
                 s = s with
                 {
-                    AlternateAllele = ComplementDnaBase(s.AlternateAllele),
+                    AlternateAllele = SequenceExtensions.ComplementAcgt(s.AlternateAllele),
                     RefF1R2 = s.RefF2R1,
                     RefF2R1 = s.RefF1R2,
                     AltF1R2 = s.AltF2R1,
@@ -1047,7 +1274,7 @@ public static partial class OncologyAnalyzer
                 reversed[k] = prior[(int)ReverseComplementState((ReadOrientationState)k)];
             }
 
-            string reverse = ReverseComplementContext(context);
+            string reverse = SequenceExtensions.ReverseComplementAcgt(context);
             priors[reverse] = new ReadOrientationPrior(reverse, reversed, examples, altExamples);
         }
 
@@ -1136,9 +1363,6 @@ public static partial class OncologyAnalyzer
 
         return true;
     }
-
-    private static string ReverseComplementContext(string context)
-        => new([ComplementDnaBase(context[2]), ComplementDnaBase(context[1]), ComplementDnaBase(context[0])]);
 
     // GATK ArtifactState.getRevCompState: orientation exchanged and alternate base complemented (A↔T, C↔G).
     private static ReadOrientationState ReverseComplementState(ReadOrientationState state)

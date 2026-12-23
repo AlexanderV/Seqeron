@@ -104,4 +104,31 @@ public class BootstrapSupportTests
         Assert.Throws<ArgumentException>(() => PhylogeneticsTools.BootstrapSupport(sequences, 5, "PDistance", blockSize: 4));
         Assert.Throws<ArgumentException>(() => PhylogeneticsTools.BootstrapSupport(sequences, 5, "PDistance", supportType: "x"));
     }
+
+    [Test]
+    public void BootstrapSupport_SeedAndDistanceOptions()
+    {
+        var sequences = new Dictionary<string, string>
+        {
+            ["A"] = "ACGTACGTACGTACGTACGTACGTAC",
+            ["B"] = "ACGTACGTACGAACGTACGTTCGTAC",
+            ["C"] = "ACGAACGTTCGAACGTACATTCGTAC",
+            ["D"] = "TCGAACGTTCGAAC--ACATTCGAAC",
+            ["E"] = "TCGAAGGTTCGAACGAACATTCGAGC",
+        };
+        static double[] Values(Seqeron.Mcp.Phylogenetics.Models.BootstrapSupportResult r) =>
+            r.Support.OrderBy(i => i.Clade, StringComparer.Ordinal).Select(i => i.Support).ToArray();
+
+        var byDefault = Values(PhylogeneticsTools.BootstrapSupport(sequences));
+        Assert.Multiple(() =>
+        {
+            Assert.That(Values(PhylogeneticsTools.BootstrapSupport(sequences, seed: 42)), Is.EqualTo(byDefault));
+            Assert.That(Values(PhylogeneticsTools.BootstrapSupport(sequences, seed: 7, gammaShape: 0.5, completeDeletion: true)),
+                Is.All.InRange(0, 1));
+            Assert.That(() => PhylogeneticsTools.BootstrapSupport(sequences, replicates: 10_001),
+                Throws.ArgumentException.With.Message.Contains("limited to 10000"));
+            Assert.That(() => PhylogeneticsTools.BootstrapSupport(sequences, distanceMethod: "PDistance", gammaShape: 1),
+                Throws.ArgumentException);
+        });
+    }
 }
