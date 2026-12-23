@@ -22,7 +22,7 @@ By default (`estimator = wright`) computes the heterozygosity-based F-statistics
 
 `estimator = weir_cockerham` returns the Weir & Cockerham (1984) ANOVA estimators f (`fis`), F (`fit`) and θ (`fst`), combined over loci as ratios of summed variance components; they equal scikit-allel `weir_cockerham_fst` and hierfstat `wc` and may be negative.
 
-For both estimators (1 − Fit) = (1 − Fis)(1 − Fst). A statistic whose denominator is zero (no data, or no variation at that level) is null; a locus with sample size 0 in either population is skipped. Heterozygote counts must be consistent with the frequency (≤ 2n·min(p, 1−p), rounding allowance 0.5 + 0.001n).
+For both estimators (1 − Fit) = (1 − Fis)(1 − Fst). A statistic whose denominator is zero (no data, or no variation at that level) is null; a locus with sample size 0 in either population is skipped. Heterozygote counts must be possible for the frequency: since p = c/(2n), some integer allele count c with |c/(2n) − p| ≤ 0.0005 (frequencies rounded to three or more decimals) must satisfy hetObs ≤ min(c, 2n − c) with c − hetObs even; at p = 0 or 1 hetObs must be 0. `estimator` is case-insensitive.
 
 ## Core Documentation Reference
 
@@ -67,8 +67,8 @@ Negative counts, heterozygote counts impossible for the sample size or frequency
     "pop1Name": "Pop1",
     "pop2Name": "Pop2",
     "variantData": [
-      { "hetObs1": 20, "n1": 50, "hetObs2": 25, "n2": 50, "alleleFreq1": 0.4, "alleleFreq2": 0.5 },
-      { "hetObs1": 30, "n1": 50, "hetObs2": 15, "n2": 50, "alleleFreq1": 0.5, "alleleFreq2": 0.3 }
+      { "hetObs1": 20, "n1": 50, "hetObs2": 24, "n2": 50, "alleleFreq1": 0.4, "alleleFreq2": 0.5 },
+      { "hetObs1": 30, "n1": 50, "hetObs2": 14, "n2": 50, "alleleFreq1": 0.5, "alleleFreq2": 0.3 }
     ]
   }
 }
@@ -76,7 +76,7 @@ Negative counts, heterozygote counts impossible for the sample size or frequency
 
 **Response:**
 ```json
-{ "fis": 0.05263, "fit": 0.07692, "fst": 0.02564, "population1": "Pop1", "population2": "Pop2" }
+{ "fis": 0.07368, "fit": 0.09744, "fst": 0.02564, "population1": "Pop1", "population2": "Pop2" }
 ```
 
 H_I = 0.45, H_S = 0.475, H_T = 0.4875 → Fis = 1/19, Fit = 1/13, Fst = 1/39.

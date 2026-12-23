@@ -1,10 +1,12 @@
+using System.Text.RegularExpressions;
 using Throws = NUnit.Framework.Throws;
 
 namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 
 /// <summary>
 /// Tests for CHROM-SYNT-001: Synteny Analysis
-/// Covers FindSyntenyBlocks and DetectRearrangements methods.
+/// Covers FindSyntenyBlocks, FindCollinearBlocks (also within one genome), AlignCollinearBlocks, FindTandemPairs and
+/// DetectRearrangements.
 /// </summary>
 /// <remarks>
 /// Sources:
@@ -515,7 +517,7 @@ public class ChromosomeAnalyzer_Synteny_Tests
         // Hand-calculated:
         // Overlap in species 1: max(1000,20000)=20000 to min(50000,70000)=50000
         // Different species 2 locations → Duplication
-        // Size = 50000 - 20000 = 30000
+        // Size = both ends included = 50000 - 20000 + 1 = 30001
 
         // Act
         var rearrangements = ChromosomeAnalyzer.DetectRearrangements(blocks).ToList();
@@ -529,8 +531,8 @@ public class ChromosomeAnalyzer_Synteny_Tests
             Assert.That(rearrangements[0].Position1, Is.EqualTo(20000), "Overlap start");
             Assert.That(rearrangements[0].Chromosome2, Is.EqualTo("chrA"));
             Assert.That(rearrangements[0].Position2, Is.EqualTo(200000), "Target block start");
-            Assert.That(rearrangements[0].Size, Is.EqualTo(30000),
-                "Duplication size = overlap extent = 50000 - 20000");
+            Assert.That(rearrangements[0].Size, Is.EqualTo(30001),
+                "Duplication size = shared bases = 50000 - 20000 + 1");
         });
     }
 
@@ -624,8 +626,8 @@ public class ChromosomeAnalyzer_Synteny_Tests
         .. Enumerable.Range(0, 9).Select(i => (20 + i, 50 - 2 * i)), (33, 3), (35, 5),
     ];
 
-    private static IEnumerable<(string, int, string)> AllGenes(string chromosome, string prefix) =>
-        Enumerable.Range(0, 61).Select(i => (chromosome, i * 1000, $"{prefix}{i}"));
+    private static IEnumerable<(string, int, string)> AllGenes(string chromosome, string prefix, int count = 61) =>
+        Enumerable.Range(0, count).Select(i => (chromosome, i * 1000, $"{prefix}{i}"));
 
     [Test]
     public void FindCollinearBlocks_DefaultOptions_MatchMcScanX()
@@ -658,6 +660,33 @@ public class ChromosomeAnalyzer_Synteny_Tests
 
         Assert.That(all.Single().EValue, Is.EqualTo(eValue).Within(1e-9).Percent);
         Assert.That(ChromosomeAnalyzer.FindCollinearBlocks(pairs), Has.Count.EqualTo(passes ? 1 : 0));
+    }
+
+    // E = 2 · P(N, m) · Π (l1·l2)/(L1·L2) (Wang et al. 2006): one anchor leaves 2 · P(1, 1) = 2.
+    [TestCase(1e-5, 0)]
+    [TestCase(2.0, 0)]
+    [TestCase(2.1, 3)]
+    [TestCase(double.PositiveInfinity, 3)]
+    public void FindCollinearBlocks_SingleAnchors_HaveEValueTwo(double maxEValue, int expected)
+    {
+        // Far apart on alternating chromosomes, so that no two pairs chain.
+        var pairs = new[] { Pair(0, 0), Pair(100, 200), Pair(200, 100) };
+        var options = new CollinearityChainer.Options(MatchSize: 1, MaxGaps: 0, MaxEValue: maxEValue);
+
+        var blocks = ChromosomeAnalyzer.FindCollinearBlocks(pairs, AllGenes("1", "g", 300), AllGenes("A", "h", 300), options);
+
+        Assert.That(blocks.Select(b => b.EValue), Is.EqualTo(Enumerable.Repeat(2.0, expected)).Within(1e-12));
+    }
+
+    [Test]
+    public void FindChains_AnchorsWithoutExtent_HaveAnEValue()
+    {
+        // Three genes that start at the same position of the first chromosome: only the second one gives ratios.
+        var anchors = Enumerable.Range(0, 3).Select(i => new CollinearityChainer.Anchor(i, i, 50, 60 + i, 100 * i, 100 * i + 9)).ToList();
+
+        var chain = CollinearityChainer.FindChains(anchors, new(MatchSize: 3, MaxEValue: 100))[0];
+
+        Assert.That(chain.EValue, Is.EqualTo(2 * 6 * 0.25).Within(1e-9)); // 2 · 3! · (100/200)²
     }
 
     [Test]
@@ -693,29 +722,280 @@ public class ChromosomeAnalyzer_Synteny_Tests
 
     #endregion
 
+    #region Collinear blocks within one genome - MCScanX
+
+    // Expected values: MCScanX -b 1 on this genome (synt_mcscanx_oracle.py reads the same files).
+    private static readonly List<(string Chromosome, int Start, string Gene)> OneGenome =
+    [
+        .. Enumerable.Range(0, 70).Select(i => ("at1", i * 1000, $"a{i:00}")),
+        .. Enumerable.Range(0, 40).Select(i => ("at2", i * 1000, $"b{i:00}")),
+    ];
+
+    private static readonly List<(string Gene1, string Gene2)> Homologues =
+    [
+        .. Enumerable.Range(0, 10).Where(i => i != 5).Select(i => ($"a{i:00}", $"a{i + 30:00}")),
+        .. Enumerable.Range(2, 10).Select(i => ($"b{i + 8:00}", $"a{i:00}")),
+        .. Enumerable.Range(44, 10).Select(i => ($"a{i:00}", $"a{109 - i:00}")),       // inverted copy beside the original
+        .. Enumerable.Range(15, 12).Select(i => ($"a{i + 1:00}", $"a{i:00}")),         // tandem array
+        ("a69", "a69"),
+    ];
+
+    private static IReadOnlyList<ChromosomeAnalyzer.CollinearBlock> WithinGenome()
+    {
+        var position = OneGenome.ToDictionary(g => g.Gene);
+        return ChromosomeAnalyzer.FindCollinearBlocksWithinGenome(Homologues.Select(h => (position[h.Gene1], position[h.Gene2]))
+            .Select(h => (h.Item1.Chromosome, h.Item1.Start, h.Item1.Start + 500, h.Item1.Gene,
+                h.Item2.Chromosome, h.Item2.Start, h.Item2.Start + 500, h.Item2.Gene)), OneGenome);
+    }
+
+    [Test]
+    public void FindCollinearBlocksWithinGenome_CopiesAndTandemArray_MatchMcScanX()
+    {
+        var blocks = WithinGenome();
+
+        Assert.That(blocks.Select(b => $"{b.Block.Species1Chromosome}&{b.Block.Species2Chromosome} {b.Block.Strand} {b.Score} "
+                + $"{b.GenePairs.Count} {b.GenePairs[0].Gene1}{b.GenePairs[0].Gene2} {b.GenePairs[^1].Gene1}{b.GenePairs[^1].Gene2}"),
+            Is.EqualTo(new[] { "at1&at1 + 449 9 a00a30 a09a39", "at1&at1 - 500 10 a44a65 a53a56", "at1&at2 + 500 10 a02b10 a11b19" }));
+        Assert.That(blocks[0].EValue, Is.EqualTo(1.6e-9).Within(0.05e-9));
+        Assert.That(blocks[1].EValue, Is.EqualTo(4.8e-11).Within(0.05e-11));
+    }
+
+    [Test]
+    public void FindCollinearBlocksWithinGenome_RepeatedAndSwappedPairs_CountOnce()
+    {
+        var pairs = Enumerable.Range(0, 10).Select(i => ("1", i * 1000, i * 1000 + 500, $"g{i}", "2", i * 1000, i * 1000 + 500, $"h{i}")).ToList();
+        var both = pairs.Concat(pairs.Select(p => (p.Item5, p.Item6, p.Item7, p.Item8, p.Item1, p.Item2, p.Item3, p.Item4)));
+
+        var block = ChromosomeAnalyzer.FindCollinearBlocksWithinGenome(both).Single();
+
+        Assert.That((block.Score, block.GenePairs.Count, block.Block.Species1Chromosome), Is.EqualTo((500, 10, "1")));
+    }
+
+    [Test]
+    public void AlignCollinearBlocks_WithinGenome_MatchesMcScanX()
+    {
+        var rows = ChromosomeAnalyzer.AlignCollinearBlocks(WithinGenome(), OneGenome).ToDictionary(
+            r => r.Gene, r => $"{r.Depth} {string.Join(",", r.Columns.Select(c => c is null ? "" : c.Value.Partner ?? "|"))}");
+
+        var expected = OneGenome.ToDictionary(g => g.Gene, _ => "0 ");
+        for (int i = 0; i < 10; i++)
+        {
+            expected[$"a{i:00}"] = i == 5 ? "2 |,b13" : i < 2 ? $"1 a{i + 30:00}" : $"2 a{i + 30:00},b{i + 8:00}";
+            expected[$"a{i + 30:00}"] = i == 5 ? "1 |" : $"1 a{i:00}";
+            expected[$"a{i + 44:00}"] = $"1 a{65 - i:00}";
+            expected[$"a{i + 56:00}"] = $"1 a{53 - i:00}";
+            expected[$"b{i + 10:00}"] = $"1 a{i + 2:00}";
+        }
+
+        expected["a10"] = "1 ,b18";
+        expected["a11"] = "1 ,b19";
+        Assert.That(rows, Is.EquivalentTo(expected));
+    }
+
+    [Test]
+    public void FindTandemPairs_NeighbouringHomologues_MatchMcScanX()
+    {
+        Assert.That(ChromosomeAnalyzer.FindTandemPairs(Homologues, OneGenome),
+            Is.EqualTo(Enumerable.Range(15, 12).Select(i => ($"a{i + 1:00}", $"a{i:00}"))));
+        Assert.That(ChromosomeAnalyzer.FindTandemPairs([("a69", "b00")], OneGenome), Is.Empty, "last and first gene of two chromosomes");
+    }
+
+    [Test]
+    public void WithinGenomeMethods_InvalidArguments_Throw()
+    {
+        var blocks = WithinGenome();
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => ChromosomeAnalyzer.FindCollinearBlocksWithinGenome(null!), Throws.ArgumentNullException);
+            Assert.That(() => ChromosomeAnalyzer.FindCollinearBlocksWithinGenome([("1", 5, 4, "a", "1", 7, 9, "b")]), Throws.ArgumentException);
+            Assert.That(() => ChromosomeAnalyzer.AlignCollinearBlocks(null!, OneGenome), Throws.ArgumentNullException);
+            Assert.That(() => ChromosomeAnalyzer.AlignCollinearBlocks(blocks, null!), Throws.ArgumentNullException);
+            Assert.That(() => ChromosomeAnalyzer.AlignCollinearBlocks(blocks, OneGenome.Skip(1)), Throws.ArgumentException);
+            Assert.That(() => ChromosomeAnalyzer.AlignCollinearBlocks(blocks, OneGenome.Append(OneGenome[0])), Throws.ArgumentException);
+            Assert.That(() => ChromosomeAnalyzer.FindTandemPairs(null!, OneGenome), Throws.ArgumentNullException);
+            Assert.That(() => ChromosomeAnalyzer.FindTandemPairs([("a00", "x")], OneGenome), Throws.ArgumentException);
+        });
+    }
+
+    #endregion
+
     #region DetectRearrangements - SyRI model
 
     // Expected events: tools/review/oracles/B19/synt_rearrangement_oracle.py (seeds 8, 10, 13)
     [TestCase("2 2027 8626 1 2371 8970 + 0.98;1 1517 5956 1 11364 15803 + 0.98;1 6748 9839 1 17265 20356 + 1;1 8939 16100 1 19656 26817 + 1;"
         + "2 17249 26290 1 29644 38685 + 0.95;1 17742 33086 1 37985 53329 - 0.98;2 12028 15262 2 1264 4498 + 1;2 17249 26290 2 6664 15705 + 0.95;"
         + "2 27960 40681 2 15005 27726 + 0.95;2 39781 48546 2 28627 37392 + 1",
-        "Duplication 1 8939 1 19656 900;Inversion 1 17742 . 33086 15344;Translocation 2 2027 1 2371 6599;Duplication 2 17249 1 29644 9041;"
-        + "Deletion 2 25590 . 28660 700;Duplication 2 39781 2 28627 900")]
+        "Duplication 1 8939 1 19656 901;Inversion 1 17742 . 33086 15344;Translocation 2 2027 1 2371 6599;Duplication 2 17249 1 29644 9041;"
+        + "Deletion 2 25589 . 28661 701;Duplication 2 39781 2 28627 901")]
     [TestCase("1 1756 20998 1 980 20222 + 0.98;1 21843 38241 1 22735 39133 + 0.95;1 45024 56064 1 39150 50190 - 1;1 37341 42891 1 53916 59466 - 0.95;"
         + "2 1479 15554 2 1287 15362 + 0.95;2 1479 15554 2 17208 31283 + 0.98",
         "Insertion 1 20998 1 20222 1668;Inversion 1 37341 . 56064 18723;Duplication 2 1479 2 1287 14075")]
     [TestCase("1 1190 7575 A 829 7214 + 1;1 6675 11797 A 8674 13796 + 0.98;1 10897 17336 A 13096 19535 + 0.98;1 16436 23745 A 21157 28466 + 0.95;"
         + "1 26796 41238 A 30477 44919 + 0.95;1 40338 41110 A 45885 46657 + 0.95;2 28647 44897 B 1762 18012 + 0.95;2 18478 27189 B 21919 30630 + 0.98;"
         + "2 347 15427 B 33575 48655 - 1",
-        "Duplication 1 6675 A 8674 900;Duplication 1 10897 A 13096 900;Duplication 1 16436 A 21157 900;Duplication 1 40338 A 45885 772;"
+        "Duplication 1 6675 A 8674 901;Duplication 1 10897 A 13096 901;Duplication 1 16436 A 21157 901;Duplication 1 40338 A 45885 772;"
         + "Translocation 2 347 B 33575 15080;Translocation 2 18478 B 21919 8711")]
     public void DetectRearrangements_RearrangedGenomes_MatchOracle(string blocks, string expected)
     {
-        var input = blocks.Split(';').Select(line => line.Split(' ')).Select(f => new ChromosomeAnalyzer.SyntenyBlock(
-            f[0], int.Parse(f[1]), int.Parse(f[2]), f[3], int.Parse(f[4]), int.Parse(f[5]), f[6][0], 5,
-            double.Parse(f[7], System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.That(ShowEvents(ChromosomeAnalyzer.DetectRearrangements(ParseBlocks(blocks))), Is.EqualTo(expected));
+    }
 
-        Assert.That(ShowEvents(ChromosomeAnalyzer.DetectRearrangements(input)), Is.EqualTo(expected));
+    // Moved and copied segments in several blocks that compete for the same places; SyRI's own rule for distances.
+    // Expected events: synt_rearrangement_oracle.py (copies 2, 4, 6)
+    [TestCase("1 0 4853 1 0 4853 + 1.0;1 6354 21185 1 6244 21075 + 1.0;1 23956 35199 1 26124 37367 + 1.0;"
+        + "2 58307 58870 2 4708 5271 + 0.95;2 58818 59683 2 5532 6397 + 0.95;2 60627 61563 2 7341 8277 + 0.95;"
+        + "2 58307 63387 2 60477 65557 + 1.0;2 64642 68515 2 66388 70261 + 0.95;1 47712 51196 2 48142 51626 - 1.0;"
+        + "1 51734 56739 2 41741 46746 - 0.95;1 47712 48012 1 13914 14214 + 0.95;1 49309 51427 1 14331 16449 + 1.0;"
+        + "1 51828 52151 1 16780 17103 + 1.0",
+        "DivergedRegion 1 4853 1 4853 1500;DivergedRegion 1 21185 1 21075 2770;Duplication 1 47712 1 13914 4439;"
+        + "Translocation 1 47712 2 41741 9027;DivergedRegion 1 51196 2 46746 537;Duplication 2 58307 2 4708 3256;"
+        + "DivergedRegion 2 63387 2 65557 1254")]
+    [TestCase("1 0 10734 1 0 10734 + 1.0;1 15704 31682 1 12425 28403 + 1.0;1 39528 45480 1 30943 36895 + 1.0;"
+        + "2 37929 44431 2 48810 55312 + 0.95;2 45367 48393 2 55721 58747 + 1.0;2 48866 56751 2 58829 66714 + 0.95;"
+        + "2 36265 39175 1 15284 18194 - 0.95;2 39606 40985 1 13917 15296 - 0.95;2 37929 40589 1 29088 31748 + 0.95",
+        "DivergedRegion 1 10734 1 10734 4969;Duplication 2 36265 1 13917 4720;Duplication 2 37929 1 29088 2660;"
+        + "DivergedRegion 2 44431 2 55312 935;DivergedRegion 2 48393 2 58747 472")]
+    [TestCase("1 0 5640 1 0 5640 + 1.0;1 13587 17793 1 9927 14133 + 1.0;1 17801 36210 1 16519 34928 + 1.0;"
+        + "2 12348 12740 1 38047 38439 - 1.0;2 14075 14871 1 36051 36847 - 0.95;2 15976 16914 1 34802 35740 - 1.0;"
+        + "1 55666 56941 2 15674 16949 + 1.0;1 58086 58834 2 18206 18954 + 1.0;1 59511 60167 2 19844 20500 + 1.0;"
+        + "1 35743 41063 2 27325 32645 - 0.95;1 41555 42755 2 25966 27166 - 1.0",
+        "DivergedRegion 1 5640 1 5640 7946;DivergedRegion 1 17793 1 14133 7;Translocation 1 35743 2 25966 7012;"
+        + "DivergedRegion 1 41063 2 27166 491;Translocation 1 55666 2 15674 4501;DivergedRegion 1 56941 2 16949 1144;"
+        + "DivergedRegion 1 58834 2 18954 676;Translocation 2 12348 1 38047 392;Translocation 2 14075 1 34802 2839;"
+        + "DivergedRegion 2 14871 1 35740 1104")]
+    public void DetectRearrangements_CompetingSegments_MatchOracle(string blocks, string expected)
+    {
+        var events = ChromosomeAnalyzer.DetectRearrangements(ParseBlocks(blocks), double.PositiveInfinity, reportDivergedRegions: true);
+
+        Assert.That(ShowEvents(events), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void DetectRearrangements_PublishedSyriResult_IsReproduced()
+    {
+        // Rows of SyRI: 0-2 region 1, 5-7 region 2, 8 name, 9 parent, 10 type, 11 copy status.
+        var rows = ReadResource("Syri.plotsr_col_ler_chr5.tsv").Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Where(line => line[0] != '#').Select(line => line.Split('\t')).ToList();
+        var parents = new Dictionary<string, string>
+        {
+            ["INV"] = "Inversion", ["TRANS"] = "Translocation", ["INVTR"] = "Inverted translocation",
+            ["DUP"] = "Duplication", ["INVDP"] = "Inverted duplication",
+        };
+        var expected = rows.Where(r => parents.ContainsKey(r[10])).Select(r => parents[r[10]]
+            + r[11] switch { "copygain" => " (copy gained in species 2)", "copyloss" => " (copy lost in species 2)", _ => "" }
+            + $" {r[0]}:{r[1]}-{r[2]} {r[5]}:{Math.Min(int.Parse(r[6]), int.Parse(r[7]))}-{Math.Max(int.Parse(r[6]), int.Parse(r[7]))}");
+
+        var blocks = rows.Where(r => r[10].EndsWith("AL")).Select(r => new ChromosomeAnalyzer.SyntenyBlock(
+            r[0], int.Parse(r[1]), int.Parse(r[2]), r[5], Math.Min(int.Parse(r[6]), int.Parse(r[7])),
+            Math.Max(int.Parse(r[6]), int.Parse(r[7])), r[10].StartsWith("INV") ? '-' : '+', 1, double.NaN));
+        var events = ChromosomeAnalyzer.DetectRearrangements(blocks, double.PositiveInfinity, reportDivergedRegions: true).ToList();
+        var moved = events
+            .Where(e => e.Type is "Inversion" or "Translocation" || (e.Type == "Duplication" && !e.Description!.StartsWith("Tandem")))
+            .Select(e => Regex.Replace(e.Description!, @"^(.*?):? (?:of )?(\S+:\d+-\d+) (?:at |\()(\S+:\d+-\d+)\)?$", "$1 $2 $3"));
+
+        // The excerpt lacks the segments shared with other chromosomes, so there are diverged regions that SyRI does not have.
+        var diverged = events.Where(e => e.Type == "DivergedRegion").Select(e => (e.Position1 + 1, e.Position1 + e.Size));
+        var copyNumber = events.Where(e => e.Type is "Duplication" or "Deletion")
+            .Select(e => (e.Position1, e.Type == "Deletion" ? e.Position2 : e.Position1 + e.Size - 1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(expected.Count(), Is.EqualTo(39));
+            Assert.That(moved, Is.EquivalentTo(expected));
+            Assert.That(rows.Where(r => r[10] == "HDR").Select(r => (int.Parse(r[1]), (int?)int.Parse(r[2]))), Is.SubsetOf(diverged));
+            Assert.That(rows.Where(r => r[10] is "CPG" or "CPL" or "TDM").Select(r => (int.Parse(r[1]), (int?)int.Parse(r[2]))),
+                Is.SubsetOf(copyNumber));
+        });
+    }
+
+    // Two blocks of 10 kb that moved together, 5 kb apart in both genomes; 21 kb apart is more gap than sequence.
+    [TestCase(5_000, 500_000, "Translocation 2 10000 1 300000 25000")]
+    [TestCase(5_000, 5_001, "Translocation 2 10000 1 300000 25000")]
+    [TestCase(5_000, 5_000, "Translocation 2 10000 1 300000 10000;Translocation 2 25000 1 315000 10000")]
+    [TestCase(21_000, 500_000, "Translocation 2 10000 1 300000 10000;Translocation 2 41000 1 331000 10000")]
+    public void DetectRearrangements_NeighbouringMovedBlocks_AreMergedWhenNear(int distance, int maxMergeDistance, string expected)
+    {
+        int next = 10_000 + distance;
+        var events = ChromosomeAnalyzer.DetectRearrangements(
+        [
+            new("1", 0, 200_000, "1", 0, 200_000, '+', 1, double.NaN),
+            new("2", 10_000, 20_000, "1", 300_000, 310_000, '+', 1, double.NaN),
+            new("2", 10_000 + next, 20_000 + next, "1", 300_000 + next, 310_000 + next, '+', 1, double.NaN),
+        ], maxMergeDistance: maxMergeDistance);
+
+        Assert.That(ShowEvents(events), Is.EqualTo(expected));
+    }
+
+    [TestCase('+')]
+    [TestCase('-')]
+    public void DetectRearrangements_ManyMovedBlocks_AreOneTranslocation(char strand)
+    {
+        // 100 blocks of 1 kb, 100 bp apart.
+        var moved = Enumerable.Range(0, 100).Select(i => new ChromosomeAnalyzer.SyntenyBlock("2", i * 1100, i * 1100 + 1000, "1",
+            300_000 + (strand == '+' ? i : 99 - i) * 1100, 301_000 + (strand == '+' ? i : 99 - i) * 1100, strand, 1, double.NaN));
+
+        var events = ChromosomeAnalyzer.DetectRearrangements([new("1", 0, 200_000, "1", 0, 200_000, '+', 1, double.NaN), .. moved]);
+
+        Assert.That(ShowEvents(events), Is.EqualTo("Translocation 2 0 1 300000 109900"));
+    }
+
+    [Test]
+    public void DetectRearrangements_OverlappingCandidates_SetWithMostSequenceWins()
+    {
+        // Copies of chromosome 1. The outer two are more than 80 % inside the middle one (10000 bp), so it excludes them; together
+        // they cover 8600-21400 = 12800 bp, more than 1000 bp more.
+        var events = ChromosomeAnalyzer.DetectRearrangements(OverlappingCopies(0));
+
+        Assert.That(ShowEvents(events), Is.EqualTo("Duplication 2 8600 1 10000 7100;Duplication 2 14300 1 50000 7100"));
+    }
+
+    [Test]
+    public void DetectRearrangements_ManyOverlappingCandidates_ValidAndIndependentOfInputOrder()
+    {
+        // 20 linked groups of three: sampled instead of searched exhaustively.
+        var blocks = Enumerable.Range(0, 20).SelectMany(OverlappingCopies).Distinct().ToList();
+
+        var events = ChromosomeAnalyzer.DetectRearrangements(blocks).ToList();
+
+        Assert.That(ChromosomeAnalyzer.DetectRearrangements(Enumerable.Reverse(blocks)), Is.EqualTo(events));
+        Assert.That(events, Has.Count.GreaterThanOrEqualTo(20).And.All.Property("Type").EqualTo("Duplication"));
+        foreach (var e in events)
+        {
+            Assert.That(events.Where(o => o != e).Max(o =>
+                    Math.Min(o.Position1 + o.Size!.Value, e.Position1 + e.Size!.Value) - Math.Max(o.Position1, e.Position1)),
+                Is.LessThanOrEqualTo(0.8 * e.Size!.Value), $"{e.Position1} has a region of its own");
+        }
+    }
+
+    // 300 and 100 bases between the blocks in genome 1 and 2, or the other way round; 0 in the last cases.
+    [TestCase(300, 100, 2.0, false, "Deletion 1 1000 . 1301 200")]
+    [TestCase(300, 100, 3.0, false, "")]
+    [TestCase(300, 100, 3.0, true, "DivergedRegion 1 1000 1 1000 300")]
+    [TestCase(300, 100, 2.99, true, "Deletion 1 1000 . 1301 200")]
+    [TestCase(100, 300, 2.0, true, "Insertion 1 1000 1 1000 200")]
+    [TestCase(100, 300, double.PositiveInfinity, true, "DivergedRegion 1 1000 1 1000 100")]
+    [TestCase(300, 0, double.PositiveInfinity, true, "Deletion 1 1000 . 1301 300")]
+    [TestCase(0, 300, double.PositiveInfinity, true, "Insertion 1 1000 1 1000 300")]
+    [TestCase(0, 0, 1.0, true, "")]
+    public void DetectRearrangements_DistancesBetweenBlocks_FollowRatio(int bases1, int bases2, double ratio, bool diverged, string expected)
+    {
+        var events = ChromosomeAnalyzer.DetectRearrangements(
+        [
+            new("1", 0, 1000, "1", 0, 1000, '+', 1, double.NaN),
+            new("1", 1001 + bases1, 3000 + bases1, "1", 1001 + bases2, 3000 + bases2, '+', 1, double.NaN),
+        ], ratio, diverged);
+
+        Assert.That(ShowEvents(events), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void DetectRearrangements_InvalidOptions_ThrowEagerly()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (double ratio in new[] { 0.99, -1, double.NaN })
+                Assert.That(() => ChromosomeAnalyzer.DetectRearrangements([], ratio), Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => ChromosomeAnalyzer.DetectRearrangements([], maxMergeDistance: -1), Throws.TypeOf<ArgumentOutOfRangeException>());
+        });
     }
 
     // Genome 1: 40 genes in order; genome 2 by construction. The events are known, whatever the algorithm.
@@ -775,6 +1055,32 @@ public class ChromosomeAnalyzer_Synteny_Tests
 
     private static (string, int, int, string, string, int, int, string) Pair(int x, int y) =>
         ("1", x * 1000, x * 1000 + 500, $"g{x}", "A", y * 1000, y * 1000 + 500, $"h{y}");
+
+    // "chr1 start1 end1 chr2 start2 end2 strand identity;..."
+    private static IEnumerable<ChromosomeAnalyzer.SyntenyBlock> ParseBlocks(string blocks) =>
+        blocks.Split(';').Select(line => line.Split(' ')).Select(f => new ChromosomeAnalyzer.SyntenyBlock(
+            f[0], int.Parse(f[1]), int.Parse(f[2]), f[3], int.Parse(f[4]), int.Parse(f[5]), f[6][0], 5,
+            double.Parse(f[7], System.Globalization.CultureInfo.InvariantCulture)));
+
+    private static List<ChromosomeAnalyzer.SyntenyBlock> OverlappingCopies(int group)
+    {
+        int shift = group * 12000;
+        return
+        [
+            new("1", 0, 1_000_000, "1", 0, 1_000_000, '+', 1, double.NaN),
+            new("2", 8_600 + shift, 15_700 + shift, "1", 10_000, 17_100, '+', 1, double.NaN),
+            new("2", 10_000 + shift, 20_000 + shift, "1", 90_000, 100_000, '+', 1, double.NaN),
+            new("2", 14_300 + shift, 21_400 + shift, "1", 50_000, 57_100, '+', 1, double.NaN),
+        ];
+    }
+
+    private static string ReadResource(string name)
+    {
+        using var stream = typeof(ChromosomeAnalyzer_Synteny_Tests).Assembly
+            .GetManifestResourceStream("Seqeron.Genomics.Tests.TestData." + name)!;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
 
     private static string Show(ChromosomeAnalyzer.SyntenyBlock b) =>
         $"{b.Strand}{b.GeneCount}[{b.Species1Start}-{b.Species1End}>{b.Species2Start}-{b.Species2End}]";

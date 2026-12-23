@@ -11,6 +11,8 @@
 
   <ItemGroup>
     <PackageReference Include="NUnit" />
+    <!-- MCP client for the end-to-end stdio server contract. -->
+    <PackageReference Include="ModelContextProtocol" />
   </ItemGroup>
 
 </Project>

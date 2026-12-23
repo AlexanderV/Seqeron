@@ -52,4 +52,32 @@ public class CalculateTpmTests
         });
         Assert.That(result.Expressions.All(e => e.Tpm == 0 && e.Fpkm == 0), Is.True);
     }
+
+    // Pimentel (2014) worked example, mean fragment length 203.7 (values from R).
+    [Test]
+    public void CalculateTpm_MeanFragmentLength_UsesEffectiveLengths()
+    {
+        var genes = new List<GeneCountInputDto>
+        {
+            new("a", 4250, 900), new("b", 3300, 1020), new("c", 200, 2000), new("d", 1750, 770), new("e", 50, 3000), new("f", 0, 1777),
+        };
+        var perGene = genes.Select(g => g with { EffectiveLength = g.Length - 202.7 }).ToList();
+
+        var byMean = AnnotationTools.CalculateTpm(genes, meanFragmentLength: 203.7).Expressions;
+        var byGene = AnnotationTools.CalculateTpm(perGene).Expressions;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(byMean[0].Tpm, Is.EqualTo(456667.21576117759).Within(1e-6));
+            Assert.That(byMean[0].Fpkm, Is.EqualTo(638213.36298647826).Within(1e-6));
+            Assert.That(byGene[0].Tpm, Is.EqualTo(456667.21576117759).Within(1e-6));
+        });
+    }
+
+    [Test]
+    public void CalculateTpm_TotalMappedReads_IsUsedForFpkm()
+    {
+        var result = AnnotationTools.CalculateTpm(new List<GeneCountInputDto> { new("G1", 1000, 2000) }, totalMappedReads: 1_000_000);
+        Assert.That(result.Expressions[0].Fpkm, Is.EqualTo(500).Within(1e-9));
+    }
 }

@@ -48,13 +48,50 @@ public class PairwiseDistanceTests
             Assert.That(PhylogeneticsTools.PairwiseDistance("ACGT", "CCGT", "Kimura2Parameter").Distance,
                 Is.EqualTo(0.31713).Within(1e-4));
 
-            // JC saturation: all-different (p=1.0) → +Infinity (PHYLO-DIST-001 M13).
-            Assert.That(double.IsPositiveInfinity(
-                PhylogeneticsTools.PairwiseDistance("AAAA", "CCCC", "JukesCantor").Distance), Is.True);
+            // JC saturation: all-different (p=1.0) → library +Infinity (PHYLO-DIST-001 M13), JSON null.
+            var saturated = PhylogeneticsTools.PairwiseDistance("AAAA", "CCCC", "JukesCantor");
+            Assert.That(saturated.Distance, Is.Null);
+            Assert.That(saturated.Status, Is.EqualTo("saturated"));
 
             // Identical sequences → 0 for all methods (PHYLO-DIST-001 M01).
             Assert.That(PhylogeneticsTools.PairwiseDistance("ACGTACGT", "ACGTACGT", "JukesCantor").Distance,
                 Is.EqualTo(0.0));
+        });
+    }
+
+    // ape 5.7.1: dist.dna(x, "K80", variance = TRUE, gamma = 0.5) for the first two sequences of the
+    // PHYLO-DIST-001 reference set.
+    [Test]
+    public void PairwiseDistance_GammaAndVariance_MatchApe()
+    {
+        var result = PhylogeneticsTools.PairwiseDistance(
+            "ACGTACGTACGTAAGGCCTTACGTACGTAC", "ACGTACATACGTAAGGCTTTACGAACGTAT",
+            "K80", gammaShape: 0.5, variance: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Distance, Is.EqualTo(0.19382571081362598).Within(1e-12));
+            Assert.That(result.Variance, Is.EqualTo(0.017117336769767923).Within(1e-12));
+            Assert.That(result.ComparableSites, Is.EqualTo(30));
+        });
+        Assert.Throws<ArgumentException>(() => PhylogeneticsTools.PairwiseDistance("AC", "AG", "PDistance", gammaShape: 1));
+    }
+
+    [Test]
+    public void DistanceMatrix_CompleteDeletionAndVariance_MatchApe()
+    {
+        var result = PhylogeneticsTools.DistanceMatrix(
+            new[]
+            {
+                "ACGTACGTACGTAAGGCCTTACGTACGTAC", "ACGTACATACGTAAGGCTTTACGAACGTAT",
+                "GCGTACGTNCGCAAAGCCTTAC-TACGGAC", "ACATTCGTACGTTAGGCCTCACGTRCGTGC"
+            },
+            "JC69", completeDeletion: true, variance: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Matrix[0][1], Is.EqualTo(0.16504641358260122).Within(1e-12));
+            Assert.That(result.Variances![0][1], Is.EqualTo(0.0072583826429980262).Within(1e-12));
         });
     }
 }

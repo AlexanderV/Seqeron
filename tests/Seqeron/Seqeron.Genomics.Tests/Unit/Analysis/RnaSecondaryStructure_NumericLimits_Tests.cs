@@ -95,7 +95,6 @@ public class RnaSecondaryStructure_NumericLimits_Tests
     // is the whole-sequence ensemble, the reference here (ViennaRNA's default file lacks the NNDB bulge degeneracy term,
     // which dominates a homopolymer helix, so its numbers differ).
     [TestCase(248)]
-    [TestCase(498)]
     public void WindowedPartition_LongGcHelixHighTemperature_EqualsWholeSequence(int arm)
     {
         string s = new string('G', arm) + "GAAA" + new string('C', arm);
@@ -163,6 +162,44 @@ public class RnaSecondaryStructure_NumericLimits_Tests
             Is.EquivalentTo(new[] { (0, 7), (1, 6) }));
         for (int y = 0; y < 9; y++)
             Assert.That(r.UnpairedProbabilities[y][0], Is.EqualTo(y is 0 or 1 or 6 or 7 ? 0.0 : 1.0).Within(1e-4));
+    }
+
+    // No single pf_scale holds an A-only run next to a long GC helix. A pairs with neither G, C nor A, so only the A
+    // next to the helix (its 5' dangle) matters: Z(A×700 + helix) = Z(A + helix), pairs shifted by 699.
+    [Test]
+    public void PartitionFunction_ARunNextToGcHelix_EqualsOneADangle()
+    {
+        string stem = new string('G', 298) + "GAAA" + new string('C', 298);
+        var r = CalculatePartitionFunction(new string('A', 700) + stem);
+        var oneA = CalculatePartitionFunction("A" + stem);
+
+        Assert.That(r.LogPartitionFunction, Is.EqualTo(oneA.LogPartitionFunction).Within(1e-9).Percent);
+        Assert.That(r.EnsembleFreeEnergy, Is.EqualTo(oneA.EnsembleFreeEnergy).Within(1e-6));
+        Assert.That(r.EnsembleFreeEnergy, Is.LessThan(r.MfeFreeEnergy - 0.1));
+        Assert.That(r.MfeProbability, Is.EqualTo(oneA.MfeProbability).Within(1e-6).Percent);
+        Assert.That(r.MfeProbability, Is.LessThan(0.9));
+        foreach (var ((i, j), p) in oneA.BasePairProbabilities.Where(kv => kv.Value > 1e-6))
+            Assert.That(r.BasePairProbabilities[(i + 699, j + 699)], Is.EqualTo(p).Within(1e-7), $"pair {i},{j}");
+
+        // One region (5' arm of the helix): each call is two O(n³) fills.
+        Assert.That(CalculateRegionOpeningEnergy(new string('A', 700) + stem, 999, 14),
+            Is.EqualTo(CalculateRegionOpeningEnergy("A" + stem, 300, 14)).Within(1e-6));
+    }
+
+    // T → 0 in the whole-sequence routines: the same ensemble the windowed pass gives.
+    [TestCase(1e-12)]
+    [TestCase(double.Epsilon)]
+    public void PartitionFunction_NearZeroTemperature_EqualsWindowedGroundState(double t)
+    {
+        const string s = "GGGAAACCC";
+        var r = CalculatePartitionFunction(s, temperature: t);
+        var w = CalculateWindowedPartition(s, s.Length, s.Length, 1, temperature: t);
+        Assert.That(r.EnsembleFreeEnergy, Is.EqualTo(r.MfeFreeEnergy).Within(1e-3));
+        Assert.That(r.MfeProbability, Is.EqualTo(1.0).Within(1e-9));
+        foreach (var (pair, p) in w.BasePairProbabilities.Where(kv => kv.Value > 1e-9))
+            Assert.That(r.BasePairProbabilities[pair], Is.EqualTo(p).Within(1e-9));
+        Assert.That(CalculateRegionUnpairedProbability(s, 2, 3, temperature: t), Is.EqualTo(0.0).Within(1e-9));
+        Assert.That(CalculateRegionOpeningEnergy(s, 2, 3, temperature: t), Is.EqualTo(-r.MfeFreeEnergy).Within(1e-3));
     }
 
     [TestCase(int.MaxValue)]

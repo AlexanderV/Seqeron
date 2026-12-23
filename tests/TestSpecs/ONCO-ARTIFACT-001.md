@@ -5,7 +5,7 @@
 **Algorithm:** Sequencing Artifact Detection (OxoG / FFPE deamination substitution classification + Fisher strand-bias)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-14
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -24,10 +24,11 @@
 ### 1.2 Key Evidence Points
 
 1. OxoG artifact = G>T excess in read 1 / C>A excess in read 2 (reverse complement) — Chen 2017.
-2. GIV_G_T = (count G>T in R1) / (count G>T in R2); GIV = 1 undamaged, GIV > 1.5 damaged — Chen 2017 / Nature Methods.
+2. GIV(X) = freq(X)/freq(revcomp X), freq(X) = (R1[X]+R2[X'])/(reference-base totals), read-oriented counts (estimate_damage.pl); 1 undamaged, > 1.5 damaged.
 3. FFPE deamination artifact = C>T / G>A (collectively C:G>T:A), uracil pairs with adenine — Do & Dobrovic 2015.
 4. FFPE (C>T/G>A) and oxidation (G>T/C>A) are disjoint substitution classes — Do & Dobrovic 2015.
-5. FisherStrand FS = -10·log10(two-sided Fisher exact p) on the 2×2 table [ref_fwd, ref_rev, alt_fwd, alt_rev]; floor MIN_PVALUE = 1E-320 — GATK.
+5. FisherStrand FS = -10·log10(two-sided Fisher exact p) on [ref_fwd, ref_rev, alt_fwd, alt_rev]; tables > 400 reads scaled to ~200; floor 1E-320; StrandOddsRatio with +1 pseudocounts — GATK.
+6. Read-orientation artifact model (EM priors per 3-base context, beta-binomial states) — GATK 4.6.1.0.
 
 ### 1.3 Documented Corner Cases
 
@@ -51,6 +52,9 @@
 | `ClassifyArtifact(observation)` | OncologyAnalyzer | Canonical | Substitution-class + strand classification of one variant |
 | `CalculateGivScore(r1Count, r2Count)` | OncologyAnalyzer | Canonical | GIV ratio R1/R2 |
 | `CalculateStrandBias(refFwd, refRev, altFwd, altRev)` | OncologyAnalyzer | Canonical | Phred-scaled Fisher strand FS |
+| `CalculateStrandOddsRatio(...)` | OncologyAnalyzer | Canonical | GATK SOR |
+| `EstimateDamage(read1Mpileup, read2Mpileup, options)` | OncologyAnalyzer | Canonical | Damage-estimator GIV |
+| `LearnReadOrientationModel(sites)` / `CalculateReadOrientationArtifactProbability(prior, site)` | OncologyAnalyzer | Canonical | GATK orientation model |
 
 ---
 
@@ -94,6 +98,17 @@
 | S4 | empty input | FilterArtifacts(empty) | empty result | API contract |
 | S5 | FS negative count | CalculateStrandBias(-1,...) | ArgumentOutOfRangeException | validation |
 
+### 4.2a Reference-tool cases (2026-12-23)
+
+| ID | Test Case | Expected Outcome | Reference |
+|----|-----------|------------------|-----------|
+| R1 | FS and SOR on 8 tables, incl. > 400 reads | values printed by the GATK 4.6.1.0 jar | FisherStrand / StrandOddsRatio |
+| R2 | two-sided Fisher p | scipy.stats.fisher_exact values | StatisticsHelper |
+| R3 | damage rows, default and custom filters | output of estimate_damage.pl on the same mpileups | Damage-estimator |
+| R4 | learned priors for 4 contexts | table written by `gatk LearnReadOrientationModel` | GATK 4.6.1.0 |
+| R5 | artifact posterior, 10 candidates | GATK computeResponsibilities (givenNotHomRef) | GATK 4.6.1.0 |
+| R6 | invalid input of the new methods | exceptions / 0 | contract |
+
 ### 4.3 COULD Tests (Nice to have)
 
 | ID | Test Case | Description | Expected Outcome | Notes |
@@ -119,7 +134,7 @@
 
 ### 5.3 Consolidation Plan
 
-- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/OncologyAnalyzer_FilterArtifacts_Tests.cs` — all cases for this unit.
+- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_FilterArtifacts_Tests.cs` — all cases for this unit.
 - **Remove:** nothing (no prior tests).
 
 ### 5.4 Final State After Consolidation
@@ -174,6 +189,8 @@ In-scope cases: 18. ✅ = 18.
 |---|-----------|---------|
 | 1 | No BAM parser — strand/read-mate counts passed on the observation record (API-shape only) | method signatures |
 | 2 | GIV neutral = 1, damaged > 1.5 (verbatim from Chen 2017 / Nature Methods) | DetectOxoGArtifacts, M6/M7 |
+
+`ClassifyArtifact` / `FilterArtifacts` are a substitution-class screen: flagging every C>T/G>A and thresholding one variant's read-1/read-2 ratio are not rules of any reference tool; the reference per-variant method is the read-orientation model.
 
 ---
 

@@ -58,11 +58,9 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   • BE = Boundary Exploitation — the DP corners that could crash / NaN:
 ///       – zero-length query "" → a DEFINED score (the all-delete glocal path; not a
 ///         crash, not NaN), and the bundled facades' empty-string guard (§3.3, §6.1);
-///       – all-X query (X ∉ the 20 canonical codes): every residue scores via the
-///         null/background as neutral (odds 1, log-odds 0) — the score is FINITE, NOT a
-///         NaN/−∞ from a log(0) (doc §3.3 "characters outside the 20 canonical amino
-///         acids contribute neutral (zero) log-odds"; EmissionLogOdds returns 0 for an
-///         unknown residue);
+///       – all-X query (X ∉ the 20 canonical codes): every residue scores the expected
+///         log-odds over the 20 residues (Easel esl_abc_FExpectScVec), a symbol outside
+///         the alphabet scores neutral (0) — FINITE, NOT a NaN/−∞ from a log(0);
 ///       – profile LONGER than the query (more match states M than residues n, incl. a
 ///         multi-node profile vs a 1-residue query): the Viterbi/Forward DP must still
 ///         TERMINATE with a defined (low / −∞-allowed but never NaN/+∞) score.
@@ -73,7 +71,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// ───────────────────────────────────────────────────────────────────────────
 /// A HMMER3/f profile stores every probability as a NEGATIVE natural-log (−ln p) to five
 /// decimals, with '*' meaning probability 0 (→ −∞ log-prob); ALPH amino fixes the K = 20
-/// alphabet ACDEFGHIKLMNPQRSTVWY; the COMPO line is the null background; each node carries
+/// alphabet ACDEFGHIKLMNPQRSTVWY; the COMPO line is the bias-filter composition; each node carries
 /// match + insert emissions and the 7 transitions Mk→Mk+1,Mk→Ik,Mk→Dk+1,Ik→Mk+1,Ik→Ik,
 /// Dk→Mk+1,Dk→Dk+1. The glocal Viterbi/Forward recurrences (Durbin §5.4) score the query
 /// in nats; bits = nats / ln 2 (doc §2.2, §4).
@@ -127,7 +125,7 @@ public class ProteinProfileHmmFuzzTests
     /// states. Each node's match emission strongly favours the corresponding consensus residue
     /// (probability 0.81 on it, the rest split among the other 19); inserts are ≈ background; the
     /// transitions overwhelmingly favour the M→M consensus path so the consensus query scores well
-    /// above background (INV-HMM-02). The COMPO/background is uniform (1/20 each). The profile is
+    /// above background (INV-HMM-02). The COMPO line is uniform (1/20 each). The profile is
     /// uncalibrated (no STATS) unless <paramref name="withStats"/>.
     /// </summary>
     private static string BuildProfile(string consensus, bool withStats = false)
@@ -149,7 +147,7 @@ public class ProteinProfileHmmFuzzTests
         sb.AppendLine("HMM          A        C        D        E        F        G        H        I        K        L        M        N        P        Q        R        S        T        V        W        Y");
         sb.AppendLine("            m->m     m->i     m->d     i->m     i->i     d->m     d->d");
 
-        // Uniform background COMPO (each residue probability 1/20).
+        // Uniform COMPO line (each residue probability 1/20).
         sb.AppendLine("  COMPO   " + EmitRow(_ => 1.0 / 20.0));
         // BEGIN node: insert-0 emissions (uniform) then begin transitions (B->M1 dominant).
         sb.AppendLine("          " + EmitRow(_ => 1.0 / 20.0));
@@ -375,15 +373,13 @@ public class ProteinProfileHmmFuzzTests
 
     #endregion
 
-    #region BE/MC — All-X query (unknown residues) → neutral background, finite score, never NaN
+    #region BE/MC — All-X query (degenerate / unknown residues) → finite score, never NaN
 
     /// <summary>
     /// Target "all-X residues": a query made entirely of 'X' (the unknown-amino placeholder, ∉ the
-    /// 20 canonical codes) must score every position via the null/background as NEUTRAL (log-odds 0,
-    /// doc §3.3) — the score must be FINITE, NOT a NaN or −∞ produced by a log(0). This is the
-    /// headline "no log(0) → NaN/Inf on all-unknown input" fuzz invariant. Viterbi ≤ Forward must
-    /// still hold, and the all-X score must equal the score of any OTHER all-unknown query of the
-    /// same length (every unknown residue is identically neutral). Also exercises the bundled-profile
+    /// 20 canonical codes) scores the expected log-odds of the node at every position, so the score
+    /// must be FINITE, NOT a NaN or −∞ produced by a log(0). Viterbi ≤ Forward must still hold for every
+    /// degenerate code, and all symbols outside the alphabet are identically neutral. Also exercises the bundled-profile
     /// facade, which must not crash or report a domain on pure noise.
     /// </summary>
     [Test]
@@ -399,9 +395,9 @@ public class ProteinProfileHmmFuzzTests
             double fwd = hmm.ForwardScore(allX);
             token.ThrowIfCancellationRequested();
 
-            // The headline: unknown residues are neutral → a FINITE score, never NaN/−∞ from log(0).
-            double.IsFinite(vit).Should().BeTrue($"all-X (len {n}) Viterbi must be FINITE (neutral background), not NaN/Inf");
-            double.IsFinite(fwd).Should().BeTrue($"all-X (len {n}) Forward must be FINITE (neutral background), not NaN/Inf");
+            // The headline: a FINITE score, never NaN/−∞ from log(0).
+            double.IsFinite(vit).Should().BeTrue($"all-X (len {n}) Viterbi must be FINITE, not NaN/Inf");
+            double.IsFinite(fwd).Should().BeTrue($"all-X (len {n}) Forward must be FINITE, not NaN/Inf");
             fwd.Should().BeGreaterThanOrEqualTo(vit - 1e-9, "INV-HMM-01: Forward ≥ Viterbi on all-X");
 
             // 'O' and 'U' are NOT neutral: Easel create_amino maps O->K and U->C, and real hmmsearch 3.4

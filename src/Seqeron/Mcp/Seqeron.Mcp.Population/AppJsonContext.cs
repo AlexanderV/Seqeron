@@ -20,6 +20,9 @@ namespace Seqeron.Mcp.Population;
 [JsonSerializable(typeof(DiversityStatisticsResult))]
 // --- Hardy-Weinberg
 [JsonSerializable(typeof(HardyWeinbergTestResult))]
+[JsonSerializable(typeof(HardyWeinbergXTestResult))]
+[JsonSerializable(typeof(HardyWeinbergMultiallelicTestResult))]
+[JsonSerializable(typeof(int[][]))]
 // --- F-statistics
 [JsonSerializable(typeof(AlleleItem))]
 [JsonSerializable(typeof(AlleleItem[]))]

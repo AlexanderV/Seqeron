@@ -5,28 +5,106 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.FindROH",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L1485",
-  "description": "Identify runs of homozygosity (ROH) from per-SNP genotype calls (0/1/2) using minimum SNP count, minimum length, and maximum heterozygote tolerance (consecutive-runs method; PLINK 1.9 thresholds).",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Identify runs of homozygosity (ROH) on one chromosome from per-SNP genotype calls: PLINK --homozyg scanning window (default) or the consecutive-runs method (detectRUNS).",
   "inputSchema": {
     "type": "object",
     "properties": {
       "genotypes": {
         "type": "array",
-        "description": "Per-SNP {position, genotype} entries (0=hom-ref, 1=het, 2=hom-alt); positions need not be pre-sorted.",
+        "description": "Per-SNP {position, genotype} entries of one chromosome (0=hom-ref, 1=het, 2=hom-alt, negative=missing); positions need not be pre-sorted.",
         "items": {
           "type": "object",
           "properties": {
-            "position": { "type": "integer" },
-            "genotype": { "type": "integer" }
+            "position": {
+              "type": "integer"
+            },
+            "genotype": {
+              "type": "integer"
+            }
           },
-          "required": ["position", "genotype"]
+          "required": [
+            "position",
+            "genotype"
+          ]
         }
       },
-      "minSnps": { "type": "integer", "description": "Minimum SNPs in a run (default 50).", "minimum": 1, "default": 50 },
-      "minLength": { "type": "integer", "description": "Minimum run length in bp (default 1,000,000).", "minimum": 0, "default": 1000000 },
-      "maxHeterozygotes": { "type": "integer", "description": "Maximum tolerated heterozygous calls per run (default 1).", "minimum": 0, "default": 1 }
+      "minSnps": {
+        "type": "integer",
+        "description": "Minimum SNPs in a run.",
+        "minimum": 1,
+        "default": 100
+      },
+      "minLength": {
+        "type": "integer",
+        "description": "Minimum run length in bp.",
+        "minimum": 0,
+        "default": 1000000
+      },
+      "maxHeterozygotes": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "description": "Maximum heterozygotes in a run (omitted: unlimited for plink, 0 for consecutive).",
+        "minimum": 0
+      },
+      "maxGap": {
+        "type": "integer",
+        "description": "Maximum bp between neighbouring SNPs.",
+        "minimum": 0,
+        "default": 1000000
+      },
+      "method": {
+        "type": "string",
+        "description": "Detection method.",
+        "enum": [
+          "plink",
+          "consecutive"
+        ],
+        "default": "plink"
+      },
+      "windowSnps": {
+        "type": "integer",
+        "description": "plink: window size in SNPs.",
+        "minimum": 1,
+        "default": 50
+      },
+      "windowMaxHeterozygotes": {
+        "type": "integer",
+        "description": "plink: heterozygotes per window hit.",
+        "minimum": 0,
+        "default": 1
+      },
+      "windowMaxMissing": {
+        "type": "integer",
+        "description": "plink: missing calls per window hit.",
+        "minimum": 0,
+        "default": 5
+      },
+      "windowThreshold": {
+        "type": "number",
+        "description": "plink: minimum window hit rate.",
+        "exclusiveMinimum": 0,
+        "maximum": 1,
+        "default": 0.05
+      },
+      "maxBpPerSnp": {
+        "type": "integer",
+        "description": "plink: maximum bp per SNP of a run.",
+        "minimum": 1,
+        "default": 50000
+      },
+      "maxMissing": {
+        "type": "integer",
+        "description": "consecutive: missing calls per run.",
+        "minimum": 0,
+        "default": 0
+      }
     },
-    "required": ["genotypes"]
+    "required": [
+      "genotypes"
+    ]
   },
   "outputSchema": {
     "type": "object",
@@ -36,36 +114,107 @@
         "items": {
           "type": "object",
           "properties": {
-            "start": { "type": "integer", "description": "Position of the first SNP in the run." },
-            "end": { "type": "integer", "description": "Position of the last SNP in the run." },
-            "snpCount": { "type": "integer", "description": "Number of SNPs in the run." }
+            "start": {
+              "type": "integer",
+              "description": "Position of the first SNP in the run."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Position of the last SNP in the run."
+            },
+            "snpCount": {
+              "type": "integer",
+              "description": "Number of SNPs in the run."
+            }
           },
-          "required": ["start", "end", "snpCount"]
+          "required": [
+            "start",
+            "end",
+            "snpCount"
+          ]
         }
       }
     },
-    "required": ["items"]
+    "required": [
+      "items"
+    ]
   },
   "errors": [
-    { "code": 1001, "message": "Minimum SNP count must be at least 1 / thresholds cannot be negative." }
+    {
+      "code": 1001,
+      "message": "Threshold out of range, genotype code above 2, or unknown method."
+    }
   ],
   "examples": [
     {
-      "name": "One uninterrupted run of 100 homozygous SNPs at 20 kb spacing",
+      "name": "Five homozygous SNPs at 20 kb spacing (consecutive runs)",
       "input": {
-        "genotypes": "[100 entries {position: i*20000, genotype: 0}]",
-        "minSnps": 50,
-        "minLength": 1000000
+        "genotypes": [
+          {
+            "position": 0,
+            "genotype": 0
+          },
+          {
+            "position": 20000,
+            "genotype": 0
+          },
+          {
+            "position": 40000,
+            "genotype": 0
+          },
+          {
+            "position": 60000,
+            "genotype": 0
+          },
+          {
+            "position": 80000,
+            "genotype": 0
+          }
+        ],
+        "method": "consecutive",
+        "minSnps": 5,
+        "minLength": 80000
       },
-      "output": { "items": [{ "start": 0, "end": 1980000, "snpCount": 100 }] }
+      "output": {
+        "items": [
+          {
+            "start": 0,
+            "end": 80000,
+            "snpCount": 5
+          }
+        ]
+      }
     },
     {
       "name": "Run shorter than minSnps → no runs",
       "input": {
-        "genotypes": "[20 entries {position: i*20000, genotype: 0}]",
+        "genotypes": [
+          {
+            "position": 0,
+            "genotype": 0
+          },
+          {
+            "position": 20000,
+            "genotype": 0
+          },
+          {
+            "position": 40000,
+            "genotype": 0
+          },
+          {
+            "position": 60000,
+            "genotype": 0
+          },
+          {
+            "position": 80000,
+            "genotype": 0
+          }
+        ],
         "minSnps": 100
       },
-      "output": { "items": [] }
+      "output": {
+        "items": []
+      }
     }
   ]
 }

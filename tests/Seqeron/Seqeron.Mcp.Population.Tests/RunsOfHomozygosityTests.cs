@@ -62,4 +62,26 @@ public class RunsOfHomozygosityTests
             Assert.That(split.Items[1].SnpCount, Is.EqualTo(49));
         });
     }
+
+    [Test]
+    public void RunsOfHomozygosity_Method_SelectsPlinkOrConsecutive()
+    {
+        var snps = Snps(120, 20_000, 60);
+
+        Assert.Multiple(() =>
+        {
+            // PLINK 1.9 defaults: the single het stays inside the run.
+            var plink = PopulationTools.RunsOfHomozygosity(snps);
+            Assert.That(plink.Items, Is.EqualTo(new[] { new RohRegionItem(0, 2_380_000, 120) }));
+
+            // detectRUNS with maxOppRun = 0: two runs of 60 and 59 SNPs.
+            var runs = PopulationTools.RunsOfHomozygosity(snps, minSnps: 50, method: "consecutive");
+            Assert.That(runs.Items, Is.EqualTo(new[]
+            {
+                new RohRegionItem(0, 1_180_000, 60), new RohRegionItem(1_220_000, 2_380_000, 59),
+            }));
+
+            Assert.Throws<ArgumentException>(() => PopulationTools.RunsOfHomozygosity(snps, method: "hmm"));
+        });
+    }
 }

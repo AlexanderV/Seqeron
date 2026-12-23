@@ -86,7 +86,7 @@ public class SeedExhaustiveTests
     {
         long[] occurrences = [2, 3, 4, 6, 11];
         long[] maxima = [0, 1, 2, 3, 5];
-        double[] factors = [1.5, 1.5, 0.5, 1.0, 2.0, 3.0];
+        double[] factors = [1.5, 1.5, 0.5, 1.0, 2.0, 3.0, 1.6, 1.9];
         var memory = new Tally();
         var container = new Tally();
         long reseeds = 0;

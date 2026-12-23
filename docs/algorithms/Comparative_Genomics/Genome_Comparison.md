@@ -24,7 +24,7 @@ Let `O` be the set of ortholog (reciprocal-best-hit) pairs between genome 1 and 
 
 - **Core (conserved) genes:** `ConservedGenes = |O|` — each pair is one conserved gene shared by both genomes [1][2].
 - **Genome-specific (dispensable) genes:** `GenomeSpecificGenes1 = |{g ∈ genome1 : g has no pair in O}|`, and symmetrically for genome 2 [1].
-- **Overall synteny:** `OverallSynteny = (Σ block.GeneCount) / min(|genome1|, |genome2|)`, the **fraction of syntenic genes** [4][5], clamped to `≤ 1`. Syntenic blocks are MCScanX collinear chains scoring ≥ 250 (≥ 5 collinear anchors) [4].
+- **Overall synteny:** `OverallSynteny = (Σ block.GeneCount) / min(|genome1|, |genome2|)`, the **fraction of syntenic genes** [4][5], clamped to `≤ 1`. Syntenic blocks are MCScanX collinear chains scoring ≥ 250 with E-value < 1e-5 (an isolated run needs 7 collinear anchors) [4].
 
 Because the RBH matching maps each gene to at most one partner, `ConservedGenes + GenomeSpecificGenes_i = |genome_i|` for each genome (INV-02).
 
@@ -53,7 +53,7 @@ Because the RBH matching maps each gene to at most one partner, `ConservedGenes 
 | genome1Genes | IReadOnlyList&lt;Gene&gt; | required | Genome-1 genes in chromosomal order; each carries a sequence for ortholog detection | non-null |
 | genome2Genes | IReadOnlyList&lt;Gene&gt; | required | Genome-2 genes in chromosomal order | non-null |
 | minOrthologIdentity | double | 0.3 | Minimum RBH similarity for a conserved (shared) gene | 0–1 |
-| minSyntenicBlockSize | int | 3 | Minimum collinear anchors per syntenic block (MCScanX score ≥ 250 still applies) | ≥ 1 |
+| minSyntenicBlockSize | int | 5 | MCScanX `MATCH_SIZE`: score cutoff 50 × value (E-value < 1e-5 also applies) | ≥ 1 |
 
 ### 3.2 Output / Return Value
 
@@ -84,7 +84,7 @@ Both gene lists must be non-null (`ArgumentNullException` otherwise). Empty list
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
 - Conserved-gene gate: RBH similarity ≥ `minOrthologIdentity` and k-mer coverage ≥ 0.5 (maps Tettelin's 50%/50% gate [1] and Moreno-Hagelsieb's ≥50% coverage gate [2]).
-- Syntenic-block report rule: MCScanX score ≥ 250 (≥ 5 collinear anchors at MatchScore 50) [4] — so `OverallSynteny` is non-zero only with ≥ 5 collinear orthologs.
+- Syntenic-block report rule: MCScanX score ≥ 250 and E-value < 1e-5 [4] — so `OverallSynteny` is non-zero only with a significant run (7 or more isolated collinear orthologs).
 
 ### 4.3 Complexity
 
@@ -126,7 +126,7 @@ The conserved set is the RBH matching; `ConservedGenes == Orthologs.Count` by co
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | Alignment-free ortholog similarity | Assumption | Approximates the 50%/50% gate | accepted | Inherited from COMPGEN-RBH-001 (Assumption 1). |
-| 2 | OverallSynteny needs ≥5 collinear anchors | Assumption | Synteny can read 0 with few conserved orthologs | accepted | MCScanX default score ≥ 250 [4]. |
+| 2 | OverallSynteny needs a significant collinear run (≥7 isolated anchors) | Assumption | Synteny can read 0 with few conserved orthologs | accepted | MCScanX defaults score ≥ 250, E < 1e-5 [4]. |
 
 ## 6. Edge Cases and Limitations
 
@@ -137,7 +137,7 @@ The conserved set is the RBH matching; `ConservedGenes == Orthologs.Count` by co
 | Both genomes empty | All counts 0, empty collections, OverallSynteny 0 | No ortholog pairs possible. |
 | No shared genes | ConservedGenes 0; all genes genome-specific | "genes unique to each strain" [1]. |
 | All genes shared | GenomeSpecific 0 for both | All core [1]. |
-| < 5 collinear orthologs | Conserved > 0 but OverallSynteny 0 | MCScanX block threshold [4]. |
+| < 7 isolated collinear orthologs | Conserved > 0 but OverallSynteny 0 | MCScanX score and E-value thresholds [4]. |
 | null genome list | ArgumentNullException | Contract. |
 
 ### 6.2 Limitations

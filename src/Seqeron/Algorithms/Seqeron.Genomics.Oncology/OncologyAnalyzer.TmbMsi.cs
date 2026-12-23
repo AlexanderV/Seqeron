@@ -15,9 +15,8 @@ public static partial class OncologyAnalyzer
     public const double TmbHighThreshold = 10.0;
 
     /// <summary>
-    /// TMB-High classification result. Only the FDA/F1CDx TMB-High cutoff (≥ 10 mut/Mb) is source-backed,
-    /// so the classification is two-tier (High vs Low); intermediate research cut-points (e.g. tumor-type
-    /// specific 6/20 boundaries) are not implemented because no authoritative source defines them.
+    /// TMB-High classification result under the FDA / F1CDx qualitative cutoff (≥ 10 mut/Mb).
+    /// The separate three-tier research / clinical-report scheme is <see cref="TmbTier"/>.
     /// Source: Marcus et al. (2021).
     /// </summary>
     public enum TmbStatus
@@ -67,10 +66,12 @@ public static partial class OncologyAnalyzer
     /// <summary>
     /// Computes TMB from a set of classified somatic calls (e.g. from <see cref="CallSomaticMutations"/>):
     /// counts the calls with <see cref="SomaticStatus.Somatic"/> status and divides by
-    /// <paramref name="targetRegionMb"/>. Germline and not-detected calls are excluded, matching the TMB
-    /// definition of counting only somatic mutations (Chalmers et al. 2017; Friends of Cancer Research TMB
-    /// Harmonization, Merino et al. 2020). Thin wrapper over
-    /// <see cref="CalculateTMB(int, double)"/>.
+    /// <paramref name="targetRegionMb"/>. Germline and not-detected calls are excluded.
+    /// <see cref="SomaticCall"/> carries no coding / synonymous / driver annotation, so every somatic call
+    /// is counted: the caller must pass coding calls only (Chalmers et al. 2017: non-coding alterations are
+    /// not counted). For annotated input use
+    /// <see cref="CalculateTMB(IEnumerable{TmbVariant}, double, TmbCountingRules)"/>, which applies the
+    /// published counting filters.
     /// </summary>
     /// <param name="calls">Classified somatic calls; only <see cref="SomaticStatus.Somatic"/> are counted.</param>
     /// <param name="targetRegionMb">Size of the sequenced coding region in megabases (&gt; 0, finite).</param>
@@ -96,12 +97,189 @@ public static partial class OncologyAnalyzer
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="tmb"/> is negative or not finite.</exception>
     public static TmbStatus ClassifyTMB(double tmb)
     {
+        ThrowIfInvalidTmb(tmb);
+
+        return tmb >= TmbHighThreshold ? TmbStatus.High : TmbStatus.Low;
+    }
+
+    private static void ThrowIfInvalidTmb(double tmb)
+    {
         if (double.IsNaN(tmb) || double.IsInfinity(tmb) || tmb < 0.0)
         {
             throw new ArgumentOutOfRangeException(nameof(tmb), tmb, "TMB must be a finite value ≥ 0.");
         }
+    }
 
-        return tmb >= TmbHighThreshold ? TmbStatus.High : TmbStatus.Low;
+    /// <summary>
+    /// Coding-sequence territory (Mb) that FoundationOne CDx divides its counted variants by: 793 kb.
+    /// Source: FDA Summary of Safety and Effectiveness Data, PMA P170019/S016.
+    /// </summary>
+    public const double FoundationOneCdxCodingRegionMb = 0.793;
+
+    /// <summary>
+    /// Lower bound (mut/Mb, inclusive) of the Foundation Medicine "TMB-intermediate" report group.
+    /// Source: Goodman AM et al. (2017), Mol Cancer Ther 16:2598 — "low (1–5 mutations/mb),
+    /// intermediate (6–19 mutations/mb), and high (≥ 20 mutations/mb)".
+    /// </summary>
+    public const double TmbIntermediateTierThreshold = 6.0;
+
+    /// <summary>
+    /// Lower bound (mut/Mb, inclusive) of the Foundation Medicine "TMB-high" report group (≥ 20 mut/Mb).
+    /// This is not the FDA cutoff (<see cref="TmbHighThreshold"/>). Source: Goodman et al. (2017).
+    /// </summary>
+    public const double TmbHighTierThreshold = 20.0;
+
+    /// <summary>Foundation Medicine three-tier TMB group (Goodman et al. 2017).</summary>
+    public enum TmbTier
+    {
+        /// <summary>TMB &lt; 6 mut/Mb (published as 1–5).</summary>
+        Low,
+
+        /// <summary>6 ≤ TMB &lt; 20 mut/Mb (published as 6–19).</summary>
+        Intermediate,
+
+        /// <summary>TMB ≥ 20 mut/Mb.</summary>
+        High
+    }
+
+    /// <summary>
+    /// Assigns the Foundation Medicine three-tier group: Low (&lt; 6), Intermediate (6 to &lt; 20),
+    /// High (≥ 20 mut/Mb). The groups are published for whole mutations/Mb (1–5, 6–19, ≥ 20); a fractional
+    /// value belongs to the group whose lower bound it has reached, and 0 is Low.
+    /// Source: Goodman et al. (2017), Mol Cancer Ther 16:2598. (Chalmers et al. 2017 designates
+    /// "above 20 mutations/Mb" as high; the two differ only at exactly 20.)
+    /// </summary>
+    /// <param name="tmb">Tumor mutational burden in mutations per megabase (≥ 0, finite).</param>
+    /// <returns>The three-tier group.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="tmb"/> is negative or not finite.</exception>
+    public static TmbTier ClassifyTmbTier(double tmb)
+    {
+        ThrowIfInvalidTmb(tmb);
+
+        if (tmb >= TmbHighTierThreshold)
+        {
+            return TmbTier.High;
+        }
+
+        return tmb >= TmbIntermediateTierThreshold ? TmbTier.Intermediate : TmbTier.Low;
+    }
+
+    /// <summary>Coding effect of a variant, as far as TMB counting distinguishes it.</summary>
+    public enum TmbVariantEffect
+    {
+        /// <summary>Coding substitution or indel that changes the protein.</summary>
+        NonSynonymous,
+
+        /// <summary>Coding synonymous substitution.</summary>
+        Synonymous,
+
+        /// <summary>Non-coding alteration; never counted.</summary>
+        NonCoding
+    }
+
+    /// <summary>An annotated tumor variant, reduced to the features the TMB counting filters need.</summary>
+    /// <param name="Effect">Coding effect.</param>
+    /// <param name="TumorVaf">Tumor variant allele frequency in [0, 1].</param>
+    /// <param name="IsGermline">
+    /// Germline by any evidence the caller has: matched normal, somatic-germline-zygosity model, or a
+    /// germline database (dbSNP; ExAC count ≥ 2 in Chalmers et al. 2017). Never counted.
+    /// </param>
+    /// <param name="IsKnownOrLikelyDriver">
+    /// Known somatic alteration in COSMIC, truncation in a tumor-suppressor gene, or other known / likely
+    /// driver (Chalmers et al. 2017; F1CDx). Excluded when the rules say so.
+    /// </param>
+    public readonly record struct TmbVariant(
+        TmbVariantEffect Effect,
+        double TumorVaf,
+        bool IsGermline = false,
+        bool IsKnownOrLikelyDriver = false);
+
+    /// <summary>
+    /// The assay-dependent part of TMB counting. Germline and non-coding variants are excluded under
+    /// every rule set.
+    /// </summary>
+    /// <param name="MinimumVaf">Smallest tumor VAF counted (inclusive), in [0, 1].</param>
+    /// <param name="CountSynonymous">Whether synonymous variants are counted.</param>
+    /// <param name="ExcludeDrivers">Whether known / likely driver alterations are removed.</param>
+    public sealed record TmbCountingRules(double MinimumVaf, bool CountSynonymous, bool ExcludeDrivers)
+    {
+        /// <summary>
+        /// FoundationOne CDx: synonymous and non-synonymous substitutions and indels at VAF ≥ 5%, germline
+        /// and known / likely driver variants removed (FDA SSED P170019/S016). Divide by
+        /// <see cref="FoundationOneCdxCodingRegionMb"/>.
+        /// </summary>
+        public static TmbCountingRules FoundationOneCdx { get; } = new(0.05, true, true);
+
+        /// <summary>
+        /// Chalmers et al. (2017) Methods: synonymous counted, COSMIC known somatic alterations and
+        /// tumor-suppressor truncations removed; no VAF threshold is stated.
+        /// </summary>
+        public static TmbCountingRules Chalmers2017 { get; } = new(0.0, true, true);
+
+        /// <summary>
+        /// Whole-exome convention: non-synonymous substitutions and indels only, drivers kept
+        /// (Marcus et al. 2021: "the number of nonsynonymous single nucleotide variants and indels found
+        /// in protein coding regions").
+        /// </summary>
+        public static TmbCountingRules NonSynonymousExome { get; } = new(0.0, false, false);
+    }
+
+    /// <summary>
+    /// Computes TMB from annotated variants: applies <paramref name="rules"/> (germline and non-coding
+    /// variants are always removed), then divides the surviving count by
+    /// <paramref name="targetRegionMb"/> via <see cref="CalculateTMB(int, double)"/>.
+    /// Sources: Chalmers et al. (2017), Genome Medicine 9:34; FDA SSED PMA P170019/S016;
+    /// Marcus et al. (2021).
+    /// </summary>
+    /// <param name="variants">Annotated tumor variants, one entry per variant.</param>
+    /// <param name="targetRegionMb">Size of the sequenced coding region in megabases (&gt; 0, finite).</param>
+    /// <param name="rules">Counting rules, e.g. <see cref="TmbCountingRules.FoundationOneCdx"/>.</param>
+    /// <returns>TMB in mutations per megabase (≥ 0).</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="variants"/> or <paramref name="rules"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The region is not finite and &gt; 0, a VAF (of a variant or the rule threshold) is outside [0, 1], or
+    /// an effect value is undefined.
+    /// </exception>
+    public static double CalculateTMB(
+        IEnumerable<TmbVariant> variants, double targetRegionMb, TmbCountingRules rules)
+    {
+        ArgumentNullException.ThrowIfNull(variants);
+        ArgumentNullException.ThrowIfNull(rules);
+
+        if (!(rules.MinimumVaf >= 0.0 && rules.MinimumVaf <= 1.0))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(rules), rules.MinimumVaf, "Minimum VAF must be in [0, 1].");
+        }
+
+        int counted = 0;
+        foreach (TmbVariant variant in variants)
+        {
+            if (!(variant.TumorVaf >= 0.0 && variant.TumorVaf <= 1.0))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(variants), variant.TumorVaf, "Tumor VAF must be in [0, 1].");
+            }
+
+            if (!Enum.IsDefined(variant.Effect))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(variants), variant.Effect, "Undefined variant effect.");
+            }
+
+            bool excluded = variant.IsGermline
+                || variant.Effect == TmbVariantEffect.NonCoding
+                || variant.TumorVaf < rules.MinimumVaf
+                || (!rules.CountSynonymous && variant.Effect == TmbVariantEffect.Synonymous)
+                || (rules.ExcludeDrivers && variant.IsKnownOrLikelyDriver);
+
+            if (!excluded)
+            {
+                counted++;
+            }
+        }
+
+        return CalculateTMB(counted, targetRegionMb);
     }
 
     #endregion

@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.SimulateBisulfiteConversion",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L577",
-  "description": "Simulate bisulfite conversion (unmethylated C → T) given a set of methylated positions to protect.",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L632",
+  "description": "Simulate bisulfite conversion (Frommer 1992): unmethylated C → T, protected (methylated) C stays C. Optionally convert the bottom strand (forward G → A) and model incomplete conversion: each unprotected cytosine escapes with probability nonConversionRate, drawn from a seeded stream (one draw per unprotected cytosine in index order; same seed = same result).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -14,8 +14,11 @@
       "methylatedPositions": {
         "type": ["array", "null"],
         "items": { "type": "integer" },
-        "description": "0-based positions of methylated (protected) cytosines; null = fully unmethylated"
-      }
+        "description": "0-based positions of methylated (protected) cytosines; null = fully unmethylated. For the bottom strand: the forward index of the opposite G"
+      },
+      "reverseStrand": { "type": "boolean", "default": false, "description": "Convert the bottom strand instead of the top strand (forward G → A, the Bismark GA read orientation)" },
+      "nonConversionRate": { "type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "Probability that an unprotected cytosine escapes conversion (incomplete conversion)" },
+      "seed": { "type": "integer", "default": 0, "description": "Seed of the random stream used when nonConversionRate > 0; same arguments and seed give the same sequence" }
     },
     "required": ["sequence"]
   },
@@ -27,7 +30,8 @@
     "required": ["converted"]
   },
   "errors": [
-    { "code": 1001, "message": "Sequence cannot be null or empty" }
+    { "code": 1001, "message": "Sequence cannot be null or empty" },
+    { "code": 1003, "message": "nonConversionRate must be in [0, 1]" }
   ],
   "examples": [
     {
@@ -39,6 +43,11 @@
       "name": "Protect cytosine at index 1",
       "input": { "sequence": "ACGCGT", "methylatedPositions": [1] },
       "output": { "converted": "ACGTGT" }
+    },
+    {
+      "name": "Bottom strand (forward G → A)",
+      "input": { "sequence": "ACGTCGAA", "reverseStrand": true },
+      "output": { "converted": "ACATCAAA" }
     }
   ]
 }
