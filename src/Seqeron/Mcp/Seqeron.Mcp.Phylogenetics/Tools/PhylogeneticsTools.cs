@@ -219,6 +219,37 @@ public class PhylogeneticsTools
         return new RobinsonFouldsDistanceResult(d);
     }
 
+    /// <summary>Unrooted Robinson-Foulds distance, raw and normalized.</summary>
+    [McpServerTool(Name = "unrooted_robinson_foulds_distance", Title = "Phylogenetics — Unrooted Robinson-Foulds Distance", ReadOnly = true)]
+    [Description("Unrooted Robinson-Foulds distance (bipartitions; root placement ignored) between two trees over the same taxon set, and the normalized value RF / (2n - 6) for n leaves (in [0,1] for binary trees; 0 when n = 3). Fails with fewer than 3 leaves, different leaf sets or a repeated leaf name.")]
+    public static UnrootedRobinsonFouldsDistanceResult UnrootedRobinsonFouldsDistance(
+        [Description("First tree in Newick format.")] string tree1,
+        [Description("Second tree in Newick format.")] string tree2)
+    {
+        var n1 = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(tree1);
+        var n2 = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(tree2);
+        var d = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.CalculateUnrootedRobinsonFoulds(n1, n2);
+        var normalized = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.CalculateNormalizedUnrootedRobinsonFoulds(n1, n2);
+        return new UnrootedRobinsonFouldsDistanceResult(d, normalized);
+    }
+
+    /// <summary>Transfer bootstrap expectation of a reference tree from supplied replicate trees.</summary>
+    [McpServerTool(Name = "transfer_bootstrap_support", Title = "Phylogenetics — Transfer Bootstrap Support", ReadOnly = true)]
+    [Description("Transfer bootstrap expectation (TBE; Lemoine et al. 2018, as booster -a tbe) of the branches of a reference tree from replicate trees computed elsewhere on the same taxa. Trees are read as unrooted; only splits with at least 2 taxa on each side get a value. To generate replicates from an alignment use bootstrap_support.")]
+    public static TransferBootstrapSupportResult TransferBootstrapSupport(
+        [Description("Reference tree in Newick format.")] string referenceTree,
+        [Description("Replicate trees in Newick format (at least one), same leaf names as the reference.")] string[] replicateTrees)
+    {
+        ArgumentNullException.ThrowIfNull(replicateTrees);
+        var reference = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(referenceTree);
+        var replicates = replicateTrees
+            .Select(t => global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(t))
+            .ToList();
+        var support = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.TransferBootstrapSupport(reference, replicates);
+        return new TransferBootstrapSupportResult(
+            support.Select(kv => new BootstrapSupportItem(kv.Key, kv.Value)).ToList());
+    }
+
     /// <summary>Most Recent Common Ancestor of two taxa in a rooted tree.</summary>
     [McpServerTool(Name = "mrca", Title = "Phylogenetics — Most Recent Common Ancestor", ReadOnly = true)]
     [Description("Most Recent Common Ancestor (MRCA) of two taxa in a rooted tree. Returns found=false (and empty fields) when the root is null or either taxon is missing. Self-MRCA is the leaf when taxon1 == taxon2 and that taxon exists. Fails when a queried name labels more than one leaf.")]

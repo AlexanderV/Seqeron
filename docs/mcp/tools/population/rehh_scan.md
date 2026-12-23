@@ -27,18 +27,18 @@ A port of rehh 3.2.3 `scan_hh` (Gautier & Vitalis 2012; Klassmann & Gautier 2022
 |-----------|------|----------|-------------|
 | `haplotypes` | string[] | Yes | One string per chromosome (two consecutive per individual when phased=false); digits are alleles |
 | `positions` | integer[] | Yes | Strictly increasing marker positions |
-| `phased` | boolean | No | Default true, true |
-| `polarized` | boolean | No | Default true, true |
-| `limEhh` | number | No | EHH / EHHS limits (0.05) |
-| `limEhhs` | number | No | EHH / EHHS limits (0.05) |
-| `limHaplo` | integer | No | Stop rules (2, 2) |
-| `limHomoHaplo` | integer | No | Stop rules (2, 2) |
-| `scaleGap` | integer \| null | No | Gap cap and integration limit; null = none |
-| `maxGap` | integer \| null | No | Gap cap and integration limit; null = none |
-| `discardIntegrationAtBorder` | boolean | No | Default true, true |
-| `interpolate` | boolean | No | Default true, true |
-| `freqBin` | number | No | iHS frequency bin width (0.05) and MAF limit (0.05) |
-| `minMaf` | number | No | iHS frequency bin width (0.05) and MAF limit (0.05) |
+| `phased` | boolean | No | true (default): phased chromosomes; false: consecutive strings are the two chromosomes of an individual |
+| `polarized` | boolean | No | true (default): ancestral `0` versus the most frequent derived allele; false: major versus second-most frequent allele |
+| `limEhh` | number | No | EHH limit (default 0.05) |
+| `limEhhs` | number | No | EHHS limit (default 0.05) |
+| `limHaplo` | integer | No | Stop when fewer chromosomes remain (default 2) |
+| `limHomoHaplo` | integer | No | Stop when fewer homozygous chromosomes remain, unphased data (default 2) |
+| `scaleGap` | integer \| null | No | Gaps wider than this are integrated as this width; null (default) = no scaling |
+| `maxGap` | integer \| null | No | Integration stops at a gap wider than this; null (default) = no limit |
+| `discardIntegrationAtBorder` | boolean | No | Null integrals when a curve has not decayed at an edge or crosses `maxGap` (default true) |
+| `interpolate` | boolean | No | Integrate the piecewise linear curve down to the limit (default true) |
+| `freqBin` | number | No | iHS frequency bin width (default 0.05; 1 or more = number of bins) |
+| `minMaf` | number | No | Minor allele frequency limit of the iHS standardisation (default 0.05) |
 | `missingAlleles` | string | No | Missing characters (".?") |
 
 ## Output Schema

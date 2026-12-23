@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateNsl",
   "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
-  "description": "nSL (number of segregating sites by length) at a focal SNP from phased haplotypes. As scikit-allel `nsl` (Ferrer-Admetlla et al.",
+  "description": "Number of segregating sites by length (nSL; Ferrer-Admetlla et al. 2014) at a focal SNP from phased haplotype strings. convention scikit_allel (default, scikit-allel nsl): SL = mean number of consecutive SNPs shared by pairs of chromosomes carrying a core allele (no EHH cutoff or gap handling; the core counts once per direction); missing alleles ('.' and '?' by default) keep a pair sharing. convention selscan (selscan --nsl 3.2.0; needs positions): the trapezoid integral of the EHH curve against the SNP index (a step across a gap wider than gapScale counts gapScale/gap), at most maxExtend SNPs per side or until all chromosomes are unique, after SNPs below minMaf are removed from the panel (unless keepLowFreq); null when the core touches the chromosome end first (unless includeEdges) or a gap exceeds maxGap; haplotypes of 0/1 only. Score = ln(SL_derived / SL_ancestral), the opposite sign to iHS. Null when fewer than two chromosomes carry an allele or the MAF filter rejects the SNP.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -26,6 +26,52 @@
       "missingAlleles": {
         "type": "string",
         "default": ".?"
+      },
+      "convention": {
+        "type": "string",
+        "enum": [
+          "scikit_allel",
+          "selscan"
+        ],
+        "default": "scikit_allel"
+      },
+      "positions": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "integer"
+        }
+      },
+      "includeEdges": {
+        "type": "boolean",
+        "default": false
+      },
+      "keepLowFreq": {
+        "type": "boolean",
+        "default": false
+      },
+      "gapScale": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": 20000
+      },
+      "maxGap": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": 200000
+      },
+      "maxExtend": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": 100
       }
     },
     "required": [
@@ -68,7 +114,7 @@
   "errors": [
     {
       "code": 1001,
-      "message": "Haplotype lengths differ; core allele not 0/1/missing; core monomorphic; coreIndex or minMaf out of range."
+      "message": "Haplotype lengths differ; core allele not 0/1/missing; core monomorphic; coreIndex or minMaf out of range; unknown convention; selscan convention without positions, with missing alleles or with positions out of order."
     }
   ],
   "examples": [
@@ -94,6 +140,53 @@
       },
       "expectedOutput": {
         "summary": "{ \"unstandardizedNsl\": -0.5923424814379799, ... }"
+      }
+    },
+    {
+      "name": "selscan convention, MAF 0.1, to the chromosome end (selscan --nsl --maf 0.1 --trunc-ok --max-extend-nsl 0)",
+      "input": {
+        "haplotypes": [
+          "111111000001100111",
+          "111110000001110111",
+          "110110100000101010",
+          "111110100000101010",
+          "111111000001110111",
+          "100011000000011010",
+          "111100000001110101",
+          "111100110000111010",
+          "100011000000011010",
+          "111110100000001010",
+          "111111000001110111",
+          "100011100000011010"
+        ],
+        "positions": [
+          10000,
+          11862,
+          13967,
+          15352,
+          17632,
+          18202,
+          21103,
+          51103,
+          53410,
+          54529,
+          56570,
+          58034,
+          59554,
+          61754,
+          62852,
+          65299,
+          66855,
+          68128
+        ],
+        "coreIndex": 1,
+        "minMaf": 0.1,
+        "convention": "selscan",
+        "includeEdges": true,
+        "maxExtend": null
+      },
+      "expectedOutput": {
+        "summary": "{ \"unstandardizedNsl\": -0.7600, ... }"
       }
     }
   ]

@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_polya_build",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaTailCap.BuildSegmentedPolyATail",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaTailCap.cs#L189",
+  "description": "Give exactly one of: length (homopolymer An; A120 is the reference, Holtkamp 2006), segment_lengths + spacers (segmented tail of Trepotec 2019; spacers = segments-1 or one reused), or preset 'bnt162b2' (A30 + GCAUAUGACU + A70 = 110 nt, EP 3 167 059 B1). Returns the RNA tail, the coding-strand DNA and the template-strand DNA (reverse complement; poly(A) appears as poly(T)). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "length": {
+        "type": "integer",
+        "description": "Homopolymer length (>= 1)."
+      },
+      "segment_lengths": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "A segment lengths (each >= 1)."
+      },
+      "spacers": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Spacers (segments-1, or one reused; A, C, G, U/T)."
+      },
+      "preset": {
+        "type": "string",
+        "description": "'bnt162b2'."
+      }
+    },
+    "required": []
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "tailRna": {
+        "type": "string",
+        "description": "RNA tail."
+      },
+      "codingStrandDna": {
+        "type": "string",
+        "description": "U replaced by T."
+      },
+      "templateStrandDna": {
+        "type": "string",
+        "description": "Reverse complement, 5'->3'."
+      },
+      "length": {
+        "type": "integer",
+        "description": "Tail length."
+      }
+    },
+    "required": [
+      "tailRna",
+      "codingStrandDna",
+      "templateStrandDna",
+      "length"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Provide exactly one of length, segment_lengths (+ spacers) or preset."
+    },
+    {
+      "code": 1002,
+      "message": "Unknown preset 'X'. Expected: bnt162b2."
+    },
+    {
+      "code": 1003,
+      "message": "Spacer count must be 1 (reused) or segments-1."
+    },
+    {
+      "code": 1004,
+      "message": "Length or segment shorter than 1."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Build a poly(A) tail with its DNA encodings.",
+      "input": {
+        "preset": "bnt162b2"
+      },
+      "output": {
+        "tailRna": "A30 GCAUAUGACU A70 (110 nt)",
+        "codingStrandDna": "A30 GCATATGACT A70",
+        "templateStrandDna": "T70 AGTCATATGC T30",
+        "length": 110
+      }
+    }
+  ]
+}

@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.ScanRehh",
   "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
-  "description": "rehh scan_hh: iHH of both core alleles, iES, inES and standardised iHS at every marker. A port of rehh 3.2.3 `scan_hh` (Gautier & Vitalis 2012; Klassmann & Gautier 2022): for every marker the EHH of both core alleles, the EHHS (Sabeti 2007, iES) and the normalised EHHS (Tang 2007, inES) are integrated with rehh's `integrate` (area above the limit, interpolated last segment, `scaleGap` as a cap on dx, `maxGap`, border discard).",
+  "description": "Per-marker integrated EHH of both core alleles, iES (EHHS integral) and inES (normalised EHHS integral) as R rehh scan_hh (Gautier & Vitalis 2012; Klassmann & Gautier 2022), with the standardised iHS of rehh ihh2ihs (frequency bins). phased=false treats consecutive pairs of haplotype strings as the two chromosomes of an individual and uses the core-homozygous individuals (EHH = fraction of individuals homozygous over the window). Digits are alleles, missing characters leave haplotype groups. Null where undefined.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -50,8 +50,7 @@
         "type": [
           "integer",
           "null"
-        ],
-        "default": 200000
+        ]
       },
       "discardIntegrationAtBorder": {
         "type": "boolean"
