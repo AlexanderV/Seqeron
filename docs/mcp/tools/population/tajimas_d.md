@@ -18,7 +18,7 @@ Computes `D = (k̂ − S/a₁) / √(e₁·S + e₂·S·(S−1))` (Tajima 1989),
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L415](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L415)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [Diversity_Statistics.md](../../../algorithms/Population_Genetics/Diversity_Statistics.md)
 
 ## Input Schema

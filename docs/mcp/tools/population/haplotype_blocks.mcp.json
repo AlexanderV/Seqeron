@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.FindHaplotypeBlocks",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L1412",
-  "description": "Haplotype blocks by the D' confidence-interval definition of Gabriel et al. (2002), as in Haploview and PLINK --blocks, with EM haplotype frequencies per block.",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Haplotype blocks by the D' confidence-interval definition of Gabriel et al. (2002), as in Haploview and PLINK --blocks, with EM haplotype frequencies per block. Variants of one chromosome; founders only and hemizygous chromosome-X males on request.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -75,6 +75,25 @@
         "type": "number",
         "description": "Haplotypes of a block with a smaller estimated frequency are not reported (default 0.01).",
         "default": 0.01
+      },
+      "founders": {
+        "type": "array",
+        "items": {
+          "type": "boolean"
+        },
+        "description": "Per individual: true when a founder; only founders are used (default: all)."
+      },
+      "chromosomeX": {
+        "type": "boolean",
+        "default": false,
+        "description": "Variants are on chromosome X: males are hemizygous, male heterozygotes count as missing."
+      },
+      "males": {
+        "type": "array",
+        "items": {
+          "type": "boolean"
+        },
+        "description": "Per individual: true for males; required with chromosomeX."
       }
     },
     "required": [
@@ -135,7 +154,10 @@
       "items"
     ]
   },
-  "errors": [],
+  "errors": [
+    "Genotype lists of different lengths, a genotype above 2 or an option out of range",
+    "founders or males of another length than the genotypes, or chromosomeX without males"
+  ],
   "examples": [
     {
       "name": "Three identical variants form one block",
@@ -445,6 +467,252 @@
               {
                 "haplotype": "11",
                 "frequency": 0.5
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "Chromosome X with hemizygous males",
+      "input": {
+        "variants": [
+          {
+            "variantId": "s0",
+            "position": 100,
+            "genotypes": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              1,
+              2,
+              2,
+              0,
+              0,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              1,
+              2,
+              2,
+              0,
+              0,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              1,
+              2,
+              2,
+              0,
+              0,
+              2,
+              2
+            ]
+          },
+          {
+            "variantId": "s1",
+            "position": 200,
+            "genotypes": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              1,
+              2,
+              2,
+              0,
+              0,
+              2,
+              0,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              1,
+              2,
+              2,
+              0,
+              0,
+              2,
+              0,
+              2,
+              2,
+              2,
+              2,
+              2,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              1,
+              2,
+              2,
+              0,
+              0,
+              2,
+              0
+            ]
+          }
+        ],
+        "chromosomeX": true,
+        "males": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "start": 100,
+            "end": 200,
+            "variants": [
+              "s0",
+              "s1"
+            ],
+            "haplotypes": [
+              {
+                "haplotype": "11",
+                "frequency": 0.5
+              },
+              {
+                "haplotype": "00",
+                "frequency": 0.473684
+              },
+              {
+                "haplotype": "10",
+                "frequency": 0.026316
               }
             ]
           }

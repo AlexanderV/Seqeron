@@ -140,12 +140,12 @@ Matching uses .NET `Regex`, restarted after each hit to recover overlapping occu
 - Full PA-line atom translation (`x`, `[..]`, `{..}`, `x(n)`, `x(n,m)`, `A(n)`, `<`, `>`, trailing `.`) per the PROSITE syntax [1].
 - Information-content score Σ log2(20/kᵢ) per Schneider & Stephens (1990) [3].
 
+- A terminus inside a bracket, as `ps_scan` treats it: the residues are tried first (`[<A]-x-C` on `ACC` gives 1-3), and because the scan resumes on the cut sequence `<` is satisfied again at the resume position, inside the protein (`[<A]-C` on `CCC` gives 1-1, 2-2, 3-3; 1-based, `ps_scan.pl -p`). This is a property of the tool: the PROSITE syntax defines `<` as the N-terminus. No entry of release 2026_04 uses the form, and a pattern starting with `<` matches at the N-terminus only. Raw regular expressions (`FindMotifByPattern`) keep the .NET meaning of `^`.
 - E-value and `ExpectedRandomMatches` under the i.i.d. Swiss-Prot composition [5][6].
-- All pattern options of `ps_scan` (`-g`, `-v`, `-i`, `-x`), identical to `ps_scan.pl` 1.91 in 61 440 of 61 440 option/sequence/pattern combinations (58 127 hits; `tools/review/oracles/B14/pattern_options_ps_scan_oracle.pl`).
+- All pattern options of `ps_scan` (`-g`, `-v`, `-i`, `-x`), identical to `ps_scan.pl` 1.91 in 80 640 of 80 640 option/sequence/pattern combinations (96 283 hits; `tools/review/oracles/B14/pattern_options_ps_scan_oracle.pl`).
 
 **Deliberate differences from `ps_scan.pl`:**
 
-- `[<A]` away from the N-terminus: ps_scan cuts the sequence at the resume position, so its `^` can match inside the protein; here `<` is the N-terminus only.
 - Database entries scanned without `-x`: ps_scan lets a greedy element run over X and then discards the hit, which can lose a hit that `-x 0` finds. The default here is `-x 0`, also what ps_scan uses for `-p` patterns.
 
 **Not implemented:**

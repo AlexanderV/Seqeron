@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.FilterByMAF",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L298",
-  "description": "Filter variants whose minor allele frequency MAF = min(alleleFrequency, 1 − alleleFrequency) lies within the inclusive interval [minMAF, maxMAF].",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Filter variants whose minor allele frequency lies within [minMAF, maxMAF].",
   "inputSchema": {
     "type": "object",
     "properties": {

@@ -117,7 +117,7 @@ public class MrnaTailCap_AnalyzeTranscriptionStart_Tests
     [TestCase('1')]
     public void Trinucleotide_InvalidNucleotide_Throws(char n)
     {
-        Assert.That(() => MrnaTailCap.Trinucleotide(n, true), Throws.InstanceOf<ArgumentException>(),
+        Assert.That(() => MrnaTailCap.Trinucleotide(n, true), NUnit.Framework.Throws.InstanceOf<ArgumentException>(),
             "S2 (3): N must be one of A, C, G, U");
     }
 
@@ -322,7 +322,7 @@ public class MrnaTailCap_AnalyzeTranscriptionStart_Tests
     [Test]
     public void AnalyzeTranscriptionStart_NullTemplate_Throws()
     {
-        Assert.That(() => MrnaTailCap.AnalyzeTranscriptionStart(null!, MrnaTailCap.Arca), Throws.TypeOf<ArgumentNullException>());
+        Assert.That(() => MrnaTailCap.AnalyzeTranscriptionStart(null!, MrnaTailCap.Arca), NUnit.Framework.Throws.TypeOf<ArgumentNullException>());
     }
 
     // C1 - corpus guard: every oracle start row.

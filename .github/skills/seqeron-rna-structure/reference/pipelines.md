@@ -17,19 +17,17 @@ Rigor (tool-only, provenance, cross-check, alpha caveat) is delegated to
 
 **Goal.** Turn a sequence into a structure and a trustworthy energy.
 
-1. **[MCP]** `predict_rna_structure`(rnaSequence, minStemLength=3, minLoopSize=3, maxLoopSize=10)
-   → `dotBracket`, `basePairs`, `stemLoops`, `pseudoknots`, `mfe`.
-2. **[MCP]** `minimum_free_energy`(rnaSequence, minLoopSize=3) → DP MFE (Zuker-style, Turner 2004).
-3. Cross-check: the two energies should have consistent sign/magnitude. They can differ — prediction
-   is **greedy nested-only stem-loops**, so its total is an *upper bound* on the DP MFE, not equal to it.
+1. **[MCP]** `rna_mfe_structure`(rnaSequence, minLoopSize=3) → `dotBracket`, `basePairs`, `mfe` (Zuker DP, Turner 2004).
+2. **[MCP]** `rna_structure_energy`(rnaSequence, dotBracket) → must equal step 1's energy; `minimum_free_energy`(rnaSequence) → the same number.
+3. Optional: `predict_rna_structure` gives the stem-loop-candidate prediction (no multiloops/interior loops), so its total is an *upper bound* on the MFE, not equal to it.
 
-- **[C# API]** `RnaSecondaryStructure.PredictStructure(...)` → `.CalculateMinimumFreeEnergy(...)`.
+- **[C# API]** `RnaSecondaryStructure.CalculateMfeStructure(...)` → `.CalculateFreeEnergy(...)` · `.CalculateMinimumFreeEnergy(...)`.
 
 ```
 Provenance
-1) predict_rna_structure(rnaSequence,minStemLength=3,minLoopSize=3,maxLoopSize=10) → dotBracket,basePairs,stemLoops,pseudoknots,mfe
-2) minimum_free_energy(rnaSequence,minLoopSize=3) → mfe (independent DP)
-Cross-check: DP mfe ≤ greedy total (greedy is nested-only, non-optimal).
+1) rna_mfe_structure(rnaSequence,minLoopSize=3) → dotBracket,basePairs,mfe
+2) rna_structure_energy(rnaSequence,dotBracket) = step-1 mfe; minimum_free_energy(rnaSequence) → same number (independent path)
+Cross-check: MFE ≤ predict_rna_structure total (the stem-loop-candidate prediction is not the optimum).
 Envelope: RNA-STRUCT-001 documented-only — NN-model result, not a guaranteed native fold.
 Caveat: alpha — validate before use.
 ```
@@ -68,7 +66,7 @@ Envelope: RNA-STRUCT-001 (model floor). Caveat: alpha.
 
 - **[C# API]** `RnaSecondaryStructure.ParseDotBracket(...)` → `.DetectPseudoknots(pairs)`.
 - **STOP (RNA-STRUCT-001):** `detect_pseudoknots` is exact only for the **csr-PK grammar**. Kissing
-  hairpins / loop-loop, triple-crossing / chained, and non-canonical bulged-helix pseudoknots are
+  hairpins / loop-loop, triple-crossing / chained, and pseudoknots with multiply-bulged or larger-bulged helices (one 1-nt bulge per helix is supported) are
   **not** faithfully detectable (unmeasured loop-loop energy). If asked to find those classes, report
   the limitation ([`../../../../docs/Validation/LIMITATIONS.md`](../../../../docs/Validation/LIMITATIONS.md))
   rather than presenting the output as complete.

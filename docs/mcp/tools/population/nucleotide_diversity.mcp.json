@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateNucleotideDiversity",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L369",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
   "description": "Compute nucleotide diversity π — average pairwise differences per analysed site of an aligned set of equal-length sequences. Only A/C/G/T (U = T, case-insensitive) and digit allele codes are data; a column with a gap, N or ambiguity code in any sequence is excluded (complete deletion). Null when fewer than 2 sequences or no complete column. missingData=available_case instead keeps every column: differing pairs / compared pairs summed over sites (pixy, Korunes & Samuk 2021).",
   "inputSchema": {
     "type": "object",
