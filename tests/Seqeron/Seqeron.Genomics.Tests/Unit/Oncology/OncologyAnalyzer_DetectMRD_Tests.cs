@@ -1020,7 +1020,7 @@ public class OncologyAnalyzer_DetectMRD_Tests
         Enumerable.Range(90, 111).ToDictionary(l => l, l => (int)Math.Round(expected(l)));
 
     private static double Dnorm(double x, double mean, double sd) =>
-        Infrastructure.StatisticsHelper.NormalPDF(x, mean, sd);
+        Seqeron.Genomics.Infrastructure.StatisticsHelper.NormalPDF(x, mean, sd);
 
     // Pooled length counts of a synthetic cohort: mutant cfDNA around 145 and 100 bp, wild-type around 167 bp.
     private static readonly Dictionary<int, int> CohortMutantCounts =
