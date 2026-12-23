@@ -173,6 +173,8 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "bisulfite_mbias",
         "align_bisulfite_reads",
         "methylation_from_bisulfite_reads",
+        "align_bisulfite_read_pairs",
+        "methylation_from_bisulfite_read_pairs",
         "call_peaks",
         "parse_alignment_reads",
         "compare_bedgraphs",

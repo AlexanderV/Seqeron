@@ -208,6 +208,8 @@
 | eval_chromatin_subset | Annotation | EpigeneticsAnalyzer.EvalSubset | Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L341 | 0/0 | – | – | Build-Ready |
 | align_bisulfite_reads | Annotation | EpigeneticsAnalyzer.AlignBisulfiteReads | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L257 | 0/0 | – | – | Build-Ready |
 | methylation_from_bisulfite_reads | Annotation | EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L535 | 0/0 | – | – | Build-Ready |
+| align_bisulfite_read_pairs | Annotation | EpigeneticsAnalyzer.AlignBisulfiteReadPairs | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.Paired.cs | 0/0 | – | – | Build-Ready |
+| methylation_from_bisulfite_read_pairs | Annotation | EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReadPairs | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.Paired.cs | 0/0 | – | – | Build-Ready |
 | calculate_size_factors | Annotation | TranscriptomeAnalyzer.CalculateSizeFactors | Annotation/TranscriptomeAnalyzer.Normalization.cs#L34 | 2/2 | ✓ | ✓ | Ready |
 | calculate_tmm_factors | Annotation | TranscriptomeAnalyzer.CalculateTmmFactors | Annotation/TranscriptomeAnalyzer.Normalization.cs#L159 | 2/2 | ✓ | ✓ | Ready |
 | count_model_wald_test | Annotation | TranscriptomeAnalyzer.CountModel.WaldTest | Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L485 | 2/2 | ✓ | ✓ | Ready |

@@ -6,7 +6,7 @@
 | Test Unit ID | EPIGEN-BISULF-001 |
 | Related Projects | Seqeron.Genomics.Annotation |
 | Implementation Status | Production |
-| Last Reviewed | 2026-12-23 (campaign review B15) |
+| Last Reviewed | 2026-12-23 (campaign review B15, audit R2-A5) |
 
 ## 1. Overview
 
@@ -219,8 +219,10 @@ one fixed two-character pattern in one pass — O(n) scanning is already optimal
 
 **Not implemented:**
 
-- Paired-end read alignment (single-end only; paired-end calling of aligned mates is provided, but a gapped CIGAR is rejected there).
-- Bismark options other than library type and `--score_min` (e.g. `-N`/`-L` seed settings, `--local`, `--ambig_bam`, `--un`), and the Bowtie 2 index is built per read and instance, so alignment is meant for references up to a few hundred kb (see LIMITATIONS proposal in review B15).
+- Bismark options that are not alignments of reads: `--bowtie1`, `--hisat2` and `--minimap2` (other aligners; BLOCKED with proof in review B15, R2-A5b), `--gzip`/`--multicore`/output-file formats.
+- The Bowtie 2 index is built per read (pair) and instance, so alignment is meant for references up to a few hundred kb (LIMITATIONS proposal in review B15).
+
+Implemented since the first audit (R2-A5, equal to Bismark v0.24.2 / bowtie2 2.5.2 on simulated corpora): paired-end alignment `AlignBisulfiteReadPairs` (four Bowtie 2 pair-mode instances, `--no-mixed --no-discordant --dovetail`, `-I/-X`, Bismark `check_results_paired_end` and pair `calc_mapq`; 359 pairs x directional / non-directional / PBAT), calling of gapped mates in the paired extractor (`bismark_methylation_extractor -p`, 0 differences), `--local` (single-end and pairs, `G,20,8`, Bismark's local MAPQ table), `-L -N -D -R -i` (`Search`), `--rdg/--rfg`, `--non_bs_mm` (XA/XB), `--ambig_bam` (first ambiguous Bowtie 2 record), `--un`/`--ambiguous` routing, `--phred64-quals` (`--quals` / `--phred33-quals` is the default). MCP: `align_bisulfite_read_pairs`, `methylation_from_bisulfite_read_pairs`, and the new options of `align_bisulfite_reads` / `methylation_from_bisulfite_reads`.
 
 ### 5.4 Deviations and Assumptions
 
@@ -312,3 +314,4 @@ levels 1.0 (coverage 10) and 0.0 (coverage 30) give weighted CpG methylation
 ## MCP exposure
 
 MCP: `merge_methylation_strands`, `methylation_from_bisulfite` (pairs, trimming, quality, cigar), `bisulfite_mbias`, `align_bisulfite_reads`, `methylation_from_bisulfite_reads`, `simulate_bisulfite_conversion`.
+- **2026-12-23**: Audit R2-A5 (B15) — paired-end alignment, gapped paired calling, `--local`, `--non_bs_mm`, `--ambig_bam`, `--un`/`--ambiguous`, `--phred64-quals`, Bowtie 2 search options; MCP paired tools.

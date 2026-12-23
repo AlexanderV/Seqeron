@@ -1827,6 +1827,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L259"
   },
   {
+    "tool": "align_bisulfite_read_pairs",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.AlignBisulfiteReadPairs",
+    "docPath": "docs/mcp/tools/annotation/align_bisulfite_read_pairs.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.Paired.cs#L102"
+  },
+  {
     "tool": "align_bisulfite_reads",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.AlignBisulfiteReads",
@@ -2728,6 +2735,13 @@
     "methodId": "EpigeneticsAnalyzer.CalculateMethylationFromBisulfite",
     "docPath": "docs/mcp/tools/annotation/methylation_from_bisulfite.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L80"
+  },
+  {
+    "tool": "methylation_from_bisulfite_read_pairs",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReadPairs",
+    "docPath": "docs/mcp/tools/annotation/methylation_from_bisulfite_read_pairs.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.Paired.cs#L427"
   },
   {
     "tool": "methylation_from_bisulfite_reads",

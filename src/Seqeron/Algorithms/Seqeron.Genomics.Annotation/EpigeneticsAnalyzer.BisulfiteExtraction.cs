@@ -217,7 +217,7 @@ public static partial class EpigeneticsAnalyzer
             var first = TrimmedExtent(read1.Sequence.Length, options.IgnoreFivePrime, options.IgnoreThreePrime);
             if (first.Emits)
             {
-                foreach (var call in CallsOfRead(contexts, read1, rightToLeft, first.From, first.To, 1, options.MinBaseQuality))
+                foreach (var call in MateCalls(reference, contexts, read1, rightToLeft, first.From, first.To, 1, options.MinBaseQuality))
                     yield return call;
             }
 
@@ -225,16 +225,69 @@ public static partial class EpigeneticsAnalyzer
             if (!second.Emits)
                 continue;
 
-            // Forward-reference extent of the trimmed read 1 (first.From/To are sequencing-order indices).
-            long low = read1.StartPosition + (long)(rightToLeft ? read1.Sequence.Length - first.To : first.From);
-            long high = read1.StartPosition + (long)(rightToLeft ? read1.Sequence.Length - first.From : first.To) - 1;
-            foreach (var call in CallsOfRead(contexts, read2, !rightToLeft, second.From, second.To, 2, options.MinBaseQuality))
+            // Forward-reference extent of the trimmed read 1 (first.From/To are sequencing-order indices): the lowest and highest aligned (M) position of the bases kept
+            // (bismark_methylation_extractor: end_read_1 = start + number of M/D positions - 1 of the trimmed CIGAR).
+            var (low, high) = KeptExtent(read1, rightToLeft, first.From, first.To);
+            foreach (var call in MateCalls(reference, contexts, read2, !rightToLeft, second.From, second.To, 2, options.MinBaseQuality))
             {
                 if (!options.IncludeOverlap && (rightToLeft ? call.Position >= low : call.Position <= high))
                     continue;
                 yield return call;
             }
         }
+    }
+
+    private static IEnumerable<ReadCall> MateCalls(
+        string reference, (MethylationType?[] Top, MethylationType?[] Bottom) contexts, BisulfiteRead read, bool rightToLeft, int from, int to, int readNumber, int minQuality) =>
+        read.Cigar is null
+            ? CallsOfRead(contexts, read, rightToLeft, from, to, readNumber, minQuality)
+            : CallsOfGappedRead(reference, read, rightToLeft, from, to, readNumber, minQuality);
+
+    // Lowest and highest reference position of the aligned bases (sequencing cycles from..to-1) of a mate; for a trimmed-to-nothing mate (from >= to) the extent of the whole mate.
+    private static (long Low, long High) KeptExtent(BisulfiteRead read, bool rightToLeft, int from, int to)
+    {
+        int length = read.Sequence.Length;
+        var refPos = read.Cigar is null ? null : AlignedReferencePositions(read);
+        long low = long.MaxValue, high = long.MinValue;
+        for (int cycle = from; cycle < to; cycle++)
+        {
+            int i = rightToLeft ? length - 1 - cycle : cycle;
+            long p = refPos is null ? (long)read.StartPosition + i : refPos[i];
+            if (p < 0)
+                continue;
+            low = Math.Min(low, p);
+            high = Math.Max(high, p);
+        }
+        return low > high ? (read.StartPosition, read.StartPosition + length - 1L) : (low, high);
+    }
+
+    // Reference position of every read base (-1 for an inserted or soft-clipped base) of a read with a CIGAR.
+    private static int[] AlignedReferencePositions(BisulfiteRead read)
+    {
+        var ops = ParseCigar(read.Cigar!, read.Sequence.Length, nameof(read));
+        var refPos = new int[read.Sequence.Length];
+        long r = read.StartPosition;
+        int q = 0;
+        foreach (var (count, op) in ops)
+        {
+            for (int k = 0; k < count; k++)
+            {
+                switch (op)
+                {
+                    case 'M':
+                        refPos[q++] = (int)r++;
+                        break;
+                    case 'I':
+                    case 'S':
+                        refPos[q++] = -1;
+                        break;
+                    default: // 'D'
+                        r++;
+                        break;
+                }
+            }
+        }
+        return refPos;
     }
 
     private static void ValidateRead(BisulfiteRead read, BisulfiteCallingOptions options, string parameterName)
@@ -253,8 +306,6 @@ public static partial class EpigeneticsAnalyzer
     {
         ValidateRead(read1, options, parameterName);
         ValidateRead(read2, options, parameterName);
-        if (read1.Cigar is not null || read2.Cigar is not null)
-            throw new ArgumentException("Gapped reads (a CIGAR) are supported for single-end calling only.", parameterName);
         if (read1.ReverseStrand != read2.ReverseStrand || read1.ComplementaryStrand != read2.ComplementaryStrand)
             throw new ArgumentException("The mates of a pair must carry the same fragment strand flags.", parameterName);
     }
