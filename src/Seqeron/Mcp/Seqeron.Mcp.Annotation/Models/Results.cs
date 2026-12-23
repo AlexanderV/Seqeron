@@ -347,8 +347,38 @@ public record MethylationProfileDto(
 /// <summary>CpG island record.</summary>
 public record CpGIslandDto(int Start, int End, double GcContent, double CpGRatio);
 
-/// <summary>Bisulfite read input (<c>ReverseStrand</c> = read of the original bottom strand, G→A in forward orientation).</summary>
-public record BisulfiteReadDto(string ReadSequence, int StartPosition, bool ReverseStrand = false);
+/// <summary>
+/// Bisulfite read input (<c>ReverseStrand</c> = read of the original bottom strand, G→A in forward orientation;
+/// <c>ComplementaryStrand</c> = CTOT/CTOB read; <c>Qualities</c> = Phred+33 in the orientation of <c>ReadSequence</c>).
+/// </summary>
+public record BisulfiteReadDto(
+    string ReadSequence, int StartPosition, bool ReverseStrand = false, bool ComplementaryStrand = false, string? Qualities = null);
+
+/// <summary>A bisulfite read pair (mates 1 and 2 of one fragment).</summary>
+public record BisulfiteReadPairDto(BisulfiteReadDto Read1, BisulfiteReadDto Read2);
+
+/// <summary>One M-bias table row (position is 1-based in the trimmed read, in sequencing orientation).</summary>
+public record MBiasPositionDto(
+    int ReadNumber, string Context, int Position, int Methylated, int Unmethylated, double? MethylationLevel);
+
+/// <summary>Result of bisulfite_mbias.</summary>
+public record BisulfiteMBiasResult(IReadOnlyList<MBiasPositionDto> Positions);
+
+/// <summary>Aligned sequencing read or fragment (0-based, half-open) for call_peaks.</summary>
+public record ReadIntervalDto(string Chromosome, int Start, int End, bool ReverseStrand = false);
+
+/// <summary>A peak of call_peaks (MACS3 narrowPeak; summit is an absolute position).</summary>
+public record CalledPeakDto(
+    string Chromosome, int Start, int End, int Summit, double Pileup, double FoldEnrichment, double PValueScore, double QValueScore);
+
+/// <summary>A segment of the call_peaks score tracks.</summary>
+public record PeakTrackSegmentDto(
+    string Chromosome, int Start, int End, double Treatment, double Lambda, double PValueScore, double QValueScore);
+
+/// <summary>Result of call_peaks.</summary>
+public record CallPeaksResult(
+    IReadOnlyList<CalledPeakDto> Peaks, double FragmentSize, int TagSize, long TreatmentTotal, long ControlTotal,
+    IReadOnlyList<int> AlternativeFragmentSizes, IReadOnlyList<PeakTrackSegmentDto>? Track);
 
 /// <summary>Differentially methylated region.</summary>
 public record DmrDto(
@@ -546,6 +576,17 @@ public record ClassifyPreMiRnaMiPredResult(
     bool IsHairpinLike, int BasePairs, bool HasMultiloop, int Length,
     double? PValue, IReadOnlyList<double>? Features, int RealVotes, int TreeCount,
     double? RealProbability, bool IsPreMiRna, int Seed, int ShuffleCount);
+
+/// <summary>
+/// Result of classify_pre_mirna_micropred. <c>Found</c> is false when nothing remains of the sequence or a feature is
+/// undefined (then <c>Features</c> and <c>ScaledFeatures</c> are null). <c>Features</c> are the 21 raw features in the SVM order
+/// (%(C+G), MFEI1, MFEI2, dG, dQ, dF, zD, NEFE, Diff, dS, dS/L, Avg_BP_Stems, (A-U)/L, (G-C)/L, (G-U)/L, %(A-U)/stems,
+/// %(G-C)/stems, %(G-U)/stems, MFEI3, MFEI4, Diversity).
+/// </summary>
+public record ClassifyPreMiRnaMicroPredResult(
+    bool Found, string Sequence, string DotBracket, double FreeEnergy,
+    IReadOnlyList<double>? Features, IReadOnlyList<double>? ScaledFeatures, double DecisionValue,
+    bool IsPreMiRna, int Seed, int ShuffleCount);
 
 /// <summary>Result of compute_mipred_features: the 34 features V1..V34.</summary>
 public record ComputeMiPredFeaturesResult(IReadOnlyList<double> Features);

@@ -1,5 +1,8 @@
 # Validation Report: PROTMOTIF-FIND-001 — Protein Motif Search
 
+> **Superseded in part by B14 F1, F9-F15, F36, F38, F40 (2026-12-23;** [review report](../review-2026-09/B14.md)**).** The text below is the earlier record.
+> No longer valid: "overlapping occurrences are all returned" (a hit inside the previous hit is dropped, F1), the list of 5 non-PROSITE patterns (now 7), and the time-out behaviour (F12).
+
 - **Validated:** 2026-06-24   **Area:** ProteinMotif
 - **Canonical method(s):** `ProteinMotifFinder.FindMotifByPattern(sequence, regexPattern, motifName, patternId)`, `ProteinMotifFinder.FindCommonMotifs(proteinSequence)`, `ProteinMotifFinder.CommonMotifs` (dictionary)
 - **Stage A verdict:** PASS-WITH-NOTES

@@ -30,6 +30,8 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "embl_features",
         "embl_parse",
         "embl_statistics",
+        "fasta_build_index",
+        "fasta_fetch_region",
         "fasta_format",
         "fasta_parse",
         "fasta_write",

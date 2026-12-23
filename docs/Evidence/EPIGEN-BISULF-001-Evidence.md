@@ -148,6 +148,16 @@ Test derivations: scipy `binom.ppf([5e-5, 0.99995], 20000, p)` = [148, 257] (p =
 3. Babraham Bioinformatics. Bismark Bisulfite Mapper – User Guide v0.15.0 (2016). https://www.bioinformatics.babraham.ac.uk/projects/bismark/Bismark_User_Guide_v0.15.0.pdf
 4. Schultz MD, Schmitz RJ, Ecker JR (2012). 'Leveling' the playing field for analyses of single-base resolution DNA methylomes. Trends Genet. 28(12):583–585. https://doi.org/10.1016/j.tig.2012.10.012
 
+## Audit A16 + A18 (B15)
+
+- Bismark v0.24.2 `bismark_methylation_extractor` (raw.githubusercontent.com/FelixKrueger/Bismark/v0.24.2): `--ignore*` trimming, `--no_overlap`
+  (default for paired-end), `M-bias.txt`. Run as oracle with only its progress `sleep` calls removed; XM strings from the unmodified
+  `methylation_call`. 240 cases / 8251 calls, all equal.
+- methylKit `src/methCall.cpp` `processBismarkAln`: a base below `minqual` is not counted.
+- Over-conversion: Frommer et al. 1992 (PNAS 89:1827) and Clark et al. 1994 (NAR 22:2990). Only search snippets of Clark 1994 were seen
+  (conversion conditions under which 5mC is non-reactive); no over-conversion rate was taken from either, so it is a caller parameter
+  with default 0.
+
 ---
 
 ## Change History

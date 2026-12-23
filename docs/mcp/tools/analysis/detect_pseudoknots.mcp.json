@@ -48,6 +48,7 @@
     "required": ["items"]
   },
   "errors": [
+    {"code": 1001, "message": "Base pairs cannot contain a null element", "condition": "a basePairs element is null"},
     {"code": 1001, "message": "Unknown base pair type: {type}", "condition": "a basePairs item has a type other than WatsonCrick, Wobble or NonCanonical"}
   ],
   "examples": [
@@ -57,7 +58,7 @@
         { "position1": 0, "position2": 5, "base1": "G", "base2": "C", "type": "WatsonCrick" },
         { "position1": 3, "position2": 8, "base1": "G", "base2": "C", "type": "WatsonCrick" }
       ] },
-      "output": { "items": [ { "start1": 0, "end1": 5, "start2": 3, "end2": 8 } ] }
+      "output": { "items": [ { "start1": 0, "end1": 5, "start2": 3, "end2": 8, "crossingPairs": [ { "position1": 0, "position2": 5, "base1": "G", "base2": "C", "type": "WatsonCrick" }, { "position1": 3, "position2": 8, "base1": "G", "base2": "C", "type": "WatsonCrick" } ] } ] }
     },
     {
       "name": "Nested pairs (no pseudoknot)",

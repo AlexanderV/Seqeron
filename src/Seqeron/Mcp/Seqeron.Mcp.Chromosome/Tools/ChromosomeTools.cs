@@ -109,12 +109,12 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "analyze_centromere", Title = "Centromere — Analyze", ReadOnly = true)]
-    [Description("Locate the centromere region by alpha-satellite-like repeat content and classify its type per Levan et al. (1964).")]
+    [Description("Predict the centromere region as the largest region of the most abundant tandem repeat with a 100-200 bp monomer (Melters et al. 2013) and classify its type per Levan et al. (1964).")]
     public static SourceCa.CentromereResult AnalyzeCentromere(
         [Description("Chromosome name.")] string chromosomeName,
         [Description("Chromosome sequence.")] string sequence,
-        [Description("Scan window size in bp (default 100000).")] int windowSize = 100000,
-        [Description("Minimum alpha-satellite-like content (default 0.3).")] double minAlphaSatelliteContent = 0.3)
+        [Description("Shortest region reported, in bp (default 100000); arrays up to half of it apart are joined.")] int windowSize = 100000,
+        [Description("Minimum fraction of the region covered by the repeat, alpha satellite or not (default 0.3).")] double minAlphaSatelliteContent = 0.3)
     {
         if (string.IsNullOrEmpty(chromosomeName))
             throw new ArgumentException("Chromosome name cannot be null or empty", nameof(chromosomeName));
@@ -129,38 +129,37 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "predict_g_bands", Title = "Cytogenetic — Predict G-bands", ReadOnly = true)]
-    [Description("Predict cytogenetic G-band pattern from sequence GC content (gpos100/gpos50/gneg, simplified).")]
+    [Description("Predict the G-band pattern of a chromosome: a position is dark where the GC content of a local window is lower than that of a regional window (Niimura & Gojobori 2002). Stains are gpos100/75/50/25, gneg and acen; bands are numbered outwards from the given centromere. Needs megabases of sequence with the default windows.")]
     public static CytogeneticBandsResult PredictGBands(
-        [Description("Chromosome name.")] string chromosomeName,
-        [Description("Chromosome sequence.")] string sequence,
-        [Description("Band size in bp (default 5,000,000).")] int bandSize = 5000000,
-        [Description("GC threshold for dark band (default 0.37).")] double darkBandGcThreshold = 0.37,
-        [Description("GC threshold for light band (default 0.45).")] double lightBandGcThreshold = 0.45)
+        [Description("Chromosome name, used in the band names.")] string chromosomeName,
+        [Description("Chromosome sequence, short-arm end first.")] string sequence,
+        [Description("0-based start of the centromere. Omit when unknown: the sequence is one arm and bands have no names.")] int? centromereStart = null,
+        [Description("0-based end of the centromere, exclusive. Omit for a single position.")] int? centromereEnd = null,
+        [Description("Local window in bp (default 2,500,000).")] int localWindow = 2_500_000,
+        [Description("Regional window in bp, longer than the local window (default 9,300,000).")] int regionalWindow = 9_300_000,
+        [Description("Step in bp, at most the local window (default 10,000).")] int step = 10_000)
     {
         if (string.IsNullOrEmpty(chromosomeName))
             throw new ArgumentException("Chromosome name cannot be null or empty", nameof(chromosomeName));
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
-        if (bandSize <= 0)
-            throw new ArgumentException("Band size must be positive", nameof(bandSize));
 
-        return new(SourceCa.PredictGBands(chromosomeName, sequence, bandSize, darkBandGcThreshold, lightBandGcThreshold).ToList());
+        return new(SourceCa.PredictGBands(chromosomeName, sequence, centromereStart, centromereEnd, localWindow, regionalWindow, step));
     }
 
     [McpServerTool(Name = "find_heterochromatin_regions", Title = "Heterochromatin — Find regions", ReadOnly = true)]
-    [Description("Identify heterochromatin regions by k-mer repeat content; classifies as Telomeric, Centromeric, or Constitutive.")]
+    [Description("Find constitutive-heterochromatin DNA by its repeats: alpha satellite, human satellites 1A/1B/2/3, beta, gamma and other centromeric satellites, and terminal telomere repeats. Optionally also tandem arrays of unknown families (other species).")]
     public static HeterochromatinRegionsResult FindHeterochromatinRegions(
-        [Description("Chromosome sequence.")] string sequence,
-        [Description("Window size in bp (default 100000).")] int windowSize = 100000,
-        [Description("Minimum repeat content fraction (default 0.5).")] double minRepeatContent = 0.5)
+        [Description("DNA sequence.")] string sequence,
+        [Description("Minimum bases inside repeat copies of a region (default 3000).")] int minRepeatLength = 3_000,
+        [Description("Largest distance in bp between neighbouring copies of a region (default 5000).")] int maxGap = 5_000,
+        [Description("Also report tandem arrays of unknown families (units of 5-500 bp) of at least this length in bp. Omit to skip this search.")] int? minUnclassifiedLength = null)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
-        if (windowSize <= 0)
-            throw new ArgumentException("Window size must be positive", nameof(windowSize));
 
-        return new(SourceCa.FindHeterochromatinRegions(sequence, windowSize, minRepeatContent)
-            .Select(r => new HeterochromatinRegion(r.Start, r.End, r.Type))
+        return new(SourceCa.FindHeterochromatinRegions(sequence, minRepeatLength, maxGap, minUnclassifiedLength)
+            .Select(r => new HeterochromatinRegion(r.Start, r.End, r.Type.ToString(), r.RepeatLength))
             .ToList());
     }
 

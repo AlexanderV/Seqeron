@@ -1,0 +1,296 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_immunostim_profile",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaImmunostim.Analyze",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaImmunostim.cs#L241",
+  "description": "Profiles the innate-immune-sensing liabilities of an in-vitro-transcribed mRNA sequence: occurrences of the TLR7/8 stimulatory motifs (RNA40 of Heil 2004, GUCCUUCAA of Hornung 2005, UGUGU / UGU of Judge 2005), uridine count and unmodified-uridine count U x (1 - f) for a declared modified-uridine fraction f (Kariko 2005, 2008), dsRNA hazards of the minimum-free-energy fold (longest uninterrupted helix with 30 / 40 / 500 bp length-scale flags, 5' paired blunt end for RIG-I when uncapped, 3' self-priming hairpin; Hornung 2006, Schlee 2009, Gholamalipour 2018, Mu 2018) and CpG content (informational, DNA-only, never changes the risk). The Low / Elevated / High class is a transparent decision table, not a validated score; the antisense by-product is not modelled. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "transcript": {
+        "type": "string",
+        "description": "Transcript, RNA or DNA coding strand (ACGUT, any case)."
+      },
+      "modified_uridine_fraction": {
+        "type": "number",
+        "description": "Fraction of uridines replaced by a modified nucleoside, 0..1 (default 0); only 1 suppresses the TLR7/8 ssRNA channel.",
+        "default": 0
+      },
+      "is_capped": {
+        "type": "boolean",
+        "description": "True when the transcript carries a 5' cap (default false: raw T7 transcript with 5' triphosphate).",
+        "default": false
+      }
+    },
+    "required": [
+      "transcript"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "motifs": {
+        "type": "array",
+        "description": "Stimulatory motif occurrences (0-based), start ascending then length descending.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "motif": {
+              "type": "string",
+              "description": "Motif."
+            },
+            "source": {
+              "type": "string",
+              "description": "Citation."
+            },
+            "start": {
+              "type": "integer",
+              "description": "0-based start."
+            },
+            "length": {
+              "type": "integer",
+              "description": "Motif length."
+            }
+          },
+          "required": [
+            "motif",
+            "source",
+            "start",
+            "length"
+          ]
+        }
+      },
+      "uridines": {
+        "type": "object",
+        "description": "Uridine profile.",
+        "properties": {
+          "length": {
+            "type": "integer",
+            "description": "Transcript length."
+          },
+          "uridines": {
+            "type": "integer",
+            "description": "U count."
+          },
+          "uridineFraction": {
+            "type": "number",
+            "description": "U / length."
+          },
+          "unmodifiedUridines": {
+            "type": "number",
+            "description": "U x (1 - f)."
+          },
+          "guFraction": {
+            "type": "number",
+            "description": "(G + U) / length (informational)."
+          },
+          "tlr78SsRnaChannelActive": {
+            "type": "boolean",
+            "description": "U > 0 and f < 1."
+          }
+        },
+        "required": [
+          "length",
+          "uridines",
+          "uridineFraction",
+          "unmodifiedUridines",
+          "guFraction",
+          "tlr78SsRnaChannelActive"
+        ]
+      },
+      "dsRna": {
+        "type": "object",
+        "description": "Helix metrics of the MFE structure.",
+        "properties": {
+          "structure": {
+            "type": "string",
+            "description": "Dot-bracket MFE structure."
+          },
+          "longestUninterruptedHelix": {
+            "type": "integer",
+            "description": "Longest run of stacked pairs (bp)."
+          },
+          "longestHelixStart": {
+            "type": "integer",
+            "description": "0-based 5' start of that helix."
+          },
+          "threePrimeTerminalHelix": {
+            "type": "integer",
+            "description": "Helix containing the last nucleotide (0 if unpaired)."
+          },
+          "fivePrimePartner": {
+            "type": "integer",
+            "description": "Partner of nucleotide 0, -1 if unpaired."
+          },
+          "fivePrimeThreePrimeOverhang": {
+            "type": "integer",
+            "description": "n - 1 - partner, -1 if unpaired."
+          },
+          "pairedFraction": {
+            "type": "number",
+            "description": "Paired nucleotides / length."
+          }
+        },
+        "required": [
+          "structure",
+          "longestUninterruptedHelix",
+          "longestHelixStart",
+          "threePrimeTerminalHelix",
+          "fivePrimePartner",
+          "fivePrimeThreePrimeOverhang",
+          "pairedFraction"
+        ]
+      },
+      "cpg": {
+        "type": "object",
+        "description": "CpG content (informational, DNA-only).",
+        "properties": {
+          "cgCount": {
+            "type": "integer",
+            "description": "CG dinucleotides."
+          },
+          "observedExpected": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "CG x L / (C x G); null if no C or G."
+          },
+          "kriegHexamerStarts": {
+            "type": "array",
+            "description": "0-based starts of RRCGYY hexamers.",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "tlr9RelevantToRna": {
+            "type": "boolean",
+            "description": "Always false."
+          }
+        },
+        "required": [
+          "cgCount",
+          "observedExpected",
+          "kriegHexamerStarts",
+          "tlr9RelevantToRna"
+        ]
+      },
+      "rigI5pppRisk": {
+        "type": "boolean",
+        "description": "Uncapped, f < 1, 5' nucleotide paired and blunt."
+      },
+      "threePrimeExtensionHazard": {
+        "type": "boolean",
+        "description": "Last nucleotide ends a helix of >= 2 bp."
+      },
+      "helixAtLeast30": {
+        "type": "boolean",
+        "description": "Helix >= 30 bp (length-scale fact, not a threshold of activation)."
+      },
+      "helixAtLeast40": {
+        "type": "boolean",
+        "description": "Helix >= 40 bp."
+      },
+      "helixAtLeast500": {
+        "type": "boolean",
+        "description": "Helix >= 500 bp (MDA5 length scale)."
+      },
+      "risk": {
+        "type": "string",
+        "description": "Low | Elevated | High (decision table, not a validated score)."
+      },
+      "notes": {
+        "type": "array",
+        "description": "Research-grade statement and not-modelled caveats.",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "motifs",
+      "uridines",
+      "dsRna",
+      "cpg",
+      "rigI5pppRisk",
+      "threePrimeExtensionHazard",
+      "helixAtLeast30",
+      "helixAtLeast40",
+      "helixAtLeast500",
+      "risk",
+      "notes"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Transcript cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "modified_uridine_fraction must be within [0, 1]."
+    },
+    {
+      "code": 1003,
+      "message": "Character outside ACGUT."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Hornung 9-mer in an unstructured transcript",
+      "input": {
+        "transcript": "AAAAAAAAAAGUCCUUCAAAAAAAAAAA",
+        "modified_uridine_fraction": 0,
+        "is_capped": true
+      },
+      "output": {
+        "motifs": [
+          {
+            "motif": "GUCCUUCAA",
+            "source": "Hornung 2005",
+            "start": 10,
+            "length": 9
+          }
+        ],
+        "uridines": {
+          "length": 28,
+          "uridines": 3,
+          "uridineFraction": 0.10714285714285714,
+          "unmodifiedUridines": 3,
+          "guFraction": 0.14285714285714285,
+          "tlr78SsRnaChannelActive": true
+        },
+        "dsRna": {
+          "structure": "............................",
+          "longestUninterruptedHelix": 0,
+          "longestHelixStart": -1,
+          "threePrimeTerminalHelix": 0,
+          "fivePrimePartner": -1,
+          "fivePrimeThreePrimeOverhang": -1,
+          "pairedFraction": 0
+        },
+        "cpg": {
+          "cgCount": 0,
+          "observedExpected": 0,
+          "kriegHexamerStarts": [],
+          "tlr9RelevantToRna": false
+        },
+        "rigI5pppRisk": false,
+        "threePrimeExtensionHazard": false,
+        "helixAtLeast30": false,
+        "helixAtLeast40": false,
+        "helixAtLeast500": false,
+        "risk": "Elevated",
+        "notes": [
+          "Research-grade, alpha, not for clinical or diagnostic use.",
+          "The antisense by-product at the promoter-less template end is not modelled (template property, see MRNA-IVT-001).",
+          "Helix thresholds 30/40/500 bp are assay and length-scale facts, the risk class is a transparent decision table, not a validated score.",
+          "Forsbach 2008 TLR8 motifs and UR/URR are not implemented (source unreachable)."
+        ]
+      }
+    }
+  ]
+}
