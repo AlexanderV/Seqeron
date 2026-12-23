@@ -68,6 +68,7 @@
 | `IsInvarContaminationRisk(loci, afThreshold)` | OncologyAnalyzer | Canonical | Sample unusable as control |
 | `ScoreInvarControl(molecules, profile, …)` | OncologyAnalyzer | Canonical | Control scores (1 + bootstrap resamples) |
 | `CalibrateInvarDetectionThreshold(patients, controls, minReads)` | OncologyAnalyzer | Canonical | Detection cut-off |
+| `FilterInvarPileup(records, options)` | OncologyAnalyzer | Canonical | Pileup record filters and multiallelic blacklist (INVAR2 `createMutationsTable.R`) |
 | `CallInvarSamples(patientScores, controlScores, …)` | OncologyAnalyzer | Canonical | Final call per sample (INVAR2 `getIFPatientData`) |
 | `SuppressOutlierLoci(loci, α, afThreshold, maxMutantReads)` | OncologyAnalyzer | Canonical | INVAR patient-specific outlier suppression (Bonferroni binomial test) |
 | `EstimateLocusBackground(controlObservations, controlProportion, maxBgAf)` | OncologyAnalyzer | Canonical | Control-derived per-locus background error + locus-noise verdict |
@@ -155,6 +156,8 @@ Added by review B25 (reference: original INVAR2 R code, `tools/review/oracles/B2
 | M39 | `ScoreInvarControl_FirstScoreIsTheSample_OthersAreResamples` | control scores |
 | K7–K12 | `FromKernelDensity_DefaultSmoothing_IsInvar2Default`, `FromKernelDensity_LengthOutsideWindow_LowersTotalMass`, `FromKernelDensity_NoMolecules_Throws`, `ExcludeSampleMutantMolecules_SubtractsMutantMoleculesOnly` | size profile |
 | M40 | `CallInvarSamples_Cohort_MatchesInvar2`, `CallInvarSamples_ContaminationLimitOne_KeepsAllControls`, `CallInvarSamples_DeepPatients_CalibratesOnDeepControlsOnly` | ADJUSTED_IMAF, DETECTED, SPECIFICITY, LOW_SENSITIVITY (`mrd_invar2_calls_oracle.R`; file `OncologyAnalyzer_InvarSampleCalls_Tests.cs`) |
+| M41 | `FilterInvarPileup_MatchesInvar2` (5) | records kept and blacklist under script, pipeline and three other settings (`mrd_invar2_pileup_oracle.R`; file `OncologyAnalyzer_InvarPileup_Tests.cs`) |
+| M42 | `FilterInvarPileup_VerdictNamesTheFailedFilter`, `FilterInvarPileup_OneAlternateAllele_IsNeverMultiallelic` | reason per record, `n() > 1` |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
