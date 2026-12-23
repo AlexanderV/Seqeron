@@ -10,12 +10,12 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     depth track into non-overlapping fixed-size full windows, takes each window's mean
 ///     depth, converts it to <c>log2(RD_w / RD_ref)</c> and an integer copy number
 ///     <c>round(2·2^log2)</c>, emitting one <see cref="StructuralVariantAnalyzer.CopyNumberSegment"/>
-///     per non-zero window (canonical);
+///     per window (canonical);
 ///   • <see cref="StructuralVariantAnalyzer.SegmentCopyNumber"/> — consumes per-window log2
-///     ratios directly and merges maximal runs of equal copy number (segmentation variant).
+///     ratios directly and merges maximal runs of equal copy number (CNVkit cn filter).
 ///
 /// SCOPE. This file is scoped strictly to SV-CNV-001 — the deterministic depth→CN numeric
-/// transform. It is NOT a statistical segmentation/change-point test (no CBS), and the
+/// transform (circular binary segmentation of probes is covered by CircularBinarySegmentationTests). The
 /// caller models no tumour purity, GC bias, or allele-specific signal (docs §1, §5.3
 /// "Not implemented"). The sibling units split-read breakpoint localization
 /// (SV-BREAKPOINT-001) and paired-end SV typing (SV-DETECT-001) are SEPARATE units and
@@ -30,9 +30,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// EITHER a well-defined, theory-correct value OR a documented, intentional outcome
 /// (ArgumentNullException for null depth, ArgumentOutOfRangeException for windowSize ≤ 0).
 /// The headline hazards for THIS unit, which is built on a division and a log2, are:
-///   • zero coverage → a zero-depth window has an undefined ratio (log2 0 = −∞); it MUST be
-///     dropped as a no-call, never yield a −∞ / NaN copy number, and never divide by zero
-///     (§3.3, §6.1, INV-06);
+///   • zero coverage → a zero-depth window is copy number 0 with log2 sentinel −20; never a
+///     −∞ / NaN value and never a divide-by-zero (§3.3, §6.1, INV-06);
 ///   • a single bin / windowSize ≥ length → exactly one (or zero) full window; the trailing
 ///     partial window is dropped, with no off-by-one or empty-window crash (§6.1, INV-05);
 ///   • ratio = 1 (RD_w = RD_ref) → log2 = 0 → CN = 2 (neutral); the round-to-even of
@@ -63,7 +62,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     reference ≤ 0 ⇒ no segments                                  (§3.1, §4.1[2], ASM-01)
 ///   • log2 = log2(RD_w / RD_ref); CN = max(0, round(2·2^log2))      (§2.2, INV-02, INV-03)
 ///   • RD_w = RD_ref ⇒ log2 = 0 ⇒ CN = 2 (diploid neutral)                (INV-01, §6.1)
-///   • a zero-depth window is a no-call (excluded), not a finite call      (INV-06, §6.1)
+///   • a zero-depth window is CN 0 with log2 −20                          (INV-06, §6.1)
 ///   • CN is monotonically non-decreasing in RD_w                          (INV-04)
 ///   • defaults: windowSize 100, ploidy 2                                  (§3.1, §4.2)
 ///   • null depth/logRatios ⇒ ArgumentNullException; windowSize ≤ 0 ⇒
@@ -105,8 +104,8 @@ public sealed class StructuralVariantCopyNumberFuzzTests
     {
         foreach (var seg in segments)
         {
-            double.IsNaN(seg.LogRatio).Should().BeFalse("a no-call window is excluded, never emitted with NaN log2 (INV-06)");
-            double.IsInfinity(seg.LogRatio).Should().BeFalse("log2 of a positive mean depth is finite (INV-06)");
+            double.IsNaN(seg.LogRatio).Should().BeFalse("a segment never carries a NaN log2 (INV-06)");
+            double.IsInfinity(seg.LogRatio).Should().BeFalse("log2 is finite, also for uncovered windows (INV-06)");
 
             seg.CopyNumber.Should().BeGreaterThanOrEqualTo(0, "copy number is clamped non-negative (INV-03)");
             seg.CopyNumber.Should().Be(ExpectedCopyNumber(seg.LogRatio),
@@ -231,24 +230,21 @@ public sealed class StructuralVariantCopyNumberFuzzTests
     #region SV-CNV-001 — BE boundary: zero coverage (no divide-by-zero / no −∞)
 
     [Test]
-    public void DetectCNV_ZeroDepthWindow_IsNoCall_Excluded()
+    public void DetectCNV_ZeroDepthWindow_IsCopyNumberZero()
     {
-        // "zero coverage" boundary (checklist row 202): a window whose mean depth is 0 has
-        // an undefined ratio (log2 0 = −∞). It MUST be dropped as a no-call (INV-06), never
-        // emitted with a −∞/NaN log2. Here window 1 (positions 4..7) is all-zero; windows 0
-        // and 2 are valid neutral/gain calls against ref 50.
+        // "zero coverage" boundary (checklist row 202): a window without reads is CN 0 with CNVkit's
+        // zero-coverage log2 sentinel -20 (INV-06), never −∞/NaN.
         int[] depth =
         {
             50, 50, 50, 50,   // mean 50  → log2 0   → CN 2
-             0,  0,  0,  0,   // mean 0   → no-call (excluded, INV-06)
+             0,  0,  0,  0,   // mean 0   → log2 -20 → CN 0
            100,100,100,100,   // mean 100 → log2 1   → CN 4
         };
 
         var segments = DetectCNV(depth, windowSize: 4, referenceDepth: 50).ToList();
 
-        segments.Should().HaveCount(2, "the zero-depth window is excluded as a no-call (INV-06)");
-        segments.Should().OnlyContain(s => s.Start != 4, "no segment is emitted for the zero-depth window");
-        segments.Select(s => s.CopyNumber).Should().Equal(2, 4);
+        segments.Select(s => s.CopyNumber).Should().Equal(2, 0, 4);
+        segments[1].LogRatio.Should().Be(-20.0);
         AssertWellFormed(segments);
     }
 
@@ -488,8 +484,7 @@ public sealed class StructuralVariantCopyNumberFuzzTests
             {
                 foreach (double m in means)
                 {
-                    if (m <= 0) continue; // zero-depth no-call (INV-06)
-                    expectedCns.Add(ExpectedCopyNumber(Math.Log2(m / refDepth)));
+                    expectedCns.Add(m > 0 ? ExpectedCopyNumber(Math.Log2(m / refDepth)) : 0); // INV-06
                 }
             }
 

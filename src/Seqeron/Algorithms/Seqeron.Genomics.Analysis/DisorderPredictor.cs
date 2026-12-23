@@ -38,8 +38,18 @@ namespace Seqeron.Genomics.Analysis;
 /// The published ANCHOR2 method (IUPred2A, Mészáros, Erdős &amp; Dosztányi 2018, NAR 46:W329-W337)
 /// is implemented in <see cref="PredictAnchor2"/> / <see cref="PredictMoRFsAnchor2"/> and needs the
 /// user's licensed IUPred2A parameter tables (<see cref="Iupred2aParameters"/>; not bundled — ELTE
-/// academic licence forbids redistribution). MoRFchibi (Malhis et al. 2016, Bioinformatics
-/// 32:1906-1913) is not implemented.</para>
+/// academic licence forbids redistribution). MoRFchibi 2.0 (MC2; Malhis &amp; Gsponer) is implemented in
+/// <see cref="PredictMoRFchibi"/> from the caller's copy of the MC2 weights and tables (<see cref="MoRFchibiParameters"/>).</para>
+///
+/// <para><b>IUPred2A / IUPred3.</b> <see cref="PredictIupred2Long"/>, <see cref="PredictIupred2Short"/>,
+/// <see cref="PredictIupred2Glob"/> (globular domains) and <see cref="PredictIupred3"/> (long/short/glob, medium or strong
+/// smoothing), <see cref="PredictIupred3Redox"/> follow the reference libraries <c>iupred2a_lib.py</c> / <c>iupred3_lib.py</c>
+/// and use the caller's licensed tables.</para>
+///
+/// <para><b>MobiDB-lite consensus.</b> <see cref="PredictMobiDbLiteConsensus"/> is the 5-of-8 consensus of MobiDB-lite
+/// (release 4.0 by default); its members are <see cref="PredictDisEmbl"/>, <see cref="PredictGlobPlot"/>,
+/// <see cref="PredictIupred1"/> (caller's parameter files) and the three ESpritz predictors, closed-source programs whose scores
+/// are supplied by the caller.</para>
 ///
 /// <para><b>Recommended use.</b>
 /// Suitable for educational purposes, demonstration, and coarse first-pass screening.
@@ -48,7 +58,7 @@ namespace Seqeron.Genomics.Analysis;
 /// ML model trained and validated on DisProt (Hatos et al. 2020, NAR 48:D269-D276,
 /// PMID 31713636).</para>
 /// </remarks>
-public static class DisorderPredictor
+public static partial class DisorderPredictor
 {
     #region Constants
 
@@ -227,6 +237,12 @@ public static class DisorderPredictor
     /// A MobiDB-lite 3.0 disorder-flavor sub-region: 0-based inclusive coordinates.
     /// </summary>
     public readonly record struct FlavorSubregion(int Start, int End, DisorderFlavor Flavor);
+
+    /// <summary>A predicted globular domain (0-based inclusive coordinates) of the IUPred "glob" mode.</summary>
+    public readonly record struct GlobularDomain(int Start, int End);
+
+    /// <summary>Result of the IUPred "glob" mode: per-residue disorder probabilities and the predicted globular domains.</summary>
+    public sealed record IupredGlobResult(double[] Scores, IReadOnlyList<GlobularDomain> Domains);
 
     /// <summary>
     /// Per-residue disorder prediction.
@@ -690,9 +706,9 @@ public static class DisorderPredictor
     /// Likewise the paper reports sub-regions of "at least nine residues" while the code uses
     /// <c>feature_len_thr = 10</c>. The code is followed here because it produces the MobiDB
     /// annotations.</para>
-    /// <para><b>Inputs.</b> MobiDB-lite's own IDRs are a consensus of eight external predictors,
-    /// which are not available here; the caller supplies the disordered regions (e.g. the TOP-IDP
-    /// regions of <see cref="PredictDisorderRegions"/>). When <paramref name="disorderedRegions"/>
+    /// <para><b>Inputs.</b> MobiDB-lite's own IDRs are the consensus of eight predictors
+    /// (<see cref="PredictMobiDbLiteConsensus"/>, which also calls this method); the caller may instead supply the
+    /// disordered regions (e.g. the TOP-IDP regions of <see cref="PredictDisorderRegions"/>). When <paramref name="disorderedRegions"/>
     /// is null the whole sequence is annotated (MobiDB-lite <c>--featuresOutsideIdr</c>). The
     /// low-complexity track is MobiDB-lite's <c>seg -x</c> mask (window 12, K1 2.2, K2 2.5); when
     /// <paramref name="lowComplexityMask"/> is null it is computed with
@@ -705,6 +721,9 @@ public static class DisorderPredictor
     /// whole sequence.</param>
     /// <param name="lowComplexityMask">Per-residue SEG mask (true = low complexity), same length as
     /// <paramref name="sequence"/>; null = computed with <see cref="PredictLowComplexityRegions"/>.</param>
+    /// <param name="release">MobiDB-lite release whose 7-residue windowing is followed: <see cref="MobiDbLiteRelease.V4"/>
+    /// (4.0, current <c>main</c>, default) or <see cref="MobiDbLiteRelease.V3"/>; they differ only in the windows of the first
+    /// three and last two residues and of sequences shorter than 4 residues.</param>
     /// <returns>Flavor sub-regions (0-based inclusive), ordered by start.</returns>
     /// <exception cref="ArgumentException"><paramref name="sequence"/> is null or empty, or the mask
     /// length differs from the sequence length.</exception>
@@ -712,10 +731,13 @@ public static class DisorderPredictor
     public static IReadOnlyList<FlavorSubregion> PredictFlavorSubregionsMobiDbLite(
         string sequence,
         IEnumerable<(int Start, int End)>? disorderedRegions = null,
-        IReadOnlyList<bool>? lowComplexityMask = null)
+        IReadOnlyList<bool>? lowComplexityMask = null,
+        MobiDbLiteRelease release = MobiDbLiteRelease.V4)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence must be non-empty.", nameof(sequence));
+        if (!Enum.IsDefined(release))
+            throw new ArgumentOutOfRangeException(nameof(release), release, "Unknown MobiDB-lite release.");
 
         string seq = SequenceCase.ToUpperAscii(sequence);
         int length = seq.Length;
@@ -744,11 +766,19 @@ public static class DisorderPredictor
         }
 
         // 1) Per-residue raw features over mirrored 7-residue windows (states.py:tokenize).
-        int n = FlavorWindowHalfWidth < length ? FlavorWindowHalfWidth : length - 1;
-        string padded = SequenceExtensions.ReverseSequence(seq.Substring(1, n)) + seq + SequenceExtensions.ReverseSequence(seq.Substring(length - n - 1, n));
         var raw = new char[length];
-        for (int i = 0; i < length; i++)
-            raw[i] = FlavorCode(ClassifyFlavorWindow(padded.AsSpan(i, 2 * n + 1), lcMask[i]));
+        if (release == MobiDbLiteRelease.V3)
+        {
+            int n = FlavorWindowHalfWidth < length ? FlavorWindowHalfWidth : length - 1;
+            string padded = SequenceExtensions.ReverseSequence(seq.Substring(1, n)) + seq + SequenceExtensions.ReverseSequence(seq.Substring(length - n - 1, n));
+            for (int i = 0; i < length; i++)
+                raw[i] = FlavorCode(ClassifyFlavorWindow(padded.AsSpan(i, 2 * n + 1), lcMask[i]));
+        }
+        else
+        {
+            for (int i = 0; i < length; i++)
+                raw[i] = FlavorCode(ClassifyFlavorWindow(MobiDbLite4Window(seq, i), lcMask[i]));
+        }
 
         // 2) Per-feature math morphology, merged hierarchically (codes 8 → 1; lower code wins).
         var merged = new char[length];
@@ -777,6 +807,52 @@ public static class DisorderPredictor
         }
 
         return result.OrderBy(r => r.Start).ToList();
+    }
+
+    /// <summary>Release of the MobiDB-lite reference code that <see cref="PredictFlavorSubregionsMobiDbLite"/> follows.</summary>
+    public enum MobiDbLiteRelease
+    {
+        /// <summary>
+        /// MobiDB-lite 3.x (<c>BioComputingUP/MobiDB-lite@v3</c>, <c>mdblib/states.py:tokenize</c>): every residue gets its
+        /// own centred, mirrored 7-residue window (n = min(3, L − 1)).
+        /// </summary>
+        V3,
+        /// <summary>
+        /// MobiDB-lite 4.0 (Mehdiabadi et al. 2025, Bioinformatics 41:btaf297; <c>src/mobidb_lite/consensus.py:_bin(size = 7)</c>,
+        /// current <c>main</c>, the default): identical hierarchy, thresholds and morphology, but the windows of the first three
+        /// residues are all the window of residue 0 and the last two residues get truncated windows (the code's
+        /// <c>x = L − (i + n) + 1</c> mirrors too few residues), and n is not reduced for sequences shorter than 4.
+        /// The 4.0 code is followed verbatim because it produces the current MobiDB annotations.
+        /// </summary>
+        V4
+    }
+
+    /// <summary>
+    /// MobiDB-lite 4.0 <c>consensus.py:_bin(sequence, size = 7)</c> window of residue <paramref name="i"/>
+    /// (n = ⌊(7 − 1) / 2⌋ = 3): <c>i &lt; n</c> → <c>seq[n::-1] + seq[1:n+1]</c> (Python slicing, clamped); <c>i + n &lt; L</c> →
+    /// <c>seq[i−n : i+n+1]</c>; otherwise <c>seq[i−n:] + reversed(seq)[1 : x+1]</c> with <c>x = L − (i + n) + 1</c>.
+    /// </summary>
+    private static string MobiDbLite4Window(string seq, int i)
+    {
+        const int n = 3;
+        int length = seq.Length;
+        if (i < n)
+        {
+            // seq[n::-1]: indices min(n, L-1) down to 0; seq[1:n+1]: indices 1 .. min(n, L-1).
+            int top = Math.Min(n, length - 1);
+            var sb = new System.Text.StringBuilder();
+            for (int k = top; k >= 0; k--) sb.Append(seq[k]);
+            for (int k = 1; k <= top; k++) sb.Append(seq[k]);
+            return sb.ToString();
+        }
+        if (i + n < length)
+            return seq.Substring(i - n, 2 * n + 1);
+
+        int x = length - (i + n) + 1;
+        var tail = new System.Text.StringBuilder(seq.Substring(i - n));
+        // reversed(seq)[1 : x+1]; an empty slice for x + 1 <= 1.
+        for (int k = 1; k <= x && k < length; k++) tail.Append(seq[length - 1 - k]);
+        return tail.ToString();
     }
 
     /// <summary>
@@ -1022,6 +1098,20 @@ public static class DisorderPredictor
     private const int Iupred2LongUpperCut = 100;
     private const int Iupred2LongSmoothingWindow = 10;
 
+    // IUPred2 "short" (iupred2a_lib.iupred mode 'short'): neighbourhood 2..25, smoothing ±10 with the terminal pad energy -1.26.
+    private const int Iupred2ShortUpperCut = 25;
+    private const int Iupred2ShortSmoothingWindow = 10;
+    private const double Iupred2ShortPadEnergy = -1.26;
+
+    // IUPred2 "glob" (mode 'glob'): long tables, smoothing ±15; domains from the energy profile (> 0.3, join gap < 45, length >= 35).
+    private const int Iupred2GlobSmoothingWindow = 15;
+    private const double GlobularEnergyThreshold = 0.3;
+    private const int GlobularMergeGap = 45;
+    private const int GlobularMinLength = 35;
+
+    // IUPred2A new_smoothing=True: second ±15 smoothing of the energy profile (long mode).
+    private const int Iupred2NewSmoothingWindow = 15;
+
     // ANCHOR2 parameters (IUPred2A iupred2a_lib.py anchor2(); identical in IUPred3 iupred3_lib.py and
     // reproducing the live iupred2a.elte.hu server output, see DISORDER-MORF-001 Evidence).
     // Score S_k = (E_gain,k(w1) − E_gain,0) × (I_k(w2) − I_0) — Mészáros 2018, with a correction term
@@ -1054,28 +1144,33 @@ public static class DisorderPredictor
     public sealed class Iupred2aParameters
     {
         internal readonly double[,] IupredLongMatrix;
-        internal readonly double[] Histogram;
-        internal readonly double HistogramMin;
-        internal readonly double HistogramMax;
-        internal readonly double HistogramStep;
+        internal readonly IupredHistogram LongHistogram;
         internal readonly double[,] Anchor2Matrix;
         internal readonly (char Residue, double Fraction)[] InterfaceComposition;
+        /// <summary>IUPred2 "short" energy matrix (null when the short tables were not supplied).</summary>
+        internal readonly double[,]? IupredShortMatrix;
+        /// <summary>IUPred2 "short" histogram (null when the short tables were not supplied).</summary>
+        internal readonly IupredHistogram? ShortHistogram;
+
+        /// <summary>True when the IUPred2 "short" tables (<c>iupred2_short_energy_matrix</c>, <c>short_histogram</c>) are loaded.</summary>
+        public bool HasShortTables => IupredShortMatrix is not null && ShortHistogram is not null;
 
         private Iupred2aParameters(
-            double[,] iupredLongMatrix, double[] histogram, double histogramMin, double histogramMax,
-            double[,] anchor2Matrix, (char, double)[] interfaceComposition)
+            double[,] iupredLongMatrix, IupredHistogram longHistogram,
+            double[,] anchor2Matrix, (char, double)[] interfaceComposition,
+            double[,]? iupredShortMatrix, IupredHistogram? shortHistogram)
         {
             IupredLongMatrix = iupredLongMatrix;
-            Histogram = histogram;
-            HistogramMin = histogramMin;
-            HistogramMax = histogramMax;
-            HistogramStep = (histogramMax - histogramMin) / histogram.Length;
+            LongHistogram = longHistogram;
             Anchor2Matrix = anchor2Matrix;
             InterfaceComposition = interfaceComposition;
+            IupredShortMatrix = iupredShortMatrix;
+            ShortHistogram = shortHistogram;
         }
 
         /// <summary>
         /// Loads the four IUPred2A parameter tables from readers (formats as in the class remarks).
+        /// The "short" tables are not loaded (<see cref="HasShortTables"/> is false); use the six-reader overload for them.
         /// </summary>
         /// <exception cref="ArgumentNullException">Any reader is null.</exception>
         /// <exception cref="FormatException">A line is malformed or the histogram has no bins.</exception>
@@ -1083,29 +1178,35 @@ public static class DisorderPredictor
             TextReader iupred2LongEnergyMatrix,
             TextReader longHistogram,
             TextReader anchor2EnergyMatrix,
-            TextReader anchor2InterfaceComposition)
+            TextReader anchor2InterfaceComposition) =>
+            Load(iupred2LongEnergyMatrix, longHistogram, anchor2EnergyMatrix, anchor2InterfaceComposition, null, null);
+
+        /// <summary>
+        /// Loads the four IUPred2A parameter tables plus (optionally) the IUPred2 "short" tables
+        /// (<c>iupred2_short_energy_matrix</c>, <c>short_histogram</c>), which <see cref="PredictIupred2Short(string, Iupred2aParameters)"/>
+        /// and the IUPred3 short mode need.
+        /// </summary>
+        /// <exception cref="ArgumentNullException">A required reader is null.</exception>
+        /// <exception cref="ArgumentException">Only one of the two short readers is given.</exception>
+        /// <exception cref="FormatException">A line is malformed or a histogram has no bins.</exception>
+        public static Iupred2aParameters Load(
+            TextReader iupred2LongEnergyMatrix,
+            TextReader longHistogram,
+            TextReader anchor2EnergyMatrix,
+            TextReader anchor2InterfaceComposition,
+            TextReader? iupred2ShortEnergyMatrix,
+            TextReader? shortHistogram)
         {
             ArgumentNullException.ThrowIfNull(iupred2LongEnergyMatrix);
             ArgumentNullException.ThrowIfNull(longHistogram);
             ArgumentNullException.ThrowIfNull(anchor2EnergyMatrix);
             ArgumentNullException.ThrowIfNull(anchor2InterfaceComposition);
+            if ((iupred2ShortEnergyMatrix is null) != (shortHistogram is null))
+                throw new ArgumentException("The IUPred2 short energy matrix and short histogram must be supplied together.");
 
             var iupredMatrix = ReadEnergyMatrix(iupred2LongEnergyMatrix);
             var anchorMatrix = ReadEnergyMatrix(anchor2EnergyMatrix);
-
-            var histogram = new List<double>();
-            double hMin = double.PositiveInfinity, hMax = double.NegativeInfinity;
-            foreach (var fields in ReadFields(longHistogram, skipComments: true))
-            {
-                if (fields.Length < 2)
-                    throw new FormatException("IUPred2A histogram line needs at least two columns.");
-                double position = ParseDouble(fields[1]);
-                if (position < hMin) hMin = position;
-                if (position > hMax) hMax = position;
-                histogram.Add(ParseDouble(fields[^1]));
-            }
-            if (histogram.Count == 0)
-                throw new FormatException("IUPred2A histogram contains no bins.");
+            var longHisto = ReadHistogram(longHistogram);
 
             var composition = new List<(char, double)>();
             foreach (var fields in ReadFields(anchor2InterfaceComposition, skipComments: false))
@@ -1115,16 +1216,24 @@ public static class DisorderPredictor
                 composition.Add((SequenceCase.ToUpperAscii(fields[1][0]), ParseDouble(fields[2])));
             }
 
-            return new Iupred2aParameters(iupredMatrix, histogram.ToArray(), hMin, hMax, anchorMatrix, composition.ToArray());
+            double[,]? shortMatrix = null;
+            IupredHistogram? shortHisto = null;
+            if (iupred2ShortEnergyMatrix is not null && shortHistogram is not null)
+            {
+                shortMatrix = ReadEnergyMatrix(iupred2ShortEnergyMatrix);
+                shortHisto = ReadHistogram(shortHistogram);
+            }
+
+            return new Iupred2aParameters(iupredMatrix, longHisto, anchorMatrix, composition.ToArray(), shortMatrix, shortHisto);
         }
 
         /// <summary>
         /// Loads the tables from an IUPred2A <c>data</c> directory (or its parent): files
         /// <c>iupred2_long_energy_matrix</c>, <c>long_histogram</c>, <c>anchor2_energy_matrix</c>,
-        /// <c>anchor2_interface_comp</c>.
+        /// <c>anchor2_interface_comp</c> and, when present, <c>iupred2_short_energy_matrix</c> and <c>short_histogram</c>.
         /// </summary>
         /// <exception cref="ArgumentException"><paramref name="dataDirectory"/> is null or empty.</exception>
-        /// <exception cref="FileNotFoundException">A table file is missing.</exception>
+        /// <exception cref="FileNotFoundException">A required table file is missing.</exception>
         public static Iupred2aParameters LoadFromDirectory(string dataDirectory)
         {
             ArgumentException.ThrowIfNullOrEmpty(dataDirectory);
@@ -1135,7 +1244,51 @@ public static class DisorderPredictor
             using var h = new StreamReader(Path.Combine(dir, "long_histogram"));
             using var a = new StreamReader(Path.Combine(dir, "anchor2_energy_matrix"));
             using var c = new StreamReader(Path.Combine(dir, "anchor2_interface_comp"));
+
+            string shortMatrixPath = Path.Combine(dir, "iupred2_short_energy_matrix");
+            string shortHistogramPath = Path.Combine(dir, "short_histogram");
+            if (File.Exists(shortMatrixPath) && File.Exists(shortHistogramPath))
+            {
+                using var sm = new StreamReader(shortMatrixPath);
+                using var sh = new StreamReader(shortHistogramPath);
+                return Load(m, h, a, c, sm, sh);
+            }
             return Load(m, h, a, c);
+        }
+
+        /// <summary>IUPred2A <c>read_histo</c> result: bin values, position range and step.</summary>
+        internal sealed class IupredHistogram
+        {
+            internal readonly double[] Values;
+            internal readonly double Min;
+            internal readonly double Max;
+            internal readonly double Step;
+
+            internal IupredHistogram(double[] values, double min, double max)
+            {
+                Values = values;
+                Min = min;
+                Max = max;
+                Step = (max - min) / values.Length;
+            }
+        }
+
+        private static IupredHistogram ReadHistogram(TextReader reader)
+        {
+            var histogram = new List<double>();
+            double hMin = double.PositiveInfinity, hMax = double.NegativeInfinity;
+            foreach (var fields in ReadFields(reader, skipComments: true))
+            {
+                if (fields.Length < 2)
+                    throw new FormatException("IUPred2A histogram line needs at least two columns.");
+                double position = ParseDouble(fields[1]);
+                if (position < hMin) hMin = position;
+                if (position > hMax) hMax = position;
+                histogram.Add(ParseDouble(fields[^1]));
+            }
+            if (histogram.Count == 0)
+                throw new FormatException("IUPred2A histogram contains no bins.");
+            return new IupredHistogram(histogram.ToArray(), hMin, hMax);
         }
 
         private static double[,] ReadEnergyMatrix(TextReader reader)
@@ -1189,28 +1342,134 @@ public static class DisorderPredictor
     /// <param name="parameters">IUPred2A tables (licensed, user-supplied).</param>
     /// <returns>Per-residue disorder probability in [0, 1].</returns>
     /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
-    public static double[] PredictIupred2Long(string sequence, Iupred2aParameters parameters)
+    public static double[] PredictIupred2Long(string sequence, Iupred2aParameters parameters) =>
+        PredictIupred2Long(sequence, parameters, newSmoothing: false);
+
+    /// <summary>
+    /// IUPred2 "long" with the optional second energy smoothing of IUPred2A
+    /// (<c>iupred(seq, 'long', new_smoothing=True)</c>: the ±10-smoothed energy is smoothed once more over ±15
+    /// before the histogram lookup). <paramref name="newSmoothing"/> = false is the default method.
+    /// </summary>
+    /// <param name="sequence">Protein sequence (case-insensitive). Null/empty → empty array.</param>
+    /// <param name="parameters">IUPred2A tables (licensed, user-supplied).</param>
+    /// <param name="newSmoothing">Apply the extra ±15 energy smoothing (IUPred2A <c>new_smoothing</c>).</param>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    public static double[] PredictIupred2Long(string sequence, Iupred2aParameters parameters, bool newSmoothing)
     {
         ArgumentNullException.ThrowIfNull(parameters);
         if (string.IsNullOrEmpty(sequence))
             return Array.Empty<double>();
-        string seq = SequenceCase.ToUpperAscii(sequence);
-        return Iupred2LongCore(seq, parameters);
+        return IupredScores(SequenceCase.ToUpperAscii(sequence), IupredMode.Long, parameters, newSmoothing, out _);
     }
 
-    private static double[] Iupred2LongCore(string seq, Iupred2aParameters p)
+    /// <summary>
+    /// IUPred2 "short" per-residue disorder probability — the variant for short disordered regions (e.g. missing
+    /// residues in X-ray structures): neighbourhood 2–25 positions away on each side, smoothing half-window ±10 where
+    /// positions beyond the termini contribute the constant energy −1.26 (IUPred2A <c>iupred(seq, 'short')</c>),
+    /// "short" energy matrix and histogram.
+    /// </summary>
+    /// <remarks>Port of <c>iupred2a_lib.iupred(seq, 'short')</c>; needs the licensed <c>iupred2_short_energy_matrix</c> and
+    /// <c>short_histogram</c> tables (<see cref="Iupred2aParameters.HasShortTables"/>). Note that the terminal padding makes the
+    /// short profile lower (more ordered) at the termini than the plain truncated average of the long variant.</remarks>
+    /// <param name="sequence">Protein sequence (case-insensitive). Null/empty → empty array.</param>
+    /// <param name="parameters">IUPred2A tables including the short tables.</param>
+    /// <returns>Per-residue disorder probability in [0, 1].</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">The short tables were not loaded.</exception>
+    public static double[] PredictIupred2Short(string sequence, Iupred2aParameters parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        RequireShortTables(parameters);
+        if (string.IsNullOrEmpty(sequence))
+            return Array.Empty<double>();
+        return IupredScores(SequenceCase.ToUpperAscii(sequence), IupredMode.Short, parameters, false, out _);
+    }
+
+    /// <summary>
+    /// IUPred2 "glob" mode: the long-variant energy profile with a ±15 smoothing window (disorder probability per residue,
+    /// as the long histogram gives it) together with the predicted <b>globular domains</b> — runs of smoothed energy &gt; 0.3,
+    /// runs separated by fewer than 45 positions joined, and joined runs of at least 35 residues kept
+    /// (IUPred2A <c>iupred(seq, 'glob')</c>).
+    /// </summary>
+    /// <remarks>Port of the globular-domain branch of <c>iupred2a_lib.iupred</c>; the domain list is the library's
+    /// <c>mgr</c> (the lib's text output reports it 1-based, here 0-based inclusive).</remarks>
+    /// <param name="sequence">Protein sequence (case-insensitive). Null/empty → empty result.</param>
+    /// <param name="parameters">IUPred2A tables (licensed, user-supplied).</param>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    public static IupredGlobResult PredictIupred2Glob(string sequence, Iupred2aParameters parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        if (string.IsNullOrEmpty(sequence))
+            return new IupredGlobResult(Array.Empty<double>(), Array.Empty<GlobularDomain>());
+        var scores = IupredScores(SequenceCase.ToUpperAscii(sequence), IupredMode.Glob, parameters, false, out var weighted);
+        return new IupredGlobResult(scores, FindGlobularDomains(weighted));
+    }
+
+    private enum IupredMode { Long, Short, Glob }
+
+    private static void RequireShortTables(Iupred2aParameters p)
+    {
+        if (!p.HasShortTables)
+            throw new InvalidOperationException(
+                "The IUPred2 short energy matrix and short histogram are not loaded " +
+                "(Iupred2aParameters.Load with the six-reader overload, or a data directory containing " +
+                "iupred2_short_energy_matrix and short_histogram).");
+    }
+
+    /// <summary>IUPred2A <c>iupred()</c>: neighbourhood energy → smoothing → histogram score (no IUPred3 post-smoothing).</summary>
+    private static double[] IupredScores(
+        string seq, IupredMode mode, Iupred2aParameters p, bool newSmoothing, out double[] weighted)
     {
         int n = seq.Length;
+        int lc = Iupred2LongLowerCut;
+        int uc = mode == IupredMode.Short ? Iupred2ShortUpperCut : Iupred2LongUpperCut;
+        int wc = mode switch
+        {
+            IupredMode.Short => Iupred2ShortSmoothingWindow,
+            IupredMode.Glob => Iupred2GlobSmoothingWindow,
+            _ => Iupred2LongSmoothingWindow
+        };
+        double[,] matrix;
+        Iupred2aParameters.IupredHistogram histogram;
+        if (mode == IupredMode.Short)
+        {
+            RequireShortTables(p);
+            matrix = p.IupredShortMatrix!;
+            histogram = p.ShortHistogram!;
+        }
+        else
+        {
+            matrix = p.IupredLongMatrix;
+            histogram = p.LongHistogram;
+        }
+
         var energy = new double[n];
         for (int i = 0; i < n; i++)
-            energy[i] = NeighbourhoodEnergy(seq, i, Iupred2LongLowerCut, Iupred2LongUpperCut, p.IupredLongMatrix);
+            energy[i] = NeighbourhoodEnergy(seq, i, lc, uc, matrix);
 
-        var weighted = SmoothIupred(energy, Iupred2LongSmoothingWindow);
+        if (mode == IupredMode.Short)
+        {
+            // iupred2a_lib: positions outside the sequence contribute the constant -1.26; divisor 2*wc+1 everywhere.
+            weighted = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                double sum = 0;
+                for (int j = i - wc; j <= i + wc; j++)
+                    sum += (j < 0 || j >= n) ? Iupred2ShortPadEnergy : energy[j];
+                weighted[i] = sum / (2 * wc + 1);
+            }
+        }
+        else
+        {
+            weighted = SmoothIupred(energy, wc);
+            if (newSmoothing)
+                weighted = SmoothIupred(weighted, Iupred2NewSmoothingWindow);
+        }
 
         var scores = new double[n];
-        double lowLimit = p.HistogramMin + 2 * p.HistogramStep;
-        double highLimit = p.HistogramMax - 2 * p.HistogramStep;
-        double inverseStep = 1 / p.HistogramStep;
+        double lowLimit = histogram.Min + 2 * histogram.Step;
+        double highLimit = histogram.Max - 2 * histogram.Step;
+        double inverseStep = 1 / histogram.Step;
         for (int i = 0; i < n; i++)
         {
             double v = weighted[i];
@@ -1219,9 +1478,83 @@ public static class DisorderPredictor
             else if (v >= highLimit)
                 scores[i] = 0;
             else
-                scores[i] = p.Histogram[(int)((v - p.HistogramMin) * inverseStep)];
+                scores[i] = histogram.Values[(int)((v - histogram.Min) * inverseStep)];
         }
         return scores;
+    }
+
+    private static double[] Iupred2LongCore(string seq, Iupred2aParameters p) =>
+        IupredScores(seq, IupredMode.Long, p, false, out _);
+
+    /// <summary>
+    /// Globular domains of IUPred2A <c>iupred(seq, 'glob')</c> from the smoothed energy profile: runs &gt; 0.3, merge of runs
+    /// separated by &lt; 45 positions, keep merged runs of ≥ 35 residues (verbatim control flow of the library, including
+    /// its handling of the merge cursor <c>kk</c>).
+    /// </summary>
+    private static IReadOnlyList<GlobularDomain> FindGlobularDomains(double[] weighted)
+    {
+        var gr = new List<(int Begin, int End)>();
+        bool inGr = false;
+        int beg = 0, end = 0;
+        for (int idx = 0; idx < weighted.Length; idx++)
+        {
+            double val = weighted[idx];
+            if (inGr && val <= GlobularEnergyThreshold)
+            {
+                gr.Add((beg, end));
+                inGr = false;
+            }
+            else if (inGr)
+            {
+                end++;
+            }
+            if (val > GlobularEnergyThreshold && !inGr)
+            {
+                beg = idx;
+                end = idx;
+                inGr = true;
+            }
+        }
+        if (inGr)
+            gr.Add((beg, end));
+
+        var merged = new List<GlobularDomain>();
+        int k = 0, kk = 1, nr = gr.Count;
+        if (nr > 0)
+        {
+            beg = gr[0].Begin;
+            end = gr[0].End;
+        }
+        while (k < nr)
+        {
+            if (kk < nr && gr[kk].Begin - end < GlobularMergeGap)
+            {
+                beg = gr[k].Begin;
+                end = gr[kk].End;
+                kk++;
+            }
+            else if (end - beg + 1 < GlobularMinLength)
+            {
+                k++;
+                if (k < nr)
+                {
+                    beg = gr[k].Begin;
+                    end = gr[k].End;
+                }
+            }
+            else
+            {
+                merged.Add(new GlobularDomain(beg, end));
+                k = kk;
+                kk++;
+                if (k < nr)
+                {
+                    beg = gr[k].Begin;
+                    end = gr[k].End;
+                }
+            }
+        }
+        return merged;
     }
 
     /// <summary>
@@ -1380,6 +1713,308 @@ public static class DisorderPredictor
             result[i] = sum / (to - from);
         }
         return result;
+    }
+
+    #endregion
+
+    #region IUPred3
+
+    /// <summary>IUPred3 prediction type (<c>iupred3_lib.iupred(seq, mode)</c>).</summary>
+    public enum Iupred3Mode
+    {
+        /// <summary>Long disordered regions (default).</summary>
+        Long,
+        /// <summary>Short disordered regions.</summary>
+        Short,
+        /// <summary>Globular-domain mode (profile as long; domains via <see cref="PredictIupred3Glob"/>).</summary>
+        Glob
+    }
+
+    /// <summary>IUPred3 output smoothing (<c>iupred3_lib.iupred(..., smoothing)</c>).</summary>
+    public enum Iupred3Smoothing
+    {
+        /// <summary>No post-smoothing (the setting ANCHOR2 uses).</summary>
+        None,
+        /// <summary>Savitzky–Golay filter, window 19, polynomial order 5 (<c>scipy.signal.savgol_filter(x, 19, 5)</c>; library default).</summary>
+        Medium,
+        /// <summary>Moving average over ±11 residues (<c>smooth(scores, 11)</c>).</summary>
+        Strong
+    }
+
+    private const int Iupred3SavgolWindow = 19;
+    private const int Iupred3SavgolOrder = 5;
+    private const int Iupred3StrongWindow = 11;
+
+    // iupred3_lib.get_redox_regions thresholds.
+    private const double RedoxOpeningScore = 0.5;
+    private const double RedoxOpeningGain = 0.3;
+    private const double RedoxRegionGain = 0.15;
+    private const double RedoxRegionScore = 0.35;
+    private const int RedoxMinSpan = 14;
+    private const int RedoxMinOpenings = 2;
+    private const int RedoxMergeGap = 10;
+
+    /// <summary>
+    /// IUPred3 per-residue disorder probability (Erdős &amp; Dosztányi 2021, NAR 49:W297-W303): the IUPred2 long/short
+    /// energy-estimation predictor followed by an output smoothing (default Savitzky–Golay 19/5).
+    /// </summary>
+    /// <remarks>
+    /// Port of <c>iupred3_lib.iupred(seq, mode, smoothing)</c>, which shares the IUPred2A tables
+    /// (<see cref="Iupred2aParameters"/>). <see cref="Iupred3Smoothing.Medium"/> is <c>scipy.signal.savgol_filter(x, 19, 5)</c>
+    /// with scipy's default <c>mode='interp'</c> (interior: least-squares polynomial value at the window centre; the 9
+    /// outermost values on each side from one degree-5 fit of the first/last 19 points); like scipy it needs ≥ 19 residues.
+    /// </remarks>
+    /// <param name="sequence">Protein sequence (case-insensitive). Null/empty → empty array.</param>
+    /// <param name="parameters">IUPred2A tables (the short mode also needs the short tables).</param>
+    /// <param name="mode">Long (default), short or glob profile.</param>
+    /// <param name="smoothing">Post-smoothing of the probabilities (default <see cref="Iupred3Smoothing.Medium"/>).</param>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    /// <exception cref="InvalidOperationException"><see cref="Iupred3Mode.Short"/> without the short tables.</exception>
+    /// <exception cref="ArgumentException">Medium smoothing with fewer than 19 residues (scipy raises ValueError).</exception>
+    public static double[] PredictIupred3(
+        string sequence, Iupred2aParameters parameters,
+        Iupred3Mode mode = Iupred3Mode.Long, Iupred3Smoothing smoothing = Iupred3Smoothing.Medium)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        if (!Enum.IsDefined(mode))
+            throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown IUPred3 mode.");
+        if (!Enum.IsDefined(smoothing))
+            throw new ArgumentOutOfRangeException(nameof(smoothing), smoothing, "Unknown IUPred3 smoothing.");
+        if (mode == Iupred3Mode.Short)
+            RequireShortTables(parameters);
+        if (string.IsNullOrEmpty(sequence))
+            return Array.Empty<double>();
+        var scores = IupredScores(SequenceCase.ToUpperAscii(sequence), ToIupredMode(mode), parameters, false, out _);
+        return ApplyIupred3Smoothing(scores, smoothing);
+    }
+
+    /// <summary>
+    /// IUPred3 "glob" mode: smoothed IUPred probabilities together with the predicted globular domains
+    /// (domains come from the energy profile, before the output smoothing, as in <c>iupred3_lib</c>).
+    /// </summary>
+    /// <param name="sequence">Protein sequence (case-insensitive). Null/empty → empty result.</param>
+    /// <param name="parameters">IUPred2A tables.</param>
+    /// <param name="smoothing">Post-smoothing of the probabilities (default Savitzky–Golay 19/5).</param>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    /// <exception cref="ArgumentException">Medium smoothing with fewer than 19 residues.</exception>
+    public static IupredGlobResult PredictIupred3Glob(
+        string sequence, Iupred2aParameters parameters, Iupred3Smoothing smoothing = Iupred3Smoothing.Medium)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        if (!Enum.IsDefined(smoothing))
+            throw new ArgumentOutOfRangeException(nameof(smoothing), smoothing, "Unknown IUPred3 smoothing.");
+        if (string.IsNullOrEmpty(sequence))
+            return new IupredGlobResult(Array.Empty<double>(), Array.Empty<GlobularDomain>());
+        var scores = IupredScores(SequenceCase.ToUpperAscii(sequence), IupredMode.Glob, parameters, false, out var weighted);
+        return new IupredGlobResult(ApplyIupred3Smoothing(scores, smoothing), FindGlobularDomains(weighted));
+    }
+
+    /// <summary>
+    /// IUPred3 redox-state profile (<c>iupred3_lib.iupred_redox</c>): the default IUPred3 long prediction of the sequence with
+    /// every cysteine replaced by serine, i.e. the disorder expected when all cysteines are reduced.
+    /// </summary>
+    /// <param name="sequence">Protein sequence (case-insensitive). Null/empty → empty array.</param>
+    /// <param name="parameters">IUPred2A tables.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    public static double[] PredictIupred3Redox(string sequence, Iupred2aParameters parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        if (string.IsNullOrEmpty(sequence))
+            return Array.Empty<double>();
+        return PredictIupred3(SequenceCase.ToUpperAscii(sequence).Replace('C', 'S'), parameters);
+    }
+
+    /// <summary>
+    /// Redox-sensitive regions (<c>iupred3_lib.get_redox_regions</c>): residues where the reduced-state profile exceeds the
+    /// native profile by &gt; 0.15 with reduced score ≥ 0.35, kept when the span exceeds 14 residues and contains more than 2
+    /// "opening" positions (reduced &gt; 0.5 &gt; native and difference &gt; 0.3); regions &lt; 10 residues apart are joined.
+    /// </summary>
+    /// <param name="redoxProfile">Output of <see cref="PredictIupred3Redox"/>.</param>
+    /// <param name="iupredProfile">Default <see cref="PredictIupred3"/> profile of the same sequence.</param>
+    /// <returns>0-based inclusive (Start, End) regions in order of start.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">The profiles differ in length.</exception>
+    public static IReadOnlyList<(int Start, int End)> FindIupred3RedoxRegions(
+        IReadOnlyList<double> redoxProfile, IReadOnlyList<double> iupredProfile)
+    {
+        ArgumentNullException.ThrowIfNull(redoxProfile);
+        ArgumentNullException.ThrowIfNull(iupredProfile);
+        if (redoxProfile.Count != iupredProfile.Count)
+            throw new ArgumentException("The redox and IUPred profiles must have the same length.");
+
+        var opening = new HashSet<int>();
+        for (int idx = 0; idx < redoxProfile.Count; idx++)
+        {
+            double redox = redoxProfile[idx], native = iupredProfile[idx];
+            if (redox > RedoxOpeningScore && RedoxOpeningScore > native && redox - native > RedoxOpeningGain)
+                opening.Add(idx);
+        }
+
+        // Python dict semantics: insertion-ordered, a repeated key overwrites its value.
+        var starts = new List<int>();
+        var ends = new Dictionary<int, int>();
+        void Put(int s, int e)
+        {
+            if (!ends.ContainsKey(s)) starts.Add(s);
+            ends[s] = e;
+        }
+
+        bool trigger = false;
+        int start = 0, end = 0, counter = 0;
+        for (int idx = 0; idx < redoxProfile.Count; idx++)
+        {
+            double redox = redoxProfile[idx];
+            if (redox - iupredProfile[idx] > RedoxRegionGain && redox >= RedoxRegionScore)
+            {
+                if (!trigger)
+                {
+                    start = idx;
+                    trigger = true;
+                }
+                if (opening.Contains(idx))
+                    counter++;
+                end = idx;
+            }
+            else
+            {
+                trigger = false;
+                if (end - start > RedoxMinSpan && counter > RedoxMinOpenings)
+                    Put(start, end);
+                counter = 0;
+            }
+        }
+        if (end - start > RedoxMinSpan && counter > RedoxMinOpenings)
+            Put(start, end);
+
+        // Combine close regions: the library loops over dict items while overwriting the current key's end.
+        var deletable = new List<int>();
+        foreach (int outerStart in starts.ToList())
+        {
+            int outerEnd = ends[outerStart];
+            foreach (int innerStart in starts.ToList())
+            {
+                if (outerStart != innerStart && innerStart - outerEnd < RedoxMergeGap && innerStart > outerStart)
+                {
+                    ends[outerStart] = ends[innerStart];
+                    deletable.Add(innerStart);
+                }
+            }
+        }
+        foreach (int s in deletable)
+        {
+            ends.Remove(s);
+            starts.Remove(s);
+        }
+        return starts.Select(s => (s, ends[s])).ToList();
+    }
+
+    /// <summary>Convenience: redox-sensitive regions of a sequence (reduced profile vs default IUPred3 profile).</summary>
+    /// <param name="sequence">Protein sequence (case-insensitive).</param>
+    /// <param name="parameters">IUPred2A tables.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    /// <exception cref="ArgumentException">Fewer than 19 residues (Savitzky–Golay smoothing).</exception>
+    public static IReadOnlyList<(int Start, int End)> PredictIupred3RedoxRegions(string sequence, Iupred2aParameters parameters) =>
+        FindIupred3RedoxRegions(PredictIupred3Redox(sequence, parameters), PredictIupred3(sequence, parameters));
+
+    private static IupredMode ToIupredMode(Iupred3Mode mode) => mode switch
+    {
+        Iupred3Mode.Short => IupredMode.Short,
+        Iupred3Mode.Glob => IupredMode.Glob,
+        _ => IupredMode.Long
+    };
+
+    private static double[] ApplyIupred3Smoothing(double[] scores, Iupred3Smoothing smoothing) => smoothing switch
+    {
+        Iupred3Smoothing.Medium => SavitzkyGolay(scores, Iupred3SavgolWindow, Iupred3SavgolOrder),
+        Iupred3Smoothing.Strong => SmoothIupred(scores, Iupred3StrongWindow),
+        _ => scores
+    };
+
+    // Hat matrices of the least-squares polynomial fit over a window, keyed by (window, order).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int, int), double[,]> SavgolHatCache = new();
+
+    /// <summary>
+    /// <c>scipy.signal.savgol_filter(x, window, order)</c> with the default <c>mode='interp'</c> and <c>deriv=0</c>:
+    /// the fitted polynomial value at the centre of each full window, and for the half-window at each end the value of one
+    /// polynomial fitted to the first / last <paramref name="window"/> points.
+    /// </summary>
+    private static double[] SavitzkyGolay(double[] x, int window, int order)
+    {
+        int n = x.Length;
+        if (n < window)
+            throw new ArgumentException(
+                $"Savitzky–Golay smoothing (IUPred3 'medium') needs at least {window} residues, got {n} " +
+                "(scipy: 'window_length must be less than or equal to the size of x').", nameof(x));
+
+        var hat = SavgolHatCache.GetOrAdd((window, order), key => BuildPolynomialHatMatrix(key.Item1, key.Item2));
+        int half = window / 2;
+        var y = new double[n];
+        for (int i = half; i < n - half; i++)
+        {
+            double sum = 0;
+            for (int k = 0; k < window; k++)
+                sum += hat[half, k] * x[i - half + k];
+            y[i] = sum;
+        }
+        for (int i = 0; i < half; i++)
+        {
+            double left = 0, right = 0;
+            for (int k = 0; k < window; k++)
+            {
+                left += hat[i, k] * x[k];
+                right += hat[window - half + i, k] * x[n - window + k];
+            }
+            y[i] = left;
+            y[n - half + i] = right;
+        }
+        return y;
+    }
+
+    /// <summary>
+    /// Projection matrix H = Q·Qᵀ of the least-squares polynomial fit of degree <paramref name="order"/> to
+    /// <paramref name="window"/> equally spaced points (row i = coefficients of the fitted value at point i); Q from a
+    /// twice-orthogonalised Gram–Schmidt of the scaled Vandermonde matrix.
+    /// </summary>
+    private static double[,] BuildPolynomialHatMatrix(int window, int order)
+    {
+        int cols = order + 1;
+        var q = new double[window, cols];
+        double centre = (window - 1) / 2.0;
+        for (int i = 0; i < window; i++)
+        {
+            double t = (i - centre) / centre;
+            double power = 1;
+            for (int j = 0; j < cols; j++)
+            {
+                q[i, j] = power;
+                power *= t;
+            }
+        }
+        for (int j = 0; j < cols; j++)
+        {
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int m = 0; m < j; m++)
+                {
+                    double dot = 0;
+                    for (int i = 0; i < window; i++) dot += q[i, j] * q[i, m];
+                    for (int i = 0; i < window; i++) q[i, j] -= dot * q[i, m];
+                }
+            }
+            double norm = 0;
+            for (int i = 0; i < window; i++) norm += q[i, j] * q[i, j];
+            norm = Math.Sqrt(norm);
+            for (int i = 0; i < window; i++) q[i, j] /= norm;
+        }
+        var hat = new double[window, window];
+        for (int i = 0; i < window; i++)
+            for (int k = 0; k < window; k++)
+            {
+                double sum = 0;
+                for (int j = 0; j < cols; j++) sum += q[i, j] * q[k, j];
+                hat[i, k] = sum;
+            }
+        return hat;
     }
 
     #endregion

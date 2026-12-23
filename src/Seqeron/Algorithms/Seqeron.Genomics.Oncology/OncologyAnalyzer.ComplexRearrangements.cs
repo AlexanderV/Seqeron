@@ -48,7 +48,7 @@ public static partial class OncologyAnalyzer
     /// <param name="Chromosome2">Chromosome of the second breakend.</param>
     /// <param name="Position2">Position of the second breakend.</param>
     /// <param name="Strand2">'+' or '-'.</param>
-    /// <param name="JunctionCopyNumber">Junction copy number, when known (used only by <see cref="DetectChromoplexy"/>).</param>
+    /// <param name="JunctionCopyNumber">Junction copy number, when known (used only by <see cref="DetectChromoplexy"/> and <see cref="ClassifyAmplicons"/>).</param>
     public readonly record struct SomaticRearrangement(
         string Chromosome1, long Position1, char Strand1,
         string Chromosome2, long Position2, char Strand2,
@@ -804,7 +804,7 @@ public static partial class OncologyAnalyzer
             throw new ArgumentOutOfRangeException(nameof(options), "Distances and copy number must be ≥ 0 and minimum counts ≥ 1.");
         }
 
-        IndexedRearrangement[] junctions = rearrangements.Select(NormalizeRearrangement).Where(j => !IsSmallSimpleEvent(j, options)).ToArray();
+        IndexedRearrangement[] junctions = rearrangements.Select(NormalizeRearrangement).Where(j => !IsSmallSimpleEvent(j, options.MaxSmallEventSpanBp)).ToArray();
         var candidates = junctions.Where(j => !(j.Sv.JunctionCopyNumber > options.MaxJunctionCopyNumber)).ToArray();
 
         var events = new List<ChromoplexyEvent>();
@@ -837,9 +837,9 @@ public static partial class OncologyAnalyzer
         new Breakend(junction.Sv.Chromosome2, junction.Sv.Position2, junction.Sv.Strand2, junction.Index)
     };
 
-    private static bool IsSmallSimpleEvent(IndexedRearrangement junction, ChromoplexyOptions options)
+    private static bool IsSmallSimpleEvent(IndexedRearrangement junction, long maxSpan)
         => junction.IsIntrachromosomal
-           && junction.Sv.Position2 - junction.Sv.Position1 <= options.MaxSmallEventSpanBp
+           && junction.Sv.Position2 - junction.Sv.Position1 <= maxSpan
            && JoinType(junction) is FragmentJoinType.DeletionLike or FragmentJoinType.DuplicationLike;
 
     /// <summary>Connected components of junctions that share a pair of breakends of opposite strand closer than the threshold.</summary>

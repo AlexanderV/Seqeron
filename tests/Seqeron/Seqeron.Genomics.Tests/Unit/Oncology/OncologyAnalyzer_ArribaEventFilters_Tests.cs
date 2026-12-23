@@ -31,7 +31,7 @@ public class OncologyAnalyzer_ArribaEventFilters_Tests
     {
         public int Number;
         public float MappedReads, Identity, EvalueCutoff, ExonicFraction;
-        public int MinSupport, MinSplicedEvents, MinAnchor, MaxItd;
+        public int Padding, MinSupport, MinSplicedEvents, MinAnchor, MaxItd;
         public Dictionary<int, Gene> Genes = new();
         public Dictionary<int, string> Sequences = new();
         public List<Fev> Input = new();
@@ -74,6 +74,7 @@ public class OncologyAnalyzer_ArribaEventFilters_Tests
                     {
                         Number = cases.Count,
                         MappedReads = ParseFloat(t[1]),
+                        Padding = I(t[2]),
                         Identity = ParseFloat(t[3]),
                         EvalueCutoff = ParseFloat(t[4]),
                         ExonicFraction = ParseFloat(t[5]),
@@ -188,10 +189,46 @@ public class OncologyAnalyzer_ArribaEventFilters_Tests
         }
     }
 
-    [Test]
-    public void Pipeline_MatchesExecutedArriba_AfterEveryStage()
+    // Arriba builds ONE k-mer index (arriba.cpp L548-552, make_kmer_index) and passes it to filter_homologs and filter_mismappers. The oracle did the same, so the overloads that take
+    // the index of the run must give the values of the executed original too: the genes are put back at their positions on their contigs (everything else is N).
+    private static (OncologyAnalyzer.ArribaKmerIndex Index, Dictionary<int, string> Assembly) SharedIndex(Case c)
     {
-        foreach (Case c in Cases.Value)
+        var assembly = new Dictionary<int, string>();
+        foreach (var contig in c.Genes.GroupBy(g => g.Value.Contig))
+        {
+            char[] bases = Enumerable.Repeat('N', contig.Max(g => g.Value.Start + c.Sequences[g.Key].Length)).ToArray();
+            foreach (var (id, gene) in contig)
+            {
+                c.Sequences[id].CopyTo(0, bases, gene.Start, c.Sequences[id].Length);
+            }
+
+            assembly[contig.Key] = new string(bases);
+        }
+
+        return (new OncologyAnalyzer.ArribaKmerIndex(c.Input, assembly, c.Padding), assembly);
+    }
+
+    [Test]
+    public void IsArribaHomolog_WithTheIndexOfTheRun_MatchesExecutedArriba_ForEveryGenePair()
+    {
+        int pairs = 0;
+        foreach (Case c in Load())
+        {
+            var (kmerIndex, assembly) = SharedIndex(c);
+            foreach (var (a, b, expected) in c.Homologs)
+            {
+                Assert.That(OncologyAnalyzer.IsArribaHomolog(c.Genes[a], c.Genes[b], kmerIndex, assembly, c.Identity), Is.EqualTo(expected), $"case {c.Number} genes {a}/{b}");
+                pairs++;
+            }
+        }
+
+        Assert.That(pairs, Is.EqualTo(1952));
+    }
+
+    [Test]
+    public void Pipeline_MatchesExecutedArriba_AfterEveryStage([Values] bool indexOfTheRun)
+    {
+        foreach (Case c in Load())
         {
             var ordered = c.Order.Select(i => c.Input[i]).ToList();
             var index = c.Input.Select((e, i) => (e, i)).ToDictionary(x => x.e, x => x.i, ReferenceEqualityComparer.Instance as IEqualityComparer<Fev>);
@@ -217,6 +254,10 @@ public class OncologyAnalyzer_ArribaEventFilters_Tests
                     case "many_spliced": remaining = OncologyAnalyzer.RecoverManySpliced(ordered, c.MinSplicedEvents); break;
                     case "short_anchor": remaining = OncologyAnalyzer.FilterArribaShortAnchor(ordered, c.MinAnchor); break;
                     case "end_to_end": remaining = OncologyAnalyzer.FilterArribaEndToEnd(ordered, g => c.IntronicFraction[int.Parse(g.Name![1..], CultureInfo.InvariantCulture)]); break;
+                    case "homologs" when indexOfTheRun:
+                        var (kmerIndex, assembly) = SharedIndex(c); // built from the events that are left, just before this filter
+                        remaining = OncologyAnalyzer.FilterArribaHomologs(ordered, kmerIndex, assembly, c.Identity);
+                        break;
                     case "homologs": remaining = OncologyAnalyzer.FilterArribaHomologs(ordered, seq, c.Identity); break;
                     case "select_best2": remaining = OncologyAnalyzer.SelectMostSupportedBreakpoints(ordered); break;
                     case "isoforms": remaining = OncologyAnalyzer.RecoverIsoforms(ordered); break;

@@ -173,6 +173,11 @@ public static partial class VariantAnnotator
     /// <summary>
     /// Pathogenicity prediction result.
     /// </summary>
+    /// <remarks>
+    /// <c>IsActionable</c> is true exactly for Pathogenic and Likely pathogenic: in ACMG/AMP 2015 (Richards et al.,
+    /// Genet. Med. 17:405) a variant of uncertain significance should not be used in clinical decision making. It
+    /// does not state that a treatment or surveillance guideline exists for the gene.
+    /// </remarks>
     public readonly record struct PathogenicityPrediction(
         Variant Variant,
         PathogenicityClass Classification,
@@ -925,21 +930,43 @@ public static partial class VariantAnnotator
     #region Regulatory Annotation
 
     /// <summary>
-    /// Annotates variants with regulatory elements.
+    /// Annotates variants with regulatory elements: every region on the variant's chromosome that the variant
+    /// overlaps (Ensembl VEP <c>overlap</c>: <c>variantEnd ≥ regionStart and variantStart ≤ regionEnd</c>).
     /// </summary>
+    /// <remarks>
+    /// The variant interval is that of <see cref="PredictFunctionalImpact"/>: <c>"-"</c> is an empty allele and
+    /// padded indel alleles are trimmed (VEP <c>minimise_alleles</c>). An insertion has
+    /// <c>start = end + 1</c>, so it overlaps a region only when both bases flanking it lie inside.
+    /// </remarks>
+    /// <param name="variant">1-based position; alleles as for <see cref="PredictFunctionalImpact"/>.</param>
+    /// <param name="regulatoryRegions">Regions with closed 1-based coordinates.</param>
+    /// <exception cref="ArgumentNullException">The variant has a null allele or chromosome, or
+    /// <paramref name="regulatoryRegions"/> is null.</exception>
     public static IEnumerable<RegulatoryAnnotation> AnnotateRegulatoryElements(
         Variant variant,
         IEnumerable<(string Chromosome, int Start, int End, string Type, string? CellType, double? Score, IReadOnlyList<string> TFs)> regulatoryRegions)
     {
-        int varStart = variant.Position;
-        int varEnd = variant.Position + variant.Reference.Length - 1;
+        ArgumentNullException.ThrowIfNull(variant.Chromosome);
+        ArgumentNullException.ThrowIfNull(variant.Reference);
+        ArgumentNullException.ThrowIfNull(variant.Alternate);
+        ArgumentNullException.ThrowIfNull(regulatoryRegions);
 
+        var (position, reference, _) = MinimiseAlleles(variant);
+        return OverlappingRegions(variant.Chromosome, position, position + reference.Length - 1, regulatoryRegions);
+    }
+
+    private static IEnumerable<RegulatoryAnnotation> OverlappingRegions(
+        string chromosome,
+        int variantStart,
+        int variantEnd,
+        IEnumerable<(string Chromosome, int Start, int End, string Type, string? CellType, double? Score, IReadOnlyList<string> TFs)> regulatoryRegions)
+    {
         foreach (var region in regulatoryRegions)
         {
-            if (region.Chromosome != variant.Chromosome)
+            if (region.Chromosome != chromosome)
                 continue;
 
-            if (varEnd >= region.Start && varStart <= region.End)
+            if (Overlaps(variantStart, variantEnd, region.Start, region.End))
             {
                 yield return new RegulatoryAnnotation(
                     region.Chromosome,

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.DetectPloidy",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L458",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L320",
   "description": "Detect ploidy level from read depths on the scale of a known diploid depth; returns ploidy and a confidence in [0, 1].",
   "inputSchema": {
     "type": "object",

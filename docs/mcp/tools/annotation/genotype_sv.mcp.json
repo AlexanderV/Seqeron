@@ -13,9 +13,9 @@
       "sv": { "type": "object", "description": "Structural variant to genotype" },
       "refReads": { "type": "integer", "description": "Reference-supporting reads", "minimum": 0 },
       "altReads": { "type": "integer", "description": "Alternate-supporting reads", "minimum": 0 },
-      "totalReads": { "type": "integer", "description": "Total reads spanning the variant locus", "minimum": 0 }
+      "totalReads": { "type": "integer", "description": "Depth at the locus; informational, not used by the genotype model", "minimum": 0, "default": 0 }
     },
-    "required": ["sv", "refReads", "altReads", "totalReads"]
+    "required": ["sv", "refReads", "altReads"]
   },
   "outputSchema": {
     "type": "object",

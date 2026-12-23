@@ -1,5 +1,8 @@
 # Validation Report: PROTMOTIF-DOMAIN-001 — Protein Domain Identification
 
+> **Superseded in part by B14 F6-F8, F33-F35 (2026-12-23;** [review report](../review-2026-09/B14.md)**).** The text below is the earlier record.
+> No longer valid: PS00017 as a protein kinase signature (kinases now use PS00107), and the glocal scores and residuals in the profile-HMM updates.
+
 ## Update 2026-06-25 — FRESH INDEPENDENT RE-VALIDATION of the canonical exact-PROSITE-pattern surface → CLEAN (☐ → ☑)
 
 This is a fresh, from-sources re-validation of the unit's **OWN canonical surface** —
@@ -110,11 +113,9 @@ obtained and used as ground truth.
   within ~0.06 bits. Regressions: well-separated tandem still `1-48`/`49-96`; single SH3 still `3-50`;
   GBB1/PF00400 still the same 7 envelopes. Determinism confirmed (identical across runs). 6 new tests
   (H20a–f); full suite green.
-- **Honest residual (RNG-bit parity):** the clustering reproduces count + coordinates exactly with a
-  verbatim LCG port, but **bit-for-bit** identity of every sampled trace would additionally require
-  HMMER's float32 Forward matrix / `FLogNorm` / `FChoose` arithmetic (this engine uses float64). The
-  200-sample consensus is robust to that, so coordinates match; per-sample trace-by-trace bit parity
-  is the residual. Pfam coverage beyond the 3 bundled CC0 profiles remains caller-supplied `.hmm`.
+- **Trace parity:** at the time of this report the sampled Forward matrix was float64, so single traces could differ from HMMER's.
+  Closed in B14 WP9 (F2193): the matrix is float32 in the SSE operation order and every sampled trace is the same
+  (`docs/Evidence/PROTMOTIF-HMM-001-Evidence.md`). Pfam coverage beyond the 3 bundled CC0 profiles remains caller-supplied `.hmm`.
 - Status stays **☐** in the root registry (independent re-validation; not a ☑ self-claim).
 
 ---

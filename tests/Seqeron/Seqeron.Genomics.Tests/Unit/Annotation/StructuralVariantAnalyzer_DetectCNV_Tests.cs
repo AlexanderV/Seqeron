@@ -142,19 +142,48 @@ public class StructuralVariantAnalyzer_DetectCNV_Tests
         });
     }
 
-    // M7 — Zero-depth window is undefined (log2(0)=-inf) => no-call, excluded from output. INV-06.
+    // M7 — A window without reads has copy number 0 (read count ∝ copy number); CNVkit gives it log2 = -20. INV-06.
     [Test]
-    public void DetectCNV_ZeroDepthWindow_ExcludedAsNoCall()
+    public void DetectCNV_ZeroDepthWindow_CopyNumberZero()
     {
-        // Window 0 mean = 100 (neutral); window 1 mean = 0 (no-call).
         int[] depth = { 100, 100, 100, 100, 0, 0, 0, 0 };
 
         var segments = DetectCNV(depth, Window, ReferenceDepth).ToList();
 
-        Assert.That(segments, Has.Count.EqualTo(1),
-            "A zero-depth window has an undefined log2 ratio (log2(0)=-inf) and is reported as a no-call, not a finite call.");
-        Assert.That(segments[0].Start, Is.EqualTo(0),
-            "Only the non-zero window (positions 0-3) is emitted; the zero-depth window 4-7 is excluded.");
+        Assert.That(segments.Select(s => (s.Start, s.CopyNumber, s.LogRatio)),
+            Is.EqualTo(new[] { (0, 2, 0.0), (4, 0, -20.0) }));
+    }
+
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    public void DetectCNV_NonFiniteReference_Throws(double reference)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => DetectCNV(new[] { 1, 1, 1, 1 }, Window, reference));
+    }
+
+    // Yoon et al. 2009: r' = r·m/m_GC. Depths 100 (GC 0 %) and 200 (GC 100 %), one window of the GC 0 % class at 50.
+    // m = median{100,100,50,200,200,200} = 150; class medians 100 and 200 -> corrected 150,150,75,150,150,150.
+    [Test]
+    public void DetectCNV_ReferenceSequence_CorrectsGcBias()
+    {
+        int[] depth = new[] { 100, 100, 50, 200, 200, 200 }.SelectMany(d => Enumerable.Repeat(d, Window)).ToArray();
+        string reference = new string('A', 3 * Window) + new string('g', 3 * Window);
+
+        var segments = DetectCNV(depth, Window, referenceSequence: reference).ToList();
+
+        Assert.That(segments.Select(s => s.CopyNumber), Is.EqualTo(new[] { 2, 2, 1, 2, 2, 2 }));
+        Assert.That(segments[2].LogRatio, Is.EqualTo(-1.0).Within(1e-12));
+    }
+
+    [Test]
+    public void DetectCNV_ReferenceSequenceUninformativeOrWrongLength()
+    {
+        int[] depth = { 100, 100, 100, 100, 50, 50, 50, 50 };
+
+        var unchanged = DetectCNV(depth, Window, 100.0, referenceSequence: "NNNNNNNN").ToList();
+
+        Assert.That(unchanged.Select(s => s.CopyNumber), Is.EqualTo(new[] { 2, 1 }));
+        Assert.Throws<ArgumentException>(() => DetectCNV(depth, Window, referenceSequence: "ACGT"));
     }
 
     // S2 — Explicit baseline overrides the median: ref 50, window mean 50 => log2 0 => CN 2.
@@ -333,6 +362,87 @@ public class StructuralVariantAnalyzer_DetectCNV_Tests
         Assert.Throws<ArgumentNullException>(
             () => SegmentCopyNumber((System.Collections.Generic.IEnumerable<double>)null!).ToList(),
             "Null log2-ratio input violates the precondition and must throw ArgumentNullException.");
+    }
+
+    #endregion
+
+    #region SegmentCopyNumber — circular binary segmentation of probes
+
+    // DNAcopy 1.88.0, set.seed(0xA5EED): 40 probes at 0, 30 at -1, 40 at 0 (± 0.01 alternating) give 40 | 30 | 40.
+    private static List<(string, int, double, double)> StepProbes() =>
+        Enumerable.Range(0, 110)
+            .Select(i => ("chr1", (i + 1) * 100,
+                (i is >= 40 and < 70 ? -1.0 : 0.0) + (i % 2 == 0 ? 0.01 : -0.01),
+                i is >= 40 and < 70 ? (i % 2 == 0 ? 0.2 : 0.8) : 0.5))
+            .ToList();
+
+    [Test]
+    public void SegmentCopyNumber_Probes_SegmentsAtChangePointsWithMirroredBaf()
+    {
+        var probes = StepProbes();
+        probes.Reverse(); // ordered by position before segmentation
+
+        var segments = SegmentCopyNumber(probes).ToList();
+
+        Assert.That(segments.Select(s => (s.Start, s.End, s.ProbeCount, s.CopyNumber)),
+            Is.EqualTo(new[] { (100, 4000, 40, 2), (4100, 7000, 30, 1), (7100, 11000, 40, 2) }));
+        Assert.Multiple(() =>
+        {
+            Assert.That(segments[1].LogRatio, Is.EqualTo(-1.0).Within(1e-12));
+            // CNVkit _mirrored_baf: {0.2, 0.8} mirror to one side of 0.5 (median 0.5 -> below) -> 0.2,
+            // where the arithmetic mean would report a balanced 0.5.
+            Assert.That(segments[1].BAlleleFrequency, Is.EqualTo(0.2).Within(1e-12));
+            Assert.That(segments[0].BAlleleFrequency, Is.EqualTo(0.5));
+        });
+    }
+
+    [Test]
+    public void SegmentCopyNumber_Probes_NonFiniteRatioIgnoredAndCopyNumberNotCapped()
+    {
+        var probes = Enumerable.Range(0, 20)
+            .Select(i => ("chr2", i, i == 5 ? double.NaN : 4.0, double.NaN))
+            .Append(("chr10", 0, double.NegativeInfinity, double.NaN))
+            .ToList();
+
+        var segment = SegmentCopyNumber(probes).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(segment.ProbeCount, Is.EqualTo(19));
+            Assert.That(segment.CopyNumber, Is.EqualTo(32), "round(2 * 2^4); no cap at 10");
+            Assert.That(segment.BAlleleFrequency, Is.NaN);
+        });
+    }
+
+    [Test]
+    public void SegmentCopyNumber_Probes_WeightsFollowTheirProbes()
+    {
+        var probes = new[] { ("chr1", 200, 1.0, double.NaN), ("chr1", 100, 0.0, double.NaN) };
+
+        var segment = SegmentCopyNumber(probes, weights: new[] { 3.0, 1.0 }).Single();
+
+        Assert.That(segment.LogRatio, Is.EqualTo(0.75));
+        Assert.Throws<ArgumentException>(() => SegmentCopyNumber(probes, weights: new[] { 1.0 }));
+    }
+
+    #endregion
+
+    #region IdentifyCNVs
+
+    // CNVkit export vcf: copy number below the expected -> DEL, above -> DUP. Closed coordinates.
+    [Test]
+    public void IdentifyCNVs_ClosedIntervalLengthAndProbeSupport()
+    {
+        var segments = new[]
+        {
+            new CopyNumberSegment("chr1", 1, 100, -1.0, 1, double.NaN, 7),
+            new CopyNumberSegment("chr1", 101, 199, 1.0, 4, double.NaN, 3),
+        };
+
+        var cnv = IdentifyCNVs(segments, minLength: 100).Single();
+
+        Assert.That((cnv.Type, cnv.Length, cnv.SupportingReads, cnv.Quality),
+            Is.EqualTo((SVType.Deletion, 100, 7, 7.0)));
     }
 
     #endregion

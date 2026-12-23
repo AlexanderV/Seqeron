@@ -80,7 +80,7 @@ This is a **citable, deterministic scheme** that maps cleanly onto the per-resid
 3. For codes 8 → 1: `make_binary`, `math_morphology(rmax=5)` (dilation then erosion by string replacement of `d^r s^r d^r`, r = 1..5, each r applied r+1 times), write into the merged track (lower code overwrites).
 4. `to_regions(len_thr=10)` (paper text, WebSearch snippet of academic.oup.com btaa1045: "reported for at least nine residues"; v3 code: ≥ 10 — code followed) on the merged track clipped to each IDR (CLI default `--featuresOutsideIdr` False ⇒ `only_in_idr=True`).
 5. SEG track: `seg <fasta> -x` with defaults (W 12, K1 2.2, K2 2.5); residue masked 'x' ⇒ 1.
-6. MobiDB-lite's IDRs themselves come from an 8-predictor consensus (threshold 0.625, math_morphology rmax 3, merge of long IDRs, length ≥ 20) — not reproducible here; the caller supplies the IDRs.
+6. MobiDB-lite's IDRs themselves come from an 8-predictor consensus (threshold 0.625, math_morphology rmax 3, merge of long IDRs, length ≥ 20) — implemented in `PredictMobiDbLiteConsensus` (audit A22.2, section "MobiDB-lite consensus" below); the caller may still supply the IDRs.
 
 **Implemented as** `PredictFlavorSubregionsMobiDbLite`. **Cross-check:** the verbatim v3 Python functions were executed (harness instantiating `MobidbLiteConsensus` with caller IDRs and a SEG mask) on 400 random fixtures (seed 20260928, all 8 classes represented) → C# matched **400/400**. Locked fixtures FS1–FS8 in the TestSpec.
 
@@ -242,3 +242,25 @@ All values computed directly from `get_disorder_class` / `is_enriched` (no imple
 - **2026-02-12**: Initial documentation.
 - **2026-06-24**: Added the MobiDB-lite 3.0 (Necci et al. 2020) deterministic disorder-flavor scheme as a sourced, opt-in alternative to the default first-principles `RegionType` label (charge classes from the Das & Pappu 2013 diagram of states; composition classes at the verbatim 0.32 enrichment threshold). Implemented as `ClassifyRegionFlavorMobiDbLite`. Region boundaries (validated TOP-IDP) and the default `RegionType`/`Confidence` are unchanged; MobiDB-lite defines no per-residue confidence, so the rescaled `Confidence` remains a declared heuristic.
 - **2026-09-28**: Review 2026-09 (B15). Added the full MobiDB-lite v3 windowed feature step (`PredictFlavorSubregionsMobiDbLite`, `DisorderFlavor.LowComplexity`), verified 400/400 against the verbatim v3 code; recorded the paper-vs-code window discrepancy (9 vs 7).
+
+---
+
+## MobiDB-lite release 4.0 and the consensus (audit A22, B15, 2026-12-23)
+
+**Sources opened:** BioComputingUP/MobiDB-lite tag `v3` (`mdblib/consensus.py`, `states.py`) and branch `main` = MobiDB-lite 4.0 (`src/mobidb_lite/consensus.py`, `iupred.py`, `globplot.py`, `disembl.py`, `espritz.py`, `seg.py`, `tisean.py`, bundled `bin/`: `iupred_string` (IUPred 1.0), `DisEMBL`, `TISEAN`, `ESpritz`, `SEG`; both git-cloned), Mehdiabadi et al. 2025 Bioinformatics 41:btaf297, DisEMBL 1.4 C source (`disembl.c`, `russel.h`, `bfactor.h`, `missing.h`), TISEAN 2.1 `sav_gol.c`, doszilab/iupred (IUPred 1.0 `iupred_string.c`).
+
+**A22.1 — v3 vs main.** The only difference of the flavor rules is `_bin(sequence, size=7)`: in 4.0 the first three residues use the window of residue 0, the last two residues get windows truncated by `x = L − (i + n) + 1`, and n is not clamped for L < 4 (v3: every residue a centred mirrored window, n = min(3, L − 1)). 3000 random fixtures: 1 differed; 400 stored fixtures (seeded, 20 differing) in `TestData/Disorder/mdb_flavor_v3v4.tsv`, columns v3 / v4 result from the verbatim reference functions: C# V3 400/400 and V4 400/400. Default `V4` (current `main`).
+
+**A22.2 — the eight consensus predictors** (`_CONSENSUS` of `consensus.py`; B1's "VSL2B / PrDOS" are not members): DisEMBL hot loops (0.086) and REM465 (0.5), ESpritz-D (0.5072) / -N (0.3089) / -X (0.1434), GlobPlot (0), IUPred long (0.5) / short (0.5); extras SEG and ANCHOR are not part of the consensus. Post-processing from `predict()`, `dilate`, `erode`, `merge_long_disordered_regions`, `get_regions` was reproduced by executing those functions (extracted by `ast`) on synthetic score vectors: 7 cases (full, rounding, subset with force, threshold 0.5, flavor-rich, 60-residue, merging) match on agreement, states, regions, sub-regions.
+
+| Member | Implementation | Oracle | Result |
+|---|---|---|---|
+| IUPred long/short (IUPred 1.0) | `PredictIupred1`, port of `iupred_string.c` (loop quirks: neighbours 2..99, the smoothing sum reads one element past the profile, `EP = −1.26` padding) | `iupred_string` binary; synthetic `ss`/`histo`/`ss_casp`/`histo_casp` (18 cases) and the real MobiDB-lite files | exact (4-decimal text equal), real files difference 0.0 |
+| GlobPlot | `PredictGlobPlot`, Russell/Linding running sum, TISEAN `sav_gol -D1 -n10,10`, first/last 10 values by central differences | `globplot.py` + `sav_gol` binary | exact on real files, 5e-6 bound (the program prints `%e`) on 10 synthetic sequences |
+| DisEMBL hot loops / REM465 | `PredictDisEmbl`, weights parsed from the GPL C headers, sigmoid look-up table (verified = `round(1/(1+e^−(k−128)/8), 6)`), `sav_gol -n8,8`, clip ≥ 0 | `disembl.c` compiled with gcc on synthetic headers, and the real headers | exact on the real headers (difference 0.0 on α-synuclein, p53, 40-mer) |
+| ESpritz-D / -N / -X | **not implemented** — closed-source BRNN executables, text model files without a format specification, non-commercial licence; scores are caller input | – | BLOCKED (proof: no source in the MobiDB-lite repository or the ESpritz distribution, only ELF binaries) |
+
+**End to end on real data** (real `mobidb_lite` run, scores of all eight predictors fed to `PredictMobiDbLiteConsensus`): α-synuclein regions {100–140}, sub-region 112–140 Negative Polyelectrolyte; p53 {47–95, 282–325, 351–393}, sub-regions Proline-rich 69–90, Polyampholyte 282–299, Positive Polyelectrolyte 365–384 — identical to the program's output (1-based).
+
+**Licence handling:** IUPred 1.0 files (ELTE academic licence) and DisEMBL headers (GPL) are not bundled; tests use synthetic files written by formula (documented in `DisorderPredictor_MobiDbLite_Tests`).
+- **2026-12-23** (review campaign B15, A22): MobiDB-lite release option (v3 / 4.0), the 8-predictor consensus with GlobPlot, DisEMBL and IUPred 1.0 members (ESpritz BLOCKED), real-data cross-checks.

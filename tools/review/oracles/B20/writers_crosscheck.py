@@ -3,14 +3,14 @@
 References: htslib 1.24 (pysam 0.24.1: pysam.tabix_index, VariantFile, bcftools), bgzip/tabix/bcftools on PATH,
 UCSC bedToBigBed / bigBedToBed / bigBedInfo (environment variable KENT = their directory) and pyBigWig.
 
-Usage: python3 -I writers_crosscheck.py <new work directory> [bgzf|tabix|bcf|bigbed ...]
+Usage: python3 -I writers_crosscheck.py <new work directory> [bgzf|tabix|bcf|bigbed|bedinput ...]
 """
-import gzip, os, random, shutil, struct, subprocess, sys
+import gzip, io, os, random, shutil, struct, subprocess, sys, zipfile, zlib
 import pysam, pysam.bcftools
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.abspath(sys.argv[1])
-PARTS = sys.argv[2:] or ['bgzf', 'tabix', 'bcf', 'bigbed']
+PARTS = sys.argv[2:] or ['bgzf', 'tabix', 'bcf', 'bigbed', 'bedinput']
 os.makedirs(WORK, exist_ok=True)
 FAILURES = []
 BUILT = []
@@ -570,6 +570,178 @@ def bigbed():
           'wrap: zoom levels %s' % levels)
     print('wrap: zoom levels', levels)
     print('bigbed: %d cases, %d uncompressed files byte-identical to bedToBigBed' % (total, identical))
+
+
+def twobit(sequences, version=0, big=False):
+    """A .2bit file (UCSC FAQ layout) holding sequences of T bases."""
+    e = '>' if big else '<'
+    offset = 16 + sum(1 + len(n) + (8 if version else 4) for n, _ in sequences)
+    index, data = b'', b''
+    for name, length in sequences:
+        index += bytes([len(name)]) + name.encode() + struct.pack(e + ('Q' if version else 'I'), offset + len(data))
+        data += struct.pack(e + 'IIII', length, 0, 0, 0) + bytes((length + 3) // 4)
+    return struct.pack(e + 'IIII', 0x1A412743, version, len(sequences), 0) + index + data
+
+
+ALIAS_AS = """table chromAlias
+"aliases"
+(
+string chrom; "c"
+uint chromStart; "s"
+uint chromEnd; "e"
+string ucsc; "u"
+string ensembl; "n"
+string other; "o"
+)
+"""
+
+
+def gzip_named(body):
+    """A gzip member with FEXTRA, FNAME, FCOMMENT and FHCRC (RFC 1952)."""
+    plain = gzip.compress(body, mtime=0)
+    header = b'\x1f\x8b\x08\x1e' + plain[4:10] + b'\x02\x00ab' + b'name.bed\x00' + b'comment\x00'
+    return header + struct.pack('<H', zlib.crc32(header) & 0xffff) + plain[10:]
+
+
+def bedinput():
+    """Input handling and options of bedToBigBed: same files rejected, accepted ones byte-identical (-unc)."""
+    sizes = b'chr1\t1000\nchr2\t500\nchr10\t100\n'
+    write_text(path('alias.as'), ALIAS_AS.splitlines())
+    write_text(path('alias.bed'), ['NC_1\t0\t1000\tchr1\t1\tone', 'NC_2\t0\t500\tchr2\t2\ttwo'])
+    write_text(path('alias.sizes'), ['NC_1\t1000', 'NC_2\t500'])
+    for name, extra in (('alias.bb', ['-extraIndex=ucsc,ensembl']), ('noidx.bb', [])):
+        done = run(kent('bedToBigBed'), '-type=bed3+3', '-as=' + path('alias.as'), '-tab', *extra, path('alias.bed'),
+                   path('alias.sizes'), path(name))
+        assert done.returncode == 0, done.stderr
+    alias = open(path('alias.bb'), 'rb').read()
+    cases = []  # label, BED bytes, sizes bytes, sizes kind, flags, bedN
+
+    def add(label, bed, flags=(), bed_n=None, sizes_=sizes, kind='text', suffix='.bed'):
+        cases.append((label, bed, sizes_, kind, list(flags), bed_n, suffix))
+
+    texts = {
+        'trailingtab4': b'chr1\t0\t10\ta\t\n', 'trailingtab3': b'chr1\t0\t10\t\n',
+        'emptyname': b'chr1\t0\t10\t\nchr1\t1\t10\t\n', 'emptynamemix': b'chr1\t0\t10\t\nchr1\t1\t10\tb\n',
+        'bed3then4': b'chr1\t0\t10\nchr1\t1\t10\t\n', 'emptyfile': b'', 'comments': b'#x\n\n',
+        'track': b'track name=x\nchr1\t0\t10\n', 'browser': b'browser position chr1\nchr1\t0\t10\n',
+        'onlytrack': b'track x\n', 'trackchrom': b'trackA\t0\t10\nchr1\t0\t5\n',
+        'blank': b'chr1\t0\t10\n\nchr1\t1\t10\n', 'wsline': b'chr1\t0\t10\n   \nchr1\t1\t10\n',
+        'indentcomment': b'chr1\t0\t10\n  # c\nchr1\t1\t10\n', 'indented': b'  chr1\t0\t10\nchr1\t1\t10\n',
+        'spaces': b'chr1 0 10 a\n', 'spacename': b'chr1\t0\t10\ta b\n', 'crlf': b'chr1\t0\t10\ta\r\nchr1\t1\t10\tb\r\n',
+        'mixed': b'chr1\t0\t10\ta\nchr1\t1\t10\tb\r\n', 'mixed2': b'chr1\t0\t10\ta\r\nchr1\t1\t10\tb\n',
+        'cr': b'chr1\t0\t10\ta\rchr1\t1\t10\tb\r', 'nofinal': b'chr1\t0\t10\ta', 'vtff': b'chr1\x0b0\x0c10\ta\n',
+        'zeros': b'chr1\t007\t010\ta\n', 'plus': b'chr1\t+1\t10\n', 'suffix': b'chr1\t1x\t10\n', 'neg': b'chr1\t-1\t10\n',
+        'bom': b'\xef\xbb\xbfchr1\t0\t10\n', 'noncontig': b'chr1\t0\t10\nchr2\t0\t10\nchr1\t2\t3\n',
+        'chromorder': b'chr2\t0\t10\nchr10\t0\t10\nchr1\t0\t10\n', 'columns2': b'chr1\t0\n',
+        'unsorted': b'chr2\t5\t10\nchr1\t20\t30\nchr10\t1\t2\nchr1\t3\t30\n# c\n\nchr1\t3\t4\n',
+        'ties': b'chr1\t05\t30\tb\nchr1\t5\t30\ta\nchr1\t5\t20\tz\nchr1\t1\t9\tq\n',
+        'sorttrack': b'chr1\t0\t10\ntrack x y\n', 'macsort': b'chr1\t5\t10\rchr1\t1\t10\r',
+    }
+    for label, bed in texts.items():
+        for flags in ((), ('tab',), ('sort',), ('tab', 'sort')):
+            for bed_n in (None, 3, 4):
+                add(label, bed, flags, bed_n)
+    rng = random.Random(11)
+    for i in range(40):
+        kind = rng.choice([3, 4, 5, 6, 9, 12])
+        rows = make_bed(rng, [('chr2', 500), ('chr10', 100), ('chr1', 1000)], rng.randrange(1, 60), kind, 'dense')
+        rows = [[x if x != '' else 'e' for x in r] for r in rows]
+        rng.shuffle(rows)
+        separator = rng.choice(['\t', ' ', '  \t'])
+        flags = ('sort',) if separator != '\t' or i % 2 else ('sort', 'tab')
+        add('random%d' % i, ''.join(separator.join(map(str, r)) + '\n' for r in rows).encode(), flags,
+            kind if i % 3 else None)
+    for name, blocks, starts in (('ov1', '5,5,', '0,4,'), ('ov2', '5,6,', '0,3,'), ('adjacent', '4,6,', '0,4,'),
+                                 ('zero', '0,10,', '0,0,'), ('samestart', '1,10,', '0,0,'), ('beyond', '11,1,', '0,9,'),
+                                 ('end', '5,5,', '0,5,'), ('three', '4,4,4,', '0,3,6,')):
+        row = 'chr1\t0\t10\tn\t0\t+\t0\t10\t0\t%d\t%s\t%s\n' % (blocks.count(','), blocks, starts)
+        for flags in ((), ('overlap',)):
+            add(name, row.encode(), flags, 12)
+    body = b'chr1\t0\t10\nchr2\t0\t500\n'
+    for version in (0, 1):
+        for big in (False, True):
+            add('2bit', body, sizes_=twobit([('chr2', 500), ('chr1', 1000)], version, big), kind='2bit')
+    add('2bitdup', b'chr1\t0\t300\n', sizes_=twobit([('chr1', 500), ('chr1', 100)]), kind='2bit')
+    add('2bitmissing', b'chrX\t0\t10\n', sizes_=twobit([('chr1', 500)]), kind='2bit')
+    for label, bed in (('native', 'NC_1'), ('ucsc', 'chr1,chr2'), ('ensembl', '1'), ('unindexed', 'one'),
+                       ('aliasnative', 'chr1,NC_1'), ('nativealias', 'NC_1,chr1'), ('twoaliases', 'chr1,1'),
+                       ('aliasunindexed', 'chr1,one'), ('chrstrip', 'chrNC_1'), ('missing', 'zz'), ('two', '1,2')):
+        add('alias' + label, ''.join('%s\t0\t10\n' % n for n in bed.split(',')).encode(), sizes_=alias, kind='alias')
+    add('aliasend', b'chr2\t0\t501\n', sizes_=alias, kind='alias')
+    add('aliasnoidx', b'NC_1\t0\t10\n', sizes_=open(path('noidx.bb'), 'rb').read(), kind='alias')
+
+    # -fixScores, where column 5 is followed by another column (kent stores a last column unchanged).
+    scores = ['foo', '5000', '-5', '+7', '1.5', '0007', '1000', '1001', '', '99999999999999999999', '2147483647']
+    for i, score in enumerate(scores):
+        row = ('chr1\t0\t10\ta\t%s\t+\n' % score).encode()
+        for bed_n in (None, 5, 6):
+            add('fix%d' % i, row, ('fix', 'tab'), bed_n)
+        add('nofix%d' % i, row, ('tab',), 6)
+
+    # Compressed input, chosen by the file name (kent getDecompressor).
+    body = b''.join(b'chr1\t%d\t900\tn%d\n' % (i, i) for i in range(700))
+    packed = gzip.compress(body, mtime=0)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('in.bed', body)
+    single = buffer.getvalue()
+    with zipfile.ZipFile(buffer, 'a', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('other.bed', body)
+    compressed = {
+        'gz': packed, 'multi': gzip.compress(body[:99], mtime=0) + gzip.compress(body[99:], mtime=0),
+        'emptymember': gzip.compress(b'') + packed + gzip.compress(b''), 'fname': gzip_named(body),
+        'zeropad': packed + bytes(513), 'garbage': packed + b'garbage', 'cut': packed[:len(packed) // 2],
+        'notrailer': packed[:-8], 'halftrailer': packed[:-3], 'badcrc': packed[:-8] + bytes(8), 'plainnamedgz': body,
+        'emptygz': gzip.compress(b'', mtime=0), 'zerobytes': b'',
+    }
+    for label, data in compressed.items():
+        add('gz ' + label, data, suffix='.bed.gz')
+        add('gzsort ' + label, data, ('sort',), suffix='.bed.gz')
+    add('gzip content, other name', packed)
+    add('zip one', single, suffix='.bed.zip')
+    add('zip two', buffer.getvalue(), suffix='.bed.zip')
+
+    # Bytes that are not UTF-8 are copied.
+    latin = b'chr1\t0\t10\tn\xe9\xff\nchr\xfc\t0\t10\t\xc3\xa9\xed\xb2\x80\n'
+    latin_sizes = b'chr1\t1000\nchr\xfc\t500\n'
+    for flags in ((), ('tab',), ('sort',)):
+        add('latin1', latin, flags, sizes_=latin_sizes)
+
+    commands, results = [], []
+    for i, (label, bed, sizes_, kind, flags, bed_n, suffix) in enumerate(cases):
+        base = path('in%d' % i)
+        open(base + suffix, 'wb').write(bed)
+        open(base + '.sizes', 'wb').write(sizes_)
+        for old in ('.ref.bb', '.ours.bb', '.ours.bb.error'):
+            if os.path.exists(base + old):
+                os.remove(base + old)
+        options = ['-unc'] + ['-' + {'overlap': 'allow1bpOverlap', 'fix': 'fixScores'}.get(x, x) for x in flags]
+        if bed_n:
+            # DefinedFieldCount is the n of -type=bedN+m: state the m of the first line, as bedToBigBed needs it.
+            first = next((l for l in bed.replace(b'\r', b'\n').split(b'\n') if l and l[:1] != b'#'), b'')
+            extra = len(first.split(b'\t') if 'tab' in flags else first.split()) - bed_n
+            options += ['-type=bed%d' % bed_n + ('+%d' % extra if extra > 0 else '')]
+        options += {'2bit': ['-sizesIs2Bit'], 'alias': ['-sizesIsChromAliasBb']}.get(kind, [])
+        done = subprocess.run([kent('bedToBigBed'), *options, base + suffix, base + '.sizes', base + '.ref.bb'],
+                              capture_output=True, env=dict(os.environ, LC_ALL='C'))
+        results.append(done)
+        commands.append(('bedToBigBed', base + suffix, base + '.sizes', base + '.ours.bb', 0, bed_n or '-', kind,
+                         ','.join(flags) or '-'))
+    harness(commands)
+    accepted = rejected = 0
+    for i, ((label, _, _, kind, flags, bed_n, _), done) in enumerate(zip(cases, results)):
+        base = path('in%d' % i)
+        text = '%s %s %s bed%s' % (label, kind, ','.join(flags), bed_n)
+        failed = os.path.exists(base + '.ours.bb.error')
+        if done.returncode != 0:
+            check(failed, text + ': kent fails (%s), we accept' % done.stderr.decode().strip()[-90:])
+            rejected += 1
+            continue
+        check(not failed, text + ': kent accepts, we fail: ' + (open(base + '.ours.bb.error').read() if failed else ''))
+        if not failed:
+            check(open(base + '.ours.bb', 'rb').read() == open(base + '.ref.bb', 'rb').read(), text + ': bytes differ')
+        accepted += 1
+    print('bedinput: %d cases (%d accepted by bedToBigBed, %d rejected)' % (len(cases), accepted, rejected))
 
 
 for part in PARTS:

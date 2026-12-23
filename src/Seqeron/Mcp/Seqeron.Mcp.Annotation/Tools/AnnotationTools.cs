@@ -233,7 +233,7 @@ public partial class AnnotationTools
 
     /// <summary>CPAT coding probability of a transcript.</summary>
     [McpServerTool(Name = "cpat_coding_probability", Title = "Annotation — CPAT Coding Probability", ReadOnly = true)]
-    [Description("CPAT (Wang et al. 2013): find ORF candidates in a transcript, score each by transcript length, ORF length, Fickett TESTCODE and hexamer score, and return the logistic coding probability (coding when >= cutoff) plus the best candidate. The model is either a built-in one (builtInModel 'human' = GENCODE v50, cutoff 0.38966; 'mouse' = GENCODE vM39, cutoff 0.41002; 'fly' = Ensembl 116 / FlyBase BDGP6.54, cutoff 0.36261: each trained by this library on open-access data; no zebrafish model) or the hexamer tables and logistic coefficients of any CPAT model supplied by the caller (e.g. CPAT's Human model: intercept -7.8284881840360567, mRNA -5.4831277888113823e-05, ORF 0.011187815405519514, Fickett 3.4471695641643225, Hexamer 6.068275924110611, cutoff 0.364). Give builtInModel OR all nine model values, not both.")]
+    [Description("CPAT (Wang et al. 2013): find ORF candidates in a transcript, score each by transcript length, ORF length, Fickett TESTCODE and hexamer score, and return the logistic coding probability (coding when >= cutoff) plus the best candidate. The model is either a built-in one (builtInModel 'human' = GENCODE v50, cutoff 0.38966; 'mouse' = GENCODE vM39, cutoff 0.41002; 'fly' = Ensembl 116 / FlyBase BDGP6.54, cutoff 0.36261; 'zebrafish' = Ensembl 116 + NCBI RefSeq GRCz11, cutoff 0.42500: each trained by this library on open data) or the hexamer tables and logistic coefficients of any CPAT model supplied by the caller (e.g. CPAT's Human model: intercept -7.8284881840360567, mRNA -5.4831277888113823e-05, ORF 0.011187815405519514, Fickett 3.4471695641643225, Hexamer 6.068275924110611, cutoff 0.364). Give builtInModel OR all nine model values, not both.")]
     public static CpatCodingProbabilityResult CpatCodingProbability(
         [Description("Transcript DNA sequence (T, not U)")] string sequence,
         [Description("Coding hexamer table: 6-mer -> frequency (omit with builtInModel)")] IReadOnlyDictionary<string, double>? codingHexamerFrequencies = null,
@@ -250,7 +250,7 @@ public partial class AnnotationTools
         [Description("Start codons (default ATG); an empty list lets any non-stop codon open an ORF")] IReadOnlyList<string>? startCodons = null,
         [Description("Stop codons (default TAG, TAA, TGA)")] IReadOnlyList<string>? stopCodons = null,
         [Description("Pick the best candidate by length instead of probability (CPAT --best-orf l)")] bool bestByLength = false,
-        [Description("Built-in model name ('human', 'mouse' or 'fly'; case-insensitive); replaces the nine model values")] string? builtInModel = null)
+        [Description("Built-in model name ('human', 'mouse', 'fly' or 'zebrafish'; case-insensitive); replaces the nine model values")] string? builtInModel = null)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
@@ -1749,6 +1749,34 @@ public partial class AnnotationTools
             r.PValue, r.Features, r.RealVotes, r.TreeCount, r.RealProbability, r.IsPreMiRna, seed, shuffleCount);
     }
 
+    private const int MaxMicroPredShuffles = 10000;
+    private const int MaxMicroPredLength = 250;
+
+    /// <summary>Published microPred SVM pre-miRNA classifier (Batuwita &amp; Palade 2009), authors' trained model.</summary>
+    [McpServerTool(Name = "classify_pre_mirna_micropred", Title = "miRNA — Classify Pre-miRNA (microPred)", ReadOnly = true)]
+    [Description("Published microPred pre-miRNA classifier (Batuwita & Palade 2009, Bioinformatics 25:989-995; model, range file and feature definitions of the authors' package, reproduced unchanged: docs/THIRD_PARTY_DATA.md) with the authors' trained libsvm RBF SVM (908 support vectors) over 21 features (%GC, MFEI1-4, dG, dQ, dF, zD, NEFE, Diff, dS, dS/L, Avg_BP_Stems, pair-type fractions, Diversity). Steps: canonical MFE fold (Turner 2004; the package used RNAfold 1.6.4 / UNAfold, Turner 1999) or the supplied structure -> 21 features (tree-graph Fiedler value dF, entropy change dS, ensemble features from the partition function, zD = z-score of the ensemble base-pair distance against shuffleCount dinucleotide shuffles drawn from System.Random(seed)) -> svm-scale range -> RBF decision value; isPreMiRna when > 0. Results are close to, not identical with, the package (Turner 2004 vs 1999: on the authors' own training sets Se 82 % / Sp 80 % vs 93 % / 98 % for the authors' feature table); zD is statistical (fixed seed = reproducible). zeroDiversityLikePackage = true reproduces the shipped pipeline's bug (feature 21 = 0). COST: one MFE fold + (shuffleCount + 1) partition functions of a sequence of <= 250 nt, run in parallel (about 4 s for the 71-nt hsa-mir-21 hairpin and the default 1000 shuffles on 4 cores); lower shuffleCount for quick checks. found=false when nothing remains of the sequence or a feature is undefined (no base pair, no helix in the tree graph, no G/C).")]
+    public static ClassifyPreMiRnaMicroPredResult ClassifyPreMiRnaMicroPred(
+        [Description("Candidate hairpin sequence (RNA or DNA, case-insensitive, <= 250 nt; without dotBracket characters other than A/C/G/T/U are dropped, T read as U)")] string sequence,
+        [Description("Optional structure in .() notation of the same length (A/C/G/T/U only sequence); default = canonical MFE structure")] string? dotBracket = null,
+        [Description("Seed of the System.Random that drives the shuffles for zD (default 1); fixed seed = reproducible result")] int seed = MiRnaAnalyzer.MicroPredDefaultSeed,
+        [Description("Number of dinucleotide shuffles for zD (default 1000 = package value, 2..10000)")] int shuffleCount = MiRnaAnalyzer.MicroPredDefaultShuffleCount,
+        [Description("Minimum hairpin loop size of the folder (NNDB minimum 3)")] int minLoopSize = 3,
+        [Description("Use 0 for the scaled Diversity feature like the shipped package pipeline (default false = all 21 features as in the paper)")] bool zeroDiversityLikePackage = false)
+    {
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
+        if (sequence.Length > MaxMicroPredLength)
+            throw new ArgumentOutOfRangeException(nameof(sequence), $"sequence must be at most {MaxMicroPredLength} nt (cost grows with shuffleCount x length^3)");
+        if (shuffleCount < 2 || shuffleCount > MaxMicroPredShuffles)
+            throw new ArgumentOutOfRangeException(nameof(shuffleCount), $"shuffleCount must be in [2, {MaxMicroPredShuffles}]");
+        if (minLoopSize < 0)
+            throw new ArgumentOutOfRangeException(nameof(minLoopSize), "minLoopSize must be >= 0");
+
+        if (MiRnaAnalyzer.ClassifyPreMiRnaMicroPred(sequence, dotBracket, new Random(seed), shuffleCount, minLoopSize, zeroDiversityLikePackage) is not { } r)
+            return new ClassifyPreMiRnaMicroPredResult(false, "", "", 0, null, null, 0, false, seed, shuffleCount);
+        return new ClassifyPreMiRnaMicroPredResult(true, r.Sequence, r.DotBracket, r.FreeEnergy, r.Features, r.ScaledFeatures,
+            r.DecisionValue, r.IsPreMiRna, seed, shuffleCount);
+    }
+
     /// <summary>The 34 MiPred features of a sequence + structure + MFE + p-value.</summary>
     [McpServerTool(Name = "compute_mipred_features", Title = "miRNA — MiPred Features", ReadOnly = true)]
     [Description("The 34 MiPred features V1..V34 (Jiang et al. 2007; package microRNAcheck_parallel.pl): V1..V32 = frequencies of the 32 triplet elements (centre nucleotide A,U,G,C x local structure '(((', '((.', '(.(', '(..', '.((', '.(.', '..(', '...'; closing brackets not counted, positions 2..n-1) divided by the sequence length, V33 = freeEnergy, V34 = pValue (both supplied by the caller). Pure counting, no folding or shuffling: instant. The structure must be '.()' notation of the same length as the sequence (A/C/G/T/U only).")]
@@ -2840,7 +2868,7 @@ public partial class AnnotationTools
     public static ClusterDiscordantPairsResult ClusterDiscordantPairs(
         [Description("Discordant read pairs to cluster")] IReadOnlyList<ReadPairSignatureDto> discordantPairs,
         [Description("Maximum distance (nt) between pair anchors in a cluster")] int clusterDistance = 500,
-        [Description("Minimum supporting pairs per cluster")] int minSupport = 3,
+        [Description("Minimum supporting pairs per cluster (BreakDancer -r)")] int minSupport = 2,
         [Description("Mean library insert size (nt)")] int expectedInsertSize = 400,
         [Description("Insert-size standard deviation (nt)")] int insertSizeStdDev = 50,
         [Description("Insert-size cutoff in standard deviations")] double cutoffSd = 3.0,
@@ -2918,19 +2946,40 @@ public partial class AnnotationTools
         return new ClusterSplitReadsResult(breakpoints);
     }
 
-    /// <summary>Segment copy-number probe data into log-ratio plateaus.</summary>
+    /// <summary>Segment copy-number probe data with circular binary segmentation.</summary>
     [McpServerTool(Name = "segment_copy_number", Title = "SV — Segment Copy Number", ReadOnly = true)]
-    [Description("Segment copy-number probe data into log-ratio plateaus (CBS-like).")]
+    [Description("Segment copy-number probe data with circular binary segmentation (DNAcopy segment(), hybrid p-values; same change points as R with set.seed(seed)). Returns per segment the mean log2 ratio, integer copy number and mirrored-median BAF. Optional probe weights give weighted CBS.")]
     public static SegmentCopyNumberResult SegmentCopyNumber(
         [Description("Copy-number probe observations")] IReadOnlyList<CopyNumberProbeDto> probes,
-        [Description("Log-ratio change threshold for starting a new segment")] double changeThreshold = 0.3,
-        [Description("Minimum probes per segment")] int minProbes = 5)
+        [Description("Significance level for accepting a change point")] double alpha = 0.01,
+        [Description("Number of permutations")] int permutations = 10000,
+        [Description("Minimum number of probes of a changed segment (2..5)")] int minWidth = 2,
+        [Description("Change-point removal: none, prune or sdundo")] string undoSplits = "none",
+        [Description("Smooth single-probe outliers first (DNAcopy smooth.CNA)")] bool smoothOutliers = false,
+        [Description("Random seed (R set.seed); default 0xA5EED as CNVkit")] int seed = 0xA5EED,
+        [Description("Optional positive probe weights, one per probe")] IReadOnlyList<double>? weights = null)
     {
         ArgumentNullException.ThrowIfNull(probes);
 
+        var options = new CircularBinarySegmentation.Options
+        {
+            Alpha = alpha,
+            Permutations = permutations,
+            MinWidth = minWidth,
+            Undo = undoSplits?.ToLowerInvariant() switch
+            {
+                "none" => CircularBinarySegmentation.UndoMethod.None,
+                "prune" => CircularBinarySegmentation.UndoMethod.Prune,
+                "sdundo" => CircularBinarySegmentation.UndoMethod.SdUndo,
+                _ => throw new ArgumentException("undoSplits must be none, prune or sdundo.", nameof(undoSplits))
+            },
+            SmoothOutliers = smoothOutliers,
+            Seed = seed
+        };
+
         var input = probes.Select(p => (p.Chromosome, p.Position, p.LogRatio, p.Baf));
         var segments = StructuralVariantAnalyzer
-            .SegmentCopyNumber(input, changeThreshold, minProbes)
+            .SegmentCopyNumber(input, options, weights)
             .Select(ToDto)
             .ToList();
         return new SegmentCopyNumberResult(segments);
@@ -2942,7 +2991,7 @@ public partial class AnnotationTools
     public static IdentifyCnvsResult IdentifyCnvs(
         [Description("Copy-number segments")] IReadOnlyList<CopyNumberSegmentDto> segments,
         [Description("Diploid baseline copy number")] int normalCopyNumber = 2,
-        [Description("Minimum segment length (nt) to emit as a CNV")] int minLength = 10000)
+        [Description("Minimum segment length (nt, End - Start + 1) to emit as a CNV; 0 keeps all")] int minLength = 0)
     {
         ArgumentNullException.ThrowIfNull(segments);
 
@@ -2958,7 +3007,7 @@ public partial class AnnotationTools
     [Description("Merge structural variants of the same type and chromosome(s) with a reciprocal overlap of at least overlapFraction; translocations merge when both breakends are within maxBreakendDistance.")]
     public static MergeOverlappingSvsResult MergeOverlappingSvs(
         [Description("Structural variants to merge")] IReadOnlyList<StructuralVariantDto> variants,
-        [Description("Minimum reciprocal overlap fraction (0..1) to merge two SVs")] double overlapFraction = 0.5,
+        [Description("Minimum reciprocal overlap fraction, in (0, 1], to merge two SVs")] double overlapFraction = 0.5,
         [Description("Maximum breakend distance (nt) to merge two translocations")] int maxBreakendDistance = 1000)
     {
         ArgumentNullException.ThrowIfNull(variants);
@@ -2975,8 +3024,8 @@ public partial class AnnotationTools
     [Description("Filter structural variants by quality, supporting-read count, and length bounds (length bounds do not apply to translocations).")]
     public static FilterSvsResult FilterSvs(
         [Description("Structural variants to filter")] IReadOnlyList<StructuralVariantDto> variants,
-        [Description("Minimum quality score")] double minQuality = 20,
-        [Description("Minimum supporting reads")] int minSupport = 2,
+        [Description("Minimum quality score, on the producing method's scale (BreakDancer score, probe count, ...); 0 keeps all")] double minQuality = 0,
+        [Description("Minimum supporting reads (read pairs, split reads, or probes/windows of a CNV); 0 keeps all")] int minSupport = 0,
         [Description("Minimum SV length (nt)")] int minLength = 50,
         [Description("Maximum SV length (nt)")] int maxLength = 100_000_000)
     {
@@ -3018,7 +3067,7 @@ public partial class AnnotationTools
         [Description("Structural variant to genotype")] StructuralVariantDto sv,
         [Description("Reference-supporting reads")] int refReads,
         [Description("Alternate-supporting reads")] int altReads,
-        [Description("Total reads spanning the variant locus")] int totalReads)
+        [Description("Depth at the locus; informational, not used by the genotype model")] int totalReads = 0)
     {
         ArgumentNullException.ThrowIfNull(sv);
         if (refReads < 0) throw new ArgumentOutOfRangeException(nameof(refReads), refReads, "refReads must be non-negative");

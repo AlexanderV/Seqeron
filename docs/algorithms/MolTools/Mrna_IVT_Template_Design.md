@@ -18,11 +18,13 @@ A plasmid used as template for T7 in-vitro transcription must carry a T7 promote
 
 ### 2.1 Domain Context
 
-The T7 class III promoter spans -17..+6; +1 is the first RNA nucleotide, a G in the 17 annotated promoters of phage T7 (RefSeq NC_001604.1) [1]. T7 RNA polymerase terminates at a stem-loop followed by a run of U (Tphi: stem plus six U and a terminal G) and at the interrupted run UUUUCUUG without a stem-loop; stem-loops lacking the U tract and A- or C-rich runs do not terminate [2][3]. A run-off RNA with 3'-end self-complementarity is extended by RNA-templated synthesis [4][5][6]. Linearisation should use an enzyme giving a blunt or 5' overhang end; Type IIS enzymes (BspQI, SapI) in reverse orientation after the poly(A) leave no extra 3' bases; the terminal site must be unique [8][9]; a 3' overhang increases dsRNA by-product most [7].
+The T7 class III promoter spans -17..+6; +1 is the first RNA nucleotide, a G in 15 and an A in 2 (phiOL, phi2.5) of the 17 annotated promoters of phage T7 (RefSeq NC_001604.1) [1]; AG-initiated templates (TriLink CleanCap AG, BNT162b2) use promoter TAATACGACTCACTATA, then +1 = A, +2 = G. T7 RNA polymerase terminates at a stem-loop followed by a run of U (Tphi: stem plus six U and a terminal G) and at the interrupted run UUUUCUUG without a stem-loop; stem-loops lacking the U tract and A- or C-rich runs do not terminate [2][3]. A run-off RNA with 3'-end self-complementarity is extended by RNA-templated synthesis [4][5][6]. Linearisation should use an enzyme giving a blunt or 5' overhang end; Type IIS enzymes (BspQI, SapI) in reverse orientation after the poly(A) leave no extra 3' bases; the terminal site must be unique [8][9]; a 3' overhang increases dsRNA by-product most [7].
 
 ### 2.2 Core Model
 
 Run-off geometry (hand derivation, confirmed by the Biopython oracle): with the top-strand cut after c bases and Biopython ovhg = forward offset - reverse offset (negative 5' overhang, positive 3' overhang), the template strand ends after c - ovhg bases; extra bases = c - ovhg - polyAEnd. EcoRI directly after the poly(A): 5; KpnI: 1; SmaI: 3; BspQI forward after the poly(A): 11; BspQI reverse one base after the poly(A): 0.
+
+Circular plasmids (U8 F-IVT-1): when a promoter is found, positions are measured from +1 around the circle (poly(A) end and run-off end modulo the length), so a transcript that passes the origin is handled: a site between +1 and the poly(A) end is inside the transcript wherever the origin lies, and a site beyond the poly(A) end is reached after the origin when it lies upstream of +1 (extra bases = bases to the end of the numbering + the run-off position). Without a promoter, or for linear molecules, the supplied numbering is used. For a plasmid whose only promoter is on the reverse strand, `polyAEnd` is the first index of the poly(T) tract on the supplied strand (the boundary after the tract in the transcript direction).
 
 ### 2.3 Modeling Assumptions
 
@@ -72,7 +74,7 @@ Null: `ArgumentNullException`; empty, non-ACGT (including U) or unknown enzyme: 
 
 ### 4.1 High-Level Steps
 
-1. Promoters: slide the 18-nt core over both strands, count mismatches.
+1. Promoters: slide the 18-nt core (+1 = G) over both strands, count mismatches (`FindT7Promoters`); or slide the conserved 17-nt upstream part `TAATACGACTCACTATA`, count mismatches in -17..-1 only and record the +1 base, G or A (`FindT7PromoterCores`; used by `AnalyzeTemplate` and the circular `AssessLinearization`, so AG-initiated templates are found with 0 mismatches).
 2. Termination: PTH motif TTTTCTTG; for each U run of at least the minimum length fold the 60-nt window ending one base after it (`RnaSecondaryStructure.CalculateMfeStructure`), take the largest helix of at least MinStemPairs whose 3' arm lies within the gap limit, accept if the helix's minimum free energy is at most MaxStemEnergy; otherwise report a U-rich run.
 3. Linearisation: orient the plasmid in transcript direction; for each enzyme find sites (one per window, forward record preferred as Biopython does), compute run-off end and extra bases, classify the status.
 4. Rank eligible enzymes (ASM-05).
@@ -82,6 +84,7 @@ Null: `ArgumentNullException`; empty, non-ACGT (including U) or unknown enzyme: 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
 | FindT7Promoters | O(n) | O(hits) | 18 comparisons per position |
+| FindT7PromoterCores | O(n) | O(hits) | 17 comparisons + the +1 base per position |
 | FindTerminationSignals | O(n + r * 60^3) | O(60^2) | r = number of U runs |
 | FindLinearizationSites | O(e * n) | O(n) | e = panel size |
 
@@ -91,7 +94,7 @@ Null: `ArgumentNullException`; empty, non-ACGT (including U) or unknown enzyme: 
 
 **Implementation location:** [MrnaIvtTemplate.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs)
 
-- `FindT7Promoters`, `FindTerminationSignals`, `ThreePrimeSelfComplementarityStem`, `AssessLinearization`, `FindLinearizationSites`, `AnalyzeTemplate`
+- `FindT7Promoters`, `FindT7PromoterCores`, `FindTerminationSignals`, `ThreePrimeSelfComplementarityStem`, `AssessLinearization`, `FindLinearizationSites`, `AnalyzeTemplate`
 
 MCP tools: `mrna_ivt_find_promoters`, `mrna_ivt_termination_signals`, `mrna_ivt_assess_linearization`, `mrna_ivt_linearization_sites`, `mrna_ivt_three_prime_stem`, `mrna_ivt_template_check`.
 
@@ -123,6 +126,7 @@ Signals are ordered by start. A U run inside a Tphi-type or PTH-type signal is n
 | Two BspQI sites | `MultipleSites` | [8][9] |
 | EcoRI inside the insert | `SiteInsideTranscript`, negative extra | Run-off before the poly(A) |
 | Site near the molecule end | Found circular, not linear | Biopython linear drop rule [11] |
+| Transcript passes the origin of a circular plasmid | Extra bases counted from the poly(A) end across the origin; site after +1 inside the transcript | U8 F-IVT-1 |
 | Promoter only on the reverse strand | Transcript runs to lower indices; plasmid is mirrored | ASM-06 |
 
 ### 6.2 Limitations
@@ -135,6 +139,7 @@ Thresholds of the stem-loop call are not published; the report labels them assum
 
 ```csharp
 var hits = MrnaIvtTemplate.FindT7Promoters(plasmid);                 // TranscriptionStart = Start + 17
+var ag = MrnaIvtTemplate.FindT7PromoterCores(plasmid);               // also AG-initiated templates; ag[0].PlusOneBase is 'G' or 'A'
 var cands = MrnaIvtTemplate.FindLinearizationSites(plasmid, polyAEnd); // BspQI/SapI reverse after the poly(A): ExtraBases = 0
 ```
 

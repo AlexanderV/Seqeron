@@ -84,6 +84,22 @@
 | 1,100 random inputs of the three tests against R | equal; `ks.test` limit-distribution values within 4e-5 (R stops the series at 1e-6), confirmed with `scipy.special.kolmogorov` |
 | Share of random (exponential) breakpoint sets with CV > 1, 5,000 sets of 10 / 20 / 50 gaps | 26 % / 32 % / 37 %; with the test p < 0.05 added 0.1 % / 0.2 % / 0.2 % |
 
+### gGnome `tic()` (added 2026-12-23)
+
+@dc85a563c53052448601ce04f681d9bd3b64c516, `R/eventCallers.R`, run with `tools/review/oracles/B25/sv_gGnome_tic_oracle.R`. The function defaults
+(max.insert 5e5, min.cushion 1e6, min.span 1e6, max.small 1e4) are used; the roxygen text states others (cushion 5e5, small 5e4).
+480 random junction sets with planted chains and cycles (283 events, 70 cycles; limits 0, 1, 500,000 / 500,001 bp, 999,999 / 1,000,000 bp;
+120 sets with min.length 4): junctions, path or cycle, inserted segments and chromosome counts identical in all sets except 23 with two breakends
+at one base in '+', '-' input order, and those where gGnome stops with an error because no walk reaches min.length (empty result here).
+The direction of the segments and the order of the junctions are not compared (hand-derived in the unit tests).
+
+### gGnome `amp()` (added 2026-12-23)
+
+Same commit, run with `tools/review/oracles/B25/sv_gGnome_amp_oracle.R` on the 15 cell-line graphs that ship with the package and on six copies of
+each with randomly changed copy numbers: 105 graphs, 454 clusters (27 BFB, 8 tyfonas, 157 dm, 2 cpxdm, 260 nos); class, segments, junctions
+and all counts identical, with and without `mark.nos`. The 26 / 31 junction limits are reached rarely there; the unit-test graphs
+at both sides of each limit were also run through the original and agree. Function default jcn.thresh is 8 (its help text says 9).
+
 ### Baca et al. (2013) — ChainFinder, Cell 153:666–677 (added 2026-12-23)
 
 **Opened:** publisher PDF with the Extended Experimental Procedures (ars.els-cdn.com, supplementary file 8, 57 pages) and the author

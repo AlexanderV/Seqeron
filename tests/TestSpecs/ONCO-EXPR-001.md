@@ -53,6 +53,9 @@
 | `CalculateSignatureScore(IReadOnlyList<double>)` | OncologyAnalyzer | Canonical | combined z-score a = Σz/√k |
 | `CalculateDiploidExpressionZScores`, `CalculateAllSampleExpressionZScores` | OncologyAnalyzer | Canonical | cBioPortal cohort programs |
 | `CalculateCopaScore`, `CalculateOutlierSum`, `CalculateTwoSidedOutlierSum`, `CalculateOutlierRobustT`, `CalculateMaximumOrderedSubsetT` | OncologyAnalyzer | Canonical | cancer outlier statistics |
+| `CalculateOutlierSignificance` | OncologyAnalyzer | Canonical | SAM FDR, pooled and gene-specific p-values; tests P7–P9 |
+| `DetectAberrantExpression` | OncologyAnalyzer | Canonical | OUTRIDER; tests O1–O5 |
+| `FindMutuallyExclusiveOutlierPairs`, `AssessMutuallyExclusiveOutlierPairs`, `CreateClassPermutations` | OncologyAnalyzer | Canonical | Bioconductor `copa`, `copaPerm`; tests P1–P6 |
 | `CalculateCombinedZScores`, `IdentifyConditionResponsiveGenes`, `CalculateSsGseaScores`, `CalculateSingscore` | OncologyAnalyzer | Canonical | signature scores |
 | `ExpressionDirection` (enum), `ExpressionOutlier` (record) | OncologyAnalyzer | Internal | result types, tested via IdentifyOutlierGenes |
 
@@ -125,6 +128,30 @@ Added by review B25 (2026-12-23); expected values from the original programs or 
 |----|-----------|-------------|------------------|-------|
 | C1 | INV-3 reflection | z(2μ−x) = −z(x) for cohort {2,2,4,6,6}, x=10 → 2μ−x=−2 → z=−3 | property | symmetry |
 | C2 | INV-5 equal-z signature | z={c,c,c,c}=√k·c, c=1.5,k=4 → a=3.0 | property | variance stabilization |
+
+### 4.4 Outlier pairs (`OncologyAnalyzer_ExpressionOutlierSignificance_Tests`; expected values from Bioconductor `copa`)
+
+| ID | Test Case | Expected Outcome |
+|----|-----------|------------------|
+| P1 | pairs, no overlap, no normal outlier | 8 pairs, counts and quartile differences of `copa()` in its order |
+| P2 | pairs, overlap 1, one normal outlier | 15 pairs of `copa()` |
+| P3 | `copaPerm`, 20 permutations, seed 1 | same counts per permutation; p 0.2 / 0.35; FDR 35 % / 75 % |
+| P4 | gene percentile 0.9 and 0.95 | G5–G2 only; empty (one gene left) |
+| P5 | invalid matrix, classes, options, permutations; all quantiles 0 | exceptions |
+| P6 | MAD of 0 | NaN by default; 40, 200, −100 with 0.001 (`do.copaFilter` scaling) |
+| P7 | COPA, OS, ORT, MOST, over and under; 50 permutations, seed 3 | statistics, both p-values and FDR of `outlier_permutation_oracle.R` (8 cases) |
+| P8 | gene with a MAD of 0 | NaN, pooled results of the other genes unchanged; a value with 0.001 |
+| P9 | invalid arguments | exceptions |
+
+### 4.5 Aberrant expression from read counts (`OncologyAnalyzer_DetectAberrantExpression_Tests`; expected values from Bioconductor `OUTRIDER`)
+
+| ID | Test Case | Expected Outcome |
+|----|-----------|------------------|
+| O1 | 16 genes x 12 samples, no control for confounders | size factors, θ, means, p, FDR, z, log2 fold changes of the package |
+| O2 | two samples excluded from the fit | θ, means and p of the package |
+| O3 | two-sided p in both tails, down to 1e-84 | `pnbinom` of R, relative 1e-9 |
+| O4 | counts without overdispersion; caller's interval | θ at the limit |
+| O5 | invalid arguments | exceptions |
 
 ---
 
