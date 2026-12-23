@@ -1764,6 +1764,27 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L422"
   },
   {
+    "tool": "chromatin_browser_bed",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.ToBrowserDenseBed",
+    "docPath": "docs/mcp/tools/annotation/chromatin_browser_bed.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Analysis.cs#L453"
+  },
+  {
+    "tool": "chromatin_neighborhood_enrichment",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.NeighborhoodEnrichment",
+    "docPath": "docs/mcp/tools/annotation/chromatin_neighborhood_enrichment.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Analysis.cs#L289"
+  },
+  {
+    "tool": "chromatin_overlap_enrichment",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.OverlapEnrichment",
+    "docPath": "docs/mcp/tools/annotation/chromatin_overlap_enrichment.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Analysis.cs#L137"
+  },
+  {
     "tool": "classify_mutation",
     "server": "Annotation",
     "methodId": "VariantCaller.ClassifyMutation",
@@ -1839,6 +1860,13 @@
     "methodId": "GenomeAnnotator.GetCodonUsage",
     "docPath": "docs/mcp/tools/annotation/codon_usage.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2272"
+  },
+  {
+    "tool": "compare_chromatin_models",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CompareModels",
+    "docPath": "docs/mcp/tools/annotation/compare_chromatin_models.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Analysis.cs#L341"
   },
   {
     "tool": "compare_seed_regions",
@@ -2275,6 +2303,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L429"
   },
   {
+    "tool": "learn_chromatin_model",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.LearnChromHmmModel",
+    "docPath": "docs/mcp/tools/annotation/learn_chromatin_model.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Learn.cs#L128"
+  },
+  {
     "tool": "log2_transform",
     "server": "Annotation",
     "methodId": "TranscriptomeAnalyzer.Log2Transform",
@@ -2448,6 +2483,13 @@
     "methodId": "TranscriptomeAnalyzer.QuantileNormalize",
     "docPath": "docs/mcp/tools/annotation/quantile_normalize.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L296"
+  },
+  {
+    "tool": "reorder_chromatin_model",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.ChromHmmModel.ReorderStates",
+    "docPath": "docs/mcp/tools/annotation/reorder_chromatin_model.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Learn.cs#L918"
   },
   {
     "tool": "rna_reverse_complement",
@@ -3598,6 +3640,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/PrimerDesigner.cs#L1673"
   },
   {
+    "tool": "mrna_cap_start_check",
+    "server": "MolTools",
+    "methodId": "MrnaTailCap.AnalyzeTranscriptionStart",
+    "docPath": "docs/mcp/tools/moltools/mrna_cap_start_check.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaTailCap.cs#L127"
+  },
+  {
     "tool": "mrna_linker_build",
     "server": "MolTools",
     "methodId": "MrnaLinkerLibrary.BuildFlexibleLinker / BuildRigidLinker",
@@ -3624,6 +3673,20 @@
     "methodId": "MrnaLinkerLibrary.GetJunctionKmers",
     "docPath": "docs/mcp/tools/moltools/mrna_linker_junction_kmers.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaLinker.cs#L174"
+  },
+  {
+    "tool": "mrna_polya_analyze",
+    "server": "MolTools",
+    "methodId": "MrnaTailCap.AnalyzeTail",
+    "docPath": "docs/mcp/tools/moltools/mrna_polya_analyze.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaTailCap.cs#L254"
+  },
+  {
+    "tool": "mrna_polya_build",
+    "server": "MolTools",
+    "methodId": "MrnaTailCap.BuildSegmentedPolyATail",
+    "docPath": "docs/mcp/tools/moltools/mrna_polya_build.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaTailCap.cs#L189"
   },
   {
     "tool": "mrna_signal_insert",
@@ -4681,5 +4744,75 @@
     "methodId": "Translator.Translate(RnaSequence)",
     "docPath": "docs/mcp/tools/sequence/translate_rna.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Core/Translator.cs#L97"
+  },
+  {
+    "tool": "job_cancel",
+    "server": "Workspace",
+    "methodId": "JobManager.Cancel",
+    "docPath": "docs/mcp/tools/workspace/job_cancel.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/Jobs.cs#L97"
+  },
+  {
+    "tool": "job_list",
+    "server": "Workspace",
+    "methodId": "JobManager.List",
+    "docPath": "docs/mcp/tools/workspace/job_list.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/Jobs.cs#L85"
+  },
+  {
+    "tool": "job_status",
+    "server": "Workspace",
+    "methodId": "JobManager.Get",
+    "docPath": "docs/mcp/tools/workspace/job_status.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/Jobs.cs#L82"
+  },
+  {
+    "tool": "provenance_block",
+    "server": "Workspace",
+    "methodId": "ProvenanceLog.RenderBlock",
+    "docPath": "docs/mcp/tools/workspace/provenance_block.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/Provenance.cs#L151"
+  },
+  {
+    "tool": "provenance_list",
+    "server": "Workspace",
+    "methodId": "ProvenanceLog.Read",
+    "docPath": "docs/mcp/tools/workspace/provenance_list.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/Provenance.cs#L127"
+  },
+  {
+    "tool": "workspace_describe",
+    "server": "Workspace",
+    "methodId": "WorkspaceRoot.Describe",
+    "docPath": "docs/mcp/tools/workspace/workspace_describe.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/WorkspaceRoot.cs#L228"
+  },
+  {
+    "tool": "workspace_info",
+    "server": "Workspace",
+    "methodId": "WorkspaceTools.WorkspaceInfo",
+    "docPath": "docs/mcp/tools/workspace/workspace_info.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/WorkspaceTools.cs#L33"
+  },
+  {
+    "tool": "workspace_list",
+    "server": "Workspace",
+    "methodId": "WorkspaceRoot.List",
+    "docPath": "docs/mcp/tools/workspace/workspace_list.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/WorkspaceRoot.cs#L294"
+  },
+  {
+    "tool": "workspace_read_text",
+    "server": "Workspace",
+    "methodId": "WorkspaceTools.WorkspaceReadText",
+    "docPath": "docs/mcp/tools/workspace/workspace_read_text.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/WorkspaceTools.cs#L51"
+  },
+  {
+    "tool": "workspace_write_text",
+    "server": "Workspace",
+    "methodId": "WorkspaceRoot.Write",
+    "docPath": "docs/mcp/tools/workspace/workspace_write_text.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/WorkspaceRoot.cs#L263"
   }
 ]

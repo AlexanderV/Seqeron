@@ -247,7 +247,7 @@
 | `windowed_complexity` | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../mcp/tools/analysis/windowed_gc_skew.md) |
 
-## Annotation (131 tools)
+## Annotation (137 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -270,6 +270,9 @@
 | `call_variants` | `VariantCaller.CallVariants` | [doc](../../mcp/tools/annotation/call_variants.md) |
 | `call_variants_from_alignment` | `VariantCaller.CallVariantsFromAlignment` | [doc](../../mcp/tools/annotation/call_variants_from_alignment.md) |
 | `can_pair` | `MiRnaAnalyzer.CanPair` | [doc](../../mcp/tools/annotation/can_pair.md) |
+| `chromatin_browser_bed` | `EpigeneticsAnalyzer.ToBrowserDenseBed` | [doc](../../mcp/tools/annotation/chromatin_browser_bed.md) |
+| `chromatin_neighborhood_enrichment` | `EpigeneticsAnalyzer.NeighborhoodEnrichment` | [doc](../../mcp/tools/annotation/chromatin_neighborhood_enrichment.md) |
+| `chromatin_overlap_enrichment` | `EpigeneticsAnalyzer.OverlapEnrichment` | [doc](../../mcp/tools/annotation/chromatin_overlap_enrichment.md) |
 | `classify_mutation` | `VariantCaller.ClassifyMutation` | [doc](../../mcp/tools/annotation/classify_mutation.md) |
 | `classify_pre_mirna` | `MiRnaAnalyzer.ClassifyPreMiRna` | [doc](../../mcp/tools/annotation/classify_pre_mirna.md) |
 | `classify_pre_mirna_mipred` | `MiRnaAnalyzer.ClassifyPreMiRnaMiPred` | [doc](../../mcp/tools/annotation/classify_pre_mirna_mipred.md) |
@@ -281,6 +284,7 @@
 | `cluster_split_reads` | `StructuralVariantAnalyzer.ClusterSplitReads` | [doc](../../mcp/tools/annotation/cluster_split_reads.md) |
 | `coding_potential` | `GenomeAnnotator.CalculateCodingPotential` | [doc](../../mcp/tools/annotation/coding_potential.md) |
 | `codon_usage` | `GenomeAnnotator.GetCodonUsage` | [doc](../../mcp/tools/annotation/codon_usage.md) |
+| `compare_chromatin_models` | `EpigeneticsAnalyzer.CompareModels` | [doc](../../mcp/tools/annotation/compare_chromatin_models.md) |
 | `compare_seed_regions` | `MiRnaAnalyzer.CompareSeedRegions` | [doc](../../mcp/tools/annotation/compare_seed_regions.md) |
 | `compute_branch_length_score` | `MiRnaAnalyzer.ComputeBranchLengthScore` | [doc](../../mcp/tools/annotation/compute_branch_length_score.md) |
 | `compute_mipred_features` | `MiRnaAnalyzer.ComputeMiPredFeatures` | [doc](../../mcp/tools/annotation/compute_mipred_features.md) |
@@ -343,6 +347,7 @@
 | `is_conserved_by_branch_length` | `MiRnaAnalyzer.IsConservedByBranchLength` | [doc](../../mcp/tools/annotation/is_conserved_by_branch_length.md) |
 | `is_within_coding_region` | `SpliceSitePredictor.IsWithinCodingRegion` | [doc](../../mcp/tools/annotation/is_within_coding_region.md) |
 | `is_wobble_pair` | `MiRnaAnalyzer.IsWobblePair` | [doc](../../mcp/tools/annotation/is_wobble_pair.md) |
+| `learn_chromatin_model` | `EpigeneticsAnalyzer.LearnChromHmmModel` | [doc](../../mcp/tools/annotation/learn_chromatin_model.md) |
 | `log2_transform` | `TranscriptomeAnalyzer.Log2Transform` | [doc](../../mcp/tools/annotation/log2_transform.md) |
 | `longest_orfs_per_frame` | `GenomeAnnotator.FindLongestOrfsPerFrame` | [doc](../../mcp/tools/annotation/longest_orfs_per_frame.md) |
 | `maxent_score` | `SpliceSitePredictor.CalculateMaxEntScore` | [doc](../../mcp/tools/annotation/maxent_score.md) |
@@ -368,6 +373,7 @@
 | `predict_tf_binding_change` | `VariantAnnotator.PredictTfBindingChange` | [doc](../../mcp/tools/annotation/predict_tf_binding_change.md) |
 | `predict_variant_effect` | `VariantCaller.PredictEffect` | [doc](../../mcp/tools/annotation/predict_variant_effect.md) |
 | `quantile_normalize` | `TranscriptomeAnalyzer.QuantileNormalize` | [doc](../../mcp/tools/annotation/quantile_normalize.md) |
+| `reorder_chromatin_model` | `EpigeneticsAnalyzer.ChromHmmModel.ReorderStates` | [doc](../../mcp/tools/annotation/reorder_chromatin_model.md) |
 | `rna_reverse_complement` | `MiRnaAnalyzer.GetReverseComplement` | [doc](../../mcp/tools/annotation/rna_reverse_complement.md) |
 | `rnaseq_quality_metrics` | `TranscriptomeAnalyzer.CalculateQualityMetrics` | [doc](../../mcp/tools/annotation/rnaseq_quality_metrics.md) |
 | `score_pre_mirna_features` | `MiRnaAnalyzer.ScorePreMiRnaFeatures` | [doc](../../mcp/tools/annotation/score_pre_mirna_features.md) |
@@ -505,7 +511,7 @@
 | `select_phylogenetic_markers` | `PanGenomeAnalyzer.SelectPhylogeneticMarkers` | [doc](../../mcp/tools/metagenomics/select_phylogenetic_markers.md) |
 | `taxonomic_profile` | `MetagenomicsAnalyzer.GenerateTaxonomicProfile` | [doc](../../mcp/tools/metagenomics/taxonomic_profile.md) |
 
-## MolTools (64 tools)
+## MolTools (67 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -552,10 +558,13 @@
 | `hairpin_potential` | `PrimerDesigner.HasHairpinPotential` | [doc](../../mcp/tools/moltools/hairpin_potential.md) |
 | `longest_dinucleotide_repeat` | `PrimerDesigner.FindLongestDinucleotideRepeat` | [doc](../../mcp/tools/moltools/longest_dinucleotide_repeat.md) |
 | `longest_homopolymer` | `PrimerDesigner.FindLongestHomopolymer` | [doc](../../mcp/tools/moltools/longest_homopolymer.md) |
+| `mrna_cap_start_check` | `MrnaTailCap.AnalyzeTranscriptionStart` | [doc](../../mcp/tools/moltools/mrna_cap_start_check.md) |
 | `mrna_linker_build` | `MrnaLinkerLibrary.BuildFlexibleLinker / BuildRigidLinker` | [doc](../../mcp/tools/moltools/mrna_linker_build.md) |
 | `mrna_linker_catalogue` | `MrnaLinkerLibrary.Catalogue` | [doc](../../mcp/tools/moltools/mrna_linker_catalogue.md) |
 | `mrna_linker_join` | `MrnaLinkerLibrary.Join` | [doc](../../mcp/tools/moltools/mrna_linker_join.md) |
 | `mrna_linker_junction_kmers` | `MrnaLinkerLibrary.GetJunctionKmers` | [doc](../../mcp/tools/moltools/mrna_linker_junction_kmers.md) |
+| `mrna_polya_analyze` | `MrnaTailCap.AnalyzeTail` | [doc](../../mcp/tools/moltools/mrna_polya_analyze.md) |
+| `mrna_polya_build` | `MrnaTailCap.BuildSegmentedPolyATail` | [doc](../../mcp/tools/moltools/mrna_polya_build.md) |
 | `mrna_signal_insert` | `MrnaSignal.Insert` | [doc](../../mcp/tools/moltools/mrna_signal_insert.md) |
 | `oligo_concentration_from_absorbance` | `ProbeDesigner.CalculateConcentration` | [doc](../../mcp/tools/moltools/oligo_concentration_from_absorbance.md) |
 | `oligo_extinction_coefficient` | `ProbeDesigner.CalculateExtinctionCoefficient` | [doc](../../mcp/tools/moltools/oligo_extinction_coefficient.md) |
@@ -727,5 +736,20 @@
 | `thermodynamics` | `SequenceStatistics.CalculateThermodynamics` | [doc](../../mcp/tools/sequence/thermodynamics.md) |
 | `translate_dna` | `Translator.Translate(DnaSequence)` | [doc](../../mcp/tools/sequence/translate_dna.md) |
 | `translate_rna` | `Translator.Translate(RnaSequence)` | [doc](../../mcp/tools/sequence/translate_rna.md) |
+
+## Workspace (10 tools)
+
+| tool | Method ID | doc |
+|------|-----------|-----|
+| `job_cancel` | `JobManager.Cancel` | [doc](../../mcp/tools/workspace/job_cancel.md) |
+| `job_list` | `JobManager.List` | [doc](../../mcp/tools/workspace/job_list.md) |
+| `job_status` | `JobManager.Get` | [doc](../../mcp/tools/workspace/job_status.md) |
+| `provenance_block` | `ProvenanceLog.RenderBlock` | [doc](../../mcp/tools/workspace/provenance_block.md) |
+| `provenance_list` | `ProvenanceLog.Read` | [doc](../../mcp/tools/workspace/provenance_list.md) |
+| `workspace_describe` | `WorkspaceRoot.Describe` | [doc](../../mcp/tools/workspace/workspace_describe.md) |
+| `workspace_info` | `WorkspaceTools.WorkspaceInfo` | [doc](../../mcp/tools/workspace/workspace_info.md) |
+| `workspace_list` | `WorkspaceRoot.List` | [doc](../../mcp/tools/workspace/workspace_list.md) |
+| `workspace_read_text` | `WorkspaceTools.WorkspaceReadText` | [doc](../../mcp/tools/workspace/workspace_read_text.md) |
+| `workspace_write_text` | `WorkspaceRoot.Write` | [doc](../../mcp/tools/workspace/workspace_write_text.md) |
 
 <!-- END generated -->
