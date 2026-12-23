@@ -321,3 +321,21 @@ New class `OncologyAnalyzer_ArribaFindFusions_Tests` with the reader `ArribaFind
 Sensitivity (temporary copies of the source files, one changed operator, constant or call each, stored oracle only): 43 changes in the annotation, `find_fusions`, the list-level filters and the gene bounds. The first stored file (43 cases) missed 16 of them. The generator
 got more boundary cases (genes that end exactly 10 000 bases before a read, long introns between intergenic regions, repeated junctions, coverage that differs between windows) and the stored file nine cases chosen for these changes. Now the stored file detects 40 of 43. One more, the tie of the distances, is detected by the hand-made test above.
 The other two cannot change a result: `<` or `<=` in `detect_strandedness` (for the fixed sample of 100 junctions the limit is 5.000001 in single precision, not 5), and the test for a dummy gene when both breakpoints are exonic (an exonic alignment always has a gene of the annotation).
+
+
+## Audit round 2, WP18 additions (F91-F92)
+
+New class `OncologyAnalyzer_ArribaPipeline_Tests` with the reader `ArribaPipelineOracle` (oracle = the whole program Arriba v2.5.1, unmodified, on files; data `TestData/Oncology/arriba_pipeline_oracle.txt.gz`, made by `run18.sh`, `harness18.cpp`, `select18.py`):
+- `FromSamRecordsToTheLastFilter_EqualsArriba` (F91, F92): 30 stored cases, 149 950 compared values. Read are the command line, the genome, the lines of the GTF and SAM files and of the optional files. Compared after reading: warnings, mapped reads, viral reads, contig names, coverage track, every alignment of every chimeric fragment;
+  at the end: the number of every stage, strandedness, fragment length, `max_mate_gap`, dummy genes, the filter of every fragment, every field and list of the events in the iteration order of `fusions_t`.
+- `PipelineOracle_CoversTheKindsOfInput`: every filter that discards events occurs as final filter (`long_gap` as filter of a read), the three errors, the optional files, paired-end and single-end reads, stranded libraries, an estimated fragment length.
+- `WorkedExample_FusionOfTwoGenes`: the example of the algorithm document; its files are those that Arriba has read (case 1000000).
+- `RunArriba_FromFragments_EqualsRunFromRecords`, `RunArriba_FragmentsOfAnotherAnnotation_Throws`: the second entry point; fragments cannot be used twice.
+- `IsArribaContigMatch_EqualsArriba`, `IsArribaContigMatch_RandomPatterns_EqualArriba`: 22 patterns and 100 000 random ones, printed by the original function.
+- `GetArribaFilterName_EqualsArriba` (`common.hpp`), `ArribaOptions_Defaults`, `RunArriba_OptionOutOfRange_Throws` (`options.cpp`).
+- `ReadArribaChimericAlignments_*`: records that htslib marks as unmapped, input without reads, malformed records, missing arguments.
+
+Sensitivity (temporary copies of the source files, one changed operator, constant or call each): 102 variants of the reader and of the run.
+The stored cases detect 95 of them (93 in one run with 29 cases; the other two by case 982, seen in an earlier run and added for them). Unit tests detect 4, which was run as well: two of the contig patterns, the end of a record without aligned bases, the CIGAR string `*`.
+Three remain: a discordant mate passed to `AddFragment` as not chimeric (equivalent, `AddFragment` sets it for every pair that is not proper); the strand rule of a tandem duplication without the exception for single-end reads (equivalent, the single-end conversion decides again which segment is the supplementary one);
+viral reads counted when only the other mate of a proper pair lies on a viral contig (no such input: the mates of a proper pair lie on one contig).

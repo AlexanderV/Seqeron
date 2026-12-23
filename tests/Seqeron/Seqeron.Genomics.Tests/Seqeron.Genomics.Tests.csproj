@@ -61,6 +61,9 @@
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgpeakcall_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgpeakcall_float32_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\aimer_em_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\aimer_example_bin.bed" />
+    <EmbeddedResource Include="TestData\Epigenetics\aimer_example_extended.bed" />
     <EmbeddedResource Include="TestData\Azimuth\full_oracle.csv" />
     <!-- ANNOT-CODING-001 (B11 F66): 3000 CPAT training feature rows (GENCODE v50, one gene per row) on which |eta| exceeds 30 in the IRLS
          (R logit_mu_eta = DBL_EPSILON there): the mu.eta regression fixture. -->
@@ -499,6 +502,8 @@
     <EmbeddedResource Include="TestData\Oncology\arriba_chain_oracle.txt.gz" />
     <!-- ONCO-FUSION-001 (B23 WP17): executed Arriba v2.5.1 from GTF file and chimeric alignments to events (run17.sh, harness17.cpp, select17.py); see the file header. -->
     <EmbeddedResource Include="TestData\Oncology\arriba_find_fusions_oracle.txt.gz" />
+    <!-- ONCO-FUSION-001 (B23 WP18): the whole program Arriba v2.5.1 on random SAM files (run18.sh, harness18.cpp, select18.py); see the file header. -->
+    <EmbeddedResource Include="TestData\Oncology\arriba_pipeline_oracle.txt.gz" />
     <!-- ONCO-FUSION-001 (B23 WP16): the final table of the unmodified STAR-Fusion / FusionFilter scripts (gen_starfusion_table.py). -->
     <EmbeddedResource Include="TestData\Oncology\starfusion_table_oracle.tsv.gz" />
     <!-- ONCO-FUSION-003 (B23 WP13): executed Arriba v2.5.1 get_transcripts / peptide / reading_frame / protein domains and AGFusion 1.5.0 isoform pairs; see the file headers. -->
