@@ -547,6 +547,17 @@ public record ClassifyPreMiRnaMiPredResult(
     double? PValue, IReadOnlyList<double>? Features, int RealVotes, int TreeCount,
     double? RealProbability, bool IsPreMiRna, int Seed, int ShuffleCount);
 
+/// <summary>
+/// Result of classify_pre_mirna_micropred. <c>Found</c> is false when nothing remains of the sequence or a feature is
+/// undefined (then <c>Features</c> and <c>ScaledFeatures</c> are null). <c>Features</c> are the 21 raw features in the SVM order
+/// (%(C+G), MFEI1, MFEI2, dG, dQ, dF, zD, NEFE, Diff, dS, dS/L, Avg_BP_Stems, (A-U)/L, (G-C)/L, (G-U)/L, %(A-U)/stems,
+/// %(G-C)/stems, %(G-U)/stems, MFEI3, MFEI4, Diversity).
+/// </summary>
+public record ClassifyPreMiRnaMicroPredResult(
+    bool Found, string Sequence, string DotBracket, double FreeEnergy,
+    IReadOnlyList<double>? Features, IReadOnlyList<double>? ScaledFeatures, double DecisionValue,
+    bool IsPreMiRna, int Seed, int ShuffleCount);
+
 /// <summary>Result of compute_mipred_features: the 34 features V1..V34.</summary>
 public record ComputeMiPredFeaturesResult(IReadOnlyList<double> Features);
 

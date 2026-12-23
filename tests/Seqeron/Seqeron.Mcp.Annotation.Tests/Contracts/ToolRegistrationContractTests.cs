@@ -48,6 +48,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "can_pair",
         "classify_mutation",
         "classify_pre_mirna",
+        "classify_pre_mirna_micropred",
         "classify_pre_mirna_mipred",
         "classify_pre_mirna_triplet_svm",
         "classify_repeat",

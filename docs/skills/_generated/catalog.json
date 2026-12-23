@@ -1855,6 +1855,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3540"
   },
   {
+    "tool": "classify_pre_mirna_micropred",
+    "server": "Annotation",
+    "methodId": "MiRnaAnalyzer.ClassifyPreMiRnaMicroPred",
+    "docPath": "docs/mcp/tools/annotation/classify_pre_mirna_micropred.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.MicroPredClassifier.cs#L66"
+  },
+  {
     "tool": "classify_pre_mirna_mipred",
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.ClassifyPreMiRnaMiPred",
@@ -3771,6 +3778,48 @@
     "methodId": "MrnaTailCap.AnalyzeTranscriptionStart",
     "docPath": "docs/mcp/tools/moltools/mrna_cap_start_check.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaTailCap.cs#L127"
+  },
+  {
+    "tool": "mrna_ivt_assess_linearization",
+    "server": "MolTools",
+    "methodId": "MrnaIvtTemplate.AssessLinearization",
+    "docPath": "docs/mcp/tools/moltools/mrna_ivt_assess_linearization.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L266"
+  },
+  {
+    "tool": "mrna_ivt_find_promoters",
+    "server": "MolTools",
+    "methodId": "MrnaIvtTemplate.FindT7Promoters",
+    "docPath": "docs/mcp/tools/moltools/mrna_ivt_find_promoters.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L119"
+  },
+  {
+    "tool": "mrna_ivt_linearization_sites",
+    "server": "MolTools",
+    "methodId": "MrnaIvtTemplate.FindLinearizationSites",
+    "docPath": "docs/mcp/tools/moltools/mrna_ivt_linearization_sites.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L287"
+  },
+  {
+    "tool": "mrna_ivt_template_check",
+    "server": "MolTools",
+    "methodId": "MrnaIvtTemplate.AnalyzeTemplate",
+    "docPath": "docs/mcp/tools/moltools/mrna_ivt_template_check.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L379"
+  },
+  {
+    "tool": "mrna_ivt_termination_signals",
+    "server": "MolTools",
+    "methodId": "MrnaIvtTemplate.FindTerminationSignals",
+    "docPath": "docs/mcp/tools/moltools/mrna_ivt_termination_signals.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L156"
+  },
+  {
+    "tool": "mrna_ivt_three_prime_stem",
+    "server": "MolTools",
+    "methodId": "MrnaIvtTemplate.ThreePrimeSelfComplementarityStem",
+    "docPath": "docs/mcp/tools/moltools/mrna_ivt_three_prime_stem.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L230"
   },
   {
     "tool": "mrna_linker_build",

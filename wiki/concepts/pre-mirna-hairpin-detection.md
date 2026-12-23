@@ -142,6 +142,6 @@ fit (Newton/IRLS, evidence section added 2026-12-21) uses the shared `Statistics
 
 A [[scientific-rigor|research-grade]] hairpin-detection reference. **Blocked, with proof in B13.md:**
 the apical UGU/GUG motif and automatic basal-junction detection (Auyeung 2013 gives the position only in
-figure S7F, unavailable). microPred's structure features dF / dS / dS/L are ported (see [[pre-mirna-classifiers]]), its SVM is not bundled. **Out of scope:** miRDeep2 read stacking (needs
+figure S7F, unavailable). The microPred classifier (Batuwita & Palade 2009, authors' own model, provenance in `docs/THIRD_PARTY_DATA.md`) is available opt-in (see [[pre-mirna-classifiers]]). **Out of scope:** miRDeep2 read stacking (needs
 sequencing reads) and pseudoknotted precursors. Mutually consistent sources: Bartel 2004/2009, Ambros
 2003, Zhang 2006, Han 2006, Zeng 2005, Park 2011, Auyeung 2013, Friedlaender 2008.

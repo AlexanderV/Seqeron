@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **150 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **151 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Annotation
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Annotation"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (150)
+## Tools (151)
 
 | Tool | Description |
 |------|-------------|
@@ -38,6 +38,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `classify_mutation` | Classify a SNP as transition, transversion, or other. |
 | `classify_pre_mirna` | Classify a candidate hairpin as natural pre-miRNA vs dinucleotide-shuffled background with the bundled IN-REPO ridge-logistic model over MFE / AMFE / MFEI / GC / paired-fraction features (Bonnet 2004 shuffle convention, Zhang 2006 MFEI). |
 | `classify_pre_mirna_triplet_svm` | Published Triplet-SVM pre-miRNA classifier (Xue, Li, He, Liu, Li & Zhang 2005, BMC Bioinformatics 6:310) with the authors' own trained libsvm RBF model: retrieves the stem-loops with >= minBasePairs paired bases per arm (2_get_stemloop.pl), codes each single stem-loop as 32 triplet-element frequencies and returns the libsvm deci |
+| `classify_pre_mirna_micropred` | Published microPred SVM pre-miRNA classifier (Batuwita & Palade 2009, Bioinformatics 25:989-995; authors' trained libsvm RBF model and range file, reproduced unchanged, see docs/THIRD_PARTY_DATA.md) over 21 features (MFE indices, dQ, tree-graph dF, dS, ensemble and shuffle z-features, pair-type fractions); canonical MFE fold (Turner 2004) or supplied structure; decision value > 0 = pre-miRNA candidate. Statistical zD (seed), <= 250 nt. |
 | `classify_repeat` | Classify a repeat against a repeat-element library on both strands (RepeatMasker convention): exact containment (longest element) or, with `minScore` + match/mismatch/gapOpen/gapExtend, Smith-Waterman-Gotoh local-alignment score; fallback `Simple_repeat` / `Unknown`. |
 | `classify_variant` | Classify a (ref, alt) allele pair as SNV / Insertion / Deletion / MNV / Indel / Complex. |
 | `cluster_discordant_pairs` | Cluster discordant read pairs into structural-variant (SV) candidates. |

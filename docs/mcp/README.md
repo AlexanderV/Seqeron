@@ -32,7 +32,7 @@ guessing a number. Same math as the C# API; the tool call is just a different fr
 ## The servers
 
 Tools are split into focused, per-domain servers so you attach only what a task needs — a smaller
-tool surface loads faster and is easier for the model to reason about. **709 tools across 11 servers:**
+tool surface loads faster and is easier for the model to reason about. **710 tools across 11 servers:**
 
 | Server | What it's for | Tools |
 |--------|---------------|------:|
@@ -159,7 +159,7 @@ tm_diff_c = 4.1
 
 ## Tool catalog & schemas
 
-Every one of the 709 tools ships a per-tool doc (`{tool}.md`) and machine-readable schema
+Every one of the 710 tools ships a per-tool doc (`{tool}.md`) and machine-readable schema
 (`{tool}.mcp.json`) under [`tools/<server>/`](tools), and each server's own `README.md` lists its
 full tool table.
 

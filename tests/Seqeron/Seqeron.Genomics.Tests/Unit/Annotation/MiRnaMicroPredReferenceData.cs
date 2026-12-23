@@ -3,8 +3,8 @@ namespace Seqeron.Genomics.Tests.Unit.Annotation;
 /// <summary>
 /// Excerpt (a few dozen rows, facts only) of the per-hairpin outputs of the microPred feature pipeline shipped with the
 /// SMIRP / HuntMi repository (progs/HuntMi/results/&lt;set&gt;/&lt;set&gt;.fasta.fold = RNAfold 1.x structure and MFE,
-/// &lt;set&gt;.fasta.all_features = package features; column 6 = dF, column 10 = dS, column 11 = dS/L). The package model,
-/// scale file and the full tables are NOT bundled. All 1973 dF values of the four shipped sets (691 + 500 + 282 + 500) were
+/// &lt;set&gt;.fasta.all_features = package features; column 6 = dF, column 10 = dS, column 11 = dS/L). The authors' model and
+/// range file are bundled as numbers (<c>MiRnaAnalyzer.MicroPredModel.cs</c>, docs/THIRD_PARTY_DATA.md); the full tables are NOT bundled. All 1973 dF values of the four shipped sets (691 + 500 + 282 + 500) were
 /// reproduced by <c>CalculateMicroPredFiedlerValue</c> (max |difference| 5e-7, the files print six decimals); the rows here
 /// cover every lone-pair class the rule distinguishes.
 /// </summary>
