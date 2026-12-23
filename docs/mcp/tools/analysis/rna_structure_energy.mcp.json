@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateFreeEnergy",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1783",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1850",
   "description": "Turner 2004 free energy (kcal/mol) of a given pseudoknot-free dot-bracket structure, with the same model as minimum_free_energy (ViennaRNA RNAeval -d2 counterpart).",
   "inputSchema": {
     "type": "object",
@@ -24,6 +24,12 @@
         "description": "Absolute temperature in Kelvin (default 310.15 = 37 °C); every Turner 2004 parameter is rescaled with its enthalpy, dG(T) = dH - (dH - dG37)*T/310.15 (ViennaRNA md.temperature)",
         "default": 310.15,
         "exclusiveMinimum": 0
+      },
+      "model": {
+        "type": "string",
+        "description": "Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB, ViennaRNA 2.x loop rules; for reproducing tools trained on ViennaRNA 1.x).",
+        "enum": ["turner2004", "turner1999"],
+        "default": "turner2004"
       }
     },
     "required": [
@@ -44,6 +50,7 @@
     ]
   },
   "errors": [
+    {"code": 1002, "message": "Unknown energy model '{model}'; expected turner2004 or turner1999.", "condition": "model is not turner2004 or turner1999"},
     {"code": 1001, "message": "Sequence cannot be null or empty", "condition": "the sequence is null or empty"},
     {"code": 1001, "message": "Structure cannot be null", "condition": "dotBracket is null"},
     {"code": 1001, "message": "Only '(', ')' and '.' are allowed (pseudoknot-free structure).", "condition": "dotBracket has another character"},

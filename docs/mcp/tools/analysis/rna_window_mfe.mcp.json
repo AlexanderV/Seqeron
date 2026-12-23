@@ -41,6 +41,12 @@
         "type": "integer",
         "description": "Maximum windows returned (>= 1, default 1000)",
         "default": 1000
+      },
+      "model": {
+        "type": "string",
+        "description": "Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB, ViennaRNA 2.x loop rules; for reproducing tools trained on ViennaRNA 1.x).",
+        "enum": ["turner2004", "turner1999"],
+        "default": "turner2004"
       }
     },
     "required": [
@@ -79,6 +85,7 @@
     ]
   },
   "errors": [
+    {"code": 1002, "message": "Unknown energy model '{model}'; expected turner2004 or turner1999.", "condition": "model is not turner2004 or turner1999"},
     {"code": 1001, "message": "Sequence cannot be null or empty", "condition": "the sequence is null or empty"},
     {"code": 1002, "message": "minWindow ('{value}') must be greater than or equal to '1'.", "condition": "minWindow < 1"},
     {"code": 1002, "message": "step ('{value}') must be greater than or equal to '1'.", "condition": "step < 1"},
