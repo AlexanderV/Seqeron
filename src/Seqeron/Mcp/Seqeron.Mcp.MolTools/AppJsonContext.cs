@@ -197,6 +197,10 @@ namespace Seqeron.Mcp.MolTools;
 [JsonSerializable(typeof(OligoAnalysisResult))]
 [JsonSerializable(typeof(ExtinctionCoefficientResult))]
 [JsonSerializable(typeof(ConcentrationResult))]
+[JsonSerializable(typeof(MrnaJointDesignResult))]
+[JsonSerializable(typeof(MrnaMfeNoDanglesResult))]
+[JsonSerializable(typeof(MrnaCodonScoreResult))]
+[JsonSerializable(typeof(MrnaCodingCountResult))]
 public partial class AppJsonContext : JsonSerializerContext
 {
 }

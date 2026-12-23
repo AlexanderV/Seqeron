@@ -4,13 +4,13 @@
 |-------|-------|
 | Algorithm Group | Oncology |
 | Test Unit ID | ONCO-FUSION-003 |
-| Related Projects | Seqeron.Genomics.Oncology, Seqeron.Genomics.Core |
+| Related Projects | Seqeron.Genomics.Oncology, Seqeron.Genomics.Core, Seqeron.Genomics.IO |
 | Implementation Status | Framework |
 | Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Fusion Breakpoint Analysis classifies a gene-fusion junction and predicts the chimeric protein product. Given the breakpoint site categories on each partner and the coding-frame quantities at the junction, `AnalyzeBreakpoint` reports whether the junction joins two coding regions and whether it preserves the reading frame; `PredictFusionProtein` assembles the chimeric coding sequence (5' partner CDS up to the breakpoint, joined to the 3' partner CDS from the breakpoint), translates it with the standard genetic code, and truncates the peptide at the first stop codon. The behavior is specification-driven (Arriba output schema) and reference-implementation-driven (AGFusion); it is deterministic. Partner CDS sequences and breakpoint offsets are caller-supplied (the library bundles no genome/transcript annotation), so the unit is a Framework algorithm.
+Fusion Breakpoint Analysis classifies a gene-fusion junction and predicts the chimeric protein product. Given the breakpoint site categories on each partner and the coding-frame quantities at the junction, `AnalyzeBreakpoint` reports whether the junction joins two coding regions and whether it preserves the reading frame; `PredictFusionProtein` assembles the chimeric coding sequence (5' partner CDS up to the breakpoint, joined to the 3' partner CDS from the breakpoint), translates it with the standard genetic code, and truncates the peptide at the first stop codon. The behavior is specification-driven (Arriba output schema) and reference-implementation-driven (AGFusion); it is deterministic. `ResolveFusionTranscripts` derives these inputs from a genomic breakpoint pair and gene models (GTF/GFF3 records of `GffParser`): per isoform pair the sites, coding-base counts, phases, stop-codon retention and - with a reference sequence - the CDS strings, the fusion peptide and the predicted protein, plus the isoform pair Arriba would report. `AnnotateRetainedProteinDomains` lists the protein domains each partner retains. The library bundles no genome, transcript or domain annotation; the caller supplies these files, so the unit is a Framework algorithm.
 
 ## 2. Scientific / Formal Basis
 
@@ -47,6 +47,27 @@ The effect itself is derived by AGFusion from the lengths of the two pieces: in-
 
 For an out-of-frame junction AGFusion trims the chimeric CDS to a whole number of codons before translating (`chimeric[0 : 3*(len//3)]`), so the 3' partner is read in its shifted frame [2]. Translation uses the standard genetic code, NCBI Table 1 [3] (UAA/UAG/UGA = stop).
 
+**Isoform resolution (Arriba, AGFusion).** The two reference programs answer different questions, so each defines a part of `ResolveFusionTranscripts`:
+
+| Quantity | Reference |
+|----------|-----------|
+| Annotation loading, gene bounds, dropped records | Arriba `annotation.cpp` (`read_annotation_gtf`) |
+| Breakpoint base retained on both sides, `site1`/`site2` | Arriba `get_fusion_site` |
+| Reported isoform pair, `reading_frame`, `peptide_sequence` | Arriba `get_transcripts`, isoform loop of `write_fusions_to_file`, `get_fusion_peptide_sequence`, `is_in_frame` |
+| All isoform pairs, junction location classes, coding potential of a location pair, spliced CDS pieces | AGFusion `model.py` (`FusionTranscript`), `utils.py` (`CODING_COMBINATIONS`) |
+
+Arriba scores each isoform by the transcribed exon bases and boundaries it explains, keeps the best-scored isoforms on both sides and tries the pairs, largest coding length first, until one is in-frame; if none is, it reports the pair of the largest isoforms. Arriba reads the RNA, so bases of an intron up to the breakpoint are translated; AGFusion starts from DNA breakpoints and splices introns and UTRs out. Use `FrameStatus`/`FusionPeptide` for an RNA-seq breakpoint and `Protein` for a DNA breakpoint inside an intron.
+
+**Coding bounds in GTF and GFF3.** Arriba relies on the GTF convention that a CDS excludes the stop codon. The GFF3 specification says the opposite ("The START and STOP codons are included in the CDS", v1.26) [4]. The loader removes the stop codon from GFF3 CDS records, so both formats give the same coding length, phase and stop-codon position.
+
+**Retained protein domains (Arriba `retained_protein_domains`).** For all domain segments of a gene with one name:
+
+```
+percent = floor(100 * retained bases / total bases)        5' partner | 3' partner,   "." when neither retains a domain
+```
+
+The breakpoint base is retained. The column does not depend on the reading frame: Arriba also lists the domains of an out-of-frame 3' partner. It is empty for a gene without CDS and for a partner fused in antisense orientation. Arriba visits a segment once per interval of its contig index, so segments overlapped by other domains weigh more; this is kept, because the percentages would otherwise differ from the original.
+
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |
@@ -56,6 +77,8 @@ For an out-of-frame junction AGFusion trims the chimeric CDS to a whole number o
 | INV-03 | The predicted peptide contains no internal stop; translation ends at the first stop codon | AGFusion `protein[0:find("*")]` [2] |
 | INV-06 | `Effect = StopCodon` iff the first stop codon has ≥ 2 of its bases in the 5' prefix | Arriba `is_in_frame` stop before the junction marker [1] |
 | INV-04 | ChimericCds = 5' CDS prefix (length `junction5`) ++ 3' CDS suffix (from `junction3`) | AGFusion concatenation [2] |
+| INV-07 | A GTF and a GFF3 file with the same gene models give identical results | Stop codon removed from GFF3 CDS [4]; locked on EML4 and ALK of Ensembl 116 |
+| INV-08 | `Protein` = `PredictFusionProtein(CdsBreakpoint, (FivePrimeCds, ThreePrimeCds))` | One implementation of the translation |
 | INV-05 | An out-of-frame chimeric CDS is trimmed to whole codons before translation | AGFusion out-of-frame branch [2] |
 
 ## 3. Contract
@@ -69,6 +92,16 @@ For an out-of-frame junction AGFusion trims the chimeric CDS to a whole number o
 
 The breakpoint offsets are taken from `fusion`: the 5' prefix length is `FivePrimeCodingBases`, the 3' suffix start is `ThreePrimeStartPhase`. In `PredictFusionProtein` that value is a 0-based offset into the 3' CDS (any value in `[0, len]`); the frame uses its codon phase `offset mod 3`.
 
+`BuildFusionGeneAnnotation`:
+
+| Name | Type | Default | Description |
+|------|------|---------|-------------|
+| records | IEnumerable\<GffParser.GffRecord\> | required | GTF or GFF3 records (`exon`, `CDS`, `start_codon`, `stop_codon`, GFF3 parents) |
+| cdsIncludesStopCodon | bool? | null | null = GFF3 yes, GTF no |
+| referenceSequence | Func\<contig, start, end, bases\> | null | Checks the first and last codon of GFF3 isoforms that have no codon records |
+
+`ResolveFusionTranscripts`: annotation, the two genes (`FusionGeneAnnotation.FindGene`), the two `FusionGenomicBreakpoint` (contig, 1-based position of the last retained base, Arriba direction) and `FusionTranscriptOptions` (reference sequence callback, transcribed segments per partner, non-template bases). `LoadProteinDomains`: GFF3 lines or records with the attributes `Name`, `gene_id`, `gene_name`.
+
 ### 3.2 Output / Return Value
 
 | Field | Type | Description |
@@ -80,6 +113,13 @@ The breakpoint offsets are taken from `fusion`: the 5' prefix length is `FivePri
 | FusionProteinPrediction.Effect | BreakpointFrameStatus | InFrame / OutOfFrame / StopCodon |
 | FusionProteinPrediction.InFrameWithMutation | bool | AGFusion `in-frame (with mutation)`: in-frame and a codon spans the junction |
 | FusionProteinPrediction.HasPrematureStop | bool | True iff a stop codon was reached before the ORF end |
+
+| FusionTranscriptResolution.Selected / FrameStatus | FusionTranscriptPair / BreakpointFrameStatus | Pair and `reading_frame` that Arriba reports |
+| FusionTranscriptResolution.Pairs | list | Every 5' x 3' isoform pair; empty for antisense fusions |
+| FusionTranscriptPair.Breakpoint / CdsBreakpoint | FusionBreakpoint | Input of `AnalyzeBreakpoint` / `PredictFusionProtein` |
+| FusionTranscriptPair.FusionPeptide | string? | Arriba `peptide_sequence` notation (`\|` junction, lower case = not in the native frame) |
+| FusionTranscriptPair.FivePrimeLocation, ThreePrimeLocation, HasCodingPotential, Protein | - | AGFusion location classes, coding potential and protein |
+| AnnotateRetainedProteinDomains | string | Arriba `retained_protein_domains`, e.g. `HELP_motif(100%)\|Protein_kinase_domain(100%)` |
 
 ### 3.3 Preconditions and Validation
 
@@ -117,9 +157,18 @@ Inputs are case-normalized to uppercase DNA. CDS strings must be non-null (`Argu
 - `OncologyAnalyzer.PredictFusionProtein(FusionBreakpoint, (string, string))`: chimeric CDS, translation, first-stop truncation.
 - Reuses `OncologyAnalyzer.IsInFrame(int, int)` (ONCO-FUSION-001) and `Seqeron.Genomics.Core.GeneticCode.Standard.Translate`.
 
+**Isoform resolution:** [OncologyAnalyzer.FusionTranscripts.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.FusionTranscripts.cs)
+
+- `OncologyAnalyzer.BuildFusionGeneAnnotation(records, cdsIncludesStopCodon, referenceSequence)`: gene models from `Seqeron.Genomics.IO.GffParser` records (no second line parser).
+- `OncologyAnalyzer.ResolveFusionTranscripts(annotation, gene5, breakpoint5, gene3, breakpoint3, options)`: isoform pairs and the reported pair; calls `AnalyzeBreakpoint`, `ClassifyFusionPeptide` and `PredictFusionProtein`.
+
+**Protein domains:** [OncologyAnalyzer.ArribaProteinDomains.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaProteinDomains.cs)
+
+- `OncologyAnalyzer.LoadProteinDomains`, `GetRetainedProteinDomains`, `AnnotateRetainedProteinDomains`.
+
 ### 5.2 Current Behavior
 
-The repository has no genome/GTF/transcript database, so partner CDS sequences and breakpoint offsets are passed in directly rather than resolved from an annotation as AGFusion does. The concatenation, frame rule, translation, and first-stop truncation match AGFusion exactly; only the source of the inputs differs (an API-shape decision, no output change). No substring search is performed (the chimeric CDS is built by slice/concat), so the repository suffix tree is not applicable.
+`AnalyzeBreakpoint` and `PredictFusionProtein` still accept caller-supplied counts and CDS strings and are unchanged; `ResolveFusionTranscripts` computes these inputs from gene models. The concatenation, frame rule, translation, and first-stop truncation match AGFusion. Without a reference sequence the frame is called from the annotation alone: on 12 297 EML4-ALK isoform pairs with both breakpoints in the CDS it differs from executed Arriba in 237 (1.9 %), all of them pairs whose call depends on the sequence (stop codon before the junction, no in-frame residue behind it, 3' isoform without ATG). No substring search is performed (the chimeric CDS is built by slice/concat), so the repository suffix tree is not applicable.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -129,15 +178,21 @@ The repository has no genome/GTF/transcript database, so partner CDS sequences a
 - Arriba `reading_frame` site table (`.` / `stop-codon` / `out-of-frame` / frame rule), shared with `DetectFusions` [1].
 - Codon-phase in-frame rule `(b − p) mod 3 == 0` [2][3].
 - Chimeric CDS = 5' prefix ++ 3' suffix; translate; truncate at first stop; out-of-frame trims to whole codons [2].
+- Isoform resolution: Arriba annotation loading, sites, reported isoform pair, reading frame and peptide; AGFusion isoform pairs, location classes and coding potential [1][2].
+- Arriba `load_protein_domains` / `annotate_retained_protein_domains` [1].
 
 **Intentionally deviating:**
 
 - AGFusion's `protein_seq[0:protein_seq.find("*")]` evaluates `find` = −1 when no stop exists and so drops the last residue (`ATGAAAGATGGT` → AGFusion "MKD", Biopython `translate()` = "MKDG"). This is a slicing defect of the reference, not a modelled behaviour: the full peptide is returned and `HasPrematureStop = false`.
+- AGFusion loses the junction base when a 5' junction lies on the first base of a CDS segment or a 3' junction on the last base of one (executed: exactly these 816 + 624 of 17 518 coding pairs have a 1-base shorter CDS). Here the breakpoint base is always retained, as in Arriba.
+- AGFusion 1.5.0 with a current pyensembl (2.47.0 executed) assembles wrong CDS pieces for reverse-strand genes, because pyensembl now returns the CDS ranges in ascending order (executed: 1 539 of 2 736 coding pairs with a reverse-strand partner change). The comparison restores the transcript order that pyensembl 2.3.13 returned; with 2.3.13 itself the effect class of every pair with equal locations is the same.
+- Arriba's choice between equally scored isoforms depends on memory addresses (`unordered_map` keyed by pointers in `get_transcripts`). Annotation order is used here; the reported isoform then differs from the unmodified binary in 0 to 0.9 % of the synthetic fusions, and is identical to a build with an ordered map.
+- When the 3' part ends inside the junction-spanning codon the peptide has no `|`; Arriba's `is_in_frame` then compares with `npos` and reads past the end of the string. The frame is reported as NotPredicted.
 - AGFusion's "in-frame (with mutation)" is the `InFrameWithMutation` flag (Effect stays `InFrame`).
 
 **Not implemented:**
 
-- Transcript/isoform resolution from a genome annotation, Pfam domain architecture, and the assembled `fusion_transcript`/`peptide_sequence` glyphs (`|`, lowercase, `___`); **users should rely on:** AGFusion / Arriba for full isoform-aware visualization.
+- The assembly of `fusion_transcript` from the supporting reads (glyphs `...`, `___`, `[ ]` for uncovered, intronic and mismatching bases) and the figures of AGFusion. The transcript used here is the annotated isoform with reference bases; mutations and splice variants seen only in the reads are not applied. The caller can pass the transcribed segments and the non-template bases.
 
 ## 6. Edge Cases and Limitations
 
@@ -156,11 +211,15 @@ The repository has no genome/GTF/transcript database, so partner CDS sequences a
 | Out-of-frame junction | CDS trimmed to whole codons; 3' read shifted | AGFusion out-of-frame branch [2] |
 | Empty 3' CDS suffix | Peptide from 5' prefix only | Concatenation with empty suffix [2] |
 | 3' offset ≥ 3 in `PredictFusionProtein` | frame from `offset mod 3` | AGFusion piece-length rule |
+| Partner fused in antisense orientation | no isoform pairs, NotPredicted, no domains for this partner | Arriba `get_transcripts`, `annotate_retained_protein_domains` |
+| 3' reads match no isoform | `Selected.ThreePrime = null` | Arriba `transcript_id2 = .` |
+| Gene > 3 Mb, six malformed GENCODE transcripts | dropped while loading | Arriba `read_annotation_gtf` |
+| Domain record without `Name`/`gene_id`/`gene_name`, unknown gene or contig | skipped and counted in `SkippedRecords` | Arriba `load_protein_domains` |
 | ThreePrimeStartPhase ∉ {0,1,2} in `AnalyzeBreakpoint` (CDS::CDS) | ArgumentOutOfRangeException via IsInFrame | Phase is a codon offset (0,1,2) |
 
 ### 6.2 Limitations
 
-No isoform/annotation resolution, no protein-domain annotation, no read-level transcript assembly, and no handling of non-template insertions at the junction. Arriba additionally resolves the frame from transcript isoforms and breaks ties across isoforms; here the caller supplies one coding-base count and phase. Frame is determined solely from the supplied coding-base count and phase; if those are wrong the call is wrong (the documented pitfall is using gene-level rather than CDS-level lengths).
+`AnalyzeBreakpoint` and `PredictFusionProtein` depend solely on the supplied counts, phases and CDS strings; if those are wrong the call is wrong (the documented pitfall is using gene-level rather than CDS-level lengths). `ResolveFusionTranscripts` avoids this by deriving them from gene models, but it is as good as the annotation: Ensembl GFF3 does not mark an incomplete CDS (ENST00000453137 of ALK starts with `TCC` at phase 0), so pass `referenceSequence` to `BuildFusionGeneAnnotation` for such files. Only the standard genetic code is used. Read-level transcript assembly is not part of this unit.
 
 ## 7. Examples and Related Material
 
@@ -181,9 +240,30 @@ var protein  = OncologyAnalyzer.PredictFusionProtein(bp, ("ATGAAA", "GATGGT"));
 
 **Numerical walk-through:** chimeric `ATGAAAGATGGT` → codons ATG(M) AAA(K) GAT(D) GGT(G) → `MKDG`. With 3' CDS `GATTAAGGT`: chimeric `ATGAAAGATTAAGGT` → ATG(M) AAA(K) GAT(D) TAA(stop) → peptide `MKD`, HasPrematureStop = true.
 
+**From genomic breakpoints (EML4-ALK E13;A20, GRCh38):**
+
+```csharp
+var genes = OncologyAnalyzer.BuildFusionGeneAnnotation(GffParser.ParseFile("Homo_sapiens.GRCh38.116.gtf"));
+var eml4 = genes.FindGene("EML4")!;
+var alk = genes.FindGene("ALK")!;
+var bp5 = new OncologyAnalyzer.FusionGenomicBreakpoint("2", 42295516, OncologyAnalyzer.BreakpointDirection.Downstream);
+var bp3 = new OncologyAnalyzer.FusionGenomicBreakpoint("2", 29223528, OncologyAnalyzer.BreakpointDirection.Downstream);
+var fusion = OncologyAnalyzer.ResolveFusionTranscripts(genes, eml4, bp5, alk, bp3);
+// fusion.FrameStatus = InFrame; the pair ENST00000318522 x ENST00000389048 in fusion.Pairs has
+// 1489 EML4 CDS bases and starts at ALK CDS offset 3172 (phase 1)
+
+var domains = OncologyAnalyzer.LoadProteinDomains(File.ReadLines("protein_domains_hg38_GRCh38_v2.5.1.gff3"), genes);
+string retained = OncologyAnalyzer.AnnotateRetainedProteinDomains(domains, eml4, bp5, alk, bp3);
+// HELP_motif(100%),WD_domain__G-beta_repeat(25%)|Protein_kinase_domain(100%)
+```
+
+The junctions E2, E6, E13, E18 and E20 to ALK exon 20 are in-frame, E14, E15 and E17 are not (executed Arriba, same result).
+
 ### 7.3 Related Tests, Evidence, or Documents
 
 - Tests: [OncologyAnalyzer_AnalyzeBreakpoint_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_AnalyzeBreakpoint_Tests.cs) — covers INV-01..INV-05
+- Tests: [OncologyAnalyzer_FusionTranscripts_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_FusionTranscripts_Tests.cs) — isoform resolution against executed Arriba and AGFusion, INV-07, INV-08
+- Tests: [OncologyAnalyzer_ArribaProteinDomains_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ArribaProteinDomains_Tests.cs) — domains against executed Arriba on real Pfam entries
 - Evidence: [ONCO-FUSION-003-Evidence.md](../../../docs/Evidence/ONCO-FUSION-003-Evidence.md)
 - Related algorithms: [Fusion_Gene_Detection](Fusion_Gene_Detection.md), [Known_Fusion_Database_Lookup](Known_Fusion_Database_Lookup.md)
 
@@ -192,8 +272,12 @@ var protein  = OncologyAnalyzer.PredictFusionProtein(bp, ("ATGAAA", "GATGGT"));
 1. Uhrig S, Ellermann J, Walther T, et al. 2021. Accurate and efficient detection of gene fusions from RNA sequencing data. *Genome Research* 31(3):448–460. https://doi.org/10.1101/gr.257246.119 (output schema: https://github.com/suhrig/arriba/wiki/05-Output-files).
 2. Murphy C, Elemento O. 2016. AGFusion: annotate and visualize gene fusions. *bioRxiv* 080903. https://doi.org/10.1101/080903 (source: https://raw.githubusercontent.com/murphycj/AGFusion/master/agfusion/model.py).
 3. Badger JH, Olsen GJ. 1999. CRITICA: Coding Region Identification Tool Invoking Comparative Analysis. *Mol Biol Evol* 16(4):512–524. https://doi.org/10.1093/oxfordjournals.molbev.a026133 (via https://en.wikipedia.org/wiki/Reading_frame).
-</content>
+4. Stein L. Generic Feature Format Version 3 (GFF3), version 1.26. https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md
 
 ## Review 2026-12 (B23 WP5)
 - A1-12: Arriba executed (see 'Executed Arriba oracle' above); `FusionBreakpoint`/`FusionCandidate` gained optional `FivePrimeStopCodonRetained`, `ThreePrimeCodingBases`; `ClassifyJunctionFrame` rules extended.
 - A1-13: `IsInFrame` / `PredictFusionProtein` cross-checked against Biopython (`Seq.translate(table=1, to_stop=True)`; independent translation-tail in-frame test) on 150 random CDS pairs / offsets / phases: identical (F21 no-stop deviation locked: Biopython keeps `MKDG`, AGFusion gives `MKD`).
+
+## Review 2026-12 (B23 WP13)
+- A1-14: isoform resolution from `GffParser` records (`BuildFusionGeneAnnotation`, `ResolveFusionTranscripts`); executed Arriba v2.5.1 and AGFusion 1.5.0 as oracles.
+- A1-31: `LoadProteinDomains`, `GetRetainedProteinDomains`, `AnnotateRetainedProteinDomains`; executed Arriba v2.5.1 on real Pfam entries. The Pfam file itself (21.6 MB) is not bundled.

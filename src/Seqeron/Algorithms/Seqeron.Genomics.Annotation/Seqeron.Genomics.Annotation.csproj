@@ -80,6 +80,11 @@
     <EmbeddedResource Include="Data\cpat_fly_model.txt">
       <LogicalName>Seqeron.Genomics.Annotation.Data.cpat_fly_model.txt</LogicalName>
     </EmbeddedResource>
+    <!-- ANNOT-CODING-001 (B11 F76): built-in zebrafish CPAT model (Ensembl 116 GRCz11 + NCBI RefSeq RS_2024_08 GRCz11, locus + sequence-identity split);
+         provenance, sha256, licence and held-out comparison in Data/cpat_zebrafish_model.LICENSE.md. -->
+    <EmbeddedResource Include="Data\cpat_zebrafish_model.txt">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.cpat_zebrafish_model.txt</LogicalName>
+    </EmbeddedResource>
     <!-- EPIGEN-CHROM-001 (B15): Roadmap Epigenomics ChromHMM models (15-state core marks and 18-state core+H3K27ac, joint model on 127
          epigenomes; Roadmap Epigenomics Consortium 2015, Nature 518:317), verbatim ChromHMM model files; provenance and sha256 in
          Data/roadmap_chromhmm_models.LICENSE.md. -->

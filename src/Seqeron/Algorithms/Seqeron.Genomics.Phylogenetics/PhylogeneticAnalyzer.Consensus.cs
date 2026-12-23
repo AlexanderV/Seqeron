@@ -166,7 +166,9 @@ public static partial class PhylogeneticAnalyzer
 
         int total = list.Count;
         // The tolerance only absorbs the rounding of p * total (0.55 * 100 = 55.000000000000007).
-        bool IsMajority(int count) => p == 0.5 ? 2L * count > total : count >= p * total - 1e-9;
+        // Always more than half of the trees: only such clades are guaranteed to be compatible.
+        bool IsMajority(int count) => 2L * count > total && (p == 0.5 || count >= p * total - 1e-9);
+        long keyCharacters = 0;
 
         var ordered = candidates.Values
             .Where(c => method switch
@@ -175,7 +177,12 @@ public static partial class PhylogeneticAnalyzer
                 ConsensusMethod.MajorityRule => IsMajority(c.Count),
                 _ => true
             })
-            .Select(c => (c.Members, c.Count, Key: FormatCladeKey(MemberNames(c.Members, taxa))))
+            .Select(c =>
+            {
+                var key = FormatCladeKey(MemberNames(c.Members, taxa));
+                AddToKeyBudget(ref keyCharacters, key.Length);
+                return (c.Members, c.Count, Key: key);
+            })
             .OrderByDescending(c => c.Count)
             .ThenBy(c => c.Key, StringComparer.Ordinal)
             .ToList();

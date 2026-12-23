@@ -127,20 +127,26 @@ public static partial class OncologyAnalyzer
     /// <param name="normal">Expression in the normal (reference) samples; may be empty. NaN = missing.</param>
     /// <param name="cancer">Expression in the cancer samples. NaN = missing.</param>
     /// <param name="percentile">r in [0, 1]; a low value (e.g. 0.05) looks for under-expression.</param>
-    /// <returns>The statistic, or NaN when the MAD is 0.</returns>
+    /// <param name="zeroMadReplacement">
+    /// Value used in place of a MAD of 0; the default 0 makes such a gene NaN. The Bioconductor <c>copa</c> package uses
+    /// <see cref="CopaZeroMadReplacement"/>.
+    /// </param>
+    /// <returns>The statistic, or NaN when the MAD is 0 and not replaced.</returns>
     /// <exception cref="ArgumentNullException">A list is null.</exception>
     /// <exception cref="ArgumentException">No cancer value, or an infinite value.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="percentile"/> is outside [0, 1].</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="percentile"/> is outside [0, 1], or <paramref name="zeroMadReplacement"/> is negative or not finite.
+    /// </exception>
     public static double CalculateCopaScore(
-        IReadOnlyList<double> normal, IReadOnlyList<double> cancer, double percentile = DefaultCopaPercentile)
+        IReadOnlyList<double> normal,
+        IReadOnlyList<double> cancer,
+        double percentile = DefaultCopaPercentile,
+        double zeroMadReplacement = 0.0)
     {
-        if (!(percentile >= 0.0 && percentile <= 1.0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(percentile), percentile, "The percentile must lie in [0, 1].");
-        }
+        ValidatePercentile(percentile, nameof(percentile));
 
         double[] y = PresentExpression(cancer, nameof(cancer), minimum: 1);
-        return TryStandardizeByMedian(PresentExpression(normal, nameof(normal), minimum: 0), y, out _, out double[] cancerScores)
+        return TryStandardizeByMedian(PresentExpression(normal, nameof(normal), minimum: 0), y, zeroMadReplacement, out _, out double[] cancerScores)
             ? StatisticsHelper.SampleQuantileType7(cancerScores, percentile)
             : double.NaN;
     }
@@ -153,17 +159,23 @@ public static partial class OncologyAnalyzer
     /// <param name="normal">Expression in the normal samples; may be empty. NaN = missing.</param>
     /// <param name="cancer">Expression in the cancer samples. NaN = missing.</param>
     /// <param name="direction">Over (W, ≥ 0) or Under (W′, ≤ 0).</param>
-    /// <returns>The sum, 0 without outliers, or NaN when the MAD is 0.</returns>
+    /// <param name="zeroMadReplacement">
+    /// Value used in place of a MAD of 0; the default 0 makes such a gene NaN. The Bioconductor <c>copa</c> package uses
+    /// <see cref="CopaZeroMadReplacement"/>.
+    /// </param>
+    /// <returns>The sum, 0 without outliers, or NaN when the MAD is 0 and not replaced.</returns>
     /// <exception cref="ArgumentNullException">A list is null.</exception>
     /// <exception cref="ArgumentException">No cancer value, or an infinite value.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="zeroMadReplacement"/> is negative or not finite.</exception>
     public static double CalculateOutlierSum(
         IReadOnlyList<double> normal,
         IReadOnlyList<double> cancer,
-        ExpressionDirection direction = ExpressionDirection.Over)
+        ExpressionDirection direction = ExpressionDirection.Over,
+        double zeroMadReplacement = 0.0)
     {
         double[] y = PresentExpression(cancer, nameof(cancer), minimum: 1);
         double[] x = PresentExpression(normal, nameof(normal), minimum: 0);
-        return TryStandardizeByMedian(x, y, out double[] all, out double[] cancerScores)
+        return TryStandardizeByMedian(x, y, zeroMadReplacement, out double[] all, out double[] cancerScores)
             ? SelectOutliers(cancerScores, all, direction).Sum()
             : double.NaN;
     }
@@ -177,10 +189,20 @@ public static partial class OncologyAnalyzer
     /// <returns>The signed sum, or NaN when the MAD is 0.</returns>
     /// <exception cref="ArgumentNullException">A list is null.</exception>
     /// <exception cref="ArgumentException">No cancer value, or an infinite value.</exception>
-    public static double CalculateTwoSidedOutlierSum(IReadOnlyList<double> normal, IReadOnlyList<double> cancer)
+    public static double CalculateTwoSidedOutlierSum(IReadOnlyList<double> normal, IReadOnlyList<double> cancer) =>
+        CalculateTwoSidedOutlierSum(normal, cancer, zeroMadReplacement: 0.0);
+
+    /// <inheritdoc cref="CalculateTwoSidedOutlierSum(IReadOnlyList{double}, IReadOnlyList{double})"/>
+    /// <param name="zeroMadReplacement">
+    /// Value used in place of a MAD of 0; the default 0 makes such a gene NaN. The Bioconductor <c>copa</c> package uses
+    /// <see cref="CopaZeroMadReplacement"/>.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="zeroMadReplacement"/> is negative or not finite.</exception>
+    public static double CalculateTwoSidedOutlierSum(
+        IReadOnlyList<double> normal, IReadOnlyList<double> cancer, double zeroMadReplacement)
     {
-        double over = CalculateOutlierSum(normal, cancer);
-        double under = CalculateOutlierSum(normal, cancer, ExpressionDirection.Under);
+        double over = CalculateOutlierSum(normal, cancer, ExpressionDirection.Over, zeroMadReplacement);
+        double under = CalculateOutlierSum(normal, cancer, ExpressionDirection.Under, zeroMadReplacement);
         return -under > over ? under : over;
     }
 
@@ -231,6 +253,16 @@ public static partial class OncologyAnalyzer
     {
         double[] x = PresentExpression(normal, nameof(normal), minimum: 1);
         double[] y = PresentExpression(cancer, nameof(cancer), minimum: 1);
+        return MaximumOrderedSubsetT(x, y, direction, TopNormalSumMoments(y.Length));
+    }
+
+    /// <summary>Moments of the sum of the k largest of m standard normal values for k = 1..m (index k − 1).</summary>
+    private static (double Mean, double Deviation)[] TopNormalSumMoments(int m) =>
+        [.. Enumerable.Range(1, m).Select(k => TopNormalSumMoments(k, m))];
+
+    private static double MaximumOrderedSubsetT(
+        double[] x, double[] y, ExpressionDirection direction, (double Mean, double Deviation)[] moments)
+    {
         double scale = MadConsistencyConstant * PooledMedianDeviation(x, y, out double normalMedian);
         if (!(scale > 0.0))
         {
@@ -244,7 +276,7 @@ public static partial class OncologyAnalyzer
         for (int k = 1; k <= deviations.Length; k++)
         {
             sum += deviations[k - 1];
-            (double mean, double deviation) = TopNormalSumMoments(k, deviations.Length);
+            (double mean, double deviation) = moments[k - 1];
             best = Math.Max(best, ((sum / scale) - mean) / deviation);
         }
 
@@ -304,15 +336,36 @@ public static partial class OncologyAnalyzer
             : present;
     }
 
-    // x̃ = (x − median)/MAD over both groups; false when the MAD is 0.
-    private static bool TryStandardizeByMedian(double[] normal, double[] cancer, out double[] all, out double[] cancerScores)
+    // x̃ = (x − median)/MAD over both groups; false when the MAD is 0 and not replaced.
+    private static bool TryStandardizeByMedian(
+        double[] normal, double[] cancer, double zeroMadReplacement, out double[] all, out double[] cancerScores)
     {
-        double[] pooled = [.. normal, .. cancer];
+        bool defined = TryStandardizeByMedian([.. normal, .. cancer], zeroMadReplacement, out all);
+        cancerScores = all[normal.Length..];
+        return defined;
+    }
+
+    private static bool TryStandardizeByMedian(double[] pooled, double zeroMadReplacement, out double[] all)
+    {
+        if (!(zeroMadReplacement >= 0.0 && double.IsFinite(zeroMadReplacement)))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(zeroMadReplacement), zeroMadReplacement, "The replacement of a zero MAD must be finite and not negative.");
+        }
+
         double median = StatisticsHelper.Median(pooled);
         double mad = RMad(pooled);
-        all = Array.ConvertAll(pooled, v => (v - median) / mad);
-        cancerScores = all[normal.Length..];
-        return mad > 0.0;
+        double scale = mad > 0.0 ? mad : zeroMadReplacement;
+        all = Array.ConvertAll(pooled, v => (v - median) / scale);
+        return scale > 0.0;
+    }
+
+    private static void ValidatePercentile(double percentile, string name)
+    {
+        if (!(percentile >= 0.0 && percentile <= 1.0))
+        {
+            throw new ArgumentOutOfRangeException(name, percentile, "The percentile must lie in [0, 1].");
+        }
     }
 
     private static double PooledMedianDeviation(double[] normal, double[] cancer, out double normalMedian)
@@ -428,11 +481,7 @@ public static partial class OncologyAnalyzer
     {
         ArgumentNullException.ThrowIfNull(isCase);
         ArgumentNullException.ThrowIfNull(pathway);
-        int samples = ValidateExpressionMatrix(genes, expression, minimumSamples: 3);
-        if (isCase.Count != samples || !isCase.Contains(true) || !isCase.Contains(false))
-        {
-            throw new ArgumentException("One class per sample and at least one sample of each class are required.", nameof(isCase));
-        }
+        int samples = ValidateClasses(genes, expression, isCase, nameof(isCase), minimumSamples: 3);
 
         Dictionary<string, double[]> zScores = StandardizeGenes(genes, expression);
         var members = pathway.Distinct().Where(zScores.ContainsKey)

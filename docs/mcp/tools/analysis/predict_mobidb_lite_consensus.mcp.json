@@ -1,0 +1,320 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_mobidb_lite_consensus",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictMobiDbLiteConsensus",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.MobiDbLiteConsensus.cs#L93",
+  "description": "MobiDB-lite long-disorder consensus: >= 5 of 8 predictors (DisEMBL hot loops and REM465, ESpritz-D/-N/-X, GlobPlot, IUPred long/short) agree, morphology (3), merge of long IDRs, regions >= 20, flavor sub-regions. GlobPlot is always computed; IUPred 1.0 and DisEMBL when their directories are given or the server variables are set; every score vector can be supplied (ESpritz scores must be: closed-source program). Without all eight, force = true is required.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "description": "Protein sequence.",
+        "type": "string"
+      },
+      "espritzD": {
+        "description": "ESpritz-D per-residue scores (threshold 0.5072).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "number"
+        },
+        "default": null
+      },
+      "espritzN": {
+        "description": "ESpritz-N per-residue scores (threshold 0.3089).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "number"
+        },
+        "default": null
+      },
+      "espritzX": {
+        "description": "ESpritz-X per-residue scores (threshold 0.1434).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "number"
+        },
+        "default": null
+      },
+      "disemblHotLoops": {
+        "description": "Override the DisEMBL hot-loops scores (threshold 0.086).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "number"
+        },
+        "default": null
+      },
+      "disemblRem465": {
+        "description": "Override the DisEMBL REM465 scores (threshold 0.5).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "number"
+        },
+        "default": null
+      },
+      "iupredLong": {
+        "description": "Override the IUPred 1.0 long scores (threshold 0.5).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "number"
+        },
+        "default": null
+      },
+      "iupredShort": {
+        "description": "Override the IUPred 1.0 short scores (threshold 0.5).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "number"
+        },
+        "default": null
+      },
+      "globplot": {
+        "description": "Override the GlobPlot scores (threshold 0).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "number"
+        },
+        "default": null
+      },
+      "iupred1Directory": {
+        "description": "Server-side IUPred 1.0 directory; default: environment variable SEQERON_IUPRED1_DATA (optional).",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "disEmblDirectory": {
+        "description": "Server-side DisEMBL source directory; default: environment variable SEQERON_DISEMBL_DATA (optional).",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "force": {
+        "description": "Use the available subset of predictors (MobiDB-lite --force).",
+        "type": "boolean",
+        "default": false
+      },
+      "threshold": {
+        "description": "Agreement threshold (default 0.625 = 5/8).",
+        "type": "number",
+        "default": 0.625
+      },
+      "roundScores": {
+        "description": "Round scores to 3 decimals before thresholding (MobiDB-lite --round).",
+        "type": "boolean",
+        "default": false
+      },
+      "lowComplexityMask": {
+        "description": "Per-residue low-complexity mask for the sub-regions; default: SEG.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "boolean"
+        },
+        "default": null
+      },
+      "release": {
+        "description": "MobiDB-lite release for the sub-regions: V4 (default) or V3.",
+        "type": "string",
+        "default": "V4"
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "agreement": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "predictorsUsed": {
+        "type": "integer"
+      },
+      "states": {
+        "type": "string"
+      },
+      "regions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "start",
+            "end"
+          ]
+        }
+      },
+      "subregions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "flavor": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "start",
+            "end",
+            "flavor"
+          ]
+        }
+      }
+    },
+    "required": [
+      "agreement",
+      "predictorsUsed",
+      "states",
+      "regions",
+      "subregions"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "MobiDB-lite consensus: predictor(s) ... missing or of the wrong length; pass force = true to use the available subset"
+    },
+    {
+      "code": 1001,
+      "message": "release must be V3 or V4"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Twelve residues, ESpritz scores supplied, forced subset (GlobPlot computed)",
+      "input": {
+        "sequence": "MKVLAAGIVGLL",
+        "espritzD": [
+          0.9,
+          0.8,
+          0.7,
+          0.6,
+          0.55,
+          0.6,
+          0.7,
+          0.8,
+          0.9,
+          0.95,
+          0.9,
+          0.8
+        ],
+        "espritzN": [
+          0.5,
+          0.45,
+          0.4,
+          0.35,
+          0.3,
+          0.35,
+          0.4,
+          0.45,
+          0.5,
+          0.55,
+          0.5,
+          0.45
+        ],
+        "espritzX": [
+          0.2,
+          0.18,
+          0.16,
+          0.15,
+          0.1,
+          0.15,
+          0.16,
+          0.18,
+          0.2,
+          0.22,
+          0.2,
+          0.18
+        ],
+        "force": true,
+        "lowComplexityMask": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ]
+      },
+      "output": {
+        "agreement": [
+          0.75,
+          0.75,
+          0.75,
+          0.75,
+          0.25,
+          1,
+          0.75,
+          0.75,
+          1,
+          0.75,
+          0.75,
+          0.75
+        ],
+        "predictorsUsed": 4,
+        "states": "111111111111",
+        "regions": [],
+        "subregions": []
+      }
+    }
+  ]
+}

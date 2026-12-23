@@ -214,3 +214,28 @@ In-scope cases: 12 planned + 5 invariants. All ✅.
 ## Audit A14.3 note (B15, 2026-12-23)
 
 `PredictMoRFs` `Score` is documented as the **dip depth** (0.5 − mean TOP-IDP score over the dip) / 0.5, a monotone rescaling of the mean score in [0,1] (no probability, no calibration); `DisorderPredictor_PolicyValues_Tests.MoRFScore_IsDipDepth_RecomputedFromTheTopIdpProfile` recomputes it from the per-residue profile (0.275934 for 25P+30L+25P). Probabilities: `PredictMoRFsAnchor2`.
+
+---
+
+## Audit A20 / A21 additions (B15, 2026-12-23)
+
+### IUPred2A short / glob / new_smoothing and IUPred3 (`DisorderPredictor_Iupred_Tests.cs`, 19 tests)
+
+| ID | Test | Reference value |
+|---|---|---|
+| I1 | `PredictIupred2Short` α-synuclein, 25-residue sequence | `iupred2a_lib.iupred(seq, "short")` on the synthetic tables (`iupred_synth_oracle.tsv`) |
+| I2 | `PredictIupred2Long(..., newSmoothing: true)` | `iupred(seq, "long", new_smoothing)` |
+| I3 | `PredictIupred2Glob` scores and domains (0,106), (173,244); no-domain case | `iupred2a_lib` glob mode |
+| I4 | `PredictIupred3` long/short/glob × None/Medium/Strong, defaults (Long, Medium) | `iupred3_lib.iupred` (scipy `savgol_filter(x, 19, 5)` / `smooth(x, 11)`) |
+| I5 | `PredictIupred3Redox`, `PredictIupred3RedoxRegions` ((0,26), (56,87)); hand-built merge case; contracts (n < 19, null parameters, missing short tables → `InvalidOperationException`) | `iupred_redox`, `get_redox_regions` |
+| I6 | `Iupred2aParameters.LoadFromDirectory` with the short files | – |
+
+### MoRFchibi 2.0 (`DisorderPredictor_MoRFchibi_Tests.cs`, 9 tests)
+
+| ID | Test | Reference value |
+|---|---|---|
+| M1 | `Scores_MatchMc2Reference` × 5 sequences (S1, S10, S37, S59, S83 with X/U) | MC2 `lib.py` (torch float32) on synthetic parameters, tolerance 2e-6 |
+| M2 | lowercase equals uppercase; first residue non-standard → `ArgumentException` (reference `KeyError`); null/empty | – |
+| M3 | wrong number of models, wrong prior count, missing track, corrupt pickle/zip → `FormatException` | – |
+
+Real MC2 files (not committed): max |Δ| 4.77e-7 on six sequences (Evidence).

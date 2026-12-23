@@ -5,7 +5,7 @@
 **Algorithm:** Repeat-library parsing and library-based repeat annotation (user-supplied Dfam / RepeatMasker consensus library)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-12-22 (B11 F69, F73, F74)
+**Last Updated:** 2026-12-23 (B11 F69, F73, F74, F75)
 
 ---
 
@@ -21,7 +21,7 @@
 | 4 | Smith & Waterman 1981; Gotoh 1982 (canonical `SequenceAligner.LocalAlignAffine`, Biopython 1.88 PairwiseAligner oracle) | 1 | J Mol Biol 147:195; 162:705 | — |
 | 5 | NCBI BLAST+ 2.12.0 `blastn` (reference search on the same library) | 2 | apt `ncbi-blast+` | 2026-12-21 |
 | 6 | Ensembl REST soft-masked GRCh38 17:43044295..43144295 (RepeatMasker/dust/TRF mask of Ensembl, different library version) | 3 | https://rest.ensembl.org | 2026-12-21 |
-| 7 | RepeatMasker 4.1.9 + RMBlast 2.17.1 + TRF 4.09.1 run on the same benchmarks (F73; output tables committed under `docs/Evidence/ANNOT-REPEATLIB-001/repeatmasker/`) | 1 | https://www.repeatmasker.org | 2026-12-22 |
+| 7 | RepeatMasker 4.1.9 + RMBlast 2.17.1 + TRF 4.09.1 run on the same benchmarks (F73; output tables committed under `docs/Evidence/ANNOT-REPEATLIB-001/repeatmasker/`); F75: Dfam 3.9 FamDB partitions (`https://www.dfam.org/releases/Dfam_3.9/families/FamDB/`, CC0, downloaded on demand by `tools/repeatmasker-oracle/run.sh fetch-dfam`, never committed); `-species human` NOT completed (unpacked partition 7 about 56 GB did not fit) | 1 | https://www.repeatmasker.org | 2026-12-23 |
 
 ### 1.2 Key Evidence Points
 
@@ -43,6 +43,7 @@
 1. Seeding can miss copies diverged beyond ~25% (measured, Evidence file); not RepeatMasker's sensitivity. Measured against real RepeatMasker 4.1.9 (F73, Evidence §7): recall on planted copies 73/90 and 76/90 against RepeatMasker's 88/90 and 88/90; on BRCA1 100 kb Seqeron masks 83.6 % of RepeatMasker's bases at 99.2 % precision; class/family label agrees on 99-100 % of shared bases of the planted data (83.9 % on real DNA). Equivalence is **not** claimed. The C# tests deliberately do not depend on RepeatMasker (the 16 MB library is not committed); the comparison harness is `tools/repeatmasker-oracle/` (Docker image built and run in F74: both targets build, `run.sh compare` reproduces the F73 numbers). F74 (Evidence §7.4): `-s` raises RepeatMasker's recall to 90/90, `-q` lowers it to 86/90 (Seqeron's recall vs RepeatMasker's mask 82-86 % across the modes); default simple-repeat/low-complexity masking changes the BRCA1 comparison by about 0.1 point; `-species human` could not be run (FamDB partition 7, ~9 GB, absent; `-lib` and `-species` cannot be combined).
 2. Pruning dominated candidates (default on) trades speed for occasional best-subfamily mislabelling (measured).
 3. No GC-dependent transition/transversion matrices, no CpG adjustment, no simple-repeat/low-complexity masking, no fragment joining.
+4. RepeatMasker `-species <taxon>` (FamDB) and `-lib` are mutually exclusive; a `compare.py --species` run compares RepeatMasker's FamDB family set with Seqeron's 26,292-consensus library, so family-level differences are expected (F75; the `-species human` run itself is not done, see Evidence §7.5).
 
 ---
 
