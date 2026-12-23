@@ -8,6 +8,7 @@ Rows (JSON lines):
 Sequence-consistent synthetic graphs: a chain of flank contigs, between consecutive flanks a bubble of 2-5 single-contig branches (substitutions, indels, unrelated sequence, one long branch), two-contig
 branches (complex bubbles), decoy dead ends, edges = the exact (k-1)-overlaps of the oriented contigs (both strands) in shuffled order, random coverage (some contigs with very low mean coverage), a few edges
 with explicit distances. Rows whose run aborts are not frozen (counted). Usage: python3 -I abyss_popbubbles_real_oracle.py OUT.jsonl [N=600]
+`many OUT.jsonl [N=80]` freezes the bubbles with more than 16 branches.
 (needs apt abyss 2.3.7; as root export OMPI_ALLOW_RUN_AS_ROOT=1 OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1)."""
 import json, os, random, subprocess, sys, tempfile
 
@@ -82,7 +83,58 @@ def make_case(rng):
     return k, seqs, out
 
 
+def make_many(rng):
+    """one simple bubble with 17-120 single-contig branches and many equal coverages (std::sort leaves its insertion-sort range: F2280)."""
+    k = rng.choice([15, 21, 25]); o = k - 1
+    A, B = rnd(rng, k + 20), rnd(rng, k + 20)
+    nalt = rng.choice([17, 18, 20, 24, 33, 40, 64, 70, 120])
+    seqs = [A, B]
+    while len(seqs) < nalt + 2:
+        s = A[-o:] + rnd(rng, rng.randint(12, 14)) + B[:o]
+        if s not in seqs: seqs.append(s)
+    levels = [rng.randint(100, 4000) for _ in range(rng.choice([1, 2, 3, 5, 12]))]
+    covs = [rng.choice(levels) for _ in seqs]
+    if rng.random() < .3: covs = sorted(covs)          # ordered inputs drive the introsort pivots
+    order = list(range(len(seqs))); rng.shuffle(order)
+    seqs = [seqs[i] for i in order]; covs = [covs[i] for i in order]
+    n = len(seqs)
+    oriented = []
+    for i in range(n):
+        oriented.append(seqs[i]); oriented.append(rcs(seqs[i]))
+    out = [[] for _ in range(2 * n)]
+    for u in range(2 * n):
+        for v in range(2 * n):
+            if oriented[u][-o:] == oriented[v][:o]: out[u].append(v)
+    for lst in out: rng.shuffle(lst)
+    adj = ''.join(f'{i} {len(seqs[i])} {covs[i]}\t; {" ".join(name(v) for v in out[2 * i])}\t; {" ".join(name(v ^ 1) for v in out[2 * i + 1])}\n' for i in range(n))
+    fasta = ''.join(f'>{i} {len(seqs[i])} {covs[i]}\n{seqs[i]}\n' for i in range(n))
+    return k, fasta, adj
+
+
+def many(outp, target):
+    ver = subprocess.run([PB, '--version'], capture_output=True, text=True).stdout.splitlines()[0]
+    rng = random.Random(2280)
+    with open(outp, 'w') as fo, tempfile.TemporaryDirectory() as w:
+        rows = 0
+        while rows < target:
+            k, fasta, adj = make_many(rng)
+            p = rng.choice(['0', '0', '0.5'])
+            graph = rng.random() < .3; bg = not graph and rng.random() < .7
+            open(f'{w}/c.fa', 'w').write(fasta); open(f'{w}/g.adj', 'w').write(adj)
+            args = [PB, f'-k{k}', '-a200', f'-p{p}', '-v'] + (['-g', 'og.adj'] if graph else []) + (['--bubble-graph'] if bg else []) + ['c.fa', 'g.adj']
+            r = subprocess.run(args, capture_output=True, text=True, cwd=w)
+            if r.returncode != 0: continue
+            summary = [l for l in r.stderr.splitlines() if l.startswith('Bubbles:')]
+            fo.write(json.dumps({'kind': 'pb', 'case': rows, 'k': k, 'a': 200, 'b': 10000, 'p': p, 'c': '0', 'scaffold': False, 'ss': False, 'graph': graph, 'bubble_graph': bg,
+                                 'fasta': fasta, 'adj': adj, 'exit': 0, 'stdout': r.stdout, 'graph_adj': open(f'{w}/og.adj').read() if graph else '',
+                                 'summary': summary[0] if summary else '', 'binary': ver}) + '\n')
+            rows += 1
+    print('rows', rows, file=sys.stderr)
+
+
 def main():
+    if sys.argv[1] == 'many':
+        return many(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 80)
     outp = sys.argv[1]; target = int(sys.argv[2]) if len(sys.argv) > 2 else 600
     ver = subprocess.run([PB, '--version'], capture_output=True, text=True).stdout.splitlines()[0]
     rng = random.Random(2303)

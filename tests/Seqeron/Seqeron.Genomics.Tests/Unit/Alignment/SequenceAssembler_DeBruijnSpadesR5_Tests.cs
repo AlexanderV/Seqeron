@@ -56,7 +56,7 @@ public class SequenceAssembler_DeBruijnSpadesR5_Tests
         var reads = c.GetProperty("reads").EnumerateArray().Select(x => x.GetString()!).ToList();
         var ks = c.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToList();
         return AssembleDeBruijnSpades(reads, ks, NullableDouble(c, "ecBound"), NullableDouble(c, "meanCoverage"),
-            c.GetProperty("careful").GetBoolean(), 0, options ?? Options(c.GetProperty("options")));
+            c.GetProperty("careful").GetBoolean(), 0, options ?? Options(c.GetProperty("options")), disableRepeatResolution: true);
     }
 
     private static string[] Expected(JsonElement c) => c.GetProperty("expected").EnumerateArray().Select(x => x.GetString()!).ToArray();
@@ -153,10 +153,10 @@ public class SequenceAssembler_DeBruijnSpadesR5_Tests
 
         var fit = FitSpadesKmerCoverageModel(SpadesKmerCoverageHistogram(reads, 21));
         Assert.That(fit.Fitted, Is.True);
-        var viaModel = AssembleDeBruijnSpades(reads, [21]);
-        var explicitFit = AssembleDeBruijnSpades(reads, [21], fit.EcBound, fit.EstimatedMean);
+        var viaModel = AssembleDeBruijnSpades(reads, [21], disableRepeatResolution: true);
+        var explicitFit = AssembleDeBruijnSpades(reads, [21], fit.EcBound, fit.EstimatedMean, disableRepeatResolution: true);
         Assert.That(viaModel.Contigs, Is.EqualTo(explicitFit.Contigs));
-        var zero = AssembleDeBruijnSpades(reads, [21], 0.0, 0.0);
+        var zero = AssembleDeBruijnSpades(reads, [21], 0.0, 0.0, disableRepeatResolution: true);
         Assert.That(zero.Contigs, Is.Not.Null); // explicit 0 = "model did not converge" is a valid override
     }
 
@@ -290,12 +290,12 @@ public class SequenceAssembler_DeBruijnSpadesR5_Tests
         for (int rep = 0; rep < 8; rep++)
             for (int i = 0; i + 40 <= genome.Length; i += 3)
                 reads.Add((i / 3 + rep) % 2 == 0 ? genome.Substring(i, 40) : Rc(genome.Substring(i, 40)));
-        var normal = AssembleDeBruijnSpades(reads, [15], 0.0, 0.0);
+        var normal = AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, disableRepeatResolution: true);
         Assert.That(normal.Contigs.Select(c => c.Length), Is.EqualTo(new[] { 75, 40, 75 }));
         Assert.That(normal.Contigs, Does.Contain("GCTAAAGACAATTACATAACGTTATGTAATTGTCTTTAGC"));
-        var noDisrupt = AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { DisruptSelfConjugateEdges = false });
+        var noDisrupt = AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { DisruptSelfConjugateEdges = false }, disableRepeatResolution: true);
         Assert.That(noDisrupt.Contigs, Is.EqualTo(normal.Contigs));
-        var cut = AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { MaxRepeatLength = 0 });
+        var cut = AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { MaxRepeatLength = 0 }, disableRepeatResolution: true);
         Assert.That(cut.Contigs.Select(c => c.Length), Is.EqualTo(new[] { 27, 75, 75 }));
         Assert.That(cut.Contigs, Does.Contain("ACATAACGTTATGTAATTGTCTTTAGC"));
     }
@@ -304,20 +304,20 @@ public class SequenceAssembler_DeBruijnSpadesR5_Tests
     public void AssembleDeBruijnSpades_OptionValidation()
     {
         string[] reads = ["ACGTACGTACGTACGTACGTACGT"];
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { BulgeBufferSize = 0 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { BulgeBufferCoverageDifference = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { BulgeBufferRelativeCoverageDifference = -0.1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { BulgeSmallBufferThreshold = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { MaxRepeatLength = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { BulgeMinIdentity = -0.5 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { LowCoverageEdgeThreshold = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { HiddenEcUniquenessLength = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { HiddenEcUnreliabilityThreshold = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { HiddenEcRelativeThreshold = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { CoverageThreshold = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { RelativeCoverageEcMaxLength = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { RelativeCoverageEcRatio = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { EarlyTipLengthBound = -1 }));
-        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { UseCoverageThreshold = true, CoverageThreshold = 0 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { BulgeBufferSize = 0 }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { BulgeBufferCoverageDifference = -1 }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { BulgeBufferRelativeCoverageDifference = -0.1 }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { BulgeSmallBufferThreshold = -1 }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { MaxRepeatLength = -1 }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { BulgeMinIdentity = -0.5 }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { LowCoverageEdgeThreshold = -1 }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { HiddenEcUniquenessLength = -1 }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { HiddenEcUnreliabilityThreshold = -1 }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { HiddenEcRelativeThreshold = -1 }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { CoverageThreshold = -1 }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { RelativeCoverageEcMaxLength = -1 }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { RelativeCoverageEcRatio = -1 }, disableRepeatResolution: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { EarlyTipLengthBound = -1 }, disableRepeatResolution: true));
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [9], null, null, false, 0, new SpadesSimplificationOptions { UseCoverageThreshold = true, CoverageThreshold = 0 }, disableRepeatResolution: true));
     }
 }

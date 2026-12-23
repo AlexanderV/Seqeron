@@ -290,9 +290,9 @@ public static partial class SequenceAssembler
 
     /// <summary>
     /// <c>mergeContigs</c> for one edge of distance −overlap (overlap = k − 1): consensus of the tail of the placed sequence and the head of the next contig,
-    /// retried after chomping a trailing lower-case <c>n</c>; then the <c>alignOverlap</c> fallback; else a single <c>n</c> and the whole contig.
+    /// retried after chomping a trailing lower-case <c>n</c>; then the <c>alignOverlap</c> fallback; else a single <c>n</c> and the whole contig (returns false).
     /// </summary>
-    private static void AbyssMergeJoin(StringBuilder seq, string next, int overlap, int minOverlap, float minIdentity, char unknownChar)
+    private static bool AbyssMergeJoin(StringBuilder seq, string next, int overlap, int minOverlap, float minIdentity, char unknownChar)
     {
         string bo = next[..overlap];
         string ao = "";
@@ -309,7 +309,7 @@ public static partial class SequenceAssembler
                 seq.Length -= overlap;
                 seq.Append(o);
                 seq.Append(next, overlap, next.Length - overlap);
-                return;
+                return true;
             }
 
             if (seq.Length > 0 && seq[^1] == 'n') seq.Length--;   // chomp(seq, 'n')
@@ -324,12 +324,13 @@ public static partial class SequenceAssembler
                 seq.Length = seq.Length - overlap + al.TPos;
                 seq.Append(al.Consensus);
                 seq.Append(next, al.HPos + 1, next.Length - (al.HPos + 1));
-                return;
+                return true;
             }
         }
 
         seq.Append(unknownChar);
         seq.Append(next);
+        return false;
     }
 
     /// <summary>

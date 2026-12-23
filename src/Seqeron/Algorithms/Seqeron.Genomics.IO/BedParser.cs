@@ -964,8 +964,7 @@ public static class BedParser
     public static void WriteToFile(string filePath, IEnumerable<BedRecord> records, BedFormat format = BedFormat.BED6)
     {
         // No UTF-8 BOM: htslib rejects a BOM-prefixed VCF and a BOM corrupts the first BED contig name (same defect as PARSE-FASTQ-001 F10).
-        using var writer = new StreamWriter(filePath, false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        WriteToStream(writer, records, format);
+        OutputFile.WriteText(filePath, writer => WriteToStream(writer, records, format));
     }
 
     /// <summary>

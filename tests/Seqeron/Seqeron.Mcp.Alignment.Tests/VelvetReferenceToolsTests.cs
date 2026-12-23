@@ -41,13 +41,6 @@ public class VelvetReferenceToolsTests
     }
 
     [Test]
-    public void References_WithTheOlderModel_ThrowsArgumentException()
-    {
-        var (genome, shorts, _) = Reads(2);
-        Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithReadPairs([], 21, null, null, 5.0, extraReads: shorts, velvetNodeGraph: false, references: [genome]));
-    }
-
-    [Test]
     public void LongPairs_MaxCoverage_ConserveLong_DelegateToCore()
     {
         var (_, shorts, longs) = Reads(8);

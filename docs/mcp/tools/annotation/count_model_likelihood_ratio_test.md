@@ -20,7 +20,7 @@ coefficient left out. It says that something differs, not what: follow with `cou
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.CountDesigns.cs#L352](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L352)
+- Source: [TranscriptomeAnalyzer.CountDesigns.cs#L410](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L410)
 
 ## Input Schema
 
@@ -161,5 +161,5 @@ Condition, given the batch:
 
 ## References
 
-- [TranscriptomeAnalyzer.CountModel.LikelihoodRatioTest](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L352)
+- [TranscriptomeAnalyzer.CountModel.LikelihoodRatioTest](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L410)
 - [Differential_Expression.md](../../../algorithms/Transcriptome/Differential_Expression.md)

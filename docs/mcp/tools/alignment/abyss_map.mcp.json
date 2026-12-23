@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_map",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AbyssMap",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMap.cs#L26",
+  "description": "ABySS 2.3.7 abyss-map: aligns each read (or its reverse complement) to its longest exact match on the target FASTA and returns the SAM lines; several equally good matches give mapping quality 0. Equal to the real binary on 160 generated runs.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "readNames": {
+        "type": "array",
+        "description": "Read names.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "reads": {
+        "type": "array",
+        "description": "Read sequences, same order.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "targetFasta": {
+        "type": "string",
+        "description": "Target sequences as a FASTA file with one sequence line per record."
+      },
+      "minAlign": {
+        "type": "integer",
+        "description": "-l minimum match length (default 1)."
+      },
+      "strandSpecific": {
+        "type": "boolean",
+        "description": "--SS: strand from the read name (/1 reverse)."
+      }
+    },
+    "required": [
+      "readNames",
+      "reads",
+      "targetFasta"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "result": {
+        "type": "array",
+        "description": "SAM lines"
+      }
+    },
+    "required": [
+      "result"
+    ]
+  }
+}

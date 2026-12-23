@@ -21,6 +21,12 @@ release/115 predicates (`VariationEffect.pm`, `BaseTranscriptVariationAllele::_i
 - `referenceSequence[0]` is genomic position `sequenceStart`; bases outside it read as N. Without a reference,
   coding substitutions are `coding_sequence_variant` and indels are classified by length.
 - Genetic code is a parameter (default NCBI table 1).
+- A REF allele that disagrees with the supplied reference throws (VEP `--check_ref`, `bcftools norm -c e`). One
+  `referenceSequence` serves one chromosome; `AnnotateByChromosome` / `AnnotateVariantsByChromosome` take a
+  `ReferenceWindow` per chromosome.
+- Incomplete CDS: `Transcript.CdsPhase` (GFF3 phase of the first CDS segment) pads the CDS with N as
+  `translateable_seq` does; `CdsStartNotFound` / `CdsEndNotFound` (`cds_start_NF` / `cds_end_NF`) switch off the
+  start / stop codon predicates. CDS bounds outside the exons throw.
 - Upstream / downstream distance 5000 bp; otherwise `intergenic_variant`.
 
 `PredictEffect` treats the input as a CDS starting at its initiation codon (a change of that codon is
@@ -54,7 +60,8 @@ segmentation of already computed scores: a value filter (`threshold`, chosen by 
   strengths as in Brnich et al. 2019); PP5 / BP6 are opt-in (`useReputableSourceCriteria`) and match exact ClinVar
   germline terms: ClinGen SVI recommends not using them (Biesecker & Harrison 2018) while InterVar still does.
   `ConfidenceScore` is the posterior probability of pathogenicity (prior 0.10).
-- `NormalizeVariant`: trim, and left-align when a reference is given (Tan et al. 2015; as `bcftools norm`).
+- `NormalizeVariant`: trim, and left-align when a reference is given (Tan et al. 2015; as `bcftools norm`). A window
+  starting above position 1 throws when the alignment reaches its first base.
 - `ClassifyVariant`, `ParseVcfVariant`, `FormatAsVcfInfo` (VCF 4.3 percent-encoding).
 - `PredictTfBindingChange`: best PWM log-odds score (bits) over the windows of both strands covering the SNV,
   reference vs alternate, scored by `MotifFinder.CalculatePwmScores` (motifbreakR `method="log"`; checked against

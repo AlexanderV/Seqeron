@@ -257,3 +257,11 @@ Findings while porting (all numerically locked by the corpus): `-Q` defaults to 
 ### R16-WP19 (C3): oracle numbers for the MCP value tests
 
 Sources opened: none new (existing oracles re-run). Script `tools/review/oracles/B10/mcp_value_oracle_r22a.py`: multik contigs from `multik_oracle.multik`; MinHash Jaccard / distance from `minhash_assembly_oracle.py` (k = 15, s = 100: 47/100, 0.47, 0.029809186967248835; k = 11, s = 50: 24/50, 0.48, 0.039351280208752615); GenomeScope alpha_j from `genomescope_models.py`; cutadapt 5.2 `nextseq_trim_index`. Pasted into `McpValueTestsR22a` of both MCP test projects.
+
+## R25b addendum: demultiplexing, side outputs, adapter index (F2340-F2343)
+
+Sources opened (text of the installed apt package cutadapt 4.4-1build2): `cutadapt/cli.py` (`open_output_files`, `open_demultiplex_out`, `open_combinatorial_out`, `determine_demultiplex_mode`, `PipelineMaker`), `pipeline.py`, `steps.py`, `modifiers.py` (`AdapterCutter._regroup_into_indexed_adapters`, `PairedAdapterCutter`), `adapters.py` (`IndexedAdapters`, `get_info_records`, `rest`, `wildcards`, `_generate_adapter_name`), `_align.pyx` (`edit_environment`, `hamming_sphere`).
+
+Oracle: `tools/review/oracles/B10/cutadapt44_demux_oracle.py 251 330` (real `/usr/bin/python3.12 -I -m cutadapt`), frozen `TestData/Assembly/cutadapt44_demux_real_oracle.jsonl.gz`.
+
+Reference numbers: adapter index vs `--no-index` on 20 sets of 8 barcodes x 500 reads: 1001 of 10000 info-file lines differ (31-76 per set), so the index is not a speed-up. 330 runs (30 refused by cutadapt), every output file, info / rest / wildcard text and `--json` read count equal in the port. cutadapt 4.4 defect found: `--json` with `{name1}/{name2}` and `--discard-untrimmed` dies with `AssertionError` (`report.py as_json`: dropped pairs are not counted); those rows were run without `--json`. Version difference found (F2344): `_align.pyx` 4.4 scores the first DP column 0, 5.2 scores it `i * DELETION_SCORE` (`Aligner('GGAT', 0.3, flags=8).locate('GATTGCT')`: 4.4 score 3, 5.2 score 1); 5 of 330 rows depend on it; opt-in `Cutadapt44Scoring`.

@@ -58,6 +58,9 @@
 | `GetGenesDisruptedByChain(chain, svs, genes, margin)` | OncologyAnalyzer | Canonical | Source 7. |
 | `DetectTemplatedInsertions(svs, options)` | OncologyAnalyzer | Canonical | gGnome `tic()` (Source 6). |
 | `ClassifyAmplicons(segments, svs, options)` | OncologyAnalyzer | Canonical | gGnome `amp()` (Source 6). |
+| `DetectSimpleRearrangements(segments, svs, options)` | OncologyAnalyzer | Canonical | gGnome `simple()` and preprint methods (Source 6). |
+| `ClassifyDeletions(…)`, `ClassifyDuplications(segments, svs, options)` | OncologyAnalyzer | Canonical | gGnome `del()`, `dup()` with fishHook (Source 6). |
+| `FindReciprocalPairs(svs, options)` | OncologyAnalyzer | Canonical | Setton et al. (2023), gGnome `qrp()`. |
 | `ClassifyFragmentJoin(sv)` | OncologyAnalyzer | Canonical | Strand table of the four join types. |
 | `KolmogorovSmirnovExponentialPValue`, `BinomialTestTwoSidedPValue`, `ChiSquareUniformPValue` | StatisticsHelper | Canonical | R `ks.test`, `binom.test`, `chisq.test`. |
 | `ComplexRearrangementResult` / `ComplexRearrangementType` / `ChromothripsisConfidence` | OncologyAnalyzer | Internal | Output records/enums (tested via canonical methods). |
@@ -132,6 +135,17 @@
 | G2 | One-base insertion independent of the order; invalid input | API (declared difference) |
 | H1 | `OncologyAnalyzer_ClassifyAmplicons_Tests`: the four classes at both sides of each limit, clusters, tiny junctions, unclassified | gGnome `amp()` rules and output |
 | H2 | Invalid input | API |
+| I1 | `OncologyAnalyzer_DetectSimpleRearrangements_Tests`: inversion, inverted duplication, overlap at one base, copy-number and third-junction rules | gGnome `simple()` output |
+| I2 | Translocations: single, reciprocal pair at 1 / 20,001 / 20,002 bp, other translocations, other junctions at 1,000,000 / 1,000,001 bp | preprint methods; `simple()` output for single ones |
+| I3 | Invalid input | API |
+| J1 | `OncologyAnalyzer_ClassifyJunctionClusters_Tests` (both types): cluster, simple events, windows with p-value and FDR | gGnome `del()`, `dup()`, fishHook output |
+| J2 | Both sides of the limits: copy numbers, 10 kb / 10 Mb span, overlap, 1 Mb margins, opposite type of 10 kb | gGnome `del()`, `dup()` output |
+| J3 | Only one short event is simple | preprint methods (the program stops early) |
+| J4 | `StatisticsHelper_PoissonGlm_Tests`: Poisson regression with offset, constant covariate, `signif` | R 4.3.3 |
+| K1 | `OncologyAnalyzer_FindReciprocalPairs_Tests`: three classes, exact and one-base cases, 1 Mb limit, gap segments, third junction, chain | gGnome `qrp()` output; gap lengths by definition |
+| K2 | Three pairing modes; 100 kb limits; duplication in a duplication; three gaps | gGnome `qrp()` output |
+| K3 | Duplication around a deletion; strict mode without any strict link | Setton et al. (declared differences) |
+| K4 | Invalid input | API |
 
 Oracles of the property, combinatorial and fuzz tests were changed to INV-3 and INV-5.
 

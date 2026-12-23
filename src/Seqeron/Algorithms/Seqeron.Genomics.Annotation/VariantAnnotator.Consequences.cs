@@ -30,7 +30,10 @@ public static partial class VariantAnnotator
         public readonly int CodingEnd;                  // genomic
         public readonly int CdnaCodingStart;
         public readonly int CdnaCodingEnd;
-        public readonly int CdsLength;
+        public readonly int CdsLength;                  // includes PhasePadding
+        public readonly int PhasePadding;               // N added 5' of an incomplete CDS
+        public readonly bool StartNotFound;             // cds_start_NF
+        public readonly bool EndNotFound;               // cds_end_NF
         public readonly string? Translateable;
         public readonly string? Utr5;
         public readonly string? Utr3;
@@ -49,8 +52,23 @@ public static partial class VariantAnnotator
                 .ToArray();
             CdnaLength = Exons.Sum(e => e.End - e.Start + 1);
 
+            StartNotFound = transcript.CdsStartNotFound;
+            EndNotFound = transcript.CdsEndNotFound;
+            if (transcript.CdsPhase is < 0 or > 2)
+                throw InvalidTranscript(transcript, "CdsPhase must be 0, 1 or 2 (GFF3 column 8).");
+
             if (transcript.CdsStart is not int cdsStart || transcript.CdsEnd is not int cdsEnd)
+            {
+                if (transcript.CdsStart is not null || transcript.CdsEnd is not null)
+                    throw InvalidTranscript(transcript, "CdsStart and CdsEnd must both be given, or both be null.");
                 return;
+            }
+
+            if (cdsStart > cdsEnd || ExonicCdna(cdsStart) is null || ExonicCdna(cdsEnd) is null)
+            {
+                throw InvalidTranscript(transcript,
+                    "CdsStart and CdsEnd must satisfy CdsStart <= CdsEnd and both lie in an exon.");
+            }
 
             var codingExons = transcript.CodingExons is { Count: > 0 }
                 ? transcript.CodingExons.ToArray()
@@ -60,15 +78,23 @@ public static partial class VariantAnnotator
 
             CodingStart = cdsStart;
             CodingEnd = cdsEnd;
-            CdsLength = codingExons.Sum(e => e.End - e.Start + 1);
+            int codingBases = codingExons.Sum(e => e.End - e.Start + 1);
 
-            int? first = ExonicCdna(Strand > 0 ? cdsStart : cdsEnd);
-            if (first is null || CdsLength <= 0 || first.Value + CdsLength - 1 > CdnaLength)
-                return;
+            int first = ExonicCdna(Strand > 0 ? cdsStart : cdsEnd)!.Value;
+            int last = ExonicCdna(Strand > 0 ? cdsEnd : cdsStart)!.Value;
+            if (codingBases != last - first + 1)
+            {
+                throw InvalidTranscript(transcript,
+                    "CodingExons must cover exactly the exonic bases from CdsStart to CdsEnd.");
+            }
 
+            // Bio::EnsEMBL::Transcript::translateable_seq: N-padding by the phase of the first coding exon;
+            // every CDS coordinate (TranscriptMapper) counts the padding.
+            PhasePadding = (3 - transcript.CdsPhase) % 3;
+            CdsLength = codingBases + PhasePadding;
             Coding = true;
-            CdnaCodingStart = first.Value;
-            CdnaCodingEnd = first.Value + CdsLength - 1;
+            CdnaCodingStart = first;
+            CdnaCodingEnd = last;
 
             if (reference is null)
                 return;
@@ -85,7 +111,7 @@ public static partial class VariantAnnotator
 
             string sense = Strand > 0 ? cdna.ToString() : ReverseComplement(cdna.ToString());
             Utr5 = sense[..(CdnaCodingStart - 1)];
-            Translateable = sense.Substring(CdnaCodingStart - 1, CdsLength);
+            Translateable = string.Concat(new string('N', PhasePadding), sense.AsSpan(CdnaCodingStart - 1, codingBases));
             Utr3 = sense[CdnaCodingEnd..];
 
             // Bio::EnsEMBL::Transcript::translate: drop an incomplete last codon and the terminal stop,
@@ -101,6 +127,9 @@ public static partial class VariantAnnotator
                 Peptide = peptide.ToString();
             }
         }
+
+        private static ArgumentException InvalidTranscript(Transcript transcript, string reason) =>
+            new($"Transcript '{transcript.TranscriptId}': {reason}", nameof(transcript));
 
         /// <summary>1-based cDNA position of an exonic genomic position; null outside the exons.</summary>
         private int? ExonicCdna(int position)
@@ -186,12 +215,12 @@ public static partial class VariantAnnotator
                     continue;
                 }
 
-                int cdsStart = coord.Start - CdnaCodingStart + 1;
-                int cdsEnd = coord.End - CdnaCodingStart + 1;
+                int cdsStart = coord.Start - CdnaCodingStart + 1 + PhasePadding;
+                int cdsEnd = coord.End - CdnaCodingStart + 1 + PhasePadding;
                 if (coord.Start < CdnaCodingStart)
                 {
                     result.Add(new Coord(true, coord.Start, CdnaCodingStart - 1));
-                    cdsStart = 1;
+                    cdsStart = 1 + PhasePadding;
                 }
 
                 bool trailing = coord.End > CdnaCodingEnd;
@@ -330,14 +359,7 @@ public static partial class VariantAnnotator
 
         if (!Overlaps(start, end, model.Start, model.End))
         {
-            bool before = end >= model.Start - MaxDistanceFromTranscript && end < model.Start;
-            bool after = start <= model.End + MaxDistanceFromTranscript && start > model.End;
-            if (before)
-                terms.Add(model.Strand > 0 ? ConsequenceType.UpstreamGeneVariant : ConsequenceType.DownstreamGeneVariant);
-            else if (after)
-                terms.Add(model.Strand > 0 ? ConsequenceType.DownstreamGeneVariant : ConsequenceType.UpstreamGeneVariant);
-            else
-                terms.Add(ConsequenceType.IntergenicVariant);
+            terms.Add(FlankingTerm(model, start, end));
             return none;
         }
 
@@ -376,65 +398,12 @@ public static partial class VariantAnnotator
             regions.Add((start, end));
         }
 
-        bool intronic = false, spliceStart = false, spliceEnd = false, fifth = false, fifthReverse = false;
-        bool donorRegion = false, donorRegionReverse = false, tract = false, tractReverse = false;
-        bool spliceRegion = false, frameshiftIntron = false;
-
-        foreach (var (rs, re) in regions)
-        {
-            bool isInsertion = rs == re + 1;
-            int low = Math.Min(rs, re);
-            int high = Math.Max(rs, re);
-            // VEP caches both candidate sets on the variant–transcript pair, so they are selected with the
-            // whole variant's span, not with the differing region being examined.
-            foreach (var (intronStart, intronEnd) in model.Introns)
-            {
-                // VEP's two candidate sets: introns reached by the region, and intron boundaries.
-                bool reached = Overlaps(min, max, intronStart - 3, intronEnd + 3);
-                bool boundary = Overlaps(min, max, intronStart - 3, intronStart + 7) ||
-                                Overlaps(min, max, intronEnd - 7, intronEnd + 3);
-                if (!reached && !boundary)
-                    continue;
-
-                if (intronEnd - intronStart <= 12 && Overlaps(rs, re, intronStart, intronEnd))
-                {
-                    frameshiftIntron = true;
-                    continue;
-                }
-
-                bool In(int a, int b) => Overlaps(rs, re, a, b);
-
-                if (reached)
-                {
-                    intronic |= In(intronStart + 2, intronEnd - 2) ||
-                                (isInsertion && (rs == intronStart + 2 || re == intronEnd - 2));
-                    tract |= Overlaps(low, high, intronEnd - 16, intronEnd - 2);
-                    tractReverse |= Overlaps(low, high, intronStart + 2, intronStart + 16);
-                }
-
-                if (!boundary)
-                    continue;
-
-                spliceStart |= In(intronStart, intronStart + 1);
-                spliceEnd |= In(intronEnd - 1, intronEnd);
-                fifth |= In(intronStart + 4, intronStart + 4);
-                donorRegion |= In(intronStart + 2, intronStart + 5);
-                fifthReverse |= In(intronEnd - 4, intronEnd - 4);
-                donorRegionReverse |= In(intronEnd - 5, intronEnd - 2);
-                tract |= In(intronEnd - 16, intronEnd - 2);
-                tractReverse |= In(intronStart + 2, intronStart + 16);
-
-                // Any differing base against any intron boundary (VEP overwrites the flag per boundary, so
-                // there a second nearby intron can erase a splice_region hit; SO:0001630 has no such rule).
-                if (!spliceStart && !spliceEnd)
-                {
-                    spliceRegion |= In(intronStart + 2, intronStart + 7) || In(intronEnd - 7, intronEnd - 2) ||
-                                    In(intronStart - 3, intronStart - 1) || In(intronEnd + 1, intronEnd + 3) ||
-                                    (isInsertion && (rs == intronStart || re == intronEnd ||
-                                                     rs == intronStart + 2 || re == intronEnd - 2));
-                }
-            }
-        }
+        var effects = EvaluateIntronEffects(model, regions, min, max);
+        bool intronic = effects.Intronic, spliceStart = effects.SpliceStart, spliceEnd = effects.SpliceEnd;
+        bool fifth = effects.Fifth, fifthReverse = effects.FifthReverse;
+        bool donorRegion = effects.DonorRegion, donorRegionReverse = effects.DonorRegionReverse;
+        bool tract = effects.Tract, tractReverse = effects.TractReverse;
+        bool spliceRegion = effects.SpliceRegion, frameshiftIntron = effects.FrameshiftIntron;
 
         bool donor = model.Strand > 0 ? spliceStart : spliceEnd;
         bool acceptor = model.Strand > 0 ? spliceEnd : spliceStart;
@@ -533,7 +502,8 @@ public static partial class VariantAnnotator
         string altPep = peptides && altPeptide != "-" ? altPeptide! : string.Empty;
 
         // ---- start codon ----
-        bool overlapsStart = cdnaStart is int s0 && cdnaEnd is int e0 &&
+        // VEP's _overlaps_start_codon / _overlaps_stop_codon are false for cds_start_NF / cds_end_NF.
+        bool overlapsStart = !model.StartNotFound && cdnaStart is int s0 && cdnaEnd is int e0 &&
                              Overlaps(s0, e0, model.CdnaCodingStart, model.CdnaCodingStart + 2);
 
         // Sequence with the variant applied to 5' UTR + CDS.
@@ -570,7 +540,7 @@ public static partial class VariantAnnotator
         bool startRetained = haveSequence && overlapsStart && !(snpClass ? SnpStartAltered() : InsDelStartAltered());
 
         // ---- stop codon ----
-        bool overlapsStop = cdnaStart is int s1 && cdnaEnd is int e1 &&
+        bool overlapsStop = !model.EndNotFound && cdnaStart is int s1 && cdnaEnd is int e1 &&
                             Overlaps(s1, e1, model.CdnaCodingEnd - 2, model.CdnaCodingEnd);
 
         bool InsDelStopAltered()
@@ -730,6 +700,91 @@ public static partial class VariantAnnotator
 
         return new TranscriptEffect(Finish(terms), cdsStart, cdsEnd, proteinStart,
             refPeptide, altPeptide, refCodon, altCodon, refSense, altSense, codonOffset);
+    }
+
+    private readonly record struct IntronEffects(
+        bool Intronic, bool SpliceStart, bool SpliceEnd, bool Fifth, bool FifthReverse, bool DonorRegion,
+        bool DonorRegionReverse, bool Tract, bool TractReverse, bool SpliceRegion, bool FrameshiftIntron);
+
+    // BaseTranscriptVariationAllele::_intron_effects over the differing regions of a variant spanning [min, max];
+    // used by sequence and structural variants alike.
+    private static IntronEffects EvaluateIntronEffects(
+        TranscriptModel model, List<(int Start, int End)> regions, int min, int max)
+    {
+        bool intronic = false, spliceStart = false, spliceEnd = false, fifth = false, fifthReverse = false;
+        bool donorRegion = false, donorRegionReverse = false, tract = false, tractReverse = false;
+        bool spliceRegion = false, frameshiftIntron = false;
+
+        foreach (var (rs, re) in regions)
+        {
+            bool isInsertion = rs == re + 1;
+            int low = Math.Min(rs, re);
+            int high = Math.Max(rs, re);
+            // VEP caches both candidate sets on the variant–transcript pair, so they are selected with the
+            // whole variant's span, not with the differing region being examined.
+            foreach (var (intronStart, intronEnd) in model.Introns)
+            {
+                // VEP's two candidate sets: introns reached by the region, and intron boundaries.
+                bool reached = Overlaps(min, max, intronStart - 3, intronEnd + 3);
+                bool boundary = Overlaps(min, max, intronStart - 3, intronStart + 7) ||
+                                Overlaps(min, max, intronEnd - 7, intronEnd + 3);
+                if (!reached && !boundary)
+                    continue;
+
+                if (intronEnd - intronStart <= 12 && Overlaps(rs, re, intronStart, intronEnd))
+                {
+                    frameshiftIntron = true;
+                    continue;
+                }
+
+                bool In(int a, int b) => Overlaps(rs, re, a, b);
+
+                if (reached)
+                {
+                    intronic |= In(intronStart + 2, intronEnd - 2) ||
+                                (isInsertion && (rs == intronStart + 2 || re == intronEnd - 2));
+                    tract |= Overlaps(low, high, intronEnd - 16, intronEnd - 2);
+                    tractReverse |= Overlaps(low, high, intronStart + 2, intronStart + 16);
+                }
+
+                if (!boundary)
+                    continue;
+
+                spliceStart |= In(intronStart, intronStart + 1);
+                spliceEnd |= In(intronEnd - 1, intronEnd);
+                fifth |= In(intronStart + 4, intronStart + 4);
+                donorRegion |= In(intronStart + 2, intronStart + 5);
+                fifthReverse |= In(intronEnd - 4, intronEnd - 4);
+                donorRegionReverse |= In(intronEnd - 5, intronEnd - 2);
+                tract |= In(intronEnd - 16, intronEnd - 2);
+                tractReverse |= In(intronStart + 2, intronStart + 16);
+
+                // Any differing base against any intron boundary (VEP overwrites the flag per boundary, so
+                // there a second nearby intron can erase a splice_region hit; SO:0001630 has no such rule).
+                if (!spliceStart && !spliceEnd)
+                {
+                    spliceRegion |= In(intronStart + 2, intronStart + 7) || In(intronEnd - 7, intronEnd - 2) ||
+                                    In(intronStart - 3, intronStart - 1) || In(intronEnd + 1, intronEnd + 3) ||
+                                    (isInsertion && (rs == intronStart || re == intronEnd ||
+                                                     rs == intronStart + 2 || re == intronEnd - 2));
+                }
+            }
+        }
+
+        return new IntronEffects(intronic, spliceStart, spliceEnd, fifth, fifthReverse, donorRegion,
+            donorRegionReverse, tract, tractReverse, spliceRegion, frameshiftIntron);
+    }
+
+    // A variant that does not overlap the transcript: upstream / downstream within 5 kb, else intergenic.
+    private static ConsequenceType FlankingTerm(TranscriptModel model, int start, int end)
+    {
+        bool before = end >= model.Start - MaxDistanceFromTranscript && end < model.Start;
+        bool after = start <= model.End + MaxDistanceFromTranscript && start > model.End;
+        if (before)
+            return model.Strand > 0 ? ConsequenceType.UpstreamGeneVariant : ConsequenceType.DownstreamGeneVariant;
+        if (after)
+            return model.Strand > 0 ? ConsequenceType.DownstreamGeneVariant : ConsequenceType.UpstreamGeneVariant;
+        return ConsequenceType.IntergenicVariant;
     }
 
     // VEP reports sequence_variant when no predicate matches; terms are listed most severe first.

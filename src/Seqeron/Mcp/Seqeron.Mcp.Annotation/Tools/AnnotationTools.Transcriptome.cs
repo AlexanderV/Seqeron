@@ -42,15 +42,17 @@ public partial class AnnotationTools
         [Description("Design: { variables: [{ name, levels, reference? } | { name, values }] } for an additive model with intercept, or { coefficientNames, matrix } with a row per sample")] CountModelDesignDto design,
         [Description("What to test: { factor, numerator, denominator } for two levels, { coefficient } for one coefficient, or { weights } for any combination")] CountModelContrastDto contrast,
         [Description("Significance threshold of the adjusted p-value; also the target of the independent filtering")] double alpha = 0.05,
-        [Description("Minimum |log2 fold change| of a significant gene")] double log2FoldChangeThreshold = 0,
+        [Description("Threshold of |log2 fold change|: a filter on the estimates, or part of the tested hypothesis, see alternative")] double log2FoldChangeThreshold = 0,
         [Description("Leave genes with low mean counts out of the multiple-testing correction where that gives more significant genes")] bool independentFiltering = true,
-        [Description("Detect count outliers by Cook's distance (groups of three or more replicates)")] bool handleOutliers = true)
+        [Description("Detect count outliers by Cook's distance (groups of three or more replicates)")] bool handleOutliers = true,
+        [Description("What a significant test shows about the log2 fold change b and the threshold: 'notZero' (b differs from 0; the threshold only filters), 'greaterAbs' (|b| above it), 'lessAbs' (|b| below it), 'greater' (b above it) or 'less' (b below minus the threshold); DESeq2 altHypothesis")] string alternative = "notZero")
     {
         ArgumentNullException.ThrowIfNull(contrast);
+        var foldChangeAlternative = ToFoldChangeAlternative(alternative);
         CountModel model = FitCountModel(genes, design, handleOutliers);
         return new CountModelWaldTestResult(
             model.Design.CoefficientNames,
-            model.WaldTest(ToContrast(contrast, model.Design), alpha, log2FoldChangeThreshold, independentFiltering)
+            model.WaldTest(ToContrast(contrast, model.Design), alpha, log2FoldChangeThreshold, independentFiltering, foldChangeAlternative)
                 .Select(r => new CountWaldTestDto(r.GeneId, r.BaseMean, r.Log2FoldChange, r.StandardError, r.Dispersion,
                     r.PValue, r.AdjustedPValue, r.IsSignificant, r.Regulation)).ToList());
     }
@@ -100,6 +102,17 @@ public partial class AnnotationTools
             shrinkage.Genes.Select(g => new ShrunkenFoldChangeDto(
                 g.GeneId, g.Log2FoldChange, g.PosteriorDeviation, g.FalseSignRate, g.SValue)).ToList());
     }
+
+    private static TranscriptomeAnalyzer.FoldChangeAlternative ToFoldChangeAlternative(string alternative) => alternative switch
+    {
+        "notZero" => TranscriptomeAnalyzer.FoldChangeAlternative.NotZero,
+        "greaterAbs" => TranscriptomeAnalyzer.FoldChangeAlternative.GreaterAbsolute,
+        "lessAbs" => TranscriptomeAnalyzer.FoldChangeAlternative.LessAbsolute,
+        "greater" => TranscriptomeAnalyzer.FoldChangeAlternative.Greater,
+        "less" => TranscriptomeAnalyzer.FoldChangeAlternative.Less,
+        _ => throw new ArgumentException(
+            $"Unknown alternative '{alternative}'; use 'notZero', 'greaterAbs', 'lessAbs', 'greater' or 'less'.", nameof(alternative)),
+    };
 
     private static CountModel FitCountModel(
         IReadOnlyList<GeneCountsInputDto> genes, CountModelDesignDto design, bool handleOutliers)

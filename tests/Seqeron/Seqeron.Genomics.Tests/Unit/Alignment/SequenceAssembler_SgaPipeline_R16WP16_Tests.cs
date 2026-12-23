@@ -278,8 +278,8 @@ public class SequenceAssembler_SgaPipeline_R16WP16_Tests
         var row = OracleData.ReadRows("sga_pipeline_real_oracle.jsonl").First(r => r.GetProperty("contigs").GetString()!.Split('>').Length > 4);
         string asqg = row.GetProperty("asqg").GetString()!;
         int m = row.GetProperty("minOverlap").GetInt32();
-        var byDefault = ProcessSgaAsqg(asqg, m, exactMode: true);
-        var ascending = ProcessSgaAsqg(asqg, m, exactMode: true, hashOrder: false);
+        var byDefault = ProcessSgaAsqg(asqg, m, fullAssemble: false, simplify: false, smoothingRounds: 0);
+        var ascending = ProcessSgaAsqg(asqg, m, fullAssemble: false, simplify: false, smoothingRounds: 0, hashOrder: false);
         var ids = byDefault.Graph.Vertices.Select(v => v.Id).ToList();
         Assert.That(ascending.Graph.Vertices.Select(v => v.Id), Is.EqualTo(ids.OrderBy(x => x, StringComparer.Ordinal)));
         Assert.That(ids, Is.EquivalentTo(ascending.Graph.Vertices.Select(v => v.Id)));

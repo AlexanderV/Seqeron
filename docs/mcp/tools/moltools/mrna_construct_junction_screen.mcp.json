@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "experimental",
   "methodId": "MrnaConstructAssembler.ScreenJunctions",
-  "docRef": "Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L561",
+  "docRef": "Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L566",
   "description": "For each of the N-1 junctions of a string-of-beads construct and each k, lists the k-mers of epitope_i + linker_i + epitope_(i+1) that span a junction (Schubert & Kohlbacher 2016, Genome Med 8:9; count = max(0, L+S+R-k+1) - max(0, L-k+1) - max(0, R-k+1), spacer length 0 legal) and flags those that also occur inside a planned epitope (MRNA-ASSEMBLE-001 rule R9). Report only: no binding prediction is made. Start is 0-based in the payload (first residue of the first epitope = 0). Research-grade, alpha, not for clinical or diagnostic use.",
   "inputSchema": {
     "type": "object",

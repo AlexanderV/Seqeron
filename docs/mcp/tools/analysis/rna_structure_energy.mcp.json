@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateFreeEnergy",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1783",
-  "description": "Turner 2004 free energy (kcal/mol) of a given pseudoknot-free dot-bracket structure, with the same model as minimum_free_energy (ViennaRNA RNAeval -d2 counterpart).",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1850",
+  "description": "Nearest-neighbour free energy (kcal/mol, Turner 2004 by default, see model) of a given pseudoknot-free dot-bracket structure, with the same model as minimum_free_energy (ViennaRNA RNAeval -d2 counterpart).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -21,9 +21,15 @@
       },
       "temperature": {
         "type": "number",
-        "description": "Absolute temperature in Kelvin (default 310.15 = 37 °C); every Turner 2004 parameter is rescaled with its enthalpy, dG(T) = dH - (dH - dG37)*T/310.15 (ViennaRNA md.temperature)",
+        "description": "Absolute temperature in Kelvin (default 310.15 = 37 °C); every parameter of the selected set is rescaled with its enthalpy, dG(T) = dH - (dH - dG37)*T/310.15 (ViennaRNA md.temperature)",
         "default": 310.15,
         "exclusiveMinimum": 0
+      },
+      "model": {
+        "type": "string",
+        "description": "Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set).",
+        "enum": ["turner2004", "turner1999"],
+        "default": "turner2004"
       }
     },
     "required": [
@@ -44,12 +50,13 @@
     ]
   },
   "errors": [
+    {"code": 1002, "message": "Unknown energy model '{model}'; expected turner2004 or turner1999.", "condition": "model is not turner2004 or turner1999"},
     {"code": 1001, "message": "Sequence cannot be null or empty", "condition": "the sequence is null or empty"},
     {"code": 1001, "message": "Structure cannot be null", "condition": "dotBracket is null"},
     {"code": 1001, "message": "Only '(', ')' and '.' are allowed (pseudoknot-free structure).", "condition": "dotBracket has another character"},
     {"code": 1001, "message": "Dot-bracket must be balanced and as long as the sequence.", "condition": "unbalanced or wrong length"},
     {"code": 1001, "message": "Non-canonical pair ({i},{j}).", "condition": "a paired position holds bases that cannot pair"},
-    {"code": 1001, "message": "Pair ({i},{j}) closes a hairpin loop of {size} nucleotides; Turner 2004 prohibits hairpin loops of fewer than 3.", "condition": "a hairpin loop of fewer than 3 nt"},
+    {"code": 1001, "message": "Pair ({i},{j}) closes a hairpin loop of {size} nucleotides; the nearest-neighbour rules prohibit hairpin loops of fewer than 3.", "condition": "a hairpin loop of fewer than 3 nt"},
     {"code": 1002, "message": "Temperature must be a positive finite number (Kelvin).", "condition": "temperature <= 0, NaN or infinite"}
   ],
   "examples": [

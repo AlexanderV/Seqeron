@@ -135,6 +135,17 @@ namespace Seqeron.Mcp.Annotation.Json;
 [JsonSerializable(typeof(IReadOnlyList<AnnotatableDmrDto>))]
 [JsonSerializable(typeof(AnnotateDmrsResult))]
 [JsonSerializable(typeof(FisherExactTestResult))]
+// EpigeneticsAnalyzer — AIMER imprinting-like AMR caller (AnnotationTools.Aimer.cs)
+[JsonSerializable(typeof(AimerGetBinResult))]
+[JsonSerializable(typeof(IReadOnlyList<AimerReadDto>))]
+[JsonSerializable(typeof(IReadOnlyList<AimerBinDto>))]
+[JsonSerializable(typeof(AimerBinExtensionResult))]
+[JsonSerializable(typeof(IReadOnlyList<AimerRegionDto>))]
+[JsonSerializable(typeof(AimerLogisticModelDto))]
+[JsonSerializable(typeof(IReadOnlyList<AimerGeneDto>))]
+[JsonSerializable(typeof(IReadOnlyList<AimerKnownDmrDto>))]
+[JsonSerializable(typeof(IReadOnlyList<AimerTissueGenesDto>))]
+[JsonSerializable(typeof(AimerGetAmrResult))]
 [JsonSerializable(typeof(MethylationContextResult))]
 [JsonSerializable(typeof(MergeMethylationStrandsResult))]
 // EpigeneticsAnalyzer — shared DTOs
