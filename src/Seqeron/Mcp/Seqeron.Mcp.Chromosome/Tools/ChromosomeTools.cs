@@ -19,32 +19,39 @@ public class ChromosomeTools
     #region ChromosomeAnalyzer tools
 
     [McpServerTool(Name = "analyze_karyotype", Title = "Karyotype — Analyze", ReadOnly = true)]
-    [Description("Analyze karyotype from chromosome data; reports total/autosome counts, sex chromosomes, ploidy and aneuploidy abnormalities (ISCN nomenclature).")]
+    [Description("Analyze karyotype from chromosome data; reports total/autosome counts, sex chromosomes, ploidy and whole-chromosome aneuploidies by absolute copy count (e.g. Trisomy chr21; sex chromosomes by total number, e.g. 45,X = Monosomy chrX).")]
     public static SourceCa.Karyotype AnalyzeKaryotype(
         [Description("Chromosomes (name, length, isSexChromosome).")] IReadOnlyList<ChromosomeInput> chromosomes,
-        [Description("Expected ploidy level (default 2).")] int expectedPloidyLevel = 2)
+        [Description("Expected ploidy level (default 2).")] int expectedPloidyLevel = 2,
+        [Description("Expected total number of sex chromosomes (default: the ploidy level; e.g. 1 for an X0 male).")] int? expectedSexChromosomeCount = null,
+        [Description("Autosome names that must be present; missing ones are reported as Nullisomy (default: not checked).")] IReadOnlyList<string>? expectedAutosomes = null)
     {
         if (chromosomes is null)
             throw new ArgumentException("Chromosomes cannot be null", nameof(chromosomes));
         if (expectedPloidyLevel <= 0)
             throw new ArgumentException("Expected ploidy level must be positive", nameof(expectedPloidyLevel));
+        if (expectedSexChromosomeCount < 0)
+            throw new ArgumentException("Expected sex chromosome count cannot be negative", nameof(expectedSexChromosomeCount));
 
         var tuples = chromosomes.Select(c => (c.Name, c.Length, c.IsSexChromosome));
-        return SourceCa.AnalyzeKaryotype(tuples, expectedPloidyLevel);
+        return SourceCa.AnalyzeKaryotype(tuples, expectedPloidyLevel, expectedSexChromosomeCount, expectedAutosomes);
     }
 
     [McpServerTool(Name = "detect_ploidy", Title = "Ploidy — Detect from depth", ReadOnly = true)]
-    [Description("Detect ploidy level from normalized read depth values; returns ploidy and confidence.")]
+    [Description("Detect ploidy level from read depths on the scale of a known diploid depth: round(2 * median / diploid depth). Returns ploidy and a distance-to-integer confidence. Depths normalized by their own mean always give 2.")]
     public static PloidyResult DetectPloidy(
-        [Description("Normalized read depths.")] IReadOnlyList<double> normalizedDepths,
-        [Description("Expected diploid depth (default 1.0).")] double expectedDiploidDepth = 1.0)
+        [Description("Read depths (finite, >= 0) on the scale of expectedDiploidDepth.")] IReadOnlyList<double> normalizedDepths,
+        [Description("Expected diploid depth (default 1.0).")] double expectedDiploidDepth = 1.0,
+        [Description("Upper limit of the reported ploidy (default 8).")] int maxPloidy = 8)
     {
         if (normalizedDepths is null)
             throw new ArgumentException("Normalized depths cannot be null", nameof(normalizedDepths));
         if (expectedDiploidDepth <= 0)
             throw new ArgumentException("Expected diploid depth must be positive", nameof(expectedDiploidDepth));
+        if (maxPloidy < 1)
+            throw new ArgumentException("Maximum ploidy must be positive", nameof(maxPloidy));
 
-        var (ploidy, confidence) = SourceCa.DetectPloidy(normalizedDepths, expectedDiploidDepth);
+        var (ploidy, confidence) = SourceCa.DetectPloidy(normalizedDepths, expectedDiploidDepth, maxPloidy);
         return new PloidyResult(ploidy, confidence);
     }
 

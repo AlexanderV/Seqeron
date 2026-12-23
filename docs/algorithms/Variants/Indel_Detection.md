@@ -6,11 +6,11 @@
 | Test Unit ID | VARIANT-INDEL-001 |
 | Related Projects | Seqeron.Genomics.Annotation, Seqeron.Genomics.Alignment |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-13 |
+| Last Reviewed | 2026-12-22 |
 
 ## 1. Overview
 
-Indel detection identifies insertions and deletions between a reference DNA sequence and a query sequence. The reference and query are aligned with Needleman–Wunsch global alignment, then each alignment column where exactly one side carries a gap is reported as a length-changing event: a reference-side gap is an insertion in the query, a query-side gap is a deletion in the query [1]. The repository exposes `VariantCaller.FindInsertions` and `VariantCaller.FindDeletions`, which filter the column-based variant caller to one indel class. Detection is specification-driven (VCF variant classes [1]) over a deterministic optimal alignment; it reports per-base indel columns rather than a single normalized multi-base allele.
+Indel detection identifies insertions and deletions between a reference DNA sequence and a query sequence. The reference and query are globally aligned with affine gap costs (Gotoh), then each contiguous run of columns where the same side carries a gap is reported as one length-changing event: a reference-side gap is an insertion in the query, a query-side gap is a deletion in the query [1]. The repository exposes `VariantCaller.FindInsertions` and `VariantCaller.FindDeletions`, which filter the column-based variant caller to one indel class. Detection is specification-driven (VCF variant classes [1]) over a deterministic optimal alignment; a k-base indel is one variant with a k-base allele.
 
 ## 2. Scientific / Formal Basis
 
@@ -20,7 +20,7 @@ The Variant Call Format (VCF) distinguishes three simple variant classes: substi
 
 ### 2.2 Core Model
 
-A pairwise global alignment places the reference and query into equal-length gapped strings. For each column `i`:
+A pairwise global alignment places the reference and query into equal-length gapped strings. Each maximal run of gap columns on one side is one event; per column `i`:
 
 - reference gap (`-`) opposite a query base ⇒ **insertion** of that base in the query;
 - query gap (`-`) opposite a reference base ⇒ **deletion** of that reference base in the query;
@@ -34,7 +34,7 @@ In VCF the directional length convention is: an insertion has ALT longer than RE
 | ID | Assumption | Consequence if Violated |
 |----|------------|--------------------------|
 | ASM-01 | In-memory indels use the `-` gap sentinel for the absent allele rather than the VCF left-anchored padded allele. | The in-memory `Variant` is not a literal VCF record; padded, 1-based VCF is produced only by `ToVcfLines`. Detection (counts/types) is unaffected. |
-| ASM-02 | The reported indel position is the alignment column produced by global alignment; it is not left-aligned / parsimony-normalized per Tan et al. (2015) [2]. | In a tandem-repeat / low-complexity region the same indel can be placed at several positions; the reported position may not be the canonical leftmost one [2]. |
+| ASM-02 | A single indel is left-aligned by the aligner traceback [2]; several nearby differences are placed by the alignment score, with no post-hoc renormalization. | With several events close together another equally scoring representation may exist. |
 
 ### 2.4 Properties and Invariants
 
@@ -42,9 +42,9 @@ In VCF the directional length convention is: an insertion has ALT longer than RE
 |----|-----------|---------------|
 | INV-01 | Identical sequences produce no insertions and no deletions. | An indel is a length-changing difference; identical input has none [1]. |
 | INV-02 | Every variant from `FindInsertions` has `Type == Insertion`; every variant from `FindDeletions` has `Type == Deletion`. | The methods filter `CallVariants` by `VariantType` (insertion/deletion are distinct classes [1]). |
-| INV-03 | An insertion column has `ReferenceAllele == "-"` and a one-base non-gap `AlternateAllele` (ALT longer than REF). | Insertion ⇒ ALT longer than REF [1]; minimal-representation directional length [3]. |
-| INV-04 | A deletion column has `AlternateAllele == "-"` and a one-base non-gap `ReferenceAllele` (REF longer than ALT). | Deletion ⇒ REF longer than ALT [1], [3]. |
-| INV-05 | A contiguous block of `k` inserted (resp. deleted) bases in an otherwise unique alignment yields exactly `k` insertion (resp. deletion) columns. | Each extra/absent base is one indel event [1]. |
+| INV-03 | An insertion has `ReferenceAllele == "-"` and the whole inserted block as `AlternateAllele`. | Insertion ⇒ ALT longer than REF [1]. |
+| INV-04 | A deletion has `AlternateAllele == "-"` and the whole deleted block as `ReferenceAllele`. | Deletion ⇒ REF longer than ALT [1], [3]. |
+| INV-05 | A contiguous inserted (deleted) block of `k` bases yields one variant with a `k`-base allele. | VCF: one allele per indel ("a deletion of 2 bases (TC)") [1]; GATK `EventMap` [4]. |
 | INV-06 | Every reported indel `Position` lies in `[0, reference.Length]`. | Reference-coordinate bookkeeping advances `refPos` only on reference-consuming columns. |
 
 ## 3. Contract
@@ -53,7 +53,7 @@ In VCF the directional length convention is: an insertion has ALT longer than RE
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `reference` | `DnaSequence` | required | Reference DNA sequence. | Non-null; A/C/G/T (case-normalized to uppercase by the aligner). |
+| `reference` | `DnaSequence` | required | Reference DNA sequence. | Non-null; A/C/G/T (upper-cased by `DnaSequence`). |
 | `query` | `DnaSequence` | required | Query DNA sequence to compare. | Non-null. |
 
 ### 3.2 Output / Return Value
@@ -61,35 +61,39 @@ In VCF the directional length convention is: an insertion has ALT longer than RE
 | Field | Type | Description |
 |-------|------|-------------|
 | return | `IEnumerable<Variant>` | Insertions only (`FindInsertions`) or deletions only (`FindDeletions`). |
-| `Variant.Position` | `int` | 0-based reference position of the event (ASM-02; 0-based per the in-memory model). |
-| `Variant.ReferenceAllele` | `string` | Deleted base, or `"-"` for an insertion (ASM-01). |
-| `Variant.AlternateAllele` | `string` | Inserted base, or `"-"` for a deletion (ASM-01). |
+| `Variant.Position` | `int` | 0-based reference position: first deleted base, or the base before which the block is inserted. |
+| `Variant.ReferenceAllele` | `string` | Deleted bases, or `"-"` for an insertion (ASM-01). |
+| `Variant.AlternateAllele` | `string` | Inserted bases, or `"-"` for a deletion (ASM-01). |
 | `Variant.Type` | `VariantType` | `Insertion` or `Deletion`. |
 | `Variant.QueryPosition` | `int` | 0-based query position of the event. |
 
 ### 3.3 Preconditions and Validation
 
-A null `reference` or `query` throws `ArgumentNullException` (propagated from `CallVariants`). Empty sequences yield no variants. Bases are case-normalized to uppercase by `SequenceAligner.GlobalAlign`. Positions are 0-based (ASM-02); 1-based VCF POS is produced only by `ToVcfLines`.
+A null `reference` or `query` throws `ArgumentNullException`. Two empty sequences yield no variants. Positions are 0-based; 1-based VCF POS is produced by `ToVcfLines`.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. Globally align `reference` and `query` (Needleman–Wunsch) to obtain two equal-length gapped strings.
-2. Walk the aligned columns, maintaining `refPos` (reference coordinate) and `queryPos` (query coordinate).
-3. For a reference-gap column emit an `Insertion` (`ReferenceAllele = "-"`, `AlternateAllele = query base`) at `refPos`; advance `queryPos`.
-4. For a query-gap column emit a `Deletion` (`ReferenceAllele = ref base`, `AlternateAllele = "-"`) at `refPos`; advance `refPos`.
-5. `FindInsertions` keeps `Type == Insertion`; `FindDeletions` keeps `Type == Deletion` [1].
+1. Globally align `reference` and `query` with `SequenceAligner.GlobalAlignAffine` (Gotoh 1982).
+2. Walk the aligned columns, maintaining `refPos` and `queryPos`.
+3. Collect each maximal run of reference-gap columns into one `Insertion` (`ReferenceAllele = "-"`, `Position` = `refPos` at the run start).
+4. Collect each maximal run of query-gap columns into one `Deletion` (`AlternateAllele = "-"`).
+5. `FindInsertions` / `FindDeletions` / `FindIndels` filter by type.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-Global alignment uses the `SimpleDna` scoring matrix (match +1, mismatch −1, linear gap −1). On inputs without internal repeats this yields a unique optimal alignment, so indel positions are deterministic; in repeat regions the placement is not canonical (ASM-02, [2]).
+`VariantCaller.HaplotypeToReferenceScoring` = GATK `NEW_SW_PARAMETERS`, the HaplotypeCaller haplotype-to-reference set: match 200, mismatch −150, gap open −260, extend −11 (gap of length k = −260 − 11(k−1)) [4]. The former linear `SimpleDna` scoring (gap = mismatch) scattered multi-base deletions: in 652 of 1000 random 3–6 bp deletions from 30-mers the gap was split into several runs.
+
+`PredictEffect` classifies an indel by net length: not a multiple of 3 → `Frameshift`, otherwise `InframeInsertion` / `InframeDeletion` (Sequence Ontology SO:0001589, SO:0001821, SO:0001822).
+
+`ToVcfLines(variants, reference)` pads an indel with the base before it (after it at position 1) and combines records whose REF spans overlap, as GATK `EventMap.makeCompoundEvents` [4], and trims the combined allele to its parsimonious form [2]. The overload without a reference accepts only variants with non-empty alleles.
 
 ### 4.3 Complexity
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
-| `FindInsertions` / `FindDeletions` | O(n × m) | O(n × m) | Dominated by Needleman–Wunsch DP over reference length `n` and query length `m`; the column walk and filter are O(n + m). |
+| `FindInsertions` / `FindDeletions` | O(n × m) | O(n × m) | Affine-gap DP; the column walk is O(n + m). |
 
 ## 5. Implementation Notes
 
@@ -100,35 +104,30 @@ Global alignment uses the `SimpleDna` scoring matrix (match +1, mismatch −1, l
 - `VariantCaller.FindInsertions(reference, query)`: `CallVariants` filtered to `VariantType.Insertion`.
 - `VariantCaller.FindDeletions(reference, query)`: `CallVariants` filtered to `VariantType.Deletion`.
 - `VariantCaller.FindIndels(reference, query)`: union of insertions and deletions (delegate).
-- `VariantCaller.CallVariantsFromAlignment(...)`: the shared column walk that classifies each gap column (validated under VARIANT-CALL-001).
+- `VariantCaller.CallVariantsFromAlignment(...)`: the shared column walk.
+- `VariantCaller.ToVcfLines(variants, reference, chromosome, sampleName)`: padded VCF output.
 
 ### 5.2 Current Behavior
 
-Detection is alignment-based: `CallVariants` calls `SequenceAligner.GlobalAlign` and then `CallVariantsFromAlignment`. A multi-base indel is reported as several consecutive single-base indel columns, not one merged allele. The absent allele uses the `-` sentinel (ASM-01). Indels are not normalized (ASM-02).
+Detection is alignment-based: `CallVariants` calls `SequenceAligner.GlobalAlignAffine` and then `CallVariantsFromAlignment`. The absent allele uses the `-` sentinel (ASM-01). `CalculateStatistics` therefore counts indel events, as `bcftools stats` counts records.
 
 **Search-reuse decision (suffix tree):** not applicable. Indel detection is scoring-based optimal alignment (dynamic programming with gaps), not exact substring matching; the repository suffix tree (exact-occurrence enumeration) does not fit this problem, so it is not used. The shared `SequenceAligner` is reused instead.
 
 ### 5.3 Conformance to Theory / Spec
 
-**Implemented (verbatim from the cited theory/spec):**
+**Implemented:**
 
-- Insertion vs deletion classification by gap side, with the VCF directional length convention (insertion ⇒ ALT longer than REF; deletion ⇒ REF longer than ALT) [1].
-- Insertion/deletion are distinct variant classes, separated from SNPs [1].
+- Insertion vs deletion by gap side and the VCF length convention [1]; one event per contiguous gap run [1], [4].
+- Left-alignment of single indels [2]; VCF padding [1].
 
-**Intentionally simplified:**
-
-- In-memory allele representation uses the `-` gap sentinel instead of the VCF left-anchored padding base; **consequence:** an in-memory indel `Variant` is not a literal VCF record (the padded, 1-based form is produced by `ToVcfLines`) (ASM-01).
-
-**Not implemented:**
-
-- Left-alignment / parsimony normalization of indels (Tan et al. 2015 Algorithm 1) [2]; **users should rely on:** an external normalizer (e.g. `vt normalize`, `bcftools norm`) when canonical placement in repeat regions is required (ASM-02).
+**Reference cross-check** (bcftools via pysam): 3000 random reference/query pairs (uniform and repeat-rich; 1500 with a single 1-8 bp indel, 1500 with 1-5 mixed events). The 5349 records written by `ToVcfLines(variants, reference)` pass `bcftools norm --check-ref e` with 0 records changed, `bcftools consensus` rebuilds the query in 3000/3000, and each of the 1500 single indels is one left-aligned record.
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | Gap-sentinel in-memory alleles | Assumption | In-memory `Variant` ≠ literal VCF record | accepted | ASM-01; VCF padding produced by `ToVcfLines` |
-| 2 | Indels not normalized | Assumption | Non-canonical position in repeats | accepted | ASM-02; cite Tan et al. 2015 [2] |
+| 2 | No post-hoc normalization | Assumption | only relevant for nearby multiple events | accepted | ASM-02; [2] |
 
 ## 6. Edge Cases and Limitations
 
@@ -139,11 +138,11 @@ Detection is alignment-based: `CallVariants` calls `SequenceAligner.GlobalAlign`
 | Identical sequences | No insertions, no deletions | No length-changing difference [1] (INV-01). |
 | Null reference / null query | `ArgumentNullException` | Input validation propagated from `CallVariants`. |
 | Substitution-only input (equal length) | No insertions / deletions | A substitution is length-preserving, not an indel [1]. |
-| Multi-base indel | One indel column per base, consecutive | Each extra/absent base is one event [1] (INV-05). |
+| Multi-base indel | One variant with the whole block as allele | One allele per indel [1] (INV-05). |
 
 ### 6.2 Limitations
 
-Indel positions are not normalized (left-aligned / parsimonious); in tandem-repeat or low-complexity regions the reported position is one of several valid placements [2]. Detection depends on the global-alignment placement, which is deterministic but unique only when no internal repeat permits an equal-score left shift.
+Global (end-to-end) alignment: unaligned flanks are reported as terminal indels. O(n × m) memory bounds sequence length.
 
 ## 7. Examples and Related Material
 
@@ -163,6 +162,7 @@ var insertions = VariantCaller.FindInsertions(reference, query).ToList();
 
 - Tests: [VariantCaller_FindIndels_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/VariantCaller_FindIndels_Tests.cs) — covers INV-01..INV-06
 - Evidence: [VARIANT-INDEL-001-Evidence.md](../../../docs/Evidence/VARIANT-INDEL-001-Evidence.md)
+- GATK parameters and event model: see reference 4.
 - Related algorithms: [Variant_Detection](../Variants/Variant_Detection.md), [SNP_Detection](../Variants/SNP_Detection.md)
 
 ### 7.4 Change History
@@ -170,9 +170,11 @@ var insertions = VariantCaller.FindInsertions(reference, query).ToList();
 | Date | Version | Changes |
 |------|---------|---------|
 | 2026-06-13 | 1.0 | Initial documentation (VARIANT-INDEL-001). |
+| 2026-12-22 | 2.0 | B21 review: affine alignment, one event per indel, in-frame effects, padded VCF. |
 
 ## 8. References
 
 1. The SAM/BCF/VCF working group. 2024. The Variant Call Format Specification VCFv4.3. samtools/hts-specs. https://raw.githubusercontent.com/samtools/hts-specs/master/VCFv4.3.tex
 2. Tan A, Abecasis GR, Kang HM. 2015. Unified representation of genetic variants. *Bioinformatics* 31(13):2202–2204. https://doi.org/10.1093/bioinformatics/btv112
 3. Minikel E. minimal_representation: find the minimal representation of a variant (implements Tan et al. 2015 normalization). https://raw.githubusercontent.com/ericminikel/minimal_representation/master/normalize.py
+4. GATK, broadinstitute/gatk master: `SmithWatermanAlignmentConstants.java`, `utils/haplotype/EventMap.java`. https://github.com/broadinstitute/gatk (accessed 2026-12-22)

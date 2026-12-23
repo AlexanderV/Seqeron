@@ -20,7 +20,7 @@ block with its strand (`+`/`-`) and gene count.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L1348](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1348)
+- Source: [ChromosomeAnalyzer.cs#L1603](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1603)
 
 ## Input Schema
 
@@ -49,5 +49,5 @@ Five same-order `chr1`↔`chrA` orthologs → one forward block with `geneCount 
 
 ## References
 
-- [ChromosomeAnalyzer.FindSyntenyBlocks](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1348)
+- [ChromosomeAnalyzer.FindSyntenyBlocks](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1603)
 - [detect_rearrangements](detect_rearrangements.md)

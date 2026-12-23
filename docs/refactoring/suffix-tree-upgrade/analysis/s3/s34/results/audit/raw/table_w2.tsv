@@ -1,0 +1,48 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+E02	inside an edge at the node depth (<= for <): a child lookup is replaced by an edge read	MsEngine.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+15)	116
+E06	the match grows by two	MsEngine.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+21)	114
+E09	a start is never left undecided: it is decided at the border (the match could still grow)	MsEngine.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Convention08_TheQueryOffsetOfAStream_IsAddedToEveryQueryStart;AStartWhoseMatchReachesTheEndOfTheChunk_IsDecidedByTheNextCall (+3)	107
+E12	the query start of an empty match drops the offset of the stream	MsEngine.cs	killed	1	yes	Convention08_TheQueryOffsetOfAStream_IsAddedToEveryQueryStart	104
+E15	the length of the match is handed over one short	MsEngine.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+11)	109
+E19	the threshold of the link is l (the match before the shortening), not l - 1	MsEngine.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+12)	88
+E23	the next start is skipped (s += 2)	MsEngine.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+15)	109
+E26	the locus is not kept in the state	MsEngine.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Convention08_TheQueryOffsetOfAStream_IsAddedToEveryQueryStart;AStartWhoseMatchReachesTheEndOfTheChunk_IsDecidedByTheNextCall (+3)	106
+E29	the start is read from 0 in every call	MsEngine.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Convention08_TheQueryOffsetOfAStream_IsAddedToEveryQueryStart;AStartWhoseMatchReachesTheEndOfTheChunk_IsDecidedByTheNextCall (+4)	69
+E33	the outer loop runs one start too far (<= for <)	MsEngine.cs	killed	1	yes	Convention01_TheEmptyText_GivesZeroLengthEvents;Convention02_NAndIupacLettersAreOrdinaryLetters;Convention03_NothingIsCaseFolded (+12)	97
+V10	narrow TextAt: the position n is a symbol (<= for <)	MsNavigators.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+12)	91
+V13	narrow TryChild: the child depth is its parent depth	MsNavigators.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+15)	78
+V17	narrow TryChild: the node is handed to the navigator one symbol too deep	MsNavigators.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+15)	86
+V23	narrow Link: the verification of PSI compares with the position, not the position plus one	MsNavigators.cs	SURVIVED	2	-		190
+V27	narrow Link: the pyramid is asked for the threshold minus one	MsNavigators.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+24)	143
+V31	narrow Link: the last-child flag is the other way	MsNavigators.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+19)	96
+V36	narrow Link: the first l-index is read with the other last-child flag	MsNavigators.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+9)	83
+V43	narrow Link: the check of the PSI values against the text length is dropped	MsNavigators.cs	BUILD-FAIL	-	-	IDE0055	40
+W12	long TryChild: the child interval is read with its bounds swapped	MsNavigators.cs	killed	1	yes	Convention02_NAndIupacLettersAreOrdinaryLetters;Convention14_ContainersAndMemory_GiveTheSameEvents;ZeroLength_MapsToCountZero (+4)	70
+W22	long Link: the verification of PSI compares with the position, not the position plus one	MsNavigators.cs	SURVIVED	2	-		189
+W28	long Link: the last rank of the interval is the right border	MsNavigators.cs	killed	1	yes	Convention02_NAndIupacLettersAreOrdinaryLetters;Convention14_ContainersAndMemory_GiveTheSameEvents;EmptyQuery_QueryLongerThanText (+5)	92
+W36	long navigator of an index: PSI is not verified	MsNavigators.cs	SURVIVED	2	-		138
+N03	narrowing: the offset of the stream	MsEngine.cs	killed	1	yes	Convention08_TheQueryOffsetOfAStream_IsAddedToEveryQueryStart	100
+N06	narrowing: the interval handed to the sink (first rank)	MsEngine.cs	SURVIVED	3	-		125
+N10	narrowing: the length of the link	MsEngine.cs	killed	3	no	TheDeepStream_ChainOfA_At2e31Plus10	92
+N15	narrowing: the locus after a child step (the depth)	MsEngine.cs	SURVIVED	3	-		209
+N25	narrowing: the depth of a leaf (long navigator)	MsNavigators.cs	SURVIVED	3	-		270
+N46	narrowing: the first position of a Locate page	MatchingStatistics.cs	SURVIVED	3	-		129
+S03	Stream with strands: the reverse events are walked over the query as it is	MatchingStatistics.cs	killed	1	yes	Convention11_TheReverseCoordinate_IsTheForwardCoordinateOfTheMatch;TheStrandModes_EqualTheOracle_OnBothAlphabets(False);TheStrandModes_EqualTheOracle_OnBothAlphabets(True) (+1)	101
+S09	the adapter maps the reverse start to L - start (the length of the match dropped)	MatchingStatistics.cs	killed	1	yes	Convention11_TheReverseCoordinate_IsTheForwardCoordinateOfTheMatch;TheStrandModes_EqualTheOracle_OnBothAlphabets(False);TheStrandModes_EqualTheOracle_OnBothAlphabets(True)	103
+S14	Fill: a span that is exactly as long as the query is refused (<= for <)	MatchingStatistics.cs	killed	1	yes	Convention05_FillIntoASpanThatIsTooShort_IsRefusedByName_BeforeAnyMatching;Convention07_ADisposedTree_IsRefused;EmptyQuery_QueryLongerThanText (+3)	94
+S18	Fill with counts: the counts are written into the lengths	MatchingStatistics.cs	BUILD-FAIL	-	-	S4487	70
+S24	Fill with strand: the reverse strand is walked over the query as it is	MatchingStatistics.cs	BUILD-FAIL	-	-	S3923	45
+S31	Locate: one position too many is written	MatchingStatistics.cs	SURVIVED	2	-		146
+S39	the anchors: a minimum of 0 is walked (< 0 for <= 0)	MatchingStatistics.cs	SURVIVED	2	-		181
+S46	the walk: the limits are not checked	MatchingStatistics.cs	killed	3	no	AboveTheStatedN_IsUnsupportedByName_OverASparseContainer	137
+A03	a start that does not advance the right end is a new segment (< for <=)	MatchingStatisticsAnchorSink.cs	SURVIVED	2	-		234
+A07	a run is closed by every segment	MatchingStatisticsAnchorSink.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True)	132
+A11	a new run keeps the peak of the old one	MatchingStatisticsAnchorSink.cs	SURVIVED	2	-		183
+A20	the text position is the last rank of the peak interval, not the first (the first is what the production code reports)	MatchingStatisticsAnchorSink.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+1)	106
+T03	Create: the alphabet of the reverse strand is not required	MatchingStatisticsStream.cs	killed	1	yes	Convention12_ANullTreeOrAlphabet_IsRefused	95
+T09	Finish: the stream is not marked finished	MatchingStatisticsStream.cs	BUILD-FAIL	-	-	CS0649	69
+T17	the core: a chunk is fed as a final call	MatchingStatisticsStream.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Convention08_TheQueryOffsetOfAStream_IsAddedToEveryQueryStart;AStartWhoseMatchReachesTheEndOfTheChunk_IsDecidedByTheNextCall (+3)	126
+T21	the core: the final call starts at 0	MatchingStatisticsStream.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Convention08_TheQueryOffsetOfAStream_IsAddedToEveryQueryStart;ChunkedStream_EqualsOneCall_ForChunkSizes1To17 (+2)	105
+L03	the container without PSI is not refused	MsLimits.cs	BUILD-FAIL	-	-	S1125	69
+L07	the limit of the wide form is the limit of the 32-bit form	MsLimits.cs	killed	1	no	TheWideForm_HasItsOwnStatedN_BelowTheNarrowOne	86
+L16	the message does not name the remedy	MsLimits.cs	killed	1	no	AboveTheStatedN_IsUnsupportedByName	96
