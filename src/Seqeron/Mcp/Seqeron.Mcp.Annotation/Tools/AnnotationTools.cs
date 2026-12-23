@@ -2609,19 +2609,21 @@ public partial class AnnotationTools
 
     /// <summary>Identify discordant read pairs (interchromosomal, abnormal insert, abnormal orientation).</summary>
     [McpServerTool(Name = "find_discordant_pairs", Title = "SV — Find Discordant Pairs", ReadOnly = true)]
-    [Description("Identify discordant read pairs (interchromosomal, abnormal insert size, or abnormal orientation).")]
+    [Description("Identify discordant read pairs (interchromosomal, abnormal insert size, or abnormal orientation; BreakDancer classes). Mates may be given in either order.")]
     public static FindDiscordantPairsResult FindDiscordantPairs(
         [Description("Read pairs to evaluate")] IReadOnlyList<ReadPairInputDto> readPairs,
         [Description("Expected insert size (nt) for the library")] int expectedInsertSize = 400,
         [Description("Insert-size standard deviation (nt)")] int insertSizeStdDev = 50,
-        [Description("Hard maximum insert size (nt) above which the pair is always discordant")] int maxInsertSize = 10000)
+        [Description("Hard maximum insert size (nt) above which the pair is always discordant")] int maxInsertSize = 10000,
+        [Description("Insert-size cutoff in standard deviations")] double cutoffSd = 3.0,
+        [Description("True for an outward-facing (mate-pair) library")] bool matePairLibrary = false)
     {
         ArgumentNullException.ThrowIfNull(readPairs);
 
         var input = readPairs.Select(p =>
             (p.ReadId, p.Chr1, p.Pos1, p.Strand1, p.Chr2, p.Pos2, p.Strand2, p.InsertSize));
         var pairs = StructuralVariantAnalyzer
-            .FindDiscordantPairs(input, expectedInsertSize, insertSizeStdDev, maxInsertSize: maxInsertSize)
+            .FindDiscordantPairs(input, expectedInsertSize, insertSizeStdDev, cutoffSd, maxInsertSize, matePairLibrary)
             .Select(ToDto)
             .ToList();
         return new FindDiscordantPairsResult(pairs);
@@ -2629,16 +2631,25 @@ public partial class AnnotationTools
 
     /// <summary>Cluster discordant read pairs into structural-variant candidates.</summary>
     [McpServerTool(Name = "cluster_discordant_pairs", Title = "SV — Cluster Discordant Pairs", ReadOnly = true)]
-    [Description("Cluster discordant read pairs into structural-variant (SV) candidates.")]
+    [Description("Cluster discordant read pairs into structural-variant (SV) candidates with the BreakDancerMax region-linking algorithm (quality = BreakDancer score).")]
     public static ClusterDiscordantPairsResult ClusterDiscordantPairs(
         [Description("Discordant read pairs to cluster")] IReadOnlyList<ReadPairSignatureDto> discordantPairs,
         [Description("Maximum distance (nt) between pair anchors in a cluster")] int clusterDistance = 500,
-        [Description("Minimum supporting pairs per cluster")] int minSupport = 3)
+        [Description("Minimum supporting pairs per cluster")] int minSupport = 3,
+        [Description("Mean library insert size (nt)")] int expectedInsertSize = 400,
+        [Description("Insert-size standard deviation (nt)")] int insertSizeStdDev = 50,
+        [Description("Insert-size cutoff in standard deviations")] double cutoffSd = 3.0,
+        [Description("Report only calls with a score above this; negative keeps all")] int minScore = -1,
+        [Description("Read length (nt), 0 if unknown")] int readLength = 0,
+        [Description("Reference length covered by the library (score background); derived from the pairs when omitted")] long? coveredReferenceLength = null,
+        [Description("True for an outward-facing (mate-pair) library")] bool matePairLibrary = false)
     {
         ArgumentNullException.ThrowIfNull(discordantPairs);
 
         var variants = StructuralVariantAnalyzer
-            .ClusterDiscordantPairs(discordantPairs.Select(FromDto), clusterDistance, minSupport)
+            .ClusterDiscordantPairs(discordantPairs.Select(FromDto), clusterDistance, minSupport,
+                expectedInsertSize, insertSizeStdDev, cutoffSd, minScore, readLength, coveredReferenceLength,
+                matePairLibrary: matePairLibrary)
             .Select(ToDto)
             .ToList();
         return new ClusterDiscordantPairsResult(variants);
@@ -2715,15 +2726,16 @@ public partial class AnnotationTools
 
     /// <summary>Merge structural variants whose reciprocal overlap exceeds a threshold.</summary>
     [McpServerTool(Name = "merge_overlapping_svs", Title = "SV — Merge Overlapping SVs", ReadOnly = true)]
-    [Description("Merge structural variants of the same type whose reciprocal overlap fraction exceeds a threshold.")]
+    [Description("Merge structural variants of the same type and chromosome(s) with a reciprocal overlap of at least overlapFraction; translocations merge when both breakends are within maxBreakendDistance.")]
     public static MergeOverlappingSvsResult MergeOverlappingSvs(
         [Description("Structural variants to merge")] IReadOnlyList<StructuralVariantDto> variants,
-        [Description("Minimum overlap fraction (0..1) to merge two SVs")] double overlapFraction = 0.5)
+        [Description("Minimum reciprocal overlap fraction (0..1) to merge two SVs")] double overlapFraction = 0.5,
+        [Description("Maximum breakend distance (nt) to merge two translocations")] int maxBreakendDistance = 1000)
     {
         ArgumentNullException.ThrowIfNull(variants);
 
         var merged = StructuralVariantAnalyzer
-            .MergeOverlappingSVs(variants.Select(FromDto), overlapFraction)
+            .MergeOverlappingSVs(variants.Select(FromDto), overlapFraction, maxBreakendDistance)
             .Select(ToDto)
             .ToList();
         return new MergeOverlappingSvsResult(merged);
@@ -2731,7 +2743,7 @@ public partial class AnnotationTools
 
     /// <summary>Filter SVs by quality, support, and length bounds.</summary>
     [McpServerTool(Name = "filter_svs", Title = "SV — Filter SVs", ReadOnly = true)]
-    [Description("Filter structural variants by quality, supporting-read count, and length bounds.")]
+    [Description("Filter structural variants by quality, supporting-read count, and length bounds (length bounds do not apply to translocations).")]
     public static FilterSvsResult FilterSvs(
         [Description("Structural variants to filter")] IReadOnlyList<StructuralVariantDto> variants,
         [Description("Minimum quality score")] double minQuality = 20,
@@ -2750,7 +2762,7 @@ public partial class AnnotationTools
 
     /// <summary>Annotate SVs with overlapping genes and exons and a coarse impact level.</summary>
     [McpServerTool(Name = "annotate_svs", Title = "SV — Annotate SVs", ReadOnly = true)]
-    [Description("Annotate structural variants with overlapping genes and exons and a coarse functional impact (HIGH / MODERATE / MODIFIER / LOW).")]
+    [Description("Annotate structural variants with overlapping genes and exons, Ensembl VEP consequence terms and IMPACT (HIGH / MODIFIER). Pathogenicity is not assessed (isPathogenic is always false).")]
     public static AnnotateSvsResult AnnotateSvs(
         [Description("Structural variants to annotate")] IReadOnlyList<StructuralVariantDto> variants,
         [Description("Gene models with exon intervals")] IReadOnlyList<SvGeneInputDto> genes)
@@ -2772,7 +2784,7 @@ public partial class AnnotationTools
 
     /// <summary>Genotype an SV from reference / alternate read counts.</summary>
     [McpServerTool(Name = "genotype_sv", Title = "SV — Genotype SV", ReadOnly = true)]
-    [Description("Genotype a structural variant (0/0, 0/1, 1/1, ./.) from reference and alternate supporting-read counts.")]
+    [Description("Genotype a structural variant (0/0, 0/1, 1/1, ./.) from reference and alternate supporting-read counts with the SVTyper Bayesian model; quality is GQ (max 200).")]
     public static GenotypeSvResult GenotypeSv(
         [Description("Structural variant to genotype")] StructuralVariantDto sv,
         [Description("Reference-supporting reads")] int refReads,
@@ -2824,7 +2836,11 @@ public partial class AnnotationTools
 
     private static StructuralVariantDto ToDto(StructuralVariantAnalyzer.StructuralVariant v) =>
         new(v.Id, v.Chromosome, v.Start, v.End, v.Type.ToString(),
-            v.Length, v.Quality, v.SupportingReads, v.InsertedSequence);
+            v.Length, v.Quality, v.SupportingReads, v.InsertedSequence)
+        {
+            Chromosome2 = v.Chromosome2,
+            SizeEstimate = v.SizeEstimate
+        };
 
     private static StructuralVariantAnalyzer.StructuralVariant FromDto(StructuralVariantDto v)
     {
@@ -2834,7 +2850,11 @@ public partial class AnnotationTools
                 nameof(v));
         return new StructuralVariantAnalyzer.StructuralVariant(
             v.Id, v.Chromosome, v.Start, v.End, type,
-            v.Length, v.Quality, v.SupportingReads, v.InsertedSequence);
+            v.Length, v.Quality, v.SupportingReads, v.InsertedSequence)
+        {
+            Chromosome2 = v.Chromosome2,
+            SizeEstimate = v.SizeEstimate
+        };
     }
 
     private static ReadPairSignatureDto ToDto(StructuralVariantAnalyzer.ReadPairSignature p) =>
@@ -2866,7 +2886,10 @@ public partial class AnnotationTools
             a.AffectedExons.ToList(),
             a.FunctionalImpact,
             a.PopulationFrequency,
-            a.IsPathogenic);
+            a.IsPathogenic)
+        {
+            Consequences = a.Consequences.Select(c => c.ToString()).ToList()
+        };
 
     #endregion
 

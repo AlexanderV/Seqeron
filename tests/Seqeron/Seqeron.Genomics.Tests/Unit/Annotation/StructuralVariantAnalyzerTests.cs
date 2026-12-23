@@ -416,7 +416,7 @@ public class StructuralVariantAnalyzerTests
         var annotations = StructuralVariantAnalyzer.AnnotateSVs(svs, genes).ToList();
 
         Assert.That(annotations[0].AffectedGenes, Is.Empty);
-        Assert.That(annotations[0].FunctionalImpact, Is.EqualTo("LOW"));
+        Assert.That(annotations[0].FunctionalImpact, Is.EqualTo("MODIFIER")); // VEP intergenic_variant
     }
 
     [Test]
