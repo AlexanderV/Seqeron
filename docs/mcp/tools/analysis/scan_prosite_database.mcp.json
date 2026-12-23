@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "toolName": "scan_prosite_database",
   "serverName": "Analysis",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.FindPrositeEntryMatches",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeDatabase.cs#L178",
-  "description": "Scan a protein sequence against the patterns and generalized profiles of a prosite.dat file on the server's disk, as ps_scan.pl -d does. The file is not bundled (PROSITE is CC BY-NC-ND 4.0). skipFrequent=true leaves out motifs that match almost any protein. Pattern hits are in hits, profile (domain) hits with raw and normalized score, level and alignment in profileHits. Positions are 0-based inclusive.",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeDatabase.cs#L276",
+  "description": "Scan a protein sequence against the patterns and generalized profiles of a prosite.dat file on the server's disk, as ps_scan.pl -d does. The file is not bundled (PROSITE is CC BY-NC-ND 4.0). skipFrequent=true leaves out motifs that match almost any protein. Pattern hits are in hits, profile (domain) hits with raw and normalized score, level and alignment in profileHits. Set evaluatorPath to rate pattern hits with the mini-profiles of evaluator.dat (ps_scan -b). Positions are 0-based inclusive.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -65,6 +65,22 @@
         "type": "boolean",
         "description": "Adjust the levels of profile hits by the repeat and competition rules of PROSITE (default true; false = ps_scan --nopp).",
         "default": true
+      },
+      "evaluatorPath": {
+        "type": "string",
+        "description": "ps_scan -b: path of the PROSITE file evaluator.dat; pattern hits that have a mini-profile get levelTag (0) or (-1). Default: hits are not evaluated."
+      },
+      "postProcessingAccessions": {
+        "type": "array",
+        "description": "ps_scan -f: scan these accessions together with every entry that PP lines link to them, and report only these (and accessions).",
+        "items": {
+          "type": "string"
+        }
+      },
+      "repeatRulesForAllProfiles": {
+        "type": "boolean",
+        "description": "ps_scan -a: apply the repeat rules also to profiles with cut-off text '!' (default false).",
+        "default": false
       }
     },
     "required": [
@@ -125,6 +141,13 @@
             },
             "eValue": {
               "type": "number"
+            },
+            "levelTag": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "(0) or (-1) from the mini-profile (ps_scan -b); null without evaluation"
             }
           },
           "required": [
@@ -253,6 +276,10 @@
     {
       "code": 1006,
       "message": "Malformed entry, truncated file, or invalid pattern or profile syntax"
+    },
+    {
+      "code": 1007,
+      "message": "PROSITE evaluator file not found, or without mini-profiles"
     }
   ],
   "examples": [

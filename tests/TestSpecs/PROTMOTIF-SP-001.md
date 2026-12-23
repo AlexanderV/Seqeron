@@ -95,6 +95,8 @@
 | M16 | Single +2 cells of both matrices | last residue vs `X` | `ln(count/expect)`, including zero → 1 | Source 4 |
 | M17 | Window cut at the N-terminus | `AQPDEKR…`, `LLLAADEKR…` | no accepted site; `CleavagePosition ≥ 14` | Source 3 (column definition) |
 | M18 | Search range limits | 13, 14, 41, 42, 0, null | null / 14 / 39 / 42 / throws / throws | API contract |
+| M19 | `TruncatedWindows` = complete `sigcleave` report | 990 reports of the binary for sequences of 1–45 residues, both matrices | same sites, best site, scores | Source 6 |
+| M20 | `TruncatedWindows` list rules | best site truncated / complete / residue 1; off by default | 4, 5, 6 / 15 only / 1, 2; empty | Source 3, 6 |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -139,7 +141,7 @@
 
 | File | Role | Test Count |
 |------|------|------------|
-| `ProteinMotifFinder_PredictSignalPeptide_Tests.cs` | Canonical SP-001 | 27 |
+| `ProteinMotifFinder_PredictSignalPeptide_Tests.cs` | Canonical SP-001 | 29 |
 | `ProteinMotifFinder_DomainPrediction_Tests.cs` | DOMAIN-001 (domains only) | unchanged domain tests |
 | `ProteinMotifSnapshotTests.cs` | Snapshot (updated fields) | 1 (signal-peptide snapshot) |
 
@@ -185,9 +187,9 @@
 | S3 | ✅ | Prokaryotic distinct |
 | C1 | ✅ | No-throw, X contributes 0 |
 
-| M11–M18 | ✅ | Added 2026-12-23, values from the `sigcleave` binary and the oracle script |
+| M11–M20 | ✅ | Added 2026-12-23, values from the `sigcleave` binary and the oracle script |
 
-Total in-scope cases: 22. ✅ count: 22.
+Total in-scope cases: 24. ✅ count: 24.
 
 ---
 
@@ -205,5 +207,5 @@ Total in-scope cases: 22. ✅ count: 22.
 
 1. **Decision:** The record was redesigned to the honest weight-matrix model (`CleavagePosition`, `Score`, `SignalSequence`, `WindowSequence`, `IsLikelySignalPeptide`), replacing the prior fabricated n/h/c tripartite fields. The MCP `SignalPeptideResult` and tool signature were updated accordingly (in-scope conformance correction).
 2. **Decision:** Prior block resolved — the von Heijne (1986) matrix and the deterministic argmax selection model were retrieved in text from the EMBOSS reference implementation (data files + source) and the worked example reproduced exactly (13.739).
-3. **Decision (2026-12-23):** sites with fewer than 13 upstream residues are not scored. Previously their truncated windows skipped the −3/−1 penalties, so e.g. `AQPDEKR…` was accepted as a one-residue signal peptide. `sigcleave` shifts such windows to column −13 instead, which does not measure a cleavage site either.
+3. **Decision (2026-12-23):** sites with fewer than 13 upstream residues are not scored. Previously their truncated windows skipped the −3/−1 penalties, so e.g. `AQPDEKR…` was accepted as a one-residue signal peptide. `sigcleave` shifts such windows to column −13 instead, which does not measure a cleavage site either. `SignalPeptideScanOptions.TruncatedWindows` (off by default) scores them as `sigcleave` does.
 4. **Decision (2026-12-23):** the default stays the whole-chain scan of the reference program; the original first-40 procedure is `SignalPeptideScanOptions.VonHeijne1986`.

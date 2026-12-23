@@ -22,6 +22,13 @@
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Profile\plan7_bundled_hmmsearch_oracle.jsonl.gz" Link="TestData\Profile\plan7_bundled_hmmsearch_oracle.jsonl.gz" />
     <EmbeddedResource Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Analysis\Resources\*.hmm" LinkBase="TestData\Profile" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Prosite\prosite_excerpt.dat" Link="TestData\Prosite\prosite_excerpt.dat" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Prosite\prosite_profile_synthetic.dat" Link="TestData\Prosite\prosite_profile_synthetic.dat" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Prosite\prosite_profile_sequences.fa" Link="TestData\Prosite\prosite_profile_sequences.fa" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Prosite\prosite_profile_synthetic_ps_scan_oracle.tsv" Link="TestData\Prosite\prosite_profile_synthetic_ps_scan_oracle.tsv" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Prosite\prosite_options_synthetic.dat" Link="TestData\Prosite\prosite_options_synthetic.dat" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Prosite\prosite_options_evaluator.dat" Link="TestData\Prosite\prosite_options_evaluator.dat" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Prosite\prosite_options_sequences.fa" Link="TestData\Prosite\prosite_options_sequences.fa" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Prosite\prosite_options_ps_scan_oracle.tsv" Link="TestData\Prosite\prosite_options_ps_scan_oracle.tsv" />
   </ItemGroup>
 
   <ItemGroup>

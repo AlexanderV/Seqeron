@@ -21,7 +21,7 @@
    STATS line, a LENG that differs from the number of nodes, a missing NAME and an unknown revision.
 2. `modelconfig.c`, `generic_viterbi.c`, `generic_fwdback.c`: match emissions are scored against the background `bg->f`. BEGIN is
    entered once in the uniglocal profile.
-3. `p7_hmm.c` (`p7_hmm_SetComposition`): the composition of a file without a COMPO line.
+3. `p7_hmm.c` (`p7_hmm_SetComposition`): the composition used here for a file without a COMPO line (`hmmsearch` 3.4 does not call it on reading: algorithm document §5.4 #3).
 4. `p7_pipeline.c`: filters, null2, sequence and domain thresholds, E-values.
 
 ### HMMER User's Guide 3.4 (`formats.tex`)
@@ -84,6 +84,14 @@ bytes and sampled traces, and 23,198 envelopes the same scores (as `float` bits)
 **Oracle:** `tools/review/oracles/B14/hmmer_region_trace_oracle.py`; sources: hmmer-3.4 `src/impl_sse/{fwdback,decoding,stotrace,null2,optacc,p7_oprofile}.c`,
 `src/{p7_domaindef,p7_spensemble,p7_pipeline,modelconfig,logsum}.c`, `easel/{esl_sse,esl_vectorops,esl_random,esl_alphabet}.c`.
 **Test:** `Plan7ProfileHmm_SseTraceback_Tests`.
+
+**Filter cascade (B14 R2-6):** the Forward stage and the bias filter were computed in double precision, `hmmsearch` computes them in `float`, so a
+P-value next to a threshold could be decided the other way. Now 537 pairs (300 artificial, 207 bundled profile × protein, 30 with ambiguity codes)
+give the floats of HMMER 3.4. 1,422 checks with `hmmsearch`, `--F1` or `--F3` equal to a P-value, and to the next smaller `double`, confirm the decisions.
+The strict comparison also showed that `p7_SSVFilter`, which runs before `p7_MSVFilter`, counts the empty diagonal: a target of X only gets 1/3 bit
+more than the MSV recurrence alone gives.
+**Oracle:** `tools/review/oracles/B14/hmmer_filter_thresholds_oracle.py`, `hmmer_filter_scores_oracle.c`; frozen output `plan7_filters_sse_oracle.jsonl.gz`.
+**Test:** `Plan7ProfileHmm_FilterSinglePrecision_Tests`.
 
 ---
 
