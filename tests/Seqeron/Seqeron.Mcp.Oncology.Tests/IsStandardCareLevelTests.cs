@@ -26,8 +26,15 @@ public sealed class IsStandardCareLevelTests
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.IsStandardCareLevel(null!));
             Assert.Throws<ArgumentException>(() => OncologyTools.IsStandardCareLevel("Level9"));
-            Assert.Throws<ArgumentException>(() => OncologyTools.IsStandardCareLevel("level1"),
-                "the enum names are matched exactly (INV-6)");
+
+            // U5 correction (B34): the level name is matched CASE-INSENSITIVELY, like every other
+            // enumeration name of this server - Evidence D-3 ("enums are case-insensitive strings"),
+            // TestSpec INV-8 and TestSpec S-4; the schema comment of every neighbouring actionability
+            // fixture says "case-insensitive enum name" too. The replaced assertion demanded an exact-case
+            // match and cited INV-6, which is the determinism invariant, not a naming rule.
+            Assert.That(OncologyTools.IsStandardCareLevel("level1").IsStandardCare,
+                Is.EqualTo(OncologyTools.IsStandardCareLevel("Level1").IsStandardCare),
+                "Evidence D-3 / TestSpec INV-8: an enumeration name is matched case-insensitively");
         });
     }
 

@@ -43,20 +43,38 @@ public sealed class LimitationErrorTests
         "deconvolute_immune_cells_nusvr",
     };
 
-    // A two-position caller matrix for the SMM / BIMAS tools (TestSpec M11 "a two-position caller matrix");
-    // the matrix is an inline TSV, the guard fires before any number is computed.
-    private static readonly string[] TwoPositionMatrixLines =
+    // A two-position caller matrix for the BIMAS tool (TestSpec M11 "a two-position caller matrix"), in the
+    // documented generic matrix format: one line per peptide position, RESIDUE=VALUE tokens, optional
+    // CONST=VALUE (OncologyAnalyzer.LoadScoringMatrix, src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/
+    // OncologyAnalyzer.Neoantigen.cs; BIMAS HLA peptide motif search documentation).
+    // U5 correction (B34): the previous value - a three-line TSV "Pos<TAB>A<TAB>C" / "1<TAB>0.0<TAB>0.0" /
+    // "2<TAB>0.0<TAB>0.0" - is accepted by NEITHER documented loader (the generic loader needs RESIDUE=VALUE
+    // tokens and rejects the token 'Pos'; the IEDB loader needs a 'NumCols: k' header plus 20 residue rows
+    // and an intercept), so the call failed with a FormatException from the matrix parse and never reached
+    // the ONCO-MHC-001 guard this fixture is about. The replacement is still a two-position matrix and the
+    // assertions are unchanged.
+    private static readonly string[] BimasTwoPositionMatrixLines =
     {
-        "Pos\tA\tC",
-        "1\t0.0\t0.0",
-        "2\t0.0\t0.0",
+        "CONST=1.0",
+        "A=1.0",
+        "A=1.0",
     };
+
+    // The same two positions in the IEDB mhc_i SMM format the SMM tools read (OncologyAnalyzer
+    // .LoadIedbSmmMatrix): the 'NumCols' header, one row of two values per standard amino acid in the
+    // IEDB residue order, and the intercept on the last line (Peters & Sette 2005, BMC Bioinformatics 6:132).
+    private static readonly string[] SmmTwoPositionMatrixLines =
+        [
+            "NumCols: 2",
+            .. "ACDEFGHIKLMNPQRSTVWY".Select(residue => $"{residue} 0.0 0.0"),
+            "0.0",
+        ];
 
     private static object ArgumentsFor(string tool) => tool switch
     {
-        "predict_binding_half_life_bimas" => new { peptide = "AA", matrixLines = TwoPositionMatrixLines },
-        "predict_ic50_smm" => new { peptide = "AA", matrixLines = TwoPositionMatrixLines },
-        "predict_and_classify_smm" => new { peptide = "AA", matrixLines = TwoPositionMatrixLines },
+        "predict_binding_half_life_bimas" => new { peptide = "AA", matrixLines = BimasTwoPositionMatrixLines },
+        "predict_ic50_smm" => new { peptide = "AA", matrixLines = SmmTwoPositionMatrixLines },
+        "predict_and_classify_smm" => new { peptide = "AA", matrixLines = SmmTwoPositionMatrixLines },
         "estimate_tumor_purity_from_estimate_score" => new { estimateScore = 0.5 },
         "deconvolute_immune_cells" => new
         {

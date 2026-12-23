@@ -65,12 +65,24 @@ public sealed class ParseHlaAlleleGroupTests
     [TestCase("HLA-A*01:01:01g", TestName = "ParseHlaAlleleGroup_Binding_Rejects_LowerCaseSuffix")]
     [TestCase("HLA-A*01:01", TestName = "ParseHlaAlleleGroup_Binding_Rejects_PlainAlleleName")]
     [TestCase("HLA-A*01:01N", TestName = "ParseHlaAlleleGroup_Binding_Rejects_ExpressionSuffix")]
-    [TestCase("A*01:01P", TestName = "ParseHlaAlleleGroup_Binding_Rejects_MissingHlaPrefix")]
     public void ParseHlaAlleleGroup_Binding_MalformedNamesAreRejected(string name)
     {
         Assert.Throws<ArgumentException>(() => OncologyTools.ParseHlaAlleleGroup(name),
             $"ONCO-HLA-001 M19: '{name}' is not a valid P or G group name (WHO Nomenclature Committee; " +
             "the library's FormatException is normalized to an argument error at the tool, INV-4)");
+    }
+
+    // U5 correction (B34): "A*01:01P" was listed above as malformed, but the prefix rules of a group code
+    // are those of an allele name, so a group code of a database gene may be written without the HLA-
+    // prefix and denotes the prefixed code - ONCO-HLA-001 TestSpec M19b ("Group codes without prefix:
+    // A*01:01P, DRB1*01:01P, A*01:01:01G, DPB1*01:01:01G -> equals the prefixed code", sourced to
+    // hla_nom_p.txt / hla_nom_g.txt 3.66.0) and the XML contract of OncologyAnalyzer.ParseHlaAlleleGroup.
+    [TestCase("A*01:01P", "HLA-A*01:01P", TestName = "ParseHlaAlleleGroup_Binding_PGroupWithoutPrefix")]
+    [TestCase("A*01:01:01G", "HLA-A*01:01:01G", TestName = "ParseHlaAlleleGroup_Binding_GGroupWithoutPrefix")]
+    public void ParseHlaAlleleGroup_Binding_UnprefixedGroupCodesEqualThePrefixedCode(string name, string expected)
+    {
+        Assert.That(OncologyTools.ParseHlaAlleleGroup(name).Name, Is.EqualTo(expected),
+            $"ONCO-HLA-001 M19b: '{name}' is the group code '{expected}' (hla_nom_p.txt / hla_nom_g.txt 3.66.0)");
     }
 
     #endregion

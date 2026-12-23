@@ -93,7 +93,7 @@ public sealed class FitPurityPloidyFromAspcfTests
     //   total = rho*(nA + nB) + 2*(1 - rho);  D = rho*psi + 2*(1 - rho)
     //   r = log2(total / D);  b = (rho*nB + (1 - rho)) / total
     internal static AspcfSegmentationItem PlantedSegmentation() =>
-        OncologyTools.SegmentAlleleSpecificAspcf(PlantedLoci(), penalty: 70.0);
+        OncologyTools.SegmentAlleleSpecificAspcf(PlantedLoci(), penalty: 70.0, seed: 1);
 
     internal static AlleleSpecificLocusItem[] PlantedLoci()
     {

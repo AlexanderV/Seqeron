@@ -26,6 +26,9 @@ public partial class OncologyTools
     // JSON has no NaN / Infinity: an undefined (NaN) or overflowing statistic is returned as null (INV-7).
     private static double? NullIfNotFinite(double value) => double.IsFinite(value) ? value : null;
 
+    // The same rule for a statistic the library already reports as absent (a null stays a JSON null).
+    private static double? NullIfNotFinite(double? value) => value is { } number ? NullIfNotFinite(number) : null;
+
     /// <summary>
     /// Parses an enumeration name case-insensitively, as every enumeration of this server reaches the model
     /// as a string (Evidence D-3). An unknown name lists the allowed names so that the model can

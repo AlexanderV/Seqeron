@@ -21,6 +21,10 @@ using ModelContextProtocol.Server;
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
 
+// NUnit.Framework also defines a DescriptionAttribute, so the bare name is ambiguous in this file
+// (the same alias the Contracts fixtures use).
+using DescriptionAttribute = System.ComponentModel.DescriptionAttribute;
+
 namespace Seqeron.Mcp.Oncology.Tests;
 
 [TestFixture]
@@ -62,7 +66,12 @@ public sealed class MhcflurryPredictIc50Tests
     [Test]
     public void MhcflurryPredictIc50_Binding_UnknownHandleIsAnArgumentError()
     {
-        Assert.Throws<ArgumentException>(
+        // U5 (B34): Assert.Catch, as in the 216 other argument-contract assertions of this project, because
+        // the workspace layer reports a handle that names no file, or one outside the root, as its own
+        // MCP-WORKSPACE-001 WorkspaceException, which DERIVES from ArgumentException (see
+        // src/Seqeron/Mcp/Seqeron.Mcp.Workspace/WorkspaceException.cs) - so it is an argument error for
+        // INV-4 and for the server's error filter, while Assert.Throws would demand the exact base type.
+        Assert.Catch<ArgumentException>(
             () => OncologyTools.MhcflurryPredictIc50("not-a-handle", Peptide, allele: Allele),
             "MCP-ONCO-001 D-6 / INV-4: an invalid or out-of-root weight-pack handle must be reported as an " +
             "argument error, not answered with a prediction");

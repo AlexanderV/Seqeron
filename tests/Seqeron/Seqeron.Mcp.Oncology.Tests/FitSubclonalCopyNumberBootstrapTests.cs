@@ -40,9 +40,14 @@ public sealed class FitSubclonalCopyNumberBootstrapTests
             Assert.Throws<ArgumentException>(() => OncologyTools.FitSubclonalCopyNumberBootstrap(
                 [Segment(0.222392, 0.672857, S1SnpBafs)], 1.5, 2.5, seed: 7),
                 "ONCO-ASCAT-001: the purity is in (0, 1]");
-            Assert.Throws<ArgumentException>(() => OncologyTools.FitSubclonalCopyNumberBootstrap(
-                [Segment(0.222392, 0.672857, [])], 0.8, 2.5, seed: 7),
-                "ONCO-ASCAT-001 F41: the bootstrap resamples the phased SNP BAFs, so at least one is needed");
+            // U5 correction (B34): an empty BAF list is accepted here too. Battenberg resamples BAFke with
+            // sample(..., replace = TRUE), which yields an empty vector whose mean is NA, so the solution
+            // columns become NA while pval is 0 (ONCO-ASCAT-001 Evidence F39/F41, R/fitcopynumber.R); the
+            // backing unit implements exactly that (n == 0 => NaN) and documents "may be empty". The
+            // replaced assertion demanded an ArgumentException, which no source asks for.
+            Assert.That(OncologyTools.FitSubclonalCopyNumberBootstrap(
+                    [Segment(0.222392, 0.672857, [])], 0.8, 2.5, seed: 7).Single().PValue, Is.Zero,
+                "ONCO-ASCAT-001 F39: no SNP BAF => sd NA => Battenberg pval 0");
         });
     }
 

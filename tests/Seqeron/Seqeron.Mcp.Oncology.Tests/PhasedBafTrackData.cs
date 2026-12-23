@@ -14,6 +14,8 @@
 //
 // Research-grade, alpha, not for clinical or diagnostic use.
 
+using Seqeron.Mcp.Oncology.Tools;
+
 namespace Seqeron.Mcp.Oncology.Tests;
 
 internal static class PhasedBafTrackData

@@ -129,8 +129,16 @@ public sealed class ToolSurfaceContractTests
         });
     }
 
-    // D-6 (Evidence) - a workspace handle is an optional string parameter whose name ends in "Handle"
-    // (MCP-WORKSPACE-001); it is never a file path or a byte payload.
+    // D-6 (Evidence) - a workspace handle is a string parameter whose name ends in "Handle"
+    // (MCP-WORKSPACE-001); it is never a file path or a byte payload. The handle form is additive to an
+    // inline form and therefore optional, with the ONE exception D-6 itself names: "Required handle:
+    // mhcflurry_predict_ic50 takes weightPackHandle (the MHCflurry weight pack is a multi-MB binary;
+    // LoadWeightPack(Stream) is fed from the handle)" - that tool has no inline form at all, so its handle
+    // is required (Evidence D-6 and Evidence line "4 handle-dependent in their file-based variant";
+    // TestSpec section 5.5 row mhcflurry_predict_ic50 "the tool takes a REQUIRED weightPackHandle").
+    private static readonly (string Tool, string Parameter) RequiredHandle =
+        ("mhcflurry_predict_ic50", "weightPackHandle");
+
     [TestCaseSource(nameof(ToolNames))]
     public void Tool_Schema_HandleParametersAreOptionalStrings(string toolName)
     {
@@ -141,8 +149,12 @@ public sealed class ToolSurfaceContractTests
             {
                 Assert.That(parameter.ParameterType, Is.EqualTo(typeof(string)),
                     $"{toolName}.{parameter.Name}: a workspace handle is a string (Evidence D-6)");
-                Assert.That(parameter.IsOptional, Is.True,
-                    $"{toolName}.{parameter.Name}: the handle form is additive to the inline form (Evidence D-6)");
+                bool requiredByEvidence = (toolName, parameter.Name) == RequiredHandle;
+                Assert.That(parameter.IsOptional, Is.EqualTo(!requiredByEvidence),
+                    requiredByEvidence
+                        ? $"{toolName}.{parameter.Name}: Evidence D-6 declares this handle REQUIRED - the "
+                          + "weight pack is a multi-MB binary with no inline form"
+                        : $"{toolName}.{parameter.Name}: the handle form is additive to the inline form (Evidence D-6)");
             }
         });
     }

@@ -24,8 +24,15 @@ public sealed class ParseHlaAlleleTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentException>(() => OncologyTools.ParseHlaAllele(""));
-            Assert.Throws<FormatException>(() => OncologyTools.ParseHlaAllele("A*02:01"),
-                "ONCO-HLA-001 M5: the HLA- prefix is part of the name (Marsh et al. 2010)");
+
+            // U5 correction (B34): the HLA- prefix MAY be left out for the genes of the IPD-IMGT/HLA
+            // database, whose release files write A*02:01, and the parsed name carries it - ONCO-HLA-001
+            // TestSpec M5 ("Prefix left out ... equals the prefixed name; Name has HLA-", sourced to
+            // IPD-IMGT/HLA 3.66.0 Allelelist.txt) and the XML contract of OncologyAnalyzer.ParseHlaAllele
+            // (hla.alleles.org "Naming Alleles"; Marsh et al. 2010, Tissue Antigens 75(4):291-455). The
+            // replaced assertion demanded a FormatException for exactly that documented form.
+            Assert.That(OncologyTools.ParseHlaAllele("A*02:01").Name, Is.EqualTo("HLA-A*02:01"),
+                "ONCO-HLA-001 M5: an unprefixed database-gene name equals the prefixed name (Marsh et al. 2010)");
             Assert.Throws<FormatException>(() => OncologyTools.ParseHlaAllele("HLA-A*02"),
                 "ONCO-HLA-001 M6: an allele name has at least two fields");
         });

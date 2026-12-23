@@ -15,19 +15,23 @@ public sealed class SegmentAlleleSpecificAspcfTests
 {
     #region segment_allele_specific_aspcf
 
-    // S173 - schema: the locus list is required and the penalty must be positive and finite; the seed-free
-    // ASPCF dynamic programme is deterministic by construction.
+    // S173 - schema: the locus list is required, the penalty must be positive and finite, and the seed is
+    // required (TestSpec row S173 "+seed-required", case S-1, Evidence D-5 / line "5 take a required seed"):
+    // with a sex model the male X non-PAR loci are re-genotyped from the R random stream, whose library
+    // default is the wall clock, so the tool never leaves the seed to chance (INV-6).
+    // U5 call-site correction (B34): the five calls below were written against a seed-free signature; only
+    // the call syntax changed, no assertion was weakened.
     [Test]
     public void SegmentAlleleSpecificAspcf_Schema_ValidatesCorrectly()
     {
-        Assert.DoesNotThrow(() => OncologyTools.SegmentAlleleSpecificAspcf(AspcfTrackData.StepTrack(), penalty: 70.0));
+        Assert.DoesNotThrow(() => OncologyTools.SegmentAlleleSpecificAspcf(AspcfTrackData.StepTrack(), penalty: 70.0, seed: 1));
         Assert.Multiple(() =>
         {
-            Assert.Throws<ArgumentNullException>(() => OncologyTools.SegmentAlleleSpecificAspcf(null!, 70.0));
+            Assert.Throws<ArgumentNullException>(() => OncologyTools.SegmentAlleleSpecificAspcf(null!, 70.0, seed: 1));
             Assert.Throws<ArgumentException>(() => OncologyTools.SegmentAlleleSpecificAspcf(
-                AspcfTrackData.StepTrack(), penalty: 0.0), "the ASPCF penalty gamma is positive (Nilsen 2012)");
+                AspcfTrackData.StepTrack(), penalty: 0.0, seed: 1), "the ASPCF penalty gamma is positive (Nilsen 2012)");
             Assert.Throws<ArgumentException>(() => OncologyTools.SegmentAlleleSpecificAspcf(
-                AspcfTrackData.StepTrack(), penalty: double.NaN));
+                AspcfTrackData.StepTrack(), penalty: double.NaN, seed: 1));
         });
     }
 
@@ -37,7 +41,7 @@ public sealed class SegmentAlleleSpecificAspcfTests
     [Test]
     public void SegmentAlleleSpecificAspcf_Binding_InvokesSuccessfully()
     {
-        var segments = OncologyTools.SegmentAlleleSpecificAspcf(AspcfTrackData.StepTrack(), penalty: 70.0).Segments;
+        var segments = OncologyTools.SegmentAlleleSpecificAspcf(AspcfTrackData.StepTrack(), penalty: 70.0, seed: 1).Segments;
 
         Assert.That(segments, Has.Count.EqualTo(2), "ONCO-ASCAT-001 M-ASPCF-1: 2 segments (R run)");
         Assert.Multiple(() =>
@@ -58,7 +62,7 @@ public sealed class SegmentAlleleSpecificAspcfTests
     [Test]
     public void SegmentAlleleSpecificAspcf_Binding_LargePenaltyCollapsesToOneSegment()
     {
-        Assert.That(OncologyTools.SegmentAlleleSpecificAspcf(AspcfTrackData.StepTrack(), penalty: 1e6).Segments,
+        Assert.That(OncologyTools.SegmentAlleleSpecificAspcf(AspcfTrackData.StepTrack(), penalty: 1e6, seed: 1).Segments,
             Has.Count.EqualTo(1),
             "ONCO-ASCAT-001 M-ASPCF-3: a large gamma makes one segment optimal (Nilsen et al. 2012)");
     }

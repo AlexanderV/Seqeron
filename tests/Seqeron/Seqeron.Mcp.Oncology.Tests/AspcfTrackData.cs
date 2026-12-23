@@ -9,6 +9,8 @@
 //   (PCF/ASPCF dynamic programme). https://doi.org/10.1073/pnas.1009843107
 // Research-grade, alpha, not for clinical or diagnostic use.
 
+using Seqeron.Mcp.Oncology.Tools;
+
 namespace Seqeron.Mcp.Oncology.Tests;
 
 internal static class AspcfTrackData

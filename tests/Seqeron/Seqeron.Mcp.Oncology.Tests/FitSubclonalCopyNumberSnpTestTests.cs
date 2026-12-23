@@ -22,8 +22,8 @@ public sealed class FitSubclonalCopyNumberSnpTestTests
 {
     #region fit_subclonal_copy_number_snp_test
 
-    // S107 - schema: the segments with their phased SNP BAFs are required, each segment needs at least one SNP BAF in
-    // [0, 1], the purity is in (0, 1], and the tumour ploidy is positive.
+    // S107 - schema: the segments with their phased SNP BAFs are required, every SNP BAF is in [0, 1] (a segment
+    // may carry none at all - F39), the purity is in (0, 1], and the tumour ploidy is positive.
     [Test]
     public void FitSubclonalCopyNumberSnpTest_Schema_ValidatesCorrectly()
     {
@@ -32,9 +32,14 @@ public sealed class FitSubclonalCopyNumberSnpTestTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.FitSubclonalCopyNumberSnpTest(null!, 0.8, 2.5));
-            Assert.Throws<ArgumentException>(() => OncologyTools.FitSubclonalCopyNumberSnpTest(
-                [Segment(0.222392, 0.672857, [])], 0.8, 2.5),
-                "ONCO-ASCAT-001 F39: the t-test needs at least one phased SNP BAF");
+            // U5 correction (B34): a segment with NO phased SNP BAF is accepted and gets pval 0, i.e. the
+            // sub-clonal branch - Battenberg's determine_copynumber takes sd(BAFke) = NA for fewer than two
+            // SNPs and sets pval = 0 (ONCO-ASCAT-001 Evidence F39, "< 2 SNPs => sd NA => pval 0";
+            // R/fitcopynumber.R), and the backing unit documents PhasedSnpBafs as "may be empty". The
+            // replaced assertion demanded an ArgumentException, which no source asks for.
+            Assert.That(OncologyTools.FitSubclonalCopyNumberSnpTest(
+                    [Segment(0.222392, 0.672857, [])], 0.8, 2.5).Single().PValue, Is.Zero,
+                "ONCO-ASCAT-001 F39: no SNP BAF => sd NA => Battenberg pval 0");
             Assert.Throws<ArgumentException>(() => OncologyTools.FitSubclonalCopyNumberSnpTest(
                 [Segment(0.222392, 0.672857, [1.4])], 0.8, 2.5), "a BAF is a fraction in [0, 1]");
             Assert.Throws<ArgumentException>(() => OncologyTools.FitSubclonalCopyNumberSnpTest(

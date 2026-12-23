@@ -29,6 +29,9 @@
     <ProjectReference Include="..\..\Algorithms\Seqeron.Genomics.Infrastructure\Seqeron.Genomics.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Algorithms\Seqeron.Genomics.Analysis\Seqeron.Genomics.Analysis.csproj" />
     <ProjectReference Include="..\..\Algorithms\Seqeron.Genomics.Oncology\Seqeron.Genomics.Oncology.csproj" />
+    <!-- MCP-WORKSPACE-001: mhcflurry_predict_ic50 reads its weight pack from the caller's workspace
+         (Evidence D-6, the one required handle of this server). -->
+    <ProjectReference Include="..\Seqeron.Mcp.Workspace\Seqeron.Mcp.Workspace.csproj" />
   </ItemGroup>
 
 </Project>

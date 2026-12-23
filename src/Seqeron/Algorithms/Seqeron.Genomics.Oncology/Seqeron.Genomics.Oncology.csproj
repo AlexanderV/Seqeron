@@ -32,6 +32,12 @@
     <!-- Expose pure numeric kernels (Gaussian elimination, Pearson, z-score, RMSE) to the test
          assembly for differential testing against closed-form oracles (08_DIFFERENTIAL / 04). -->
     <InternalsVisibleTo Include="Seqeron.Genomics.Tests" />
+    <!-- MCP-ONCO-001: AspcfSegmentation travels from one MCP tool to the next as JSON ("JSON in, JSON
+         out", MCP-ONCO-001 Evidence rule 7), so the stateless server must be able to rebuild the exact
+         object from the five collections the type itself exposes. Its constructor is internal, and no
+         public factory takes those collections; the alternative (re-running the segmentation) would
+         silently replace an ascat.asmultipcf segmentation with a single-sample one. -->
+    <InternalsVisibleTo Include="Seqeron.Mcp.Oncology" />
   </ItemGroup>
 
   <ItemGroup>
