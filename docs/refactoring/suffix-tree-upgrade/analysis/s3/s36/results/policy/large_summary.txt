@@ -1,0 +1,2 @@
+S3.6 R11 large stage on 9413c12b9 (the only SuffixTree change between it and f7dc30aa1 is a test helper of S3/Collections, not in a Large class): 126 units (one process per unit, three claiming runners, the unit list is the Large list of S3.5 built from the trx and by grep), 489 passed, 0 failed. All 19 classes that hold a test of Category Large are in the list; StructureScratchLargeTests (needs 40 GB of disk) is not run.
+first unit started 19:12Z, last unit ended 20:28Z; the runners ran beside the exhaustive, fuzz and harness stages (allowed by R11).
