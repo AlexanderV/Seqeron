@@ -128,6 +128,19 @@ After 1 EM iteration q = (0.8, 0.2) **exactly**; L is strictly increasing each s
 
 ---
 
+## Reference implementation check (2026-12-23)
+
+ADMIXTURE 1.3.0 (bioconda `admixture-1.3.0-0` binary), projection mode `admixture -P d.bed K`, and scipy 1.18.1 SLSQP maximum likelihood.
+
+- ADMIXTURE's default method is block relaxation with quasi-Newton acceleration, stopping at objective delta < 1e-4 (its console output). It stops with "detected that all genotypes are missing for an individual".
+- Simulated panels (K=2/3/3/5/8; J=100/1000/10000/5000/20000): ADMIXTURE and the block-relaxation implementation agree within 2e-5 in q.
+- The former plain EM with the same ε and 100 iterations differed from the maximum by up to |Δq| = 0.13 (18.8 log-likelihood units, K=3, J=10000).
+- 30-SNP, K=3 dataset with missing calls and a 7-SNP dataset with frequencies 0/1: values locked in `PopulationGeneticsAnalyzer_EstimateAncestry_Tests.cs`.
+
+## Change in assumptions (2026-12-23)
+
+Assumption 1 is replaced: the default optimizer is block relaxation; the FRAPPE EM of this document's derivations is selected with `AncestryAlgorithm.FrappeEm`. All-missing individuals are rejected instead of returning 1/K.
+
 ## References
 
 1. Alexander DH, Novembre J, Lange K. 2009. Fast model-based estimation of ancestry in unrelated individuals. Genome Research 19(9):1655–1664. https://doi.org/10.1101/gr.094052.109 (open copy: https://faculty.eeb.ucla.edu/Novembre/AlexanderEtAl_GR_2009.pdf)
@@ -139,3 +152,4 @@ After 1 EM iteration q = (0.8, 0.2) **exactly**; L is strictly increasing each s
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-12-23**: ADMIXTURE 1.3.0 / scipy cross-check; block relaxation default; validation rules.

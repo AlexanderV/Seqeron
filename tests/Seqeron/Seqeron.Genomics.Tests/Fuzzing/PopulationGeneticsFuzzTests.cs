@@ -1783,7 +1783,8 @@ public class PopulationGeneticsFuzzTests
             Panel("B", 0.2, 0.8),
         };
 
-        var result = PopulationGeneticsAnalyzer.EstimateAncestry(individuals, refs, maxIterations: 1).Single();
+        var result = PopulationGeneticsAnalyzer.EstimateAncestry(
+            individuals, refs, maxIterations: 1, PopulationGeneticsAnalyzer.AncestryAlgorithm.FrappeEm).Single();
 
         result.IndividualId.Should().Be("ind1", "the input id is echoed unchanged (§3.2)");
         result.Proportions["A"].Should().BeApproximately(0.8, Tolerance,

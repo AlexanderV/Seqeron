@@ -2334,172 +2334,401 @@ public static class PopulationGeneticsAnalyzer
 
     #region Ancestry Analysis
 
-    // ADMIXTURE default stopping criterion ε for the convergence rule (Equation 5):
-    // declare convergence once the log-likelihood gain falls below ε.
-    // Alexander, Novembre & Lange (2009), Genome Research 19(9):1655–1664, Eq. 5
-    // ("we choose ε = 10⁻⁴ as the default stopping criterion in ADMIXTURE").
+    // ADMIXTURE default stopping criterion ε (Alexander, Novembre & Lange 2009, Genome Research
+    // 19(9):1655-1664, Equation 5): converged once the log-likelihood gain falls below ε = 10⁻⁴.
     private const double AncestryLogLikelihoodTolerance = 1e-4;
+
+    /// <summary>Optimizer used by <see cref="EstimateAncestry"/>.</summary>
+    public enum AncestryAlgorithm
+    {
+        /// <summary>
+        /// ADMIXTURE's default block relaxation (Alexander et al. 2009): each iteration maximizes the
+        /// second-order Taylor expansion of the log-likelihood over the simplex (sequential quadratic
+        /// programming, active-set solution). With fixed frequencies there is only the Q block.
+        /// </summary>
+        BlockRelaxation,
+
+        /// <summary>
+        /// The FRAPPE expectation-maximization update (Tang et al. 2005; Equation 4 of Alexander et al.
+        /// 2009). Converges linearly: at the default tolerance and iteration budget it can stop far
+        /// from the maximum-likelihood estimate.
+        /// </summary>
+        FrappeEm
+    }
 
     /// <summary>
     /// Estimates individual ancestry (admixture) proportions by maximum likelihood given
     /// <b>fixed</b> reference-population allele frequencies, i.e. the supervised / projection
-    /// mode of ADMIXTURE. For each individual the ancestry vector q (one fraction per reference
-    /// population) is found with the FRAPPE expectation-maximization update on the binomial
-    /// admixture log-likelihood of Alexander, Novembre &amp; Lange (2009).
+    /// mode of ADMIXTURE, on the binomial admixture log-likelihood of Alexander, Novembre &amp;
+    /// Lange (2009), Equation 2.
     /// </summary>
     /// <param name="individuals">
-    /// Individuals to estimate. <c>Genotypes[j]</c> is the observed number of copies of allele 1
-    /// at SNP <c>j</c> (0, 1, or 2); any other value is treated as missing and that SNP is skipped
-    /// for the individual. The genotype length must equal the reference-panel SNP count.
+    /// Individuals to estimate. <c>Genotypes[j]</c> is the number of copies of allele 1 at SNP
+    /// <c>j</c> (0, 1, or 2); any other value is treated as missing and that SNP is skipped for the
+    /// individual. An individual whose genotype length differs from the panel SNP count is skipped.
     /// </param>
     /// <param name="referencePops">
-    /// Reference populations with fixed allele-1 frequencies (one per SNP, in [0,1]); all panels
-    /// must cover the same SNP set in the same order.
+    /// Reference populations with fixed allele-1 frequencies (one per SNP, finite, in [0,1]); all
+    /// panels cover the same SNP set in the same order and have distinct ids.
     /// </param>
-    /// <param name="maxIterations">Maximum EM iterations per individual (default 100).</param>
+    /// <param name="maxIterations">Maximum iterations per individual (default 100, not negative).</param>
+    /// <param name="algorithm">Optimizer (default: ADMIXTURE block relaxation).</param>
+    /// <param name="tolerance">
+    /// Iteration stops once the log-likelihood gain is below this value (Equation 5; ADMIXTURE
+    /// default 10⁻⁴, its <c>-C</c> option).
+    /// </param>
     /// <returns>
-    /// One <see cref="AncestryProportion"/> per valid individual, whose <c>Proportions</c> are
-    /// keyed by reference-population id and sum to 1.
+    /// One <see cref="AncestryProportion"/> per individual of matching genotype length, whose
+    /// <c>Proportions</c> are keyed by reference-population id and sum to 1. The result is the
+    /// uniform starting point when <paramref name="maxIterations"/> is 0.
     /// </returns>
     /// <remarks>
-    /// Model (Alexander et al. 2009): q_ik is the fraction of individual i's genome from
-    /// population k; f_kj is the allele-1 frequency in population k at SNP j. With F fixed, the
-    /// EM update (their Equation 4) is
-    /// q_ik^{n+1} = (1/2J) Σ_j [ g_ij·a_ijk + (2−g_ij)·b_ijk ], where
-    /// a_ijk = q_ik f_kj / Σ_m q_im f_mj and b_ijk = q_ik (1−f_kj) / Σ_m q_im (1−f_mj).
-    /// Iteration stops early once the log-likelihood gain (Equation 2) falls below
-    /// <see cref="AncestryLogLikelihoodTolerance"/> (their Equation 5).
+    /// <para>
+    /// q_k is the fraction of the genome from population k, f_kj the allele-1 frequency; the
+    /// log-likelihood is Σ_j { g_j ln(Σ_k q_k f_kj) + (2−g_j) ln(Σ_k q_k (1−f_kj)) }. It is concave in
+    /// q, so the maximum is global; it is unique only when the panels are linearly independent
+    /// (identical panels keep the uniform start).
+    /// </para>
+    /// <para>
+    /// A SNP whose observed allele has frequency 0 in every panel has zero likelihood for every q;
+    /// it carries no information about q and is excluded like a missing genotype.
+    /// </para>
     /// </remarks>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// Panels differ in length, contain a frequency outside [0,1] or repeat an id, a list is null, or an individual
+    /// has no informative genotype (ADMIXTURE rejects individuals with all genotypes missing).
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="maxIterations"/> or <paramref name="tolerance"/> is negative or not a number,
+    /// or <paramref name="algorithm"/> is undefined.
+    /// </exception>
     public static IEnumerable<AncestryProportion> EstimateAncestry(
         IEnumerable<(string IndividualId, IReadOnlyList<int> Genotypes)> individuals,
         IEnumerable<(string PopulationId, IReadOnlyList<double> AlleleFrequencies)> referencePops,
-        int maxIterations = 100)
+        int maxIterations = 100,
+        AncestryAlgorithm algorithm = AncestryAlgorithm.BlockRelaxation,
+        double tolerance = AncestryLogLikelihoodTolerance)
     {
+        ArgumentNullException.ThrowIfNull(individuals);
+        ArgumentNullException.ThrowIfNull(referencePops);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxIterations);
+        if (!(tolerance >= 0))
+            throw new ArgumentOutOfRangeException(nameof(tolerance), tolerance, "Tolerance must be non-negative.");
+        if (!Enum.IsDefined(algorithm))
+            throw new ArgumentOutOfRangeException(nameof(algorithm), algorithm, "Unknown ancestry algorithm.");
+
         var indList = individuals.ToList();
         var refList = referencePops.ToList();
+        var results = new List<AncestryProportion>(indList.Count);
 
         if (indList.Count == 0 || refList.Count == 0)
-            yield break;
+            return results;
+
+        ValidateAncestryPanels(refList);
 
         int k = refList.Count;
         int m = refList[0].AlleleFrequencies.Count;
 
         foreach (var (indId, genotypes) in indList)
         {
+            if (genotypes is null)
+                throw new ArgumentException($"Individual '{indId}' has no genotype list.", nameof(individuals));
             if (genotypes.Count != m)
                 continue;
 
-            double[] proportions = EstimateIndividualAncestry(genotypes, refList, k, m, maxIterations);
+            int[] informative = InformativeAncestrySnps(genotypes, refList);
+            if (informative.Length == 0)
+                throw new ArgumentException(
+                    $"Individual '{indId}' has no informative genotype; its ancestry is undefined.",
+                    nameof(individuals));
+
+            var q = new double[k];
+            Array.Fill(q, 1.0 / k);
+            double previous = AncestryLogLikelihood(genotypes, informative, refList, q);
+
+            for (int iteration = 0; iteration < maxIterations; iteration++)
+            {
+                double current;
+                if (algorithm == AncestryAlgorithm.FrappeEm)
+                {
+                    q = AncestryEmStep(genotypes, informative, refList, q);
+                    current = AncestryLogLikelihood(genotypes, informative, refList, q);
+                }
+                else
+                {
+                    (q, current) = AncestrySqpStep(genotypes, informative, refList, q, previous);
+                }
+
+                if (current - previous < tolerance)
+                    break;
+                previous = current;
+            }
 
             var propDict = new Dictionary<string, double>(k);
             for (int pop = 0; pop < k; pop++)
-                propDict[refList[pop].PopulationId] = proportions[pop];
+                propDict[refList[pop].PopulationId] = q[pop];
 
-            yield return new AncestryProportion(indId, propDict);
+            results.Add(new AncestryProportion(indId, propDict));
         }
+
+        return results;
     }
 
-    /// <summary>
-    /// Runs the FRAPPE EM (Alexander et al. 2009, Eq. 4) for one individual with the reference
-    /// allele frequencies held fixed, returning ancestry fractions that sum to 1.
-    /// </summary>
-    private static double[] EstimateIndividualAncestry(
-        IReadOnlyList<int> genotypes,
-        List<(string PopulationId, IReadOnlyList<double> AlleleFrequencies)> refList,
-        int k,
-        int m,
-        int maxIterations)
+    private static void ValidateAncestryPanels(
+        List<(string PopulationId, IReadOnlyList<double> AlleleFrequencies)> referencePops)
     {
-        // Initialize q uniformly over the K reference populations.
-        var q = new double[k];
-        for (int pop = 0; pop < k; pop++)
-            q[pop] = 1.0 / k;
-
-        double previousLogLik = AncestryLogLikelihood(genotypes, refList, q, k, m);
-
-        for (int iter = 0; iter < maxIterations; iter++)
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (id, frequencies) in referencePops)
         {
-            var next = new double[k];
-
-            // EM update q_ik^{n+1} = (1/2J) Σ_j [ g_ij a_ijk + (2-g_ij) b_ijk ]  (Eq. 4),
-            // where J counts only the informative (non-missing) SNPs for this individual.
-            int informativeSnps = 0;
-            for (int snp = 0; snp < m; snp++)
+            if (id is null || frequencies is null)
+                throw new ArgumentException("A reference population needs an id and allele frequencies.", nameof(referencePops));
+            if (!ids.Add(id))
+                throw new ArgumentException($"Duplicate reference population id '{id}'.", nameof(referencePops));
+            if (frequencies.Count != referencePops[0].AlleleFrequencies.Count)
+                throw new ArgumentException("All reference panels must cover the same SNPs.", nameof(referencePops));
+            foreach (double f in frequencies)
             {
-                int g = genotypes[snp];
-                if (g < 0 || g > 2)
-                    continue; // missing genotype contributes no likelihood term (Eq. 2)
-                informativeSnps++;
-
-                // Admixed allele-1 / allele-2 frequencies for this individual: Σ_m q_im f_mj.
-                double mixAllele1 = 0;
-                double mixAllele2 = 0;
-                for (int pop = 0; pop < k; pop++)
-                {
-                    double f = refList[pop].AlleleFrequencies[snp];
-                    mixAllele1 += q[pop] * f;
-                    mixAllele2 += q[pop] * (1 - f);
-                }
-
-                for (int pop = 0; pop < k; pop++)
-                {
-                    double f = refList[pop].AlleleFrequencies[snp];
-                    double a = mixAllele1 > 0 ? q[pop] * f / mixAllele1 : 0;
-                    double b = mixAllele2 > 0 ? q[pop] * (1 - f) / mixAllele2 : 0;
-                    next[pop] += g * a + (2 - g) * b;
-                }
+                if (!(f >= 0 && f <= 1))
+                    throw new ArgumentException($"Allele frequency {f} of '{id}' is outside [0,1].", nameof(referencePops));
             }
-
-            if (informativeSnps == 0)
-                break; // nothing informative: keep the uniform prior
-
-            // Divide by 2J (J = informative SNP count). The EM preserves Σ_k q_ik = 1 exactly.
-            double normalizer = 2.0 * informativeSnps;
-            for (int pop = 0; pop < k; pop++)
-                q[pop] = next[pop] / normalizer;
-
-            double logLik = AncestryLogLikelihood(genotypes, refList, q, k, m);
-            if (logLik - previousLogLik < AncestryLogLikelihoodTolerance)
-                break; // converged per Eq. 5
-            previousLogLik = logLik;
         }
-
-        return q;
     }
 
-    /// <summary>
-    /// Binomial admixture log-likelihood for one individual given fixed allele frequencies
-    /// (Alexander et al. 2009, Equation 2), summed over informative SNPs.
-    /// </summary>
-    private static double AncestryLogLikelihood(
+    // SNPs that contribute to the likelihood: genotype observed, and every observed allele present
+    // in at least one panel (otherwise the term is -infinity for every q, i.e. independent of q).
+    private static int[] InformativeAncestrySnps(
         IReadOnlyList<int> genotypes,
-        List<(string PopulationId, IReadOnlyList<double> AlleleFrequencies)> refList,
-        double[] q,
-        int k,
-        int m)
+        List<(string PopulationId, IReadOnlyList<double> AlleleFrequencies)> refList)
     {
-        double logLik = 0;
-        for (int snp = 0; snp < m; snp++)
+        var informative = new List<int>(genotypes.Count);
+        for (int snp = 0; snp < genotypes.Count; snp++)
         {
             int g = genotypes[snp];
             if (g < 0 || g > 2)
                 continue;
+            bool allele1Possible = g == 0 || refList.Exists(r => r.AlleleFrequencies[snp] > 0);
+            bool allele2Possible = g == 2 || refList.Exists(r => r.AlleleFrequencies[snp] < 1);
+            if (allele1Possible && allele2Possible)
+                informative.Add(snp);
+        }
+        return informative.ToArray();
+    }
 
-            double mixAllele1 = 0;
-            double mixAllele2 = 0;
-            for (int pop = 0; pop < k; pop++)
-            {
-                double f = refList[pop].AlleleFrequencies[snp];
-                mixAllele1 += q[pop] * f;
-                mixAllele2 += q[pop] * (1 - f);
-            }
+    // Admixed allele-1 and allele-2 frequencies Σ_k q_k f_kj and Σ_k q_k (1−f_kj).
+    private static (double Allele1, double Allele2) MixAlleleFrequencies(
+        List<(string PopulationId, IReadOnlyList<double> AlleleFrequencies)> refList,
+        double[] q,
+        int snp)
+    {
+        double allele1 = 0, allele2 = 0;
+        for (int pop = 0; pop < q.Length; pop++)
+        {
+            double f = refList[pop].AlleleFrequencies[snp];
+            allele1 += q[pop] * f;
+            allele2 += q[pop] * (1 - f);
+        }
+        return (allele1, allele2);
+    }
 
-            if (g > 0 && mixAllele1 > 0)
-                logLik += g * Math.Log(mixAllele1);
-            if (g < 2 && mixAllele2 > 0)
-                logLik += (2 - g) * Math.Log(mixAllele2);
+    // Equation 2 for one individual; -infinity when q gives an observed allele probability 0.
+    private static double AncestryLogLikelihood(
+        IReadOnlyList<int> genotypes,
+        int[] informative,
+        List<(string PopulationId, IReadOnlyList<double> AlleleFrequencies)> refList,
+        double[] q)
+    {
+        double logLik = 0;
+        foreach (int snp in informative)
+        {
+            int g = genotypes[snp];
+            var (allele1, allele2) = MixAlleleFrequencies(refList, q, snp);
+            if (g > 0)
+                logLik += g * Math.Log(allele1);
+            if (g < 2)
+                logLik += (2 - g) * Math.Log(allele2);
         }
         return logLik;
+    }
+
+    // Equation 4: q_k' = (1/2J) Σ_j [ g_j a_jk + (2−g_j) b_jk ], J = informative SNP count.
+    private static double[] AncestryEmStep(
+        IReadOnlyList<int> genotypes,
+        int[] informative,
+        List<(string PopulationId, IReadOnlyList<double> AlleleFrequencies)> refList,
+        double[] q)
+    {
+        var next = new double[q.Length];
+        foreach (int snp in informative)
+        {
+            int g = genotypes[snp];
+            var (allele1, allele2) = MixAlleleFrequencies(refList, q, snp);
+            for (int pop = 0; pop < q.Length; pop++)
+            {
+                double f = refList[pop].AlleleFrequencies[snp];
+                if (g > 0)
+                    next[pop] += g * q[pop] * f / allele1;
+                if (g < 2)
+                    next[pop] += (2 - g) * q[pop] * (1 - f) / allele2;
+            }
+        }
+
+        for (int pop = 0; pop < q.Length; pop++)
+            next[pop] /= 2.0 * informative.Length;
+        return next;
+    }
+
+    // One block-relaxation update: maximize the local quadratic model of Equation 2 over the simplex,
+    // then backtrack along that ascent direction until the log-likelihood does not decrease.
+    private static (double[] Q, double LogLikelihood) AncestrySqpStep(
+        IReadOnlyList<int> genotypes,
+        int[] informative,
+        List<(string PopulationId, IReadOnlyList<double> AlleleFrequencies)> refList,
+        double[] q,
+        double logLik)
+    {
+        int k = q.Length;
+        var gradient = new double[k];
+        var information = new double[k, k]; // negative Hessian
+
+        foreach (int snp in informative)
+        {
+            int g = genotypes[snp];
+            var (allele1, allele2) = MixAlleleFrequencies(refList, q, snp);
+            for (int a = 0; a < k; a++)
+            {
+                double fa = refList[a].AlleleFrequencies[snp];
+                if (g > 0)
+                    gradient[a] += g * fa / allele1;
+                if (g < 2)
+                    gradient[a] += (2 - g) * (1 - fa) / allele2;
+                for (int b = 0; b < k; b++)
+                {
+                    double fb = refList[b].AlleleFrequencies[snp];
+                    if (g > 0)
+                        information[a, b] += g * fa * fb / (allele1 * allele1);
+                    if (g < 2)
+                        information[a, b] += (2 - g) * (1 - fa) * (1 - fb) / (allele2 * allele2);
+                }
+            }
+        }
+
+        double[] target = MaximizeQuadraticOnSimplex(gradient, information, q);
+
+        var trial = new double[k];
+        for (double step = 1.0; step > 1e-12; step /= 2)
+        {
+            for (int pop = 0; pop < k; pop++)
+                trial[pop] = step == 1.0 ? target[pop] : q[pop] + step * (target[pop] - q[pop]);
+            double value = AncestryLogLikelihood(genotypes, informative, refList, trial);
+            if (value >= logLik)
+                return (trial, value);
+        }
+
+        return (q, logLik);
+    }
+
+    // Primal active-set method for: maximize g·(x−q) − ½ (x−q)ᵀ M (x−q) with Σx = 1, x ≥ 0,
+    // M positive semi-definite, started at the feasible point q.
+    private static double[] MaximizeQuadraticOnSimplex(double[] gradient, double[,] information, double[] q)
+    {
+        int k = q.Length;
+        var x = (double[])q.Clone();
+        var free = new bool[k];
+        double trace = 0;
+        for (int i = 0; i < k; i++)
+        {
+            free[i] = x[i] > 0;
+            trace += information[i, i];
+        }
+
+        // A small ridge on the model curvature makes every face problem strictly concave, also when
+        // panels are collinear (flat likelihood directions). It only damps the step: the fixed point of
+        // the outer iteration is where the true gradient satisfies the simplex optimality conditions.
+        double ridge = 1e-9 * (trace / k + 1);
+        double scale = 1;
+        foreach (double v in gradient)
+            scale = Math.Max(scale, Math.Abs(v));
+
+        double Residual(int i) // derivative of the quadratic model with respect to x_i
+        {
+            double value = gradient[i] - ridge * (x[i] - q[i]);
+            for (int j = 0; j < k; j++)
+                value -= information[i, j] * (x[j] - q[j]);
+            return value;
+        }
+
+        for (int iteration = 0; iteration < 10 * k + 20; iteration++)
+        {
+            var index = Enumerable.Range(0, k).Where(i => free[i]).ToArray();
+            int n = index.Length;
+
+            // KKT system [M_FF 1; 1ᵀ 0] [p; λ] = [r_F; 0].
+            var system = new double[n + 1, n + 1];
+            var rhs = new double[n + 1];
+            for (int i = 0; i < n; i++)
+            {
+                for (int j = 0; j < n; j++)
+                    system[i, j] = information[index[i], index[j]];
+                system[i, i] += ridge;
+                system[i, n] = 1;
+                system[n, i] = 1;
+                rhs[i] = Residual(index[i]);
+            }
+
+            // Only differences of the derivatives matter on the face (Σp = 0); centring them keeps
+            // rounding noise out of flat directions (the multiplier is shifted back by the same amount).
+            double mean = n > 0 ? rhs.Take(n).Average() : 0;
+            for (int i = 0; i < n; i++)
+                rhs[i] -= mean;
+            double[] solution = StatisticsHelper.SolveLinearSystem(system, rhs);
+
+            double alpha = 1;
+            int blocking = -1;
+            for (int i = 0; i < n; i++)
+            {
+                double p = solution[i];
+                if (p < 0 && x[index[i]] < -p * alpha)
+                {
+                    alpha = x[index[i]] / -p;
+                    blocking = index[i];
+                }
+            }
+
+            for (int i = 0; i < n; i++)
+                x[index[i]] = Math.Max(0, x[index[i]] + alpha * solution[i]);
+            if (blocking >= 0)
+            {
+                x[blocking] = 0;
+                free[blocking] = false;
+                continue;
+            }
+
+            // Full step: x is optimal on this face. Release the bound with the most positive multiplier.
+            int release = -1;
+            double violation = 1e-10 * scale;
+            for (int i = 0; i < k; i++)
+            {
+                if (free[i])
+                    continue;
+                double multiplier = Residual(i) - (solution[n] + mean);
+                if (multiplier > violation)
+                {
+                    violation = multiplier;
+                    release = i;
+                }
+            }
+            if (release < 0)
+                break;
+            free[release] = true;
+        }
+
+        double sum = 0;
+        foreach (double v in x)
+            sum += v;
+        for (int i = 0; i < k; i++)
+            x[i] /= sum;
+        return x;
     }
 
     #endregion

@@ -6,6 +6,58 @@ namespace Seqeron.Genomics.Infrastructure
     public static class StatisticsHelper
     {
         /// <summary>
+        /// Solves the square system A·x = b by Gaussian elimination with partial pivoting (Golub &amp; Van Loan,
+        /// <i>Matrix Computations</i>, Algorithm 3.4.1). The inputs are not modified.
+        /// </summary>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        /// <exception cref="ArgumentException">A is not square of the order of b.</exception>
+        /// <exception cref="InvalidOperationException">A is singular.</exception>
+        public static double[] SolveLinearSystem(double[,] a, double[] b)
+        {
+            ArgumentNullException.ThrowIfNull(a);
+            ArgumentNullException.ThrowIfNull(b);
+            int n = b.Length;
+            if (a.GetLength(0) != n || a.GetLength(1) != n)
+                throw new ArgumentException("The matrix must be square with the order of the right-hand side.", nameof(a));
+
+            var lu = (double[,])a.Clone();
+            var x = (double[])b.Clone();
+            for (int column = 0; column < n; column++)
+            {
+                int pivot = column;
+                for (int row = column + 1; row < n; row++)
+                {
+                    if (Math.Abs(lu[row, column]) > Math.Abs(lu[pivot, column]))
+                        pivot = row;
+                }
+                if (lu[pivot, column] == 0)
+                    throw new InvalidOperationException("The matrix is singular.");
+                if (pivot != column)
+                {
+                    for (int j = column; j < n; j++)
+                        (lu[column, j], lu[pivot, j]) = (lu[pivot, j], lu[column, j]);
+                    (x[column], x[pivot]) = (x[pivot], x[column]);
+                }
+
+                for (int row = column + 1; row < n; row++)
+                {
+                    double factor = lu[row, column] / lu[column, column];
+                    for (int j = column; j < n; j++)
+                        lu[row, j] -= factor * lu[column, j];
+                    x[row] -= factor * x[column];
+                }
+            }
+
+            for (int row = n - 1; row >= 0; row--)
+            {
+                for (int j = row + 1; j < n; j++)
+                    x[row] -= lu[row, j] * x[j];
+                x[row] /= lu[row, row];
+            }
+            return x;
+        }
+
+        /// <summary>
         /// Calculates the cumulative distribution function of the standard normal distribution.
         /// </summary>
         public static double NormalCDF(double x)

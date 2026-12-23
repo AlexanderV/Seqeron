@@ -302,16 +302,25 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "estimate_ancestry", Title = "Population — Estimate Ancestry", ReadOnly = true)]
-    [Description("Estimate per-individual ancestry proportions across reference populations via a simplified ADMIXTURE-like EM procedure.")]
+    [Description("Estimate per-individual ancestry proportions against fixed reference allele frequencies (supervised/projection ADMIXTURE): maximum likelihood of the binomial admixture model. Fails if frequencies are outside [0,1], panels differ in length or repeat an id, or an individual has no informative genotype.")]
     public static EstimateAncestryResult EstimateAncestry(
-        [Description("Individuals with per-SNP genotypes (0/1/2).")] IndividualItem[] individuals,
-        [Description("Reference populations with per-SNP allele frequencies (alt allele).")] RefPopItem[] referencePops,
-        [Description("Maximum EM iterations (default 100).")] int maxIterations = 100)
+        [Description("Individuals with per-SNP genotypes (0/1/2 copies of allele 1; other values are missing). An individual whose genotype count differs from the panels is skipped.")] IndividualItem[] individuals,
+        [Description("Reference populations with per-SNP allele-1 frequencies in [0,1].")] RefPopItem[] referencePops,
+        [Description("Maximum iterations per individual (default 100).")] int maxIterations = 100,
+        [Description("Optimizer: block (default; ADMIXTURE block relaxation) or em (FRAPPE EM, converges slowly).")] string algorithm = "block",
+        [Description("Stop when the log-likelihood gain is below this value (default 1e-4).")] double tolerance = 1e-4)
     {
+        var ancestryAlgorithm = (algorithm ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "" or "block" => PopulationGeneticsAnalyzer.AncestryAlgorithm.BlockRelaxation,
+            "em" => PopulationGeneticsAnalyzer.AncestryAlgorithm.FrappeEm,
+            _ => throw new ArgumentException($"Unknown algorithm '{algorithm}': expected block or em.", nameof(algorithm)),
+        };
+
         var ind = individuals.Select(i => (i.IndividualId, (IReadOnlyList<int>)i.Genotypes.ToArray()));
         var refs = referencePops.Select(r => (r.PopulationId, (IReadOnlyList<double>)r.AlleleFrequencies.ToArray()));
         var items = PopulationGeneticsAnalyzer
-            .EstimateAncestry(ind, refs, maxIterations)
+            .EstimateAncestry(ind, refs, maxIterations, ancestryAlgorithm, tolerance)
             .Select(a => new AncestryProportionItem(
                 a.IndividualId,
                 a.Proportions.ToDictionary(kv => kv.Key, kv => kv.Value)))

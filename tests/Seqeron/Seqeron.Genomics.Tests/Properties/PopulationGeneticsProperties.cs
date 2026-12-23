@@ -515,8 +515,8 @@ public class PopulationGeneticsProperties
 
     #region POP-ANCESTRY-001: R: each proportion ∈ [0,1]; P: Σ proportions = 1.0; D: deterministic
 
-    // EstimateAncestry runs the FRAPPE EM with fixed reference allele frequencies (Alexander et al.
-    // 2009); each individual's ancestry fractions are a probability simplex summing to 1.
+    // EstimateAncestry maximizes the admixture likelihood with fixed reference allele frequencies
+    // (Alexander et al. 2009); each individual's ancestry fractions are a probability simplex summing to 1.
 
     private static Arbitrary<(List<(string, IReadOnlyList<int>)> inds, List<(string, IReadOnlyList<double>)> refs)>
         AncestryArbitrary() =>
@@ -551,6 +551,42 @@ public class PopulationGeneticsProperties
                 Math.Abs(a.Proportions.Values.Sum() - 1.0) < 1e-6 &&
                 a.Proportions.Keys.ToHashSet().SetEquals(popIds));
             return ok.Label("ancestry proportions were not a simplex over the reference populations");
+        });
+    }
+
+    /// <summary>
+    /// INV-6: the default optimizer reaches the maximum of the concave log-likelihood (Eq. 2). With
+    /// ∇_k = Σ_j [ g_j f_kj / p_j + (2−g_j)(1−f_kj) / (1−p_j) ] and Σ_k q_k ∇_k = 2J, the optimality
+    /// conditions on the simplex are ∇_k ≤ 2J for every k (equality where q_k &gt; 0).
+    /// </summary>
+    [FsCheck.NUnit.Property]
+    public Property Ancestry_DefaultEstimate_SatisfiesSimplexOptimality()
+    {
+        return Prop.ForAll(AncestryArbitrary(), input =>
+        {
+            var (inds, refs) = input;
+            var results = PopulationGeneticsAnalyzer.EstimateAncestry(inds, refs, tolerance: 1e-10).ToList();
+            bool ok = true;
+            for (int i = 0; i < inds.Count; i++)
+            {
+                var (_, g) = inds[i];
+                var q = refs.Select(r => results[i].Proportions[r.Item1]).ToArray();
+                var gradient = new double[refs.Count];
+                for (int j = 0; j < g.Count; j++)
+                {
+                    double p = Enumerable.Range(0, refs.Count).Sum(k => q[k] * refs[k].Item2[j]);
+                    for (int k = 0; k < refs.Count; k++)
+                    {
+                        if (g[j] > 0) gradient[k] += g[j] * refs[k].Item2[j] / p;
+                        if (g[j] < 2) gradient[k] += (2 - g[j]) * (1 - refs[k].Item2[j]) / (1 - p);
+                    }
+                }
+
+                ok &= Enumerable.Range(0, refs.Count).All(k =>
+                    gradient[k] <= 2 * g.Count * (1 + 1e-4) && (q[k] < 1e-3 || gradient[k] >= 2 * g.Count * (1 - 1e-4)));
+            }
+
+            return ok.Label("the estimate violates the simplex optimality conditions of Eq. 2");
         });
     }
 
