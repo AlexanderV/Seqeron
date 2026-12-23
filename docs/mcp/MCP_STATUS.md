@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 773 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 774 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 773 | 773 |
-| Schema+Binding tests | 773 | 773 |
-| Docs (.md + .mcp.json) | 773 | 773 |
+| Gold-standard binding | 774 | 774 |
+| Schema+Binding tests | 774 | 774 |
+| Docs (.md + .mcp.json) | 774 | 774 |
 
 ## Per-server summary
 
@@ -21,7 +21,7 @@
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
-| Analysis | Seqeron.Mcp.Analysis | 160 | 160/160 | 160/160 | 160/160 | ✅ done |
+| Analysis | Seqeron.Mcp.Analysis | 161 | 161/161 | 161/161 | 161/161 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 167 | 167/167 | 167/167 | 167/167 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 85 | 85/85 | 85/85 | 85/85 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
@@ -243,7 +243,7 @@
 | 78 | `abyss_contiguity_stats` | ☑ | ☑ | ☑ |
 | 79 | `abyss_distance_est` | ☑ | ☑ | ☑ |
 
-### Analysis (Seqeron.Mcp.Analysis) — 160 tools
+### Analysis (Seqeron.Mcp.Analysis) — 161 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -408,6 +408,7 @@
 | 159 | `predict_disembl` | ☑ | ☑ | ☑ |
 | 160 | `predict_mobidb_lite_consensus` | ☑ | ☑ | ☑ |
 ### Annotation (Seqeron.Mcp.Annotation) — 167 tools
+| 132 | `scan_prosite_profile` | ☑ | ☑ | ☑ |
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|

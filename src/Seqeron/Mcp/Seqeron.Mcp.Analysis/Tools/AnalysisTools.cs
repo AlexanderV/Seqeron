@@ -2435,6 +2435,34 @@ public class AnalysisTools
             entries.Count, patternsScanned, patternsSkipped, profilesNotScanned, hits, profilesScanned, profileHits);
     }
 
+    [McpServerTool(Name = "scan_prosite_profile", Title = "Protein — Search with a PROSITE Generalized Profile", ReadOnly = true)]
+    [Description("Search a sequence with one generalized profile that you supply as text (a pftools .prf file or a PROSITE MATRIX entry), as pfsearch/pfscan do. Returns the disjoint matches at or above a cut-off with raw and normalized score, level and alignment. No post-processing rules (use scan_prosite_database for ps_scan behaviour). Positions are 0-based inclusive, profile positions 1-based.")]
+    public static ScanPrositeProfileResult ScanPrositeProfile(
+        [Description("Sequence to search, in the alphabet of the profile (usually protein).")] string sequence,
+        [Description("Text of one profile entry: its MA lines (content from column 6), with ID/AC/DE lines and the closing // if present.")] string profileText,
+        [Description("pfscan -C: cut-off level whose score selects the matches (default 0; -1 adds weak matches in PROSITE profiles).")] int level = 0,
+        [Description("pfsearch -M: normalization mode to use; it needs a cut-off at level 0. Default: the one with the highest priority.")] int? normalizationMode = null,
+        [Description("pfscan -r: use raw scores; matches get no normalized score (default false).")] bool useRawScores = false,
+        [Description("pfsearch -u: report only the best match (default false).")] bool bestOnly = false,
+        [Description("pfsearch -C with an integer: select matches with at least this raw score instead of using level.")] int? rawCutOff = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (string.IsNullOrWhiteSpace(profileText))
+            throw new ArgumentException("profileText cannot be null or empty", nameof(profileText));
+
+        var profile = global::Seqeron.Genomics.Analysis.ProteinMotifFinder.ReadPrositeProfile(profileText);
+        var matches = profile.Profile
+            .FindMatches(sequence, new global::Seqeron.Genomics.Analysis.PrositeProfileScanOptions(
+                level, normalizationMode, useRawScores, bestOnly, rawCutOff))
+            .Select(m => new PrositeProfileMatchItem(m.Start, m.End, sequence[m.Start..(m.End + 1)], m.RawScore,
+                m.NormalizedScore, m.Level, m.LevelText, m.ProfileStart, m.ProfileEnd, m.Alignment))
+            .ToArray();
+        return new ScanPrositeProfileResult(
+            profile.Entry.Accession, profile.Entry.Id, profile.Entry.Description, profile.Profile.Length,
+            profile.Profile.IsCircular, matches);
+    }
+
     [McpServerTool(Name = "prosite_to_regex", Title = "Protein — PROSITE → Regex", ReadOnly = true)]
     [Description("Translate a PROSITE pattern string to a .NET regex string.")]
     public static PrositeRegexResult PrositeToRegex(

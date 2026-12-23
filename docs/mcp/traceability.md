@@ -429,7 +429,8 @@
 | predict_iupred1 | Analysis | DisorderPredictor.PredictIupred1 | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L315 | 0/0 | – | – | Build-Ready |
 | predict_disembl | Analysis | DisorderPredictor.PredictDisEmbl | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L470 | 0/0 | – | – | Build-Ready |
 | predict_mobidb_lite_consensus | Analysis | DisorderPredictor.PredictMobiDbLiteConsensus | Analysis/DisorderPredictor.MobiDbLiteConsensus.cs#L93 | 0/0 | – | – | Build-Ready |
-| scan_prosite_database | Analysis | ProteinMotifFinder.FindPrositeEntryMatches | ProteinMotifFinder.PrositeDatabase.cs#L178 | 5/5 | ✓ | ✓ | Ready |
+| scan_prosite_database | Analysis | ProteinMotifFinder.FindPrositeEntryMatches | ProteinMotifFinder.PrositeDatabase.cs#L276 | 5/5 | ✓ | ✓ | Ready |
+| scan_prosite_profile | Analysis | ProteinMotifFinder.ReadPrositeProfile | ProteinMotifFinder.PrositeProfiles.cs#L87 | 6/6 | ✓ | ✓ | Ready |
 | abyss_contiguity_stats | Alignment | SequenceAssembler.CalculateAbyssContiguity | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFac.cs#L44 | 0/0 | – | – | Build-Ready |
 | abyss_distance_est | Alignment | SequenceAssembler.EstimateAbyssDistances | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L92 | 0/0 | – | – | Build-Ready |
 | alignment_statistics | Alignment | SequenceAligner.CalculateStatistics | Alignment/SequenceAligner.cs#L543 | 0/0 | – | – | Build-Ready |

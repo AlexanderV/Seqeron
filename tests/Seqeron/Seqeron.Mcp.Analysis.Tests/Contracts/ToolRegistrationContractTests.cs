@@ -162,6 +162,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "rna_window_mfe",
         "rna_windowed_accessibility",
         "scan_prosite_database",
+        "scan_prosite_profile",
         "scan_with_alphabet_pwm",
         "scan_with_pwm",
         "scan_with_pwm_both_strands",
