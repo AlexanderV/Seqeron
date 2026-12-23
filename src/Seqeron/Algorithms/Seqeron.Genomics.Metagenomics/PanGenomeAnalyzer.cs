@@ -1554,29 +1554,71 @@ public static class PanGenomeAnalyzer
     }
 
     /// <summary>
-    /// Calculates the core genome alignment (concatenated core genes).
+    /// Returns one genome's row of the core genome alignment: for every core cluster, in the
+    /// given order, that genome's row of the cluster's multiple alignment, concatenated
+    /// (Roary <c>MergeMultifastaAlignments</c>; Page et al., 2015). All rows have the same length.
+    /// See <see cref="CreateCoreGenomeAlignments"/>. Unknown <paramref name="genomeId"/> → "".
     /// </summary>
     public static string CreateCoreGenomeAlignment(
         IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
         IEnumerable<GeneCluster> coreClusters,
         string genomeId)
     {
-        if (!genomes.TryGetValue(genomeId, out var genes))
+        if (!genomes.ContainsKey(genomeId))
             return "";
 
-        var geneDict = genes.ToDictionary(g => g.GeneId, g => g.Sequence);
-        var sb = new StringBuilder();
+        return CreateCoreGenomeAlignments(genomes, coreClusters)[genomeId];
+    }
+
+    /// <summary>
+    /// Builds the core genome alignment of all genomes. Each core cluster's members are aligned
+    /// (by default with <see cref="AlignGeneSequences"/>) and the per-cluster alignments are
+    /// concatenated in cluster order; a genome without a member of a cluster is padded with gaps
+    /// of that cluster's alignment width, and clusters in which a genome has two or more genes
+    /// (paralogs) are left out, as in Roary (<c>MergeMultifastaAlignments</c>,
+    /// <c>ExtractCoreGenesFromSpreadsheet</c> without <c>allow_paralogs</c>).
+    /// </summary>
+    /// <param name="genomes">Genome id → list of (gene id, sequence).</param>
+    /// <param name="coreClusters">Core clusters, e.g. from <see cref="GetCoreGeneClusters"/>.</param>
+    /// <param name="aligner">
+    /// Multiple aligner: unaligned member sequences → equal-length rows in the same order
+    /// (e.g. a MAFFT run). Null = <see cref="AlignGeneSequences"/>.
+    /// </param>
+    /// <returns>Genome id → aligned row (every genome of <paramref name="genomes"/>).</returns>
+    public static IReadOnlyDictionary<string, string> CreateCoreGenomeAlignments(
+        IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
+        IEnumerable<GeneCluster> coreClusters,
+        Func<IReadOnlyList<string>, IReadOnlyList<string>>? aligner = null)
+    {
+        ArgumentNullException.ThrowIfNull(genomes);
+        ArgumentNullException.ThrowIfNull(coreClusters);
+
+        var index = IndexGenes(genomes);
+        var owners = IndexOwners(index);
+        var rows = genomes.Keys.ToDictionary(g => g, _ => new StringBuilder());
 
         foreach (var cluster in coreClusters)
         {
-            var matchingGene = cluster.GeneIds.FirstOrDefault(g => geneDict.ContainsKey(g));
-            if (matchingGene != null)
+            var members = ResolveSingleCopyMembers(cluster, index, owners);
+            if (members == null || members.Select(m => m.GenomeId).Distinct().Count() != members.Count)
+                continue; // paralogs or unresolvable gene ids
+
+            var aligned = AlignMembers(members.Select(m => m.Sequence).ToList(), aligner);
+            int width = aligned.Count > 0 ? aligned[0].Length : 0;
+            var byGenome = new Dictionary<string, string>(members.Count);
+            for (int i = 0; i < members.Count; i++)
+                byGenome[members[i].GenomeId] = aligned[i];
+
+            foreach (var (genomeId, row) in rows)
             {
-                sb.Append(geneDict[matchingGene]);
+                if (byGenome.TryGetValue(genomeId, out var segment))
+                    row.Append(segment);
+                else
+                    row.Append('-', width);
             }
         }
 
-        return sb.ToString();
+        return rows.ToDictionary(r => r.Key, r => r.Value.ToString());
     }
 
     #endregion
@@ -1640,40 +1682,63 @@ public static class PanGenomeAnalyzer
 
     #region Phylogenetic Marker Selection
 
-    // panX default number of markers to retain; chosen by the caller. micropan/panX rank
-    // single-copy core genes by phylogenetic informativeness and take the top-scoring set.
+    // Default cap on the number of returned markers (a library default, not taken from a tool).
     private const int DefaultMaxMarkers = 100;
 
     // A column is parsimony-informative only when at least two distinct states each occur
     // in at least this many sequences (Zvelebil & Baum 2008, "Understanding Bioinformatics";
-    // via Wikipedia "Informative site"): "at least two different character states and each
-    // of those states occurs in at least two of the sequences."
+    // IQ-TREE Alignment::computeConst: ">= 2 states, each appearing at least twice").
     private const int MinSequencesPerState = 2;
 
     // A parsimony-informative column needs at least this many distinct character states
     // (Zvelebil & Baum 2008): monomorphic columns carry no phylogenetic signal.
     private const int MinDistinctStates = 2;
 
-    // A phylogenetic marker must contain at least this many parsimony-informative sites;
-    // panX "extracts all variable positions" — a fully conserved (0-PIS) core gene carries
-    // no phylogenetic signal and is not a usable marker (Ding et al. 2018, panX).
+    // A marker must have at least one parsimony-informative site: without one its alignment
+    // supports every tree topology equally under parsimony.
     private const int MinInformativeSites = 1;
+
+    // The character states of an alignment column (IQ-TREE buildStateMap): the four bases
+    // (U = T) or the twenty amino acids. Gaps, N/X/?, ambiguity codes and any other symbol are
+    // missing data, not states.
+    private const string NucleotideStates = "ACGTU";
+    private const string AminoAcidStates = "ACDEFGHIKLMNPQRSTVWY";
+
+    // NCBI BLASTN defaults (-task blastn: reward 2, penalty -3, gapopen 5, gapextend 2; a gap of
+    // length k costs 5 + 2k, the library's GapOpen + k*GapExtend convention). Protein members are
+    // scored with the same match/mismatch values (no substitution matrix).
+    private static readonly ScoringMatrix GeneAlignmentScoring = new(
+        Match: 2, Mismatch: -3, GapOpen: -5, GapExtend: -2);
 
     /// <summary>
     /// Counts the parsimony-informative sites in a multiple sequence alignment. A column
-    /// (position) is parsimony-informative when it has at least two different character
-    /// states and each of at least two of those states occurs in at least two sequences
-    /// (Zvelebil &amp; Baum, <em>Understanding Bioinformatics</em>, 2008). Monomorphic
-    /// columns (one state) and singleton columns (a variant appearing in only one sequence)
-    /// are not informative because they imply the same number of changes on every topology.
+    /// is parsimony-informative when at least two different character states each occur in at
+    /// least two sequences (Zvelebil &amp; Baum, <em>Understanding Bioinformatics</em>, 2008; the
+    /// count IQ-TREE reports). States are case-insensitive bases (U = T) or the 20 amino acids;
+    /// gaps, N/X/?, ambiguity codes and other symbols are missing data. Equivalent to
+    /// <see cref="CountParsimonyInformativeSites(IReadOnlyList{string}, GeneSequenceType)"/>
+    /// with <see cref="GeneSequenceType.Auto"/>.
     /// </summary>
     /// <param name="alignedSequences">
     /// Aligned sequences (rows) of equal length; column <c>j</c> is the <c>j</c>-th
     /// character of every sequence. Fewer than two rows, empty rows, null, or rows of
-    /// unequal length yield 0 (no common alignment over which columns can be compared).
+    /// unequal length yield 0 (not an alignment).
     /// </param>
     /// <returns>The number of parsimony-informative columns (0 ≤ result ≤ alignment length).</returns>
     public static int CountParsimonyInformativeSites(IReadOnlyList<string> alignedSequences)
+        => CountParsimonyInformativeSites(alignedSequences, GeneSequenceType.Auto);
+
+    /// <summary>
+    /// <see cref="CountParsimonyInformativeSites(IReadOnlyList{string})"/> with an explicit
+    /// alphabet. <see cref="GeneSequenceType.Auto"/> is IQ-TREE's detection
+    /// (<c>detectSequenceType</c>): nucleotide when more than 90% of the symbols other than
+    /// gaps, ?, N, X and ~ are A, C, G, T or U, otherwise protein.
+    /// </summary>
+    /// <param name="alignedSequences">Aligned rows of equal length.</param>
+    /// <param name="sequenceType">Alphabet that defines the character states.</param>
+    public static int CountParsimonyInformativeSites(
+        IReadOnlyList<string> alignedSequences,
+        GeneSequenceType sequenceType)
     {
         if (alignedSequences == null || alignedSequences.Count < MinSequencesPerState)
             return 0;
@@ -1682,14 +1747,19 @@ public static class PanGenomeAnalyzer
         if (length <= 0)
             return 0;
 
-        // Parsimony-informative counting is only defined over aligned columns: every row
-        // must share the same length (Assumption 1 — no in-repo aligner, so unequal lengths
-        // mean "no common alignment" and contribute no countable columns).
         foreach (var seq in alignedSequences)
         {
             if (seq == null || seq.Length != length)
                 return 0;
         }
+
+        bool nucleotide = sequenceType switch
+        {
+            GeneSequenceType.Nucleotide => true,
+            GeneSequenceType.Protein => false,
+            _ => IsNucleotideAlignment(alignedSequences),
+        };
+        string states = nucleotide ? NucleotideStates : AminoAcidStates;
 
         int informative = 0;
         var stateCounts = new Dictionary<char, int>();
@@ -1699,80 +1769,281 @@ public static class PanGenomeAnalyzer
             stateCounts.Clear();
             foreach (var seq in alignedSequences)
             {
-                char state = seq[col];
+                char state = char.ToUpperInvariant(seq[col]);
+                if (!states.Contains(state))
+                    continue; // missing data
+                if (nucleotide && state == 'U')
+                    state = 'T';
                 stateCounts[state] = stateCounts.TryGetValue(state, out int n) ? n + 1 : 1;
             }
 
-            if (stateCounts.Count < MinDistinctStates)
-                continue; // monomorphic column
-
-            // Count distinct states that each occur in >= MinSequencesPerState rows.
-            int statesWithSupport = stateCounts.Values.Count(c => c >= MinSequencesPerState);
-
-            // Informative when at least two distinct states are each supported by >= 2 rows.
-            if (statesWithSupport >= MinDistinctStates)
+            if (stateCounts.Values.Count(c => c >= MinSequencesPerState) >= MinDistinctStates)
                 informative++;
         }
 
         return informative;
     }
 
+    // IQ-TREE Alignment::detectSequenceType: DNA when num_nuc / num_ungap > 0.9.
+    private static bool IsNucleotideAlignment(IReadOnlyList<string> rows)
+    {
+        long nucleotides = 0, ungapped = 0;
+        foreach (var row in rows)
+        {
+            foreach (char ch in row)
+            {
+                char c = char.ToUpperInvariant(ch);
+                if (NucleotideStates.Contains(c))
+                {
+                    nucleotides++;
+                    ungapped++;
+                }
+                else if (c is not ('?' or '-' or '.' or 'N' or 'X' or '~'))
+                {
+                    ungapped++;
+                }
+            }
+        }
+
+        return nucleotides > 0.9 * ungapped;
+    }
+
+    /// <summary>
+    /// Aligns the member genes of one cluster (default aligner of the marker selection and the
+    /// core genome alignment): centre-star multiple alignment (Gusfield 1993) whose centre is the
+    /// longest member (CD-HIT's representative; ties by ordinal order), every other member being
+    /// aligned to it with <see cref="Alignment.SequenceAligner.GlobalAlignAffine(string, string, ScoringMatrix?)"/>
+    /// (BLASTN default scores, global) and the pairwise gaps merged ("once a gap, always a gap").
+    /// Gap characters ('-', '.') in the input are removed first; residues keep their case.
+    /// </summary>
+    /// <param name="sequences">Unaligned sequences.</param>
+    /// <returns>Aligned rows of equal length, in input order.</returns>
+    public static IReadOnlyList<string> AlignGeneSequences(IReadOnlyList<string> sequences)
+    {
+        ArgumentNullException.ThrowIfNull(sequences);
+
+        var raw = sequences.Select(StripGaps).ToList();
+        if (raw.Count == 0)
+            return raw;
+
+        var upper = raw.Select(r => r.ToUpperInvariant()).ToList();
+        string centre = upper
+            .OrderByDescending(r => r.Length)
+            .ThenBy(r => r, StringComparer.Ordinal)
+            .First();
+
+        // For every distinct member: the residue (or gap) under each centre position and the
+        // residues inserted before each centre position (index centre.Length = after the end).
+        var projections = new Dictionary<string, (char[] Aligned, string[] Inserts)>(StringComparer.Ordinal);
+        var insertWidths = new int[centre.Length + 1];
+        foreach (var member in upper)
+        {
+            if (projections.ContainsKey(member))
+                continue;
+            var projection = ProjectOntoCentre(centre, member);
+            projections[member] = projection;
+            for (int p = 0; p <= centre.Length; p++)
+                insertWidths[p] = Math.Max(insertWidths[p], projection.Inserts[p].Length);
+        }
+
+        var rows = new string[raw.Count];
+        for (int i = 0; i < raw.Count; i++)
+        {
+            var (aligned, inserts) = projections[upper[i]];
+            var row = new StringBuilder();
+            int next = 0; // next residue of the original (cased) sequence
+
+            void Append(char column) => row.Append(column == '-' ? '-' : raw[i][next++]);
+
+            for (int p = 0; p <= centre.Length; p++)
+            {
+                foreach (char ch in inserts[p])
+                    Append(ch);
+                row.Append('-', insertWidths[p] - inserts[p].Length);
+                if (p < centre.Length)
+                    Append(aligned[p]);
+            }
+
+            rows[i] = row.ToString();
+        }
+
+        return rows;
+    }
+
+    private static string StripGaps(string? sequence)
+        => sequence == null ? "" : sequence.Replace("-", "").Replace(".", "");
+
+    private static (char[] Aligned, string[] Inserts) ProjectOntoCentre(string centre, string member)
+    {
+        var aligned = new char[centre.Length];
+        var inserts = Enumerable.Repeat("", centre.Length + 1).ToArray();
+
+        if (member == centre)
+        {
+            centre.CopyTo(0, aligned, 0, centre.Length);
+        }
+        else if (member.Length == 0)
+        {
+            Array.Fill(aligned, '-');
+        }
+        else
+        {
+            var pair = Alignment.SequenceAligner.GlobalAlignAffine(centre, member, GeneAlignmentScoring);
+            int p = 0;
+            for (int c = 0; c < pair.AlignedSequence1.Length; c++)
+            {
+                if (pair.AlignedSequence1[c] == '-')
+                    inserts[p] += pair.AlignedSequence2[c];
+                else
+                    aligned[p++] = pair.AlignedSequence2[c];
+            }
+        }
+
+        return (aligned, inserts);
+    }
+
+    // Applies the aligner and checks its contract; identical members need no alignment.
+    private static IReadOnlyList<string> AlignMembers(
+        List<string> members,
+        Func<IReadOnlyList<string>, IReadOnlyList<string>>? aligner)
+    {
+        if (members.Count < 2 || members.All(m => string.Equals(m, members[0], StringComparison.Ordinal)))
+            return members;
+
+        var aligned = (aligner ?? AlignGeneSequences)(members);
+        if (aligned == null || aligned.Count != members.Count
+            || aligned.Any(r => r == null || r.Length != aligned[0].Length))
+        {
+            throw new InvalidOperationException(
+                "The aligner must return one row per input sequence, all of the same length.");
+        }
+
+        return aligned;
+    }
+
+    // Genome id → gene id → sequence (gene ids are only unique within a genome).
+    private static Dictionary<string, Dictionary<string, string>> IndexGenes(
+        IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes)
+    {
+        var index = new Dictionary<string, Dictionary<string, string>>(genomes.Count);
+        foreach (var (genomeId, genes) in genomes)
+        {
+            var byId = new Dictionary<string, string>();
+            foreach (var (geneId, sequence) in genes ?? Array.Empty<(string, string)>())
+                byId.TryAdd(geneId, sequence ?? string.Empty);
+            index[genomeId] = byId;
+        }
+
+        return index;
+    }
+
+    // The (genome, sequence) members of a cluster with one gene per genome, in cluster.GeneIds
+    // order; null when the cluster has paralogs or a gene id cannot be identified. An id that
+    // occurs in one genome only identifies itself; an id shared by several genomes is read from
+    // cluster.GenomeIds at the same position (ClusterGenes lists the two in parallel for
+    // single-copy clusters).
+    private static List<(string GenomeId, string Sequence)>? ResolveSingleCopyMembers(
+        GeneCluster cluster,
+        Dictionary<string, Dictionary<string, string>> index,
+        ILookup<string, string> owners)
+    {
+        var geneIds = cluster.GeneIds;
+        var genomeIds = cluster.GenomeIds;
+        if (genomeIds.Count != geneIds.Count)
+            return null;
+
+        var members = new List<(string, string)>(geneIds.Count);
+        for (int i = 0; i < geneIds.Count; i++)
+        {
+            string genomeId = genomeIds[i];
+            var holders = owners[geneIds[i]];
+            if (holders.Count() == 1)
+                genomeId = holders.First();
+
+            if (!index.TryGetValue(genomeId, out var genes) || !genes.TryGetValue(geneIds[i], out var sequence))
+                return null;
+            members.Add((genomeId, sequence));
+        }
+
+        return members;
+    }
+
+    // Gene id → the genomes that have a gene with that id.
+    private static ILookup<string, string> IndexOwners(Dictionary<string, Dictionary<string, string>> index)
+        => index.SelectMany(g => g.Value.Keys.Select(id => (id, Genome: g.Key)))
+            .ToLookup(x => x.id, x => x.Genome);
+
     /// <summary>
     /// Selects single-copy core gene clusters as phylogenetic markers, ranked by their
-    /// number of parsimony-informative sites. A cluster qualifies as a marker when it is a
-    /// <em>single-copy core</em> cluster — present in all <paramref name="totalGenomes"/>
-    /// genomes with exactly one gene per genome (Ding et al. 2018, panX: "gene clusters in
-    /// which all strains are represented exactly once"; Page et al. 2015, Roary: paralog-
-    /// containing clusters are filtered out) — and it contains at least one parsimony-
-    /// informative site (panX extracts the variable positions; fully conserved clusters
-    /// carry no signal). Qualifying markers are returned ordered by descending parsimony-
-    /// informative-site count (most informative first), capped at <paramref name="maxMarkers"/>.
+    /// number of parsimony-informative sites. A cluster qualifies when it is <em>single-copy
+    /// core</em> — present in all <paramref name="totalGenomes"/> genomes with exactly one gene
+    /// per genome (Ding et al. 2018, panX: "gene clusters in which all strains are represented
+    /// exactly once"; Page et al. 2015, Roary filters out paralog-containing clusters) — and the
+    /// multiple alignment of its members (<see cref="AlignGeneSequences"/>; as in panX and Roary,
+    /// members are aligned before columns are read) has at least one parsimony-informative site
+    /// (<see cref="CountParsimonyInformativeSites(IReadOnlyList{string})"/>). Markers are ordered
+    /// by descending site count (ties by ordinal cluster id), capped at
+    /// <paramref name="maxMarkers"/>. Ranking by this count is the library's criterion; panX and
+    /// Roary themselves use every single-copy core gene.
     /// </summary>
     /// <param name="genomes">Genome id → list of (gene id, sequence) entries, used to
-    /// recover each cluster's per-genome member sequences for parsimony scoring.</param>
+    /// recover each cluster's per-genome member sequences.</param>
     /// <param name="coreClusters">Candidate clusters (typically the core set from
     /// <see cref="GetCoreGeneClusters"/>).</param>
     /// <param name="totalGenomes">Total number of genomes in the analysis; a marker must be
     /// present in all of them with exactly one gene each.</param>
-    /// <param name="maxMarkers">Maximum number of markers to return (panX/micropan keep the
-    /// top-scoring set; default 100).</param>
+    /// <param name="maxMarkers">Maximum number of markers to return (default 100).</param>
     public static IEnumerable<GeneCluster> SelectPhylogeneticMarkers(
         IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
         IEnumerable<GeneCluster> coreClusters,
         int totalGenomes,
         int maxMarkers = DefaultMaxMarkers)
+        => SelectPhylogeneticMarkers(
+            genomes, coreClusters, totalGenomes, maxMarkers, aligner: null, GeneSequenceType.Auto);
+
+    /// <summary>
+    /// <see cref="SelectPhylogeneticMarkers(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, IEnumerable{GeneCluster}, int, int)"/>
+    /// with a caller-supplied multiple aligner (e.g. MAFFT or PRANK, as panX and Roary use) and
+    /// an explicit alphabet.
+    /// </summary>
+    /// <param name="genomes">Genome id → list of (gene id, sequence).</param>
+    /// <param name="coreClusters">Candidate clusters.</param>
+    /// <param name="totalGenomes">Number of genomes in the analysis.</param>
+    /// <param name="maxMarkers">Maximum number of markers.</param>
+    /// <param name="aligner">
+    /// Unaligned member sequences → equal-length rows in the same order. Null =
+    /// <see cref="AlignGeneSequences"/>. Not called when all members are identical.
+    /// </param>
+    /// <param name="sequenceType">Alphabet of the genes.</param>
+    public static IEnumerable<GeneCluster> SelectPhylogeneticMarkers(
+        IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
+        IEnumerable<GeneCluster> coreClusters,
+        int totalGenomes,
+        int maxMarkers,
+        Func<IReadOnlyList<string>, IReadOnlyList<string>>? aligner,
+        GeneSequenceType sequenceType)
     {
         if (genomes == null || coreClusters == null || totalGenomes <= 0 || maxMarkers <= 0)
             return Enumerable.Empty<GeneCluster>();
 
-        // Map every gene id to its sequence for fast per-cluster member lookup.
-        var geneSequences = new Dictionary<string, string>();
-        foreach (var genes in genomes.Values)
-        {
-            if (genes == null)
-                continue;
-            foreach (var (geneId, sequence) in genes)
-                geneSequences[geneId] = sequence ?? string.Empty;
-        }
-
+        var index = IndexGenes(genomes);
+        var owners = IndexOwners(index);
         var scored = new List<(GeneCluster Cluster, int Pis)>();
 
         foreach (var cluster in coreClusters)
         {
             // Single-copy core: present in every genome with exactly one gene per genome
             // (panX "all strains represented exactly once"; Roary paralog filtering).
-            if (cluster.GenomeCount != totalGenomes)
-                continue; // not core (absent from at least one genome)
-            if (cluster.GeneIds.Count != totalGenomes)
-                continue; // a genome contributes 0 or >= 2 genes -> not single-copy (paralog)
+            if (cluster.GenomeCount != totalGenomes || cluster.GeneIds.Count != totalGenomes)
+                continue;
 
-            var members = cluster.GeneIds
-                .Select(g => geneSequences.TryGetValue(g, out var s) ? s : string.Empty)
-                .ToList();
+            var members = ResolveSingleCopyMembers(cluster, index, owners);
+            if (members == null)
+                continue;
 
-            int pis = CountParsimonyInformativeSites(members);
+            var aligned = AlignMembers(members.Select(m => m.Sequence).ToList(), aligner);
+            int pis = CountParsimonyInformativeSites(aligned, sequenceType);
 
-            // panX keeps only the variable (informative) markers.
             if (pis >= MinInformativeSites)
                 scored.Add((cluster, pis));
         }
