@@ -10,6 +10,10 @@
 //   https://doi.org/10.1101/861054
 // The TLOD / NLOD numbers are the ONCO-SOMATIC-001 GATK oracle, not a run of this library.
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -30,8 +34,8 @@ public sealed class CallSomaticMutationsMutect2Tests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.CallSomaticMutationsMutect2(null!, 30));
-            Assert.Throws<ArgumentException>(() => OncologyTools.CallSomaticMutationsMutect2(Mutect2Panel(), baseQuality: 0));
-            Assert.Throws<ArgumentException>(() => OncologyTools.CallSomaticMutationsMutect2(
+            Assert.Catch<ArgumentException>(() => OncologyTools.CallSomaticMutationsMutect2(Mutect2Panel(), baseQuality: 0));
+            Assert.Catch<ArgumentException>(() => OncologyTools.CallSomaticMutationsMutect2(
                 [new VariantObservationItem("chr1", 100, "A", "T", 200, 100, 0, 100)], 30),
                 "more tumour alt reads than tumour total reads is impossible");
         });

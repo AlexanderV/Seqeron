@@ -43,7 +43,10 @@ public sealed class BundledAbisSignatureMatrixTests
         {
             Assert.That(method.GetParameters(), Is.Empty,
                 "MCP-ONCO-001: the ABIS matrix is bundled, so the tool takes no argument");
-            Assert.That(method.GetCustomAttribute<DescriptionAttribute>()?.Description, Does.Contain("ABIS"),
+            // Qualified: NUnit.Framework also defines a DescriptionAttribute, so the bare name is ambiguous.
+            Assert.That(
+                method.GetCustomAttribute<System.ComponentModel.DescriptionAttribute>()?.Description,
+                Does.Contain("ABIS"),
                 "MCP-ONCO-001 ASM-5: the description names the ABIS signature, not CIBERSORT-LM22");
         });
     }

@@ -23,22 +23,26 @@ public sealed class DetectOxogArtifactsTests
         Assert.Throws<ArgumentNullException>(() => OncologyTools.DetectOxogArtifacts(null!));
     }
 
-    // D076 - ONCO-ARTIFACT-001 M3/M6: a G>T observation with 200 alternate reads on read 1 and 100 on read 2 has
-    // GIV 2.0, above the Damage-estimator threshold of 1.5, so it is called an OxoG artifact; the A>G observation
-    // is in no artifact class.
+    // D076 - ONCO-ARTIFACT-001 M3/M6: the tool selects the confirmed 8-oxoguanine artifacts, it does not
+    // report one call per observation. The G>T observation with 200 alternate reads on read 1 and 100 on
+    // read 2 has GIV 2.0, above the Damage-estimator threshold of 1.5, so it is the one call returned; the
+    // A>G observation is in no artifact class and is therefore absent (classify_artifact is the tool that
+    // reports a verdict for an observation of any class).
     [Test]
     public void DetectOxogArtifacts_Binding_InvokesSuccessfully()
     {
         var calls = OncologyTools.DetectOxogArtifacts(Observations()).Calls;
 
-        Assert.That(calls, Has.Count.EqualTo(2), "one call per observation, input order preserved");
+        Assert.That(calls, Has.Count.EqualTo(1),
+            "ONCO-ARTIFACT-001 M3/M5: only the confirmed OxoG observation is returned, not the A>G one");
         Assert.Multiple(() =>
         {
             Assert.That(calls[0].Type, Is.EqualTo("OxoG"), "ONCO-ARTIFACT-001 M3 (Chen et al. 2017)");
             Assert.That(calls[0].GivScore, Is.EqualTo(2.0).Within(1e-12),
                 "ONCO-ARTIFACT-001 M6: GIV = 200/100 = 2.0");
             Assert.That(calls[0].IsArtifact, Is.True, "ONCO-ARTIFACT-001 M6: GIV 2.0 > 1.5 (Damage-estimator)");
-            Assert.That(calls[1].Type, Is.EqualTo("None"), "ONCO-ARTIFACT-001 M5: A>G is not an artifact class");
+            Assert.That(calls.Select(c => c.Type), Does.Not.Contain("None"),
+                "ONCO-ARTIFACT-001 M5: A>G is not an artifact class, so it is not an OxoG call");
         });
     }
 

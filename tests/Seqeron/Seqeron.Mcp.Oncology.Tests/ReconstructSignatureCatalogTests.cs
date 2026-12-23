@@ -11,6 +11,10 @@
 // and s1 = (1, 1) and exposures (2, 3), channel 0 = 1*2 + 1*3 = 5 and channel 1 = 0*2 + 1*3 = 3
 // (ONCO-SIG-002 M7) - not a run of this library.
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -33,13 +37,13 @@ public sealed class ReconstructSignatureCatalogTests
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.ReconstructSignatureCatalog(null!, [1.0]));
             Assert.Throws<ArgumentNullException>(() => OncologyTools.ReconstructSignatureCatalog(TwoSignatures(), null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.ReconstructSignatureCatalog(
+            Assert.Catch<ArgumentException>(() => OncologyTools.ReconstructSignatureCatalog(
                 [[1.0, 0.0]], [1.0, 2.0]),
                 "ONCO-SIG-002: there is exactly one exposure per signature");
-            Assert.Throws<ArgumentException>(() => OncologyTools.ReconstructSignatureCatalog(
+            Assert.Catch<ArgumentException>(() => OncologyTools.ReconstructSignatureCatalog(
                 [[1.0, 0.0], [1.0]], [1.0, 2.0]),
                 "all signatures span the same channels");
-            Assert.Throws<ArgumentException>(() => OncologyTools.ReconstructSignatureCatalog(
+            Assert.Catch<ArgumentException>(() => OncologyTools.ReconstructSignatureCatalog(
                 TwoSignatures(), [2.0, double.NaN]));
         });
     }

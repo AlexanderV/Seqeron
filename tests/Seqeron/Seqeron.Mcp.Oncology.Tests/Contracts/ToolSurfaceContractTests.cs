@@ -19,6 +19,9 @@ using ModelContextProtocol.Server;
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
 
+// NUnit.Framework also defines a DescriptionAttribute, so the bare name is ambiguous in this file.
+using DescriptionAttribute = System.ComponentModel.DescriptionAttribute;
+
 namespace Seqeron.Mcp.Oncology.Tests;
 
 /// <summary>

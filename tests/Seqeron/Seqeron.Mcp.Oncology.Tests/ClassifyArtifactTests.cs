@@ -5,6 +5,10 @@
 // Source: Do & Dobrovic (2015), Clin Chem 61(1):64-71 - formalin-fixation cytosine deamination produces C>T (and the reverse-complement G>A) artifacts; https://doi.org/10.1373/clinchem.2014.223040
 // Source: Chen et al. (2017), Science 355(6326):752-756 (8-oxoguanine damage) and Costello et al. (2013), Nucleic Acids Res 41(6):e67 - oxidative damage produces G>T (and the reverse-complement C>A) artifacts; the Damage-estimator GIV score is the ratio of alternate reads on read 1 to read 2, damaged above 1.5; https://doi.org/10.1126/science.aai8690
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -25,8 +29,8 @@ public sealed class ClassifyArtifactTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.ClassifyArtifact(null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.ClassifyArtifact(Observation("N", "T")));
-            Assert.Throws<ArgumentException>(() => OncologyTools.ClassifyArtifact(
+            Assert.Catch<ArgumentException>(() => OncologyTools.ClassifyArtifact(Observation("N", "T")));
+            Assert.Catch<ArgumentException>(() => OncologyTools.ClassifyArtifact(
                 new ArtifactObservationItem("C", "T", -1, 50, 20, 20, 20, 20)));
         });
     }

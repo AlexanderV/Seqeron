@@ -11,6 +11,10 @@
 // Source: NCBI genetic code Table 1 for the codon translations (ATG = M, AAA = K, GAT = D, GGT = G,
 //   TAA = stop); https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -33,13 +37,13 @@ public sealed class PredictFusionProteinTests
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.PredictFusionProtein(null!, "ATGAAA", "GATGGT"));
             Assert.Throws<ArgumentNullException>(() => OncologyTools.PredictFusionProtein(Breakpoint(6, 0), null!, "GATGGT"));
-            Assert.Throws<ArgumentException>(() => OncologyTools.PredictFusionProtein(Breakpoint(6, 3), "ATGAAA", "GATGGT"),
+            Assert.Catch<ArgumentException>(() => OncologyTools.PredictFusionProtein(Breakpoint(6, 3), "ATGAAA", "GATGGT"),
                 "ONCO-FUSION-003: a coding-start phase is a codon offset 0, 1 or 2");
-            Assert.Throws<ArgumentException>(() => OncologyTools.PredictFusionProtein(Breakpoint(99, 0), "ATGAAA", "GATGGT"),
+            Assert.Catch<ArgumentException>(() => OncologyTools.PredictFusionProtein(Breakpoint(99, 0), "ATGAAA", "GATGGT"),
                 "the 5' coding base count may not exceed the supplied 5' coding sequence");
-            Assert.Throws<ArgumentException>(() => OncologyTools.PredictFusionProtein(Breakpoint(6, 0), "ATGXAA", "GATGGT"),
+            Assert.Catch<ArgumentException>(() => OncologyTools.PredictFusionProtein(Breakpoint(6, 0), "ATGXAA", "GATGGT"),
                 "the coding sequences are DNA");
-            Assert.Throws<ArgumentException>(() => OncologyTools.PredictFusionProtein(
+            Assert.Catch<ArgumentException>(() => OncologyTools.PredictFusionProtein(
                 new FusionBreakpointItem("EML4", "ALK", "Promoter", "Cds", 6, 0), "ATGAAA", "GATGGT"),
                 "the breakpoint sites must be documented enum names");
         });

@@ -4,6 +4,10 @@
 // Backing unit: ONCO-TMB-001 - docs/Evidence/ONCO-TMB-001-Evidence.md, tests/TestSpecs/ONCO-TMB-001.md
 // Source: FDA approval of pembrolizumab for TMB-H solid tumours - TMB-high is defined as >= 10 mutations/megabase (re-checked via WebSearch snippet, Evidence S7; Marcus et al. 2021, Clin Cancer Res 27(17):4685, https://doi.org/10.1158/1078-0432.CCR-21-0327)
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -20,7 +24,7 @@ public sealed class ClassifyTmbTests
     public void ClassifyTmb_Schema_ValidatesCorrectly()
     {
         Assert.DoesNotThrow(() => OncologyTools.ClassifyTmb(10.0));
-        Assert.Throws<ArgumentException>(() => OncologyTools.ClassifyTmb(-0.1),
+        Assert.Catch<ArgumentException>(() => OncologyTools.ClassifyTmb(-0.1),
             "a negative mutation rate is out of range");
     }
 

@@ -5,6 +5,10 @@
 // Source: Senkin (2021), MSA, BMC Bioinformatics 22:540 and sigminer sig_fit_bootstrap - the bootstrap resamples the mutation catalogue (multinomial) and refits the exposures per replicate, reporting the percentile interval (Efron 1979); https://pmc.ncbi.nlm.nih.gov/articles/PMC8567580/
 // Source: Lawson & Hanson (1974), Solving Least Squares Problems, Ch. 23 (active-set non-negative least squares) as used by MutationalPatterns (Blokzijl et al. 2018, Genome Medicine 10:33) and deconstructSigs - the signature exposures are the NNLS solution of catalog = signatures^T * exposures
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -27,11 +31,11 @@ public sealed class BootstrapSignatureExposuresTests
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.BootstrapSignatureExposures(
                 null!, new[] { new[] { 1.0 } }, replicates: 100, seed: 42));
-            Assert.Throws<ArgumentException>(() => OncologyTools.BootstrapSignatureExposures(
+            Assert.Catch<ArgumentException>(() => OncologyTools.BootstrapSignatureExposures(
                 new[] { 10 }, new[] { new[] { 1.0 } }, replicates: 0, seed: 42));
-            Assert.Throws<ArgumentException>(() => OncologyTools.BootstrapSignatureExposures(
+            Assert.Catch<ArgumentException>(() => OncologyTools.BootstrapSignatureExposures(
                 new[] { 10 }, new[] { new[] { 1.0 } }, replicates: 100, confidence: 1.5, seed: 42));
-            Assert.Throws<ArgumentException>(() => OncologyTools.BootstrapSignatureExposures(
+            Assert.Catch<ArgumentException>(() => OncologyTools.BootstrapSignatureExposures(
                 new[] { -1 }, new[] { new[] { 1.0 } }, replicates: 100, seed: 42));
         });
     }

@@ -9,6 +9,10 @@
 // The expected bounds are the ONCO-VAF-001 oracle printed by scipy 1.18.1
 // `binomtest(k, n).proportion_ci(confidence, method="wilson")`, not a run of this library.
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -28,13 +32,13 @@ public sealed class VafConfidenceIntervalTests
         Assert.DoesNotThrow(() => OncologyTools.VafConfidenceInterval(25, 100));
         Assert.Multiple(() =>
         {
-            Assert.Throws<ArgumentException>(() => OncologyTools.VafConfidenceInterval(-1, 100));
-            Assert.Throws<ArgumentException>(() => OncologyTools.VafConfidenceInterval(101, 100));
-            Assert.Throws<ArgumentException>(() => OncologyTools.VafConfidenceInterval(0, 0),
+            Assert.Catch<ArgumentException>(() => OncologyTools.VafConfidenceInterval(-1, 100));
+            Assert.Catch<ArgumentException>(() => OncologyTools.VafConfidenceInterval(101, 100));
+            Assert.Catch<ArgumentException>(() => OncologyTools.VafConfidenceInterval(0, 0),
                 "an interval is undefined with zero trials");
-            Assert.Throws<ArgumentException>(() => OncologyTools.VafConfidenceInterval(25, 100, confidence: 0.0));
-            Assert.Throws<ArgumentException>(() => OncologyTools.VafConfidenceInterval(25, 100, confidence: 1.0));
-            Assert.Throws<ArgumentException>(() => OncologyTools.VafConfidenceInterval(25, 100, confidence: double.NaN));
+            Assert.Catch<ArgumentException>(() => OncologyTools.VafConfidenceInterval(25, 100, confidence: 0.0));
+            Assert.Catch<ArgumentException>(() => OncologyTools.VafConfidenceInterval(25, 100, confidence: 1.0));
+            Assert.Catch<ArgumentException>(() => OncologyTools.VafConfidenceInterval(25, 100, confidence: double.NaN));
         });
     }
 

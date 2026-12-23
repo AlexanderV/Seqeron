@@ -5,6 +5,10 @@
 // Source: Saunders et al. (2012), Strelka, Bioinformatics 28(14):1811-1817, https://doi.org/10.1093/bioinformatics/bts271 (tumour/normal somatic calling)
 // Source: GATK Mutect2 documentation (Benjamin et al. 2019), mutect.tex - allele fraction AF = alt reads / total reads; https://raw.githubusercontent.com/broadinstitute/gatk/master/docs/mutect/mutect.tex
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -26,7 +30,7 @@ public sealed class SomaticScoreTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.SomaticScore(null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.SomaticScore(
+            Assert.Catch<ArgumentException>(() => OncologyTools.SomaticScore(
                 new VariantObservationItem("chr7", 140753336, "A", "T", 101, 100, 0, 100)));
         });
     }

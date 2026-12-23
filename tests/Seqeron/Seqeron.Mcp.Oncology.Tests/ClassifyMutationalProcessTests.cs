@@ -5,6 +5,10 @@
 // Source: Rosenthal et al. (2016), deconstructSigs, Genome Biology 17:31 - signature.cutoff 0.06: a signature whose normalised contribution is below 6% is set to zero; https://doi.org/10.1186/s13059-016-0893-4
 // Source: COSMIC Mutational Signatures, SBS aetiologies (SBS1/SBS5 clock-like / ageing, SBS2/SBS13 APOBEC, SBS4 tobacco smoking, SBS7a ultraviolet light, SBS6/SBS15/SBS20/SBS26 mismatch-repair deficiency); https://cancer.sanger.ac.uk/signatures/sbs/ ; Alexandrov et al. (2020), Nature 578:94-101, https://doi.org/10.1038/s41586-020-1943-3
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -30,9 +34,9 @@ public sealed class ClassifyMutationalProcessTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.ClassifyMutationalProcess(null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.ClassifyMutationalProcess(
+            Assert.Catch<ArgumentException>(() => OncologyTools.ClassifyMutationalProcess(
                 new[] { new SignatureExposureItem("SBS1", -1.0) }));
-            Assert.Throws<ArgumentException>(() => OncologyTools.ClassifyMutationalProcess(
+            Assert.Catch<ArgumentException>(() => OncologyTools.ClassifyMutationalProcess(
                 Exposures(), contributionCutoff: 1.5));
         });
     }

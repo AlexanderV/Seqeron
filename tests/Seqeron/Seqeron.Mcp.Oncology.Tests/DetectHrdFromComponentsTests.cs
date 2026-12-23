@@ -4,6 +4,10 @@
 // Backing unit: ONCO-HRD-001 - docs/Evidence/ONCO-HRD-001-Evidence.md, tests/TestSpecs/ONCO-HRD-001.md
 // Source: Telli et al. (2016), Clin Cancer Res 22(15):3764-3773 - HRD score is the unweighted sum LOH + TAI + LST, high at the published cut-off of 42; https://pubmed.ncbi.nlm.nih.gov/26957554/ (the >42 vs >=42 inequality is unresolved between sources, Evidence OQ-3, so these tests stay far from 42)
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -23,7 +27,7 @@ public sealed class DetectHrdFromComponentsTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.DetectHrdFromComponents(null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.DetectHrdFromComponents(new HrdComponentsItem(-1, 4, 3)));
+            Assert.Catch<ArgumentException>(() => OncologyTools.DetectHrdFromComponents(new HrdComponentsItem(-1, 4, 3)));
         });
     }
 

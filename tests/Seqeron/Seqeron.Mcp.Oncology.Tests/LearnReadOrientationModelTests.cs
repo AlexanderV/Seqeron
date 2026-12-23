@@ -8,6 +8,10 @@
 // The expected prior tables are the ONCO-ARTIFACT-001 R4 oracle written by `gatk LearnReadOrientationModel`
 // on exactly the sites of ReadOrientationModelData, not a run of this library.
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -33,13 +37,13 @@ public sealed class LearnReadOrientationModelTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.LearnReadOrientationModel(null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.LearnReadOrientationModel(
+            Assert.Catch<ArgumentException>(() => OncologyTools.LearnReadOrientationModel(
                 [new ReadOrientationSiteItem("CC", "A", 10, 10, 0, 5)]),
                 "the reference context is three bases, the site being the middle one");
-            Assert.Throws<ArgumentException>(() => OncologyTools.LearnReadOrientationModel(
+            Assert.Catch<ArgumentException>(() => OncologyTools.LearnReadOrientationModel(
                 [new ReadOrientationSiteItem("CCG", "C", 10, 10, 0, 5)]),
                 "the alternate base must differ from the reference base");
-            Assert.Throws<ArgumentException>(() => OncologyTools.LearnReadOrientationModel(
+            Assert.Catch<ArgumentException>(() => OncologyTools.LearnReadOrientationModel(
                 ReadOrientationModelData.Sites(), maxIterations: 0));
         });
     }

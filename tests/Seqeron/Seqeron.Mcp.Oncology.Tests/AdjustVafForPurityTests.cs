@@ -8,6 +8,10 @@
 // Source: Tarabichi et al. (2017) / CNAqc purity inversion (the worked diploid-heterozygote example: an
 //   expected VAF of 0.4 at 80 % purity inverts to a mutation copy number of 1).
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -27,12 +31,12 @@ public sealed class AdjustVafForPurityTests
         Assert.DoesNotThrow(() => OncologyTools.AdjustVafForPurity(0.40, 0.80, 2.0));
         Assert.Multiple(() =>
         {
-            Assert.Throws<ArgumentException>(() => OncologyTools.AdjustVafForPurity(-0.1, 0.8, 2.0));
-            Assert.Throws<ArgumentException>(() => OncologyTools.AdjustVafForPurity(1.1, 0.8, 2.0));
-            Assert.Throws<ArgumentException>(() => OncologyTools.AdjustVafForPurity(0.3, 1.5, 2.0));
-            Assert.Throws<ArgumentException>(() => OncologyTools.AdjustVafForPurity(0.3, 0.0, 2.0),
+            Assert.Catch<ArgumentException>(() => OncologyTools.AdjustVafForPurity(-0.1, 0.8, 2.0));
+            Assert.Catch<ArgumentException>(() => OncologyTools.AdjustVafForPurity(1.1, 0.8, 2.0));
+            Assert.Catch<ArgumentException>(() => OncologyTools.AdjustVafForPurity(0.3, 1.5, 2.0));
+            Assert.Catch<ArgumentException>(() => OncologyTools.AdjustVafForPurity(0.3, 0.0, 2.0),
                 "purity 0 (pure normal) divides by zero");
-            Assert.Throws<ArgumentException>(() => OncologyTools.AdjustVafForPurity(0.3, 0.8, 0.0),
+            Assert.Catch<ArgumentException>(() => OncologyTools.AdjustVafForPurity(0.3, 0.8, 0.0),
                 "the tumour copy number must be positive");
         });
     }

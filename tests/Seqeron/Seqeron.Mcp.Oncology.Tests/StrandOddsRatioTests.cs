@@ -8,6 +8,10 @@
 // The expected numbers are the ONCO-ARTIFACT-001 R1 oracle printed by gatk-package-4.6.1.0-local.jar
 // (StrandOddsRatio.calculateSOR), not a run of this library.
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -26,10 +30,10 @@ public sealed class StrandOddsRatioTests
         Assert.DoesNotThrow(() => OncologyTools.StrandOddsRatio(10, 10, 10, 10));
         Assert.Multiple(() =>
         {
-            Assert.Throws<ArgumentException>(() => OncologyTools.StrandOddsRatio(-1, 1, 1, 1));
-            Assert.Throws<ArgumentException>(() => OncologyTools.StrandOddsRatio(1, -1, 1, 1));
-            Assert.Throws<ArgumentException>(() => OncologyTools.StrandOddsRatio(1, 1, -1, 1));
-            Assert.Throws<ArgumentException>(() => OncologyTools.StrandOddsRatio(1, 1, 1, -1));
+            Assert.Catch<ArgumentException>(() => OncologyTools.StrandOddsRatio(-1, 1, 1, 1));
+            Assert.Catch<ArgumentException>(() => OncologyTools.StrandOddsRatio(1, -1, 1, 1));
+            Assert.Catch<ArgumentException>(() => OncologyTools.StrandOddsRatio(1, 1, -1, 1));
+            Assert.Catch<ArgumentException>(() => OncologyTools.StrandOddsRatio(1, 1, 1, -1));
         });
     }
 

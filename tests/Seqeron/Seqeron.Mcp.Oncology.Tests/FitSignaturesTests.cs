@@ -4,6 +4,10 @@
 // Backing unit: ONCO-SIG-002 - docs/Evidence/ONCO-SIG-002-Evidence.md, tests/TestSpecs/ONCO-SIG-002.md
 // Source: Lawson & Hanson (1974), Solving Least Squares Problems, Ch. 23 (active-set non-negative least squares) as used by MutationalPatterns (Blokzijl et al. 2018, Genome Medicine 10:33) and deconstructSigs - the signature exposures are the NNLS solution of catalog = signatures^T * exposures
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -25,10 +29,10 @@ public sealed class FitSignaturesTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.FitSignatures(null!, new[] { new[] { 1.0 } }));
-            Assert.Throws<ArgumentException>(() => OncologyTools.FitSignatures(
+            Assert.Catch<ArgumentException>(() => OncologyTools.FitSignatures(
                 new[] { 3.0, 4.0 }, new[] { new[] { 1.0 } }),
                 "a signature must have one weight per catalogue channel");
-            Assert.Throws<ArgumentException>(() => OncologyTools.FitSignatures(
+            Assert.Catch<ArgumentException>(() => OncologyTools.FitSignatures(
                 new[] { -1.0, 4.0 }, new[] { new[] { 1.0, 0.0 } }),
                 "a mutation catalogue has no negative channel");
         });

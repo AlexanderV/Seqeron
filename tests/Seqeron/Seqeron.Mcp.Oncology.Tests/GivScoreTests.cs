@@ -9,6 +9,10 @@
 //   https://www.nature.com/articles/nmeth.4254
 // Source: Ettwiller Damage-estimator (reference implementation); https://github.com/Ettwiller/Damage-estimator
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -28,8 +32,8 @@ public sealed class GivScoreTests
         Assert.DoesNotThrow(() => OncologyTools.GivScore(200, 100));
         Assert.Multiple(() =>
         {
-            Assert.Throws<ArgumentException>(() => OncologyTools.GivScore(-1, 10));
-            Assert.Throws<ArgumentException>(() => OncologyTools.GivScore(10, -1));
+            Assert.Catch<ArgumentException>(() => OncologyTools.GivScore(-1, 10));
+            Assert.Catch<ArgumentException>(() => OncologyTools.GivScore(10, -1));
         });
     }
 

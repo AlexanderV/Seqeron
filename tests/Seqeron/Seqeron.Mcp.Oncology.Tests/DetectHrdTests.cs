@@ -5,6 +5,10 @@
 // Source: Telli et al. (2016), Clin Cancer Res 22(15):3764-3773 - HRD score is the unweighted sum LOH + TAI + LST, high at the published cut-off of 42; https://pubmed.ncbi.nlm.nih.gov/26957554/ (the >42 vs >=42 inequality is unresolved between sources, Evidence OQ-3, so these tests stay far from 42)
 // Source: scarHRD calc.hrd.R (reference implementation) - HRD-LOH counts LOH regions with minor == 0 and major != 0 whose length is strictly > 15,000,000 bp and that do not cover the whole chromosome; https://raw.githubusercontent.com/sztup/scarHRD/master/R/calc.hrd.R
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -25,8 +29,8 @@ public sealed class DetectHrdTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.DetectHrd(null!, 4, 3));
-            Assert.Throws<ArgumentException>(() => OncologyTools.DetectHrd(SevenSegmentDataset(), -1, 3));
-            Assert.Throws<ArgumentException>(() => OncologyTools.DetectHrd(
+            Assert.Catch<ArgumentException>(() => OncologyTools.DetectHrd(SevenSegmentDataset(), -1, 3));
+            Assert.Catch<ArgumentException>(() => OncologyTools.DetectHrd(
                 new[] { new AlleleSpecificSegmentItem("chr1", 0, 0, 1, 0) }, 4, 3));
         });
     }

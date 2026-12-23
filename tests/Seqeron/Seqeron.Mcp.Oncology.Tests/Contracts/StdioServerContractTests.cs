@@ -72,22 +72,23 @@ public sealed class StdioServerContractTests : StdioServerContractTestsBase
         });
     }
 
-    // M9 / INV-7 - JSON has no NaN or Infinity: an undefined statistic is an explicit null.
-    // CalculateVAF of an observation with zero reads and the z-score of a zero-variance cohort are
-    // undefined (ONCO-VAF-001: AF = alt / (ref + alt), GATK Mutect2; ONCO-EXPR-001: z = (x - mu) / sigma,
-    // cBioPortal z-score specification).
+    // M9 / INV-7 - JSON has no NaN or Infinity: a statistic the backing unit leaves undefined reaches the
+    // model as an explicit null. A GIV score with read-1 support and no read-2 support is +infinity in the
+    // backing unit ("+∞ when only r2Count is 0" - ONCO-ARTIFACT-001, GIV is an R1/R2 ratio, Chen et al.
+    // 2017), which has no JSON number, so the tool reports null.
+    //
+    // NOTE: three values that look like candidates are NOT undefined, because their backing units define or
+    // reject them: a zero-coverage VAF is "treated as 0 (no coverage)" (tests/TestSpecs/ONCO-VAF-001.md
+    // section 1.3), a zero-norm cosine similarity is 0.0 by convention (tests/TestSpecs/ONCO-SIG-002.md S2),
+    // and a zero-variance expression cohort is rejected as invalid input rather than reported as NA
+    // (tests/TestSpecs/ONCO-EXPR-001.md section 1.3). Each is asserted in its own fixture.
     [Test]
     public async Task UndefinedStatistics_AreExplicitNulls()
     {
-        var vaf = await CallAsync("variant_allele_fraction", new { altReads = 0, totalReads = 0 });
-        var z = await CallAsync("expression_z_score", new { value = 4.0, referenceCohort = new[] { 4.0, 4.0 } });
+        var giv = await CallAsync("giv_score", new { r1Count = 50, r2Count = 0 });
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(vaf.GetProperty("variantAlleleFraction").ValueKind, Is.EqualTo(JsonValueKind.Null),
-                "0/0 is undefined (ONCO-VAF-001); JSON has no NaN");
-            Assert.That(z.GetProperty("zScore").ValueKind, Is.EqualTo(JsonValueKind.Null),
-                "a zero-variance cohort gives an undefined z-score (ONCO-EXPR-001); JSON has no Infinity");
-        });
+        Assert.That(giv.GetProperty("score").ValueKind, Is.EqualTo(JsonValueKind.Null),
+            "50 read-1 observations against no read-2 observation have no finite ratio "
+            + "(ONCO-ARTIFACT-001); JSON has no Infinity");
     }
 }

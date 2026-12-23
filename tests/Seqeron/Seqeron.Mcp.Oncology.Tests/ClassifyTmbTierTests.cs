@@ -4,6 +4,10 @@
 // Backing unit: ONCO-TMB-001 - docs/Evidence/ONCO-TMB-001-Evidence.md, tests/TestSpecs/ONCO-TMB-001.md
 // Source: ONCO-TMB-001 Evidence addendum 2026-12-23 - Goodman et al. 2017 / FoundationOne CDx TMB bands: low 1-5, intermediate 6-19, high >= 20 mutations/Mb (https://doi.org/10.1158/1535-7163.MCT-17-0386)
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -20,7 +24,7 @@ public sealed class ClassifyTmbTierTests
     public void ClassifyTmbTier_Schema_ValidatesCorrectly()
     {
         Assert.DoesNotThrow(() => OncologyTools.ClassifyTmbTier(12.0));
-        Assert.Throws<ArgumentException>(() => OncologyTools.ClassifyTmbTier(-1.0));
+        Assert.Catch<ArgumentException>(() => OncologyTools.ClassifyTmbTier(-1.0));
     }
 
     // D050 - ONCO-TMB-001 Evidence addendum: the three FoundationOne / Goodman 2017 bands.

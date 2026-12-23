@@ -4,6 +4,10 @@
 // Backing unit: ONCO-MSI-001 - docs/Evidence/ONCO-MSI-001-Evidence.md, tests/TestSpecs/ONCO-MSI-001.md
 // Source: Boland et al. (1998), NCI Workshop on microsatellite instability, Cancer Res 58:5248-5257 - Bethesda five-marker panel: >= 2/5 unstable = MSI-H, 1/5 = MSI-L, 0/5 = MSS; https://pubmed.ncbi.nlm.nih.gov/9823339/
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -23,9 +27,9 @@ public sealed class ClassifyBethesdaPanelTests
         Assert.DoesNotThrow(() => OncologyTools.ClassifyBethesdaPanel(2, 5));
         Assert.Multiple(() =>
         {
-            Assert.Throws<ArgumentException>(() => OncologyTools.ClassifyBethesdaPanel(6, 5));
-            Assert.Throws<ArgumentException>(() => OncologyTools.ClassifyBethesdaPanel(-1, 5));
-            Assert.Throws<ArgumentException>(() => OncologyTools.ClassifyBethesdaPanel(0, 0));
+            Assert.Catch<ArgumentException>(() => OncologyTools.ClassifyBethesdaPanel(6, 5));
+            Assert.Catch<ArgumentException>(() => OncologyTools.ClassifyBethesdaPanel(-1, 5));
+            Assert.Catch<ArgumentException>(() => OncologyTools.ClassifyBethesdaPanel(0, 0));
         });
     }
 

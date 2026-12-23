@@ -5,6 +5,10 @@
 // Source: cBioPortal mRNA z-score normalization specification and cbioportal-core NormalizeExpressionLevels.java - z = (value - mean of the reference cohort) / sample standard deviation (n-1 denominator); https://docs.cbioportal.org/z-score-normalization-script/
 // Source: cBioPortal FAQ - the default outlier threshold is +/- 2 z-scores; https://docs.cbioportal.org/user-guide/faq/
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -25,7 +29,7 @@ public sealed class IdentifyExpressionOutliersTests
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.IdentifyExpressionOutliers(null!, Cohorts()));
             Assert.Throws<ArgumentNullException>(() => OncologyTools.IdentifyExpressionOutliers(Sample(), null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.IdentifyExpressionOutliers(
+            Assert.Catch<ArgumentException>(() => OncologyTools.IdentifyExpressionOutliers(
                 Sample(), Cohorts(), threshold: 0.0));
         });
     }

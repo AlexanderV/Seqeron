@@ -15,8 +15,11 @@ public sealed class ExpressionZScoreTests
 {
     #region expression_z_score
 
-    // S097 - schema: the reference cohort is required and needs at least two values for a sample standard
-    // deviation; a zero-variance cohort gives an undefined z-score, reported as null (INV-7).
+    // S097 - schema: the reference cohort is required, needs at least two values for a sample standard
+    // deviation, and must have a standard deviation above 0 - a constant cohort has no scale to divide by,
+    // which the backing unit rejects as invalid input rather than reporting a value (ONCO-EXPR-001 section
+    // 1.3: "Zero-SD (constant) reference cohort -> no defined z-score (NA in the reference impl)";
+    // cBioPortal NormalizeExpressionLevels.java).
     [Test]
     public void ExpressionZScore_Schema_ValidatesCorrectly()
     {
@@ -24,10 +27,10 @@ public sealed class ExpressionZScoreTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentNullException>(() => OncologyTools.ExpressionZScore(10.0, null!));
-            Assert.Throws<ArgumentException>(() => OncologyTools.ExpressionZScore(10.0, new[] { 4.0 }),
+            Assert.Catch<ArgumentException>(() => OncologyTools.ExpressionZScore(10.0, new[] { 4.0 }),
                 "a sample standard deviation needs at least two observations (n-1 denominator)");
-            Assert.That(OncologyTools.ExpressionZScore(4.0, new[] { 4.0, 4.0 }).ZScore, Is.Null,
-                "a zero-variance cohort has no z-score; JSON has no Infinity (INV-7)");
+            Assert.Catch<ArgumentException>(() => OncologyTools.ExpressionZScore(4.0, new[] { 4.0, 4.0 }),
+                "ONCO-EXPR-001: a zero-variance cohort has no defined z-score and is rejected");
         });
     }
 

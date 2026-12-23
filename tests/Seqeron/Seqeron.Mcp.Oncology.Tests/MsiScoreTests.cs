@@ -4,6 +4,10 @@
 // Backing unit: ONCO-MSI-001 - docs/Evidence/ONCO-MSI-001-Evidence.md, tests/TestSpecs/ONCO-MSI-001.md
 // Source: niu-lab/msisensor2 README (reference implementation, opened in Evidence S7) - "the msi score (number of msi sites / all valid sites) ... The recommended msi score cutoff value is 20% (msi high: msi score >= 20%)"; https://raw.githubusercontent.com/niu-lab/msisensor2/master/README.md
 //
+// NOTE (U5): the argument-domain assertions use Assert.Catch<ArgumentException>, not Assert.Throws. The
+// backing unit raises ArgumentOutOfRangeException - an ArgumentException - wherever a value is out of its
+// documented range, and the tool delegates without re-wrapping it (no logic of its own); NUnit's
+// Assert.Throws demands the exact type, Assert.Catch accepts the documented type or a derived one.
 // Research-grade, alpha, not for clinical or diagnostic use.
 using NUnit.Framework;
 using Seqeron.Mcp.Oncology.Tools;
@@ -23,10 +27,10 @@ public sealed class MsiScoreTests
         Assert.DoesNotThrow(() => OncologyTools.MsiScore(5, 25));
         Assert.Multiple(() =>
         {
-            Assert.Throws<ArgumentException>(() => OncologyTools.MsiScore(26, 25),
+            Assert.Catch<ArgumentException>(() => OncologyTools.MsiScore(26, 25),
                 "more unstable loci than valid loci is impossible");
-            Assert.Throws<ArgumentException>(() => OncologyTools.MsiScore(-1, 25));
-            Assert.Throws<ArgumentException>(() => OncologyTools.MsiScore(0, 0),
+            Assert.Catch<ArgumentException>(() => OncologyTools.MsiScore(-1, 25));
+            Assert.Catch<ArgumentException>(() => OncologyTools.MsiScore(0, 0),
                 "no valid locus gives no score (MSIsensor2 README)");
         });
     }
