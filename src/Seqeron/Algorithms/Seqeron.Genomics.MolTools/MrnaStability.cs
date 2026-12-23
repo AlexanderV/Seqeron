@@ -438,41 +438,59 @@ public static class MrnaStability
 
     /// <summary>
     /// Translation-efficiency DESCRIPTORS of a coding sequence: <c>Cai</c> = <see cref="CodonOptimizer.CalculateCAI"/> (geometric mean of the
-    /// relative codon usage, Wayment-Steele 2021 eq. 3), <c>AupInit14</c> = <see cref="CalculateAupInit"/> of 5'UTR + CDS at the CDS start,
+    /// relative codon usage, Wayment-Steele 2021 eq. 3), <c>AupInit14</c> = <see cref="CalculateAupInit"/> of 5'UTR + CDS + 3'UTR at the CDS start
+    /// (the authors evaluate AUP_init,14 "in the presence of the UTRs", so the fold is the whole construct),
     /// the GC fraction and the codon count. They are reported separately; no composite score or threshold is defined in the sources and
     /// no 5'UTR ribosome-load model (random forest / CNN) is implemented because no open parameter set exists.
     /// Research-grade, alpha, not for clinical or diagnostic use.
     /// </summary>
     /// <param name="utr5">5'UTR (null or empty = none).</param>
-    /// <param name="cds">Coding sequence.</param>
+    /// <param name="cds">Coding sequence, at least 14 nt (the AUP_init,14 window lies inside it).</param>
     /// <param name="table">Codon usage table of the host.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="cds"/> or <paramref name="table"/> is null.</exception>
+    /// <param name="utr3">3'UTR (null or empty = none); part of the folded construct.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="cds"/> is null.</exception>
     /// <exception cref="ArgumentException">A symbol outside A, C, G, U, T.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The 5'UTR + CDS is shorter than the 14-nt window.</exception>
-    public static TranslationDescriptors EstimateTranslationDescriptors(string? utr5, string cds, CodonOptimizer.CodonUsageTable table)
+    /// <exception cref="ArgumentOutOfRangeException">The CDS is shorter than the 14-nt window.</exception>
+    public static TranslationDescriptors EstimateTranslationDescriptors(
+        string? utr5, string cds, CodonOptimizer.CodonUsageTable table, string? utr3 = null)
     {
         ArgumentNullException.ThrowIfNull(cds);
         string cdsRna = Normalize(cds, nameof(cds));
         string utr5Rna = utr5 is null ? string.Empty : Normalize(utr5, nameof(utr5));
+        string utr3Rna = utr3 is null ? string.Empty : Normalize(utr3, nameof(utr3));
+        RequireWindowInsideCds(cdsRna, nameof(cds));
 
+        double aupInit = CalculateAupInit(utr5Rna + cdsRna + utr3Rna, utr5Rna.Length);
+        return DescribeTranslation(cdsRna, aupInit, table);
+    }
+
+    private static void RequireWindowInsideCds(string cdsRna, string parameterName)
+    {
+        if (cdsRna.Length < DefaultAupWindow)
+            throw new ArgumentOutOfRangeException(parameterName, cdsRna.Length,
+                $"The first {DefaultAupWindow} coding nucleotides must exist: the CDS has {cdsRna.Length} nt.");
+    }
+
+    private static TranslationDescriptors DescribeTranslation(string cdsRna, double aupInit14, CodonOptimizer.CodonUsageTable table)
+    {
         double cai = CodonOptimizer.CalculateCAI(cdsRna, table);
-        double aupInit = CalculateAupInit(utr5Rna + cdsRna, utr5Rna.Length);
         int gc = 0;
         foreach (char c in cdsRna)
             if (c == 'G' || c == 'C') gc++;
         double gcFraction = cdsRna.Length == 0 ? 0.0 : (double)gc / cdsRna.Length;
-        return new TranslationDescriptors(cai, aupInit, gcFraction, cdsRna.Length / 3);
+        return new TranslationDescriptors(cai, aupInit14, gcFraction, cdsRna.Length / 3);
     }
 
     /// <summary>
     /// Composite assessment of a construct 5'UTR + CDS + 3'UTR: the DegScore of the whole construct summed over the CDS range (the UTRs
     /// shape the window features, the reference's <c>start_ind/end_ind</c> use), the unpaired profile of the construct, and the
-    /// <see cref="EstimateTranslationDescriptors"/>; <c>Limitations</c> states what the numbers are not. The structure for DegScore is the
-    /// MFE structure of the construct fold. Research-grade, alpha, not for clinical or diagnostic use.
+    /// translation descriptors (CAI, GC, and AUP_init,14 read from the same construct profile, so it equals
+    /// <see cref="CalculateAupInit"/> of the whole construct); <c>Limitations</c> states what the numbers are not. The structure for DegScore is the
+    /// MFE structure of the construct fold (one fold serves all three parts). Research-grade, alpha, not for clinical or diagnostic use.
     /// </summary>
-    /// <exception cref="ArgumentNullException"><paramref name="cds"/> or <paramref name="table"/> is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="cds"/> is null.</exception>
     /// <exception cref="ArgumentException">A symbol outside A, C, G, U, T.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The 5'UTR + CDS is shorter than the 14-nt window.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The CDS is shorter than the 14-nt AUP_init window.</exception>
     public static StabilityReport AssessStability(
         string cds, string? utr5, string? utr3, CodonOptimizer.CodonUsageTable table, bool maskUridines = false)
     {
@@ -480,10 +498,13 @@ public static class MrnaStability
         string cdsRna = Normalize(cds, nameof(cds));
         string utr5Rna = utr5 is null ? string.Empty : Normalize(utr5, nameof(utr5));
         string utr3Rna = utr3 is null ? string.Empty : Normalize(utr3, nameof(utr3));
+        RequireWindowInsideCds(cdsRna, nameof(cds));
         string construct = utr5Rna + cdsRna + utr3Rna;
 
-        var translation = EstimateTranslationDescriptors(utr5Rna, cdsRna, table);
         var profile = CalculateUnpairedProfile(construct);
+        double sum = 0;
+        for (int i = utr5Rna.Length; i < utr5Rna.Length + DefaultAupWindow; i++) sum += profile.PUnpaired[i];
+        var translation = DescribeTranslation(cdsRna, sum / DefaultAupWindow, table);
         var degScore = ScoreNormalized(construct, profile.MfeStructure, maskUridines, utr5Rna.Length, utr5Rna.Length + cdsRna.Length);
         return new StabilityReport(degScore, profile, translation, Limitations);
     }
