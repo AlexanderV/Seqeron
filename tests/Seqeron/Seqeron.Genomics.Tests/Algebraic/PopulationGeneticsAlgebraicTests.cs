@@ -154,8 +154,8 @@ public class PopulationGeneticsAlgebraicTests
     // Checklist: docs/checklists/06_ALGEBRAIC_TESTING.md, row 47.
     //
     // Model: pairwise LD between two loci from diploid 0/1/2 genotypes: r² is the
-    //        squared genotype correlation and D' the normalized covariance. Both
-    //        are symmetric functions of the two loci, and independent (orthogonal)
+    //        squared genotype correlation and D' the normalized maximum-likelihood D
+    //        (NaN for a monomorphic locus). Both are symmetric functions of the two loci, and independent (orthogonal)
     //        loci have zero covariance hence D' = r² = 0.
     //   — docs/algorithms/Population_Genetics; PopulationGeneticsAnalyzer.CalculateLD.
     //
@@ -186,7 +186,9 @@ public class PopulationGeneticsAlgebraicTests
         {
             var ab = PopulationGeneticsAnalyzer.CalculateLD("a", "b", pairs.Select(p => (p.Item1, p.Item2)), 1);
             var ba = PopulationGeneticsAnalyzer.CalculateLD("b", "a", pairs.Select(p => (p.Item2, p.Item1)), 1);
-            return (Math.Abs(ab.DPrime - ba.DPrime) < 1e-12 && Math.Abs(ab.RSquared - ba.RSquared) < 1e-12)
+            // NaN (monomorphic locus) must be symmetric too.
+            bool Same(double a, double b) => a.Equals(b) || Math.Abs(a - b) < 1e-12;
+            return (Same(ab.DPrime, ba.DPrime) && Same(ab.RSquared, ba.RSquared))
                 .Label($"D'={ab.DPrime}/{ba.DPrime}, r2={ab.RSquared}/{ba.RSquared}");
         });
     }

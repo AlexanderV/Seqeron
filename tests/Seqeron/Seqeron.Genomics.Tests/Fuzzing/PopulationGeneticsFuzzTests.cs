@@ -274,6 +274,40 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// Unit: POP-LD-001 — linkage disequilibrium (PopGen)
 /// Checklist: docs/checklists/03_FUZZING.md, row 47 (the LAST PopGen unit).
 /// Fuzz strategies exercised for THIS unit:
+///   • BE  = Boundary Exploitation — the degenerate boundaries: one or both loci monomorphic, a single
+///           sample and 0 samples. There is no association to measure, so the statistics are NaN
+///           (as in scikit-allel) and nothing throws.
+/// — docs/checklists/03_FUZZING.md §Description ("BE = граничні значення: 0, -1,
+///   MaxInt, empty").
+///
+/// ───────────────────────────────────────────────────────────────────────────
+/// The linkage-disequilibrium contract under test
+/// ───────────────────────────────────────────────────────────────────────────
+/// Linkage disequilibrium (LD) is the non-random association of alleles at two
+/// loci. The classical coefficient and its two normalized summaries are:
+///     D   = p_AB − p_A·p_B                       (disequilibrium coefficient)
+///     D'  = D / D_max                            (Lewontin normalization, |D'| ∈ [0,1])
+///     r²  = D² / (p_A·q_A·p_B·q_B)               (squared correlation, ∈ [0,1])
+/// with q_A = 1 − p_A, q_B = 1 − p_B and
+///     D_max = min(p_A·q_B, q_A·p_B)  if D ≥ 0,   min(p_A·p_B, q_A·q_B)  if D &lt; 0.
+///   — docs/algorithms/Population_Genetics/Linkage_Disequilibrium.md §2.2, §2.4
+///     (INV-02: 0 ≤ r² ≤ 1 — the KEY range; INV-03: 0 ≤ |D'| ≤ 1 — the KEY range;
+///      INV-01: D = 0 under random association). Sources: Lewontin (1964) [1];
+///      Hill &amp; Robertson (1968) [2]; Wikipedia "Linkage disequilibrium" [4].
+///
+/// Entry point under test —
+///   PopulationGeneticsAnalyzer.CalculateLD(
+///       string variant1Id, string variant2Id,
+///       IEnumerable&lt;(int Geno1, int Geno2)&gt; genotypes, int distance)
+///   Unphased diploid genotype pairs in the 0/1/2 encoding (negative = missing). RSquared is the squared
+///   correlation of the allele counts; D and D' come from the maximum-likelihood haplotype frequencies.
+///   Degenerate boundaries (empty sequence, a single pair, a monomorphic locus) leave every statistic
+///   undefined (NaN); a genotype above 2 throws.
+///
+/// ───────────────────────────────────────────────────────────────────────────
+/// Unit: POP-LD-001 — linkage disequilibrium (PopGen)
+/// Checklist: docs/checklists/03_FUZZING.md, row 47 (the LAST PopGen unit).
+/// Fuzz strategies exercised for THIS unit:
 ///   • BE  = Boundary Exploitation — the degenerate locus/sample boundaries that
 ///           stress the r²/D' arithmetic and its two division denominators:
 ///           a SINGLE (monomorphic) locus — one of the two loci is invariant, so its
@@ -1592,8 +1626,8 @@ public class PopulationGeneticsFuzzTests
     /// exactly-pinnable LD. For the six paired 0/1/2 genotypes
     ///   (0,0) (0,1) (1,1) (1,2) (2,2) (2,0)
     /// the squared Pearson correlation of the two genotype vectors is r² = 1/16 =
-    /// 0.0625 EXACTLY and Lewontin's normalized D' = 1/3 (computed from the diploid
-    /// covariance D = Cov/2 over D_max per Linkage_Disequilibrium.md §2.2/§5.2).
+    /// 0.0625 EXACTLY and Lewontin's normalized D' of the maximum-likelihood
+    /// haplotype frequencies is 0.243209 (PLINK --r2 dprime).
     /// Both summaries must hit those documented values, r² must lie in [0, 1]
     /// (INV-02) and D' in [0, 1] (INV-03), and neither may be NaN/±Infinity. A
     /// second anchor pins PERFECT LD (identical genotype vectors → r² = 1, D' = 1,
@@ -1612,8 +1646,8 @@ public class PopulationGeneticsFuzzTests
         ld.RSquared.Should().BeApproximately(0.0625, Tolerance,
             because: "the squared Pearson correlation of the two 0/1/2 vectors is r² = 1/16 = 0.0625 " +
                      "(Linkage_Disequilibrium.md §2.2 r² = D²/(p_A q_A p_B q_B); §5.2 genotype-correlation surface)");
-        ld.DPrime.Should().BeApproximately(1.0 / 3.0, Tolerance,
-            because: "D = Cov/2 normalized by D_max gives Lewontin D' = 1/3 (Linkage_Disequilibrium.md §2.2, §5.2)");
+        ld.DPrime.Should().BeApproximately(0.243209, 1e-6,
+            because: "PLINK --r2 dprime on the same genotypes gives D' = 0.243209");
 
         ld.RSquared.Should().BeInRange(0.0, 1.0, "r² is a squared correlation measure (INV-02)");
         ld.DPrime.Should().BeInRange(0.0, 1.0, "the public DPrime is the non-negative normalized |D'| (INV-03)");
@@ -1637,143 +1671,35 @@ public class PopulationGeneticsFuzzTests
 
     #endregion
 
-    #region BE — 0 samples (the empty genotype-pair sequence: every mean/var would be 0/0)
+    #region BE — no data / monomorphic loci: the statistics are undefined
 
     /// <summary>
-    /// BE / DivideByZero boundary: with 0 samples there are no genotype pairs, so
-    /// every mean, covariance and variance would be a 0/0. The contract must NOT
-    /// divide by zero and must NOT return NaN — the explicit `genoList.Count == 0`
-    /// guard returns the DEFINED LinkageDisequilibrium with DPrime = 0, RSquared = 0
-    /// (IDs and distance preserved) BEFORE any arithmetic
-    /// (Linkage_Disequilibrium.md §3.3, §6.1; PopulationGeneticsAnalyzer.cs lines
-    /// 737–740). This is the single most important fuzz concern for this unit: an
-    /// unguarded mean/covariance over 0 samples is a 0/0 NaN in production.
+    /// BE: with no samples, a single sample or a monomorphic locus there is no linkage disequilibrium
+    /// to measure: every statistic is NaN (scikit-allel: nan; PLINK --ld refuses), without an exception.
     /// </summary>
     [Test]
-    public void LinkageDisequilibrium_ZeroSamples_ReturnsDefinedZeroWithNoDivideByZero()
+    public void LinkageDisequilibrium_NoVariation_IsUndefinedWithoutException()
     {
-        PopulationGeneticsAnalyzer.LinkageDisequilibrium ld = default;
-        var act = () => ld = PopulationGeneticsAnalyzer.CalculateLD(
-            "rsEmpty1", "rsEmpty2", Array.Empty<(int, int)>(), distance: 9000);
-
-        act.Should().NotThrow<DivideByZeroException>(
-            "the empty-sample boundary short-circuits before any mean/covariance/variance is computed");
-        act.Should().NotThrow("0 samples is a defined boundary input (returns zero LD), not an error");
-
-        ld.RSquared.Should().Be(0.0, "no samples → no association measurable → r² is the defined 0 (§6.1)");
-        ld.DPrime.Should().Be(0.0, "no samples → no association measurable → D' is the defined 0 (§6.1)");
-        double.IsNaN(ld.RSquared).Should().BeFalse("the empty-input guard avoids a 0/0 NaN");
-        double.IsNaN(ld.DPrime).Should().BeFalse("the empty-input guard avoids a 0/0 NaN");
-
-        ld.Variant1.Should().Be("rsEmpty1", "the variant ids are preserved even on the empty boundary");
-        ld.Variant2.Should().Be("rsEmpty2", "the variant ids are preserved even on the empty boundary");
-        ld.Distance.Should().Be(9000, "the distance is preserved even on the empty boundary");
-    }
-
-    #endregion
-
-    #region BE — single (monomorphic) locus (the r² zero-denominator: variance 0 → p_A q_A = 0)
-
-    /// <summary>
-    /// BE / DivideByZero boundary (KEY): when ONE of the two loci is monomorphic
-    /// (its genotype vector is invariant) that locus's variance is 0, so the r²
-    /// denominator p_A·q_A·p_B·q_B contains a 0 factor. An unguarded r² = D²/0 is a
-    /// DivideByZero / NaN. The contract returns RSquared = 0 via the explicit
-    /// `var1 > 0 && var2 > 0` guard (Linkage_Disequilibrium.md §3.3, §6.1;
-    /// PopulationGeneticsAnalyzer.cs line 760) — NO DivideByZero, NO NaN, NO
-    /// ±Infinity. Verified for the FIRST locus monomorphic and the SECOND locus
-    /// monomorphic (the second factor of the denominator), each across a fixed-seed
-    /// sweep of the OTHER, polymorphic locus so the guard holds regardless of the
-    /// well-behaved partner.
-    /// </summary>
-    [Test]
-    public void LinkageDisequilibrium_OneMonomorphicLocus_ReturnsZeroRSquaredWithNoDivideByZero()
-    {
+        var samples = new List<List<(int Geno1, int Geno2)>> { new(), new() { (0, 1) } };
         for (int trial = 0; trial < 32; trial++)
         {
             int n = Rng.Next(2, 30);
             int[] polymorphic = RandomGenotypes(n);
-            // Force the partner to be genuinely polymorphic so only the fixed locus is degenerate.
             polymorphic[0] = 0;
             polymorphic[1] = 2;
-            int fixedAllele = Rng.Next(0, 3);
-            var monomorphic = Enumerable.Repeat(fixedAllele, n).ToArray();
-
-            foreach (var genotypes in new[]
-                     {
-                         Pairs(monomorphic, polymorphic), // first locus fixed → var1 = 0
-                         Pairs(polymorphic, monomorphic), // second locus fixed → var2 = 0
-                     })
-            {
-                PopulationGeneticsAnalyzer.LinkageDisequilibrium ld = default;
-                var act = () => ld = PopulationGeneticsAnalyzer.CalculateLD("rs1", "rs2", genotypes, 100);
-
-                act.Should().NotThrow<DivideByZeroException>(
-                    "a monomorphic locus zeroes a denominator factor; the var>0 guard prevents the division");
-                act.Should().NotThrow("a monomorphic locus is a defined boundary input, not an error");
-
-                ld.RSquared.Should().Be(0.0,
-                    because: $"a fixed locus (allele {fixedAllele}) makes the r² denominator 0 → guarded RSquared = 0 (§6.1)");
-                double.IsNaN(ld.RSquared).Should().BeFalse("the var>0 guard avoids a D²/0 NaN");
-                double.IsInfinity(ld.RSquared).Should().BeFalse("the var>0 guard avoids a D²/0 ±Infinity");
-                ld.DPrime.Should().BeInRange(0.0, 1.0, "D' stays in [0,1] even when the locus is fixed (INV-03)");
-                double.IsNaN(ld.DPrime).Should().BeFalse("a monomorphic locus must not poison D' into NaN");
-            }
-        }
-    }
-
-    #endregion
-
-    #region BE — monomorphic loci / single sample (BOTH variances 0 → covariance 0 too)
-
-    /// <summary>
-    /// BE: BOTH loci monomorphic (each genotype vector fixed for one allele) — both
-    /// variances are 0 AND the covariance is 0, so BOTH factors of the r²
-    /// denominator vanish. The `var1 > 0 && var2 > 0` guard still returns RSquared =
-    /// 0 with no division, and D' stays a finite value in [0, 1]. Verified across a
-    /// fixed-seed sweep of the two fixed alleles and the sample size. Also pins the
-    /// n = 1 single-genotype-pair boundary, where a one-point sample has zero spread
-    /// at both loci → the same guarded, finite, defined result (§6.1; M8/S1).
-    /// </summary>
-    [Test]
-    public void LinkageDisequilibrium_BothMonomorphicOrSinglePair_ReturnsDefinedFiniteZeroRSquared()
-    {
-        // Single genotype pair (n = 1): zero spread at both loci.
-        {
-            PopulationGeneticsAnalyzer.LinkageDisequilibrium ld = default;
-            var act = () => ld = PopulationGeneticsAnalyzer.CalculateLD(
-                "rsSingle1", "rsSingle2", new List<(int, int)> { (1, 1) }, 100);
-
-            act.Should().NotThrow("a single genotype pair is a defined boundary input, not an error");
-            ld.RSquared.Should().Be(0.0, "a one-point sample has zero variance at both loci → guarded r² = 0");
-            double.IsNaN(ld.RSquared).Should().BeFalse("the single-pair boundary must not yield NaN");
-            double.IsNaN(ld.DPrime).Should().BeFalse("the single-pair boundary must not yield NaN");
-            ld.DPrime.Should().BeInRange(0.0, 1.0, "D' stays in [0,1] for the single-pair boundary (INV-03)");
+            var homozygous = Enumerable.Repeat(2 * Rng.Next(0, 2), n).ToArray();
+            samples.Add(Pairs(homozygous, polymorphic));
+            samples.Add(Pairs(polymorphic, homozygous));
+            samples.Add(Pairs(homozygous, homozygous));
         }
 
-        // Both loci monomorphic across a sweep of fixed-allele choices and sizes.
-        for (int trial = 0; trial < 24; trial++)
+        foreach (var genotypes in samples)
         {
-            int n = Rng.Next(2, 40);
-            int a = Rng.Next(0, 3);
-            int b = Rng.Next(0, 3);
-            var genotypes = Pairs(
-                Enumerable.Repeat(a, n).ToArray(),
-                Enumerable.Repeat(b, n).ToArray());
+            var ld = PopulationGeneticsAnalyzer.CalculateLD("rs1", "rs2", genotypes, 9000);
 
-            PopulationGeneticsAnalyzer.LinkageDisequilibrium ld = default;
-            var act = () => ld = PopulationGeneticsAnalyzer.CalculateLD("rs1", "rs2", genotypes, 100);
-
-            act.Should().NotThrow<DivideByZeroException>(
-                "both loci fixed → both denominator factors 0; the var>0 guard prevents the division");
-            act.Should().NotThrow("two monomorphic loci is a defined boundary input, not an error");
-
-            ld.RSquared.Should().Be(0.0,
-                because: $"both loci fixed (alleles {a}, {b}) → covariance and both variances 0 → guarded r² = 0 (§6.1)");
-            double.IsNaN(ld.RSquared).Should().BeFalse("the var>0 guard avoids a 0/0 NaN");
-            double.IsInfinity(ld.RSquared).Should().BeFalse("the var>0 guard avoids a 0/0 ±Infinity");
-            ld.DPrime.Should().BeInRange(0.0, 1.0, "D' stays in [0,1] for two fixed loci (INV-03)");
-            double.IsNaN(ld.DPrime).Should().BeFalse("two fixed loci must not poison D' into NaN");
+            double.IsNaN(ld.DPrime).Should().BeTrue("a monomorphic locus or an empty sample leaves D' undefined");
+            double.IsNaN(ld.RSquared).Should().BeTrue("a monomorphic locus or an empty sample leaves r² undefined");
+            ld.Distance.Should().Be(9000);
         }
     }
 
@@ -1783,12 +1709,8 @@ public class PopulationGeneticsFuzzTests
 
     /// <summary>
     /// BE / INV-02+INV-03 sweep: across a fixed-seed battery of random equal-length
-    /// 0/1/2 genotype-pair samples the public RSquared must ALWAYS lie in [0, 1]
-    /// (INV-02 — it is a squared correlation) and DPrime in [0, 1] (INV-03 — the
-    /// implementation returns |D'| clamped to 1), and both must be finite: a squared
-    /// correlation over the guarded p_A·q_A·p_B·q_B denominator can never be
-    /// negative, exceed 1, NaN, or ±Infinity. This pins the total-function contract
-    /// over the random interior, complementing the degenerate-boundary tests.
+    /// 0/1/2 genotype-pair samples RSquared (INV-02) and DPrime (INV-03) lie in [0, 1]
+    /// or are NaN where undefined (no variation), and are never ±Infinity.
     /// </summary>
     [Test]
     public void LinkageDisequilibrium_RandomTwoLocusSamples_AlwaysInUnitIntervalAndFinite()
@@ -1802,12 +1724,12 @@ public class PopulationGeneticsFuzzTests
             var act = () => ld = PopulationGeneticsAnalyzer.CalculateLD("rsX", "rsY", genotypes, n);
 
             act.Should().NotThrow("a random equal-length 0/1/2 genotype-pair sample is always a defined input");
-            double.IsNaN(ld.RSquared).Should().BeFalse("the guarded denominator never yields a 0/0 NaN");
             double.IsInfinity(ld.RSquared).Should().BeFalse("a bounded squared correlation never gives ±Infinity");
-            double.IsNaN(ld.DPrime).Should().BeFalse("the guarded D_max normalization never yields a 0/0 NaN");
-            double.IsInfinity(ld.DPrime).Should().BeFalse("the clamped |D'| never gives ±Infinity");
-            ld.RSquared.Should().BeInRange(0.0, 1.0, "r² is a squared correlation measure (INV-02)");
-            ld.DPrime.Should().BeInRange(0.0, 1.0, "the public DPrime is |D'| clamped to [0,1] (INV-03)");
+            double.IsInfinity(ld.DPrime).Should().BeFalse("|D'| is bounded");
+            if (!double.IsNaN(ld.RSquared))
+                ld.RSquared.Should().BeInRange(0.0, 1.0, "r² is a squared correlation measure (INV-02)");
+            if (!double.IsNaN(ld.DPrime))
+                ld.DPrime.Should().BeInRange(0.0, 1.0, "the public DPrime is |D'| (INV-03)");
         }
     }
 

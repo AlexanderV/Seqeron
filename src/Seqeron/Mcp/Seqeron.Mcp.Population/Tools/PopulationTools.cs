@@ -225,28 +225,43 @@ public class PopulationTools
     // -------- Linkage Disequilibrium --------
 
     [McpServerTool(Name = "linkage_disequilibrium", Title = "Population — Linkage Disequilibrium", ReadOnly = true)]
-    [Description("Compute pairwise linkage disequilibrium (D' and r²) between two variants from diploid genotype pairs (0/1/2 encoding). Uses Hill & Robertson (1968) and Lewontin (1964) normalizations.")]
+    [Description("Pairwise linkage disequilibrium from unphased diploid genotypes (0/1/2, negative = missing). D, |D'| and haplotypeRSquared use maximum-likelihood haplotype frequencies; rSquared is the squared allele-count correlation (PLINK --r2). Undefined values (monomorphic variant, no data) are null.")]
     public static LinkageDisequilibriumResult LinkageDisequilibrium(
         [Description("Variant 1 identifier.")] string variant1Id,
         [Description("Variant 2 identifier.")] string variant2Id,
-        [Description("Per-individual genotype pairs at the two variants (0/1/2).")] GenotypePairItem[] genotypes,
+        [Description("Per-individual genotype pairs at the two variants (0/1/2, negative = missing).")] GenotypePairItem[] genotypes,
         [Description("Genomic distance between variants (e.g., bp).")] int distance)
     {
         var pairs = genotypes.Select(g => (g.Geno1, g.Geno2));
         var ld = PopulationGeneticsAnalyzer.CalculateLD(variant1Id, variant2Id, pairs, distance);
         return new LinkageDisequilibriumResult(
-            ld.Variant1, ld.Variant2, ld.DPrime, ld.RSquared, ld.Distance);
+            ld.Variant1, ld.Variant2, NullIfNaN(ld.DPrime), NullIfNaN(ld.RSquared), ld.Distance,
+            NullIfNaN(ld.D), NullIfNaN(ld.HaplotypeRSquared));
     }
 
     [McpServerTool(Name = "haplotype_blocks", Title = "Population — Haplotype Blocks", ReadOnly = true)]
-    [Description("Detect haplotype blocks via adjacent-pair r² ≥ ldThreshold (simplified Gabriel et al. 2002).")]
+    [Description("Haplotype blocks by the D' confidence-interval definition of Gabriel et al. (2002), as in Haploview and PLINK --blocks, with EM haplotype frequencies per block. Variants of one chromosome.")]
     public static HaplotypeBlocksResult HaplotypeBlocks(
-        [Description("Variants with positions and per-individual genotypes (0/1/2).")] VariantGenotypesItem[] variants,
-        [Description("Minimum r² to extend a block (default 0.7).")] double ldThreshold = 0.7)
+        [Description("Variants with positions and per-individual genotypes (0/1/2, negative = missing).")] VariantGenotypesItem[] variants,
+        [Description("Ignore variants with a smaller minor allele frequency (default 0.05).")] double minMaf = 0.05,
+        [Description("Lower D' confidence bound for strong LD (default 0.70).")] double strongLowCi = 0.70,
+        [Description("Upper D' confidence bound for strong LD (default 0.98).")] double strongHighCi = 0.98,
+        [Description("Upper D' confidence bound below which a pair shows recombination (default 0.90).")] double recombinationHighCi = 0.90,
+        [Description("Strong-LD share of informative pairs that must be exceeded (default 0.95).")] double informativeFraction = 0.95,
+        [Description("Maximum block span in bp (default 200000).")] int maxSpan = 200_000)
     {
         var input = variants.Select(v => (v.VariantId, v.Position, (IReadOnlyList<int>)v.Genotypes.ToArray()));
+        var options = new PopulationGeneticsAnalyzer.HaplotypeBlockOptions
+        {
+            MinMaf = minMaf,
+            StrongLowCi = strongLowCi,
+            StrongHighCi = strongHighCi,
+            RecombinationHighCi = recombinationHighCi,
+            InformativeFraction = informativeFraction,
+            MaxSpan = maxSpan,
+        };
         var blocks = PopulationGeneticsAnalyzer
-            .FindHaplotypeBlocks(input, ldThreshold)
+            .FindHaplotypeBlocks(input, options)
             .Select(b => new HaplotypeBlockItem(
                 b.Start,
                 b.End,

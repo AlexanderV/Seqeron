@@ -114,9 +114,11 @@ public record GenotypePairItem(int Geno1, int Geno2);
 public record LinkageDisequilibriumResult(
     string Variant1,
     string Variant2,
-    double DPrime,
-    double RSquared,
-    double Distance);
+    double? DPrime,
+    double? RSquared,
+    double Distance,
+    double? D,
+    double? HaplotypeRSquared);
 
 /// <summary>Variant with positional and per-individual genotype data.</summary>
 public record VariantGenotypesItem(

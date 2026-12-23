@@ -25,11 +25,11 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `f_statistics` | Compute Wright's F-statistics (Fis, Fit, Fst) between two populations from per-variant heterozygosities and allele frequencies. |
 | `filter_variants_by_maf` | Filter variants whose minor allele frequency lies within [minMAF, maxMAF]. |
 | `fst` | Compute Wright's variance-based Fst between two populations from per-variant allele frequencies and sample sizes (Wright 1965). |
-| `haplotype_blocks` | Detect haplotype blocks via adjacent-pair r² ≥ ldThreshold (simplified Gabriel et al. |
+| `haplotype_blocks` | Haplotype blocks by the D' confidence-interval definition of Gabriel et al. (2002), as in Haploview / PLINK --blocks. |
 | `hardy_weinberg_test` | Test Hardy-Weinberg equilibrium for a biallelic variant from observed AA/Aa/aa counts: chi-square goodness-of-fit (1 df, default) or the exact test of Wigginton et al. (2005), optionally mid-p. |
 | `inbreeding_from_roh` | Estimate the genomic inbreeding coefficient F_ROH as Σ(ROH lengths) / genomeLength. |
 | `integrated_haplotype_score` | Compute integrated haplotype score iHS = ln(iHH₁ / iHH₀) by trapezoidal integration of EHH curves over genomic positions. |
-| `linkage_disequilibrium` | Compute pairwise linkage disequilibrium (D' and r²) between two variants from diploid genotype pairs (0/1/2 encoding). |
+| `linkage_disequilibrium` | Pairwise linkage disequilibrium (D, D', r²) between two variants from unphased diploid genotypes (0/1/2). |
 | `minor_allele_frequency` | Compute minor allele frequency (MAF) from a vector of diploid genotypes encoded as 0 (hom-ref), 1 (het), or 2 (hom-alt). |
 | `nucleotide_diversity` | Compute nucleotide diversity π — average pairwise per-site differences across an aligned set of equal-length sequences. |
 | `pairwise_fst` | Compute pairwise Fst for a set of populations; |
