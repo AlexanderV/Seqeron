@@ -7,7 +7,7 @@ namespace SuffixTree.Esa.Tests.S3.Ms;
 /// <summary>
 /// S3.4, the walk over a damaged container: a container opened in the Checked mode whose PSI section has one entry that is not the successor of its suffix is never walked to a wrong answer. Every call either raises
 /// <see cref="InvalidDataException"/> or gives the answer of the undamaged index (an entry that the walk does not read, or that gives the right interval by another way, is allowed to pass; an entry that it reads and that is wrong is not).
-/// The damage is one entry at a time, over every rank and two wrong values each, on three texts; the queries are the text and its suffixes, over every instantiation of the loop that applies.
+/// The damage is one entry at a time, over every rank and two wrong ranks and two values outside the ranks each, on three texts; the queries are the text and its suffixes, over every instantiation of the loop that applies.
 /// </summary>
 [TestFixture]
 [HangLimit(120)]
@@ -42,7 +42,7 @@ public class MsDamageTests
             {
                 int at = (int)(psi.Offset + (4 * r));
                 uint v = BitConverter.ToUInt32(clean, at);
-                foreach (uint bad in new[] { (uint)((v + 1) % rows), (uint)((v + (rows / 2)) % rows) })
+                foreach (uint bad in new[] { (uint)((v + 1) % rows), (uint)((v + (rows / 2)) % rows), (uint)rows, uint.MaxValue })
                 {
                     if (bad == v) continue;
                     byte[] image = (byte[])clean.Clone();
