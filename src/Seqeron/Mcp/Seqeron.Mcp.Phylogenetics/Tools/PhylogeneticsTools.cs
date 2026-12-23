@@ -160,7 +160,7 @@ public class PhylogeneticsTools
 
     /// <summary>Robinson-Foulds distance between two trees.</summary>
     [McpServerTool(Name = "robinson_foulds_distance", Title = "Phylogenetics — Robinson-Foulds Distance", ReadOnly = true)]
-    [Description("Robinson-Foulds (symmetric clade-difference) distance between two rooted trees over the same taxon set. Compares non-trivial clades only; trivial clades (single leaf, full taxon set) are excluded.")]
+    [Description("Robinson-Foulds (symmetric clade-difference) distance between two rooted trees over the same taxon set. Compares non-trivial clades only; trivial clades (single leaf, full taxon set) are excluded. Fails when the leaf sets differ or a leaf name is repeated.")]
     public static RobinsonFouldsDistanceResult RobinsonFouldsDistance(
         [Description("First tree in Newick format.")] string tree1,
         [Description("Second tree in Newick format.")] string tree2)
@@ -173,7 +173,7 @@ public class PhylogeneticsTools
 
     /// <summary>Most Recent Common Ancestor of two taxa in a rooted tree.</summary>
     [McpServerTool(Name = "mrca", Title = "Phylogenetics — Most Recent Common Ancestor", ReadOnly = true)]
-    [Description("Most Recent Common Ancestor (MRCA) of two taxa in a rooted tree. Returns found=false (and empty fields) when the root is null or either taxon is missing. Self-MRCA is the leaf when taxon1 == taxon2 and that taxon exists.")]
+    [Description("Most Recent Common Ancestor (MRCA) of two taxa in a rooted tree. Returns found=false (and empty fields) when the root is null or either taxon is missing. Self-MRCA is the leaf when taxon1 == taxon2 and that taxon exists. Fails when a queried name labels more than one leaf.")]
     public static MrcaResult Mrca(
         [Description("Tree in Newick format.")] string newick,
         [Description("First taxon name.")] string taxon1,
@@ -188,7 +188,7 @@ public class PhylogeneticsTools
 
     /// <summary>Patristic distance between two taxa in a rooted tree.</summary>
     [McpServerTool(Name = "patristic_distance", Title = "Phylogenetics — Patristic Distance", ReadOnly = true)]
-    [Description("Sum of branch lengths along the unique path between two taxa in a rooted tree (via MRCA). Returns NaN when MRCA cannot be found (i.e., one or both taxa missing). Identical taxa returns 0.")]
+    [Description("Sum of branch lengths along the unique path between two taxa in a rooted tree (via MRCA). Returns NaN when MRCA cannot be found (i.e., one or both taxa missing). Identical taxa returns 0. Fails when a queried name labels more than one leaf.")]
     public static PatristicDistanceResult PatristicDistance(
         [Description("Tree in Newick format.")] string newick,
         [Description("First taxon name.")] string taxon1,

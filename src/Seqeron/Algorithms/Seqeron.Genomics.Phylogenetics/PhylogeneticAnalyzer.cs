@@ -1006,17 +1006,170 @@ public static class PhylogeneticAnalyzer
     }
 
     /// <summary>
-    /// Calculates Robinson-Foulds distance between two rooted trees.
-    /// Uses clade (cluster) comparison: each internal node defines a clade
-    /// (the set of taxa in its subtree). RF = |clades(T1) △ clades(T2)|.
+    /// Calculates the Robinson–Foulds distance between two <b>rooted</b> trees: the size of the
+    /// symmetric difference of their sets of non-trivial clades (clusters).
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A clade is the set of leaf names below an internal node; single leaves and the full taxon
+    /// set are trivial and excluded. Branch lengths are ignored. A multifurcation contributes only
+    /// its own clade, and a node with a single child adds none.
+    /// </para>
+    /// <para>
+    /// Computed with the linear-time interval (cluster-table) method of Day (1985): leaves are
+    /// numbered in the depth-first order of the first tree, so each of its clades is a contiguous
+    /// interval; a clade of the second tree is shared iff its numbers form such an interval.
+    /// </para>
+    /// <para>
+    /// The metric is defined on trees over one set of uniquely labelled leaves (Robinson &amp; Foulds
+    /// 1981), as enforced by ape <c>dist.topo</c> and phangorn <c>RF.dist</c>. Names are compared
+    /// ordinally.
+    /// </para>
+    /// </remarks>
+    /// <param name="tree1">Root of the first tree.</param>
+    /// <param name="tree2">Root of the second tree.</param>
+    /// <returns>The rooted RF distance (non-negative; even when both trees are binary).</returns>
+    /// <exception cref="ArgumentNullException">Either tree is null.</exception>
+    /// <exception cref="ArgumentException">A tree repeats a leaf name, or the two trees do not
+    /// have identical leaf sets.</exception>
     public static int RobinsonFouldsDistance(PhyloNode tree1, PhyloNode tree2)
     {
-        var clades1 = GetClades(tree1);
-        var clades2 = GetClades(tree2);
+        ArgumentNullException.ThrowIfNull(tree1);
+        ArgumentNullException.ThrowIfNull(tree2);
 
-        int symmetricDiff = clades1.Except(clades2).Count() + clades2.Except(clades1).Count();
-        return symmetricDiff;
+        var (leaves1, _) = GetComparableLeaves(tree1, tree2);
+
+        // Rooted at the given roots; a clade is trivial when it is one leaf or all n leaves.
+        return ClusterSymmetricDifference(tree1, tree2, maxClusterSize: leaves1.Count - 1);
+    }
+
+    /// <summary>
+    /// Returns the leaves of both trees after checking the precondition of the Robinson–Foulds
+    /// metric: unique leaf names in each tree and the same leaf set in both.
+    /// </summary>
+    private static (List<PhyloNode> Leaves1, List<PhyloNode> Leaves2) GetComparableLeaves(
+        PhyloNode tree1, PhyloNode tree2)
+    {
+        var leaves1 = GetLeaves(tree1).ToList();
+        var leaves2 = GetLeaves(tree2).ToList();
+
+        var names1 = new HashSet<string>(StringComparer.Ordinal);
+        if (!leaves1.All(l => names1.Add(l.Name)))
+            throw new ArgumentException("Leaf names must be unique within a tree.", nameof(tree1));
+
+        var names2 = new HashSet<string>(StringComparer.Ordinal);
+        if (!leaves2.All(l => names2.Add(l.Name)))
+            throw new ArgumentException("Leaf names must be unique within a tree.", nameof(tree2));
+
+        if (!names1.SetEquals(names2))
+            throw new ArgumentException(
+                "Robinson–Foulds distance is only defined for trees over the same leaf set.", nameof(tree2));
+
+        return (leaves1, leaves2);
+    }
+
+    /// <summary>
+    /// Day (1985): number of clusters of size 2..<paramref name="maxClusterSize"/> present in exactly
+    /// one of the two trees. With <paramref name="referenceLeaf"/> set, both trees are first read
+    /// as rooted at that leaf, which turns every unrooted split into the cluster on the far side.
+    /// </summary>
+    private static int ClusterSymmetricDifference(
+        PhyloNode tree1, PhyloNode tree2, int maxClusterSize, string? referenceLeaf = null)
+    {
+        var index = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        // First tree assigns the leaf numbers, so each of its clusters is an interval [min, max].
+        var table = new HashSet<(int Min, int Max)>();
+        foreach (var (min, max, _) in CollectClusters(tree1, index, maxClusterSize, referenceLeaf))
+            table.Add((min, max));
+
+        int count2 = 0, shared = 0;
+        foreach (var (min, max, size) in CollectClusters(tree2, index, maxClusterSize, referenceLeaf))
+        {
+            count2++;
+            if (max - min + 1 == size && table.Contains((min, max)))
+                shared++;
+        }
+
+        return table.Count + count2 - 2 * shared;
+    }
+
+    /// <summary>
+    /// Enumerates the distinct non-trivial clusters of a tree (smallest and largest leaf number and
+    /// size), numbering unseen leaf names in depth-first order. Iterative, so depth is unbounded.
+    /// </summary>
+    private static List<(int Min, int Max, int Size)> CollectClusters(
+        PhyloNode root, Dictionary<string, int> index, int maxClusterSize, string? referenceLeaf)
+    {
+        // Undirected view of the tree, so that it can be traversed from any vertex.
+        var vertices = new List<PhyloNode> { root };
+        var neighbours = new List<List<int>> { new() };
+        int start = 0;
+        for (int v = 0; v < vertices.Count; v++)
+        {
+            if (referenceLeaf != null && vertices[v].IsLeaf && vertices[v].Name == referenceLeaf)
+                start = v;
+
+            foreach (var child in vertices[v].Children)
+            {
+                neighbours[v].Add(vertices.Count);
+                neighbours.Add(new List<int> { v });
+                vertices.Add(child);
+            }
+        }
+
+        var parent = new int[vertices.Count];
+        var order = new List<int>(vertices.Count);
+        var stack = new Stack<int>();
+        parent[start] = -1;
+        stack.Push(start);
+        while (stack.Count > 0)
+        {
+            int v = stack.Pop();
+            order.Add(v);
+
+            if (v != start && vertices[v].IsLeaf && !index.ContainsKey(vertices[v].Name))
+                index.Add(vertices[v].Name, index.Count);
+
+            foreach (int w in neighbours[v])
+            {
+                if (w == parent[v]) continue;
+                parent[w] = v;
+                stack.Push(w);
+            }
+        }
+
+        var min = new int[vertices.Count];
+        var max = new int[vertices.Count];
+        var size = new int[vertices.Count];
+        var branches = new int[vertices.Count];
+        Array.Fill(min, int.MaxValue);
+        var clusters = new List<(int Min, int Max, int Size)>();
+
+        // Reverse preorder: every vertex is finished before its parent.
+        for (int k = order.Count - 1; k >= 0; k--)
+        {
+            int v = order[k];
+            if (v != start && vertices[v].IsLeaf)
+            {
+                min[v] = max[v] = index[vertices[v].Name];
+                size[v] = 1;
+            }
+            else if (branches[v] >= 2 && size[v] >= 2 && size[v] <= maxClusterSize)
+            {
+                // Only branching vertices: a unary vertex repeats the cluster below it.
+                clusters.Add((min[v], max[v], size[v]));
+            }
+
+            int p = parent[v];
+            if (p < 0 || size[v] == 0) continue;
+            min[p] = Math.Min(min[p], min[v]);
+            max[p] = Math.Max(max[p], max[v]);
+            size[p] += size[v];
+            branches[p]++;
+        }
+
+        return clusters;
     }
 
     private static HashSet<string> GetClades(PhyloNode root)
@@ -1052,41 +1205,36 @@ public static class PhylogeneticAnalyzer
     /// <b>Trivial splits are excluded.</b> Splits induced by terminal (leaf) edges —
     /// a single leaf versus all-but-one — are shared by every tree on the same taxa and
     /// carry no topological information, so only splits with at least 2 leaves on each side
-    /// are counted. The binary <see cref="PhyloNode"/> model is read as unrooted by ignoring
-    /// the root placement when forming bipartitions.
+    /// are counted. A <see cref="PhyloNode"/> tree is read as unrooted by ignoring the root
+    /// placement: both trees are re-rooted at the same leaf and compared with the linear-time
+    /// method of Day (1985). Multifurcations are allowed. Leaf names are compared ordinally.
     /// </para>
     /// </remarks>
-    /// <param name="tree1">First tree (root of a binary <see cref="PhyloNode"/> tree).</param>
+    /// <param name="tree1">First tree.</param>
     /// <param name="tree2">Second tree.</param>
-    /// <returns>The unrooted RF distance (a non-negative, even integer).</returns>
+    /// <returns>The unrooted RF distance (non-negative; even when both trees are binary).</returns>
     /// <exception cref="ArgumentNullException">Either tree is null.</exception>
     /// <exception cref="ArgumentException">
-    /// Either tree has fewer than 3 leaves (no non-trivial split is possible), or the two
-    /// trees do not have identical leaf sets (the RF metric is only defined on a common taxon set).
+    /// Either tree has fewer than 3 leaves (no non-trivial split is possible) or repeats a leaf
+    /// name, or the two trees do not have identical leaf sets (the RF metric is only defined on a
+    /// common taxon set).
     /// </exception>
     public static int CalculateUnrootedRobinsonFoulds(PhyloNode tree1, PhyloNode tree2)
     {
         ArgumentNullException.ThrowIfNull(tree1);
         ArgumentNullException.ThrowIfNull(tree2);
 
-        var leaves1 = GetLeaves(tree1).Select(l => l.Name).ToList();
-        var leaves2 = GetLeaves(tree2).Select(l => l.Name).ToList();
-
-        if (leaves1.Count < 3 || leaves2.Count < 3)
+        if (GetLeaves(tree1).Take(3).Count() < 3 || GetLeaves(tree2).Take(3).Count() < 3)
             throw new ArgumentException(
                 "Unrooted Robinson–Foulds distance requires at least 3 leaves per tree " +
                 "(no non-trivial bipartition exists below that).");
 
-        var taxa1 = new HashSet<string>(leaves1);
-        var taxa2 = new HashSet<string>(leaves2);
-        if (!taxa1.SetEquals(taxa2))
-            throw new ArgumentException(
-                "Unrooted Robinson–Foulds distance is only defined for trees over the same leaf set.");
+        var (leaves1, _) = GetComparableLeaves(tree1, tree2);
 
-        var splits1 = GetBipartitions(tree1, taxa1);
-        var splits2 = GetBipartitions(tree2, taxa2);
-
-        return splits1.Except(splits2).Count() + splits2.Except(splits1).Count();
+        // Seen from the reference leaf, a split with >= 2 leaves on each side is a cluster of
+        // 2..n-2 of the other leaves.
+        return ClusterSymmetricDifference(
+            tree1, tree2, maxClusterSize: leaves1.Count - 2, referenceLeaf: leaves1[0].Name);
     }
 
     /// <summary>
@@ -1111,69 +1259,6 @@ public static class PhylogeneticAnalyzer
         if (denominator <= 0) return 0.0;
 
         return (double)rf / denominator;
-    }
-
-    /// <summary>
-    /// Collects the set of non-trivial bipartitions (splits) of a tree, read as unrooted.
-    /// Each internal edge induces a split of the leaf set; the split is canonicalised to its
-    /// smaller side (ties broken lexicographically) so that {S, complement} is represented once,
-    /// independent of root placement.
-    /// </summary>
-    private static HashSet<string> GetBipartitions(PhyloNode root, HashSet<string> allTaxa)
-    {
-        var splits = new HashSet<string>();
-        CollectBipartitions(root, splits, allTaxa);
-        return splits;
-    }
-
-    private static List<string> CollectBipartitions(
-        PhyloNode? node, HashSet<string> splits, HashSet<string> allTaxa)
-    {
-        if (node == null) return new List<string>();
-
-        if (node.IsLeaf)
-            return new List<string> { node.Name };
-
-        // Each internal node corresponds to one edge (incident to its parent); the leaves
-        // beneath it are one side of the induced split. A multifurcation simply produces one
-        // such side (one candidate split) instead of the two an internal binary node would —
-        // i.e. an unresolved node contributes fewer non-trivial bipartitions (Robinson–Foulds:
-        // collapsing/contracting an internal edge removes its split from Σ(T)).
-        var subtreeTaxa = new List<string>();
-        foreach (var child in node.Children)
-            subtreeTaxa.AddRange(CollectBipartitions(child, splits, allTaxa));
-
-        int total = allTaxa.Count;
-        int side = subtreeTaxa.Count;
-        // Non-trivial split: at least 2 leaves on each side. A side of size 0/1 (leaf edge)
-        // or total-1 (the complementary leaf edge) is trivial and shared by all trees.
-        if (side >= 2 && total - side >= 2)
-        {
-            var key = CanonicalSplitKey(subtreeTaxa, allTaxa);
-            splits.Add(key);
-        }
-
-        return subtreeTaxa;
-    }
-
-    /// <summary>
-    /// Builds a root-invariant key for a bipartition: the lexicographically sorted leaf names
-    /// of whichever side is smaller (lexicographically smaller side on a size tie), so the same
-    /// {S, complement} pair maps to one key regardless of which side the edge removal exposed.
-    /// </summary>
-    private static string CanonicalSplitKey(List<string> oneSide, HashSet<string> allTaxa)
-    {
-        var sideA = oneSide.OrderBy(n => n, StringComparer.Ordinal).ToList();
-        var setA = new HashSet<string>(oneSide);
-        var sideB = allTaxa.Where(t => !setA.Contains(t))
-                           .OrderBy(n => n, StringComparer.Ordinal).ToList();
-
-        // Choose the smaller side (by count, then lexicographically) for a canonical, unordered key.
-        bool aFirst = sideA.Count < sideB.Count ||
-                      (sideA.Count == sideB.Count &&
-                       string.CompareOrdinal(string.Join("|", sideA), string.Join("|", sideB)) <= 0);
-
-        return aFirst ? string.Join("|", sideA) : string.Join("|", sideB);
     }
 
     private static List<string> CollectClades(PhyloNode node, HashSet<string> clades, int totalLeaves)
@@ -1204,22 +1289,29 @@ public static class PhylogeneticAnalyzer
     }
 
     /// <summary>
-    /// Finds the most recent common ancestor of two taxa.
+    /// Finds the most recent common ancestor of two taxa (leaf names, compared ordinally).
     /// Returns null when the root is null or either taxon does not exist in the tree.
     /// </summary>
+    /// <exception cref="ArgumentException">A queried name labels more than one leaf, so the taxon
+    /// (and hence the ancestor) is ambiguous.</exception>
     public static PhyloNode? FindMRCA(PhyloNode root, string taxon1, string taxon2)
     {
         if (root == null) return null;
 
-        var result = FindMRCAInternal(root, taxon1, taxon2);
+        int matches1 = 0, matches2 = 0;
+        foreach (var leaf in GetLeaves(root))
+        {
+            if (leaf.Name == taxon1) matches1++;
+            if (leaf.Name == taxon2) matches2++;
+        }
 
-        // When taxon1 == taxon2, a leaf result is correct (self-MRCA).
-        // When taxon1 != taxon2, both taxa found ⇒ MRCA is always an internal node.
-        // A leaf result with different taxa means only one was found → other missing.
-        if (result != null && result.IsLeaf && taxon1 != taxon2)
-            return null;
+        if (matches1 > 1 || matches2 > 1)
+            throw new ArgumentException(
+                $"Taxon name '{(matches1 > 1 ? taxon1 : taxon2)}' labels more than one leaf.",
+                matches1 > 1 ? nameof(taxon1) : nameof(taxon2));
+        if (matches1 == 0 || matches2 == 0) return null;
 
-        return result;
+        return FindMRCAInternal(root, taxon1, taxon2);
     }
 
     private static PhyloNode? FindMRCAInternal(PhyloNode node, string taxon1, string taxon2)
@@ -1254,8 +1346,11 @@ public static class PhylogeneticAnalyzer
     }
 
     /// <summary>
-    /// Calculates the patristic distance (tree path length) between two taxa.
+    /// Calculates the patristic distance (tree path length) between two taxa: the sum of the branch
+    /// lengths on the path joining them (the branch above their MRCA is not part of it).
+    /// Returns <see cref="double.NaN"/> when either taxon is missing.
     /// </summary>
+    /// <exception cref="ArgumentException">A queried name labels more than one leaf.</exception>
     public static double PatristicDistance(PhyloNode root, string taxon1, string taxon2)
     {
         var mrca = FindMRCA(root, taxon1, taxon2);
