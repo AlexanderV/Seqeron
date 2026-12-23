@@ -15,10 +15,13 @@ public class PopulationTools
 
     #region PopulationGeneticsAnalyzer
 
+    // JSON has no NaN: an undefined statistic is returned as null.
+    private static double? NullIfNaN(double value) => double.IsNaN(value) ? null : value;
+
     // -------- Allele Frequency --------
 
     [McpServerTool(Name = "allele_frequencies", Title = "Population — Allele Frequencies", ReadOnly = true)]
-    [Description("Calculate major and minor allele frequencies from diploid genotype counts (homozygous-major, heterozygous, homozygous-minor).")]
+    [Description("Calculate major and minor allele frequencies from diploid genotype counts (homozygous-major, heterozygous, homozygous-minor). Both are null when all counts are zero.")]
     public static AlleleFrequenciesResult AlleleFrequencies(
         [Description("Count of homozygous-major genotypes (AA).")] int homozygousMajor,
         [Description("Count of heterozygous genotypes (Aa).")] int heterozygous,
@@ -33,16 +36,16 @@ public class PopulationTools
 
         var (major, minor) = PopulationGeneticsAnalyzer.CalculateAlleleFrequencies(
             homozygousMajor, heterozygous, homozygousMinor);
-        return new AlleleFrequenciesResult(major, minor);
+        return new AlleleFrequenciesResult(NullIfNaN(major), NullIfNaN(minor));
     }
 
     [McpServerTool(Name = "minor_allele_frequency", Title = "Population — Minor Allele Frequency", ReadOnly = true)]
-    [Description("Compute minor allele frequency (MAF) from a vector of diploid genotypes encoded as 0 (hom-ref), 1 (het), or 2 (hom-alt).")]
+    [Description("Compute minor allele frequency (MAF) from a vector of diploid genotypes encoded as 0 (hom-ref), 1 (het), or 2 (hom-alt); a negative value is a missing call and is excluded. Null when no genotype is called.")]
     public static MinorAlleleFrequencyResult MinorAlleleFrequency(
-        [Description("Genotype vector with values in {0,1,2}.")] int[] genotypes)
+        [Description("Genotype vector with values in {0,1,2}; negative = missing.")] int[] genotypes)
     {
         var maf = PopulationGeneticsAnalyzer.CalculateMAF(genotypes);
-        return new MinorAlleleFrequencyResult(maf);
+        return new MinorAlleleFrequencyResult(NullIfNaN(maf));
     }
 
     [McpServerTool(Name = "filter_variants_by_maf", Title = "Population — Filter Variants by MAF", ReadOnly = true)]

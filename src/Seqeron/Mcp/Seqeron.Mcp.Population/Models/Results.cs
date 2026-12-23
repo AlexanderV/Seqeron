@@ -5,10 +5,10 @@ namespace Seqeron.Mcp.Population.Tools;
 // ================================
 
 /// <summary>Result of allele_frequencies operation.</summary>
-public record AlleleFrequenciesResult(double MajorFreq, double MinorFreq);
+public record AlleleFrequenciesResult(double? MajorFreq, double? MinorFreq);
 
 /// <summary>Result of minor_allele_frequency operation.</summary>
-public record MinorAlleleFrequencyResult(double Maf);
+public record MinorAlleleFrequencyResult(double? Maf);
 
 /// <summary>
 /// Genetic variant with allele frequency data. Mirrors

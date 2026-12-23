@@ -124,9 +124,33 @@ public static class PopulationGeneticsAnalyzer
 
     #region Allele Frequency Calculations
 
+    // PLINK 1.9 plink_common.h SMALL_EPSILON (2^-44). enforce_minor_allele_thresholds()
+    // (plink_filter.c) widens the --maf / --max-maf bounds by this relative amount, so that
+    // e.g. allele frequency 0.9 (1 - 0.9 = 0.09999999999999998) passes --maf 0.1 like 0.1 does.
+    private const double MafThresholdRelativeTolerance = 1.0 / (1L << 44);
+
     /// <summary>
-    /// Calculates allele frequencies from genotype counts.
+    /// Definition of the minor allele frequency at a locus with more than two alleles.
+    /// All definitions coincide at a biallelic locus.
     /// </summary>
+    public enum MinorAlleleDefinition
+    {
+        /// <summary>Frequency of the second most common allele (dbSNP / textbook MAF).</summary>
+        SecondMostCommon,
+
+        /// <summary>1 minus the major allele frequency (PLINK 2 <c>--maf</c> default, "nonmajor").</summary>
+        NonMajor
+    }
+
+    /// <summary>
+    /// Calculates the two allele frequencies of a biallelic diploid locus from genotype counts:
+    /// p = (2·AA + Aa) / 2N, q = (2·aa + Aa) / 2N.
+    /// </summary>
+    /// <returns>
+    /// (p, q) for the alleles the caller labelled major and minor (they are not re-ordered).
+    /// With no genotyped individual both frequencies are undefined (<see cref="double.NaN"/>),
+    /// as in scikit-allel <c>to_frequencies</c> and PLINK <c>--freq</c> ("NA").
+    /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Thrown when any genotype count is negative.
     /// </exception>
@@ -142,50 +166,167 @@ public static class PopulationGeneticsAnalyzer
         if (homozygousMinor < 0)
             throw new ArgumentOutOfRangeException(nameof(homozygousMinor), homozygousMinor, "Genotype count cannot be negative.");
 
-        int totalAlleles = 2 * (homozygousMajor + heterozygous + homozygousMinor);
+        long totalAlleles = 2L * ((long)homozygousMajor + heterozygous + homozygousMinor);
 
         if (totalAlleles == 0)
-            return (0, 0);
+            return (double.NaN, double.NaN);
 
-        int majorAlleles = 2 * homozygousMajor + heterozygous;
-        int minorAlleles = 2 * homozygousMinor + heterozygous;
+        long majorAlleles = 2L * homozygousMajor + heterozygous;
+        long minorAlleles = 2L * homozygousMinor + heterozygous;
 
         return ((double)majorAlleles / totalAlleles, (double)minorAlleles / totalAlleles);
     }
 
     /// <summary>
-    /// Calculates minor allele frequency (MAF) from genotypes.
+    /// Calculates the frequency of every allele at a (multi-allelic, any-ploidy) locus from
+    /// per-individual genotype calls, as scikit-allel <c>count_alleles().to_frequencies()</c>.
     /// </summary>
-    public static double CalculateMAF(IEnumerable<int> genotypes)
+    /// <param name="genotypeCalls">
+    /// One call per individual: the allele indices it carries (0 = reference, 1.. = alternates,
+    /// as in VCF <c>GT</c>). A negative index is a missing allele and is excluded from the
+    /// allele number.
+    /// </param>
+    /// <returns>
+    /// Element <c>i</c> is the frequency of allele index <c>i</c>, up to the highest observed
+    /// index. Empty when no allele was called.
+    /// </returns>
+    public static IReadOnlyList<double> CalculateAlleleFrequencies(
+        IEnumerable<IReadOnlyList<int>> genotypeCalls)
     {
-        var genotypeList = genotypes.ToList();
+        ArgumentNullException.ThrowIfNull(genotypeCalls);
 
-        if (genotypeList.Count == 0)
-            return 0;
+        var counts = new SortedDictionary<int, long>();
+        long alleleNumber = 0;
 
-        // Genotypes: 0 = homozygous ref, 1 = heterozygous, 2 = homozygous alt
-        int totalAlleles = genotypeList.Count * 2;
-        int altAlleles = genotypeList.Sum();
+        foreach (var call in genotypeCalls)
+        {
+            if (call is null)
+                throw new ArgumentException("A genotype call cannot be null.", nameof(genotypeCalls));
+            foreach (int allele in call)
+            {
+                if (allele < 0)
+                    continue;
+                counts[allele] = counts.GetValueOrDefault(allele) + 1;
+                alleleNumber++;
+            }
+        }
 
-        double altFreq = (double)altAlleles / totalAlleles;
-        return Math.Min(altFreq, 1 - altFreq);
+        if (alleleNumber == 0)
+            return Array.Empty<double>();
+
+        var frequencies = new double[checked(counts.Keys.Last() + 1)];
+        foreach (var (allele, count) in counts)
+            frequencies[allele] = (double)count / alleleNumber;
+
+        return frequencies;
     }
 
     /// <summary>
-    /// Filters variants by minor allele frequency.
+    /// Calculates the minor allele frequency (MAF) of a biallelic diploid locus from genotype
+    /// dosages (alternate-allele copies).
     /// </summary>
+    /// <param name="genotypes">
+    /// 0 = homozygous reference, 1 = heterozygous, 2 = homozygous alternate. A negative value
+    /// is a missing call and is excluded from the allele number (scikit-allel / PLINK).
+    /// </param>
+    /// <returns>
+    /// MAF in [0, 0.5]; <see cref="double.NaN"/> when there is no called genotype.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">A dosage greater than 2.</exception>
+    public static double CalculateMAF(IEnumerable<int> genotypes)
+    {
+        ArgumentNullException.ThrowIfNull(genotypes);
+
+        long totalAlleles = 0;
+        long altAlleles = 0;
+
+        foreach (int genotype in genotypes)
+        {
+            if (genotype < 0)
+                continue;
+            if (genotype > 2)
+                throw new ArgumentOutOfRangeException(nameof(genotypes), genotype,
+                    "A diploid biallelic genotype is 0, 1 or 2 (negative = missing).");
+            totalAlleles += 2;
+            altAlleles += genotype;
+        }
+
+        if (totalAlleles == 0)
+            return double.NaN;
+
+        // Fold on the integer counts: 1 - f in floating point is not the exact complement.
+        return (double)Math.Min(altAlleles, totalAlleles - altAlleles) / totalAlleles;
+    }
+
+    /// <summary>
+    /// Calculates the minor allele frequency of a multi-allelic locus from per-individual
+    /// genotype calls (see <see cref="CalculateAlleleFrequencies(IEnumerable{IReadOnlyList{int}})"/>).
+    /// </summary>
+    /// <returns>
+    /// The MAF under <paramref name="definition"/>; 0 for a monomorphic locus;
+    /// <see cref="double.NaN"/> when no allele was called.
+    /// </returns>
+    public static double CalculateMultiallelicMAF(
+        IEnumerable<IReadOnlyList<int>> genotypeCalls,
+        MinorAlleleDefinition definition = MinorAlleleDefinition.SecondMostCommon)
+    {
+        var frequencies = CalculateAlleleFrequencies(genotypeCalls);
+
+        if (frequencies.Count == 0)
+            return double.NaN;
+
+        var descending = frequencies.OrderByDescending(f => f).ToList();
+
+        return definition switch
+        {
+            MinorAlleleDefinition.SecondMostCommon => descending.Count > 1 ? descending[1] : 0,
+            // Summed from the non-major frequencies rather than 1 - major.
+            MinorAlleleDefinition.NonMajor => descending.Skip(1).Sum(),
+            _ => throw new ArgumentOutOfRangeException(nameof(definition), definition, null)
+        };
+    }
+
+    /// <summary>
+    /// Keeps the variants whose minor allele frequency min(f, 1 − f) lies in the inclusive
+    /// interval [<paramref name="minMAF"/>, <paramref name="maxMAF"/>] (PLINK
+    /// <c>--maf</c> / <c>--max-maf</c>, including its relative tolerance of 2^-44 at the bounds).
+    /// A variant with unknown (<see cref="double.NaN"/>) frequency is not kept.
+    /// </summary>
+    /// <exception cref="ArgumentException">A NaN bound, or minMAF &gt; maxMAF.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown during enumeration for an allele frequency outside [0, 1].
+    /// </exception>
     public static IEnumerable<Variant> FilterByMAF(
         IEnumerable<Variant> variants,
         double minMAF = 0.01,
         double maxMAF = 0.5)
     {
-        foreach (var variant in variants)
-        {
-            double maf = Math.Min(variant.AlleleFrequency, 1 - variant.AlleleFrequency);
+        ArgumentNullException.ThrowIfNull(variants);
+        if (double.IsNaN(minMAF))
+            throw new ArgumentException("MAF bound cannot be NaN.", nameof(minMAF));
+        if (double.IsNaN(maxMAF))
+            throw new ArgumentException("MAF bound cannot be NaN.", nameof(maxMAF));
+        if (minMAF > maxMAF)
+            throw new ArgumentException("minMAF cannot exceed maxMAF.", nameof(minMAF));
 
-            if (maf >= minMAF && maf <= maxMAF)
+        return Filter(
+            variants,
+            minMAF * (1 - MafThresholdRelativeTolerance),
+            maxMAF * (1 + MafThresholdRelativeTolerance));
+
+        static IEnumerable<Variant> Filter(IEnumerable<Variant> variants, double min, double max)
+        {
+            foreach (var variant in variants)
             {
-                yield return variant;
+                double frequency = variant.AlleleFrequency;
+                if (frequency < 0 || frequency > 1)
+                    throw new ArgumentOutOfRangeException(nameof(variants), frequency,
+                        $"Allele frequency of variant '{variant.Id}' is outside [0, 1].");
+
+                double maf = Math.Min(frequency, 1 - frequency);
+
+                if (maf >= min && maf <= max)
+                    yield return variant;
             }
         }
     }
