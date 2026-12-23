@@ -519,8 +519,7 @@ public static class FastqParser
     public static void WriteToFile(string filePath, IEnumerable<FastqRecord> records)
     {
         // UTF-8 without a byte-order mark: a BOM before the first '@' makes Biopython and cutadapt reject the file.
-        using var writer = new StreamWriter(filePath, false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        WriteToStream(writer, records);
+        OutputFile.WriteText(filePath, writer => WriteToStream(writer, records));
     }
 
     /// <summary>
