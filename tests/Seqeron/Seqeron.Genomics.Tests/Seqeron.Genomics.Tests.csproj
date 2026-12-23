@@ -395,6 +395,8 @@
     <EmbeddedResource Include="TestData\Oncology\arriba_low_entropy_oracle.tsv.gz" />
     <!-- ONCO-FUSION-001 (B23 WP9): executed Arriba v2.5.1 record-level filters (duplicates ... multimappers, exon index); see the file header. -->
     <EmbeddedResource Include="TestData\Oncology\arriba_read_filters_oracle.tsv.gz" />
+    <!-- ONCO-FUSION-001 (B23 WP10): executed Arriba v2.5.1 coverage_t, no_coverage, ITD / known-fusion recovery, blacklist, viral-contig filters; see the file header. -->
+    <EmbeddedResource Include="TestData\Oncology\arriba_coverage_stages_oracle.tsv.gz" />
     <!-- SEQ-REPLICATION-001: Rosalind BA1F ("Minimum Skew Problem") extra dataset (93 523 bp genome +
          published answer "89969 89970 89971 90345 90346"), verbatim from the mirror
          raw.githubusercontent.com/charlesreid1/go-rosalind/master/rosalind/data/minimum_skew.txt. -->

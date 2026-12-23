@@ -124,6 +124,32 @@ public static partial class OncologyAnalyzer
         /// <summary>The filter that discarded the event.</summary>
         public ArribaFilter Filter { get; set; }
 
+        /// <summary><c>transcript_start == TRANSCRIPT_START_GENE1</c>: the 5' gene of the fusion is gene1 (default as in <c>fusion_t()</c>).</summary>
+        public bool TranscriptStartsInGene1 { get; init; } = true;
+
+        /// <summary><c>transcript_start_ambiguous</c> (default true as in <c>fusion_t()</c>).</summary>
+        public bool TranscriptStartAmbiguous { get; init; } = true;
+
+        /// <summary><c>predicted_strand1 == FORWARD</c> (default as in <c>fusion_t()</c>).</summary>
+        public bool PredictedStrand1Forward { get; init; } = true;
+
+        /// <summary><c>predicted_strand2 == FORWARD</c>.</summary>
+        public bool PredictedStrand2Forward { get; init; } = true;
+
+        /// <summary><c>predicted_strands_ambiguous</c> (default true).</summary>
+        public bool PredictedStrandsAmbiguous { get; init; } = true;
+
+        /// <summary><c>closest_genomic_breakpoint1</c>: coordinate of the closest WGS breakpoint (-1 = none); set by the genomic-support stages.</summary>
+        public int ClosestGenomicBreakpoint1 { get; set; } = -1;
+
+        /// <summary><c>closest_genomic_breakpoint2</c>.</summary>
+        public int ClosestGenomicBreakpoint2 { get; set; } = -1;
+
+        /// <summary><c>fusion_t::both_breakpoints_spliced()</c>.</summary>
+        public bool BothBreakpointsSpliced => Spliced1 && Spliced2
+            && ((Gene1.ForwardStrand == Gene2.ForwardStrand && Direction1 != Direction2)
+                || (Gene1.ForwardStrand != Gene2.ForwardStrand && Direction1 == Direction2));
+
         /// <summary><c>fusion_t::supporting_reads()</c>.</summary>
         public uint SupportingReads => unchecked((uint)(SplitReads1 + SplitReads2 + DiscordantMates));
 

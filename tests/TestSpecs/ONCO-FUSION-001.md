@@ -253,3 +253,12 @@ New class `OncologyAnalyzer_ArribaReadFilters_Tests` (oracle = executed Arriba v
 - Hand-derived (reasons in the code comments): `Duplicates_...` (soft clips added back, mate order swapped, external flag), `UninterestingContigs_...`, `InconsistentlyClipped_...` (3 vs 4 bases), `SmallInsertSize_...` (5 vs 6), `LongGap_...` (700 000 vs 699 999, flank 15 vs 20, insertions ignored), `SameGene_...`, `Hairpin_...`, `Homopolymer_...` (run of 6, spliced exemption, length 7), `Mismatches_FiveMismatchesIn100Bases_...` (P(4;100,0.01) = 0.0149 kept, P(5) = 0.0029 discarded), `Multimappers_...`, `ExonIndex_SpliceSite_...` (+-2 bases, terminal exons), `ParseCigar_...`.
 No existing test was changed. Targeted run (ArribaEventFilters|ArribaReadFilters|ArribaFrameOracle|DetectFusions|OncologyFusion|OncologyProperties|OncologyMetamorphic|OncologyCombinatorial): 1678/0.
 
+
+## Audit round 1, WP10 additions (F50-F54)
+
+New class `OncologyAnalyzer_ArribaCoverageStages_Tests` (oracle = executed Arriba v2.5.1 C++; data `TestData/Oncology/arriba_coverage_stages_oracle.tsv.gz`, generator `gen10.py`, harness `harness10.cpp`, merge `combine10.py`):
+- `Coverage_MatchesExecutedCoverageT`: 30 cases; all non-zero window entries of `fragment_starts`, `fragment_ends`, `coverage` after `add_fragment` and 80 queries per case (`fragment_starts_here`, `fragment_ends_here`, `get_coverage`) equal the real `coverage_t`.
+- `EventStages_MatchExecutedArriba` (no_coverage, itd, known_fusions, blacklist; 70 cases): remaining count, filter and split-read counts of every event, filters of every fragment; the events are handed over in the iteration order that the oracle prints. Each stage must change state (asserted) so that the branches are reached.
+- `InVitroAndSplicedStages_MatchExecutedArriba` (30 cases) and `ViralStages_MatchExecutedArriba` (viral, top_expressed, low_coverage; 15 cases).
+- Hand-derived (reasons in the code comments): single read window arithmetic and `get_coverage` conventions, soft-clipped proper pair not chimeric (`bam_cigar_type` quirk), blacklist/known-fusion range syntax on real known-fusion ranges (strand, `chr`, `M`, asterisk, strtol), known-fusion recovery (two reads, 5'->3' order, filter gate), viral mask.
+No existing test was changed. Targeted run: ArribaCoverageStages 15/0 with ArribaReadFilters and ArribaEventFilters 32/0.

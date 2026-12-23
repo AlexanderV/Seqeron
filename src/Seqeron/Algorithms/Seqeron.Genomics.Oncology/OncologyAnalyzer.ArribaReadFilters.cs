@@ -209,6 +209,70 @@ public static partial class OncologyAnalyzer
             }
         }
 
+        /// <summary>
+        /// <c>get_annotation_by_coordinate</c> on the exon index: for a single position the exons of the index bucket; for a range the intersection of the exons
+        /// at the start (bucket and, within 2 bases, the next one) and at the end (bucket and, within 2 bases, the previous one), or their union when the intersection is empty
+        /// (<c>combine_annotations</c> is called with its default <c>make_union = true</c>).
+        /// </summary>
+        public HashSet<ArribaExon> GetExons(int contig, int start, int end)
+        {
+            var result = new HashSet<ArribaExon>();
+            if (!_contigs.TryGetValue(contig, out var map))
+            {
+                return result;
+            }
+
+            if (start == end)
+            {
+                int at = LowerBound(map, start);
+                if (at != map.Count)
+                {
+                    result.UnionWith(map.Values[at]);
+                }
+
+                return result;
+            }
+
+            if (start > end)
+            {
+                (start, end) = (end, start);
+            }
+
+            var atStart = new HashSet<ArribaExon>();
+            int ps = LowerBound(map, start);
+            if (ps != map.Count)
+            {
+                atStart.UnionWith(map.Values[ps]);
+                if (map.Keys[ps] - start <= 2 && ps + 1 != map.Count)
+                {
+                    atStart.UnionWith(map.Values[ps + 1]);
+                }
+            }
+
+            var atEnd = new HashSet<ArribaExon>();
+            int pe = LowerBound(map, end);
+            if (pe != map.Count)
+            {
+                atEnd.UnionWith(map.Values[pe]);
+            }
+
+            if (pe != 0 && map.Count > 0 && end - map.Keys[pe - 1] <= 2)
+            {
+                atEnd.UnionWith(map.Values[pe - 1]);
+            }
+
+            // combine_annotations(..., make_union = true) (default argument in annotation.hpp): the intersection, or the union when it is empty
+            var common = new HashSet<ArribaExon>(atStart);
+            common.IntersectWith(atEnd);
+            if (common.Count == 0)
+            {
+                common.UnionWith(atStart);
+                common.UnionWith(atEnd);
+            }
+
+            return common;
+        }
+
         /// <summary><c>filter_exons_near_splice_site</c>.</summary>
         private static bool NearSpliceSite(ArribaGene gene, BreakpointDirection direction, int breakpoint, HashSet<ArribaExon> exons)
         {
