@@ -171,3 +171,8 @@ None. Algorithm behavior is well-defined by sources.
 | R6 | homonymous species | Shannon = ln 2 for one read each | per-taxid abundance |
 | R7 | taxon id absent from the supplied taxonomy | `KeyNotFoundException` | contract |
 
+## Bracken re-estimation (2026-12-23, B17 F47)
+
+`MetagenomicsAnalyzer_Bracken_Tests`: distribution of two references (kmer2read_distr values), hand example of the
+Bayesian redistribution (est_abundance.py values 82 / 57), threshold, `--estimate`, kmer_distrib parsing, errors.
+

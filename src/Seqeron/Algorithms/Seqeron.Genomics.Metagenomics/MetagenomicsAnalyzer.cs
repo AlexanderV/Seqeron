@@ -394,6 +394,33 @@ public static partial class MetagenomicsAnalyzer
         if (hitCounts.Count == 0)
             return BuildResult(id, taxonomy.Root, 0, 0, totalKmers, taxonomy);
 
+        var (assigned, bestScore) = ResolveRtlPaths(hitCounts, taxonomy);
+
+        // C = k-mers mapped to any taxon in the clade rooted at the assigned label.
+        int CladeKmers(int root) =>
+            hitCounts.Where(hit => taxonomy.IsAncestorOf(root, hit.Key)).Sum(hit => hit.Value);
+
+        int cladeKmers = CladeKmers(assigned);
+
+        // Confidence re-walk (kraken2 ResolveTree): climb until the clade holds the required support.
+        double requiredKmers = Math.Ceiling(confidenceThreshold * totalKmers);
+        while (cladeKmers < requiredKmers)
+        {
+            if (assigned == taxonomy.Root)
+                return BuildResult(id, taxonomy.Root, 0, 0, totalKmers, taxonomy); // unclassified
+            assigned = taxonomy.GetParent(assigned);
+            cladeKmers = CladeKmers(assigned);
+        }
+
+        return BuildResult(id, assigned, bestScore, cladeKmers, totalKmers, taxonomy);
+    }
+
+    /// <summary>
+    /// Kraken 1 <c>resolve_tree</c>: the taxon (and RTL score) chosen from non-empty per-taxon k-mer counts.
+    /// </summary>
+    private static (int Taxon, int Score) ResolveRtlPaths(
+        IReadOnlyDictionary<int, int> hitCounts, TaxonomyTree taxonomy)
+    {
         // Classification tree node weights: weight[node] = k-mers mapped to that exact taxon
         // (= hitCounts). The RTL score of a leaf L is Σ weight over taxa lying on the path Root..L.
         //
@@ -433,25 +460,9 @@ public static partial class MetagenomicsAnalyzer
         }
 
         // Tie-break: LCA of all maximally-scoring leaves.
-        int assigned = bestLeaves.Count == 1 ? bestLeaves[0] : taxonomy.Lca(bestLeaves);
+        int winner = bestLeaves.Count == 1 ? bestLeaves[0] : taxonomy.Lca(bestLeaves);
 
-        // C = k-mers mapped to any taxon in the clade rooted at the assigned label.
-        int CladeKmers(int root) =>
-            hitCounts.Where(hit => taxonomy.IsAncestorOf(root, hit.Key)).Sum(hit => hit.Value);
-
-        int cladeKmers = CladeKmers(assigned);
-
-        // Confidence re-walk (kraken2 ResolveTree): climb until the clade holds the required support.
-        double requiredKmers = Math.Ceiling(confidenceThreshold * totalKmers);
-        while (cladeKmers < requiredKmers)
-        {
-            if (assigned == taxonomy.Root)
-                return BuildResult(id, taxonomy.Root, 0, 0, totalKmers, taxonomy); // unclassified
-            assigned = taxonomy.GetParent(assigned);
-            cladeKmers = CladeKmers(assigned);
-        }
-
-        return BuildResult(id, assigned, bestScore, cladeKmers, totalKmers, taxonomy);
+        return (winner, bestScore);
     }
 
     private static TaxonomicClassification BuildResult(
@@ -582,7 +593,7 @@ public static partial class MetagenomicsAnalyzer
     /// <para>Relative abundance of taxon <i>t</i> at a rank = reads whose lineage names <i>t</i> at that
     /// rank ÷ <c>ClassifiedReads</c> (reads with an empty or <c>"Unclassified"</c> kingdom are excluded
     /// from the denominator, as in MetaPhlAn / Bracken relative abundances). Reads resolved only to a
-    /// higher rank (empty value at a lower rank) are not redistributed, so lower-rank maps may sum to
+    /// higher rank (empty value at a lower rank) are not redistributed (see <see cref="EstimateBrackenAbundance"/>), so lower-rank maps may sum to
     /// less than 1 — the same clade-rooted semantics as a Kraken report, but normalised by classified
     /// rather than total reads.</para>
     /// <para>Diversity is computed on the species-level count table only (reads with a species), by the

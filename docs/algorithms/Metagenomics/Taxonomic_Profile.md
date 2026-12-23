@@ -42,7 +42,7 @@ $$
 
 from the species-abundance map. Because the diversity helpers renormalise by the map's sum, $p_i = c_i / \sum_{species} c$ — i.e. diversity is computed on the species-level count table (reads that carry a species), exactly as scikit-bio `alpha.shannon` (natural log) and `alpha.dominance` on those counts (cross-checked 2026-09-28, scikit-bio 0.7.4: counts [5,3,2] → H = 1.0296530140645737, λ = 0.38). The value reported as `SimpsonDiversity` is Simpson's concentration λ, not Gini–Simpson 1 − λ.
 
-**Denominator convention.** Relative abundances divide by classified reads (MetaPhlAn/Bracken-style relative abundance), not by total reads as in a Kraken report (`100·clade_count/total_seqs`, kraken2 `src/reports.cc`). Reads resolved only to a higher rank are not redistributed downward (no Bracken re-estimation), so lower-rank maps have clade-rooted (Kraken-report-like) semantics and may sum to less than 1.
+**Denominator convention.** Relative abundances divide by classified reads (MetaPhlAn/Bracken-style relative abundance), not by total reads as in a Kraken report (`100·clade_count/total_seqs`, kraken2 `src/reports.cc`). The profile itself does not redistribute reads resolved only to a higher rank, so its lower-rank maps have clade-rooted (Kraken-report-like) semantics and may sum to less than 1; `EstimateBrackenAbundance` (section 5.4) does the Bracken re-estimation.
 
 ### 2.4 Properties and Invariants
 
@@ -130,6 +130,19 @@ The current implementation filters reads on the `Kingdom` field only and then ag
 **Not implemented:**
 
 - (none)
+
+### 5.4 Bracken re-estimation
+
+Lu et al. 2017 (PeerJ Comput. Sci. 3:e104), ported from jenniferlu717/Bracken:
+
+1. `BuildBrackenKmerDistribution(references, database, taxonomy, k, readLength)` (`kmer2read_distr` + `generate_kmer_distribution.py`): every read-length window of every reference is classified as Kraken would, giving P(node | genome). `ParseBrackenKmerDistribution` reads an existing `databaseNmers.kmer_distrib` file.
+2. `EstimateBrackenAbundance(directReads, taxonomy, distribution, level = "S", threshold = 10)` (`est_abundance.py`): level taxa with fewer than `threshold` clade reads are dropped; reads at each higher node t are split over the genomes G below the level with P(G | t) ∝ P(t | G)·P(G), P(G) ∝ G's direct reads / P(G | G); shares are summed to the level. `level: null` is `--estimate`. It returns the abundance table and the re-estimated report.
+
+`directReads` are the reads assigned to each taxon id, e.g. `classifications.Where(c => c.MatchedKmers > 0).GroupBy(c => c.TaxonId)`.
+
+Behaviour reproduced from the reference: a node deeper than the level whose lineage has no node of the level is assigned to the preceding level taxon in report order; sibling order is clade reads descending, then taxon id (Kraken does not define the tie order). Upstream `-e` with an explicit `-t` crashes (string comparison); here both work together.
+
+Cross-check (`tools/review/oracles/B17/bracken_oracle.py`, unmodified upstream programs): 150 databases (24705 distribution records), 1079 estimations (3830 rows, 16860 report lines): 0 mismatches; 121 inputs on which the script fails also fail here. No MCP tool exposes these methods.
 
 ## 6. Edge Cases and Limitations
 
