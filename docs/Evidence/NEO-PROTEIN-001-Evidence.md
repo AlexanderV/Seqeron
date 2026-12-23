@@ -383,9 +383,39 @@ Behaviour contract (each item has a source): SNV/MNV only (indels -> `Unsupporte
 5. **ASSUMPTION A5: unsupported by documented design (not an assumption about biology):** selenocysteine (`seleno` tag / `Selenocysteine` feature / `U`), programmed ribosomal frameshift, trans-splicing, non-AUG (`non_ATG_start`) starts beyond translating the annotated first codon as Met are reported as `Unsupported` with a message. Sources: S5 pathological cases, S6 tags, S4 pt 3 and 6, S2 pt 8.
 6. **ASSUMPTION A6: peptide-window default length range** is inherited from `GenerateNeoantigenPeptides` (8-14, documented there) and not re-derived here; pVACseq's default 8-11 (documented in that method) is reachable through `maxLength`.
 
+7. **ASSUMPTION A7 (resolved by spec/VEP; varcode differs): retained stop codon name.** HGVS gives `p.Cys188=` for a silent residue; VEP prints `ref.start."="` also for the stop (`p.Ter767=`); varcode prints `p.767=`. Expected: `p.Ter767=`, status `StopRetained`.
+8. **ASSUMPTION A8 (resolved, partly by oracle): stop-loss extension count and UTR read-through.** Count by the VEP rule (A1); varcode does not print it. When the 3'UTR has no in-frame stop the HGVS name is `extTer?` (S1 pt 6, VEP undef) and the mutant protein is varcode's read-through of the 3'UTR truncated to a multiple of 3 (S4 pt 1): the length of this protein is oracle-defined, not spec-defined (HGVS/VEP give no length for `extTer?`).
+9. **ASSUMPTION A9 (resolved by spec/VEP; varcode differs): table-2 alternative initiators and MNV naming.** `ATG>GTG` etc. on `MT`: varcode `AlternateStartCodon`, HGVS "can not be predicted" and VEP start_lost -> `StartLost`, `p.Met1?`. Two adjacent changed residues: varcode `ComplexSubstitution`, spec delins.
+10. **ASSUMPTION A10: contig names compare ordinally** (variant contig = GTF seqid = fetch name, e.g. `7`, not `chr7`); mitochondrial detection by the names `MT`, `chrM`, `M`. Neither is specified by an opened source (S4 lists its own set `chrM, MT, ...`).
+
 The remaining "assumption-like" statements of this document (stop outside CDS in GTF, partial-codon `X`, 3' UTR truncation to a multiple of 3) are taken from opened sources (S6, S3, S4) and are therefore not assumptions.
 
 ---
+
+## Oracle corpora (U2, 2026-12-23)
+
+Script: `tools/review/oracles/B30/neo_protein_oracle.py` (independent of the C# code). Run: `python3 -I neo_protein_oracle.py --ensembl-dir <dir> [--fetch] [--work <scratch>]`; the full Ensembl 116 files (about 480 MB: GTF `f101fe4b...`, cDNA `683eb193...`, peptide `9b43da92...`, chromosomes 7/12/16/17) are fetched/verified at run time (SHA-256 recorded in the provenance row), never committed. Versions of the recorded run: python 3.13.18, **varcode 15.14.1, pyensembl 2.47.0**, gtfparse 3.4.7, pyfaidx 0.9.4, pandas 3.1.2. Output is byte-reproducible (gzip mtime 0, sorted keys).
+
+Committed (all under `tests/Seqeron/Seqeron.Genomics.Tests/TestData/NeoProteinOracle/`, loaded through `Helpers/OracleData`; csproj `EmbeddedResource` line added; `TestData_CorpusLayout_Tests` green):
+
+| File | Rows | Size | Content |
+|------|-----:|-----:|---------|
+| `neo_protein_model.jsonl.gz` | 1 + 7 | 11 KB | provenance (versions, SHA-256 of the sources and of the mini files); per transcript the GTF lines, Ensembl cDNA, Ensembl peptide, CDS junction c. positions. BRAF/KRAS/TP53/HBA2 MANE-Select (Ensembl 116) + 3 SYNTHETIC transcripts: SYN1 (`+`, 2 exons, 3'UTR with no in-frame stop), SYN2 (`-`, in-frame stop 3 codons into the UTR), SYN3 (contig `MT`, table 2) |
+| `neo_protein_genome.jsonl.gz` | 40 | 6 KB | genome slices `{contig,start,end,seq}`, 1-based inclusive: every exon +/- 12 nt (merged) of the 4 real genes (exon bases come from the Ensembl `dna.chromosome` FASTA), whole contig for the synthetic ones (seeded `random.Random(30)`) |
+| `neo_protein_variants.jsonl.gz` | 207 | 14 KB | 45 curated rows (D2 #1-#26 as `D2-01..D2-26`, extras `X-27..X-35`, split codons on TP53/BRAF, synthetic `S-*`) + 162 `syn_mito` rows (every SNV of the SYN3 CDS) |
+| `neo_protein_sweep.jsonl.gz` | 1075 | 53 KB | 72 start/stop-codon rows, 396 exon-junction rows (c.j-1..c.j+2 x 3 alts), 229 seeded random CDS SNVs, 378 synthetic-CDS rows (compact: mutant length + SHA-256, stop-loss tail) |
+
+How the genome-derived CDS equals varcode's cDNA: varcode reads the Ensembl cDNA FASTA and the GTF; the C# unit reads genome + GTF. The script rebuilds the spliced exons from the genome FASTA (exons in transcript order, reverse complement on `-`) and ASSERTS equality with the Ensembl cDNA record, and equality of `translate(CDS + stop_codon)` (stop removed) with the Ensembl peptide, for all four transcripts (and for the synthetic ones by construction); the 3'UTR is the cDNA remainder after the CDS+stop. The stored genome slices let a test rebuild the same strings (verified in this session: spliced exons from the slices equal the stored cDNA for all 7 transcripts).
+
+Internal cross-checks in the script: (1) for every row that is not a start-loss the varcode mutant protein equals the independent plain translation of the alternate CDS (+3'UTR) cut at the first `*` (assertion; no row failed, 0 mismatches over 1282 rows); (2) the stop-loss extension count computed by the VEP rule (`first_stop_index - 1 - ref_len`) equals `len(mutant) - len(WT)` of varcode on every row that has an in-frame stop; (3) the first 26 curated rows reproduce Dataset D2 (names, mutant lengths 188/766/393/212/11/173/196/769/402, extensions 31/8/3/9).
+
+Window columns are computed from the varcode mutant protein: `pvac_windows` = pVACtools `get_wildtype_subsequence` rule (S2 pt 4-6, flank = k-1, k = 8..11), `spanning_windows` = every k-mer overlapping the changed residue(s). varcode itself does not emit windows; the window rule is the source (S2), the residues come from the oracle. V600E k=9 gives WT `IGDFGLATVKSRWSGSH` / mutant `IGDFGLATEKSRWSGSH` (D3).
+
+Resolution of the spec-vs-tool differences (SPEC decides, recorded per row in `varcode_vs_spec`; VEP code consulted: `TranscriptVariationAllele.pm` L1912 synonymous = `ref.start."="`, L1915-1926 stop-loss `extTer<aa_til_stop>` / `?`, L2161-2164 start-lost alt `?`):
+- **A7** retained stop: varcode `p.767=` -> expected `p.Ter767=` (VEP rule, HGVS `=`).
+- **A8** stop-loss: varcode prints the whole tail (`p.*143QAGAS...`) and no count -> expected `p.Ter143GlnextTer31`; if the 3'UTR (full, transcript sense) has no in-frame stop -> `extTer?` (VEP: undef -> `?`), mutant protein = varcode's read-through of the UTR truncated to a multiple of 3 (S4 pt 1).
+- **A9** `ComplexSubstitution` `p.GG12DS` -> expected delins `p.Gly12_Gly13delinsAspSer` (HGVS pt 9); table-2 `ATG>GTG` on `MT`: varcode `AlternateStartCodon`, HGVS/VEP: `p.Met1?` / `start_lost` -> expected `StartLost`.
+- No disagreement on: substitution names, nonsense (`Ter`), synonymous (`=`), start-loss on table 1, mutant protein of every non-start-loss row.
 
 ## Recommendations for Test Coverage
 
@@ -455,3 +485,4 @@ Test file: `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/MutantProteinBuil
 ## Change History
 
 - **2026-12-23**: Initial documentation (U1, batch B30).
+- **2026-12-23**: Oracle corpora and ASSUMPTION A7-A10 added (U2/U3, batch B30).
