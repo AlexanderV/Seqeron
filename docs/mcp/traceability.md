@@ -537,7 +537,7 @@
 | predict_functions | Metagenomics | MetagenomicsAnalyzer.PredictFunctions | MetagenomicsAnalyzer.cs#L687 | 0/0 | – | – | Build-Ready |
 | select_phylogenetic_markers | Metagenomics | PanGenomeAnalyzer.SelectPhylogeneticMarkers | PanGenomeAnalyzer.cs#L567 | 0/0 | – | – | Build-Ready |
 | taxonomic_profile | Metagenomics | MetagenomicsAnalyzer.GenerateTaxonomicProfile | MetagenomicsAnalyzer.cs#L237 | 0/0 | – | – | Build-Ready |
-| analyze_centromere | Chromosome | ChromosomeAnalyzer.AnalyzeCentromere | ChromosomeAnalyzer.cs#L761 | 0/0 | – | – | Build-Ready |
+| analyze_centromere | Chromosome | ChromosomeAnalyzer.AnalyzeCentromere | ChromosomeAnalyzer.Centromere.cs#L135 | 0/0 | – | – | Build-Ready |
 | analyze_karyotype | Chromosome | ChromosomeAnalyzer.AnalyzeKaryotype | ChromosomeAnalyzer.cs#L323 | 0/0 | – | – | Build-Ready |
 | analyze_scaffolds | Chromosome | GenomeAssemblyAnalyzer.AnalyzeScaffolds | GenomeAssemblyAnalyzer.cs#L832 | 0/0 | – | – | Build-Ready |
 | analyze_telomeres | Chromosome | ChromosomeAnalyzer.AnalyzeTelomeres | ChromosomeAnalyzer.cs#L507 | 0/0 | – | – | Build-Ready |

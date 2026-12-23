@@ -37,6 +37,7 @@ Inverse of `parse_dot_bracket`. Bracket families are assigned exactly as ViennaR
 
 | Code | Message | When |
 |------|---------|------|
+| 1001 | Base pairs cannot contain a null element | a basePairs element is null |
 | 1002 | length ('{value}') must be a non-negative value. | length < 0 |
 | 1001 | Base pair ({i},{j}) pairs a position with itself. | a pair has position1 = position2 |
 | 1001 | Base pair ({i},{j}) lies outside [0, {length}). | a position is negative or >= length |

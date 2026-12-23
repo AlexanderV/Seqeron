@@ -2734,7 +2734,7 @@
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.AnalyzeCentromere",
     "docPath": "docs/mcp/tools/chromosome/analyze_centromere.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L761"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Centromere.cs#L135"
   },
   {
     "tool": "analyze_karyotype",
