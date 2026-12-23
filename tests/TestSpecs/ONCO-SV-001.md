@@ -56,6 +56,7 @@
 | `DetectChromoplexy(svs, options)` | OncologyAnalyzer | Canonical | gGnome rules (Source 6). |
 | `FindRearrangementChains(svs, profile, otherTumors, options)` | OncologyAnalyzer | Canonical | ChainFinder (Source 7). |
 | `GetGenesDisruptedByChain(chain, svs, genes, margin)` | OncologyAnalyzer | Canonical | Source 7. |
+| `DetectTemplatedInsertions(svs, options)` | OncologyAnalyzer | Canonical | gGnome `tic()` (Source 6). |
 | `ClassifyFragmentJoin(sv)` | OncologyAnalyzer | Canonical | Strand table of the four join types. |
 | `KolmogorovSmirnovExponentialPValue`, `BinomialTestTwoSidedPValue`, `ChiSquareUniformPValue` | StatisticsHelper | Canonical | R `ks.test`, `binom.test`, `chisq.test`. |
 | `ComplexRearrangementResult` / `ComplexRearrangementType` / `ChromothripsisConfidence` | OncologyAnalyzer | Internal | Output records/enums (tested via canonical methods). |
@@ -126,6 +127,8 @@
 | E2 | Figure S2E cycle: linked at 100 kb, not at 200 kb (products between α/3 and α); open path; direct FDR links; step limit; order invariance | EEP; FWER / FDR 10⁻² |
 | E3 | Bridges: orientation, distance, 8 / 9 probes, simple deletion, self-support, competing and ambiguous combinations, joining two chains | EEP |
 | E4 | Disrupted genes (bridge, 10 kb inclusive); invalid input | EEP, API |
+| G1 | `OncologyAnalyzer_DetectTemplatedInsertions_Tests`: chain, cycle, two-junction cycle, orientation, insert limit, cushion, small events, minimum length | gGnome `tic()` output |
+| G2 | One-base insertion independent of the order; invalid input | API (declared difference) |
 
 Oracles of the property, combinatorial and fuzz tests were changed to INV-3 and INV-5.
 

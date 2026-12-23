@@ -28,7 +28,7 @@ Research-grade, alpha, not for clinical or diagnostic use.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `plasmid` | string | Yes | Plasmid DNA, top strand. |
-| `poly_a_end` | integer | Yes | 0-based exclusive poly(A) end. |
+| `poly_a_end` | integer | Yes | 0-based exclusive poly(A) end. For a reverse-strand-only promoter: first index of the poly(T) tract. |
 | `circular` | boolean | No | Circular plasmid (default true). |
 
 ## Output Schema
