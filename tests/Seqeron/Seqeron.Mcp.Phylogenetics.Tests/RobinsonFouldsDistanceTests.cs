@@ -47,4 +47,14 @@ public class RobinsonFouldsDistanceTests
                 "(((A,B),C),(D,E));", "((A,B,C),(D,E));").Distance, Is.EqualTo(1));
         });
     }
+
+    [Test]
+    public void RobinsonFouldsDistance_DifferentOrRepeatedLeafNames_Throws()
+    {
+        // RF is defined on one uniquely labelled leaf set (Robinson & Foulds 1981; phangorn, ape).
+        Assert.Throws<ArgumentException>(() =>
+            PhylogeneticsTools.RobinsonFouldsDistance("((A,B),C);", "((A,B),D);"));
+        Assert.Throws<ArgumentException>(() =>
+            PhylogeneticsTools.RobinsonFouldsDistance("((A,A),C);", "((A,A),C);"));
+    }
 }

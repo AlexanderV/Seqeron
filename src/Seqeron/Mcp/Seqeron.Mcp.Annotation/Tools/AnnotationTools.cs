@@ -516,7 +516,7 @@ public partial class AnnotationTools
 
     /// <summary>Detect only insertions.</summary>
     [McpServerTool(Name = "find_insertions", Title = "Variant — Find Insertions", ReadOnly = true)]
-    [Description("Detect only insertions between two DNA sequences.")]
+    [Description("Detect only insertions between two DNA sequences (affine-gap alignment; one variant per inserted block, referenceAllele '-').")]
     public static CallVariantsResult FindInsertions(
         [Description("Reference DNA sequence")] string reference,
         [Description("Query DNA sequence")] string query)
@@ -535,7 +535,7 @@ public partial class AnnotationTools
 
     /// <summary>Detect only deletions.</summary>
     [McpServerTool(Name = "find_deletions", Title = "Variant — Find Deletions", ReadOnly = true)]
-    [Description("Detect only deletions between two DNA sequences.")]
+    [Description("Detect only deletions between two DNA sequences (affine-gap alignment; one variant per deleted block, alternateAllele '-').")]
     public static CallVariantsResult FindDeletions(
         [Description("Reference DNA sequence")] string reference,
         [Description("Query DNA sequence")] string query)
@@ -617,7 +617,7 @@ public partial class AnnotationTools
 
     /// <summary>Predict the protein-level effect of a variant.</summary>
     [McpServerTool(Name = "predict_variant_effect", Title = "Variant — Predict Effect", ReadOnly = true)]
-    [Description("Predict the protein-level effect of a variant in a coding sequence (Synonymous/Missense/Nonsense/StopLoss/Frameshift/Unknown).")]
+    [Description("Predict the protein-level effect of a variant in a coding sequence (Synonymous/Missense/Nonsense/StopLoss/Frameshift/InframeInsertion/InframeDeletion/Unknown).")]
     public static PredictVariantEffectResult PredictVariantEffect(
         [Description("Variant to evaluate")] VariantDto variant,
         [Description("Coding DNA sequence (CDS)")] string codingSequence,
@@ -656,16 +656,19 @@ public partial class AnnotationTools
 
     /// <summary>Format variants as VCF v4.2 lines.</summary>
     [McpServerTool(Name = "variants_to_vcf", Title = "Variant — To VCF", ReadOnly = true)]
-    [Description("Format variants as VCF v4.2 lines (header + records).")]
+    [Description("Format variants as VCF v4.2 lines (header + records). Insertions/deletions (allele '-') require referenceSequence so they can be padded with the adjacent reference base.")]
     public static VariantsToVcfResult VariantsToVcf(
         [Description("Variants to serialize")] IReadOnlyList<VariantDto> variants,
         [Description("Chromosome identifier for column 1 (CHROM)")] string chromosome = "chr1",
-        [Description("Sample column name in the VCF header")] string sampleName = "SAMPLE")
+        [Description("Sample column name in the VCF header")] string sampleName = "SAMPLE",
+        [Description("Reference DNA sequence the variants were called against (required for insertions/deletions)")] string? referenceSequence = null)
     {
         ArgumentNullException.ThrowIfNull(variants);
 
-        var lines = VariantCaller
-            .ToVcfLines(variants.Select(FromDto), chromosome, sampleName)
+        var mapped = variants.Select(FromDto);
+        var lines = (string.IsNullOrEmpty(referenceSequence)
+                ? VariantCaller.ToVcfLines(mapped, chromosome, sampleName)
+                : VariantCaller.ToVcfLines(mapped, new DnaSequence(referenceSequence), chromosome, sampleName))
             .ToList();
         return new VariantsToVcfResult(lines);
     }
@@ -1001,20 +1004,21 @@ public partial class AnnotationTools
 
     /// <summary>Find candidate cytosine methylation sites and classify context.</summary>
     [McpServerTool(Name = "find_methylation_sites", Title = "Epigenetics — Find Methylation Sites", ReadOnly = true)]
-    [Description("Find candidate cytosine methylation sites and classify context (CpG/CHG/CHH).")]
+    [Description("Find candidate cytosine methylation sites and classify context (CpG/CHG/CHH, H = A/C/T; Bismark/Lister definitions). Optionally include the cytosines of the complementary strand.")]
     public static FindMethylationSitesResult FindMethylationSites(
-        [Description("Nucleotide sequence to scan")] string sequence)
+        [Description("Nucleotide sequence to scan")] string sequence,
+        [Description("Also report cytosines on the complementary strand (reported at the forward position of the opposite G, reverseStrand = true, context read 5'→3' on that strand); default false")] bool includeReverseStrand = false)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
-        var sites = EpigeneticsAnalyzer.FindMethylationSites(sequence).Select(ToDto).ToList();
+        var sites = EpigeneticsAnalyzer.FindMethylationSites(sequence, includeReverseStrand).Select(ToDto).ToList();
         return new FindMethylationSitesResult(sites);
     }
 
     /// <summary>Compute CpG observed/expected ratio.</summary>
     [McpServerTool(Name = "cpg_observed_expected", Title = "Epigenetics — CpG O/E Ratio", ReadOnly = true)]
-    [Description("Compute CpG observed/expected ratio for a sequence.")]
+    [Description("Compute CpG observed/expected ratio CpG·N/(C·G) (Gardiner-Garden & Frommer; N = full length incl. N/gaps). Not the dinucleotide ρ_CG.")]
     public static CpGObservedExpectedResult CpGObservedExpected(
         [Description("Nucleotide sequence")] string sequence)
     {
@@ -1027,18 +1031,21 @@ public partial class AnnotationTools
 
     /// <summary>Identify CpG islands using Gardiner-Garden &amp; Frommer criteria.</summary>
     [McpServerTool(Name = "find_cpg_islands", Title = "Epigenetics — Find CpG Islands", ReadOnly = true)]
-    [Description("Identify CpG islands using Gardiner-Garden & Frommer criteria (length, GC content, CpG O/E).")]
+    [Description("Identify CpG islands with the Takai & Jones (2002) search algorithm and Gardiner-Garden & Frommer criteria (length, GC content, CpG O/E); strict preset: minLength 500, minGc 0.55, minCpGRatio 0.65.")]
     public static FindCpGIslandsResult FindCpGIslands(
         [Description("Nucleotide sequence")] string sequence,
         [Description("Minimum island length (nt)")] int minLength = 200,
         [Description("Minimum GC fraction (0..1)")] double minGc = 0.5,
-        [Description("Minimum CpG observed/expected ratio")] double minCpGRatio = 0.6)
+        [Description("Minimum CpG observed/expected ratio")] double minCpGRatio = 0.6,
+        [Description("Join islands separated by fewer than this many bp (Takai & Jones: 100; 0 disables)")] int joinGap = 100,
+        [Description("Search window in bp (omit = min(minLength, 200), the Takai & Jones window)")] int? windowLength = null,
+        [Description("Minimum CpG count in every qualifying window (0 = off; Takai & Jones: 7)")] int minWindowCpGCount = 0)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
         var islands = EpigeneticsAnalyzer
-            .FindCpGIslands(sequence, minLength, minGc, minCpGRatio)
+            .FindCpGIslands(sequence, minLength, minGc, minCpGRatio, joinGap, windowLength, minWindowCpGCount)
             .Select(t => new CpGIslandDto(t.Start, t.End, t.GcContent, t.CpGRatio))
             .ToList();
         return new FindCpGIslandsResult(islands);
@@ -1081,13 +1088,18 @@ public partial class AnnotationTools
 
     /// <summary>Aggregate methylation sites into a global / CpG / CHG / CHH profile.</summary>
     [McpServerTool(Name = "methylation_profile", Title = "Epigenetics — Methylation Profile", ReadOnly = true)]
-    [Description("Aggregate methylation sites into a global/CpG/CHG/CHH profile with per-position methylation.")]
+    [Description("Aggregate methylation sites into a global/CpG/CHG/CHH profile of weighted methylation levels (Schultz 2012: Σ methylated reads / Σ reads) with per-position methylation. With nonConversionRate, only sites passing a per-context binomial test (Benjamini-Hochberg FDR) contribute methylated reads (Schultz 2012 Box 1; Lister 2009).")]
     public static MethylationProfileDto MethylationProfile(
-        [Description("Methylation sites to aggregate")] IReadOnlyList<MethylationSiteDto> sites)
+        [Description("Methylation sites to aggregate")] IReadOnlyList<MethylationSiteDto> sites,
+        [Description("Background (non-conversion + sequencing error) rate in [0,1]; omit for the ungated weighted level and the descriptive level >= 0.5 CpG count")] double? nonConversionRate = null,
+        [Description("Benjamini-Hochberg FDR cutoff of the binomial test, in (0,1]; used only with nonConversionRate (default 0.01)")] double fdr = 0.01)
     {
         ArgumentNullException.ThrowIfNull(sites);
 
-        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(sites.Select(FromDto));
+        var domainSites = sites.Select(FromDto);
+        var profile = nonConversionRate is { } rate
+            ? EpigeneticsAnalyzer.GenerateMethylationProfile(domainSites, rate, fdr)
+            : EpigeneticsAnalyzer.GenerateMethylationProfile(domainSites);
         return ToDto(profile);
     }
 
@@ -1217,7 +1229,7 @@ public partial class AnnotationTools
     // ================================
 
     private static MethylationSiteDto ToDto(EpigeneticsAnalyzer.MethylationSite s) =>
-        new(s.Position, s.Type.ToString(), s.Context, s.MethylationLevel, s.Coverage);
+        new(s.Position, s.Type.ToString(), s.Context, s.MethylationLevel, s.Coverage, s.ReverseStrand);
 
     private static EpigeneticsAnalyzer.MethylationSite FromDto(MethylationSiteDto s)
     {
@@ -1226,7 +1238,7 @@ public partial class AnnotationTools
                 $"Unknown methylation type '{s.Type}'. Expected one of: CpG, CHG, CHH, N6A, N4C.",
                 nameof(s));
         return new EpigeneticsAnalyzer.MethylationSite(
-            s.Position, type, s.Context, s.MethylationLevel, s.Coverage);
+            s.Position, type, s.Context, s.MethylationLevel, s.Coverage, s.ReverseStrand);
     }
 
     private static MethylationProfileDto ToDto(EpigeneticsAnalyzer.MethylationProfile p) =>

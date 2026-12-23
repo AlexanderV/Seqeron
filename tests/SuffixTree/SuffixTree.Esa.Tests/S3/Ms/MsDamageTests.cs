@@ -87,6 +87,63 @@ public class MsDamageTests
         Assert.That(detected, Is.GreaterThan(images / 2), "most single-entry damages are met by the walk of the suffixes and are named");
     }
 
+    /// <summary>
+    /// A PSI entry that is no rank at all (the number of rows, 2^32 - 1) in a container opened as Trusted (the mode that promises nothing for a corrupt file: the checks of the hot loops are left out): the walk still refuses it by name,
+    /// because the bound of the two ranks that it reads is checked before the suffix array is touched with them (a read outside the mapping is the one thing that the walk does not leave to the access mode).
+    /// </summary>
+    [TestCaseSource(nameof(Texts))]
+    public void APsiEntryOutsideTheRanks_IsInvalidData_EvenWhenTheContainerIsOpenedAsTrusted(string text)
+    {
+        byte[] clean = SesaTestFile.Image(LcpChildCase.Of(text), psi: true);
+        OracleSection psi = SesaOracle.FromBytes(clean).Get(SesaFormat.KindPsi);
+        long rows = psi.Count;
+        string[] queries = [text, .. Enumerable.Range(1, text.Length - 1).Select(i => text[i..])];
+        string dir = Path.Combine(Path.GetTempPath(), "ms-damage-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        int images = 0, detected = 0;
+        try
+        {
+            string path = Path.Combine(dir, "d.sesa");
+            for (long r = 1; r < rows; r++)
+            {
+                foreach (uint bad in new[] { (uint)rows, uint.MaxValue })
+                {
+                    byte[] image = (byte[])clean.Clone();
+                    BitConverter.TryWriteBytes(image.AsSpan((int)(psi.Offset + (4 * r))), bad);
+                    SesaTestFile.Reseal(image);
+                    File.WriteAllBytes(path, image);
+                    images++;
+                    using EsaSuffixTree tree = SuffixIndexFactory.OpenIndex(path, new EsaOpenOptions { Validation = EsaValidationLevel.Header, Access = EsaAccessMode.Trusted, NavigationInPlaceFrom = 0 });
+                    bool caught = false;
+                    foreach (MsVariant variant in MsRun.Variants)
+                    {
+                        if (!MsRun.Applies(tree, variant)) continue;
+                        foreach (string q in queries)
+                        {
+                            try
+                            {
+                                _ = MsRun.Events(tree, q, variant);
+                            }
+                            catch (InvalidDataException)
+                            {
+                                caught = true;
+                            }
+                        }
+                    }
+
+                    if (caught) detected++;
+                }
+            }
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+
+        TestContext.Out.WriteLine($"S34-REPORT definition=damaged-psi-trusted text={text.Length} images={images} detected={detected}");
+        Assert.That(detected, Is.GreaterThan(images / 2), "most entries are read by the walk of the suffixes, and every one that is read is refused");
+    }
+
     /// <summary>The text, and what the checks of the link meet today: at least this many damaged containers named (<c>detected</c>), at least this many calls that raised, and at most this many wrong answers (a count that the reader's Header level does not promise to be zero).</summary>
     public static IEnumerable<TestCaseData> PyramidTexts()
     {

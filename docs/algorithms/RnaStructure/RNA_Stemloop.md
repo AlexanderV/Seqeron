@@ -58,11 +58,11 @@ $$
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
 | `rnaSequence` | `string` | required | RNA sequence to analyze | Empty or too-short input yields no results |
-| `minStemLength` | `int` | `3` | Minimum number of paired bases in a returned stem | Candidates below this threshold are rejected |
+| `minStemLength` | `int` | `3` | Minimum number of paired bases in a returned stem | Candidates below this threshold are rejected; < 1 → `ArgumentOutOfRangeException` (also in `PredictStructure`) |
 | `minLoopSize` | `int` | `3` | Minimum hairpin loop size | Values below `3` are clamped to `3` |
 | `maxLoopSize` | `int` | `10` | Maximum scanned loop size | Restricts candidate enumeration |
 | `allowWobble` | `bool` | `true` | Whether `G-U` / `U-G` wobble pairs may be stem pairs | When `false`, wobble pairs stop extension / are excluded from chains |
-| `maxInternalLoopSize` | `int` | `0` | 0 = perfect stems; M > 0 = MFE unbranched stems with bulges/internal loops of ≤ M unpaired nt | Negative → `ArgumentOutOfRangeException` |
+| `maxInternalLoopSize` | `int` | `0` | 0 = perfect stems; M > 0 = MFE unbranched stems with bulges/internal loops of ≤ M unpaired nt | Negative → `ArgumentOutOfRangeException`; > 0 with more than 46340 nt → `ArgumentException` |
 
 ### 3.2 Output / Return Value
 

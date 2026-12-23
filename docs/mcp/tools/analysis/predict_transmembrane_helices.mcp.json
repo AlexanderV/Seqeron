@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.PredictTransmembraneHelices",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L739",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1109",
   "description": "Hydropathy-based transmembrane-helix prediction (Kyte-Doolittle): sliding-window mean hydropathy >= threshold marks a TM segment. Each segment reports start, end and peak score.",
   "inputSchema": {
     "type": "object",

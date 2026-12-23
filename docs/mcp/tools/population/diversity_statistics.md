@@ -21,14 +21,16 @@ Given an aligned set of equal-length sequences, computes in one pass:
 - **Tajima's D** from k̂ = π·L, S and n (Tajima 1989),
 - **S** — number of segregating (polymorphic) sites,
 - **n** — sample size,
-- **observed heterozygosity** — Nei (1978) unbiased gene diversity per site,
-- **expected heterozygosity** — basic gene diversity (1 − Σp²) per site.
+- **expected heterozygosity** — gene diversity (1 − Σp²) per site, and its unbiased form n/(n−1)·(1 − Σp²) (equal to π),
+- **analyzedSites** — columns left after complete deletion.
 
-Fewer than 2 sequences yields all zeros (with `sampleSize` equal to the input count).
+Only A/C/G/T (U = T, case-insensitive) and digit allele codes are data; a column with a gap, N or ambiguity code in any sequence is excluded from every statistic. Observed heterozygosity cannot be derived from haploid sequences and is always `null`.
+
+Undefined statistics are `null`: fewer than 2 sequences or no complete column; Tajima's D also when S = 0 or n < 4.
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L309](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L309)
+- Source: [PopulationGeneticsAnalyzer.cs#L515](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L515)
 - Algorithm doc: [Diversity_Statistics.md](../../../algorithms/Population_Genetics/Diversity_Statistics.md)
 
 ## Input Schema
@@ -41,17 +43,19 @@ Fewer than 2 sequences yields all zeros (with `sampleSize` equal to the input co
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `nucleotideDiversity` | number | π, average per-site pairwise differences |
-| `wattersonTheta` | number | Watterson's θ per site |
-| `tajimasD` | number | Tajima's D |
+| `nucleotideDiversity` | number \| null | π, average per-site pairwise differences |
+| `wattersonTheta` | number \| null | Watterson's θ per site |
+| `tajimasD` | number \| null | Tajima's D |
 | `segregatingSites` | integer | Number of polymorphic sites S |
 | `sampleSize` | integer | Number of sequences n |
-| `heterozygosityObserved` | number | Nei (1978) unbiased gene diversity per site |
-| `heterozygosityExpected` | number | Basic gene diversity (1 − Σp²) per site |
+| `heterozygosityObserved` | null | Always null (needs genotypes) |
+| `heterozygosityExpected` | number \| null | Gene diversity (1 − Σp²) per site |
+| `heterozygosityExpectedUnbiased` | number \| null | n/(n−1)·(1 − Σp²) per site |
+| `analyzedSites` | integer | Columns analysed |
 
 ## Errors
 
-None (empty or single-sequence input returns zeros rather than throwing).
+Unequal sequence lengths raise an argument error.
 
 ## Examples
 
@@ -107,19 +111,21 @@ None (empty or single-sequence input returns zeros rather than throwing).
 {
   "nucleotideDiversity": 0.16667,
   "wattersonTheta": 0.16667,
-  "tajimasD": 0.0,
+  "tajimasD": null,
   "segregatingSites": 2,
   "sampleSize": 3,
-  "heterozygosityObserved": 0.16667,
-  "heterozygosityExpected": 0.11111
+  "heterozygosityObserved": null,
+  "heterozygosityExpected": 0.11111,
+  "heterozygosityExpectedUnbiased": 0.16667,
+  "analyzedSites": 8
 }
 ```
 
-S = 2 (positions 5, 7); k̂ = 4/3, π = 4/(3·8) = 1/6; a₁(3) = 3/2, θ_W = 2/(1.5·8) = 1/6; k̂ = S/a₁ so D = 0; H_exp = 1/9, H_obs = (3/2)·(1/9) = 1/6.
+S = 2 (positions 5, 7); k̂ = 4/3, π = 4/(3·8) = 1/6; a₁(3) = 3/2, θ_W = 2/(1.5·8) = 1/6; n = 3, so D is undefined; H_exp = 1/9, unbiased = (3/2)·(1/9) = 1/6.
 
 ## Performance
 
-- **Time Complexity:** O(n²·L) for the pairwise π scan
+- **Time Complexity:** O(n·L)
 - **Space Complexity:** O(n·L)
 
 ## References

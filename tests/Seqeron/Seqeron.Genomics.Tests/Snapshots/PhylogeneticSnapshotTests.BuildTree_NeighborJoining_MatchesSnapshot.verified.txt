@@ -1,6 +1,6 @@
 {
   Method: NeighborJoining,
-  Newick: ((Human:-0.0142,Chimp:0.0659):0.1515,Gorilla:-0.0400,Mouse:0.3441);,
+  Newick: ((Human:-0.014172816998279297,Chimp:0.06591747061349287):0.15151446510636046,Gorilla:-0.040045143805886085,Mouse:0.3441439748870093);,
   Leaves: [
     {
       Name: Chimp,

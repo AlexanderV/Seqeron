@@ -19,11 +19,11 @@ Computes the two allele frequencies at a biallelic diploid locus from observed g
 - p (major) = (2·n(AA) + n(Aa)) / (2·N)
 - q (minor) = (2·n(aa) + n(Aa)) / (2·N)
 
-where N = n(AA) + n(Aa) + n(aa). By construction p + q = 1 for any non-empty sample. When every genotype count is zero the tool returns (0, 0).
+where N = n(AA) + n(Aa) + n(aa). By construction p + q = 1 for any non-empty sample. When every genotype count is zero the frequencies are undefined and both fields are `null`.
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L138](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L138)
+- Source: [PopulationGeneticsAnalyzer.cs#L157](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L157)
 - Algorithm doc: [Allele_Frequency.md](../../../algorithms/Population_Genetics/Allele_Frequency.md)
 
 ## Input Schema
@@ -38,8 +38,8 @@ where N = n(AA) + n(Aa) + n(aa). By construction p + q = 1 for any non-empty sam
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `majorFreq` | number | Major allele frequency p, in [0, 1] |
-| `minorFreq` | number | Minor allele frequency q, in [0, 1] |
+| `majorFreq` | number \| null | Major allele frequency p, in [0, 1] |
+| `minorFreq` | number \| null | Minor allele frequency q, in [0, 1] |
 
 ## Errors
 

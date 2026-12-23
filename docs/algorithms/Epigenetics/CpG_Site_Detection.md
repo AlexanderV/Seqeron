@@ -5,12 +5,12 @@
 | Algorithm Group | Epigenetics |
 | Test Unit ID | EPIGEN-CPG-001 |
 | Related Projects | Seqeron.Genomics.Annotation |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-04-30 |
+| Implementation Status | Production (Takai & Jones 2002 Fig. 1 island search; Gardiner-Garden & Frommer criteria) |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-CpG site detection identifies every position in a DNA sequence where a cytosine is immediately followed by a guanine in the 5'→3' direction [1][4]. The repository also computes the canonical CpG observed/expected ratio and detects CpG islands using sequence length, GC content, and CpG-density criteria [1][2]. Site scanning is exact and deterministic, while island detection is a window-based classification procedure whose reported boundaries depend on the configured window length and thresholds [1]. The implementation exposes separate entry points for site enumeration, ratio calculation, and island detection in the same analyzer class.
+CpG site detection identifies every position in a DNA sequence where a cytosine is immediately followed by a guanine in the 5'→3' direction [1][4]. The repository also computes the canonical CpG observed/expected ratio and detects CpG islands using sequence length, GC content, and CpG-density criteria [1][2]. Site scanning is exact and deterministic; island detection follows the Takai & Jones stepwise search (200-bp window, 200-bp jumps, 1-bp back-off, symmetric trimming, joining of islands closer than 100 bp) [2]. The implementation exposes separate entry points for site enumeration, ratio calculation, and island detection in the same analyzer class.
 
 ## 2. Scientific / Formal Basis
 
@@ -28,13 +28,15 @@ $$
 \mathrm{O/E} = \frac{\text{CpG count}}{\left(\frac{C_{\text{count}} \times G_{\text{count}}}{L}\right)}
 $$
 
-where CpG count is the number of `CG` dinucleotides, $C_{\text{count}}$ is the number of cytosines, $G_{\text{count}}$ is the number of guanines, and $L$ is the sequence length [1].
+where CpG count is the number of `CG` dinucleotides, $C_{\text{count}}$ is the number of cytosines, $G_{\text{count}}$ is the number of guanines, and $L$ is the full sequence (window) length **including N / gap characters** [1][2]. This is the island criterion; it is not the dinucleotide relative abundance $\rho_{CG}$ of `SequenceStatistics.CalculateDinucleotideRatios` (Karlin / seqinr `rho`, normalised by the counted dinucleotides and ACGT-only base frequencies), which is a different quantity and is deliberately not merged.
 
 The cited default CpG-island criteria are [1]:
 
 1. Length at least 200 bp.
 2. GC content at least 50%.
 3. CpG observed/expected ratio at least 0.6.
+
+Criteria are inclusive (Takai & Jones: "length ≥ 200 bp, ObsCpG/ExpCpG ≥ 0.6, and %GC ≥ 50%") [2]. The stricter Takai & Jones set is length ≥ 500, GC ≥ 55%, O/E ≥ 0.65 [2].
 
 ### 2.4 Properties and Invariants
 
@@ -52,9 +54,12 @@ The cited default CpG-island criteria are [1]:
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
 | `sequence` | `string` | required | DNA sequence to scan. | `null` and empty input are accepted; methods normalize to uppercase before scanning. |
-| `minLength` | `int` | `200` | Minimum island length for `FindCpGIslands`. | Effective only for island detection; sequences shorter than this yield no islands. |
-| `minGc` | `double` | `0.5` | Minimum GC fraction for `FindCpGIslands`. | Compared against the GC fraction computed for each candidate island. |
-| `minCpGRatio` | `double` | `0.6` | Minimum observed/expected CpG ratio for `FindCpGIslands`. | Compared against the CpG O/E value computed for each candidate island. |
+| `minLength` | `int` | `200` | Minimum island length (applied last, after joining). | Values < 1 yield no islands. |
+| `minGc` | `double` | `0.5` | Minimum GC fraction (A/C/G/T/U denominator). | Inclusive. |
+| `minCpGRatio` | `double` | `0.6` | Minimum CpG O/E. | Inclusive. |
+| `joinGap` | `int` | `100` | Islands separated by fewer bp are joined (Fig. 1I). | `0` disables. |
+| `windowLength` | `int?` | `min(minLength, 200)` | Search window of steps A–E and lower bound of trimming. | < 1 yields no islands. |
+| `minWindowCpGCount` | `int` | `0` | Minimum CpG count of every qualifying window (Takai & Jones: 7). | Windows only, never the whole island. |
 
 ### 3.2 Output / Return Value
 
@@ -75,7 +80,7 @@ The cited default CpG-island criteria are [1]:
 1. Normalize the sequence to uppercase.
 2. For CpG site detection, scan adjacent nucleotide pairs and yield the current index whenever the pair is `CG`.
 3. For the observed/expected ratio, count cytosines, guanines, and CpG dinucleotides, then apply the Gardiner-Garden and Frommer formula.
-4. For CpG islands, slide a window of length `minLength` one base at a time, mark contiguous windows whose GC fraction and CpG ratio satisfy the configured thresholds, then recompute GC content and CpG ratio on each merged candidate island before yielding it.
+4. For CpG islands (Takai & Jones Fig. 1 [2]): (A) shift a window 1 bp until it meets the criteria; (B–D) shift it by the window length while the next window meets them; (E) shift the failed window 1 bp toward the 5′ end until it meets them; (G, H) evaluate the whole island and trim 1 bp from each side until it meets the criteria (dropped if it cannot stay ≥ window length); resume after the untrimmed end; (I, J) join islands separated by fewer than `joinGap` bp, trim the union again, and keep them apart if the union cannot meet the criteria; finally drop islands shorter than `minLength`.
 
 ### 4.3 Complexity
 
@@ -83,7 +88,7 @@ The cited default CpG-island criteria are [1]:
 |-----------|------|-------|-------|
 | `FindCpGSites` | `O(n)` | `O(1)` plus yielded output | Single pass over adjacent dinucleotides. |
 | `CalculateCpGObservedExpected` | `O(n)` | `O(1)` | Counts `C`, `G`, and `CG` across the sequence. |
-| `FindCpGIslands` | `O(n × w)` | `O(w)` per active window plus yielded output | `w` is the effective window length because each window is rescanned to compute GC content and CpG ratio. |
+| `FindCpGIslands` | `O(n + trimming)` | `O(n)` | Prefix sums give O(1) window evaluation; trimming costs O(island length) per step. |
 
 ## 5. Implementation Notes
 
@@ -93,19 +98,19 @@ The cited default CpG-island criteria are [1]:
 
 - `EpigeneticsAnalyzer.FindCpGSites(string)`: Scans the normalized sequence and yields 0-based CpG positions.
 - `EpigeneticsAnalyzer.CalculateCpGObservedExpected(string)`: Counts `C`, `G`, and `CG` and returns the CpG O/E ratio.
-- `EpigeneticsAnalyzer.FindCpGIslands(string, int, double, double)`: Performs sliding-window island detection and returns merged island tuples.
+- `EpigeneticsAnalyzer.FindCpGIslands(string, int, double, double, int, int?, int)`: Takai & Jones island search; returns island tuples.
 
 ### 5.2 Current Behavior
 
-`FindCpGSites` and `CalculateCpGObservedExpected` both uppercase the input string before scanning. `FindCpGIslands` also uppercases the input, advances the window by one nucleotide at a time, merges consecutive qualifying windows into one candidate island, and recomputes GC content and CpG ratio on the merged substring before yielding it. In code, island thresholds are compared inclusively against the configured parameters (`gc >= minGc` and `cpgRatio >= minCpGRatio`). The returned island tuple uses an exclusive `End` coordinate because the stored boundary is `i + windowSize`.
+`FindCpGSites`, `CalculateCpGObservedExpected` and `FindCpGIslands` fold case with the ASCII-only `SequenceCase.ToUpperAscii`. `FindCpGIslands` implements Fig. 1 as described in §4.1; `End` is exclusive; the GC fraction of an island is the canonical `CalculateGcFractionFast`. Interpretation choices where the paper is silent: the search resumes after the untrimmed end of the extended region; a join is attempted on the previous (possibly already joined) island; the length filter runs after joining so that two short islands may form a qualifying one (as in the independent TaJoCGI implementation).
 
 ### 5.3 Conformance to Theory / Spec
 
 **Implemented (verbatim from the cited theory/spec):**
 
 - Exact CpG-site scanning as adjacent `C` then `G` in the 5'→3' direction [1][4].
-- CpG observed/expected ratio calculation using $\text{CpG count} / ((C_{\text{count}} \times G_{\text{count}}) / L)$ [1].
-- Default island parameters of length `200`, GC fraction `0.5`, and CpG ratio `0.6`, matching the cited Gardiner-Garden and Frommer thresholds numerically [1].
+- CpG O/E = CpG·N/(C·G), N including N characters [1][2].
+- Takai & Jones Fig. 1 steps A–J, default thresholds of Gardiner-Garden & Frommer, optional "≥ 7 CpGs per 200-bp window" condition [2].
 
 **Intentionally simplified:**
 
@@ -113,7 +118,8 @@ The cited default CpG-island criteria are [1]:
 
 **Not implemented:**
 
-- Dedicated presets for alternative CpG-island definitions such as the stricter Takai and Jones criteria; **users should rely on:** `FindCpGIslands(sequence, minLength, minGc, minCpGRatio)` with custom threshold arguments.
+- Named presets for the stricter criteria: use `FindCpGIslands(seq, 500, 0.55, 0.65)` (thresholds applied at every step, length filter last — the TaJoCGI convention; the paper itself re-filters the Gardiner-Garden & Frommer islands with the stricter values). The Saxonov et al. alternative expected value is not offered.
+- EMBOSS `cpgplot`/`newcpgreport` (100-bp window, 10-window averaging) and UCSC `cpgIslandExt` (running score) are different published algorithms and are not emulated.
 
 ## 6. Edge Cases and Limitations
 
@@ -123,14 +129,14 @@ The cited default CpG-island criteria are [1]:
 |------|-------------------|-----------|
 | `null` or empty input | `FindCpGSites` and `FindCpGIslands` yield no results; `CalculateCpGObservedExpected` returns `0.0`. | Guard behavior implemented directly in the entry points. |
 | Sequence length `< 2` | No CpG sites and ratio `0.0`. | A dinucleotide cannot be formed from fewer than two bases. |
-| Sequence shorter than `minLength` | `FindCpGIslands` yields no islands. | The algorithm does not evaluate windows smaller than the configured minimum length. |
+| Sequence shorter than `minLength` or the window | `FindCpGIslands` yields no islands. | No window fits. |
 | Sequence with no `C` or no `G` | Observed/expected ratio is `0.0`. | Expected CpG count becomes zero, so the implementation returns `0.0`. |
 | Adjacent CpGs such as `CGCG` | Both CpG positions are reported. | The scan evaluates every adjacent dinucleotide window independently. |
 | `GpC` without `CpG` | No CpG is reported for the `GC` window. | The definition requires `C` followed by `G`, not the reverse order [1][4]. |
 
 ### 6.2 Limitations
 
-The island detector is a sequence-only classifier: it does not infer methylation state, chromatin context, or promoter status from the returned regions. The implementation is also not optimized with rolling counts, so island detection rescans each window and has `O(n × w)` complexity rather than a fully incremental `O(n)` implementation. Alternative CpG-island criteria from later literature must be supplied explicitly through the method parameters rather than selected through named presets.
+The island detector is a sequence-only classifier: it does not infer methylation state, chromatin context, or promoter status. Boundaries depend on the stepwise search (order-dependent by design), so they can differ from other published tools (EMBOSS, UCSC, TaJoCGI resumes after the trimmed end).
 
 ## 7. Examples and Related Material
 

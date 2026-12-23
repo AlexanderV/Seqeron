@@ -197,8 +197,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   • Autosomes are grouped by base name after stripping a trailing `_N` numeric
 ///     copy suffix (GetChromosomeBaseName); a group whose size != expectedPloidyLevel
 ///     is labelled with the absolute cytogenetic term (Monosomy/Trisomy/…).
-///   • Sex chromosomes are preserved in SexChromosomes but never grouped for
-///     abnormality calling (§5.2 deviation #1).
+///   • Sex chromosomes are preserved in SexChromosomes and judged by their total
+///     number (45,X monosomy; 47,XXY trisomy; XX and XY normal in a diploid).
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// Citations
@@ -1092,8 +1092,8 @@ public class ChromosomeFuzzTests
 
     /// <summary>
     /// BE: an all-sex-chromosome set (no autosomes). Sex chromosomes are preserved in
-    /// SexChromosomes but never grouped for abnormality calling (Karyotype_Analysis.md
-    /// §5.2 deviation #1), so HasAneuploidy must be false even though the set is not a
+    /// SexChromosomes and judged by their total number (Karyotype_Analysis.md §2.2:
+    /// XY is the euploid pair), so HasAneuploidy must be false even though the set is not a
     /// normal diploid autosome complement. AutosomeCount 0 with the mean still computed
     /// over the full set (INV-02) — and crucially the mean is taken over a NON-empty
     /// list, so no zero divisor arises despite zero autosomes.
@@ -1112,7 +1112,7 @@ public class ChromosomeFuzzTests
         result.TotalChromosomes.Should().Be(2);
         result.AutosomeCount.Should().Be(0);
         result.SexChromosomes.Should().BeEquivalentTo("chrX", "chrY");
-        result.HasAneuploidy.Should().BeFalse("sex chromosomes are never grouped for abnormality calling");
+        result.HasAneuploidy.Should().BeFalse("XY is the euploid sex-chromosome pair of a diploid");
         result.Abnormalities.Should().BeEmpty();
         result.TotalGenomeSize.Should().Be(2_100_000);
         result.MeanChromosomeLength.Should().Be(2_100_000 / 2.0, "the mean is taken over the full non-empty set");

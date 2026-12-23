@@ -10,7 +10,7 @@ public class WattersonsThetaTests
     public void WattersonsTheta_Schema_ValidatesCorrectly()
     {
         Assert.DoesNotThrow(() => PopulationTools.WattersonsTheta(10, 10, 1000));
-        // n < 2 or L ≤ 0 are valid inputs that return 0.
+        // n < 2 or L ≤ 0 are valid inputs that return null.
         Assert.DoesNotThrow(() => PopulationTools.WattersonsTheta(5, 1, 100));
         Assert.DoesNotThrow(() => PopulationTools.WattersonsTheta(5, 10, 0));
     }
@@ -39,9 +39,9 @@ public class WattersonsThetaTests
             Assert.That(PopulationTools.WattersonsTheta(10, 5, 100).Theta,
                 Is.EqualTo(10.0 / (25.0 / 12.0 * 100)).Within(1e-10));
 
-            // Degenerate cases → 0.
-            Assert.That(PopulationTools.WattersonsTheta(5, 1, 100).Theta, Is.EqualTo(0.0));
-            Assert.That(PopulationTools.WattersonsTheta(5, 10, 0).Theta, Is.EqualTo(0.0));
+            // n < 2 or L = 0 → undefined (null); S = 0 → 0.
+            Assert.That(PopulationTools.WattersonsTheta(5, 1, 100).Theta, Is.Null);
+            Assert.That(PopulationTools.WattersonsTheta(5, 10, 0).Theta, Is.Null);
             Assert.That(PopulationTools.WattersonsTheta(0, 10, 1000).Theta, Is.EqualTo(0.0));
         });
     }

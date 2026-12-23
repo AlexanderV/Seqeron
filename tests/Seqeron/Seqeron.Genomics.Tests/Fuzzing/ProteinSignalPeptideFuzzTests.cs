@@ -67,7 +67,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// window, up to 15 residues), IsLikelySignalPeptide (Score ≥ minWeight) }.
 ///   • S(i) = Σ over 15 window columns of W(residue, column), where
 ///     W(a,p) = ln(C(a,p)/E(a)) with the 1e-10 pseudocount at columns −3/−1 and 1.0
-///     elsewhere; out-of-range columns and non-standard residues contribute 0 (INV-01,
+///     elsewhere; a missing +2 column and non-standard residues contribute 0 (INV-01,
 ///     §2.2, §3.3).
 ///   • Returned site = global argmax of S(i) (INV-02).
 ///   • Cleavage is between CleavagePosition−1 and CleavagePosition, 1-based (INV-03).
@@ -116,7 +116,7 @@ public class ProteinSignalPeptideFuzzTests
     /// <summary>
     /// Asserts the documented well-formedness invariants of a non-null result, independent of
     /// whether the input is a "real" signal peptide (Signal_Peptide_Prediction.md §2.4, §3.2):
-    /// Score finite (never NaN/±∞), CleavagePosition in 1..length, the SignalSequence equal to
+    /// Score finite (never NaN/±∞), CleavagePosition in 14..length, the SignalSequence equal to
     /// the upper-cased residues 1..CleavagePosition−1, and the WindowSequence equal to the
     /// upper-cased −13..+2 window clipped to the sequence.
     /// </summary>
@@ -129,8 +129,8 @@ public class ProteinSignalPeptideFuzzTests
         double.IsInfinity(sp.Score).Should().BeFalse(
             "the log-odds sum over 15 finite-weight columns must never be ±∞ (INV-01)");
 
-        sp.CleavagePosition.Should().BeInRange(1, len,
-            "the 1-based mature start must lie within the sequence (INV-03, §3.2)");
+        sp.CleavagePosition.Should().BeInRange(14, len,
+            "a site needs 13 upstream residues (positions −13..−1), so the mature start is 14..length (INV-06, §3.2)");
 
         int bestSite = sp.CleavagePosition - 1; // 0-based +1 residue
         sp.SignalSequence.Should().Be(upper.Substring(0, bestSite),
