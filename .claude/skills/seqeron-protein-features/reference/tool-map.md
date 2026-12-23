@@ -26,7 +26,7 @@ SEG), `ProteinMotifFinder.*` (signal peptide / TM / coiled-coil / domains / moti
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `predict_signal_peptide` | `ProteinMotifFinder.PredictSignalPeptide` | N-terminal signal peptide + cleavage site (`prokaryote` matrix flag). | `predict_signal_peptide.md` |
+| `predict_signal_peptide` | `ProteinMotifFinder.PredictSignalPeptide` | N-terminal signal peptide + cleavage site (`prokaryote` matrix flag; `searchLength=40` to decide presence). | `predict_signal_peptide.md` |
 | `predict_transmembrane_helices` | `ProteinMotifFinder.PredictTransmembraneHelices` | TM helices + membrane topology (`windowSize`, hydropathy `threshold`). | `predict_transmembrane_helices.md` |
 | `predict_coiled_coils` | `ProteinMotifFinder.PredictCoiledCoils` | Coiled-coil regions + score (`windowSize`, `threshold`). | `predict_coiled_coils.md` |
 | `find_protein_domains` | `ProteinMotifFinder.FindDomains` | Protein domain calls. | `find_protein_domains.md` |

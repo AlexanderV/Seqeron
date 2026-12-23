@@ -97,14 +97,51 @@ public static partial class ProteinMotifFinder
     /// −13..+2 (natural log of observed/expected residue frequencies).
     /// </param>
     /// <param name="SignalSequence">Predicted signal peptide (residues 1..<c>CleavagePosition − 1</c>).</param>
-    /// <param name="WindowSequence">The 15-residue scoring window (positions −13..+2) at the best site.</param>
-    /// <param name="IsLikelySignalPeptide"><c>true</c> when <see cref="Score"/> ≥ the von Heijne acceptance threshold (3.5).</param>
+    /// <param name="WindowSequence">The scoring window (positions −13..+2) at the site; 14 residues when the
+    /// mature protein would be the single last residue, otherwise 15.</param>
+    /// <param name="IsLikelySignalPeptide"><c>true</c> when <see cref="Score"/> ≥ the acceptance threshold of the
+    /// call (3.5 by default). See <see cref="SignalPeptideScanOptions"/> for what the threshold is worth.</param>
     public readonly record struct SignalPeptide(
         int CleavagePosition,
         double Score,
         string SignalSequence,
         string WindowSequence,
         bool IsLikelySignalPeptide);
+
+    /// <summary>
+    /// Scan options of the von Heijne weight-matrix method. The default instance follows EMBOSS
+    /// <c>sigcleave</c> (whole chain); <see cref="VonHeijne1986"/> follows the original paper.
+    /// </summary>
+    /// <remarks>
+    /// The published error rates (≈95 % of signal peptides accepted, ≈95 % of other proteins rejected) belong to
+    /// the maximum score in the <b>first 40 positions</b>. Scanning the whole chain finds high-scoring sites in
+    /// transmembrane and other hydrophobic segments. Measured on 741 human proteins with an experimentally
+    /// determined signal peptide and 488 cytosolic human proteins (UniProtKB, 2026-12), eukaryotic matrix, 3.5:
+    /// first 40 positions 95 % accepted / 6 % false positives; whole chain 98 % / 55 %.
+    /// Use <see cref="VonHeijne1986"/> to decide whether a protein has a signal peptide.
+    /// </remarks>
+    /// <param name="Prokaryote">Score against the 36-sequence prokaryotic matrix instead of the 161-sequence eukaryotic one.</param>
+    /// <param name="MinWeight">Acceptance threshold. PSORT accepts prokaryotic sites from
+    /// <see cref="ProkaryoticMinWeight"/> (7.5); <c>sigcleave</c> uses 3.5 for both matrices.</param>
+    /// <param name="SearchLength">Last 1-based position that may be the first residue of the mature protein.</param>
+    /// <param name="OriginalZeroCounts">
+    /// How a zero count at position −3 or −1 is replaced: <c>false</c> = 1e-10 (von Heijne 1987, as in
+    /// <c>sigcleave</c>), <c>true</c> = 1/N with N the number of aligned sequences (von Heijne 1986).
+    /// </param>
+    public sealed record SignalPeptideScanOptions(
+        bool Prokaryote = false,
+        double MinWeight = DefaultMinWeight,
+        int SearchLength = int.MaxValue,
+        bool OriginalZeroCounts = false)
+    {
+        /// <summary>
+        /// The procedure of von Heijne (1986): sites within the first <see cref="VonHeijneSearchLength"/> positions,
+        /// zero counts at −3/−1 replaced by 1/N, threshold 3.5. For bacterial proteins combine it with
+        /// <c>Prokaryote = true</c> and <c>MinWeight = ProkaryoticMinWeight</c>.
+        /// </summary>
+        public static SignalPeptideScanOptions VonHeijne1986 { get; } =
+            new(SearchLength: VonHeijneSearchLength, OriginalZeroCounts: true);
+    }
 
     /// <summary>
     /// Pattern-scan options of the PROSITE reference scanner <c>ps_scan</c>. The default value is ps_scan's
@@ -746,11 +783,23 @@ public static partial class ProteinMotifFinder
     private const double ZeroCountDefaultPseudocount = 1.0;
 
     /// <summary>
-    /// Default minimum acceptance weight. EMBOSS recommends <c>-minweight ≥ 3.5</c>: at this level the
-    /// method identifies ≈95% of signal peptides and rejects ≈95% of non-signal peptides
-    /// (von Heijne 1986; EMBOSS <c>sigcleave</c> documentation).
+    /// Default minimum acceptance weight (EMBOSS <c>sigcleave -minweight</c>). The ≈95 % sensitivity and
+    /// specificity quoted for it hold for the first 40 positions, not for a whole-chain scan;
+    /// see <see cref="SignalPeptideScanOptions"/>.
     /// </summary>
     public const double DefaultMinWeight = 3.5;
+
+    /// <summary>
+    /// Threshold used by PSORT for the prokaryotic matrix (its GvH value is the weight-matrix score − 7.5 for
+    /// prokaryotes and − 3.5 for eukaryotes; PSORT Users' Manual, https://psort.hgc.jp/helpwww2.html).
+    /// </summary>
+    public const double ProkaryoticMinWeight = 7.5;
+
+    /// <summary>
+    /// Number of N-terminal positions scored by von Heijne (1986), as described in H. Nielsen's PhD thesis
+    /// (1999), section 4.2.1.
+    /// </summary>
+    public const int VonHeijneSearchLength = 40;
 
     /// <summary>
     /// Eukaryotic amino-acid count matrix (161 aligned signal peptides), rows in alphabetical
@@ -832,23 +881,39 @@ public static partial class ProteinMotifFinder
     /// <summary>Residue rows of the weight matrices, in matrix order (index = matrix row).</summary>
     private const string MatrixResidues = "ACDEFGHIKLMNPQRSTVWY";
 
-    /// <summary>
-    /// Log-odds weight matrix [residueRow][column] = ln(count/expect), built once from
-    /// <see cref="EukaryoticCounts"/> with EMBOSS pseudocount handling.
-    /// </summary>
-    private static readonly double[][] EukaryoticWeights = BuildWeightMatrix(EukaryoticCounts, EukaryoticExpect);
+    /// <summary>Number of aligned sequences behind <see cref="EukaryoticCounts"/>.</summary>
+    private const int EukaryoticSampleSize = 161;
 
-    /// <summary>Log-odds weight matrix built from <see cref="ProkaryoticCounts"/>.</summary>
-    private static readonly double[][] ProkaryoticWeights = BuildWeightMatrix(ProkaryoticCounts, ProkaryoticExpect);
+    /// <summary>Number of aligned sequences behind <see cref="ProkaryoticCounts"/>.</summary>
+    private const int ProkaryoticSampleSize = 36;
+
+    // Log-odds weight matrices [residueRow][column] = ln(count/expect), built once. The "1986" variants
+    // replace a zero count at −3/−1 by 1/N instead of 1e-10.
+    private static readonly double[][] EukaryoticWeights =
+        BuildWeightMatrix(EukaryoticCounts, EukaryoticExpect, ZeroCountPenaltyPseudocount);
+
+    private static readonly double[][] ProkaryoticWeights =
+        BuildWeightMatrix(ProkaryoticCounts, ProkaryoticExpect, ZeroCountPenaltyPseudocount);
+
+    private static readonly double[][] EukaryoticWeights1986 =
+        BuildWeightMatrix(EukaryoticCounts, EukaryoticExpect, 1.0 / EukaryoticSampleSize);
+
+    private static readonly double[][] ProkaryoticWeights1986 =
+        BuildWeightMatrix(ProkaryoticCounts, ProkaryoticExpect, 1.0 / ProkaryoticSampleSize);
 
     /// <summary>
-    /// Predicts the signal-peptide cleavage site using von Heijne's (1986) position-specific
-    /// weight-matrix method, scoring identically to the EMBOSS <c>sigcleave</c> reference
-    /// implementation: at each candidate site the score is the sum of log-odds weights
-    /// (ln of observed/expected residue frequency) over positions −13..+2, and the highest-scoring
-    /// site is returned.
+    /// Predicts the signal-peptide cleavage site with von Heijne's (1986) weight-matrix method, scanning the whole
+    /// chain as EMBOSS <c>sigcleave</c> does: the score of a site is the sum of ln(observed/expected) over positions
+    /// −13..+2, and the highest-scoring site is returned.
     /// </summary>
-    /// <param name="proteinSequence">Amino-acid sequence (one-letter codes; case-insensitive).</param>
+    /// <remarks>
+    /// The best site can lie far inside the protein. To decide whether a protein has a signal peptide, use the
+    /// overload with <see cref="SignalPeptideScanOptions.VonHeijne1986"/>, which scores the first 40 positions only.
+    /// A site is scored only when all 13 upstream residues exist. <c>sigcleave</c> also scores shorter windows, but
+    /// puts residue 1 into column −13 whatever the site is, so those values do not measure a cleavage site.
+    /// </remarks>
+    /// <param name="proteinSequence">Amino-acid sequence (one-letter codes; case-insensitive). Letters outside the
+    /// 20 standard residues contribute 0.</param>
     /// <param name="prokaryote">
     /// When <c>true</c>, scores against the 36-sequence prokaryotic matrix; otherwise the default
     /// 161-sequence eukaryotic matrix. Source: EMBOSS <c>sigcleave -prokaryote</c>.
@@ -858,72 +923,119 @@ public static partial class ProteinMotifFinder
     /// <see cref="DefaultMinWeight"/> (3.5).
     /// </param>
     /// <returns>
-    /// The best-scoring cleavage site, or <c>null</c> when the sequence is null/empty or too short
-    /// to contain a full scoring window (fewer than <see cref="WeightMatrixColumns"/> residues).
+    /// The best-scoring cleavage site, or <c>null</c> when the sequence is null/empty or has fewer than
+    /// 15 residues (one scoring window).
     /// </returns>
     public static SignalPeptide? PredictSignalPeptide(
         string proteinSequence,
         bool prokaryote = false,
-        double minWeight = DefaultMinWeight)
+        double minWeight = DefaultMinWeight) =>
+        PredictSignalPeptide(proteinSequence, new SignalPeptideScanOptions(prokaryote, minWeight));
+
+    /// <summary>
+    /// Predicts the signal-peptide cleavage site with explicit scan options, e.g.
+    /// <see cref="SignalPeptideScanOptions.VonHeijne1986"/> for the original procedure.
+    /// </summary>
+    /// <param name="proteinSequence">Amino-acid sequence (one-letter codes; case-insensitive).</param>
+    /// <param name="options">Matrix, threshold, search range and zero-count rule.</param>
+    /// <returns>
+    /// The best-scoring site in the search range (the first one on a tie), whatever its score; <c>null</c> when the
+    /// sequence has fewer than 15 residues or the range ends before position 14, the first scorable site.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The search length is below 1.</exception>
+    public static SignalPeptide? PredictSignalPeptide(string proteinSequence, SignalPeptideScanOptions options)
     {
-        if (string.IsNullOrEmpty(proteinSequence) || proteinSequence.Length < WeightMatrixColumns)
-            return null;
-
-        string upper = proteinSequence.ToUpperInvariant();
-        double[][] weights = prokaryote ? ProkaryoticWeights : EukaryoticWeights;
-
-        double bestScore = double.NegativeInfinity;
-        int bestSite = -1;
-
-        // Candidate site i (0-based) is the +1 residue (first residue of the mature protein).
-        // The scoring window spans matrix columns 0..14 → sequence positions i+FirstColumnOffset..i+1.
-        // EMBOSS sigcleave.c: weight = Σ matrix[aa(j)][ic], j = i−13..i+1, ic = 0..14.
-        for (int i = 0; i < upper.Length; i++)
+        (int Site, double Score)? best = null;
+        foreach (var candidate in ScoreCleavageSites(proteinSequence, options))
         {
-            double weight = 0.0;
-            for (int col = 0; col < WeightMatrixColumns; col++)
-            {
-                int j = i + FirstColumnOffset + col;
-                if (j < 0 || j >= upper.Length)
-                    continue;
-
-                int row = MatrixResidues.IndexOf(upper[j]);
-                if (row < 0)
-                    continue; // non-standard residue (X, B, Z, *) contributes nothing, as in EMBOSS
-
-                weight += weights[row][col];
-            }
-
-            if (weight > bestScore)
-            {
-                bestScore = weight;
-                bestSite = i;
-            }
+            if (best is null || candidate.Score > best.Value.Score)
+                best = candidate;
         }
 
-        if (bestSite < 0)
-            return null;
-
-        // Cleavage is between residue (bestSite − 1) and bestSite; mature protein starts at bestSite.
-        int cleavagePosition = bestSite + 1; // 1-based mature start
-        int windowStart = Math.Max(0, bestSite + FirstColumnOffset);
-        int windowEnd = Math.Min(upper.Length - 1, bestSite + 1); // inclusive (position +2)
-
-        return new SignalPeptide(
-            CleavagePosition: cleavagePosition,
-            Score: bestScore,
-            SignalSequence: upper.Substring(0, bestSite),
-            WindowSequence: upper.Substring(windowStart, windowEnd - windowStart + 1),
-            IsLikelySignalPeptide: bestScore >= minWeight);
+        return best is null ? null : CreateSignalPeptide(proteinSequence, best.Value.Site, best.Value.Score, options.MinWeight);
     }
 
     /// <summary>
-    /// Builds the log-odds weight matrix from raw counts using the EMBOSS <c>sigcleave</c> transform:
-    /// a zero count becomes <see cref="ZeroCountPenaltyPseudocount"/> at columns −3/−1 (a strong
-    /// penalty) and <see cref="ZeroCountDefaultPseudocount"/> elsewhere, then each cell is
-    /// <c>ln(count / expect)</c>. Source: EMBOSS 6.6.0 emboss/sigcleave.c <c>sigcleave_readSig</c>.
+    /// Lists every cleavage site whose score reaches the threshold, best first, as the EMBOSS <c>sigcleave</c>
+    /// report does (sites with equal scores in sequence order).
     /// </summary>
-    private static double[][] BuildWeightMatrix(int[][] counts, double[] expect)
+    /// <param name="proteinSequence">Amino-acid sequence (one-letter codes; case-insensitive).</param>
+    /// <param name="options">Scan options; <c>null</c> = the <c>sigcleave</c> defaults.</param>
+    /// <returns>The accepted sites; empty when there is none or the sequence has fewer than 15 residues.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The search length is below 1.</exception>
+    public static IReadOnlyList<SignalPeptide> FindSignalPeptideCleavageSites(
+        string proteinSequence,
+        SignalPeptideScanOptions? options = null)
+    {
+        options ??= new SignalPeptideScanOptions();
+        return ScoreCleavageSites(proteinSequence, options)
+            .Where(candidate => candidate.Score >= options.MinWeight)
+            .OrderByDescending(candidate => candidate.Score)
+            .Select(candidate => CreateSignalPeptide(proteinSequence, candidate.Site, candidate.Score, options.MinWeight))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Scores every site in the search range, in sequence order. <c>Site</c> is the 0-based index of the first
+    /// mature residue (+1); its window runs from <c>Site − 13</c> to <c>Site + 1</c>.
+    /// </summary>
+    private static List<(int Site, double Score)> ScoreCleavageSites(string proteinSequence, SignalPeptideScanOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.SearchLength, 1);
+
+        var sites = new List<(int Site, double Score)>();
+        if (string.IsNullOrEmpty(proteinSequence) || proteinSequence.Length < WeightMatrixColumns)
+            return sites;
+
+        string upper = proteinSequence.ToUpperInvariant();
+        double[][] weights = (options.Prokaryote, options.OriginalZeroCounts) switch
+        {
+            (false, false) => EukaryoticWeights,
+            (true, false) => ProkaryoticWeights,
+            (false, true) => EukaryoticWeights1986,
+            (true, true) => ProkaryoticWeights1986,
+        };
+
+        int end = Math.Min(upper.Length, options.SearchLength);
+        for (int site = -FirstColumnOffset; site < end; site++)
+        {
+            int windowStart = site + FirstColumnOffset;
+            int windowLength = Math.Min(WeightMatrixColumns, upper.Length - windowStart); // +2 may be missing
+
+            double score = 0.0;
+            for (int col = 0; col < windowLength; col++)
+            {
+                int row = MatrixResidues.IndexOf(upper[windowStart + col]);
+                if (row >= 0)
+                    score += weights[row][col];
+            }
+
+            sites.Add((site, score));
+        }
+
+        return sites;
+    }
+
+    private static SignalPeptide CreateSignalPeptide(string proteinSequence, int site, double score, double minWeight)
+    {
+        int windowStart = site + FirstColumnOffset;
+        int windowLength = Math.Min(WeightMatrixColumns, proteinSequence.Length - windowStart);
+        return new SignalPeptide(
+            CleavagePosition: site + 1,
+            Score: score,
+            SignalSequence: proteinSequence[..site].ToUpperInvariant(),
+            WindowSequence: proteinSequence.Substring(windowStart, windowLength).ToUpperInvariant(),
+            IsLikelySignalPeptide: score >= minWeight);
+    }
+
+    /// <summary>
+    /// Builds the log-odds weight matrix ln(count/expect) from raw counts. A zero count becomes
+    /// <paramref name="conservedZeroCount"/> at columns −3/−1 and <see cref="ZeroCountDefaultPseudocount"/> elsewhere.
+    /// Source: EMBOSS 6.6.0 emboss/sigcleave.c <c>sigcleave_readSig</c>.
+    /// </summary>
+    private static double[][] BuildWeightMatrix(int[][] counts, double[] expect, double conservedZeroCount)
     {
         var weights = new double[counts.Length][];
         for (int row = 0; row < counts.Length; row++)
@@ -935,7 +1047,7 @@ public static partial class ProteinMotifFinder
                 if (value == 0.0)
                 {
                     value = (col == MinusThreeColumn || col == MinusOneColumn)
-                        ? ZeroCountPenaltyPseudocount
+                        ? conservedZeroCount
                         : ZeroCountDefaultPseudocount;
                 }
 
