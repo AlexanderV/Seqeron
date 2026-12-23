@@ -218,4 +218,55 @@ public class OncologyAnalyzer_MatchKnownFusions_Tests
     }
 
     #endregion
+
+    #region Orientation ambiguity (Arriba known_fusions semantics)
+
+    // Arriba 04-Input-files: "The order of the given regions is important ... If Arriba cannot determine with confidence which
+    // gene constitutes the 5' and which the 3' end of a fusion prediction, then the order is ignored and the prediction is
+    // rescued in both cases" (source/recover_known_fusions.cpp: swapped match only when transcript_start_ambiguous).
+    [Test]
+    public void MatchKnownFusions_ReciprocalOnly_StrictlyDirectionalByDefault()
+    {
+        var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["ABL1::BCR"] = "reciprocal" };
+
+        var m = OncologyAnalyzer.MatchKnownFusions(MakeCall("BCR", "ABL1"), known);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(m.IsKnown, Is.False);
+            Assert.That(m.IsReciprocalMatch, Is.False);
+        });
+    }
+
+    [Test]
+    public void MatchKnownFusions_ReciprocalOnly_AmbiguousOrientation_MatchesAndFlagsReciprocal()
+    {
+        var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["ABL1::BCR"] = "reciprocal" };
+
+        var m = OncologyAnalyzer.MatchKnownFusions(MakeCall("BCR", "ABL1"), known, orientationAmbiguous: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(m.IsKnown, Is.True);
+            Assert.That(m.IsReciprocalMatch, Is.True);
+            Assert.That(m.Annotation, Is.EqualTo("reciprocal"));
+            Assert.That(m.Designation, Is.EqualTo("BCR::ABL1"), "The designation stays that of the queried orientation.");
+        });
+    }
+
+    [Test]
+    public void MatchKnownFusions_AmbiguousOrientation_DirectKeyWinsOverReciprocal()
+    {
+        var known = new Dictionary<string, string> { ["BCR::ABL1"] = "direct", ["ABL1::BCR"] = "reciprocal" };
+
+        var m = OncologyAnalyzer.MatchKnownFusions(MakeCall("BCR", "ABL1"), known, orientationAmbiguous: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(m.Annotation, Is.EqualTo("direct"));
+            Assert.That(m.IsReciprocalMatch, Is.False);
+        });
+    }
+
+    #endregion
 }

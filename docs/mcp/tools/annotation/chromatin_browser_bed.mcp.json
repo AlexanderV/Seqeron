@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "chromatin_browser_bed",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.ToBrowserDenseBed",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Analysis.cs#L453",
+  "description": "UCSC browser BED from a segmentation (ChromHMM MakeBrowserFiles).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "description": "Segmentation rows {chromosome, start, end, state}; state is the 1-based ChromHMM state number (E1 = 1)"
+      },
+      "trackName": {
+        "type": "string",
+        "description": "Track name"
+      },
+      "view": {
+        "type": "string",
+        "description": "dense (default) or expanded"
+      },
+      "palette": {
+        "type": "string",
+        "description": "default, roadmap15, roadmap18"
+      },
+      "stateColors": {
+        "type": "array",
+        "description": "\"r,g,b\" per state"
+      },
+      "stateLabels": {
+        "type": "array",
+        "description": "Label per state"
+      },
+      "includeHeader": {
+        "type": "boolean",
+        "description": "Track header lines (true)"
+      }
+    },
+    "required": [
+      "segments",
+      "trackName"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "bed": {
+        "type": "string",
+        "description": "BED text"
+      }
+    },
+    "required": [
+      "bed"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Invalid segments, unknown view/palette or a state without a colour (ArgumentException)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example 1",
+      "input": {
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 0,
+            "end": 200,
+            "state": 2
+          }
+        ],
+        "trackName": "s",
+        "palette": "roadmap15",
+        "includeHeader": false
+      },
+      "output": {
+        "bed": "chr1\t0\t200\t2\t0\t.\t0\t200\t255,69,0\n"
+      }
+    }
+  ]
+}

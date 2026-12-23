@@ -10,12 +10,14 @@
 | `bed_intersect` | Parsers | `BedParser.Intersect` | [doc](../../../../docs/mcp/tools/parsers/bed_intersect.md) |
 | `bed_merge` | Parsers | `BedParser.MergeOverlapping` | [doc](../../../../docs/mcp/tools/parsers/bed_merge.md) |
 | `bed_parse` | Parsers | `BedParser.Parse` | [doc](../../../../docs/mcp/tools/parsers/bed_parse.md) |
+| `contig_assemble` | Parsers | `GenBankParser.AssembleContig` | [doc](../../../../docs/mcp/tools/parsers/contig_assemble.md) |
 | `embl_features` | Parsers | `EmblParser.GetFeatures` | [doc](../../../../docs/mcp/tools/parsers/embl_features.md) |
 | `embl_parse` | Parsers | `EmblParser.Parse` | [doc](../../../../docs/mcp/tools/parsers/embl_parse.md) |
 | `embl_statistics` | Parsers | `EmblParser.Statistics` | [doc](../../../../docs/mcp/tools/parsers/embl_statistics.md) |
 | `fasta_format` | Parsers | `FastaParser.ToFasta` | [doc](../../../../docs/mcp/tools/parsers/fasta_format.md) |
 | `fasta_parse` | Parsers | `FastaParser.Parse` | [doc](../../../../docs/mcp/tools/parsers/fasta_parse.md) |
 | `fasta_write` | Parsers | `FastaParser.WriteFile` | [doc](../../../../docs/mcp/tools/parsers/fasta_write.md) |
+| `fastq_combine_overlap` | Parsers | `QualityScoreAnalyzer.CombineOverlap` | [doc](../../../../docs/mcp/tools/parsers/fastq_combine_overlap.md) |
 | `fastq_detect_encoding` | Parsers | `FastqParser.DetectEncoding` | [doc](../../../../docs/mcp/tools/parsers/fastq_detect_encoding.md) |
 | `fastq_encode_quality` | Parsers | `FastqParser.EncodeQualityScores` | [doc](../../../../docs/mcp/tools/parsers/fastq_encode_quality.md) |
 | `fastq_error_to_phred` | Parsers | `FastqParser.ErrorProbabilityToPhred` | [doc](../../../../docs/mcp/tools/parsers/fastq_error_to_phred.md) |
@@ -23,6 +25,7 @@
 | `fastq_format` | Parsers | `FastqParser.ToFastqString` | [doc](../../../../docs/mcp/tools/parsers/fastq_format.md) |
 | `fastq_parse` | Parsers | `FastqParser.Parse` | [doc](../../../../docs/mcp/tools/parsers/fastq_parse.md) |
 | `fastq_phred_to_error` | Parsers | `FastqParser.PhredToErrorProbability` | [doc](../../../../docs/mcp/tools/parsers/fastq_phred_to_error.md) |
+| `fastq_position_quality` | Parsers | `QualityScoreAnalyzer.CalculatePerPositionQualityDistribution` | [doc](../../../../docs/mcp/tools/parsers/fastq_position_quality.md) |
 | `fastq_statistics` | Parsers | `FastqParser.CalculateStatistics` | [doc](../../../../docs/mcp/tools/parsers/fastq_statistics.md) |
 | `fastq_trim_adapter` | Parsers | `FastqParser.TrimAdapter` | [doc](../../../../docs/mcp/tools/parsers/fastq_trim_adapter.md) |
 | `fastq_trim_quality` | Parsers | `FastqParser.TrimByQuality` | [doc](../../../../docs/mcp/tools/parsers/fastq_trim_quality.md) |
@@ -32,6 +35,8 @@
 | `genbank_parse` | Parsers | `GenBankParser.Parse` | [doc](../../../../docs/mcp/tools/parsers/genbank_parse.md) |
 | `genbank_parse_location` | Parsers | `GenBankParser.ParseLocation` | [doc](../../../../docs/mcp/tools/parsers/genbank_parse_location.md) |
 | `genbank_statistics` | Parsers | `GenBankParser.Statistics` | [doc](../../../../docs/mcp/tools/parsers/genbank_statistics.md) |
+| `gff_convert` | Parsers | `GffParser.WriteToStream` | [doc](../../../../docs/mcp/tools/parsers/gff_convert.md) |
+| `gff_document` | Parsers | `GffParser.ParseDocument` | [doc](../../../../docs/mcp/tools/parsers/gff_document.md) |
 | `gff_filter` | Parsers | `GffParser.Filter*` | [doc](../../../../docs/mcp/tools/parsers/gff_filter.md) |
 | `gff_parse` | Parsers | `GffParser.Parse` | [doc](../../../../docs/mcp/tools/parsers/gff_parse.md) |
 | `gff_statistics` | Parsers | `GffParser.CalculateStatistics` | [doc](../../../../docs/mcp/tools/parsers/gff_statistics.md) |
@@ -45,6 +50,7 @@
 | `vcf_is_snp` | Parsers | `VcfParser.IsSNP` | [doc](../../../../docs/mcp/tools/parsers/vcf_is_snp.md) |
 | `vcf_parse` | Parsers | `VcfParser.Parse` | [doc](../../../../docs/mcp/tools/parsers/vcf_parse.md) |
 | `vcf_statistics` | Parsers | `VcfParser.CalculateStatistics` | [doc](../../../../docs/mcp/tools/parsers/vcf_statistics.md) |
+| `vcf_validate` | Parsers | `VcfParser.Validate` | [doc](../../../../docs/mcp/tools/parsers/vcf_validate.md) |
 | `vcf_variant_length` | Parsers | `VcfParser.GetVariantLength` | [doc](../../../../docs/mcp/tools/parsers/vcf_variant_length.md) |
 | `vcf_write` | Parsers | `VcfParser.WriteToFile` | [doc](../../../../docs/mcp/tools/parsers/vcf_write.md) |
 | `amino_acid_composition` | Sequence | `SequenceStatistics.CalculateAminoAcidComposition` | [doc](../../../../docs/mcp/tools/sequence/amino_acid_composition.md) |
