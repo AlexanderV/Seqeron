@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.AssignPseudoknotOrders",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1991",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2163",
   "description": "Pseudoknot order of every base pair (biotite structure.pseudoknots / Smit et al. 2008: iterated maximum nested subset; Antczak et al. 2018 orders), the dot-bracket-letter string by order, and the ViennaRNA vrna_db_from_ptable rendering of the same pairs.",
   "inputSchema": {
     "type": "object",
@@ -40,8 +40,14 @@
     "required": ["orders", "orderDotBracket", "dotBracket", "minimumLayers", "minimumLayerAssignment"]
   },
   "errors": [
-    { "code": 1002, "message": "Unknown base pair type" },
-    { "code": 1001, "message": "Self pair, position outside [0, length), position in two pairs, or more than 30 bracket families needed" }
+    {"code": 1001, "message": "Base pairs cannot contain a null element", "condition": "a basePairs element is null"},
+    {"code": 1001, "message": "Unknown base pair type: {type}", "condition": "a basePairs item has a type other than WatsonCrick, Wobble or NonCanonical"},
+    {"code": 1002, "message": "length ('{value}') must be a non-negative value.", "condition": "length < 0"},
+    {"code": 1001, "message": "Base pair ({i},{j}) pairs a position with itself.", "condition": "a pair has position1 = position2"},
+    {"code": 1001, "message": "Base pair ({i},{j}) lies outside [0, {length}).", "condition": "a position is negative or >= length"},
+    {"code": 1001, "message": "Base pair ({i},{j}) reuses a position that is already paired; a secondary structure pairs each base at most once.", "condition": "a position occurs in two pairs"},
+    {"code": 1001, "message": "The structure needs more than 30 pseudoknot orders.", "condition": "more than 30 pseudoknot orders needed"},
+    {"code": 1002, "message": "Array dimensions exceeded supported range.", "condition": "length near 2147483647 (exceeds the largest array)"}
   ],
   "examples": [
     {

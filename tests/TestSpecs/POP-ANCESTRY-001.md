@@ -87,7 +87,7 @@
 | S1 | Log-likelihood non-decreasing | record L at each iteration on a 3-pop case | L monotone non-decreasing | INV-3, property-based (O(n·k) but documents the EM ascent invariant) |
 | S2 | Empty individuals | no individuals supplied | empty result | validation behavior |
 | S3 | Empty reference panels | no reference pops | empty result | validation behavior |
-| S4 | Mismatched genotype length | individual genotype length ≠ J | that individual skipped | validation behavior (Evidence Assumption 2 baseline) |
+| S4 | Mismatched genotype length | individual genotype length ≠ J | `ArgumentException` naming the individual | review 2026-09 (R3-WP-B): no source for skipping; ADMIXTURE input is a complete genotype matrix; same as the bootstrap entry point |
 | S5 | Three-population panel result keys | refs A,B,C | result has exactly keys {A,B,C}, sums to 1 | INV-4 |
 
 ### 4.3 COULD Tests (Nice to have)
@@ -163,7 +163,7 @@
 | 8 | S1 | ❌ | Implemented log-likelihood ascent property test | ✅ Done |
 | 9 | S2 | ⚠ | Rewrote: empty individuals only | ✅ Done |
 | 10 | S3 | ❌ | Implemented empty reference panels | ✅ Done |
-| 11 | S4 | ❌ | Implemented length-mismatch skip | ✅ Done |
+| 11 | S4 | ❌ | Implemented length-mismatch error | ✅ Done |
 | 12 | S5 | ❌ | Implemented three-panel key/sum test | ✅ Done |
 | 13 | S6 | ❌ | Implemented missing-genotype skip | ✅ Done |
 | 14 | S7 | ❌ | Implemented all-missing uniform prior | ✅ Done |
@@ -186,7 +186,7 @@
 | S1 | ✅ | `EstimateAncestry_LogLikelihood_IsNonDecreasingAcrossIterations` |
 | S2 | ✅ | `EstimateAncestry_NoIndividuals_ReturnsEmpty` |
 | S3 | ✅ | `EstimateAncestry_NoReferencePanels_ReturnsEmpty` |
-| S4 | ✅ | `EstimateAncestry_MismatchedGenotypeLength_SkipsIndividual` |
+| S4 | ✅ | `EstimateAncestry_MismatchedGenotypeLength_ThrowsNamingIndividual` |
 | S5 | ✅ | `EstimateAncestry_ThreePanels_KeysMatchAndSumToOne` |
 | S6 | ✅ | `EstimateAncestry_MissingGenotype_SkipsThatSnp` |
 | S7 | ✅ | `EstimateAncestry_AllGenotypesMissing_ReturnsUniformPrior` |
@@ -203,7 +203,7 @@ In-scope cases: 15. ✅ count: 15. No ❌/⚠ remaining.
 | # | Assumption | Used In |
 |---|-----------|---------|
 | 1 | EM runs up to `maxIterations` with early stop at ΔL < 10⁻⁴ (Eq. 5); budget is API shape, not a correctness constant | M5, S1 |
-| 2 | Genotype value outside {0,1,2} treated as missing; individual whose genotype length ≠ J is skipped | S4 |
+| 2 | Genotype value outside {0,1,2} treated as missing; individual whose genotype length ≠ J is rejected (`ArgumentException`) | S4 |
 
 ---
 
@@ -224,3 +224,17 @@ File: `PopulationGeneticsAnalyzer_AncestrySupervisedCv_Tests.cs` (ADMIXTURE 1.3.
 | CV1 | `CrossValidateAncestry_LeaveOneOut_IsTheMeanDevianceResidual` | ✅ |
 | CV2 | `CrossValidateAncestry_IsDeterministic_AndSupportsSupervisedMode` | ✅ |
 | V1 | `SupervisedCvAndPenalty_InvalidInput_Throws` | ✅ |
+
+## Haploid data (ADMIXTURE `--haploid`)
+
+Class: `PopulationGeneticsAnalyzer_AncestryHaploid_Tests`; MCP: `EstimateAncestryTests`, `EstimateAncestryUnsupervisedTests`.
+
+| ID | Case | Expected (source) |
+|----|------|-------------------|
+| HAP-01 | Projection, `male:23` | ADMIXTURE 1.3.0 Q within 2e-5, logL -101.375958; females unchanged |
+| HAP-02 | EM and penalized (λ = 5) | same logL; penalized objective -146.389964 |
+| HAP-03 | Unsupervised / supervised | logL -79.301002 / -81.014406, supervised Q as the binary |
+| HAP-04 | Cross-validation, all haploid, K = 1, leave-one-out | mean Bernoulli deviance (closed form) |
+| HAP-05 | All haploid vs homozygous diploid | same Q and bootstrap SE; half the logL |
+| HAP-06 | `*` sex with unknown sexes; specification matching nothing | haploid (manual 2.13); diploid |
+| HAP-07 | Heterozygous haploid genotype, malformed specification, missing sexes/chromosomes | `ArgumentException` |

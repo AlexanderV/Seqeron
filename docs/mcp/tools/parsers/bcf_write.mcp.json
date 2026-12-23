@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bcf_write",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "BcfWriter.WriteVcfLine",
+  "docRef": "Seqeron.Genomics.IO/BcfWriter.cs#L74",
+  "description": "Encode VCF text as a BCF 2.2 file, as bcftools view -Ob (or -Ou). Every contig, FILTER, INFO and FORMAT used must be declared in the header. Creates or overwrites the file; nothing is written when a record is invalid.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "filePath": {
+        "description": "File path to write BCF output",
+        "type": "string"
+      },
+      "content": {
+        "description": "VCF format content to write (header and records)",
+        "type": "string"
+      },
+      "compressed": {
+        "description": "BGZF-compress the output (default true)",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "filePath",
+      "content"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "filePath": {
+        "type": "string",
+        "description": "File written"
+      },
+      "recordsWritten": {
+        "type": "integer",
+        "description": "Records"
+      },
+      "compressed": {
+        "type": "boolean",
+        "description": "BGZF-compressed"
+      }
+    },
+    "required": [
+      "filePath",
+      "recordsWritten",
+      "compressed"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "filePath cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "content cannot be null or empty"
+    },
+    {
+      "code": 1003,
+      "message": "Undeclared contig/FILTER/INFO/FORMAT or invalid record"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example",
+      "input": {
+        "filePath": "out.bcf",
+        "content": "##fileformat=VCFv4.3\n##contig=<ID=chr1,length=1000>\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\nchr1\t100\trs1\tA\tG\t50\tPASS\t.\n"
+      },
+      "output": {
+        "filePath": "out.bcf",
+        "recordsWritten": 1,
+        "compressed": true
+      }
+    }
+  ]
+}

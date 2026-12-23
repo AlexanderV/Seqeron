@@ -101,18 +101,6 @@ public static partial class ChromosomeAnalyzer
         bool IsCriticallyShort);
 
     /// <summary>
-    /// Centromere analysis result.
-    /// </summary>
-    public readonly record struct CentromereResult(
-        string Chromosome,
-        int? Start,
-        int? End,
-        int Length,
-        string CentromereType,
-        double AlphaSatelliteContent,
-        bool IsAcrocentric);
-
-    /// <summary>
     /// Synteny block between two genomes.
     /// </summary>
     /// <param name="Species1Chromosome">Chromosome of the first genome.</param>
@@ -692,173 +680,6 @@ public static partial class ChromosomeAnalyzer
 
     #endregion
 
-    #region Centromere Analysis
-
-    /// <summary>
-    /// Locates a single candidate centromeric region with a repeat-density heuristic and classifies
-    /// the chromosome by the Levan, Fredga &amp; Sandberg (1964) arm-ratio nomenclature.
-    /// </summary>
-    /// <remarks>
-    /// <para><b>Heuristic (declared limitation, CHROM-CENT-001):</b> the localisation step is NOT a
-    /// published centromere finder. Windows of <paramref name="windowSize"/> bp (step
-    /// <c>windowSize/4</c>, windows fully inside the sequence) are scored as
-    /// <c>repeatContent × (1 − gcVariability)</c>, where <c>repeatContent</c> is the fraction of 15-mer
-    /// positions whose (N-free) 15-mer occurs more than once in the window and <c>gcVariability</c> is the
-    /// population standard deviation of GC fractions over consecutive, non-overlapping 1-kb sub-windows.
-    /// The best-scoring window whose <c>repeatContent</c> exceeds <paramref name="minAlphaSatelliteContent"/>
-    /// is extended by adjacent half-windows while their repeat content is ≥ 0.7 × the threshold.
-    /// Functional centromere identity is epigenetic (CENP-A chromatin) and cannot be derived from
-    /// sequence alone (Mehta, Agarwal &amp; Ghosh 2010); for human alpha-satellite-specific signals use
-    /// <see cref="DetectAlphaSatellite"/>, <see cref="DetectHigherOrderRepeat"/> and
-    /// <see cref="AssignSuprachromosomalFamily"/>. <see cref="CentromereResult.AlphaSatelliteContent"/>
-    /// is the composite heuristic score, not an alpha-satellite fraction.</para>
-    /// <para>Classification uses r = long arm / short arm about the region midpoint:
-    /// r ≤ 1.7 metacentric, ≤ 3.0 submetacentric, &lt; 7.0 subtelocentric, otherwise acrocentric;
-    /// telocentric when the short arm is 0.</para>
-    /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> ≤ 0.</exception>
-    public static CentromereResult AnalyzeCentromere(
-        string chromosomeName,
-        string sequence,
-        int windowSize = 100000,
-        double minAlphaSatelliteContent = 0.3)
-    {
-        if (windowSize <= 0)
-            throw new ArgumentOutOfRangeException(nameof(windowSize), windowSize, "Window size must be positive.");
-
-        if (string.IsNullOrEmpty(sequence))
-        {
-            return new CentromereResult(chromosomeName, null, null, 0, "Unknown", 0, false);
-        }
-
-        sequence = SequenceCase.ToUpperAscii(sequence);
-
-        // Scan step (windowSize/4) and boundary-extension step (windowSize/2). Clamped to >= 1 so a
-        // window smaller than 4 bp cannot produce a zero step (previously an infinite loop).
-        int scanStep = Math.Max(1, windowSize / 4);
-        int extendStep = Math.Max(1, windowSize / 2);
-
-        // Scan for regions with high repetitive content and low GC variability
-        int? centStart = null;
-        int? centEnd = null;
-        double maxScore = 0;
-
-        // Every window fully inside the sequence, including the one ending exactly at its end
-        // (i == Length - windowSize); a sequence exactly windowSize long is therefore analysed.
-        for (int i = 0; i <= sequence.Length - windowSize; i += scanStep)
-        {
-            int end = Math.Min(i + windowSize, sequence.Length);
-            string window = sequence[i..end];
-
-            // Check for alpha-satellite-like content
-            double repeatContent = EstimateRepeatContent(window);
-            double gcVariability = CalculateGcVariability(window, 1000);
-
-            // Centromeres have high repeat content and low GC variability
-            double score = repeatContent * (1 - gcVariability);
-
-            if (score > maxScore && repeatContent > minAlphaSatelliteContent)
-            {
-                maxScore = score;
-                centStart = i;
-                centEnd = end;
-            }
-        }
-
-        // Extend centromere boundaries
-        if (centStart.HasValue && centEnd.HasValue)
-        {
-            // Extend left
-            // (a full adjacent half-window must fit: centStart >= extendStep, so the region can reach 0)
-            while (centStart >= extendStep)
-            {
-                string window = sequence[(centStart.Value - extendStep)..centStart.Value];
-                if (EstimateRepeatContent(window) >= minAlphaSatelliteContent * 0.7)
-                    centStart -= extendStep;
-                else
-                    break;
-            }
-
-            // Extend right (can reach sequence.Length)
-            while (centEnd <= sequence.Length - extendStep)
-            {
-                string window = sequence[centEnd.Value..(centEnd.Value + extendStep)];
-                if (EstimateRepeatContent(window) >= minAlphaSatelliteContent * 0.7)
-                    centEnd += extendStep;
-                else
-                    break;
-            }
-        }
-
-        int length = centStart.HasValue && centEnd.HasValue ? centEnd.Value - centStart.Value : 0;
-
-        // Determine centromere type
-        string centType = DetermineCentromereType(sequence.Length, centStart, centEnd);
-        bool isAcrocentric = centType == "Acrocentric";
-
-        return new CentromereResult(
-            chromosomeName,
-            centStart,
-            centEnd,
-            length,
-            centType,
-            maxScore,
-            isAcrocentric);
-    }
-
-    /// <summary>
-    /// Estimates repeat content using k-mer frequency.
-    /// </summary>
-    private static double EstimateRepeatContent(string sequence, int kmerSize = 15)
-    {
-        if (sequence.Length < kmerSize * 2)
-            return 0;
-
-        // Canonical k-mer counting (KMER-COUNT-001); k-mers spanning an N are not evidence of repetition.
-        var kmerCounts = KmerAnalyzer.CountKmers(sequence, kmerSize);
-
-        // Count positions whose (N-free) k-mer occurs more than once
-        int totalRepeatInstances = kmerCounts
-            .Where(kv => kv.Value > 1 && !kv.Key.Contains('N'))
-            .Sum(kv => kv.Value);
-
-        return totalRepeatInstances / (double)(sequence.Length - kmerSize + 1);
-    }
-
-    /// <summary>
-    /// Calculates GC content variability.
-    /// </summary>
-    private static double CalculateGcVariability(string sequence, int windowSize)
-    {
-        var gcValues = new List<double>();
-
-        // All consecutive full sub-windows, including the last one ending exactly at the end.
-        for (int i = 0; i <= sequence.Length - windowSize; i += windowSize)
-        {
-            string window = sequence.Substring(i, windowSize);
-            gcValues.Add(window.CalculateGcFractionFast());
-        }
-
-        if (gcValues.Count < 2)
-            return 0;
-
-        return Math.Sqrt(StatisticsHelper.PopulationVariance(gcValues));
-    }
-
-    /// <summary>
-    /// Levan category of a chromosome whose centromere is the midpoint of the region; "Unknown" without a region.
-    /// </summary>
-    private static string DetermineCentromereType(int chromosomeLength, int? centStart, int? centEnd)
-    {
-        if (!centStart.HasValue || !centEnd.HasValue)
-            return "Unknown";
-
-        int centMid = (centStart.Value + centEnd.Value) / 2;
-        return ClassifyChromosomeByArmRatio(CalculateArmRatio(centMid, chromosomeLength));
-    }
-
-    #endregion
-
     #region Cytogenetic Bands
 
     /// <summary>
@@ -969,6 +790,25 @@ public static partial class ChromosomeAnalyzer
         {
             yield return (regionStart.Value, sequence.Length - 1, "Constitutive");
         }
+    }
+
+    /// <summary>
+    /// Estimates repeat content using k-mer frequency.
+    /// </summary>
+    private static double EstimateRepeatContent(string sequence, int kmerSize = 15)
+    {
+        if (sequence.Length < kmerSize * 2)
+            return 0;
+
+        // Canonical k-mer counting (KMER-COUNT-001); k-mers spanning an N are not evidence of repetition.
+        var kmerCounts = KmerAnalyzer.CountKmers(sequence, kmerSize);
+
+        // Count positions whose (N-free) k-mer occurs more than once
+        int totalRepeatInstances = kmerCounts
+            .Where(kv => kv.Value > 1 && !kv.Key.Contains('N'))
+            .Sum(kv => kv.Value);
+
+        return totalRepeatInstances / (double)(sequence.Length - kmerSize + 1);
     }
 
     /// <summary>

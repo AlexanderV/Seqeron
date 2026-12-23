@@ -18,7 +18,7 @@ Projection ADMIXTURE (`-P`): for each individual the ancestry vector q (one frac
 
 - Genotype `Genotypes[j]` is the number of copies of allele 1 at SNP j (0, 1, or 2); any other value is treated as missing and that SNP is skipped. (ADMIXTURE's `.bed` input counts the other allele; pass frequencies and genotypes for the same allele.)
 - A SNP whose observed allele has frequency 0 in every panel is uninformative and is skipped.
-- Each individual's genotype length must equal the reference-panel SNP count; mismatched individuals are skipped.
+- Each individual's genotype length must equal the reference-panel SNP count; otherwise the call fails and names the individual.
 - Proportions are keyed by reference-population id and sum to 1. With `maxIterations = 0` the uniform starting point 1/K is returned.
 
 ## Core Documentation Reference
@@ -41,6 +41,13 @@ Projection ADMIXTURE (`-P`): for each individual the ancestry vector q (one frac
 | `seed` | integer | No | Bootstrap seed (default 43) |
 | `lambda` | number | No | Penalized estimation strength (ADMIXTURE `-l`, Alexander & Lange 2011): L - lambda * sum ln(1+q/epsilon)/ln(1+1/epsilon). Default 0 |
 | `epsilon` | number | No | Penalty shape in (0, 1) (ADMIXTURE `-e`). Default 0.1 |
+| `haploid` | string | No | Haploid genotypes (ADMIXTURE --haploid): "*" or "sex:chromosomes" with sex male, female or * and chromosomes * or a comma-separated list, e.g. "male:23,24". Haploid genotypes are coded 0 or 2 (1 is an error). Default: all diploid. |
+| `sexes` | integer[] | No | Sex of every individual as in a PLINK .fam file (1 male, 2 female, other unknown); needed when haploid names male or female. |
+| `snpChromosomes` | string[] | No | Chromosome of every SNP, needed when haploid lists chromosomes; default: taken from snpPositions. |
+
+## Haploid data
+
+`haploid` is ADMIXTURE's `--haploid` argument (manual 1.3, section 2.13). A haploid genotype is one allele: it is coded 0 or 2 and contributes half of the diploid log-likelihood term (same estimates and log-likelihood as ADMIXTURE 1.3.0). A sex of `*` covers individuals of unknown sex too, as the manual states ("All data is haploid"); the 1.3.0 binary leaves them diploid. A specification that matches no individual or SNP changes nothing. ADMIXTURE requires numeric chromosome names; here they are compared as text.
 
 ## Output Schema
 
@@ -54,7 +61,7 @@ Projection ADMIXTURE (`-P`): for each individual the ancestry vector q (one frac
 
 ## Errors
 
-Empty individuals or empty reference panels return an empty result. An error is raised for a frequency outside [0,1], panels of different length, a duplicate `populationId`, an individual with no informative genotype (as ADMIXTURE rejects all-missing individuals), a negative `maxIterations`/`tolerance`, `lambda` < 0, `epsilon` outside (0, 1), a penalty with `em`, `maxIterations` above 100000 or `bootstrapReplicates` above 10000, or an unknown `algorithm`.
+Empty individuals or empty reference panels return an empty result. An error is raised for a frequency outside [0,1], panels of different length, a duplicate `populationId`, an individual with no informative genotype (as ADMIXTURE rejects all-missing individuals), a negative `maxIterations`/`tolerance`, `lambda` < 0, `epsilon` outside (0, 1), a penalty with `em`, `maxIterations` above 100000 or `bootstrapReplicates` above 10000, or an unknown `algorithm`. Also: an invalid haploid specification, missing sexes or chromosomes it needs, or a heterozygous haploid genotype.
 
 ## Examples
 

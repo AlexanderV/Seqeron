@@ -67,7 +67,7 @@
       },
       "records": {
         "type": "array",
-        "description": "Feature records as in gff_parse",
+        "description": "Feature records as in gff_parse, with target, gap and gapBlocks",
         "items": {
           "type": "object"
         }
@@ -78,6 +78,13 @@
         "items": {
           "type": "object"
         }
+      },
+      "directivePositions": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "description": "recordIndex, commentIndex, text of each ## directive (sequence-region lines included)"
       },
       "sequences": {
         "type": "array",

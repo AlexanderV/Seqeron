@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Tests.TestData.AlphaSatellite;
 using FsCheck;
 using FsCheck.Fluent;
 
@@ -438,27 +439,22 @@ public class ChromosomeProperties
     // ===================== Generators =====================
 
     /// <summary>
-    /// Generates a strongly repetitive sequence: a short periodic unit (length 2–8, never a
-    /// homopolymer, &lt; the 15-mer size) tiled to fill the whole sequence, plus a small
-    /// windowSize. A perfectly periodic window of period <c>u</c> contains only <c>u</c> distinct
-    /// 15-mers, each repeated, so <c>EstimateRepeatContent ≈ 1.0 &gt; minAlphaSatelliteContent</c> —
-    /// the window is accepted and a region is detected. Yields (sequence, windowSize). The total
-    /// length is always &gt; windowSize so the scan loop executes. Lengths are kept to a few
-    /// thousand bp for speed.
+    /// Generates a tandem array that fills the whole sequence: a random monomer of 100-200 bp, the range searched for
+    /// centromeric repeats, in at least three copies. Yields (sequence, windowSize); the sequence is longer than windowSize,
+    /// the shortest region reported.
     /// </summary>
     private static Arbitrary<(string seq, int windowSize)> RepetitiveArbitrary() =>
         (from windowSize in Gen.Choose(200, 1000)
-         from unitLen in Gen.Choose(2, 8)
+         from unitLen in Gen.Choose(100, 200)
          from unitChars in Gen.Elements('A', 'C', 'G', 'T').ArrayOf(unitLen)
-         from extraWindows in Gen.Choose(2, 6) // total length = (this+1)*windowSize → loop runs
-         let unit = MakeNonHomopolymerUnit(unitChars)
+         from extraWindows in Gen.Choose(2, 6)
          let totalLen = (extraWindows + 1) * windowSize
-         let seq = Tile(unit, totalLen)
+         let seq = SyntheticSatellite.Tile(new string(unitChars), totalLen)
          select (seq, windowSize)).ToArbitrary();
 
     /// <summary>
     /// Generates a non-repetitive sequence shorter than its windowSize. Two guarantees combine to
-    /// force <c>Unknown</c>: (1) length &lt; windowSize, so the scan loop body never runs; this is
+    /// force <c>Unknown</c>: (1) length &lt; windowSize, the shortest region reported; this is
     /// the §6.1 "shorter than the analysis window" edge case. Yields (sequence, windowSize).
     /// </summary>
     private static Arbitrary<(string seq, int windowSize)> ShortNonDetectableArbitrary() =>
@@ -470,31 +466,6 @@ public class ChromosomeProperties
     /// <summary>Generates arbitrary DNA (A/C/G/T, possibly empty) for general invariants.</summary>
     private static Arbitrary<string> CentAnyDnaArbitrary() =>
         Gen.Elements('A', 'C', 'G', 'T').ArrayOf().Select(a => new string(a)).ToArbitrary();
-
-    // ---- Generator helpers (deterministic constructions) ----
-
-    /// <summary>Ensures the periodic unit is not a homopolymer (a homopolymer yields 1 distinct
-    /// 15-mer but identical behaviour; forcing variety keeps the unit a genuine period).</summary>
-    private static string MakeNonHomopolymerUnit(char[] chars)
-    {
-        var s = new string(chars);
-        if (s.Distinct().Count() == 1)
-        {
-            var c = s.ToCharArray();
-            c[^1] = c[0] == 'A' ? 'C' : 'A';
-            s = new string(c);
-        }
-        return s;
-    }
-
-    /// <summary>Tiles <paramref name="unit"/> to exactly <paramref name="totalLen"/> characters.</summary>
-    private static string Tile(string unit, int totalLen)
-    {
-        var sb = new System.Text.StringBuilder(totalLen);
-        while (sb.Length < totalLen)
-            sb.Append(unit);
-        return sb.ToString(0, totalLen);
-    }
 
     // ===================== THE KEY TEST — Levan classification oracle =====================
 
@@ -553,7 +524,7 @@ public class ChromosomeProperties
     public void AnalyzeCentromere_CentredRepetitive_DetectedAndOracleConsistent()
     {
         const int windowSize = 400;
-        string seq = Tile("ACGTGA", 4000); // fully periodic ⇒ repeat content ≈ 1 everywhere
+        string seq = SyntheticSatellite.Array(4000);
         var r = ChromosomeAnalyzer.AnalyzeCentromere("chr", seq, windowSize);
         Assert.That(r.Start, Is.Not.Null, "a fully repetitive sequence must yield a detected region");
         Assert.That(r.End, Is.Not.Null);
@@ -589,8 +560,7 @@ public class ChromosomeProperties
     /// <summary>
     /// INV-02 (type domain) + INV-03 (acrocentric flag) + INV-04 &amp; score range: for ANY DNA
     /// input the <c>CentromereType</c> is one of the six valid values, <c>IsAcrocentric</c> iff the
-    /// type is "Acrocentric", and <c>AlphaSatelliteContent ∈ [0, 1]</c> (since repeatContent∈[0,1]
-    /// and (1−gcVar)≤1).
+    /// type is "Acrocentric", and both contents are fractions in [0, 1].
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property AnalyzeCentromere_TypeFlagAndScore_AlwaysValid()
@@ -600,7 +570,7 @@ public class ChromosomeProperties
             var r = ChromosomeAnalyzer.AnalyzeCentromere("chr", seq, windowSize: 300);
             bool typeOk = ValidCentromereTypes.Contains(r.CentromereType);                 // INV-02
             bool flagOk = r.IsAcrocentric == (r.CentromereType == "Acrocentric");          // INV-03
-            bool scoreOk = r.AlphaSatelliteContent is >= 0.0 and <= 1.0 + 1e-12;           // INV-04
+            bool scoreOk = r.AlphaSatelliteContent is >= 0 and <= 1 && r.TandemRepeatContent is >= 0 and <= 1; // INV-04
             return (typeOk && flagOk && scoreOk)
                 .Label($"'{seq}': type='{r.CentromereType}', acro={r.IsAcrocentric}, score={r.AlphaSatelliteContent}");
         });
@@ -611,9 +581,8 @@ public class ChromosomeProperties
     #region CHROM-CENT-001 — P: detection on repetitive vs non-repetitive
 
     /// <summary>
-    /// P (detection, §6.1): a strongly repetitive sequence (a short unit tiled to fill windows,
-    /// repeat content ≈ 1 &gt; threshold) is DETECTED — non-null Start/End, positive Length,
-    /// non-Unknown type, score &gt; the default threshold proxy.
+    /// P (detection, §6.1): an array of a 100-200-bp monomer is detected over its whole length, with the length of its
+    /// monomer.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property AnalyzeCentromere_StronglyRepetitive_Detected()
@@ -622,17 +591,17 @@ public class ChromosomeProperties
         {
             var (seq, windowSize) = t;
             var r = ChromosomeAnalyzer.AnalyzeCentromere("chr", seq, windowSize);
-            bool detected = r.Start.HasValue && r.End.HasValue && r.Length > 0
-                            && r.CentromereType != "Unknown" && r.AlphaSatelliteContent > 0.0;
+            bool detected = r.Length == seq.Length && r.CentromereType == "Metacentric"
+                            && r.TandemRepeatContent == 1 && r.MonomerLength is >= 100 and <= 200;
             return detected
                 .Label($"repetitive (window {windowSize}, len {seq.Length}) not detected: " +
-                       $"start={r.Start}, end={r.End}, type={r.CentromereType}, score={r.AlphaSatelliteContent}");
+                       $"{r}");
         });
     }
 
     /// <summary>
     /// P (non-detection, §6.1): a sequence shorter than the analysis window returns <c>Unknown</c>
-    /// with null boundaries, <c>Length==0</c> — the scan loop body never executes.
+    /// with null boundaries, <c>Length==0</c>.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property AnalyzeCentromere_ShorterThanWindow_Unknown()
@@ -649,9 +618,7 @@ public class ChromosomeProperties
     /// <summary>
     /// P (non-detection, §6.1): a full-length non-repetitive sequence returns <c>Unknown</c>. We use
     /// a single hand-constructed De Bruijn sequence of order 8 over {A,C,G,T} (every 8-mer occurs
-    /// exactly once, hence — a fortiori — every 15-mer is unique), so <c>EstimateRepeatContent==0</c>
-    /// in every window and no window reaches the threshold. This is an exact, repeat-free witness
-    /// rather than a randomized generator (which cannot guarantee 15-mer uniqueness).
+    /// exactly once), so it holds no tandem array of a 100-200-bp monomer.
     /// </summary>
     [Test]
     [Category("Property")]
@@ -662,7 +629,7 @@ public class ChromosomeProperties
         var r = ChromosomeAnalyzer.AnalyzeCentromere("chr", seq, windowSize);
         Assert.Multiple(() =>
         {
-            Assert.That(r.Start, Is.Null, "no repetitive window exists ⇒ no detection");
+            Assert.That(r.Start, Is.Null, "no tandem array exists");
             Assert.That(r.End, Is.Null);
             Assert.That(r.Length, Is.Zero);
             Assert.That(r.CentromereType, Is.EqualTo("Unknown"));
@@ -733,7 +700,7 @@ public class ChromosomeProperties
 
     /// <summary>
     /// P (case-insensitivity, §6.1): lowercase input produces an identical result to uppercase —
-    /// the method uppercases before scoring. Checked via full record-struct value equality over
+    /// the search is case-insensitive. Checked via full record-struct value equality over
     /// repetitive sequences (where a detected region exercises every field).
     /// </summary>
     [FsCheck.NUnit.Property]
@@ -750,8 +717,7 @@ public class ChromosomeProperties
     }
 
     /// <summary>
-    /// D (determinism): identical inputs produce an identical <c>CentromereResult</c> (all seven
-    /// fields), checked via record-struct value equality across repetitive and arbitrary inputs.
+    /// D (determinism): identical inputs produce an identical <c>CentromereResult</c> (all fields), checked via record-struct value equality across repetitive and arbitrary inputs.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property AnalyzeCentromere_IsDeterministic()

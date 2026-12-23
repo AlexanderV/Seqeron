@@ -214,8 +214,8 @@ public class MrnaModifiedNucleosides_Duplex_Tests
     [Test]
     public void PredictDuplexFreeEnergy_NullArguments_ThrowArgumentNull()
     {
-        Assert.That(() => MrnaModifiedNucleosides.PredictDuplexFreeEnergy(null!, []), Throws.TypeOf<ArgumentNullException>(), "top strand");
-        Assert.That(() => MrnaModifiedNucleosides.PredictDuplexFreeEnergy("CGAUACG", null!), Throws.TypeOf<ArgumentNullException>(), "modifications");
+        Assert.That(() => MrnaModifiedNucleosides.PredictDuplexFreeEnergy(null!, []), NUnit.Framework.Throws.TypeOf<ArgumentNullException>(), "top strand");
+        Assert.That(() => MrnaModifiedNucleosides.PredictDuplexFreeEnergy("CGAUACG", null!), NUnit.Framework.Throws.TypeOf<ArgumentNullException>(), "modifications");
     }
 
     // M16 - validation is applied
@@ -223,7 +223,7 @@ public class MrnaModifiedNucleosides_Duplex_Tests
     public void PredictDuplexFreeEnergy_PsiOnNonUridine_Throws()
     {
         Assert.That(() => MrnaModifiedNucleosides.PredictDuplexFreeEnergy("CGAUACG", [new NucleosideModification(0, ModifiedNucleoside.Pseudouridine)]),
-            Throws.InstanceOf<ArgumentException>(), "position 0 is C");
+            NUnit.Framework.Throws.InstanceOf<ArgumentException>(), "position 0 is C");
     }
 
     // M17 / A7 - m1Psi, m5C and 5moU have no opened experimental NN set: refused, never approximated

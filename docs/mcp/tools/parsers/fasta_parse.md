@@ -14,7 +14,7 @@ Parse FASTA format content into sequence entries.
 
 ## Description
 
-Parses FASTA format string into individual sequence entries. Each entry includes the sequence ID (first word of header), optional description (rest of header), the DNA sequence, and its length. FASTA is the most common format for biological sequences. A title line without sequence lines is returned with an empty sequence (as Biopython).
+Parses FASTA format string into individual sequence entries. Each entry includes the sequence ID (first word of header), optional description (rest of header), the sequence, and its length. FASTA is the most common format for biological sequences. A title line without sequence lines is returned with an empty sequence (as Biopython). By default the sequence must be DNA (A/C/G/T), is upper-cased and `;` lines are comments; `alphabet`, `preserveCase` and `legacySemicolonTitle` change that (`FastaReadOptions`).
 
 ## Core Documentation Reference
 
@@ -25,6 +25,9 @@ Parses FASTA format string into individual sequence entries. Each entry includes
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `content` | string | Yes | FASTA format content to parse |
+| `alphabet` | string | No | Alphabet the sequences are validated against: 'dna' (A/C/G/T, default), 'rna' (A/C/G/U), 'nucleotide' (IUPAC codes, U and '-'), 'protein', or 'any' (no check) |
+| `preserveCase` | boolean | No | Keep sequence letters as written (soft-masking survives); default false: upper-cased |
+| `legacySemicolonTitle` | boolean | No | Also accept a ';' title line for the first record (legacy Pearson FASTA, fasta36); default false |
 
 ## Output Schema
 
@@ -33,7 +36,7 @@ Parses FASTA format string into individual sequence entries. Each entry includes
 | `entries` | array | List of parsed FASTA entries |
 | `entries[].id` | string | Sequence identifier (first word of header) |
 | `entries[].description` | string? | Optional description (rest of header) |
-| `entries[].sequence` | string | DNA sequence |
+| `entries[].sequence` | string | Sequence |
 | `entries[].length` | integer | Sequence length in base pairs |
 | `count` | integer | Number of entries parsed |
 
@@ -42,6 +45,8 @@ Parses FASTA format string into individual sequence entries. Each entry includes
 | Code | Message |
 |------|---------|
 | 1001 | Content cannot be null or empty |
+| 1002 | Invalid alphabet |
+| 1003 | Invalid character for the alphabet |
 
 ## Examples
 
@@ -91,6 +96,36 @@ Parses FASTA format string into individual sequence entries. Each entry includes
 {
   "entries": [
     { "id": "NM_001", "description": null, "sequence": "ATGCGATCGATCG", "length": 13 }
+  ],
+  "count": 1
+}
+```
+
+### Example 3: IUPAC codes, case kept, legacy `;` title
+
+**Expected Tool Call:**
+```json
+{
+  "tool": "fasta_parse",
+  "arguments": {
+    "content": ";sp|P1 test\nacgun\n",
+    "alphabet": "nucleotide",
+    "preserveCase": true,
+    "legacySemicolonTitle": true
+  }
+}
+```
+
+**Response:**
+```json
+{
+  "entries": [
+    {
+      "id": "sp|P1",
+      "description": "test",
+      "sequence": "acgun",
+      "length": 5
+    }
   ],
   "count": 1
 }

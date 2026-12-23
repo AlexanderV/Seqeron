@@ -231,14 +231,14 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "hardy_weinberg_multiallelic_test", Title = "Population — Hardy-Weinberg Test (multi-allelic)", ReadOnly = true)]
-    [Description("Exact Hardy-Weinberg test for a marker with any number of alleles, from lower-triangular genotype counts: full enumeration (Louis & Dempster 1987, default) or Monte Carlo permutation (Guo & Thompson 1992). With male allele counts the marker is X-chromosomal (Graffelman & Weir).")]
+    [Description("Exact Hardy-Weinberg test for a marker with any number of alleles, from lower-triangular genotype counts: full enumeration (Louis & Dempster 1987, default) or Monte Carlo permutation (Guo & Thompson 1992). With male allele counts the marker is X-chromosomal (Graffelman & Weir). Work is bounded: exact fails beyond maxTables tables or 2e9 enumeration steps; Monte Carlo needs permutations x (2N + alleles) <= 1e9 (default permutations: up to about 5000 individuals).")]
     public static HardyWeinbergMultiallelicTestResult HardyWeinbergMultiallelicTest(
         [Description("Variant identifier.")] string variantId,
         [Description("Lower-triangular genotype counts; row i holds genotypes {j, i}, j = 0..i: [[AA], [AB, BB], [AC, BC, CC]]. Female genotypes for an X marker.")] int[][] genotypeCounts,
         [Description("X-chromosomal markers only: males carrying each allele.")] int[]? maleAlleleCounts = null,
         [Description("Significance level α (default 0.05).")] double significanceLevel = 0.05,
         [Description("exact (default) or montecarlo.")] string? method = "exact",
-        [Description("Monte Carlo replicates (default 100000, at most 10000000).")] int permutations = 100_000,
+        [Description("Monte Carlo replicates (default 100000, at most 10000000; permutations x (2N + alleles) at most 1000000000).")] int permutations = 100_000,
         [Description("Monte Carlo seed (default 1).")] int seed = 1,
         [Description("Largest number of tables the exact test may enumerate (default 20000000, at most 200000000).")] long maxTables = 20_000_000)
     {
@@ -251,8 +251,9 @@ public class PopulationTools
         // Bounds on the work of one server call.
         if (permutations > 10_000_000)
             throw new ArgumentException("permutations is limited to 10000000.", nameof(permutations));
-        if (maxTables > 200_000_000)
-            throw new ArgumentException("maxTables is limited to 200000000.", nameof(maxTables));
+        if (maxTables > PopulationGeneticsAnalyzer.MaxMultiallelicExactTables)
+            throw new ArgumentException(
+                $"maxTables is limited to {PopulationGeneticsAnalyzer.MaxMultiallelicExactTables}.", nameof(maxTables));
 
         PopulationGeneticsAnalyzer.MultiallelicHardyWeinbergResult r;
         try
@@ -843,9 +844,9 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "estimate_ancestry", Title = "Population — Estimate Ancestry", ReadOnly = true)]
-    [Description("Estimate per-individual ancestry proportions against fixed reference allele frequencies (projection mode, ADMIXTURE -P): maximum likelihood of the binomial admixture model, optionally sparsity-penalized (lambda, epsilon) and with block-bootstrap standard errors. To estimate the frequencies too, with labelled reference individuals, use estimate_ancestry_unsupervised with populationLabels. Fails if frequencies are outside [0,1], panels differ in length or repeat an id, or an individual has no informative genotype.")]
+    [Description("Estimate per-individual ancestry proportions against fixed reference allele frequencies (projection mode, ADMIXTURE -P): maximum likelihood of the binomial admixture model, optionally sparsity-penalized (lambda, epsilon) and with block-bootstrap standard errors. To estimate the frequencies too, with labelled reference individuals, use estimate_ancestry_unsupervised with populationLabels. Fails if frequencies are outside [0,1], panels differ in length or repeat an id, an individual's genotype count differs from the panels, or an individual has no informative genotype.")]
     public static EstimateAncestryResult EstimateAncestry(
-        [Description("Individuals with per-SNP genotypes (0/1/2 copies of allele 1; other values are missing). An individual whose genotype count differs from the panels is skipped (an error with bootstrap).")] IndividualItem[] individuals,
+        [Description("Individuals with per-SNP genotypes (0/1/2 copies of allele 1; other values are missing). Every individual needs one value per panel SNP.")] IndividualItem[] individuals,
         [Description("Reference populations with per-SNP allele-1 frequencies in [0,1].")] RefPopItem[] referencePops,
         [Description("Maximum iterations per individual (default 100, at most 100000).")] int maxIterations = 100,
         [Description("Optimizer: block (default; ADMIXTURE block relaxation) or em (FRAPPE EM, converges slowly).")] string algorithm = "block",
@@ -855,11 +856,15 @@ public class PopulationTools
         [Description("Chromosome and position of every SNP, to derive the block length.")] SnpPositionItem[]? snpPositions = null,
         [Description("Seed of the bootstrap block sampler (default 43).")] int seed = 43,
         [Description("Penalized estimation strength (ADMIXTURE -l; 0 = maximum likelihood, default; block algorithm only).")] double lambda = 0,
-        [Description("Penalty shape epsilon in (0, 1) (ADMIXTURE -e, default 0.1).")] double epsilon = 0.1)
+        [Description("Penalty shape epsilon in (0, 1) (ADMIXTURE -e, default 0.1).")] double epsilon = 0.1,
+        [Description("Haploid genotypes (ADMIXTURE --haploid): \"*\" or \"sex:chromosomes\" with sex male, female or * and chromosomes * or a comma-separated list, e.g. \"male:23,24\". Haploid genotypes are coded 0 or 2 (1 is an error). Default: all diploid.")] string? haploid = null,
+        [Description("Sex of every individual as in a PLINK .fam file (1 male, 2 female, other unknown); needed when haploid names male or female.")] int[]? sexes = null,
+        [Description("Chromosome of every SNP, needed when haploid lists chromosomes; default: taken from snpPositions.")] string[]? snpChromosomes = null)
     {
         CheckLimit(maxIterations, MaxAncestryIterations, nameof(maxIterations));
         CheckLimit(bootstrapReplicates, MaxBootstrapReplicates, nameof(bootstrapReplicates));
         var ancestryAlgorithm = ParseAncestryAlgorithm(algorithm);
+        var haploidy = Haploidy(haploid, sexes, snpChromosomes, snpPositions);
         var ind = individuals.Select(i => (i.IndividualId, (IReadOnlyList<int>)i.Genotypes.ToArray()));
         var refs = referencePops.Select(r => (r.PopulationId, (IReadOnlyList<double>)r.AlleleFrequencies.ToArray()));
 
@@ -868,13 +873,14 @@ public class PopulationTools
             if (ancestryAlgorithm != PopulationGeneticsAnalyzer.AncestryAlgorithm.BlockRelaxation)
                 throw new ArgumentException("Bootstrap standard errors use the block algorithm.", nameof(algorithm));
             var result = PopulationGeneticsAnalyzer.EstimateAncestryBootstrap(
-                ind, refs, Bootstrap(bootstrapReplicates, bootstrapBlockSize, snpPositions, seed), maxIterations, tolerance, lambda, epsilon);
+                ind, refs, Bootstrap(bootstrapReplicates, bootstrapBlockSize, snpPositions, seed), maxIterations, tolerance, lambda, epsilon,
+                haploidy);
             return new EstimateAncestryResult(
                 AncestryItems(result.Individuals, result.Bootstrap), result.Bootstrap.BlockSize);
         }
 
         var items = PopulationGeneticsAnalyzer
-            .EstimateAncestry(ind, refs, maxIterations, ancestryAlgorithm, tolerance, lambda, epsilon)
+            .EstimateAncestry(ind, refs, maxIterations, ancestryAlgorithm, tolerance, lambda, epsilon, haploidy)
             .ToList();
         return new EstimateAncestryResult(AncestryItems(items, null));
     }
@@ -896,7 +902,10 @@ public class PopulationTools
         [Description("Penalized estimation strength (ADMIXTURE -l; 0 = maximum likelihood, default; block algorithm only).")] double lambda = 0,
         [Description("Penalty shape epsilon in (0, 1) (ADMIXTURE -e, default 0.1).")] double epsilon = 0.1,
         [Description("Folds v of the cross-validation error (ADMIXTURE --cv, its default is 5; 2 to 100; 0 = none, default).")] int crossValidationFolds = 0,
-        [Description("Re-estimation iterations per cross-validation fold (ADMIXTURE -c, default 3, at most 1000).")] int crossValidationIterations = 3)
+        [Description("Re-estimation iterations per cross-validation fold (ADMIXTURE -c, default 3, at most 1000).")] int crossValidationIterations = 3,
+        [Description("Haploid genotypes (ADMIXTURE --haploid): \"*\" or \"sex:chromosomes\" with sex male, female or * and chromosomes * or a comma-separated list, e.g. \"male:23,24\". Haploid genotypes are coded 0 or 2 (1 is an error). Default: all diploid.")] string? haploid = null,
+        [Description("Sex of every individual as in a PLINK .fam file (1 male, 2 female, other unknown); needed when haploid names male or female.")] int[]? sexes = null,
+        [Description("Chromosome of every SNP, needed when haploid lists chromosomes; default: taken from snpPositions.")] string[]? snpChromosomes = null)
     {
         CheckLimit(populations, MaxAncestralPopulations, nameof(populations));
         CheckLimit(secantConditions, MaxSecantConditions, nameof(secantConditions));
@@ -926,6 +935,7 @@ public class PopulationTools
             Tolerance = tolerance,
             Lambda = lambda,
             Epsilon = epsilon,
+            Haploidy = Haploidy(haploid, sexes, snpChromosomes, snpPositions),
             Bootstrap = bootstrapReplicates == 0
                 ? null
                 : Bootstrap(bootstrapReplicates, bootstrapBlockSize, snpPositions, seed),
@@ -968,6 +978,17 @@ public class PopulationTools
             "em" => PopulationGeneticsAnalyzer.AncestryAlgorithm.FrappeEm,
             _ => throw new ArgumentException($"Unknown algorithm '{algorithm}': expected block or em.", nameof(algorithm)),
         };
+
+    private static PopulationGeneticsAnalyzer.AncestryHaploidy? Haploidy(
+        string? specification, int[]? sexes, string[]? chromosomes, SnpPositionItem[]? positions) =>
+        specification is null
+            ? null
+            : new(
+                specification,
+                sexes?.Select(code => code is 1 or 2
+                    ? (PopulationGeneticsAnalyzer.AncestrySex)code
+                    : PopulationGeneticsAnalyzer.AncestrySex.Unknown).ToList(),
+                chromosomes ?? positions?.Select(p => p.Chromosome).ToArray());
 
     private static PopulationGeneticsAnalyzer.AncestryBootstrapOptions Bootstrap(
         int replicates, int? blockSize, SnpPositionItem[]? positions, int seed) =>
