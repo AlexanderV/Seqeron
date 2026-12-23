@@ -40,7 +40,7 @@ m('R06', 'the split length with re-seeding off is 0', RULE, ': long.MaxValue;\n 
 # ---------------------------------------------------------------------------------------------------------------- the navigator of the minimum of occurrences and the window
 m('M01', 'a child needs one occurrence more than the minimum', RULE, 'child.Hi - child.Lo + 1 >= minimum', 'child.Hi - child.Lo + 1 > minimum')
 m('M02', 'the count of a child is taken one short', RULE, 'child.Hi - child.Lo + 1 >= minimum', 'child.Hi - child.Lo >= minimum')
-m('M03', 'the minimum of occurrences is ignored', RULE, 'if (_inner.TryChild(in node, key, out child) && child.Hi - child.Lo + 1 >= minimum) return true;', 'if (_inner.TryChild(in node, key, out child)) return true;')
+m('M03', 'the minimum of occurrences is ignored', RULE, 'child.Hi - child.Lo + 1 >= minimum', 'child.Hi - child.Lo + 1 >= Math.Min(minimum, 1)')
 m('M04', 'the navigator of the walk reads the text one position on', RULE, 'public int TextAt(long position) => _inner.TextAt(position);', 'public int TextAt(long position) => _inner.TextAt(position + 1);')
 m('W01', 'the window is one symbol short', RULE, 'public readonly long Length => last.End;', 'public readonly long Length => last.End - 1;')
 m('W02', 'the window reads one symbol of the first seed too far', RULE, 'if (index < first.End) span = first;', 'if (index <= first.End) span = first;')
@@ -54,7 +54,7 @@ m('F02', 'a match contained in the one before is a re-seed (>= for >)', RULE, 'e
 m('F03', 'a match that starts at the middle does not cover it', RULE, 'queryStart <= middle && end > middle', 'queryStart < middle && end > middle')
 m('F04', 'a match that ends at the middle covers it', RULE, 'queryStart <= middle && end > middle', 'queryStart <= middle && end >= middle')
 m('F05', 'a re-seed is not flagged', RULE, 'ref User, queryStart, length, lo, hi, true);', 'ref User, queryStart, length, lo, hi, false);')
-m('F06', 'the maximum of occurrences does not apply to re-seeds', RULE, 'SeedRule.Emit(maxOccurrences, strand', 'SeedRule.Emit(long.MaxValue, strand')
+m('F06', 'the maximum of occurrences does not apply to re-seeds', RULE, 'SeedRule.Emit(maxOccurrences, strand', 'SeedRule.Emit(Math.Max(maxOccurrences, long.MaxValue), strand')
 m('F07', 'the right end of the match before is not kept in the second pass', RULE, '        _previousEnd = end;\n    }\n}\n\n/// <summary>\n/// The SMEM rule', '        _previousEnd = 0;\n    }\n}\n\n/// <summary>\n/// The SMEM rule')
 
 # ---------------------------------------------------------------------------------------------------------------- the SMEM rule
