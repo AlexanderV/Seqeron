@@ -41,6 +41,10 @@
     <EmbeddedResource Include="TestData\Epigenetics\bismark_bisulfite_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_extractor_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_merge_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_aligner_genome.fa" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_aligner_reads.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_aligner_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_aligner_calls_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\methylpy_non_conversion_oracle.tsv" />
     <!-- EPIGEN-AGE-001 (B15 A12): 450K beta values of GEO sample GSM4137709 (GSE139307) on the 21,368 BMIQ gold-standard probes, 6 dp. -->
     <EmbeddedResource Include="TestData\Epigenetics\bmiq_gse139307_gsm4137709.csv.gz" />

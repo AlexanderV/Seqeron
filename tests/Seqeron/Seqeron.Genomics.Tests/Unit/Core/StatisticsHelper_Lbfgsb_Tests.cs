@@ -1,4 +1,4 @@
-// StatisticsHelper.MinimizeLbfgsb against R 4.3.3 optim(method = "L-BFGS-B"). "Rosenbrock" and the 25-dimensional "flb" with bounds
+// StatisticsHelper.MinimizeLbfgsb (and the normal deviates of RDefaultRandom) against R 4.3.3; optim(method = "L-BFGS-B"). "Rosenbrock" and the 25-dimensional "flb" with bounds
 // 2 and 4 are the examples of the help page of optim; the expected values are its output for the settings of each case.
 
 using Seqeron.Genomics.Infrastructure;
@@ -97,5 +97,16 @@ public class StatisticsHelper_Lbfgsb_Tests
 
         Assert.That(result.Parameters, Is.EqualTo(new[] { -2.0, 1.0 }));
         Assert.That(start[0], Is.EqualTo(-5));
+    }
+
+    // set.seed(5); rnorm(3)
+    [Test]
+    public void RDefaultRandom_NextNormal_DrawsAsR()
+    {
+        var random = new RDefaultRandom(5);
+
+        double[] drawn = [random.NextNormal(), random.NextNormal(), random.NextNormal()];
+
+        Assert.That(drawn, Is.EqualTo(new[] { -0.84085548078629846, 1.3843593434785844, -1.2554918626276665 }).Within(1e-14));
     }
 }

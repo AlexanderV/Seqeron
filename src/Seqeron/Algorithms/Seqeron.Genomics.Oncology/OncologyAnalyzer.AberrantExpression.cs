@@ -1,5 +1,3 @@
-using Seqeron.Genomics.Annotation;
-
 namespace Seqeron.Genomics.Oncology;
 
 // OUTRIDER (Brechtmann et al. 2018, Am J Hum Genet 103:907): expression outliers of single samples from RNA-seq read counts.
@@ -98,8 +96,7 @@ public static partial class OncologyAnalyzer
         bool[] fitted = SamplesToFit(samples, options);
         ValidateFittedCounts(genes, k, fitted);
 
-        double[] sizeFactors = [.. TranscriptomeAnalyzer.CalculateSizeFactors(
-            [.. Enumerable.Range(0, samples).Select(i => Array.ConvertAll(k, row => row[i]))])];
+        double[] sizeFactors = MedianOfRatiosSizeFactors(k);
         double[] unadjusted = [.. k.Select(static _ => 1.0)];
         double[] adjustments, thetas;
         if (options.Control == ConfounderControl.None)
