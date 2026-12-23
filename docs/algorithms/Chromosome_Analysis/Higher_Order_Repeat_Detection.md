@@ -41,9 +41,9 @@ the **suprachromosomal family (SF)** of an array.[1][3]
 
 `MonomerDecomposer` solves the string decomposition problem[4] exactly for all reference monomers on both strands (match
 +1, mismatch, insertion and deletion −1; N never matches). Each block is then aligned to its monomer
-(`SequenceAligner.GlobalAlign`); a block at least **65 %** identical is an alpha-satellite monomer. Calibration: 7611
+(`SequenceAligner.GlobalAlign`); a block at least **65 %** identical is an alpha-satellite monomer. Calibration: 7580
 blocks of HSat1-3, beta and gamma satellite, centromeric transition regions of CHM13v2.0 and random DNA reach at most
-62.3 %.
+62.8 %.
 
 ### 3.2 Detection
 

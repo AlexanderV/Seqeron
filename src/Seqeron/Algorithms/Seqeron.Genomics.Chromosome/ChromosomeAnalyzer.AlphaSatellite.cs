@@ -243,6 +243,9 @@ public static partial class ChromosomeAnalyzer
             throw new ArgumentException("Reference monomer set must not be empty.", nameof(reference));
         if (references.Any(r => string.IsNullOrEmpty(r.Sequence)))
             throw new ArgumentException("A reference monomer must have a sequence.", nameof(reference));
+        if (references.Any(r => r.Sequence.Length > MonomerDecomposer.MaxMonomerLength))
+            throw new ArgumentException(
+                $"A reference monomer must not be longer than {MonomerDecomposer.MaxMonomerLength} bases.", nameof(reference));
         return references;
     }
 

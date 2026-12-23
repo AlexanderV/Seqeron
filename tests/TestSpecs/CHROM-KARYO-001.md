@@ -91,7 +91,7 @@ MCP `analyze_karyotype`, `detect_ploidy`, `estimate_ploidy_from_segmented_depth`
 | Category | Input | Expected | Covered |
 |----------|-------|----------|---------|
 | Empty | No chromosomes | Empty karyotype | ✓ |
-| Empty | No depth values | (2, 0) | ✓ |
+| Empty | No depth values | (2, NaN) | ✓ |
 | Boundary | Single chromosome | Monosomy detected | ✓ |
 | Boundary | Ploidy ratio at 0.5 | Haploid (1) | ✓ |
 | Boundary | Ploidy ratio at 1.0 | Diploid (2) | ✓ |

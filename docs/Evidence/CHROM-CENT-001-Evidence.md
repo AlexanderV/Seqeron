@@ -332,7 +332,7 @@ Supersedes the detection rule, the HOR period search and the SF rules above.
 | Check | Result |
 |-------|--------|
 | Decomposition vs StringDecomposer on its test read (DXZ1, 12 monomers) | 557 of 557 blocks with the same monomer and strand; same total score 83967; 514 with the same coordinates, others shifted by at most 3 bp between equal-scoring alignments |
-| Identity of non-alpha DNA (7611 blocks) to the closest monomer | maximum 62.3 %, 99.9th percentile 61.0 % |
+| Identity of non-alpha DNA (7580 blocks) to the closest monomer | maximum 62.8 % |
 | 211 CHM13 slices (12-20 kb): other satellites and transition regions called alpha satellite | none |
 | HOR arrays S1-S6 with one annotated family | all assigned to it |
 | HOR periods | D7Z1 6, D11Z1 5, D17Z1 16, D22Z1 8, DXZ1 12, DYZ3 34 |

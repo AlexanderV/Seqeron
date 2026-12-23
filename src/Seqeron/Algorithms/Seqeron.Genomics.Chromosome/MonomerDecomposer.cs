@@ -18,6 +18,9 @@ internal static class MonomerDecomposer
     /// <summary>One block: monomer index, strand and 0-based half-open coordinates.</summary>
     internal readonly record struct Block(int Monomer, bool IsReverseStrand, int Start, int End);
 
+    /// <summary>Longest monomer whose column scores fit the 16-bit lanes (see <c>MonomerRows.MaxOffset</c>).</summary>
+    internal const int MaxMonomerLength = 16_000;
+
     /// <summary>Decomposes an upper-case sequence into copies of upper-case, non-empty monomers.</summary>
     internal static List<Block> Decompose(string sequence, IReadOnlyList<string> monomers)
     {

@@ -57,7 +57,7 @@ Aneuploidy refers to gain or loss of individual chromosomes rather than whole ch
 | `[AnalyzeKaryotype] expectedPloidyLevel` | `int` | `2` | Expected autosome copy count used to decide whether a group is abnormal. | ≥ 1. Copied into the returned `Karyotype.PloidyLevel` for non-empty input. |
 | `[AnalyzeKaryotype] expectedSexChromosomeCount` | `int?` | `null` | Expected total number of sex chromosomes. | ≥ 0. `null` = `expectedPloidyLevel`, assessed only when sex chromosomes are present. |
 | `[AnalyzeKaryotype] expectedAutosomes` | `IEnumerable<string>?` | `null` | Autosomes that must be present; a missing one is a `Nullisomy`. | `null` = not checked. |
-| `[DetectPloidy] normalizedDepths` | `IEnumerable<double>` | required | Depth values used to estimate ploidy. | Finite, ≥ 0. Empty input returns `(2, 0)`. |
+| `[DetectPloidy] normalizedDepths` | `IEnumerable<double>` | required | Depth values used to estimate ploidy. | Finite, ≥ 0. Empty input returns `(2, NaN)`. |
 | `[DetectPloidy] expectedDiploidDepth` | `double` | `1.0` | Baseline depth corresponding to diploid material. | Finite, > 0. Used as the denominator for the median-depth ratio. |
 | `[DetectPloidy] maxPloidy` | `int` | `8` | Upper clamp. | ≥ 1. |
 | `[EstimatePloidyFromSegmentedDepth] segmentedDepths` | `IEnumerable<double>` | required | Depth per equal-sized bin, each set to its segment median. | Finite, ≥ 0, not all 0. |
@@ -82,7 +82,7 @@ Aneuploidy refers to gain or loss of individual chromosomes rather than whole ch
 
 ### 3.3 Preconditions and Validation
 
-`AnalyzeKaryotype` materializes its input and returns an empty `Karyotype` when no chromosomes are provided. Null input, a ploidy below 1 or a negative sex-chromosome count throws. The helper that derives a chromosome base name strips only an underscore followed by decimal digits, so names outside that convention are treated literally. `DetectPloidy` materializes and sorts the input values, computes the median of the list, rounds `ratio * 2` to the nearest ploidy (half-to-even), clamps the result to `[1, maxPloidy]`, and returns `(2, 0)` when no depths are supplied. A NaN, infinite or negative depth throws.
+`AnalyzeKaryotype` materializes its input and returns an empty `Karyotype` when no chromosomes are provided. Null input, a ploidy below 1 or a negative sex-chromosome count throws. The helper that derives a chromosome base name strips only an underscore followed by decimal digits, so names outside that convention are treated literally. `DetectPloidy` materializes and sorts the input values, computes the median of the list, rounds `ratio * 2` to the nearest ploidy (half-to-even), clamps the result to `[1, maxPloidy]`, and returns `(2, NaN)` when no depths are supplied. A NaN, infinite or negative depth throws.
 
 ## 4. Algorithm
 
@@ -139,7 +139,7 @@ Autosome group counts are labeled with the following absolute terms: `0 -> Nulli
 
 ### 5.2 Current Behavior
 
-`AnalyzeKaryotype` evaluates autosome groups, optionally the presence of `expectedAutosomes`, and the total number of sex chromosomes. The method strips only underscore-plus-digits suffixes when collapsing names to a base chromosome identifier. `DetectPloidy` returns `(2, 0)` for empty input, uses the exact median of the sorted depth list, and clamps extreme estimates into the range `[1, maxPloidy]`.
+`AnalyzeKaryotype` evaluates autosome groups, optionally the presence of `expectedAutosomes`, and the total number of sex chromosomes. The method strips only underscore-plus-digits suffixes when collapsing names to a base chromosome identifier. `DetectPloidy` returns `(2, NaN)` for empty input, uses the exact median of the sorted depth list, and clamps extreme estimates into the range `[1, maxPloidy]`.
 
 ### 5.3 Conformance to Theory / Spec
 
