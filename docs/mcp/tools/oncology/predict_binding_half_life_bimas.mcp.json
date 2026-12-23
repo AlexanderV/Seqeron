@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_binding_half_life_bimas",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Predict Binding Half-Life (BIMAS)",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.PredictBindingHalfLifeBimas",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Neoantigen.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.NeoantigenMhc.cs#OncologyTools.PredictBindingHalfLifeBimas",
+  "backingUnit": "ONCO-MHC-001",
+  "description": "BIMAS estimate of the HLA dissociation half-time of a peptide: T-half is the final constant times the product of one coefficient per position, with a residue the matrix does not list contributing the neutral 1.00. The matrix is caller-supplied, one line per position, as RESIDUE=VALUE tokens plus an optional CONST=VALUE (BIMAS HLA peptide motif search documentation, NIH/CIT/CBEL; Parker et al. 1994, Journal of Immunology 152(1):163-175). This matrix branch is a guarded unit: under the server's Strict policy the call returns a limitation error rather than a number. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "peptide": {
+        "type": "string",
+        "description": "The peptide to score; one residue per matrix position."
+      },
+      "matrixLines": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The BIMAS matrix: one line per peptide position with RESIDUE=VALUE tokens, plus an optional CONST=VALUE line; '#' comments and blank lines are skipped."
+      }
+    },
+    "required": [
+      "peptide",
+      "matrixLines"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "halfLife": {
+        "type": "number",
+        "description": "Estimated dissociation half-time T-half in hours."
+      }
+    },
+    "required": [
+      "halfLife"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`peptide` or `matrixLines` is null."
+    },
+    {
+      "code": 1001,
+      "message": "`Malformed matrix token '<token>': expected RESIDUE=VALUE or CONST=VALUE.` (FormatException)"
+    },
+    {
+      "code": 1001,
+      "message": "`Non-numeric value in token '<token>'.` / `Residue key '<key>' must be a single amino-acid letter.`"
+    },
+    {
+      "code": 1001,
+      "message": "The peptide length does not match the number of matrix positions."
+    },
+    {
+      "code": "limitation",
+      "message": "Structured limitation error ONCO-MHC-001 under the server's default Strict mode - see below."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three-position matrix, peptide LMV",
+      "input": {
+        "peptide": "LMV",
+        "matrixLines": [
+          "L=2.0",
+          "M=3.0",
+          "V=1.5",
+          "CONST=10.0"
+        ]
+      },
+      "output": {
+        "halfLife": 90.0
+      }
+    },
+    {
+      "name": "Unlisted residues contribute 1.00",
+      "input": {
+        "peptide": "AAA",
+        "matrixLines": [
+          "L=2.0",
+          "M=3.0",
+          "V=1.5",
+          "CONST=10.0"
+        ]
+      },
+      "output": {
+        "halfLife": 10.0
+      }
+    }
+  ],
+  "limitation": {
+    "limitationId": "ONCO-MHC-001",
+    "branch": "matrix (SMM / BIMAS) pMHC binding prediction",
+    "category": "DataBlocked",
+    "minimumMode": "Moderate",
+    "serverDefaultMode": "Strict",
+    "errorCode": "limitation",
+    "reportPath": "docs/Validation/reports/ONCO-MHC-001.md",
+    "note": "Under the server's default Strict mode this tool returns the structured limitation error of Seqeron.Mcp.Oncology/ToolErrorMessages.cs (isError: true, structuredContent.error with stop: true) instead of a value; a human operator relaxes the policy with SEQERON_LIMITATION_MODE=moderate|permissive at launch."
+  }
+}

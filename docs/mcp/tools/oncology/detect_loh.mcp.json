@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "detect_loh",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Detect LOH Regions",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.DetectLOH",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.HrdLoh.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.HrdLoh.cs#OncologyTools.DetectLoh",
+  "backingUnit": "ONCO-LOH-001",
+  "description": "Loss-of-heterozygosity regions that the HRD-LOH rule counts: minor copy number 0, major copy number not 0, length strictly over 15 Mb and not spanning the whole chromosome (Abkevich et al. 2012, British Journal of Cancer 107(10):1776-1782; scarHRD calc.hrd). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome identifier of the segment."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Segment start in base pairs."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Segment end in base pairs (length = end - start)."
+            },
+            "majorCopyNumber": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Copy number of the major allele."
+            },
+            "minorCopyNumber": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Copy number of the minor allele."
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end",
+            "majorCopyNumber",
+            "minorCopyNumber"
+          ]
+        },
+        "description": "Allele-specific copy-number segments; segments of a chromosome must not overlap, start < end and copy numbers >= 0."
+      }
+    },
+    "required": [
+      "segments"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "regions": {
+        "type": "array",
+        "description": "The qualifying LOH regions that were counted, in segment order.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome of the region"
+            },
+            "start": {
+              "type": "integer",
+              "description": "Region start in base pairs"
+            },
+            "end": {
+              "type": "integer",
+              "description": "Region end in base pairs"
+            },
+            "length": {
+              "type": "integer",
+              "description": "Region length in base pairs (end - start)"
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end",
+            "length"
+          ]
+        }
+      },
+      "score": {
+        "type": "integer",
+        "description": "HRD-LOH score: the number of qualifying regions"
+      }
+    },
+    "required": [
+      "regions",
+      "score"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`segments` is null, a segment is null, a copy number is negative, `start >= end`, or two segments of one chromosome overlap."
+    }
+  ],
+  "examples": [
+    {
+      "name": "scarHRD calc.hrd dataset of ONCO-LOH-001",
+      "input": {
+        "segments": [
+          {
+            "chromosome": "1",
+            "start": 0,
+            "end": 20000000,
+            "majorCopyNumber": 1,
+            "minorCopyNumber": 0
+          },
+          {
+            "chromosome": "1",
+            "start": 20000000,
+            "end": 60000000,
+            "majorCopyNumber": 1,
+            "minorCopyNumber": 1
+          },
+          {
+            "chromosome": "2",
+            "start": 0,
+            "end": 10000000,
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 0
+          },
+          {
+            "chromosome": "3",
+            "start": 0,
+            "end": 16000000,
+            "majorCopyNumber": 1,
+            "minorCopyNumber": 0
+          },
+          {
+            "chromosome": "4",
+            "start": 0,
+            "end": 30000000,
+            "majorCopyNumber": 0,
+            "minorCopyNumber": 0
+          },
+          {
+            "chromosome": "5",
+            "start": 0,
+            "end": 15000000,
+            "majorCopyNumber": 1,
+            "minorCopyNumber": 0
+          },
+          {
+            "chromosome": "5",
+            "start": 15000000,
+            "end": 50000000,
+            "majorCopyNumber": 1,
+            "minorCopyNumber": 1
+          }
+        ]
+      },
+      "output": {
+        "regions": [
+          {
+            "chromosome": "1",
+            "start": 0,
+            "end": 20000000,
+            "length": 20000000
+          }
+        ],
+        "score": 1
+      }
+    }
+  ]
+}

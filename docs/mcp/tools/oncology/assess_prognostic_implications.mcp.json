@@ -1,0 +1,448 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "assess_prognostic_implications",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Assess Prognostic Implications",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.AssessPrognosticImplications",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Actionability.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ActionabilityHlaSv.cs#OncologyTools.AssessPrognosticImplications",
+  "backingUnit": "ONCO-ACTION-001",
+  "description": "The highest OncoKB PROGNOSTIC level of a variant's curated implications, over the increasing order Px3 < Px2 < Px1, with the implications that apply to the queried tumour type; no curated implication means level None (OncoKB LevelUtils.getHighestPrognosticImplicationLevel). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "implications": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string",
+              "description": "Px level name: Px1, Px2, Px3 or None"
+            },
+            "tumorTypes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "OncoTree code, e.g. MEL; null when not coded"
+                  },
+                  "subtype": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "OncoTree subtype name; null when not given"
+                  },
+                  "mainType": {
+                    "type": "string",
+                    "description": "OncoTree main type name"
+                  },
+                  "tissue": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "OncoTree tissue name; null when not given"
+                  },
+                  "form": {
+                    "type": "string",
+                    "enum": [
+                      "Solid",
+                      "Liquid",
+                      "Mixed",
+                      "Unknown"
+                    ],
+                    "description": "Tumour form name: Solid, Liquid, Mixed or Unknown"
+                  }
+                },
+                "required": [
+                  "code",
+                  "subtype",
+                  "mainType",
+                  "tissue",
+                  "form"
+                ]
+              },
+              "description": "The tumour types the implication was curated for"
+            },
+            "excludedTumorTypes": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "OncoTree code, e.g. MEL; null when not coded"
+                  },
+                  "subtype": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "OncoTree subtype name; null when not given"
+                  },
+                  "mainType": {
+                    "type": "string",
+                    "description": "OncoTree main type name"
+                  },
+                  "tissue": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "OncoTree tissue name; null when not given"
+                  },
+                  "form": {
+                    "type": "string",
+                    "enum": [
+                      "Solid",
+                      "Liquid",
+                      "Mixed",
+                      "Unknown"
+                    ],
+                    "description": "Tumour form name: Solid, Liquid, Mixed or Unknown"
+                  }
+                },
+                "required": [
+                  "code",
+                  "subtype",
+                  "mainType",
+                  "tissue",
+                  "form"
+                ]
+              },
+              "description": "Tumour types the implication does not apply to; null when none"
+            }
+          },
+          "required": [
+            "level",
+            "tumorTypes"
+          ]
+        },
+        "description": "Curated prognostic implications, each with a Px level and the tumour types it was curated for."
+      },
+      "tumorType": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "OncoTree code, e.g. MEL; null when not coded"
+          },
+          "subtype": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "OncoTree subtype name; null when not given"
+          },
+          "mainType": {
+            "type": "string",
+            "description": "OncoTree main type name"
+          },
+          "tissue": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "OncoTree tissue name; null when not given"
+          },
+          "form": {
+            "type": "string",
+            "enum": [
+              "Solid",
+              "Liquid",
+              "Mixed",
+              "Unknown"
+            ],
+            "description": "Tumour form name: Solid, Liquid, Mixed or Unknown"
+          }
+        },
+        "required": [
+          "code",
+          "subtype",
+          "mainType",
+          "tissue",
+          "form"
+        ],
+        "description": "The queried OncoTree tumour type; omit to keep every implication."
+      },
+      "oncoTreeJson": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "An OncoTree document the tumour types are resolved in by code or name; omit to treat each distinct tumour-type record as its own type."
+      }
+    },
+    "required": [
+      "implications"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "highestLevel": {
+        "type": "string",
+        "enum": [
+          "Px1",
+          "Px2",
+          "Px3",
+          "None"
+        ],
+        "description": "Highest prognostic level over Px3 < Px2 < Px1, else None"
+      },
+      "implications": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string",
+              "description": "Px level name: Px1, Px2, Px3 or None"
+            },
+            "tumorTypes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "OncoTree code, e.g. MEL; null when not coded"
+                  },
+                  "subtype": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "OncoTree subtype name; null when not given"
+                  },
+                  "mainType": {
+                    "type": "string",
+                    "description": "OncoTree main type name"
+                  },
+                  "tissue": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "OncoTree tissue name; null when not given"
+                  },
+                  "form": {
+                    "type": "string",
+                    "enum": [
+                      "Solid",
+                      "Liquid",
+                      "Mixed",
+                      "Unknown"
+                    ],
+                    "description": "Tumour form name: Solid, Liquid, Mixed or Unknown"
+                  }
+                },
+                "required": [
+                  "code",
+                  "subtype",
+                  "mainType",
+                  "tissue",
+                  "form"
+                ]
+              },
+              "description": "The tumour types the implication was curated for"
+            },
+            "excludedTumorTypes": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "OncoTree code, e.g. MEL; null when not coded"
+                  },
+                  "subtype": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "OncoTree subtype name; null when not given"
+                  },
+                  "mainType": {
+                    "type": "string",
+                    "description": "OncoTree main type name"
+                  },
+                  "tissue": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "OncoTree tissue name; null when not given"
+                  },
+                  "form": {
+                    "type": "string",
+                    "enum": [
+                      "Solid",
+                      "Liquid",
+                      "Mixed",
+                      "Unknown"
+                    ],
+                    "description": "Tumour form name: Solid, Liquid, Mixed or Unknown"
+                  }
+                },
+                "required": [
+                  "code",
+                  "subtype",
+                  "mainType",
+                  "tissue",
+                  "form"
+                ]
+              },
+              "description": "Tumour types the implication does not apply to; null when none"
+            }
+          },
+          "required": [
+            "level",
+            "tumorTypes",
+            "excludedTumorTypes"
+          ]
+        },
+        "description": "The implications that apply to the queried tumour type"
+      }
+    },
+    "required": [
+      "highestLevel",
+      "implications"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`implications`, an implication, or its `tumorTypes` list is null."
+    },
+    {
+      "code": 1001,
+      "message": "A level is not a Px level name, or a tumour form is not a defined name."
+    },
+    {
+      "code": 1001,
+      "message": "`oncoTreeJson` is not a valid OncoTree document (FormatException)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Px3, Px2 and Px1 without a tumour type",
+      "input": {
+        "implications": [
+          {
+            "level": "Px3",
+            "tumorTypes": [
+              {
+                "code": "MEL",
+                "subtype": "Melanoma",
+                "mainType": "Melanoma",
+                "tissue": "Skin",
+                "form": "Solid"
+              }
+            ]
+          },
+          {
+            "level": "Px2",
+            "tumorTypes": [
+              {
+                "code": "MEL",
+                "subtype": "Melanoma",
+                "mainType": "Melanoma",
+                "tissue": "Skin",
+                "form": "Solid"
+              }
+            ]
+          },
+          {
+            "level": "Px1",
+            "tumorTypes": [
+              {
+                "code": "MEL",
+                "subtype": "Melanoma",
+                "mainType": "Melanoma",
+                "tissue": "Skin",
+                "form": "Solid"
+              }
+            ]
+          }
+        ]
+      },
+      "output": {
+        "highestLevel": "Px1",
+        "implications": [
+          {
+            "level": "Px3",
+            "tumorTypes": [
+              {
+                "code": "MEL",
+                "subtype": "Melanoma",
+                "mainType": "Melanoma",
+                "tissue": "Skin",
+                "form": "Solid"
+              }
+            ],
+            "excludedTumorTypes": null
+          },
+          {
+            "level": "Px2",
+            "tumorTypes": [
+              {
+                "code": "MEL",
+                "subtype": "Melanoma",
+                "mainType": "Melanoma",
+                "tissue": "Skin",
+                "form": "Solid"
+              }
+            ],
+            "excludedTumorTypes": null
+          },
+          {
+            "level": "Px1",
+            "tumorTypes": [
+              {
+                "code": "MEL",
+                "subtype": "Melanoma",
+                "mainType": "Melanoma",
+                "tissue": "Skin",
+                "form": "Solid"
+              }
+            ],
+            "excludedTumorTypes": null
+          }
+        ]
+      }
+    }
+  ]
+}

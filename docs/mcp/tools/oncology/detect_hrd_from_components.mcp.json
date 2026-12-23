@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "detect_hrd_from_components",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Detect HRD from Components",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.DetectHRD",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.HrdLoh.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.HrdLoh.cs#OncologyTools.DetectHrdFromComponents",
+  "backingUnit": "ONCO-HRD-001",
+  "description": "HRD determination from three already-computed scar counts: sums LOH, TAI and LST and classifies the sum against the Telli 2016 cut-off of 42 (Telli et al. 2016, Clinical Cancer Research 22(15):3764-3773). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "components": {
+        "type": "object",
+        "properties": {
+          "loh": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "HRD-LOH count (Abkevich et al. 2012)."
+          },
+          "tai": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Telomeric allelic-imbalance count (Birkbak et al. 2012)."
+          },
+          "lst": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Large-scale state-transition count (Popova et al. 2012)."
+          }
+        },
+        "required": [
+          "loh",
+          "tai",
+          "lst"
+        ],
+        "description": "The HRD-LOH, telomeric-allelic-imbalance and large-scale-state-transition counts, each >= 0."
+      }
+    },
+    "required": [
+      "components"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "components": {
+        "type": "object",
+        "properties": {
+          "loh": {
+            "type": "integer",
+            "description": "HRD-LOH count, as supplied."
+          },
+          "tai": {
+            "type": "integer",
+            "description": "Telomeric allelic-imbalance count, as supplied."
+          },
+          "lst": {
+            "type": "integer",
+            "description": "Large-scale state-transition count, as supplied."
+          }
+        },
+        "required": [
+          "loh",
+          "tai",
+          "lst"
+        ]
+      },
+      "score": {
+        "type": "integer",
+        "description": "Unweighted sum loh + tai + lst"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "HrdNegative",
+          "HrdHigh"
+        ],
+        "description": "HRD status name"
+      }
+    },
+    "required": [
+      "components",
+      "score",
+      "status"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`components` is null (`ArgumentNullException`)."
+    },
+    {
+      "code": 1001,
+      "message": "A component count is negative (`ArgumentOutOfRangeException`)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Components (5, 4, 3) -> 12, HRD-negative",
+      "input": {
+        "components": {
+          "loh": 5,
+          "tai": 4,
+          "lst": 3
+        }
+      },
+      "output": {
+        "components": {
+          "loh": 5,
+          "tai": 4,
+          "lst": 3
+        },
+        "score": 12,
+        "status": "HrdNegative"
+      }
+    },
+    {
+      "name": "Components (20, 15, 12) -> 47, HRD-high",
+      "input": {
+        "components": {
+          "loh": 20,
+          "tai": 15,
+          "lst": 12
+        }
+      },
+      "output": {
+        "components": {
+          "loh": 20,
+          "tai": 15,
+          "lst": 12
+        },
+        "score": 47,
+        "status": "HrdHigh"
+      }
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_binding_rank",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Classify Binding Rank",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.ClassifyBindingRank",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Neoantigen.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.NeoantigenMhc.cs#OncologyTools.ClassifyBindingRank",
+  "backingUnit": "ONCO-MHC-001",
+  "description": "Classify a NetMHCpan %Rank - the peptide's percentile against random peptides for the same allele, which NetMHCpan recommends over the raw affinity: for class I a rank below 0.5 is a strong and below 2 a weak binder, for class II below 2 and below 10; all cut-offs are strict (Reynisson et al. 2020, Nucleic Acids Research 48(W1):W449-W454). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "percentRank": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 100,
+        "description": "Percentile rank in [0, 100], finite."
+      },
+      "mhcClass": {
+        "type": "string",
+        "enum": [
+          "ClassI",
+          "ClassII"
+        ],
+        "description": "MHC class name, case-insensitive: ClassI or ClassII."
+      }
+    },
+    "required": [
+      "percentRank",
+      "mhcClass"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "strength": {
+        "type": "string",
+        "enum": [
+          "Strong",
+          "Weak",
+          "NonBinder"
+        ],
+        "description": "Binding-strength name: `Strong`, `Weak` or `NonBinder`."
+      }
+    },
+    "required": [
+      "strength"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`mhcClass` is not one of `ClassI`, `ClassII` (the message lists the allowed names)."
+    },
+    {
+      "code": 1001,
+      "message": "`percentRank` is not finite or outside [0, 100]."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Class I rank 0.1 -> strong binder",
+      "input": {
+        "percentRank": 0.1,
+        "mhcClass": "ClassI"
+      },
+      "output": {
+        "strength": "Strong"
+      }
+    },
+    {
+      "name": "Class I rank 2.0 is already a non-binder",
+      "input": {
+        "percentRank": 2.0,
+        "mhcClass": "ClassI"
+      },
+      "output": {
+        "strength": "NonBinder"
+      }
+    }
+  ]
+}

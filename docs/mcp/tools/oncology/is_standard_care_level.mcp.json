@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "is_standard_care_level",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Is Standard-Care Level",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.IsStandardCareLevel",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Actionability.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ActionabilityHlaSv.cs#OncologyTools.IsStandardCareLevel",
+  "backingUnit": "ONCO-ACTION-001",
+  "description": "Whether an OncoKB level is standard care: levels 1 and 2 (FDA-recognised and standard-care biomarkers) and R1 (standard-care resistance) are, while 3A, 3B, 4 and R2 are investigational or hypothetical and None is not a level at all (OncoKB SOP v3; Chakravarty et al. 2017, JCO Precision Oncology 1:1-16). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "level": {
+        "type": "string",
+        "enum": [
+          "Level1",
+          "Level2",
+          "Level3A",
+          "Level3B",
+          "Level4",
+          "R1",
+          "R2",
+          "None"
+        ],
+        "description": "OncoKB level name, case-insensitive: Level1, Level2, Level3A, Level3B, Level4, R1, R2 or None."
+      }
+    },
+    "required": [
+      "level"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "isStandardCare": {
+        "type": "boolean",
+        "description": "Whether the level is standard care."
+      }
+    },
+    "required": [
+      "isStandardCare"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`level` is null, empty, or not an OncoKB level name (the message lists the allowed names)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Level 1 is standard care",
+      "input": {
+        "level": "Level1"
+      },
+      "output": {
+        "isStandardCare": true
+      }
+    },
+    {
+      "name": "Level 3A is investigational",
+      "input": {
+        "level": "Level3A"
+      },
+      "output": {
+        "isStandardCare": false
+      }
+    }
+  ]
+}

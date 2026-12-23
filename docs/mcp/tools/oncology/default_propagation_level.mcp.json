@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "default_propagation_level",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Default Propagation Level",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.DefaultPropagationLevel",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Actionability.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ActionabilityHlaSv.cs#OncologyTools.DefaultPropagationLevel",
+  "backingUnit": "ONCO-ACTION-001",
+  "description": "The level a curated therapeutic evidence row takes in ANOTHER indication of the same tumour form: a solid-tumour row at level 1, 2 or 3A propagates to Level 3B in another solid tumour, level 4 does not propagate, and nothing propagates between forms or from an unknown form (OncoKB LevelUtils.getDefaultPropagationLevelByTumorForm). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "level": {
+        "type": "string",
+        "enum": [
+          "Level1",
+          "Level2",
+          "Level3A",
+          "Level3B",
+          "Level4",
+          "R1",
+          "R2",
+          "None"
+        ],
+        "description": "OncoKB level name of the curated row, case-insensitive."
+      },
+      "evidenceForm": {
+        "type": "string",
+        "enum": [
+          "Solid",
+          "Liquid",
+          "Mixed",
+          "Unknown"
+        ],
+        "description": "Tumour form the evidence was curated in, case-insensitive: Solid, Liquid, Mixed or Unknown."
+      },
+      "tumorForm": {
+        "type": "string",
+        "enum": [
+          "Solid",
+          "Liquid",
+          "Mixed",
+          "Unknown"
+        ],
+        "description": "Tumour form of the queried indication, case-insensitive: Solid, Liquid, Mixed or Unknown."
+      }
+    },
+    "required": [
+      "level",
+      "evidenceForm",
+      "tumorForm"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "level": {
+        "type": "string",
+        "enum": [
+          "Level1",
+          "Level2",
+          "Level3A",
+          "Level3B",
+          "Level4",
+          "R1",
+          "R2",
+          "None"
+        ],
+        "description": "The propagated OncoKB level name: `Level3B` or `None`."
+      }
+    },
+    "required": [
+      "level"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`level` is not an OncoKB level name, or a form is not one of `Solid`, `Liquid`, `Mixed`, `Unknown` (the message lists the allowed names)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Solid-tumour Level 1 propagates to 3B",
+      "input": {
+        "level": "Level1",
+        "evidenceForm": "Solid",
+        "tumorForm": "Solid"
+      },
+      "output": {
+        "level": "Level3B"
+      }
+    },
+    {
+      "name": "Nothing propagates across forms",
+      "input": {
+        "level": "Level1",
+        "evidenceForm": "Solid",
+        "tumorForm": "Liquid"
+      },
+      "output": {
+        "level": "None"
+      }
+    }
+  ]
+}

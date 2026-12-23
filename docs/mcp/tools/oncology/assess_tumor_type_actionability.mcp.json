@@ -1,0 +1,526 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "assess_tumor_type_actionability",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Assess Tumor-Type Actionability",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.AssessTumorTypeActionability",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Actionability.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ActionabilityHlaSv.cs#OncologyTools.AssessTumorTypeActionability",
+  "backingUnit": "ONCO-ACTION-001",
+  "description": "OncoKB therapy reporting for one alteration in one tumour type: a row curated for the queried type (or for any type) keeps its level, a sensitivity row curated elsewhere in the same tumour form propagates to Level 3B, one therapy is reported once at its highest level whatever order its drugs are written in, and every reported therapy carries its FDA evidence level. Without a tumour type nothing is propagated (Chakravarty et al. 2017, JCO Precision Oncology 1:1-16; OncoTree, Kundra et al. 2021). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "gene": {
+        "type": "string",
+        "description": "Hugo gene symbol of the alteration."
+      },
+      "alteration": {
+        "type": "string",
+        "description": "Alteration name, e.g. V600E."
+      },
+      "evidence": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string",
+              "enum": [
+                "Level1",
+                "Level2",
+                "Level3A",
+                "Level3B",
+                "Level4",
+                "R1",
+                "R2",
+                "None"
+              ],
+              "description": "Curated OncoKB level; Level3B is rejected"
+            },
+            "tumorTypes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "OncoTree code, e.g. MEL; null when not coded"
+                  },
+                  "subtype": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "OncoTree subtype name; null when not given"
+                  },
+                  "mainType": {
+                    "type": "string",
+                    "description": "OncoTree main type name"
+                  },
+                  "tissue": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "OncoTree tissue name; null when not given"
+                  },
+                  "form": {
+                    "type": "string",
+                    "enum": [
+                      "Solid",
+                      "Liquid",
+                      "Mixed",
+                      "Unknown"
+                    ],
+                    "description": "Tumour form name: Solid, Liquid, Mixed or Unknown"
+                  }
+                },
+                "required": [
+                  "code",
+                  "subtype",
+                  "mainType",
+                  "tissue",
+                  "form"
+                ]
+              },
+              "description": "The tumour types the row was curated for"
+            },
+            "therapies": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "drugs": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The drugs of the therapy"
+                  }
+                },
+                "required": [
+                  "drugs"
+                ]
+              },
+              "description": "The therapies the row associates"
+            },
+            "alterations": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "Alterations the row applies to; null for any"
+            },
+            "excludedTumorTypes": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "OncoTree code, e.g. MEL; null when not coded"
+                  },
+                  "subtype": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "OncoTree subtype name; null when not given"
+                  },
+                  "mainType": {
+                    "type": "string",
+                    "description": "OncoTree main type name"
+                  },
+                  "tissue": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "OncoTree tissue name; null when not given"
+                  },
+                  "form": {
+                    "type": "string",
+                    "enum": [
+                      "Solid",
+                      "Liquid",
+                      "Mixed",
+                      "Unknown"
+                    ],
+                    "description": "Tumour form name: Solid, Liquid, Mixed or Unknown"
+                  }
+                },
+                "required": [
+                  "code",
+                  "subtype",
+                  "mainType",
+                  "tissue",
+                  "form"
+                ]
+              },
+              "description": "Tumour types the row does not apply to"
+            },
+            "solidPropagationLevel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Curated solid-tumour propagation level overriding the default"
+            },
+            "liquidPropagationLevel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Curated liquid-tumour propagation level overriding the default"
+            },
+            "broaderAlterations": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "Broader alterations the row also covers"
+            }
+          },
+          "required": [
+            "level",
+            "tumorTypes",
+            "therapies"
+          ]
+        },
+        "description": "Curated therapeutic evidence rows; Level3B is not a curated level and is rejected."
+      },
+      "tumorType": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "OncoTree code, e.g. MEL; null when not coded"
+          },
+          "subtype": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "OncoTree subtype name; null when not given"
+          },
+          "mainType": {
+            "type": "string",
+            "description": "OncoTree main type name"
+          },
+          "tissue": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "OncoTree tissue name; null when not given"
+          },
+          "form": {
+            "type": "string",
+            "enum": [
+              "Solid",
+              "Liquid",
+              "Mixed",
+              "Unknown"
+            ],
+            "description": "Tumour form name: Solid, Liquid, Mixed or Unknown"
+          }
+        },
+        "required": [
+          "code",
+          "subtype",
+          "mainType",
+          "tissue",
+          "form"
+        ],
+        "description": "The queried OncoTree tumour type; omit for no tumour-type propagation."
+      },
+      "oncoTreeJson": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "An OncoTree document (the JSON of oncotree.mskcc.org/api/tumorTypes/tree) the tumour types are resolved in by code or name; omit to treat each distinct tumour-type record as its own type."
+      }
+    },
+    "required": [
+      "gene",
+      "alteration",
+      "evidence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "assessment": {
+        "type": "object",
+        "properties": {
+          "gene": {
+            "type": "string",
+            "description": "Hugo gene symbol, echoed"
+          },
+          "proteinChange": {
+            "type": "string",
+            "description": "Alteration name, echoed"
+          },
+          "associations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "drug": {
+                  "type": "string",
+                  "description": "Drug or drug combination name"
+                },
+                "level": {
+                  "type": "string",
+                  "enum": [
+                    "Level1",
+                    "Level2",
+                    "Level3A",
+                    "Level3B",
+                    "Level4",
+                    "R1",
+                    "R2",
+                    "None"
+                  ],
+                  "description": "OncoKB level name"
+                }
+              },
+              "required": [
+                "drug",
+                "level"
+              ]
+            },
+            "description": "The therapy associations considered"
+          },
+          "highestSensitiveLevel": {
+            "type": "string",
+            "enum": [
+              "Level1",
+              "Level2",
+              "Level3A",
+              "Level3B",
+              "Level4",
+              "R1",
+              "R2",
+              "None"
+            ],
+            "description": "Highest sensitivity level (1 ... 4), else None"
+          },
+          "highestResistanceLevel": {
+            "type": "string",
+            "enum": [
+              "Level1",
+              "Level2",
+              "Level3A",
+              "Level3B",
+              "Level4",
+              "R1",
+              "R2",
+              "None"
+            ],
+            "description": "Highest resistance level (R1, R2), else None"
+          },
+          "highestCombinedLevel": {
+            "type": "string",
+            "enum": [
+              "Level1",
+              "Level2",
+              "Level3A",
+              "Level3B",
+              "Level4",
+              "R1",
+              "R2",
+              "None"
+            ],
+            "description": "Highest level in the combined order R1 > 1 > 2 > 3A > 3B > 4 > R2"
+          },
+          "isActionable": {
+            "type": "boolean",
+            "description": "Whether the variant carries any leveled association"
+          }
+        },
+        "required": [
+          "gene",
+          "proteinChange",
+          "associations",
+          "highestSensitiveLevel",
+          "highestResistanceLevel",
+          "highestCombinedLevel",
+          "isActionable"
+        ],
+        "description": "The alteration's level assessment over the reported therapies."
+      },
+      "therapies": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "therapy": {
+              "type": "object",
+              "properties": {
+                "drugs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The drugs of the therapy"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The drugs joined with '+' (computed)"
+                }
+              },
+              "required": [
+                "drugs",
+                "name"
+              ]
+            },
+            "level": {
+              "type": "string",
+              "enum": [
+                "Level1",
+                "Level2",
+                "Level3A",
+                "Level3B",
+                "Level4",
+                "R1",
+                "R2",
+                "None"
+              ],
+              "description": "The level the therapy is reported at"
+            },
+            "fdaLevel": {
+              "type": "string",
+              "enum": [
+                "Level2",
+                "Level3",
+                "None"
+              ],
+              "description": "The FDA evidence level of that level"
+            }
+          },
+          "required": [
+            "therapy",
+            "level",
+            "fdaLevel"
+          ]
+        },
+        "description": "The reported therapies, each once at its highest level."
+      }
+    },
+    "required": [
+      "assessment",
+      "therapies"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`gene`, `alteration` is empty or whitespace, or `evidence`, a row or one of its lists is null."
+    },
+    {
+      "code": 1001,
+      "message": "A row is curated at `Level3B`, or propagates to a level other than `Level3B`, `Level4` or `None`."
+    },
+    {
+      "code": 1001,
+      "message": "A level or tumour form name is not a defined name (the message lists the allowed names)."
+    },
+    {
+      "code": 1001,
+      "message": "`oncoTreeJson` is not a valid OncoTree document (FormatException)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A Level 1 row in the queried tumour type",
+      "input": {
+        "gene": "BRAF",
+        "alteration": "V600E",
+        "evidence": [
+          {
+            "level": "Level1",
+            "tumorTypes": [
+              {
+                "code": "MEL",
+                "subtype": "Melanoma",
+                "mainType": "Melanoma",
+                "tissue": "Skin",
+                "form": "Solid"
+              }
+            ],
+            "therapies": [
+              {
+                "drugs": [
+                  "Vemurafenib"
+                ]
+              }
+            ]
+          }
+        ],
+        "tumorType": {
+          "code": "MEL",
+          "subtype": "Melanoma",
+          "mainType": "Melanoma",
+          "tissue": "Skin",
+          "form": "Solid"
+        }
+      },
+      "output": {
+        "assessment": {
+          "gene": "BRAF",
+          "proteinChange": "V600E",
+          "associations": [
+            {
+              "drug": "Vemurafenib",
+              "level": "Level1"
+            }
+          ],
+          "highestSensitiveLevel": "Level1",
+          "highestResistanceLevel": "None",
+          "highestCombinedLevel": "Level1",
+          "isActionable": true
+        },
+        "therapies": [
+          {
+            "therapy": {
+              "drugs": [
+                "Vemurafenib"
+              ],
+              "name": "Vemurafenib"
+            },
+            "level": "Level1",
+            "fdaLevel": "Level2"
+          }
+        ]
+      }
+    }
+  ]
+}

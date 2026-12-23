@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "deconvolute_immune_cells",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Deconvolute Immune Cells",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "ImmuneAnalyzer.DeconvoluteImmuneCells",
+  "docRef": "Seqeron.Genomics.Oncology/ImmuneAnalyzer.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ExpressionImmune.cs#OncologyTools.DeconvoluteImmuneCells",
+  "backingUnit": "ONCO-IMMUNE-001",
+  "description": "Estimate the immune-cell composition of a bulk expression profile against the bundled ABIS-Seq signature matrix or a caller-supplied one, reporting the cell fractions and the fit diagnostics; this is not CIBERSORT's LM22 reference and the fractions are not interchangeable with it (Monaco et al. 2019, Cell Reports 26(6):1627-1640). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "expressionProfile": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        },
+        "description": "The bulk mixture's expression value per gene, keyed by gene symbol; values must be finite."
+      },
+      "signatureMatrix": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "description": "Optional replacement signature matrix: cell type to gene to expression. Omit for the bundled ABIS-Seq matrix."
+      },
+      "maxIterations": {
+        "type": "integer",
+        "default": 1000,
+        "minimum": 1,
+        "description": "Maximum solver iterations (>= 1); library default 1000."
+      }
+    },
+    "required": [
+      "expressionProfile"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "cellFractions": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        },
+        "description": "Fraction of every cell type, normalised to sum to 1"
+      },
+      "correlation": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Pearson correlation of the reconstructed mixture; null when not finite"
+      },
+      "rmse": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Root-mean-square error of the reconstruction; null when not finite"
+      },
+      "overlappingGenes": {
+        "type": "integer",
+        "description": "Signature genes present in the expression profile"
+      }
+    },
+    "required": [
+      "cellFractions",
+      "correlation",
+      "rmse",
+      "overlappingGenes"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`expressionProfile` is null, or a gene key / cell-type key is empty or whitespace."
+    },
+    {
+      "code": 1001,
+      "message": "A signature profile is null, a value is not finite, or `maxIterations < 1`."
+    },
+    {
+      "code": "limitation",
+      "message": "Structured limitation error ONCO-IMMUNE-001 under the server's default Strict mode - see below."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Pure population against a caller-supplied matrix",
+      "input": {
+        "expressionProfile": {
+          "a1": 10,
+          "a2": 8,
+          "a3": 6
+        },
+        "signatureMatrix": {
+          "TypeA": {
+            "a1": 10,
+            "a2": 8,
+            "a3": 6
+          },
+          "TypeB": {
+            "b1": 9,
+            "b2": 7,
+            "b3": 5
+          }
+        }
+      },
+      "output": {
+        "cellFractions": {
+          "TypeA": 1.0,
+          "TypeB": 0.0
+        },
+        "correlation": 1.0,
+        "rmse": 0.0,
+        "overlappingGenes": 3
+      }
+    }
+  ],
+  "limitation": {
+    "limitationId": "ONCO-IMMUNE-001",
+    "branch": "immune-cell deconvolution / ESTIMATE purity (no CIBERSORT-LM22 parity)",
+    "category": "DataBlocked",
+    "minimumMode": "Moderate",
+    "serverDefaultMode": "Strict",
+    "errorCode": "limitation",
+    "reportPath": "docs/Validation/reports/ONCO-IMMUNE-001.md",
+    "note": "Under the server's default Strict mode this tool returns the structured limitation error of Seqeron.Mcp.Oncology/ToolErrorMessages.cs (isError: true, structuredContent.error with stop: true) instead of a value; a human operator relaxes the policy with SEQERON_LIMITATION_MODE=moderate|permissive at launch."
+  }
+}

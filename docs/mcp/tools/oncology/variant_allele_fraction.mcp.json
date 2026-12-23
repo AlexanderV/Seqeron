@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "variant_allele_fraction",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Variant Allele Fraction",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.CalculateVAF",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.SomaticCalling.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.SomaticCalling.cs#OncologyTools.VariantAlleleFraction",
+  "backingUnit": "ONCO-VAF-001",
+  "description": "Variant allele fraction: alternate-supporting reads divided by the covering reads. With no covering read the fraction is reported as 0 (no coverage), not as an error (GATK VariantAnnotator AF). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "altReads": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Alternate-supporting reads (0 <= altReads <= totalReads)."
+      },
+      "totalReads": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Total covering reads at the site (>= 0)."
+      }
+    },
+    "required": [
+      "altReads",
+      "totalReads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "variantAlleleFraction": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Allele fraction alt / total in [0, 1]; 0 at zero coverage; null when not finite."
+      }
+    },
+    "required": [
+      "variantAlleleFraction"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A read count is negative, or `altReads > totalReads` (`ArgumentOutOfRangeException`)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "25 of 100 reads",
+      "input": {
+        "altReads": 25,
+        "totalReads": 100
+      },
+      "output": {
+        "variantAlleleFraction": 0.25
+      }
+    },
+    {
+      "name": "Homozygous alternate and absent allele",
+      "input": {
+        "altReads": 0,
+        "totalReads": 10
+      },
+      "output": {
+        "variantAlleleFraction": 0.0
+      }
+    }
+  ]
+}

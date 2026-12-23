@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "compare_oncokb_levels",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Compare OncoKB Levels",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.CompareLevels",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.ClinicalMisc.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ActionabilityHlaSv.cs#OncologyTools.CompareOncokbLevels",
+  "backingUnit": "ONCO-ACTION-001",
+  "description": "Compare two OncoKB levels in the single combined order that interleaves resistance with sensitivity, R1 > 1 > 2 > 3A > 3B > 4 > R2, with None below every level: negative, zero or positive as the first ranks below, equal to or above the second (OncoKB LevelUtils.compareLevel; oncokb-annotator HIGHEST_LEVEL). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "level": {
+        "type": "string",
+        "enum": [
+          "Level1",
+          "Level2",
+          "Level3A",
+          "Level3B",
+          "Level4",
+          "R1",
+          "R2",
+          "None"
+        ],
+        "description": "First OncoKB level name, case-insensitive."
+      },
+      "other": {
+        "type": "string",
+        "enum": [
+          "Level1",
+          "Level2",
+          "Level3A",
+          "Level3B",
+          "Level4",
+          "R1",
+          "R2",
+          "None"
+        ],
+        "description": "Second OncoKB level name, case-insensitive."
+      }
+    },
+    "required": [
+      "level",
+      "other"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "comparison": {
+        "type": "integer",
+        "description": "Negative, zero or positive as the first level ranks below, equal to or above the second."
+      }
+    },
+    "required": [
+      "comparison"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`level` or `other` is null, empty, or not an OncoKB level name (the message lists the allowed names)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "R1 outranks Level 1",
+      "input": {
+        "level": "R1",
+        "other": "Level1"
+      },
+      "output": {
+        "comparison": 1
+      }
+    },
+    {
+      "name": "A level equals itself",
+      "input": {
+        "level": "Level2",
+        "other": "Level2"
+      },
+      "output": {
+        "comparison": 0
+      }
+    }
+  ]
+}

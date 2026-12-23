@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mhcflurry_pseudosequence",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — MHCflurry Pseudosequence",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "MhcflurryAffinityPredictor.GetPseudosequence",
+  "docRef": "Seqeron.Genomics.Oncology/MhcflurryAffinityPredictor.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.NeoantigenMhc.cs#OncologyTools.MhcflurryPseudosequence",
+  "backingUnit": "ONCO-MHC-001",
+  "description": "The 37-residue MHC pseudosequence of an allele from the bundled MHCflurry 2.0 allele-sequence table - the groove-contacting residues the pan-allele network reads instead of the allele name. This is an exact-key lookup: the name must be the MHCflurry name, e.g. HLA-A*02:01 (O'Donnell et al. 2020, Cell Systems 11(1):42-48). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "allele": {
+        "type": "string",
+        "minLength": 1,
+        "description": "MHCflurry allele name exactly as the bundled table keys it, e.g. HLA-A*02:01."
+      }
+    },
+    "required": [
+      "allele"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "pseudosequence": {
+        "type": "string",
+        "description": "The 37-residue MHCflurry pseudosequence of the allele."
+      }
+    },
+    "required": [
+      "pseudosequence"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`allele` is null, empty or whitespace (\"A non-empty symbol is required.\")."
+    },
+    {
+      "code": 1001,
+      "message": "The allele name is not in the bundled table (the library's `KeyNotFoundException` message, surfaced as a format error)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "HLA-A*02:01",
+      "input": {
+        "allele": "HLA-A*02:01"
+      },
+      "output": {
+        "pseudosequence": "YFAMYGEKVAHTHVDTLYGVRYDHYYTWAVLAYTWYA"
+      }
+    },
+    {
+      "name": "HLA-B*07:02",
+      "input": {
+        "allele": "HLA-B*07:02"
+      },
+      "output": {
+        "pseudosequence": "YYSEYRNIYAQTDESNLYGLSYDDYYTWAERAYEWYA"
+      }
+    }
+  ]
+}

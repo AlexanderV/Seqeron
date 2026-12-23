@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "parse_hla_allele_group",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Parse HLA Allele Group",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.ParseHlaAlleleGroup",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.ClinicalMisc.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ActionabilityHlaSv.cs#OncologyTools.ParseHlaAlleleGroup",
+  "backingUnit": "ONCO-HLA-001",
+  "description": "Parse a WHO HLA allele-GROUP code: an upper-case P after exactly two fields (alleles with identical antigen-recognition-domain protein sequences) or an upper-case G after exactly three (identical ARD nucleotide sequences). A plain allele name, an expression suffix and a lower-case letter are not group codes (hla.alleles.org 'P Groups', 'G Groups'; Marsh et al. 2010). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "groupName": {
+        "type": "string",
+        "minLength": 1,
+        "description": "The group code, e.g. HLA-A*01:01P or HLA-A*01:01:01G."
+      }
+    },
+    "required": [
+      "groupName"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "description": "The normalised group code, always with the `HLA-` prefix."
+      },
+      "gene": {
+        "type": "string",
+        "description": "The gene, e.g. `A`."
+      },
+      "fields": {
+        "type": "array",
+        "description": "The two (P) or three (G) colon-separated fields."
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "P",
+          "G"
+        ],
+        "description": "The group kind: `P` or `G`."
+      }
+    },
+    "required": [
+      "name",
+      "gene",
+      "fields",
+      "kind"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`groupName` is null, empty or whitespace (\"A non-empty symbol is required.\")."
+    },
+    {
+      "code": 1001,
+      "message": "The code is not a P or G group - no trailing letter, a lower-case letter, an expression suffix, or the wrong number of fields for the letter (FormatException)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A P group",
+      "input": {
+        "groupName": "HLA-A*01:01P"
+      },
+      "output": {
+        "name": "HLA-A*01:01P",
+        "gene": "A",
+        "fields": [
+          "01",
+          "01"
+        ],
+        "kind": "P"
+      }
+    },
+    {
+      "name": "A G group",
+      "input": {
+        "groupName": "HLA-A*01:01:01G"
+      },
+      "output": {
+        "name": "HLA-A*01:01:01G",
+        "gene": "A",
+        "fields": [
+          "01",
+          "01",
+          "01"
+        ],
+        "kind": "G"
+      }
+    }
+  ]
+}

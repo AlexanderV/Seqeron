@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "expression_signature_score",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Expression Signature Score",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.CalculateSignatureScore",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ExpressionImmune.cs#OncologyTools.ExpressionSignatureScore",
+  "backingUnit": "ONCO-EXPR-001",
+  "description": "Combined z-score of an expression signature: the sum of its member genes' z-scores divided by the square root of their number, so the score of a coherent signature grows with its size (Lee et al. 2008, Genome Research 18(7):1183-1189; cBioPortal gene-set score). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "memberZScores": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 1,
+        "description": "Z-scores of the signature's member genes; at least one, each finite."
+      }
+    },
+    "required": [
+      "memberZScores"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "score": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "The combined z-score (sum of member z-scores divided by the square root of their count); null when not finite."
+      }
+    },
+    "required": [
+      "score"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`memberZScores` is null, empty, or a value is not finite."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Four members each at z = 1",
+      "input": {
+        "memberZScores": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "output": {
+        "score": 2.0
+      }
+    }
+  ]
+}

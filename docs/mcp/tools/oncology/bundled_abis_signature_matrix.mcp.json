@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bundled_abis_signature_matrix",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Bundled ABIS Signature Matrix",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "ImmuneAnalyzer.LoadBundledAbisSignatureMatrix",
+  "docRef": "Seqeron.Genomics.Oncology/ImmuneAnalyzer.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ExpressionImmune.cs#OncologyTools.BundledAbisSignatureMatrix",
+  "backingUnit": "ONCO-IMMUNE-001",
+  "description": "The ABIS-Seq immune signature matrix bundled with the library: 17 immune cell types over 1296 signature genes, as published in Monaco et al. 2019, Cell Reports 26(6):1627-1640, Table S5. This is the ABIS reference, not CIBERSORT's LM22. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {}
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "matrix": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "description": "The bundled ABIS-Seq signature matrix, cell type to gene to expression."
+      }
+    },
+    "required": [
+      "matrix"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "None - the tool takes no input. A missing or malformed bundled resource would be a server fault, not a tool execution error."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Fetch the bundled matrix",
+      "input": {},
+      "output": {
+        "matrix": {
+          "Monocytes C": {
+            "S1PR3": 45.7207350056025
+          }
+        }
+      }
+    }
+  ]
+}

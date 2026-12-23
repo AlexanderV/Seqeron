@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "somatic_score",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Somatic Score",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.CalculateSomaticScore",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.SomaticCalling.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.SomaticCalling.cs#OncologyTools.SomaticScore",
+  "backingUnit": "ONCO-SOMATIC-001",
+  "description": "Somatic confidence of one variant in [0, 1]: the tumour allele fraction minus the matched-normal allele fraction (Saunders et al. 2012, Bioinformatics 28(14):1811-1817). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variant": {
+        "type": "object",
+        "properties": {
+          "chromosome": {
+            "type": "string",
+            "description": "Contig / chromosome identifier."
+          },
+          "position": {
+            "type": "integer",
+            "description": "1-based reference position of the variant."
+          },
+          "referenceAllele": {
+            "type": "string",
+            "description": "Reference allele."
+          },
+          "alternateAllele": {
+            "type": "string",
+            "description": "Alternate (observed) allele."
+          },
+          "tumorAltReads": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Reads supporting the alternate allele in the tumour."
+          },
+          "tumorTotalReads": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Total covering reads at the site in the tumour."
+          },
+          "normalAltReads": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Reads supporting the alternate allele in the matched normal."
+          },
+          "normalTotalReads": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Total covering reads at the site in the matched normal."
+          }
+        },
+        "required": [
+          "chromosome",
+          "position",
+          "referenceAllele",
+          "alternateAllele",
+          "tumorAltReads",
+          "tumorTotalReads",
+          "normalAltReads",
+          "normalTotalReads"
+        ],
+        "description": "The variant with its tumour and matched-normal alt and total read counts."
+      }
+    },
+    "required": [
+      "variant"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "somaticScore": {
+        "type": "number",
+        "description": "Somatic confidence in [0, 1]."
+      }
+    },
+    "required": [
+      "somaticScore"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`variant` is null (`ArgumentNullException`)."
+    },
+    {
+      "code": 1001,
+      "message": "A read count is negative, or `altReads > totalReads`."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Tumour 25/100 with a clean normal",
+      "input": {
+        "variant": {
+          "chromosome": "chr7",
+          "position": 140753336,
+          "referenceAllele": "A",
+          "alternateAllele": "T",
+          "tumorAltReads": 25,
+          "tumorTotalReads": 100,
+          "normalAltReads": 0,
+          "normalTotalReads": 100
+        }
+      },
+      "output": {
+        "somaticScore": 0.25
+      }
+    }
+  ]
+}

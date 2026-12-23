@@ -1,0 +1,263 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "assess_actionability",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Assess Actionability",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.AssessActionability",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Actionability.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ActionabilityHlaSv.cs#OncologyTools.AssessActionability",
+  "backingUnit": "ONCO-ACTION-001",
+  "description": "Assess several variants at once: every variant gets its highest sensitivity level (1 … 4), its highest resistance level (R1, R2) and the highest of both in the combined order, in input order (OncoKB; oncokb-annotator AnnotatorCore). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variants": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "description": "A variant: a gene symbol, an alteration and its curated therapy associations.",
+          "properties": {
+            "gene": {
+              "type": "string",
+              "description": "Hugo gene symbol"
+            },
+            "proteinChange": {
+              "type": "string",
+              "description": "Alteration name, e.g. V600E or p.V600E"
+            },
+            "associations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "drug": {
+                    "type": "string",
+                    "description": "Drug or drug combination name"
+                  },
+                  "level": {
+                    "type": "string",
+                    "enum": [
+                      "Level1",
+                      "Level2",
+                      "Level3A",
+                      "Level3B",
+                      "Level4",
+                      "R1",
+                      "R2",
+                      "None"
+                    ],
+                    "description": "OncoKB level name"
+                  }
+                },
+                "required": [
+                  "drug",
+                  "level"
+                ]
+              },
+              "description": "The variant's curated therapy associations"
+            }
+          },
+          "required": [
+            "gene",
+            "proteinChange",
+            "associations"
+          ]
+        },
+        "description": "The variants, each with a gene symbol, an alteration and its therapy associations."
+      }
+    },
+    "required": [
+      "variants"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "assessments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "gene": {
+              "type": "string",
+              "description": "Hugo gene symbol, echoed"
+            },
+            "proteinChange": {
+              "type": "string",
+              "description": "Alteration name, echoed"
+            },
+            "associations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "drug": {
+                    "type": "string",
+                    "description": "Drug or drug combination name"
+                  },
+                  "level": {
+                    "type": "string",
+                    "enum": [
+                      "Level1",
+                      "Level2",
+                      "Level3A",
+                      "Level3B",
+                      "Level4",
+                      "R1",
+                      "R2",
+                      "None"
+                    ],
+                    "description": "OncoKB level name"
+                  }
+                },
+                "required": [
+                  "drug",
+                  "level"
+                ]
+              },
+              "description": "The therapy associations considered"
+            },
+            "highestSensitiveLevel": {
+              "type": "string",
+              "enum": [
+                "Level1",
+                "Level2",
+                "Level3A",
+                "Level3B",
+                "Level4",
+                "R1",
+                "R2",
+                "None"
+              ],
+              "description": "Highest sensitivity level (1 ... 4), else None"
+            },
+            "highestResistanceLevel": {
+              "type": "string",
+              "enum": [
+                "Level1",
+                "Level2",
+                "Level3A",
+                "Level3B",
+                "Level4",
+                "R1",
+                "R2",
+                "None"
+              ],
+              "description": "Highest resistance level (R1, R2), else None"
+            },
+            "highestCombinedLevel": {
+              "type": "string",
+              "enum": [
+                "Level1",
+                "Level2",
+                "Level3A",
+                "Level3B",
+                "Level4",
+                "R1",
+                "R2",
+                "None"
+              ],
+              "description": "Highest level in the combined order R1 > 1 > 2 > 3A > 3B > 4 > R2"
+            },
+            "isActionable": {
+              "type": "boolean",
+              "description": "Whether the variant carries any leveled association"
+            }
+          },
+          "required": [
+            "gene",
+            "proteinChange",
+            "associations",
+            "highestSensitiveLevel",
+            "highestResistanceLevel",
+            "highestCombinedLevel",
+            "isActionable"
+          ]
+        },
+        "description": "One assessment per input variant, in input order."
+      }
+    },
+    "required": [
+      "assessments"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`variants`, a variant, or a variant's `associations` list is null."
+    },
+    {
+      "code": 1001,
+      "message": "A `gene` or `proteinChange` is empty or whitespace."
+    },
+    {
+      "code": 1001,
+      "message": "An association level is not an OncoKB level name."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A sensitivity variant and a resistance variant",
+      "input": {
+        "variants": [
+          {
+            "gene": "BRAF",
+            "proteinChange": "V600E",
+            "associations": [
+              {
+                "drug": "Vemurafenib",
+                "level": "Level1"
+              }
+            ]
+          },
+          {
+            "gene": "EGFR",
+            "proteinChange": "T790M",
+            "associations": [
+              {
+                "drug": "Gefitinib",
+                "level": "R1"
+              }
+            ]
+          }
+        ]
+      },
+      "output": {
+        "assessments": [
+          {
+            "gene": "BRAF",
+            "proteinChange": "V600E",
+            "associations": [
+              {
+                "drug": "Vemurafenib",
+                "level": "Level1"
+              }
+            ],
+            "highestSensitiveLevel": "Level1",
+            "highestResistanceLevel": "None",
+            "highestCombinedLevel": "Level1",
+            "isActionable": true
+          },
+          {
+            "gene": "EGFR",
+            "proteinChange": "T790M",
+            "associations": [
+              {
+                "drug": "Gefitinib",
+                "level": "R1"
+              }
+            ],
+            "highestSensitiveLevel": "None",
+            "highestResistanceLevel": "R1",
+            "highestCombinedLevel": "R1",
+            "isActionable": true
+          }
+        ]
+      }
+    }
+  ]
+}

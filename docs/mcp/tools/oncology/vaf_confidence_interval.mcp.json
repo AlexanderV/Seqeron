@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "vaf_confidence_interval",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — VAF Confidence Interval",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.CalculateVAFConfidenceInterval",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.SomaticCalling.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.SomaticCalling.cs#OncologyTools.VafConfidenceInterval",
+  "backingUnit": "ONCO-VAF-001",
+  "description": "Wilson score confidence interval of a variant allele fraction; the interval is undefined without coverage (Wilson 1927, Journal of the American Statistical Association 22(158):209-212). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "altReads": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Alternate-supporting reads (0 <= altReads <= totalReads)."
+      },
+      "totalReads": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Total covering reads at the site (> 0); the interval is undefined at zero coverage."
+      },
+      "confidence": {
+        "type": "number",
+        "default": 0.95,
+        "description": "Two-sided confidence level in (0, 1), exclusive; library default 0.95."
+      }
+    },
+    "required": [
+      "altReads",
+      "totalReads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "vaf": {
+        "type": "number",
+        "description": "Point estimate `altReads / totalReads`."
+      },
+      "lower": {
+        "type": "number",
+        "description": "Lower bound of the Wilson score interval."
+      },
+      "upper": {
+        "type": "number",
+        "description": "Upper bound of the Wilson score interval."
+      },
+      "confidence": {
+        "type": "number",
+        "description": "Two-sided confidence level the interval was computed at."
+      }
+    },
+    "required": [
+      "vaf",
+      "lower",
+      "upper",
+      "confidence"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A read count is negative, `altReads > totalReads`, or `totalReads = 0` (the interval is undefined without coverage)."
+    },
+    {
+      "code": 1001,
+      "message": "`confidence` is outside the open interval (0, 1), or not finite."
+    }
+  ],
+  "examples": [
+    {
+      "name": "25 of 100 reads at 95 %",
+      "input": {
+        "altReads": 25,
+        "totalReads": 100
+      },
+      "output": {
+        "vaf": 0.25,
+        "lower": 0.17545211362287677,
+        "upper": 0.343044635480616,
+        "confidence": 0.95
+      }
+    }
+  ]
+}

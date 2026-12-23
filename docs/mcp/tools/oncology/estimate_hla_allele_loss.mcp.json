@@ -1,0 +1,725 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_hla_allele_loss",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Estimate HLA Allele Loss",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.EstimateHlaAlleleLoss",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.ClinicalMisc.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ActionabilityHlaSv.cs#OncologyTools.EstimateHlaAlleleLoss",
+  "backingUnit": "ONCO-HLA-001",
+  "description": "LOHHLA's allele-specific HLA copy numbers and allelic-imbalance tests from the per-position tumour and normal depths of the two alleles: four copy-number estimates per allele (binned or per site, with or without the BAF) with their 95 % t intervals, the paired and unpaired p values, and the LOH call. Without purity and ploidy only the imbalance is tested. A locus LOHHLA cannot assess is reported with the reason, and constant coverage gives no p value at all, because R's t.test gives none (McGranahan et al. 2017, Cell 171(6):1259-1271). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "allele1": {
+        "type": "object",
+        "properties": {
+          "allele": {
+            "type": "string",
+            "description": "The allele name"
+          },
+          "depths": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer",
+                  "description": "1-based position"
+                },
+                "tumorDepth": {
+                  "type": "integer",
+                  "description": "Tumour depth at the position"
+                },
+                "normalDepth": {
+                  "type": "integer",
+                  "description": "Normal depth at the position"
+                }
+              },
+              "required": [
+                "position",
+                "tumorDepth",
+                "normalDepth"
+              ]
+            },
+            "description": "One tumour and normal depth per covered position"
+          },
+          "uniqueReadDepths": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer",
+                  "description": "1-based position"
+                },
+                "tumorDepth": {
+                  "type": "integer",
+                  "description": "Tumour depth of allele-unique reads"
+                },
+                "normalDepth": {
+                  "type": "integer",
+                  "description": "Normal depth of allele-unique reads"
+                }
+              },
+              "required": [
+                "position",
+                "tumorDepth",
+                "normalDepth"
+              ]
+            },
+            "description": "The same, counting only reads unique to this allele"
+          }
+        },
+        "required": [
+          "allele",
+          "depths",
+          "uniqueReadDepths"
+        ],
+        "description": "Coverage of the first allele: one tumour and normal depth per covered position."
+      },
+      "allele2": {
+        "type": "object",
+        "properties": {
+          "allele": {
+            "type": "string",
+            "description": "The allele name"
+          },
+          "depths": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer",
+                  "description": "1-based position"
+                },
+                "tumorDepth": {
+                  "type": "integer",
+                  "description": "Tumour depth at the position"
+                },
+                "normalDepth": {
+                  "type": "integer",
+                  "description": "Normal depth at the position"
+                }
+              },
+              "required": [
+                "position",
+                "tumorDepth",
+                "normalDepth"
+              ]
+            },
+            "description": "One tumour and normal depth per covered position"
+          },
+          "uniqueReadDepths": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "position": {
+                  "type": "integer",
+                  "description": "1-based position"
+                },
+                "tumorDepth": {
+                  "type": "integer",
+                  "description": "Tumour depth of allele-unique reads"
+                },
+                "normalDepth": {
+                  "type": "integer",
+                  "description": "Normal depth of allele-unique reads"
+                }
+              },
+              "required": [
+                "position",
+                "tumorDepth",
+                "normalDepth"
+              ]
+            },
+            "description": "The same, counting only reads unique to this allele"
+          }
+        },
+        "required": [
+          "allele",
+          "depths",
+          "uniqueReadDepths"
+        ],
+        "description": "Coverage of the second allele: one tumour and normal depth per covered position."
+      },
+      "mismatchSites": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "position1": {
+              "type": "integer",
+              "description": "1-based position in the first allele"
+            },
+            "position2": {
+              "type": "integer",
+              "description": "1-based position in the second allele"
+            }
+          },
+          "required": [
+            "position1",
+            "position2"
+          ]
+        },
+        "description": "The mismatch sites that tell the two alleles apart, as 1-based positions in each allele."
+      },
+      "tumorPurity": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Tumour purity in (0, 1]; must be given together with the ploidy, omit both to test the imbalance only."
+      },
+      "tumorPloidy": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Tumour ploidy (> 0); must be given together with the purity."
+      },
+      "librarySizeFactor": {
+        "type": "number",
+        "default": 1.0,
+        "description": "LOHHLA library-size normalisation factor (> 0; default 1)."
+      },
+      "minimumNormalDepth": {
+        "type": "integer",
+        "default": 30,
+        "description": "Smallest normal depth a position must EXCEED to be used (>= 0; LOHHLA's default is 30)."
+      },
+      "binSize": {
+        "type": "integer",
+        "default": 150,
+        "description": "Size of the LOHHLA coverage bins (> 0; default 150)."
+      },
+      "binSummary": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "FirstSite",
+          "SiteMedian"
+        ],
+        "description": "How a bin summarises its mismatch sites, case-insensitive: FirstSite (default) or SiteMedian."
+      },
+      "hasMatchedNormal": {
+        "type": "boolean",
+        "default": true,
+        "description": "Whether a matched normal was sequenced; false gives every position the smallest passing depth."
+      }
+    },
+    "required": [
+      "allele1",
+      "allele2",
+      "mismatchSites"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "assessment": {
+        "type": "string",
+        "enum": [
+          "Assessed",
+          "NoMismatchSites",
+          "NoCoveredPosition",
+          "NoCoveredMismatchSite"
+        ],
+        "description": "Whether the locus could be assessed, and if not why"
+      },
+      "warnings": {
+        "type": "string",
+        "description": "LOHHLA advisories: None, FewMismatchSites, CheckAllele1Type, CheckAllele2Type, or several joined by ', '"
+      },
+      "coveredMismatchSites": {
+        "type": "integer",
+        "description": "Mismatch sites covered in both alleles"
+      },
+      "supportingSitePercent": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Percentage of sites supporting the majority direction; null when undefined"
+      },
+      "allele1MedianLogR": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Median log2 tumour/normal ratio of the first allele; null when undefined"
+      },
+      "allele2MedianLogR": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Median log2 ratio of the second allele; null when undefined"
+      },
+      "lowerCoverageAllele": {
+        "type": "string",
+        "enum": [
+          "None",
+          "Allele1",
+          "Allele2",
+          "Both"
+        ],
+        "description": "Which allele has the lower coverage"
+      },
+      "allele1CopyNumbers": {
+        "type": "object",
+        "properties": {
+          "binnedWithBaf": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "copyNumber": {
+                "type": "number",
+                "description": "Allele-specific copy number"
+              },
+              "lower": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Lower bound of the 95 % t interval; null when undefined"
+              },
+              "upper": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Upper bound of the 95 % t interval; null when undefined"
+              }
+            },
+            "required": [
+              "copyNumber",
+              "lower",
+              "upper"
+            ],
+            "description": "Binned estimate using the B-allele fraction; null when not computed"
+          },
+          "binnedWithoutBaf": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "copyNumber": {
+                "type": "number",
+                "description": "Allele-specific copy number"
+              },
+              "lower": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Lower bound of the 95 % t interval; null when undefined"
+              },
+              "upper": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Upper bound of the 95 % t interval; null when undefined"
+              }
+            },
+            "required": [
+              "copyNumber",
+              "lower",
+              "upper"
+            ],
+            "description": "Binned estimate without the BAF; null when not computed"
+          },
+          "perSiteWithBaf": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "copyNumber": {
+                "type": "number",
+                "description": "Allele-specific copy number"
+              },
+              "lower": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Lower bound of the 95 % t interval; null when undefined"
+              },
+              "upper": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Upper bound of the 95 % t interval; null when undefined"
+              }
+            },
+            "required": [
+              "copyNumber",
+              "lower",
+              "upper"
+            ],
+            "description": "Per-site estimate using the BAF; null when not computed"
+          },
+          "perSiteWithoutBaf": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "copyNumber": {
+                "type": "number",
+                "description": "Allele-specific copy number"
+              },
+              "lower": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Lower bound of the 95 % t interval; null when undefined"
+              },
+              "upper": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Upper bound of the 95 % t interval; null when undefined"
+              }
+            },
+            "required": [
+              "copyNumber",
+              "lower",
+              "upper"
+            ],
+            "description": "Per-site estimate without the BAF; null when not computed"
+          }
+        },
+        "required": [
+          "binnedWithBaf",
+          "binnedWithoutBaf",
+          "perSiteWithBaf",
+          "perSiteWithoutBaf"
+        ],
+        "description": "The four copy-number estimates of the first allele"
+      },
+      "allele2CopyNumbers": {
+        "type": "object",
+        "properties": {
+          "binnedWithBaf": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "copyNumber": {
+                "type": "number",
+                "description": "Allele-specific copy number"
+              },
+              "lower": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Lower bound of the 95 % t interval; null when undefined"
+              },
+              "upper": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Upper bound of the 95 % t interval; null when undefined"
+              }
+            },
+            "required": [
+              "copyNumber",
+              "lower",
+              "upper"
+            ],
+            "description": "Binned estimate using the B-allele fraction; null when not computed"
+          },
+          "binnedWithoutBaf": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "copyNumber": {
+                "type": "number",
+                "description": "Allele-specific copy number"
+              },
+              "lower": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Lower bound of the 95 % t interval; null when undefined"
+              },
+              "upper": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Upper bound of the 95 % t interval; null when undefined"
+              }
+            },
+            "required": [
+              "copyNumber",
+              "lower",
+              "upper"
+            ],
+            "description": "Binned estimate without the BAF; null when not computed"
+          },
+          "perSiteWithBaf": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "copyNumber": {
+                "type": "number",
+                "description": "Allele-specific copy number"
+              },
+              "lower": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Lower bound of the 95 % t interval; null when undefined"
+              },
+              "upper": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Upper bound of the 95 % t interval; null when undefined"
+              }
+            },
+            "required": [
+              "copyNumber",
+              "lower",
+              "upper"
+            ],
+            "description": "Per-site estimate using the BAF; null when not computed"
+          },
+          "perSiteWithoutBaf": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "copyNumber": {
+                "type": "number",
+                "description": "Allele-specific copy number"
+              },
+              "lower": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Lower bound of the 95 % t interval; null when undefined"
+              },
+              "upper": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Upper bound of the 95 % t interval; null when undefined"
+              }
+            },
+            "required": [
+              "copyNumber",
+              "lower",
+              "upper"
+            ],
+            "description": "Per-site estimate without the BAF; null when not computed"
+          }
+        },
+        "required": [
+          "binnedWithBaf",
+          "binnedWithoutBaf",
+          "perSiteWithBaf",
+          "perSiteWithoutBaf"
+        ],
+        "description": "The four copy-number estimates of the second allele"
+      },
+      "allelicImbalancePValue": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Paired t-test p value over the mismatch sites; null when the test gives none"
+      },
+      "unpairedPValue": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Unpaired t-test p value over the mismatch sites; null when the test gives none"
+      },
+      "allReadsPairedPValue": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Paired p value over all reads; null when the test gives none"
+      },
+      "allReadsUnpairedPValue": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Unpaired p value over all reads; null when the test gives none"
+      },
+      "loh": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "isLoh": {
+            "type": "boolean",
+            "description": "Whether allele-specific LOH is called"
+          },
+          "lostAllele": {
+            "type": "string",
+            "enum": [
+              "None",
+              "Allele1",
+              "Allele2",
+              "Both"
+            ],
+            "description": "Which allele is lost"
+          },
+          "allelicImbalanceSignificant": {
+            "type": "boolean",
+            "description": "Whether the allelic-imbalance p value is below 0.01"
+          }
+        },
+        "required": [
+          "isLoh",
+          "lostAllele",
+          "allelicImbalanceSignificant"
+        ],
+        "description": "The LOH call; null when purity and ploidy were not given"
+      }
+    },
+    "required": [
+      "assessment",
+      "warnings",
+      "coveredMismatchSites",
+      "supportingSitePercent",
+      "allele1MedianLogR",
+      "allele2MedianLogR",
+      "lowerCoverageAllele",
+      "allele1CopyNumbers",
+      "allele2CopyNumbers",
+      "allelicImbalancePValue",
+      "unpairedPValue",
+      "allReadsPairedPValue",
+      "allReadsUnpairedPValue",
+      "loh"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`allele1`, `allele2`, `mismatchSites`, a depth list or one of its items is null."
+    },
+    {
+      "code": 1001,
+      "message": "An allele name is empty or whitespace, or a depth is negative."
+    },
+    {
+      "code": 1001,
+      "message": "`tumorPurity` given without `tumorPloidy` or vice versa, `tumorPurity` outside (0, 1], or `tumorPloidy` not positive."
+    },
+    {
+      "code": 1001,
+      "message": "`librarySizeFactor` not positive, `minimumNormalDepth` negative, or `binSize` not positive."
+    },
+    {
+      "code": 1001,
+      "message": "`binSummary` is not one of `FirstSite`, `SiteMedian` (the message lists the allowed names)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A homozygous locus LOHHLA cannot assess",
+      "input": {
+        "allele1": {
+          "allele": "HLA-A*02:01",
+          "depths": [
+            {
+              "position": 1,
+              "tumorDepth": 80,
+              "normalDepth": 60
+            }
+          ],
+          "uniqueReadDepths": [
+            {
+              "position": 1,
+              "tumorDepth": 40,
+              "normalDepth": 35
+            }
+          ]
+        },
+        "allele2": {
+          "allele": "HLA-A*24:02",
+          "depths": [
+            {
+              "position": 1,
+              "tumorDepth": 75,
+              "normalDepth": 62
+            }
+          ],
+          "uniqueReadDepths": [
+            {
+              "position": 1,
+              "tumorDepth": 38,
+              "normalDepth": 36
+            }
+          ]
+        },
+        "mismatchSites": []
+      },
+      "output": {
+        "assessment": "NoMismatchSites",
+        "warnings": "None",
+        "coveredMismatchSites": 0,
+        "supportingSitePercent": null,
+        "allele1MedianLogR": null,
+        "allele2MedianLogR": null,
+        "lowerCoverageAllele": "None",
+        "allele1CopyNumbers": {
+          "binnedWithBaf": null,
+          "binnedWithoutBaf": null,
+          "perSiteWithBaf": null,
+          "perSiteWithoutBaf": null
+        },
+        "allele2CopyNumbers": {
+          "binnedWithBaf": null,
+          "binnedWithoutBaf": null,
+          "perSiteWithBaf": null,
+          "perSiteWithoutBaf": null
+        },
+        "allelicImbalancePValue": null,
+        "unpairedPValue": null,
+        "allReadsPairedPValue": null,
+        "allReadsUnpairedPValue": null,
+        "loh": null
+      }
+    }
+  ]
+}

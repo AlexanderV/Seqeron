@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "expression_z_score",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Expression Z-Score",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.CalculateExpressionZScore",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ExpressionImmune.cs#OncologyTools.ExpressionZScore",
+  "backingUnit": "ONCO-EXPR-001",
+  "description": "Expression z-score of one gene against a reference cohort: the value minus the cohort mean over the cohort's sample standard deviation; a cohort without variance has no scale, so the z-score is undefined (cBioPortal z-score specification). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "value": {
+        "type": "number",
+        "description": "The sample's expression value for the gene (finite)."
+      },
+      "referenceCohort": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 2,
+        "description": "The reference cohort's expression values for the same gene; at least two, since a sample standard deviation needs two observations."
+      }
+    },
+    "required": [
+      "value",
+      "referenceCohort"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "zScore": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "(value - cohort mean) / cohort sample standard deviation; null when the cohort has no variance."
+      }
+    },
+    "required": [
+      "zScore"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`referenceCohort` is null, holds fewer than two values, or a value is not finite."
+    },
+    {
+      "code": 1001,
+      "message": "`value` is not finite."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Over-expressed gene, z = 3",
+      "input": {
+        "value": 10,
+        "referenceCohort": [
+          2,
+          2,
+          4,
+          6,
+          6
+        ]
+      },
+      "output": {
+        "zScore": 3.0
+      }
+    },
+    {
+      "name": "Under-expressed gene, z = -2.5",
+      "input": {
+        "value": -1,
+        "referenceCohort": [
+          2,
+          2,
+          4,
+          6,
+          6
+        ]
+      },
+      "output": {
+        "zScore": -2.5
+      }
+    }
+  ]
+}

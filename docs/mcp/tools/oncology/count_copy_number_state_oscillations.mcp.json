@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "count_copy_number_state_oscillations",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Count Copy-Number State Oscillations",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.CountCopyNumberStateOscillations",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.ClinicalMisc.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ActionabilityHlaSv.cs#OncologyTools.CountCopyNumberStateOscillations",
+  "backingUnit": "ONCO-SV-001",
+  "description": "Count the copy-number state transitions of a segment profile, i.e. how often the total copy number differs between adjacent segments: 11 segments alternating 2/1 give 10, a flat profile 0, and a monotone rise one per step (Magrangeas et al. 2011, Blood 118(3):675-678). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segmentCopyNumbers": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "description": "Total copy number per segment in genome order (>= 0)."
+      }
+    },
+    "required": [
+      "segmentCopyNumbers"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "oscillationCount": {
+        "type": "integer",
+        "description": "The number of transitions between adjacent segments."
+      }
+    },
+    "required": [
+      "oscillationCount"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`segmentCopyNumbers` is null."
+    },
+    {
+      "code": 1001,
+      "message": "A copy number is negative."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A flat profile has no transitions",
+      "input": {
+        "segmentCopyNumbers": [
+          2,
+          2,
+          2,
+          2
+        ]
+      },
+      "output": {
+        "oscillationCount": 0
+      }
+    },
+    {
+      "name": "A monotone rise changes at every step",
+      "input": {
+        "segmentCopyNumbers": [
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      },
+      "output": {
+        "oscillationCount": 4
+      }
+    }
+  ]
+}

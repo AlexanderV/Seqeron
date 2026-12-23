@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_hrd_status",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Classify HRD Status",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.ClassifyHRDStatus",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.HrdLoh.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.HrdLoh.cs#OncologyTools.ClassifyHrdStatus",
+  "backingUnit": "ONCO-HRD-001",
+  "description": "Classify a combined HRD score against the myChoice / Telli 2016 cut-off of 42: HrdHigh at or above it, otherwise HrdNegative (Telli et al. 2016, Clinical Cancer Research 22(15):3764-3773). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "score": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Combined HRD score (>= 0)."
+      }
+    },
+    "required": [
+      "score"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "status": {
+        "type": "string",
+        "enum": [
+          "HrdNegative",
+          "HrdHigh"
+        ],
+        "description": "HRD status name: `HrdNegative` or `HrdHigh`."
+      }
+    },
+    "required": [
+      "status"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The score cannot be negative (`ArgumentOutOfRangeException`)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Score 47 -> HRD-high",
+      "input": {
+        "score": 47
+      },
+      "output": {
+        "status": "HrdHigh"
+      }
+    },
+    {
+      "name": "Score 12 -> HRD-negative",
+      "input": {
+        "score": 12
+      },
+      "output": {
+        "status": "HrdNegative"
+      }
+    }
+  ]
+}

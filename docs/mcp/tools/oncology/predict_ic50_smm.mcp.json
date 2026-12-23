@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_ic50_smm",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Predict IC50 (SMM)",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.PredictIc50Smm",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Neoantigen.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.NeoantigenMhc.cs#OncologyTools.PredictIc50Smm",
+  "backingUnit": "ONCO-MHC-001",
+  "description": "Stabilized matrix method (SMM) prediction of a peptide's IC50: the matrix is additive on log10(IC50), so IC50 = 10^(intercept + sum of the per-position contributions). The matrix is caller-supplied in the IEDB mhc_i format - a 'NumCols: k' header, one row per standard amino acid and the intercept on the last line (Peters & Sette 2005, BMC Bioinformatics 6:132; IEDB mhc_i SMMMatrix). This matrix branch is a guarded unit: under the server's Strict policy the call returns a limitation error rather than a number. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "peptide": {
+        "type": "string",
+        "description": "The peptide to score; one residue per matrix position."
+      },
+      "matrixLines": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The SMM matrix in the IEDB mhc_i format: 'NumCols: k', then 20 residue rows of k values, then the intercept."
+      }
+    },
+    "required": [
+      "peptide",
+      "matrixLines"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "ic50Nm": {
+        "type": "number",
+        "description": "Predicted IC50 in nM."
+      }
+    },
+    "required": [
+      "ic50Nm"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`peptide` or `matrixLines` is null."
+    },
+    {
+      "code": 1001,
+      "message": "`IEDB SMM matrix: the first line must be a header such as 'NumCols: 9'.`"
+    },
+    {
+      "code": 1001,
+      "message": "`IEDB SMM matrix: expected 1 header + 20 residue rows + 1 intercept line, got <n> non-blank lines.`"
+    },
+    {
+      "code": 1001,
+      "message": "`IEDB SMM matrix: row key '<k>' is not a standard amino-acid letter.` / `residue '<r>' is listed twice.` / `row '<r>' has <n> values, expected <k>.`"
+    },
+    {
+      "code": 1001,
+      "message": "`IEDB SMM matrix: the last line must be the intercept (a number or 'Intercept <number>').` / `'<token>' is not a finite number.`"
+    },
+    {
+      "code": "limitation",
+      "message": "Structured limitation error ONCO-MHC-001 under the server's default Strict mode - see below."
+    }
+  ],
+  "examples": [
+    {
+      "name": "One-position matrix with intercept 2.0",
+      "input": {
+        "peptide": "A",
+        "matrixLines": [
+          "NumCols: 1",
+          "A 0.0",
+          "C 0.0",
+          "D 0.0",
+          "E 0.0",
+          "F 0.0",
+          "G 0.0",
+          "H 0.0",
+          "I 0.0",
+          "K 0.0",
+          "L 0.0",
+          "M 0.0",
+          "N 0.0",
+          "P 0.0",
+          "Q 0.0",
+          "R 0.0",
+          "S 0.0",
+          "T 0.0",
+          "V 0.0",
+          "W 0.0",
+          "Y 0.0",
+          "2.0"
+        ]
+      },
+      "output": {
+        "ic50Nm": 100.0
+      }
+    }
+  ],
+  "limitation": {
+    "limitationId": "ONCO-MHC-001",
+    "branch": "matrix (SMM / BIMAS) pMHC binding prediction",
+    "category": "DataBlocked",
+    "minimumMode": "Moderate",
+    "serverDefaultMode": "Strict",
+    "errorCode": "limitation",
+    "reportPath": "docs/Validation/reports/ONCO-MHC-001.md",
+    "note": "Under the server's default Strict mode this tool returns the structured limitation error of Seqeron.Mcp.Oncology/ToolErrorMessages.cs (isError: true, structuredContent.error with stop: true) instead of a value; a human operator relaxes the policy with SEQERON_LIMITATION_MODE=moderate|permissive at launch."
+  }
+}

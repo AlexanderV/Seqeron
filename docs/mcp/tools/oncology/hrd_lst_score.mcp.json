@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "hrd_lst_score",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — HRD-LST Score",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.CalculateHrdLstScore",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.HrdLoh.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.HrdLoh.cs#OncologyTools.HrdLstScore",
+  "backingUnit": "ONCO-HRD-001",
+  "description": "Large-scale-state-transition count: breakpoints between adjacent chromosome-arm segments of at least 10 Mb that lie less than 3 Mb apart (Popova et al. 2012, Cancer Research 72(21):5454-5462; scarHRD calc.lst). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome identifier of the segment."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Segment start in base pairs."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Segment end in base pairs (length = end - start)."
+            },
+            "majorCopyNumber": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Copy number of the major allele."
+            },
+            "minorCopyNumber": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Copy number of the minor allele."
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end",
+            "majorCopyNumber",
+            "minorCopyNumber"
+          ]
+        },
+        "description": "Allele-specific copy-number segments; segments of a chromosome must not overlap, start < end and copy numbers >= 0."
+      },
+      "genome": {
+        "type": "string",
+        "enum": [
+          "GRCh38",
+          "GRCh37"
+        ],
+        "description": "Reference assembly of the centromere table, case-insensitive: GRCh38 (default) or GRCh37."
+      }
+    },
+    "required": [
+      "segments"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "score": {
+        "type": "integer",
+        "description": "Number of large-scale state transitions."
+      }
+    },
+    "required": [
+      "score"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`segments` is null, a segment is null, a copy number is negative, `start >= end`, or two segments of one chromosome overlap."
+    },
+    {
+      "code": 1001,
+      "message": "`genome` is not `GRCh38` or `GRCh37` (the message lists the allowed names)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two adjacent 40 Mb p-arm segments of different allele state -> 1",
+      "input": {
+        "segments": [
+          {
+            "chromosome": "1",
+            "start": 0,
+            "end": 40000000,
+            "majorCopyNumber": 2,
+            "minorCopyNumber": 1
+          },
+          {
+            "chromosome": "1",
+            "start": 40000000,
+            "end": 80000000,
+            "majorCopyNumber": 1,
+            "minorCopyNumber": 1
+          }
+        ]
+      },
+      "output": {
+        "score": 1
+      }
+    }
+  ]
+}

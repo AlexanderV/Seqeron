@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_actionability_level",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Classify Actionability Level",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.ClassifyActionabilityLevel",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Actionability.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ActionabilityHlaSv.cs#OncologyTools.ClassifyActionabilityLevel",
+  "backingUnit": "ONCO-ACTION-001",
+  "description": "Collapse a variant's curated therapy associations to its single highest OncoKB level in the combined order R1 > 1 > 2 > 3A > 3B > 4 > R2; a variant with no leveled association has level None (OncoKB LevelUtils; Chakravarty et al. 2017). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variant": {
+        "type": "object",
+        "properties": {
+          "gene": {
+            "type": "string",
+            "description": "Hugo gene symbol"
+          },
+          "proteinChange": {
+            "type": "string",
+            "description": "Alteration name, e.g. V600E or p.V600E"
+          },
+          "associations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "drug": {
+                  "type": "string",
+                  "description": "Drug or drug combination name"
+                },
+                "level": {
+                  "type": "string",
+                  "enum": [
+                    "Level1",
+                    "Level2",
+                    "Level3A",
+                    "Level3B",
+                    "Level4",
+                    "R1",
+                    "R2",
+                    "None"
+                  ],
+                  "description": "OncoKB level name"
+                }
+              },
+              "required": [
+                "drug",
+                "level"
+              ]
+            },
+            "description": "The variant's curated therapy associations"
+          }
+        },
+        "required": [
+          "gene",
+          "proteinChange",
+          "associations"
+        ],
+        "description": "The variant: a gene symbol, an alteration and its therapy associations."
+      }
+    },
+    "required": [
+      "variant"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "level": {
+        "type": "string",
+        "enum": [
+          "Level1",
+          "Level2",
+          "Level3A",
+          "Level3B",
+          "Level4",
+          "R1",
+          "R2",
+          "None"
+        ],
+        "description": "The variant's highest OncoKB level name."
+      }
+    },
+    "required": [
+      "level"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`variant` or its `associations` list is null."
+    },
+    {
+      "code": 1001,
+      "message": "`gene` or `proteinChange` is empty or whitespace (\"A non-empty symbol is required.\")."
+    },
+    {
+      "code": 1001,
+      "message": "An association level is not an OncoKB level name."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Highest of 3B, 2 and 4",
+      "input": {
+        "variant": {
+          "gene": "BRAF",
+          "proteinChange": "V600E",
+          "associations": [
+            {
+              "drug": "DrugA",
+              "level": "Level3B"
+            },
+            {
+              "drug": "DrugB",
+              "level": "Level2"
+            },
+            {
+              "drug": "DrugC",
+              "level": "Level4"
+            }
+          ]
+        }
+      },
+      "output": {
+        "level": "Level2"
+      }
+    }
+  ]
+}

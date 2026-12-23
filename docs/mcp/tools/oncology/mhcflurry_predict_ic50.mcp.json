@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mhcflurry_predict_ic50",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — MHCflurry Predict IC50",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "MhcflurryAffinityPredictor.PredictIc50",
+  "docRef": "Seqeron.Genomics.Oncology/MhcflurryAffinityPredictor.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.NeoantigenMhc.cs#OncologyTools.MhcflurryPredictIc50",
+  "backingUnit": "ONCO-MHC-001",
+  "description": "MHCflurry pan-allele prediction of a peptide's binding affinity (IC50 in nM) from a weight pack in the caller's workspace: each network scores the encoded peptide against the allele's 37-residue pseudosequence, the IC50 is 50000^(1-output) and the ensemble value is the geometric mean of the networks. Give either an allele name, which is looked up in the bundled allele-sequence table, or a pseudosequence, never both. This is the affinity model only - MHCflurry's presentation and antigen-processing models are not implemented, so the result is not a presentation score (O'Donnell et al. 2020, Cell Systems 11(1):42-48). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "weightPackHandle": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Workspace handle of the MHCflurry weight pack, relative to the workspace root; required, because the pack is a multi-megabyte binary with no inline form."
+      },
+      "peptide": {
+        "type": "string",
+        "description": "The peptide to score: standard amino acids, of a class I length (8-14)."
+      },
+      "allele": {
+        "type": "string",
+        "description": "MHCflurry allele name, e.g. HLA-A*02:01; give this or the pseudosequence, not both."
+      },
+      "pseudosequence": {
+        "type": "string",
+        "description": "A 37-residue MHC pseudosequence; give this or the allele, not both."
+      }
+    },
+    "required": [
+      "weightPackHandle",
+      "peptide"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "ic50Nm": {
+        "type": "number",
+        "description": "Predicted ensemble IC50 in nM (affinity only, not presentation)"
+      },
+      "strength": {
+        "type": "string",
+        "enum": [
+          "Strong",
+          "Weak",
+          "NonBinder"
+        ],
+        "description": "Binding-strength name of that IC50"
+      },
+      "weightPack": {
+        "type": "object",
+        "description": "The weight pack the prediction used, as the workspace reports it.",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The workspace handle, relative to the workspace root"
+          },
+          "size": {
+            "type": "integer",
+            "description": "File size in bytes"
+          },
+          "sha256": {
+            "type": "string",
+            "description": "Lower-case hexadecimal SHA-256 of the file's content"
+          }
+        },
+        "required": [
+          "path",
+          "size",
+          "sha256"
+        ]
+      },
+      "networkCount": {
+        "type": "integer",
+        "description": "Number of networks in the ensemble"
+      }
+    },
+    "required": [
+      "ic50Nm",
+      "strength",
+      "weightPack",
+      "networkCount"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`weightPackHandle` is null, empty or whitespace (\"A non-empty symbol is required.\")."
+    },
+    {
+      "code": 1001,
+      "message": "Both `allele` and `pseudosequence` given, or neither (\"Exactly one of the allele and the pseudosequence is required (Evidence row 13).\")."
+    },
+    {
+      "code": 1001,
+      "message": "`peptide` is null, carries a non-standard residue, or is outside the class I length window 8-14."
+    },
+    {
+      "code": 1001,
+      "message": "The allele name is not in the bundled table (surfaced as a format error)."
+    },
+    {
+      "code": 1001,
+      "message": "`WorkspaceException` - the workspace is not configured, or the handle is invalid, escapes the root, names no file or names a non-regular file. See the handle section below."
+    },
+    {
+      "code": 1001,
+      "message": "The weight pack cannot be parsed by `LoadWeightPack`."
+    }
+  ],
+  "examples": [
+    {
+      "name": "GILGFVFTL against HLA-A*02:01",
+      "input": {
+        "weightPackHandle": "mhcflurry/affinity-weights.bin",
+        "peptide": "GILGFVFTL",
+        "allele": "HLA-A*02:01"
+      },
+      "output": {
+        "ic50Nm": 19.12315,
+        "strength": "Strong",
+        "weightPack": {
+          "path": "mhcflurry/affinity-weights.bin",
+          "size": 4194304,
+          "sha256": "<64 lower-case hex digits of the pack's bytes>"
+        },
+        "networkCount": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "test_breakpoint_clustering",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Test Breakpoint Clustering",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.TestBreakpointClustering",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.ClinicalMisc.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ActionabilityHlaSv.cs#OncologyTools.TestBreakpointClustering",
+  "backingUnit": "ONCO-SV-001",
+  "description": "Criterion A of the chromothripsis criteria: the distances between adjacent breakpoints are compared with the exponential null of random spacing, whose coefficient of variation is 1. Over-dispersed gaps - a tight cluster with a distant outlier - give a coefficient above 1 and a clustered call, while regular spacing gives 0 (Korbel & Campbell 2013, Cell 152(6):1226-1236). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "breakpointPositions": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "minItems": 3,
+        "description": "Breakpoint positions in base pairs (>= 0); at least three, because two gaps are needed for a coefficient of variation."
+      }
+    },
+    "required": [
+      "breakpointPositions"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "breakpointCount": {
+        "type": "integer",
+        "description": "The number of breakpoints given."
+      },
+      "meanGap": {
+        "type": "number",
+        "description": "Mean distance between adjacent breakpoints, in base pairs."
+      },
+      "coefficientOfVariation": {
+        "type": "number",
+        "description": "Population standard deviation of the gaps over their mean; the exponential null is 1."
+      },
+      "isClustered": {
+        "type": "boolean",
+        "description": "Whether the null is rejected (p < 0.05) AND the gaps are over-dispersed (cv > 1)."
+      },
+      "pValue": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Kolmogorov-Smirnov p value against the exponential null; null when the test gives none."
+      }
+    },
+    "required": [
+      "breakpointCount",
+      "meanGap",
+      "coefficientOfVariation",
+      "isClustered",
+      "pValue"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`breakpointPositions` is null."
+    },
+    {
+      "code": 1001,
+      "message": "`At least three breakpoints are required: a coefficient of variation needs two gaps.`"
+    },
+    {
+      "code": 1001,
+      "message": "`A genomic position is non-negative (got <p>).`"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Regular spacing is not clustering",
+      "input": {
+        "breakpointPositions": [
+          0,
+          1000,
+          2000,
+          3000
+        ]
+      },
+      "output": {
+        "breakpointCount": 4,
+        "meanGap": 1000.0,
+        "coefficientOfVariation": 0.0,
+        "isClustered": false
+      }
+    }
+  ]
+}

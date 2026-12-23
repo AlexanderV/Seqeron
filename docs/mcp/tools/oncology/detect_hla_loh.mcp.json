@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "detect_hla_loh",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Detect HLA LOH",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.DetectHlaLoh",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.ClinicalMisc.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ActionabilityHlaSv.cs#OncologyTools.DetectHlaLoh",
+  "backingUnit": "ONCO-HLA-001",
+  "description": "LOHHLA's HLA loss-of-heterozygosity call: exactly one allele at copy number < 0.5 with an allelic-imbalance p value < 0.01, both thresholds strict, so copy-number noise alone cannot over-call the locus; both alleles below 0.5 is a homozygous deletion rather than allele-specific LOH. A raw LOHHLA copy number may be negative (McGranahan et al. 2017, Cell 171(6):1259-1271). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "alleleCopyNumber": {
+        "type": "object",
+        "properties": {
+          "allele1": {
+            "type": "string",
+            "description": "Name of the first allele"
+          },
+          "allele1CopyNumber": {
+            "type": "number",
+            "description": "LOHHLA copy number of the first allele; may be negative"
+          },
+          "allele2": {
+            "type": "string",
+            "description": "Name of the second allele"
+          },
+          "allele2CopyNumber": {
+            "type": "number",
+            "description": "LOHHLA copy number of the second allele; may be negative"
+          },
+          "allelicImbalancePValue": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Allelic-imbalance p value in [0, 1]"
+          }
+        },
+        "required": [
+          "allele1",
+          "allele1CopyNumber",
+          "allele2",
+          "allele2CopyNumber",
+          "allelicImbalancePValue"
+        ],
+        "description": "The two alleles with their copy numbers and the allelic-imbalance p value in [0, 1]."
+      }
+    },
+    "required": [
+      "alleleCopyNumber"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "isLoh": {
+        "type": "boolean",
+        "description": "Whether allele-specific LOH is called."
+      },
+      "lostAllele": {
+        "type": "string",
+        "enum": [
+          "None",
+          "Allele1",
+          "Allele2",
+          "Both"
+        ],
+        "description": "Which allele is below the copy-number threshold: `None`, `Allele1`, `Allele2` or `Both`."
+      },
+      "allelicImbalanceSignificant": {
+        "type": "boolean",
+        "description": "Whether the p value is below 0.01."
+      }
+    },
+    "required": [
+      "isLoh",
+      "lostAllele",
+      "allelicImbalanceSignificant"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`alleleCopyNumber` is null, or an allele name is empty or whitespace."
+    },
+    {
+      "code": 1001,
+      "message": "A copy number is not finite, or `allelicImbalancePValue` is not finite or outside [0, 1]."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Allele 2 lost",
+      "input": {
+        "alleleCopyNumber": {
+          "allele1": "HLA-A*02:01",
+          "allele1CopyNumber": 1.2,
+          "allele2": "HLA-A*24:02",
+          "allele2CopyNumber": 0.3,
+          "allelicImbalancePValue": 0.001
+        }
+      },
+      "output": {
+        "isLoh": true,
+        "lostAllele": "Allele2",
+        "allelicImbalanceSignificant": true
+      }
+    },
+    {
+      "name": "A low copy number without a significant imbalance",
+      "input": {
+        "alleleCopyNumber": {
+          "allele1": "HLA-A*02:01",
+          "allele1CopyNumber": 1.2,
+          "allele2": "HLA-A*24:02",
+          "allele2CopyNumber": 0.3,
+          "allelicImbalancePValue": 0.2
+        }
+      },
+      "output": {
+        "isLoh": false,
+        "lostAllele": "Allele2",
+        "allelicImbalanceSignificant": false
+      }
+    }
+  ]
+}

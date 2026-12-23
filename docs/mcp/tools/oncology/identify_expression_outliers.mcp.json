@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "identify_expression_outliers",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Identify Expression Outliers",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.IdentifyOutlierGenes",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Signatures.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ExpressionImmune.cs#OncologyTools.IdentifyExpressionOutliers",
+  "backingUnit": "ONCO-EXPR-001",
+  "description": "Find the over- and under-expressed genes of a sample: each gene is z-scored against its own reference cohort and reported when the absolute z-score exceeds the threshold, with the direction of the deviation (cBioPortal z-score specification, default threshold 2). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sampleExpression": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        },
+        "description": "The sample's expression value per gene, keyed by gene symbol."
+      },
+      "referenceCohorts": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "description": "The reference cohort per gene, keyed by the same gene symbols; a gene without a cohort is skipped."
+      },
+      "threshold": {
+        "type": "number",
+        "default": 2.0,
+        "description": "Absolute z-score a gene must exceed to be an outlier (finite, > 0); library default 2.0 (cBioPortal)."
+      }
+    },
+    "required": [
+      "sampleExpression",
+      "referenceCohorts"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "outliers": {
+        "type": "array",
+        "description": "The genes whose absolute z-score exceeds the threshold.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "gene": {
+              "type": "string",
+              "description": "Gene symbol"
+            },
+            "zScore": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "The gene's z-score against its reference cohort; null when not finite"
+            },
+            "direction": {
+              "type": "string",
+              "enum": [
+                "Over",
+                "Under"
+              ],
+              "description": "Expression direction name"
+            }
+          },
+          "required": [
+            "gene",
+            "zScore",
+            "direction"
+          ]
+        }
+      }
+    },
+    "required": [
+      "outliers"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`sampleExpression` or `referenceCohorts` is null, or a cohort is null."
+    },
+    {
+      "code": 1001,
+      "message": "A gene key is empty or whitespace (\"A non-empty symbol is required.\")."
+    },
+    {
+      "code": 1001,
+      "message": "`threshold` is not finite or not positive."
+    }
+  ],
+  "examples": [
+    {
+      "name": "One over-expressed gene at the default threshold",
+      "input": {
+        "sampleExpression": {
+          "MYC": 10.0,
+          "GAPDH": 4.0
+        },
+        "referenceCohorts": {
+          "MYC": [
+            2,
+            2,
+            4,
+            6,
+            6
+          ],
+          "GAPDH": [
+            2,
+            2,
+            4,
+            6,
+            6
+          ]
+        }
+      },
+      "output": {
+        "outliers": [
+          {
+            "gene": "MYC",
+            "zScore": 3.0,
+            "direction": "Over"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_tumor_purity_from_estimate_score",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Tumour Purity from ESTIMATE Score",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "ImmuneAnalyzer.EstimateTumorPurity",
+  "docRef": "Seqeron.Genomics.Oncology/ImmuneAnalyzer.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ExpressionImmune.cs#OncologyTools.EstimateTumorPurityFromEstimateScore",
+  "backingUnit": "ONCO-IMMUNE-001",
+  "description": "Absolute tumour purity from an ESTIMATE score by the published cosine transform; the calibration comes from Affymetrix arrays matched to ABSOLUTE calls, so it is platform-contingent, and a score outside the calibrated domain has no purity (Yoshihara et al. 2013, Nature Communications 4:2612). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "estimateScore": {
+        "type": "number",
+        "description": "The ESTIMATE score, i.e. the sum of the immune and stromal enrichment scores (finite)."
+      }
+    },
+    "required": [
+      "estimateScore"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "purity": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Absolute tumour purity `cos(0.6049872018 + 0.0001467884 * score)`; null when the cosine is negative, which the reference implementation reports as NA."
+      }
+    },
+    "required": [
+      "purity"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`estimateScore` is not finite (\"A finite value is required\")."
+    },
+    {
+      "code": "limitation",
+      "message": "Structured limitation error ONCO-IMMUNE-001 under the server's default Strict mode - see below."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Score 0 -> purity 0.8225",
+      "input": {
+        "estimateScore": 0
+      },
+      "output": {
+        "purity": 0.8225093766958238
+      }
+    },
+    {
+      "name": "Score outside the calibrated domain -> null",
+      "input": {
+        "estimateScore": 7000
+      },
+      "output": {
+        "purity": null
+      }
+    }
+  ],
+  "limitation": {
+    "limitationId": "ONCO-IMMUNE-001",
+    "branch": "immune-cell deconvolution / ESTIMATE purity (no CIBERSORT-LM22 parity)",
+    "category": "DataBlocked",
+    "minimumMode": "Moderate",
+    "serverDefaultMode": "Strict",
+    "errorCode": "limitation",
+    "reportPath": "docs/Validation/reports/ONCO-IMMUNE-001.md",
+    "note": "Under the server's default Strict mode this tool returns the structured limitation error of Seqeron.Mcp.Oncology/ToolErrorMessages.cs (isError: true, structuredContent.error with stop: true) instead of a value; a human operator relaxes the policy with SEQERON_LIMITATION_MODE=moderate|permissive at launch."
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mutect2_tumor_log10_odds",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Mutect2 Tumour Log10 Odds",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.CalculateMutect2TumorLog10Odds",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.SomaticCalling.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.SomaticCalling.cs#OncologyTools.Mutect2TumorLog10Odds",
+  "backingUnit": "ONCO-SOMATIC-001",
+  "description": "GATK Mutect2 tumour log10 odds (TLOD): the log10 evidence ratio between the two-allele and the reference-only allele set at a site; 0 with no covering read (Benjamin et al. 2019, bioRxiv 861054). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "refReads": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Reference-supporting reads (>= 0)."
+      },
+      "altReads": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Alternate-supporting reads (>= 0)."
+      },
+      "baseQuality": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Phred base quality assumed for every read (> 0), e.g. 30."
+      }
+    },
+    "required": [
+      "refReads",
+      "altReads",
+      "baseQuality"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "log10Odds": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "The TLOD, or null when the value is not finite."
+      }
+    },
+    "required": [
+      "log10Odds"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A read count is negative, or `baseQuality < 1` (`ArgumentOutOfRangeException`)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "No covering read -> 0",
+      "input": {
+        "refReads": 0,
+        "altReads": 0,
+        "baseQuality": 30
+      },
+      "output": {
+        "log10Odds": 0.0
+      }
+    }
+  ]
+}

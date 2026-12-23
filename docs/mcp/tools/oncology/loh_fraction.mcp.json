@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "loh_fraction",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — LOH Fraction",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.CalculateLOHFraction",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.HrdLoh.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.HrdLoh.cs#OncologyTools.LohFraction",
+  "backingUnit": "ONCO-LOH-001",
+  "description": "Length-weighted fraction of one chromosome's covered length that is under loss of heterozygosity; a chromosome absent from the segments has no covered length and fraction 0 (ASCAT / facets-suite; scarHRD). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string",
+              "description": "Chromosome identifier of the segment."
+            },
+            "start": {
+              "type": "integer",
+              "description": "Segment start in base pairs."
+            },
+            "end": {
+              "type": "integer",
+              "description": "Segment end in base pairs (length = end - start)."
+            },
+            "majorCopyNumber": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Copy number of the major allele."
+            },
+            "minorCopyNumber": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Copy number of the minor allele."
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end",
+            "majorCopyNumber",
+            "minorCopyNumber"
+          ]
+        },
+        "description": "Allele-specific copy-number segments; segments of a chromosome must not overlap, start < end and copy numbers >= 0."
+      },
+      "chromosome": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Chromosome identifier to score, matched exactly (ordinal), e.g. chr1."
+      },
+      "includeHomozygousDeletions": {
+        "type": "boolean",
+        "default": true,
+        "description": "true (default, ASCAT / facets-suite): a homozygous deletion counts as LOH; false (scarHRD segment criterion): LOH requires a non-zero major copy number. Homozygous deletions stay in the denominator either way."
+      }
+    },
+    "required": [
+      "segments",
+      "chromosome"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "lohFraction": {
+        "type": "number",
+        "description": "Fraction of the chromosome's covered length under LOH, in [0, 1]."
+      }
+    },
+    "required": [
+      "lohFraction"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`segments` is null, a segment is null, a copy number is negative, `start >= end`, or two segments of one chromosome overlap."
+    },
+    {
+      "code": 1001,
+      "message": "`chromosome` is null, empty or whitespace (\"A non-empty symbol is required.\")."
+    }
+  ],
+  "examples": [
+    {
+      "name": "chr1 partially under LOH -> 20 Mb / 60 Mb",
+      "input": {
+        "segments": [
+          {
+            "chromosome": "1",
+            "start": 0,
+            "end": 20000000,
+            "majorCopyNumber": 1,
+            "minorCopyNumber": 0
+          },
+          {
+            "chromosome": "1",
+            "start": 20000000,
+            "end": 60000000,
+            "majorCopyNumber": 1,
+            "minorCopyNumber": 1
+          }
+        ],
+        "chromosome": "1"
+      },
+      "output": {
+        "lohFraction": 0.3333333333333333
+      }
+    },
+    {
+      "name": "Chromosome wholly under LOH -> 1.0",
+      "input": {
+        "segments": [
+          {
+            "chromosome": "3",
+            "start": 0,
+            "end": 40000000,
+            "majorCopyNumber": 1,
+            "minorCopyNumber": 0
+          }
+        ],
+        "chromosome": "3"
+      },
+      "output": {
+        "lohFraction": 1.0
+      }
+    }
+  ]
+}

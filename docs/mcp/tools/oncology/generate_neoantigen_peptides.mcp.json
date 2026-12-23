@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "generate_neoantigen_peptides",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Generate Neoantigen Peptides",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.GenerateNeoantigenPeptides",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Neoantigen.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.NeoantigenMhc.cs#OncologyTools.GenerateNeoantigenPeptides",
+  "backingUnit": "ONCO-NEO-001",
+  "description": "Enumerate the neoantigen candidate peptides of a missense substitution: every window of each requested length that SPANS the mutated residue, each paired with the wild-type peptide of the same window, which differs from it in that one residue only. The default lengths are the NetMHCpan-4.1 class I window 8-14, and a mutation near a terminus simply yields fewer windows (Li et al. 2020, Briefings in Bioinformatics 21(3):1016-1029; Wells et al. 2020, Cell 183(3):818-834). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "wildTypeProtein": {
+        "type": "string",
+        "minLength": 1,
+        "description": "The wild-type protein sequence, one letter per residue; must be non-empty."
+      },
+      "mutantResidue": {
+        "type": "string",
+        "description": "The substituted residue: a single standard amino-acid letter."
+      },
+      "mutationPosition": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based position of the substitution in the protein."
+      },
+      "minLength": {
+        "type": "integer",
+        "default": 8,
+        "minimum": 1,
+        "description": "Shortest peptide length to generate (>= 1; default 8, the NetMHCpan-4.1 class I minimum)."
+      },
+      "maxLength": {
+        "type": "integer",
+        "default": 14,
+        "description": "Longest peptide length to generate (>= minLength; default 14, the NetMHCpan-4.1 class I maximum)."
+      }
+    },
+    "required": [
+      "wildTypeProtein",
+      "mutantResidue",
+      "mutationPosition"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "peptides": {
+        "type": "array",
+        "description": "Every window that spans the mutated residue, shortest length first.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "length": {
+              "type": "integer",
+              "description": "Peptide length k"
+            },
+            "startPosition": {
+              "type": "integer",
+              "description": "1-based start of the window in the protein"
+            },
+            "mutantPeptide": {
+              "type": "string",
+              "description": "The mutant peptide"
+            },
+            "wildTypePeptide": {
+              "type": "string",
+              "description": "The wild-type peptide of the same window"
+            },
+            "mutationOffset": {
+              "type": "integer",
+              "description": "0-based offset of the mutated residue inside the peptide"
+            }
+          },
+          "required": [
+            "length",
+            "startPosition",
+            "mutantPeptide",
+            "wildTypePeptide",
+            "mutationOffset"
+          ]
+        }
+      }
+    },
+    "required": [
+      "peptides"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`wildTypeProtein` is null or empty."
+    },
+    {
+      "code": 1001,
+      "message": "`mutantResidue` is not a single standard amino-acid letter (ACDEFGHIKLMNPQRSTVWY)."
+    },
+    {
+      "code": 1001,
+      "message": "`mutationPosition` outside [1, protein length]."
+    },
+    {
+      "code": 1001,
+      "message": "`minLength < 1`, `maxLength < minLength`, or a requested length exceeds the protein."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Y5C, 8-mers only",
+      "input": {
+        "wildTypeProtein": "MKTAYIAKQRSTVWLNDEFGH",
+        "mutantResidue": "C",
+        "mutationPosition": 5,
+        "minLength": 8,
+        "maxLength": 8
+      },
+      "output": {
+        "peptides": [
+          {
+            "length": 8,
+            "startPosition": 1,
+            "mutantPeptide": "MKTACIAK",
+            "wildTypePeptide": "MKTAYIAK",
+            "mutationOffset": 4
+          },
+          {
+            "length": 8,
+            "startPosition": 2,
+            "mutantPeptide": "KTACIAKQ",
+            "wildTypePeptide": "KTAYIAKQ",
+            "mutationOffset": 3
+          },
+          {
+            "length": 8,
+            "startPosition": 3,
+            "mutantPeptide": "TACIAKQR",
+            "wildTypePeptide": "TAYIAKQR",
+            "mutationOffset": 2
+          },
+          {
+            "length": 8,
+            "startPosition": 4,
+            "mutantPeptide": "ACIAKQRS",
+            "wildTypePeptide": "AYIAKQRS",
+            "mutationOffset": 1
+          },
+          {
+            "length": 8,
+            "startPosition": 5,
+            "mutantPeptide": "CIAKQRST",
+            "wildTypePeptide": "YIAKQRST",
+            "mutationOffset": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "Mutation at the N-terminus truncates the window set",
+      "input": {
+        "wildTypeProtein": "MKTAYIAKQRSTVWLNDEFGH",
+        "mutantResidue": "V",
+        "mutationPosition": 1,
+        "minLength": 9,
+        "maxLength": 9
+      },
+      "output": {
+        "peptides": [
+          {
+            "length": 9,
+            "startPosition": 1,
+            "mutantPeptide": "VKTAYIAKQ",
+            "wildTypePeptide": "MKTAYIAKQ",
+            "mutationOffset": 0
+          }
+        ]
+      }
+    }
+  ]
+}

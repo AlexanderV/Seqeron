@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "deconvolute_immune_cells_nusvr",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Deconvolute Immune Cells (nu-SVR)",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "ImmuneAnalyzer.DeconvoluteImmuneCellsNuSvr",
+  "docRef": "Seqeron.Genomics.Oncology/ImmuneAnalyzer.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ExpressionImmune.cs#OncologyTools.DeconvoluteImmuneCellsNuSvr",
+  "backingUnit": "ONCO-IMMUNE-001",
+  "description": "Estimate the immune-cell composition of a bulk expression profile by nu-support-vector regression over a grid of nu values, keeping the fit with the lowest error and reporting which nu won; the reference is the bundled ABIS-Seq matrix or a caller-supplied one, not CIBERSORT's LM22 (Newman et al. 2015, Nature Methods 12(5):453-457; Monaco et al. 2019, Cell Reports 26(6):1627-1640). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "expressionProfile": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        },
+        "description": "The bulk mixture's expression value per gene, keyed by gene symbol; values must be finite."
+      },
+      "signatureMatrix": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "description": "Optional replacement signature matrix: cell type to gene to expression. Omit for the bundled ABIS-Seq matrix."
+      },
+      "nuValues": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Optional replacement nu grid, each value in (0, 1]. Omit for the library grid 0.25, 0.5, 0.75 (CIBERSORT)."
+      }
+    },
+    "required": [
+      "expressionProfile"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "cellFractions": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        },
+        "description": "Fraction of every cell type, normalised to sum to 1"
+      },
+      "bestNu": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "The nu with the lowest RMSE; null when not finite, 0 when no fit was attempted"
+      },
+      "correlation": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Pearson correlation of the reconstructed mixture; null when not finite"
+      },
+      "rmse": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Root-mean-square error of the reconstruction; null when not finite"
+      },
+      "overlappingGenes": {
+        "type": "integer",
+        "description": "Signature genes present in the expression profile"
+      }
+    },
+    "required": [
+      "cellFractions",
+      "bestNu",
+      "correlation",
+      "rmse",
+      "overlappingGenes"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`expressionProfile` is null, or a gene key / cell-type key is empty or whitespace."
+    },
+    {
+      "code": 1001,
+      "message": "A signature profile is null, a value is not finite, or a `nuValues` entry is outside (0, 1]."
+    },
+    {
+      "code": "limitation",
+      "message": "Structured limitation error ONCO-IMMUNE-001 under the server's default Strict mode - see below."
+    }
+  ],
+  "examples": [
+    {
+      "name": "scikit-learn NuSVR reference mixture (nu = 0.75)",
+      "input": {
+        "expressionProfile": {
+          "a1": 5.0,
+          "a2": 4.0,
+          "a3": 3.0,
+          "b1": 1.8,
+          "b2": 1.4,
+          "b3": 1.0,
+          "c1": 3.3,
+          "c2": 1.2,
+          "c3": 2.4
+        },
+        "signatureMatrix": {
+          "TypeA": {
+            "a1": 10,
+            "a2": 8,
+            "a3": 6
+          },
+          "TypeB": {
+            "b1": 9,
+            "b2": 7,
+            "b3": 5
+          },
+          "TypeC": {
+            "c1": 11,
+            "c2": 4,
+            "c3": 8
+          }
+        }
+      },
+      "output": {
+        "cellFractions": {
+          "TypeA": 0.508497,
+          "TypeB": 0.179491,
+          "TypeC": 0.312012
+        },
+        "bestNu": 0.75,
+        "correlation": 1.0,
+        "rmse": 0.0,
+        "overlappingGenes": 9
+      }
+    }
+  ],
+  "limitation": {
+    "limitationId": "ONCO-IMMUNE-001",
+    "branch": "immune-cell deconvolution / ESTIMATE purity (no CIBERSORT-LM22 parity)",
+    "category": "DataBlocked",
+    "minimumMode": "Moderate",
+    "serverDefaultMode": "Strict",
+    "errorCode": "limitation",
+    "reportPath": "docs/Validation/reports/ONCO-IMMUNE-001.md",
+    "note": "Under the server's default Strict mode this tool returns the structured limitation error of Seqeron.Mcp.Oncology/ToolErrorMessages.cs (isError: true, structuredContent.error with stop: true) instead of a value; a human operator relaxes the policy with SEQERON_LIMITATION_MODE=moderate|permissive at launch."
+  }
+}

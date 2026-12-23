@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "hrd_score",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — HRD Score",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.CalculateHRDScore",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.HrdLoh.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.HrdLoh.cs#OncologyTools.HrdScore",
+  "backingUnit": "ONCO-HRD-001",
+  "description": "Combined homologous-recombination-deficiency score: the unweighted sum of the HRD-LOH, telomeric-allelic-imbalance and large-scale-state-transition counts (Telli et al. 2016, Clinical Cancer Research 22(15):3764-3773). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "loh": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "HRD-LOH count (>= 0), Abkevich et al. 2012."
+      },
+      "tai": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Telomeric allelic-imbalance count (>= 0), Birkbak et al. 2012."
+      },
+      "lst": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Large-scale state-transition count (>= 0), Popova et al. 2012."
+      }
+    },
+    "required": [
+      "loh",
+      "tai",
+      "lst"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "score": {
+        "type": "integer",
+        "description": "Unweighted sum `loh + tai + lst`."
+      }
+    },
+    "required": [
+      "score"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "A component count cannot be negative (`ArgumentOutOfRangeException`)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Telli 2016 worked triple (20, 15, 12)",
+      "input": {
+        "loh": 20,
+        "tai": 15,
+        "lst": 12
+      },
+      "output": {
+        "score": 47
+      }
+    },
+    {
+      "name": "Near-diploid sample",
+      "input": {
+        "loh": 0,
+        "tai": 0,
+        "lst": 0
+      },
+      "output": {
+        "score": 0
+      }
+    }
+  ]
+}

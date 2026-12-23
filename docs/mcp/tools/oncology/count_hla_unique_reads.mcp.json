@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "count_hla_unique_reads",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Count HLA Unique Reads",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.CountHlaUniqueReads",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.ClinicalMisc.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ActionabilityHlaSv.cs#OncologyTools.CountHlaUniqueReads",
+  "backingUnit": "ONCO-HLA-001",
+  "description": "Count the reads supporting each mismatch position of an HLA allele: a read that covers several mismatch positions is counted only at the FIRST of them, so no read is counted twice, and a position covered by no read is reported with a count of 0 rather than left out (LOHHLA step 4, bedtools intersect -loj; McGranahan et al. 2017). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Read name"
+            },
+            "start": {
+              "type": "integer",
+              "description": "1-based first covered position"
+            },
+            "end": {
+              "type": "integer",
+              "description": "1-based last covered position"
+            }
+          },
+          "required": [
+            "name",
+            "start",
+            "end"
+          ]
+        },
+        "description": "The read spans: a read name and its 1-based first and last covered position."
+      },
+      "mismatchPositions": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "The 1-based mismatch positions of the allele; repetitions are ignored."
+      }
+    },
+    "required": [
+      "reads",
+      "mismatchPositions"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "counts": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "integer"
+        },
+        "description": "Reads assigned to each distinct mismatch position, keyed by the position."
+      }
+    },
+    "required": [
+      "counts"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`reads`, a read, or `mismatchPositions` is null."
+    },
+    {
+      "code": 1001,
+      "message": "A read name is empty or whitespace, or a span or position is not a valid 1-based coordinate."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A read spanning both sites is counted once",
+      "input": {
+        "reads": [
+          {
+            "name": "r1",
+            "start": 1,
+            "end": 5
+          },
+          {
+            "name": "r2",
+            "start": 4,
+            "end": 9
+          },
+          {
+            "name": "r3",
+            "start": 1,
+            "end": 10
+          }
+        ],
+        "mismatchPositions": [
+          3,
+          7
+        ]
+      },
+      "output": {
+        "counts": {
+          "3": 2,
+          "7": 1
+        }
+      }
+    }
+  ]
+}

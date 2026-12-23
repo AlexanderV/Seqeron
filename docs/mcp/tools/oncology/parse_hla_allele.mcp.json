@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "parse_hla_allele",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Parse HLA Allele",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.ParseHlaAllele",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.ClinicalMisc.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ActionabilityHlaSv.cs#OncologyTools.ParseHlaAllele",
+  "backingUnit": "ONCO-HLA-001",
+  "description": "Parse an IPD-IMGT/HLA allele name into its gene, its two to four colon-separated fields and its expression-status suffix (N null, L low, S secreted, C cytoplasm, A aberrant, Q questionable). Every field carries at least two digits and a leading zero only pads 1-9; the HLA- prefix may be left out for the genes of the database, whose release files write A*02:01, and the returned name always carries it (hla.alleles.org 'Naming Alleles'; Marsh et al. 2010, Tissue Antigens 75(4):291-455). Membership of the name in the database is not checked. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "alleleName": {
+        "type": "string",
+        "minLength": 1,
+        "description": "The allele name, e.g. HLA-A*02:01 or HLA-A*24:02:01:02L."
+      }
+    },
+    "required": [
+      "alleleName"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "description": "The normalised allele name, always with the `HLA-` prefix."
+      },
+      "gene": {
+        "type": "string",
+        "description": "The gene, e.g. `A`, `B`, `DRB1`."
+      },
+      "fields": {
+        "type": "array",
+        "description": "The two to four colon-separated fields, as written."
+      },
+      "suffix": {
+        "type": "string",
+        "description": "Expression-status name: `None`, `Null`, `Low`, `Secreted`, `Cytoplasm`, `Aberrant` or `Questionable`."
+      },
+      "alleleGroup": {
+        "type": "string",
+        "description": "The first field (allele group)."
+      },
+      "protein": {
+        "type": "string",
+        "description": "The second field (protein)."
+      }
+    },
+    "required": [
+      "name",
+      "gene",
+      "fields",
+      "suffix",
+      "alleleGroup",
+      "protein"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`alleleName` is null, empty or whitespace (\"A non-empty symbol is required.\")."
+    },
+    {
+      "code": 1001,
+      "message": "The name does not follow the IPD-IMGT/HLA grammar - wrong gene, fewer than two or more than four fields, a field of fewer than two digits, an over-padded field, or an unknown suffix (FormatException)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two-field allele name",
+      "input": {
+        "alleleName": "HLA-A*02:01"
+      },
+      "output": {
+        "name": "HLA-A*02:01",
+        "gene": "A",
+        "fields": [
+          "02",
+          "01"
+        ],
+        "suffix": "None",
+        "alleleGroup": "02",
+        "protein": "01"
+      }
+    },
+    {
+      "name": "Four fields with a low-expression suffix",
+      "input": {
+        "alleleName": "HLA-A*24:02:01:02L"
+      },
+      "output": {
+        "name": "HLA-A*24:02:01:02L",
+        "gene": "A",
+        "fields": [
+          "24",
+          "02",
+          "01",
+          "02"
+        ],
+        "suffix": "Low",
+        "alleleGroup": "24",
+        "protein": "02"
+      }
+    }
+  ]
+}

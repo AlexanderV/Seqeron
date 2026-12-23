@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_hla_mismatch_sites",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Find HLA Mismatch Sites",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.FindHlaMismatchSites",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.ClinicalMisc.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ActionabilityHlaSv.cs#OncologyTools.FindHlaMismatchSites",
+  "backingUnit": "ONCO-HLA-001",
+  "description": "The positions at which two aligned HLA allele sequences differ, as 1-based positions in each FULL input sequence, so a local alignment's start offsets are added. Gap columns are not mismatch sites, and two identical alleles yield none, which is the homozygous case LOHHLA cannot assess (LOHHLA step 3, getMisMatchPositionsPairwiseAlignment; McGranahan et al. 2017). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "alignment": {
+        "type": "object",
+        "properties": {
+          "alignedSequence1": {
+            "type": "string",
+            "description": "The first aligned row, gaps included"
+          },
+          "alignedSequence2": {
+            "type": "string",
+            "description": "The second aligned row, equally long"
+          },
+          "score": {
+            "type": "integer",
+            "description": "The alignment score (not read by this tool)"
+          },
+          "alignmentType": {
+            "type": "string",
+            "enum": [
+              "Global",
+              "Local",
+              "SemiGlobal"
+            ],
+            "description": "Alignment type name, case-insensitive"
+          },
+          "startPosition1": {
+            "type": "integer",
+            "description": "0-based start of the alignment in the first full sequence"
+          },
+          "startPosition2": {
+            "type": "integer",
+            "description": "0-based start of the alignment in the second full sequence"
+          },
+          "endPosition1": {
+            "type": "integer",
+            "description": "0-based end of the alignment in the first full sequence"
+          },
+          "endPosition2": {
+            "type": "integer",
+            "description": "0-based end of the alignment in the second full sequence"
+          }
+        },
+        "required": [
+          "alignedSequence1",
+          "alignedSequence2",
+          "score",
+          "alignmentType",
+          "startPosition1",
+          "startPosition2",
+          "endPosition1",
+          "endPosition2"
+        ],
+        "description": "The pairwise alignment: two equally long aligned rows with the alignment's start and end positions."
+      }
+    },
+    "required": [
+      "alignment"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "sites": {
+        "type": "array",
+        "description": "The mismatch sites, as 1-based positions in each full input sequence.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "position1": {
+              "type": "integer",
+              "description": "1-based position in the first full sequence"
+            },
+            "position2": {
+              "type": "integer",
+              "description": "1-based position in the second full sequence"
+            }
+          },
+          "required": [
+            "position1",
+            "position2"
+          ]
+        }
+      }
+    },
+    "required": [
+      "sites"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`alignment` is null, or an aligned row is null."
+    },
+    {
+      "code": 1001,
+      "message": "The two aligned rows are not equally long."
+    },
+    {
+      "code": 1001,
+      "message": "`alignmentType` is not one of `Global`, `Local`, `SemiGlobal` (the message lists the allowed names)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two substitutions in a gapless global alignment",
+      "input": {
+        "alignment": {
+          "alignedSequence1": "ACGTACGT",
+          "alignedSequence2": "ACATACAT",
+          "score": 0,
+          "alignmentType": "Global",
+          "startPosition1": 0,
+          "startPosition2": 0,
+          "endPosition1": 7,
+          "endPosition2": 7
+        }
+      },
+      "output": {
+        "sites": [
+          {
+            "position1": 3,
+            "position2": 3
+          },
+          {
+            "position1": 7,
+            "position2": 7
+          }
+        ]
+      }
+    }
+  ]
+}

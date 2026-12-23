@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "to_fda_evidence_level",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — To FDA Evidence Level",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.ToFdaEvidenceLevel",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Actionability.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ActionabilityHlaSv.cs#OncologyTools.ToFdaEvidenceLevel",
+  "backingUnit": "ONCO-ACTION-001",
+  "description": "Map an OncoKB therapeutic level to the FDA evidence level of its companion-diagnostic tier: the standard-care levels 1, 2 and R1 map to FDA Level 2, the investigational levels 3A, 3B, 4 and R2 to FDA Level 3, and None stays None (OncoKB FdaAlterationUtils.convertToFdaLevel; Chakravarty et al. 2017, JCO Precision Oncology 1:1-16). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "level": {
+        "type": "string",
+        "enum": [
+          "Level1",
+          "Level2",
+          "Level3A",
+          "Level3B",
+          "Level4",
+          "R1",
+          "R2",
+          "None"
+        ],
+        "description": "OncoKB level name, case-insensitive: Level1, Level2, Level3A, Level3B, Level4, R1, R2 or None."
+      }
+    },
+    "required": [
+      "level"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "fdaEvidenceLevel": {
+        "type": "string",
+        "enum": [
+          "Level2",
+          "Level3",
+          "None"
+        ],
+        "description": "FDA evidence-level name: `Level2`, `Level3` or `None`."
+      }
+    },
+    "required": [
+      "fdaEvidenceLevel"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`level` is null, empty, or not an OncoKB level name (the message lists the allowed names)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Level 1 -> FDA Level 2",
+      "input": {
+        "level": "Level1"
+      },
+      "output": {
+        "fdaEvidenceLevel": "Level2"
+      }
+    },
+    {
+      "name": "Level 3A -> FDA Level 3",
+      "input": {
+        "level": "Level3A"
+      },
+      "output": {
+        "fdaEvidenceLevel": "Level3"
+      }
+    }
+  ]
+}

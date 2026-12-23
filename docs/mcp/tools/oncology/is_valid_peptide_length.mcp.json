@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "is_valid_peptide_length",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Is Valid Peptide Length",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.IsValidPeptideLength",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Neoantigen.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.NeoantigenMhc.cs#OncologyTools.IsValidPeptideLength",
+  "backingUnit": "ONCO-MHC-001",
+  "description": "Whether a peptide length can bind the given MHC class at all: 8-14 residues for class I, whose closed groove limits the ligand (NetMHCpan-4.1, Reynisson et al. 2020, Nucleic Acids Research 48(W1):W449-W454), and 13-25 for class II, whose open groove lets the peptide extend (IEDB MHC class II tool description). A non-positive length is never valid. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "length": {
+        "type": "integer",
+        "description": "The peptide length in residues."
+      },
+      "mhcClass": {
+        "type": "string",
+        "enum": [
+          "ClassI",
+          "ClassII"
+        ],
+        "description": "MHC class name, case-insensitive: ClassI or ClassII."
+      }
+    },
+    "required": [
+      "length",
+      "mhcClass"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "isValidPeptideLength": {
+        "type": "boolean",
+        "description": "Whether the length lies in the class's binding window."
+      }
+    },
+    "required": [
+      "isValidPeptideLength"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`mhcClass` is null, empty, or not one of `ClassI`, `ClassII` (the message lists the allowed names)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A 9-mer binds class I",
+      "input": {
+        "length": 9,
+        "mhcClass": "ClassI"
+      },
+      "output": {
+        "isValidPeptideLength": true
+      }
+    },
+    {
+      "name": "The same 9-mer is too short for class II",
+      "input": {
+        "length": 9,
+        "mhcClass": "ClassII"
+      },
+      "output": {
+        "isValidPeptideLength": false
+      }
+    }
+  ]
+}

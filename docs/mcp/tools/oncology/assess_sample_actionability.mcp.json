@@ -1,0 +1,374 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "assess_sample_actionability",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Assess Sample Actionability",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.AssessSampleActionability",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Actionability.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ActionabilityHlaSv.cs#OncologyTools.AssessSampleActionability",
+  "backingUnit": "ONCO-ACTION-001",
+  "description": "Roll a sample's annotated variants up to the oncokb-annotator clinical columns: the highest therapeutic, sensitivity, resistance, diagnostic and prognostic levels, the drugs reported per level, the number of DISTINCT variants with a sensitivity or resistance level, the number of ROWS carrying a diagnostic or prognostic level, and #MUTATIONS, which counts input rows (oncokb-annotator AnnotatorCore.process_clinical_data). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variants": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "variant": {
+              "type": "object",
+              "description": "A variant: a gene symbol, an alteration and its curated therapy associations.",
+              "properties": {
+                "gene": {
+                  "type": "string",
+                  "description": "Hugo gene symbol"
+                },
+                "proteinChange": {
+                  "type": "string",
+                  "description": "Alteration name, e.g. V600E or p.V600E"
+                },
+                "associations": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "drug": {
+                        "type": "string",
+                        "description": "Drug or drug combination name"
+                      },
+                      "level": {
+                        "type": "string",
+                        "enum": [
+                          "Level1",
+                          "Level2",
+                          "Level3A",
+                          "Level3B",
+                          "Level4",
+                          "R1",
+                          "R2",
+                          "None"
+                        ],
+                        "description": "OncoKB level name"
+                      }
+                    },
+                    "required": [
+                      "drug",
+                      "level"
+                    ]
+                  },
+                  "description": "The variant's curated therapy associations"
+                }
+              },
+              "required": [
+                "gene",
+                "proteinChange",
+                "associations"
+              ]
+            },
+            "diagnostic": {
+              "type": "string",
+              "enum": [
+                "Dx1",
+                "Dx2",
+                "Dx3",
+                "None"
+              ],
+              "description": "The row's diagnostic level name"
+            },
+            "prognostic": {
+              "type": "string",
+              "enum": [
+                "Px1",
+                "Px2",
+                "Px3",
+                "None"
+              ],
+              "description": "The row's prognostic level name"
+            },
+            "oncogenicity": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Oncogenicity name, e.g. Oncogenic, LikelyOncogenic, PredictedOncogenic, Resistance; omit for unknown"
+            },
+            "pathogenicity": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Germline pathogenicity name, e.g. Pathogenic, LikelyPathogenic; omit for unknown"
+            },
+            "variantName": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Display name of the variant; omit to use gene + protein change"
+            }
+          },
+          "required": [
+            "variant",
+            "diagnostic",
+            "prognostic"
+          ]
+        },
+        "description": "The annotated variants of one sample, one record per input row."
+      }
+    },
+    "required": [
+      "variants"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "highestLevel": {
+        "type": "string",
+        "enum": [
+          "Level1",
+          "Level2",
+          "Level3A",
+          "Level3B",
+          "Level4",
+          "R1",
+          "R2",
+          "None"
+        ],
+        "description": "Highest therapeutic level in the combined order"
+      },
+      "highestSensitiveLevel": {
+        "type": "string",
+        "enum": [
+          "Level1",
+          "Level2",
+          "Level3A",
+          "Level3B",
+          "Level4",
+          "R1",
+          "R2",
+          "None"
+        ],
+        "description": "Highest sensitivity level"
+      },
+      "highestResistanceLevel": {
+        "type": "string",
+        "enum": [
+          "Level1",
+          "Level2",
+          "Level3A",
+          "Level3B",
+          "Level4",
+          "R1",
+          "R2",
+          "None"
+        ],
+        "description": "Highest resistance level"
+      },
+      "highestDiagnosticLevel": {
+        "type": "string",
+        "enum": [
+          "Dx1",
+          "Dx2",
+          "Dx3",
+          "None"
+        ],
+        "description": "Highest diagnostic level"
+      },
+      "highestPrognosticLevel": {
+        "type": "string",
+        "enum": [
+          "Px1",
+          "Px2",
+          "Px3",
+          "None"
+        ],
+        "description": "Highest prognostic level"
+      },
+      "therapiesByLevel": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "drug": {
+                "type": "string",
+                "description": "Drug name"
+              },
+              "variant": {
+                "type": "string",
+                "description": "The variant's display name"
+              }
+            },
+            "required": [
+              "drug",
+              "variant"
+            ]
+          }
+        },
+        "description": "The drugs reported at each level, keyed by level name"
+      },
+      "sensitiveVariantCount": {
+        "type": "integer",
+        "description": "Distinct variants with a sensitivity level"
+      },
+      "resistanceVariantCount": {
+        "type": "integer",
+        "description": "Distinct variants with a resistance level"
+      },
+      "diagnosticVariantCount": {
+        "type": "integer",
+        "description": "Rows carrying a diagnostic level"
+      },
+      "prognosticVariantCount": {
+        "type": "integer",
+        "description": "Rows carrying a prognostic level"
+      },
+      "variantCount": {
+        "type": "integer",
+        "description": "oncokb-annotator #MUTATIONS: the number of input rows"
+      },
+      "oncogenicVariants": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Names of the oncogenic rows"
+      },
+      "germlinePathogenicVariants": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Names of the germline-pathogenic rows"
+      },
+      "resistanceVariants": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Names of the rows annotated Resistance"
+      }
+    },
+    "required": [
+      "highestLevel",
+      "highestSensitiveLevel",
+      "highestResistanceLevel",
+      "highestDiagnosticLevel",
+      "highestPrognosticLevel",
+      "therapiesByLevel",
+      "sensitiveVariantCount",
+      "resistanceVariantCount",
+      "diagnosticVariantCount",
+      "prognosticVariantCount",
+      "variantCount",
+      "oncogenicVariants",
+      "germlinePathogenicVariants",
+      "resistanceVariants"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`variants`, a row, its `variant`, or the variant's `associations` list is null."
+    },
+    {
+      "code": 1001,
+      "message": "A `gene` or `proteinChange` is empty or whitespace."
+    },
+    {
+      "code": 1001,
+      "message": "A level, oncogenicity or pathogenicity name is not a defined name (the message lists the allowed names)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two rows of one variant plus a resistance variant",
+      "input": {
+        "variants": [
+          {
+            "variant": {
+              "gene": "BRAF",
+              "proteinChange": "p.V600E",
+              "associations": [
+                {
+                  "drug": "Vemurafenib",
+                  "level": "Level1"
+                }
+              ]
+            },
+            "diagnostic": "None",
+            "prognostic": "None"
+          },
+          {
+            "variant": {
+              "gene": "BRAF",
+              "proteinChange": "p.V600E",
+              "associations": [
+                {
+                  "drug": "Dabrafenib",
+                  "level": "Level1"
+                }
+              ]
+            },
+            "diagnostic": "None",
+            "prognostic": "None"
+          },
+          {
+            "variant": {
+              "gene": "EGFR",
+              "proteinChange": "p.T790M",
+              "associations": [
+                {
+                  "drug": "Osimertinib",
+                  "level": "R1"
+                }
+              ]
+            },
+            "diagnostic": "Dx2",
+            "prognostic": "Px1"
+          }
+        ]
+      },
+      "output": {
+        "highestLevel": "R1",
+        "highestSensitiveLevel": "Level1",
+        "highestResistanceLevel": "R1",
+        "highestDiagnosticLevel": "Dx2",
+        "highestPrognosticLevel": "Px1",
+        "therapiesByLevel": {
+          "Level1": [
+            {
+              "drug": "Vemurafenib",
+              "variant": "BRAF p.V600E"
+            },
+            {
+              "drug": "Dabrafenib",
+              "variant": "BRAF p.V600E"
+            }
+          ],
+          "R1": [
+            {
+              "drug": "Osimertinib",
+              "variant": "EGFR p.T790M"
+            }
+          ]
+        },
+        "sensitiveVariantCount": 1,
+        "resistanceVariantCount": 1,
+        "diagnosticVariantCount": 1,
+        "prognosticVariantCount": 1,
+        "variantCount": 3,
+        "oncogenicVariants": [],
+        "germlinePathogenicVariants": [],
+        "resistanceVariants": []
+      }
+    }
+  ]
+}

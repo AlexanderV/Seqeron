@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_complex_rearrangement",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Classify Complex Rearrangement",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.ClassifyComplexRearrangement",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.ClinicalMisc.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ActionabilityHlaSv.cs#OncologyTools.ClassifyComplexRearrangement",
+  "backingUnit": "ONCO-SV-001",
+  "description": "First-pass chromothripsis screen of a segment profile: a region is called chromothripsis when it oscillates between two or three copy-number states at least ten times, the oscillation runs over enough adjacent segments, and the structural-variant burden reaches the focal minimum of six; the confidence follows the length of that run (Magrangeas et al. 2011, Blood 118(3):675-678; Korbel & Campbell 2013, Cell 152(6):1226-1236; Cortes-Ciriano et al. 2020, Nature Genetics 52(3):331-341). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "input": {
+        "type": "object",
+        "properties": {
+          "segmentCopyNumbers": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Total copy number per segment in genome order"
+          },
+          "structuralVariantCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of clustered structural variants in the region"
+          }
+        },
+        "required": [
+          "segmentCopyNumbers",
+          "structuralVariantCount"
+        ],
+        "description": "The segment copy numbers in genome order and the number of structural variants in the region."
+      }
+    },
+    "required": [
+      "input"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "type": {
+        "type": "string",
+        "enum": [
+          "Chromothripsis",
+          "NotComplex"
+        ],
+        "description": "The rearrangement type name."
+      },
+      "confidence": {
+        "type": "string",
+        "enum": [
+          "None",
+          "Low",
+          "High"
+        ],
+        "description": "Cortes-Ciriano confidence tier of the longest two-state run."
+      },
+      "oscillationCount": {
+        "type": "integer",
+        "description": "Copy-number state transitions between adjacent segments."
+      },
+      "oscillatingSegmentCount": {
+        "type": "integer",
+        "description": "Length of the longest run of segments alternating between two states."
+      },
+      "distinctStateCount": {
+        "type": "integer",
+        "description": "Number of distinct copy-number states in the profile."
+      },
+      "structuralVariantCount": {
+        "type": "integer",
+        "description": "The structural-variant burden, echoed."
+      }
+    },
+    "required": [
+      "type",
+      "confidence",
+      "oscillationCount",
+      "oscillatingSegmentCount",
+      "distinctStateCount",
+      "structuralVariantCount"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`input` or its `segmentCopyNumbers` list is null."
+    },
+    {
+      "code": 1001,
+      "message": "A copy number is negative, or `structuralVariantCount` is negative."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Eleven segments alternating 2/1 with 12 SVs",
+      "input": {
+        "input": {
+          "segmentCopyNumbers": [
+            2,
+            1,
+            2,
+            1,
+            2,
+            1,
+            2,
+            1,
+            2,
+            1,
+            2
+          ],
+          "structuralVariantCount": 12
+        }
+      },
+      "output": {
+        "type": "Chromothripsis",
+        "confidence": "High",
+        "oscillationCount": 10,
+        "oscillatingSegmentCount": 11,
+        "distinctStateCount": 2,
+        "structuralVariantCount": 12
+      }
+    }
+  ]
+}

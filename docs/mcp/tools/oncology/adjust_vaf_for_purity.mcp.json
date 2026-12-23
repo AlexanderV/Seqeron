@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "adjust_vaf_for_purity",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Adjust VAF for Purity",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.AdjustVAFForPurity",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.SomaticCalling.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.SomaticCalling.cs#OncologyTools.AdjustVafForPurity",
+  "backingUnit": "ONCO-VAF-001",
+  "description": "Purity- and copy-number-corrected variant allele fraction: solves the observed allele fraction for the mutant copy number (multiplicity times cancer-cell fraction) given tumour purity and the local copy number (Carter et al. 2012, Nature Biotechnology 30(5):413-421). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "vaf": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1,
+        "description": "Observed variant allele fraction in [0, 1]."
+      },
+      "purity": {
+        "type": "number",
+        "description": "Tumour purity in (0, 1]; the correction divides by it."
+      },
+      "ploidy": {
+        "type": "number",
+        "description": "Total tumour copy number at the locus (finite, > 0), e.g. 2 for a diploid locus."
+      },
+      "normalCopyNumber": {
+        "type": "number",
+        "description": "Copy number of the locus in normal cells (finite, > 0); omit for the diploid default of 2, e.g. 1 for a hemizygous locus such as chromosome X in a male sample."
+      }
+    },
+    "required": [
+      "vaf",
+      "purity",
+      "ploidy"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "adjustedVaf": {
+        "type": "number",
+        "description": "The purity / copy-number-corrected mutant copy number (multiplicity x CCF)."
+      }
+    },
+    "required": [
+      "adjustedVaf"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`vaf` outside [0, 1]; `purity` outside (0, 1]; `ploidy` or `normalCopyNumber` not finite or not positive."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Clonal single-copy mutation in a diploid locus",
+      "input": {
+        "vaf": 0.4,
+        "purity": 0.8,
+        "ploidy": 2
+      },
+      "output": {
+        "adjustedVaf": 1.0
+      }
+    }
+  ]
+}

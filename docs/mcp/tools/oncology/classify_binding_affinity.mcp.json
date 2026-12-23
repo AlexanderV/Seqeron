@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_binding_affinity",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Classify Binding Affinity",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "OncologyAnalyzer.ClassifyBindingAffinity",
+  "docRef": "Seqeron.Genomics.Oncology/OncologyAnalyzer.Neoantigen.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.NeoantigenMhc.cs#OncologyTools.ClassifyBindingAffinity",
+  "backingUnit": "ONCO-MHC-001",
+  "description": "Classify a predicted peptide-MHC IC50 into the IEDB affinity tiers: below 50 nM a strong binder, below 500 nM a weak binder, otherwise a non-binder. Both cut-offs are strict, so exactly 50 nM is weak and exactly 500 nM is a non-binder (IEDB high / intermediate affinity; Sette et al. 1994, Journal of Immunology 153(12):5586-5592). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "ic50Nm": {
+        "type": "number",
+        "description": "Predicted IC50 in nM: a finite concentration greater than 0."
+      }
+    },
+    "required": [
+      "ic50Nm"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "bindingStrength": {
+        "type": "string",
+        "enum": [
+          "Strong",
+          "Weak",
+          "NonBinder"
+        ],
+        "description": "Binding-strength name: `Strong`, `Weak` or `NonBinder`."
+      }
+    },
+    "required": [
+      "bindingStrength"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`ic50Nm` is not finite or not greater than 0."
+    }
+  ],
+  "examples": [
+    {
+      "name": "10 nM -> strong binder",
+      "input": {
+        "ic50Nm": 10
+      },
+      "output": {
+        "bindingStrength": "Strong"
+      }
+    },
+    {
+      "name": "500 nM is already a non-binder",
+      "input": {
+        "ic50Nm": 500
+      },
+      "output": {
+        "bindingStrength": "NonBinder"
+      }
+    }
+  ]
+}

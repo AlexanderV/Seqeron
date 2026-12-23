@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_immune_infiltration",
+  "serverName": "Oncology",
+  "version": "1.0.0",
+  "stability": "alpha",
+  "title": "Oncology — Estimate Immune Infiltration",
+  "readOnly": true,
+  "openWorld": false,
+  "methodId": "ImmuneAnalyzer.EstimateInfiltration",
+  "docRef": "Seqeron.Genomics.Oncology/ImmuneAnalyzer.cs",
+  "bindingRef": "Seqeron.Mcp.Oncology/Tools/OncologyTools.ExpressionImmune.cs#OncologyTools.EstimateImmuneInfiltration",
+  "backingUnit": "ONCO-IMMUNE-001",
+  "description": "ESTIMATE immune and stromal infiltration of a tumour expression profile: single-sample GSEA enrichment of the immune and the stromal signature, their sum as the ESTIMATE score, and the cosine transform of that score as tumour purity, which is calibrated on Affymetrix arrays and is not transferable to other platforms (Yoshihara et al. 2013, Nature Communications 4:2612). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "expressionProfile": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        },
+        "description": "The sample's expression value per gene, keyed by gene symbol; an empty profile overlaps no signature and scores 0."
+      },
+      "immuneGenes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Optional replacement immune signature: the gene symbols to score. Omit for the bundled 141-gene ESTIMATE immune signature."
+      },
+      "stromalGenes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Optional replacement stromal signature: the gene symbols to score. Omit for the bundled ESTIMATE stromal signature."
+      }
+    },
+    "required": [
+      "expressionProfile"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "immuneScore": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "ssGSEA score of the immune signature; null when not finite."
+      },
+      "stromalScore": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "ssGSEA score of the stromal signature; null when not finite."
+      },
+      "estimateScore": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Sum of the immune and stromal scores; null when not finite."
+      },
+      "tumorPurity": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "The ESTIMATE cosine transform of the score; null outside the calibrated domain. Carries the ONCO-IMMUNE-001 caveat (finding F-1)."
+      },
+      "overlappingImmuneGenes": {
+        "type": "integer",
+        "description": "Immune-signature genes present in the profile."
+      },
+      "overlappingStromalGenes": {
+        "type": "integer",
+        "description": "Stromal-signature genes present in the profile."
+      }
+    },
+    "required": [
+      "immuneScore",
+      "stromalScore",
+      "estimateScore",
+      "tumorPurity",
+      "overlappingImmuneGenes",
+      "overlappingStromalGenes"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "`expressionProfile` is null, or a gene key / signature symbol is empty or whitespace (\"A non-empty symbol is required.\")."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Empty profile -> zero scores",
+      "input": {
+        "expressionProfile": {}
+      },
+      "output": {
+        "immuneScore": 0.0,
+        "stromalScore": 0.0,
+        "estimateScore": 0.0,
+        "tumorPurity": 0.8225093766958238,
+        "overlappingImmuneGenes": 0,
+        "overlappingStromalGenes": 0
+      }
+    }
+  ]
+}
