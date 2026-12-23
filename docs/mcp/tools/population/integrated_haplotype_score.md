@@ -20,7 +20,7 @@ A positive iHS indicates the derived allele has the longer, more conserved haplo
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L1838](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L855)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [Integrated_Haplotype_Score.md](../../../algorithms/Population_Genetics/Integrated_Haplotype_Score.md)
 
 ## Input Schema

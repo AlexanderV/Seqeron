@@ -18,7 +18,7 @@ Parses a Newick tree and returns the deepest node whose subtree contains both ta
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L1297](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1297)
+- Source: [PhylogeneticAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## Input Schema
 
@@ -62,7 +62,7 @@ A and C sit in different clades, so their MRCA is the root (all four taxa). Sibl
 
 ## References
 
-- [PhylogeneticAnalyzer.FindMRCA](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1297)
+- [PhylogeneticAnalyzer.FindMRCA](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## See Also
 
