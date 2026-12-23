@@ -129,7 +129,9 @@ public class PopulationGeneticsAlgebraicTests
         return Prop.ForAll(PopulationArbitrary(), pop =>
         {
             double fst = PopulationGeneticsAnalyzer.CalculateFst(pop, pop);
-            return (Math.Abs(fst) < 1e-12).Label($"Fst(identical)={fst}");
+            // All loci fixed for the same allele is 0/0: undefined (NaN).
+            bool monomorphic = pop.All(l => l.AlleleFreq is 0 or 1);
+            return (monomorphic ? double.IsNaN(fst) : Math.Abs(fst) < 1e-12).Label($"Fst(identical)={fst}");
         });
     }
 
@@ -142,7 +144,8 @@ public class PopulationGeneticsAlgebraicTests
             if (a.Count != b.Count) return true.ToProperty(); // Fst requires matching loci counts
             double ab = PopulationGeneticsAnalyzer.CalculateFst(a, b);
             double ba = PopulationGeneticsAnalyzer.CalculateFst(b, a);
-            return (Math.Abs(ab - ba) < 1e-12).Label($"Fst(a,b)={ab} != Fst(b,a)={ba}");
+            bool equal = double.IsNaN(ab) ? double.IsNaN(ba) : Math.Abs(ab - ba) < 1e-12;
+            return equal.Label($"Fst(a,b)={ab} != Fst(b,a)={ba}");
         });
     }
 

@@ -838,21 +838,71 @@ public static class PopulationGeneticsAnalyzer
 
     #region Population Structure (F-statistics)
 
+    /// <summary>Two-population F<sub>ST</sub> computed from allele frequencies and sample sizes.</summary>
+    public enum FstEstimator
+    {
+        /// <summary>
+        /// Wright's variance ratio F<sub>ST</sub> = σ²<sub>S</sub> / (p̄(1−p̄)), with sample-size weights,
+        /// evaluated on the supplied frequencies as if they were the population frequencies
+        /// (plug-in value; no correction for sampling).
+        /// </summary>
+        Wright,
+
+        /// <summary>
+        /// Hudson et al. (1992) estimator in the form of Bhatia et al. (2013), eq. 10, which corrects for
+        /// finite sample size (scikit-allel <c>hudson_fst</c>). Can be slightly negative.
+        /// </summary>
+        Hudson
+    }
+
+    /// <summary>Estimator used by <see cref="CalculateFStatistics"/>.</summary>
+    public enum FStatisticsEstimator
+    {
+        /// <summary>
+        /// Wright's heterozygosity ratios F<sub>IS</sub> = 1 − H<sub>I</sub>/H<sub>S</sub>,
+        /// F<sub>IT</sub> = 1 − H<sub>I</sub>/H<sub>T</sub>, F<sub>ST</sub> = 1 − H<sub>S</sub>/H<sub>T</sub>
+        /// with sample-size weights (plug-in values; no correction for sampling).
+        /// </summary>
+        Wright,
+
+        /// <summary>
+        /// Weir &amp; Cockerham (1984) ANOVA estimators f (F<sub>IS</sub>), F (F<sub>IT</sub>) and θ (F<sub>ST</sub>).
+        /// </summary>
+        WeirCockerham
+    }
+
     /// <summary>
-    /// Calculates Wright's variance-based Fst between populations.
-    /// Formula: Fst = σ²_S / p̄(1-p̄) where σ²_S is the weighted variance of allele frequencies
-    /// among subpopulations and p̄(1-p̄) is the expected heterozygosity.
-    /// Source: Wright (1965) Evolution 19:395-420; Wikipedia: Fixation index §Definition.
+    /// Calculates F<sub>ST</sub> between two populations. Loci are matched by position and combined as a
+    /// ratio of sums (numerators and denominators are summed over loci before dividing).
     /// </summary>
+    /// <param name="population1">Per-locus frequency of one allele and number of diploid individuals sampled.</param>
+    /// <param name="population2">Same loci, in the same order, for the second population.</param>
+    /// <param name="estimator">
+    /// <see cref="FstEstimator.Wright"/> (default) or <see cref="FstEstimator.Hudson"/>; Hudson uses 2n sampled
+    /// alleles per population. The Weir &amp; Cockerham estimator also needs observed heterozygosity and is
+    /// therefore provided by <see cref="CalculateFStatistics"/>.
+    /// </param>
+    /// <returns>
+    /// The estimate, or <see cref="double.NaN"/> when it is undefined: no locus with data in both populations,
+    /// or every such locus is fixed for the same allele. A locus with sample size 0 in either population is skipped.
+    /// </returns>
+    /// <exception cref="ArgumentException">Different non-zero locus counts.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Negative sample size, frequency outside [0, 1] (or NaN) with a positive sample size, or unknown estimator.
+    /// </exception>
     public static double CalculateFst(
         IEnumerable<(double AlleleFreq, int SampleSize)> population1,
-        IEnumerable<(double AlleleFreq, int SampleSize)> population2)
+        IEnumerable<(double AlleleFreq, int SampleSize)> population2,
+        FstEstimator estimator = FstEstimator.Wright)
     {
+        if (estimator is not (FstEstimator.Wright or FstEstimator.Hudson))
+            throw new ArgumentOutOfRangeException(nameof(estimator), estimator, "Unknown Fst estimator.");
+
         var pop1 = population1.ToList();
         var pop2 = population2.ToList();
 
         if (pop1.Count == 0 || pop2.Count == 0)
-            return 0;
+            return double.NaN;
 
         if (pop1.Count != pop2.Count)
             throw new ArgumentException(
@@ -867,27 +917,41 @@ public static class PopulationGeneticsAnalyzer
         {
             double p1 = pop1[i].AlleleFreq;
             double p2 = pop2[i].AlleleFreq;
-            int n1 = pop1[i].SampleSize;
-            int n2 = pop2[i].SampleSize;
+            double n1 = pop1[i].SampleSize;
+            double n2 = pop2[i].SampleSize;
+            ValidateAlleleSample(p1, pop1[i].SampleSize, nameof(population1));
+            ValidateAlleleSample(p2, pop2[i].SampleSize, nameof(population2));
 
-            double pBar = (n1 * p1 + n2 * p2) / (n1 + n2);
-            double variance = ((p1 - pBar) * (p1 - pBar) * n1 +
-                               (p2 - pBar) * (p2 - pBar) * n2) / (n1 + n2);
+            if (n1 == 0 || n2 == 0)
+                continue;
 
-            double het = pBar * (1 - pBar);
-
-            numerator += variance;
-            denominator += het;
+            if (estimator == FstEstimator.Hudson)
+            {
+                // Bhatia et al. (2013) eq. 10; 2n = number of sampled alleles.
+                numerator += (p1 - p2) * (p1 - p2)
+                    - p1 * (1 - p1) / (2 * n1 - 1)
+                    - p2 * (1 - p2) / (2 * n2 - 1);
+                denominator += p1 * (1 - p2) + p2 * (1 - p1);
+            }
+            else
+            {
+                double pBar = (n1 * p1 + n2 * p2) / (n1 + n2);
+                numerator += ((p1 - pBar) * (p1 - pBar) * n1 +
+                              (p2 - pBar) * (p2 - pBar) * n2) / (n1 + n2);
+                denominator += pBar * (1 - pBar);
+            }
         }
 
-        return denominator > 0 ? numerator / denominator : 0;
+        return RatioOrNaN(numerator, denominator);
     }
 
     /// <summary>
-    /// Calculates pairwise Fst matrix for multiple populations.
+    /// Calculates the pairwise F<sub>ST</sub> matrix for multiple populations (see <see cref="CalculateFst"/>).
+    /// The diagonal is 0 by convention; an off-diagonal cell is NaN when F<sub>ST</sub> is undefined for that pair.
     /// </summary>
     public static double[,] CalculatePairwiseFst(
-        IEnumerable<(string PopulationId, IReadOnlyList<(double AlleleFreq, int SampleSize)> Variants)> populations)
+        IEnumerable<(string PopulationId, IReadOnlyList<(double AlleleFreq, int SampleSize)> Variants)> populations,
+        FstEstimator estimator = FstEstimator.Wright)
     {
         var popList = populations.ToList();
         int n = popList.Count;
@@ -897,7 +961,7 @@ public static class PopulationGeneticsAnalyzer
         {
             for (int j = i + 1; j < n; j++)
             {
-                double fst = CalculateFst(popList[i].Variants, popList[j].Variants);
+                double fst = CalculateFst(popList[i].Variants, popList[j].Variants, estimator);
                 fstMatrix[i, j] = fst;
                 fstMatrix[j, i] = fst;
             }
@@ -907,40 +971,90 @@ public static class PopulationGeneticsAnalyzer
     }
 
     /// <summary>
-    /// Calculates F-statistics (Fis, Fit, Fst).
+    /// Calculates F-statistics (F<sub>IS</sub>, F<sub>IT</sub>, F<sub>ST</sub>) for two populations at
+    /// biallelic loci. Loci are combined as ratios of sums.
     /// </summary>
+    /// <param name="pop1Name">Label of the first population.</param>
+    /// <param name="pop2Name">Label of the second population.</param>
+    /// <param name="variantData">
+    /// Per locus: observed heterozygote count and number of diploid individuals for each population, and the
+    /// frequency of the same allele in each. The counts must be consistent with the frequency
+    /// (heterozygotes ≤ 2n·min(p, 1−p), with a rounding allowance of 0.5 + 0.001n).
+    /// </param>
+    /// <param name="estimator">
+    /// <see cref="FStatisticsEstimator.Wright"/> (default) or <see cref="FStatisticsEstimator.WeirCockerham"/>.
+    /// </param>
+    /// <returns>
+    /// Each statistic is <see cref="double.NaN"/> when its denominator is zero (no data, or no variation at that
+    /// level). A locus with sample size 0 in either population is skipped; the Weir &amp; Cockerham estimator
+    /// also skips a locus with mean sample size ≤ 1.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Negative counts, heterozygotes inconsistent with the sample size or allele frequency, frequency outside
+    /// [0, 1] (or NaN) with a positive sample size, or unknown estimator.
+    /// </exception>
     public static FStatistics CalculateFStatistics(
         string pop1Name,
         string pop2Name,
-        IEnumerable<(int HetObs1, int N1, int HetObs2, int N2, double AlleleFreq1, double AlleleFreq2)> variantData)
+        IEnumerable<(int HetObs1, int N1, int HetObs2, int N2, double AlleleFreq1, double AlleleFreq2)> variantData,
+        FStatisticsEstimator estimator = FStatisticsEstimator.Wright)
     {
-        var data = variantData.ToList();
+        if (estimator is not (FStatisticsEstimator.Wright or FStatisticsEstimator.WeirCockerham))
+            throw new ArgumentOutOfRangeException(nameof(estimator), estimator, "Unknown F-statistics estimator.");
 
-        if (data.Count == 0)
-            return new FStatistics(0, 0, 0, pop1Name, pop2Name);
+        // Wright: sums of H_I·N, H_S·N, H_T·N. Weir & Cockerham: sums of the components a, b, c.
+        double sumHi = 0, sumHs = 0, sumHt = 0;
+        double sumA = 0, sumB = 0, sumC = 0;
 
-        double totalHetObs = 0;
-        double totalHetExp = 0;
-        double totalHetTotal = 0;
-        int totalN = 0;
-
-        foreach (var (hetObs1, n1, hetObs2, n2, p1, p2) in data)
+        foreach (var (hetObs1, n1, hetObs2, n2, p1, p2) in variantData)
         {
-            double pBar = (n1 * p1 + n2 * p2) / (n1 + n2);
+            ValidateGenotypeSample(hetObs1, n1, p1, nameof(variantData));
+            ValidateGenotypeSample(hetObs2, n2, p2, nameof(variantData));
 
-            totalHetObs += hetObs1 + hetObs2;
-            totalHetExp += 2 * p1 * (1 - p1) * n1 + 2 * p2 * (1 - p2) * n2;
-            totalHetTotal += 2 * pBar * (1 - pBar) * (n1 + n2);
-            totalN += n1 + n2;
+            if (n1 == 0 || n2 == 0)
+                continue;
+
+            double total = (double)n1 + n2;
+            double pBar = (n1 * p1 + n2 * p2) / total;
+
+            if (estimator == FStatisticsEstimator.Wright)
+            {
+                sumHi += (double)hetObs1 + hetObs2;
+                sumHs += 2 * p1 * (1 - p1) * n1 + 2 * p2 * (1 - p2) * n2;
+                sumHt += 2 * pBar * (1 - pBar) * total;
+                continue;
+            }
+
+            // Weir & Cockerham (1984) eqs. 2-4 with r = 2 populations.
+            const int r = 2;
+            double nBar = total / r;
+            if (nBar <= 1)
+                continue;
+
+            double nC = (total - ((double)n1 * n1 + (double)n2 * n2) / total) / (r - 1);
+            double s2 = (n1 * (p1 - pBar) * (p1 - pBar) + n2 * (p2 - pBar) * (p2 - pBar)) / ((r - 1) * nBar);
+            double hBar = ((double)hetObs1 + hetObs2) / total;
+            double core = pBar * (1 - pBar) - (r - 1.0) / r * s2;
+
+            sumA += nBar / nC * (s2 - (core - hBar / 4) / (nBar - 1));
+            sumB += nBar / (nBar - 1) * (core - (2 * nBar - 1) / (4 * nBar) * hBar);
+            sumC += hBar / 2;
         }
 
-        double hi = totalN > 0 ? totalHetObs / totalN : 0;
-        double hs = totalN > 0 ? totalHetExp / totalN : 0;
-        double ht = totalN > 0 ? totalHetTotal / totalN : 0;
-
-        double fis = hs > 0 ? 1 - hi / hs : 0;
-        double fit = ht > 0 ? 1 - hi / ht : 0;
-        double fst = ht > 0 ? 1 - hs / ht : 0;
+        double fis, fit, fst;
+        if (estimator == FStatisticsEstimator.Wright)
+        {
+            // The common factor 1/ΣN of H_I, H_S and H_T cancels in each ratio.
+            fis = 1 - RatioOrNaN(sumHi, sumHs);
+            fit = 1 - RatioOrNaN(sumHi, sumHt);
+            fst = 1 - RatioOrNaN(sumHs, sumHt);
+        }
+        else
+        {
+            fis = 1 - RatioOrNaN(sumC, sumB + sumC);
+            fit = 1 - RatioOrNaN(sumC, sumA + sumB + sumC);
+            fst = RatioOrNaN(sumA, sumA + sumB + sumC);
+        }
 
         return new FStatistics(
             Fst: fst,
@@ -948,6 +1062,29 @@ public static class PopulationGeneticsAnalyzer
             Fit: fit,
             Population1: pop1Name,
             Population2: pop2Name);
+    }
+
+    private static double RatioOrNaN(double numerator, double denominator) =>
+        denominator != 0 ? numerator / denominator : double.NaN;
+
+    private static void ValidateAlleleSample(double alleleFreq, int sampleSize, string paramName)
+    {
+        if (sampleSize < 0)
+            throw new ArgumentOutOfRangeException(paramName, sampleSize, "Sample size cannot be negative.");
+        if (sampleSize > 0 && !(alleleFreq >= 0 && alleleFreq <= 1))
+            throw new ArgumentOutOfRangeException(paramName, alleleFreq, "Allele frequency must be in [0, 1].");
+    }
+
+    private static void ValidateGenotypeSample(int hetObs, int sampleSize, double alleleFreq, string paramName)
+    {
+        ValidateAlleleSample(alleleFreq, sampleSize, paramName);
+        if (hetObs < 0 || hetObs > sampleSize)
+            throw new ArgumentOutOfRangeException(paramName, hetObs,
+                "Observed heterozygote count must be between 0 and the sample size.");
+        if (sampleSize > 0 &&
+            hetObs > 2.0 * sampleSize * Math.Min(alleleFreq, 1 - alleleFreq) + 0.5 + 0.001 * sampleSize)
+            throw new ArgumentOutOfRangeException(paramName, hetObs,
+                "Observed heterozygote count exceeds the number of allele copies implied by the frequency.");
     }
 
     #endregion

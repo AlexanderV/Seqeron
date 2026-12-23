@@ -154,22 +154,24 @@ public class PopulationTools
 
     // -------- F-statistics --------
 
-    [McpServerTool(Name = "fst", Title = "Population — Wright's Fst", ReadOnly = true)]
-    [Description("Compute Wright's variance-based Fst between two populations from per-variant allele frequencies and sample sizes (Wright 1965).")]
+    [McpServerTool(Name = "fst", Title = "Population — Fst", ReadOnly = true)]
+    [Description("Compute Fst between two populations from per-variant allele frequencies and numbers of diploid individuals: Wright's variance ratio (default, plug-in) or the sample-size-corrected Hudson estimator (Bhatia et al. 2013); ratio of sums over loci. null when undefined (no variation).")]
     public static FstResult Fst(
         [Description("Per-variant {alleleFreq, sampleSize} for population 1.")] AlleleItem[] population1,
-        [Description("Per-variant {alleleFreq, sampleSize} for population 2.")] AlleleItem[] population2)
+        [Description("Per-variant {alleleFreq, sampleSize} for population 2.")] AlleleItem[] population2,
+        [Description("Estimator: wright (default) or hudson.")] string estimator = "wright")
     {
         var p1 = population1.Select(a => (a.AlleleFreq, a.SampleSize));
         var p2 = population2.Select(a => (a.AlleleFreq, a.SampleSize));
-        var fst = PopulationGeneticsAnalyzer.CalculateFst(p1, p2);
-        return new FstResult(fst);
+        var fst = PopulationGeneticsAnalyzer.CalculateFst(p1, p2, ParseFstEstimator(estimator));
+        return new FstResult(NullIfNaN(fst));
     }
 
     [McpServerTool(Name = "pairwise_fst", Title = "Population — Pairwise Fst Matrix", ReadOnly = true)]
-    [Description("Compute pairwise Fst for a set of populations; returns the population id list and the symmetric Fst matrix.")]
+    [Description("Compute pairwise Fst (wright or hudson, see the fst tool) for a set of populations; returns the population id list and the symmetric Fst matrix (diagonal 0; null when undefined).")]
     public static PairwiseFstResult PairwiseFst(
-        [Description("Populations with their per-variant allele frequencies.")] PopulationItem[] populations)
+        [Description("Populations with their per-variant allele frequencies.")] PopulationItem[] populations,
+        [Description("Estimator: wright (default) or hudson.")] string estimator = "wright")
     {
         var input = populations.Select(p =>
             (p.PopulationId,
@@ -177,15 +179,15 @@ public class PopulationTools
                  .Select(v => (v.AlleleFreq, v.SampleSize))
                  .ToList()));
 
-        var matrix = PopulationGeneticsAnalyzer.CalculatePairwiseFst(input);
+        var matrix = PopulationGeneticsAnalyzer.CalculatePairwiseFst(input, ParseFstEstimator(estimator));
 
         int n = populations.Length;
-        var rows = new List<IReadOnlyList<double>>(n);
+        var rows = new List<IReadOnlyList<double?>>(n);
         for (int i = 0; i < n; i++)
         {
-            var row = new double[n];
+            var row = new double?[n];
             for (int j = 0; j < n; j++)
-                row[j] = matrix[i, j];
+                row[j] = NullIfNaN(matrix[i, j]);
             rows.Add(row);
         }
 
@@ -194,17 +196,31 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "f_statistics", Title = "Population — F-statistics (Fis, Fit, Fst)", ReadOnly = true)]
-    [Description("Compute Wright's F-statistics (Fis, Fit, Fst) between two populations from per-variant heterozygosities and allele frequencies.")]
+    [Description("Compute F-statistics (Fis, Fit, Fst) between two populations from per-variant heterozygote counts, diploid sample sizes and allele frequencies: Wright's heterozygosity ratios (default, plug-in) or the Weir & Cockerham (1984) estimators. null when undefined (no variation).")]
     public static FStatisticsResult FStatistics(
         [Description("Population 1 name.")] string pop1Name,
         [Description("Population 2 name.")] string pop2Name,
-        [Description("Per-variant data: observed heterozygote counts and sample sizes for each population, plus allele frequencies.")] VariantDataItem[] variantData)
+        [Description("Per-variant data: observed heterozygote counts and sample sizes for each population, plus allele frequencies.")] VariantDataItem[] variantData,
+        [Description("Estimator: wright (default) or weir_cockerham.")] string estimator = "wright")
     {
+        var fEstimator = estimator switch
+        {
+            "" or "wright" => PopulationGeneticsAnalyzer.FStatisticsEstimator.Wright,
+            "weir_cockerham" => PopulationGeneticsAnalyzer.FStatisticsEstimator.WeirCockerham,
+            _ => throw new ArgumentException($"Unknown estimator '{estimator}': expected wright or weir_cockerham.", nameof(estimator)),
+        };
         var data = variantData.Select(v =>
             (v.HetObs1, v.N1, v.HetObs2, v.N2, v.AlleleFreq1, v.AlleleFreq2));
-        var r = PopulationGeneticsAnalyzer.CalculateFStatistics(pop1Name, pop2Name, data);
-        return new FStatisticsResult(r.Fst, r.Fis, r.Fit, r.Population1, r.Population2);
+        var r = PopulationGeneticsAnalyzer.CalculateFStatistics(pop1Name, pop2Name, data, fEstimator);
+        return new FStatisticsResult(NullIfNaN(r.Fst), NullIfNaN(r.Fis), NullIfNaN(r.Fit), r.Population1, r.Population2);
     }
+
+    private static PopulationGeneticsAnalyzer.FstEstimator ParseFstEstimator(string estimator) => estimator switch
+    {
+        "" or "wright" => PopulationGeneticsAnalyzer.FstEstimator.Wright,
+        "hudson" => PopulationGeneticsAnalyzer.FstEstimator.Hudson,
+        _ => throw new ArgumentException($"Unknown estimator '{estimator}': expected wright or hudson.", nameof(estimator)),
+    };
 
     // -------- Linkage Disequilibrium --------
 

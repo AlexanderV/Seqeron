@@ -1341,17 +1341,12 @@ public class PopulationGeneticsFuzzTests
     #region BE — single population (one sequence supplied / 0 loci → nothing to differentiate)
 
     /// <summary>
-    /// BE "single population": F_ST is a *between*-population statistic — with only
-    /// one group there is nothing to differentiate. The surface models the single-
-    /// population boundary as an EMPTY counterpart sequence: `CalculateFst(pop, [])`
-    /// (or `[]` vs `pop`). The explicit `pop1.Count == 0 || pop2.Count == 0` guard
-    /// returns the DEFINED 0 BEFORE any per-locus arithmetic — no DivideByZero, no
-    /// NaN (F_Statistics.md §3.3, §6.1; PopulationGeneticsAnalyzer.cs lines
-    /// 616–617). Verified across a fixed-seed sweep of single-population contents and
-    /// both argument orders so the boundary is content-independent and symmetric.
+    /// BE "single population": F_ST is a *between*-population statistic — with only one group
+    /// there is nothing to differentiate, so an empty counterpart gives 0/0 = NaN (as in
+    /// scikit-allel), never an exception, across random contents and both argument orders.
     /// </summary>
     [Test]
-    public void Fst_SinglePopulation_EmptyCounterpart_ReturnsDefinedZero()
+    public void Fst_SinglePopulation_EmptyCounterpart_ReturnsNaN()
     {
         for (int trial = 0; trial < 32; trial++)
         {
@@ -1371,10 +1366,8 @@ public class PopulationGeneticsFuzzTests
             actA.Should().NotThrow("a single population (empty counterpart) is a defined boundary, not an error");
             actB.Should().NotThrow("the empty-first-argument order is equally a defined boundary");
 
-            fstA.Should().Be(0.0, $"only one population ({loci} loci) → nothing to differentiate → defined F_ST = 0 (§6.1)");
-            fstB.Should().Be(0.0, "the guard is order-independent: empty-vs-population is also the defined 0");
-            double.IsNaN(fstA).Should().BeFalse("the empty-sequence guard avoids any 0/0 NaN");
-            double.IsNaN(fstB).Should().BeFalse("the empty-sequence guard avoids any 0/0 NaN");
+            double.IsNaN(fstA).Should().BeTrue($"only one population ({loci} loci) → F_ST undefined");
+            double.IsNaN(fstB).Should().BeTrue("undefinedness is order-independent");
         }
     }
 
@@ -1446,19 +1439,11 @@ public class PopulationGeneticsFuzzTests
     #region BE — 0 samples (n1 + n2 == 0 → the 0/0 NaN-poisoning boundary, guarded to a defined 0)
 
     /// <summary>
-    /// BE / DivideByZero (here: 0/0 → NaN) boundary: a locus with sample sizes
-    /// n1 = n2 = 0 makes the weighted mean p̄ = (0·p1 + 0·p2)/(0 + 0) a 0.0/0 → NaN.
-    /// Because the arithmetic is `double`, this is a NaN path, NOT a
-    /// DivideByZeroException. The NaN poisons the per-locus H_т and hence the
-    /// accumulated denominator; the final `denominator > 0` test is then FALSE
-    /// (NaN &gt; 0 is false), so the method returns the DEFINED 0 and NO NaN escapes
-    /// to the caller (PopulationGeneticsAnalyzer.cs line 645). This is the single
-    /// most important fuzz concern for this unit — an unguarded weighted mean here
-    /// would leak a NaN F_ST into production. Both a single all-zero-sample locus and
-    /// the pop-vs-empty 0-loci form are pinned.
+    /// BE: a locus with no sampled individuals carries no information and is skipped; when no
+    /// locus remains, F_ST is 0/0 = NaN (no exception, no fabricated "no differentiation").
     /// </summary>
     [Test]
-    public void Fst_ZeroSampleSizes_ReturnsDefinedZeroWithNoCrashAndNoNaN()
+    public void Fst_ZeroSampleSizes_ReturnsNaN()
     {
         // A single locus with zero sample sizes in both populations.
         double fst = double.NaN;
@@ -1468,34 +1453,22 @@ public class PopulationGeneticsFuzzTests
         act.Should().NotThrow<DivideByZeroException>(
             "the n1+n2==0 weighted mean is double arithmetic (0/0 → NaN), never a DivideByZeroException");
         act.Should().NotThrow("a 0-sample locus is a defined degenerate boundary, not an error");
-        fst.Should().Be(0.0,
-            because: "the NaN-poisoned denominator fails the `> 0` guard → defined F_ST = 0 (line 645)");
-        double.IsNaN(fst).Should().BeFalse("the denominator guard ensures NO NaN escapes to the caller");
-        double.IsInfinity(fst).Should().BeFalse("no ±Infinity escapes the guarded ratio");
+        double.IsNaN(fst).Should().BeTrue("no locus has data");
 
         // Different allele frequencies but still zero samples → same guarded 0.
         double fstDiff = double.NaN;
         var actDiff = () => fstDiff = PopulationGeneticsAnalyzer.CalculateFst(
             Pop((1.0, 0)), Pop((0.0, 0)));
         actDiff.Should().NotThrow("zero samples with opposite fixed alleles is still a defined boundary");
-        fstDiff.Should().Be(0.0, "the zero-sample 0/0 path returns the guarded 0 regardless of allele frequencies");
-        double.IsNaN(fstDiff).Should().BeFalse("no NaN escapes even when p1 ≠ p2 at the zero-sample locus");
+        double.IsNaN(fstDiff).Should().BeTrue("no locus has data, whatever the supplied frequencies");
     }
 
     /// <summary>
-    /// BE / H_т = 0 (DivideByZero) boundary — the monomorphic-locus case the prompt
-    /// flags: when EVERY compared locus is fixed for the SAME allele in both
-    /// populations (p1 = p2 ∈ {0, 1}) the total heterozygosity H_т = p̄(1−p̄) = 0 at
-    /// every locus, so the accumulated denominator is exactly 0. The explicit
-    /// `denominator > 0 ? … : 0` guard returns the DEFINED 0 instead of dividing by
-    /// zero (F_Statistics.md §6.1 "both fixed for the same allele … returns 0";
-    /// PopulationGeneticsAnalyzer.cs line 645). Verified across a fixed-seed sweep of
-    /// monomorphic populations (positive sample sizes, so this is the H_т=0 boundary,
-    /// distinct from the n=0 boundary above) so no DivideByZero and no NaN ever
-    /// escape, regardless of which allele is fixed or how many loci.
+    /// BE: every locus fixed for the SAME allele in both populations gives H_т = 0, so F_ST is
+    /// 0/0 = NaN (as scikit-allel / hierfstat report), with no exception and no ±Infinity.
     /// </summary>
     [Test]
-    public void Fst_MonomorphicSameAllele_ReturnsDefinedZeroWithNoDivideByZero()
+    public void Fst_MonomorphicSameAllele_ReturnsNaN()
     {
         for (int trial = 0; trial < 16; trial++)
         {
@@ -1515,9 +1488,7 @@ public class PopulationGeneticsFuzzTests
             act.Should().NotThrow<DivideByZeroException>(
                 "the H_т=0 denominator is guarded by `denominator > 0 ? … : 0`, never divided by");
             act.Should().NotThrow("a monomorphic same-allele comparison is a defined boundary, not an error");
-            fst.Should().Be(0.0,
-                because: $"all {loci} loci fixed for allele {fixedAllele} → H_т = 0 → guarded defined F_ST = 0 (§6.1)");
-            double.IsNaN(fst).Should().BeFalse("the H_т=0 guard avoids a 0/0 NaN");
+            double.IsNaN(fst).Should().BeTrue($"all {loci} loci fixed for allele {fixedAllele} → 0/0");
             double.IsInfinity(fst).Should().BeFalse("the H_т=0 guard avoids a ±Infinity");
         }
     }
