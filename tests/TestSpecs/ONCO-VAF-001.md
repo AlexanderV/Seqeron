@@ -5,7 +5,7 @@
 **Algorithm:** Variant Allele Frequency Analysis (empirical VAF, Wilson 95% score interval, purity/ploidy correction)
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-14
+**Last Updated:** 2026-12-22
 
 ---
 
@@ -23,7 +23,7 @@
 ### 1.2 Key Evidence Points
 
 1. Empirical VAF = altReads / totalReads (alt AD / Σ AD) — source 2.
-2. Wilson 95% score interval: center = (p̂ + z²/2n)/(1+z²/n); margin = (z/(1+z²/n))·√(p̂(1−p̂)/n + z²/4n²); z = 1.96 for 95% — source 1.
+2. Wilson 95% score interval: center = (p̂ + z²/2n)/(1+z²/n); margin = (z/(1+z²/n))·√(p̂(1−p̂)/n + z²/4n²); z = Φ⁻¹(1 − α/2) (95% ⇒ 1.959963984540054) — source 1; scipy `_binom_wilson_conf_int`.
 3. Wilson interval stays in [0,1] (no overshoot, non-zero width at p̂=0,1) — source 1.
 4. Expected clonal VAF v = m·π / (2(1−π) + π·n_tot); diploid het ⇒ π/2 (π=0.8 ⇒ 0.4) — sources 3, 4.
 5. Purity/ploidy correction (inversion): adjusted m·CCF = VAF·(2(1−π) + π·n_tot)/π — source 4.
@@ -76,11 +76,11 @@
 | M5 | VAF totalReads=0 | No coverage | 0.0 (defined) | Source 2 |
 | M6 | VAF altReads>totalReads | 11/10 artifact | ArgumentOutOfRangeException | Source 2 |
 | M7 | VAF negative count | alt=-1 | ArgumentOutOfRangeException | Source 2 |
-| M8 | Wilson 25/100 | 95% CI center/lo/hi | center 0.2592487019, lo 0.1754509400, hi 0.3430464637 | Source 1 |
-| M9 | Wilson 50/100 | 95% CI symmetric center | center 0.5, lo 0.4038298286, hi 0.5961701714 | Source 1 |
-| M10 | Wilson 5/20 | small n | center 0.2902825314, lo 0.1118600528, hi 0.4687050100 | Source 1 |
-| M11 | Wilson 0/10 no overshoot | p̂=0 | lo 0.0, hi 0.2775401688 | Source 1 |
-| M12 | Wilson 10/10 no overshoot | p̂=1 | lo 0.7224598312, hi 1.0 | Source 1 |
+| M8 | Wilson 25/100 | 95% CI center/lo/hi | center 0.2592483746, lo 0.1754521136, hi 0.3430446355 | Source 1 |
+| M9 | Wilson 50/100 | 95% CI symmetric center | center 0.5, lo 0.4038315304, hi 0.5961684696 | Source 1 |
+| M10 | Wilson 5/20 | small n | center 0.2902812895, lo 0.1118617014, hi 0.4687008776 | Source 1 |
+| M11 | Wilson 0/10 no overshoot | p̂=0 | lo 0.0, hi 0.2775327999 | Source 1 |
+| M12 | Wilson 10/10 no overshoot | p̂=1 | lo 0.7224672001, hi 1.0 | Source 1 |
 | M13 | Adjust 0.4,0.8,2 | diploid het | 1.0 | Sources 3, 4 |
 | M14 | Adjust 0.2,0.5,2 | diploid | 0.8 | Source 4 |
 | M15 | Adjust 0.3,0.5,4 | tetraploid | 1.8 | Source 4 |
@@ -93,6 +93,8 @@
 | S1 | Wilson confidence out of (0,1) | confidence=0 / 1 / 1.5 | ArgumentOutOfRangeException | Validation |
 | S2 | Adjust negative vaf | vaf=-0.1 | ArgumentOutOfRangeException | Validation |
 | S3 | Adjust ploidy ≤ 0 | ploidy=0 | ArgumentOutOfRangeException | Validation |
+| M17 | Wilson 90% / 99% | 25/100, 0/10 | scipy 1.18.1 `proportion_ci(method="wilson")` | Source 1 |
+| M18 | Adjust with CN_n | (0.5,0.6,1,1)=0.8333333333; (0.3,0.7,3,1)=36/35 | McGranahan 2015 | 2026-12-22 review |
 
 ### 4.3 COULD Tests (Nice to have)
 
@@ -156,8 +158,8 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Wilson z = 1.96 for default 95% (source-cited verbatim) | M8–M12 |
-| 2 | AdjustVAFForPurity fixes normal copy number = 2 (autosomal diploid) | M13–M16 |
+| 1 | z = Φ⁻¹(1 − α/2) (AS 241), as scipy / statsmodels / R | M8–M12, M17 |
+| 2 | Default normal copy number = 2 (autosomal diploid); overridable (M18) | M13–M16 |
 
 ---
 

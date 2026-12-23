@@ -78,8 +78,8 @@ and a **square symmetric** matrix; sizes must match (errors 1001/1002).
 
 - `fst`(pop1, pop2) — Wright's variance-based `Fst = σ²_S / (p̄(1−p̄))` summed over loci. Each population is
   a list of per-variant `{alleleFreq, sampleSize}`; the two lists **must have the same per-locus count**
-  (error 1001). Empty input → 0. Fst = 0 panmixia, 1 fixed difference.
-- `f_statistics` adds **Fis** and **Fit** to Fst (needs genotype-level input per the tool schema).
+  (error 1001). `estimator=hudson` corrects for sample size. Undefined (no variation / no data) → null. Fst = 0 panmixia, 1 fixed difference.
+- `f_statistics` adds **Fis** and **Fit** to Fst (needs heterozygote counts; `estimator=weir_cockerham` for Weir & Cockerham 1984).
   For >2 populations use `pairwise_fst` → symmetric matrix; the diagonal is 0.
 
 ## Linkage & haplotypes

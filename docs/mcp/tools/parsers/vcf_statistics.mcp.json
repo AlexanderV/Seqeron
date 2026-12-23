@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VcfParser.CalculateStatistics",
-  "docRef": "Seqeron.Genomics/VcfParser.cs#L631",
+  "docRef": "Seqeron.Genomics/VcfParser.cs#L759",
   "description": "Calculate statistics for VCF variants. Returns counts by variant type, chromosome distribution, and quality metrics.",
   "inputSchema": {
     "type": "object",

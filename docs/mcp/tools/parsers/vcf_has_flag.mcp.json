@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VcfParser.HasInfoFlag",
-  "docRef": "Seqeron.Genomics/VcfParser.cs#L835",
+  "docRef": "Seqeron.Genomics/VcfParser.cs#L1066",
   "description": "Check if a VCF INFO field flag is present.",
   "inputSchema": {
     "type": "object",

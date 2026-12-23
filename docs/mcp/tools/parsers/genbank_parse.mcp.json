@@ -42,6 +42,10 @@
         "date": { "type": ["string", "null"] },
         "definition": { "type": "string" },
         "accession": { "type": "string" },
+        "accessions": { "type": "array", "items": { "type": "string" } },
+        "dbLinks": { "type": "array", "items": { "type": "string" } },
+        "comment": { "type": ["string", "null"] },
+        "lengthUnit": { "type": "string" },
         "version": { "type": "string" },
         "keywords": { "type": "array", "items": { "type": "string" } },
         "organism": { "type": "string" },
@@ -60,7 +64,8 @@
         "isComplement": { "type": "boolean" },
         "isJoin": { "type": "boolean" },
         "rawLocation": { "type": "string" },
-        "qualifiers": { "type": "object", "additionalProperties": { "type": "string" } }
+        "qualifiers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "qualifierValues": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": "string" } } }
       }
     }
   },

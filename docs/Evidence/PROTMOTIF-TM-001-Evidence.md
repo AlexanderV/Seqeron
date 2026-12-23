@@ -70,6 +70,44 @@
 
 ---
 
+### Kyte & Doolittle (1982), full text
+
+**URL:** https://williams.chemistry.gatech.edu/course_Information/6572/papers/kytoe_hydrophobicity_1982.pdf
+**Accessed:** 2026-12-23 (PDF text layer)
+**Authority rank:** 1
+
+**Key Extracted Points:**
+
+1. Page 119: "when the hydropathy of a given 19-residue segment averages greater than + 1.6 there is a high probability that it will be one of the sequences in a membrane-bound protein that spans the membrane."
+2. Cytochrome oxidase: "All of the sequences that averaged greater than + 1.6 over at least a 19-residue span were identified." The comparison is strict.
+
+### TopPred 1.10 (von Heijne 1992)
+
+**Retrieved via:** Ubuntu archive, package `toppred` 1.10-10 (binary run; source `toppred_1.10.orig.tar.gz`, SHA-256 3593666a…, read: `profile.c`, `loop.c`, `topology.c`, `charge.c`, `topoprint.c`); manual page https://manpages.ubuntu.com/manpages/focal/man1/toppred.1.html
+**Accessed:** 2026-12-23
+**Authority rank:** 3 (reference implementation; the 1992 paper itself was not opened)
+
+**Key Extracted Points:**
+
+1. Defaults: core 11, wedge 5, cutoffs 1.0 and 0.6, spacing 2, critical loop length 60, GES scale, prokaryote.
+2. Data files GES-scale, GVH-scale and CYTEXT-scale are the tables used here. The GES values were also found in the table of PMC2249854 (search result). Its KD-scale file has C = 0.5, a typing error for 2.5, so the canonical Kyte-Doolittle table is used instead.
+
+---
+
+## Reference cross-check (2026-12-23)
+
+`tools/review/oracles/B14/membrane_topology_toppred_oracle.py compare` on 500 *E. coli* membrane, 331 human membrane, 488 human cytosolic (UniProtKB) and 600 random sequences, standard residues only:
+
+| Reference | Compared | Result |
+|---|---|---|
+| Biopython 1.88 `protein_scale(kd, 19)`, windows > 1.6 | 1900 proteins, 7058 segments | all equal |
+| TopPred 1.10, candidate segments | 1893 proteins, 7197 segments | all equal |
+| TopPred 1.10 `-N 1024`, topologies (prokaryotic and `-e`) | 13388 topologies | 13376 equal in bias, distances, probability, loops and sides; 12 differ by the terminal-flank rule (algorithm document §4.4) |
+
+Before the tie tolerance, 164 of the 1900 proteins differed from Biopython because a window mean equal to 1.6 fell on either side by rounding.
+
+---
+
 ## Documented Corner Cases and Failure Modes
 
 ### From Davidson background page
@@ -78,7 +116,7 @@
 
 ### From Biopython ProtParam
 
-1. **Non-standard residues:** scales are defined only for the 20 standard amino acids; characters outside the scale (X, B, Z, *) have no value. The implementation excludes them from the window mean (mean of the residues that do have values).
+1. **Non-standard residues:** scales are defined only for the 20 standard amino acids; characters outside the scale (X, B, Z, *) have no value. `protein_scale` skips such a residue and leaves the divisor unchanged; the implementation does the same (18 L + 1 X: 3.6). Off-centre, Biopython also skips the residue at the mirrored position; the implementation does not.
 
 ---
 
@@ -133,9 +171,9 @@
 2. **MUST Test:** All-hydrophilic sequence yields no segments — Evidence: scale value D = −3.5 < 1.6.
 3. **MUST Test:** Kyte-Doolittle scale value lookup via a 19-residue uniform window (mean = the residue's own score) reproduces the published per-residue values — Evidence: QIAGEN / Davidson scale tables.
 4. **MUST Test:** Null / empty / shorter-than-window input returns empty — Evidence: window undefined when < windowSize residues.
-5. **SHOULD Test:** Non-standard residues are excluded from the window mean — Rationale: Biopython scale-coverage behavior.
+5. **SHOULD Test:** Non-standard residues score 0 with the divisor unchanged — Rationale: Biopython `protein_scale`.
 6. **SHOULD Test:** Custom threshold raises/lowers segment count deterministically — Rationale: threshold is a stated parameter.
-7. **COULD Test:** Property — every reported `Score` ≥ `threshold` and `Start ≤ End` — Rationale: detection invariant.
+7. **COULD Test:** Property — every reported `Score` > `threshold` and `Start ≤ End` — Rationale: detection invariant.
 
 ---
 
@@ -150,4 +188,5 @@
 
 ## Change History
 
+- **2026-12-23**: 1982 paper opened (strict threshold); divisor of windows with non-standard residues; TopPred added with cross-check.
 - **2026-06-14**: Initial documentation.

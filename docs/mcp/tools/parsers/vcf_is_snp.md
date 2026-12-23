@@ -14,11 +14,11 @@ Check if a variant is a SNP.
 
 ## Description
 
-Determines if a variant is a Single Nucleotide Polymorphism (SNP). A SNP is defined as a variant where both the reference and alternate alleles are exactly 1 base pair long.
+Determines if a variant is a Single Nucleotide Polymorphism (SNP). A SNP is one substituted base after ignoring bases shared by REF and ALT (htslib); `A>.` is not a SNP.
 
 ## Core Documentation Reference
 
-- Source: [VcfParser.cs#L407](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L407)
+- Source: [VcfParser.cs#L493](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L493)
 
 ## Input Schema
 

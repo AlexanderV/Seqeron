@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VcfParser.Filter*",
-  "docRef": "Seqeron.Genomics/VcfParser.cs#L468",
+  "docRef": "Seqeron.Genomics/VcfParser.cs#L539",
   "description": "Filter VCF variants by type, quality, chromosome, or PASS status.",
   "inputSchema": {
     "type": "object",
@@ -17,7 +17,7 @@
       },
       "variantType": {
         "type": "string",
-        "enum": ["snp", "indel", "insertion", "deletion", "complex"],
+        "enum": ["snp", "mnp", "indel", "insertion", "deletion", "complex", "symbolic"],
         "description": "Filter by variant type"
       },
       "chrom": {

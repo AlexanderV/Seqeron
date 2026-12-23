@@ -52,8 +52,8 @@ name-drops it but its real subject is **DNA-shaped** annotation. Route by input:
 | Protein low-complexity (SEG) — from the disorder engine | `predict_low_complexity_seg` / `DisorderPredictor.PredictLowComplexityRegions` |
 | Protein low-complexity (SEG) — from the motif engine | `find_protein_low_complexity_regions` / `ProteinMotifFinder.FindLowComplexityRegions` |
 | N-terminal signal peptide + cleavage site | `predict_signal_peptide` / `ProteinMotifFinder.PredictSignalPeptide` |
-| Transmembrane helices + membrane topology | `predict_transmembrane_helices` / `ProteinMotifFinder.PredictTransmembraneHelices` |
-| Coiled-coil regions (heptad / MTIDK-style) | `predict_coiled_coils` / `ProteinMotifFinder.PredictCoiledCoils` |
+| Transmembrane helices + membrane topology | `predict_transmembrane_helices` (`method="toppred"` for topology) / `ProteinMotifFinder.PredictTransmembraneHelices`, `.PredictMembraneTopology` |
+| Coiled-coil regions (COILS, MTIDK / MTK) | `predict_coiled_coils` / `ProteinMotifFinder.PredictCoiledCoils` |
 | Protein domains | `find_protein_domains` / `ProteinMotifFinder.FindDomains` |
 | Common protein sequence motifs | `find_protein_motifs` / `ProteinMotifFinder.FindCommonMotifs` |
 | Scan a PROSITE pattern in a protein | `find_motif_by_prosite` / `ProteinMotifFinder.FindMotifByProsite` |
@@ -78,12 +78,12 @@ tool doc. Report the base explicitly.
 
 ### (b) Membrane / secretion topology → signal peptide + TM helices
 1. **[MCP]** `predict_signal_peptide`(proteinSequence, prokaryote?=false, searchLength=40) → signal-peptide presence + cleavage site.
-2. **[MCP]** `predict_transmembrane_helices`(proteinSequence, windowSize?=19, threshold?=1.6) → TM segments + in/out topology.
+2. **[MCP]** `predict_transmembrane_helices`(proteinSequence, windowSize?=19, threshold?=1.6) → TM segments; add `method="toppred"` for in/out topology.
 - **[C# API]** `ProteinMotifFinder.PredictSignalPeptide(...)` → `.PredictTransmembraneHelices(...)`.
 - **Cross-check:** each TM segment should sit on a hydrophobicity **peak** from pipeline (e); a called signal peptide occupies the N-terminus and should not be double-counted as TM1.
 
 ### (c) Structural / functional motifs → coiled-coils + domains + PROSITE
-1. **[MCP]** `predict_coiled_coils`(proteinSequence, windowSize?=28, threshold?=0.5) → coiled-coil intervals + score.
+1. **[MCP]** `predict_coiled_coils`(proteinSequence, windowSize?=28 (14/21/28), threshold?=0.5, weightCorePositions?) → coiled-coil intervals + probability; confirm charged or Gln-rich hits with `weightCorePositions=true`.
 2. **[MCP]** `find_protein_domains`(proteinSequence) → domain calls; `find_protein_motifs`(proteinSequence) → common motifs.
 3. **[MCP]** targeted PROSITE: `find_motif_by_prosite`(proteinSequence, prositePattern, motifName?) → hits; `prosite_to_regex`(prositePattern) inspects the compiled regex first.
 - **[C# API]** `ProteinMotifFinder.PredictCoiledCoils(...)` · `.FindDomains(...)` · `.FindCommonMotifs(...)` · `.FindMotifByProsite(...)` · `.ConvertPrositeToRegex(...)`.
@@ -119,7 +119,7 @@ hydrophobicity to corroborate (1) and (3).
 Tool / `Method ID` chain (MCP names; C# path in parentheses):
 1. `predict_disorder`(sequence, minRegionLength=5) → `disorderedRegions` (report boundaries + `overallDisorderContent`; confidence advisory). (`DisorderPredictor.PredictDisorder`)
 2. `predict_signal_peptide`(proteinSequence, prokaryote=false, searchLength=40) → N-terminal signal + cleavage site. (`ProteinMotifFinder.PredictSignalPeptide`)
-3. `predict_transmembrane_helices`(proteinSequence, threshold=1.6) → TM segments + topology. (`ProteinMotifFinder.PredictTransmembraneHelices`)
+3. `predict_transmembrane_helices`(proteinSequence, threshold=1.6) → TM segments (`method="toppred"` adds topology). (`ProteinMotifFinder.PredictTransmembraneHelices`)
 4. `predict_coiled_coils`(proteinSequence) + `find_protein_domains`(proteinSequence) → coiled-coil + domain calls. (`ProteinMotifFinder.PredictCoiledCoils` / `.FindDomains`)
 5. `find_protein_low_complexity_regions`(proteinSequence) → SEG intervals to down-weight motif hits. (`ProteinMotifFinder.FindLowComplexityRegions`)
 6. `hydrophobicity_profile`(proteinSequence, windowSize=9) → peaks over TM (step 3), troughs over IDRs (step 1). (`SequenceStatistics.CalculateHydrophobicityProfile`)
@@ -128,7 +128,7 @@ Tool / `Method ID` chain (MCP names; C# path in parentheses):
 Provenance
 1) predict_disorder(sequence, minRegionLength=5) → disorderedRegions [0-based, boundaries validated; confidence advisory], overallDisorderContent
 2) predict_signal_peptide(proteinSequence, prokaryote=false, searchLength=40) → signal peptide + cleavage site
-3) predict_transmembrane_helices(proteinSequence, threshold=1.6) → TM segments + topology
+3) predict_transmembrane_helices(proteinSequence, threshold=1.6) → TM segments (`method="toppred"` adds topology)
 4) predict_coiled_coils(proteinSequence); find_protein_domains(proteinSequence) → coiled-coil + domains
 5) find_protein_low_complexity_regions(proteinSequence) → SEG intervals (mask/down-weight)
 6) hydrophobicity_profile(proteinSequence, windowSize=9) → peaks corroborate TM (3), troughs corroborate IDRs (1)

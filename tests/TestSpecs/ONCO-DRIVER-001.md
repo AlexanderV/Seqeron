@@ -5,7 +5,7 @@
 **Algorithm:** Driver Mutation Detection (20/20 rule)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-14
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -62,8 +62,8 @@
 | ID | Invariant | Verifiable | Evidence |
 |----|-----------|------------|----------|
 | INV-1 | driver_mutations ⊆ input variants | Yes | Registry invariant; Vogelstein 2013 |
-| INV-2 | Oncogene ⟺ recurrent-missense fraction > 0.20 (and ≥ TSG fraction) | Yes | Vogelstein 2013; Tokheim 2020 |
-| INV-3 | TumorSuppressor ⟺ truncating fraction > 0.20 (and > OG fraction) | Yes | Vogelstein 2013; Tokheim 2020 |
+| INV-2 | Oncogene ⟺ recurrent fraction > 0.20 and truncating fraction ≤ 0.05 | Yes | Vogelstein 2013; Pereira 2016; 2020plus |
+| INV-3 | TumorSuppressor ⟺ truncating > 0.20, or recurrent > 0.20 with truncating > 0.05 | Yes | Vogelstein 2013; Pereira 2016; 2020plus |
 | INV-4 | 0 ≤ ScoreDriverPotential ≤ 1 | Yes | fraction of mutations, bounded |
 | INV-5 | A recurrent missense position requires the same position ≥ 2 times | Yes | Miller 2017 |
 
@@ -182,9 +182,21 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Both-criteria tie-break by dominant fraction; exact tie → Ambiguous | ClassifyGene |
-| 2 | Strict `>` 0.20 threshold (Vogelstein/Tokheim wording) | M3, S3, ClassifyGene |
+| 1 | 5% ceiling and 10/7 floors are taken from reproductions of table S2A (supplement not opened) | ClassifyGene |
+| 2 | Strict `>` 0.20 threshold (main-text wording) | M3, S3, ClassifyGene |
 | 3 | ScoreDriverPotential = 20/20 driver-signal fraction (no CADD/SIFT/PolyPhen model) | ScoreDriverPotential |
+
+### 6.1 Cases added 2026-12-23
+
+| Case | Expected | Evidence |
+|------|----------|----------|
+| f_OG > 0.20 with f_TSG 0.30 (formerly "dominant fraction") | TumorSuppressor | Pereira 2016; 2020plus |
+| f_TSG exactly 0.05 / 0.10 with f_OG 0.50 | Oncogene / TumorSuppressor | Pereira 2016; 2020plus |
+| 14 spectra vs `vogelstein_classifier.py`, floors 0/0 and 10/7 | script output | 2020plus |
+| In-frame indel recurrence; translation-start-site inactivating | counted | Pereira 2016; 2020plus |
+| Passengers in driver genes (incl. silent at hotspot codon) excluded | M7 now 18 drivers, not 20 | Vogelstein 2013; Pereira 2016 |
+| TSG passing both criteria keeps recurrent mutations | TP53 pattern | Pereira 2016 |
+| Options validation; mixed-gene input to ClassifyGene throws | exceptions | contract |
 
 ---
 

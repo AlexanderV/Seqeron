@@ -4,8 +4,10 @@ namespace Seqeron.Genomics.Tests.Unit.Population;
 /// Tests for F-Statistics (Fst, Fis, Fit) in PopulationGeneticsAnalyzer.
 /// Test Unit: POP-FST-001
 /// 
-/// Implementation uses Wright's variance-based Fst: Fst = σ²_S / p̄(1-p̄)
-/// Source: Wright (1965) Evolution 19:395-420
+/// Default estimator is Wright's variance-based Fst = σ²_S / p̄(1-p̄) (Wright 1965);
+/// Hudson (Bhatia et al. 2013, eq. 10) and Weir &amp; Cockerham (1984) are selectable.
+/// Estimator reference values come from scikit-allel 1.3.13 and hierfstat 0.5-11 (R).
+/// Undefined statistics (0/0) are NaN, as in both references.
 /// 
 /// Evidence Sources:
 /// - Wikipedia: Fixation index (https://en.wikipedia.org/wiki/Fixation_index)
@@ -83,13 +85,13 @@ public class PopulationGeneticsAnalyzer_FStatistics_Tests
     /// Source: Implementation contract - undefined case returns 0.
     /// </summary>
     [Test]
-    public void CalculateFst_EmptyPopulations_ReturnsZero()
+    public void CalculateFst_EmptyPopulations_ReturnsNaN()
     {
         double fst = PopulationGeneticsAnalyzer.CalculateFst(
             new List<(double, int)>(),
             new List<(double, int)>());
 
-        Assert.That(fst, Is.EqualTo(0));
+        Assert.That(fst, Is.NaN);
     }
 
     /// <summary>
@@ -316,10 +318,10 @@ public class PopulationGeneticsAnalyzer_FStatistics_Tests
     }
 
     /// <summary>
-    /// Empty data should return zero F-statistics values.
+    /// With no data every F-statistic is 0/0, reported as NaN.
     /// </summary>
     [Test]
-    public void CalculateFStatistics_EmptyData_ReturnsZeroValues()
+    public void CalculateFStatistics_EmptyData_ReturnsNaN()
     {
         var data = new List<(int, int, int, int, double, double)>();
 
@@ -327,9 +329,9 @@ public class PopulationGeneticsAnalyzer_FStatistics_Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(stats.Fst, Is.EqualTo(0));
-            Assert.That(stats.Fis, Is.EqualTo(0));
-            Assert.That(stats.Fit, Is.EqualTo(0));
+            Assert.That(stats.Fst, Is.NaN);
+            Assert.That(stats.Fis, Is.NaN);
+            Assert.That(stats.Fit, Is.NaN);
         });
     }
 
@@ -570,10 +572,10 @@ public class PopulationGeneticsAnalyzer_FStatistics_Tests
 
     /// <summary>
     /// Both populations fixed for the same allele: pBar = 0 or 1, denominator = 0.
-    /// Source: Evidence §5.2 — "Division by zero (pBar = 0 or 1) → Return 0".
+    /// The ratio is 0/0: NaN, as in scikit-allel and hierfstat.
     /// </summary>
     [Test]
-    public void CalculateFst_BothFixedSameAllele_ReturnsZero()
+    public void CalculateFst_BothFixedSameAllele_ReturnsNaN()
     {
         // pBar = 0
         var pop1Zero = new List<(double, int)> { (0.0, 100) };
@@ -587,8 +589,8 @@ public class PopulationGeneticsAnalyzer_FStatistics_Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(fstZero, Is.EqualTo(0), "Both fixed at 0: pBar=0 → denominator=0 → Fst=0");
-            Assert.That(fstOne, Is.EqualTo(0), "Both fixed at 1: pBar=1 → denominator=0 → Fst=0");
+            Assert.That(fstZero, Is.NaN, "Both fixed at 0: 0/0");
+            Assert.That(fstOne, Is.NaN, "Both fixed at 1: 0/0");
         });
     }
 
@@ -625,30 +627,30 @@ public class PopulationGeneticsAnalyzer_FStatistics_Tests
     /// Source: Wikipedia — "Fis can be negative with excess heterozygosity".
     ///
     /// Pop1: p=0.3, HetObs=60/100 (expected=42 from HWE)
-    /// Pop2: p=0.7, HetObs=80/100 (expected=42 from HWE)
+    /// Pop2: p=0.7, HetObs=60/100 (the maximum possible at p=0.7; expected=42 from HWE)
     ///
-    /// hi = 140/200 = 7/10
+    /// hi = 120/200 = 3/5
     /// hs = 84/200 = 21/50
     /// ht = 100/200 = 1/2
-    /// Fis = 1 - (7/10)/(21/50) = -2/3
-    /// Fit = 1 - (7/10)/(1/2) = -2/5
+    /// Fis = 1 - (3/5)/(21/50) = -3/7
+    /// Fit = 1 - (3/5)/(1/2) = -1/5
     /// Fst = 1 - (21/50)/(1/2) = 4/25
-    /// Partition: (1-Fit)(=7/5) = (1-Fis)(5/3) × (1-Fst)(21/25) = 7/5 ✓
+    /// Partition: (1-Fit)(=6/5) = (1-Fis)(10/7) × (1-Fst)(21/25) = 6/5 ✓
     /// </summary>
     [Test]
     public void CalculateFStatistics_ExcessHeterozygosity_NegativeFis()
     {
         var data = new List<(int, int, int, int, double, double)>
         {
-            (60, 100, 80, 100, 0.3, 0.7)
+            (60, 100, 60, 100, 0.3, 0.7)
         };
 
         var stats = PopulationGeneticsAnalyzer.CalculateFStatistics("Pop1", "Pop2", data);
 
         Assert.Multiple(() =>
         {
-            Assert.That(stats.Fis, Is.EqualTo(-2.0 / 3.0).Within(1e-10), "Fis = -2/3 (excess het)");
-            Assert.That(stats.Fit, Is.EqualTo(-2.0 / 5.0).Within(1e-10), "Fit = -2/5");
+            Assert.That(stats.Fis, Is.EqualTo(-3.0 / 7.0).Within(1e-10), "Fis = -3/7 (excess het)");
+            Assert.That(stats.Fit, Is.EqualTo(-1.0 / 5.0).Within(1e-10), "Fit = -1/5");
             Assert.That(stats.Fst, Is.EqualTo(4.0 / 25.0).Within(1e-10), "Fst = 4/25");
 
             // Verify partition identity still holds
@@ -727,6 +729,144 @@ public class PopulationGeneticsAnalyzer_FStatistics_Tests
                     new List<(double, int)> { (0.8, 100) },
                     new List<(double, int)> { (0.2, 100) }),
                 Is.EqualTo(0.36).Within(1e-10), "0.8 vs 0.2 → 0.36");
+        });
+    }
+
+    #endregion
+
+    #region Finite-sample estimators (Hudson, Weir & Cockerham) and input contract
+
+    // Loci: (hetObs1, n1, hetObs2, n2, p1, p2). Reference values were computed from the matching
+    // genotypes with scikit-allel 1.3.13 (weir_cockerham_fst, hudson_fst) and hierfstat 0.5-11 wc().
+    private static readonly (int, int, int, int, double, double)[] ReferenceLoci =
+    {
+        (20, 50, 24, 50, 0.4, 0.5),
+        (30, 50, 14, 50, 0.5, 0.3),
+    };
+
+    [Test]
+    public void CalculateFStatistics_WeirCockerham_MatchesScikitAllelAndHierfstat()
+    {
+        var stats = PopulationGeneticsAnalyzer.CalculateFStatistics("a", "b", ReferenceLoci,
+            PopulationGeneticsAnalyzer.FStatisticsEstimator.WeirCockerham);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stats.Fst, Is.EqualTo(0.039591836734693873).Within(1e-12), "theta");
+            Assert.That(stats.Fis, Is.EqualTo(0.08372290692732665).Within(1e-12), "f");
+            Assert.That(stats.Fit, Is.EqualTo(0.11999999999999988).Within(1e-12), "F");
+            Assert.That(1 - stats.Fit, Is.EqualTo((1 - stats.Fis) * (1 - stats.Fst)).Within(1e-12));
+        });
+    }
+
+    [Test]
+    public void CalculateFst_Hudson_MatchesScikitAllel()
+    {
+        var pop1 = new List<(double, int)> { (0.4, 50), (0.5, 50) };
+        var pop2 = new List<(double, int)> { (0.5, 50), (0.3, 50) };
+        const PopulationGeneticsAnalyzer.FstEstimator hudson = PopulationGeneticsAnalyzer.FstEstimator.Hudson;
+
+        double Single(double p1, double p2) => PopulationGeneticsAnalyzer.CalculateFst(
+            new[] { (p1, 100) }, new[] { (p2, 100) }, hudson);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(PopulationGeneticsAnalyzer.CalculateFst(pop1, pop2, hudson),
+                Is.EqualTo(0.04040404040404039).Within(1e-12), "ratio of sums over two loci");
+            Assert.That(Single(0.8, 0.2), Is.EqualTo(0.5270469997044044).Within(1e-12));
+            Assert.That(Single(1.0, 0.0), Is.EqualTo(1.0).Within(1e-12));
+            Assert.That(Single(0.5, 0.5), Is.EqualTo(-0.005025125628140614).Within(1e-12), "may be negative");
+        });
+    }
+
+    [Test]
+    public void CalculatePairwiseFst_Hudson_UsesHudsonOffDiagonalAndZeroDiagonal()
+    {
+        var populations = new List<(string, IReadOnlyList<(double, int)>)>
+        {
+            ("Pop1", new List<(double, int)> { (0.8, 100) }),
+            ("Pop2", new List<(double, int)> { (0.2, 100) }),
+        };
+
+        var matrix = PopulationGeneticsAnalyzer.CalculatePairwiseFst(
+            populations, PopulationGeneticsAnalyzer.FstEstimator.Hudson);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(matrix[0, 0], Is.EqualTo(0));
+            Assert.That(matrix[0, 1], Is.EqualTo(0.5270469997044044).Within(1e-12));
+            Assert.That(matrix[1, 0], Is.EqualTo(matrix[0, 1]));
+        });
+    }
+
+    [Test]
+    public void CalculateFStatistics_FixedDifference_FisUndefined()
+    {
+        // H_S = 0 (both populations monomorphic) so Fis = 0/0, while Fit = Fst = 1 (both estimators).
+        var data = new[] { (0, 50, 0, 50, 1.0, 0.0) };
+        foreach (var estimator in Enum.GetValues<PopulationGeneticsAnalyzer.FStatisticsEstimator>())
+        {
+            var stats = PopulationGeneticsAnalyzer.CalculateFStatistics("a", "b", data, estimator);
+            Assert.Multiple(() =>
+            {
+                Assert.That(stats.Fis, Is.NaN, $"{estimator}");
+                Assert.That(stats.Fit, Is.EqualTo(1).Within(1e-12), $"{estimator}");
+                Assert.That(stats.Fst, Is.EqualTo(1).Within(1e-12), $"{estimator}");
+            });
+        }
+    }
+
+    [Test]
+    public void LociWithoutDataInOnePopulation_AreSkipped()
+    {
+        foreach (var estimator in Enum.GetValues<PopulationGeneticsAnalyzer.FstEstimator>())
+        {
+            double alone = PopulationGeneticsAnalyzer.CalculateFst(
+                new[] { (0.8, 100) }, new[] { (0.2, 100) }, estimator);
+            double withMissing = PopulationGeneticsAnalyzer.CalculateFst(
+                new[] { (0.8, 100), (0.9, 100) }, new[] { (0.2, 100), (double.NaN, 0) }, estimator);
+            Assert.That(withMissing, Is.EqualTo(alone), $"{estimator}");
+        }
+
+        foreach (var estimator in Enum.GetValues<PopulationGeneticsAnalyzer.FStatisticsEstimator>())
+        {
+            var alone = PopulationGeneticsAnalyzer.CalculateFStatistics("a", "b", ReferenceLoci, estimator);
+            var withMissing = PopulationGeneticsAnalyzer.CalculateFStatistics("a", "b",
+                ReferenceLoci.Append((10, 50, 0, 0, 0.5, double.NaN)), estimator);
+            Assert.That(withMissing, Is.EqualTo(alone), $"{estimator}");
+        }
+    }
+
+    [TestCase(-0.1, 10)]
+    [TestCase(1.1, 10)]
+    [TestCase(double.NaN, 10)]
+    [TestCase(0.5, -1)]
+    public void CalculateFst_InvalidInput_Throws(double frequency, int sampleSize)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.CalculateFst(
+            new[] { (frequency, sampleSize) }, new[] { (0.5, 10) }));
+    }
+
+    [TestCase(-1, 100, 0.5)]
+    [TestCase(101, 100, 0.5)]
+    [TestCase(80, 100, 0.7)]   // at most 2·100·0.3 = 60 heterozygotes
+    [TestCase(1, 100, 1.5)]
+    [TestCase(0, -1, 0.5)]
+    public void CalculateFStatistics_InvalidInput_Throws(int hetObs, int sampleSize, double frequency)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.CalculateFStatistics(
+            "a", "b", new[] { (hetObs, sampleSize, 10, 100, frequency, 0.5) }));
+    }
+
+    [Test]
+    public void UnknownEstimator_Throws()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.CalculateFst(
+                new[] { (0.5, 10) }, new[] { (0.5, 10) }, (PopulationGeneticsAnalyzer.FstEstimator)7));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.CalculateFStatistics(
+                "a", "b", ReferenceLoci, (PopulationGeneticsAnalyzer.FStatisticsEstimator)7));
         });
     }
 

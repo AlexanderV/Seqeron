@@ -5,12 +5,12 @@
 | Algorithm Group | FileIO |
 | Test Unit ID | PARSE-GFF-001 |
 | Related Projects | N/A |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-04-30 |
+| Implementation Status | Implemented |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-GFF parsing reads tab-delimited genome annotation records in GFF3, GTF, and legacy GFF2-style layouts.[1][2][3][4] In this repository, `GffParser` parses annotation rows from strings, files, and readers; filters records by type, sequence, and region; builds simplified gene models; writes records back out; extracts reference subsequences; and merges overlapping features. The implementation supports all three declared formats, but its `Auto` mode is intentionally conservative: it only uses the `##gff-version` directive to distinguish GFF3 from legacy GFF and otherwise defaults to GFF3.
+GFF parsing reads tab-delimited genome annotation records in GFF3, GTF, and legacy GFF2-style layouts.[1][2][3][4] In this repository, `GffParser` parses annotation rows from strings, files, and readers; filters records by type, sequence, and region; builds simplified gene models; writes records back out; extracts reference subsequences; and merges overlapping features. `Auto` mode takes the dialect from `##gff-version` and, without one, from the column-9 syntax (section 5.2). Whole documents (directives, `##FASTA`) are read by `ParseDocument`.
 
 ## 2. Scientific / Formal Basis
 
@@ -78,7 +78,7 @@ Reserved-character encodings from the current document are:[1]
 | `filePath` | `string` | required | Path passed to `ParseFile(...)` | Missing or empty paths yield no records |
 | `content` | `string` | required | GFF or GTF text passed to `Parse(...)` | Null or empty input yields no records |
 | `reader` | `TextReader` | required | Reader passed to `Parse(...)` | Parsed line by line |
-| `format` | `GffParser.GffFormat` | `Auto` | Selected annotation dialect | `Auto` only uses `##gff-version` and otherwise falls back to GFF3 |
+| `format` | `GffParser.GffFormat` | `Auto` | Selected annotation dialect | An explicit value is never overridden by the file; `Auto` see 5.2 |
 | `records` | `IEnumerable<GffRecord>` | required | Parsed records used by filter, model, and merge helpers | Enumeration may be materialized internally |
 
 ### 3.2 Output / Return Value
@@ -99,7 +99,7 @@ Reserved-character encodings from the current document are:[1]
 
 The parser skips blank lines, `##` directives, and `#` comment lines. **GFF3 (default / `##gff-version 3`, B11 F70):** a data line is accepted only when it satisfies the spec's column rules (the rule set of `gt gff3validator`): exactly nine tab-separated columns; `start`/`end` positive integers with `start <= end`; score `.` or a float (culture-invariant); strand one of `+ - . ?`; phase `.` or one of `0 1 2`; column 9 `.`/empty or `;`-separated `tag=value` pairs with non-empty tag and value and no repeated tag. A rejected line is skipped (parser-wide convention: one bad line never aborts the parse). `##FASTA` or a line starting with `>` ends the feature section. A `.` score/phase becomes `null`. See `GffParser.TryParseGff3Line` and section 5.4.
 
-**GTF / GFF2 (`##gff-version 2`, `GffFormat.GTF`/`GFF2`):** unchanged lenient reading: fewer than 8 fields, or non-integer `start`/`end`, rejects the line; strand and phase are not validated (phase is parsed culture-invariantly).
+**GTF 2.2 / GFF2 (B20 F32/F33):** columns 1-3 are literal (no percent decoding); `start`/`end` positive integers with `start <= end`; score `.` or a float; strand `+ - .`; frame `.` or `0 1 2`; at least 8 columns (column 9 optional). Column 9 is `;`-separated `tag value [value...]`; double-quoted text may contain `;` and `#`; `#` outside quotes starts a comment; a repeated tag appends values; a `tag=value` token is read as a percent-decoded pair. Tags are matched case-insensitively.
 
 ## 4. Algorithm
 
@@ -107,7 +107,7 @@ The parser skips blank lines, `##` directives, and `#` comment lines. **GFF3 (de
 
 1. Read the input line by line.
 2. Skip blank lines and comments.
-3. In `Auto` mode, inspect `##gff-version` directives when present.
+3. In `Auto` mode, take the dialect from `##gff-version`, else from the first column 9 that shows one.
 4. Split each data row on tabs and parse columns 1 through 8.
 5. Parse attributes according to the resolved format.
 6. Yield `GffRecord` values and expose filtering, gene-model, writing, extraction, and merge helpers.
@@ -119,10 +119,11 @@ The repository uses these attribute-parsing rules:
 | Format | Parsing rule |
 |--------|--------------|
 | GFF3 | Split on `;`, then split each part on the first `=`; the value is split on the unescaped `,` into a list and every tag and value is percent-decoded (values are NOT trimmed, tags are); a token without `=`, an empty tag/value or a repeated tag rejects the line |
-| GTF | Split on `;`, trim each part, split on the first space, and strip surrounding quotes from the value |
-| GFF2 | Legacy lenient `key=value` branch (case-insensitive tags) |
+| GTF / GFF2 | Quote-aware tokeniser: `;` ends an attribute, whitespace separates tag and values, `"..."` is one value, `#` outside quotes ends the line (as BioPerl `Bio::Tools::GFF`) |
 
-Gene-model construction follows the hierarchy encoded in `ID` and `Parent` attributes. The implementation groups top-level `gene` records, collects direct transcript-like children of types `mRNA`, `transcript`, or `ncRNA`, and then collects transcript children whose types are `exon`, `CDS`, or contain `utr`.
+**Gene models.** GFF3: the `ID`/`Parent` graph with case-sensitive IDs. Gene-level types are `gene`, `ncRNA_gene`, `protein_coding_gene`, `pseudogene`, `transposable_element_gene`; a direct child is a transcript when its type is an SO transcript type or it has children; exons, CDS and UTRs come from all descendants (an exon with two transcript parents is listed once per transcript). GTF (`gene_id`, no `ID`/`Parent`): grouped by sequence and `gene_id`/`transcript_id`, missing gene and transcript lines inferred with the extent of their features (as gffutils does).
+
+**Merge.** `bedtools merge` clustering (shared with `BedParser`), per sequence ID (ordinal), optional `maxDistance` (`-d`) and `strandSpecific` (`-s`). A merged feature keeps only what all members share (source else `.`, type else `region`, strand else `.`, identical attributes).
 
 ### 4.3 Complexity
 
@@ -149,7 +150,11 @@ Gene-model construction follows the hierarchy encoded in `ID` and `Parent` attri
 
 ### 5.2 Current Behavior
 
-`Auto` format detection only inspects the `##gff-version` directive. If that directive is absent, the implementation still parses rows as GFF3; it does not infer GTF from the attribute syntax. GFF3 mode requires exactly nine columns (`TryParseGff3Line`); only the legacy GTF/GFF2 path still accepts eight-column rows. `BuildGeneModels(...)` recognizes `gene`, `mRNA`, `transcript`, and `ncRNA` as transcript-bearing hierarchy anchors and treats any feature type containing `utr` as a UTR. When a child record lists multiple `Parent` IDs, the same child record is attached under each referenced parent. `WriteToStream(...)` emits `##gff-version 3` only for GFF3 output and formats GTF attributes with trailing semicolons.
+`Auto`: `##gff-version 3*` selects GFF3, `##gff-version 2*` GFF2. Without the directive, the first feature line with a non-empty, non-`.` column 9 decides: a leading `tag=` is GFF3; otherwise `gene_id`/`transcript_id` means GTF, anything else GFF2. Until then lines are read as GFF3. GFF3 requires nine columns (`TryParseGff3Line`). `FilterBySeqid`/`FilterByRegion` compare sequence IDs exactly; an inverted region throws. `ExtractSequence` clips to the reference, reverse-complements `-` features with the IUPAC complement keeping case (`bedtools getfasta -s`), and has a `circular` overload.
+
+**Writing.** GFF3/`Auto`: `##gff-version 3`, spec encoding. GTF: `gene_id` and `transcript_id` first (`""` when absent), quoted values, repeated tag per value. GFF2: `##gff-version 2`, `tag "v1" "v2";`. GTF/GFF2 have no escaping, so a value containing a quote, tab or newline throws; strand `?` is written `.`.
+
+**Documents.** `ParseDocument` returns version, `##sequence-region`s, other directives, records and the `##FASTA` sequences (read by `FastaParser`, IUPAC nucleotide by default, `Protein` selectable); `WriteDocument` writes them back. `SequenceIO.ParseGff`/`ToGff` delegate to `GffParser`.
 
 ### 5.2.1 Behaviour changes in B11 F70 (owner-authorised B20 work package)
 
@@ -175,14 +180,7 @@ gt is more lenient than the spec in one place: it accepts a negative start (37 o
 - GFF3 attribute escaping and GTF quoted-attribute parsing.[1][4]
 - Feature-level sequence extraction using the parsed interval and strand.
 
-**Intentionally simplified:**
-
-- `Auto` detection only consults `##gff-version`; **consequence:** GTF inputs must be selected explicitly when they lack that directive.
-- Gene-model construction recognizes a limited hierarchy of transcript, exon, CDS, and UTR feature types; **consequence:** richer ontologies remain available only as raw `GffRecord` rows.
-
-**Not implemented:**
-
-- Preservation of original directives, comments, and full metadata during round-trip writing; **users should rely on:** no current alternative in this repository.
+**Not preserved:** the position of comments and `###` lines within a document is not kept by `WriteDocument`.
 
 ## 6. Edge Cases and Limitations
 
@@ -193,20 +191,20 @@ gt is more lenient than the spec in one place: it accepts a negative start (37 o
 | Empty or null input | Returns no records | Explicit early-return guards |
 | Directive or comment lines | Skipped | Parser ignores non-data lines |
 | GFF3 row that is not exactly 9 columns, has start < 1, start > end, a strand outside `+ - . ?`, a phase outside `0 1 2 .`, a non-float score, or a bad/repeated attribute | Skipped | GFF3 v1.26 column rules (= `gt gff3validator`) |
-| GTF/GFF2 row with fewer than 8 columns | Skipped | Minimum structural validation |
+| GTF/GFF2 row with fewer than 8 columns, start < 1, start > end, bad score / strand / frame | Skipped | GTF2.2 field definitions; gffread |
 | `##FASTA` or `>` line | Feature parsing stops | GFF3 v1.26 (implied `##FASTA`) |
 | `.` score or phase | Stored as `null` | Repository normalization behavior |
 | Multiple `Parent` IDs | Child record is attached to each parent | Hierarchy builder splits comma-separated parents |
 
 ### 6.2 Limitations
 
-The parser focuses on core row parsing and practical annotation utilities. Auto-detection is conservative, gene-model construction covers a restricted feature hierarchy, and the writer does not preserve comments or directives beyond the generated GFF3 header.
+`Target`/`Gap` values are returned as text (not interpreted). `WriteDocument` writes GFF3 only.
 
 ## 7. Examples and Related Material
 
 ### 7.3 Related Tests, Evidence, or Documents
 
-- Tests: [GffParserTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/GffParserTests.cs)
+- Tests: [GffParserTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/GffParserTests.cs), [GffParser_GtfGff2_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/GffParser_GtfGff2_Tests.cs)
 - Related tests: [GffParseTests.cs](../../../tests/Seqeron/Seqeron.Mcp.Parsers.Tests/GffParseTests.cs), [GenomeAnnotator_GFF3_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/GenomeAnnotator_GFF3_Tests.cs)
 - Test specification: [PARSE-GFF-001.md](../../../tests/TestSpecs/PARSE-GFF-001.md)
 

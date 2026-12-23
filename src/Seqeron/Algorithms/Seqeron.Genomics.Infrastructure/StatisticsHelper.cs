@@ -39,6 +39,75 @@ namespace Seqeron.Genomics.Infrastructure
         public static double NormalCDFAccurate(double x) => 0.5 * (1 + ErfAccurate(x / Math.Sqrt(2)));
 
         /// <summary>
+        /// Standard normal quantile Φ⁻¹(p) (R <c>qnorm(p)</c>, <c>scipy.special.ndtri</c>): Wichura's algorithm AS 241
+        /// (PPND16; Applied Statistics 37:477–484, 1988), with the coefficients and branches of R <c>nmath/qnorm.c</c>
+        /// for r = √(−ln min(p, 1 − p)) ≤ 27 (every probability ≥ 2.5e−317); below that that file's
+        /// asymptotic iteration is used. Relative accuracy ≈ 1e−15.
+        /// </summary>
+        /// <param name="p">Lower-tail probability in [0, 1]; 0 and 1 give −∞ and +∞.</param>
+        /// <returns>The quantile z with Φ(z) = p.</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="p"/> is outside [0, 1] or NaN.</exception>
+        public static double NormalQuantile(double p)
+        {
+            if (!(p >= 0.0 && p <= 1.0))
+                throw new ArgumentOutOfRangeException(nameof(p), p, "Probability must be in [0, 1].");
+            if (p == 0.0) return double.NegativeInfinity;
+            if (p == 1.0) return double.PositiveInfinity;
+
+            double q = p - 0.5;
+            double r, value;
+            if (Math.Abs(q) <= 0.425)
+            {
+                r = 0.180625 - q * q;
+                return q * (((((((r * 2509.0809287301226727 + 33430.575583588128105) * r + 67265.770927008700853) * r
+                        + 45921.953931549871457) * r + 13731.693765509461125) * r + 1971.5909503065514427) * r
+                        + 133.14166789178437745) * r + 3.387132872796366608)
+                    / (((((((r * 5226.495278852854561 + 28729.085735721942674) * r + 39307.89580009271061) * r
+                        + 21213.794301586595867) * r + 5394.1960214247511077) * r + 687.1870074920579083) * r
+                        + 42.313330701600911252) * r + 1.0);
+            }
+
+            double logTail = Math.Log(q > 0 ? 1.0 - p : p);
+            r = Math.Sqrt(-logTail);
+            if (r <= 5.0)
+            {
+                r -= 1.6;
+                value = (((((((r * 7.7454501427834140764e-4 + 0.0227238449892691845833) * r + 0.24178072517745061177) * r
+                        + 1.27045825245236838258) * r + 3.64784832476320460504) * r + 5.7694972214606914055) * r
+                        + 4.6303378461565452959) * r + 1.42343711074968357734)
+                    / (((((((r * 1.05075007164441684324e-9 + 5.475938084995344946e-4) * r + 0.0151986665636164571966) * r
+                        + 0.14810397642748007459) * r + 0.68976733498510000455) * r + 1.6763848301838038494) * r
+                        + 2.05319162663775882187) * r + 1.0);
+            }
+            else if (r <= 27.0)
+            {
+                r -= 5.0;
+                value = (((((((r * 2.01033439929228813265e-7 + 2.71155556874348757815e-5) * r + 0.0012426609473880784386) * r
+                        + 0.026532189526576123093) * r + 0.29656057182850489123) * r + 1.7848265399172913358) * r
+                        + 5.4637849111641143699) * r + 6.6579046435011037772)
+                    / (((((((r * 2.04426310338993978564e-15 + 1.4215117583164458887e-7) * r + 1.8463183175100546818e-5) * r
+                        + 7.868691311456132591e-4) * r + 0.0148753612908506148525) * r + 0.13692988092273580531) * r
+                        + 0.59983220655588793769) * r + 1.0);
+            }
+            else
+            {
+                // Subnormal tail only (p < 2.5e-317, so r < 27.3): asymptotic quantile (Maechler 2022), R qnorm.c's
+                // steps up to xs_5, which apply for 27 < r < 55.
+                double s2 = -2.0 * logTail;
+                double x2 = s2 - Math.Log(2.0 * Math.PI * s2);
+                x2 = s2 - Math.Log(2.0 * Math.PI * x2) - 2.0 / (2.0 + x2);
+                x2 = s2 - Math.Log(2.0 * Math.PI * x2) + 2.0 * Log1P(-(1.0 - 1.0 / (4.0 + x2)) / (2.0 + x2));
+                x2 = s2 - Math.Log(2.0 * Math.PI * x2)
+                    + 2.0 * Log1P(-(1.0 - (1.0 - 5.0 / (6.0 + x2)) / (4.0 + x2)) / (2.0 + x2));
+                x2 = s2 - Math.Log(2.0 * Math.PI * x2)
+                    + 2.0 * Log1P(-(1.0 - (1.0 - (5.0 - 9.0 / (8.0 + x2)) / (6.0 + x2)) / (4.0 + x2)) / (2.0 + x2));
+                value = Math.Sqrt(x2);
+            }
+
+            return q < 0.0 ? -value : value;
+        }
+
+        /// <summary>
         /// Complementary error function erfc(x) = 1 − erf(x) to double precision, accurate in the tails (relative
         /// error below 1e-14 up to x = 2.5 (the series subtracts from 1; relative 1.2e-11 at 2.5), relative 1e-15 beyond): Maclaurin series for |x| ≤ 2.5, Lentz-type continued
         /// fraction erfc(x) = e<sup>−x²</sup>/√π · 1/(x + (1/2)/(x + 1/(x + (3/2)/(x + …)))) beyond (A&amp;S 7.1.14);

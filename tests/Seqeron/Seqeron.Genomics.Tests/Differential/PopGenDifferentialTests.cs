@@ -147,28 +147,19 @@ public class PopGenDifferentialTests
             Is.EqualTo(1.0).Within(Tol));
     }
 
-    // ---- Row 47: POP-LD-001 — D' / r² vs independent Pearson-correlation LD ----
+    // ---- Row 47: POP-LD-001 — D' / r² vs PLINK ----
 
     [Test]
     [Category("POP-LD-001")]
-    public void Ld_MatchesIndependentPearsonAndAnchors()
+    public void Ld_MatchesPlinkAndAnchors()
     {
         var g = new[] { (0, 0), (1, 1), (2, 2), (1, 0), (0, 1), (2, 1) };
         var ld = PopulationGeneticsAnalyzer.CalculateLD("v1", "v2", g, distance: 100);
 
-        int n = g.Length;
-        double p1 = g.Sum(x => x.Item1) / (2.0 * n), p2 = g.Sum(x => x.Item2) / (2.0 * n);
-        double m1 = g.Average(x => (double)x.Item1), m2 = g.Average(x => (double)x.Item2);
-        double cov = g.Sum(x => (x.Item1 - m1) * (x.Item2 - m2)) / n;
-        double v1 = g.Sum(x => Math.Pow(x.Item1 - m1, 2)) / n;
-        double v2 = g.Sum(x => Math.Pow(x.Item2 - m2, 2)) / n;
-        double r2 = (v1 > 0 && v2 > 0) ? (cov * cov) / (v1 * v2) : 0;
-        double d = cov / 2;
-        double dMax = d >= 0 ? Math.Min(p1 * (1 - p2), (1 - p1) * p2) : Math.Min(p1 * p2, (1 - p1) * (1 - p2));
-        double dPrime = dMax > 1e-10 ? Math.Min(Math.Abs(d) / dMax, 1.0) : 0;
-
-        Assert.That(ld.RSquared, Is.EqualTo(r2).Within(1e-12));
-        Assert.That(ld.DPrime, Is.EqualTo(dPrime).Within(1e-12));
+        // PLINK 1.9: --r2 = 0.352941; --r2 dprime = 0.556182 (haplotype r² 0.220956).
+        Assert.That(ld.RSquared, Is.EqualTo(0.352941).Within(1e-6));
+        Assert.That(ld.DPrime, Is.EqualTo(0.556182).Within(1e-6));
+        Assert.That(ld.HaplotypeRSquared, Is.EqualTo(0.220956).Within(1e-6));
 
         // Anchor: perfectly correlated genotypes -> r² = 1, D' = 1.
         var perfect = new[] { (0, 0), (1, 1), (2, 2), (0, 0), (2, 2) };
