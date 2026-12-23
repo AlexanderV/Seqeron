@@ -7,8 +7,8 @@ namespace Seqeron.Genomics.Oncology;
 /// <c>suhrig/arriba</c> v2.5.1 (<c>source/filter_homologs.cpp</c>, <c>select_best.cpp</c>, <c>merge_adjacent_fusions.cpp</c>,
 /// <c>filter_relative_support.cpp</c>, <c>filter_non_coding_neighbors.cpp</c>, <c>filter_intragenic_both_exonic.cpp</c>,
 /// <c>filter_min_support.cpp</c>, <c>filter_both_intronic.cpp</c>, <c>filter_short_anchor.cpp</c>,
-/// <c>recover_many_spliced.cpp</c>, <c>recover_isoforms.cpp</c>). They need only counts, geometry and (for the homolog filter)
-/// gene sequences supplied by the caller; the record-level (read) filters are in OncologyAnalyzer.ArribaReadFilters.cs, the coverage-level ones in OncologyAnalyzer.ArribaCoverage.cs,
+/// <c>filter_end_to_end.cpp</c>, <c>recover_many_spliced.cpp</c>, <c>recover_isoforms.cpp</c>) and the fragment test of <c>filter_low_entropy.cpp</c>. They need only counts, geometry, the exonic parts of the genes and
+/// (for the homolog filter) sequences, supplied by the caller; the record-level (read) filters are in OncologyAnalyzer.ArribaReadFilters.cs, the coverage-level ones in OncologyAnalyzer.ArribaCoverage.cs,
 /// the genomic-support and mismapper stages in OncologyAnalyzer.ArribaGenomicSupport.cs and OncologyAnalyzer.ArribaMismappers.cs (see docs/algorithms/Oncology/Fusion_Gene_Detection.md for the triage).
 /// </summary>
 public static partial class OncologyAnalyzer
@@ -277,43 +277,53 @@ public static partial class OncologyAnalyzer
     // filter_homologs.cpp
     // ---------------------------------------------------------------------------------------------------------------
 
-    /// <summary>Per-call cache of the k-mer index of a gene (Arriba builds it once per sample in <c>make_kmer_index</c>).</summary>
-    private sealed class ArribaKmerIndexCache
+    /// <summary>
+    /// What <c>is_homolog</c> reads of a gene: a sequence, the position of the first base of the gene in it, and (bigger gene) the positions of the k-mers of that sequence. Either the assembly with the
+    /// <see cref="ArribaKmerIndex"/> of the run, as in Arriba, or one sequence per gene, whose index is built on first use with the same rule (<see cref="AddArribaKmerPositions"/>).
+    /// </summary>
+    private sealed class ArribaHomologReference
     {
-        private readonly Dictionary<ArribaGene, (string Sequence, Dictionary<uint, List<int>> Index)> _byGene = new();
+        private readonly Func<ArribaGene, (string Sequence, int Start)> _locate;
+        private readonly Func<ArribaGene, Dictionary<uint, List<int>>?> _kmerPositions;
 
-        public (string Sequence, Dictionary<uint, List<int>> Index) Get(ArribaGene gene, Func<ArribaGene, string> geneSequence, int k)
+        public ArribaHomologReference(ArribaKmerIndex kmerIndex, IReadOnlyDictionary<int, string> assembly)
         {
-            if (_byGene.TryGetValue(gene, out var cached))
-            {
-                return cached;
-            }
-
-            string seq = geneSequence(gene) ?? throw new ArgumentException("The gene sequence provider returned null.", nameof(geneSequence));
-            var index = new Dictionary<uint, List<int>>();
-
-            // make_kmer_index: positions pos with contig[pos] != 'N' and pos + k < gene end (+ padding; the caller's flank stands for it),
-            // only offsets 0..gene length are ever used by is_homolog (kmer_hit <= big_gene->end).
-            int last = (int)Math.Min(gene.Length, (uint)Math.Max(seq.Length - 1, 0));
-            for (int p = 0; p <= last && p + k < seq.Length - 1; p++)
-            {
-                if (seq[p] is 'N' or 'n')
-                {
-                    continue;
-                }
-
-                uint key = ArribaKmerToInt(seq, p, k);
-                if (!index.TryGetValue(key, out List<int>? list))
-                {
-                    list = new List<int>();
-                    index[key] = list;
-                }
-
-                list.Add(p);
-            }
-
-            return _byGene[gene] = (seq, index);
+            ArgumentNullException.ThrowIfNull(kmerIndex);
+            ArgumentNullException.ThrowIfNull(assembly);
+            KmerLength = kmerIndex.KmerLength;
+            _locate = gene => (ArribaContigSequence(assembly, gene.Contig), gene.Start);
+            _kmerPositions = gene => kmerIndex.Find(gene.Contig);
         }
+
+        public ArribaHomologReference(Func<ArribaGene, string> geneSequence, int kmerLength)
+        {
+            ArgumentNullException.ThrowIfNull(geneSequence);
+            CheckArribaKmerLength(kmerLength);
+            KmerLength = kmerLength;
+            _locate = gene => (SequenceOf(gene, geneSequence), 0);
+            var byGene = new Dictionary<ArribaGene, Dictionary<uint, List<int>>>(ReferenceEqualityComparer.Instance);
+            _kmerPositions = gene =>
+            {
+                if (!byGene.TryGetValue(gene, out Dictionary<uint, List<int>>? index))
+                {
+                    // The flank of the caller stands for the padding of Arriba's index; is_homolog uses no position beyond the end of the gene.
+                    string sequence = _locate(gene).Sequence;
+                    byGene[gene] = index = new Dictionary<uint, List<int>>();
+                    AddArribaKmerPositions(index, sequence, 0, (int)Math.Min(gene.Length + (long)kmerLength + 1, sequence.Length - 1), kmerLength);
+                }
+
+                return index;
+            };
+        }
+
+        private static string SequenceOf(ArribaGene gene, Func<ArribaGene, string> geneSequence)
+            => geneSequence(gene) ?? throw new ArgumentException("The gene sequence provider returned null.", nameof(geneSequence));
+
+        public int KmerLength { get; }
+
+        public (string Sequence, int Start) Locate(ArribaGene gene) => _locate(gene);
+
+        public Dictionary<uint, List<int>>? KmerPositions(ArribaGene gene) => _kmerPositions(gene);
     }
 
     /// <summary><c>kmer_to_int</c> of <c>filter_mismappers.cpp</c>: T=0, G=1, C=2, every other character (A, N, ...) = 3; case is ignored (see <see cref="ArribaUpper"/>).</summary>
@@ -355,19 +365,25 @@ public static partial class OncologyAnalyzer
     public static bool IsArribaHomolog(
         ArribaGene gene1, ArribaGene gene2, Func<ArribaGene, string> geneSequence,
         float maxIdentityFraction = DefaultArribaMaxHomologIdentity, int kmerLength = ArribaHomologKmerLength)
-        => IsArribaHomolog(gene1, gene2, geneSequence, new ArribaKmerIndexCache(), maxIdentityFraction, kmerLength);
+        => IsArribaHomolog(gene1, gene2, new ArribaHomologReference(geneSequence, kmerLength), maxIdentityFraction);
 
-    private static bool IsArribaHomolog(
-        ArribaGene gene1, ArribaGene gene2, Func<ArribaGene, string> geneSequence, ArribaKmerIndexCache cache, float maxIdentityFraction, int kmerLength)
+    /// <summary>The same test on the k-mer index of the run (<c>make_kmer_index</c>), which Arriba shares between the <c>homologs</c> and the <c>mismappers</c> filter.</summary>
+    /// <param name="gene1">First gene.</param>
+    /// <param name="gene2">Second gene.</param>
+    /// <param name="kmerIndex">Index that covers the bigger gene. A gene that took no part in an indexed event has no k-mer hits and therefore no homologs, as in Arriba.</param>
+    /// <param name="assembly">Contig id to reference sequence; soft-masked (lower-case) bases are ordinary bases.</param>
+    /// <param name="maxIdentityFraction"><c>-L</c> (default <see cref="DefaultArribaMaxHomologIdentity"/>), single precision as in Arriba.</param>
+    /// <exception cref="ArgumentException"><paramref name="assembly"/> lacks the contig of a gene.</exception>
+    public static bool IsArribaHomolog(
+        ArribaGene gene1, ArribaGene gene2, ArribaKmerIndex kmerIndex, IReadOnlyDictionary<int, string> assembly, float maxIdentityFraction = DefaultArribaMaxHomologIdentity)
+        => IsArribaHomolog(gene1, gene2, new ArribaHomologReference(kmerIndex, assembly), maxIdentityFraction);
+
+    private static bool IsArribaHomolog(ArribaGene gene1, ArribaGene gene2, ArribaHomologReference reference, float maxIdentityFraction)
     {
         ArgumentNullException.ThrowIfNull(gene1);
         ArgumentNullException.ThrowIfNull(gene2);
-        ArgumentNullException.ThrowIfNull(geneSequence);
-        if (kmerLength is < 1 or > 16)
-        {
-            throw new ArgumentOutOfRangeException(nameof(kmerLength), "The k-mer must fit a 32-bit integer (1..16).");
-        }
 
+        int kmerLength = reference.KmerLength;
         const int extendedKmerLength = 8;
 
         if (ReferenceEquals(gene1, gene2))
@@ -387,8 +403,8 @@ public static partial class OncologyAnalyzer
             return false;
         }
 
-        string smallFull = geneSequence(small) ?? throw new ArgumentException("The gene sequence provider returned null.", nameof(geneSequence));
-        string smallSeq = smallFull.Length > small.Length ? smallFull.Substring(0, (int)small.Length) : smallFull;
+        var (smallReference, smallStart) = reference.Locate(small);
+        string smallSeq = ArribaSubstr(smallReference, smallStart, (int)small.Length);
         if (small.ForwardStrand != big.ForwardStrand)
         {
             char[] rc = new char[smallSeq.Length];
@@ -400,7 +416,8 @@ public static partial class OncologyAnalyzer
             smallSeq = new string(rc);
         }
 
-        var (bigSeq, bigIndex) = cache.Get(big, geneSequence, kmerLength);
+        var (bigSeq, bigStart) = reference.Locate(big);
+        Dictionary<uint, List<int>>? bigIndex = reference.KmerPositions(big);
 
         // C++: unsigned * float and the size_t/unsigned comparisons against a float are carried out in single precision.
         float threshold = small.Length * maxIdentityFraction;
@@ -412,20 +429,20 @@ public static partial class OncologyAnalyzer
                 return false; // cannot reach max_identity_fraction any more
             }
 
-            if (!bigIndex.TryGetValue(ArribaKmerToInt(smallSeq, pos, kmerLength), out List<int>? hits))
+            if (bigIndex is null || !bigIndex.TryGetValue(ArribaKmerToInt(smallSeq, pos, kmerLength), out List<int>? hits))
             {
                 continue;
             }
 
-            int from = hits.BinarySearch(0);
+            int from = hits.BinarySearch(bigStart);
             if (from < 0)
             {
                 from = ~from; // lower_bound(big_gene->start)
             }
 
-            for (int h = from; h < hits.Count && hits[h] <= big.Length; h++)
+            for (int h = from; h < hits.Count && hits[h] - bigStart <= big.Length; h++)
             {
-                long absolute = (long)big.Start + hits[h];
+                long absolute = (long)big.Start + hits[h] - bigStart;
                 if (small.Contig != big.Contig || absolute < small.Start || absolute > small.End)
                 {
                     // strncmp(contig + hit + k, small + pos + k, 8) == 0 (a shorter contig end is a mismatch against the non-NUL small bases)
@@ -462,9 +479,22 @@ public static partial class OncologyAnalyzer
     public static int FilterArribaHomologs(
         IReadOnlyList<ArribaFusionEvent> eventsInIterationOrder, Func<ArribaGene, string> geneSequence,
         float maxIdentityFraction = DefaultArribaMaxHomologIdentity, int kmerLength = ArribaHomologKmerLength)
+        => FilterArribaHomologs(eventsInIterationOrder, new ArribaHomologReference(geneSequence, kmerLength), maxIdentityFraction);
+
+    /// <summary>The same filter on the k-mer index of the run: Arriba builds one index before this filter and passes it to <c>filter_homologs</c> and to <c>filter_mismappers</c> (<see cref="FilterArribaMismappers"/>).</summary>
+    /// <param name="eventsInIterationOrder">See the other overload.</param>
+    /// <param name="kmerIndex">Index built from the same events.</param>
+    /// <param name="assembly">Contig id to reference sequence; soft-masked (lower-case) bases are ordinary bases.</param>
+    /// <param name="maxIdentityFraction"><c>-L</c>.</param>
+    /// <returns>The number of events remaining (Filter == None) among those that were not discarded before.</returns>
+    public static int FilterArribaHomologs(
+        IReadOnlyList<ArribaFusionEvent> eventsInIterationOrder, ArribaKmerIndex kmerIndex, IReadOnlyDictionary<int, string> assembly,
+        float maxIdentityFraction = DefaultArribaMaxHomologIdentity)
+        => FilterArribaHomologs(eventsInIterationOrder, new ArribaHomologReference(kmerIndex, assembly), maxIdentityFraction);
+
+    private static int FilterArribaHomologs(IReadOnlyList<ArribaFusionEvent> eventsInIterationOrder, ArribaHomologReference reference, float maxIdentityFraction)
     {
         CheckArribaEvents(eventsInIterationOrder);
-        ArgumentNullException.ThrowIfNull(geneSequence);
 
         var remaining = new List<ArribaFusionEvent>();
         foreach (ArribaFusionEvent e in eventsInIterationOrder)
@@ -477,7 +507,6 @@ public static partial class OncologyAnalyzer
 
         remaining.Reverse(); // push_front
 
-        var cache = new ArribaKmerIndexCache();
         for (int i = 0; i < remaining.Count; i++)
         {
             ArribaFusionEvent fusion = remaining[i];
@@ -486,7 +515,7 @@ public static partial class OncologyAnalyzer
                 continue;
             }
 
-            if (IsArribaHomolog(fusion.Gene1, fusion.Gene2, geneSequence, cache, maxIdentityFraction, kmerLength))
+            if (IsArribaHomolog(fusion.Gene1, fusion.Gene2, reference, maxIdentityFraction))
             {
                 fusion.Filter = ArribaFilter.Homologs;
                 continue;
@@ -529,7 +558,7 @@ public static partial class OncologyAnalyzer
                 int anchor1 = (fusion.SplitReads1 > 0 ? 1 : 0) + (fusion.SplitReads2 > 0 ? 1 : 0) + (fusion.DiscordantMates > 0 ? 1 : 0);
                 int anchor2 = (other.SplitReads1 > 0 ? 1 : 0) + (other.SplitReads2 > 0 ? 1 : 0) + (other.DiscordantMates > 0 ? 1 : 0);
 
-                if (IsArribaHomolog(homolog1, homolog2, geneSequence, cache, maxIdentityFraction, kmerLength))
+                if (IsArribaHomolog(homolog1, homolog2, reference, maxIdentityFraction))
                 {
                     if (anchor1 > anchor2
                         || (anchor1 == anchor2 && fusion.SupportingReads > other.SupportingReads)

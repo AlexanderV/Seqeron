@@ -392,11 +392,7 @@ internal static class ArribaChainOracle
                 case "no_coverage": return FilterArribaNoCoverage(events, coverage!, exonIndex!);
                 case "homologs":
                     kmerIndex = new ArribaKmerIndex(events, assembly, gap + 2 * parameters["read_length"]);
-                    return FilterArribaHomologs(events, g =>
-                    {
-                        string contig = assembly[g.Contig];
-                        return contig.Substring(g.Start, Math.Min((int)g.Length + 40, contig.Length - g.Start));
-                    });
+                    return FilterArribaHomologs(events, kmerIndex, assembly);
                 case "mismappers": return FilterArribaMismappers(events, kmerIndex!, assembly, exonIndex!, gap);
                 case "genomic_support": return RecoverArribaGenomicSupport(events);
                 case "isoforms": return RecoverIsoforms(events);

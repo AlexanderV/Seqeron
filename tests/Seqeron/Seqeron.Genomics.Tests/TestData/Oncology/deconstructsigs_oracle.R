@@ -1,14 +1,16 @@
 # Oracle: real deconstructSigs 1.9.0 R sources (whichSignatures.R, internal.scripts.R, golden_section_search.R, normalize.data.R) + real .rda tables
-D <- Sys.getenv("DECONSTRUCTSIGS_DIR")  # checkout/extract of raerose01/deconstructSigs (v1.9.0)
+# usage: Rscript deconstructsigs_oracle.R <checkout of raerose01/deconstructSigs v1.9.0> <work directory>
+D <- commandArgs(TRUE)[1]; W <- commandArgs(TRUE)[2]
+here <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value=TRUE))))
 for (f in c("normalize.data.R","internal.scripts.R","golden_section_search.R","whichSignatures.R")) source(file.path(D,"R",f))
 for (f in c("tri.counts.exome","tri.counts.genome","signatures.cosmic")) load(file.path(D,"data",paste0(f,".rda")))
-v34 <- read.table("/home/user/Seqeron/tests/Seqeron/Seqeron.Genomics.Tests/TestData/Cosmic/COSMIC_v3.4_SBS_GRCh37.txt", sep="\t", header=TRUE, row.names=1, check.names=FALSE)
+v34 <- read.table(file.path(here, "..", "Cosmic", "COSMIC_v3.4_SBS_GRCh37.txt"), sep="\t", header=TRUE, row.names=1, check.names=FALSE)
 sigs34 <- as.data.frame(t(as.matrix(v34)), check.names=FALSE)
 chan <- colnames(signatures.cosmic)
 sigs34 <- sigs34[, chan]
-write.table(signatures.cosmic, "cosmic_v2_signatures.tsv", sep="\t", quote=FALSE, col.names=NA)
+write.table(signatures.cosmic, file.path(W, "deconstructsigs_signatures_cosmic_v2.tsv"), sep="\t", quote=FALSE, col.names=NA)
 fmt <- function(x) paste(sprintf("%.17g", as.numeric(x)), collapse=",")
-out <- file("oracle.tsv","w")
+out <- file(file.path(W, "deconstructsigs_whichsignatures_oracle.tsv"),"w")
 writeLines("# set\tcase\tparams\tcounts\tweights\tunknown\ttumor", out)
 set.seed(20260723)
 run <- function(setname, sigdf, i, params, counts, ...) {

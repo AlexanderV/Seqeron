@@ -36,11 +36,7 @@ public static partial class OncologyAnalyzer
         {
             ArgumentNullException.ThrowIfNull(events);
             ArgumentNullException.ThrowIfNull(assembly);
-            if (kmerLength is < 1 or > 16)
-            {
-                throw new ArgumentOutOfRangeException(nameof(kmerLength), "The k-mer must fit a 32-bit integer (1..16).");
-            }
-
+            CheckArribaKmerLength(kmerLength);
             KmerLength = kmerLength;
             padding = Math.Max(padding, 0);
             var genes = new HashSet<ArribaGene>(ReferenceEqualityComparer.Instance);
@@ -67,22 +63,7 @@ public static partial class OncologyAnalyzer
                 {
                     int start = (int)Math.Max((long)gene.Start - padding, 0);
                     int end = (int)Math.Min((long)gene.End + padding, sequence.Length - 1);
-                    for (int position = Math.Max(start, next); position + kmerLength < end; position++)
-                    {
-                        next = position + 1;
-                        if (sequence[position] is 'N' or 'n')
-                        {
-                            continue; // masked regions would inflate the number of hits
-                        }
-
-                        uint kmer = ArribaKmerToInt(sequence, position, kmerLength);
-                        if (!index.TryGetValue(kmer, out List<int>? positions))
-                        {
-                            index[kmer] = positions = new List<int>();
-                        }
-
-                        positions.Add(position);
-                    }
+                    next = AddArribaKmerPositions(index, sequence, Math.Max(start, next), end, kmerLength);
                 }
 
                 _contigs[contigGenes.Key] = index;
@@ -107,6 +88,37 @@ public static partial class OncologyAnalyzer
         }
 
         internal Dictionary<uint, List<int>>? Find(int contig) => _contigs.GetValueOrDefault(contig);
+    }
+
+    private static void CheckArribaKmerLength(int kmerLength)
+    {
+        if (kmerLength is < 1 or > 16)
+        {
+            throw new ArgumentOutOfRangeException(nameof(kmerLength), "The k-mer must fit a 32-bit integer (1..16).");
+        }
+    }
+
+    // The innermost loop of `make_kmer_index`: adds the positions from `start` on whose k-mer ends before `end`; masked regions (N) would inflate the number of hits. Returns the first position not visited.
+    private static int AddArribaKmerPositions(Dictionary<uint, List<int>> index, string sequence, int start, int end, int kmerLength)
+    {
+        int position = start;
+        for (; position + kmerLength < end; position++)
+        {
+            if (sequence[position] is 'N' or 'n')
+            {
+                continue;
+            }
+
+            uint kmer = ArribaKmerToInt(sequence, position, kmerLength);
+            if (!index.TryGetValue(kmer, out List<int>? positions))
+            {
+                index[kmer] = positions = new List<int>();
+            }
+
+            positions.Add(position);
+        }
+
+        return position;
     }
 
     // C++ `string::substr(position, count)`: a count beyond the end (also a negative one converted to size_t, such as npos) means "to the end"; a position beyond the end is std::out_of_range.

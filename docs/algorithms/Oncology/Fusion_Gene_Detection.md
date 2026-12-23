@@ -11,12 +11,12 @@
 ## 1. Overview
 
 A gene fusion joins two genes via a breakpoint; in RNA-seq it is supported by two read classes: split
-(junction-spanning) reads and discordant (spanning) mate-pairs [1][4]. This algorithm performs rule-based
-candidate fusion calling: given per-class supporting-read counts for each candidate breakpoint, it applies
-the STAR-Fusion minimum-support rule to decide which candidates are reported, computes total support, and
-classifies the junction as in-frame or out-of-frame from codon phase [2][5]. It is a deterministic,
-threshold-driven (heuristic) detector, not a probabilistic model. Use it as the first stage of a fusion
-pipeline once chimeric/discordant evidence has been grouped per breakpoint.
+(junction-spanning) reads and discordant (spanning) mate-pairs [1][4]. `DetectFusions` takes the supporting-read
+counts of each candidate breakpoint and runs the filter cascade of STAR-Fusion on them (support, selection per
+breakpoint, read-assignment EM, minor isoforms, sequence similarity, promiscuity, annotation, RT artifacts, FFPM),
+with optional Arriba rules in between. It reports the support, the score and the reading frame (in-frame,
+out-of-frame, stop-codon or unknown) of every candidate that passes [3][5]. It is a deterministic, threshold-driven
+detector, not a probabilistic model. Use it once chimeric/discordant evidence has been grouped per breakpoint.
 
 ## 2. Scientific / Formal Basis
 
@@ -48,7 +48,7 @@ and discordant mate-pairs (`discordant_mates`):
   Then `select_highest_scoring_fusion_per_breakpoint` (default on, `SingleFusionPerBreakpoint`): per `LeftBreakpoint`/`RightBreakpoint` pair only the first fusion in score order survives (candidates without breakpoint strings are never collapsed).
   Then the read-assignment EM (`PerlLib/FusionEM.pm`, run by `EM_assign_reads_and_penalize_multimaps`; `FusionFilterOptions.ApplyReadAssignmentEm`, default on; `--skip_EM` turns it off): every candidate carrying `JunctionReadIds` / `SpanningFragmentIds` is a fusion isoform (`name::geneA::brkptA::geneB::brkptB`, junction ids with a trailing `/1` `/2` stripped); reads are grouped into compatibility classes (the set of isoforms a read supports), the class counts start split 1/n, and the kallisto-style EM (expression = assigned counts / total reads) runs until the log likelihood gains less than 1e-4 (at most 1001 rounds); each read is then credited fractionally, by the final relative expression, to `est_J` (a junction read of the isoform) or `est_S`; both are rounded as `sprintf("%.2f")` (exact ties to even, as glibc; `PerlFixed`). From here on `est_J`/`est_S` replace J and S in `score_fusion`, the blast and promiscuity scores, the promiscuity percentages and FFPM (`incorporate_FFPM_into_final_report.pl` reads `est_J`/`est_S`), while the reported `JunctionReads`/`DiscordantMates`, the RT-artifact order and `TotalSupport` keep the integer counts; `FusionCall.EstimatedJunctionReads/EstimatedSpanningFragments` expose them. After the following `sort_fusions` (with the est-based score), `remove_minor_nonref_isoforms` (`--min_alt_pct_junction`, `FusionFilterOptions.MinAltPctJunction` = 10; applies to every isoform of one fusion name): isoforms sorted by est_J, est_S descending (`reverse sort`), the first of a name is dominant, a later one with `est_J / dominant * 100 < 10` is removed (a dominant est_J of 0 is replaced by the next isoform seen); when any was removed the EM is rerun on the survivors (the list is not re-sorted). Not re-applied: the support filter (a fusion may keep est_J = est_S = 0.00, as in the tool). The per-read multi-mapping counts parsed by `parse_read_mapping_counts` (column 10 / last column of `Chimeric.out.junction`) are passed to the EM function but never read by it (verified in `util/STAR-Fusion.filter`: the only uses of `%read_mapping_counts` are the parse and the two call sites), so no multi-mapping input exists here. Deviations: candidates without read-id sets do not take part and keep integer J/S (the tool's id columns are mandatory); candidates with identical isoform names pool their ids (the Perl `confess`es or silently overwrites); with the EM off (`--skip_EM`) the Perl `incorporate_FFPM_into_final_report.pl` reads the `NA` est columns as 0 (FFPM 0, then `min_FFPM` drops everything unless `--skip_FFPM`), here FFPM is computed from the integer counts; a promiscuity division by zero (`max_partner_support = 0`, Perl dies) yields NaN and keeps the pair.
   At the defaults a junction-free candidate is therefore always dropped; the spanning-only floor acts only with `MinJunctionReads = 0`.
-  Then `blast_filter.pl` (when `ArePartnersParalogs` is given): sorted by `4J+S` (`J+S` for non-reference splices), every fusion A--B is removed when A, B are similar (`examine_seq_similarity`: pair listed as A--B or B--A), or when B is similar to a partner B' of A (or A to a partner A' of B) seen earlier in this order -- whether kept or removed -- and the two genes do not overlap on the genome (`Gene_overlap_check::are_genes_overlapping`: same chromosome, `lendA < rendB && rendA > lendB`, from `GeneSpanLookup`; no lookup = `--exclude_loci_overlap_check`); a gene pair already approved skips all checks. Then optional Arriba `min_support` / `marginal_read_through`, STAR-Fusion promiscuity filter
+  Then `blast_filter.pl` (when `ArePartnersParalogs` is given): sorted by `4J+S` (`J+S` for non-reference splices), every fusion A--B is removed when A, B are similar (`examine_seq_similarity`: pair listed as A--B or B--A), or when B is similar to a partner B' of A (or A to a partner A' of B) seen earlier in this order -- whether kept or removed -- and the two genes do not overlap on the genome (`Gene_overlap_check::are_genes_overlapping`: same chromosome, `lendA < rendB && rendA > lendB`, from `GeneSpanLookup`; no lookup = `--exclude_loci_overlap_check`; a gene without a stored span: see 3.3); a gene pair already approved skips all checks. Then optional Arriba `min_support` / `marginal_read_through`, STAR-Fusion promiscuity filter
   (max 10 partners, 20 % of dominant support, 100 kb locus re-count when gene spans are supplied), then the driver stages in the order of
   `STAR-Fusion`: FFPM column (only when the fragment total is known; FFPM = round4(J/N*1e6) + round4(S/N*1e6)), annotation filter, RT-artifact filter, `min_FFPM` >= 0.1.
   - **Annotation filter** (`FusionFilterOptions.ApplyAnnotationFilter`, default on; `--no_annotation_filter`): CTAT `AnnotFilterRule::examine_fusion_prediction` (`ExamineFusionPrediction`). Free-pass tags in `FusionCandidate.Annotations` (Mitelman, chimerdb_omim, chimerdb_pubmed, ChimerKB, ChimerPub, HaasMedCancer; unanchored substring) retain the fusion; otherwise red-herring tags (GTEx_recurrent_StarF2019, BodyMap, DGD_PARALOGS, HGNC_GENEFAM, Greger_Normal, Babiceanu_Normal, ConjoinG), a `chrM:` breakpoint, `HLA` in the name or an `IG[HKVL]--IG[HKVL]` pair reject it. Without annotations the name/breakpoint rules still act.
@@ -56,9 +56,14 @@ and discordant mate-pairs (`discordant_mates`):
 - **Score / order**: `4J + S` (x0.5 for a non-reference splice), descending; ties as `sort_fusions` (`reverse sort`): breakpoint A then B descending, then fusion name, left gene, right gene ascending (byte order). This order only governs the early stages. The output order is that of the last reordering stage: `blast_filter.pl` and `promiscuity_filter.pl` each re-sort (`reverse sort` on 4J+S, J+S for non-reference splices in blast, then fusion name descending-then-reversed, ties in reverse input order; no 0.5 penalty), and the RT-artifact filter finally orders by J descending.
 - **Reading frame** [5][6][7]: Arriba classifies the fusion peptide (`ClassifyFusionPeptide`, port of `is_in_frame`: `stop-codon`,
   `in-frame` iff an in-CDS-frame residue exists on both sides, else `out-of-frame`, `.` = unknown). Without a peptide the closed form is used:
-  the junction is in-frame iff
-  `(fivePrimeCodingBases − threePrimeStartPhase) mod 3 == 0`, i.e. the 3' partner stays in codon phase
-  across the breakpoint (codons are read in triplets; three reading frames exist, selected modulo 3).
+  the breakpoint sites and the coding bases on both sides decide, first rule first (`AnalyzeBreakpoint`, ONCO-FUSION-003):
+  1. 5' breakpoint in the 5'UTR: unknown.
+  2. 5' breakpoint in the 3'UTR, or at any site but CDS with the stop codon retained: `stop-codon`.
+  3. Any other intergenic 5' breakpoint, or a reported non-CDS 5' site with no coding base before it: unknown.
+  4. 3' breakpoint in the 3'UTR, 0 to 2 retained 3' coding bases, or an intergenic 3' breakpoint without at least 3 known ones: `out-of-frame`.
+  5. Coding quantities absent or invalid: unknown. Fewer than 3 coding bases of the 5' partner: `out-of-frame`.
+  6. Otherwise in-frame iff `(fivePrimeCodingBases − threePrimeStartPhase) mod 3 == 0`, i.e. the 3' partner stays in codon phase
+     (codons are read in triplets; three reading frames exist, selected modulo 3), else `out-of-frame`.
 
 ### 2.4 Properties and Invariants
 
@@ -66,17 +71,17 @@ and discordant mate-pairs (`discordant_mates`):
 |----|-----------|---------------|
 | INV-01 | Reported fusions have gene5p ≠ gene3p | A gene is not fused with itself (Registry invariant; same-gene candidates are skipped) |
 | INV-02 | TotalSupport = split_reads1 + split_reads2 + discordant_mates | Arriba total-support definition [5] |
-| INV-03 | Reported ⇒ total ≥ MIN_SUM_FRAGS ∧ junction ≥ MIN_JUNCTION_READS ∧ (junction > 0 ∨ discordant ≥ MIN_SPANNING_FRAGS_ONLY) | `remove_fusions_with_insufficient_support` [3] |
+| INV-03 | Reported ⇒ total ≥ MIN_SUM_FRAGS ∧ (junction ≥ MIN_JUNCTION_READS ∨ the pair has the junction-reads exception) ∧ (junction > 0 ∨ discordant ≥ MIN_SPANNING_FRAGS_ONLY) ∧ (reference splice ∨ junction ≥ MIN_NOVEL_JUNCTION_SUPPORT) | `remove_fusions_with_insufficient_support` [3]; the counts are those after neighbouring non-reference splices are merged |
 | INV-04 | Results ordered as the STAR-Fusion pipeline orders them: 4J+S descending (name ascending) after `promiscuity_filter.pl`, J descending after the RT-artifact filter | `promiscuity_filter.pl`, `filter_likely_RT_artifacts.pl` [3] |
-| INV-05 | InFrame ⇔ (fivePrimeCodingBases − threePrimeStartPhase) mod 3 == 0 | Codon-phase / modulo-3 reading frame [6][7] |
+| INV-05 | Without a peptide: InFrame ⇒ (fivePrimeCodingBases − threePrimeStartPhase) mod 3 == 0 ∧ fivePrimeCodingBases ≥ 3 ∧ the 3' partner does not retain a known number below 3 of coding bases. The converse holds when no rule 1-5 of section 2.2 applies | Arriba `is_in_frame` needs a residue in frame on both sides [5]; codon phase modulo 3 [6][7] |
 
 ### 2.5 Comparison with Related Methods (Optional)
 
-| Aspect | This unit (rule-based count threshold) | Full STAR-Fusion / Arriba |
+| Aspect | This unit (`DetectFusions`) | Full STAR-Fusion / Arriba |
 |--------|----------------------------------------|----------------------------|
-| Input | Pre-grouped per-candidate read counts | Raw chimeric alignments from a BAM |
-| FFPM/abundance normalization | Optional (needs fragment total) | min_FFPM, promiscuity, blast filters |
-| Frame call | Arriba peptide rule if peptide given, else codon phase | Peptide from assembled transcript |
+| Input | Pre-grouped per-candidate read counts (and, for the EM and the merge of neighbouring breakpoints, read names) | Raw chimeric alignments |
+| FFPM/abundance normalization | Optional (needs fragment total) | Always |
+| Frame call | Arriba peptide rule if peptide given, else sites, coding bases and codon phase | Peptide from assembled transcript |
 
 ## 3. Contract
 
@@ -84,38 +89,88 @@ and discordant mate-pairs (`discordant_mates`):
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| candidates | IEnumerable&lt;FusionCandidate&gt; | required | Candidate breakpoints with per-class read counts | non-null; non-negative counts |
-| thresholds | FusionDetectionThresholds? | STAR-Fusion defaults | min junction / sum / spanning-only thresholds | — |
-| fivePrimeCodingBases | int | -1 (unknown) | Coding bases of 5' partner upstream of breakpoint | ≥ 0 for IsInFrame |
-| threePrimeStartPhase | int | -1 (unknown) | Coding-start phase of 3' partner | 0, 1, or 2 for IsInFrame |
+| candidates | IEnumerable&lt;FusionCandidate&gt; | required | Candidate breakpoints with per-class read counts (fields below) | non-null; non-negative counts whose sum fits `int` |
+| thresholds | FusionDetectionThresholds? | 1 / 2 / 5 | `MinJunctionReads`, `MinSumFrags`, `MinSpanningFragsOnly` | `default(FusionDetectionThresholds)` is 0 / 0 / 0, "no minimum support" |
+| options | FusionFilterOptions? | STAR-Fusion defaults | Parameters and data of the later stages (fields below) | `default(FusionFilterOptions)` (every field zero) counts as "not given" |
+
+Fields of `FusionCandidate` besides the two gene symbols and the three read counts; all are optional:
+
+| Field | Default | Used by |
+|-------|---------|---------|
+| FivePrimeCodingBases, ThreePrimeStartPhase, ThreePrimeCodingBases | -1 (unknown) | reading frame |
+| Site5Prime, Site3Prime, FivePrimeStopCodonRetained | null, null, false | reading frame |
+| FusionPeptide | null | reading frame; takes precedence over all of the above |
+| Geometry | null | `IsReadThrough`, Arriba `marginal_read_through` and `homologs` |
+| NonReferenceSplice, LargeAnchorSupport | false, null | support rules 2 and 5, score |
+| LeftBreakpoint, RightBreakpoint | null | selection per breakpoint, sort order, merge, EM, `chrM` rule |
+| JunctionReadIds, SpanningFragmentIds | null | merge of neighbouring breakpoints, EM |
+| LeftGene, RightGene | null = the gene symbol | sort order (last keys), isoform name of the EM |
+| Annotations | null | annotation filter, RT-artifact filter |
+| LeftBreakDinuc, RightBreakDinuc | null | RT-artifact filter |
+| ArribaEValue | 0 | tie-breaker of the opt-in `homologs` stage |
+| LeftBreakEntropy, RightBreakEntropy | null | not used, carried to the call |
+
+Fields of `FusionFilterOptions`:
+
+| Field | Default | STAR-Fusion / Arriba option |
+|-------|---------|-----------------------------|
+| TotalRnaSeqFragments, MinFfpm | 0 (FFPM not computed), 0.1 | fragment total of the sample (the tool reads it from `Chimeric.out.junction`), `--min_FFPM` |
+| MaxPromiscuity, MinPctDominantPromiscuity | 10, 20 | `--max_promiscuity`, `--min_pct_dom_promiscuity` |
+| JunctionReadsException | null = CTAT human rule | `fusion_has_junction_reads_exception` |
+| ArePartnersParalogs | null = stage off | `blast_pairs.idx` |
+| GeneSpanLookup | null = no overlap check, no locus count | `ref_annot.gtf.gene_spans` |
+| MinNovelJunctionSupport, RequireLdas | 3, true | `--min_novel_junction_support`, `--require_LDAS` |
+| SingleFusionPerBreakpoint, AggregateNovelJunctionDist | true, 5 | `select_highest_scoring_fusion_per_breakpoint`, `AGGREGATE_NOVEL_JUNCTION_DIST` |
+| ApplyReadAssignmentEm, MinAltPctJunction | true, 10 | `--skip_EM`, `--min_alt_pct_junction` |
+| ApplyAnnotationFilter, ApplyRtArtifactFilter | true, true | `--no_annotation_filter`, `--no_RT_artifact_filter` |
+| ArribaMinSupport, ApplyArribaMarginalReadThrough | 0 (off), false | Arriba `-S`, `marginal_read_through` |
+| ArribaGeneSequence, ArribaMaxHomologIdentity | null (off), 0.3 | Arriba `homologs`, `-L` |
 
 ### 3.2 Output / Return Value
 
+`IReadOnlyList<FusionCall>`, in the order of the last reordering stage (INV-04). Fields of `FusionCall`:
+
 | Field | Type | Description |
 |-------|------|-------------|
-| (return) | IReadOnlyList&lt;FusionCall&gt; | Detected fusions, descending TotalSupport |
-| FusionCall.JunctionReads | int | split_reads1 + split_reads2 |
-| FusionCall.TotalSupport | int | split_reads1 + split_reads2 + discordant_mates |
-| FusionCall.ReadingFrame | enum | InFrame / OutOfFrame / Unknown |
+| Gene5Prime, Gene3Prime | string | The two partners |
+| JunctionReads | int | split_reads1 + split_reads2 |
+| DiscordantMates | int | Spanning fragments |
+| TotalSupport | int | split_reads1 + split_reads2 + discordant_mates |
+| ReadingFrame | enum | InFrame / OutOfFrame / StopCodon / Unknown |
+| Score | double | 4J + S, halved for a non-reference splice; from est_J and est_S when the EM ran |
+| Ffpm | double | NaN when the fragment total is not known |
+| IsReadThrough | bool | Arriba's "deletion/read-through": both breakpoints on one contig, the retained parts lie outside them (lower one `Downstream`, upper one `Upstream`), distance below 400 kb. It does not tell a read-through transcript from a deletion; false without geometry |
+| LeftBreakpoint, RightBreakpoint | string? | As in the candidate |
+| EstimatedJunctionReads, EstimatedSpanningFragments | double | est_J, est_S; NaN when the candidate took no part in the EM |
+| Candidate | FusionCandidate? | The row behind the call with every other column (splice type, gene ids, read names, anchor support, dinucleotides, entropies, annotations, geometry). A row made by merging neighbouring breakpoints is in no input |
+
+The columns of STAR-Fusion's table can be written from the calls alone: `#FusionName` = the two genes joined by `--`, `est_J` and `est_S` with 2 decimals, `FFPM` with 15 significant digits, `SpliceType`, `LeftGene`, `LargeAnchorSupport`, the dinucleotides, the entropies and
+`annots` from `Candidate`, `JunctionReads` and `SpanningFrags` as the sorted names in `Candidate` joined by a comma. The test `OncologyAnalyzer_StarFusionTable_Tests` writes the table this way for 12 runs of the original scripts and finds no difference.
 
 ### 3.3 Preconditions and Validation
 
-`DetectFusions(null, …)` throws `ArgumentNullException`. A candidate with any negative supporting-read
-count throws `ArgumentException`. Empty input returns an empty list. Same-gene candidates (gene5p == gene3p,
-case-insensitive) are silently skipped (not a fusion). `IsInFrame` throws `ArgumentOutOfRangeException` for a
-negative base count or a phase outside {0,1,2}. When coding-phase fields are absent (-1), the reading frame
-is reported as `Unknown` rather than guessed.
+- `DetectFusions(null, …)` throws `ArgumentNullException`. Empty input returns an empty list.
+- A candidate with a negative supporting-read count, or with counts that add up to more than 2 147 483 647, throws `ArgumentException`. `ComputeTotalSupport` throws `OverflowException` for the latter.
+- When `GeneSpanLookup` is given and a decision needs the span of a gene that has none, `ArgumentException` names the gene. The original stops there too (`confess "Error, no gene span info stored for gene ..."` in `Gene_overlap_check.pm`). Two cases need a span: a partner of a
+  gene with more than `MaxPromiscuity` partners, and an alternate partner that is similar to the current one. The original also stops for partners whose span it reads without using it, so a run can finish here where the original does not; the spans cannot change its result.
+- `default(FusionFilterOptions)` runs no constructor, so every field is zero. Taken literally it would allow no partner at all (`MaxPromiscuity` 0) and drop every call. It is therefore treated as "no options given". As soon as one field is set the values are used as they are; start from
+  `new FusionFilterOptions()` to change single fields.
+- Same-gene candidates (gene5p == gene3p, case-insensitive) are skipped (not a fusion).
+- `IsInFrame` throws `ArgumentOutOfRangeException` for a negative base count or a phase outside {0,1,2}. When the coding quantities are absent (-1), `DetectFusions` reports the reading frame as `Unknown` unless the sites alone decide it.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. Validate input (non-null; non-negative counts).
-2. For each candidate: skip if gene5p == gene3p.
-3. Compute junction reads and total support.
-4. Apply the STAR-Fusion threshold rule (junction-present vs spanning-only branch).
-5. For passing candidates, resolve reading frame from codon phase.
-6. Return calls ordered by descending total support (gene pair as tie-break).
+1. Validate the input (non-null; non-negative counts without overflow) and skip candidates with gene5p == gene3p.
+2. Merge neighbouring non-reference splices of one fusion name.
+3. Apply the support rules, then keep the best-scoring fusion per breakpoint pair.
+4. Assign shared reads to isoforms (EM) and remove minor isoforms.
+5. Remove fusions of similar genes and of promiscuous partners (between them the optional Arriba `min_support`, `marginal_read_through` and `homologs`).
+6. Compute FFPM, then apply the annotation, RT-artifact and FFPM filters.
+7. Resolve the reading frame of each remaining fusion and return the calls in the order of the last reordering stage.
+
+Section 2.2 gives the rule of every stage.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures (Optional)
 
@@ -124,34 +179,41 @@ is reported as `Unknown` rather than guessed.
 | MIN_JUNCTION_READS | 1 | STAR-Fusion source [3] |
 | MIN_SUM_FRAGS | 2 | STAR-Fusion source [3] |
 | MIN_SPANNING_FRAGS_ONLY | 5 | STAR-Fusion source [3] |
+| MIN_NOVEL_JUNCTION_SUPPORT | 3 | STAR-Fusion source [3] |
+| AGGREGATE_NOVEL_JUNCTION_DIST | 5 | STAR-Fusion source [3] |
+| min_alt_pct_junction | 10 | STAR-Fusion source [3] |
+| max_promiscuity / min_pct_dom_promiscuity | 10 / 20 | STAR-Fusion source [3] |
+| min_FFPM | 0.1 | STAR-Fusion source [3] |
+| Junction-read weight in the score | 4 | `score_fusion` [3] |
 | CodonLength | 3 | Reading frame read in triplets [7] |
 
 ### 4.3 Complexity
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
-| DetectFusions | O(n log n) | O(n) | one pass over n candidates + final sort by support |
+| DetectFusions, no read names, no paralog table | O(n log n) + O(sum over the genes of partners²) | O(n) | sorts of n candidates; the promiscuity count compares the partners of a gene |
+| Read-assignment EM | O(rounds × (reads + sum of the class sizes)) | O(read names) | at most 1001 rounds |
 | IsInFrame / ComputeTotalSupport | O(1) | O(1) | arithmetic |
 
 ## 5. Implementation Notes
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [OncologyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.cs)
+**Implementation location:** [OncologyAnalyzer.Fusions.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.Fusions.cs)
 
-- `OncologyAnalyzer.DetectFusions(IEnumerable<FusionCandidate>, FusionDetectionThresholds?)`: rule-based detection.
-- `OncologyAnalyzer.IsInFrame(int, int)`: codon-phase in-frame test.
+- `OncologyAnalyzer.DetectFusions(IEnumerable<FusionCandidate>, FusionDetectionThresholds?, FusionFilterOptions?)`: the filter cascade.
+- `OncologyAnalyzer.ClassifyFusionPeptide(string?)`: Arriba's reading frame from the peptide.
+- `OncologyAnalyzer.IsInFrame(int, int)`: codon-phase test only (rule 6 of the frame rules in 2.2).
 - `OncologyAnalyzer.ComputeTotalSupport(FusionCandidate)`: split1 + split2 + discordant.
 - Arriba event-level filters ([OncologyAnalyzer.ArribaFilters.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaFilters.cs)): `IsArribaHomolog`, `FilterArribaHomologs`, `MergeAdjacentFusions`, `EstimateExpectedFusions`, `FilterArribaRelativeSupport`, `FilterArribaNonCodingNeighbors`, `FilterArribaIntragenicBothExonic`, `FilterArribaMinSupport`, `FilterArribaBothIntronic`, `SelectMostSupportedBreakpoints`, `RecoverManySpliced`, `FilterArribaShortAnchor`, `FilterArribaEndToEnd`, `RecoverIsoforms`, `IsLowEntropyFragment`; opt-in homolog stage of `DetectFusions` via `FusionFilterOptions.ArribaGeneSequence`.
 - Arriba genomic support and confidence ([OncologyAnalyzer.ArribaGenomicSupport.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaGenomicSupport.cs)): `ParseArribaGenomicBreakpoints`, `MarkArribaGenomicSupport`, `AssignArribaConfidence`, `FilterArribaNoGenomicSupport`, `RecoverArribaGenomicSupport`; mismappers ([OncologyAnalyzer.ArribaMismappers.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ArribaMismappers.cs)): `ArribaKmerIndex`, `FilterArribaMismappers`.
 
 ### 5.2 Current Behavior
 
-Operates on candidate-level read counts (Arriba output schema), not raw BAM records: chimeric-read
-extraction (`FindChimericReads`) and reference-genome validation (`ValidateFusion`) are separate
-out-of-scope steps. No suffix tree is used: this unit performs no substring search or occurrence
-enumeration — it applies arithmetic count thresholds and a single sort — so the repository suffix tree does
-not apply. Reading-frame `Unknown` is returned when phase fields are unset, never guessed.
+Operates on candidate-level read counts, not on BAM records: finding chimeric reads and grouping them per breakpoint is the
+work of the aligner and of the caller. No suffix tree is used: the cascade works on counts, names and sets of read names and searches
+no substrings, so the repository suffix tree does not apply. `ReadingFrame` is `Unknown`, never guessed, when the quantities
+it needs are unset.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -159,22 +221,23 @@ not apply. Reading-frame `Unknown` is returned when phase fields are unset, neve
 
 - Total support = split_reads1 + split_reads2 + discordant_mates [5].
 - STAR-Fusion thresholds: MIN_JUNCTION_READS=1, MIN_SUM_FRAGS=2, MIN_SPANNING_FRAGS_ONLY=5 [3].
-- In-frame iff codon phase preserved across the junction (modulo 3) [6][7].
+- Reading frame from the peptide (`is_in_frame`), or from sites, coding bases and codon phase [5][6][7]; the second form gives the call of the executed Arriba for 11 832 of 11 994 synthetic fusions, the other 162 depend on the sequence at the junction.
+- The whole cascade of 2.2 with the defaults of 4.2 [3].
 - gene5p ≠ gene3p (a gene is not fused with itself).
 
 **Caller-supplied (cannot be computed from per-candidate counts):**
 
 - Genome-lib junction-reads exception for non-human libraries — override `FusionFilterOptions.JunctionReadsException` (the human CTAT rule is built in; `AnnotFilterRule.pm` is publicly retrievable at `data.broadinstitute.org/Trinity/CTAT_RESOURCE_LIB/AnnotFilterRule.pm`).
 - Paralog / sequence-homology pair table (STAR-Fusion `blast_pairs.idx`, built by `prep_genome_lib.pl` with BLAST; the tool never runs BLAST at run time) — predicate `ArePartnersParalogs`, consulted in both orders; the full `blast_filter.pl` alternate-partner logic is implemented around it (see 2.2).
-- Gene spans for the promiscuity locus re-count and the blast gene-overlap exemption — `GeneSpanLookup` (`ref_annot.gtf.gene_spans`). A gene without a span counts as non-overlapping (the Perl code aborts).
-- Arriba peptide (`FusionPeptide`) requires the assembled fusion transcript; the closed-form phase rule is the fallback.
+- Gene spans for the promiscuity locus re-count and the blast gene-overlap exemption — `GeneSpanLookup` (`ref_annot.gtf.gene_spans`); a missing span stops the run when a decision needs it (3.3).
+- Arriba peptide (`FusionPeptide`) requires the assembled fusion transcript; the rule on sites and coding bases is the fallback.
 
 **Not implemented:**
 
-- Chimeric-read extraction from BAM (`FindChimericReads`); **users should rely on:** an upstream aligner
-  (STAR/Arriba) to produce per-candidate counts. (ONCO-FUSION-001 read-extraction row.)
-- Known-fusion database lookup and breakpoint/protein analysis; **users should rely on:** ONCO-FUSION-002 /
-  ONCO-FUSION-003 (future units).
+- Chimeric-read extraction from BAM and the grouping of the reads into candidates; **users should rely on:** an upstream aligner
+  (STAR, Arriba) that gives the counts per candidate.
+
+Known-fusion lookup and the analysis of a breakpoint and its protein are separate units, ONCO-FUSION-002 and ONCO-FUSION-003.
 
 ### 5.5 Arriba candidate-level filters: triage (review 2026-09, B23 WP8, A1-9 / A1-11 / A1-33)
 
@@ -280,8 +343,9 @@ e-values, confidence, genomic breakpoints after every stage, read lists at the e
 **Homologs (A1-9).** `IsArribaHomolog` ports `is_homolog`: same gene or overlapping genes are never homologs; the smaller gene (`end - start`) is reverse-complemented when the strands differ
 (Arriba's `dna_to_complement`, which leaves IUPAC codes unchanged and swaps `[`/`]`); non-overlapping 8-mers (step 8, while `pos + 16 < size`) are looked up in the 8-mer index of the bigger gene
 (`T=0,G=1,C=2`, everything else 3; positions whose first base is `N` are not indexed) and counted when the following 8 bases are identical too; the gene is a homolog when
-`matching * 8 >= length * max_identity_fraction` (single precision; early abort when the remaining bases cannot reach it). Genes are supplied as strings (`Func<ArribaGene,string>`: gene bases
-from the start coordinate plus a flank of at least 17 bases, standing for the padded index of `make_kmer_index`). Stage 2 compares each event with the later ones of the reversed list
+`matching * 8 >= length * max_identity_fraction` (single precision; early abort when the remaining bases cannot reach it). The sequences come either as in Arriba from the assembly and one `ArribaKmerIndex` for the
+whole run, the same object that `FilterArribaMismappers` takes, or as strings (`Func<ArribaGene,string>`: gene bases from the start coordinate plus a flank of at least 17 bases, standing for the padding of the index); both forms use
+the same index code and give the same result. Stage 2 compares each event with the later ones of the reversed list
 (`push_front`), finds the shared gene, tests the two other genes for homology and drops the event with fewer anchor classes (split reads in gene1 / gene2 / discordant mates), fewer supporting reads, or
 higher e-value. In `DetectFusions` the stage is opt-in (`FusionFilterOptions.ArribaGeneSequence`; geometry with gene names required) because it needs sequences.
 
@@ -299,10 +363,10 @@ data are not embedded (47-159 MB); the filter takes them as lines from the calle
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | Input is per-candidate counts, not raw reads | Assumption | Limits unit to post-grouping stage | accepted | Mirrors Arriba output schema [5] |
-| 2 | Stop codon needs the peptide | Input | StopCodon only via `FusionPeptide` or a 5' breakpoint in the 3'UTR | accepted | Arriba `is_in_frame` ported |
+| 2 | A stop codon that arises at the junction or in retained non-coding bases needs the peptide | Input | Without `FusionPeptide`, StopCodon is reported for a 5' breakpoint in the 3'UTR and for `FivePrimeStopCodonRetained` | accepted | Arriba `is_in_frame` ported |
 | 3 | Spanning-only candidates dropped at default min_junction_reads=1 | Fidelity | Matches STAR-Fusion.filter (earlier version accepted S>=5) | fixed (F15) | |
 | 4 | Arriba event filters take events in the iteration order of `fusions_t` | Assumption | `unordered_map` order is libstdc++-specific; ties of `select_best`, `homologs` stage 2, `recover_isoforms` follow it | accepted | Oracle prints the order it executed |
-| 5 | Homolog k-mer index = the gene sequence + caller flank (no whole-genome index) | Assumption | Equal to Arriba whenever the padding (insert size + 2 reads) exceeds 8 bases and the gene is not within 17 bases of the contig end | accepted | Verified on 1 952 gene pairs |
+| 5 | Homolog test with gene strings: the index covers the gene and the flank given by the caller (the overload with `ArribaKmerIndex` has no such restriction) | Assumption | Equal to Arriba whenever the padding (insert size + 2 reads) exceeds 8 bases and the gene is not within 17 bases of the contig end | accepted | Verified on 1 952 gene pairs, with strings and with the shared index |
 | 6 | `fusion_partners[...]` default insertion while iterating (C++ UB when the partner is not yet a key) not reproduced; absent partner counts as 0 | Fidelity | only for events sharing identical `(gene, bp1, bp2)` with different partners | accepted | |
 | 7 | Confidence uses the sizes of the read lists (duplicates and discarded reads included) | Input | A caller without fragment lists must set `SplitReadList1Count`, `SplitReadList2Count`, `DiscordantMateListCount`; otherwise the supporting fraction of the coverage is 0 and the confidence at most medium (unless a structural variant supports the event) | accepted | As in Arriba |
 
@@ -312,12 +376,16 @@ data are not embedded (47-159 MB); the filter takes them as lines from the calle
 
 | Case | Expected Behavior | Rationale |
 |------|-------------------|-----------|
-| Spanning-only, 4 discordant, 0 junction | Rejected | 4 < MIN_SPANNING_FRAGS_ONLY (5) [3] |
-| Spanning-only, 5 discordant, 0 junction | Detected | 5 ≥ 5 [3] |
+| Spanning-only, 4 discordant, 0 junction, `MinJunctionReads: 0` | Rejected | 4 < MIN_SPANNING_FRAGS_ONLY (5) [3] |
+| Spanning-only, 5 discordant, 0 junction, default thresholds | Rejected | 0 < MIN_JUNCTION_READS (1) [3] |
+| The same with `MinJunctionReads: 0` | Detected | 5 ≥ 5 [3] |
+| Spanning-only, `IGH--CRLF2`, 5 discordant, default thresholds | Detected | junction-reads exception [3] |
 | Junction=1, total=1 | Rejected | total < MIN_SUM_FRAGS (2) [3] |
 | gene5p == gene3p | Skipped | Not a fusion (INV-01) |
 | Empty input | Empty list | trivial |
-| Phase fields unset (-1) | ReadingFrame = Unknown | No guessing |
+| Phase fields unset (-1), no sites | ReadingFrame = Unknown | No guessing |
+| 2 coding bases before the junction, phase fits | ReadingFrame = OutOfFrame | No complete codon of the 5' partner |
+| Junction reads only, `LargeAnchorSupport` not set | Rejected | `--require_LDAS` [3] |
 
 ### 6.2 Limitations
 
@@ -334,25 +402,28 @@ candidates (different 5'/3' assignment).
 var candidates = new[]
 {
     new OncologyAnalyzer.FusionCandidate("EML4", "ALK", 3, 2, 4, 300, 0), // junction=5, total=9, in-frame
-    new OncologyAnalyzer.FusionCandidate("CD74", "ROS1", 0, 0, 5),         // spanning-only, total=5 → detected
-    new OncologyAnalyzer.FusionCandidate("NCOA4", "RET", 0, 0, 4),         // spanning-only, 4 < 5 → rejected
+    new OncologyAnalyzer.FusionCandidate("CD74", "ROS1", 0, 0, 5),         // spanning-only: dropped at the defaults
+    new OncologyAnalyzer.FusionCandidate("NCOA4", "RET", 0, 0, 4),         // spanning-only, 4 < 5: always dropped
 };
 
 IReadOnlyList<OncologyAnalyzer.FusionCall> calls = OncologyAnalyzer.DetectFusions(candidates);
-// calls[0] = EML4-ALK, TotalSupport 9, Score 24, ReadingFrame InFrame; with default thresholds CD74-ROS1 (J=0) is dropped
-// (J < min_junction_reads=1); pass new FusionDetectionThresholds(MinJunctionReads: 0) to apply the spanning-only floor (CD74-ROS1 kept, NCOA4-RET dropped).
+// one call: EML4::ALK, TotalSupport 9, Score 24 (4*5 + 4), ReadingFrame InFrame (300 - 0 is a multiple of 3)
+
+calls = OncologyAnalyzer.DetectFusions(candidates, new OncologyAnalyzer.FusionDetectionThresholds(MinJunctionReads: 0));
+// two calls: EML4::ALK, then CD74::ROS1 (J = 0, S = 5 reaches the floor of 5 spanning fragments), ReadingFrame Unknown
 ```
 
 ### 7.3 Related Tests, Evidence, or Documents
 
-- Tests: [OncologyAnalyzer_DetectFusions_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectFusions_Tests.cs) — covers `INV-01`–`INV-05`
+- Tests: [OncologyAnalyzer_DetectFusions_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectFusions_Tests.cs) — covers `INV-01`–`INV-05`; `OncologyAnalyzer_DetectFusions_*_Tests.cs` compare each stage with the executed scripts
+- Generators of the reference data: [TestData/Oncology/README.md](../../../tests/Seqeron/Seqeron.Genomics.Tests/TestData/Oncology/README.md)
 - Evidence: [ONCO-FUSION-001-Evidence.md](../../../docs/Evidence/ONCO-FUSION-001-Evidence.md)
 
 ## 8. References
 
 1. Haas BJ, Dobin A, Li B, Stransky N, Pochet N, Regev A. 2019. Accuracy assessment of fusion transcript detection via read-mapping and de novo fusion transcript assembly-based methods. *Genome Biology* 20:213. https://genomebiology.biomedcentral.com/articles/10.1186/s13059-019-1842-9
 2. Haas BJ, Dobin A, Stransky N, et al. 2017. STAR-Fusion: Fast and Accurate Fusion Transcript Detection from RNA-Seq. *bioRxiv* 120295. https://www.biorxiv.org/content/10.1101/120295
-3. STAR-Fusion source (MIN_JUNCTION_READS=1, MIN_SUM_FRAGS=2, MIN_SPANNING_FRAGS_ONLY=5). https://raw.githubusercontent.com/STAR-Fusion/STAR-Fusion/master/STAR-Fusion
+3. STAR-Fusion source: `STAR-Fusion`, `util/STAR-Fusion.filter`, `PerlLib/FusionEM.pm` (https://github.com/STAR-Fusion/STAR-Fusion) and FusionFilter: `util/blast_filter.pl`, `util/promiscuity_filter.pl`, `lib/Gene_overlap_check.pm` (https://github.com/FusionFilter/FusionFilter)
 4. Uhrig S, Ellermann J, Walther T, et al. 2021. Accurate and efficient detection of gene fusions from RNA sequencing data. *Genome Research* 31(3):448–460. https://pmc.ncbi.nlm.nih.gov/articles/PMC7919457/
 5. Arriba output-file documentation (split_reads1/split_reads2/discordant_mates; reading_frame). https://github.com/suhrig/arriba/wiki/05-Output-files
 6. Genomics England. 2021. Improving how we report gene fusion productivity. https://www.genomicsengland.co.uk/blog/gene-fusion-reporting
