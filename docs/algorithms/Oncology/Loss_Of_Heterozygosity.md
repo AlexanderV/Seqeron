@@ -45,7 +45,7 @@ scarHRD `calc.hrd` realises this as: `segLOH <- segSamp[segSamp[,nB] == 0 & segS
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| segments | `IEnumerable<AlleleSpecificSegment>` | required | Allele-specific CN segments (chr, start, end, major CN, minor CN) | not null; each `End > Start`; copy numbers ≥ 0 |
+| segments | `IEnumerable<AlleleSpecificSegment>` | required | Allele-specific CN segments (chr, start, end, major CN, minor CN) | not null; each `End > Start`; copy numbers ≥ 0 (alleles accepted in either order) |
 | chromosome | `string` | required (fraction only) | Chromosome to score for `CalculateLOHFraction` | not null |
 
 ### 3.2 Output / Return Value
@@ -65,10 +65,11 @@ Coordinates are in base pairs; segment length = `End − Start` (per scarHRD `se
 
 ### 4.1 High-Level Steps
 
-1. Validate and group segments by chromosome (first-seen order).
-2. Skip chromosomes where every segment is LOH (`cn_minor == 0`) — whole-chromosome LOH.
-3. Within each remaining chromosome, sort by start and merge adjacent same-LOH-state segments (gap ≤ 1 bp).
-4. Keep merged LOH regions with length strictly > 15 Mb; the count is the HRD-LOH score.
+1. Validate each segment, order its alleles so that major ≥ minor (scarHRD `preprocess.hrd` swaps the two columns), and group by chromosome (first-seen order).
+2. For the HRD-LOH score drop sex chromosomes (X / Y / 23 / 24, with or without `chr`), sort by start and merge consecutive segments with equal (major, minor) copy numbers [2].
+3. Skip chromosomes where every segment has `cn_minor == 0` — whole-chromosome LOH.
+4. Cap the major copy number at 1 and merge again (scarHRD `calc.hrd` + `shrink.seg.ai`), regardless of the gap between consecutive segments.
+5. Keep LOH regions with length strictly > 15 Mb; the count is the HRD-LOH score.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
@@ -77,7 +78,9 @@ Coordinates are in base pairs; segment length = `End − Start` (per scarHRD `se
 | LOH segment | `cn_minor == 0 && cn_major != 0` | scarHRD `calc.hrd` [2] |
 | Min region length | `> 15,000,000 bp` (strict) | Abkevich 2012 [1]; scarHRD `sizelimitLOH=15e6` [2] |
 | Whole-chromosome exclusion | all segments `cn_minor == 0` → excluded | scarHRD `chrDel` [2]; Abkevich [1] |
-| Adjacent-segment merge gap | ≤ 1 bp, same LOH state | oncoscanR `score_loh` [3] |
+| Segment merge | consecutive segments of equal allele state (major capped at 1), any gap | scarHRD `shrink.seg.ai` [2] |
+| Allele order | major ≥ minor (swap when B > A) | scarHRD `preprocess.hrd` [2] |
+| Sex chromosomes | X / Y / 23 / 24 excluded from HRD-LOH | scarHRD `preprocess.hrd` [2] |
 
 ### 4.3 Complexity
 
@@ -107,11 +110,7 @@ Detection operates on already-segmented allele-specific copy number (the scarHRD
 - LOH segment condition `cn_minor == 0 && cn_major != 0` [2].
 - Strict 15 Mb length filter (`> 15,000,000 bp`) [1][2].
 - Whole-chromosome-LOH exclusion [1][2].
-- Adjacent same-state merge (≤ 1 bp gap) [3].
-
-**Intentionally simplified:**
-
-- Segment merging uses the LOH/non-LOH state and a 1 bp adjacency gap (oncoscanR rule [3]); scarHRD's `shrink.seg.ai.wrapper` caps major CN to 1 before merging on full allelic state — **consequence:** identical LOH-region counts for typical inputs, since only the LOH state drives whether a run is counted.
+- Allele ordering, sex-chromosome exclusion and same-state merge of `preprocess.hrd` / `calc.hrd` [2]; identical HRD-LOH counts to scarHRD R on 600 random segment tables (ONCO-HRD-001 Evidence).
 
 **Not implemented:**
 

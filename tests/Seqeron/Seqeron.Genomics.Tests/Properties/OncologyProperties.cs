@@ -3735,71 +3735,51 @@ public class OncologyProperties
     private static bool OracleIsLoh(OncologyAnalyzer.AlleleSpecificSegment s)
         => s.MinorCopyNumber == 0 && s.MajorCopyNumber != 0;
 
+    /// <summary>scarHRD <c>preprocess.hrd</c>: the two allele columns are swapped whenever B &gt; A.</summary>
+    private static OncologyAnalyzer.AlleleSpecificSegment OracleOrderAlleles(OncologyAnalyzer.AlleleSpecificSegment s)
+        => s with
+        {
+            MajorCopyNumber = Math.Max(s.MajorCopyNumber, s.MinorCopyNumber),
+            MinorCopyNumber = Math.Min(s.MajorCopyNumber, s.MinorCopyNumber),
+        };
+
     /// <summary>
-    /// Independent scarHRD HRD-LOH oracle (INV-01,03,04,05,06). Reproduces §4.1 from scratch: group by
-    /// chromosome; EXCLUDE any chromosome whose every segment has cn_minor == 0 (whole-chromosome LOH,
-    /// scarHRD <c>chrDel</c>); within each remaining chromosome sort by start and merge adjacent segments of
-    /// the SAME LOH state when the gap is ≤ 1 bp; count merged LOH-state runs whose length (end − start) is
-    /// STRICTLY &gt; 15,000,000 bp. Returns both the count and the surviving (chr,start,end) runs.
+    /// Independent scarHRD HRD-LOH oracle (INV-01,03,04,05,06), from <c>preprocess.hrd</c> + <c>calc.hrd</c>:
+    /// drop sex chromosomes; order the alleles; EXCLUDE any chromosome whose every segment has cn_minor == 0
+    /// (<c>chrDel</c>); cap cn_major at 1; sort by start and merge consecutive segments with equal
+    /// (major, minor) regardless of the gap (<c>shrink.seg.ai</c>); count LOH runs whose length
+    /// (end − start) is STRICTLY &gt; 15,000,000 bp. Returns both the count and the surviving (chr,start,end) runs.
     /// </summary>
     private static (int score, List<(string chr, long start, long end)> regions) OracleHrdLoh(
         IEnumerable<OncologyAnalyzer.AlleleSpecificSegment> segments)
     {
-        // Group preserving nothing about order — the oracle is set-based per chromosome (INV-06).
-        var byChr = new Dictionary<string, List<OncologyAnalyzer.AlleleSpecificSegment>>(StringComparer.Ordinal);
-        foreach (var s in segments)
-        {
-            if (!byChr.TryGetValue(s.Chromosome, out var list))
-            {
-                list = new List<OncologyAnalyzer.AlleleSpecificSegment>();
-                byChr[s.Chromosome] = list;
-            }
-
-            list.Add(s);
-        }
-
         var regions = new List<(string chr, long start, long end)>();
-        foreach (var kv in byChr)
+        foreach (var group in segments.Where(s => s.Chromosome != "X").Select(OracleOrderAlleles).GroupBy(s => s.Chromosome))
         {
-            var group = kv.Value;
-
-            // Whole-chromosome LOH: every segment has minor == 0 → excluded entirely (INV-05).
             if (group.All(s => s.MinorCopyNumber == 0))
             {
                 continue;
             }
 
-            // Sort by start (ties by end) then merge adjacent same-LOH-state runs (gap ≤ 1 bp).
-            var sorted = group.OrderBy(s => s.Start).ThenBy(s => s.End).ToList();
-            var runs = new List<(bool loh, long start, long end)>();
-            foreach (var s in sorted)
+            var runs = new List<(int major, int minor, long start, long end)>();
+            foreach (var s in group.OrderBy(s => s.Start).ThenBy(s => s.End))
             {
-                bool loh = OracleIsLoh(s);
-                if (runs.Count == 0)
+                int major = Math.Min(s.MajorCopyNumber, 1);
+                if (runs.Count > 0 && runs[^1].major == major && runs[^1].minor == s.MinorCopyNumber)
                 {
-                    runs.Add((loh, s.Start, s.End));
-                    continue;
-                }
-
-                var last = runs[^1];
-                bool sameState = last.loh == loh;
-                bool adjacent = s.Start - last.end <= 1L;
-                if (sameState && adjacent)
-                {
-                    runs[^1] = (last.loh, last.start, Math.Max(last.end, s.End));
+                    runs[^1] = runs[^1] with { end = Math.Max(runs[^1].end, s.End) };
                 }
                 else
                 {
-                    runs.Add((loh, s.Start, s.End));
+                    runs.Add((major, s.MinorCopyNumber, s.Start, s.End));
                 }
             }
 
             foreach (var run in runs)
             {
-                // INV-04: strict > 15 Mb; INV-03: only LOH-state runs counted.
-                if (run.loh && (run.end - run.start) > LohMinRegionLengthBp)
+                if (run.minor == 0 && run.major != 0 && (run.end - run.start) > LohMinRegionLengthBp)
                 {
-                    regions.Add((kv.Key, run.start, run.end));
+                    regions.Add((group.Key, run.start, run.end));
                 }
             }
         }
@@ -3825,7 +3805,7 @@ public class OncologyProperties
             }
 
             total += s.End - s.Start;
-            if (OracleIsLoh(s))
+            if (OracleIsLoh(OracleOrderAlleles(s)))
             {
                 loh += s.End - s.Start;
             }
@@ -3899,8 +3879,8 @@ public class OncologyProperties
 
     /// <summary>
     /// INV-01/03/04/05: <c>CalculateHrdLohScore</c> and <c>DetectLOH(...).Score</c> both equal the independent
-    /// scarHRD oracle (LOH = minor 0 &amp; major≠0; whole-chromosome LOH excluded; adjacent same-state merge;
-    /// strict &gt; 15 Mb), and the score is ≥ 0 (INV-01).
+    /// scarHRD oracle (LOH = minor 0 &amp; major≠0 after ordering the alleles; sex and whole-chromosome LOH
+    /// excluded; same-state merge; strict &gt; 15 Mb), and the score is ≥ 0 (INV-01).
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property Loh_HrdScore_MatchesScarHrdOracle()

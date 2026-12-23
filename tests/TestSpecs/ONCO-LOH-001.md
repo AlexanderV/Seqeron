@@ -27,7 +27,7 @@
 3. Size filter is strict: `end - start > 15e6` (15,000,000 bp); length = end − start. — scarHRD `calc.hrd.R`.
 4. Whole-chromosome exclusion: a chromosome where ALL segments have minor==0 is dropped from the count (`chrDel`). — scarHRD `calc.hrd.R`; Abkevich "< whole chromosome".
 5. Input columns: chromosome, start, end, total CN, A (major) CN, B (minor) CN. — scarHRD `scar_score.R`.
-6. Adjacent/overlapping LOH segments are merged before the size filter. — oncoscanR `score_loh`.
+6. Consecutive equal-state segments are merged before the size filter, regardless of the gap between them; alleles are ordered major ≥ minor and sex chromosomes are dropped. — scarHRD `preprocess.hrd` / `shrink.seg.ai` / `calc.hrd` (supersedes the earlier oncoscanR 1 bp rule, ONCO-HRD-001 review 2026-12).
 
 ### 1.3 Documented Corner Cases
 
@@ -205,4 +205,4 @@
 ## 7. Open Questions / Decisions
 
 1. **Decision:** `DetectLOH` operates on allele-specific segments rather than `(tumorVcf, normalVcf)` text because the retrievable Abkevich/scarHRD/oncoscanR algorithm is defined over segmented allele-specific copy number; raw segmentation/BAF is upstream (ONCO-CNA-001). Recorded in Evidence Assumptions.
-2. **Decision:** segment merging of adjacent same-state LOH is applied before the size filter, per oncoscanR; absent merging, two adjacent < 15 Mb LOH pieces could be wrongly missed.
+2. **Decision:** segment merging of consecutive same-state LOH is applied before the size filter, per scarHRD; absent merging, two adjacent < 15 Mb LOH pieces could be wrongly missed.

@@ -149,3 +149,12 @@
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+
+---
+
+## 2026-12 review (ONCO-HRD-001, B22)
+
+scarHRD was re-run in R (commit 874c6ab) against `DetectLOH`. Where this artifact cites the oncoscanR 1 bp
+merge gap, the implementation now follows scarHRD instead: `shrink.seg.ai` merges consecutive equal-state
+segments across any gap; `preprocess.hrd` orders the alleles (major ≥ minor) and removes X / Y / 23 / 24.
+Numbers: see ONCO-HRD-001 Evidence, "2026-12 review".
