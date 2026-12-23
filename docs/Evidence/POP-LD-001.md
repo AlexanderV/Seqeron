@@ -33,6 +33,15 @@ Other sourced cases: identical genotypes 0,0,1,1,2,2 give no block with 6 indivi
 2-variant blocks span at most 20000 bp and 3-variant blocks 30000 bp; only double heterozygotes give r2 = 1,
 D' = 1, D = -0.25; a monomorphic variant is undefined (scikit-allel `nan`; PLINK `--ld` refuses).
 
+## Founders and chromosome X (B16 A23)
+
+PLINK 1.9 `plink_ld.c` (`haploview_blocks`): founders only, `--haploid` fix sets heterozygous male X calls to
+missing, homozygous male calls count one haplotype. Cross-check against PLINK 1.90b7.2 `--blocks no-pheno-req` on
+3000 simulated data sets (1500 chrX with males and non-founders, 1500 autosomal; 2879 blocks): 2999 identical. The
+differing autosomal set (generator seed 1155) traces to one variant pair whose double-heterozygote cubic has several
+solutions; PLINK takes the D' = 1 solution where this implementation's interval is (0, 0.42). This is a known
+difference. chrX two-variant haplotype frequencies (450 blocks) equal `plink --ld` within 5e-7.
+
 ## Defects of the previous implementation
 
 - `D = Cov(genotypes)/2` then `|D| / D_max` clamped to 1: for genotypes 0,0,1,1,2,2 at both loci D = 1/3 exceeds

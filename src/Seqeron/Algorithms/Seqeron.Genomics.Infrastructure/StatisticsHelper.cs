@@ -3,7 +3,7 @@ namespace Seqeron.Genomics.Infrastructure
     /// <summary>
     /// Common statistical functions used across genomics analyzers.
     /// </summary>
-    public static class StatisticsHelper
+    public static partial class StatisticsHelper
     {
         /// <summary>
         /// Solves the square system A·x = b by Gaussian elimination with partial pivoting (Golub &amp; Van Loan,
@@ -595,18 +595,7 @@ namespace Seqeron.Genomics.Infrastructure
             if (a.GetLength(0) != m || a.GetLength(1) != m)
                 throw new ArgumentException("The matrix must be square with the dimension of the right-hand side.", nameof(a));
 
-            bool acceptable = true;
-            var l = new double[m, m];
-            for (int i = 0; i < m; i++)
-            {
-                for (int j = 0; j <= i; j++)
-                {
-                    double sum = a[i, j];
-                    for (int k = 0; k < j; k++) sum -= l[i, k] * l[j, k];
-                    if (i == j && !(sum > relativePivotTolerance * a[i, i])) acceptable = false;
-                    l[i, j] = i == j ? Math.Sqrt(sum) : sum / l[j, j];
-                }
-            }
+            bool acceptable = TryCholesky(a, relativePivotTolerance, out double[,] l);
             var y = new double[m];
             for (int i = 0; i < m; i++)
             {
@@ -623,6 +612,37 @@ namespace Seqeron.Genomics.Infrastructure
             }
             solution = x;
             return acceptable && x.All(double.IsFinite);
+        }
+
+        /// <summary>
+        /// Cholesky factor L (lower triangular, A = L·Lᵀ) of a symmetric matrix, of which only the lower triangle is read. Returns
+        /// false when a squared diagonal entry of L is not greater than <paramref name="relativePivotTolerance"/> times the
+        /// diagonal entry of A: the matrix is not positive definite, or a column depends on the preceding ones.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="a"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="a"/> is not square.</exception>
+        public static bool TryCholesky(double[,] a, double relativePivotTolerance, out double[,] lower)
+        {
+            ArgumentNullException.ThrowIfNull(a);
+            int m = a.GetLength(0);
+            if (a.GetLength(1) != m)
+                throw new ArgumentException("The matrix must be square.", nameof(a));
+
+            bool acceptable = true;
+            var l = new double[m, m];
+            for (int i = 0; i < m; i++)
+            {
+                for (int j = 0; j <= i; j++)
+                {
+                    double sum = a[i, j];
+                    for (int k = 0; k < j; k++) sum -= l[i, k] * l[j, k];
+                    if (i == j && !(sum > relativePivotTolerance * a[i, i])) acceptable = false;
+                    l[i, j] = i == j ? Math.Sqrt(sum) : sum / l[j, j];
+                }
+            }
+
+            lower = l;
+            return acceptable;
         }
 
         /// <summary>Result of <see cref="FitLogisticRegressionIrls"/>.</summary>
@@ -656,20 +676,31 @@ namespace Seqeron.Genomics.Infrastructure
         {
             ArgumentNullException.ThrowIfNull(x);
             ArgumentNullException.ThrowIfNull(y);
-            int n = y.Length, p = x.GetLength(1);
+            int n = y.Length;
             if (n == 0 || x.GetLength(0) != n)
                 throw new ArgumentException("The design matrix must have one row per response value (and at least one).", nameof(x));
             ArgumentOutOfRangeException.ThrowIfLessThan(maxIterations, 1);
 
-            var mu = new double[n];
+            var start = new double[n];
+            for (int i = 0; i < n; i++)
+                start[i] = (y[i] + 0.5) / 2.0; // mustart of the binary response (y holds 0/1 up to the > 0.5 rule)
+
+            return IrlsCore(x, y, priorWeights: null, start, mu => LogisticDeviance(y, mu), SolveWeightedLeastSquares,
+                maxIterations, epsilon);
+        }
+
+        // The R glm.fit iteration shared by the unit-weight binary fit above and FitBinomialLogitIrls (prior weights).
+        private static LogisticRegressionFit IrlsCore(
+            double[,] x, double[] y, double[]? priorWeights, double[] mustart, Func<double[], double> deviance,
+            Func<double[,], double[], double[], double[]> weightedLeastSquares, int maxIterations, double epsilon)
+        {
+            int n = y.Length, p = x.GetLength(1);
+            var mu = mustart;
             var eta = new double[n];
             for (int i = 0; i < n; i++)
-            {
-                mu[i] = (y[i] + 0.5) / 2.0;
                 eta[i] = Math.Log(mu[i] / (1 - mu[i]));
-            }
 
-            double devOld = LogisticDeviance(y, mu);
+            double devOld = deviance(mu);
             var beta = new double[p];
             double dev = devOld;
             bool converged = false;
@@ -687,9 +718,10 @@ namespace Seqeron.Genomics.Infrastructure
                     double variance = mu[i] * (1 - mu[i]);
                     z[i] = eta[i] + (y[i] - mu[i]) / muEta;
                     w[i] = muEta * muEta / variance;
+                    if (priorWeights is not null) w[i] *= priorWeights[i];
                 }
 
-                beta = SolveWeightedLeastSquares(x, z, w);
+                beta = weightedLeastSquares(x, z, w);
                 for (int i = 0; i < n; i++)
                 {
                     double e = 0;
@@ -698,7 +730,7 @@ namespace Seqeron.Genomics.Infrastructure
                     mu[i] = LogitInverse(e);
                 }
 
-                dev = LogisticDeviance(y, mu);
+                dev = deviance(mu);
                 if (Math.Abs(dev - devOld) / (Math.Abs(dev) + 0.1) < epsilon) { converged = true; break; }
                 devOld = dev;
             }
@@ -2015,6 +2047,39 @@ namespace Seqeron.Genomics.Infrastructure
             }
 
             return probability < 0.5 ? -high : high;
+        }
+
+        /// <summary>
+        /// Quantile function of the F distribution (R <c>qf(p, df1, df2)</c>): f = ν₂·x/(ν₁·(1 − x)) where x solves
+        /// I_x(ν₁/2, ν₂/2) = <paramref name="probability"/> (Abramowitz &amp; Stegun 26.6.2), found by bisection down to adjacent
+        /// doubles. The smaller of x and 1 − x is the unknown, so neither loses digits. E.g. qf(0.99, 2, 4) = 18.
+        /// </summary>
+        /// <param name="probability">Cumulative probability in (0, 1).</param>
+        /// <param name="numeratorDf">ν₁ &gt; 0.</param>
+        /// <param name="denominatorDf">ν₂ &gt; 0.</param>
+        /// <exception cref="ArgumentOutOfRangeException">p ∉ (0, 1), or a number of degrees of freedom is not finite and positive.</exception>
+        public static double FQuantile(double probability, double numeratorDf, double denominatorDf)
+        {
+            if (!(probability > 0.0 && probability < 1.0))
+                throw new ArgumentOutOfRangeException(nameof(probability), probability, "The probability must lie in (0, 1).");
+            ValidateBetaShape(numeratorDf, nameof(numeratorDf));
+            ValidateBetaShape(denominatorDf, nameof(denominatorDf));
+            double a = numeratorDf / 2, b = denominatorDf / 2;
+            bool isUpperHalf = RegularizedIncompleteBeta(0.5, a, b) < probability;
+            var (shape1, shape2, target) = isUpperHalf ? (b, a, 1 - probability) : (a, b, probability);
+
+            double low = 0.0, high = 0.5;
+            while (true)
+            {
+                double middle = low + (high - low) / 2.0;
+                if (middle <= low || middle >= high)
+                    break;
+                if (RegularizedIncompleteBeta(middle, shape1, shape2) < target) low = middle;
+                else high = middle;
+            }
+
+            double odds = high / (1 - high);
+            return denominatorDf / numeratorDf * (isUpperHalf ? 1 / odds : odds);
         }
 
         /// <summary>

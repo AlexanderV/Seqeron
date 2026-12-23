@@ -98,8 +98,9 @@ public class MrnaSignal_Insert_Tests
         var row = ElementRow("MITD");
         Assert.That(MrnaSignal.Mitd.AminoAcids, Is.EqualTo(row.GetProperty("aa").GetString()).And.EqualTo(MitdAa),
             "Nature 2026 Methods; IMGT/HLA B*15:01 308..362 (oracle row MITD)");
-        Assert.That(MrnaSignal.Mitd.AminoAcids, Has.Length.EqualTo(55).And.EqualTo(row.GetProperty("length").GetInt32()),
+        Assert.That(MrnaSignal.Mitd.AminoAcids, Has.Length.EqualTo(55),
             "oracle row MITD length = 362 - 308 + 1");
+        Assert.That(row.GetProperty("length").GetInt32(), Is.EqualTo(55), "oracle row MITD length field");
     }
 
     // M14 - SignalPeptides = [tPA, IgKappa, SEC] in this order

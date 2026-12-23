@@ -145,3 +145,7 @@ Filters GFF/GTF records using various criteria: feature type (gene, exon, CDS), 
 
 - [gff_parse](gff_parse.md) - Parse GFF/GTF format
 - [gff_statistics](gff_statistics.md) - Calculate annotation statistics
+
+## Target and Gap (B20)
+
+Each record also has `target` (`targetId`, `start`, `end`, `strand`; from the GFF3 `Target` attribute) and `gap` (list of `code` `M I D F R` and `length`; from `Gap`). Both are null when the attribute is absent or malformed; the raw text stays in `attributes`.

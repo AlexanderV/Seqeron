@@ -36,6 +36,22 @@ This section supersedes the statements below that describe the region as the spa
 | 1500 + 700 (with X, B, Z, U) + 3000 random cases, seeds 14, 15, 16 | `segmasker` binary | 18 + 5 + 36, all from finding 5 |
 | the same 5200 | `blast_seg.c` with finding 5 corrected | 0 |
 
+**Options (audit WP4; read in `seg.c` and `genwin.c`):**
+
+1. `-m` sets `hilenmin`: `mergesegs` joins segments with fewer than `hilenmin` residues between them and extends the first and last region to a sequence end nearer than that. `-o` returns from `mergesegs` at once, so `-m` has no effect with it. `-t` sets `maxtrim`.
+2. `mergesegs` works in list order and sets `seg->end = nextseg->end`, even if that is smaller.
+3. `seqent` skips a window with `-` (`hasdash`) in the sequence itself, not in the part opened for a left trim.
+4. The two programs compute the entropy in another order; `blast_seg.c` uses a 7- to 9-digit log table for windows of 10. This decides ties: `AAAAACCCCC` with 10 1.0 1.0 is a region for `ncbi-seg` only.
+5. `readseq` drops letters outside the 20, B, U, X, Z, `*` and `-`; J and O were therefore replaced by X in the comparison.
+
+| Settings | Reference | Runs | Differences |
+|----------|-----------|------|-------------|
+| `NcbiSeg` | `ncbi-seg -l` | 2222 + 1500 + 3000 + 700 + 700 + 8000 | 0 |
+| `NcbiSeg`, not merged | `ncbi-seg -l -o` | 2222 + 1500 + 3000 + 700 + 700 | 0 |
+| `NcbiSeg`, -t/-m = 100/5, 100/20, 100/45, 50/0 (two sets), 0/0, 1/0, 10/15, 300/12 | `ncbi-seg -l -t -m` | 19 422 | 0 |
+| `BlastPlus`, not merged | `segmasker` | 2222 + 1500 + 3000 + 700 + 4000 | 0 |
+| defaults | output before the change | 7422 | 0 |
+
 The previous implementation (stage 1 only) gave other regions for 1943 of the 1975 sequences with a region (2222 sequences, 9 of them duplicates).
 
 ---

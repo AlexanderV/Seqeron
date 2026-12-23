@@ -18,7 +18,7 @@ By default (`estimator = wright`) computes Wright's fixation index `Fst = σ²_S
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L893](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L893)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [F_Statistics.md](../../../algorithms/Population_Genetics/F_Statistics.md)
 
 ## Input Schema

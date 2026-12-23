@@ -47,4 +47,30 @@ public class VcfSpecConformanceTests
             Assert.That(ParsersTools.VcfFilter(vcf, "mnp").Records.Select(r => r.Pos), Is.EqualTo(new[] { 98 }));
         });
     }
+
+    // bcftools 1.24 view -r 1:100-100 --regions-overlap 1 / 0 / 2.
+    [TestCase("record", "90,97,100")]
+    [TestCase("pos", "100")]
+    [TestCase("variant", "90,97,100")]
+    public void VcfFilter_Region_SelectsByOverlapMode(string mode, string expected)
+    {
+        const string vcf = "##fileformat=VCFv4.3\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n" +
+                           "1\t90\t.\tACGTACGTACG\tA\t.\t.\t.\n1\t97\t.\tACGT\tACCA\t.\t.\t.\n1\t100\t.\tA\tG\t.\t.\t.";
+
+        var result = ParsersTools.VcfFilter(vcf, chrom: "1", start: 100, end: 100, regionsOverlap: mode);
+
+        Assert.That(string.Join(',', result.Records.Select(r => r.Pos)), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void VcfFilter_Region_RequiresChromAndKnownMode()
+    {
+        const string vcf = "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n1\t1\t.\tA\tG\t.\t.\t.";
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => ParsersTools.VcfFilter(vcf, start: 1));
+            Assert.Throws<ArgumentException>(() => ParsersTools.VcfFilter(vcf, chrom: "1", start: 1, regionsOverlap: "3"));
+        });
+    }
 }

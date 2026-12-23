@@ -39,6 +39,7 @@ FDR-adjusted p-value across all genes; results are sorted by p-value. A gene is 
 | `pValueThreshold` | number | No | Adjusted-p-value threshold (default 0.05) |
 | `method` | string | No | `welch-t` (default), `moderated-t`, `moderated-t-trend` or `negative-binomial` |
 | `pseudocount` | number | No | Added to both group means in the fold change of `welch-t` (default 1, ≥ 0) |
+| `foldChangeShrinkage` | string | No | `none` (default), `normal` (Love et al. 2014) or `cauchy` (apeglm, Zhu et al. 2019); only with `negative-binomial`. Replaces the fold changes, also for the threshold, by posterior modes; p-values stay the same |
 
 ## Output Schema
 
@@ -59,6 +60,7 @@ FDR-adjusted p-value across all genes; results are sorted by p-value. A gene is 
 | 1001 | expressionData cannot be empty. |
 | 1001 | Expression values must be non-negative and finite (linear scale) |
 | 1001 | Unknown method |
+| 1001 | Unknown shrinkage, or shrinkage with another method than `negative-binomial` |
 | 1001 | The pseudocount is negative or not finite |
 
 ## Examples

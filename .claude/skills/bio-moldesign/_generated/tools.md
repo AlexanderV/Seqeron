@@ -49,6 +49,11 @@
 | `hairpin_potential` | MolTools | `PrimerDesigner.HasHairpinPotential` | [doc](../../../../docs/mcp/tools/moltools/hairpin_potential.md) |
 | `longest_dinucleotide_repeat` | MolTools | `PrimerDesigner.FindLongestDinucleotideRepeat` | [doc](../../../../docs/mcp/tools/moltools/longest_dinucleotide_repeat.md) |
 | `longest_homopolymer` | MolTools | `PrimerDesigner.FindLongestHomopolymer` | [doc](../../../../docs/mcp/tools/moltools/longest_homopolymer.md) |
+| `mrna_linker_build` | MolTools | `MrnaLinkerLibrary.BuildFlexibleLinker / BuildRigidLinker` | [doc](../../../../docs/mcp/tools/moltools/mrna_linker_build.md) |
+| `mrna_linker_catalogue` | MolTools | `MrnaLinkerLibrary.Catalogue` | [doc](../../../../docs/mcp/tools/moltools/mrna_linker_catalogue.md) |
+| `mrna_linker_join` | MolTools | `MrnaLinkerLibrary.Join` | [doc](../../../../docs/mcp/tools/moltools/mrna_linker_join.md) |
+| `mrna_linker_junction_kmers` | MolTools | `MrnaLinkerLibrary.GetJunctionKmers` | [doc](../../../../docs/mcp/tools/moltools/mrna_linker_junction_kmers.md) |
+| `mrna_signal_insert` | MolTools | `MrnaSignal.Insert` | [doc](../../../../docs/mcp/tools/moltools/mrna_signal_insert.md) |
 | `oligo_concentration_from_absorbance` | MolTools | `ProbeDesigner.CalculateConcentration` | [doc](../../../../docs/mcp/tools/moltools/oligo_concentration_from_absorbance.md) |
 | `oligo_extinction_coefficient` | MolTools | `ProbeDesigner.CalculateExtinctionCoefficient` | [doc](../../../../docs/mcp/tools/moltools/oligo_extinction_coefficient.md) |
 | `optimize_codons` | MolTools | `CodonOptimizer.OptimizeSequence` | [doc](../../../../docs/mcp/tools/moltools/optimize_codons.md) |

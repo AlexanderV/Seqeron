@@ -16,7 +16,7 @@ namespace Seqeron.Genomics.Tests;
 [Category("IO")]
 public class BedParserSpecConformanceTests
 {
-    private static (string Chrom, int Start, int End)[] Coords(IEnumerable<BedRecord> records) =>
+    private static (string Chrom, long Start, long End)[] Coords(IEnumerable<BedRecord> records) =>
         records.Select(r => (r.Chrom, r.ChromStart, r.ChromEnd)).ToArray();
 
     // ── F12: coordinates are unsigned integers ────────────────────────────────────────────
@@ -169,7 +169,7 @@ public class BedParserSpecConformanceTests
     [TestCase(5, new[] { 0, 30 })]                    // -d 5
     public void MergeOverlapping_MaxDistance_MatchesBedtools(int d, int[] expected)
     {
-        var merged = MergeOverlapping(Parse(ThreeIntervals), d).SelectMany(r => new[] { r.ChromStart, r.ChromEnd });
+        var merged = MergeOverlapping(Parse(ThreeIntervals), d).SelectMany(r => new[] { (int)r.ChromStart, (int)r.ChromEnd });
         merged.Should().Equal(expected);
     }
 

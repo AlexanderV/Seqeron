@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_linker_build",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaLinkerLibrary.BuildFlexibleLinker / BuildRigidLinker",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaLinker.cs#L111",
+  "description": "Builds a repeat linker: `flexible` = (GGGGS)n with n >= 1; `rigid` = A(EAAAK)nA with n = 2..5 (Arai 2001 via Chen, Zaro & Shen 2013). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "kind": {
+        "type": "string",
+        "description": "Linker family: flexible | rigid (case-insensitive)."
+      },
+      "repeats": {
+        "type": "integer",
+        "description": "Number of repeats n (flexible: n >= 1; rigid: 2..5)."
+      }
+    },
+    "required": [
+      "kind",
+      "repeats"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "The linker peptide."
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Linker kind cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "Unknown linker kind 'X'. Expected: flexible | rigid."
+    },
+    {
+      "code": 1003,
+      "message": "repeats outside the defined range (flexible n >= 1; rigid n = 2..5)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Build a flexible (GGGGS)n or rigid A(EAAAK)nA linker",
+      "input": {
+        "kind": "rigid",
+        "repeats": 2
+      },
+      "output": {
+        "sequence": "AEAAAKEAAAKA"
+      }
+    }
+  ]
+}
