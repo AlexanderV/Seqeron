@@ -24,6 +24,13 @@ public static class EmbossMotifProgramRunner
         ["tfscan"] = EmbossMotifPrograms.Tfscan,
     };
 
+    // acdSetPattern and acdSetRegexp: the library reads the pattern when the item is set (B09 WP112y)
+    private static readonly Dictionary<string, EmbossAcdItemReader> Readers = new(StringComparer.Ordinal)
+    {
+        ["pattern"] = EmbossMotifPrograms.ReadPatternValue,
+        ["regexp"] = EmbossMotifPrograms.ReadRegexpValue,
+    };
+
     /// <summary>The programs of this assembly that can be run.</summary>
     public static IReadOnlyCollection<string> ProgramNames => Programs.Keys;
 
@@ -33,5 +40,5 @@ public static class EmbossMotifProgramRunner
 
     /// <summary>Runs <paramref name="program"/> with the clock of <paramref name="environment"/>.</summary>
     public static EmbossRunResult Run(string program, IReadOnlyList<string> args, IReadOnlyDictionary<string, string> files, EmbossRunEnvironment environment) =>
-        EmbossProgramRunner.Run(Programs, program, args, files, environment);
+        EmbossProgramRunner.Run(Programs, program, args, files, environment, Readers);
 }

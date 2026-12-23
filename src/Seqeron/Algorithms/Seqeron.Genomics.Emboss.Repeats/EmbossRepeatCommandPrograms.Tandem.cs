@@ -105,7 +105,8 @@ internal static partial class EmbossRepeatCommandPrograms
 
         int begin = all.GetSeqBegin(seq), end = all.GetSeqEnd(seq);
         string text = EmbossProgramBase.SubS(seq.SeqText, begin - 1, end - 1);
-        var hits = EmbossRepeatPrograms.FindTandemRepeatsEquicktandem(text, maxrepeat, threshold);
+        // equicktandem.c: the unit sizes 1 .. maxrepeat are tried, so a -maxrepeat below 1 (an ACD file without a minimum) finds nothing
+        IReadOnlyList<EmbossTandemRepeat> hits = maxrepeat < 1 ? [] : EmbossRepeatPrograms.FindTandemRepeatsEquicktandem(text, maxrepeat, threshold);
         if (begin > 1)
             hits = [.. hits.Select(h => h with { Position = h.Position + begin - 1 })];
         var table = EmbossRepeatReports.Equicktandem(ReportSequence(seq, all), hits);

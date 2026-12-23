@@ -31,7 +31,9 @@ public static class EmbossProgramBase
         a.Attach(context);
         context.InputType ??= type.ToLowerInvariant();                         // acdInTypeSeqSave: the first input wins
         int messagesBefore = context.Messages.Count, warningsBefore = a.ItemWarnings.Count;
+        context.ObjectFormat = a.ObjectFormat(parameter);
         var all = EmbossSeqall.Open(program, a.Raw(parameter) ?? "", files, a.Sequence(parameter), features, context, type, single, null, storeText);
+        a.SetObjectFormat(parameter, context.ObjectFormat);
         a.NoteOpening(parameter, [.. context.Messages.Skip(messagesBefore)], a.ItemWarnings.Count - warningsBefore);
         if (all is not null)
         {
@@ -77,6 +79,12 @@ public static class EmbossProgramBase
         {
             context.Error("Input file is required");
             return Died(context, a.Die(item));
+        }
+
+        if (name == "stdin")
+        {
+            text = EmbossRunEnvironment.Current.Stdin ?? "";
+            return null;
         }
 
         if (files.TryGetValue(name, out string? t))

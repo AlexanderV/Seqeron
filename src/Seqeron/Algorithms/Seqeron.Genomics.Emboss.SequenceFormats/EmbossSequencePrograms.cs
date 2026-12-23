@@ -190,6 +190,9 @@ public static partial class EmbossSequencePrograms
     // ajRangeSeqExtract: the residues of the ranges in the order of the elements (ajStrAppendSubS clips), the sequence is assigned (range and offsets reset)
     internal static void RangeExtract(EmbossSeq seq, IReadOnlyList<EmbossRangeElement> regions)
     {
+        if (regions.Count == 0)
+            return;                                                            // no range ("x", ","): ajRangeStrExtract / ajRangeSeqExtract leave the sequence whole
+
         var sb = new StringBuilder();
         string text = seq.SeqText;
         foreach (var r in regions)

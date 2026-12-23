@@ -85,6 +85,9 @@ public sealed class EmbossAcdArgs
     /// <summary>The text of an item: the command line, else the default of the ACD file of the run (<see cref="FileDefault"/>); null = the program uses the default of its installed file.</summary>
     public string? RawOrDefault(string name) => Raw(name) ?? FileDefault?.Invoke(name);
 
+    /// <summary>The default an item of the ACD file of the run gives to one of its associated qualifiers (the attribute <c>gdesc:</c> of a graph); null = no ACD file, or none.</summary>
+    internal Func<string, string, string?>? FileAssocDefault { get; set; }
+
     /// <summary>The reply of an output item that is not on the command line as the ACD file of the run makes it (<c>EmbossAcdPrompts.OutputDefault</c>); null = the program uses the name of its installed file.</summary>
     internal Func<string, string?>? FileOutput { get; set; }
 
@@ -252,30 +255,74 @@ public sealed class EmbossAcdArgs
         }
 
         _calculated[item] = attributes;
+        if (first is null)
+        {
+            _ranges.Remove(item);
+            return;
+        }
+
+        // the range as it was given: ajSeqReverseDo has mirrored the range of a sequence that is reversed
+        var (rangeBegin, rangeEnd) = first.Reversed ? (-first.End, -first.Begin) : (first.Begin, first.End);
+        _ranges[item] = new SequenceRange(first.Seq.Length, rangeBegin, rangeEnd, first.Rev || first.Reversed, single, single ? SequenceUsaName(first) : "");
+    }
+
+    private readonly Dictionary<string, int> _objectFormats = new(StringComparer.Ordinal);
+
+    /// <summary><c>thys-&gt;Format</c> of the sequence object of the input <paramref name="parameter"/> (0 = none), see <see cref="EmbossFeatureReadContext.ObjectFormat"/>.</summary>
+    internal int ObjectFormat(string parameter) => _objectFormats.GetValueOrDefault(parameter);
+
+    internal void SetObjectFormat(string parameter, int format) => _objectFormats[parameter] = format;
+
+    internal IReadOnlyDictionary<string, int> ObjectFormats => _objectFormats;
+
+    internal void CopyObjectFormats(IReadOnlyDictionary<string, int> formats)
+    {
+        foreach (var (parameter, format) in formats)
+            _objectFormats[parameter] = format;
+    }
+
+    private sealed record SequenceRange(int Length, int Begin, int End, bool Reverse, bool Single, string UsaName);
+
+    private readonly Dictionary<AcdItem, SequenceRange> _ranges = [];
+
+    /// <summary>
+    /// The replies of <c>-sask</c> to a sequence item that has been read (0 = not asked): its calculated <c>begin</c>, <c>end</c> and <c>usa</c> are those of the range that the replies set (<c>acdSetSeq</c> reverses the
+    /// sequence before it keeps them, <c>acdSetSeqall</c> does not).
+    /// </summary>
+    internal void RecordAsked(string parameter, int begin, int end, bool reverse)
+    {
+        if (Find(parameter) is not { } item || !_ranges.TryGetValue(item, out var range) || !_calculated.TryGetValue(item, out var attributes))
+            return;
+        int givenBegin = begin != 0 ? begin : range.Begin, givenEnd = end != 0 ? end : range.End;
+        bool reversed = range.Reverse || reverse;
+        var (first, last) = range.Single && reversed ? (-givenEnd, -givenBegin) : (givenBegin, givenEnd);
+        var (calculatedBegin, calculatedEnd) = AcdValues.Range(range.Length, first, last);
+        attributes["begin"] = calculatedBegin.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        attributes["end"] = calculatedEnd.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (range.Single)
+            attributes["usa"] = range.UsaName + UsaRange(givenBegin, givenEnd, reversed);
     }
 
     // ajSeqGetUsaS of the sequence of acdSetSeq: seqMakeUsa with the range as the sequence holds it
-    private static string SequenceUsa(EmbossSeq t)
+    private static string SequenceUsa(EmbossSeq t) =>
+        SequenceUsaName(t) + (t.Reversed ? UsaRange(-t.End, -t.Begin, true) : UsaRange(t.Begin, t.End, false));
+
+    private static string SequenceUsaName(EmbossSeq t)
     {
-        var sb = new System.Text.StringBuilder();
         if (t.Db.Length > 0)
-            sb.Append(t.Db).Append("-id:").Append(t.Entryname);
-        else if (t.Entryname.Length > 0)
-            sb.Append(t.Formatstr).Append("::").Append(t.Filename).Append(':').Append(t.Entryname);
-        else
-            sb.Append(t.Formatstr).Append("::").Append(t.Filename);
-        var range = new System.Text.StringBuilder("[");
-        if (t.Begin != 0)
-            range.Append(t.Begin);
-        range.Append(':');
-        if (t.End != 0)
-            range.Append(t.End);
-        if (t.Rev || t.Reversed)
-            range.Append(":r");
-        range.Append(']');
-        if (range.Length > 3)
-            sb.Append(range);
-        return sb.ToString();
+            return $"{t.Db}-id:{t.Entryname}";
+        if (t.Entryname.Length > 0)
+            return $"{t.Formatstr}::{t.Filename}:{t.Entryname}";
+        return $"{t.Formatstr}::{t.Filename}";
+    }
+
+    // the range of a USA as it was given: "[begin:end]" with ":r" for a reversed sequence; nothing when the range is the whole sequence
+    private static string UsaRange(int begin, int end, bool reversed)
+    {
+        string b = begin != 0 ? begin.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+        string e = end != 0 ? end.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+        string range = $"[{b}:{e}{(reversed ? ":r" : "")}]";
+        return range.Length > 3 ? range : "";
     }
 
     private EmbossAcdDieException? _pending;
@@ -298,19 +345,27 @@ public sealed class EmbossAcdArgs
     }
 
     /// <summary>
-    /// <c>acdSetAll</c> processes every item of the ACD file in the order of the list, so a variable reference in a value that the command line gave fails whether or not the program reads the item (B09 WP112n, F460).
+    /// <c>acdSetAll</c> processes every item of the ACD file in the order of the list, so a variable reference in a value that the command line gave fails whether or not the program reads the item (B09 WP112n, F460);
+    /// with <paramref name="checkValues"/> (a run without the ACD file, whose pass cannot be made) so does a value that the type of a boolean or number item cannot read (B09 WP112y).
     /// The failure is kept: the program runs as usual until it reads the item that fails or one that follows it in the list (<see cref="Raw(string)"/> throws it then; what the earlier items did, their warnings and opened output
     /// files, happened before), and <see cref="Pending"/> is raised at the end of a run that read none.
     /// </summary>
-    internal void ResolveReferences()
+    internal void ResolveReferences(bool checkValues)
     {
         for (int i = 0; i < _profile.Order.Count; i++)
         {
-            if (_profile.Order[i].Item is not { } item || _line.Given(item) is not { } given || !EmbossAcdVariables.HasReference(given))
+            if (_profile.Order[i].Item is not { } item || _line.Given(item) is not { } given)
                 continue;
             try
             {
-                EmbossAcdVariables.Resolve(_program, _profile, item, given, this, _ => { });
+                var warnings = new List<string>();
+                string value = EmbossAcdVariables.HasReference(given) ? EmbossAcdVariables.Resolve(_program, _profile, item, given, this, warnings.Add) : given;
+                // the associated qualifiers of an item are read in the order of its library function (the writers of the run do that), not in the order of the list
+                if (!checkValues || item.General || item.Master is not null || BadValue(item.Type, value) is not { } error)
+                    continue;
+                _pending = new EmbossAcdDieException([.. warnings, error, $"Died: {_program} terminated: Bad value for '-{item.Name}' with -auto defined"]);
+                _pendingIndex = i;
+                return;
             }
             catch (EmbossAcdDieException e)
             {
@@ -324,6 +379,15 @@ public sealed class EmbossAcdArgs
             }
         }
     }
+
+    /// <summary><c>acdBadVal</c> of a value that the type of a boolean or number item cannot read (<c>acdSetBool</c>, <c>acdSetInt</c>, <c>acdSetFloat</c>); null = it can, or the item is of another type.</summary>
+    internal static string? BadValue(string type, string value) => type switch
+    {
+        "integer" => value == "default" || AcdCommandLine.TryToInt(value, out _) ? null : $"Error: Invalid integer value '{value}'",
+        "float" => CStr.ToFloat(value, out _) ? null : $"Error: Invalid decimal value '{value}', please try again",
+        "boolean" or "toggle" => AcdCommandLine.TryToBool(value, out _) ? null : $"Error: Invalid Y/N value '{value}'",
+        _ => null,
+    };
 
     // an item that comes after the first failing one is not looked at by acdSetAll: its reference is no error of the run
     private string ResolveValue(AcdItem item, string value)
@@ -543,7 +607,7 @@ public sealed class EmbossAcdArgs
             _opened.Add(name);
     }
 
-    private static readonly HashSet<string> OutputTypes = ["outfile", "align", "report", "seqout", "seqoutall", "seqoutset", "featout"];
+    private static readonly HashSet<string> OutputTypes = ["outfile", "align", "report", "seqout", "seqoutall", "seqoutset", "featout", .. EmbossAcdPrompts.OutTypes.Keys];
     private static readonly HashSet<string> InputTypes = ["sequence", "seqall", "seqset", "seqsetall"];
 
     /// <summary>
@@ -586,6 +650,42 @@ public sealed class EmbossAcdArgs
         Barrier(item);
         return _line.Value(item);
     }
+
+    /// <summary>The reply of a prompt for the item <paramref name="name"/> (<see cref="Raw(string)"/> gives it from now on).</summary>
+    internal void SetReply(string name, string value)
+    {
+        if (Find(name) is { } item)
+            _line.SetReply(item, value);
+    }
+
+    /// <summary>The reply of a prompt for the associated qualifier <paramref name="name"/> of <paramref name="master"/> (the sequence questions of <c>-sask</c>).</summary>
+    internal void SetReply(string master, string name, int pnum, string value)
+    {
+        if (FindAssoc(master, name, pnum) is { } item)
+            _line.SetReply(item, value);
+    }
+
+    /// <summary>
+    /// The replies of the run as <c>ajUtilGetInputs</c> keeps them (<c>acdUserSavereply</c>: <c>-item reply</c>, a reply that is no word in double quotes): the headers of the reports and alignments print them behind the command line.
+    /// </summary>
+    internal IReadOnlyList<string> SavedInputs { get; set; } = [];
+
+    private readonly Dictionary<string, (int Begin, int End)> _setRanges = new(StringComparer.Ordinal);
+
+    internal void SetRangeReply(string name, int begin, int end) => _setRanges[name] = (begin, end);
+
+    /// <summary>
+    /// The range the replies of <c>-sask</c> gave to a sequence set (<c>seqset-&gt;Begin</c> / <c>End</c>; 0 = none): it is the range of the set only, its members have been read and keep their residues (<c>acdSetSeqset</c>).
+    /// </summary>
+    public (int Begin, int End) SetRangeReplied(string name) => _setRanges.TryGetValue(name, out var range) ? range : default;
+
+    internal void CopySetRanges(IReadOnlyDictionary<string, (int Begin, int End)> ranges)
+    {
+        foreach (var (name, range) in ranges)
+            _setRanges[name] = range;
+    }
+
+    internal IReadOnlyDictionary<string, (int Begin, int End)> SetRanges => _setRanges;
 
     /// <summary>Dies as the library does when the value of <paramref name="name"/> is bad: the messages, then the death message.</summary>
     public EmbossAcdDieException Die(string name, params string[] messages) => new([.. messages, $"Died: {_program} terminated: Bad value for '-{name}' with -auto defined"]);
@@ -810,10 +910,12 @@ public sealed class EmbossAcdArgs
         return [.. values];
     }
 
-    /// <summary><c>acdSetListSingle</c> with short codes: the value must be one of <paramref name="codes"/> (case-insensitive).</summary>
+    /// <summary><c>acdSetListSingle</c> with short codes: the value must be one of <paramref name="codes"/> (case-insensitive); with the ACD file of the run, a value may also be a description of the list or the beginning of one.</summary>
     public string Menu(string name, string dflt, params string[] codes)
     {
         string? raw = Raw(name);
+        if (FromFile(name, null) is { } file)
+            return file.Text;                                           // acdListValue with the values of the ACD file: a code, a description or the beginning of one
         if (raw is null)
         {
             Record(name, dflt);
@@ -950,6 +1052,73 @@ public sealed class EmbossAcdArgs
 
         if (!ok)
             messages.Add($"Error: Bad menu option '{reply}'");
+        return (result, messages);
+    }
+
+    /// <summary>
+    /// <c>acdSelectValue</c>: the values of the menu <paramref name="values"/> that <paramref name="reply"/> (separated by commas; a value, the beginning of one, its number or <c>*</c>) selects; the messages of the library when the reply
+    /// is refused (empty: the reply is valid).
+    /// </summary>
+    internal static (List<string> Selected, List<string> Messages) SelectValues(string reply, string values, string delimiter, bool exactCase, int min, int max)
+    {
+        var all = values.Split(delimiter.ToCharArray(), StringSplitOptions.RemoveEmptyEntries).Select(v => v.Trim(' ', '\t', '\n', '\r')).ToList();
+        var comparison = exactCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        var result = new List<string>();
+        var messages = new List<string>();
+        var valid = new List<string>();                                // collected while the first word of the reply is tried
+        bool first = true;
+        foreach (string word in AcdTokens(reply, ','))
+        {
+            if (word == "*")
+            {
+                result.AddRange(all);
+                first = false;
+                continue;
+            }
+
+            int found = 0;
+            string hit = "";
+            var ambiguous = new List<string>();
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (first)
+                    valid.Add(all[i]);
+                if (string.Equals(all[i], word, comparison))
+                {
+                    found = 1;
+                    hit = all[i];
+                    break;
+                }
+
+                if (word.Length > 0 && all[i].StartsWith(word, comparison))
+                {
+                    found++;
+                    hit = all[i];
+                    ambiguous.Add(all[i]);
+                }
+
+                if (AcdCommandLine.TryToInt(word, out int number) && number == i + 1)
+                {
+                    found++;
+                    hit = all[i];
+                    ambiguous.Add(word);
+                }
+            }
+
+            first = false;
+            if (found != 1)
+            {
+                messages.Add(found > 0 ? $"Error: '{word}' is ambiguous ({string.Join(",", ambiguous)})" : $"Error: '{word}' is not a valid selection list option\nAccepted values are: {string.Join(",", valid)}");
+                return (result, messages);
+            }
+
+            result.Add(hit);
+        }
+
+        if (result.Count < min)
+            messages.Add(min <= 1 ? $"Error: Selection list needs {min} value" : $"Error: Selection list needs {min} values");
+        if (result.Count > max)
+            messages.Add(max <= 1 ? $"Error: Selection list allows no more than {max} value" : $"Error: Selection list allows no more than {max} values");
         return (result, messages);
     }
 

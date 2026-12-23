@@ -562,6 +562,8 @@ public sealed class EmbossAlignmentWriter
             o.Append("# Commandline: ").Append(_o.Program).Append('\n');
             if (_o.CommandLine.Count > 0)
                 o.Append("#    ").Append(string.Join("\n", _o.CommandLine).Replace("\n", "\n#    ")).Append('\n');
+            if (EmbossAcdArgs.CurrentRun?.SavedInputs is { Count: > 0 } inputs)      // ajAlign: the replies of the prompts behind the command line
+                o.Append("#    ").Append(string.Join("\n#    ", inputs)).Append('\n');
             o.Append("# Align_format: ").Append(_o.FormatString.Length > 0 ? _o.FormatString : FormatName(_format)).Append('\n');
             o.Append("# Report_file: ").Append(_o.ReportFile).Append('\n');
             o.Append("########################################\n");

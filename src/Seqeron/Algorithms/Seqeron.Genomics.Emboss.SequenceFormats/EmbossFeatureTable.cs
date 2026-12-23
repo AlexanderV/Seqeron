@@ -60,6 +60,12 @@ public sealed class EmbossFeatureReadContext
     /// <summary>The count of <c>ajSeqoutSetNameDefaultS</c> (a static of <c>ajseqwrite.c</c>) of the run: the names of the outputs of the one-sequence formats (not shared with the readers).</summary>
     public EmbossNameCount NameDefault = new();
 
+    /// <summary>
+    /// <c>thys-&gt;Format</c> of the sequence object of the input that is opened (0 = none): a sequence object keeps the format named for a read that failed (the next reply of a prompt), and <c>seqDefine</c> gives the
+    /// type of a nucleotide-only or protein-only format to a sequence whose input names none.
+    /// </summary>
+    internal int ObjectFormat;
+
     /// <summary><c>ajUtilGetProgram</c>: the source of a feature without one.</summary>
     public string Program = "featcopy";
 

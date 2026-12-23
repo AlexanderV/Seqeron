@@ -31,14 +31,7 @@ internal sealed class EmbossSeqoutFeatures
     private int _count;
 
     /// <summary>The path of the feature file: <c>-ofdirectory</c> and the name.</summary>
-    public string Path => Normalize(_directory.Length == 0 || _filename.Contains('/', StringComparison.Ordinal) ? _filename : _directory + _filename);
-
-    // the file the run wrote, as a listing of the work directory names it: no empty segments, no "." segments
-    private static string Normalize(string path)
-    {
-        var parts = path.Split('/').Where((p, i) => p.Length > 0 && p != ".").ToList();
-        return (path.StartsWith('/') ? "/" : "") + string.Join('/', parts);
-    }
+    public string Path => EmbossOutPath.Listed(_directory.Length == 0 || _filename.Contains('/', StringComparison.Ordinal) ? _filename : _directory + _filename);
 
     /// <summary>The feature file was opened (it exists, empty or not).</summary>
     public bool Opened => _handle;

@@ -174,10 +174,11 @@ public static partial class EmbossSequencePrograms
         EmbossOutseqOptions outOptions;
         try
         {
-            name = a.Raw("name") ?? throw a.Die("name");
-            desc = a.Raw("description") ?? throw a.Die("description");
+            // acdSetString: a string without a value is the empty string (no item of newseq has a minimum length); a sequence with no name is named by the writer
+            name = a.Raw("name") ?? "";
+            desc = a.Raw("description") ?? "";
             type = a.Menu("type", "N", "N", "P");
-            sequence = a.Raw("sequence") ?? throw a.Die("sequence");
+            sequence = a.Raw("sequence") ?? "";
             outOptions = a.Seqout("outseq", false, files);
         }
         catch (EmbossAcdDieException e)
@@ -618,7 +619,17 @@ public static partial class EmbossSequencePrograms
         text = "";
         outfile = "";
         string infile = a.Raw("infile") ?? "";
-        if (!files.TryGetValue(infile, out string? t))
+        string? t;
+        try
+        {
+            t = EmbossSeqall.InfileText(files, infile);                  // a directory opens and ends the run when it is read
+        }
+        catch (EmbossProgramFatalException e)
+        {
+            return EmbossProgramBase.Fatal(ctx, e.Message);
+        }
+
+        if (t is null)
         {
             ctx.Error(infile.Length == 0 ? "Input file is required" : $"Unable to open file '{infile}' for input");
             return EmbossProgramBase.Died(ctx, new EmbossAcdDieException([$"Died: {program} terminated: Bad value for '-infile' with -auto defined"]));

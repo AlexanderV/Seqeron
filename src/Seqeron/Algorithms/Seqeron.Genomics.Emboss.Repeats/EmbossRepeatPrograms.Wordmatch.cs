@@ -281,6 +281,12 @@ public sealed record EmbossWordmatchOutput(string Alignments, string Log, string
     /// <summary>What the program wrote to its alignment output and to its log, in the order it wrote it (the two can be one stream: <c>-logfile stdout -outfile stdout</c>); the concatenation of the alignment parts is <see cref="Alignments"/>, that of the log parts <see cref="Log"/>.</summary>
     public IReadOnlyList<(bool IsLog, string Text)> Segments { get; init; } = [];
 
+    /// <summary>
+    /// The feature tables in the order they were written among <see cref="Segments"/> (<c>ajFeattableWrite</c>): <c>Position</c> = the number of segments written before the table, <c>Second</c> = the table of <c>-boutfeat</c>.
+    /// Needed when a feature output is the standard output as well.
+    /// </summary>
+    public IReadOnlyList<(int Position, bool Second, string Text)> FeatureParts { get; init; } = [];
+
     /// <summary>The lines the program prints to its error stream (the warnings and errors of the feature outputs), without the trailing newline of the last.</summary>
     public IReadOnlyList<string> Messages { get; init; } = [];
 }
@@ -401,6 +407,7 @@ public static class EmbossWordmatchPrograms
             Width = q?.Width ?? 0, Global = q?.Global ?? false, ShowAccession = q?.ShowAccession ?? false, ShowDescription = q?.ShowDescription ?? false, ShowUsa = q?.ShowUsa ?? false, FormatString = q?.FormatString ?? "",
         };
         var writer = new EmbossAlignmentWriter(format, alignOptions);
+        var parts = new List<(int Position, bool Second, string Text)>();
         var tables1 = new List<EmbossFeature>?[set.Count];
         var features2 = new StringBuilder();
         var messages = new List<string>();
@@ -414,6 +421,13 @@ public static class EmbossWordmatchPrograms
         {
             if (count > 0)
                 log.Append("Number of patterns/words found: ").Append(Int(count)).Append('\n');
+        }
+
+        void Table(StringBuilder file, bool second, string text)
+        {
+            FlushLog();
+            file.Append(text);
+            parts.Add((segments.Count, second, text));
         }
 
         // ajSeqallNext reads the member just before its search, and the alignments of the member are written before the next one is read (the names the reader and the set formats give share one count)
@@ -452,7 +466,7 @@ public static class EmbossWordmatchPrograms
                         list2.Add(new EmbossFeature(featureType, "wordmatch", h.QueryStart + 1, h.QueryStart + h.Length, 1.0, featureStrand, 0, [new("note", set[i].Name)]));
                     }
 
-                    features2.Append(FeatureText(query.Name, query.Text, nuc, list2, date, out2.Format, featureState, ref written2, messages, out2.FormatName, nuc));
+                    Table(features2, true, FeatureText(query.Name, query.Text, nuc, list2, date, out2.Format, featureState, ref written2, messages, out2.FormatName, nuc));
                 }
             }
         }
@@ -476,7 +490,7 @@ public static class EmbossWordmatchPrograms
                     if (result.MatchesPerSequence[i] > 0)
                         log.Append(set[i].Name.PadRight(42)).Append(": ").Append(Int(result.MatchesPerSequence[i]).PadLeft(8)).Append('\n');
                     if (tables1[i] is { } t)
-                        features1.Append(FeatureText(set[i].Name, set[i].Text, nuc, t, date, out1.Format, featureState, ref written1, messages, out1.FormatName, nuc));
+                        Table(features1, false, FeatureText(set[i].Name, set[i].Text, nuc, t, date, out1.Format, featureState, ref written1, messages, out1.FormatName, nuc));
                 }
 
                 log.Append("\nPattern statistics:\n");
@@ -490,13 +504,13 @@ public static class EmbossWordmatchPrograms
             FlushLog();
             string alignments = Close(r, writer, segments);
             CloseFeatures(messages, out1.File, written1, out2.File, written2);
-            return new EmbossWordmatchOutput(alignments, log.ToString(), featureOutput ? features1.ToString() : "", featureOutput ? features2.ToString() : "") { FeatureFileName1 = out1.File, FeatureFileName2 = out2.File, Result = result, Segments = segments, Messages = messages };
+            return new EmbossWordmatchOutput(alignments, log.ToString(), featureOutput ? features1.ToString() : "", featureOutput ? features2.ToString() : "") { FeatureFileName1 = out1.File, FeatureFileName2 = out2.File, Result = result, Segments = segments, FeatureParts = parts, Messages = messages };
         }
 
         FlushLog();
         string alignmentText = Close(r, writer, segments);
         CloseFeatures(messages, out1.File, written1, out2.File, written2);
-        return new EmbossWordmatchOutput(alignmentText, log.ToString(), "", "") { FeatureFileName1 = out1.File, FeatureFileName2 = out2.File, Result = result, Segments = segments, Messages = messages };
+        return new EmbossWordmatchOutput(alignmentText, log.ToString(), "", "") { FeatureFileName1 = out1.File, FeatureFileName2 = out2.File, Result = result, Segments = segments, FeatureParts = parts, Messages = messages };
     }
 
     // ajAlignClose (the tail) when the alignments are dumped; the whole alignment text

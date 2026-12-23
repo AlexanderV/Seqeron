@@ -23,6 +23,13 @@ public static class EmbossOutPath
         return directory.EndsWith('/') ? directory : directory + "/";
     }
 
+    /// <summary>A written file as a listing of the work directory names it: no empty segments, no "." segments (<c>-odirectory .</c> writes <c>./name</c>, the file is <c>name</c>).</summary>
+    public static string Listed(string path)
+    {
+        var parts = path.Split('/').Where(p => p.Length > 0 && p != ".");
+        return (path.StartsWith('/') ? "/" : "") + string.Join('/', parts);
+    }
+
     /// <summary><c>ajFileNewOutNamePathS</c>: the path of the file that is opened.</summary>
     public static string Combine(string directory, string name)
         => directory.Length == 0 || name is "stdout" or "stderr" || name.Contains('/', StringComparison.Ordinal) ? name : directory + name;

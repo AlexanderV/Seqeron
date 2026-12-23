@@ -81,6 +81,12 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
     /// <summary>The run has <c>-auto</c> (the death message of a bad value names it); false: "and no prompt".</summary>
     public bool Auto { get; set; }
 
+    /// <summary>What takes the messages of a sequence or set that is read (the pass of <c>acdSetAll</c> prints them); null = such a message is refused (<see cref="NotSupportedException"/>).</summary>
+    public Action<IReadOnlyList<string>>? ReadingMessages { get; set; }
+
+    /// <summary>The value the library stored in <paramref name="item"/> (<c>ValStr</c>: the variables of the later items read it).</summary>
+    public void Record(AcdNode item, string value) => _valStr[item] = value;
+
     /// <summary>
     /// The value of the item <paramref name="name"/> (a boolean, number, list or string of the program) and the warnings of its reading; null = the ACD file of the run has no such item.
     /// </summary>
@@ -90,7 +96,26 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
             return null;
         int before = RangeWarnings.Count;
         var value = Read(node);
+        Record(node, value.Text);                            // the later items that name it read the stored value (its warning is made once)
         return (value, RangeWarnings.GetRange(before, RangeWarnings.Count - before));
+    }
+
+    /// <summary>The default the item <paramref name="name"/> gives to its associated qualifier <paramref name="qualifier"/> (<c>gdesc: "..."</c> of a graph), its variables resolved; null = none.</summary>
+    public string? AssocAttribute(string name, string qualifier)
+    {
+        if (ProgramItem(name) is not { } node)
+            return null;
+        for (var pa = node.AssocQuals; pa is not null && pa.Assoc; pa = pa.Next)
+        {
+            if (pa.Token != qualifier)
+                continue;
+            string text = pa.DefStr![AcdNode.DefDefault];
+            if (HasReference(text))
+                text = Resolve(node, text);
+            return text.Length == 0 ? null : text;
+        }
+
+        return null;
     }
 
     // the item of the program with this name (the general qualifiers come before the application)
@@ -114,54 +139,144 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
     public ItemValue Read(AcdNode item)
     {
         string type = item.Type?.Name ?? "";
-        // the limits of a number are checked before the default of the item is resolved (acdSetInt, acdSetFloat: acdReplyInitC follows)
-        if (type is "integer" or "float")
-            CheckRange(item, type == "integer" ? Whole : FixedPoint(item));
+        // the limits of a number are read before the default of the item is resolved (acdSetInt, acdSetFloat: acdReplyInitC follows)
+        NumberLimits? limits = type is "integer" or "float" ? Limits(item) : null;
         string attribute = item.DefStr?[AcdNode.DefDefault] ?? "";
         string? given = Given(item);
         string text = given ?? (attribute.Length > 0 ? Resolve(item, attribute) : type switch { "boolean" or "toggle" => "N", "integer" => "0", "float" => "0.0", _ => "" });
-        switch (type)
+        var (value, errors) = Convert(item, text, limits);
+        return errors.Count == 0 ? value : throw Bad(item, errors[0]);
+    }
+
+    /// <summary>The attributes <c>minimum</c>, <c>maximum</c>, <c>precision</c>, <c>failrange</c> and <c>warnrange</c> of a number item, resolved once when the item is set.</summary>
+    internal readonly record struct NumberLimits(double? Min, double? Max, bool Warn, Func<double, string> Format);
+
+    /// <summary><c>acdSetInt</c> / <c>acdSetFloat</c> before the reply: the limits; limits that exclude every value end the run when <c>failrange</c> (the default) is set.</summary>
+    /// <exception cref="EmbossAcdDieException">The limits exclude every value.</exception>
+    internal NumberLimits Limits(AcdNode item)
+    {
+        bool whole = item.Type?.Name == "integer";
+        double? min = Number(item, "minimum"), max = Number(item, "maximum");
+        var format = whole ? (Func<double, string>)Whole : FixedPoint(item);
+        if (min is { } low && max is { } high && low > high
+            && (!AcdFile.ToBool(Resolve(item, item.AttrValueStr("failrange", "Y")), out bool fail) || fail))
+        {
+            string message = Resolve(item, item.AttrValueStr("rangemessage", ""));
+            throw ItemError(item, message.Length > 0 ? $"Invalid range: {message}" : $"Invalid range: minimum value {format(low)} more than maximum {format(high)}");
+        }
+
+        bool warn = !AcdFile.ToBool(Resolve(item, item.AttrValueStr("warnrange", "Y")), out bool w) || w;
+        return new NumberLimits(min, max, warn, format);
+    }
+
+    /// <summary>
+    /// The value that the type of a boolean, toggle, integer, float, list or string item makes of <paramref name="text"/> (the reply of <c>acdSetXxx</c>): the lines of every <c>acdBadVal</c> call that the text fails (a string is checked for
+    /// its length, its pattern and <c>word</c> one after the other); no call = the value is taken (a number outside the limits is reset with a warning).
+    /// </summary>
+    internal (ItemValue Value, List<string[]> Errors) Convert(AcdNode item, string text, NumberLimits? limits)
+    {
+        var errors = new List<string[]>();
+        switch (item.Type?.Name ?? "")
         {
             case "boolean" or "toggle":
                 if (!AcdCommandLine.TryToBool(text, out bool b))
-                    throw Bad(item, $"Error: Invalid Y/N value '{text}'");
-                return new ItemValue(b ? "Yes" : "No", b ? 1 : 0);
+                    errors.Add([$"Error: Invalid Y/N value '{text}'"]);
+                return (new ItemValue(b ? "Yes" : "No", b ? 1 : 0), errors);
             case "integer":
                 {
+                    if (string.Equals(text, "default", StringComparison.Ordinal))
+                        text = "0";
                     if (!AcdCommandLine.TryToInt(text, out int i))
-                        throw Bad(item, $"Error: Invalid integer value '{text}'");
-                    double value = Limited(item, i, "integer", Whole);
-                    return new ItemValue(Whole(value), value);
+                    {
+                        errors.Add([$"Error: Invalid integer value '{text}'"]);
+                        return (default, errors);
+                    }
+
+                    var n = limits ?? Limits(item);
+                    double value = Limited(n, i, "integer");
+                    return (new ItemValue(n.Format(value), value), errors);
                 }
 
             case "float":
                 {
                     if (!CStr.ToFloat(text, out float f))
-                        throw Bad(item, $"Error: Invalid decimal value '{text}', please try again");
-                    var fixedPoint = FixedPoint(item);
-                    double value = Limited(item, f, "floating point", fixedPoint);
-                    return new ItemValue(fixedPoint(value), value);
+                    {
+                        errors.Add([$"Error: Invalid decimal value '{text}', please try again"]);
+                        return (default, errors);
+                    }
+
+                    var n = limits ?? Limits(item);
+                    double value = Limited(n, f, "floating point");
+                    return (new ItemValue(n.Format(value), value), errors);
                 }
 
             case "list":
                 {
-                    string values = Resolve(item, item.AttrValueStr("value", item.AttrValueStr("values", "")));
-                    if (values.Length == 0)
-                        throw new NotSupportedException($"The known values of the list item '{item.Name}' (row R15-12o2).");
+                    string values = ListValues(item);
                     int min = Number(item, "minimum") is { } low ? (int)low : 1;
                     int max = Number(item, "maximum") is { } high ? (int)high : 1;
                     var (codes, messages) = EmbossAcdArgs.MenuValues(text, values, item.AttrValueStr("delimiter", ";"), item.AttrValueStr("codedelimiter", ":")[0], min, max);
                     if (messages.Count > 0)
-                        throw Bad(item, [.. messages]);
-                    return new ItemValue(string.Join(';', codes));
+                        errors.Add([.. messages]);
+                    return (new ItemValue(string.Join(';', codes)), errors);
                 }
 
             case "string":
-                CheckString(item, text);
-                return new ItemValue(text);
+                errors.AddRange(StringErrors(item, text));
+                return (new ItemValue(text), errors);
             default:
-                return new ItemValue(text);
+                return (new ItemValue(text), errors);
         }
+    }
+
+    /// <summary>
+    /// The attribute <c>values</c> of a list item, its references resolved; an empty one is replaced by the values of the resource of the known type (<c>acdKnownValueList</c>: the known type <c>genetic code</c> only, the resource
+    /// <c>genetic_code</c> of the configuration files).
+    /// </summary>
+    /// <exception cref="EmbossAcdDieException">The list has no values (<c>No value defined for list</c>).</exception>
+    /// <exception cref="InvalidOperationException">The configuration files define no resource <c>genetic_code</c>: the reference program reads a null pointer.</exception>
+    internal string ListValues(AcdNode item, string of = "list")
+    {
+        string values = Resolve(item, item.AttrValueStr("value", item.AttrValueStr("values", "")));
+        if (values.Length > 0)
+            return values;
+        if (string.Equals(item.AttrValue("knowntype"), "genetic code", StringComparison.OrdinalIgnoreCase))
+        {
+            var resource = Resources?.Invoke("genetic_code")
+                ?? throw new InvalidOperationException("The list of the known type 'genetic code' has no values and the configuration files define no resource genetic_code: the reference program reads a null pointer (ajNamRsListValue).");
+            if (resource.TryGetValue("type", out string? type) && type.Equals("list", StringComparison.OrdinalIgnoreCase) && resource.TryGetValue("value", out string? list) && list.Length > 0
+                && ResourceList(item, list) is { Length: > 0 } known)
+                return known;
+        }
+
+        throw new EmbossAcdDieException([$"Error: File {file} line {item.LineNum}: No value defined for {of}\n"]);
+    }
+
+    /// <summary>The configuration files: the attributes of a <c>RESOURCE</c> definition by its name; null = none.</summary>
+    internal Func<string, IReadOnlyDictionary<string, string>?>? Resources { get; set; }
+
+    // acdResourceList: "@file" a data file of "code description" lines, else the text with ';' and ':' replaced by the delimiters of the item
+    private string? ResourceList(AcdNode item, string list)
+    {
+        char delim = item.AttrValueStr("delimiter", ";")[0], codeDelim = item.AttrValueStr("codedelimiter", ":")[0];
+        if (list[0] != '@')
+            return list.Replace(';', '\u0001').Replace(':', '\u0002').Replace('\u0001', delim).Replace('\u0002', codeDelim);
+        string name = list[1..];
+        if (!files.TryGetValue(name, out string? text) && !files.TryGetValue(".embossdata/" + name, out text) && !files.TryGetValue(EmbossRunEnvironment.Current.DataDir + name, out text))
+            return null;
+        var sb = new System.Text.StringBuilder();
+        foreach (string raw in text.Split('\n'))
+        {
+            string line = raw.Trim(' ', '\t', '\n', '\v', '\f', '\r');
+            if (line.StartsWith('#') || line.Length == 0)
+                continue;
+            int blank = line.IndexOf(' ');
+            if (sb.Length > 0)
+                sb.Append(delim);
+            sb.Append(blank < 0 ? line : line[..blank]).Append(codeDelim).Append(blank < 0 ? "" : line[(blank + 1)..].TrimStart(' '));
+        }
+
+        return sb.ToString();
     }
 
     private static string Whole(double value) => value.ToString("F0", CultureInfo.InvariantCulture);
@@ -171,17 +286,6 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
     {
         int precision = Number(item, "precision") is { } p ? (int)p : 3;
         return v => CFormat.Fixed((float)v, precision);
-    }
-
-    // failrange (the default): limits that exclude every value end the run when the item is set
-    private void CheckRange(AcdNode item, Func<double, string> format)
-    {
-        if (Number(item, "minimum") is { } min && Number(item, "maximum") is { } max && min > max
-            && (!AcdFile.ToBool(Resolve(item, item.AttrValueStr("failrange", "Y")), out bool fail) || fail))
-        {
-            string message = Resolve(item, item.AttrValueStr("rangemessage", ""));
-            throw ItemError(item, message.Length > 0 ? $"Invalid range: {message}" : $"Invalid range: minimum value {format(min)} more than maximum {format(max)}");
-        }
     }
 
     private EmbossAcdDieException Bad(AcdNode item, params string[] messages)
@@ -197,45 +301,49 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : null;
     }
 
-    private double Limited(AcdNode item, double value, string kind, Func<double, string> format)
+    private double Limited(NumberLimits n, double value, string kind)
     {
-        string warnrange = item.AttrValueStr("warnrange", "Y");
-        bool warn = !AcdFile.ToBool(Resolve(item, warnrange), out bool w) || w;
-        if (Number(item, "minimum") is { } min && value < min)
+        if (n.Min is { } min && value < min)
         {
-            if (warn)
-                RangeWarnings.Add($"Warning: {kind} value out of range {format(value)} less than (reset to) {format(min)}");
+            if (n.Warn)
+                RangeWarnings.Add($"Warning: {kind} value out of range {n.Format(value)} less than (reset to) {n.Format(min)}");
             value = min;
         }
 
-        if (Number(item, "maximum") is { } max && value > max)
+        if (n.Max is { } max && value > max)
         {
-            if (warn)
-                RangeWarnings.Add($"Warning: {kind} value out of range {format(value)} more than (reset to) {format(max)}");
+            if (n.Warn)
+                RangeWarnings.Add($"Warning: {kind} value out of range {n.Format(value)} more than (reset to) {n.Format(max)}");
             value = max;
         }
 
         return value;
     }
 
-    // acdSetString: the checks of minlength, maxlength, pattern and word
-    private void CheckString(AcdNode item, string text)
+    // acdSetString: the checks of minlength, maxlength, pattern and word, one acdBadVal each
+    private List<string[]> StringErrors(AcdNode item, string text)
     {
+        var errors = new List<string[]>();
         if (Number(item, "minlength") is { } min && text.Length < min)
-            throw Bad(item, $"Error: Too short ({item.Name}) - minimum length is {(int)min} characters");
+            errors.Add([$"Error: Too short ({item.Name}) - minimum length is {(int)min} characters"]);
         if (Number(item, "maxlength") is { } max && text.Length > max)
-            throw Bad(item, $"Error: Too long ({item.Name}) - maximum length is {(int)max} characters");
+            errors.Add([$"Error: Too long ({item.Name}) - maximum length is {(int)max} characters"]);
         string pattern = Resolve(item, item.AttrValueStr("pattern", ""));
         if (pattern.Length > 0 && !Regex.IsMatch(text, pattern, RegexOptions.CultureInvariant))
-            throw Bad(item, $"Error: String does not match pattern '{pattern}'");
-        if (AcdFile.ToBool(Resolve(item, item.AttrValueStr("word", "N")), out bool word) && word && text.Any(char.IsWhiteSpace))
-            throw Bad(item, "Error: String contains disallowed whitespace characters");
+            errors.Add([$"Error: String does not match pattern '{pattern}'"]);
+        // ajStrIsWord: an empty string is no word either
+        if (AcdFile.ToBool(Resolve(item, item.AttrValueStr("word", "N")), out bool word) && word && (text.Length == 0 || text.Any(char.IsWhiteSpace)))
+            errors.Add(["Error: String contains disallowed whitespace characters"]);
+        return errors;
     }
 
     private EmbossAcdDieException Error(AcdNode current, string message) => new([$"Error: File {file} line {current.LineNum}: {message}\n"]);
 
     /// <summary><c>acdErrorAcd</c>: the error of the entry <paramref name="node"/> (its line and name).</summary>
     internal EmbossAcdDieException ItemError(AcdNode node, string message) => new([$"Error: File {file} line {node.LineNum}: ({node.Name}) {message}"]);
+
+    /// <summary><c>acdError</c> without the name of the item.</summary>
+    internal EmbossAcdDieException TypeError(AcdNode node, string message) => new([$"Error: File {file} line {node.LineNum}: {message}"]);
 
     // acdGetAttr before the items are processed: the general qualifiers that acdSetAll has passed and the variables of the file have a value (ValStr); everything else has none yet. -help takes the default attribute of such an
     // entry ("..." when it is empty) whatever attribute was asked for; outside -help the reference is an error.
@@ -440,20 +548,16 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         if (set is null)
             throw new EmbossAcdDieException([.. context.Messages, $"Died: {acd.Program} terminated: Bad value for '-{item.Name}' and no prompt"]);
         if (context.Messages.Count > 0)
-            throw new NotSupportedException($"The messages of the reading of the sequence set '{item.Name}' (row R15-12t3).");
+        {
+            var take = ReadingMessages ?? throw new NotSupportedException($"The messages of the reading of the sequence set '{item.Name}' (row R15-12t3).");
+            take(context.Messages);
+        }
+
         parsed.RecordSet(item.Name, set);
         int len = set.Length;
-        int begin = 1;
-        if (set.Begin != 0)
-            begin = 1 + EmbossInputSequence.PositionStart(len, 0, set.Begin > 0 ? set.Begin - 1 : set.Begin);
-        int end = len;
-        if (set.End != 0)
-            end = 1 + EmbossInputSequence.PositionStart(len, begin - 1, set.End > 0 ? set.End - 1 : set.End);
         string first = set.Seqs.Count > 0 ? set.Seqs[0].Name : "";
         _sets[item] = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["begin"] = begin.ToString(CultureInfo.InvariantCulture),
-            ["end"] = end.ToString(CultureInfo.InvariantCulture),
             ["length"] = len.ToString(CultureInfo.InvariantCulture),
             ["protein"] = set.IsProt ? "Y" : "N",
             ["nucleic"] = set.IsNuc ? "Y" : "N",
@@ -463,7 +567,35 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
             ["count"] = set.Seqs.Count.ToString(CultureInfo.InvariantCulture),
             ["multicount"] = sets.ToString(CultureInfo.InvariantCulture),
         };
+        var q = parsed.Sequence(item.Name);
+        RangeOfSet(item, q.Begin, q.End, set.Seqs.Count > 0 && set.Seqs[0].Reversed);
         parsed.SaveInput("", usa);                  // a set read from a file has no name of its own: the name of the file names the outputs
+    }
+
+    /// <summary>
+    /// <c>$(set.begin)</c> and <c>$(set.end)</c> of a set that has been read, from the range of the set (<c>-sbegin</c> / <c>-send</c> or the replies of <c>-sask</c>), mirrored as <c>ajSeqsetReverse</c> mirrors it.
+    /// </summary>
+    public void RangeOfSet(AcdNode item, int rangeBegin, int rangeEnd, bool reversed)
+    {
+        if (!_sets.TryGetValue(item, out var set) || !int.TryParse(set["length"], NumberStyles.Integer, CultureInfo.InvariantCulture, out int len))
+            return;
+        if (reversed)
+            (rangeBegin, rangeEnd) = (rangeEnd != 0 ? -rangeEnd : rangeBegin, rangeBegin != 0 ? -rangeBegin : rangeEnd);
+        var (begin, end) = Range(len, rangeBegin, rangeEnd);
+        set["begin"] = begin.ToString(CultureInfo.InvariantCulture);
+        set["end"] = end.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary><c>ajSeqGetBegin</c> and <c>ajSeqGetEnd</c>: the first and the last position (from 1) of the range begin..end of <paramref name="len"/> residues; 0 = not set, a negative position counts from the end.</summary>
+    internal static (int Begin, int End) Range(int len, int rangeBegin, int rangeEnd)
+    {
+        int begin = 1;
+        if (rangeBegin != 0)
+            begin = 1 + EmbossInputSequence.PositionStart(len, 0, rangeBegin > 0 ? rangeBegin - 1 : rangeBegin);
+        int end = len;
+        if (rangeEnd != 0)
+            end = 1 + EmbossInputSequence.PositionStart(len, begin - 1, rangeEnd > 0 ? rangeEnd - 1 : rangeEnd);
+        return (begin, end);
     }
 
     /// <summary>A calculated attribute of the sequence item that is read (<c>Y</c> / <c>N</c> for <c>nucleic</c>).</summary>
@@ -492,9 +624,16 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         var context = new EmbossFeatureReadContext { Program = acd.Program };
         var all = EmbossProgramBase.Open(acd.Program, parsed, files, context, type, item.Name, item.Type!.Name == "sequence", features);
         if (all is null)
+        {
+            _read.Remove(item);                                    // the reply that is refused is followed by another one
             throw new EmbossAcdDieException([.. context.Messages, $"Died: {acd.Program} terminated: Bad value for '-{item.Name}' and no prompt"]);
+        }
+
         if (context.Messages.Count > 0)
-            throw new NotSupportedException($"The messages of the reading of the sequence of the item '{item.Name}' (row R15-12t3).");
+        {
+            var take = ReadingMessages ?? throw new NotSupportedException($"The messages of the reading of the sequence of the item '{item.Name}' (row R15-12t3).");
+            take(context.Messages);
+        }
     }
 
     /// <summary>The attribute <c>default</c> of a processed item: the text of the ACD file, else the default the type of the item stored (<c>acdReplyInitC</c> assigns it to the attribute).</summary>

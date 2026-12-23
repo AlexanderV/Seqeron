@@ -145,9 +145,20 @@ internal static partial class EmbossRepeatCommandPrograms
         foreach (string file in new[] { align.File, logfile })
             if (file != "stdout")
                 outFiles.TryAdd(file, "");                                                       // an output that was opened exists even when nothing was written to it
-        foreach (var (isLog, text) in result.Segments)
-            Put(isLog ? logfile : align.File, text);
-        string features1 = dumpFeat ? result.FeatureFile1 : "", features2 = dumpFeat ? result.FeatureFile2 : "";
+        for (int k = 0; k <= result.Segments.Count; k++)
+        {
+            // a feature output that is the standard output is one stream with the alignments and the log: its tables stand where they were written
+            foreach (var (_, second, text) in result.FeatureParts.Where(part => dumpFeat && part.Position == k))
+            {
+                if ((second ? out2.File : out1.File) == "stdout")
+                    stdout.Append(text);
+            }
+
+            if (k < result.Segments.Count)
+                Put(result.Segments[k].IsLog ? logfile : align.File, result.Segments[k].Text);
+        }
+
+        string features1 = dumpFeat && out1.File != "stdout" ? result.FeatureFile1 : "", features2 = dumpFeat && out2.File != "stdout" ? result.FeatureFile2 : "";
         if (out1.File == out2.File && out1.File != "stdout")
         {
             // both feature outputs are the SAME file (both default names are empty or equal, e.g. an unnamed pattern and an unnamed query): the program opens it twice with its own file offset each (ajFileNewOutNamePathS "w"); aoutfeat is

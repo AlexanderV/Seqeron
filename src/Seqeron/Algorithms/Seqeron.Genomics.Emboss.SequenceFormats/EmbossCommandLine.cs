@@ -63,7 +63,16 @@ public sealed class AcdCommandLine
         if (!_values.TryGetValue(item, out var v))
             return null;
         // acdSetXxx -> acdReplyInit -> acdVarResolve: a value with a variable reference is resolved when the ACD processes the item (B09 WP112n, F460)
-        return Resolver is not null && EmbossAcdVariables.HasReference(v) ? Resolver(item, v) : v;
+        return Resolver is not null && EmbossAcdVariables.HasReference(v) && !_replies.Contains(item) ? Resolver(item, v) : v;
+    }
+
+    private readonly HashSet<AcdItem> _replies = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The reply of a prompt (<c>acdUserGet</c>): the value of the item from now on, taken as typed (a reply is no expression); the saved command line keeps what the command line held.</summary>
+    internal void SetReply(AcdItem item, string value)
+    {
+        _values[item] = value;
+        _replies.Add(item);
     }
 
     /// <summary>The value the command line gave to an item as typed (no variable resolution), or null.</summary>

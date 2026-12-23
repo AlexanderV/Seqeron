@@ -357,6 +357,8 @@ public static partial class EmbossReportWriter
             sb.Append("# Commandline: ").Append(o.Program).Append('\n');
             if (o.CommandLine.Count > 0)
                 sb.Append("#    ").Append(string.Join("\n#    ", o.CommandLine)).Append('\n');
+            if (EmbossAcdArgs.CurrentRun?.SavedInputs is { Count: > 0 } inputs)       // ajReport: the replies of the prompts behind the command line
+                sb.Append("#    ").Append(string.Join("\n#    ", inputs)).Append('\n');
             if (o.MaxAll != 0)
                 sb.Append("# Max_hits_total: ").Append(o.MaxAll).Append('\n');
             if (o.MaxSeq != 0)

@@ -92,6 +92,8 @@ public static class EmbossGraphArgs
     private sealed record Labels(string Desc, string? Title, string? Subtitle, string? Xtitle, string? Ytitle, string? Outfile, string? Outdir);
 
     private static Labels Resolve(EmbossAcdArgs a, string item, string defaultDescription, string? defaultTitle, string? defaultXtitle, string? defaultYtitle)
-        => new(a.RawAssoc(item, "gdesc") ?? defaultDescription, a.RawAssoc(item, "gtitle") ?? defaultTitle, a.RawAssoc(item, "gsubtitle"), a.RawAssoc(item, "gxtitle") ?? defaultXtitle, a.RawAssoc(item, "gytitle") ?? defaultYtitle,
-            a.RawAssoc(item, "goutfile"), a.RawAssoc(item, "gdirectory"));
+    {
+        string? Value(string qualifier) => a.RawAssoc(item, qualifier) ?? a.FileAssocDefault?.Invoke(item, qualifier);
+        return new(Value("gdesc") ?? defaultDescription, Value("gtitle") ?? defaultTitle, Value("gsubtitle"), Value("gxtitle") ?? defaultXtitle, Value("gytitle") ?? defaultYtitle, Value("goutfile"), Value("gdirectory"));
+    }
 }

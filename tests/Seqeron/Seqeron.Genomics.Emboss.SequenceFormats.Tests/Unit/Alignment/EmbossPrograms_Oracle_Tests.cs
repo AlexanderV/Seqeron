@@ -74,6 +74,20 @@ public class EmbossPrograms_Oracle_Tests
         }
     }
 
+    // the prompts, remainder (B09 WP112y, R15-12o2): the sets .y of the groups acdprompt (synthetic ACD directories) and acdreal (the installed ACD files), at least 200 rows each and at least five of every program of every family
+    [TestCase("acdprompt")]
+    [TestCase("acdreal")]
+    public void Wp112yGroup_HasAtLeast200RowsAndFiveOfEveryProgram(string group)
+    {
+        var perProgram = RowsPerProgram(group, ".y");
+        Assert.That(perProgram.Values.Sum(), Is.GreaterThanOrEqualTo(200), $"the rows of the group {group}");
+        foreach (string family in new[] { "sequenceformats", "featuretools", "repeats", "orf", "motifs", "pairwise", "regexp" })
+        {
+            foreach (string name in EmbossAnyProgramRunner.ProgramNames(family))
+                Assert.That(perProgram.GetValueOrDefault(name), Is.GreaterThanOrEqualTo(5), $"rows of {name} in the group {group}");
+        }
+    }
+
     // the rows of a group of the families run in this test project; the family emma (ProgressiveAlignment.Tests) is run by EmbossEmma_Oracle_Tests
     [TestCaseSource(nameof(Groups))]
     public void Group_HasAtLeast200Rows(string group)
@@ -315,7 +329,8 @@ public class EmbossPrograms_Oracle_Tests
         bool wp112r2 = program.EndsWith(".r2", StringComparison.Ordinal);
         bool wp112r4 = program.EndsWith(".r4", StringComparison.Ordinal);
         bool wp112r5 = program.EndsWith(".r5", StringComparison.Ordinal);
-        bool wp112u = program.EndsWith(".u", StringComparison.Ordinal);
+        // the sets .u (B09 WP112u) and .y (B09 WP112y) hold few rows of every program of a family
+        bool wp112u = program.EndsWith(".u", StringComparison.Ordinal) || program.EndsWith(".y", StringComparison.Ordinal);
         bool plot = program.Contains(".plot", StringComparison.Ordinal);
         bool acdcmd = program.StartsWith("acdcmd_", StringComparison.Ordinal) || group;
         var failures = new List<string>();

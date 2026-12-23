@@ -119,6 +119,9 @@ public sealed class EmbossSeqinOptions
     /// <summary>The <c>format::</c> prefix of the USA (it wins over <see cref="Format"/>); an empty prefix is the format <c>unknown</c>; null = none.</summary>
     public string? PrefixFormat;
 
+    /// <summary><c>thys-&gt;Format</c> of the sequence object that is read into (0 = none), see <see cref="EmbossFeatureReadContext.ObjectFormat"/>.</summary>
+    internal int ObjectFormat;
+
     /// <summary>The name of the file (<c>seqin-&gt;Input-&gt;Filename</c>).</summary>
     public string Filename = "in.dat";
 
@@ -296,7 +299,9 @@ public sealed partial class EmbossSeqin
                 context.Error($"Unknown input format '{sf}'");
         }
 
-        _specified = _format;
+        if (_format != 0)
+            options.ObjectFormat = _format;
+        _specified = options.ObjectFormat;                  // seqinFormatSet leaves the format of the object when the input names none
     }
 
     /// <summary><c>seqinFormatSet</c> on the next sequence object (<c>ajSeqsetRead</c>, <c>ajSeqsetallRead</c>): the format the input found for the sequence just read is the format of the next sequences (<c>thys-&gt;Format</c>), so that <c>seqDefine</c> gives a nucleic-only format its type N.</summary>

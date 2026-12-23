@@ -95,8 +95,9 @@ public static class EmbossProgramRunner
     public static EmbossRunResult Run(string program, IReadOnlyList<string> args, IReadOnlyDictionary<string, string> files, EmbossRunEnvironment environment) =>
         Run(Programs, program, args, files, environment);
 
-    /// <summary>Runs <paramref name="program"/> of the table <paramref name="programs"/> (the programs of one assembly: the other assemblies of the port keep the programs of their own area in tables of their own) as <see cref="Run(string, IReadOnlyList{string}, IReadOnlyDictionary{string, string}, EmbossRunEnvironment)"/>.</summary>
-    public static EmbossRunResult Run(IReadOnlyDictionary<string, Func<EmbossAcdArgs, IReadOnlyDictionary<string, string>, EmbossRunResult>> programs, string program, IReadOnlyList<string> args, IReadOnlyDictionary<string, string> files, EmbossRunEnvironment environment)
+    /// <summary>Runs <paramref name="program"/> of the table <paramref name="programs"/> (the programs of one assembly: the other assemblies of the port keep the programs of their own area in tables of their own) as <see cref="Run(string, IReadOnlyList{string}, IReadOnlyDictionary{string, string}, EmbossRunEnvironment)"/>; <paramref name="readers"/> read the items of the types whose library code the assembly of the programs holds (by the name of the type).</summary>
+    public static EmbossRunResult Run(IReadOnlyDictionary<string, Func<EmbossAcdArgs, IReadOnlyDictionary<string, string>, EmbossRunResult>> programs, string program, IReadOnlyList<string> args, IReadOnlyDictionary<string, string> files, EmbossRunEnvironment environment,
+        IReadOnlyDictionary<string, EmbossAcdItemReader>? readers = null)
     {
         ArgumentNullException.ThrowIfNull(programs);
         ArgumentNullException.ThrowIfNull(program);
@@ -113,7 +114,7 @@ public static class EmbossProgramRunner
         string configurationMessages = names is null ? "" : EmbossRunResult.Join(names.Messages);
         if (names is { ErrorCount: > 0 })
             return new EmbossRunResult("", configurationMessages + "Died: Error(s) in configuration files\n", 1, new Dictionary<string, string>());
-        var result = RunConfigured(program, args, files, environment, run, configuration, names);
+        var result = RunConfigured(program, args, files, environment, run, configuration, names, readers);
         return configurationMessages.Length > 0 ? result with { Stderr = configurationMessages + result.Stderr } : result;
     }
 
@@ -127,7 +128,7 @@ public static class EmbossProgramRunner
         files.ContainsKey(".embossrc") || (environment.RcDirectory is { } dir && files.ContainsKey(dir.TrimEnd('/') + "/.embossrc"));
 
     private static EmbossRunResult RunConfigured(string program, IReadOnlyList<string> args, IReadOnlyDictionary<string, string> files, EmbossRunEnvironment environment,
-        Func<EmbossAcdArgs, IReadOnlyDictionary<string, string>, EmbossRunResult> run, Lazy<EmbossNames> configuration, EmbossNames? names)
+        Func<EmbossAcdArgs, IReadOnlyDictionary<string, string>, EmbossRunResult> run, Lazy<EmbossNames> configuration, EmbossNames? names, IReadOnlyDictionary<string, EmbossAcdItemReader>? readers)
     {
         // ajAcdInitPV: acdArgsScan (the application qualifiers by their exact spelling), then the ACD file; -version ends the program before the command line is resolved
         var scan = EmbossApplicationQualifiers.Scan(args);
@@ -153,15 +154,16 @@ public static class EmbossProgramRunner
         }
 
         using var fileScopeHolder = fileScope;
-        var result = RunParsed(program, args, files, environment, run, scan, configuration, names, acd);
+        var result = RunParsed(program, args, files, environment, run, scan, configuration, names, acd, readers);
         // acdProcess (the functions of the flags it reads) and the parser warn before the command line is looked at
         return acd is { Warnings.Count: > 0 } ? result with { Stderr = EmbossRunResult.Join(scan.Filter(acd.Warnings)) + result.Stderr } : result;
     }
 
     private static EmbossRunResult RunParsed(string program, IReadOnlyList<string> args, IReadOnlyDictionary<string, string> files, EmbossRunEnvironment environment,
-        Func<EmbossAcdArgs, IReadOnlyDictionary<string, string>, EmbossRunResult> run, EmbossApplicationQualifiers scan, Lazy<EmbossNames> configuration, EmbossNames? names, AcdFile? acd)
+        Func<EmbossAcdArgs, IReadOnlyDictionary<string, string>, EmbossRunResult> run, EmbossApplicationQualifiers scan, Lazy<EmbossNames> configuration, EmbossNames? names, AcdFile? acd,
+        IReadOnlyDictionary<string, EmbossAcdItemReader>? readers)
     {
-        string doc = "";
+        string doc = "", early = "";
         bool autoRun = true;
         EmbossAcdArgs parsed;
         try
@@ -175,16 +177,8 @@ public static class EmbossProgramRunner
         }
 
         EmbossApplicationQualifiers app;
-        parsed.NamedValues = name => configuration.Value.ValueOf(name);
-        parsed.FileOfRun = acd;
-        if (acd is not null)
-        {
-            var fileValues = new AcdValues(acd, parsed, AcdFile.Key(program), parsed.NamedValue, files);
-            parsed.FileDefault = fileValues.FileDefault;
-            parsed.FileOutput = item => EmbossAcdPrompts.OutputDefault(acd, parsed, fileValues, item);
-            fileValues.Auto = true;                                     // a run without -auto: the runner names the prompt in the death message
-            parsed.FileItem = fileValues.ReadItem;
-        }
+        EmbossAcdPrompts.SetAllResult? items = null;
+        Configure(parsed, program, files, configuration, acd);
         try
         {
             // acdSetAll sets the general qualifiers first, in the order of the list (auto stdout filter options debug verbose help warning error fatal die version): a variable reference in the value is resolved and the value must be a Y/N (B09 WP112n, F460)
@@ -195,11 +189,13 @@ public static class EmbossProgramRunner
                     return Help(program, acd, files, parsed, scan);
             }
 
-            parsed.ResolveReferences();
             app = scan.Resolve(parsed);
+            // the references of the values (and, without the ACD file of the run, the boolean and number values that cannot be read) are looked at in the order of the items; the general values they may name are set
+            parsed.ResolveReferences(acd is null);
             if (app.Debug)
                 throw new NotSupportedException("-debug (the debug trace) is not ported (B09 WP112l, F458: BLOCKED with proof, row R15-12s).");
-            autoRun = parsed.Bool("auto", environment.AutoByDefault);
+            // -filter sets acdAuto as well (acdSetQualAppl)
+            autoRun = parsed.Bool("auto", environment.AutoByDefault) || parsed.Bool("filter", false);
             if (!autoRun)
             {
                 // a run without -auto: the documentation line of the application, then the prompts of the items (B09 WP112u, F479)
@@ -214,16 +210,17 @@ public static class EmbossProgramRunner
                 {
                     throw new EmbossAcdDieException([.. documentation.Warnings, .. e.Messages]);
                 }
-
-                CheckExternalPrograms(program, acd, parsed, files, environment, names);
-                var prompted = EmbossAcdPrompts.Run(acd, parsed, files, parsed.Bool("options", false), environment.Stdin, doc);
-                if (prompted is not null)
-                    return prompted;
             }
 
-            else
+            CheckExternalPrograms(program, acd, parsed, files, environment, names);
+            if (acd is not null)
             {
-                CheckExternalPrograms(program, acd, parsed, files, environment, names);
+                // the warnings of the general qualifiers come before those of the items
+                early = EmbossRunResult.Join(scan.Filter(parsed.AcdMessages));
+                parsed.AcdMessages.Clear();
+                items = SetItems(program, args, files, environment, configuration, acd, app, parsed.Bool("options", false), autoRun, parsed.Bool("filter", false), doc, readers);
+                if (items?.End is { } end)
+                    return end with { Stderr = early + end.Stderr };
             }
 
             parsed.SetApplicationDefaults(parsed.Bool("stdout", false), parsed.Bool("filter", false));
@@ -234,11 +231,37 @@ public static class EmbossProgramRunner
             return new EmbossRunResult("", doc + EmbossRunResult.Join(scan.Filter([.. parsed.AcdMessages, .. e.Messages])), 1, new Dictionary<string, string>());
         }
 
+        // the replies of the prompts are the values of the items the program reads
+        if (items is not null)
+        {
+            foreach (var (item, assoc, pnum, value) in items.Replies)
+            {
+                if (assoc is null)
+                    parsed.SetReply(item, value);
+                else
+                    parsed.SetReply(item, assoc, pnum, value);
+            }
+
+            parsed.SavedInputs = items.SavedInputs;
+            parsed.CopySetRanges(items.SetRanges);
+            parsed.CopyObjectFormats(items.ObjectFormats);
+            if (items.FirstInput.Name is { } first)
+                parsed.SaveInput(first, items.FirstInput.Spec);        // the first input the library saved names the outputs, whichever the program reads first
+        }
+
         EmbossRunResult result;
+        // the program reads the standard input behind the replies
+        using var input = items is { StdinRead: > 0 } && environment.Stdin is { } stdin ? EmbossRunEnvironment.Enter(environment with { Stdin = stdin[Math.Min(items.StdinRead, stdin.Length)..] }) : null;
         EmbossAcdArgs.CurrentRun = parsed;
         try
         {
             result = run(parsed, files);
+            if (result.ExitCode == 0 && items is not null && acd is not null)
+            {
+                // acdDelPhyloFreq writes a line of the debugging of its author when the program frees its items (a value that the port does not read is null: 0)
+                foreach (var _ in acd.List.Where(n => n.Type?.Name == "frequencies"))
+                    result = result with { Stderr = result.Stderr + "acdDelPhyloFreq '0'\n" };
+            }
             if (parsed.Pending is { } pending && !(result.ExitCode != 0 && parsed.DiedBeforePending(result.Stderr)))
             {
                 // the program read no item at or after the one whose variable fails: acdSetAll still died there, after the messages of the items in front of it
@@ -250,6 +273,11 @@ public static class EmbossProgramRunner
             // plexit: the messages of the plplot library (on the error stream, in the order they were printed), status 1
             result = new EmbossRunResult(e.Stdout, e.Stderr, 1, e.Files);
         }
+        catch (EmbossProgramFatalException e)
+        {
+            // ajFatal of the library that the program did not catch: the run ends at once
+            result = new EmbossRunResult("", EmbossRunResult.Join(parsed.PrintedMessages) + e.Message, 1, new Dictionary<string, string>());
+        }
         catch (EmbossAcdDieException e)
         {
             // a value that the program did not catch itself: the messages of the library, then the death message
@@ -260,11 +288,15 @@ public static class EmbossProgramRunner
             EmbossAcdArgs.CurrentRun = null;
         }
 
-        if (result.ExitCode != 0 && parsed.OpenedOutputs.Count > 0 && parsed.OpenedOutputs.Any(f => !result.Files.ContainsKey(f)))
+        result = result with { Files = Listed(result.Files) };
+        var opened = result.ExitCode != 0 ? parsed.OpenedOutputs.Select(EmbossOutPath.Listed) : [];
+        if (items is not null)
+            opened = opened.Concat(items.Opened.Keys);                 // the files the items opened exist, whether the program writes them or not
+        if (opened.Any(f => !result.Files.ContainsKey(f)))
         {
             // the outputs that the items opened before the program stopped exist (empty)
             var files2 = new Dictionary<string, string>(result.Files);
-            foreach (string f in parsed.OpenedOutputs)
+            foreach (string f in opened)
                 files2.TryAdd(f, "");
             result = result with { Files = files2 };
         }
@@ -283,7 +315,99 @@ public static class EmbossProgramRunner
             result = result with { Stderr = System.Text.RegularExpressions.Regex.Replace(result.Stderr, @"(terminated: Bad value for '-[^']*') with -auto defined", "$1 and no prompt") };
         }
 
-        return doc.Length > 0 ? result with { Stderr = doc + result.Stderr } : result;
+        // the library has printed the documentation line, the prompts and the messages of the items before the program runs
+        string before = items?.Text ?? doc;
+        if (items is not null)
+            result = result with { Stderr = Unrepeated(result.Stderr, items.Repeated) };
+        return early.Length + before.Length > 0 ? result with { Stderr = early + before + result.Stderr } : result;
+    }
+
+    // what the reading of the items of a command line needs of the run: the variables of the configuration files, the ACD file of the run and the values its items get
+    private static void Configure(EmbossAcdArgs parsed, string program, IReadOnlyDictionary<string, string> files, Lazy<EmbossNames> configuration, AcdFile? acd)
+    {
+        parsed.NamedValues = name => configuration.Value.ValueOf(name);
+        parsed.FileOfRun = acd;
+        if (acd is null)
+            return;
+        var fileValues = new AcdValues(acd, parsed, AcdFile.Key(program), parsed.NamedValue, files);
+        parsed.FileDefault = fileValues.FileDefault;
+        parsed.FileAssocDefault = fileValues.AssocAttribute;
+        parsed.FileOutput = item => EmbossAcdPrompts.OutputDefault(acd, parsed, fileValues, item);
+        fileValues.Auto = true;                                     // a run without -auto: the runner names the prompt in the death message
+        parsed.FileItem = fileValues.ReadItem;
+    }
+
+    // acdSetAll of the items on a command line of its own (the replies and the values it reads are not those of the program's run); with -auto a part the port cannot evaluate is left to the program
+    private static EmbossAcdPrompts.SetAllResult? SetItems(string program, IReadOnlyList<string> args, IReadOnlyDictionary<string, string> files, EmbossRunEnvironment environment, Lazy<EmbossNames> configuration,
+        AcdFile acd, EmbossApplicationQualifiers app, bool options, bool auto, bool filter, string doc, IReadOnlyDictionary<string, EmbossAcdItemReader>? readers)
+    {
+        // the items of the ACD file are resolved in place: a copy of the file for the pass
+        var copy = AcdFile.Parse(program, AcdFile.TextOf(program, files)!, AcdFile.Key(program), name => configuration.Value.ValueOf(name));
+        var scratch = EmbossAcdArgs.Parse(program, args);
+        Configure(scratch, program, files, configuration, copy);
+        scratch.ResolveReferences(false);
+        var settings = new EmbossAcdPrompts.SetAllSettings
+        {
+            Options = options,
+            Auto = auto,
+            Filter = filter,
+            Stdin = environment.Stdin,
+            Documentation = doc,
+            Flags = app,
+            Resources = name => configuration.Value.Resource(name),
+            Readers = readers,
+        };
+        var previous = EmbossAcdArgs.CurrentRun;
+        EmbossAcdArgs.CurrentRun = null;
+        try
+        {
+            return EmbossAcdPrompts.SetAll(copy, scratch, files, settings);
+        }
+        catch (NotSupportedException) when (auto)
+        {
+            return null;
+        }
+        finally
+        {
+            EmbossAcdArgs.CurrentRun = previous;
+        }
+    }
+
+    // the written files by the names a listing of the work directory has ("./name" is "name"); of two names of one file the one with text stays
+    private static IReadOnlyDictionary<string, string> Listed(IReadOnlyDictionary<string, string> files)
+    {
+        if (files.Keys.All(name => EmbossOutPath.Listed(name) == name))
+            return files;
+        var listed = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (name, text) in files)
+        {
+            string key = EmbossOutPath.Listed(name);
+            if (!listed.TryGetValue(key, out string? held) || held.Length == 0)
+                listed[key] = text;
+        }
+
+        return listed;
+    }
+
+    // the lines of the messages that acdSetAll has printed are dropped from what the program prints when it reads the same items again
+    private static string Unrepeated(string stderr, IReadOnlyList<string> repeated)
+    {
+        if (repeated.Count == 0 || stderr.Length == 0)
+            return stderr;
+        var lines = stderr.Split('\n').ToList();
+        foreach (string message in repeated)
+        {
+            string[] block = message.Split('\n');
+            for (int i = 0; i + block.Length < lines.Count; i++)
+            {
+                if (!block.Select((b, j) => lines[i + j] == b).All(same => same))
+                    continue;
+                lines.RemoveRange(i, block.Length);
+                break;
+            }
+        }
+
+        return string.Join('\n', lines);
     }
 
     /// <summary>

@@ -1107,3 +1107,7 @@ Non-determinism of the perl programs (hash order) is proven by repeated runs and
 - **Sources.** parasail 2.6.2 `src/pssw.c`, `src/parser.c`, `apps/parasail_stats.c`, `parasail/stats.h` (BSD-style Battelle licence); RFC 1951 / 1952; zlib's `gzread` behaviour measured on the installed zlib 1.3 (no zlib code).
 - **Oracles.** parasail 1.3.4 Python package (AVX2; SSE4.1 / SSE2 through `qemu-x86_64-static -cpu`), Ubuntu `libparasail8` and `parasail_stats` / `parasail_aligner` 2.6.2+dfsg-1ubuntu2, Bioconda linux-aarch64 (NEON) and Ubuntu ppc64el (AltiVec) libraries under qemu-user.
 - **Results (B09.md F561 - F563).** `parasail_ssw*`: 0 differences; `parasail_stats`: 0 differences; details and the undefined cases in B09.md.
+
+## B09 WP112y (F577 - F579): `acdSetAll` of the ACD library - the prompts and the values of the items
+
+Sources: EMBOSS 6.6.0 `ajax/acd/ajacd.c` (`acdSetAll`, the `acdSet*`, `acdPrompt*`, `acdUserGet`, `acdBadVal` functions) read as text, and the installed programs as the oracle. 1 311 recorded runs (`acdprompt` 706 with synthetic ACD directories of our own prose, `acdreal` 605 with the installed files at test time) are equal in status, standard output, error stream and written files; no installed ACD prose is stored (F568).

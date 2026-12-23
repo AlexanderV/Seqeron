@@ -42,6 +42,10 @@ public static partial class EmbossMotifPrograms
         list.Add(new RegexEntry(name, pattern, compiled));
     }
 
+    /// <summary><see cref="ReadRegexpItem"/> as <c>acdSetAll</c> makes it (the value of the item: the command line or the reply).</summary>
+    internal static void ReadRegexpValue(EmbossAcdArgs args, IReadOnlyDictionary<string, string> files, EmbossFeatureReadContext context)
+        => _ = ReadRegexpItem(args, args.Raw("pattern") ?? "", context, files);
+
     /// <summary><c>acdSetRegexp</c> and <c>ajPatlistRegexRead</c> (upper case): the pattern item with <c>-pname</c> and <c>-pformat</c>; a pattern file is read from <paramref name="files"/>.</summary>
     private static List<RegexEntry> ReadRegexpItem(EmbossAcdArgs a, string spec, EmbossFeatureReadContext ctx, IReadOnlyDictionary<string, string> files)
     {

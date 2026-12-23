@@ -138,18 +138,12 @@ public static partial class EmbossPairwisePrograms
         var seqs = set.Seqs;
         int numseq = seqs.Count;
         uint setLen = unchecked((uint)set.Length);
-        // the range of the set (ajSeqsetRead: the range of the USA or of -sbegin / -send; ajSeqsetReverse mirrors it with its own rule: a zero end is not mirrored)
-        int setBegin = seqs[0].Begin, setEnd = seqs[0].End;
+        // the range of the set (ajSeqsetRead: the range of the USA or of -sbegin / -send, or the replies of -sask; ajSeqsetReverse mirrors it with its own rule: a zero end is not mirrored)
+        int setBegin = seqs[0].Reversed ? -seqs[0].End : seqs[0].Begin, setEnd = seqs[0].Reversed ? -seqs[0].Begin : seqs[0].End;
+        var (askedBegin, askedEnd) = a.SetRangeReplied("sequences");
+        (setBegin, setEnd) = (askedBegin != 0 ? askedBegin : setBegin, askedEnd != 0 ? askedEnd : setEnd);
         if (seqs[0].Reversed)
-        {
-            int ibegin = -seqs[0].End, iend = -seqs[0].Begin;
-            setBegin = ibegin;
-            setEnd = iend;
-            if (ibegin != 0)
-                setEnd = -ibegin;
-            if (iend != 0)
-                setBegin = -iend;
-        }
+            (setBegin, setEnd) = (setEnd != 0 ? -setEnd : setBegin, setBegin != 0 ? -setBegin : setEnd);
 
         foreach (var s in seqs)
             EmbossSeqRange.Trim(s);

@@ -261,6 +261,9 @@ public sealed class EmbossNames
         return names;
     }
 
+    /// <summary>The attributes of a <c>RESOURCE</c> definition by its name (<c>ajNamRsAttrValueS</c>, the known values of a list); null when there is none.</summary>
+    internal IReadOnlyDictionary<string, string>? Resource(string name) => _resources.TryGetValue(name, out var resource) ? resource : null;
+
     /// <summary>The names of the defined databases as defined (<c>ajNamListListDatabases</c>; the caller sorts them).</summary>
     public List<string> DatabaseNames() => [.. _databases.Values.Select(d => d.Name)];
 

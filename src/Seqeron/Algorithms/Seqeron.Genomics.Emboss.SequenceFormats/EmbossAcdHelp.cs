@@ -591,7 +591,7 @@ internal static partial class EmbossAcdHelp
             case "list":
                 text += ValidList(node, context);
                 break;
-            case "select":
+            case "select":                                       // no type has this name: the values of a selection are not printed (the reference neither)
                 text = ValidSelect(node, text, context);
                 break;
         }

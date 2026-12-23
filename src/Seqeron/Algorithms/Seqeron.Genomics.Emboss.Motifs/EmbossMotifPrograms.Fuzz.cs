@@ -43,6 +43,9 @@ public static partial class EmbossMotifPrograms
         return EmbossPatternList.Read(spec, name, format, mismatch, p => DataFileOnly(files, p) ?? "");
     }
 
+    /// <summary><see cref="ReadPatternItem"/> as <c>acdSetAll</c> makes it (the value of the item: the command line or the reply).</summary>
+    internal static void ReadPatternValue(EmbossAcdArgs args, IReadOnlyDictionary<string, string> files, EmbossFeatureReadContext context) => _ = ReadPatternItem(args, context, files);
+
     // ajFilebuffNewNameS: the file of the work directory
     private static string? DataFileOnly(IReadOnlyDictionary<string, string> files, string name) => files.TryGetValue(name, out string? text) ? text : null;
 

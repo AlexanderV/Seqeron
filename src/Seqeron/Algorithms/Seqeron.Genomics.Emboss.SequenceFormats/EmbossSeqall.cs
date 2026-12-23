@@ -65,12 +65,26 @@ public sealed class EmbossSeqall
         };
     }
 
-    // the standard input of a run is empty (-filter, a USA of stdin); a name is otherwise a file of the run
+    // the standard input of the run (-filter, a USA of stdin; empty when the run has none); a name is otherwise a file of the run
     private static string? StandardInput(IReadOnlyDictionary<string, string> files, string name)
     {
         if (name == "stdin")
-            return "";
-        return files.TryGetValue(name, out string? t) ? t : null;
+            return EmbossRunEnvironment.Current.Stdin ?? "";
+        return InputText(files, name);
+    }
+
+    // the text of an ACD infile item: ajFileNewInNamePathS gives a name without a path the current directory ("./name"), which is the name the file messages print
+    internal static string? InfileText(IReadOnlyDictionary<string, string> files, string name)
+        => InputText(files, name, name.Contains('/', StringComparison.Ordinal) ? name : "./" + name);
+
+    // the text of an input file of the run; null when there is none. A directory opens as a file (fopen), and the first read of it ends the run
+    internal static string? InputText(IReadOnlyDictionary<string, string> files, string name, string? printed = null)
+    {
+        if (files.TryGetValue(name, out string? text))
+            return text;
+        if (name.Length > 0 && EmbossOutPath.IsDirectory(EmbossReportArgs.ExistingDirectories(files), name))
+            throw new EmbossProgramFatalException($"\n   EMBOSS An error in ajfileio.c at line 289:\nError reading from file '{printed ?? name}' ferror:1 21: Is a directory\n");
+        return null;
     }
 
     // the names of the files of a directory (the keys of the files that have the directory as their path); null when no file lies in it
@@ -141,6 +155,7 @@ public sealed class EmbossSeqall
         o.IsProt = q.Protein;
         o.Query = all._textin.Query;
         o.StoreText = storeText;
+        o.ObjectFormat = context.ObjectFormat;
         if (single)
         {
             // acdSetSeq: a feature file that no feature attribute asks for is ignored (acdSetSeqall, acdSetSeqset: the UFO turns the features on)
@@ -162,6 +177,10 @@ public sealed class EmbossSeqall
             context.Messages.Add(e.Message);
             context.Fatal = true;
             return null;
+        }
+        finally
+        {
+            context.ObjectFormat = o.ObjectFormat;
         }
 
         if (first is null)

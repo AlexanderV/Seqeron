@@ -403,8 +403,14 @@ public static partial class EmbossSequencePrograms
                 }
                 else
                 {
-                    if (!files.TryGetValue(dataName, out data))
-                        throw a.Die("pepstatsfile", $"Error: Unable to open file '{dataName}' for input");
+                    try
+                    {
+                        data = EmbossSeqall.InfileText(files, dataName) ?? throw a.Die("pepstatsfile", $"Error: Unable to open file '{dataName}' for input");
+                    }
+                    catch (EmbossProgramFatalException e)
+                    {
+                        return EmbossProgramBase.Fatal(ctx, e.Message);
+                    }
                 }
             }
 
