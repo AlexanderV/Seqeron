@@ -112,7 +112,7 @@ public class CollectionSectionTests
     }
 
     [Test]
-    public void TheVersionWord_AndTheSection_MustAgree()
+    public void ASectionOf12_NeedsAVersionWordOf12_AndALaterMinorIsOpened()
     {
         byte[] image = Image();
         // 1.2 container whose version word says 1.1 or 1.0: damage at the Header level
@@ -125,12 +125,12 @@ public class CollectionSectionTests
             Assert.That(e.Message, Does.Contain("1.2").Or.Contain("version"), $"minor {minor}");
         }
 
-        // a 1.2 word without the section: damage as a 1.1 word without a feature is
+        // a 1.2 word without the section is a later minor and is opened as the major version says, whatever it uses (the S2.7 test ALaterMinor_IsOpened_WhateverItUses_AtEveryLevel pins it: the reader is not asked for a feature of a minor above 1.1)
         using var dir = new TempDir();
         byte[] noSection = CollectionSupport.Build(dir, Known, null, tag: "n").Container;
         BinaryPrimitives.WriteUInt16LittleEndian(noSection.AsSpan(10), 2);
         SesaTestFile.ResealHeader(noSection);
-        Assert.That(Refused(noSection, EsaValidationLevel.Header).Message, Does.Contain("1.2").Or.Contain("version"));
+        Opens(noSection, EsaValidationLevel.Structure);
 
         // a later minor is opened as the major version says
         byte[] later = (byte[])image.Clone();
@@ -212,6 +212,106 @@ public class CollectionSectionTests
         Assert.That(Refused(extra, EsaValidationLevel.Structure).Message, Is.Not.Empty);
     }
 
+    [Test]
+    public void TheLetterAndTheCounts_OfTheSection_AreCheckedAgainstTheText_InBothDirections()
+    {
+        int refused = 0;
+        void Refuses(string what, byte[] image, string expect)
+        {
+            SesaTestFile.Reseal(image);
+            Opens(image, EsaValidationLevel.Sections);
+            InvalidDataException e = Refused(image, EsaValidationLevel.Structure);
+            Assert.That(e.Message, Does.Contain(expect).IgnoreCase, what);
+            refused++;
+        }
+
+        // two documents and a letter that is not a letter of the text: the alphabet must hold it
+        byte[] two = Image(["AC", "GT"]);
+        int at2 = (int)SesaOracle.FromBytes(two).Get(16).Offset;
+        two[at2 + 4] = (byte)'Z';
+        Set(two, 16, Param0At, 'Z', 8);
+        Refuses("the letter Z is not in the alphabet of a collection of two documents", two, "alphabet");
+
+        // one document whose text holds the letter of the section: the text holds no separator
+        byte[] one = Image(["ACG"]);
+        int at1 = (int)SesaOracle.FromBytes(one).Get(16).Offset;
+        one[at1 + 4] = (byte)'C';
+        Set(one, 16, Param0At, 'C', 8);
+        Refuses("one document and a text that holds the letter", one, "one document");
+
+        // the first two documents start at the same position
+        byte[] same = Image();
+        int docAt = (int)SesaOracle.FromBytes(same).Get(14).Offset;
+        same[docAt + 4] = same[docAt];
+        Refuses("document 1 starts where document 0 starts", same, "COLLECTION");
+
+        // fewer separators in COUNTS than documents - 1 (the counts still sum to the length of the text)
+        byte[] fewer = Image();
+        int countsAt = (int)SesaOracle.FromBytes(fewer).Get(13).Offset;
+        fewer[countsAt] = 2;
+        fewer[countsAt + 16] = 4;
+        Refuses("COUNTS says two separators, a collection of four documents holds three", fewer, "separator");
+
+        // COUNTS is not there: the text is scanned, and a text with one separator too many is refused by the section's own check
+        foreach (bool extra in new[] { false, true })
+        {
+            byte[] noCounts = Image();
+            SesaOracle o = SesaOracle.FromBytes(noCounts);
+            Set(noCounts, 13, 0, 99, 4);
+            if (extra) SetSymbol(noCounts, (int)o.Get(1).Offset, (int)o.Get(1).Param0, 0, 0);
+            SesaTestFile.Reseal(noCounts);
+            if (!extra)
+            {
+                Opens(noCounts, EsaValidationLevel.Structure);
+                continue;
+            }
+
+            Assert.That(Refused(noCounts, EsaValidationLevel.Structure).Message, Does.Contain("COLLECTION").And.Contain("separator letters"), "four separators in the text of a collection of four documents");
+            refused++;
+        }
+
+        Assert.That(refused, Is.EqualTo(5));
+    }
+
+    [Test]
+    public void TheSection_IsRefusedByName_ForEveryWrongLengthAndDirection()
+    {
+        void Refuses(string what, Action<byte[]> damage, string expect)
+        {
+            byte[] image = Image();
+            damage(image);
+            SesaTestFile.Reseal(image);
+            Assert.That(Refused(image, EsaValidationLevel.Sections).Message, Does.Contain("COLLECTION").IgnoreCase.And.Contain(expect).IgnoreCase, what);
+        }
+
+        int at = (int)SesaOracle.FromBytes(Image()).Get(16).Offset;
+        Refuses("a section of 8 bytes (the 8 bytes after it are zero, as the gaps between sections are)", i => { Set(i, 16, LengthAt, 8, 8); Array.Clear(i, at + 8, 8); }, "LENGTH");
+        Refuses("the payload version is 0", i => i[at] = 0, "version");
+        Refuses("the payload letter is below the letter of the entry", i => i[at + 4] = (byte)'!', "separator");
+        Refuses("the payload counts fewer documents than the entry", i => i[at + 8] = 3, "documents");
+        Refuses("the entry has COUNT 4 and ELEM_WIDTH 2", i => Set(i, 16, ElemWidthAt, 2, 4), "ELEM_WIDTH");
+        Refuses("the codec is 0", i => Set(i, 16, CodecAt, 0, 4), "codec");
+        Refuses("PARAM1 is 2", i => Set(i, 16, Param1At, 2, 8), "PARAM1");
+        Refuses("the entry says COUNT 3 and DOCMAP lists 4 (the payload agrees with the entry)", i => { i[at + 8] = 3; Set(i, 16, CountAt, 3, 8); }, "DOCMAP");
+        Refuses("COUNT 5, the payload 5, DOCMAP lists 4 (the larger number)", i => { i[at + 8] = 5; Set(i, 16, CountAt, 5, 8); }, "DOCMAP");
+    }
+
+    [Test]
+    public void ADocMapWhoseFirstStartIsNotZero_OpenedAtTheHeaderLevel_NeverGivesADocumentToAPositionBeforeIt()
+    {
+        using var dir = new TempDir();
+        byte[] image = CollectionSupport.Build(dir, ["ACGT", "TT"], '#').Container;
+        int docAt = (int)SesaOracle.FromBytes(image).Get(14).Offset;
+        image[docAt] = 5;
+        SesaTestFile.Reseal(image);
+        string path = dir.File("damaged.sesa");
+        File.WriteAllBytes(path, image);
+        using EsaSuffixTree tree = CollectionSupport.Open(path, EsaValidationLevel.Header);
+        DocumentMap map = DocumentMap.Of(tree)!;
+        for (long p = 0; p < 5; p++) Assert.That(map.DocumentOf(p, out long o), Is.EqualTo(-1), $"position {p}: no document owns it (offset {o})");
+        Assert.Throws<InvalidDataException>(() => map.Length(0), "a start that does not leave room for its document");
+    }
+
     private static void SetSymbol(byte[] image, int textAt, int bits, int position, int symbol)
     {
         for (int j = 0; j < bits; j++)
@@ -238,7 +338,9 @@ public class CollectionSectionTests
     }
 
     [Test]
-    public void PythonParser_AgreesWithTheReader()
+    public void PythonParser_AgreesWithTheReader() => RunPythonComparison(40, S3Seeds.Default, "default");
+
+    internal static void RunPythonComparison(int collections, ulong seed, string stage)
     {
         string script = Path.Combine(CollectionSupport.AnalysisDirectory(), "collection_section.py");
         using var dir = new TempDir();
@@ -261,7 +363,7 @@ public class CollectionSectionTests
         };
 
         int n = 0;
-        foreach (string[] docs in CollectionSupport.Collections(S3Seeds.Default, 60, 40))
+        foreach (string[] docs in CollectionSupport.Collections(seed, collections, 40))
         {
             byte[] image = Image(docs, v: n);
             string path = dir.File($"c{n}.sesa");
@@ -316,8 +418,8 @@ public class CollectionSectionTests
             n++;
         }
 
-        Assert.That(valid + damaged, Is.GreaterThanOrEqualTo(90));
-        TestContext.Out.WriteLine($"S36-PYTHON containers={valid} damaged={damaged} agreed={agreed} disagreements=0");
+        Assert.That(valid, Is.EqualTo(collections));
+        TestContext.Out.WriteLine($"S36-PYTHON stage={stage} containers={valid} damaged={damaged} agreed={agreed} disagreements=0");
     }
 
     private static JsonElement RunParser(string script, string path)
