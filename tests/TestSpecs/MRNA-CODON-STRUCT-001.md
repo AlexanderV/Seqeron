@@ -97,7 +97,7 @@ All XML summaries state "research-grade, alpha, not for clinical or diagnostic u
 | INV-10 | **Beam:** `Objective(beam b) >= Objective(exact)`; the beam result is a valid coding of the protein; `Mfe(beam) >= CalculateMfeNoDangles(Sequence)`; equal to the exact design when `b` is at least the number of live items | Yes (the equality threshold is A1) | Ev-Supp#3 (search error >= 0), Ev-LinearFold |
 | INV-11 | Results are unchanged by the case of the protein; deterministic (same input -> same output) | Yes | Ev-Impl#1 (upper-casing) |
 | INV-12 | Tie policy: when several codings share the optimum, `Sequence` is one of them; only `Objective`/`Mfe`/`Cai`-independent facts are asserted unless the optimum is unique | Yes | Ev-Corner#2; oracle `bruteArgminCount` |
-| INV-13 | `d2 <= d0` energy of the same sequence (dangles only stabilise): `RnaSecondaryStructure.CalculateMinimumFreeEnergy(s) <= CalculateMfeNoDangles(s) + 0.05` | Yes | oracle rows (-1.4 <= -1.1, ...); ViennaRNA `model.h` |
+| INV-13 | `d2 <= d0` energy of the same sequence (dangles only stabilise): the ViennaRNA 2.8.0 default-model MFE (oracle `vienna_d2_mfe`) `<= CalculateMfeNoDangles(s) + 0.05` (U8: the repository's `RnaSecondaryStructure.CalculateMinimumFreeEnergy` keeps NNDB-precision parameters and is not asserted equal to ViennaRNA d2: B12 residual, QUEUE.md R20) | Yes | oracle rows (-1.4 <= -1.1, ...); ViennaRNA `model.h` |
 
 **D5 (parametric monotonicity, hand proof).** Let `x_1, x_2` be exact optima for `l1 < l2`, `M = MFE`, `L = sum ln w`, objective `M - lambda L`. Optimality gives `M1 - l1 L1 <= M2 - l1 L2` and `M2 - l2 L2 <= M1 - l2 L1`. Adding: `(l2 - l1)(L1 - L2) <= 0`, so `L1 <= L2`. From the first inequality `M1 - M2 <= l1 (L1 - L2) <= 0` when `l1 >= 0`, so `M1 <= M2`. (For `l1 < 0` only the `L` statement holds; INV-7 is therefore tested on `lambda >= 0`.)
 
@@ -144,7 +144,7 @@ Oracle rows are addressed by `kind` and fields as in section 1. Tolerances: MFE 
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
-| C1 | d0 vs d2 | INV-13 on the four README sequences using the repo's `CalculateMinimumFreeEnergy` | d2 <= d0 and the pairs differ by 0.3, 0.7, 1.2, 0.0 | oracle `vienna_d2_mfe` |
+| C1 | d0 vs d2 | INV-13 on the four README sequences using the oracle's ViennaRNA d2 values (U8: not the repo's `CalculateMinimumFreeEnergy`, whose parity with ViennaRNA d2 is a B12 property) | d2 <= d0 and the pairs differ by 0.3, 0.7, 1.2, 0.0 | oracle `vienna_d2_mfe` |
 | C2 | lambda = +infinity (A4) | result is the max-CAI coding with the best MFE among max-CAI codings; CAI = 1 for tiny proteins | pass | A4 |
 | C3 | Negative lambda | lambda = -1 on `brute`-type proteins: objective equals the brute-force value recomputed from the table (hand-checked for `MK`) | pass | D3, Extended Data Fig. 4 |
 | C4 | 5' leader option (A6) | optional `leaderUnpaired` parameter: the first 15 nt have the maximal number of unpaired positions among the leader enumerations | pass | Ev-Zhang#10 (A6) |
