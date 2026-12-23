@@ -14,8 +14,9 @@ namespace Seqeron.Genomics.Analysis;
 /// are used.</para>
 ///
 /// <para><b>Expected accuracy.</b>
-/// Single-scale predictors such as TOP-IDP achieve AUC ≈ 0.65-0.72 on DisProt
-/// benchmarks (Campen et al. 2008, PMC2676888). For comparison:
+/// TOP-IDP is a single-residue scale: Campen et al. (2008, PMC2676888) report an area-ratio value
+/// (ARV) of 0.761 for order/disorder discrimination on 21-residue windows, against 0.687 for the
+/// best of 517 previously published scales (the paper reports no AUC). For comparison:
 /// IUPred2A (Mészáros et al. 2018, NAR 46:W315-W320, PMID 29860432) — AUC ≈ 0.75-0.80;
 /// flDPnn (Hu et al. 2021, NAR 49:e80, PMID 34023900) — AUC ≈ 0.85-0.90;
 /// Critical Assessment of Intrinsic Disorder (CAID) benchmark
@@ -23,9 +24,9 @@ namespace Seqeron.Genomics.Analysis;
 /// community-wide accuracy comparisons.</para>
 ///
 /// <para><b>Low complexity (SEG).</b>
-/// The SEG implementation is an approximation (trigger + extend two-pass)
-/// of the original recursive algorithm by Wootton &amp; Federhen (1993, 1996).
-/// Results are similar for typical LC regions but may diverge at threshold boundaries.</para>
+/// <see cref="PredictLowComplexityRegions"/> is the full SEG algorithm of Wootton &amp; Federhen (1993, 1996):
+/// trigger, extension, probability-minimising trim and left-hand recursion, segment-identical to the original
+/// <c>seg</c> program.</para>
 ///
 /// <para><b>MoRF prediction.</b>
 /// The MoRF annotator detects short regions of relative order ("dips" below the
@@ -55,7 +56,9 @@ public static class DisorderPredictor
     // Source: Campen et al. (2008) "TOP-IDP-Scale: A New Amino Acid Scale Measuring
     //   Propensity for Intrinsic Disorder" Protein Pept Lett 15(9):956-963.
     //   PMC2676888, PMID 18991772, Table 2.
-    // Ranking (order→disorder): W,F,Y,I,M,L,V,N,C,T,A,G,R,D,H,Q,S,K,E,P
+    // Ranking by value (order→disorder): W,F,Y,I,M,L,V,N,C,T,A,G,R,D,H,Q,S,K,E,P.
+    // The abstract's rank string and Table 2's column order print "Q,K,S"; Figure 2A plots
+    // Q,S,K with normalized bar heights S ≈ 0.655, K ≈ 0.786, confirming S = 0.341, K = 0.586.
     private static readonly Dictionary<char, double> DisorderPropensity = new()
     {
         ['A'] = 0.060,
@@ -81,7 +84,8 @@ public static class DisorderPredictor
     };
 
     // Disorder-promoting amino acids — Dunker et al. (2001) J Mol Graph Model 19:26-59.
-    // PMID 11381529. Confirmed by Campen et al. (2008) TOP-IDP ranking.
+    // PMID 11381529. The order- and disorder-promoting residues are restated in the
+    // Introduction of Campen et al. (2008), PMC2676888.
     private static readonly HashSet<char> DisorderPromotingSet =
         new() { 'A', 'R', 'G', 'Q', 'S', 'P', 'E', 'K' };
 
@@ -94,13 +98,13 @@ public static class DisorderPredictor
     private static readonly HashSet<char> AmbiguousSet =
         new() { 'H', 'M', 'T', 'D' };
 
-    // Pre-sorted cached lists for public API.
+    // Pre-sorted cached read-only lists for public API (not castable to a mutable List<char>).
     private static readonly IReadOnlyList<char> CachedDisorderPromoting =
-        new List<char>(DisorderPromotingSet.OrderBy(c => c));
+        DisorderPromotingSet.OrderBy(c => c).ToList().AsReadOnly();
     private static readonly IReadOnlyList<char> CachedOrderPromoting =
-        new List<char>(OrderPromotingSet.OrderBy(c => c));
+        OrderPromotingSet.OrderBy(c => c).ToList().AsReadOnly();
     private static readonly IReadOnlyList<char> CachedAmbiguous =
-        new List<char>(AmbiguousSet.OrderBy(c => c));
+        AmbiguousSet.OrderBy(c => c).ToList().AsReadOnly();
 
     // TOP-IDP normalization constants — Campen et al. (2008) Table 2.
     private const double TopIdpMin = -0.884;  // W (most order-promoting)
@@ -296,7 +300,7 @@ public static class DisorderPredictor
         double disorderThreshold,
         int minRegionLength)
     {
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
 
         // Calculate per-residue disorder scores
         var residuePredictions = CalculatePerResidueScores(sequence, windowSize, disorderThreshold);
@@ -366,59 +370,6 @@ public static class DisorderPredictor
         }
 
         return count > 0 ? sum / count : 0;
-    }
-
-    /// <summary>
-    /// Shannon entropy in bits for a subsequence.
-    /// H = −Σ p_i · log₂(p_i), summing over distinct residue types.
-    /// SEG uses this formula directly (not normalized).
-    /// Source: Shannon (1948); used by Wootton &amp; Federhen (1993, 1996).
-    /// </summary>
-    private static double CalculateShannonEntropy(string sequence, int start, int length)
-    {
-        Span<int> counts = stackalloc int[26];
-        for (int i = start; i < start + length; i++)
-        {
-            int idx = sequence[i] - 'A';
-            if ((uint)idx < 26)
-                counts[idx]++;
-        }
-
-        double entropy = 0;
-        for (int i = 0; i < 26; i++)
-        {
-            if (counts[i] > 0)
-            {
-                double p = counts[i] / (double)length;
-                entropy -= p * Math.Log2(p);
-            }
-        }
-
-        return entropy;
-    }
-
-    /// <summary>
-    /// Merges overlapping or adjacent (Start, End) segments.
-    /// </summary>
-    private static List<(int Start, int End)> MergeSegments(List<(int Start, int End)> segments)
-    {
-        if (segments.Count == 0)
-            return segments;
-
-        var sorted = segments.OrderBy(s => s.Start).ThenBy(s => s.End).ToList();
-        var merged = new List<(int Start, int End)> { sorted[0] };
-
-        for (int i = 1; i < sorted.Count; i++)
-        {
-            var last = merged[^1];
-            var current = sorted[i];
-            if (current.Start <= last.End + 1)
-                merged[^1] = (last.Start, Math.Max(last.End, current.End));
-            else
-                merged.Add(current);
-        }
-
-        return merged;
     }
 
     /// <summary>
@@ -611,7 +562,7 @@ public static class DisorderPredictor
         if (string.IsNullOrEmpty(regionSequence))
             throw new ArgumentException("Region sequence must be non-empty.", nameof(regionSequence));
 
-        return ClassifyFlavorWindow(regionSequence.ToUpperInvariant(), lowComplexity: false);
+        return ClassifyFlavorWindow(SequenceCase.ToUpperAscii(regionSequence), lowComplexity: false);
     }
 
     /// <summary>
@@ -710,8 +661,7 @@ public static class DisorderPredictor
     /// is null the whole sequence is annotated (MobiDB-lite <c>--featuresOutsideIdr</c>). The
     /// low-complexity track is MobiDB-lite's <c>seg -x</c> mask (window 12, K1 2.2, K2 2.5); when
     /// <paramref name="lowComplexityMask"/> is null it is computed with
-    /// <see cref="PredictLowComplexityRegions"/> at those defaults (the in-library SEG — see
-    /// DISORDER-LC-001 for its documented approximation of the original SEG).</para>
+    /// <see cref="PredictLowComplexityRegions"/> at those defaults (SEG, DISORDER-LC-001).</para>
     /// Source: Necci et al. (2020) Bioinformatics 36:5533-5534, PMID 33325498;
     ///   Das &amp; Pappu (2013) PNAS 110:13392-13397, PMID 23901099.
     /// </remarks>
@@ -719,7 +669,7 @@ public static class DisorderPredictor
     /// <param name="disorderedRegions">Disordered regions as 0-based inclusive (Start, End); null =
     /// whole sequence.</param>
     /// <param name="lowComplexityMask">Per-residue SEG mask (true = low complexity), same length as
-    /// <paramref name="sequence"/>; null = computed with the in-library SEG.</param>
+    /// <paramref name="sequence"/>; null = computed with <see cref="PredictLowComplexityRegions"/>.</param>
     /// <returns>Flavor sub-regions (0-based inclusive), ordered by start.</returns>
     /// <exception cref="ArgumentException"><paramref name="sequence"/> is null or empty, or the mask
     /// length differs from the sequence length.</exception>
@@ -732,7 +682,7 @@ public static class DisorderPredictor
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence must be non-empty.", nameof(sequence));
 
-        string seq = sequence.ToUpperInvariant();
+        string seq = SequenceCase.ToUpperAscii(sequence);
         int length = seq.Length;
 
         var regions = disorderedRegions?.ToList() ?? new List<(int Start, int End)> { (0, length - 1) };
@@ -857,21 +807,30 @@ public static class DisorderPredictor
     #region Specialized Predictions
 
     /// <summary>
-    /// Predicts low-complexity regions in a protein sequence using the SEG algorithm.
-    /// Complexity is the Shannon entropy of the window residue composition in
-    /// bits/residue: H = -&#931; p&#7522;&#183;log&#8322;(p&#7522;) (max log&#8322;(20) &#8776; 4.322 for amino acids).
-    /// Two-stage scan: stage 1 marks windows with H &#8804; K1 (trigger); stage 2 extends
-    /// triggered segments while H &#8804; K2.
-    /// Source: Wootton &amp; Federhen (1993) Computers &amp; Chemistry 17(2):149-163;
-    ///         Wootton &amp; Federhen (1996) Methods Enzymol 266:554-571;
-    ///         NCBI BLAST blast_seg.c (kSegWindow=12, kSegLocut=2.2, kSegHicut=2.5).
+    /// Predicts low-complexity regions in a protein sequence with the SEG algorithm of Wootton &amp; Federhen, exactly as the
+    /// original program <c>seg</c> (Debian <c>ncbi-seg</c>) segments it.
     /// </summary>
-    /// <param name="sequence">Protein sequence (case-insensitive); non-letter chars do not contribute to composition.</param>
-    /// <param name="triggerWindow">Trigger window length W (default 12).</param>
+    /// <remarks>
+    /// <para>Algorithm (canonical implementation: <see cref="Seqeron.Genomics.Alignment.BlastSeg.FindSegmentsNcbiSeg"/>):
+    /// every window of W residues gets the complexity H = -&#931; p&#7522;&#183;log&#8322;(p&#7522;) over its standard amino acids
+    /// (bits/residue); a window with H &#8804; K1 triggers, the raw segment is the contig of windows with H &#8804; K2 around it;
+    /// the raw segment is then trimmed to the sub-segment of minimal compositional-state probability P&#8320; (Wootton &amp;
+    /// Federhen 1993 eq. 3; at most 100 residues trimmed), the part left of the trimmed segment is searched again, and
+    /// overlapping segments are merged (adjacent ones stay separate).</para>
+    /// <para>Residues other than the 20 amino acids (X, B, Z, U, O, J, * and any other character) occupy a position but do not
+    /// enter the composition, so coordinates always refer to the input (the <c>seg</c> FASTA reader instead deletes characters
+    /// outside <c>ACDEFGHIKLMNPQRSTVWY BUXZ * -</c>); windows of the whole input holding '-' are not evaluated.</para>
+    /// Source: Wootton &amp; Federhen (1993) Computers &amp; Chemistry 17(2):149-163;
+    ///         Wootton &amp; Federhen (1996) Methods Enzymol 266:554-571; <c>seg.c</c>/<c>genwin.c</c> (ncbi-seg 0.0.20000620).
+    /// </remarks>
+    /// <param name="sequence">Protein sequence (ASCII case-insensitive).</param>
+    /// <param name="triggerWindow">Trigger window length W (default 12, at least 1).</param>
     /// <param name="triggerThreshold">Trigger complexity K1 in bits/residue (default 2.2).</param>
-    /// <param name="extensionThreshold">Extension complexity K2 in bits/residue (default 2.5).</param>
-    /// <param name="minLength">Minimum reported segment length (default 1).</param>
-    /// <returns>Non-overlapping (Start, End, Type) segments, 0-based inclusive coordinates.</returns>
+    /// <param name="extensionThreshold">Extension complexity K2 in bits/residue (default 2.5); raised to K1 when smaller.</param>
+    /// <param name="minLength">Report only segments of at least this length (default 1 = all SEG segments).</param>
+    /// <returns>Non-overlapping (Start, End, Type) segments ordered by start, 0-based inclusive coordinates.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="triggerWindow"/> is less than 1.</exception>
     public static IEnumerable<(int Start, int End, string Type)> PredictLowComplexityRegions(
         string sequence,
         int triggerWindow = SegTriggerWindow,
@@ -880,74 +839,23 @@ public static class DisorderPredictor
         int minLength = 1)
     {
         ArgumentNullException.ThrowIfNull(sequence);
+        ArgumentOutOfRangeException.ThrowIfLessThan(triggerWindow, 1);
         return PredictLowComplexityRegionsCore(sequence, triggerWindow, triggerThreshold, extensionThreshold, minLength);
     }
 
     private static IEnumerable<(int Start, int End, string Type)> PredictLowComplexityRegionsCore(
         string sequence, int triggerWindow, double triggerThreshold, double extensionThreshold, int minLength)
     {
-        sequence = sequence.ToUpperInvariant();
-        if (sequence.Length < triggerWindow)
-            yield break;
+        sequence = SequenceCase.ToUpperAscii(sequence);
+        var segments = Seqeron.Genomics.Alignment.BlastSeg.FindSegmentsNcbiSeg(
+            Seqeron.Genomics.Alignment.BlastCompositionAdjustment.Encode(sequence),
+            triggerWindow, triggerThreshold, extensionThreshold);
 
-        // Phase 1: K1 trigger — slide window, mark positions with entropy ≤ K1
-        var triggered = new bool[sequence.Length];
-        for (int i = 0; i <= sequence.Length - triggerWindow; i++)
-        {
-            double entropy = CalculateShannonEntropy(sequence, i, triggerWindow);
-            if (entropy <= triggerThreshold)
-            {
-                for (int j = i; j < i + triggerWindow; j++)
-                    triggered[j] = true;
-            }
-        }
-
-        // Phase 2: Collect contiguous triggered spans
-        var spans = new List<(int Start, int End)>();
-        int? spanStart = null;
-        for (int i = 0; i < sequence.Length; i++)
-        {
-            if (triggered[i])
-            {
-                spanStart ??= i;
-            }
-            else if (spanStart.HasValue)
-            {
-                spans.Add((spanStart.Value, i - 1));
-                spanStart = null;
-            }
-        }
-        if (spanStart.HasValue)
-            spans.Add((spanStart.Value, sequence.Length - 1));
-
-        // Phase 3: K2 extension — extend each span while entropy ≤ K2
-        var extended = new List<(int Start, int End)>();
-        foreach (var (start, end) in spans)
-        {
-            int s = start;
-            int e = end;
-
-            while (s > 0 && CalculateShannonEntropy(sequence, s - 1, e - (s - 1) + 1) <= extensionThreshold)
-                s--;
-
-            while (e < sequence.Length - 1 && CalculateShannonEntropy(sequence, s, (e + 1) - s + 1) <= extensionThreshold)
-                e++;
-
-            extended.Add((s, e));
-        }
-
-        // Phase 4: Merge overlapping or adjacent segments
-        var merged = MergeSegments(extended);
-
-        // Phase 5: Filter by minimum length and classify
-        foreach (var (start, end) in merged)
+        foreach (var (start, end) in segments)
         {
             int length = end - start + 1;
             if (length >= minLength)
-            {
-                string type = ClassifyLowComplexityType(sequence, start, length);
-                yield return (start, end, type);
-            }
+                yield return (start, end, ClassifyLowComplexityType(sequence, start, length));
         }
     }
 
@@ -1008,7 +916,7 @@ public static class DisorderPredictor
         if (string.IsNullOrEmpty(sequence))
             return Array.Empty<(int, int, double)>();
 
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
 
         // Per-residue disorder scores (normalized TOP-IDP, higher = more disordered).
         // Uses the unguarded core: MoRFs need only the per-residue scores, not the uncalibrated
@@ -1168,7 +1076,7 @@ public static class DisorderPredictor
             {
                 if (fields.Length < 3 || fields[1].Length != 1)
                     throw new FormatException("ANCHOR2 interface-composition line must be 'index AA fraction'.");
-                composition.Add((char.ToUpperInvariant(fields[1][0]), ParseDouble(fields[2])));
+                composition.Add((SequenceCase.ToUpperAscii(fields[1][0]), ParseDouble(fields[2])));
             }
 
             return new Iupred2aParameters(iupredMatrix, histogram.ToArray(), hMin, hMax, anchorMatrix, composition.ToArray());
@@ -1201,7 +1109,7 @@ public static class DisorderPredictor
             {
                 if (fields.Length < 3 || fields[0].Length != 1 || fields[1].Length != 1)
                     throw new FormatException("IUPred2A energy-matrix line must be 'AA1 AA2 value'.");
-                char a = char.ToUpperInvariant(fields[0][0]), b = char.ToUpperInvariant(fields[1][0]);
+                char a = SequenceCase.ToUpperAscii(fields[0][0]), b = SequenceCase.ToUpperAscii(fields[1][0]);
                 if (a >= 128 || b >= 128)
                     throw new FormatException("IUPred2A energy-matrix residue codes must be ASCII letters.");
                 matrix[a, b] = ParseDouble(fields[2]);
@@ -1250,7 +1158,7 @@ public static class DisorderPredictor
         ArgumentNullException.ThrowIfNull(parameters);
         if (string.IsNullOrEmpty(sequence))
             return Array.Empty<double>();
-        string seq = sequence.ToUpperInvariant();
+        string seq = SequenceCase.ToUpperAscii(sequence);
         return Iupred2LongCore(seq, parameters);
     }
 
@@ -1307,7 +1215,7 @@ public static class DisorderPredictor
         ArgumentNullException.ThrowIfNull(parameters);
         if (string.IsNullOrEmpty(sequence))
             return Array.Empty<double>();
-        string seq = sequence.ToUpperInvariant();
+        string seq = SequenceCase.ToUpperAscii(sequence);
         int n = seq.Length;
 
         var iupred = SmoothIupred(Iupred2LongCore(seq, parameters), Anchor2IupredWindow);
@@ -1443,11 +1351,18 @@ public static class DisorderPredictor
     #region Utility Methods
 
     /// <summary>
-    /// Gets disorder propensity for an amino acid.
+    /// Gets the raw (unnormalized) TOP-IDP disorder propensity of an amino acid —
+    /// Campen et al. (2008), Table 2: W = −0.884 (most order-promoting) … P = 0.987.
     /// </summary>
+    /// <remarks>
+    /// Case-insensitive for ASCII letters. The paper defines values for the 20 standard residues
+    /// only; every other character returns 0, which is a placeholder and not a scale value
+    /// (use <see cref="DisorderPromotingAminoAcids"/> and its sibling lists to test whether a
+    /// residue is one of the 20).
+    /// </remarks>
     public static double GetDisorderPropensity(char aminoAcid)
     {
-        return DisorderPropensity.GetValueOrDefault(char.ToUpperInvariant(aminoAcid), 0);
+        return DisorderPropensity.GetValueOrDefault(SequenceCase.ToUpperAscii(aminoAcid), 0);
     }
 
     /// <summary>
@@ -1458,7 +1373,7 @@ public static class DisorderPredictor
     /// </summary>
     public static bool IsDisorderPromoting(char aminoAcid)
     {
-        return DisorderPromotingSet.Contains(char.ToUpperInvariant(aminoAcid));
+        return DisorderPromotingSet.Contains(SequenceCase.ToUpperAscii(aminoAcid));
     }
 
     /// <summary>

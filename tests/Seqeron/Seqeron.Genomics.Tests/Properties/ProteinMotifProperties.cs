@@ -691,7 +691,7 @@ public class ProteinMotifProperties
         "LSQTMFFLLISEIIPSTSLALPLLGKYLLFTMLLVGLSVVITIIILNIHYRKPSTHKMRP";
 
     /// <summary>
-    /// INV-1 (R): when a prediction is returned, the cleavage position is in [1,len], the signal
+    /// INV-1 (R): when a prediction is returned, the cleavage position is in [14,len] (13 upstream residues exist), the signal
     /// sequence is exactly the N-terminal prefix preceding it, and the likely-flag matches the score
     /// threshold.
     /// </summary>
@@ -703,10 +703,33 @@ public class ProteinMotifProperties
             var sp = ProteinMotifFinder.PredictSignalPeptide(seq);
             if (sp is null) return true.Label("no prediction (too short)");
             var v = sp.Value;
-            bool ok = v.CleavagePosition >= 1 && v.CleavagePosition <= seq.Length
+            bool ok = v.CleavagePosition >= 14 && v.CleavagePosition <= seq.Length
                       && v.SignalSequence == seq.Substring(0, v.CleavagePosition - 1)
                       && v.IsLikelySignalPeptide == (v.Score >= 3.5);
             return ok.Label($"invalid cleavage/prefix/flag: pos={v.CleavagePosition}, len={seq.Length}");
+        });
+    }
+
+    /// <summary>
+    /// The hit list is sorted by score, holds exactly the sites at or above the threshold, starts with the single
+    /// prediction, and restricting the search range keeps exactly the hits inside the range.
+    /// </summary>
+    [FsCheck.NUnit.Property]
+    public Property SignalPeptide_HitList_IsConsistentWithPredictionAndRange()
+    {
+        return Prop.ForAll(ProteinArbitrary(20), seq =>
+        {
+            var all = ProteinMotifFinder.FindSignalPeptideCleavageSites(seq, new(MinWeight: double.MinValue));
+            var hits = ProteinMotifFinder.FindSignalPeptideCleavageSites(seq);
+            var ranged = ProteinMotifFinder.FindSignalPeptideCleavageSites(seq, new(MinWeight: double.MinValue, SearchLength: 40));
+            var best = ProteinMotifFinder.PredictSignalPeptide(seq);
+
+            bool ok = all.Count == (seq.Length < 15 ? 0 : seq.Length - 13)
+                      && all.Zip(all.Skip(1), (a, b) => a.Score >= b.Score).All(x => x)
+                      && hits.Select(h => h.CleavagePosition).SequenceEqual(all.Where(h => h.Score >= 3.5).Select(h => h.CleavagePosition))
+                      && ranged.Select(h => h.CleavagePosition).SequenceEqual(all.Where(h => h.CleavagePosition <= 40).Select(h => h.CleavagePosition))
+                      && (best is null ? all.Count == 0 : all[0].CleavagePosition == best.Value.CleavagePosition);
+            return ok.Label($"inconsistent hit list for '{seq}'");
         });
     }
 

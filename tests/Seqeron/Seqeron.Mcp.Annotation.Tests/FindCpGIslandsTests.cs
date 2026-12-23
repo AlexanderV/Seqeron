@@ -50,4 +50,27 @@ public class FindCpGIslandsTests
         var atRich = new string('A', 150) + new string('T', 150);
         Assert.That(AnnotationTools.FindCpGIslands(atRich).Islands, Is.Empty);
     }
+
+    [Test]
+    public void FindCpGIslands_MinWindowCpGCount_ExcludesMathematicalIsland()
+    {
+        // Takai & Jones 2002: 150 C + 1 G + 149 A (one CpG) meets GC/O-E but not "at least seven CpGs in 200 bp".
+        var seq = new string('A', 149) + new string('C', 150) + "G";
+        var plain = AnnotationTools.FindCpGIslands(seq).Islands;
+        Assert.That(plain, Has.Count.EqualTo(1));
+        Assert.That((plain[0].Start, plain[0].End), Is.EqualTo((100, 300)));
+        Assert.That(AnnotationTools.FindCpGIslands(seq, minWindowCpGCount: 7).Islands, Is.Empty);
+    }
+
+    [Test]
+    public void FindCpGIslands_JoinGapAndWindow_AreForwarded()
+    {
+        // 300 bp CG repeat + 95 A + 300 bp CG repeat, minGc 0.6: candidates (0,380),(380,695) join to (0,695) unless joinGap = 0.
+        var seq = string.Concat(Enumerable.Repeat("CG", 150)) + new string('A', 95) + string.Concat(Enumerable.Repeat("CG", 150));
+        var joined = AnnotationTools.FindCpGIslands(seq, minGc: 0.6).Islands;
+        Assert.That(joined.Select(i => (i.Start, i.End)), Is.EqualTo(new[] { (0, 695) }));
+        var apart = AnnotationTools.FindCpGIslands(seq, minGc: 0.6, joinGap: 0).Islands;
+        Assert.That(apart.Select(i => (i.Start, i.End)), Is.EqualTo(new[] { (0, 380), (380, 695) }));
+        Assert.That(AnnotationTools.FindCpGIslands(seq, windowLength: 0).Islands, Is.Empty);
+    }
 }

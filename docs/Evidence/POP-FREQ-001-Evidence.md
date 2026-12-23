@@ -85,7 +85,7 @@ For a locus with two alleles A and B:
 | AF-3 | All homozygous minor | Derived from formula | AA=0, Aa=0, aa=100 | p=0.0, q=1.0 |
 | AF-4 | All heterozygous | Derived from formula | AA=0, Aa=100, aa=0 | p=0.5, q=0.5 |
 | AF-5 | Equal genotypes (25-50-25) | Derived from HWE expectation | AA=25, Aa=50, aa=25 | p=0.5, q=0.5 |
-| AF-6 | Zero samples | Edge case | AA=0, Aa=0, aa=0 | Handle gracefully (0,0) |
+| AF-6 | Zero samples | Edge case | AA=0, Aa=0, aa=0 | (NaN, NaN), §9 |
 
 ### 3.2 Minor Allele Frequency
 
@@ -96,7 +96,7 @@ For a locus with two alleles A and B:
 | MAF-3 | Monomorphic ref (alt=0) | Edge case | all 0 genotypes | MAF=0 |
 | MAF-4 | Monomorphic alt (alt=1) | Edge case | all 2 genotypes | MAF=0 |
 | MAF-5 | Perfect 50/50 | Boundary | genotypes with alt_freq=0.5 | MAF=0.5 |
-| MAF-6 | Empty genotypes | Edge case | empty array | MAF=0 |
+| MAF-6 | Empty genotypes | Edge case | empty array | NaN, §9 |
 
 ### 3.3 MAF Filtering
 
@@ -117,7 +117,7 @@ For a locus with two alleles A and B:
 
 | # | Case | Expected Behavior |
 |---|------|-------------------|
-| E-1 | Zero samples | Return (0, 0) or handle gracefully |
+| E-1 | Zero samples | Undefined: NaN (scikit-allel, PLINK; see §9) |
 | E-2 | Single sample | Valid frequency calculation |
 | E-3 | Very large population | No overflow |
 | E-4 | Negative counts | Rejected with `ArgumentOutOfRangeException` — genotype counts are non-negative by definition |
@@ -148,33 +148,7 @@ For a locus with two alleles A and B:
 
 ## 6. Implementation Notes
 
-### Current Implementation Analysis
-
-**CalculateAlleleFrequencies:**
-```
-Validate: all counts ≥ 0 (throws ArgumentOutOfRangeException if negative)
-Total alleles = 2 × (hom_maj + het + hom_min)
-Major alleles = 2 × hom_maj + het
-Minor alleles = 2 × hom_min + het
-Frequencies = alleles / total
-```
-✓ Matches Wikipedia formula
-✓ Input validation eliminates undefined behavior for negative counts
-
-**CalculateMAF:**
-```
-Alt freq = sum(genotypes) / (2 × count)
-MAF = min(alt_freq, 1 - alt_freq)
-```
-✓ Matches MAF definition
-
-**FilterByMAF:**
-```
-For each variant:
-  maf = min(AF, 1-AF)
-  Include if minMAF ≤ maf ≤ maxMAF
-```
-✓ Standard filtering approach
+See [Allele_Frequency.md](../algorithms/Population_Genetics/Allele_Frequency.md) §3-§5.
 
 ---
 
@@ -189,3 +163,12 @@ None - algorithm is well-defined by sources.
 1. Gillespie, J.H. (2004). Population genetics: a concise guide (2nd ed.). Johns Hopkins University Press. ISBN 978-0-8018-8008-7.
 2. The International HapMap Consortium (2005). "A haplotype map of the human genome". Nature. 437 (7063): 1299–1320.
 3. Sidore, C., et al. (2015). "Genome sequencing elucidates Sardinian genetic architecture". Nature Genetics. 47 (11): 1272–1281.
+
+---
+
+## 9. Reference runs (review 2026-09, 2026-12-23)
+
+- scikit-allel 1.3.13: calls `[[0,1],[1,2],[2,2],[0,-1]]` → allele counts `[2,2,3]`, frequencies `[0.28571429, 0.28571429, 0.42857143]`; a site with all calls missing → `nan`.
+- PLINK 1.9 (Debian `plink1.9`), 20 samples: A/G frequency 0.9 and 0.1 both report MAF 0.1 and both pass `--maf 0.1` and `--max-maf 0.1`; all-missing variant: MAF `NA`, NCHROBS 0; 5 AA, 4 AG, 1 GG, 10 missing: MAF 0.3, NCHROBS 20.
+- PLINK 1.9 source: `plink_filter.c` `enforce_minor_allele_thresholds` scales `min_maf *= 1 - SMALL_EPSILON`, `max_maf *= 1 + SMALL_EPSILON`; `plink_common.h` `SMALL_EPSILON` = 2^-44.
+- PLINK 2 `plink2_help.cc`: `--maf` uses the nonmajor allele frequency by default; `minor` = least frequent.

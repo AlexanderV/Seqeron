@@ -211,19 +211,12 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     ("Newick string is empty.", ParseNewick line 645) — a documented, intentional
 ///     rejection, never a NullReference (Newick_Format.md §3.1, §6.1; N6).
 ///
-/// THE INJECTION / DEEP-NESTING PROBE (INJ — DoS / StackOverflow, KEY): ParseNewick is
-/// recursive descent, so each level of nested parentheses consumes one call-stack frame.
-/// An UNGUARDED parser overflows the stack on a deeply nested payload — an UNCATCHABLE
-/// StackOverflowException that terminates the process (a denial-of-service bug). The source
-/// is depth-guarded: PhylogeneticAnalyzer.MaxParseDepth caps the nesting and a payload
-/// deeper than the cap is rejected with a catchable FormatException rather than overflowing
-/// (ParseNewickRecursive depth guard). The fuzz test asserts that a payload FAR beyond the
-/// cap (here 50 000 nested "(") is GRACEFULLY rejected — no StackOverflow, no hang under
-/// [CancelAfter] — and that the deepest still-accepted depth (MaxParseDepth) parses. NOTE: a
-/// StackOverflowException cannot be asserted with Throws — it kills the runner — so the test
-/// stays strictly on the guarded side of the cap. FINDING: the unguarded parser was measured
-/// to overflow at ≈3000 frames on a default 1 MB thread stack; the cap was set conservatively
-/// below that (and the guard added to the source) precisely so this DoS vector is closed.
+/// THE INJECTION / DEEP-NESTING PROBE (INJ — DoS / StackOverflow, KEY): a recursive parser or
+/// tree traversal consumes one call-stack frame per nesting level and overflows the stack on a
+/// deeply nested payload (an UNCATCHABLE StackOverflowException that terminates the process).
+/// ParseNewick, ToNewick and the tree statistics therefore use explicit stacks: any depth is
+/// processed in linear memory, and an unbalanced deep payload is rejected with a catchable
+/// FormatException. The fuzz test pins both.
 ///
 /// THE ROUND-TRIP POSITIVE SANITY (N2/N3/N4): a hand-written valid Newick string with branch
 /// lengths parses to the EXACT expected leaf set, and ToNewick(ParseNewick(s)) re-parses to a
@@ -250,10 +243,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// the symmetric difference of the two trees' sets of non-trivial CLADES (Tree_Comparison.md
 /// §2.A; the rooted-clade interpretation, NOT the unrooted-bipartition variant):
 ///   RF(T1,T2) = |S1 △ S2| = |S1 \ S2| + |S2 \ S1|,  S = clades(T) (Tree_Comparison.md §2.A).
-/// A clade is the set of taxa beneath an internal node; the implementation keeps only
-/// NON-TRIVIAL clades — strictly more than one taxon (not a leaf) and strictly fewer than all
-/// (not the full-tree root) — each materialised as a sorted, "|"-joined taxon-name string and
-/// compared as a string set (CollectClades, lines 1034–1058; §5.2).
+/// A clade is the set of taxa beneath an internal node; only NON-TRIVIAL clades count — strictly
+/// more than one taxon (not a leaf) and strictly fewer than all (not the full-tree root).
 ///
 /// API entry point (Tree_Comparison.md §5.1; PhylogeneticAnalyzer.cs):
 ///   • RobinsonFouldsDistance(PhyloNode tree1, PhyloNode tree2) (lines 868–875) — returns the
@@ -265,20 +256,12 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     (Tree_Comparison.md §2.A INV-RF-01). Pinned for hand-built and Newick-parsed trees and
 ///     for an equal-content-but-distinct-object pair (the comparison is by clade STRING, not
 ///     reference identity), and alongside it INV-RF-02 symmetry and INV-RF-03 non-negativity.
-///   • Different leaf sets (BE — mismatched-taxon boundary, KEY): the RAW rooted RF surface is
-///     defined as a string-set symmetric difference, so trees over DIFFERENT (partially- or
-///     fully-disjoint) leaf sets do NOT throw and do NOT KeyNotFound/NullReference — they yield
-///     a finite, non-negative, symmetric clade-difference count (verified: a one-taxon-swapped
-///     four-taxon pair → 2; fully-disjoint four-taxon trees → 4). NOTE: this differs from the
-///     SEPARATE CalculateUnrootedRobinsonFoulds surface, which DOES reject mismatched leaf sets
-///     with ArgumentException; the row-42 unit under test is the raw rooted RobinsonFouldsDistance,
-///     whose documented behaviour is the tolerant symmetric-difference count (§3.3, §5.2,
-///     §5.3.A "raw rooted RF"). We pin the VERIFIED tolerant behaviour, not a guessed rejection.
-///   • Empty tree (BE — no comparable clade): a null root, a single-leaf tree, and a two-leaf
-///     tree each carry NO non-trivial clade (GetLeaves(null) yields nothing; CollectClades guards
-///     null; a 1-/2-leaf tree produces an empty clade set). RF therefore stays a finite 0 (or a
-///     plain clade count vs a richer tree) — NEVER a NullReferenceException, KeyNotFound, or
-///     DivideByZero (GetClades/CollectClades null-guard; §6.1 "no non-trivial clade → 0").
+///   • Different leaf sets (BE — mismatched-taxon boundary, KEY): RF is defined on trees over one
+///     set of uniquely labelled leaves (Robinson &amp; Foulds 1981; ape dist.topo and phangorn
+///     RF.dist stop on differing labels), so partially or fully disjoint trees are rejected with
+///     ArgumentException, by the rooted and the unrooted method alike.
+///   • Empty tree (BE — no comparable clade): a null root is rejected with ArgumentNullException;
+///     1- and 2-leaf trees over the same taxa have no non-trivial clade, so RF = 0.
 ///
 /// THE POSITIVE SANITY (INV-RF-01/02/05): two four-taxon trees differing in exactly ONE clade —
 /// the balanced cherry ((A,B),(C,D)) vs the caterpillar (((A,B),C),D) — have RF = 2 (each tree
@@ -313,7 +296,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// is the PROPORTION
 ///   support(c) = #{ r : c ∈ C(Tᵣ) } / B ∈ [0,1]   (Bootstrap_Analysis.md §2.2; ×100 = percentage).
 /// A clade is keyed by its sorted, '|'-joined leaf names; only NON-TRIVIAL clades (more than one
-/// taxon, fewer than all) are scored — exactly C(T₀) (INV-03; CollectClades).
+/// taxon, fewer than all) are scored — exactly C(T₀) (INV-03).
 ///
 /// API entry point (Bootstrap_Analysis.md §3.1, §5.1; PhylogeneticAnalyzer.cs lines 1173–1235):
 ///   • Bootstrap(IReadOnlyDictionary&lt;string,string&gt; sequences, int replicates = 100,
@@ -1164,40 +1147,25 @@ public class PhylogeneticFuzzTests
     #region INJ — Deep nesting (StackOverflow / DoS) + null bytes + unicode
 
     /// <summary>
-    /// KEY injection probe — recursive-descent StackOverflow / DoS: ParseNewick recurses once per
-    /// nested "(", so an unbounded depth would overflow the call stack (an UNCATCHABLE
-    /// StackOverflowException that kills the process). The source is depth-guarded
-    /// (PhylogeneticAnalyzer.MaxParseDepth): a payload deeper than the cap is rejected with a
-    /// catchable FormatException instead of overflowing. We assert a payload FAR beyond the cap
-    /// (50 000 nested "(") is GRACEFULLY rejected — no StackOverflow, no hang under [CancelAfter]
-    /// — and that the deepest still-accepted depth (MaxParseDepth) parses to a single leaf.
-    /// (A StackOverflowException cannot be asserted with Throws, so the test stays on the guarded
-    /// side of the cap; the guard was added precisely because the unguarded parser overflowed at
-    /// ≈3000 frames on a default 1 MB thread stack.)
+    /// KEY injection probe — StackOverflow / DoS: 200 000 nested "(" (far beyond what recursion
+    /// survives on a 1 MB thread stack, ≈3000 frames) must be read without recursion, and the
+    /// same payload left unclosed must be rejected with a catchable FormatException.
     /// </summary>
     [Test]
     [CancelAfter(15_000)]
-    public void DeepNesting_RejectedGracefully_NoStackOverflowNoHang()
+    public void DeepNesting_HandledWithoutStackOverflow_NoHang()
     {
-        int cap = PhylogeneticAnalyzer.MaxParseDepth;
+        const int depth = 200_000;
 
-        // FAR beyond the cap: must be rejected with a catchable FormatException, never overflow.
-        int deep = Math.Max(cap * 5, 50_000);
-        string overDeep = new string('(', deep) + "A" + new string(')', deep) + ";";
-        Action act = () => PhylogeneticAnalyzer.ParseNewick(overDeep);
-        act.Should().Throw<FormatException>(
-            "nesting beyond MaxParseDepth ({0}) must be rejected gracefully, never StackOverflow", cap);
+        var tree = PhylogeneticAnalyzer.ParseNewick(new string('(', depth) + "A" + new string(')', depth) + ";");
+        PhylogeneticAnalyzer.GetTreeDepth(tree).Should().Be(depth);
+        PhylogeneticAnalyzer.GetLeaves(tree).Select(l => l.Name).Should().Equal("A");
+        PhylogeneticAnalyzer.CalculateTreeLength(tree).Should().Be(0);
+        PhylogeneticAnalyzer.ToNewick(tree, includeBranchLengths: false)
+            .Should().Be(new string('(', depth) + "A" + new string(')', depth) + ";");
 
-        // Just over the cap → also rejected (boundary of the guard).
-        string justOver = new string('(', cap + 1) + "A" + new string(')', cap + 1) + ";";
-        Action overByOne = () => PhylogeneticAnalyzer.ParseNewick(justOver);
-        overByOne.Should().Throw<FormatException>("depth cap + 1 is over the limit");
-
-        // At the cap → still accepted (the deepest legal depth parses to its single leaf).
-        string atCap = new string('(', cap) + "A" + new string(')', cap) + ";";
-        var atCapTree = PhylogeneticAnalyzer.ParseNewick(atCap);
-        CollectLeaves(atCapTree).Select(l => l.Name).Should().Equal(new[] { "A" },
-            "nesting exactly at MaxParseDepth is the deepest accepted tree (single leaf A)");
+        Action unclosed = () => PhylogeneticAnalyzer.ParseNewick(new string('(', depth) + "A;");
+        unclosed.Should().Throw<FormatException>("unbalanced parentheses are rejected at any depth");
     }
 
     /// <summary>
@@ -1324,18 +1292,13 @@ public class PhylogeneticFuzzTests
     #region BE — Different leaf sets (mismatched-taxon boundary, KEY)
 
     /// <summary>
-    /// KEY mismatched-taxon boundary: the RAW rooted <see cref="PhylogeneticAnalyzer.RobinsonFouldsDistance"/>
-    /// is defined as a clade-STRING symmetric difference, so trees over DIFFERENT leaf sets do NOT
-    /// throw, NOT KeyNotFound, and NOT NullReference — they yield a finite, non-negative, symmetric
-    /// clade-difference count (Tree_Comparison.md §5.2, §5.3.A "raw rooted RF"). VERIFIED values:
-    /// a one-taxon-swapped four-taxon pair ((A,B),(C,D)) vs ((A,B),(C,E)) → 2 (the {C,D}/{C,E} clades
-    /// differ); fully-disjoint trees ((A,B),(C,D)) vs ((W,X),(Y,Z)) → 4 (no clade in common). This
-    /// is the documented RAW rooted contract — distinct from the SEPARATE
-    /// CalculateUnrootedRobinsonFoulds surface, which intentionally REJECTS mismatched leaf sets.
+    /// KEY mismatched-taxon boundary: RF is only defined on a common leaf set (Robinson &amp; Foulds
+    /// 1981; ape <c>dist.topo</c>, phangorn <c>RF.dist</c>), so a one-taxon-swapped pair and a
+    /// fully disjoint pair are rejected with a documented ArgumentException in both orders.
     /// </summary>
     [Test]
     [CancelAfter(5000)]
-    public void DifferentLeafSets_NoCrash_FiniteSymmetricNonNegativeCount()
+    public void DifferentLeafSets_ThrowArgumentException()
     {
         var baseTree = PhylogeneticAnalyzer.ParseNewick("((A,B),(C,D));");
         var oneSwapped = PhylogeneticAnalyzer.ParseNewick("((A,B),(C,E));"); // D → E: partial overlap
@@ -1343,20 +1306,11 @@ public class PhylogeneticFuzzTests
 
         foreach (var other in new[] { oneSwapped, disjoint })
         {
-            Action act = () => PhylogeneticAnalyzer.RobinsonFouldsDistance(baseTree, other);
-            act.Should().NotThrow("the raw rooted RF tolerates mismatched leaf sets (no KeyNotFound/NullReference)");
-
-            int rf = PhylogeneticAnalyzer.RobinsonFouldsDistance(baseTree, other);
-            rf.Should().BeGreaterThanOrEqualTo(0, "a clade symmetric-difference count is non-negative (INV-RF-03)");
-            PhylogeneticAnalyzer.RobinsonFouldsDistance(other, baseTree)
-                .Should().Be(rf, "RF stays symmetric even across mismatched leaf sets (INV-RF-02)");
+            Action forward = () => PhylogeneticAnalyzer.RobinsonFouldsDistance(baseTree, other);
+            Action backward = () => PhylogeneticAnalyzer.RobinsonFouldsDistance(other, baseTree);
+            forward.Should().Throw<ArgumentException>();
+            backward.Should().Throw<ArgumentException>();
         }
-
-        // Exact pins prove the differing clades are counted, not miscounted or skipped.
-        PhylogeneticAnalyzer.RobinsonFouldsDistance(baseTree, oneSwapped)
-            .Should().Be(2, "the partially-overlapping {C,D} vs {C,E} clades each differ → 2");
-        PhylogeneticAnalyzer.RobinsonFouldsDistance(baseTree, disjoint)
-            .Should().Be(4, "fully-disjoint leaf sets share no clade → all clades differ");
     }
 
     #endregion
@@ -1364,43 +1318,35 @@ public class PhylogeneticFuzzTests
     #region BE — Empty / single-leaf / null tree (no comparable clade → never crash)
 
     /// <summary>
-    /// The empty / degenerate-tree boundary: a null root, a single leaf, and a two-leaf tree each
-    /// carry NO non-trivial clade (GetLeaves(null) yields nothing; CollectClades null-guards; a 1-/
-    /// 2-leaf tree produces an empty clade set). RF therefore stays a finite, non-negative count and
-    /// NEVER NullReferences, KeyNotFounds, or divides by zero (Tree_Comparison.md §6.1 "no non-trivial
-    /// clade → 0"). The empty-vs-empty and empty-vs-populated pairs are both pinned.
+    /// The empty / degenerate-tree boundary: a null tree is rejected with ArgumentNullException;
+    /// 1- and 2-leaf trees compared over the same taxa have no non-trivial clade → 0; a smaller tree
+    /// against a larger one has a different leaf set → ArgumentException. Never a
+    /// NullReferenceException, KeyNotFoundException or DivideByZeroException.
     /// </summary>
     [Test]
     [CancelAfter(5000)]
-    public void EmptyOrSingleLeafOrNullTree_NoCrash_DistanceIsCladeCount()
+    public void EmptyOrSingleLeafOrNullTree_DocumentedResultOrException()
     {
         var populated = PhylogeneticAnalyzer.ParseNewick("((A,B),(C,D));");
         var singleLeaf = new PhylogeneticAnalyzer.PhyloNode { Name = "A", Taxa = new List<string> { "A" } };
         var twoLeaf = PhylogeneticAnalyzer.ParseNewick("(A,B);");
 
-        // null vs null: both clade sets empty → 0, no NullReference.
         Action nullPair = () => PhylogeneticAnalyzer.RobinsonFouldsDistance(null!, null!);
-        nullPair.Should().NotThrow("two null trees have empty clade sets → guarded, never NullReference");
-        PhylogeneticAnalyzer.RobinsonFouldsDistance(null!, null!)
-            .Should().Be(0, "no clade on either side → symmetric difference 0");
+        Action nullVsPop = () => PhylogeneticAnalyzer.RobinsonFouldsDistance(null!, populated);
+        Action popVsNull = () => PhylogeneticAnalyzer.RobinsonFouldsDistance(populated, null!);
+        nullPair.Should().Throw<ArgumentNullException>();
+        nullVsPop.Should().Throw<ArgumentNullException>();
+        popVsNull.Should().Throw<ArgumentNullException>();
 
-        // null vs populated: only the populated side contributes clades; no crash, symmetric.
-        int nullVsPop = PhylogeneticAnalyzer.RobinsonFouldsDistance(null!, populated);
-        nullVsPop.Should().BeGreaterThanOrEqualTo(0, "a one-sided clade set yields a non-negative count");
-        PhylogeneticAnalyzer.RobinsonFouldsDistance(populated, null!)
-            .Should().Be(nullVsPop, "RF stays symmetric with one empty operand (INV-RF-02)");
-
-        // single leaf: no non-trivial clade (a lone taxon is trivial) → self-RF 0, no crash.
         PhylogeneticAnalyzer.RobinsonFouldsDistance(singleLeaf, singleLeaf)
             .Should().Be(0, "a single-leaf tree has no non-trivial clade → RF(T,T)=0 (INV-RF-01)");
-        Action leafVsPop = () => PhylogeneticAnalyzer.RobinsonFouldsDistance(singleLeaf, populated);
-        leafVsPop.Should().NotThrow("a single-leaf vs a populated tree must not crash");
-
-        // two-leaf tree: still no non-trivial clade (the only internal node is the full-tree root).
         PhylogeneticAnalyzer.RobinsonFouldsDistance(twoLeaf, twoLeaf)
             .Should().Be(0, "a two-leaf tree carries no non-trivial clade → RF 0");
-        PhylogeneticAnalyzer.RobinsonFouldsDistance(twoLeaf, populated)
-            .Should().BeGreaterThanOrEqualTo(0, "two-leaf vs richer tree is a non-negative clade count, no crash");
+
+        Action leafVsPop = () => PhylogeneticAnalyzer.RobinsonFouldsDistance(singleLeaf, populated);
+        Action twoVsPop = () => PhylogeneticAnalyzer.RobinsonFouldsDistance(twoLeaf, populated);
+        leafVsPop.Should().Throw<ArgumentException>();
+        twoVsPop.Should().Throw<ArgumentException>();
     }
 
     #endregion
@@ -1522,7 +1468,7 @@ public class PhylogeneticFuzzTests
     /// <summary>
     /// BE "single tree" — the minimal taxon set. A 2-taxon alignment builds a single tree whose
     /// only internal node is the full-tree root: that is the TRIVIAL clade {both taxa} (all taxa),
-    /// which the non-trivial filter excludes (CollectClades: subtreeTaxa.Count &lt; totalLeaves) —
+    /// which the non-trivial filter excludes (clades of fewer than all taxa) —
     /// so the support map is EMPTY (no clade is scorable), never a crash and never a spurious
     /// entry (INV-03). The smallest input yielding ONE scored clade is 3 taxa (the closest pair
     /// forms the single non-trivial clade). Both pinned; the value still obeys [0,1]/quantization.
@@ -1621,12 +1567,9 @@ public class PhylogeneticFuzzTests
 
     /// <summary>
     /// BE "identical sequences" — no phylogenetic signal. All-identical sequences give a
-    /// zero-distance matrix; resampling identical columns yields identical pseudo-alignments, so
-    /// every replicate rebuilds the same degenerate topology. This must NOT NaN or divide by zero,
-    /// and the returned support is DEFINED and ∈ [0,1] for every reported clade
-    /// (Bootstrap_Analysis.md §6.1, INV-05). Whatever non-trivial clades the deterministic
-    /// reference tie-break happens to produce are recovered identically each replicate ⇒ their
-    /// support is 1.0; the contract (finite, [0,1], quantized) is pinned regardless of the tie-break.
+    /// zero-distance matrix in every replicate. This must NOT NaN or divide by zero. Ties are broken
+    /// by the replicate's randomized taxon order (ape <c>boot.phylo(jumble = TRUE)</c>), so the
+    /// arbitrary clades of the reference tree are NOT recovered in every replicate.
     /// </summary>
     [Test]
     [CancelAfter(10_000)]
@@ -1645,10 +1588,10 @@ public class PhylogeneticFuzzTests
 
         SupportMapObeysContract(support, replicates: 40);
 
-        // INV-05: every reference clade is recovered in every replicate (each replicate is the same
-        // degenerate tree), so every reported support is exactly 1.0 — no signal, but fully defined.
-        support.Values.Should().OnlyContain(s => s == 1.0,
-            "identical sequences reproduce one topology each replicate → every reported clade has support 1.0 (§6.1, INV-05)");
+        // UPGMA on 6 tied taxa is a caterpillar in the random order: a reference clade of k taxa
+        // reappears with probability 1/C(6,k) <= 1/6.
+        support.Values.Should().OnlyContain(s => s < 0.5,
+            "no signal: the reference tree's tie-broken clades are not supported");
     }
 
     #endregion

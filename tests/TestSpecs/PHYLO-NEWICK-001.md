@@ -198,7 +198,7 @@ These are intentional scope boundaries, documented with their spec basis.
 
 ## Post-completion addition (B13 F52, 2026-12-21): whitespace between tokens
 
-Rule (PHYLIP Newick spec, Felsenstein): space, tab, CR, LF may occur between ALL tokens (`( , ) : ;`, around labels and numbers); unquoted labels end at whitespace; `'...'` quoted labels keep inner blanks (`''` = quote); underscore kept (Biopython 1.88); errors/MaxParseDepth unchanged.
+Rule (PHYLIP Newick spec, Felsenstein): space, tab, CR, LF may occur between ALL tokens (`( , ) : ;`, around labels and numbers); unquoted labels end at whitespace; `'...'` quoted labels keep inner blanks (`''` = quote); underscore kept (Biopython 1.88); errors unchanged; no nesting-depth limit (B16 2026-12-23, explicit-stack parser).
 Tests (PhylogeneticAnalyzer_NewickIO_Tests.cs, region "Whitespace between tokens"): `ParseNewick_WhitespaceBetweenTokens_MatchesBiopython` (12 Biopython 1.88 cases), `_EachWhitespaceKind_BeforeOpenParen`, `_WhitespaceEverywhere_EqualsCompactForm`, `_QuotedLabel_KeepsInnerBlanksAndEscapes`, `_UnquotedLabelEndsAtWhitespace_UnderscoreKept`, `_UnbalancedWithWhitespace_Throws`, `_TrailingGarbageWithWhitespace_Throws`, `_UnterminatedQuote_Throws`, `_DepthGuard_WithWhitespace`, `_TargetScanRawExcerpts_EqualStrippedForm`, `_TargetScanFullRawFiles_MatchBiopython`.
 
 ---

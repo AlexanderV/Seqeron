@@ -44,7 +44,7 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
             sequences, replicates: 100, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance,
             treeMethod: PhylogeneticAnalyzer.TreeMethod.UPGMA, seed: Seed);
 
-        // Assert — clade keys are sorted, '|'-joined leaf names (GetClades convention).
+        // Assert — clade keys are sorted, '|'-joined leaf names (ordinal order).
         Assert.Multiple(() =>
         {
             Assert.That(support.ContainsKey("A|B"), Is.True, "Reference clade {A,B} must be scored.");
@@ -112,26 +112,42 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
         });
     }
 
-    [Test]
-    [Description("M6 (INV-5): all-identical sequences -> every reported clade has support 1.0 (one topology each replicate).")]
-    public void Bootstrap_AllIdenticalSequences_EveryCladeHasFullSupport()
+    // Four identical taxa: every distance is 0, so each replicate UPGMA tree is the caterpillar
+    // (((x1,x2),x3),x4) of that replicate's taxon order. With a random order (ape boot.phylo
+    // jumble = TRUE) the reference clade {A,B} appears with probability 1/C(4,2) = 1/6 and {A,B,C}
+    // with 1/C(4,3) = 1/4. ape 5.7.1 (6000 replicates, hclust "average"): 0.165 and 0.246.
+    private static Dictionary<string, string> FourIdentical() => new()
     {
-        // Arrange — zero-distance matrix reproduces an identical topology in every replicate.
-        var sequences = new Dictionary<string, string>
-        {
-            ["A"] = "ACGTACGT",
-            ["B"] = "ACGTACGT",
-            ["C"] = "ACGTACGT",
-        };
+        ["A"] = "ACGT",
+        ["B"] = "ACGT",
+        ["C"] = "ACGT",
+        ["D"] = "ACGT",
+    };
 
-        // Act
+    [Test]
+    [Description("M6: branches the data do not resolve get the support of random tie-breaking, not 1.0 (ape jumble).")]
+    public void Bootstrap_AllIdenticalSequences_UnresolvedCladesAreNotFullySupported()
+    {
         var support = PhylogeneticAnalyzer.Bootstrap(
-            sequences, replicates: 30, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: Seed);
+            FourIdentical(), replicates: 6000, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: Seed);
 
-        // Assert
-        Assert.That(support, Is.Not.Empty, "A 3-taxon tree has one non-trivial clade.");
-        Assert.That(support.Values, Has.All.EqualTo(1.0).Within(1e-10),
-            "Identical sequences give identical reference and replicate topologies (INV-5).");
+        Assert.Multiple(() =>
+        {
+            Assert.That(support.Keys, Is.EquivalentTo(new[] { "A|B", "A|B|C" }));
+            Assert.That(support["A|B"], Is.EqualTo(1.0 / 6).Within(0.02));
+            Assert.That(support["A|B|C"], Is.EqualTo(1.0 / 4).Within(0.02));
+        });
+    }
+
+    [Test]
+    [Description("M6b: with jumble = false (ape jumble = FALSE) ties follow the input order in every replicate.")]
+    public void Bootstrap_AllIdenticalSequences_WithoutJumble_ReproducesInputOrderTies()
+    {
+        var support = PhylogeneticAnalyzer.Bootstrap(
+            FourIdentical(), replicates: 30, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance,
+            seed: Seed, jumble: false);
+
+        Assert.That(support.Values, Has.All.EqualTo(1.0));
     }
 
     [Test]
@@ -208,6 +224,112 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
             Assert.That(support.ContainsKey("A|B|C|D"), Is.False,
                 "No spurious union clade: collection must not stop after the first two children.");
         });
+    }
+
+    #endregion
+
+    #region Bootstrap — unrooted splits, keys, ape reference values
+
+    [Test]
+    [Description("R1: Neighbor-Joining is unrooted, so splits are counted (ape boot.phylo rooted = FALSE: 1.0). " +
+        "Counting rooted clades gave 0.79, because a replicate drawn as (A,B,(C,D)) has no {A,B} clade.")]
+    public void Bootstrap_NeighborJoining_CountsSplitsNotRootedClades([Values] bool reversed)
+    {
+        var sequences = new Dictionary<string, string>
+        {
+            ["A"] = "AAGCTCCTAGAAATGGCGGTTAATTACGGTGGGCTTTAGGCTGCCGGCACGCCACAGATCTGAAACGCTCTAAAATCTTCCCACCCCCGTTTAATGTCCAACCCGCAAACTAATTGTGTGTAGAAAAACCATGTTATGTACAGAAGGAAGCATGCGGGCGATTTCTGCATCCGTCGTGCCCTAGTTGTGCCGCCCCCGTC",
+            ["B"] = "AACGTCCTAGAAATGGCGGGTAACTACGTTGGGCTTTAGGCTGCCGGGACGACACAGGTCTGAAACGCTCTGAAATCTTCCCACCGCTGTTTAATGTCCAAGCCGCAACCGAATTTTATGTTGAAAAACAAGACTATGTACAGAAGGAAGAATGAAGCCGATGTCTGCTTCCGTCGTGCCCTAGTTCTGCCGCCTCCGTC",
+            ["C"] = "CACTGCCTAGAACTGGCGTGTACCTATCTGGGGATTTAGGCTGCCGGCGCAACGGATATCGAATACGCTTTAGGCTTTTACCACCTCAGTTTAATATCCAACCCGCTACCTAATTTGGTGTGGAACGGCAATCTTATGTACAGAGGGAAGAAGGAGGCCGATTACTGCGTCCGCCGTGACCTATTTCTGCCGAATCCATC",
+            ["D"] = "ACCTGCCTAGAACTGGCGGGGACCTATCTTGGGATTTACCCCGCCGGCTCGACGCATATCGAAAACGCTTTAGGCCCTTACCACCTCAGTGTACTATCGAACCCGCTACCTAATACGGTGTGGAAAGGCAATCTCATGTACAGAACGAAGAAGGAGGCCGATTACTGCCTCCGTCGTGACCTAGTTCTGCCGACTCCCTC",
+        };
+        if (reversed)
+            sequences = sequences.Reverse().ToDictionary(kv => kv.Key, kv => kv.Value);
+
+        var support = PhylogeneticAnalyzer.Bootstrap(
+            sequences, replicates: 2000, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance,
+            treeMethod: PhylogeneticAnalyzer.TreeMethod.NeighborJoining, seed: Seed);
+
+        // The one internal split AB|CD, keyed by the side below the reference tree's internal node.
+        Assert.That(support.Values, Is.EqualTo(new[] { 1.0 }));
+        Assert.That(support.Keys.Single(), Is.AnyOf("A|B", "C|D"));
+    }
+
+    // ape 5.7.1 boot.phylo(B = 100000, jumble = TRUE), dist.dna(model = "raw"):
+    // nj, rooted = FALSE; hclust "average" (UPGMA), rooted = TRUE.
+    [TestCase(PhylogeneticAnalyzer.TreeMethod.NeighborJoining,
+        new[] { "t4|t6", "t1|t2|t3", "t1|t2", "t0|t5" }, new[] { 0.861, 0.998, 0.951, 1.000 })]
+    [TestCase(PhylogeneticAnalyzer.TreeMethod.UPGMA,
+        new[] { "t1|t2|t3", "t0|t4|t5|t6", "t4|t6", "t0|t5", "t1|t2" }, new[] { 0.904, 0.555, 0.932, 0.937, 0.680 })]
+    public void Bootstrap_MatchesApeBootPhylo(
+        PhylogeneticAnalyzer.TreeMethod method, string[] clades, double[] apeSupport)
+    {
+        var sequences = new Dictionary<string, string>
+        {
+            ["t0"] = "ATTCCGGGGTCAGGAGCACACTACGAGTATTCAGCAGTTTTACTGAACAGCGGCGAACGAAGATAACAAAGTCGTCCCTA",
+            ["t1"] = "ACCCCGGGATCATGCGGACTCTAGGAGTGATCCGCAGTTTTACTGGTAAGCGGCGGGAGAAGTCAATACAATCGTCACTA",
+            ["t2"] = "AGCTCGGGATCATGCGGACTCTAGGAGTGATCCGCAGTATTACTGGTATGCGGCGGGCGAAGTCAATACAATCGACCCTA",
+            ["t3"] = "AGCCCTGGGTAATGCGGACTCTAGGAGTGATCCGCAGTTTTACTGGAAAGCGGCGAGCGGAGTCAATACAATCGTCCCTA",
+            ["t4"] = "AGTCCGGGGTCAGGCGGACTCTACGAGTGTTCCGCAGTTATACTGGAAAGCAGCGAACGAAGACAAAACAAACTTCGCTC",
+            ["t5"] = "AGTCCGGGGTCAGGAGGACACTACGAGTATTCCGAAGTTTTACTGAAAATCGGCGAACGAAGAGAACAAAATCGTCCCTA",
+            ["t6"] = "AGTCCGGGGTCAGGCGGACTCTACGAGTGTTACGCGGTTTTACTGGAAAGCGGCGAACGAAGACAATACAAACGTCGCTA",
+        };
+
+        var support = PhylogeneticAnalyzer.Bootstrap(
+            sequences, replicates: 20000, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance,
+            treeMethod: method, seed: Seed);
+
+        Assert.That(support.Keys, Is.EquivalentTo(clades));
+        Assert.Multiple(() =>
+        {
+            // Monte-Carlo tolerance (NJ ties are also broken differently by the two programs).
+            for (int i = 0; i < clades.Length; i++)
+                Assert.That(support[clades[i]], Is.EqualTo(apeSupport[i]).Within(0.015), clades[i]);
+        });
+    }
+
+    [Test]
+    [Description("R2: taxon names containing '|' must not merge different clades into one key.")]
+    public void Bootstrap_NamesContainingSeparator_KeepDistinctKeys()
+    {
+        var sequences = new Dictionary<string, string>
+        {
+            ["a"] = "AAAAAAAA",
+            ["b|c"] = "AAAAAAAA",
+            ["a|b"] = "GGGGGGGG",
+            ["c"] = "GGGGGGGG",
+        };
+
+        var support = PhylogeneticAnalyzer.Bootstrap(
+            sequences, replicates: 10, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: Seed);
+
+        Assert.That(support.Keys, Is.EquivalentTo(new[] { "a|'b|c'", "'a|b'|c" }));
+        Assert.That(support.Values, Has.All.EqualTo(1.0));
+    }
+
+    [Test]
+    [Description("R3: clade keys are in ordinal order, independent of the current culture.")]
+    [SetCulture("en-US")]
+    public void Bootstrap_CladeKeys_AreOrdinallySorted()
+    {
+        var sequences = new Dictionary<string, string>
+        {
+            ["a"] = "AAAAAAAA",
+            ["B"] = "AAAAAAAA",
+            ["c"] = "GGGGGGGG",
+            ["d"] = "GGGGGGGG",
+        };
+
+        var support = PhylogeneticAnalyzer.Bootstrap(
+            sequences, replicates: 10, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: Seed);
+
+        Assert.That(support.Keys, Is.EquivalentTo(new[] { "B|a", "c|d" }));
+    }
+
+    [Test]
+    public void Bootstrap_NullSequenceValue_Throws()
+    {
+        var sequences = new Dictionary<string, string> { ["A"] = "ACGT", ["B"] = null! };
+        Assert.Throws<ArgumentException>(() => PhylogeneticAnalyzer.Bootstrap(sequences));
     }
 
     #endregion
@@ -351,7 +473,7 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
 
     #region Helpers
 
-    // Mirrors PhylogeneticAnalyzer.GetClades/CollectClades: non-trivial clade = sorted '|'-joined
+    // Mirrors the Bootstrap clade keys of a rooted tree: non-trivial clade = sorted '|'-joined
     // leaf names of a subtree with >1 and < all leaves.
     private static HashSet<string> NonTrivialCladeKeys(PhylogeneticAnalyzer.PhyloNode root)
     {
@@ -366,7 +488,7 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
             if (node.IsLeaf) return new List<string> { node.Name };
             var taxa = Collect(node.Left, acc, total)
                 .Concat(Collect(node.Right, acc, total))
-                .OrderBy(n => n).ToList();
+                .OrderBy(n => n, StringComparer.Ordinal).ToList();
             if (taxa.Count > 1 && taxa.Count < total)
                 acc.Add(string.Join("|", taxa));
             return taxa;

@@ -83,8 +83,8 @@ public class ProteinMotifCombinatorialTests
     // Dimensions: eValueThreshold(3) × minDomainLen(3) × nProfiles(3). Grid 3×3×3 = 27.
     //
     // Model (exact PROSITE pattern scan): FindDomains scans a fixed library of EXACT PROSITE
-    // PATTERN signatures (zinc finger C2H2 PS00028/PF00096, WD-repeats PS00678/PF00400, kinase
-    // ATP-binding PS00017/PF00069) and reports each hit's span and score. SH3/PDZ are PROFILE-only
+    // PATTERN signatures (zinc finger C2H2 PS00028/PF00096, WD-repeats PS00678/PF00400, protein
+    // kinase ATP-binding PS00107/PF00069, P-loop PS00017) and reports each hit's span and score. SH3/PDZ are PROFILE-only
     // (PS50002/PS50106) and are intentionally not detected. The library is fixed, so nProfiles is
     // realised as the number of distinct domain types planted; eValueThreshold/minDomainLen are
     // caller-side score/length filters on the output.
@@ -98,7 +98,7 @@ public class ProteinMotifCombinatorialTests
     private static readonly (string Acc, string Motif)[] DomainMotifs =
     {
         ("PF00096", "CAACAAALAAAAAAAAHAAAH"), // zinc finger C2H2 (PS00028)
-        ("PF00069", "AAAAAGKS"),             // kinase ATP-binding / P-loop (PS00017)
+        ("PS00017", "AAAAAGKS"),             // P-loop / Walker A (PS00017)
         ("PF00400", "LVSASQDGKLIIWDS"),      // WD-repeats (PS00678); real GBB1_HUMAN repeat
     };
 

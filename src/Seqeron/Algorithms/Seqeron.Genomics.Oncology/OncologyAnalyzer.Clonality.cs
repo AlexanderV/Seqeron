@@ -1007,29 +1007,35 @@ public static partial class OncologyAnalyzer
     public const double ChipVafThreshold = 0.02;
 
     /// <summary>
-    /// Default canonical CHIP driver-gene panel (HGNC symbols, upper-case): genes recurrently mutated in
-    /// clonal hematopoiesis. Source: Steensma et al. (2015) Fig. 2A and Genovese et al. (2014),
-    /// <i>NEJM</i> 371(26):2477–2487 ("Four genes (DNMT3A, TET2, ASXL1, and PPM1D) had disproportionately
-    /// high numbers of somatic mutations"; JAK2 V617F and SF3B1 K700E recurrent; SRSF2/TP53 are established
-    /// CHIP drivers). This is a labelled canonical set, NOT an invented value — callers may override it via
-    /// the <c>chipGenes</c> parameter (the algorithm is gene-panel-agnostic, per Razavi et al. 2019).
+    /// Minimum VAF of an X-linked gene mutation in a male to meet the CHIP definition: WHO classification, 5th edition
+    /// (Khoury et al. 2022, <i>Leukemia</i> 36:1703–1719) — "a variant allele fraction (VAF) of ≥ 2% (≥4% for X-linked
+    /// gene mutations in males)" (a hemizygous mutation contributes to the VAF twice as much per cell).
+    /// </summary>
+    public const double ChipXLinkedMaleVafThreshold = 0.04;
+
+    /// <summary>
+    /// Default CHIP gene panel: the complete list of 19 "genes most commonly mutated in healthy older adults" of the CHIP
+    /// definition, Steensma et al. (2015), <i>Blood</i> 126(1):9–16, Fig. 2A. The figure's <c>MLL2</c> is the former symbol of
+    /// HGNC <c>KMT2D</c>; both spellings are members. Other published panels: <see cref="RazaviChipGenes"/> and
+    /// <see cref="WhoChipGenes"/>; any other panel is passed through the <c>chipGenes</c> parameter.
     /// </summary>
     public static readonly IReadOnlyCollection<string> DefaultChipGenes = new[]
     {
-        "DNMT3A", "TET2", "ASXL1", "TP53", "JAK2", "SF3B1", "SRSF2", "PPM1D"
+        "DNMT3A", "TET2", "JAK2", "SF3B1", "ASXL1", "TP53", "CBL", "GNB1", "BCOR", "U2AF1",
+        "CREBBP", "CUX1", "SRSF2", "KMT2D", "MLL2", "SETD2", "SETDB1", "GNAS", "PPM1D", "BCORL1",
     };
 
     /// <summary>
     /// A variant observed in plasma cell-free DNA (cfDNA) for CHIP analysis, carrying its locus, gene
-    /// symbol, and plasma VAF, plus optional matched white-blood-cell (WBC) alt-read evidence used by
-    /// <see cref="FilterCHIP(IEnumerable{ChipVariant}, IEnumerable{ChipVariant}, IReadOnlyCollection{string}?, double, int)"/>.
+    /// symbol, and VAF, plus optional matched white-blood-cell (WBC) alt-read evidence used by
+    /// <see cref="FilterCHIP(IEnumerable{ChipVariant}, IEnumerable{ChipVariant}, IReadOnlyCollection{string}?, double, int, bool)"/>.
     /// </summary>
     /// <param name="Chromosome">Contig / chromosome identifier of the locus.</param>
     /// <param name="Position">1-based reference position.</param>
     /// <param name="ReferenceAllele">Reference allele.</param>
     /// <param name="AlternateAllele">Alternate (mutant) allele.</param>
     /// <param name="Gene">HGNC gene symbol the variant falls in (case-insensitive on comparison).</param>
-    /// <param name="Vaf">Plasma variant allele fraction in [0, 1].</param>
+    /// <param name="Vaf">Variant allele fraction in the sequenced sample, in [0, 1].</param>
     /// <param name="AltReads">Alternate (mutant) supporting reads at this locus (≥ 0); used as WBC evidence.</param>
     public readonly record struct ChipVariant(
         string Chromosome,
@@ -1042,7 +1048,7 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Reports whether a gene symbol belongs to the CHIP driver-gene panel (case-insensitive). Source:
-    /// Steensma et al. (2015) / Genovese et al. (2014) canonical driver genes; the panel is caller-supplied
+    /// Steensma et al. (2015) Fig. 2A; the panel is caller-supplied
     /// when <paramref name="chipGenes"/> is provided, otherwise <see cref="DefaultChipGenes"/>.
     /// </summary>
     /// <param name="gene">Gene symbol to test (null/empty ⇒ <c>false</c>).</param>
@@ -1072,33 +1078,33 @@ public static partial class OncologyAnalyzer
     /// flagged CHIP when its gene is in the CHIP driver panel AND its plasma VAF is at or above
     /// <paramref name="minVaf"/> (default <see cref="ChipVafThreshold"/> = 0.02). Source: Steensma et al.
     /// (2015) — a somatic mutation in a gene recurrently mutated in hematologic malignancies at VAF ≥ 2%.
-    /// This is a candidate flag; the definitive tumour-vs-CH origin test is matched-WBC subtraction
-    /// (<see cref="FilterCHIP(IEnumerable{ChipVariant}, IEnumerable{ChipVariant}, IReadOnlyCollection{string}?, double, int)"/>,
-    /// Razavi et al. 2019).
+    /// For a male patient the threshold on chromosome X is <see cref="ChipXLinkedMaleVafThreshold"/> (WHO 2022).
+    /// This is a candidate flag by gene; <see cref="IdentifyWhoChipDrivers"/> applies the WHO mutation-level criteria, and the
+    /// tumour-vs-CH origin of a plasma variant is decided by <see cref="CallCfDnaVariantOrigin"/> (Razavi et al. 2019).
     /// </summary>
     /// <param name="variants">cfDNA variants to screen (non-null).</param>
     /// <param name="chipGenes">Optional caller-supplied CHIP panel; defaults to <see cref="DefaultChipGenes"/>.</param>
     /// <param name="minVaf">Minimum VAF to meet the CHIP definition (default <see cref="ChipVafThreshold"/>); must be in (0, 1].</param>
+    /// <param name="isMale">
+    /// <c>true</c> for a male patient: a variant on chromosome X then needs a VAF of at least
+    /// max(<paramref name="minVaf"/>, <see cref="ChipXLinkedMaleVafThreshold"/>). Default <c>false</c> (female or unknown).
+    /// </param>
     /// <returns>The subset of <paramref name="variants"/> flagged as candidate CHIP, in input order.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="variants"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="minVaf"/> ∉ (0, 1].</exception>
     public static IReadOnlyList<ChipVariant> IdentifyCHIPVariants(
         IEnumerable<ChipVariant> variants,
         IReadOnlyCollection<string>? chipGenes = null,
-        double minVaf = ChipVafThreshold)
+        double minVaf = ChipVafThreshold,
+        bool isMale = false)
     {
         ArgumentNullException.ThrowIfNull(variants);
-
-        if (!(minVaf > 0.0) || minVaf > 1.0)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(minVaf), minVaf, "Minimum CHIP VAF must be in the interval (0, 1].");
-        }
+        ValidateVafThreshold(minVaf, nameof(minVaf));
 
         var result = new List<ChipVariant>();
         foreach (ChipVariant variant in variants)
         {
-            if (IsCanonicalChipGene(variant.Gene, chipGenes) && variant.Vaf >= minVaf)
+            if (MeetsChipHeuristic(variant, chipGenes, minVaf, isMale))
             {
                 result.Add(variant);
             }
@@ -1107,24 +1113,58 @@ public static partial class OncologyAnalyzer
         return result;
     }
 
+    // Gene ∈ panel ∧ VAF ≥ threshold (Steensma 2015), the threshold raised to ≥ 4% on a male's X (WHO 2022).
+    private static bool MeetsChipHeuristic(
+        ChipVariant variant, IReadOnlyCollection<string>? chipGenes, double minVaf, bool isMale) =>
+        IsCanonicalChipGene(variant.Gene, chipGenes) && MeetsChipVaf(variant, minVaf, isMale);
+
+    private static bool MeetsChipVaf(ChipVariant variant, double minVaf, bool isMale)
+    {
+        bool hemizygous = isMale
+            && variant.Chromosome is not null
+            && NormalizeChromosomeName(variant.Chromosome).Equals("X", StringComparison.OrdinalIgnoreCase);
+        return variant.Vaf >= (hemizygous ? Math.Max(minVaf, ChipXLinkedMaleVafThreshold) : minVaf);
+    }
+
+    private static void ValidateVafThreshold(double vaf, string parameterName)
+    {
+        if (!(vaf > 0.0) || vaf > 1.0)
+        {
+            throw new ArgumentOutOfRangeException(parameterName, vaf, "A VAF threshold must be in the interval (0, 1].");
+        }
+    }
+
+    private static void ValidateMinimumReads(int reads, string parameterName)
+    {
+        if (reads < 1)
+        {
+            throw new ArgumentOutOfRangeException(parameterName, reads, "Minimum WBC alt reads must be at least 1.");
+        }
+    }
+
     /// <summary>
-    /// Removes clonal-hematopoiesis (CHIP) confounder variants from a plasma cfDNA call set so that the
-    /// retained variants are candidate tumour-derived variants. A cfDNA variant is removed when EITHER
-    /// (a) it is also detected in the matched white-blood-cell (WBC) sample at the same locus — the
-    /// definitive matched-WBC origin test (Razavi et al. 2019, <i>Nat Med</i> 25:1928–1937: matched
-    /// cfDNA–WBC sequencing assigns variant origin tumour-vs-CH) — OR (b) it meets the gene + VAF CHIP
-    /// heuristic (<see cref="IdentifyCHIPVariants"/>, Steensma et al. 2015). Rule (a) applies regardless of
-    /// gene; rule (b) is the fallback when no matched-WBC evidence exists. Output is a subset of the input
-    /// in input order.
+    /// Removes clonal-hematopoiesis (CHIP) confounders from a plasma cfDNA call set by a presence/absence rule. A cfDNA
+    /// variant is removed when EITHER (a) the matched white-blood-cell (WBC) sample carries it at the same locus with at least
+    /// <paramref name="minWbcAltReads"/> alt reads, regardless of gene, OR (b) the matched WBC does not settle its origin and it
+    /// meets the gene + VAF CHIP heuristic (<see cref="IdentifyCHIPVariants"/>, Steensma et al. 2015). Rule (b) is only a
+    /// fallback for missing WBC evidence: a locus that was genotyped in the WBC and is negative there (an entry with 0 alt reads
+    /// and VAF 0) is not blood-derived, so its variant is retained whatever its gene, as in Razavi et al. (2019),
+    /// <i>Nat Med</i> 25:1928–1937, whose origin labels use the matched WBC and never the gene. Output is a subset of the input in
+    /// input order.
+    /// <para>
+    /// Rule (a) ignores the plasma and WBC depths. When these are known, use <see cref="CallCfDnaVariantOrigin"/>, the
+    /// Razavi et al. (2019) procedure itself, which also separates germline and ambiguous variants.
+    /// </para>
     /// </summary>
     /// <param name="variants">Plasma cfDNA variants to filter (non-null).</param>
     /// <param name="whiteBloodCellVariants">
-    /// Matched WBC variants; a cfDNA variant sharing a locus (chromosome, position, ref, alt) with a WBC
-    /// variant carrying ≥ <paramref name="minWbcAltReads"/> alt reads is treated as WBC/CH-derived.
+    /// Matched WBC genotypes; a locus is (chromosome, position, ref, alt). Include the loci that are negative in the WBC (0 alt
+    /// reads, VAF 0) so that rule (b) is not applied to them.
     /// </param>
     /// <param name="chipGenes">Optional caller-supplied CHIP panel; defaults to <see cref="DefaultChipGenes"/>.</param>
     /// <param name="minVaf">Minimum VAF for the gene+VAF CHIP heuristic (default <see cref="ChipVafThreshold"/>); in (0, 1].</param>
-    /// <param name="minWbcAltReads">Minimum alt reads in matched WBC to count the locus as present (default 1; Wan et al. 2020).</param>
+    /// <param name="minWbcAltReads">Minimum alt reads in matched WBC to count the locus as present (default 1).</param>
+    /// <param name="isMale">Male patient: the heuristic's X-chromosome threshold is 4% (see <see cref="IdentifyCHIPVariants"/>).</param>
     /// <returns>cfDNA variants retained as candidate tumour-derived, in input order.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="variants"/> or <paramref name="whiteBloodCellVariants"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="minVaf"/> ∉ (0, 1], or <paramref name="minWbcAltReads"/> &lt; 1.</exception>
@@ -1133,39 +1173,42 @@ public static partial class OncologyAnalyzer
         IEnumerable<ChipVariant> whiteBloodCellVariants,
         IReadOnlyCollection<string>? chipGenes = null,
         double minVaf = ChipVafThreshold,
-        int minWbcAltReads = DefaultMrdMinSupportingReads)
+        int minWbcAltReads = DefaultMrdMinSupportingReads,
+        bool isMale = false)
     {
         ArgumentNullException.ThrowIfNull(variants);
         ArgumentNullException.ThrowIfNull(whiteBloodCellVariants);
+        ValidateVafThreshold(minVaf, nameof(minVaf));
+        ValidateMinimumReads(minWbcAltReads, nameof(minWbcAltReads));
 
-        if (!(minVaf > 0.0) || minVaf > 1.0)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(minVaf), minVaf, "Minimum CHIP VAF must be in the interval (0, 1].");
-        }
-
-        if (minWbcAltReads < 1)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(minWbcAltReads), minWbcAltReads, "Minimum WBC alt reads must be at least 1.");
-        }
-
-        // Build the set of loci present in the matched WBC (alt reads >= cutoff) for O(1) lookup.
-        var wbcLoci = new HashSet<(string, int, string, string)>();
+        var wbcPositive = new HashSet<(string, int, string, string)>();
+        var wbcSeen = new HashSet<(string, int, string, string)>();
+        var wbcTrace = new HashSet<(string, int, string, string)>();
         foreach (ChipVariant wbc in whiteBloodCellVariants)
         {
+            (string, int, string, string) key = LocusKey(wbc);
+            wbcSeen.Add(key);
             if (wbc.AltReads >= minWbcAltReads)
             {
-                wbcLoci.Add(LocusKey(wbc));
+                wbcPositive.Add(key);
+            }
+            else if (wbc.AltReads != 0 || wbc.Vaf != 0.0)
+            {
+                wbcTrace.Add(key); // some mutant signal below the cutoff: not a negative genotype
             }
         }
 
         var retained = new List<ChipVariant>();
         foreach (ChipVariant variant in variants)
         {
-            bool inMatchedWbc = wbcLoci.Contains(LocusKey(variant));
-            bool meetsChipHeuristic = IsCanonicalChipGene(variant.Gene, chipGenes) && variant.Vaf >= minVaf;
-            if (!inMatchedWbc && !meetsChipHeuristic)
+            (string, int, string, string) key = LocusKey(variant);
+            if (wbcPositive.Contains(key))
+            {
+                continue;
+            }
+
+            bool wbcNegative = wbcSeen.Contains(key) && !wbcTrace.Contains(key);
+            if (wbcNegative || !MeetsChipHeuristic(variant, chipGenes, minVaf, isMale))
             {
                 retained.Add(variant);
             }
@@ -1206,7 +1249,15 @@ public static partial class OncologyAnalyzer
     public const double LymphNodeWbcVafFold = 1.5;
 
     /// <summary>
-    /// The called origin of a tumour/plasma variant under strict matched-WBC origin calling.
+    /// Population frequency above which a variant is a putative germline polymorphism. Source: Bolton et al. (2020),
+    /// <i>Nat Genet</i> 52(11):1219–1226 — "To further filter putative germline polymorphisms that passed the blood/tumor …
+    /// ratio due to allelic imbalance in the tumor specimen, we removed any variant reported in any population in the gnomAD
+    /// database at a frequency greater than 0.005."
+    /// </summary>
+    public const double ChipMaxPopulationFrequency = 0.005;
+
+    /// <summary>
+    /// The called origin of a tumour-biopsy variant under strict matched-WBC origin calling.
     /// Source: Bolton et al. (2020), <i>Nat Genet</i> 52(11):1219–1226; Razavi et al. (2019), <i>Nat Med</i>
     /// 25:1928–1937.
     /// </summary>
@@ -1220,7 +1271,13 @@ public static partial class OncologyAnalyzer
         /// VAF ≥ <see cref="ChipVafThreshold"/> with ≥ <see cref="ChipMinWbcSupportingReads"/> supporting
         /// reads, and a WBC-to-tumour VAF ratio ≥ the configured fold (Bolton et al. 2020).
         /// </summary>
-        Chip = 1
+        Chip = 1,
+
+        /// <summary>
+        /// The variant passes the blood/tumour rule but is a known polymorphism (highest gnomAD population frequency &gt;
+        /// <see cref="ChipMaxPopulationFrequency"/>), i.e. putative germline (Bolton et al. 2020).
+        /// </summary>
+        Germline = 2
     }
 
     /// <summary>
@@ -1235,20 +1292,22 @@ public static partial class OncologyAnalyzer
     /// <param name="AlternateAllele">Alternate (mutant) allele.</param>
     /// <param name="Vaf">WBC variant allele fraction in [0, 1].</param>
     /// <param name="AltReads">Alternate (mutant) supporting reads in the WBC sample (≥ 0).</param>
+    /// <param name="MaxPopulationFrequency">Highest gnomAD frequency in any population; 0 = not reported.</param>
     public readonly record struct WbcObservation(
         string Chromosome,
         int Position,
         string ReferenceAllele,
         string AlternateAllele,
         double Vaf,
-        int AltReads = 0);
+        int AltReads = 0,
+        double MaxPopulationFrequency = 0.0);
 
     /// <summary>
-    /// The called origin of a single tumour/plasma <see cref="ChipVariant"/> together with the matched-WBC
+    /// The called origin of a single tumour <see cref="ChipVariant"/> together with the matched-WBC
     /// evidence the call was based on.
     /// </summary>
-    /// <param name="Variant">The tumour/plasma variant whose origin was called.</param>
-    /// <param name="Origin">The called origin (<see cref="VariantOrigin.Chip"/> or <see cref="VariantOrigin.Tumor"/>).</param>
+    /// <param name="Variant">The tumour variant whose origin was called.</param>
+    /// <param name="Origin">The called origin (<see cref="VariantOrigin"/>).</param>
     /// <param name="WbcVaf">The matched-WBC VAF at this locus, or <c>0</c> when the locus is absent from the WBC sample.</param>
     /// <param name="WbcAltReads">The matched-WBC supporting alt reads at this locus, or <c>0</c> when absent.</param>
     public readonly record struct VariantOriginCall(
@@ -1258,20 +1317,20 @@ public static partial class OncologyAnalyzer
         int WbcAltReads);
 
     /// <summary>
-    /// Performs <b>strict matched-WBC origin calling</b>: given per-variant matched white-blood-cell (WBC)
-    /// observations, assigns each tumour/plasma variant an origin instead of using the gene + VAF heuristic.
-    /// A variant is called <see cref="VariantOrigin.Chip"/> (white-blood-cell / clonal-hematopoiesis derived)
-    /// when a matched-WBC observation exists at the same locus that ALL hold: its WBC VAF is at or above
-    /// <paramref name="chipMinWbcVaf"/> (Bolton et al. 2020: ≥ 2%), it carries at least
-    /// <paramref name="minWbcAltReads"/> supporting reads (Bolton et al. 2020: ≥ 10), and its WBC VAF is at
-    /// least <paramref name="wbcVafFold"/> times the variant's tumour/plasma VAF (Bolton et al. 2020: ≥ 2×,
-    /// or use <see cref="LymphNodeWbcVafFold"/> = 1.5× for a lymph-node biopsy). Otherwise the variant is
-    /// called <see cref="VariantOrigin.Tumor"/> (tumour-derived / somatic). This is the definitive
-    /// origin test (Razavi et al. 2019: matched cfDNA–WBC sequencing assigns variant origin tumour-vs-CH);
-    /// it does NOT apply the <see cref="IdentifyCHIPVariants"/> gene + VAF fallback, so it does not
-    /// over-remove driver-gene variants that are genuinely absent from the matched WBC.
+    /// Calls the origin of variants found in a <b>solid tumour biopsy</b> from the matched blood (WBC) sample with the
+    /// blood/tumour rule of Bolton et al. (2020), <i>Nat Genet</i> 52(11):1219–1226. A variant is
+    /// <see cref="VariantOrigin.Chip"/> when the matched WBC carries it at the same locus with VAF ≥ <paramref name="chipMinWbcVaf"/>
+    /// (2%), at least <paramref name="minWbcAltReads"/> supporting reads (10) and a VAF of at least
+    /// <paramref name="wbcVafFold"/> times the tumour VAF (2×; <see cref="LymphNodeWbcVafFold"/> = 1.5× for a lymph-node biopsy);
+    /// it is <see cref="VariantOrigin.Germline"/> when it passes that rule but its population frequency exceeds
+    /// <see cref="ChipMaxPopulationFrequency"/>; otherwise it is <see cref="VariantOrigin.Tumor"/>. No gene panel is used.
+    /// <para>
+    /// <b>Not for plasma cfDNA.</b> The fold rule assumes that leukocytes are a minor contaminant of the sample. Plasma cfDNA is
+    /// mostly released by blood cells, so a clonal-hematopoiesis variant has about the same VAF in plasma and WBC and this rule
+    /// would call it tumour. Use <see cref="CallCfDnaVariantOrigin"/> for plasma.
+    /// </para>
     /// </summary>
-    /// <param name="variants">Tumour/plasma variants whose origin is to be called (non-null).</param>
+    /// <param name="variants">Tumour-biopsy variants whose origin is to be called; <see cref="ChipVariant.Vaf"/> is the tumour VAF (non-null).</param>
     /// <param name="whiteBloodCellObservations">Matched-WBC observations carrying per-locus WBC VAF and alt reads (non-null).</param>
     /// <param name="wbcVafFold">
     /// Minimum WBC-to-tumour VAF ratio for a WBC call (default <see cref="DefaultWbcVafFold"/> = 2.0; pass
@@ -1298,25 +1357,17 @@ public static partial class OncologyAnalyzer
                 nameof(wbcVafFold), wbcVafFold, "WBC-to-tumour VAF fold ratio must be at least 1.");
         }
 
-        if (!(chipMinWbcVaf > 0.0) || chipMinWbcVaf > 1.0)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(chipMinWbcVaf), chipMinWbcVaf, "Minimum WBC VAF must be in the interval (0, 1].");
-        }
+        ValidateVafThreshold(chipMinWbcVaf, nameof(chipMinWbcVaf));
+        ValidateMinimumReads(minWbcAltReads, nameof(minWbcAltReads));
 
-        if (minWbcAltReads < 1)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(minWbcAltReads), minWbcAltReads, "Minimum WBC alt reads must be at least 1.");
-        }
-
-        // Index the matched-WBC observations by locus. If several observations map to the same locus, keep
-        // the one with the strongest evidence (highest VAF) so a confident WBC call is not missed.
+        // One observation per locus: among repeated ones, those with enough reads take precedence, then the highest VAF, so a
+        // poorly covered observation cannot hide a confident one.
         var wbcByLocus = new Dictionary<(string, int, string, string), WbcObservation>();
         foreach (WbcObservation obs in whiteBloodCellObservations)
         {
             (string, int, string, string) key = LocusKey(obs);
-            if (!wbcByLocus.TryGetValue(key, out WbcObservation existing) || obs.Vaf > existing.Vaf)
+            if (!wbcByLocus.TryGetValue(key, out WbcObservation existing)
+                || (obs.AltReads >= minWbcAltReads, obs.Vaf).CompareTo((existing.AltReads >= minWbcAltReads, existing.Vaf)) > 0)
             {
                 wbcByLocus[key] = obs;
             }
@@ -1341,7 +1392,9 @@ public static partial class OncologyAnalyzer
                 bool meetsFold = wbc.Vaf >= wbcVafFold * variant.Vaf;
                 if (meetsVaf && meetsReads && meetsFold)
                 {
-                    origin = VariantOrigin.Chip;
+                    origin = wbc.MaxPopulationFrequency > ChipMaxPopulationFrequency
+                        ? VariantOrigin.Germline
+                        : VariantOrigin.Chip;
                 }
             }
 

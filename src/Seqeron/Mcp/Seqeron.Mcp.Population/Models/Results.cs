@@ -5,10 +5,10 @@ namespace Seqeron.Mcp.Population.Tools;
 // ================================
 
 /// <summary>Result of allele_frequencies operation.</summary>
-public record AlleleFrequenciesResult(double MajorFreq, double MinorFreq);
+public record AlleleFrequenciesResult(double? MajorFreq, double? MinorFreq);
 
 /// <summary>Result of minor_allele_frequency operation.</summary>
-public record MinorAlleleFrequencyResult(double Maf);
+public record MinorAlleleFrequencyResult(double? Maf);
 
 /// <summary>
 /// Genetic variant with allele frequency data. Mirrors
@@ -31,23 +31,25 @@ public record FilterVariantsByMafResult(IReadOnlyList<VariantItem> Items);
 // ================================
 
 /// <summary>Result of nucleotide_diversity operation.</summary>
-public record NucleotideDiversityResult(double Pi);
+public record NucleotideDiversityResult(double? Pi);
 
 /// <summary>Result of wattersons_theta operation.</summary>
-public record WattersonsThetaResult(double Theta);
+public record WattersonsThetaResult(double? Theta);
 
 /// <summary>Result of tajimas_d operation.</summary>
-public record TajimasDResult(double TajimasD);
+public record TajimasDResult(double? TajimasD, double? PValueNormal, double? PValueBeta);
 
 /// <summary>Result of diversity_statistics operation.</summary>
 public record DiversityStatisticsResult(
-    double NucleotideDiversity,
-    double WattersonTheta,
-    double TajimasD,
+    double? NucleotideDiversity,
+    double? WattersonTheta,
+    double? TajimasD,
     int SegregatingSites,
     int SampleSize,
-    double HeterozygosityObserved,
-    double HeterozygosityExpected);
+    double? HeterozygosityObserved,
+    double? HeterozygosityExpected,
+    double? HeterozygosityExpectedUnbiased,
+    int AnalyzedSites);
 
 // ================================
 // Hardy-Weinberg
