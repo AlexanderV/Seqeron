@@ -116,6 +116,7 @@ at both sides of each limit were also run through the original and agree. Functi
 
 **Opened:** the same gGnome commit and preprint; github.com/mskilab-org/fishHook @c9c8587 (GPL-2), installed and run unmodified.
 
+0. Imielinski, Guo & Meyerson 2017 (Cell 168:460, PMC5564321, opened 2026-12-23 via NCBI BioC JSON): Gamma-Poisson regression of per-interval counts on eligible territory width and covariates, P(Y ≥ y) with shape θ. gGnome's `del()`/`dup()` use the Poisson form (`nb = FALSE`), which this code follows.
 1. Preprint: the background is "fishHook as a Poisson model on a per sample basis"; the code calls `score(nb = FALSE)`.
 2. Oracle `sv_gGnome_simple_oracle.R`, modes `del`, `dup` (events) and `delw`, `dupw` (windows).
 3. All 6,226 windows of one cell line: counts and p-values identical (seed 42), once the chromosomes are in the program's order (those with

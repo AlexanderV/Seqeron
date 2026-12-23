@@ -32,61 +32,25 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// ───────────────────────────────────────────────────────────────────────────
 /// ANI (Goris et al. 2007, ANIb) measures whole-genome relatedness as the mean
 /// nucleotide identity of the conserved (alignable) fragments. The query genome is
-/// cut into consecutive, NON-overlapping fragments of length L (default 1020); each
-/// fragment is placed (ungapped, full-length) against the reference; the per-fragment
-/// identity is recalculated over the WHOLE fragment length:
-///   id(fᵢ) = (matching bases of fᵢ at its best placement) / L
-///   cov(fᵢ) = alignable length / L   (1.0 for any full-length placement, else 0)
-/// A fragment qualifies iff id(fᵢ) &gt; minIdentity (0.30) AND cov(fᵢ) ≥
-/// minAlignableFraction (0.70). Then
-///   ANI(Q, R) = mean over qualifying fᵢ of id(fᵢ)
-/// (Average_Nucleotide_Identity.md §2.2; the cut-off clause is the verbatim Goris
-/// rule §2.3). The API entry under test is
-///   ComparativeGenomics.CalculateANI(string query, string reference,
-///       int fragmentLength = 1020, double minIdentity = 0.30,
-///       double minAlignableFraction = 0.70)
-///   (src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs
-///    lines 1069–1097), with the per-fragment best placement in the private
-///   BestUngappedFragmentMatch (lines 1108–1135).
+/// cut into consecutive fragments of length L (default 1020; the trailing remainder is
+/// its own fragment); each fragment is searched against the reference with BLASTN
+/// (both strands, 11-mer seeds, E ≤ 1e-15). A match qualifies iff
+/// identities / fragment length &gt; minIdentity (0.30) AND (columns − gaps) / fragment
+/// length ≥ minAlignableFraction (0.70); ANI is the mean of identities / columns over
+/// the qualifying matches (pyani <c>anib.py</c>).
 ///
-/// THE DOCUMENTED INVARIANTS (Average_Nucleotide_Identity.md §2.4):
-///   • INV-01: 0 ≤ ANI ≤ 1 — every id(fᵢ) ∈ [0,1] and the mean preserves the bound.
-///   • INV-02: identical genomes → ANI = 1.0 — every fragment is a perfect substring.
-///   • INV-03: only fragments with id &gt; 0.30 AND cov ≥ 0.70 contribute (Goris cut-off).
-///   • INV-04: fragmentation is consecutive, non-overlapping; a trailing partial
-///             fragment (&lt; L) is dropped.
-///   • INV-05: no qualifying fragment / empty / null input → 0 (mean over empty set).
-/// Every positive-result test pins the documented metric (INV-01 range, INV-02
-/// self-identity, the exact averaging formula on a hand-built example); this is the
-/// load-bearing correctness check that distinguishes a true ANI from a miscount.
-///
-/// Documented parameter / validation contract (Average_Nucleotide_Identity.md §3.3,
-/// §6.1; ComparativeGenomics.cs lines 1076–1079):
-///   • Null or empty query/reference → returns 0 (NOT an exception) — the
-///     `string.IsNullOrEmpty` guard runs FIRST (lines 1076–1077), so the empty
-///     short-circuit wins even when fragmentLength is itself degenerate.
-///   • fragmentLength ≤ 0 → ArgumentOutOfRangeException (lines 1078–1079).
-///   • query shorter than fragmentLength → 0 (no full fragment fits; the
-///     `start + fragmentLength <= query.Length` loop bound never admits a window).
-///   • reference shorter than fragmentLength → 0 (no fragment can align ≥ 70 %, so
-///     cov = 0 fails the alignable cut-off; INV-03).
-/// Input is uppercased (ToUpperInvariant) before comparison (§3.3, case-insensitive).
+/// Documented validation contract (Average_Nucleotide_Identity.md §3.3):
+///   • Null or empty query/reference → returns 0 (NOT an exception), even when
+///     fragmentLength is itself degenerate.
+///   • fragmentLength ≤ 0 → ArgumentOutOfRangeException.
+///   • sequences too short to give a significant hit → 0.
+/// Input is case-insensitive.
 ///
 /// The four BE checklist targets map to these documented behaviours:
-///   • identical genomes → ANI = 1.0 exactly (INV-02): the canonical self-identity.
-///   • no shared k-mers  → ANI = 0 (INV-05): no fragment reaches id &gt; 0.30, so the
-///                          qualifying set is empty; the mean-over-empty-set is reported
-///                          as 0. There is NO log transform in ANIb, so no log(0)/−∞
-///                          risk — the only zero-set hazard is the DivideByZero of an
-///                          empty average, which the `Count > 0 ? … : 0` guard prevents.
+///   • identical genomes → ANI = 1.0 exactly.
+///   • no shared k-mers  → ANI = 0: no seed, no hit.
 ///   • empty genome      → 0 (the IsNullOrEmpty guard; no DivideByZero on zero fragments).
-///   • single base       → 0 (a 1-base genome is shorter than any fragment ≥ 1 unless
-///                          fragmentLength = 1; we probe both the shorter-than-L case →
-///                          0 and the fragmentLength = 1 case → a well-formed identity,
-///                          with NO IndexOutOfRange on the length-1 span extraction).
-/// A positive-sanity test pins the documented worked example (§7.1): identical
-/// genomes → 1.0; one substitution in a 4-base fragment → (1+1+1+0.75)/4 = 0.9375;
-/// and an unrelated genome with no conserved fragment → 0.
+///   • single base       → 0 (too short to seed at any fragment length).
 /// </summary>
 [TestFixture]
 [Category("Fuzzing")]
@@ -132,8 +96,7 @@ public class ComparativeAniFuzzTests
     /// query fragment is a perfect substring of the reference, so id(fᵢ) = 1 for each and
     /// the mean is exactly 1.0 (INV-02, Average_Nucleotide_Identity.md §2.4). We pin
     /// EXACT equality (not merely ≈ 1): the ceiling must not drift to 0.999 or saturate
-    /// above 1. The Min(..., MaxIdentity) clamp (ComparativeGenomics.cs line 1133)
-    /// guarantees it never exceeds 1.
+    /// above 1.
     /// </summary>
     [Test]
     [CancelAfter(20000)]
@@ -150,8 +113,8 @@ public class ComparativeAniFuzzTests
     /// <summary>
     /// BE: identical genomes self-identity must hold at the off-by-one fragmentation edge
     /// where the genome length is an exact multiple of L (no trailing partial) AND where
-    /// it is not (a trailing partial fragment is dropped, INV-04). In both cases every
-    /// FULL fragment is perfect, so ANI = 1.0 — the dropped tail cannot pull it down.
+    /// it is not (the trailing partial fragment is searched as its own fragment). In both cases
+    /// every fragment is perfect, so ANI = 1.0.
     /// </summary>
     [Test]
     [CancelAfter(20000)]
@@ -160,12 +123,12 @@ public class ComparativeAniFuzzTests
         // Length 200 = exact 2 × 100 fragments (no tail).
         string exact = RandomDna(200, seed: 4242);
         ComparativeGenomics.CalculateANI(exact, exact, fragmentLength: 100)
-            .Should().Be(1.0, "two full perfect fragments with no trailing partial → mean 1.0");
+            .Should().Be(1.0, "two full perfect fragments → mean 1.0");
 
-        // Length 250 = 2 × 100 full fragments + a dropped 50-base tail (INV-04).
+        // Length 250 = 2 × 100 full fragments + a 50-base tail fragment.
         string withTail = RandomDna(250, seed: 4243);
         ComparativeGenomics.CalculateANI(withTail, withTail, fragmentLength: 100)
-            .Should().Be(1.0, "the trailing partial fragment is dropped, so only the two perfect full fragments are averaged → 1.0 (INV-04)");
+            .Should().Be(1.0, "the two full fragments and the tail are all perfect → 1.0");
     }
 
     #endregion
@@ -196,25 +159,20 @@ public class ComparativeAniFuzzTests
     }
 
     /// <summary>
-    /// BE: a borderline divergence just BELOW the 30 % identity cut-off must still floor
-    /// to 0 — pinning that INV-03 is a strict `id &gt; 0.30`, not `id ≥ 0.30 - ε`. We make a
-    /// query whose every fragment matches the reference in only ~25 % of positions, so no
-    /// fragment qualifies and ANI = 0. This guards the cut-off from silently admitting
-    /// sub-threshold noise.
+    /// BE: low-complexity sequence with a quarter of matching positions produces no 11-mer seed, so no
+    /// fragment has a hit and ANI = 0.
     /// </summary>
     [Test]
     [CancelAfter(20000)]
-    public void CalculateANI_AllFragmentsBelowIdentityCutoff_IsZero()
+    public void CalculateANI_NoSeedableSimilarity_IsZero()
     {
-        // Reference is all 'A'. Query fragment "ACCC" repeated: best placement matches
-        // only the single 'A' per 4 bases → id = 0.25 < 0.30 (cut-off), so excluded.
         string reference = new string('A', 400);
         string query = string.Concat(System.Linq.Enumerable.Repeat("ACCC", 100)); // 400 bases
 
-        double ani = ComparativeGenomics.CalculateANI(query, reference, fragmentLength: 4);
+        double ani = ComparativeGenomics.CalculateANI(query, reference, fragmentLength: 100);
 
         AssertWellFormedAni(ani);
-        ani.Should().Be(0.0, "every fragment scores id = 0.25, which is NOT > 0.30, so no fragment qualifies (INV-03) → 0");
+        ani.Should().Be(0.0, "no shared 11-mer → no BLASTN hit");
     }
 
     #endregion
@@ -318,26 +276,18 @@ public class ComparativeAniFuzzTests
     }
 
     /// <summary>
-    /// BE: at fragmentLength = 1 a single base IS a full fragment, exercising the
-    /// length-1 span extraction directly. A matching single base scores id = 1 (the lone
-    /// fragment qualifies, cov = 1.0) → ANI = 1.0; a mismatching single base scores
-    /// id = 0 &lt; 0.30 → no qualifying fragment → 0. Both must be finite and in range with
-    /// no IndexOutOfRange on the minimal span. This pins the lower fragment-size edge.
+    /// BE: at fragmentLength = 1 every base is a fragment. No single base can seed an 11-mer or reach
+    /// E ≤ 1e-15, so the result is 0; the minimal span must not fail.
     /// </summary>
     [Test]
     public void CalculateANI_SingleBase_FragmentLengthOne_IsWellFormed()
     {
-        double match = ComparativeGenomics.CalculateANI("A", "A", fragmentLength: 1);
-        AssertWellFormedAni(match);
-        match.Should().Be(1.0, "a single matching base at fragmentLength 1 is one perfect fragment → ANI 1.0");
-
-        double mismatch = ComparativeGenomics.CalculateANI("A", "C", fragmentLength: 1);
-        AssertWellFormedAni(mismatch);
-        mismatch.Should().Be(0.0, "a single mismatching base scores id = 0, which is not > 0.30 → no qualifying fragment → 0 (INV-03)");
-
-        // A single base found inside a longer reference still qualifies (best placement matches).
-        ComparativeGenomics.CalculateANI("G", "ACGT", fragmentLength: 1)
-            .Should().Be(1.0, "the lone 'G' fragment finds a perfect placement in the reference → id = 1 → ANI 1.0");
+        foreach (var (query, reference) in new[] { ("A", "A"), ("A", "C"), ("G", "ACGT") })
+        {
+            double ani = ComparativeGenomics.CalculateANI(query, reference, fragmentLength: 1);
+            AssertWellFormedAni(ani);
+            ani.Should().Be(0.0, "a 1-base fragment cannot give a significant hit");
+        }
     }
 
     #endregion
@@ -345,24 +295,23 @@ public class ComparativeAniFuzzTests
     #region Positive sanity — the documented metric on hand-built examples
 
     /// <summary>
-    /// Positive sanity (Average_Nucleotide_Identity.md §7.1 worked example): pins the EXACT
-    /// averaging formula, not just "green". Identical 16-base genomes at fragmentLength 4 →
-    /// four perfect fragments → ANI 1.0. One substitution in the last fragment ("TTTT" →
-    /// "TTTA") makes its identity 3/4 = 0.75 (> 0.30, qualifies), so ANI =
-    /// (1 + 1 + 1 + 0.75) / 4 = 0.9375 EXACTLY. This is the load-bearing check that the
-    /// per-fragment recalculated identity and the mean are computed correctly.
+    /// Positive sanity: pins the exact averaging. Four 100-nt fragments; one substitution in the middle
+    /// of the last fragment → (1 + 1 + 1 + 0.99) / 4.
     /// </summary>
     [Test]
     public void CalculateANI_WorkedExample_MatchesDocumentedValuesExactly()
     {
-        double identical = ComparativeGenomics.CalculateANI("AAAACCCCGGGGTTTT", "AAAACCCCGGGGTTTT", fragmentLength: 4);
-        AssertWellFormedAni(identical);
-        identical.Should().Be(1.0, "four perfect fragments → mean identity 1.0 (§7.1)");
+        string genome = RandomDna(400, seed: 71);
+        char[] changed = genome.ToCharArray();
+        changed[350] = changed[350] == 'A' ? 'C' : 'A';
 
-        double oneSubstitution = ComparativeGenomics.CalculateANI("AAAACCCCGGGGTTTA", "AAAACCCCGGGGTTTT", fragmentLength: 4);
+        double identical = ComparativeGenomics.CalculateANI(genome, genome, fragmentLength: 100);
+        AssertWellFormedAni(identical);
+        identical.Should().Be(1.0, "four perfect fragments → mean identity 1.0");
+
+        double oneSubstitution = ComparativeGenomics.CalculateANI(new string(changed), genome, fragmentLength: 100);
         AssertWellFormedAni(oneSubstitution);
-        oneSubstitution.Should().BeApproximately(0.9375, 1e-12,
-            "three perfect fragments (id 1) + one with a single substitution (id 0.75) → (1+1+1+0.75)/4 = 0.9375 (§7.1)");
+        oneSubstitution.Should().BeApproximately(0.9975, 1e-12, "(1 + 1 + 1 + 99/100) / 4");
     }
 
     /// <summary>

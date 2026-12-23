@@ -280,6 +280,12 @@ public class DocumentMapTests
         Assert.Throws<ObjectDisposedException>(() => _ = map.Count);
         Assert.Throws<ObjectDisposedException>(() => _ = map.TextLength);
         Assert.Throws<ObjectDisposedException>(() => DocumentMap.Of(tree));
+
+        // a legacy container (no COLLECTION section to read) is refused as well
+        var legacy = CollectionSupport.Build(dir, ["ACGT", "TT"], null, tag: "legacy");
+        EsaSuffixTree legacyTree = CollectionSupport.Open(legacy.Target);
+        legacyTree.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => DocumentMap.Of(legacyTree));
     }
 
     [Test]
