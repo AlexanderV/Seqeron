@@ -61,10 +61,14 @@ If `var(e) ≤ mean ψ′(d/2)` the prior is infinitely strong (`d0 = ∞`) and 
 
 1. Size factors `s_j`: median over genes of count / geometric mean, over genes counted in every sample.
 2. Gene-wise dispersion: maximum of the Cox-Reid adjusted profile likelihood, uphill from a moment estimate.
-3. Trend `α(μ) = a0 + a1/μ` by gamma regression, refitted without genes outside `[1e-4, 15)` times the trend; the 0.1 % trimmed
-   mean dispersion if there is no such maximum.
-4. Log-normal prior around the trend with variance `max(MAD² − ψ′((m − 2)/2), 0.25)`; final dispersion = posterior mode, or the
-   gene's own when it lies more than two residual deviations above the trend.
+3. Trend `α(μ) = a0 + a1/μ` by gamma regression. Every round uses the genes whose dispersion is within `[1e-4, 15)` times the
+   trend of the round before, starting from `0.1 + 1/μ`; the 0.1 % trimmed mean dispersion if there is no such maximum.
+4. Log-normal prior around the trend; final dispersion = posterior mode, or the gene's own when it lies more than two residual
+   deviations above the trend. The prior variance `σ²` is
+   - with more than 3 residual degrees of freedom `df = m − 2`: `max(MAD² − ψ′(df/2), 0.25)`;
+   - with 1 to 3: the `σ²` in `[0.25, 8]` that minimises the Kullback-Leibler divergence from the observed log residuals to the
+     distribution of `ln(χ²_df/df) + N(0, σ²)`. This equals maximum likelihood. The paper simulates that distribution; here its
+     density is integrated numerically.
 5. Coefficients by iteratively reweighted least squares; Wald test `p = 2·Φ(−|β|/SE)`.
 6. Count outliers: Cook's distance above the 99 % quantile of `F(2, m − 2)`. With ≥ 7 replicates the count is replaced by the
    trimmed mean and the gene is fitted again, with 3–6 the gene gets no p-value.
@@ -85,7 +89,7 @@ If `var(e) ≤ mean ψ′(d/2)` the prior is infinitely strong (`d0 = ∞`) and 
 | Aspect | `FindDifferentiallyExpressed` | `FindDifferentiallyExpressedModerated` | `FindDifferentiallyExpressedFromCounts` |
 |--------|------------------------------|----------------------------------------|----------------------------------------|
 | Input | normalised, linear scale | log2 scale | raw read counts |
-| Effect size | log2 ratio of means (pseudocount 1) | difference of log2 means | maximum-likelihood log2 coefficient |
+| Effect size | log2 ratio of means (pseudocount, default 1) | difference of log2 means | maximum-likelihood log2 coefficient |
 | Significance | Welch t-test | moderated t-test | Wald test |
 | Variance model | per gene | shrunk to a common value | dispersion shrunk to a mean-dependent trend |
 | Multiple testing | Benjamini-Hochberg | Benjamini-Hochberg | Benjamini-Hochberg after independent filtering |
@@ -112,6 +116,7 @@ If `var(e) ≤ mean ψ′(d/2)` the prior is infinitely strong (`d0 = ∞`) and 
 | `genes` | `IEnumerable<(string GeneId, IReadOnlyList<double> Condition1, IReadOnlyList<double> Condition2)>` | required | Per-gene replicate expression for the two conditions | null → empty result; per-group N ≥ 2 to be testable |
 | `alpha` | `double` | 0.05 | Adjusted-p (FDR) significance threshold | 0 < α ≤ 1 |
 | `log2FoldChangeThreshold` | `double` | 1.0 | Minimum |log2 fold change| for significance | ≥ 0 |
+| `pseudocount` | `double` | 1.0 | Added to both means in the fold change (also in `CalculateFoldChange` and `AnalyzeDifferentialExpression`) | ≥ 0, finite |
 | `expression1` | `IReadOnlyList<double>` | required | Replicates of condition 1 (control / reference) | null/empty → 0 |
 | `expression2` | `IReadOnlyList<double>` | required | Replicates of condition 2 (treatment, numerator) | null/empty → 0 |
 
@@ -141,7 +146,7 @@ If `var(e) ≤ mean ψ′(d/2)` the prior is infinitely strong (`d0 = ∞`) and 
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-- Pseudocount `c = 1` for the fold-change ratio (degenerate-input regularization). [1][5]
+- Pseudocount `c` for the fold-change ratio, default 1: the default of the same formula, `log2((mean2 + c)/(mean1 + c))`, in Seurat [12]. With `c = 0` a zero mean gives ±∞.
 - Welch-Satterthwaite degrees of freedom and the regularized incomplete beta `I_x(a,b)` (Lentz continued fraction) for the exact t tail. [3][4]
 - BH adjustment = cumulative minimum of `m·p(i)/i` from largest rank down, clamped to 1 (R `p.adjust` BH). [2]
 
@@ -158,11 +163,11 @@ If `var(e) ≤ mean ψ′(d/2)` the prior is infinitely strong (`d0 = ∞`) and 
 
 **Implementation location:** [TranscriptomeAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs)
 
-- `TranscriptomeAnalyzer.CalculateFoldChange(expression1, expression2)`: log2 fold change between two conditions.
-- `TranscriptomeAnalyzer.FindDifferentiallyExpressed(genes, alpha, log2FoldChangeThreshold)`: per-gene fold change + Welch t-test p-value + BH adjustment + two-criterion significance gate.
-- `TranscriptomeAnalyzer.AnalyzeDifferentialExpression(expressionData, ...)`: the same test, sorted by p-value, with a pseudocount of 0.01 and without genes that lack a group.
+- `TranscriptomeAnalyzer.CalculateFoldChange(expression1, expression2, pseudocount)`: log2 fold change between two conditions.
+- `TranscriptomeAnalyzer.FindDifferentiallyExpressed(genes, alpha, log2FoldChangeThreshold, pseudocount)`: per-gene fold change + Welch t-test p-value + BH adjustment + two-criterion significance gate.
+- `TranscriptomeAnalyzer.AnalyzeDifferentialExpression(expressionData, ...)`: calls `FindDifferentiallyExpressed`, sorts by p-value and leaves out genes that lack a group.
 - `TranscriptomeAnalyzer.FindDifferentiallyExpressedModerated(genes, ...)`: moderated t-test on log2 values.
-- `TranscriptomeAnalyzer.FindDifferentiallyExpressedFromCounts(genes, ...)`, `CalculateSizeFactors(samples)`: negative binomial model, in [TranscriptomeAnalyzer.CountModel.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountModel.cs).
+- `TranscriptomeAnalyzer.FindDifferentiallyExpressedFromCounts(genes, ...)`: negative binomial model, in [TranscriptomeAnalyzer.CountModel.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountModel.cs). Its size factors (`CalculateSizeFactors`) are described in [Expression_Quantification](./Expression_Quantification.md).
 - Shared helpers in `Seqeron.Genomics.Infrastructure`: `StatisticsHelper` (Welch p-value, trigamma, hypergeometric tail, BH, Pearson, LOWESS), `HierarchicalClustering`, `PrincipalComponents`.
 
 ### 5.2 Current Behavior
@@ -185,17 +190,19 @@ The t-test methods take already-normalized values; only the count model normaliz
 
 **Not implemented:**
 
-- Designs with more than two groups or with covariates, and fold-change shrinkage (off by default in DESeq2 since 1.16).
+- Designs with more than two groups or with covariates, the local-regression trend, and fold-change shrinkage (off by default in DESeq2 since 1.16).
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Fold-change pseudocount = 1 | Assumption | Only affects genes with a near-zero mean; never changes sign or non-degenerate ordering | accepted | Evidence Assumption 1 |
+| 1 | Fold-change pseudocount = 1 by default | Convention | Pulls the fold change of genes with low means towards 0; never changes its sign | accepted | default of Seurat [12]; parameter `pseudocount`. Until 2026-12 `AnalyzeDifferentialExpression` used 0.01 |
 | 2 | <2 replicates ⇒ p = 1 | Assumption | Single-replicate genes never flagged significant | accepted | Welch precondition; Evidence Assumption 2 |
 | 3 | se = 0 ⇒ p = 1 (equal means) / 0 (unequal) | Assumption | Degenerate zero-variance groups | accepted | limit of t-statistic; Evidence Assumption 3 |
-| 4 | Dispersion prior with ≤ 3 residual degrees of freedom | Deviation | The paper matches simulated residuals there; the robust variance formula is used for every size, as in PyDESeq2 | accepted | affects 2–3 replicates per group |
-| 5 | Optimiser of the count model | Deviation | A dispersion is left at its lower bound only when moments and likelihood both show no overdispersion; PyDESeq2 stops there for a few genes with a higher likelihood elsewhere, which moved p-values by at most 1.5e-3 in five simulated data sets of 800–3000 genes, but by up to 0.21 in six of 120 data sets of 40–60 genes, where a single gene shifts the common trend | accepted | `diff_count_model_oracle.py` |
+| 4 | Dispersion prior with ≤ 3 residual degrees of freedom | Deviation | The density of the paper's model is integrated instead of simulated, so there is no simulation noise; in 28 simulated designs of 3 to 5 samples the prior variance is within 0.14 of DESeq2 and the median difference of a p-value at most 0.004. Single genes near the limit for dispersion outliers can fall on the other side of it and differ by up to 0.27. PyDESeq2 uses the formula for larger designs | accepted | `diff_deseq2_oracle.R` |
+| 5 | Optimiser of the count model | Deviation | Gene-wise dispersions are exact maxima. DESeq2 and PyDESeq2 stop earlier for some genes: in 62 simulated designs the likelihood was higher here for 1147 of 6363 genes and never lower. Largest difference of a p-value from DESeq2 in 117 designs of 40–60 genes: median 7e-4, below 0.01 in 112, at most 0.046 | accepted | `diff_deseq2_oracle.R` |
+| 6 | Start of the trend iteration | Parameter not in the paper | `0.1 + 1/μ` reproduces the coefficients of DESeq2. Starting from a fit to all genes, as PyDESeq2, keeps outliers in the trend and moved p-values by more than 0.05 in 31 of the 117 designs | accepted | `diff_deseq2_oracle.R` |
+| 7 | No parametric trend | Deviation | DESeq2 changes to a local regression when its fit fails (3 of 120 designs); the trimmed mean dispersion is used here, and only when the likelihood has no maximum | open | |
 
 ## 6. Edge Cases and Limitations
 
@@ -254,3 +261,4 @@ var results = TranscriptomeAnalyzer
 9. Phipson B, Smyth GK. 2010. Permutation P-values should never be zero. Stat Appl Genet Mol Biol 9:39. https://doi.org/10.2202/1544-6115.1585
 10. Eisen MB et al. 1998. Cluster analysis and display of genome-wide expression patterns. PNAS 95:14863–14868. https://doi.org/10.1073/pnas.95.25.14863
 11. Graubert A et al. 2021. RNA-SeQC 2. Bioinformatics 37:3048–3050. https://github.com/getzlab/rnaseqc/blob/master/Metrics.md
+12. Seurat, `FoldChange` (`pseudocount.use = 1`). https://satijalab.org/seurat/reference/foldchange

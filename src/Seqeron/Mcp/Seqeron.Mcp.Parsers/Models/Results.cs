@@ -155,6 +155,10 @@ public record GenBankRecordResult(
     public List<string> DbLinks { get; init; } = new();
     public string? Comment { get; init; }
     public string LengthUnit { get; init; } = "bp";
+    /// <summary>CONTIG join() of a CON record, or null.</summary>
+    public string? Contig { get; init; }
+    /// <summary>Non-fatal inconsistencies (LOCUS length differs from the sequence).</summary>
+    public List<string> Diagnostics { get; init; } = new();
 }
 public record GenBankParseResult(List<GenBankRecordResult> Records, int Count);
 public record GenBankFeaturesResult(
@@ -228,6 +232,10 @@ public record EmblRecordResult(
 {
     /// <summary>Primary accession followed by the secondary accessions.</summary>
     public List<string> Accessions { get; init; } = new();
+    /// <summary>CO join() of a CON record, or null.</summary>
+    public string? Construct { get; init; }
+    /// <summary>Non-fatal inconsistencies (length, SQ composition, line occurrences).</summary>
+    public List<string> Diagnostics { get; init; } = new();
 }
 public record EmblParseResult(List<EmblRecordResult> Records, int Count);
 public record EmblFeaturesResult(

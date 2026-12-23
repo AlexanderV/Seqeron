@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.AnalyzeDifferentialExpression",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L429",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L430",
   "description": "Two-group differential-expression analysis with Benjamini-Hochberg FDR correction, sorted by p-value. method 'welch-t' (default): Welch t-test on normalised linear-scale values; 'moderated-t': limma-style empirical Bayes t-test on log2 values, for few replicates; 'negative-binomial': DESeq2-style model on raw read counts.",
   "inputSchema": {
     "type": "object",
@@ -25,7 +25,8 @@
       },
       "foldChangeThreshold": { "type": "number", "description": "Minimum |log2 fold change| for significance", "default": 1.0 },
       "pValueThreshold": { "type": "number", "description": "Adjusted-p-value threshold", "default": 0.05 },
-      "method": { "type": "string", "enum": ["welch-t", "moderated-t", "negative-binomial"], "description": "welch-t: normalised linear-scale values; moderated-t: log2 values; negative-binomial: raw read counts, same samples in every gene", "default": "welch-t" }
+      "method": { "type": "string", "enum": ["welch-t", "moderated-t", "negative-binomial"], "description": "welch-t: normalised linear-scale values; moderated-t: log2 values; negative-binomial: raw read counts, same samples in every gene", "default": "welch-t" },
+      "pseudocount": { "type": "number", "description": "Value added to both group means in the fold change of welch-t (>= 0); the other methods do not use it", "default": 1.0 }
     },
     "required": ["expressionData"]
   },
@@ -54,7 +55,8 @@
     { "code": 1001, "message": "expressionData cannot be null" },
     { "code": 1001, "message": "expressionData cannot be empty." },
     { "code": 1001, "message": "Expression values must be non-negative and finite (linear scale)" },
-    { "code": 1001, "message": "Unknown method" }
+    { "code": 1001, "message": "Unknown method" },
+    { "code": 1001, "message": "The pseudocount is negative or not finite" }
   ],
   "examples": [
     {

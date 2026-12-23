@@ -72,7 +72,7 @@ m('E01', 'the count is one short', RULE, 'long count = hi - lo + 1;\n        if 
 m('E02', 'a seed of exactly the maximum is withheld', RULE, 'if (count > maxOccurrences)', 'if (count >= maxOccurrences)')
 m('E03', 'the withheld interval starts at 1', RULE, '            lo = 0;\n            hi = -1;', '            lo = 1;\n            hi = -1;')
 m('E04', 'the withheld interval ends at 0 (one position)', RULE, '            lo = 0;\n            hi = -1;', '            lo = 0;\n            hi = 0;')
-m('E05', 'every seed is flagged as of the first pass', RULE, 'sink.Add(new Seed(strand, start, length, count, lo, hi, reseed));', 'sink.Add(new Seed(strand, start, length, count, lo, hi, false));')
+m('E05', 'every seed is flagged as of the first pass', RULE, 'sink.Add(new Seed(strand, start, length, count, lo, hi, reseed));', 'sink.Add(new Seed(strand, start, length, count, lo, hi, reseed && start < 0));')
 m('E06', 'the strand of a seed is always forward', RULE, 'sink.Add(new Seed(strand, start, length, count, lo, hi, reseed));', 'sink.Add(new Seed(strand - (int)strand, start, length, count, lo, hi, reseed));')
 m('E07', 'the length of a seed is one short', RULE, 'sink.Add(new Seed(strand, start, length, count, lo, hi, reseed));', 'sink.Add(new Seed(strand, start, length - 1, count, lo, hi, reseed));')
 

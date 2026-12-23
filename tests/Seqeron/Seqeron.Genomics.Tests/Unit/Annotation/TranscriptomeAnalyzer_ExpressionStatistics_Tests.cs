@@ -42,6 +42,36 @@ public class TranscriptomeAnalyzer_ExpressionStatistics_Tests
         Assert.That(results.Select(r => r.PValue), Is.EqualTo(new[] { 1.0, 0.0 }));
     }
 
+    [Test]
+    public void DifferentialExpression_BothMethodsGiveTheSameResults()
+    {
+        var genes = new[]
+        {
+            ("low", V(0, 0.1, 0), V(0.4, 0.6, 0.5)), ("high", V(100, 120, 110), V(300, 280, 320)), ("same", V(5, 6, 7), V(7, 6, 5)),
+        };
+        foreach (double pseudocount in new[] { 1, 0.01 })
+        {
+            Assert.That(AnalyzeDifferentialExpression(genes, pseudocount: pseudocount),
+                Is.EquivalentTo(FindDifferentiallyExpressed(genes, pseudocount: pseudocount)));
+        }
+
+        Assert.That(AnalyzeDifferentialExpression(genes), Is.EquivalentTo(FindDifferentiallyExpressed(genes)), "same default");
+    }
+
+    [Test]
+    public void FoldChange_Pseudocount()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(CalculateFoldChange(V(1, 3), V(8, 8), pseudocount: 0), Is.EqualTo(2).Within(1e-15), "log2(8/2)");
+            Assert.That(CalculateFoldChange(V(0), V(3)), Is.EqualTo(2).Within(1e-15), "log2((3+1)/(0+1))");
+            Assert.That(CalculateFoldChange(V(0), V(3), pseudocount: 0), Is.EqualTo(double.PositiveInfinity));
+            Assert.That(CalculateFoldChange(V(0), V(0), pseudocount: 0), Is.Zero, "equal means");
+            Assert.Throws<ArgumentOutOfRangeException>(() => CalculateFoldChange(V(1), V(2), pseudocount: -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => CalculateFoldChange(V(1), V(2), pseudocount: double.NaN));
+        });
+    }
+
     [TestCase(-1.0)]
     [TestCase(double.NaN)]
     [TestCase(double.PositiveInfinity)]

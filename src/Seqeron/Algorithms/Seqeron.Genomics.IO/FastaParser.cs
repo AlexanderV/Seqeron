@@ -1,4 +1,6 @@
 using System.Text;
+using Seqeron.Genomics.Core;
+using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.IO
 {
@@ -30,7 +32,37 @@ namespace Seqeron.Genomics.IO
         Rna = 2,
 
         /// <summary>IUPAC amino-acid one-letter codes (20 standard + B Z J X U O) plus stop '*'.</summary>
-        Protein = 3
+        Protein = 3,
+
+        /// <summary>
+        /// No alphabet check: every non-whitespace character of a sequence line is kept (Biopython
+        /// <c>SeqIO</c> FASTA parsers do not validate residues).
+        /// </summary>
+        Any = 4
+    }
+
+    /// <summary>
+    /// Options for the <see cref="FastaRecord"/> reading paths of <see cref="FastaParser"/>.
+    /// </summary>
+    public sealed record FastaReadOptions
+    {
+        /// <summary>Alphabet the sequences are validated against (default: strict DNA).</summary>
+        public SequenceAlphabet Alphabet { get; init; } = SequenceAlphabet.StrictDna;
+
+        /// <summary>
+        /// Keep the sequence letters as written (Biopython behaviour; soft-masking survives).
+        /// Default <c>false</c>: ASCII letters are mapped to upper case (NCBI BLAST query-input rule).
+        /// Validation is case-insensitive either way.
+        /// </summary>
+        public bool PreserveCase { get; init; }
+
+        /// <summary>
+        /// Accept the legacy Pearson form in which the first record is introduced by a ';' title line
+        /// instead of '&gt;' (fasta36 <c>agetlib</c>: the first line beginning with '&gt;' or ';' is the
+        /// title of the first record; later ';' lines are comments). Default <c>false</c>: ';' lines are
+        /// always comments (Biopython "fasta-pearson").
+        /// </summary>
+        public bool LegacySemicolonTitle { get; init; }
     }
 
     /// <summary>
@@ -41,34 +73,12 @@ namespace Seqeron.Genomics.IO
     /// <see cref="ParseFileAsync(string)"/> path is strict DNA-only and unchanged: it returns
     /// <see cref="FastaEntry"/> instances backed by <see cref="DnaSequence"/> (A/C/G/T only).
     /// The opt-in <see cref="SequenceAlphabet"/> overloads return <see cref="FastaRecord"/> and
-    /// accept RNA, protein, or IUPAC-ambiguous nucleotide FASTA.
+    /// accept RNA, protein, or IUPAC-ambiguous nucleotide FASTA. A title line with no sequence lines is
+    /// a record with an empty sequence on every path (Biopython <c>SeqIO</c> FASTA parsers).
     /// </remarks>
     public static class FastaParser
     {
         // --- Authoritative alphabet code sets ---------------------------------------------------
-
-        // IUPAC nucleotide codes per NC-IUB (1985), Nucleic Acids Research 13(9):3021–3030:
-        // bases A C G T U; ambiguity R Y S W K M B D H V N; gap '-'.
-        private static readonly HashSet<char> IupacNucleotideCodes = new()
-        {
-            'A', 'C', 'G', 'T', 'U',
-            'R', 'Y', 'S', 'W', 'K', 'M',
-            'B', 'D', 'H', 'V', 'N',
-            '-'
-        };
-
-        // RNA bases.
-        private static readonly HashSet<char> RnaCodes = new() { 'A', 'C', 'G', 'U' };
-
-        // IUPAC amino-acid one-letter codes: 20 standard residues + ambiguity B (Asx), Z (Glx),
-        // J (Xle), X (Xaa) + rare U (Sec), O (Pyl) + stop '*'.
-        private static readonly HashSet<char> ProteinCodes = new()
-        {
-            'A', 'R', 'N', 'D', 'C', 'Q', 'E', 'G', 'H', 'I',
-            'L', 'K', 'M', 'F', 'P', 'S', 'T', 'W', 'Y', 'V',
-            'B', 'Z', 'J', 'X', 'U', 'O',
-            '*'
-        };
 
         /// <summary>
         /// Parses a FASTA string into DNA sequences.
@@ -161,6 +171,65 @@ namespace Seqeron.Genomics.IO
             }
         }
 
+        // --- Opt-in reader options (case preservation, legacy ';' title) ------------------------
+
+        /// <summary>
+        /// Parses a FASTA string under the given <see cref="FastaReadOptions"/>.
+        /// </summary>
+        public static IEnumerable<FastaRecord> Parse(string fastaContent, FastaReadOptions options)
+        {
+            ArgumentNullException.ThrowIfNull(options);
+            return Iterate(fastaContent, options);
+
+            static IEnumerable<FastaRecord> Iterate(string fastaContent, FastaReadOptions options)
+            {
+                if (string.IsNullOrWhiteSpace(fastaContent))
+                    yield break;
+
+                using var reader = new StringReader(fastaContent);
+                foreach (var (header, sequence) in ReadRawRecords(reader, options.LegacySemicolonTitle))
+                {
+                    yield return CreateRecord(header, sequence, options.Alphabet, options.PreserveCase);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Parses a FASTA file under the given <see cref="FastaReadOptions"/>.
+        /// </summary>
+        public static IEnumerable<FastaRecord> ParseFile(string filePath, FastaReadOptions options)
+        {
+            ArgumentNullException.ThrowIfNull(options);
+            return Iterate(filePath, options);
+
+            static IEnumerable<FastaRecord> Iterate(string filePath, FastaReadOptions options)
+            {
+                using var reader = new StreamReader(filePath);
+                foreach (var (header, sequence) in ReadRawRecords(reader, options.LegacySemicolonTitle))
+                {
+                    yield return CreateRecord(header, sequence, options.Alphabet, options.PreserveCase);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Reads a FASTA file asynchronously under the given <see cref="FastaReadOptions"/>.
+        /// </summary>
+        public static IAsyncEnumerable<FastaRecord> ParseFileAsync(string filePath, FastaReadOptions options)
+        {
+            ArgumentNullException.ThrowIfNull(options);
+            return Iterate(filePath, options);
+
+            static async IAsyncEnumerable<FastaRecord> Iterate(string filePath, FastaReadOptions options)
+            {
+                using var reader = new StreamReader(filePath);
+                await foreach (var (header, sequence) in ReadRawRecordsAsync(reader, options.LegacySemicolonTitle))
+                {
+                    yield return CreateRecord(header, sequence, options.Alphabet, options.PreserveCase);
+                }
+            }
+        }
+
         /// <summary>
         /// Writes sequences to FASTA format.
         /// </summary>
@@ -241,9 +310,10 @@ namespace Seqeron.Genomics.IO
 
         // --- Shared line-oriented record reader (single state machine for sync + async paths) ---
 
-        private static IEnumerable<(string Header, string Sequence)> ReadRawRecords(TextReader reader)
+        private static IEnumerable<(string Header, string Sequence)> ReadRawRecords(
+            TextReader reader, bool legacySemicolonTitle = false)
         {
-            var state = new RecordAccumulator();
+            var state = new RecordAccumulator(legacySemicolonTitle);
             string? line;
             while ((line = reader.ReadLine()) != null)
             {
@@ -255,9 +325,10 @@ namespace Seqeron.Genomics.IO
                 yield return last;
         }
 
-        private static async IAsyncEnumerable<(string Header, string Sequence)> ReadRawRecordsAsync(TextReader reader)
+        private static async IAsyncEnumerable<(string Header, string Sequence)> ReadRawRecordsAsync(
+            TextReader reader, bool legacySemicolonTitle = false)
         {
-            var state = new RecordAccumulator();
+            var state = new RecordAccumulator(legacySemicolonTitle);
             string? line;
             while ((line = await reader.ReadLineAsync().ConfigureAwait(false)) != null)
             {
@@ -271,14 +342,18 @@ namespace Seqeron.Genomics.IO
 
         /// <summary>
         /// Line-oriented FASTA state machine: a '>' line starts a record (header = rest of line,
-        /// trimmed); ';' lines are comments; any other line contributes its non-whitespace characters
-        /// to the current sequence. A record is emitted only when it has a header and at least one
-        /// sequence character; text before the first header is ignored.
+        /// trimmed); ';' lines are comments (except a legacy ';' title of the first record, when
+        /// enabled); any other line contributes its non-whitespace characters to the current
+        /// sequence. A record is emitted for every title line, with an empty sequence when no sequence
+        /// line follows (Biopython); text before the first title is ignored.
         /// </summary>
         private sealed class RecordAccumulator
         {
+            private readonly bool _legacySemicolonTitle;
             private string? _header;
             private readonly StringBuilder _sequence = new();
+
+            public RecordAccumulator(bool legacySemicolonTitle) => _legacySemicolonTitle = legacySemicolonTitle;
 
             public bool Accept(string line, out (string Header, string Sequence) completed)
             {
@@ -292,7 +367,14 @@ namespace Seqeron.Genomics.IO
 
                 completed = default;
                 if (line.StartsWith(';'))
+                {
+                    if (_legacySemicolonTitle && _header == null)
+                        _header = line.Substring(1).Trim();
                     return false; // Pearson FASTA comment line.
+                }
+
+                if (_header == null)
+                    return false; // text before the first title line
 
                 foreach (char c in line)
                 {
@@ -304,7 +386,7 @@ namespace Seqeron.Genomics.IO
 
             public bool TryFlush(out (string Header, string Sequence) completed)
             {
-                if (_header != null && _sequence.Length > 0)
+                if (_header != null)
                 {
                     completed = (_header, _sequence.ToString());
                     return true;
@@ -321,37 +403,50 @@ namespace Seqeron.Genomics.IO
             return new FastaEntry(id, description, new DnaSequence(sequence));
         }
 
-        private static FastaRecord CreateRecord(string header, string sequence, SequenceAlphabet alphabet)
+        private static FastaRecord CreateRecord(
+            string header, string sequence, SequenceAlphabet alphabet, bool preserveCase = false)
         {
             var (id, description) = SequenceFormatHelper.SplitTitle(header);
-            // Lower-case letters are accepted and mapped to upper-case (NCBI/Wikipedia FASTA),
-            // matching the DnaSequence/RnaSequence/ProteinSequence constructors.
-            string normalized = sequence.ToUpperInvariant();
+            // Lower-case letters are accepted and mapped to upper-case (NCBI/Wikipedia FASTA), matching the
+            // DnaSequence/RnaSequence/ProteinSequence constructors. ASCII folding only: ToUpperInvariant maps U+017F 'ſ'
+            // to 'S' and U+0131 'ı' to 'I', which would silently turn an invalid character into a residue.
+            string normalized = SequenceCase.ToUpperAscii(sequence);
             ValidateAgainstAlphabet(normalized, alphabet);
-            return new FastaRecord(id, description, normalized, alphabet);
+            return new FastaRecord(id, description, preserveCase ? sequence : normalized, alphabet);
         }
 
         private static void ValidateAgainstAlphabet(string sequence, SequenceAlphabet alphabet)
         {
+            // Canonical Core predicates; the sequence is already upper-case here.
+            int invalid = alphabet switch
+            {
+                SequenceAlphabet.StrictDna => sequence.AsSpan().IndexOfInvalidDna(),
+                SequenceAlphabet.Rna => sequence.AsSpan().IndexOfInvalidRna(),
+                SequenceAlphabet.IupacNucleotide => IndexOfInvalid(sequence, IsIupacNucleotideOrGap),
+                SequenceAlphabet.Protein => IndexOfInvalid(sequence, ProteinSequence.ValidCharacters.Contains),
+                SequenceAlphabet.Any => -1,
+                _ => throw new ArgumentOutOfRangeException(nameof(alphabet), alphabet, "Unknown sequence alphabet.")
+            };
+
+            if (invalid >= 0)
+            {
+                throw new ArgumentException(
+                    $"Invalid character '{sequence[invalid]}' at position {invalid} for alphabet {alphabet}.",
+                    nameof(sequence));
+            }
+        }
+
+        // NC-IUB (1985) nucleotide codes: the 15 DNA codes of IupacHelper plus U (RNA) and the gap '-'.
+        private static bool IsIupacNucleotideOrGap(char c) => IupacHelper.IsNucleotideCode(c) || c is 'U' or '-';
+
+        private static int IndexOfInvalid(string sequence, Func<char, bool> isValid)
+        {
             for (int i = 0; i < sequence.Length; i++)
             {
-                char c = sequence[i];
-                bool valid = alphabet switch
-                {
-                    SequenceAlphabet.StrictDna => c is 'A' or 'C' or 'G' or 'T',
-                    SequenceAlphabet.IupacNucleotide => IupacNucleotideCodes.Contains(c),
-                    SequenceAlphabet.Rna => RnaCodes.Contains(c),
-                    SequenceAlphabet.Protein => ProteinCodes.Contains(c),
-                    _ => throw new ArgumentOutOfRangeException(nameof(alphabet), alphabet, "Unknown sequence alphabet.")
-                };
-
-                if (!valid)
-                {
-                    throw new ArgumentException(
-                        $"Invalid character '{c}' at position {i} for alphabet {alphabet}.",
-                        nameof(sequence));
-                }
+                if (!isValid(sequence[i]))
+                    return i;
             }
+            return -1;
         }
     }
 
@@ -392,8 +487,8 @@ namespace Seqeron.Genomics.IO
 
     /// <summary>
     /// Represents a single FASTA record parsed under a selectable <see cref="SequenceAlphabet"/>.
-    /// The raw (uppercased) sequence string is preserved verbatim, so IUPAC ambiguity codes,
-    /// RNA (U), gaps, and protein residues are kept rather than coerced into a DNA type.
+    /// The sequence string (upper-cased unless <see cref="FastaReadOptions.PreserveCase"/>) keeps IUPAC ambiguity codes,
+    /// RNA (U), gaps, and protein residues rather than coercing them into a DNA type.
     /// </summary>
     public sealed class FastaRecord
     {
@@ -416,7 +511,7 @@ namespace Seqeron.Genomics.IO
         public string? Description { get; }
 
         /// <summary>
-        /// The raw (uppercased) sequence string, validated against <see cref="Alphabet"/>.
+        /// The sequence string (upper-cased unless case was preserved), validated against <see cref="Alphabet"/>.
         /// </summary>
         public string Sequence { get; }
 

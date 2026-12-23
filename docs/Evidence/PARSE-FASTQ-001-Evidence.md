@@ -154,6 +154,13 @@ GATTTGGGGTTCAAAGCAGTATCGATCAAATAGTAAATCCATTTGTTCAACTCACAGTTT
 | TrimAdapter `ACGTACGTAGATCGGAAGAGCTTTTTAGATC` | cutadapt: `ACGTACGT` | `ACGTACGTAGATCGGAAGAGCTTTTT` | `ACGTACGT` |
 | WriteToFile first bytes | Biopython/cutadapt reject a BOM | EF BB BF 40 | 40 |
 
+## Review 2026-09, audit R1-WP2 (cutadapt 5.2, dnaio 1.2.5, FLASH 1.2.11, executed)
+
+- `TrimAdapter` vs `cutadapt.adapters.BackAdapter.match_to` on 60,000 seeded random cases (adapter 1-34 nt incl. IUPAC/N/U/I, error rate 0/0.1/0.2/0.3/1/2, -O 1-8, with and without indels, lower-case and mutated reads; 36,440 trimmed): 0 differences. Example: `ACGTACGTACGTAGATCGGTAGAGCAC`, `AGATCGGAAGAGC`, `-O 5`: `-e 0.1` gives `ACGTACGTACGT`, `-e 0` leaves it unchanged.
+- cutadapt `min_overlap = min(-O, len(adapter))`: `-a AC -O 5` on `ACGT` removes the whole read.
+- Interleaved / paired errors: dnaio `TwoFilePairedEndReader` "There are more reads in file 1 than in file 2", `InterleavedPairedEndReader` "Last record 'b/1' has no partner". `is_mate` compared on 5,000 random name pairs: 0 differences.
+- FLASH 1.2.11 (`flash -m 40 -x 1.0`) on 260 combined pairs with 437 disagreeing columns vs `CombineOverlap`: 0 differences.
+
 ## References
 
 1. Wikipedia contributors. "FASTQ format." Wikipedia, The Free Encyclopedia. https://en.wikipedia.org/wiki/FASTQ_format

@@ -2618,6 +2618,33 @@ namespace Seqeron.Genomics.Infrastructure
         }
 
         /// <summary>
+        /// 1-based ranks in ascending order; equal values share the mean of their ranks. Matches R <c>rank(x)</c> with the default
+        /// <c>ties.method = "average"</c>, e.g. {3, 1, 3, 2} → {3.5, 1, 3.5, 2}.
+        /// </summary>
+        /// <param name="values">The values, without NaN.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
+        /// <exception cref="ArgumentException">A value is NaN.</exception>
+        public static double[] AverageRanks(IReadOnlyList<double> values)
+        {
+            ArgumentNullException.ThrowIfNull(values);
+            double[] sorted = values.ToArray();
+            if (sorted.Any(double.IsNaN))
+                throw new ArgumentException("NaN has no rank.", nameof(values));
+            int[] order = Enumerable.Range(0, sorted.Length).ToArray();
+            Array.Sort(sorted, order);
+
+            var ranks = new double[sorted.Length];
+            for (int first = 0, next; first < sorted.Length; first = next)
+            {
+                next = first + 1;
+                while (next < sorted.Length && sorted[next] == sorted[first]) next++;
+                for (int i = first; i < next; i++) ranks[order[i]] = (first + 1 + next) / 2.0;
+            }
+
+            return ranks;
+        }
+
+        /// <summary>
         /// R <c>quantile(x, probability, type = 7, names = FALSE)</c> (stats/R/quantile.R, Hyndman &amp; Fan 1996 type 7),
         /// with R's own 1-based arithmetic: <c>index = 1 + (n − 1)·p</c>, <c>lo = floor(index)</c>, <c>hi = ceiling(index)</c>,
         /// <c>qs = x[lo]</c>, and <c>(1 − h)·qs + h·x[hi]</c> (h = index − lo) only when <c>index &gt; lo</c> and

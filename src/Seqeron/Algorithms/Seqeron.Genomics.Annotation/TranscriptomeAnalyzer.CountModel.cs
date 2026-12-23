@@ -2,7 +2,8 @@ namespace Seqeron.Genomics.Annotation;
 
 // Differential expression of raw read counts with the negative binomial model of DESeq2 (Love, Huber & Anders 2014, Genome
 // Biology 15:550), for the comparison of two groups. Written from the Methods section of the paper; constants the paper leaves
-// open follow PyDESeq2 (Muzellec et al. 2023, MIT licence). No code of the LGPL-licensed R package was used.
+// open follow PyDESeq2 (Muzellec et al. 2023, MIT licence) or were found by comparison with the output of DESeq2 1.42.0. No code
+// of the LGPL-licensed R package was used. Oracles: tools/review/oracles/B19/diff_count_model_oracle.py and diff_deseq2_oracle.R.
 public static partial class TranscriptomeAnalyzer
 {
     /// <summary>
@@ -39,37 +40,9 @@ public static partial class TranscriptomeAnalyzer
     private const double MaxCount = 1L << 53;
     private const int MinReplicatesToReplaceOutliers = 7;
     private const double SmallestPriorVariance = 0.25;
-
-    /// <summary>
-    /// Size factors by the median-of-ratios method (Anders &amp; Huber 2010; DESeq2): for every sample the median over genes of
-    /// count / geometric mean of the gene, using the genes counted in every sample.
-    /// </summary>
-    /// <param name="samples">Raw counts, one list per sample, genes in the same order.</param>
-    /// <exception cref="ArgumentException">Samples of different lengths, a negative or non-finite count, or no gene with
-    /// reads in every sample.</exception>
-    public static IReadOnlyList<double> CalculateSizeFactors(IReadOnlyList<IReadOnlyList<double>> samples)
-    {
-        ArgumentNullException.ThrowIfNull(samples);
-        if (samples.Count == 0) return [];
-        int geneCount = samples[0].Count;
-        if (samples.Any(s => s.Count != geneCount))
-            throw new ArgumentException("All samples must have the same number of genes.", nameof(samples));
-        foreach (double count in samples.SelectMany(s => s))
-            RequireNonNegativeFinite(count, nameof(samples));
-
-        var ratios = samples.Select(_ => new List<double>()).ToArray();
-        for (int g = 0; g < geneCount; g++)
-        {
-            if (samples.Any(s => s[g] == 0)) continue;
-            double logGeometricMean = samples.Average(s => Math.Log(s[g]));
-            for (int j = 0; j < samples.Count; j++)
-                ratios[j].Add(Math.Log(samples[j][g]) - logGeometricMean);
-        }
-
-        if (ratios[0].Count == 0)
-            throw new ArgumentException("Every gene has a sample without reads, so no size factor can be computed.", nameof(samples));
-        return ratios.Select(r => Math.Exp(StatisticsHelper.Median(r))).ToList();
-    }
+    // End of the range searched for few residual degrees of freedom; DESeq2 never reports a larger value there.
+    private const double LargestSimulatedPriorVariance = 8;
+    private const int FewResidualDf = 3;
 
     /// <summary>
     /// Differential expression of raw read counts between two conditions with the negative binomial model of DESeq2:
@@ -85,9 +58,9 @@ public static partial class TranscriptomeAnalyzer
     /// increases the number of significant genes.</param>
     /// <remarks>
     /// Love et al. (2014), Methods. The fold change is the maximum-likelihood estimate (no fold-change shrinkage), as
-    /// <c>results()</c> of DESeq2 since version 1.16. Differences from the R package: the prior variance of the dispersions
-    /// always comes from the robust residual variance, also with three or fewer residual degrees of freedom, where DESeq2
-    /// simulates it (as PyDESeq2).
+    /// <c>results()</c> of DESeq2 since version 1.16. Differences from the R package: with three or fewer residual degrees of
+    /// freedom the prior variance of the dispersions is fitted to the exact density of the residuals instead of a simulated one,
+    /// and dispersions are the exact maxima of their likelihood, where the line search of DESeq2 can stop earlier.
     /// </remarks>
     /// <exception cref="ArgumentException">Genes with different numbers of samples, a condition without samples, no replicate,
     /// invalid counts, or no gene with reads in every sample.</exception>
@@ -195,12 +168,49 @@ public static partial class TranscriptomeAnalyzer
             const double NormalUpperQuartile = 0.67448975019608171;
             double centre = StatisticsHelper.Median(residuals);
             double deviation = StatisticsHelper.Median(residuals.Select(r => Math.Abs(r - centre)).ToList()) / NormalUpperQuartile;
-            double samplingVariance = StatisticsHelper.Trigamma(design.ResidualDf / 2.0);
-            return trend with
+            double variance = design.ResidualDf <= FewResidualDf
+                ? VarianceFromResidualDistribution(residuals, design.ResidualDf)
+                : Math.Max(deviation * deviation - StatisticsHelper.Trigamma(design.ResidualDf / 2.0), SmallestPriorVariance);
+            return trend with { ResidualDeviation = deviation, Variance = variance };
+        }
+
+        // Love et al., "Three or less residuals degrees of freedom": the residuals are modelled as ln(χ²/df) + N(0, σ²), and σ²
+        // minimises the Kullback-Leibler divergence from their observed density to the modelled one. That is the σ² of maximum
+        // likelihood. The density is integrated numerically here, so the result has no simulation noise.
+        private static double VarianceFromResidualDistribution(List<double> residuals, int df)
+        {
+            const int GridSize = 24;
+            const double NodeSpacing = 0.25, LargestNode = 8;
+            const double SmallestDensity = 1e-300;
+            double[] nodes = Enumerable.Range(0, (int)(2 * LargestNode / NodeSpacing) + 1)
+                .Select(i => i * NodeSpacing - LargestNode).ToArray();
+            double[] logWeights = nodes.Select(z => -z * z / 2).ToArray();
+
+            // Density of x at variance σ², up to a constant factor: E[exp(df·u/2 − df·eᵘ/2)] with u = x − σz, z ~ N(0, 1).
+            double Loss(double logVariance)
             {
-                ResidualDeviation = deviation,
-                Variance = Math.Max(deviation * deviation - samplingVariance, SmallestPriorVariance),
-            };
+                double deviation = Math.Exp(logVariance / 2), loss = 0;
+                foreach (double residual in residuals)
+                {
+                    double density = 0;
+                    for (int i = 0; i < nodes.Length; i++)
+                    {
+                        double u = residual - deviation * nodes[i];
+                        density += Math.Exp(logWeights[i] + df / 2.0 * (u - Math.Exp(u)));
+                    }
+
+                    loss -= Math.Log(Math.Max(density, SmallestDensity));
+                }
+
+                return loss;
+            }
+
+            double low = Math.Log(SmallestPriorVariance), high = Math.Log(LargestSimulatedPriorVariance);
+            double step = (high - low) / GridSize;
+            int best = Enumerable.Range(0, GridSize + 1).MinBy(i => Loss(low + i * step));
+            double interior = GoldenSectionMinimum(
+                Loss, low + Math.Max(best - 1, 0) * step, low + Math.Min(best + 1, GridSize) * step);
+            return Math.Exp(new[] { low, interior, high }.MinBy(Loss));
         }
     }
 
@@ -293,15 +303,18 @@ public static partial class TranscriptomeAnalyzer
         return logLikelihood - 0.5 * Math.Log(firstWeight * secondWeight);
     }
 
-    // Gamma-family regression of the gene-wise dispersions on 1/mean with outliers left out iteratively; the trimmed mean
-    // dispersion when there is no such trend.
+    // Gamma-family regression of the gene-wise dispersions on 1/mean; every round leaves out the genes that are far from the
+    // trend of the round before (Love et al., "Dispersion trend"). The trimmed mean dispersion when there is no such trend.
+    // The paper does not give the first trend. This one reproduces the coefficients of DESeq2; starting from a fit to all genes,
+    // a few outliers can keep the asymptote so high that they are never left out.
     private static (double Asymptotic, double PerMean) FitDispersionTrend(List<CountFit> genes)
     {
         const int MaxRounds = 100;
-        var used = genes;
-        (double Asymptotic, double PerMean) previous = (1, 1);
+        (double Asymptotic, double PerMean) previous = (0.1, 1);
         for (int round = 0; round < MaxRounds; round++)
         {
+            var used = genes.Where(g =>
+                g.GeneDispersion / (previous.Asymptotic + previous.PerMean / g.BaseMean) is >= 1e-4 and < 15).ToList();
             if (FitGammaTrend(used) is not { } trend) break;
             if (Math.Pow(Math.Log(trend.Asymptotic / previous.Asymptotic), 2)
                 + Math.Pow(Math.Log(trend.PerMean / previous.PerMean), 2) < 1e-6)
@@ -310,8 +323,6 @@ public static partial class TranscriptomeAnalyzer
             }
 
             previous = trend;
-            used = used.Where(g =>
-                g.GeneDispersion / (trend.Asymptotic + trend.PerMean / g.BaseMean) is >= 1e-4 and < 15).ToList();
         }
 
         var dispersions = genes.Select(g => g.GeneDispersion).Where(d => d > 10 * MinDispersion).Order().ToList();
@@ -382,12 +393,13 @@ public static partial class TranscriptomeAnalyzer
         if (Math.Log(fit.GeneDispersion) > Math.Log(prior.Trend(fit.BaseMean)) + 2 * prior.ResidualDeviation)
             fit.Dispersion = fit.GeneDispersion;
 
-        // For two groups the normal equations with the ridge are those of a 2×2 system in the group sums.
+        // For two groups the normal equations with the ridge are those of a 2×2 system in the group sums. The iteration starts at
+        // the maximum of each group: from the mean of the logarithms it can diverge when the dispersion is large.
         const int MaxIterations = 250;
         const double Tolerance = 1e-12;
-        double[] start = design.Normalize(fit.Counts).Select(v => Math.Log(v + 0.1)).ToArray();
-        double intercept = start.Take(design.FirstCount).Average();
-        double effect = start.Skip(design.FirstCount).Average() - intercept;
+        const double StartOffset = 0.1; // keeps the logarithm finite in a group without reads
+        double intercept = Math.Log(GroupMean(fit, design, 0, design.FirstCount) + StartOffset);
+        double effect = Math.Log(GroupMean(fit, design, design.FirstCount, fit.Counts.Length) + StartOffset) - intercept;
         for (int iteration = 0; iteration < MaxIterations; iteration++)
         {
             double w1 = 0, w2 = 0, wz1 = 0, wz2 = 0;
@@ -410,6 +422,32 @@ public static partial class TranscriptomeAnalyzer
         }
 
         (fit.Intercept, fit.Effect) = (intercept, effect);
+    }
+
+    // Maximum-likelihood mean q of the samples [from, to) at the final dispersion, on the scale of the normalised counts: the only
+    // root of the decreasing function Σ (k − sq)/(1 + αsq), by bisection to the last bit.
+    private static double GroupMean(CountFit fit, CountDesign design, int from, int to)
+    {
+        double low = double.PositiveInfinity, high = 0;
+        for (int j = from; j < to; j++)
+        {
+            double value = fit.Counts[j] / design.SizeFactors[j];
+            (low, high) = (Math.Min(low, value), Math.Max(high, value));
+        }
+
+        while (true)
+        {
+            double middle = low + (high - low) / 2, score = 0;
+            if (middle <= low || middle >= high) return middle;
+            for (int j = from; j < to; j++)
+            {
+                double mean = design.SizeFactors[j] * middle;
+                score += (fit.Counts[j] - mean) / (1 + fit.Dispersion * mean);
+            }
+
+            if (score > 0) low = middle;
+            else high = middle;
+        }
     }
 
     private static double FittedMean(CountDesign design, int sample, double intercept, double effect) =>

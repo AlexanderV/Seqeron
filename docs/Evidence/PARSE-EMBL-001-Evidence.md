@@ -504,3 +504,10 @@ Local/remote sequences chosen so every output base is traceable.
 
 The vocabulary filtering of ID fields described in earlier revisions of this document (bare `DNA` or `UNK`
 blanked) is superseded: the fields are positional and kept as written.
+
+
+## B20 audit R1-WP3 (2026-12-23): occurrence counts, SQ composition, CO
+
+- usrman.txt 3.3 (occurrences per entry), 3.4.10 (reference block: RA or RG, RT, RL), 3.4.14 (CO, `gap(unk100)`, `gap(#)`), 3.4.17 (SQ length and A/C/G/T/other composition, "can be used as a check on accuracy").
+- The manual's example X56734 (1859 BP; 609 A, 314 C, 355 G, 581 T) yields no diagnostics.
+- Biopython 1.89 `EmblScanner`: length from the ID line, overridden by the SQ line; mismatch is a warning; composition and line counts are not checked (so those are diagnostics, never errors).

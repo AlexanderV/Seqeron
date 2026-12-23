@@ -2995,7 +2995,8 @@ public partial class AnnotationTools
         [Description("Per-gene replicates for the two groups")] IReadOnlyList<DiffExprInputDto> expressionData,
         [Description("Minimum |log2 fold change| required for significance")] double foldChangeThreshold = 1.0,
         [Description("Adjusted-p-value threshold for significance")] double pValueThreshold = 0.05,
-        [Description("'welch-t' (normalised linear-scale values), 'moderated-t' (log2 values) or 'negative-binomial' (raw read counts, same samples in every gene)")] string method = "welch-t")
+        [Description("'welch-t' (normalised linear-scale values), 'moderated-t' (log2 values) or 'negative-binomial' (raw read counts, same samples in every gene)")] string method = "welch-t",
+        [Description("Value added to both group means in the fold change of 'welch-t' (>= 0); the other methods do not use it")] double pseudocount = 1.0)
     {
         ArgumentNullException.ThrowIfNull(expressionData);
         if (expressionData.Count == 0)
@@ -3005,7 +3006,7 @@ public partial class AnnotationTools
         IEnumerable<DifferentialExpressionDto> results = method switch
         {
             "welch-t" => TranscriptomeAnalyzer
-                .AnalyzeDifferentialExpression(input, foldChangeThreshold, pValueThreshold).Select(ToDto),
+                .AnalyzeDifferentialExpression(input, foldChangeThreshold, pValueThreshold, pseudocount).Select(ToDto),
             "moderated-t" => TranscriptomeAnalyzer
                 .FindDifferentiallyExpressedModerated(input, pValueThreshold, foldChangeThreshold).Select(ToDto),
             "negative-binomial" => TranscriptomeAnalyzer

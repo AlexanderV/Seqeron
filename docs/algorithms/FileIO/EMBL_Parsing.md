@@ -85,7 +85,7 @@ Location forms preserved from the current document are:[2]
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `filePath` | `string` | required | File path passed to `ParseFile(...)` | Missing or empty paths yield no records |
+| `filePath` | `string` | required | File path passed to `ParseFile(...)` | A missing file throws `FileNotFoundException` / `DirectoryNotFoundException`; an empty path throws `ArgumentException` |
 | `content` | `string` | required | EMBL text passed to `Parse(...)` | Null or empty input yields no records |
 | `locationStr` | `string` | required | Raw location string passed to `ParseLocation(...)` | Empty input yields a zeroed location |
 | `record` | `EmblRecord` | required | Parsed record passed to extraction and feature helpers | Must already contain parsed sequence and features |
@@ -174,6 +174,14 @@ Line codes without a dedicated member (for example `PR`, `DT`, `DR`, `CC`, `OG`,
 `AdditionalFields`, joined by spaces. `ExtractSequence` reads a span written across the origin ("9..2") on
 circular records.
 
+`EmblRecord.Diagnostics` (the record is always returned) reports:
+
+- ID line length or SQ line length different from the sequence (Biopython warns; it takes the SQ value when an SQ line exists, both are reported here);
+- SQ composition (`A`, `C`, `G`, `T`, `other`) different from the sequence (User Manual 3.4.17);
+- line types occurring more or less often than User Manual 3.3 (ID 1, AC >=1, PR 0..1, DT 2, DE/KW/OS/OC >=1, OG 0..1, RN/RP/RT/RL >=1, AH 0..1, FH 2, FT >=2, SQ 1, sequence data >=1, `//` 1), and reference blocks without RA/RG, RT or RL (3.4.10). CON entries (CO lines) need no SQ or sequence data. Patent and pre-2006 layouts legitimately lack several of these lines and are reported as such.
+
+A CON record's sequence is built from `Construct` by `EmblParser.AssembleContig(record, resolver)` (CO `join()`, `gap(n)`, `gap(unk100)`, User Manual 3.4.14), with the same rules as the GenBank `CONTIG`.
+
 ### 5.3 Conformance to Theory / Spec
 
 **Implemented (verbatim from the cited theory/spec):**
@@ -191,7 +199,6 @@ circular records.
 
 **Not implemented:**
 
-- Full EMBL occurrence-count validation for every line type and full `SQ` composition cross-checking; **users should rely on:** no current alternative in this repository.
 - Network I/O to fetch a remote entry's sequence: the library is offline-first and performs **no** network access itself. The remote location (accession, version, span) is parsed and exposed, and `ResolveLocationSequence(...)` performs the FULL assembly given a **caller-supplied** `RemoteSequenceResolver` that returns the remote entry's sequence. **Users should rely on:** supplying that resolver (which does any network/database access) — the library then splices local and remote spans per INSDC §3.5. When no resolver is supplied for a local-only location, `ExtractSequence(...)` extracts the local parts directly.[2]
 
 ## 6. Edge Cases and Limitations

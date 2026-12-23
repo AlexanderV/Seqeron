@@ -84,6 +84,15 @@ public class DifferentialExpressionTests
     }
 
     [Test]
+    public void DifferentialExpression_Pseudocount()
+    {
+        var data = new List<DiffExprInputDto> { new("g", [0, 0], [3, 3]) };
+        Assert.That(AnnotationTools.DifferentialExpression(data).Results[0].Log2FoldChange, Is.EqualTo(2).Within(1e-15));
+        Assert.That(AnnotationTools.DifferentialExpression(data, pseudocount: 3).Results[0].Log2FoldChange, Is.EqualTo(1).Within(1e-15));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.DifferentialExpression(data, pseudocount: -1));
+    }
+
+    [Test]
     public void DifferentialExpression_OtherMethods()
     {
         // limma eBayes on log2 values with equal variances; see TranscriptomeAnalyzer_ExpressionStatistics_Tests.

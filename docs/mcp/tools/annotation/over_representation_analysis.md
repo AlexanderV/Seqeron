@@ -22,7 +22,7 @@ Pathways and DE genes must be restricted to the background.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L646](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L646)
+- Source: [TranscriptomeAnalyzer.cs#L657](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L657)
 
 ## Input Schema
 

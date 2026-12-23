@@ -28,4 +28,14 @@ public class FastaParseTests
         Assert.That(result.Entries[0].Length, Is.EqualTo(12));
         Assert.That(result.Entries[1].Id, Is.EqualTo("seq2"));
     }
+
+    [Test]
+    public void FastaParse_HeaderOnlyRecord_ReturnsEmptySequence()
+    {
+        // Biopython SeqIO "fasta": ">a\n>b\nAC" -> [("a",""), ("b","AC")]
+        var result = ParsersTools.FastaParse(">a\n>b\nAC\n");
+
+        Assert.That(result.Entries.Select(e => (e.Id, e.Sequence, e.Length)),
+            Is.EqualTo(new[] { ("a", "", 0), ("b", "AC", 2) }));
+    }
 }

@@ -17,8 +17,7 @@
       },
       "sequence": {
         "type": "string",
-        "description": "DNA sequence",
-        "minLength": 1
+        "description": "DNA sequence (may be empty: a header-only record)"
       },
       "description": {
         "type": ["string", "null"],
@@ -42,7 +41,7 @@
   },
   "errors": [
     { "code": 1001, "message": "ID cannot be null or empty" },
-    { "code": 1002, "message": "Sequence cannot be null or empty" },
+    { "code": 1002, "message": "Sequence cannot be null" },
     { "code": 1003, "message": "Line width must be at least 1" }
   ],
   "examples": [

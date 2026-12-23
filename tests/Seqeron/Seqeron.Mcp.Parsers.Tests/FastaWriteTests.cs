@@ -16,7 +16,8 @@ public class FastaWriteTests
             Assert.Throws<ArgumentException>(() => ParsersTools.FastaWrite("", "seq1", "ATGC"));
             Assert.Throws<ArgumentException>(() => ParsersTools.FastaWrite(null!, "seq1", "ATGC"));
             Assert.Throws<ArgumentException>(() => ParsersTools.FastaWrite(tempFile, "", "ATGC"));
-            Assert.Throws<ArgumentException>(() => ParsersTools.FastaWrite(tempFile, "seq1", ""));
+            Assert.Throws<ArgumentException>(() => ParsersTools.FastaWrite(tempFile, "seq1", null!));
+            Assert.DoesNotThrow(() => ParsersTools.FastaWrite(tempFile, "seq1", "")); // header-only record
             Assert.Throws<ArgumentException>(() => ParsersTools.FastaWrite(tempFile, "seq1", "ATGC", null, 0));
         }
         finally
