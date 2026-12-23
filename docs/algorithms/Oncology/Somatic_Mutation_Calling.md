@@ -5,7 +5,7 @@
 | Algorithm Group | Oncology |
 | Test Unit ID | ONCO-SOMATIC-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
-| Implementation Status | Implemented (VAF-threshold rule + Strelka somatic SNV and indel models (Saunders 2012) + Mutect2 somatic likelihoods model, biallelic pileup form with uniform or per-read qualities) |
+| Implementation Status | Implemented (VAF-threshold rule + Strelka somatic SNV and indel models (Saunders 2012) + Mutect2 somatic likelihoods model: biallelic pileup forms and read x allele likelihood-matrix form for multiallelic sites and indels) |
 | Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
@@ -109,6 +109,7 @@ ASM-01 and ASM-02 belong to the VAF rule only; §5.6 computes the Strelka poster
 - `OncologyAnalyzer.CallStrelkaSomaticIndel(site, options)`: Strelka somatic indel model from per-read allele likelihoods (§5.7).
 - `OncologyAnalyzer.CallSomaticMutationsMutect2(variants, baseQuality, hasMatchedNormal, τ_TLOD = 3.0, τ_NLOD = 2.2)`: Mutect2 somatic likelihoods model (§5.5).
 - `OncologyAnalyzer.CallSomaticMutationsMutect2(sites, τ_TLOD, τ_NLOD, baseQualityScoreThreshold = 18)`: the same model from per-read qualities (`Mutect2ReadEvidence`, `Mutect2Pileup`, `Mutect2Read`).
+- `OncologyAnalyzer.CallSomaticMutationsMutect2(sites, τ_TLOD, τ_NLOD, minimumAlleleFraction = 0, globalReadMismappingRatePhred = 45)`: the same model on read x allele log-likelihood matrices (`Mutect2LikelihoodSite`), any number of alt alleles (§5.5).
 - `OncologyAnalyzer.CalculateMutect2TumorLog10Odds` / `CalculateMutect2NormalLog10Odds` / `CalculateMutect2AlleleFraction`: TLOD / NLOD / allele fraction, from `(ref, alt, Q)` or from a `Mutect2Pileup`.
 
 ### 5.2 Current Behavior
@@ -128,11 +129,11 @@ Pure in-memory classification on `VariantObservation` records (no VCF parsing in
 max(0, f_t − f_n); neither is a probability. It is kept unchanged for backward compatibility. The probabilistic
 Strelka model of the same source is `CallStrelkaSomaticSnv` (§5.6).
 
-**Implemented since 2026-09 (see §5.5):** the Mutect2 somatic likelihoods model (TLOD / NLOD, emission logic, posterior allele fraction) on read counts or per-read qualities; the Strelka somatic SNV model (QSS / QSS_NT / NT, §5.6) and indel model (QSI / QSI_NT / NT, §5.7).
+**Implemented since 2026-09 (see §5.5):** the Mutect2 somatic likelihoods model (TLOD / NLOD, emission logic, posterior allele fraction) on read counts, per-read qualities or read x allele likelihood matrices (multiallelic sites, indels); the Strelka somatic SNV model (QSS / QSS_NT / NT, §5.6) and indel model (QSI / QSI_NT / NT, §5.7).
 
 **Not implemented:**
 
-- Read realignment and candidate-indel discovery; depth / filtered-basecall post-call filters and empirical scoring; Mutect2 local assembly, Pair-HMM over full haplotypes, fragment merging, FilterMutectCalls filters; panel-of-normals and germline-resource priors, LOH/copy-number correction; **users should rely on:** GATK Mutect2 / Strelka2 for production probabilistic calling.
+- Read realignment and candidate-indel discovery; depth / filtered-basecall post-call filters and empirical scoring; Mutect2 local assembly, Pair-HMM over full haplotypes and their marginalization to alleles (the matrix form takes the result), merging of overlapping mates, FilterMutectCalls filters; panel-of-normals and germline-resource priors, LOH/copy-number correction; **users should rely on:** GATK Mutect2 / Strelka2 for production probabilistic calling.
 
 ### 5.4 Deviations and Assumptions
 
@@ -175,6 +176,38 @@ Source: GATK `docs/mutect/mutect.tex` §"Somatic Likelihoods Model" and the GATK
 
 Allele fraction at Q30: 75/25 → 0.2547 (VAF 0.25); 97/3 → 0.0390 (VAF 0.03); 100/0 → 0.0098. Per-read example (ref
 30×Q37, 30×Q30, 15×Q22; alt 12×Q35, 6×Q20, 3×Q41): TLOD 53.2183, AF 0.2238 (VAF 0.2188).
+
+**Read x allele likelihood matrix (multiallelic sites and indels).** `Mutect2LikelihoodSite` holds, per sample, one row
+per read (or fragment) of natural-log likelihoods ln P(read | allele), column 0 the reference and column i alt i. This
+is the matrix `SomaticGenotypingEngine.callMutations` works on after marginalizing haplotypes; the biallelic pileup
+forms are the special case of rows (ln(1−ε), ln(ε/3)) and use the same code.
+
+- Each row is floored at (row maximum) − Q/10·ln 10, Q = 45 (`--phred-scaled-global-read-mismapping-rate`; ≤ 0 disables).
+- TLOD(a) = [ln P(R | all alleles) − ln P(R | all alleles except a)]/ln 10, pseudocount 1 for the reference and
+  1 − ln 2/ln(minAF) for every alt (1 when `--minimum-allele-fraction` = 0). NALOD(a) is the same on the normal.
+- NLOD(a) = hom-ref vs ref/a het in the normal, using only columns 0 and a (after the floor over all alleles).
+- Per allele: NotDetected if TLOD ≤ τ_T; else Germline if there is a normal and NLOD ≤ τ_N; else Somatic.
+  `Mutect2SiteCall.IsEmitted` is true when at least one allele is Somatic (GATK then lists every emitted allele,
+  germline ones included).
+- AF: flat-prior posterior mean over the reference and the emitted alts (`addGenotypes`). GATK reports nothing for a
+  non-emitted allele; here it is computed over the reference, the emitted alts and that allele (equal to the biallelic
+  forms' value when there is one alt).
+- A sample without rows: TLOD/NLOD/NALOD 0, AF 1/(number of alleles in the set).
+- Inputs: NaN and +∞ are rejected; −∞ is accepted only when the floor makes it finite.
+
+The caller provides assembly, realignment / Pair-HMM, the per-allele likelihood (maximum over the haplotypes carrying
+the allele), summing of overlapping mates into one row and read selection. A Pair-HMM log10 likelihood is multiplied by
+ln 10. Cross-check: 1500 random sites (2–5 alleles, 3745 alt alleles, depths 0–149, tumor-only and matched, minAF 0 /
+0.01 / 0.3, floor 45 / 20 / off) against the compiled GATK 4.6.1.0 classes (relative difference ≤ 1.8e-9, all statuses
+equal) and an independent Python port of the Java source (≤ 1.6e-10).
+
+| Site (reads per allele, Q30) | Alt | TLOD | NLOD | AF |
+|---|---|---|---|---|
+| tumor 60/25/15, normal 30/0/0 | 1 | 61.7838 | 9.0266 | 0.2523 |
+| | 2 | 33.0209 | 9.0266 | 0.1552 |
+| tumor 40/40/12/0, normal 15/15/0/0 | 1 (germline) | 111.0675 | −43.1237 | 0.4317 |
+| | 2 (somatic) | 25.6128 | 4.5133 | 0.1367 |
+| | 3 (not detected) | −1.5003 | 4.5133 | 0.0104 |
 
 ### 5.6 Strelka somatic SNV model (Saunders et al. 2012)
 
@@ -298,7 +331,7 @@ original differed in 508 (repeat fields, complex alleles) and 18 (call) of the f
 
 ### 6.2 Limitations
 
-The rule of §4 is a single-site allele-fraction rule with deterministic cutoffs, not calibrated posteriors. Neither it nor the biallelic Mutect2 form does haplotype modeling or has an indel error model, copy-number / LOH correction, panel-of-normals or read-level artifact filtering. The Strelka model (§5.6) is the 2012 count-level SNV posterior on pre-filtered reads; the indel model (§5.7) takes realigned read likelihoods. Both lack contamination
+The rule of §4 is a single-site allele-fraction rule with deterministic cutoffs, not calibrated posteriors. Neither it nor the Mutect2 forms does haplotype modeling (the Mutect2 matrix form takes allele likelihoods, indels included, computed by the caller), copy-number / LOH correction, panel-of-normals or read-level artifact filtering. The Strelka model (§5.6) is the 2012 count-level SNV posterior on pre-filtered reads; the indel model (§5.7) takes realigned read likelihoods. Both lack contamination
 tolerance and the depth / basecall post-call filters. None is a substitute for a full somatic caller.
 
 ## 7. Examples and Related Material

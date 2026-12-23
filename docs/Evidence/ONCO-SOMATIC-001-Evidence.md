@@ -181,8 +181,27 @@ Reference dataset (per-read Python port of the above, scipy 1.18.1); `n×Qq` = n
 | none; Q30 Q40 Q2 | 8.311050246294672 | −8.048360777574839 | 0.7963524523758355 |
 | 75×Q30; 25×Q30 | 61.54246801643642 | −56.8286575639046 | 0.25474322063862076 |
 
+### Read x allele likelihood matrix: multiallelic sites and indels (sources opened 2026-12-23)
+
+- `.../tools/walkers/mutect/SomaticGenotypingEngine.java` (master) — `callMutations` (normalizeLikelihoods before
+  grouping and marginalization; emission `TLOD > emit-lod`; genotype if `!hasNormal ∨ NLOD > normal-lod`; NALOD =
+  `somaticLogOdds` of the normal), `somaticLogOdds` (evidence with all alleles minus evidence excluding one alt),
+  `makePriorPseudocounts` (ref 1, alt `1 − ln2/ln(minAF)`, 1 for minAF 0), `diploidAltLogOdds`, `addGenotypes`
+  (likelihoods subsetted to ref + emitted alts).
+- `.../utils/genotyper/AlleleLikelihoods.java` — `normalizeLikelihoodsPerEvidence` (all alleles ≥ best + cap; no-op for
+  a single allele). `.../utils/Dirichlet.java` — `effectiveLogMultinomialWeights`.
+- `.../tools/walkers/mutect/SomaticLikelihoodsEngine.java` — `logEvidence`, `alleleFractionsPosterior`.
+
+Reference implementations: (1) the compiled GATK 4.6.1.0 classes, driven from a Java harness (`somaticLogOdds`,
+`diploidAltLogOdds`, `addGenotypes` by reflection, `AlleleLikelihoods.normalizeLikelihoods`); (2) an independent
+numpy/scipy port of the Java source. 1500 random sites / 3745 alt alleles: C# vs GATK ≤ 1.8e-9 relative, C# vs port
+≤ 1.6e-10, port vs GATK ≤ 1.8e-9, no status differences (673 Somatic, 379 Germline, 2693 NotDetected). The biallelic
+count and per-read forms, now sharing the matrix core, reproduce their previous values on 6000 random inputs
+(≤ 2.1e-14 relative, statuses equal). Locked values are in the fixture (M22–M24) and are the GATK outputs.
+
 ## Change History
 
+- **2026-12-23**: Read x allele likelihood-matrix form (multiallelic sites, indels).
 - **2026-06-14**: Initial documentation.
 - **2026-09-28**: Added Mutect2 somatic likelihoods model evidence (campaign 2026-09 review).
 - **2026-12-23**: Per-read base/mapping qualities, base-quality threshold and allele-fraction estimate.

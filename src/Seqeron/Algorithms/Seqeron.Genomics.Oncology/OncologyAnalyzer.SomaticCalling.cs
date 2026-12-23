@@ -147,7 +147,7 @@ public static partial class OncologyAnalyzer
     #endregion
 
 
-    #region Mutect2 somatic likelihoods model (biallelic pileup form)
+    #region Mutect2 somatic likelihoods model (pileup and read x allele likelihood-matrix forms)
 
     /// <summary>
     /// Mutect2 default <c>--tumor-lod-to-emit</c>: an alt allele is emitted only when its tumor log10 odds
@@ -169,7 +169,7 @@ public static partial class OncologyAnalyzer
     /// <c>LikelihoodEngineArgumentCollection.phredScaledGlobalReadMismappingRate = 45</c>, applied by
     /// <c>SomaticGenotypingEngine</c> through <c>AlleleLikelihoods.normalizeLikelihoods</c>.
     /// </summary>
-    private const int Mutect2GlobalReadMismappingRatePhred = 45;
+    public const int DefaultMutect2GlobalReadMismappingRatePhred = 45;
 
     /// <summary>
     /// Pair-HMM tri-state correction: a mismatching base of quality Q has likelihood ε/3 (ε = 10^(−Q/10)),
@@ -271,6 +271,76 @@ public static partial class OncologyAnalyzer
         string AlternateAllele,
         Mutect2Pileup Tumor,
         Mutect2Pileup? Normal = null);
+
+    /// <summary>
+    /// A site with any number of alternate alleles (SNVs, MNVs, indels) described by read x allele
+    /// log-likelihood matrices, the input of GATK <c>SomaticGenotypingEngine</c> after marginalizing haplotype
+    /// likelihoods to the alleles of the site.
+    /// </summary>
+    /// <param name="Chromosome">Chromosome name.</param>
+    /// <param name="Position">1-based position.</param>
+    /// <param name="ReferenceAllele">Reference allele (matrix column 0).</param>
+    /// <param name="AlternateAlleles">Alternate alleles; <c>AlternateAlleles[i]</c> is matrix column i + 1.</param>
+    /// <param name="Tumor">
+    /// One row per tumor read (or fragment), one natural-log likelihood ln P(read | allele) per allele
+    /// (reference first). Only differences within a row matter. A GATK/Pair-HMM log10 likelihood is converted
+    /// by multiplying by ln 10.
+    /// </param>
+    /// <param name="Normal">Matched-normal matrix; null selects tumor-only mode (no rows = uncovered normal).</param>
+    public sealed record Mutect2LikelihoodSite(
+        string Chromosome,
+        int Position,
+        string ReferenceAllele,
+        IReadOnlyList<string> AlternateAlleles,
+        IReadOnlyList<IReadOnlyList<double>> Tumor,
+        IReadOnlyList<IReadOnlyList<double>>? Normal = null);
+
+    /// <summary>Mutect2 statistics of one alternate allele.</summary>
+    /// <param name="AlternateAllele">The alternate allele.</param>
+    /// <param name="TumorLog10Odds">
+    /// TLOD: log10 evidence of all alleles of the site minus that of all alleles except this one.
+    /// </param>
+    /// <param name="NormalLog10Odds">NLOD: log10 odds hom-ref vs ref/alt het in the normal (NaN tumor-only).</param>
+    /// <param name="NormalArtifactLog10Odds">NALOD: the TLOD computation applied to the normal (NaN tumor-only).</param>
+    /// <param name="TumorAlleleFraction">
+    /// Posterior mean allele fraction (<c>FORMAT/AF</c>) over the reference and the emitted alternate alleles,
+    /// as GATK <c>addGenotypes</c>. For an allele that is not emitted (GATK reports none) it is computed over
+    /// the reference, the emitted alleles and this allele.
+    /// </param>
+    /// <param name="NormalAlleleFraction">The same for the normal (NaN tumor-only).</param>
+    /// <param name="Status">
+    /// NotDetected (TLOD ≤ τ_T: not emitted); Germline (emitted, NLOD ≤ τ_N); otherwise Somatic.
+    /// </param>
+    public sealed record Mutect2AlleleCall(
+        string AlternateAllele,
+        double TumorLog10Odds,
+        double NormalLog10Odds,
+        double NormalArtifactLog10Odds,
+        double TumorAlleleFraction,
+        double NormalAlleleFraction,
+        SomaticStatus Status);
+
+    /// <summary>Mutect2 result of one (possibly multiallelic) site.</summary>
+    /// <param name="Chromosome">Chromosome name.</param>
+    /// <param name="Position">1-based position.</param>
+    /// <param name="ReferenceAllele">Reference allele.</param>
+    /// <param name="Alleles">One entry per alternate allele, in input order.</param>
+    /// <param name="TumorReadCount">Rows of the tumor matrix.</param>
+    /// <param name="NormalReadCount">Rows of the normal matrix (0 tumor-only).</param>
+    public sealed record Mutect2SiteCall(
+        string Chromosome,
+        int Position,
+        string ReferenceAllele,
+        IReadOnlyList<Mutect2AlleleCall> Alleles,
+        int TumorReadCount,
+        int NormalReadCount)
+    {
+        /// <summary>
+        /// True when at least one allele is Somatic, i.e. Mutect2 writes the site (it then lists every emitted
+        /// allele, germline ones included, for <c>FilterMutectCalls</c>).
+        /// </summary>
+        public bool IsEmitted => Alleles.Any(a => a.Status == SomaticStatus.Somatic);
+    }
 
     /// <summary>
     /// Classifies tumor variants with the GATK Mutect2 somatic likelihoods model evaluated on a biallelic
@@ -387,6 +457,97 @@ public static partial class OncologyAnalyzer
         return calls;
     }
 
+    /// <summary>
+    /// Evaluates the GATK Mutect2 somatic likelihoods model on read x allele log-likelihood matrices, for any
+    /// number of alternate alleles (GATK <c>SomaticGenotypingEngine.callMutations</c>):
+    /// <list type="number">
+    /// <item><description>Each read's likelihoods are floored at (its best allele) − Q/10·ln 10,
+    /// Q = <paramref name="globalReadMismappingRatePhred"/> (<c>AlleleLikelihoods.normalizeLikelihoods</c>).</description></item>
+    /// <item><description>TLOD of alt a = [ln P(R | all alleles) − ln P(R | all alleles but a)] / ln 10, the
+    /// variational Dirichlet model evidence with pseudocounts 1 (ref) and 1 − ln 2 / ln(minimum AF) (alts; 1
+    /// when the minimum AF is 0) (<c>somaticLogOdds</c>, <c>SomaticLikelihoodsEngine.logEvidence</c>). NALOD
+    /// is the same on the normal.</description></item>
+    /// <item><description>NLOD of alt a = hom-ref vs ref/a het in the normal (<c>diploidAltLogOdds</c>).</description></item>
+    /// <item><description>An alt is emitted when TLOD &gt; τ_T and genotyped as somatic when, with a normal,
+    /// NLOD &gt; τ_N.</description></item>
+    /// <item><description>Allele fractions: posterior mean with flat prior over ref + emitted alts
+    /// (<c>addGenotypes</c>).</description></item>
+    /// </list>
+    /// The caller supplies what precedes these steps: assembly, realignment / Pair-HMM, marginalization of
+    /// haplotypes to alleles (maximum over the haplotypes carrying each allele), merging of overlapping mates into
+    /// one row (sum of their log-likelihoods, applied after the floor in GATK) and read selection. The biallelic
+    /// pileup forms are the special case of rows (ln(1−ε), ln(ε/3)).
+    /// </summary>
+    /// <param name="sites">Sites with their likelihood matrices.</param>
+    /// <param name="tumorLog10OddsThreshold">TLOD emission threshold τ_T (default 3.0).</param>
+    /// <param name="normalLog10OddsThreshold">NLOD threshold τ_N (default 2.2).</param>
+    /// <param name="minimumAlleleFraction">GATK <c>--minimum-allele-fraction</c> in [0, 1) (default 0).</param>
+    /// <param name="globalReadMismappingRatePhred">
+    /// GATK <c>--phred-scaled-global-read-mismapping-rate</c> (default 45); 0 or less disables the floor.
+    /// </param>
+    /// <returns>One <see cref="Mutect2SiteCall"/> per site, in input order.</returns>
+    /// <exception cref="ArgumentNullException">A required argument, allele, matrix or row is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// A site has no alternate allele, or a row does not have one value per allele.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A threshold or the minimum AF is out of range, or a likelihood is NaN, +∞, or still −∞ after the floor.
+    /// </exception>
+    public static IReadOnlyList<Mutect2SiteCall> CallSomaticMutationsMutect2(
+        IEnumerable<Mutect2LikelihoodSite> sites,
+        double tumorLog10OddsThreshold = DefaultMutect2TumorLog10OddsThreshold,
+        double normalLog10OddsThreshold = DefaultMutect2NormalLog10OddsThreshold,
+        double minimumAlleleFraction = 0.0,
+        int globalReadMismappingRatePhred = DefaultMutect2GlobalReadMismappingRatePhred)
+    {
+        ArgumentNullException.ThrowIfNull(sites);
+        ValidateFiniteThreshold(tumorLog10OddsThreshold, nameof(tumorLog10OddsThreshold));
+        ValidateFiniteThreshold(normalLog10OddsThreshold, nameof(normalLog10OddsThreshold));
+        if (!(minimumAlleleFraction >= 0.0 && minimumAlleleFraction < 1.0))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(minimumAlleleFraction), minimumAlleleFraction, "Minimum allele fraction must be in [0, 1).");
+        }
+
+        // SomaticGenotypingEngine constructor: altPseudocount.
+        double altPseudocount = minimumAlleleFraction == 0.0 ? 1.0 : 1.0 - Math.Log(2.0) / Math.Log(minimumAlleleFraction);
+
+        var calls = new List<Mutect2SiteCall>();
+        foreach (Mutect2LikelihoodSite site in sites)
+        {
+            ArgumentNullException.ThrowIfNull(site);
+            ArgumentNullException.ThrowIfNull(site.AlternateAlleles);
+            if (site.AlternateAlleles.Count == 0)
+            {
+                throw new ArgumentException("A site needs at least one alternate allele.", nameof(sites));
+            }
+
+            foreach (string allele in site.AlternateAlleles)
+            {
+                ArgumentNullException.ThrowIfNull(allele);
+            }
+
+            int alleleCount = site.AlternateAlleles.Count + 1;
+            var tumor = Mutect2MatrixReadClasses(site.Tumor, alleleCount, globalReadMismappingRatePhred);
+            var normal = site.Normal is null
+                ? null
+                : Mutect2MatrixReadClasses(site.Normal, alleleCount, globalReadMismappingRatePhred);
+
+            Mutect2AlleleStatistics[] statistics = Mutect2Genotype(
+                tumor, normal, alleleCount, tumorLog10OddsThreshold, normalLog10OddsThreshold, altPseudocount);
+
+            var alleles = statistics.Select((a, i) => new Mutect2AlleleCall(
+                site.AlternateAlleles[i], a.TumorLog10Odds, a.NormalLog10Odds, a.NormalArtifactLog10Odds,
+                a.TumorAlleleFraction, a.NormalAlleleFraction, a.Status)).ToArray();
+
+            calls.Add(new Mutect2SiteCall(
+                site.Chromosome, site.Position, site.ReferenceAllele, alleles,
+                site.Tumor.Count, site.Normal?.Count ?? 0));
+        }
+
+        return calls;
+    }
+
     private static int Mutect2Depth(Mutect2Pileup pileup)
         => pileup.RefReads.Count + pileup.AltReads.Count + (pileup.OtherReads?.Count ?? 0);
 
@@ -395,34 +556,74 @@ public static partial class OncologyAnalyzer
         VariantObservation variant, Mutect2ReadClass[] tumor, Mutect2ReadClass[]? normal,
         double tumorLog10OddsThreshold, double normalLog10OddsThreshold)
     {
-        double tlod = Mutect2TumorLog10Odds(tumor);
-        double nlod = normal is null ? double.NaN : Mutect2NormalLog10Odds(normal);
-
-        SomaticStatus status;
-        if (!(tlod > tumorLog10OddsThreshold))
-        {
-            status = SomaticStatus.NotDetected;
-        }
-        else if (normal is null || nlod > normalLog10OddsThreshold)
-        {
-            status = SomaticStatus.Somatic;
-        }
-        else
-        {
-            status = SomaticStatus.Germline;
-        }
+        Mutect2AlleleStatistics alt = Mutect2Genotype(
+            tumor, normal, Mutect2BiallelicCount, tumorLog10OddsThreshold, normalLog10OddsThreshold, altPseudocount: 1.0)[0];
 
         return new Mutect2SomaticCall(
             variant,
             CalculateVaf(variant.TumorAltReads, variant.TumorTotalReads),
             CalculateVaf(variant.NormalAltReads, variant.NormalTotalReads),
-            tlod,
-            nlod,
-            status)
+            alt.TumorLog10Odds,
+            alt.NormalLog10Odds,
+            alt.Status)
         {
-            TumorAlleleFraction = Mutect2AlleleFraction(tumor),
-            NormalAlleleFraction = normal is null ? double.NaN : Mutect2AlleleFraction(normal),
+            TumorAlleleFraction = alt.TumorAlleleFraction,
+            NormalAlleleFraction = alt.NormalAlleleFraction,
         };
+    }
+
+    /// <summary>Per-alt statistics of one site (allele 0 is the reference).</summary>
+    private readonly record struct Mutect2AlleleStatistics(
+        double TumorLog10Odds,
+        double NormalLog10Odds,
+        double NormalArtifactLog10Odds,
+        double TumorAlleleFraction,
+        double NormalAlleleFraction,
+        SomaticStatus Status);
+
+    /// <summary>
+    /// The core shared by every Mutect2 form: TLOD / NLOD / NALOD per alt allele, the emit and germline
+    /// decisions and the allele fractions over ref + emitted alts.
+    /// </summary>
+    private static Mutect2AlleleStatistics[] Mutect2Genotype(
+        Mutect2ReadClass[] tumor, Mutect2ReadClass[]? normal, int alleleCount,
+        double tumorLog10OddsThreshold, double normalLog10OddsThreshold, double altPseudocount)
+    {
+        double[] tlod = Mutect2SomaticLog10Odds(tumor, alleleCount, altPseudocount);
+        double[]? nalod = normal is null ? null : Mutect2SomaticLog10Odds(normal, alleleCount, altPseudocount);
+        int[] emitted = Enumerable.Range(1, alleleCount - 1).Where(a => tlod[a - 1] > tumorLog10OddsThreshold).ToArray();
+
+        var result = new Mutect2AlleleStatistics[alleleCount - 1];
+        for (int a = 1; a < alleleCount; a++)
+        {
+            double nlod = normal is null ? double.NaN : Mutect2NormalLog10Odds(normal, a);
+
+            SomaticStatus status;
+            if (!(tlod[a - 1] > tumorLog10OddsThreshold))
+            {
+                status = SomaticStatus.NotDetected;
+            }
+            else if (normal is null || nlod > normalLog10OddsThreshold)
+            {
+                status = SomaticStatus.Somatic;
+            }
+            else
+            {
+                status = SomaticStatus.Germline;
+            }
+
+            int[] subset = emitted.Append(0).Append(a).Distinct().Order().ToArray();
+            int index = Array.IndexOf(subset, a);
+            result[a - 1] = new Mutect2AlleleStatistics(
+                tlod[a - 1],
+                nlod,
+                nalod is null ? double.NaN : nalod[a - 1],
+                Mutect2AlleleFractions(tumor, subset)[index],
+                normal is null ? double.NaN : Mutect2AlleleFractions(normal, subset)[index],
+                status);
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -441,7 +642,7 @@ public static partial class OncologyAnalyzer
     {
         ValidateReadCounts(refReads, altReads);
         ValidateBaseQuality(baseQuality);
-        return Mutect2TumorLog10Odds(Mutect2UniformReadClasses(refReads, altReads, baseQuality));
+        return Mutect2BiallelicTumorLog10Odds(Mutect2UniformReadClasses(refReads, altReads, baseQuality));
     }
 
     /// <summary>
@@ -454,7 +655,7 @@ public static partial class OncologyAnalyzer
         Mutect2Pileup pileup, int baseQualityScoreThreshold = DefaultMutect2BaseQualityScoreThreshold)
     {
         ValidateBaseQualityScoreThreshold(baseQualityScoreThreshold);
-        return Mutect2TumorLog10Odds(Mutect2PileupReadClasses(pileup, baseQualityScoreThreshold));
+        return Mutect2BiallelicTumorLog10Odds(Mutect2PileupReadClasses(pileup, baseQualityScoreThreshold));
     }
 
     /// <summary>
@@ -470,7 +671,7 @@ public static partial class OncologyAnalyzer
     {
         ValidateReadCounts(refReads, altReads);
         ValidateBaseQuality(baseQuality);
-        return Mutect2NormalLog10Odds(Mutect2UniformReadClasses(refReads, altReads, baseQuality));
+        return Mutect2NormalLog10Odds(Mutect2UniformReadClasses(refReads, altReads, baseQuality), alt: 1);
     }
 
     /// <summary>
@@ -483,7 +684,7 @@ public static partial class OncologyAnalyzer
         Mutect2Pileup pileup, int baseQualityScoreThreshold = DefaultMutect2BaseQualityScoreThreshold)
     {
         ValidateBaseQualityScoreThreshold(baseQualityScoreThreshold);
-        return Mutect2NormalLog10Odds(Mutect2PileupReadClasses(pileup, baseQualityScoreThreshold));
+        return Mutect2NormalLog10Odds(Mutect2PileupReadClasses(pileup, baseQualityScoreThreshold), alt: 1);
     }
 
     /// <summary>
@@ -499,7 +700,7 @@ public static partial class OncologyAnalyzer
     {
         ValidateReadCounts(refReads, altReads);
         ValidateBaseQuality(baseQuality);
-        return Mutect2AlleleFraction(Mutect2UniformReadClasses(refReads, altReads, baseQuality));
+        return Mutect2BiallelicAlleleFraction(Mutect2UniformReadClasses(refReads, altReads, baseQuality));
     }
 
     /// <summary>
@@ -512,21 +713,71 @@ public static partial class OncologyAnalyzer
         Mutect2Pileup pileup, int baseQualityScoreThreshold = DefaultMutect2BaseQualityScoreThreshold)
     {
         ValidateBaseQualityScoreThreshold(baseQualityScoreThreshold);
-        return Mutect2AlleleFraction(Mutect2PileupReadClasses(pileup, baseQualityScoreThreshold));
+        return Mutect2BiallelicAlleleFraction(Mutect2PileupReadClasses(pileup, baseQualityScoreThreshold));
     }
 
-    /// <summary>Reads sharing the same (ln ℓ_ref, ln ℓ_alt): they have identical responsibilities.</summary>
-    private readonly record struct Mutect2ReadClass(double LogRef, double LogAlt, int Count);
+    private const int Mutect2BiallelicCount = 2;
+
+    /// <summary>Reads sharing one log-likelihood row (reference first): identical responsibilities.</summary>
+    private readonly record struct Mutect2ReadClass(double[] LogLikelihoods, int Count);
 
     private static Mutect2ReadClass[] Mutect2UniformReadClasses(int refReads, int altReads, int baseQuality)
     {
         int quality = Mutect2EffectiveBaseQuality(baseQuality, null, DefaultMutect2BaseQualityScoreThreshold);
-        Mutect2ReadLogLikelihoods(quality, out double logMatch, out double logMismatch);
         return new[]
         {
-            new Mutect2ReadClass(logMatch, logMismatch, refReads),
-            new Mutect2ReadClass(logMismatch, logMatch, altReads),
+            new Mutect2ReadClass(Mutect2ReadLogLikelihoods(quality, supportsRef: true, supportsAlt: false), refReads),
+            new Mutect2ReadClass(Mutect2ReadLogLikelihoods(quality, supportsRef: false, supportsAlt: true), altReads),
         }.Where(c => c.Count > 0).ToArray();
+    }
+
+    private static Mutect2ReadClass[] Mutect2MatrixReadClasses(
+        IReadOnlyList<IReadOnlyList<double>> matrix, int alleleCount, int mismappingRatePhred)
+    {
+        ArgumentNullException.ThrowIfNull(matrix);
+
+        var classes = new Mutect2ReadClass[matrix.Count];
+        for (int r = 0; r < classes.Length; r++)
+        {
+            IReadOnlyList<double> values = matrix[r];
+            ArgumentNullException.ThrowIfNull(values);
+            if (values.Count != alleleCount)
+            {
+                throw new ArgumentException(
+                    $"Read {r} has {values.Count} likelihoods; the site has {alleleCount} alleles.", nameof(matrix));
+            }
+
+            double[] row = values.ToArray();
+            bool valid = !row.Any(v => double.IsNaN(v) || double.IsPositiveInfinity(v));
+            Mutect2ApplyMismappingFloor(row, mismappingRatePhred);
+            if (!valid || !row.All(double.IsFinite))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(matrix), $"Read {r} has a NaN or infinite log-likelihood.");
+            }
+
+            classes[r] = new Mutect2ReadClass(row, 1);
+        }
+
+        return classes;
+    }
+
+    /// <summary>
+    /// GATK <c>AlleleLikelihoods.normalizeLikelihoods</c> for one read: every allele's natural-log likelihood
+    /// is at least best + ln(10^(−Q/10)). Q ≤ 0 disables it.
+    /// </summary>
+    private static void Mutect2ApplyMismappingFloor(double[] row, int mismappingRatePhred)
+    {
+        if (mismappingRatePhred <= 0)
+        {
+            return;
+        }
+
+        double cap = row.Max() - mismappingRatePhred / 10.0 * Math.Log(10.0);
+        for (int a = 0; a < row.Length; a++)
+        {
+            row[a] = Math.Max(row[a], cap);
+        }
     }
 
     private static Mutect2ReadClass[] Mutect2PileupReadClasses(Mutect2Pileup pileup, int baseQualityScoreThreshold)
@@ -535,11 +786,12 @@ public static partial class OncologyAnalyzer
         ArgumentNullException.ThrowIfNull(pileup.RefReads);
         ArgumentNullException.ThrowIfNull(pileup.AltReads);
 
-        var classes = new Dictionary<(double LogRef, double LogAlt), int>();
+        var classes = new Dictionary<(int Quality, bool SupportsRef, bool SupportsAlt), int>();
         Add(pileup.RefReads, supportsRef: true, supportsAlt: false);
         Add(pileup.AltReads, supportsRef: false, supportsAlt: true);
         Add(pileup.OtherReads ?? Array.Empty<Mutect2Read>(), supportsRef: false, supportsAlt: false);
-        return classes.Select(c => new Mutect2ReadClass(c.Key.LogRef, c.Key.LogAlt, c.Value)).ToArray();
+        return classes.Select(c => new Mutect2ReadClass(
+            Mutect2ReadLogLikelihoods(c.Key.Quality, c.Key.SupportsRef, c.Key.SupportsAlt), c.Value)).ToArray();
 
         void Add(IReadOnlyList<Mutect2Read> reads, bool supportsRef, bool supportsAlt)
         {
@@ -551,8 +803,7 @@ public static partial class OncologyAnalyzer
                 }
 
                 int quality = Mutect2EffectiveBaseQuality(read.BaseQuality, read.MappingQuality, baseQualityScoreThreshold);
-                Mutect2ReadLogLikelihoods(quality, out double logMatch, out double logMismatch);
-                var key = (supportsRef ? logMatch : logMismatch, supportsAlt ? logMatch : logMismatch);
+                var key = (quality, supportsRef, supportsAlt);
                 classes[key] = classes.GetValueOrDefault(key) + 1;
             }
         }
@@ -566,75 +817,97 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
-    /// Per-read log-likelihoods of the matching and mismatching allele at base quality Q:
-    /// ln(1−ε) and ln(ε/3), with the mismatching value floored at ln(1−ε) − 4.5·ln 10 (global mismapping Q45).
+    /// Log-likelihood row (ref, alt) of one base of quality Q: ln(1−ε) for the allele it matches, ln(ε/3)
+    /// otherwise, floored by the global mismapping rate Q45.
     /// </summary>
-    private static void Mutect2ReadLogLikelihoods(int baseQuality, out double logMatch, out double logMismatch)
+    private static double[] Mutect2ReadLogLikelihoods(int baseQuality, bool supportsRef, bool supportsAlt)
     {
         double epsilon = Math.Pow(10.0, -baseQuality / 10.0);
         double match = Math.Log(1.0 - epsilon);
         double mismatch = Math.Log(epsilon / PairHmmTristateCorrection);
 
-        // AlleleLikelihoods.normalizeLikelihoods: every allele's likelihood ≥ best + ln(10^(−45/10)).
-        double best = Math.Max(match, mismatch);
-        double cap = best - Mutect2GlobalReadMismappingRatePhred / 10.0 * Math.Log(10.0);
-        logMatch = Math.Max(match, cap);
-        logMismatch = Math.Max(mismatch, cap);
+        double[] row = { supportsRef ? match : mismatch, supportsAlt ? match : mismatch };
+        Mutect2ApplyMismappingFloor(row, DefaultMutect2GlobalReadMismappingRatePhred);
+        return row;
     }
 
-    private static double Mutect2TumorLog10Odds(Mutect2ReadClass[] reads)
+    private static double Mutect2BiallelicTumorLog10Odds(Mutect2ReadClass[] reads)
+        => Mutect2SomaticLog10Odds(reads, Mutect2BiallelicCount, altPseudocount: 1.0)[0];
+
+    private static double Mutect2BiallelicAlleleFraction(Mutect2ReadClass[] reads)
+        => Mutect2AlleleFractions(reads, new[] { 0, 1 })[1];
+
+    /// <summary>
+    /// GATK <c>SomaticGenotypingEngine.somaticLogOdds</c>: for each alt, log10 evidence with all alleles minus
+    /// log10 evidence without it (0 with no reads). Element i belongs to allele i + 1.
+    /// </summary>
+    private static double[] Mutect2SomaticLog10Odds(Mutect2ReadClass[] reads, int alleleCount, double altPseudocount)
     {
+        var odds = new double[alleleCount - 1];
         if (reads.Length == 0)
         {
-            return 0.0;
+            return odds;
         }
 
-        double[] posterior = Mutect2AlleleFractionsPosterior(reads);
-        double logEvidenceBoth = Mutect2LogEvidence(reads, posterior);
+        int[] all = Enumerable.Range(0, alleleCount).ToArray();
+        double withAll = Mutect2LogEvidence(reads, all, altPseudocount);
+        for (int a = 1; a < alleleCount; a++)
+        {
+            double without = Mutect2LogEvidence(reads, all.Where(i => i != a).ToArray(), altPseudocount);
+            odds[a - 1] = (withAll - without) / Math.Log(10.0);
+        }
 
-        // Ref-only allele set: a single allele with pseudocount 1 ⇒ g(α) = g(β) = 0 and every responsibility 1,
-        // so the evidence is Σ_r ln ℓ_r,ref.
-        double logEvidenceRefOnly = reads.Sum(c => c.Count * c.LogRef);
-
-        return (logEvidenceBoth - logEvidenceRefOnly) / Math.Log(10.0);
+        return odds;
     }
 
-    private static double Mutect2NormalLog10Odds(Mutect2ReadClass[] reads)
+    private static double Mutect2NormalLog10Odds(Mutect2ReadClass[] reads, int alt)
     {
         double logHalf = Math.Log(0.5);
-        double homRef = reads.Sum(c => c.Count * c.LogRef);
-        double het = reads.Sum(c => c.Count * (StatisticsHelper.LogAddExp(c.LogRef, c.LogAlt) + logHalf));
+        double homRef = reads.Sum(c => c.Count * c.LogLikelihoods[0]);
+        double het = reads.Sum(c => c.Count * (StatisticsHelper.LogAddExp(c.LogLikelihoods[0], c.LogLikelihoods[alt]) + logHalf));
         return (homRef - het) / Math.Log(10.0);
     }
 
-    private static double Mutect2AlleleFraction(Mutect2ReadClass[] reads)
+    /// <summary>Posterior mean allele fractions of the given allele columns with a flat prior (<c>addGenotypes</c>).</summary>
+    private static double[] Mutect2AlleleFractions(Mutect2ReadClass[] reads, int[] alleles)
     {
+        double[] flat = Enumerable.Repeat(1.0, alleles.Length).ToArray();
         // No reads: GATK uses the flat prior pseudocounts themselves.
-        double[] posterior = reads.Length == 0 ? new[] { 1.0, 1.0 } : Mutect2AlleleFractionsPosterior(reads);
-        return posterior[1] / (posterior[0] + posterior[1]);
+        double[] posterior = reads.Length == 0 ? flat : Mutect2AlleleFractionsPosterior(reads, alleles, flat);
+        double sum = posterior.Sum();
+        return posterior.Select(p => p / sum).ToArray();
     }
 
     /// <summary>
-    /// GATK <c>SomaticLikelihoodsEngine.alleleFractionsPosterior</c> for alleles (ref, alt) with a flat
-    /// Dirichlet prior α = (1, 1): iterate β = α + Σ_r z̄_r with z̄_ra ∝ exp(ψ(β_a) − ψ(Σβ))·ℓ_ra from
-    /// β = (1, 1) until ‖β_new − β‖₁ / Σβ_new &lt; 0.001.
+    /// GATK <c>SomaticLikelihoodsEngine.alleleFractionsPosterior</c> with Dirichlet prior α: iterate
+    /// β = α + Σ_r z̄_r with z̄_ra ∝ exp(ψ(β_a) − ψ(Σβ))·ℓ_ra from β = (1, …, 1) until
+    /// ‖β_new − β‖₁ / Σβ_new &lt; 0.001.
     /// </summary>
-    private static double[] Mutect2AlleleFractionsPosterior(Mutect2ReadClass[] reads)
+    private static double[] Mutect2AlleleFractionsPosterior(Mutect2ReadClass[] reads, int[] alleles, double[] prior)
     {
-        double[] posterior = { 1.0, 1.0 };
+        double[] posterior = Enumerable.Repeat(1.0, alleles.Length).ToArray();
+        var responsibilities = new double[alleles.Length];
         bool converged = false;
         while (!converged)
         {
-            double[] updated = { 1.0, 1.0 };
+            double[] updated = (double[])prior.Clone();
+            double[] logWeights = Mutect2EffectiveLogWeights(posterior);
             foreach (Mutect2ReadClass c in reads)
             {
-                (double zRef, double zAlt) = Mutect2Responsibilities(posterior, c);
-                updated[0] += c.Count * zRef;
-                updated[1] += c.Count * zAlt;
+                Mutect2Responsibilities(logWeights, c, alleles, responsibilities);
+                for (int a = 0; a < alleles.Length; a++)
+                {
+                    updated[a] += c.Count * responsibilities[a];
+                }
             }
 
-            double distance = Math.Abs(posterior[0] - updated[0]) + Math.Abs(posterior[1] - updated[1]);
-            converged = distance / (updated[0] + updated[1]) < Mutect2ConvergenceThreshold;
+            double distance = 0.0;
+            for (int a = 0; a < alleles.Length; a++)
+            {
+                distance += Math.Abs(posterior[a] - updated[a]);
+            }
+
+            converged = distance / updated.Sum() < Mutect2ConvergenceThreshold;
             posterior = updated;
         }
 
@@ -642,37 +915,61 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
-    /// Variational log model evidence ln P(R | {ref, alt}) of GATK <c>SomaticLikelihoodsEngine.logEvidence</c>
+    /// Variational log model evidence ln P(R | allele set) of GATK <c>SomaticLikelihoodsEngine.logEvidence</c>
     /// at the converged posterior β:
-    /// ln P = g(α) − g(β) + Σ_r Σ_a z̄_ra (ln ℓ_ra − ln z̄_ra), g(ω) = lnΓ(Σω) − Σ lnΓ(ω_a).
+    /// ln P = g(α) − g(β) + Σ_r Σ_a z̄_ra (ln ℓ_ra − ln z̄_ra), g(ω) = lnΓ(Σω) − Σ lnΓ(ω_a), with α = 1 for
+    /// the first (reference) allele of the set and <paramref name="altPseudocount"/> for the others.
     /// </summary>
-    private static double Mutect2LogEvidence(Mutect2ReadClass[] reads, double[] posterior)
+    private static double Mutect2LogEvidence(Mutect2ReadClass[] reads, int[] alleles, double altPseudocount)
     {
-        double evidence = LogDirichletNormalization(new[] { 1.0, 1.0 }) - LogDirichletNormalization(posterior);
+        double[] prior = alleles.Select((_, i) => i == 0 ? 1.0 : altPseudocount).ToArray();
+        double[] posterior = Mutect2AlleleFractionsPosterior(reads, alleles, prior);
+        double[] logWeights = Mutect2EffectiveLogWeights(posterior);
+        var responsibilities = new double[alleles.Length];
+
+        double evidence = LogDirichletNormalization(prior) - LogDirichletNormalization(posterior);
         foreach (Mutect2ReadClass c in reads)
         {
-            (double zRef, double zAlt) = Mutect2Responsibilities(posterior, c);
-            evidence += c.Count * (LikelihoodTerm(c.LogRef, zRef) + LikelihoodTerm(c.LogAlt, zAlt)
-                - XLogX(zRef) - XLogX(zAlt));
+            Mutect2Responsibilities(logWeights, c, alleles, responsibilities);
+            double contribution = 0.0;
+            for (int a = 0; a < alleles.Length; a++)
+            {
+                contribution += LikelihoodTerm(c.LogLikelihoods[alleles[a]], responsibilities[a]);
+            }
+
+            for (int a = 0; a < alleles.Length; a++)
+            {
+                contribution -= XLogX(responsibilities[a]);
+            }
+
+            evidence += c.Count * contribution;
         }
 
         return evidence;
     }
 
-    /// <summary>Mean-field responsibilities z̄_ra = softmax_a(ψ(β_a) − ψ(Σβ) + ln ℓ_ra) of one read class.</summary>
-    private static (double Ref, double Alt) Mutect2Responsibilities(double[] posterior, Mutect2ReadClass read)
+    /// <summary>ψ(β_a) − ψ(Σβ) (GATK <c>Dirichlet.effectiveLogMultinomialWeights</c>).</summary>
+    private static double[] Mutect2EffectiveLogWeights(double[] posterior)
     {
-        double digammaSum = StatisticsHelper.Digamma(posterior[0] + posterior[1]);
-        double logWeightRef = StatisticsHelper.Digamma(posterior[0]) - digammaSum;
-        double logWeightAlt = StatisticsHelper.Digamma(posterior[1]) - digammaSum;
-
-        return Softmax2(logWeightRef + read.LogRef, logWeightAlt + read.LogAlt);
+        double digammaSum = StatisticsHelper.Digamma(posterior.Sum());
+        return posterior.Select(b => StatisticsHelper.Digamma(b) - digammaSum).ToArray();
     }
 
-    private static (double First, double Second) Softmax2(double a, double b)
+    /// <summary>Mean-field responsibilities z̄_ra = softmax_a(w_a + ln ℓ_ra) of one read class.</summary>
+    private static void Mutect2Responsibilities(
+        double[] logWeights, Mutect2ReadClass read, int[] alleles, double[] responsibilities)
     {
-        double norm = StatisticsHelper.LogAddExp(a, b);
-        return (Math.Exp(a - norm), Math.Exp(b - norm));
+        double norm = double.NegativeInfinity;
+        for (int a = 0; a < alleles.Length; a++)
+        {
+            responsibilities[a] = logWeights[a] + read.LogLikelihoods[alleles[a]];
+            norm = a == 0 ? responsibilities[0] : StatisticsHelper.LogAddExp(norm, responsibilities[a]);
+        }
+
+        for (int a = 0; a < alleles.Length; a++)
+        {
+            responsibilities[a] = Math.Exp(responsibilities[a] - norm);
+        }
     }
 
     /// <summary>ln ℓ · z̄, dropped when z̄ is negligible (GATK <c>likelihoodsContribution</c>).</summary>
