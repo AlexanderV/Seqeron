@@ -22,7 +22,7 @@ peptide. A separate prokaryotic weight matrix is used when `prokaryote` is true.
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L606](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L606)
+- Source: [ProteinMotifFinder.cs#L864](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L864)
 
 ## Input Schema
 

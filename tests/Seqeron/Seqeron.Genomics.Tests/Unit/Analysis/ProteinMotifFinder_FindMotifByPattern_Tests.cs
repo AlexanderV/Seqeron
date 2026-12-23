@@ -221,15 +221,15 @@ public class ProteinMotifFinder_FindMotifByPattern_Tests
             "Lookahead wrapper lists overlapping start positions 0 and 1");
     }
 
-    // S2 — E-value = (N - L + 1) * 2^(-Score). For RGD in AAARGDAAA: (9-3+1)*2^(-3*log2(20)).
+    // S2 — E = (N - L + 1) * prod(p), p = Swiss-Prot frequency (Nevill-Manning et al. 1998, EMOTIF).
+    // p(R) = 0.0540978, p(G) = 0.0695071, p(D) = 0.0535222 (HMMER p7_AminoFrequencies).
     [Test]
     public void FindMotifByPattern_EValue_EqualsExpectedRandomCount()
     {
         var match = FindMotifByPattern("AAARGDAAA", "RGD").Single();
 
-        double expected = (9 - 3 + 1) * Math.Pow(2.0, -(3.0 * Log2Of20));
-        Assert.That(match.EValue, Is.EqualTo(expected).Within(Tol),
-            "E = (N-L+1)*2^(-Score) under uniform background (INV-07)");
+        Assert.That(match.EValue, Is.EqualTo(7 * 0.0540978 * 0.0695071 * 0.0535222).Within(1e-15),
+            "E = (N-L+1) * product of residue frequencies (INV-07)");
     }
 
     // S3 — ScanProsite extended-syntax Kleene star '*' is translated as the reference scanner
@@ -312,6 +312,198 @@ public class ProteinMotifFinder_FindMotifByPattern_Tests
             Assert.That(m.Sequence, Is.EqualTo(expected),
                 $"Match at {m.Start} must equal substring [Start..End] (INV-02)");
         }
+    }
+
+    #endregion
+
+    #region ps_scan options -g / -v / -i / -x (O1–O4)
+
+    private static (int, int)[] Spans(IEnumerable<ProteinMotifFinder.MotifMatch> matches) => matches.Select(m => (m.Start, m.End)).ToArray();
+
+    // Expected spans: ps_scan.pl 1.91 prositeToRegexp + scanPattern
+    // (tools/review/oracles/B14/pattern_options_ps_scan_oracle.pl; 61 440 combinations identical).
+
+    // O1 — ps_scan README, "pattern greediness off": ABCDC / A-x(1,3)-C -> ABCDC greedy, ABC with -g.
+    [Test]
+    public void FindMotifByProsite_NonGreedy_ReadmeExample()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(FindMotifByProsite("ABCDC", "A-x(1,3)-C").Single().Sequence, Is.EqualTo("ABCDC"));
+            Assert.That(FindMotifByProsite("ABCDC", "A-x(1,3)-C", new PrositeScanOptions(NonGreedy: true)).Single().Sequence,
+                Is.EqualTo("ABC"));
+            // -g leaves the Kleene star greedy: only "(n,m)" gets the lazy mark in prositeToRegexp.
+            Assert.That(FindMotifByProsite("ADCDC", "A-x*-C", new PrositeScanOptions(NonGreedy: true)).Single().Sequence,
+                Is.EqualTo("ADCDC"));
+        });
+    }
+
+    // O2/O3 — overlaps off / includes allowed.
+    [Test]
+    public void OverlapAndIncludeOptions_MatchPsScan()
+    {
+        const string s = "LLALLAL";
+        const string p = "L-x(2,3)-L";
+        const string regex = "L.{2,3}L";
+        Assert.Multiple(() =>
+        {
+            Assert.That(Spans(FindMotifByProsite(s, p)), Is.EqualTo(new[] { (0, 4), (3, 6) }));
+            Assert.That(Spans(FindMotifByProsite(s, p, new PrositeScanOptions(AllowIncludes: true))),
+                Is.EqualTo(new[] { (0, 4), (1, 4), (3, 6) }));
+            Assert.That(Spans(FindMotifByProsite(s, p, new PrositeScanOptions(NoOverlaps: true))), Is.EqualTo(new[] { (0, 4) }));
+            Assert.That(Spans(FindMotifByPattern(s, regex, noOverlaps: false, allowIncludes: true)),
+                Is.EqualTo(new[] { (0, 4), (1, 4), (3, 6) }));
+            Assert.That(Spans(FindMotifByPattern(s, regex, noOverlaps: true, allowIncludes: false)), Is.EqualTo(new[] { (0, 4) }));
+        });
+    }
+
+    // O4 — -x: X on a residue position is counted, X on x / {..} is not; a hit over the limit is discarded.
+    [TestCase("RXD", "R-G-D", 0, 0)]
+    [TestCase("RXD", "R-G-D", 1, 1)]
+    [TestCase("XXD", "R-G-D", 1, 0)]
+    [TestCase("XXD", "R-G-D", 2, 1)]
+    [TestCase("XXX", "R-G-D", -1, 1)]
+    [TestCase("NXTX", "N-{P}-[ST]-{P}", 0, 1)]
+    [TestCase("AXXXS", "A-x(3)-S", 0, 1)]
+    public void FindMotifByProsite_MaxUnknownResidues_MatchesPsScan(string s, string p, int maxX, int hits) =>
+        Assert.That(FindMotifByProsite(s, p, new PrositeScanOptions(MaxUnknownResidues: maxX)).Count(), Is.EqualTo(hits));
+
+    #endregion
+
+    #region Hit statistics and ExpectedRandomMatches (E1–E5)
+
+    // E1 — a repeated element contributes once per residue it matched, not once per minimum repeat.
+    [Test]
+    public void Score_CountsEveryMatchedResidue()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(FindMotifByPattern("GAAAC", "GA{1,3}C").Single().Score, Is.EqualTo(5 * Log2Of20).Within(Tol));
+            Assert.That(FindMotifByPattern("GAAAC", "GA+C").Single().Score, Is.EqualTo(5 * Log2Of20).Within(Tol));
+            Assert.That(FindMotifByPattern("GAC", "GA|C.").First().Score, Is.EqualTo(2 * Log2Of20).Within(Tol),
+                "only the alternative that matched counts");
+            Assert.That(FindMotifByPattern("GAC", @"[A-Z]\wC").Single().Score, Is.EqualTo(Log2Of20).Within(Tol),
+                "ranges and \\w accept all 20 residues: 0 bits");
+        });
+    }
+
+    // E2 — PROSITE B = Asx accepts N and D (k = 2), Z = Glx accepts Q and E.
+    [Test]
+    public void Score_AmbiguityCodeInPattern_IsTwoResidueClass() =>
+        Assert.That(FindMotifByProsite("NAE", "B-x-Z").Single().Score, Is.EqualTo(2 * Log2Of10).Within(Tol));
+
+    // E3 — a terminus anchor leaves one possible position.
+    [Test]
+    public void EValue_AnchoredHit_HasOnePosition()
+    {
+        const double pMpK = 0.0237718 * 0.0594422;
+        Assert.Multiple(() =>
+        {
+            Assert.That(FindMotifByProsite("MAKAAAAAA", "<M-x-K").Single().EValue, Is.EqualTo(pMpK).Within(1e-15));
+            Assert.That(FindMotifByProsite("AAAAAAMAK", "M-x-K>").Single().EValue, Is.EqualTo(pMpK).Within(1e-15));
+            Assert.That(FindMotifByProsite("MAKAAAAAA", "M-x-K").Single().EValue, Is.EqualTo(7 * pMpK).Within(1e-15));
+        });
+    }
+
+    // E4 — exact expectations by exhaustive enumeration (tools/review/oracles/B14/expected_random_matches_oracle.py).
+    [TestCase("<M-x-K", 9, 0.00141304808996)]
+    [TestCase("A-x(1,3)-C", 7, 0.01433429544)]
+    [TestCase("<{C}*>", 10, 0.858334946166568)]
+    [TestCase("A-x*-C", 5, 0.0119452462)]
+    [TestCase("S-[GA>]", 4, 0.09873959237472)]
+    [TestCase("L-A(1,2)>", 6, 0.00819198417580424)]
+    [TestCase("B-x-{Z}", 5, 0.25457270739912)]
+    public void ExpectedRandomMatches_EqualsEnumeration(string pattern, int residues, double expected) =>
+        Assert.That(ExpectedRandomMatches(pattern, residues), Is.EqualTo(expected).Within(1e-12));
+
+    // E5 — values printed by ScanProsite for 50 000 000 residues. It does not state its Swiss-Prot release, so the
+    // composition differs slightly; a uniform background would give 78, 44 and 28.
+    [TestCase("S-[DSRHP]-C-A-W", 13)]
+    [TestCase("C-x(4)-C-x(9,15)-[FL]-x(2)-[FL]-P-x(8,9)-W", 1.9)]
+    [TestCase("C-S-x-H-F-x(10,27)-[VI]-P", 5.1)]
+    public void ExpectedRandomMatches_ReproducesScanProsite(string pattern, double printed) =>
+        Assert.That(ExpectedRandomMatches(pattern, 50_000_000), Is.EqualTo(printed).Within(15).Percent);
+
+    [Test]
+    public void ExpectedRandomMatches_EdgeCases()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(ExpectedRandomMatches("", 100), Is.Zero);
+            Assert.That(ExpectedRandomMatches("R-G-D", 2), Is.Zero, "text shorter than the pattern");
+            Assert.That(ExpectedRandomMatches("R-G-D", 0), Is.Zero);
+            Assert.Throws<ArgumentOutOfRangeException>(() => ExpectedRandomMatches("R-G-D", -1));
+            Assert.Throws<FormatException>(() => ExpectedRandomMatches("A-x?", 10));
+        });
+    }
+
+    #endregion
+
+    #region Regex contract (R1–R5)
+
+    // R1 — back-references keep the numbering of the caller's own pattern.
+    [TestCase(@"([A-Z])\1")]
+    [TestCase(@"(?<r>[A-Z])\1")]
+    [TestCase(@"(?<r>[A-Z])\k<r>")]
+    public void FindMotifByPattern_BackReference_RefersToOwnGroup(string pattern) =>
+        Assert.That(Spans(FindMotifByPattern("MAKKRGDAAW", pattern)), Is.EqualTo(new[] { (2, 3), (7, 8) }));
+
+    // R2 — exponential backtracking must not lose hits. "(A+)+B" on A^40 C A A B: the run before C exhausts the
+    // time budget; the only hit is AAB (AB is included in it).
+    [Test]
+    [CancelAfter(30000)]
+    public void FindMotifByPattern_CatastrophicBacktracking_StillFindsHits() =>
+        Assert.That(Spans(FindMotifByPattern(new string('A', 40) + "CAAB", "(A+)+B")), Is.EqualTo(new[] { (41, 43) }));
+
+    // R3 — if the linear-time engine cannot take over, the unfinished scan is reported, not returned as "no hits".
+    [Test]
+    [CancelAfter(30000)]
+    public void FindMotifByPattern_TimeoutWithBackReference_Throws() =>
+        Assert.Throws<System.Text.RegularExpressions.RegexMatchTimeoutException>(
+            () => FindMotifByPattern(new string('A', 40) + "C", @"(A+)+\1B").ToList());
+
+    // R4 — case folding does not depend on the current culture (Turkish i/I).
+    [Test]
+    public void FindMotifByPattern_TurkishCulture_SameHits()
+    {
+        var previous = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("tr-TR");
+            Assert.That(Spans(FindMotifByPattern("aila", "il")), Is.EqualTo(new[] { (1, 2) }));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    // R5 — only ASCII letters are residues: U+017F (long s) is not Ser.
+    [Test]
+    public void FindMotifByProsite_NonAsciiLetter_IsNotAResidue() =>
+        Assert.That(FindMotifByProsite("NA\u017FA", "N-{P}-[ST]-{P}"), Is.Empty);
+
+    [Test]
+    public void ConvertPrositeToRegex_InvertedRange_Throws() =>
+        Assert.Throws<FormatException>(() => ConvertPrositeToRegex("A-x(4,2)-C"));
+
+    // Raw regex letters are literal; PROSITE patterns and the PROSITE catalog use the B/Z codes (ps_scan: PS00001 on BGTA -> 1-4).
+    [Test]
+    public void AmbiguityCodes_ApplyToPrositeScansOnly()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(FindMotifByPattern("BGTA", "N[^P][ST][^P]"), Is.Empty);
+            Assert.That(Spans(FindMotifByProsite("BGTA", "N-{P}-[ST]-{P}")), Is.EqualTo(new[] { (0, 3) }));
+            Assert.That(Spans(FindCommonMotifs("BGTA").Where(m => m.Pattern == "PS00001")), Is.EqualTo(new[] { (0, 3) }));
+        });
+    }
+
+    [Test]
+    public void CommonMotifs_RegexPattern_IsTheConvertedProsite()
+    {
+        foreach (var motif in CommonMotifs.Values)
+            Assert.That(ConvertPrositeToRegex(motif.Pattern), Is.EqualTo(motif.RegexPattern), motif.Accession);
     }
 
     #endregion

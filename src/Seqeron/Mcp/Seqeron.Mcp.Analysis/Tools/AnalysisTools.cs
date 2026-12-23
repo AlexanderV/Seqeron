@@ -2269,12 +2269,14 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_motif_by_pattern", Title = "Protein — Find Motif by Regex", ReadOnly = true)]
-    [Description("Find all (overlapping) regex pattern matches in a protein sequence.")]
+    [Description("Find all (overlapping) regex pattern matches in a protein sequence; hits inside the previous hit are dropped unless allowIncludes is set.")]
     public static FindProteinMotifsResult FindMotifByPattern(
         [Description("Protein sequence.")] string proteinSequence,
         [Description(".NET regex pattern.")] string regexPattern,
         [Description("Motif display name (default \"Custom\").")] string motifName = "Custom",
-        [Description("Pattern identifier (default empty).")] string patternId = "")
+        [Description("Pattern identifier (default empty).")] string patternId = "",
+        [Description("ps_scan -v: continue after the end of a hit instead of one residue after its start (default false).")] bool noOverlaps = false,
+        [Description("ps_scan -i: also report hits that lie entirely inside the previous hit (default false).")] bool allowIncludes = false)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
@@ -2282,18 +2284,22 @@ public class AnalysisTools
             throw new ArgumentException("Regex pattern cannot be null or empty", nameof(regexPattern));
 
         var items = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
-            .FindMotifByPattern(proteinSequence, regexPattern, motifName, patternId)
+            .FindMotifByPattern(proteinSequence, regexPattern, noOverlaps, allowIncludes, motifName, patternId)
             .Select(m => new ProteinMotifMatchItem(m.Start, m.End, m.Sequence, m.MotifName, m.Pattern, m.Score, m.EValue))
             .ToArray();
         return new FindProteinMotifsResult(items);
     }
 
     [McpServerTool(Name = "find_motif_by_prosite", Title = "Protein — Find Motif by PROSITE Pattern", ReadOnly = true)]
-    [Description("Convert a PROSITE pattern to regex internally, then scan a protein sequence.")]
+    [Description("Scan a protein sequence with a PROSITE pattern as ps_scan / ScanProsite does (B/Z ambiguity codes; options -g, -v, -i, -x).")]
     public static FindProteinMotifsResult FindMotifByProsite(
         [Description("Protein sequence.")] string proteinSequence,
         [Description("PROSITE-format pattern.")] string prositePattern,
-        [Description("Motif display name (default \"Custom\").")] string motifName = "Custom")
+        [Description("Motif display name (default \"Custom\").")] string motifName = "Custom",
+        [Description("ps_scan -g: ranges (n,m) take as few residues as possible (default false).")] bool nonGreedy = false,
+        [Description("ps_scan -v: continue after the end of a hit instead of one residue after its start (default false).")] bool noOverlaps = false,
+        [Description("ps_scan -i: also report hits that lie entirely inside the previous hit (default false).")] bool allowIncludes = false,
+        [Description("ps_scan -x: how many X of the sequence may lie on positions that accept specific residues; negative = no limit (default 0).")] int maxUnknownResidues = 0)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
@@ -2301,7 +2307,10 @@ public class AnalysisTools
             throw new ArgumentException("PROSITE pattern cannot be null or empty", nameof(prositePattern));
 
         var items = global::Seqeron.Genomics.Analysis.ProteinMotifFinder
-            .FindMotifByProsite(proteinSequence, prositePattern, motifName)
+            .FindMotifByProsite(proteinSequence, prositePattern,
+                new global::Seqeron.Genomics.Analysis.ProteinMotifFinder.PrositeScanOptions(
+                    nonGreedy, noOverlaps, allowIncludes, maxUnknownResidues),
+                motifName)
             .Select(m => new ProteinMotifMatchItem(m.Start, m.End, m.Sequence, m.MotifName, m.Pattern, m.Score, m.EValue))
             .ToArray();
         return new FindProteinMotifsResult(items);

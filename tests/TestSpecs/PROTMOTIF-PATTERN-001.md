@@ -5,7 +5,7 @@
 **Algorithm:** Protein Pattern Matching Methods (FindMotifByPattern, FindMotifByProsite, ConvertPrositeToRegex, FindDomains)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-14
+**Last Updated:** 2026-12-22
 
 ---
 
@@ -23,6 +23,9 @@
 | 6 | PROSITE PS00016 | 5 | https://prosite.expasy.org/PS00016 | 2026-06-14 |
 | 7 | PROSITE PS00017 | 5 | https://prosite.expasy.org/PS00017 | 2026-06-14 |
 | 8 | PROSITE PS00029 | 5 | https://prosite.expasy.org/PS00029 | 2026-06-14 |
+| 9 | Nevill-Manning, Wu & Brutlag (1998), EMOTIF | 1 | https://pmc.ncbi.nlm.nih.gov/articles/PMC34488 | 2026-12-22 |
+| 10 | ps_scan.pl 1.91 and its README (options -g, -v, -i, -x) | 3 | raw.githubusercontent.com/ebi-pf-team/interproscan (…/bin/prosite/ps_scan.pl) | 2026-12-22 |
+| 11 | ScanProsite result page ("expected random matches") | 3 | https://kodomo.fbb.msu.ru/~maslovake/term4/pr10/ScanProsite.html | 2026-12-22 |
 
 ### 1.2 Key Evidence Points
 
@@ -48,9 +51,11 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `FindMotifByPattern(sequence, regexPattern, name, id)` | ProteinMotifFinder | **Canonical** | Regex match enumeration + IC scoring + E-value |
+| `FindMotifByPattern(sequence, regexPattern, name, id)` | ProteinMotifFinder | **Canonical** | Regex match enumeration + IC scoring + E-value; overload with -v/-i |
 | `ConvertPrositeToRegex(prositePattern)` | ProteinMotifFinder | **Canonical** | PROSITE PA-line → .NET regex |
 | `FindMotifByProsite(sequence, prositePattern, name)` | ProteinMotifFinder | **Delegate** | Composes ConvertPrositeToRegex + FindMotifByPattern |
+| `FindMotifByProsite(sequence, prositePattern, PrositeScanOptions, name)` | ProteinMotifFinder | **Canonical** | ps_scan options -g/-v/-i/-x |
+| `ExpectedRandomMatches(prositePattern, residueCount)` | ProteinMotifFinder | **Canonical** | ScanProsite pattern statistic |
 | `FindDomains(sequence)` | ProteinMotifFinder | **Delegate** | Runs fixed signature patterns through FindMotifByProsite |
 
 ---
@@ -61,11 +66,12 @@
 |----|-----------|------------|----------|
 | INV-01 | Null/empty sequence or null/empty pattern → empty match enumeration (no exception). | Yes | Repository contract |
 | INV-02 | Reported match `Sequence` equals `sequence.Substring(Start, End−Start+1)` (uppercased), with `End = Start + len − 1`. | Yes | Repository contract |
-| INV-03 | `Score` = Σ over pattern positions of log2(20/k_i) where k_i = allowed residues (1 for fixed, class size for `[..]`, 20 for `x`). | Yes | Schneider & Stephens (1990) |
+| INV-03 | `Score` = Σ over matched positions of log2(20/k_i) where k_i = allowed residues (1 for fixed, class size for `[..]`, 20 for `x`). | Yes | Schneider & Stephens (1990) |
 | INV-04 | `ConvertPrositeToRegex` maps each PROSITE atom to its regex per Source 1 (deterministic, exact). | Yes | Source 1 + PS00001/05/16/17/29 |
 | INV-05 | Matching is case-insensitive; positions are 0-based. | Yes | Repository contract |
 | INV-06 | Unsupported metacharacters (`?`,`+`, …) raise `FormatException` (reject, don't silently drop); `*` after an element is the ps_scan Kleene star. | Yes | Source 1; ps_scan.pl |
-| INV-07 | E-value ≥ 0 and equals (N−L+1)·2^(−Score). | Yes | Schneider & Stephens (1990); model def. |
+| INV-07 | E-value ≥ 0 and equals (N−L+1)·Π p, p = summed Swiss-Prot frequency of the accepted residues; one position when anchored. | Yes | Source 9 |
+| INV-08 | Hits for every combination of -g/-v/-i/-x equal ps_scan.pl. | Yes | Source 10; oracle script |
 
 ---
 
@@ -91,7 +97,7 @@
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
 | S1 | Overlapping enumeration | `FindMotifByPattern("AAAA","A.A")` | matches at starts 0 and 1 | lookahead contract |
-| S2 | E-value formula | E-value of RGD match | (9−3+1)·2^(−Score)=7·2^(−12.96578...) | INV-07 |
+| S2 | E-value formula | E-value of RGD match | 7·p(R)·p(G)·p(D) = 0.00140877218945 | INV-07 |
 | S3 | Kleene star (ps_scan extended syntax) | `ConvertPrositeToRegex("<{C}*>")` | `^[^C]*$` | ps_scan.pl `prositeToRegexp` |
 | S4 | Case-insensitive | lower/mixed case same matches as upper | identical Start | INV-05 |
 
@@ -101,6 +107,21 @@
 |----|-----------|-------------|------------------|-------|
 | C1 | Null/empty inputs | each method on null/empty | empty / no throw | INV-01 |
 | C2 | Substring invariant | match.Sequence == substring(Start,len) | holds | INV-02 |
+
+### 4.4 Tests added in the 2026-12 review
+
+| ID | Test Case | Expected Outcome | Evidence |
+|----|-----------|------------------|----------|
+| O1 | -g on `ABCDC` / `A-x(1,3)-C` | `ABC` (greedy `ABCDC`); `*` stays greedy | Source 10 (README example) |
+| O2/O3 | -v, -i on `LLALLAL` / `L-x(2,3)-L` | {0-4}; {0-4, 1-4, 3-6}; default {0-4, 3-6} | Source 10 |
+| O4 | -x 0, 1, 2, -1 | X counted on residue positions only | Source 10 |
+| E1–E2 | Score of repeats, alternation, classes, B/Z | per matched residue | Sources 3, 10 |
+| E3 | E-value of anchored hits | one position | Source 9 |
+| E4 | `ExpectedRandomMatches`, 7 patterns | exact enumeration, 1e-12 | `expected_random_matches_oracle.py` |
+| E5 | `ExpectedRandomMatches`, 3 patterns, 5·10⁷ residues | 13, 1.9, 5.1 within 15 % | Source 11 |
+| R1 | back-references `\1`, `\k<r>` | refer to the caller's group | .NET regex syntax |
+| R2/R3 | catastrophic backtracking | hits kept; exception if not completable | no silent loss of hits |
+| R4/R5 | tr-TR culture, U+017F | same hits; not a residue | `SequenceCase` |
 
 ---
 
@@ -183,7 +204,7 @@
 | M10 | ✅ Covered | domain at exact position |
 | S1 | ✅ Covered | overlapping starts |
 | S2 | ✅ Covered | exact E-value `.Within(1e-10)` |
-| S3 | ✅ Covered | FormatException |
+| S3 | ✅ Covered | exact regex |
 | S4 | ✅ Covered | identical results |
 | C1 | ✅ Covered | null/empty per method |
 | C2 | ✅ Covered | substring invariant |
@@ -192,12 +213,11 @@
 
 ## 6. Assumption Register
 
-**Total assumptions:** 2
+**Total assumptions:** 1
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Overlapping-match enumeration is a repository contract (not PROSITE-mandated). | S1 |
-| 2 | E-value uses uniform i.i.d. background (model-defined, not ScanProsite's Swiss-Prot frequencies). | S2 |
+| 1 | The Swiss-Prot composition is HMMER's (`p7_AminoFrequencies`); ScanProsite does not state its release. | S2, E4, E5 |
 
 ---
 

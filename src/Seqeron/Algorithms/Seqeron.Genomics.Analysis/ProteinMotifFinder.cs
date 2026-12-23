@@ -1,18 +1,40 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Analysis;
 
 /// <summary>
 /// Provides algorithms for protein motif finding, domain prediction, and pattern matching.
 /// </summary>
-public static class ProteinMotifFinder
+public static partial class ProteinMotifFinder
 {
     #region Records and Types
 
     /// <summary>
     /// Represents a found protein motif.
     /// </summary>
+    /// <param name="Start">0-based index of the first residue of the hit.</param>
+    /// <param name="End">0-based index of the last residue of the hit (inclusive).</param>
+    /// <param name="Sequence">The matched residues, upper-cased.</param>
+    /// <param name="MotifName">Name the caller (or the motif catalog) gave the motif.</param>
+    /// <param name="Pattern">Pattern identifier: the <c>patternId</c> argument of
+    /// <see cref="FindMotifByPattern(string, string, string, string)"/>, the PROSITE pattern text for
+    /// <see cref="FindMotifByProsite(string, string, string)"/>, the accession for <see cref="FindCommonMotifs"/>.</param>
+    /// <param name="Score">
+    /// Information content of the hit in bits: Σ log2(20/k) over the matched residues, k = number of the 20
+    /// standard residues accepted at that position (Schneider &amp; Stephens 1990, with all accepted residues
+    /// equally likely). A fixed residue gives log2(20) ≈ 4.32 bits, <c>x</c> gives 0.
+    /// </param>
+    /// <param name="EValue">
+    /// Expected number of random occurrences of the hit's element configuration (same gap lengths) in a sequence of the
+    /// same length: (N − L + 1)·Π P, where P is the summed Swiss-Prot frequency of the residues accepted at
+    /// a position (Nevill-Manning, Wu &amp; Brutlag 1998: specificity of a motif = product of the position
+    /// probabilities under the Swiss-Prot residue distribution; wild card = 1). A hit anchored to a terminus
+    /// has one possible position instead of N − L + 1. The count over all gap lengths of a pattern is
+    /// <see cref="ExpectedRandomMatches"/>.
+    /// </param>
     public readonly record struct MotifMatch(
         int Start,
         int End,
@@ -83,6 +105,26 @@ public static class ProteinMotifFinder
         string SignalSequence,
         string WindowSequence,
         bool IsLikelySignalPeptide);
+
+    /// <summary>
+    /// Pattern-scan options of the PROSITE reference scanner <c>ps_scan</c>. The default value is ps_scan's
+    /// default: greedy, overlaps reported, included hits dropped, no sequence X on a residue position.
+    /// </summary>
+    /// <param name="NonGreedy"><c>-g</c>: ranges <c>(n,m)</c> take as few residues as possible
+    /// (the Kleene star stays greedy, as in ps_scan).</param>
+    /// <param name="NoOverlaps"><c>-v</c>: continue after the end of a hit instead of one residue after its start.</param>
+    /// <param name="AllowIncludes"><c>-i</c>: also report hits that lie entirely inside the previous hit.</param>
+    /// <param name="MaxUnknownResidues">
+    /// <c>-x</c>: how many X of the sequence may lie on positions that accept specific residues; negative = no
+    /// limit. X on <c>x</c> and <c>{...}</c> positions is always accepted and not counted. As in ps_scan, a
+    /// non-zero limit lets a (greedy) element extend over X, and a hit above the limit is discarded, not shortened.
+    /// ps_scan honours <c>-x</c> for database entries only; a pattern given with <c>-p</c> is always scanned as <c>-x 0</c>.
+    /// </param>
+    public readonly record struct PrositeScanOptions(
+        bool NonGreedy = false,
+        bool NoOverlaps = false,
+        bool AllowIncludes = false,
+        int MaxUnknownResidues = 0);
 
     #endregion
 
@@ -162,18 +204,17 @@ public static class ProteinMotifFinder
     #region Motif Finding
 
     /// <summary>
-    /// Finds all occurrences of common motifs in a protein sequence.
+    /// Finds all occurrences of the <see cref="CommonMotifs"/> in a protein sequence, scanned as
+    /// <see cref="FindMotifByProsite(string, string, string)"/> does (including the <c>B</c>/<c>Z</c> ambiguity codes).
     /// </summary>
     public static IEnumerable<MotifMatch> FindCommonMotifs(string proteinSequence)
     {
         if (string.IsNullOrEmpty(proteinSequence))
             yield break;
 
-        string upper = proteinSequence.ToUpperInvariant();
-
         foreach (var motif in CommonMotifs.Values)
         {
-            foreach (var match in FindMotifByPattern(upper, motif.RegexPattern, motif.Name, motif.Accession))
+            foreach (var match in ScanProsite(proteinSequence, motif.Pattern, default, motif.Name, motif.Accession))
             {
                 yield return match;
             }
@@ -181,143 +222,255 @@ public static class ProteinMotifFinder
     }
 
     /// <summary>
-    /// Upper bound on time spent matching a single user-supplied regex pattern. A pathological
-    /// (catastrophic-backtracking) pattern that exceeds this budget is treated as a non-matching
-    /// failure (no matches) rather than being allowed to hang the scan.
+    /// Time budget of one regex search with the backtracking engine. When it is exceeded the search is
+    /// repeated with the linear-time engine (see <see cref="PatternRegex.Match"/>).
     /// </summary>
     private static readonly TimeSpan RegexMatchTimeout = TimeSpan.FromSeconds(2);
 
     /// <summary>
-    /// Finds all occurrences of a specific pattern in a protein sequence, reproducing the
-    /// default match semantics of the PROSITE reference scanner <c>ps_scan</c> / ScanProsite
-    /// (De Castro et al. 2006; Gattiker et al. 2002): <b>greedy</b> (variable-length elements
-    /// extend as far as possible), <b>overlaps allowed</b> (the scan restarts one residue after
-    /// the start of each hit), and <b>included matches suppressed</b> (a hit whose end does not
-    /// extend beyond the end of the previously reported hit lies entirely inside it and is not
-    /// reported). Source: <c>ps_scan.pl</c> <c>scanPattern</c> (behaviour flags greedy=1,
-    /// overlap=1, include=0; options <c>-g</c>/<c>-v</c>/<c>-i</c>).
+    /// Finds all occurrences of a regular expression in a protein sequence with the default match semantics
+    /// of the PROSITE reference scanner <c>ps_scan</c> / ScanProsite (De Castro et al. 2006; Gattiker et al.
+    /// 2002): <b>overlaps allowed</b> (the scan restarts one residue after the start of each hit) and
+    /// <b>included matches suppressed</b> (a hit whose end does not extend beyond the end of the previously
+    /// reported hit is not reported). Source: <c>ps_scan.pl</c> <c>scanPattern</c>.
     /// </summary>
     /// <remarks>
-    /// For fixed-length patterns no hit can be included in another, so every overlapping
-    /// occurrence is reported. <c>Score</c>/<c>EValue</c> are repository information-content
-    /// heuristics under a uniform 20-residue background (Schneider &amp; Stephens 1990), not
-    /// ScanProsite values; for arbitrary regex constructs (alternation, <c>*</c>, <c>+</c>, <c>?</c>,
-    /// ranges inside classes) the per-position allowed-count parse is approximate.
+    /// The pattern is an ordinary .NET regular expression matched case-insensitively: letters are literal, so
+    /// <c>B</c>, <c>Z</c> and <c>X</c> have no ambiguity meaning here (use
+    /// <see cref="FindMotifByProsite(string, string, string)"/> for that). Zero-length matches are not hits.
+    /// A null/empty sequence or pattern, or a pattern that does not compile, gives no hits.
+    /// Back-references count as fixed residues in <c>Score</c>.
     /// </remarks>
+    /// <param name="proteinSequence">Protein sequence, any case.</param>
+    /// <param name="regexPattern">.NET regular expression.</param>
+    /// <param name="motifName">Copied to <see cref="MotifMatch.MotifName"/>.</param>
+    /// <param name="patternId">Copied to <see cref="MotifMatch.Pattern"/>.</param>
+    /// <exception cref="RegexMatchTimeoutException">
+    /// Thrown while enumerating when the pattern backtracks catastrophically and uses a construct that the
+    /// linear-time engine cannot run (back-reference, lookaround, atomic group, conditional).
+    /// </exception>
     public static IEnumerable<MotifMatch> FindMotifByPattern(
         string proteinSequence,
         string regexPattern,
         string motifName = "Custom",
         string patternId = "") =>
-        FindMotifByPatternCore(proteinSequence, regexPattern, regexPattern, motifName, patternId);
+        FindMotifByPattern(proteinSequence, regexPattern, noOverlaps: false, allowIncludes: false, motifName, patternId);
 
     /// <summary>
-    /// Scan core of <see cref="FindMotifByPattern"/>: matches <paramref name="regexPattern"/>
-    /// and scores each hit against <paramref name="scoringPattern"/> (the per-position
-    /// allowed-residue sets used by the information-content score).
+    /// <see cref="FindMotifByPattern(string, string, string, string)"/> with the ps_scan options <c>-v</c>
+    /// (<paramref name="noOverlaps"/>) and <c>-i</c> (<paramref name="allowIncludes"/>). Greediness is part of
+    /// the regular expression itself (<c>{2,4}?</c>).
     /// </summary>
-    private static IEnumerable<MotifMatch> FindMotifByPatternCore(
+    public static IEnumerable<MotifMatch> FindMotifByPattern(
         string proteinSequence,
         string regexPattern,
-        string scoringPattern,
+        bool noOverlaps,
+        bool allowIncludes,
+        string motifName = "Custom",
+        string patternId = "") =>
+        Scan(proteinSequence, regexPattern, ignoreCase: true,
+            new PrositeScanOptions(NoOverlaps: noOverlaps, AllowIncludes: allowIncludes, MaxUnknownResidues: -1),
+            motifName, patternId);
+
+    /// <summary>Port of the ps_scan <c>scanPattern</c> loop.</summary>
+    private static IEnumerable<MotifMatch> Scan(
+        string proteinSequence,
+        string regexPattern,
+        bool ignoreCase,
+        PrositeScanOptions options,
         string motifName,
         string patternId)
     {
         if (string.IsNullOrEmpty(proteinSequence) || string.IsNullOrEmpty(regexPattern))
             yield break;
 
-        string upper = proteinSequence.ToUpperInvariant();
-
-        Regex regex;
-        try
-        {
-            // Lookahead wrapper enables overlapping match discovery.
-            // A bounded match timeout protects against catastrophic-backtracking patterns
-            // (e.g. "(A+)+B" over a long homopolymer): a valid-but-pathological regex compiles
-            // fine but could otherwise blow up exponentially at match time and hang the scan.
-            // RegexMatchTimeoutException is swallowed below — consistent with the documented
-            // "invalid/pathological pattern → no matches, never a hang" contract.
-            regex = new Regex("(?=(" + regexPattern + "))", RegexOptions.IgnoreCase, RegexMatchTimeout);
-        }
-        catch
-        {
+        if (!PatternRegex.TryCreate(regexPattern, ignoreCase, out PatternRegex? regex))
             yield break;
-        }
 
-        // Materialize the matches under a guard so a backtracking timeout (thrown during the
-        // lazy regex walk) is swallowed rather than leaking out of this enumerator.
-        List<Match> matches;
-        try
+        string upper = SequenceCase.ToUpperAscii(proteinSequence);
+        int position = 0;
+        int previousStop = 0; // exclusive end of the last reported hit
+
+        while (position < upper.Length)
         {
-            matches = regex.Matches(upper).Cast<Match>().ToList();
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            yield break;
-        }
+            Match match = regex.Match(upper, position);
+            if (!match.Success)
+                yield break;
 
-        // ps_scan scanPattern: a hit is reported only if its end lies beyond the end of the
-        // previously reported hit ("$stop > $prevstop"); otherwise it is included in it.
-        int previousEnd = -1;
-
-        foreach (Match match in matches)
-        {
-            var captured = match.Groups[1];
-
-            // A motif occurrence must span at least one residue. A zero-width capture
-            // (e.g. a pattern like ".{0}", "$", "(?=...)", or "A?" matching the empty
-            // string) would otherwise yield a degenerate MotifMatch with an out-of-bounds
-            // Start (== sequence length) and End < Start at the end-of-string position,
-            // violating the 0 ≤ Start ≤ End ≤ n−1 coordinate invariant. Skip such captures.
-            if (captured.Length == 0)
+            if (match.Length == 0)
+            {
+                position = match.Index + 1;
                 continue;
+            }
 
-            int end = match.Index + captured.Length - 1;
-            if (end <= previousEnd)
-                continue; // included in the previous hit (ScanProsite default include=0)
-            previousEnd = end;
+            int stop = match.Index + match.Length;
+            position = options.NoOverlaps ? stop : match.Index + 1;
 
-            double score = CalculateMotifScore(captured.Value, scoringPattern);
+            if (!options.AllowIncludes && stop <= previousStop)
+                continue;
+            if (options.MaxUnknownResidues >= 0 && regex.CountUnknownResidues(match) > options.MaxUnknownResidues)
+                continue;
+            previousStop = stop;
 
-            yield return new MotifMatch(
-                Start: match.Index,
-                End: end,
-                Sequence: captured.Value,
-                MotifName: motifName,
-                Pattern: patternId,
-                Score: score,
-                EValue: CalculateEValue(proteinSequence.Length, captured.Length, score));
+            (double score, double eValue) = regex.Evaluate(match, upper.Length);
+            yield return new MotifMatch(match.Index, stop - 1, match.Value, motifName, patternId, score, eValue);
         }
     }
 
     /// <summary>
     /// Finds motif occurrences using PROSITE pattern syntax, reproducing the PROSITE reference
-    /// scanner <c>ps_scan</c> / ScanProsite: the pattern is translated with
-    /// <see cref="ConvertPrositeToRegex(string, bool)"/> in ambiguity-aware mode (IUBMB
-    /// <c>B</c> = Asx, <c>Z</c> = Glx in either the sequence or the pattern) and scanned with the
-    /// ps_scan default greedy / overlap / no-include semantics of
-    /// <see cref="FindMotifByPattern"/>.
+    /// scanner <c>ps_scan</c> / ScanProsite with its default options: IUBMB <c>B</c> = Asx and
+    /// <c>Z</c> = Glx are recognised in the sequence and in the pattern
+    /// (<see cref="ConvertPrositeToRegex(string, bool)"/>), matching is greedy, overlapping hits are reported
+    /// and hits included in the previous one are not.
     /// </summary>
     /// <remarks>
-    /// Source: <c>ps_scan.pl</c> <c>prositeToRegexp</c> (ebi-pf-team/interproscan,
+    /// Source: <c>ps_scan.pl</c> <c>prositeToRegexp</c> / <c>scanPattern</c> (ebi-pf-team/interproscan,
     /// support-mini-x86-32/bin/prosite/ps_scan.pl) and the ps_scan README
     /// ("The ps_scan program will produce a match if the sequence has a 'B' and the pattern allows
     /// either a 'D' or a 'N', or both (and similarly for Z)"). An <c>X</c> in the sequence is
     /// matched only by pattern positions that accept any residue (<c>x</c>) or by exclusions
-    /// <c>{...}</c>, as in ps_scan with its effective default <c>max_x = 0</c> and for user patterns
-    /// (<c>-p</c>). <c>Score</c>/<c>EValue</c> are computed from the plain syntax translation
-    /// (<see cref="ConvertPrositeToRegex(string)"/>), so the ambiguity alternatives do not alter them.
+    /// <c>{...}</c>, as in ps_scan for user patterns (<c>-p</c>) and with <c>-x 0</c>.
+    /// A null/empty sequence or pattern gives no hits.
     /// </remarks>
+    /// <param name="proteinSequence">Protein sequence, any case.</param>
+    /// <param name="prositePattern">PROSITE pattern; copied to <see cref="MotifMatch.Pattern"/>.</param>
+    /// <param name="motifName">Copied to <see cref="MotifMatch.MotifName"/>.</param>
     /// <exception cref="FormatException">The pattern is not valid PROSITE syntax.</exception>
     public static IEnumerable<MotifMatch> FindMotifByProsite(
         string proteinSequence,
         string prositePattern,
-        string motifName = "Custom")
+        string motifName = "Custom") =>
+        ScanProsite(proteinSequence, prositePattern, default, motifName, prositePattern);
+
+    /// <summary>
+    /// <see cref="FindMotifByProsite(string, string, string)"/> with the ps_scan pattern options
+    /// <c>-g</c>, <c>-v</c>, <c>-i</c> and <c>-x</c>.
+    /// </summary>
+    /// <exception cref="FormatException">The pattern is not valid PROSITE syntax.</exception>
+    public static IEnumerable<MotifMatch> FindMotifByProsite(
+        string proteinSequence,
+        string prositePattern,
+        PrositeScanOptions options,
+        string motifName = "Custom") =>
+        ScanProsite(proteinSequence, prositePattern, options, motifName, prositePattern);
+
+    // Not an iterator: a malformed pattern throws at call time, not on first enumeration.
+    private static IEnumerable<MotifMatch> ScanProsite(
+        string proteinSequence, string prositePattern, PrositeScanOptions options, string motifName, string patternId)
     {
-        // Convert eagerly so a malformed pattern throws at call time, not on first enumeration.
-        string matchRegex = ConvertPrositeToRegex(prositePattern, matchAmbiguityCodes: true);
-        string scoringRegex = ConvertPrositeToRegex(prositePattern);
-        return FindMotifByPatternCore(proteinSequence, matchRegex, scoringRegex, motifName, prositePattern);
+        string regex = ToRegex(prositePattern, matchAmbiguityCodes: true,
+            acceptUnknown: options.MaxUnknownResidues != 0, nonGreedy: options.NonGreedy);
+        return Scan(proteinSequence, regex, ignoreCase: false, options, motifName, patternId);
+    }
+
+    /// <summary>
+    /// Expected number of random matches of a PROSITE pattern in <paramref name="residueCount"/> residues, the
+    /// statistic ScanProsite prints for a user pattern ("Approximate number of expected random matches in
+    /// ~ 100'000 sequences (50'000'000 residues)").
+    /// </summary>
+    /// <remarks>
+    /// Residues are independent with the Swiss-Prot composition. A position matches with the summed frequency of
+    /// its accepted residues, a wild card with probability 1 (Nevill-Manning, Wu &amp; Brutlag 1998 PNAS
+    /// 95:5865), and the expectation is the sum, over all combinations of gap lengths, of start positions ×
+    /// probability; terminus anchors leave one position. For a variable-length pattern this counts every gap
+    /// combination, hence is an upper bound for the number of hits left after the included-hit rule.
+    /// ScanProsite does not publish the composition release it uses; HMMER's Swiss-Prot averages are used
+    /// here, so its printed values are reproduced to about 15 %.
+    /// </remarks>
+    /// <param name="prositePattern">PROSITE pattern; null/empty gives 0.</param>
+    /// <param name="residueCount">Length of the random text, e.g. 50 000 000.</param>
+    /// <exception cref="FormatException">The pattern is not valid PROSITE syntax.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="residueCount"/> is negative.</exception>
+    public static double ExpectedRandomMatches(string prositePattern, int residueCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(residueCount);
+        List<PrositeElement> elements = ParseProsite(prositePattern);
+
+        long longest = 0;
+        foreach (PrositeElement element in elements)
+            longest = Math.Min(residueCount, longest + element.Max);
+
+        // weights[anchors][L] = summed probability of the gap combinations of total length L;
+        // anchors: bit 0 = starts at the N-terminus, bit 1 = ends at the C-terminus.
+        var weights = new double[4][];
+        weights[0] = new double[longest + 1];
+        weights[0][0] = 1;
+        foreach (PrositeElement element in elements)
+            weights = Append(weights, element);
+
+        double expected = 0;
+        for (int anchors = 0; anchors < weights.Length; anchors++)
+        {
+            if (weights[anchors] is not { } byLength)
+                continue;
+            for (int length = 1; length < byLength.Length; length++)
+            {
+                double positions = anchors switch
+                {
+                    0 => (double)residueCount - length + 1,
+                    3 => length == residueCount ? 1 : 0,
+                    _ => 1,
+                };
+                expected += positions * byLength[length];
+            }
+        }
+
+        return expected;
+    }
+
+    private const int NTerminal = 1;
+    private const int CTerminal = 2;
+
+    /// <summary>Appends one pattern element to the length distribution of <see cref="ExpectedRandomMatches"/>.</summary>
+    private static double[][] Append(double[][] weights, PrositeElement element)
+    {
+        int size = weights.First(w => w is not null).Length;
+        double probability = element.AcceptanceProbability();
+        var result = new double[4][];
+
+        for (int anchors = 0; anchors < 4; anchors++)
+        {
+            if (weights[anchors] is not { } source)
+                continue;
+
+            if (element.Consumes)
+            {
+                double[] target = result[anchors] ??= new double[size];
+                // Nothing can follow the C-terminus.
+                int lastRepeat = (anchors & CTerminal) != 0 ? 0 : Math.Min(element.Max, size - 1);
+                if (element.Max == int.MaxValue && lastRepeat > 0)
+                {
+                    double running = 0; // geometric recursion for the Kleene star
+                    for (int length = 0; length < size; length++)
+                    {
+                        running = source[length] + probability * running;
+                        target[length] += running;
+                    }
+                }
+                else
+                {
+                    for (int repeat = element.Min; repeat <= lastRepeat; repeat++)
+                    {
+                        double weight = Math.Pow(probability, repeat);
+                        for (int length = repeat; length < size; length++)
+                            target[length] += source[length - repeat] * weight;
+                    }
+                }
+            }
+
+            if (element.NTerminus && source[0] > 0)
+                (result[anchors | NTerminal] ??= new double[size])[0] += source[0];
+
+            if (element.CTerminus)
+            {
+                double[] target = result[anchors | CTerminal] ??= new double[size];
+                for (int length = 0; length < size; length++)
+                    target[length] += source[length];
+            }
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -351,12 +504,53 @@ public static class ProteinMotifFinder
     /// Unsupported character, unterminated or empty <c>[...]</c>/<c>{...}</c>, malformed
     /// repetition, or a repetition/<c>*</c> not following an element (ps_scan: "Parsing error").
     /// </exception>
-    public static string ConvertPrositeToRegex(string prositePattern, bool matchAmbiguityCodes)
-    {
-        if (string.IsNullOrEmpty(prositePattern))
-            return "";
+    public static string ConvertPrositeToRegex(string prositePattern, bool matchAmbiguityCodes) =>
+        ToRegex(prositePattern, matchAmbiguityCodes, acceptUnknown: false, nonGreedy: false);
 
+    private static string ToRegex(string prositePattern, bool matchAmbiguityCodes, bool acceptUnknown, bool nonGreedy)
+    {
         var sb = new StringBuilder();
+        foreach (PrositeElement element in ParseProsite(prositePattern))
+        {
+            sb.Append(ElementToRegex(element, matchAmbiguityCodes, acceptUnknown));
+            sb.Append(element.Quantifier);
+            if (nonGreedy && element.Quantifier.EndsWith('}'))
+                sb.Append('?');
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// One pattern element: an accepted (<c>A</c>, <c>x</c>, <c>[...]</c>) or excluded (<c>{...}</c>) residue set
+    /// with its repetition, and/or a terminus anchor.
+    /// </summary>
+    private readonly record struct PrositeElement(
+        string Letters, bool Excluded, bool Bracketed, bool NTerminus, bool CTerminus, string Quantifier, int Min, int Max)
+    {
+        public bool Consumes => Letters.Length > 0;
+
+        public bool IsWildcard => Letters == ".";
+
+        /// <summary>Summed Swiss-Prot frequency of the standard residues this element accepts.</summary>
+        public double AcceptanceProbability()
+        {
+            if (IsWildcard)
+                return Excluded ? 0 : 1;
+            double sum = 0;
+            foreach (char residue in ExpandAmbiguityCodes(Letters, Excluded).Distinct())
+                sum += ResidueProbability(residue);
+            return Excluded ? 1 - sum : sum;
+        }
+    }
+
+    /// <summary>Tokenizer of ps_scan.pl <c>prositeToRegexp</c>; null/empty gives no elements.</summary>
+    private static List<PrositeElement> ParseProsite(string prositePattern)
+    {
+        var elements = new List<PrositeElement>();
+        if (string.IsNullOrEmpty(prositePattern))
+            return elements;
+
         int i = 0;
 
         while (i < prositePattern.Length)
@@ -372,16 +566,9 @@ public static class ProteinMotifFinder
                 continue;
             }
 
-            if (c == '<')
+            if (c is '<' or '>')
             {
-                sb.Append('^');
-                i++;
-                continue;
-            }
-
-            if (c == '>')
-            {
-                sb.Append('$');
+                elements.Add(new PrositeElement("", false, false, c == '<', c == '>', "", 0, 0));
                 i++;
                 continue;
             }
@@ -400,12 +587,12 @@ public static class ProteinMotifFinder
                     throw PrositeFormatError(prositePattern, i, $"empty '{c}{close}' element");
                 foreach (char s in state)
                 {
-                    if (!IsAsciiLetter(s) && !(!excluded && (s == '<' || s == '>')))
+                    if (!char.IsAsciiLetter(s) && !(!excluded && (s == '<' || s == '>')))
                         throw PrositeFormatError(prositePattern, i, $"invalid character '{s}' inside '{c}{close}'");
                 }
                 i = end + 1;
             }
-            else if (IsAsciiLetter(c))
+            else if (char.IsAsciiLetter(c))
             {
                 state = c.ToString();
                 i++;
@@ -416,13 +603,22 @@ public static class ProteinMotifFinder
             }
 
             string quantifier = "";
+            int min = 1;
+            int max = 1;
             if (i < prositePattern.Length && prositePattern[i] == '(')
             {
                 int end = prositePattern.IndexOf(')', i + 1);
                 if (end < 0)
                     throw PrositeFormatError(prositePattern, i, "unterminated '('");
                 string range = prositePattern.Substring(i + 1, end - i - 1);
-                if (!RepetitionRegex.IsMatch(range))
+                Match repetition = RepetitionRegex.Match(range);
+                if (!repetition.Success
+                    || !int.TryParse(repetition.Groups["min"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out min))
+                    throw PrositeFormatError(prositePattern, i, $"malformed repetition '({range})'");
+                max = min;
+                if (repetition.Groups["max"].Success
+                    && (!int.TryParse(repetition.Groups["max"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out max)
+                        || max < min))
                     throw PrositeFormatError(prositePattern, i, $"malformed repetition '({range})'");
                 quantifier = "{" + range + "}";
                 i = end + 1;
@@ -430,20 +626,23 @@ public static class ProteinMotifFinder
             else if (i < prositePattern.Length && prositePattern[i] == '*')
             {
                 quantifier = "*";
+                min = 0;
+                max = int.MaxValue;
                 i++;
             }
 
-            sb.Append(ElementToRegex(state, excluded, bracketed: c == '[' || c == '{', matchAmbiguityCodes));
-            sb.Append(quantifier);
+            string letters = SequenceCase.ToUpperAscii(state.Replace(">", "").Replace("<", ""));
+            if (letters.Contains('X'))
+                letters = "."; // ps_scan: an element containing 'x' (either case) accepts any residue.
+            elements.Add(new PrositeElement(letters, excluded, Bracketed: c is '[' or '{',
+                state.Contains('<'), state.Contains('>'), quantifier, min, max));
         }
 
-        return sb.ToString();
+        return elements;
     }
 
     /// <summary>Repetition body: <c>n</c> or <c>n,m</c>.</summary>
-    private static readonly Regex RepetitionRegex = new(@"^\d+(,\d+)?$", RegexOptions.CultureInvariant);
-
-    private static bool IsAsciiLetter(char c) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+    private static readonly Regex RepetitionRegex = new(@"^(?<min>[0-9]+)(?:,(?<max>[0-9]+))?\z", RegexOptions.CultureInvariant);
 
     private static FormatException PrositeFormatError(string pattern, int position, string reason) =>
         new($"Unsupported PROSITE construct in pattern \"{pattern}\" at position {position}: {reason}. Supported " +
@@ -451,41 +650,33 @@ public static class ProteinMotifFinder
             "'*'; '-' separators; '<' / '>' terminus anchors (also inside the terminal [...]); " +
             "'.' terminator.");
 
-    /// <summary>
-    /// Translates one PROSITE element (letters of a single residue, a <c>[...]</c> set or a
-    /// <c>{...}</c> exclusion) to regex, following ps_scan <c>prositeToRegexp</c>.
-    /// </summary>
-    private static string ElementToRegex(string state, bool excluded, bool bracketed, bool matchAmbiguityCodes)
+    /// <summary>Translates one PROSITE element to regex, without its repetition (ps_scan <c>prositeToRegexp</c>).</summary>
+    private static string ElementToRegex(PrositeElement element, bool matchAmbiguityCodes, bool acceptUnknown)
     {
-        bool hasCterm = state.Contains('>');
-        bool hasNterm = state.Contains('<');
-        string letters = state.Replace(">", "").Replace("<", "");
-
-        // ps_scan: an element containing 'x' (either case) accepts any residue.
-        if (letters.Contains('x') || letters.Contains('X'))
-            letters = ".";
-        else
+        string letters = element.Letters;
+        if (element.Consumes && !element.IsWildcard)
         {
-            letters = letters.ToUpperInvariant();
             if (matchAmbiguityCodes)
-                letters = ExpandAmbiguityCodes(letters, excluded);
+                letters = ExpandAmbiguityCodes(letters, element.Excluded);
+            if (acceptUnknown && !element.Excluded)
+                letters += "X";
         }
 
         string core;
         if (letters.Length == 0)
             core = "";
-        else if (excluded)
+        else if (element.Excluded)
             core = "[^" + letters + "]";
-        else if (letters == ".")
+        else if (element.IsWildcard)
             core = ".";
-        else if (letters.Length > 1 || (bracketed && !hasCterm && !hasNterm))
+        else if (letters.Length > 1 || (element.Bracketed && !element.CTerminus && !element.NTerminus))
             core = "[" + letters + "]";
         else
             core = letters;
 
-        if (hasCterm)
+        if (element.CTerminus)
             return core.Length == 0 ? "$" : "(?:" + core + "|$)";
-        if (hasNterm)
+        if (element.NTerminus)
             return core.Length == 0 ? "^" : "(?:^|" + core + ")";
         return core;
     }
@@ -1110,7 +1301,7 @@ public static class ProteinMotifFinder
             for (int j = 0; j < windowSize; j++)
             {
                 int index = windowStart + j;
-                int heptadPosition = Mod(index - register, HeptadLength);
+                int heptadPosition = IntegerMath.NonNegativeRemainder(index - register, HeptadLength);
                 if (heptadPosition != HeptadPositionA && heptadPosition != HeptadPositionD)
                     continue;
 
@@ -1143,13 +1334,6 @@ public static class ProteinMotifFinder
         if (end - start + 1 < MinCoiledCoilRegion)
             return null;
         return (start, end, peak);
-    }
-
-    /// <summary>Non-negative modulo (C# % can be negative for negative operands).</summary>
-    private static int Mod(int value, int modulus)
-    {
-        int result = value % modulus;
-        return result < 0 ? result + modulus : result;
     }
 
     #endregion
@@ -1290,117 +1474,6 @@ public static class ProteinMotifFinder
     /// Number of standard amino acids used as the alphabet size for scoring.
     /// </summary>
     private const int AminoAcidAlphabetSize = 20;
-
-    /// <summary>
-    /// Calculates motif score as total information content (IC) in bits.
-    /// IC per position = log2(alphabet_size / allowed_count).
-    /// Reference: Schneider TD, Stephens RM (1990). "Sequence logos: a new way to
-    /// display consensus sequences." Nucleic Acids Res 18:6097-6100.
-    /// </summary>
-    private static double CalculateMotifScore(string matchSequence, string pattern)
-    {
-        var allowedCounts = ParseRegexAllowedCounts(pattern);
-
-        double totalIC = 0;
-        foreach (int allowed in allowedCounts)
-        {
-            if (allowed > 0 && allowed < AminoAcidAlphabetSize)
-                totalIC += Math.Log2((double)AminoAcidAlphabetSize / allowed);
-        }
-
-        return totalIC;
-    }
-
-    /// <summary>
-    /// Calculates E-value: expected number of random matches in a sequence.
-    /// E = (N - L + 1) × P_random, where P_random = 2^(-IC_total) = ∏(k_i / 20).
-    /// This is a direct combinatorial probability under uniform amino acid distribution;
-    /// IC definition per Schneider & Stephens (1990) Nucleic Acids Res 18:6097-6100.
-    /// </summary>
-    private static double CalculateEValue(int sequenceLength, int motifLength, double score)
-    {
-        int searchSpace = Math.Max(1, sequenceLength - motifLength + 1);
-        double probability = Math.Pow(2.0, -score);
-        return searchSpace * probability;
-    }
-
-    /// <summary>
-    /// Parses a regex pattern to determine the number of allowed amino acids per position.
-    /// Used by CalculateMotifScore for information-content-based scoring.
-    /// Handles: single letters (1), character classes [ABC] (N), negated classes [^ABC] (20-N),
-    /// any position '.' (20), and quantifiers {n} / {n,m} (minimum repeat count).
-    /// </summary>
-    private static List<int> ParseRegexAllowedCounts(string regexPattern)
-    {
-        var counts = new List<int>();
-        int i = 0;
-
-        while (i < regexPattern.Length)
-        {
-            int allowed;
-
-            if (regexPattern[i] == '[')
-            {
-                i++; // skip [
-                bool negated = i < regexPattern.Length && regexPattern[i] == '^';
-                if (negated) i++; // skip ^
-
-                int letterCount = 0;
-                while (i < regexPattern.Length && regexPattern[i] != ']')
-                {
-                    letterCount++;
-                    i++;
-                }
-                if (i < regexPattern.Length) i++; // skip ]
-
-                allowed = negated
-                    ? AminoAcidAlphabetSize - letterCount
-                    : letterCount;
-                allowed = Math.Clamp(allowed, 1, AminoAcidAlphabetSize);
-            }
-            else if (regexPattern[i] == '.')
-            {
-                i++;
-                allowed = AminoAcidAlphabetSize;
-            }
-            else if (char.IsLetter(regexPattern[i]))
-            {
-                i++;
-                allowed = 1;
-            }
-            else
-            {
-                // Skip non-pattern characters (e.g., parentheses from lookahead wrappers)
-                i++;
-                continue;
-            }
-
-            // Check for quantifier: {n} or {n,m}
-            int repeat = 1;
-            if (i < regexPattern.Length && regexPattern[i] == '{')
-            {
-                i++; // skip {
-                var num = new StringBuilder();
-                while (i < regexPattern.Length && regexPattern[i] != ',' && regexPattern[i] != '}')
-                {
-                    num.Append(regexPattern[i]);
-                    i++;
-                }
-                if (int.TryParse(num.ToString(), out int n))
-                    repeat = n;
-
-                // Skip to closing }
-                while (i < regexPattern.Length && regexPattern[i] != '}')
-                    i++;
-                if (i < regexPattern.Length) i++; // skip }
-            }
-
-            for (int j = 0; j < repeat; j++)
-                counts.Add(allowed);
-        }
-
-        return counts;
-    }
 
     #endregion
 

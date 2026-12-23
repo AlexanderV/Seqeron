@@ -50,8 +50,8 @@ The core model has two stages. First, parse the PROSITE pattern from left to rig
 | `Sequence` | `string` | Uppercased matched substring |
 | `MotifName` | `string` | Caller-supplied motif label |
 | `Pattern` | `string` | Original PROSITE pattern string |
-| `Score` | `double` | Repository motif score from the delegated regex search |
-| `EValue` | `double` | Repository E-value from the delegated regex search |
+| `Score` | `double` | Information content of the hit in bits (Pattern_Matching_Methods.md §2.2) |
+| `EValue` | `double` | Expected number of random occurrences: (N − L + 1)·Π P(position), P = summed Swiss-Prot frequency of the accepted residues; one position for a terminus-anchored hit (Pattern_Matching_Methods.md §2.2) |
 
 ### 3.3 Preconditions and Validation
 
@@ -101,7 +101,7 @@ The core model has two stages. First, parse the PROSITE pattern from left to rig
 
 - `ProteinMotifFinder.ConvertPrositeToRegex(string)`: translates PROSITE notation into a .NET regex string (residue letters literal).
 - `ProteinMotifFinder.ConvertPrositeToRegex(string, bool matchAmbiguityCodes)`: same grammar; `true` adds the ps_scan B/Z ambiguity alternatives.
-- `ProteinMotifFinder.FindMotifByProsite(string, string, string)`: converts in ambiguity mode and scans with the `FindMotifByPattern(...)` core; `Score`/`EValue` are computed from the plain translation.
+- `ProteinMotifFinder.FindMotifByProsite(string, string, string)`: converts in ambiguity mode and scans with the ps_scan defaults; the overload with `PrositeScanOptions` sets `-g`, `-v`, `-i`, `-x`.
 - `ProteinMotifFinder.FindMotifByPattern(string, string, string, string)`: supplies the overlap-aware regex matcher used by the end-to-end PROSITE helper.
 
 ### 5.2 Current Behavior
@@ -128,9 +128,9 @@ Repository-specific behavior confirmed by source and tests:
 **Intentionally simplified:**
 
 - The helper covers PROSITE pattern syntax only; **consequence:** PROSITE profile or matrix entries are outside the scope of this implementation.
-- End-to-end matching reuses the repository's generic motif score and E-value calculation; **consequence:** `Score` and `EValue` are repository-defined outputs rather than ScanProsite statistics.
+- `Score` and `EValue` are not `ps_scan` output (it prints none for pattern hits); see Pattern_Matching_Methods.md §2.2.
 - Conversion targets .NET regex constructs directly; matching was cross-checked hit-for-hit against ps_scan.pl (28 patterns incl. PS00001/4/5/6/7/8/9/16/17/18/28/29/267/539, `*`, B/Z/X, × 70 sequences with B/Z/X: 3388/3388 identical hits).
-- ps_scan's non-greedy (`-g`), no-overlap (`-v`), include (`-i`) and `-x` max-X options are not exposed; the defaults are reproduced.
+- ps_scan's `-g`, `-v`, `-i` and `-x` are options (`PrositeScanOptions`); 61 440 / 61 440 option/sequence/pattern combinations identical to `ps_scan.pl` 1.91.
 
 **Not implemented:**
 

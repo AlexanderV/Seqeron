@@ -23,7 +23,7 @@ hits.
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L1132](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1132)
+- Source: [ProteinMotifFinder.cs#L1383](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1383)
 
 ## Input Schema
 

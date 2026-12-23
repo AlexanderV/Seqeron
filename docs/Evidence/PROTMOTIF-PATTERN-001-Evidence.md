@@ -97,6 +97,31 @@
 2. **Per-position information content (Rsequence):** Rseq = Smax − Sobs = log2 N − Σ pn log2 pn, where N is the number of distinct symbols and pn is the observed frequency of symbol n. Information is "measured in bits."
 3. **Maxima:** "The maximum sequence conservation per site is log2 4 = 2 bits for DNA/RNA and log2 20 ≈ 4.32 bits for proteins." For a position that allows k of the 20 protein residues with uniform probability, IC = log2(20) − log2(k) = log2(20/k) bits.
 
+### Nevill-Manning, Wu & Brutlag (1998) — EMOTIF
+
+**URL:** https://pmc.ncbi.nlm.nih.gov/articles/PMC34488
+**Accessed:** 2026-12-22 (full text opened)
+**Authority rank:** 1
+
+1. "We define specificity as the probability that a random sequence would match the motif. To calculate this, we assume that the distribution of amino acids in each position of a random sequence is independent and identically distributed. We use the observed distribution of amino acids in the SWISS-PROT database as an estimate for this distribution. The specificity of a motif then is simply the product of the probabilities in each position. A wild-card character matches with probability 1.0 […] A group of amino acids matches with the sum of the probabilities of the individual amino acids."
+
+### ScanProsite — expected random matches
+
+**URL:** https://kodomo.fbb.msu.ru/~maslovake/term4/pr10/ScanProsite.html (saved ScanProsite result, opened 2026-12-22); https://web-genobioinfo.toulouse.inrae.fr/~mathe/L3/TP5/ScanProsite.htm (search excerpt only, the host reset the connection)
+
+1. "Approximate number of expected random matches [Ref: PMID 11535175] in ~ 100'000 sequences (50'000'000 residues): 13" for `S-[DSRHP]-C-A-W`.
+2. Same line: 1.9 for `C-x(4)-C-x(9,15)-[FL]-x(2)-[FL]-P-x(8,9)-W`; 5.1 for `C-S-x-H-F-x(10,27)-[VI]-P`.
+3. The i.i.d. model with HMMER's Swiss-Prot averages gives 11.5, 1.64, 5.18 (summing over all gap lengths); a uniform background gives 78, 44, 28. The Swiss-Prot composition is therefore the one ScanProsite uses, from another release. The cited paper (PMID 11535175) was not opened.
+
+### ps_scan.pl 1.91 and README
+
+**URL:** raw.githubusercontent.com/ebi-pf-team/interproscan (…/support-mini-x86-32/bin/prosite/ps_scan.pl); raw.githubusercontent.com/anuragkh/succinctx/master/scanprosite/ps_scan/README
+**Accessed:** 2026-12-22
+
+1. Greedy example: 'The sequence "ABCDC" and the pattern "A-x(1,3)-C" will produce the match "ABCDC" with a greedy engine, and the match "ABC" with a non-greedy one.'
+2. `-x`: "maximum number of accepted matches of X's in sequence (default=0)" in 1.91 (an older README says 1). Patterns given with `-p` are always converted without X.
+3. `scanPattern` run on 120 random sequences × 16 patterns × 32 option sets: 61 440 combinations, 58 127 hits, all identical to `FindMotifByProsite`.
+
 ---
 
 ## Documented Corner Cases and Failure Modes
@@ -163,9 +188,9 @@
 
 ## Assumptions
 
-1. **ASSUMPTION: Overlapping-match enumeration.** `FindMotifByPattern` wraps the regex in a zero-width lookahead `(?=(...))` so it enumerates *all* start positions, including overlapping ones. The PROSITE/ScanProsite papers retrieved this session do not state whether overlapping occurrences are reported. This is a documented repository contract, not a PROSITE-mandated behavior; it does not change the set of *positions where the pattern can start*, only whether overlapping starts are all listed. Marked ASSUMPTION; it is verified by tests as a stable contract but not claimed to be PROSITE-specified.
+1. **ASSUMPTION: Swiss-Prot composition.** The E-value and `ExpectedRandomMatches` use HMMER's `p7_AminoFrequencies`; ScanProsite does not state which release its numbers use.
 
-2. **ASSUMPTION: E-value model.** `CalculateEValue` uses E = (N − L + 1) × 2^(−IC), the expected number of random matches under a uniform i.i.d. amino-acid background. This is a standard combinatorial expectation consistent with the IC definition (Schneider & Stephens 1990) but the exact E-value reported by ScanProsite (which uses Swiss-Prot residue frequencies) was not retrieved; the repository value is therefore a model-defined quantity, tested for its defining formula rather than against a ScanProsite number.
+(The two earlier assumptions are resolved: overlapping hits are the documented ps_scan default, and the uniform E-value background was replaced by the Swiss-Prot composition.)
 
 ---
 
@@ -192,4 +217,5 @@
 
 ## Change History
 
+- **2026-12-22**: ps_scan options, Swiss-Prot E-value, ScanProsite expected matches (review 2026-09, B14).
 - **2026-06-14**: Initial documentation for PROTMOTIF-PATTERN-001.

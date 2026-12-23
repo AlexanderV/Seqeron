@@ -22,7 +22,7 @@ E-value.
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L170](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L170)
+- Source: [ProteinMotifFinder.cs#L210](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L210)
 
 ## Input Schema
 
