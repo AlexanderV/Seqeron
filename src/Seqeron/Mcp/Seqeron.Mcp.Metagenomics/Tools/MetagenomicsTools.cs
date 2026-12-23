@@ -127,7 +127,7 @@ public class MetagenomicsTools
     /// reports completeness and GC-variance contamination (Parks 2014).
     /// </summary>
     [McpServerTool(Name = "bin_contigs", Title = "Metagenomics — Bin Contigs (MAG)", ReadOnly = true)]
-    [Description("Cluster contigs into metagenome-assembled genomes. algorithm=\"kmeans\" (default): k-means over GC content, scaled coverage and the TETRA z-score tetranucleotide signature (Teeling 2004), at most numBins bins. algorithm=\"metabat2\": MetaBAT 2 (Kang 2019), which chooses the number of bins itself from tetranucleotide frequencies and per-sample depths. Completeness (length / expectedGenomeSize) and contamination (within-bin GC spread) are proxies, not marker-gene estimates.")]
+    [Description("Cluster contigs into metagenome-assembled genomes. algorithm=\"kmeans\" (default): k-means over GC content, scaled coverage and the TETRA z-score tetranucleotide signature (Teeling 2004), at most numBins bins. algorithm=\"metabat2\": MetaBAT 2 (Kang 2019), which chooses the number of bins itself from tetranucleotide frequencies and per-sample depths. Completeness (length / expectedGenomeSize) and contamination (within-bin GC spread) are proxies, not marker-gene estimates. With kmerDatabase and taxonomy, predictedTaxonomy is filled by the BAT weighted-LCA vote over the Kraken classifications of the bin's contigs; otherwise it is empty.")]
     public static BinContigsResult BinContigs(
         [Description("Contigs with sequences and per-contig coverage. metabat2 also reads depths (mean depth per sample; default [coverage], [] = composition only) and depthVariances (per sample; omitted = variance equals mean).")] IReadOnlyList<ContigInput> contigs,
         [Description("kmeans only: maximum number of bins / k (default 10).")] int numBins = 10,
@@ -135,8 +135,27 @@ public class MetagenomicsTools
         [Description("Expected genome size in bp for completeness estimation (default 4_000_000).")] double expectedGenomeSize = 4_000_000,
         [Description("\"kmeans\" (default) or \"metabat2\".")] string algorithm = "kmeans",
         [Description("metabat2 only: minimum contig length for binning, >= 1500 (default 2500).")] int minContig = 2500,
-        [Description("metabat2 only: random seed (default 1).")] int seed = 1)
+        [Description("metabat2 only: random seed (default 1).")] int seed = 1,
+        [Description("Optional canonical-k-mer→taxon-id database (build_kmer_database) for predictedTaxonomy; needs taxonomy.")] IReadOnlyList<KmerDatabaseEntry>? kmerDatabase = null,
+        [Description("Taxonomy tree nodes of kmerDatabase (id, name, rank, parent id); the root is self-parented.")] IReadOnlyList<TaxonNodeInput>? taxonomy = null,
+        [Description("k-mer length of kmerDatabase (default 31).")] int k = 31,
+        [Description("BAT f: a taxon needs more than this fraction of the bin's vote weight, [0, 1) (default 0.3).")] double taxonomySupport = MetagenomicsAnalyzer.DefaultBinTaxonomySupport)
     {
+        if (kmerDatabase is null != taxonomy is null)
+            throw new ArgumentException("Supply kmerDatabase and taxonomy together.", nameof(kmerDatabase));
+
+        BinContigsResult Result(IEnumerable<MetagenomicsAnalyzer.GenomeBin> bins)
+        {
+            if (kmerDatabase is null)
+                return new BinContigsResult(bins.ToList());
+
+            var database = new Dictionary<string, int>(kmerDatabase.Count);
+            foreach (var entry in kmerDatabase)
+                database[entry.Kmer] = entry.TaxonId;
+            return new BinContigsResult(MetagenomicsAnalyzer.AssignBinTaxonomy(
+                bins, contigs.Select(c => (c.ContigId, c.Sequence)), database, ToTaxonomyTree(taxonomy!), k, taxonomySupport));
+        }
+
         if (string.Equals(algorithm, "metabat2", StringComparison.OrdinalIgnoreCase))
         {
             ArgumentOutOfRangeException.ThrowIfNegative(seed);
@@ -151,16 +170,14 @@ public class MetagenomicsTools
             };
             var records = contigs.Select(c => new MetagenomicsAnalyzer.MetaBatContig(
                 c.ContigId, c.Sequence, c.Depths ?? new[] { c.Coverage }, c.DepthVariances));
-            return new BinContigsResult(
-                MetagenomicsAnalyzer.BinContigsMetaBat2(records, options, expectedGenomeSize));
+            return Result(MetagenomicsAnalyzer.BinContigsMetaBat2(records, options, expectedGenomeSize));
         }
 
         if (!string.Equals(algorithm, "kmeans", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException($"Unknown algorithm '{algorithm}': use \"kmeans\" or \"metabat2\".", nameof(algorithm));
 
         var inputs = contigs.Select(c => (c.ContigId, c.Sequence, c.Coverage));
-        var bins = MetagenomicsAnalyzer.BinContigs(inputs, numBins, minBinSize, expectedGenomeSize).ToList();
-        return new BinContigsResult(bins);
+        return Result(MetagenomicsAnalyzer.BinContigs(inputs, numBins, minBinSize, expectedGenomeSize));
     }
 
     /// <summary>

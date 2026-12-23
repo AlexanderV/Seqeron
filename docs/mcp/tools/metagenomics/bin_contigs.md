@@ -9,7 +9,7 @@ Cluster contigs into metagenome-assembled genomes (MAGs).
 | **Server** | Metagenomics |
 | **Tool Name** | `bin_contigs` |
 | **Method ID** | `MetagenomicsAnalyzer.BinContigs` |
-| **Version** | 1.1.0 |
+| **Version** | 1.2.0 |
 | **Stability** | Stable |
 
 ## Description
@@ -31,6 +31,10 @@ For each bin of at least `minBinSize` bp it reports:
 
 Neither quality field is a CheckM marker-gene estimate (see `EstimateBinQualityFromMarkers`).
 
+With `kmerDatabase` and `taxonomy`, `predictedTaxonomy` is filled: every contig is classified with the Kraken
+algorithm and the bin takes the weighted-LCA vote of BAT (von Meijenfeldt et al. 2019) over its contigs, weighted
+by their k-mers on the winning path; a taxon needs more than `taxonomySupport` (0.3) of the vote weight.
+
 ## Core Documentation Reference
 
 - Source: [MetagenomicsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs)
@@ -46,6 +50,10 @@ Neither quality field is a CheckM marker-gene estimate (see `EstimateBinQualityF
 | `algorithm` | string | No | `kmeans` (default) or `metabat2`. |
 | `minContig` | integer | No | metabat2: minimum contig length (default 2500, >= 1500). |
 | `seed` | integer | No | metabat2: random seed (default 1). |
+| `kmerDatabase` | `{ kmer, taxonId }`[] | No | Database for `predictedTaxonomy` (with `taxonomy`). |
+| `taxonomy` | TaxonNodeInput[] | No | Taxonomy of `kmerDatabase`. |
+| `k` | integer | No | k-mer length of `kmerDatabase` (default 31). |
+| `taxonomySupport` | number | No | BAT `f`, [0, 1) (default 0.3). |
 
 ## Output Schema
 
@@ -58,7 +66,7 @@ Neither quality field is a CheckM marker-gene estimate (see `EstimateBinQualityF
 | `items[].coverage` | number | Mean within-bin coverage. |
 | `items[].completeness` | number | Completeness percentage. |
 | `items[].contamination` | number | Contamination percentage. |
-| `items[].predictedTaxonomy` | string | Reserved (empty). |
+| `items[].predictedTaxonomy` | string | Lineage (`;`-separated, conflicting lineages joined by ` \| `); empty without a database or hits. |
 
 ## Errors
 

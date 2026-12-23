@@ -22,7 +22,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `accessory_genes` | Summarise accessory clusters (present in >1 but not all genomes) with their genome membership and frequency = genomeCount / totalGenomes. |
 | `alpha_diversity` | Compute Shannon, Simpson, inverse Simpson, Chao1 (Chao 1984), observed species, and Pielou's evenness for a sample's abundance vector. |
 | `beta_diversity` | Compute Bray–Curtis and Jaccard distances plus shared/unique species counts between two samples; optional rooted Newick tree adds unweighted / weighted / normalized weighted UniFrac. |
-| `bin_contigs` | Cluster contigs into metagenome-assembled genomes: k-means over GC content, scaled coverage and TETRA z-scores (default) or MetaBAT 2 (`algorithm=metabat2`); completeness / contamination are proxies. |
+| `bin_contigs` | Cluster contigs into metagenome-assembled genomes: k-means over GC content, scaled coverage and TETRA z-scores (default) or MetaBAT 2 (`algorithm=metabat2`); completeness / contamination are proxies; `kmerDatabase` + `taxonomy` fill `predictedTaxonomy`. |
 | `build_kmer_database` | Build a Kraken canonical-k-mer→taxon-id database from labeled reference sequences. |
 | `classify_reads` | Classify metagenomic reads with the Kraken k-mer/LCA algorithm against a canonical-k-mer→taxon-id database and a taxonomy tree. |
 | `cluster_genes` | Cluster genes from multiple genomes into ortholog groups (CD-HIT greedy incremental clustering, CD-HIT global identity over its band alignment). |

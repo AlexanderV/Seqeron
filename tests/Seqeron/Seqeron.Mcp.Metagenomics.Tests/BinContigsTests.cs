@@ -90,4 +90,23 @@ public class BinContigsTests
     public void BinContigs_UnknownAlgorithm_Throws()
         => Assert.Throws<ArgumentException>(() =>
             MetagenomicsTools.BinContigs(MidGcContigs(1, 1000, 1.0), algorithm: "maxbin"));
+
+    [Test]
+    public void BinContigs_WithKmerDatabase_FillsPredictedTaxonomy()
+    {
+        var taxonomy = new[]
+        {
+            new TaxonNodeInput(1, "root", "no rank", 1),
+            new TaxonNodeInput(2, "Bacteria", "superkingdom", 1),
+        };
+        var contigs = MidGcContigs(2, 1000, 5.0);
+        var database = MetagenomicsTools.BuildKmerDatabase(
+            new[] { new ReferenceGenomeInput(2, contigs[0].Sequence) }, taxonomy, k: 8).Entries;
+
+        var result = MetagenomicsTools.BinContigs(
+            contigs, numBins: 1, minBinSize: 1000, kmerDatabase: database, taxonomy: taxonomy, k: 8);
+
+        Assert.That(result.Items.Single().PredictedTaxonomy, Is.EqualTo("Bacteria"));
+        Assert.Throws<ArgumentException>(() => MetagenomicsTools.BinContigs(contigs, kmerDatabase: database));
+    }
 }

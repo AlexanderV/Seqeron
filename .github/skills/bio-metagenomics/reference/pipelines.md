@@ -77,7 +77,7 @@ Per bin with total length `≥ minBinSize` (default 500000 bp; `expectedGenomeSi
 
 - `completeness = min(totalLength / expectedGenomeSize × 100, 100)` — length proxy
 - `contamination = min(stddev(GC)/0.5 × 100, 100)` — GC-spread proxy
-- `gcContent`, `coverage`, member `contigIds`. `predictedTaxonomy`: see the tool doc.
+- `gcContent`, `coverage`, member `contigIds`. `predictedTaxonomy` is empty unless `kmerDatabase` + `taxonomy` are passed (BAT vote over the contigs' Kraken classifications; C#: `AssignBinTaxonomy`).
 
 **Neither is a CheckM value** — say so when reporting. Bins below `minBinSize` are dropped.
 

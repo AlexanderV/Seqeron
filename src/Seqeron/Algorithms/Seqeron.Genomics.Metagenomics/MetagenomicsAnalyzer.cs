@@ -130,7 +130,8 @@ public static partial class MetagenomicsAnalyzer
     }
 
     /// <summary>
-    /// Represents a binned contig (MAG - Metagenome Assembled Genome).
+    /// Represents a binned contig (MAG - Metagenome Assembled Genome). <c>PredictedTaxonomy</c> is empty as
+    /// returned by the binners; <see cref="AssignBinTaxonomy"/> fills it from a k-mer database.
     /// </summary>
     public readonly record struct GenomeBin(
         string BinId,
@@ -226,7 +227,8 @@ public static partial class MetagenomicsAnalyzer
     // Confidence reuses Kraken 2's C/Q score: C = k-mers mapped to a taxon in the clade rooted at the
     // assigned label, Q = non-ambiguous k-mers queried.
 
-    private const string AcgtAlphabet = "ACGT";
+    /// <summary>Kraken's k-mer view of a sequence: canonical k-mers, windows with a non-ACGT symbol skipped.</summary>
+    private static readonly KmerCountingOptions CanonicalKmers = new(Canonical: true);
 
     /// <summary>
     /// Classifies metagenomic reads with the Kraken k-mer / LCA algorithm: for each read it
@@ -276,22 +278,14 @@ public static partial class MetagenomicsAnalyzer
         var hitCounts = new Dictionary<int, int>();
         int totalKmers = 0; // Q = non-ambiguous k-mers queried
 
-        if (!string.IsNullOrEmpty(sequence) && sequence.Length >= k)
+        // Canonical counting skips windows with an ambiguous symbol (not counted in Q).
+        foreach (var (canonical, count) in KmerAnalyzer.CountKmers(sequence, k, CanonicalKmers))
         {
-            string seq = sequence.ToUpperInvariant();
-            for (int i = 0; i <= seq.Length - k; i++)
+            totalKmers += count;
+            if (kmerDatabase.TryGetValue(canonical, out int taxon) && taxonomy.Contains(taxon))
             {
-                string kmer = seq.Substring(i, k);
-                if (!IsAcgtOnly(kmer))
-                    continue; // skip ambiguous k-mers (not counted in Q)
-
-                totalKmers++;
-                string canonical = GetCanonicalKmer(kmer);
-                if (kmerDatabase.TryGetValue(canonical, out int taxon) && taxonomy.Contains(taxon))
-                {
-                    hitCounts.TryGetValue(taxon, out int c);
-                    hitCounts[taxon] = c + 1;
-                }
+                hitCounts.TryGetValue(taxon, out int c);
+                hitCounts[taxon] = c + count;
             }
         }
 
@@ -440,14 +434,9 @@ public static partial class MetagenomicsAnalyzer
             if (!taxonomy.Contains(taxonId))
                 throw new KeyNotFoundException($"Reference taxon id {taxonId} is not in the taxonomy tree.");
 
-            string seq = sequence.ToUpperInvariant();
-            for (int i = 0; i <= seq.Length - k; i++)
+            // One LCA step per distinct k-mer of the reference (the LCA is idempotent).
+            foreach (string canonical in KmerAnalyzer.CountKmers(sequence, k, CanonicalKmers).Keys)
             {
-                string kmer = seq.Substring(i, k);
-                if (!IsAcgtOnly(kmer))
-                    continue;
-
-                string canonical = GetCanonicalKmer(kmer);
                 if (database.TryGetValue(canonical, out int existing))
                     database[canonical] = taxonomy.Lca(existing, taxonId); // collapse to LCA
                 else
@@ -456,20 +445,6 @@ public static partial class MetagenomicsAnalyzer
         }
 
         return database;
-    }
-
-    private static bool IsAcgtOnly(string kmer)
-    {
-        foreach (char c in kmer)
-            if (AcgtAlphabet.IndexOf(c) < 0)
-                return false;
-        return true;
-    }
-
-    private static string GetCanonicalKmer(string kmer)
-    {
-        string revComp = DnaSequence.GetReverseComplementString(kmer);
-        return string.Compare(kmer, revComp, StringComparison.Ordinal) <= 0 ? kmer : revComp;
     }
 
     #endregion
@@ -1307,7 +1282,7 @@ public static partial class MetagenomicsAnalyzer
                     if (rawScore <= 0)
                         continue; // not a high-scoring segment (e.g. a run of X): BLAST reports positive scores only
 
-                    double eValue = ExpectedValue(rawScore, sequence.Length, checked((int)databaseLength));
+                    double eValue = ExpectedValue(rawScore, sequence.Length, databaseLength);
                     if (best is not null && !(eValue < best.Value.EValue))
                         continue;
 
@@ -1446,6 +1421,10 @@ public static partial class MetagenomicsAnalyzer
     /// <param name="queryLength">Query length m.</param>
     /// <param name="subjectLength">Subject (or total database) length n.</param>
     public static double ExpectedValue(double rawScore, int queryLength, int subjectLength)
+        => ExpectedValue(rawScore, queryLength, (long)subjectLength);
+
+    /// <inheritdoc cref="ExpectedValue(double, int, int)"/>
+    public static double ExpectedValue(double rawScore, int queryLength, long subjectLength)
         => BlastStatistics.Blosum62Ungapped.K * queryLength * subjectLength
            * Math.Exp(-BlastStatistics.Blosum62Ungapped.Lambda * rawScore);
 

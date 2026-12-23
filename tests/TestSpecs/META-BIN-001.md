@@ -280,3 +280,11 @@ residual narrowed to the per-lineage-specific marker refinement + reference geno
 | BC-1 | One genome on both strands | one bin per genome | TETRA strand symmetry |
 | BC-2 | Invalid input of `BinContigs` | exceptions | contract |
 | H-TRUNC | uS8 fragments, caller thresholds | pyhmmer scores, CheckM `vetHit` | `marker_oracle.py` |
+
+## Addendum (2026-12-23, campaign B17): bin taxonomy
+
+`AssignBinTaxonomy` / `VoteBinTaxonomy` (BAT weighted-LCA vote, CAT_pack `tax.py`): deepest taxa above
+`floor(f * total)`; multiple lineages below `f = 0.5`; strict inequality at the cutoff; higher `f` moves up the
+lineage; contigs without hits do not vote; unknown / duplicate contig ids and `f` outside [0, 1) throw; empty
+without votes. Tests: `Unit/Metagenomics/MetagenomicsAnalyzer_BinTaxonomy_Tests.cs`, MCP
+`BinContigs_WithKmerDatabase_FillsPredictedTaxonomy`; oracle `tools/review/oracles/B17/bin_taxonomy_oracle.py`.

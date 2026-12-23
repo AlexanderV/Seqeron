@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "toolName": "bin_contigs",
   "serverName": "Metagenomics",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "stability": "stable",
   "methodId": "MetagenomicsAnalyzer.BinContigs",
   "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs",
@@ -30,7 +30,11 @@
       "expectedGenomeSize": { "type": "number", "description": "Expected genome size in bp for completeness estimation (default 4000000).", "default": 4000000 },
       "algorithm": { "type": "string", "enum": ["kmeans", "metabat2"], "default": "kmeans" },
       "minContig": { "type": "integer", "description": "metabat2 only: minimum contig length for binning.", "default": 2500, "minimum": 1500 },
-      "seed": { "type": "integer", "description": "metabat2 only: random seed.", "default": 1, "minimum": 0 }
+      "seed": { "type": "integer", "description": "metabat2 only: random seed.", "default": 1, "minimum": 0 },
+      "kmerDatabase": { "type": "array", "description": "Canonical-k-mer to taxon-id database for predictedTaxonomy; needs taxonomy.", "items": { "type": "object", "properties": { "kmer": { "type": "string" }, "taxonId": { "type": "integer" } }, "required": ["kmer", "taxonId"] } },
+      "taxonomy": { "type": "array", "description": "Taxonomy tree nodes of kmerDatabase; the root is self-parented.", "items": { "type": "object", "properties": { "id": { "type": "integer" }, "name": { "type": "string" }, "rank": { "type": "string" }, "parentId": { "type": "integer" } }, "required": ["id", "name", "rank", "parentId"] } },
+      "k": { "type": "integer", "description": "k-mer length of kmerDatabase.", "default": 31, "minimum": 1 },
+      "taxonomySupport": { "type": "number", "description": "BAT f: fraction of the bin's vote weight a taxon must exceed, [0, 1).", "default": 0.3 }
     },
     "required": ["contigs"]
   },
@@ -49,7 +53,7 @@
             "coverage": { "type": "number", "description": "Mean within-bin coverage." },
             "completeness": { "type": "number", "description": "min(totalLength / expectedGenomeSize * 100, 100)." },
             "contamination": { "type": "number", "description": "min(stddev(GC)/0.5 * 100, 100)." },
-            "predictedTaxonomy": { "type": "string" }
+            "predictedTaxonomy": { "type": "string", "description": "Lineage from the BAT vote over the contigs' Kraken classifications; empty without kmerDatabase or without hits." }
           },
           "required": ["binId", "contigIds", "totalLength", "gcContent", "coverage", "completeness", "contamination", "predictedTaxonomy"]
         }
@@ -59,7 +63,8 @@
   },
   "errors": [
     "Unknown algorithm, duplicate contig id or unequal sample counts (metabat2).",
-    "numBins < 1, expectedGenomeSize <= 0, or negative / non-finite coverage or depth."
+    "numBins < 1, expectedGenomeSize <= 0, or negative / non-finite coverage or depth.",
+    "Only one of kmerDatabase / taxonomy; duplicate contig ids with a database; taxonomySupport outside [0, 1)."
   ],
   "examples": [
     {

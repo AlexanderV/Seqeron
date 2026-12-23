@@ -120,6 +120,7 @@ clade's k-mer count and `C/Q`.
 
 ### 4.2 Data Structures
 
+K-mers are counted by the canonical `KmerAnalyzer.CountKmers` (`Canonical = true`: ACGT windows only, key `min(w, RC(w))`).
 `TaxonomyTree` stores `TaxonNode(Id, Name, Rank, ParentId)` records keyed by id; `Lca(a,b)` collects
 `a`'s ancestor set and walks `b` upward to the first shared node (root otherwise); `Lca(IEnumerable)`
 folds the pairwise LCA. The database is a `Dictionary<string,int>`.

@@ -96,7 +96,7 @@ The document also cites MIMAG quality categories for interpreting MAG quality:
 | `Coverage` | `double` | Mean raw coverage over the bin's contigs |
 | `Completeness` | `double` | Proxy completeness percentage based on total length versus `expectedGenomeSize` |
 | `Contamination` | `double` | Proxy contamination percentage based on within-bin GC standard deviation |
-| `PredictedTaxonomy` | `string` | Taxonomy placeholder; the current implementation returns an empty string |
+| `PredictedTaxonomy` | `string` | Empty as returned by the binners; filled by `AssignBinTaxonomy` (§5.6) |
 
 ### 3.3 Preconditions and Validation
 
@@ -138,7 +138,7 @@ The source code defines the composite distance as the sum of GC difference, norm
 
 ### 5.2 Current Behavior
 
-The repository implementation fixes the clustering method to k-means and uses deterministic centroid initialization by spreading across GC-sorted contigs. Coverage is normalized by the maximum input coverage, but average coverage in the output bin record is reported in the original scale. Completeness and contamination are proxies rather than marker-gene-derived scores. The `PredictedTaxonomy` field is currently emitted as an empty string.
+The repository implementation fixes the clustering method to k-means and uses deterministic centroid initialization by spreading across GC-sorted contigs. Coverage is normalized by the maximum input coverage, but average coverage in the output bin record is reported in the original scale. Completeness and contamination are proxies rather than marker-gene-derived scores. The binners leave `PredictedTaxonomy` empty (they have no reference database); see §5.6.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -159,7 +159,7 @@ The repository implementation fixes the clustering method to k-means and uses de
 **Not implemented:**
 
 - The **full CheckM lineage-specific marker database** (the `checkm_data` package: per-lineage Pfam/TIGRFAM collocated marker sets) and the **reference-genome tree** used for tree-based lineage placement, plus operon-based marker-set collocation; **users should rely on:** running CheckM itself, or supplying their lineage-specific marker HMMs via `LoadMarkerHmms`. This large gated trained DB is not bundled. The bundled domain-level sets are the **Pfam (CC0)** subsets of GTDB bac120/ar122 only — the **TIGRFAM-defined** members (CC BY-SA 4.0, not public domain) are deliberately not bundled and are caller-supplied. Each bundled Pfam family is treated as its own singleton marker set (CheckM's operon-based collocation grouping needs the lineage DB).
-- Predicted taxonomy assignment for output bins; **users should rely on:** no current alternative in this method.
+- Gene-based (protein) taxonomy of bins as GTDB-Tk or CAT/BAT compute it from predicted ORFs; **users should rely on:** `AssignBinTaxonomy` (k-mer classifications, §5.6) or those tools.
 
 ### 5.4 Deviations and Assumptions (Optional)
 
@@ -180,6 +180,15 @@ singletons rescued. Memory is O(n) (the reference allocates an n x n matrix for 
 O(n²), single-threaded. Differences: deterministic default seed 1 (reference: clock), short-contig recruitment
 as under `-v`, bins numbered by first contig, inputs are arrays rather than FASTA / depth files (FASTA output,
 `--saveCls`, `--unbinned` not provided). Oracle: `tools/review/oracles/B17/metabat2_oracle.py`.
+
+### 5.6 Bin taxonomy (`AssignBinTaxonomy`)
+
+Each member contig is classified with `ClassifyReads` (Kraken); the bin takes BAT's weighted-LCA vote
+(`VoteBinTaxonomy` = CAT_pack `tax.py` `find_weighted_LCA`): a vote supports its taxon and all ancestors, a taxon
+qualifies when its support exceeds `floor(f * total)` (BAT default `f = 0.3`), and the qualifying taxa that are not
+ancestors of another are reported, deepest first. BAT's voters are ORFs weighted by DIAMOND bit score; here they
+are contigs weighted by the k-mers on the winning root-to-leaf path. Contigs without hits do not vote. Oracle:
+`tools/review/oracles/B17/bin_taxonomy_oracle.py` (6000 random votes, identical).
 
 ## 6. Edge Cases and Limitations
 
@@ -208,6 +217,8 @@ as under `-v`, bins numbered by first contig, inputs are arrays rather than FAST
 - Evidence: [META-BIN-001-Evidence.md](../../../docs/Evidence/META-BIN-001-Evidence.md), [META-BIN-001-MarkerQC-Evidence.md](../../../docs/Evidence/META-BIN-001-MarkerQC-Evidence.md)
 
 ## 8. References
+
+12. von Meijenfeldt FAB, Arkhipova K, Cambuy DD, Coutinho FH, Dutilh BE. 2019. Robust taxonomic classification of uncharted microbial sequences and bins with CAT and BAT. Genome Biology 20:217; code MGXlab/CAT_pack `tax.py`.
 
 1. Teeling, H., et al. 2004. TETRA: a web-service and a stand-alone program for the analysis and comparison of tetranucleotide usage patterns in DNA sequences. BMC Bioinformatics 5:163. doi:10.1186/1471-2105-5-163.
 2. Teeling, H., Meyerdierks, A., Bauer, M., Amann, R., Glöckner, F. O. 2004. Application of tetranucleotide frequencies for the assignment of genomic fragments. Environmental Microbiology 6(9):938-947. doi:10.1111/j.1462-2920.2004.00624.x.
