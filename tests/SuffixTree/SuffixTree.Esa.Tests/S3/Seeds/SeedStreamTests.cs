@@ -220,39 +220,92 @@ public class SeedStreamTests
         Assert.That(sink.Seeds, Is.GreaterThan(0));
     }
 
-    /// <summary>One call of the finder without re-seeding allocates no more than the walk of the matching statistics over the same query does (the navigator of the walk).</summary>
-    [Test]
-    public void Find_WithoutReseeding_AllocatesWhatTheWalkAllocates()
+    /// <summary>
+    /// A call of a finder allocates nothing, over a tree in memory and over a container (the navigator of the walk is made once, by the constructor), with re-seeding too while at most two middles wait; reads of a text with repeats, so that
+    /// re-seeds happen.
+    /// </summary>
+    [TestCase(0.0)]
+    [TestCase(1.5)]
+    public void Find_AllocatesNothingPerCall_InMemoryAndOverAContainer(double reseed)
     {
-        using EsaSuffixTree tree = MsRun.Memory(TextGenerator.Make(TextFamily.Random4, new SplitMix64(13), 5000));
-        string query = QueryGenerator.Make(QueryKind.Window1Percent, tree.Index.Text, new SplitMix64(14), 200);
-        var options = new SeedOptions(8);
-        long Measure(Action action)
+        var rng = new SplitMix64(13);
+        string block = S3Random.Word(rng, "ACGT", 400);
+        // the block twice (a seed of a window of it occurs twice) and pieces of it a third time (so that the re-seed of the middle of a long seed finds something)
+        string third = string.Concat(Enumerable.Range(0, 9).Select(i => string.Concat(block.AsSpan((40 * i) + 10, 24), S3Random.Word(rng, "ACGT", 7))));
+        string text = block + S3Random.Word(rng, "ACGT", 4000) + block + third;
+        string[] queries = [.. Enumerable.Range(0, 20).Select(i => QueryGenerator.Make(QueryKind.Window1Percent, block, new SplitMix64(100 + (ulong)i), 150))];
+        using EsaSuffixTree memory = MsRun.Memory(text);
+        using EsaSuffixTree mapped = StrandSupport.Container(text)!;
+        foreach ((string backing, EsaSuffixTree tree) in new[] { ("memory", memory), ("container", mapped) })
         {
-            for (int i = 0; i < 200; i++) action();
+            var finder = new SeedFinder(tree, new SeedOptions(12) { ReseedFactor = reseed });
+            SeedSumSink Sweep()
+            {
+                var sink = new SeedSumSink();
+                for (int i = 0; i < 1000; i++) finder.Find(queries[i % queries.Length], ref sink);
+                return sink;
+            }
+
+            SeedSumSink first = Sweep();
             var samples = new List<long>();
             for (int w = 0; w < 5; w++)
             {
                 long before = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < 1000; i++) action();
+                SeedSumSink again = Sweep();
                 samples.Add(GC.GetAllocatedBytesForCurrentThread() - before);
+                Assert.That(again.Seeds, Is.EqualTo(first.Seeds));
             }
 
             samples.Sort();
-            return samples[2];
+            var reseeds = new SeedListSink([]);
+            foreach (string q in queries) finder.Find(q, ref reseeds);
+            TestContext.Out.WriteLine($"S35-REPORT definition=find-allocation backing={backing} reseed={reseed} bytesPer1000Calls={string.Join(',', samples)} reseedsIn20Queries={reseeds.List.Count(s => s.IsReseed)}");
+            Assert.That(samples[2], Is.Zero, $"{backing}: the median window of 1,000 calls allocates 0 bytes");
+            Assert.That(first.Seeds, Is.GreaterThan(0));
+            if (reseed > 0) Assert.That(reseeds.List.Count(s => s.IsReseed), Is.GreaterThan(0), "re-seeds occur in the queries");
         }
+    }
 
-        long walk = Measure(() =>
+    /// <summary>One finder shared by four threads gives each the answer of one thread.</summary>
+    [Test]
+    public void AFinderSharedByFourThreads_GivesTheAnswersOfOne()
+    {
+        var rng = new SplitMix64(17);
+        string block = S3Random.Word(rng, "ACGT", 300);
+        string text = block + S3Random.Word(rng, "ACGT", 3000) + block;
+        string[] queries = [.. Enumerable.Range(0, 200).Select(i => QueryGenerator.Make(QueryKind.Window1Percent, text, new SplitMix64(500 + (ulong)i), 150))];
+        using EsaSuffixTree memory = MsRun.Memory(text);
+        using EsaSuffixTree mapped = StrandSupport.Container(text)!;
+        foreach (EsaSuffixTree tree in new[] { memory, mapped })
         {
-            var sink = new MsSumSink();
-            MatchingStatistics.Stream(tree, query.AsSpan(), ref sink);
-        });
-        long seeds = Measure(() =>
-        {
-            var sink = new SeedSumSink();
-            SeedFinder.Find(tree, query.AsSpan(), options, ref sink);
-        });
-        TestContext.Out.WriteLine($"S35-REPORT definition=find-allocation walkBytesPer1000={walk} findBytesPer1000={seeds}");
-        Assert.That(seeds, Is.LessThanOrEqualTo(walk + 1000), "no allocation that grows with the query or the seeds");
+            var finder = new SeedFinder(tree, new SeedOptions(10) { ReseedFactor = 1.5 });
+            List<Seed>[] one = [.. queries.Select(q =>
+            {
+                var sink = new SeedListSink([]);
+                finder.Find(q, StrandMode.Both, StrandAlphabet.Dna, ref sink);
+                return sink.List;
+            })];
+            int differences = 0;
+            var threads = new Thread[4];
+            for (int t = 0; t < threads.Length; t++)
+            {
+                threads[t] = new Thread(() =>
+                {
+                    for (int round = 0; round < 5; round++)
+                    {
+                        for (int i = 0; i < queries.Length; i++)
+                        {
+                            var sink = new SeedListSink([]);
+                            finder.Find(queries[i], StrandMode.Both, StrandAlphabet.Dna, ref sink);
+                            if (!sink.List.SequenceEqual(one[i])) Interlocked.Increment(ref differences);
+                        }
+                    }
+                });
+                threads[t].Start();
+            }
+
+            foreach (Thread thread in threads) thread.Join();
+            Assert.That(differences, Is.Zero);
+        }
     }
 }
