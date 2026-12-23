@@ -13,7 +13,7 @@ Tool index: [`tool-map.md`](tool-map.md).
 - `find_split_reads`: `minClipLength` = 20 · `cluster_split_reads`: `clusterDistance` = 10, `minSupport` = 2.
 - `assemble_breakpoint_sequence`: `minOverlap` = 10 (reserved; longest-clip heuristic today).
 - `find_microhomology`: `maxLength` = 20 (suffix-of-left ∩ prefix-of-right).
-- `segment_copy_number`: `changeThreshold` = 0.3, `minProbes` = 5 · `identify_cnvs`: `normalCopyNumber` = 2, `minLength` = 10000.
+- `segment_copy_number`: `alpha` = 0.01, `permutations` = 10000, `minWidth` = 2 · `identify_cnvs`: `normalCopyNumber` = 2, `minLength` = 10000.
 - `filter_svs`: `minQuality` = 20, `minSupport` = 2, `minLength` = 50, `maxLength` = 1e8 · `merge_overlapping_svs`: `overlapFraction` = 0.5.
 - `genotype_sv`: SVTyper Bayesian model; GQ capped 200; no reads → `./.`.
 
@@ -69,23 +69,23 @@ Caveat: alpha.
 
 **Goal.** Call focal deletion/duplication CNVs from copy-number probe data.
 
-1. **[MCP]** `segment_copy_number`(probes, changeThreshold=0.3, minProbes=5) → `segments[]`
-   (span, meanLogR, `copyNumber = round(2·2^meanLogR)` clamped 0–10, mean BAF, probeCount).
-   CBS-*like*: new segment at chr change or when `|logR − segMean| > changeThreshold` (after ≥ `minProbes`).
+1. **[MCP]** `segment_copy_number`(probes, alpha=0.01, permutations=10000) → `segments[]`
+   (span, meanLogR, `copyNumber = round(2·2^meanLogR)`, mirrored-median BAF, probeCount).
+   Circular binary segmentation (DNAcopy `segment()`, seeded); no segment is dropped.
 2. **[MCP]** `identify_cnvs`(segments, normalCopyNumber=2, minLength=10000) → CNV `variants[]`
-   (Deletion below baseline / Duplication above; id `CNV1…`; quality = `|logRatio|·50`; supportingReads = probeCount).
+   (Deletion below baseline / Duplication above; id `CNV1…`; quality = supportingReads = probeCount).
 
 - **[C# API]** `StructuralVariantAnalyzer.SegmentCopyNumber(...)` → `.IdentifyCNVs(...)`.
 - **Model floor / scope:** one **non-allelic** copy number per segment for a **germline diploid** —
-  no tumor purity, no GC-bias correction, no major/minor allelic split. For tumor allele-specific /
+  no tumor purity, no major/minor allelic split. For tumor allele-specific /
   ASCAT copy number → [`seqeron-oncology`](../../seqeron-oncology/SKILL.md); for arm-scale / aneuploidy
   → [`bio-chromosome`](../../bio-chromosome/SKILL.md).
 
 ```
 Provenance
-1) segment_copy_number(probes,changeThreshold=0.3,minProbes=5) → segments (span,logRatio,copyNumber,BAF,probeCount)
+1) segment_copy_number(probes,alpha=0.01,permutations=10000) → segments (span,logRatio,copyNumber,BAF,probeCount)
 2) identify_cnvs(segments,normalCopyNumber=2,minLength=10000) → Deletion/Duplication CNVs
-Envelope: NO guarded unit. Model floor: Simplified read-depth (SV-CNV-001); CBS-like, no purity/GC model, non-allelic.
+Envelope: NO guarded unit. Model floor: Read-depth (SV-CNV-001); CBS segmentation, no purity model, non-allelic.
 Caveat: alpha.
 ```
 

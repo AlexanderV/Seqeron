@@ -2850,19 +2850,42 @@ public partial class AnnotationTools
         return new ClusterSplitReadsResult(breakpoints);
     }
 
-    /// <summary>Segment copy-number probe data into log-ratio plateaus.</summary>
+    /// <summary>Segment copy-number probe data with circular binary segmentation.</summary>
     [McpServerTool(Name = "segment_copy_number", Title = "SV — Segment Copy Number", ReadOnly = true)]
-    [Description("Segment copy-number probe data into log-ratio plateaus (CBS-like).")]
+    [Description("Segment copy-number probe data with circular binary segmentation (DNAcopy segment(), hybrid p-values; same change points as R with set.seed(seed)). Returns per segment the mean log2 ratio, integer copy number and mirrored-median BAF. Optional probe weights give weighted CBS.")]
     public static SegmentCopyNumberResult SegmentCopyNumber(
         [Description("Copy-number probe observations")] IReadOnlyList<CopyNumberProbeDto> probes,
-        [Description("Log-ratio change threshold for starting a new segment")] double changeThreshold = 0.3,
-        [Description("Minimum probes per segment")] int minProbes = 5)
+        [Description("Deprecated and ignored (belonged to the removed threshold heuristic; use alpha)")] double changeThreshold = 0.3,
+        [Description("Deprecated and ignored (belonged to the removed threshold heuristic; use minWidth)")] int minProbes = 5,
+        [Description("Significance level for accepting a change point")] double alpha = 0.01,
+        [Description("Number of permutations")] int permutations = 10000,
+        [Description("Minimum number of probes of a changed segment (2..5)")] int minWidth = 2,
+        [Description("Change-point removal: none, prune or sdundo")] string undoSplits = "none",
+        [Description("Smooth single-probe outliers first (DNAcopy smooth.CNA)")] bool smoothOutliers = false,
+        [Description("Random seed (R set.seed); default 0xA5EED as CNVkit")] int seed = 0xA5EED,
+        [Description("Optional positive probe weights, one per probe")] IReadOnlyList<double>? weights = null)
     {
         ArgumentNullException.ThrowIfNull(probes);
 
+        var options = new CircularBinarySegmentation.Options
+        {
+            Alpha = alpha,
+            Permutations = permutations,
+            MinWidth = minWidth,
+            Undo = undoSplits?.ToLowerInvariant() switch
+            {
+                "none" => CircularBinarySegmentation.UndoMethod.None,
+                "prune" => CircularBinarySegmentation.UndoMethod.Prune,
+                "sdundo" => CircularBinarySegmentation.UndoMethod.SdUndo,
+                _ => throw new ArgumentException("undoSplits must be none, prune or sdundo.", nameof(undoSplits))
+            },
+            SmoothOutliers = smoothOutliers,
+            Seed = seed
+        };
+
         var input = probes.Select(p => (p.Chromosome, p.Position, p.LogRatio, p.Baf));
         var segments = StructuralVariantAnalyzer
-            .SegmentCopyNumber(input, changeThreshold, minProbes)
+            .SegmentCopyNumber(input, options, weights)
             .Select(ToDto)
             .ToList();
         return new SegmentCopyNumberResult(segments);
@@ -2874,7 +2897,7 @@ public partial class AnnotationTools
     public static IdentifyCnvsResult IdentifyCnvs(
         [Description("Copy-number segments")] IReadOnlyList<CopyNumberSegmentDto> segments,
         [Description("Diploid baseline copy number")] int normalCopyNumber = 2,
-        [Description("Minimum segment length (nt) to emit as a CNV")] int minLength = 10000)
+        [Description("Minimum segment length (nt, End - Start + 1) to emit as a CNV")] int minLength = 10000)
     {
         ArgumentNullException.ThrowIfNull(segments);
 

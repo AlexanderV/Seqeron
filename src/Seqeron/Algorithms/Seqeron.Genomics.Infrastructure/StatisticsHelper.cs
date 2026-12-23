@@ -213,6 +213,26 @@ namespace Seqeron.Genomics.Infrastructure
         }
 
         /// <summary>
+        /// R <c>lchoose(n, k)</c> (<c>nmath/choose.c</c>) for integers 0 ≤ n: −ln(n+1) − ln B(n−k+1, k+1) through R's
+        /// <c>lbeta</c>, with the exact values for k &lt; 2 and n − k &lt; 2; −∞ when k &lt; 0 or k &gt; n. Accurate to a few
+        /// ulps where <see cref="LogChoose"/> loses digits to the cancellation of large log-gamma values.
+        /// </summary>
+        /// <param name="n">Population size, ≥ 0.</param>
+        /// <param name="k">Number chosen.</param>
+        public static double LogChooseAccurate(long n, long k)
+        {
+            if (k < 0 || k > n)
+                return double.NegativeInfinity;
+            if (n - k < 2)
+                k = n - k;
+            if (k == 0)
+                return 0.0;
+            if (k == 1)
+                return Math.Log(n);
+            return -Math.Log(n + 1.0) - LogBeta(n - k + 1.0, k + 1.0);
+        }
+
+        /// <summary>
         /// ln C(n, k) = <see cref="LogGamma"/>(n+1) − LogGamma(k+1) − LogGamma(n−k+1); −∞ when k &lt; 0 or k &gt; n.
         /// </summary>
         public static double LogChoose(long n, long k)
@@ -2569,6 +2589,31 @@ namespace Seqeron.Genomics.Infrastructure
             if (positiveInfinity) return double.PositiveInfinity;
             if (negativeInfinity) return double.NegativeInfinity;
             return LongDoubleToDouble((mantissa, exponent));
+        }
+
+        /// <summary>
+        /// R <c>cumsum(x)</c> on x86-64 for finite values: every prefix sum is accumulated in the emulated x87 80-bit
+        /// <c>long double</c> of <see cref="ExtendedPrecisionSum"/> and rounded to double (R <c>cum.c</c>).
+        /// </summary>
+        /// <param name="values">Finite values in summation order.</param>
+        /// <returns>The prefix sums, one per value.</returns>
+        /// <exception cref="ArgumentException">A value is NaN or infinite.</exception>
+        public static double[] ExtendedPrecisionCumulativeSum(ReadOnlySpan<double> values)
+        {
+            var result = new double[values.Length];
+            System.Numerics.BigInteger mantissa = System.Numerics.BigInteger.Zero;
+            int exponent = 0;
+            for (int i = 0; i < values.Length; i++)
+            {
+                double v = values[i];
+                if (!double.IsFinite(v))
+                    throw new ArgumentException("Values must be finite.", nameof(values));
+                if (v != 0.0)
+                    (mantissa, exponent) = LongDoubleAdd((mantissa, exponent), LongDoubleOf(v));
+                result[i] = LongDoubleToDouble((mantissa, exponent));
+            }
+
+            return result;
         }
 
         /// <summary>

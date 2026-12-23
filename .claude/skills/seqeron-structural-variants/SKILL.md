@@ -64,7 +64,7 @@ Three boundaries to draw:
 | Two-sided typed split-read breakpoints (DELLY) | `find_split_read_breakpoints` / `StructuralVariantAnalyzer.FindSplitReadBreakpoints` |
 | Assemble breakpoint-junction sequence | `assemble_breakpoint_sequence` / `StructuralVariantAnalyzer.AssembleBreakpointSequence` |
 | Microhomology at a junction | `find_microhomology` / `StructuralVariantAnalyzer.FindMicrohomology` |
-| Segment copy-number probes → log-ratio plateaus | `segment_copy_number` / `StructuralVariantAnalyzer.SegmentCopyNumber` |
+| Segment copy-number probes (circular binary segmentation) | `segment_copy_number` / `StructuralVariantAnalyzer.SegmentCopyNumber` |
 | Segments → deletion/duplication CNVs | `identify_cnvs` / `StructuralVariantAnalyzer.IdentifyCNVs` |
 | Genotype an SV (0/0, 0/1, 1/1, ./.) | `genotype_sv` / `StructuralVariantAnalyzer.GenotypeSV` |
 | Filter SVs (quality / support / length) | `filter_svs` / `StructuralVariantAnalyzer.FilterSVs` |
@@ -86,10 +86,10 @@ Three boundaries to draw:
 - **[C# API]** `.FindSplitReads` → `.ClusterSplitReads` → `.AssembleBreakpointSequence` → `.FindMicrohomology`.
 
 ### (c) Read-depth CNV calling: probes → segments → CNVs
-1. **[MCP]** `segment_copy_number`(probes, changeThreshold=0.3, minProbes=5) → `segments[]` (CBS-like; copyNumber = round(2·2^meanLogR), clamped 0–10).
+1. **[MCP]** `segment_copy_number`(probes, alpha=0.01, permutations=10000) → `segments[]` (CBS as DNAcopy `segment()`; copyNumber = round(2·2^meanLogR)).
 2. **[MCP]** `identify_cnvs`(segments, normalCopyNumber=2, minLength=10000) → CNV `variants[]` (Deletion below / Duplication above baseline).
 - **[C# API]** `StructuralVariantAnalyzer.SegmentCopyNumber(...)` → `.IdentifyCNVs(...)`.
-- Model floor: single (non-allelic) copy number per segment, no purity/GC model — allele-specific/tumor CN → seqeron-oncology.
+- Model floor: single (non-allelic) copy number per segment, no purity model — allele-specific/tumor CN → seqeron-oncology.
 
 ### (d) Post-processing: filter → merge → genotype → annotate
 1. **[MCP]** `filter_svs`(variants, minQuality=20, minSupport=2, minLength=50, maxLength=1e8) → passing `variants` (all 4 conditions).
@@ -105,9 +105,8 @@ Three boundaries to draw:
 appear there) — so nothing throws a `SeqeronLimitationException` and there is **no per-call STOP
 rule to fabricate**. Report the **model floors** instead: all three algorithms are
 Implementation-Status **Simplified** — signature-then-cluster heuristics, not exhaustive assembly
-or probabilistic segmentation; `segment_copy_number` is CBS-*like*, not statistical change-point;
-split-read calls are not re-aligned against the reference; no purity/GC
-model. The general `bio-rigor` envelope + alpha / not-for-clinical caveat still apply, and the STOP
+or probabilistic segmentation; `segment_copy_number` is DNAcopy circular binary segmentation;
+split-read calls are not re-aligned against the reference; no purity model. The general `bio-rigor` envelope + alpha / not-for-clinical caveat still apply, and the STOP
 rule re-engages if a downstream chain reaches a genuinely guarded unit.
 
 ## End-to-end grounded example
