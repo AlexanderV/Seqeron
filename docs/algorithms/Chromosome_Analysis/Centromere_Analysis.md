@@ -121,8 +121,7 @@ Repeat content is the fraction of 15-mer positions whose N-free 15-mer occurs mo
 - `ChromosomeAnalyzer.EstimateRepeatContent(...)`: estimates repetitiveness from repeated 15-mers.
 - `ChromosomeAnalyzer.CalculateGcVariability(...)`: measures GC variability over fixed sub-windows.
 - `ChromosomeAnalyzer.DetermineCentromereType(...)`: assigns the Levan-based centromere class from the final midpoint.
-- `ChromosomeAnalyzer.DetectAlphaSatellite(...)` / `FindCenpBBoxes(...)` / `DetectHigherOrderRepeat(...)`: opt-in alpha-satellite-specific detection (171-bp tandem + AT + CENP-B box; HOR structure).
-- `ChromosomeAnalyzer.AssignSuprachromosomalFamily(...)` / `LoadBundledAlphaSatelliteReference()`: **opt-in** suprachromosomal-family (SF) assignment against a bundled **CC0** Dfam alpha-satellite reference (additive; does not change the detectors above).
+- Alpha-satellite-specific methods (`ChromosomeAnalyzer.AlphaSatellite.cs`): `DetectAlphaSatellite`, `DecomposeAlphaSatellite`, `FindCenpBBoxes`, `FindReverseCenpBBoxes`, `DetectHigherOrderRepeat`, `AssignSuprachromosomalFamily`; see [Higher_Order_Repeat_Detection.md](Higher_Order_Repeat_Detection.md). They do not change `AnalyzeCentromere`.
 
 ### 5.2 Current Behavior
 
@@ -142,7 +141,6 @@ The initial scan uses overlapping windows and a 15-mer repeat heuristic, while G
 
 **Not implemented:**
 
-- **SF1-vs-SF2 separation and chromosome-specific HOR identity.** `AssignSuprachromosomalFamily` assigns SF3 (pentameric), SF4 (monomeric A-type) and SF5 (irregular A/B) and narrows dimeric arrays to {SF1, SF2} from the bundled CC0 reference (Dfam ALR/ALRa/ALRb) + HOR period + A/B-box composition (Shepelev 2009; McNulty & Sullivan 2018[5][6]). Separating SF1 from SF2 (both dimeric, identical A→B pattern), and tagging SF3 arrays whose period is not a multiple of 5 (e.g. the dodecameric DXZ1), need the **SF-resolved consensus monomer library** (J1/J2/D1/D2/W1–W5/M1/R1/R2); those sequences are only in unlicensed third-party HMM repos and are not CC0/redistributable. **users should rely on:** a caller-supplied `reference` of SF-resolved consensus monomers.
 - Multi-candidate or uncertainty-ranked centromere reporting; **users should rely on:** no current alternative.
 
 ### 5.4 Deviations and Assumptions
@@ -150,7 +148,6 @@ The initial scan uses overlapping windows and a 15-mer repeat heuristic, while G
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | `AlphaSatelliteContent` stores the best composite score, not a direct alpha-satellite fraction. | Deviation | Users should interpret the field as a heuristic centromere score rather than a literal repeat fraction. | accepted | Directly confirmed from the source: the returned value is `maxScore = repeatContent * (1 - gcVariability)`. |
-| 3 | SF rule: period 2 → `Sf1OrSf2Dimeric` only for an A+B unit; period 1 → `Sf4` (all A), `Sf5` (A/B mix), `Unknown` (B-only). | Rule | A·A dimers and B-only arrays are no longer mislabelled. | accepted | McNulty & Sullivan 2018 A/B assignment (review 2026-09). |
 | 2 | `Telocentric` is supported in the classifier but effectively unreachable through `AnalyzeCentromere` for ordinary detected windows. | Assumption | The public method will ordinarily report a non-zero centromere midpoint when it finds a candidate region. | accepted | Documented in [CHROM-CENT-001.md](../../../tests/TestSpecs/CHROM-CENT-001.md). |
 
 ## 6. Edge Cases and Limitations

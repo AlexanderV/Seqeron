@@ -301,4 +301,26 @@ public class B13HeavyMetamorphic
             }
         }
     }
+    // ── PredictDroshaDicerCleavage (F54) ───────────────────────────────────────────────────
+    [Test, CancelAfter(180_000)]
+    public void Cleavage_UandT_AndCase_Invariant()
+    {
+        var r = new Random(1705);
+        int predicted = 0;
+        for (int k = 0; k < 50; k++)
+        {
+            string s = k == 0 ? B13HeavyData.PriMir21 : B13HeavyData.HairpinWithFlanks(r);
+            // half on the basal junction of the fold, half anywhere (mostly unpaired -> null on every spelling)
+            int junction = k % 2 == 0
+                ? Math.Max(0, Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateMfeStructure(s).DotBracket.IndexOf('('))
+                : r.Next(20);
+            var dicer = (DicerCountingRule)r.Next(2);
+            var drosha = (DroshaCountingRule)r.Next(2);
+            var rna = PredictDroshaDicerCleavage(s, junction, null, dicer, drosha);
+            if (rna is not null) predicted++;
+            foreach (string variant in new[] { B13HeavyData.ToDna(s), B13HeavyData.MixCase(r, s), B13HeavyData.MixCase(r, B13HeavyData.ToDna(s)) })
+                Assert.That(PredictDroshaDicerCleavage(variant, junction, null, dicer, drosha), Is.EqualTo(rna), variant);
+        }
+        Assert.That(predicted, Is.GreaterThan(10));
+    }
 }

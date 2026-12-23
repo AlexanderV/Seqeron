@@ -506,16 +506,15 @@ public class ProteinMotifFinder_MotifSearch_Tests
     public void FindMotifByPattern_EValue_UsesProperProbability()
     {
         // For RGD in "AAARGDAAA" (length 9, motif length 3):
-        // E = (9 - 3 + 1) × 2^(-IC) = 7 × 2^(-12.97) ≈ 7/8000
+        // E = (9 - 3 + 1) × p(R)·p(G)·p(D), Swiss-Prot residue frequencies (HMMER p7_AminoFrequencies)
         const string protein = "AAARGDAAA";
         var matches = FindMotifByPattern(protein, Ps00016Regex, "RGD").ToList();
 
         Assert.That(matches, Has.Count.EqualTo(1));
 
-        double ic = 3 * Math.Log2(20);
-        double expectedEValue = 7 * Math.Pow(2.0, -ic); // 7/8000 ≈ 0.000875
-        Assert.That(matches[0].EValue, Is.EqualTo(expectedEValue).Within(1e-6),
-            "E-value = (N-L+1) × 2^(-IC), direct combinatorial probability under IC (Schneider & Stephens 1990)");
+        const double expectedEValue = 7 * 0.0540978 * 0.0695071 * 0.0535222; // ≈ 0.00140877
+        Assert.That(matches[0].EValue, Is.EqualTo(expectedEValue).Within(1e-15),
+            "E-value = (N-L+1) × product of the position probabilities (Nevill-Manning et al. 1998)");
     }
 
     #endregion

@@ -96,7 +96,7 @@ returns the same engine's `Z`, `P(i,j)`, `p_unpaired`, `ΔG_ens`. The MFE folder
 | `UnpairedProbabilities` | `IReadOnlyList<double>` | `p_unpaired(i)`, one per position |
 | `EnsembleFreeEnergy` | `double` | `−RT·ln Z` (kcal/mol) |
 
-`CalculateRegionUnpairedProbability` returns `double` — `P(window unpaired) ∈ [0,1]`; `CalculateRegionOpeningEnergy` returns the opening energy `−RT·ln P` (kcal/mol; 0 when `P = 1`, `+∞` when `P` underflows to 0; Kertesz et al. 2007). MCP: `rna_region_accessibility`.
+`CalculateRegionUnpairedProbability` returns `double` — `P(window unpaired) ∈ [0,1]`; `CalculateRegionOpeningEnergy` returns the opening energy `−RT·ln P` (kcal/mol; 0 when `P = 1`; computed from `ln P`, so it stays finite when `P` itself is below the double range; Kertesz et al. 2007). MCP: `rna_region_accessibility`.
 
 ### 3.3 Preconditions and Validation
 
@@ -112,8 +112,10 @@ not fit throws `ArgumentOutOfRangeException` (this includes a null/empty sequenc
 1. Fold the MFE and fill the scaled inside matrices (`FillPartitionInside`), `Z = W(n)`; fill the outside matrices
    (`ComputeOutside`) → `P(i,j)`; `p_unpaired(i) = 1 − Σ_j P(i,j)` (see [RNA_Partition_Function](./RNA_Partition_Function.md)).
 2. `ΔG_ensemble = −RT·ln Z`.
-3. Accessibility: `Z_open(window)/Z` — the same inside fill with every window base forbidden from pairing (both fills share one scale,
-   which cancels in the ratio; the scale is ViennaRNA's default estimate `−185 + (T−37)·7.27` cal/(mol·nt) since no MFE is needed).
+3. Accessibility: `Z_open(window)/Z` — the same inside fill with every window base forbidden from pairing. Both use the one MFE-based
+   `pf_scale` and retry of `CalculatePartitionFunction` (`FillScaledInside`); if `Z_open` then drops below the double range it is
+   refilled at the scale of the constrained MFE, and the ratio is formed from logarithms. In the T → 0 limit (no scale fits)
+   `P = exp(−(MFE_unpaired − MFE)/RT)`. The O(n²) tables limit the sequence to 46340 nt (`ArgumentException`).
 
 ### 4.2 Decision Rules, Scoring, Reference Tables
 

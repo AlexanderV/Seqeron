@@ -14,10 +14,10 @@ Detect only insertions between two DNA sequences.
 
 ## Description
 
-Globally aligns the query against the reference (via `call_variants`) and returns **only** the
-insertions — positions where the query carries extra bases relative to the reference. Each insertion
-uses the gap sentinel `-` as its `referenceAllele`, the inserted base(s) as its `alternateAllele`, a
-0-based reference `position`, and `type` `Insertion`. Substitutions and deletions are filtered out.
+Globally aligns the query against the reference with affine gap costs (as `call_variants`) and returns
+the insertions. One variant per contiguous inserted or deleted block; insertions use `-` as
+`referenceAllele` and the whole inserted block as `alternateAllele`, deletions the reverse. `position`
+is 0-based.
 
 ## Core Documentation Reference
 

@@ -5,12 +5,12 @@
 | Algorithm Group | Phylogenetics |
 | Test Unit ID | PHYLO-NEWICK-001 |
 | Related Projects | N/A |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-04-30 |
+| Implementation Status | Complete |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-The Newick format is a compact text representation for phylogenetic trees. In this repository it appears as both a serializer (`ToNewick`) and a parser (`ParseNewick`) for the `PhyloNode` tree type. The implementation supports the core parenthesized tree grammar, internal names when they are valid unquoted labels, optional branch lengths, optional root branch lengths during parsing, and invariant-culture numeric formatting. It is simplified relative to the full ecosystem of Newick dialects because it omits comments. `ParseNewick` accepts blanks/tabs/CR/LF between all tokens (multi-line trees; PHYLIP Newick spec) and single-quoted labels (`''` = literal quote); unquoted labels end at whitespace and underscores are kept.
+The Newick format is a compact text representation for phylogenetic trees. In this repository it appears as both a serializer (`ToNewick`) and a parser (`ParseNewick`) for the `PhyloNode` tree type. The implementation supports the core parenthesized tree grammar, internal names when they are valid unquoted labels, optional branch lengths, root branch lengths, quoted labels, comments and lossless invariant-culture numeric formatting. `ParseNewick` accepts blanks/tabs/CR/LF and nested `[...]` comments between all tokens (multi-line trees; PHYLIP/Olsen) and single-quoted labels (`''` = literal quote); unquoted labels end at whitespace; underscores are kept unless `convertUnderscores` is requested.
 
 ## 2. Scientific / Formal Basis
 
@@ -41,7 +41,7 @@ Serializer and parser both rely on the same core constructs: parentheses for int
 |----|-----------|---------------|
 | INV-01 | `ToNewick` output ends with `;` | The serializer appends a semicolon after recursive traversal |
 | INV-02 | Branch lengths are rendered with `.` as decimal separator | The serializer uses `CultureInfo.InvariantCulture` |
-| INV-03 | Internal node names are emitted only when they are valid unquoted Newick labels | The serializer suppresses names containing Newick metacharacters |
+| INV-03 | Every non-empty leaf and internal label reads back unchanged | The serializer single-quotes labels that are not valid unquoted labels |
 | INV-04 | `ParseNewick` accepts an optional root branch length after the main subtree | The parser checks for `:` after parsing the root subtree |
 
 ## 3. Contract
@@ -59,28 +59,25 @@ Serializer and parser both rely on the same core constructs: parentheses for int
 | Field | Type | Description |
 |-------|------|-------------|
 | `[ToNewick] return value` | `string` | Serialized Newick string ending with `;` |
-| `[ParseNewick] return value` | `PhyloNode` | Parsed binary tree rooted at a `PhyloNode` |
+| `[ParseNewick] return value` | `PhyloNode` | Parsed (possibly multifurcating) tree |
 
 ### 3.3 Preconditions and Validation
 
-The parser trims the input string and strips a trailing semicolon if present. It then performs recursive descent over parentheses, commas, labels, and branch lengths. Only binary branch sets are supported by the current tree model because `PhyloNode` exposes only `Left` and `Right` children. Serializer-side internal-node label emission is restricted to valid unquoted labels; internal labels containing spaces or Newick metacharacters are omitted rather than quoted. `ParseNewick(...)` itself is more permissive: since B13 F52 (2026-12-21) it accepts whitespace (space, tab, CR, LF) between all tokens, so multi-line trees such as TargetScan `Tree.generic.txt` parse raw (PHYLIP Newick spec; Biopython 1.88 oracle); unquoted labels end at whitespace or the next structural delimiter, and single-quoted labels (`'...'`, `''` = a quote, inner blanks kept) are read as one label. It does not enforce Olsen-style unquoted-label restrictions beyond that.
+The parser trims the input and accepts one tree with an optional terminating `;`. Trees are N-ary (`PhyloNode.Children`). Between tokens, whitespace (space, tab, CR, LF) and square-bracket comments (nested allowed) are skipped (Olsen: comments "may appear anywhere newlines are permitted"). Single-quoted labels are read verbatim with `''` = quote; unquoted labels end at whitespace or a structural character. `ParseNewick(newick, convertUnderscores: true)` turns underscores in unquoted labels into blanks (PHYLIP, Olsen, scikit-bio default); the one-argument overload keeps them (Biopython). `FormatException` is thrown for unbalanced parentheses, trailing input, an unterminated quoted label or comment or a `:` not followed by a finite number; `ArgumentException` for empty input. Nesting depth is not limited: the parser and writer use explicit stacks. `ToNewick` throws `ArgumentException` for a NaN or infinite branch length it would have to write.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
 1. For serialization, return an empty string when the root node is `null`.
-2. Traverse the tree recursively in depth-first order.
-3. Emit leaf names directly.
-4. Emit internal nodes as `(left,right)` with optional child branch lengths.
-5. Append an internal node name only when it is a valid unquoted label.
-6. Append the final semicolon.
-7. For parsing, recursively descend through `(`, `,`, `)`, labels, and numeric branch lengths.
-8. Optionally parse a root branch length after the main subtree.
+2. Traverse the tree recursively; write internal nodes as `(child,child,...)`, each child followed by `:length` when lengths are requested.
+3. After a leaf or a `)`, write the node label, single-quoting it (`'` doubled) if it contains whitespace, `( ) [ ] ' : ; ,` or `_`.
+4. Write the root's length only when non-zero, then `;`.
+5. Parse by recursive descent over `(`, `,`, `)`, labels and branch lengths, skipping whitespace and comments between tokens.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-The serializer formats branch lengths with `ToString("F4", CultureInfo.InvariantCulture)`. The parser accepts digits, decimal points, signs, and scientific notation markers (`e`, `E`) inside numeric fields. Valid unquoted labels exclude blanks, parentheses, square brackets, single quotes, colons, semicolons, and commas.
+Branch lengths are written with `ToString("R", CultureInfo.InvariantCulture)` (shortest text that parses back to the same double, e.g. `0.1`, `1E-07`) and read with `double.TryParse` (invariant culture); non-finite values are rejected. Internal nodes of `BuildTree` results carry no label (their taxa are in `PhyloNode.Taxa`).
 
 ### 4.3 Complexity
 
@@ -100,24 +97,13 @@ The serializer formats branch lengths with `ToString("F4", CultureInfo.Invariant
 
 ### 5.2 Current Behavior
 
-The current serializer always emits binary trees because the `PhyloNode` type contains only `Left` and `Right` child slots. Internal node names containing Newick metacharacters are silently suppressed rather than quoted, but leaf labels are emitted verbatim because the serializer's unquoted-label check is applied only to internal-node names. The parser accepts optional root branch lengths and scientific-notation numbers, and it parses labels as raw character runs until a Newick delimiter is encountered.
+`ToNewick` and `ParseNewick` handle multifurcations, leaf and internal labels (quoted when required), root branch length and lossless numbers. Cross-checked on 1000 random trees with adversarial labels and lengths (B16 review, 2026-12-23): C# write to C# read 1000/1000 (both underscore modes); C# write to Biopython 1.89 1000/1000 and Biopython write to C# 1000/1000 when labels do not start/end with `'` or contain `''`; C# write to scikit-bio 0.7.4 1000/1000 when labels are not substrings of `(,):` or `;`; scikit-bio write to C# (`convertUnderscores: true`) 1000/1000 for labels without `'`. The excluded cases are defects of those readers/writers (Biopython's `''` handling; scikit-bio drops such quoted labels and writes `'` unquoted).
 
 ### 5.3 Conformance to Theory / Spec
 
-**Implemented (verbatim from the cited theory/spec):**
+**Implemented:** Olsen/PHYLIP tree grammar with multifurcations; quoted and unquoted labels; underscore-as-blank (opt-in on reading; writer quotes `_` so it stays literal); comments; optional branch lengths including the root's.
 
-- Parenthesized recursive tree structure with commas between siblings.
-- Optional branch lengths using `:`.
-- Optional internal node names when those names are valid unquoted labels.
-
-**Intentionally simplified:**
-
-- Only binary trees are supported; **consequence:** multifurcating `BranchSet` forms from the broader Newick grammar are out of scope for this parser and serializer.
-- Labels are never quoted; **consequence:** internal labels requiring quoting are omitted on serialization, while parsing is permissive (whitespace between tokens and single-quoted labels are accepted, F52) and does not enforce the same unquoted-label restrictions.
-
-**Not implemented:**
-
-- Square-bracket comments and underscore-to-blank translation (the parser keeps underscores, as Biopython 1.88 does); **users should rely on:** no current alternative in this class.
+**Deviations:** by default unquoted underscores are kept (Biopython convention) rather than converted. Comments (including NHX annotations) are discarded, not stored. A missing final `;` and stray `]` or `'` inside an unquoted label are tolerated on reading.
 
 ## 6. Edge Cases and Limitations
 
@@ -125,16 +111,17 @@ The current serializer always emits binary trees because the `PhyloNode` type co
 
 | Case | Expected Behavior | Rationale |
 |------|-------------------|-----------|
-| `ToNewick(null)` | Returns an empty string | Explicit null branch in the serializer |
-| Empty or whitespace-only parse input | Throws `ArgumentException` | Parser rejects missing tree text |
-| Whitespace (space, tab, CR, LF) between tokens, e.g. `"(A:1, (B:2,C:3):1);"` | Accepted; equals the compact form (F52) | PHYLIP Newick spec; Biopython 1.88 reads 3 leaves |
-| Single-quoted label `'a b'`, `''` inside | Accepted; inner blanks kept, `''` = one quote (F52) | Olsen quoted_label grammar |
-| Root branch length after the subtree | Parsed into `root.BranchLength` | Dedicated post-root `:` handling in `ParseNewick` |
-| Scientific notation in branch lengths | Accepted | `ParseNumber` allows `e`, `E`, `+`, and `-` |
+| `ToNewick(null)` | Returns an empty string | Explicit null branch |
+| Empty or whitespace-only input | `ArgumentException` | No tree text |
+| `"(A:1, (B:2,C:3):1);"` | Accepted (F52) | PHYLIP Newick spec |
+| Leaf named `Homo sapiens` / `a,b` | Written `'Homo sapiens'` / `'a,b'` | Olsen label restrictions |
+| `[comment]` between tokens | Skipped | Olsen |
+| `(A:abc,B)`, `(A:,B)` | `FormatException` | branch_length must be a number (scikit-bio raises too) |
+| Root length `(A,B):0.1;` | Parsed and written back | Olsen `tree` production |
 
 ### 6.2 Limitations
 
-This implementation omits several Newick dialect features: multifurcations, comments, and underscore-to-blank conversion (the parser reads single-quoted labels and whitespace between tokens since F52; the serializer never quotes). It is also asymmetric about labels: internal names are filtered to a conservative unquoted subset during serialization, while parsing accepts permissive raw label tokens up to the next delimiter. It is appropriate for the binary trees produced by the repository's UPGMA and Neighbor-Joining builders, but not for general-purpose Newick interoperability across all tools.
+One tree per call; comments are not preserved.
 
 ## 7. Examples and Related Material
 

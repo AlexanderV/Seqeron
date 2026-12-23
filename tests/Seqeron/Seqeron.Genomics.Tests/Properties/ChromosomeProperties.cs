@@ -816,22 +816,32 @@ public class ChromosomeProperties
     };
 
     /// <summary>
-    /// Independent abnormality-set oracle (§2.4 INV-03 + §5.4 deviation #1): group ONLY the
-    /// autosomes (sex chromosomes are excluded from grouping) by <see cref="ExpectedBaseName"/>;
+    /// Independent abnormality-set oracle (§2.4 INV-03): group the autosomes by <see cref="ExpectedBaseName"/>;
     /// a group is abnormal iff its copy count differs from <paramref name="expectedPloidyLevel"/>;
-    /// each abnormality string is <c>"{term} {baseName}"</c>. Returned as a set (production order
+    /// each abnormality string is <c>"{term} {baseName}"</c>. Sex chromosomes, when present, are judged by their
+    /// total number (45,X monosomy; 47,XXX/XXY/XYY trisomy) and give at most one string. Returned as a set (production order
     /// is GroupBy-dependent and not part of the contract).
     /// </summary>
     private static HashSet<string> ExpectedAbnormalitySet(
         IReadOnlyList<(string Name, long Length, bool IsSexChromosome)> chroms,
         int expectedPloidyLevel)
     {
-        return chroms
+        var expected = chroms
             .Where(c => !c.IsSexChromosome)
             .GroupBy(c => ExpectedBaseName(c.Name))
             .Where(g => g.Count() != expectedPloidyLevel)
             .Select(g => $"{ExpectedAneuploidyTerm(g.Count())} {g.Key}")
             .ToHashSet();
+
+        var sex = chroms.Where(c => c.IsSexChromosome).Select(c => ExpectedBaseName(c.Name))
+            .OrderBy(n => n, StringComparer.Ordinal).ToList();
+        if (sex.Count > 0 && sex.Count != expectedPloidyLevel)
+        {
+            string who = sex.Distinct().Count() == 1 ? sex[0] : $"sex chromosomes ({string.Join(", ", sex)})";
+            expected.Add($"{ExpectedAneuploidyTerm(sex.Count)} {who}");
+        }
+
+        return expected;
     }
 
     /// <summary>
@@ -924,7 +934,7 @@ public class ChromosomeProperties
     /// <c>TotalGenomeSize == Σ lengths</c>, <c>MeanChromosomeLength == TotalGenomeSize/count</c>,
     /// autosome count and the ordered sex-chromosome names (INV-02);
     /// the abnormality SET and <c>HasAneuploidy ⟺ abnormalities non-empty</c> with sex
-    /// chromosomes excluded from grouping (INV-03); and <c>PloidyLevel == expectedPloidyLevel</c>.
+    /// chromosomes judged by their total number (INV-03); and <c>PloidyLevel == expectedPloidyLevel</c>.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property AnalyzeKaryotype_AllFields_MatchIndependentOracle()
@@ -978,25 +988,24 @@ public class ChromosomeProperties
     }
 
     /// <summary>
-    /// INV-03 (sex exclusion, §5.4 deviation #1): a karyotype whose ONLY abnormal-count group is a
-    /// sex chromosome produces NO abnormality. Here X is present three times (abnormal for diploid)
-    /// but flagged as a sex chromosome, while every autosome group is disomic. Expect
-    /// <c>HasAneuploidy == false</c> and an empty abnormality list.
+    /// INV-03 (sex chromosomes): 47,XXX is one of the three sex-chromosome trisomies, so three X with disomic
+    /// autosomes must give exactly "Trisomy chrX" (B19 review; the earlier version locked the unsourced exclusion
+    /// of sex chromosomes).
     /// </summary>
     [Test]
     [Category("Property")]
-    public void AnalyzeKaryotype_SexChromosomeAbnormalCount_NotReported()
+    public void AnalyzeKaryotype_SexChromosomeAbnormalCount_IsReported()
     {
         var chroms = new List<(string, long, bool)>
         {
             ("chr1_1", 100, false), ("chr1_2", 100, false), // disomic autosome
-            ("chrX_1", 50, true), ("chrX_2", 50, true), ("chrX_3", 50, true) // triple X, but sex → ignored
+            ("chrX_1", 50, true), ("chrX_2", 50, true), ("chrX_3", 50, true) // 47,XXX
         };
         var k = ChromosomeAnalyzer.AnalyzeKaryotype(chroms, expectedPloidyLevel: 2);
         Assert.Multiple(() =>
         {
-            Assert.That(k.HasAneuploidy, Is.False, "sex-chromosome copy abnormalities are excluded from grouping");
-            Assert.That(k.Abnormalities, Is.Empty);
+            Assert.That(k.HasAneuploidy, Is.True);
+            Assert.That(k.Abnormalities, Is.EqualTo(new[] { "Trisomy chrX" }));
             Assert.That(k.SexChromosomes, Is.EquivalentTo(new[] { "chrX_1", "chrX_2", "chrX_3" }));
             Assert.That(k.AutosomeCount, Is.EqualTo(2));
             Assert.That(k.TotalChromosomes, Is.EqualTo(5));
@@ -1252,7 +1261,7 @@ public class ChromosomeProperties
 
     /// <summary>
     /// Independent cytogenetic label oracle (§4.2 whole-chromosome map):
-    /// 0→Nullisomy, 1→Monosomy, 3→Trisomy, 4→Tetrasomy, 5→Pentasomy, else <c>Copy number = {cn}</c>.
+    /// 0→Nullisomy, 1→Monosomy, 3→Trisomy, 4→Tetrasomy, 5→Pentasomy, else <c>Polysomy ({cn} copies)</c>.
     /// </summary>
     private static string ExpectedWholeChromType(int cn) => cn switch
     {
@@ -1261,7 +1270,7 @@ public class ChromosomeProperties
         3 => "Trisomy",
         4 => "Tetrasomy",
         5 => "Pentasomy",
-        _ => $"Copy number = {cn}"
+        _ => $"Polysomy ({cn} copies)"
     };
 
     /// <summary>
@@ -1538,14 +1547,14 @@ public class ChromosomeProperties
     /// <summary>
     /// INV-03 label anchors (§4.2 map): a fully dominant chromosome of each non-disomic copy number
     /// is reported with the exact cytogenetic label — 0 Nullisomy, 1 Monosomy, 3 Trisomy, 4
-    /// Tetrasomy, 5 Pentasomy, and a fallback <c>Copy number = 6</c> for other non-disomic values.
+    /// Tetrasomy, 5 Pentasomy, and <c>Polysomy (6 copies)</c> for other non-disomic values.
     /// </summary>
     [TestCase(0, "Nullisomy", TestName = "CN 0 → Nullisomy")]
     [TestCase(1, "Monosomy", TestName = "CN 1 → Monosomy")]
     [TestCase(3, "Trisomy", TestName = "CN 3 → Trisomy")]
     [TestCase(4, "Tetrasomy", TestName = "CN 4 → Tetrasomy")]
     [TestCase(5, "Pentasomy", TestName = "CN 5 → Pentasomy")]
-    [TestCase(6, "Copy number = 6", TestName = "CN 6 → fallback label")]
+    [TestCase(6, "Polysomy (6 copies)", TestName = "CN 6 → Polysomy")]
     [Category("Property")]
     public void IdentifyWholeChromosome_LabelAnchors(int cn, string expectedType)
     {
@@ -1623,7 +1632,7 @@ public class ChromosomeProperties
     //
     // The forward-block CONTENT oracle recomputes the expected block independently from the
     // generated run (first/last gene coordinates), proving the exact block contract — not echoing
-    // the implementation. INV-04 is proven by the rearrangement Type ∈ the four-label set, with
+    // the implementation. INV-04 is proven by the rearrangement Type ∈ the five-label set, with
     // hand-built inversion/translocation anchors. maxGap megabase semantics is proven by a split.
 
     // Ortholog tuple type used by FindSyntenyBlocks.
@@ -1634,9 +1643,9 @@ public class ChromosomeProperties
     /// <summary>One MB in base pairs — the factor <c>FindSyntenyBlocks</c> multiplies <c>maxGap</c> by.</summary>
     private const int OneMegabase = 1_000_000;
 
-    /// <summary>The four valid rearrangement <c>Type</c> labels per INV-04 / §2.1.</summary>
+    /// <summary>The valid rearrangement <c>Type</c> labels per INV-04 / §2.1.</summary>
     private static readonly string[] ValidRearrangementTypes =
-        { "Inversion", "Translocation", "Deletion", "Duplication" };
+        { "Inversion", "Translocation", "Deletion", "Insertion", "Duplication" };
 
     // ===================== Helpers (independent constructions) =====================
 
@@ -1998,9 +2007,9 @@ public class ChromosomeProperties
         new(chr1, s1, e1, chr2, s2, e2, strand, genes, double.NaN);
 
     /// <summary>
-    /// INV-04 over ARBITRARY block lists: every emitted rearrangement <c>Type</c> is one of the four
+    /// INV-04 over ARBITRARY block lists: every emitted rearrangement <c>Type</c> is one of the five
     /// valid labels. Blocks are generated with mixed chromosomes, strands and overlapping intervals so
-    /// all four detection branches can fire.
+    /// all detection branches can fire.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property DetectRearrangements_TypesAlwaysValid()
@@ -2149,24 +2158,23 @@ public class ChromosomeProperties
     private const int AlphaMonomer = ChromosomeAnalyzer.AlphaSatelliteMonomerLength; // 171
     private const string CenpBInstance = "CTTCGTTGGAAACGGGA"; // a valid CENP-B box (Y=C, R=A), 17 bp
 
-    /// <summary>Builds an AT-rich 171-bp monomer carrying a CENP-B box at its 5' end, repeated m times.</summary>
+    /// <summary>m copies of the D1 consensus monomer (one CENP-B box) with ~5 % random substitutions, on either strand.</summary>
     private static string BuildAlphaSatellite(int seed, int m)
     {
         var rng = new Random(seed);
-        // 70%-AT filler so the overall AT content clears the >0.50 alpha-satellite gate.
-        char[] atRich = { 'A', 'A', 'T', 'T', 'A', 'T', 'G', 'C', 'A', 'T' };
-        var filler = new char[AlphaMonomer - CenpBInstance.Length];
-        for (int i = 0; i < filler.Length; i++) filler[i] = atRich[rng.Next(atRich.Length)];
-        string monomer = CenpBInstance + new string(filler);
-        return string.Concat(Enumerable.Repeat(monomer, m));
+        char[] monomer = ChromosomeAnalyzer.LoadSuprachromosomalFamilyReference().Single(r => r.Name == "D1").Sequence.ToCharArray();
+        for (int i = 0; i < AlphaMonomer; i++)
+            if (rng.Next(20) == 0) monomer[i] = "ACGT"[rng.Next(4)];
+        string array = string.Concat(Enumerable.Repeat(new string(monomer), m));
+        return rng.Next(2) == 0 ? array : DnaSequence.GetReverseComplementString(array);
     }
 
     private static Arbitrary<string> AlphaSatelliteArbitrary() =>
         (from seed in Gen.Choose(1, 1_000_000) from m in Gen.Choose(3, 5) select BuildAlphaSatellite(seed, m)).ToArbitrary();
 
     /// <summary>
-    /// INV-1 (R): when a sequence is called alpha-satellite, its detected monomer period is ≈ 171 bp
-    /// (within the ±5 bp tolerance window). Exercised on AT-rich 171-bp monomer tandems.
+    /// INV-1 (R): exact tandem copies of an alpha-satellite monomer (~5 % diverged from D1) are called
+    /// alpha-satellite with the 171-bp monomer period.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property AlphaSatellite_Period_NearMonomerLength()
@@ -2174,9 +2182,8 @@ public class ChromosomeProperties
         return Prop.ForAll(AlphaSatelliteArbitrary(), seq =>
         {
             var r = ChromosomeAnalyzer.DetectAlphaSatellite(seq);
-            if (!r.IsAlphaSatellite) return true.ToProperty();
-            return (r.BestPeriod >= AlphaMonomer - 5 && r.BestPeriod <= AlphaMonomer + 5)
-                .Label($"alpha-satellite period {r.BestPeriod} not ≈ {AlphaMonomer}");
+            return (r.IsAlphaSatellite && r.BestPeriod == AlphaMonomer)
+                .Label($"detected {r.IsAlphaSatellite}, period {r.BestPeriod}");
         });
     }
 
@@ -2189,7 +2196,7 @@ public class ChromosomeProperties
     {
         return Prop.ForAll(AlphaSatelliteArbitrary(), seq =>
         {
-            var boxes = ChromosomeAnalyzer.FindCenpBBoxes(seq);
+            var boxes = ChromosomeAnalyzer.FindCenpBBoxes(seq).Concat(ChromosomeAnalyzer.FindReverseCenpBBoxes(seq)).ToList();
             var r = ChromosomeAnalyzer.DetectAlphaSatellite(seq);
             bool ok = boxes.All(p => p >= 0 && p + CenpBInstance.Length <= seq.Length)
                       && r.CenpBBoxCount == boxes.Count;

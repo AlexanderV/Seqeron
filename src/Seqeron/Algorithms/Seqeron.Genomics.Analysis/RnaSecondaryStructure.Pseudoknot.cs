@@ -117,8 +117,8 @@ public static partial class RnaSecondaryStructure
             return new PseudoknotStructure(plain.Sequence, plain.DotBracket, plain.BasePairs, plain.FreeEnergy, HasPseudoknot: false);
         }
 
-        double[] vBuf = new double[n * n];
-        double[] wmBuf = new double[n * n];
+        double[] vBuf = new double[TableSize(n, n)];
+        double[] wmBuf = new double[vBuf.Length];
         double[] w = new double[n];
         var knots = new KnotLayer(model, s, n, minLoopSize, nestedKnots, relaxedHelices, ct);
 
@@ -221,6 +221,7 @@ public static partial class RnaSecondaryStructure
                 _gOff[ij] = (int)total;
                 total += _chain[ij];
             }
+            TableSize(total, 1); // _gOff offsets and _g are int-indexed
             _g = new double[total];
             for (int p = 0; p < n; p++)
             {

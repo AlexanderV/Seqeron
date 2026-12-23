@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateTajimasD",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L266",
-  "description": "Compute Tajima's D (Tajima 1989) from average pairwise differences k̂, segregating sites S, and sample size n (n ≥ 3 required).",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L415",
+  "description": "Compute Tajima's D (Tajima 1989) and its normal and beta-distribution P-values from average pairwise differences k̂, segregating sites S and sample size n. Null when S = 0 or n < 4 (variance is zero).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -19,21 +19,23 @@
   "outputSchema": {
     "type": "object",
     "properties": {
-      "tajimasD": { "type": "number", "description": "Tajima's D; 0 when S = 0, n < 3, or variance ≤ 0." }
+      "tajimasD": { "type": ["number", "null"], "description": "Tajima's D; null when S = 0 or n < 4." },
+      "pValueNormal": { "type": ["number", "null"], "description": "2·Φ(−|D|)" },
+      "pValueBeta": { "type": ["number", "null"], "description": "Two-sided P under the beta distribution on [Dmin, Dmax] (Tajima 1989)" }
     },
-    "required": ["tajimasD"]
+    "required": ["tajimasD", "pValueNormal", "pValueBeta"]
   },
   "errors": [],
   "examples": [
     {
       "name": "Wikipedia example (k̂=2.0, S=4, n=5)",
       "input": { "averagePairwiseDifferences": 2.0, "segregatingSites": 4, "sampleSize": 5 },
-      "output": { "tajimasD": 0.273 }
+      "output": { "tajimasD": 0.273, "pValueNormal": 0.785, "pValueBeta": 0.771 }
     },
     {
-      "name": "Neutral: k̂ = S/a₁ → D = 0",
+      "name": "Near neutrality: k̂ ≈ S/a₁ → D ≈ 0",
       "input": { "averagePairwiseDifferences": 22.2, "segregatingSites": 100, "sampleSize": 50 },
-      "output": { "tajimasD": 0.0 }
+      "output": { "tajimasD": -0.01996, "pValueNormal": 0.984, "pValueBeta": 0.982 }
     }
   ]
 }

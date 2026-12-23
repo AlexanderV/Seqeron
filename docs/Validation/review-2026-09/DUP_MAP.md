@@ -269,7 +269,7 @@ Stats: `IO/FastqParser.cs:344` `CalculateStatistics` overlaps with `IO/QualitySc
 - Hamming: `Core/SequenceExtensions.cs:388` (span) and `Alignment/ApproximateMatcher.cs:180` (string) are **ID** (case-insensitive, throw on unequal length). `MolTools/CrisprDesigner.cs:400` `CountMismatches` is case-sensitive and returns `int.MaxValue` on unequal length. `ApproximateMatcher.cs:405` `HammingDistanceFast` adds the length difference (**LEGIT** different). **Fix:** ApproximateMatcher should delegate to the span version, and CRISPR should call it after its ACGT validation.
 - Ungapped identity:
   - `Alignment/SequenceAssembler.cs:243` `CalculateIdentity`: case-insensitive, 0 if lengths differ. — **resolved by B10 ASSEMBLY-OLC-001** (2026-11-25, no F-number; see B10 'Duplication removed'): now `1 − Hamming/length` via `WindowIdentity` → `SequenceExtensions.HammingDistance` (`SequenceAssembler.cs:541`); the 0-for-unequal-length contract is kept.
-  - `Metagenomics/PanGenomeAnalyzer.cs:311` `CalculateSequenceIdentity`: case-sensitive, denominator is the shorter length.
+  - `Metagenomics/PanGenomeAnalyzer.cs:311` `CalculateSequenceIdentity`: case-sensitive, denominator is the shorter length. — **resolved by B18 F3** (2026-12-22): helper deleted; `ClusterGenes` now uses a port of CD-HIT's band-alignment identity (`IsCdHitRedundant`/`CdHitLocalBandAlign`, a CD-HIT-specific DP model like `AnchorBasedAligner`, **LEGIT**; BLOSUM62 read from `ProteinAligner.Score`), not an ungapped/Hamming identity.
   - `Alignment/SequenceAligner.cs:2115` `PercentIdentity`: gapped, percent, rounded (**LEGIT**, T-Coffee weight).
   - **DIFF** between the first two.
 - k-mer Jaccard:

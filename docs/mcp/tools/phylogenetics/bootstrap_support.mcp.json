@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.Bootstrap",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1184",
-  "description": "Non-parametric bootstrap support for clades of a reference tree built from aligned sequences.",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1265",
+  "description": "Non-parametric bootstrap support for the branches of a reference tree built from aligned sequences: clades for UPGMA, bipartitions for NeighborJoining (as ape boot.phylo), with randomized taxon order per replicate.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -46,8 +46,8 @@
         "items": {
           "type": "object",
           "properties": {
-            "clade": { "type": "string", "description": "Sorted, '|'-joined leaf names of the clade." },
-            "support": { "type": "number", "description": "Proportion of replicates recovering the clade, in [0,1]." }
+            "clade": { "type": "string", "description": "Ordinally sorted, '|'-joined leaf names below the reference node; a name containing '|' or starting with an apostrophe is single-quoted (inner quotes doubled)." },
+            "support": { "type": "number", "description": "Proportion of replicates recovering the branch, in [0,1]." }
           },
           "required": ["clade", "support"]
         }
@@ -60,7 +60,8 @@
     { "code": 1002, "message": "At least 2 sequences required" },
     { "code": 1003, "message": "At least 1 replicate required" },
     { "code": 1004, "message": "Unknown distance method" },
-    { "code": 1005, "message": "Unknown tree method" }
+    { "code": 1005, "message": "Unknown tree method" },
+    { "code": 1006, "message": "Distance is not finite (no comparable site, or saturated JukesCantor/Kimura2Parameter distance)" }
   ],
   "examples": [
     {
@@ -68,7 +69,7 @@
       "input": {
         "sequences": { "A": "AAAAAAAAAA", "B": "AAAAAAAAAA", "C": "GGGGGGGGGG", "D": "GGGGGGGGGG" },
         "replicates": 100,
-        "distanceMethod": "JukesCantor",
+        "distanceMethod": "PDistance",
         "treeMethod": "UPGMA"
       },
       "output": {
@@ -83,7 +84,7 @@
       "input": {
         "sequences": { "A": "AAAAAAAAAA", "B": "AAAAAAAAAA", "C": "GGGGGGGGGG", "D": "GGGGGGGGGG" },
         "replicates": 50,
-        "distanceMethod": "JukesCantor",
+        "distanceMethod": "PDistance",
         "treeMethod": "NeighborJoining"
       },
       "output": {

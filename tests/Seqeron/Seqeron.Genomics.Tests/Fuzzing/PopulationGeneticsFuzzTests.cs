@@ -76,27 +76,13 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///         inputs are kept under the int boundary so 2·sum cannot overflow — we
 ///         pin the in-range arithmetic, not an overflowing one.
 ///
-/// (2) The LENIENT genotype-code surface —
+/// (2) The genotype-code surface —
 ///     PopulationGeneticsAnalyzer.CalculateMAF(IEnumerable&lt;int&gt;)
-///     (PopulationGeneticsAnalyzer.cs lines 164–177). LENIENT by documented
-///     design (Allele_Frequency.md §3.3, §5.2): it assumes the 0/1/2 diploid
-///     genotype encoding (0 = hom ref, 1 = het, 2 = hom alt) and does NOT
-///     validate each element. Documented behavior:
-///       • empty genotype list → 0 (explicit short-circuit; no division by zero).
-///       • monomorphic list (all 0 → no alt copies; or all 2 → all alt copies) →
-///         MAF 0: a fixed locus has no minor allele (§6.1).
-///       • well-formed 0/1/2 input → MAF = min(f, 1 − f) ∈ [0, 0.5] (INV-03).
-///       • because the surface does NOT validate, an OUT-OF-ENCODING code (a
-///         negative genotype, or a code &gt; 2) is summed verbatim. Fuzzing pins
-///         the *actual defined* consequence — the method stays total: it does
-///         NOT throw, does NOT divide by zero (the list is non-empty so the
-///         denominator 2·count &gt; 0), and does NOT produce NaN/Infinity. It may
-///         return a value OUTSIDE [0, 0.5] for such malformed input — a
-///         documented consequence of the "caller must normalize" contract
-///         (§5.3 "Intentionally simplified"), NOT a crash. We pin that this
-///         surface never crashes and never NaNs on the malformed-code boundary,
-///         so the strict/lenient split is explicit and cannot drift into a
-///         silent DivideByZero.
+///     (Allele_Frequency.md §3.3):
+///       • empty / all-missing list → NaN (allele number 0).
+///       • monomorphic list (all 0 or all 2) → MAF 0 (§6.1).
+///       • 0/1/2 → MAF = min(f, 1 − f) ∈ [0, 0.5] (INV-03); negative = missing, excluded.
+///       • a code &gt; 2 → ArgumentOutOfRangeException.
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// Unit: POP-DIV-001 — nucleotide diversity π (PopGen)
@@ -130,12 +116,11 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(
 ///       IEnumerable&lt;IReadOnlyList&lt;char&gt;&gt;)
 ///   (src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs
-///    lines 205–234). Documented validation/edge behavior
+///   ). Documented validation/edge behavior
 ///   (Diversity_Statistics.md §3.3, §6.1):
 ///     • n &lt; 2 sequences (0 or 1) → the explicit `seqList.Count &lt; 2` guard
-///       returns the DEFINED 0 BEFORE any pair loop; there is NO C(n,2) division
-///       (comparisons would be 0), so NO DivideByZeroException and NO NaN. This is
-///       the KEY 0-/1-sequence fuzz concern — the C(n,2) = 0 boundary.
+///       has no pair, so π is undefined: NaN (never a fabricated 0, never an
+///       exception). This is the KEY 0-/1-sequence fuzz concern.
 ///     • all sequences identical → every d_ij = 0 → totalDiff = 0 → π = 0 exactly,
 ///       independent of how many sequences or how long (INV-02).
 ///     • two sequences differing at every site → π = 1.0 (each of the L sites is
@@ -146,7 +131,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     • π is ALWAYS ≥ 0 and finite for valid aligned input (INV-01) — a count of
 ///       mismatches over a positive denominator can never be negative, NaN, or
 ///       ±Infinity.
-///   The implementation does NOT validate equal length (§5.4): callers must supply
+///   Unequal lengths throw ArgumentException (§5.4); callers must supply
 ///   aligned, equal-length sequences. For n ≥ 2 the denominator is C(n,2)·L; with
 ///   a positive common L this is &gt; 0, so the division is well-defined.
 ///
@@ -574,49 +559,31 @@ public class PopulationGeneticsFuzzTests
     #region BE — 0 samples (the DivideByZero boundary: total allele count == 0)
 
     /// <summary>
-    /// BE / DivideByZero boundary: with 0 samples every genotype count is 0, so
-    /// the total allele count 2·(0+0+0) is 0. The contract must NOT divide by
-    /// zero and must NOT return NaN — the explicit `totalAlleles == 0` guard
-    /// returns the DEFINED (0, 0) (Allele_Frequency.md §3.3, §6.1;
-    /// PopulationGeneticsAnalyzer.cs lines 150–153). This is the single most
-    /// important fuzz concern for this unit: an unguarded denominator here is a
-    /// DivideByZeroException crash in production.
+    /// 0 samples: the total allele count is 0, so both frequencies are undefined
+    /// (NaN, as scikit-allel; a (0, 0) pair would violate p + q = 1). Never an exception.
     /// </summary>
     [Test]
-    public void AlleleFrequencies_ZeroSamples_ReturnsDefinedZeroPairWithNoDivideByZero()
+    public void AlleleFrequencies_ZeroSamples_ReturnsNaNPairWithNoDivideByZero()
     {
-        (double p, double q) result = default;
-        var act = () => result = PopulationGeneticsAnalyzer.CalculateAlleleFrequencies(0, 0, 0);
+        var (p, q) = PopulationGeneticsAnalyzer.CalculateAlleleFrequencies(0, 0, 0);
 
-        act.Should().NotThrow<DivideByZeroException>(
-            "the zero-total-allele boundary is guarded; the denominator is never divided by zero");
-        act.Should().NotThrow("0 samples is a defined boundary input (returns (0,0)), not an error");
-
-        result.p.Should().Be(0.0, "no alleles are present → major frequency is the defined 0");
-        result.q.Should().Be(0.0, "no alleles are present → minor frequency is the defined 0");
-        double.IsNaN(result.p).Should().BeFalse("the guard avoids a 0/0 NaN");
-        double.IsNaN(result.q).Should().BeFalse("the guard avoids a 0/0 NaN");
+        double.IsNaN(p).Should().BeTrue("no alleles are present");
+        double.IsNaN(q).Should().BeTrue("no alleles are present");
     }
 
     /// <summary>
-    /// BE / DivideByZero boundary, lenient surface: an EMPTY genotype list is the
-    /// 0-samples boundary for CalculateMAF. The denominator would be 2·0 = 0, so
-    /// the contract short-circuits to the DEFINED 0 BEFORE any division
-    /// (Allele_Frequency.md §3.3, §6.1; PopulationGeneticsAnalyzer.cs lines
-    /// 168–169) — no DivideByZeroException, no NaN.
+    /// 0-samples boundary for CalculateMAF: the allele number is 0, so MAF is undefined
+    /// (NaN, as scikit-allel; Allele_Frequency.md §3.3) — never an exception.
     /// </summary>
     [Test]
-    public void Maf_EmptyGenotypeList_ReturnsDefinedZeroWithNoDivideByZero()
+    public void Maf_EmptyGenotypeList_IsUndefinedWithNoDivideByZero()
     {
-        double maf = double.NaN;
+        double maf = 0;
         var act = () => maf = PopulationGeneticsAnalyzer.CalculateMAF(Array.Empty<int>());
 
-        act.Should().NotThrow<DivideByZeroException>(
-            "the empty-list boundary short-circuits before the 2·count denominator is used");
         act.Should().NotThrow("an empty genotype list is a defined boundary input, not an error");
 
-        maf.Should().Be(0.0, "an empty sample has no minor allele frequency (defined 0)");
-        double.IsNaN(maf).Should().BeFalse("the empty short-circuit avoids a 0/0 NaN");
+        double.IsNaN(maf).Should().BeTrue("an empty sample has no minor allele frequency");
     }
 
     #endregion
@@ -760,61 +727,43 @@ public class PopulationGeneticsFuzzTests
     }
 
     /// <summary>
-    /// BE "−1", lenient surface: CalculateMAF does NOT validate its genotype codes
-    /// (Allele_Frequency.md §3.3, §5.2/§5.3 "caller must normalize"). An
-    /// out-of-encoding code (a negative genotype, or a code &gt; 2) is summed
-    /// verbatim. The contract guarantee we pin here is the fuzz-safety one: the
-    /// method must stay TOTAL — it must NOT throw, must NOT divide by zero (the
-    /// list is non-empty, so the denominator 2·count &gt; 0), and must NEVER
-    /// produce NaN or ±Infinity. The returned value MAY fall outside [0, 0.5] for
-    /// such malformed input — that is the documented consequence of feeding
-    /// out-of-encoding codes, not a crash. This makes the strict/lenient split
-    /// explicit: the malformed input the strict surface would reject is here
-    /// carried as a defined-but-out-of-range number, never a DivideByZero.
+    /// Random codes −3..5: a code &gt; 2 is rejected; otherwise negatives are missing and the
+    /// result is NaN (nothing called) or in [0, 0.5].
     /// </summary>
     [Test]
-    public void Maf_OutOfEncodingGenotypeCodes_StaysFiniteAndNeverThrows()
+    public void Maf_OutOfEncodingGenotypeCodes_RejectsAboveTwoAndTreatsNegativeAsMissing()
     {
-        // A deterministic sweep including negatives and codes > 2, mixed with the
-        // valid 0/1/2 encoding. Every list is non-empty (denominator > 0).
         for (int trial = 0; trial < 64; trial++)
         {
             int length = Rng.Next(1, 50);
             var genotypes = new int[length];
             for (int i = 0; i < length; i++)
-                genotypes[i] = Rng.Next(-3, 6); // spans -3..-1 (impossible), 0/1/2 (valid), 3..5 (>2)
+                genotypes[i] = Rng.Next(-3, trial % 2 == 0 ? 6 : 3);
 
-            double maf = double.NaN;
-            var act = () => maf = PopulationGeneticsAnalyzer.CalculateMAF(genotypes);
+            var act = () => PopulationGeneticsAnalyzer.CalculateMAF(genotypes);
 
-            act.Should().NotThrow(
-                "the lenient MAF surface is total over int genotype codes — it never throws on garbage");
-            double.IsNaN(maf).Should().BeFalse(
-                "a non-empty list has a non-zero denominator, so the result is never a 0/0 NaN");
-            double.IsInfinity(maf).Should().BeFalse(
-                "the arithmetic on bounded int sums and a non-zero denominator never yields ±Infinity");
+            if (genotypes.Any(g => g > 2))
+            {
+                act.Should().Throw<ArgumentOutOfRangeException>("a diploid dosage cannot exceed 2");
+                continue;
+            }
+
+            double maf = act();
+            if (genotypes.All(g => g < 0))
+                double.IsNaN(maf).Should().BeTrue("nothing was called");
+            else
+                maf.Should().BeInRange(0.0, 0.5, "INV-03");
         }
     }
 
     /// <summary>
-    /// BE "−1", explicit defined-result pin for the lenient surface: a single
-    /// genotype code of −1 sums to altAlleles = −1 over totalAlleles = 2, giving
-    /// altFreq = −0.5 and MAF = min(−0.5, 1.5) = −0.5. We pin this EXACT value to
-    /// document that the surface does NOT silently coerce the impossible input
-    /// into [0, 0.5] — it carries the malformed code through deterministically
-    /// (the "caller must normalize" contract). The point is that the behavior is
-    /// *defined and stable*, not that −0.5 is a valid frequency.
+    /// A single −1 is a missing call, so no allele is observed and MAF is NaN
+    /// (not the former −0.5, which is not a frequency).
     /// </summary>
     [Test]
-    public void Maf_SingleNegativeOneCode_ReturnsDefinedOutOfRangeValue_NotACrash()
+    public void Maf_SingleMissingCode_IsUndefined()
     {
-        double maf = double.NaN;
-        var act = () => maf = PopulationGeneticsAnalyzer.CalculateMAF(new[] { -1 });
-
-        act.Should().NotThrow("an out-of-encoding code is carried, not validated, by the lenient surface");
-        maf.Should().BeApproximately(-0.5, Tolerance,
-            because: "alt copies = -1 over 2 total → altFreq -0.5 → MAF min(-0.5, 1.5) = -0.5; " +
-                     "a defined (if biologically meaningless) value, documenting the no-validation contract");
+        double.IsNaN(PopulationGeneticsAnalyzer.CalculateMAF(new[] { -1 })).Should().BeTrue();
     }
 
     #endregion
@@ -893,56 +842,50 @@ public class PopulationGeneticsFuzzTests
     /// <summary>
     /// BE / DivideByZero boundary: with 0 sequences the number of unordered pairs
     /// C(0,2) = 0 and there is no length to normalize by. The contract must NOT
-    /// divide by zero and must NOT return NaN — the explicit `seqList.Count &lt; 2`
-    /// guard returns the DEFINED 0 BEFORE the pair loop ever runs
-    /// (Diversity_Statistics.md §3.3, §6.1; PopulationGeneticsAnalyzer.cs lines
-    /// 210–211). This is the single most important fuzz concern for this unit: an
-    /// unguarded C(n,2)·L denominator here is a 0/0 NaN (or DivideByZero) in
-    /// production.
+    /// throw; π is undefined there and is reported as NaN
+    /// (Diversity_Statistics.md §3.3, §6.1).
     /// </summary>
     [Test]
-    public void NucleotideDiversity_ZeroSequences_ReturnsDefinedZeroWithNoDivideByZero()
+    public void NucleotideDiversity_ZeroSequences_IsUndefinedNaN()
     {
-        double pi = double.NaN;
+        double pi = 0;
         var act = () => pi = PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(
             Array.Empty<IReadOnlyList<char>>());
 
         act.Should().NotThrow<DivideByZeroException>(
             "the empty-sample boundary short-circuits before the C(n,2)·L denominator is used");
-        act.Should().NotThrow("0 sequences is a defined boundary input (returns 0), not an error");
+        act.Should().NotThrow("0 sequences is a boundary input, not an error");
 
-        pi.Should().Be(0.0, "no sequences → no pairwise differences → π is the defined 0 (§6.1)");
-        double.IsNaN(pi).Should().BeFalse("the n<2 guard avoids a 0/0 NaN");
+        double.IsNaN(pi).Should().BeTrue("no sequence pair exists → π is undefined (§6.1)");
     }
 
     #endregion
 
-    #region BE — 1 sequence (no unordered pair exists → π = 0)
+    #region BE — 1 sequence (no unordered pair exists → π undefined)
 
     /// <summary>
     /// BE: a single sequence — the minimal-but-still-degenerate sample. There is no
     /// unordered pair (C(1,2) = 0), so pairwise diversity is undefined for n &lt; 2;
-    /// the contract returns the DEFINED 0 (Diversity_Statistics.md §3.3, §6.1).
+    /// the contract returns NaN (Diversity_Statistics.md §3.3, §6.1).
     /// Verified across a fixed-seed sweep of lengths so the single-sequence boundary
     /// returns 0 regardless of the sequence content or length, with no
     /// DivideByZero and no NaN.
     /// </summary>
     [Test]
-    public void NucleotideDiversity_SingleSequence_ReturnsDefinedZeroForAnyContent()
+    public void NucleotideDiversity_SingleSequence_IsUndefinedNaNForAnyContent()
     {
         for (int trial = 0; trial < 32; trial++)
         {
             int length = Rng.Next(1, 256);
             var single = new List<IReadOnlyList<char>> { RandomSeq(length) };
 
-            double pi = double.NaN;
+            double pi = 0;
             var act = () => pi = PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(single);
 
             act.Should().NotThrow<DivideByZeroException>(
                 "a single sequence has no pair, so the C(n,2) denominator is never reached");
             act.Should().NotThrow("one sequence is a defined boundary input, not an error");
-            pi.Should().Be(0.0, $"no unordered pair exists for n=1 (length {length}) → defined π = 0");
-            double.IsNaN(pi).Should().BeFalse("the n<2 guard avoids a 0/0 NaN");
+            double.IsNaN(pi).Should().BeTrue($"no unordered pair exists for n=1 (length {length}) → π undefined");
         }
     }
 
