@@ -3,9 +3,9 @@
 **Test Unit ID:** TRANS-DIFF-001
 **Area:** Transcriptome
 **Algorithm:** Differential Expression (log2 fold change, Welch's t-test, Benjamini-Hochberg FDR)
-**Status:** ☐ In Progress
+**Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -20,6 +20,12 @@
 | 3 | Welch (1947), Biometrika 34 (t-test) | 4 (via Wikipedia) | https://en.wikipedia.org/wiki/Welch%27s_t-test | 2026-06-13 |
 | 4 | Student's t-distribution CDF (regularized incomplete beta) | 4 | https://en.wikipedia.org/wiki/Student%27s_t-distribution | 2026-06-13 |
 | 5 | Science Park RNA-seq lesson — Differential expression | 3 | https://scienceparkstudygroup.github.io/rna-seq-lesson/06-differential-analysis/index.html | 2026-06-13 |
+
+| 6 | Smyth (2004), Stat Appl Genet Mol Biol 3:3 (moderated t) | 1 | https://gksmyth.github.io/pubs/ebayes.pdf | 2026-12-23 |
+| 7 | Subramanian et al. (2005), PNAS 102:15545 (GSEA); Broad `GSEA_R` GSEA.EnrichmentScore.R (tie rule) | 1 / 3 | https://doi.org/10.1073/pnas.0506580102 ; https://github.com/GSEA-MSigDB/GSEA_R | 2026-12-23 |
+| 8 | Eisen et al. (1998), PNAS 95:14863 (average linkage on correlation) | 1 | https://doi.org/10.1073/pnas.95.25.14863 | 2026-12-23 |
+| 9 | RNA-SeQC 2 Metrics.md | 3 | https://github.com/getzlab/rnaseqc/blob/master/Metrics.md | 2026-12-23 |
+| 10 | Reference programs: R 4.3.3 `stats`, limma 3.58.1, PyDESeq2 0.7.0, gseapy 1.3.2 | 3 | `tools/review/oracles/B19/diff_*` | 2026-12-23 |
 
 ### 1.2 Key Evidence Points
 
@@ -48,8 +54,16 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `FindDifferentiallyExpressed(condition1, condition2, alpha, log2FoldChangeThreshold)` | TranscriptomeAnalyzer | **Canonical** | Welch t-test + BH FDR + two-criterion DE gate |
-| `CalculateFoldChange(expression1, expression2)` | TranscriptomeAnalyzer | **Canonical** | log₂((mean2+c)/(mean1+c)), sign = up-in-2 |
+| `FindDifferentiallyExpressed(genes, alpha, log2FoldChangeThreshold, pseudocount)` | TranscriptomeAnalyzer | **Canonical** | Welch t-test + BH FDR + two-criterion DE gate |
+| `CalculateFoldChange(expression1, expression2, pseudocount)` | TranscriptomeAnalyzer | **Canonical** | log₂((mean2+c)/(mean1+c)), sign = up-in-2 |
+| `AnalyzeDifferentialExpression` | TranscriptomeAnalyzer | Variant | calls `FindDifferentiallyExpressed`; sorted by p-value |
+| `FindDifferentiallyExpressedModerated` | TranscriptomeAnalyzer | **Canonical** | moderated t-test (limma) |
+| `FindDifferentiallyExpressedFromCounts`, `CalculateSizeFactors` | TranscriptomeAnalyzer | **Canonical** | negative binomial model (DESeq2) |
+| `PerformOverRepresentationAnalysis` | TranscriptomeAnalyzer | **Canonical** | exact hypergeometric test + BH |
+| `CalculateEnrichmentScore` (2), `PerformGeneSetEnrichmentAnalysis` | TranscriptomeAnalyzer | **Canonical** | GSEA |
+| `CalculatePearsonCorrelation`, `BuildCoExpressionNetwork`, `ClusterGenesByExpression` | TranscriptomeAnalyzer | **Canonical** | co-expression |
+| `PerformPCA`, `AnalyzePrincipalComponents`, `CalculateQualityMetrics` | TranscriptomeAnalyzer | **Canonical** | sample overview |
+| `Trigamma`, `TrigammaInverse`, `HypergeometricUpperTail`, `BenjaminiHochbergAdjust`, `PearsonCorrelation`, `Lowess` | StatisticsHelper | Helper | shared statistics |
 
 ---
 
@@ -80,6 +94,17 @@
 | M7 | DE two-criterion gate | strong DE gene vs flat gene | strong gene IsSignificant=true (|log2FC|≥thr & adjP<alpha); flat gene false | Science Park; DESeq2 |
 | M8 | DE regulation label | UP gene vs DOWN gene | "Upregulated" (log2FC>0) / "Downregulated" (log2FC<0) | DESeq2 sign convention |
 
+| M9 | AnalyzeDE exact p | {1,2,3} vs {7,8,9}; {10,12,11} vs {13,15,16} | p = 0.0018262607, 0.0321988216 | R `t.test` |
+| M10 | Moderated t | 6 genes, 3 vs 3; 3 genes of equal variance (d₀ = ∞); 1 gene | p-values of limma; pooled t-test | limma `eBayes` |
+| M11 | Count model | 60 genes 3 vs 3 with an outlier; 40 genes 8 vs 7 with two | base mean, log2FC, SE, dispersion, p, adjusted p | PyDESeq2 |
+| M12 | Size factors | data set of M11; hand-made example | PyDESeq2 values; √½, √2 | Love et al. 2014 |
+| M13 | ORA | k/N/M/n = 5/100/20/10; 3/1000/5/5 | p = 0.0254645464, 5.99994e-7; BH over reported sets | R `phyper` |
+| M14 | Enrichment score | 12 genes, 3 sets, weights 1 and 0 (one tie) | 0.860294, −0.767442, 0.469697; 0.625, −0.75, −0.25 | GSEA definition |
+| M15 | GSEA null | the sets of M14 | p → 2/45, 0.106667; NES → 1.530125, −1.405537 | enumeration of 495 sets |
+| M16 | Clustering | 6 profiles, k = 1..5, 9 | R `cutree` partitions; mean correlations; order independence | R `hclust` |
+| M17 | PCA | 4 samples × 5 genes | scores, loadings, variances | R `prcomp` |
+| M18 | Statistics helpers | trigamma, hypergeometric tail (also all cases N ≤ 9), BH with NaN, Pearson, LOWESS | R values, enumeration | R `stats` |
+
 ### 4.2 SHOULD Tests (Important edge cases)
 
 | ID | Test Case | Description | Expected Outcome | Notes |
@@ -88,6 +113,10 @@
 | S2 | Identical groups | control = treatment | log2FC=0, p=1, not significant (INV-02) | both criteria fail |
 | S3 | <2 replicates | one replicate per group | p = 1, not significant | Welch precondition / failure mode |
 | S4 | Threshold gate | strong p but |log2FC| below threshold | not significant | two-criterion gate (INV-05) |
+
+| S5 | Invalid input | negative / non-finite expression, ragged profiles, background too small, duplicate genes, no replicate | exception | no defined result |
+| S6 | Pearson degenerate | equal constants {0.1,0.1,0.1}; magnitudes 1e±100 | 0; ±1 | rounding of the mean, under- and overflow |
+| S7 | Options | correlation threshold, functional sets, outlier handling off, detection threshold, gene limits of GSEA | documented effect | |
 
 ### 4.3 COULD Tests (Nice to have)
 
@@ -124,7 +153,8 @@
 
 ### 5.3 Consolidation Plan
 
-- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/TranscriptomeAnalyzer_DifferentialExpression_Tests.cs` — all TRANS-DIFF-001 cases.
+- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_DifferentialExpression_Tests.cs` — M1–M8, S1–S4, C1.
+- **Further files:** `Unit/Annotation/TranscriptomeAnalyzer_ExpressionStatistics_Tests.cs` (M9, M10, M13–M17, S5–S7), `Unit/Annotation/TranscriptomeAnalyzer_CountModel_Tests.cs` (M11, M12), `Unit/Core/StatisticsHelper_MultipleTesting_Tests.cs` (M18).
 - **Remove:** nothing (no pre-existing tests for these methods).
 
 ### 5.4 Final State After Consolidation
@@ -180,7 +210,7 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Fold-change pseudocount = 1 (degenerate zero-mean regularization) | CalculateFoldChange, C1 |
+| 1 | Fold-change pseudocount = 1 by default (as Seurat `FoldChange`; a parameter) | CalculateFoldChange, C1 |
 | 2 | <2 replicates per group ⇒ p-value = 1 (Welch precondition undefined) | FindDifferentiallyExpressed, S3 |
 | 3 | se = 0: equal means ⇒ p = 1, unequal means ⇒ p = 0 | FindDifferentiallyExpressed |
 
@@ -190,4 +220,15 @@ All three are degenerate-input conventions; none changes any non-degenerate (N�
 
 ## 7. Open Questions / Decisions
 
-1. DESeq2 uses a shrunken-GLM/Wald estimator; this unit implements the classical replicate-level estimator (mean log-ratio + Welch t-test + BH), which is the textbook DE pipeline and the directly testable contract for the registry-named methods. The DESeq2 dispersion-shrinkage refinement is out of scope and recorded in the algorithm doc §5.3 "Not implemented".
+1. Resolved 2026-12-23: the moderated t-test and the DESeq2 count model are implemented as opt-in methods next to the Welch test, which stays the default because it needs no other genes and accepts any normalised values.
+2. Resolved 2026-12-23: DESeq2 1.42.0 is the reference where it and PyDESeq2 differ (start of the trend iteration, prior with three or fewer residual degrees of freedom).
+
+---
+
+## 8. Additions of 2026-12-23 (DESeq2 oracle, pseudocount)
+
+| Test | Expected values from |
+|------|----------------------|
+| `Counts_MatchDESeq2` (3 against 3 with outliers in the trend; 2 against 2 with a wide prior) | DESeq2 1.42.0, `diff_deseq2_oracle.R` |
+| `Counts_LargeDispersion_HasTheMaximumLikelihoodFoldChange` | ratio of the group means |
+| `DifferentialExpression_BothMethodsGiveTheSameResults`, `FoldChange_Pseudocount` | definition |

@@ -20,6 +20,9 @@ namespace Seqeron.Mcp.Population;
 [JsonSerializable(typeof(DiversityStatisticsResult))]
 // --- Hardy-Weinberg
 [JsonSerializable(typeof(HardyWeinbergTestResult))]
+[JsonSerializable(typeof(HardyWeinbergXTestResult))]
+[JsonSerializable(typeof(HardyWeinbergMultiallelicTestResult))]
+[JsonSerializable(typeof(int[][]))]
 // --- F-statistics
 [JsonSerializable(typeof(AlleleItem))]
 [JsonSerializable(typeof(AlleleItem[]))]
@@ -30,6 +33,12 @@ namespace Seqeron.Mcp.Population;
 [JsonSerializable(typeof(VariantDataItem))]
 [JsonSerializable(typeof(VariantDataItem[]))]
 [JsonSerializable(typeof(FStatisticsResult))]
+[JsonSerializable(typeof(PopulationGenotypesItem))]
+[JsonSerializable(typeof(PopulationGenotypesItem[]))]
+[JsonSerializable(typeof(GenotypeLocusItem))]
+[JsonSerializable(typeof(GenotypeLocusItem[]))]
+[JsonSerializable(typeof(WeirCockerhamFstResult))]
+[JsonSerializable(typeof(NeiGstResultItem))]
 // --- Linkage Disequilibrium
 [JsonSerializable(typeof(GenotypePairItem))]
 [JsonSerializable(typeof(GenotypePairItem[]))]
@@ -42,6 +51,8 @@ namespace Seqeron.Mcp.Population;
 // --- Selection
 [JsonSerializable(typeof(double[]))]
 [JsonSerializable(typeof(IhsResult))]
+[JsonSerializable(typeof(HaplotypeIhsResult))]
+[JsonSerializable(typeof(EhhDecayResult))]
 [JsonSerializable(typeof(RegionItem))]
 [JsonSerializable(typeof(RegionItem[]))]
 [JsonSerializable(typeof(SelectionSignalItem))]

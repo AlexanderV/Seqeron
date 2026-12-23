@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Phylogenetics;
 namespace Seqeron.Genomics.Tests.Unit.Metagenomics;
 
 /// <summary>
@@ -179,11 +180,10 @@ public class MetagenomicsAnalyzer_BetaDiversity_Tests
         // Act & Assert - Should not throw
         var result = MetagenomicsAnalyzer.CalculateBetaDiversity("Empty1", emptySample, "Empty2", emptySample);
 
-        // Convention: two identical empty inputs → zero distance (see Evidence Design Decisions)
+        // SciPy 1.18.1 braycurtis([0,0],[0,0]) = nan (0/0), jaccard = 0; scikit-bio 0.7.4 beta_diversity agrees.
         Assert.Multiple(() =>
         {
-            Assert.That(result.BrayCurtis, Is.EqualTo(0.0).Within(1e-10),
-                "Empty samples convention: BC = 0 (identical empty inputs)");
+            Assert.That(result.BrayCurtis, Is.NaN, "Bray-Curtis of two empty samples is 0/0 (undefined)");
             Assert.That(result.JaccardDistance, Is.EqualTo(0.0).Within(1e-10),
                 "Empty samples convention: Jaccard = 0 (identical empty inputs)");
             Assert.That(result.Sample1, Is.EqualTo("Empty1"), "Sample names preserved");
@@ -435,6 +435,99 @@ public class MetagenomicsAnalyzer_BetaDiversity_Tests
             Assert.That(result.Sample1, Is.EqualTo(complexName1), "Complex sample name 1 should be preserved");
             Assert.That(result.Sample2, Is.EqualTo(complexName2), "Complex sample name 2 should be preserved");
         });
+    }
+
+    #endregion
+
+    #region Input validation and UniFrac (scikit-bio reference values)
+
+    // Expected values: tools/review/oracles/B17/beta_diversity_oracle.py (scikit-bio 0.7.4, SciPy 1.18.1).
+
+    private static Dictionary<string, double> Map(params (string Taxon, double Abundance)[] items) =>
+        items.ToDictionary(i => i.Taxon, i => i.Abundance);
+
+    private static MetagenomicsAnalyzer.BetaDiversity Unifrac(
+        Dictionary<string, double> a, Dictionary<string, double> b, string newick) =>
+        MetagenomicsAnalyzer.CalculateBetaDiversity("u", a, "v", b, PhylogeneticAnalyzer.ParseNewick(newick));
+
+    [TestCase(-1.0)]
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    public void CalculateBetaDiversity_InvalidAbundance_Throws(double value)
+    {
+        var bad = Map(("a", value), ("b", 2));
+        var good = Map(("a", 1));
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => MetagenomicsAnalyzer.CalculateBetaDiversity("x", bad, "y", good));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => MetagenomicsAnalyzer.CalculateBetaDiversity("x", good, "y", bad));
+    }
+
+    [Test]
+    public void CalculateBetaDiversity_NullSample_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(
+            () => MetagenomicsAnalyzer.CalculateBetaDiversity("x", null!, "y", Map()));
+        Assert.Throws<ArgumentNullException>(
+            () => MetagenomicsAnalyzer.CalculateBetaDiversity("x", Map(), "y", null!));
+    }
+
+    [Test]
+    public void CalculateBetaDiversity_CaseInsensitiveDictionary_TaxaAreOrdinal()
+    {
+        // "A" and "a" are different taxa; a case-insensitive input map must not count one value twice.
+        var a = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase) { ["A"] = 2 };
+        var b = Map(("a", 2));
+
+        var r = MetagenomicsAnalyzer.CalculateBetaDiversity("x", a, "y", b);
+
+        Assert.That((r.BrayCurtis, r.JaccardDistance, r.SharedSpecies), Is.EqualTo((1.0, 1.0, 0)));
+    }
+
+    [Test]
+    public void CalculateBetaDiversity_WithoutTree_UniFracIsNotComputed()
+    {
+        var r = MetagenomicsAnalyzer.CalculateBetaDiversity("x", Map(("a", 1)), "y", Map(("b", 1)));
+
+        Assert.That(r.UniFracDistance, Is.NaN);
+        Assert.That(r.WeightedUniFracDistance, Is.NaN);
+        Assert.That(r.NormalizedWeightedUniFracDistance, Is.NaN);
+    }
+
+    [TestCase("((a:1,b:2):1,c:3)root;", new double[] { 6, 7, 4 }, new double[] { 10, 0, 6 },
+        0.2857142857142857, 1.6544117647058822, 0.3294289897510981)]
+    [TestCase("(((a:0.5,b:0.25):1,(c:2,x:7):0.5):0.75,d:3):0.5;", new double[] { 1, 0, 3, 0 }, new double[] { 0, 2, 1, 4 },
+        0.4411764705882353, 3.8928571428571432, 0.5767195767195767)] // extra tip x, root branch
+    [TestCase("((a:1,b:2):1,c:3)root;", new double[] { 0, 0 }, new double[] { 1, 0 }, 1.0, 2.0, 1.0)]
+    [TestCase("((a:1,b:2):1,c:3)root;", new double[] { 0, 0 }, new double[] { 0, 0 }, 0.0, 0.0, 0.0)]
+    public void CalculateBetaDiversity_WithTree_MatchesScikitBioUniFrac(
+        string newick, double[] u, double[] v, double unweighted, double weighted, double normalized)
+    {
+        var a = Map(u.Select((x, i) => (((char)('a' + i)).ToString(), x)).ToArray());
+        var b = Map(v.Select((x, i) => (((char)('a' + i)).ToString(), x)).ToArray());
+
+        var r = Unifrac(a, b, newick);
+        var swapped = Unifrac(b, a, newick);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.UniFracDistance, Is.EqualTo(unweighted).Within(1e-12));
+            Assert.That(r.WeightedUniFracDistance, Is.EqualTo(weighted).Within(1e-12));
+            Assert.That(r.NormalizedWeightedUniFracDistance, Is.EqualTo(normalized).Within(1e-12));
+            Assert.That(swapped.UniFracDistance, Is.EqualTo(unweighted).Within(1e-12));
+            Assert.That(swapped.WeightedUniFracDistance, Is.EqualTo(weighted).Within(1e-12));
+            Assert.That(swapped.NormalizedWeightedUniFracDistance, Is.EqualTo(normalized).Within(1e-12));
+        });
+    }
+
+    [TestCase("(a:1,b:1,c:1);")]          // unrooted (three children at the root)
+    [TestCase("((a:1,a:2):1,b:3);")]      // duplicate tip name
+    [TestCase("((a:1,c:2):1,d:3);")]      // taxon b missing
+    [TestCase("((a,b),c);")]              // no branch lengths
+    public void CalculateBetaDiversity_InvalidTree_Throws(string newick)
+    {
+        Assert.Throws<ArgumentException>(() => Unifrac(Map(("a", 1)), Map(("b", 1)), newick));
     }
 
     #endregion

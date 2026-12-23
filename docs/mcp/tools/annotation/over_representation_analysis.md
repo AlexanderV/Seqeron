@@ -14,14 +14,15 @@ Pathway / gene-set over-representation analysis (ORA).
 
 ## Description
 
-Tests each pathway for over-representation among the differentially expressed (DE) genes using a
-hypergeometric / Fisher's-exact approximation over a background of `backgroundGeneCount` genes. Pathways with
-no DE overlap are omitted. Each reported pathway records its gene count, the number of overlapping DE genes,
-an enrichment score (> 1 = enriched), a p-value, and the overlapping gene IDs.
+Tests each pathway for over-representation among the differentially expressed (DE) genes with the exact one-sided
+hypergeometric (Fisher) test: p = P(X ≥ overlap), as R `phyper(k - 1, M, N - M, n, lower.tail = FALSE)`, over a background
+of `backgroundGeneCount` genes. Pathways with no DE overlap are omitted. The enrichment score is the fold enrichment
+(observed / expected overlap, > 1 = enriched); p-values are Benjamini-Hochberg adjusted over the reported pathways.
+Pathways and DE genes must be restricted to the background.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L636](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L636)
+- Source: [TranscriptomeAnalyzer.cs#L657](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L657)
 
 ## Input Schema
 
@@ -40,7 +41,8 @@ an enrichment score (> 1 = enriched), a p-value, and the overlapping gene IDs.
 | `results[].genesInPathway` | integer | Pathway size |
 | `results[].overlappingGenes` | integer | Overlap with DE set |
 | `results[].enrichmentScore` | number | > 1 = enriched |
-| `results[].pValue` | number | Over-representation p-value |
+| `results[].pValue` | number | Exact hypergeometric upper-tail p-value |
+| `results[].adjustedPValue` | number | Benjamini-Hochberg adjusted p-value |
 | `results[].genes` | string[] | Overlapping gene IDs |
 
 ## Errors
@@ -50,12 +52,13 @@ an enrichment score (> 1 = enriched), a p-value, and the overlapping gene IDs.
 | 1001 | differentiallyExpressedGenes cannot be null |
 | 1001 | pathways cannot be null |
 | 1001 | backgroundGeneCount must be positive. |
+| 1001 | The background is smaller than the union of the DE genes and a pathway |
 
 ## Examples
 
 ### Example 1: Enriched pathway
 
-DE `{A,B,C,D,E}` against pathway `{A,B,C,X,Y}` (background 1000) → 3 overlapping genes, enriched.
+DE `{A,B,C,D,E}` against pathway `{A,B,C,X,Y}` (background 1000) → 3 overlapping genes, fold enrichment 120, p = 6.0e-7.
 
 ### Example 2: No overlap
 

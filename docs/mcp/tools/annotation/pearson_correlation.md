@@ -16,11 +16,11 @@ Pearson product-moment correlation of two expression vectors.
 
 Computes the Pearson correlation coefficient `r ∈ [-1, 1]` between two equal-length expression vectors. `r`
 is 1 for a perfect positive linear relationship, −1 for a perfect negative one, and near 0 when the vectors
-are uncorrelated.
+are uncorrelated. When `r` is undefined (one sample, or a constant vector) the result is 0.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1082](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1082)
+- Source: [TranscriptomeAnalyzer.cs#L1112](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1112)
 
 ## Input Schema
 

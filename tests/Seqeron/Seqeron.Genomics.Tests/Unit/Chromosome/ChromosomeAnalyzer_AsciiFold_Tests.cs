@@ -65,21 +65,22 @@ public class ChromosomeAnalyzer_AsciiFold_Tests
         });
     }
 
-    // DetectHigherOrderRepeat and AssignSuprachromosomalFamily compare monomers with SequenceAligner.GlobalAlign, which
-    // still folds with ToUpperInvariant (open B09 item, B10-to-B09-requests.md item 1). Until that is fixed 'ſ' is read
-    // as 'S' there although ChromosomeAnalyzer itself no longer does so; only the ASCII fold is covered here. Expected
-    // with an ASCII-only aligner: the marked dimer is a period-2 HOR and the family identity is below 95 %.
-    [Test]
-    public void DetectHigherOrderRepeat_AsciiLowerS_IsFoldedToS()
+    // Monomers are compared with SequenceAligner.GlobalAlign, which folds with ToUpperInvariant (open B09 item). Symbols that
+    // are no nucleotide code are therefore given to it as N: the 18 marked positions of the two monomers differ, the dimer
+    // is a period-2 unit, and 153 of 171 positions equal the reference.
+    [TestCase('s', 1, TestName = "DetectHigherOrderRepeat_AsciiLowerS_IsFoldedToS")]
+    [TestCase(LongS, 2, TestName = "DetectHigherOrderRepeat_LongS_IsNotReadAsS")]
+    public void DetectHigherOrderRepeat_Fold(char second, int expectedPeriod)
     {
         string monomer = RandomDna(171, 11);
-        string unit = Mark(monomer, 'S', 10) + Mark(monomer, 's', 10);
+        string unit = Mark(monomer, 'S', 10) + Mark(monomer, second, 10);
 
-        Assert.That(DetectHigherOrderRepeat(unit + unit + unit).MonomersPerUnit, Is.EqualTo(1));
+        Assert.That(DetectHigherOrderRepeat(unit + unit + unit).MonomersPerUnit, Is.EqualTo(expectedPeriod));
     }
 
-    [Test]
-    public void AssignSuprachromosomalFamily_AsciiLowerS_IsFoldedToS()
+    [TestCase('s', 100.0, TestName = "AssignSuprachromosomalFamily_AsciiLowerS_IsFoldedToS")]
+    [TestCase(LongS, 100.0 * 153 / 171, TestName = "AssignSuprachromosomalFamily_LongS_IsNotReadAsS")]
+    public void AssignSuprachromosomalFamily_Fold(char symbol, double expectedIdentity)
     {
         string monomer = RandomDna(171, 11);
         var reference = new[]
@@ -87,9 +88,9 @@ public class ChromosomeAnalyzer_AsciiFold_Tests
             new AlphaSatelliteReferenceMonomer("ref", "acc", Mark(monomer, 'S', 10), AlphaSatelliteBoxType.A)
         };
 
-        double identity = AssignSuprachromosomalFamily(Mark(monomer, 's', 10), reference).MeanReferenceIdentity;
+        double identity = AssignSuprachromosomalFamily(Mark(monomer, symbol, 10), reference).MeanReferenceIdentity;
 
-        Assert.That(identity, Is.EqualTo(100.0).Within(1e-9));
+        Assert.That(identity, Is.EqualTo(expectedIdentity).Within(1e-9));
     }
 
     // Contract only: in these three methods 'S' itself is already a non-ACGT symbol, so the old fold gave the same

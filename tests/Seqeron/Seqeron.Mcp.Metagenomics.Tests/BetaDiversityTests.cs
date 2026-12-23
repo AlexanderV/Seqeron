@@ -18,7 +18,7 @@ public class BetaDiversityTests
         Assert.DoesNotThrow(() => MetagenomicsTools.BetaDiversity(
             "s1", Ab(("A", 1.0)), "s2", Ab(("B", 1.0))));
 
-        // Empty vectors are defined input (distances 0), not an error.
+        // Empty vectors are accepted input (Bray-Curtis undefined), not an error.
         Assert.DoesNotThrow(() => MetagenomicsTools.BetaDiversity(
             "s1", Array.Empty<AbundanceItem>(), "s2", Array.Empty<AbundanceItem>()));
     }
@@ -44,8 +44,43 @@ public class BetaDiversityTests
             Assert.That(result.SharedSpecies, Is.EqualTo(2), "Goldfish and Rainbow shared.");
             Assert.That(result.UniqueToSample1, Is.EqualTo(1), "Guppy unique to Tank 1 (0 in Tank 2).");
             Assert.That(result.UniqueToSample2, Is.EqualTo(0));
-            Assert.That(result.UniFracDistance, Is.EqualTo(0),
-                "UniFrac is 0 (no phylogenetic tree input).");
+            Assert.That(result.UniFracDistance, Is.Null, "UniFrac is not computed without a tree.");
+            Assert.That(result.WeightedUniFracDistance, Is.Null);
+            Assert.That(result.NormalizedWeightedUniFracDistance, Is.Null);
         });
+    }
+
+    [Test]
+    public void BetaDiversity_WithNewickTree_MatchesScikitBioUniFrac()
+    {
+        // tools/review/oracles/B17/beta_diversity_oracle.py, case "aquarium_tree" (scikit-bio 0.7.4).
+        var result = MetagenomicsTools.BetaDiversity(
+            "Tank 1", Ab(("a", 6), ("b", 7), ("c", 4)),
+            "Tank 2", Ab(("a", 10), ("b", 0), ("c", 6)),
+            "((a:1,b:2):1,c:3)root;");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.UniFracDistance, Is.EqualTo(0.2857142857142857).Within(1e-12));
+            Assert.That(result.WeightedUniFracDistance, Is.EqualTo(1.6544117647058822).Within(1e-12));
+            Assert.That(result.NormalizedWeightedUniFracDistance, Is.EqualTo(0.3294289897510981).Within(1e-12));
+        });
+    }
+
+    [Test]
+    public void BetaDiversity_EmptySamples_SerializeAsNull()
+    {
+        var result = MetagenomicsTools.BetaDiversity(
+            "s1", Array.Empty<AbundanceItem>(), "s2", Array.Empty<AbundanceItem>());
+
+        Assert.That(result.BrayCurtis, Is.Null);
+        Assert.That(result.JaccardDistance, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void BetaDiversity_DuplicateSpeciesName_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => MetagenomicsTools.BetaDiversity(
+            "s1", Ab(("A", 1), ("A", 2)), "s2", Ab(("A", 1))));
     }
 }

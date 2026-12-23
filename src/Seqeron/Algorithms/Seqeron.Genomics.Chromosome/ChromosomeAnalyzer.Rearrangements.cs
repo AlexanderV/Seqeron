@@ -11,9 +11,6 @@ public static partial class ChromosomeAnalyzer
     private const int AllowedOverlap = 5;                // --allow-offset
     private const double SimilarOverlapFraction = 0.1;   // overlaps of similar size in both genomes are no variant
 
-    // Not from SyRI, see the remarks of DetectRearrangements.
-    private const int GapAsymmetryRatio = 2;
-
     /// <summary>
     /// Detects rearrangements of the second genome relative to the first from synteny blocks.
     /// </summary>
@@ -25,28 +22,47 @@ public static partial class ChromosomeAnalyzer
     /// are. Homologues without any '+' block are compared in reverse orientation.</item>
     /// <item>The best-scoring collinear chain of '+' blocks of homologues is syntenic.</item>
     /// <item><b>Inversion</b>: '-' blocks in place, when they score more than 1.1 times the syntenic blocks they displace.</item>
-    /// <item><b>Translocation</b>: any other block, also between non-homologous chromosomes. <b>Duplication</b>: the same, but with
-    /// one of its two regions already in use by another block. If both are in use the block is ignored. A region is in use
-    /// unless more than 1000 bp or more than half of it is free.</item>
-    /// <item>Between neighbouring blocks of one syntenic or inverted chain with no rearranged block between them: an overlap
-    /// in genome 1 only is a tandem <b>Duplication</b>, one in genome 2 only a <b>Deletion</b> (copy lost), and distances that
-    /// differ more than twofold are a <b>Deletion</b> or an <b>Insertion</b> of the difference.</item>
+    /// <item>All other blocks, also between non-homologous chromosomes, are out of place. Collinear neighbours are merged when
+    /// they are less than <paramref name="maxMergeDistance"/> apart and have more aligned sequence than gaps.</item>
+    /// <item>Overlapping candidates are chosen as a set: each needs a free region that no other member covers, the free sequence
+    /// covered is to be as large as possible, and every additional event has to add more than 1000 bp. A region is free when more
+    /// than 1000 bp or more than half of it is not used by blocks in place. Up to 49 candidates are searched exhaustively.</item>
+    /// <item>A chosen candidate is a <b>Translocation</b> when both its regions are its own, otherwise a <b>Duplication</b>.</item>
+    /// <item>Between neighbouring blocks of one chain, syntenic ones only with no rearranged block between them: an overlap in
+    /// genome 1 only is a tandem <b>Duplication</b>, one in genome 2 only a <b>Deletion</b> (copy lost). Distances are compared as
+    /// set by <paramref name="gapAsymmetryRatio"/>.</item>
     /// </list>
-    /// <para>Differences from SyRI: overlapping translocation candidates are chosen by decreasing length instead of by random
-    /// sampling, and are not merged into larger ones. SyRI reports a distance on both sides as a highly diverged region; the
-    /// twofold rule replaces that, because blocks do not tell whether the sequence between them is conserved.</para>
+    /// <para>Differences from SyRI: with the default ratio, clearly unequal distances are deletions or insertions; SyRI calls every
+    /// distance on both sides a highly diverged region (ratio <see cref="double.PositiveInfinity"/> with
+    /// <paramref name="reportDivergedRegions"/>). Groups of 50 and more candidates are sampled as in SyRI, but with a fixed seed;
+    /// above 1000 candidates the longest are taken first. On published SyRI results for two pairs of Arabidopsis genomes 96 % and
+    /// 93 % of the rearrangements are the same (docs/Evidence/CHROM-SYNT-001-Evidence.md).</para>
     /// <para>Not seen: sequence without blocks, and rearrangements inside a block, such as a deletion shorter than the
     /// maximum gap of <see cref="FindSyntenyBlocks"/>.</para>
     /// </remarks>
     /// <param name="syntenyBlocks">Blocks between two genomes, for example from <see cref="FindSyntenyBlocks"/>.</param>
+    /// <param name="gapAsymmetryRatio">A distance between neighbouring blocks more than this many times that in the other genome is
+    /// a deletion or an insertion of the difference; at least 1. With infinity only when the other distance is zero.</param>
+    /// <param name="reportDivergedRegions">Whether to report the remaining distances on both sides as <b>DivergedRegion</b>, the
+    /// highly diverged region (HDR) of SyRI.</param>
+    /// <param name="maxMergeDistance">Distance in bp from which translocated or duplicated blocks are not merged (SyRI:
+    /// <c>--tdgaplen</c>, 500000).</param>
     /// <returns>One event per rearranged region, by position on the first genome.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="syntenyBlocks"/> is null.</exception>
     /// <exception cref="ArgumentException">A block ends before it starts, its strand is not '+' or '-', or its identity is
     /// negative or infinite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="gapAsymmetryRatio"/> is below 1 or NaN, or
+    /// <paramref name="maxMergeDistance"/> is negative.</exception>
     public static IEnumerable<ChromosomalRearrangement> DetectRearrangements(
-        IEnumerable<SyntenyBlock> syntenyBlocks)
+        IEnumerable<SyntenyBlock> syntenyBlocks,
+        double gapAsymmetryRatio = 2,
+        bool reportDivergedRegions = false,
+        int maxMergeDistance = 500_000)
     {
         ArgumentNullException.ThrowIfNull(syntenyBlocks);
+        if (!(gapAsymmetryRatio >= 1))
+            throw new ArgumentOutOfRangeException(nameof(gapAsymmetryRatio), gapAsymmetryRatio, "The ratio must be at least 1.");
+        ArgumentOutOfRangeException.ThrowIfNegative(maxMergeDistance);
 
         var blocks = syntenyBlocks.ToList();
         foreach (var b in blocks)
@@ -60,7 +76,7 @@ public static partial class ChromosomeAnalyzer
         }
 
         blocks.Sort(CompareBlocks);
-        return new RearrangementCaller(blocks).Run();
+        return new RearrangementCaller(blocks, gapAsymmetryRatio, reportDivergedRegions, maxMergeDistance).Run();
     }
 
     private static string Locate(SyntenyBlock b) =>
@@ -91,6 +107,23 @@ public static partial class ChromosomeAnalyzer
         public Interval Region2 => new(Source.Species2Chromosome, Source.Species2Start, Source.Species2End);
     }
 
+    private static bool Follows(OrientedBlock previous, OrientedBlock next) =>
+        next.Start1 - previous.Start1 > CoordinateTolerance && next.End1 - previous.End1 > CoordinateTolerance
+        && next.Start2 - previous.Start2 > CoordinateTolerance && next.End2 - previous.End2 > CoordinateTolerance;
+
+    private static bool FollowsInverted(OrientedBlock previous, OrientedBlock next) =>
+        next.Start1 - previous.Start1 > CoordinateTolerance && next.End1 - previous.End1 > CoordinateTolerance
+        && previous.Start2 - next.Start2 > CoordinateTolerance && previous.End2 - next.End2 > CoordinateTolerance;
+
+    private static List<OrientedBlock> Trace(List<OrientedBlock> items, int[] from, int last)
+    {
+        var chain = new List<OrientedBlock>();
+        for (int j = last; j >= 0; j = from[j])
+            chain.Add(items[j]);
+        chain.Reverse();
+        return chain;
+    }
+
     // The best chain of inverted blocks from First to Last (indices), and the syntenic blocks on both sides of it.
     private readonly record struct InversionCandidate(int First, int Last, double Profit, int LeftNeighbour, int RightNeighbour);
 
@@ -100,13 +133,14 @@ public static partial class ChromosomeAnalyzer
         public long End1 => Blocks[^1].End1;
     }
 
-    private sealed class RearrangementCaller(List<SyntenyBlock> blocks)
+    private sealed class RearrangementCaller(
+        List<SyntenyBlock> blocks, double gapAsymmetryRatio, bool reportDivergedRegions, long maxMergeDistance)
     {
         private readonly List<ChromosomalRearrangement> _events = [];
         private readonly List<Interval> _placed1 = [];       // regions in use, per genome
         private readonly List<Interval> _placed2 = [];
-        private readonly List<List<OrientedBlock>> _chains = [];
-        private readonly List<(Interval Region1, Interval Region2, List<OrientedBlock>? Chain)> _rearranged = [];
+        private readonly List<(List<OrientedBlock> Blocks, bool IsSyntenic)> _chains = [];
+        private readonly List<(Interval Region1, Interval Region2, bool IsDuplication)> _rearranged = [];
 
         public List<ChromosomalRearrangement> Run()
         {
@@ -120,10 +154,10 @@ public static partial class ChromosomeAnalyzer
 
             PlaceRemaining(blocks
                 .Where(b => !homologues.Contains((b.Species1Chromosome, b.Species2Chromosome)))
-                .Select(b => new OrientedBlock(b, b.Species2Start, b.Species2End, b.Strand == '-')));
+                .Select(b => new OrientedBlock(b, b.Species2Start, b.Species2End, b.Strand == '-')), null);
 
-            foreach (var chain in _chains)
-                CallBetweenNeighbours(chain);
+            foreach (var (chain, isSyntenic) in _chains)
+                CallBetweenNeighbours(chain, isSyntenic);
 
             return _events
                 .OrderBy(e => e.Chromosome1, StringComparer.Ordinal).ThenBy(e => e.Position1)
@@ -190,10 +224,11 @@ public static partial class ChromosomeAnalyzer
                 .Where(k => !inversions.Any(i => k > i.LeftNeighbour && k < i.RightNeighbour))
                 .Select(k => syntenic[k])
                 .ToList();
-            _chains.Add(inPlace);
+            _chains.Add((inPlace, true));
             foreach (var b in inPlace)
                 Place(b.Region1, b.Region2);
 
+            var occupied = inPlace.ToList();
             foreach (var inversion in inversions)
             {
                 string chromosome1 = inversion.Blocks[0].Source.Species1Chromosome;
@@ -204,8 +239,11 @@ public static partial class ChromosomeAnalyzer
                 var region2 = new Interval(chromosome2, start2, end2);
 
                 Place(region1, region2);
-                _rearranged.Add((region1, region2, inversion.Blocks));
-                _chains.Add(inversion.Blocks);
+                _rearranged.Add((region1, region2, false));
+                _chains.Add((inversion.Blocks, false));
+                occupied.Add(new OrientedBlock(
+                    new SyntenyBlock(chromosome1, (int)inversion.Start1, (int)inversion.End1, chromosome2, start2, end2, '-', 0, double.NaN),
+                    start2, end2, true));
                 _events.Add(new ChromosomalRearrangement(
                     "Inversion", chromosome1, (int)inversion.Start1, null, (int)inversion.End1,
                     (int)(inversion.End1 - inversion.Start1),
@@ -213,16 +251,9 @@ public static partial class ChromosomeAnalyzer
             }
 
             var used = inPlace.Concat(inversions.SelectMany(i => i.Blocks)).ToHashSet(ReferenceEqualityComparer.Instance);
-            PlaceRemaining(pair.Where(b => !used.Contains(b)));
+            occupied.Sort((a, b) => CompareBlocks(a.Source, b.Source));
+            PlaceRemaining(pair.Where(b => !used.Contains(b)), occupied);
         }
-
-        private static bool Follows(OrientedBlock previous, OrientedBlock next) =>
-            next.Start1 - previous.Start1 > CoordinateTolerance && next.End1 - previous.End1 > CoordinateTolerance
-            && next.Start2 - previous.Start2 > CoordinateTolerance && next.End2 - previous.End2 > CoordinateTolerance;
-
-        private static bool FollowsInverted(OrientedBlock previous, OrientedBlock next) =>
-            next.Start1 - previous.Start1 > CoordinateTolerance && next.End1 - previous.End1 > CoordinateTolerance
-            && previous.Start2 - next.Start2 > CoordinateTolerance && previous.End2 - next.End2 > CoordinateTolerance;
 
         // Highest-scoring chain in which every block follows its predecessor. Blocks are sorted by position.
         private static List<OrientedBlock> FindSyntenicPath(List<OrientedBlock> items)
@@ -249,15 +280,6 @@ public static partial class ChromosomeAnalyzer
             }
 
             return Trace(items, from, best);
-        }
-
-        private static List<OrientedBlock> Trace(List<OrientedBlock> items, int[] from, int last)
-        {
-            var chain = new List<OrientedBlock>();
-            for (int j = last; j >= 0; j = from[j])
-                chain.Add(items[j]);
-            chain.Reverse();
-            return chain;
         }
 
         private static List<Inversion> FindInversions(List<OrientedBlock> inverted, List<OrientedBlock> syntenic)
@@ -383,77 +405,85 @@ public static partial class ChromosomeAnalyzer
             _placed2.Add(region2);
         }
 
-        private void PlaceRemaining(IEnumerable<OrientedBlock> candidates)
+        // 'inPlace' are the blocks in place of the same homologous pair, null for non-homologous chromosomes.
+        private void PlaceRemaining(IEnumerable<OrientedBlock> remaining, List<OrientedBlock>? inPlace)
         {
-            // Regions are free with respect to the blocks in place, and additionally not taken by a longer candidate.
-            var inPlace1 = _placed1.OrderBy(p => p.Start).ThenBy(p => p.End).ToList();
-            var inPlace2 = _placed2.OrderBy(p => p.Start).ThenBy(p => p.End).ToList();
-            var chosen1 = new List<Interval>();
-            var chosen2 = new List<Interval>();
-
-            foreach (var b in candidates.OrderByDescending(b => b.End1 - b.Start1 + b.End2 - b.Start2))
+            var used1 = new RegionIndex(_placed1);
+            var used2 = new RegionIndex(_placed2);
+            var chainer = new OutOfPlaceChainer(used1, used2, maxMergeDistance);
+            var chains = remaining
+                .GroupBy(b => (b.Source.Species1Chromosome, b.Source.Species2Chromosome, b.IsInverted))
+                .SelectMany(group => chainer.FindChains(group.ToList(), inPlace))
+                .OrderBy(c => c.Region1.Chromosome, StringComparer.Ordinal).ThenBy(c => c.Region1.Start).ThenBy(c => c.Region1.End)
+                .ThenBy(c => c.Region2.Chromosome, StringComparer.Ordinal).ThenBy(c => c.Region2.Start).ThenBy(c => c.Region2.End)
+                .ToList();
+            foreach (var chain in chains)
             {
-                bool free1 = IsFree(b.Region1, inPlace1) && !chosen1.Any(c => IsTakenBy(b.Region1, c));
-                bool free2 = IsFree(b.Region2, inPlace2) && !chosen2.Any(c => IsTakenBy(b.Region2, c));
-                if (!free1 && !free2)
-                    continue;
+                chain.IsFree1 = used1.IsFree(chain.Region1);
+                chain.IsFree2 = used2.IsFree(chain.Region2);
+            }
 
-                chosen1.Add(b.Region1);
-                chosen2.Add(b.Region2);
-                Place(b.Region1, b.Region2);
-                _rearranged.Add((b.Region1, b.Region2, null));
-
-                string type = free1 && free2 ? "Translocation" : "Duplication";
-                var s = b.Source;
-                _events.Add(new ChromosomalRearrangement(
-                    type, s.Species1Chromosome, s.Species1Start, s.Species2Chromosome, s.Species2Start,
-                    s.Species1End - s.Species1Start,
-                    $"{(b.IsInverted ? "Inverted " + type.ToLowerInvariant() : type)}: {s.Species1Chromosome}:{s.Species1Start}-{s.Species1End}"
-                    + $" at {s.Species2Chromosome}:{s.Species2Start}-{s.Species2End}"));
+            foreach (var chosen in new OutOfPlaceSelector(chains).Select())
+            {
+                var translocations = chosen.Where(c => IsTranslocation(c, chosen)).ToList();
+                foreach (var chain in chosen)
+                    AddOutOfPlace(chain, translocations);
             }
         }
 
-        // getOverlapWithSynBlocks: enough of the region is not covered by the sorted regions in place.
-        private static bool IsFree(Interval region, List<Interval> placed)
+        // getTransClasses: both regions are free, and no other chosen chain covers one of them.
+        private static bool IsTranslocation(OutOfPlaceChain chain, List<OutOfPlaceChain> chosen)
         {
-            long unique = 0, position = region.Start;
-            foreach (var p in placed)
-            {
-                if (p.Chromosome != region.Chromosome || p.Start >= region.End || p.End <= region.Start)
-                    continue;
-
-                if (p.Start - position < CoordinateTolerance && region.End - p.End < CoordinateTolerance)
-                {
-                    position = region.End;
-                    break;
-                }
-
-                unique += Math.Max(0, p.Start - position);
-                position = Math.Max(position, Math.Min(p.End, region.End));
-            }
-
-            unique += region.End - position;
-            return unique > MinUniqueLength || unique > MinUniqueFraction * (region.End - region.Start);
-        }
-
-        // getmeblocks: the other candidate contains the region or overlaps most of it.
-        private static bool IsTakenBy(Interval region, Interval other)
-        {
-            if (region.Chromosome != other.Chromosome || other.End < region.Start || other.Start > region.End)
+            if (!chain.IsFree1 || !chain.IsFree2)
                 return false;
-            if (other.Start - CoordinateTolerance < region.Start && other.End + CoordinateTolerance > region.End)
-                return true;
-            long overlap = Math.Min(region.End, other.End) - Math.Max(region.Start, other.Start);
-            return overlap > MaxCandidateOverlap * (region.End - region.Start);
+            var others = chosen.Where(c => !ReferenceEquals(c, chain));
+            if (!chain.IsCertain)
+            {
+                return !others.Any(c => OutOfPlaceSelector.Covers(c.Region1, chain.Region1)
+                    || OutOfPlaceSelector.Covers(c.Region2, chain.Region2));
+            }
+
+            return !others.Any(c => c.FreeLength >= chain.FreeLength
+                && (chain.IsAlone1 ? !chain.IsAlone2 && c.Group2 == chain.Group2 : c.Group1 == chain.Group1));
         }
 
-        private void CallBetweenNeighbours(List<OrientedBlock> chain)
+        private void AddOutOfPlace(OutOfPlaceChain chain, List<OutOfPlaceChain> translocations)
+        {
+            bool isTranslocation = translocations.Contains(chain);
+            var (region1, region2) = (chain.Region1, chain.Region2);
+            Place(region1, region2);
+            _rearranged.Add((region1, region2, !isTranslocation));
+            if (isTranslocation)
+                _chains.Add((chain.Blocks, false));
+
+            string type = isTranslocation ? "Translocation" : "Duplication";
+            string label = chain.IsInverted ? "Inverted " + type.ToLowerInvariant() : type;
+            if (!isTranslocation)
+                label += IsCopyGain(chain, translocations) ? " (copy gained in species 2)" : " (copy lost in species 2)";
+            _events.Add(new ChromosomalRearrangement(
+                type, region1.Chromosome, (int)region1.Start, region2.Chromosome, (int)region2.Start,
+                (int)(region1.End - region1.Start),
+                $"{label}: {region1.Chromosome}:{region1.Start}-{region1.End}"
+                + $" at {region2.Chromosome}:{region2.Start}-{region2.End}"));
+        }
+
+        // getDupGenome: the region of the first genome has another copy in the second one, and not the other way round.
+        private static bool IsCopyGain(OutOfPlaceChain duplication, List<OutOfPlaceChain> translocations)
+        {
+            if (!duplication.IsFree1 || !duplication.IsFree2)
+                return !duplication.IsFree1;
+            if (duplication.IsAlone1 || duplication.IsAlone2)
+                return !duplication.IsAlone1;
+            return translocations.Exists(t => OutOfPlaceSelector.Covers(t.Region1, duplication.Region1));
+        }
+
+        private void CallBetweenNeighbours(List<OrientedBlock> chain, bool isSyntenic)
         {
             for (int i = 1; i < chain.Count; i++)
             {
                 var previous = chain[i - 1];
                 var next = chain[i];
-                if (HasRearrangementBetween(previous, next, chain))
+                if (isSyntenic && HasRearrangementBetween(previous, next))
                     continue;
 
                 long gap1 = next.Start1 - previous.End1;
@@ -462,13 +492,25 @@ public static partial class ChromosomeAnalyzer
             }
         }
 
-        private bool HasRearrangementBetween(OrientedBlock previous, OrientedBlock next, List<OrientedBlock> chain) =>
-            _rearranged.Any(r => !ReferenceEquals(r.Chain, chain)
-                && (LiesBetween(r.Region1, previous.Region1, next.Region1) || LiesBetween(r.Region2, previous.Region2, next.Region2)));
+        // outSyn
+        private bool HasRearrangementBetween(OrientedBlock previous, OrientedBlock next) =>
+            _rearranged.Exists(r => LiesBetween(r.Region1, previous.Region1, next.Region1, r.IsDuplication)
+                || LiesBetween(r.Region2, previous.Region2, next.Region2, r.IsDuplication));
 
-        private static bool LiesBetween(Interval region, Interval a, Interval b) =>
-            region.Chromosome == a.Chromosome
-            && region.Start < Math.Max(a.Start, b.Start) && region.End > Math.Min(a.End, b.End);
+        // By order of the starts. A duplication, which can overlap the blocks, must also take 50 bp of the space between them.
+        private static bool LiesBetween(Interval region, Interval a, Interval b, bool isDuplication)
+        {
+            if (region.Chromosome != a.Chromosome)
+                return false;
+            var (first, second) = a.Start <= b.Start ? (a, b) : (b, a);
+            if (IsBefore(region, first) || !IsBefore(region, second))
+                return false;
+            return !isDuplication
+                || (region.End - first.End >= CoordinateTolerance
+                    && second.Start - Math.Max(region.Start, first.End) >= CoordinateTolerance);
+
+            static bool IsBefore(Interval x, Interval y) => x.Start != y.Start ? x.Start < y.Start : x.End < y.End;
+        }
 
         private void CallGap(OrientedBlock previous, OrientedBlock next, long gap1, long gap2)
         {
@@ -485,11 +527,11 @@ public static partial class ChromosomeAnalyzer
             }
 
             if (overlaps1)
-                AddTandemDuplication(previous, next, -gap1);
+                AddTandemDuplication(previous, next, 1 - gap1);
             else if (overlaps2)
-                AddLostCopy(previous, next, -gap2);
+                AddLostCopy(previous, next, 1 - gap2);
             else
-                CallUnequalDistance(previous, next, Math.Max(0, gap1), Math.Max(0, gap2));
+                CallUnequalDistance(previous, next, Math.Max(0, gap1 - 1), Math.Max(0, gap2 - 1));
         }
 
         private void AddTandemDuplication(OrientedBlock previous, OrientedBlock next, long size)
@@ -517,21 +559,31 @@ public static partial class ChromosomeAnalyzer
         private void CallUnequalDistance(OrientedBlock previous, OrientedBlock next, long distance1, long distance2)
         {
             string chromosome1 = next.Source.Species1Chromosome;
-            if (distance1 > GapAsymmetryRatio * distance2)
+            string chromosome2 = next.Source.Species2Chromosome;
+            int start2 = Math.Min(previous.Source.Species2End, next.Source.Species2End);
+            int end2 = Math.Max(previous.Source.Species2Start, next.Source.Species2Start);
+            if (IsMuchLonger(distance1, distance2))
             {
                 _events.Add(new ChromosomalRearrangement(
                     "Deletion", chromosome1, (int)previous.End1, null, (int)next.Start1, (int)(distance1 - distance2),
                     $"Deletion in species 2: {chromosome1}:{previous.End1}-{next.Start1}"));
             }
-            else if (distance2 > GapAsymmetryRatio * distance1)
+            else if (IsMuchLonger(distance2, distance1))
             {
-                string chromosome2 = next.Source.Species2Chromosome;
-                int start2 = Math.Min(previous.Source.Species2End, next.Source.Species2End);
-                int end2 = Math.Max(previous.Source.Species2Start, next.Source.Species2Start);
                 _events.Add(new ChromosomalRearrangement(
                     "Insertion", chromosome1, (int)previous.End1, chromosome2, start2, (int)(distance2 - distance1),
                     $"Insertion in species 2: {chromosome2}:{start2}-{end2}"));
             }
+            else if (reportDivergedRegions && distance1 > 0 && distance2 > 0)
+            {
+                _events.Add(new ChromosomalRearrangement(
+                    "DivergedRegion", chromosome1, (int)previous.End1, chromosome2, start2, (int)distance1,
+                    $"Diverged region: {chromosome1}:{previous.End1}-{next.Start1} and {chromosome2}:{start2}-{end2}"));
+            }
         }
+
+        // An infinite ratio is only reached when the other distance is zero.
+        private bool IsMuchLonger(long distance, long other) =>
+            other == 0 ? distance > 0 : (double)distance / other > gapAsymmetryRatio;
     }
 }

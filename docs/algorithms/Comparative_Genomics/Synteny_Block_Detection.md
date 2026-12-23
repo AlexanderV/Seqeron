@@ -5,18 +5,16 @@
 | Algorithm Group | Comparative Genomics |
 | Test Unit ID | COMPGEN-SYNTENY-001 |
 | Related Projects | Seqeron.Genomics.Analysis |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-06-13 |
+| Implementation Status | Full (port of MCScanX pairwise collinearity) |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Synteny block detection finds chromosomal regions whose orthologous genes occur in the
-same order (collinearity) between two genomes. Given a set of orthologous anchor pairs, the
-algorithm chains adjacent anchors into collinear runs, scores each run with the MCScanX
-dynamic-programming scheme (reward per anchored pair, penalty per intervening gene), and
-reports the non-overlapping runs that meet a minimum score / anchor count [1]. It is a
-heuristic, deterministic procedure used to identify conserved gene-order blocks (forward or
-inverted) for comparative and evolutionary analyses.
+Synteny block detection finds chromosomal regions whose orthologous genes occur in the same order
+(collinearity) between two genomes. `FindSyntenicBlocks` is a port of the pairwise stage of MCScanX [1][2]:
+locally repeated anchors are collapsed, anchors are chained by dynamic programming in both orientations,
+chains above a score cutoff are extracted without overlap, and each block must pass a collinearity E-value
+test.
 
 ## 2. Scientific / Formal Basis
 
@@ -30,47 +28,58 @@ paralogous) gene pairs; "anchor genes are more likely to be homologs" [1].
 
 ### 2.2 Core Model
 
-MCScanX detects collinear blocks by dynamic programming over anchor pairs sorted by position,
-rewarding adjacent collinear pairs and penalizing the distance between them [1]:
+MCScanX detects collinear blocks per pair of sequences (chromosomes) [1][2]. Each gene is replaced by its
+rank along its sequence (sorted by start). Matches that share a gene and whose partners are at most
+`OVERLAP_WINDOW = 5` genes apart are collapsed to one representative. Anchors are then chained:
 
 ```
-Score(v) = max( MatchScore(v),
-                max_u ( Score(u) + MatchScore(v) + GapPenalty × NumberofGaps(u,v) ) )
+Score(v) = max( MatchScore, max_u ( Score(u) + MatchScore + GapPenalty × NumberofGaps(u,v) ) )
+NumberofGaps(u,v) = max(Δx − 1, Δy − 1),  both ≥ 0 and ≤ MAX_GAPS
 ```
 
-with defaults `MatchScore = 50`, `GapPenalty = −1`, and `NumberofGaps(u,v) < 25`
-(maximum intervening genes between anchors `u` and `v`) [1]. Non-overlapping chains with
-score over 250 — i.e. at least 5 collinear gene pairs — are reported [1]. Anchors are
-generated from BLASTP matches (default E-value cutoff `10^−5`); near-duplicate matches that
-share a gene whose partners are within five genes are collapsed to the lowest-E-value pair [1].
-Anchors are sorted "in both transcriptional directions", which yields both forward and
-inverted (reverse) collinear blocks [1].
+with `MatchScore = 50`, `GapPenalty = −1`, `MAX_GAPS = 25` (a predecessor is rejected when either gap is
+`> 25`). Chains with score ≥ `MATCH_SCORE × MATCH_SIZE = 250` are extracted by descending score; if a chain
+runs into anchors already used, the DP is repeated on the unused anchors. A second pass with the genome-2
+axis reversed yields inverted blocks. Each chain is kept only when
+
+```
+E = 2 · N!/(N−m)! · Π_i (l1_i · l2_i) / (L1 · L2)^(m−1)  <  E_VALUE = 1e-5
+```
+
+(`m` anchors in the chain, `N` collapsed matches inside its region, `l` base-pair distances between
+successive anchors, `L` region lengths). For an isolated, evenly spaced run this gives E = 3.7e-3 (5 pairs),
+1.5e-4 (6), 4.6e-6 (7), 1.2e-7 (8): **with the defaults at least 7 pairs are needed**, although the score
+cutoff alone would admit 5.
+
+The paper states "fewer than 25" intervening genes; the reference program (`mcscan.cc`, `dagchainer.cc`)
+accepts exactly 25, and this implementation follows the program.
 
 ### 2.3 Modeling Assumptions
 
 | ID | Assumption | Consequence if Violated |
 |----|------------|--------------------------|
 | ASM-01 | Supplied anchors are true orthologs (homologs). | Spurious anchors produce false collinear blocks. |
-| ASM-02 | Genes are provided in chromosomal order per genome. | Out-of-order input misrepresents gene adjacency, corrupting chains. |
+| ASM-02 | `Gene.Start` is a real coordinate and `Gene.GenomeId` names the sequence. | Gene order and the E-value come from coordinates; identical starts give a degenerate E-value. |
 
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
-| INV-01 | Every reported block has `GeneCount ≥ minAnchors` (≥ 5 by default). | Report rule requires ≥ 5 collinear pairs [1]. |
-| INV-02 | Every reported block has MCScanX score ≥ 250 (default). | Only chains scoring over 250 are reported [1]. |
-| INV-03 | Within a block, consecutive anchors keep one genome-2 direction and `NumberofGaps < maxGap`. | Chaining rejects direction changes and oversized gaps [1]. |
-| INV-04 | `IsInverted = true` iff the genome-2 order decreases along the block. | Reverse direction = inverted block [1]. |
-| INV-05 | `Start1 ≤ End1`, `Start2 ≤ End2`; coordinates lie within parent gene spans. | Coordinates derived from min/max parent gene positions. |
-| INV-06 | Reported chains are non-overlapping (each anchor in ≤ 1 block). | Greedy single-pass chaining assigns each anchor once [1]. |
+| INV-01 | Every reported block has `GeneCount ≥ minAnchors`. | score ≤ 50 × anchors and score ≥ 50 × minAnchors. |
+| INV-02 | Every reported block has score ≥ 50 × `minAnchors` and E-value < `maxEValue`. | Cutoff and `is_significant` [2]. |
+| INV-03 | Within a block both gene ranks are monotone and each step has gaps ≤ `maxGap` on both genomes. | DP transition rule [2]. |
+| INV-04 | `IsInverted = true` iff the genome-2 order decreases along the block. | Reverse pass [2]. |
+| INV-05 | `Start1 ≤ End1`, `Start2 ≤ End2`; coordinates lie within parent gene spans. | min/max of parent gene coordinates. |
+| INV-06 | Within one sequence pair and orientation, an anchor belongs to at most one block. | Used anchors are excluded [2]. |
 
-### 2.5 Comparison with Related Methods
+### 2.5 Comparison with the reference
 
-| Aspect | This implementation | MCScanX reference [1] |
-|--------|---------------------|-----------------------|
-| Anchor generation | external (`orthologMap` input) | BLASTP + E-value cutoff + collapsing |
-| Chaining | greedy single pass, MCScanX scoring/cutoffs | full DP over all anchor predecessors |
-| Defaults | MatchScore 50, GapPenalty −1, maxGap 25, min 5 pairs | same defaults |
+| Aspect | This implementation | MCScanX [2] |
+|--------|---------------------|-------------|
+| Anchor generation | caller (`orthologMap` or anchor pairs) | BLASTP hit list given by the user |
+| Collapsing, DP, extraction, E-value | ported | reference |
+| Sequence pairs compared | genome-1 sequence × genome-2 sequence (`-b 2`) | also intra-species pairs (`-b 0/1`) |
+| Multiple alignment across blocks (`.html`) | not produced | downstream of pairwise blocks |
 
 ## 3. Contract
 
@@ -78,11 +87,14 @@ inverted (reverse) collinear blocks [1].
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `genome1Genes` | `IReadOnlyList<Gene>` | required | Genome-1 genes in chromosomal order | non-null; 0-based positions |
-| `genome2Genes` | `IReadOnlyList<Gene>` | required | Genome-2 genes in chromosomal order | non-null |
-| `orthologMap` | `IReadOnlyDictionary<string,string>` | required | genome-1 gene id → genome-2 gene id anchors | non-null |
-| `minAnchors` | `int` | 5 | Minimum collinear pairs per block | ≥ 1; MCScanX default 5 |
-| `maxGap` | `int` | 25 | Max intervening genes between anchors | MCScanX `NumberofGaps < 25` |
+| `genome1Genes` | `IReadOnlyList<Gene>` | required | Genome-1 genes (any order) | non-null |
+| `genome2Genes` | `IReadOnlyList<Gene>` | required | Genome-2 genes | non-null |
+| `orthologMap` | `IReadOnlyDictionary<string,string>` | required | genome-1 gene id → genome-2 gene id | non-null |
+| `anchorPairs` (`FindSyntenicBlocksFromAnchorPairs`) | `IEnumerable<(string,string)>` | required | many-to-many anchors | non-null |
+| `minAnchors` | `int` | 5 | `MATCH_SIZE`; score cutoff 50 × value | ≥ 1 |
+| `maxGap` | `int` | 25 | `MAX_GAPS` (inclusive) | |
+| `maxEValue` | `double` | 1e-5 | `E_VALUE`; `+∞` disables the test | not NaN |
+| `overlapWindow` | `int` | 5 | `OVERLAP_WINDOW` | |
 
 ### 3.2 Output / Return Value
 
@@ -92,44 +104,43 @@ inverted (reverse) collinear blocks [1].
 | `SyntenicBlock.Start2/End2` | `int` | Genome-2 coordinate span |
 | `SyntenicBlock.IsInverted` | `bool` | True when genome-2 order is reversed |
 | `SyntenicBlock.GeneCount` | `int` | Number of anchored gene pairs in the block |
-| `SyntenicBlock.Identity` | `double` | Fixed 1.0 (anchor-level identity not recomputed here) |
+| `SyntenicBlock.Identity` | `double` | Constant 1.0 placeholder (MCScanX reports no block identity) |
+| `SyntenicBlock.Score` | `double` | MCScanX chain score |
+| `SyntenicBlock.EValue` | `double` | MCScanX block E-value |
 
 ### 3.3 Preconditions and Validation
 
-Null `genome1Genes`, `genome2Genes`, or `orthologMap` throws `ArgumentNullException`. An empty
-genome or an anchor set smaller than `minAnchors` returns an empty result (no exception).
-Positions are 0-based gene indices; coordinates are taken from the `Gene.Start`/`Gene.End`
-fields as supplied. Ortholog entries whose target id is absent from genome 2 are silently
-skipped.
+Null arguments throw `ArgumentNullException`; a NaN `maxEValue` throws `ArgumentOutOfRangeException`. An
+empty genome, or a sequence pair with fewer than `minAnchors` distinct anchors, yields no block. Anchors that
+name an unknown gene id are skipped. Output order: by sequence pair, forward before inverted, by descending
+score (as in the `.collinearity` file).
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. Validate inputs; return empty for empty genomes.
-2. Index genome-2 gene positions; collect anchor pairs `(pos1, pos2)` from `orthologMap`, ordered by genome-1 position.
-3. Walk anchors in genome-1 order, extending the current chain while genome-2 direction stays consistent and `NumberofGaps < maxGap`; otherwise flush and start a new chain.
-4. On flush, report the chain iff MCScanX `score ≥ 250` and `anchorCount ≥ minAnchors`.
-5. Build `SyntenicBlock`s with coordinate spans and the inverted flag.
+1. Rank genes along each sequence by (start, id); group anchors by sequence pair (the sequence whose name
+   sorts first is the x axis, as in `read_data.cc`).
+2. Skip pairs with fewer than `minAnchors` anchors; collapse local repeats.
+3. DP chaining, extraction of non-overlapping chains, E-value test (forward, then reversed axis).
+4. Report `SyntenicBlock`s (coordinates, orientation, gene count, score, E-value).
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
 | Constant | Value | Source |
 |----------|-------|--------|
-| `MatchScore` | 50 | MCScanX default [1] |
-| `GapPenalty` | −1 | MCScanX default [1] |
-| `DefaultMaxGaps` | 25 | `NumberofGaps < 25` [1] |
-| `MinChainScore` | 250 | "scores over 250" [1] |
-| `DefaultMinAnchors` | 5 | ≥ 5 collinear pairs [1] |
-
-Chain score: `n × MatchScore + GapPenalty × Σ NumberofGaps`, where `NumberofGaps` between two
-anchors is `|Δpos2| − 1`.
+| `MatchScore` | 50 | `mcscan.cc` `MATCH_SCORE` |
+| `GapPenalty` | −1 | `mcscan.cc` `GAP_PENALTY` |
+| `DefaultMaxGaps` | 25 | `mcscan.cc` `MAX_GAPS` |
+| `DefaultMinAnchors` | 5 | `mcscan.cc` `MATCH_SIZE` |
+| `DefaultMaxEValue` | 1e-5 | `mcscan.cc` `E_VALUE` |
+| `DefaultOverlapWindow` | 5 | `mcscan.cc` `OVERLAP_WINDOW` |
 
 ### 4.3 Complexity
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
-| `FindSyntenicBlocks` | O(n) anchors after O(n) index, sort O(a log a) | O(n) | n = genes; a = anchors. Single-pass greedy chaining; classified O(n²) in the Registry because the full MCScanX DP is O(a²). |
+| `FindSyntenicBlocks` | O(n log n + a·w) per DP pass | O(n + a) | n genes, a anchors, w anchors within `maxGap` on x (worst case O(a²)); the DP is repeated when chains collide. |
 
 ## 5. Implementation Notes
 
@@ -137,45 +148,33 @@ anchors is `|Δpos2| − 1`.
 
 **Implementation location:** [ComparativeGenomics.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs)
 
-- `ComparativeGenomics.FindSyntenicBlocks(...)`: detects collinear blocks from anchors.
+- `ComparativeGenomics.FindSyntenicBlocks(...)`: collinear blocks from a one-to-one anchor map.
+- `ComparativeGenomics.FindSyntenicBlocksFromAnchorPairs(...)`: the same from many-to-many anchors.
 - `ComparativeGenomics.VisualizeSynteny(blocks)`: renders one text line per block.
 
 ### 5.2 Current Behavior
 
-Anchor generation is delegated to the caller via `orthologMap` (orthologs are produced by
-COMPGEN-ORTHO-001). The chaining is a deterministic greedy single pass rather than the full
-predecessor-DP of MCScanX, but applies the same scoring constants and report cutoffs, so for
-direction-consistent, gap-bounded inputs it produces the same blocks. `Identity` is reported as
-1.0 (the algorithm scores gene-order collinearity, not per-block sequence identity).
-
-**Search reuse:** the repository suffix tree was evaluated and **not used**. This unit chains
-pre-supplied anchor *positions* by gene order and score; it performs no substring/occurrence
-search, so the suffix tree (`Contains`/`FindAllOccurrences`) does not apply.
+Anchor generation (homology search) is the caller's task, as in MCScanX, which reads a finished BLASTP table;
+`FindOrthologs`/`FindReciprocalBestHits` can supply it. The repository suffix tree is not used: the unit
+chains gene positions and performs no substring search.
 
 ### 5.3 Conformance to Theory / Spec
 
-**Implemented (verbatim from the cited theory/spec):**
+**Reference confirmation:** MCScanX (`github.com/wyp1125/MCScanX`, master) was compiled and compared on 3000
+random multi-chromosome inputs (random `-s`, `-m`, `-e`, `-w`): 16874 blocks identical (sequences, gene
+count, score, E-value, orientation, coordinates, order), after fixing the tie order of equal-score chain
+heads in the reference (`std::sort` leaves it unspecified). With the unmodified binary 3 of 500 cases
+differ only through that tie order.
 
-- MCScanX scoring constants `MatchScore = 50`, `GapPenalty = −1`, `NumberofGaps < 25` [1].
-- Report rule: chain score ≥ 250 and ≥ 5 collinear gene pairs [1].
-- Forward and inverted (reverse) collinear blocks via genome-2 direction [1].
-- Non-overlapping chain reporting [1].
-
-**Intentionally simplified:**
-
-- Chaining uses a greedy single pass instead of full predecessor dynamic programming; **consequence:** for inputs with interleaved competing chains the greedy partition may segment anchors differently than MCScanX's optimal DP path.
-- Anchor identity is fixed at 1.0; **consequence:** users do not get per-block sequence identity from this method.
-
-**Not implemented:**
-
-- BLASTP anchor generation, E-value cutoff (1e-5), and match collapsing; **users should rely on:** `ComparativeGenomics.FindOrthologs` / `FindReciprocalBestHits` (COMPGEN-ORTHO-001) to build the `orthologMap`.
+**Not implemented:** comparison of a genome with itself (MCScanX intra-species / `check_overlap` mode), the
+multiple-alignment HTML output and the downstream analysis programs.
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Greedy chaining vs full DP | Deviation | Different segmentation on interleaved anchors | accepted | ASM-02; same constants/cutoffs |
-| 2 | Anchors supplied externally | Assumption | Quality of blocks depends on ortholog quality | accepted | ASM-01; delegated to COMPGEN-ORTHO-001 |
+| 1 | Equal-score chain heads are taken in ascending x order | Deviation | Only where `std::sort` order is unspecified | accepted | deterministic |
+| 2 | Intra-genome (paralogous) comparison not offered | Scope | Use MCScanX for whole-paranome analysis | open | the API compares two genomes |
 
 ## 6. Edge Cases and Limitations
 
@@ -183,19 +182,18 @@ search, so the suffix tree (`Contains`/`FindAllOccurrences`) does not apply.
 
 | Case | Expected Behavior | Rationale |
 |------|-------------------|-----------|
-| Empty genome list | empty result | no anchors possible |
-| Empty ortholog map | empty result | no anchors [1] |
-| < 5 anchors | empty result | below report threshold [1] |
-| Anchor gap ≥ maxGap | chain breaks | `NumberofGaps < 25` [1] |
-| Reversed genome-2 order | one inverted block | both directions [1] |
-| Null required argument | `ArgumentNullException` | input validation |
-| Ortholog target absent in genome 2 | anchor skipped | robustness |
+| Empty genome list / empty map | empty result | no anchors |
+| 5–6 isolated collinear pairs | empty with defaults | E ≥ 1e-5 |
+| < `minAnchors` anchors on a sequence pair | empty result | `feed_dag` condition |
+| Gap > `maxGap` on either genome | chain breaks | `MAX_GAPS` |
+| Reversed genome-2 order | inverted block | reverse pass |
+| Null argument | `ArgumentNullException` | input validation |
+| Unknown gene id in an anchor | anchor skipped | `read_data.cc` |
 
 ### 6.2 Limitations
 
-Single chromosome pair per call; no whole-paranome / multi-genome multi-alignment; no tandem
-collapsing; per-block sequence identity is not computed; greedy chaining is not guaranteed to
-reproduce MCScanX's optimal DP segmentation on adversarial interleaved inputs.
+Pairwise, two genomes; no intra-genome mode; no multi-genome alignment; no per-block sequence identity; the
+E-value needs real base-pair coordinates.
 
 ## 7. Examples and Related Material
 
@@ -206,13 +204,13 @@ reproduce MCScanX's optimal DP segmentation on adversarial interleaved inputs.
 ```csharp
 var blocks = ComparativeGenomics.FindSyntenicBlocks(
     genome1Genes, genome2Genes, orthologMap).ToList();
-// 5 adjacent forward anchors -> 1 block: GeneCount=5, IsInverted=false, score=5*50=250
+// 7 adjacent forward anchors -> 1 block: Score=350, EValue=4.6e-6
 string text = ComparativeGenomics.VisualizeSynteny(blocks);
 ```
 
-**Numerical walk-through:** five adjacent anchors at genome-2 positions 0,1,2,3,4 have
-`Σ NumberofGaps = 0`, so score `= 5 × 50 + (−1) × 0 = 250 ≥ 250` and `5 ≥ 5` → one forward
-block reported.
+**Numerical walk-through:** seven adjacent anchors, genes 100 bp apart: score = 7 × 50 = 350;
+`L1 = L2 = 600`, `l = 100`, `N = m = 7`, so `E = 2 · 5040 · (100·100)^6 / (600·600)^6 = 10080 / 6^12 =
+4.6e-6 < 1e-5`.
 
 ### 7.3 Related Tests, Evidence, or Documents
 
@@ -222,5 +220,5 @@ block reported.
 ## 8. References
 
 1. Wang Y, Tang H, DeBarry JD, Tan X, Li J, Wang X, Lee T-H, Jin H, Marler B, Guo H, Kissinger JC, Paterson AH. 2012. MCScanX: a toolkit for detection and evolutionary analysis of gene synteny and collinearity. *Nucleic Acids Research* 40(7):e49. https://doi.org/10.1093/nar/gkr1293 (full text: https://pmc.ncbi.nlm.nih.gov/articles/PMC3326336)
-2. Wang Y, et al. 2012. MCScanX (HTML). *Nucleic Acids Research* 40(7):e49. https://academic.oup.com/nar/article/40/7/e49/1202057
+2. MCScanX reference implementation, `mcscan.cc`, `read_data.cc`, `dagchainer.cc`, `permutation.cc`: https://github.com/wyp1125/MCScanX (accessed 2026-12-23)
 3. Wikipedia contributors. Synteny. https://en.wikipedia.org/wiki/Synteny (accessed 2026-06-13).

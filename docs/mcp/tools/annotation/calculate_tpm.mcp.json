@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.CalculateTPM",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L107",
-  "description": "Compute Transcripts-Per-Million (TPM) and FPKM normalized expression values from per-gene raw counts and gene lengths.",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L155",
+  "description": "Compute Transcripts-Per-Million (TPM) and FPKM expression values from per-gene raw counts and gene lengths. Optionally corrects for the fragment length (effective length = length - meanFragmentLength + 1, or a per-gene effectiveLength). A gene without a positive (effective) length gets TPM = FPKM = 0 and does not enter the TPM sum.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -18,12 +18,15 @@
           "type": "object",
           "properties": {
             "geneId": { "type": "string" },
-            "rawCount": { "type": "number", "description": "Reads/fragments mapped to the gene" },
-            "length": { "type": "integer", "description": "Gene/transcript length in bases" }
+            "rawCount": { "type": "number", "minimum": 0, "description": "Reads/fragments mapped to the gene" },
+            "length": { "type": "integer", "description": "Gene/transcript length in bases" },
+            "effectiveLength": { "type": ["number", "null"], "description": "Optional effective length; replaces length in both formulas" }
           },
           "required": ["geneId", "rawCount", "length"]
         }
-      }
+      },
+      "meanFragmentLength": { "type": ["number", "null"], "minimum": 1, "default": null, "description": "Mean fragment length; effective length = length - meanFragmentLength + 1 (0 when below 1) for genes without an effectiveLength" },
+      "totalMappedReads": { "type": ["number", "null"], "minimum": 0, "default": null, "description": "Total mapped reads N for FPKM; default is the sum of all counts" }
     },
     "required": ["geneCounts"]
   },
@@ -49,7 +52,9 @@
   },
   "errors": [
     { "code": 1001, "message": "geneCounts cannot be null" },
-    { "code": 1001, "message": "geneCounts cannot be empty" }
+    { "code": 1001, "message": "geneCounts cannot be empty" },
+    { "code": 1001, "message": "Counts must be finite and non-negative" },
+    { "code": 1001, "message": "The mean fragment length must be finite and at least 1" }
   ],
   "examples": [
     {

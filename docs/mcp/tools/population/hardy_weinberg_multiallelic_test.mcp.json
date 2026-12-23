@@ -1,0 +1,251 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "hardy_weinberg_multiallelic_test",
+  "serverName": "Population",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Exact Hardy-Weinberg test for a marker with any number of alleles, from lower-triangular genotype counts: full enumeration (Louis & Dempster 1987, default) or Monte Carlo permutation (Guo & Thompson 1992). With male allele counts the marker is X-chromosomal (Graffelman & Weir).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variantId": {
+        "type": "string",
+        "description": "Variant identifier."
+      },
+      "genotypeCounts": {
+        "type": "array",
+        "description": "Lower-triangular genotype counts: row i holds genotypes {j, i}, j = 0..i. Female genotypes for an X marker.",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "maleAlleleCounts": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "description": "X-chromosomal markers only: males carrying each allele.",
+        "items": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "significanceLevel": {
+        "type": "number",
+        "description": "Significance level alpha (default 0.05).",
+        "default": 0.05,
+        "minimum": 0,
+        "maximum": 1
+      },
+      "method": {
+        "type": "string",
+        "description": "exact (default) or montecarlo.",
+        "default": "exact"
+      },
+      "permutations": {
+        "type": "integer",
+        "description": "Monte Carlo replicates (default 100000, at most 10000000).",
+        "default": 100000,
+        "minimum": 1
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Monte Carlo seed (default 1).",
+        "default": 1
+      },
+      "maxTables": {
+        "type": "integer",
+        "description": "Largest number of tables the exact test may enumerate (default 20000000, at most 200000000).",
+        "default": 20000000,
+        "minimum": 1
+      }
+    },
+    "required": [
+      "variantId",
+      "genotypeCounts"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "variantId": {
+        "type": "string",
+        "description": "Echoed id"
+      },
+      "alleleCounts": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "Allele counts in input order"
+      },
+      "females": {
+        "type": "integer",
+        "description": "Diploid genotypes"
+      },
+      "males": {
+        "type": "integer",
+        "description": "Hemizygous males"
+      },
+      "sampleProbability": {
+        "type": "number",
+        "description": "Probability of the observed table"
+      },
+      "pValue": {
+        "type": "number",
+        "description": "Probability of tables no more probable than the observed one"
+      },
+      "midPValue": {
+        "type": "number",
+        "description": "pValue - sampleProbability/2"
+      },
+      "chiSquare": {
+        "type": "number",
+        "description": "Pearson statistic"
+      },
+      "degreesOfFreedom": {
+        "type": "integer",
+        "description": "Degrees of freedom"
+      },
+      "chiSquarePValue": {
+        "type": "number",
+        "description": "Asymptotic chi-square p-value"
+      },
+      "method": {
+        "type": "string",
+        "description": "exact or montecarlo"
+      },
+      "evaluations": {
+        "type": "integer",
+        "description": "Tables enumerated or permutations drawn"
+      },
+      "standardError": {
+        "type": "number",
+        "description": "Monte Carlo standard error; 0 for exact"
+      },
+      "inEquilibrium": {
+        "type": "boolean",
+        "description": "True iff pValue >= significanceLevel"
+      }
+    },
+    "required": [
+      "variantId",
+      "alleleCounts",
+      "females",
+      "males",
+      "sampleProbability",
+      "pValue",
+      "midPValue",
+      "chiSquare",
+      "degreesOfFreedom",
+      "chiSquarePValue",
+      "method",
+      "evaluations",
+      "standardError",
+      "inEquilibrium"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Negative counts, a table that is not lower-triangular, male counts of another length, or significance level outside [0, 1]."
+    },
+    {
+      "code": 1001,
+      "message": "Unknown method, or the exact test needs more than maxTables tables."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three alleles (R HWTriExact p = 0.8430811)",
+      "input": {
+        "variantId": "TRI",
+        "genotypeCounts": [
+          [
+            20
+          ],
+          [
+            31,
+            15
+          ],
+          [
+            26,
+            28,
+            12
+          ]
+        ]
+      },
+      "output": {
+        "variantId": "TRI",
+        "alleleCounts": [
+          97,
+          89,
+          78
+        ],
+        "females": 132,
+        "males": 0,
+        "sampleProbability": 0.0027763,
+        "pValue": 0.843081,
+        "midPValue": 0.841693,
+        "chiSquare": 0.73211,
+        "degreesOfFreedom": 3,
+        "chiSquarePValue": 0.86563,
+        "method": "exact",
+        "evaluations": 43690,
+        "standardError": 0,
+        "inEquilibrium": true
+      }
+    },
+    {
+      "name": "Three alleles on the X chromosome (R HWTriExact p = 0.7206685)",
+      "input": {
+        "variantId": "X_TRI",
+        "genotypeCounts": [
+          [
+            5
+          ],
+          [
+            6,
+            3
+          ],
+          [
+            2,
+            4,
+            2
+          ]
+        ],
+        "maleAlleleCounts": [
+          7,
+          5,
+          3
+        ]
+      },
+      "output": {
+        "variantId": "X_TRI",
+        "alleleCounts": [
+          25,
+          21,
+          13
+        ],
+        "females": 22,
+        "males": 15,
+        "sampleProbability": 0.0011862,
+        "pValue": 0.720669,
+        "midPValue": 0.720075,
+        "chiSquare": 2.45353,
+        "degreesOfFreedom": 5,
+        "chiSquarePValue": 0.78348,
+        "method": "exact",
+        "evaluations": 20746,
+        "standardError": 0,
+        "inEquilibrium": true
+      }
+    }
+  ]
+}

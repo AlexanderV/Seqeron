@@ -1,0 +1,428 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "nei_gst",
+  "serverName": "Population",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PopulationGeneticsAnalyzer.CalculateNeiGst",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Nei & Chesser (1983) gene diversities Ho, Hs, Ht, Dst and Nei's Gst = (Ht - Hs)/Ht for two or more populations and multi-allelic loci, with Hedrick's G'st and Jost's D (hierfstat basic.stats; R mmod).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "loci": {
+        "type": "array",
+        "description": "Loci; each has a populations list with that population's diploid genotypes [allele1, allele2] (negative allele = missing; the individual is then left out of the locus).",
+        "items": {
+          "type": "object",
+          "properties": {
+            "locusId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "populations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "populationId": {
+                    "type": "string"
+                  },
+                  "genotypes": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      },
+                      "description": "[allele1, allele2]; an allele < 0 is missing."
+                    }
+                  }
+                },
+                "required": [
+                  "populationId",
+                  "genotypes"
+                ]
+              }
+            }
+          },
+          "required": [
+            "populations"
+          ]
+        }
+      },
+      "estimator": {
+        "type": "string",
+        "enum": [
+          "neichesser",
+          "allelesampling"
+        ],
+        "default": "neichesser",
+        "description": "neichesser (default; hierfstat basic.stats) or allelesampling (R mmod)."
+      }
+    },
+    "required": [
+      "loci"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "estimator": {
+        "type": "string",
+        "enum": [
+          "neichesser",
+          "allelesampling"
+        ]
+      },
+      "populations": {
+        "type": "integer"
+      },
+      "lociAnalysed": {
+        "type": "integer"
+      },
+      "overall": {
+        "type": "object",
+        "properties": {
+          "ho": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "hs": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ht": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "dst": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "dstp": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "htp": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "gst": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "gstPrime": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "gstHedrick": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "dJost": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "fis": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ho",
+          "hs",
+          "ht",
+          "dst",
+          "dstp",
+          "htp",
+          "gst",
+          "gstPrime",
+          "gstHedrick",
+          "dJost",
+          "fis"
+        ]
+      },
+      "loci": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "locusIndex": {
+              "type": "integer"
+            },
+            "locusId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "statistics": {
+              "type": "object",
+              "properties": {
+                "ho": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "hs": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "ht": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "dst": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "dstp": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "htp": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "gst": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "gstPrime": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "gstHedrick": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "dJost": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "fis": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "ho",
+                "hs",
+                "ht",
+                "dst",
+                "dstp",
+                "htp",
+                "gst",
+                "gstPrime",
+                "gstHedrick",
+                "dJost",
+                "fis"
+              ]
+            }
+          },
+          "required": [
+            "locusIndex",
+            "statistics"
+          ]
+        }
+      }
+    },
+    "required": [
+      "estimator",
+      "populations",
+      "lociAnalysed",
+      "overall",
+      "loci"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Unknown estimator 'x': expected neichesser or allelesampling; a diploid genotype has exactly two alleles."
+    }
+  ],
+  "examples": [
+    {
+      "name": "One locus, three populations",
+      "input": {
+        "loci": [
+          {
+            "locusId": "L0",
+            "populations": [
+              {
+                "populationId": "P0",
+                "genotypes": [
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    2,
+                    2
+                  ],
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    2
+                  ]
+                ]
+              },
+              {
+                "populationId": "P1",
+                "genotypes": [
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    2,
+                    2
+                  ],
+                  [
+                    2,
+                    2
+                  ],
+                  [
+                    1,
+                    2
+                  ]
+                ]
+              },
+              {
+                "populationId": "P2",
+                "genotypes": [
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    2,
+                    2
+                  ],
+                  [
+                    2,
+                    2
+                  ],
+                  [
+                    1,
+                    2
+                  ],
+                  [
+                    1,
+                    1
+                  ],
+                  [
+                    -1,
+                    -1
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "output": {
+        "estimator": "neichesser",
+        "populations": 3,
+        "lociAnalysed": 1,
+        "overall": {
+          "ho": 0.41111111111111115,
+          "hs": 0.5499249249249251,
+          "ht": 0.5203453453453454,
+          "dst": -0.029579579579579685,
+          "dstp": -0.04436936936936953,
+          "htp": 0.5055555555555555,
+          "gst": -0.056846053960467664,
+          "gstPrime": -0.08776358776358807,
+          "gstHedrick": -0.19499766288757192,
+          "dJost": -0.09858215179316135,
+          "fis": 0.2524232081911264
+        },
+        "loci": [
+          {
+            "locusIndex": 0,
+            "locusId": "L0",
+            "statistics": {
+              "ho": 0.41111111111111115,
+              "hs": 0.5499249249249251,
+              "ht": 0.5203453453453454,
+              "dst": -0.029579579579579685,
+              "dstp": -0.04436936936936953,
+              "htp": 0.5055555555555555,
+              "gst": -0.056846053960467664,
+              "gstPrime": -0.08776358776358807,
+              "gstHedrick": -0.19499766288757192,
+              "dJost": -0.09858215179316135,
+              "fis": 0.2524232081911264
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -211,6 +211,20 @@ public class FastqUtilityTests
         Assert.That(result.ReadsWithAdapter, Is.EqualTo(0));
     }
 
+    [Test]
+    public void FastqTrimAdapter_Binding_ErrorTolerantLikeCutadapt()
+    {
+        // cutadapt 5.2 -a AGATCGGAAGAGC -O 5: -e 0.1 (default) cuts at 12 despite one mismatch, -e 0 does not.
+        var fastq = "@seq1\nACGTACGTACGTAGATCGGTAGAGCAC\n+\nIIIIIIIIIIIIIIIIIIIIIIIIIII";
+
+        var tolerant = ParsersTools.FastqTrimAdapter(fastq, "AGATCGGAAGAGC");
+        var exact = ParsersTools.FastqTrimAdapter(fastq, "AGATCGGAAGAGC", errorRate: 0);
+
+        Assert.That(tolerant.Entries[0].Sequence, Is.EqualTo("ACGTACGTACGT"));
+        Assert.That(exact.ReadsWithAdapter, Is.EqualTo(0));
+        Assert.Throws<ArgumentException>(() => ParsersTools.FastqTrimAdapter(fastq, "AGATC", errorRate: -1));
+    }
+
     // ========================
     // fastq_format Tests
     // ========================

@@ -63,6 +63,13 @@ ORIGIN
     }
 
     [Test]
+    public void ParseFile_NonexistentFile_Throws()
+    {
+        // B20 F75: a missing file is an error (Biopython raises FileNotFoundError), not an empty result.
+        Assert.Throws<FileNotFoundException>(() => GenBankParser.ParseFile("nonexistent.gb").ToList());
+    }
+
+    [Test]
     public void Parse_EmptyContent_ReturnsEmpty()
     {
         var records = GenBankParser.Parse("").ToList();

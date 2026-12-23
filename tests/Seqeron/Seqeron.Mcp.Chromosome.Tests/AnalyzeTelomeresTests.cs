@@ -6,8 +6,7 @@ namespace Seqeron.Mcp.Chromosome.Tests;
 /// <summary>
 /// Tests for the <c>analyze_telomeres</c> MCP tool.
 /// Expected values derive from ChromosomeAnalyzer.AnalyzeTelomeres: the 3' end is matched against
-/// the repeat unit and the 5' end against its reverse complement, walking inward while per-window
-/// similarity stays >= 0.7.
+/// the repeat unit and the 5' end against its reverse complement; the tract is the maximal scoring one (seqtk telo).
 /// </summary>
 [TestFixture]
 public class AnalyzeTelomeresTests
@@ -24,6 +23,9 @@ public class AnalyzeTelomeresTests
         Assert.Throws<ArgumentException>(() => ChromosomeTools.AnalyzeTelomeres("", "ACGT"));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.AnalyzeTelomeres("chr1", "ACGT", telomereRepeat: ""));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.AnalyzeTelomeres("chr1", "ACGT", searchLength: 0));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.AnalyzeTelomeres("chr1", "ACGT", penalty: -1));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.AnalyzeTelomeres("chr1", "ACGT", maxDrop: -1));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.AnalyzeTelomeres("chr1", "ACGT", variantRepeats: ["TCAG"]));
     }
 
     [Test]
@@ -42,6 +44,21 @@ public class AnalyzeTelomeresTests
             Assert.That(result.TelomereLength5Prime, Is.EqualTo(0));
             // 600 < criticalLength (3000) and 3' telomere present -> critically short.
             Assert.That(result.IsCriticallyShort, Is.True);
+        });
+    }
+
+    [Test]
+    public void AnalyzeTelomeres_ScoringParameters_ArePassedOn()
+    {
+        // Two tracts of 120 bp around 60 bp without repeats: joined unless maxDrop stops the scan or the penalty outweighs the second tract.
+        string sequence = new string('C', 200) + Repeat("TTAGGG", 20) + new string('C', 60) + Repeat("TTAGGG", 20);
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChromosomeTools.AnalyzeTelomeres("c", sequence).TelomereLength3Prime, Is.EqualTo(300));
+            Assert.That(ChromosomeTools.AnalyzeTelomeres("c", sequence, maxDrop: 30).TelomereLength3Prime, Is.EqualTo(120));
+            Assert.That(ChromosomeTools.AnalyzeTelomeres("c", sequence, penalty: 3).TelomereLength3Prime, Is.EqualTo(120));
+            Assert.That(ChromosomeTools.AnalyzeTelomeres("c", new string('C', 99) + Repeat("TCAGGG", 9) + Repeat("TTAGGG", 9),
+                variantRepeats: ["TCAGGG"]).TelomereLength3Prime, Is.EqualTo(108));
         });
     }
 

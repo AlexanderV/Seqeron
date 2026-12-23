@@ -35,6 +35,9 @@ public class OverRepresentationAnalysisTests
             Assert.That(result.Results[0].GenesInPathway, Is.EqualTo(5));
             Assert.That(result.Results[0].OverlappingGenes, Is.EqualTo(3));
             Assert.That(result.Results[0].EnrichmentScore, Is.GreaterThan(1.0));
+            // R phyper(2, 5, 995, 5, lower.tail = FALSE)
+            Assert.That(result.Results[0].PValue, Is.EqualTo(5.99994091103146e-07).Within(1e-15));
+            Assert.That(result.Results[0].AdjustedPValue, Is.EqualTo(result.Results[0].PValue), "one set tested");
             Assert.That(result.Results[0].Genes, Is.EquivalentTo(new[] { "A", "B", "C" }));
         });
     }

@@ -87,7 +87,7 @@ None. All behavior is evidence-backed:
 | # | Behavior | Justification | Source |
 |---|----------|---------------|--------|
 | 1 | Header parsing: first whitespace-delimited token is ID, remainder is description | Standard FASTA header structure | Wikipedia, NCBI |
-| 2 | Header without sequence is not yielded | FASTA entry = header + sequence; entry without sequence is invalid | NCBI: "The line after the FASTA definition line begins the nucleotide sequence" |
+| 2 | Header without sequence is a record with an empty sequence | Reference parser behaviour | Biopython 1.89 SeqIO "fasta" |
 | 3 | Default line width: 80 characters | Historical convention backed by all sources | Wikipedia, NCBI, LOC |
 | 4 | Internal whitespace stripped from sequence lines | Spec-mandated behavior | Wikipedia: "Anything other than a valid character would be ignored (including spaces, tabulators)" |
 | 5 | Blank lines skipped | Defensive handling of common real-world data | NCBI: "Blank lines are not allowed"; common parser practice |
@@ -105,3 +105,13 @@ None. All behavior is evidence-backed:
 | Parse_HeaderSplitOnAnyWhitespace_MatchesBiopythonId (×2) | Biopython `title.split(None,1)[0]` → `s1` |
 | ToFasta_FastaRecords_Protein_WrapsLikeBiopython | Biopython FastaWriter(wrap=4) layout |
 | WriteFile_FastaRecords_WritesToFastaOutput | = ToFasta output |
+
+
+## B20 audit R1-WP3 additions
+
+| Test | Source / reference value |
+|------|--------------------------|
+| Parse_HeaderWithoutSequence_YieldsEmptyRecord, Parse_HeaderOnlyAndEmptyTitle_MatchBiopython | Biopython 1.89 empty records |
+| ToFasta_EmptySequence_MatchesBiopythonWriter | Biopython FastaWriter |
+| Parse_PreserveCase_KeepsSoftMasking | Biopython keeps case |
+| Parse_LegacySemicolonTitle_FollowsAgetlib | fasta36 agetlib |

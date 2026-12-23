@@ -203,9 +203,9 @@ public class StructuralVariantProperties
     public void Svs_DeletionSignature_IsDetected()
     {
         var pairs = Enumerable.Range(0, 4)
-            .Select(i => ($"r{i}", "chr1", 1000 + i, '+', "chr1", 1000 + i + 2000, '-', 2000))
+            .Select(i => ($"r{i}", "chr1", 1000 + i * 5, '+', "chr1", 1000 + i * 5 + 2000, '-', 2000))
             .ToArray();
-        var svs = StructuralVariantAnalyzer.DetectSVs(pairs, minSupport: 2).ToList();
+        var svs = StructuralVariantAnalyzer.DetectSVs(pairs, minSupport: 2, coveredReferenceLength: 1_000_000).ToList();
         Assert.Multiple(() =>
         {
             Assert.That(svs, Is.Not.Empty, "a clear deletion signature must be detected");

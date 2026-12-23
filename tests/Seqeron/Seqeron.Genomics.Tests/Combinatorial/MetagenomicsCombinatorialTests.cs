@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Phylogenetics;
 namespace Seqeron.Genomics.Tests.Combinatorial;
 
 /// <summary>
@@ -329,8 +330,8 @@ public class MetagenomicsCombinatorialTests
     // Dimensions: metric(3: BC/Jaccard/UniFrac) × nSamples(3) × nSpecies(3). Grid 3×3×3 = 27.
     //
     // Model: between-sample dissimilarity — Bray-Curtis 1 − 2·Σmin(aᵢ,bᵢ)/Σ(aᵢ+bᵢ) (abundance)
-    // and Jaccard 1 − shared/union (presence/absence), both in [0,1]. UniFrac requires a
-    // phylogenetic tree and is not computed here (documented placeholder 0).
+    // and Jaccard 1 − shared/union (presence/absence), both in [0,1]. UniFrac uses a star tree
+    // with unit branches, where it reduces to Jaccard (unweighted) and Σ|pᵢ − qᵢ| (weighted).
     //
     // The combinatorial point: the metric, sample count and species count interact — each
     // implemented dissimilarity equals its closed form for every consecutive sample pair (which
@@ -389,7 +390,15 @@ public class MetagenomicsCombinatorialTests
                     b.UniqueToSample2.Should().Be(u2);
                     break;
                 default:
-                    b.UniFracDistance.Should().Be(0, "UniFrac requires a phylogenetic tree and is not computed");
+                    var taxa = samples[i].Keys.Union(samples[i + 1].Keys).ToList();
+                    var tree = PhylogeneticAnalyzer.ParseNewick("(x:1,(" + string.Join(",", taxa.Select(t => t + ":1")) + "):0);");
+                    var p = MetagenomicsAnalyzer.CalculateBetaDiversity($"S{i}", samples[i], $"S{i + 1}", samples[i + 1], tree);
+                    double total1 = samples[i].Values.Sum(), total2 = samples[i + 1].Values.Sum();
+                    double weighted = taxa.Sum(t => Math.Abs(samples[i].GetValueOrDefault(t) / total1 - samples[i + 1].GetValueOrDefault(t) / total2));
+                    b.UniFracDistance.Should().Be(double.NaN, "UniFrac requires a phylogenetic tree");
+                    p.UniFracDistance.Should().BeApproximately((double)(u1 + u2) / (shared + u1 + u2), 1e-9);
+                    p.WeightedUniFracDistance.Should().BeApproximately(weighted, 1e-9);
+                    p.NormalizedWeightedUniFracDistance.Should().BeApproximately(weighted / 2, 1e-9);
                     break;
             }
         }

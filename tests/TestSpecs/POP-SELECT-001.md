@@ -234,3 +234,18 @@ Neither assumption affects the canonical, fully evidence-backed value (unstandar
 1. **Decision:** Followed the Voight et al. (2006) sign convention ln(iHH_A/iHH_D); selscan's reciprocal is documented in Evidence. The conflict is a sign flip only and is resolved in favor of the primary peer-reviewed source.
 2. **Decision:** the non-canonical `CalculateIHS(ehh0, ehh1, positions)` overload (consumed by the MCP layer) is retained with the selscan / scikit-allel sign ln(iHH_D/iHH_A), now validating its input; the haplotype-based overload follows Voight. Both signs are documented in the XML docs; unifying them would silently flip a published MCP output (left to the lead).
 3. **Decision (B16):** the Voight edge rule is the default (`IncludeEdges = false`); the hand-derived tiny panels use `IncludeEdges = true`.
+
+---
+
+## 8. Missing alleles inside haplotypes (2026-12-23, B16 audit A17)
+
+New tests in `PopulationGeneticsAnalyzer_MissingHaplotypeAlleles_Tests.cs` (14) and MCP `HaplotypeIhsTests`:
+
+| Test | Evidence |
+|------|----------|
+| `AssumeShared_NoEdges_/IncludeEdges_MatchesScikitAllelIhs` | scikit-allel 1.3.13 `ihs` on a 14-marker, 8-haplotype data set with missing calls (sign flipped); 4493 values of 200 data sets agree to 4.4e-16 outside the stored test |
+| `ExcludeChromosome_NoEdges_/IncludeEdges_MatchesRehhEhhCurves`, `ExcludeChromosome_EhhDecay_MatchesRehhCalcEhh` | rehh 3.2.3 `calc_ehh` EHH curves (limhaplo 2, limehh 0), integrated by this library's trapezoid rule |
+| `CalculateEhh_Window_*`, `CalculateEhhDecay_Window_BothTreatments` | hand example 1.1/111/101/111: 4/6 (pairs stay compatible) and 1/3 (rehh calc_ehh: 1, 0.3333333, 0.3333333) |
+| `WithoutMissingAlleles_BothTreatmentsAgreeWithPlainEhh`, `ExcludeChromosome_ChromosomeAlone_IsNeverRemoved`, `MissingCoreAllele_ChromosomeIsLeftOutOfBothGroups`, `MissingAllelesOption_*`, `OtherCharactersAreStillAlleles` | rehh `update_hap` singleton rule; scikit-allel / rehh core handling; options |
+
+Known deviation from rehh (documented in Integrated_Haplotype_Score.md section 6.3): rehh loses the next haplotype group after a group that is entirely missing at a marker (816 of 681,554 EHH values); the documented removal rule is implemented.
