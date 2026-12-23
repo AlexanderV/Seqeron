@@ -22,6 +22,11 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_open_reading_frames` | X | ORFs in all six frames (analysis path) | `GenomicAnalyzer.FindOpenReadingFrames` |
 | `predict_genes` | A | ORF-based gene prediction | `GenomeAnnotator.PredictGenes` |
 | `coding_potential` | A | CPAT hexamer coding-potential score | `GenomeAnnotator.CalculateCodingPotential` |
+| `fickett_score` | A | Fickett TESTCODE coding statistic (whole sequence) | `GenomeAnnotator.CalculateFickettScore` |
+| `fickett_scan` | A | Windowed Fickett TESTCODE (EMBOSS tcode) | `GenomeAnnotator.ScanFickettScore` |
+| `cpat_coding_probability` | A | CPAT logistic coding probability (built-in human / mouse / fly models or user model) | `GenomeAnnotator.PredictCodingProbability`, `GenomeAnnotator.PredictBestCodingOrf` |
+| `cpat_train` | A | Train a CPAT model from caller-supplied sequences | `GenomeAnnotator.CpatModel.Train` |
+| `pooled_rscu` | A | Pooled relative synonymous codon usage over many CDSs | `GenomeAnnotator.GetCodonUsage` |
 | `find_promoter_motifs` | A | −10 (Pribnow/TATA) + −35 boxes | `GenomeAnnotator.FindPromoterMotifs` |
 | `find_ribosome_binding_sites` | A | Shine–Dalgarno upstream of ORFs | `GenomeAnnotator.FindRibosomeBindingSites` |
 | `find_repetitive_elements` | A | Tandem + inverted repeats | `GenomeAnnotator.FindRepetitiveElements` |
@@ -49,7 +54,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `predict_variant_effect` | A | Protein-level effect of a SNP in CDS | `VariantCaller.PredictEffect` |
 | `predict_pathogenicity` | A | ACMG-like pathogenicity ⚠clinical | `VariantAnnotator.PredictPathogenicity` |
 | `impact_level` | A | Consequence → High/Moderate/Low/Modifier | `VariantAnnotator.GetImpactLevel` |
-| `calculate_conservation` | A | PhyloP/PhastCons/GERP-like scores | `VariantAnnotator.CalculateConservation` |
+| `calculate_conservation` | A | phyloP, phastCons and GERP RS scores under a caller-supplied neutral tree | `VariantAnnotator.CalculateConservation` |
 | `find_conserved_elements` | A | Conserved element runs from scores | `VariantAnnotator.FindConservedElements` |
 | `annotate_regulatory_elements` | A | Regulatory regions overlapping a variant | `VariantAnnotator.AnnotateRegulatoryElements` |
 | `predict_tf_binding_change` | A | TF-binding score change from a SNV | `VariantAnnotator.PredictTfBindingChange` |
@@ -140,6 +145,8 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `mask_approximate_tandem_repeats` | X | TRF -m masked sequence (N or soft mask) | `RepeatFinder.MaskApproximateTandemRepeats` |
 | `tandem_repeat_bernoulli_statistics` | X | TRF Bernoulli PM/PI between adjacent copies of a tract | `RepeatFinder.ComputeBernoulliStatistics` |
 | `standardize_repeat_motif` | X | MISA repeat-type class + Krait standard motif of a unit | `RepeatFinder.GetStandardMotif` |
+| `classify_repeat` | A | Classify a repeat against a library, both strands (RepeatMasker convention) | `GenomeAnnotator.ClassifyRepeat` |
+| `annotate_repeats_with_library` | A | Annotate repeats against a user-supplied Dfam-RepeatMasker.lib / Dfam EMBL (nothing bundled) | `RepeatLibraryAnnotator.AnnotateRepeats` |
 
 ## 6. Complexity / low-complexity masking
 
@@ -190,12 +197,13 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_donor_sites` | A | 5′ (donor) splice sites | `SpliceSitePredictor.FindDonorSites` |
 | `find_acceptor_sites` | A | 3′ (acceptor) splice sites | `SpliceSitePredictor.FindAcceptorSites` |
 | `find_branch_points` | A | Intron branch-point candidates | `SpliceSitePredictor.FindBranchPoints` |
-| `predict_introns` | A | Pair donor+acceptor → introns | `SpliceSitePredictor.PredictIntrons` |
-| `predict_gene_structure` | A | Exon/intron structure | `SpliceSitePredictor.PredictGeneStructure` |
-| `detect_alternative_splicing` | A | Candidate AS patterns | `SpliceSitePredictor.DetectAlternativeSplicing` |
+| `find_acceptor_branch_point` | A | Best branch point upstream of an acceptor AG (human yUnAy) | `SpliceSitePredictor.FindAcceptorBranchPoint` |
+| `predict_introns` | A | Pair donor+acceptor → introns (U12 introns typed by the IAOD-trained U12-vs-U2 log-likelihood model, F63; defaults donor > 7.0, branch > 0.75 bits; `u12Preset` Balanced/Strict) | `SpliceSitePredictor.PredictIntrons` |
+| `predict_gene_structure` | A | Exon/intron structure (U12 introns typed by the IAOD-trained U12-vs-U2 log-likelihood model, F63; defaults donor > 7.0, branch > 0.75 bits; `u12Preset` Balanced/Strict) | `SpliceSitePredictor.PredictGeneStructure` |
+| `detect_alternative_splicing` | A | Candidate AS patterns (U12 introns typed by the IAOD-trained U12-vs-U2 log-likelihood model, F63; defaults donor > 7.0, branch > 0.75 bits; `u12Preset` Balanced/Strict) | `SpliceSitePredictor.DetectAlternativeSplicing` |
 | `find_retained_intron_candidates` | A | Likely retained introns | `SpliceSitePredictor.FindRetainedIntronCandidates` |
 | `is_within_coding_region` | A | Heuristic coding-region check | `SpliceSitePredictor.IsWithinCodingRegion` |
-| `maxent_score` | A | MaxEntScan-like splice-site score | `SpliceSitePredictor.CalculateMaxEntScore` |
+| `maxent_score` | A | MaxEntScan score5/score3 (bit-exact vs maxentpy; F19/F21) | `SpliceSitePredictor.CalculateMaxEntScore` |
 
 ## 9. Epigenetics / methylation — owned by **seqeron-epigenetics** (see [../../seqeron-epigenetics/SKILL.md](../../seqeron-epigenetics/SKILL.md))
 

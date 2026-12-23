@@ -78,10 +78,9 @@ alpha caveat) is delegated to `bio-rigor` — not restated here.
 ## Envelope — STOP rule
 
 - **CHROM-CENT-001** — `AssignSuprachromosomalFamily` (output `Sf1OrSf2Dimeric`) is **Permissive-only**
-  (blocked in Strict & Moderate; default Moderate). Distinguishing **SF1 vs SF2** dimeric HORs needs
-  an SF-resolved consensus-monomer reference the library does not ship (non-redistributable). If a
-  task asks to *assign a suprachromosomal family / separate SF1 from SF2*, **STOP** and report the
-  envelope; a caller holding an SF-resolved reference must pass it explicitly. The general centromere
+  (blocked in Strict & Moderate; default Moderate). It is reached only with a caller-supplied reference
+  whose monomers carry no `Family`; the bundled default reference separates SF1-SF5 and reports SF6 and
+  older layers as `Sf6OrOlder`. The general centromere
   tools (`analyze_centromere`, `arm_ratio`, `classify_chromosome_by_arm_ratio`,
   `find_heterochromatin_regions`) are **not** guarded.
 - Source of truth: `docs/Validation/LIMITATIONS.md` (LimitationPolicy Strict<Moderate<Permissive).

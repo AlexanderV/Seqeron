@@ -35,7 +35,7 @@ public static partial class EpigeneticsAnalyzer
     /// <see cref="Roadmap18CoreK27ac"/> (adds H3K27ac). Observations are 0 (absent), 1 (present) or
     /// <see cref="MissingObservation"/> (2, the ChromHMM missing-data code, which contributes probability 1).
     /// </remarks>
-    public sealed class ChromHmmModel
+    public sealed partial class ChromHmmModel
     {
         /// <summary>The ChromHMM code for a missing observation.</summary>
         public const int MissingObservation = 2;

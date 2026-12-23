@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "chromatin_overlap_enrichment",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.OverlapEnrichment",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Analysis.cs#L137",
+  "description": "Fold enrichment of chromatin states for external annotations (ChromHMM OverlapEnrichment).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "description": "Segmentation rows {chromosome, start, end, state}; state is the 1-based ChromHMM state number (E1 = 1)"
+      },
+      "annotations": {
+        "type": "array",
+        "description": "{name, intervals:[{chromosome,start,end,signal?}]} (BED coordinates)"
+      },
+      "binSize": {
+        "type": "integer",
+        "description": "-b (200)"
+      },
+      "center": {
+        "type": "boolean",
+        "description": "-center"
+      },
+      "multiCount": {
+        "type": "boolean",
+        "description": "-multicount"
+      },
+      "useSignal": {
+        "type": "boolean",
+        "description": "-signal"
+      },
+      "baseResolution": {
+        "type": "boolean",
+        "description": "false = -binres"
+      }
+    },
+    "required": [
+      "segments",
+      "annotations"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "states": {
+        "type": "array",
+        "description": "1-based state of every row"
+      },
+      "categories": {
+        "type": "array",
+        "description": "Annotation names"
+      },
+      "genomePercent": {
+        "type": "array",
+        "description": "% of bins per state"
+      },
+      "foldEnrichment": {
+        "type": "array",
+        "description": "[row][category]"
+      },
+      "categoryGenomePercent": {
+        "type": "array",
+        "description": "The jar's Base row"
+      },
+      "negativeLog10PValue": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "description": "With center only"
+      }
+    },
+    "required": [
+      "states",
+      "categories",
+      "genomePercent",
+      "foldEnrichment",
+      "categoryGenomePercent",
+      "negativeLog10PValue"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Invalid or unaligned segments, or an annotation that overlaps no segment (ArgumentException)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example 1",
+      "input": {
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 0,
+            "end": 800,
+            "state": 1
+          },
+          {
+            "chromosome": "chr1",
+            "start": 800,
+            "end": 2000,
+            "state": 2
+          }
+        ],
+        "annotations": [
+          {
+            "name": "x",
+            "intervals": [
+              {
+                "chromosome": "chr1",
+                "start": 0,
+                "end": 100
+              }
+            ]
+          }
+        ]
+      },
+      "output": {
+        "states": [
+          1,
+          2
+        ],
+        "categories": [
+          "x"
+        ],
+        "genomePercent": [
+          40,
+          60
+        ],
+        "foldEnrichment": [
+          [
+            2.5
+          ],
+          [
+            0
+          ]
+        ],
+        "categoryGenomePercent": [
+          5
+        ],
+        "negativeLog10PValue": null
+      }
+    }
+  ]
+}
