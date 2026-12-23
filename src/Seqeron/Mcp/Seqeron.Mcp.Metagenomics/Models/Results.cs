@@ -23,7 +23,12 @@ public record AbundanceItem(string Name, double Fraction);
 public record AbundanceSample(IReadOnlyList<AbundanceItem> Items);
 
 /// <summary>Contig with coverage for genome binning.</summary>
-public record ContigInput(string ContigId, string Sequence, double Coverage);
+public record ContigInput(
+    string ContigId,
+    string Sequence,
+    double Coverage,
+    IReadOnlyList<double>? Depths = null,
+    IReadOnlyList<double>? DepthVariances = null);
 
 /// <summary>Predicted protein for functional annotation.</summary>
 public record ProteinInput(string GeneId, string ProteinSequence);

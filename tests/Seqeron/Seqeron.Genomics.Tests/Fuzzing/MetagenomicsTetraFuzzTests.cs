@@ -234,34 +234,38 @@ public class MetagenomicsTetraFuzzTests
 
     // ───────────────────────────────────────────────────────────────────────
     // Fuzz target: case-insensitivity + interleaved junk (MC).
-    // Lowercase ACGT must be upper-cased and counted; interleaved non-ACGT must be
-    // dropped without breaking the window for the valid bases around it. The
-    // signature must equal the one for the same sequence with the junk removed.
-    // — XML: "case-insensitive; non-ACGT characters are skipped".
+    // Lowercase ACGT must be upper-cased and counted; a word holding a non-ACGT symbol is
+    // not a word (pyani tetra.py and MetaBAT skip such windows), so words never bridge a
+    // gap: every junk symbol acts as N, whatever it is.
+    // — XML: "a word containing any non-ACGT symbol is not counted".
     // ───────────────────────────────────────────────────────────────────────
     [Test]
-    public void TetraZScores_LowercaseAndInterleavedJunk_MatchCleanedSequence()
+    public void TetraZScores_LowercaseAndInterleavedJunk_ActAsUppercaseAndN()
     {
-        // Note: non-ACGT is DROPPED (not a gap), so the cleaned sequence is the
-        // ACGT subsequence in order. Build a clean sequence and a polluted copy.
         const string clean = "ACGTTGCAACGTTGCAACGTACGTGGCCAATTACGT";
         var polluted = new StringBuilder();
+        var normalised = new StringBuilder();
         var rng = new Random(20260626);
         foreach (char c in clean)
         {
             polluted.Append(char.ToLowerInvariant(c)); // lowercase the real base
-            if (rng.Next(3) == 0) polluted.Append("NRY-9 ★"[rng.Next(7)]); // junk
+            normalised.Append(c);
+            if (rng.Next(3) == 0)
+            {
+                polluted.Append("NRY-9 ★"[rng.Next(7)]); // junk
+                normalised.Append('N');
+            }
         }
 
-        var zClean = MetagenomicsAnalyzer.CalculateTetranucleotideZScores(clean);
+        var zNormalised = MetagenomicsAnalyzer.CalculateTetranucleotideZScores(normalised.ToString());
         var zPolluted = MetagenomicsAnalyzer.CalculateTetranucleotideZScores(polluted.ToString());
 
-        AssertFullFiniteSignature(zClean);
+        AssertFullFiniteSignature(zNormalised);
         AssertFullFiniteSignature(zPolluted);
 
         foreach (string tetra in AllTetranucleotides)
-            zPolluted[tetra].Should().BeApproximately(zClean[tetra], 1e-12,
-                "lowercasing + dropped junk must reproduce the cleaned-sequence signature");
+            zPolluted[tetra].Should().BeApproximately(zNormalised[tetra], 1e-12,
+                "case is folded and every non-ACGT symbol breaks words exactly as N does");
     }
 
     // ───────────────────────────────────────────────────────────────────────

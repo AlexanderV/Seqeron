@@ -252,6 +252,44 @@ public class MetagenomicsAnalyzer_MarkerGeneQuality_Tests
         });
     }
 
+    // Reference: pyhmmer (HMMER 3) hmmsearch --cut_ga, tools/review/oracles/B17/marker_oracle.py. PF00410 (M = 125):
+    // uS8[..70] scores 71.35 / domain 71.26, aligned 5-67; uS8[..30] scores 28.23 (above GA1 = 24) but aligns
+    // only 5-30, i.e. 25/125 = 0.2 < CheckM's pseudogene minimum 0.3 (resultsParser.py vetHit).
+    [Test]
+    public void DetectMarkers_TruncatedProteins_FollowHmmsearchAndCheckMPseudogeneRule()
+    {
+        var hmms = MetagenomicsAnalyzer.LoadBundledRibosomalMarkerHmms();
+        var s8 = hmms.Single(m => m.MarkerId == "PF00410");
+        string fragment70 = EcoliRpsH_uS8[..70], fragment30 = EcoliRpsH_uS8[..30];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(s8.Hmm.SearchSequence(EcoliRpsH_uS8)!.BitScore, Is.EqualTo(166.58).Within(0.05));
+            Assert.That(s8.Hmm.SearchSequence(fragment70)!.BitScore, Is.EqualTo(71.35).Within(0.05));
+            Assert.That(MetagenomicsAnalyzer.DetectMarkers([fragment70], hmms)["PF00410"], Is.EqualTo(1));
+            Assert.That(MetagenomicsAnalyzer.DetectMarkers([fragment30], hmms)["PF00410"], Is.Zero);
+        });
+    }
+
+    [Test]
+    public void DetectMarkers_CallerThresholdAboveScore_NoHit()
+    {
+        var s8 = MetagenomicsAnalyzer.LoadBundledRibosomalMarkerHmms().Single(m => m.MarkerId == "PF00410");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(MetagenomicsAnalyzer.DetectMarkers([EcoliRpsH_uS8], [s8 with { BitScoreThreshold = 166 }])["PF00410"],
+                Is.EqualTo(1));
+            Assert.That(MetagenomicsAnalyzer.DetectMarkers([EcoliRpsH_uS8], [s8 with { BitScoreThreshold = 167 }])["PF00410"],
+                Is.Zero);
+            // No cutoff line / NaN threshold: CheckM's E-value <= 1e-10 and coverage >= 0.7 rule.
+            Assert.That(MetagenomicsAnalyzer.DetectMarkers([EcoliRpsH_uS8], [s8 with { BitScoreThreshold = double.NaN }])["PF00410"],
+                Is.EqualTo(1));
+            Assert.That(MetagenomicsAnalyzer.DetectMarkers([EcoliRpsH_uS8[..70]], [s8 with { BitScoreThreshold = double.NaN }])["PF00410"],
+                Is.Zero);
+        });
+    }
+
     [Test]
     public void DetectMarkers_NullArguments_Throw()
     {

@@ -5,8 +5,8 @@
 | Algorithm Group | Metagenomics |
 | Test Unit ID | META-BIN-001 |
 | Related Projects | N/A |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-06-24 |
+| Implementation Status | MetaBAT 2 ported (`BinContigsMetaBat2`); `BinContigs` is a repository design with proxy quality |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -23,20 +23,20 @@ Metagenomic assemblies interleave contigs from many organisms, so binning attemp
 The theoretical basis for the current feature set is a joint representation of each contig by composition and abundance-related signals:
 
 - GC content as the fraction of `G` and `C` bases in the contig.
-- Tetranucleotide frequency (TNF) as the normalized frequency vector over the `4^4 = 256` possible 4-mers (Teeling et al., 2004).
+- Tetranucleotide usage as TETRA z-scores over the `4^4 = 256` possible 4-mers (Teeling et al., 2004).
 - Coverage as a depth-derived abundance feature.
 
 The implementation combines these signals with a composite distance described in the source code:
 
 $$
-d(a, b) = |GC_a - GC_b| + |Cov_a - Cov_b| + \frac{1 - r_{TNF}(a, b)}{2}
+d(a, b) = |GC_a - GC_b| + |Cov_a - Cov_b| + \frac{1 - r_{z}(a, b)}{2}
 $$
 
-where $r_{TNF}(a, b)$ is the Pearson correlation between the two TNF vectors. The repository then applies hard clustering by k-means over that feature space.
+where $r_{z}(a, b)$ is the Pearson correlation between the two TETRA z-score vectors (below). The repository then applies hard clustering by k-means over that feature space.
 
-#### TETRA z-score tetranucleotide signature (opt-in)
+#### TETRA z-score tetranucleotide signature
 
-The default binning path above correlates **raw 4-mer relative frequencies**. The full TETRA method (Teeling et al., 2004) instead compares each observed tetranucleotide count to the value predicted by a **maximal-order (2nd-order) Markov model** of the sequence's di-/trinucleotide composition, and converts the divergence to a z-score using the Schbath (1997) variance approximation. With $N(\cdot)$ the observed overlapping-word count on the sequence extended by its reverse complement:
+The TETRA method (Teeling et al., 2004) compares each observed tetranucleotide count to the value predicted by a **maximal-order (2nd-order) Markov model** of the sequence's di-/trinucleotide composition, and converts the divergence to a z-score using the Schbath (1997) variance approximation. With $N(\cdot)$ the observed overlapping-word count on the sequence extended by its reverse complement:
 
 $$
 E(n_1 n_2 n_3 n_4) = \frac{N(n_1 n_2 n_3)\, N(n_2 n_3 n_4)}{N(n_2 n_3)}
@@ -50,7 +50,7 @@ $$
 z(n_1 n_2 n_3 n_4) = \frac{N(n_1 n_2 n_3 n_4) - E(n_1 n_2 n_3 n_4)}{\sqrt{\mathrm{var}(n_1 n_2 n_3 n_4)}}
 $$
 
-Two sequences are then compared by the **Pearson correlation of their 256-component z-score vectors** (Teeling et al., 2004). When $N(n_2 n_3)=0$ or the variance is non-positive the z-score is defined as 0. This signature is exposed opt-in via `CalculateTetranucleotideZScores` / `TetranucleotideZScoreCorrelation`; the default `BinContigs` raw-frequency Pearson path is unchanged.
+Two sequences are then compared by the **Pearson correlation of their 256-component z-score vectors** (Teeling et al., 2004). When $N(n_2 n_3)=0$ or the variance is non-positive the z-score is defined as 0. A word containing a non-ACGT symbol is not counted. The signature is exposed via `CalculateTetranucleotideZScores` / `TetranucleotideZScoreCorrelation` and is the composition term of `BinContigs`.
 
 The document also cites MIMAG quality categories for interpreting MAG quality:
 
@@ -100,14 +100,14 @@ The document also cites MIMAG quality categories for interpreting MAG quality:
 
 ### 3.3 Preconditions and Validation
 
-An empty input collection produces no bins. Coverage values are normalized internally to `[0, 1]` using the maximum observed coverage before clustering. Empty sequences produce zero GC content and no TNF entries through the helper methods. After clustering, any cluster whose total assembled length is less than `minBinSize` is filtered out before output.
+An empty input collection produces no bins. Coverage values are normalized internally to `[0, 1]` using the maximum observed coverage before clustering. Empty sequences produce zero GC content and an all-zero signature. Null sequences, negative or non-finite coverage, `numBins < 1`, negative `minBinSize` and non-positive `expectedGenomeSize` are rejected. After clustering, any cluster whose total assembled length is less than `minBinSize` is filtered out before output.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
 1. Materialize the input contigs.
-2. Compute GC content, TNF vector, and raw coverage for each contig.
+2. Compute GC content, the TETRA z-score vector and coverage for each contig.
 3. Normalize coverage values by the maximum coverage observed in the input set.
 4. Initialize `k` centroids by spreading selections across GC-sorted contigs.
 5. Run k-means assignment and centroid updates until assignments stabilize or `50` iterations are reached.
@@ -117,7 +117,7 @@ An empty input collection produces no bins. Coverage values are normalized inter
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-The source code defines the composite distance as the sum of GC difference, normalized coverage difference, and TNF Pearson distance. TNF Pearson distance is `(1 - r) / 2`, which maps Pearson correlation into `[0, 1]`. Completeness is computed as `min(totalLength / expectedGenomeSize * 100, 100)`. Contamination is computed as `min(gcStdDev / 0.5 * 100, 100)`, where `0.5` is treated as the theoretical maximum standard deviation for GC fractions in `[0, 1]`.
+The source code defines the composite distance as the sum of GC difference, normalized coverage difference, and TNF Pearson distance. The signature distance is `(1 - r) / 2`, which maps Pearson correlation into `[0, 1]` (r = 0 when a signature is constant). Completeness is computed as `min(totalLength / expectedGenomeSize * 100, 100)`. Contamination is computed as `min(gcStdDev / 0.5 * 100, 100)`, where `0.5` is treated as the theoretical maximum standard deviation for GC fractions in `[0, 1]`.
 
 ### 4.3 Complexity
 
@@ -131,8 +131,9 @@ The source code defines the composite distance as the sum of GC difference, norm
 
 **Implementation location:** [MetagenomicsAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs)
 
-- `MetagenomicsAnalyzer.BinContigs(IEnumerable<(string ContigId, string Sequence, double Coverage)>, int, double, double)`: Performs the repository's contig binning workflow and emits `GenomeBin` results (default raw-frequency TNF path).
-- `MetagenomicsAnalyzer.CalculateTetranucleotideZScores(string)`: opt-in TETRA z-score tetranucleotide signature — a 256-component map of Teeling/Schbath z-scores.
+- `MetagenomicsAnalyzer.BinContigs(IEnumerable<(string ContigId, string Sequence, double Coverage)>, int, double, double)`: Performs the repository's contig binning workflow and emits `GenomeBin` results (k-means path).
+- `MetagenomicsAnalyzer.BinContigsMetaBat2(IEnumerable<MetaBatContig>, MetaBat2Options?, double)` ([MetagenomicsAnalyzer.MetaBat2.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.MetaBat2.cs)): MetaBAT 2.
+- `MetagenomicsAnalyzer.CalculateTetranucleotideZScores(string)`: TETRA z-score tetranucleotide signature — a 256-component map of Teeling/Schbath z-scores.
 - `MetagenomicsAnalyzer.TetranucleotideZScoreCorrelation(string, string)`: Pearson correlation of two sequences' z-score signatures (the TETRA tetranucleotide correlation coefficient).
 
 ### 5.2 Current Behavior
@@ -145,15 +146,15 @@ The repository implementation fixes the clustering method to k-means and uses de
 
 - Use of GC content, tetranucleotide frequency, and coverage as binning features.
 - The full TETRA z-score signature (opt-in): reverse-complement strand extension, the maximal-order (2nd-order) Markov expected count `E = N(n1n2n3)·N(n2n3n4)/N(n2n3)`, the Schbath variance approximation `var = E·[N(n2n3)−N(n1n2n3)][N(n2n3)−N(n2n3n4)]/N(n2n3)²`, the z-score `(N−E)/√var` over all 256 tetranucleotides, and Pearson correlation of the z-score vectors (Teeling et al., 2004; Schbath, 1997).
-- Pearson-correlation-based TNF comparison (the default `BinContigs` path uses raw 4-mer frequencies).
+- MetaBAT 2 (Kang et al., 2019) as `BinContigsMetaBat2`: port of `metabat2` 2.15, identical partitions on 700 random communities; see §5.5.
 - Hard clustering of contigs into bins.
-- **CheckM-style marker-gene completeness/contamination (opt-in):** the exact CheckM formula over collocated single-copy marker SETS — Completeness `= 100·(1/|M|)·Σ_{s∈M} |s∩G_M|/|s|` and Contamination `= 100·(1/|M|)·Σ_{s∈M} Σ_{g∈s}(N_g−1)/|s|` (Parks et al., 2015, Eqs. 1–2; reference impl `MarkerSet.genomeCheck`). Markers are detected by scoring a bin's predicted proteins against marker HMMs with the Plan7 Viterbi log-odds engine (a hit is a per-sequence bit score ≥ the Pfam GA1 gathering threshold). Bundled **CC0** universal single-copy marker sets are provided: (a) nine ribosomal-protein Pfam HMMs (S2, S7, S8, S9, S10, S11, S19, L1, L3); and (b) the **Pfam-defined subsets of the GTDB domain-level universal sets bac120 (Bacteria, 6 Pfam markers) and ar122 (Archaea, 35 Pfam markers)** (Parks et al. 2018, *Nat Biotechnol* 36:996; GTDB-Tk marker lists) so routine domain-level completeness/contamination works out of the box. A caller-supplied loader accepts arbitrary marker HMMs. Methods: `EstimateBinQualityFromMarkerCounts`, `DetectMarkers`, `EstimateBinQualityFromMarkers`, `LoadBundledRibosomalMarkerHmms`, `BundledRibosomalMarkerSets`, `LoadBundledBacterialMarkerHmms`, `BundledBacterialMarkerSets`, `LoadBundledArchaealMarkerHmms`, `BundledArchaealMarkerSets`, `LoadMarkerHmms`.
+- **CheckM-style marker-gene completeness/contamination (opt-in):** the exact CheckM formula over collocated single-copy marker SETS — Completeness `= 100·(1/|M|)·Σ_{s∈M} |s∩G_M|/|s|` and Contamination `= 100·(1/|M|)·Σ_{s∈M} Σ_{g∈s}(N_g−1)/|s|` (Parks et al., 2015, Eqs. 1–2; reference impl `MarkerSet.genomeCheck`). Markers are detected by searching a bin's predicted proteins with `Plan7ProfileHmm.HmmSearch` (`hmmsearch` parity) and CheckM's hit test (GA/TC/NC sequence and domain cutoffs, else E ≤ 1e-10 with ≥ 70 % of the model; always ≥ 30 % of the model aligned). CheckM's Pfam clan filter and adjacent-gene merging are not applied (they need `Pfam-A.hmm.dat` and gene coordinates). Bundled **CC0** universal single-copy marker sets are provided: (a) nine ribosomal-protein Pfam HMMs (S2, S7, S8, S9, S10, S11, S19, L1, L3); and (b) the **Pfam-defined subsets of the GTDB domain-level universal sets bac120 (Bacteria, 6 Pfam markers) and ar122 (Archaea, 35 Pfam markers)** (Parks et al. 2018, *Nat Biotechnol* 36:996; GTDB-Tk marker lists) so routine domain-level completeness/contamination works out of the box. A caller-supplied loader accepts arbitrary marker HMMs. Methods: `EstimateBinQualityFromMarkerCounts`, `DetectMarkers`, `EstimateBinQualityFromMarkers`, `LoadBundledRibosomalMarkerHmms`, `BundledRibosomalMarkerSets`, `LoadBundledBacterialMarkerHmms`, `BundledBacterialMarkerSets`, `LoadBundledArchaealMarkerHmms`, `BundledArchaealMarkerSets`, `LoadMarkerHmms`.
 
 **Intentionally simplified:**
 
-- The default `BinContigs` TNF distance correlates **raw 4-mer relative frequencies**, not z-scores; **consequence:** the default binning path omits the Markov normalisation. Callers wanting the full TETRA signature use `CalculateTetranucleotideZScores` / `TetranucleotideZScoreCorrelation` (this is now provided, opt-in).
+- The `BinContigs` composite distance and k-means are a repository design, not a published binner; **users should rely on:** `BinContigsMetaBat2` for a published algorithm.
 - The **default** `BinContigs` bin quality still uses `totalLength / expectedGenomeSize` as a completeness proxy and within-bin GC standard deviation as a contamination proxy (unchanged for backward compatibility); **consequence:** the `GenomeBin.Completeness`/`Contamination` fields are proxies. For marker-gene-based estimates use the opt-in `EstimateBinQualityFromMarkers` path (above), which is the CheckM-equivalent calculation.
-- The implementation fixes the clustering method to k-means; **consequence:** density-based or hierarchical alternatives discussed in the document are not available in this API.
+- `BinContigs` fixes the clustering method to k-means with `k = numBins`.
 
 **Not implemented:**
 
@@ -166,6 +167,19 @@ The repository implementation fixes the clustering method to k-means and uses de
 |---|------|------|--------|--------|-------|
 | 1 | Completeness proxy by expected genome size | Deviation | Length-rich but incomplete bins can appear more complete than marker-gene-based tools would report | accepted | Controlled by the caller-supplied `expectedGenomeSize` parameter |
 | 2 | Contamination proxy by GC variance | Assumption | Low-variance mixed bins and high-variance single-genome bins can be misinterpreted relative to marker-gene methods | accepted | The code documents this as a proxy tied to within-bin GC dispersion |
+
+### 5.5 MetaBAT 2 (`BinContigsMetaBat2`)
+
+Contigs of at least `MinContig` (2500) bp form a graph; 1000 bp to `MinContig` are only recruited. Steps
+(`metabat2.cpp` 2.15): 136-dimensional L2-normalised tetranucleotide frequencies; distance from two
+length-dependent logistic models; TNF cutoff sampled with glibc `rand()` (`Seed`); at most `MaxEdges` neighbours;
+edge score = geometric combination of abundance overlap (normal depth distributions), rank-mapped TNF and (>= 3
+samples) depth correlation; label propagation (Fisher's method) while edges are added down to `MinS`; bins below
+`MinClusterSize` dissolved and recruited by Spearman correlation (>= 3 samples; at most 10 % / 15 %); long
+singletons rescued. Memory is O(n) (the reference allocates an n x n matrix for the cutoff estimate); time is
+O(n²), single-threaded. Differences: deterministic default seed 1 (reference: clock), short-contig recruitment
+as under `-v`, bins numbered by first contig, inputs are arrays rather than FASTA / depth files (FASTA output,
+`--saveCls`, `--unbinned` not provided). Oracle: `tools/review/oracles/B17/metabat2_oracle.py`.
 
 ## 6. Edge Cases and Limitations
 
@@ -190,6 +204,7 @@ This implementation does not include marker-gene databases, lineage-specific mod
 - Tests (TETRA z-score signature): [MetagenomicsAnalyzer_TetranucleotideZScore_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_TetranucleotideZScore_Tests.cs) — covers `INV-04`
 - Tests (CheckM marker-gene QC): [MetagenomicsAnalyzer_MarkerGeneQuality_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_MarkerGeneQuality_Tests.cs)
 - TestSpec: [META-BIN-001](../../../tests/TestSpecs/META-BIN-001.md)
+- Tests (MetaBAT 2): [MetagenomicsAnalyzer_MetaBat2Binning_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_MetaBat2Binning_Tests.cs)
 - Evidence: [META-BIN-001-Evidence.md](../../../docs/Evidence/META-BIN-001-Evidence.md), [META-BIN-001-MarkerQC-Evidence.md](../../../docs/Evidence/META-BIN-001-MarkerQC-Evidence.md)
 
 ## 8. References
@@ -203,5 +218,6 @@ This implementation does not include marker-gene databases, lineage-specific mod
 9. Parks, D. H., et al. 2018. A standardized bacterial taxonomy based on genome phylogeny substantially revises the tree of life. Nat Biotechnol 36:996-1004. GTDB methods: https://gtdb.ecogenomic.org/methods ; bac120/ar122 marker lists (GTDB-Tk `gtdbtk.{bac120,ar122}.marker_info.tsv`): https://github.com/Ecogenomics/GTDBTk
 10. TIGRFAMs licence — CC BY-SA 4.0 (NOT bundled). https://reusabledata.org/tigrfams ; https://www.ncbi.nlm.nih.gov/refseq/annotation_prok/tigrfams/
 5. Maguire, F., et al. 2020. Metagenome-assembled genome binning methods with short reads disproportionately fail for plasmids and genomic Islands. Microbial Genomics 6(10). doi:10.1099/mgen.0.000436.
+11. Kang, D. D., et al. 2019. MetaBAT 2: an adaptive binning algorithm for robust and efficient genome reconstruction from metagenome assemblies. PeerJ 7:e7359.
 6. Wikipedia contributors. Binning (metagenomics). Wikipedia. https://en.wikipedia.org/wiki/Binning_(metagenomics)
 

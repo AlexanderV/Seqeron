@@ -6,7 +6,7 @@ namespace Seqeron.Mcp.Metagenomics.Tests;
 
 // Wraps MetagenomicsAnalyzer.BinContigs (deterministic GC-sorted k-means init).
 // Reference values from Seqeron.Genomics.Tests MetagenomicsAnalyzer_GenomeBinning_Tests
-// (CheckM completeness/contamination; Teeling 2004 TETRA; Parks 2014).
+// (length / GC-spread quality proxies; Teeling 2004 TETRA). MetaBAT 2: reference binary metabat2 2.15.
 [TestFixture]
 public class BinContigsTests
 {
@@ -58,7 +58,7 @@ public class BinContigsTests
             var bin = result.Items[0];
             Assert.That(bin.TotalLength, Is.EqualTo(2_000_000.0));
             Assert.That(bin.Completeness, Is.EqualTo(50.0),
-                "Completeness = min(2M/4M * 100, 100) = 50.0 (CheckM/Parks 2014).");
+                "Completeness = min(2M/4M * 100, 100) = 50.0 (length proxy).");
             Assert.That(bin.Contamination, Is.EqualTo(0.0),
                 "Uniform within-bin GC -> zero GC stddev -> contamination 0.");
             Assert.That(bin.GcContent, Is.EqualTo(0.5).Within(1e-9));
@@ -66,4 +66,28 @@ public class BinContigsTests
             Assert.That(bin.ContigIds, Has.Count.EqualTo(10));
         });
     }
+
+    [Test]
+    public void BinContigs_MetaBat2_DispatchesToTheAnalyzer()
+    {
+        var random = new Random(7);
+        string Contig(string bases) => new(Enumerable.Range(0, 3000).Select(_ => bases[random.Next(bases.Length)]).ToArray());
+        var contigs = Enumerable.Range(0, 20)
+            .Select(i => new ContigInput($"c{i}", Contig(i < 10 ? "AAAATTTGC" : "GGGGCCCAT"), i < 10 ? 10 : 80))
+            .ToArray();
+
+        var result = MetagenomicsTools.BinContigs(contigs, minBinSize: 10000, algorithm: "metabat2");
+        var expected = Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.BinContigsMetaBat2(
+            contigs.Select(c => new Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.MetaBatContig(
+                c.ContigId, c.Sequence, new[] { c.Coverage })),
+            new Seqeron.Genomics.Metagenomics.MetagenomicsAnalyzer.MetaBat2Options { MinClusterSize = 10000 });
+
+        Assert.That(result.Items.Select(b => string.Join(",", b.ContigIds)),
+            Is.EqualTo(expected.Select(b => string.Join(",", b.ContigIds))).And.Not.Empty);
+    }
+
+    [Test]
+    public void BinContigs_UnknownAlgorithm_Throws()
+        => Assert.Throws<ArgumentException>(() =>
+            MetagenomicsTools.BinContigs(MidGcContigs(1, 1000, 1.0), algorithm: "maxbin"));
 }

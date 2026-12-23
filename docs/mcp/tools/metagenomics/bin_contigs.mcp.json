@@ -2,30 +2,35 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "toolName": "bin_contigs",
   "serverName": "Metagenomics",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "stability": "stable",
   "methodId": "MetagenomicsAnalyzer.BinContigs",
-  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L855",
-  "description": "Cluster contigs into metagenome-assembled genomes (MAGs) using k-means over GC content, normalized coverage and tetranucleotide frequency (TETRA, Teeling 2004). Reports completeness and GC-variance contamination (Parks 2014).",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs",
+  "description": "Cluster contigs into metagenome-assembled genomes (MAGs): algorithm=kmeans (k-means over GC content, scaled coverage and the TETRA z-score signature, Teeling 2004) or algorithm=metabat2 (MetaBAT 2, Kang 2019). Completeness (length ratio) and contamination (GC spread) are proxies.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "contigs": {
         "type": "array",
-        "description": "Contigs with sequences and per-contig coverage.",
+        "description": "Contigs with sequences and per-contig coverage. metabat2 also reads depths and depthVariances.",
         "items": {
           "type": "object",
           "properties": {
             "contigId": { "type": "string" },
             "sequence": { "type": "string" },
-            "coverage": { "type": "number" }
+            "coverage": { "type": "number" },
+            "depths": { "type": "array", "items": { "type": "number" }, "description": "metabat2: mean depth per sample (default [coverage]; [] = composition only)." },
+            "depthVariances": { "type": "array", "items": { "type": "number" }, "description": "metabat2: depth variance per sample (omitted = variance equals mean)." }
           },
           "required": ["contigId", "sequence", "coverage"]
         }
       },
-      "numBins": { "type": "integer", "description": "Maximum number of bins / k for k-means (default 10).", "default": 10, "minimum": 1 },
-      "minBinSize": { "type": "number", "description": "Minimum total bin length to be reported, in bp (default 500000).", "default": 500000 },
-      "expectedGenomeSize": { "type": "number", "description": "Expected genome size in bp for completeness estimation (default 4000000).", "default": 4000000 }
+      "numBins": { "type": "integer", "description": "kmeans only: maximum number of bins / k (default 10).", "default": 10, "minimum": 1 },
+      "minBinSize": { "type": "number", "description": "Minimum total bin length to be reported, in bp (default 500000; metabat2's own -s default is 200000).", "default": 500000 },
+      "expectedGenomeSize": { "type": "number", "description": "Expected genome size in bp for completeness estimation (default 4000000).", "default": 4000000 },
+      "algorithm": { "type": "string", "enum": ["kmeans", "metabat2"], "default": "kmeans" },
+      "minContig": { "type": "integer", "description": "metabat2 only: minimum contig length for binning.", "default": 2500, "minimum": 1500 },
+      "seed": { "type": "integer", "description": "metabat2 only: random seed.", "default": 1, "minimum": 0 }
     },
     "required": ["contigs"]
   },
@@ -52,7 +57,10 @@
     },
     "required": ["items"]
   },
-  "errors": [],
+  "errors": [
+    "Unknown algorithm, duplicate contig id or unequal sample counts (metabat2).",
+    "numBins < 1, expectedGenomeSize <= 0, or negative / non-finite coverage or depth."
+  ],
   "examples": [
     {
       "name": "Single MAG from 10 mid-GC contigs",

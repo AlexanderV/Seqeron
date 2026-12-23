@@ -44,8 +44,8 @@ public readonly record struct GenomeBin(
 | M2 | SingleContig_BelowMinSize_ReturnsEmpty | Contigs below minBinSize excluded | Implementation behavior |
 | M3 | ValidContigs_ReturnsNonEmptyBins | Non-trivial input must produce bins | Wikipedia |
 | M4 | BinIds_AreUnique | Each bin must have unique ID | Invariant |
-| M5 | Completeness_InValidRange | Must be [0, 100]; verified exact formula: min(totalLength/expectedGenomeSize×100, 100) | CheckM standard |
-| M6 | Contamination_InValidRange | Must be [0, 100]; verified: uniform GC→0, max-variance GC→100 | CheckM standard |
+| M5 | Completeness_InValidRange | Must be [0, 100]; verified exact formula: min(totalLength/expectedGenomeSize×100, 100) | Length proxy (not CheckM) |
+| M6 | Contamination_InValidRange | Must be [0, 100]; verified: uniform GC→0, max-variance GC→100 | GC-spread proxy (not CheckM) |
 | M7 | GcContent_InValidRange | Must be [0, 1]; verified exact values for pure high-GC (1.0) and low-GC (0.0) bins | Mathematical invariant |
 | M8 | TotalLength_EqualsContigLengthSum | Length accounting correct | Mathematical invariant |
 | M9 | MinBinSize_FiltersSmallBins | Bins below threshold excluded | Implementation spec |
@@ -128,7 +128,7 @@ Snapshot test in `MetagenomicsSnapshotTests.cs` remains independent.
 # Addendum (2026-06-24): TETRA z-score tetranucleotide signature (opt-in)
 
 Covers the new opt-in methods `CalculateTetranucleotideZScores` and
-`TetranucleotideZScoreCorrelation`. The default `BinContigs` raw-frequency path is unchanged.
+`TetranucleotideZScoreCorrelation`. Since review B17 (2026-12-23) the default `BinContigs` path uses this signature.
 
 ## 1. Evidence Summary
 
@@ -216,7 +216,7 @@ Covers the new opt-in methods `CalculateTetranucleotideZScores` and
 | Method | Type | Notes |
 |--------|------|-------|
 | `EstimateBinQualityFromMarkerCounts(markerSets, markerCounts)` | Canonical | exact CheckM Eqs.1–2 |
-| `DetectMarkers(proteins, markerHmms)` | Canonical | Plan7 Viterbi-bits ≥ GA1 ⇒ copy count |
+| `DetectMarkers(proteins, markerHmms)` | Canonical | `hmmsearch` parity + CheckM `vetHit` ⇒ copy count |
 | `EstimateBinQualityFromMarkers(proteins, markerSets, markerHmms)` | Canonical | detect + formula |
 | `LoadBundledRibosomalMarkerHmms()` / `BundledRibosomalMarkerSets()` | Canonical | 9 CC0 markers |
 | `LoadBundledBacterialMarkerHmms()` / `BundledBacterialMarkerSets()` | Canonical | GTDB bac120 Pfam subset (6 CC0) |
@@ -263,3 +263,20 @@ Covers the new opt-in methods `CalculateTetranucleotideZScores` and
 **Updated:** 2026-06-25 (bundled GTDB bac120/ar122 Pfam (CC0) domain-level universal marker sets;
 residual narrowed to the per-lineage-specific marker refinement + reference genome tree)
 **Status:** Complete — TNF z-score + CheckM marker QC implemented, evidence-based, and verified
+
+---
+
+## 9. Addendum (review B17, 2026-12-23) — MetaBAT 2 binner and hit vetting
+
+**Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_MetaBat2Binning_Tests.cs`
+
+| ID | Test case | Expected | Evidence |
+|----|-----------|----------|----------|
+| MB-1 | Composition only, 3 genomes | partition of `metabat2` 2.15 | `binning_oracle.py` A |
+| MB-2 | 4 samples, 60 contigs | partition of `metabat2` 2.15 | `binning_oracle.py` B |
+| MB-3 | Same sequences without depths | partition of `metabat2` 2.15 | `binning_oracle.py` C |
+| MB-4 | Empty, long singleton, unusable depth, invalid input | rescue / filtering / exceptions | `metabat2.cpp` |
+| TZ-1 | z-scores and correlation with N / R symbols | values of `binning_oracle.py` | Teeling 2004; pyani, MetaBAT skip such words |
+| BC-1 | One genome on both strands | one bin per genome | TETRA strand symmetry |
+| BC-2 | Invalid input of `BinContigs` | exceptions | contract |
+| H-TRUNC | uS8 fragments, caller thresholds | pyhmmer scores, CheckM `vetHit` | `marker_oracle.py` |

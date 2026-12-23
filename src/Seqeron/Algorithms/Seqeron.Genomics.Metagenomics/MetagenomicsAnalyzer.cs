@@ -6,7 +6,7 @@ namespace Seqeron.Genomics.Metagenomics;
 /// <summary>
 /// Provides algorithms for metagenomic analysis and taxonomic classification.
 /// </summary>
-public static class MetagenomicsAnalyzer
+public static partial class MetagenomicsAnalyzer
 {
     #region Records and Types
 
@@ -886,7 +886,10 @@ public static class MetagenomicsAnalyzer
     /// <see cref="BinContigs"/>; it is provided for callers who want the full TETRA z-score signature.
     /// </para>
     /// </summary>
-    /// <param name="sequence">DNA sequence (case-insensitive; non-ACGT characters are skipped).</param>
+    /// <param name="sequence">
+    /// DNA sequence (case-insensitive). A word containing any non-ACGT symbol is not counted, so words never
+    /// bridge an ambiguous base or gap.
+    /// </param>
     /// <returns>
     /// A 256-entry map keyed by the ACGT tetranucleotide, with the Teeling z-score for each.
     /// Because of the reverse-complement extension, an input of ≥2 usable ACGT bases already yields
@@ -896,22 +899,31 @@ public static class MetagenomicsAnalyzer
     /// </returns>
     public static IReadOnlyDictionary<string, double> CalculateTetranucleotideZScores(string sequence)
     {
+        double[] vector = TetranucleotideZScoreVector(sequence);
         var z = new Dictionary<string, double>(TetranucleotideAlphabetSize);
+        for (int i = 0; i < TetranucleotideAlphabetSize; i++)
+            z[Tetranucleotides[i]] = vector[i];
+        return z;
+    }
 
+    /// <summary>
+    /// The TETRA z-scores as a vector in the fixed lexicographic order of <see cref="Tetranucleotides"/>.
+    /// </summary>
+    private static double[] TetranucleotideZScoreVector(string sequence)
+    {
         // TETRA extends the sequence by its reverse complement to make the signature
         // strand-symmetric (compensates leading/lagging-strand tetranucleotide skew).
         string extended = ExtendWithReverseComplement(sequence);
 
-        var n4 = new Dictionary<string, int>();
-        var n3 = new Dictionary<string, int>();
-        var n2 = new Dictionary<string, int>();
-        CountOligonucleotides(extended, n4, n3, n2);
+        // Canonical word counting; a window holding any non-ACGT symbol is not a word.
+        var acgtOnly = new KmerCountingOptions { AcgtOnly = true };
+        var n2 = KmerAnalyzer.CountKmers(extended, 2, acgtOnly);
+        var n3 = KmerAnalyzer.CountKmers(extended, 3, acgtOnly);
+        var n4 = KmerAnalyzer.CountKmers(extended, 4, acgtOnly);
 
-        foreach (string tetra in EnumerateTetranucleotides())
-        {
-            z[tetra] = TetranucleotideZScore(tetra, n4, n3, n2);
-        }
-
+        var z = new double[TetranucleotideAlphabetSize];
+        for (int i = 0; i < TetranucleotideAlphabetSize; i++)
+            z[i] = TetranucleotideZScore(Tetranucleotides[i], n4, n3, n2);
         return z;
     }
 
@@ -927,16 +939,16 @@ public static class MetagenomicsAnalyzer
     /// has zero variance (no usable signal).
     /// </returns>
     public static double TetranucleotideZScoreCorrelation(string sequenceA, string sequenceB)
+        => CorrelationOrZero(TetranucleotideZScoreVector(sequenceA), TetranucleotideZScoreVector(sequenceB));
+
+    /// <summary>
+    /// <see cref="StatisticsHelper.PearsonCorrelation"/>, with 0 (no linear association evidence) where r is
+    /// undefined because a signature is constant.
+    /// </summary>
+    private static double CorrelationOrZero(double[] a, double[] b)
     {
-        var za = CalculateTetranucleotideZScores(sequenceA);
-        var zb = CalculateTetranucleotideZScores(sequenceB);
-
-        // Both maps share the same fixed 256-key ordering (EnumerateTetranucleotides),
-        // so iterating one key set aligns the vectors component-wise.
-        double[] va = za.Values.ToArray();
-        double[] vb = EnumerateTetranucleotides().Select(t => zb[t]).ToArray();
-
-        return PearsonCorrelation(va, vb);
+        double r = StatisticsHelper.PearsonCorrelation(a, b);
+        return double.IsNaN(r) ? 0.0 : r;
     }
 
     /// <summary>
@@ -975,186 +987,165 @@ public static class MetagenomicsAnalyzer
     }
 
     /// <summary>
-    /// Appends the reverse complement of the ACGT-filtered, upper-cased sequence (TETRA
-    /// strand-symmetric extension). Non-ACGT characters are dropped before extension.
+    /// Appends the reverse complement to the upper-cased sequence (TETRA strand-symmetric extension).
+    /// Every non-ACGT symbol becomes <c>N</c> and keeps its position, so no word is formed across a gap or
+    /// an ambiguous base.
     /// </summary>
     private static string ExtendWithReverseComplement(string sequence)
     {
         if (string.IsNullOrEmpty(sequence))
             return string.Empty;
 
-        var forward = new StringBuilder(sequence.Length);
-        foreach (char c in sequence)
+        string forward = string.Create(sequence.Length, sequence, static (dest, src) =>
         {
-            char u = char.ToUpperInvariant(c);
-            if (u is 'A' or 'C' or 'G' or 'T')
-                forward.Append(u);
-        }
-
-        var rc = new StringBuilder(forward.Length);
-        for (int i = forward.Length - 1; i >= 0; i--)
-        {
-            rc.Append(forward[i] switch
+            for (int i = 0; i < src.Length; i++)
             {
-                'A' => 'T',
-                'T' => 'A',
-                'C' => 'G',
-                'G' => 'C',
-                _ => 'N'
-            });
-        }
+                char u = char.ToUpperInvariant(src[i]);
+                dest[i] = u is 'A' or 'C' or 'G' or 'T' ? u : 'N';
+            }
+        });
 
-        return forward.Append(rc).ToString();
+        return forward + DnaSequence.GetReverseComplementString(forward);
     }
+
+    /// <summary>All 256 ACGT tetranucleotides in lexicographic order.</summary>
+    private static readonly string[] Tetranucleotides =
+        (from a in "ACGT"
+         from b in "ACGT"
+         from c in "ACGT"
+         from d in "ACGT"
+         select new string(new[] { a, b, c, d })).ToArray();
 
     /// <summary>
-    /// Counts overlapping di-, tri-, and tetranucleotide words over an ACGT-only string in a
-    /// single pass. Words containing any non-ACGT character are skipped.
+    /// Bins contigs with the repository's k-means binner: hard clustering over GC content, coverage and the
+    /// TETRA tetranucleotide signature. The composite distance and the k-means procedure are a repository
+    /// design, not a published binner; for the published MetaBAT 2 algorithm use
+    /// <see cref="BinContigsMetaBat2"/>.
+    /// <para>
+    /// Distance: <c>|GC_a − GC_b| + |cov_a − cov_b| / max(cov) + (1 − r)/2</c>, where r is the Pearson
+    /// correlation of the two 256-component TETRA z-score signatures (Teeling et al. 2004; see
+    /// <see cref="CalculateTetranucleotideZScores"/>), so the signature does not depend on the strand on
+    /// which a contig was assembled. Lloyd iteration (at most 50) from deterministic seeds spread over the
+    /// GC-sorted contigs; no random numbers are used.
+    /// </para>
+    /// <para>
+    /// The quality fields are proxies, not marker-gene estimates: completeness is
+    /// <c>min(100 · length / expectedGenomeSize, 100)</c>; contamination is the population standard deviation
+    /// of the per-contig GC fractions relative to its maximum 0.5 on [0, 1], in percent. For CheckM
+    /// (Parks et al. 2015) marker-gene quality use <see cref="EstimateBinQualityFromMarkers"/>.
+    /// </para>
     /// </summary>
-    private static void CountOligonucleotides(
-        string s,
-        Dictionary<string, int> n4,
-        Dictionary<string, int> n3,
-        Dictionary<string, int> n2)
-    {
-        for (int i = 0; i + 2 <= s.Length; i++)
-        {
-            if (i + 2 <= s.Length) Increment(n2, s.Substring(i, 2));
-            if (i + 3 <= s.Length) Increment(n3, s.Substring(i, 3));
-            if (i + 4 <= s.Length) Increment(n4, s.Substring(i, 4));
-        }
-    }
-
-    private static void Increment(Dictionary<string, int> map, string key)
-    {
-        if (!key.All(c => c is 'A' or 'C' or 'G' or 'T'))
-            return;
-        map[key] = map.GetValueOrDefault(key, 0) + 1;
-    }
-
-    private static readonly char[] DnaBases = { 'A', 'C', 'G', 'T' };
-
-    /// <summary>Enumerates all 256 ACGT tetranucleotides in a fixed lexicographic order.</summary>
-    private static IEnumerable<string> EnumerateTetranucleotides()
-    {
-        foreach (char a in DnaBases)
-            foreach (char b in DnaBases)
-                foreach (char c in DnaBases)
-                    foreach (char d in DnaBases)
-                        yield return new string(new[] { a, b, c, d });
-    }
-
-    /// <summary>Pearson product-moment correlation of two equal-length vectors; 0 if either is constant.</summary>
-    private static double PearsonCorrelation(double[] a, double[] b)
-    {
-        if (a.Length == 0 || a.Length != b.Length)
-            return 0.0;
-
-        double meanA = a.Average(), meanB = b.Average();
-        double sumAB = 0, sumA2 = 0, sumB2 = 0;
-        for (int i = 0; i < a.Length; i++)
-        {
-            double da = a[i] - meanA, db = b[i] - meanB;
-            sumAB += da * db;
-            sumA2 += da * da;
-            sumB2 += db * db;
-        }
-
-        double denom = Math.Sqrt(sumA2) * Math.Sqrt(sumB2);
-        return denom > 0 ? sumAB / denom : 0.0;
-    }
-
-    /// <summary>
-    /// Bins contigs using k-means clustering on compositional and coverage features.
-    /// Features: GC content, tetranucleotide frequency (per TETRA/Teeling 2004), coverage.
-    /// Quality: completeness from bin length / expected genome size,
-    ///          contamination from within-bin GC standard deviation normalized by theoretical max.
-    /// </summary>
-    /// <param name="contigs">Input contigs with sequences and coverage.</param>
-    /// <param name="numBins">Maximum number of bins (k for k-means).</param>
+    /// <param name="contigs">Input contigs with sequences and coverage (finite, ≥ 0).</param>
+    /// <param name="numBins">Maximum number of bins (k for k-means), ≥ 1.</param>
     /// <param name="minBinSize">Minimum total length for a bin to be reported.</param>
-    /// <param name="expectedGenomeSize">Expected genome size in bp for completeness estimation.</param>
+    /// <param name="expectedGenomeSize">Expected genome size in bp for completeness estimation, &gt; 0.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="contigs"/> or a sequence is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A numeric argument or a coverage is out of range.</exception>
     public static IEnumerable<GenomeBin> BinContigs(
         IEnumerable<(string ContigId, string Sequence, double Coverage)> contigs,
         int numBins = 10,
         double minBinSize = 500000,
         double expectedGenomeSize = 4_000_000)
     {
+        ArgumentNullException.ThrowIfNull(contigs);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(numBins);
+        if (!(minBinSize >= 0))
+            throw new ArgumentOutOfRangeException(nameof(minBinSize), minBinSize, "Must be ≥ 0.");
+        ThrowIfNotPositive(expectedGenomeSize, nameof(expectedGenomeSize));
+
         var contigList = contigs.ToList();
+        foreach (var (contigId, sequence, coverage) in contigList)
+        {
+            if (sequence is null)
+                throw new ArgumentNullException(nameof(contigs), $"Contig '{contigId}' has a null sequence.");
+            ThrowIfInvalidDepth(coverage, contigId);
+        }
 
+        var bins = new List<GenomeBin>();
         if (contigList.Count == 0)
-            yield break;
+            return bins;
 
-        // Calculate features for each contig: GC, coverage, TNF
+        // Coverage is scaled to [0, 1] for the distance.
+        double maxCov = contigList.Max(c => c.Coverage);
+        if (maxCov <= 0) maxCov = 1;
+
         var features = contigList.Select(c => new ContigFeatures(
-            GcContent: CalculateGcContent(c.Sequence),
-            Coverage: c.Coverage,
-            Tnf: CalculateTetraNucleotideFrequency(c.Sequence)
+            GcContent: c.Sequence.CalculateGcFractionFast(),
+            Coverage: c.Coverage / maxCov,
+            Signature: TetranucleotideZScoreVector(c.Sequence)
         )).ToList();
 
-        // Normalize coverage to [0, 1] for distance computation
-        double maxCov = features.Max(f => f.Coverage);
-        if (maxCov <= 0) maxCov = 1;
-        var normalized = features.Select(f => f with { Coverage = f.Coverage / maxCov }).ToList();
+        var assignments = KMeansCluster(features, Math.Min(numBins, contigList.Count));
 
-        // K-means clustering on [GC, normalized coverage, TNF Pearson distance]
-        int k = Math.Min(numBins, contigList.Count);
-        var assignments = KMeansCluster(normalized, k);
-
-        // Group contigs by cluster
-        var clusters = new Dictionary<int, List<int>>();
-        for (int i = 0; i < assignments.Length; i++)
+        foreach (var cluster in Enumerable.Range(0, contigList.Count).GroupBy(i => assignments[i]))
         {
-            if (!clusters.ContainsKey(assignments[i]))
-                clusters[assignments[i]] = new List<int>();
-            clusters[assignments[i]].Add(i);
-        }
-
-        int binId = 1;
-        foreach (var cluster in clusters.Values)
-        {
-            double totalLength = cluster.Sum(i => contigList[i].Sequence.Length);
-            if (totalLength < minBinSize)
+            var members = cluster.ToList();
+            if (members.Sum(i => (double)contigList[i].Sequence.Length) < minBinSize)
                 continue;
 
-            double avgGc = cluster.Average(i => features[i].GcContent);
-            double avgCoverage = cluster.Average(i => contigList[i].Coverage);
-            double completeness = Math.Min(totalLength / expectedGenomeSize * 100, 100);
-            double contamination = CalculateContamination(cluster.Select(i => features[i].GcContent));
-
-            yield return new GenomeBin(
-                BinId: $"bin.{binId++}",
-                ContigIds: cluster.Select(i => contigList[i].ContigId).ToList(),
-                TotalLength: totalLength,
-                GcContent: avgGc,
-                Coverage: avgCoverage,
-                Completeness: completeness,
-                Contamination: contamination,
-                PredictedTaxonomy: "");
+            bins.Add(CreateGenomeBin(
+                bins.Count + 1,
+                members.Select(i => contigList[i]).ToList(),
+                expectedGenomeSize));
         }
+
+        return bins;
+    }
+
+    private static void ThrowIfNotPositive(double value, string name)
+    {
+        if (!(value > 0))
+            throw new ArgumentOutOfRangeException(name, value, "Must be > 0.");
+    }
+
+    private static void ThrowIfInvalidDepth(double depth, string contigId)
+    {
+        if (!(depth >= 0) || double.IsPositiveInfinity(depth))
+            throw new ArgumentOutOfRangeException(
+                nameof(depth), depth, $"Contig '{contigId}': coverage must be finite and ≥ 0.");
+    }
+
+    /// <summary>Summary record of one bin (shared by both binners).</summary>
+    private static GenomeBin CreateGenomeBin(
+        int number,
+        IReadOnlyList<(string ContigId, string Sequence, double Coverage)> members,
+        double expectedGenomeSize)
+    {
+        double totalLength = members.Sum(m => (double)m.Sequence.Length);
+        var gcValues = members.Select(m => m.Sequence.CalculateGcFractionFast()).ToList();
+
+        return new GenomeBin(
+            BinId: $"bin.{number}",
+            ContigIds: members.Select(m => m.ContigId).ToList(),
+            TotalLength: totalLength,
+            GcContent: gcValues.Average(),
+            Coverage: members.Average(m => m.Coverage),
+            Completeness: Math.Min(totalLength / expectedGenomeSize * 100, 100),
+            // Population SD (the bin's contigs are the whole population); 0.5 is its maximum on [0, 1]
+            // (Popoviciu's inequality).
+            Contamination: Math.Min(Math.Sqrt(StatisticsHelper.PopulationVariance(gcValues)) / 0.5 * 100, 100),
+            PredictedTaxonomy: "");
     }
 
     private readonly record struct ContigFeatures(
         double GcContent,
         double Coverage,
-        Dictionary<string, double> Tnf);
+        double[] Signature);
 
     private static int[] KMeansCluster(List<ContigFeatures> features, int k, int maxIterations = 50)
     {
         int n = features.Count;
-        if (n == 0 || k <= 0)
-            return Array.Empty<int>();
 
-        k = Math.Min(k, n);
+        // -1 = unassigned, so the first assignment step is always followed by a centroid update.
         var assignments = new int[n];
+        Array.Fill(assignments, -1);
 
         // Initialize centroids by spreading across GC-sorted data (deterministic, diverse)
         var sortedIndices = Enumerable.Range(0, n).OrderBy(i => features[i].GcContent).ToList();
         var centroids = new ContigFeatures[k];
         for (int c = 0; c < k; c++)
         {
-            int idx = sortedIndices[c * n / k];
-            centroids[c] = features[idx];
+            centroids[c] = features[sortedIndices[(int)((long)c * n / k)]];
         }
 
         for (int iter = 0; iter < maxIterations; iter++)
@@ -1192,16 +1183,15 @@ public static class MetagenomicsAnalyzer
                 if (members.Count == 0)
                     continue;
 
-                double avgGc = members.Average(i => features[i].GcContent);
-                double avgCov = members.Average(i => features[i].Coverage);
+                var signature = new double[TetranucleotideAlphabetSize];
+                foreach (int i in members)
+                    for (int t = 0; t < signature.Length; t++)
+                        signature[t] += features[i].Signature[t] / members.Count;
 
-                // Average TNF vector across cluster members
-                var avgTnf = new Dictionary<string, double>();
-                var allKeys = members.SelectMany(i => features[i].Tnf.Keys).Distinct().ToList();
-                foreach (var key in allKeys)
-                    avgTnf[key] = members.Average(i => features[i].Tnf.GetValueOrDefault(key, 0));
-
-                centroids[c] = new ContigFeatures(avgGc, avgCov, avgTnf);
+                centroids[c] = new ContigFeatures(
+                    members.Average(i => features[i].GcContent),
+                    members.Average(i => features[i].Coverage),
+                    signature);
             }
         }
 
@@ -1209,86 +1199,12 @@ public static class MetagenomicsAnalyzer
     }
 
     /// <summary>
-    /// Composite distance: GC difference + coverage difference + TNF Pearson distance.
-    /// Per literature, binning uses GC content, coverage, and tetranucleotide frequencies
-    /// (Wikipedia: Binning metagenomics; Teeling 2004 TETRA).
+    /// GC difference + scaled coverage difference + TETRA signature distance (1 − r)/2 ∈ [0, 1].
     /// </summary>
     private static double CompositeDistance(ContigFeatures a, ContigFeatures b)
-    {
-        double gcDist = Math.Abs(a.GcContent - b.GcContent);
-        double covDist = Math.Abs(a.Coverage - b.Coverage);
-        double tnfDist = TnfPearsonDistance(a.Tnf, b.Tnf);
-        return gcDist + covDist + tnfDist;
-    }
-
-    /// <summary>
-    /// TNF distance based on Pearson correlation, per TETRA methodology (Teeling 2004).
-    /// Returns (1 - r) / 2, normalized to [0, 1].
-    /// </summary>
-    private static double TnfPearsonDistance(Dictionary<string, double> a, Dictionary<string, double> b)
-    {
-        var allKeys = a.Keys.Union(b.Keys).ToList();
-        if (allKeys.Count == 0) return 1.0;
-
-        double[] va = allKeys.Select(k => a.GetValueOrDefault(k, 0)).ToArray();
-        double[] vb = allKeys.Select(k => b.GetValueOrDefault(k, 0)).ToArray();
-
-        double meanA = va.Average(), meanB = vb.Average();
-        double sumAB = 0, sumA2 = 0, sumB2 = 0;
-        for (int i = 0; i < va.Length; i++)
-        {
-            double da = va[i] - meanA, db = vb[i] - meanB;
-            sumAB += da * db;
-            sumA2 += da * da;
-            sumB2 += db * db;
-        }
-
-        double denom = Math.Sqrt(sumA2) * Math.Sqrt(sumB2);
-        double r = denom > 0 ? sumAB / denom : 0;
-        return (1.0 - r) / 2.0;
-    }
-
-    private static double CalculateGcContent(string sequence) =>
-        string.IsNullOrEmpty(sequence) ? 0 : sequence.CalculateGcFractionFast();
-
-    private static Dictionary<string, double> CalculateTetraNucleotideFrequency(string sequence)
-    {
-        var freq = new Dictionary<string, int>();
-        sequence = sequence.ToUpperInvariant();
-
-        for (int i = 0; i <= sequence.Length - 4; i++)
-        {
-            string tetra = sequence.Substring(i, 4);
-            if (tetra.All(c => "ACGT".Contains(c)))
-            {
-                if (!freq.ContainsKey(tetra))
-                    freq[tetra] = 0;
-                freq[tetra]++;
-            }
-        }
-
-        int total = freq.Values.Sum();
-        return freq.ToDictionary(kv => kv.Key, kv => total > 0 ? (double)kv.Value / total : 0);
-    }
-
-    /// <summary>
-    /// Estimates contamination from within-bin GC standard deviation, normalized by
-    /// the theoretical maximum (0.5) for values in [0, 1].
-    /// Low GC variance indicates a single taxonomic source (Parks et al. 2014).
-    /// </summary>
-    private static double CalculateContamination(IEnumerable<double> gcValues)
-    {
-        var gcList = gcValues.ToList();
-        if (gcList.Count < 2)
-            return 0;
-
-        double mean = gcList.Average();
-        double variance = gcList.Sum(gc => (gc - mean) * (gc - mean)) / gcList.Count;
-        double stdDev = Math.Sqrt(variance);
-
-        // Normalize by theoretical max std dev (0.5) for values in [0, 1]
-        return Math.Min(stdDev / 0.5 * 100, 100);
-    }
+        => Math.Abs(a.GcContent - b.GcContent)
+           + Math.Abs(a.Coverage - b.Coverage)
+           + (1.0 - CorrelationOrZero(a.Signature, b.Signature)) / 2.0;
 
     #endregion
 
@@ -2083,16 +1999,17 @@ public static class MetagenomicsAnalyzer
     /// </summary>
     /// <param name="MarkerId">Marker identifier (e.g. Pfam accession "PF00318").</param>
     /// <param name="Hmm">The parsed Plan7 profile HMM.</param>
-    /// <param name="BitScoreThreshold">Bit-score gate for a hit (the Pfam GA1 gathering threshold).</param>
+    /// <param name="BitScoreThreshold">
+    /// Per-sequence bit-score cutoff of a hit (the Pfam GA1 gathering threshold); NaN for a profile without
+    /// cutoff lines, which is then judged by E-value and coverage (see <see cref="DetectMarkers"/>).
+    /// </param>
     public readonly record struct MarkerHmm(string MarkerId, Plan7ProfileHmm Hmm, double BitScoreThreshold);
 
-    // ln 2, for converting Plan7 natural-log (nat) log-odds scores to bits.
-    // Source: Eddy (2011) PLoS Comput Biol 7:e1002195 — HMMER reports log-odds in bits = nats / ln 2.
-    private const double LogOddsBitsPerNat = 0.69314718055994530941723212145818;
-
-    // Fallback per-sequence bit-score gate when a profile has no GA1 gathering threshold.
-    // Conservative default mirroring ProteinMotifFinder.FindDomainsByHmm.
-    private const double DefaultMarkerBitScoreThreshold = 10.0;
+    // CheckM hit criteria (checkm/defaultValues.py): E_VAL, LENGTH (profiles without cutoffs) and
+    // PSEUDOGENE_LENGTH (minimum aligned fraction of the model for any hit).
+    private const double MarkerMaxEValue = 1e-10;
+    private const double MarkerMinCoverage = 0.7;
+    private const double MarkerMinPseudogeneCoverage = 0.3;
 
     // The bundled CC0 universal single-copy ribosomal-protein marker HMMs (see Resources/README.md).
     // Each is treated as its own singleton collocated marker set in the default set (ribosomal
@@ -2254,15 +2171,21 @@ public static class MetagenomicsAnalyzer
     }
 
     /// <summary>
-    /// Counts, for each marker HMM, how many of a bin's predicted proteins it detects — i.e. the
-    /// copy number of that marker in the bin. A protein is a hit for a marker when its Plan7
-    /// Viterbi log-odds bit score against the marker's profile meets the marker's bit-score
-    /// threshold (the Pfam GA1 gathering threshold). Reuses the <see cref="Plan7ProfileHmm"/> engine.
+    /// Counts, for each marker HMM, how many of a bin's predicted proteins it detects — i.e. the copy number of
+    /// that marker in the bin. Each profile is searched with <see cref="Plan7ProfileHmm.HmmSearch"/>
+    /// (HMMER <c>hmmsearch</c>: filter cascade, local multihit Forward, null2) and a protein counts once when
+    /// one of its domains passes CheckM's test (Parks et al. 2015; <c>resultsParser.py</c> <c>vetHit</c>):
+    /// sequence score ≥ <see cref="MarkerHmm.BitScoreThreshold"/> and domain score ≥ the domain value of the
+    /// same GA / TC / NC cutoff line (a caller-overridden threshold gates the sequence score only); for a profile
+    /// without cutoffs, sequence E-value ≤ 1e-10 and ≥ 70 % of the model aligned. In all cases the aligned part
+    /// of the protein must be at least 30 % of the model length (CheckM's pseudogene correction).
+    /// CheckM's Pfam clan filter and its merging of hits on adjacent genes need data this method is not given.
     /// </summary>
     /// <param name="proteins">The bin's predicted protein sequences (single-letter amino acids).</param>
-    /// <param name="markerHmms">The single-copy marker HMMs to score.</param>
+    /// <param name="markerHmms">The single-copy marker HMMs (calibrated, i.e. with <c>STATS LOCAL</c> lines).</param>
     /// <returns>Map from marker id to the number of proteins detected as that marker.</returns>
     /// <exception cref="ArgumentNullException">If an argument is null.</exception>
+    /// <exception cref="InvalidOperationException">A profile is not calibrated.</exception>
     public static IReadOnlyDictionary<string, int> DetectMarkers(
         IEnumerable<string> proteins,
         IEnumerable<MarkerHmm> markerHmms)
@@ -2270,28 +2193,57 @@ public static class MetagenomicsAnalyzer
         ArgumentNullException.ThrowIfNull(proteins);
         ArgumentNullException.ThrowIfNull(markerHmms);
 
-        var hmms = markerHmms.ToList();
-        var proteinList = proteins.Where(p => !string.IsNullOrEmpty(p)).ToList();
+        var targets = proteins.Where(p => !string.IsNullOrEmpty(p))
+            .Select((p, i) => (Name: i.ToString(System.Globalization.CultureInfo.InvariantCulture), Sequence: p))
+            .ToList();
 
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var marker in hmms)
+        foreach (var marker in markerHmms)
         {
-            int copies = 0;
-            foreach (var protein in proteinList)
-            {
-                double nats = marker.Hmm.ViterbiScore(protein);
-                double bits = double.IsNegativeInfinity(nats) ? double.NegativeInfinity : nats / LogOddsBitsPerNat;
-                if (bits >= marker.BitScoreThreshold)
-                    copies++;
-            }
+            int copies = targets.Count == 0 ? 0 : CountMarkerHits(marker, targets);
             // A marker id may appear once; if duplicated in the input, accumulate.
             counts[marker.MarkerId] = counts.TryGetValue(marker.MarkerId, out var prev) ? prev + copies : copies;
         }
         return counts;
     }
 
+    private static int CountMarkerHits(MarkerHmm marker, IReadOnlyList<(string Name, string Sequence)> targets)
+    {
+        var hmm = marker.Hmm;
+        double threshold = marker.BitScoreThreshold;
+        bool byEValue = double.IsNaN(threshold);
+
+        var options = byEValue
+            ? new Plan7ProfileHmm.HmmSearchOptions(E: MarkerMaxEValue, DomE: double.MaxValue)
+            : new Plan7ProfileHmm.HmmSearchOptions(T: threshold, DomT: DomainCutoff(hmm, threshold));
+        double minCoverage = byEValue ? MarkerMinCoverage : MarkerMinPseudogeneCoverage;
+
+        // CheckM measures the aligned length as ali_to − ali_from.
+        return hmm.HmmSearch(targets, options).Hits.Count(hit => hit.Domains.Any(d =>
+            d.Reported && (double)(d.Hit.AlignmentEnd - d.Hit.AlignmentStart) / hmm.Length >= minCoverage));
+    }
+
+    private static double DomainCutoff(Plan7ProfileHmm hmm, double sequenceCutoff)
+    {
+        foreach (var cutoff in new[] { hmm.GatheringCutoff, hmm.TrustedCutoff, hmm.NoiseCutoff })
+        {
+            if (cutoff is { } c && c.Sequence == sequenceCutoff)
+                return c.Domain;
+        }
+
+        return float.MinValue;
+    }
+
+    /// <summary>CheckM's default cutoff of a profile: NC for TIGRFAM models, else GA, TC, NC; NaN if none.</summary>
+    private static double DefaultMarkerThreshold(Plan7ProfileHmm hmm)
+    {
+        if (hmm.Accession.Contains("TIGR", StringComparison.Ordinal) && hmm.NoiseCutoff is { } tigr)
+            return tigr.Sequence;
+        return (hmm.GatheringCutoff ?? hmm.TrustedCutoff ?? hmm.NoiseCutoff)?.Sequence ?? double.NaN;
+    }
+
     /// <summary>
-    /// Detects single-copy markers in a bin's proteins with the Plan7 HMM engine and computes
+    /// Detects single-copy markers in a bin's proteins with <see cref="DetectMarkers"/> and computes
     /// CheckM-style completeness and contamination (Parks et al. 2015) over the supplied collocated
     /// marker sets. Opt-in; the TNF/proxy <see cref="BinContigs"/> path and its defaults are unchanged.
     /// </summary>
@@ -2316,7 +2268,7 @@ public static class MetagenomicsAnalyzer
     /// <summary>
     /// Loads the bundled CC0 universal single-copy ribosomal-protein marker HMMs (9 Pfam families:
     /// S2, S7, S8, S9, S10, S11, S19, L1, L3). Each marker's bit-score gate is its Pfam GA1
-    /// gathering threshold (falling back to a conservative default if the profile has none).
+    /// gathering threshold.
     /// </summary>
     /// <remarks>
     /// This is a SMALL universal set, not CheckM's full lineage-specific marker DB. For lineage-
@@ -2362,7 +2314,7 @@ public static class MetagenomicsAnalyzer
         => LoadEmbeddedMarkerHmms(BundledArchaealPfamMarkers);
 
     // Shared loader for an embedded-resource marker table: parses each profile with the Plan7
-    // engine and gates on its Pfam GA1 gathering threshold (conservative default if absent).
+    // engine and gates on its Pfam GA1 gathering threshold.
     private static IReadOnlyList<MarkerHmm> LoadEmbeddedMarkerHmms(
         (string Resource, string MarkerId)[] markers)
     {
@@ -2375,7 +2327,7 @@ public static class MetagenomicsAnalyzer
                 ?? throw new InvalidOperationException($"Embedded marker HMM not found: {resourceName}");
             using var reader = new System.IO.StreamReader(stream);
             var hmm = Plan7ProfileHmm.Parse(reader);
-            double threshold = hmm.GatheringThreshold ?? DefaultMarkerBitScoreThreshold;
+            double threshold = DefaultMarkerThreshold(hmm);
             result.Add(new MarkerHmm(markerId, hmm, threshold));
         }
         return result;
@@ -2422,8 +2374,8 @@ public static class MetagenomicsAnalyzer
     /// </summary>
     /// <param name="hmmReaders">Readers over HMMER3/f ASCII <c>.hmm</c> profiles.</param>
     /// <param name="bitScoreThresholds">
-    /// Optional per-marker-id bit-score gates. When absent for a marker, the profile's GA1
-    /// gathering threshold is used, falling back to a conservative default.
+    /// Optional per-marker-id sequence bit-score cutoffs. When absent for a marker, CheckM's choice is used: NC1 for
+    /// a TIGRFAM profile, else GA1, TC1, NC1; NaN (E-value and coverage rule) for a profile without cutoffs.
     /// </param>
     /// <returns>The loaded marker HMMs, in reader order.</returns>
     /// <exception cref="ArgumentNullException">If <paramref name="hmmReaders"/> is null.</exception>
@@ -2441,7 +2393,7 @@ public static class MetagenomicsAnalyzer
             double threshold =
                 bitScoreThresholds is not null && bitScoreThresholds.TryGetValue(markerId, out var t)
                     ? t
-                    : hmm.GatheringThreshold ?? DefaultMarkerBitScoreThreshold;
+                    : DefaultMarkerThreshold(hmm);
             result.Add(new MarkerHmm(markerId, hmm, threshold));
         }
         return result;

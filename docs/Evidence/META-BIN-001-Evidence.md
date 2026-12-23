@@ -20,7 +20,7 @@
    - 256 possible tetramers (4^4)
    - Z-scores indicate over/under-representation vs expected frequencies
 
-3. **CheckM (Parks et al., 2014)**
+3. **CheckM (Parks et al., 2015)**
    - URL: http://genome.cshlp.org/content/25/7/1043
    - Tool for assessing genome quality from metagenomes
    - Estimates completeness using single-copy marker genes
@@ -69,49 +69,36 @@
 
 ## Implementation Analysis
 
-### Current Implementation: `MetagenomicsAnalyzer.BinContigs`
+(Rewritten 2026-12-23, review B17; the earlier "Deviations: none" claim was wrong.)
 
-```csharp
-public static IEnumerable<GenomeBin> BinContigs(
-    IEnumerable<(string ContigId, string Sequence, double Coverage)> contigs,
-    int numBins = 10,
-    double minBinSize = 500000,
-    double expectedGenomeSize = 4_000_000)
-```
+### `MetagenomicsAnalyzer.BinContigs` — repository design, not a published binner
 
-**Algorithm (k-means on composite features):**
-1. Calculate features: GC content, tetranucleotide frequency (TNF), normalized coverage per contig
-2. K-means clustering on composite distance: |GC| + |coverage| + TNF Pearson distance
-3. Centroid initialization by GC-sorted spread for deterministic diverse starting points
-4. Iterative assignment/update until convergence (max 50 iterations)
-5. Filter bins below minimum size
-6. Completeness: `min(totalLength / expectedGenomeSize * 100, 100)` — parameterized, no hardcoded genome size
-7. Contamination: `min(gcStdDev / 0.5 * 100, 100)` — normalized by theoretical maximum GC std dev
+- Distance `|GC_a - GC_b| + |cov_a - cov_b|/max(cov) + (1 - r)/2`, r = Pearson correlation of the TETRA z-score
+  vectors (Teeling et al. 2004). Lloyd k-means (at most 50 iterations), seeds spread over GC-sorted contigs, no
+  random numbers. No cited source prescribes this distance or k-means.
+- Completeness `min(100 L / expectedGenomeSize, 100)` and contamination
+  `min(100 · popSD(GC) / 0.5, 100)` are **proxies**. They are not CheckM estimates and Parks et al. do not
+  define them; marker-gene quality is `EstimateBinQualityFromMarkers`.
 
-**Output: GenomeBin record**
-- BinId, ContigIds, TotalLength, GcContent, Coverage
-- Completeness, Contamination, PredictedTaxonomy
+### `MetagenomicsAnalyzer.BinContigsMetaBat2` — MetaBAT 2 (port of 2.15)
 
-### Deviations from Literature
-
-None. All previously documented assumptions have been resolved:
-
-1. ~~Completeness estimated by length ratio to 2Mbp genome~~ → Parameterized via `expectedGenomeSize` (default 4Mbp)
-2. ~~Contamination estimated from GC variance with arbitrary formula~~ → GC std dev normalized by theoretical maximum (0.5)
-3. ~~Tetranucleotide frequency calculated but not used in binning~~ → TNF Pearson distance included in k-means composite distance
+- Source opened 2026-12-23: `metabat_2.15.orig.tar.gz` (`src/metabat2.cpp`, `metabat2.h`, `ranker.h`,
+  `license.txt`) and `metabat_2.18.orig.tar.xz` from archive.ubuntu.com/ubuntu/pool/universe/m/metabat/;
+  binary `apt-get install metabat` (2.15-4). Kang et al. (2019) PeerJ 7:e7359.
+- 136 canonical tetranucleotides, L2-normalised; Euclidean distance mapped by two length-dependent logistic
+  models; TNF cutoff estimated so that `maxP` % of contigs have an edge; abundance score = overlap of the normal
+  depth distributions; depth correlation for >= 3 samples; label propagation with Fisher's method; recruitment
+  (Spearman) and rescue of long singletons.
+- Differential check (`tools/review/oracles/B17/metabat2_oracle.py`): 700 random communities (seeds 0-299 and
+  1000-1399), identical partitions in all.
+- Deliberate difference: 2.15 (and 2.18) accumulate the total short-contig length only under `-v`, so without
+  `-v` every short-contig recruitment is discarded; the port follows the `-v` behaviour.
 
 ## Test Coverage Summary
 
-All tests independently verified against theory:
-
-| Test | What is verified | Theory basis |
-|------|------------------|--------------|
-| M5 | Completeness = 50.0 for 2MB bin / 4MB genome | min(L/E×100, 100) |
-| M6 | Contamination = 0 (uniform GC), = 100 (max variance) | stddev/0.5×100 |
-| M7 | GC = 1.0 (pure GC), = 0.0 (pure AT) | (G+C)/(A+T+G+C) |
-| M10 | Extreme GC populations separate into distinct bins | K-means on compositional distance |
-| M12 | Coverage = 25.0 = mean(20,30,25) | Arithmetic mean |
-| M11 | Bins are disjoint (no contig in multiple bins) | Partition invariant |
+`MetagenomicsAnalyzer_GenomeBinning_Tests` (default binner, proxies) and
+`MetagenomicsAnalyzer_MetaBat2Binning_Tests` (reference partitions from `binning_oracle.py`, z-score values,
+strand independence, validation).
 
 ## Invariants
 
@@ -122,28 +109,6 @@ All tests independently verified against theory:
 5. Total length must equal sum of contig lengths in bin
 6. Empty input returns empty output
 7. Bins below minBinSize are excluded
-
-## Test Categories
-
-### Must Tests (Evidence-backed)
-1. Empty input handling
-2. Basic binning returns non-null
-3. GC-based separation (high vs low GC contigs)
-4. MinBinSize filtering
-5. Completeness range [0, 100]
-6. Contamination range [0, 100]
-7. Unique bin IDs
-8. Correct contig grouping
-9. TotalLength accuracy
-
-### Should Tests
-1. Coverage values preserved
-2. GC content averaging in bins
-3. Multiple bins from diverse input
-
-### Could Tests
-1. Large dataset performance
-2. Edge case with all contigs same GC
 
 ---
 
@@ -179,7 +144,7 @@ Assumptions → Recommendations → References).
 ### Maximal-order Markov expected-count formula (open-access reproductions)
 
 **URL (expected count, primary OA):** https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0008113
-**Retrieved via:** WebSearch → WebFetch (PLOS One, Bohlin & Skjerve 2009, Genome Homogeneity).
+**Retrieved via:** WebSearch → WebFetch (PLOS ONE 4(12):e8113, Bohlin & Skjerve 2009, Genome Homogeneity).
 **Accessed:** 2026-06-24   **Authority rank:** 1
 
 5. **Expected count (2nd-order / maximal-order Markov):** the Methods give
@@ -281,9 +246,8 @@ Assumptions → Recommendations → References).
    https://doi.org/10.1111/j.1462-2920.2004.00624.x
 3. Schbath S (1997). An efficient statistic to detect over- and under-represented words in DNA
    sequences. J Comput Biol 4(2):189–192. https://pubmed.ncbi.nlm.nih.gov/9228617/
-4. Bohlin J, Skjerve E, Ussery DW (2009). Investigations of oligonucleotide usage variance /
-   genome-homogeneity genomic signatures (reproduces the 2nd-order Markov expected-count form).
-   PLOS ONE 5(1):e8113. https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0008113
+4. Bohlin J, Skjerve E (2009). Examination of genome homogeneity in prokaryotes using genomic
+   signatures (reproduces the 2nd-order Markov expected-count form). PLOS ONE 4(12):e8113. https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0008113
 5. Parks DH, Imelfort M, Skennerton CT, Hugenholtz P, Tyson GW (2015). CheckM: assessing the
    quality of microbial genomes recovered from isolates, single cells, and metagenomes.
    Genome Res 25(7):1043–1055. https://genome.cshlp.org/content/25/7/1043
