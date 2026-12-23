@@ -1822,12 +1822,25 @@ public class OncologyProperties
     //  * "R: strand-bias ∈ [0,1]" is WRONG — FisherStrand FS is Phred-scaled and
     //    UNBOUNDED above (e.g. 108.384). The genuine contract (INV-03) is FS ≥ 0,
     //    which is what we assert; the [0,1] claim is dropped.
-    //  * "M: stricter thresholds → ≤ survivors" does NOT map — FilterArtifacts has
-    //    no tunable threshold (OxoG uses the fixed 1.5). It is remapped to GIV/damage
+    //  * "M: stricter thresholds → ≤ survivors" does NOT map onto the opt-in screen
+    //    (OxoG uses the fixed 1.5). It is remapped to GIV/damage
     //    monotonicity: for an OxoG substitution, once IsArtifact is true at some GIV
     //    (GIV > 1.5), it stays true at any higher GIV — raising the imbalance can
     //    never turn a flagged OxoG variant back into a survivor.
     // -------------------------------------------------------------------------
+
+    // Opt-in substitution-class screen (the non-default rule these tests lock).
+    private static readonly OncologyAnalyzer.ArtifactFilterOptions ArtifactScreen =
+        new() { Mode = OncologyAnalyzer.ArtifactDetectionMode.SubstitutionClassScreen };
+
+    private static OncologyAnalyzer.ArtifactCall ClassifyByScreen(OncologyAnalyzer.ArtifactObservation v) =>
+        OncologyAnalyzer.ClassifyArtifact(v, ArtifactScreen);
+
+    private static IReadOnlyList<OncologyAnalyzer.ArtifactObservation> FilterByScreen(
+        IEnumerable<OncologyAnalyzer.ArtifactObservation> v) => OncologyAnalyzer.FilterArtifacts(v, ArtifactScreen);
+
+    private static IReadOnlyList<OncologyAnalyzer.ArtifactCall> DetectByScreen(
+        IEnumerable<OncologyAnalyzer.ArtifactObservation> v) => OncologyAnalyzer.DetectOxoGArtifacts(v, ArtifactScreen);
 
     /// <summary>Documented damaged-GIV threshold = 1.5 (literal, Nature Methods 2017 / Chen et al. 2017).</summary>
     private const double ArtifactDamagedGivThreshold = 1.5;
@@ -1937,7 +1950,7 @@ public class OncologyProperties
     {
         return Prop.ForAll(ArtifactObservationArbitrary(), o =>
         {
-            var call = OncologyAnalyzer.ClassifyArtifact(o);
+            var call = ClassifyByScreen(o);
             var expectedType = ExpectedArtifactType(o.ReferenceAllele, o.AlternateAllele);
             double expectedGiv = ExpectedGiv(o.AltReadsR1, o.AltReadsR2);
             bool expectedFlag = ExpectedIsArtifact(expectedType, expectedGiv);
@@ -1956,8 +1969,8 @@ public class OncologyProperties
     {
         return Prop.ForAll(ArtifactObservationArbitrary(), o =>
         {
-            var upper = OncologyAnalyzer.ClassifyArtifact(o);
-            var lower = OncologyAnalyzer.ClassifyArtifact(o with
+            var upper = ClassifyByScreen(o);
+            var lower = ClassifyByScreen(o with
             {
                 ReferenceAllele = char.ToLowerInvariant(o.ReferenceAllele),
                 AlternateAllele = char.ToLowerInvariant(o.AlternateAllele)
@@ -2064,8 +2077,8 @@ public class OncologyProperties
             // G>T is the canonical OxoG substitution.
             var lo = new OncologyAnalyzer.ArtifactObservation('G', 'T', 10, 10, 5, 5, t.r1Lo, t.r2);
             var hi = lo with { AltReadsR1 = t.r1Hi };
-            var callLo = OncologyAnalyzer.ClassifyArtifact(lo);
-            var callHi = OncologyAnalyzer.ClassifyArtifact(hi);
+            var callLo = ClassifyByScreen(lo);
+            var callHi = ClassifyByScreen(hi);
             // Higher GIV (r1Hi ≥ r1Lo) ⇒ if flagged at lo, still flagged at hi.
             bool monotone = !callLo.IsArtifact || callHi.IsArtifact;
             return monotone
@@ -2087,10 +2100,10 @@ public class OncologyProperties
     {
         return Prop.ForAll(ArtifactListArbitrary(), variants =>
         {
-            var survivors = OncologyAnalyzer.FilterArtifacts(variants);
-            var expected = variants.Where(x => !OncologyAnalyzer.ClassifyArtifact(x).IsArtifact).ToArray();
+            var survivors = FilterByScreen(variants);
+            var expected = variants.Where(x => !ClassifyByScreen(x).IsArtifact).ToArray();
             bool matchesOracle = survivors.SequenceEqual(expected);
-            bool allNonFlagged = survivors.All(x => !OncologyAnalyzer.ClassifyArtifact(x).IsArtifact);
+            bool allNonFlagged = survivors.All(x => !ClassifyByScreen(x).IsArtifact);
             return (matchesOracle && allNonFlagged)
                 .Label($"survivors={survivors.Count}, expected={expected.Length}, allNonFlagged={allNonFlagged}");
         });
@@ -2109,12 +2122,12 @@ public class OncologyProperties
     {
         return Prop.ForAll(ArtifactListArbitrary(), variants =>
         {
-            var detected = OncologyAnalyzer.DetectOxoGArtifacts(variants);
+            var detected = DetectByScreen(variants);
             var expected = variants
                 .Where(o => ExpectedArtifactType(o.ReferenceAllele, o.AlternateAllele)
                                 == OncologyAnalyzer.ArtifactType.OxoG
                             && ExpectedGiv(o.AltReadsR1, o.AltReadsR2) > ArtifactDamagedGivThreshold)
-                .Select(o => OncologyAnalyzer.ClassifyArtifact(o))
+                .Select(o => ClassifyByScreen(o))
                 .ToArray();
             return detected.SequenceEqual(expected)
                 .Label($"detected={detected.Count}, expected={expected.Length}");
@@ -2134,8 +2147,8 @@ public class OncologyProperties
     {
         return Prop.ForAll(ArtifactObservationArbitrary(), o =>
         {
-            var a = OncologyAnalyzer.ClassifyArtifact(o);
-            var b = OncologyAnalyzer.ClassifyArtifact(o);
+            var a = ClassifyByScreen(o);
+            var b = ClassifyByScreen(o);
             return a.Equals(b).Label($"{a} != {b}");
         });
     }
@@ -2146,9 +2159,28 @@ public class OncologyProperties
     {
         return Prop.ForAll(ArtifactListArbitrary(), variants =>
         {
-            var a = OncologyAnalyzer.FilterArtifacts(variants);
-            var b = OncologyAnalyzer.FilterArtifacts(variants);
+            var a = FilterByScreen(variants);
+            var b = FilterByScreen(variants);
             return a.SequenceEqual(b).Label($"a={a.Count}, b={b.Count}");
+        });
+    }
+
+    /// <summary>
+    /// Default (evidence-based) mode: the substitution class and the R1/R2 counts never decide — replacing the
+    /// alleles by any other pair leaves <c>IsArtifact</c> unchanged, and it equals FS &gt; 60 or SOR &gt; 3.
+    /// </summary>
+    [FsCheck.NUnit.Property]
+    public Property Artifact_Default_DependsOnStrandEvidenceOnly()
+    {
+        return Prop.ForAll(ArtifactObservationArbitrary(), o =>
+        {
+            var call = OncologyAnalyzer.ClassifyArtifact(o);
+            var other = OncologyAnalyzer.ClassifyArtifact(
+                o with { ReferenceAllele = 'A', AlternateAllele = 'G', AltReadsR1 = 0, AltReadsR2 = 0 });
+            bool strand = OncologyAnalyzer.CalculateStrandBias(o.RefForward, o.RefReverse, o.AltForward, o.AltReverse) > 60.0
+                || OncologyAnalyzer.CalculateStrandOddsRatio(o.RefForward, o.RefReverse, o.AltForward, o.AltReverse) > 3.0;
+            return (call.IsArtifact == strand && other.IsArtifact == strand && call.ReadOrientationProbability is null)
+                .Label($"{o}: {call.IsArtifact}/{other.IsArtifact}, strand {strand}");
         });
     }
 
@@ -2219,7 +2251,7 @@ public class OncologyProperties
     public void Artifact_OxoGWorkedExample_Anchor()
     {
         var v = new OncologyAnalyzer.ArtifactObservation('G', 'T', 20, 18, 12, 10, 200, 100);
-        var call = OncologyAnalyzer.ClassifyArtifact(v);
+        var call = ClassifyByScreen(v);
         Assert.Multiple(() =>
         {
             Assert.That(call.GivScore, Is.EqualTo(2.0).Within(1e-12));

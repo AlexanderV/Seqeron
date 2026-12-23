@@ -520,6 +520,16 @@ public class OncologyCombinatorialTests
     /// expected values. The grid checks that FFPE ignores GIV while OxoG flips on it, and that FS = 0 only
     /// for the balanced strand table; FilterArtifacts keeps a variant iff it is not flagged (INV-1 subset).
     /// </summary>
+    // Opt-in substitution-class screen (the non-default rule these tests lock).
+    private static readonly OncologyAnalyzer.ArtifactFilterOptions ArtifactScreen =
+        new() { Mode = OncologyAnalyzer.ArtifactDetectionMode.SubstitutionClassScreen };
+
+    private static OncologyAnalyzer.ArtifactCall ClassifyByScreen(OncologyAnalyzer.ArtifactObservation v) =>
+        OncologyAnalyzer.ClassifyArtifact(v, ArtifactScreen);
+
+    private static IReadOnlyList<OncologyAnalyzer.ArtifactObservation> FilterByScreen(
+        IEnumerable<OncologyAnalyzer.ArtifactObservation> v) => OncologyAnalyzer.FilterArtifacts(v, ArtifactScreen);
+
     [Test, Combinatorial]
     public void ClassifyArtifact_StrandGivFamilyGrid_MatchesArtifactRule(
         [Values] StrandSegregation strand,
@@ -534,7 +544,7 @@ public class OncologyCombinatorialTests
             : OncologyAnalyzer.ArtifactType.OxoG;
         bool expectedIsArtifact = family == ArtifactFamily.FfpeDeamination || expectedGiv > 1.5;
 
-        var call = OncologyAnalyzer.ClassifyArtifact(obs);
+        var call = ClassifyByScreen(obs);
 
         call.Type.Should().Be(expectedType, "substitution maps to its disjoint artifact class (INV-4)");
         call.GivScore.Should().BeApproximately(expectedGiv, 1e-12);
@@ -544,7 +554,7 @@ public class OncologyCombinatorialTests
         if (strand == StrandSegregation.Balanced)
             call.StrandBiasPhred.Should().Be(0.0, "[INV-3] a balanced table has Fisher p = 1 → FS = 0");
 
-        var kept = OncologyAnalyzer.FilterArtifacts(new[] { obs });
+        var kept = FilterByScreen(new[] { obs });
         kept.Should().BeSubsetOf(new[] { obs }, "[INV-1] FilterArtifacts ⊆ input");
         kept.Should().HaveCount(expectedIsArtifact ? 0 : 1, "a variant is kept iff it is not flagged");
     }
@@ -561,9 +571,9 @@ public class OncologyCombinatorialTests
         var oxoDamaged = BuildArtifactObservation(ArtifactFamily.OxoG, GivLevel.Damaged, StrandSegregation.Balanced);
         var ffpeBoundary = BuildArtifactObservation(ArtifactFamily.FfpeDeamination, GivLevel.Boundary, StrandSegregation.Balanced);
 
-        OncologyAnalyzer.FilterArtifacts(new[] { oxoBoundary }).Should().ContainSingle("GIV 1.5 is not > 1.5 → OxoG kept");
-        OncologyAnalyzer.FilterArtifacts(new[] { oxoDamaged }).Should().BeEmpty("GIV 2.0 > 1.5 → OxoG removed");
-        OncologyAnalyzer.FilterArtifacts(new[] { ffpeBoundary }).Should().BeEmpty("FFPE is removed regardless of GIV");
+        FilterByScreen(new[] { oxoBoundary }).Should().ContainSingle("GIV 1.5 is not > 1.5 → OxoG kept");
+        FilterByScreen(new[] { oxoDamaged }).Should().BeEmpty("GIV 2.0 > 1.5 → OxoG removed");
+        FilterByScreen(new[] { ffpeBoundary }).Should().BeEmpty("FFPE is removed regardless of GIV");
     }
 
     /// <summary>
@@ -593,8 +603,8 @@ public class OncologyCombinatorialTests
     {
         var realVariant = new OncologyAnalyzer.ArtifactObservation('A', 'G', 30, 0, 0, 30, 200, 100);
 
-        OncologyAnalyzer.ClassifyArtifact(realVariant).Type.Should().Be(OncologyAnalyzer.ArtifactType.None);
-        OncologyAnalyzer.FilterArtifacts(new[] { realVariant }).Should().ContainSingle("A>G is a candidate true variant");
+        ClassifyByScreen(realVariant).Type.Should().Be(OncologyAnalyzer.ArtifactType.None);
+        FilterByScreen(new[] { realVariant }).Should().ContainSingle("A>G is a candidate true variant");
     }
 
     // ═══════════════════════════════════════════════════════════════════════

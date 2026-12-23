@@ -5,6 +5,7 @@
 //         Nature Methods (2017) 14:330 (GIV thresholds). https://www.nature.com/articles/nmeth.4254
 //         Do H., Dobrovic A. (2015). FFPE deamination C:G>T:A. https://www.sciencedirect.com/science/article/pii/S152515781630188X
 //         Damage-estimator, https://github.com/Ettwiller/Damage-estimator ; GATK 4.6.1.0 read-orientation model
+//         GATK FilterMutectCalls ThresholdCalculator; gatk-docs hard filters (FS > 60, SOR > 3)
 //         Broad GATK FisherStrand / StrandBiasTest. https://github.com/broadinstitute/gatk/blob/master/src/main/java/org/broadinstitute/hellbender/tools/walkers/annotator/StrandBiasTest.java
 
 using Obs = Seqeron.Genomics.Oncology.OncologyAnalyzer.ArtifactObservation;
@@ -19,13 +20,219 @@ public class OncologyAnalyzer_FilterArtifacts_Tests
         new(refBase, altBase, RefForward: 10, RefReverse: 10, AltForward: 10, AltReverse: 10,
             AltReadsR1: r1, AltReadsR2: r2);
 
-    #region ClassifyArtifact (substitution classes)
+    private static readonly OncologyAnalyzer.ArtifactFilterOptions Screen =
+        new() { Mode = OncologyAnalyzer.ArtifactDetectionMode.SubstitutionClassScreen };
+
+    #region Default (evidence-based): substitution class is a label, not evidence
+
+    // M1/M2 — a balanced C>T / G>A / G>T / C>A call (e.g. a true somatic variant) is not flagged: GATK has no
+    // substitution-class filter (FilterMutectCalls uses the read-orientation posterior; hard filters use FS/SOR).
+    [TestCase('C', 'T', OncologyAnalyzer.ArtifactType.FfpeDeamination)]
+    [TestCase('G', 'A', OncologyAnalyzer.ArtifactType.FfpeDeamination)]
+    [TestCase('G', 'T', OncologyAnalyzer.ArtifactType.OxoG)]
+    [TestCase('C', 'A', OncologyAnalyzer.ArtifactType.OxoG)]
+    public void ClassifyArtifact_Default_SubstitutionClassAloneNotFlagged(
+        char refBase, char altBase, OncologyAnalyzer.ArtifactType type)
+    {
+        var call = OncologyAnalyzer.ClassifyArtifact(Variant(refBase, altBase, r1: 200, r2: 100));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(call.Type, Is.EqualTo(type));
+            Assert.That(call.IsArtifact, Is.False);
+            Assert.That(call.ReadOrientationProbability, Is.Null, "no orientation data: no posterior, no flag");
+            Assert.That((call.FailsStrandBiasFilter, call.FailsReadOrientationFilter), Is.EqualTo((false, false)));
+        });
+    }
+
+    // GATK generic SNP hard filters (gatk-docs "Apply hard filters to a call set"): FS > 60.0, SOR > 3.0.
+    // FS/SOR of these tables as computed by GATK 4.6.1.0: [10,10,8,0] 15.9988 / 4.4067 (SOR only),
+    // [10,10,5,0] 12.128 / 3.611, [20,0,0,20] 108.38 / 6.089, [40,40,3,0] 6.16 / 2.833.
+    [TestCase(10, 10, 8, 0, true)]
+    [TestCase(10, 10, 5, 0, true)]
+    [TestCase(20, 0, 0, 20, true)]
+    [TestCase(40, 40, 3, 0, false)]
+    [TestCase(10, 10, 10, 10, false)]
+    public void ClassifyArtifact_Default_StrandBiasHardFilters(int refF, int refR, int altF, int altR, bool fails)
+    {
+        var call = OncologyAnalyzer.ClassifyArtifact(new Obs('A', 'G', refF, refR, altF, altR, 0, 0));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(call.IsArtifact, Is.EqualTo(fails));
+            Assert.That(call.FailsStrandBiasFilter, Is.EqualTo(fails));
+            Assert.That(call.StrandOddsRatio,
+                Is.EqualTo(OncologyAnalyzer.CalculateStrandOddsRatio(refF, refR, altF, altR)));
+        });
+    }
+
+    [Test]
+    public void ClassifyArtifact_Default_StrandBiasLimitsAreStrictAndConfigurable()
+    {
+        var variant = new Obs('A', 'G', 10, 10, 8, 0, 0, 0);
+        var call = OncologyAnalyzer.ClassifyArtifact(variant);
+        var atLimit = new OncologyAnalyzer.ArtifactFilterOptions
+        {
+            MaxFisherStrand = call.StrandBiasPhred,
+            MaxStrandOddsRatio = call.StrandOddsRatio
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((OncologyAnalyzer.SnvMaxFisherStrand, OncologyAnalyzer.SnvMaxStrandOddsRatio),
+                Is.EqualTo((60.0, 3.0)));
+            Assert.That(OncologyAnalyzer.ClassifyArtifact(variant, atLimit).IsArtifact, Is.False, "filter is '>'");
+            Assert.That(OncologyAnalyzer.ClassifyArtifact(variant, atLimit with { MaxFisherStrand = 15 }).IsArtifact,
+                Is.True);
+        });
+    }
+
+    // Orientation evidence; posteriors are those of GATK 4.6.1.0 for the priors learned below
+    // (see CalculateReadOrientationArtifactProbability_MatchesGatk).
+    private static Obs Oriented(string context, char alt, int refF1R2, int refF2R1, int altF1R2, int altF2R1) =>
+        new(context[1], alt, 10, 10, 6, 6, 0, 0)
+        {
+            Orientation = new OncologyAnalyzer.ReadOrientationSite(context, alt, refF1R2, refF2R1, altF1R2, altF2R1)
+        };
+
+    private static OncologyAnalyzer.ArtifactFilterOptions WithPriors() =>
+        new() { ReadOrientationPriors = LearnReferencePriors() };
+
+    private static readonly Obs OxoArtifact = Oriented("CCG", 'A', 20, 22, 0, 12);   // p = 0.99945527
+    private static readonly Obs OxoSomatic = Oriented("CCG", 'A', 20, 22, 6, 6);     // p = 8.7854e-6
+    private static readonly Obs FfpeArtifact = Oriented("ACG", 'T', 25, 27, 6, 0);   // p = 0.99484744
+
+    [Test]
+    public void ClassifyArtifact_Default_ReadOrientationPosteriorDecides()
+    {
+        var artifact = OncologyAnalyzer.ClassifyArtifact(OxoArtifact, WithPriors());
+        var somatic = OncologyAnalyzer.ClassifyArtifact(OxoSomatic, WithPriors());
+        var ffpe = OncologyAnalyzer.ClassifyArtifact(FfpeArtifact, WithPriors());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(artifact.ReadOrientationProbability, Is.EqualTo(0.9994552710875153).Within(1e-8));
+            Assert.That((artifact.IsArtifact, artifact.FailsReadOrientationFilter, artifact.FailsStrandBiasFilter),
+                Is.EqualTo((true, true, false)));
+            Assert.That(somatic.ReadOrientationProbability, Is.EqualTo(8.785444774882824E-6).Within(1e-13));
+            Assert.That(somatic.IsArtifact, Is.False, "same class C>A, both orientations: kept");
+            Assert.That(ffpe.Type, Is.EqualTo(OncologyAnalyzer.ArtifactType.FfpeDeamination));
+            Assert.That(ffpe.IsArtifact, Is.True);
+        });
+    }
+
+    [Test]
+    public void ClassifyArtifact_Default_MissingOrientationInputs_NoPosteriorNoFlag()
+    {
+        var noAltCounts = Oriented("CCG", 'A', 20, 22, 0, 0);
+        var unknownContext = OxoArtifact with
+        {
+            Orientation = OxoArtifact.Orientation!.Value with { ReferenceContext = "NCG" }
+        };
+        var emptyPriors = new OncologyAnalyzer.ArtifactFilterOptions
+        {
+            ReadOrientationPriors = new Dictionary<string, OncologyAnalyzer.ReadOrientationPrior>()
+        };
+
+        Assert.Multiple(() =>
+        {
+            foreach (var call in new[]
+            {
+                OncologyAnalyzer.ClassifyArtifact(OxoArtifact),                     // no priors
+                OncologyAnalyzer.ClassifyArtifact(OxoArtifact, emptyPriors),        // context not in the table
+                OncologyAnalyzer.ClassifyArtifact(unknownContext, WithPriors()),    // N context
+                OncologyAnalyzer.ClassifyArtifact(noAltCounts, WithPriors()),       // no alternate reads
+                OncologyAnalyzer.ClassifyArtifact(OxoArtifact with { Orientation = null }, WithPriors()),
+            })
+            {
+                Assert.That(call.ReadOrientationProbability, Is.Null);
+                Assert.That(call.IsArtifact, Is.False);
+            }
+        });
+    }
+
+    [Test]
+    public void ClassifyArtifact_InvalidOrientationOrOptions_Throws()
+    {
+        var wrongRef = OxoArtifact with { ReferenceAllele = 'G' };
+        var wrongAlt = OxoArtifact with { AlternateAllele = 'T' };
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => OncologyAnalyzer.ClassifyArtifact(wrongRef, WithPriors()));
+            Assert.Throws<ArgumentException>(() => OncologyAnalyzer.ClassifyArtifact(wrongAlt));
+            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.ClassifyArtifact(OxoArtifact, null!));
+            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.FilterArtifacts([], null!));
+            foreach (var bad in new[]
+            {
+                new OncologyAnalyzer.ArtifactFilterOptions { ArtifactProbabilityThreshold = 1.1 },
+                new OncologyAnalyzer.ArtifactFilterOptions { ArtifactProbabilityThreshold = double.NaN },
+                new OncologyAnalyzer.ArtifactFilterOptions { MaxFisherStrand = -1 },
+                new OncologyAnalyzer.ArtifactFilterOptions { MaxStrandOddsRatio = double.NaN },
+                new OncologyAnalyzer.ArtifactFilterOptions { Mode = (OncologyAnalyzer.ArtifactDetectionMode)9 },
+            })
+            {
+                Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.FilterArtifacts([], bad));
+            }
+        });
+    }
+
+    // Set threshold = GATK optimal F-score of the posteriors (here the somatic call's 8.8e-6); a set made of one
+    // probable artifact gets threshold 1 (as FilterMutectCalls), whereas a single call uses 0.1.
+    [Test]
+    public void FilterArtifacts_Default_LearnsOrientationThresholdFromTheSet()
+    {
+        var somaticCt = Variant('C', 'T');
+        var variants = new[] { OxoArtifact, somaticCt, OxoSomatic };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.FilterArtifacts(variants, WithPriors()),
+                Is.EqualTo(new[] { somaticCt, OxoSomatic }));
+            Assert.That(OncologyAnalyzer.DetectOxoGArtifacts(variants, WithPriors()), Has.Count.EqualTo(1));
+            Assert.That(OncologyAnalyzer.FilterArtifacts([OxoArtifact], WithPriors()), Has.Count.EqualTo(1));
+            Assert.That(OncologyAnalyzer.ClassifyArtifact(OxoArtifact, WithPriors()).IsArtifact, Is.True);
+            Assert.That(OncologyAnalyzer.DefaultArtifactProbabilityThreshold, Is.EqualTo(0.1));
+            Assert.That(OncologyAnalyzer.FilterArtifacts(
+                [OxoArtifact], WithPriors() with { ArtifactProbabilityThreshold = 0.5 }), Is.Empty);
+            Assert.That(OncologyAnalyzer.FilterArtifacts(
+                variants, WithPriors() with { ArtifactProbabilityThreshold = 1.0 }), Is.EqualTo(variants),
+                "threshold is clamped to 1 - 1e-10");
+        });
+    }
+
+    // Expected: ThresholdCalculator.calculateThresholdBasedOnOptimalFScore of gatk-package-4.6.1.0-local.jar.
+    [TestCase(new double[0], 1.0, 0.0)]
+    [TestCase(new[] { 0.999 }, 1.0, 1.0)]
+    [TestCase(new[] { 0.0, 1.0 }, 1.0, 0.0)]
+    [TestCase(new[] { 0.9, 0.95, 0.99 }, 1.0, 0.9)]
+    [TestCase(new[] { 0.95, 0.0, 0.3, 0.7, 0.4, 0.0, 0.6 }, 1.0, 0.4)]
+    [TestCase(new[] { 0.95, 0.0, 0.3, 0.7, 0.4, 0.0, 0.6 }, 0.5, 0.3)]
+    [TestCase(new[] { 0.95, 0.0, 0.3, 0.7, 0.4, 0.0, 0.6 }, 2.0, 0.7)]
+    [TestCase(new[] { 0.2, 0.5, 0.8 }, 0.5, 0.2)]
+    [TestCase(new[] { 0.2, 0.5, 0.8 }, 2.0, 1.0)]
+    public void CalculateOptimalFScoreThreshold_MatchesGatk(double[] probabilities, double beta, double expected)
+        => Assert.That(OncologyAnalyzer.CalculateOptimalFScoreThreshold(probabilities, beta), Is.EqualTo(expected));
+
+    [Test]
+    public void CalculateOptimalFScoreThreshold_InvalidInput_Throws()
+        => Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => OncologyAnalyzer.CalculateOptimalFScoreThreshold(null!));
+            Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.CalculateOptimalFScoreThreshold([1.5]));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => OncologyAnalyzer.CalculateOptimalFScoreThreshold([0.5], -1));
+        });
+
+    #endregion
+
+    #region Opt-in substitution-class screen
 
     // M1 — FFPE cytosine deamination: C>T (Do & Dobrovic 2015, C:G>T:A).
     [Test]
-    public void ClassifyArtifact_CtoT_ClassifiesAsFfpeDeamination()
+    public void ClassifyArtifact_Screen_CtoT_ClassifiesAsFfpeDeamination()
     {
-        var call = OncologyAnalyzer.ClassifyArtifact(Variant('C', 'T'));
+        var call = OncologyAnalyzer.ClassifyArtifact(Variant('C', 'T'), Screen);
 
         Assert.Multiple(() =>
         {
@@ -37,9 +244,9 @@ public class OncologyAnalyzer_FilterArtifacts_Tests
 
     // M2 — FFPE deamination on the antisense strand: G>A (Do & Dobrovic 2015).
     [Test]
-    public void ClassifyArtifact_GtoA_ClassifiesAsFfpeDeamination()
+    public void ClassifyArtifact_Screen_GtoA_ClassifiesAsFfpeDeamination()
     {
-        var call = OncologyAnalyzer.ClassifyArtifact(Variant('G', 'A'));
+        var call = OncologyAnalyzer.ClassifyArtifact(Variant('G', 'A'), Screen);
 
         Assert.That(call.Type, Is.EqualTo(OncologyAnalyzer.ArtifactType.FfpeDeamination),
             "G>A is the antisense-strand read-out of C>T deamination (C:G>T:A).");
@@ -47,10 +254,10 @@ public class OncologyAnalyzer_FilterArtifacts_Tests
 
     // M3 — OxoG oxidation: G>T (Chen 2017, G>T excess in read 1).
     [Test]
-    public void ClassifyArtifact_GtoT_ClassifiesAsOxoG()
+    public void ClassifyArtifact_Screen_GtoT_ClassifiesAsOxoG()
     {
         // GIV = 200/100 = 2.0 > 1.5 (damaged), so the OxoG class is confirmed and flagged.
-        var call = OncologyAnalyzer.ClassifyArtifact(Variant('G', 'T', r1: 200, r2: 100));
+        var call = OncologyAnalyzer.ClassifyArtifact(Variant('G', 'T', r1: 200, r2: 100), Screen);
 
         Assert.Multiple(() =>
         {
@@ -62,9 +269,9 @@ public class OncologyAnalyzer_FilterArtifacts_Tests
 
     // M4 — OxoG oxidation reverse complement: C>A (Chen 2017, C>A excess in read 2).
     [Test]
-    public void ClassifyArtifact_CtoA_ClassifiesAsOxoG()
+    public void ClassifyArtifact_Screen_CtoA_ClassifiesAsOxoG()
     {
-        var call = OncologyAnalyzer.ClassifyArtifact(Variant('C', 'A', r1: 200, r2: 100));
+        var call = OncologyAnalyzer.ClassifyArtifact(Variant('C', 'A', r1: 200, r2: 100), Screen);
 
         Assert.That(call.Type, Is.EqualTo(OncologyAnalyzer.ArtifactType.OxoG),
             "C>A is the reverse complement of G>T, the read-2 read-out of OxoG.");
@@ -72,9 +279,9 @@ public class OncologyAnalyzer_FilterArtifacts_Tests
 
     // M5 — A>G is neither deamination nor oxidation (the artifact classes are substitution-specific).
     [Test]
-    public void ClassifyArtifact_AtoG_ClassifiesAsNoneAndNotArtifact()
+    public void ClassifyArtifact_Screen_AtoG_ClassifiesAsNoneAndNotArtifact()
     {
-        var call = OncologyAnalyzer.ClassifyArtifact(Variant('A', 'G', r1: 200, r2: 100));
+        var call = OncologyAnalyzer.ClassifyArtifact(Variant('A', 'G', r1: 200, r2: 100), Screen);
 
         Assert.Multiple(() =>
         {
@@ -86,10 +293,10 @@ public class OncologyAnalyzer_FilterArtifacts_Tests
 
     // M5 (extension) — OxoG class but undamaged GIV (≤ 1.5) is NOT flagged: class alone is insufficient.
     [Test]
-    public void ClassifyArtifact_GtoT_LowGiv_NotFlaggedAsArtifact()
+    public void ClassifyArtifact_Screen_GtoT_LowGiv_NotFlaggedAsArtifact()
     {
         // GIV = 100/100 = 1.0 (undamaged): OxoG class present but no read-orientation imbalance.
-        var call = OncologyAnalyzer.ClassifyArtifact(Variant('G', 'T', r1: 100, r2: 100));
+        var call = OncologyAnalyzer.ClassifyArtifact(Variant('G', 'T', r1: 100, r2: 100), Screen);
 
         Assert.Multiple(() =>
         {
@@ -103,7 +310,7 @@ public class OncologyAnalyzer_FilterArtifacts_Tests
     [Test]
     public void ClassifyArtifact_LowercaseBases_ClassifiesSameAsUppercase()
     {
-        var call = OncologyAnalyzer.ClassifyArtifact(Variant('c', 't'));
+        var call = OncologyAnalyzer.ClassifyArtifact(Variant('c', 't'), Screen);
 
         Assert.That(call.Type, Is.EqualTo(OncologyAnalyzer.ArtifactType.FfpeDeamination),
             "Base classification must be case-insensitive (c>t == C>T).");
@@ -272,7 +479,7 @@ public class OncologyAnalyzer_FilterArtifacts_Tests
 
     // M10 — only the OxoG-class variant with GIV > 1.5 is returned.
     [Test]
-    public void DetectOxoGArtifacts_MixedVariants_ReturnsOnlyDamagedOxoG()
+    public void DetectOxoGArtifacts_Screen_MixedVariants_ReturnsOnlyDamagedOxoG()
     {
         var variants = new[]
         {
@@ -282,7 +489,7 @@ public class OncologyAnalyzer_FilterArtifacts_Tests
             Variant('A', 'G', r1: 200, r2: 100), // non-artifact
         };
 
-        var oxoG = OncologyAnalyzer.DetectOxoGArtifacts(variants);
+        var oxoG = OncologyAnalyzer.DetectOxoGArtifacts(variants, Screen);
 
         Assert.Multiple(() =>
         {
@@ -313,7 +520,7 @@ public class OncologyAnalyzer_FilterArtifacts_Tests
 
     // M11 / INV-01 — artifacts removed, real variant kept; result is a subset in input order.
     [Test]
-    public void FilterArtifacts_RemovesArtifactsKeepsRealVariant()
+    public void FilterArtifacts_Screen_RemovesArtifactsKeepsRealVariant()
     {
         var real = Variant('A', 'G', r1: 50, r2: 50);       // non-artifact, must survive
         var variants = new[]
@@ -323,7 +530,7 @@ public class OncologyAnalyzer_FilterArtifacts_Tests
             Variant('G', 'T', r1: 200, r2: 100),             // OxoG GIV 2.0 -> removed
         };
 
-        var kept = OncologyAnalyzer.FilterArtifacts(variants);
+        var kept = OncologyAnalyzer.FilterArtifacts(variants, Screen);
 
         Assert.Multiple(() =>
         {
@@ -333,13 +540,31 @@ public class OncologyAnalyzer_FilterArtifacts_Tests
         });
     }
 
+    // M11 (default) — the same candidates carry no strand bias and no orientation data: nothing is removed.
+    [Test]
+    public void FilterArtifacts_Default_KeepsClassOnlyCandidates()
+    {
+        var variants = new[]
+        {
+            Variant('C', 'T', r1: 30, r2: 30),
+            Variant('A', 'G', r1: 50, r2: 50),
+            Variant('G', 'T', r1: 200, r2: 100),
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.FilterArtifacts(variants), Is.EqualTo(variants));
+            Assert.That(OncologyAnalyzer.DetectOxoGArtifacts(variants), Is.Empty);
+        });
+    }
+
     // FilterArtifacts keeps an OxoG-class variant whose GIV is undamaged (≤ 1.5).
     [Test]
-    public void FilterArtifacts_KeepsOxoGClassVariantWithUndamagedGiv()
+    public void FilterArtifacts_Screen_KeepsOxoGClassVariantWithUndamagedGiv()
     {
         var variants = new[] { Variant('G', 'T', r1: 100, r2: 100) }; // OxoG class, GIV 1.0 (undamaged)
 
-        var kept = OncologyAnalyzer.FilterArtifacts(variants);
+        var kept = OncologyAnalyzer.FilterArtifacts(variants, Screen);
 
         Assert.That(kept, Has.Count.EqualTo(1),
             "An OxoG-class substitution without read-orientation imbalance is not filtered as an artifact.");

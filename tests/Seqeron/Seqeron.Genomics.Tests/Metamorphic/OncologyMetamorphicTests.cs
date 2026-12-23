@@ -380,6 +380,13 @@ public class OncologyMetamorphicTests
     // ───────────────────────────────────────────────────────────────────────────
 
     // A>G is not an artifact substitution class → always a survivor.
+    // Opt-in substitution-class screen (the non-default rule these tests lock).
+    private static readonly OncologyAnalyzer.ArtifactFilterOptions ArtifactScreen =
+        new() { Mode = OncologyAnalyzer.ArtifactDetectionMode.SubstitutionClassScreen };
+
+    private static IReadOnlyList<OncologyAnalyzer.ArtifactObservation> FilterByScreen(
+        IEnumerable<OncologyAnalyzer.ArtifactObservation> v) => OncologyAnalyzer.FilterArtifacts(v, ArtifactScreen);
+
     private static OncologyAnalyzer.ArtifactObservation PassingVariant() =>
         new('A', 'G', 10, 10, 5, 5, 5, 5);
 
@@ -394,7 +401,7 @@ public class OncologyMetamorphicTests
     public void FilterArtifacts_StricterEvidence_SubsetOfSurvivors()
     {
         bool SurvivesOxoG(int altR1, int altR2) =>
-            OncologyAnalyzer.FilterArtifacts(new[] { OxoG(altR1, altR2) }).Count == 1;
+            FilterByScreen(new[] { OxoG(altR1, altR2) }).Count == 1;
 
         // GIV = altR1/altR2: 0.5, 1.0, 1.5 survive (≤ 1.5); 2.0, 3.0 are filtered.
         SurvivesOxoG(5, 10).Should().BeTrue(because: "GIV 0.5 ≤ 1.5 is not damaged");
@@ -404,7 +411,7 @@ public class OncologyMetamorphicTests
 
         // Subset invariant: survivors ⊆ candidates.
         var candidates = new[] { PassingVariant(), OxoG(5, 10), OxoG(30, 10), PassingVariant() };
-        var survivors = OncologyAnalyzer.FilterArtifacts(candidates);
+        var survivors = FilterByScreen(candidates);
         survivors.Count.Should().BeLessThanOrEqualTo(candidates.Length);
         survivors.Should().OnlyContain(v => candidates.Contains(v), because: "every survivor is one of the candidates");
     }
@@ -418,12 +425,12 @@ public class OncologyMetamorphicTests
     public void FilterArtifacts_DuplicatePassingVariant_StillPasses()
     {
         var passing = PassingVariant();
-        OncologyAnalyzer.FilterArtifacts(new[] { passing }).Should().ContainSingle();
-        OncologyAnalyzer.FilterArtifacts(new[] { passing, passing }).Count
+        FilterByScreen(new[] { passing }).Should().ContainSingle();
+        FilterByScreen(new[] { passing, passing }).Count
             .Should().Be(2, because: "a duplicate of a surviving variant is judged identically and also survives");
 
         var ffpe = new OncologyAnalyzer.ArtifactObservation('C', 'T', 10, 10, 5, 5, 5, 5); // FFPE deamination → always artifact
-        OncologyAnalyzer.FilterArtifacts(new[] { ffpe, ffpe })
+        FilterByScreen(new[] { ffpe, ffpe })
             .Should().BeEmpty(because: "duplicating an artifact keeps both copies filtered");
     }
 

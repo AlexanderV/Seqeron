@@ -82,6 +82,19 @@ public sealed class OncologyArtifactFuzzTests
 {
     private const double GivThreshold = DamagedGivThreshold; // 1.5
 
+    // Opt-in substitution-class screen (the non-default rule these tests lock).
+    private static readonly ArtifactFilterOptions ArtifactScreen =
+        new() { Mode = ArtifactDetectionMode.SubstitutionClassScreen };
+
+    private static ArtifactCall ClassifyByScreen(ArtifactObservation v) =>
+        OncologyAnalyzer.ClassifyArtifact(v, ArtifactScreen);
+
+    private static IReadOnlyList<ArtifactObservation> FilterByScreen(
+        IEnumerable<ArtifactObservation> v) => OncologyAnalyzer.FilterArtifacts(v, ArtifactScreen);
+
+    private static IReadOnlyList<ArtifactCall> DetectByScreen(
+        IEnumerable<ArtifactObservation> v) => OncologyAnalyzer.DetectOxoGArtifacts(v, ArtifactScreen);
+
     // The four artifact substitutions and a representative non-artifact set.
     private static readonly (char Ref, char Alt)[] FfpeSubs = { ('C', 'T'), ('G', 'A') };
     private static readonly (char Ref, char Alt)[] OxoGSubs = { ('G', 'T'), ('C', 'A') };
@@ -154,14 +167,14 @@ public sealed class OncologyArtifactFuzzTests
     {
         var v = Obs('A', 'G', rf: 20, rr: 20, af: 20, ar: 20, r1: 50, r2: 50);
 
-        var call = ClassifyArtifact(v);
+        var call = ClassifyByScreen(v);
 
         call.Type.Should().Be(ArtifactType.None, "A>G is not an FFPE/OxoG substitution class (§2.2)");
         call.IsArtifact.Should().BeFalse("a balanced non-artifact substitution is a candidate true variant");
         call.StrandBiasPhred.Should().BeApproximately(0.0, 1e-9,
             "balanced table [20,20,20,20] ⇒ p ≈ 1 ⇒ FS ≈ 0 (INV-03)");
         call.GivScore.Should().Be(1.0, "equal read1/read2 alt counts ⇒ GIV = 1 (INV-02)");
-        FilterArtifacts(new[] { v }).Should().ContainSingle().Which.Should().Be(v);
+        FilterByScreen(new[] { v }).Should().ContainSingle().Which.Should().Be(v);
     }
 
     // A canonical OxoG G>T with a strand-biased table and a damaging GIV (200/100 = 2.0 > 1.5) must be
@@ -172,7 +185,7 @@ public sealed class OncologyArtifactFuzzTests
         // Worked example (§7.1): strand table [20,0,0,20] ⇒ p = 1.4508889e-11 ⇒ FS = 108.38365838736458.
         var v = Obs('G', 'T', rf: 20, rr: 0, af: 0, ar: 20, r1: 200, r2: 100);
 
-        var call = ClassifyArtifact(v);
+        var call = ClassifyByScreen(v);
 
         call.Type.Should().Be(ArtifactType.OxoG, "G>T is the OxoG substitution class (§2.2)");
         call.GivScore.Should().Be(2.0, "GIV = 200/100 = 2.0 > 1.5 ⇒ damaged (§4.2)");
@@ -187,7 +200,7 @@ public sealed class OncologyArtifactFuzzTests
     {
         var v = Obs('C', 'T', rf: 30, rr: 30, af: 25, ar: 25, r1: 40, r2: 40);
 
-        var call = ClassifyArtifact(v);
+        var call = ClassifyByScreen(v);
 
         call.Type.Should().Be(ArtifactType.FfpeDeamination);
         call.IsArtifact.Should().BeTrue("FFPE deamination is flagged by class alone (§4.2)");
@@ -202,7 +215,7 @@ public sealed class OncologyArtifactFuzzTests
     {
         var v = Obs('C', 'A', rf: 15, rr: 15, af: 12, ar: 13, r1: 30, r2: 30);
 
-        var call = ClassifyArtifact(v);
+        var call = ClassifyByScreen(v);
 
         call.Type.Should().Be(ArtifactType.OxoG, "C>A is the OxoG class");
         call.GivScore.Should().Be(1.0);
@@ -231,8 +244,8 @@ public sealed class OncologyArtifactFuzzTests
     [Test]
     public void ClassifyArtifact_LowercaseBases_ClassifiedSameAsUppercase()
     {
-        var upper = ClassifyArtifact(Obs('G', 'T', r1: 200, r2: 100));
-        var lower = ClassifyArtifact(Obs('g', 't', r1: 200, r2: 100));
+        var upper = ClassifyByScreen(Obs('G', 'T', r1: 200, r2: 100));
+        var lower = ClassifyByScreen(Obs('g', 't', r1: 200, r2: 100));
 
         lower.Type.Should().Be(upper.Type, "bases are upper-cased before classification (§3.3)");
         lower.IsArtifact.Should().Be(upper.IsArtifact);
@@ -286,7 +299,7 @@ public sealed class OncologyArtifactFuzzTests
         var v = Obs('G', 'T', rf: 0, rr: 0, af: 0, ar: 0, r1: 0, r2: 0);
 
         ArtifactCall call = default;
-        FluentActions.Invoking(() => call = ClassifyArtifact(v))
+        FluentActions.Invoking(() => call = ClassifyByScreen(v))
             .Should().NotThrow("zero depth must not crash the classifier");
 
         call.Type.Should().Be(ArtifactType.OxoG);
@@ -320,7 +333,7 @@ public sealed class OncologyArtifactFuzzTests
             var v = Obs(r, a, rf, rr, af, ar, r1, r2);
 
             ArtifactCall call = default;
-            FluentActions.Invoking(() => call = ClassifyArtifact(v))
+            FluentActions.Invoking(() => call = ClassifyByScreen(v))
                 .Should().NotThrow($"seed {seed}: zero-depth table {(r, a, rf, rr, af, ar, r1, r2)} must not crash");
 
             AssertWellFormedCall(call);
@@ -358,7 +371,7 @@ public sealed class OncologyArtifactFuzzTests
         double.IsPositiveInfinity(giv).Should().BeTrue("read2 = 0, read1 > 0 ⇒ maximal one-sided imbalance (§6.1)");
 
         // The +∞ GIV must drive the OxoG flag — it is a guarded sentinel, compared as +∞ > 1.5.
-        var call = ClassifyArtifact(Obs('G', 'T', r1: 50, r2: 0));
+        var call = ClassifyByScreen(Obs('G', 'T', r1: 50, r2: 0));
         call.GivScore.Should().Be(double.PositiveInfinity);
         call.IsArtifact.Should().BeTrue("OxoG with GIV = +∞ > 1.5 is flagged (the sentinel must compare, not crash)");
     }
@@ -370,7 +383,7 @@ public sealed class OncologyArtifactFuzzTests
     {
         var v = Obs('A', 'G', rf: 200, rr: 0, af: 0, ar: 200, r1: 100, r2: 100);
 
-        var call = ClassifyArtifact(v);
+        var call = ClassifyByScreen(v);
 
         call.Type.Should().Be(ArtifactType.None);
         call.StrandBiasPhred.Should().BeGreaterThan(100.0, "extreme bias ⇒ large FS");
@@ -421,7 +434,7 @@ public sealed class OncologyArtifactFuzzTests
             var v = Obs(r, a, rf, rr, af, ar, r1, r2);
 
             ArtifactCall call = default;
-            FluentActions.Invoking(() => call = ClassifyArtifact(v))
+            FluentActions.Invoking(() => call = ClassifyByScreen(v))
                 .Should().NotThrow($"seed {seed}: extreme bias/GIV must not crash");
 
             // FS must remain FINITE (no leaked +∞ from a p-value of exactly 0).
@@ -444,11 +457,11 @@ public sealed class OncologyArtifactFuzzTests
             .Select(s => Obs(s.Ref, s.Alt, rf: 20, rr: 20, af: 18, ar: 17, r1: 40, r2: 38))
             .ToList();
 
-        var kept = FilterArtifacts(input);
+        var kept = FilterByScreen(input);
 
         kept.Should().Equal(input, "no variant is an artifact ⇒ the filter keeps every one, in order");
-        DetectOxoGArtifacts(input).Should().BeEmpty("none is an OxoG-class artifact");
-        input.Select(ClassifyArtifact).Should().OnlyContain(c => !c.IsArtifact);
+        DetectByScreen(input).Should().BeEmpty("none is an OxoG-class artifact");
+        input.Select(ClassifyByScreen).Should().OnlyContain(c => !c.IsArtifact);
     }
 
     // Even OxoG-class substitutions with BALANCED GIV (≤ 1.5) all pass — GIV gates OxoG flagging.
@@ -459,8 +472,8 @@ public sealed class OncologyArtifactFuzzTests
             .Select(s => Obs(s.Ref, s.Alt, rf: 25, rr: 24, af: 20, ar: 21, r1: 30, r2: 30))
             .ToList();
 
-        FilterArtifacts(input).Should().Equal(input, "OxoG with GIV = 1.0 ≤ 1.5 is not confirmed damage (§4.2)");
-        DetectOxoGArtifacts(input).Should().BeEmpty("none exceeds the GIV threshold");
+        FilterByScreen(input).Should().Equal(input, "OxoG with GIV = 1.0 ≤ 1.5 is not confirmed damage (§4.2)");
+        DetectByScreen(input).Should().BeEmpty("none exceeds the GIV threshold");
     }
 
     // Fuzz all-pass: random balanced non-artifact variants — never flagged, filter is total identity.
@@ -483,11 +496,11 @@ public sealed class OncologyArtifactFuzzTests
                     depth, depth + rng.Next(-2, 3)));
             }
 
-            var kept = FilterArtifacts(input);
+            var kept = FilterByScreen(input);
 
             kept.Should().Equal(input, $"seed {seed}: non-artifact substitutions always pass");
             AssertOrderedSubsetOfInput(kept, input);
-            input.Select(ClassifyArtifact).Should().OnlyContain(c => !c.IsArtifact,
+            input.Select(ClassifyByScreen).Should().OnlyContain(c => !c.IsArtifact,
                 $"seed {seed}: no None-class variant may be flagged");
         }
     }
@@ -512,11 +525,11 @@ public sealed class OncologyArtifactFuzzTests
             input.Add(Obs(r, a, r1: 200, r2: 100)); // GIV = 2.0 > 1.5 ⇒ damaged OxoG
         }
 
-        FilterArtifacts(input).Should().BeEmpty("every variant is a flagged artifact ⇒ nothing survives the filter");
-        input.Select(ClassifyArtifact).Should().OnlyContain(c => c.IsArtifact);
+        FilterByScreen(input).Should().BeEmpty("every variant is a flagged artifact ⇒ nothing survives the filter");
+        input.Select(ClassifyByScreen).Should().OnlyContain(c => c.IsArtifact);
 
         // The two OxoG entries must surface from DetectOxoGArtifacts.
-        DetectOxoGArtifacts(input).Should().HaveCount(2)
+        DetectByScreen(input).Should().HaveCount(2)
             .And.OnlyContain(c => c.Type == ArtifactType.OxoG && c.IsArtifact);
     }
 
@@ -526,8 +539,8 @@ public sealed class OncologyArtifactFuzzTests
     {
         var input = OxoGSubs.Select(s => Obs(s.Ref, s.Alt, r1: 30, r2: 0)).ToList(); // GIV = +∞
 
-        FilterArtifacts(input).Should().BeEmpty("GIV = +∞ > 1.5 ⇒ all flagged");
-        DetectOxoGArtifacts(input).Should().HaveCount(input.Count);
+        FilterByScreen(input).Should().BeEmpty("GIV = +∞ > 1.5 ⇒ all flagged");
+        DetectByScreen(input).Should().HaveCount(input.Count);
     }
 
     // Fuzz all-fail: random mixes of FFPE (any GIV) and OxoG (forced GIV > 1.5) — always all flagged.
@@ -560,10 +573,10 @@ public sealed class OncologyArtifactFuzzTests
                 }
             }
 
-            var kept = FilterArtifacts(input);
+            var kept = FilterByScreen(input);
 
             kept.Should().BeEmpty($"seed {seed}: every variant is a clear artifact ⇒ filter empty");
-            input.Select(ClassifyArtifact).Should().OnlyContain(c => c.IsArtifact,
+            input.Select(ClassifyByScreen).Should().OnlyContain(c => c.IsArtifact,
                 $"seed {seed}: all flagged");
         }
     }
@@ -575,21 +588,21 @@ public sealed class OncologyArtifactFuzzTests
     [Test]
     public void FilterArtifacts_EmptyList_ReturnsEmpty_NoThrow()
     {
-        FilterArtifacts(Array.Empty<ArtifactObservation>()).Should().BeEmpty();
+        FilterByScreen(Array.Empty<ArtifactObservation>()).Should().BeEmpty();
     }
 
     [Test]
     public void DetectOxoGArtifacts_EmptyList_ReturnsEmpty_NoThrow()
     {
-        DetectOxoGArtifacts(Array.Empty<ArtifactObservation>()).Should().BeEmpty();
+        DetectByScreen(Array.Empty<ArtifactObservation>()).Should().BeEmpty();
     }
 
     [Test]
     public void NullVariants_ThrowArgumentNull()
     {
-        FluentActions.Invoking(() => FilterArtifacts(null!))
+        FluentActions.Invoking(() => FilterByScreen(null!))
             .Should().Throw<ArgumentNullException>();
-        FluentActions.Invoking(() => DetectOxoGArtifacts(null!))
+        FluentActions.Invoking(() => DetectByScreen(null!))
             .Should().Throw<ArgumentNullException>();
     }
 
@@ -635,13 +648,13 @@ public sealed class OncologyArtifactFuzzTests
             IReadOnlyList<ArtifactCall> oxoG = null!;
             FluentActions.Invoking(() =>
             {
-                kept = FilterArtifacts(input);
-                oxoG = DetectOxoGArtifacts(input);
+                kept = FilterByScreen(input);
+                oxoG = DetectByScreen(input);
             }).Should().NotThrow($"seed {seed}: mixed set must not crash");
 
             AssertOrderedSubsetOfInput(kept, input);
 
-            var calls = input.Select(ClassifyArtifact).ToList();
+            var calls = input.Select(ClassifyByScreen).ToList();
             foreach (var c in calls)
             {
                 AssertWellFormedCall(c);
@@ -655,6 +668,41 @@ public sealed class OncologyArtifactFuzzTests
             oxoG.Count.Should().Be(calls.Count(c => c.Type == ArtifactType.OxoG && c.IsArtifact),
                 $"seed {seed}: DetectOxoGArtifacts returns exactly the flagged OxoG calls");
             oxoG.Should().OnlyContain(c => c.Type == ArtifactType.OxoG && c.IsArtifact);
+        }
+    }
+
+    // Default (evidence-based) mode with random strand and orientation counts and priors learned from the same
+    // sites: never throws; probabilities lie in [0, 1]; the flag is exactly strand OR orientation.
+    [Test]
+    public void ArtifactDefaultMode_RandomEvidence_WellFormed()
+    {
+        for (int seed = 0; seed < 50; seed++)
+        {
+            var rng = new Random(seed);
+            var input = new List<ArtifactObservation>();
+            for (int i = 0; i < 30; i++)
+            {
+                string context = new([.. Enumerable.Range(0, 3).Select(_ => "ACGT"[rng.Next(4)])]);
+                char alt = "ACGT".Replace(context[1].ToString(), "")[rng.Next(3)];
+                input.Add(new(context[1], alt, rng.Next(40), rng.Next(40), rng.Next(40), rng.Next(40), 0, 0)
+                {
+                    Orientation = new(context, alt, rng.Next(300), rng.Next(300), rng.Next(30), rng.Next(30))
+                });
+            }
+
+            var options = new ArtifactFilterOptions
+            {
+                ReadOrientationPriors = LearnReadOrientationModel(input.Select(v => v.Orientation!.Value))
+            };
+
+            var kept = OncologyAnalyzer.FilterArtifacts(input, options);
+            AssertOrderedSubsetOfInput(kept, input);
+
+            foreach (var call in input.Select(v => OncologyAnalyzer.ClassifyArtifact(v, options)))
+            {
+                (call.ReadOrientationProbability ?? 0).Should().BeInRange(0, 1);
+                call.IsArtifact.Should().Be(call.FailsStrandBiasFilter || call.FailsReadOrientationFilter);
+            }
         }
     }
 
