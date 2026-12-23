@@ -5,12 +5,12 @@
 | Algorithm Group | FileIO |
 | Test Unit ID | PARSE-GENBANK-001 |
 | Related Projects | N/A |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-04-30 |
+| Implementation Status | Complete |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-GenBank parsing reads NCBI GenBank flat-file records that combine nucleotide sequence, metadata, references, and annotated feature tables.[1][2][3] In this repository, `GenBankParser` parses record headers, references, features, and `ORIGIN` sequence data from strings and files; exposes location parsing and feature access helpers; extracts subsequences for annotated features; and translates CDS features to amino-acid strings. The implementation follows the main GenBank/INSDC record model but is simplified relative to full GenBank validation and exact source-to-source round-tripping.[1][2][3]
+GenBank parsing reads NCBI GenBank flat-file records that combine nucleotide sequence, metadata, references, and annotated feature tables.[1][2][3] In this repository, `GenBankParser` parses record headers, references, features, and `ORIGIN` sequence data from strings and files; exposes location parsing and feature access helpers; extracts subsequences for annotated features; and translates CDS features to amino-acid strings. The implementation follows the GenBank release notes (3.4) and the INSDC Feature Table Definition and writes records back with `ToGenBankString`.[1][2][3]
 
 ## 2. Scientific / Formal Basis
 
@@ -44,7 +44,7 @@ ORIGIN
 //
 ```
 
-The `LOCUS` line fields from the current document are:[1][2]
+The `LOCUS` line is parsed token by token (release notes 3.4.4.1: column positions are not guaranteed). Typical columns, used by the writer, are:[1][2]
 
 | Field | Position | Description |
 |-------|----------|-------------|
@@ -134,34 +134,32 @@ Feature-location forms are:[3]
 
 ### 3.3 Preconditions and Validation
 
-`ParseFile(...)` and `Parse(...)` return no records for null, empty, or missing input. Records are split on `\n//` and parsed only when the resulting block begins with `LOCUS`. `KEYWORDS` containing a single `.` are normalized to an empty keyword list. `ParseLocation("")` returns a zeroed location with no parts. Sequence parsing removes digits and spaces from `ORIGIN` content and uppercases the remaining letters.
+`ParseFile(...)` and `Parse(...)` return no records for null, empty, or missing input. A record starts at a line beginning `LOCUS` (any preceding text is ignored) and ends at a line beginning `//` or at end of input. A location that is not valid INSDC syntax has no parts and `Start = End = 0`.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. Split the input on the GenBank record terminator `//`.
-2. For each block beginning with `LOCUS`, parse top-level sections by header keyword.
-3. Parse the `LOCUS` line into locus name, length, molecule type, topology, division, and date.
-4. Parse references and features from their indented substructure.
-5. Extract sequence letters from the `ORIGIN` section.
-6. Expose helper operations for location parsing, feature selection, subsequence extraction, qualifier lookup, and CDS translation.
+1. Read records line by line (`LOCUS` ... `//`); a keyword in column 1 opens a section.
+2. `DEFINITION` is joined with spaces and its closing period removed (syntax, not data); `KEYWORDS` split on `;` only; `ACCESSION` keeps secondary accessions; `VERSION` separates the legacy GI; an organism name wrapped before the lineage is rejoined; `COMMENT`, `DBLINK`, `DBSOURCE`, `REFERENCE` sub-fields are kept.
+3. A feature location may wrap over several lines; a quoted qualifier value runs to its closing quote; every occurrence of a repeated qualifier is kept in `Feature.QualifierValues`.
+4. The sequence is taken from the lines after `ORIGIN` (the `ORIGIN` line itself is free text).
 
-### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
+### 4.2 Decision Rules
 
-Feature qualifiers preserve the standard GenBank feature-table style:
+Locations are parsed once, by `FeatureLocationHelper.TryParseLocation` (shared with EMBL extraction):
 
-```text
-     CDS             complement(join(123..456,789..900))
-                     /gene="example"
-                     /product="protein"
-```
+| Form | Segments / extraction |
+|------|-----------------------|
+| `complement(join(a,b))` | complement(b), complement(a) |
+| `join(complement(a),b)` | per-segment strand |
+| `n^n+1`, `n^1` | site between bases; extracts nothing |
+| `acc.v:n..m` | remote segment; extracted only by `ResolveLocationSequence` with a resolver |
+| `(a.b)`, `one-of(..)` | outer bound |
+| `n.m` (deprecated) | the range n..m |
+| `2644..159` | circular record: split at the origin; linear record: invalid |
 
-CDS translation follows this decision rule in the repository:
-
-1. If the CDS already has a `/translation` qualifier, return that value.
-2. Otherwise extract the nucleotide sequence for the CDS location.
-3. Translate the extracted DNA with the built-in codon table.
+`TranslateCDS` returns `/translation` when present. Otherwise it translates with `/transl_table` (default 1) from `/codon_start`; a start codon at a 5' end not marked incomplete reads as M and a final stop codon is dropped (as Biopython `SeqFeature.translate`); `/transl_except` is applied only with `applyTranslationExceptions: true`.
 
 ### 4.3 Complexity
 
@@ -176,7 +174,7 @@ CDS translation follows this decision rule in the repository:
 
 ### 5.1 Location and Entry Points
 
-**Implementation locations:** [GenBankParser.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GenBankParser.cs), [SequenceFormatHelper.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceFormatHelper.cs), [FeatureLocationHelper.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FeatureLocationHelper.cs)
+**Implementation locations:** [GenBankParser.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GenBankParser.cs), [FeatureLocationHelper.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FeatureLocationHelper.cs)
 
 - `GenBankParser.ParseFile(string)` and `GenBankParser.Parse(string)`: Parse GenBank records from files or text.
 - `GenBankParser.ParseLocation(string)`: Parses GenBank/INSDC feature locations.
@@ -184,28 +182,20 @@ CDS translation follows this decision rule in the repository:
 - `GenBankParser.ExtractSequence(...)`: Extracts subsequences for parsed feature locations.
 - `GenBankParser.GetQualifier(...)`: Reads one qualifier from a parsed feature.
 - `GenBankParser.TranslateCDS(...)`: Returns a `/translation` qualifier when present or translates extracted DNA with the built-in codon table.
-- `SequenceFormatHelper.ParseLocationParts(...)` and `FeatureLocationHelper.ExtractSequence(...)`: Shared location and sequence helpers.
+- `GenBankParser.ReadRecords(TextReader)`: streaming parse.
+- `GenBankParser.ToGenBankString(record)` ([GenBankWriter.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GenBankWriter.cs)): writer.
+- `GenBankParser.ResolveLocationSequence(...)`, `FeatureLocationHelper.TryParseLocation(...)`: remote-aware assembly and the location parser.
+- `SequenceIO.ParseGenBank/ToGenBank` delegate to `GenBankParser`.
 
 ### 5.2 Current Behavior
 
-The parser splits records on `\n//` and only processes trimmed blocks that begin with `LOCUS`. Continuation lines are merged into their owning section, so multi-line fields become single logical strings. `KEYWORDS` containing only `.` become an empty list. The organism name is parsed from `SOURCE`, while the taxonomy lineage is taken from the indented `ORGANISM` subsection. Sequence extraction removes digits and whitespace from `ORIGIN` lines and uppercases the remaining letters. `TranslateCDS(...)` first returns an existing `/translation` qualifier and otherwise uses a built-in standard codon table that maps unknown codons to `X`.
+`Feature.Qualifiers` keeps the last value of a repeated qualifier; `QualifierValues` keeps all. `Is5PrimePartial` / `Is3PrimePartial` report the `<` / `>` markers (coordinate ends). The `CONTIG` join of a CON record is kept in `AdditionalFields["CONTIG"]`; the sequence of such a record is empty.
 
-### 5.3 Conformance to Theory / Spec
+### 5.3 Conformance
 
-**Implemented (verbatim from the cited theory/spec):**
+Checked against Biopython 1.89 on its GenBank test files (header fields, references, feature parts, qualifiers, extraction and CDS translation) and on 20,000 generated location strings; the writer's output re-parses to the same Biopython record. Deliberate differences: unbalanced or doubly complemented locations are rejected (Biopython tolerates some); `n.m` is accepted.
 
-- Parsing of core GenBank sections including `LOCUS`, `DEFINITION`, `ACCESSION`, `VERSION`, `KEYWORDS`, `SOURCE`, `REFERENCE`, `FEATURES`, and `ORIGIN`.[1][2]
-- INSDC location parsing for ranges, `complement(...)`, `join(...)`, `order(...)`, and partial markers.[3]
-- Feature-level subsequence extraction using 1-based inclusive coordinates.
-
-**Intentionally simplified:**
-
-- Feature qualifiers are preserved as flat key/value strings assembled from continuation lines; **consequence:** original qualifier formatting and richer structure are not round-tripped.
-- `TranslateCDS(...)` uses a built-in standard codon table when `/translation` is absent; **consequence:** translation does not vary by alternative genetic-code metadata.
-
-**Not implemented:**
-
-- Validation that the declared `LOCUS` sequence length matches the parsed `ORIGIN` sequence exactly; **users should rely on:** no current alternative in this repository.
+**Not implemented:** validation that the `LOCUS` length equals the number of sequence letters; assembling CON records from their `CONTIG` join.
 
 ## 6. Edge Cases and Limitations
 
@@ -215,13 +205,13 @@ The parser splits records on `\n//` and only processes trimmed blocks that begin
 |------|-------------------|-----------|
 | Empty or null input | Returns no records | Explicit early-return guards |
 | Missing file | Returns no records | `ParseFile(...)` checks for existence |
-| Multiple records in one file | Parsed by splitting on `//` | GenBank record delimiter handling |
+| Multiple records in one file | Each `LOCUS` ... `//` block | GenBank record delimiter handling |
 | `KEYWORDS   .` | Produces an empty keyword list | Repository normalization behavior |
 | Sequence lines with counts and spacing | Letters are extracted and uppercased | `ORIGIN` normalization |
 
 ### 6.2 Limitations
 
-The parser is suitable for ingesting and querying GenBank-like records, but it does not preserve exact input formatting or validate every declared field against the parsed content. Sequence case is normalized to uppercase.
+The writer re-wraps lines (exact input formatting is not preserved). Sequence case is normalized to uppercase.
 
 ## 7. Examples and Related Material
 

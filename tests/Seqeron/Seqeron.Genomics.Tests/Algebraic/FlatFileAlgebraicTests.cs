@@ -109,7 +109,9 @@ public class FlatFileAlgebraicTests
     {
         var parsed = SequenceIO.ParseEmblString(MinimalEmbl).Single();
         parsed.Id.Should().Be("EMBLSEQ");
-        parsed.Accession.Should().Be("XY98765");
+        // The first ID field is the primary accession (User Manual 3.4.1); Biopython 1.89 id = EMBLSEQ,
+        // accessions = [EMBLSEQ, XY98765].
+        parsed.Accession.Should().Be("EMBLSEQ");
         parsed.Description.Should().Be("a sample embl record");
         parsed.Organism.Should().Be("Escherichia coli");
         parsed.Sequence.Should().Be("ACGTACGTACGTACGTACGT");

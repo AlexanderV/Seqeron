@@ -267,7 +267,7 @@ Transversions (purine↔pyrimidine):
 1. **Position Invariant:** POS is always 1-based positive integer
 2. **Quality Invariant:** QUAL is non-negative when present, or null when "."
 3. **Filter Invariant:** FILTER "PASS" = record evaluated and passed all filters. FILTER "." = no filtering applied (record unevaluated). These are distinct states per VCF 4.3 spec and GATK documentation.
-4. **Variant Length Invariant:** |len(ALT) - len(REF)| gives indel length
+4. **Variant Length Invariant:** |len(ALT) - len(REF)| gives indel length for sequence alleles; symbolic alleles take it from SVLEN/END (§7)
 5. **Ti/Tv Ratio Invariant:** Typically 2.0-2.1 for whole genome, ~3.0 for exome in humans. Ti/Tv ratio must account for all ALT alleles at multi-allelic sites, not just the first.
 6. **Missing Genotype Invariant:** Allele value "." in GT field = missing data (Danecek 2011). Zygosity (het/hom) is indeterminate when any allele is missing.
 7. **Spanning Deletion Invariant:** ALT value "*" = upstream deletion spanning this position (VCF 4.3 §5.5). Classified as Symbolic, not SNP/indel.
@@ -316,3 +316,34 @@ Tests validated against real-world VCF sources:
 - **2026-03-11**: Spec-compliance audit — corrected 5 deviations: FILTER "." ≠ PASS distinction, missing allele zygosity, multi-allelic Ti/Tv, "*" spanning deletion, all 4 breakend forms. Updated Edge Cases, Invariants, and References sections.
 - **2026-02-05**: Added reference data tests from 1000 Genomes Project and ClinVar.
 - **2026-02-05**: Initial documentation.
+
+---
+
+## 7. Review 2026-09 (B20): specification and reference oracles (2026-12-23)
+
+Sources opened: VCF v4.3, v4.4, v4.5 LaTeX (`raw.githubusercontent.com/samtools/hts-specs/master/`); htslib
+`vcf.c` `bcf_set_variant_type`, `vcfutils.c` `bcf_gt_type`; bcftools `vcfstats.c`. Run: bcftools 1.19
+(htslib 1.19), pysam 0.24.1. The Wikipedia-derived classification rules above ("alt longer than ref" =
+insertion, etc.) are superseded by the htslib rules below.
+
+Spec §1.1 example (5 records):
+
+| Query | Result |
+|-------|--------|
+| `bcftools query -f '%TYPE'` | SNP, SNP, SNP, REF (`T .`), INDEL (`GTC G,GTCT`) |
+| `bcftools stats` | SNPs 3, MNPs 0, indels 1, others 0, no-ALTs 1; TSTV ts 2, tv 2, ts/tv 1.00 |
+| `+fill-tags` AC/AN | 3/6, 1/6, 2,4/6, ./6, 3,1/6 |
+
+Allele types (`%TYPE`): `GTC>GTCT` INDEL(ins); `GTC>G` INDEL(del); `AT>GT`, `TA>TG` SNP; `AC>GT` MNP; `A>TG`,
+`ACG>TG`, `A><DEL>`, breakend OTHER; `A><NON_REF>,<*>` REF; `N,*,C` SNP,OVERLAP. `view -v snps` and
+`-v indels` both select `A>AT,G`. `A>a`: htslib reports SNP for single bases differing only in case; here it is
+`Reference` because the spec makes allele case insignificant.
+
+Genotypes (`bcftools view -g`): hom = `0, 1, 0/0, 1/1, 2/2, 0/0/0, 1/1/1, 1|1`; het = `0/1, 1/2, 0/0/1, 0|1`;
+miss = `., ./0, ./1, ./.`.
+
+Ti/Tv: N is excluded (`do_snp_stats`: `bcf_acgt2int < 0`). `AT>GT` counts as a transition; `TA>TG` is skipped by
+bcftools 1.19 (it reads the first base of each allele) but counted here as A>G.
+
+Writer (pysam): QUAL 29 is written `29`; a record without FORMAT data in a file with samples is written with
+`.` in FORMAT and every sample column. `inf`, `-Infinity`, `nan` QUAL values are accepted; POS -5 is rejected.
