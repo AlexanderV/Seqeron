@@ -195,7 +195,7 @@ m('R17', 'the data are not forced to storage before the header is written (durab
 m('R18', 'a header page that does not parse is not put back from the copy', RMQ, 'if (parsed is null)\n            {\n                parsed = Restore(', 'if (parsed is null && length < 0)\n            {\n                parsed = Restore(')
 m('R19', 'the copy of the old page is not deleted after a restore', RMQ, '            File.Delete(backup);\n            length = RandomAccess.GetLength(file);', '            length = RandomAccess.GetLength(file);')
 m('R20', 'a copy that is not one page long is used', RMQ, 'if (old.Length != SesaFormat.PageBytes) return null;', 'if (old.Length > SesaFormat.PageBytes) return null;')
-m('R21', 'the restored page is not written back (the page that the call then rewrites is the same: observable only when the call stops after the restore)', RMQ, '        RandomAccess.Write(file, old, 0);\n        if (fsync) RandomAccess.FlushToDisk(file);\n        old.CopyTo(page, 0);', '        RandomAccess.Write(file, old.AsSpan(0, 0), 0);\n        old.CopyTo(page, 0);')
+m('R21', 'the restored page is not written back (the page that the call then rewrites is the same: observable only when the call stops after the restore)', RMQ, '        RandomAccess.Write(file, old, 0);', '        RandomAccess.Write(file, old.AsSpan(0, 0), 0);')
 m('R22', 'a table that does not end at FILE_SIZE is accepted (> for !=)', RMQ, 'if (end != fileSize) throw', 'if (end > fileSize) throw')
 m('R23', 'a section inside the header page is accepted', RMQ, 's.Offset < SesaFormat.PageBytes || s.Length < 0', 's.Offset < 0 || s.Length < 0')
 m('R24', 'a section that ends past FILE_SIZE is accepted', RMQ, '|| s.Offset > fileSize - s.Length) throw', '|| s.Offset > fileSize) throw')
@@ -240,6 +240,7 @@ EQUIVALENT = {
     'R17': 'durability only: the data are forced to storage before the header page is written; a test that does not lose power cannot see whether the flush ran',
     'R36': 'a 32-bit LCP array has no overflow section and PARAM0 0, so overflow is null and its count 0 either way',
     'R52': 'the write of the section past the end of the file zero-fills the gap in the file system (a hole): the bytes of the gap are zero either way (the builder test compares whole files)',
+    'R20': 'the length of the copy is checked twice: TryParse accepts a page only if its re-encoding equals it byte for byte, and the re-encoding is one page long, so a copy of another length is refused there with the same result (null)',
     'R31': 'the LCP array starts with the entry of rank 0, which is 0: the first block of level 0 has the minimum 0, and so has the first group of every level above it (it contains that block); the initial value of an accumulator matters only for that first group, and 0 is its true minimum; every later group starts from the reset to uint.MaxValue',
     'V34': 'the depth of a leaf decides only whether the next symbol is read from the text (length < depth) or asked of the children (length == depth): at length = n - pos the text read gives -1 (the terminator) and the child lookup of a leaf finds no child, so both end the match at the same length',
     'N09': 'ChunkQuery.At computes the chunk index as (int)(index - start): a start narrowed to int first is the start minus 2^32 and the difference narrowed to int is the same number (two\'s complement); every other query type holds at most 2^31 - 1 symbols',
@@ -247,4 +248,15 @@ EQUIVALENT = {
     'A02': 'the first event is at the query start that the right end is initialized with: for a start that does not extend (length 0) the original returns and the mutant sets the same end; for a match both are below the end',
     'A03': 'a start whose end is the previous end ends the run at the same event as the next advancing start does (the run test reads previousEnd + 1 - start, which only grows with the start), and it changes no peak (only advancing starts set one)',
     'A11': 'EmitPeak resets the peak length, as does the initialization: the reset at the start of a run is a second one',
+}
+
+# The mutants that survive every stage and are NOT equivalent: what would kill them, and why that cannot be built on this machine (a survivor that is not listed here or in EQUIVALENT is a finding).
+ARGUED_SURVIVORS = {
+    'N13': 'the depth of the locus after a link, narrowed to int, is observable only when the walk compares symbols INSIDE an edge whose node depth is at least 2^31 (length < depth with depth >= 2^31): at the nodes of the closed forms (a^n has a node at every depth, (ab)^m and (a^1000 b)* have edges of at most 1,000 symbols) the match length equals the node depth, `length < depth` is false for the original and for the narrowed (negative) depth alike, and the child lookup follows; a text with an internal edge of 2^31 symbols needs a real index with a repeat that long (S3.3 reached the same wall: N44), or a test double navigator with its own Link, which this package did not write',
+    'N15': 'the same as N13 for the node reached by a child step',
+    'N25': 'the depth of a leaf of 2^31 symbols or more (a unique suffix that long): its edge is compared symbol by symbol against the query; narrowed to a negative number the walk stops at the leaf. The closed forms have leaves of one symbol below their last node (a^n), so the comparison never starts; needs the same long edge as N13',
+    'V29': 'the check `parentDepth >= t` re-asserts what the scan of `Borders` guarantees (it stops at the first LCP value below t read from the LCP array), so only a defect of `Borders` can make it fire, not the damage of a section: a pyramid entry changed to 0, to v + 7 or to 10^6 (three texts, 106 damaged containers) and a PSI entry changed to a wrong rank or out of the ranks (four texts, 708 damaged containers) were walked at the level Header, and the checks that meet them (at least 14, 7 and 0 containers, 42, 705 and 0 calls; pinned by `MsDamageTests`) are the other ones; the mutant takes the smaller of the two border values for the check, which only weakens an assertion that never fires',
+    'V40': 'the same check dropped (kept as `parentDepth < 0`): see V29',
+    'W26': 'V29 for the long navigator',
+    'W33': 'V40 for the long navigator',
 }

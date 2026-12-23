@@ -516,7 +516,7 @@ public partial class AnnotationTools
 
     /// <summary>Detect only insertions.</summary>
     [McpServerTool(Name = "find_insertions", Title = "Variant — Find Insertions", ReadOnly = true)]
-    [Description("Detect only insertions between two DNA sequences.")]
+    [Description("Detect only insertions between two DNA sequences (affine-gap alignment; one variant per inserted block, referenceAllele '-').")]
     public static CallVariantsResult FindInsertions(
         [Description("Reference DNA sequence")] string reference,
         [Description("Query DNA sequence")] string query)
@@ -535,7 +535,7 @@ public partial class AnnotationTools
 
     /// <summary>Detect only deletions.</summary>
     [McpServerTool(Name = "find_deletions", Title = "Variant — Find Deletions", ReadOnly = true)]
-    [Description("Detect only deletions between two DNA sequences.")]
+    [Description("Detect only deletions between two DNA sequences (affine-gap alignment; one variant per deleted block, alternateAllele '-').")]
     public static CallVariantsResult FindDeletions(
         [Description("Reference DNA sequence")] string reference,
         [Description("Query DNA sequence")] string query)
@@ -617,7 +617,7 @@ public partial class AnnotationTools
 
     /// <summary>Predict the protein-level effect of a variant.</summary>
     [McpServerTool(Name = "predict_variant_effect", Title = "Variant — Predict Effect", ReadOnly = true)]
-    [Description("Predict the protein-level effect of a variant in a coding sequence (Synonymous/Missense/Nonsense/StopLoss/Frameshift/Unknown).")]
+    [Description("Predict the protein-level effect of a variant in a coding sequence (Synonymous/Missense/Nonsense/StopLoss/Frameshift/InframeInsertion/InframeDeletion/Unknown).")]
     public static PredictVariantEffectResult PredictVariantEffect(
         [Description("Variant to evaluate")] VariantDto variant,
         [Description("Coding DNA sequence (CDS)")] string codingSequence,
@@ -656,16 +656,19 @@ public partial class AnnotationTools
 
     /// <summary>Format variants as VCF v4.2 lines.</summary>
     [McpServerTool(Name = "variants_to_vcf", Title = "Variant — To VCF", ReadOnly = true)]
-    [Description("Format variants as VCF v4.2 lines (header + records).")]
+    [Description("Format variants as VCF v4.2 lines (header + records). Insertions/deletions (allele '-') require referenceSequence so they can be padded with the adjacent reference base.")]
     public static VariantsToVcfResult VariantsToVcf(
         [Description("Variants to serialize")] IReadOnlyList<VariantDto> variants,
         [Description("Chromosome identifier for column 1 (CHROM)")] string chromosome = "chr1",
-        [Description("Sample column name in the VCF header")] string sampleName = "SAMPLE")
+        [Description("Sample column name in the VCF header")] string sampleName = "SAMPLE",
+        [Description("Reference DNA sequence the variants were called against (required for insertions/deletions)")] string? referenceSequence = null)
     {
         ArgumentNullException.ThrowIfNull(variants);
 
-        var lines = VariantCaller
-            .ToVcfLines(variants.Select(FromDto), chromosome, sampleName)
+        var mapped = variants.Select(FromDto);
+        var lines = (string.IsNullOrEmpty(referenceSequence)
+                ? VariantCaller.ToVcfLines(mapped, chromosome, sampleName)
+                : VariantCaller.ToVcfLines(mapped, new DnaSequence(referenceSequence), chromosome, sampleName))
             .ToList();
         return new VariantsToVcfResult(lines);
     }
@@ -2251,7 +2254,9 @@ public partial class AnnotationTools
         new(m.Name, m.Sequence, m.SeedSequence, m.SeedStart, m.SeedEnd);
 
     private static MiRnaAnalyzer.MiRna FromDto(MiRnaDto m) =>
-        new(m.Name, m.Sequence, m.SeedSequence, m.SeedStart, m.SeedEnd);
+        m is null
+            ? throw new ArgumentException("A miRNA entry is null", nameof(m))
+            : new(m.Name, m.Sequence, m.SeedSequence, m.SeedStart, m.SeedEnd);
 
     private static TargetSiteDto ToDto(MiRnaAnalyzer.TargetSite s) =>
         new(s.Start, s.End, s.TargetSequence, s.MiRnaName, s.Type.ToString(),

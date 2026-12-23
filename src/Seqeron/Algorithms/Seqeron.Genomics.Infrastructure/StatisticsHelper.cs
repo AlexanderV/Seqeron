@@ -1985,17 +1985,66 @@ namespace Seqeron.Genomics.Infrastructure
                 max = Math.Max(max, values[i]);
             }
 
+            return KernelDensityOnGrid(
+                values, _ => 1.0 / nx, bw, min - (cut * bw), max + (cut * bw), points, legacyCoordinates);
+        }
+
+        /// <summary>
+        /// Weighted Gaussian kernel density estimate on a fixed output range, exactly as R
+        /// <c>stats::density.default(x, bw = bandwidth, weights = weights, from = from, to = to, n = points)</c>: as
+        /// <see cref="GaussianKernelDensity"/>, but observation i carries mass <paramref name="weights"/>[i] instead of 1/N and
+        /// the output grid is <c>seq(from, to, length.out = points)</c>. Observations outside
+        /// <c>[from − 4·bw, to + 4·bw]</c> do not contribute; the result is not renormalised.
+        /// </summary>
+        /// <param name="values">The observations (at least one finite value).</param>
+        /// <param name="weights">Finite non-negative weight per observation (R expects them to sum to 1).</param>
+        /// <param name="bandwidth">Kernel standard deviation, &gt; 0.</param>
+        /// <param name="from">Left end of the output grid.</param>
+        /// <param name="to">Right end of the output grid (&gt; <paramref name="from"/>).</param>
+        /// <param name="points">Number of output grid points (default 512), ≥ 2.</param>
+        /// <param name="legacyCoordinates">true reproduces R ≤ 4.3 (<c>old.coords = TRUE</c>) values.</param>
+        /// <exception cref="ArgumentNullException">values or weights is null.</exception>
+        /// <exception cref="ArgumentException">empty input, unequal lengths, or an invalid value or weight.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">invalid bandwidth, range or <paramref name="points"/>.</exception>
+        public static KernelDensityEstimate WeightedGaussianKernelDensity(
+            IReadOnlyList<double> values,
+            IReadOnlyList<double> weights,
+            double bandwidth,
+            double from,
+            double to,
+            int points = 512,
+            bool legacyCoordinates = false)
+        {
+            ArgumentNullException.ThrowIfNull(values);
+            ArgumentNullException.ThrowIfNull(weights);
+            if (values.Count == 0 || values.Count != weights.Count)
+                throw new ArgumentException("One weight per observation is required, and at least one observation.", nameof(weights));
+            if (!values.All(double.IsFinite))
+                throw new ArgumentException("Every value must be finite.", nameof(values));
+            if (!weights.All(w => w >= 0.0 && double.IsFinite(w)))
+                throw new ArgumentException("Every weight must be finite and non-negative.", nameof(weights));
+            if (!(bandwidth > 0.0) || double.IsPositiveInfinity(bandwidth))
+                throw new ArgumentOutOfRangeException(nameof(bandwidth), bandwidth, "The bandwidth must be a finite positive number.");
+            if (!(to > from) || !double.IsFinite(to - from))
+                throw new ArgumentOutOfRangeException(nameof(to), to, "The output range must be finite with from < to.");
+            if (points < 2)
+                throw new ArgumentOutOfRangeException(nameof(points), points, "At least two grid points are required.");
+            return KernelDensityOnGrid(values, i => weights[i], bandwidth, from, to, points, legacyCoordinates);
+        }
+
+        // Shared part of R density.default after the choice of bw, from and to (see GaussianKernelDensity).
+        private static KernelDensityEstimate KernelDensityOnGrid(
+            IReadOnlyList<double> values, Func<int, double> weightOf, double bw, double from, double to, int points, bool legacyCoordinates)
+        {
+            int nx = values.Count;
             int ng = Math.Max(points, 512);
             if (ng > 512) ng = 1 << (int)Math.Ceiling(Math.Log2(ng));
 
-            double from = min - (cut * bw);
-            double to = max + (cut * bw);
             double lo = from - (4 * bw);
             double up = to + (4 * bw);
 
-            // C_BinDist: linear binning of weight 1/N onto ng points over [lo, up].
+            // C_BinDist: linear binning of the weights onto ng points over [lo, up].
             var binned = new double[ng];
-            double weight = 1.0 / nx;
             double xdelta = (up - lo) / (ng - 1);
             int ixmax = ng - 2;
             for (int i = 0; i < nx; i++)
@@ -2003,6 +2052,7 @@ namespace Seqeron.Genomics.Infrastructure
                 double xpos = (values[i] - lo) / xdelta;
                 int ix = (int)Math.Floor(xpos);
                 double fx = xpos - ix;
+                double weight = weightOf(i);
                 if (ix >= 0 && ix <= ixmax)
                 {
                     binned[ix] += (1 - fx) * weight;
@@ -2322,5 +2372,32 @@ namespace Seqeron.Genomics.Infrastructure
     /// <param name="X">Grid abscissae.</param>
     /// <param name="Y">Density ordinates at <paramref name="X"/>.</param>
     /// <param name="Bandwidth">The kernel standard deviation used (after <c>adjust</c>).</param>
-    public sealed record KernelDensityEstimate(IReadOnlyList<double> X, IReadOnlyList<double> Y, double Bandwidth);
+    public sealed record KernelDensityEstimate(IReadOnlyList<double> X, IReadOnlyList<double> Y, double Bandwidth)
+    {
+        /// <summary>
+        /// Integral of the linearly interpolated density over [<paramref name="from"/>, <paramref name="to"/>] (the exact value of R
+        /// <c>integrate(approxfun(density), from, to)</c>). Both limits must lie on the grid range.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">the interval is reversed or leaves the grid range.</exception>
+        public double Integrate(double from, double to)
+        {
+            if (!(from >= X[0] && from <= to && to <= X[^1]))
+                throw new ArgumentOutOfRangeException(nameof(from), from, "The interval must lie inside the grid range.");
+
+            double integral = 0.0;
+            for (int i = 1; i < X.Count; i++)
+            {
+                double left = Math.Max(from, X[i - 1]);
+                double right = Math.Min(to, X[i]);
+                if (right > left)
+                {
+                    double slope = (Y[i] - Y[i - 1]) / (X[i] - X[i - 1]);
+                    double middle = Y[i - 1] + (slope * (((left + right) / 2) - X[i - 1]));
+                    integral += (right - left) * middle;
+                }
+            }
+
+            return integral;
+        }
+    }
 }

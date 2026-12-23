@@ -21,7 +21,7 @@ exactly the median depth is diploid with confidence 1.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L1537](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1537)
+- Source: [ChromosomeAnalyzer.cs#L1792](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1792)
 
 ## Input Schema
 
@@ -52,5 +52,5 @@ Five positions in bin 0 all at depth 30 with `medianDepth = 30` →
 
 ## References
 
-- [ChromosomeAnalyzer.DetectAneuploidy](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1537)
+- [ChromosomeAnalyzer.DetectAneuploidy](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1792)
 - [identify_whole_chromosome_aneuploidy](identify_whole_chromosome_aneuploidy.md)

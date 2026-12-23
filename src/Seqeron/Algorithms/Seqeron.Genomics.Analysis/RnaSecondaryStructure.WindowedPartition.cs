@@ -113,18 +113,20 @@ public static partial class RnaSecondaryStructure
         double rt = model.RT;
 
         // pf_scale: ViennaRNA's default for an unknown MFE (params.c, vrna_exp_params_rescale), as in
-        // CalculateRegionUnpairedProbability; a window ensemble that still leaves the double range is retried with a stronger scale.
+        // ViennaRNA; a window ensemble that still leaves the double range is retried with a stronger or a weaker scale.
         double ePerNt = (-185.0 + (temperature - TurnerModel.ReferenceTemperatureKelvin) * 7.27) / 1000.0;
         PfInside? inside = null;
         double[]? q = null;
         double[]? zw = null;
         double[]? ext = null;
-        foreach (double boost in new[] { 1.0, 1.6, 2.5, 4.0, 8.0 })
+        // A boost > 1 cures overflow; a boost < 1 (0 = unscaled) cures the underflow of long, weakly structured windows,
+        // where repeated multiplication by us leaves a stuck subnormal rather than 0 (hence the guard, not "> 0").
+        foreach (double boost in new[] { 1.0, 0.5, 1.6, 0.25, 2.5, 0.1, 4.0, 0.0, 8.0 })
         {
             double us = Math.Min(1.0, Math.Exp(boost * PfScaleFactor * ePerNt / rt));
             inside = FillPartitionInside(model, s, n, minLoopSize, us, maxSpan: l, computeExterior: false, ct: cancellationToken);
             (q, zw, ext) = FillWindowExterior(model, s, n, minLoopSize, w, inside, cancellationToken);
-            if (zw.All(z => double.IsFinite(z) && z > 0)) break;
+            if (zw.All(z => double.IsFinite(z) && z > PfUnderflowGuard)) break;
             inside = null;
         }
         if (inside is null || q is null || zw is null || ext is null)
@@ -146,7 +148,7 @@ public static partial class RnaSecondaryStructure
         }
 
         var runs = maxU > 0
-            ? new PfInteriorRuns { Left = new double[n * (Dp_MAXLOOP + 1)], Right = new double[n * (Dp_MAXLOOP + 1)] }
+            ? new PfInteriorRuns { Left = new double[TableSize(n, Dp_MAXLOOP + 1)], Right = new double[TableSize(n, Dp_MAXLOOP + 1)] }
             : null;
         var outside = ComputeOutside(model, s, n, minLoopSize, inside, ExteriorOutside, 1.0, runs, cancellationToken);
 
@@ -218,7 +220,7 @@ public static partial class RnaSecondaryStructure
                 ve[f.Ix(k, b)] = v * e;
             }
 
-        var q = new double[n * w];
+        var q = new double[TableSize(n, w)];
         for (int a = 0; a < n; a++)
         {
             ct.ThrowIfCancellationRequested(); // one poll per segment start

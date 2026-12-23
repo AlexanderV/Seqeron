@@ -133,7 +133,7 @@ Clustering uses the in-repo CD-HIT greedy clusterer (PANGEN-CLUSTER-001), not BL
 
 **Intentionally simplified:**
 
-- Gene clustering: CD-HIT-style ungapped identity instead of BLAST all-vs-all (see PANGEN-CLUSTER-001); **consequence:** cluster boundaries (and thus occupancy) may differ from a BLAST-based pipeline for divergent homologs.
+- Gene clustering: CD-HIT global identity (port of its band alignment) instead of BLAST all-vs-all (see PANGEN-CLUSTER-001); **consequence:** cluster boundaries (and thus occupancy) may differ from a BLAST-based pipeline for divergent homologs.
 
 **Not implemented:**
 

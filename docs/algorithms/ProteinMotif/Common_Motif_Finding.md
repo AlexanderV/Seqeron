@@ -99,8 +99,8 @@ PROSITE-defined over the 20 standard amino acids [1].
 
 The reference table is the `CommonMotifs` dictionary (PROSITE accession → pattern). Each entry
 stores both the PROSITE pattern string and the equivalent .NET regex. Per-pattern matching
-(including overlapping-occurrence discovery via a `(?=(…))` lookahead wrapper) is delegated to
-`FindMotifByPattern` (PROTMOTIF-PATTERN-001) [2].
+(including overlapping-occurrence discovery and the `B`/`Z` ambiguity codes) is delegated to the scan of
+`FindMotifByProsite` (PROTMOTIF-PATTERN-001) [2].
 
 ### 4.3 Complexity
 
@@ -121,7 +121,7 @@ stores both the PROSITE pattern string and the equivalent .NET regex. Per-patter
 
 Returns matches grouped by pattern in dictionary-iteration order; within a pattern, matches
 are in increasing start order. Matching is case-insensitive (input upper-cased). Overlapping
-occurrences are reported via the lookahead engine in `FindMotifByPattern`.
+occurrences are reported by the shared scan loop.
 
 **Search-infrastructure decision (suffix tree):** the repository `SuffixTree`
 (`FindAllOccurrences`/`CountOccurrences`) performs *exact substring* matching only and cannot

@@ -447,18 +447,18 @@ public static partial class OncologyAnalyzer
     }
 
     // ---------------------------------------------------------------------------------------------
-    // INVAR-style background-subtracted, tumour-AF-weighted ctDNA signal estimation (ONCO-MRD-001).
-    //
-    // Faithfully reproduces the core, caller-reproducible part of the INVAR pipeline (Wan et al. 2020,
-    // Sci. Transl. Med. 12(548):eaaz8084; reference implementation INVAR2, nrlab-CRUK/INVAR2,
-    // R/4_detection/generalisedLikelihoodRatioTest.R and R/shared/detectionFunctions.R):
-    //  (a) per-locus / per-context BACKGROUND error subtraction (caller-supplied background AF per locus);
-    //  (b) tumour-allele-fraction-weighted aggregation (IMAFv2) and a generalised-likelihood-ratio (GLRT)
-    //      detection statistic whose mixture model weights each locus by its tumour AF vs background.
-    // This no-size variant takes an already-cleaned background model per locus. The full INVAR pipeline's
-    // fragment-length (size) weighting, patient-specific outlier suppression, locus-noise filtering and
-    // control-derived background-error estimation are implemented separately below (see
-    // EstimateInvarSignalWithSize, SuppressOutlierLoci, EstimateLocusBackground / PassesBothStrandsFilter).
+    // INVAR ctDNA signal estimation (ONCO-MRD-001): port of the detection part of INVAR2 (Wan et al. 2020,
+    // Sci. Transl. Med. 12(548):eaaz8084; reference implementation nrlab-CRUK/INVAR2):
+    //  - per-context background error rates     calculateBackgroundError / errorTableComplementaryClasses
+    //                                           (R/1_parse/createOnTargetMutationsTable.R)
+    //  - locus-noise and both-strands filters   createLociErrorRateTable (R/1_parse/onTargetErrorRatesAndFilter.R)
+    //  - patient-specific outlier suppression   repolish (R/3_outlier_suppression/outlierSuppression.R)
+    //  - IMAFv2 and the GLRT, with/without size calculateIMAFv2, calculateLikelihoodRatioForSample*
+    //                                           (R/4_detection/generalisedLikelihoodRatioTest.R) on top of
+    //                                           R/shared/detectionFunctions.R
+    //  - control-calibrated detection cut-off   cutPointGLRT (R/5_analysis/analysisCalculations.R)
+    // Parameter defaults are those of the R functions / scripts; where the Nextflow pipeline (nextflow.config)
+    // overrides them, the pipeline value is given in the parameter documentation.
     // ---------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -468,51 +468,90 @@ public static partial class OncologyAnalyzer
     private const double InvarEmInitialP = 0.01;
 
     /// <summary>
+    /// Initial <c>p</c> of the EM re-run made when the first run did not converge to the MLE.
+    /// Source: INVAR2 <c>calc_likelihood_ratio_with_RL</c> — <c>1e-5</c>.
+    /// </summary>
+    private const double InvarEmRestartP = 1e-5;
+
+    /// <summary>
     /// Number of expectation-maximisation iterations used to estimate the ctDNA fraction <c>p</c>.
     /// Source: INVAR2 <c>estimate_p_EM</c> (R/shared/detectionFunctions.R) — <c>iterations = 200</c>.
     /// </summary>
     private const int InvarEmIterations = 200;
 
+    /// <summary>Points of each grid of the two-stage grid search (INVAR2 <c>calc_likelihood_ratio_with_RL</c>).</summary>
+    private const int InvarGridPoints = 1000;
+
     /// <summary>
-    /// A tracked patient-specific locus for INVAR-style ctDNA signal estimation: its plasma read evidence,
-    /// the tumour allele fraction of the variant, and a caller-supplied background (non-reference) error rate.
+    /// Score threshold used in place of an exact zero, so that a score of 0 is never "detected"
+    /// (INVAR2 <c>cutPointGLRT</c>: <c>ifelse(threshold == 0, 1e-31, threshold)</c>).
+    /// </summary>
+    private const double InvarZeroScoreThreshold = 1e-31;
+
+    /// <summary>
+    /// A tracked patient-specific locus for INVAR ctDNA signal estimation: its plasma read evidence,
+    /// the tumour allele fraction of the variant, and its background (non-reference) error rate.
     /// </summary>
     /// <param name="PlasmaAltReads">Mutant (alternate) supporting reads observed in plasma at this locus (≥ 0).</param>
     /// <param name="PlasmaTotalReads">Total covering reads in plasma at this locus (≥ 0).</param>
     /// <param name="TumorAlleleFraction">
-    /// Tumour allele fraction of the tracked variant, <c>AF</c> in INVAR (0 &lt; AF ≤ 1). Loci with higher
+    /// Tumour allele fraction of the tracked variant, <c>TUMOUR_AF</c> in INVAR (0 &lt; AF ≤ 1). Loci with higher
     /// tumour AF carry more ctDNA signal and are weighted more strongly in the likelihood (Wan et al. 2020).
     /// </param>
     /// <param name="BackgroundErrorRate">
-    /// Caller-supplied per-locus / per-trinucleotide-context background (non-reference) error rate <c>e</c>
-    /// in INVAR (0 ≤ e &lt; 1), estimated from control plasma samples at the same loci. Subtracted from the
-    /// observed plasma signal and used as the null read-error rate in the likelihood model.
+    /// Background (non-reference) error rate <c>e</c> (<c>BACKGROUND_AF</c>, 0 ≤ e &lt; 1). In INVAR this is the rate of the
+    /// mutation class and trinucleotide context of the locus, see <see cref="EstimateContextBackgrounds"/>.
     /// </param>
     public readonly record struct InvarLocus(
         int PlasmaAltReads,
         int PlasmaTotalReads,
         double TumorAlleleFraction,
-        double BackgroundErrorRate);
+        double BackgroundErrorRate)
+    {
+        /// <summary>
+        /// Read depth from which <see cref="BackgroundErrorRate"/> was estimated (INVAR <c>BACKGROUND_DP</c>); a zero
+        /// rate is replaced by <c>1/BACKGROUND_DP</c>. 0 (default) = not known: a zero rate is then replaced by one
+        /// error in the informative plasma depth of the sample (a convention of this library, not of INVAR2).
+        /// </summary>
+        public long BackgroundDepth { get; init; } = 0;
+
+        /// <summary>
+        /// Mutation class + trinucleotide context (e.g. <see cref="InvarContextBackground.MutationContext"/>): the group
+        /// in which IMAFv2 pools reads before subtracting the background. <c>null</c> (default) = a group of its own.
+        /// </summary>
+        public string? MutationContext { get; init; } = null;
+
+        /// <summary>INVAR <c>LOCUS_NOISE.PASS</c> (see <see cref="EstimateLocusBackground"/>); default <c>true</c>.</summary>
+        public bool LocusNoisePass { get; init; } = true;
+
+        /// <summary>INVAR <c>BOTH_STRANDS.PASS</c> (see <see cref="PassesBothStrandsFilter"/>); default <c>true</c>.</summary>
+        public bool BothStrandsPass { get; init; } = true;
+
+        /// <summary>INVAR <c>OUTLIER.PASS</c> (set by <see cref="SuppressOutlierLoci"/>); default <c>true</c>.</summary>
+        public bool OutlierPass { get; init; } = true;
+
+        /// <summary>Whether the locus passes the three INVAR filters and enters IMAFv2 and the likelihood.</summary>
+        internal bool PassesInvarFilters => LocusNoisePass && BothStrandsPass && OutlierPass;
+    }
 
     /// <summary>
-    /// Result of an INVAR-style background-subtracted, tumour-AF-weighted ctDNA signal estimate for one sample.
+    /// Result of an INVAR background-subtracted, tumour-AF-weighted ctDNA signal estimate for one sample.
     /// </summary>
     /// <param name="IntegratedMutantAlleleFractionV2">
-    /// Background-subtracted, depth-weighted aggregate tumour fraction (INVAR2 IMAFv2): the depth-weighted mean
-    /// over loci of <c>max(0, locusVAF − backgroundRate)</c>. ≥ 0; equals 0 when no locus exceeds background.
+    /// Background-subtracted, depth-weighted aggregate mutant fraction (INVAR2 IMAFv2). NaN for the per-molecule
+    /// (size-weighted) estimator, whose input carries no locus table.
     /// </param>
     /// <param name="EstimatedTumorFraction">
     /// Maximum-likelihood ctDNA fraction <c>p̂</c> from the INVAR EM estimator under the AF-weighted mixture model.
     /// </param>
     /// <param name="LikelihoodRatio">
-    /// Generalised-likelihood-ratio detection statistic: <c>logL(p̂) − logL(p = 0)</c> (per-locus mean scaled,
-    /// as in INVAR2). Larger ⇒ stronger ctDNA evidence; ≈ 0 for a pure-background sample.
+    /// Generalised-likelihood-ratio statistic <c>logL(p̂) − logL(p = 0)</c>, averaged per molecule (INVAR2
+    /// <c>INVAR_SCORE</c>). Larger ⇒ stronger ctDNA evidence; ≈ 0 for a pure-background sample.
     /// </param>
     /// <param name="Detected">
-    /// <c>true</c> when <see cref="LikelihoodRatio"/> reaches <paramref name="detectionThreshold"/> AND at least
-    /// one mutant read is present; otherwise <c>false</c>.
+    /// <c>true</c> when at least one mutant read is present and <see cref="LikelihoodRatio"/> reaches the detection threshold.
     /// </param>
-    /// <param name="LocusCount">Number of informative loci used (tumour AF &gt; 0).</param>
+    /// <param name="LocusCount">Number of informative loci (molecules for the size-weighted estimator) used (tumour AF &gt; 0).</param>
     public readonly record struct InvarSignalResult(
         double IntegratedMutantAlleleFractionV2,
         double EstimatedTumorFraction,
@@ -521,14 +560,14 @@ public static partial class OncologyAnalyzer
         int LocusCount);
 
     /// <summary>
-    /// Computes the INVAR2 background-subtracted, depth-weighted integrated mutant allele fraction (IMAFv2):
-    /// the depth-weighted mean over loci of <c>max(0, plasmaVAF − backgroundRate)</c>. Source: INVAR2
-    /// <c>calculateIMAFv2</c> (R/4_detection/generalisedLikelihoodRatioTest.R) — per-context
-    /// <c>MEAN_AF.BS = pmax(0, MEAN_AF − BACKGROUND_AF)</c> then
-    /// <c>weighted.mean(MEAN_AF.BS, TOTAL_DP)</c>.
+    /// Computes the INVAR2 background-subtracted, depth-weighted integrated mutant allele fraction (IMAFv2). Source: INVAR2
+    /// <c>calculateIMAFv2</c> (R/4_detection/generalisedLikelihoodRatioTest.R): the loci that pass the filters are pooled per
+    /// mutation class and trinucleotide context (<see cref="InvarLocus.MutationContext"/>), the context background is subtracted
+    /// from the pooled fraction, <c>pmax(0, MEAN_AF − BACKGROUND_AF)</c>, and the contexts are averaged with their depth as weight.
+    /// Loci without a context are groups of their own.
     /// </summary>
-    /// <param name="loci">The tracked informative loci (non-null). Loci with 0 total reads contribute 0 weight.</param>
-    /// <returns>The background-subtracted depth-weighted tumour fraction (≥ 0); 0 when no covering reads.</returns>
+    /// <param name="loci">The tracked loci (non-null). Loci with 0 total reads or a failed filter do not contribute.</param>
+    /// <returns>The background-subtracted depth-weighted mutant fraction (≥ 0); 0 when no covering reads.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="loci"/> is null.</exception>
     public static double IntegratedMutantAlleleFractionV2(IEnumerable<InvarLocus> loci)
     {
@@ -536,238 +575,272 @@ public static partial class OncologyAnalyzer
 
         double weightedSum = 0.0;
         long totalDepth = 0;
+        var contexts = new Dictionary<string, (long Alt, long Depth, double Background)>(StringComparer.Ordinal);
         foreach (InvarLocus locus in loci)
         {
             int total = Math.Max(0, locus.PlasmaTotalReads);
-            if (total == 0)
+            if (total == 0 || !locus.PassesInvarFilters)
             {
                 continue;
             }
 
-            double vaf = (double)Math.Max(0, locus.PlasmaAltReads) / total;
-
-            // Per-locus/per-context background subtraction: signal above background only (INVAR2 pmax(0, .)).
-            double backgroundSubtracted = Math.Max(0.0, vaf - locus.BackgroundErrorRate);
-
-            // Depth-weighted aggregation (INVAR2 weighted.mean(., TOTAL_DP)).
-            weightedSum += backgroundSubtracted * total;
+            int alt = Math.Max(0, locus.PlasmaAltReads);
             totalDepth += total;
+            if (locus.MutationContext is null)
+            {
+                weightedSum += BackgroundSubtractedReads(alt, total, locus.BackgroundErrorRate);
+                continue;
+            }
+
+            // The background is a property of the context: the first value stands for all (INVAR2 first(BACKGROUND_AF)).
+            contexts[locus.MutationContext] = contexts.TryGetValue(locus.MutationContext, out var pooled)
+                ? (pooled.Alt + alt, pooled.Depth + total, pooled.Background)
+                : (alt, total, locus.BackgroundErrorRate);
+        }
+
+        foreach ((long alt, long depth, double background) in contexts.Values)
+        {
+            weightedSum += BackgroundSubtractedReads(alt, depth, background);
         }
 
         return totalDepth == 0 ? 0.0 : weightedSum / totalDepth;
     }
 
+    /// <summary><c>max(0, alt/depth − background) · depth</c>: the context term of the IMAFv2 weighted mean.</summary>
+    private static double BackgroundSubtractedReads(long alt, long depth, double background) =>
+        Math.Max(0.0, ((double)alt / depth) - background) * depth;
+
     /// <summary>
-    /// INVAR-style estimate of residual ctDNA signal from a panel of tracked loci, each carrying plasma read
-    /// evidence, a tumour allele fraction, and a caller-supplied per-locus background error rate. Performs
-    /// (a) per-locus background subtraction, (b) tumour-AF-weighted aggregation (IMAFv2), (c) maximum-likelihood
-    /// estimation of the ctDNA fraction <c>p̂</c> and (d) a generalised-likelihood-ratio detection statistic,
-    /// faithfully following INVAR2 (Wan et al. 2020; nrlab-CRUK/INVAR2 detectionFunctions.R, no-size variant).
+    /// INVAR estimate of residual ctDNA signal from a panel of tracked loci (no fragment sizes): IMAFv2, the
+    /// maximum-likelihood ctDNA fraction <c>p̂</c> and the generalised-likelihood-ratio statistic. Source: INVAR2
+    /// <c>calculateLikelihoodRatioForSampleWithoutSize</c> → <c>calc_likelihood_ratio</c> (Wan et al. 2020).
     ///
     /// <para>Mixture model (per read at a locus with tumour AF <c>AF</c>, background <c>e</c>, ctDNA fraction
-    /// <c>p</c>): the probability a read is mutant is <c>q = AF·(1−e)·p + (1−AF)·e·p + e·(1−p)</c>; loci with
-    /// higher <c>AF</c> and lower <c>e</c> contribute more signal, so the estimate is signal-to-noise weighted.</para>
+    /// <c>p</c>): the probability a read is mutant is <c>q = AF·(1−e)·p + (1−AF)·e·p + e·(1−p)</c>. As in INVAR2 every read
+    /// is one observation (<c>DP = 1</c>), so the statistic is the mean over the reads of the sample, not over its loci.</para>
     /// </summary>
-    /// <param name="loci">Tracked informative loci with plasma evidence, tumour AF and background rate (non-empty).</param>
+    /// <param name="loci">Tracked loci with plasma evidence, tumour AF and background rate. Loci that fail a filter flag are ignored.</param>
     /// <param name="detectionThreshold">
-    /// Minimum generalised-likelihood-ratio statistic to call the sample ctDNA-positive (≥ 0; default 0 ⇒
-    /// any positive evidence with a mutant read is detected). Larger values trade sensitivity for specificity.
+    /// Minimum statistic to call the sample ctDNA-positive (≥ 0); obtain it from control samples with
+    /// <see cref="CalibrateInvarDetectionThreshold"/>. The default 0 calls any positive statistic with a mutant read.
     /// </param>
     /// <returns>The INVAR signal estimate: IMAFv2, ML ctDNA fraction, likelihood-ratio statistic and detection call.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="loci"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="loci"/> has no informative locus (tumour AF &gt; 0).</exception>
+    /// <exception cref="ArgumentException">
+    /// No informative locus (tumour AF &gt; 0, covered, filters passed), or a zero background rate whose depth is unknown or 1
+    /// in a sample with a single informative read.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// <paramref name="detectionThreshold"/> is negative, or a locus has an out-of-range tumour AF
-    /// (must be 0 &lt; AF ≤ 1 to be informative) or background rate (must be 0 ≤ e &lt; 1).
+    /// <paramref name="detectionThreshold"/> is negative or NaN, or a locus has a tumour AF outside [0, 1], a background rate
+    /// outside [0, 1) or a negative background depth.
     /// </exception>
     public static InvarSignalResult EstimateInvarSignal(
         IEnumerable<InvarLocus> loci,
         double detectionThreshold = 0.0)
     {
         ArgumentNullException.ThrowIfNull(loci);
-
-        if (detectionThreshold < 0.0)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(detectionThreshold), detectionThreshold, "Detection threshold cannot be negative.");
-        }
+        ValidateInvarDetectionThreshold(detectionThreshold);
 
         var materialised = loci as IReadOnlyCollection<InvarLocus> ?? loci.ToList();
-
-        // IMAFv2 is computed over all covered loci (background-subtracted, depth-weighted).
-        double imafV2 = IntegratedMutantAlleleFractionV2(materialised);
-
-        // Build per-informative-locus vectors for the likelihood model (INVAR uses one row per molecule,
-        // i.e. depth = total covering reads, M = mutant reads). Only loci with tumour AF > 0 are informative.
-        var altReads = new List<double>();
-        var totalReads = new List<double>();
-        var tumorAf = new List<double>();
-        var background = new List<double>();
-        bool anyMutantRead = false;
         foreach (InvarLocus locus in materialised)
         {
-            if (locus.TumorAlleleFraction < 0.0 || locus.TumorAlleleFraction > 1.0)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(loci), locus.TumorAlleleFraction, "Tumour allele fraction must be in [0, 1].");
-            }
-
-            if (locus.BackgroundErrorRate < 0.0 || locus.BackgroundErrorRate >= 1.0)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(loci), locus.BackgroundErrorRate, "Background error rate must be in [0, 1).");
-            }
-
-            // INVAR keeps only loci with tumour AF > 0 (filter(TUMOUR_AF > 0)).
-            if (locus.TumorAlleleFraction <= 0.0)
-            {
-                continue;
-            }
-
-            int total = Math.Max(0, locus.PlasmaTotalReads);
-            if (total == 0)
-            {
-                continue;
-            }
-
-            int alt = Math.Clamp(locus.PlasmaAltReads, 0, total);
-
-            // INVAR guards a zero background by flooring it to one expected error in the locus depth
-            // (BACKGROUND_AF = ifelse(BACKGROUND_AF > 0, BACKGROUND_AF, 1 / BACKGROUND_DP)), so log(e) is finite.
-            double e = locus.BackgroundErrorRate > 0.0 ? locus.BackgroundErrorRate : 1.0 / total;
-
-            altReads.Add(alt);
-            totalReads.Add(total);
-            tumorAf.Add(locus.TumorAlleleFraction);
-            background.Add(e);
-            if (alt > 0)
-            {
-                anyMutantRead = true;
-            }
+            ValidateInvarLocus(locus, nameof(loci));
         }
 
-        if (altReads.Count == 0)
+        List<InvarRow> rows = BuildInvarRows(
+            materialised.Where(l => l.PassesInvarFilters && l.TumorAlleleFraction > 0.0 && l.PlasmaTotalReads > 0),
+            nameof(loci));
+        if (rows.Count == 0)
         {
             throw new ArgumentException(
                 "No informative locus (tumour AF > 0 with covering reads) to estimate INVAR signal.", nameof(loci));
         }
 
-        double pMle = EstimateCtDnaFractionEm(altReads, totalReads, tumorAf, background);
-        double nullLogLik = InvarLogLikelihood(altReads, totalReads, tumorAf, background, 0.0);
-        double altLogLik = InvarLogLikelihood(altReads, totalReads, tumorAf, background, pMle);
-        double likelihoodRatio = altLogLik - nullLogLik;
+        double pMle = EstimateCtDnaFractionEm(rows, InvarEmInitialP);
+        double likelihoodRatio = InvarLogLikelihood(rows, pMle) - InvarLogLikelihood(rows, 0.0);
 
-        bool detected = anyMutantRead && likelihoodRatio >= detectionThreshold;
+        return new InvarSignalResult(
+            IntegratedMutantAlleleFractionV2(materialised),
+            pMle,
+            likelihoodRatio,
+            IsInvarScoreDetected(rows, likelihoodRatio, detectionThreshold),
+            rows.Count);
+    }
 
-        return new InvarSignalResult(imafV2, pMle, likelihoodRatio, detected, altReads.Count);
+    /// <summary>
+    /// Molecules that share tumour AF, background rate and size likelihoods: the row of the INVAR likelihood.
+    /// <c>G = AF·(1−e) + (1−AF)·e</c> is the mutant-read probability of a tumour molecule. <c>P0</c>/<c>P1</c> are the
+    /// probabilities of the fragment length in normal/tumour cfDNA (1/1 without size information).
+    /// </summary>
+    private readonly record struct InvarRow(double Mutant, double WildType, double E, double G, double P0, double P1)
+    {
+        public static InvarRow Create(double mutant, double wildType, double af, double e, double p0 = 1.0, double p1 = 1.0) =>
+            new(mutant, wildType, e, (af * (1.0 - e)) + ((1.0 - af) * e), p0, p1);
+    }
+
+    private static void ValidateInvarDetectionThreshold(double detectionThreshold)
+    {
+        if (!(detectionThreshold >= 0.0))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(detectionThreshold), detectionThreshold, "Detection threshold cannot be negative.");
+        }
+    }
+
+    private static void ValidateInvarLocus(InvarLocus locus, string paramName) =>
+        ValidateInvarRates(locus.TumorAlleleFraction, locus.BackgroundErrorRate, locus.BackgroundDepth, paramName);
+
+    private static void ValidateInvarRates(double tumorAf, double background, long backgroundDepth, string paramName)
+    {
+        if (!(tumorAf >= 0.0 && tumorAf <= 1.0))
+        {
+            throw new ArgumentOutOfRangeException(paramName, tumorAf, "Tumour allele fraction must be in [0, 1].");
+        }
+
+        if (!(background >= 0.0 && background < 1.0))
+        {
+            throw new ArgumentOutOfRangeException(paramName, background, "Background error rate must be in [0, 1).");
+        }
+
+        if (backgroundDepth < 0)
+        {
+            throw new ArgumentOutOfRangeException(paramName, backgroundDepth, "Background depth cannot be negative.");
+        }
+    }
+
+    /// <summary>Builds one likelihood row per locus (alt reads clamped to the depth) with zero background rates replaced.</summary>
+    private static List<InvarRow> BuildInvarRows(IEnumerable<InvarLocus> informativeLoci, string paramName)
+    {
+        List<InvarLocus> kept = informativeLoci.ToList();
+        long sampleDepth = kept.Sum(l => (long)l.PlasmaTotalReads);
+        var rows = new List<InvarRow>(kept.Count);
+        foreach (InvarLocus locus in kept)
+        {
+            int alt = Math.Clamp(locus.PlasmaAltReads, 0, locus.PlasmaTotalReads);
+            double e = NonZeroInvarBackground(locus.BackgroundErrorRate, locus.BackgroundDepth, sampleDepth, paramName);
+            rows.Add(InvarRow.Create(alt, locus.PlasmaTotalReads - alt, locus.TumorAlleleFraction, e));
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// INVAR2 <c>ifelse(BACKGROUND_AF &gt; 0, BACKGROUND_AF, 1 / BACKGROUND_DP)</c>; with an unknown background depth one
+    /// error in the informative depth of the sample is assumed.
+    /// </summary>
+    private static double NonZeroInvarBackground(double background, long backgroundDepth, long sampleDepth, string paramName)
+    {
+        if (background > 0.0)
+        {
+            return background;
+        }
+
+        long depth = backgroundDepth > 0 ? backgroundDepth : sampleDepth;
+        return depth > 1
+            ? 1.0 / depth
+            : throw new ArgumentException(
+                "A zero background error rate needs the depth it was estimated from (BackgroundDepth > 1).", paramName);
     }
 
     /// <summary>
     /// EM maximum-likelihood estimate of the ctDNA fraction <c>p</c> under the INVAR mixture model.
-    /// Source: INVAR2 <c>estimate_p_EM</c> (R/shared/detectionFunctions.R):
-    /// <c>g = AF·(1−e) + (1−AF)·e</c>;
-    /// E-step <c>Z0 = (1−g)·p / ((1−g)·p + (1−e)·(1−p))</c>, <c>Z1 = g·p / (g·p + e·(1−p))</c>;
+    /// Source: INVAR2 <c>estimate_p_EM_with_RL</c>, which is <c>estimate_p_EM</c> for P0 = P1 (R/shared/detectionFunctions.R):
+    /// E-step <c>Z0 = (1−g)·P1·p / ((1−g)·P1·p + (1−e)·P0·(1−p))</c>, <c>Z1 = g·P1·p / (g·P1·p + e·P0·(1−p))</c>;
     /// M-step <c>p = Σ(M·Z1 + (R−M)·Z0) / ΣR</c>.
     /// </summary>
-    private static double EstimateCtDnaFractionEm(
-        IReadOnlyList<double> m,
-        IReadOnlyList<double> r,
-        IReadOnlyList<double> af,
-        IReadOnlyList<double> e)
+    private static double EstimateCtDnaFractionEm(IReadOnlyList<InvarRow> rows, double initialP)
     {
-        double p = InvarEmInitialP;
-        for (int iter = 0; iter < InvarEmIterations; iter++)
+        double molecules = MoleculeCount(rows);
+        double p = initialP;
+        for (int iteration = 0; iteration < InvarEmIterations; iteration++)
         {
-            double numerator = 0.0;
-            double denominator = 0.0;
-            for (int i = 0; i < m.Count; i++)
+            double tumourMolecules = 0.0;
+            foreach (InvarRow row in rows)
             {
-                double g = (af[i] * (1.0 - e[i])) + ((1.0 - af[i]) * e[i]);
-                double z0 = ((1.0 - g) * p) / (((1.0 - g) * p) + ((1.0 - e[i]) * (1.0 - p)));
-                double z1 = (g * p) / ((g * p) + (e[i] * (1.0 - p)));
-                numerator += (m[i] * z1) + ((r[i] - m[i]) * z0);
-                denominator += r[i];
+                if (row.WildType > 0.0)
+                {
+                    double tumour = (1.0 - row.G) * row.P1 * p;
+                    tumourMolecules += row.WildType * PosteriorOf(tumour, (1.0 - row.E) * row.P0 * (1.0 - p));
+                }
+
+                if (row.Mutant > 0.0)
+                {
+                    double tumour = row.G * row.P1 * p;
+                    tumourMolecules += row.Mutant * PosteriorOf(tumour, row.E * row.P0 * (1.0 - p));
+                }
             }
 
-            p = denominator == 0.0 ? 0.0 : numerator / denominator;
+            p = tumourMolecules / molecules;
         }
 
         return p;
     }
 
+    /// <summary><c>a / (a + b)</c>, 0 when both likelihoods vanished (p has underflowed to 0).</summary>
+    private static double PosteriorOf(double a, double b) => a == 0.0 ? 0.0 : a / (a + b);
+
+    private static double MoleculeCount(IReadOnlyList<InvarRow> rows)
+    {
+        double count = 0.0;
+        foreach (InvarRow row in rows)
+        {
+            count += row.Mutant + row.WildType;
+        }
+
+        return count;
+    }
+
     /// <summary>
-    /// Per-locus-mean log-likelihood of the sample given a ctDNA fraction <c>p</c> under the INVAR mixture model.
-    /// Source: INVAR2 <c>calc_log_likelihood</c> (R/shared/detectionFunctions.R):
-    /// <c>q = AF·(1−e)·p + (1−AF)·e·p + e·(1−p)</c>;
-    /// <c>logL = Σ[ lchoose(R, M) + M·log(q) + (R−M)·log(1−q) ] / length(R)</c>.
+    /// Per-molecule-mean log-likelihood of the sample given a ctDNA fraction <c>p</c> under the INVAR mixture model.
+    /// Source: INVAR2 <c>calc_log_likelihood_with_RL</c>, which is <c>calc_log_likelihood</c> for P0 = P1 and one read per row
+    /// (<c>lchoose(1, M) = 0</c>): <c>L0 = (1−e)·P0·(1−p) + (1−g)·P1·p</c>, <c>L1 = e·P0·(1−p) + g·P1·p</c>;
+    /// <c>logL = Σ[ M·log(L1) + (R−M)·log(L0) ] / n</c>.
     /// </summary>
-    private static double InvarLogLikelihood(
-        IReadOnlyList<double> m,
-        IReadOnlyList<double> r,
-        IReadOnlyList<double> af,
-        IReadOnlyList<double> e,
-        double p)
+    private static double InvarLogLikelihood(IReadOnlyList<InvarRow> rows, double p)
     {
         double sum = 0.0;
-        for (int i = 0; i < m.Count; i++)
+        foreach (InvarRow row in rows)
         {
-            double q = (af[i] * (1.0 - e[i]) * p) + ((1.0 - af[i]) * e[i] * p) + (e[i] * (1.0 - p));
+            // A size likelihood of 0 is floored so that the logs, and the difference of two of them, stay finite.
+            if (row.Mutant > 0.0)
+            {
+                double l1 = (row.E * row.P0 * (1.0 - p)) + (row.G * row.P1 * p);
+                sum += row.Mutant * Math.Log(Math.Max(l1, double.Epsilon));
+            }
 
-            // Clamp q strictly inside (0, 1) so the logs stay finite at the boundaries (p = 0, e = 0 ⇒ q = 0).
-            q = Math.Clamp(q, double.Epsilon, 1.0 - double.Epsilon);
-
-            double lchoose = LogChoose(r[i], m[i]);
-            sum += lchoose + (m[i] * Math.Log(q)) + ((r[i] - m[i]) * Math.Log(1.0 - q));
+            if (row.WildType > 0.0)
+            {
+                double l0 = ((1.0 - row.E) * row.P0 * (1.0 - p)) + ((1.0 - row.G) * row.P1 * p);
+                sum += row.WildType * Math.Log(Math.Max(l0, double.Epsilon));
+            }
         }
 
-        return sum / m.Count;
+        return sum / MoleculeCount(rows);
     }
 
-    /// <summary>
-    /// Natural log of the binomial coefficient C(n, k) via log-gamma, matching R's <c>lchoose(n, k)</c>:
-    /// <c>lgamma(n+1) − lgamma(k+1) − lgamma(n−k+1)</c>.
-    /// </summary>
-    private static double LogChoose(double n, double k)
-    {
-        if (k < 0.0 || k > n)
-        {
-            return double.NegativeInfinity;
-        }
-
-        return LogGamma(n + 1.0) - LogGamma(k + 1.0) - LogGamma(n - k + 1.0);
-    }
-
-    // ---------------------------------------------------------------------------------------------
-    // INVAR fragment-size weighting, patient-specific outlier suppression, locus-noise filtering
-    // and control-derived background-error estimation (ONCO-MRD-001 — closing the residual).
-    //
-    // Ports of the open-source INVAR2 pipeline (nrlab-CRUK/INVAR2; Wan et al. 2020, Sci. Transl. Med.
-    // 12(548):eaaz8084):
-    //  (1) size-weighted GLRT — calc_likelihood_ratio_with_RL / calc_log_likelihood_with_RL /
-    //      estimate_p_EM_with_RL (R/shared/detectionFunctions.R);
-    //  (2) outlier suppression — repolish (R/3_outlier_suppression/outlierSuppression.R);
-    //  (3) locus-noise filtering and (4) background-error estimation from control samples —
-    //      createLociErrorRateTable (R/1_parse/onTargetErrorRatesAndFilter.R).
-    // ---------------------------------------------------------------------------------------------
+    /// <summary>Detection rule: a sample without mutant reads scores 0, and a score of 0 is never detected (INVAR2).</summary>
+    private static bool IsInvarScoreDetected(IReadOnlyList<InvarRow> rows, double score, double threshold) =>
+        rows.Any(r => r.Mutant > 0.0) && score >= Math.Max(threshold, InvarZeroScoreThreshold);
 
     /// <summary>
     /// Default outlier-suppression threshold <c>α</c>: a tracked locus is flagged as a patient-specific
     /// outlier when its one-sided binomial tail probability under the sample ctDNA estimate falls at or below
-    /// <c>α / (number of loci)</c> (Bonferroni). Source: INVAR2 <c>outlierSuppression.R</c> option
+    /// <c>α / (number of loci used for that estimate)</c> (Bonferroni). Source: INVAR2 <c>outlierSuppression.R</c> option
     /// <c>--outlier-suppression</c> default <c>0.05</c>.
     /// </summary>
     public const double InvarDefaultOutlierSuppression = 0.05;
 
     /// <summary>
-    /// Default maximum per-locus allele fraction for a control/plasma locus to be used when estimating the
+    /// Default maximum per-locus allele fraction for a locus to be used when estimating the
     /// sample ctDNA fraction during outlier suppression (loci above this are assumed to carry real signal and
-    /// are excluded from the null estimate). Source: INVAR2 <c>--allele-frequency-threshold</c> default <c>0.01</c>.
+    /// are excluded from the estimate). Source: INVAR2 <c>--allele-frequency-threshold</c> script default <c>0.01</c>
+    /// (the Nextflow pipeline passes 0.1).
     /// </summary>
     public const double InvarDefaultAlleleFrequencyThreshold = 0.01;
 
     /// <summary>
-    /// Default maximum mutant-read count for a locus to contribute to the null ctDNA estimate during outlier
-    /// suppression. Source: INVAR2 <c>--maximum-mutant-reads</c> default <c>10</c>.
+    /// Default maximum mutant-read count for a locus to contribute to the ctDNA estimate during outlier
+    /// suppression. Source: INVAR2 <c>--maximum-mutant-reads</c> script default <c>10</c> (the Nextflow pipeline passes 100).
     /// </summary>
     public const int InvarDefaultMaximumMutantReads = 10;
 
@@ -785,39 +858,63 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public const double InvarDefaultMaxBackgroundAlleleFrequency = 0.01;
 
+    /// <summary>Default minimum cfDNA fragment length for the INVAR size window. Source: INVAR2
+    /// <c>--minimum-fragment-length</c> default <c>60</c>.</summary>
+    public const int InvarDefaultMinFragmentLength = 60;
+
+    /// <summary>Default maximum cfDNA fragment length for the INVAR size window. Source: INVAR2
+    /// <c>--maximum-fragment-length</c> default <c>300</c>.</summary>
+    public const int InvarDefaultMaxFragmentLength = 300;
+
+    /// <summary>
+    /// Default multiplier of the Silverman bandwidth of the fragment-size density. Source: INVAR2
+    /// <c>estimate_real_length_probability(bw_adjust = 0.03)</c> and <c>--smoothing</c> script default <c>0.03</c>
+    /// (the Nextflow pipeline passes 0.25).
+    /// </summary>
+    public const double InvarDefaultSizeSmoothing = 0.03;
+
+    /// <summary>
+    /// Default number of informative reads a control sample must exceed to calibrate the detection cut-off. Source: INVAR2
+    /// nextflow.config <c>MINIMUM_INFORMATIVE_READS = 20000</c>.
+    /// </summary>
+    public const long InvarDefaultMinimumInformativeReads = 20000;
+
     /// <summary>
     /// One molecule (read/fragment) covering a tracked locus, used by the INVAR fragment-size-weighted GLRT.
     /// Each molecule is mutant or wild-type and carries its cfDNA fragment length, the tumour allele fraction of
-    /// the tracked variant, and the per-locus background error rate. Source: INVAR2
-    /// <c>calculateLikelihoodRatioForSampleWithSize</c> (one row per molecule, <c>DP = 1</c>).
+    /// the tracked variant, and the background error rate. Source: INVAR2
+    /// <c>calculateLikelihoodRatioForSampleWithSize</c> (one row per molecule, <c>DP = 1</c>). Pass only the molecules of loci
+    /// that pass the locus-noise, both-strands and outlier filters.
     /// </summary>
     /// <param name="IsMutant"><c>true</c> when this molecule supports the tumour (alternate) allele.</param>
-    /// <param name="FragmentLength">cfDNA fragment length in bp (&gt; 0).</param>
+    /// <param name="FragmentLength">cfDNA fragment length in bp (inside the window of the size profile).</param>
     /// <param name="TumorAlleleFraction">Tumour allele fraction <c>AF</c> of the tracked variant (0 &lt; AF ≤ 1).</param>
-    /// <param name="BackgroundErrorRate">Per-locus background (non-reference) error rate <c>e</c> (0 ≤ e &lt; 1).</param>
+    /// <param name="BackgroundErrorRate">Background (non-reference) error rate <c>e</c> (0 ≤ e &lt; 1).</param>
     public readonly record struct InvarMolecule(
         bool IsMutant,
         int FragmentLength,
         double TumorAlleleFraction,
-        double BackgroundErrorRate);
+        double BackgroundErrorRate)
+    {
+        /// <summary>Depth behind the background rate (INVAR <c>BACKGROUND_DP</c>), see <see cref="InvarLocus.BackgroundDepth"/>.</summary>
+        public long BackgroundDepth { get; init; } = 0;
+    }
 
     /// <summary>
-    /// An empirical cfDNA fragment-size profile: for each fragment length, the probability that a molecule of
-    /// that length is drawn from the distribution (mutant/tumour or wild-type/normal). Tumour-derived cfDNA is
-    /// shorter, so the mutant profile is enriched at short lengths. Source: INVAR2
-    /// <c>estimate_real_length_probability</c> / <c>sizeCharacterisation.R</c> (per-size <c>PROPORTION = COUNT/TOTAL</c>).
+    /// A cfDNA fragment-size profile: for each fragment length, the probability of that length among mutant
+    /// (tumour) and wild-type (normal) molecules. Tumour-derived cfDNA is shorter, so the mutant profile is enriched at
+    /// short lengths. <see cref="FromKernelDensity"/> is the INVAR2 estimator
+    /// (<c>estimate_real_length_probability</c>); the constructor is the plain length histogram.
     /// </summary>
     public sealed class FragmentSizeProfile
     {
         private readonly IReadOnlyDictionary<int, double> _mutantProbability;
         private readonly IReadOnlyDictionary<int, double> _normalProbability;
-        private readonly double _uniformProbability;
 
         /// <summary>
-        /// Builds a size profile from per-length molecule counts for mutant (tumour) and wild-type (normal)
-        /// fragments. Each profile is normalised to a probability mass (INVAR2 <c>PROPORTION = COUNT/TOTAL</c>).
-        /// Lengths absent from a profile fall back to the uniform probability <c>1/(maxLength−minLength+1)</c>
-        /// over the supplied length range (INVAR2 <c>onlyWeighMutants</c> fallback).
+        /// Builds an <b>unsmoothed</b> size profile: <c>count/total</c> per length. Lengths without an entry get the uniform
+        /// probability <c>1/(maxLength−minLength+1)</c>. INVAR2 does not use the histogram in its likelihood — use
+        /// <see cref="FromKernelDensity"/> to reproduce INVAR2; the histogram suits exactly known length distributions.
         /// </summary>
         /// <param name="mutantCounts">Per-fragment-length molecule counts for tumour-derived (mutant) reads.</param>
         /// <param name="normalCounts">Per-fragment-length molecule counts for wild-type (normal) reads.</param>
@@ -828,504 +925,337 @@ public static partial class OncologyAnalyzer
             IReadOnlyDictionary<int, int> normalCounts,
             int minLength = InvarDefaultMinFragmentLength,
             int maxLength = InvarDefaultMaxFragmentLength)
+            : this(
+                Validated(mutantCounts, normalCounts, minLength, maxLength),
+                minLength,
+                maxLength)
         {
-            ArgumentNullException.ThrowIfNull(mutantCounts);
-            ArgumentNullException.ThrowIfNull(normalCounts);
-            if (minLength <= 0 || maxLength < minLength)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(maxLength), maxLength, "Require 0 < minLength <= maxLength for the size window.");
-            }
-
-            _mutantProbability = Normalise(mutantCounts);
-            _normalProbability = Normalise(normalCounts);
-
-            // Uniform fall-back over the size window (INVAR2: 1/((max-min)+1)).
-            _uniformProbability = 1.0 / ((maxLength - minLength) + 1);
         }
 
-        /// <summary>
-        /// Private constructor for precomputed per-length probability masses (used by the KDE factory).
-        /// </summary>
         private FragmentSizeProfile(
-            IReadOnlyDictionary<int, double> mutantProbability,
-            IReadOnlyDictionary<int, double> normalProbability,
-            double uniformProbability)
+            (IReadOnlyDictionary<int, double> Mutant, IReadOnlyDictionary<int, double> Normal) probabilities,
+            int minLength,
+            int maxLength)
         {
-            _mutantProbability = mutantProbability;
-            _normalProbability = normalProbability;
-            _uniformProbability = uniformProbability;
+            (_mutantProbability, _normalProbability) = probabilities;
+            MinLength = minLength;
+            MaxLength = maxLength;
         }
 
+        /// <summary>Minimum fragment length of the size window.</summary>
+        public int MinLength { get; }
+
+        /// <summary>Maximum fragment length of the size window.</summary>
+        public int MaxLength { get; }
+
         /// <summary>
-        /// Builds an <b>opt-in KDE-smoothed</b> size profile: the per-length signal-vs-noise weights are obtained
-        /// from a <b>Gaussian kernel density estimate</b> of the fragment-length distribution rather than the raw
-        /// discrete <c>COUNT/TOTAL</c> histogram. This matches INVAR2's <c>estimate_real_length_probability</c>,
-        /// which calls R's <c>density()</c> (Gaussian kernel) on the per-length counts and integrates the smoothed
-        /// density over each integer-length bin <c>[L−0.5, L+0.5]</c>; tumour-derived cfDNA is shorter, so the
-        /// smoothed mutant profile up-weights short fragments without the sparse-bin noise of the raw histogram.
+        /// <c>1/(maxLength−minLength+1)</c>: the length probability INVAR2 gives wild-type molecules when only mutant
+        /// molecules are size-weighted (<c>onlyWeighMutants</c>).
+        /// </summary>
+        internal double UniformProbability => 1.0 / (MaxLength - MinLength + 1);
+
+        /// <summary>
+        /// Builds the <b>INVAR2 size profile</b> (<c>estimate_real_length_probability</c>, R/shared/detectionFunctions.R).
+        /// For mutant and normal molecules separately, R's
+        /// <c>density(length, weights = count/sum(count), adjust, from = minLength − 0.5, to = maxLength + 0.5)</c> — a Gaussian
+        /// kernel density with the <c>bw.nrd0</c> bandwidth of the distinct lengths, evaluated on 512 points — is interpolated
+        /// linearly and integrated over each integer bin <c>[L−0.5, L+0.5]</c>.
         /// <para>
-        /// Kernel estimator (Silverman 1986, eq. 2.2a): for observed lengths <c>xᵢ</c> with weights
-        /// <c>wᵢ = countᵢ / Σcount</c> and bandwidth <c>h</c>, the smoothed density is
-        /// <c>f̂(t) = Σᵢ wᵢ · φ((t − xᵢ)/h) / h</c> with <c>φ</c> the standard-normal pdf (the Gaussian kernel,
-        /// which integrates to 1 — Silverman eq. 2.2). The per-length probability mass is the analytic integral
-        /// over the bin, <c>P(L) = Σᵢ wᵢ · [Φ((L+0.5 − xᵢ)/h) − Φ((L−0.5 − xᵢ)/h)]</c>, renormalised over the
-        /// integer support <c>[minLength, maxLength]</c> so the masses sum to 1.
+        /// The weights refer to the reads of <b>all</b> lengths supplied, so lengths outside the window lower the total mass
+        /// inside it; the masses are not renormalised (INVAR2: "Weights take into account the TOTAL number of reads of all
+        /// sizes"). With fewer than two distinct lengths no density can be estimated and every probability is 0.
         /// </para>
         /// </summary>
         /// <param name="mutantCounts">Per-fragment-length molecule counts for tumour-derived (mutant) reads.</param>
         /// <param name="normalCounts">Per-fragment-length molecule counts for wild-type (normal) reads.</param>
         /// <param name="bandwidth">
-        /// Explicit Gaussian-kernel bandwidth <c>h</c> (&gt; 0) in bp, or <c>null</c> (default) to choose it by
-        /// Silverman's rule of thumb (see <paramref name="bandwidthAdjust"/>).
+        /// Explicit Gaussian-kernel bandwidth (&gt; 0) in bp, or <c>null</c> (default) for
+        /// <c>bandwidthAdjust · bw.nrd0(distinct lengths)</c>.
         /// </param>
         /// <param name="bandwidthAdjust">
-        /// Multiplier applied to the auto-selected bandwidth (R <c>density(adjust=…)</c>); the bandwidth used is
-        /// <c>bandwidthAdjust · h_Silverman</c>. Ignored when <paramref name="bandwidth"/> is supplied. Must be &gt; 0;
-        /// default <c>1.0</c> (INVAR2 uses <c>0.03</c>).
+        /// Multiplier of the automatic bandwidth, &gt; 0 (default <see cref="InvarDefaultSizeSmoothing"/>). Ignored when
+        /// <paramref name="bandwidth"/> is supplied.
         /// </param>
         /// <param name="minLength">Minimum fragment length in the size window (INVAR2 default 60).</param>
         /// <param name="maxLength">Maximum fragment length in the size window (INVAR2 default 300).</param>
-        /// <returns>A KDE-smoothed <see cref="FragmentSizeProfile"/>.</returns>
+        /// <returns>The kernel-smoothed <see cref="FragmentSizeProfile"/>.</returns>
         /// <exception cref="ArgumentNullException">Either count map is null.</exception>
+        /// <exception cref="ArgumentException">A count map with several lengths has no molecule.</exception>
         /// <exception cref="ArgumentOutOfRangeException">Invalid window, bandwidth, or adjust.</exception>
         public static FragmentSizeProfile FromKernelDensity(
             IReadOnlyDictionary<int, int> mutantCounts,
             IReadOnlyDictionary<int, int> normalCounts,
             double? bandwidth = null,
-            double bandwidthAdjust = 1.0,
+            double bandwidthAdjust = InvarDefaultSizeSmoothing,
             int minLength = InvarDefaultMinFragmentLength,
             int maxLength = InvarDefaultMaxFragmentLength)
         {
             ArgumentNullException.ThrowIfNull(mutantCounts);
             ArgumentNullException.ThrowIfNull(normalCounts);
-            if (minLength <= 0 || maxLength < minLength)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(maxLength), maxLength, "Require 0 < minLength <= maxLength for the size window.");
-            }
+            ValidateWindow(minLength, maxLength);
 
-            if (bandwidth is <= 0.0)
+            if (bandwidth is { } h && !(h > 0.0 && double.IsFinite(h)))
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(bandwidth), bandwidth, "Bandwidth must be positive.");
             }
 
-            if (bandwidthAdjust <= 0.0)
+            if (!(bandwidthAdjust > 0.0 && double.IsFinite(bandwidthAdjust)))
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(bandwidthAdjust), bandwidthAdjust, "Bandwidth adjust must be positive.");
             }
 
-            IReadOnlyDictionary<int, double> mutant =
-                SmoothToProbabilities(mutantCounts, bandwidth, bandwidthAdjust, minLength, maxLength);
-            IReadOnlyDictionary<int, double> normal =
-                SmoothToProbabilities(normalCounts, bandwidth, bandwidthAdjust, minLength, maxLength);
-
-            double uniform = 1.0 / ((maxLength - minLength) + 1);
-            return new FragmentSizeProfile(mutant, normal, uniform);
+            return new FragmentSizeProfile(
+                (SmoothedProbabilities(mutantCounts, bandwidth, bandwidthAdjust, minLength, maxLength, nameof(mutantCounts)),
+                    SmoothedProbabilities(normalCounts, bandwidth, bandwidthAdjust, minLength, maxLength, nameof(normalCounts))),
+                minLength,
+                maxLength);
         }
 
         /// <summary>
-        /// Smooths per-length counts into a per-integer-length probability mass via a weighted Gaussian KDE,
-        /// integrated analytically over each integer bin and renormalised over the support. Empty / single-point
-        /// inputs return an empty map (so the caller's uniform fall-back applies, mirroring INVAR2's guard
-        /// <c>if (length(counts) &gt; 1)</c> in <c>estimate_real_length_probability</c>).
+        /// Removes the mutant molecules of the sample under test from the mutant length counts pooled over all samples, so
+        /// that the sample is not scored against itself. Source: INVAR2 <c>leaveOneOutFilter</c>: <c>pmax(COUNT − n, 0)</c>
+        /// per length for mutant reads; the wild-type counts are left as they are.
         /// </summary>
-        private static IReadOnlyDictionary<int, double> SmoothToProbabilities(
-            IReadOnlyDictionary<int, int> counts,
-            double? bandwidth,
-            double bandwidthAdjust,
-            int minLength,
-            int maxLength)
+        /// <param name="pooledMutantCounts">Mutant molecule counts per length over all samples, this one included.</param>
+        /// <param name="sampleMolecules">The (filtered) molecules of the sample under test.</param>
+        /// <returns>The corrected counts; lengths whose count drops to 0 are kept with 0, as in INVAR2.</returns>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        public static IReadOnlyDictionary<int, int> ExcludeSampleMutantMolecules(
+            IReadOnlyDictionary<int, int> pooledMutantCounts,
+            IEnumerable<InvarMolecule> sampleMolecules)
         {
-            // Collect observed lengths with positive counts.
-            var lengths = new List<int>(counts.Count);
-            var weights = new List<double>(counts.Count);
-            long total = 0;
-            foreach (KeyValuePair<int, int> kv in counts)
+            ArgumentNullException.ThrowIfNull(pooledMutantCounts);
+            ArgumentNullException.ThrowIfNull(sampleMolecules);
+
+            var remaining = new Dictionary<int, int>(pooledMutantCounts);
+            foreach (InvarMolecule molecule in sampleMolecules)
             {
-                int c = Math.Max(0, kv.Value);
-                if (c > 0)
+                if (molecule.IsMutant && remaining.TryGetValue(molecule.FragmentLength, out int count))
                 {
-                    lengths.Add(kv.Key);
-                    weights.Add(c);
-                    total += c;
+                    remaining[molecule.FragmentLength] = Math.Max(count - 1, 0);
                 }
             }
 
-            var result = new Dictionary<int, double>();
-
-            // INVAR2 guard: need more than one distinct point to estimate a density; otherwise fall back to uniform.
-            if (lengths.Count <= 1 || total == 0)
-            {
-                return result;
-            }
-
-            // Weights normalise to a probability mass (INVAR2: weights <- counts / sum(counts)).
-            for (int i = 0; i < weights.Count; i++)
-            {
-                weights[i] /= total;
-            }
-
-            double h = bandwidth ?? (bandwidthAdjust * SilvermanBandwidth(lengths));
-
-            // Analytic integral of the weighted Gaussian KDE over each integer bin [L-0.5, L+0.5]:
-            //   P(L) = Σ wᵢ · [Φ((L+0.5 − xᵢ)/h) − Φ((L−0.5 − xᵢ)/h)]   (Φ = standard-normal CDF).
-            double sum = 0.0;
-            for (int len = minLength; len <= maxLength; len++)
-            {
-                double mass = 0.0;
-                for (int i = 0; i < lengths.Count; i++)
-                {
-                    double upper = StandardNormalCdf(((len + 0.5) - lengths[i]) / h);
-                    double lower = StandardNormalCdf(((len - 0.5) - lengths[i]) / h);
-                    mass += weights[i] * (upper - lower);
-                }
-
-                // Store every in-support length (even a ~0 tail mass) so the smoothed profile is self-contained and
-                // the uniform fall-back never applies inside the support — that fall-back is the DISCRETE profile's
-                // behaviour for unobserved lengths, not the KDE's (whose smoothed mass is defined everywhere).
-                result[len] = mass;
-                sum += mass;
-            }
-
-            // Renormalise over the integer support so the per-length masses sum to 1.
-            if (sum > 0.0)
-            {
-                var keys = new List<int>(result.Keys);
-                foreach (int len in keys)
-                {
-                    result[len] /= sum;
-                }
-            }
-
-            return result;
-        }
-
-        /// <summary>
-        /// Silverman's rule-of-thumb bandwidth for a Gaussian kernel (Silverman 1986, eq. 3.31; R
-        /// <c>bw.nrd0</c>): <c>h = 0.9 · min(σ̂, IQR/1.34) · n^(−1/5)</c> over the per-read sample obtained by
-        /// expanding each observed length by its weight. The robust scale <c>min(σ̂, IQR/1.34)</c> falls back to
-        /// <c>σ̂</c>, then <c>|x₁|</c>, then <c>1</c> when the quartiles coincide (R <c>bw.nrd0</c> guard).
-        /// </summary>
-        private static double SilvermanBandwidth(IReadOnlyList<int> distinctLengths)
-        {
-            // Use the distinct observed lengths as the sample (matching R's density(x): bw.nrd0 is computed on the
-            // supplied length vector and ignores the kernel weights). At least two points are guaranteed here.
-            int n = distinctLengths.Count;
-            double mean = 0.0;
-            foreach (int v in distinctLengths)
-            {
-                mean += v;
-            }
-
-            mean /= n;
-
-            double ss = 0.0;
-            foreach (int v in distinctLengths)
-            {
-                double d = v - mean;
-                ss += d * d;
-            }
-
-            // Sample standard deviation (R sd() uses the n−1 divisor).
-            double sd = Math.Sqrt(ss / (n - 1));
-
-            var sorted = new List<int>(distinctLengths);
-            sorted.Sort();
-            double iqr = Quantile(sorted, 0.75) - Quantile(sorted, 0.25);
-
-            // Robust scale with R bw.nrd0's fall-back chain (1.34 normalises the IQR of a Gaussian to its σ).
-            double lo = Math.Min(sd, iqr / 1.34);
-            if (lo <= 0.0)
-            {
-                double loFallback = Math.Abs(sorted[0]) > 0.0 ? Math.Abs(sorted[0]) : 1.0;
-                lo = sd > 0.0 ? sd : loFallback;
-            }
-
-            return 0.9 * lo * Math.Pow(n, -0.2);
-        }
-
-        /// <summary>Type-7 (R default) linear-interpolation quantile of a sorted sample.</summary>
-        private static double Quantile(IReadOnlyList<int> sorted, double probability)
-        {
-            int n = sorted.Count;
-            if (n == 1)
-            {
-                return sorted[0];
-            }
-
-            // R type 7: h = (n − 1)·p; interpolate between order statistics h_floor and h_floor+1.
-            double h = (n - 1) * probability;
-            int lo = (int)Math.Floor(h);
-            int hi = Math.Min(lo + 1, n - 1);
-            return sorted[lo] + ((h - lo) * (sorted[hi] - sorted[lo]));
+            return remaining;
         }
 
         /// <summary>Probability that a tumour-derived (mutant) molecule has the given fragment length.</summary>
         public double MutantProbability(int fragmentLength) =>
-            _mutantProbability.TryGetValue(fragmentLength, out double p) ? p : _uniformProbability;
+            _mutantProbability.TryGetValue(fragmentLength, out double p) ? p : UniformProbability;
 
         /// <summary>Probability that a wild-type (normal) molecule has the given fragment length.</summary>
         public double NormalProbability(int fragmentLength) =>
-            _normalProbability.TryGetValue(fragmentLength, out double p) ? p : _uniformProbability;
+            _normalProbability.TryGetValue(fragmentLength, out double p) ? p : UniformProbability;
 
-        private static IReadOnlyDictionary<int, double> Normalise(IReadOnlyDictionary<int, int> counts)
+        /// <summary>INVAR2 <c>estimate_real_length_probability</c> for one set of length counts.</summary>
+        private static Dictionary<int, double> SmoothedProbabilities(
+            IReadOnlyDictionary<int, int> counts,
+            double? bandwidth,
+            double bandwidthAdjust,
+            int minLength,
+            int maxLength,
+            string paramName)
         {
-            long total = 0;
-            foreach (KeyValuePair<int, int> kv in counts)
+            // Every supplied length counts for the bandwidth, a length with count 0 included (R density ignores the
+            // weights when it selects the bandwidth).
+            int[] lengths = counts.Keys.Order().ToArray();
+            var probabilities = new Dictionary<int, double>(maxLength - minLength + 1);
+            if (lengths.Length < 2)
             {
-                total += Math.Max(0, kv.Value);
-            }
-
-            var result = new Dictionary<int, double>(counts.Count);
-            if (total == 0)
-            {
-                return result;
-            }
-
-            foreach (KeyValuePair<int, int> kv in counts)
-            {
-                result[kv.Key] = Math.Max(0, kv.Value) / (double)total;
-            }
-
-            return result;
-        }
-
-        /// <summary>
-        /// Standard-normal cumulative distribution function <c>Φ(z) = ½·[1 + erf(z/√2)]</c>. Used to integrate the
-        /// Gaussian kernel analytically over each fragment-length bin (the Gaussian kernel's antiderivative is
-        /// <c>Φ</c>). Reference: <c>Φ(z) = ½[1 + erf(z/√2)]</c>.
-        /// </summary>
-        private static double StandardNormalCdf(double z) => 0.5 * (1.0 + Erf(z / Sqrt2));
-
-        /// <summary>1/√2, used in the Φ(z) = ½[1 + erf(z/√2)] identity.</summary>
-        private static readonly double Sqrt2 = Math.Sqrt(2.0);
-
-        /// <summary>2/√π, the leading constant of the error-function series erf(x) = (2/√π)·Σ …</summary>
-        private static readonly double TwoOverSqrtPi = 2.0 / Math.Sqrt(Math.PI);
-
-        /// <summary>1/√π, the leading constant of the complementary-error continued fraction.</summary>
-        private static readonly double InvSqrtPi = 1.0 / Math.Sqrt(Math.PI);
-
-        /// <summary>
-        /// |x| beyond which the Maclaurin series loses precision; above it the complementary continued fraction is
-        /// used instead. Both are exact (double-precision-limited); 2.0 keeps each well-conditioned.
-        /// </summary>
-        private const double ErfSeriesBound = 2.0;
-
-        /// <summary>
-        /// Gauss error function, exact to double precision over the whole real line via two first-principles
-        /// expansions (no tabulated approximation coefficients):
-        /// <list type="bullet">
-        /// <item>|x| ≤ 2 — the everywhere-convergent Maclaurin series
-        /// <c>erf(x) = (2/√π)·Σ_{k≥0} (−1)ᵏ·x^(2k+1) / (k!·(2k+1))</c>, with each term derived from the previous by
-        /// the ratio <c>t_k = t_{k−1}·(−x²)·(2k−1)/(k·(2k+1))</c>.</item>
-        /// <item>|x| &gt; 2 — <c>erf(x) = sign(x)·(1 − erfc(|x|))</c> with <c>erfc</c> from its classical
-        /// continued fraction <c>erfc(x) = (e^{−x²}/√π)·1/(x + ½/(x + 1/(x + 3⁄2/(x + 2/(x + …)))))</c>, which
-        /// converges rapidly for <c>x ≥ 2</c>.</item>
-        /// </list>
-        /// </summary>
-        private static double Erf(double x)
-        {
-            if (x == 0.0)
-            {
-                return 0.0;
-            }
-
-            double ax = Math.Abs(x);
-            if (ax <= ErfSeriesBound)
-            {
-                double x2 = x * x;
-                double term = x;          // k = 0 term: x / (0! · 1) = x.
-                double sum = x;
-                for (int k = 1; k < 200; k++)
+                for (int length = minLength; length <= maxLength; length++)
                 {
-                    term *= -x2 * ((2 * k) - 1) / (k * ((2 * k) + 1));
-                    double previous = sum;
-                    sum += term;
-                    if (sum == previous)
-                    {
-                        break; // Converged to machine precision.
-                    }
+                    probabilities[length] = 0.0;
                 }
 
-                return TwoOverSqrtPi * sum;
+                return probabilities;
             }
 
-            // Lentz evaluation of the continued fraction erfc(x) = (e^{-x²}/√π) / (x + a1/(x + a2/(x + …)))
-            // with partial numerators a_k = k/2. Exact (double-precision-limited) for x ≥ 2.
-            double cf = ax;
-            for (int k = 60; k >= 1; k--)
+            double total = lengths.Sum(l => (double)Math.Max(0, counts[l]));
+            if (total <= 0.0)
             {
-                cf = ax + ((k / 2.0) / cf);
+                throw new ArgumentException("The fragment-length counts contain no molecule.", paramName);
             }
 
-            double erfc = Math.Exp(-ax * ax) * InvSqrtPi / cf;
-            double erf = 1.0 - erfc;
-            return x < 0.0 ? -erf : erf;
+            double[] x = Array.ConvertAll(lengths, l => (double)l);
+            double[] weights = Array.ConvertAll(lengths, l => Math.Max(0, counts[l]) / total);
+            double h = bandwidth ?? (bandwidthAdjust * Infrastructure.StatisticsHelper.BandwidthNrd0(x));
+            Infrastructure.KernelDensityEstimate density = Infrastructure.StatisticsHelper.WeightedGaussianKernelDensity(
+                x, weights, h, minLength - 0.5, maxLength + 0.5);
+
+            // The interpolated density is piecewise linear, so its integral is exact with the trapezoid rule on the knots.
+            for (int length = minLength; length <= maxLength; length++)
+            {
+                probabilities[length] = density.Integrate(length - 0.5, length + 0.5);
+            }
+
+            return probabilities;
+        }
+
+        private static (IReadOnlyDictionary<int, double> Mutant, IReadOnlyDictionary<int, double> Normal) Validated(
+            IReadOnlyDictionary<int, int> mutantCounts,
+            IReadOnlyDictionary<int, int> normalCounts,
+            int minLength,
+            int maxLength)
+        {
+            ArgumentNullException.ThrowIfNull(mutantCounts);
+            ArgumentNullException.ThrowIfNull(normalCounts);
+            ValidateWindow(minLength, maxLength);
+            return (Normalise(mutantCounts), Normalise(normalCounts));
+        }
+
+        private static void ValidateWindow(int minLength, int maxLength)
+        {
+            if (minLength <= 0 || maxLength < minLength)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(maxLength), maxLength, "Require 0 < minLength <= maxLength for the size window.");
+            }
+        }
+
+        private static Dictionary<int, double> Normalise(IReadOnlyDictionary<int, int> counts)
+        {
+            long total = counts.Values.Sum(c => (long)Math.Max(0, c));
+            return total == 0
+                ? new Dictionary<int, double>()
+                : counts.ToDictionary(kv => kv.Key, kv => Math.Max(0, kv.Value) / (double)total);
         }
     }
 
-    /// <summary>Default minimum cfDNA fragment length for the INVAR size window. Source: INVAR2
-    /// <c>--minimum-fragment-length</c> default <c>60</c>.</summary>
-    public const int InvarDefaultMinFragmentLength = 60;
-
-    /// <summary>Default maximum cfDNA fragment length for the INVAR size window. Source: INVAR2
-    /// <c>--maximum-fragment-length</c> default <c>300</c>.</summary>
-    public const int InvarDefaultMaxFragmentLength = 300;
-
     /// <summary>
-    /// INVAR fragment-size-weighted generalised-likelihood-ratio statistic. Each molecule contributes a size
-    /// likelihood: a read of length L is weighted by the ratio of its probability under the tumour size profile
-    /// (P1) to the normal size profile (P0), so that short, tumour-like fragments carry more ctDNA evidence.
-    /// Source: INVAR2 <c>calc_likelihood_ratio_with_RL</c> / <c>calc_log_likelihood_with_RL</c> /
-    /// <c>estimate_p_EM_with_RL</c> (R/shared/detectionFunctions.R):
+    /// INVAR fragment-size-weighted generalised-likelihood-ratio statistic. Each molecule is weighted by the probability of its
+    /// length under the tumour (P1) and normal (P0) size profile, so that short, tumour-like fragments carry more evidence.
+    /// Source: INVAR2 <c>calculateLikelihoodRatioForSampleWithSize</c> → <c>calc_likelihood_ratio_with_RL</c>
+    /// (R/shared/detectionFunctions.R):
     /// per molecule <c>L0 = (1−e)·P0·(1−p) + (1−g)·P1·p</c>, <c>L1 = e·P0·(1−p) + g·P1·p</c> with
-    /// <c>g = AF·(1−e) + (1−AF)·e</c>; <c>logL = Σ[ M·log(L1) + (1−M)·log(L0) ] / n</c>; the EM and the
-    /// detection statistic <c>LR = logL(p̂) − logL(0)</c> mirror the no-size variant.
+    /// <c>g = AF·(1−e) + (1−AF)·e</c>; <c>logL = Σ[ M·log(L1) + (1−M)·log(L0) ] / n</c>; statistic
+    /// <c>LR = logL(p̂) − logL(0)</c>. When the EM estimate is worse than <c>p = 0</c> (not converged), <c>p̂</c> is found with
+    /// INVAR2's two-stage grid search, hence <c>LR ≥ 0</c>.
     /// </summary>
-    /// <param name="molecules">Per-molecule observations covering the tracked loci (non-empty, AF &gt; 0).</param>
-    /// <param name="sizeProfile">Mutant/normal cfDNA fragment-size profiles (non-null).</param>
-    /// <param name="detectionThreshold">Minimum LR to call ctDNA-positive (≥ 0; default 0).</param>
+    /// <param name="molecules">Per-molecule observations covering the tracked loci.</param>
+    /// <param name="sizeProfile">
+    /// Mutant/normal cfDNA fragment-size profiles (non-null). In INVAR2: <see cref="FragmentSizeProfile.FromKernelDensity"/> on
+    /// counts pooled over the cohort, without this sample
+    /// (<see cref="FragmentSizeProfile.ExcludeSampleMutantMolecules"/>).
+    /// </param>
+    /// <param name="detectionThreshold">Minimum LR to call ctDNA-positive (≥ 0; default 0), see <see cref="CalibrateInvarDetectionThreshold"/>.</param>
+    /// <param name="onlyWeighMutants">
+    /// <c>true</c>: only mutant molecules are weighted by size, wild-type molecules get the uniform length probability in both
+    /// profiles (INVAR2 <c>--only-weigh-mutants</c>; off by default in the script, switched on by the Nextflow pipeline).
+    /// </param>
     /// <returns>The size-weighted INVAR signal estimate (ML <c>p̂</c>, LR, detection call).</returns>
-    /// <exception cref="ArgumentNullException">Any argument is null.</exception>
-    /// <exception cref="ArgumentException">No informative molecule (tumour AF &gt; 0).</exception>
+    /// <exception cref="ArgumentNullException">Any reference argument is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// No informative molecule (tumour AF &gt; 0); a fragment length outside the window of the profile, or one with probability 0
+    /// in both profiles (INVAR2 stops on both); or a zero background rate without a usable depth.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">Negative threshold or out-of-range AF / background.</exception>
     public static InvarSignalResult EstimateInvarSignalWithSize(
         IEnumerable<InvarMolecule> molecules,
         FragmentSizeProfile sizeProfile,
-        double detectionThreshold = 0.0)
+        double detectionThreshold = 0.0,
+        bool onlyWeighMutants = false)
     {
         ArgumentNullException.ThrowIfNull(molecules);
         ArgumentNullException.ThrowIfNull(sizeProfile);
-        if (detectionThreshold < 0.0)
+        ValidateInvarDetectionThreshold(detectionThreshold);
+
+        var informative = new List<InvarMolecule>();
+        foreach (InvarMolecule molecule in molecules)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(detectionThreshold), detectionThreshold, "Detection threshold cannot be negative.");
-        }
-
-        var af = new List<double>();
-        var background = new List<double>();
-        var mutant = new List<double>();
-        var p0 = new List<double>();
-        var p1 = new List<double>();
-        bool anyMutant = false;
-        foreach (InvarMolecule mol in molecules)
-        {
-            if (mol.TumorAlleleFraction < 0.0 || mol.TumorAlleleFraction > 1.0)
+            ValidateInvarRates(
+                molecule.TumorAlleleFraction, molecule.BackgroundErrorRate, molecule.BackgroundDepth, nameof(molecules));
+            if (molecule.TumorAlleleFraction > 0.0)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(molecules), mol.TumorAlleleFraction, "Tumour allele fraction must be in [0, 1].");
-            }
-
-            if (mol.BackgroundErrorRate < 0.0 || mol.BackgroundErrorRate >= 1.0)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(molecules), mol.BackgroundErrorRate, "Background error rate must be in [0, 1).");
-            }
-
-            // Only informative molecules (tumour AF > 0) contribute (INVAR filter(TUMOUR_AF > 0)).
-            if (mol.TumorAlleleFraction <= 0.0)
-            {
-                continue;
-            }
-
-            af.Add(mol.TumorAlleleFraction);
-            // Background floored to a tiny positive value so log(L) stays finite (INVAR 1/BACKGROUND_DP guard).
-            background.Add(mol.BackgroundErrorRate > 0.0 ? mol.BackgroundErrorRate : 1.0 / Math.Max(1, af.Count));
-            mutant.Add(mol.IsMutant ? 1.0 : 0.0);
-            p0.Add(sizeProfile.NormalProbability(mol.FragmentLength));
-            p1.Add(sizeProfile.MutantProbability(mol.FragmentLength));
-            if (mol.IsMutant)
-            {
-                anyMutant = true;
+                informative.Add(molecule);
             }
         }
 
-        if (af.Count == 0)
+        if (informative.Count == 0)
         {
             throw new ArgumentException(
                 "No informative molecule (tumour AF > 0) to estimate INVAR signal.", nameof(molecules));
         }
 
-        double pMle = EstimateCtDnaFractionEmWithRl(mutant, af, background, p0, p1);
-        double nullLogLik = InvarLogLikelihoodWithRl(mutant, af, background, p0, p1, 0.0);
-        double altLogLik = InvarLogLikelihoodWithRl(mutant, af, background, p0, p1, pMle);
-        double likelihoodRatio = altLogLik - nullLogLik;
+        List<InvarRow> rows = informative.ConvertAll(
+            m => CreateSizedInvarRow(m, sizeProfile, onlyWeighMutants, informative.Count, nameof(molecules)));
 
-        bool detected = anyMutant && likelihoodRatio >= detectionThreshold;
-        return new InvarSignalResult(double.NaN, pMle, likelihoodRatio, detected, af.Count);
+        (double pMle, double likelihoodRatio) = SizedInvarLikelihoodRatio(rows);
+        return new InvarSignalResult(
+            double.NaN, pMle, likelihoodRatio, IsInvarScoreDetected(rows, likelihoodRatio, detectionThreshold), rows.Count);
     }
 
-    /// <summary>
-    /// EM estimate of the ctDNA fraction <c>p</c> under the INVAR fragment-size-weighted mixture (per molecule).
-    /// Source: INVAR2 <c>estimate_p_EM_with_RL</c> (R/shared/detectionFunctions.R):
-    /// E-step <c>Z0 = (1−g)·P1·p / ((1−g)·P1·p + (1−e)·P0·(1−p))</c>,
-    /// <c>Z1 = g·P1·p / (g·P1·p + e·P0·(1−p))</c>; M-step <c>p = Σ(M·Z1 + (1−M)·Z0) / n</c>.
-    /// </summary>
-    private static double EstimateCtDnaFractionEmWithRl(
-        IReadOnlyList<double> m,
-        IReadOnlyList<double> af,
-        IReadOnlyList<double> e,
-        IReadOnlyList<double> p0,
-        IReadOnlyList<double> p1)
+    private static InvarRow CreateSizedInvarRow(
+        InvarMolecule molecule, FragmentSizeProfile profile, bool onlyWeighMutants, long sampleDepth, string paramName)
     {
-        double p = InvarEmInitialP;
-        for (int iter = 0; iter < InvarEmIterations; iter++)
+        int length = molecule.FragmentLength;
+        if (length < profile.MinLength || length > profile.MaxLength)
         {
-            double numerator = 0.0;
-            for (int i = 0; i < m.Count; i++)
+            throw new ArgumentException(
+                $"Fragment length {length} is outside the size window [{profile.MinLength}, {profile.MaxLength}].",
+                paramName);
+        }
+
+        bool weighted = molecule.IsMutant || !onlyWeighMutants;
+        double p0 = weighted ? profile.NormalProbability(length) : profile.UniformProbability;
+        double p1 = weighted ? profile.MutantProbability(length) : profile.UniformProbability;
+        if (p0 == 0.0 && p1 == 0.0)
+        {
+            throw new ArgumentException(
+                $"Fragment length {length} has probability 0 in both size profiles.", paramName);
+        }
+
+        double e = NonZeroInvarBackground(molecule.BackgroundErrorRate, molecule.BackgroundDepth, sampleDepth, paramName);
+        return InvarRow.Create(
+            molecule.IsMutant ? 1.0 : 0.0, molecule.IsMutant ? 0.0 : 1.0, molecule.TumorAlleleFraction, e, p0, p1);
+    }
+
+    /// <summary>INVAR2 <c>calc_likelihood_ratio_with_RL</c>: EM estimate, with a grid search when the EM did not converge.</summary>
+    private static (double P, double LikelihoodRatio) SizedInvarLikelihoodRatio(List<InvarRow> rows)
+    {
+        double nullLogLikelihood = InvarLogLikelihood(rows, 0.0);
+        double pMle = EstimateCtDnaFractionEm(rows, InvarEmInitialP);
+        double logLikelihood = InvarLogLikelihood(rows, pMle);
+        if (logLikelihood < nullLogLikelihood)
+        {
+            // Restart the EM from a lower p, then search [0, p] and once more between the neighbours of the best point.
+            double upper = EstimateCtDnaFractionEm(rows, InvarEmRestartP);
+            int best = BestInvarGridIndex(rows, 0.0, upper);
+            double step = upper / (InvarGridPoints - 1);
+            double lowerNeighbour = Math.Max(0, best - 1) * step;
+            double upperNeighbour = Math.Min(InvarGridPoints - 1, best + 1) * step;
+            int finer = BestInvarGridIndex(rows, lowerNeighbour, upperNeighbour);
+            pMle = lowerNeighbour + (finer * ((upperNeighbour - lowerNeighbour) / (InvarGridPoints - 1)));
+            logLikelihood = InvarLogLikelihood(rows, pMle);
+        }
+
+        return (pMle, logLikelihood - nullLogLikelihood);
+    }
+
+    /// <summary>Index of the first maximum of the log-likelihood on an even grid over [from, to].</summary>
+    private static int BestInvarGridIndex(List<InvarRow> rows, double from, double to)
+    {
+        double step = (to - from) / (InvarGridPoints - 1);
+        int best = 0;
+        double bestLogLikelihood = double.NegativeInfinity;
+        for (int i = 0; i < InvarGridPoints; i++)
+        {
+            double logLikelihood = InvarLogLikelihood(rows, from + (i * step));
+            if (logLikelihood > bestLogLikelihood)
             {
-                double g = (af[i] * (1.0 - e[i])) + ((1.0 - af[i]) * e[i]);
-                double intNorm = (1.0 - g) * p1[i] * p;
-                double z0 = intNorm / (intNorm + ((1.0 - e[i]) * p0[i] * (1.0 - p)));
-                double intMut = g * p1[i] * p;
-                double z1 = intMut / (intMut + (e[i] * p0[i] * (1.0 - p)));
-                numerator += (m[i] * z1) + ((1.0 - m[i]) * z0);
+                bestLogLikelihood = logLikelihood;
+                best = i;
             }
-
-            p = numerator / m.Count;
         }
 
-        return p;
-    }
-
-    /// <summary>
-    /// Per-molecule-mean log-likelihood of the sample under the INVAR fragment-size-weighted mixture.
-    /// Source: INVAR2 <c>calc_log_likelihood_with_RL</c> (R/shared/detectionFunctions.R):
-    /// <c>L0 = (1−e)·P0·(1−p) + (1−g)·P1·p</c>, <c>L1 = e·P0·(1−p) + g·P1·p</c>;
-    /// <c>logL = Σ[ M·log(L1) + (1−M)·log(L0) ] / n</c>.
-    /// </summary>
-    private static double InvarLogLikelihoodWithRl(
-        IReadOnlyList<double> m,
-        IReadOnlyList<double> af,
-        IReadOnlyList<double> e,
-        IReadOnlyList<double> p0,
-        IReadOnlyList<double> p1,
-        double p)
-    {
-        double sum = 0.0;
-        for (int i = 0; i < m.Count; i++)
-        {
-            double g = (af[i] * (1.0 - e[i])) + ((1.0 - af[i]) * e[i]);
-            double l0 = ((1.0 - e[i]) * p0[i] * (1.0 - p)) + ((1.0 - g) * p1[i] * p);
-            double l1 = (e[i] * p0[i] * (1.0 - p)) + (g * p1[i] * p);
-
-            // Keep the logs finite at the boundaries (p = 0, profile zero).
-            l0 = Math.Max(l0, double.Epsilon);
-            l1 = Math.Max(l1, double.Epsilon);
-            sum += (m[i] * Math.Log(l1)) + ((1.0 - m[i]) * Math.Log(l0));
-        }
-
-        return sum / m.Count;
+        return best;
     }
 
     /// <summary>
     /// Result of INVAR patient-specific outlier suppression for one tracked locus.
     /// </summary>
-    /// <param name="Locus">The tracked locus.</param>
+    /// <param name="Locus">The tracked locus, with <see cref="InvarLocus.OutlierPass"/> set to the verdict.</param>
     /// <param name="IsOutlier">
     /// <c>true</c> when the locus carries more mutant signal than the sample-wide ctDNA estimate explains —
     /// its one-sided binomial tail probability is ≤ the Bonferroni outlier threshold (INVAR <c>OUTLIER.PASS = FALSE</c>).
@@ -1340,22 +1270,24 @@ public static partial class OncologyAnalyzer
         double BinomialTailProbability);
 
     /// <summary>
-    /// INVAR patient-specific outlier suppression. Estimates the sample ctDNA fraction from the loci that are
-    /// consistent with the null (low AF, few mutant reads), then flags any locus whose mutant-read count is a
-    /// one-sided binomial outlier under that estimate, using a Bonferroni-corrected threshold over the loci.
-    /// Source: INVAR2 <c>repolish</c> (R/3_outlier_suppression/outlierSuppression.R):
+    /// INVAR patient-specific outlier suppression. Estimates the sample ctDNA fraction from the loci that pass the locus-noise
+    /// and both-strands filters and have a low allele fraction and few mutant reads, then flags any locus whose mutant-read
+    /// count is a one-sided binomial outlier under that estimate.
+    /// Source: INVAR2 <c>repolish</c> (R/3_outlier_suppression/outlierSuppression.R), evaluated on the selected loci:
     /// <c>P_THRESHOLD = outlierSuppression / n_distinct(loci)</c>;
-    /// <c>P_ESTIMATE = max(estimate_p_EM(...), weighted.mean(AF, TUMOUR_AF))</c>;
+    /// <c>P_ESTIMATE = max(estimate_p_EM(...), weighted.mean(AF, TUMOUR_AF))</c> over their reads (one row per read, so a locus
+    /// weighs depth · tumour AF), or 0 when they carry no mutant read;
     /// <c>OUTLIER.PASS = binom.test(mutReads, DP, P_ESTIMATE, "greater")$p.value &gt; P_THRESHOLD</c>.
+    /// When no locus is selected the threshold is infinite and every covered locus is an outlier, as in INVAR2.
     /// </summary>
-    /// <param name="loci">Tracked informative loci (non-empty).</param>
+    /// <param name="loci">Tracked loci (non-empty).</param>
     /// <param name="outlierSuppression">Family-wise outlier threshold α (default 0.05).</param>
-    /// <param name="alleleFrequencyThreshold">Max per-locus AF used in the null estimate (default 0.01).</param>
-    /// <param name="maximumMutantReads">Max mutant reads for a locus in the null estimate (default 10).</param>
+    /// <param name="alleleFrequencyThreshold">Max per-locus plasma AF used in the ctDNA estimate (default 0.01).</param>
+    /// <param name="maximumMutantReads">Max mutant reads for a locus in the ctDNA estimate (default 10).</param>
     /// <returns>Per-locus outlier verdicts in input order.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="loci"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="loci"/> is empty.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A threshold is out of range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A threshold, tumour AF or background rate is out of range.</exception>
     public static IReadOnlyList<InvarOutlierResult> SuppressOutlierLoci(
         IEnumerable<InvarLocus> loci,
         double outlierSuppression = InvarDefaultOutlierSuppression,
@@ -1363,13 +1295,13 @@ public static partial class OncologyAnalyzer
         int maximumMutantReads = InvarDefaultMaximumMutantReads)
     {
         ArgumentNullException.ThrowIfNull(loci);
-        if (outlierSuppression <= 0.0 || outlierSuppression > 1.0)
+        if (!(outlierSuppression > 0.0 && outlierSuppression <= 1.0))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(outlierSuppression), outlierSuppression, "Outlier suppression α must be in (0, 1].");
         }
 
-        if (alleleFrequencyThreshold <= 0.0 || alleleFrequencyThreshold > 1.0)
+        if (!(alleleFrequencyThreshold > 0.0 && alleleFrequencyThreshold <= 1.0))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(alleleFrequencyThreshold), alleleFrequencyThreshold, "AF threshold must be in (0, 1].");
@@ -1387,105 +1319,60 @@ public static partial class OncologyAnalyzer
             throw new ArgumentException("Cannot suppress outliers in an empty locus set.", nameof(loci));
         }
 
-        // Null ctDNA estimate from loci consistent with background (INVAR repolish forPEstimate filter).
-        var nullM = new List<double>();
-        var nullR = new List<double>();
-        var nullAf = new List<double>();
-        var nullBg = new List<double>();
-        double afWeightSum = 0.0;
-        double afWeight = 0.0;
         foreach (InvarLocus locus in materialised)
         {
-            int total = Math.Max(0, locus.PlasmaTotalReads);
-            if (total == 0 || locus.TumorAlleleFraction <= 0.0)
-            {
-                continue;
-            }
-
-            int alt = Math.Clamp(locus.PlasmaAltReads, 0, total);
-            double vaf = (double)alt / total;
-            if (vaf > alleleFrequencyThreshold || alt > maximumMutantReads)
-            {
-                continue;
-            }
-
-            double e = locus.BackgroundErrorRate > 0.0 ? locus.BackgroundErrorRate : 1.0 / total;
-            nullM.Add(alt);
-            nullR.Add(total);
-            nullAf.Add(locus.TumorAlleleFraction);
-            nullBg.Add(e);
-
-            // weighted.mean(AF, TUMOUR_AF): weight the observed VAF by tumour AF.
-            afWeightSum += vaf * locus.TumorAlleleFraction;
-            afWeight += locus.TumorAlleleFraction;
+            ValidateInvarLocus(locus, nameof(loci));
         }
 
-        double pEstimate = 0.0;
-        if (nullM.Count > 0)
-        {
-            double emP = EstimateCtDnaFractionEm(nullM, nullR, nullAf, nullBg);
-            double weightedMean = afWeight > 0.0 ? afWeightSum / afWeight : 0.0;
-            pEstimate = Math.Max(emP, weightedMean);
-        }
-
-        // Bonferroni threshold over the distinct loci (INVAR P_THRESHOLD).
-        double pThreshold = outlierSuppression / materialised.Count;
+        List<InvarLocus> selected = materialised
+            .Where(l => l.LocusNoisePass && l.BothStrandsPass && l.TumorAlleleFraction > 0.0 && l.PlasmaTotalReads > 0
+                && PlasmaAlleleFraction(l) <= alleleFrequencyThreshold && l.PlasmaAltReads <= maximumMutantReads)
+            .ToList();
+        double pEstimate = EstimateOutlierNullFraction(selected);
+        double pThreshold = outlierSuppression / selected.Count; // +∞ for an empty selection
 
         var results = new List<InvarOutlierResult>(materialised.Count);
         foreach (InvarLocus locus in materialised)
         {
             int total = Math.Max(0, locus.PlasmaTotalReads);
-            int alt = total == 0 ? 0 : Math.Clamp(locus.PlasmaAltReads, 0, total);
-            double tail = BinomialUpperTail(alt, total, pEstimate);
-            bool isOutlier = tail <= pThreshold;
-            results.Add(new InvarOutlierResult(locus, isOutlier, tail));
+            double tail = Infrastructure.StatisticsHelper.BinomialUpperTail(
+                Math.Clamp(locus.PlasmaAltReads, 0, total), total, pEstimate);
+            bool isOutlier = total > 0 && tail <= pThreshold;
+            results.Add(new InvarOutlierResult(locus with { OutlierPass = !isOutlier }, isOutlier, tail));
         }
 
         return results;
     }
 
-    /// <summary>
-    /// One-sided upper-tail binomial probability <c>P(X ≥ x)</c> for <c>x</c> successes in <c>n</c> trials with
-    /// success probability <c>p</c>, matching R's <c>binom.test(x, n, p, alternative = "greater")$p.value</c>.
-    /// Returns 1 for <c>x ≤ 0</c> (INVAR <c>ifelse(x &lt;= 0, 1, ...)</c>).
-    /// </summary>
-    private static double BinomialUpperTail(int x, int n, double p)
-    {
-        if (x <= 0 || n <= 0)
-        {
-            return 1.0;
-        }
+    /// <summary>Plasma allele fraction of a covered locus, alt reads clamped to the depth.</summary>
+    private static double PlasmaAlleleFraction(InvarLocus locus) =>
+        (double)Math.Clamp(locus.PlasmaAltReads, 0, locus.PlasmaTotalReads) / locus.PlasmaTotalReads;
 
-        if (x > n)
+    /// <summary>INVAR2 <c>repolish</c> <c>P_ESTIMATE</c> of the selected loci.</summary>
+    private static double EstimateOutlierNullFraction(IReadOnlyList<InvarLocus> selected)
+    {
+        if (!selected.Any(l => l.PlasmaAltReads > 0))
         {
             return 0.0;
         }
 
-        // Numerically stable: sum exp(lchoose + i·log p + (n−i)·log(1−p)) over i = x..n.
-        if (p <= 0.0)
+        double weightedAf = 0.0;
+        double weight = 0.0;
+        foreach (InvarLocus locus in selected)
         {
-            return 0.0; // No mutant reads expected under p = 0, yet x ≥ 1 ⇒ tail mass 0.
+            double locusWeight = locus.PlasmaTotalReads * locus.TumorAlleleFraction;
+            weightedAf += PlasmaAlleleFraction(locus) * locusWeight;
+            weight += locusWeight;
         }
 
-        if (p >= 1.0)
-        {
-            return 1.0;
-        }
-
-        double logP = Math.Log(p);
-        double log1MinusP = Math.Log(1.0 - p);
-        double tail = 0.0;
-        for (int i = x; i <= n; i++)
-        {
-            tail += Math.Exp(LogChoose(n, i) + (i * logP) + ((n - i) * log1MinusP));
-        }
-
-        return Math.Min(1.0, tail);
+        double em = EstimateCtDnaFractionEm(BuildInvarRows(selected, "loci"), InvarEmInitialP);
+        return Math.Max(em, weightedAf / weight);
     }
 
     /// <summary>
-    /// Per-control-sample observation of a tracked locus, used to estimate the per-locus background error rate
-    /// and the locus-noise (blacklist) flag from a panel of control (non-cancer) plasma samples.
+    /// Observation of a tracked locus in a sample that does not carry the variant, used to estimate the per-locus background
+    /// error rate and the locus-noise (blacklist) flag. INVAR uses the samples of the <i>other patients</i> as controls
+    /// (<c>!PATIENT_SPECIFIC &amp; CASE_OR_CONTROL == 'case'</c>).
     /// Source: INVAR2 <c>createLociErrorRateTable</c> (R/1_parse/onTargetErrorRatesAndFilter.R).
     /// </summary>
     /// <param name="ControlSampleId">Identifier of the control sample this observation comes from.</param>
@@ -1502,36 +1389,38 @@ public static partial class OncologyAnalyzer
     /// Estimated background error model and locus-noise verdict for one tracked locus, derived from control samples.
     /// </summary>
     /// <param name="BackgroundErrorRate">
-    /// Pooled control background allele fraction <c>BACKGROUND_AF = Σ(ALT_F+ALT_R) / Σ DP</c> across control samples.
+    /// Pooled control background allele fraction <c>BACKGROUND_AF = Σ(ALT_F+ALT_R) / Σ DP</c> across control samples; NaN when no
+    /// control sample covers the locus.
     /// </param>
-    /// <param name="ControlSampleCount">Number of control samples observed at this locus (<c>N_SAMPLES</c>).</param>
-    /// <param name="ControlSamplesWithSignal">Number of control samples with ≥ 1 alt read (<c>N_SAMPLES_WITH_SIGNAL</c>).</param>
+    /// <param name="ControlSampleCount">Number of distinct control samples observed at this locus (<c>N_SAMPLES</c>).</param>
+    /// <param name="ControlSamplesWithSignal">Number of distinct control samples with ≥ 1 alt read (<c>N_SAMPLES_WITH_SIGNAL</c>).</param>
     /// <param name="LocusNoisePass">
     /// <c>true</c> when the locus is NOT recurrently noisy: signal appears in fewer than
     /// <c>controlProportion</c> of control samples AND the pooled background AF is below
     /// <c>maxBackgroundAlleleFrequency</c> (INVAR <c>LOCUS_NOISE.PASS</c>).
     /// </param>
+    /// <param name="BackgroundDepth">Pooled control depth <c>DP_SUM = Σ DP</c>.</param>
     public readonly record struct LocusErrorRate(
         double BackgroundErrorRate,
         int ControlSampleCount,
         int ControlSamplesWithSignal,
-        bool LocusNoisePass);
+        bool LocusNoisePass,
+        long BackgroundDepth);
 
     /// <summary>
-    /// Estimates a tracked locus's per-locus background error rate from a panel of control (non-cancer) plasma
-    /// samples and computes the INVAR locus-noise (blacklist) verdict. The background error is the pooled control
-    /// allele fraction; a locus fails the noise filter when alt reads recur in too many control samples or the
-    /// pooled background AF is too high. Source: INVAR2 <c>createLociErrorRateTable</c>
+    /// Estimates a tracked locus's background error rate from control samples and computes the INVAR locus-noise (blacklist)
+    /// verdict. A locus fails when alt reads recur in too many control samples, when the
+    /// pooled background AF is too high, or when no control sample covers it. Source: INVAR2 <c>createLociErrorRateTable</c>
     /// (R/1_parse/onTargetErrorRatesAndFilter.R): <c>BACKGROUND_AF = Σ(ALT_F+ALT_R)/Σ DP</c>;
     /// <c>LOCUS_NOISE.PASS = (N_SAMPLES_WITH_SIGNAL / N_SAMPLES) &lt; proportion_of_controls AND
-    /// BACKGROUND_AF &lt; max_background_mean_AF</c>.
+    /// BACKGROUND_AF &lt; max_background_mean_AF</c>, samples being counted with <c>n_distinct(SAMPLE_ID)</c>.
     /// </summary>
-    /// <param name="controlObservations">Per-control-sample observations of the locus (non-empty).</param>
+    /// <param name="controlObservations">Control-sample observations of the locus (non-empty; a sample may occur more than once).</param>
     /// <param name="controlProportion">Max fraction of control samples with signal before blacklisting (default 0.1).</param>
-    /// <param name="maxBackgroundAlleleFrequency">Max pooled control background AF (default 0.01).</param>
+    /// <param name="maxBackgroundAlleleFrequency">Max pooled control background AF (default 0.01; INVAR2 uses 1 for blood spots).</param>
     /// <returns>The estimated background rate and locus-noise verdict.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="controlObservations"/> is null.</exception>
-    /// <exception cref="ArgumentException">No control observation supplied.</exception>
+    /// <exception cref="ArgumentException">No control observation supplied, or one without a sample identifier.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A threshold is out of range.</exception>
     public static LocusErrorRate EstimateLocusBackground(
         IEnumerable<ControlLocusObservation> controlObservations,
@@ -1539,13 +1428,13 @@ public static partial class OncologyAnalyzer
         double maxBackgroundAlleleFrequency = InvarDefaultMaxBackgroundAlleleFrequency)
     {
         ArgumentNullException.ThrowIfNull(controlObservations);
-        if (controlProportion <= 0.0 || controlProportion > 1.0)
+        if (!(controlProportion > 0.0 && controlProportion <= 1.0))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(controlProportion), controlProportion, "Control proportion must be in (0, 1].");
         }
 
-        if (maxBackgroundAlleleFrequency <= 0.0 || maxBackgroundAlleleFrequency > 1.0)
+        if (!(maxBackgroundAlleleFrequency > 0.0 && maxBackgroundAlleleFrequency <= 1.0))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(maxBackgroundAlleleFrequency),
@@ -1555,32 +1444,37 @@ public static partial class OncologyAnalyzer
 
         long altSum = 0;
         long depthSum = 0;
-        int sampleCount = 0;
-        int samplesWithSignal = 0;
+        var samples = new HashSet<string>(StringComparer.Ordinal);
+        var samplesWithSignal = new HashSet<string>(StringComparer.Ordinal);
         foreach (ControlLocusObservation obs in controlObservations)
         {
-            int alt = Math.Max(0, obs.AltForwardReads) + Math.Max(0, obs.AltReverseReads);
-            int depth = Math.Max(0, obs.TotalReads);
+            if (obs.ControlSampleId is null)
+            {
+                throw new ArgumentException("A control observation has no sample identifier.", nameof(controlObservations));
+            }
+
+            long alt = (long)Math.Max(0, obs.AltForwardReads) + Math.Max(0, obs.AltReverseReads);
             altSum += alt;
-            depthSum += depth;
-            sampleCount++;
+            depthSum += Math.Max(0, obs.TotalReads);
+            samples.Add(obs.ControlSampleId);
             if (alt > 0)
             {
-                samplesWithSignal++;
+                samplesWithSignal.Add(obs.ControlSampleId);
             }
         }
 
-        if (sampleCount == 0)
+        if (samples.Count == 0)
         {
             throw new ArgumentException(
                 "At least one control observation is required to estimate background.", nameof(controlObservations));
         }
 
-        double backgroundAf = depthSum == 0 ? 0.0 : (double)altSum / depthSum;
-        double signalFraction = (double)samplesWithSignal / sampleCount;
+        // Without control coverage the rate is undefined (R: 0/0 = NaN) and the locus cannot pass.
+        double backgroundAf = depthSum == 0 ? double.NaN : (double)altSum / depthSum;
+        double signalFraction = (double)samplesWithSignal.Count / samples.Count;
         bool locusNoisePass = signalFraction < controlProportion && backgroundAf < maxBackgroundAlleleFrequency;
 
-        return new LocusErrorRate(backgroundAf, sampleCount, samplesWithSignal, locusNoisePass);
+        return new LocusErrorRate(backgroundAf, samples.Count, samplesWithSignal.Count, locusNoisePass, depthSum);
     }
 
     /// <summary>
@@ -1591,19 +1485,283 @@ public static partial class OncologyAnalyzer
     /// <param name="altForwardReads">Alt reads on the forward strand (≥ 0).</param>
     /// <param name="altReverseReads">Alt reads on the reverse strand (≥ 0).</param>
     /// <returns><c>true</c> when the locus passes the both-strands filter.</returns>
-    public static bool PassesBothStrandsFilter(int altForwardReads, int altReverseReads)
-    {
-        int f = Math.Max(0, altForwardReads);
-        int r = Math.Max(0, altReverseReads);
+    public static bool PassesBothStrandsFilter(int altForwardReads, int altReverseReads) =>
+        (altForwardReads > 0) == (altReverseReads > 0);
 
-        // AF == 0 ⟺ no alt reads on either strand.
-        if (f == 0 && r == 0)
+    /// <summary>
+    /// Pileup record of an off-target position (next to, but not at, a tracked locus) used to estimate the INVAR background
+    /// error rates per mutation class and trinucleotide context. Supply records of non-control samples at positions that are
+    /// not known SNPs (INVAR2 <c>filterForOffTarget</c>).
+    /// </summary>
+    /// <param name="ReferenceBase">Reference base (A, C, G, T).</param>
+    /// <param name="AlternateBase">Observed alternate base, or <c>null</c> for a record without an alternate allele (<c>ALT == "."</c>).</param>
+    /// <param name="Trinucleotide">Reference trinucleotide centred on the position.</param>
+    /// <param name="AltForwardReads">Alt reads on the forward strand (<c>ALT_F</c>, ≥ 0).</param>
+    /// <param name="AltReverseReads">Alt reads on the reverse strand (<c>ALT_R</c>, ≥ 0).</param>
+    /// <param name="TotalReads">Total covering reads (<c>DP</c>, ≥ 0).</param>
+    /// <param name="LocusNoisePass">Locus-noise verdict of the position (see <see cref="EstimateLocusBackground"/>).</param>
+    public readonly record struct OffTargetObservation(
+        char ReferenceBase,
+        char? AlternateBase,
+        string Trinucleotide,
+        int AltForwardReads,
+        int AltReverseReads,
+        int TotalReads,
+        bool LocusNoisePass = true);
+
+    /// <summary>Background error rate of one mutation class in one trinucleotide context (pyrimidine strand).</summary>
+    /// <param name="MutationContext">Context key as given by <see cref="ClassifySbsContext"/>, e.g. <c>A[C&gt;T]G</c>.</param>
+    /// <param name="MutantReads">Pooled mutant reads of the class (<c>MUTATION_SUM_TOTAL</c>).</param>
+    /// <param name="Depth">Pooled read depth of the trinucleotide (<c>TRINUCLEOTIDE_DEPTH</c>, INVAR <c>BACKGROUND_DP</c>).</param>
+    /// <param name="BackgroundErrorRate"><c>BACKGROUND_AF = MutantReads / Depth</c>.</param>
+    public readonly record struct InvarContextBackground(
+        string MutationContext,
+        long MutantReads,
+        long Depth,
+        double BackgroundErrorRate);
+
+    /// <summary>
+    /// Estimates the INVAR background error rates per mutation class and trinucleotide context from off-target positions: these
+    /// are the rates <c>e</c> of the INVAR likelihood and of IMAFv2. Source: INVAR2 <c>calculateBackgroundError</c>,
+    /// <c>missingErrorClasses</c> and <c>errorTableComplementaryClasses</c> (R/1_parse/createOnTargetMutationsTable.R) for the error-rate
+    /// type the pipeline uses, <c>locus_noise.both_strands</c>:
+    /// mutant reads of a class are summed over the records that pass both filters and divided by the depth of <b>all</b> passing
+    /// records of the trinucleotide; classes seen only in filtered-out records get 0 mutant reads; reverse-complementary classes
+    /// are then merged on the pyrimidine strand, mutant reads and depths being summed.
+    /// </summary>
+    /// <param name="observations">Off-target pileup records (non-null).</param>
+    /// <returns>
+    /// Background rates keyed by context (<see cref="ClassifySbsContext"/> notation). A class whose trinucleotide has no passing
+    /// record or no depth has no rate (NA in INVAR2) and is left out.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="observations"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// A base is not A, C, G or T, reference and alternate are equal, or the trinucleotide is not centred on the reference base.
+    /// </exception>
+    public static IReadOnlyDictionary<string, InvarContextBackground> EstimateContextBackgrounds(
+        IEnumerable<OffTargetObservation> observations)
+    {
+        ArgumentNullException.ThrowIfNull(observations);
+
+        var trinucleotideDepth = new Dictionary<string, long>(StringComparer.Ordinal);
+        var classReads = new Dictionary<(string Trinucleotide, char Alternate), long>();
+        foreach (OffTargetObservation obs in observations)
         {
-            return true;
+            string trinucleotide = ValidatedTrinucleotide(obs);
+            bool passes = obs.LocusNoisePass && PassesBothStrandsFilter(obs.AltForwardReads, obs.AltReverseReads);
+            if (passes)
+            {
+                trinucleotideDepth[trinucleotide] =
+                    trinucleotideDepth.GetValueOrDefault(trinucleotide) + Math.Max(0, obs.TotalReads);
+            }
+
+            if (obs.AlternateBase is { } alternate)
+            {
+                var key = (trinucleotide, char.ToUpperInvariant(alternate));
+                long reads = passes ? (long)Math.Max(0, obs.AltForwardReads) + Math.Max(0, obs.AltReverseReads) : 0L;
+                classReads[key] = classReads.GetValueOrDefault(key) + reads;
+            }
         }
 
-        return f > 0 && r > 0;
+        var merged = new Dictionary<string, (long Reads, long Depth, bool Known)>(StringComparer.Ordinal);
+        foreach (((string trinucleotide, char alternate), long reads) in classReads)
+        {
+            string context = ClassifySbsContext(trinucleotide[0], trinucleotide[1], alternate, trinucleotide[2]);
+            bool known = trinucleotideDepth.TryGetValue(trinucleotide, out long depth);
+            merged[context] = merged.TryGetValue(context, out var other)
+                ? (other.Reads + reads, other.Depth + depth, other.Known && known)
+                : (reads, depth, known);
+        }
+
+        return merged
+            .Where(kv => kv.Value.Known && kv.Value.Depth > 0)
+            .ToDictionary(
+                kv => kv.Key,
+                kv => new InvarContextBackground(
+                    kv.Key, kv.Value.Reads, kv.Value.Depth, (double)kv.Value.Reads / kv.Value.Depth),
+                StringComparer.Ordinal);
     }
+
+    private static string ValidatedTrinucleotide(OffTargetObservation observation)
+    {
+        const string bases = "ACGT";
+        string trinucleotide = observation.Trinucleotide?.ToUpperInvariant() ?? string.Empty;
+        char reference = char.ToUpperInvariant(observation.ReferenceBase);
+        char? alternate = observation.AlternateBase is { } a ? char.ToUpperInvariant(a) : null;
+        bool valid = trinucleotide.Length == 3
+            && trinucleotide.All(b => bases.Contains(b, StringComparison.Ordinal))
+            && trinucleotide[1] == reference
+            && (alternate is null || (bases.Contains(alternate.Value, StringComparison.Ordinal) && alternate != reference));
+        return valid
+            ? trinucleotide
+            : throw new ArgumentException(
+                $"Invalid off-target record {observation.ReferenceBase}>{observation.AlternateBase} in '{observation.Trinucleotide}'.",
+                nameof(observation));
+    }
+
+    /// <summary>
+    /// INVAR contamination-risk rule: a sample whose pooled plasma allele fraction over its <b>own</b> tracked loci exceeds the
+    /// threshold must not serve as a control for other patients. Source: INVAR2 <c>getContaminatedSamples</c>
+    /// (R/1_parse/onTargetErrorRatesAndFilter.R): <c>Σ(ALT_F+ALT_R)/Σ DP &gt; afThreshold</c> over the loci that pass the
+    /// locus-noise and both-strands filters.
+    /// </summary>
+    /// <param name="patientSpecificLoci">The tracked loci of the sample's own patient, observed in the sample.</param>
+    /// <param name="alleleFrequencyThreshold">Allele-fraction threshold (default 0.01; the Nextflow pipeline passes 0.1).</param>
+    /// <returns><c>true</c> when the sample is a contamination risk.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="patientSpecificLoci"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="alleleFrequencyThreshold"/> is outside [0, 1].</exception>
+    public static bool IsInvarContaminationRisk(
+        IEnumerable<InvarLocus> patientSpecificLoci,
+        double alleleFrequencyThreshold = InvarDefaultAlleleFrequencyThreshold)
+    {
+        ArgumentNullException.ThrowIfNull(patientSpecificLoci);
+        if (!(alleleFrequencyThreshold >= 0.0 && alleleFrequencyThreshold <= 1.0))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(alleleFrequencyThreshold), alleleFrequencyThreshold, "AF threshold must be in [0, 1].");
+        }
+
+        long alt = 0;
+        long depth = 0;
+        foreach (InvarLocus locus in patientSpecificLoci)
+        {
+            if (locus.LocusNoisePass && locus.BothStrandsPass)
+            {
+                alt += Math.Max(0, locus.PlasmaAltReads);
+                depth += Math.Max(0, locus.PlasmaTotalReads);
+            }
+        }
+
+        return depth > 0 && (double)alt / depth > alleleFrequencyThreshold;
+    }
+
+    /// <summary>INVAR score of one sample against one patient's loci, for the calibration of the detection cut-off.</summary>
+    /// <param name="Score">Likelihood-ratio statistic (<see cref="InvarSignalResult.LikelihoodRatio"/>).</param>
+    /// <param name="MutantReadsPresent">Whether the sample has a mutant read; without one its score counts as 0.</param>
+    /// <param name="InformativeReads">Number of informative reads of the sample (<c>DP</c>).</param>
+    public readonly record struct InvarScoreObservation(double Score, bool MutantReadsPresent, long InformativeReads);
+
+    /// <summary>Control-calibrated detection cut-off of the INVAR score.</summary>
+    /// <param name="ScoreThreshold">Score at or above which a sample is ctDNA-positive (<c>INVAR_SCORE_THRESHOLD</c>).</param>
+    /// <param name="Specificity">Specificity at the ROC-optimal cut-point (<c>MAXIMUM_SPECIFICITY</c>).</param>
+    public readonly record struct InvarDetectionCutoff(double ScoreThreshold, double Specificity);
+
+    /// <summary>
+    /// Calibrates the detection threshold of the INVAR score from patient samples (scored on their own loci) and controls (samples
+    /// scored on the loci of other patients). Source: INVAR2 <c>scaleInvarScores</c> / <c>cutPointGLRT</c>
+    /// (R/5_analysis/analysisCalculations.R): the ROC cut-point that maximises <c>min(specificity, sensitivity)</c>
+    /// (R package OptimalCutpoints, method <c>MaxSpSe</c>; the highest specificity among tied cut-points) gives a specificity, and
+    /// the threshold is the type-7 quantile of the control scores at that specificity (<c>1e-31</c> when it is 0).
+    /// Controls need more than <paramref name="minimumInformativeReads"/> reads and at least as many as the shallowest patient
+    /// sample. Calibrate separately with and without fragment sizes, and leave out controls taken from samples for which
+    /// <see cref="IsInvarContaminationRisk"/> holds.
+    /// </summary>
+    /// <param name="patientScores">Scores of samples on their own patient's loci (non-empty).</param>
+    /// <param name="controlScores">Scores of samples on other patients' loci.</param>
+    /// <param name="minimumInformativeReads">Reads a control must exceed (default <see cref="InvarDefaultMinimumInformativeReads"/>).</param>
+    /// <returns>The score threshold to pass to the estimators, and the specificity it stands for.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">No patient score, no usable control score, or a NaN score.</exception>
+    public static InvarDetectionCutoff CalibrateInvarDetectionThreshold(
+        IEnumerable<InvarScoreObservation> patientScores,
+        IEnumerable<InvarScoreObservation> controlScores,
+        long minimumInformativeReads = InvarDefaultMinimumInformativeReads)
+    {
+        ArgumentNullException.ThrowIfNull(patientScores);
+        ArgumentNullException.ThrowIfNull(controlScores);
+
+        List<InvarScoreObservation> patients = patientScores.ToList();
+        if (patients.Count == 0)
+        {
+            throw new ArgumentException("At least one patient score is required.", nameof(patientScores));
+        }
+
+        long minimumDepth = patients.Min(s => s.InformativeReads);
+        double[] cases = patients.Select(AdjustedInvarScore).ToArray();
+        double[] controls = controlScores
+            .Where(s => s.InformativeReads > minimumInformativeReads && s.InformativeReads >= minimumDepth)
+            .Select(AdjustedInvarScore)
+            .ToArray();
+        if (controls.Length == 0)
+        {
+            throw new ArgumentException("No control score with enough informative reads.", nameof(controlScores));
+        }
+
+        if (cases.Concat(controls).Any(s => !double.IsFinite(s)))
+        {
+            throw new ArgumentException("Every score must be finite.", nameof(patientScores));
+        }
+
+        // OptimalCutpoints compares the criterion after rounding to 10 decimals.
+        (double Criterion, double Specificity) best = cases.Concat(controls).Distinct()
+            .Select(cutoff =>
+            {
+                double sensitivity = (double)cases.Count(s => s >= cutoff) / cases.Length;
+                double specificity = (double)controls.Count(s => s < cutoff) / controls.Length;
+                return (Math.Round(Math.Min(sensitivity, specificity), 10), specificity);
+            })
+            .Max();
+
+        double threshold = Infrastructure.StatisticsHelper.SampleQuantileType7(controls, best.Specificity);
+        return new InvarDetectionCutoff(threshold == 0.0 ? InvarZeroScoreThreshold : threshold, best.Specificity);
+    }
+
+    /// <summary>
+    /// Default number of scores computed per control sample: the sample itself and nine bootstrap resamples.
+    /// Source: INVAR2 <c>--iterations</c> and nextflow.config <c>ITERATIONS</c>, both <c>10</c>.
+    /// </summary>
+    public const int InvarDefaultControlIterations = 10;
+
+    /// <summary>
+    /// Scores a control sample (a sample observed at the loci of another patient) for
+    /// <see cref="CalibrateInvarDetectionThreshold"/>. Source: INVAR2 <c>singleIteration</c>
+    /// (R/4_detection/generalisedLikelihoodRatioTest.R): the first score is that of the informative molecules themselves, each further
+    /// score that of a bootstrap resample of the same size (<c>slice_sample(n = n, replace = TRUE)</c>). INVAR2 does not fix the
+    /// random seed, so only the first score can be compared between implementations.
+    /// </summary>
+    /// <param name="molecules">Molecules of the control sample at the loci that pass the filters.</param>
+    /// <param name="sizeProfile">Fragment-size profile, or <c>null</c> for the score without sizes.</param>
+    /// <param name="onlyWeighMutants">See <see cref="EstimateInvarSignalWithSize"/>; ignored without a profile.</param>
+    /// <param name="iterations">Number of scores (≥ 1; default <see cref="InvarDefaultControlIterations"/>).</param>
+    /// <param name="seed">Seed of the resampling.</param>
+    /// <returns>One score per iteration; the mutant-read flag and the read count are those of the whole sample.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="molecules"/> is null.</exception>
+    /// <exception cref="ArgumentException">As for <see cref="EstimateInvarSignalWithSize"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="iterations"/> &lt; 1, or a molecule is out of range.</exception>
+    public static IReadOnlyList<InvarScoreObservation> ScoreInvarControl(
+        IEnumerable<InvarMolecule> molecules,
+        FragmentSizeProfile? sizeProfile = null,
+        bool onlyWeighMutants = false,
+        int iterations = InvarDefaultControlIterations,
+        int seed = 0)
+    {
+        ArgumentNullException.ThrowIfNull(molecules);
+        ArgumentOutOfRangeException.ThrowIfLessThan(iterations, 1);
+
+        InvarMolecule[] sample = molecules.Where(m => m.TumorAlleleFraction != 0.0).ToArray();
+        bool mutantReadsPresent = sample.Any(m => m.IsMutant);
+        var random = new Random(seed);
+        var scores = new List<InvarScoreObservation>(iterations);
+        for (int iteration = 0; iteration < iterations; iteration++)
+        {
+            InvarMolecule[] drawn = iteration == 0 ? sample : random.GetItems(sample, sample.Length);
+            InvarSignalResult result = sizeProfile is null
+                ? EstimateInvarSignal(drawn.Select(AsSingleReadLocus))
+                : EstimateInvarSignalWithSize(drawn, sizeProfile, onlyWeighMutants: onlyWeighMutants);
+            scores.Add(new InvarScoreObservation(result.LikelihoodRatio, mutantReadsPresent, sample.Length));
+        }
+
+        return scores;
+    }
+
+    private static InvarLocus AsSingleReadLocus(InvarMolecule molecule) =>
+        new(molecule.IsMutant ? 1 : 0, 1, molecule.TumorAlleleFraction, molecule.BackgroundErrorRate)
+        {
+            BackgroundDepth = molecule.BackgroundDepth,
+        };
+
+    private static double AdjustedInvarScore(InvarScoreObservation observation) =>
+        observation.MutantReadsPresent ? observation.Score : 0.0;
 
     #endregion
 

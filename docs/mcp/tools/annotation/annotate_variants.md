@@ -19,7 +19,8 @@ and annotates each one with:
 
 - **effect** — the protein-level consequence. When `isCodingSequence` is `true` the reference is
   treated as a coding sequence and each SNP's codon is translated to classify the variant as
-  `Synonymous`, `Missense`, `Nonsense` or `StopLoss`; indels are reported as `Frameshift`. When
+  `Synonymous`, `Missense`, `Nonsense` or `StopLoss`; indels are `Frameshift`, or `InframeInsertion`/`InframeDeletion` when their length is a
+  multiple of 3. When
   `isCodingSequence` is `false`, the effect is `Unknown`.
 - **mutationType** — for SNPs, `Transition` (purine↔purine or pyrimidine↔pyrimidine) or
   `Transversion` (purine↔pyrimidine); for non-SNPs, `Other`.

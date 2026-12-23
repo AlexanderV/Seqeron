@@ -5,7 +5,7 @@
 **Algorithm:** Signal Peptide Cleavage-Site Prediction (von Heijne 1986 weight matrix)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-14
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -20,14 +20,18 @@
 | 3 | EMBOSS 6.6.0 `emboss/sigcleave.c` source (scoring loop + matrix transform) | 3 | https://raw.githubusercontent.com/lauringlab/CodonShuffle/master/lib/EMBOSS-6.6.0/emboss/sigcleave.c | 2026-06-14 |
 | 4 | EMBOSS 6.6.0 `data/Esig.euk`, `data/Esig.pro` (count matrices, verbatim) | 3 | https://raw.githubusercontent.com/lauringlab/CodonShuffle/master/lib/EMBOSS-6.6.0/emboss/data/Esig.euk | 2026-06-14 |
 | 5 | UniProt P17644 (ACH2_DROME) FASTA | 5 | https://rest.uniprot.org/uniprotkb/P17644.fasta | 2026-06-14 |
+| 6 | EMBOSS 6.6.0 `sigcleave` binary (Ubuntu package `emboss` 6.6.0+dfsg-12ubuntu2), run by `tools/review/oracles/B14/signal_peptide_sigcleave_oracle.py` | 3 | — | 2026-12-23 |
+| 7 | H. Nielsen (1999), PhD thesis, section 4.2.1: the 1986 procedure (first 40 positions, `1/N` at −3/−1) | 2 | https://services.healthtech.dtu.dk/services/SignalP-5.0/PhDthesis.pdf | 2026-12-23 |
+| 8 | PSORT Users' Manual: GvH thresholds 7.5 (prokaryotes), 3.5 (eukaryotes) | 3 | https://psort.hgc.jp/helpwww2.html | 2026-12-23 |
+| 9 | BioPerl `Bio::Tools::Sigcleave` | 3 | https://raw.githubusercontent.com/bioperl/bioperl-live/master/lib/Bio/Tools/Sigcleave.pm | 2026-12-23 |
 
 ### 1.2 Key Evidence Points
 
 1. Score at a candidate site = sum of log-odds weights `ln(count/expect)` over positions −13..+2 (15 columns), natural log — Source 3 (`sigcleave_readSig`, scoring loop).
 2. Zero counts are replaced by `1.0e-10` at columns −3 and −1 (a strong penalty) and by `1.0` elsewhere, before the log — Source 3.
-3. The single prediction is the argmax of the weight over all positions; mature protein starts at that index — Source 3 (`maxweight`/`maxsite`).
+3. The single prediction is the argmax of the weight over all positions (`sigcleave`) or over the first 40 positions (von Heijne 1986, Source 7); mature protein starts at that index — Source 3 (`maxweight`/`maxsite`).
 4. Cleavage is between positions −1 and +1; +1 is the first residue of the mature protein — Source 2, 4.
-5. Acceptance threshold `-minweight` default 3.5 (≈95% sensitivity/specificity) — Source 2.
+5. Acceptance threshold `-minweight` default 3.5 — Source 2. The ≈95% sensitivity/specificity hold for the first 40 positions only (measured, see Evidence).
 6. Worked example ACH2_DROME: maximum score 13.739, mature-protein start residue 42 (`LLVLLLLCETVQA` = positions −13..−1) — Source 2; reproduced exactly with the implemented matrix.
 
 ### 1.3 Documented Corner Cases
@@ -48,7 +52,9 @@
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
 | `PredictSignalPeptide(string, bool, double)` | ProteinMotifFinder | Canonical | von Heijne weight-matrix score + argmax site |
-| `BuildWeightMatrix(int[][], double[])` | ProteinMotifFinder | Internal | log-odds transform; tested via the public method's exact scores |
+| `PredictSignalPeptide(string, SignalPeptideScanOptions)` | ProteinMotifFinder | Canonical | search range, zero-count rule, threshold |
+| `FindSignalPeptideCleavageSites(string, SignalPeptideScanOptions?)` | ProteinMotifFinder | Canonical | all sites at or above the threshold (`sigcleave` report) |
+| `BuildWeightMatrix(int[][], double[], double)` | ProteinMotifFinder | Internal | log-odds transform; tested via the public method's exact scores |
 
 ---
 
@@ -56,12 +62,12 @@
 
 | ID | Invariant | Verifiable | Evidence |
 |----|-----------|------------|----------|
-| INV-1 | Returned `Score` equals the maximum over all candidate sites of `Σ ln(count/expect)` for positions −13..+2 | Yes | Source 3 |
-| INV-2 | `CleavagePosition` (1-based mature start) ∈ [1, len]; cleavage is between `CleavagePosition−1` and `CleavagePosition` | Yes | Source 2,3 |
+| INV-1 | Returned `Score` equals the maximum over all candidate sites in the search range of `Σ ln(count/expect)` for positions −13..+2 | Yes | Source 3 |
+| INV-2 | `CleavagePosition` (1-based mature start) ∈ [14, len] (positions −13..−1 exist); cleavage is between `CleavagePosition−1` and `CleavagePosition` | Yes | Source 2,3 |
 | INV-3 | `IsLikelySignalPeptide` ⇔ `Score ≥ minWeight` (default 3.5) | Yes | Source 2 |
 | INV-4 | Result is independent of input letter case | Yes | Implementation upper-cases input |
 | INV-5 | Inputs shorter than one full 15-residue window return `null` | Yes | Window requirement (ASSUMPTION-1) |
-| INV-6 | `SignalSequence` = residues 1..`CleavagePosition−1`; `WindowSequence` length ≤ 15 | Yes | Source 3 window definition |
+| INV-6 | `SignalSequence` = residues 1..`CleavagePosition−1`; `WindowSequence` length 15, or 14 when the site is the last residue | Yes | Source 3 window definition |
 
 ---
 
@@ -79,8 +85,16 @@
 | M6 | Null input | `null` sequence | returns `null` | window/precondition |
 | M7 | Empty input | `""` | returns `null` | window/precondition |
 | M8 | Short input | 14-residue sequence | returns `null` | INV-5 |
-| M9 | Minimum-length input | exactly 15 residues | returns non-null (one window scored) | INV-5 |
+| M9 | Minimum-length input | exactly 15 residues | returns non-null (mature starts 14 and 15 scored) | INV-5 |
 | M10 | Log-odds formula | Hand-built 15-residue window; expected = Σ of specific matrix cells | `Score` equals the hand-summed log-odds (±1e-9) | Source 3,4 |
+| M11 | Hit list = published report | `FindSignalPeptideCleavageSites(ACH2_DROME)` | nine hits: 42/13.739, 39/12.135, 41/10.465, 541/7.360, 343/6.981, 37/5.057, 44/4.026, 540/3.751, 321/3.632 | Source 2, 6 |
+| M12 | First 40 positions | ACH2_DROME, `VonHeijne1986` | site 39, 12.135281025149874 | Source 6, 7 |
+| M13 | Cytosolic protein C0HMD7 | whole chain vs `VonHeijne1986` | 69 / 6.0806 accepted vs 30 / −0.6855 rejected | Source 6, 7 |
+| M14 | Zero-count rule | RNAS7_HUMAN (Q9H1E1, signal 1–28) | 1987 rule: 29 / 6.0788; 1986 rule: 23 / 6.3496 | Source 6, 7 |
+| M15 | Prokaryotic matrix value | OMPA_ECOLI (P0A910, signal 1–21) | 22 / 17.006909194440748 (`sigcleave -prokaryote`: 17.007) | Source 6, 8 |
+| M16 | Single +2 cells of both matrices | last residue vs `X` | `ln(count/expect)`, including zero → 1 | Source 4 |
+| M17 | Window cut at the N-terminus | `AQPDEKR…`, `LLLAADEKR…` | no accepted site; `CleavagePosition ≥ 14` | Source 3 (column definition) |
+| M18 | Search range limits | 13, 14, 41, 42, 0, null | null / 14 / 39 / 42 / throws / throws | API contract |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -94,7 +108,7 @@
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
-| C1 | Non-standard residue | Window containing `X` | no exception; `X` contributes 0 | Source 3 residue handling |
+| C1 | Non-standard residue | Window containing `X` | no exception; `X` contributes 0 | Source 9 (`sigcleave` rejects X) |
 
 ---
 
@@ -125,7 +139,7 @@
 
 | File | Role | Test Count |
 |------|------|------------|
-| `ProteinMotifFinder_PredictSignalPeptide_Tests.cs` | Canonical SP-001 | 14 |
+| `ProteinMotifFinder_PredictSignalPeptide_Tests.cs` | Canonical SP-001 | 27 |
 | `ProteinMotifFinder_DomainPrediction_Tests.cs` | DOMAIN-001 (domains only) | unchanged domain tests |
 | `ProteinMotifSnapshotTests.cs` | Snapshot (updated fields) | 1 (signal-peptide snapshot) |
 
@@ -171,7 +185,9 @@
 | S3 | ✅ | Prokaryotic distinct |
 | C1 | ✅ | No-throw, X contributes 0 |
 
-Total in-scope cases: 14. ✅ count: 14.
+| M11–M18 | ✅ | Added 2026-12-23, values from the `sigcleave` binary and the oracle script |
+
+Total in-scope cases: 22. ✅ count: 22.
 
 ---
 
@@ -189,3 +205,5 @@ Total in-scope cases: 14. ✅ count: 14.
 
 1. **Decision:** The record was redesigned to the honest weight-matrix model (`CleavagePosition`, `Score`, `SignalSequence`, `WindowSequence`, `IsLikelySignalPeptide`), replacing the prior fabricated n/h/c tripartite fields. The MCP `SignalPeptideResult` and tool signature were updated accordingly (in-scope conformance correction).
 2. **Decision:** Prior block resolved — the von Heijne (1986) matrix and the deterministic argmax selection model were retrieved in text from the EMBOSS reference implementation (data files + source) and the worked example reproduced exactly (13.739).
+3. **Decision (2026-12-23):** sites with fewer than 13 upstream residues are not scored. Previously their truncated windows skipped the −3/−1 penalties, so e.g. `AQPDEKR…` was accepted as a one-residue signal peptide. `sigcleave` shifts such windows to column −13 instead, which does not measure a cleavage site either.
+4. **Decision (2026-12-23):** the default stays the whole-chain scan of the reference program; the original first-40 procedure is `SignalPeptideScanOptions.VonHeijne1986`.

@@ -12,27 +12,36 @@ public static class VariantCaller
     private const char GapChar = '-';
     private const string GapAllele = "-";
 
+    /// <summary>
+    /// Scoring used to align a query sequence to the reference for variant calling: GATK's
+    /// <c>SmithWatermanAlignmentConstants.NEW_SW_PARAMETERS</c> (match 200, mismatch -150, gap open -260,
+    /// gap extend -11), the HaplotypeCaller default for haplotype-to-reference alignment (McKenna et al.
+    /// 2010, Genome Res. 20:1297). GATK charges a gap of length k as <c>open + (k-1)*extend</c>;
+    /// <see cref="ScoringMatrix"/> charges <c>GapOpen + k*GapExtend</c>, hence GapOpen = -260 - (-11) = -249.
+    /// </summary>
+    public static ScoringMatrix HaplotypeToReferenceScoring { get; } = new(
+        Match: 200,
+        Mismatch: -150,
+        GapOpen: -249,
+        GapExtend: -11);
+
     #region Variant Detection
 
     /// <summary>
     /// Detects all variants between a query and reference sequence.
     /// </summary>
     /// <remarks>
-    /// <para>The sequences are globally aligned with <c>SequenceAligner.GlobalAlign</c>
-    /// (Needleman-Wunsch, default <see cref="SequenceAligner.SimpleDna"/> scoring: match +1, mismatch -1,
-    /// linear gap -1 per base) and the gapped columns are scanned by
-    /// <see cref="CallVariantsFromAlignment"/>.</para>
-    /// <para><b>Indel representation.</b> The aligner's traceback prefers the diagonal move, which
-    /// places every gap run at its leftmost equivalent column, so each reported indel is
-    /// <i>left-aligned</i> in the sense of Tan, Abecasis &amp; Kang (2015, Bioinformatics 31:2202,
-    /// doi:10.1093/bioinformatics/btv112). Cross-checked against <c>bcftools norm -f</c> (htslib/bcftools
-    /// via pysam 0.24.1): 1000/1000 single-indel cases in repeat-rich sequences were already normalized.
-    /// Multi-base indels are reported one event per gap column (per-column model).</para>
-    /// <para><b>Limitation (scoring).</b> With the default linear scoring a gap costs the same as a
-    /// mismatch, so an adjacent two-base swap such as <c>AC→CA</c> in equal-length sequences is reported as
-    /// an insertion + deletion rather than two substitutions. Read-mapping aligners penalise gaps above
-    /// mismatches with affine costs (e.g. BWA-MEM defaults mismatch 4, gap open 6, extend 1); the library
-    /// has no public affine (Gotoh) pairwise aligner yet, so this is a declared limitation.</para>
+    /// <para>The sequences are globally aligned with affine gap costs
+    /// (<c>SequenceAligner.GlobalAlignAffine</c>, Gotoh 1982) using
+    /// <see cref="HaplotypeToReferenceScoring"/>, and the alignment is converted to events by
+    /// <see cref="CallVariantsFromAlignment"/>: one SNP per mismatching column and <b>one insertion or
+    /// deletion per contiguous gap run</b>, as in GATK HaplotypeCaller's <c>EventMap</c> (one event per
+    /// I/D CIGAR element) and in VCF, where a k-base indel is a single allele (VCFv4.3 §1.1:
+    /// "a deletion of 2 bases (TC)").</para>
+    /// <para><b>Indel placement.</b> The traceback prefers the substitution state, which places a gap
+    /// at its leftmost equivalent column, so a single indel is <i>left-aligned</i> in the sense of Tan,
+    /// Abecasis &amp; Kang (2015, Bioinformatics 31:2202, doi:10.1093/bioinformatics/btv112); this is
+    /// cross-checked against <c>bcftools norm</c> in the unit tests.</para>
     /// </remarks>
     /// <param name="reference">Reference DNA sequence.</param>
     /// <param name="query">Query DNA sequence to compare.</param>
@@ -42,15 +51,30 @@ public static class VariantCaller
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(query);
 
-        return CallVariantsCore(reference.Sequence, query.Sequence);
+        return CallVariantsCore(reference, query, HaplotypeToReferenceScoring);
+    }
+
+    /// <summary>
+    /// <see cref="CallVariants(DnaSequence, DnaSequence)"/> with caller-supplied affine scoring
+    /// (a gap of length k scores <c>GapOpen + k*GapExtend</c>).
+    /// </summary>
+    public static IEnumerable<Variant> CallVariants(DnaSequence reference, DnaSequence query, ScoringMatrix scoring)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(scoring);
+
+        return CallVariantsCore(reference, query, scoring);
     }
 
     /// <summary>
     /// Detects variants from aligned sequences.
     /// </summary>
     /// <remarks>
-    /// Each column is classified literally: reference gap → insertion, query gap → deletion,
-    /// differing bases → SNP. Bases are compared case-insensitively (VCF v4.3 §1.6.1: REF/ALT bases
+    /// Columns are classified literally: reference gap → insertion, query gap → deletion,
+    /// differing bases → SNP. A contiguous run of insertion (deletion) columns is <b>one</b> variant whose
+    /// <see cref="Variant.AlternateAllele"/> (<see cref="Variant.ReferenceAllele"/>) holds all inserted
+    /// (deleted) bases, the other allele being <c>"-"</c>; all-gap columns are ignored. Bases are compared case-insensitively (VCF v4.3 §1.6.1: REF/ALT bases
     /// "must be one of A,C,G,T,N (case insensitive)"), so a soft-masked lowercase base aligned to the
     /// same uppercase base is a match, not a SNP; alleles are reported as they appear in the input.
     /// The alignment supplied by the caller is reported as-is — indels are <i>not</i> re-positioned, so
@@ -78,59 +102,73 @@ public static class VariantCaller
         int refPos = 0;
         int queryPos = 0;
 
+        // Pending indel: the current run of same-type gap columns.
+        var indelBases = new System.Text.StringBuilder();
+        var indelType = VariantType.Insertion;
+        int indelRefPos = 0;
+        int indelQueryPos = 0;
+
+        Variant TakeIndel()
+        {
+            string bases = indelBases.ToString();
+            indelBases.Clear();
+            return indelType == VariantType.Insertion
+                ? new Variant(indelRefPos, GapAllele, bases, VariantType.Insertion, indelQueryPos)
+                : new Variant(indelRefPos, bases, GapAllele, VariantType.Deletion, indelQueryPos);
+        }
+
         for (int i = 0; i < alignedReference.Length; i++)
         {
             char refBase = alignedReference[i];
             char queryBase = alignedQuery[i];
+            bool refGap = refBase == GapChar;
+            bool queryGap = queryBase == GapChar;
 
-            if (refBase == GapChar && queryBase != GapChar)
+            if (refGap && queryGap)
+                continue; // padding column: advances neither coordinate
+
+            if (refGap || queryGap)
             {
-                // Insertion in query
-                yield return new Variant(
-                    Position: refPos,
-                    ReferenceAllele: GapAllele,
-                    AlternateAllele: queryBase.ToString(),
-                    Type: VariantType.Insertion,
-                    QueryPosition: queryPos);
-                queryPos++;
+                var type = refGap ? VariantType.Insertion : VariantType.Deletion;
+                if (indelBases.Length > 0 && indelType != type)
+                    yield return TakeIndel();
+                if (indelBases.Length == 0)
+                {
+                    indelType = type;
+                    indelRefPos = refPos;
+                    indelQueryPos = queryPos;
+                }
+
+                if (refGap) { indelBases.Append(queryBase); queryPos++; }
+                else { indelBases.Append(refBase); refPos++; }
+                continue;
             }
-            else if (refBase != GapChar && queryBase == GapChar)
+
+            if (indelBases.Length > 0)
+                yield return TakeIndel();
+
+            if (char.ToUpperInvariant(refBase) != char.ToUpperInvariant(queryBase))
             {
-                // Deletion in query
-                yield return new Variant(
-                    Position: refPos,
-                    ReferenceAllele: refBase.ToString(),
-                    AlternateAllele: GapAllele,
-                    Type: VariantType.Deletion,
-                    QueryPosition: queryPos);
-                refPos++;
-            }
-            else if (refBase != GapChar && queryBase != GapChar &&
-                     char.ToUpperInvariant(refBase) != char.ToUpperInvariant(queryBase))
-            {
-                // SNP
                 yield return new Variant(
                     Position: refPos,
                     ReferenceAllele: refBase.ToString(),
                     AlternateAllele: queryBase.ToString(),
                     Type: VariantType.SNP,
                     QueryPosition: queryPos);
-                refPos++;
-                queryPos++;
             }
-            else
-            {
-                // Match (or gap-gap column, which advances neither coordinate)
-                if (refBase != GapChar) refPos++;
-                if (queryBase != GapChar) queryPos++;
-            }
+
+            refPos++;
+            queryPos++;
         }
+
+        if (indelBases.Length > 0)
+            yield return TakeIndel();
     }
 
-    private static IEnumerable<Variant> CallVariantsCore(string reference, string query)
+    private static IEnumerable<Variant> CallVariantsCore(DnaSequence reference, DnaSequence query, ScoringMatrix scoring)
     {
         // Align sequences first
-        var alignment = SequenceAligner.GlobalAlign(reference, query);
+        var alignment = SequenceAligner.GlobalAlignAffine(reference, query, scoring);
 
         return CallVariantsFromAlignment(alignment.AlignedSequence1, alignment.AlignedSequence2);
     }
@@ -183,7 +221,9 @@ public static class VariantCaller
     #region Indel Detection
 
     /// <summary>
-    /// Detects only insertions.
+    /// Detects only insertions: <see cref="CallVariants(DnaSequence, DnaSequence)"/> events of type
+    /// <see cref="VariantType.Insertion"/> (one per inserted block; <c>ReferenceAllele = "-"</c>,
+    /// <c>Position</c> = 0-based index of the reference base before which the block is inserted).
     /// </summary>
     public static IEnumerable<Variant> FindInsertions(DnaSequence reference, DnaSequence query)
     {
@@ -191,7 +231,8 @@ public static class VariantCaller
     }
 
     /// <summary>
-    /// Detects only deletions.
+    /// Detects only deletions: one variant per deleted block (<c>AlternateAllele = "-"</c>,
+    /// <c>Position</c> = 0-based index of the first deleted reference base).
     /// </summary>
     public static IEnumerable<Variant> FindDeletions(DnaSequence reference, DnaSequence query)
     {
@@ -317,13 +358,21 @@ public static class VariantCaller
     {
         ArgumentNullException.ThrowIfNull(codingSequence);
 
-        if (variant.Type != VariantType.SNP)
+        if (variant.Type == VariantType.Insertion || variant.Type == VariantType.Deletion)
         {
-            // Frameshift for indels in coding regions
-            return variant.Type == VariantType.Insertion || variant.Type == VariantType.Deletion
-                ? VariantEffect.Frameshift
-                : VariantEffect.Unknown;
+            // Sequence Ontology: frameshift_variant (SO:0001589) requires a net length change that is
+            // not a multiple of three; otherwise inframe_insertion (SO:0001821) / inframe_deletion
+            // (SO:0001822). The difference also covers VCF-style padded alleles.
+            int netLength = AlleleBases(variant.AlternateAllele).Length - AlleleBases(variant.ReferenceAllele).Length;
+            if (netLength % 3 != 0)
+                return VariantEffect.Frameshift;
+            return variant.Type == VariantType.Insertion
+                ? VariantEffect.InframeInsertion
+                : VariantEffect.InframeDeletion;
         }
+
+        if (variant.Type != VariantType.SNP)
+            return VariantEffect.Unknown;
 
         string seq = codingSequence.Sequence;
         if (variantPosition < 0 || variantPosition >= seq.Length)
@@ -393,30 +442,173 @@ public static class VariantCaller
     #region VCF Output
 
     /// <summary>
-    /// Formats variants as VCF (Variant Call Format) lines.
+    /// Formats variants as VCF (Variant Call Format) v4.2 lines.
     /// </summary>
+    /// <remarks>
+    /// VCF requires a non-empty REF and, for a simple insertion or deletion, "the base before the event"
+    /// (VCF spec, REF field). A <see cref="Variant"/> with an empty (<c>"-"</c>) allele does not carry that
+    /// base, so such records need <see cref="ToVcfLines(IEnumerable{Variant}, DnaSequence, string, string)"/>.
+    /// FILTER is <c>.</c> (no filters applied) and GT is haploid <c>1</c> (the query is a single sequence).
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="variants"/> is null.</exception>
+    /// <exception cref="ArgumentException">A variant has an empty (<c>"-"</c>) allele (raised on enumeration).</exception>
     public static IEnumerable<string> ToVcfLines(
         IEnumerable<Variant> variants,
         string chromosome = "chr1",
         string sampleName = "SAMPLE")
     {
         ArgumentNullException.ThrowIfNull(variants);
-        return ToVcfLinesCore(variants, chromosome, sampleName);
+        return ToVcfLinesCore(variants.Select(ToUnpaddedRecord), chromosome, sampleName);
     }
 
-    private static IEnumerable<string> ToVcfLinesCore(IEnumerable<Variant> variants, string chromosome, string sampleName)
+    /// <summary>
+    /// Formats variants as VCF v4.2 lines, padding insertions and deletions against the reference.
+    /// </summary>
+    /// <remarks>
+    /// An indel is written with the reference base before the event (POS = that base, 1-based), or with
+    /// the base after it when the event is at position 1 (VCF spec, REF field) — e.g. reference
+    /// <c>ATGCAT</c> with <c>T</c> inserted before index 3 gives <c>POS=3 REF=G ALT=GT</c>. Records whose
+    /// REF spans overlap (a SNP on the padding base, or adjacent deletion and insertion) are combined into
+    /// one allele as GATK <c>EventMap.makeCompoundEvents</c> does, then trimmed to its parsimonious form (Tan
+    /// et al. 2015). Output is ordered by position.
+    /// </remarks>
+    /// <param name="variants">Variants in 0-based reference coordinates, as produced by <see cref="CallVariants(DnaSequence, DnaSequence)"/>.</param>
+    /// <param name="reference">The reference the variants were called against.</param>
+    /// <param name="chromosome">CHROM column.</param>
+    /// <param name="sampleName">Sample column name.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="variants"/> or <paramref name="reference"/> is null.</exception>
+    /// <exception cref="ArgumentException">A variant does not match the reference, or has no base to pad with.</exception>
+    public static IEnumerable<string> ToVcfLines(
+        IEnumerable<Variant> variants,
+        DnaSequence reference,
+        string chromosome = "chr1",
+        string sampleName = "SAMPLE")
+    {
+        ArgumentNullException.ThrowIfNull(variants);
+        ArgumentNullException.ThrowIfNull(reference);
+        var edits = ToPaddedEdits(variants, reference.Sequence);
+        return ToVcfLinesCore(ToPaddedRecords(edits, reference.Sequence), chromosome, sampleName);
+    }
+
+    // One variant as an edit of reference[Start, Start+Length), with the REF span its VCF record covers.
+    private readonly record struct PaddedEdit(int Start, int Length, string Alt, int SpanStart, int SpanEnd);
+
+    private static string AlleleBases(string allele) => allele == GapAllele ? string.Empty : allele;
+
+    private static (int Start, string Ref, string Alt) ToUnpaddedRecord(Variant variant)
+    {
+        string refAllele = AlleleBases(variant.ReferenceAllele);
+        string altAllele = AlleleBases(variant.AlternateAllele);
+        if (refAllele.Length == 0 || altAllele.Length == 0)
+            throw new ArgumentException(
+                $"The {variant.Type} at position {variant.Position} has an empty allele; VCF needs the adjacent " +
+                "reference base. Use the ToVcfLines overload that takes the reference sequence.",
+                nameof(variant));
+        return (variant.Position, refAllele, altAllele);
+    }
+
+    private static List<PaddedEdit> ToPaddedEdits(IEnumerable<Variant> variants, string reference)
+    {
+        // Each variant is an edit of reference[Position, Position+Length) and a span that also covers
+        // the padding base when one of its alleles is empty.
+        var edits = new List<PaddedEdit>();
+        foreach (var variant in variants)
+        {
+            string refAllele = AlleleBases(variant.ReferenceAllele);
+            string altAllele = AlleleBases(variant.AlternateAllele);
+            int start = variant.Position;
+            int end = start + refAllele.Length;
+            if (start < 0 || end > reference.Length ||
+                !reference.AsSpan(start, refAllele.Length).Equals(refAllele, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException(
+                    $"REF allele '{variant.ReferenceAllele}' does not match the reference at position {start}.",
+                    nameof(variants));
+
+            int spanStart = start, spanEnd = end;
+            if (refAllele.Length == 0 || altAllele.Length == 0)
+            {
+                if (start > 0) spanStart--;
+                else if (end < reference.Length) spanEnd++;
+                else if (altAllele.Length == 0)
+                    throw new ArgumentException(
+                        "A deletion of the whole reference has no VCF representation (no base to pad with).",
+                        nameof(variants));
+            }
+
+            edits.Add(new PaddedEdit(start, refAllele.Length, altAllele, spanStart, spanEnd));
+        }
+
+        return edits.OrderBy(e => e.SpanStart).ThenBy(e => e.Start).ThenBy(e => e.Length).ToList();
+    }
+
+    private static IEnumerable<(int Start, string Ref, string Alt)> ToPaddedRecords(
+        List<PaddedEdit> ordered,
+        string reference)
+    {
+        for (int first = 0; first < ordered.Count;)
+        {
+            int spanStart = ordered[first].SpanStart;
+            int spanEnd = ordered[first].SpanEnd;
+            int editedEnd = ordered[first].Start + ordered[first].Length;
+            int next = first + 1;
+            // Combine records that overlap on the reference but edit different bases.
+            while (next < ordered.Count && ordered[next].SpanStart < spanEnd && ordered[next].Start >= editedEnd)
+            {
+                spanEnd = Math.Max(spanEnd, ordered[next].SpanEnd);
+                editedEnd = ordered[next].Start + ordered[next].Length;
+                next++;
+            }
+
+            var alt = new System.Text.StringBuilder();
+            int cursor = spanStart;
+            for (int k = first; k < next; k++)
+            {
+                alt.Append(reference, cursor, ordered[k].Start - cursor).Append(ordered[k].Alt);
+                cursor = ordered[k].Start + ordered[k].Length;
+            }
+            alt.Append(reference, cursor, spanEnd - cursor);
+
+            yield return Parsimonious(spanStart, reference[spanStart..spanEnd], alt.ToString());
+            first = next;
+        }
+    }
+
+    // Tan et al. (2015) parsimony: a combined (deletion + insertion) allele must not keep bases shared by
+    // REF and ALT while both have at least two.
+    private static (int Start, string Ref, string Alt) Parsimonious(int start, string refAllele, string altAllele)
+    {
+        while (refAllele.Length > 1 && altAllele.Length > 1 &&
+               char.ToUpperInvariant(refAllele[^1]) == char.ToUpperInvariant(altAllele[^1]))
+        {
+            refAllele = refAllele[..^1];
+            altAllele = altAllele[..^1];
+        }
+
+        while (refAllele.Length > 1 && altAllele.Length > 1 &&
+               char.ToUpperInvariant(refAllele[0]) == char.ToUpperInvariant(altAllele[0]))
+        {
+            refAllele = refAllele[1..];
+            altAllele = altAllele[1..];
+            start++;
+        }
+
+        return (start, refAllele, altAllele);
+    }
+
+    private static IEnumerable<string> ToVcfLinesCore(
+        IEnumerable<(int Start, string Ref, string Alt)> records,
+        string chromosome,
+        string sampleName)
     {
         // VCF header
         yield return "##fileformat=VCFv4.2";
         yield return $"##source=Seqeron.Genomics";
+        yield return "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">";
         yield return $"#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t{sampleName}";
 
-        foreach (var variant in variants)
+        foreach (var (start, refAllele, altAllele) in records)
         {
-            string refAllele = variant.ReferenceAllele == "-" ? "." : variant.ReferenceAllele;
-            string altAllele = variant.AlternateAllele == "-" ? "." : variant.AlternateAllele;
-
-            yield return $"{chromosome}\t{variant.Position + 1}\t.\t{refAllele}\t{altAllele}\t.\tPASS\t.\tGT\t0/1";
+            yield return $"{chromosome}\t{start + 1}\t.\t{refAllele}\t{altAllele}\t.\t.\t.\tGT\t1";
         }
     }
 
@@ -455,7 +647,9 @@ public enum VariantEffect
     Nonsense,      // Creates stop codon
     StopLoss,      // Removes stop codon
     Frameshift,    // Insertion/deletion causes frameshift
-    Unknown
+    Unknown,
+    InframeInsertion, // Insertion of a multiple of three bases (SO:0001821)
+    InframeDeletion   // Deletion of a multiple of three bases (SO:0001822)
 }
 
 /// <summary>
@@ -464,7 +658,9 @@ public enum VariantEffect
 /// <remarks>
 /// The VCF specification uses 1-based POS coordinates (VCFv4.2/4.3 §1.4.1, "the reference
 /// position, with the 1st base having position 1"). Use <see cref="VcfPosition"/> for the
-/// VCF coordinate, or <see cref="VariantCaller.ToVcfLines"/> which already emits Position+1.
+/// VCF coordinate of a SNP. Insertions and deletions use the allele <c>"-"</c> here; their VCF record is
+/// padded with an adjacent base (so its POS differs) and is produced by
+/// <see cref="VariantCaller.ToVcfLines(IEnumerable{Variant}, DnaSequence, string, string)"/>.
 /// Source: VCF v4.3 specification, https://samtools.github.io/hts-specs/VCFv4.3.pdf .
 /// </remarks>
 public readonly record struct Variant(

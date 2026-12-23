@@ -172,18 +172,7 @@ public static partial class RnaSecondaryStructure
 
         double rt = model.RT;
 
-        // Scale from the MFE; a pathological ensemble that still leaves the double range is retried with
-        // the unscaled-energy estimate before giving up (never silently NaN).
-        PfInside? inside = null;
-        double logUs = 0;
-        foreach (double sfact in new[] { PfScaleFactor, 1.0, 0.9, 1.2 })
-        {
-            logUs = sfact * mfe.FreeEnergy / (rt * n);
-            inside = FillPartitionInside(model, s, n, minLoopSize, Math.Exp(logUs), ct: cancellationToken);
-            if (double.IsFinite(inside.ZScaled) && inside.ZScaled > 0) break;
-            inside = null;
-        }
-        if (inside is null)
+        if (FillScaledInside(model, s, n, minLoopSize, mfe.FreeEnergy, ct: cancellationToken) is not var (inside, logUs))
             return GroundStateEnsemble(mfe, n, rt, temperature);
 
         double logZ = Math.Log(inside.ZScaled) - n * logUs;
@@ -218,6 +207,22 @@ public static partial class RnaSecondaryStructure
 
         return new PartitionFunctionResult(z, bpp, g, logZ, unpaired, mfe.DotBracket, mfe.FreeEnergy,
             mfeProbability, 2.0 * diversity, new string(centroid), temperature);
+    }
+
+    // The one scaled inside fill for a known MFE: pf_scale from that MFE; a pathological ensemble that still leaves the
+    // double range is retried with other sfact values. Null when every scale fails (T → 0): the caller takes the ground
+    // state, never a silent NaN or 0.
+    private static (PfInside Inside, double LogUs)? FillScaledInside(
+        TurnerModel m, byte[] s, int n, int minLoopSize, double mfeEnergy,
+        int forbiddenStart = -1, int forbiddenEnd = -1, CancellationToken ct = default)
+    {
+        foreach (double sfact in new[] { PfScaleFactor, 1.0, 0.9, 1.2 })
+        {
+            double logUs = sfact * mfeEnergy / (m.RT * n);
+            var inside = FillPartitionInside(m, s, n, minLoopSize, Math.Exp(logUs), forbiddenStart, forbiddenEnd, ct: ct);
+            if (double.IsFinite(inside.ZScaled) && inside.ZScaled > 0) return (inside, logUs);
+        }
+        return null;
     }
 
     // T → 0 limit: when a single loop's Boltzmann weight already exceeds the double range (RT below ≈ 0.01 kcal/mol,
@@ -317,13 +322,27 @@ public static partial class RnaSecondaryStructure
     /// <param name="minLoopSize">Minimum hairpin loop size (NNDB minimum 3).</param>
     /// <param name="temperature">Absolute temperature in Kelvin (default 310.15 K = 37 °C).</param>
     /// <param name="cancellationToken">Observed once per DP span of the two inside fills; see <see cref="CalculatePartitionFunction"/>.</param>
-    /// <returns>P(window entirely unpaired) ∈ [0,1]; 1.0 when no pair can form at all.</returns>
+    /// <returns>P(window entirely unpaired) ∈ [0,1]; 1.0 when no pair can form at all. In the T → 0 limit, where no
+    /// Boltzmann weight fits a double, exp(−(MFE_unpaired − MFE)/RT) (ties between ground states are not resolved).</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> ≤ 0, or the window does not fit in the sequence.</exception>
+    /// <exception cref="ArgumentException">The sequence is longer than 46340 nt (the O(n²) tables would exceed the largest array).</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public static double CalculateRegionUnpairedProbability(
         string rnaSequence, int windowEnd, int windowLength,
         int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
         CancellationToken cancellationToken = default)
+    {
+        return Math.Exp(LogRegionUnpairedProbability(
+            rnaSequence, windowEnd, windowLength, minLoopSize, temperature, cancellationToken));
+    }
+
+    // A scaled partition function below this is too close to the subnormal range to be trusted (terms get lost, or the
+    // value sticks at the smallest subnormal): it is refilled at another scale.
+    private const double PfUnderflowGuard = 1e-250;
+
+    // ln P(region unpaired) ≤ 0, kept in the log domain so that ΔG_open stays finite where P underflows a double.
+    private static double LogRegionUnpairedProbability(
+        string rnaSequence, int windowEnd, int windowLength, int minLoopSize, double temperature, CancellationToken ct)
     {
         var model = ModelFor(temperature);
         if (windowLength <= 0)
@@ -333,38 +352,41 @@ public static partial class RnaSecondaryStructure
         string seq = NormalizeRna(rnaSequence);
         int n = seq.Length;
 
-        int windowStart = windowEnd - windowLength + 1;
-        if (windowStart < 0 || windowEnd >= n)
+        // Compared without forming windowEnd − windowLength + 1 first, which wraps for extreme arguments.
+        if (windowEnd < 0 || windowEnd >= n || windowLength > windowEnd + 1)
             throw new ArgumentOutOfRangeException(nameof(windowEnd),
                 "The unpaired window must lie entirely within the sequence.");
+        int windowStart = windowEnd - windowLength + 1;
 
         byte[] s = TurnerModel.Encode(seq);
         if (!HasPairablePositions(s, minLoopSize))
-            return 1.0; // no pair can form anywhere → the region is unpaired with probability 1.
+            return 0.0; // no pair can form anywhere → the region is unpaired with probability 1.
 
-        // Both partition functions use the same scale, so it cancels in the ratio. ViennaRNA's default scale for an
-        // unknown MFE is −185 + (T−37)·7.27 cal/(mol·nt) (params.c, vrna_exp_params_rescale), which suffices here.
-        double ePerNt = (-185.0 + (temperature - TurnerModel.ReferenceTemperatureKelvin) * 7.27) / 1000.0;
-        double us = Math.Min(1.0, Math.Exp(PfScaleFactor * ePerNt / model.RT));
+        double mfe = MinimumEnergy(model, s, n, minLoopSize, ct: ct);
+        double ConstrainedMfe() => MinimumEnergy(model, s, n, minLoopSize, windowStart, windowEnd, ct);
 
-        var all = FillPartitionInside(model, s, n, minLoopSize, us, ct: cancellationToken);
-        double z = all.ZScaled;
-        if (!double.IsFinite(z) || z <= 0)
-            return 0.0;
+        if (FillScaledInside(model, s, n, minLoopSize, mfe, ct: ct) is var (all, logUs))
+        {
+            double logZ = Math.Log(all.ZScaled) - n * logUs;
 
-        // Z_open: the same partition function with EVERY base in the window forbidden from pairing.
-        var open = FillPartitionInside(model, s, n, minLoopSize, us, windowStart, windowEnd, ct: cancellationToken);
-        double pu = open.ZScaled / z;
-        if (pu < 0) pu = 0;
-        if (pu > 1) pu = 1; // round-off guard; Z_open ≤ Z by construction.
-        return pu;
+            // Z_open: the same partition function with EVERY base in the window forbidden from pairing. At the same scale
+            // it cancels in the ratio and cannot overflow (Z_open ≤ Z).
+            double zOpen = FillPartitionInside(model, s, n, minLoopSize, all.Us, windowStart, windowEnd, ct: ct).ZScaled;
+            if (zOpen > PfUnderflowGuard)
+                return Math.Min(0.0, Math.Log(zOpen) - n * logUs - logZ); // round-off guard
+            if (FillScaledInside(model, s, n, minLoopSize, ConstrainedMfe(), windowStart, windowEnd, ct) is var (open, logUsOpen))
+                return Math.Min(0.0, Math.Log(open.ZScaled) - n * logUsOpen - logZ);
+        }
+
+        // T → 0 (no scale fits a double): both ensembles are their ground states, as in GroundStateEnsemble.
+        return Math.Min(0.0, -(ConstrainedMfe() - mfe) / model.RT);
     }
 
     /// <summary>
     /// Opening energy ΔG_open = −RT·ln P(region unpaired) (kcal/mol): the free-energy cost of making the region
     /// single-stranded in the equilibrium ensemble (Kertesz et al. 2007, Nat Genet 39:1278, "ΔΔG_open" of the target
-    /// site; RT = 1.98717e-3·T kcal/mol, ViennaRNA GASCONST). 0 when the region is always unpaired,
-    /// +∞ when P underflows to 0 (the region is paired in every representable structure).
+    /// site; RT = 1.98717e-3·T kcal/mol, ViennaRNA GASCONST). 0 when the region is always unpaired. It is computed from
+    /// ln P, so it stays finite when P itself is too small for a double (the unpaired region is always admissible).
     /// </summary>
     /// <remarks>
     /// Kertesz's ΔΔG_open is ΔG_open(site) minus the same quantity when the site is unconstrained; here it is the
@@ -377,10 +399,9 @@ public static partial class RnaSecondaryStructure
         int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
         CancellationToken cancellationToken = default)
     {
-        double p = CalculateRegionUnpairedProbability(rnaSequence, windowEnd, windowLength, minLoopSize, temperature, cancellationToken);
-        if (p <= 0) return double.PositiveInfinity;
+        double logP = LogRegionUnpairedProbability(rnaSequence, windowEnd, windowLength, minLoopSize, temperature, cancellationToken);
         double rt = TurnerModel.GasConstantCalPerMolK * temperature / 1000.0;
-        return -rt * Math.Log(p);
+        return -rt * logP + 0.0; // + 0.0 turns −0 into +0
     }
 
     /// <summary>
@@ -414,9 +435,9 @@ public static partial class RnaSecondaryStructure
         // i*stride + (j−i). maxSpan ≥ n is the whole-sequence ensemble (stride n, all cells).
         int stride = Math.Max(1, Math.Min(n, maxSpan));
         int ix(int a, int b) => a * stride + (b - a);
-        var v = new double[n * stride];
-        var wm = new double[n * stride];
-        var wm1 = new double[n * stride];
+        var v = new double[TableSize(n, stride)];
+        var wm = new double[v.Length];
+        var wm1 = new double[v.Length];
         double ggucWeight = Math.Exp(-m.GgucCugg3Stack / rt);
 
         // Exact sparsity bounds of the multiloop tables (see PfInside.WmFirstCol): every cell a split loop reads is recorded
