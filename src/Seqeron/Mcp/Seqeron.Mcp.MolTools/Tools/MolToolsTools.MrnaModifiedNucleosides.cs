@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using ModelContextProtocol.Server;
+using Seqeron.Genomics.Analysis;
 using Seqeron.Genomics.MolTools;
 using Seqeron.Mcp.MolTools.Models;
 

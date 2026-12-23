@@ -31,7 +31,7 @@ public class MrnaModifiedNucleosidesToolsTests
 
         var m5c = MolToolsTools.mrna_modified_substitute(Hairpin, "m5c");
         Assert.That(m5c.Positions, Is.EqualTo(new[] { 1, 5, 11, 17 }));
-        Assert.That(m5c.ModifiedText, Is.EqualTo("G?AU?CGGAA?CGUAUG?"));
+        Assert.That(m5c.ModifiedText, Is.EqualTo("G?AUA?GGAAA?GUAUG?"));
 
         var half = MolToolsTools.mrna_modified_substitute("AUAUAUAUAUAUAUAU", "m1psi", 0.5, 7);
         Assert.That(half.Count, Is.EqualTo(4));
