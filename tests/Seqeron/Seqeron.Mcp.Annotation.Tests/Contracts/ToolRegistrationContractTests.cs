@@ -162,6 +162,8 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "score_targetscan_conservation",
         "segment_copy_number",
         "simulate_bisulfite_conversion",
+        "bisulfite_mbias",
+        "call_peaks",
         "site_accessibility",
         "titv_ratio",
         "to_gff3",

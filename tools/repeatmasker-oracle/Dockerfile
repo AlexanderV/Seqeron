@@ -33,6 +33,9 @@ RUN curl -fsSL -A "Seqeron-review/1.0" "https://www.repeatmasker.org/rmblast/rmb
  && tar xzf rmblast.tgz && rm rmblast.tgz && ln -s "/opt/rmblast-${RMBLAST_VERSION}" /opt/rmblast
 
 # RepeatMasker (OSL-2.1). The tarball ships the Dfam root FamDB partition (dfam39_full.0.h5, ~77 MB); with -lib it is not used for the search.
+# Further FamDB partitions (needed for `RepeatMasker -species <taxon below Amniota>`, 4-11 GB packed and up to 50+ GB unpacked each) are NEVER baked into
+# the image: `run.sh fetch-dfam <partition|taxon> <cache-dir>` downloads them on demand and run.sh mounts <cache-dir> read-write over
+# /opt/RepeatMasker/Libraries/famdb (the directory RepeatMasker reads; verified with -species Metazoa, F75). rmlib.config there is only read by `configure`.
 RUN curl -fsSL -A "Seqeron-review/1.0" "https://www.repeatmasker.org/RepeatMasker/RepeatMasker-${RM_VERSION}.tar.gz" -o rm.tgz \
  && tar xzf rm.tgz && rm rm.tgz \
  && cd /opt/RepeatMasker \

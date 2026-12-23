@@ -48,7 +48,7 @@ call.Complete();                              // exactly one provenance record p
 | Tool | Description |
 |------|-------------|
 | `workspace_info` | Describe this server's workspace: server name and version, the reserved directory name and the read cap. Never reveals the root path. |
-| `workspace_list` | List files and directories of the workspace; links are listed but not followed. |
+| `workspace_list` | List files and directories of the workspace; a link met while listing is reported but not descended. |
 | `workspace_describe` | Return the handle of a workspace file: root-relative path, size in bytes and SHA-256 (64 lower-case hex). |
 | `workspace_read_text` | Read the beginning of a workspace file as UTF-8 text, at most `maxBytes` bytes; a multi-byte character is never split and `truncated` tells whether more data exists. |
 | `workspace_write_text` | Write UTF-8 text (no byte-order mark) to a workspace file, creating parent directories; refuses to replace an existing file unless `overwrite` is true. |

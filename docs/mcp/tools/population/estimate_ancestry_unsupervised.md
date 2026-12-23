@@ -8,9 +8,11 @@ Joint maximum-likelihood estimation of ancestry proportions and ancestral allele
 |----------|-------|
 | **Server** | Population |
 | **Tool Name** | `estimate_ancestry_unsupervised` |
-| **Method ID** | `PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised` (also `EstimateAncestrySupervised`, `CrossValidateAncestry`) |
+| **Method ID** | `PopulationGeneticsAnalyzer.EstimateAncestryUnsupervised` |
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
+
+Also calls `EstimateAncestrySupervised` (with `populationLabels`) and `CrossValidateAncestry`.
 
 ## Description
 
