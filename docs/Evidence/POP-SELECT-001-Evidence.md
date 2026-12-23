@@ -179,6 +179,14 @@ formula confirmed via Szpiech & Hernandez (2014) and the rehh vignette (see belo
 
 ---
 
+## Missing alleles inside haplotypes (2026-12-23, B16 audit A17)
+
+Sources opened: scikit-allel 1.3.13 `allel/opt/stats.pyx` (`ihh_scan`, `ssl01_scan`, `ihh01_scan`: "missing allele, assume sharing continues"; `ehh_decay` rejects missing calls), rehh 3.2.3 source (`calc_ehh.c`, `haplotypes.c` `update_hap`, `homozygosity.c`, `data2haplohh.R`; CRAN tarball). Voight et al. (2006) does not treat missing data.
+
+- `AssumeShared`: pair (j, k) stays identical across a marker unless both alleles are known and differ; only chromosomes with a known core allele form the pair set (scikit-allel `a1 == a2 == 0` / `== 1` at the core). Oracle: scikit-allel `ihs(min_maf = 0)` on 200 random matrices, 4493 finite scores max |Δ| 4.4e-16, identical NaN positions.
+- `ExcludeChromosome`: rehh `update_hap`: chromosomes with a missing value at the marker are removed from their haplotype group; groups of one chromosome are skipped (never removed); EHH = Σ n_h(n_h − 1)/(N(N − 1)) with N the chromosomes left; stop when N < limhaplo = 2. Oracle: rehh `calc_ehh(limhaplo = 2, limehh = 0, phased = TRUE)` EHH curves, 681,554 values; 644,452 identical (≤ 5e-16); 816 differ exactly where a whole multi-member group is missing at one marker: rehh's loop then skips the following group (`for (i...)` increments after the group was deleted and `index_in_hap` is not advanced), a defect of the C code; the rule stated in its own comments is implemented.
+- Missing characters: `.` (VCF; rehh `allele_coding = "01"`) and `?` by default, configurable; every other character remains an allele symbol.
+
 ## Change History
 
 - **2026-06-13**: Initial documentation.

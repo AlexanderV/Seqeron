@@ -829,7 +829,14 @@ public record StructuralVariantDto(
     int Length,
     double Quality,
     int SupportingReads,
-    string? InsertedSequence);
+    string? InsertedSequence)
+{
+    /// <summary>Chromosome of the second breakend of an interchromosomal event; null otherwise.</summary>
+    public string? Chromosome2 { get; init; }
+
+    /// <summary>BreakDancer size estimate (mean |insert| minus library mean) of a paired-end call.</summary>
+    public int? SizeEstimate { get; init; }
+}
 
 /// <summary>A breakpoint joining two genomic loci.</summary>
 public record BreakpointDto(
@@ -880,7 +887,11 @@ public record SvAnnotationDto(
     IReadOnlyList<string> AffectedExons,
     string FunctionalImpact,
     double PopulationFrequency,
-    bool IsPathogenic);
+    bool IsPathogenic)
+{
+    /// <summary>VEP (Sequence Ontology) consequence terms, most severe first.</summary>
+    public IReadOnlyList<string> Consequences { get; init; } = Array.Empty<string>();
+}
 
 // ================================
 // StructuralVariantAnalyzer — input DTOs
