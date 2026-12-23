@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "tabix_query",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "TabixReader.Query",
+  "docRef": "Seqeron.Genomics.IO/TabixReader.cs#L10",
+  "description": "Lines of a BGZF-compressed, tabix/CSI-indexed tab-delimited file (BED, GFF, SAM, VCF or generic) that overlap a region, as tabix file seq:start-end (1-based, inclusive, whatever the file's own convention), with the header lines and indexed sequence names.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "filePath": {
+        "description": "Path of the BGZF-compressed file",
+        "type": "string"
+      },
+      "sequence": {
+        "description": "Sequence name; an unknown name gives no lines",
+        "type": "string"
+      },
+      "start": {
+        "description": "Region start, 1-based, inclusive (default 1)",
+        "type": "integer",
+        "default": 1
+      },
+      "end": {
+        "description": "Region end, inclusive (default: end of the sequence)",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "indexPath": {
+        "description": "Index path; default: the .csi or .tbi file next to filePath",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "maxRecords": {
+        "description": "Maximum number of lines returned (default 1000)",
+        "type": "integer",
+        "default": 1000
+      }
+    },
+    "required": [
+      "filePath",
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "sequenceNames": {
+        "type": "array",
+        "description": "Indexed sequence names"
+      },
+      "headerLines": {
+        "type": "array",
+        "description": "Leading meta lines (tabix -H)"
+      },
+      "lines": {
+        "type": "array",
+        "description": "Matching lines as stored"
+      },
+      "count": {
+        "type": "integer",
+        "description": "Lines returned"
+      },
+      "truncated": {
+        "type": "boolean",
+        "description": "True when more lines follow maxRecords"
+      }
+    },
+    "required": [
+      "sequenceNames",
+      "headerLines",
+      "lines",
+      "count",
+      "truncated"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "File not found"
+    },
+    {
+      "code": 1002,
+      "message": "start must be at least 1"
+    },
+    {
+      "code": 1003,
+      "message": "end must not be before start"
+    },
+    {
+      "code": 1004,
+      "message": "No .csi or .tbi index found"
+    },
+    {
+      "code": 1005,
+      "message": "The index has no column layout (a BCF index?)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example",
+      "input": {
+        "filePath": "/data/genes.gff.gz",
+        "sequence": "c1",
+        "start": 500,
+        "end": 600
+      },
+      "output": {
+        "sequenceNames": [
+          "c1",
+          "c2"
+        ],
+        "headerLines": [
+          "##gff-version 3"
+        ],
+        "lines": [
+          "c1\tsrc\tgene\t77\t577\t.\t+\t.\tID=g0",
+          "c1\tsrc\tgene\t128\t628\t.\t+\t.\tID=g1",
+          "c1\tsrc\tgene\t556\t30556\t.\t+\t.\tID=g2"
+        ],
+        "count": 3,
+        "truncated": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_ivt_three_prime_stem",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaIvtTemplate.ThreePrimeSelfComplementarityStem",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L230",
+  "description": "Longest stem (at least 2 base pairs, hairpin loop at least 3 nt) closing at the 3' terminus inside the 3'-terminal window; 0 when none. Advisory: 2-3 bp 3'-end hairpins can prime RNA-templated extension (Gholamalipour 2018; Cazenave and Uhlenbeck 1994). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "transcript": {
+        "type": "string",
+        "description": "Transcript in DNA spelling."
+      },
+      "window": {
+        "type": "integer",
+        "description": "3'-terminal nucleotides inspected (default 20)."
+      }
+    },
+    "required": [
+      "transcript"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "stemPairs": {
+        "type": "integer",
+        "description": "Longest 3'-terminal stem in base pairs; 0 if none."
+      }
+    },
+    "required": [
+      "stemPairs"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Transcript cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "window below 1."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Measure 3'-end self-complementarity of a transcript.",
+      "input": {
+        "transcript": "AAAAAAAAAAAAAAAAAAAAGCCTTTTGGC"
+      },
+      "output": {
+        "stemPairs": 3
+      }
+    }
+  ]
+}

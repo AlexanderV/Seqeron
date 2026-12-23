@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bcf_read",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "BcfReader.ReadRecords",
+  "docRef": "Seqeron.Genomics.IO/BcfReader.cs#L18",
+  "description": "Read a BCF 2.2 file (BGZF, gzip or uncompressed) into the records vcf_parse would give for its VCF text, with FORMAT and sample values. A non-finite QUAL is returned as null.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "filePath": {
+        "description": "Path of the BCF file",
+        "type": "string"
+      },
+      "maxRecords": {
+        "description": "Maximum number of records returned (default 1000)",
+        "type": "integer",
+        "default": 1000
+      }
+    },
+    "required": [
+      "filePath"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "fileFormat": {
+        "type": "string",
+        "description": "##fileformat"
+      },
+      "sampleNames": {
+        "type": "array",
+        "description": "Sample names"
+      },
+      "records": {
+        "type": "array",
+        "description": "As vcf_parse records, plus format[] and samples[]"
+      },
+      "count": {
+        "type": "integer",
+        "description": "Records returned"
+      },
+      "truncated": {
+        "type": "boolean",
+        "description": "True when more records follow maxRecords"
+      }
+    },
+    "required": [
+      "fileFormat",
+      "sampleNames",
+      "records",
+      "count",
+      "truncated"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "File not found"
+    },
+    {
+      "code": 1002,
+      "message": "maxRecords must be at least 1"
+    },
+    {
+      "code": 1003,
+      "message": "Not a BCF file (wrong magic)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example",
+      "input": {
+        "filePath": "/data/variants.bcf",
+        "maxRecords": 2
+      },
+      "output": {
+        "fileFormat": "VCFv4.4",
+        "sampleNames": [
+          "NA1",
+          "NA2",
+          "NA3"
+        ],
+        "records": [
+          {
+            "chrom": "chr1",
+            "pos": 0,
+            "id": "tel",
+            "ref": "N",
+            "alt": [
+              "A"
+            ],
+            "filter": [],
+            "info": {},
+            "variantType": "SNP",
+            "format": [
+              "GT"
+            ],
+            "samples": [
+              {
+                "GT": "0|1"
+              },
+              {
+                "GT": "1/1"
+              },
+              {
+                "GT": "./."
+              }
+            ]
+          },
+          {
+            "chrom": "chr1",
+            "pos": 100,
+            "id": "rs1;rs2",
+            "ref": "A",
+            "alt": [
+              "G",
+              "T"
+            ],
+            "qual": 29.1,
+            "filter": [
+              "PASS"
+            ],
+            "info": {
+              "DP": "100000",
+              "AC": "1,2",
+              "AF": "0.5,1e-07",
+              "NS": "alpha,beta,.",
+              "CH": "x",
+              "DB": "true"
+            },
+            "variantType": "SNP",
+            "format": [
+              "GT",
+              "DP",
+              "AD",
+              "GL",
+              "FT"
+            ],
+            "samples": [
+              {
+                "GT": "0|1",
+                "DP": "12",
+                "AD": "5,7,.",
+                "GL": "-0.1,-2,-30,-1,-2,-3",
+                "FT": "PASS"
+              },
+              {
+                "GT": "1/2",
+                "DP": ".",
+                "AD": ".",
+                "GL": ".",
+                "FT": "q10"
+              },
+              {
+                "GT": ".",
+                "DP": "100",
+                "AD": "40000,3,2",
+                "GL": "0,inf,nan,-inf,.,1e+06",
+                "FT": "."
+              }
+            ]
+          }
+        ],
+        "count": 2,
+        "truncated": true
+      }
+    }
+  ]
+}

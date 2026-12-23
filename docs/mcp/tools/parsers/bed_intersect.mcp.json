@@ -30,7 +30,8 @@
         "description": "BED format of both contents: 'bed3', 'bed4', 'bed5', 'bed6', 'bed12', or 'auto' (default)",
         "enum": ["bed3", "bed4", "bed5", "bed6", "bed12", "auto"],
         "default": "auto"
-      }
+      },
+      "widenZeroLength": {"type": "boolean", "description": "bedtools 2.31.1 handling of zero-length features (widened by one base on each side)", "default": false}
     },
     "required": ["contentA", "contentB"]
   },

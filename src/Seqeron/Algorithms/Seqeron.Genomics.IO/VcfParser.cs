@@ -1117,7 +1117,7 @@ public static partial class VcfParser
         return value.ToString("R", CultureInfo.InvariantCulture);
     }
 
-    private static string FormatRecord(VcfRecord record, string[] sampleNames, HashSet<string> valueKeys)
+    internal static string FormatRecord(VcfRecord record, string[] sampleNames, HashSet<string> valueKeys)
     {
         var parts = new List<string>
         {
