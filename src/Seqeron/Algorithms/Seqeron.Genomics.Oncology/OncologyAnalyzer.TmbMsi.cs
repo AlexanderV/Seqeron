@@ -763,17 +763,10 @@ public static partial class OncologyAnalyzer
         }
 
         double[] retained = tumor.Where(c => c >= MsiSensorTumorOnlyMinimumBinReads).ToArray();
-        double sum = retained.Sum();
-        double entropy = 0.0;
-        foreach (double count in retained)
-        {
-            entropy -= count / sum * Math.Log(count / sum);
-        }
-
-        if (retained.Length != 0)
-        {
-            entropy /= retained.Length;
-        }
+        // MSIsensor Comentropy: natural-log Shannon entropy of the retained bins, divided by their number.
+        double entropy = retained.Length == 0
+            ? 0.0
+            : StatisticsHelper.ShannonIndexOfWeights(retained) / retained.Length;
 
         return new MsiTumorOnlyLocusResult(
             locus.LocusId, coverage, true, retained.Length, entropy, entropy >= options.ComentropyThreshold);

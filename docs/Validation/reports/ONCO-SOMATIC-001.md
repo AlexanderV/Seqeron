@@ -112,3 +112,11 @@ No code defect; no description defect. One test-coverage gap (negative-read guar
 - Cross-check: original 2012 functions, Python transcription and C# identical on 20,000 random sites (Evidence,
   "Addendum 2026-12: Strelka somatic indel model").
 - Supersedes the "No indel model" statement of WP7.
+
+### Audit WP10 (2026-12-23) — Mutect2 on a read x allele likelihood matrix
+
+- Added `CallSomaticMutationsMutect2(IEnumerable<Mutect2LikelihoodSite>, ...)`: per-alt TLOD / NLOD / NALOD and allele
+  fractions for N alleles; the biallelic forms share the same core.
+- Cross-check: compiled GATK 4.6.1.0 classes, 1500 random sites, max relative difference 1.8e-9.
+- Supersedes the "multiallelic sites" item of the WP6 list above. Realignment / Pair-HMM stay with the caller.
+

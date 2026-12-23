@@ -156,3 +156,40 @@ class Generator(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Separator(unittest.TestCase):
+    """Work package S3.6: --separator puts one letter between consecutive records and refuses a record that holds it (the grammar above is unchanged without it)."""
+
+    def test_one_letter_between_records_none_before_or_after(self):
+        text, records, total = oracle.parse(b">a\nACG\n>b\n>c\nTT\n", separator="#")
+        self.assertEqual((text, total), (b"ACG##TT", 7))
+        self.assertEqual([start for _, start in records], [0, 4, 5])
+
+    def test_without_it_nothing_changes(self):
+        data = b">a\nACG\n>b\n>c\nTT\n"
+        self.assertEqual(oracle.parse(data), oracle.parse(data, separator=None))
+        self.assertEqual(oracle.parse(data)[0], b"ACGTT")
+
+    def test_a_record_that_holds_the_letter_is_refused_at_the_byte(self):
+        with self.assertRaises(oracle.Refused) as caught:
+            oracle.parse(b">a\nACG\n>b\nTTC\n", separator="C")
+        self.assertEqual((caught.exception.kind, caught.exception.line, caught.exception.offset), ("separator-in-record", 2, 4))
+
+    def test_the_fold_decides_what_a_record_holds(self):
+        text, _, _ = oracle.parse(b">a\nacg\n>b\nt\n", separator="a")
+        self.assertEqual(text, b"ACGaT")
+        with self.assertRaises(oracle.Refused):
+            oracle.parse(b">a\nacg\n>b\nt\n", separator="A")
+
+    def test_the_first_error_from_the_left_wins(self):
+        with self.assertRaises(oracle.Refused) as caught:
+            oracle.parse(b">a\nAC GT\n", separator="G")
+        self.assertEqual(caught.exception.kind, "control-byte")
+        with self.assertRaises(oracle.Refused) as caught:
+            oracle.parse(b">a\nACG T\n", separator="G")
+        self.assertEqual(caught.exception.kind, "separator-in-record")
+
+    def test_only_the_first_record_has_no_separator(self):
+        text, records, _ = oracle.parse(b">a\nAC\n>b\nGT\n", only_first=True, separator="#")
+        self.assertEqual((text, len(records)), (b"AC", 1))
