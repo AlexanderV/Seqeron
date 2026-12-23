@@ -18,7 +18,7 @@ Test allele-specific methylation from read counts: two-sided Fisher exact test p
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1522](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1522)
+- Source: [EpigeneticsAnalyzer.cs#L1524](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1524)
 - Algorithm: [Chromatin_State_Prediction.md](../../../algorithms/Epigenetics/Chromatin_State_Prediction.md)
 
 ## Input Schema
