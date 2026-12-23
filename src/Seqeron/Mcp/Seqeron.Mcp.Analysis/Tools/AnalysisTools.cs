@@ -2844,22 +2844,25 @@ public class AnalysisTools
     #region DisorderPredictor
 
     [McpServerTool(Name = "predict_disorder", Title = "Disorder — TOP-IDP Prediction", ReadOnly = true)]
-    [Description("TOP-IDP disorder prediction (Campen 2008): per-residue scores plus contiguous IDR regions with confidence and subtype classification.")]
+    [Description("TOP-IDP disorder prediction (Campen 2008): per-residue scores plus contiguous IDR regions with subtype classification. Works under every limitation mode; the uncalibrated per-region confidence is returned only when includeConfidence=true (requires Permissive mode, otherwise the guard error is surfaced).")]
     public static PredictDisorderResult PredictDisorder(
         [Description("Protein sequence (single-letter amino acids).")] string sequence,
         [Description("Sliding window size (default 21).")] int windowSize = 21,
         [Description("Disorder threshold on TOP-IDP normalized score (default 0.542).")] double disorderThreshold = 0.542,
-        [Description("Minimum length for a reported disordered region (default 5).")] int minRegionLength = 5)
+        [Description("Minimum length for a reported disordered region (default 5).")] int minRegionLength = 5,
+        [Description("Also return the uncalibrated heuristic per-region confidence (default false). Runs the guarded Permissive branch of DISORDER-REGION-001; under Moderate/Strict the limitation-guard error is returned instead. When false, confidence is null.")] bool includeConfidence = false)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
-        var r = DisorderPredictor.PredictDisorder(sequence, windowSize, disorderThreshold, minRegionLength);
+        var r = includeConfidence
+            ? DisorderPredictor.PredictDisorder(sequence, windowSize, disorderThreshold, minRegionLength)
+            : DisorderPredictor.PredictDisorderRegions(sequence, windowSize, disorderThreshold, minRegionLength);
         var residues = r.ResiduePredictions
             .Select(p => new DisorderResiduePredictionItem(p.Position, p.Residue, p.DisorderScore, p.IsDisordered))
             .ToArray();
         var regions = r.DisorderedRegions
-            .Select(g => new DisorderRegionItem(g.Start, g.End, g.MeanScore, g.Confidence, g.RegionType))
+            .Select(g => new DisorderRegionItem(g.Start, g.End, g.MeanScore, double.IsNaN(g.Confidence) ? null : g.Confidence, g.RegionType))
             .ToArray();
         return new PredictDisorderResult(r.Sequence, residues, regions, r.OverallDisorderContent, r.MeanDisorderScore);
     }

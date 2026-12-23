@@ -8,7 +8,7 @@ TOP-IDP intrinsic-disorder prediction for a protein.
 |----------|-------|
 | **Server** | Analysis |
 | **Tool Name** | `predict_disorder` |
-| **Method ID** | `DisorderPredictor.PredictDisorder` |
+| **Method ID** | `DisorderPredictor.PredictDisorderRegions` (`DisorderPredictor.PredictDisorder` when `includeConfidence=true`) |
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
 
@@ -16,12 +16,17 @@ TOP-IDP intrinsic-disorder prediction for a protein.
 
 Predicts **intrinsic disorder** using the TOP-IDP scale (Campen et al. 2008): a
 sliding-window normalized disorder score per residue, plus contiguous disordered
-regions (IDRs) with confidence and subtype classification, and the overall disorder
+regions (IDRs) with subtype classification, and the overall disorder
 content. A residue is disordered when its normalized score exceeds `disorderThreshold`;
 a region must be at least `minRegionLength` residues.
 
-> Note: the per-residue/per-region confidence is gated in the library's Strict mode; the
-> MCP server runs the Genomics Permissive best-effort branch to return real predictions.
+> Note: by default the tool calls `DisorderPredictor.PredictDisorderRegions` (limitation
+> DISORDER-REGION-001, validated TOP-IDP boundaries, no confidence) and therefore works under
+> every limitation mode (Strict, Moderate = library default, Permissive); each region's
+> `confidence` is `null`. With `includeConfidence=true` the tool calls the guarded
+> `DisorderPredictor.PredictDisorder`, whose heuristic per-region confidence is **uncalibrated**
+> and requires Permissive mode; under Moderate/Strict the guard error (naming
+> DISORDER-REGION-001 and how to enable it) is surfaced.
 
 ## Core Documentation Reference
 
@@ -35,6 +40,7 @@ a region must be at least `minRegionLength` residues.
 | `windowSize` | integer | No | Sliding window size (default 21) |
 | `disorderThreshold` | number | No | Threshold on TOP-IDP normalized score (default 0.542) |
 | `minRegionLength` | integer | No | Minimum reported region length (default 5) |
+| `includeConfidence` | boolean | No | Return the uncalibrated heuristic per-region confidence (default false; needs Permissive mode) |
 
 ## Output Schema
 
@@ -42,7 +48,7 @@ a region must be at least `minRegionLength` residues.
 |-------|------|-------------|
 | `sequence` | string | Echoed sequence |
 | `residuePredictions` | array | Per-residue `{ position, residue, disorderScore, isDisordered }` |
-| `disorderedRegions` | array | IDRs `{ start, end, meanScore, confidence, regionType }` |
+| `disorderedRegions` | array | IDRs `{ start, end, meanScore, confidence (null unless includeConfidence), regionType }` |
 | `overallDisorderContent` | number | Fraction of disordered residues |
 | `meanDisorderScore` | number | Mean per-residue disorder score |
 
@@ -51,6 +57,7 @@ a region must be at least `minRegionLength` residues.
 | Code | Message |
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
+| — | `LimitationException` (DISORDER-REGION-001) when `includeConfidence=true` under Moderate/Strict |
 
 ## Examples
 
