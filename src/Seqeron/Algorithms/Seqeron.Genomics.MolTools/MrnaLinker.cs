@@ -203,13 +203,16 @@ public static class MrnaLinkerLibrary
             throw new ArgumentException("Sequence must not be empty.", paramName);
         }
 
-        string upper = value.ToUpperInvariant();
-        foreach (char c in upper)
+        // ASCII-only case folding: ToUpperInvariant would map e.g. U+017F (long s) to 'S' and accept a non-amino-acid letter.
+        var upper = new StringBuilder(value.Length);
+        foreach (char c in value)
         {
-            if (StandardAminoAcids.IndexOf(c) < 0)
+            char u = c is >= 'a' and <= 'z' ? (char)(c - 32) : c;
+            if (StandardAminoAcids.IndexOf(u) < 0)
                 throw new ArgumentException($"Residue '{c}' is outside the 20 standard amino acids.", paramName);
+            upper.Append(u);
         }
 
-        return upper;
+        return upper.ToString();
     }
 }
