@@ -69,7 +69,6 @@ public class VelvetLeftoversToolsTests
         Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithReadPairs([], 15, readFiles: [new VelvetReadFileDto(b, "sff", 0)]));
         Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithReadPairs([], 15, readFiles: [new VelvetReadFileDto(b, "fasta", 7)]));
         Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithReadPairs([new ReadPairDto("ACGTACGTACGTACG", "ACGTACGTACGTACG")], 15, readFiles: [new VelvetReadFileDto(b, "fasta", 0)]));
-        Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithReadPairs([], 15, velvetNodeGraph: false, readFiles: [new VelvetReadFileDto(b, "fasta", 0)]));
         Assert.Throws<FormatException>(() => AlignmentTools.ResolveRepeatsWithReadPairs([], 15, readFiles: [new VelvetReadFileDto(Convert.ToBase64String(Encoding.ASCII.GetBytes("ACGT\n")), "fasta", 0)]));
     }
 

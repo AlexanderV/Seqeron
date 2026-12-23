@@ -43,6 +43,7 @@ VEP-like annotation (Ensembl VEP consequence rules): consequence, impact, codon/
 | 1001 | Variant chromosome / reference / alternate cannot be empty |
 | 1001 | Transcripts cannot be null or empty |
 | 1002 | Unknown variant type |
+| 1001 | Reference allele does not match referenceSequence (as `bcftools norm -c e`) |
 
 
 ## Performance

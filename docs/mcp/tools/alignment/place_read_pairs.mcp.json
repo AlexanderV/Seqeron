@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.PlaceReadPairs",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L29",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L30",
   "description": "Places both mates of every read pair on the contigs with the Bowtie 2 placement model of align_read and returns the pairs whose two mates are placed, as placements (contig index, 0-based leftmost start, aligned reference length, reverse strand, mate bases on the contig's forward strand) ready for build_scaffold_links. As SSPACE-Basic's `bowtie -m 1`, with uniqueOnly (default) a mate is placed only when exactly one contig carries a valid alignment and that alignment has no second-best alignment; uniqueOnly = false takes the best-scoring alignment (ties: lower contig). Unplaced pairs are dropped (the input index is not preserved). Mapper deviation: the Bowtie 2 model (heuristic search by default since R21b), not Bowtie 1 -v.",
   "inputSchema": {
     "type": "object",

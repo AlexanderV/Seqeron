@@ -69,7 +69,7 @@ public class SequenceAssembler_VelvetMultiK_R14c_Tests
             string spec = r.GetProperty("spec").GetString()!;
             var (first, last, step) = Parse(spec);
             var reads = Strings(r.GetProperty("reads"));
-            var run = SequenceAssembler.ResolveRepeatsWithLibrariesAtHashLengths(reads, [], first, last, step, null, cleanGraph: true, coverageCutoff: 0, autoCoverageCutoff: false, emulatePackagedVelvetgUnguardedRead: true);
+            var run = SequenceAssembler.ResolveRepeatsWithLibrariesAtHashLengths(reads, [], first, last, step, null, coverageCutoff: 0, autoCoverageCutoff: false, emulatePackagedVelvetgUnguardedRead: true);
             var expectedKs = r.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToList();
             Assert.That(run.Select(x => x.K), Is.EqualTo(expectedKs), spec);
             foreach (var (k, contigs) in run)
@@ -88,10 +88,10 @@ public class SequenceAssembler_VelvetMultiK_R14c_Tests
     public void Driver_PerK_IsTheSingleKRun()
     {
         var reads = Strings(Rows("ok")[0].GetProperty("reads"));
-        var run = SequenceAssembler.ResolveRepeatsWithLibrariesAtHashLengths(reads, [], 11, 17, 2, null, cleanGraph: true);
+        var run = SequenceAssembler.ResolveRepeatsWithLibrariesAtHashLengths(reads, [], 11, 17, 2, null);
         Assert.That(run.Select(x => x.K), Is.EqualTo(new[] { 11, 13, 15 }));
         foreach (var (k, contigs) in run)
-            Assert.That(contigs, Is.EqualTo(SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], k, null, cleanGraph: true)), $"k={k}");
+            Assert.That(contigs, Is.EqualTo(SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], k, null)), $"k={k}");
     }
 
     [TestCase(1, null, null, new[] { 1 })]

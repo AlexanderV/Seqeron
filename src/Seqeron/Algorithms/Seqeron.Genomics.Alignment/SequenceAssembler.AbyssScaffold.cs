@@ -250,7 +250,7 @@ public static partial class SequenceAssembler
         {
             string trimmed = text.TrimStart();
             if (trimmed.StartsWith('d') || trimmed.StartsWith('g')) { ReadDot(trimmed); return; }
-            if (trimmed.StartsWith('>') || trimmed.StartsWith('@') || trimmed.StartsWith('H')) throw new ArgumentException("graph format not supported (use .fai, ADJ, dist or dot text).");
+            if (trimmed.StartsWith('>') || trimmed.StartsWith('@') || trimmed.StartsWith('H')) { ReadSequenceGraph(trimmed); return; }
             var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
             if (lines.Count == 0)
             {
@@ -331,9 +331,76 @@ public static partial class SequenceAssembler
             _ = sense;
         }
 
+        /// <summary>
+        /// <c>read_gfa</c> / <c>read_asqg</c> / <c>read_sam_header</c> / <c>read_fasta</c> into the estimate graph: the contigs come from the shared graph reader; an overlap edge of GFA or ASQG
+        /// becomes <c>DistanceEst(d)</c>, whose standard deviation is d itself (<c>Common/Estimate.h</c>), a GFA 2 gap line carries its full estimate.
+        /// </summary>
+        private void ReadSequenceGraph(string text)
+        {
+            if (text[0] == '@')
+            {
+                if (_g0.NumVertices != 0) return;
+                foreach (string raw in text.Split('\n'))
+                {
+                    var t = raw.TrimEnd('\r').Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+                    if (t.Length == 0) continue;
+                    if (t[0][0] != '@') throw Assertion("in.eof() (abyss-scaffold does not read the alignment lines of a SAM graph)");
+                    if (t[0] == "@SQ") _g0.AddContig(t[1][3..], uint.Parse(t[2].AsSpan(3), CultureInfo.InvariantCulture));
+                }
+
+                return;
+            }
+
+            if (_g0.NumVertices == 0)
+            {
+                var graph = PoGraph.ReadAdj(text, _g0.K);
+                for (int u = 0; u < graph.NumVertices; u += 2) _g0.AddContig(graph.ContigNames[u / 2], graph.Length[u]);
+            }
+
+            bool gfa = text.StartsWith("H\t", StringComparison.Ordinal), asqg = text.StartsWith("HT", StringComparison.Ordinal);
+            if (!gfa && !asqg) return; // a SAM header or a FASTA has contigs only
+            foreach (string raw in text.Split('\n'))
+            {
+                var t = raw.TrimEnd('\r').Split(gfa ? ['\t'] : new[] { '\t', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (t.Length == 0) continue;
+                if (gfa && t[0] == "L")
+                {
+                    int u = FindVertex(t[1] + t[2]), v = FindVertex(t[3] + t[4]);
+                    if (t[5] == "*") _g0.AddEdge(u, v, _g0.DefaultEp);
+                    else
+                    {
+                        int d = -int.Parse(t[5].TrimEnd('M'), CultureInfo.InvariantCulture);
+                        _g0.AddEdge(u, v, new ScEp(d, 0, d));
+                    }
+                }
+                else if (gfa && t[0] == "E")
+                {
+                    int d = -(int.Parse(t[5].TrimEnd('$'), CultureInfo.InvariantCulture) - int.Parse(t[4].TrimEnd('$'), CultureInfo.InvariantCulture));
+                    _g0.AddEdge(FindVertex(t[2]), FindVertex(t[3]), new ScEp(d, 0, d));
+                }
+                else if (gfa && t[0] == "G")
+                {
+                    int u = FindVertex(t[2]), v = FindVertex(t[3]);
+                    var ep = new ScEp(int.Parse(t[4], CultureInfo.InvariantCulture), 0, 0);
+                    if (t.Length > 5 && t[5] != "*") ep = ep with { StdDev = float.Parse(t[5], CultureInfo.InvariantCulture) };
+                    if (t.Length > 6 && t[6].StartsWith("FC:i:", StringComparison.Ordinal)) ep = ep with { NumPairs = uint.Parse(t[6][5..], CultureInfo.InvariantCulture) };
+                    int i = _g0.FindEdge(u, v);
+                    if (i >= 0) _g0.Ep[u][i] = Better(_g0.Ep[u][i], ep);
+                    else _g0.AddEdge(u, v, ep);
+                }
+                else if (asqg && t[0] == "ED")
+                {
+                    int s1 = int.Parse(t[3], CultureInfo.InvariantCulture), e1 = int.Parse(t[4], CultureInfo.InvariantCulture), s2 = int.Parse(t[6], CultureInfo.InvariantCulture);
+                    int d = -(e1 - s1 + 1);
+                    int u = FindVertex(t[1] + (s1 == 0 ? "-" : "+")), v = FindVertex(t[2] + (s2 > 0 ? "-" : "+"));
+                    if (!_g0.HasEdge(u, v)) _g0.AddEdge(u, v, new ScEp(d, 0, d));
+                }
+            }
+        }
+
         private void ReadDot(string text)
         {
-            if (_g0.NumVertices == 0) throw new ArgumentException("a dot file needs the contigs from a previous input.");
+            bool addVertices = _g0.NumVertices == 0; // a graph with vertex lines (name+ and name- of every contig) may be the first input
             var defaultEp = _g0.DefaultEp;
             foreach (string raw in text.Split('\n'))
             {
@@ -351,7 +418,17 @@ public static partial class SequenceAssembler
                 int q1 = line.IndexOf('"', 1);
                 string uname = line[1..q1];
                 string rest = line[(q1 + 1)..].TrimStart();
-                if (!rest.StartsWith("->", StringComparison.Ordinal)) continue; // a vertex line
+                if (!rest.StartsWith("->", StringComparison.Ordinal))
+                {
+                    if (!addVertices || !uname.EndsWith('+')) continue; // a vertex line
+                    uint length = 0;
+                    foreach (string a in rest.Split([' ', '[', ']', ','], StringSplitOptions.RemoveEmptyEntries))
+                        if (a.StartsWith("l=", StringComparison.Ordinal)) length = uint.Parse(a.AsSpan(2), CultureInfo.InvariantCulture);
+                    _g0.AddContig(uname[..^1], length);
+                    continue;
+                }
+
+                if (_g0.NumVertices == 0) throw new ArgumentException("a dot file needs the contigs from a previous input.");
                 rest = rest[2..].TrimStart();
                 int u = FindVertex(uname);
                 if (rest.StartsWith('{'))

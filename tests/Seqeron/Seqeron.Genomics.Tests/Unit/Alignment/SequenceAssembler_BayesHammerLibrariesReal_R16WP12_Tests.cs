@@ -101,7 +101,7 @@ public class SequenceAssembler_BayesHammerLibrariesReal_R16WP12_Tests
         foreach (var row in Load())
         {
             var libs = row.Libs.Select(l => new SpadesHammerLibrary(ToLibrary(l), l.Kind == "pe" ? new SpadesPairedLibrary(l.Insert, l.Sd) : null)).ToList();
-            var got = AssembleDeBruijnSpadesCorrectedLibraries(libs, row.Ks, Hammer, null, null, false, 0, options);
+            var got = AssembleDeBruijnSpadesCorrectedLibraries(libs, row.Ks, Hammer, null, null, false, 0, options, disableRepeatResolution: true);
             if (!Canon(got.Contigs).SequenceEqual(Canon(row.On))) bad.Add($"row {row.Id}: hammer on, {got.Contigs.Count} contigs vs {row.On.Length}");
             if (row.Differs)
             {
@@ -139,7 +139,7 @@ public class SequenceAssembler_BayesHammerLibrariesReal_R16WP12_Tests
                 else reads.AddRange(l.Recs.Select(r => r[0].S));
             }
 
-            var got = AssembleDeBruijnSpades(reads, row.Ks, null, null, false, 0, options, paired.Count > 0 ? paired[0] : null, paired.Count > 1 ? paired.Skip(1).ToList() : null);
+            var got = AssembleDeBruijnSpades(reads, row.Ks, null, null, false, 0, options, paired.Count > 0 ? paired[0] : null, paired.Count > 1 ? paired.Skip(1).ToList() : null, disableRepeatResolution: true);
             if (!Canon(got.Contigs).SequenceEqual(Canon(row.Off))) bad.Add($"row {row.Id}: {got.Contigs.Count} contigs vs {row.Off.Length}");
         }
 

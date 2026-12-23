@@ -14,11 +14,11 @@ End-to-end SSPACE-Basic scaffolding links from unaligned read pairs (Boetzer et 
 
 ## Description
 
-Both mates of every pair are placed on the contigs with the Bowtie 2 end-to-end model and, since R21b (F1520), Bowtie 2's own heuristic search (as `calculate_coverage` `placementMode = end-to-end`: `--mp 6,2`, `--rdg/--rfg 5,3`, `--score-min L,-0.6,-0.6`, `-D 15 -R 2 -L 22` seeds; a mate the real bowtie2 leaves unaligned or aligns twice is not used); `placement = bowtie2-exhaustive` is the exhaustive pigeonhole-window placement that was the default before (on the 34 R1 corpus cases the links of 15 change, `readpairs_links_real_oracle`). SSPACE-Basic maps with `bowtie -m 1`, so only uniquely placed mates are used (a mate with a valid alignment on more than one contig, or a second-best alignment on its contig, is dropped; `uniqueOnly = false` takes the best score, ties to the lower contig) and a pair needs both mates placed. The placements (reference footprint of each alignment; mate bases on the contig's forward strand for SSPACE's duplicate-pair filter) go to `build_scaffold_links`, so counting, `-k` / `-a` / `-z` filters, layout and options are those of that tool. The result feeds `scaffold_contigs`. Deviation (default placement): Bowtie 2's score model instead of Bowtie 1 `-v`; `placement = sspace` has no such deviation (R19f: exact Hamming search, both strands, `-m 1` over all valid alignments, edge-only index of long contigs). For several libraries, contig extension and the read-pair statistics use [sspace_scaffold](sspace_scaffold.md).
+End-to-end SSPACE-Basic scaffolding links from unaligned read pairs, as sspace 2.1.1 -x 0 computes them for one library (default placement 'sspace'): contigs shorter than minContigLength (-z) are removed before mapping, pairs with an N are dropped, both mates are mapped as bowtie -v maxMismatches -m 1 (Hamming distance, both strands, only reads with exactly one alignment) onto the first and last insert*(1+error)+200 bases of contigs longer than twice that + 100, and a pair needs both mates mapped. The placements feed build_scaffold_links, so counting, duplicate-pair filter, -k / -a filters, layout and options are those of build_scaffold_links; link indices refer to the input contigs; the result feeds scaffold_contigs. The generic placement models 'bowtie2' (Bowtie 2 end-to-end heuristic, the former default), 'bowtie2-exhaustive' and 'bowtie1-exact' place on the whole contigs and are not what SSPACE does. The result feeds `scaffold_contigs`. For several libraries, contig extension and the read-pair statistics use [sspace_scaffold](sspace_scaffold.md). The default was the Bowtie 2 placement until F2260 (ASSEMBLY-SCAFFOLD-001); it remains as `placement = bowtie2`.
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L105](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L105)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L114](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L114)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md) (section 5.7.1)
 
 ## Input Schema
@@ -36,9 +36,9 @@ Both mates of every pair are placed on the contigs with the Bowtie 2 end-to-end 
 | `insertSizeError` | number | No | Default `insertStdDev / insertMean`. |
 | `maximumLikelihoodGaps` | boolean | No | GapEst ML gap (default false). |
 | `reportStdDev` | boolean | No | `stdDev = insertStdDev / sqrt(links)` (default false). |
-| `uniqueOnly` | boolean | No | Bowtie `-m 1` (default true). |
-| `placement` | string | No | Placement model: `bowtie2` (default, Bowtie 2 end-to-end model with the Bowtie 2 heuristic search since R21b, reads with mismatches are placed), `bowtie2-exhaustive` (the exhaustive end-to-end placement that was the default before R21b), `bowtie1-exact` (whole-read exact matches only = SSPACE's default `bowtie -v 0`) or `sspace` (the whole SSPACE-Basic mapping step: `bowtie -v maxMismatches -m 1` on the first and last `insert*(1+error)+200` bases of contigs longer than twice that + 100 only, pairs with an `N` dropped, reads reported as sequenced; reproduces the real sspace 2.1.1 links, repeat decisions and read-pair statistics). |
-| `maxMismatches` | integer | No | SSPACE `-g` (0-3): mismatches allowed per read, only with `placement = sspace` (default 0). |
+| `uniqueOnly` | boolean | No | Bowtie -m 1: use only uniquely placed mates (default true); false needs one of the generic placement models. |
+| `placement` | string | No | Read mapping: 'sspace' (default, the SSPACE-Basic mapping step: bowtie -v maxMismatches -m 1 on contig edges; reproduces the real sspace 2.1.1 links, repeat decisions and read-pair statistics), 'bowtie2' (Bowtie 2 end-to-end heuristic search on whole contigs, reads with mismatches and indels are placed; the former default), 'bowtie2-exhaustive' (exhaustive end-to-end placement) or 'bowtie1-exact' (whole-read exact matches on whole contigs). |
+| `maxMismatches` | integer | No | SSPACE -g (0-3): mismatches allowed per read, only with placement 'sspace' (default 0). |
 
 ## Output Schema
 

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "experimental",
   "methodId": "MrnaConstructAssembler.VerifyRoundTrip",
-  "docRef": "Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L506",
+  "docRef": "Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L512",
   "description": "Translates a coding sequence (DNA or RNA, including its stop codons) and compares it with the planned protein (MRNA-ASSEMBLE-001 rules R4, R7; reference implementation Biopython 1.89 translate): ATG start (a TTG/CTG start is refused although Biopython accepts it), length a multiple of three, a terminal run of stop codons (the two tandem stops TGATGA of BNT162b2 are one valid run), no stop before that run, translation equal to the plan. Failures are Error issues NOT_MULTIPLE_OF_THREE, NO_START_ATG, INTERNAL_STOP (codon index), NO_TERMINAL_STOP, PROTEIN_MISMATCH; nothing is repaired. Optional epitope spans cut the translation into the recovered epitopes. Research-grade, alpha, not for clinical or diagnostic use.",
   "inputSchema": {
     "type": "object",

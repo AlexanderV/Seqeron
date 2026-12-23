@@ -23,10 +23,10 @@ public class SequenceAssembler_VelvetSamStrand_R15b_Tests
 
     private static List<(int, int)> InterleavedPairs(int readCount) => Enumerable.Range(0, readCount / 2).Select(i => (2 * i, 2 * i + 1)).ToList();
 
-    private static (double Cutoff, bool Auto) Cut(JsonElement r)
+    private static (double? Cutoff, bool Auto) Cut(JsonElement r)
     {
         string cut = r.GetProperty("cut").GetString()!;
-        return cut == "auto" ? (0, true) : (double.Parse(cut), false);
+        return cut == "auto" ? (null, true) : (double.Parse(cut), false);
     }
 
     [Test]
@@ -71,7 +71,7 @@ public class SequenceAssembler_VelvetSamStrand_R15b_Tests
             var reads = Strings(r.GetProperty("reads"));
             var libs = Libraries(r.GetProperty("paired").GetBoolean() ? InterleavedPairs(reads.Count) : [], r);
             var (cut, auto) = Cut(r);
-            var contigs = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, r.GetProperty("k").GetInt32(), null, cleanGraph: true, coverageCutoff: cut, autoCoverageCutoff: auto,
+            var contigs = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, r.GetProperty("k").GetInt32(), null, coverageCutoff: cut, autoCoverageCutoff: auto, coverageMask: 0,
                 references: refs.Count > 0 ? refs : null, strandSpecific: true, emulatePackagedVelvetgUnguardedRead: true);
             // F1480 (F1255 closed): the rows whose reads start with an A^k stretch are compared too - velvetg's node k-mer table finds the first of two nodes that spell a k-mer
             Assert.That(CanonSorted(contigs), Is.EqualTo(CanonSorted(Strings(r.GetProperty("contigs")))), r.GetProperty("name").GetString());
@@ -183,7 +183,7 @@ public class SequenceAssembler_VelvetSamStrand_R15b_Tests
         {
             var (reads, libs, refs, parsed) = Setup(r, bam);
             var (cut, auto) = Cut(r);
-            var contigs = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, r.GetProperty("k").GetInt32(), null, cleanGraph: true, coverageCutoff: cut, autoCoverageCutoff: auto,
+            var contigs = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, r.GetProperty("k").GetInt32(), null, coverageCutoff: cut, autoCoverageCutoff: auto, coverageMask: 0,
                 references: refs, strandSpecific: r.GetProperty("strand").GetBoolean(), readMappings: parsed.Mappings.Select(m => (IReadOnlyList<(int, long)>?)m).ToList(), emulatePackagedVelvetgUnguardedRead: true);
             Assert.That(CanonSorted(contigs), Is.EqualTo(CanonSorted(Strings(r.GetProperty(bam ? "contigs_bam" : "contigs")))), r.GetProperty("name").GetString());
         }

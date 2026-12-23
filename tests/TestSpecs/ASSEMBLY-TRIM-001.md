@@ -259,3 +259,12 @@ MCP (`Seqeron.Mcp.Alignment.Tests`): `TrimReadPairsToolTests` (`TrimReadPairs_Pa
 ## R16-WP19 addendum (C3): MCP value test for `nextseq_trim_index`
 
 `Seqeron.Mcp.Alignment.Tests.McpValueTestsR22a.NextSeqTrimIndex_MixedQualityReads_MatchCutadapt52`: 6 hand reads (terminal low-quality run, internal and terminal G runs, graded qualities, a lone low-quality G) with cutoffs 20 / 10; the expected indices (6, 12, 10, 4, 10, 8) are the output of cutadapt 5.2 `qualtrim.nextseq_trim_index` run by oracle `tools/review/oracles/B10/mcp_value_oracle_r22a.py` (reuses the independent oracles; sequences from a 31-bit LCG that the C# test re-implements).
+
+## R25b: demultiplexing, side outputs, adapter index (F2340-F2343)
+
+| Test | Checks |
+|------|--------|
+| `SequenceAssembler_CutadaptDemuxReal_R25b_Tests.RunCutadaptPipeline_DemultiplexAndSideOutputs_EqualRealCutadapt` | 330 real cutadapt 4.4 runs: every file, info / rest / wildcard text, counts, refusals |
+| `...AdapterIndex_ChangesAmbiguousAssignments_AndIsOffByDefaultOutsideDemultiplexing` | the index gives the first adapter; on by default only when demultiplexing |
+| `...AdapterNames_NumberUnnamedAdaptersAcrossBothReads` | cutadapt's adapter numbering |
+| `R25bToolsTests.TrimReadPairs_Demultiplexes_AndReturnsFilesAndInfoText`, `...TrimAdapters_AdapterIndex_...` | MCP wrappers |

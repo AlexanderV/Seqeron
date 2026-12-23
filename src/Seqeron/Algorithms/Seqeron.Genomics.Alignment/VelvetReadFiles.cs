@@ -42,6 +42,14 @@ public sealed record VelvetReadSet(IReadOnlyList<string> Names, IReadOnlyList<st
     /// </summary>
     public IReadOnlyList<(int ReadsBefore, string Text)> ForkFlushInsertions { get; init; } = [];
 
+    /// <summary>One entry per read file, in command-line order (F2360): the number of reads before it and its category. The binary <c>CnyUnifiedSeq</c> file starts every file with a
+    /// category record (<see cref="VelvetBinarySequences"/>). Filled by <see cref="VelvetReadFiles.Read"/>; empty = derived from the changes of <see cref="Categories"/>.</summary>
+    public IReadOnlyList<(int ReadsBefore, int Category)> FileStarts { get; init; } = [];
+
+    /// <summary>Per bzip2 <c>-fmtAuto</c> file (which the packaged <c>velveth</c> decompresses in a forked child) the number of reads before it; used by
+    /// <see cref="VelvetBinarySequences.Write"/> to reproduce the fork flush in the <c>.names</c> file (F1650, F2362).</summary>
+    public IReadOnlyList<int> ForkedDecompressorStarts { get; init; } = [];
+
     /// <summary>The <c>Sequences</c> file <c>velveth</c> writes (text mode): <c>&gt;name TAB index TAB category</c>, the sequence in lines of 60 (a sequence whose length is a multiple of 60, an empty one included, is followed by an empty line, as <c>writeSequence</c>'s <c>start &lt;= strlen</c> loop writes it).</summary>
     public string SequencesFileText()
     {
@@ -91,13 +99,25 @@ public static class VelvetReadFiles
         var sequences = new List<string>();
         var categories = new List<int>();
         var insertions = new List<(int, string)>();
+        var fileStarts = new List<(int, int)>();
+        var forked = new List<int>();
         foreach (var file in files)
         {
-            if (emulatePackagedBzip2ForkFlush && file.Format == VelvetReadFormat.Auto && VelvetBzip2.LooksLikeBzip2(file.Content))
+            // one forked decompressor per bzip2 file opened (both files of -separate, F2363)
+            int forks = 0;
+            if (file.Format == VelvetReadFormat.Auto)
+            {
+                if (VelvetBzip2.LooksLikeBzip2(file.Content)) forks++;
+                if (file.RightMate is { } mate && VelvetBzip2.LooksLikeBzip2(mate)) forks++;
+            }
+
+            for (int f = 0; f < forks; f++)
+                forked.Add(names.Count);
+            if (emulatePackagedBzip2ForkFlush && forks > 0)
             {
                 string written = new VelvetReadSet(names, sequences, categories, []).LogicalTextBefore(names.Count);
                 int pending = written.Length % 4096;
-                if (pending > 0)
+                for (int f = 0; f < forks && pending > 0; f++)
                     insertions.Add((names.Count, written[^pending..]));
             }
 
@@ -106,6 +126,7 @@ public static class VelvetReadFiles
             bool paired = file.Category % 2 == 1;
             if (file.RightMate is not null && !paired)
                 throw new ArgumentException("A right mate file (-separate) belongs to a paired category.", nameof(files));
+            fileStarts.Add((names.Count, file.Category));
             switch (file.Format)
             {
                 case VelvetReadFormat.Raw:
@@ -128,7 +149,7 @@ public static class VelvetReadFiles
             }
         }
 
-        return new VelvetReadSet(names, sequences, categories, VelvetAlignmentReader.PairsOfCategories(categories)) { ForkFlushInsertions = insertions };
+        return new VelvetReadSet(names, sequences, categories, VelvetAlignmentReader.PairsOfCategories(categories)) { ForkFlushInsertions = insertions, FileStarts = fileStarts, ForkedDecompressorStarts = forked };
     }
 
     /// <summary><c>gzopen</c> / <c>gzgets</c>: a gzip stream (magic 1f 8b) is inflated, anything else passes through unchanged.</summary>
