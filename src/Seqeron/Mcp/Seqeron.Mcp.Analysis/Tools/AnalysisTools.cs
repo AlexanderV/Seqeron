@@ -3970,11 +3970,13 @@ public class AnalysisTools
         [Description("Structure length (number of positions); every position must be < length.")] int length)
     {
         var bps = (basePairs ?? Array.Empty<BasePairItem>()).Select(FromItem).ToArray();
+        // Rendered first: it validates every position against length, so an error names [0, length).
+        var viennaRna = RnaSecondaryStructure.ToDotBracket(length, bps.Select(b => (b.Position1, b.Position2)));
         var orders = RnaSecondaryStructure.AssignPseudoknotOrders(bps).ToArray();
         return new PseudoknotOrdersResult(
             orders,
             RnaSecondaryStructure.ToDotBracketByPseudoknotOrder(length, bps),
-            RnaSecondaryStructure.ToDotBracket(length, bps.Select(b => (b.Position1, b.Position2))),
+            viennaRna,
             RnaSecondaryStructure.MinimumPseudoknotLayers(bps),
             RnaSecondaryStructure.AssignMinimumPseudoknotLayers(bps).ToArray());
     }
@@ -4025,8 +4027,10 @@ public class AnalysisTools
         [Description("Ensemble free energy -RT ln Z (kcal/mol).")] double ensembleEnergy,
         [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15)
     {
-        return new RnaStructureProbabilityResult(
-            RnaSecondaryStructure.CalculateStructureProbability(structureEnergy, ensembleEnergy, temperature));
+        double p = RnaSecondaryStructure.CalculateStructureProbability(structureEnergy, ensembleEnergy, temperature);
+        if (!double.IsFinite(p)) // JSON has no infinity or NaN
+            throw new ArgumentException("The probability exp((ensembleEnergy - structureEnergy)/RT) is not a finite number.");
+        return new RnaStructureProbabilityResult(p);
     }
 
     [McpServerTool(Name = "rna_window_mfe", Title = "RNA — Minimum Free Energy of Every Window", ReadOnly = true)]

@@ -81,7 +81,7 @@ is case-insensitive. This underpins RNA secondary-structure prediction.
 
 ### Example 3: Non-pairing bases
 
-**Input:** `{ "base1": "A", "base2": "G" }` → **Response:** `{ "type": null }`
+**Input:** `{ "base1": "A", "base2": "G" }` → **Response:** `{}`
 
 ## Performance
 
