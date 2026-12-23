@@ -57,7 +57,7 @@ public static partial class RnaSecondaryStructure
     /// <para>
     /// W ≥ n and L ≥ n is the whole-sequence ensemble: the values equal <see cref="CalculateRegionUnpairedProbability"/> and
     /// <see cref="CalculatePartitionFunction"/> (same engine). Parameter handling follows ViennaRNA's <c>fold_compound.c</c>:
-    /// W &gt; n is set to n, and L &gt; W and u &gt; W are set to W.
+    /// W &gt; n is set to n and L &gt; W is set to W.
     /// </para>
     /// <para>
     /// Numerical range: no single pf_scale fits every input (A-rich next to GC-rich windows, long unpaired flanks, long GC
@@ -73,7 +73,7 @@ public static partial class RnaSecondaryStructure
     /// <param name="sequence">RNA (or DNA; T read as U) sequence; case-insensitive. Characters other than A/C/G/U/T never pair.</param>
     /// <param name="windowSize">Window size W ≥ 2 (RNAplfold <c>-W</c>; TargetScan uses 80).</param>
     /// <param name="maxBasePairSpan">Maximum base-pair span L ≥ 2 (RNAplfold <c>-L</c>; TargetScan uses 40); larger values are set to W.</param>
-    /// <param name="maxUnpairedLength">Largest region length u (RNAplfold <c>-u</c>; TargetScan uses 14 within 20), 0 ≤ u ≤ W; above the sequence length it is set to it.</param>
+    /// <param name="maxUnpairedLength">Largest region length u (RNAplfold <c>-u</c>; TargetScan uses 14 within 20), 0 ≤ u ≤ W (the requested W).</param>
     /// <param name="minLoopSize">Minimum hairpin loop size (NNDB minimum 3; smaller is clamped to 3).</param>
     /// <param name="temperature">Absolute temperature in Kelvin (default 310.15 K = 37 °C).</param>
     /// <param name="cancellationToken">
@@ -108,7 +108,8 @@ public static partial class RnaSecondaryStructure
         int n = seq.Length;
         int w = Math.Min(windowSize, n);
         int l = Math.Min(maxBasePairSpan, w);
-        int maxU = Math.Min(maxUnpairedLength, w); // as L, and as RNAplfold: u never exceeds the effective window
+        int maxU = maxUnpairedLength; // rows keep the requested length; entries that do not fit are NaN
+        TableSize(n, Math.Max(1, maxU));
 
         var unpaired = new double[n][];
         for (int y = 0; y < n; y++)
