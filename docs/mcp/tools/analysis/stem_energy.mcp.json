@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateStemEnergy",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L490",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L583",
   "description": "Free energy (kcal/mol) of an RNA stem: Turner 2004 nearest-neighbor stacking over consecutive base pairs plus AU/GU terminal penalties. A single pair has no stacking (0).",
   "inputSchema": {
     "type": "object",
@@ -21,12 +21,12 @@
             "position2": { "type": "integer" },
             "base1": { "type": "string" },
             "base2": { "type": "string" },
-            "type": { "type": "string" },
-            "temperature": { "type": "number", "description": "Absolute temperature in Kelvin (default 310.15 = 37 C); Turner 2004 parameters rescaled with their enthalpies", "default": 310.15, "exclusiveMinimum": 0 }
+            "type": { "type": "string" }
           },
           "required": ["position1", "position2", "base1", "base2", "type"]
         }
-      }
+      },
+      "temperature": { "type": "number", "description": "Absolute temperature in Kelvin (default 310.15 = 37 C); Turner 2004 parameters rescaled with their enthalpies", "default": 310.15, "exclusiveMinimum": 0 }
     },
     "required": ["sequence", "basePairs"]
   },

@@ -14,7 +14,7 @@ Minimum free energy of every window of an RNA sequence in one pass.
 
 ## Description
 
-Windows (start, length) with start = 0, step, 2·step, … and minWindow ≤ length ≤ maxWindow that lie inside the sequence; each `freeEnergy` equals the MFE of that window (`rna_mfe_structure`, Turner 2004, dangles d2). Ordered by start then length. At most `maxWindows` windows are returned; `truncated` is true when more exist. Oracle: ViennaRNA 2.7.2 `fold_compound(window).mfe()` with the NNDB-precision parameter file at 37 °C: for GGGGAAAACCCCAUAUGGGAAACCCAUAUAGCGCAAUUGCGC window (0,12) = −5.28, (0,20) = −6.98, (10,12) = −0.46, (10,20) = −7.11, (20,12) = (20,20) = 0.
+Windows (start, length) with start = 0, step, 2·step, … and minWindow ≤ length ≤ maxWindow that lie inside the sequence; each `freeEnergy` equals the MFE of that window (`rna_mfe_structure`, Turner 2004, dangles d2). Ordered by start then length. At most `maxWindows` windows are returned; `truncated` is true when more exist. Oracle: ViennaRNA 2.7.2 `fold_compound(window).mfe()` with the NNDB-precision parameter file at 37 °C: for GGGGAAAACCCCAUAUGGGAAACCCAUAUAGCGCAAUUGCGC window (0,12) = −5.28, (0,20) = −6.98, (10,12) = −0.46, (10,20) = −7.11, (20,12) = (20,20) = 0, (30,12) = −5.1.
 
 ## Core Documentation Reference
 

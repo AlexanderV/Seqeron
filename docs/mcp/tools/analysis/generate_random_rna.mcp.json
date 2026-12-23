@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.GenerateRandomRna",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2356",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2545",
   "description": "Random RNA sequence (A, C, G, U) of a given length and GC fraction; deterministic with a seed.",
   "inputSchema": {
     "type": "object",
