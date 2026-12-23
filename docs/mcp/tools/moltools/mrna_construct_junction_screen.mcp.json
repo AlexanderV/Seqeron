@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_construct_junction_screen",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaConstructAssembler.ScreenJunctions",
+  "docRef": "Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L561",
+  "description": "For each of the N-1 junctions of a string-of-beads construct and each k, lists the k-mers of epitope_i + linker_i + epitope_(i+1) that span a junction (Schubert & Kohlbacher 2016, Genome Med 8:9; count = max(0, L+S+R-k+1) - max(0, L-k+1) - max(0, R-k+1), spacer length 0 legal) and flags those that also occur inside a planned epitope (MRNA-ASSEMBLE-001 rule R9). Report only: no binding prediction is made. Start is 0-based in the payload (first residue of the first epitope = 0). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "epitopes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Planned epitopes in construct order (non-empty, the 20 standard amino acids)."
+      },
+      "linkers": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "One linker per junction (N-1 entries); 'None' or '' = no spacer. Omit to use uniform_linker."
+      },
+      "uniform_linker": {
+        "type": "string",
+        "description": "The same linker at every junction ('None' or '' = no spacer). Omit when linkers is given. Default GGGGSGGGGS."
+      },
+      "k": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "Window sizes k (each >= 1; default [9])."
+      }
+    },
+    "required": [
+      "epitopes"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "junctions": {
+        "type": "array",
+        "description": "Windows spanning a junction: junction, start, k, peptide, inPlannedEpitope."
+      },
+      "count": {
+        "type": "integer",
+        "description": "Number of windows."
+      },
+      "flaggedCount": {
+        "type": "integer",
+        "description": "Windows that also occur inside a planned epitope."
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Epitopes cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "Linker count must be N-1, or provide at most one of linkers / uniform_linker."
+    },
+    {
+      "code": 1003,
+      "message": "k must be at least 1."
+    }
+  ],
+  "examples": [
+    {
+      "name": "List the neo-epitope windows created by the two junctions of a three-epitope string.",
+      "input": {
+        "epitopes": [
+          "KLLEEVLLL",
+          "ALADGVQKV",
+          "SVASTTTGV"
+        ],
+        "linkers": [
+          "HDH",
+          "HH"
+        ],
+        "k": [
+          9
+        ]
+      },
+      "output": {
+        "count": 21,
+        "flaggedCount": 0,
+        "junctions": "21 windows: 11 at junction 0, 10 at junction 1"
+      }
+    }
+  ]
+}

@@ -10,6 +10,7 @@ description: >-
   contig extraction, completeness/BUSCO-like, assembly comparison), and
   chromosome-scale composition/GC-skew profiling. Triggers: "analyze this
   karyotype", "detect aneuploidy / ploidy", "find the centromere / telomeres",
+  "higher-order repeats of this alpha satellite", "MCScanX blocks",
   "N50 of this assembly", "assembly stats", "find synteny blocks", "detect
   rearrangements", "GC-skew of this chromosome", "predict the replication
   origin", "sliding-window GC / composition". Server: chromosome (+ analysis for
@@ -19,7 +20,7 @@ allowed-tools: Read, Bash, Grep, Glob
 
 # bio-chromosome — karyotype, centromere/telomere, assembly QC, synteny/SV, composition
 
-Routing + orchestration skill for the **Chromosome** server (32 tools:
+Routing + orchestration skill for the **Chromosome** server (85 tools:
 `ChromosomeAnalyzer.*` + `GenomeAssemblyAnalyzer.*`). It picks the right tool for a
 chromosome- or assembly-scale question and gives a **dual-mode** recipe (MCP tool calls
 **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
@@ -53,15 +54,22 @@ chromosome- or assembly-scale question and gives a **dual-mode** recipe (MCP too
 | **Whole-chromosome** aneuploidy from read depth | `identify_whole_chromosome_aneuploidy` / `…IdentifyWholeChromosomeAneuploidy` |
 | Per-bin copy number / aneuploidy from depth | `detect_aneuploidy` / `ChromosomeAnalyzer.DetectAneuploidy` |
 | Overall ploidy from normalized depth | `detect_ploidy` / `ChromosomeAnalyzer.DetectPloidy` |
+| Ploidy without a diploid reference depth (segmented bins) | `estimate_ploidy_from_segmented_depth` / `…EstimatePloidyFromSegmentedDepth` |
+| GC-bias input of `detect_aneuploidy` from the sequence | `calculate_bin_gc_content` / `…CalculateBinGcContent` |
 | Locate centromere (most abundant 100-200 bp tandem repeat) | `analyze_centromere` / `ChromosomeAnalyzer.AnalyzeCentromere` |
+| Rank candidate centromeric regions of a whole genome, any species | `find_centromere_candidates` / `…FindCentromereCandidates` |
+| Alpha satellite: test · monomers · CENP-B boxes · suprachromosomal family | `detect_alpha_satellite` · `decompose_alpha_satellite` · `find_cenp_b_boxes` · `assign_suprachromosomal_family` |
+| Higher-order repeats: dominant one · all of them · copies and variants | `detect_higher_order_repeat` · `annotate_higher_order_repeats` · `find_higher_order_repeat_copies` |
 | Arm ratio from centromere position | `arm_ratio` / `ChromosomeAnalyzer.CalculateArmRatio` |
 | Classify centromere position (meta/acro…) | `classify_chromosome_by_arm_ratio` / `…ClassifyChromosomeByArmRatio` |
 | Telomere tract presence / critical shortening | `analyze_telomeres` / `ChromosomeAnalyzer.AnalyzeTelomeres` |
+| Telomeric repeats away from the ends | `find_interstitial_telomeric_repeats` / `…FindInterstitialTelomericRepeats` |
 | Telomere length from qPCR T/S ratio | `estimate_telomere_length_from_ts_ratio` / `…EstimateTelomereLengthFromTSRatio` |
 | Cell divisions from telomere shortening | `estimate_cell_divisions_from_telomere_length` / `…EstimateCellDivisionsFromTelomereLength` |
 | Constitutive-heterochromatin DNA by repeat family (human satellites, telomere) | `find_heterochromatin_regions` / `…FindHeterochromatinRegions` |
 | G-bands from local vs regional GC content (centromere position optional) | `predict_g_bands` / `ChromosomeAnalyzer.PredictGBands` |
 | Synteny blocks from ortholog pairs | `find_synteny_blocks` / `ChromosomeAnalyzer.FindSyntenyBlocks` |
+| MCScanX blocks (E-value, gene pairs): two genomes · one genome · alignment/depth · tandem pairs | `find_collinear_blocks` · `find_collinear_blocks_within_genome` · `align_collinear_blocks` · `find_tandem_pairs` |
 | Rearrangements (inv/transloc/dup/del/ins) from blocks | `detect_rearrangements` / `ChromosomeAnalyzer.DetectRearrangements` |
 | Synteny blocks between two **assemblies** (k-mer) | `find_syntenic_blocks_assemblies` / `GenomeAssemblyAnalyzer.FindSyntenicBlocks` |
 | Assembly stats (N50/L50, GC, gaps) | `assembly_statistics` / `GenomeAssemblyAnalyzer.CalculateStatistics` |
@@ -124,7 +132,16 @@ Envelope: none of these guarded. Caveat: alpha — validate before decision use.
 1. **[MCP]** `analyze_telomeres`(chromosomeName, sequence, telomereRepeat?=TTAGGG, searchLength?, minTelomereLength?, criticalLength?) → present? / length / purity / critically-short.
 2. **[MCP]** `estimate_telomere_length_from_ts_ratio`(tsRatio, referenceRatio, referenceLength) → length from qPCR.
 3. **[MCP]** `estimate_cell_divisions_from_telomere_length`(birthLength, currentLength, lossPerDivision) → replicative age proxy.
+4. **[MCP]** `find_interstitial_telomeric_repeats`(sequence, telomereRepeat?=TTAGGG, minRepeats?=4, variantRepeats?) → arrays away from the ends.
 - **[C# API]** `ChromosomeAnalyzer.AnalyzeTelomeres(...)` · `.EstimateTelomereLengthFromTSRatio(...)` · `.EstimateCellDivisionsFromTelomereLength(...)`.
+
+### (g) Alpha-satellite array → higher-order repeats → family
+1. **[MCP]** `detect_alpha_satellite`(sequence) → stop when `isAlphaSatellite` is false.
+2. **[MCP]** `annotate_higher_order_repeats`(sequence) → `monomers`, `monomerTypes`, `repeats` (best score first).
+3. **[MCP]** `find_higher_order_repeat_copies`(monomers, monomerTypes, canonicalUnit = `repeats[0].canonicalUnit`) → copies; `unitPositions` shows deletions and duplications.
+4. **[MCP]** `assign_suprachromosomal_family`(sequence) → `family`, `familySupport`.
+- **[C# API]** `ChromosomeAnalyzer.DetectAlphaSatellite(...)` → `.AnnotateHigherOrderRepeats(...)` → `.FindHigherOrderRepeatCopies(annotation, repeat)` → `.AssignSuprachromosomalFamily(...)`.
+- Cross-check: the unit of `detect_higher_order_repeat` should equal the length of `repeats[0].unit` in a regular array.
 
 ## Envelope — STOP rule (guarded unit in scope)
 
@@ -162,10 +179,10 @@ Caveat: alpha software; not for clinical use — independently validate before r
 
 ## Reference
 
-- **Full domain tool index (all 32, generated — do NOT hand-edit):** [`_generated/tools.md`](_generated/tools.md)
+- **Full domain tool index (generated — do NOT hand-edit):** [`_generated/tools.md`](_generated/tools.md)
   (produced by `scripts/skills/gen-catalog.py`; if absent, run `seqeron-discovery`).
 - **Fuller recipes + parameter guidance:** [`reference/pipelines.md`](reference/pipelines.md)
-- **Tool map (all 32 by group, one-liners + Method ID + doc):** [`reference/tool-map.md`](reference/tool-map.md)
+- **Tool map (47 curated tools by group, one-liners + Method ID + doc):** [`reference/tool-map.md`](reference/tool-map.md)
 - **Algorithm background (invariants/formulas — link, don't copy):**
   [`Karyotype_Analysis.md`](../../../docs/algorithms/Chromosome_Analysis/Karyotype_Analysis.md) ·
   [`Centromere_Analysis.md`](../../../docs/algorithms/Chromosome_Analysis/Centromere_Analysis.md) ·

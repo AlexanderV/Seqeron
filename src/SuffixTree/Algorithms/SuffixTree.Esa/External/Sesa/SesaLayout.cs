@@ -35,6 +35,11 @@ internal sealed record SesaPlan
 
     internal long DocMapLength { get; init; }
 
+    /// <summary>0 when the container has no COLLECTION section (kind 16; work package S3.6): the 16 bytes behind DOCMAP.</summary>
+    internal long CollectionOffset { get; init; }
+
+    internal long CollectionLength { get; init; }
+
     internal long SaOffset { get; init; }
 
     internal long SaLength { get; init; }
@@ -91,10 +96,11 @@ internal static class SesaLayout
     internal const int BuildInfoCapacity = 4096;
 
     /// <summary>The plan for a text described by <paramref name="info"/>, with or without the PSI section.</summary>
-    internal static SesaPlan Plan(PackedTextInfo info, bool psi, bool rmq = false, long docMapLength = 0)
+    internal static SesaPlan Plan(PackedTextInfo info, bool psi, bool rmq = false, long docMapLength = 0, long collectionLength = 0)
     {
         ArgumentNullException.ThrowIfNull(info);
         ArgumentOutOfRangeException.ThrowIfNegative(docMapLength);
+        ArgumentOutOfRangeException.ThrowIfNegative(collectionLength);
         long n = info.N;
         long rows = n + 1;
         long textLength = info.TotalBytes;
@@ -105,7 +111,10 @@ internal static class SesaLayout
         long alphabetOffset = SesaFormat.AlignedOffset(textOffset + textLength, alphabetLength);
         long countsOffset = SesaFormat.AlignedOffset(alphabetOffset + alphabetLength, countsLength);
         long docMapOffset = docMapLength > 0 ? SesaFormat.AlignedOffset(countsOffset + countsLength, docMapLength) : 0; // the record table (work package S2.11) is behind COUNTS: the stage that writes the text writes it, and a build without it is laid out as before
-        long saOffset = SesaFormat.AlignedOffset(docMapLength > 0 ? docMapOffset + docMapLength : countsOffset + countsLength, arrayLength);
+        long collectionOffset = collectionLength > 0 ? SesaFormat.AlignedOffset(docMapOffset + docMapLength, collectionLength) : 0; // the section of a collection (S3.6) is behind DOCMAP and is written with BUILD_INFO at the seal; a container without it is laid out as before
+        long beforeSa = docMapLength > 0 ? docMapOffset + docMapLength : countsOffset + countsLength;
+        if (collectionLength > 0) beforeSa = collectionOffset + collectionLength;
+        long saOffset = SesaFormat.AlignedOffset(beforeSa, arrayLength);
         long childOffset = SesaFormat.AlignedOffset(saOffset + arrayLength, arrayLength);
         long end = childOffset + arrayLength;
         long psiOffset = 0;
@@ -131,6 +140,8 @@ internal static class SesaLayout
             CountsLength = countsLength,
             DocMapOffset = docMapOffset,
             DocMapLength = docMapLength,
+            CollectionOffset = collectionOffset,
+            CollectionLength = collectionLength,
             SaOffset = saOffset,
             SaLength = arrayLength,
             ChildOffset = childOffset,

@@ -23,6 +23,9 @@ internal enum FastaError
 
     /// <summary>A header whose name is longer than <see cref="FastaReader.MaxNameBytes"/> bytes.</summary>
     NameTooLong,
+
+    /// <summary>A record that holds the separator letter of <see cref="FastaOptions.Separator"/> (work package S3.6).</summary>
+    SeparatorInRecord,
 }
 
 /// <summary>Where and what: the line (1-based, lines are counted by LF), the byte offset (0-based, from the start of the input, a byte order mark included) and the kind of an error of a FASTA input.</summary>

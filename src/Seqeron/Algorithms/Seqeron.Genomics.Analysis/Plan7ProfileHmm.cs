@@ -90,7 +90,7 @@ public sealed partial class Plan7ProfileHmm
     private readonly double[][] _transitionLn;       // [Length+1][7]   (node k; index 0 = BEGIN node)
     private readonly double[] _backgroundLn;         // [20] = ln null1 background of the glocal core-model scores (HmmerAminoBackground for a parsed profile)
     private readonly double[] _backgroundProb;       // [20] = null1 background
-    private readonly double[] _compoProb;            // [20] = COMPO composition (biased state of the filter null only, p7_bg_SetFilter)
+    private readonly float[] _compoProb;             // [20] = COMPO composition (biased state of the filter null only, p7_bg_SetFilter)
 
     private Plan7ProfileHmm(
         string name, string accession, string description, int length, double? gatheringThreshold,
@@ -108,7 +108,7 @@ public sealed partial class Plan7ProfileHmm
         _transitionLn = transitionLn;
         _backgroundLn = backgroundLn;
         _backgroundProb = Array.ConvertAll(backgroundLn, Math.Exp);
-        _compoProb = compoLn is null ? AverageComposition() : Array.ConvertAll(compoLn, Math.Exp);
+        _compoProb = compoLn is null ? Array.ConvertAll(AverageComposition(), v => (float)v) : Array.ConvertAll(compoLn, v => MathF.Exp((float)v));
     }
 
     /// <summary>
@@ -150,7 +150,8 @@ public sealed partial class Plan7ProfileHmm
     /// Follows <c>read_asc30hmm</c> of HMMER 3.4 (<c>p7_hmmfile.c</c>): NAME, LENG and ALPH are mandatory; a GA, TC or NC line of an amino-acid
     /// model needs two numbers; STATS lines must be <c>LOCAL</c> and complete (all three or none); the line after node LENG must be <c>//</c>.
     /// Two leniencies: a missing final <c>//</c> at the end of the text is accepted, and the per-node annotation fields (MAP, CONS, RF, MM, CS)
-    /// are neither required nor read. A profile without a COMPO line gets the composition <c>p7_hmm_SetComposition</c> would store.
+    /// are neither required nor read. A profile without a COMPO line gets the composition <c>p7_hmm_SetComposition</c> would store
+    /// (hmmbuild always writes the line; <c>hmmsearch</c> 3.4 computes its bias filter from an unset placeholder, −1 per residue, when it is missing).
     /// </remarks>
     /// <exception cref="FormatException">Not a HMMER3 profile, not <c>ALPH amino</c>, truncated, or a malformed line.</exception>
     public static Plan7ProfileHmm Parse(TextReader reader)
@@ -1036,11 +1037,15 @@ public sealed partial class Plan7ProfileHmm
     private static float BiasNats(float correction) => FLogsum(0f, (float)(Math.Log(Null2Omega) + correction));
 
     // (score - (nullsc + bias)) / eslCONST_LOG2 in the float variables of p7_pipeline.c; nullsc = p7_bg_NullOne
-    private static float ToBits(float nats, int n, float biasNats)
+    private static float ToBits(float nats, int n, float biasNats) => ToBits(nats, FloatNullOneScore(n) + biasNats);
+
+    private static float ToBits(float nats, float nullNats) => (float)((nats - nullNats) / Ln2);
+
+    // p7_bg_NullOne in its float variables
+    private static float FloatNullOneScore(int n)
     {
         float p1 = (float)n / (float)(n + 1);
-        float nullsc = (float)((float)n * Math.Log(p1) + Math.Log(1.0 - p1));
-        return (float)((nats - (nullsc + biasNats)) / Ln2);
+        return (float)((float)n * Math.Log(p1) + Math.Log(1.0 - p1));
     }
 
     // Forward (+ Backward) matrices over a digital sub-sequence dsq[1..len] with the length model

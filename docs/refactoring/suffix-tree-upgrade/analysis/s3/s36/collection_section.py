@@ -10,7 +10,7 @@ Python 3 standard library only.
 The layout. Header page (4096 bytes): magic 89 'S' 'E' 'S' 'A' 0D 0A 1A, u16 major (8), u16 minor (10), i64 TEXT_LEN (16), i64 SECTION_TABLE_OFFSET (40) = 128, i32 SECTION_COUNT (48), i32 SECTION_ENTRY_SIZE (52) = 64,
 i32 POS_WIDTH (72), i32 SIGMA (76), u32 HEADER_CRC32C (124) over bytes [0, 124) and the table. A table entry (64 bytes): i32 kind, i32 flags (bit 0 REQUIRED, bit 1 HAS_CRC), i64 offset, i64 length, i64 count,
 i32 elem_width, i32 codec, i64 param0, i64 param1, u32 crc, u32 reserved. COLLECTION (kind 16): optional, HAS_CRC, entry COUNT = documents, ELEM_WIDTH 0, codec 1, PARAM0 = the separator letter, PARAM1 0, LENGTH 16;
-payload (little endian): u16 version (1), u16 flags (0), u32 separator letter, u64 documents. Format 1.2 (minor 2) exactly when the section is present (a later minor is accepted with it). DOCMAP (kind 14): COUNT = r, ELEM_WIDTH = w
+payload (little endian): u16 version (1), u16 flags (0), u32 separator letter, u64 documents. Format 1.2 (minor 2) is what the WRITER says exactly when the section is present; the READER asks a container that has the section for minor >= 2 and opens a later minor without it as the major version says. DOCMAP (kind 14): COUNT = r, ELEM_WIDTH = w
 (the position width), PARAM0 = P bytes of names, payload = r starts, r + 1 offsets of the names, the names, every number in w bytes little endian (and 3 bytes of zero padding at w = 5). TEXT (kind 1): PARAM0 = bits per symbol, the
 symbols packed most significant bit first; ALPHABET (kind 2): u16 per symbol, the code unit of the symbol.
 What the section promises: the separator letter stands at start - 1 of every document but the first, nowhere else (its count in the text is r - 1), the starts are strictly increasing from 0, the letter is in the alphabet exactly
@@ -84,7 +84,7 @@ def parse(path):
         by_kind.setdefault(e["kind"], []).append(e)
     collection = by_kind.get(KIND_COLLECTION, [])
     out["has_collection"] = bool(collection)
-    out["version_rule_holds"] = True if minor > 2 else (minor == 2) == bool(collection)
+    out["version_rule_holds"] = (minor >= 2) or not collection  # a container that has the section says 1.2 or later; a later minor without it is opened as the major version says (the S2.7 test pins it)
     if not out["version_rule_holds"]:
         err("the version word and the section of kind 16 disagree")
     if not collection:

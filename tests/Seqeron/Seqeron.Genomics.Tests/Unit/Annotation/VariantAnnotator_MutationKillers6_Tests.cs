@@ -76,6 +76,8 @@ public class VariantAnnotator_MutationKillers6_Tests
 
     #region PredictPathogenicity — evidence points
 
+    private static readonly Pvs1Assessment VeryStrongPvs1 = new(EvidenceStrength.VeryStrong, "predicted to undergo NMD");
+
     private static VariantAnnotation Ann(ConsequenceType c, ImpactLevel imp, double? sift = null, double? poly = null) =>
         new(new Variant("chr1", 100, "A", "G", VariantType.SNV),
             "ENST", "ENSG", "GENE", c, imp, null, null, null, null, sift, poly, null, null, null);
@@ -202,7 +204,7 @@ public class VariantAnnotator_MutationKillers6_Tests
         var annotation = Ann(ConsequenceType.StopGained, ImpactLevel.High);
 
         Assert.That(PredictPathogenicity(annotation).ClinicalSignificance, Is.EqualTo(0));
-        Assert.That(PredictPathogenicity(annotation, lossOfFunctionIsKnownMechanism: true).ClinicalSignificance, Is.EqualTo(8));
+        Assert.That(PredictPathogenicity(annotation, lossOfFunctionIsKnownMechanism: true, pvs1: VeryStrongPvs1).ClinicalSignificance, Is.EqualTo(8));
     }
 
     [Test]
@@ -229,7 +231,7 @@ public class VariantAnnotator_MutationKillers6_Tests
     {
         // PVS1(8) + PM2_Supporting(1) + PP5(1).
         var p = PredictPathogenicity(Ann(ConsequenceType.StopGained, ImpactLevel.High), populationFrequency: 0,
-            inClinvar: true, clinvarSignificance: "Pathogenic", lossOfFunctionIsKnownMechanism: true,
+            inClinvar: true, clinvarSignificance: "Pathogenic", lossOfFunctionIsKnownMechanism: true, pvs1: VeryStrongPvs1,
             useReputableSourceCriteria: true);
         Assert.That(p.ClinicalSignificance, Is.EqualTo(10));
         Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.Pathogenic));
@@ -240,7 +242,7 @@ public class VariantAnnotator_MutationKillers6_Tests
     public void Classify_Net9_IsLikelyPathogenic()
     {
         var p = PredictPathogenicity(Ann(ConsequenceType.StopGained, ImpactLevel.High), populationFrequency: 0,
-            lossOfFunctionIsKnownMechanism: true);
+            lossOfFunctionIsKnownMechanism: true, pvs1: VeryStrongPvs1);
         Assert.That(p.ClinicalSignificance, Is.EqualTo(9));
         Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.LikelyPathogenic));
     }
@@ -297,6 +299,18 @@ public class VariantAnnotator_MutationKillers6_Tests
     }
 
     [Test]
+    public void FindConservedElements_Defaults_JoinAdjacentPositionsOnlyAndKeepEveryRun()
+    {
+        // bedtools 2.31.1 merge -d 0 of chr1 positions 1, 2, 4 (0-based half-open) gives 1-2 and 4-4.
+        var scores = Run("chr1", 1, 2, 0.9).Concat(Run("chr1", 4, 4, 0.9)).ToList();
+
+        var elems = FindConservedElements(scores, threshold: 0.8).Select(e => (e.Start, e.End)).ToList();
+
+        Assert.That(elems, Is.EqualTo(new[] { (1, 2), (4, 4) }));
+        Assert.That(FindConservedElements(scores, 0.8, maxGap: 2).Single().End, Is.EqualTo(4));
+    }
+
+    [Test]
     public void FindConservedElements_ThresholdIsInclusive()
     {
         // PhastCons exactly == threshold counts as conserved (≥, not >).
@@ -344,37 +358,36 @@ public class VariantAnnotator_MutationKillers6_Tests
 
     #region PredictTfBindingChange / ScoreMotif (PWM + IUPAC)
 
-    [Test]
-    public void PredictTfBindingChange_PlainMotif_ExactRefAndAltScores()
-    {
-        // Reference contains a perfect ATG at offset 4..6; the SNV at offset 5 (T→C) breaks the middle base.
-        var v = new Variant("chr1", 100, "T", "C", VariantType.SNV);
-        var motifs = new[] { ("TF1", "ATG", 0.5) };
-        var result = PredictTfBindingChange(v, motifs, "AAACATGCAAA", contextOffset: 5).Single();
+    // A one-site PWM with no pseudocount mass to speak of: score = matched positions * log2(4) minus mismatches.
+    private static PositionWeightMatrix SitePwm(string site) => MotifFinder.CreatePwm([site]);
 
-        Assert.That(result.RefScore, Is.EqualTo(1.0).Within(Tol));       // perfect 3/3 match
-        Assert.That(result.AltScore, Is.EqualTo(2.0 / 3.0).Within(Tol)); // 2/3 after disruption
-        Assert.That(result.ScoreDifference, Is.EqualTo(1.0 / 3.0).Within(Tol));
+    [Test]
+    public void PredictTfBindingChange_WindowsAreLimitedToThoseCoveringTheVariant()
+    {
+        // A second, intact ATG far from the variant must not mask the loss of the site at the variant.
+        var v = new Variant("chr1", 100, "T", "C", VariantType.SNV);
+        var pwm = SitePwm("ATG");
+
+        var result = PredictTfBindingChange(v, [("TF1", pwm, 0.0)], "ATGCCCCATGCCC", contextOffset: 8).Single();
+
+        double match = Math.Log2(1.25 / 2 / 0.25), mismatch = Math.Log2(0.25 / 2 / 0.25); // N = 1, pseudocount 0.25
+        Assert.That(result.RefScore, Is.EqualTo(3 * match).Within(Tol));
+        Assert.That(result.AltScore, Is.LessThanOrEqualTo(2 * match + mismatch + Tol));
     }
 
     [Test]
-    public void PredictTfBindingChange_IupacMotif_AllDegenerateCodesMatch()
+    public void PredictTfBindingChange_EmptyMatrix_Throws()
     {
-        // Motif RYWSNGGG scores 8/8 against ACAGTGGG (R=A, Y=C, W=A, S=G, N=T); the SNV (G→A)
-        // breaks only the S position ⇒ 7/8.
-        var v = new Variant("chr1", 100, "G", "A", VariantType.SNV);
-        var motifs = new[] { ("TF2", "RYWSNGGG", 0.9) };
-        var result = PredictTfBindingChange(v, motifs, "TACAGTGGGTT", contextOffset: 4).Single();
-
-        Assert.That(result.RefScore, Is.EqualTo(1.0).Within(Tol));
-        Assert.That(result.AltScore, Is.EqualTo(0.875).Within(Tol));
+        var v = new Variant("chr1", 100, "A", "C", VariantType.SNV);
+        Assert.Throws<ArgumentException>(() =>
+            PredictTfBindingChange(v, [("TF", (PositionWeightMatrix)null!, 0.0)], "AAAAA", contextOffset: 2).ToList());
     }
 
     [Test]
     public void PredictTfBindingChange_OffsetAtOrPastContextEnd_YieldsNothing()
     {
         var v = new Variant("chr1", 100, "A", "C", VariantType.SNV);
-        var motifs = new[] { ("TF3", "ATG", 0.5) };
+        var motifs = new[] { ("TF3", SitePwm("ATG"), 0.5) };
         Assert.That(PredictTfBindingChange(v, motifs, "AAAAA", contextOffset: 5), Is.Empty);
     }
 
@@ -383,7 +396,7 @@ public class VariantAnnotator_MutationKillers6_Tests
     {
         // A non-SNV must short-circuit before any scoring, even when its alternate base would disrupt the motif.
         var v = new Variant("chr1", 100, "AG", "A", VariantType.Deletion);
-        var motifs = new[] { ("TF4", "RYWSN", 0.5) };
+        var motifs = new[] { ("TF4", SitePwm("ACAGT"), 0.5) };
         Assert.That(PredictTfBindingChange(v, motifs, "TACAGTTTT", contextOffset: 4), Is.Empty);
     }
 
