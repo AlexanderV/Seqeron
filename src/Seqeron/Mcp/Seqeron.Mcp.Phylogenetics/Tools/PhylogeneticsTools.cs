@@ -95,23 +95,25 @@ public class PhylogeneticsTools
 
     /// <summary>Serialize a tree (provided as Newick) back to Newick format.</summary>
     [McpServerTool(Name = "to_newick", Title = "Phylogenetics — To Newick", ReadOnly = true)]
-    [Description("Serialize a phylogenetic tree to Newick format. The tool accepts a Newick string, parses it internally, and re-emits canonical Newick. Round-trips with parse_newick for trees whose labels are valid unquoted Newick labels (Olsen 1990). Branch lengths are formatted with F4 invariant culture.")]
+    [Description("Serialize a phylogenetic tree to Newick format. The tool accepts a Newick string, parses it internally, and re-emits canonical Newick. Labels that need it (blank, ( ) [ ] ' : ; , _) are single-quoted, so it round-trips with parse_newick; [comments] are dropped. Branch lengths are written losslessly in invariant culture; a non-zero root length is kept.")]
     public static ToNewickResult ToNewick(
         [Description("Input tree in Newick format.")] string newick,
-        [Description("Whether to include branch lengths. Default: true.")] bool includeBranchLengths = true)
+        [Description("Whether to include branch lengths. Default: true.")] bool includeBranchLengths = true,
+        [Description("Read underscores in unquoted labels as blanks (PHYLIP convention). Default: false (kept).")] bool convertUnderscores = false)
     {
-        var node = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(newick);
+        var node = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(newick, convertUnderscores);
         var serialized = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ToNewick(node, includeBranchLengths);
         return new ToNewickResult(serialized);
     }
 
     /// <summary>Parse a Newick tree and report a structural summary.</summary>
     [McpServerTool(Name = "parse_newick", Title = "Phylogenetics — Parse Newick", ReadOnly = true)]
-    [Description("Parse a Newick-format tree string and report a summary: canonical re-serialization (round-trip), taxa list, leaf count, depth, and total branch length. Trailing ';' is stripped; an optional root branch length is supported. Whitespace (space, tab, CR, LF) is accepted between tokens (multi-line trees parse) and single-quoted labels are read ('' = quote). Parser is lenient with malformed numbers.")]
+    [Description("Parse a Newick-format tree string and report a summary: canonical re-serialization (round-trip), taxa list, leaf count, depth, and total branch length. Trailing ';' is stripped; an optional root branch length is supported. Whitespace (space, tab, CR, LF) and [comments] are accepted between tokens (multi-line trees parse) and single-quoted labels are read ('' = quote). A ':' not followed by a finite number is a format error.")]
     public static ParseNewickResult ParseNewick(
-        [Description("Tree in Newick format.")] string newick)
+        [Description("Tree in Newick format.")] string newick,
+        [Description("Read underscores in unquoted labels as blanks (PHYLIP convention). Default: false (kept).")] bool convertUnderscores = false)
     {
-        var node = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(newick);
+        var node = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(newick, convertUnderscores);
         var canonical = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ToNewick(node);
         var leaves = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.GetLeaves(node).ToList();
         var depth = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.GetTreeDepth(node);

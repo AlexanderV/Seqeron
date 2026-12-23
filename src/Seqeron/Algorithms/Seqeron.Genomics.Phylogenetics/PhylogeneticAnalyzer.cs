@@ -425,7 +425,6 @@ public static class PhylogeneticAnalyzer
 
             var newNode = new PhyloNode
             {
-                Name = $"({nodes[minI].Name},{nodes[minJ].Name})",
                 Left = nodes[minI],
                 Right = nodes[minJ],
                 Taxa = nodes[minI].Taxa.Concat(nodes[minJ].Taxa).ToList()
@@ -526,7 +525,6 @@ public static class PhylogeneticAnalyzer
             // Create new node
             var newNode = new PhyloNode
             {
-                Name = $"({nodes[minI].Name},{nodes[minJ].Name})",
                 Left = nodes[minI],
                 Right = nodes[minJ],
                 Taxa = nodes[minI].Taxa.Concat(nodes[minJ].Taxa).ToList()
@@ -570,7 +568,6 @@ public static class PhylogeneticAnalyzer
 
             var root = new PhyloNode
             {
-                Name = $"({nodes[i].Name},{nodes[j].Name},{nodes[k].Name})",
                 Children = new List<PhyloNode> { nodes[i], nodes[j], nodes[k] },
                 Taxa = nodes[i].Taxa.Concat(nodes[j].Taxa).Concat(nodes[k].Taxa).ToList()
             };
@@ -587,7 +584,6 @@ public static class PhylogeneticAnalyzer
 
             var root = new PhyloNode
             {
-                Name = $"({nodes[i].Name},{nodes[j].Name})",
                 Children = new List<PhyloNode> { nodes[i], nodes[j] },
                 Taxa = nodes[i].Taxa.Concat(nodes[j].Taxa).ToList()
             };
@@ -602,27 +598,44 @@ public static class PhylogeneticAnalyzer
     }
 
     /// <summary>
-    /// Converts a tree to Newick format.
+    /// Converts a tree to Newick format (PHYLIP / Olsen grammar), terminated by <c>;</c>.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Leaf and internal labels are written so that they read back unchanged: a label containing
+    /// a blank/whitespace, <c>( ) [ ] ' : ; ,</c> or <c>_</c> is single-quoted with <c>'</c>
+    /// doubled (Olsen: unquoted labels may not contain those characters, and an unquoted
+    /// underscore denotes a blank). Same quoting set as Biopython's and scikit-bio's writers
+    /// combined.
+    /// </para>
+    /// <para>
+    /// Branch lengths are written in the shortest invariant-culture form that parses back to the
+    /// identical <see cref="double"/> (e.g. <c>0.1</c>, <c>1E-07</c>), so no precision is lost.
+    /// The root's own length is written only when it is non-zero
+    /// (<c>tree ==&gt; descendant_list [root_label] [: branch_length] ;</c>).
+    /// </para>
+    /// </remarks>
+    /// <param name="node">Root of the tree; <c>null</c> yields an empty string.</param>
+    /// <param name="includeBranchLengths">Whether to write <c>:length</c> annotations.</param>
+    /// <exception cref="ArgumentException">A branch length to be written is NaN or infinite
+    /// (Newick has no representation for it).</exception>
     public static string ToNewick(PhyloNode node, bool includeBranchLengths = true)
     {
         if (node == null) return "";
 
         var sb = new StringBuilder();
-        ToNewickRecursive(node, sb, includeBranchLengths, isRoot: true);
+        ToNewickRecursive(node, sb, includeBranchLengths);
+        if (includeBranchLengths && node.BranchLength != 0)
+            AppendBranchLength(sb, node);
         sb.Append(';');
         return sb.ToString();
     }
 
-    private static void ToNewickRecursive(PhyloNode node, StringBuilder sb, bool includeBranchLengths, bool isRoot)
+    private static void ToNewickRecursive(PhyloNode node, StringBuilder sb, bool includeBranchLengths)
     {
-        if (node.IsLeaf)
+        if (!node.IsLeaf)
         {
-            sb.Append(node.Name);
-        }
-        else
-        {
-            // N-ary: emit every child (≥2), comma-separated, per the Newick grammar
+            // N-ary: emit every child, comma-separated, per the Newick grammar
             // Internal → "(" BranchSet ")" Name where BranchSet is a comma-separated
             // list of Branch entries. A node with ≥3 children is a multifurcation.
             sb.Append('(');
@@ -630,41 +643,44 @@ public static class PhylogeneticAnalyzer
             {
                 if (c > 0) sb.Append(',');
                 var child = node.Children[c];
-                ToNewickRecursive(child, sb, includeBranchLengths, isRoot: false);
+                ToNewickRecursive(child, sb, includeBranchLengths);
                 if (includeBranchLengths)
-                {
-                    sb.Append(':');
-                    sb.Append(child.BranchLength.ToString("F4", CultureInfo.InvariantCulture));
-                }
+                    AppendBranchLength(sb, child);
             }
             sb.Append(')');
-
-            // Newick grammar: Internal → "(" BranchSet ")" Name
-            // Emit internal node name if it is a valid unquoted Newick label.
-            // Names containing Newick metacharacters (e.g. auto-generated UPGMA/NJ names)
-            // are omitted per Olsen spec: unquoted labels may not contain
-            // blanks, parentheses, square brackets, single quotes, colons, semicolons, or commas.
-            if (IsValidUnquotedNewickLabel(node.Name))
-                sb.Append(node.Name);
         }
+
+        AppendLabel(sb, node.Name);
     }
 
-    /// <summary>
-    /// Checks whether a label is a valid unquoted Newick label per the Olsen specification.
-    /// Unquoted labels may not contain blanks, parentheses, square brackets,
-    /// single quotes, colons, semicolons, or commas.
-    /// Source: Olsen (1990), Wikipedia Newick format § Notes.
-    /// </summary>
-    private static bool IsValidUnquotedNewickLabel(string label)
+    private static void AppendBranchLength(StringBuilder sb, PhyloNode node)
     {
-        if (string.IsNullOrEmpty(label)) return false;
+        if (!double.IsFinite(node.BranchLength))
+            throw new ArgumentException(
+                $"Branch length of node '{node.Name}' is not finite; Newick cannot represent it.", nameof(node));
+
+        sb.Append(':');
+        sb.Append(node.BranchLength.ToString("R", CultureInfo.InvariantCulture));
+    }
+
+    private static void AppendLabel(StringBuilder sb, string label)
+    {
+        if (string.IsNullOrEmpty(label)) return;
+
+        bool quote = false;
         foreach (char c in label)
         {
-            if (c == ' ' || c == '(' || c == ')' || c == '[' || c == ']' ||
-                c == '\'' || c == ':' || c == ';' || c == ',')
-                return false;
+            if (char.IsWhiteSpace(c) || c is '(' or ')' or '[' or ']' or '\'' or ':' or ';' or ',' or '_')
+            {
+                quote = true;
+                break;
+            }
         }
-        return true;
+
+        if (quote)
+            sb.Append('\'').Append(label.Replace("'", "''")).Append('\'');
+        else
+            sb.Append(label);
     }
 
     /// <summary>
@@ -683,37 +699,50 @@ public static class PhylogeneticAnalyzer
 
     /// <summary>
     /// Parses a Newick format tree string.
-    /// Blanks, tabs, CR and LF are allowed between any two tokens (before/after <c>( , ) : ;</c>,
-    /// around labels and branch lengths) and trees may span several lines — PHYLIP Newick spec
-    /// (Felsenstein): "blanks, tabs, newlines ... may occur between tokens" — but never inside an
-    /// unquoted label or a number. Unquoted labels end at whitespace. Single-quoted labels
-    /// (<c>'...'</c>, <c>''</c> = literal quote) keep inner blanks. Underscores are kept as-is
-    /// (same as Biopython 1.88 <c>Bio.Phylo.read(..., "newick")</c>).
+    /// Blanks, tabs, CR, LF and square-bracket comments (which may nest) are allowed between any
+    /// two tokens and trees may span several lines — PHYLIP Newick spec (Felsenstein) and Olsen's
+    /// grammar: "Comments are enclosed in square brackets and may appear anywhere newlines are
+    /// permitted" — but never inside an unquoted label or a number. Single-quoted labels
+    /// (<c>'...'</c>, <c>''</c> = literal quote) keep inner blanks, brackets and delimiters.
+    /// Underscores in unquoted labels are kept as-is (as Biopython <c>Bio.Phylo</c> does); use
+    /// <see cref="ParseNewick(string, bool)"/> for the PHYLIP underscore-is-blank convention.
     /// </summary>
-    public static PhyloNode ParseNewick(string newick)
+    /// <param name="newick">One tree; the terminating <c>;</c> is optional.</param>
+    /// <returns>The root node.</returns>
+    /// <exception cref="ArgumentException">The input is null, empty or whitespace.</exception>
+    /// <exception cref="FormatException">Unbalanced parentheses, trailing input, unterminated
+    /// quoted label or comment, a <c>:</c> not followed by a finite number, or nesting deeper
+    /// than <see cref="MaxParseDepth"/>.</exception>
+    public static PhyloNode ParseNewick(string newick) => ParseNewick(newick, convertUnderscores: false);
+
+    /// <summary>
+    /// <see cref="ParseNewick(string)"/> with a choice of underscore convention.
+    /// </summary>
+    /// <param name="newick">One tree; the terminating <c>;</c> is optional.</param>
+    /// <param name="convertUnderscores">When <c>true</c>, underscores in <em>unquoted</em> labels
+    /// become blanks (PHYLIP: "an underscore character stands for a blank"; Olsen; scikit-bio's
+    /// default <c>convert_underscores=True</c>). Quoted labels are never changed.</param>
+    public static PhyloNode ParseNewick(string newick, bool convertUnderscores)
     {
         if (string.IsNullOrWhiteSpace(newick))
             throw new ArgumentException("Newick string is empty.");
 
         newick = newick.Trim();
-        if (newick.EndsWith(';'))
-            newick = newick[..^1];
 
         int pos = 0;
-        var root = ParseNewickRecursive(newick, ref pos, depth: 0);
+        var root = ParseNewickRecursive(newick, ref pos, depth: 0, convertUnderscores);
 
         // Grammar alternative: Tree → Branch ";" (Olsen: tree ==> descendant_list [root_label] [:branch_length] ;)
         // Handle optional root branch length after the main subtree.
-        if (pos < newick.Length && newick[pos] == ':')
+        ParseBranchLength(newick, ref pos, root);
+
+        if (pos < newick.Length && newick[pos] == ';')
         {
             pos++;
-            SkipNewickWhitespace(newick, ref pos);
-            root.BranchLength = ParseNumber(newick, ref pos);
-            SkipNewickWhitespace(newick, ref pos);
+            SkipNewickTrivia(newick, ref pos);
         }
 
-        // Any remaining input (the terminal ';' and surrounding whitespace were already
-        // stripped above) is unconsumed trailing garbage and indicates a malformed tree.
+        // Any remaining input is unconsumed trailing garbage and indicates a malformed tree.
         // Throw rather than silently ignoring it.
         if (pos < newick.Length)
             throw new FormatException(
@@ -722,7 +751,7 @@ public static class PhylogeneticAnalyzer
         return root;
     }
 
-    private static PhyloNode ParseNewickRecursive(string newick, ref int pos, int depth)
+    private static PhyloNode ParseNewickRecursive(string newick, ref int pos, int depth, bool convertUnderscores)
     {
         // Depth guard: a recursive-descent parser consumes one stack frame per level of
         // parenthesis nesting, so an unbounded nesting depth would overflow the call stack
@@ -735,7 +764,7 @@ public static class PhylogeneticAnalyzer
 
         var node = new PhyloNode();
 
-        SkipNewickWhitespace(newick, ref pos);
+        SkipNewickTrivia(newick, ref pos);
 
         if (pos < newick.Length && newick[pos] == '(')
         {
@@ -746,16 +775,10 @@ public static class PhylogeneticAnalyzer
             // more children is a genuine multifurcation (polytomy) and is parsed faithfully.
             while (true)
             {
-                var child = ParseNewickRecursive(newick, ref pos, depth + 1);
+                var child = ParseNewickRecursive(newick, ref pos, depth + 1, convertUnderscores);
 
                 // Parse branch length for this child
-                if (pos < newick.Length && newick[pos] == ':')
-                {
-                    pos++;
-                    SkipNewickWhitespace(newick, ref pos);
-                    child.BranchLength = ParseNumber(newick, ref pos);
-                    SkipNewickWhitespace(newick, ref pos);
-                }
+                ParseBranchLength(newick, ref pos, child);
 
                 node.Children.Add(child);
                 node.Taxa.AddRange(child.Taxa);
@@ -776,7 +799,7 @@ public static class PhylogeneticAnalyzer
             if (pos < newick.Length && newick[pos] == ')')
             {
                 pos++;
-                SkipNewickWhitespace(newick, ref pos);
+                SkipNewickTrivia(newick, ref pos);
             }
             else
             {
@@ -789,28 +812,49 @@ public static class PhylogeneticAnalyzer
             if (pos < newick.Length && newick[pos] != ':' && newick[pos] != ',' &&
                 newick[pos] != ')' && newick[pos] != ';')
             {
-                node.Name = ParseLabel(newick, ref pos);
+                node.Name = ParseLabel(newick, ref pos, convertUnderscores);
             }
         }
         else
         {
             // Leaf node
-            node.Name = ParseLabel(newick, ref pos);
+            node.Name = ParseLabel(newick, ref pos, convertUnderscores);
             node.Taxa.Add(node.Name);
         }
 
-        SkipNewickWhitespace(newick, ref pos);
+        SkipNewickTrivia(newick, ref pos);
         return node;
     }
 
-    private static void SkipNewickWhitespace(string newick, ref int pos)
+    /// <summary>Skips whitespace and (possibly nested) <c>[...]</c> comments between tokens.</summary>
+    private static void SkipNewickTrivia(string newick, ref int pos)
     {
-        while (pos < newick.Length && (newick[pos] == ' ' || newick[pos] == '\t' ||
-                                       newick[pos] == '\r' || newick[pos] == '\n'))
+        int commentDepth = 0;
+        int commentStart = 0;
+        while (pos < newick.Length)
+        {
+            char c = newick[pos];
+            if (c == '[')
+            {
+                if (commentDepth++ == 0) commentStart = pos;
+            }
+            else if (commentDepth > 0)
+            {
+                if (c == ']') commentDepth--;
+            }
+            else if (c is not (' ' or '\t' or '\r' or '\n'))
+            {
+                break;
+            }
             pos++;
+        }
+
+        if (commentDepth > 0)
+            throw new FormatException(
+                $"Malformed Newick string: unterminated comment starting at position {commentStart}.");
     }
 
-    private static string ParseLabel(string newick, ref int pos)
+    private static string ParseLabel(string newick, ref int pos, bool convertUnderscores)
     {
         var sb = new StringBuilder();
 
@@ -842,31 +886,41 @@ public static class PhylogeneticAnalyzer
         }
 
         while (pos < newick.Length &&
-               newick[pos] != ' ' && newick[pos] != '\t' && newick[pos] != '\r' && newick[pos] != '\n' &&
-               newick[pos] != ':' && newick[pos] != ',' &&
-               newick[pos] != ')' && newick[pos] != '(' &&
-               newick[pos] != ';')
+               newick[pos] is not (' ' or '\t' or '\r' or '\n' or ':' or ',' or ')' or '(' or ';' or '['))
         {
             sb.Append(newick[pos]);
             pos++;
         }
+        if (convertUnderscores)
+            sb.Replace('_', ' ');
         return sb.ToString();
     }
 
-    private static double ParseNumber(string newick, ref int pos)
+    /// <summary>
+    /// Reads an optional <c>: branch_length</c> at <paramref name="pos"/> into <paramref name="node"/>.
+    /// </summary>
+    private static void ParseBranchLength(string newick, ref int pos, PhyloNode node)
     {
-        var sb = new StringBuilder();
+        if (pos >= newick.Length || newick[pos] != ':')
+            return;
+
+        pos++;
+        SkipNewickTrivia(newick, ref pos);
+
+        int start = pos;
         while (pos < newick.Length &&
-               (char.IsDigit(newick[pos]) || newick[pos] == '.' ||
-                newick[pos] == '-' || newick[pos] == '+' ||
-                newick[pos] == 'e' || newick[pos] == 'E'))
-        {
-            sb.Append(newick[pos]);
+               newick[pos] is not (' ' or '\t' or '\r' or '\n' or ':' or ',' or ')' or '(' or ';' or '['))
             pos++;
-        }
-        // Use InvariantCulture: Newick format always uses '.' as decimal separator
-        // regardless of the system locale (Wikipedia grammar: Length → ":" number).
-        return double.TryParse(sb.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double val) ? val : 0;
+
+        // Newick always uses '.' as the decimal separator regardless of the system locale
+        // (Olsen: branch_length ==> signed_number | unsigned_number).
+        if (!double.TryParse(newick.AsSpan(start, pos - start), NumberStyles.Float,
+                CultureInfo.InvariantCulture, out double length) || !double.IsFinite(length))
+            throw new FormatException(
+                $"Malformed Newick string: invalid branch length '{newick[start..pos]}' at position {start}.");
+
+        node.BranchLength = length;
+        SkipNewickTrivia(newick, ref pos);
     }
 
     /// <summary>

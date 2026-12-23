@@ -657,9 +657,9 @@ public class PhylogeneticAnalyzer_TreeConstruction_Tests
     [Description("S02e / NJ-NEWICK-EXACT: the entire hand-derived NJ tree serialises to the exact Newick string and round-trips byte-for-byte with the trifurcating centre preserved. The expected string is built from the hand-derived branch lengths (a=2,b=3,u1=3,c=4 | trifurcation u2=2,d=2,e=1), NOT captured from the code. The top-level descendant list has THREE comma-separated members — a bifurcating NJ would emit only two top-level members and fail this exact-string assertion.")]
     public void BuildTree_NJ_WikipediaExample_ExactNewickRoundTrip()
     {
-        // F4 formatting, InvariantCulture, per ToNewick. Top level = 3 members (trifurcation).
+        // Shortest round-trip InvariantCulture numbers, per ToNewick. Top level = 3 members (trifurcation).
         const string expected =
-            "(((a:2.0000,b:3.0000):3.0000,c:4.0000):2.0000,d:2.0000,e:1.0000);";
+            "(((a:2,b:3):3,c:4):2,d:2,e:1);";
 
         var tree = PhylogeneticAnalyzer.BuildTreeFromMatrix(
             WikipediaNJTaxa, WikipediaNJMatrix,
@@ -685,7 +685,7 @@ public class PhylogeneticAnalyzer_TreeConstruction_Tests
     {
         // Hand-derived: (((a,b):2.5,e):5.5,(c,d):2.5) with leaf branches a=b=8.5, e=11, c=d=14.
         const string expected =
-            "(((a:8.5000,b:8.5000):2.5000,e:11.0000):5.5000,(c:14.0000,d:14.0000):2.5000);";
+            "(((a:8.5,b:8.5):2.5,e:11):5.5,(c:14,d:14):2.5);";
 
         var tree = PhylogeneticAnalyzer.BuildTreeFromMatrix(
             WikipediaUPGMATaxa, WikipediaUPGMAMatrix,

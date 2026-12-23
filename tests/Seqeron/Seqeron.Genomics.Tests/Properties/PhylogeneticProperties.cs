@@ -362,7 +362,7 @@ public class PhylogeneticProperties
 
     /// <summary>
     /// INV-N1: Newick round-trip preserves branch lengths within serialization precision.
-    /// Evidence: ToNewick writes F4 format; ParseNewick reads them back.
+    /// Evidence: ToNewick writes round-trip numbers; ParseNewick reads them back.
     /// Source: Olsen (1990) Newick specification.
     /// </summary>
     [Test]

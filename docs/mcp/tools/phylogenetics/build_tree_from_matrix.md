@@ -75,12 +75,12 @@ Constructs a tree (UPGMA or Neighbor-Joining) directly from a symmetric square d
 **Response (excerpt):**
 ```json
 {
-  "newick": "(((a:8.5000,b:8.5000):2.5000,e:11.0000):5.5000,(c:14.0000,d:14.0000):2.5000);",
+  "newick": "(((a:8.5,b:8.5):2.5,e:11):5.5,(c:14,d:14):2.5);",
   "method": "UPGMA"
 }
 ```
 
-This matches the hand-derived ultrametric tree of the Wikipedia UPGMA working example (all tips 16.5 from the root). With `NeighborJoining` on the additive NJ example the result is a trifurcation: `(((a:2.0000,b:3.0000):3.0000,c:4.0000):2.0000,d:2.0000,e:1.0000);`.
+This matches the hand-derived ultrametric tree of the Wikipedia UPGMA working example (all tips 16.5 from the root). With `NeighborJoining` on the additive NJ example the result is a trifurcation: `(((a:2,b:3):3,c:4):2,d:2,e:1);`.
 
 ## References
 
