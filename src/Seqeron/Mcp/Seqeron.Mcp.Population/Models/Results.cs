@@ -79,12 +79,12 @@ public record AlleleItem(double AlleleFreq, int SampleSize);
 public record PopulationItem(string PopulationId, IReadOnlyList<AlleleItem> Variants);
 
 /// <summary>Result of fst operation.</summary>
-public record FstResult(double Fst);
+public record FstResult(double? Fst);
 
 /// <summary>Result of pairwise_fst operation.</summary>
 public record PairwiseFstResult(
     IReadOnlyList<string> PopulationIds,
-    IReadOnlyList<IReadOnlyList<double>> Matrix);
+    IReadOnlyList<IReadOnlyList<double?>> Matrix);
 
 /// <summary>Per-variant input row for f_statistics operation.</summary>
 public record VariantDataItem(
@@ -97,9 +97,9 @@ public record VariantDataItem(
 
 /// <summary>Result of f_statistics operation.</summary>
 public record FStatisticsResult(
-    double Fst,
-    double Fis,
-    double Fit,
+    double? Fst,
+    double? Fis,
+    double? Fit,
     string Population1,
     string Population2);
 
@@ -114,9 +114,11 @@ public record GenotypePairItem(int Geno1, int Geno2);
 public record LinkageDisequilibriumResult(
     string Variant1,
     string Variant2,
-    double DPrime,
-    double RSquared,
-    double Distance);
+    double? DPrime,
+    double? RSquared,
+    double Distance,
+    double? D,
+    double? HaplotypeRSquared);
 
 /// <summary>Variant with positional and per-individual genotype data.</summary>
 public record VariantGenotypesItem(

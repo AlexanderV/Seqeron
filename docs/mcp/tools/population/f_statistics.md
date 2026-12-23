@@ -1,6 +1,6 @@
 # f_statistics
 
-Compute Wright's F-statistics (Fis, Fit, Fst) between two populations.
+Compute F-statistics (Fis, Fit, Fst) between two populations (Wright or Weir & Cockerham).
 
 ## Overview
 
@@ -14,17 +14,19 @@ Compute Wright's F-statistics (Fis, Fit, Fst) between two populations.
 
 ## Description
 
-Computes the heterozygosity-based F-statistics from per-variant observed heterozygote counts and allele frequencies. With H_I the mean observed heterozygosity, H_S the mean within-population expected heterozygosity, and H_T the total expected heterozygosity (pooled):
+By default (`estimator = wright`) computes the heterozygosity-based F-statistics from per-variant observed heterozygote counts and allele frequencies (plug-in values, sample-size weighted). With H_I the mean observed heterozygosity, H_S the mean within-population expected heterozygosity, and H_T the total expected heterozygosity (pooled):
 
 - Fis = 1 − H_I/H_S
 - Fit = 1 − H_I/H_T
 - Fst = 1 − H_S/H_T
 
-The partition identity (1 − Fit) = (1 − Fis)(1 − Fst) holds exactly. Fst lies in [0, 1]; Fis and Fit can be negative under excess heterozygosity. Empty `variantData` returns all zeros.
+`estimator = weir_cockerham` returns the Weir & Cockerham (1984) ANOVA estimators f (`fis`), F (`fit`) and θ (`fst`), combined over loci as ratios of summed variance components; they equal scikit-allel `weir_cockerham_fst` and hierfstat `wc` and may be negative.
+
+For both estimators (1 − Fit) = (1 − Fis)(1 − Fst). A statistic whose denominator is zero (no data, or no variation at that level) is null; a locus with sample size 0 in either population is skipped. Heterozygote counts must be consistent with the frequency (≤ 2n·min(p, 1−p), rounding allowance 0.5 + 0.001n).
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L674](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L674)
+- Source: [PopulationGeneticsAnalyzer.cs#L996](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L996)
 - Algorithm doc: [F_Statistics.md](../../../algorithms/Population_Genetics/F_Statistics.md)
 
 ## Input Schema
@@ -34,20 +36,21 @@ The partition identity (1 − Fit) = (1 − Fis)(1 − Fst) holds exactly. Fst l
 | `pop1Name` | string | Yes | Population 1 name |
 | `pop2Name` | string | Yes | Population 2 name |
 | `variantData` | object[] | Yes | Per-variant `{hetObs1, n1, hetObs2, n2, alleleFreq1, alleleFreq2}` |
+| `estimator` | string | No | `wright` (default) or `weir_cockerham` |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `fst` | number | Fst = 1 − H_S/H_T, in [0, 1] |
-| `fis` | number | Fis = 1 − H_I/H_S (may be negative) |
-| `fit` | number | Fit = 1 − H_I/H_T (may be negative) |
+| `fst` | number \| null | Fst (Wright: 1 − H_S/H_T; W&C: θ) |
+| `fis` | number \| null | Fis (may be negative) |
+| `fit` | number \| null | Fit (may be negative) |
 | `population1` | string | Echoed population 1 name |
 | `population2` | string | Echoed population 2 name |
 
 ## Errors
 
-None (empty `variantData` returns zeros).
+Negative counts, heterozygote counts impossible for the sample size or frequency, frequency outside [0, 1], or unknown estimator.
 
 ## Examples
 
@@ -81,7 +84,7 @@ H_I = 0.45, H_S = 0.475, H_T = 0.4875 → Fis = 1/19, Fit = 1/13, Fst = 1/39.
 ### Example 2: Excess heterozygosity → negative Fis
 
 **User Prompt:**
-> Single locus, HetObs 60/100 and 80/100 with p = 0.3 and 0.7.
+> Single locus, HetObs 60/100 and 60/100 with p = 0.3 and 0.7.
 
 **Expected Tool Call:**
 ```json
@@ -91,7 +94,7 @@ H_I = 0.45, H_S = 0.475, H_T = 0.4875 → Fis = 1/19, Fit = 1/13, Fst = 1/39.
     "pop1Name": "Pop1",
     "pop2Name": "Pop2",
     "variantData": [
-      { "hetObs1": 60, "n1": 100, "hetObs2": 80, "n2": 100, "alleleFreq1": 0.3, "alleleFreq2": 0.7 }
+      { "hetObs1": 60, "n1": 100, "hetObs2": 60, "n2": 100, "alleleFreq1": 0.3, "alleleFreq2": 0.7 }
     ]
   }
 }
@@ -99,10 +102,10 @@ H_I = 0.45, H_S = 0.475, H_T = 0.4875 → Fis = 1/19, Fit = 1/13, Fst = 1/39.
 
 **Response:**
 ```json
-{ "fis": -0.66667, "fit": -0.4, "fst": 0.16, "population1": "Pop1", "population2": "Pop2" }
+{ "fis": -0.42857, "fit": -0.2, "fst": 0.16, "population1": "Pop1", "population2": "Pop2" }
 ```
 
-Fis = −2/3, Fit = −2/5, Fst = 4/25.
+Fis = −3/7, Fit = −1/5, Fst = 4/25.
 
 ## Performance
 
@@ -112,6 +115,7 @@ Fis = −2/3, Fit = −2/5, Fst = 4/25.
 ## References
 
 - Wright, S. (1965). The interpretation of population structure by F-statistics. *Evolution* 19:395–420.
+- Weir, B.S. & Cockerham, C.C. (1984). Estimating F-statistics for the analysis of population structure. *Evolution* 38:1358–1370.
 - Wikipedia contributors. [F-statistics](https://en.wikipedia.org/wiki/F-statistics).
 
 ## See Also

@@ -53,4 +53,11 @@ public class PairwiseFstTests
             Assert.That(result.Matrix[1][0], Is.EqualTo(0.0).Within(1e-10));
         });
     }
+
+    [Test]
+    public void PairwiseFst_Binding_Hudson()
+    {
+        var result = PopulationTools.PairwiseFst(new[] { P("A", 0.8), P("B", 0.2) }, "hudson");
+        Assert.That(result.Matrix[0][1], Is.EqualTo(0.5270469997044044).Within(1e-12));
+    }
 }

@@ -5,7 +5,7 @@
 **Algorithm:** Transmembrane Helix Prediction (Kyte-Doolittle hydropathy sliding window)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-14
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -43,6 +43,7 @@
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
 | `PredictTransmembraneHelices(string, int, double)` | ProteinMotifFinder | Canonical | Kyte-Doolittle window/threshold scan |
+| `PredictMembraneTopology(string, MembraneTopologyOptions?)` | ProteinMotifFinder | Canonical | TopPred 1.10 (von Heijne 1992) |
 
 ---
 
@@ -50,7 +51,7 @@
 
 | ID | Invariant | Verifiable | Evidence |
 |----|-----------|------------|----------|
-| INV-1 | Every reported segment `Score` (peak window mean) ≥ `threshold`. | Yes | Detection rule (Davidson page) |
+| INV-1 | Every reported segment `Score` (peak window mean) > `threshold`. | Yes | Detection rule (Davidson page) |
 | INV-2 | Every reported segment has `0 ≤ Start ≤ End ≤ length−1`. | Yes | Output-coordinate contract |
 | INV-3 | A uniform sequence of one residue (length ≥ window) yields a profile equal to that residue's scale value at every point. | Yes | Window mean = mean of identical values (QIAGEN scale) |
 | INV-4 | Null / empty / shorter-than-window input yields no segments. | Yes | Window undefined below `windowSize` |
@@ -75,10 +76,17 @@
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
-| S1 | Non-standard residue excluded | window with one `X` among 18 `L` (window 19) → mean over the 18 L = 3.8 | Segment with Score=3.8 | Biopython scale coverage |
+| S1 | Non-standard residue scores 0 | window with one `X` among 18 `L` (window 19) → 18·3.8/19 = 3.6 | Segment with Score=3.6 | Biopython `protein_scale` |
 | S2 | Custom higher threshold suppresses weak segment | `D`×10 + `A`×20 + `D`×10 (A=1.8), threshold 2.0 | No segment (peak mean < 2.0) | Threshold is a stated parameter |
 | S3 | Lowercase input accepted | lowercase of M1 sequence | Same segment as M1 | Case-insensitive contract |
 | S4 | Non-positive window | windowSize = 0 | Empty result | Guarded invalid input |
+| S5 | Mean equal to the threshold | 500 orders of L8 A2 G9 (sum 30.4) | No segment in any order | Kyte & Doolittle 1982, p. 119 |
+| S6 | Mean just above the threshold | L8 A3 G8 | One segment, 32.6/19 | Same |
+| S7 | Bacteriorhodopsin | P02945 | Six segments | Biopython 1.88 `protein_scale(kd, 19)` |
+| T1 | TopPred, bacteriorhodopsin and β2-adrenergic receptor | P02945, P07550 | Segments, loops, bias, orientation as printed | TopPred 1.10 |
+| T2 | TopPred, soluble proteins | P0AEX9, P69905 | One segment each, as printed | TopPred 1.10 |
+| T3 | TopPred options and limits | `-e`, rectangular window, 10/11 putative segments, invalid values | See tests | TopPred 1.10 |
+| T4 | Skipped terminal segment | K in its outer flank | Counted in the first loop | Algorithm document §4.4 |
 
 ### 4.3 COULD Tests (Nice to have)
 
@@ -153,7 +161,7 @@
 | M5 | ✅ Covered | null → empty |
 | M6 | ✅ Covered | empty → empty |
 | M7 | ✅ Covered | len 18 → empty |
-| S1 | ✅ Covered | X excluded, score 3.8 |
+| S1 | ✅ Covered | X scores 0, score 3.6 |
 | S2 | ✅ Covered | threshold 2.0 → no segment |
 | S3 | ✅ Covered | lowercase == uppercase |
 | S4 | ✅ Covered | window 0 → empty |

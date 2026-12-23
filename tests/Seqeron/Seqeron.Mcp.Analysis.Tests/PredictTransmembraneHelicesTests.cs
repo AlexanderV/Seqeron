@@ -35,4 +35,33 @@ public class PredictTransmembraneHelicesTests
             Assert.That(segments[0].Score, Is.EqualTo(3.8).Within(1e-10));
         });
     }
+
+    // Maltose-binding protein signal peptide with its first 40 mature residues; toppred 1.10 on this sequence prints
+    // segment 8-28 (1.629), DARGLYS -4, N-out, loops 1-7 (3 K+R, EXT) and 29-67 (7 K+R, CYT), DNCHARGE 3.
+    [Test]
+    public void PredictTransmembraneHelices_TopPred_ReturnsRankedTopologies()
+    {
+        const string sequence = "MKIKTGARILALSALTTMMFSASALAKIEEGKLVIWINGDKGYNGLAEVGKKFEKDTGIKVTVEHPD";
+
+        var result = AnalysisTools.PredictTransmembraneHelices(sequence, method: "toppred");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Items.Select(i => (i.Start, i.End)), Is.EqualTo(new[] { (7, 27) }));
+            Assert.That(result.Items[0].Score, Is.EqualTo(1.629).Within(0.00051));
+            Assert.That(result.Topologies, Has.Length.EqualTo(1));
+            Assert.That(result.Topologies![0].ChargeBias, Is.EqualTo(-4));
+            Assert.That(result.Topologies[0].NTerminus, Is.EqualTo("Extracytoplasmic"));
+            Assert.That(result.Topologies[0].NTerminalChargeDifference, Is.EqualTo(3));
+            Assert.That(result.Topologies[0].Loops.Select(l => (l.Start, l.End, l.LysArgCount, l.Side)),
+                Is.EqualTo(new[] { (0, 6, 3, "Extracytoplasmic"), (28, 66, 7, "Cytoplasmic") }));
+        });
+    }
+
+    [Test]
+    public void PredictTransmembraneHelices_Method_IsValidated()
+    {
+        Assert.Throws<ArgumentException>(() => AnalysisTools.PredictTransmembraneHelices("LLLLL", method: "tmhmm"));
+        Assert.That(AnalysisTools.PredictTransmembraneHelices("LLLLL").Topologies, Is.Null);
+    }
 }

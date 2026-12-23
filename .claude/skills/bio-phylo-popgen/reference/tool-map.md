@@ -81,7 +81,7 @@ All phylogenetics Method IDs are on `PhylogeneticAnalyzer`; all population Metho
 | Tool | Method ID | Purpose |
 |---|---|---|
 | [`linkage_disequilibrium`](../../../../docs/mcp/tools/population/linkage_disequilibrium.md) | `.CalculateLD` | D' and r² between two variants from 0/1/2 genotype pairs. |
-| [`haplotype_blocks`](../../../../docs/mcp/tools/population/haplotype_blocks.md) | `.FindHaplotypeBlocks` | Detect haplotype blocks from adjacent-variant LD. |
+| [`haplotype_blocks`](../../../../docs/mcp/tools/population/haplotype_blocks.md) | `.FindHaplotypeBlocks` | Haplotype blocks (Gabriel et al. D' confidence intervals). |
 | [`runs_of_homozygosity`](../../../../docs/mcp/tools/population/runs_of_homozygosity.md) | `.FindROH` | Identify runs of homozygosity from per-SNP genotype calls. |
 | [`inbreeding_from_roh`](../../../../docs/mcp/tools/population/inbreeding_from_roh.md) | `.CalculateInbreedingFromROH` | Genomic inbreeding coefficient F_ROH from ROH segments. |
 
