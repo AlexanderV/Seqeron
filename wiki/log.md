@@ -5187,3 +5187,4 @@ Added `wiki/concepts/mcp-tool-catalog.md` (354 lines) — one durable reference 
 - 2026-12-22 — **B13 round 13**: [[pre-mirna-classifiers]], [[pre-mirna-hairpin-detection]], [[mirna-target-site-prediction]], [[targetscan-context-scoring]] `source_commit` bumped to 460ba105d (Evidence source sections for F23/F24/F26/F42/F49 and F27-F30/F41, TestSpec test-class rows; page content unchanged).
 - 2026-12-22 B12: refreshed RNA MFE/energy/partition pages (LoopEvaluator, window MFE, pf residual) at faf3e9b47.
 - 2026-12-23 ingest: re-ingested docs/Evidence/PHYLO-NEWICK-001-Evidence.md (multifurcations, whitespace/quoted labels, strict branch length).
+- 2026-12-23 ingest: re-ingested docs/Evidence/MIRNA-CLASSIFY-001-Evidence.md + TestSpec + Pre_miRNA_Detection.md into [[pre-mirna-classifiers]] (microPred dF/dS/dS/L port, F58; `source_commit` bumped after the commit); index line updated.
