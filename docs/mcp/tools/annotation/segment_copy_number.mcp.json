@@ -24,8 +24,6 @@
           "required": ["chromosome", "position", "logRatio", "baf"]
         }
       },
-      "changeThreshold": { "type": "number", "description": "Deprecated and ignored", "default": 0.3 },
-      "minProbes": { "type": "integer", "description": "Deprecated and ignored", "default": 5 },
       "alpha": { "type": "number", "description": "Significance level for a change point", "default": 0.01 },
       "permutations": { "type": "integer", "description": "Number of permutations", "default": 10000 },
       "minWidth": { "type": "integer", "description": "Minimum probes of a changed segment (2..5)", "default": 2 },

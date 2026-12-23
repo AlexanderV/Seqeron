@@ -124,8 +124,8 @@ When the computed reference depth is ≤ 0 (all windows zero), no segments are e
    log2, CN, the mirrored-median BAF (CNVkit `_mirrored_baf`) and its probe count.
 6. (`IdentifyCNVs`) Segments with CN below / above the normal CN and closed length
    `End − Start + 1 ≥ minLength` become Deletion / Duplication calls (CNVkit `export vcf`); quality and
-   supporting reads are the probe count. The `minLength` default of 10,000 is a reporting filter of this
-   library, not a published threshold.
+   supporting reads are the probe count. `minLength` is an optional reporting filter, 0 by default (CNVkit
+   `export vcf` has no size filter).
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
