@@ -40,7 +40,7 @@ regions are averaged over different numbers of windows). `W` larger than the seq
 | `rnaSequence` | string | Yes | RNA sequence (T read as U, case-insensitive; N / IUPAC never pair) |
 | `windowSize` | integer | No | Window size W >= 2 (default 80) |
 | `maxBasePairSpan` | integer | No | Maximum base-pair span L >= 2 (default 40); above W it is set to W |
-| `maxUnpairedLength` | integer | No | Largest region length u, 1 <= u <= W (default 14) |
+| `maxUnpairedLength` | integer | No | Largest region length u, 1 <= u <= W (default 14); above the sequence length it is set to it |
 | `pairProbabilityCutoff` | number | No | Report window-averaged pairs with P >= cutoff (default 0.01, as RNAplfold `-c`) |
 | `minLoopSize` | integer | No | Minimum hairpin loop size (default 3; values < 3 clamped) |
 | `temperature` | number | No | Kelvin (default 310.15 = 37 °C); must be positive |

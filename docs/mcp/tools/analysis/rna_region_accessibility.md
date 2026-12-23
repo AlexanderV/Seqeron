@@ -54,7 +54,7 @@ hard-constraint ratio `exp(-(G_constrained - G_ensemble)/RT)`. It is not the sli
 | 1002 | Window length must be positive. | windowLength < 1 |
 | 1002 | The unpaired window must lie entirely within the sequence. | windowEnd < 0 or >= n, or windowLength > windowEnd + 1 |
 | 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
-| 1001 | The input is too long for this quadratic-memory computation: a {rows} × {width} table exceeds the largest array ({max} elements). | sequence longer than 46340 nt |
+| 1001 | The input is too long for this quadratic-memory computation: a {rows} × {width} table exceeds the largest array ({max} elements). | sequence longer than 46340 nt (inputs in which no two bases can pair return without building the table) |
 
 ## Examples
 
