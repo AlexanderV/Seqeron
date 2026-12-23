@@ -75,7 +75,7 @@ Three boundaries to draw:
 
 ### (a) Paired-end SV calling: reads → discordant pairs → clustered SVs
 1. **[MCP]** `find_discordant_pairs`(readPairs, expectedInsertSize=400, insertSizeStdDev=50, maxInsertSize=10000) → discordant `pairs[]`.
-2. **[MCP]** `cluster_discordant_pairs`(discordantPairs, clusterDistance=500, minSupport=3) → SV `variants[]` (type inferred from signature).
+2. **[MCP]** `cluster_discordant_pairs`(discordantPairs, clusterDistance=500, minSupport=2) → SV `variants[]` (type inferred from signature).
 - **[C# API]** `StructuralVariantAnalyzer.FindDiscordantPairs(...)` → `.ClusterDiscordantPairs(...)`.
 
 ### (b) Split-read breakpoints → junction sequence + microhomology
@@ -115,14 +115,14 @@ rule re-engages if a downstream chain reaches a genuinely guarded unit.
 reads, then filter and genotype it.
 
 1. `find_discordant_pairs`(readPairs) → discordant pairs (large-span → deletion signature). (`.FindDiscordantPairs`)
-2. `cluster_discordant_pairs`(pairs, minSupport=3) → one Deletion SV with support + span. (`.ClusterDiscordantPairs`)
+2. `cluster_discordant_pairs`(pairs, minSupport=2) → one Deletion SV with support + span. (`.ClusterDiscordantPairs`)
 3. `find_split_reads`(alignments) → soft-clip split reads at the same locus; `cluster_split_reads` → single-base breakpoint that should sit inside the step-2 SV span (independent evidence). (`.FindSplitReads` → `.ClusterSplitReads`)
 4. `filter_svs`(variants, minQuality=20, minSupport=2, minLength=50) → the SV passes. (`.FilterSVs`)
 5. `genotype_sv`(sv, refReads=10, altReads=10, totalReads=20) → `0/1`, quality 44. (`.GenotypeSV`)
 ```
 Provenance
 1) find_discordant_pairs(readPairs,expectedInsertSize=400,insertSizeStdDev=50) → discordant pairs
-2) cluster_discordant_pairs(pairs,clusterDistance=500,minSupport=3) → Deletion SV (span,support)
+2) cluster_discordant_pairs(pairs,clusterDistance=500,minSupport=2) → Deletion SV (span,support)
 3) find_split_reads(alignments,minClipLength=20) → cluster_split_reads(...,minSupport=2) → breakpoint ⊂ step-2 span (cross-check)
 4) filter_svs(variants,minQuality=20,minSupport=2,minLength=50) → SV passes
 5) genotype_sv(sv,refReads=10,altReads=10,totalReads=20) → 0/1, quality 44

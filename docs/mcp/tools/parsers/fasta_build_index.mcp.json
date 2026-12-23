@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fasta_build_index",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "IndexedFasta.BuildIndex",
+  "docRef": "Seqeron.Genomics.IO/IndexedFasta.cs#L99",
+  "description": "Index an uncompressed FASTA or FASTQ file of the workspace like 'samtools faidx' and write the .fai file into the workspace.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "fastaHandle": {
+        "type": "string",
+        "description": "Workspace handle of the uncompressed FASTA or FASTQ file",
+        "minLength": 1
+      },
+      "faiHandle": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Handle of the .fai to write; must end in '.fai' (default: fastaHandle + '.fai')",
+        "default": null
+      },
+      "overwrite": {
+        "type": "boolean",
+        "description": "Replace the .fai file if it exists",
+        "default": false
+      },
+      "maxEntries": {
+        "type": "integer",
+        "description": "Largest number of entries listed in the result",
+        "minimum": 0,
+        "maximum": 10000,
+        "default": 100
+      }
+    },
+    "required": [
+      "fastaHandle"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "fasta": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "size",
+          "sha256"
+        ],
+        "description": "Handle of the indexed file"
+      },
+      "fai": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "size",
+          "sha256"
+        ],
+        "description": "Handle of the written .fai file"
+      },
+      "format": {
+        "type": "string",
+        "description": "File format",
+        "enum": [
+          "fasta",
+          "fastq"
+        ]
+      },
+      "sequenceCount": {
+        "type": "integer",
+        "description": "Number of indexed sequences"
+      },
+      "totalLength": {
+        "type": "integer",
+        "description": "Sum of sequence lengths"
+      },
+      "entries": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "length": {
+              "type": "integer"
+            },
+            "offset": {
+              "type": "integer"
+            },
+            "lineBases": {
+              "type": "integer"
+            },
+            "lineWidth": {
+              "type": "integer"
+            },
+            "qualOffset": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "FASTQ only; omitted for FASTA"
+            }
+          },
+          "required": [
+            "name",
+            "length",
+            "offset",
+            "lineBases",
+            "lineWidth"
+          ]
+        },
+        "description": "First maxEntries index entries"
+      },
+      "entriesTruncated": {
+        "type": "boolean",
+        "description": "True if not all entries are listed"
+      }
+    },
+    "required": [
+      "fasta",
+      "fai",
+      "format",
+      "sequenceCount",
+      "totalLength",
+      "entries",
+      "entriesTruncated"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "faiHandle must end in '.fai' and differ from fastaHandle."
+    },
+    {
+      "code": 1002,
+      "message": "'<handle>' already exists."
+    },
+    {
+      "code": 1003,
+      "message": "Invalid workspace handle / No file at '<handle>'."
+    },
+    {
+      "code": 2001,
+      "message": "The file cannot be indexed (uneven line lengths, blank line inside a sequence, mixed records, no record)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Index a two-sequence reference",
+      "input": {
+        "fastaHandle": "ref.fa"
+      },
+      "output": {
+        "fasta": {
+          "path": "ref.fa",
+          "size": 64,
+          "sha256": "7e065db78d20973a29eaf659aae41c21d43253c1ec305fb8ef66114d74b46885"
+        },
+        "fai": {
+          "path": "ref.fa.fai",
+          "size": 31,
+          "sha256": "eb68b42670966108c1433752b8878c629014ab65d7d654c3bbda25dd0bca4d29"
+        },
+        "format": "fasta",
+        "sequenceCount": 2,
+        "totalLength": 32,
+        "entries": [
+          {
+            "name": "chr1",
+            "length": 24,
+            "offset": 22,
+            "lineBases": 10,
+            "lineWidth": 11
+          },
+          {
+            "name": "chr2",
+            "length": 8,
+            "offset": 55,
+            "lineBases": 8,
+            "lineWidth": 9
+          }
+        ],
+        "entriesTruncated": false
+      }
+    }
+  ]
+}
