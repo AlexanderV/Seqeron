@@ -196,3 +196,14 @@ count matrices of 40–60 genes (114 agree to 5e-5 in every p-value; in the othe
 
 - **2026-06-13**: Initial documentation.
 - **2026-12-23**: Moderated t-test, count model, over-representation, GSEA, clustering and PCA added.
+
+### Dispersion trend, prior and pseudocount (2026-12-23)
+
+- Love et al. (2014), Methods, "Dispersion trend": at each iteration genes with a ratio of dispersion to fitted value outside
+  [10⁻⁴, 15] are left out. The first trend is not given; the coefficients printed by DESeq2 1.42.0 for 120 random designs are
+  reproduced best by 0.1 + 1/μ among the starting values tried (110 within 1 %).
+- Same, "Three or less residuals degrees of freedom": the logarithmic residuals are matched to ln χ²(m − p) − ln(m − p) + N(0, σ²) by the
+  smallest Kullback-Leibler divergence over a grid of σ². The largest value that DESeq2 returned was 8.
+- DESeq2 output: `tools/review/oracles/B19/diff_deseq2_oracle.R`. DESeq2 was only run.
+- Pseudocount: Seurat reference, `FoldChange`, `pseudocount.use = 1`, "added to averaged expression values when calculating logFC"
+  (https://satijalab.org/seurat/reference/foldchange). This replaces Assumption 1.

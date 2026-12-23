@@ -44,6 +44,15 @@ where `N` = total mapped reads/fragments in the sample. The `10^9` factor combin
 
 **Effective length** [3][8]: `l̃ = l − μ + 1`, with `μ` the mean fragment length, and 0 when the result is below 1. It replaces `l` in the TPM and FPKM formulas.
 
+**Factors between samples** (raw counts, genes in rows). Neither is part of TPM or FPKM; both are for comparing the counts of a gene between samples.
+
+- *Median of ratios* [10]: `s_j = median_i X_ij / (Π_k X_ik)^(1/m)` over the genes counted in every sample. Divide counts by `s_j`.
+- *TMM* [11]: with library sizes `N`, sample `k` and reference `r`, for the genes with reads in both
+  `M = log2((X_k/N_k)/(X_r/N_r))`, `A = ½·log2((X_k/N_k)·(X_r/N_r))`. Genes in the lowest or highest 30 % of `M` or 5 % of `A` are
+  left out, and `log2 f_k = Σ wM / Σ w` with `1/w = (N_k − X_k)/(N_k·X_k) + (N_r − X_r)/(N_r·X_r)`. The factors are scaled to a
+  product of 1; `N_k·f_k` is the effective library size. The reference is the sample whose upper quartile of `X/N` is closest to
+  the mean of all samples [12].
+
 ### 2.3 Modeling Assumptions
 
 | ID | Assumption | Consequence if Violated |
@@ -119,6 +128,7 @@ Empty `geneCounts` / empty `samples` / zero genes yield an empty sequence. TPM w
 - `TranscriptomeAnalyzer.CalculateFPKM(rawCount, length, totalReads)`: single-gene FPKM (annotated or effective length).
 - `TranscriptomeAnalyzer.CalculateEffectiveLength(length, meanFragmentLength)`: `l − μ + 1`.
 - `TranscriptomeAnalyzer.QuantileNormalize(samples, tieMethod)`: rank-based cross-sample normalization.
+- `TranscriptomeAnalyzer.CalculateSizeFactors(samples)`, `CalculateTmmFactors(samples, referenceSample, logRatioTrim, sumTrim)`: factors between samples, in [TranscriptomeAnalyzer.Normalization.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.Normalization.cs).
 - `TranscriptomeAnalyzer.Log2Transform(values, pseudocount)`: `log2(x + c)`; −∞ for a sum of 0, NaN for a negative sum.
 
 ### 5.2 Current Behavior
@@ -133,11 +143,11 @@ TPM also fills the `FPKM` field of each `GeneExpression` using `totalMappedReads
 - FPKM `= X_i·10^9/(l_i·N)` exactly as in [2][3].
 - Quantile normalization rank-mean transform with the tie-average rule, per [4].
 
+- Median-of-ratios size factors [10] and TMM factors [11]; the latter equal edgeR to 1e-14 in 402 random count tables.
 - Effective length `l − μ + 1` [3][8], opt-in because μ is a property of the library that the counts do not contain.
 
 **Not implemented:**
 
-- Library-size scaling factors (TMM, DESeq median-of-ratios): separate algorithms, not a part of TPM, FPKM or quantile normalization.
 - Estimating sequence or positional bias needs the reads; bias-corrected effective lengths of a quantification tool can be passed in.
 
 ### 5.4 Deviations and Assumptions
@@ -160,11 +170,14 @@ TPM also fills the `FPKM` field of each `GeneExpression` using `totalMappedReads
 | length ≤ 0 (TPM) | 0; other genes unaffected | rate undefined; RSEM rule [8] |
 | Missing value (QN) | stays NaN | limma, preprocessCore [6] |
 | Tied values within a sample (QN) | averaged rank means, or the rank mean at the mean rank | [4][7], or [6] |
+| Sample without reads (TMM) | `ArgumentException` | no library size |
+| No gene with reads in both samples (TMM) | factor of an unchanged sample | edgeR [12] |
+| Most upper quartiles 0 (TMM) | reference = largest `Σ√X` | edgeR [12] |
 | Identical columns (QN) | output equals input | mean of equal values is the value |
 
 ### 6.2 Limitations
 
-TPM and FPKM are within-sample relative measures and are misused when compared directly across samples or protocols [1][2]. No GC or sequence-bias correction is estimated. Quantile normalization assumes a shared underlying distribution and can mask genuine global shifts (ASM-02).
+TPM and FPKM are within-sample relative measures and are misused when compared directly across samples or protocols [1][2]. No GC or sequence-bias correction is estimated. Quantile normalization assumes a shared underlying distribution and can mask genuine global shifts (ASM-02). Median of ratios and TMM assume that most genes are not differentially expressed.
 
 ## 7. Examples and Related Material
 
@@ -187,6 +200,7 @@ double fpkm = TranscriptomeAnalyzer.CalculateFPKM(1000, 2000, 1_000_000); // 500
 ### 7.3 Related Tests, Evidence, or Documents
 
 - Tests: [TranscriptomeAnalyzer_ExpressionQuantification_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_ExpressionQuantification_Tests.cs) — covers INV-01..INV-05
+- Tests: [TranscriptomeAnalyzer_TmmNormalization_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_TmmNormalization_Tests.cs); reference values from `tools/review/oracles/B19/expr_tmm_oracle.R`
 - Evidence: [TRANS-EXPR-001-Evidence.md](../../../docs/Evidence/TRANS-EXPR-001-Evidence.md)
 
 ## 8. References
@@ -200,3 +214,6 @@ double fpkm = TranscriptomeAnalyzer.CalculateFPKM(1000, 2000, 1_000_000); // 500
 7. qnorm 1.0.0 (Python, MIT). https://github.com/Maarten-vd-Sande/qnorm
 8. RSEM, `rsem-calculate-expression` manual page (`effective_length`). https://manpages.ubuntu.com/manpages/bionic/man1/rsem-calculate-expression.1.html
 9. Pachter L. 2011. Models for transcript quantification from RNA-Seq. arXiv:1104.3889 (eq. 13: RPKM with effective length).
+10. Anders S, Huber W. 2010. Differential expression analysis for sequence count data. Genome Biology 11:R106. https://doi.org/10.1186/gb-2010-11-10-r106
+11. Robinson MD, Oshlack A. 2010. A scaling normalization method for differential expression analysis of RNA-seq data. Genome Biology 11:R25. https://pmc.ncbi.nlm.nih.gov/articles/PMC2864565/
+12. edgeR 4.0.16, `calcNormFactors`: reference manual page and program output.
