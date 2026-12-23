@@ -6,14 +6,22 @@
 
 | tool | server | Method ID | doc |
 |------|--------|-----------|-----|
+| `bcf_read` | Parsers | `BcfReader.ReadRecords` | [doc](../../../../docs/mcp/tools/parsers/bcf_read.md) |
+| `bcf_write` | Parsers | `BcfWriter.WriteVcfLine` | [doc](../../../../docs/mcp/tools/parsers/bcf_write.md) |
 | `bed_filter` | Parsers | `BedParser.FilterBy*` | [doc](../../../../docs/mcp/tools/parsers/bed_filter.md) |
 | `bed_intersect` | Parsers | `BedParser.Intersect` | [doc](../../../../docs/mcp/tools/parsers/bed_intersect.md) |
 | `bed_merge` | Parsers | `BedParser.MergeOverlapping` | [doc](../../../../docs/mcp/tools/parsers/bed_merge.md) |
 | `bed_parse` | Parsers | `BedParser.Parse` | [doc](../../../../docs/mcp/tools/parsers/bed_parse.md) |
+| `bgzf_compress` | Parsers | `BgzfWriter.CompressFile` | [doc](../../../../docs/mcp/tools/parsers/bgzf_compress.md) |
+| `bigbed_read` | Parsers | `BigBedReader.Query` | [doc](../../../../docs/mcp/tools/parsers/bigbed_read.md) |
+| `bigbed_write` | Parsers | `BigBedWriter.Write` | [doc](../../../../docs/mcp/tools/parsers/bigbed_write.md) |
+| `clustal_parse` | Parsers | `SequenceIO.ParseClustal` | [doc](../../../../docs/mcp/tools/parsers/clustal_parse.md) |
 | `contig_assemble` | Parsers | `GenBankParser.AssembleContig` | [doc](../../../../docs/mcp/tools/parsers/contig_assemble.md) |
 | `embl_features` | Parsers | `EmblParser.GetFeatures` | [doc](../../../../docs/mcp/tools/parsers/embl_features.md) |
 | `embl_parse` | Parsers | `EmblParser.Parse` | [doc](../../../../docs/mcp/tools/parsers/embl_parse.md) |
 | `embl_statistics` | Parsers | `EmblParser.Statistics` | [doc](../../../../docs/mcp/tools/parsers/embl_statistics.md) |
+| `fasta_build_index` | Parsers | `IndexedFasta.BuildIndex` | [doc](../../../../docs/mcp/tools/parsers/fasta_build_index.md) |
+| `fasta_fetch_region` | Parsers | `IndexedFasta.Fetch` | [doc](../../../../docs/mcp/tools/parsers/fasta_fetch_region.md) |
 | `fasta_format` | Parsers | `FastaParser.ToFasta` | [doc](../../../../docs/mcp/tools/parsers/fasta_format.md) |
 | `fasta_parse` | Parsers | `FastaParser.Parse` | [doc](../../../../docs/mcp/tools/parsers/fasta_parse.md) |
 | `fasta_write` | Parsers | `FastaParser.WriteFile` | [doc](../../../../docs/mcp/tools/parsers/fasta_write.md) |
@@ -40,6 +48,12 @@
 | `gff_filter` | Parsers | `GffParser.Filter*` | [doc](../../../../docs/mcp/tools/parsers/gff_filter.md) |
 | `gff_parse` | Parsers | `GffParser.Parse` | [doc](../../../../docs/mcp/tools/parsers/gff_parse.md) |
 | `gff_statistics` | Parsers | `GffParser.CalculateStatistics` | [doc](../../../../docs/mcp/tools/parsers/gff_statistics.md) |
+| `phylip_parse` | Parsers | `SequenceIO.ParsePhylip` | [doc](../../../../docs/mcp/tools/parsers/phylip_parse.md) |
+| `phylip_write` | Parsers | `SequenceIO.ToPhylip` | [doc](../../../../docs/mcp/tools/parsers/phylip_write.md) |
+| `sam_parse` | Parsers | `SequenceIO.ReadSam` | [doc](../../../../docs/mcp/tools/parsers/sam_parse.md) |
+| `sam_write` | Parsers | `SequenceIO.WriteSam` | [doc](../../../../docs/mcp/tools/parsers/sam_write.md) |
+| `tabix_index` | Parsers | `TabixIndexWriter.Build` | [doc](../../../../docs/mcp/tools/parsers/tabix_index.md) |
+| `tabix_query` | Parsers | `TabixReader.Query` | [doc](../../../../docs/mcp/tools/parsers/tabix_query.md) |
 | `vcf_classify` | Parsers | `VcfParser.ClassifyVariant` | [doc](../../../../docs/mcp/tools/parsers/vcf_classify.md) |
 | `vcf_filter` | Parsers | `VcfParser.Filter*` | [doc](../../../../docs/mcp/tools/parsers/vcf_filter.md) |
 | `vcf_has_flag` | Parsers | `VcfParser.HasInfoFlag` | [doc](../../../../docs/mcp/tools/parsers/vcf_has_flag.md) |
@@ -49,6 +63,7 @@
 | `vcf_is_indel` | Parsers | `VcfParser.IsIndel` | [doc](../../../../docs/mcp/tools/parsers/vcf_is_indel.md) |
 | `vcf_is_snp` | Parsers | `VcfParser.IsSNP` | [doc](../../../../docs/mcp/tools/parsers/vcf_is_snp.md) |
 | `vcf_parse` | Parsers | `VcfParser.Parse` | [doc](../../../../docs/mcp/tools/parsers/vcf_parse.md) |
+| `vcf_query_region` | Parsers | `IndexedVcfReader.Query` | [doc](../../../../docs/mcp/tools/parsers/vcf_query_region.md) |
 | `vcf_statistics` | Parsers | `VcfParser.CalculateStatistics` | [doc](../../../../docs/mcp/tools/parsers/vcf_statistics.md) |
 | `vcf_validate` | Parsers | `VcfParser.Validate` | [doc](../../../../docs/mcp/tools/parsers/vcf_validate.md) |
 | `vcf_variant_length` | Parsers | `VcfParser.GetVariantLength` | [doc](../../../../docs/mcp/tools/parsers/vcf_variant_length.md) |

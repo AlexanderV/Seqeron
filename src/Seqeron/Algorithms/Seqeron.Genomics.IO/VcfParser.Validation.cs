@@ -1,10 +1,15 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Text.Unicode;
+using Seqeron.Genomics.Core;
 
 namespace Seqeron.Genomics.IO;
 
-// Percent encoding (VCF 4.3 §1.2) and opt-in validation against VCF 4.3 §1.3-§1.6 and §5.4.
+// Percent encoding (VCF 4.3 §1.2) and opt-in validation against VCF 4.3 §1.2-§1.6 and §5.4, plus the record
+// rules EBI vcf-validator 0.10.2 adds (duplicate and ALT = REF alleles, AF range, INFO CIGAR). Rules that depend
+// on the declared version are in VcfParser.Validation.Versions.cs.
 public static partial class VcfParser
 {
     #region Percent encoding
@@ -111,7 +116,49 @@ public static partial class VcfParser
         /// <summary>A value does not match the header Type.</summary>
         ValueType,
         /// <summary>GT is malformed or refers to an allele the record does not have.</summary>
-        InvalidGenotype
+        InvalidGenotype,
+        /// <summary>The first line is not <c>##fileformat=VCFvX.Y</c>, or the line occurs again.</summary>
+        InvalidFileFormat,
+        /// <summary>A <c>##</c> line is not <c>##key=value</c> or a well-formed <c>##key=&lt;k=v,…&gt;</c>.</summary>
+        InvalidMetaLine,
+        /// <summary>A structured line lacks a required attribute (ID, Number, Type, Description).</summary>
+        MissingMetaAttribute,
+        /// <summary>An attribute of a structured line breaks its rule (ID, Number, Type, quoting, contig length or md5).</summary>
+        InvalidMetaValue,
+        /// <summary>Two structured lines of one kind have the same ID.</summary>
+        DuplicateMetaId,
+        /// <summary>A reserved INFO or FORMAT key is declared with another Number or Type than the file's version gives it.</summary>
+        ReservedKeyMismatch,
+        /// <summary>The <c>#CHROM</c> header line is missing, repeated, not the first non-meta line or malformed.</summary>
+        InvalidHeaderLine,
+        /// <summary>The file starts with a byte order mark.</summary>
+        ByteOrderMark,
+        /// <summary>The last line has no line separator.</summary>
+        MissingFinalNewline,
+        /// <summary>A line ends with a lone CR (VCF 4.3 allows CR+LF and LF).</summary>
+        InvalidLineSeparator,
+        /// <summary>A control character VCF 4.3 disallows, bytes that are not UTF-8, '=' in an INFO AA value, or
+        /// white space in an INFO value of a VCF 4.1 / 4.2 file.</summary>
+        InvalidCharacter,
+        /// <summary>The records of a CHROM do not form one contiguous block.</summary>
+        NonContiguousChrom,
+        /// <summary>POS is lower than that of an earlier record of the same CHROM.</summary>
+        UnsortedPosition,
+        /// <summary>An ALT allele is listed twice in a record.</summary>
+        DuplicateAltAllele,
+        /// <summary>An ALT allele equals REF.</summary>
+        AltEqualsRef,
+        /// <summary>A variant (CHROM, POS, REF, ALT after trimming shared bases) repeats in a later record.</summary>
+        DuplicateVariant,
+        /// <summary>An AF, GP or CNP value lies outside [0, 1].</summary>
+        ValueOutOfRange,
+        /// <summary>An INFO CIGAR value is not a SAM CIGAR string.</summary>
+        InvalidCigar,
+        /// <summary>A structural-variant or tandem-repeat INFO/FORMAT rule is broken: SVTYPE, END (all versions),
+        /// SVLEN (before 4.4) or the rules added by VCF 4.4.</summary>
+        InvalidStructuralVariant,
+        /// <summary>A PSL, PSO or PSQ sample value breaks the phasing rules of VCF 4.4.</summary>
+        InvalidPhasing
     }
 
     /// <summary>One violation of VCF 4.3 on one line.</summary>
@@ -130,41 +177,472 @@ public static partial class VcfParser
         string Message);
 
     /// <summary>
-    /// Validates a VCF file (plain or gzip/BGZF); see <see cref="Validate(string)"/>.
+    /// Validates a VCF file (plain or gzip/BGZF, or BCF through its VCF text); see <see cref="Validate(string)"/>.
+    /// The bytes are inspected as stored: a byte order mark and bytes that are not UTF-8 are reported.
     /// </summary>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
-    public static IReadOnlyList<VcfDiagnostic> ValidateFile(string filePath) => Validate(ReadText(filePath));
-
-    /// <summary>
-    /// Checks the data lines of VCF content against VCF 4.3: fixed columns, REF/ALT alphabet and syntax,
-    /// INFO/FORMAT/FILTER declarations, value counts (<c>Number</c>) and types (<c>Type</c>), and genotypes.
-    /// Parsing is not affected: <see cref="Parse"/> stays lenient and keeps values as written. An empty
-    /// result means that no violation was found; the header lines themselves are not checked.
-    /// </summary>
-    public static IReadOnlyList<VcfDiagnostic> Validate(string content)
+    public static IReadOnlyList<VcfDiagnostic> ValidateFile(string filePath)
     {
-        var diagnostics = new List<VcfDiagnostic>();
-        if (string.IsNullOrEmpty(content))
-            return diagnostics;
+        if (IsBcfContent(filePath))
+            return Validate(ReadText(filePath));
 
-        using var reader = new StringReader(content);
-        var header = ParseHeader(reader, out _);
-        var context = new ValidationContext(header, diagnostics);
-
-        using var lines = new StringReader(content);
-        int number = 0;
-        int columns = 0;
-        while (lines.ReadLine() is { } line)
+        byte[] bytes;
+        using (var stream = CompressedTextInput.OpenDetected(filePath))
+        using (var buffer = new MemoryStream())
         {
-            number++;
-            if (line.StartsWith("#CHROM", StringComparison.Ordinal))
-                columns = line.Split('\t').Length;
-            else if (!string.IsNullOrWhiteSpace(line) && line[0] != '#')
-                context.CheckLine(number, line.Split('\t'), columns);
+            stream.CopyTo(buffer);
+            bytes = buffer.ToArray();
+        }
+
+        // UTF-16: decode it, so that the only complaint about the encoding is the byte order mark.
+        if (bytes is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..])
+        {
+            using var reader = new StreamReader(new MemoryStream(bytes));
+            return Validate('\uFEFF' + reader.ReadToEnd());
+        }
+
+        // GetString keeps a UTF-8 byte order mark as U+FEFF, which Validate reports.
+        string content = Encoding.UTF8.GetString(bytes);
+        var diagnostics = (List<VcfDiagnostic>)Validate(content);
+        if (!Utf8.IsValid(bytes))
+        {
+            int line = 1;
+            foreach (var (text, _) in SplitLines(content))
+            {
+                if (text.Contains('\uFFFD'))
+                    break;
+                line++;
+            }
+
+            diagnostics.Add(new VcfDiagnostic(line, VcfDiagnosticKind.InvalidCharacter, "encoding", null, false,
+                "The file is not UTF-8."));
         }
 
         return diagnostics;
     }
+
+    /// <summary>
+    /// Checks VCF content against VCF 4.3 and the version-dependent rules of VCF 4.1-4.4. File (§1.2): not empty, no byte order mark, a line separator after the
+    /// last line, and (files declaring VCFv4.3 or later) only CR+LF or LF separators and no disallowed control
+    /// characters. Header (§1.4, §1.5): <c>##fileformat</c> first, well-formed meta-information lines, the
+    /// required attributes and value rules of INFO, FORMAT, FILTER, ALT, contig and other structured lines, unique
+    /// IDs, the reserved key definitions of the declared version (4.1 to 4.4), <c>assembly</c> / <c>pedigreeDB</c>
+    /// URLs, META / SAMPLE / PEDIGREE rules, structural variant types of colon-separated ALT IDs and the
+    /// <c>#CHROM</c> line. Data lines: fixed
+    /// columns, each CHROM in one block sorted by POS (§1.6.1), REF/ALT alphabet and syntax, INFO/FORMAT/FILTER
+    /// declarations, value counts (<c>Number</c>) and types (<c>Type</c>), genotypes, and GP/CNP in [0, 1] (VCFv4.3
+    /// or later). As EBI vcf-validator does, also: no repeated or ALT = REF allele, no variant listed twice
+    /// (symbolic alleles are not compared), AF in [0, 1] and INFO CIGAR values that are SAM CIGAR strings.
+    /// From VCFv4.4 on, the structural variant, tandem repeat and phase-set rules of that version are checked too
+    /// (SVLEN, SVCLAIM, confidence intervals, RN / RUS / RUL / RUC / RB / RUB, PSL / PSO / PSQ).
+    /// Parsing is not affected: <see cref="Parse"/> stays lenient and keeps values as written. An empty
+    /// result means that no violation was found.
+    /// </summary>
+    public static IReadOnlyList<VcfDiagnostic> Validate(string content)
+    {
+        var diagnostics = new List<VcfDiagnostic>();
+        content ??= "";
+        if (content.StartsWith('\uFEFF'))
+        {
+            diagnostics.Add(new VcfDiagnostic(1, VcfDiagnosticKind.ByteOrderMark, "file", null, true,
+                "VCF files must not contain a byte order mark."));
+            content = content[1..];
+        }
+
+        if (content.Length == 0)
+        {
+            diagnostics.Add(new VcfDiagnostic(1, VcfDiagnosticKind.InvalidFileFormat, "fileformat", null, true,
+                "The file is empty; the ##fileformat line is required."));
+            return diagnostics;
+        }
+
+        using var reader = new StringReader(content);
+        var header = ParseHeader(reader, out _);
+        var context = new ValidationContext(header, diagnostics);
+        bool version43 = IsVersionAtLeast(header.FileFormat, "VCFv4.3");
+
+        var headerCheck = new HeaderValidation(header.FileFormat, diagnostics);
+        int number = 0;
+        int columns = 0;
+        foreach (var (line, separator) in SplitLines(content))
+        {
+            number++;
+            if (version43 && line.AsSpan().IndexOfAny(DisallowedCharacters) is int bad and >= 0)
+            {
+                diagnostics.Add(new VcfDiagnostic(number, VcfDiagnosticKind.InvalidCharacter, "line", null, false,
+                    $"Control character U+{(int)line[bad]:X4} is not allowed."));
+            }
+
+            headerCheck.CheckLine(number, line);
+            if (line.StartsWith("#CHROM", StringComparison.Ordinal))
+                columns = line.Split('\t').Length;
+            else if (!string.IsNullOrWhiteSpace(line) && line[0] != '#')
+                context.CheckLine(number, line.Split('\t'), columns);
+
+            if (separator.Length == 0)
+            {
+                diagnostics.Add(new VcfDiagnostic(number, VcfDiagnosticKind.MissingFinalNewline, "line", null, false,
+                    "The last line must end with a line separator."));
+            }
+            else if (version43 && separator == "\r")
+            {
+                diagnostics.Add(new VcfDiagnostic(number, VcfDiagnosticKind.InvalidLineSeparator, "line", null, false,
+                    "Line separators must be CR+LF or LF."));
+            }
+        }
+
+        headerCheck.Finish(number);
+        return diagnostics;
+    }
+
+    // VCF 4.3 §1.2: U+0000-U+0008, U+000B-U+000C and U+000E-U+001F are disallowed.
+    private static readonly SearchValues<char> DisallowedCharacters = SearchValues.Create(
+        Enumerable.Range(0, 0x20).Where(c => c is not ('\t' or '\n' or '\r')).Select(c => (char)c).ToArray());
+
+    private static bool IsVersionAtLeast(string fileFormat, string version) =>
+        fileFormat.StartsWith("VCFv4.", StringComparison.Ordinal) && string.CompareOrdinal(fileFormat, version) >= 0;
+
+    // The lines StringReader yields, each with its separator ("" for a last line without one).
+    private static IEnumerable<(string Line, string Separator)> SplitLines(string content)
+    {
+        int start = 0;
+        while (start < content.Length)
+        {
+            int end = content.AsSpan(start).IndexOfAny('\r', '\n');
+            if (end < 0)
+            {
+                yield return (content[start..], "");
+                yield break;
+            }
+
+            end += start;
+            string separator = content.AsSpan(end).StartsWith("\r\n") ? "\r\n" : content.Substring(end, 1);
+            yield return (content[start..end], separator);
+            start = end + separator.Length;
+        }
+    }
+
+    #region Header validation
+
+    // VCF 4.3 §1.4.2: a "fileformat" line is required and must be the first line.
+    [GeneratedRegex(@"^##fileformat=VCFv[0-9]+\.[0-9]+$")]
+    private static partial Regex FileFormatRegex();
+
+    // VCF 4.3 §1.4.7: contig names.
+    [GeneratedRegex(@"^[0-9A-Za-z!#$%&+./:;?@^_|~-][0-9A-Za-z!#$%&*+./:;=?@^_|~-]*$")]
+    private static partial Regex ContigNameRegex();
+
+    [GeneratedRegex("^[0-9a-f]{32}$")]
+    private static partial Regex Md5Regex();
+
+    [GeneratedRegex(@"^([0-9]+|A|R|G|\.)$")]
+    private static partial Regex NumberRegex();
+
+    private readonly record struct MetaAttribute(string Value, bool Quoted);
+
+    private sealed partial class HeaderValidation(string fileFormat, List<VcfDiagnostic> diagnostics)
+    {
+        private static readonly string[] FixedColumns =
+            ["#CHROM", "POS", "ID", "REF", "ALT", "QUAL", "FILTER", "INFO"];
+
+        private readonly HashSet<(string Key, string Id)> _ids = new();
+        private bool _headerSeen;
+        private bool _dataSeen;
+        private bool _missingHeaderReported;
+        private int _line;
+
+        private void Add(VcfDiagnosticKind kind, string field, string message, bool rejected = false) =>
+            diagnostics.Add(new VcfDiagnostic(_line, kind, field, null, rejected, message));
+
+        public void CheckLine(int number, string line)
+        {
+            _line = number;
+            if (number == 1 && !line.StartsWith("##fileformat=", StringComparison.Ordinal))
+                Add(VcfDiagnosticKind.InvalidFileFormat, "fileformat", "The first line must be ##fileformat.", rejected: true);
+
+            if (line.StartsWith("##", StringComparison.Ordinal))
+            {
+                if (_headerSeen || _dataSeen)
+                    Add(VcfDiagnosticKind.InvalidMetaLine, "line", "Meta-information lines must precede the #CHROM line.", rejected: true);
+                else
+                    CheckMeta(line);
+            }
+            else if (line.StartsWith('#'))
+            {
+                CheckColumnLine(line);
+            }
+            else if (!string.IsNullOrWhiteSpace(line))
+            {
+                _dataSeen = true;
+                if (!_headerSeen && !_missingHeaderReported)
+                {
+                    _missingHeaderReported = true;
+                    Add(VcfDiagnosticKind.InvalidHeaderLine, "#CHROM", "A data line precedes the #CHROM line.", rejected: true);
+                }
+            }
+        }
+
+        public void Finish(int lineCount)
+        {
+            _line = lineCount;
+            if (!_headerSeen && !_missingHeaderReported)
+                Add(VcfDiagnosticKind.InvalidHeaderLine, "#CHROM", "The #CHROM header line is missing.", rejected: true);
+        }
+
+        // VCF 4.3 §1.5: 8 fixed tab-delimited columns, then FORMAT and unique sample names, no trailing tab.
+        private void CheckColumnLine(string line)
+        {
+            if (_headerSeen || _dataSeen)
+            {
+                Add(VcfDiagnosticKind.InvalidHeaderLine, "#CHROM", "Only one #CHROM line, before the data, is allowed.", rejected: true);
+                return;
+            }
+
+            _headerSeen = true;
+            var names = line.Split('\t');
+            if (names.Length < FixedColumns.Length || !names.Take(FixedColumns.Length).SequenceEqual(FixedColumns))
+            {
+                Add(VcfDiagnosticKind.InvalidHeaderLine, "#CHROM",
+                    "The header line must name the tab-delimited columns " + string.Join(' ', FixedColumns) + ".", rejected: true);
+                return;
+            }
+
+            if (names.Length > 8 && (names[8] != "FORMAT" || names.Length == 9))
+                Add(VcfDiagnosticKind.InvalidHeaderLine, "FORMAT", "Column 9 must be FORMAT, followed by sample names.", rejected: true);
+
+            var samples = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var sample in names.Skip(9))
+            {
+                if (sample.Length == 0)
+                    Add(VcfDiagnosticKind.InvalidHeaderLine, "sample", "Empty sample name (or trailing tab).", rejected: true);
+                else if (!samples.Add(sample))
+                    Add(VcfDiagnosticKind.InvalidHeaderLine, sample, $"Sample '{sample}' is repeated.", rejected: true);
+            }
+        }
+
+        private void CheckMeta(string line)
+        {
+            int eq = line.IndexOf('=');
+            if (eq <= 2 || eq == line.Length - 1)
+            {
+                Add(VcfDiagnosticKind.InvalidMetaLine, "line", "A meta-information line is ##key=value with a non-empty key and value.");
+                return;
+            }
+
+            string key = line[2..eq], value = line[(eq + 1)..];
+            if (key == "fileformat")
+            {
+                if (_line != 1)
+                    Add(VcfDiagnosticKind.InvalidFileFormat, key, "A single ##fileformat line, the first one, is allowed.", rejected: false);
+                else if (!FileFormatRegex().IsMatch(line))
+                    Add(VcfDiagnosticKind.InvalidFileFormat, key, $"'{value}' is not VCFvX.Y.");
+                return;
+            }
+
+            // "##assembly=url" (§1.4.6) and "##pedigreeDB=URL" (§1.4.9); VCF 4.1/4.2 and vcf-validator write the
+            // latter as <URL>.
+            if (key is "pedigreeDB" or "assembly")
+            {
+                var url = key == "pedigreeDB" && value is ['<', .., '>'] ? value[1..^1] : value;
+                if (value == "<>")
+                    Add(VcfDiagnosticKind.InvalidMetaLine, key, $"##{key} has an empty URL.");
+                else if (!UrlRegex().IsMatch(url))
+                    Add(VcfDiagnosticKind.InvalidMetaValue, key, $"##{key} value '{value}' is not a URL (scheme://…).");
+                return;
+            }
+
+            if (value[0] != '<')
+            {
+                if (key is "INFO" or "FORMAT" or "FILTER" or "ALT" or "contig" or "META" or "SAMPLE" or "PEDIGREE")
+                    Add(VcfDiagnosticKind.InvalidMetaLine, key, $"##{key} must be a structured <…> line.");
+                return;
+            }
+
+            if (ParseStructured(value) is not { } attributes)
+            {
+                Add(VcfDiagnosticKind.InvalidMetaLine, key, $"##{key} is not a well-formed <key=value,…> list.");
+                return;
+            }
+
+            CheckStructured(key, attributes);
+        }
+
+        // §1.4: the default fields come first ("extra fields can be included after the default fields").
+        private void CheckOrder(string key, Dictionary<string, MetaAttribute> attributes)
+        {
+            string[] defaults = key switch
+            {
+                "INFO" or "FORMAT" => ["ID", "Number", "Type", "Description"],
+                "FILTER" or "ALT" => ["ID", "Description"],
+                "contig" or "META" or "SAMPLE" => ["ID"],
+                // VCF 4.1 / 4.2 write "##PEDIGREE=<Name_0=G0-ID,Name_1=G1-ID,...>", without an ID.
+                "PEDIGREE" when !PedigreeWithoutId => ["ID"],
+                _ => []
+            };
+
+            // Attributes are only added to the dictionary, so it enumerates them in the order written.
+            if (defaults.All(attributes.ContainsKey) && !attributes.Keys.Take(defaults.Length).SequenceEqual(defaults))
+            {
+                Add(VcfDiagnosticKind.InvalidMetaLine, key,
+                    $"##{key} must start with {string.Join(", ", defaults)}, in this order.");
+            }
+        }
+
+        // <k=v,k="v \" w",k=[a, b]>: null when not well-formed or a key repeats.
+        private static Dictionary<string, MetaAttribute>? ParseStructured(string value)
+        {
+            if (value.Length < 2 || value[^1] != '>')
+                return null;
+
+            string body = value[1..^1];
+            var result = new Dictionary<string, MetaAttribute>(StringComparer.Ordinal);
+            int i = 0;
+            while (i < body.Length)
+            {
+                int eq = body.IndexOf('=', i);
+                if (eq <= i)
+                    return null;
+                string name = body[i..eq];
+                if (name.IndexOfAny([',', '"']) >= 0 || name.Any(char.IsWhiteSpace))
+                    return null;
+
+                i = eq + 1;
+                bool quoted = i < body.Length && body[i] == '"';
+                int end;
+                if (quoted)
+                {
+                    end = i + 1;
+                    while (end < body.Length && body[end] != '"')
+                        end += body[end] == '\\' ? 2 : 1;
+                    if (end >= body.Length)
+                        return null;
+                    end++; // past the closing quote
+                }
+                else
+                {
+                    // META lines list their Values as [a, b].
+                    int close = i < body.Length && body[i] == '[' ? body.IndexOf(']', i) : -1;
+                    end = body.IndexOf(',', close < 0 ? i : close);
+                    if (end < 0)
+                        end = body.Length;
+                }
+
+                string text = quoted ? body[(i + 1)..(end - 1)] : body[i..end];
+                if (!result.TryAdd(name, new MetaAttribute(text, quoted)))
+                    return null;
+
+                if (end < body.Length && (body[end] != ',' || end == body.Length - 1))
+                    return null;
+                i = end + 1;
+            }
+
+            return result;
+        }
+
+        private void CheckStructured(string key, Dictionary<string, MetaAttribute> attributes)
+        {
+            CheckOrder(key, attributes);
+
+            if (key == "PEDIGREE")
+                CheckPedigree(attributes);
+
+            if (!attributes.TryGetValue("ID", out var idAttribute) || idAttribute.Value.Length == 0)
+            {
+                if (key == "PEDIGREE" && PedigreeWithoutId && idAttribute.Value == null)
+                    return;
+
+                Add(VcfDiagnosticKind.MissingMetaAttribute, key, $"##{key} has no ID.");
+                return;
+            }
+
+            string id = idAttribute.Value;
+            if (!_ids.Add((key, id)))
+                Add(VcfDiagnosticKind.DuplicateMetaId, id, $"##{key} ID '{id}' is repeated.");
+
+            switch (key)
+            {
+                case "INFO" or "FORMAT":
+                    CheckField(key, id, attributes);
+                    break;
+                case "FILTER" or "ALT":
+                    Require(key, id, attributes, "Description");
+                    CheckQuoting(key, id, attributes);
+                    if (key == "FILTER" && (id == "0" || id.Any(c => char.IsWhiteSpace(c) || c == ';')))
+                        Add(VcfDiagnosticKind.InvalidMetaValue, id, $"FILTER ID '{id}' is '0' or holds white space or ';'.");
+                    if (key == "ALT" && id.Any(c => char.IsWhiteSpace(c) || c is ',' or '<' or '>'))
+                        Add(VcfDiagnosticKind.InvalidMetaValue, id, $"ALT ID '{id}' holds white space, a comma or an angle bracket.");
+                    if (key == "ALT" && !HasValidSvType(id, fileFormat))
+                        Add(VcfDiagnosticKind.InvalidMetaValue, id, $"ALT ID '{id}' does not start with a structural variant type.");
+                    break;
+                case "META":
+                    // vcf-validator applies these rules to 4.3+ only (4.1/4.2 have no META line).
+                    if (IsVersionAtLeast(fileFormat, "VCFv4.3"))
+                        CheckMetaLine(id, attributes);
+                    break;
+                case "SAMPLE":
+                    CheckSampleLine(id, attributes);
+                    break;
+                case "contig":
+                    if (!ContigNameRegex().IsMatch(id))
+                        Add(VcfDiagnosticKind.InvalidMetaValue, id, $"'{id}' is not a contig name.");
+                    if (attributes.TryGetValue("length", out var length) &&
+                        !long.TryParse(length.Value, NumberStyles.None, CultureInfo.InvariantCulture, out _))
+                        Add(VcfDiagnosticKind.InvalidMetaValue, id, $"contig length '{length.Value}' is not a non-negative integer.");
+                    if (attributes.TryGetValue("md5", out var md5) && !Md5Regex().IsMatch(md5.Value))
+                        Add(VcfDiagnosticKind.InvalidMetaValue, id, "contig md5 is not 32 lower-case hexadecimal digits.");
+                    break;
+            }
+        }
+
+        private void CheckField(string key, string id, Dictionary<string, MetaAttribute> attributes)
+        {
+            bool info = key == "INFO";
+            if (!(info ? InfoKeyRegex() : FormatKeyRegex()).IsMatch(id))
+                Add(VcfDiagnosticKind.InvalidMetaValue, id, $"'{id}' is not a valid {key} key.");
+
+            bool hasNumber = Require(key, id, attributes, "Number");
+            bool hasType = Require(key, id, attributes, "Type");
+            Require(key, id, attributes, "Description");
+            CheckQuoting(key, id, attributes);
+
+            string number = hasNumber ? attributes["Number"].Value : "";
+            string type = hasType ? attributes["Type"].Value : "";
+            if (hasNumber && !NumberRegex().IsMatch(number) && !(!info && IsFormatOnlyNumber(number, fileFormat)))
+                Add(VcfDiagnosticKind.InvalidMetaValue, id, $"Number='{number}' is not an integer, A, R, G or '.'.");
+            if (hasType && type is not ("Integer" or "Float" or "Character" or "String") && !(info && type == "Flag"))
+                Add(VcfDiagnosticKind.InvalidMetaValue, id, $"Type='{type}' is not allowed in {key}.");
+            if (info && type == "Flag" && hasNumber && number != "0")
+                Add(VcfDiagnosticKind.InvalidMetaValue, id, "A Flag has Number=0.");
+
+            if (hasNumber && hasType && TryGetReserved(fileFormat, info, id, out var reserved) &&
+                ((reserved.Number != "." && reserved.Number != number) || (reserved.Type != "." && reserved.Type != type)))
+            {
+                Add(VcfDiagnosticKind.ReservedKeyMismatch, id,
+                    $"{key} '{id}' is reserved with Number={reserved.Number}, Type={reserved.Type}.");
+            }
+        }
+
+        private bool Require(string key, string id, Dictionary<string, MetaAttribute> attributes, string name)
+        {
+            if (attributes.ContainsKey(name))
+                return true;
+            Add(VcfDiagnosticKind.MissingMetaAttribute, id, $"##{key} '{id}' has no {name}.");
+            return false;
+        }
+
+        // §1.4: Description and every extra field of these lines is a quoted string (IDX is the BCF dictionary index).
+        private void CheckQuoting(string key, string id, Dictionary<string, MetaAttribute> attributes)
+        {
+            bool field = key is "INFO" or "FORMAT";
+            foreach (var (name, attribute) in attributes)
+            {
+                if (!attribute.Quoted && name is not ("ID" or "IDX") && !(field && name is "Number" or "Type"))
+                    Add(VcfDiagnosticKind.InvalidMetaValue, id, $"{name} of ##{key} '{id}' must be a quoted string.");
+            }
+        }
+    }
+
+    #endregion
 
     private const string Bases = "[ACGTNacgtn]+";
     private const string Mate = @"(<[^\s,<>\[\]:]+>|[^\s,<>\[\]]+):[0-9]+";
@@ -202,14 +680,24 @@ public static partial class VcfParser
     // VCF 4.3 §1.3: the eight smallest 32-bit values are reserved by BCF.
     private const long MinVcfInteger = int.MinValue + 8L;
 
-    private sealed class ValidationContext
+    private sealed partial class ValidationContext
     {
         private readonly Dictionary<string, (string Number, string Type)> _info = new(StringComparer.Ordinal);
         private readonly Dictionary<string, (string Number, string Type)> _format = new(StringComparer.Ordinal);
         private readonly HashSet<string> _filters = new(StringComparer.Ordinal) { "PASS" };
         private readonly List<VcfDiagnostic> _diagnostics;
         private readonly bool _leadingPhase;
+        private readonly bool _probabilityRange;
+        private readonly string _version;
+        private readonly bool _structuralVariantRules;
+        private readonly bool _localAlleles;
         private int _line;
+
+        // Order of the records (§1.6.1) and variants already seen on the current CHROM.
+        private readonly HashSet<string> _chroms = new(StringComparer.Ordinal);
+        private readonly HashSet<(long Position, string Ref, string Alt)> _variants = new();
+        private string? _chrom;
+        private int _previousPosition;
 
         public ValidationContext(VcfHeader header, List<VcfDiagnostic> diagnostics)
         {
@@ -217,8 +705,12 @@ public static partial class VcfParser
             foreach (var f in header.FormatFields) _format[f.Id] = (f.Number, f.Type);
             foreach (var f in header.FilterFields) _filters.Add(f.Id);
             _diagnostics = diagnostics;
-            _leadingPhase = header.FileFormat.StartsWith("VCFv4.", StringComparison.Ordinal) &&
-                            string.CompareOrdinal(header.FileFormat, "VCFv4.4") >= 0;
+            _version = header.FileFormat;
+            _structuralVariantRules = IsVersionAtLeast(header.FileFormat, "VCFv4.4");
+            _leadingPhase = IsVersionAtLeast(header.FileFormat, "VCFv4.4");
+            _localAlleles = IsVersionAtLeast(header.FileFormat, "VCFv4.5");
+            // VCF 4.1 and 4.2 define GP as phred-scaled; from 4.3 it is a probability.
+            _probabilityRange = IsVersionAtLeast(header.FileFormat, "VCFv4.3");
         }
 
         private void Add(VcfDiagnosticKind kind, string field, string message, bool rejected = false, int? sample = null) =>
@@ -243,8 +735,10 @@ public static partial class VcfParser
 
             if (fields[0].Length == 0 || fields[0].Any(char.IsWhiteSpace))
                 Add(VcfDiagnosticKind.InvalidChrom, "CHROM", $"'{fields[0]}' is empty or contains white space.");
-            if (!int.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out _))
+            bool hasPosition = int.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out int position);
+            if (!hasPosition)
                 Add(VcfDiagnosticKind.InvalidPosition, "POS", $"'{fields[1]}' is not a non-negative integer.", rejected: true);
+            CheckOrder(fields[0], hasPosition ? position : null);
 
             CheckList(fields[2], "ID", VcfDiagnosticKind.InvalidId);
 
@@ -256,7 +750,11 @@ public static partial class VcfParser
             {
                 if (!AltRegex().IsMatch(alt))
                     Add(VcfDiagnosticKind.InvalidAlt, "ALT", $"'{alt}' is not a VCF 4.3 allele.");
+                else if (alt is ['<', .., '>'] && !HasValidSvType(alt[1..^1], _version))
+                    Add(VcfDiagnosticKind.InvalidAlt, "ALT", $"'{alt}' does not start with a structural variant type.");
             }
+
+            CheckAlleles(fields[3], fields[4].Split(','), hasPosition ? position : null);
 
             if (fields[5] != "." && !FloatRegex().IsMatch(fields[5]))
                 Add(VcfDiagnosticKind.InvalidQual, "QUAL", $"'{fields[5]}' is not a Float.");
@@ -273,9 +771,121 @@ public static partial class VcfParser
                 }
             }
 
-            CheckInfo(fields[7], alts.Length);
+            var info = CheckInfo(fields[7], alts.Length);
+            if (_version.StartsWith("VCFv4.", StringComparison.Ordinal))
+            {
+                CheckSvType(info);
+                if (!_structuralVariantRules)
+                    CheckSvLengthDifference(fields[3], alts, info);
+                if (hasPosition && BasesRegex().IsMatch(fields[3]))
+                    CheckEnd(position, fields, alts, info);
+            }
+
+            if (_structuralVariantRules)
+                CheckStructuralVariants(alts, info, fields.Length > 8 ? fields[8].Split(':') : []);
             if (fields.Length > 8)
                 CheckSamples(fields, alts.Length, headerColumns);
+        }
+
+        // §1.6.1: "All entries for a specific CHROM must form a contiguous block" and "Positions are sorted
+        // numerically, in increasing order, within each reference sequence CHROM" (equal positions are allowed).
+        // vcf-validator compares an angle-bracketed CHROM "<ID>" as ID (its corpus has "<1>" inside the block of "1").
+        private void CheckOrder(string chrom, int? position)
+        {
+            if (chrom is ['<', .., '>'])
+                chrom = chrom[1..^1];
+
+            if (!string.Equals(chrom, _chrom, StringComparison.Ordinal))
+            {
+                if (!_chroms.Add(chrom))
+                    Add(VcfDiagnosticKind.NonContiguousChrom, "CHROM", $"The records of '{chrom}' are not contiguous.");
+                _chrom = chrom;
+                _previousPosition = 0;
+                _variants.Clear();
+            }
+
+            if (position is not int current)
+                return;
+            if (current < _previousPosition)
+                Add(VcfDiagnosticKind.UnsortedPosition, "POS", $"Position {current} follows {_previousPosition} on '{chrom}'.");
+            else
+                _previousPosition = current;
+        }
+
+        // Rules of EBI vcf-validator 0.10.2 (Record::check_alternate_allele_structure and the duplicate variant
+        // cache). Allele case is not significant (§1.6.1). Symbolic <ID> alleles are not compared: records may list
+        // them more than once (SVLEN tells them apart), and vcf-validator only warns.
+        private void CheckAlleles(string reference, string[] alts, int? position)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var alt in alts)
+            {
+                if (alt.Length == 0 || alt[0] == '<')
+                    continue;
+
+                if (!seen.Add(alt))
+                {
+                    Add(VcfDiagnosticKind.DuplicateAltAllele, "ALT", $"Allele '{alt}' is listed twice.");
+                }
+                else if (string.Equals(alt, reference, StringComparison.OrdinalIgnoreCase))
+                {
+                    Add(VcfDiagnosticKind.AltEqualsRef, "ALT", $"Allele '{alt}' equals REF.");
+                }
+                else if (position is int pos)
+                {
+                    var variant = Trim(pos, reference.ToUpperInvariant(), alt.ToUpperInvariant());
+                    if (!_variants.Add(variant))
+                    {
+                        Add(VcfDiagnosticKind.DuplicateVariant, "ALT",
+                            $"Variant {_chrom}:{variant.Position}:{variant.Ref}>{variant.Alt} occurs in an earlier record.");
+                    }
+                }
+            }
+        }
+
+        // Removes the shared suffix, then the shared prefix, of REF and ALT (vcf-validator's normalize).
+        private static (long Position, string Ref, string Alt) Trim(long position, string reference, string alt)
+        {
+            int end = 0;
+            while (end < reference.Length && end < alt.Length && reference[^(end + 1)] == alt[^(end + 1)])
+                end++;
+            reference = reference[..^end];
+            alt = alt[..^end];
+
+            int start = 0;
+            while (start < reference.Length && start < alt.Length && reference[start] == alt[start])
+                start++;
+            return (position + start, reference[start..], alt[start..]);
+        }
+
+        // Every value of AF (vcf-validator) and of GP / CNP (§1.6.2) lies in [0, 1]; non-numbers are a Type matter.
+        private void CheckProbabilities(string key, string value, int? sample)
+        {
+            foreach (var item in value.Split(','))
+            {
+                if (!FloatRegex().IsMatch(item))
+                    continue;
+
+                bool outside = item.Contains("inf", StringComparison.OrdinalIgnoreCase) ||
+                    double.TryParse(item, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) &&
+                    (number < 0 || number > 1);
+                if (outside)
+                    Add(VcfDiagnosticKind.ValueOutOfRange, key, $"'{key}' value {item} is not in [0, 1].", sample: sample);
+            }
+        }
+
+        // vcf-validator: each INFO CIGAR value is a SAM CIGAR string ('*' is not one here; '.' is missing).
+        private void CheckCigars(string value)
+        {
+            foreach (var item in value.Split(','))
+            {
+                if (item == ".")
+                    continue;
+
+                var cigar = DecodePercentEncoding(item);
+                if (cigar == "*" || !Cigar.TryParse(cigar, out _, out _))
+                    Add(VcfDiagnosticKind.InvalidCigar, "CIGAR", $"'{item}' is not a CIGAR string.");
+            }
         }
 
         // ID and FILTER: ';'-separated, no white space, no repeats.
@@ -291,10 +901,11 @@ public static partial class VcfParser
             }
         }
 
-        private void CheckInfo(string column, int altCount)
+        private Dictionary<string, string?> CheckInfo(string column, int altCount)
         {
+            var info = new Dictionary<string, string?>(StringComparer.Ordinal);
             if (column == ".")
-                return;
+                return info;
 
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var part in column.Split(';'))
@@ -307,6 +918,14 @@ public static partial class VcfParser
                     Add(VcfDiagnosticKind.InvalidKey, key, $"'{key}' is not a valid INFO key.");
                 if (!seen.Add(key))
                     Add(VcfDiagnosticKind.DuplicateKey, key, $"INFO key '{key}' is repeated.");
+                info.TryAdd(key, value);
+
+                if (value != null)
+                    CheckInfoCharacters(key, value);
+                if (value != null && key == "AF")
+                    CheckProbabilities(key, value, sample: null);
+                else if (value != null && key == "CIGAR")
+                    CheckCigars(value);
 
                 if (!_info.TryGetValue(key, out var definition))
                 {
@@ -327,6 +946,8 @@ public static partial class VcfParser
                     CheckValues(key, value, definition, altCount, ploidy: null, sample: null);
                 }
             }
+
+            return info;
         }
 
         private void CheckSamples(string[] fields, int altCount, int headerColumns)
@@ -368,12 +989,20 @@ public static partial class VcfParser
                 int? ploidy = null;
                 if (gt >= 0 && gt < values.Length)
                     ploidy = CheckGenotype(values[gt], altCount, sample);
+                int? localAlts = _localAlleles ? CheckLocalAlleles(keys, values, altCount, sample) : null;
 
                 for (int k = 0; k < keys.Length && k < values.Length; k++)
                 {
-                    if (k != gt && _format.TryGetValue(keys[k], out var definition))
-                        CheckValues(keys[k], values[k], definition, altCount, ploidy, sample);
+                    if (_probabilityRange && keys[k] is "GP" or "CNP")
+                        CheckProbabilities(keys[k], values[k], sample);
+                    // An empty LAA is the empty list (the specification's "0/0::30:0").
+                    if (k != gt && !(_localAlleles && keys[k] == "LAA" && values[k].Length == 0) &&
+                        _format.TryGetValue(keys[k], out var definition))
+                        CheckValues(keys[k], values[k], definition, altCount, ploidy, sample, localAlts);
                 }
+
+                if (_structuralVariantRules && gt == 0)
+                    CheckPhasing(keys, values, sample);
             }
         }
 
@@ -398,7 +1027,8 @@ public static partial class VcfParser
         }
 
         private void CheckValues(
-            string key, string value, (string Number, string Type) definition, int altCount, int? ploidy, int? sample)
+            string key, string value, (string Number, string Type) definition, int altCount, int? ploidy, int? sample,
+            int? localAlts = null)
         {
             // A single '.' stands for the whole missing field, whatever its Number (VCF 4.3 §1.6.2).
             if (value == ".")
@@ -407,8 +1037,14 @@ public static partial class VcfParser
             var values = value.Split(',');
             bool countOk = definition.Number switch
             {
+                "LA" => localAlts is not int la || values.Length == la,
+                "LR" => localAlts is not int lr || values.Length == lr + 1,
+                "LG" => localAlts is not int lg || (ploidy is int lp
+                    ? values.Length == GenotypeCount(lg + 1, lp)
+                    : values.Length == lg + 1 || values.Length == GenotypeCount(lg + 1, 2)),
                 "A" => values.Length == altCount,
                 "R" => values.Length == altCount + 1,
+                "P" => ploidy is not int alleles || values.Length == alleles,
                 "G" => ploidy is int p
                     ? values.Length == GenotypeCount(altCount + 1, p)
                     : values.Length == altCount + 1 || values.Length == GenotypeCount(altCount + 1, 2),

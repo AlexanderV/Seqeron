@@ -92,6 +92,46 @@ MCP exposure (WP-R3-2, `Seqeron.Mcp.Annotation.Tests`): `compute_triplet_feature
 
 Differences from the package (documented, not simplifications): MFE/structure from the canonical Turner-2004 engine (package: RNAfold 1.x); shuffles with `DinucleotideShuffle` (package: randfold's triplet-swap shuffle with Perl `rand`), so the p-value feature is statistical (fixed default seed 1); model licence not stated (numeric parameters only) — owner decision.
 
+## 4d. F58 — microPred structure features dF, dS, dS/L (2026-12-23)
+
+Tests: `MiRnaAnalyzer_MicroPred_Tests.cs` (data: `MiRnaMicroPredReferenceData.cs`, 37 dF rows + 24 dS rows, facts from the package output shipped with SMIRP/HuntMi), `StatisticsHelper_SymmetricEigenvalues_Tests.cs` (numpy `eigvalsh`), heavy tier `B13HeavyMicroPred.cs` (7 properties/metamorphic).
+
+| ID | Test | Oracle |
+|----|------|--------|
+| MPD1-MPD3 | single helix + hairpin = 2; chain of k 2-nt bulges = path graph P(k+2): 2 - 2cos(pi/(k+2)); multiloop with two hairpins = star K(1,3): 1 | Laplacian spectrum of path / star graphs (Fiedler 1973) |
+| MPD4-MPD7 | 1x1 mismatch and 1-nt bulge absorbed, 1x2 loop / 2-nt bulge counted; no helix = 0 (Fiedler convention); outer lone pair at position 0 kept; bracket families; crossing / unbalanced rejected | package behaviour (reverse-engineered rule) and definition |
+| MPD8 | 37 shipped hairpins covering every lone-pair class (|dF - package| < 1e-5; all 1973 shipped values reproduced, max 5e-7) | `results/<set>/<set>.fasta.all_features` col 6 of SMIRP/HuntMi |
+| MPE1 | five NNDB hairpin examples (6-nt loop, GG first mismatch, special tetraloop CcgagG, all-C loop, special GU closure): dG within 0.006, dH within 0.08 of the NNDB sums | NNDB Turner 2004 section 5.3 worked examples (rounding of the enthalpy tables to 0.1) |
+| MPE2 | dS = 1000 (dH - dG)/310.15; dG(T) linear in T through (dH, dS) | `melt.pl` formula; RESCALE_dG model |
+| MPE3 | 24 shipped hairpins: Pearson > 0.5, median relative difference < 20 %, dS < 0 (full-set values: 0.929 / 10 % / mean +10 cal/(mol K)) | package dS (UNAfold 3.6, Turner 1999): statistical only |
+| MPS1 | `ComputeMicroPredStructureFeatures`: default structure = `CalculateMfeStructure`, consistent fields, T = U, case | internal consistency |
+| eigen | 8 numpy matrices (random, K5, P7, badly scaled), path-Laplacian closed form, 2x2 closed form, guards | numpy 2.5.3 `numpy.linalg.eigvalsh` |
+
+Independent cross-check (not committed): ViennaRNA 2.8 default (Turner 2004) `eval_structure` at 27/47 C on the 1973 shipped structures vs `CalculateMicroPredEntropy`: Pearson 0.9998, median |difference| 2.1 cal/(mol K) (ViennaRNA's dcal rounding), 1939/1973 within 10; max 64 where the NNDB-only terms ViennaRNA lacks apply. Same ViennaRNA with `params_load_RNA_Turner1999()` slope: Pearson 0.985 with the package dS but a -121 cal/(mol K) bias.
+
+## 4e. F59 — microPred classifier (Batuwita & Palade 2009; authors' model, 2026-12-23)
+
+The model (`best-smote.model`) and range file are the numbers of the authors' package (Rukshan Batuwita, Vasile Palade, University of Oxford), reproduced unchanged; Seqeron claims no authorship of them. Origin, checksums, licence status and removal path: `docs/THIRD_PARTY_DATA.md`.
+
+Tests: `MiRnaAnalyzer_MicroPredClassifier_Tests.cs` (data: `MiRnaMicroPredClassifierReferenceData.cs`: facts only), heavy tier `B13HeavyMicroPredClassifier.cs` (5 properties / fuzz).
+
+| ID | Test | Oracle |
+|----|------|--------|
+| MC1 | 21 feature names in the SVM order | package README |
+| MC2, MC2b | `ScaleMicroPredFeatures` reproduces the 5 shipped `seq.fasta.formatted` -> `seq.fasta.scale` rows (six significant digits as printed by svm-scale); range ends map to -1 / +1, midpoint to 0 | package example files; `svm-scale` definition |
+| MC3, MC3b | `MicroPredDecisionValue` of 13 rows of the authors' training table = the model file evaluated independently in numpy (1e-2 absolute on values of order 1e3, the sum cancels 1e8 terms); >= 11 / 13 called pre-miRNA; the zero-Diversity variant | numpy RBF on the text-parsed model; authors' supplementary table |
+| MC4 | Structure-only features (%GC, dF, Avg_BP_Stems, (A-U)/L, (G-C)/L, (G-U)/L, %X/stems) and loops/stems of 16 SMIRP/HuntMi hairpins on the package's RNAfold structure equal the package values (1e-9) | SMIRP/HuntMi `results/dme_500` tables |
+| MC5 | NEFE, dQ, Diversity, Diff follow ViennaRNA 2.8 (Turner 2004) definitions on 5 hairpins: EFE within 0.5 % + 0.1 kcal/mol, Q and D within 10 % (NNDB energies vs ViennaRNA parameter file) | ViennaRNA 2.8 `bpp()` |
+| MC6 | closed-form hairpin GGGGAAAACCCC: every feature by hand (66.67, dF = 2, 4 pairs / 1 stem, 100 %GC/stems, MFEI2-4 from E) | definitions of the package scripts |
+| MC7, MC7b, MC7c | `ClassifyPreMiRnaMicroPred` fields consistent (scaled = scale(features), decision = model(features), label = decision > 0); same seed = same result; another seed changes only zD; given structure / DNA input; `zeroDiversityLikePackage` changes the decision only | internal consistency |
+| MC8, MC8b | zD against 24 shuffles drawn by `DinucleotideShuffle(Random(7))` equals ViennaRNA 2.8 z of the same shuffles (0.05); parallel folding is order independent; homopolymer gives 0 | ViennaRNA 2.8 |
+| MC9 | printed precision of the package text files (2/4/6/1 decimals) | `filter_all.java`, `genRNAStats.pl` printf formats |
+| MC10-MC10c | undefined features (no base pair, no G/C) -> null, empty after clean-up -> null | package divisions by zero |
+| MC11 | argument contract (null, shuffleCount < 2, minLoopSize < 0, structure length / alphabet / brackets) | sibling classifiers |
+| heavy | pair-count identities of the 21 features for random hairpins (finite, AU+GC+GU = pairs, sum of %X/stems x stems = 100, ranges); DNA / case invariance; svm-scale increasing and per-feature; decision value continuity; fuzz of arbitrary text | feature definitions |
+
+Independent measurements (not committed, reported in B13.md F59): per-feature agreement of the library with the authors' supplementary training table (9939 sequences), decision values and Se / Sp on the authors' training sets, zD against the authors' zD (20 pre-miRNAs x 1000 shuffles x 2 seeds), ViennaRNA 2.8 with `params_load_RNA_Turner1999` reproducing dQ / Diversity / NEFE to 0.1-0.2 %.
+
 ## 5. Validation Checklist (to restore ☑)
 
 - [x] Stage A: retrieved Bonnet 2004 (di-shuffle null model), Zhang 2006 (AMFE/MFEI), miRBase (sequences verified live); formulas confirmed.

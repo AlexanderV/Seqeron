@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "calculate_event_psi",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "TranscriptomeAnalyzer.CalculateEventPSI",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.SplicingEvents.cs#L150",
+  "description": "PSI and total expression of splicing events in every sample from transcript expression (SUPPA psiPerEvent): the input of test_differential_splicing. PSI is \"NaN\" when no transcript of the event is expressed, both values when a transcript is missing from the sample.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "events": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "eventId": {
+              "type": "string"
+            },
+            "inclusionTranscripts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "exclusionTranscripts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "eventId",
+            "inclusionTranscripts",
+            "exclusionTranscripts"
+          ]
+        },
+        "description": "{ eventId, inclusionTranscripts, exclusionTranscripts }: events of find_alternative_splicing_events; other fields are ignored."
+      },
+      "samples": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "description": "Per sample, a map from transcript id to expression (e.g. TPM)."
+      }
+    },
+    "required": [
+      "events",
+      "samples"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "events": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "eventId": {
+              "type": "string"
+            },
+            "psi": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "number",
+                  "string"
+                ]
+              }
+            },
+            "totalExpression": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "number",
+                  "string"
+                ]
+              }
+            }
+          },
+          "required": [
+            "eventId",
+            "psi",
+            "totalExpression"
+          ]
+        },
+        "description": "{ eventId, psi, totalExpression }, one value per sample. The PSI is \"NaN\" when no transcript of the event is expressed; both are \"NaN\" when a transcript is missing from the sample."
+      }
+    },
+    "required": [
+      "events"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "events or samples is null"
+    },
+    {
+      "code": 1002,
+      "message": "An expression value is negative or not finite"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three samples",
+      "input": {
+        "events": [
+          {
+            "eventId": "e1",
+            "inclusionTranscripts": [
+              "t1",
+              "t3"
+            ],
+            "exclusionTranscripts": [
+              "t2"
+            ]
+          }
+        ],
+        "samples": [
+          {
+            "t1": 2,
+            "t3": 4,
+            "t2": 2
+          },
+          {
+            "t1": 0,
+            "t3": 0,
+            "t2": 0
+          },
+          {
+            "t1": 2,
+            "t3": 4
+          }
+        ]
+      },
+      "output": {
+        "events": [
+          {
+            "eventId": "e1",
+            "psi": [
+              0.75,
+              "NaN",
+              "NaN"
+            ],
+            "totalExpression": [
+              8,
+              0,
+              "NaN"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

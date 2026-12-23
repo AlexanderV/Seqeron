@@ -1,9 +1,11 @@
 ﻿{
   Chromosome: chr1,
-  Start: 0,
-  End: 16000,
-  Length: 16000,
+  Start: 5000,
+  End: 10985,
+  Length: 5985,
   CentromereType: Metacentric,
   AlphaSatellite: 1.0,
+  TandemRepeatContent: 1.0,
+  MonomerLength: 171,
   IsAcrocentric: false
 }

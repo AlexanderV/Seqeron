@@ -147,6 +147,7 @@ when both H3K4me3 and H3K4me1 are present reflects the Roadmap TSS-above-Enh ord
 - `EpigeneticsAnalyzer.PredictChromatinState(...)`: six-mark signature → `ChromatinState`.
 - `EpigeneticsAnalyzer.AnnotateHistoneModifications(...)`: labels each region by its single mark's state.
 - `EpigeneticsAnalyzer.FindAccessibleRegions(...)`: MACS3 `bdgpeakcall` narrow-peak calling over a score track (see 5.2).
+- `EpigeneticsAnalyzer.CallPeaks(...)`: MACS3 `callpeak` from read intervals ([EpigeneticsAnalyzer.PeakCalling.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs)).
 - `EpigeneticsAnalyzer.ChromHmmModel`, `SegmentChromatinStates`, `PredictRoadmapChromatinState`, `CollapseRoadmap18Mnemonic`, `BinarizeReadCounts`: the ChromHMM model layer ([EpigeneticsAnalyzer.ChromHmm.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs)).
 - `EpigeneticsAnalyzer.PredictImprintedGenes` / `PredictImprintedGenesFromAlleleCounts`: allelic-methylation screens.
 
@@ -159,12 +160,19 @@ when both H3K4me3 and H3K4me1 are present reflects the Roadmap TSS-above-Enh ord
 start and `End` the last covered base (the MACS bed end is `End + 1`); the score is the maximum signal and
 `SummitPosition` the MACS summit (the middle of the runs of equal adjacent bins tied for the maximum, a run being
 represented by its midpoint, because MACS merges equal adjacent bedGraph rows). Verified against `macs3 bdgpeakcall` 3.1.0
-over 10 parameter sets. MACS stores scores as float32; this implementation compares doubles (differences only for scores
-within 1e-7 relative of the cutoff). `PeakType` is the constant `narrowPeak` (the MACS output class; the earlier unsourced Strong/Moderate/Weak score tiers
+over 10 parameter sets. As MACS stores bedGraph values and the cutoff as float32, scores and `threshold` are rounded to
+single precision before every comparison (verified on 10 more cases with values one ulp around the cutoff); the reported
+`AccessibilityScore` keeps the supplied double. `PeakType` is the constant `narrowPeak` (the MACS output class; the earlier unsourced Strong/Moderate/Weak score tiers
 were removed); `NearbyGenes` is empty unless the overload taking `GeneAnnotation` intervals is used, which lists the
-features overlapping the peak with the `AnnotateDMRs` rule (`peak.Start < f.End && f.Start <= peak.End`). The repository suffix tree is **not** applicable (numeric peak calling). The full MACS
-`callpeak` upstream stages (fragment pileup, local λ, Poisson −log10 p/q) need aligned reads and a control track and are not
-part of this score-track API.
+features overlapping the peak with the `AnnotateDMRs` rule (`peak.Start < f.End && f.Start <= peak.End`). The repository suffix tree is **not** applicable (numeric peak calling). For aligned reads use `CallPeaks`.
+
+**Peak calling from reads.** `CallPeaks(treatment, control, PeakCallingOptions)` is MACS3 3.1.0 `callpeak` [12] on read or
+fragment intervals: duplicate filtering (`--keep-dup` N/auto/all), the paired-peak fragment-size model or `NoModel` extension
+(`--shift`, BEDPE fragments), treatment pileup, local λ = max(background, d, slocal, llocal control windows), Poisson −log10 p,
+Benjamini–Hochberg −log10 q over the genome, narrow peaks with fold enrichment and summit; `IncludeTrack` returns the pileup/λ/p/q
+segments (`-B`). Float32 and the integer truncations of MACS are reproduced. Verified against `macs3 callpeak` on 21 parameter
+sets (peaks, d, tag totals, alternative d, and the two `-B` tracks of three cases). Not provided: `--broad`, `--call-summits`,
+`--down-sample`, `--cutoff-analysis`, and file parsing.
 
 **Imprinting.** `PredictImprintedGenesByCriterion` applies a published allelic-DMR criterion to maternal/paternal
 methylation fractions: `Court2014` (average |Δβ| > 0.3 over ≥ 3 informative probes; optional normal-tissue conditions
@@ -173,8 +181,10 @@ P < 0.05 leg needs per-probe data and is not evaluated) or `Akbari2022Delta` (|�
 counts, see below). `ImprintingScore` is |Δ| and `HasDMR` the criterion outcome. The older `PredictImprintedGenes`
 (default `minDifference` 0.4, relative score, `HasDMR = |Δ| > 0.5`) is kept as the **legacy** overload; its values are declared
 library policy. `PredictImprintedGenesFromAlleleCounts` adds the statistical version (Fisher exact +
-Benjamini–Hochberg, Akbari 2022 defaults). Sequence-feature imprint classifiers (Luedi 2005/2007) are trained models whose
-parameters are not published; AIMER (Comput Struct Biotechnol J 2023) is a read-level caller needing aligned bisulfite
+Benjamini–Hochberg, Akbari 2022 defaults). Sequence-feature imprint classifiers (Luedi 2005/2007) are not implemented: the
+final models are RBF-kernel SVMs/SMLR models whose support vectors, kernel width, intercept and feature scaling are not published
+(only the feature-selection weights, Supplemental Tables 4–5, are) and their inputs need a genome-scale RepeatMasker/RGSiteScan
+feature pipeline (audit A19, retrieval attempted: see the EPIGEN-CHROM-001 Evidence); AIMER (Comput Struct Biotechnol J 2023) is a read-level caller needing aligned bisulfite
 BAMs — neither is implemented.
 
 ### 5.3 Conformance to Theory / Spec
@@ -269,6 +279,12 @@ var state = EpigeneticsAnalyzer.PredictChromatinState(
 9. Kimura H. 2013. Histone modifications for human epigenome analysis. Journal of Human Genetics 58(7):439–445. https://doi.org/10.1038/jhg.2013.66
 10. Roadmap Epigenomics Consortium et al. 2015. Integrative analysis of 111 reference human epigenomes. Nature 518:317–330; model files `model_15_coreMarks.txt`, `model_18_core_K27ac.txt`, https://egg2.wustl.edu/roadmap/data/byFileType/chromhmmSegmentations/ChmmModels/
 11. Ernst J, Kellis M. 2017. Chromatin-state discovery and genome annotation with ChromHMM. Nature Protocols 12:2478–2492 (binarization, `ChromHMM.jar` v1.28 manual).
-12. Zhang Y et al. 2008. Model-based analysis of ChIP-Seq (MACS). Genome Biology 9:R137; MACS3 3.1.0 `bdgpeakcall` (`MACS3/Signal/BedGraph.py`).
+12. Zhang Y et al. 2008. Model-based analysis of ChIP-Seq (MACS). Genome Biology 9:R137; MACS3 3.1.0 `bdgpeakcall` (`MACS3/Signal/BedGraph.py`) and `callpeak` (`PeakDetect.py`, `CallPeakUnit.py`, `PileupV2.py`, `PeakModel.py`, `PairedEndTrack.py`).
 13. Akbari V et al. 2022. Genome-wide detection of imprinted differentially methylated regions using nanopore sequencing. eLife 11:e77898 (allelic DMR p < 0.001, |Δ| > 0.20).
 14. Court F et al. 2014. Genome-wide parent-of-origin DNA methylation analysis reveals the intricacies of human imprinting. Genome Research 24:554–569.
+
+## MCP exposure
+
+MCP (peak calling): `find_accessible_regions`, `call_peaks`.
+
+MCP (model layer and imprinting): `predict_roadmap_chromatin_state`, `segment_chromatin_states`, `binarize_read_counts`, `predict_imprinted_genes_from_allele_counts`.

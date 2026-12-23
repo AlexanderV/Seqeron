@@ -267,3 +267,15 @@ New tests in `PopulationGeneticsAnalyzer_SelectionScans_Tests.cs` (24) and MCP `
 | `*_InvalidArguments_Throw` | argument validation (null, odd unphased chromosome count, non-digit allele, option ranges, no shared marker) |
 
 Known deviations: rehh's whole-haplogroup-missing quirk (section 8); selscan XP-EHH and iHH12 reject missing alleles.
+
+---
+
+## 10. Accessibility-based distances (2026-12-23, R3-WP-E)
+
+New tests in `PopulationGeneticsAnalyzer_Accessibility_Tests.cs` (6) and MCP `AccessibilityMaskTests` (3):
+
+| Test | Evidence |
+|------|----------|
+| `CalculateIHS_WithAccessibilityMask_MatchesScikitAllel`, `ScanXpEhh_WithAccessibilityMask_MatchesScikitAllel` | scikit-allel 1.3.13 `ihs` / `xpehh` with `is_accessible` (5 inaccessible stretches; 1e-12); 4 x 60 random data sets with random masks, gap_scale and max_gap agree to 1e-9 |
+| `CalculateIHS_WithoutMask_StillMatchesScikitAllelGapScaling`, `_FullyAccessibleMask_DoesNotRescaleWideGaps` | mask replaces gap_scale (`compute_ihh_gaps` `elif`) |
+| `MaxGap_StillUsesPhysicalGap_WhenMaskGiven`, `Mask_Validation` | max_gap tests physical gaps; mask length > last position; rejected for iHH12 and selscan XP-EHH |

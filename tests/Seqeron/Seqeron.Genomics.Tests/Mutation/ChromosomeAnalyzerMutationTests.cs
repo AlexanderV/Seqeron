@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Tests.TestData.AlphaSatellite;
+
 namespace Seqeron.Genomics.Tests.Mutation;
 
 /// <summary>
@@ -90,34 +92,6 @@ public class ChromosomeAnalyzerMutationTests
         ChromosomeAnalyzer.ClassifyChromosomeByArmRatio(armRatio).Should().Be("Telocentric");
     }
 
-    // ── G-band stain thresholds, gene-density, coordinates, naming, arm switch ────────
-
-    [Test]
-    public void PredictGBands_StainGeneDensityCoordinatesAndArmSwitch_AreExact()
-    {
-        // 3 bands of 10 bp: GC 0% (dark), 40% (medium), 100% (light).
-        string seq = "AAAAAAAAAA" + "GCGCAAAAAA" + "GCGCGCGCGC"; // 30 bp
-        var bands = ChromosomeAnalyzer.PredictGBands("chr1", seq, bandSize: 10).ToList();
-
-        bands.Should().HaveCount(3);
-
-        bands[0].Stain.Should().Be("gpos100");       // GC 0 < 0.37 → dark
-        bands[0].GcContent.Should().BeApproximately(0.0, 1e-9);
-        bands[0].GeneDensity.Should().BeApproximately(0.0, 1e-9); // gc × 2
-        bands[0].Start.Should().Be(0);
-        bands[0].End.Should().Be(9);
-        bands[0].Name.Should().Be("chr1p1");
-
-        bands[1].Stain.Should().Be("gpos50");        // 0.37 ≤ 0.40 < 0.45 → medium
-        bands[1].GcContent.Should().BeApproximately(0.4, 1e-9);
-        bands[1].GeneDensity.Should().BeApproximately(0.8, 1e-9);
-        bands[1].Name.Should().Be("chr1p2");
-
-        bands[2].Stain.Should().Be("gneg");          // 1.0 ≥ 0.45 → light
-        bands[2].GeneDensity.Should().BeApproximately(2.0, 1e-9);
-        bands[2].Name.Should().Be("chr1q1");         // arm switched to q at midpoint
-    }
-
     // ── Telomere measurement (TTAGGG / CCCTAA repeats) ────────────────────────────────
 
     [Test]
@@ -165,28 +139,6 @@ public class ChromosomeAnalyzerMutationTests
         ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength(10000).Should().BeApproximately(100.0, 1e-9);
         // One bp per division, one bp lost.
         ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength(14999, lossPerDivision: 1).Should().Be(1);
-    }
-
-    // ── Heterochromatin: repeat-content threshold + region accumulation ───────────────
-
-    [Test]
-    public void FindHeterochromatinRegions_FullyRepetitive_YieldsOneSpanningRegion()
-    {
-        string seq = string.Concat(Enumerable.Repeat("ACGT", 45)); // 180 bp tandem
-        var regions = ChromosomeAnalyzer.FindHeterochromatinRegions(seq, windowSize: 60).ToList();
-
-        regions.Should().ContainSingle();
-        regions[0].Start.Should().Be(0);
-        regions[0].End.Should().Be(seq.Length - 1);
-        regions[0].Type.Should().Be("Constitutive");
-    }
-
-    [Test]
-    public void FindHeterochromatinRegions_NoRepeats_YieldsNothing()
-    {
-        // 'N' k-mers are excluded → repeat content 0 → below threshold everywhere.
-        var regions = ChromosomeAnalyzer.FindHeterochromatinRegions(new string('N', 180), windowSize: 60).ToList();
-        regions.Should().BeEmpty();
     }
 
     // ── Synteny blocks: collinear runs, strand, gene count, coordinates ───────────────
@@ -382,125 +334,50 @@ public class ChromosomeAnalyzerMutationTests
         blocks.Should().OnlyContain(b => b.GeneCount == 3);
     }
 
-    // ── Heterochromatin DetermineHeterochromatinType: position-based classification ───
+    // ── AnalyzeCentromere: arrays between runs of N, which end an array exactly ──
+
+    private static string BetweenGaps(string array, int left, int right) =>
+        new string('N', left) + array + new string('N', right);
 
     [Test]
-    public void FindHeterochromatinRegions_RegionNearStart_IsTelomeric()
+    public void AnalyzeCentromere_ArrayBetweenGaps_DetectedExactly()
     {
-        // Repetitive block at the very start, then a long N tail → region midpoint position < 0.05.
-        string seq = string.Concat(Enumerable.Repeat("ACGT", 15)) + new string('N', 3000); // 3060 bp
-        var regions = ChromosomeAnalyzer.FindHeterochromatinRegions(seq, windowSize: 60).ToList();
+        var r = ChromosomeAnalyzer.AnalyzeCentromere(
+            "chr1", BetweenGaps(SyntheticSatellite.Array(1200), 400, 2400), windowSize: 1200, minAlphaSatelliteContent: 1);
 
-        regions.Should().NotBeEmpty();
-        regions[0].Start.Should().Be(0);
-        regions[0].End.Should().Be(29, "region closes at the first low-repeat window i=30 → end i−1");
-        regions[0].Type.Should().Be("Telomeric");
-    }
-
-    [Test]
-    public void FindHeterochromatinRegions_RegionNearMiddle_IsCentromeric()
-    {
-        // Repetitive block centered in the sequence → region midpoint position in (0.45, 0.55).
-        string seq = new string('N', 1500) + string.Concat(Enumerable.Repeat("ACGT", 15)) + new string('N', 1500);
-        var regions = ChromosomeAnalyzer.FindHeterochromatinRegions(seq, windowSize: 60).ToList();
-
-        regions.Should().ContainSingle();
-        regions[0].Type.Should().Be("Centromeric");
-    }
-
-    [Test]
-    public void FindHeterochromatinRegions_RegionOffCentre_IsConstitutive()
-    {
-        // Repetitive block at ~20% position → neither telomeric (<0.05/>0.95) nor centromeric (0.45-0.55).
-        string seq = new string('N', 600) + string.Concat(Enumerable.Repeat("ACGT", 15)) + new string('N', 2400);
-        var regions = ChromosomeAnalyzer.FindHeterochromatinRegions(seq, windowSize: 60).ToList();
-
-        regions.Should().NotBeEmpty();
-        regions[0].Type.Should().Be("Constitutive");
-    }
-
-    // ── AnalyzeCentromere: deterministic detection (windowSize < 1000 ⇒ GcVariability ≡ 0,
-    //    so score == repeat content and the first maximal-repeat window is the centromere) ──
-
-    private const string Diverse40 = "TTGCAACTGGAATCCGTACATGGCAATTCGGATCAACGTT"; // non-repetitive 40-mer
-
-    [Test]
-    public void AnalyzeCentromere_RepetitiveBlockBetweenDiverseFlanks_DetectedExactly()
-    {
-        string seq = Diverse40 + string.Concat(Enumerable.Repeat("ACGT", 30)) + Diverse40; // 200 bp
-
-        var r = ChromosomeAnalyzer.AnalyzeCentromere("chr1", seq, windowSize: 40, minAlphaSatelliteContent: 0.3);
-
-        // First fully-repetitive window begins at index 40 (end 40+40=80).
-        r.Start.Should().Be(40);
-        r.End.Should().Be(80);
-        r.Length.Should().Be(40);
-        r.AlphaSatelliteContent.Should().BeApproximately(1.0, 1e-9, "repeat content of a perfect tandem window is 1.0");
-        // arm ratio q/p = 140/60 ≈ 2.33 → Submetacentric (Levan), not acrocentric.
-        r.CentromereType.Should().Be("Submetacentric");
+        (r.Start, r.End, r.Length).Should().Be((400, 1600, 1200));
+        r.TandemRepeatContent.Should().Be(1);
+        r.MonomerLength.Should().Be(171);
+        r.CentromereType.Should().Be("Submetacentric"); // arms 1000 and 3000: r = 3.0
         r.IsAcrocentric.Should().BeFalse();
     }
 
-    [Test]
-    public void AnalyzeCentromere_LargeWindow_ExtendsRightAcrossRepeatBlock()
+    [TestCase(1200, 1200)]
+    [TestCase(1201, 0)]
+    public void AnalyzeCentromere_WindowSize_IsTheInclusiveMinimumLength(int windowSize, int expectedLength)
     {
-        // windowSize 120 ⇒ half-window 60 ≥ kmer*2, so the boundary-extension loop runs.
-        // Repeat block [120,480) → detected window starts at 120, then extends right to 480.
-        // Flank120 is non-repetitive (no repeated 15-mer ⇒ repeat content 0), so it neither
-        // seeds nor extends the centromere.
-        const string Flank120 =
-            "AAGCCCAATAAACCACTCTGACTGGCCGAATAGGGATATAGGCAACGACATGTGCGGCGACCCTTGCGACAGTGACGCTTTCGCCGTTGCCTAAACCTATTTGAAGGAGTCTAGCAGCCG";
-        string seq = Flank120                                                // 120 bp diverse prefix
-                   + string.Concat(Enumerable.Repeat("ACGT", 90))           // 360 bp tandem
-                   + Flank120;                                               // 120 bp diverse suffix
-        var r = ChromosomeAnalyzer.AnalyzeCentromere("chr1", seq, windowSize: 120, minAlphaSatelliteContent: 0.3);
-
-        r.Start.Should().Be(120, "first maximal-repeat window begins where the tandem starts");
-        r.End.Should().Be(480, "right-extension walks 60-bp half-windows to the end of the repeat block");
-        r.Length.Should().Be(360);
-        r.AlphaSatelliteContent.Should().BeApproximately(1.0, 1e-9);
-        r.CentromereType.Should().Be("Metacentric"); // arm ratio 1.0
+        ChromosomeAnalyzer.AnalyzeCentromere("chr1", BetweenGaps(SyntheticSatellite.Array(1200), 400, 400), windowSize)
+            .Length.Should().Be(expectedLength);
     }
 
-    [Test]
-    public void AnalyzeCentromere_NoRepetitiveContent_ReturnsNoCentromere()
+    [TestCase(1000, 1)]
+    [TestCase(999, 2)]
+    public void FindCentromereCandidates_MaxGap_IsInclusive(int maxGap, int expectedRegions)
     {
-        // All-diverse sequence: repeat content never exceeds minAlphaSatelliteContent → no centromere.
-        string seq = string.Concat(Enumerable.Repeat(Diverse40, 5)); // 200 bp, non-repetitive
-        var r = ChromosomeAnalyzer.AnalyzeCentromere("chr1", seq, windowSize: 40, minAlphaSatelliteContent: 0.95);
+        string seq = SyntheticSatellite.Array(1200) + new string('N', 1000) + SyntheticSatellite.Array(1200);
 
-        r.Start.Should().BeNull();
-        r.End.Should().BeNull();
-        r.Length.Should().Be(0);
-        r.CentromereType.Should().Be("Unknown");
+        ChromosomeAnalyzer.FindCentromereCandidates("chr1", seq, new() { MinRegionLength = 500, MaxGap = maxGap })
+            .Should().HaveCount(expectedRegions);
     }
 
-    // ── G-band stain thresholds at exact GC boundaries (37% dark/medium, 45% medium/light) ──
-
-    [Test]
-    public void PredictGBands_ExactThresholdGc_UsesStrictLessThan()
+    [TestCase(150, 200, 1)]
+    [TestCase(151, 200, 0)]
+    [TestCase(100, 149, 0)]
+    public void FindCentromereCandidates_PeriodLimits_AreInclusive(int minPeriod, int maxPeriod, int expectedRegions)
     {
-        // 100-bp bands with EXACTLY 37% and 45% GC (achievable only at 100-bp granularity).
-        string gc37 = new string('G', 37) + new string('A', 63); // GC = 0.37
-        string gc45 = new string('G', 45) + new string('A', 55); // GC = 0.45
-        string seq = gc37 + gc45;
-
-        var bands = ChromosomeAnalyzer.PredictGBands("chr1", seq, bandSize: 100).ToList();
-
-        // gcContent 0.37 is NOT < 0.37 → medium (gpos50), not dark.
-        bands[0].Stain.Should().Be("gpos50");
-        // gcContent 0.45 is NOT < 0.45 → light (gneg), not medium.
-        bands[1].Stain.Should().Be("gneg");
-    }
-
-    [Test]
-    public void PredictGBands_AllN_UsesDefaultHalfGc()
-    {
-        // No valid bases → total == 0 → default GC 0.5 → light band (gneg), not GC 0 (dark).
-        var bands = ChromosomeAnalyzer.PredictGBands("chr1", new string('N', 50), bandSize: 100).ToList();
-        bands.Should().ContainSingle();
-        bands[0].Stain.Should().Be("gneg");
-        bands[0].GcContent.Should().BeApproximately(0.5, 1e-9);
+        ChromosomeAnalyzer.FindCentromereCandidates("chr1", SyntheticSatellite.Array(1200, 150),
+                new() { MinPeriod = minPeriod, MaxPeriod = maxPeriod, MinRegionLength = 500 })
+            .Should().HaveCount(expectedRegions);
     }
 
     // ── Rearrangement negative cases: pin the deletion/duplication GUARDS ─────────────

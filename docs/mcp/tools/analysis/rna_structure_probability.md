@@ -18,7 +18,7 @@ p(S) = exp((G_ens − E_S)/RT), with G_ens = −RT ln Z the ensemble free energy
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.PartitionFunction.cs#L257](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L257)
+- Source: [RnaSecondaryStructure.PartitionFunction.cs#L299](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L299)
 
 ## Input Schema
 
@@ -36,9 +36,13 @@ p(S) = exp((G_ens − E_S)/RT), with G_ens = −RT ln Z the ensemble free energy
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1002 | temperature is not a positive finite number |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | The probability exp((ensembleEnergy - structureEnergy)/RT) is not a finite number. | energies are not finite or structureEnergy lies so far below ensembleEnergy that the ratio overflows |
+| 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
+
+A structure energy below the ensemble energy is physically impossible for a structure of that ensemble; only rounding of
+the inputs makes the result exceed 1 by a small amount. Larger values mean the two energies do not belong together.
 
 ## Examples
 

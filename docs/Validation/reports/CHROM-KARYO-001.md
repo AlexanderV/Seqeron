@@ -84,3 +84,8 @@ None.
 - **Stage A: PASS**, **Stage B: PASS**, **State: CLEAN.** No code changed.
 - Cross-check categories independently confirmed: aneuploidy nomenclature by absolute copy count (Disomy=2 … Pentasomy=5) per Wikipedia Aneuploidy; ploidy/depth-ratio mapping per Wikipedia Ploidy; seven DetectPloidy ratio/ploidy/confidence values hand-recomputed.
 - Process note: the prompt's Levan arm-ratio framing applies to **CHROM-CENT-001**, not this unit; validate that separately.
+
+## Review 2026-12-23 (campaign B19, item A33)
+
+46,YY was reported as normal because only the total number of sex chromosomes was judged. A Y without an X (W without a Z) now adds
+`Nullisomy chrX` (`chrZ`) for ploidy 2 or more. Source: PMC9784364, "46, YY embryos are presumed to be non-viable".

@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "transfer_bootstrap_statistics",
+  "serverName": "Phylogenetics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PhylogeneticAnalyzer.TransferBootstrapStatistics",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Auxiliary outputs of transfer bootstrap (booster -a tbe): for each internal branch of the reference tree its depth p (taxa on the smaller side), average transfer distance over the replicate trees and TBE support; for each taxon the transfer index in percent (booster -S): how often it must be moved on branches with p >= ceil(1/distanceCutoff + 1) and normalised distance <= distanceCutoff. transferIndex is null when some replicate has no such branch (e.g. no branch with p >= 5 at the default 0.3). The two branches at a bifurcating root are listed separately, as booster.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "referenceTree": {
+        "type": "string",
+        "description": "Reference tree in Newick format."
+      },
+      "replicateTrees": {
+        "type": "array",
+        "description": "Replicate trees in Newick format (at least one), same leaf names as the reference.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "distanceCutoff": {
+        "type": "number",
+        "description": "Normalised transfer distance cutoff of the transfer index, in (0, 1] (booster -d). Default: 0.3.",
+        "default": 0.3
+      }
+    },
+    "required": [
+      "referenceTree",
+      "replicateTrees"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "branches": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "clade": {
+              "type": "string"
+            },
+            "depth": {
+              "type": "integer"
+            },
+            "averageTransferDistance": {
+              "type": "number"
+            },
+            "support": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "clade",
+            "depth",
+            "averageTransferDistance",
+            "support"
+          ]
+        }
+      },
+      "taxa": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "taxon": {
+              "type": "string"
+            },
+            "transferIndex": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "taxon",
+            "transferIndex"
+          ]
+        }
+      }
+    },
+    "required": [
+      "branches",
+      "taxa"
+    ]
+  },
+  "errors": [
+    {
+      "code": 2001,
+      "message": "At least 1 replicate tree required."
+    },
+    {
+      "code": 2002,
+      "message": "Different leaf sets or a repeated leaf name."
+    },
+    {
+      "code": 2003,
+      "message": "distanceCutoff outside (0, 1]."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Transfer index at cutoff 0.5",
+      "input": {
+        "referenceTree": "(t3,(t0,t4),(((t6,t7),t2),(t1,(t5,t8))));",
+        "replicateTrees": [
+          "(t8,(t0,t7),(((t3,t4),t2),(t6,(t5,t1))));",
+          "(t5,(t0,t3),(((t7,t6),t2),(t8,(t4,t1))));",
+          "(t0,(t6,t4),(((t2,t7),t5),(t1,(t3,t8))));"
+        ],
+        "distanceCutoff": 0.5
+      },
+      "output": {
+        "branches": [
+          {
+            "clade": "t0|t4",
+            "depth": 2,
+            "averageTransferDistance": 1,
+            "support": 0
+          },
+          {
+            "clade": "t1|t2|t5|t6|t7|t8",
+            "depth": 3,
+            "averageTransferDistance": 1.333333,
+            "support": 0.333333
+          },
+          {
+            "clade": "t2|t6|t7",
+            "depth": 3,
+            "averageTransferDistance": 1,
+            "support": 0.5
+          },
+          {
+            "clade": "t1|t5|t8",
+            "depth": 3,
+            "averageTransferDistance": 1.666667,
+            "support": 0.166667
+          },
+          {
+            "clade": "t6|t7",
+            "depth": 2,
+            "averageTransferDistance": 0.666667,
+            "support": 0.333333
+          },
+          {
+            "clade": "t5|t8",
+            "depth": 2,
+            "averageTransferDistance": 1,
+            "support": 0
+          }
+        ],
+        "taxa": [
+          {
+            "taxon": "t3",
+            "transferIndex": 0
+          },
+          {
+            "taxon": "t0",
+            "transferIndex": 16.666667
+          },
+          {
+            "taxon": "t4",
+            "transferIndex": 16.666667
+          },
+          {
+            "taxon": "t6",
+            "transferIndex": 33.333333
+          },
+          {
+            "taxon": "t7",
+            "transferIndex": 0
+          },
+          {
+            "taxon": "t2",
+            "transferIndex": 0
+          },
+          {
+            "taxon": "t1",
+            "transferIndex": 0
+          },
+          {
+            "taxon": "t5",
+            "transferIndex": 0
+          },
+          {
+            "taxon": "t8",
+            "transferIndex": 16.666667
+          }
+        ]
+      }
+    }
+  ]
+}

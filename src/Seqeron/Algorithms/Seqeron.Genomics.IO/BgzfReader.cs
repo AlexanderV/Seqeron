@@ -11,7 +11,8 @@ namespace Seqeron.Genomics.IO;
 /// (<c>coffset &lt;&lt; 16 | uoffset</c>), the address used by BAI, tabix and CSI indexes.
 /// </summary>
 /// <remarks>Each block's CRC-32 and length are verified. Malformed, truncated or non-BGZF input raises
-/// <see cref="InvalidDataException"/>. Not thread-safe.</remarks>
+/// <see cref="InvalidDataException"/>, also when the data ends without the end-of-file marker block (a cut on a
+/// block boundary). Not thread-safe.</remarks>
 public sealed class BgzfReader : Stream
 {
     private const int MaxBlockSize = 65536;
@@ -23,8 +24,10 @@ public sealed class BgzfReader : Stream
     private readonly byte[] _compressed = new byte[MaxBlockSize];
     private long _blockOffset;       // compressed offset of the loaded block
     private long _nextBlockOffset;   // compressed offset of the block after it
+    private long _dataEndOffset;     // compressed offset after the last block that held data
     private int _blockLength;
     private int _position;           // uncompressed offset within the loaded block
+    private bool _lastBlockEmpty;    // the last block read holds no data, as the end-of-file marker
 
     /// <summary>Reads BGZF from a stream positioned at the first block; seeking requires a seekable stream.</summary>
     public BgzfReader(Stream stream, bool leaveOpen = false)
@@ -45,10 +48,30 @@ public sealed class BgzfReader : Stream
     public static bool IsBgzfFile(string filePath)
     {
         using var stream = File.OpenRead(filePath);
+        return HasBlockHeader(stream);
+    }
+
+    // True when a BGZF block header starts at the position of the (seekable) stream, which is kept.
+    internal static bool HasBlockHeader(Stream stream)
+    {
+        long start = stream.Position;
         Span<byte> header = stackalloc byte[18];
-        return stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) == header.Length
+        int read = stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
+        stream.Position = start;
+        return read == header.Length
             && header[0] == 0x1f && header[1] == 0x8b && header[2] == 8 && (header[3] & 4) != 0
             && header[12] == (byte)'B' && header[13] == (byte)'C';
+    }
+
+    // Random access never reaches the end of the file, so the indexed readers look for the marker when they open,
+    // as bcftools does.
+    internal static BgzfReader OpenComplete(string filePath)
+    {
+        var reader = Open(filePath);
+        if (reader.HasEofMarker())
+            return reader;
+        reader.Dispose();
+        throw new InvalidDataException($"'{filePath}' has no BGZF end-of-file marker: the file is truncated.");
     }
 
     /// <summary>
@@ -58,6 +81,9 @@ public sealed class BgzfReader : Stream
     public long VirtualPosition => _position < _blockLength
         ? (_blockOffset << 16) | (uint)_position
         : _nextBlockOffset << 16;
+
+    // Start of the block following the last data block read so far (where htslib's bgzf_tell stays at the end).
+    internal long VirtualDataEnd => _dataEndOffset << 16;
 
     /// <summary>Moves to a virtual file offset (<c>coffset &lt;&lt; 16 | uoffset</c>).</summary>
     public void SeekVirtual(long virtualOffset)
@@ -84,11 +110,7 @@ public sealed class BgzfReader : Stream
     /// <summary>True when the (seekable) file ends with the 28-byte BGZF end-of-file marker block.</summary>
     public bool HasEofMarker()
     {
-        ReadOnlySpan<byte> marker =
-        [
-            0x1f, 0x8b, 0x08, 0x04, 0, 0, 0, 0, 0, 0xff, 0x06, 0, 0x42, 0x43, 0x02, 0, 0x1b, 0, 0x03, 0,
-            0, 0, 0, 0, 0, 0, 0, 0
-        ];
+        var marker = BgzfWriter.EofMarker;
         long saved = _stream.Position;
         if (_stream.Length - _start < marker.Length)
             return false;
@@ -161,7 +183,12 @@ public sealed class BgzfReader : Stream
     {
         int read = _stream.ReadAtLeast(_compressed.AsSpan(0, 12), 12, throwOnEndOfStream: false);
         if (read == 0)
+        {
+            // htslib's rule (bgzf.c, "EOF marker is absent"): the data must end with an empty block.
+            if (!_lastBlockEmpty && !(_stream.CanSeek && HasEofMarker()))
+                throw new InvalidDataException("No BGZF end-of-file marker: the input is truncated.");
             return false;
+        }
         if (read < 12 || _compressed[0] != 0x1f || _compressed[1] != 0x8b || _compressed[2] != 8 || (_compressed[3] & 4) == 0)
             throw new InvalidDataException("Not a BGZF block: wrong or truncated gzip header.");
 
@@ -204,7 +231,10 @@ public sealed class BgzfReader : Stream
         _blockOffset = _nextBlockOffset;
         _nextBlockOffset += blockSize;
         _blockLength = length2;
+        _lastBlockEmpty = length2 == 0;
         _position = 0;
+        if (length2 > 0)
+            _dataEndOffset = _nextBlockOffset;
         return true;
     }
 

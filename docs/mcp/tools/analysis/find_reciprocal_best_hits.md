@@ -16,12 +16,17 @@ Reciprocal best hits (RBH) between two genomes.
 
 Finds **reciprocal best hits** (RBH) between two genomes — a stricter ortholog
 criterion than one-directional best hits: a gene pair is returned only when each gene
-is the other's best hit (above `minIdentity`). Each gene's `sequence` must be
-populated.
+is the other's best hit. Each gene's `sequence` must be populated and gene ids must be
+unique within a genome.
+
+- `method: "kmer"` (default): alignment-free 5-mer Jaccard ranking with `minIdentity` and
+  `minCoverage`; for coding sequences of closely related genomes.
+- `method: "protein_alignment"`: Moreno-Hagelsieb & Latimer (2008) on amino-acid sequences
+  (Smith-Waterman BLOSUM62; best hit by bit score then E-value; `maxEValue`, `minCoverage`).
 
 ## Core Documentation Reference
 
-- Source: [ComparativeGenomics.cs#L466](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L466)
+- Source: [ComparativeGenomics.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs)
 
 ## Input Schema
 
@@ -29,7 +34,10 @@ populated.
 |-----------|------|----------|-------------|
 | `genome1Genes` | array of Gene | Yes | Genes of genome 1 (with sequence) |
 | `genome2Genes` | array of Gene | Yes | Genes of genome 2 (with sequence) |
-| `minIdentity` | number | No | Minimum identity (default 0.3) |
+| `minIdentity` | number | No | Minimum 5-mer Jaccard identity, `kmer` only (default 0.3) |
+| `minCoverage` | number | No | Minimum coverage of at least one of the two sequences (default 0.5) |
+| `method` | string | No | `kmer` (default) or `protein_alignment` |
+| `maxEValue` | number | No | Maximum E-value, `protein_alignment` only (default 1e-6) |
 
 A Gene is `{ id, genomeId, start, end, strand, sequence }`.
 
@@ -41,7 +49,7 @@ A Gene is `{ id, genomeId, start, end, strand, sequence }`.
 
 ## Errors
 
-None (empty gene lists yield an empty result).
+Unknown `method` or a gene id repeated within one genome is an argument error; empty gene lists yield an empty result.
 
 ## Examples
 
@@ -65,10 +73,12 @@ None (empty gene lists yield an empty result).
 
 ## Performance
 
-- **Time Complexity:** O(|G1|·|G2|).
-- **Space Complexity:** O(|G1|·|G2|).
+- **Time Complexity:** O(|G1|·|G2|·L) (`kmer`); O(|G1|·|G2|·L²) (`protein_alignment`, exhaustive Smith-Waterman).
+- **Space Complexity:** O((|G1|+|G2|)·L) (`kmer`).
 
 ## See Also
 
 - [find_orthologs](find_orthologs.md)
 - [find_syntenic_blocks](find_syntenic_blocks.md)
+
+> Nucleotide pairs of 50 nt or more must also be significant: BLASTN-style E-value ≤ 1e-6 (11-mer seed, ungapped segment, +2/−3), so chance 5-mer overlap of long genes is not a hit.

@@ -43,7 +43,14 @@ public static partial class ProteinMotifFinder
         string MotifName,
         string Pattern,
         double Score,
-        double EValue);
+        double EValue)
+    {
+        /// <summary>
+        /// The <c>LevelTag</c> of ps_scan: <c>(0)</c> or <c>(-1)</c> when a pattern hit was evaluated with a mini-profile
+        /// (<c>ps_scan.pl -b evaluator.dat</c>, <see cref="PrositeDatabaseScanOptions.Evaluator"/>); <c>null</c> otherwise.
+        /// </summary>
+        public string? LevelTag { get; init; }
+    }
 
     /// <summary>
     /// Represents a protein domain.
@@ -98,7 +105,8 @@ public static partial class ProteinMotifFinder
     /// </param>
     /// <param name="SignalSequence">Predicted signal peptide (residues 1..<c>CleavagePosition − 1</c>).</param>
     /// <param name="WindowSequence">The scoring window (positions −13..+2) at the site; 14 residues when the
-    /// mature protein would be the single last residue, otherwise 15.</param>
+    /// mature protein would be the single last residue, otherwise 15. Shorter for a site that only
+    /// <see cref="SignalPeptideScanOptions.TruncatedWindows"/> admits.</param>
     /// <param name="IsLikelySignalPeptide"><c>true</c> when <see cref="Score"/> ≥ the acceptance threshold of the
     /// call (3.5 by default). See <see cref="SignalPeptideScanOptions"/> for what the threshold is worth.</param>
     public readonly record struct SignalPeptide(
@@ -128,11 +136,18 @@ public static partial class ProteinMotifFinder
     /// How a zero count at position −3 or −1 is replaced: <c>false</c> = 1e-10 (von Heijne 1987, as in
     /// <c>sigcleave</c>), <c>true</c> = 1/N with N the number of aligned sequences (von Heijne 1986).
     /// </param>
+    /// <param name="TruncatedWindows">
+    /// <c>true</c> = also score sites with fewer than 13 upstream residues, exactly as <c>sigcleave</c> 6.6.0 does, to reproduce its
+    /// report: residue 1 goes into column −13 whatever the site is, so these values do not measure a cleavage site. Sequences
+    /// of any length are scored, position 1 can be a site (empty signal sequence), the hit list has no such site before the best site,
+    /// and all sums are rounded to <c>float</c>, which in short sequences decides between equal sites.
+    /// </param>
     public sealed record SignalPeptideScanOptions(
         bool Prokaryote = false,
         double MinWeight = DefaultMinWeight,
         int SearchLength = int.MaxValue,
-        bool OriginalZeroCounts = false)
+        bool OriginalZeroCounts = false,
+        bool TruncatedWindows = false)
     {
         /// <summary>
         /// The procedure of von Heijne (1986): sites within the first <see cref="VonHeijneSearchLength"/> positions,
@@ -230,10 +245,12 @@ public static partial class ProteinMotifFinder
         // 17:527-536, as restated by Xu et al. 2015, PMC4410651)
         ["NES1"] = new("NES1", "NES", "[LIVFM]-x(2,3)-[LIVFM]-x(2,3)-[LIVFM]-x-[LIVFM]", @"[LIVFM].{2,3}[LIVFM].{2,3}[LIVFM].[LIVFM]", "Nuclear export signal"),
 
-        // SIM — SUMO-interacting motif, hydrophobic core Ψ-x-Ψ-Ψ with Ψ = I, L or V. Hecker et al. 2006
-        // (JBC 281:16117-27) also describe the inverted core Ψ-Ψ-x-Ψ (TTRAP "IVDV") and flanking acidic
-        // residues; neither is part of this pattern.
+        // SIM — SUMO-interacting motif, hydrophobic core Ψ-x-Ψ-Ψ with Ψ = I, L or V (Hecker et al. 2006,
+        // JBC 281:16117-27). The acidic residues that flank the core in many SIMs are not part of the pattern.
         ["SIM1"] = new("SIM1", "SUMO_INTERACTION", "[VIL]-x-[VIL]-[VIL]", @"[VIL].[VIL][VIL]", "SUMO interaction motif"),
+
+        // SIM, inverted core Ψ-Ψ-x-Ψ, e.g. "IVDV" of TTRAP/TDP2 (Hecker et al. 2006)
+        ["SIM2"] = new("SIM2", "SUMO_INTERACTION_INVERTED", "[VIL]-[VIL]-x-[VIL]", @"[VIL][VIL].[VIL]", "SUMO interaction motif, inverted core"),
 
         // WW domain binding motif — PY motif
         // Core PPxY of the preliminary consensus XPPXY (Chen & Sudol 1995, PNAS 92:7819-23); ELM LIG_WW_1 = PP.Y
@@ -242,6 +259,10 @@ public static partial class ProteinMotifFinder
         // SH3 domain binding motif class I
         // Consensus +xxPxxP, + = basic residue (Mayer 2001, J Cell Sci 114:1253-63); ELM LIG_SH3_1 also accepts Y
         ["SH3_1"] = new("SH3_1", "SH3_BINDING_1", "[RK]-x(2)-P-x(2)-P", @"[RK].{2}P.{2}P", "SH3 domain binding motif class I"),
+
+        // SH3 domain binding motif class II
+        // Consensus PxxPx+, + = R or K (Mayer 2001; Aitio et al. 2008 as restated by ELM); ELM LIG_SH3_2 = P..P.[KR]
+        ["SH3_2"] = new("SH3_2", "SH3_BINDING_2", "P-x(2)-P-x-[RK]", @"P.{2}P.[RK]", "SH3 domain binding motif class II"),
     };
 
     #endregion
@@ -259,7 +280,7 @@ public static partial class ProteinMotifFinder
 
         foreach (var motif in CommonMotifs.Values)
         {
-            foreach (var match in ScanProsite(proteinSequence, motif.Pattern, default, motif.Name, motif.Accession))
+            foreach (var match in ScanProsite(proteinSequence, motif.Pattern, default, acceptUnknown: false, motif.Name, motif.Accession))
             {
                 yield return match;
             }
@@ -393,7 +414,7 @@ public static partial class ProteinMotifFinder
         string proteinSequence,
         string prositePattern,
         string motifName = "Custom") =>
-        ScanProsite(proteinSequence, prositePattern, default, motifName, prositePattern);
+        ScanProsite(proteinSequence, prositePattern, default, acceptUnknown: false, motifName, prositePattern);
 
     /// <summary>
     /// <see cref="FindMotifByProsite(string, string, string)"/> with the ps_scan pattern options
@@ -405,14 +426,14 @@ public static partial class ProteinMotifFinder
         string prositePattern,
         PrositeScanOptions options,
         string motifName = "Custom") =>
-        ScanProsite(proteinSequence, prositePattern, options, motifName, prositePattern);
+        ScanProsite(proteinSequence, prositePattern, options, acceptUnknown: options.MaxUnknownResidues != 0, motifName, prositePattern);
 
+    // acceptUnknown: residue positions match a sequence X (ps_scan adds X to every accepted set unless -x 0 is given).
     // Not an iterator: a malformed pattern throws at call time, not on first enumeration.
     private static IEnumerable<MotifMatch> ScanProsite(
-        string proteinSequence, string prositePattern, PrositeScanOptions options, string motifName, string patternId)
+        string proteinSequence, string prositePattern, PrositeScanOptions options, bool acceptUnknown, string motifName, string patternId)
     {
-        string regex = ToRegex(prositePattern, matchAmbiguityCodes: true,
-            acceptUnknown: options.MaxUnknownResidues != 0, nonGreedy: options.NonGreedy);
+        string regex = ToRegex(prositePattern, matchAmbiguityCodes: true, acceptUnknown, options.NonGreedy);
         // ps_scan stops after the first hit of a pattern that starts with '<'.
         bool restartAtNTerminus = !regex.StartsWith('^');
         return Scan(proteinSequence, regex, ignoreCase: false, options, restartAtNTerminus, motifName, patternId);
@@ -927,7 +948,8 @@ public static partial class ProteinMotifFinder
     /// The best site can lie far inside the protein. To decide whether a protein has a signal peptide, use the
     /// overload with <see cref="SignalPeptideScanOptions.VonHeijne1986"/>, which scores the first 40 positions only.
     /// A site is scored only when all 13 upstream residues exist. <c>sigcleave</c> also scores shorter windows, but
-    /// puts residue 1 into column −13 whatever the site is, so those values do not measure a cleavage site.
+    /// puts residue 1 into column −13 whatever the site is, so those values do not measure a cleavage site;
+    /// <see cref="SignalPeptideScanOptions.TruncatedWindows"/> adds them.
     /// </remarks>
     /// <param name="proteinSequence">Amino-acid sequence (one-letter codes; case-insensitive). Letters outside the
     /// 20 standard residues contribute 0.</param>
@@ -957,7 +979,8 @@ public static partial class ProteinMotifFinder
     /// <param name="options">Matrix, threshold, search range and zero-count rule.</param>
     /// <returns>
     /// The best-scoring site in the search range (the first one on a tie), whatever its score; <c>null</c> when the
-    /// sequence has fewer than 15 residues or the range ends before position 14, the first scorable site.
+    /// sequence has fewer than 15 residues or the range ends before position 14, the first scorable site
+    /// (with <see cref="SignalPeptideScanOptions.TruncatedWindows"/>: only when it is null or empty).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <c>null</c>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The search length is below 1.</exception>
@@ -986,16 +1009,22 @@ public static partial class ProteinMotifFinder
         SignalPeptideScanOptions? options = null)
     {
         options ??= new SignalPeptideScanOptions();
-        return ScoreCleavageSites(proteinSequence, options)
+        var ranked = ScoreCleavageSites(proteinSequence, options)
             .Where(candidate => candidate.Score >= options.MinWeight)
             .OrderByDescending(candidate => candidate.Score)
+            .ToList();
+
+        // sigcleave.c: "if(maxsite+pval<0) pval = -maxsite;" for the best site, then "if(isite+pval<0) continue" for the others
+        int firstListed = ranked.Count == 0 ? 0 : Math.Min(-FirstColumnOffset, ranked[0].Site);
+        return ranked
+            .Where(candidate => candidate.Site >= firstListed)
             .Select(candidate => CreateSignalPeptide(proteinSequence, candidate.Site, candidate.Score, options.MinWeight))
             .ToList();
     }
 
     /// <summary>
     /// Scores every site in the search range, in sequence order. <c>Site</c> is the 0-based index of the first
-    /// mature residue (+1); its window runs from <c>Site − 13</c> to <c>Site + 1</c>.
+    /// mature residue (+1); its window runs from <c>Site − 13</c>, or residue 0 if that is later, to <c>Site + 1</c>.
     /// </summary>
     private static List<(int Site, double Score)> ScoreCleavageSites(string proteinSequence, SignalPeptideScanOptions options)
     {
@@ -1003,7 +1032,7 @@ public static partial class ProteinMotifFinder
         ArgumentOutOfRangeException.ThrowIfLessThan(options.SearchLength, 1);
 
         var sites = new List<(int Site, double Score)>();
-        if (string.IsNullOrEmpty(proteinSequence) || proteinSequence.Length < WeightMatrixColumns)
+        if (string.IsNullOrEmpty(proteinSequence) || (!options.TruncatedWindows && proteinSequence.Length < WeightMatrixColumns))
             return sites;
 
         string upper = SequenceCase.ToUpperAscii(proteinSequence);
@@ -1014,12 +1043,13 @@ public static partial class ProteinMotifFinder
             (false, true) => EukaryoticWeights1986,
             (true, true) => ProkaryoticWeights1986,
         };
+        if (options.TruncatedWindows)
+            weights = BuildSinglePrecisionWeightMatrix(options);
 
         int end = Math.Min(upper.Length, options.SearchLength);
-        for (int site = -FirstColumnOffset; site < end; site++)
+        for (int site = options.TruncatedWindows ? 0 : -FirstColumnOffset; site < end; site++)
         {
-            int windowStart = site + FirstColumnOffset;
-            int windowLength = Math.Min(WeightMatrixColumns, upper.Length - windowStart); // +2 may be missing
+            (int windowStart, int windowLength) = CleavageWindow(site, upper.Length);
 
             double score = 0.0;
             for (int col = 0; col < windowLength; col++)
@@ -1027,6 +1057,9 @@ public static partial class ProteinMotifFinder
                 int row = MatrixResidues.IndexOf(upper[windowStart + col]);
                 if (row >= 0)
                     score += weights[row][col];
+                // Windows of a short sequence often hold the same weights; the rounding of sigcleave's float sum then decides which site is the best.
+                if (options.TruncatedWindows)
+                    score = (float)score;
             }
 
             sites.Add((site, score));
@@ -1035,10 +1068,16 @@ public static partial class ProteinMotifFinder
         return sites;
     }
 
+    // Residues −13..+2 of a site that exist; the first of them is scored in the first column (sigcleave.c: ic = 13+pval, j = istart).
+    private static (int Start, int Length) CleavageWindow(int site, int sequenceLength)
+    {
+        int start = Math.Max(0, site + FirstColumnOffset);
+        return (start, Math.Min(site + WeightMatrixColumns + FirstColumnOffset, sequenceLength) - start);
+    }
+
     private static SignalPeptide CreateSignalPeptide(string proteinSequence, int site, double score, double minWeight)
     {
-        int windowStart = site + FirstColumnOffset;
-        int windowLength = Math.Min(WeightMatrixColumns, proteinSequence.Length - windowStart);
+        (int windowStart, int windowLength) = CleavageWindow(site, proteinSequence.Length);
         return new SignalPeptide(
             CleavagePosition: site + 1,
             Score: score,
@@ -1048,12 +1087,26 @@ public static partial class ProteinMotifFinder
     }
 
     /// <summary>
+    /// The matrix of <paramref name="options"/> in the arithmetic of <c>sigcleave_readSig</c>: float quotient, double logarithm, float result.
+    /// </summary>
+    private static double[][] BuildSinglePrecisionWeightMatrix(SignalPeptideScanOptions options)
+    {
+        (int[][] counts, double[] expect, int sampleSize) = options.Prokaryote
+            ? (ProkaryoticCounts, ProkaryoticExpect, ProkaryoticSampleSize)
+            : (EukaryoticCounts, EukaryoticExpect, EukaryoticSampleSize);
+        double conservedZeroCount = options.OriginalZeroCounts ? 1.0 / sampleSize : ZeroCountPenaltyPseudocount;
+        return BuildWeightMatrix(counts, expect, conservedZeroCount, (value, expected) => (float)Math.Log((float)value / (float)expected));
+    }
+
+    /// <summary>
     /// Builds the log-odds weight matrix ln(count/expect) from raw counts. A zero count becomes
     /// <paramref name="conservedZeroCount"/> at columns −3/−1 and <see cref="ZeroCountDefaultPseudocount"/> elsewhere.
     /// Source: EMBOSS 6.6.0 emboss/sigcleave.c <c>sigcleave_readSig</c>.
     /// </summary>
-    private static double[][] BuildWeightMatrix(int[][] counts, double[] expect, double conservedZeroCount)
+    private static double[][] BuildWeightMatrix(
+        int[][] counts, double[] expect, double conservedZeroCount, Func<double, double, double>? logOdds = null)
     {
+        logOdds ??= (value, expected) => Math.Log(value / expected);
         var weights = new double[counts.Length][];
         for (int row = 0; row < counts.Length; row++)
         {
@@ -1068,7 +1121,7 @@ public static partial class ProteinMotifFinder
                         : ZeroCountDefaultPseudocount;
                 }
 
-                weights[row][col] = Math.Log(value / expect[row]);
+                weights[row][col] = logOdds(value, expect[row]);
             }
         }
 

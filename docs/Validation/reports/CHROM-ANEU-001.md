@@ -89,3 +89,8 @@ Defects found in Stage B, all fixed (F13–F17 in `docs/Validation/review-2026-0
 5. The MCP tool failed to serialise any result with a zero-depth bin (`LogRatio` −∞).
 
 Duplication: `CopyNumberMath.Log2RatioToAbsolute` and `GetAneuploidyTerm` replace the local copies.
+
+## Review 2026-12-23 (campaign B19, item A34)
+
+New opt-in GC correction (`binGcContent`, `gcSpan`; `CalculateBinGcContent`): LOWESS of ln depth on GC fraction, checked against R
+`lowess` within 1e-9 (`tools/review/oracles/B19/aneu_gc_oracle.R`). Without `binGcContent` the results are unchanged.

@@ -451,24 +451,18 @@ public class ComparativeCombinatorialTests
     // Spec: tests/TestSpecs/COMPGEN-REVERSAL-001.md (ComparativeGenomics.CalculateReversalDistance).
     // ADVANCED_TESTING_CHECKLIST.md §10.
     //
-    // Sources: Bafna & Pevzner (1998) — unsigned reversal-distance lower bound d = ⌈b/2⌉ where b is the
-    // breakpoint count of the relative permutation extended with sentinels.
+    // Source of truth: the definition (fewest reversals), computed by breadth-first search.
     //
     // Checklist axes nGenes(3) × nReversals(3) map onto the real knobs: permutation length n ∈ {4,6,8};
     // number of reversals applied to build permutation1 from the identity r ∈ {0,1,2}. Grid = 3 × 3 = 9.
-    //
-    // The combinatorial point: the breakpoint lower bound is a JOINT function of the permutation length and
-    // how scrambled it is. Each cell re-derives d = ⌈b/2⌉ from the definition and checks production matches,
-    // that it is a valid lower bound (≤ the reversals actually applied, INV-5), symmetric (INV-3), and 0 for
-    // the identity (INV-1).
     // ═══════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// For every (length, applied-reversal count) the reversal distance equals ⌈b/2⌉ re-derived from the
-    /// definition, never exceeds the reversals applied, is symmetric, and is 0 for the identity.
+    /// For every (length, applied-reversal count) the reversal distance equals the breadth-first shortest
+    /// path, never exceeds the reversals applied, is symmetric, and is 0 for the identity.
     /// </summary>
     [Test, Combinatorial]
-    public void CalculateReversalDistance_LengthReversalGrid_MatchesBreakpointLowerBound(
+    public void CalculateReversalDistance_LengthReversalGrid_MatchesBreadthFirstSearch(
         [Values(4, 6, 8)] int nGenes,
         [Values(0, 1, 2)] int nReversals)
     {
@@ -478,9 +472,9 @@ public class ComparativeCombinatorialTests
         int expected = GroundTruthReversalDistance(permuted, identity);
         int distance = ComparativeGenomics.CalculateReversalDistance(permuted, identity);
 
-        distance.Should().Be(expected, "d = ⌈b/2⌉ of the extended relative permutation");
+        distance.Should().Be(expected, "shortest reversal path");
         distance.Should().BeGreaterThanOrEqualTo(0, "[INV-2] distance ≥ 0");
-        distance.Should().BeLessThanOrEqualTo(nReversals, "[INV-5] the breakpoint bound never exceeds the reversals applied");
+        distance.Should().BeLessThanOrEqualTo(nReversals, "[INV-5] the distance never exceeds the reversals applied");
         ComparativeGenomics.CalculateReversalDistance(identity, permuted).Should().Be(distance, "[INV-3] symmetric");
         if (nReversals == 0)
             distance.Should().Be(0, "[INV-1] d(π, π) = 0");
@@ -520,20 +514,36 @@ public class ComparativeCombinatorialTests
         return p;
     }
 
+    /// <summary>Shortest reversal path by breadth-first search (the definition of the distance).</summary>
     private static int GroundTruthReversalDistance(IReadOnlyList<int> p1, IReadOnlyList<int> p2)
     {
-        int n = p1.Count;
-        if (n <= 1) return 0;
-        var pos = new Dictionary<int, int>();
-        for (int i = 0; i < n; i++) pos[p2[i]] = i;
-        var rel = p1.Select(x => pos[x]).ToList();
+        string goal = string.Join(',', p2);
+        var seen = new HashSet<string> { string.Join(',', p1) };
+        var frontier = new List<int[]> { p1.ToArray() };
+        int d = 0;
+        while (true)
+        {
+            var next = new List<int[]>();
+            foreach (var order in frontier)
+            {
+                if (string.Join(',', order) == goal)
+                    return d;
 
-        int b = 0;
-        if (rel[0] != 0) b++;
-        for (int i = 0; i < n - 1; i++)
-            if (Math.Abs(rel[i + 1] - rel[i]) != 1) b++;
-        if (rel[n - 1] != n - 1) b++;
-        return (b + 1) / 2;
+                for (int i = 0; i < order.Length; i++)
+                {
+                    for (int j = i + 1; j < order.Length; j++)
+                    {
+                        var reversed = (int[])order.Clone();
+                        Array.Reverse(reversed, i, j - i + 1);
+                        if (seen.Add(string.Join(',', reversed)))
+                            next.Add(reversed);
+                    }
+                }
+            }
+
+            frontier = next;
+            d++;
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════════════

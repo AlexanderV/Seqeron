@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 676 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 773 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 676 | 676 |
-| Schema+Binding tests | 676 | 676 |
-| Docs (.md + .mcp.json) | 676 | 676 |
+| Gold-standard binding | 773 | 773 |
+| Schema+Binding tests | 773 | 773 |
+| Docs (.md + .mcp.json) | 773 | 773 |
 
 ## Per-server summary
 
@@ -19,14 +19,14 @@
 |---|---|---:|:--:|:--:|:--:|---|
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
-| Parsers | Seqeron.Mcp.Parsers | 47 | 47/47 | 47/47 | 47/47 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 79 | 79/79 | 79/79 | 79/79 | ✅ done |
-| Analysis | Seqeron.Mcp.Analysis | 144 | 144/144 | 144/144 | 144/144 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 138 | 138/138 | 138/138 | 138/138 | ✅ done |
-| Chromosome | Seqeron.Mcp.Chromosome | 69 | 69/69 | 69/69 | 69/69 | ✅ done |
+| Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
+| Analysis | Seqeron.Mcp.Analysis | 160 | 160/160 | 160/160 | 160/160 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 167 | 167/167 | 167/167 | 167/167 | ✅ done |
+| Chromosome | Seqeron.Mcp.Chromosome | 85 | 85/85 | 85/85 | 85/85 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
-| MolTools | Seqeron.Mcp.MolTools | 59 | 59/59 | 59/59 | 59/59 | ✅ done |
-| Phylogenetics | Seqeron.Mcp.Phylogenetics | 15 | 15/15 | 15/15 | 15/15 | ✅ done |
+| MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
+| Phylogenetics | Seqeron.Mcp.Phylogenetics | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Population | Seqeron.Mcp.Population | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
 
 ## Per-tool ledger
@@ -94,57 +94,70 @@
 | 34 | `translate_dna` | ☑ | ☑ | ☑ |
 | 35 | `translate_rna` | ☑ | ☑ | ☑ |
 
-### Parsers (Seqeron.Mcp.Parsers) — 47 tools
+### Parsers (Seqeron.Mcp.Parsers) — 60 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
-| 1 | `bed_filter` | ☑ | ☑ | ☑ |
-| 2 | `bed_intersect` | ☑ | ☑ | ☑ |
-| 3 | `bed_merge` | ☑ | ☑ | ☑ |
-| 4 | `bed_parse` | ☑ | ☑ | ☑ |
-| 5 | `contig_assemble` | ☑ | ☑ | ☑ |
-| 6 | `embl_features` | ☑ | ☑ | ☑ |
-| 7 | `embl_parse` | ☑ | ☑ | ☑ |
-| 8 | `embl_statistics` | ☑ | ☑ | ☑ |
-| 9 | `fasta_format` | ☑ | ☑ | ☑ |
-| 10 | `fasta_parse` | ☑ | ☑ | ☑ |
-| 11 | `fasta_write` | ☑ | ☑ | ☑ |
-| 12 | `fastq_combine_overlap` | ☑ | ☑ | ☑ |
-| 13 | `fastq_detect_encoding` | ☑ | ☑ | ☑ |
-| 14 | `fastq_encode_quality` | ☑ | ☑ | ☑ |
-| 15 | `fastq_error_to_phred` | ☑ | ☑ | ☑ |
-| 16 | `fastq_filter` | ☑ | ☑ | ☑ |
-| 17 | `fastq_format` | ☑ | ☑ | ☑ |
-| 18 | `fastq_parse` | ☑ | ☑ | ☑ |
-| 19 | `fastq_phred_to_error` | ☑ | ☑ | ☑ |
-| 20 | `fastq_position_quality` | ☑ | ☑ | ☑ |
-| 21 | `fastq_statistics` | ☑ | ☑ | ☑ |
-| 22 | `fastq_trim_adapter` | ☑ | ☑ | ☑ |
-| 23 | `fastq_trim_quality` | ☑ | ☑ | ☑ |
-| 24 | `fastq_write` | ☑ | ☑ | ☑ |
-| 25 | `genbank_extract_sequence` | ☑ | ☑ | ☑ |
-| 26 | `genbank_features` | ☑ | ☑ | ☑ |
-| 27 | `genbank_parse` | ☑ | ☑ | ☑ |
-| 28 | `genbank_parse_location` | ☑ | ☑ | ☑ |
-| 29 | `genbank_statistics` | ☑ | ☑ | ☑ |
-| 30 | `gff_convert` | ☑ | ☑ | ☑ |
-| 31 | `gff_document` | ☑ | ☑ | ☑ |
-| 32 | `gff_filter` | ☑ | ☑ | ☑ |
-| 33 | `gff_parse` | ☑ | ☑ | ☑ |
-| 34 | `gff_statistics` | ☑ | ☑ | ☑ |
-| 35 | `vcf_classify` | ☑ | ☑ | ☑ |
-| 36 | `vcf_filter` | ☑ | ☑ | ☑ |
-| 37 | `vcf_has_flag` | ☑ | ☑ | ☑ |
-| 38 | `vcf_is_het` | ☑ | ☑ | ☑ |
-| 39 | `vcf_is_hom_alt` | ☑ | ☑ | ☑ |
-| 40 | `vcf_is_hom_ref` | ☑ | ☑ | ☑ |
-| 41 | `vcf_is_indel` | ☑ | ☑ | ☑ |
-| 42 | `vcf_is_snp` | ☑ | ☑ | ☑ |
-| 43 | `vcf_parse` | ☑ | ☑ | ☑ |
-| 44 | `vcf_statistics` | ☑ | ☑ | ☑ |
-| 45 | `vcf_validate` | ☑ | ☑ | ☑ |
-| 46 | `vcf_variant_length` | ☑ | ☑ | ☑ |
-| 47 | `vcf_write` | ☑ | ☑ | ☑ |
+| 1 | `bcf_read` | ☑ | ☑ | ☑ |
+| 2 | `bcf_write` | ☑ | ☑ | ☑ |
+| 3 | `bed_filter` | ☑ | ☑ | ☑ |
+| 4 | `bed_intersect` | ☑ | ☑ | ☑ |
+| 5 | `bed_merge` | ☑ | ☑ | ☑ |
+| 6 | `bed_parse` | ☑ | ☑ | ☑ |
+| 7 | `bgzf_compress` | ☑ | ☑ | ☑ |
+| 8 | `bigbed_read` | ☑ | ☑ | ☑ |
+| 9 | `bigbed_write` | ☑ | ☑ | ☑ |
+| 10 | `clustal_parse` | ☑ | ☑ | ☑ |
+| 11 | `contig_assemble` | ☑ | ☑ | ☑ |
+| 12 | `embl_features` | ☑ | ☑ | ☑ |
+| 13 | `embl_parse` | ☑ | ☑ | ☑ |
+| 14 | `embl_statistics` | ☑ | ☑ | ☑ |
+| 15 | `fasta_format` | ☑ | ☑ | ☑ |
+| 16 | `fasta_parse` | ☑ | ☑ | ☑ |
+| 17 | `fasta_write` | ☑ | ☑ | ☑ |
+| 18 | `fastq_combine_overlap` | ☑ | ☑ | ☑ |
+| 19 | `fastq_detect_encoding` | ☑ | ☑ | ☑ |
+| 20 | `fastq_encode_quality` | ☑ | ☑ | ☑ |
+| 21 | `fastq_error_to_phred` | ☑ | ☑ | ☑ |
+| 22 | `fastq_filter` | ☑ | ☑ | ☑ |
+| 23 | `fastq_format` | ☑ | ☑ | ☑ |
+| 24 | `fastq_parse` | ☑ | ☑ | ☑ |
+| 25 | `fastq_phred_to_error` | ☑ | ☑ | ☑ |
+| 26 | `fastq_position_quality` | ☑ | ☑ | ☑ |
+| 27 | `fastq_statistics` | ☑ | ☑ | ☑ |
+| 28 | `fastq_trim_adapter` | ☑ | ☑ | ☑ |
+| 29 | `fastq_trim_quality` | ☑ | ☑ | ☑ |
+| 30 | `fastq_write` | ☑ | ☑ | ☑ |
+| 31 | `genbank_extract_sequence` | ☑ | ☑ | ☑ |
+| 32 | `genbank_features` | ☑ | ☑ | ☑ |
+| 33 | `genbank_parse` | ☑ | ☑ | ☑ |
+| 34 | `genbank_parse_location` | ☑ | ☑ | ☑ |
+| 35 | `genbank_statistics` | ☑ | ☑ | ☑ |
+| 36 | `gff_convert` | ☑ | ☑ | ☑ |
+| 37 | `gff_document` | ☑ | ☑ | ☑ |
+| 38 | `gff_filter` | ☑ | ☑ | ☑ |
+| 39 | `gff_parse` | ☑ | ☑ | ☑ |
+| 40 | `gff_statistics` | ☑ | ☑ | ☑ |
+| 41 | `phylip_parse` | ☑ | ☑ | ☑ |
+| 42 | `phylip_write` | ☑ | ☑ | ☑ |
+| 43 | `sam_parse` | ☑ | ☑ | ☑ |
+| 44 | `sam_write` | ☑ | ☑ | ☑ |
+| 45 | `tabix_index` | ☑ | ☑ | ☑ |
+| 46 | `tabix_query` | ☑ | ☑ | ☑ |
+| 47 | `vcf_classify` | ☑ | ☑ | ☑ |
+| 48 | `vcf_filter` | ☑ | ☑ | ☑ |
+| 49 | `vcf_has_flag` | ☑ | ☑ | ☑ |
+| 50 | `vcf_is_het` | ☑ | ☑ | ☑ |
+| 51 | `vcf_is_hom_alt` | ☑ | ☑ | ☑ |
+| 52 | `vcf_is_hom_ref` | ☑ | ☑ | ☑ |
+| 53 | `vcf_is_indel` | ☑ | ☑ | ☑ |
+| 54 | `vcf_is_snp` | ☑ | ☑ | ☑ |
+| 55 | `vcf_parse` | ☑ | ☑ | ☑ |
+| 56 | `vcf_query_region` | ☑ | ☑ | ☑ |
+| 57 | `vcf_statistics` | ☑ | ☑ | ☑ |
+| 58 | `vcf_validate` | ☑ | ☑ | ☑ |
+| 59 | `vcf_variant_length` | ☑ | ☑ | ☑ |
+| 60 | `vcf_write` | ☑ | ☑ | ☑ |
 
 ### Alignment (Seqeron.Mcp.Alignment) — 79 tools
 
@@ -230,7 +243,7 @@
 | 78 | `abyss_contiguity_stats` | ☑ | ☑ | ☑ |
 | 79 | `abyss_distance_est` | ☑ | ☑ | ☑ |
 
-### Analysis (Seqeron.Mcp.Analysis) — 144 tools
+### Analysis (Seqeron.Mcp.Analysis) — 160 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -378,7 +391,23 @@
 | 142 | `validate_dot_bracket` | ☑ | ☑ | ☑ |
 | 143 | `windowed_complexity` | ☑ | ☑ | ☑ |
 | 144 | `windowed_gc_skew` | ☑ | ☑ | ☑ |
-### Annotation (Seqeron.Mcp.Annotation) — 138 tools
+| 145 | `classify_disorder_flavor` | ☑ | ☑ | ☑ |
+| 146 | `disorder_flavor_subregions` | ☑ | ☑ | ☑ |
+| 147 | `predict_iupred2_long` | ☑ | ☑ | ☑ |
+| 148 | `predict_anchor2` | ☑ | ☑ | ☑ |
+| 149 | `predict_morfs_anchor2` | ☑ | ☑ | ☑ |
+| 150 | `scan_prosite_database` | ☑ | ☑ | ☑ |
+| 151 | `predict_iupred2_short` | ☑ | ☑ | ☑ |
+| 152 | `predict_iupred2_glob` | ☑ | ☑ | ☑ |
+| 153 | `predict_iupred3` | ☑ | ☑ | ☑ |
+| 154 | `predict_iupred3_glob` | ☑ | ☑ | ☑ |
+| 155 | `predict_iupred3_redox` | ☑ | ☑ | ☑ |
+| 156 | `predict_morfchibi` | ☑ | ☑ | ☑ |
+| 157 | `predict_globplot` | ☑ | ☑ | ☑ |
+| 158 | `predict_iupred1` | ☑ | ☑ | ☑ |
+| 159 | `predict_disembl` | ☑ | ☑ | ☑ |
+| 160 | `predict_mobidb_lite_consensus` | ☑ | ☑ | ☑ |
+### Annotation (Seqeron.Mcp.Annotation) — 167 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -402,126 +431,155 @@
 | 18 | `can_pair` | ☑ | ☑ | ☑ |
 | 19 | `classify_mutation` | ☑ | ☑ | ☑ |
 | 20 | `classify_pre_mirna` | ☑ | ☑ | ☑ |
-| 21 | `classify_pre_mirna_mipred` | ☑ | ☑ | ☑ |
-| 22 | `classify_pre_mirna_triplet_svm` | ☑ | ☑ | ☑ |
-| 23 | `classify_repeat` | ☑ | ☑ | ☑ |
-| 24 | `classify_variant` | ☑ | ☑ | ☑ |
-| 25 | `cluster_discordant_pairs` | ☑ | ☑ | ☑ |
-| 26 | `cluster_genes_by_expression` | ☑ | ☑ | ☑ |
-| 27 | `cluster_split_reads` | ☑ | ☑ | ☑ |
-| 28 | `coding_potential` | ☑ | ☑ | ☑ |
-| 29 | `codon_usage` | ☑ | ☑ | ☑ |
-| 30 | `compare_seed_regions` | ☑ | ☑ | ☑ |
-| 31 | `compute_branch_length_score` | ☑ | ☑ | ☑ |
-| 32 | `compute_mipred_features` | ☑ | ☑ | ☑ |
-| 33 | `compute_ta_3utr` | ☑ | ☑ | ☑ |
-| 34 | `compute_triplet_features` | ☑ | ☑ | ☑ |
-| 35 | `count_targetscan_orf_8mer_sites` | ☑ | ☑ | ☑ |
-| 36 | `cpat_coding_probability` | ☑ | ☑ | ☑ |
-| 37 | `cpat_train` | ☑ | ☑ | ☑ |
-| 38 | `cpg_observed_expected` | ☑ | ☑ | ☑ |
-| 39 | `create_mirna` | ☑ | ☑ | ☑ |
-| 40 | `detect_alternative_splicing` | ☑ | ☑ | ☑ |
-| 41 | `detect_differential_splicing` | ☑ | ☑ | ☑ |
-| 42 | `detect_isoform_switching` | ☑ | ☑ | ☑ |
-| 43 | `differential_expression` | ☑ | ☑ | ☑ |
-| 44 | `dinucleotide_shuffle` | ☑ | ☑ | ☑ |
-| 45 | `enrichment_score` | ☑ | ☑ | ☑ |
-| 46 | `epigenetic_age` | ☑ | ☑ | ☑ |
-| 47 | `fickett_scan` | ☑ | ☑ | ☑ |
-| 48 | `fickett_score` | ☑ | ☑ | ☑ |
-| 49 | `filter_svs` | ☑ | ☑ | ☑ |
-| 50 | `find_acceptor_branch_point` | ☑ | ☑ | ☑ |
-| 51 | `find_acceptor_sites` | ☑ | ☑ | ☑ |
-| 52 | `find_accessible_regions` | ☑ | ☑ | ☑ |
-| 53 | `find_branch_points` | ☑ | ☑ | ☑ |
-| 54 | `find_centered_sites` | ☑ | ☑ | ☑ |
-| 55 | `find_conserved_elements` | ☑ | ☑ | ☑ |
-| 56 | `find_cpg_islands` | ☑ | ☑ | ☑ |
-| 57 | `find_cpg_sites` | ☑ | ☑ | ☑ |
-| 58 | `find_deletions` | ☑ | ☑ | ☑ |
-| 59 | `find_discordant_pairs` | ☑ | ☑ | ☑ |
-| 60 | `find_dmrs` | ☑ | ☑ | ☑ |
-| 61 | `find_dominant_isoforms` | ☑ | ☑ | ☑ |
-| 62 | `find_donor_sites` | ☑ | ☑ | ☑ |
-| 63 | `find_indels` | ☑ | ☑ | ☑ |
-| 64 | `find_insertions` | ☑ | ☑ | ☑ |
-| 65 | `find_methylation_sites` | ☑ | ☑ | ☑ |
-| 66 | `find_microhomology` | ☑ | ☑ | ☑ |
-| 67 | `find_mirna_target_sites` | ☑ | ☑ | ☑ |
-| 68 | `find_orfs` | ☑ | ☑ | ☑ |
-| 69 | `find_pre_mirna_hairpins` | ☑ | ☑ | ☑ |
-| 70 | `find_pre_mirna_hairpins_by_mfe` | ☑ | ☑ | ☑ |
-| 71 | `find_promoter_motifs` | ☑ | ☑ | ☑ |
-| 72 | `find_repetitive_elements` | ☑ | ☑ | ☑ |
-| 73 | `find_retained_intron_candidates` | ☑ | ☑ | ☑ |
-| 74 | `find_ribosome_binding_sites` | ☑ | ☑ | ☑ |
-| 75 | `find_similar_mirnas` | ☑ | ☑ | ☑ |
-| 76 | `find_skipped_exon_events` | ☑ | ☑ | ☑ |
-| 77 | `find_snps` | ☑ | ☑ | ☑ |
-| 78 | `find_snps_direct` | ☑ | ☑ | ☑ |
-| 79 | `find_split_reads` | ☑ | ☑ | ☑ |
-| 80 | `find_targetscan_site_groups` | ☑ | ☑ | ☑ |
-| 81 | `fold_mirna_duplex` | ☑ | ☑ | ☑ |
-| 82 | `format_vcf_info` | ☑ | ☑ | ☑ |
-| 83 | `generate_seed_variants` | ☑ | ☑ | ☑ |
-| 84 | `genotype_sv` | ☑ | ☑ | ☑ |
-| 85 | `get_targetscan_parameters` | ☑ | ☑ | ☑ |
-| 86 | `group_by_seed_family` | ☑ | ☑ | ☑ |
-| 87 | `identify_cnvs` | ☑ | ☑ | ☑ |
-| 88 | `impact_level` | ☑ | ☑ | ☑ |
-| 89 | `is_conserved_by_branch_length` | ☑ | ☑ | ☑ |
-| 90 | `is_within_coding_region` | ☑ | ☑ | ☑ |
-| 91 | `is_wobble_pair` | ☑ | ☑ | ☑ |
-| 92 | `log2_transform` | ☑ | ☑ | ☑ |
-| 93 | `longest_orfs_per_frame` | ☑ | ☑ | ☑ |
-| 94 | `maxent_score` | ☑ | ☑ | ☑ |
-| 95 | `merge_overlapping_svs` | ☑ | ☑ | ☑ |
-| 96 | `methylation_from_bisulfite` | ☑ | ☑ | ☑ |
-| 97 | `methylation_profile` | ☑ | ☑ | ☑ |
-| 98 | `mirna_seed_sequence` | ☑ | ☑ | ☑ |
-| 99 | `normalize_variant` | ☑ | ☑ | ☑ |
-| 100 | `over_representation_analysis` | ☑ | ☑ | ☑ |
-| 101 | `parse_gff3` | ☑ | ☑ | ☑ |
-| 102 | `parse_vcf_variant` | ☑ | ☑ | ☑ |
-| 103 | `pct_from_branch_length` | ☑ | ☑ | ☑ |
-| 104 | `pearson_correlation` | ☑ | ☑ | ☑ |
-| 105 | `perform_pca` | ☑ | ☑ | ☑ |
-| 106 | `pooled_rscu` | ☑ | ☑ | ☑ |
-| 107 | `predict_chromatin_state` | ☑ | ☑ | ☑ |
-| 108 | `predict_drosha_dicer_cleavage` | ☑ | ☑ | ☑ |
-| 109 | `predict_gene_structure` | ☑ | ☑ | ☑ |
-| 110 | `predict_genes` | ☑ | ☑ | ☑ |
-| 111 | `predict_imprinted_genes` | ☑ | ☑ | ☑ |
-| 112 | `predict_introns` | ☑ | ☑ | ☑ |
-| 113 | `predict_pathogenicity` | ☑ | ☑ | ☑ |
-| 114 | `predict_tf_binding_change` | ☑ | ☑ | ☑ |
-| 115 | `predict_variant_effect` | ☑ | ☑ | ☑ |
-| 116 | `quantile_normalize` | ☑ | ☑ | ☑ |
-| 117 | `rna_reverse_complement` | ☑ | ☑ | ☑ |
-| 118 | `rnaseq_quality_metrics` | ☑ | ☑ | ☑ |
-| 119 | `score_pre_mirna_features` | ☑ | ☑ | ☑ |
-| 120 | `score_target_site_context_plus_plus` | ☑ | ☑ | ☑ |
-| 121 | `score_target_site_grimson` | ☑ | ☑ | ☑ |
-| 122 | `score_targetscan_conservation` | ☑ | ☑ | ☑ |
-| 123 | `segment_copy_number` | ☑ | ☑ | ☑ |
-| 124 | `simulate_bisulfite_conversion` | ☑ | ☑ | ☑ |
-| 125 | `site_accessibility` | ☑ | ☑ | ☑ |
-| 126 | `titv_ratio` | ☑ | ☑ | ☑ |
-| 127 | `to_gff3` | ☑ | ☑ | ☑ |
-| 128 | `triplet_svm_decision_value` | ☑ | ☑ | ☑ |
-| 129 | `variant_statistics` | ☑ | ☑ | ☑ |
-| 130 | `variants_to_vcf` | ☑ | ☑ | ☑ |
-| 131 | `annotate_repeats_with_library` | ☑ | ☑ | ☑ |
-| 132 | `learn_chromatin_model` | ☑ | ☑ | ☑ |
-| 133 | `reorder_chromatin_model` | ☑ | ☑ | ☑ |
-| 134 | `compare_chromatin_models` | ☑ | ☑ | ☑ |
-| 135 | `chromatin_overlap_enrichment` | ☑ | ☑ | ☑ |
-| 136 | `chromatin_neighborhood_enrichment` | ☑ | ☑ | ☑ |
-| 137 | `chromatin_browser_bed` | ☑ | ☑ | ☑ |
-| 138 | `find_split_read_breakpoints` | ☑ | ☑ | ☑ |
+| 21 | `classify_pre_mirna_micropred` | ☑ | ☑ | ☑ |
+| 22 | `classify_pre_mirna_mipred` | ☑ | ☑ | ☑ |
+| 23 | `classify_pre_mirna_triplet_svm` | ☑ | ☑ | ☑ |
+| 24 | `classify_repeat` | ☑ | ☑ | ☑ |
+| 25 | `classify_variant` | ☑ | ☑ | ☑ |
+| 26 | `cluster_discordant_pairs` | ☑ | ☑ | ☑ |
+| 27 | `cluster_genes_by_expression` | ☑ | ☑ | ☑ |
+| 28 | `cluster_split_reads` | ☑ | ☑ | ☑ |
+| 29 | `coding_potential` | ☑ | ☑ | ☑ |
+| 30 | `codon_usage` | ☑ | ☑ | ☑ |
+| 31 | `compare_seed_regions` | ☑ | ☑ | ☑ |
+| 32 | `compute_branch_length_score` | ☑ | ☑ | ☑ |
+| 33 | `compute_mipred_features` | ☑ | ☑ | ☑ |
+| 34 | `compute_ta_3utr` | ☑ | ☑ | ☑ |
+| 35 | `compute_triplet_features` | ☑ | ☑ | ☑ |
+| 36 | `count_targetscan_orf_8mer_sites` | ☑ | ☑ | ☑ |
+| 37 | `cpat_coding_probability` | ☑ | ☑ | ☑ |
+| 38 | `cpat_train` | ☑ | ☑ | ☑ |
+| 39 | `cpg_observed_expected` | ☑ | ☑ | ☑ |
+| 40 | `create_mirna` | ☑ | ☑ | ☑ |
+| 41 | `detect_alternative_splicing` | ☑ | ☑ | ☑ |
+| 42 | `detect_differential_splicing` | ☑ | ☑ | ☑ |
+| 43 | `detect_isoform_switching` | ☑ | ☑ | ☑ |
+| 44 | `differential_expression` | ☑ | ☑ | ☑ |
+| 45 | `dinucleotide_shuffle` | ☑ | ☑ | ☑ |
+| 46 | `enrichment_score` | ☑ | ☑ | ☑ |
+| 47 | `epigenetic_age` | ☑ | ☑ | ☑ |
+| 48 | `fickett_scan` | ☑ | ☑ | ☑ |
+| 49 | `fickett_score` | ☑ | ☑ | ☑ |
+| 50 | `filter_svs` | ☑ | ☑ | ☑ |
+| 51 | `find_acceptor_branch_point` | ☑ | ☑ | ☑ |
+| 52 | `find_acceptor_sites` | ☑ | ☑ | ☑ |
+| 53 | `find_accessible_regions` | ☑ | ☑ | ☑ |
+| 54 | `find_branch_points` | ☑ | ☑ | ☑ |
+| 55 | `find_centered_sites` | ☑ | ☑ | ☑ |
+| 56 | `find_conserved_elements` | ☑ | ☑ | ☑ |
+| 57 | `find_cpg_islands` | ☑ | ☑ | ☑ |
+| 58 | `find_cpg_sites` | ☑ | ☑ | ☑ |
+| 59 | `find_deletions` | ☑ | ☑ | ☑ |
+| 60 | `find_discordant_pairs` | ☑ | ☑ | ☑ |
+| 61 | `find_dmrs` | ☑ | ☑ | ☑ |
+| 62 | `find_dominant_isoforms` | ☑ | ☑ | ☑ |
+| 63 | `find_donor_sites` | ☑ | ☑ | ☑ |
+| 64 | `find_indels` | ☑ | ☑ | ☑ |
+| 65 | `find_insertions` | ☑ | ☑ | ☑ |
+| 66 | `find_methylation_sites` | ☑ | ☑ | ☑ |
+| 67 | `find_microhomology` | ☑ | ☑ | ☑ |
+| 68 | `find_mirna_target_sites` | ☑ | ☑ | ☑ |
+| 69 | `find_orfs` | ☑ | ☑ | ☑ |
+| 70 | `find_pre_mirna_hairpins` | ☑ | ☑ | ☑ |
+| 71 | `find_pre_mirna_hairpins_by_mfe` | ☑ | ☑ | ☑ |
+| 72 | `find_promoter_motifs` | ☑ | ☑ | ☑ |
+| 73 | `find_repetitive_elements` | ☑ | ☑ | ☑ |
+| 74 | `find_retained_intron_candidates` | ☑ | ☑ | ☑ |
+| 75 | `find_ribosome_binding_sites` | ☑ | ☑ | ☑ |
+| 76 | `find_similar_mirnas` | ☑ | ☑ | ☑ |
+| 77 | `find_skipped_exon_events` | ☑ | ☑ | ☑ |
+| 78 | `find_snps` | ☑ | ☑ | ☑ |
+| 79 | `find_snps_direct` | ☑ | ☑ | ☑ |
+| 80 | `find_split_reads` | ☑ | ☑ | ☑ |
+| 81 | `find_targetscan_site_groups` | ☑ | ☑ | ☑ |
+| 82 | `fold_mirna_duplex` | ☑ | ☑ | ☑ |
+| 83 | `format_vcf_info` | ☑ | ☑ | ☑ |
+| 84 | `generate_seed_variants` | ☑ | ☑ | ☑ |
+| 85 | `genotype_sv` | ☑ | ☑ | ☑ |
+| 86 | `get_targetscan_parameters` | ☑ | ☑ | ☑ |
+| 87 | `group_by_seed_family` | ☑ | ☑ | ☑ |
+| 88 | `identify_cnvs` | ☑ | ☑ | ☑ |
+| 89 | `impact_level` | ☑ | ☑ | ☑ |
+| 90 | `is_conserved_by_branch_length` | ☑ | ☑ | ☑ |
+| 91 | `is_within_coding_region` | ☑ | ☑ | ☑ |
+| 92 | `is_wobble_pair` | ☑ | ☑ | ☑ |
+| 93 | `log2_transform` | ☑ | ☑ | ☑ |
+| 94 | `longest_orfs_per_frame` | ☑ | ☑ | ☑ |
+| 95 | `maxent_score` | ☑ | ☑ | ☑ |
+| 96 | `merge_overlapping_svs` | ☑ | ☑ | ☑ |
+| 97 | `methylation_from_bisulfite` | ☑ | ☑ | ☑ |
+| 98 | `methylation_profile` | ☑ | ☑ | ☑ |
+| 99 | `mirna_seed_sequence` | ☑ | ☑ | ☑ |
+| 100 | `normalize_variant` | ☑ | ☑ | ☑ |
+| 101 | `over_representation_analysis` | ☑ | ☑ | ☑ |
+| 102 | `parse_gff3` | ☑ | ☑ | ☑ |
+| 103 | `parse_vcf_variant` | ☑ | ☑ | ☑ |
+| 104 | `pct_from_branch_length` | ☑ | ☑ | ☑ |
+| 105 | `pearson_correlation` | ☑ | ☑ | ☑ |
+| 106 | `perform_pca` | ☑ | ☑ | ☑ |
+| 107 | `pooled_rscu` | ☑ | ☑ | ☑ |
+| 108 | `predict_chromatin_state` | ☑ | ☑ | ☑ |
+| 109 | `predict_drosha_dicer_cleavage` | ☑ | ☑ | ☑ |
+| 110 | `predict_gene_structure` | ☑ | ☑ | ☑ |
+| 111 | `predict_genes` | ☑ | ☑ | ☑ |
+| 112 | `predict_imprinted_genes` | ☑ | ☑ | ☑ |
+| 113 | `predict_introns` | ☑ | ☑ | ☑ |
+| 114 | `predict_pathogenicity` | ☑ | ☑ | ☑ |
+| 115 | `predict_tf_binding_change` | ☑ | ☑ | ☑ |
+| 116 | `predict_variant_effect` | ☑ | ☑ | ☑ |
+| 117 | `quantile_normalize` | ☑ | ☑ | ☑ |
+| 118 | `rna_reverse_complement` | ☑ | ☑ | ☑ |
+| 119 | `rnaseq_quality_metrics` | ☑ | ☑ | ☑ |
+| 120 | `score_pre_mirna_features` | ☑ | ☑ | ☑ |
+| 121 | `score_target_site_context_plus_plus` | ☑ | ☑ | ☑ |
+| 122 | `score_target_site_grimson` | ☑ | ☑ | ☑ |
+| 123 | `score_targetscan_conservation` | ☑ | ☑ | ☑ |
+| 124 | `segment_copy_number` | ☑ | ☑ | ☑ |
+| 125 | `simulate_bisulfite_conversion` | ☑ | ☑ | ☑ |
+| 126 | `site_accessibility` | ☑ | ☑ | ☑ |
+| 127 | `titv_ratio` | ☑ | ☑ | ☑ |
+| 128 | `to_gff3` | ☑ | ☑ | ☑ |
+| 129 | `triplet_svm_decision_value` | ☑ | ☑ | ☑ |
+| 130 | `variant_statistics` | ☑ | ☑ | ☑ |
+| 131 | `variants_to_vcf` | ☑ | ☑ | ☑ |
+| 132 | `annotate_repeats_with_library` | ☑ | ☑ | ☑ |
+| 133 | `learn_chromatin_model` | ☑ | ☑ | ☑ |
+| 134 | `reorder_chromatin_model` | ☑ | ☑ | ☑ |
+| 135 | `compare_chromatin_models` | ☑ | ☑ | ☑ |
+| 136 | `chromatin_overlap_enrichment` | ☑ | ☑ | ☑ |
+| 137 | `chromatin_neighborhood_enrichment` | ☑ | ☑ | ☑ |
+| 138 | `chromatin_browser_bed` | ☑ | ☑ | ☑ |
+| 139 | `find_split_read_breakpoints` | ☑ | ☑ | ☑ |
+| 140 | `phenotypic_age` | ☑ | ☑ | ☑ |
+| 141 | `horvath_anti_transform` | ☑ | ☑ | ☑ |
+| 142 | `hybrid_impute_clock_matrix` | ☑ | ☑ | ☑ |
+| 143 | `bmiq_calibrate` | ☑ | ☑ | ☑ |
+| 144 | `predict_roadmap_chromatin_state` | ☑ | ☑ | ☑ |
+| 145 | `segment_chromatin_states` | ☑ | ☑ | ☑ |
+| 146 | `binarize_read_counts` | ☑ | ☑ | ☑ |
+| 147 | `predict_imprinted_genes_from_allele_counts` | ☑ | ☑ | ☑ |
+| 148 | `annotate_dmrs` | ☑ | ☑ | ☑ |
+| 149 | `fisher_exact_test` | ☑ | ☑ | ☑ |
+| 150 | `get_methylation_context` | ☑ | ☑ | ☑ |
+| 151 | `merge_methylation_strands` | ☑ | ☑ | ☑ |
+| 152 | `bisulfite_mbias` | ☑ | ☑ | ☑ |
+| 153 | `call_peaks` | ☑ | ☑ | ☑ |
+| 154 | `align_bisulfite_reads` | ☑ | ☑ | ☑ |
+| 155 | `methylation_from_bisulfite_reads` | ☑ | ☑ | ☑ |
+| 156 | `calculate_size_factors` | ☑ | ☑ | ☑ |
+| 157 | `calculate_tmm_factors` | ☑ | ☑ | ☑ |
+| 158 | `count_model_wald_test` | ☑ | ☑ | ☑ |
+| 159 | `count_model_likelihood_ratio_test` | ☑ | ☑ | ☑ |
+| 160 | `count_model_shrink_fold_changes` | ☑ | ☑ | ☑ |
+| 161 | `gene_set_enrichment_analysis` | ☑ | ☑ | ☑ |
+| 162 | `find_alternative_splicing_events` | ☑ | ☑ | ☑ |
+| 163 | `calculate_event_psi` | ☑ | ☑ | ☑ |
+| 164 | `test_differential_splicing` | ☑ | ☑ | ☑ |
+| 165 | `test_differential_splicing_by_rank` | ☑ | ☑ | ☑ |
+| 166 | `test_differential_splicing_by_likelihood_ratio` | ☑ | ☑ | ☑ |
+| 167 | `test_isoform_switching` | ☑ | ☑ | ☑ |
 
-### Chromosome (Seqeron.Mcp.Chromosome) — 69 tools
+### Chromosome (Seqeron.Mcp.Chromosome) — 85 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -594,6 +652,22 @@
 | 67 | `fit_genomescope_model` | ☑ | ☑ | ☑ |
 | 68 | `map_miniprot_protein` | ☑ | ☑ | ☑ |
 | 69 | `nucmer_align_assemblies` | ☑ | ☑ | ☑ |
+| 70 | `show_tiling` | ☑ | ☑ | ☑ |
+| 71 | `estimate_ploidy_from_segmented_depth` | ☑ | ☑ | ☑ |
+| 72 | `calculate_bin_gc_content` | ☑ | ☑ | ☑ |
+| 73 | `find_interstitial_telomeric_repeats` | ☑ | ☑ | ☑ |
+| 74 | `find_centromere_candidates` | ☑ | ☑ | ☑ |
+| 75 | `detect_alpha_satellite` | ☑ | ☑ | ☑ |
+| 76 | `find_cenp_b_boxes` | ☑ | ☑ | ☑ |
+| 77 | `decompose_alpha_satellite` | ☑ | ☑ | ☑ |
+| 78 | `detect_higher_order_repeat` | ☑ | ☑ | ☑ |
+| 79 | `annotate_higher_order_repeats` | ☑ | ☑ | ☑ |
+| 80 | `find_higher_order_repeat_copies` | ☑ | ☑ | ☑ |
+| 81 | `assign_suprachromosomal_family` | ☑ | ☑ | ☑ |
+| 82 | `find_collinear_blocks` | ☑ | ☑ | ☑ |
+| 83 | `find_collinear_blocks_within_genome` | ☑ | ☑ | ☑ |
+| 84 | `align_collinear_blocks` | ☑ | ☑ | ☑ |
+| 85 | `find_tandem_pairs` | ☑ | ☑ | ☑ |
 
 ### Metagenomics (Seqeron.Mcp.Metagenomics) — 19 tools
 
@@ -683,25 +757,28 @@
 | 58 | `find_sites_custom_enzyme` | ☑ | ☑ | ☑ |
 | 59 | `restriction_digest_custom_enzyme` | ☑ | ☑ | ☑ |
 
-### Phylogenetics (Seqeron.Mcp.Phylogenetics) — 15 tools
+### Phylogenetics (Seqeron.Mcp.Phylogenetics) — 18 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
 | 1 | `bootstrap_support` | ☑ | ☑ | ☑ |
 | 2 | `build_phylogenetic_tree` | ☑ | ☑ | ☑ |
 | 3 | `build_tree_from_matrix` | ☑ | ☑ | ☑ |
-| 4 | `distance_matrix` | ☑ | ☑ | ☑ |
-| 5 | `mrca` | ☑ | ☑ | ☑ |
-| 6 | `pairwise_distance` | ☑ | ☑ | ☑ |
-| 7 | `parse_newick` | ☑ | ☑ | ☑ |
-| 8 | `patristic_distance` | ☑ | ☑ | ☑ |
-| 9 | `robinson_foulds_distance` | ☑ | ☑ | ☑ |
-| 10 | `to_newick` | ☑ | ☑ | ☑ |
-| 11 | `transfer_bootstrap_support` | ☑ | ☑ | ☑ |
-| 12 | `tree_depth` | ☑ | ☑ | ☑ |
-| 13 | `tree_leaves` | ☑ | ☑ | ☑ |
-| 14 | `tree_length` | ☑ | ☑ | ☑ |
-| 15 | `unrooted_robinson_foulds_distance` | ☑ | ☑ | ☑ |
+| 4 | `consensus_tree` | ☑ | ☑ | ☑ |
+| 5 | `distance_matrix` | ☑ | ☑ | ☑ |
+| 6 | `mrca` | ☑ | ☑ | ☑ |
+| 7 | `node_depths` | ☑ | ☑ | ☑ |
+| 8 | `pairwise_distance` | ☑ | ☑ | ☑ |
+| 9 | `parse_newick` | ☑ | ☑ | ☑ |
+| 10 | `patristic_distance` | ☑ | ☑ | ☑ |
+| 11 | `robinson_foulds_distance` | ☑ | ☑ | ☑ |
+| 12 | `to_newick` | ☑ | ☑ | ☑ |
+| 13 | `transfer_bootstrap_statistics` | ☑ | ☑ | ☑ |
+| 14 | `transfer_bootstrap_support` | ☑ | ☑ | ☑ |
+| 15 | `tree_depth` | ☑ | ☑ | ☑ |
+| 16 | `tree_leaves` | ☑ | ☑ | ☑ |
+| 17 | `tree_length` | ☑ | ☑ | ☑ |
+| 18 | `unrooted_robinson_foulds_distance` | ☑ | ☑ | ☑ |
 
 ### Population (Seqeron.Mcp.Population) — 37 tools
 

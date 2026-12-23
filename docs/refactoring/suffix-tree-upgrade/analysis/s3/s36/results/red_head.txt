@@ -1,0 +1,12 @@
+# S3.6 row R1: the build of the test project at the red-suite commit (tests written against members that do not exist yet; the frozen S2 reader project compiles and is part of this commit)
+# command: dotnet build tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj -c Release
+# head at the start: ea5881de9 (the rows commit 4b9246ee8 precedes this one); paths are relative to the repository root
+    0 Warning(s)
+    2 Error(s)
+Build FAILED.
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Collections/DocumentMapTests.cs(27,14): error CS0246: The type or namespace name 'DocumentMap' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Collections/DocumentMapTests.cs(36,34): error CS0246: The type or namespace name 'DocumentMap' could not be found (are you missing a using directive or an assembly reference?)
+
+# errors by code:
+      4 error CS0246
+# the missing types: 'DocumentMap' could not be found 

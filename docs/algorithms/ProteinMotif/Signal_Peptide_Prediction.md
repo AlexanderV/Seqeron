@@ -72,6 +72,7 @@ The predicted cleavage site is `argmax_i S(i)`; cleavage occurs between the −1
 | `MinWeight` | `3.5` | `3.5` | Threshold; `ProkaryoticMinWeight` = 7.5 is the value PSORT uses with the prokaryotic matrix [7] |
 | `SearchLength` | whole chain | `40` | Last 1-based position that may be the first mature residue; ≥ 1 |
 | `OriginalZeroCounts` | `false` | `true` | Zero count at −3/−1: `1e-10` (1987) or `1/N` (1986) |
+| `TruncatedWindows` | `false` | `false` | Also score sites with fewer than 13 upstream residues, exactly as `sigcleave` 6.6.0 does; only to reproduce its report (§5.4 #2) |
 
 ### 3.2 Output / Return Value
 
@@ -82,12 +83,12 @@ The predicted cleavage site is `argmax_i S(i)`; cleavage occurs between the −1
 | `CleavagePosition` | `int` | 1-based first residue of the mature protein (cleavage between `CleavagePosition−1` and `CleavagePosition`) |
 | `Score` | `double` | von Heijne weight-matrix score at the best site |
 | `SignalSequence` | `string` | residues `1..CleavagePosition−1` (the predicted signal peptide) |
-| `WindowSequence` | `string` | the scoring window (positions −13..+2); 14 residues when the site is the last residue |
+| `WindowSequence` | `string` | the scoring window (positions −13..+2); 14 residues when the site is the last residue, fewer for a site that only `TruncatedWindows` admits |
 | `IsLikelySignalPeptide` | `bool` | `Score ≥ minWeight` |
 
 ### 3.3 Preconditions and Validation
 
-Null, empty, or sequences shorter than one full 15-residue window return `null` (an empty hit list), as does a search range that ends before position 14. A search length below 1 throws `ArgumentOutOfRangeException`. Input is upper-cased (case-insensitive). Indexing is 0-based internally; `CleavagePosition` is reported 1-based. Residues outside the 20 standard one-letter codes are not in the matrix and contribute 0 to the score (no exception), as in BioPerl's `Sigcleave` [8]; `sigcleave` itself rejects sequences with B, Z, U, X or *. The accepted alphabet is protein (no DNA/RNA translation).
+Null, empty, or sequences shorter than one full 15-residue window return `null` (an empty hit list), as does a search range that ends before position 14; with `TruncatedWindows` every non-empty sequence is scored. A search length below 1 throws `ArgumentOutOfRangeException`. Input is upper-cased (case-insensitive). Indexing is 0-based internally; `CleavagePosition` is reported 1-based. Residues outside the 20 standard one-letter codes are not in the matrix and contribute 0 to the score (no exception), as in BioPerl's `Sigcleave` [8]; `sigcleave` itself rejects sequences with B, Z, U, X or *. The accepted alphabet is protein (no DNA/RNA translation).
 
 ## 4. Algorithm
 
@@ -145,7 +146,7 @@ The two count matrices and their background ("Expect") vectors are stored as sta
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | Min length = 15 | Assumption | very short inputs return null | accepted | one scoring window |
-| 2 | Sites with fewer than 13 upstream residues are not scored | Deviation from `sigcleave` | Among 741 human signal peptides and 488 cytosolic proteins, `sigcleave` puts its best site there for 6 and 27 | accepted | For such sites `sigcleave.c` starts the column index at 0, so residue 1 is scored as position −13 whatever the site is (`LLLAADEKR…` gets 5.635 for a 3-residue signal peptide). It drops the same windows from its list of further hits (`if(isite+pval<0) continue`) |
+| 2 | Sites with fewer than 13 upstream residues are not scored | Deviation from `sigcleave` | Among 741 human signal peptides and 488 cytosolic proteins, `sigcleave` puts its best site there for 6 and 27 | accepted | For such sites `sigcleave.c` starts the column index at 0, so residue 1 is scored as position −13 whatever the site is (`LLLAADEKR…` gets 5.635 for a 3-residue signal peptide). When the best site has a complete window it drops these windows from the list (`if(isite+pval<0) continue`); when the best site is itself such a window, it lists those after it. `TruncatedWindows = true` reproduces all of this, including the `float` sums, which decide between equal sites of short sequences: the complete report of the binary is the same for 87,572 sequences (2,892 proteins and their first 1–30 residues), both matrices, `-minweight` 0 and 3.5. One difference is common to all modes: a score equal to the threshold is accepted here, `sigcleave` wants more |
 | 3 | "First 40 positions" is read as mature start ≤ 40 | Assumption | A signal peptide of 40 or more residues is missed (17 of the 741 human ones) | accepted | [6] does not say whether −1 or +1 is counted; `SearchLength` is adjustable |
 
 ## 6. Edge Cases and Limitations
@@ -155,9 +156,9 @@ The two count matrices and their background ("Expect") vectors are stored as sta
 | Case | Expected Behavior | Rationale |
 |------|-------------------|-----------|
 | Null / empty | `null` | precondition |
-| < 15 residues | `null` | one full window required |
+| < 15 residues | `null` | one full window required (not with `TruncatedWindows`) |
 | Exactly 15 residues | non-null; mature starts 14 and 15 are scored | INV-06 |
-| Mature start would be ≤ 13 | never reported | INV-06, §5.4 #2 |
+| Mature start would be ≤ 13 | never reported, unless `TruncatedWindows` is set | INV-06, §5.4 #2 |
 | Lower-case input | identical to upper-case | input upper-cased |
 | Non-standard residue (X, B, Z, *) | contributes 0; no exception | not in matrix [8] |
 | `minWeight` above the best score | best site returned, `IsLikelySignalPeptide = false` | flag is independent of selection [2] |

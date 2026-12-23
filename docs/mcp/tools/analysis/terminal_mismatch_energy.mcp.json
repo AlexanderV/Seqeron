@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.GetTerminalMismatchEnergy",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L562",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L655",
   "description": "Turner 2004 terminal-mismatch stacking energy (kcal/mol) for a closing base pair and the first mismatch pair at a helix end (exterior/multibranch term, = ViennaRNA mismatchExt37); case-insensitive, T read as U; unknown mismatch base = max over A/C/G/U; non-canonical closing pair -> 0.",
   "inputSchema": {
     "type": "object",
@@ -24,7 +24,8 @@
     "required": ["energy"]
   },
   "errors": [
-    { "code": 1001, "message": "Expected a single character (length-1 string)" }
+    {"code": 1001, "message": "Expected a single character (length-1 string).", "condition": "a single-base argument is null, empty or longer than one character"},
+    {"code": 1002, "message": "Temperature must be a positive finite number (Kelvin).", "condition": "temperature <= 0, NaN or infinite"}
   ],
   "examples": [
     { "name": "GC closing, AA mismatch", "input": { "closingBase5": "G", "closingBase3": "C", "mismatch5": "A", "mismatch3": "A" }, "output": { "energy": -1.1 } },

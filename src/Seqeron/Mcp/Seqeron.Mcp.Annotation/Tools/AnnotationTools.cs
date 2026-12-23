@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using ModelContextProtocol.Server;
+using Seqeron.Genomics.Analysis;
 
 namespace Seqeron.Mcp.Annotation.Tools;
 
@@ -233,7 +234,7 @@ public partial class AnnotationTools
 
     /// <summary>CPAT coding probability of a transcript.</summary>
     [McpServerTool(Name = "cpat_coding_probability", Title = "Annotation — CPAT Coding Probability", ReadOnly = true)]
-    [Description("CPAT (Wang et al. 2013): find ORF candidates in a transcript, score each by transcript length, ORF length, Fickett TESTCODE and hexamer score, and return the logistic coding probability (coding when >= cutoff) plus the best candidate. The model is either a built-in one (builtInModel 'human' = GENCODE v50, cutoff 0.38966; 'mouse' = GENCODE vM39, cutoff 0.41002; 'fly' = Ensembl 116 / FlyBase BDGP6.54, cutoff 0.36261: each trained by this library on open-access data; no zebrafish model) or the hexamer tables and logistic coefficients of any CPAT model supplied by the caller (e.g. CPAT's Human model: intercept -7.8284881840360567, mRNA -5.4831277888113823e-05, ORF 0.011187815405519514, Fickett 3.4471695641643225, Hexamer 6.068275924110611, cutoff 0.364). Give builtInModel OR all nine model values, not both.")]
+    [Description("CPAT (Wang et al. 2013): find ORF candidates in a transcript, score each by transcript length, ORF length, Fickett TESTCODE and hexamer score, and return the logistic coding probability (coding when >= cutoff) plus the best candidate. The model is either a built-in one (builtInModel 'human' = GENCODE v50, cutoff 0.38966; 'mouse' = GENCODE vM39, cutoff 0.41002; 'fly' = Ensembl 116 / FlyBase BDGP6.54, cutoff 0.36261; 'zebrafish' = Ensembl 116 + NCBI RefSeq GRCz11, cutoff 0.42500: each trained by this library on open data) or the hexamer tables and logistic coefficients of any CPAT model supplied by the caller (e.g. CPAT's Human model: intercept -7.8284881840360567, mRNA -5.4831277888113823e-05, ORF 0.011187815405519514, Fickett 3.4471695641643225, Hexamer 6.068275924110611, cutoff 0.364). Give builtInModel OR all nine model values, not both.")]
     public static CpatCodingProbabilityResult CpatCodingProbability(
         [Description("Transcript DNA sequence (T, not U)")] string sequence,
         [Description("Coding hexamer table: 6-mer -> frequency (omit with builtInModel)")] IReadOnlyDictionary<string, double>? codingHexamerFrequencies = null,
@@ -250,7 +251,7 @@ public partial class AnnotationTools
         [Description("Start codons (default ATG); an empty list lets any non-stop codon open an ORF")] IReadOnlyList<string>? startCodons = null,
         [Description("Stop codons (default TAG, TAA, TGA)")] IReadOnlyList<string>? stopCodons = null,
         [Description("Pick the best candidate by length instead of probability (CPAT --best-orf l)")] bool bestByLength = false,
-        [Description("Built-in model name ('human', 'mouse' or 'fly'; case-insensitive); replaces the nine model values")] string? builtInModel = null)
+        [Description("Built-in model name ('human', 'mouse', 'fly' or 'zebrafish'; case-insensitive); replaces the nine model values")] string? builtInModel = null)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
@@ -784,22 +785,59 @@ public partial class AnnotationTools
         [Description("Population allele frequency (0..1)")] double? populationFrequency = null,
         [Description("GERP++ rejected-substitution score of the position (conserved > 2)")] double? conservationScore = null,
         [Description("Whether variant is present in ClinVar")] bool inClinvar = false,
-        [Description("ClinVar clinical significance string")] string? clinvarSignificance = null,
-        [Description("Optional functional evidence labels (e.g., 'LOF confirmed')")] IReadOnlyList<string>? functionalEvidence = null,
+        [Description("ClinVar germline classification, exact term (e.g. 'Likely pathogenic' or CLNSIG 'Pathogenic/Likely_pathogenic'); used only with useReputableSourceCriteria")] string? clinvarSignificance = null,
+        [Description("Removed: free-text labels are not interpreted. A non-empty list is rejected; use functionalStudyResult.")] IReadOnlyList<string>? functionalEvidence = null,
         [Description("Whether loss of function is a known disease mechanism for this gene (required for PVS1)")] bool lossOfFunctionIsKnownMechanism = false,
-        [Description("Maximum credible population allele frequency for the disorder (enables BS1)")] double? maxCredibleAlleleFrequency = null)
+        [Description("Maximum credible population allele frequency for the disorder (enables BS1)")] double? maxCredibleAlleleFrequency = null,
+        [Description("Result of a well-established functional study: Damaging (PS3), NoDamagingEffect (BS3) or Inconclusive")] string? functionalStudyResult = null,
+        [Description("Strength of PS3/BS3: Supporting, Moderate, Strong (default) or VeryStrong (Brnich 2019)")] string? functionalStudyStrength = null,
+        [Description("Apply PP5/BP6 from the ClinVar classification (retired by ClinGen SVI; default false)")] bool useReputableSourceCriteria = false,
+        [Description("Transcript model of the annotation; with referenceSequence it decides the PVS1 strength (needed for null variants other than transcript ablation when loss of function is a known mechanism)")] TranscriptDto? transcript = null,
+        [Description("Forward-strand reference covering every exon of the transcript")] string? referenceSequence = null,
+        [Description("1-based genomic position of the first base of referenceSequence")] int sequenceStart = 1,
+        [Description("PVS1: protein intervals critical to function")] IReadOnlyList<ProteinRegionDto>? criticalProteinRegions = null,
+        [Description("PVS1: loss-of-function variants in the affected exon are frequent in the general population")] bool lofVariantsFrequentInExon = false,
+        [Description("PVS1: the affected exon is absent from biologically relevant transcripts")] bool exonAbsentFromRelevantTranscripts = false,
+        [Description("PVS1 initiation codon: another functional transcript uses an alternative start codon")] bool alternativeStartTranscript = false,
+        [Description("PVS1 initiation codon: protein positions of known pathogenic variants")] IReadOnlyList<int>? pathogenicProteinPositions = null)
     {
         ArgumentNullException.ThrowIfNull(annotation);
+        if (functionalEvidence is { Count: > 0 })
+            throw new ArgumentException(
+                "Free-text functional evidence is not interpreted; supply functionalStudyResult (Damaging, NoDamagingEffect or Inconclusive).",
+                nameof(functionalEvidence));
+
+        var converted = FromDto(annotation);
+        VariantAnnotator.Pvs1Assessment? pvs1 = null;
+        if (transcript is not null && referenceSequence is not null)
+        {
+            pvs1 = VariantAnnotator.AssessPvs1(converted.Variant, FromDto(transcript), referenceSequence,
+                new VariantAnnotator.Pvs1Evidence
+                {
+                    CriticalProteinRegions = criticalProteinRegions?.Select(r => (r.Start, r.End)).ToList() ?? [],
+                    LofVariantsFrequentInExon = lofVariantsFrequentInExon,
+                    ExonAbsentFromRelevantTranscripts = exonAbsentFromRelevantTranscripts,
+                    AlternativeStartTranscript = alternativeStartTranscript,
+                    PathogenicProteinPositions = pathogenicProteinPositions ?? []
+                },
+                sequenceStart);
+        }
+        else if (transcript is not null || referenceSequence is not null)
+        {
+            throw new ArgumentException("transcript and referenceSequence are needed together.", nameof(transcript));
+        }
 
         var pred = VariantAnnotator.PredictPathogenicity(
-            FromDto(annotation),
+            converted,
             populationFrequency,
             conservationScore,
             inClinvar,
             clinvarSignificance,
-            functionalEvidence,
+            ParseFunctionalEvidence(functionalStudyResult, functionalStudyStrength),
             lossOfFunctionIsKnownMechanism,
-            maxCredibleAlleleFrequency);
+            maxCredibleAlleleFrequency,
+            useReputableSourceCriteria,
+            pvs1);
 
         return new PredictPathogenicityResult(new PathogenicityPredictionDto(
             pred.Classification.ToString(),
@@ -807,6 +845,23 @@ public partial class AnnotationTools
             pred.EvidenceCriteria.ToList(),
             pred.ClinicalSignificance,
             pred.IsActionable));
+    }
+
+    private static VariantAnnotator.FunctionalEvidence? ParseFunctionalEvidence(string? result, string? strength)
+    {
+        if (result is null)
+        {
+            return strength is null
+                ? null
+                : throw new ArgumentException("functionalStudyStrength needs functionalStudyResult.", nameof(strength));
+        }
+
+        if (!TryParseEnum<VariantAnnotator.FunctionalStudyOutcome>(result, out var outcome))
+            throw new ArgumentException($"Unknown functional study result '{result}'.", nameof(result));
+        var level = VariantAnnotator.EvidenceStrength.Strong;
+        if (strength is not null && !TryParseEnum(strength, out level))
+            throw new ArgumentException($"Unknown evidence strength '{strength}'.", nameof(strength));
+        return new VariantAnnotator.FunctionalEvidence(outcome, level);
     }
 
     /// <summary>phyloP, phastCons and GERP conservation scores per position under a neutral model.</summary>
@@ -882,12 +937,13 @@ public partial class AnnotationTools
 
     /// <summary>Predict TF binding score changes induced by a SNV.</summary>
     [McpServerTool(Name = "predict_tf_binding_change", Title = "Variant Annotator — Predict TF Binding Change", ReadOnly = true)]
-    [Description("Compare IUPAC motif matches (both strands) between the reference and alternate allele of a SNV; reports motifs whose best match fraction changes and reaches the threshold.")]
+    [Description("Compare the best PWM log-odds site (bits, both strands, windows covering the variant; motifbreakR log method) on the reference and alternate allele of a SNV; reports motifs whose score changes and whose higher score reaches the threshold.")]
     public static PredictTfBindingChangeResult PredictTfBindingChange(
         [Description("Variant (must be type SNV)")] AnnotatorVariantDto variant,
-        [Description("Transcription factor motifs (IUPAC, with score thresholds)")] IReadOnlyList<TfMotifInputDto> motifs,
+        [Description("Transcription factor motifs: aligned binding sites or a 4 x L count matrix (rows A, C, G, T), each with a minimum log-odds score in bits")] IReadOnlyList<TfMotifInputDto> motifs,
         [Description("Reference sequence context centred near the variant")] string referenceContext,
-        [Description("0-based offset of the variant within the reference context")] int contextOffset = 20)
+        [Description("0-based offset of the variant within the reference context")] int contextOffset = 20,
+        [Description("Background frequencies of A, C, G, T (default 0.25 each); also the per-base pseudocounts")] IReadOnlyList<double>? background = null)
     {
         ArgumentNullException.ThrowIfNull(variant);
         if (string.IsNullOrEmpty(referenceContext))
@@ -897,11 +953,30 @@ public partial class AnnotationTools
         if (!string.Equals(variant.Type, nameof(VariantAnnotator.VariantType.SNV), StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Variant must be of type SNV", nameof(variant));
 
-        var motifInput = motifs.Select(m => (m.TfName, m.Motif, m.Threshold));
+        var frequencies = background ?? [0.25, 0.25, 0.25, 0.25];
+        var motifInput = motifs.Select(m => (m.TfName, BuildTfPwm(m, frequencies), m.Threshold)).ToList();
         var changes = VariantAnnotator.PredictTfBindingChange(FromDto(variant), motifInput, referenceContext, contextOffset)
             .Select(c => new TfBindingChangeDto(c.TfName, c.RefScore, c.AltScore, c.ScoreDifference))
             .ToList();
         return new PredictTfBindingChangeResult(changes);
+    }
+
+    // motifbreakR method="log": pseudocounts equal to the background, log2 odds against it.
+    private static PositionWeightMatrix BuildTfPwm(TfMotifInputDto motif, IReadOnlyList<double> background)
+    {
+        if ((motif.Sites is null) == (motif.Counts is null))
+            throw new ArgumentException($"Motif '{motif.TfName}' needs either sites or counts.", nameof(motif));
+        if (motif.Sites is not null)
+            return MotifFinder.CreatePwm(motif.Sites, background, background);
+
+        var rows = motif.Counts!;
+        if (rows.Count != 4 || rows.Any(r => r is null || r.Count != rows[0].Count))
+            throw new ArgumentException($"Motif '{motif.TfName}': counts must be 4 rows (A, C, G, T) of equal length.", nameof(motif));
+        var counts = new double[4, rows[0].Count];
+        for (int b = 0; b < 4; b++)
+            for (int i = 0; i < rows[b].Count; i++)
+                counts[b, i] = rows[b][i];
+        return PositionWeightMatrix.FromCounts(counts, background, background);
     }
 
     /// <summary>Build a Variant record from VCF fields.</summary>
@@ -1070,50 +1145,59 @@ public partial class AnnotationTools
 
     /// <summary>Simulate bisulfite conversion of a DNA sequence.</summary>
     [McpServerTool(Name = "simulate_bisulfite_conversion", Title = "Epigenetics — Simulate Bisulfite Conversion", ReadOnly = true)]
-    [Description("Simulate bisulfite conversion (Frommer 1992): unmethylated C → T, protected (methylated) C stays C. Optionally convert the bottom strand (forward G → A) and model incomplete conversion: each unprotected cytosine escapes with probability nonConversionRate, drawn from a seeded stream (one draw per unprotected cytosine in index order; same seed = same result).")]
+    [Description("Simulate bisulfite conversion (Frommer 1992): unmethylated C → T, protected (methylated) C stays C. Optionally convert the bottom strand (forward G → A) and model incomplete conversion: each unprotected cytosine escapes with probability nonConversionRate and, with methylatedConversionRate, each protected (5mC) cytosine is over-converted with that probability; draws come from a seeded stream in index order (with methylatedConversionRate = 0 one draw per unprotected cytosine only, otherwise one per target cytosine; same seed = same result).")]
     public static SimulateBisulfiteConversionResult SimulateBisulfiteConversion(
         [Description("Nucleotide sequence")] string sequence,
         [Description("0-based positions of methylated cytosines (protected from conversion); null for fully unmethylated. For the bottom strand: the forward index of the opposite G")] IReadOnlyList<int>? methylatedPositions = null,
         [Description("Convert the bottom strand instead of the top strand (forward G → A, the Bismark GA read orientation); default false")] bool reverseStrand = false,
         [Description("Probability in [0,1] that an unprotected cytosine escapes conversion (incomplete conversion); default 0 = complete conversion")] double nonConversionRate = 0.0,
-        [Description("Seed of the random stream used when nonConversionRate > 0 (default 0); same arguments and seed give the same sequence")] int seed = 0)
+        [Description("Seed of the random stream used when a conversion rate is > 0 (default 0); same arguments and seed give the same sequence")] int seed = 0,
+        [Description("Probability in [0,1] that a methylated (protected) cytosine is nevertheless converted (over-conversion); default 0")] double methylatedConversionRate = 0.0)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
         IReadOnlySet<int>? set = methylatedPositions is null ? null : new HashSet<int>(methylatedPositions);
-        var converted = EpigeneticsAnalyzer.SimulateBisulfiteConversion(sequence, set, nonConversionRate, seed, reverseStrand);
+        var converted = EpigeneticsAnalyzer.SimulateBisulfiteConversion(
+            sequence, set, nonConversionRate, methylatedConversionRate, seed, reverseStrand);
         return new SimulateBisulfiteConversionResult(converted);
     }
 
     /// <summary>Compute per-cytosine methylation levels from bisulfite reads.</summary>
     [McpServerTool(Name = "methylation_from_bisulfite", Title = "Epigenetics — Methylation From Bisulfite", ReadOnly = true)]
-    [Description("Compute per-cytosine methylation levels from bisulfite sequencing reads aligned to a reference (Bismark methylation_call): top-strand read C = methylated / T = unmethylated, bottom-strand read (reverseStrand) G = methylated / A = unmethylated. Contexts default to CpG; CHG/CHH optional. Optionally merge the two strands of each symmetric CpG (Bismark coverage2cytosine --merge_CpG).")]
+    [Description("Compute per-cytosine methylation levels from bisulfite sequencing reads aligned to a reference (Bismark methylation_call): top-strand read C = methylated / T = unmethylated, bottom-strand read (reverseStrand) G = methylated / A = unmethylated. Contexts default to CpG; CHG/CHH optional. Optionally merge the two strands of each symmetric CpG (Bismark coverage2cytosine --merge_CpG). Give bisulfiteReads (single-end) or readPairs (paired-end: the overlap of the mates is counted once, Bismark --no_overlap), with optional M-bias end trimming (Bismark --ignore*) and a base-quality filter.")]
     public static FindMethylationSitesResult MethylationFromBisulfite(
         [Description("Reference DNA sequence")] string referenceSequence,
-        [Description("Bisulfite reads with 0-based start positions on the reference; reverseStrand marks a read of the original bottom strand")] IReadOnlyList<BisulfiteReadDto> bisulfiteReads,
+        [Description("Single-end bisulfite reads with 0-based start positions on the reference; reverseStrand marks a read of the original bottom strand. Not together with readPairs")] IReadOnlyList<BisulfiteReadDto>? bisulfiteReads = null,
         [Description("Contexts to report: any of CpG, CHG, CHH (case-insensitive); default [\"CpG\"]")] IReadOnlyList<string>? contexts = null,
         [Description("Merge the top- and bottom-strand counts of every CpG into one unit (position of the top-strand C, context CG); default false")] bool mergeStrands = false,
         [Description("With mergeStrands: also merge CHG sites (top C with the bottom cytosine two bases downstream); default false")] bool mergeChg = false,
-        [Description("With mergeStrands: do not merge a CpG whose two strands are both measured and differ in level by more than this fraction (Bismark --discordance / 100); default none")] double? maxStrandDiscordance = null)
+        [Description("With mergeStrands: do not merge a CpG whose two strands are both measured and differ in level by more than this fraction (Bismark --discordance / 100); default none")] double? maxStrandDiscordance = null,
+        [Description("Paired-end reads (read1, read2 of one fragment; the strand fields of read1 give the pair's strand). Not together with bisulfiteReads")] IReadOnlyList<BisulfiteReadPairDto>? readPairs = null,
+        [Description("Bases ignored at the 5' end of every read (read 1 of a pair), Bismark --ignore; default 0")] int ignoreFivePrime = 0,
+        [Description("Bases ignored at the 3' end (read 1), Bismark --ignore_3prime; default 0")] int ignoreThreePrime = 0,
+        [Description("Paired-end: bases ignored at the 5' end of read 2, Bismark --ignore_r2; default 0")] int ignoreFivePrimeRead2 = 0,
+        [Description("Paired-end: bases ignored at the 3' end of read 2, Bismark --ignore_3prime_r2; default 0")] int ignoreThreePrimeRead2 = 0,
+        [Description("Paired-end: count the overlap of the two mates twice (Bismark --include_overlap); default false")] bool includeOverlap = false,
+        [Description("Skip calls of bases with Phred quality below this value (methylKit processBismarkAln minqual; needs qualities); default 0 = off")] int minBaseQuality = 0)
     {
         if (string.IsNullOrEmpty(referenceSequence))
             throw new ArgumentException("Reference sequence cannot be null or empty", nameof(referenceSequence));
-        if (bisulfiteReads is null || bisulfiteReads.Count == 0)
-            throw new ArgumentException("Bisulfite reads cannot be null or empty", nameof(bisulfiteReads));
 
-        var contextSet = new HashSet<EpigeneticsAnalyzer.MethylationType>();
-        foreach (var name in contexts is { Count: > 0 } ? contexts : new[] { "CpG" })
+        var contextSet = ParseCytosineContexts(contexts is { Count: > 0 } ? contexts : new[] { "CpG" }, nameof(contexts));
+        var options = new EpigeneticsAnalyzer.BisulfiteCallingOptions
         {
-            if (!Enum.TryParse<EpigeneticsAnalyzer.MethylationType>(name, ignoreCase: true, out var type)
-                || type is not (EpigeneticsAnalyzer.MethylationType.CpG or EpigeneticsAnalyzer.MethylationType.CHG or EpigeneticsAnalyzer.MethylationType.CHH))
-                throw new ArgumentException($"Unknown context '{name}'. Expected CpG, CHG or CHH.", nameof(contexts));
-            contextSet.Add(type);
-        }
+            IgnoreFivePrime = ignoreFivePrime,
+            IgnoreThreePrime = ignoreThreePrime,
+            IgnoreFivePrimeRead2 = ignoreFivePrimeRead2,
+            IgnoreThreePrimeRead2 = ignoreThreePrimeRead2,
+            IncludeOverlap = includeOverlap,
+            MinBaseQuality = minBaseQuality,
+        };
 
-        var reads = bisulfiteReads.Select(r => new EpigeneticsAnalyzer.BisulfiteRead(r.ReadSequence, r.StartPosition, r.ReverseStrand));
-        IEnumerable<EpigeneticsAnalyzer.MethylationSite> sites =
-            EpigeneticsAnalyzer.CalculateMethylationFromBisulfite(referenceSequence, reads, contextSet);
+        IEnumerable<EpigeneticsAnalyzer.MethylationSite> sites = IsPaired(bisulfiteReads, readPairs)
+            ? EpigeneticsAnalyzer.CalculateMethylationFromBisulfitePairs(referenceSequence, readPairs!.Select(ToReadPair), options, contextSet)
+            : EpigeneticsAnalyzer.CalculateMethylationFromBisulfite(referenceSequence, bisulfiteReads!.Select(ToRead), contextSet, options);
         if (mergeStrands)
             sites = EpigeneticsAnalyzer.MergeStrands(sites, mergeChg, maxStrandDiscordance);
 
@@ -1128,17 +1212,30 @@ public partial class AnnotationTools
         [Description("Background (non-conversion + sequencing error) rate in [0,1]; omit for the ungated weighted level and the descriptive level >= 0.5 CpG count (or give controlSites)")] double? nonConversionRate = null,
         [Description("Benjamini-Hochberg FDR cutoff of the binomial test, in (0,1]; used only with a non-conversion rate (default 0.01)")] double fdr = 0.01,
         [Description("Measured cytosines of an unmethylated control (lambda, chloroplast, ...); the non-conversion rate is Σ methylated reads / Σ coverage. Not together with nonConversionRate")] IReadOnlyList<MethylationSiteDto>? controlSites = null,
-        [Description("Subtract the non-conversion rate from every level of the profile (clamped at 0); needs nonConversionRate or controlSites; default false")] bool subtractNonConversionRate = false)
+        [Description("Subtract the non-conversion rate from every level of the profile (clamped at 0); needs nonConversionRate, controlSites or controlReads; default false")] bool subtractNonConversionRate = false,
+        [Description("Reference sequence of an unmethylated control (e.g. lambda); with controlReads, instead of nonConversionRate / controlSites")] string? controlReference = null,
+        [Description("Bisulfite reads aligned to controlReference; the rate is Σ methylated / Σ informative calls over both strands")] IReadOnlyList<BisulfiteReadDto>? controlReads = null,
+        [Description("Contexts counted in the control reads: any of CpG, CHG, CHH; default all three")] IReadOnlyList<string>? controlContexts = null)
     {
         ArgumentNullException.ThrowIfNull(sites);
         if (controlSites is { Count: > 0 } && nonConversionRate is not null)
             throw new ArgumentException("Give either nonConversionRate or controlSites, not both.", nameof(controlSites));
-        if (subtractNonConversionRate && nonConversionRate is null && controlSites is not { Count: > 0 })
-            throw new ArgumentException("subtractNonConversionRate needs nonConversionRate or controlSites.", nameof(subtractNonConversionRate));
+        bool hasControlReads = controlReads is { Count: > 0 };
+        if (hasControlReads != !string.IsNullOrEmpty(controlReference))
+            throw new ArgumentException("controlReference and controlReads must be given together.", nameof(controlReads));
+        if (hasControlReads && (nonConversionRate is not null || controlSites is { Count: > 0 }))
+            throw new ArgumentException("Give only one of nonConversionRate, controlSites and controlReads.", nameof(controlReads));
+        if (subtractNonConversionRate && nonConversionRate is null && controlSites is not { Count: > 0 } && !hasControlReads)
+            throw new ArgumentException("subtractNonConversionRate needs nonConversionRate, controlSites or controlReads.", nameof(subtractNonConversionRate));
 
         double? rate = nonConversionRate;
         if (controlSites is { Count: > 0 })
             rate = EpigeneticsAnalyzer.EstimateNonConversionRate(controlSites.Select(FromDto));
+        else if (hasControlReads)
+            rate = EpigeneticsAnalyzer.EstimateNonConversionRate(
+                controlReference!,
+                controlReads!.Select(r => new EpigeneticsAnalyzer.BisulfiteRead(r.ReadSequence, r.StartPosition, r.ReverseStrand)),
+                controlContexts is { Count: > 0 } ? ParseCytosineContexts(controlContexts, nameof(controlContexts)) : null);
 
         var domainSites = sites.Select(FromDto);
         var profile = rate is { } r
@@ -1349,30 +1446,76 @@ public partial class AnnotationTools
         return new PredictImprintedGenesResult(imprinted);
     }
 
-    /// <summary>Estimate epigenetic age (Horvath-clock-style) from CpG methylation.</summary>
+    /// <summary>Estimate epigenetic age from CpG methylation with a caller table or an embedded clock.</summary>
     [McpServerTool(Name = "epigenetic_age", Title = "Epigenetics — Epigenetic Age", ReadOnly = true)]
-    [Description("Estimate epigenetic age (Horvath-clock-style) from methylation values at clock CpGs.")]
+    [Description("Estimate DNA-methylation age from β-values at clock CpGs. model 'custom' (default): caller table, anti.trafo(intercept + Σ coef·β) (Horvath inverse calibration), missing CpGs skipped; 'custom_linear': the same without the transform (PhenoAge style). Embedded published clocks: 'horvath2013' (353 CpG multi-tissue), 'skin_blood' (Horvath 2018, 391 CpG), 'phenoage' (Levine 2018 DNAm PhenoAge, 513 CpG); for them missing (absent or NaN) CpGs are imputed by default (Horvath 2013: its gold standard; the other two: Sesame 450K medians as in biolearn).")]
     public static EpigeneticAgeResult EpigeneticAge(
         [Description("Methylation values at clock CpGs (CpG ID → methylation 0..1)")] Dictionary<string, double> methylationAtClockCpGs,
-        [Description("Clock coefficients (CpG ID → coefficient); required — caller supplies the published clock table")] Dictionary<string, double> coefficients,
-        [Description("Model intercept added to the weighted sum before the Horvath inverse transform")] double intercept = 0.0,
-        [Description("BMIQ-calibrate the whole profile to the gold standard of Horvath's calculator first (supply the whole array; fewer than 3000 of its 21368 probes may be missing)")] bool normalizeBmiq = false)
+        [Description("Clock coefficients (CpG ID → coefficient); required for model 'custom' / 'custom_linear', not allowed for the embedded clocks")] Dictionary<string, double>? coefficients = null,
+        [Description("Model intercept added to the weighted sum (custom models only)")] double intercept = 0.0,
+        [Description("BMIQ-calibrate the whole profile to the gold standard of Horvath's calculator first (supply the whole array; fewer than 3000 of its 21368 probes may be missing); 'custom' and 'horvath2013' only")] bool normalizeBmiq = false,
+        [Description("'custom' (default), 'custom_linear', 'horvath2013', 'skin_blood' or 'phenoage'")] string model = "custom",
+        [Description("Missing clock CpGs: 'ImputeReferenceMeans', 'Throw' or 'Skip' (= β 0, not a published procedure); default 'Skip' for custom models, 'ImputeReferenceMeans' for embedded clocks")] string? missingCpGHandling = null,
+        [Description("Reference mean β per CpG for imputation (overrides referenceSet)")] Dictionary<string, double>? referenceMeans = null,
+        [Description("Built-in imputation reference: 'clock' (default: the clock's own default) or 'sesame450k' (Sesame 450K medians, as biolearn)")] string referenceSet = "clock")
     {
         if (methylationAtClockCpGs is null || methylationAtClockCpGs.Count == 0)
             throw new ArgumentException("Methylation map cannot be null or empty", nameof(methylationAtClockCpGs));
-        if (coefficients is null || coefficients.Count == 0)
+        var clock = ParseDmrChoice(model, nameof(model),
+            ("custom", ClockModel.Custom), ("custom_linear", ClockModel.CustomLinear), ("horvath2013", ClockModel.Horvath2013),
+            ("skin_blood", ClockModel.SkinBlood), ("phenoage", ClockModel.PhenoAge));
+        bool custom = clock is ClockModel.Custom or ClockModel.CustomLinear;
+        if (custom && (coefficients is null || coefficients.Count == 0))
             throw new ArgumentException("Clock coefficient table cannot be null or empty", nameof(coefficients));
+        if (!custom && (coefficients is not null || intercept != 0.0))
+            throw new ArgumentException($"model '{model}' has its own coefficients and intercept; do not supply them.", nameof(coefficients));
+        if (normalizeBmiq && clock is not (ClockModel.Custom or ClockModel.Horvath2013))
+            throw new ArgumentException("normalizeBmiq is the normalisation step of Horvath's calculator; use it with 'custom' or 'horvath2013'.", nameof(normalizeBmiq));
+
+        var handling = custom
+            ? EpigeneticsAnalyzer.ClockMissingCpGHandling.Skip
+            : EpigeneticsAnalyzer.ClockMissingCpGHandling.ImputeReferenceMeans;
+        if (missingCpGHandling is not null)
+            handling = ParseDmrChoice(missingCpGHandling, nameof(missingCpGHandling),
+                ("ImputeReferenceMeans", EpigeneticsAnalyzer.ClockMissingCpGHandling.ImputeReferenceMeans),
+                ("Throw", EpigeneticsAnalyzer.ClockMissingCpGHandling.Throw),
+                ("Skip", EpigeneticsAnalyzer.ClockMissingCpGHandling.Skip));
+        IReadOnlyDictionary<string, double>? reference = referenceMeans ?? ParseDmrChoice<IReadOnlyDictionary<string, double>?>(
+            referenceSet, nameof(referenceSet), ("clock", null), ("sesame450k", EpigeneticsAnalyzer.Sesame450kClockMedians));
 
         IReadOnlyDictionary<string, double> methylation = normalizeBmiq
             ? EpigeneticsAnalyzer.NormalizeBmiq(methylationAtClockCpGs)
             : methylationAtClockCpGs;
-        var age = EpigeneticsAnalyzer.CalculateEpigeneticAge(methylation, coefficients, intercept);
+        double age = clock switch
+        {
+            ClockModel.Custom => EpigeneticsAnalyzer.CalculateEpigeneticAge(methylation, coefficients!, intercept, handling, reference),
+            ClockModel.CustomLinear => EpigeneticsAnalyzer.CalculatePhenoAge(methylation, coefficients!, intercept, handling, reference),
+            ClockModel.Horvath2013 => EpigeneticsAnalyzer.CalculateEpigeneticAge(methylation, handling, reference),
+            ClockModel.SkinBlood => EpigeneticsAnalyzer.CalculateSkinBloodAge(methylation, handling, reference),
+            _ => EpigeneticsAnalyzer.CalculatePhenoAge(methylation, handling, reference)
+        };
         return new EpigeneticAgeResult(age);
     }
+
+    private enum ClockModel { Custom, CustomLinear, Horvath2013, SkinBlood, PhenoAge }
 
     // ================================
     // EpigeneticsAnalyzer mapping helpers
     // ================================
+
+    private static HashSet<EpigeneticsAnalyzer.MethylationType> ParseCytosineContexts(IReadOnlyList<string> contexts, string parameter)
+    {
+        var contextSet = new HashSet<EpigeneticsAnalyzer.MethylationType>();
+        foreach (var name in contexts)
+        {
+            if (!Enum.TryParse<EpigeneticsAnalyzer.MethylationType>(name, ignoreCase: true, out var type)
+                || type is not (EpigeneticsAnalyzer.MethylationType.CpG or EpigeneticsAnalyzer.MethylationType.CHG or EpigeneticsAnalyzer.MethylationType.CHH))
+                throw new ArgumentException($"Unknown context '{name}'. Expected CpG, CHG or CHH.", parameter);
+            contextSet.Add(type);
+        }
+
+        return contextSet;
+    }
 
     private static MethylationSiteDto ToDto(EpigeneticsAnalyzer.MethylationSite s) =>
         new(s.Position, s.Type.ToString(), s.Context, s.MethylationLevel, s.Coverage, s.ReverseStrand);
@@ -1679,6 +1822,34 @@ public partial class AnnotationTools
         return new ClassifyPreMiRnaMiPredResult(true, r.Sequence, r.DotBracket, r.FreeEnergy,
             r.Check.IsHairpinLike, r.Check.BasePairs, r.Check.HasMultiloop, r.Sequence.Length,
             r.PValue, r.Features, r.RealVotes, r.TreeCount, r.RealProbability, r.IsPreMiRna, seed, shuffleCount);
+    }
+
+    private const int MaxMicroPredShuffles = 10000;
+    private const int MaxMicroPredLength = 250;
+
+    /// <summary>Published microPred SVM pre-miRNA classifier (Batuwita &amp; Palade 2009), authors' trained model.</summary>
+    [McpServerTool(Name = "classify_pre_mirna_micropred", Title = "miRNA — Classify Pre-miRNA (microPred)", ReadOnly = true)]
+    [Description("Published microPred pre-miRNA classifier (Batuwita & Palade 2009, Bioinformatics 25:989-995; model, range file and feature definitions of the authors' package, reproduced unchanged: docs/THIRD_PARTY_DATA.md) with the authors' trained libsvm RBF SVM (908 support vectors) over 21 features (%GC, MFEI1-4, dG, dQ, dF, zD, NEFE, Diff, dS, dS/L, Avg_BP_Stems, pair-type fractions, Diversity). Steps: canonical MFE fold (Turner 2004; the package used RNAfold 1.6.4 / UNAfold, Turner 1999) or the supplied structure -> 21 features (tree-graph Fiedler value dF, entropy change dS, ensemble features from the partition function, zD = z-score of the ensemble base-pair distance against shuffleCount dinucleotide shuffles drawn from System.Random(seed)) -> svm-scale range -> RBF decision value; isPreMiRna when > 0. Results are close to, not identical with, the package (Turner 2004 vs 1999: on the authors' own training sets Se 82 % / Sp 80 % vs 93 % / 98 % for the authors' feature table); zD is statistical (fixed seed = reproducible). zeroDiversityLikePackage = true reproduces the shipped pipeline's bug (feature 21 = 0). COST: one MFE fold + (shuffleCount + 1) partition functions of a sequence of <= 250 nt, run in parallel (about 4 s for the 71-nt hsa-mir-21 hairpin and the default 1000 shuffles on 4 cores); lower shuffleCount for quick checks. found=false when nothing remains of the sequence or a feature is undefined (no base pair, no helix in the tree graph, no G/C).")]
+    public static ClassifyPreMiRnaMicroPredResult ClassifyPreMiRnaMicroPred(
+        [Description("Candidate hairpin sequence (RNA or DNA, case-insensitive, <= 250 nt; without dotBracket characters other than A/C/G/T/U are dropped, T read as U)")] string sequence,
+        [Description("Optional structure in .() notation of the same length (A/C/G/T/U only sequence); default = canonical MFE structure")] string? dotBracket = null,
+        [Description("Seed of the System.Random that drives the shuffles for zD (default 1); fixed seed = reproducible result")] int seed = MiRnaAnalyzer.MicroPredDefaultSeed,
+        [Description("Number of dinucleotide shuffles for zD (default 1000 = package value, 2..10000)")] int shuffleCount = MiRnaAnalyzer.MicroPredDefaultShuffleCount,
+        [Description("Minimum hairpin loop size of the folder (NNDB minimum 3)")] int minLoopSize = 3,
+        [Description("Use 0 for the scaled Diversity feature like the shipped package pipeline (default false = all 21 features as in the paper)")] bool zeroDiversityLikePackage = false)
+    {
+        RequireNotEmpty(sequence, nameof(sequence), "Sequence");
+        if (sequence.Length > MaxMicroPredLength)
+            throw new ArgumentOutOfRangeException(nameof(sequence), $"sequence must be at most {MaxMicroPredLength} nt (cost grows with shuffleCount x length^3)");
+        if (shuffleCount < 2 || shuffleCount > MaxMicroPredShuffles)
+            throw new ArgumentOutOfRangeException(nameof(shuffleCount), $"shuffleCount must be in [2, {MaxMicroPredShuffles}]");
+        if (minLoopSize < 0)
+            throw new ArgumentOutOfRangeException(nameof(minLoopSize), "minLoopSize must be >= 0");
+
+        if (MiRnaAnalyzer.ClassifyPreMiRnaMicroPred(sequence, dotBracket, new Random(seed), shuffleCount, minLoopSize, zeroDiversityLikePackage) is not { } r)
+            return new ClassifyPreMiRnaMicroPredResult(false, "", "", 0, null, null, 0, false, seed, shuffleCount);
+        return new ClassifyPreMiRnaMicroPredResult(true, r.Sequence, r.DotBracket, r.FreeEnergy, r.Features, r.ScaledFeatures,
+            r.DecisionValue, r.IsPreMiRna, seed, shuffleCount);
     }
 
     /// <summary>The 34 MiPred features of a sequence + structure + MFE + p-value.</summary>
@@ -2772,7 +2943,7 @@ public partial class AnnotationTools
     public static ClusterDiscordantPairsResult ClusterDiscordantPairs(
         [Description("Discordant read pairs to cluster")] IReadOnlyList<ReadPairSignatureDto> discordantPairs,
         [Description("Maximum distance (nt) between pair anchors in a cluster")] int clusterDistance = 500,
-        [Description("Minimum supporting pairs per cluster")] int minSupport = 3,
+        [Description("Minimum supporting pairs per cluster (BreakDancer -r)")] int minSupport = 2,
         [Description("Mean library insert size (nt)")] int expectedInsertSize = 400,
         [Description("Insert-size standard deviation (nt)")] int insertSizeStdDev = 50,
         [Description("Insert-size cutoff in standard deviations")] double cutoffSd = 3.0,
@@ -2850,19 +3021,40 @@ public partial class AnnotationTools
         return new ClusterSplitReadsResult(breakpoints);
     }
 
-    /// <summary>Segment copy-number probe data into log-ratio plateaus.</summary>
+    /// <summary>Segment copy-number probe data with circular binary segmentation.</summary>
     [McpServerTool(Name = "segment_copy_number", Title = "SV — Segment Copy Number", ReadOnly = true)]
-    [Description("Segment copy-number probe data into log-ratio plateaus (CBS-like).")]
+    [Description("Segment copy-number probe data with circular binary segmentation (DNAcopy segment(), hybrid p-values; same change points as R with set.seed(seed)). Returns per segment the mean log2 ratio, integer copy number and mirrored-median BAF. Optional probe weights give weighted CBS.")]
     public static SegmentCopyNumberResult SegmentCopyNumber(
         [Description("Copy-number probe observations")] IReadOnlyList<CopyNumberProbeDto> probes,
-        [Description("Log-ratio change threshold for starting a new segment")] double changeThreshold = 0.3,
-        [Description("Minimum probes per segment")] int minProbes = 5)
+        [Description("Significance level for accepting a change point")] double alpha = 0.01,
+        [Description("Number of permutations")] int permutations = 10000,
+        [Description("Minimum number of probes of a changed segment (2..5)")] int minWidth = 2,
+        [Description("Change-point removal: none, prune or sdundo")] string undoSplits = "none",
+        [Description("Smooth single-probe outliers first (DNAcopy smooth.CNA)")] bool smoothOutliers = false,
+        [Description("Random seed (R set.seed); default 0xA5EED as CNVkit")] int seed = 0xA5EED,
+        [Description("Optional positive probe weights, one per probe")] IReadOnlyList<double>? weights = null)
     {
         ArgumentNullException.ThrowIfNull(probes);
 
+        var options = new CircularBinarySegmentation.Options
+        {
+            Alpha = alpha,
+            Permutations = permutations,
+            MinWidth = minWidth,
+            Undo = undoSplits?.ToLowerInvariant() switch
+            {
+                "none" => CircularBinarySegmentation.UndoMethod.None,
+                "prune" => CircularBinarySegmentation.UndoMethod.Prune,
+                "sdundo" => CircularBinarySegmentation.UndoMethod.SdUndo,
+                _ => throw new ArgumentException("undoSplits must be none, prune or sdundo.", nameof(undoSplits))
+            },
+            SmoothOutliers = smoothOutliers,
+            Seed = seed
+        };
+
         var input = probes.Select(p => (p.Chromosome, p.Position, p.LogRatio, p.Baf));
         var segments = StructuralVariantAnalyzer
-            .SegmentCopyNumber(input, changeThreshold, minProbes)
+            .SegmentCopyNumber(input, options, weights)
             .Select(ToDto)
             .ToList();
         return new SegmentCopyNumberResult(segments);
@@ -2874,7 +3066,7 @@ public partial class AnnotationTools
     public static IdentifyCnvsResult IdentifyCnvs(
         [Description("Copy-number segments")] IReadOnlyList<CopyNumberSegmentDto> segments,
         [Description("Diploid baseline copy number")] int normalCopyNumber = 2,
-        [Description("Minimum segment length (nt) to emit as a CNV")] int minLength = 10000)
+        [Description("Minimum segment length (nt, End - Start + 1) to emit as a CNV; 0 keeps all")] int minLength = 0)
     {
         ArgumentNullException.ThrowIfNull(segments);
 
@@ -2890,7 +3082,7 @@ public partial class AnnotationTools
     [Description("Merge structural variants of the same type and chromosome(s) with a reciprocal overlap of at least overlapFraction; translocations merge when both breakends are within maxBreakendDistance.")]
     public static MergeOverlappingSvsResult MergeOverlappingSvs(
         [Description("Structural variants to merge")] IReadOnlyList<StructuralVariantDto> variants,
-        [Description("Minimum reciprocal overlap fraction (0..1) to merge two SVs")] double overlapFraction = 0.5,
+        [Description("Minimum reciprocal overlap fraction, in (0, 1], to merge two SVs")] double overlapFraction = 0.5,
         [Description("Maximum breakend distance (nt) to merge two translocations")] int maxBreakendDistance = 1000)
     {
         ArgumentNullException.ThrowIfNull(variants);
@@ -2907,8 +3099,8 @@ public partial class AnnotationTools
     [Description("Filter structural variants by quality, supporting-read count, and length bounds (length bounds do not apply to translocations).")]
     public static FilterSvsResult FilterSvs(
         [Description("Structural variants to filter")] IReadOnlyList<StructuralVariantDto> variants,
-        [Description("Minimum quality score")] double minQuality = 20,
-        [Description("Minimum supporting reads")] int minSupport = 2,
+        [Description("Minimum quality score, on the producing method's scale (BreakDancer score, probe count, ...); 0 keeps all")] double minQuality = 0,
+        [Description("Minimum supporting reads (read pairs, split reads, or probes/windows of a CNV); 0 keeps all")] int minSupport = 0,
         [Description("Minimum SV length (nt)")] int minLength = 50,
         [Description("Maximum SV length (nt)")] int maxLength = 100_000_000)
     {
@@ -2950,7 +3142,7 @@ public partial class AnnotationTools
         [Description("Structural variant to genotype")] StructuralVariantDto sv,
         [Description("Reference-supporting reads")] int refReads,
         [Description("Alternate-supporting reads")] int altReads,
-        [Description("Total reads spanning the variant locus")] int totalReads)
+        [Description("Depth at the locus; informational, not used by the genotype model")] int totalReads = 0)
     {
         ArgumentNullException.ThrowIfNull(sv);
         if (refReads < 0) throw new ArgumentOutOfRangeException(nameof(refReads), refReads, "refReads must be non-negative");

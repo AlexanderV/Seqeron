@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_iupred3_glob",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictIupred3Glob",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1787",
+  "description": "IUPred3 glob mode: smoothed per-residue scores plus the globular domains of the unsmoothed glob profile (0-based inclusive). Needs the caller's licensed tables.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "description": "Protein sequence.",
+        "type": "string"
+      },
+      "smoothing": {
+        "description": "Smoothing: None, Medium (default) or Strong.",
+        "type": "string",
+        "default": "Medium"
+      },
+      "parametersDirectory": {
+        "description": "Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp; for short/glob/IUPred3 also iupred2_short_energy_matrix and short_histogram); default: environment variable SEQERON_IUPRED2A_DATA.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "scores": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "domains": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "start",
+            "end"
+          ]
+        }
+      }
+    },
+    "required": [
+      "scores",
+      "domains"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "The IUPred2A parameter tables are licensed and not bundled: give parametersDirectory or set SEQERON_IUPRED2A_DATA"
+    },
+    {
+      "code": 1001,
+      "message": "IUPred2A parameter tables not found under the directory"
+    },
+    {
+      "code": 1001,
+      "message": "The IUPred2 short energy matrix and short histogram are not loaded"
+    },
+    {
+      "code": 1001,
+      "message": "smoothing must be None, Medium or Strong"
+    }
+  ],
+  "examples": [
+    {
+      "name": "19 residues (synthetic tables)",
+      "input": {
+        "sequence": "MDVFMKGLSKAKEGVVAAA",
+        "parametersDirectory": "/opt/iupred2a/data"
+      },
+      "output": {
+        "scores": [
+          0.4278896497230052,
+          0.43652784600422223,
+          0.4411069044659189,
+          0.443284689149464,
+          0.44422413172858566,
+          0.4446712813051407,
+          0.4450333542048839,
+          0.4454567837732383,
+          0.4459052701710648,
+          0.4462378301704313,
+          0.44628684695038323,
+          0.44593611989271276,
+          0.44519891437772857,
+          0.44429601158002563,
+          0.44373375826425476,
+          0.44438211658089233,
+          0.4475527138620104,
+          0.45507689241704563,
+          0.46938375932857
+        ],
+        "domains": []
+      }
+    }
+  ]
+}

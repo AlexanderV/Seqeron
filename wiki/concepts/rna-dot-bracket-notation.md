@@ -8,9 +8,9 @@ mcp_tools:
 sources:
   - docs/algorithms/RnaStructure/Dot_Bracket_Notation.md
   - docs/Evidence/RNA-DOTBRACKET-001-Evidence.md
-source_commit: 34cb07b19
+source_commit: 06bbc2f83
 created: 2026-07-10
-updated: 2026-07-16
+updated: 2026-12-23
 graph:
   relationships:
     - predicate: relates_to
@@ -114,6 +114,8 @@ space** (the stacks hold at most `n` open positions).
 - **Shared scanner:** `ParseDotBracket` and `ValidateDotBracket` share one private scanner (`ScanDotBracket`) mirroring ViennaRNA
   `extract_pairs` run once per bracket type; validation equals `vrna_ptable_from_string(s, VRNA_BRACKETS_ANY) != NULL` for non-empty input.
   The reverse direction (pairs → string, cf. `vrna_db_from_ptable`) is the single renderer behind `ToDotBracket` (see [[rna-pseudoknot-detection]]).
+- **Strict variants:** `TryParseDotBracket(s, out pairs)` (false on unbalanced input) and `ParseDotBracketStrict` (throws
+  `ArgumentException`; MCP `parse_dot_bracket` `strict: true`); the default `ParseDotBracket` stays best-effort.
 - **Letter families are ASCII only** (`A`–`Z` open, matching `a`–`z` close; ViennaRNA `VRNA_BRACKETS_ALPHA` loops over codes 65–90). Any
   other character (`.`, `-`, `,`, `:`, non-ASCII letters such as `É`/`é`, anything else) is unpaired and skipped — never an error.
   Cross-check vs `RNA.ptable(s, RNA.BRACKETS_ANY)` on 6 713 strings: validity and pair sets 100 % identical (before the 2026-09 fix: 46 non-ASCII

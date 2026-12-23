@@ -1,0 +1,306 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "align_bisulfite_reads",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.AlignBisulfiteReads",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L257",
+  "description": "Aligns single-end bisulfite reads the way Bismark v0.24.2 --bowtie2 does (Krueger & Andrews 2011): the reference and each read are converted C->T (and G->A) in silico, every read is aligned end-to-end with the library's Bowtie 2 port (--score_min L,0,-0.2, read and reference gaps 5+3n, mismatch 6, --ignore-quals, default --sensitive) to the strand instances of the library (Directional: original top OT and bottom OB; NonDirectional: also CTOT and CTOB; Pbat: CTOT and CTOB only) and the unique best hit is kept by a port of Bismark's check_results_single_end (alignments keyed by position, AS == XS is ambiguous, the second-best score rule, ties of the best two candidates are ambiguous). A read whose reference context is cut by a chromosome end (fewer than 2 bases) is ContextUnavailable and dropped, as Bismark does. The MAPQ is Bismark's calc_mapq. The library is checked against Bismark v0.24.2 with bowtie2 2.5.2 on a 50 kb two-chromosome genome and 714 simulated reads in the directional, non-directional and PBAT modes: chromosome, position, strand, CIGAR, AS, XS and MAPQ agree for every read. Scope: single-end reads only (paired-end alignment is not provided); the Bowtie 2 index is rebuilt for every read and instance, so keep the reference to a few hundred kb.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "chromosomes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "sequence"
+          ]
+        },
+        "minItems": 1,
+        "description": "Reference chromosomes (unique names)"
+      },
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "qualities": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Phred+33 qualities"
+            }
+          },
+          "required": [
+            "name",
+            "sequence"
+          ]
+        },
+        "description": "Single-end reads (name, sequence, optional Phred+33 qualities)"
+      },
+      "library": {
+        "type": "string",
+        "default": "Directional",
+        "enum": [
+          "Directional",
+          "NonDirectional",
+          "Pbat"
+        ],
+        "description": "Library: Directional (default), NonDirectional or Pbat"
+      },
+      "scoreMinIntercept": {
+        "type": "number",
+        "default": 0.0,
+        "description": "Bismark --score_min intercept of L,intercept,slope; default 0"
+      },
+      "scoreMinSlope": {
+        "type": "number",
+        "default": -0.2,
+        "description": "Bismark --score_min slope; default -0.2 (minimum score -0.2 x read length)"
+      }
+    },
+    "required": [
+      "chromosomes",
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "alignments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "readName": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "Unique",
+                "Unaligned",
+                "Ambiguous",
+                "ContextUnavailable"
+              ]
+            },
+            "chromosome": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "position": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "0-based forward-strand start"
+            },
+            "referenceEnd": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "0-based, exclusive"
+            },
+            "strand": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "OT",
+                "OB",
+                "CTOT",
+                "CTOB",
+                null
+              ]
+            },
+            "cigar": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "score": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "secondBestScore": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "mapq": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "readName",
+            "status"
+          ]
+        }
+      },
+      "report": {
+        "type": "object",
+        "properties": {
+          "sequences": {
+            "type": "integer"
+          },
+          "uniqueBest": {
+            "type": "integer"
+          },
+          "unaligned": {
+            "type": "integer"
+          },
+          "ambiguous": {
+            "type": "integer"
+          },
+          "contextUnavailable": {
+            "type": "integer"
+          },
+          "originalTop": {
+            "type": "integer"
+          },
+          "originalBottom": {
+            "type": "integer"
+          },
+          "complementaryToOriginalTop": {
+            "type": "integer"
+          },
+          "complementaryToOriginalBottom": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sequences",
+          "uniqueBest",
+          "unaligned",
+          "ambiguous",
+          "contextUnavailable"
+        ]
+      }
+    },
+    "required": [
+      "alignments",
+      "report"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Give at least one reference chromosome"
+    },
+    {
+      "code": 1003,
+      "message": "library must be one of: 'Directional', 'NonDirectional', 'Pbat'"
+    },
+    {
+      "code": 1003,
+      "message": "Invalid chromosome name / sequence, read name / sequence / qualities or score_min"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two unique reads (top and bottom strand) and one unaligned read",
+      "input": {
+        "chromosomes": [
+          {
+            "name": "chrT",
+            "sequence": "TTGACTCAGTTAGGCATCGATCCAGTACGTTAACGGATCAGTCATGACCTTAGGCAATCGACTAGCTTAGGATACGCATTCGAACTGATCAGGTCATTCGGACTAACGTAGCATGGTCCAATGCAGATTCGTACCAGTAGGCTTACAAGCTATGGCCATAGTCAGTTCAGGATCGTACAG"
+          }
+        ],
+        "reads": [
+          {
+            "name": "top",
+            "sequence": "TTTAGTACGTTAATGGATCAGTTATGATTTTAGGTAATTGATTAGTTTAG"
+          },
+          {
+            "name": "bottom",
+            "sequence": "GTTTGTAAGTTTATTGGTATGAATTTGTATTGGATTATGTTATGTTAGTT"
+          },
+          {
+            "name": "junk",
+            "sequence": "ACGTACGTTTGCAGCATCGACGGGATTACACATACG"
+          }
+        ]
+      },
+      "output": {
+        "alignments": [
+          {
+            "readName": "top",
+            "status": "Unique",
+            "chromosome": "chrT",
+            "position": 20,
+            "referenceEnd": 70,
+            "strand": "OT",
+            "cigar": "50M",
+            "score": 0,
+            "secondBestScore": null,
+            "mapq": 42
+          },
+          {
+            "readName": "bottom",
+            "status": "Unique",
+            "chromosome": "chrT",
+            "position": 100,
+            "referenceEnd": 150,
+            "strand": "OB",
+            "cigar": "50M",
+            "score": 0,
+            "secondBestScore": null,
+            "mapq": 42
+          },
+          {
+            "readName": "junk",
+            "status": "Unaligned",
+            "chromosome": null,
+            "position": null,
+            "referenceEnd": null,
+            "strand": null,
+            "cigar": null,
+            "score": null,
+            "secondBestScore": null,
+            "mapq": null
+          }
+        ],
+        "report": {
+          "sequences": 3,
+          "uniqueBest": 2,
+          "unaligned": 1,
+          "ambiguous": 0,
+          "contextUnavailable": 0,
+          "originalTop": 1,
+          "originalBottom": 1,
+          "complementaryToOriginalTop": 0,
+          "complementaryToOriginalBottom": 0
+        }
+      }
+    }
+  ]
+}

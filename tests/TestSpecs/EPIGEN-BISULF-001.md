@@ -218,6 +218,20 @@ Class `EpigeneticsAnalyzer_BisulfiteCalling_Tests` (+ MCP tests):
 
 ---
 
+## 5b. Audit A17 — Bismark read alignment (B15)
+
+| ID | Behaviour | Test (`EpigeneticsAnalyzer_BisulfiteAlignment_Tests`) |
+|----|-----------|------|
+| A1 | Status, chromosome, position, strand, CIGAR, AS, XS, MAPQ of every read equal Bismark v0.24.2 (nd / d / pbat, 300 reads) | `Alignment_AllReads_EqualsBismarkDecisions` |
+| A2 | Strand counts equal the Bismark report; corpus guards (XS reads, MAPQ values, gaps, all strands) | `Alignment_NonDirectional_StrandCountsEqualBismarkReport`, `Alignment_OracleCorpus_ContainsGapsAmbiguityAndAllStrands` |
+| A3 | Calls of the chain equal `bismark_methylation_extractor` (nd, d, pbat, trimmed) | `Calling_AfterAlignment_EqualsBismarkMethylationExtractor` |
+| A4 | Gapped reads: context from the read-aligned pseudo-genome, one entry per context, CIGAR validation, pairs reject CIGAR | `Calling_GappedReads*`, `GappedRead_*` |
+| A5 | OT / OB / CTOT / CTOB and library restrictions, repeat ambiguity, chromosome end (ContextUnavailable), two chromosomes, `--score_min`, names, invalid arguments | `Align_*` |
+
+Committed oracle: `TestData/Epigenetics/bismark_aligner_{genome.fa,reads.fq,oracle.tsv,calls_oracle.tsv,simulate.py}`; the 714-read / 50 kb run (nd, d, pbat) reproduced 714/714 reads and 0 call differences. MCP: `BisulfiteAlignmentToolsTests`.
+
+---
+
 ## 6. Assumption Register
 
 **Total assumptions:** 2
@@ -240,3 +254,12 @@ Doable items implemented (no BLOCKED leftovers): bottom strand and all contexts 
 with a documented determinism contract, non-conversion-rate estimation from an unmethylated control (methylpy oracle) and subtraction (Schultz),
 strand merging (Bismark `coverage2cytosine --merge_CpG` oracle). Oracle data: `TestData/Epigenetics/bismark_bisulfite_oracle.tsv`,
 `bismark_merge_oracle.tsv`, `methylpy_non_conversion_oracle.tsv`. Defect fixed: `ToUpperInvariant` in the calling path (context showed `S` for U+017F).
+
+## 9. Audit A16 + A18 (B15)
+
+- A16: `BisulfiteCallingOptions` (5'/3' trimming per mate, overlap removal, minimum base quality), `CalculateMethylationFromBisulfite(..., options)`,
+  `CalculateMethylationFromBisulfitePairs`, `ComputeMBias[Pairs]`. Oracle `TestData/Epigenetics/bismark_extractor_oracle.tsv`: Bismark v0.24.2
+  `bismark_methylation_extractor`, 240 single- and paired-end cases, 8251 calls (sites and M-bias tables equal). Hand cases: overlap, OB trimming,
+  quality filter, invalid input.
+- A18: `methylatedConversionRate` (over-conversion). Tests: end points, draw contract, binomial band (scipy), range check.
+- Tests: `EpigeneticsAnalyzer_BisulfiteExtraction_Tests`; MCP `SequencingReadToolsTests`.

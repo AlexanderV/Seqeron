@@ -27,7 +27,14 @@ formatted with the invariant culture, and `limitations` carries the validated-en
 parameters, so two calls with the same `inputsHash` demonstrably ran the same tool version over the same input bytes
 with the same parameters, whatever order the parameters were supplied in. `error` is omitted when there was none; the
 `disclaimer` of every record states that the software is research-grade. The log cannot be modified through any tool:
-the reserved directory is not addressable by a handle.
+the reserved directory is not addressable by a handle, lexically or through a link that resolves back to the root.
+
+The file is framed on U+000A (LF) alone: RFC 8785 requires every character outside U+0000-U+001F to be emitted as is,
+so a parameter value may legitimately contain U+2028, U+2029 or U+0085 and a reader must not split the file on "any
+Unicode line break". A line that is not a usable record - a torn write left by a process that was killed mid-append, or
+the still-incomplete tail of an append in flight - is skipped rather than reported as an error, so one damaged line
+cannot make this tool fail for good. Appends themselves are serialized across processes by an exclusive lock on
+`<root>/.seqeron/provenance.lock`, because the eleven Seqeron servers share one workspace.
 
 ## Core Documentation Reference
 
@@ -66,6 +73,7 @@ the reserved directory is not addressable by a handle.
 | Code | Message |
 |------|---------|
 | 1001 | Invalid workspace handle: the path leaves the workspace root (`EscapesRoot`) — the reserved directory is not inside the root |
+| 1001 | last must not be negative: it is the number of records to return, counted back from the newest. (`ArgumentOutOfRangeException`) |
 | — | An empty or absent log returns an empty list |
 
 ## Examples
