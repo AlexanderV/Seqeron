@@ -24,6 +24,8 @@ A gene fusion joins parts of two genes at a breakpoint. The clinical consequence
 
 **Reading-frame call (Arriba `reading_frame`).** Arriba states that "a dot (`.`) indicates that the peptide sequence cannot be predicted, for example, because the transcript sequence could not be determined or because the breakpoint of the 5' gene does not overlap a coding region", and `stop-codon` means "there is a stop codon prior to the fusion junction" [1]. In `get_fusion_peptide_sequence` / `is_in_frame` (`annotate_protein_domains.cpp`) this gives: 5' breakpoint in the 5'UTR or intergenic → `.`; 5' breakpoint in the 3'UTR → `stop-codon`; 3' breakpoint in the 3'UTR or intergenic → no residue translated in the 3' CDS frame → `out-of-frame`; any other combination (CDS, exon, intron, UTR) is classified by frame. A frame call is therefore NOT restricted to CDS-to-CDS junctions. The same table drives `DetectFusions` (ONCO-FUSION-001), so both report one value.
 
+**Executed Arriba oracle (B23 WP5, A1-12).** The Arriba C++ (`annotation.cpp` GTF loader, `output_fusions.cpp`, `annotate_protein_domains.cpp`, compiled with g++ against a stub `sam.h`) was run on 14 500 synthetic fusions of 24 genes (both strands, 4-7 exons, UTRs, introns; CDS/5'UTR/3'UTR/intron/intergenic on either partner; non-coding bases without `T` so that no stop codon appears outside the CDS). Findings beyond the earlier read-only table: (a) fewer than 3 upstream coding bases (no complete upper-case 5' codon) are `out-of-frame` even when the phase matches; (b) a non-CDS 5' breakpoint with no coding base upstream is `.`; (c) when the transcribed 5' bases contain the whole stop codon (5' intron/exon after the CDS end, or an intergenic breakpoint downstream of the 5' gene) the call is `stop-codon`, an intergenic 5' breakpoint upstream of the gene has no transcript (`.`); (d) the 3' side needs a complete in-frame codon (stop codon is not upper case): fewer than 3 retained 3' coding bases → `out-of-frame`; (e) a 3' intergenic breakpoint upstream of the 3' gene (gene fully retained) is not always out-of-frame - it follows the phase rule; (f) Arriba translates through retained intronic/intergenic bases, which shift the frame, so `ThreePrimeStartPhase` is defined as the phase of the first retained 3' base extended over those bases minus the retained non-coding 5' bases. With these rules 98.6 % of 10 500 fusions (3 seeds, both strands) are reproduced; the rest is sequence dependent (junction-spanning stop codon, 5' breakpoint inside the stop codon, stop codon split by a retained intron, < 1 retained 3' codon at the transcript end, stop codons inside retained non-coding bases) and is only available from the peptide (`ClassifyFusionPeptide`, 100 % of the vectors).
+
 **Reading-frame rule.** Reading frames are read as triplets of nucleotides [3]. The 3' partner stays in phase iff the coding bases the 5' partner contributes up to the breakpoint, minus the 3' partner's coding-start phase, is a multiple of three:
 
 ```
@@ -49,7 +51,7 @@ For an out-of-frame junction AGFusion trims the chimeric CDS to a whole number o
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
-| INV-01 | 5' site 5'UTR/intergenic → NotPredicted; 5' site 3'UTR → StopCodon; 3' site 3'UTR/intergenic → OutOfFrame; otherwise the codon-phase rule | Arriba `reading_frame` semantics [1] |
+| INV-01 | 5' site 5'UTR → NotPredicted (intergenic too unless `FivePrimeStopCodonRetained`); 5' site 3'UTR or stop codon retained → StopCodon; non-CDS 5' site without coding base → NotPredicted; < 3 upstream coding bases → OutOfFrame; 3' site 3'UTR, intergenic without `ThreePrimeCodingBases ≥ 3`, or `ThreePrimeCodingBases < 3` → OutOfFrame; otherwise the codon-phase rule | Arriba `reading_frame` semantics [1], executed Arriba oracle (`OncologyAnalyzer_ArribaFrameOracle_Tests`) |
 | INV-02 | InFrame ⟺ `(fivePrimeCodingBases − threePrimeStartPhase) mod 3 == 0` | Triplet reading frame [3]; AGFusion frame rule [2] |
 | INV-03 | The predicted peptide contains no internal stop; translation ends at the first stop codon | AGFusion `protein[0:find("*")]` [2] |
 | INV-06 | `Effect = StopCodon` iff the first stop codon has ≥ 2 of its bases in the 5' prefix | Arriba `is_in_frame` stop before the junction marker [1] |
@@ -62,7 +64,7 @@ For an out-of-frame junction AGFusion trims the chimeric CDS to a whole number o
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| fusion | FusionBreakpoint | required | Partners, per-partner site categories, and codon-frame quantities | FivePrimeCodingBases ≥ 0; ThreePrimeStartPhase ∈ {0,1,2} for a frame call |
+| fusion | FusionBreakpoint | required | Partners, per-partner site categories, and codon-frame quantities (+ optional `FivePrimeStopCodonRetained`, `ThreePrimeCodingBases` = -1 unknown) | FivePrimeCodingBases ≥ 0; ThreePrimeStartPhase ∈ {0,1,2} for a frame call |
 | transcripts | (string FivePrimeCds, string ThreePrimeCds) | required | Full partner CDS sequences (DNA, A/C/G/T) | non-null; offsets in range of their CDS |
 
 The breakpoint offsets are taken from `fusion`: the 5' prefix length is `FivePrimeCodingBases`, the 3' suffix start is `ThreePrimeStartPhase`. In `PredictFusionProtein` that value is a 0-based offset into the 3' CDS (any value in `[0, len]`); the frame uses its codon phase `offset mod 3`.
@@ -145,7 +147,10 @@ The repository has no genome/GTF/transcript database, so partner CDS sequences a
 |------|-------------------|-----------|
 | 5' breakpoint in 5'UTR/intergenic | FrameStatus = NotPredicted | Arriba `reading_frame = .` [1] |
 | 5' breakpoint in 3'UTR | StopCodon | Arriba `stop-codon` [1] |
-| 3' breakpoint in 3'UTR/intergenic | OutOfFrame | no 3' residue in frame [1] |
+| 3' breakpoint in 3'UTR/intergenic (no retained gene) | OutOfFrame | no 3' residue in frame [1] |
+| 5' intron/exon/intergenic with `FivePrimeStopCodonRetained` | StopCodon | executed Arriba |
+| < 3 upstream coding bases / < 3 retained 3' coding bases | OutOfFrame | executed Arriba (no complete upper-case codon) |
+| non-CDS 5' site, 0 coding bases upstream | NotPredicted | executed Arriba |
 | Stop codon with ≥ 2 bases in the 5' prefix | Effect = StopCodon | Arriba `is_in_frame` [1] |
 | Premature stop in chimeric ORF | Peptide truncated, HasPrematureStop = true | AGFusion `protein[0:find("*")]` [2] |
 | Out-of-frame junction | CDS trimmed to whole codons; 3' read shifted | AGFusion out-of-frame branch [2] |
@@ -188,3 +193,7 @@ var protein  = OncologyAnalyzer.PredictFusionProtein(bp, ("ATGAAA", "GATGGT"));
 2. Murphy C, Elemento O. 2016. AGFusion: annotate and visualize gene fusions. *bioRxiv* 080903. https://doi.org/10.1101/080903 (source: https://raw.githubusercontent.com/murphycj/AGFusion/master/agfusion/model.py).
 3. Badger JH, Olsen GJ. 1999. CRITICA: Coding Region Identification Tool Invoking Comparative Analysis. *Mol Biol Evol* 16(4):512–524. https://doi.org/10.1093/oxfordjournals.molbev.a026133 (via https://en.wikipedia.org/wiki/Reading_frame).
 </content>
+
+## Review 2026-12 (B23 WP5)
+- A1-12: Arriba executed (see 'Executed Arriba oracle' above); `FusionBreakpoint`/`FusionCandidate` gained optional `FivePrimeStopCodonRetained`, `ThreePrimeCodingBases`; `ClassifyJunctionFrame` rules extended.
+- A1-13: `IsInFrame` / `PredictFusionProtein` cross-checked against Biopython (`Seq.translate(table=1, to_stop=True)`; independent translation-tail in-frame test) on 150 random CDS pairs / offsets / phases: identical (F21 no-stop deviation locked: Biopython keeps `MKDG`, AGFusion gives `MKD`).

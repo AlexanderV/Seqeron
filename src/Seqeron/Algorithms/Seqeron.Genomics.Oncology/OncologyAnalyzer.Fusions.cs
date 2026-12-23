@@ -125,6 +125,8 @@ public static partial class OncologyAnalyzer
     /// <param name="Site3Prime">Optional Arriba <c>site2</c> category of the 3' breakpoint.</param>
     /// <param name="FusionPeptide">Optional Arriba <c>peptide_sequence</c> (junction marked <c>|</c>, in-frame residues upper case); when given the frame is classified with Arriba's <c>is_in_frame</c> (<see cref="ClassifyFusionPeptide"/>).</param>
     /// <param name="Geometry">Optional genomic geometry used by the Arriba read-through rules and the <see cref="FusionCall.IsReadThrough"/> flag.</param>
+    /// <param name="FivePrimeStopCodonRetained">The 5' partner's transcribed part contains its complete CDS stop codon upstream of the junction (e.g. a 5' intron/exon past the CDS end, or a read-through into the intergenic region); the junction is then <c>stop-codon</c> (Arriba). See <see cref="FusionBreakpoint.FivePrimeStopCodonRetained"/>.</param>
+    /// <param name="ThreePrimeCodingBases">Coding bases (CDS without stop codon) the 3' partner retains downstream of the breakpoint; -1 = unknown. Fewer than 3 means no complete in-frame codon after the junction (Arriba: out-of-frame). See <see cref="FusionBreakpoint.ThreePrimeCodingBases"/>.</param>
     /// <param name="NonReferenceSplice">The breakpoint is a non-reference splice (STAR-Fusion <c>SpliceType = INCL_NON_REF_SPLICE</c>): needs <c>min_novel_junction_support</c> junction reads and its score is halved.</param>
     /// <param name="LargeAnchorSupport">STAR-Fusion <c>LargeAnchorSupport</c> column (<c>YES_LDAS</c> = true, <c>NO_LDAS</c> = false). <c>null</c> (not supplied) behaves as in the Perl tool, where an undefined value does not match <c>/YES/i</c>, i.e. as "no long double anchor support".</param>
     /// <param name="LeftBreakpoint">STAR-Fusion <c>LeftBreakpoint</c> string (e.g. <c>chr17:57161363:-</c>); with <paramref name="RightBreakpoint"/> it is the key of <c>select_highest_scoring_fusion_per_breakpoint</c> and the tie-break of <c>sort_fusions</c>. <c>null</c> = unknown (the candidate is never collapsed).</param>
@@ -154,7 +156,9 @@ public static partial class OncologyAnalyzer
         string? LeftBreakDinuc = null,
         string? RightBreakDinuc = null,
         IReadOnlyCollection<string>? JunctionReadIds = null,
-        IReadOnlyCollection<string>? SpanningFragmentIds = null);
+        IReadOnlyCollection<string>? SpanningFragmentIds = null,
+        bool FivePrimeStopCodonRetained = false,
+        int ThreePrimeCodingBases = -1);
 
     /// <summary>
     /// Minimum-support thresholds for fusion calling. Defaults mirror STAR-Fusion (Haas et al.).
@@ -1520,7 +1524,8 @@ public static partial class OncologyAnalyzer
         }
 
         return ClassifyJunctionFrame(candidate.Site5Prime, candidate.Site3Prime,
-                candidate.FivePrimeCodingBases, candidate.ThreePrimeStartPhase, strict: false) switch
+                candidate.FivePrimeCodingBases, candidate.ThreePrimeStartPhase, strict: false,
+                candidate.FivePrimeStopCodonRetained, candidate.ThreePrimeCodingBases) switch
         {
             BreakpointFrameStatus.InFrame => FusionReadingFrame.InFrame,
             BreakpointFrameStatus.OutOfFrame => FusionReadingFrame.OutOfFrame,
@@ -1532,35 +1537,52 @@ public static partial class OncologyAnalyzer
     /// <summary>
     /// Site-driven reading-frame call shared by <see cref="DetectFusions(IEnumerable{FusionCandidate}, FusionDetectionThresholds, FusionFilterOptions)"/>
     /// and <see cref="AnalyzeBreakpoint"/> so both report the same Arriba <c>reading_frame</c> value.
-    /// Arriba output spec: "A dot (.) indicates that the peptide sequence cannot be predicted, for example, because the
-    /// transcript sequence could not be determined or because the breakpoint of the 5' gene does not overlap a coding
-    /// region"; <c>stop-codon</c> = "a stop codon prior to the fusion junction"; otherwise in-frame / out-of-frame
-    /// (source/annotate_protein_domains.cpp <c>get_fusion_peptide_sequence</c> / <c>is_in_frame</c>):
+    /// Closed form of <c>get_fusion_peptide_sequence</c> / <c>is_in_frame</c> (source/annotate_protein_domains.cpp), verified by
+    /// executing the compiled Arriba code on 14 000 synthetic fusions (both strands, every site combination); 98.6 % of them
+    /// are reproduced exactly, the rest depend on the junction sequence (see <see cref="AnalyzeBreakpoint"/>):
     /// <list type="bullet">
-    /// <item>5' breakpoint in the 5'UTR or intergenic: no coding region in the 5' part → <c>.</c> (NotPredicted);</item>
-    /// <item>5' breakpoint in the 3'UTR: the whole 5' CDS incl. its stop precedes the junction → <c>stop-codon</c>;</item>
-    /// <item>3' breakpoint in the 3'UTR or intergenic: no 3' codon is translated in its own frame
-    /// (<c>reading_frame_3 == -1</c> or no residue after the junction) → <c>out-of-frame</c>;</item>
-    /// <item>any other combination (CDS, exon, intron, UTR, 3' gene's 5'UTR): the codon-phase rule <see cref="IsInFrame"/>.</item>
+    /// <item>5' breakpoint in the 5'UTR: no coding region in the 5' part → <c>.</c> (NotPredicted);</item>
+    /// <item>5' breakpoint in the 3'UTR, or the 5' stop codon is part of the transcribed 5' bases (<paramref name="stopRetained"/>, any site but CDS):
+    /// <c>stop-codon</c>; without retained stop an intergenic 5' breakpoint has no 5' transcript → NotPredicted;</item>
+    /// <item>5' breakpoint outside the CDS with no coding base upstream (<c>fivePrimeCodingBases == 0</c>): NotPredicted;</item>
+    /// <item>fewer than 3 coding bases upstream (no complete upper-case 5' codon) → <c>out-of-frame</c>;</item>
+    /// <item>3' breakpoint in the 3'UTR, intergenic without a retained gene, or fewer than 3 retained 3' coding bases (no complete
+    /// in-frame codon after the junction; a stop codon is not upper case) → <c>out-of-frame</c>;</item>
+    /// <item>otherwise the codon-phase rule <see cref="IsInFrame"/>.</item>
     /// </list>
+    /// Intronic/intergenic bases that Arriba translates through are folded into <paramref name="threePrimeStartPhase"/> by the caller.
     /// </summary>
     /// <param name="strict">
     /// When the codon-phase rule is reached with both sites CDS, invalid quantities throw (strict) or yield
     /// NotPredicted; with a non-CDS site invalid/absent quantities always yield NotPredicted (no coding information).
     /// </param>
     private static BreakpointFrameStatus ClassifyJunctionFrame(
-        BreakpointSite? site5, BreakpointSite? site3, int fivePrimeCodingBases, int threePrimeStartPhase, bool strict)
+        BreakpointSite? site5, BreakpointSite? site3, int fivePrimeCodingBases, int threePrimeStartPhase, bool strict,
+        bool stopRetained = false, int threePrimeCodingBases = -1)
     {
         switch (site5)
         {
             case BreakpointSite.FivePrimeUtr:
-            case BreakpointSite.Intergenic:
                 return BreakpointFrameStatus.NotPredicted;
             case BreakpointSite.ThreePrimeUtr:
                 return BreakpointFrameStatus.StopCodon;
+            case BreakpointSite.Intergenic:
+                return stopRetained ? BreakpointFrameStatus.StopCodon : BreakpointFrameStatus.NotPredicted;
         }
 
-        if (site3 is BreakpointSite.ThreePrimeUtr or BreakpointSite.Intergenic)
+        if (stopRetained && site5 != BreakpointSite.Cds)
+        {
+            return BreakpointFrameStatus.StopCodon;
+        }
+
+        if (site5 != BreakpointSite.Cds && fivePrimeCodingBases == 0)
+        {
+            return BreakpointFrameStatus.NotPredicted;
+        }
+
+        if (site3 == BreakpointSite.ThreePrimeUtr
+            || (site3 == BreakpointSite.Intergenic && threePrimeCodingBases < MinFrameCodonBases)
+            || (threePrimeCodingBases >= 0 && threePrimeCodingBases < MinFrameCodonBases))
         {
             return BreakpointFrameStatus.OutOfFrame;
         }
@@ -1572,10 +1594,18 @@ public static partial class OncologyAnalyzer
             return BreakpointFrameStatus.NotPredicted;
         }
 
+        if (valid && fivePrimeCodingBases < MinFrameCodonBases)
+        {
+            return BreakpointFrameStatus.OutOfFrame;
+        }
+
         return IsInFrame(fivePrimeCodingBases, threePrimeStartPhase)
             ? BreakpointFrameStatus.InFrame
             : BreakpointFrameStatus.OutOfFrame;
     }
+
+    /// <summary>One complete codon: an in-frame residue is upper case (Arriba) only when all three bases come from the same partner.</summary>
+    private const int MinFrameCodonBases = 3;
 
     #endregion
 
@@ -1589,6 +1619,13 @@ public static partial class OncologyAnalyzer
     /// e.g., BCR::ABL1." https://pmc.ncbi.nlm.nih.gov/articles/PMC8550944/
     /// </summary>
     public const string FusionDesignationSeparator = "::";
+
+    /// <summary>
+    /// HGNC read-through designation separator: a hyphen, e.g. <c>INS-IGF2</c>. Bruford et al. (2021): "The HGNC has approved the use
+    /// of the hyphen separator" for "denoting readthrough transcripts, e.g., INS-IGF2", while "the double colon (::) should be used
+    /// for all types of gene fusions". https://pmc.ncbi.nlm.nih.gov/articles/PMC8550944/
+    /// </summary>
+    public const string ReadThroughDesignationSeparator = "-";
 
     /// <summary>
     /// The result of looking a fusion up against a known-fusion set.
@@ -1614,9 +1651,11 @@ public static partial class OncologyAnalyzer
     /// </summary>
     /// <param name="gene5p">5' (upstream) partner gene symbol; must be non-empty.</param>
     /// <param name="gene3p">3' (downstream) partner gene symbol; must be non-empty.</param>
-    /// <returns>The designation string <c>gene5p + "::" + gene3p</c>.</returns>
+    /// <param name="isReadThrough">The event is a read-through transcript of adjacent genes (not a fusion gene): the HGNC hyphen designation
+    /// <c>gene5p-gene3p</c> is returned (Bruford et al. 2021, <c>INS-IGF2</c>). Default <see langword="false"/> (<c>::</c>).</param>
+    /// <returns>The designation string <c>gene5p + "::" + gene3p</c> (or <c>gene5p + "-" + gene3p</c> for a read-through).</returns>
     /// <exception cref="ArgumentException">Either symbol is null, empty, or whitespace.</exception>
-    public static string GetFusionAnnotation(string gene5p, string gene3p)
+    public static string GetFusionAnnotation(string gene5p, string gene3p, bool isReadThrough = false)
     {
         if (string.IsNullOrWhiteSpace(gene5p))
         {
@@ -1628,7 +1667,7 @@ public static partial class OncologyAnalyzer
             throw new ArgumentException("3' partner gene symbol must be non-empty.", nameof(gene3p));
         }
 
-        return gene5p + FusionDesignationSeparator + gene3p;
+        return gene5p + (isReadThrough ? ReadThroughDesignationSeparator : FusionDesignationSeparator) + gene3p;
     }
 
     /// <summary>
@@ -1636,6 +1675,8 @@ public static partial class OncologyAnalyzer
     /// HGNC <c>5'::3'</c> designation.
     /// </summary>
     /// <remarks>
+    /// A call flagged <see cref="FusionCall.IsReadThrough"/> is a read-through transcript and is keyed with the HGNC hyphen
+    /// (<c>INS-IGF2</c>), not <c>::</c> (Bruford 2021); entries of the known set must use the same designation.
     /// The lookup is <b>directional</b>: the key is built with the 5' partner first (per Bruford et al. 2021),
     /// so a reciprocal fusion (partners swapped) is a different designation and does NOT match.
     /// Symbol comparison is case-insensitive (ordinal-ignore-case); the known-fusion set membership and the
@@ -1670,7 +1711,9 @@ public static partial class OncologyAnalyzer
     {
         ArgumentNullException.ThrowIfNull(knownFusions);
 
-        string designation = GetFusionAnnotation(fusion.Gene5Prime, fusion.Gene3Prime);
+        // Bruford 2021: read-through transcripts keep the hyphen (INS-IGF2); "::" is reserved for fusion genes.
+        bool readThrough = fusion.IsReadThrough;
+        string designation = GetFusionAnnotation(fusion.Gene5Prime, fusion.Gene3Prime, readThrough);
 
         if (TryFindKnownFusion(knownFusions, designation, out string? annotation))
         {
@@ -1678,7 +1721,7 @@ public static partial class OncologyAnalyzer
         }
 
         if (orientationAmbiguous
-            && TryFindKnownFusion(knownFusions, GetFusionAnnotation(fusion.Gene3Prime, fusion.Gene5Prime), out annotation))
+            && TryFindKnownFusion(knownFusions, GetFusionAnnotation(fusion.Gene3Prime, fusion.Gene5Prime, readThrough), out annotation))
         {
             return new KnownFusionMatch(designation, IsKnown: true, annotation, IsReciprocalMatch: true);
         }
@@ -1783,14 +1826,20 @@ public static partial class OncologyAnalyzer
     /// <param name="Site5Prime">Site category of the breakpoint in the 5' partner.</param>
     /// <param name="Site3Prime">Site category of the breakpoint in the 3' partner.</param>
     /// <param name="FivePrimeCodingBases">Coding bases the 5' partner contributes upstream of the breakpoint (≥ 0).</param>
-    /// <param name="ThreePrimeStartPhase">Coding-start phase (0, 1, or 2) of the 3' partner at the breakpoint.</param>
+    /// <param name="ThreePrimeStartPhase">Coding-start phase (0, 1, or 2) of the 3' partner at the breakpoint. For an intronic/intergenic breakpoint
+    /// Arriba translates through the retained non-coding bases, so the phase is that of the first retained 3' base extended linearly over them,
+    /// minus the retained non-coding 5' bases: <c>(offset − retainedNonCodingBases) mod 3</c> (equal to the plain coding phase for a CDS breakpoint).</param>
+    /// <param name="FivePrimeStopCodonRetained">The 5' partner's transcribed part contains the complete stop codon (5' intron/exon after the CDS end, or an intergenic breakpoint downstream of the 5' gene): Arriba <c>stop-codon</c>. Ignored for a CDS 5' breakpoint.</param>
+    /// <param name="ThreePrimeCodingBases">Coding bases (CDS, stop codon excluded) retained by the 3' partner downstream of the breakpoint; -1 = unknown. Below 3 there is no complete in-frame codon after the junction (Arriba: out-of-frame); an intergenic 3' breakpoint is in-frame-capable only when this is ≥ 3.</param>
     public readonly record struct FusionBreakpoint(
         string Gene5Prime,
         string Gene3Prime,
         BreakpointSite Site5Prime,
         BreakpointSite Site3Prime,
         int FivePrimeCodingBases,
-        int ThreePrimeStartPhase);
+        int ThreePrimeStartPhase,
+        bool FivePrimeStopCodonRetained = false,
+        int ThreePrimeCodingBases = -1);
 
     /// <summary>The breakpoint-analysis result for a fusion junction.</summary>
     /// <param name="Gene5Prime">5' partner (carried through unchanged).</param>
@@ -1850,7 +1899,8 @@ public static partial class OncologyAnalyzer
                        && fusion.Site3Prime == BreakpointSite.Cds;
 
         BreakpointFrameStatus frame = ClassifyJunctionFrame(fusion.Site5Prime, fusion.Site3Prime,
-            fusion.FivePrimeCodingBases, fusion.ThreePrimeStartPhase, strict: true);
+            fusion.FivePrimeCodingBases, fusion.ThreePrimeStartPhase, strict: true,
+            fusion.FivePrimeStopCodonRetained, fusion.ThreePrimeCodingBases);
 
         return new BreakpointAnalysis(
             fusion.Gene5Prime,

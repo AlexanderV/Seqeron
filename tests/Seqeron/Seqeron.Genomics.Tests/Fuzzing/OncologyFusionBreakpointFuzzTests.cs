@@ -107,8 +107,12 @@ public sealed class OncologyFusionBreakpointFuzzTests
     {
         if (site5 is Site.FivePrimeUtr or Site.Intergenic) return Frame.NotPredicted;
         if (site5 == Site.ThreePrimeUtr) return Frame.StopCodon;
+        if (site5 != Site.Cds && b == 0) return Frame.NotPredicted;
         if (site3 is Site.ThreePrimeUtr or Site.Intergenic) return Frame.OutOfFrame;
         if (b < 0 || phase < 0 || phase >= CodonLength) return Frame.NotPredicted;
+        // Executed Arriba (WP5): no complete upper-case 5' codon (< 3 coding bases upstream) -> out-of-frame;
+        // a non-CDS 5' site with no coding base upstream -> '.'.
+        if (b < 3) return Frame.OutOfFrame;
         return (b - phase) % CodonLength == 0 ? Frame.InFrame : Frame.OutOfFrame;
     }
 
@@ -178,7 +182,9 @@ public sealed class OncologyFusionBreakpointFuzzTests
     // 5' coding-base count that is EXACTLY a multiple of 3 sits on a codon boundary and is
     // in-frame; one base either side is out-of-frame. This pins the boundary to the base —
     // no off-by-one in (b − p) mod 3.
-    [TestCase(0, 0, Frame.InFrame,    TestName = "b=0  phase=0 → on codon boundary → InFrame")]
+    // WP5: executed Arriba calls a junction with fewer than 3 upstream coding bases out-of-frame (no complete upper-case 5' codon,
+    // e.g. peptide "i|GLSEP..."), so the boundary cases start at b=3.
+    [TestCase(0, 0, Frame.OutOfFrame, TestName = "b=0  phase=0 → no complete 5' codon → OutOfFrame (Arriba executed)")]
     [TestCase(3, 0, Frame.InFrame,    TestName = "b=3  phase=0 → on codon boundary → InFrame")]
     [TestCase(6, 0, Frame.InFrame,    TestName = "b=6  phase=0 → on codon boundary → InFrame")]
     [TestCase(2, 0, Frame.OutOfFrame, TestName = "b=2  phase=0 → 1 base short → OutOfFrame")]
@@ -198,11 +204,12 @@ public sealed class OncologyFusionBreakpointFuzzTests
     // The phase boundary: phase ∈ {0,1,2} is the inclusive valid set; the in-frame base
     // count shifts with the phase. b = phase (any of 0,1,2) is always in-frame
     // ((phase−phase) mod 3 == 0); b = phase+1 is always out-of-frame.
-    [TestCase(0, 0, Frame.InFrame,    TestName = "phase=0 b=0 → InFrame")]
+    [TestCase(0, 0, Frame.OutOfFrame, TestName = "phase=0 b=0 → OutOfFrame (< 1 complete 5' codon, Arriba executed)")]
     [TestCase(0, 1, Frame.OutOfFrame, TestName = "phase=0 b=1 → OutOfFrame")]
-    [TestCase(1, 1, Frame.InFrame,    TestName = "phase=1 b=1 → InFrame")]
+    [TestCase(1, 1, Frame.OutOfFrame, TestName = "phase=1 b=1 → OutOfFrame (< 1 complete 5' codon, Arriba executed)")]
     [TestCase(1, 2, Frame.OutOfFrame, TestName = "phase=1 b=2 → OutOfFrame")]
-    [TestCase(2, 2, Frame.InFrame,    TestName = "phase=2 b=2 → InFrame")]
+    [TestCase(2, 2, Frame.OutOfFrame, TestName = "phase=2 b=2 → OutOfFrame (< 1 complete 5' codon, Arriba executed)")]
+    [TestCase(0, 3, Frame.InFrame,    TestName = "phase=0 b=3 → InFrame (first complete codon)")]
     [TestCase(2, 5, Frame.InFrame,    TestName = "phase=2 b=5 → InFrame (5−2=3)")]
     public void AnalyzeBreakpoint_PhaseBoundary_FrameTracksCodonPhase(
         int phase, int fivePrimeCodingBases, Frame expected)

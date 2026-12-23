@@ -6001,6 +6001,9 @@ public class OncologyProperties
             OncologyAnalyzer.FusionReadingFrame expected =
                 c.FivePrimeCodingBases < 0 || c.ThreePrimeStartPhase < 0 || c.ThreePrimeStartPhase >= 3
                     ? OncologyAnalyzer.FusionReadingFrame.Unknown
+                    // WP5 (Arriba executed): fewer than 3 upstream coding bases = no complete upper-case 5' codon -> out-of-frame.
+                    : c.FivePrimeCodingBases < 3
+                        ? OncologyAnalyzer.FusionReadingFrame.OutOfFrame
                     : (c.FivePrimeCodingBases - c.ThreePrimeStartPhase) % 3 == 0
                         ? OncologyAnalyzer.FusionReadingFrame.InFrame
                         : OncologyAnalyzer.FusionReadingFrame.OutOfFrame;

@@ -190,3 +190,7 @@
 ## Review 2026-12 (B23, F18-F21)
 - INV-01 corrected to the Arriba `reading_frame` site table (5'UTR/intergenic -> NotPredicted; 5' 3'UTR -> StopCodon; 3' 3'UTR/intergenic -> OutOfFrame; else codon-phase rule); source: Arriba wiki 05-Output-files + `annotate_protein_domains.cpp`.
 - `PredictFusionProtein`: 3' offset >= 3 uses phase = offset mod 3; `StopCodon` effect when the first stop has >= 2 bases in the 5' prefix; `InFrameWithMutation` flag. Oracle: AGFusion `model.py` logic + Biopython translate (cases in the AnalyzeBreakpoint tests).
+
+## Review 2026-12 (B23 WP5)
+- INV-01 extended (executed Arriba): < 3 upstream coding bases → OutOfFrame; non-CDS 5' with 0 coding bases → NotPredicted; `FivePrimeStopCodonRetained` → StopCodon; `ThreePrimeCodingBases` < 3 → OutOfFrame; intergenic 3' with a retained gene → phase rule.
+- Tests: `OncologyAnalyzer_ArribaFrameOracle_Tests` (192 site-determined + 16 sequence-dependent executed-Arriba vectors, peptide path 100 %), `OncologyAnalyzer_FusionBiopythonCrossCheck_Tests` (150 random CDS pairs vs Biopython), updated fuzz boundary cases (b < 3 → OutOfFrame).

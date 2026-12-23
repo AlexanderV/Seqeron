@@ -35,8 +35,11 @@ HGNC designation rules [1]:
   orientation of the gene" [1]. The designation is therefore **directional**: `A::B` and `B::A` denote two
   different fusions (e.g. reciprocal fusions).
 - Partners are written with their HGNC approved gene symbols [1].
-- Read-through transcripts keep the **hyphen** (`INS-IGF2`), not `::` [1]; this unit emits `::` for true
-  fusions only.
+- Read-through transcripts keep the **hyphen** (`INS-IGF2`), not `::` [1] ("The HGNC has approved the use of the
+  hyphen separator" for "denoting readthrough transcripts, e.g., INS-IGF2"; "The double colon (::) should be used for all
+  types of gene fusions"). `GetFusionAnnotation(g5, g3, isReadThrough: true)` returns `g5-g3`, and `MatchKnownFusions`
+  builds the hyphen key for a `FusionCall` with `IsReadThrough = true` (Arriba read-through flag, ONCO-FUSION-001). There is
+  no fallback between the two spellings: a read-through is looked up as `A-B` only, a fusion as `A::B` only.
 
 Lookup model: build the directional key `gene5p::gene3p`; a fusion is *known* iff that exact directional key
 is a member of the caller's set. The reciprocal key is not a match — except when the caller flags the 5'/3'
@@ -54,6 +57,7 @@ written `?` (e.g. `ABL1::?`), and that read-through keeps the hyphen [1].
 | INV-01 | Designation = `gene5p` + `::` + `gene3p` | Direct construction; HGNC 5'-first + `::` rule [1] |
 | INV-02 | Directional: designation(A,B) ≠ designation(B,A) for A≠B | 5' partner fixed first by role, not sorted [1] |
 | INV-03 | A match requires the directional key `5'::3'`; the reciprocal key does not match | Directionality of the designation [1] |
+| INV-05 | A read-through call (`FusionCall.IsReadThrough`) is keyed `A-B`, a fusion `A::B`; the spellings never match each other | Bruford 2021 (hyphen = read-through, `::` = fusion) |
 | INV-04 | Symbol comparison is case-insensitive, order-preserving | Implementation choice (see 5.4); does not alter the `::`/order rule |
 
 ## 3. Contract
@@ -64,6 +68,7 @@ written `?` (e.g. `ABL1::?`), and that read-through keeps the hyphen [1].
 |------|------|---------|-------------|-------------|
 | `gene5p` | `string` | required | 5' partner symbol | non-empty, non-whitespace |
 | `gene3p` | `string` | required | 3' partner symbol | non-empty, non-whitespace |
+| `isReadThrough` | `bool` | `false` | Event is a read-through transcript of adjacent genes: emit the HGNC hyphen designation `A-B` (Bruford 2021) | — |
 | `fusion` | `FusionCall` | required | Detected fusion; its `Gene5Prime`/`Gene3Prime` form the key | partners non-empty |
 | `knownFusions` | `IReadOnlyDictionary<string,string>` | required | Map from `5'::3'` designation to annotation | non-null; case-insensitive comparer recommended |
 | `orientationAmbiguous` | `bool` | `false` | The call's 5'/3' assignment is unreliable (Arriba `transcript_start_ambiguous`): also try the reciprocal key | — |
@@ -72,7 +77,7 @@ written `?` (e.g. `ABL1::?`), and that read-through keeps the hyphen [1].
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `GetFusionAnnotation` → | `string` | The `gene5p::gene3p` designation |
+| `GetFusionAnnotation` → | `string` | The `gene5p::gene3p` designation (`gene5p-gene3p` when `isReadThrough`) |
 | `KnownFusionMatch.Designation` | `string` | The queried fusion's designation |
 | `KnownFusionMatch.IsKnown` | `bool` | Whether the directional designation was in the supplied set |
 | `KnownFusionMatch.Annotation` | `string?` | Caller-supplied annotation when matched, else `null` |
@@ -144,8 +149,6 @@ the appropriate structure.
 
 - Curated fusion-database content (Mitelman / COSMIC / ChimerDB lists); **users should rely on:** supplying
   their own `knownFusions` map — membership and annotations are out of scope per the unit mandate.
-- Read-through (`INS-IGF2`, hyphen) designations [1]; **users should rely on:** this unit emits `::`
-  designations for true fusions only.
 
 ### 5.4 Deviations and Assumptions
 
@@ -169,7 +172,7 @@ the appropriate structure.
 
 ### 6.2 Limitations
 
-No transcript/exon-level breakpoint detail (that is ONCO-FUSION-003); no read-through handling; the known set
+No transcript/exon-level breakpoint detail (that is ONCO-FUSION-003); read-through events are only distinguished by the caller-/Arriba-supplied `IsReadThrough` flag (hyphen designation); the known set
 and its annotations are supplied by the caller, so coverage/accuracy depend entirely on that data.
 
 ## 7. Examples and Related Material
@@ -204,3 +207,5 @@ OncologyAnalyzer.KnownFusionMatch m = OncologyAnalyzer.MatchKnownFusions(call, k
 1. Bruford EA, Antonescu CR, Carroll AJ, et al. 2021. HUGO Gene Nomenclature Committee (HGNC) recommendations for the designation of gene fusions. *Leukemia* 35(11):3040–3043. https://pmc.ncbi.nlm.nih.gov/articles/PMC8550944/ (DOI: 10.1038/s41375-021-01436-6)
 3. Uhrig S et al. 2021. Arriba. *Genome Research* 31(3):448-460; input-file spec https://github.com/suhrig/arriba/wiki/04-Input-files and `source/recover_known_fusions.cpp`, `source/annotate_tags.cpp`.
 2. 2021. Recommendations for future extensions to the HGNC gene fusion nomenclature. *Leukemia* 35(11):3044–3045. https://pmc.ncbi.nlm.nih.gov/articles/PMC8632684/ (DOI: 10.1038/s41375-021-01438-4)
+
+- **2026-12 (B23, A1-15)**: read-through hyphen designation (`isReadThrough`, `FusionCall.IsReadThrough`); source Bruford 2021 re-read (PMC8550944).
