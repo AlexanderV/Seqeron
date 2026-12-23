@@ -1040,7 +1040,7 @@
     "server": "Analysis",
     "methodId": "ComparativeGenomics.FindReciprocalBestHits",
     "docPath": "docs/mcp/tools/analysis/find_reciprocal_best_hits.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L466"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs"
   },
   {
     "tool": "find_regulatory_elements",
@@ -3801,6 +3801,27 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaLinker.cs#L174"
   },
   {
+    "tool": "mrna_modified_duplex_free_energy",
+    "server": "MolTools",
+    "methodId": "MrnaModifiedNucleosides.PredictDuplexFreeEnergy",
+    "docPath": "docs/mcp/tools/moltools/mrna_modified_duplex_free_energy.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaModifiedNucleosides.cs"
+  },
+  {
+    "tool": "mrna_modified_free_energy",
+    "server": "MolTools",
+    "methodId": "MrnaModifiedNucleosides.CalculateFreeEnergy",
+    "docPath": "docs/mcp/tools/moltools/mrna_modified_free_energy.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaModifiedNucleosides.cs"
+  },
+  {
+    "tool": "mrna_modified_substitute",
+    "server": "MolTools",
+    "methodId": "MrnaModifiedNucleosides.Substitute",
+    "docPath": "docs/mcp/tools/moltools/mrna_modified_substitute.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaModifiedNucleosides.cs"
+  },
+  {
     "tool": "mrna_polya_analyze",
     "server": "MolTools",
     "methodId": "MrnaTailCap.AnalyzeTail",
@@ -3934,6 +3955,20 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/ProbeDesigner.cs#L2155"
   },
   {
+    "tool": "bcf_read",
+    "server": "Parsers",
+    "methodId": "BcfReader.ReadRecords",
+    "docPath": "docs/mcp/tools/parsers/bcf_read.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BcfReader.cs#L18"
+  },
+  {
+    "tool": "bcf_write",
+    "server": "Parsers",
+    "methodId": "BcfWriter.WriteVcfLine",
+    "docPath": "docs/mcp/tools/parsers/bcf_write.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BcfWriter.cs#L74"
+  },
+  {
     "tool": "bed_filter",
     "server": "Parsers",
     "methodId": "BedParser.FilterBy*",
@@ -3960,6 +3995,34 @@
     "methodId": "BedParser.Parse",
     "docPath": "docs/mcp/tools/parsers/bed_parse.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BedParser.cs#L102"
+  },
+  {
+    "tool": "bgzf_compress",
+    "server": "Parsers",
+    "methodId": "BgzfWriter.CompressFile",
+    "docPath": "docs/mcp/tools/parsers/bgzf_compress.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BgzfWriter.cs#L47"
+  },
+  {
+    "tool": "bigbed_read",
+    "server": "Parsers",
+    "methodId": "BigBedReader.Query",
+    "docPath": "docs/mcp/tools/parsers/bigbed_read.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BigBedReader.cs#L30"
+  },
+  {
+    "tool": "bigbed_write",
+    "server": "Parsers",
+    "methodId": "BigBedWriter.Write",
+    "docPath": "docs/mcp/tools/parsers/bigbed_write.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BigBedWriter.cs#L63"
+  },
+  {
+    "tool": "clustal_parse",
+    "server": "Parsers",
+    "methodId": "SequenceIO.ParseClustal",
+    "docPath": "docs/mcp/tools/parsers/clustal_parse.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Alignment.cs#L283"
   },
   {
     "tool": "contig_assemble",
@@ -4172,6 +4235,48 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GffParser.cs#L867"
   },
   {
+    "tool": "phylip_parse",
+    "server": "Parsers",
+    "methodId": "SequenceIO.ParsePhylip",
+    "docPath": "docs/mcp/tools/parsers/phylip_parse.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Alignment.cs#L46"
+  },
+  {
+    "tool": "phylip_write",
+    "server": "Parsers",
+    "methodId": "SequenceIO.ToPhylip",
+    "docPath": "docs/mcp/tools/parsers/phylip_write.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Alignment.cs#L178"
+  },
+  {
+    "tool": "sam_parse",
+    "server": "Parsers",
+    "methodId": "SequenceIO.ReadSam",
+    "docPath": "docs/mcp/tools/parsers/sam_parse.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Sam.cs#L197"
+  },
+  {
+    "tool": "sam_write",
+    "server": "Parsers",
+    "methodId": "SequenceIO.WriteSam",
+    "docPath": "docs/mcp/tools/parsers/sam_write.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/SequenceIO.Sam.cs#L392"
+  },
+  {
+    "tool": "tabix_index",
+    "server": "Parsers",
+    "methodId": "TabixIndexWriter.Build",
+    "docPath": "docs/mcp/tools/parsers/tabix_index.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/TabixIndexWriter.cs#L27"
+  },
+  {
+    "tool": "tabix_query",
+    "server": "Parsers",
+    "methodId": "TabixReader.Query",
+    "docPath": "docs/mcp/tools/parsers/tabix_query.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/TabixReader.cs#L10"
+  },
+  {
     "tool": "vcf_classify",
     "server": "Parsers",
     "methodId": "VcfParser.ClassifyVariant",
@@ -4233,6 +4338,13 @@
     "methodId": "VcfParser.Parse",
     "docPath": "docs/mcp/tools/parsers/vcf_parse.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L135"
+  },
+  {
+    "tool": "vcf_query_region",
+    "server": "Parsers",
+    "methodId": "IndexedVcfReader.Query",
+    "docPath": "docs/mcp/tools/parsers/vcf_query_region.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/IndexedVcfReader.cs#L12"
   },
   {
     "tool": "vcf_statistics",

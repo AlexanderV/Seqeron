@@ -32,6 +32,7 @@ Parses BED (Browser Extensible Data) format content into genomic region records.
 |-----------|------|----------|---------|-------------|
 | `content` | string | Yes | - | BED format content to parse |
 | `format` | string | No | `"auto"` | BED format: `"bed3"`, `"bed4"`, `"bed5"`, `"bed6"`, `"bed12"`, or `"auto"` |
+| `strictScore` | boolean | No | `false` | bedToBigBed score rule: a line whose score is not an integer 0-1000 is rejected (default clamps out-of-range integers) |
 
 ## Output Schema
 

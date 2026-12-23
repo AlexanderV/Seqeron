@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_ivt_termination_signals",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaIvtTemplate.FindTerminationSignals",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L156",
+  "description": "Finds stem-loop + U tract (Tphi type), the interrupted U tract UUUUCUUG (PTH type; Macdonald 1993/1994) and U-rich runs on a transcript in DNA spelling; A-, C- and G-runs are never signals. Stem and run thresholds are documented assumptions exposed as parameters. Start is 0-based, end exclusive. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "transcript": {
+        "type": "string",
+        "description": "Transcript in DNA spelling (A, C, G, T)."
+      },
+      "min_uracil_run": {
+        "type": "integer",
+        "description": "Minimum U run (default 6; assumption)."
+      },
+      "min_stem_pairs": {
+        "type": "integer",
+        "description": "Minimum stem base pairs (default 6; assumption)."
+      },
+      "max_stem_energy": {
+        "type": "number",
+        "description": "Maximum stem free energy, kcal/mol (default -10; assumption)."
+      },
+      "max_gap_to_u_tract": {
+        "type": "integer",
+        "description": "Maximum gap between stem and U tract (default 10; assumption)."
+      }
+    },
+    "required": [
+      "transcript"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "signals": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Signals {kind: StemLoopUTract | InterruptedUTract | UracilRun, start, end, stemFreeEnergy}."
+      }
+    },
+    "required": [
+      "signals"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Transcript cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "Sequence must be DNA (A, C, G, T)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Find T7 premature-termination signals.",
+      "input": {
+        "transcript": "TTTTTTTT"
+      },
+      "output": {
+        "signals": [
+          {
+            "kind": "UracilRun",
+            "start": 0,
+            "end": 8,
+            "stemFreeEnergy": null
+          }
+        ]
+      }
+    }
+  ]
+}
