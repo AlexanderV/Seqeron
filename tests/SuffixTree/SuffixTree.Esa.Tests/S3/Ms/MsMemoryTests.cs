@@ -1,4 +1,5 @@
 using System.Globalization;
+using SuffixTree.Esa.Tests.Large;
 using SuffixTree.Esa.Tests.TestSupport;
 
 namespace SuffixTree.Esa.Tests.S3.Ms;
@@ -70,5 +71,18 @@ public class MsMemoryTests
             $"queryLength={query.Length} starts={sink.Starts} sumLength={sink.SumLength} sumCount={sink.SumCount} limitMb={LimitMb}"));
         Assert.That(sink.Starts, Is.EqualTo(query.Length));
         Assert.That(Math.Max(peak, packPeak), Is.LessThanOrEqualTo(LimitMb), $"n={n}: the peak of RssAnon (MB)");
+    }
+    /// <summary>
+    /// The measurement of the wide form's heap pyramid needs a container whose views are long: the container of <c>S34_CONTAINER</c> (4-byte positions) re-encoded with 5-byte positions (the test encoder of S2.7, <see cref="Sesa5Encoder"/>) into <c>S34_OUT</c>;
+    /// the walk over it is measured by <see cref="RssAnon_AtMost320MB_OverContainers"/> in a process of its own (the conversion holds the whole file in memory and would be in that process's RssAnon).
+    /// </summary>
+    [Test]
+    public void MakeTheContainerWith5BytePositions()
+    {
+        string? source = Environment.GetEnvironmentVariable("S34_CONTAINER"), target = Environment.GetEnvironmentVariable("S34_OUT");
+        Assert.That(source, Is.Not.Null.And.Not.Empty, "S34_CONTAINER must name the container");
+        Assert.That(target, Is.Not.Null.And.Not.Empty, "S34_OUT must name the container to write");
+        Sesa5Encoder.EncodeFile(source!, target!);
+        Assert.That(File.Exists(target), Is.True);
     }
 }
