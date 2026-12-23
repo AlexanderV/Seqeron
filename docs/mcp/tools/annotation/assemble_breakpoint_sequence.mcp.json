@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.AssembleBreakpointSequence",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1265",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1759",
   "description": "Heuristically assemble a breakpoint-junction sequence from split-read clipped fragments; returns the clipped sequence of the read with the longest soft-clip, or null when no reads are given.",
   "inputSchema": {
     "type": "object",
