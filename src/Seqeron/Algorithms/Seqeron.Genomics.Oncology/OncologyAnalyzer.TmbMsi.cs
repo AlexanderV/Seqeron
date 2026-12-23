@@ -119,7 +119,7 @@ public static partial class OncologyAnalyzer
     }
 
     private static long UnionLength(IEnumerable<BedParser.BedRecord> intervals) =>
-        BedParser.MergeOverlapping(intervals).Sum(r => (long)r.Length);
+        BedParser.MergeOverlapping(intervals).Sum(r => r.Length);
 
     /// <summary>
     /// Computes TMB from a set of classified somatic calls (e.g. from <see cref="CallSomaticMutations"/>):
