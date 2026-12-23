@@ -6,8 +6,8 @@ namespace Seqeron.Mcp.Metagenomics.Tools;
 // Shared input DTOs
 // =====================================================================
 
-/// <summary>Input read for taxonomic classification.</summary>
-public record ReadInput(string Id, string Sequence);
+/// <summary>Input read for taxonomic classification (<c>Mate2</c>: second mate of a paired-end read).</summary>
+public record ReadInput(string Id, string Sequence, string? Mate2 = null);
 
 /// <summary>Canonical-k-mer → taxon-id mapping entry (flattened from a dictionary).</summary>
 public record KmerDatabaseEntry(string Kmer, int TaxonId);

@@ -23,16 +23,18 @@ Confidence reuses Kraken 2's C/Q score = clade k-mers / non-ambiguous k-mers que
 
 ## Core Documentation Reference
 
-- Source: [MetagenomicsAnalyzer.cs#L191](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L191)
+- Source: [MetagenomicsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L191)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `reads` | ReadInput[] | Yes | `{ id, sequence }` reads. |
+| `reads` | ReadInput[] | Yes | `{ id, sequence, mate2? }` reads. |
 | `kmerDatabase` | KmerDatabaseEntry[] | Yes | Canonical `{ kmer, taxonId }` entries (e.g. from `build_kmer_database`). |
 | `taxonomy` | TaxonNodeInput[] | Yes | `{ id, name, rank, parentId }` nodes. |
 | `k` | integer | No | k-mer length (default 31). |
+| `confidenceThreshold` | number | No | Kraken `--confidence` in [0, 1]: the label moves up until its clade holds `ceil(T * Q)` k-mers, else unclassified (default 0). |
+| `paired` | boolean | No | Every read carries `mate2`; both mates are one fragment, no k-mer spans the junction (default false). |
 
 ## Output Schema
 
@@ -50,7 +52,8 @@ Confidence reuses Kraken 2's C/Q score = clade k-mers / non-ambiguous k-mers que
 
 | Code | Message |
 |------|---------|
-| 1002 | `k` must be positive (`ArgumentOutOfRangeException`). |
+| 1002 | `k` must be positive, `confidenceThreshold` in [0, 1] (`ArgumentOutOfRangeException`). |
+| 1001 | `mate2` present / absent inconsistently with `paired` (`ArgumentException`). |
 | 1003 | A required argument is null (`ArgumentNullException`). |
 
 ## Example

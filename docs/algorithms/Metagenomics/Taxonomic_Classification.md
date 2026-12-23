@@ -6,7 +6,7 @@
 | Test Unit ID | META-CLASS-001 |
 | Related Projects | N/A |
 | Implementation Status | Implemented (Kraken k-mer / LCA / RTL) |
-| Last Reviewed | 2026-09-28 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -52,6 +52,15 @@ those paths' leaves is selected." Reads with no k-mer hits "are left unclassifie
 k-mers mapped to a taxon **in the clade rooted at the assigned label**, and `Q` is the number of
 non-ambiguous k-mers queried.
 
+**Confidence threshold (Kraken 2 `--confidence`, `kraken-filter --threshold`).** With a threshold `T` the assigned
+label is moved up the tree until its clade holds `C >= ceil(T * Q)` k-mers (kraken2 `classify.cc` `ResolveTree`);
+if not even the root does, the read is unclassified (reported as the root with `C = 0`, `RtlScore = 0`).
+`Q` follows the Kraken 2 manual and `kraken-filter`: ambiguous k-mers are excluded. The kraken2 binary counts them in
+the total it passes to `ResolveTree`, so for reads containing `N` it can require more support.
+
+**Paired reads (`--paired`).** `ClassifyReadPairs` pools the k-mers of both mates into one tree and one `Q`; no k-mer
+spans the junction (Kraken 1 `read_merger.pl` joins mates with a non-ACGT delimiter).
+
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |
@@ -76,6 +85,8 @@ non-ambiguous k-mers queried.
 | `[ClassifyReads] kmerDatabase` | `IReadOnlyDictionary<string, int>` | required | Canonical-k-mer → taxon-id map | Values should be taxa present in the tree |
 | `[ClassifyReads] taxonomy` | `TaxonomyTree` | required | Tree for parent chains + LCA | — |
 | `[ClassifyReads] k` | `int` | `31` | K-mer length | Must be positive |
+| `[ClassifyReads] confidenceThreshold` | `double` | `0` | Required C/Q (overload) | In [0, 1] |
+| `[ClassifyReadPairs] readPairs` | `IEnumerable<(string Id, string Mate1, string Mate2)>` | required | Paired fragments | Same `k` / threshold parameters |
 
 ### 3.2 Output / Return Value
 
@@ -141,7 +152,8 @@ folds the pairwise LCA. The database is a `Dictionary<string,int>`.
 
 - `TaxonomyTree` / `TaxonNode`: taxonomy data model with parent chains and `Lca`.
 - `MetagenomicsAnalyzer.BuildKmerDatabase(IEnumerable<(int,string)>, TaxonomyTree, int)`: LCA k-mer database.
-- `MetagenomicsAnalyzer.ClassifyReads(IEnumerable<(string,string)>, IReadOnlyDictionary<string,int>, TaxonomyTree, int)`: RTL classification.
+- `MetagenomicsAnalyzer.ClassifyReads(IEnumerable<(string,string)>, IReadOnlyDictionary<string,int>, TaxonomyTree, int[, double])`: RTL classification, optionally with the confidence threshold.
+- `MetagenomicsAnalyzer.ClassifyReadPairs(...)`: paired-end fragments.
 
 ### 5.2 Conformance to Theory / Spec
 
@@ -153,7 +165,10 @@ exclusion from `Q`.
 The `Kingdom` field holds the D-level taxon (NCBI rank `superkingdom` or `domain`, as kraken2 `src/reports.cc`); a `kingdom` node is used only when there is no D-level node.
 
 **Not implemented:** the minimizer / spaced-seed and compact-hash index of Kraken 2 (this is the
-exact-k-mer Kraken 1 model); paired-end concatenation; the `--confidence` re-walk threshold.
+exact-k-mer Kraken 1 model); Kraken 2's `--minimum-hit-groups` (defined on minimizers).
+
+The confidence re-walk equals kraken2 v2.1.3 `ResolveTree` on 3000 random cases (0 mismatches; `kraken-filter` differs
+once, at its `1e-5` boundary epsilon): `tools/review/oracles/B17/confidence_oracle.py`.
 
 ## 6. Edge Cases and Limitations
 

@@ -831,8 +831,9 @@ public class MetagenomicsFuzzTests
     }
 
     // ───────────────────────────────────────────────────────────────────────
-    // Fuzz target: SINGLE SAMPLE WITH 0 (BE) — every abundance ≤ 0.
-    // All-zero (and negative) counts ⇒ the `Where(v => v > 0)` filter empties
+    // Fuzz target: SINGLE SAMPLE WITH 0 (BE) — every abundance = 0.
+    // A negative count is invalid input (scikit-bio raises; same rule as beta diversity).
+    // All-zero counts ⇒ the `Where(v => v > 0)` filter empties
     // the value list ⇒ observedSpecies == 0 ⇒ all-zero record. KEY: the p·ln(p)
     // term is never reached for p = 0, so no log(0) NaN appears. — §3.3, §6.1.
     // ───────────────────────────────────────────────────────────────────────
@@ -843,9 +844,13 @@ public class MetagenomicsFuzzTests
         {
             ["taxonA"] = 0.0,
             ["taxonB"] = 0.0,
-            ["taxonC"] = -3.0,   // negative is also filtered out, never log()'d
+            ["taxonC"] = 0.0,
             ["taxonD"] = 0.0,
         };
+
+        Action negative = () => MetagenomicsAnalyzer.CalculateAlphaDiversity(
+            new Dictionary<string, double> { ["taxonA"] = 0.0, ["taxonC"] = -3.0 });
+        negative.Should().Throw<ArgumentOutOfRangeException>("a negative abundance is not a count");
 
         MetagenomicsAnalyzer.AlphaDiversity result = default;
         Action act = () => result = MetagenomicsAnalyzer.CalculateAlphaDiversity(allZeroOrNegative);
@@ -942,11 +947,11 @@ public class MetagenomicsFuzzTests
             var map = new Dictionary<string, double>();
             for (int t = 0; t < taxa; t++)
             {
-                // A mix of zeros, negatives and positive magnitudes.
+                // A mix of zeros and positive magnitudes; negatives are rejected (checked below).
                 double v = rng.Next(4) switch
                 {
                     0 => 0.0,
-                    1 => -rng.NextDouble() * 10.0,
+                    1 => rng.NextDouble() * 1e-9, // trace abundances
                     _ => rng.NextDouble() * 1000.0,
                 };
                 map[$"t-{t}"] = v;

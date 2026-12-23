@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MetagenomicsAnalyzer.ClassifyReads",
-  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L191",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs",
   "description": "Classify metagenomic reads with the Kraken k-mer/LCA algorithm against a canonical-k-mer->taxon-id database and a taxonomy tree. Returns the assigned taxon, RTL score, lineage and C/Q confidence per read.",
   "inputSchema": {
     "type": "object",
@@ -15,7 +15,7 @@
         "description": "Reads to classify (id + nucleotide sequence).",
         "items": {
           "type": "object",
-          "properties": { "id": { "type": "string" }, "sequence": { "type": "string" } },
+          "properties": { "id": { "type": "string" }, "sequence": { "type": "string" }, "mate2": { "type": "string" } },
           "required": ["id", "sequence"]
         }
       },
@@ -42,7 +42,9 @@
           "required": ["id", "name", "rank", "parentId"]
         }
       },
-      "k": { "type": "integer", "description": "k-mer length (default 31, per Kraken).", "default": 31, "minimum": 1 }
+      "k": { "type": "integer", "description": "k-mer length (default 31, per Kraken).", "default": 31, "minimum": 1 },
+      "confidenceThreshold": {"type": "number", "description": "Confidence threshold in [0, 1] (Kraken 2 --confidence); default 0."},
+      "paired": {"type": "boolean", "description": "Every read carries mate2 and both mates are one fragment; default false."}
     },
     "required": ["reads", "kmerDatabase", "taxonomy"]
   },

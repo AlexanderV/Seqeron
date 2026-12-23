@@ -106,3 +106,11 @@ fails C2 and C3. Both mutations were applied and confirmed to fail the suite.
 ## Open Questions / Decisions
 
 None. Algorithm rules are taken verbatim from Kraken (Wood & Salzberg 2014).
+
+## Confidence threshold and paired reads (2026-12-23, B17 F46)
+
+| ID | Test | Expected | Source |
+|----|------|----------|--------|
+| K1 | manual example, T = 0.76 / 0.77 / 0.96 | 562 / 561 / unclassified | Kraken 2 manual; kraken2 `ResolveTree`; `kraken-filter` |
+| K2 | T outside [0, 1] | `ArgumentOutOfRangeException` | kraken2 usage check |
+| K3 | read pair | mates pooled, no junction k-mer | `read_merger.pl`; kraken2 `ClassifySequence` |

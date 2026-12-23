@@ -71,4 +71,25 @@ public class ClassifyReadsTests
             Assert.That(split.MatchedKmers, Is.EqualTo(4), "C = clade(20) = both species' 4 k-mers.");
         });
     }
+
+    [Test]
+    public void ClassifyReads_ConfidenceThresholdAndPairedReads()
+    {
+        var db = Db(("AAAA", 100), ("AAAC", 101), ("AACA", 100));
+
+        // Mate 1 hits 100, mate 2 hits 101: LCA genus 20 pools both mates; Q = 2.
+        var pair = MetagenomicsTools.ClassifyReads(
+            new[] { new ReadInput("p", "AAAA", "AAAC") }, db, Taxonomy(), k: 4, paired: true).Items.Single();
+        // "AAAACA": AAAA->100, AAAC->101, AACA->100: label 100 with C/Q = 2/3; threshold 0.7 moves it to 20.
+        var strict = MetagenomicsTools.ClassifyReads(
+            new[] { new ReadInput("r", "AAAACA") }, db, Taxonomy(), k: 4, confidenceThreshold: 0.7).Items.Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((pair.TaxonId, pair.TotalKmers), Is.EqualTo((20, 2)));
+            Assert.That((strict.TaxonId, strict.MatchedKmers, strict.TotalKmers), Is.EqualTo((20, 3, 3)));
+            Assert.Throws<System.ArgumentException>(() => MetagenomicsTools.ClassifyReads(
+                new[] { new ReadInput("r", "AAAA") }, db, Taxonomy(), k: 4, paired: true));
+        });
+    }
 }

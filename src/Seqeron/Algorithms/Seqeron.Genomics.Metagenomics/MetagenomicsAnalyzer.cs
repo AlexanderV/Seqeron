@@ -287,20 +287,85 @@ public static partial class MetagenomicsAnalyzer
         IEnumerable<(string Id, string Sequence)> reads,
         IReadOnlyDictionary<string, int> kmerDatabase,
         TaxonomyTree taxonomy,
-        int k = 31)
+        int k = 31) =>
+        ClassifyReads(reads, kmerDatabase, taxonomy, k, confidenceThreshold: 0);
+
+    /// <summary>
+    /// <see cref="ClassifyReads(IEnumerable{ValueTuple{string, string}}, IReadOnlyDictionary{string, int}, TaxonomyTree, int)"/>
+    /// with a confidence threshold (Kraken 2 <c>--confidence</c>, Kraken 1 <c>kraken-filter --threshold</c>): the label
+    /// assigned by the RTL paths is moved up the tree until the clade rooted at it holds at least
+    /// <c>ceil(confidenceThreshold · Q)</c> k-mers (kraken2 <c>classify.cc</c> <c>ResolveTree</c>); when not even the
+    /// root does, the read is unclassified.
+    /// </summary>
+    /// <remarks>
+    /// Q is the number of k-mers without an ambiguous symbol, as in the Kraken 2 manual ("Confidence Scoring") and in
+    /// <c>kraken-filter</c>. The kraken2 binary also counts ambiguous k-mers in the total it passes to
+    /// <c>ResolveTree</c>, so for reads containing N it can demand more support than this method.
+    /// An unclassified read is reported as the root with <c>RtlScore</c> = <c>MatchedKmers</c> = 0.
+    /// </remarks>
+    /// <param name="reads">Reads to classify (id + nucleotide sequence).</param>
+    /// <param name="kmerDatabase">Canonical-k-mer → taxon-id database.</param>
+    /// <param name="taxonomy">Taxonomy tree.</param>
+    /// <param name="k">K-mer length. Must be positive.</param>
+    /// <param name="confidenceThreshold">Required C/Q in [0, 1]; 0 (the Kraken default) disables the re-walk.</param>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="k"/> is not positive or the threshold is outside [0, 1].</exception>
+    public static IEnumerable<TaxonomicClassification> ClassifyReads(
+        IEnumerable<(string Id, string Sequence)> reads,
+        IReadOnlyDictionary<string, int> kmerDatabase,
+        TaxonomyTree taxonomy,
+        int k,
+        double confidenceThreshold)
     {
         ArgumentNullException.ThrowIfNull(reads);
-        ArgumentNullException.ThrowIfNull(kmerDatabase);
-        ArgumentNullException.ThrowIfNull(taxonomy);
-        if (k <= 0) throw new ArgumentOutOfRangeException(nameof(k), k, "k must be positive.");
+        ValidateClassification(kmerDatabase, taxonomy, k, confidenceThreshold);
 
         return Iterate();
 
         IEnumerable<TaxonomicClassification> Iterate()
         {
             foreach (var (id, sequence) in reads)
-                yield return ClassifyRead(id, sequence, kmerDatabase, taxonomy, k);
+                yield return ClassifyRead(id, sequence, kmerDatabase, taxonomy, k, confidenceThreshold);
         }
+    }
+
+    /// <summary>
+    /// Classifies read pairs as single fragments (Kraken <c>--paired</c>): the k-mers of both mates are pooled into one
+    /// classification tree and Q, and no k-mer spans the junction between the mates (Kraken 1 <c>read_merger.pl</c>
+    /// joins them with a non-ACGT delimiter; kraken2 <c>classify.cc</c> scans each mate separately). Mates are used as
+    /// given; canonical k-mers make their orientation irrelevant.
+    /// </summary>
+    /// <param name="readPairs">Fragments (id + the two mate sequences; an empty mate contributes nothing).</param>
+    /// <param name="kmerDatabase">Canonical-k-mer → taxon-id database.</param>
+    /// <param name="taxonomy">Taxonomy tree.</param>
+    /// <param name="k">K-mer length (default 31). Must be positive.</param>
+    /// <param name="confidenceThreshold">Required C/Q in [0, 1] (default 0).</param>
+    /// <returns>One classification per pair, in input order.</returns>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="k"/> is not positive or the threshold is outside [0, 1].</exception>
+    public static IEnumerable<TaxonomicClassification> ClassifyReadPairs(
+        IEnumerable<(string Id, string Mate1, string Mate2)> readPairs,
+        IReadOnlyDictionary<string, int> kmerDatabase,
+        TaxonomyTree taxonomy,
+        int k = 31,
+        double confidenceThreshold = 0)
+    {
+        ArgumentNullException.ThrowIfNull(readPairs);
+        ValidateClassification(kmerDatabase, taxonomy, k, confidenceThreshold);
+
+        return ClassifyReads(
+            readPairs.Select(p => (p.Id, p.Mate1 + "N" + p.Mate2)), kmerDatabase, taxonomy, k, confidenceThreshold);
+    }
+
+    private static void ValidateClassification(
+        IReadOnlyDictionary<string, int> kmerDatabase, TaxonomyTree taxonomy, int k, double confidenceThreshold)
+    {
+        ArgumentNullException.ThrowIfNull(kmerDatabase);
+        ArgumentNullException.ThrowIfNull(taxonomy);
+        if (k <= 0) throw new ArgumentOutOfRangeException(nameof(k), k, "k must be positive.");
+        if (!(confidenceThreshold >= 0 && confidenceThreshold <= 1))
+            throw new ArgumentOutOfRangeException(nameof(confidenceThreshold), confidenceThreshold,
+                "The confidence threshold must be in [0, 1].");
     }
 
     private static TaxonomicClassification ClassifyRead(
@@ -308,7 +373,8 @@ public static partial class MetagenomicsAnalyzer
         string sequence,
         IReadOnlyDictionary<string, int> kmerDatabase,
         TaxonomyTree taxonomy,
-        int k)
+        int k,
+        double confidenceThreshold)
     {
         // Collect per-taxon k-mer hit counts (the leaf weights of the classification tree) and Q.
         var hitCounts = new Dictionary<int, int>();
@@ -370,10 +436,20 @@ public static partial class MetagenomicsAnalyzer
         int assigned = bestLeaves.Count == 1 ? bestLeaves[0] : taxonomy.Lca(bestLeaves);
 
         // C = k-mers mapped to any taxon in the clade rooted at the assigned label.
-        int cladeKmers = 0;
-        foreach (var (taxon, weight) in hitCounts)
-            if (taxonomy.IsAncestorOf(assigned, taxon))
-                cladeKmers += weight;
+        int CladeKmers(int root) =>
+            hitCounts.Where(hit => taxonomy.IsAncestorOf(root, hit.Key)).Sum(hit => hit.Value);
+
+        int cladeKmers = CladeKmers(assigned);
+
+        // Confidence re-walk (kraken2 ResolveTree): climb until the clade holds the required support.
+        double requiredKmers = Math.Ceiling(confidenceThreshold * totalKmers);
+        while (cladeKmers < requiredKmers)
+        {
+            if (assigned == taxonomy.Root)
+                return BuildResult(id, taxonomy.Root, 0, 0, totalKmers, taxonomy); // unclassified
+            assigned = taxonomy.GetParent(assigned);
+            cladeKmers = CladeKmers(assigned);
+        }
 
         return BuildResult(id, assigned, bestScore, cladeKmers, totalKmers, taxonomy);
     }
@@ -662,21 +738,39 @@ public static partial class MetagenomicsAnalyzer
     /// Calculates alpha diversity metrics for a sample.
     /// </summary>
     /// <remarks>
-    /// <para>Non-positive (and NaN) abundances are ignored; the rest are renormalised, so counts or
+    /// <para>Zero abundances are ignored; the rest are renormalised, so counts or
     /// proportions give the same Shannon (natural log), Simpson concentration λ = Σpᵢ² (scikit-bio
     /// <c>dominance</c>, not <c>simpson</c> = 1 − λ), inverse Simpson 1/λ and Pielou J = H/ln S
     /// (0 by convention when S ≤ 1; scikit-bio returns NaN).</para>
     /// <para>Chao1 is the classic estimator of Chao (1984) Eq. 6, S_obs + F₁²/(2F₂), switching to the
     /// bias-corrected S_obs + F₁(F₁−1)/(2(F₂+1)) (Chao 1987; EstimateS) when F₁ = 0 or F₂ = 0 —
     /// identical to scikit-bio <c>chao1(counts, bias_corrected=False)</c> (scikit-bio's default is
-    /// <c>bias_corrected=True</c>). F₁/F₂ require integer counts: when any positive abundance is
-    /// non-integer (e.g. relative abundances), singletons/doubletons are undefined and
-    /// <see cref="AlphaDiversity.Chao1Estimate"/> is reported as S_obs (no unseen-richness correction).</para>
+    /// <c>bias_corrected=True</c>; use the overload to select it). F₁/F₂ require integer counts: when any positive
+    /// abundance is not an exact integer (e.g. relative abundances, or a trace value such as 1e-12),
+    /// singletons/doubletons are undefined and <see cref="AlphaDiversity.Chao1Estimate"/> is reported as S_obs
+    /// (no unseen-richness correction). Every positive abundance counts as observed (scikit-bio <c>sobs</c>:
+    /// <c>counts != 0</c>).</para>
     /// </remarks>
-    public static AlphaDiversity CalculateAlphaDiversity(IReadOnlyDictionary<string, double> abundances)
+    /// <exception cref="ArgumentOutOfRangeException">An abundance is negative, NaN or infinite.</exception>
+    public static AlphaDiversity CalculateAlphaDiversity(IReadOnlyDictionary<string, double> abundances) =>
+        CalculateAlphaDiversity(abundances, biasCorrectedChao1: false);
+
+    /// <summary>
+    /// <see cref="CalculateAlphaDiversity(IReadOnlyDictionary{string, double})"/> with the choice of Chao1 estimator.
+    /// </summary>
+    /// <param name="abundances">Taxon abundances (finite, non-negative).</param>
+    /// <param name="biasCorrectedChao1">True for the bias-corrected S_obs + F₁(F₁−1)/(2(F₂+1)) whatever F₁ and F₂ are
+    /// (scikit-bio <c>chao1(counts, bias_corrected=True)</c>, its default); false for the classic estimator.</param>
+    /// <exception cref="ArgumentOutOfRangeException">An abundance is negative, NaN or infinite.</exception>
+    public static AlphaDiversity CalculateAlphaDiversity(
+        IReadOnlyDictionary<string, double> abundances,
+        bool biasCorrectedChao1)
     {
         if (abundances == null || abundances.Count == 0)
             return new AlphaDiversity(0, 0, 0, 0, 0, 0);
+
+        foreach (var (name, value) in abundances)
+            ThrowIfInvalidAbundance(name, value, nameof(abundances));
 
         var values = abundances.Values.Where(v => v > 0).ToList();
         int observedSpecies = values.Count;
@@ -688,8 +782,8 @@ public static partial class MetagenomicsAnalyzer
         double simpson = CalculateSimpsonIndex(values);
         double inverseSimpson = simpson > 0 ? 1 / simpson : 0;
 
-        // Chao1 estimator — Chao (1984)
-        double chao1 = CalculateChao1(values, observedSpecies);
+        // Chao1 estimator — Chao (1984) / Chao (1987)
+        double chao1 = CalculateChao1(values, observedSpecies, biasCorrectedChao1);
 
         // Pielou's evenness
         double evenness = observedSpecies > 1 ? shannon / Math.Log(observedSpecies) : 0;
@@ -729,26 +823,28 @@ public static partial class MetagenomicsAnalyzer
     }
 
     /// <summary>
-    /// Chao1 richness estimator — Chao (1984) Eq. 6 (scikit-bio <c>chao1(bias_corrected=False)</c>).
-    /// S_Chao1 = S_obs + f1²/(2·f2) when f1 > 0 and f2 > 0;
+    /// Chao1 richness estimator (scikit-bio <c>chao1</c>).
+    /// Classic (Chao 1984 Eq. 6): S_Chao1 = S_obs + f1²/(2·f2) when f1 > 0 and f2 > 0;
     /// S_Chao1 = S_obs + f1·(f1−1)/(2·(f2+1)) otherwise (bias-corrected, Chao 1987), i.e.
     /// S_obs + f1·(f1−1)/2 when f2 = 0 and S_obs when f1 = 0.
     /// Arithmetic is done in double: f1² overflows Int32 for f1 &gt; 46340.
     /// f1 = singletons (species with count = 1), f2 = doubletons (count = 2).
     /// Requires integer count data; for proportional data, returns S_obs.
     /// </summary>
-    private static double CalculateChao1(List<double> values, int observedSpecies)
+    private static double CalculateChao1(List<double> values, int observedSpecies, bool biasCorrected)
     {
-        const double intTolerance = 1e-9;
-        bool isCountData = values.All(v => Math.Abs(v - Math.Round(v)) < intTolerance);
-        if (!isCountData)
+        // Exact comparisons, as scikit-bio's singleton / doubleton counts.
+        if (!values.All(v => v == Math.Floor(v)))
             return observedSpecies;
 
-        int f1 = values.Count(v => Math.Abs(v - 1.0) < intTolerance);
-        int f2 = values.Count(v => Math.Abs(v - 2.0) < intTolerance);
+        int f1 = values.Count(v => v == 1.0);
+        int f2 = values.Count(v => v == 2.0);
 
         if (f1 == 0)
             return observedSpecies;
+
+        if (biasCorrected)
+            return observedSpecies + (double)f1 * (f1 - 1) / (2.0 * (f2 + 1));
 
         if (f2 > 0)
             return observedSpecies + (double)f1 * f1 / (2.0 * f2);
@@ -850,6 +946,14 @@ public static partial class MetagenomicsAnalyzer
         };
     }
 
+    // Shared by the alpha and beta diversity entry points.
+    private static void ThrowIfInvalidAbundance(string name, double value, string parameterName)
+    {
+        if (!double.IsFinite(value) || value < 0)
+            throw new ArgumentOutOfRangeException(parameterName, value,
+                $"Abundance of '{name}' must be finite and non-negative.");
+    }
+
     // Union of the taxon names (ordinal) with the two abundance vectors aligned to it.
     private static (List<string> Taxa, double[] Abundance1, double[] Abundance2) AlignAbundances(
         IReadOnlyDictionary<string, double> sample1,
@@ -873,9 +977,7 @@ public static partial class MetagenomicsAnalyzer
             var vector = new double[taxa.Count];
             foreach (var (name, value) in sample)
             {
-                if (!double.IsFinite(value) || value < 0)
-                    throw new ArgumentOutOfRangeException(parameterName, value,
-                        $"Abundance of '{name}' must be finite and non-negative.");
+                ThrowIfInvalidAbundance(name, value, parameterName);
                 vector[index[name]] = value;
             }
             return vector;

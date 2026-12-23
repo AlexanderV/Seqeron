@@ -1068,10 +1068,10 @@ public class MetagenomicsProperties
             var p = MetagenomicsAnalyzer.GenerateTaxonomicProfile(reads);
             var ret = Retained(reads);
 
-            // Independent species-count distribution (non-empty species among retained reads).
-            var counts = ret.Select(c => c.Species)
-                .Where(s => !string.IsNullOrEmpty(s))
-                .GroupBy(s => s)
+            // Independent species-count distribution (non-empty species among retained reads); a species is a
+            // lineage, so the same name under another kingdom / phylum / genus is another taxon (homonym).
+            var counts = ret.Where(c => !string.IsNullOrEmpty(c.Species))
+                .GroupBy(c => (c.Kingdom, c.Phylum, c.Genus, c.Species))
                 .Select(g => (double)g.Count())
                 .ToList();
             double sum = counts.Sum();

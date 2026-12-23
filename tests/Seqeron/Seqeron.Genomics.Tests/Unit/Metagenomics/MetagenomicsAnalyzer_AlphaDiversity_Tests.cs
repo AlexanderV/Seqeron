@@ -663,4 +663,54 @@ public class MetagenomicsAnalyzer_AlphaDiversity_Tests
     }
 
     #endregion
+
+    #region A1-18: bias-corrected Chao1, input validation, trace abundances
+
+    // scikit-bio 0.7.4 alpha.chao1(counts, bias_corrected=True / False);
+    // tools/review/oracles/B17/chao1_oracle.py.
+    [TestCase(new double[] { 1, 1, 2, 5 }, 4.5, 6.0)]
+    [TestCase(new double[] { 1, 1, 2, 2, 2, 7 }, 6.25, 6.666666666666667)]
+    [TestCase(new double[] { 1, 1, 1, 1, 2 }, 8.0, 13.0)]
+    [TestCase(new double[] { 1, 1, 1 }, 6.0, 6.0)]
+    [TestCase(new double[] { 5, 3, 0 }, 2.0, 2.0)]
+    public void CalculateAlphaDiversity_Chao1Variants_MatchScikitBio(double[] counts, double corrected, double classic)
+    {
+        var abundances = counts.Select((v, i) => (i, v)).ToDictionary(p => "t" + p.i, p => p.v);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(MetagenomicsAnalyzer.CalculateAlphaDiversity(abundances, biasCorrectedChao1: true).Chao1Estimate,
+                Is.EqualTo(corrected).Within(1e-12));
+            Assert.That(MetagenomicsAnalyzer.CalculateAlphaDiversity(abundances).Chao1Estimate,
+                Is.EqualTo(classic).Within(1e-12));
+        });
+    }
+
+    [TestCase(-1.0)]
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    public void CalculateAlphaDiversity_InvalidAbundance_ThrowsLikeBeta(double value)
+    {
+        var abundances = new Dictionary<string, double> { ["a"] = 3, ["b"] = value };
+
+        Assert.Throws<System.ArgumentOutOfRangeException>(
+            () => MetagenomicsAnalyzer.CalculateAlphaDiversity(abundances));
+    }
+
+    // A trace value is an observed taxon (scikit-bio sobs: counts != 0) but not an integer count, so the
+    // vector is not count data: no singleton / doubleton correction.
+    [Test]
+    public void CalculateAlphaDiversity_TraceAbundance_IsObservedButNotACount()
+    {
+        var d = MetagenomicsAnalyzer.CalculateAlphaDiversity(
+            new Dictionary<string, double> { ["a"] = 1e-12, ["b"] = 1, ["c"] = 1 });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(d.ObservedSpecies, Is.EqualTo(3));
+            Assert.That(d.Chao1Estimate, Is.EqualTo(3.0));
+        });
+    }
+
+    #endregion
 }

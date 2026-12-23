@@ -28,15 +28,24 @@ public class MetagenomicsTools
         [Description("Reads to classify (id + nucleotide sequence).")] IReadOnlyList<ReadInput> reads,
         [Description("Flattened canonical-k-mer→taxon-id database. Keys must be canonical k-mers (lex-min of forward / reverse complement); values are taxon ids in the taxonomy tree.")] IReadOnlyList<KmerDatabaseEntry> kmerDatabase,
         [Description("Taxonomy tree nodes (id, name, rank, parent id); the root is self-parented.")] IReadOnlyList<TaxonNodeInput> taxonomy,
-        [Description("k-mer length (default 31, per Kraken).")] int k = 31)
+        [Description("k-mer length (default 31, per Kraken).")] int k = 31,
+        [Description("Confidence threshold in [0, 1] (Kraken 2 --confidence): the label moves up the tree until its clade holds ceil(threshold * non-ambiguous k-mers), else the read is unclassified. Default 0.")]
+        double confidenceThreshold = 0,
+        [Description("Paired-end reads: true when every read carries its second mate in mate2; both mates are classified as one fragment (no k-mer spans the junction). Default false.")]
+        bool paired = false)
     {
         var dict = new Dictionary<string, int>(kmerDatabase.Count);
         foreach (var entry in kmerDatabase)
             dict[entry.Kmer] = entry.TaxonId;
 
         var tree = ToTaxonomyTree(taxonomy);
-        var inputs = reads.Select(r => (r.Id, r.Sequence));
-        var classifications = MetagenomicsAnalyzer.ClassifyReads(inputs, dict, tree, k).ToList();
+        if (reads.Any(r => (r.Mate2 is null) == paired))
+            throw new ArgumentException("Every read must carry mate2 when paired is true, and none when it is false.", nameof(reads));
+        var classifications = (paired
+            ? MetagenomicsAnalyzer.ClassifyReadPairs(
+                reads.Select(r => (r.Id, r.Sequence, r.Mate2!)), dict, tree, k, confidenceThreshold)
+            : MetagenomicsAnalyzer.ClassifyReads(
+                reads.Select(r => (r.Id, r.Sequence)), dict, tree, k, confidenceThreshold)).ToList();
         return new ClassifyReadsResult(classifications);
     }
 
@@ -96,10 +105,12 @@ public class MetagenomicsTools
     [Description("Compute Shannon, Simpson, inverse Simpson, Chao1 (Chao 1984), observed species, and Pielou's evenness for a sample's abundance vector.")]
     public static MetagenomicsAnalyzer.AlphaDiversity AlphaDiversity(
         [Description("Per-species abundances. For Chao1, integer count data is required; otherwise Chao1 falls back to S_obs.")]
-        IReadOnlyList<AbundanceItem> abundances)
+        IReadOnlyList<AbundanceItem> abundances,
+        [Description("Use the bias-corrected Chao1 (scikit-bio default) instead of the classic estimator. Default false.")]
+        bool biasCorrectedChao1 = false)
     {
         var dict = ToAbundanceDict(abundances);
-        return MetagenomicsAnalyzer.CalculateAlphaDiversity(dict);
+        return MetagenomicsAnalyzer.CalculateAlphaDiversity(dict, biasCorrectedChao1);
     }
 
     /// <summary>
