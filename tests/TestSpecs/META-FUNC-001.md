@@ -104,7 +104,7 @@
 | R1 | Search space = total database length (m=3, n=1003) | E = 0.011318096179195202 | NCBI `blast_setup.c` |
 | R2 | Lower-case residues match; ambiguity codes scored by the matrix | BZX* = 8 | NCBI BLOSUM62 |
 | R3 | COG category only from the database | empty / supplied letter | no source derives it from names |
-| R4 | Alignment mode best hit (3 queries) | blastp 2.12 E / bits | oracle |
+| R4 | Alignment mode best hit, default blastp and -comp_based_stats 0; SEG on/off | blastp 2.12 E / bits | oracle |
 | R5 | Alignment mode threshold, empty, invalid arguments | nothing / throws | contract |
 | R6 | Functional diversity {2,1,1} | 1.0397207708399179 | SciPy |
 

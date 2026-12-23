@@ -169,10 +169,12 @@ public class MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests
         Assert.That(Find(new string('N', 200)), Is.Empty);
     }
 
-    [TestCase("", "Perfect", 177.563, 1.0, 1.0)]
-    [TestCase("flanked", "Perfect", 177.563, 1.0, 1.0)]
-    [TestCase("variant", "Strict", 158.688, 0.9, 1.0)]
-    [TestCase("fragment", "Loose", 71.633, 1.0, 0.375)]
+    // Bit scores: blastp 2.12.0 with default settings (-comp_based_stats 2), which RGI runs
+    // (tools/review/oracles/B17/resistance_oracle.py).
+    [TestCase("", "Perfect", 170.244, 1.0, 1.0)]
+    [TestCase("flanked", "Perfect", 171.4, 1.0, 1.0)]
+    [TestCase("variant", "Strict", 154.451, 0.9, 1.0)]
+    [TestCase("fragment", "Loose", 66.6254, 1.0, 0.375)]
     public void FindResistanceGenesByProteinHomology_RgiParadigm(
         string kind, string category, double bitScore, double identity, double coverage)
     {
@@ -195,6 +197,27 @@ public class MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests
             Assert.That(hit.BitScore, Is.EqualTo(bitScore).Within(1e-3));
             Assert.That(hit.PercentIdentity, Is.EqualTo(identity).Within(1e-12));
             Assert.That(hit.Coverage, Is.EqualTo(coverage).Within(1e-12));
+        });
+    }
+
+    // A1-4: RGI classifies every HSP of a model (HomologModel.py); blastp reports two HSPs of this query against
+    // the one model: 154.836 bits (query 1-80) and 78.9518 bits (query 101-140 = model 1-40).
+    [Test]
+    public void FindResistanceGenesByProteinHomology_ReportsEveryHspOfAModel()
+    {
+        string query = ProteinVariant + "MKVLAAGITGSGHHHHHSAE" + ProteinVariant[..40];
+        var models = new[] { new MetagenomicsAnalyzer.ResistanceModel("m", Protein, "tet", "tetracycline", 50) };
+
+        var hits = MetagenomicsAnalyzer.FindResistanceGenesByProteinHomology(new[] { ("two", query) }, models).ToList();
+
+        Assert.That(hits.Select(h => h.Category), Is.EqualTo(new[] { Category.Strict, Category.Strict }));
+        Assert.Multiple(() =>
+        {
+            Assert.That(hits[0].BitScore, Is.EqualTo(154.836).Within(1e-3));
+            Assert.That((hits[0].QueryStart, hits[0].QueryEnd, hits[0].SubjectStart, hits[0].SubjectEnd), Is.EqualTo((1, 80, 1, 80)));
+            Assert.That(hits[1].BitScore, Is.EqualTo(78.9518).Within(1e-3));
+            Assert.That((hits[1].QueryStart, hits[1].QueryEnd, hits[1].SubjectStart, hits[1].SubjectEnd), Is.EqualTo((101, 140, 1, 40)));
+            Assert.That(hits[1].Coverage, Is.EqualTo(0.5));
         });
     }
 

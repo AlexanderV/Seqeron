@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "MetagenomicsAnalyzer.PredictFunctions",
-  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1251",
-  "description": "Transfer function/pathway/KO/COG annotations to proteins, either by exact motif containment (functionDatabase; ungapped BLOSUM62 statistics over the database search space) or by protein database search (referenceProteins; optimal BLOSUM62 11/1 local alignment with blastp statistics, no composition adjustment). Best hit = lowest E-value.",
+  "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1525",
+  "description": "Transfer function/pathway/KO/COG annotations to proteins, either by exact motif containment (functionDatabase; ungapped BLOSUM62 statistics over the database search space) or by protein database search (referenceProteins; blastp search with BLAST+ default settings). Best hit = lowest E-value.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -97,6 +97,16 @@
         "type": "number",
         "default": 10,
         "description": "Largest E-value reported by the referenceProteins search."
+      },
+      "compositionBasedStatistics": {
+        "type": "integer",
+        "default": 2,
+        "description": "referenceProteins: blastp -comp_based_stats 0-3."
+      },
+      "segFilterQuery": {
+        "type": "boolean",
+        "default": false,
+        "description": "referenceProteins: mask low-complexity query segments when seeding (blastp -seg yes)."
       }
     },
     "required": [
@@ -158,7 +168,7 @@
     },
     {
       "code": 1001,
-      "message": "Neither or both databases supplied, duplicate motif (ArgumentException), or maxEValue not positive (ArgumentOutOfRangeException)."
+      "message": "Neither or both databases supplied, duplicate motif (ArgumentException), maxEValue not positive, or compositionBasedStatistics outside 0-3 (ArgumentOutOfRangeException)."
     }
   ],
   "examples": [

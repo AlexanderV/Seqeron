@@ -41,7 +41,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `functional_diversity` | Compute functional richness, Shannon functional diversity, and per-pathway hit counts from a set of functional annotations. |
 | `gene_presence_absence_matrix` | Build a per-genome gene presence/absence matrix against a list of gene clusters. |
 | `mann_whitney_u` | Mann-Whitney U test of two samples (two-sided or one-sided), as SciPy. |
-| `predict_functions` | Transfer function / pathway / KO / COG annotations by motif containment (`functionDatabase`) or by BLOSUM62 local-alignment search with blastp statistics (`referenceProteins`). |
+| `predict_functions` | Transfer function / pathway / KO / COG annotations by motif containment (`functionDatabase`) or by a `blastp` search with default settings (`referenceProteins`). |
 | `select_phylogenetic_markers` | Pick phylogenetic markers: single-copy core clusters (present in all genomes with exactly one gene each) whose aligned members have >= 1 parsimony-informative site, ranked by descending parsimony-informative-site count, capped at maxMarkers. |
 | `taxonomic_profile` | Aggregate per-read classifications into rank-wise abundances plus Shannon/Simpson diversity (computed at species level). |
 | `tetranucleotide_correlation` | Pearson correlation of TETRA z-score signatures. |

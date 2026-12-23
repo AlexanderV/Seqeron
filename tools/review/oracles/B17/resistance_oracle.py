@@ -1,7 +1,7 @@
 """META-RESIST-001 oracle.
 
 ResFinder: the reference code itself - cgecore 2.0.1 ``cgecore.blaster.Blaster`` (the class ResFinder 4.7.3
-calls for acquired genes) running BLAST+ ``blastn``. RGI: BLAST+ ``blastp -comp_based_stats 0 -seg no`` plus the
+calls for acquired genes) running BLAST+ ``blastn``. RGI: BLAST+ ``blastp`` with default settings plus the
 classification rules of arpcard/rgi ``app/HomologModel.py`` and ``app/Base.py::results``.
 
 Needs: blastn/blastp/makeblastdb (verified 2.12.0), Biopython, and cgecore importable
@@ -12,6 +12,7 @@ Usage (run Python with -I; CGECORE_DIR is read from argv):
     python -I resistance_oracle.py check CGECORE_DIR cases.jsonl results.jsonl
     python -I resistance_oracle.py fixed CGECORE_DIR                  (values locked in the unit tests)
     python -I resistance_oracle.py genrgi N SEED                      > rgi.jsonl
+    dotnet run -c Release meta_blastp_driver.cs -- rgi rgi.jsonl results.jsonl
     python -I resistance_oracle.py checkrgi rgi.jsonl results.jsonl
 
 A results line returned by the C# side for the same case:
@@ -116,7 +117,7 @@ def check(cgecore, cases, results):
     for i, (cl, rl) in enumerate(zip(open(cases), open(results), strict=True)):
         c, r = json.loads(cl), json.loads(rl)
         want = sorted(resfinder(cgecore, c["contigs"], c["genes"], c["coverage"], c["identity"]))
-        got = sorted(r["hits"])
+        got = sorted(r["hits"], key=key)
         hits += len(want)
         same = len(want) == len(got) and all(
             w[:4] == g[:4] and w[6:] == g[6:] and abs(w[4] - g[4]) < 1e-12 and abs(w[5] - g[5]) < 1e-12
@@ -130,41 +131,39 @@ def check(cgecore, cases, results):
 
 
 def blastp(queries, models):
-    """{(query, model): best HSP (bitscore, identities, columns)} under -comp_based_stats 0 -seg no."""
+    """{query: [(model, bitscore, identities, columns, qstart, qend, sstart, send)]} under blastp defaults (as RGI)."""
     with tempfile.TemporaryDirectory() as d:
         for name, seqs in (("q.fa", queries), ("db.fa", models)):
             with open(f"{d}/{name}", "w") as f:
                 for i, s in seqs:
                     f.write(f">{i}\n{s}\n")
         subprocess.run(["makeblastdb", "-in", f"{d}/db.fa", "-dbtype", "prot"], check=True, capture_output=True)
-        xml = subprocess.run(
-            ["blastp", "-query", f"{d}/q.fa", "-db", f"{d}/db.fa", "-comp_based_stats", "0", "-seg", "no",
-             "-threshold", "1", "-window_size", "0", "-use_sw_tback", "-xdrop_gap", "1000",
-             "-xdrop_gap_final", "1000", "-outfmt", "5"], check=True, capture_output=True, text=True).stdout
+        xml = subprocess.run(["blastp", "-query", f"{d}/q.fa", "-db", f"{d}/db.fa", "-outfmt", "5"],
+                             check=True, capture_output=True, text=True).stdout
     out = {}
     for it in ET.fromstring(xml).iter("Iteration"):
-        q = it.findtext("Iteration_query-def")
+        rows = out.setdefault(it.findtext("Iteration_query-def"), [])
         for hit in it.iter("Hit"):
-            h = hit.find("Hit_hsps/Hsp")
-            out[(q, hit.findtext("Hit_def"))] = (
-                float(h.findtext("Hsp_bit-score")), int(h.findtext("Hsp_identity")),
-                int(h.findtext("Hsp_align-len")))
+            for h in hit.iter("Hsp"):
+                v = lambda k: h.findtext("Hsp_" + k)
+                rows.append((hit.findtext("Hit_def"), float(v("bit-score")), int(v("identity")), int(v("align-len")),
+                             int(v("query-from")), int(v("query-to")), int(v("hit-from")), int(v("hit-to"))))
     return out
 
 
 def rgi(queries, models):
-    """RGI homolog classification: [protein, model, category, bitscore] of the best category per protein."""
+    """RGI homolog classification: [protein, model, category, bitscore, qstart, qend, sstart, send] of every HSP of
+    the best category per protein (HomologModel.py classifies every HSP; Base.results keeps the best category)."""
     hsps = blastp(queries, [[m[0], m[1]] for m in models])
+    info = {m[0]: (m[1], m[2]) for m in models}
     rows = []
     for q, qs in queries:
         cand = []
-        for mid, seq, cut in models:
-            if (q, mid) not in hsps:
-                continue
-            bits, ident, cols = hsps[(q, mid)]
+        for mid, bits, ident, cols, *coords in hsps.get(q, []):
+            seq, cut = info[mid]
             perfect = qs.upper() == seq.upper() or (ident == cols == len(seq))
             cat = "Perfect" if perfect else "Strict" if bits >= cut else "Loose"
-            cand.append([q, mid, cat, bits])
+            cand.append([q, mid, cat, bits, *coords])
         for cat in ("Perfect", "Strict", "Loose"):
             sel = [c for c in cand if c[2] == cat]
             if sel:
@@ -198,6 +197,11 @@ def genrgi(n, seed):
                 q = prot(rng.randint(1, 30)) + s + prot(rng.randint(1, 30))
             elif mode < 0.45:
                 q = s[rng.randrange(0, len(s) // 3):]
+            elif mode < 0.6:  # two copies of a model region: several HSPs per model
+                q = mut(s, 0.1) + prot(rng.randint(0, 40)) + mut(s[: len(s) // 2], 0.15)
+            elif mode < 0.7:
+                p = rng.randrange(len(s))
+                q = mut(s[:p], 0.05) + rng.choice(AA) * rng.randint(10, 40) + mut(s[p:], 0.3)
             else:
                 q = mut(s, rng.choice([0.01, 0.1, 0.3]))
             queries.append([f"q{i}", q])
@@ -205,15 +209,16 @@ def genrgi(n, seed):
 
 
 def checkrgi(cases, results):
+    key = lambda h: (h[0], h[1], h[4:])
     exact = hits = 0
     bad = []
     for i, (cl, rl) in enumerate(zip(open(cases), open(results), strict=True)):
         c, r = json.loads(cl), json.loads(rl)
-        want = sorted(rgi(c["queries"], c["models"]))
-        got = sorted(r["hits"])
+        want = sorted(rgi(c["queries"], c["models"]), key=key)
+        got = sorted(r["hits"], key=key)
         hits += len(want)
         same = len(want) == len(got) and all(
-            w[:3] == g[:3] and abs(w[3] - g[3]) < 1e-3 for w, g in zip(want, got))
+            w[:3] == g[:3] and w[4:] == g[4:] and abs(w[3] - g[3]) < 1e-3 for w, g in zip(want, got))
         exact += same
         if not same:
             bad.append((i, want, got))
@@ -257,6 +262,6 @@ if __name__ == "__main__":
         queries = [["perfect", prot], ["flanked", "MKV" + prot + "LLT"], ["variant", variant], ["fragment", prot[:30]]]
         print("protein", prot)
         for name, seq in queries:
-            print(name, seq, blastp([[name, seq]], [["m", prot]]).get((name, "m")))
+            print(name, seq, blastp([[name, seq]], [["m", prot]]).get(name))
         allele = sub(gene, {5})
         print("alleles", resfinder(args[0], [["c", f1 + gene + f2]], [["exact", gene], ["allele", allele]]))

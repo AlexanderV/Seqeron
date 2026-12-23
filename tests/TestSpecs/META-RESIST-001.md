@@ -55,8 +55,9 @@ Reference code (authoritative for the rules below): `cgecore` 2.0.1 `blaster.py`
 | M5 | overlapping alleles | best identity only |
 | M6 | identity threshold, lower case | sourced |
 | M7 | gene shorter than the word size | no hit; hit with smaller word |
-| M8 | RGI Perfect / flanked Perfect / Strict / Loose | blastp bit scores |
+| M8 | RGI Perfect / flanked Perfect / Strict / Loose | default `blastp` bit scores (170.244 / 171.4 / 154.451 / 66.6254) |
 | M9 | Loose hidden by default; best category only | RGI `results()` |
+| M9b | Two HSPs of one model are both reported (154.836 and 78.9518 bits, coordinates) | RGI `HomologModel.py`, BLAST+ 2.12 |
 | S1 | invalid arguments, empty / all-N contig | exceptions / empty |
 
 ## 5. Test Files

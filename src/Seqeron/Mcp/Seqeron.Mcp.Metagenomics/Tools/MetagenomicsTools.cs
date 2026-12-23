@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using ModelContextProtocol.Server;
+using Seqeron.Genomics.Alignment;
 using Seqeron.Genomics.Metagenomics;
 using Seqeron.Genomics.Phylogenetics;
 
@@ -204,12 +205,14 @@ public partial class MetagenomicsTools
     /// database, or best-hit transfer from a protein database search (KO / pathway / COG category).
     /// </summary>
     [McpServerTool(Name = "predict_functions", Title = "Metagenomics — Predict Functions", ReadOnly = true)]
-    [Description("Transfer function/pathway/KO/COG annotations to proteins. Supply either functionDatabase (exact motif containment, ungapped BLOSUM62 statistics) or referenceProteins (optimal BLOSUM62 11/1 local alignment, blastp statistics without composition adjustment); the hit with the lowest E-value is reported.")]
+    [Description("Transfer function/pathway/KO/COG annotations to proteins. Supply either functionDatabase (exact motif containment, ungapped BLOSUM62 statistics) or referenceProteins (blastp search with BLAST+ default settings: BLOSUM62 11/1, composition-based statistics 2, no SEG); the best hit (lowest E-value) is reported.")]
     public static PredictFunctionsResult PredictFunctions(
         [Description("Predicted proteins (gene id + amino-acid sequence).")] IReadOnlyList<ProteinInput> proteins,
         [Description("Motif database entries (motif + function/pathway/KO, optional COG category). Omit when referenceProteins is given.")] IReadOnlyList<FunctionDatabaseEntry>? functionDatabase = null,
         [Description("Reference proteins (id, sequence, function, pathway, ko, optional cogCategory) to search by alignment. Omit when functionDatabase is given.")] IReadOnlyList<MetagenomicsAnalyzer.FunctionalReference>? referenceProteins = null,
-        [Description("Largest E-value reported by the referenceProteins search (default 10, as blastp).")] double maxEValue = MetagenomicsAnalyzer.DefaultFunctionalMaxEValue)
+        [Description("Largest E-value reported by the referenceProteins search (default 10, as blastp).")] double maxEValue = MetagenomicsAnalyzer.DefaultFunctionalMaxEValue,
+        [Description("referenceProteins: blastp -comp_based_stats 0-3 (default 2, conditional score matrix adjustment).")] int compositionBasedStatistics = 2,
+        [Description("referenceProteins: mask low-complexity query segments when seeding (blastp -seg yes; default false).")] bool segFilterQuery = false)
     {
         if (functionDatabase is null == referenceProteins is null)
             throw new ArgumentException("Supply exactly one of functionDatabase or referenceProteins.", nameof(functionDatabase));
@@ -218,7 +221,8 @@ public partial class MetagenomicsTools
         if (referenceProteins is not null)
         {
             return new PredictFunctionsResult(
-                MetagenomicsAnalyzer.PredictFunctionsByAlignment(inputs, referenceProteins, maxEValue).ToList());
+                MetagenomicsAnalyzer.PredictFunctionsByAlignment(inputs, referenceProteins, maxEValue,
+                    (BlastCompositionAdjustment.Mode)compositionBasedStatistics, segFilterQuery).ToList());
         }
 
         var dict = new Dictionary<string, (string Function, string Pathway, string Ko)>(functionDatabase!.Count);
@@ -260,7 +264,7 @@ public partial class MetagenomicsTools
     /// homolog model, depending on which database is supplied.
     /// </summary>
     [McpServerTool(Name = "find_resistance_genes", Title = "Metagenomics — Resistance Gene Search", ReadOnly = true)]
-    [Description("Detect antibiotic-resistance genes. Supply exactly one of: resistanceDatabase (exact marker motifs in nucleotide genes, either strand); referenceGenes (ResFinder acquired-gene search of nucleotide contigs: megablast-like alignment of both strands, identity/coverage thresholds, best hit per locus, split genes combined); proteinModels (CARD RGI protein homolog model on protein queries: Perfect / Strict (bit score >= model cut-off) / Loose).")]
+    [Description("Detect antibiotic-resistance genes. Supply exactly one of: resistanceDatabase (exact marker motifs in nucleotide genes, either strand); referenceGenes (ResFinder acquired-gene search of nucleotide contigs: megablast-like alignment of both strands, identity/coverage thresholds, best hit per locus, split genes combined); proteinModels (CARD RGI protein homolog model on protein queries: blastp default search, every HSP classified Perfect / Strict (bit score >= model cut-off) / Loose, the best category per query reported).")]
     public static FindResistanceGenesResult FindResistanceGenes(
         [Description("Queries (gene/contig id + sequence): nucleotide, or protein with proteinModels.")] IReadOnlyList<GeneInput> genes,
         [Description("Exact marker entries (motif + name + antibiotic class).")] IReadOnlyList<ResistanceDatabaseEntry>? resistanceDatabase = null,
@@ -290,7 +294,7 @@ public partial class MetagenomicsTools
         {
             items = MetagenomicsAnalyzer.FindResistanceGenesByProteinHomology(inputs, proteinModels, includeLoose)
                 .Select(h => new ResistanceGeneItem(h.GeneId, h.ResistanceGene, h.AntibioticClass, h.PercentIdentity,
-                    h.Coverage, ReferenceId: h.ModelId, Category: h.Category.ToString(), BitScore: h.BitScore, EValue: h.EValue));
+                    h.Coverage, h.QueryStart, h.QueryEnd, h.SubjectStart, h.SubjectEnd, ReferenceId: h.ModelId, Category: h.Category.ToString(), BitScore: h.BitScore, EValue: h.EValue));
         }
         else
         {

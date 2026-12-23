@@ -135,6 +135,11 @@ Both E-value expressions agree to machine precision, confirming the algebraic id
 - Locked values: "WWW" beside a 1000-letter signature (m = 3, n = 1003) E = 0.011318096179195202; "AAAAWW"
   against {AAAA, WW} (m = 6, n = 6, S = 22) E = 0.004455586661816558; SciPy entropy([2,1,1]) = 1.0397207708399179.
 - The 2026-06 assumption that n is the matched signature length is superseded.
+- WP10-12: the alignment search is `blastp` with default settings (`-comp_based_stats 2`, `-seg no`;
+  `BlastProteinSearch`). The `-comp_based_stats 0` comparison above is superseded: `blastp_oracle.py` (BLAST+
+  2.12.0; modes 0-3, `-seg yes/no`, e-values 10/1e-3/1000) 1800 queries, 10332 HSPs, 0 mismatches;
+  `functional_prediction_oracle.py` 2431 queries, 0 mismatches. Locked lysozyme query: E = 1.6539e-58,
+  165.236 bits (default) and 7.32568e-63, 176.407 bits (`-comp_based_stats 0`).
 
 ---
 

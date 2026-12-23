@@ -1581,83 +1581,74 @@ public static partial class MetagenomicsAnalyzer
     }
 
     /// <summary>
-    /// Homology-based function transfer by protein database search: each query is aligned to every reference
-    /// with the optimal BLOSUM62 local alignment (gap existence 11, extension 1;
-    /// <see cref="ProteinAligner.LocalAlignAffine"/>) and the annotation of the best hit is transferred.
+    /// Homology-based function transfer by protein database search: each query is searched against the reference
+    /// proteins exactly as <c>blastp</c> searches a database (<see cref="BlastProteinSearch"/>: BLOSUM62, gap
+    /// existence 11, extension 1) and the annotation of the best hit is transferred.
     /// </summary>
     /// <remarks>
-    /// <para>Statistics are those of BLAST+ <c>blastp -comp_based_stats 0 -seg no</c>: bit score
-    /// (λS − ln K)/ln 2 with the gapped 11/1 λ = 0.267, K = 0.041, and the E-value with Spouge's finite-size
-    /// correction scaled to the total database length (<see cref="BlastStatistics.SpougeEValue"/>). The best hit
-    /// has the lowest E-value, then the highest score, then the earliest database position.</para>
-    /// <para>The search is exhaustive Smith-Waterman (no word seeding), so it also reports hits the BLAST
-    /// heuristic can miss. Composition-based score adjustment (the <c>blastp</c> default,
-    /// <c>-comp_based_stats 2</c>) and SEG masking are not applied, so for compositionally biased sequences
-    /// E-values are smaller than default <c>blastp</c> would report.</para>
+    /// <para>The defaults are the <c>blastp</c> defaults: composition-based score adjustment
+    /// (<c>-comp_based_stats 2</c>), no SEG filtering (<c>-seg no</c>), word threshold 11, two-hit window 40. The bit
+    /// score, the E-value over the total database length and the order of the hits are those of <c>blastp</c>: the
+    /// best hit has the lowest E-value, then the highest score, then the later database position.</para>
+    /// <para>As a word-seeded heuristic, <c>blastp</c> (and this method) can miss an alignment without a seed, for
+    /// example between peptides of a few residues.</para>
     /// </remarks>
-    /// <param name="proteins">Query genes as (GeneId, ProteinSequence) pairs.</param>
+    /// <param name="proteins">Query genes as (GeneId, ProteinSequence) pairs; a trailing stop '*' is ignored.</param>
     /// <param name="database">Reference proteins; entries with an empty sequence are ignored.</param>
     /// <param name="maxEValue">Largest E-value reported (BLAST+ default 10).</param>
+    /// <param name="compositionBasedStatistics"><c>-comp_based_stats</c> 0–3 (default 2, conditional matrix
+    /// adjustment).</param>
+    /// <param name="segFilterQuery"><c>-seg yes</c>: mask the low-complexity segments of the query (default no).</param>
     /// <returns>One annotation per gene with a hit of E-value ≤ <paramref name="maxEValue"/>.</returns>
     /// <exception cref="ArgumentNullException">If <paramref name="proteins"/> or <paramref name="database"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">If <paramref name="maxEValue"/> is not positive.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">If <paramref name="maxEValue"/> is not positive or
+    /// <paramref name="compositionBasedStatistics"/> is not a defined mode.</exception>
     public static IEnumerable<FunctionalAnnotation> PredictFunctionsByAlignment(
         IEnumerable<(string GeneId, string ProteinSequence)> proteins,
         IReadOnlyList<FunctionalReference> database,
-        double maxEValue = DefaultFunctionalMaxEValue)
+        double maxEValue = DefaultFunctionalMaxEValue,
+        BlastCompositionAdjustment.Mode compositionBasedStatistics = BlastCompositionAdjustment.Mode.Conditional,
+        bool segFilterQuery = false)
     {
         ArgumentNullException.ThrowIfNull(proteins);
         ArgumentNullException.ThrowIfNull(database);
         if (!(maxEValue > 0))
             throw new ArgumentOutOfRangeException(nameof(maxEValue), maxEValue, "The E-value threshold must be positive.");
+        if (!Enum.IsDefined(compositionBasedStatistics))
+            throw new ArgumentOutOfRangeException(nameof(compositionBasedStatistics), compositionBasedStatistics,
+                "Unknown composition-based statistics mode.");
 
         return Iterate();
 
         IEnumerable<FunctionalAnnotation> Iterate()
         {
-            var gapped = BlastStatistics.GetBlosum62GappedParameters();
-            var spouge = BlastStatistics.GetBlosum62SpougeParameters();
             var references = database.Where(r => !string.IsNullOrEmpty(r.Sequence)).ToList();
-            long databaseLength = references.Sum(r => (long)r.Sequence.Length);
+            var search = new BlastProteinSearch.Database(references.Select(r => r.Sequence).ToList());
+            var options = new BlastProteinSearch.Options
+            {
+                MaxEValue = maxEValue,
+                CompositionBasedStatistics = compositionBasedStatistics,
+                SegFilterQuery = segFilterQuery,
+            };
 
             foreach (var (geneId, sequence) in proteins)
             {
                 if (string.IsNullOrWhiteSpace(sequence))
                     continue;
 
-                int bestIndex = -1, bestScore = 0;
-                double bestEValue = 0;
-                for (int i = 0; i < references.Count; i++)
-                {
-                    string subject = references[i].Sequence;
-                    int score = ProteinAligner.LocalAlignAffine(sequence, subject).Score;
-                    if (score <= 0)
-                        continue;
-
-                    double eValue = BlastStatistics.SpougeEValue(score, spouge, sequence.Length, subject.Length, databaseLength);
-                    if (eValue > maxEValue)
-                        continue;
-
-                    if (bestIndex < 0 || eValue < bestEValue || (eValue == bestEValue && score > bestScore))
-                    {
-                        bestIndex = i;
-                        bestScore = score;
-                        bestEValue = eValue;
-                    }
-                }
-
-                if (bestIndex < 0)
+                var hits = search.Search(sequence.Trim().TrimEnd('*'), options);
+                if (hits.Count == 0)
                     continue;
 
-                var hit = references[bestIndex];
+                var hit = references[hits[0].SubjectIndex];
                 yield return new FunctionalAnnotation(
                     GeneId: geneId,
                     Function: hit.Function,
                     Pathway: hit.Pathway,
                     KoNumber: hit.Ko,
                     CogCategory: hit.CogCategory ?? string.Empty,
-                    EValue: bestEValue,
-                    BitScore: BlastStatistics.BitScore(bestScore, gapped));
+                    EValue: hits[0].EValue,
+                    BitScore: hits[0].BitScore);
             }
         }
     }

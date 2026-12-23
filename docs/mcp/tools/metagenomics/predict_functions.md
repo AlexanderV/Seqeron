@@ -19,16 +19,16 @@ Two search modes; supply exactly one database.
 - `functionDatabase` (motifs): every motif contained (case-insensitively) in the protein is a hit scored
   with its BLOSUM62 self-score S (hits with S <= 0 are ignored): bit score `(λ·S − ln K)/ln 2`, E-value
   `K·m·n·e^(−λ·S)` with λ = 0.3176, K = 0.134, m = protein length and n = total length of all motifs.
-- `referenceProteins`: optimal local alignment (BLOSUM62, gap 11/1) against every reference; E-value and
-  bit score as BLAST+ `blastp -comp_based_stats 0 -seg no` (λ = 0.267, K = 0.041, Spouge finite-size
-  correction). Composition-based statistics (the `blastp` default) and SEG masking are not applied.
+- `referenceProteins`: `blastp` search of the references (BLOSUM62, gap 11/1, two-hit seeding, X-drop extensions,
+  composition-based statistics mode 2, no SEG — the BLAST+ defaults; E-value over the database length with the
+  Spouge finite-size correction). As `blastp`, it may report nothing for very short peptides or weak similarities.
 
 The hit with the lowest E-value is transferred with its function, pathway, KO and COG category
 (empty when the database entry has none).
 
 ## Core Documentation Reference
 
-- Source: [MetagenomicsAnalyzer.cs#L1251](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1251)
+- Source: [MetagenomicsAnalyzer.cs#L1525](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L1525)
 
 ## Input Schema
 
@@ -38,6 +38,8 @@ The hit with the lowest E-value is transferred with its function, pathway, KO an
 | `functionDatabase` | FunctionDatabaseEntry[] | One of the two | `{ motif, function, pathway, ko, cogCategory? }` entries. |
 | `referenceProteins` | FunctionalReference[] | One of the two | `{ id, sequence, function, pathway, ko, cogCategory? }` entries. |
 | `maxEValue` | number | No (10) | E-value threshold of the `referenceProteins` search. |
+| `compositionBasedStatistics` | integer | No (2) | `referenceProteins`: `blastp -comp_based_stats` 0-3. |
+| `segFilterQuery` | boolean | No (false) | `referenceProteins`: `blastp -seg yes`. |
 
 ## Output Schema
 
@@ -54,7 +56,7 @@ The hit with the lowest E-value is transferred with its function, pathway, KO an
 | Code | Message |
 |------|---------|
 | 1003 | A required argument is null (`ArgumentNullException`). |
-| 1001 | Neither or both databases supplied, duplicate motif, or `maxEValue` not positive. |
+| 1001 | Neither or both databases supplied, duplicate motif, `maxEValue` not positive, or `compositionBasedStatistics` outside 0-3. |
 
 ## Example
 

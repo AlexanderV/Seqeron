@@ -7,6 +7,7 @@ namespace Seqeron.Genomics.Alignment;
 /// <c>kWindowBorder</c> = 200 residues, <c>s_IsContained</c>, <c>s_WithDistinctEnds</c>, <c>s_preliminaryTestNearIdentical</c>).
 /// Every preliminary HSP is realigned from its gapped start with the composition-adjusted matrix (scaled by 32, gap costs scaled) on the
 /// SEG-filtered subject window, replacing the plain traceback of <see cref="BlastProteinExtension.Traceback"/>.
+/// <see cref="RedoOneProteinMatch"/> is the blastp variant (whole subject).
 /// </summary>
 public static class BlastCompositionRedo
 {
@@ -61,6 +62,25 @@ public static class BlastCompositionRedo
     /// </summary>
     public static List<Aligned> RedoOneMatch(string query, IReadOnlyList<BlastProteinExtension.Hsp> prelim,
         IReadOnlyDictionary<int, string> frameProteins, Settings settings)
+        => RedoCore(query, prelim, frameProteins, settings, translated: true);
+
+    /// <summary>
+    /// <c>Blast_RedoOneMatch</c> for a protein (blastp) subject: one window over the whole subject
+    /// (<c>s_WindowsFromProteinAligns</c>), the preliminary HSPs in their incoming (score) order, the composition of the whole
+    /// (SEG-filtered when biased) subject, and one matrix adjustment per subject unless the near-identity status changes
+    /// (<c>redo_alignment.c</c>). The preliminary HSPs must carry frame 0.
+    /// </summary>
+    public static List<Aligned> RedoOneProteinMatch(string query, string subject,
+        IReadOnlyList<BlastProteinExtension.Hsp> prelim, Settings settings)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(subject);
+        ArgumentNullException.ThrowIfNull(prelim);
+        return RedoCore(query, prelim, new Dictionary<int, string> { [0] = subject }, settings, translated: false);
+    }
+
+    private static List<Aligned> RedoCore(string query, IReadOnlyList<BlastProteinExtension.Hsp> prelim,
+        IReadOnlyDictionary<int, string> frameProteins, Settings settings, bool translated)
     {
         var results = new List<Align>();
         if (prelim.Count == 0) return [];
@@ -90,12 +110,17 @@ public static class BlastCompositionRedo
         var windows = new List<Window>();
         foreach (var h in prelim)
         {
-            int translated = frameProteins[h.Frame].Length;
+            int frameLength = frameProteins[h.Frame].Length;
             var a = new Align
             {
                 Score = h.Score * ScalingFactor, QStart = h.QStart, QEnd = h.QEnd, SStart = h.SStart, SEnd = h.SEnd, Frame = h.Frame, Source = h,
             };
-            var w = new Window { Begin = Math.Max(0, a.SStart - WindowBorder), End = Math.Min(translated, a.SEnd + WindowBorder), Frame = h.Frame };
+            var w = new Window
+            {
+                Begin = translated ? Math.Max(0, a.SStart - WindowBorder) : 0,
+                End = translated ? Math.Min(frameLength, a.SEnd + WindowBorder) : frameLength,
+                Frame = h.Frame,
+            };
             w.Aligns.Add(a);
             windows.Add(w);
         }
@@ -114,7 +139,12 @@ public static class BlastCompositionRedo
             }
             else joined.Add(w);
         }
-        foreach (var w in joined) w.Aligns.Sort(CompareAlign);
+        if (translated) foreach (var w in joined) w.Aligns.Sort(CompareAlign);
+        else
+        {
+            // s_WindowsFromProteinAligns keeps the incoming alignment order.
+            joined = [new Window { Begin = 0, End = frameProteins[0].Length, Frame = 0, Aligns = [.. windows.SelectMany(w => w.Aligns)] }];
+        }
         joined = [.. joined.OrderBy(w => w.Begin).ThenBy(w => w.End).ThenBy(w => w.Frame)];
 
         foreach (var window in joined)
@@ -125,6 +155,7 @@ public static class BlastCompositionRedo
             bool nearIdentical = true, oldNearIdentical = false;
             int numAdjustments = 0;
             int hspIndex = 0;
+            BlastCompositionAdjustment.Rule rule = default;
             foreach (var inAlign in window.Aligns)
             {
                 if (hspIndex == 0 || subjectMaybeBiased)
@@ -138,15 +169,21 @@ public static class BlastCompositionRedo
                 }
                 if (!IsContained(inAlign, results, lambdaScaled))
                 {
-                    var (left, right) = BlastCompositionAdjustment.GetCompositionRange(subject!, subject!.Length,
-                        inAlign.SStart - window.Begin, inAlign.SEnd - window.Begin);
-                    var subjectComposition = BlastCompositionAdjustment.ReadComposition(subject.AsSpan(left, right - left));
-                    int failed = BlastCompositionAdjustment.AdjustScores(matrix, queryComposition, qLen, subjectComposition, subject.Length,
-                        info, settings.Mode, BlastCompositionAdjustment.ReMatrixAdjustmentPseudocounts, workspace, out var rule, out _);
-                    numAdjustments++;
+                    int failed = 0;
+                    if (translated || hspIndex == 0 || nearIdentical != oldNearIdentical)
+                    {
+                        var (left, right) = translated
+                            ? BlastCompositionAdjustment.GetCompositionRange(subject!, subject!.Length,
+                                inAlign.SStart - window.Begin, inAlign.SEnd - window.Begin)
+                            : (0, subject!.Length);
+                        var subjectComposition = BlastCompositionAdjustment.ReadComposition(subject.AsSpan(left, right - left));
+                        failed = BlastCompositionAdjustment.AdjustScores(matrix, queryComposition, qLen, subjectComposition, subject.Length,
+                            info, settings.Mode, BlastCompositionAdjustment.ReMatrixAdjustmentPseudocounts, workspace, out rule, out _);
+                        numAdjustments++;
+                    }
                     if (failed == 0)
                     {
-                        var h = BlastProteinExtension.GappedAlign(queryData, subject, inAlign.Source!.QSeed, inAlign.Source.SSeed - window.Begin, xdrop,
+                        var h = BlastProteinExtension.GappedAlign(queryData, subject!, inAlign.Source!.QSeed, inAlign.Source.SSeed - window.Begin, xdrop,
                             traceback: true, matrix, open, ext);
                         if (h.Script != null && h.Score >= cutoffS)
                         {

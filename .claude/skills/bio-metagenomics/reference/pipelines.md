@@ -91,8 +91,8 @@ algorithm: [`docs/algorithms/Metagenomics/Genome_Binning.md`](../../../../docs/a
 ## Function, resistance, functional diversity
 
 - **`predict_functions`** — supply exactly one of `functionDatabase` (exact motif containment, ungapped
-  BLOSUM62 statistics) or `referenceProteins` (BLOSUM62 11/1 local-alignment search with `blastp
-  -comp_based_stats 0` statistics, `maxEValue` default 10); best hit per protein. No databases are bundled.
+  BLOSUM62 statistics) or `referenceProteins` (`blastp` search with BLAST+ default
+  settings, composition-based statistics 2, `maxEValue` default 10); best hit per protein. No databases are bundled.
   Feed the output to `functional_diversity`.
 - **`functional_diversity`** — functional richness + Shannon over functions (an alpha-style index in
   function space rather than taxon space).

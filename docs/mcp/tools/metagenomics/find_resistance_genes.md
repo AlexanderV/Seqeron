@@ -20,7 +20,8 @@ Supply exactly one database:
   (identity 1). Several motifs per gene are all reported.
 - `referenceGenes` — ResFinder acquired-gene search of nucleotide contigs (`FindAntibioticResistanceGenes`).
 - `proteinModels` — CARD RGI protein homolog model on protein queries
-  (`FindResistanceGenesByProteinHomology`): Perfect, Strict (bit score >= the model cut-off), Loose.
+  (`FindResistanceGenesByProteinHomology`): `blastp` with default settings (as RGI); every HSP is classified Perfect,
+  Strict (bit score >= the model cut-off) or Loose, and all HSPs of the best category per query are reported.
 
 ## Core Documentation Reference
 
@@ -50,7 +51,8 @@ Supply exactly one database:
 | `items[].antibioticClass` | string | Antibiotic class. |
 | `items[].identity` | number | Identical columns / alignment columns (0–1). |
 | `items[].coverage` | number or null | Fraction of the reference covered. |
-| `items[].queryStart`, `queryEnd`, `referenceStart`, `referenceEnd`, `reverseStrand` | or null | `referenceGenes` hits (1-based). |
+| `items[].queryStart`, `queryEnd`, `referenceStart`, `referenceEnd` | or null | `referenceGenes` hits (nucleotides) and `proteinModels` HSPs (residues), 1-based inclusive. |
+| `items[].reverseStrand` | or null | `referenceGenes` hits. |
 | `items[].referenceId` | string or null | Reference gene / model id. |
 | `items[].category`, `bitScore`, `eValue` | or null | `proteinModels` hits. |
 

@@ -41,7 +41,8 @@ point [3]; the ResFinder 4 command line defaults to 0.80 [2]; the 2012 publicati
 
 `app/HomologModel.py` / `app/Base.py::results` [6]: **Perfect** — the protein equals the reference, or the alignment
 is identical over the whole reference; **Strict** — BLASTP bit score ≥ the model's curated `blastp_bit_score`;
-**Loose** — any other reported hit. Per protein only the best category present is kept; Loose only on request
+**Loose** — any other reported hit. RGI runs `blastp` with default settings (`app/Blast.py`) and classifies every
+HSP; per protein only the best category present is kept (all of its HSPs); Loose only on request
 (`--include_loose`).
 
 ## 3. Contract
@@ -49,7 +50,7 @@ is identical over the whole reference; **Strict** — BLASTP bit score ≥ the m
 | Method | Inputs | Output |
 |--------|--------|--------|
 | `FindAntibioticResistanceGenes` | contigs, reference genes, identity 0.90, coverage 0.60, wordSize 28, allowedOverlap 30 | `ResistanceHit` (identity, coverage, 1-based contig/reference coordinates, strand, gaps, split flag) |
-| `FindResistanceGenesByProteinHomology` | proteins, `ResistanceModel`s, includeLoose false, maxEValue 10 | `RgiHit` (category, bit score, E-value, identity, coverage) |
+| `FindResistanceGenesByProteinHomology` | proteins, `ResistanceModel`s, includeLoose false, maxEValue 10 | `RgiHit` per HSP (category, bit score, E-value, identity, coverage, 1-based query/model coordinates) |
 | `FindResistanceGenes` | genes, motif → (name, class) | (gene, name, class, identity = 1) per motif that occurs exactly |
 
 Null arguments → `ArgumentNullException`; thresholds outside [0, 1], `wordSize` < 1, `allowedOverlap` < 0,
@@ -64,10 +65,10 @@ megablast scores doubled), widening the window while the alignment touches its e
 copy that outscores the seeded one. Because megablast reports the longer of equally scoring alignments at the gene's
 start, a zero-score gapless extension is added on that side. Then the `Blaster` selection of §2.1.
 
-Protein: `ProteinAligner.LocalAlignAffine` (BLOSUM62 11/1) against every model; bit score and Spouge E-value from
-`BlastStatistics`.
+Protein: `BlastProteinSearch` with the `blastp` defaults (composition-based statistics mode 2, no SEG) against the
+model database; every HSP of every model is classified.
 
-Complexity: O(total contig length + Σ seeded windows × reference length); protein O(queries × Σ query·model).
+Complexity: O(total contig length + Σ seeded windows × reference length); protein: the `blastp` heuristic.
 
 ## 5. Implementation Notes
 
@@ -78,16 +79,15 @@ The repository suffix tree is not used: seeds are fixed-length words of many ref
 
 Oracle `tools/review/oracles/B17/resistance_oracle.py` (cgecore 2.0.1 `Blaster`, BLAST+ 2.12.0): on 1400 random
 cases 1382 are identical in every hit (contig/reference coordinates, identity, coverage); the rest differ by
-co-optimal gap placement or BLAST's X-drop heuristic. RGI rules over `blastp -comp_based_stats 0 -seg no`:
-400 / 400 cases identical.
+co-optimal gap placement or BLAST's X-drop heuristic. RGI rules over default `blastp`: 800 / 800 random cases
+identical (3635 HSPs: model, category, bit score, coordinates).
 
 ### 5.4 Deviations
 
 | # | Item | Effect |
 |---|------|--------|
 | 1 | No X-drop / E-value report cut-off (nucleotide) | An insertion-interrupted gene may be one gapped hit instead of two pieces; a weak alignment near the thresholds may differ by a few columns |
-| 2 | No composition-based statistics (protein) | Bit scores differ from BLASTP/DIAMOND by a few bits; hits close to a cut-off can change between Strict and Loose |
-| 3 | One HSP per model (protein) | RGI lists every HSP |
+| 2 | BLASTP only (protein) | RGI can also run DIAMOND (`-a DIAMOND`), whose bit scores differ slightly from BLASTP |
 
 ## 6. Limitations
 

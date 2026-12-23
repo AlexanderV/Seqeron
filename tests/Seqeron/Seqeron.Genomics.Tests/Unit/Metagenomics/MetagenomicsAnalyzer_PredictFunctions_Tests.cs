@@ -5,6 +5,8 @@
 //         NCBI blast_stat.c (ungapped BLOSUM62 lambda/K); NCBI BLOSUM62 matrix;
 //         PNNL Proteomics Data Analysis tutorial §8.2 (hypergeometric ORA).
 
+using Seqeron.Genomics.Alignment;
+
 namespace Seqeron.Genomics.Tests.Unit.Metagenomics;
 
 [TestFixture]
@@ -215,7 +217,7 @@ public class MetagenomicsAnalyzer_PredictFunctions_Tests
 
     #endregion
 
-    #region PredictFunctionsByAlignment — BLAST+ 2.12 blastp -comp_based_stats 0 -seg no
+    #region PredictFunctionsByAlignment — BLAST+ 2.12 blastp (default settings)
 
     private static readonly MetagenomicsAnalyzer.FunctionalReference[] References =
     {
@@ -232,9 +234,8 @@ public class MetagenomicsAnalyzer_PredictFunctions_Tests
 
     // Reference values: tools/review/oracles/B17/functional_prediction_oracle.py fixed
     // (blastp prints six significant digits).
-    [TestCase(LysozymeQuery, "lysozyme", "M", 7.32568e-63, 176.407)]
-    [TestCase("MQIFVKTLTGKTITLEVESSDTIDNVKSKIQDKEGIPPDQ", "ubiquitin", "O", 1.10921e-25, 76.6406)]
-    [TestCase("GGGGGGPPPPPP", "ubiquitin", "O", 1.81843, 11.1566)]
+    [TestCase(LysozymeQuery, "lysozyme", "M", 1.6539e-58, 165.236)]
+    [TestCase("MQIFVKTLTGKTITLEVESSDTIDNVKSKIQDKEGIPPDQ", "ubiquitin", "O", 2.19001e-25, 75.8702)]
     public void PredictFunctionsByAlignment_BestHit_MatchesBlastp(
         string query, string function, string cog, double eValue, double bits)
     {
@@ -249,6 +250,49 @@ public class MetagenomicsAnalyzer_PredictFunctions_Tests
         });
     }
 
+    // -comp_based_stats 0: the unadjusted BLOSUM62 values.
+    [Test]
+    public void PredictFunctionsByAlignment_WithoutCompositionStatistics_MatchesBlastp()
+    {
+        var hit = MetagenomicsAnalyzer.PredictFunctionsByAlignment(new[] { ("q", LysozymeQuery) }, References,
+            compositionBasedStatistics: BlastCompositionAdjustment.Mode.None).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hit.EValue, Is.EqualTo(7.32568e-63).Within(7.32568e-68));
+            Assert.That(hit.BitScore, Is.EqualTo(176.407).Within(1e-3));
+        });
+    }
+
+    // A1-1: blastp -seg yes masks the PEPE... repeat of the query (SEG 12 2.2 2.5), so the proline-rich reference
+    // that wins without filtering (-seg no) is not found; a query with an ordered domain keeps its hit with a lower
+    // score. Values: blastp 2.12.0, default -comp_based_stats 2.
+    [Test]
+    public void PredictFunctionsByAlignment_SegFilter_MatchesBlastpSegYes()
+    {
+        var database = References.Append(new MetagenomicsAnalyzer.FunctionalReference(
+            "prorich", "MSDNEPEPEPEPEPEPEPAEPEPKPEPEPEPEPEPEPEPSQTRLAEL", "proline-rich", "", "")).ToArray();
+        var proteins = new[]
+        {
+            ("repeat", "PEPEPEPAPEPEPEPEPKPEPEPEPEPEPEPEP"),
+            ("domain", "MQIFVKTLTGKTITLEVEPSDTIENVKAKIQDKEGIPPDQQQQPEPEPEPEPEPEPEPEPEPEPEPEPEPEPE"),
+        };
+
+        var unfiltered = MetagenomicsAnalyzer.PredictFunctionsByAlignment(proteins, database).ToList();
+        var filtered = MetagenomicsAnalyzer.PredictFunctionsByAlignment(proteins, database, segFilterQuery: true).ToList();
+
+        Assert.That(unfiltered.Select(h => (h.GeneId, h.Function)),
+            Is.EqualTo(new[] { ("repeat", "proline-rich"), ("domain", "ubiquitin") }));
+        Assert.That(filtered.Select(h => (h.GeneId, h.Function)), Is.EqualTo(new[] { ("domain", "ubiquitin") }));
+        Assert.Multiple(() =>
+        {
+            Assert.That(unfiltered[0].BitScore, Is.EqualTo(35.4242).Within(1e-3));
+            Assert.That(unfiltered[1].BitScore, Is.EqualTo(86.2705).Within(1e-3));
+            Assert.That(filtered[0].BitScore, Is.EqualTo(83.9593).Within(1e-3));
+            Assert.That(filtered[0].EValue, Is.EqualTo(6.74331e-28).Within(6.74331e-33));
+        });
+    }
+
     [Test]
     public void PredictFunctionsByAlignment_AboveThresholdOrEmpty_YieldsNothing()
     {
@@ -259,6 +303,8 @@ public class MetagenomicsAnalyzer_PredictFunctions_Tests
             Assert.That(MetagenomicsAnalyzer.PredictFunctionsByAlignment(proteins, References, maxEValue: 0.001), Is.Empty);
             Assert.That(MetagenomicsAnalyzer.PredictFunctionsByAlignment(
                 proteins, Array.Empty<MetagenomicsAnalyzer.FunctionalReference>()), Is.Empty);
+            // blastp reports no hit for this peptide at the default -evalue 10.
+            Assert.That(MetagenomicsAnalyzer.PredictFunctionsByAlignment(proteins, References), Is.Empty);
         });
     }
 
@@ -275,6 +321,9 @@ public class MetagenomicsAnalyzer_PredictFunctions_Tests
             Assert.That(() => MetagenomicsAnalyzer.PredictFunctionsByAlignment(proteins, References, 0),
                 NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
             Assert.That(() => MetagenomicsAnalyzer.PredictFunctionsByAlignment(proteins, References, double.NaN),
+                NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => MetagenomicsAnalyzer.PredictFunctionsByAlignment(proteins, References,
+                    compositionBasedStatistics: (BlastCompositionAdjustment.Mode)7),
                 NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
         });
     }

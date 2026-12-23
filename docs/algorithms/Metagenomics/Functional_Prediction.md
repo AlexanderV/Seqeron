@@ -5,12 +5,12 @@
 | Algorithm Group | Metagenomics |
 | Test Unit ID | META-FUNC-001 |
 | Related Projects | Seqeron.Genomics.Metagenomics |
-| Implementation Status | Reference-checked (alignment search = blastp without composition adjustment) |
+| Implementation Status | Reference-checked (alignment search = blastp with BLAST+ default settings) |
 | Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Functional prediction assigns biological function to predicted genes/proteins in a metagenome and then asks which biological pathways are statistically over-represented among them. This unit implements: (1) `PredictFunctions` (motif containment) and `PredictFunctionsByAlignment` (protein database search), which transfer an annotation (function, pathway, KO, COG category) to a query protein and reports the homology significance as a BLAST bit score and E-value computed from Karlin-Altschul statistics [1][2][3]; and (2) `FindPathwayEnrichment`, which scores each pathway with the hypergeometric over-representation test [4]. The numerical core (bit score, E-value, hypergeometric p-value) is exact with respect to the cited formulas; the motif mode is an exact-signature model and the alignment mode is an exhaustive Smith-Waterman search (see §5.3).
+Functional prediction assigns biological function to predicted genes/proteins in a metagenome and then asks which biological pathways are statistically over-represented among them. This unit implements: (1) `PredictFunctions` (motif containment) and `PredictFunctionsByAlignment` (protein database search), which transfer an annotation (function, pathway, KO, COG category) to a query protein and reports the homology significance as a BLAST bit score and E-value computed from Karlin-Altschul statistics [1][2][3]; and (2) `FindPathwayEnrichment`, which scores each pathway with the hypergeometric over-representation test [4]. The numerical core (bit score, E-value, hypergeometric p-value) is exact with respect to the cited formulas; the motif mode is an exact-signature model and the alignment mode is the `blastp` heuristic search (see §4.A2).
 
 ## 2. Scientific / Formal Basis
 
@@ -88,11 +88,17 @@ Null `proteins`/`functionDatabase`/`queryGenes`/`pathwayDatabase` throw `Argumen
 
 ### 4.A2 Alignment-based transfer
 
-For each query and reference: optimal local alignment score (BLOSUM62, gap existence 11 / extension 1,
-`ProteinAligner`); E-value = Spouge-corrected (`BlastStatistics.SpougeEValue`, database length = total
-reference letters); bit score (0.267·S − ln 0.041)/ln 2. Hits above `maxEValue` are dropped; best hit =
-lowest E-value, then highest score, then database order. These are the statistics of
-`blastp -comp_based_stats 0 -seg no` (checked against BLAST+ 2.12, `tools/review/oracles/B17/functional_prediction_oracle.py`).
+`BlastProteinSearch` (`Seqeron.Genomics.Alignment`), the pipeline of `blastp -db` (NCBI C++ Toolkit
+`blast_aalookup.c`, `aa_ungapped.c`, `blast_gapalign.c`, `blast_kappa.c`, `composition_adjustment/`): neighbourhood
+words of length 3 (T = 11), two-hit window 40, ungapped and gapped X-drop extensions (7 / 15 / 25 bits),
+composition-based statistics (`compositionBasedStatistics`, default 2 as `blastp`), Spouge-corrected E-values over
+the database length, up to 500 subjects. `segFilterQuery` (default false, as `blastp`) is `-seg yes`: SEG-masked
+query segments are not seeded and do not enter the ungapped parameters. The first hit of the report (lowest E-value,
+then highest score, then later database entry) is transferred. Because the search is a heuristic, very short or very
+weak similarities may yield no hit, as with `blastp`.
+
+Oracle: `tools/review/oracles/B17/blastp_oracle.py` (every HSP, modes 0-3, SEG on/off) and
+`functional_prediction_oracle.py` (2431 queries, identical best hits) against BLAST+ 2.12.0.
 
 ### 4.B Pathway enrichment
 
@@ -128,8 +134,8 @@ lowest E-value, then highest score, then database order. These are the statistic
 ### 5.2 Current Behavior
 
 Motif mode uses ordinal containment on ASCII-upper-cased strings. The suffix tree is not used (one short
-search per gene × signature). The alignment mode is O(m·n) per query/reference pair. Scores and statistics
-come from `ProteinAligner` and `BlastStatistics`; the hypergeometric tail and Shannon index come from
+search per gene × signature). The alignment mode indexes the query words once per query and
+scans the database; scores and statistics come from the `Seqeron.Genomics.Alignment` BLAST classes; the hypergeometric tail and Shannon index come from
 `StatisticsHelper`. Functional diversity is the natural-log Shannon index over function-name counts.
 
 ### 5.3 Conformance to Theory / Spec
@@ -137,12 +143,10 @@ come from `ProteinAligner` and `BlastStatistics`; the hypergeometric tail and Sh
 #### 5.3.A Homology transfer
 
 **Implemented:** bit score / E-value formulas [1][2]; database search space (query length × total database
-length, NCBI `blast_setup.c`); NCBI BLOSUM62 [3]; blastp `-comp_based_stats 0` statistics for the alignment
+length, NCBI `blast_setup.c`); NCBI BLOSUM62 [3]; the `blastp` search (composition-based statistics 0-3, optional SEG) for the alignment
 mode; best-hit transfer; COG category transferred from the database entry only.
 
-**Not implemented:** composition-based statistics (`blastp -comp_based_stats 2` default) and SEG masking;
-BLAST word seeding (the search is exhaustive, so it can report hits the BLAST heuristic misses); multiple
-reported hits; profile/HMM or orthology-group annotation.
+**Not implemented:** multiple reported hits per query; profile/HMM or orthology-group annotation.
 
 #### 5.3.B Pathway enrichment
 
@@ -180,9 +184,8 @@ reported hits; profile/HMM or orthology-group annotation.
 
 ### 6.2 Limitations
 
-Motif mode finds only verbatim sub-sequences. The alignment mode applies no composition-based statistics or
-SEG masking (compositionally biased queries get smaller E-values than default `blastp`), and scans the whole
-database per query. Pathway p-values are adjusted (Benjamini-Hochberg by default, other `p.adjust` methods and Storey q-values on request); no profile/HMM modelling.
+Motif mode finds only verbatim sub-sequences. The alignment mode reports one hit per query and, like `blastp`,
+can miss very short or weak similarities. Pathway p-values are adjusted (Benjamini-Hochberg by default, other `p.adjust` methods and Storey q-values on request); no profile/HMM modelling.
 
 ## 7. Examples and Related Material (Optional)
 

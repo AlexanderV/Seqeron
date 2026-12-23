@@ -593,33 +593,51 @@ public static partial class MetagenomicsAnalyzer
         Loose,
     }
 
-    /// <summary>A hit of a protein against a <see cref="ResistanceModel"/>.</summary>
+    /// <summary>A hit (one HSP) of a protein against a <see cref="ResistanceModel"/>.</summary>
     /// <param name="GeneId">Query protein.</param>
     /// <param name="ModelId">Matched model.</param>
     /// <param name="ResistanceGene">Model gene name.</param>
     /// <param name="AntibioticClass">Model antibiotic class.</param>
     /// <param name="Category">Perfect / Strict / Loose.</param>
-    /// <param name="BitScore">BLOSUM62 11/1 bit score.</param>
+    /// <param name="BitScore">BLASTP bit score.</param>
     /// <param name="EValue">E-value over all model sequences.</param>
     /// <param name="PercentIdentity">Identical columns / alignment columns (0–1).</param>
     /// <param name="Coverage">Aligned reference span / reference length (0–1).</param>
     public readonly record struct RgiHit(
         string GeneId, string ModelId, string ResistanceGene, string AntibioticClass, RgiCategory Category,
-        double BitScore, double EValue, double PercentIdentity, double Coverage);
+        double BitScore, double EValue, double PercentIdentity, double Coverage)
+    {
+        /// <summary>1-based inclusive start of the HSP on the query protein.</summary>
+        public int QueryStart { get; init; }
+
+        /// <summary>1-based inclusive end of the HSP on the query protein.</summary>
+        public int QueryEnd { get; init; }
+
+        /// <summary>1-based inclusive start of the HSP on the model protein.</summary>
+        public int SubjectStart { get; init; }
+
+        /// <summary>1-based inclusive end of the HSP on the model protein.</summary>
+        public int SubjectEnd { get; init; }
+    }
 
     /// <summary>
-    /// CARD Resistance Gene Identifier protein homolog model (RGI <c>-t protein</c>): every protein is aligned to
-    /// every model; a hit is Perfect when the protein, or the aligned region, is identical to the whole reference,
+    /// CARD Resistance Gene Identifier protein homolog model (RGI <c>-t protein -a BLAST</c>): every protein is
+    /// searched against the model proteins as <c>blastp</c> does with its default settings, which RGI uses, and every
+    /// HSP is classified: Perfect when the protein, or the aligned region, is identical to the whole reference,
     /// Strict when its bit score reaches the model cut-off, else Loose. Per protein only the best category present
-    /// is returned (all its hits); Loose hits only with <paramref name="includeLoose"/> (RGI <c>--include_loose</c>).
+    /// is returned (all its HSPs, several per model included); Loose hits only with <paramref name="includeLoose"/>
+    /// (RGI <c>--include_loose</c>).
     /// </summary>
     /// <remarks>
-    /// Alignment and bit score are the canonical BLOSUM62 11/1 Smith-Waterman and BLAST statistics, equal to
-    /// <c>blastp -comp_based_stats 0 -seg no</c> (best HSP per model). RGI runs BLASTP/DIAMOND with
-    /// composition-based statistics, whose bit scores can differ by a few bits, so a hit close to a cut-off can
-    /// change between Strict and Loose. ORF prediction from contigs and the optional <c>--include_nudge</c> rules
-    /// are not part of this method.
+    /// The search is <see cref="BlastProteinSearch"/> (composition-based statistics <c>-comp_based_stats 2</c>,
+    /// no SEG filtering, up to 500 models per protein). ORF prediction from contigs and the optional
+    /// <c>--include_nudge</c> rules are not part of this method.
     /// </remarks>
+    /// <param name="proteins">Query proteins; a trailing stop '*' is ignored.</param>
+    /// <param name="models">Protein homolog models; those with an empty sequence are ignored.</param>
+    /// <param name="includeLoose">Report Loose hits.</param>
+    /// <param name="maxEValue">Largest E-value reported (<c>blastp</c> default 10).</param>
+    /// <returns>Hits per protein (input order), by descending bit score.</returns>
     /// <exception cref="ArgumentNullException">If <paramref name="proteins"/> or <paramref name="models"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">If <paramref name="maxEValue"/> is not positive.</exception>
     public static IEnumerable<RgiHit> FindResistanceGenesByProteinHomology(
@@ -637,10 +655,9 @@ public static partial class MetagenomicsAnalyzer
 
         IEnumerable<RgiHit> Iterate()
         {
-            var gapped = BlastStatistics.GetBlosum62GappedParameters();
-            var spouge = BlastStatistics.GetBlosum62SpougeParameters();
             var usable = models.Where(m => !string.IsNullOrEmpty(m.ProteinSequence)).ToList();
-            long databaseLength = usable.Sum(m => (long)m.ProteinSequence.Length);
+            var database = new BlastProteinSearch.Database(usable.Select(m => m.ProteinSequence).ToList());
+            var options = new BlastProteinSearch.Options { MaxEValue = maxEValue };
 
             foreach (var (geneId, sequence) in proteins)
             {
@@ -649,28 +666,25 @@ public static partial class MetagenomicsAnalyzer
                     continue;
 
                 var hits = new List<RgiHit>();
-                foreach (var model in usable)
+                foreach (var hsp in database.Search(query, options))
                 {
-                    var alignment = ProteinAligner.LocalAlignAffine(query, model.ProteinSequence);
-                    if (alignment.Score <= 0)
-                        continue;
-
-                    double eValue = BlastStatistics.SpougeEValue(
-                        alignment.Score, spouge, query.Length, model.ProteinSequence.Length, databaseLength);
-                    if (eValue > maxEValue)
-                        continue;
-
-                    double bitScore = BlastStatistics.BitScore(alignment.Score, gapped);
+                    var model = usable[hsp.SubjectIndex];
                     int length = model.ProteinSequence.Length;
                     bool perfect = string.Equals(query, model.ProteinSequence, StringComparison.OrdinalIgnoreCase)
-                        || (alignment.Identities == alignment.Columns && alignment.Columns == length);
-                    var category = bitScore >= model.BitScoreCutoff ? RgiCategory.Strict : RgiCategory.Loose;
+                        || (hsp.Identities == hsp.Columns && hsp.Columns == length);
+                    var category = hsp.BitScore >= model.BitScoreCutoff ? RgiCategory.Strict : RgiCategory.Loose;
                     if (perfect)
                         category = RgiCategory.Perfect;
 
                     hits.Add(new RgiHit(geneId, model.Id, model.Name, model.AntibioticClass, category,
-                        bitScore, eValue, alignment.Identity,
-                        (alignment.SubjectEnd - alignment.SubjectStart + 1) / (double)length));
+                        hsp.BitScore, hsp.EValue, hsp.Identities / (double)hsp.Columns,
+                        (hsp.SubjectEnd - hsp.SubjectStart + 1) / (double)length)
+                    {
+                        QueryStart = hsp.QueryStart + 1,
+                        QueryEnd = hsp.QueryEnd + 1,
+                        SubjectStart = hsp.SubjectStart + 1,
+                        SubjectEnd = hsp.SubjectEnd + 1,
+                    });
                 }
 
                 if (hits.Count == 0)
