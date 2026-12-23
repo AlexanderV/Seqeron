@@ -6,7 +6,11 @@ namespace Seqeron.Mcp.Workspace;
 
 // Research-grade, alpha, not for clinical or diagnostic use.
 
-/// <summary>Result of <c>workspace_info</c>.</summary>
+/// <summary>
+/// Result of <c>workspace_info</c>. <paramref name="MaxReadBytes"/> is the largest <c>maxBytes</c>
+/// <c>workspace_read_text</c> accepts and <paramref name="DefaultReadBytes"/> what a call that passes nothing reads;
+/// both are reported because the maximum alone over-states the default by a factor of 16.
+/// </summary>
 public sealed record WorkspaceInfoResult(string Server, string Version, string ReservedDirectory, int MaxReadBytes, int DefaultReadBytes, string Disclaimer);
 
 /// <summary>Result of <c>workspace_read_text</c>.</summary>
@@ -31,9 +35,10 @@ public sealed class WorkspaceTools(WorkspaceContext workspace)
     public const int MaxReadBytesLimit = 1_048_576;
 
     [McpServerTool(Name = "workspace_info", Title = "Workspace — Info", ReadOnly = true)]
-    [Description("Describe this server's workspace: server name and version, the reserved directory name and the read cap. Never reveals the root path. Research-grade, alpha, not for clinical or diagnostic use.")]
+    [Description("Describe this server's workspace: server name and version, the reserved directory name, the default read size and the largest accepted read size. Never reveals the root path. Research-grade, alpha, not for clinical or diagnostic use.")]
     public WorkspaceInfoResult WorkspaceInfo() =>
-        new(workspace.ServerName, workspace.ServerVersion, WorkspaceRoot.ReservedDirectory, MaxReadBytesLimit, MaxReadBytesLimit, ProvenanceLog.Disclaimer);
+        new(workspace.ServerName, workspace.ServerVersion, WorkspaceRoot.ReservedDirectory,
+            MaxReadBytesLimit, DefaultMaxReadBytes, ProvenanceLog.Disclaimer);
 
     [McpServerTool(Name = "workspace_list", Title = "Workspace — List", ReadOnly = true)]
     [Description("List files and directories of the workspace; links are listed but not followed. Research-grade, alpha, not for clinical or diagnostic use.")]
@@ -56,8 +61,11 @@ public sealed class WorkspaceTools(WorkspaceContext workspace)
         [Description("Maximum number of bytes to read (1 to 1,048,576; default 65,536).")] int maxBytes = DefaultMaxReadBytes,
         CancellationToken cancellationToken = default)
     {
+        // A size limit violation is the published meaning of WorkspaceError.TooLarge, and TestSpec M35 requires input
+        // validation errors of a workspace tool to surface as WorkspaceException (itself an ArgumentException).
         if (maxBytes < 1 || maxBytes > MaxReadBytesLimit)
-            throw new ArgumentOutOfRangeException(nameof(maxBytes), $"maxBytes must be between 1 and {MaxReadBytesLimit}.");
+            throw new WorkspaceException(WorkspaceError.TooLarge,
+                $"maxBytes must be between 1 and {MaxReadBytesLimit} (the default is {DefaultMaxReadBytes}).");
 
         using Stream stream = workspace.Root.OpenRead(handle);
         long size = stream.Length;

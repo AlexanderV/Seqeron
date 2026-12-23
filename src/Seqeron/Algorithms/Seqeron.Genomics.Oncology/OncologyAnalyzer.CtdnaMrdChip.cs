@@ -1073,6 +1073,68 @@ public static partial class OncologyAnalyzer
         }
 
         /// <summary>
+        /// Rebuilds a profile from length probabilities that were read off an existing profile with
+        /// <see cref="MutantProbability"/> / <see cref="NormalProbability"/> — the inverse of those accessors, so that a
+        /// profile can travel through a serialising boundary (e.g. the MCP server of MCP-ONCO-001) and come back
+        /// unchanged. It smooths nothing and normalises nothing: the probabilities are stored as supplied, so a profile
+        /// whose mass inside the window is below 1 (as <see cref="FromKernelDensity"/> produces, INVAR2 does not
+        /// renormalise) is preserved exactly. A length without an entry keeps the uniform fallback of
+        /// <see cref="MutantProbability"/>.
+        /// <para>Research-grade, alpha, not for clinical or diagnostic use.</para>
+        /// </summary>
+        /// <param name="mutantProbabilities">Per-length probability of a tumour-derived (mutant) molecule.</param>
+        /// <param name="normalProbabilities">Per-length probability of a wild-type (normal) molecule.</param>
+        /// <param name="minLength">Minimum fragment length in the size window (INVAR2 default 60).</param>
+        /// <param name="maxLength">Maximum fragment length in the size window (INVAR2 default 300).</param>
+        /// <returns>The profile carrying exactly these probabilities.</returns>
+        /// <exception cref="ArgumentNullException">Either probability map is null.</exception>
+        /// <exception cref="ArgumentException">A probability is not a finite number in [0, 1].</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The size window is invalid, or a length lies outside it.</exception>
+        public static FragmentSizeProfile FromProbabilities(
+            IReadOnlyDictionary<int, double> mutantProbabilities,
+            IReadOnlyDictionary<int, double> normalProbabilities,
+            int minLength = InvarDefaultMinFragmentLength,
+            int maxLength = InvarDefaultMaxFragmentLength)
+        {
+            ArgumentNullException.ThrowIfNull(mutantProbabilities);
+            ArgumentNullException.ThrowIfNull(normalProbabilities);
+            ValidateWindow(minLength, maxLength);
+
+            return new FragmentSizeProfile(
+                (ValidatedProbabilities(mutantProbabilities, minLength, maxLength, nameof(mutantProbabilities)),
+                    ValidatedProbabilities(normalProbabilities, minLength, maxLength, nameof(normalProbabilities))),
+                minLength,
+                maxLength);
+        }
+
+        private static Dictionary<int, double> ValidatedProbabilities(
+            IReadOnlyDictionary<int, double> probabilities,
+            int minLength,
+            int maxLength,
+            string paramName)
+        {
+            var copy = new Dictionary<int, double>(probabilities.Count);
+            foreach ((int length, double probability) in probabilities)
+            {
+                if (length < minLength || length > maxLength)
+                {
+                    throw new ArgumentOutOfRangeException(
+                        paramName, length, "A fragment length lies outside the size window.");
+                }
+
+                if (!double.IsFinite(probability) || probability < 0.0 || probability > 1.0)
+                {
+                    throw new ArgumentException(
+                        "A length probability must be a finite number in [0, 1].", paramName);
+                }
+
+                copy[length] = probability;
+            }
+
+            return copy;
+        }
+
+        /// <summary>
         /// Removes the mutant molecules of the sample under test from the mutant length counts pooled over all samples, so
         /// that the sample is not scored against itself. Source: INVAR2 <c>leaveOneOutFilter</c>: <c>pmax(COUNT − n, 0)</c>
         /// per length for mutant reads; the wild-type counts are left as they are.
