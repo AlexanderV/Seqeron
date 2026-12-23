@@ -76,6 +76,7 @@ produces nothing. Under the superseding rule above this no longer blocks anythin
 is simply recorded instead of chased.
 
 ## State (2026-12-23) — wave 1 of the NEW batches B27-B34 launched on the owner's word ("Так. Згоден. По хвилях.")
+- B30 PAUSED by the owner 14:33 UTC: done = NEO-PROTEIN-001 U1-U3 pushed (Evidence, varcode oracle corpora, TestSpec), U4 red tests on the WIP branch; open = U5 implementation (subagent mid-run), U6-U9, other units; resume at = NEO-PROTEIN-001 U5. See B30.md State / WIP.
 - The owner approved the plan in waves and asked that the units are first built from sources (documentation, descriptions, reference implementations, test data), with tests that follow the theory and not the code, in the structure of the current tests, and then polished like B01-B26. Prompt: `tools/review/prompts/IMPLEMENT_PROCESS.md` (sources -> oracles -> TestSpec -> tests red -> code green -> docs -> MCP -> independent Stage A/B -> push; then the FULL_PROCESS loop). Created 2026-12-23 07:42 UTC, tags `implement`.
 - Wave 1: B34 `session_015WLziT8kyHD2QuHJAHaKqM` (MCP-WORKSPACE-001 first), B27 `session_015WLziQTQ4FXEHurPPkRjiD`, B29 `session_015WLziQzzbkrCQgY3ARxTb1`, B32 `session_015WLziQgf33pckk81HrLCqt`.
 - Wave 2 (B28, B30, B31) starts when B27 has pushed IO-BAM-001 and MAP-SEEDEXTEND-001 and B29 has pushed DATA-RESOURCES-001 and HLA-DB-001. Wave 3: B33, MCP-VACCINE-FLOW-001 and finishers for units marked WAITING. Nothing of wave 2-3 starts without the orchestrator re-checking the branch.

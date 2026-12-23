@@ -39,6 +39,9 @@
     <ProjectReference Include="..\Seqeron.Genomics.Core\Seqeron.Genomics.Core.csproj" />
     <ProjectReference Include="..\Seqeron.Genomics.Analysis\Seqeron.Genomics.Analysis.csproj" />
     <ProjectReference Include="..\Seqeron.Genomics.IO\Seqeron.Genomics.IO.csproj" />
+    <!-- NEO-PROTEIN-001: MutantProteinBuilder consumes the VariantAnnotator.Variant / .Transcript types
+         (Annotation does not reference Oncology, so the reference graph stays acyclic). -->
+    <ProjectReference Include="..\Seqeron.Genomics.Annotation\Seqeron.Genomics.Annotation.csproj" />
   </ItemGroup>
 
   <ItemGroup>
