@@ -366,3 +366,25 @@ bcftools 1.24), EBI vcf-validator 0.10.2, vcftools 0.1.16 `vcf-validator`, vcfpy
   empty values in FORMAT, `0/`). The spec's example file has no diagnostics.
 - Percent decoding: pysam keeps the text; vcfpy decodes the same table but turns `%253A` into `:` (sequential
   replacement); a single pass gives `%3A`.
+
+## Audit R1-WP7 (B20, 2026-12-23): BGZF, BCF2, tabix / CSI
+
+Sources opened: hts-specs `VCFv4.3.tex` §6 (BCF2), `SAMv1.tex` (BGZF, virtual offsets, EOF marker), `tabix.tex`,
+`CSIv1.tex`; htslib 1.24 `vcf.c` (`bcf_hdr_parse`, `bcf_hdr_register_hrec`, `bcf_read1_core`,
+`bcf_record_check`, `vcf_format`, `bcf_fmt_array`, `bcf_format_gt_v2`, `get_rlen`), `kstring.c` (`kputd`),
+`tbx.c` (`tbx_parse1`, `tbx_readrec`), `hts.c` (`hts_itr_query`), `hts_internal.h`.
+
+Differential runs on random files (random typed INFO/FORMAT of every Number, extreme integers and floats, 0-30
+samples, ploidy 1-4, VCF 4.2/4.3/4.4, gVCF, symbolic alleles, contigs up to 2^31-2):
+
+- BCF text (header and records) vs pysam: 460 BCF files (about 117,000 records), 0 differences; further 180 files
+  (BGZF, uncompressed, `annotate -x` with IDX gaps; 46 sources written by bcftools 1.19), 0 differences.
+- `IndexedVcfReader` vs `bcftools view -r` 1.24: with at most 6 ALT alleles, 220 files x 2 formats x 60 regions,
+  0 differences on BCF; VCF.gz differs only where the region starts at the last base of a `SVLEN` allele (22 cases).
+  With up to 17 ALTs, 200 files: BCF 0 differences; all VCF.gz differences are that case (23) or htslib's
+  allele-bitmap error for ALT >= 8 (496 extra records of this reader).
+- `TabixReader` vs pysam `TabixFile.fetch` (BED, GFF, VCF, SAM, generic, skip lines, tbi and csi with
+  min_shift 12/14/16): 310 files, 24,800 queries, 0 differences; indexes built by `tabix` 1.19: 100 files,
+  8,000 queries, 0 differences.
+- 4,000 mutated or truncated BCF / CSI / TBI inputs: each run either succeeded or threw `InvalidDataException`.
+

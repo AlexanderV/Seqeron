@@ -174,3 +174,9 @@
 ## 7. Open Questions / Decisions
 
 1. None. The designation format and directional keying are fully defined by Bruford et al. (2021); the known-fusion set is intentionally caller-supplied (Framework algorithm).
+
+## Review 2026-12 (B23, F18)
+- `MatchKnownFusions(..., orientationAmbiguous)`: reciprocal key tried only when the 5'/3' orientation is ambiguous (Arriba `known_fusions` spec + `recover_known_fusions.cpp`); `KnownFusionMatch.IsReciprocalMatch`.
+
+## Review 2026-12 (B23 WP5, A1-15)
+- Read-through designation: `GetFusionAnnotation(g5, g3, isReadThrough: true)` = `g5-g3`; `MatchKnownFusions` keys `FusionCall.IsReadThrough` as `A-B` (Bruford 2021). Test: `ReadThrough_UsesHgncHyphenDesignation_Bruford2021`.

@@ -104,6 +104,23 @@ unrounded originals as executed by BioAge (`phenoage_calc.R`, `orig = TRUE`) [8]
 them rounded (e.g. ALP 0.0019, constant −19.9067, γ 0.0077) [6]. Variants with slope 0.09165 (pyaging ≥ 0.6.2)
 are **not** used: the primary Supplement 1 states 0.090165.
 
+### 2.7 BMIQ calibration (`NormalizeBmiq`)
+
+Horvath's calculator normalises each sample with `BMIQcalibration` (`NORMALIZATION.R`, derived from BMIQ 1.2 of
+Teschendorff 2013) before prediction. It does **not** use Infinium I / II design types: the whole sample is calibrated to
+a gold-standard β vector, `goldstandard2` of `probeAnnotation21kdatMethUsed.csv` (21,368 probes, embedded).
+
+1. Take the sample on the gold-standard probes; a missing probe takes its gold-standard value; with 3000 or more missing
+   the script does not normalise (the C# API throws). Values outside [0, 1] are mapped linearly onto [0.001, 0.999].
+2. Fit a three-state beta mixture (unmethylated / hemi / methylated) by EM to the gold standard (RPMM `blc`: weighted
+   maximum likelihood by R's BFGS) and to the sample (`blc2`: R's Nelder-Mead, `maxit = 50`), 5 iterations, tolerance
+   0.001, on the 20,000 probes R draws after `set.seed(1)`. Initial classes: thresholds 0.2 / 0.75, shifted for the
+   sample by the difference of the density modes.
+3. Unmethylated and methylated probes are mapped to the gold-standard quantile of their state at the same tail
+   probability; hemi-methylated probes and the lower methylated tail are shifted and dilated to fit between them.
+
+The class thresholds are those R computes from `mean(max(..), min(..))`, i.e. the first argument (reference behaviour).
+
 ## 3. Contract
 
 ### 3.1 Inputs and Parameters
@@ -169,6 +186,7 @@ The parameterless overloads use embedded tables: `CalculateEpigeneticAge(methyla
 |-----------|------|-------|-------|
 | CalculateEpigeneticAge (`Skip`) | O(n) | O(1) | n = number of methylation entries; one dictionary lookup each |
 | CalculateEpigeneticAge (impute/throw) | O(k) | O(1) | k = clock size (353 / 391 / 513); one lookup per clock CpG |
+| NormalizeBmiq | O(p·I) | O(p) | p = 21,368 probes, I = likelihood evaluations; a few seconds per sample (as the R code) |
 
 ## 5. Implementation Notes
 
@@ -180,6 +198,9 @@ The parameterless overloads use embedded tables: `CalculateEpigeneticAge(methyla
 - `EpigeneticsAnalyzer.CalculateEpigeneticAge(methylationAtClockCpGs, coefficients, intercept)`: computes the linear predictor and applies the inverse transform with caller-supplied coefficients.
 - `EpigeneticsAnalyzer.HorvathMultiTissueCoefficients` / `HorvathMultiTissueIntercept`: the embedded 353-CpG table and intercept.
 - `EpigeneticsAnalyzer.HorvathAntiTransform(transformedAge)`: the published two-branch `anti.trafo`.
+- `EpigeneticsAnalyzer.NormalizeBmiq` / `BmiqCalibrate` / `CalculateEpigeneticAge(betaByProbe, normalizeBmiq)` /
+  `HorvathBmiqGoldStandard` (`EpigeneticsAnalyzer.Bmiq.cs`, §2.7); R-equivalent numerics in `StatisticsHelper`
+  (`BetaLogDensities`, `BetaCdf`, `BetaQuantile`, `MinimizeBfgsR`, `MinimizeNelderMeadR`) and `RDefaultRandom`.
 - `EpigeneticsAnalyzer.CalculateSkinBloodAge` / `CalculatePhenoAge`: built-in Horvath 2018 / Levine 2018 clocks
   (`EpigeneticsAnalyzer.SkinBloodClock.cs`, `EpigeneticsAnalyzer.PhenoAgeClock.cs`).
 - `EpigeneticsAnalyzer.CalculatePhenotypicAge` / `CalculatePhenotypicMortalityScore` (`PhenotypicAgeBiomarkers`): clinical Phenotypic Age (§2.6).
@@ -207,10 +228,7 @@ The parameterless overloads use embedded tables: `CalculateEpigeneticAge(methyla
 
 **Not implemented:**
 
-- BMIQ normalisation (Teschendorff 2013) of the whole 27K/450K array that the optional step of Horvath's
-  calculator performs before prediction: it is a separate preprocessing algorithm over the complete array
-  (21,368 probes + Infinium I/II design), a different input contract from the clock-CpG dictionary;
-  **users should rely on:** supplying already-normalised β-values.
+- (none) — BMIQ calibration, the calculator's optional normalisation step, is implemented (§2.7).
 
 ### 5.4 Deviations and Assumptions
 
@@ -240,7 +258,9 @@ The parameterless overloads use embedded tables: `CalculateEpigeneticAge(methyla
 ### 6.2 Limitations
 
 - Other clocks require caller-supplied coefficients.
-- No input normalisation (BMIQ) or array-platform handling; callers must pre-normalise.
+- Normalisation is opt-in (`normalizeBmiq`) and needs the whole array (the 21,368 gold-standard probes); the calculator's
+  k-nearest-neighbour imputation across a cohort (`impute.knn`, used by `StepwiseAnalysis.R` for more than one sample) is
+  not part of the single-sample API: a missing probe takes its gold-standard value (the script's single-sample path).
 - Imputation hides a poor array: an age computed mostly from gold-standard means carries little information; check
   how many clock CpGs were measured (use `Throw` to reject incomplete profiles).
 - Sesame medians come from biolearn's bundled file; biolearn does not document their derivation (cohort/array), and the

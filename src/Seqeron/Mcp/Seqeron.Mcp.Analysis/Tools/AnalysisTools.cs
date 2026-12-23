@@ -2941,11 +2941,12 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "detect_rearrangements", Title = "Comparative — Rearrangements", ReadOnly = true)]
-    [Description("Inversions, deletions, insertions inferred from gene-order disagreements between two genomes.")]
+    [Description("Rearrangement breakpoints between two gene orders (genomeId names the chromosome): inversion / transposition boundaries for one linear chromosome, plus translocation for multichromosomal or circular genomes; also returns the breakpoint distance n - a - e/2 (Tannier et al. 2009). Does not report deletions, insertions or duplications.")]
     public static DetectRearrangementsResult DetectRearrangements(
         [Description("Genes of genome 1.")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2.")] GeneInput[] genome2Genes,
-        [Description("Mapping from genome1 gene id to genome2 gene id.")] Dictionary<string, string> orthologMap)
+        [Description("Mapping from genome1 gene id to genome2 gene id (one-to-one).")] Dictionary<string, string> orthologMap,
+        [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null)
     {
         if (genome1Genes is null || genome1Genes.Length == 0)
             throw new ArgumentException("Genome 1 must contain at least one gene", nameof(genome1Genes));
@@ -2954,11 +2955,15 @@ public class AnalysisTools
         if (orthologMap is null)
             throw new ArgumentException("Ortholog map cannot be null", nameof(orthologMap));
 
+        var genes1 = ToGenes(genome1Genes);
+        var genes2 = ToGenes(genome2Genes);
         var items = global::Seqeron.Genomics.Analysis.ComparativeGenomics
-            .DetectRearrangements(ToGenes(genome1Genes), ToGenes(genome2Genes), orthologMap)
+            .DetectRearrangements(genes1, genes2, orthologMap, circularChromosomes)
             .Select(MapRearrangement)
             .ToArray();
-        return new DetectRearrangementsResult(items);
+        var distance = global::Seqeron.Genomics.Analysis.ComparativeGenomics
+            .CalculateBreakpointDistance(genes1, genes2, orthologMap, circularChromosomes);
+        return new DetectRearrangementsResult(items, distance);
     }
 
     [McpServerTool(Name = "compare_genomes", Title = "Comparative — Full Comparison", ReadOnly = true)]

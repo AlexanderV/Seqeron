@@ -118,6 +118,21 @@ Supplement text gives γ = 0.0076927 (BioAge 0.007692696) — the full-precision
 
 ---
 
+### BMIQ calibration (B15 audit A12, 2026-12-23; all opened and executed)
+
+| # | Source | Used for |
+|---|--------|----------|
+| 13 | `NORMALIZATION.R` (sha256 `28cef415…`), `StepwiseAnalysis.R`, `probeAnnotation21kdatMethUsed.csv` (sha256 `03801fda…`), `LICENSE` (Apache 2.0), aldringsvitenskap/epigeneticclock (raw.githubusercontent.com) | `BMIQcalibration`, `blc2`, `betaEst2`, `CalibrateUnitInterval`, the data steps, the 21,368-probe gold standard |
+| 14 | CRAN `RPMM_1.25.tar.gz` (Archive; sha256 `f04a524b…`) | `blc`, `betaEst` (BFGS), `betaObjf` |
+| 15 | R 4.3.3 sources (wch/r-source): `src/appl/optim.c`, `library/stats/src/optim.c`, `nmath/dbeta.c`, `dbinom.c`, `lbeta.c`; `density.default` | `vmmin`, `nmmin`, numerical gradient, `dbeta` |
+| 16 | `pyaging.s3.amazonaws.com/example_data/GSE139307.pkl` (GEO GSE139307, 450K; read with a pandas/numpy-only unpickler) | real samples GSM4137709 / GSM4137710 |
+
+**Oracle run:** the unmodified R files (only `printFlush` / `incProgress` defined as no-ops). Profiles: GSM4137709,
+GSM4137710, the synthetic and stretched profiles of the test header. C# minus R over all 21,368 probes of the four
+profiles ≤ 2.8e-11; DNAm ages (normalised) 29.179048671 / 27.751283037 / 39.811206175 / 40.976069028 years against
+33.624764407 / 28.829349136 / 43.823176982 / 39.624080912 without normalisation. No Infinium design-type vector is used
+by the reference calibration (the audit's A12.1 premise), so none is embedded.
+
 ## Documented Corner Cases and Failure Modes
 
 ### From the reference R implementations (sources #2, #3)
@@ -157,7 +172,7 @@ Supplement text gives γ = 0.0076927 (BioAge 0.007692696) — the full-precision
 ## Assumptions
 
 1. **RESOLVED (2026-06-22): the 353-CpG coefficient table is now embedded.** Previously the table was externalised to the caller because it had not been retrieved. It has since been retrieved verbatim from Horvath (2013) Additional file 3 (Springer supplement, source #5) and cross-verified byte-identical against an independent GitHub mirror (source #6) for all 353 `(CpGmarker, CoefficientTraining)` pairs plus the intercept (0.695507258). The built-in clock is exposed via `HorvathMultiTissueCoefficients` / `HorvathMultiTissueIntercept` and a parameterless `CalculateEpigeneticAge(methylation)` overload; the caller-supplied overload is retained unchanged. No correctness-affecting assumption remains for the multi-tissue clock.
-2. **Scope note (updated 2026-10-24):** all three clocks (Horvath 2013 353 CpGs, Horvath 2018 skin & blood 391 CpGs, Levine 2018 PhenoAge 513 CpGs) are embedded and verified (sources #7, #8, #11), plus the clinical Phenotypic Age (sources #8, #10). BMIQ array normalisation (optional step of Horvath's calculator) is not implemented: separate preprocessing algorithm over the whole array.
+2. **Scope note (updated 2026-10-24):** all three clocks (Horvath 2013 353 CpGs, Horvath 2018 skin & blood 391 CpGs, Levine 2018 PhenoAge 513 CpGs) are embedded and verified (sources #7, #8, #11), plus the clinical Phenotypic Age (sources #8, #10). BMIQ calibration (optional step of Horvath's calculator) was added by audit A12 (section "BMIQ calibration").
 
 ---
 
