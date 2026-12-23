@@ -32,7 +32,7 @@ term. `isPathogenic` is always `false` and `populationFrequency` 0: neither is a
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `variants` | array | Yes | Structural variants `{ id, chromosome, start, end, type, length, quality, supportingReads, insertedSequence? }` |
-| `genes` | array | Yes | Gene models `{ geneId, chromosome, start, end, exons[], strand? (+), cdsStart?, cdsEnd?, cdsPhase?, cdsStartNotFound?, cdsEndNotFound? }`; without CDS bounds the gene is non-coding |
+| `genes` | array | Yes | Gene models `{ geneId, chromosome, start, end, exons[], strand? (+), cdsStart?, cdsEnd?, cdsPhase?, cdsStartNotFound?, cdsEndNotFound?, biotype?, matureMirnaRegions? }`; without CDS bounds the gene is non-coding |
 
 ## Output Schema
 

@@ -46,12 +46,21 @@ public static partial class VariantAnnotator
         if (completeOverlap && kind == StructuralClass.Duplication)
             return [ConsequenceType.TranscriptAmplification];
 
+        // Tier 2, as for sequence variants.
+        if (model.OverlapsMatureMirna(start, end))
+            return [ConsequenceType.MatureMirnaVariant];
+        if (model.NonsenseMediatedDecay)
+            terms.Add(ConsequenceType.NmdTranscriptVariant);
+
         int min = Math.Min(start, end);
         int max = Math.Max(start, end);
         if (completeOverlap)
         {
             // VEP computes no exon / intron / coding pre-predicates for a transcript the variant covers.
-            terms.Add(model.Coding ? ConsequenceType.CodingTranscriptVariant : ConsequenceType.NonCodingTranscriptVariant);
+            if (!model.Coding)
+                AddNonCodingTerm(terms, model, exonic: false);
+            else if (model.ProteinCodingBiotype)
+                terms.Add(ConsequenceType.CodingTranscriptVariant);
             if (increase && completeWithin)
                 terms.Add(ConsequenceType.FeatureElongation);
             return Finish(terms);
@@ -78,9 +87,7 @@ public static partial class VariantAnnotator
 
         if (!model.Coding)
         {
-            terms.Add(model.Exons.Any(e => Overlaps(start, end, e.Start, e.End))
-                ? ConsequenceType.NonCodingTranscriptExonVariant
-                : ConsequenceType.NonCodingTranscriptVariant);
+            AddNonCodingTerm(terms, model, model.Exons.Any(e => Overlaps(start, end, e.Start, e.End)));
             return Finish(terms);
         }
 
