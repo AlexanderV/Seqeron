@@ -36,14 +36,21 @@ HGNC designation rules [1]:
   orientation of the gene" [1]. The designation is therefore **directional**: `A::B` and `B::A` denote two
   different fusions (e.g. reciprocal fusions).
 - Partners are written with their HGNC approved gene symbols [1].
-- Read-through transcripts keep the **hyphen** (`INS-IGF2`), not `::` [1] ("The HGNC has approved the use of the
-  hyphen separator" for "denoting readthrough transcripts, e.g., INS-IGF2"; "The double colon (::) should be used for all
-  types of gene fusions"). `GetFusionAnnotation(g5, g3, isReadThrough: true)` returns `g5-g3`, and `MatchKnownFusions`
-  builds the hyphen key for a `FusionCall` with `IsReadThrough = true` (Arriba read-through flag, ONCO-FUSION-001). There is
-  no fallback between the two spellings: a read-through is looked up as `A-B` only, a fusion as `A::B` only.
+- The **hyphen** is reserved for read-through transcripts that HGNC names (`INS-IGF2`) [1]: "The HGNC has approved the use of the hyphen
+  separator" for "denoting readthrough transcripts, e.g., INS-IGF2"; "The double colon (::) should be used for all types of gene fusions".
 
-Lookup model: build the directional key `gene5p::gene3p`; a fusion is *known* iff that exact directional key
-is a member of the caller's set. The reciprocal key is not a match — except when the caller flags the 5'/3'
+A read-through flag computed from the breakpoints does not say that a call is such a transcript. Arriba flags every call whose two
+breakpoints could come from a deletion below 400 kb: "Deletions with a size in the range of introns (<400kb) are flagged as `read-through`,
+because there is a high chance that the fusion arises from read-through transcription rather than an underlying genomic deletion", and its
+`type` column prints both possibilities, `deletion/read-through` [3]. The fusion genes `GOPC::ROS1`, `STIL::TAL1`, `P2RY8::CRLF2` and
+`DNAJB1::PRKACA` arise from such deletions. A call that may be a deletion is therefore written with `::`; the hyphen needs the knowledge
+that the transcript is an established read-through, which the caller states with `GetFusionAnnotation(g5, g3, isReadThrough: true)` or which
+the known-fusion set states with a hyphenated entry. `FusionCall.IsReadThrough` alone never produces it.
+
+Lookup model: build the directional key `gene5p::gene3p`; a fusion is *known* if that exact directional key
+is a member of the caller's set. If it is not, `gene5p-gene3p` is looked up as well, unless the geometry of the call shows that it cannot be a
+read-through (geometry given and `IsReadThrough` false, e.g. partners on two chromosomes). So `GOPC::ROS1` is found with and without
+geometry, and so is `INS-IGF2`. Arriba does the same in effect: `recover_known_fusions.cpp` compares genes and never looks at the read-through flag [3]. The reciprocal key is not a match — except when the caller flags the 5'/3'
 orientation as ambiguous. This is the convention of real known-fusion lists: Arriba's `known_fusions` file is directional
 ("The order of the given regions is important. The region given in the first column is assumed to denote the 5' end ...
 If Arriba cannot determine with confidence which gene constitutes the 5' and which the 3' end ..., then the order is
@@ -58,7 +65,7 @@ written `?` (e.g. `ABL1::?`), and that read-through keeps the hyphen [1].
 | INV-01 | Designation = `gene5p` + `::` + `gene3p` | Direct construction; HGNC 5'-first + `::` rule [1] |
 | INV-02 | Directional: designation(A,B) ≠ designation(B,A) for A≠B | 5' partner fixed first by role, not sorted [1] |
 | INV-03 | A match requires the directional key `5'::3'`; the reciprocal key does not match | Directionality of the designation [1] |
-| INV-05 | A read-through call (`FusionCall.IsReadThrough`) is keyed `A-B`, a fusion `A::B`; the spellings never match each other | Bruford 2021 (hyphen = read-through, `::` = fusion) |
+| INV-05 | An entry `A::B` is found whatever `FusionCall.IsReadThrough` says; an entry `A-B` is found only when no entry `A::B` exists and the geometry does not exclude a read-through. `Designation` is the key that matched, and `A::B` when none or only the reciprocal one did | The flag means "deletion/read-through" [3]; `::` is used "for all types of gene fusions", the hyphen for read-through transcripts [1] |
 | INV-04 | Symbol comparison is case-insensitive, order-preserving | Implementation choice (see 5.4); does not alter the `::`/order rule |
 
 ## 3. Contract
@@ -69,7 +76,7 @@ written `?` (e.g. `ABL1::?`), and that read-through keeps the hyphen [1].
 |------|------|---------|-------------|-------------|
 | `gene5p` | `string` | required | 5' partner symbol | non-empty, non-whitespace |
 | `gene3p` | `string` | required | 3' partner symbol | non-empty, non-whitespace |
-| `isReadThrough` | `bool` | `false` | Event is a read-through transcript of adjacent genes: emit the HGNC hyphen designation `A-B` (Bruford 2021) | — |
+| `isReadThrough` | `bool` | `false` | The event is an established read-through transcript of adjacent genes: emit the hyphen designation `A-B` [1]. Not the place for `FusionCall.IsReadThrough`, which also covers deletions | — |
 | `fusion` | `FusionCall` | required | Detected fusion; its `Gene5Prime`/`Gene3Prime` form the key | partners non-empty |
 | `knownFusions` | `IReadOnlyDictionary<string,string>` | required | Map from `5'::3'` designation to annotation | non-null; case-insensitive comparer recommended |
 | `orientationAmbiguous` | `bool` | `false` | The call's 5'/3' assignment is unreliable (Arriba `transcript_start_ambiguous`): also try the reciprocal key | — |
@@ -96,12 +103,13 @@ itself preserves the input case verbatim. No sequence alphabet is involved.
 
 1. Validate the partner symbols (non-empty).
 2. Build the directional designation `gene5p + "::" + gene3p`.
-3. Probe `knownFusions` by that key (using the dictionary's comparer, then an explicit case-insensitive scan); if absent and `orientationAmbiguous`, probe the reciprocal key the same way.
-4. Return `KnownFusionMatch(designation, IsKnown, annotation)`.
+3. Probe `knownFusions` by that key (using the dictionary's comparer, then an explicit case-insensitive scan); if absent, by `gene5p + "-" + gene3p` unless the geometry excludes a read-through.
+4. If both are absent and `orientationAmbiguous`, probe the two keys of the swapped pair the same way.
+5. Return `KnownFusionMatch(Designation, IsKnown, Annotation, IsReciprocalMatch)`.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-The single reference constant is the separator `::` ([1]). The known-fusion set is a caller-supplied
+The reference constants are the separators `::` and `-` ([1]). The known-fusion set is a caller-supplied
 dictionary. `GetBundledMitelmanFusions()` returns such a dictionary: 545 directional pairs, tag `Mitelman`, the union of
 Arriba's hg38 (542) and hg19 (545) lists [4].
 
@@ -119,13 +127,13 @@ Arriba's hg38 (542) and hg19 (545) lists [4].
 
 **Implementation location:** [OncologyAnalyzer.Fusions.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.Fusions.cs)
 
-- `OncologyAnalyzer.GetFusionAnnotation(gene5p, gene3p)`: formats the `5'::3'` HGNC designation.
-- `OncologyAnalyzer.MatchKnownFusions(fusion, knownFusions)`: directional lookup against a caller-supplied set.
+- `OncologyAnalyzer.GetFusionAnnotation(gene5p, gene3p, isReadThrough)`: formats the HGNC designation, `5'::3'` or `5'-3'`.
+- `OncologyAnalyzer.MatchKnownFusions(fusion, knownFusions, orientationAmbiguous)`: directional lookup against a caller-supplied set.
 - `OncologyAnalyzer.GetBundledMitelmanFusions()`: the bundled set (`OncologyAnalyzer.KnownFusionData.cs`).
 - `OncologyAnalyzer.GetBundledArribaKnownFusionLines(assembly)`: the unmodified coordinate lines (GRCh38 / GRCh37), the input of
   `RecoverArribaKnownFusions`.
 - `OncologyAnalyzer.KnownFusionMatch`: result record (designation, IsKnown, annotation).
-- `OncologyAnalyzer.FusionDesignationSeparator`: the `::` constant.
+- `OncologyAnalyzer.FusionDesignationSeparator`, `ReadThroughDesignationSeparator`: the `::` and `-` constants.
 
 ### 5.2 Current Behavior
 
@@ -173,12 +181,16 @@ the appropriate structure.
 | Case-varied symbols (`eml4`/`alk`) | matches `EML4::ALK` | INV-04 |
 | Only `ABL1::BCR` in set, query `BCR::ABL1`, `orientationAmbiguous = true` | known, `IsReciprocalMatch = true` | Arriba swapped match on ambiguous transcript start |
 | Both orientations in set, ambiguous | direct key wins | Arriba tries the 5'/3' order first |
+| `GOPC::ROS1` in set, call with `IsReadThrough = true` | known, `GOPC::ROS1` | INV-05 |
+| `INS-IGF2` in set, call of `INS` and `IGF2` flagged read-through or without geometry | known, `INS-IGF2` | INV-05 |
+| `INS-IGF2` in set, geometry given and `IsReadThrough = false` | not known, `INS::IGF2` | INV-05 |
 | Null/empty partner | `ArgumentException` | Validation contract |
 | Null known-fusion map | `ArgumentNullException` | Validation contract |
 
 ### 6.2 Limitations
 
-No transcript/exon-level breakpoint detail (that is ONCO-FUSION-003); read-through events are only distinguished by the caller-/Arriba-supplied `IsReadThrough` flag (hyphen designation); the known set
+No transcript/exon-level breakpoint detail (that is ONCO-FUSION-003); whether a call
+within 400 kb is a deletion or a read-through transcript cannot be told from RNA breakpoints, only from genomic evidence (ONCO-FUSION-001, genomic support) or from the known set; the known set
 decides the coverage. The bundled Mitelman set is a 2020 snapshot with the gene symbols of that release (e.g. `WHSC1L1`, now
 `NSD3`); membership means "recorded in the Mitelman Database", not clinical significance.
 
@@ -205,7 +217,7 @@ OncologyAnalyzer.KnownFusionMatch m = OncologyAnalyzer.MatchKnownFusions(call, k
 
 ### 7.3 Related Tests, Evidence, or Documents
 
-- Tests: [OncologyAnalyzer_MatchKnownFusions_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_MatchKnownFusions_Tests.cs) — covers `INV-01`–`INV-04`
+- Tests: [OncologyAnalyzer_MatchKnownFusions_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_MatchKnownFusions_Tests.cs) — covers `INV-01`–`INV-05`; [OncologyAnalyzer_BundledKnownFusions_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_BundledKnownFusions_Tests.cs) — the bundled pairs that lie within 400 kb, with and without geometry (`INV-05`)
 - Evidence: [ONCO-FUSION-002-Evidence.md](../../../docs/Evidence/ONCO-FUSION-002-Evidence.md)
 - Related algorithms: [Fusion_Gene_Detection](Fusion_Gene_Detection.md)
 
@@ -218,3 +230,4 @@ OncologyAnalyzer.KnownFusionMatch m = OncologyAnalyzer.MatchKnownFusions(call, k
 4. Mitelman F, Johansson B, Mertens F (Eds.). Mitelman Database of Chromosome Aberrations and Gene Fusions in Cancer (2020). https://mitelmandatabase.isb-cgc.org (CC BY 4.0), via Arriba v2.5.1 `database/known_fusions_*.tsv.gz` (MIT); notices in `Resources/ARRIBA_NOTICE.txt`.
 
 - **2026-12 (B23, A1-15)**: read-through hyphen designation (`isReadThrough`, `FusionCall.IsReadThrough`); source Bruford 2021 re-read (PMC8550944).
+- **2026-12 (B23, A2-4)**: a call flagged read-through is written and looked up as `A::B` first, because Arriba's flag means "deletion/read-through"; before, 6 bundled Mitelman fusions with their real gene positions (among them `GOPC::ROS1`, `STIL::TAL1`, `P2RY8::CRLF2`, `DNAJB1::PRKACA`) were reported as unknown when the geometry was supplied.

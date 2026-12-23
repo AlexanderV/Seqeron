@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.DetectAneuploidy",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L704",
-  "description": "Integer copy number per bin from read depth: round(ploidy * 2^log2(mean depth / medianDepth)), optionally corrected for purity (CNVkit call, clonal method). Reports copy number, log2 ratio (\"-Infinity\" for zero depth) and a distance-based confidence.",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L740",
+  "description": "Integer copy number per bin from read depth: round(ploidy * 2^log2(mean depth / medianDepth)), optionally corrected for purity (CNVkit call, clonal method) and for GC content (lowess of ln depth against GC). Reports copy number, log2 ratio (\"-Infinity\" for zero depth) and a distance-based confidence.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -16,7 +16,9 @@
       "ploidy": { "type": "integer", "default": 2, "minimum": 1, "description": "Copies at medianDepth." },
       "purity": { "type": "number", "default": 1.0, "exclusiveMinimum": 0, "maximum": 1, "description": "Fraction of cells carrying the aberrations." },
       "expectedCopyNumbers": { "type": ["object", "null"], "default": null, "additionalProperties": { "type": "integer", "minimum": 0 }, "description": "Copies in the normal cells where different from ploidy; used only when purity < 1." },
-      "maxCopyNumber": { "type": "integer", "default": 10, "minimum": 1, "description": "Largest reported copy number." }
+      "maxCopyNumber": { "type": "integer", "default": 10, "minimum": 1, "description": "Largest reported copy number." },
+      "binGcContent": { "type": ["object", "null"], "default": null, "additionalProperties": { "type": "array", "items": { "type": ["number", "string"], "minimum": 0, "maximum": 1 } }, "description": "GC fraction of every bin per chromosome, bin 0 first; \"NaN\" for a bin without bases. Turns GC correction on." },
+      "gcSpan": { "type": "number", "default": 0.05, "exclusiveMinimum": 0, "maximum": 1, "description": "Fraction of the bins in each local fit of the GC correction; must cover at least 10 bins." }
     },
     "required": ["depthData", "medianDepth"]
   },
@@ -32,7 +34,8 @@
     { "code": 1002, "message": "Median depth must be positive" },
     { "code": 1003, "message": "Bin size must be positive" },
     { "code": 1004, "message": "Positions must be non-negative and depths finite and non-negative" },
-    { "code": 1005, "message": "Ploidy, purity, expected copy numbers or maxCopyNumber out of range" }
+    { "code": 1005, "message": "Ploidy, purity, expected copy numbers or maxCopyNumber out of range" },
+    { "code": 1006, "message": "GC fraction missing for an occupied bin or outside [0, 1], or gcSpan covers fewer than 10 bins" }
   ],
   "examples": [
     { "name": "Diploid bin at median depth", "input": { "depthData": "[5 positions in bin 0, depth 30]", "medianDepth": 30.0, "binSize": 1000000 }, "output": { "items": [ { "chromosome": "chr1", "start": 0, "end": 999999, "copyNumber": 2, "logRatio": 0.0, "confidence": 1.0 } ] } },

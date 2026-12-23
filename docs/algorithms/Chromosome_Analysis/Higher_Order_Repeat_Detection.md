@@ -19,6 +19,8 @@ the **suprachromosomal family (SF)** of an array.[1][3]
 | `DetectAlphaSatellite` | Is this sequence alpha satellite? |
 | `DecomposeAlphaSatellite` | Where are the monomers, on which strand, and which class is each? |
 | `DetectHigherOrderRepeat` | What is the HOR period? |
+| `AnnotateHigherOrderRepeats` | Which HORs does the array hold, including nested repeats? |
+| `FindHigherOrderRepeatCopies` | Where are the copies of one HOR, and how does each differ from the canonical one? |
 | `AssignSuprachromosomalFamily` | Which family is the array? |
 | `FindCenpBBoxes`, `FindReverseCenpBBoxes` | Where are the CENP-B boxes on each strand? |
 
@@ -71,10 +73,33 @@ of the older layers are the published consensus monomers of Altemose et al. 2022
 With reference monomers that carry no family, only the A/B types of the HOR unit are available: alternating A·B gives
 `Sf1OrSf2Dimeric` (guarded by the `CHROM-CENT-001` limitation policy), B B B A A gives SF3, anything else is `Unknown`.
 
-### 3.5 Complexity
+### 3.5 All HORs, nested repeats and variants
+
+`AnnotateHigherOrderRepeats` follows the method published for HiCAT[5] (paper and pseudocode; the GPL program was not used):
+
+1. **Types.** Two monomers are linked when 1 − edit distance / longer length exceeds a threshold. The Louvain communities[6] of this
+   graph are the monomer types (`LouvainCommunities`).
+2. **Mining.** Tandem repeats of the type sequence are searched from unit length 1 up to `maxUnitMonomers` (40). When one is found it is
+   replaced by a single unit and the search starts again at 1. A repeat inside a unit is thus folded first, and the longer HOR around it
+   becomes visible.
+3. **Merging.** Units that are rotations of each other are one HOR. Score = coverage × degree of nesting = units × unit length /
+   monomers.
+4. **Threshold.** Without `typeSimilarityPercent`, steps 1-2 run at 94, 94.5 ... 99.5 % and the threshold with the largest coverage is kept
+   (the lowest one on a tie).
+
+`CanonicalUnit` is the most frequent copy written out in full. When a type recurs in it, the HOR is a *cascading* one.[2]
+`FindHigherOrderRepeatCopies` places every monomer on this unit with the fewest jumps and cuts the array into copies: `UnitPositions`
+such as `1 2 4 5` (deletion), `1 2 3 2 3 4 5` (duplication) or `1 2 3 0 4 5` (foreign monomer).
+
+Choices made where the papers are silent: coverage counts only outermost runs with a unit of at least 2 types; runs of one
+type alone are not reported; a unit starts at its smallest rotation; the copies start at the unit position that gives the most
+canonical copies.
+
+### 3.6 Complexity
 
 Decomposition: time O(sequence length × total reference length), memory O(sequence length + total reference length).
-HOR search: up to O(*M*²) monomer comparisons when nothing recurs, about *M* × period otherwise.
+HOR period: up to O(*M*²) monomer comparisons when nothing recurs, about *M* × period otherwise.
+Annotation: O(*U*²) comparisons of the *U* distinct monomers, filtered by shared q-grams; measured 5 s for 1 Mb and 10-40 s for 2-4 Mb.
 
 ## 4. Contract
 
@@ -86,6 +111,9 @@ HOR search: up to O(*M*²) monomer comparisons when nothing recurs, about *M* ×
 | no recurring monomers | HOR period 1, inter-HOR identity NaN, `PeriodSupport` 0 |
 | `monomerLength < 1` | `ArgumentOutOfRangeException` |
 | empty reference, or a reference monomer without sequence | `ArgumentException` |
+
+`AnnotateHigherOrderRepeats`: no alpha satellite gives an empty annotation; `typeSimilarityPercent` outside [50, 100) or
+`maxUnitMonomers` < 1 throws `ArgumentOutOfRangeException`.
 
 Results do not depend on letter case.
 
@@ -111,9 +139,24 @@ Results do not depend on letter case.
 The unit tests hold these and further slices with values from an independent script
 (`tools/review/oracles/B19/alpha_satellite_oracle.py`).
 
+Whole arrays, `AnnotateHigherOrderRepeats` against published annotations of the same assembly:
+
+| Comparison | Result |
+|------------|--------|
+| chr15 cascading 15-mer[2] | 431 copies, 289 canonical; published 429 and 279. 271 of the 277 canonical copies located in the figure have exactly the canonical unit |
+| chr15 20-mer[2] | 168 copies; published 164 |
+| chr15 25-mer / 26-mer[2] | 46 / 14 canonical; published 51 / 14 copies |
+| First HOR of 23 live arrays, HiCAT Table S4[5] | same unit length and a number of units within 7 % for 20 arrays; chr5, chr9 and chr17 differ |
+
 ## 6. Limits
 
-- Only the dominant HOR variant is reported; nested (cascading) HORs[2] are not decomposed.
+- `DetectHigherOrderRepeat` reports the dominant period only; use `AnnotateHigherOrderRepeats` for nested HORs and variants.
+- The annotation depends on the similarity threshold. The rule of step 4 can choose one that merges related monomers: in
+  chr5 it takes 94 % (8 types, 4-mer first) where the published HOR is a 12-mer, which appears from 96 % on. Set `typeSimilarityPercent`
+  when the types are known.
+- chr17: HiCAT lists a 14-mer with a nested duplicate; here it is a 15-mer whose canonical copy has 16 monomers, as D17Z1.
+- When the same monomers are duplicated in several copies, `FindHigherOrderRepeatCopies` can start the unit at them; the extra
+  duplicates are then short copies of their own.
 - The input should hold more than two HOR units: the period cannot exceed half of the monomers.
 - SF18 has no reference monomer. Archaic SF01/SF02 arrays contain SF5 classes, so pieces of a few monomers can be reported as SF5.
 - One family is reported per call; split a pericentromeric region into its layers first (`DecomposeAlphaSatellite` gives the class
@@ -122,13 +165,16 @@ The unit tests hold these and further slices with values from an independent scr
 ## 7. Related Files
 
 - Implementation: [ChromosomeAnalyzer.AlphaSatellite.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs), [MonomerDecomposer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/MonomerDecomposer.cs)
-- Tests: [alpha satellite](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/ChromosomeAnalyzer_AlphaSatellite_Tests.cs), [HOR](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/ChromosomeAnalyzer_HigherOrderRepeat_Tests.cs), [family](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/ChromosomeAnalyzer_SuprachromosomalFamily_Tests.cs)
+- Implementation: [ChromosomeAnalyzer.HigherOrderRepeats.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs), [LouvainCommunities.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Infrastructure/LouvainCommunities.cs)
+- Tests: [HOR annotation](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/ChromosomeAnalyzer_HigherOrderRepeatAnnotation_Tests.cs), [alpha satellite](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/ChromosomeAnalyzer_AlphaSatellite_Tests.cs), [HOR](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/ChromosomeAnalyzer_HigherOrderRepeat_Tests.cs), [family](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/ChromosomeAnalyzer_SuprachromosomalFamily_Tests.cs)
 - Evidence: [CHROM-CENT-001-Evidence.md](../../../docs/Evidence/CHROM-CENT-001-Evidence.md)
 - [Centromere_Analysis.md](Centromere_Analysis.md)
 
 ## 8. References
 
 1. McNulty SM, Sullivan BA. 2018. Alpha satellite DNA biology: finding function in the recesses of the genome. Chromosome Research 26:115-138. https://pmc.ncbi.nlm.nih.gov/articles/PMC6121732/
-2. Rosandić M, et al. 2024. Novel Concept of Alpha Satellite Cascading Higher-Order Repeats (HORs) in the T2T-CHM13 Assembly of Human Chromosome 15. https://pmc.ncbi.nlm.nih.gov/articles/PMC11050224/
+2. Glunčić M, Vlahović I, Rosandić M, Paar V. 2024. Novel Concept of Alpha Satellite Cascading Higher-Order Repeats (HORs) in the T2T-CHM13 Assembly of Human Chromosome 15. https://pmc.ncbi.nlm.nih.gov/articles/PMC11050224/
 3. Shepelev VA, et al. 2009. The evolutionary origin of man can be traced in the layers of defunct ancestral alpha satellites flanking the active centromeres of human chromosomes. PLOS Genetics 5:e1000641.
 4. Dvorkina T, Bzikadze AV, Pevzner PA. 2020. The string decomposition problem and its applications to centromere analysis and assembly. Bioinformatics 36(Suppl_1):i93-i101. https://doi.org/10.1093/bioinformatics/btaa454
+5. Gao S, et al. 2023. HiCAT: a tool for automatic annotation of centromere structure. Genome Biology 24:58. https://doi.org/10.1186/s13059-023-02900-5 (CC BY 4.0)
+6. Blondel VD, Guillaume JL, Lambiotte R, Lefebvre E. 2008. Fast unfolding of communities in large networks. J Stat Mech P10008. https://doi.org/10.1088/1742-5468/2008/10/P10008

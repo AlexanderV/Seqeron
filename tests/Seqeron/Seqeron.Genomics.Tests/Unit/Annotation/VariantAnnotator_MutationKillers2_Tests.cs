@@ -85,10 +85,12 @@ public class VariantAnnotator_MutationKillers2_Tests
     [Test]
     public void PredictPathogenicity_HighImpactClinvarPathogenicLof_IsPathogenicActionable()
     {
-        // PVS1(8) + PP5 ClinVar pathogenic(1) + PS3 LOF(4) = 13 ⇒ Pathogenic.
+        // PVS1(8) + PP5 ClinVar pathogenic(1, opt-in) + PS3 damaging function(4) = 13 ⇒ Pathogenic.
         var ann = Annotation(ConsequenceType.StopGained, ImpactLevel.High);
         var p = PredictPathogenicity(ann, inClinvar: true, clinvarSignificance: "Pathogenic",
-            functionalEvidence: new[] { "LOF functional assay" }, lossOfFunctionIsKnownMechanism: true);
+            functionalEvidence: new FunctionalEvidence(FunctionalStudyOutcome.Damaging),
+            lossOfFunctionIsKnownMechanism: true, useReputableSourceCriteria: true);
+        Assert.That(p.ClinicalSignificance, Is.EqualTo(13));
 
         Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.Pathogenic));
         Assert.That(p.IsActionable, Is.True);
@@ -110,7 +112,7 @@ public class VariantAnnotator_MutationKillers2_Tests
         // BA1 (MAF > 5%) is stand-alone benign; BP7 and BP6 add support.
         var ann = Annotation(ConsequenceType.SynonymousVariant, ImpactLevel.Low);
         var p = PredictPathogenicity(ann, populationFrequency: 0.1, inClinvar: true,
-            clinvarSignificance: "Benign");
+            clinvarSignificance: "Benign", useReputableSourceCriteria: true);
         Assert.That(p.Classification, Is.EqualTo(PathogenicityClass.Benign));
         Assert.That(p.IsActionable, Is.False);
     }

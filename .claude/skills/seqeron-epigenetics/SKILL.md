@@ -62,6 +62,7 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | Classify C into CpG / CHG / CHH context (sequence-only) | `find_methylation_sites` / `EpigeneticsAnalyzer.FindMethylationSites` |
 | Forward-simulate bisulfite conversion of a strand | `simulate_bisulfite_conversion` / `EpigeneticsAnalyzer.SimulateBisulfiteConversion` |
 | Call per-CpG methylation level from bisulfite reads | `methylation_from_bisulfite` / `EpigeneticsAnalyzer.CalculateMethylationFromBisulfite` |
+| Align raw bisulfite reads (Bismark scheme) and call methylation from them | `align_bisulfite_reads`, `methylation_from_bisulfite_reads` / `EpigeneticsAnalyzer.AlignBisulfiteReads`, `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads` |
 | Read-position methylation bias (M-bias) of bisulfite reads | `bisulfite_mbias` / `EpigeneticsAnalyzer.ComputeMBias` |
 | Aggregate sites → weighted global/CpG/CHG/CHH profile | `methylation_profile` / `EpigeneticsAnalyzer.GenerateMethylationProfile` |
 | DMRs between two samples (hyper/hypomethylated) | `find_dmrs` / `EpigeneticsAnalyzer.FindDMRs` |

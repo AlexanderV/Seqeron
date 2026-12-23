@@ -21,7 +21,7 @@ laboratory's own linear calibration instead: `intercept + slope * tsRatio` (e.g.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L621](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L621)
+- Source: [ChromosomeAnalyzer.cs#L646](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L646)
 
 ## Input Schema
 
@@ -54,4 +54,4 @@ laboratory's own linear calibration instead: `intercept + slope * tsRatio` (e.g.
 
 ## References
 
-- [ChromosomeAnalyzer.EstimateTelomereLengthFromTSRatio](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L621)
+- [ChromosomeAnalyzer.EstimateTelomereLengthFromTSRatio](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L646)

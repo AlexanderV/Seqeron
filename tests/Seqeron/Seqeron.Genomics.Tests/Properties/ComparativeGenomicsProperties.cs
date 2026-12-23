@@ -849,9 +849,8 @@ public class ComparativeGenomicsProperties
 
     #region COMPGEN-REVERSAL-001: R: distance ≥ 0; S: d(A,B)=d(B,A); I: d(A,A)=0; D: deterministic
 
-    // CalculateReversalDistance returns the unsigned breakpoint lower bound ⌈b/2⌉ on the reversal
-    // distance (Bafna & Pevzner 1998): a single reversal removes at most two breakpoints, so
-    // d(π) ≥ b(π)/2. Breakpoint distance is a metric-like quantity over permutations of a marker set.
+    // CalculateReversalDistance returns the exact unsigned reversal distance (fewest reversals), a metric
+    // over the orderings of a marker set.
 
     private static Arbitrary<int[]> IntPermArbitrary(int n = 7) =>
         Gen.Choose(0, int.MaxValue).Select(seed =>
@@ -867,8 +866,7 @@ public class ComparativeGenomicsProperties
         }).ToArbitrary();
 
     /// <summary>
-    /// INV-1 (R): The reversal-distance lower bound is non-negative for any two orderings of a marker
-    /// set (it is ⌈b/2⌉ with b ≥ 0).
+    /// INV-1 (R): The reversal distance is non-negative for any two orderings of a marker set.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property ReversalDistance_IsNonNegative()
