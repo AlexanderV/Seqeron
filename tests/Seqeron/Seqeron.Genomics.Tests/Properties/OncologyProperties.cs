@@ -9118,7 +9118,7 @@ public class OncologyProperties
     private static Gen<(string gene, string[] fields, OncologyAnalyzer.HlaExpressionSuffix suffix, string name)> HlaAlleleGen() =>
         from gene in Gen.Elements(HlaGenePool)
         from fieldCount in Gen.Choose(2, 4)
-        from nums in Gen.Choose(0, 99).ArrayOf(fieldCount)
+        from nums in Gen.Choose(1, 99).ArrayOf(fieldCount) // fields are numbered from 1
         from suffix in Gen.Elements(Enum.GetValues<OncologyAnalyzer.HlaExpressionSuffix>())
         let fields = nums.Select(n => n.ToString("D2")).ToArray()
         let letter = HlaSuffixLetter(suffix)

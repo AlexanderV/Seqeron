@@ -1132,6 +1132,44 @@ namespace Seqeron.Genomics.Infrastructure
         }
 
         /// <summary>
+        /// Quantile function of Student's t distribution (R <c>qt(p, df)</c>, <c>scipy.stats.t.ppf</c>): the t with
+        /// P(T ≤ t) = <paramref name="probability"/>, found by bisection of the two-sided tail P(|T| &gt; t) down to
+        /// adjacent doubles. E.g. qt(0.975, 1) = 12.706204736174694, qt(0.975, 9) = 2.262157162798205 (R 4.3.3).
+        /// </summary>
+        /// <param name="probability">Cumulative probability in (0, 1).</param>
+        /// <param name="degreesOfFreedom">ν &gt; 0 (finite; non-integer allowed).</param>
+        /// <exception cref="ArgumentOutOfRangeException">p ∉ (0, 1), or ν is not a finite positive number.</exception>
+        public static double StudentTQuantile(double probability, double degreesOfFreedom)
+        {
+            if (!(probability > 0.0 && probability < 1.0))
+                throw new ArgumentOutOfRangeException(nameof(probability), probability, "The probability must lie in (0, 1).");
+            ValidateBetaShape(degreesOfFreedom, nameof(degreesOfFreedom));
+            if (probability == 0.5)
+                return 0.0;
+
+            double tail = 2.0 * Math.Min(probability, 1.0 - probability);
+            double low = 0.0, high = 1.0;
+            while (StudentTTwoSidedTail(high, degreesOfFreedom) > tail)
+            {
+                low = high;
+                high *= 2.0;
+                if (double.IsPositiveInfinity(high))
+                    break; // the quantile exceeds the double range
+            }
+
+            while (true)
+            {
+                double middle = low + (high - low) / 2.0;
+                if (middle <= low || middle >= high)
+                    break;
+                if (StudentTTwoSidedTail(middle, degreesOfFreedom) > tail) low = middle;
+                else high = middle;
+            }
+
+            return probability < 0.5 ? -high : high;
+        }
+
+        /// <summary>
         /// Two-sided one-sample Student t-test p-value of H₀: mean = <paramref name="mu"/>, exactly as R
         /// <c>t.test(x, mu = mu, alternative = "two.sided")$p.value</c> (stats/R/t.test.R): t = (x̄ − μ)/√(s²/n),
         /// ν = n − 1, p = 2·pt(−|t|, ν) = I_{ν/(ν+t²)}(ν/2, ½) (s² the n − 1 sample variance). Returns
