@@ -12,6 +12,8 @@
 
 Disordered region detection in this repository converts residue-level disorder calls into contiguous intrinsically disordered regions and annotates each emitted region with a mean score, a confidence value, and a coarse composition-bias label. The region boundaries are derived from the `PredictDisorder(...)` residue predictions returned by the TOP-IDP-based disorder scorer in the same source file ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)). Region classification is deterministic and rule-based. The code comments and tests show that the composition thresholds and confidence mapping are repository heuristics informed by literature, not verbatim formulas copied from a single external specification ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs); [DisorderPredictor_DisorderedRegion_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_DisorderedRegion_Tests.cs)).
 
+> **R2-A7.1 (retirement of legacy members).** The default result (`PredictDisorder`, `PredictDisorderRegions`, MCP `predict_disorder`) carries only sourced attributes: `MeanScore`, `ScoreMargin = MeanScore − 0.542` (Campen 2008) and `Flavor` (MobiDB-lite 3.0, Necci 2020); `RegionType` is `Flavor.ToString()` and `Confidence` is `NaN` (obsolete property). The unsourced rescaled-margin confidence and the `0.25`-cut-off labels described below are produced only by the `[Obsolete]` `PredictDisorderLegacyHeuristics` (guarded by DISORDER-REGION-001, Permissive only). Statements below about `Confidence`/`RegionType` describe that legacy overload.
+
 ## 2. Scientific / Formal Basis
 
 ### 2.1 Domain Context
@@ -62,8 +64,8 @@ The source comment explicitly marks this confidence formula as an internal desig
 | `DisorderedRegions[*].Start` | `int` | 0-based inclusive start index of the emitted run. |
 | `DisorderedRegions[*].End` | `int` | 0-based inclusive end index of the emitted run. |
 | `DisorderedRegions[*].MeanScore` | `double` | Arithmetic mean of `DisorderScore` over the region's residues. |
-| `DisorderedRegions[*].Confidence` | `double` | Repository-specific confidence value derived from the region mean score and clamped to `[0, 1]`. |
-| `DisorderedRegions[*].RegionType` | `string` | One of `Proline-rich`, `Acidic`, `Basic`, `Ser/Thr-rich`, `Long IDR`, or `Standard IDR`. |
+| `DisorderedRegions[*].Confidence` | `double` | **Obsolete.** `NaN` by default; the legacy repository-specific value (clamped to `[0, 1]`) only from `PredictDisorderLegacyHeuristics`. |
+| `DisorderedRegions[*].RegionType` | `string` | Name of `Flavor` (MobiDB-lite 3.0: `Polyampholyte`, `PositivePolyelectrolyte`, `NegativePolyelectrolyte`, `CysteineRich`, `ProlineRich`, `GlycineRich`, `Polar`, `WeaklyCharged`); legacy overload: `Proline-rich`, `Acidic`, `Basic`, `Ser/Thr-rich`, `Long IDR`, `Standard IDR`. |
 
 ### 3.3 Preconditions and Validation
 
@@ -99,11 +101,11 @@ The detector uses `MeanScore = scoreSum / length` for each emitted run and `Conf
 - `DisorderPredictor.PredictDisorder(string, int, double, int)`: public API that computes residue scores and returns the final `DisorderedRegions` list.
 - `DisorderPredictor.IdentifyDisorderedRegions(List<ResiduePrediction>, double, int)`: private helper that scans contiguous disordered runs and emits region records.
 - `DisorderPredictor.ClassifyDisorderedRegion(List<ResiduePrediction>)`: private helper that assigns the region label from amino-acid composition.
-- `DisorderPredictor.CalculateConfidence(double)`: private helper that converts `MeanScore` into a clamped confidence value.
+- `DisorderPredictor.CalculateConfidence(double)`: private helper used only by the obsolete `PredictDisorderLegacyHeuristics`.
 - `DisorderPredictor.ClassifyRegionFlavorMobiDbLite(string)`: public **opt-in** helper that labels a region sequence with the deterministic MobiDB-lite 3.0 disorder flavor (sourced alternative to the default `RegionType`; does not affect boundaries).
 - `DisorderPredictor.PredictFlavorSubregionsMobiDbLite(string, regions?, lowComplexityMask?)`: public verbatim port of the full MobiDB-lite v3 feature step (`consensus.py:get_region_features`, merge = true): per-residue flavor from a mirrored 7-residue window (`tokenize(n = 9//2 − 1 = 3)`), per-flavor `math_morphology(rmax = 5)`, hierarchical merge (PA > PPE > NPE > C > P > G > LC > polar), runs ≥ 10 residues inside each caller-supplied IDR (0-based inclusive). Returns `FlavorSubregion(Start, End, Flavor)`; `DisorderFlavor.LowComplexity` is produced only here.
-- `DisorderPredictor.PredictDisorderRegions(...)`: the validated TOP-IDP regions with `Confidence = NaN` (never blocked by the limitation policy).
-- MCP tool `predict_disorder` calls `PredictDisorderRegions` by default (works under Strict/Moderate/Permissive; `confidence` is null) and the guarded `PredictDisorder` only with `includeConfidence=true` (Permissive mode required, else the DISORDER-REGION-001 guard error is returned).
+- `DisorderPredictor.PredictDisorderRegions(...)`: identical to `PredictDisorder` (kept as an alias).
+- MCP tool `predict_disorder` calls `PredictDisorder` (works under Strict/Moderate/Permissive; no `confidence` field; `regionType` = flavor name). The `includeConfidence` option was removed (R2-A7.1); `PredictDisorderLegacyHeuristics` is `[Obsolete]` and not exposed.
 
 **Supporting tests:** [DisorderPredictor_DisorderedRegion_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_DisorderedRegion_Tests.cs), [DisorderPredictor_RegionFlavor_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_RegionFlavor_Tests.cs)
 
@@ -122,7 +124,7 @@ The repository computes region boundaries from the `IsDisordered` flag already s
 
 **Intentionally simplified:**
 
-- The **default** `RegionType` `0.25` enrichment cutoff and the `Confidence` formula are repository heuristics rather than verbatim published formulas; **consequence:** the default `RegionType` and `Confidence` are stable within this codebase but should not be treated as standardized cross-tool annotations. For a sourced label, use the opt-in `ClassifyRegionFlavorMobiDbLite`; note MobiDB-lite defines no per-residue confidence, so `Confidence` has no sourced equivalent ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)).
+- The legacy `RegionType` `0.25` enrichment cutoff and `Confidence` formula (obsolete `PredictDisorderLegacyHeuristics` only) are repository heuristics rather than published formulas. The default result uses the sourced MobiDB-lite flavor (`ClassifyRegionFlavorMobiDbLite`); MobiDB-lite defines no per-residue confidence, so `Confidence` has no sourced equivalent and is `NaN` by default ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)).
 - MobiDB-lite assigns flavors per residue from a sliding window; `ClassifyRegionFlavorMobiDbLite` applies the same deterministic function to the **whole region** (for the charge class this equals MobiDB-lite's own region-level Pappu label, `set_pappu_classes_per_region`). The full per-residue algorithm is `PredictFlavorSubregionsMobiDbLite`, cross-checked 400/400 against the verbatim v3 Python code (review 2026-09). Note: the paper says "nine residues", but the v3 code tokenizes with n = 9//2 − 1 = 3 (7-residue windows); the code is followed.
 
 **Not implemented:**
@@ -137,8 +139,8 @@ The repository computes region boundaries from the `IsDisordered` flag already s
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Composition enrichment cutoff `> 0.25` | Assumption | Region labels depend on a repository-defined threshold rather than a universal literature standard. | accepted | The source comment explicitly marks this value as an internal heuristic in `ClassifyDisorderedRegion(...)` ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)). |
-| 2 | Confidence normalization from cutoff to `1.0` | Deviation | Confidence values are specific to this implementation and are not a published disorder-calibration scale. | accepted | The source comment states that the formula itself is an internal design decision in `CalculateConfidence(...)` ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)). |
+| 1 | Composition enrichment cutoff `> 0.25` | Assumption | Region labels depend on a repository-defined threshold rather than a universal literature standard. | retired from the default (R2-A7.1); kept only in the obsolete legacy overload | The source comment explicitly marks this value as an internal heuristic in `ClassifyDisorderedRegion(...)` ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)). |
+| 2 | Confidence normalization from cutoff to `1.0` | Deviation | Confidence values are specific to this implementation and are not a published disorder-calibration scale. | retired from the default (R2-A7.1); kept only in the obsolete legacy overload | The source comment states that the formula itself is an internal design decision in `CalculateConfidence(...)` ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)). |
 
 ## 6. Edge Cases and Limitations
 
@@ -162,7 +164,7 @@ Region detection depends entirely on the upstream TOP-IDP residue calls produced
 The region tests include two compact examples that illustrate both boundary detection and label assignment ([DisorderPredictor_DisorderedRegion_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_DisorderedRegion_Tests.cs)):
 
 - `new string('W', 10) + new string('P', 20)` yields one trailing region `[11, 29]` with the default `windowSize = 21` and `minRegionLength = 5`.
-- `string.Concat(Enumerable.Repeat("EKQSP", 8))` yields one `Long IDR` region because no tracked composition exceeds `0.25` while the run length is `40 > 30`.
+- `string.Concat(Enumerable.Repeat("EKQSP", 8))` yields one `Long IDR` region in `PredictDisorderLegacyHeuristics` (flavor `WeaklyCharged` by default) because no tracked composition exceeds `0.25` while the run length is `40 > 30`.
 - Opt-in flavor (sourced): `ClassifyRegionFlavorMobiDbLite("RKDERKDE")` returns `Polyampholyte` (FCR `1.0 > 0.35`, NCPR `0.0 ≤ 0.35`); `ClassifyRegionFlavorMobiDbLite("PPPPAAAAAA")` returns `ProlineRich` (P fraction `0.4 ≥ 0.32`); both leave the validated region boundaries unchanged. Windowed flavors: α-synuclein TOP-IDP regions (10–43, 47–66, 94–139) → sub-regions PA 94–104 and NPE 111–139, whereas the whole-region label of 94–139 is PA ([DisorderPredictor_RegionFlavor_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_RegionFlavor_Tests.cs)).
 
 ## 8. References

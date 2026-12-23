@@ -1071,7 +1071,7 @@ public record GenerateDotPlotResult(DotPlotPoint[] Points);
 public record DisorderResiduePredictionItem(int Position, char Residue, double DisorderScore, bool IsDisordered);
 
 /// <summary>Contiguous disordered region.</summary>
-public record DisorderRegionItem(int Start, int End, double MeanScore, double? Confidence, string RegionType, double ScoreMargin = 0, string Flavor = "");
+public record DisorderRegionItem(int Start, int End, double MeanScore, string RegionType, double ScoreMargin = 0, string Flavor = "");
 
 /// <summary>Result of <c>predict_disorder</c>.</summary>
 public record PredictDisorderResult(

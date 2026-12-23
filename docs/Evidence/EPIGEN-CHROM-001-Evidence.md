@@ -289,3 +289,5 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 - **2026-12-23 (B15 audit A14/A15)**: Court 2014 criterion text (PMC), narrowPeak label, Roadmap single-locus decoders as the default call.
 - **2026-10-16 (B15 review)**: added the real ChromHMM model/decoding/binarization sources, MACS3 and imprinting-criteria sources and oracles (see "B15 review" above).
 - **2026-06-13**: Initial documentation.
+
+- **2026-12-23** (review campaign B15, R2-A7.2/A7.3): `PredictImprintedGenes` is now the Akbari 2022 criterion (|Δ| > 0.20; legacy 0.4/relative-score formulas only in the obsolete `PredictImprintedGenesLegacy`); the unsourced `ChromatinStateMethod.SignatureTable` (39/64 agreement with Roadmap18) was deleted. The signature table above is the canonical mnemonic summary, not a decoder.

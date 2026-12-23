@@ -49,7 +49,7 @@ public class PredictDisorderTests
     [TestCase(LimitationMode.Strict)]
     [TestCase(LimitationMode.Moderate)]
     [TestCase(LimitationMode.Permissive)]
-    public void PredictDisorder_Default_WorksInEveryMode_NoConfidence(LimitationMode mode)
+    public void PredictDisorder_Default_WorksInEveryMode_SourcedAttributesOnly(LimitationMode mode)
     {
         using var _ = LimitationPolicy.Use(mode);
         var r = AnalysisTools.PredictDisorder(new string('P', 30), minRegionLength: 5);
@@ -58,33 +58,12 @@ public class PredictDisorderTests
             Assert.That(r.DisorderedRegions, Has.Length.EqualTo(1));
             Assert.That(r.DisorderedRegions[0].Start, Is.EqualTo(0));
             Assert.That(r.DisorderedRegions[0].End, Is.EqualTo(29));
-            Assert.That(r.DisorderedRegions[0].Confidence, Is.Null);
+            Assert.That(r.DisorderedRegions[0].RegionType, Is.EqualTo("ProlineRich"), "RegionType is the MobiDB-lite flavor name");
+            Assert.That(r.DisorderedRegions[0].Flavor, Is.EqualTo("ProlineRich"));
+            Assert.That(r.DisorderedRegions[0].ScoreMargin, Is.EqualTo(r.DisorderedRegions[0].MeanScore - 0.542).Within(1e-12));
             Assert.That(r.OverallDisorderContent, Is.EqualTo(1.0).Within(1e-9));
         });
         var w = AnalysisTools.PredictDisorder(new string('W', 30), minRegionLength: 5);
         Assert.That(w.DisorderedRegions, Is.Empty);
-    }
-
-    [TestCase(LimitationMode.Strict)]
-    [TestCase(LimitationMode.Moderate)]
-    public void PredictDisorder_IncludeConfidence_BlockedOutsidePermissive(LimitationMode mode)
-    {
-        using var _ = LimitationPolicy.Use(mode);
-        var ex = Assert.Throws<SeqeronLimitationException>(() =>
-            AnalysisTools.PredictDisorder(new string('P', 30), includeConfidence: true));
-        Assert.That(ex!.Message, Does.Contain("DISORDER-REGION-001"));
-    }
-
-    [Test]
-    public void PredictDisorder_IncludeConfidence_Permissive_ReturnsConfidence()
-    {
-        using var _ = LimitationPolicy.UsePermissive();
-        var r = AnalysisTools.PredictDisorder(new string('P', 30), minRegionLength: 5, includeConfidence: true);
-        Assert.Multiple(() =>
-        {
-            Assert.That(r.DisorderedRegions, Has.Length.EqualTo(1));
-            Assert.That(r.DisorderedRegions[0].Confidence, Is.Not.Null);
-            Assert.That(r.DisorderedRegions[0].Confidence!.Value, Is.InRange(0.0, 1.0));
-        });
     }
 }

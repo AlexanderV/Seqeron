@@ -519,8 +519,7 @@ public static partial class EpigeneticsAnalyzer
     /// </summary>
     /// <remarks>
     /// This is the context-free (length-1) case of ChromHMM decoding and the default of <see cref="PredictChromatinState"/>;
-    /// ChromHMM proper decodes whole chromosomes with the transition matrix (<see cref="SegmentChromatinStates"/>). The legacy
-    /// mark-signature table is <see cref="ChromatinStateMethod.SignatureTable"/>.
+    /// ChromHMM proper decodes whole chromosomes with the transition matrix (<see cref="SegmentChromatinStates"/>).
     /// </remarks>
     public static RoadmapStateCall PredictRoadmapChromatinState(
         double h3k4me3, double h3k4me1, double h3k27ac, double h3k36me3, double h3k27me3, double h3k9me3,
