@@ -144,7 +144,7 @@ public record HaplotypeBlocksResult(IReadOnlyList<HaplotypeBlockItem> Items);
 // ================================
 
 /// <summary>Result of integrated_haplotype_score operation.</summary>
-public record IhsResult(double Ihs);
+public record IhsResult(double? Ihs);
 
 /// <summary>Per-region input for scan_selection_signals.</summary>
 public record RegionItem(
@@ -162,7 +162,7 @@ public record SelectionSignalItem(
     int End,
     double Score,
     string TestType,
-    double PValue,
+    double? PValue,
     string Interpretation);
 
 /// <summary>Result of scan_selection_signals operation.</summary>

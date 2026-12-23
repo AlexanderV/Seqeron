@@ -33,6 +33,19 @@ public class ScanSelectionSignalsTests
         var highFst = PopulationTools.ScanSelectionSignals(
             new[] { R("Region1", 0.0, 0.5, 0.0) }, fstThreshold: 0.25);
         Assert.That(highFst.Items.Any(s => s.TestType == "Fst"), Is.True);
+        Assert.That(highFst.Items.First(s => s.TestType == "Fst").PValue, Is.Null, "no sourced p-value for a bare Fst");
+    }
+
+    [Test]
+    public void ScanSelectionSignals_Binding_PValueIsNormalTail()
+    {
+        // scipy 2*norm.sf(2.5) = 0.012419330651552318 (pegas P.normal for D; rehh LOGPVALUE for iHS).
+        var signals = PopulationTools.ScanSelectionSignals(new[] { R("Region1", -2.5, 0.0, 2.5) });
+        Assert.Multiple(() =>
+        {
+            Assert.That(signals.Items.Single(s => s.TestType == "TajimasD").PValue, Is.EqualTo(0.012419330651552318).Within(1e-15));
+            Assert.That(signals.Items.Single(s => s.TestType == "iHS").PValue, Is.EqualTo(0.012419330651552318).Within(1e-15));
+        });
     }
 
     [Test]

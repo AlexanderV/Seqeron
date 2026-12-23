@@ -274,18 +274,18 @@ public class PopulationTools
     // -------- Selection --------
 
     [McpServerTool(Name = "integrated_haplotype_score", Title = "Population — Integrated Haplotype Score (iHS)", ReadOnly = true)]
-    [Description("Compute integrated haplotype score iHS = ln(iHH₁ / iHH₀) by trapezoidal integration of EHH curves over genomic positions.")]
+    [Description("Compute integrated haplotype score iHS = ln(iHH₁ / iHH₀) (derived over ancestral; selscan / scikit-allel sign) by trapezoidal integration of precomputed EHH curves over genomic positions. Null when an integrated area is zero; invalid curves are an error.")]
     public static IhsResult IntegratedHaplotypeScore(
         [Description("EHH values for the ancestral (0) allele, aligned with positions.")] double[] ehh0,
         [Description("EHH values for the derived (1) allele, aligned with positions.")] double[] ehh1,
         [Description("Genomic positions corresponding to ehh0/ehh1 entries.")] int[] positions)
     {
         var ihs = PopulationGeneticsAnalyzer.CalculateIHS(ehh0, ehh1, positions);
-        return new IhsResult(ihs);
+        return new IhsResult(NullIfNaN(ihs));
     }
 
     [McpServerTool(Name = "scan_selection_signals", Title = "Population — Scan Selection Signals", ReadOnly = true)]
-    [Description("Scan genomic regions for selection signals using Tajima's D, Fst, and iHS thresholds. Emits one signal per crossing test per region.")]
+    [Description("Scan genomic regions for selection signals using Tajima's D, Fst, and iHS thresholds. Emits one signal per crossing test per region. pValue is the two-sided normal tail 2Φ(−|z|) for TajimasD and (standardized) iHS, and null for Fst (a bare Fst has no sourced null distribution).")]
     public static ScanSelectionSignalsResult ScanSelectionSignals(
         [Description("Regions with precomputed Tajima's D, Fst, and iHS scores.")] RegionItem[] regions,
         [Description("Tajima's D threshold for negative-D selection signal (default -2.0).")] double tajimaDThreshold = -2.0,
@@ -296,7 +296,7 @@ public class PopulationTools
         var signals = PopulationGeneticsAnalyzer
             .ScanForSelection(input, tajimaDThreshold, fstThreshold, ihsThreshold)
             .Select(s => new SelectionSignalItem(
-                s.Region, s.Start, s.End, s.Score, s.TestType, s.PValue, s.Interpretation))
+                s.Region, s.Start, s.End, s.Score, s.TestType, NullIfNaN(s.PValue), s.Interpretation))
             .ToList();
         return new ScanSelectionSignalsResult(signals);
     }

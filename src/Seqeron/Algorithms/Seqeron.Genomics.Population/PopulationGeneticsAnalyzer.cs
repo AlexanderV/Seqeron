@@ -151,7 +151,7 @@ public static class PopulationGeneticsAnalyzer
     }
 
     /// <summary>
-    /// Represents selection scan result.
+    /// Represents selection scan result. <paramref name="PValue"/> is NaN when no sourced P-value exists for the test.
     /// </summary>
     public readonly record struct SelectionSignal(
         string Region,
@@ -167,7 +167,7 @@ public static class PopulationGeneticsAnalyzer
     /// its component integrated EHH areas and the derived allele frequency used for
     /// frequency-binned standardization (Voight et al. 2006).
     /// </summary>
-    /// <param name="UnstandardizedIHS">ln(iHH_A / iHH_D) per Voight et al. (2006).</param>
+    /// <param name="UnstandardizedIHS">ln(iHH_A / iHH_D) per Voight et al. (2006); NaN when undefined.</param>
     /// <param name="IhhAncestral">Integrated EHH (area under EHH curve) for the ancestral allele.</param>
     /// <param name="IhhDerived">Integrated EHH (area under EHH curve) for the derived allele.</param>
     /// <param name="DerivedAlleleFrequency">Frequency of the derived (core) allele in the sample.</param>
@@ -1815,19 +1815,48 @@ public static class PopulationGeneticsAnalyzer
     #region Selection Tests
 
     /// <summary>
-    /// Calculates integrated haplotype score (iHS).
+    /// Integrated haplotype score from precomputed EHH curves: the trapezoidal areas under the ancestral
+    /// (<paramref name="ehh0"/>) and derived (<paramref name="ehh1"/>) EHH curves over
+    /// <paramref name="positions"/>, and <c>ln(iHH_D / iHH_A)</c>.
     /// </summary>
+    /// <remarks>
+    /// <b>Sign convention:</b> this overload follows selscan (Szpiech &amp; Hernandez 2014) and scikit-allel
+    /// <c>ihs</c> (<c>log(ihh1/ihh0)</c>): positive = longer haplotype on the derived allele. The haplotype-based
+    /// overload <see cref="CalculateIHS(IReadOnlyList{string}, IReadOnlyList{int}, int, IhsOptions?, IReadOnlyList{double}?)"/>
+    /// follows Voight et al. (2006), <c>ln(iHH_A / iHH_D)</c>, the opposite sign. The caller supplies curves that
+    /// are already truncated where EHH falls below the cutoff; nothing is truncated or filtered here.
+    /// </remarks>
+    /// <returns>
+    /// <c>ln(iHH_D / iHH_A)</c>; <see cref="double.NaN"/> when an integrated area is not positive (the ratio is
+    /// undefined; scikit-allel gives NaN/±∞, rehh NA).
+    /// </returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The three lists differ in length, hold fewer than two points, positions decrease, or an EHH value is
+    /// not a finite number in [0, 1].
+    /// </exception>
     public static double CalculateIHS(
         IReadOnlyList<double> ehh0,
         IReadOnlyList<double> ehh1,
         IReadOnlyList<int> positions)
     {
-        if (ehh0.Count != ehh1.Count || ehh0.Count != positions.Count || ehh0.Count < 2)
-            return 0;
+        ArgumentNullException.ThrowIfNull(ehh0);
+        ArgumentNullException.ThrowIfNull(ehh1);
+        ArgumentNullException.ThrowIfNull(positions);
+        if (ehh0.Count != ehh1.Count || ehh0.Count != positions.Count)
+            throw new ArgumentException("ehh0, ehh1 and positions must have the same length.");
+        if (positions.Count < 2)
+            throw new ArgumentException("At least two points are needed to integrate an EHH curve.", nameof(positions));
 
-        // Integrate EHH for ancestral (0) and derived (1) alleles
+        for (int i = 0; i < positions.Count; i++)
+        {
+            if (!(ehh0[i] is >= 0 and <= 1) || !(ehh1[i] is >= 0 and <= 1))
+                throw new ArgumentException("EHH values must be finite numbers in [0, 1].");
+            if (i > 0 && positions[i] < positions[i - 1])
+                throw new ArgumentException("Positions must not decrease.", nameof(positions));
+        }
+
         double ihh0 = 0, ihh1 = 0;
-
         for (int i = 1; i < positions.Count; i++)
         {
             double dist = positions[i] - positions[i - 1];
@@ -1835,15 +1864,23 @@ public static class PopulationGeneticsAnalyzer
             ihh1 += (ehh1[i - 1] + ehh1[i]) / 2 * dist;
         }
 
-        if (ihh0 <= 0 || ihh1 <= 0)
-            return 0;
-
-        return Math.Log(ihh1 / ihh0);
+        return ihh0 > 0 && ihh1 > 0 ? Math.Log(ihh1 / ihh0) : double.NaN;
     }
 
     /// <summary>
-    /// Scans for selection signals using multiple tests.
+    /// Flags regions whose precomputed statistics cross a threshold: Tajima's D below
+    /// <paramref name="tajimaDThreshold"/>, Fst above <paramref name="fstThreshold"/> (Wright's 0.25 "very great
+    /// differentiation"), |iHS| above <paramref name="ihsThreshold"/> (Voight et al. 2006).
     /// </summary>
+    /// <remarks>
+    /// <see cref="SelectionSignal.PValue"/>: for <c>iHS</c> the two-sided standard-normal tail 2·Φ(−|iHS|)
+    /// (rehh <c>ihh2ihs</c> <c>LOGPVALUE</c>; meaningful only for frequency-standardized iHS, see
+    /// <see cref="StandardizeIHS"/>); for <c>TajimasD</c> the normal approximation 2·Φ(−|D|) of pegas
+    /// <c>tajima.test</c> (the beta-distribution P-value needs n and S: use <see cref="TestTajimasD"/>);
+    /// for <c>Fst</c> <see cref="double.NaN"/> — a bare Fst value has no sourced null distribution.
+    /// The <c>iHS</c> sign follows <see cref="CalculateIHS(IReadOnlyList{double}, IReadOnlyList{double}, IReadOnlyList{int})"/>
+    /// (positive = derived allele; selscan / scikit-allel), the opposite of Voight's ln(iHH_A/iHH_D).
+    /// </remarks>
     public static IEnumerable<SelectionSignal> ScanForSelection(
         IEnumerable<(string Region, int Start, int End, double TajimaD, double Fst, double IHS)> regions,
         double tajimaDThreshold = -2.0,
@@ -1861,7 +1898,7 @@ public static class PopulationGeneticsAnalyzer
                     End: end,
                     Score: tajD,
                     TestType: "TajimasD",
-                    PValue: EstimateSelectionPValue(tajD, "TajimasD"),
+                    PValue: TwoSidedNormalPValue(tajD),
                     Interpretation: "Possible positive/purifying selection (excess rare variants)");
             }
 
@@ -1873,7 +1910,7 @@ public static class PopulationGeneticsAnalyzer
                     End: end,
                     Score: fst,
                     TestType: "Fst",
-                    PValue: EstimateSelectionPValue(fst, "Fst"),
+                    PValue: double.NaN,
                     Interpretation: "Possible local adaptation (high differentiation)");
             }
 
@@ -1885,7 +1922,7 @@ public static class PopulationGeneticsAnalyzer
                     End: end,
                     Score: ihs,
                     TestType: "iHS",
-                    PValue: EstimateSelectionPValue(ihs, "iHS"),
+                    PValue: TwoSidedNormalPValue(ihs),
                     Interpretation: ihs > 0
                         ? "Positive selection on derived allele"
                         : "Positive selection on ancestral allele");
@@ -1893,27 +1930,10 @@ public static class PopulationGeneticsAnalyzer
         }
     }
 
-    private static double EstimateSelectionPValue(double score, string testType)
-    {
-        // Simplified p-value estimation using normal approximation
-        double z = testType switch
-        {
-            "TajimasD" => Math.Abs(score),
-            "Fst" => score * 10, // Scale Fst
-            "iHS" => Math.Abs(score),
-            _ => Math.Abs(score)
-        };
-
-        // 2·(1 − Φ(z)) = erfc(z/√2), without cancellation in the tail.
-        return StatisticsHelper.Erfc(z / Math.Sqrt(2));
-    }
+    /// <summary>Two-sided normal-tail P-value 2·Φ(−|z|) = erfc(|z|/√2), without cancellation in the tail.</summary>
+    private static double TwoSidedNormalPValue(double z) => StatisticsHelper.Erfc(Math.Abs(z) / Math.Sqrt(2));
 
     // ----- Canonical iHS pipeline (Voight et al. 2006; Sabeti et al. 2002; Szpiech & Hernandez 2014) -----
-
-    // EHH integration is truncated where EHH first drops below this cutoff, per Voight et al.
-    // (2006) Materials and Methods ("nearest points ... where the EHH drops below 0.05") and the
-    // rehh default parameter limehh = 0.05 (Gautier et al. 2017).
-    private const double EhhIntegrationCutoff = 0.05;
 
     // A standardized iHS is "extreme" when its magnitude exceeds 2; genome-wide selection is
     // quantified by the proportion of SNPs with |iHS| > 2 (Voight et al. 2006, Materials and
@@ -1926,7 +1946,7 @@ public static class PopulationGeneticsAnalyzer
     /// core-carrying chromosomes are identical over the window:
     /// EHH = Σ_h C(n_h, 2) / C(n_c, 2), where n_h is the count of each distinct extended haplotype
     /// and n_c the number of core-carrying chromosomes (Sabeti et al. 2002; Szpiech &amp; Hernandez
-    /// 2014, Eq. 3).
+    /// 2014, Eq. 3). Equals scikit-allel <c>ehh_decay</c> and rehh <c>calc_ehh</c> on the same window.
     /// </summary>
     /// <param name="extendedHaplotypes">
     /// The extended haplotype string (alleles over the window) for each core-carrying chromosome.
@@ -1950,47 +1970,113 @@ public static class PopulationGeneticsAnalyzer
         foreach (string hap in extendedHaplotypes)
             counts[hap] = counts.TryGetValue(hap, out int c) ? c + 1 : 1;
 
+        return EhhFromHaplotypeCounts(counts.Values, nc);
+    }
+
+    /// <summary>EHH = Σ_h C(n_h, 2) / C(n_c, 2) from the counts of the distinct haplotypes (n_c ≥ 2).</summary>
+    private static double EhhFromHaplotypeCounts(IEnumerable<int> haplotypeCounts, int chromosomeCount)
+    {
         double numerator = 0;
-        foreach (int nh in counts.Values)
+        foreach (int nh in haplotypeCounts)
             numerator += Choose2(nh);
 
-        return numerator / Choose2(nc);
+        return numerator / Choose2(chromosomeCount);
+    }
+
+    /// <summary>
+    /// Parameters of the iHS computation. The defaults are those of Voight et al. (2006), selscan
+    /// (Szpiech &amp; Hernandez 2014) and scikit-allel <c>ihs</c>, except that the minor-allele-frequency filter
+    /// is strict (<c>MAF &gt; MinMaf</c>, "minor allele frequency &gt; 5%" in Voight and rehh; scikit-allel and
+    /// selscan keep MAF = MinMaf).
+    /// </summary>
+    public sealed record IhsOptions
+    {
+        /// <summary>EHH cutoff: the integration of an allele stops at the first marker whose EHH is ≤ this value
+        /// (selscan <c>--cutoff</c>, scikit-allel <c>min_ehh</c>, rehh <c>limehh</c>; Voight 0.05).</summary>
+        public double MinEhh { get; init; } = 0.05;
+
+        /// <summary>
+        /// false (default; Voight, scikit-allel, rehh): when EHH has not decayed to <see cref="MinEhh"/> before the
+        /// first or last marker the iHH, and with it the iHS, is NaN ("no iHS value was reported", Voight 2006).
+        /// true: integrate up to the edge (scikit-allel <c>include_edges</c>, selscan <c>--trunc</c>).
+        /// </summary>
+        public bool IncludeEdges { get; init; }
+
+        /// <summary>The iHS is NaN unless the focal SNP's minor allele frequency exceeds this value (Voight 0.05).</summary>
+        public double MinMaf { get; init; } = 0.05;
+
+        /// <summary>A gap between neighbouring markers wider than this (position units) has its length scaled by
+        /// GapScale/gap (Voight: 20 kb; scikit-allel <c>gap_scale</c>, selscan <c>--gap-scale</c>). null = off.</summary>
+        public double? GapScale { get; init; } = 20000;
+
+        /// <summary>The iHS is NaN when the integration meets a gap wider than this (Voight: 200 kb; scikit-allel
+        /// <c>max_gap</c>). null = off.</summary>
+        public double? MaxGap { get; init; } = 200000;
     }
 
     /// <summary>
     /// Computes the unstandardized integrated haplotype score (iHS) at a focal SNP from phased
     /// haplotypes. EHH is tracked outward in both directions for the ancestral (0) and derived (1)
     /// core alleles, the EHH curves are integrated by the trapezoidal rule against marker positions
-    /// (truncating where EHH first drops below 0.05), and the score is
+    /// (stopping where EHH first reaches the cutoff, default 0.05), and the score is
     /// unstandardized iHS = ln(iHH_A / iHH_D) (Voight et al. 2006).
     /// </summary>
     /// <param name="haplotypes">
-    /// Phased haplotypes; each string holds one allele per marker ('0' = ancestral, '1' = derived).
-    /// All strings must have the same length, equal to <paramref name="positions"/>.Count.
+    /// Phased haplotypes; each string holds one allele per marker ('0' = ancestral, '1' = derived at the core).
+    /// All strings must have the same length, equal to <paramref name="positions"/>.Count. Any character is an
+    /// allele symbol at the other markers; missing calls are not modelled.
     /// </param>
-    /// <param name="positions">Chromosomal (or genetic) positions of the markers, strictly increasing.</param>
+    /// <param name="positions">Physical positions of the markers, strictly increasing.</param>
     /// <param name="coreIndex">Index of the focal SNP within each haplotype.</param>
+    /// <param name="options">See <see cref="IhsOptions"/>; null = Voight defaults.</param>
+    /// <param name="mapPositions">
+    /// Optional genetic-map positions (same length, non-decreasing). iHH is integrated over these instead of
+    /// <paramref name="positions"/>; gap rules still use the physical positions (scikit-allel <c>map_pos</c>).
+    /// </param>
     /// <returns>
     /// The iHS result. <see cref="IhsResult.UnstandardizedIHS"/> follows the Voight et al. (2006)
     /// sign convention ln(iHH_A / iHH_D): negative values indicate unusually long haplotypes on the
-    /// derived allele (candidate positive selection on the derived allele).
+    /// derived allele (candidate positive selection on the derived allele). iHS and the iHH of an allele are
+    /// <see cref="double.NaN"/> when they are undefined: fewer than two chromosomes carry the allele (no pair),
+    /// EHH does not decay before a chromosome end (unless <see cref="IhsOptions.IncludeEdges"/>), a gap exceeds
+    /// <see cref="IhsOptions.MaxGap"/>, or an area is zero; iHS is NaN also when the MAF filter rejects the SNP.
     /// </returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when haplotype lengths are inconsistent or the core is monomorphic.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="coreIndex"/> is out of range.</exception>
+    /// <exception cref="ArgumentException">Thrown when haplotype lengths are inconsistent, positions are not increasing, or the core is monomorphic.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="coreIndex"/> is out of range or an option is invalid.</exception>
     public static IhsResult CalculateIHS(
         IReadOnlyList<string> haplotypes,
         IReadOnlyList<int> positions,
-        int coreIndex)
+        int coreIndex,
+        IhsOptions? options = null,
+        IReadOnlyList<double>? mapPositions = null)
     {
         ArgumentNullException.ThrowIfNull(haplotypes);
         ArgumentNullException.ThrowIfNull(positions);
+        options ??= new IhsOptions();
         if (haplotypes.Count == 0)
             throw new ArgumentException("At least one haplotype is required.", nameof(haplotypes));
         if (coreIndex < 0 || coreIndex >= positions.Count)
             throw new ArgumentOutOfRangeException(nameof(coreIndex));
+        if (!(options.MinEhh is >= 0 and < 1) || !(options.MinMaf is >= 0 and <= 0.5)
+            || options.GapScale is <= 0 || options.MaxGap is <= 0
+            || (options.GapScale.HasValue && double.IsNaN(options.GapScale.Value))
+            || (options.MaxGap.HasValue && double.IsNaN(options.MaxGap.Value)))
+            throw new ArgumentOutOfRangeException(nameof(options), "MinEhh must be in [0, 1), MinMaf in [0, 0.5], gap limits positive.");
 
         int markerCount = positions.Count;
+        for (int i = 1; i < markerCount; i++)
+            if (positions[i] <= positions[i - 1])
+                throw new ArgumentException("Positions must be strictly increasing.", nameof(positions));
+        if (mapPositions is not null)
+        {
+            if (mapPositions.Count != markerCount)
+                throw new ArgumentException("mapPositions must have one value per position.", nameof(mapPositions));
+            for (int i = 0; i < markerCount; i++)
+                if (double.IsNaN(mapPositions[i]) || double.IsInfinity(mapPositions[i]) || (i > 0 && mapPositions[i] < mapPositions[i - 1]))
+                    throw new ArgumentException("mapPositions must be finite and non-decreasing.", nameof(mapPositions));
+        }
+
         foreach (string hap in haplotypes)
         {
             if (hap is null)
@@ -2015,13 +2101,19 @@ public static class PopulationGeneticsAnalyzer
         if (ancestral.Count == 0 || derived.Count == 0)
             throw new ArgumentException("The focal SNP must be polymorphic (both ancestral and derived alleles present).", nameof(haplotypes));
 
-        double ihhAncestral = IntegrateEhh(haplotypes, positions, coreIndex, ancestral);
-        double ihhDerived = IntegrateEhh(haplotypes, positions, coreIndex, derived);
-
         double derivedFreq = (double)derived.Count / (ancestral.Count + derived.Count);
-        double unstandardized = (ihhAncestral <= 0 || ihhDerived <= 0)
-            ? 0
-            : Math.Log(ihhAncestral / ihhDerived);
+        // Minor allele frequency from the counts (1 − p would add rounding: 1 − 0.9 < 0.1).
+        double maf = (double)Math.Min(ancestral.Count, derived.Count) / (ancestral.Count + derived.Count);
+        if (!(maf > options.MinMaf))
+            return new IhsResult(double.NaN, double.NaN, double.NaN, derivedFreq);
+
+        var map = mapPositions ?? new DoubleView(positions);
+        double ihhAncestral = IntegrateEhh(haplotypes, positions, map, coreIndex, ancestral, options);
+        double ihhDerived = IntegrateEhh(haplotypes, positions, map, coreIndex, derived, options);
+
+        double unstandardized = ihhAncestral > 0 && ihhDerived > 0
+            ? Math.Log(ihhAncestral / ihhDerived)
+            : double.NaN;
 
         return new IhsResult(unstandardized, ihhAncestral, ihhDerived, derivedFreq);
     }
@@ -2031,13 +2123,18 @@ public static class PopulationGeneticsAnalyzer
     /// approximately standard normal and comparable across allele frequencies:
     /// iHS = (x − E_p[x]) / SD_p[x], where the expectation and standard deviation are taken over the
     /// empirical distribution of SNPs whose derived allele frequency p falls in the same bin
-    /// (Voight et al. 2006).
+    /// (Voight et al. 2006). The SD is the sample SD (N − 1), as in rehh <c>ihh2ihs</c>.
     /// </summary>
     /// <param name="scores">Unstandardized iHS values with their derived allele frequencies.</param>
-    /// <param name="binCount">Number of equal-width frequency bins over (0, 1). Default 20 (bin width 0.05).</param>
-    /// <returns>Standardized iHS values aligned with the input order.</returns>
+    /// <param name="binCount">Number of equal-width frequency bins over [0, 1]. Default 20 (bin width 0.05); the
+    /// bin width is a free parameter in the sources (rehh 0.025, scikit-allel similar-sized allele-count bins).</param>
+    /// <returns>
+    /// Standardized iHS values aligned with the input order. NaN scores (undefined iHS) are excluded from the bin
+    /// statistics and stay NaN; a score alone in its bin, or in a bin without spread, is NaN (the SD is undefined
+    /// or zero: rehh gives NA, scikit-allel NaN).
+    /// </returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="scores"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="binCount"/> &lt; 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="binCount"/> &lt; 1 or a frequency is outside [0, 1].</exception>
     public static IReadOnlyList<double> StandardizeIHS(
         IReadOnlyList<(double Unstandardized, double DerivedAlleleFrequency)> scores,
         int binCount = 20)
@@ -2046,22 +2143,23 @@ public static class PopulationGeneticsAnalyzer
         if (binCount < 1)
             throw new ArgumentOutOfRangeException(nameof(binCount), binCount, "Bin count must be at least 1.");
 
-        // Group SNP indices by frequency bin.
+        // Group the SNPs with a defined score by frequency bin.
         var bins = new Dictionary<int, List<int>>();
         for (int i = 0; i < scores.Count; i++)
         {
             double p = scores[i].DerivedAlleleFrequency;
-            int bin = (int)(p * binCount);
-            if (bin >= binCount)
-                bin = binCount - 1; // include p == 1.0 in the top bin
-            if (bin < 0)
-                bin = 0;
+            if (!(p is >= 0 and <= 1) && !double.IsNaN(scores[i].Unstandardized))
+                throw new ArgumentOutOfRangeException(nameof(scores), p, "Derived allele frequency must be in [0, 1].");
+            if (double.IsNaN(scores[i].Unstandardized) || double.IsNaN(p))
+                continue;
+            int bin = Math.Min((int)(p * binCount), binCount - 1); // p == 1.0 belongs to the top bin
             if (!bins.TryGetValue(bin, out var list))
                 bins[bin] = list = new List<int>();
             list.Add(i);
         }
 
         var result = new double[scores.Count];
+        Array.Fill(result, double.NaN);
         foreach (var indices in bins.Values)
         {
             double mean = 0;
@@ -2075,11 +2173,14 @@ public static class PopulationGeneticsAnalyzer
                 double d = scores[idx].Unstandardized - mean;
                 variance += d * d;
             }
+
             // Sample standard deviation of the empirical bin distribution.
             double sd = indices.Count > 1 ? Math.Sqrt(variance / (indices.Count - 1)) : 0;
+            if (!(sd > 0))
+                continue;
 
             foreach (int idx in indices)
-                result[idx] = sd > 0 ? (scores[idx].Unstandardized - mean) / sd : 0;
+                result[idx] = (scores[idx].Unstandardized - mean) / sd;
         }
 
         return result;
@@ -2088,103 +2189,146 @@ public static class PopulationGeneticsAnalyzer
     /// <summary>
     /// Performs a genome-wide selection scan over fixed windows of consecutive SNPs, quantifying
     /// each window by the proportion of SNPs with |iHS| &gt; 2 (Voight et al. 2006, Materials and
-    /// Methods). SNPs are assumed to be supplied in genomic order.
+    /// Methods). SNPs are assumed to be supplied in genomic order; SNPs without a score (NaN) are not SNPs
+    /// "with iHS" and are skipped before the windows are cut.
     /// </summary>
     /// <param name="standardizedScores">Standardized iHS value for each SNP, in genomic order.</param>
-    /// <param name="windowSize">Number of consecutive SNPs per window (Voight et al. used 50).</param>
+    /// <param name="windowSize">Number of consecutive scored SNPs per window (Voight et al. used 50).</param>
+    /// <param name="extremeThreshold">|iHS| above which a SNP counts as extreme (Voight: 2).</param>
     /// <returns>One <see cref="SelectionScanWindow"/> per non-overlapping window.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="standardizedScores"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="windowSize"/> &lt; 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="windowSize"/> &lt; 1 or the threshold is not a finite non-negative number.</exception>
     public static IEnumerable<SelectionScanWindow> ScanForSelection(
         IReadOnlyList<double> standardizedScores,
-        int windowSize = 50)
+        int windowSize = 50,
+        double extremeThreshold = ExtremeIhsThreshold)
     {
         ArgumentNullException.ThrowIfNull(standardizedScores);
         if (windowSize < 1)
             throw new ArgumentOutOfRangeException(nameof(windowSize), windowSize, "Window size must be at least 1.");
-        return ScanForSelectionCore(standardizedScores, windowSize);
+        if (!(extremeThreshold >= 0) || double.IsInfinity(extremeThreshold))
+            throw new ArgumentOutOfRangeException(nameof(extremeThreshold), extremeThreshold, "Threshold must be a finite number >= 0.");
+        return ScanForSelectionCore(standardizedScores, windowSize, extremeThreshold);
     }
 
-    private static IEnumerable<SelectionScanWindow> ScanForSelectionCore(IReadOnlyList<double> standardizedScores, int windowSize)
+    private static IEnumerable<SelectionScanWindow> ScanForSelectionCore(
+        IReadOnlyList<double> standardizedScores, int windowSize, double extremeThreshold)
     {
-        int windowIndex = 0;
-        for (int start = 0; start < standardizedScores.Count; start += windowSize)
+        int windowIndex = 0, snpCount = 0, extreme = 0;
+        foreach (double score in standardizedScores)
         {
-            int end = Math.Min(start + windowSize, standardizedScores.Count);
-            int snpCount = end - start;
-            int extreme = 0;
-            for (int i = start; i < end; i++)
-            {
-                if (Math.Abs(standardizedScores[i]) > ExtremeIhsThreshold)
-                    extreme++;
-            }
+            if (double.IsNaN(score))
+                continue;
 
-            yield return new SelectionScanWindow(
-                WindowIndex: windowIndex++,
-                SnpCount: snpCount,
-                ExtremeCount: extreme,
-                ProportionExtreme: (double)extreme / snpCount);
+            snpCount++;
+            if (Math.Abs(score) > extremeThreshold)
+                extreme++;
+            if (snpCount == windowSize)
+            {
+                yield return new SelectionScanWindow(windowIndex++, snpCount, extreme, (double)extreme / snpCount);
+                snpCount = extreme = 0;
+            }
         }
+
+        if (snpCount > 0)
+            yield return new SelectionScanWindow(windowIndex, snpCount, extreme, (double)extreme / snpCount);
     }
 
     /// <summary>
-    /// Integrates the EHH decay curve for one core-allele subset outward in both directions from the
-    /// focal SNP using the trapezoidal rule, summing the areas to the left and right and truncating
-    /// each direction where EHH first drops below the 0.05 cutoff (Voight et al. 2006; Szpiech &amp;
-    /// Hernandez 2014, Eq. 4/7).
+    /// Integrates the EHH decay curve of one core-allele subset outward in both directions from the
+    /// focal SNP (trapezoidal rule) and sums the two areas (Voight et al. 2006; Szpiech &amp;
+    /// Hernandez 2014, Eq. 4/7). NaN when either direction is undefined or fewer than two chromosomes carry the allele.
     /// </summary>
     private static double IntegrateEhh(
         IReadOnlyList<string> haplotypes,
         IReadOnlyList<int> positions,
+        IReadOnlyList<double> map,
         int coreIndex,
-        IReadOnlyList<int> coreChromosomes)
+        IReadOnlyList<int> coreChromosomes,
+        IhsOptions options)
     {
-        double area = 0;
-        area += IntegrateDirection(haplotypes, positions, coreIndex, coreChromosomes, step: +1);
-        area += IntegrateDirection(haplotypes, positions, coreIndex, coreChromosomes, step: -1);
-        return area;
+        // A single chromosome has no pair, hence no EHH (scikit-allel: no pairs → NaN).
+        if (coreChromosomes.Count < 2)
+            return double.NaN;
+
+        return IntegrateDirection(haplotypes, positions, map, coreIndex, coreChromosomes, +1, options)
+             + IntegrateDirection(haplotypes, positions, map, coreIndex, coreChromosomes, -1, options);
     }
 
     private static double IntegrateDirection(
         IReadOnlyList<string> haplotypes,
         IReadOnlyList<int> positions,
+        IReadOnlyList<double> map,
         int coreIndex,
         IReadOnlyList<int> coreChromosomes,
-        int step)
+        int step,
+        IhsOptions options)
     {
+        int n = coreChromosomes.Count;
+        // Haplotype class of every core chromosome over the window core..marker, refined marker by marker:
+        // two chromosomes share a class iff they are identical over the whole window.
+        var classOf = new int[n];
+        var refined = new Dictionary<(int Class, char Allele), int>();
+        var classSizes = new List<int>();
+
         // At the core itself every core-carrying chromosome is identical, so EHH = 1.
         double previousEhh = 1;
-        int previousPos = positions[coreIndex];
         double area = 0;
+        int previous = coreIndex;
 
         for (int marker = coreIndex + step; marker >= 0 && marker < positions.Count; marker += step)
         {
-            int lo = Math.Min(coreIndex, marker);
-            int hi = Math.Max(coreIndex, marker);
-            var window = new List<string>(coreChromosomes.Count);
-            foreach (int chrom in coreChromosomes)
-                window.Add(haplotypes[chrom].Substring(lo, hi - lo + 1));
+            double gap = Math.Abs((double)positions[marker] - positions[previous]);
+            if (options.MaxGap.HasValue && gap > options.MaxGap.Value)
+                return double.NaN;
+            double dx = Math.Abs(map[marker] - map[previous]);
+            if (options.GapScale.HasValue && gap > options.GapScale.Value)
+                dx *= options.GapScale.Value / gap;
 
-            double ehh = CalculateEhh(window);
-            int pos = positions[marker];
+            refined.Clear();
+            classSizes.Clear();
+            for (int c = 0; c < n; c++)
+            {
+                var key = (classOf[c], haplotypes[coreChromosomes[c]][marker]);
+                if (!refined.TryGetValue(key, out int id))
+                {
+                    id = classSizes.Count;
+                    refined.Add(key, id);
+                    classSizes.Add(0);
+                }
 
-            // Add the trapezoid up to this marker, then stop once EHH has decayed below the cutoff.
-            area += (previousEhh + ehh) / 2 * Math.Abs(pos - previousPos);
+                classOf[c] = id;
+                classSizes[id]++;
+            }
 
-            if (ehh < EhhIntegrationCutoff)
-                break;
+            double ehh = EhhFromHaplotypeCounts(classSizes, n);
+            area += (previousEhh + ehh) / 2 * dx;
+
+            // Stop at the first marker where EHH has fallen to the cutoff (that trapezoid is included).
+            if (ehh <= options.MinEhh)
+                return area;
 
             previousEhh = ehh;
-            previousPos = pos;
+            previous = marker;
         }
 
-        return area;
+        // EHH never decayed to the cutoff before the chromosome end.
+        return options.IncludeEdges ? area : double.NaN;
+    }
+
+    /// <summary>Read-only view of integer positions as doubles (physical positions as the integration axis).</summary>
+    private sealed class DoubleView(IReadOnlyList<int> source) : IReadOnlyList<double>
+    {
+        public double this[int index] => source[index];
+        public int Count => source.Count;
+        public IEnumerator<double> GetEnumerator() => source.Select(p => (double)p).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     /// <summary>
     /// Number of unordered pairs C(n, 2) = n(n − 1) / 2.
     /// </summary>
-    private static double Choose2(int n) => n * (n - 1) / 2.0;
+    private static double Choose2(int n) => (double)n * (n - 1) / 2.0;
 
     #endregion
 

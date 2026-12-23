@@ -2434,6 +2434,10 @@ public class PopulationGeneticsFuzzTests
     /// </summary>
     private static Random IhsRng() => new(20260620);
 
+    /// <summary>Integrate to the chromosome edge, no MAF filter, no gap rules: the model of the doc's hand-derived examples
+    /// (scikit-allel <c>include_edges=True, min_maf=0</c>).</summary>
+    private static readonly PopulationGeneticsAnalyzer.IhsOptions IhsEdges = new() { IncludeEdges = true, MinMaf = 0 };
+
     #endregion
 
     #region Positive sanity — the documented §7.1 worked example (iHH_A=10, iHH_D=40, iHS=ln 0.25)
@@ -2461,7 +2465,7 @@ public class PopulationGeneticsFuzzTests
         var haplotypes = new[] { "AA1GG", "AA1GG", "AA1GG", "TC0TC", "GA0AG", "CT0CA" };
         var positions = new[] { 0, 10, 20, 30, 40 };
 
-        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 2);
+        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 2, IhsEdges);
 
         ihs.IhhAncestral.Should().BeApproximately(10.0, 1e-9,
             "3 all-distinct ancestral chromosomes ⇒ EHH_A = 0 at the first flank, ½(1+0)·10 each side, truncated (§7.1)");
@@ -2493,7 +2497,7 @@ public class PopulationGeneticsFuzzTests
         var haplotypes = new[] { "A1A", "A1A", "C0C", "C0C" };
         var positions = new[] { 0, 10, 20 };
 
-        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 1);
+        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 1, IhsEdges);
 
         ihs.IhhAncestral.Should().BeApproximately(20.0, 1e-9,
             "two identical ancestral chromosomes ⇒ EHH_A = 1 throughout ⇒ iHH_A = 10 + 10 (§2.2)");
@@ -2522,7 +2526,7 @@ public class PopulationGeneticsFuzzTests
         var haplotypes = new[] { "AA0GG", "AA0GG", "AA0GG", "TC1TC", "GA1AG", "CT1CA" };
         var positions = new[] { 0, 10, 20, 30, 40 };
 
-        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 2);
+        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 2, IhsEdges);
 
         ihs.IhhAncestral.Should().BeApproximately(40.0, 1e-9, "the identical trio now carries the ancestral allele");
         ihs.IhhDerived.Should().BeApproximately(10.0, 1e-9, "the all-distinct trio now carries the derived allele");
@@ -2554,7 +2558,7 @@ public class PopulationGeneticsFuzzTests
         var haplotypes = new[] { $"A{core}A", $"C{core}T", $"G{core}G", $"A{core}C" };
         var positions = new[] { 0, 10, 20 };
 
-        var act = () => PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 1);
+        var act = () => PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 1, IhsEdges);
 
         act.Should().Throw<ArgumentException>(
             "a fixed/monomorphic focal SNP carries only one allele → iHS is undefined and must be rejected, " +
@@ -2575,7 +2579,7 @@ public class PopulationGeneticsFuzzTests
         var haplotypes = new[] { "GAT", "CAT", "GAC" }; // core column (index 1) is all 'A'
         var positions = new[] { 0, 10, 20 };
 
-        var act = () => PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 1);
+        var act = () => PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 1, IhsEdges);
 
         act.Should().Throw<ArgumentException>(
             "the core allele must be '0' or '1'; any other symbol is an undefined polarization and is rejected (§3.3)");
@@ -2586,15 +2590,10 @@ public class PopulationGeneticsFuzzTests
     #region BE — single locus (one marker, no flanks) ⇒ a DEFINED zero score, not NaN
 
     /// <summary>
-    /// BE "single locus": when there is exactly ONE marker — the focal SNP itself, with no
-    /// flanking markers to decay over — neither direction has a marker to integrate, so
-    /// iHH_A = iHH_D = 0. The doc's score is ln(iHH_A/iHH_D); with both areas 0 that is the
-    /// degenerate ln(0/0). The contract (§3.3 "An empty EHH sample returns 0"; INV-02
-    /// "iHH ≥ 0") requires a DEFINED result, so the implementation collapses the 0/0 to a
-    /// score of 0 rather than emitting NaN. The focal SNP is still polymorphic ('1' and
-    /// '0' both present, derived frequency 1/2) so the monomorphic guard does NOT fire.
-    /// This pins the single-locus boundary: no flank ⇒ zero integrated area ⇒ a clean 0,
-    /// never NaN or ±Infinity.
+    /// BE "single locus": exactly ONE marker (the focal SNP, no flank) with one chromosome per
+    /// allele. A single chromosome has no pair, so EHH and iHH are undefined (scikit-allel NaN),
+    /// and so is ln(iHH_A/iHH_D); the score is NaN, never a fabricated 0 and never ±Infinity.
+    /// The focal SNP is still polymorphic, so the monomorphic guard does NOT fire.
     /// </summary>
     [Test]
     public void CalculateIhs_SingleLocus_NoFlanks_YieldsDefinedZeroScore()
@@ -2602,14 +2601,13 @@ public class PopulationGeneticsFuzzTests
         var haplotypes = new[] { "1", "0" }; // one marker = the core; polymorphic
         var positions = new[] { 5 };
 
-        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 0);
+        var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 0, IhsEdges);
 
-        ihs.IhhAncestral.Should().Be(0.0, "no flanking marker exists to integrate over → iHH_A = 0 (INV-02)");
-        ihs.IhhDerived.Should().Be(0.0, "no flanking marker exists to integrate over → iHH_D = 0 (INV-02)");
-        ihs.UnstandardizedIHS.Should().Be(0.0,
-            "with both integrated areas 0 the score collapses to a DEFINED 0, not the ln(0/0) NaN (§3.3)");
-        ihs.UnstandardizedIHS.Should().NotBe(double.NaN);
-        double.IsInfinity(ihs.UnstandardizedIHS).Should().BeFalse("a single-locus score must be finite");
+        ihs.IhhAncestral.Should().Be(double.NaN, "one chromosome per allele has no pair ⇒ EHH and iHH are undefined (scikit-allel NaN)");
+        ihs.IhhDerived.Should().Be(double.NaN, "one chromosome per allele has no pair ⇒ EHH and iHH are undefined (scikit-allel NaN)");
+        ihs.UnstandardizedIHS.Should().Be(double.NaN,
+            "ln of an undefined ratio is undefined: NaN, never a fabricated 0 (scikit-allel NaN, rehh NA)");
+        double.IsInfinity(ihs.UnstandardizedIHS).Should().BeFalse("a single-locus score must not be infinite");
         ihs.DerivedAlleleFrequency.Should().BeApproximately(0.5, 1e-12, "1 of 2 core chromosomes is derived");
     }
 
@@ -2673,7 +2671,7 @@ public class PopulationGeneticsFuzzTests
         var nullHaps = () => PopulationGeneticsAnalyzer.CalculateIHS(null!, positions, 1);
         nullHaps.Should().Throw<ArgumentNullException>("null haplotypes are rejected (§3.3)");
 
-        var nullPos = () => PopulationGeneticsAnalyzer.CalculateIHS(haps, null!, 1);
+        var nullPos = () => PopulationGeneticsAnalyzer.CalculateIHS(haps, null!, 1, IhsEdges);
         nullPos.Should().Throw<ArgumentNullException>("null positions are rejected (§3.3)");
 
         var negCore = () => PopulationGeneticsAnalyzer.CalculateIHS(haps, positions, -1);
@@ -2682,11 +2680,11 @@ public class PopulationGeneticsFuzzTests
         var bigCore = () => PopulationGeneticsAnalyzer.CalculateIHS(haps, positions, positions.Length);
         bigCore.Should().Throw<ArgumentOutOfRangeException>("coreIndex == positions.Count is out of range (§3.3)");
 
-        var emptyHaps = () => PopulationGeneticsAnalyzer.CalculateIHS(Array.Empty<string>(), positions, 1);
+        var emptyHaps = () => PopulationGeneticsAnalyzer.CalculateIHS(Array.Empty<string>(), positions, 1, IhsEdges);
         emptyHaps.Should().Throw<ArgumentException>("an empty haplotype list has nothing to score (§3.3)");
 
         // One row is shorter than positions.Count → inconsistent length.
-        var ragged = () => PopulationGeneticsAnalyzer.CalculateIHS(new[] { "A1A", "C0" }, positions, 1);
+        var ragged = () => PopulationGeneticsAnalyzer.CalculateIHS(new[] { "A1A", "C0" }, positions, 1, IhsEdges);
         ragged.Should().Throw<ArgumentException>("each haplotype must have one allele per position (§3.3)");
     }
 
@@ -2750,16 +2748,19 @@ public class PopulationGeneticsFuzzTests
             }
 
             PopulationGeneticsAnalyzer.IhsResult result = default;
-            var act = () => result = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex);
+            var act = () => result = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex, IhsEdges);
             act.Should().NotThrow("a random polymorphic, length-consistent panel is always a defined input");
 
-            result.IhhAncestral.Should().BeGreaterThanOrEqualTo(0.0, "iHH is a sum of non-negative trapezoid areas (INV-02)");
-            result.IhhDerived.Should().BeGreaterThanOrEqualTo(0.0, "iHH is a sum of non-negative trapezoid areas (INV-02)");
-            double.IsNaN(result.IhhAncestral).Should().BeFalse("iHH_A must be finite");
-            double.IsNaN(result.IhhDerived).Should().BeFalse("iHH_D must be finite");
+            // iHH is NaN when undefined (a lone chromosome carries the allele) and otherwise a sum of
+            // non-negative trapezoids (INV-02); never ±Infinity.
+            foreach (double ihh in new[] { result.IhhAncestral, result.IhhDerived })
+            {
+                double.IsInfinity(ihh).Should().BeFalse("iHH is never infinite");
+                if (!double.IsNaN(ihh))
+                    ihh.Should().BeGreaterThanOrEqualTo(0.0, "iHH is a sum of non-negative trapezoid areas (INV-02)");
+            }
 
             double s = result.UnstandardizedIHS;
-            double.IsNaN(s).Should().BeFalse("a score over a valid panel is never NaN (the fuzz bar)");
             double.IsInfinity(s).Should().BeFalse("a score over a valid panel is never ±Infinity (the fuzz bar)");
 
             if (result.IhhAncestral > 0 && result.IhhDerived > 0)
@@ -2767,7 +2768,7 @@ public class PopulationGeneticsFuzzTests
                     Math.Log(result.IhhAncestral / result.IhhDerived), 1e-9,
                     "with both areas positive the score is exactly ln(iHH_A/iHH_D) (§2.2)");
             else
-                s.Should().Be(0.0, "with a zero integrated area the documented score is a defined 0 (§3.3)");
+                double.IsNaN(s).Should().BeTrue("an undefined or zero area makes ln(iHH_A/iHH_D) undefined: NaN, not a fabricated 0");
 
             result.DerivedAlleleFrequency.Should().BeInRange(0.0, 1.0, "a derived allele frequency is a proportion");
 
@@ -2780,13 +2781,15 @@ public class PopulationGeneticsFuzzTests
                 flipped[c] = new string(chars);
             }
 
-            var flippedResult = PopulationGeneticsAnalyzer.CalculateIHS(flipped, positions, coreIndex);
+            var flippedResult = PopulationGeneticsAnalyzer.CalculateIHS(flipped, positions, coreIndex, IhsEdges);
 
             // ln(iHH_A/iHH_D) = −ln(iHH_D/iHH_A): flipping swaps the two integrated areas,
             // so the score must be the exact negation (both 0 when either area vanishes).
-            if ((result.IhhAncestral > 0 && result.IhhDerived > 0))
+            if (result.IhhAncestral > 0 && result.IhhDerived > 0)
                 flippedResult.UnstandardizedIHS.Should().BeApproximately(-s, 1e-9,
                     "flipping the ancestral/derived labels negates ln(iHH_A/iHH_D) (INV-04)");
+            else
+                double.IsNaN(flippedResult.UnstandardizedIHS).Should().BeTrue("flipping the labels keeps an undefined score undefined");
         }
     }
 
