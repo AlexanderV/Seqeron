@@ -14,20 +14,22 @@ Cluster split reads into breakpoint candidates.
 
 ## Description
 
-Groups split reads on the same chromosome whose primary positions are within `clusterDistance`, and emits a
-breakpoint for each cluster meeting `minSupport`. The breakpoint position is the average of the cluster's
-primary and supplementary positions, and its quality is `min(support · 15, 100)`.
+Calls `FindBreakpoints` with a wider default window: reads on the same chromosome, clipped on the same side
+(`clipSide`), whose junctions (`supplementaryPosition`) are at most `clusterDistance` from their neighbour form
+one breakpoint when there are at least `minSupport` of them. Position1 = Position2 = the rounded mean junction
+(clipped reads alone do not locate the partner breakend; see `find_split_read_breakpoints`). `strand1` is `+`
+for right clips, `-` for left clips. `quality` is the number of supporting reads.
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L869](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L869)
+- Source: [StructuralVariantAnalyzer.SplitReads.cs#L183](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L183)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `splitReads` | array | Yes | Split reads to cluster |
-| `clusterDistance` | integer | No | Max primary-position distance in a cluster (default 10) |
+| `clusterDistance` | integer | No | Max gap between adjacent junctions in a cluster (default 10) |
 | `minSupport` | integer | No | Minimum supporting reads per cluster (default 2) |
 
 ## Output Schema
@@ -44,13 +46,13 @@ primary and supplementary positions, and its quality is `min(support · 15, 100)
 
 ## Examples
 
-### Example 1: Two nearby split reads
+### Example 1: Two split reads at one junction
 
-Primaries at 1000 and 1004 (within 10) form one breakpoint at position 1002 with quality 30:
+Both junctions are 2000, so the breakpoint is at 2000 with quality 2:
 
 **Response:**
 ```json
-{ "breakpoints": [ { "position1": 1002, "position2": 2000, "supportingReads": 2, "quality": 30 } ] }
+{ "breakpoints": [ { "position1": 2000, "position2": 2000, "supportingReads": 2, "quality": 2 } ] }
 ```
 
 ### Example 2: Below minimum support

@@ -5437,7 +5437,7 @@ public class OncologyProperties
 
     /// <summary>
     /// Label pool blending every mapped COSMIC aetiology subtype (so aggregation, ties and dominance are
-    /// exercised) with unmapped/unknown-aetiology labels (SBS3, SBS8, SBS99) that must contribute to no
+    /// exercised) with unmapped/unknown-aetiology labels (SBS8, SBS12 = COSMIC "Unknown" aetiology; SBS999 absent from COSMIC) that must contribute to no
     /// process. Lower-case "sbs2" probes the documented case-insensitive lookup.
     /// </summary>
     private static readonly string[] SigLabelPool =
@@ -5445,7 +5445,7 @@ public class OncologyProperties
         "SBS1", "SBS5", "SBS2", "SBS13", "SBS4",
         "SBS7a", "SBS7b", "SBS7c", "SBS7d",
         "SBS6", "SBS15", "SBS20", "SBS26",
-        "sbs2", "SBS3", "SBS8", "SBS99",
+        "sbs2", "SBS8", "SBS12", "SBS999",
     };
 
     /// <summary>
@@ -5487,9 +5487,9 @@ public class OncologyProperties
         foreach ((string label, double exposure) in exposures)
         {
             double contribution = exposure / total;
-            if (contribution < cutoff)
+            if (contribution < cutoff || contribution == 0.0)
             {
-                continue;
+                continue; // deconstructSigs: weights < cutoff -> 0; a 0 weight is an absent signature
             }
 
             if (!SigProcessOracleMap.TryGetValue(label, out OncologyAnalyzer.MutationalProcess process))
@@ -5722,7 +5722,7 @@ public class OncologyProperties
     [Category("Property")]
     public void ClassifyMutationalProcess_OnlyUnmappedLabels_YieldNoProcess()
     {
-        var exposures = new (string, double)[] { ("SBS3", 500), ("SBS8", 300), ("SBS99", 200) };
+        var exposures = new (string, double)[] { ("SBS8", 500), ("SBS12", 300), ("SBS999", 200) };
         var result = OncologyAnalyzer.ClassifyMutationalProcess(exposures);
 
         Assert.Multiple(() =>
@@ -5741,10 +5741,10 @@ public class OncologyProperties
     // Theory (STAR-Fusion Haas 2017/2019; Arriba Uhrig 2021; exon-phase rule):
     //   • TotalSupport = split_reads1 + split_reads2 + discordant_mates.            (Arriba; INV-2)
     //   • JunctionReads = split_reads1 + split_reads2.                              (Arriba)
-    //   • A candidate is CALLED iff gene5p ≠ gene3p (distinct genes; INV-1) AND     (STAR-Fusion;
-    //       - junctionReads ≥ minJunctionReads AND total ≥ minSumFrags, OR           INV-3)
-    //       - junctionReads == 0 AND discordant ≥ minSpanningFragsOnly.
-    //   • Calls are ordered by descending TotalSupport (abundance of support).      (INV-4)
+    //   • A candidate is CALLED iff gene5p ≠ gene3p (distinct genes; INV-1) AND     (STAR-Fusion.filter;
+    //       total ≥ minSumFrags AND junctionReads ≥ minJunctionReads AND            INV-3)
+    //       (junctionReads > 0 OR discordant ≥ minSpanningFragsOnly).
+    //   • Calls are ordered by descending STAR-Fusion score J*4+S.                  (INV-4)
     //   • In-frame ⇔ (fivePrimeCodingBases − threePrimeStartPhase) mod 3 == 0.      (INV-5)
     //
     // The detection predicate, support sums and frame rule are reconstructed here
@@ -5766,9 +5766,10 @@ public class OncologyProperties
         from split5 in Gen.Choose(0, 20)
         from split3 in Gen.Choose(0, 20)
         from disc in Gen.Choose(0, 20)
-        from coding in Gen.Choose(-1, 400)
+        from coding in Gen.Frequency((1, Gen.Choose(-1, 5)), (3, Gen.Choose(-1, 400)))
         from phase in Gen.Choose(-1, 2)
-        select new OncologyAnalyzer.FusionCandidate(g5, g3, split5, split3, disc, coding, phase);
+        from ldas in Gen.Elements<bool?>(null, false, true)
+        select new OncologyAnalyzer.FusionCandidate(g5, g3, split5, split3, disc, coding, phase, LargeAnchorSupport: ldas);
 
     /// <summary>A list of 0..8 arbitrary fusion candidates.</summary>
     private static Arbitrary<OncologyAnalyzer.FusionCandidate[]> FusionCandidateListArbitrary() =>
@@ -5795,9 +5796,13 @@ public class OncologyProperties
 
         int junction = c.SplitReads5Prime + c.SplitReads3Prime;
         int total = c.SplitReads5Prime + c.SplitReads3Prime + c.DiscordantMates;
-        return junction >= t.MinJunctionReads
-            ? total >= t.MinSumFrags
-            : c.DiscordantMates >= t.MinSpanningFragsOnly;
+        // STAR-Fusion util/STAR-Fusion.filter remove_fusions_with_insufficient_support (J = junction, S = spanning):
+        //   J+S < min_sum → drop;  J < min_J → drop;  J < 0.5 && S < min_spanning_frags_only → drop;
+        //   S < 0.5 && require_LDAS (default 1) && ldas !~ /YES/i → drop (an undefined ldas never matches).
+        return total >= t.MinSumFrags
+            && junction >= t.MinJunctionReads
+            && (junction > 0 || c.DiscordantMates >= t.MinSpanningFragsOnly)
+            && !(c.DiscordantMates == 0 && c.LargeAnchorSupport != true);
     }
 
     /// <summary>
@@ -5864,7 +5869,8 @@ public class OncologyProperties
 
     /// <summary>
     /// INV-4 (M, checklist "more reads → higher confidence"): the calls are returned ordered by
-    /// non-increasing TotalSupport, so the most strongly supported fusion ranks first. (STAR-Fusion scoring)
+    /// non-increasing STAR-Fusion score (<c>J*4 + S</c>, util/STAR-Fusion.filter score_fusion), so the most strongly
+    /// supported fusion ranks first; the score is recomputed independently from the call's J and S.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property DetectFusions_Results_AreOrderedByDescendingTotalSupport()
@@ -5875,10 +5881,11 @@ public class OncologyProperties
             bool ordered = true;
             for (int i = 1; i < calls.Count; i++)
             {
-                ordered &= calls[i].TotalSupport <= calls[i - 1].TotalSupport;
+                ordered &= calls[i].JunctionReads * 4 + calls[i].DiscordantMates
+                    <= calls[i - 1].JunctionReads * 4 + calls[i - 1].DiscordantMates;
             }
 
-            return ordered.Label($"not descending by support: [{string.Join(",", calls.Select(c => c.TotalSupport))}]");
+            return ordered.Label($"not descending by score: [{string.Join(",", calls.Select(c => c.JunctionReads * 4 + c.DiscordantMates))}]");
         });
     }
 
@@ -5963,6 +5970,9 @@ public class OncologyProperties
             OncologyAnalyzer.FusionReadingFrame expected =
                 c.FivePrimeCodingBases < 0 || c.ThreePrimeStartPhase < 0 || c.ThreePrimeStartPhase >= 3
                     ? OncologyAnalyzer.FusionReadingFrame.Unknown
+                    // WP5 (Arriba executed): fewer than 3 upstream coding bases = no complete upper-case 5' codon -> out-of-frame.
+                    : c.FivePrimeCodingBases < 3
+                        ? OncologyAnalyzer.FusionReadingFrame.OutOfFrame
                     : (c.FivePrimeCodingBases - c.ThreePrimeStartPhase) % 3 == 0
                         ? OncologyAnalyzer.FusionReadingFrame.InFrame
                         : OncologyAnalyzer.FusionReadingFrame.OutOfFrame;
@@ -5987,21 +5997,25 @@ public class OncologyProperties
     }
 
     /// <summary>
-    /// Anchor (INV-3 spanning-only boundary): a junction-free candidate is called iff its discordant
-    /// fragments reach MIN_SPANNING_FRAGS_ONLY (=5): exactly 5 passes, 4 is rejected. (STAR-Fusion default)
+    /// Anchor (INV-3 spanning-only boundary): STAR-Fusion's default min_junction_reads=1 rejects every junction-free
+    /// candidate (<c>J &lt; min_J</c>); with min_junction_reads=0 (--max_sensitivity style) the spanning-only rule
+    /// MIN_SPANNING_FRAGS_ONLY (=5) applies: exactly 5 passes, 4 is rejected.
     /// </summary>
     [Test]
     [Category("Property")]
     public void DetectFusions_SpanningOnlyBoundary_FiveDetected_FourRejected()
     {
-        var passing = OncologyAnalyzer.DetectFusions(new[] { new OncologyAnalyzer.FusionCandidate("CD74", "ROS1", 0, 0, 5) });
-        var failing = OncologyAnalyzer.DetectFusions(new[] { new OncologyAnalyzer.FusionCandidate("NCOA4", "RET", 0, 0, 4) });
+        var t = new OncologyAnalyzer.FusionDetectionThresholds(MinJunctionReads: 0);
+        var passing = OncologyAnalyzer.DetectFusions(new[] { new OncologyAnalyzer.FusionCandidate("CD74", "ROS1", 0, 0, 5) }, t);
+        var failing = OncologyAnalyzer.DetectFusions(new[] { new OncologyAnalyzer.FusionCandidate("NCOA4", "RET", 0, 0, 4) }, t);
+        var byDefault = OncologyAnalyzer.DetectFusions(new[] { new OncologyAnalyzer.FusionCandidate("CD74", "ROS1", 0, 0, 5) });
 
         Assert.Multiple(() =>
         {
-            Assert.That(passing, Has.Count.EqualTo(1), "0 junction reads, 5 discordant ≥ MIN_SPANNING_FRAGS_ONLY (5) ⇒ detected.");
+            Assert.That(passing, Has.Count.EqualTo(1), "min_J=0, 0 junction reads, 5 discordant ≥ MIN_SPANNING_FRAGS_ONLY (5) ⇒ detected.");
             Assert.That(passing[0].TotalSupport, Is.EqualTo(5), "Total support = discordant = 5.");
-            Assert.That(failing, Is.Empty, "0 junction reads, 4 discordant < 5 ⇒ rejected.");
+            Assert.That(failing, Is.Empty, "min_J=0, 0 junction reads, 4 discordant < 5 ⇒ rejected.");
+            Assert.That(byDefault, Is.Empty, "Default min_junction_reads=1: J=0 < 1 ⇒ rejected even with 5 spanning fragments (STAR-Fusion.filter).");
         });
     }
 
@@ -6284,13 +6298,18 @@ public class OncologyProperties
     private static Gen<string> DnaStringGen(int length) =>
         Gen.Elements('A', 'C', 'G', 'T').ArrayOf(length).Select(cs => new string(cs));
 
-    /// <summary>An arbitrary breakpoint for AnalyzeBreakpoint: random sites and a valid codon phase (0..2).</summary>
+    /// <summary>
+    /// An arbitrary breakpoint for AnalyzeBreakpoint: random sites, a valid codon phase (0..2), coding-base counts biased towards
+    /// the 0..5 boundary of the Arriba "complete codon" rule, and the optional retained-stop / 3' retained-coding-base fields.
+    /// </summary>
     private static Arbitrary<OncologyAnalyzer.FusionBreakpoint> BreakpointArbitrary() =>
         (from site5 in Gen.Elements(Enum.GetValues<OncologyAnalyzer.BreakpointSite>())
          from site3 in Gen.Elements(Enum.GetValues<OncologyAnalyzer.BreakpointSite>())
-         from coding in Gen.Choose(0, 300)
+         from coding in Gen.Frequency((1, Gen.Choose(0, 5)), (1, Gen.Choose(0, 300)))
          from phase in Gen.Choose(0, 2)
-         select new OncologyAnalyzer.FusionBreakpoint("GENE5", "GENE3", site5, site3, coding, phase)).ToArbitrary();
+         from stop in Gen.Elements(false, true)
+         from r3 in Gen.Frequency((2, Gen.Constant(-1)), (1, Gen.Choose(0, 5)), (1, Gen.Choose(0, 300)))
+         select new OncologyAnalyzer.FusionBreakpoint("GENE5", "GENE3", site5, site3, coding, phase, stop, r3)).ToArbitrary();
 
     /// <summary>
     /// A protein-prediction problem: two short DNA CDS sequences with in-range junction offsets
@@ -6310,12 +6329,13 @@ public class OncologyProperties
 
     /// <summary>
     /// INV-1 + INV-2 (P, checklist "reading frame correctly derived"): AnalyzeBreakpoint reports
-    /// BreakpointInCoding iff both sites are CDS; a frame call is made only then and equals InFrame ⟺
-    /// (coding − phase) mod 3 == 0, OutOfFrame otherwise; non-coding junctions are NotPredicted. Sites are
+    /// BreakpointInCoding iff both sites are CDS; the frame call follows the Arriba site table (WP5 executed oracle):
+    /// InFrame ⟺ ≥ 3 coding bases on each side of the junction and (coding − phase) mod 3 == 0, OutOfFrame otherwise;
+    /// 5'UTR / intergenic-without-stop 5' breakpoints are NotPredicted, 3'UTR (or retained stop) is StopCodon. Sites are
     /// carried through unchanged. (TestSpec §3 INV-1/2)
     /// </summary>
     [FsCheck.NUnit.Property]
-    public Property AnalyzeBreakpoint_FrameCall_MatchesCodonPhaseOracle_OnlyForCodingJunctions()
+    public Property AnalyzeBreakpoint_FrameCall_MatchesCodonPhaseOracle_FollowsArribaSiteTable()
     {
         return Prop.ForAll(BreakpointArbitrary(), bp =>
         {
@@ -6323,18 +6343,44 @@ public class OncologyProperties
 
             bool bothCoding = bp.Site5Prime == OncologyAnalyzer.BreakpointSite.Cds
                               && bp.Site3Prime == OncologyAnalyzer.BreakpointSite.Cds;
-            OncologyAnalyzer.BreakpointFrameStatus expected = bothCoding
-                ? ((bp.FivePrimeCodingBases - bp.ThreePrimeStartPhase) % 3 == 0
+            // Independent oracle of the Arriba reading_frame site table (annotate_protein_domains.cpp, get_fusion_peptide_sequence /
+            // is_in_frame; verified by executing the compiled Arriba code, WP5 harness, see OncologyAnalyzer_ArribaFrameOracle_Tests):
+            //  * a residue is upper case (in-frame evidence) only when all three bases come from one partner, so < 3 coding bases
+            //    upstream, or < 3 retained 3' coding bases, give out-of-frame whatever the phase;
+            //  * a 5' breakpoint in a non-CDS site with no coding base upstream has no peptide ('.'), unless the stop codon is retained.
+            OncologyAnalyzer.BreakpointFrameStatus expected;
+            var s5 = bp.Site5Prime;
+            var s3 = bp.Site3Prime;
+            bool nonCds5 = s5 != OncologyAnalyzer.BreakpointSite.Cds;
+            if (s5 == OncologyAnalyzer.BreakpointSite.FivePrimeUtr)
+                expected = OncologyAnalyzer.BreakpointFrameStatus.NotPredicted;
+            else if (s5 == OncologyAnalyzer.BreakpointSite.ThreePrimeUtr)
+                expected = OncologyAnalyzer.BreakpointFrameStatus.StopCodon;
+            else if (s5 == OncologyAnalyzer.BreakpointSite.Intergenic)
+                expected = bp.FivePrimeStopCodonRetained
+                    ? OncologyAnalyzer.BreakpointFrameStatus.StopCodon
+                    : OncologyAnalyzer.BreakpointFrameStatus.NotPredicted;
+            else if (nonCds5 && bp.FivePrimeStopCodonRetained)
+                expected = OncologyAnalyzer.BreakpointFrameStatus.StopCodon;
+            else if (nonCds5 && bp.FivePrimeCodingBases == 0)
+                expected = OncologyAnalyzer.BreakpointFrameStatus.NotPredicted;
+            else if (s3 == OncologyAnalyzer.BreakpointSite.ThreePrimeUtr
+                     || (s3 == OncologyAnalyzer.BreakpointSite.Intergenic && bp.ThreePrimeCodingBases < 3)
+                     || (bp.ThreePrimeCodingBases is >= 0 and < 3))
+                expected = OncologyAnalyzer.BreakpointFrameStatus.OutOfFrame;
+            else if (bp.FivePrimeCodingBases < 3)
+                expected = OncologyAnalyzer.BreakpointFrameStatus.OutOfFrame;
+            else
+                expected = (bp.FivePrimeCodingBases - bp.ThreePrimeStartPhase) % 3 == 0
                     ? OncologyAnalyzer.BreakpointFrameStatus.InFrame
-                    : OncologyAnalyzer.BreakpointFrameStatus.OutOfFrame)
-                : OncologyAnalyzer.BreakpointFrameStatus.NotPredicted;
+                    : OncologyAnalyzer.BreakpointFrameStatus.OutOfFrame;
 
             bool ok = result.BreakpointInCoding == bothCoding
                       && result.FrameStatus == expected
                       && result.Site5Prime == bp.Site5Prime
                       && result.Site3Prime == bp.Site3Prime;
             return ok.Label($"sites={bp.Site5Prime}/{bp.Site3Prime} coding={bp.FivePrimeCodingBases} phase={bp.ThreePrimeStartPhase}: " +
-                $"frame={result.FrameStatus} (expected {expected}), inCoding={result.BreakpointInCoding}");
+                $"stop={bp.FivePrimeStopCodonRetained} r3={bp.ThreePrimeCodingBases}: frame={result.FrameStatus} (expected {expected}), inCoding={result.BreakpointInCoding}");
         });
     }
 
@@ -6378,7 +6424,7 @@ public class OncologyProperties
 
     /// <summary>
     /// INV-2 (effect in prediction): the reported frame Effect is InFrame iff the junction keeps codon phase
-    /// (j3 ∈ {0,1,2} and (j5 − j3) mod 3 == 0), OutOfFrame otherwise — the AGFusion 3'-gene-frame rule.
+    /// ((j5 − j3 mod 3) mod 3 == 0, the codon phase of the 3' offset), OutOfFrame otherwise; StopCodon when the first stop has ≥ 2 bases in the 5' prefix.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property PredictFusionProtein_Effect_FollowsCodonPhaseRule()
@@ -6386,9 +6432,20 @@ public class OncologyProperties
         return Prop.ForAll(FusionProteinProblemArbitrary(), t =>
         {
             var prediction = OncologyAnalyzer.PredictFusionProtein(CdsBreakpoint(t.j5, t.j3), (t.cds5, t.cds3));
-            OncologyAnalyzer.BreakpointFrameStatus expected = t.j3 < 3 && (t.j5 - t.j3) % 3 == 0
-                ? OncologyAnalyzer.BreakpointFrameStatus.InFrame
-                : OncologyAnalyzer.BreakpointFrameStatus.OutOfFrame;
+            // Independent oracle: first stop codon index (whole codons of the chimeric CDS) with >= 2 bases from the 5' prefix
+            // → Arriba stop-codon; else in-frame iff (j5 - j3 mod 3) mod 3 == 0 (AGFusion: len5 + len3 multiple of 3 for whole-codon CDS).
+            (string _, bool stop) = OracleTranslate(prediction.ChimericCds);
+            int stopIndex = -1;
+            for (int i = 0; i + 3 <= prediction.ChimericCds.Length - prediction.ChimericCds.Length % 3 && stopIndex < 0; i += 3)
+            {
+                if (StandardCodonTableOracle[prediction.ChimericCds.Substring(i, 3)] == '*') stopIndex = i;
+            }
+
+            OncologyAnalyzer.BreakpointFrameStatus expected = stop && t.j5 - stopIndex >= 2
+                ? OncologyAnalyzer.BreakpointFrameStatus.StopCodon
+                : (t.j5 - t.j3 % 3) % 3 == 0
+                    ? OncologyAnalyzer.BreakpointFrameStatus.InFrame
+                    : OncologyAnalyzer.BreakpointFrameStatus.OutOfFrame;
             return (prediction.Effect == expected)
                 .Label($"effect {prediction.Effect} ≠ expected {expected} (j5={t.j5}, j3={t.j3})");
         });
@@ -7946,11 +8003,11 @@ public class OncologyProperties
     }
 
     /// <summary>
-    /// <c>IsCtDnaDetected</c> equals the independent rule "λ ≥ 1 AND p ≥ minDetectionProbability" — at least
-    /// one mutant molecule expected and the Poisson probability reaches the operating point. (Avanzini 2020; Newman 2014)
+    /// <c>IsCtDnaDetected</c> equals the independent rule "p ≥ minDetectionProbability"; with
+    /// <c>requireExpectedMolecule</c> it additionally needs λ ≥ 1. (Avanzini 2020; the model has no λ floor)
     /// </summary>
     [FsCheck.NUnit.Property]
-    public Property IsCtDnaDetected_RequiresLambdaAtLeastOne_AndProbabilityThreshold()
+    public Property IsCtDnaDetected_FollowsProbabilityThreshold_WithOptionalLambdaFloor()
     {
         var arb = (from n in GenomeEquivalentsGen()
                    from d in MafGen()
@@ -7962,8 +8019,10 @@ public class OncologyProperties
         {
             bool actual = OncologyAnalyzer.IsCtDnaDetected(t.n, t.d, t.k, t.minP);
             double lambda = (double)t.n * t.d * t.k;
-            bool oracle = lambda >= 1.0 && (1.0 - Math.Exp(-lambda)) >= t.minP;
-            return (actual == oracle).Label($"detected={actual} ≠ oracle {oracle} (λ={lambda}, minP={t.minP})");
+            bool oracle = OncologyAnalyzer.CtDnaDetectionProbability(t.n, t.d, t.k) >= t.minP;
+            bool withFloor = OncologyAnalyzer.IsCtDnaDetected(t.n, t.d, t.k, t.minP, requireExpectedMolecule: true);
+            return (actual == oracle && withFloor == (oracle && lambda >= 1.0))
+                .Label($"detected={actual} ≠ oracle {oracle} (λ={lambda}, minP={t.minP}, withFloor={withFloor})");
         });
     }
 
@@ -8039,8 +8098,8 @@ public class OncologyProperties
             Assert.That(OncologyAnalyzer.ExpectedMutantMolecules(15_000, 0.001), Is.EqualTo(15.0).Within(CtDnaTolerance),
                 "Pessoa: λ = 15000·0.001 = 15.");
             Assert.That(OncologyAnalyzer.CtDnaDetectionProbability(15_000, 0.001), Is.GreaterThan(0.999), "λ = 15 ⇒ p ≈ 1.");
-            Assert.That(OncologyAnalyzer.IsCtDnaDetected(15_000, 0.001), Is.True, "λ = 15 ≥ 1 and p ≈ 1 ≥ 0.95 ⇒ detected.");
-            Assert.That(OncologyAnalyzer.IsCtDnaDetected(100, 0.001), Is.False, "λ = 0.1 < 1 ⇒ not detected.");
+            Assert.That(OncologyAnalyzer.IsCtDnaDetected(15_000, 0.001), Is.True, "λ = 15 ⇒ p ≈ 1 ≥ 0.95 ⇒ detected.");
+            Assert.That(OncologyAnalyzer.IsCtDnaDetected(100, 0.001), Is.False, "λ = 0.1 ⇒ p = 0.095 < 0.95 ⇒ not detected.");
             Assert.That(OncologyAnalyzer.CalculateTumorFraction(new[] { new OncologyAnalyzer.VariantObservation("chr1", 1, "A", "T", 30, 100, 0, 0) }),
                 Is.EqualTo(0.60).Within(CtDnaTolerance), "TF = 2·0.30 = 0.60.");
             Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.CtDnaDetectionProbability(100, 1.5), "d must be in [0,1].");
@@ -9444,9 +9503,9 @@ public class OncologyProperties
     // -------------------------------------------------------------------------
     // Theory (Korbel & Campbell 2013; Cortés-Ciriano 2020; Magrangeas 2011):
     //   • Oscillation count = adjacent copy-number state transitions, in [0, n−1].   (R count ≥ 0)
-    //   • Breakpoint clustering: gaps exponential under the random null (CV=1); CV>1 ⇒ clustered.
+    //   • Breakpoint clustering: gaps exponential under the random null (CV=1); rejected (KS p<0.05) with CV>1 ⇒ clustered.
     //   • Chromothripsis ⟺ 2–3 distinct CN states ∧ ≥10 oscillations ∧ ≥6 clustered SVs.  (P pattern)
-    //   • Confidence: oscillating segments ≥7 ⇒ High, ≥4 ⇒ Low, else None.
+    //   • Confidence: longest contiguous two-state run ≥7 segments ⇒ High, ≥4 ⇒ Low, else None.
     //
     // The transition count, the gap-CV clustering test and the hallmark gate are
     // reconstructed independently — NOT routed through production — so a wrong
@@ -9482,7 +9541,7 @@ public class OncologyProperties
     /// <summary>
     /// R (breakpoint count ≥ 0) + clustering: <c>TestBreakpointClustering</c> reports the breakpoint count and
     /// matches the independent gap-CV oracle — fewer than three breakpoints (or coincident ones) are not
-    /// clustered; otherwise IsClustered ⟺ CV(gaps) &gt; 1. (Korbel & Campbell 2013 exponential null)
+    /// clustered; otherwise IsClustered ⟺ CV(gaps) &gt; 1 and the Kolmogorov–Smirnov p-value is below 0.05. (Korbel & Campbell 2013 exponential null)
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property TestBreakpointClustering_MatchesGapCvOracle()
@@ -9517,7 +9576,7 @@ public class OncologyProperties
                     double cv = Math.Sqrt(variance) / mean;
                     oracleOk = Math.Abs(result.MeanGap - mean) < SvTolerance * Math.Max(1.0, mean)
                                && Math.Abs(result.CoefficientOfVariation - cv) < 1e-6 * Math.Max(1.0, cv)
-                               && result.IsClustered == (cv > 1.0);
+                               && result.IsClustered == (cv > 1.0 && result.PValue < 0.05);
                 }
             }
 
@@ -9552,7 +9611,20 @@ public class OncologyProperties
                 }
             }
 
-            int oscSeg = osc > 0 ? osc + 1 : 0;
+            // Brute force: longest sub-profile without equal neighbours (duplicates removed first) that uses only two states.
+            var merged = t.states.Where((s, i) => i == 0 || s != t.states[i - 1]).ToArray();
+            int oscSeg = 0;
+            for (int from = 0; from < merged.Length; from++)
+            {
+                for (int to = from + 2; to <= merged.Length; to++)
+                {
+                    if (merged[from..to].Distinct().Count() == 2)
+                    {
+                        oscSeg = Math.Max(oscSeg, to - from);
+                    }
+                }
+            }
+
             int distinct = t.states.Length == 0 ? 0 : t.states.Distinct().Count();
             var conf = oscSeg >= 7 ? OncologyAnalyzer.ChromothripsisConfidence.High
                 : oscSeg >= 4 ? OncologyAnalyzer.ChromothripsisConfidence.Low

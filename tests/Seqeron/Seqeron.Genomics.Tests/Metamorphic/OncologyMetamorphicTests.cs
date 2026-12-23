@@ -1034,7 +1034,7 @@ public class OncologyMetamorphicTests
         var candidates = new[]
         {
             new OncologyAnalyzer.FusionCandidate("EML4", "ALK", 10, 5, 3),  // passes (total 18)
-            new OncologyAnalyzer.FusionCandidate("BCR", "ABL1", 2, 1, 0),   // passes (junction 3, total 3)
+            new OncologyAnalyzer.FusionCandidate("BCR", "ABL1", 2, 1, 0, LargeAnchorSupport: true),   // passes (junction 3, total 3; S = 0 needs LDAS = YES under require_LDAS)
             new OncologyAnalyzer.FusionCandidate("SELF", "SELF", 50, 50, 50), // self-fusion → excluded
             new OncologyAnalyzer.FusionCandidate("FOO", "BAR", 0, 0, 2),    // no junction, disc 2 < 5 → fails
         };

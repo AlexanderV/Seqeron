@@ -46,18 +46,18 @@ public record FastqFormatResult(string Fastq);
 public record FastqWriteResult(string FilePath, int RecordsWritten, long TotalBases);
 public record BedRecordResult(
     string Chrom,
-    int ChromStart,
-    int ChromEnd,
-    int Length,
+    long ChromStart,
+    long ChromEnd,
+    long Length,
     string? Name = null,
     int? Score = null,
     string? Strand = null,
-    int? ThickStart = null,
-    int? ThickEnd = null,
+    long? ThickStart = null,
+    long? ThickEnd = null,
     string? ItemRgb = null,
     int? BlockCount = null,
-    List<int>? BlockSizes = null,
-    List<int>? BlockStarts = null);
+    List<long>? BlockSizes = null,
+    List<long>? BlockStarts = null);
 public record BedParseResult(List<BedRecordResult> Records, int Count);
 public record BedFilterResult(
     List<BedRecordResult> Records,
@@ -75,7 +75,26 @@ public record VcfRecordResult(
     double? Qual,
     List<string> Filter,
     Dictionary<string, string> Info,
-    string VariantType);
+    string VariantType)
+{
+    /// <summary>INFO values split and percent-decoded ('.' as null); only when requested.</summary>
+    public Dictionary<string, List<string?>>? InfoValues { get; init; }
+}
+public record VcfDiagnosticResult(int Line, string Kind, string Field, int? SampleIndex, bool RejectedByHtslib, string Message);
+public record VcfValidateResult(bool Valid, int Count, List<VcfDiagnosticResult> Diagnostics);
+public record FastqPositionResult(
+    int Position,
+    int Count,
+    double Mean,
+    int Median,
+    int LowerQuartile,
+    int UpperQuartile,
+    int Percentile10,
+    int Percentile90);
+public record FastqPositionQualityResult(List<FastqPositionResult> Positions, int ReadCount);
+public record FastqCombineOverlapResult(string Sequence, string Quality, int Length);
+public record ContigRecordResult(string Accession, int Length, string Sequence, List<string> Diagnostics);
+public record ContigAssembleResult(List<ContigRecordResult> Records, int Count);
 public record VcfParseResult(List<VcfRecordResult> Records, int Count);
 public record VcfStatisticsResult(
     int TotalVariants,
@@ -108,7 +127,28 @@ public record GffRecordResult(
     string Strand,
     int? Phase,
     Dictionary<string, string> Attributes,
-    string? GeneName);
+    string? GeneName)
+{
+    /// <summary>The parsed Target attribute, or null.</summary>
+    public GffTargetResult? Target { get; init; }
+
+    /// <summary>The parsed Gap attribute, or null.</summary>
+    public List<GffGapOperationResult>? Gap { get; init; }
+}
+public record GffTargetResult(string TargetId, int Start, int End, string? Strand);
+public record GffGapOperationResult(string Code, int Length);
+public record GffSequenceRegionResult(string Seqid, int Start, int End);
+public record GffCommentResult(int RecordIndex, string Text);
+public record GffSequenceResult(string Id, string? Description, string Sequence, int Length);
+public record GffDocumentResult(
+    string? Version,
+    List<GffSequenceRegionResult> SequenceRegions,
+    List<string> Directives,
+    List<GffRecordResult> Records,
+    List<GffCommentResult> Comments,
+    List<GffSequenceResult> Sequences,
+    int Count);
+public record GffConvertResult(string Content, string Format, int LinesWritten);
 public record GffParseResult(List<GffRecordResult> Records, int Count);
 public record GffStatisticsResult(
     int TotalFeatures,

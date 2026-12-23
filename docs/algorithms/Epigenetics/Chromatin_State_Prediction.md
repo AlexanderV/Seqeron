@@ -20,10 +20,13 @@ that locus. The unit has three layers:
    posterior decoding (forward-backward), maximum-posterior segmentation (`SegmentChromatinStates`),
    the single-locus Roadmap call (`PredictRoadmapChromatinState`) and ChromHMM's Poisson-background
    binarization (`BinarizeReadCounts`) reproduce `ChromHMM.jar` v1.28 exactly (oracle-tested).
-2. **The signature table** `PredictChromatinState`: each mark is binarized at a fixed threshold and the
-   present-mark *set* is mapped to its canonical state per the Roadmap mnemonic definitions [3]. It is a
-   context-free summary of those definitions, not the learned HMM (it agrees with the 18-state model on
-   39 of the 64 binary patterns; see 2.5).
+2. **`PredictChromatinState` / `AnnotateHistoneModifications`** take a `ChromatinStateMethod`: the default
+   **`Roadmap18`** binarizes each mark at a fixed threshold and returns the single-locus argmax of the published
+   18-state model (`PredictRoadmapChromatinState`, stationary prior) collapsed to the nine-class `ChromatinState`;
+   `Roadmap15` does the same with the 15-state core-marks model (`PredictRoadmap15ChromatinState`, H3K27ac unused);
+   **`SignatureTable`** is the legacy hand-written present-mark-set rule (a context-free summary of the Roadmap mnemonic
+   definitions [3], not the learned HMM: it agrees with the 18-state model on 39 of the 64 binary patterns; see 2.5).
+   Verified over all 64 (18-state) / 32 (15-state) patterns against an independent numpy decode of the model files.
 3. **Accessibility peaks and imprinting screens** (`FindAccessibleRegions` = MACS3 `bdgpeakcall`;
    `PredictImprintedGenes[FromAlleleCounts]`), see 5.2.
 
@@ -69,13 +72,13 @@ H3K27ac [3]. The canonical mark-set → state mapping used here [3]:
 
 ### 2.5 Comparison with Related Methods (Optional)
 
-| Aspect | `PredictChromatinState` (signature table) | `ChromHmmModel` (implemented) |
+| Aspect | `SignatureTable` method (legacy) | `ChromHmmModel` / `Roadmap18`, `Roadmap15` methods |
 |--------|----------------------------|-----------------|
 | Parameters | fixed canonical mark→state map | the Roadmap 15/18-state emission/transition probabilities (learned on 127 epigenomes, embedded) |
 | Spatial context | none (per-locus) | HMM transitions across the genome (`Posterior`, `SegmentChromatinStates`); a single locus uses prior × emissions |
-| Determinism | deterministic, dataset-independent | deterministic given the model; `LearnModel` (training) is not implemented |
+| Determinism | deterministic, dataset-independent | deterministic given the model; `LearnChromHmmModel` training is deterministic given the seed |
 
-Conformance of the table with the 18-state model (stationary prior, 64 patterns of the six marks, collapsed to the
+Conformance of the legacy `SignatureTable` with the 18-state model (stationary prior, 64 patterns of the six marks, collapsed to the
 nine classes): 39 agree, 25 differ. The differences are the model's finer states: any H3K9me3 together with H3K36me3 or
 H3K4me3 → ZNF/Rpts (the table says Transcribed / ActivePromoter); H3K27ac alone → EnhA2 (table: LowSignal); H3K4me1 or
 H3K27ac with H3K36me3 → genic enhancer (table: Weak/ActiveEnhancer/Transcribed); H3K36me3 + H3K27me3 → ReprPC (table:
@@ -157,14 +160,19 @@ start and `End` the last covered base (the MACS bed end is `End + 1`); the score
 `SummitPosition` the MACS summit (the middle of the runs of equal adjacent bins tied for the maximum, a run being
 represented by its midpoint, because MACS merges equal adjacent bedGraph rows). Verified against `macs3 bdgpeakcall` 3.1.0
 over 10 parameter sets. MACS stores scores as float32; this implementation compares doubles (differences only for scores
-within 1e-7 relative of the cutoff). `PeakType` (Strong > 0.8, Moderate > 0.5) is an unsourced presentation label and does not
-affect which regions are returned. The repository suffix tree is **not** applicable (numeric peak calling). The full MACS
+within 1e-7 relative of the cutoff). `PeakType` is the constant `narrowPeak` (the MACS output class; the earlier unsourced Strong/Moderate/Weak score tiers
+were removed); `NearbyGenes` is empty unless the overload taking `GeneAnnotation` intervals is used, which lists the
+features overlapping the peak with the `AnnotateDMRs` rule (`peak.Start < f.End && f.Start <= peak.End`). The repository suffix tree is **not** applicable (numeric peak calling). The full MACS
 `callpeak` upstream stages (fragment pileup, local λ, Poisson −log10 p/q) need aligned reads and a control track and are not
 part of this score-track API.
 
-**Imprinting.** `PredictImprintedGenes` is an allelic-methylation-difference screen with the criterion of published
-imprinting screens (|Δ| > 0.30, Court 2014; |Δ| > 0.20 with p < 0.001, Akbari 2022); its default 0.4, score and `HasDMR`
-flag are declared library policy. `PredictImprintedGenesFromAlleleCounts` adds the statistical version (Fisher exact +
+**Imprinting.** `PredictImprintedGenesByCriterion` applies a published allelic-DMR criterion to maternal/paternal
+methylation fractions: `Court2014` (average |Δβ| > 0.3 over ≥ 3 informative probes; optional normal-tissue conditions
+β between the parental values and within 0.25–0.75; Court et al. 2014, Genome Res 24:554, Methods, PMC3975056 — the Limma
+P < 0.05 leg needs per-probe data and is not evaluated) or `Akbari2022Delta` (|Δ| > 0.20; the p < 0.001 leg needs read
+counts, see below). `ImprintingScore` is |Δ| and `HasDMR` the criterion outcome. The older `PredictImprintedGenes`
+(default `minDifference` 0.4, relative score, `HasDMR = |Δ| > 0.5`) is kept as the **legacy** overload; its values are declared
+library policy. `PredictImprintedGenesFromAlleleCounts` adds the statistical version (Fisher exact +
 Benjamini–Hochberg, Akbari 2022 defaults). Sequence-feature imprint classifiers (Luedi 2005/2007) are trained models whose
 parameters are not published; AIMER (Comput Struct Biotechnol J 2023) is a read-level caller needing aligned bisulfite
 BAMs — neither is implemented.
@@ -186,11 +194,22 @@ read counts (`BinarizeReadCounts`: present iff count ≥ max{t : P(X ≥ t) ≥ 
 
 **Intentionally simplified (declared):**
 
-- `PredictChromatinState`/`AnnotateHistoneModifications` are context-free signature tables over a fixed presence threshold (default 0.5 on a normalized signal), not the model; the model path is `PredictRoadmapChromatinState` / `SegmentChromatinStates` / `BinarizeReadCounts`.
+- `PredictChromatinState`/`AnnotateHistoneModifications` are context-free single-locus calls over a fixed presence threshold (default 0.5 on a normalized signal): by default the Roadmap model argmax with the stationary prior (no transition context); the legacy `SignatureTable` is a hand-written rule. Whole-chromosome decoding with the transition matrix is `SegmentChromatinStates`; read counts are binarized with `BinarizeReadCounts`.
+- The collapse of the 15-/18-state mnemonics to the nine-class `ChromatinState` is a library summary (not part of the Roadmap release); the 15-state model has no H3K27ac, so its enhancers are all `WeakEnhancer`.
 
-**Not implemented:**
+**Also implemented (audit A9/A10), oracle-checked against `ChromHMM.jar` v1.28:**
 
-- Model learning (`LearnModel`: EM training of a new model on user data), and the ChromHMM enrichment/browser utilities; **users should rely on:** ChromHMM for de novo state discovery.
+- `LearnChromHmmModel` — ChromHMM `LearnModel`: Baum-Welch training with the information, random (`java.util.Random`
+  replicated) and load initialisations, incremental (default) or standard (`-p`) EM, pseudocounts, `-z` transition
+  elimination, `-d`/`-r` stopping and the emission / transition / fixed state orderings. Initial, transition and emission
+  probabilities agree with the jar to 1e-9 on ten option sets; `ChromHmmModel.Write` writes the jar's model file format.
+- `OverlapEnrichment`, `NeighborhoodEnrichment`, `CompareModels`, `ReorderStates` / `ReorderSegments`,
+  `ToBrowserDenseBed` / `ToBrowserExpandedBed` (with the Roadmap 15/18-state colormaps).
+- MCP: `learn_chromatin_model`, `reorder_chromatin_model`, `compare_chromatin_models`, `chromatin_overlap_enrichment`,
+  `chromatin_neighborhood_enrichment`, `chromatin_browser_bed`.
+
+**Outside this API:** ChromHMM's file-system layer (directory/gzip input, image and web-page output); callers pass the
+matrices and intervals. Binary files must be passed in ordinal file-name order to reproduce the jar's visiting order.
 
 ### 5.4 Deviations and Assumptions (Optional)
 
@@ -213,8 +232,8 @@ read counts (`BinarizeReadCounts`: present iff count ≥ max{t : P(X ≥ t) ≥ 
 
 ### 6.2 Limitations
 
-`PredictChromatinState` is per-locus only and assumes pre-normalized signals (use `ChromHmmModel`/`BinarizeReadCounts` for the
-model with spatial context); ChromHMM model *training* is not implemented; the single-locus 18-state posterior depends on
+`PredictChromatinState` is per-locus only and assumes pre-normalized (or ChromHMM-binarized) signals (use `ChromHmmModel`/`BinarizeReadCounts` for the
+model with spatial context); the single-locus 18-state posterior depends on
 the chosen prior and is near-tied for some patterns (H3K9me3 alone: ZNF/Rpts 0.441 vs Het 0.416).
 
 ## 7. Examples and Related Material (Optional)

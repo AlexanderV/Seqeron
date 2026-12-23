@@ -22,6 +22,11 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_open_reading_frames` | X | ORFs in all six frames (analysis path) | `GenomicAnalyzer.FindOpenReadingFrames` |
 | `predict_genes` | A | ORF-based gene prediction | `GenomeAnnotator.PredictGenes` |
 | `coding_potential` | A | CPAT hexamer coding-potential score | `GenomeAnnotator.CalculateCodingPotential` |
+| `fickett_score` | A | Fickett TESTCODE coding statistic (whole sequence) | `GenomeAnnotator.CalculateFickettScore` |
+| `fickett_scan` | A | Windowed Fickett TESTCODE (EMBOSS tcode) | `GenomeAnnotator.ScanFickettScore` |
+| `cpat_coding_probability` | A | CPAT logistic coding probability (built-in human / mouse / fly models or user model) | `GenomeAnnotator.PredictCodingProbability`, `GenomeAnnotator.PredictBestCodingOrf` |
+| `cpat_train` | A | Train a CPAT model from caller-supplied sequences | `GenomeAnnotator.CpatModel.Train` |
+| `pooled_rscu` | A | Pooled relative synonymous codon usage over many CDSs | `GenomeAnnotator.GetCodonUsage` |
 | `find_promoter_motifs` | A | −10 (Pribnow/TATA) + −35 boxes | `GenomeAnnotator.FindPromoterMotifs` |
 | `find_ribosome_binding_sites` | A | Shine–Dalgarno upstream of ORFs | `GenomeAnnotator.FindRibosomeBindingSites` |
 | `find_repetitive_elements` | A | Tandem + inverted repeats | `GenomeAnnotator.FindRepetitiveElements` |
@@ -49,7 +54,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `predict_variant_effect` | A | Protein-level effect of a SNP in CDS | `VariantCaller.PredictEffect` |
 | `predict_pathogenicity` | A | ACMG-like pathogenicity ⚠clinical | `VariantAnnotator.PredictPathogenicity` |
 | `impact_level` | A | Consequence → High/Moderate/Low/Modifier | `VariantAnnotator.GetImpactLevel` |
-| `calculate_conservation` | A | PhyloP/PhastCons/GERP-like scores | `VariantAnnotator.CalculateConservation` |
+| `calculate_conservation` | A | phyloP, phastCons and GERP RS scores under a caller-supplied neutral tree | `VariantAnnotator.CalculateConservation` |
 | `find_conserved_elements` | A | Conserved element runs from scores | `VariantAnnotator.FindConservedElements` |
 | `annotate_regulatory_elements` | A | Regulatory regions overlapping a variant | `VariantAnnotator.AnnotateRegulatoryElements` |
 | `predict_tf_binding_change` | A | TF-binding score change from a SNV | `VariantAnnotator.PredictTfBindingChange` |
@@ -67,6 +72,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `cluster_discordant_pairs` | A | Cluster pairs → SV candidates | `StructuralVariantAnalyzer.ClusterDiscordantPairs` |
 | `find_split_reads` | A | Split reads from soft-clipped CIGAR | `StructuralVariantAnalyzer.FindSplitReads` |
 | `cluster_split_reads` | A | Cluster split reads → breakpoints | `StructuralVariantAnalyzer.ClusterSplitReads` |
+| `find_split_read_breakpoints` | A | Two-sided split-read SV breakpoints (DELLY) | `StructuralVariantAnalyzer.FindSplitReadBreakpoints` |
 | `assemble_breakpoint_sequence` | A | Assemble junction from clipped frags | `StructuralVariantAnalyzer.AssembleBreakpointSequence` |
 | `find_microhomology` | A | Longest microhomology at a junction | `StructuralVariantAnalyzer.FindMicrohomology` |
 | `identify_cnvs` | A | CN segments → del/dup SVs | `StructuralVariantAnalyzer.IdentifyCNVs` |
@@ -113,7 +119,10 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_motif_by_pattern` | X | Regex match in a protein | `ProteinMotifFinder.FindMotifByPattern` |
 | `find_motif_by_prosite` | X | PROSITE-pattern match in a protein | `ProteinMotifFinder.FindMotifByProsite` |
 | `find_protein_domains` | X | Domains via exact PROSITE patterns | `ProteinMotifFinder.FindDomains` |
+| `find_protein_domains_hmm` | X | SH3 / PDZ / WD40 domains via Pfam profile HMMs | `ProteinMotifFinder.FindDomainHitsByHmm` |
+| `hmmsearch` | X | Search proteins with any HMMER3 profile | `Plan7ProfileHmm.HmmSearch` |
 | `prosite_to_regex` | X | PROSITE pattern → .NET regex | `ProteinMotifFinder.ConvertPrositeToRegex` |
+| `prosite_expected_matches` | X | Random matches expected for a PROSITE pattern | `ProteinMotifFinder.ExpectedRandomMatches` |
 
 ## 5. Repeat analysis
 
@@ -136,6 +145,8 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `mask_approximate_tandem_repeats` | X | TRF -m masked sequence (N or soft mask) | `RepeatFinder.MaskApproximateTandemRepeats` |
 | `tandem_repeat_bernoulli_statistics` | X | TRF Bernoulli PM/PI between adjacent copies of a tract | `RepeatFinder.ComputeBernoulliStatistics` |
 | `standardize_repeat_motif` | X | MISA repeat-type class + Krait standard motif of a unit | `RepeatFinder.GetStandardMotif` |
+| `classify_repeat` | A | Classify a repeat against a library, both strands (RepeatMasker convention) | `GenomeAnnotator.ClassifyRepeat` |
+| `annotate_repeats_with_library` | A | Annotate repeats against a user-supplied Dfam-RepeatMasker.lib / Dfam EMBL (nothing bundled) | `RepeatLibraryAnnotator.AnnotateRepeats` |
 
 ## 6. Complexity / low-complexity masking
 
@@ -186,12 +197,13 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_donor_sites` | A | 5′ (donor) splice sites | `SpliceSitePredictor.FindDonorSites` |
 | `find_acceptor_sites` | A | 3′ (acceptor) splice sites | `SpliceSitePredictor.FindAcceptorSites` |
 | `find_branch_points` | A | Intron branch-point candidates | `SpliceSitePredictor.FindBranchPoints` |
-| `predict_introns` | A | Pair donor+acceptor → introns | `SpliceSitePredictor.PredictIntrons` |
-| `predict_gene_structure` | A | Exon/intron structure | `SpliceSitePredictor.PredictGeneStructure` |
-| `detect_alternative_splicing` | A | Candidate AS patterns | `SpliceSitePredictor.DetectAlternativeSplicing` |
+| `find_acceptor_branch_point` | A | Best branch point upstream of an acceptor AG (human yUnAy) | `SpliceSitePredictor.FindAcceptorBranchPoint` |
+| `predict_introns` | A | Pair donor+acceptor → introns (U12 introns typed by the IAOD-trained U12-vs-U2 log-likelihood model, F63; defaults donor > 7.0, branch > 0.75 bits; `u12Preset` Balanced/Strict) | `SpliceSitePredictor.PredictIntrons` |
+| `predict_gene_structure` | A | Exon/intron structure (U12 introns typed by the IAOD-trained U12-vs-U2 log-likelihood model, F63; defaults donor > 7.0, branch > 0.75 bits; `u12Preset` Balanced/Strict) | `SpliceSitePredictor.PredictGeneStructure` |
+| `detect_alternative_splicing` | A | Candidate AS patterns (U12 introns typed by the IAOD-trained U12-vs-U2 log-likelihood model, F63; defaults donor > 7.0, branch > 0.75 bits; `u12Preset` Balanced/Strict) | `SpliceSitePredictor.DetectAlternativeSplicing` |
 | `find_retained_intron_candidates` | A | Likely retained introns | `SpliceSitePredictor.FindRetainedIntronCandidates` |
 | `is_within_coding_region` | A | Heuristic coding-region check | `SpliceSitePredictor.IsWithinCodingRegion` |
-| `maxent_score` | A | MaxEntScan-like splice-site score | `SpliceSitePredictor.CalculateMaxEntScore` |
+| `maxent_score` | A | MaxEntScan score5/score3 (bit-exact vs maxentpy; F19/F21) | `SpliceSitePredictor.CalculateMaxEntScore` |
 
 ## 9. Epigenetics / methylation — owned by **seqeron-epigenetics** (see [../../seqeron-epigenetics/SKILL.md](../../seqeron-epigenetics/SKILL.md))
 
@@ -273,8 +285,10 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `is_disorder_promoting` | X | Dunker disorder-promoting set | `DisorderPredictor.IsDisorderPromoting` |
 | `predict_morfs` | X | MoRFs within IDRs | `DisorderPredictor.PredictMoRFs` |
 | `predict_signal_peptide` | X | von Heijne cleavage-site | `ProteinMotifFinder.PredictSignalPeptide` |
+| `find_signal_peptide_cleavage_sites` | X | All sites above a score (sigcleave) | `ProteinMotifFinder.FindSignalPeptideCleavageSites` |
 | `predict_transmembrane_helices` | X | Hydropathy TM-helix prediction | `ProteinMotifFinder.PredictTransmembraneHelices` |
 | `predict_coiled_coils` | X | Coiled coils (COILS probability) | `ProteinMotifFinder.PredictCoiledCoils` |
+| `coiled_coil_profile` | X | COILS values per residue | `ProteinMotifFinder.PredictCoiledCoilProfile` |
 | `predict_chou_fasman` | X | Chou-Fasman windowed helix/sheet/turn propensity profile | `SequenceStatistics.PredictSecondaryStructure` |
 | `chou_fasman_assign` | X | Chou-Fasman per-residue H/E/T/C assignment (Standard / Graded1978) | `SequenceStatistics.PredictSecondaryStructureChouFasman` |
 | `hydrophobicity_profile` | X | Kyte-Doolittle hydropathy — owned by **seqeron-protein-features** | `SequenceStatistics.CalculateHydrophobicityProfile` |

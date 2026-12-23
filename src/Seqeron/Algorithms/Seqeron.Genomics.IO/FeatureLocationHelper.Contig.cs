@@ -98,6 +98,9 @@ namespace Seqeron.Genomics.IO
             return true;
         }
 
+        // The longest string .NET can create (System.String.MaxLength, which is not public).
+        private const int MaxAssembledLength = 0x3FFFFFDF;
+
         /// <summary>
         /// Builds the sequence of a CONTIG / CO expression: the referenced spans (reverse-complemented
         /// under <c>complement()</c>, letter case as supplied) joined in order, each gap written as a run
@@ -113,8 +116,9 @@ namespace Seqeron.Genomics.IO
         /// </param>
         /// <exception cref="FormatException">The expression is malformed.</exception>
         /// <exception cref="InvalidOperationException">
-        /// An entry cannot be resolved, is shorter than the referenced span, or a <c>gap()</c> has no
-        /// length. A partial assembly is never returned.
+        /// An entry cannot be resolved, is shorter than the referenced span, a <c>gap()</c> has no
+        /// length, or the stated spans and gaps add up to more than a string can hold (1,073,741,791
+        /// characters; checked before any entry is resolved). A partial assembly is never returned.
         /// </exception>
         public static string AssembleContig(
             string contig,
@@ -126,6 +130,19 @@ namespace Seqeron.Genomics.IO
                 throw new ArgumentOutOfRangeException(nameof(unknownGapLength));
             if (!TryParseContig(contig, out var elements))
                 throw new FormatException("Malformed CONTIG/CO expression.");
+
+            // The stated lengths give the result length up front; refuse what cannot be built.
+            long total = 0;
+            foreach (var element in elements)
+            {
+                total += element.Segment is { } span
+                    ? (long)span.End - span.Start + 1
+                    : element.GapLength ?? unknownGapLength ?? 0;
+                if (total > MaxAssembledLength)
+                    throw new InvalidOperationException(
+                        $"The CONTIG/CO expression describes more than {MaxAssembledLength} residues, " +
+                        "the longest sequence that can be assembled.");
+            }
 
             var cache = new Dictionary<(string, int?), string?>();
             var sb = new StringBuilder();

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateAlleleFrequencies",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L157",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
   "description": "Calculate major and minor allele frequencies from diploid genotype counts (homozygous-major, heterozygous, homozygous-minor). Both are null when all counts are zero.",
   "inputSchema": {
     "type": "object",

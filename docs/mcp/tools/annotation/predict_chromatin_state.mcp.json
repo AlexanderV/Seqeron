@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.PredictChromatinState",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1186",
-  "description": "Predict chromatin state from H3K4me3 / H3K4me1 / H3K27ac / H3K36me3 / H3K27me3 / H3K9me3 signal levels (0..1).",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1220",
+  "description": "Predict chromatin state from H3K4me3 / H3K4me1 / H3K27ac / H3K36me3 / H3K27me3 / H3K9me3 signal levels (0..1): default method Roadmap18 decodes the locus with the published Roadmap 18-state ChromHMM model (stationary prior); Roadmap15 uses the 15-state model; SignatureTable is the legacy hand-written rule (39/64 agreement with the 18-state model).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -15,7 +15,8 @@
       "h3k27ac": { "type": "number", "description": "H3K27ac signal (active enhancer/promoter)", "minimum": 0, "maximum": 1 },
       "h3k36me3": { "type": "number", "description": "H3K36me3 signal (transcription)", "minimum": 0, "maximum": 1 },
       "h3k27me3": { "type": "number", "description": "H3K27me3 signal (Polycomb repression)", "minimum": 0, "maximum": 1 },
-      "h3k9me3": { "type": "number", "description": "H3K9me3 signal (heterochromatin)", "minimum": 0, "maximum": 1 }
+      "h3k9me3": { "type": "number", "description": "H3K9me3 signal (heterochromatin)", "minimum": 0, "maximum": 1 },
+      "method": { "type": "string", "enum": ["Roadmap18", "Roadmap15", "SignatureTable"], "default": "Roadmap18", "description": "Decoder: Roadmap18 (default), Roadmap15 or SignatureTable (legacy)" }
     },
     "required": ["h3k4me3", "h3k4me1", "h3k27ac", "h3k36me3", "h3k27me3", "h3k9me3"]
   },
@@ -24,7 +25,7 @@
     "properties": {
       "state": {
         "type": "string",
-        "description": "ActivePromoter, ActiveEnhancer, WeakEnhancer, Transcribed, Repressed, Heterochromatin, BivalentPromoter, BivalentEnhancer, or LowSignal"
+        "description": "ActivePromoter, ActiveEnhancer, WeakEnhancer, Transcribed, Repressed, Heterochromatin, BivalentPromoter, BivalentEnhancer, ZnfRepeats, or LowSignal"
       }
     },
     "required": ["state"]

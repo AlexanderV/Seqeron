@@ -7,7 +7,7 @@ namespace Seqeron.Genomics.Analysis;
 /// Provides comparative genomics algorithms for analyzing relationships between genomes.
 /// Includes synteny detection, genome rearrangements, and ortholog identification.
 /// </summary>
-public static class ComparativeGenomics
+public static partial class ComparativeGenomics
 {
     /// <summary>
     /// Represents a syntenic block between two genomes.
@@ -506,6 +506,9 @@ public static class ComparativeGenomics
     /// is the other gene. This is the symmetrical-best-hit criterion of Tatusov, Koonin &amp; Lipman
     /// (1997, <i>Science</i> 278:631–637) and the operational RBH definition of Moreno-Hagelsieb &amp;
     /// Latimer (2008, <i>Bioinformatics</i> 24:319–324). A one-directional best hit is NOT an ortholog.
+    /// Hits are ranked here by an alignment-free 5-mer Jaccard similarity (suited to closely related nucleotide
+    /// sequences; diverged proteins share few 5-mers). For protein orthologs ranked by alignment bit score as in the
+    /// cited paper use <see cref="FindOrthologsByAlignment"/>; for in-paralog-aware groups <see cref="FindInParanoidGroups"/>.
     /// </summary>
     /// <param name="genome1Genes">Genes of genome 1 (each must carry a non-empty <see cref="Gene.Sequence"/>).</param>
     /// <param name="genome2Genes">Genes of genome 2.</param>
@@ -523,12 +526,10 @@ public static class ComparativeGenomics
         => FindReciprocalBestHits(genome1Genes, genome2Genes, minIdentity, minCoverage);
 
     /// <summary>
-    /// Identifies within-genome paralog pairs (recent in-paralogs) as <b>mutual best hits inside the
-    /// same genome</b>. Paralogs arise by gene duplication within an organism's history (Fitch 1970,
-    /// <i>Syst. Zool.</i> 19:99–106); recent in-paralogs are within-species pairs reciprocally more
-    /// similar to each other than to outside genes (Remm, Storm &amp; Sonnhammer 2001, <i>J. Mol. Biol.</i>
-    /// 314:1041–1052). Each returned pair is an unordered pair of distinct genes that are mutual best
-    /// hits within <paramref name="genes"/>.
+    /// Identifies within-genome paralog pairs as <b>mutual best hits inside the same genome</b> (5-mer Jaccard ranking).
+    /// Paralogs arise by gene duplication (Fitch 1970, <i>Syst. Zool.</i> 19:99–106). This reports only each gene's
+    /// closest mutual relative and, having no second species, cannot separate in-paralogs from out-paralogs; for
+    /// in-paralogs in the sense of Remm, Storm &amp; Sonnhammer (2001) use <see cref="FindInParanoidGroups"/>.
     /// </summary>
     /// <param name="genes">Genes of a single genome (each must carry a non-empty <see cref="Gene.Sequence"/>).</param>
     /// <param name="minIdentity">Minimum similarity score for a qualifying hit (default 0.3).</param>
@@ -697,37 +698,26 @@ public static class ComparativeGenomics
         return rbh;
     }
 
+    /// <summary>
+    /// Alignment-free similarity of two gene sequences used by the k-mer best-hit methods: identity = Jaccard index of the
+    /// distinct 5-mer sets (<see cref="KmerAnalyzer.JaccardSimilarity(string, string, int)"/>); coverage = shared 5-mers over
+    /// the smaller set (the larger of the two <see cref="KmerAnalyzer.ContainmentIndex(string, string, int)"/> values);
+    /// alignment length = the shorter sequence length (no alignment is computed). All zero below 5 nt.
+    /// </summary>
     private static (double identity, double coverage, int alignLength) CalculateSequenceSimilarity(
         string seq1, string seq2)
     {
-        // Simple k-mer based similarity (faster than full alignment)
         const int k = 5;
 
         if (seq1.Length < k || seq2.Length < k)
             return (0, 0, 0);
 
-        var kmers1 = new HashSet<string>();
-        for (int i = 0; i <= seq1.Length - k; i++)
-            kmers1.Add(seq1.Substring(i, k).ToUpperInvariant());
+        double identity = KmerAnalyzer.JaccardSimilarity(seq1, seq2, k);
+        double coverage = Math.Max(
+            KmerAnalyzer.ContainmentIndex(seq1, seq2, k),
+            KmerAnalyzer.ContainmentIndex(seq2, seq1, k));
 
-        var kmers2 = new HashSet<string>();
-        for (int i = 0; i <= seq2.Length - k; i++)
-            kmers2.Add(seq2.Substring(i, k).ToUpperInvariant());
-
-        int shared = kmers1.Intersect(kmers2).Count();
-        int total = kmers1.Union(kmers2).Count();
-
-        // identity = k-mer Jaccard similarity (alignment-free; Ondov et al. 2016). Used only as the
-        // best-hit ranking score (Evidence Assumption 1).
-        double identity = total > 0 ? (double)shared / total : 0;
-        // coverage = fraction of the SHORTER sequence's k-mers that are shared; maps the
-        // ">= 50% coverage of any of the protein sequences" gate of Moreno-Hagelsieb & Latimer (2008)
-        // onto k-mer space. Identical sequences => coverage 1.0.
-        int minKmerCount = Math.Min(kmers1.Count, kmers2.Count);
-        double coverage = minKmerCount > 0 ? (double)shared / minKmerCount : 0;
-        int alignLen = Math.Min(seq1.Length, seq2.Length);
-
-        return (identity, coverage, alignLen);
+        return (identity, coverage, Math.Min(seq1.Length, seq2.Length));
     }
 
     // --- Signed-permutation breakpoint model (Bafna & Pevzner 1998; Tannier et al. 2009) ---
@@ -738,110 +728,249 @@ public static class ComparativeGenomics
     // y != x + 1 (this single signed test subsumes both the (x,y) and (-y,-x) clauses of the
     // breakpoint definition because a reversal negates the signs of the block it reverses —
     // Hunter College CompBio Lecture 16). Each breakpoint marks a rearrangement boundary;
-    // breakpoint count is the breakpoint distance d_BP = n - (common adjacencies),
-    // a lower bound d >= b/2 on the reversal distance (Tannier et al. 2009; Hunter Lecture 16).
+    // for a linear signed permutation the count b gives the lower bound d >= b/2 on the reversal
+    // distance (Hunter Lecture 16). Multichromosomal / circular genomes: Tannier et al. (2009),
+    // BMC Bioinformatics 10:120, d_BP = n - a - e/2.
 
     /// <summary>Left sentinel prepended to the extended signed permutation (π₀ = 0). Bafna &amp; Pevzner (1998).</summary>
     private const int LeftSentinel = 0;
 
+    /// <summary>Weight of a telomere relative to an adjacency in the breakpoint distance <c>n − a − e/2</c> (Tannier et al. 2009).</summary>
+    private const double TelomereWeight = 0.5;
+
     /// <summary>
     /// Detects genome rearrangements between two gene orders as <b>breakpoints</b> of the signed
-    /// gene-order permutation. Orthologous markers (via <paramref name="orthologMap"/>) are read in
-    /// genome-1 order and relabelled to genome 2's rank with a sign for relative strand; the
-    /// permutation is extended with sentinels <c>0</c> and <c>n+1</c>. Every consecutive pair that is
-    /// not an identity adjacency (<c>y ≠ x + 1</c>) is a breakpoint and is reported as one
-    /// <see cref="RearrangementEvent"/>, classified by <see cref="ClassifyRearrangement"/>. This is the
-    /// formally defined breakpoint model of Bafna &amp; Pevzner (1998, <i>SIAM J. Discrete Math.</i>
-    /// 11(2):224–240) and Tannier, Zheng &amp; Sankoff (2009); the breakpoint count equals the
-    /// breakpoint distance <c>d_BP = n − (common adjacencies)</c>.
+    /// gene order. Orthologous markers (via <paramref name="orthologMap"/>) are the common gene set;
+    /// genes without an ortholog are ignored, and <see cref="Gene.GenomeId"/> names the chromosome
+    /// (list order is the gene order within it).
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>One linear chromosome in each genome</b> (signed permutation): markers are read in genome-1
+    /// order, relabelled to genome 2's rank with a sign for relative strand, and the permutation is
+    /// extended with sentinels <c>0</c> and <c>n+1</c>. Every consecutive pair with <c>y ≠ x + 1</c>
+    /// is a breakpoint (Bafna &amp; Pevzner 1998; Hunter College CompBio Lecture 16), reported as one
+    /// event with <see cref="RearrangementEvent.TargetPosition"/> <c>"x-&gt;y"</c>. The chromosome
+    /// ends are fixed, so this count differs from <see cref="CalculateBreakpointDistance"/>.
+    /// </para>
+    /// <para>
+    /// <b>Several chromosomes</b> in either genome, or any circular chromosome
+    /// (<paramref name="circularChromosomes"/>): genomes are sets of adjacencies of gene extremities
+    /// and telomeres, chromosomes are unoriented (Tannier, Zheng &amp; Sankoff 2009). One event is
+    /// reported for each genome-1 adjacency and each genome-1 telomere absent from genome 2;
+    /// <see cref="RearrangementEvent.TargetPosition"/> names the two extremities with genome-2 gene
+    /// ids (<c>"h1_h|h4_t"</c>; a telomere is <c>"h1_t|telomere"</c>).
+    /// <see cref="RearrangementType.Translocation"/>: the disrupted adjacency (for a telomere, the
+    /// adjacency that replaces it in genome 2) joins markers of two different chromosomes of the
+    /// other genome (translocation, fusion or fission); otherwise
+    /// <see cref="RearrangementType.Inversion"/> if the two markers' relative orientation differs
+    /// between the genomes, else <see cref="RearrangementType.Transposition"/>.
+    /// </para>
+    /// </remarks>
     /// <param name="genome1Genes">Genes of genome 1 in chromosomal order.</param>
     /// <param name="genome2Genes">Genes of genome 2 in chromosomal order.</param>
-    /// <param name="orthologMap">Anchor map: genome-1 gene id → orthologous genome-2 gene id.</param>
+    /// <param name="orthologMap">Anchor map: genome-1 gene id → orthologous genome-2 gene id (one-to-one).</param>
+    /// <param name="circularChromosomes">Chromosome ids (<see cref="Gene.GenomeId"/>) that are circular; null or empty: all linear.</param>
     /// <returns>One <see cref="RearrangementEvent"/> per breakpoint, in genome-1 order.</returns>
     /// <exception cref="ArgumentNullException">Any required argument is null.</exception>
+    /// <exception cref="ArgumentException">A gene takes part in more than one anchor (thrown on enumeration).</exception>
     public static IEnumerable<RearrangementEvent> DetectRearrangements(
         IReadOnlyList<Gene> genome1Genes,
         IReadOnlyList<Gene> genome2Genes,
-        IReadOnlyDictionary<string, string> orthologMap)
+        IReadOnlyDictionary<string, string> orthologMap,
+        IReadOnlyCollection<string>? circularChromosomes = null)
     {
         ArgumentNullException.ThrowIfNull(genome1Genes);
         ArgumentNullException.ThrowIfNull(genome2Genes);
         ArgumentNullException.ThrowIfNull(orthologMap);
 
-        return DetectRearrangementsIterator(genome1Genes, genome2Genes, orthologMap);
+        return DetectRearrangementsIterator(genome1Genes, genome2Genes, orthologMap, circularChromosomes);
     }
 
-    private static IEnumerable<RearrangementEvent> DetectRearrangementsIterator(
+    /// <summary>
+    /// Breakpoint distance between two genomes over their common (orthologous) markers,
+    /// <c>d = n − a − e/2</c>, where <c>n</c> is the number of markers, <c>a</c> the number of common
+    /// adjacencies and <c>e</c> the number of common telomeres (Tannier, Zheng &amp; Sankoff 2009,
+    /// <i>BMC Bioinformatics</i> 10:120). Valid for linear, circular, multichromosomal and mixed
+    /// genomes; <see cref="Gene.GenomeId"/> names the chromosome and chromosomes are unoriented
+    /// (reading a linear chromosome from the other end does not change it).
+    /// </summary>
+    /// <param name="genome1Genes">Genes of genome 1 in chromosomal order.</param>
+    /// <param name="genome2Genes">Genes of genome 2 in chromosomal order.</param>
+    /// <param name="orthologMap">Anchor map: genome-1 gene id → orthologous genome-2 gene id (one-to-one).</param>
+    /// <param name="circularChromosomes">Chromosome ids that are circular; null or empty: all linear.</param>
+    /// <returns>The distance, a multiple of 0.5 in <c>[0, n]</c>.</returns>
+    /// <exception cref="ArgumentNullException">Any required argument is null.</exception>
+    /// <exception cref="ArgumentException">A gene takes part in more than one anchor.</exception>
+    public static double CalculateBreakpointDistance(
+        IReadOnlyList<Gene> genome1Genes,
+        IReadOnlyList<Gene> genome2Genes,
+        IReadOnlyDictionary<string, string> orthologMap,
+        IReadOnlyCollection<string>? circularChromosomes = null)
+    {
+        ArgumentNullException.ThrowIfNull(genome1Genes);
+        ArgumentNullException.ThrowIfNull(genome2Genes);
+        ArgumentNullException.ThrowIfNull(orthologMap);
+
+        var (markers1, markers2) = CollectMarkers(genome1Genes, genome2Genes, orthologMap);
+
+        // Every marker missing from the extremity sets is a weighted loss: n − a − e/2 equals the
+        // total weight (adjacency 1, telomere 1/2) of genome-1 elements that genome 2 lacks.
+        var links2 = BuildExtremityLinks(markers2, circularChromosomes);
+        return EnumerateLinks(markers1, circularChromosomes)
+            .Where(l => !(links2.TryGetValue(l.First, out var partner) && partner == l.Second))
+            .Sum(l => l.Second is null ? TelomereWeight : 1.0);
+    }
+
+    /// <summary>A common marker: its identity (genome-2 rank), strand and source gene.</summary>
+    private readonly record struct Marker(int Rank, int Sign, Gene Gene);
+
+    /// <summary>A gene extremity: marker rank and head (true) or tail.</summary>
+    private readonly record struct Extremity(int Rank, bool Head);
+
+    /// <summary>Common markers of both genomes, each in its own genome's order.</summary>
+    private static (List<Marker> Genome1, List<Marker> Genome2) CollectMarkers(
         IReadOnlyList<Gene> genome1Genes,
         IReadOnlyList<Gene> genome2Genes,
         IReadOnlyDictionary<string, string> orthologMap)
     {
         // Genome-2 rank index (1-based so sentinel 0 cannot collide with a real marker).
         var genome2Rank = new Dictionary<string, int>(genome2Genes.Count);
+        var duplicated = new HashSet<string>();
         for (int i = 0; i < genome2Genes.Count; i++)
-            genome2Rank[genome2Genes[i].Id] = i + 1;
-
-        // Build the signed permutation: for each genome-1 ortholog (in order), its genome-2 rank,
-        // signed by relative strand (+ if strands agree, − if they differ). Carry the genome-1
-        // gene index so we can report a coordinate per breakpoint.
-        var perm = new List<(int signedRank, int g1Index)>();
-        for (int i = 0; i < genome1Genes.Count; i++)
         {
-            var g1 = genome1Genes[i];
-            if (orthologMap.TryGetValue(g1.Id, out string? ortholog) &&
-                genome2Rank.TryGetValue(ortholog, out int rank))
-            {
-                int sign = g1.Strand == genome2Genes[rank - 1].Strand ? 1 : -1;
-                perm.Add((sign * rank, i));
-            }
+            if (!genome2Rank.TryAdd(genome2Genes[i].Id, i + 1))
+                duplicated.Add(genome2Genes[i].Id);
         }
 
-        // A permutation of fewer than 2 markers has no internal adjacency, hence no breakpoint.
-        if (perm.Count < 2)
+        var genome1 = new List<Marker>();
+        var used = new HashSet<int>();
+        var seen1 = new HashSet<string>();
+        foreach (var g1 in genome1Genes)
+        {
+            if (!orthologMap.TryGetValue(g1.Id, out string? ortholog) ||
+                !genome2Rank.TryGetValue(ortholog, out int rank))
+                continue;
+
+            // Breakpoints are defined on genomes with a single copy of every marker.
+            if (!seen1.Add(g1.Id) || !used.Add(rank) || duplicated.Contains(ortholog))
+                throw new ArgumentException(
+                    $"Orthologous markers must be one-to-one; '{g1.Id}' -> '{ortholog}' repeats a gene.",
+                    nameof(orthologMap));
+
+            genome1.Add(new Marker(rank, g1.Strand == '-' ? -1 : 1, g1));
+        }
+
+        var genome2 = used.OrderBy(r => r)
+            .Select(r => new Marker(r, genome2Genes[r - 1].Strand == '-' ? -1 : 1, genome2Genes[r - 1]))
+            .ToList();
+
+        return (genome1, genome2);
+    }
+
+    private static Extremity LeftEnd(Marker m) => new(m.Rank, m.Sign < 0);
+
+    private static Extremity RightEnd(Marker m) => new(m.Rank, m.Sign > 0);
+
+    /// <summary>
+    /// Adjacencies (both extremities) and telomeres (<c>Second</c> null) of a genome, with the gene
+    /// after each (the flanking gene for a telomere).
+    /// </summary>
+    private static IEnumerable<(Extremity First, Extremity? Second, Gene After)> EnumerateLinks(
+        IReadOnlyList<Marker> markers,
+        IReadOnlyCollection<string>? circularChromosomes)
+    {
+        var circular = circularChromosomes is null ? [] : new HashSet<string>(circularChromosomes);
+        foreach (var chromosome in markers.GroupBy(m => m.Gene.GenomeId))
+        {
+            var order = chromosome.ToList();
+            bool isCircular = circular.Contains(chromosome.Key);
+            if (!isCircular)
+                yield return (LeftEnd(order[0]), null, order[0].Gene);
+
+            for (int i = 1; i < order.Count; i++)
+                yield return (RightEnd(order[i - 1]), LeftEnd(order[i]), order[i].Gene);
+
+            if (isCircular)
+                yield return (RightEnd(order[^1]), LeftEnd(order[0]), order[0].Gene);
+            else
+                yield return (RightEnd(order[^1]), null, order[^1].Gene);
+        }
+    }
+
+    /// <summary>Extremity → its neighbour (null for a telomere).</summary>
+    private static Dictionary<Extremity, Extremity?> BuildExtremityLinks(
+        IReadOnlyList<Marker> markers,
+        IReadOnlyCollection<string>? circularChromosomes)
+    {
+        var links = new Dictionary<Extremity, Extremity?>(2 * markers.Count);
+        foreach (var (first, second, _) in EnumerateLinks(markers, circularChromosomes))
+        {
+            links[first] = second;
+            if (second is { } other)
+                links[other] = first;
+        }
+
+        return links;
+    }
+
+    private static IEnumerable<RearrangementEvent> DetectRearrangementsIterator(
+        IReadOnlyList<Gene> genome1Genes,
+        IReadOnlyList<Gene> genome2Genes,
+        IReadOnlyDictionary<string, string> orthologMap,
+        IReadOnlyCollection<string>? circularChromosomes)
+    {
+        var (markers1, markers2) = CollectMarkers(genome1Genes, genome2Genes, orthologMap);
+        if (markers1.Count == 0)
             yield break;
 
-        int n = perm.Count;
-        int rightSentinel = n + 1; // π_{n+1} = n + 1 (Bafna & Pevzner 1998).
+        bool hasCircular = circularChromosomes is { Count: > 0 } &&
+            markers1.Concat(markers2).Any(m => circularChromosomes.Contains(m.Gene.GenomeId));
+        bool unichromosomal =
+            markers1.Select(m => m.Gene.GenomeId).Distinct().Count() == 1 &&
+            markers2.Select(m => m.Gene.GenomeId).Distinct().Count() == 1;
 
-        // Walk consecutive pairs of the extended permutation (0, perm..., n+1).
-        // The two sentinel pairs at the ends are evaluated against the real markers' rank order,
-        // not their genome-2 ranks, to remain a permutation of 0..n+1. We therefore compare the
-        // *order ranks* of consecutive markers; a pair is a breakpoint iff its order-rank successor
-        // is not exactly +1 with matching sign — equivalently iff |Δrank| != 1 or the signs flip.
-        // To stay faithful to the signed-permutation definition we relabel the genome-2 ranks to
-        // their order positions 1..n (the relative permutation), preserving sign.
-        var orderOfRank = new Dictionary<int, int>(n);
-        var sortedByAbs = perm.Select((p, idx) => (abs: Math.Abs(p.signedRank), idx))
-                              .OrderBy(t => t.abs)
-                              .ToList();
-        for (int r = 0; r < sortedByAbs.Count; r++)
-            orderOfRank[sortedByAbs[r].idx] = r + 1; // 1..n in genome-2 order
+        var events = unichromosomal && !hasCircular
+            ? PermutationBreakpoints(markers1, markers2)
+            : MultichromosomalBreakpoints(markers1, markers2, circularChromosomes);
 
-        // relabelled[i] = signed order position of marker i (sign preserved from genome-2 strand).
-        var relabelled = new int[n];
+        foreach (var rearrangement in events)
+            yield return rearrangement;
+    }
+
+    private static IEnumerable<RearrangementEvent> PermutationBreakpoints(
+        IReadOnlyList<Marker> markers1,
+        IReadOnlyList<Marker> markers2)
+    {
+        // A permutation of fewer than 2 markers has no internal adjacency, hence no breakpoint.
+        int n = markers1.Count;
+        if (n < 2)
+            yield break;
+
+        // Relative signed permutation: each genome-1 marker's genome-2 order position 1..n,
+        // signed + when the strands agree.
+        var position = new Dictionary<int, (int Order, int Sign)>(n);
         for (int i = 0; i < n; i++)
-            relabelled[i] = Math.Sign(perm[i].signedRank) * orderOfRank[i];
+            position[markers2[i].Rank] = (i + 1, markers2[i].Sign);
 
-        // Extended sequence of signed values: [0, relabelled..., n+1].
-        // Evaluate each consecutive pair (x, y): breakpoint iff y != x + 1.
+        // Extended permutation (0, π, n+1): a pair (x, y) is a breakpoint iff y != x + 1.
         int prev = LeftSentinel;
         for (int i = 0; i <= n; i++)
         {
-            int curr = i < n ? relabelled[i] : rightSentinel;
+            int curr = n + 1;
+            if (i < n)
+            {
+                var (order, sign) = position[markers1[i].Rank];
+                curr = markers1[i].Sign == sign ? order : -order;
+            }
 
             if (curr != prev + 1)
             {
-                // This boundary lies just before marker i (or at the right sentinel).
-                int g1Index = i < n ? perm[i].g1Index : perm[n - 1].g1Index;
-                var anchorGene = genome1Genes[g1Index];
-
                 yield return new RearrangementEvent(
                     Type: ClassifyBoundary(prev, curr),
-                    GenomeId: genome1Genes[0].GenomeId,
-                    Position: anchorGene.Start,
-                    // Length encodes the signed pair so ClassifyRearrangement can re-derive the type:
-                    // |Δ| of the signed values across the breakpoint.
+                    GenomeId: markers1[0].Gene.GenomeId,
+                    // Start of the marker after the boundary (of the last marker for the right end).
+                    Position: markers1[Math.Min(i, n - 1)].Gene.Start,
                     Length: Math.Abs(curr - prev),
                     TargetPosition: $"{prev}->{curr}");
             }
@@ -850,10 +979,59 @@ public static class ComparativeGenomics
         }
     }
 
+    private static IEnumerable<RearrangementEvent> MultichromosomalBreakpoints(
+        IReadOnlyList<Marker> markers1,
+        IReadOnlyList<Marker> markers2,
+        IReadOnlyCollection<string>? circularChromosomes)
+    {
+        var links2 = BuildExtremityLinks(markers2, circularChromosomes);
+        var byRank1 = markers1.ToDictionary(m => m.Rank);
+        var byRank2 = markers2.ToDictionary(m => m.Rank);
+        var index1 = new Dictionary<string, int>();
+        for (int i = 0; i < markers1.Count; i++)
+            index1[markers1[i].Gene.Id] = i;
+
+        // Do the two markers keep their relative orientation in both genomes?
+        bool SameOrientation(int a, int b) =>
+            byRank1[a].Sign * byRank1[b].Sign == byRank2[a].Sign * byRank2[b].Sign;
+
+        string Name(Extremity x) => $"{byRank2[x.Rank].Gene.Id}_{(x.Head ? 'h' : 't')}";
+
+        var events = new List<(int Order, RearrangementEvent Event)>();
+        foreach (var (first, second, after) in EnumerateLinks(markers1, circularChromosomes))
+        {
+            var partner = links2[first];
+            if (partner == second)
+                continue;
+
+            // The pair of markers that decides the type: the genome-1 adjacency itself, or (for a
+            // genome-1 telomere) the genome-2 adjacency that joins this end to another marker.
+            var other = second ?? partner!.Value;
+            var chromosomes = second is null ? byRank1 : byRank2;
+            var type = RearrangementType.Translocation;
+            if (chromosomes[first.Rank].Gene.GenomeId == chromosomes[other.Rank].Gene.GenomeId)
+            {
+                type = SameOrientation(first.Rank, other.Rank)
+                    ? RearrangementType.Transposition
+                    : RearrangementType.Inversion;
+            }
+
+            events.Add((index1[after.Id], new RearrangementEvent(
+                Type: type,
+                GenomeId: after.GenomeId,
+                Position: after.Start,
+                Length: second is null ? 0 : 1,
+                TargetPosition: $"{Name(first)}|{(second is { } s ? Name(s) : "telomere")}")));
+        }
+
+        foreach (var (_, rearrangement) in events.OrderBy(e => e.Order))
+            yield return rearrangement;
+    }
+
     /// <summary>
     /// Classifies a single breakpoint boundary (the signed pair <paramref name="x"/>→<paramref name="y"/>
     /// of the extended permutation) into a <see cref="RearrangementType"/>: a sign reversal across the
-    /// boundary (one value negative w.r.t. an otherwise-consecutive relation) indicates an
+    /// boundary (a negative value) indicates an
     /// <b>inversion</b> (a reversal negates the signs of the block it reverses — Hunter College CompBio
     /// Lecture 16); an orientation-preserving discontinuity (both values positive, non-consecutive)
     /// indicates a <b>transposition</b> (a block relocated to a new position preserving orientation —
@@ -861,18 +1039,9 @@ public static class ComparativeGenomics
     /// </summary>
     private static RearrangementType ClassifyBoundary(int x, int y)
     {
-        // A reversal produces an internal adjacency of the form (-(k+1), -k); at a reversal *boundary*
-        // exactly one of the two flanking values carries a flipped sign relative to a forward chain.
-        // Detect the sign flip: if the boundary separates values of opposite sign (and is not the
-        // sentinel start where x=0), it was created by a reversal => Inversion. Otherwise the block
-        // moved without re-orientation => Transposition.
-        bool signFlip = (Math.Sign(x) != Math.Sign(y)) && x != LeftSentinel;
-        bool negativeInvolved = x < 0 || y < 0;
-
-        if (signFlip || negativeInvolved)
-            return RearrangementType.Inversion;
-
-        return RearrangementType.Transposition;
+        // A reversal negates the signs of the block it reverses, a transposition does not: a
+        // breakpoint touching a reversed (negative) marker is an inversion boundary.
+        return x < 0 || y < 0 ? RearrangementType.Inversion : RearrangementType.Transposition;
     }
 
     /// <summary>
@@ -881,9 +1050,10 @@ public static class ComparativeGenomics
     /// breakpoint; a sign reversal across the pair denotes an <b>inversion</b> (a reversal negates the
     /// signs of the reversed block — Hunter College CompBio Lecture 16), while an orientation-preserving
     /// discontinuity denotes a <b>transposition</b> (Bafna &amp; Pevzner 1998, <i>SIAM J. Discrete Math.</i>
-    /// 11(2):224–240). Only these two operation classes are derivable from a single signed in-order
-    /// permutation; translocation / deletion / insertion / duplication require chromosome identifiers or
-    /// gene-set differences and are out of scope for this method (see Evidence Assumption 3).
+    /// 11(2):224–240). The label is exact when a single reversal or transposition separates the
+    /// genomes; with several operations a boundary alone does not determine the scenario. Events of
+    /// multichromosomal or circular comparisons carry no signed pair and keep their stored
+    /// <see cref="RearrangementEvent.Type"/>.
     /// </summary>
     /// <param name="rearrangement">A breakpoint event produced by <see cref="DetectRearrangements"/>.</param>
     /// <returns>The rearrangement type implied by the breakpoint signature.</returns>
