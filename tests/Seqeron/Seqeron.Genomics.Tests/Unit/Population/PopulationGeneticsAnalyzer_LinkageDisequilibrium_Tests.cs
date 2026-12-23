@@ -28,6 +28,22 @@ public class PopulationGeneticsAnalyzer_LinkageDisequilibrium_Tests
         (95000, "011012112112110111221100111102201021101121220212101212111022"),
     ];
 
+    private static readonly (int Position, string Genotypes)[] Seed1155 =
+    [
+        (11179, "100002110000210111200110111010121101221100102"),
+        (21477, "222221122.22012121022122121222101222.11122121"),
+        (25084, "122221212222221212222212212212222122212222221"),
+        (34428, "122.212122222212122222122.2212222121212222221"),
+        (37993, "2212222221122112222222222222112.2222221222222"),
+        (48045, "12122011211200001102211221020110112.00012212."),
+        (61136, "000000000000000000000000000000000001000000000"),
+        (65708, "101001010110011010000010010021000101011000001"),
+        (67364, "221222222112.11222222222222211222222221222.22"),
+        (78332, ".00001110000001010.00010010010000101010010001"),
+        (85534, "211211122112011121022122121210101222010112121"),
+        (86520, "101000010110012000000010010021000101011010000"),
+    ];
+
     private static int[] Dosages(string genotypes) => genotypes.Select(c => c == '.' ? -1 : c - '0').ToArray();
 
     private static LdInput[] FixtureVariants() =>
@@ -197,6 +213,20 @@ public class PopulationGeneticsAnalyzer_LinkageDisequilibrium_Tests
             Assert.That(blocks[1].Haplotypes.Select(h => h.Frequency),
                 Is.EqualTo(new[] { 0.3583333, 0.3330596, 0.291363 }).Within(1e-6));
         });
+    }
+
+    /// <summary>
+    /// 12 variants of 45 founders (simulation seed 1155 of the PLINK cross-check) in which the pair s2/s4 has the genotype table
+    /// [[0,0,0],[0,2,9],[0,6,27]]: its likelihood cubic has two roots, x = 0 (D' = 1) and the maximum x = h/2 (D = 0 to rounding).
+    /// PLINK 1.90b7.2 <c>--blocks no-pheno-req</c> calls the single block s2 s3 s4 s5 s7 s8 s9; the orientation of the D' grid
+    /// (and with it this pair's confidence bounds, (0, 42) against (3, 96)) depends on the rounding of D, which follows
+    /// <c>em_phase_hethet</c> of plink_ld.c.
+    /// </summary>
+    [Test]
+    public void FindHaplotypeBlocks_CubicWithTwoRoots_MatchesPlink()
+    {
+        var variants = Seed1155.Select((v, i) => new LdInput($"s{i}", v.Position, Dosages(v.Genotypes)));
+        Assert.That(Blocks(variants).Select(b => string.Join(" ", b.Variants)), Is.EqualTo(new[] { "s2 s3 s4 s5 s7 s8 s9" }));
     }
 
     [Test]

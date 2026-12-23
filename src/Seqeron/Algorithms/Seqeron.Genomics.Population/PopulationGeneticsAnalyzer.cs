@@ -2528,72 +2528,156 @@ public static partial class PopulationGeneticsAnalyzer
         if (total <= 0 || count1 <= 0 || count1 >= total || count2 <= 0 || count2 >= total)
             return false;
 
-        // x = number of double heterozygotes in coupling (11/22) phase, in [0, h].
-        double LogLikelihood(double x)
-        {
-            static double Term(double count, double value) => count == 0 ? 0 : count * Math.Log(value);
-            double n11 = k11 + x, n22 = k22 + x, n12 = k12 + h - x, n21 = k21 + h - x;
-            return Term(k11, n11) + Term(k12, n12) + Term(k21, n21) + Term(k22, n22)
-                   + Term(h, n11 * n22 + n12 * n21);
-        }
+        // The solution of the likelihood cubic follows PLINK 1.9 em_phase_hethet (plink_ld.c) step by step, in frequency units, so
+        // that its choices at degenerate data (repeated or boundary roots, ties, D = 0 to rounding) are reproduced: the stationary
+        // points are the real roots of a cubic in the coupling-phase share x of the double heterozygotes, 0 <= x <= h/(2N); roots
+        // outside [-eps, x_max + eps] are dropped and the remaining ones clamped into [0, x_max]; the one of largest likelihood wins
+        // (the first of equal likelihoods); with no root left the two boundary points compete.
+        double reciprocal = 1.0 / total;
+        double freq11 = k11 * reciprocal, freq12 = k12 * reciprocal, freq21 = k21 * reciprocal, freq22 = k22 * reciprocal;
+        double half = h * reciprocal;
+        double product1122 = freq11 * freq22, product1221 = freq12 * freq21;
+        double freq1x = freq11 + freq12 + half, freqx1 = freq11 + freq21 + half;
 
-        // Stationary points solve g(x) = x(P + Q) − hP = 0 with P = n11·n22, Q = n12·n21: a cubic.
-        double u = k12 + h, v = k21 + h;
-        const double c3 = 2;
-        double c2 = k11 + k22 - u - v - h;
-        double c1 = k11 * k22 + u * v - h * (k11 + k22);
-        double c0 = -h * k11 * k22;
-        double Cubic(double x) => ((c3 * x + c2) * x + c1) * x + c0;
-
-        // Split [0, h] at the cubic's turning points so that each piece is monotone.
-        var knots = new List<double> { 0, h };
-        double discriminant = c2 * c2 - 3 * c3 * c1;
-        if (discriminant > 0)
+        double best = 0;
+        if (h > 0)
         {
-            foreach (double turn in new[] { (-c2 - Math.Sqrt(discriminant)) / (3 * c3), (-c2 + Math.Sqrt(discriminant)) / (3 * c3) })
+            double[] solutions = new double[3];
+            int start = 0, end = 1;
+            if (product1122 != 0.0 || product1221 != 0.0)
             {
-                if (turn > 0 && turn < h)
-                    knots.Add(turn);
-            }
-        }
-
-        knots.Sort();
-        var candidates = new List<double>(knots);
-        for (int i = 0; i + 1 < knots.Count; i++)
-        {
-            double low = knots[i], high = knots[i + 1];
-            bool negativeAtLow = Cubic(low) < 0;
-            if (negativeAtLow == (Cubic(high) < 0))
-                continue;
-
-            for (int step = 0; step < 100; step++)
-            {
-                double middle = 0.5 * (low + high);
-                if ((Cubic(middle) < 0) == negativeAtLow)
-                    low = middle;
+                end = PlinkCubicRealRoots(
+                    0.5 * (freq11 + freq22 - freq12 - freq21 - 3 * half),
+                    0.5 * (product1122 + product1221 + half * (freq12 + freq21 - freq11 - freq22 + half)),
+                    -0.5 * half * product1122, solutions);
+                while (end > 0 && solutions[end - 1] > half + PlinkSmallishEpsilon)
+                    end--;
+                while (start < end && solutions[start] < -PlinkSmallishEpsilon)
+                    start++;
+                if (start == end)
+                {
+                    // The lost root is a double root at a boundary point: compare both.
+                    start = 0;
+                    end = 2;
+                    solutions[0] = 0;
+                    solutions[1] = half;
+                }
                 else
-                    high = middle;
+                {
+                    if (solutions[start] < 0)
+                        solutions[start] = 0;
+                    if (solutions[end - 1] > half)
+                        solutions[end - 1] = half;
+                }
             }
-
-            candidates.Add(0.5 * (low + high));
-        }
-
-        candidates.Sort();
-        double best = candidates[0];
-        double bestLikelihood = LogLikelihood(best);
-        foreach (double candidate in candidates)
-        {
-            double likelihood = LogLikelihood(candidate);
-            if (likelihood > bestLikelihood)
+            else
             {
-                best = candidate;
-                bestLikelihood = likelihood;
+                solutions[0] = 0;
+                double nonzeroSame = freq11 + freq22, nonzeroCross = freq12 + freq21;
+                if (nonzeroSame + PlinkSmallishEpsilon < half + nonzeroCross && nonzeroCross + PlinkSmallishEpsilon < half + nonzeroSame)
+                {
+                    end = 3;
+                    solutions[1] = (half + nonzeroCross - nonzeroSame) * 0.5;
+                    solutions[2] = half;
+                }
+                else
+                {
+                    end = 2;
+                    solutions[1] = half;
+                }
+            }
+
+            double PlinkLogLikelihood(double increment)
+            {
+                double c11 = freq11 + increment, c22 = freq22 + increment;
+                double c12 = freq12 + half - increment, c21 = freq21 + half - increment;
+                double lnlike = h * Math.Log(c11 * c22 + c12 * c21);
+                if (k11 != 0.0) lnlike += k11 * Math.Log(c11);
+                if (k12 != 0.0) lnlike += k12 * Math.Log(c12);
+                if (k21 != 0.0) lnlike += k21 * Math.Log(c21);
+                if (k22 != 0.0) lnlike += k22 * Math.Log(c22);
+                return lnlike;
+            }
+
+            best = solutions[start];
+            if (end > start + 1)
+            {
+                double bestLikelihood = PlinkLogLikelihood(best);
+                for (int i = start + 1; i < end; i++)
+                {
+                    double likelihood = PlinkLogLikelihood(solutions[i]);
+                    if (likelihood > bestLikelihood)
+                    {
+                        bestLikelihood = likelihood;
+                        best = solutions[i];
+                    }
+                }
             }
         }
 
-        estimate = new TwoLocusEstimate(k11, k12, k21, k22, h,
-            (k11 + best) / total, count1 / total, count2 / total);
+        estimate = new TwoLocusEstimate(k11, k12, k21, k22, h, freq11 + best, freq1x, freqx1);
         return true;
+    }
+
+    // PLINK 1.9 constants (plink_common.h): EPSILON = 2^-30, SMALLISH_EPSILON = 2^-35.
+    private const double PlinkEpsilon = 9.31322574615478515625e-10;
+    private const double PlinkSmallishEpsilon = 2.910383045673370361328125e-11;
+
+    /// <summary>
+    /// Real roots of x³ + a·x² + b·x + c in ascending order, multiple roots counted once, by the trigonometric / Cardano
+    /// formulas and tolerances of PLINK 1.9 <c>cubic_real_roots</c> (plink_common.c). Returns the number of roots (1-3).
+    /// </summary>
+    private static int PlinkCubicRealRoots(double a, double b, double c, double[] solutions)
+    {
+        double a2 = a * a;
+        double qq = (a2 - 3 * b) * (1.0 / 9.0);
+        double rr = (2 * a2 * a - 9 * a * b + 27 * c) * (1.0 / 54.0);
+        double r2 = rr * rr;
+        double q3 = qq * qq * qq;
+        double aDiv3 = a * (1.0 / 3.0);
+        if (r2 < q3)
+        {
+            // three real roots
+            double sq = Math.Sqrt(qq);
+            double angle = Math.Acos(rr / (qq * sq)) * (1.0 / 3.0);
+            sq *= -2;
+            solutions[0] = sq * Math.Cos(angle) - aDiv3;
+            solutions[1] = sq * Math.Cos(angle + 2.0 * Math.PI / 3.0) - aDiv3;
+            solutions[2] = sq * Math.Cos(angle - 2.0 * Math.PI / 3.0) - aDiv3;
+            Array.Sort(solutions, 0, 3);
+            if (solutions[1] - solutions[0] < PlinkEpsilon)
+            {
+                solutions[1] = solutions[2];
+                return solutions[1] - solutions[0] < PlinkEpsilon ? 1 : 2;
+            }
+
+            return solutions[2] - solutions[1] < PlinkEpsilon ? 2 : 3;
+        }
+
+        double cardano = -Math.Pow(Math.Abs(rr) + Math.Sqrt(r2 - q3), 1.0 / 3.0);
+        if (cardano == 0.0)
+        {
+            solutions[0] = -aDiv3;
+            return 1;
+        }
+
+        if (rr < 0.0)
+            cardano = -cardano;
+        double other = qq / cardano;
+        solutions[0] = cardano + other - aDiv3;
+        if (Math.Abs(cardano - other) >= PlinkEpsilon * 8)
+            return 1;
+        if (cardano >= 0.0)
+        {
+            solutions[1] = solutions[0];
+            solutions[0] = -cardano - aDiv3;
+        }
+        else
+        {
+            solutions[1] = -cardano - aDiv3;
+        }
+
+        return 2;
     }
 
     /// <summary>
@@ -2607,27 +2691,31 @@ public static partial class PopulationGeneticsAnalyzer
             return null;
 
         double k11 = e.Known11, k12 = e.Known12, k21 = e.Known21, k22 = e.Known22;
-        double p1 = e.Frequency1, p2 = e.Frequency2;
+        double freq1x = e.Frequency1, freqx1 = e.Frequency2;
+        double freq2x = 1.0 - freq1x, freqx2 = 1.0 - freqx1;
 
-        // Recode the second locus when D < 0, so that the D′ grid runs over positive D.
-        if (e.Frequency11 < p1 * p2)
+        // PLINK 1.9 haploview_blocks_classify: the sign of D = f11 - f1x·fx1 as computed there (rounding noise included, so a
+        // D of exactly 0 is oriented as PLINK orients it) decides whether the second locus is recoded so the D′ grid runs over positive D.
+        double expected11 = freqx1 * freq1x;
+        if (e.Frequency11 - expected11 < 0.0)
         {
             (k11, k12) = (k12, k11);
             (k21, k22) = (k22, k21);
-            p2 = 1 - p2;
+            expected11 = freqx2 * freq1x;
+            (freqx1, freqx2) = (freqx2, freqx1);
         }
 
-        double dMax = Math.Min(p1 * (1 - p2), (1 - p1) * p2);
+        double dMax = Math.Min(freqx1 * freq2x, freqx2 * freq1x);
         var likelihood = new double[101];
         for (int i = 0; i <= 100; i++)
         {
-            double f11 = p1 * p2 + 0.01 * i * dMax;
-            double f12 = p1 - f11;
-            double f21 = p2 - f11;
-            double f22 = 1 - p1 - f21;
+            double f11 = i * (0.01 * dMax) + expected11;
+            double f12 = freq1x - f11;
+            double f21 = freqx1 - f11;
+            double f22 = freq2x - f21;
             if (i == 100)
             {
-                // At D′ = 1 one frequency is zero; Haploview floors it at 1e-10.
+                // At D′ = 1 one frequency is zero; Haploview and PLINK floor it at 1e-10.
                 f11 = Math.Max(f11, 1e-10);
                 f12 = Math.Max(f12, 1e-10);
                 f21 = Math.Max(f21, 1e-10);

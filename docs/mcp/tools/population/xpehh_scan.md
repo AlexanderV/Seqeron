@@ -25,18 +25,18 @@ Sabeti et al. 2007 cross-population EHH, positive when population 1 has the long
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `haplotypes1` | string[] | Yes | Phased haplotypes of the two populations (different sizes allowed) |
-| `haplotypes2` | string[] | Yes | Phased haplotypes of the two populations (different sizes allowed) |
+| `haplotypes1` | string[] | Yes | Phased haplotypes of population 1 |
+| `haplotypes2` | string[] | Yes | Phased haplotypes of population 2 (any number of chromosomes) |
 | `positions` | integer[] | Yes | Strictly increasing marker positions shared by both |
 | `method` | string | No | `scikit_allel` (default) or `selscan` |
 | `minEhh` | number | No | EHH cutoff (default 0.05) |
 | `includeEdges` | boolean | No | Integrate to the edge when EHH has not decayed (default false) |
-| `gapScale` | number \| null | No | Gap rules (20000, 200000, off); null disables |
-| `maxGap` | number \| null | No | Gap rules (20000, 200000, off); null disables |
-| `maxExtend` | number \| null | No | Gap rules (20000, 200000, off); null disables |
+| `gapScale` | number \| null | No | Gaps wider than this are rescaled (default 20000); null disables |
+| `maxGap` | number \| null | No | Null result when a gap wider than this is crossed (default 200000); null disables |
+| `maxExtend` | number \| null | No | Stop at the first marker at least this far from the core; null disables (default) |
 | `mapPositions` | number[] \| null | No | Genetic-map positions to integrate over |
-| `missingAlleleHandling` | string | No | scikit_allel only: `assume_shared` (default) or `exclude_chromosome`; missing characters (".?") |
-| `missingAlleles` | string | No | scikit_allel only: `assume_shared` (default) or `exclude_chromosome`; missing characters (".?") |
+| `missingAlleleHandling` | string | No | scikit_allel only: `assume_shared` (default) or `exclude_chromosome` |
+| `missingAlleles` | string | No | Characters read as missing (default ".?") |
 
 ## Output Schema
 
