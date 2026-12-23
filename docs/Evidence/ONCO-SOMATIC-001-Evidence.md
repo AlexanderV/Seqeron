@@ -157,7 +157,55 @@ Reference dataset (per-read Python port of the above, scipy digamma/gammaln; exa
 | 100/0, 30 | −2.0042635241874462 | — | 30.088511009736504 |
 | 7/0, 8/0 (normal), 30 | — | — | 2.106195770681557 / 2.407080880778922 |
 
+### Per-read qualities and allele fraction (sources opened 2026-12-23)
+
+- `.../tools/walkers/haplotypecaller/PairHMMLikelihoodCalculationEngine.java` — `capMinimumReadQualities`: base quality
+  capped by mapping quality, then set to `QualityUtils.MIN_USABLE_Q_SCORE` when below the threshold; threshold < 6 rejected.
+- `.../utils/pairhmm/PairHMM.java` `BASE_QUALITY_SCORE_THRESHOLD = 18`; `.../utils/QualityUtils.java` `MIN_USABLE_Q_SCORE = 6`.
+- `.../tools/walkers/mutect/SomaticGenotypingEngine.java` — `addGenotypes`: flat pseudocounts, `alleleFractionsPosterior`,
+  `FORMAT/AF` = `normalizeSumToOne(posterior)` per sample (flat prior itself for no reads).
+
+Finding: the 2026-09-28 count form skipped the quality preprocessing, so for Q < 18 it did not reproduce Mutect2
+(97 ref/3 alt at Q10: GATK uses Q6, TLOD −1.90915, AF 0.01287). Fixed.
+
+Reference dataset (per-read Python port of the above, scipy 1.18.1); `n×Qq` = n reads of base quality q:
+
+| Pileup (ref; alt) | TLOD | NLOD | AF |
+|---|---|---|---|
+| 30×Q37 30×Q30 15×Q22; 12×Q35 6×Q20 3×Q41 | 53.218319030797026 | −47.18980218685256 | 0.22384949554496725 |
+| 97×Q37; Q12 Q17 Q5 | −1.9412799265439824 | 27.107616809762035 | 0.011665599742952164 |
+| 97×Q37; 3×Q18 | −0.21787240063019372 | 23.282673001696253 | 0.03498201703403422 |
+| 40×(Q37,MAPQ60); 4×(Q37,MAPQ60) 4×(Q37,MAPQ10) | 11.059644196157194 | −6.250077045012512 | 0.1475565024096578 |
+| 50×Q30; 10×Q30; other 5×Q30 | 22.09527599702395 | −16.713760823614532 | 0.1768368720702863 |
+| 20×Q33 10×Q25; Q15 | −1.4339761335898193 | 8.328361376509132 | 0.03551442478429542 |
+| none; Q30 Q40 Q2 | 8.311050246294672 | −8.048360777574839 | 0.7963524523758355 |
+| 75×Q30; 25×Q30 | 61.54246801643642 | −56.8286575639046 | 0.25474322063862076 |
+
 ## Change History
 
 - **2026-06-14**: Initial documentation.
 - **2026-09-28**: Added Mutect2 somatic likelihoods model evidence (campaign 2026-09 review).
+- **2026-12-23**: Per-read base/mapping qualities, base-quality threshold and allele-fraction estimate.
+
+## Addendum 2026-12: Strelka somatic SNV model (Saunders et al. 2012)
+
+**Opened:**
+- https://academic.oup.com/bioinformatics/article/28/14/1811/218573 (via WebFetch; curl gets 403). §2.3 prose: joint
+  posterior P(f_t,f_n|D), somatic state f_t ≠ f_n, P(S,G_n|D) = P(S|D)·P(G_n|D_n), mixture of diploid variation and
+  noise, strand-symmetric and single-strand noise, uniform tumor prior, P(S) = 1e-6, μ = 5e-7 (SNV), θ = 1e-3,
+  σ = 0.5, 11 points per axis, Q = min over tiers. The equations are images and the supplement was not reachable.
+- https://github.com/Illumina/strelka (git clone). Commit f5d2dc0a (2012-10-08):
+  `starka/src/lib/strelka/position_somatic_snv_strand_grid.{cpp,hh}`, `strelka_shared.hh`,
+  `blt_common/position_snp_call_pprob_digt.cpp`, `blt_util/{digt,prob_util,math_util}.hh`. Master: the later
+  strand grid, `qscore_calculator.cpp` (adds normal contamination tolerance and a different noise term), and
+  `configureStrelkaSomaticWorkflow.py.ini` (`ssnvQuality_LowerBound = 15`).
+
+**Choices fixed by the original code:** per-base error e/3; noise-axis weighting; strand states carry P(ref/ref)/3
+on half-axes; tumor prior uniform over the 57 states other than f_n; NT from the polymorphic-site genotype prior.
+
+**Numerical cross-check:** the 2012 likelihood, prior and posterior functions compiled with minimal stubs (g++),
+an independent Python transcription, and `CallStrelkaSomaticSnv` gave identical QSS / QSS_NT / NT on 3000 random
+pileups (seeds 1–5 × 600). Test values come from the Python transcription.
+
+**Not identical by design:** the original computes in single precision and drops negligible states before
+normalising; this implementation sums all states in log space. No difference in rounded qualities was observed.

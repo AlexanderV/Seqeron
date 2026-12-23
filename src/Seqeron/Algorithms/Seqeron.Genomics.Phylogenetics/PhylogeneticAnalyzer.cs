@@ -199,11 +199,28 @@ public static class PhylogeneticAnalyzer
         IReadOnlyDictionary<string, string> sequences,
         DistanceMethod distanceMethod = DistanceMethod.JukesCantor,
         TreeMethod treeMethod = TreeMethod.UPGMA)
+        => BuildTree(sequences, distanceMethod, treeMethod, new DistanceOptions());
+
+    /// <summary>
+    /// <see cref="BuildTree(IReadOnlyDictionary{string, string}, DistanceMethod, TreeMethod)"/> on distances
+    /// computed with <see cref="DistanceOptions"/> (complete deletion, gamma-distributed rates), as
+    /// <c>nj(dist.dna(x, gamma = , pairwise.deletion = ))</c> in ape.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentException">As the overload without options; also a gamma shape with
+    /// p-distance or Hamming.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Undefined method or invalid gamma shape.</exception>
+    public static PhylogeneticTree BuildTree(
+        IReadOnlyDictionary<string, string> sequences,
+        DistanceMethod distanceMethod,
+        TreeMethod treeMethod,
+        DistanceOptions options)
     {
         if (sequences == null || sequences.Count < 2)
             throw new ArgumentException("At least 2 sequences required.", nameof(sequences));
         ValidateMethod(distanceMethod, nameof(distanceMethod));
         ValidateMethod(treeMethod, nameof(treeMethod));
+        ValidateOptions(distanceMethod, options);
 
         var taxa = sequences.Keys.ToList();
         var seqs = sequences.Values.ToList();
@@ -216,7 +233,7 @@ public static class PhylogeneticAnalyzer
             throw new ArgumentException("All sequences must have the same length (aligned).");
 
         // Calculate distance matrix
-        var distMatrix = CalculateDistanceMatrix(seqs, distanceMethod);
+        var distMatrix = CalculateDistanceMatrix(seqs, distanceMethod, options);
         ValidateDistanceMatrix(taxa, distMatrix, nameof(sequences));
 
         // Build tree
@@ -1758,7 +1775,27 @@ public static class PhylogeneticAnalyzer
         bool jumble = true,
         int blockSize = 1,
         BootstrapSupportType supportType = BootstrapSupportType.Felsenstein)
+        => Bootstrap(sequences, new DistanceOptions(), replicates, distanceMethod, treeMethod, seed, jumble, blockSize, supportType);
+
+    /// <summary>
+    /// <see cref="Bootstrap(IReadOnlyDictionary{string, string}, int, DistanceMethod, TreeMethod, int, bool, int, BootstrapSupportType)"/>
+    /// with <see cref="DistanceOptions"/> applied to the reference tree and to every replicate, as ape
+    /// <c>boot.phylo</c> with a tree function that passes them to <c>dist.dna</c> (complete deletion is applied
+    /// to the columns of each pseudo-alignment).
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="sequences"/> or <paramref name="options"/> is null.</exception>
+    public static IReadOnlyDictionary<string, double> Bootstrap(
+        IReadOnlyDictionary<string, string> sequences,
+        DistanceOptions options,
+        int replicates = DefaultBootstrapReplicates,
+        DistanceMethod distanceMethod = DistanceMethod.JukesCantor,
+        TreeMethod treeMethod = TreeMethod.UPGMA,
+        int seed = DefaultBootstrapSeed,
+        bool jumble = true,
+        int blockSize = 1,
+        BootstrapSupportType supportType = BootstrapSupportType.Felsenstein)
     {
+        ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(sequences);
         if (sequences.Count < 2)
             throw new ArgumentException("At least 2 sequences required.", nameof(sequences));
@@ -1769,7 +1806,7 @@ public static class PhylogeneticAnalyzer
         ValidateMethod(supportType, nameof(supportType));
 
         // Build reference tree (validates the alignment).
-        var refTree = BuildTree(sequences, distanceMethod, treeMethod);
+        var refTree = BuildTree(sequences, distanceMethod, treeMethod, options);
 
         var taxa = sequences.Keys.ToList();
         var seqs = sequences.Values.ToList();
@@ -1826,7 +1863,7 @@ public static class PhylogeneticAnalyzer
 
             // Build tree from resampled data
             var bootTree = BuildTreeFromMatrix(
-                repTaxa, CalculateDistanceMatrix(repSeqs, distanceMethod), treeMethod);
+                repTaxa, CalculateDistanceMatrix(repSeqs, distanceMethod, options), treeMethod);
 
             if (transfer != null)
             {

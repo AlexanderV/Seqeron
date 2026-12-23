@@ -96,18 +96,22 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
-    /// Decides whether ctDNA is detectable: at least one mutant molecule must be expected (λ = n·d·k ≥ 1)
-    /// AND the Poisson detection probability must reach <paramref name="minDetectionProbability"/>. Source:
-    /// the Poisson detection model (US Patent 11,085,084 B2; Avanzini et al. 2020) gives the probability;
-    /// Newman et al. (2014), <i>Nat. Med.</i> 20(5):548–554 establish a validated detection range
-    /// (0.025%–10% allele fraction) at the conventional 95% operating point. The λ ≥ 1 requirement enforces
-    /// the physical limit that no mutant molecule can be observed when fewer than one is expected.
+    /// Decides whether ctDNA is detectable: the Poisson detection probability p = 1 − e^(−n·d·k)
+    /// (<see cref="CtDnaDetectionProbability"/>) must reach <paramref name="minDetectionProbability"/>. Source:
+    /// the Poisson detection model (US Patent 11,085,084 B2; Avanzini et al. 2020) gives the probability; the 0.95
+    /// default is the conventional 95% operating point, not part of the model. The model has no lower limit on λ:
+    /// λ is an expectation, and at λ = 0.5 at least one mutant molecule is still sampled with probability 0.39.
     /// </summary>
     /// <param name="genomeEquivalents">Sequenced haploid genome equivalents n (≥ 0).</param>
     /// <param name="mutantAlleleFraction">Mutant allele fraction d ∈ [0, 1].</param>
     /// <param name="reporterCount">Independent tumour reporters k (≥ 1). Default 1.</param>
     /// <param name="minDetectionProbability">Minimum p to call detected; default <see cref="DefaultCtDnaDetectionProbability"/> (0.95).</param>
-    /// <returns><c>true</c> if λ ≥ 1 and p ≥ <paramref name="minDetectionProbability"/>; otherwise <c>false</c>.</returns>
+    /// <param name="requireExpectedMolecule">
+    /// Additionally require at least one expected mutant molecule (λ ≥ 1), a stricter caller-chosen rule that is not
+    /// part of the published model. Default <c>false</c>. It can only matter for
+    /// <paramref name="minDetectionProbability"/> &lt; 1 − e^(−1) ≈ 0.632.
+    /// </param>
+    /// <returns><c>true</c> if p ≥ <paramref name="minDetectionProbability"/> (and λ ≥ 1 when requested); otherwise <c>false</c>.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// Domain limits of <see cref="CtDnaDetectionProbability"/>, or <paramref name="minDetectionProbability"/> ∉ (0, 1].
     /// </exception>
@@ -115,7 +119,8 @@ public static partial class OncologyAnalyzer
         int genomeEquivalents,
         double mutantAlleleFraction,
         int reporterCount = 1,
-        double minDetectionProbability = DefaultCtDnaDetectionProbability)
+        double minDetectionProbability = DefaultCtDnaDetectionProbability,
+        bool requireExpectedMolecule = false)
     {
         if (double.IsNaN(minDetectionProbability) || minDetectionProbability <= 0.0 || minDetectionProbability > 1.0)
         {
@@ -125,7 +130,7 @@ public static partial class OncologyAnalyzer
         }
 
         double lambda = ExpectedMutantMolecules(genomeEquivalents, mutantAlleleFraction, reporterCount);
-        if (lambda < MinExpectedMutantMolecules)
+        if (requireExpectedMolecule && lambda < MinExpectedMutantMolecules)
         {
             return false;
         }
@@ -139,6 +144,7 @@ public static partial class OncologyAnalyzer
     /// (v = TF/2), so tumour fraction = 2 · (mean VAF). The mean is taken over the supplied variants'
     /// plasma VAFs (alt / total reads). Source: Antonello et al. (2024), CNAqc, <i>Genome Biology</i> 25:38
     /// (m = 1, n_tot = 2 special case of v = m·π / [2(1−π) + π·n_tot] gives v = π/2). Because every per-variant VAF must be ≤ 0.5, the result lies in [0, 1].
+    /// For loci with other multiplicities or copy numbers use <see cref="CalculateTumorFractionFromCopyNumber"/>.
     /// </summary>
     /// <param name="variants">Clonal heterozygous somatic SNVs observed in plasma (each VAF ≤ 0.5).</param>
     /// <returns>Estimated ctDNA tumour fraction ∈ [0, 1].</returns>
@@ -156,6 +162,46 @@ public static partial class OncologyAnalyzer
         // TF = 2·v̄ (CNAqc clonal-het-diploid identity). Every per-variant VAF ≤ 0.5 ⇒ v̄ ≤ 0.5 ⇒ TF ≤ 1,
         // so the result is already in [0, 1] and no clamp is needed.
         return TumorFractionFromVafFactor * meanVaf;
+    }
+
+    /// <summary>
+    /// Estimates the ctDNA tumour fraction from clonal somatic mutations with known multiplicity m and tumour total
+    /// copy number n: each plasma VAF v is inverted with the canonical <see cref="EstimatePurity"/> relation
+    /// <code>
+    /// π = 2·v / (m + 2·v − n·v)
+    /// </code>
+    /// (Antonello et al. 2024, CNAqc, <i>Genome Biology</i> 25:38; <c>purity_estimation_fun</c> in the CNAqc source),
+    /// and the per-variant values are averaged, so that m = 1, n = 2 gives the same result as
+    /// <see cref="CalculateTumorFraction"/>. The tumour fraction is the fraction of tumour <i>genomes</i> (cells)
+    /// contributing to the cfDNA, i.e. the plasma analogue of purity; the tumour-derived share of the DNA
+    /// <i>molecules</i> at a locus is π·n / (2(1−π) + π·n), which differs from π where n ≠ 2.
+    /// </summary>
+    /// <param name="variants">Clonal somatic mutations with plasma VAF, multiplicity and copy numbers.</param>
+    /// <returns>Mean per-variant tumour fraction ∈ [0, 1].</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="variants"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="variants"/> is empty (tumour fraction undefined).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A variant is outside the domain of <see cref="EstimatePurity"/> or its VAF implies a tumour fraction &gt; 1.
+    /// </exception>
+    public static double CalculateTumorFractionFromCopyNumber(IEnumerable<PurityVariant> variants)
+    {
+        ArgumentNullException.ThrowIfNull(variants);
+
+        double sum = 0.0;
+        int count = 0;
+        foreach (PurityVariant variant in variants)
+        {
+            sum += EstimatePurityFromAlleleSpecificVaf(variant);
+            count++;
+        }
+
+        if (count == 0)
+        {
+            throw new ArgumentException(
+                "Cannot estimate tumour fraction from an empty variant set.", nameof(variants));
+        }
+
+        return sum / count;
     }
 
     /// <summary>
@@ -317,6 +363,8 @@ public static partial class OncologyAnalyzer
     /// <param name="marker">The tracked marker with its plasma read evidence.</param>
     /// <param name="minSupportingReads">Minimum alt reads to count as detected (default <see cref="DefaultMrdMinSupportingReads"/>).</param>
     /// <returns><c>true</c> if <c>PlasmaAltReads ≥ minSupportingReads</c>; otherwise <c>false</c>.</returns>
+    /// <exception cref="ArgumentException">The alternate reads are negative or exceed the total reads.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minSupportingReads"/> is below 1.</exception>
     public static bool IsVariantDetected(TumorMarker marker, int minSupportingReads = DefaultMrdMinSupportingReads)
     {
         if (minSupportingReads < 1)
@@ -325,6 +373,7 @@ public static partial class OncologyAnalyzer
                 nameof(minSupportingReads), minSupportingReads, "Minimum supporting reads must be at least 1.");
         }
 
+        ValidateReadCounts(marker.PlasmaAltReads, marker.PlasmaTotalReads, nameof(marker));
         return marker.PlasmaAltReads >= minSupportingReads;
     }
 
@@ -346,7 +395,10 @@ public static partial class OncologyAnalyzer
     /// <param name="genomeEquivalents">Sequenced haploid genome equivalents n for the panel Poisson p (≥ 0; default 0 ⇒ p = 0).</param>
     /// <returns>The MRD call with detected count, tracked count, IMAF, and panel detection probability.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="tumorMarkers"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="tumorMarkers"/> is empty (no panel to interrogate).</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="tumorMarkers"/> is empty (no panel to interrogate), or the alternate reads of a marker are negative or
+    /// exceed its total reads.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">A threshold or <paramref name="genomeEquivalents"/> is out of range.</exception>
     public static MrdResult DetectMRD(
         IEnumerable<TumorMarker> tumorMarkers,
@@ -380,13 +432,15 @@ public static partial class OncologyAnalyzer
         long totalReadSum = 0;
         foreach (TumorMarker marker in tumorMarkers)
         {
-            trackedCount++;
-            altReadSum += Math.Max(0, marker.PlasmaAltReads);
-            totalReadSum += Math.Max(0, marker.PlasmaTotalReads);
+            ValidateReadCounts(marker.PlasmaAltReads, marker.PlasmaTotalReads, nameof(tumorMarkers));
             if (IsVariantDetected(marker, minSupportingReads))
             {
                 detectedCount++;
             }
+
+            trackedCount++;
+            altReadSum += marker.PlasmaAltReads;
+            totalReadSum += marker.PlasmaTotalReads;
         }
 
         if (trackedCount == 0)
@@ -417,7 +471,7 @@ public static partial class OncologyAnalyzer
     /// <param name="genomeEquivalents">Sequenced haploid genome equivalents n for the panel Poisson p (≥ 0; default 0).</param>
     /// <returns>Per-timepoint MRD results and the 0-based index of the first positive timepoint (−1 if none).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="timepoints"/> is null, or a timepoint panel is null.</exception>
-    /// <exception cref="ArgumentException">A timepoint panel is empty.</exception>
+    /// <exception cref="ArgumentException">A timepoint panel is empty, or a marker has invalid read counts.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A threshold or <paramref name="genomeEquivalents"/> is out of range.</exception>
     public static MrdLongitudinalResult TrackVariantsOverTime(
         IEnumerable<IEnumerable<TumorMarker>> timepoints,
@@ -569,6 +623,7 @@ public static partial class OncologyAnalyzer
     /// <param name="loci">The tracked loci (non-null). Loci with 0 total reads or a failed filter do not contribute.</param>
     /// <returns>The background-subtracted depth-weighted mutant fraction (≥ 0); 0 when no covering reads.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="loci"/> is null.</exception>
+    /// <exception cref="ArgumentException">The alternate reads of a locus are negative or exceed its total reads.</exception>
     public static double IntegratedMutantAlleleFractionV2(IEnumerable<InvarLocus> loci)
     {
         ArgumentNullException.ThrowIfNull(loci);
@@ -578,13 +633,14 @@ public static partial class OncologyAnalyzer
         var contexts = new Dictionary<string, (long Alt, long Depth, double Background)>(StringComparer.Ordinal);
         foreach (InvarLocus locus in loci)
         {
-            int total = Math.Max(0, locus.PlasmaTotalReads);
+            ValidateReadCounts(locus.PlasmaAltReads, locus.PlasmaTotalReads, nameof(loci));
+            int total = locus.PlasmaTotalReads;
             if (total == 0 || !locus.PassesInvarFilters)
             {
                 continue;
             }
 
-            int alt = Math.Max(0, locus.PlasmaAltReads);
+            int alt = locus.PlasmaAltReads;
             totalDepth += total;
             if (locus.MutationContext is null)
             {
@@ -627,7 +683,7 @@ public static partial class OncologyAnalyzer
     /// <returns>The INVAR signal estimate: IMAFv2, ML ctDNA fraction, likelihood-ratio statistic and detection call.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="loci"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// No informative locus (tumour AF &gt; 0, covered, filters passed), or a zero background rate whose depth is unknown or 1
+    /// Invalid read counts, no informative locus (tumour AF &gt; 0, covered, filters passed), or a zero background rate whose depth is unknown or 1
     /// in a sample with a single informative read.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -687,8 +743,11 @@ public static partial class OncologyAnalyzer
         }
     }
 
-    private static void ValidateInvarLocus(InvarLocus locus, string paramName) =>
+    private static void ValidateInvarLocus(InvarLocus locus, string paramName)
+    {
+        ValidateReadCounts(locus.PlasmaAltReads, locus.PlasmaTotalReads, paramName);
         ValidateInvarRates(locus.TumorAlleleFraction, locus.BackgroundErrorRate, locus.BackgroundDepth, paramName);
+    }
 
     private static void ValidateInvarRates(double tumorAf, double background, long backgroundDepth, string paramName)
     {
@@ -708,7 +767,7 @@ public static partial class OncologyAnalyzer
         }
     }
 
-    /// <summary>Builds one likelihood row per locus (alt reads clamped to the depth) with zero background rates replaced.</summary>
+    /// <summary>Builds one likelihood row per locus with zero background rates replaced.</summary>
     private static List<InvarRow> BuildInvarRows(IEnumerable<InvarLocus> informativeLoci, string paramName)
     {
         List<InvarLocus> kept = informativeLoci.ToList();
@@ -716,7 +775,7 @@ public static partial class OncologyAnalyzer
         var rows = new List<InvarRow>(kept.Count);
         foreach (InvarLocus locus in kept)
         {
-            int alt = Math.Clamp(locus.PlasmaAltReads, 0, locus.PlasmaTotalReads);
+            int alt = locus.PlasmaAltReads;
             double e = NonZeroInvarBackground(locus.BackgroundErrorRate, locus.BackgroundDepth, sampleDepth, paramName);
             rows.Add(InvarRow.Create(alt, locus.PlasmaTotalReads - alt, locus.TumorAlleleFraction, e));
         }
@@ -1105,7 +1164,7 @@ public static partial class OncologyAnalyzer
             return (Normalise(mutantCounts), Normalise(normalCounts));
         }
 
-        private static void ValidateWindow(int minLength, int maxLength)
+        internal static void ValidateWindow(int minLength, int maxLength)
         {
             if (minLength <= 0 || maxLength < minLength)
             {
@@ -1286,7 +1345,7 @@ public static partial class OncologyAnalyzer
     /// <param name="maximumMutantReads">Max mutant reads for a locus in the ctDNA estimate (default 10).</param>
     /// <returns>Per-locus outlier verdicts in input order.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="loci"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="loci"/> is empty.</exception>
+    /// <exception cref="ArgumentException"><paramref name="loci"/> is empty, or a locus has invalid read counts.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A threshold, tumour AF or background rate is out of range.</exception>
     public static IReadOnlyList<InvarOutlierResult> SuppressOutlierLoci(
         IEnumerable<InvarLocus> loci,
@@ -1334,9 +1393,9 @@ public static partial class OncologyAnalyzer
         var results = new List<InvarOutlierResult>(materialised.Count);
         foreach (InvarLocus locus in materialised)
         {
-            int total = Math.Max(0, locus.PlasmaTotalReads);
+            int total = locus.PlasmaTotalReads;
             double tail = Infrastructure.StatisticsHelper.BinomialUpperTail(
-                Math.Clamp(locus.PlasmaAltReads, 0, total), total, pEstimate);
+                locus.PlasmaAltReads, total, pEstimate);
             bool isOutlier = total > 0 && tail <= pThreshold;
             results.Add(new InvarOutlierResult(locus with { OutlierPass = !isOutlier }, isOutlier, tail));
         }
@@ -1420,7 +1479,7 @@ public static partial class OncologyAnalyzer
     /// <param name="maxBackgroundAlleleFrequency">Max pooled control background AF (default 0.01; INVAR2 uses 1 for blood spots).</param>
     /// <returns>The estimated background rate and locus-noise verdict.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="controlObservations"/> is null.</exception>
-    /// <exception cref="ArgumentException">No control observation supplied, or one without a sample identifier.</exception>
+    /// <exception cref="ArgumentException">No control observation supplied, or one without a sample identifier or with invalid read counts.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A threshold is out of range.</exception>
     public static LocusErrorRate EstimateLocusBackground(
         IEnumerable<ControlLocusObservation> controlObservations,
@@ -1453,9 +1512,9 @@ public static partial class OncologyAnalyzer
                 throw new ArgumentException("A control observation has no sample identifier.", nameof(controlObservations));
             }
 
-            long alt = (long)Math.Max(0, obs.AltForwardReads) + Math.Max(0, obs.AltReverseReads);
+            long alt = ValidatedStrandReads(obs.AltForwardReads, obs.AltReverseReads, obs.TotalReads, nameof(controlObservations));
             altSum += alt;
-            depthSum += Math.Max(0, obs.TotalReads);
+            depthSum += obs.TotalReads;
             samples.Add(obs.ControlSampleId);
             if (alt > 0)
             {
@@ -1536,7 +1595,8 @@ public static partial class OncologyAnalyzer
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="observations"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// A base is not A, C, G or T, reference and alternate are equal, or the trinucleotide is not centred on the reference base.
+    /// A base is not A, C, G or T, reference and alternate are equal, the trinucleotide is not centred on the reference base, or
+    /// the alternate reads are negative or exceed the depth.
     /// </exception>
     public static IReadOnlyDictionary<string, InvarContextBackground> EstimateContextBackgrounds(
         IEnumerable<OffTargetObservation> observations)
@@ -1548,17 +1608,18 @@ public static partial class OncologyAnalyzer
         foreach (OffTargetObservation obs in observations)
         {
             string trinucleotide = ValidatedTrinucleotide(obs);
+            long altReads = ValidatedStrandReads(obs.AltForwardReads, obs.AltReverseReads, obs.TotalReads, nameof(observations));
             bool passes = obs.LocusNoisePass && PassesBothStrandsFilter(obs.AltForwardReads, obs.AltReverseReads);
             if (passes)
             {
                 trinucleotideDepth[trinucleotide] =
-                    trinucleotideDepth.GetValueOrDefault(trinucleotide) + Math.Max(0, obs.TotalReads);
+                    trinucleotideDepth.GetValueOrDefault(trinucleotide) + obs.TotalReads;
             }
 
             if (obs.AlternateBase is { } alternate)
             {
                 var key = (trinucleotide, char.ToUpperInvariant(alternate));
-                long reads = passes ? (long)Math.Max(0, obs.AltForwardReads) + Math.Max(0, obs.AltReverseReads) : 0L;
+                long reads = passes ? altReads : 0L;
                 classReads[key] = classReads.GetValueOrDefault(key) + reads;
             }
         }
@@ -1609,6 +1670,7 @@ public static partial class OncologyAnalyzer
     /// <param name="alleleFrequencyThreshold">Allele-fraction threshold (default 0.01; the Nextflow pipeline passes 0.1).</param>
     /// <returns><c>true</c> when the sample is a contamination risk.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="patientSpecificLoci"/> is null.</exception>
+    /// <exception cref="ArgumentException">The alternate reads of a locus are negative or exceed its total reads.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="alleleFrequencyThreshold"/> is outside [0, 1].</exception>
     public static bool IsInvarContaminationRisk(
         IEnumerable<InvarLocus> patientSpecificLoci,
@@ -1625,10 +1687,11 @@ public static partial class OncologyAnalyzer
         long depth = 0;
         foreach (InvarLocus locus in patientSpecificLoci)
         {
+            ValidateReadCounts(locus.PlasmaAltReads, locus.PlasmaTotalReads, nameof(patientSpecificLoci));
             if (locus.LocusNoisePass && locus.BothStrandsPass)
             {
-                alt += Math.Max(0, locus.PlasmaAltReads);
-                depth += Math.Max(0, locus.PlasmaTotalReads);
+                alt += locus.PlasmaAltReads;
+                depth += locus.PlasmaTotalReads;
             }
         }
 
@@ -1724,7 +1787,11 @@ public static partial class OncologyAnalyzer
     /// <param name="onlyWeighMutants">See <see cref="EstimateInvarSignalWithSize"/>; ignored without a profile.</param>
     /// <param name="iterations">Number of scores (≥ 1; default <see cref="InvarDefaultControlIterations"/>).</param>
     /// <param name="seed">Seed of the resampling.</param>
-    /// <returns>One score per iteration; the mutant-read flag and the read count are those of the whole sample.</returns>
+    /// <returns>
+    /// One score per iteration; the mutant-read flag and the read count are those of the whole sample. The read count is the
+    /// number of molecules given; INVAR2 counts the reads they were selected from
+    /// (<see cref="InvarMoleculeSelection.InformativeReads"/>).
+    /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="molecules"/> is null.</exception>
     /// <exception cref="ArgumentException">As for <see cref="EstimateInvarSignalWithSize"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="iterations"/> &lt; 1, or a molecule is out of range.</exception>
@@ -2163,6 +2230,27 @@ public static partial class OncologyAnalyzer
         /// <summary>Smoothed cfDNA/WBC frequency ratio below which a variant with WBC evidence is WBC-matched (4).</summary>
         public double MaxWbcMatchedRatio { get; init; } = 4.0;
 
+        /// <summary>Base-quality score below which a variant is <see cref="CfDnaOrigin.LowQuality"/> (60, <c>update_filter</c>).</summary>
+        public double MinQuality { get; init; } = 60.0;
+
+        /// <summary>
+        /// Mean squared distance of the WBC allele frequencies of a variant from the nearest of 0, 0.5 and 1 below which a germline
+        /// variant fits a diploid genotype (0.005, <c>delta_germ</c>).
+        /// </summary>
+        public double MaxGermlineDeviation { get; init; } = 0.005;
+
+        /// <summary>
+        /// Fraction of the patients with a posterior below the threshold at one variant, above which it is a recurrent
+        /// <see cref="CfDnaOrigin.Artifact"/> (0.05). Used by <see cref="CallCfDnaCohortOrigin"/> only; 1 switches the rule off.
+        /// </summary>
+        public double MaxWbcFilteredRecurrence { get; init; } = 0.05;
+
+        /// <summary>Alternate reads in the biopsy that must be exceeded for <see cref="CfDnaSource.BiopsyReads"/> (2, <c>bam_read_count_cutoff</c>).</summary>
+        public int BiopsyAltReadCutoff { get; init; } = 2;
+
+        /// <summary>How the source is derived from the label (default <see cref="CfDnaSourceRule.PublishedAnalysis"/>).</summary>
+        public CfDnaSourceRule SourceRule { get; init; }
+
         /// <summary>The multiplier k for an observed WBC allele frequency: linear up to <see cref="FoldHinge"/>, then constant.</summary>
         /// <param name="wbcAlleleFrequency">Observed WBC allele frequency in [0, 1].</param>
         public double FoldFor(double wbcAlleleFrequency) =>
@@ -2178,7 +2266,9 @@ public static partial class OncologyAnalyzer
                 && CfDnaNoiseRate >= 0 && double.IsFinite(CfDnaNoiseRate) && CfDnaNoiseDispersion > 0
                 && WbcNoiseRate >= 0 && double.IsFinite(WbcNoiseRate) && WbcNoiseDispersion > 0
                 && MinCfDnaDepth >= 0
-                && !double.IsNaN(GermlineWbcFrequency) && !double.IsNaN(WbcScoreThreshold) && !double.IsNaN(MaxWbcMatchedRatio);
+                && !double.IsNaN(GermlineWbcFrequency) && !double.IsNaN(WbcScoreThreshold) && !double.IsNaN(MaxWbcMatchedRatio)
+                && !double.IsNaN(MinQuality) && !double.IsNaN(MaxGermlineDeviation) && !double.IsNaN(MaxWbcFilteredRecurrence)
+                && BiopsyAltReadCutoff >= 0 && Enum.IsDefined(SourceRule);
             if (!valid)
             {
                 throw new ArgumentException("The cfDNA origin model has a parameter outside its range.", parameterName);
@@ -2196,6 +2286,7 @@ public static partial class OncologyAnalyzer
     /// <param name="CfDnaDepth">cfDNA depth.</param>
     /// <param name="WbcAltReads">Alternate reads in the WBC sample; in [0, <paramref name="WbcDepth"/>].</param>
     /// <param name="WbcDepth">WBC depth; 0 = locus not covered.</param>
+    /// <param name="Annotation">Quality, effect and biopsy data; <c>null</c> = none, the rules that need them do not apply.</param>
     public readonly record struct CfDnaWbcCounts(
         string Chromosome,
         int Position,
@@ -2205,7 +2296,30 @@ public static partial class OncologyAnalyzer
         int CfDnaAltReads,
         int CfDnaDepth,
         int WbcAltReads,
-        int WbcDepth);
+        int WbcDepth,
+        CfDnaVariantAnnotation? Annotation = null);
+
+    /// <summary>Optional data of a plasma variant for the noise, synonymous and biopsy labels of Razavi et al. (2019).</summary>
+    public sealed record CfDnaVariantAnnotation
+    {
+        /// <summary>Quality score of the plasma call (<c>qualnobaq</c>); <c>null</c> = unknown, the quality rule does not apply.</summary>
+        public double? Quality { get; init; }
+
+        /// <summary>The upstream caller marked the variant as an artefact of the read ends (<c>isedge</c>).</summary>
+        public bool IsReadEdge { get; init; }
+
+        /// <summary>The variant does not change the protein (<c>is_nonsyn</c> false).</summary>
+        public bool IsSynonymous { get; init; }
+
+        /// <summary>The variant was called in the matched tumour biopsy (<c>MSK</c>).</summary>
+        public bool CalledInBiopsy { get; init; }
+
+        /// <summary>The variant was called in plasma (<c>grail</c>); <c>false</c> for a biopsy variant whose locus was only read out.</summary>
+        public bool CalledInCfDna { get; init; } = true;
+
+        /// <summary>Alternate reads at the locus in the biopsy alignment (<c>IM-T.alt_count</c>); <c>null</c> = not examined.</summary>
+        public int? BiopsyAltReads { get; init; }
+    }
 
     /// <summary>Origin of a plasma cfDNA variant (Razavi et al. 2019, "Source of origin of plasma variants").</summary>
     public enum CfDnaOrigin
@@ -2213,7 +2327,7 @@ public static partial class OncologyAnalyzer
         /// <summary>Plasma depth too low (<c>low_depth</c>, labelled noise).</summary>
         LowDepth,
 
-        /// <summary>WBC allele frequency in the germline range (<c>germline</c> / <c>germlineish</c>).</summary>
+        /// <summary>WBC allele frequency in the germline range and close to that of a diploid genotype (<c>germline</c>).</summary>
         Germline,
 
         /// <summary>Not separable from the WBC and seen there (<c>blood</c>): WBC-matched, i.e. clonal hematopoiesis.</summary>
@@ -2229,6 +2343,65 @@ public static partial class OncologyAnalyzer
 
         /// <summary>Not explained by the WBC (<c>somatic</c>): candidate tumour variant.</summary>
         Somatic,
+
+        /// <summary>Artefact of the read ends (<c>edge</c>, noise).</summary>
+        ReadEdge,
+
+        /// <summary>Quality score too low (<c>low_qual</c>, noise).</summary>
+        LowQuality,
+
+        /// <summary>WBC allele frequency in the germline range but far from 0.5 and 1 (<c>germlineish</c>).</summary>
+        GermlineAtypical,
+
+        /// <summary>Not separable from the WBC in too many patients of the cohort (<c>artifact</c>, noise).</summary>
+        Artifact,
+
+        /// <summary>No protein change (<c>SSV</c>): not assigned to blood or tumour.</summary>
+        Synonymous,
+    }
+
+    /// <summary>How <see cref="CfDnaSource"/> is derived; the two published versions differ in the rank of a biopsy call.</summary>
+    public enum CfDnaSourceRule
+    {
+        /// <summary>
+        /// The analysis scripts of the paper (<c>0_exec_02_concordance_analysis.R</c>): a biopsy call decides whatever the label, and
+        /// biopsy reads support a somatic variant.
+        /// </summary>
+        PublishedAnalysis,
+
+        /// <summary>
+        /// The function <c>label_bio_source</c>: noise, germline and WBC-matched labels rank above the biopsy call; plasma-only and
+        /// biopsy-read information is not used.
+        /// </summary>
+        LabelBioSource,
+    }
+
+    /// <summary>Source of a plasma variant (<c>bio_source</c>).</summary>
+    public enum CfDnaSource
+    {
+        /// <summary>Technical noise (<c>noise</c>): edge, low depth, low quality or recurrent artefact.</summary>
+        Noise,
+
+        /// <summary>Inherited variant (<c>germline</c>).</summary>
+        Germline,
+
+        /// <summary>White blood cells, i.e. clonal hematopoiesis (<c>WBC_matched</c>).</summary>
+        WbcMatched,
+
+        /// <summary>Called in the biopsy too (<c>biopsy_matched</c>).</summary>
+        BiopsyMatched,
+
+        /// <summary>Called in the biopsy only (<c>biopsy_only</c>).</summary>
+        BiopsyOnly,
+
+        /// <summary>Somatic, not called in the biopsy but supported by its reads (<c>IMPACT-BAM_matched</c>).</summary>
+        BiopsyReads,
+
+        /// <summary>Somatic variant of unknown source (<c>VUSo</c>).</summary>
+        UnknownSource,
+
+        /// <summary>None of these (<c>other</c>): ambiguous or synonymous.</summary>
+        Other,
     }
 
     /// <summary>The origin call of one plasma variant with its evidence.</summary>
@@ -2237,12 +2410,14 @@ public static partial class OncologyAnalyzer
     /// <param name="Posterior">P(AF<sub>cfDNA</sub> ≥ k·AF<sub>WBC</sub> | counts).</param>
     /// <param name="SmoothedRatio">(AD<sub>cf</sub> + 2)(D<sub>wbc</sub> + 4) / ((AD<sub>wbc</sub> + 2)(D<sub>cf</sub> + 4)).</param>
     /// <param name="WbcScore">AD<sub>wbc</sub>/√(AD<sub>wbc</sub> + 2).</param>
+    /// <param name="Source">Source of the variant, from the origin and the biopsy data (<see cref="CfDnaSourceRule"/>).</param>
     public readonly record struct CfDnaOriginCall(
         CfDnaWbcCounts Counts,
         CfDnaOrigin Origin,
         double Posterior,
         double SmoothedRatio,
-        double WbcScore)
+        double WbcScore,
+        CfDnaSource Source)
     {
         /// <summary>Whether the variant is attributed to white blood cells (either WBC-matched label).</summary>
         public bool IsWbcMatched => Origin is CfDnaOrigin.WbcMatchedJoint or CfDnaOrigin.WbcMatchedRatio;
@@ -2252,21 +2427,27 @@ public static partial class OncologyAnalyzer
     /// Calls the origin of plasma cfDNA variants from the matched white-blood-cell sample with the procedure of Razavi et al.
     /// (2019), <i>Nat Med</i> 25:1928–1937. In order (<c>label_bio_source</c>, ndbrown6/MSK-GRAIL-TECHVAL):
     /// <list type="number">
+    /// <item><see cref="CfDnaVariantAnnotation.IsReadEdge"/> ⇒ <see cref="CfDnaOrigin.ReadEdge"/>;</item>
     /// <item>plasma depth &lt; 200 ⇒ <see cref="CfDnaOrigin.LowDepth"/>;</item>
-    /// <item>WBC AD/(depth + 0.5) &gt; 0.15 ⇒ <see cref="CfDnaOrigin.Germline"/>;</item>
+    /// <item>quality score &lt; 60 ⇒ <see cref="CfDnaOrigin.LowQuality"/>;</item>
+    /// <item>WBC AD/(depth + 0.5) &gt; 0.15 ⇒ <see cref="CfDnaOrigin.Germline"/> if its squared distance from the nearest of 0, 0.5 and 1
+    /// is &lt; 0.005, else <see cref="CfDnaOrigin.GermlineAtypical"/>;</item>
+    /// <item>synonymous ⇒ <see cref="CfDnaOrigin.Synonymous"/>;</item>
     /// <item>posterior (<see cref="CfDnaExceedsWbcProbability"/>) &lt; threshold ⇒ <see cref="CfDnaOrigin.WbcMatchedJoint"/> if any WBC read
     /// carries the variant, else <see cref="CfDnaOrigin.Ambiguous"/>;</item>
     /// <item>WBC score &gt; 2 and smoothed ratio &lt; 4 ⇒ <see cref="CfDnaOrigin.WbcMatchedRatio"/>;</item>
     /// <item>otherwise ⇒ <see cref="CfDnaOrigin.Somatic"/>.</item>
     /// </list>
-    /// The gene is not used. The labels of <c>label_bio_source</c> that need data other than the counts of one variant are
-    /// upstream filters: base-quality score &lt; 60, read-edge artefacts, recurrence in &gt; 5% of a cohort, synonymous effect.
+    /// The gene is not used. The read-edge, quality, synonymous and biopsy rules need
+    /// <see cref="CfDnaWbcCounts.Annotation"/>. Each variant is called on its own; <see cref="CallCfDnaCohortOrigin"/> adds the
+    /// recurrent-artefact rule and pools the germline statistic over patients.
     /// </summary>
     /// <param name="variants">Read counts per variant (non-null).</param>
     /// <param name="model">Model parameters; <c>null</c> = the defaults of <see cref="CfDnaOriginModel"/>.</param>
     /// <returns>One call per variant, in input order.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="variants"/> is null.</exception>
-    /// <exception cref="ArgumentException">A count is negative or exceeds its depth, or a model parameter is out of range.</exception>
+    /// <exception cref="ArgumentException">A count is negative or exceeds its depth, a quality score is NaN, or a model parameter is
+    /// out of range.</exception>
     public static IReadOnlyList<CfDnaOriginCall> CallCfDnaVariantOrigin(
         IEnumerable<CfDnaWbcCounts> variants, CfDnaOriginModel? model = null)
     {
@@ -2274,42 +2455,189 @@ public static partial class OncologyAnalyzer
         model ??= new CfDnaOriginModel();
         model.Validate(nameof(model));
 
-        var calls = new List<CfDnaOriginCall>();
-        foreach (CfDnaWbcCounts c in variants)
+        return variants
+            .Select(c => MeasureCfDnaVariant(c, model, nameof(variants)))
+            .Select(e => LabelCfDnaVariant(e, GermlineDeviation(e.Counts), isRecurrentArtifact: false, model))
+            .ToList();
+    }
+
+    /// <summary>One plasma variant of one patient of a cohort.</summary>
+    /// <param name="PatientId">Patient identifier (compared ordinally, non-null).</param>
+    /// <param name="Counts">Read counts and annotation.</param>
+    public readonly record struct CfDnaCohortVariant(string PatientId, CfDnaWbcCounts Counts);
+
+    /// <summary>The origin call of one variant of a cohort with its cohort evidence.</summary>
+    /// <param name="PatientId">Patient identifier.</param>
+    /// <param name="Call">The call.</param>
+    /// <param name="GermlineDeviation">Mean squared distance of the WBC allele frequencies of this variant from the nearest of 0, 0.5
+    /// and 1, over all patients that have it (<c>q_germ</c>).</param>
+    /// <param name="WbcFilteredRecurrence">Observations of this variant with a posterior below the threshold, divided by the number of
+    /// patients (<c>gf_recur</c>).</param>
+    public readonly record struct CfDnaCohortCall(
+        string PatientId, CfDnaOriginCall Call, double GermlineDeviation, double WbcFilteredRecurrence);
+
+    /// <summary>
+    /// Calls the origin of the plasma variants of a cohort: the rules of <see cref="CallCfDnaVariantOrigin"/> with the two cohort
+    /// statistics of <c>label_bio_source</c> (Razavi et al. 2019), computed per variant (locus and alleles) over all its observations,
+    /// whatever their labels.
+    /// <list type="bullet">
+    /// <item>The germline rule uses the mean of the squared distances over the patients.</item>
+    /// <item>After the germline rules, a variant whose posterior is below the threshold in more than 5% of the patients is an
+    /// <see cref="CfDnaOrigin.Artifact"/> in every patient.</item>
+    /// </list>
+    /// As in the original, the number of patients is that of the distinct identifiers in <paramref name="variants"/>. With fewer than
+    /// 20 patients one observation already exceeds 5%, so every WBC-derived variant becomes an artefact: use
+    /// <see cref="CallCfDnaVariantOrigin"/> or raise <see cref="CfDnaOriginModel.MaxWbcFilteredRecurrence"/> for a small cohort.
+    /// </summary>
+    /// <param name="variants">All observations of the cohort, one per patient and variant (non-null).</param>
+    /// <param name="model">Model parameters; <c>null</c> = the defaults of <see cref="CfDnaOriginModel"/>.</param>
+    /// <returns>One call per observation, in input order.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="variants"/> is null.</exception>
+    /// <exception cref="ArgumentException">A patient identifier or chromosome is null, a patient has the same variant twice, a count is negative or
+    /// exceeds its depth, a quality score is NaN, or a model parameter is out of range.</exception>
+    public static IReadOnlyList<CfDnaCohortCall> CallCfDnaCohortOrigin(
+        IEnumerable<CfDnaCohortVariant> variants, CfDnaOriginModel? model = null)
+    {
+        ArgumentNullException.ThrowIfNull(variants);
+        model ??= new CfDnaOriginModel();
+        model.Validate(nameof(model));
+
+        var observations = new List<(string PatientId, CfDnaEvidence Evidence)>();
+        var seen = new HashSet<(string, (string, int, string, string))>();
+        foreach (CfDnaCohortVariant v in variants)
         {
-            ValidateReadCounts(c.CfDnaAltReads, c.CfDnaDepth, nameof(variants));
-            ValidateReadCounts(c.WbcAltReads, c.WbcDepth, nameof(variants));
-
-            double posterior = CfDnaExceedsWbcProbabilityCore(c.CfDnaAltReads, c.CfDnaDepth, c.WbcAltReads, c.WbcDepth, model);
-            double ratio = (c.CfDnaAltReads + 2.0) * (c.WbcDepth + 4.0) / ((c.WbcAltReads + 2.0) * (c.CfDnaDepth + 4.0));
-            double score = c.WbcAltReads / Math.Sqrt(c.WbcAltReads + 2.0);
-
-            CfDnaOrigin origin;
-            if (c.CfDnaDepth < model.MinCfDnaDepth)
+            if (v.PatientId is null || v.Counts.Chromosome is null || !seen.Add((v.PatientId, LocusKey(v.Counts))))
             {
-                origin = CfDnaOrigin.LowDepth;
-            }
-            else if (c.WbcAltReads / (c.WbcDepth + 0.5) > model.GermlineWbcFrequency)
-            {
-                origin = CfDnaOrigin.Germline;
-            }
-            else if (posterior < model.MinPosterior)
-            {
-                origin = c.WbcAltReads > 0 ? CfDnaOrigin.WbcMatchedJoint : CfDnaOrigin.Ambiguous;
-            }
-            else if (score > model.WbcScoreThreshold && ratio < model.MaxWbcMatchedRatio)
-            {
-                origin = CfDnaOrigin.WbcMatchedRatio;
-            }
-            else
-            {
-                origin = CfDnaOrigin.Somatic;
+                throw new ArgumentException(
+                    $"Every observation needs a patient identifier, a chromosome and one row per variant; offending patient: '{v.PatientId}'.", nameof(variants));
             }
 
-            calls.Add(new CfDnaOriginCall(c, origin, posterior, ratio, score));
+            observations.Add((v.PatientId, MeasureCfDnaVariant(v.Counts, model, nameof(variants))));
         }
 
-        return calls;
+        double patients = observations.Select(o => o.PatientId).Distinct(StringComparer.Ordinal).Count();
+        var statistics = observations.GroupBy(o => LocusKey(o.Evidence.Counts)).ToDictionary(
+            locus => locus.Key,
+            locus => (Deviation: locus.Average(o => GermlineDeviation(o.Evidence.Counts)),
+                Recurrence: locus.Count(o => o.Evidence.Posterior < model.MinPosterior) / patients));
+
+        return observations.Select(o =>
+        {
+            (double deviation, double recurrence) = statistics[LocusKey(o.Evidence.Counts)];
+            CfDnaOriginCall call = LabelCfDnaVariant(o.Evidence, deviation, recurrence > model.MaxWbcFilteredRecurrence, model);
+            return new CfDnaCohortCall(o.PatientId, call, deviation, recurrence);
+        }).ToList();
+    }
+
+    private static (string, int, string, string) LocusKey(CfDnaWbcCounts c) =>
+        (NormalizeChromosomeName(c.Chromosome), c.Position, c.ReferenceAllele, c.AlternateAllele);
+
+    // The statistics of label_bio_source that depend on the counts of one observation.
+    private readonly record struct CfDnaEvidence(CfDnaWbcCounts Counts, double Posterior, double SmoothedRatio, double WbcScore);
+
+    private static CfDnaEvidence MeasureCfDnaVariant(CfDnaWbcCounts c, CfDnaOriginModel model, string parameterName)
+    {
+        ValidateReadCounts(c.CfDnaAltReads, c.CfDnaDepth, parameterName);
+        ValidateReadCounts(c.WbcAltReads, c.WbcDepth, parameterName);
+        if (c.Annotation is { Quality: double.NaN } or { BiopsyAltReads: < 0 })
+        {
+            throw new ArgumentException("A quality score must be a number and biopsy reads must not be negative.", parameterName);
+        }
+
+        return new CfDnaEvidence(
+            c,
+            CfDnaExceedsWbcProbabilityCore(c.CfDnaAltReads, c.CfDnaDepth, c.WbcAltReads, c.WbcDepth, model),
+            (c.CfDnaAltReads + 2.0) * (c.WbcDepth + 4.0) / ((c.WbcAltReads + 2.0) * (c.CfDnaDepth + 4.0)),
+            c.WbcAltReads / Math.Sqrt(c.WbcAltReads + 2.0));
+    }
+
+    private static double SmoothedWbcFrequency(CfDnaWbcCounts c) => c.WbcAltReads / (c.WbcDepth + 0.5);
+
+    // delta_germ: squared distance of the WBC allele frequency from the nearest diploid genotype.
+    private static double GermlineDeviation(CfDnaWbcCounts c)
+    {
+        double frequency = SmoothedWbcFrequency(c);
+        double distance = Math.Min(frequency, Math.Min(Math.Abs(frequency - 0.5), Math.Abs(frequency - 1.0)));
+        return distance * distance;
+    }
+
+    private static CfDnaOriginCall LabelCfDnaVariant(
+        CfDnaEvidence evidence, double germlineDeviation, bool isRecurrentArtifact, CfDnaOriginModel model)
+    {
+        CfDnaOrigin origin = CallOrigin(evidence, germlineDeviation, isRecurrentArtifact, model);
+        return new CfDnaOriginCall(
+            evidence.Counts,
+            origin,
+            evidence.Posterior,
+            evidence.SmoothedRatio,
+            evidence.WbcScore,
+            CallSource(origin, evidence.Counts.Annotation, model));
+    }
+
+    // The case_when of label_bio_source: the first rule that holds decides.
+    private static CfDnaOrigin CallOrigin(
+        CfDnaEvidence evidence, double germlineDeviation, bool isRecurrentArtifact, CfDnaOriginModel model)
+    {
+        CfDnaWbcCounts c = evidence.Counts;
+        if (c.Annotation is { IsReadEdge: true })
+        {
+            return CfDnaOrigin.ReadEdge;
+        }
+
+        if (c.CfDnaDepth < model.MinCfDnaDepth)
+        {
+            return CfDnaOrigin.LowDepth;
+        }
+
+        if (c.Annotation?.Quality < model.MinQuality)
+        {
+            return CfDnaOrigin.LowQuality;
+        }
+
+        if (SmoothedWbcFrequency(c) > model.GermlineWbcFrequency)
+        {
+            return germlineDeviation < model.MaxGermlineDeviation ? CfDnaOrigin.Germline : CfDnaOrigin.GermlineAtypical;
+        }
+
+        if (isRecurrentArtifact)
+        {
+            return CfDnaOrigin.Artifact;
+        }
+
+        if (c.Annotation is { IsSynonymous: true })
+        {
+            return CfDnaOrigin.Synonymous;
+        }
+
+        if (evidence.Posterior < model.MinPosterior)
+        {
+            return c.WbcAltReads > 0 ? CfDnaOrigin.WbcMatchedJoint : CfDnaOrigin.Ambiguous;
+        }
+
+        return evidence.WbcScore > model.WbcScoreThreshold && evidence.SmoothedRatio < model.MaxWbcMatchedRatio
+            ? CfDnaOrigin.WbcMatchedRatio
+            : CfDnaOrigin.Somatic;
+    }
+
+    private static CfDnaSource CallSource(CfDnaOrigin origin, CfDnaVariantAnnotation? annotation, CfDnaOriginModel model)
+    {
+        bool published = model.SourceRule == CfDnaSourceRule.PublishedAnalysis;
+        bool calledInBiopsy = annotation is { CalledInBiopsy: true };
+        if (published && calledInBiopsy)
+        {
+            return annotation!.CalledInCfDna ? CfDnaSource.BiopsyMatched : CfDnaSource.BiopsyOnly;
+        }
+
+        return origin switch
+        {
+            CfDnaOrigin.Artifact or CfDnaOrigin.ReadEdge or CfDnaOrigin.LowDepth or CfDnaOrigin.LowQuality => CfDnaSource.Noise,
+            CfDnaOrigin.Germline or CfDnaOrigin.GermlineAtypical => CfDnaSource.Germline,
+            CfDnaOrigin.WbcMatchedJoint or CfDnaOrigin.WbcMatchedRatio => CfDnaSource.WbcMatched,
+            _ when calledInBiopsy => CfDnaSource.BiopsyMatched,
+            CfDnaOrigin.Somatic when published && annotation?.BiopsyAltReads > model.BiopsyAltReadCutoff => CfDnaSource.BiopsyReads,
+            CfDnaOrigin.Somatic => CfDnaSource.UnknownSource,
+            _ => CfDnaSource.Other,
+        };
     }
 
     /// <summary>
@@ -2336,6 +2664,14 @@ public static partial class OncologyAnalyzer
         model ??= new CfDnaOriginModel();
         model.Validate(nameof(model));
         return CfDnaExceedsWbcProbabilityCore(cfDnaAltReads, cfDnaDepth, wbcAltReads, wbcDepth, model);
+    }
+
+    /// <summary>Alternate reads of both strands, checked against the depth of the record.</summary>
+    private static int ValidatedStrandReads(int altForwardReads, int altReverseReads, int depth, string parameterName)
+    {
+        ValidateReadCounts(altForwardReads, depth, parameterName);
+        ValidateReadCounts(altReverseReads, depth - altForwardReads, parameterName);
+        return altForwardReads + altReverseReads;
     }
 
     private static void ValidateReadCounts(int altReads, int depth, string parameterName)

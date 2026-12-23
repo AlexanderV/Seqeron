@@ -1,3 +1,4 @@
+using System.Linq;
 // ONCO-SOMATIC-001 — Somatic Mutation Calling
 // Evidence: docs/Evidence/ONCO-SOMATIC-001-Evidence.md
 // TestSpec: tests/TestSpecs/ONCO-SOMATIC-001.md
@@ -437,6 +438,153 @@ public class OncologyAnalyzer_CallSomaticMutations_Tests
                 () => OncologyAnalyzer.CallSomaticMutationsMutect2(new[] { Make(120, 100, 0, 100) }, 30), "alt > total");
             Assert.Throws<System.ArgumentOutOfRangeException>(
                 () => OncologyAnalyzer.CalculateMutect2TumorLog10Odds(-1, 3, 30));
+        });
+    }
+
+    #endregion
+
+    #region Mutect2 per-read qualities and allele fraction
+
+    // Reference values: per-read Python port of GATK PairHMMLikelihoodCalculationEngine.capMinimumReadQualities
+    // (MAPQ cap, quality < 18 -> 6), PairHMM priors, the Q45 cap, SomaticLikelihoodsEngine and
+    // SomaticGenotypingEngine (somaticLogOdds, diploidAltLogOdds, addGenotypes AF), scipy 1.18.1.
+    private static OncologyAnalyzer.Mutect2Read[] Reads(params (int Quality, int Count)[] groups)
+        => groups.SelectMany(g => Enumerable.Repeat(new OncologyAnalyzer.Mutect2Read(g.Quality), g.Count)).ToArray();
+
+    private static OncologyAnalyzer.Mutect2Pileup PerReadPileup(string name) => name switch
+    {
+        "mixed" => new(Reads((37, 30), (30, 30), (22, 15)), Reads((35, 12), (20, 6), (41, 3))),
+        "lowq" => new(Reads((37, 97)), Reads((12, 1), (17, 1), (5, 1))),
+        "q18" => new(Reads((37, 97)), Reads((18, 3))),
+        "mapq" => new(
+            Enumerable.Repeat(new OncologyAnalyzer.Mutect2Read(37, 60), 40).ToArray(),
+            Enumerable.Repeat(new OncologyAnalyzer.Mutect2Read(37, 60), 4)
+                .Concat(Enumerable.Repeat(new OncologyAnalyzer.Mutect2Read(37, 10), 4)).ToArray()),
+        "other" => new(Reads((30, 50)), Reads((30, 10)), Reads((30, 5))),
+        "normal" => new(Reads((33, 20), (25, 10)), Reads((15, 1))),
+        "altOnly" => new(Reads(), Reads((30, 1), (40, 1), (2, 1))),
+        _ => throw new System.ArgumentException(name),
+    };
+
+    [TestCase("mixed", 53.218319030797026, -47.18980218685256, 0.22384949554496725)]
+    [TestCase("lowq", -1.9412799265439824, 27.107616809762035, 0.011665599742952164)]
+    [TestCase("q18", -0.21787240063019372, 23.282673001696253, 0.03498201703403422)]
+    [TestCase("mapq", 11.059644196157194, -6.250077045012512, 0.1475565024096578)]
+    [TestCase("other", 22.09527599702395, -16.713760823614532, 0.1768368720702863)]
+    [TestCase("normal", -1.4339761335898193, 8.328361376509132, 0.03551442478429542)]
+    [TestCase("altOnly", 8.311050246294672, -8.048360777574839, 0.7963524523758355)]
+    public void Mutect2PerRead_MatchesGatkReference(string name, double tlod, double nlod, double alleleFraction)
+    {
+        var pileup = PerReadPileup(name);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.CalculateMutect2TumorLog10Odds(pileup), Is.EqualTo(tlod).Within(LodTolerance));
+            Assert.That(OncologyAnalyzer.CalculateMutect2NormalLog10Odds(pileup), Is.EqualTo(nlod).Within(LodTolerance));
+            Assert.That(OncologyAnalyzer.CalculateMutect2AlleleFraction(pileup), Is.EqualTo(alleleFraction).Within(LodTolerance));
+        });
+    }
+
+    // GATK --base-quality-score-threshold 6 keeps the qualities 12 and 17 (5 is still raised to 6).
+    [Test]
+    public void Mutect2PerRead_BaseQualityScoreThreshold_IsApplied()
+    {
+        var pileup = PerReadPileup("lowq");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.CalculateMutect2TumorLog10Odds(pileup, 6),
+                Is.EqualTo(-1.3958838576003676).Within(LodTolerance));
+            Assert.That(OncologyAnalyzer.CalculateMutect2AlleleFraction(pileup, 6),
+                Is.EqualTo(0.022943492579767053).Within(LodTolerance));
+        });
+    }
+
+    [TestCase(75, 25, 30, 61.54246801643642, 0.25474322063862076)]
+    [TestCase(97, 3, 30, 3.2295883512710333, 0.03895499089570391)]
+    [TestCase(98, 2, 30, 1.2661263748027505, 0.029164555722487853)]
+    [TestCase(100, 0, 30, -2.004263524187445, 0.009805850300185492)]
+    [TestCase(0, 10, 30, 33.72555096640962, 0.9166517179319523)]
+    [TestCase(48, 52, 30, 149.82843076437564, 0.5196206375091138)]
+    [TestCase(97, 3, 10, -1.9091529686095603, 0.012866617182660193)] // Q10 < 18 is used as Q6
+    [TestCase(20, 80, 20, 175.23131132740653, 0.796041182632117)]
+    [TestCase(0, 0, 30, 0.0, 0.5)]                                   // flat prior only
+    public void Mutect2CountForm_TlodAndAlleleFraction_MatchGatkReference(
+        int refReads, int altReads, int q, double tlod, double alleleFraction)
+    {
+        var perRead = new OncologyAnalyzer.Mutect2Pileup(Reads((q, refReads)), Reads((q, altReads)));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.CalculateMutect2TumorLog10Odds(refReads, altReads, q), Is.EqualTo(tlod).Within(LodTolerance));
+            Assert.That(OncologyAnalyzer.CalculateMutect2TumorLog10Odds(perRead), Is.EqualTo(tlod).Within(LodTolerance));
+            Assert.That(OncologyAnalyzer.CalculateMutect2AlleleFraction(refReads, altReads, q), Is.EqualTo(alleleFraction).Within(LodTolerance));
+            Assert.That(OncologyAnalyzer.CalculateMutect2AlleleFraction(perRead), Is.EqualTo(alleleFraction).Within(LodTolerance));
+        });
+    }
+
+    [Test]
+    public void CallSomaticMutationsMutect2_PerRead_ReportsCountsFractionsAndStatus()
+    {
+        var sites = new[]
+        {
+            new OncologyAnalyzer.Mutect2ReadEvidence("chr1", 10, "A", "T", PerReadPileup("mixed"), PerReadPileup("normal")),
+            new OncologyAnalyzer.Mutect2ReadEvidence("chr1", 20, "C", "G", PerReadPileup("other")),
+            new OncologyAnalyzer.Mutect2ReadEvidence("chr1", 30, "C", "G", PerReadPileup("mixed"), PerReadPileup("other")),
+            new OncologyAnalyzer.Mutect2ReadEvidence("chr1", 40, "C", "G", PerReadPileup("lowq"), PerReadPileup("normal")),
+        };
+
+        var calls = OncologyAnalyzer.CallSomaticMutationsMutect2(sites);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(calls.Select(c => c.Status),
+                Is.EqualTo(new[] { Status.Somatic, Status.Somatic, Status.Germline, Status.NotDetected }));
+            Assert.That(calls[0].Variant, Is.EqualTo(new VO("chr1", 10, "A", "T", 21, 96, 1, 31)));
+            Assert.That(calls[0].TumorVaf, Is.EqualTo(21.0 / 96.0));
+            Assert.That(calls[0].TumorAlleleFraction, Is.EqualTo(0.22384949554496725).Within(LodTolerance));
+            Assert.That(calls[0].NormalAlleleFraction, Is.EqualTo(0.03551442478429542).Within(LodTolerance));
+            Assert.That(calls[1].Variant.TumorTotalReads, Is.EqualTo(65), "other-base reads count in depth");
+            Assert.That(calls[1].NormalLog10Odds, Is.NaN, "no normal pileup: tumor-only");
+            Assert.That(calls[1].NormalAlleleFraction, Is.NaN);
+        });
+    }
+
+    [Test]
+    public void CallSomaticMutationsMutect2_CountForm_ExposesAlleleFractions()
+    {
+        var variant = new[] { Make(25, 100, 0, 8) };
+
+        var matched = OncologyAnalyzer.CallSomaticMutationsMutect2(variant, 30)[0];
+        var tumorOnly = OncologyAnalyzer.CallSomaticMutationsMutect2(variant, 30, hasMatchedNormal: false)[0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(matched.TumorAlleleFraction, Is.EqualTo(0.25474322063862076).Within(LodTolerance));
+            Assert.That(matched.NormalAlleleFraction, Is.EqualTo(0.1000177044348996).Within(LodTolerance));
+            Assert.That(tumorOnly.NormalAlleleFraction, Is.NaN);
+        });
+    }
+
+    [Test]
+    public void CallSomaticMutationsMutect2_PerReadInvalidInput_Throws()
+    {
+        var good = PerReadPileup("q18");
+        var badQuality = new OncologyAnalyzer.Mutect2Pileup(Reads(), new[] { new OncologyAnalyzer.Mutect2Read(-1) });
+        var badMapq = new OncologyAnalyzer.Mutect2Pileup(Reads(), new[] { new OncologyAnalyzer.Mutect2Read(30, 256) });
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<System.ArgumentNullException>(
+                () => OncologyAnalyzer.CalculateMutect2TumorLog10Odds((OncologyAnalyzer.Mutect2Pileup)null!));
+            Assert.Throws<System.ArgumentNullException>(
+                () => OncologyAnalyzer.CalculateMutect2AlleleFraction(new OncologyAnalyzer.Mutect2Pileup(null!, Reads())));
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => OncologyAnalyzer.CalculateMutect2TumorLog10Odds(badQuality));
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => OncologyAnalyzer.CalculateMutect2TumorLog10Odds(badMapq));
+            Assert.Throws<System.ArgumentOutOfRangeException>(
+                () => OncologyAnalyzer.CalculateMutect2TumorLog10Odds(good, 5), "GATK requires the threshold >= 6");
+            Assert.Throws<System.ArgumentNullException>(
+                () => OncologyAnalyzer.CallSomaticMutationsMutect2(new OncologyAnalyzer.Mutect2ReadEvidence[] { null! }));
         });
     }
 

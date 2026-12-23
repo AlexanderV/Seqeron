@@ -18,7 +18,7 @@ Each position is G or C with total probability `gcContent` (half each) and A or 
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L2356](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2356)
+- Source: [RnaSecondaryStructure.cs#L2545](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2545)
 
 ## Input Schema
 
@@ -36,9 +36,11 @@ Each position is G or C with total probability `gcContent` (half each) and A or 
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1002 | gcContent outside [0, 1] or NaN; negative length |
+| Code | Message | When |
+|------|---------|------|
+| 1002 | capacity ('{value}') must be a non-negative value. | length < 0 |
+| 1002 | gcContent must be in [0, 1]. | gcContent outside [0, 1] or NaN |
+| 1002 | Array dimensions exceeded supported range. | length near 2147483647 (exceeds the largest array) |
 
 ## Examples
 

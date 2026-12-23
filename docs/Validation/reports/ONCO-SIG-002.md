@@ -163,3 +163,17 @@ No code defect. No code change was required this session.
   actual code via 40 passing unit tests; numerically robust; tests assert exact sourced values, not tautologies.
 - **End-state: ✅ CLEAN.** No defect; the de-novo NMF extraction, automatic rank selection, and COSMIC cosine
   matching are fully functional. Full suite green (18213/0).
+
+## Re-review B23 (2026-12-23) — supersedes the 2026-06 verdicts
+
+Finding numbers refer to `docs/Validation/review-2026-09/B23.md`.
+
+- Stage A: ❌ → fixed. `SelectRank` was described as the SigProfilerExtractor stability procedure but was a different one (F4); the cophenetic coefficient is a diagnostic only (F7); the greedy deconstructSigs fit was documented as "intentionally simplified" although its source is obtainable (F41).
+- Stage B: ❌ → fixed.
+  - **Fit (F1, F2):** the NNLS solver used an absolute tolerance and normal equations (did not terminate on a catalog scaled by 1e6, wrong support when scaled by 1e-12). Now a port of the Lawson–Hanson reference; `scipy.optimize.nnls` on 500 random COSMIC refits: ≤ 8.0e-15 relative. Non-finite input is rejected.
+  - **NMF updates (F3):** no defect; equal to scikit-learn `solver="mu"` from identical initial factors (≤ 1.8e-15 relative).
+  - **Rank selection (F4–F6, F9):** port of SigProfilerExtractor 1.6.1; UPGMA tie order from R `hclust`.
+  - **Matching (F8, F38):** nearest reference by default; optional one-to-one assignment (`oneToOne`) as `subroutines.py::evaluation`.
+  - **Added:** `FitSignaturesGreedy` (F41, 249 fits executed in R, 1e-9) and trinucleotide normalisation (F40, 1e-15).
+- Declared deviations: `ChooseRank` never returns a rank outside the candidate range (the reference can, or raises `IndexError`; F39); perfect consensus gives cophenetic 1.0 (R gives NA; F6); the default of 20 runs is a library choice (SigProfilerExtractor: 100).
+- COSMIC reference signatures are not bundled: the COSMIC terms require a licence for commercial use (checked 2026-12-23, https://cancer.sanger.ac.uk/cosmic/license). The caller supplies them.

@@ -14,7 +14,7 @@ Build the sequence of GenBank CONTIG / EMBL CO records (join of accession.versio
 
 ## Description
 
-Also uses `EmblParser.AssembleContig`. The FASTA ID must equal the name used in the expression (`AB000001.1` when a version is stated). `gap(n)` / `gap(unkn100)` write N of that length; `gap()` needs `unknownGapLength`. The assembled sequence is upper case; a length different from the LOCUS/ID length is listed in `diagnostics`. A referenced entry that is itself a CON record must be supplied already assembled. A partial assembly is never returned.
+Also uses `EmblParser.AssembleContig`. The FASTA ID must equal the name used in the expression (`AB000001.1` when a version is stated). `gap(n)` / `gap(unkn100)` write N of that length; `gap()` needs `unknownGapLength`. The assembled sequence is upper case; a length different from the LOCUS/ID length is listed in `diagnostics`. A referenced entry that is itself a CON record must be supplied already assembled. A partial assembly is never returned. Spans and gaps adding up to more than 1,073,741,791 residues (the longest string) are an error.
 
 ## Core Documentation Reference
 

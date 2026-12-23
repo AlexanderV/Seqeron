@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.FindMicrohomology",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1776",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L897",
   "description": "Find the longest shared microhomology between the 3' end of a left flank and the 5' end of a right flank (up to maxLength nt).",
   "inputSchema": {
     "type": "object",

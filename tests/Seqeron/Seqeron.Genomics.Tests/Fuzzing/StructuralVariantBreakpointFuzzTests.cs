@@ -320,13 +320,18 @@ public sealed class StructuralVariantBreakpointFuzzTests
         };
         RefineBreakpoint("chr1", 90, 120, reads).Should().Be(100, "mode of the region junctions (§4.1)");
 
-        // Tie between modes {100,110} (each twice) ⇒ rounded mean = 105 (§4.1).
+        // Junctions 100 and 110 are two breakpoints (gap > ClipCrop's 5 b): equally supported, so the
+        // leftmost is returned — never the unsupported average 105 (§4.1).
         var tied = new[]
         {
             Read("a", "chr1", 100), Read("b", "chr1", 100),
             Read("c", "chr1", 110), Read("d", "chr1", 110),
         };
-        RefineBreakpoint("chr1", 90, 120, tied).Should().Be(105, "tie ⇒ rounded mean of modal coords (§4.1)");
+        RefineBreakpoint("chr1", 90, 120, tied).Should().Be(100, "distinct breakpoints are not averaged (§4.1)");
+
+        // Within one cluster a mode tie is the rounded mean.
+        var near = new[] { Read("a", "chr1", 100), Read("b", "chr1", 104) };
+        RefineBreakpoint("chr1", 90, 120, near).Should().Be(102, "tie within one cluster ⇒ rounded mean (§4.1)");
     }
 
     #endregion
@@ -473,14 +478,23 @@ public sealed class StructuralVariantBreakpointFuzzTests
             else
             {
                 result.Should().NotBeNull($"trial {trial}: an in-range junction ⇒ a consensus");
-                int modalCount = inRange.GroupBy(p => p).Max(g => g.Count());
-                var modes = inRange.GroupBy(p => p).Where(g => g.Count() == modalCount)
+                // Independent oracle: split the sorted junctions at gaps > 5, keep the largest (first) cluster.
+                var clusters = new List<List<int>>();
+                foreach (int p in inRange.OrderBy(p => p))
+                {
+                    if (clusters.Count == 0 || p - clusters[^1][^1] > 5)
+                        clusters.Add(new List<int>());
+                    clusters[^1].Add(p);
+                }
+                var best = clusters.OrderByDescending(c => c.Count).ThenBy(c => c[0]).First();
+                int modalCount = best.GroupBy(p => p).Max(g => g.Count());
+                var modes = best.GroupBy(p => p).Where(g => g.Count() == modalCount)
                     .Select(g => g.Key).ToList();
                 int expected = modes.Count == 1
                     ? modes[0]
                     : (int)Math.Round(modes.Average(p => (double)p));
                 result.Should().Be(expected,
-                    $"trial {trial}: consensus = modal junction (tie → rounded mean) (§4.1)");
+                    $"trial {trial}: consensus = modal junction of the best-supported cluster (§4.1)");
             }
         }
     }

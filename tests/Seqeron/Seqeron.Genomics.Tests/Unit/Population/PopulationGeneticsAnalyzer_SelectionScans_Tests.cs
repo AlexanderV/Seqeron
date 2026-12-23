@@ -10,7 +10,10 @@ namespace Seqeron.Genomics.Tests.Unit.Population;
 /// - unphased iHS: selscan 3.2.0 <c>--ihs --unphased --pmap --maf 0.1 --trunc-ok</c> (log10, converted by ln 10); 3 x 60 random
 ///   data sets agreed to the 6 printed digits (3698 finite scores, identical skipped markers);
 /// - iHH12: selscan 3.2.0 <c>--ihh12</c> (distance unit Mb under --pmap); 3 x 60 data sets, 2661 values, relative difference 5e-7;
-/// - nSL: scikit-allel 1.3.13 <c>nsl</c> (60 data sets with up to 5 % missing alleles, 1464 values, 1.9e-15);
+/// - nSL: scikit-allel 1.3.13 <c>nsl</c> (60 data sets with up to 5 % missing alleles, 1464 values, 1.9e-15) and, as
+///   <see cref="NslConvention.Selscan"/>, selscan 3.2.0 <c>--nsl</c> (log10, converted by ln 10; 4 x 40-120 random data sets with random
+///   --maf, --keep-low-freq, --trunc-ok, --max-extend-nsl, --gap-scale and --max-gap, 13,600 finite scores and the same skipped
+///   markers, relative difference 4.9e-6 = printed digits);
 /// - XP-EHH: scikit-allel 1.3.13 <c>xpehh</c> (40 data sets, 833 values, 2.8e-17) and selscan 3.2.0 <c>--xpehh</c> (3 x 50 data
 ///   sets, 2915 values, 4.4e-6 relative = printed digits; selscan drops sites monomorphic in the pooled sample first);
 /// - rehh 3.2.3 <c>scan_hh</c>, <c>ihh2ihs</c>, <c>ines2rsb</c>, <c>ies2xpehh</c>, phased and unphased (about 130 random data
@@ -28,6 +31,9 @@ public class PopulationGeneticsAnalyzer_SelectionScans_Tests
     private static readonly double[] SelscanIhh12 = new[] { double.NaN, 0.0130124, 0.0128175, 0.0155333, 0.0197184, 0.0198985, 0.0308891, double.NaN, double.NaN, double.NaN, double.NaN, 0.0276686, 0.0200603, 0.0146934, 0.01653, 0.01653, double.NaN, 0.0131611 };
     private static readonly double[] SelscanXpEhhLog10 = new[] { double.NaN, -0.123753, -0.118414, -0.147988, -0.162346, -0.170911, 0.0049154, -0.0258959, double.NaN, 0.0847124, 0.323032, 0.278514, 0.234829, 0.06733, 0.264239, 0.252645, 0.148715, 0.213141 };
     private static readonly double[] AllelNsl = new[] { double.NaN, -0.5923424814379799, 0.06899287148695142, -0.5091435375830059, -0.11421796949188724, 0.38738143267486885, -0.3473725512764188, double.NaN, double.NaN, double.NaN, double.NaN, 0.3950664008872658, -0.4837236939881992, 0.04652001563489291, -0.3127020172873009, 0.31270201728730096, double.NaN, -0.042501256039975156 };
+    private static readonly double[] SelscanNslA = new[] { double.NaN, -0.330067, 0.00194553, -0.255365, -0.136411, 0.0704386, -0.0763216, double.NaN, double.NaN, double.NaN, double.NaN, 0.289614, -0.111632, -0.0220521, -0.146124, 0.146124, double.NaN, 0.146124 };
+    private static readonly double[] SelscanNslB = new[] { double.NaN, -0.179296, 0.118612, -0.168195, -0.163979, 0.199194, -0.129398, double.NaN, double.NaN, double.NaN, double.NaN, 0.13828, -0.262741, 0.0106581, -0.08588, 0.0550476, double.NaN, -0.165305 };
+    private static readonly double[] SelscanNslC = new[] { double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, 0.0780527, -0.0181349, double.NaN, double.NaN, double.NaN, double.NaN, 0.258352, -0.110008, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN };
     private static readonly double[] AllelXpEhh = new[] { -0.2436949586074245, -0.27958329691880585, -0.2651039840495358, -0.333540962173154, -0.37904934336557133, -0.40011824697363657, 0.00319424905121528, -0.06888994881922009, -0.021886805820345575, 0.20515184668838507, 0.7587107898526289, 0.6704358129257209, 0.5837109971096416, 0.1477085160341542, 0.7623691644522158, 0.7306599000365676, 0.46990747122122123, 0.6621779295685347 };
     private static readonly double[] RehhPhasedIhhFirst = new[] { 0.0, 22904.6, 10871.6, 22904.6, 9100.97625, 16427.4333333333, 41521.4571428571, 30303.8272727273, 25801.7060606061, 25801.7060606061, 25801.7060606061, 24268.3857142857, 32473.85, 10149.5875, 28827.3, 10560.4614583333, 0.0, 10560.4614583333 };
     private static readonly double[] RehhPhasedIhhSecond = new[] { 4992.25833333333, 8617.14722222222, 10969.055952381, 11048.5444444444, 13983.1777777778, 29840.9666666667, 30762.6, 0.0, 0.0, 0.0, 0.0, 45033.5, 18074.1892857143, 14040.4571428571, 10560.4614583333, 28827.3, 6155.64412878788, 14603.6 };
@@ -171,6 +177,88 @@ public class PopulationGeneticsAnalyzer_SelectionScans_Tests
         Assert.Throws<ArgumentOutOfRangeException>(() => CalculateNsl(Pop1, 99));
         Assert.Throws<ArgumentOutOfRangeException>(() => CalculateNsl(Pop1, 0, new NslOptions { MinMaf = 0.7 }));
         Assert.Throws<ArgumentException>(() => CalculateNsl(new[] { "000", "000" }, 1), "monomorphic core");
+    }
+
+    // ---------------- nSL (selscan convention) ----------------
+
+    private static double[] Ln(double[] log10) => log10.Select(v => v * Ln10).ToArray();
+
+    [Test]
+    public void NslSelscan_Maf01_TruncOk_NoExtendLimit_MatchesSelscan()
+    {
+        // selscan --nsl --maf 0.1 --trunc-ok --max-extend-nsl 0 (sites with MAF < 0.1 leave the panel; their own score is NaN)
+        var options = new NslOptions { Convention = NslConvention.Selscan, MinMaf = 0.1, IncludeEdges = true, MaxExtend = null };
+        AssertSeries(Ln(SelscanNslA), m => Safe(() => CalculateNsl(Pop1, Positions, m, options).UnstandardizedNsl), 2e-6);
+    }
+
+    [Test]
+    public void NslSelscan_KeepLowFreq_GapScale_MaxExtend_MatchesSelscan()
+    {
+        // selscan --nsl --maf 0 --keep-low-freq --trunc-ok --max-extend-nsl 5 --gap-scale 5000: every step across a gap above 5 kb counts 5000/gap
+        var options = new NslOptions { Convention = NslConvention.Selscan, MinMaf = 0, KeepLowFreq = true, IncludeEdges = true, MaxExtend = 5, GapScale = 5000 };
+        AssertSeries(Ln(SelscanNslB), m => Safe(() => CalculateNsl(Pop1, Positions, m, options).UnstandardizedNsl), 2e-6);
+    }
+
+    [Test]
+    public void NslSelscan_WithoutTruncOk_SkipsCoresWhoseIntegrationReachesTheEdge()
+    {
+        // selscan --nsl --maf 0.1 --max-extend-nsl 4 (no --trunc-ok): a core with fewer than 4 retained SNPs on a side and no earlier stop is skipped
+        var options = new NslOptions { Convention = NslConvention.Selscan, MinMaf = 0.1, MaxExtend = 4 };
+        AssertSeries(Ln(SelscanNslC), m => Safe(() => CalculateNsl(Pop1, Positions, m, options).UnstandardizedNsl), 2e-6);
+    }
+
+    [Test]
+    public void NslSelscan_ReportsTheIntegratedAreasAndDiffersFromScikitAllelByEndEffects()
+    {
+        var options = new NslOptions { Convention = NslConvention.Selscan, MinMaf = 0.1, IncludeEdges = true, MaxExtend = null };
+        var r = CalculateNsl(Pop1, Positions, 1, options);
+        Assert.That(Math.Log(r.SlDerived / r.SlAncestral), Is.EqualTo(r.UnstandardizedNsl).Within(1e-12));
+        // The selscan area is the trapezoid integral of the EHH curve (1 at the core) against the SNP index, per side.
+        var kept = Enumerable.Range(0, Positions.Length)
+            .Where(k => Math.Min(Pop1.Count(h => h[k] == '1'), Pop1.Length - Pop1.Count(h => h[k] == '1')) >= 0.1 * Pop1.Length * (1 - 1e-9)).ToList();
+        int core = kept.IndexOf(1);
+        Assert.That(core, Is.GreaterThanOrEqualTo(0));
+        var panel = Pop1.Select(h => new string(kept.Select(k => h[k]).ToArray())).ToArray();
+        double ancestral = 0, derived = 0;
+        foreach (char allele in new[] { '0', '1' })
+        {
+            var curve = CalculateEhhDecay(panel, core, allele);
+            double area = 0;
+            foreach (int step in new[] { -1, 1 })
+            {
+                double previous = 1;
+                for (int k = core + step; k >= 0 && k < kept.Count; k += step)
+                {
+                    double gap = Math.Abs(Positions[kept[k]] - Positions[kept[k - step]]);
+                    area += (previous + curve[k]) / 2 * Math.Min(1.0, 20000.0 / gap);
+                    previous = curve[k];
+                }
+            }
+
+            if (allele == '0') ancestral = area; else derived = area;
+        }
+
+        Assert.That(r.SlAncestral, Is.EqualTo(ancestral).Within(1e-9));
+        Assert.That(r.SlDerived, Is.EqualTo(derived).Within(1e-9));
+        Assert.That(r.UnstandardizedNsl, Is.Not.EqualTo(CalculateNsl(Pop1, 1, new NslOptions { MinMaf = 0.1 }).UnstandardizedNsl).Within(1e-3));
+    }
+
+    [Test]
+    public void NslSelscan_InputRules()
+    {
+        var selscan = new NslOptions { Convention = NslConvention.Selscan };
+        Assert.Throws<ArgumentException>(() => CalculateNsl(Pop1, 1, selscan), "positions are required");
+        Assert.Throws<ArgumentException>(() => CalculateNsl(new[] { "01.", "010", "110", "100" }, new[] { 1, 2, 3 }, 1, selscan), "missing alleles");
+        Assert.Throws<ArgumentException>(() => CalculateNsl(new[] { "012", "010", "110", "100" }, new[] { 1, 2, 3 }, 1, selscan), "alleles other than 0/1");
+        Assert.Throws<ArgumentException>(() => CalculateNsl(new[] { "000", "000", "000", "000" }, new[] { 1, 2, 3 }, 1, selscan), "monomorphic core");
+        Assert.Throws<ArgumentOutOfRangeException>(() => CalculateNsl(Pop1, Positions, 1, selscan with { MaxExtend = 0 }));
+        // minor allele count 1 is skipped by selscan
+        Assert.That(CalculateNsl(new[] { "10", "00", "00", "00", "00", "01" }, new[] { 1, 2 }, 0, selscan with { MinMaf = 0 }).UnstandardizedNsl, Is.NaN);
+        // a gap above MaxGap
+        Assert.That(CalculateNsl(Pop1, new[] { 1, 2, 3, 4, 5, 6, 400000, 400001, 400002, 400003, 400004, 400005, 400006, 400007, 400008, 400009, 400010, 400011 }, 2,
+            selscan with { MinMaf = 0, IncludeEdges = true, MaxExtend = null }).UnstandardizedNsl, Is.NaN);
+        // the scikit-allel convention validates but does not use the positions
+        Assert.That(CalculateNsl(Pop1, Positions, 1, new NslOptions { MinMaf = 0 }).UnstandardizedNsl, Is.EqualTo(AllelNsl[1]).Within(1e-12));
     }
 
     // ---------------- XP-EHH ----------------

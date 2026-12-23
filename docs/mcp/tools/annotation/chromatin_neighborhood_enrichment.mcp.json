@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "chromatin_neighborhood_enrichment",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.NeighborhoodEnrichment",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Analysis.cs#L289",
+  "description": "Fold enrichment of chromatin states around anchor positions (ChromHMM NeighborhoodEnrichment).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "description": "Segmentation rows {chromosome, start, end, state}; state is the 1-based ChromHMM state number (E1 = 1)"
+      },
+      "anchors": {
+        "type": "array",
+        "description": "{chromosome, position, strand, signal?}"
+      },
+      "binSize": {
+        "type": "integer",
+        "description": "-b (200)"
+      },
+      "left": {
+        "type": "integer",
+        "description": "-l (10)"
+      },
+      "right": {
+        "type": "integer",
+        "description": "-r (10)"
+      },
+      "spacing": {
+        "type": "integer",
+        "description": "-s (bin size)"
+      },
+      "useStrand": {
+        "type": "boolean",
+        "description": "false = -nostrand"
+      },
+      "useSignal": {
+        "type": "boolean",
+        "description": "-signal"
+      },
+      "anchorOffset": {
+        "type": "integer",
+        "description": "-o (0)"
+      }
+    },
+    "required": [
+      "segments",
+      "anchors"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "states": {
+        "type": "array",
+        "description": "1-based state of every row"
+      },
+      "offsets": {
+        "type": "array",
+        "description": "bp relative to the anchor"
+      },
+      "foldEnrichment": {
+        "type": "array",
+        "description": "[row][column]; null when no anchor falls on a segmented bin"
+      }
+    },
+    "required": [
+      "states",
+      "offsets",
+      "foldEnrichment"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "No anchor chromosome matches, or an invalid strand (ArgumentException)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example 1",
+      "input": {
+        "segments": [
+          {
+            "chromosome": "chr1",
+            "start": 0,
+            "end": 800,
+            "state": 1
+          },
+          {
+            "chromosome": "chr1",
+            "start": 800,
+            "end": 2000,
+            "state": 2
+          }
+        ],
+        "anchors": [
+          {
+            "chromosome": "chr1",
+            "position": 800
+          }
+        ],
+        "left": 1,
+        "right": 0
+      },
+      "output": {
+        "states": [
+          1,
+          2
+        ],
+        "offsets": [
+          -200,
+          0
+        ],
+        "foldEnrichment": [
+          [
+            2.5,
+            0
+          ],
+          [
+            0,
+            1.6666666666666667
+          ]
+        ]
+      }
+    }
+  ]
+}

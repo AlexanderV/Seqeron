@@ -4,10 +4,21 @@ namespace Seqeron.Genomics.Annotation;
 
 // Local alternative-splicing events of annotated transcripts and their differential test between conditions, by the
 // definitions of SUPPA (Alamancos et al. 2015, RNA 21:1521) and SUPPA2 (Trincado et al. 2018, Genome Biology 19:40; the tool is
-// MIT-licensed), strict boundaries.
+// MIT-licensed), with strict or variable boundaries.
 public static partial class TranscriptomeAnalyzer
 {
     private const int DefaultReplicateWindow = 1000; // SUPPA2 diffSplice --area
+    private const int DefaultBoundaryTolerance = 10; // SUPPA generateEvents --threshold
+
+    /// <summary>Which splice sites the two forms of an event must share (SUPPA <c>generateEvents --boundary</c>).</summary>
+    public enum SplicingBoundary
+    {
+        /// <summary>Every splice site that flanks the variable part (SUPPA "S").</summary>
+        Strict,
+
+        /// <summary>The variable part itself is exact; the sites around it may differ by a tolerance (SUPPA "V").</summary>
+        Variable
+    }
 
     /// <summary>
     /// A local alternative-splicing event of a gene, defined once however many transcripts show it.
@@ -58,9 +69,12 @@ public static partial class TranscriptomeAnalyzer
     /// </summary>
     /// <param name="isoforms">Isoforms with inclusive exon coordinates (any order) on the forward axis of the sequence. Isoforms
     /// are compared within the same gene, sequence and strand. A null sequence is treated as empty.</param>
+    /// <param name="boundary">Strict (default) or variable boundaries.</param>
+    /// <param name="boundaryTolerance">Variable boundaries: largest distance, in bases, between flanking sites that count as the
+    /// same.</param>
     /// <returns>The events, gene by gene, ordered by position.</returns>
     /// <remarks>
-    /// <para>Definitions (SUPPA <c>generateEvents</c>, strict boundaries). All splice sites that flank the variable part must be
+    /// <para>Definitions (SUPPA <c>generateEvents</c>). With strict boundaries, all splice sites that flank the variable part must be
     /// shared by the two forms:</para>
     /// <list type="bullet">
     /// <item>Skipped exon: three consecutive exons of one transcript, and an intron of another joining the outer two.</item>
@@ -71,14 +85,25 @@ public static partial class TranscriptomeAnalyzer
     /// <item>Alternative first/last exon: non-overlapping terminal exons spliced to the same site.</item>
     /// </list>
     /// <para>A different transcription start or polyadenylation site within one terminal exon is not a splicing event, and a
-    /// skip of two or more consecutive exons matches none of the definitions. The variable-boundary mode of SUPPA is not
-    /// provided.</para>
+    /// skip of two or more consecutive exons matches none of the definitions.</para>
+    /// <para>Variable boundaries relax this in two ways. An alternative splice site is defined by its two positions only, and a
+    /// retained intron by the intron only: an exon of another transcript must contain it, wherever that exon starts and ends.
+    /// Then each event also takes the transcripts of the other events whose flanking sites (second splice site of an alternative
+    /// site, both sites of an intron, sites around a skipped or exclusive exon, outer ends and shared site of terminal exons) lie
+    /// within the tolerance and whose remaining coordinates are equal. A transcript that so gets into both forms counts as
+    /// inclusion. Events keep their own identifiers, so similar events appear side by side.</para>
+    /// <para>Only direct neighbours are merged. SUPPA extends its lists while it walks through them, so its result can also hold
+    /// transcripts of neighbours of neighbours, depending on the order of the transcripts.</para>
     /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException">An expression value is negative, NaN or infinite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An expression value is negative, NaN or infinite, or the tolerance is
+    /// negative.</exception>
     /// <exception cref="ArgumentException">A strand is not '+', '-' or '.', or an exon ends before it starts.</exception>
     public static IEnumerable<AlternativeSplicingEvent> FindAlternativeSplicingEvents(
-        IEnumerable<TranscriptIsoform> isoforms)
+        IEnumerable<TranscriptIsoform> isoforms,
+        SplicingBoundary boundary = SplicingBoundary.Strict,
+        int boundaryTolerance = DefaultBoundaryTolerance)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(boundaryTolerance);
         if (isoforms is null)
             yield break;
 
@@ -92,7 +117,8 @@ public static partial class TranscriptomeAnalyzer
             if (transcripts.Count < 2)
                 continue;
 
-            var finder = new SplicingEventFinder(transcripts.ConvertAll(t => SortedExons(t, nameof(isoforms))), locus.Key.Strand);
+            var finder = new SplicingEventFinder(transcripts.ConvertAll(t => SortedExons(t, nameof(isoforms))), locus.Key.Strand,
+                boundary == SplicingBoundary.Variable, boundaryTolerance);
             foreach (var found in finder.Find().OrderBy(e => e.Start).ThenBy(e => e.End).ThenBy(e => e.Type)
                          .ThenBy(e => e.Coordinates, StringComparer.Ordinal))
             {
@@ -321,10 +347,16 @@ public static partial class TranscriptomeAnalyzer
     };
 
     /// <summary>Event under construction; the transcripts are indices into the locus.</summary>
-    private sealed class FoundSplicingEvent(SplicingEventType type, string coordinates)
+    private sealed class FoundSplicingEvent(SplicingEventType type, string coordinates, string core, int[] flanks)
     {
         public SplicingEventType Type { get; } = type;
         public string Coordinates { get; } = coordinates;
+
+        /// <summary>The coordinates that must be equal for two events to be merged at variable boundaries.</summary>
+        public string Core { get; } = core;
+
+        /// <summary>The coordinates that may then differ.</summary>
+        public int[] Flanks { get; } = flanks;
         public int Start { get; set; } = int.MaxValue;
         public int End { get; set; } = int.MinValue;
         public SortedSet<int> Inclusion { get; } = [];
@@ -336,20 +368,27 @@ public static partial class TranscriptomeAnalyzer
     {
         private readonly List<List<(int Start, int End)>> _transcripts;
         private readonly bool _reverse;
+        private readonly bool _variable;
+        private readonly int _tolerance;
         private readonly Dictionary<(SplicingEventType, string), FoundSplicingEvent> _events = [];
 
         // Transcripts by shared structure. An intron is (end of its left exon, start of its right exon).
         private readonly Dictionary<(int Start, int End), SortedSet<int>> _byExon = [];
         private readonly Dictionary<(int Left, int Right), SortedSet<int>> _byIntron = [];
+        private readonly Dictionary<int, SortedSet<int>> _byLeftEnd = [];    // transcripts by exon end before an intron
+        private readonly Dictionary<int, SortedSet<int>> _byRightStart = []; // transcripts by exon start after an intron
         private readonly Dictionary<int, SortedSet<int>> _leftEnds = [];     // left exon ends by right exon start
         private readonly Dictionary<int, SortedSet<int>> _rightStarts = [];  // right exon starts by left exon end
         private readonly Dictionary<(int Left, int Right), Dictionary<(int Start, int End), SortedSet<int>>> _middleExons = [];
         private readonly Dictionary<int, Dictionary<(int Start, int End), SortedSet<int>>> _leftTerminals = [];
         private readonly Dictionary<int, Dictionary<(int Start, int End), SortedSet<int>>> _rightTerminals = [];
 
-        public SplicingEventFinder(List<List<(int Start, int End)>> transcripts, char strand)
+        public SplicingEventFinder(
+            List<List<(int Start, int End)>> transcripts, char strand, bool variable, int tolerance)
         {
             _transcripts = transcripts;
+            _variable = variable;
+            _tolerance = tolerance;
             _reverse = strand == '-';
             for (int t = 0; t < transcripts.Count; t++)
                 Index(t, transcripts[t]);
@@ -360,10 +399,16 @@ public static partial class TranscriptomeAnalyzer
             for (int t = 0; t < _transcripts.Count; t++)
             {
                 var exons = _transcripts[t];
+                if (_variable)
+                    FindVariableBoundaryEvents(t, exons);
                 for (int i = 0; i + 1 < exons.Count; i++)
                 {
-                    FindAlternativeSpliceSites(t, exons[i], exons[i + 1]);
-                    FindRetainedIntron(t, exons[i], exons[i + 1]);
+                    if (!_variable)
+                    {
+                        FindAlternativeSpliceSites(t, exons[i], exons[i + 1]);
+                        FindRetainedIntron(t, exons[i], exons[i + 1]);
+                    }
+
                     if (i + 2 < exons.Count)
                         FindSkippedExon(t, exons[i], exons[i + 1], exons[i + 2]);
                 }
@@ -371,16 +416,74 @@ public static partial class TranscriptomeAnalyzer
 
             foreach (var ((left, right), exons) in _middleExons)
                 FindAlternativeExons(SplicingEventType.MutuallyExclusiveExons, exons,
-                    e => $"{left}-{e.Start}:{e.End}-{right}");
+                    e => $"{left}-{e.Start}:{e.End}-{right}", (a, b) => ($"{a}{b}", [left, right]));
             foreach (var (right, exons) in _leftTerminals)
                 FindAlternativeExons(
                     _reverse ? SplicingEventType.AlternativeLastExon : SplicingEventType.AlternativeFirstExon, exons,
-                    e => $"{e.Start}:{e.End}-{right}");
+                    e => $"{e.Start}:{e.End}-{right}", (a, b) => ($"{a.End}:{b.End}", [a.Start, right, b.Start]));
             foreach (var (left, exons) in _rightTerminals)
                 FindAlternativeExons(
                     _reverse ? SplicingEventType.AlternativeFirstExon : SplicingEventType.AlternativeLastExon, exons,
-                    e => $"{left}-{e.Start}:{e.End}");
+                    e => $"{left}-{e.Start}:{e.End}", (a, b) => ($"{a.Start}:{b.Start}", [left, a.End, b.End]));
+            if (_variable && _tolerance > 0)
+                MergeSimilarEvents();
             return _events.Values;
+        }
+
+        private void FindVariableBoundaryEvents(int transcript, List<(int Start, int End)> exons)
+        {
+            for (int i = 0; i < exons.Count; i++)
+            {
+                var exon = exons[i];
+                foreach (var ((left, right), splicing) in _byIntron)
+                {
+                    if (exon.Start < left && right < exon.End)
+                        Add(SplicingEventType.RetainedIntron, $"{left}-{right}", exon, [transcript], splicing, "", left, right);
+                }
+
+                if (i + 1 < exons.Count)
+                {
+                    foreach (var (end, ending) in _byLeftEnd)
+                    {
+                        if (exon.Start < end && end < exon.End)
+                            Add(_reverse ? SplicingEventType.AlternativeThreePrimeSS : SplicingEventType.AlternativeFivePrimeSS,
+                                $"{exon.End}:{end}", exon, [transcript], ending, $"{exon.End}", end);
+                    }
+                }
+
+                if (i > 0)
+                {
+                    foreach (var (start, starting) in _byRightStart)
+                    {
+                        if (exon.Start < start && start < exon.End)
+                            Add(_reverse ? SplicingEventType.AlternativeFivePrimeSS : SplicingEventType.AlternativeThreePrimeSS,
+                                $"{exon.Start}:{start}", exon, [transcript], starting, $"{exon.Start}", start);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Adds to every event the transcripts that the events next to it had before any merging.</summary>
+        private void MergeSimilarEvents()
+        {
+            foreach (var group in _events.Values.GroupBy(e => (e.Type, e.Core)))
+            {
+                var members = group.Select(e => (Event: e, Inclusion: e.Inclusion.ToArray(), Exclusion: e.Exclusion.ToArray()))
+                    .ToList();
+                foreach (var (target, _, _) in members)
+                {
+                    foreach (var (other, inclusion, exclusion) in members)
+                    {
+                        if (target.Flanks.Zip(other.Flanks).All(f => Math.Abs(f.First - f.Second) <= _tolerance))
+                        {
+                            target.Inclusion.UnionWith(inclusion);
+                            target.Exclusion.UnionWith(exclusion);
+                        }
+                    }
+
+                    target.Exclusion.ExceptWith(target.Inclusion);
+                }
+            }
         }
 
         private void Index(int transcript, List<(int Start, int End)> exons)
@@ -392,6 +495,8 @@ public static partial class TranscriptomeAnalyzer
                 {
                     int left = exons[i].End, right = exons[i + 1].Start;
                     GetOrAdd(_byIntron, (left, right)).Add(transcript);
+                    GetOrAdd(_byLeftEnd, left).Add(transcript);
+                    GetOrAdd(_byRightStart, right).Add(transcript);
                     GetOrAdd(_leftEnds, right).Add(left);
                     GetOrAdd(_rightStarts, left).Add(right);
                 }
@@ -438,31 +543,36 @@ public static partial class TranscriptomeAnalyzer
         {
             if (_byIntron.TryGetValue((left.End, right.Start), out var skipping))
                 Add(SplicingEventType.SkippedExon, $"{left.End}-{middle.Start}:{middle.End}-{right.Start}",
-                    middle, [transcript], skipping);
+                    middle, [transcript], skipping, $"{middle}", left.End, right.Start);
         }
 
         /// <summary>Pairs the non-overlapping exons used in one position; the leftmost exon is the inclusion form.</summary>
         private void FindAlternativeExons(
             SplicingEventType type,
             Dictionary<(int Start, int End), SortedSet<int>> exons,
-            Func<(int Start, int End), string> describe)
+            Func<(int Start, int End), string> describe,
+            Func<(int Start, int End), (int Start, int End), (string Core, int[] Flanks)> split)
         {
             foreach (var (first, including) in exons)
             {
                 foreach (var (second, excluding) in exons)
                 {
                     if (first.End < second.Start)
-                        Add(type, $"{describe(first)}:{describe(second)}", (first.Start, second.End), including, excluding);
+                    {
+                        var (core, flanks) = split(first, second);
+                        Add(type, $"{describe(first)}:{describe(second)}", (first.Start, second.End), including, excluding,
+                            core, flanks);
+                    }
                 }
             }
         }
 
         private void Add(
             SplicingEventType type, string coordinates, (int Start, int End) span,
-            IEnumerable<int> including, IEnumerable<int> excluding)
+            IEnumerable<int> including, IEnumerable<int> excluding, string core = "", params int[] flanks)
         {
             if (!_events.TryGetValue((type, coordinates), out var found))
-                _events[(type, coordinates)] = found = new FoundSplicingEvent(type, coordinates);
+                _events[(type, coordinates)] = found = new FoundSplicingEvent(type, coordinates, core, flanks);
             found.Start = Math.Min(found.Start, span.Start);
             found.End = Math.Max(found.End, span.End);
             found.Inclusion.UnionWith(including);
