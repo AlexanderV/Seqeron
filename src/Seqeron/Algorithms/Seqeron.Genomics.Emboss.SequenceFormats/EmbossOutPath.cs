@@ -168,7 +168,7 @@ public static class EmbossOutPath
                     : a.Die(item, $"Warning: Failed to open output file '{outfile}' error:{error} '{ErrorText(error)}'", $"Error: Unable to open file '{outfile}' for output");
         }
 
-        a.NoteOpened(outfile);
+        a.NoteOpened(outfile, append);
         return outfile;
     }
 

@@ -44,8 +44,6 @@ internal static partial class EmbossAcdPrompts
     {
         public readonly Dictionary<string, int> Counts = [];
         public int OutFiles;
-        public int OtherInputs;                              // inputs whose object name (not the file name) names the outputs: the port does not read them
-        public string OtherName = "";
         private readonly List<string> _opened = [];
         public AcdValues Values { get; set; } = null!;
 
@@ -64,6 +62,8 @@ internal static partial class EmbossAcdPrompts
         public bool StdinInUse;
         public int Tries = 2;
         public bool FirstInput = true;
+        public bool CrashAtExit;
+        public readonly List<bool> Frequencies = [];
         private int _rangeWarnings;
 
         // acdUserSavereply: the lines "-item reply"; a second reply of the same item replaces the first
@@ -151,6 +151,7 @@ internal static partial class EmbossAcdPrompts
         public void Reply(AcdNode node, string value)
         {
             Parsed.SetReply(node.Name, value);
+            Parsed.NoteTyped(node.Name);
             Replies.Add((node.Name, null, 0, value));
         }
 
@@ -392,8 +393,6 @@ internal static partial class EmbossAcdPrompts
         // acdOutFilename: the first output of a run with -stdout is the standard output, whatever its name and extension
         if (s.OutFiles == 0 && (s.Parsed.Bool("stdout", false) || s.Parsed.Bool("filter", false)) && CallsOutFilename(s, node))
             return "stdout";
-        if (s.OtherInputs > 0)
-            throw Unsupported($"the default name of an output that follows an input whose object names it ({s.OtherName}; B09 WP112y Leftover L1)");
         string name, ext;
         string type = node.Type!.Name;
         if (type == "outfile")
@@ -490,6 +489,32 @@ internal static partial class EmbossAcdPrompts
         ["outurl"] = ("url", " URL output file", "URL output file"),
         ["outvariation"] = ("vcf", " variation output file", "variation output file"),
         ["outxml"] = ("xml", " output file", "xml output file"),
+    };
+
+    // acdOuttype: the output formats the validator of every type knows (compared without case); a validator of the library (Listed) reports an unknown
+    // format before the program ends, the others say nothing
+    internal static readonly Dictionary<string, (string[] Formats, bool Listed)> OutFormats = new(StringComparer.Ordinal)
+    {
+        ["outassembly"] = (["bam", "list", "maf", "sam"], true),                               // ajAssemoutformatFind
+        ["outcodon"] = (["emboss", "cut", "gcg", "cutg", "cutgaa", "spsum", "cherry", "transterm", "codehop", "staden", "numstaden"], false),
+        ["outcpdb"] = (["cpdb"], false),
+        ["outdata"] = (["text"], false),
+        ["outdiscrete"] = (["phylip"], false),
+        ["outdistance"] = (["phylip"], false),
+        ["outfreq"] = (["phylip"], false),
+        ["outmatrix"] = (["emboss"], false),
+        ["outmatrixf"] = (["emboss"], false),
+        ["outobo"] = (["obo", "brief", "list", "html", "xml", "json", "excel"], true),          // ajObooutformatFind
+        ["outproperties"] = (["phylip"], false),
+        ["outrefseq"] = (["embl", "list"], true),                                              // ajRefseqoutformatFind
+        ["outresource"] = (["drcat", "basic", "wsbasic", "list", "webpage"], true),            // ajResourceoutformatFind
+        ["outscop"] = (["scop"], false),
+        ["outtaxon"] = (["ncbi", "ebi", "tax", "excel"], true),                                // ajTaxoutformatFind
+        ["outtext"] = (["text", "html", "xml", "json", "list"], true),                         // ajTextoutformatFind
+        ["outtree"] = (["phylip", "newick"], false),
+        ["outurl"] = (["url", "html"], true),                                                  // ajUrloutformatFind
+        ["outvariation"] = (["bcf", "vcf40", "vcf", "vcf41"], true),                           // ajVaroutformatFind
+        ["outxml"] = (["xml", "xmlpretty"], true),                                             // ajXmloutformatFind
     };
 
     /// <summary>The standard prompt of the type (<c>acdPrompt*</c>; the counter of the function decides "Second", "Third", ...); the functions are called for every item, whether it is prompted or not.</summary>

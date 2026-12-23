@@ -1334,4 +1334,11 @@ F409 - F415 (WP109): seven new oracle files in `Seqeron.Genomics.Emboss.Sequence
 ## Audit R15-12o2 (B09 WP112y, F577 - F579): the prompts of the EMBOSS programs, remainder
 
 - `EmbossPrograms_Oracle_Tests` (`Seqeron.Genomics.Emboss.SequenceFormats.Tests`): the sets `emboss_prog_acdprompt_<family>.y` (807 rows) and `emboss_prog_acdreal_<family>.y` (605 rows) of the seven families, all equal in status, standard output, error stream and written files: replies on the standard input and the retry loop, bad command-line values in the order of the items (with and without `-auto`), range and expression warnings, `-sask`, output names, `-stdout`, `-odirectory`, reply defaults, `patmatmotifs` with PROSITE data, `newseq` without a name, items of the types no installed file of these programs declares, reordered ACD files (`acdInFileSave`). `Wp112yGroup_HasAtLeast200RowsAndFiveOfEveryProgram` holds the size of each group. Rows of `acdreal` need the installed EMBOSS and ignore themselves without it. Generator: `scripts/alignment/generate_emboss_prog_wp112y_oracle.py`.
-- Not covered (refused): the reading of the data of types no ported program declares (WP112y Leftover L1).
+- The reading of the data of types no ported program declares is covered by WP112y2 (below).
+
+## WP112y2 (F580 - F583): data inputs and attributes of edited ACD files, one file named twice
+
+- `EmbossPrograms_Oracle_Tests` (`Seqeron.Genomics.Emboss.SequenceFormats.Tests`): the sets `emboss_prog_acddata_<family>.y2`, `acdquery_<family>.y2`, `acdquals_<family>.y2` (families `sequenceformats`, `pairwise`, `motifs`) and `acdfiles_all.y2`; `Wp112y2Group_HasAtLeast200Rows` holds the size of each group. A row whose reference run dies by a fault must be refused. Generator: `scripts/alignment/generate_emboss_prog_wp112y2_oracle.py`.
+- `EmbossEmma_Unit_Tests.OneNameForAlignmentAndDendrogram_TheDendrogramIsWrittenOverTheAlignment` (`Seqeron.Genomics.Emboss.ProgressiveAlignment.Tests`).
+- The cancellation tests of the alignment assemblies use `AlignmentCancellation.OnPollSite` (F580).
+- Not covered: a program that reads back its own report or text output (B09.md WP112y2 Leftover L1).

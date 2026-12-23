@@ -613,24 +613,34 @@ public static partial class EmbossSequencePrograms
 
         string[] keys = pattern.Split([' ', '\t', '\n', '\r', ',', ';'], StringSplitOptions.RemoveEmptyEntries);
         bool Matches(string s) => keys.Any(k => EmbossWild.MatchCase(s, k));
+        // two outputs that name one file are two streams on it, written as the sequences are sorted out
+        EmbossSharedOutputs? shared = !outOptions.Single && !junkOptions.Single && EmbossSharedOutputs.SameTarget(stream.MainPath, junk.MainPath) ? new() : null;
+        int mainStream = shared?.Open(stream.MainPath) ?? -1, junkStream = shared?.Open(junk.MainPath) ?? -1;
         while (EmbossSeqretPrograms.TryNext(all, ctx, out var seq))
         {
-            if (Matches(seq.Name) || Matches(seq.Acc))
-                junk.Write(seq);
-            else
-                stream.Write(seq);
+            bool excluded = Matches(seq.Name) || Matches(seq.Acc);
+            (excluded ? junk : stream).Write(seq);
+            shared?.Write(excluded ? junkStream : mainStream, (excluded ? junk : stream).Take());
         }
 
         var main = stream.Close();
         var junked = junk.Close();
         var result = EmbossRunResults.From(main);
         var filesOut = new Dictionary<string, string>(result.Files);
-        if (junkOptions.OutSeq != "/dev/null" && junkOptions.OutSeq != "stdout")
+        bool junkToStdout = junkOptions.OutSeq is "stdout" or "/dev/stdout";
+        if (junkOptions.OutSeq != "/dev/null" && !junkToStdout)
             filesOut[OutfileKey(junked.SequenceFileName)] = junked.SequenceText;
-        string stdout = result.Stdout + (junkOptions.OutSeq == "stdout" ? junked.SequenceText : "");
+        string stdout = result.Stdout + (junkToStdout ? junked.SequenceText : "");
         // the messages of the close of the junk output come after the text that the main output wrote to the error stream
         string stderr = result.Stderr + EmbossRunResult.Join(junked.Messages.Skip(main.Messages.Count));
-        return new EmbossRunResult(stdout, stderr, result.ExitCode, filesOut);
+        var sorted = new EmbossRunResult(stdout, stderr, result.ExitCode, filesOut);
+        if (shared is null)
+            return sorted;
+        shared.Write(mainStream, stream.Take());
+        if (mainStream != junkStream)
+            shared.Close(mainStream);                                              // the main output is closed before the one of the excluded sequences
+        shared.Write(junkStream, junk.Take());
+        return shared.Apply(sorted with { Stdout = "" });
     }
 
     // ---------------------------------------------------------------------------------------------------------------- pasteseq

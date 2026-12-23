@@ -210,6 +210,13 @@ public sealed class EmbossAcdArgs
         return kind == "string" ? text : null;
     }
 
+    /// <summary>The calculated attributes of an input of data (<c>acdSetTree</c> ...: <c>SetStr</c>).</summary>
+    internal void RecordCalculated(string name, Dictionary<string, string> attributes)
+    {
+        if (Find(name) is { } item)
+            _calculated[item] = attributes;
+    }
+
     /// <summary>The calculated attribute of the sequence item <paramref name="name"/> (see <see cref="Calculated"/>); null = no such attribute or the item is not recorded.</summary>
     internal string? CalculatedOf(string name, string attribute) => Find(name) is { } item ? Calculated(item, attribute) : null;
 
@@ -611,9 +618,46 @@ public sealed class EmbossAcdArgs
     /// <summary>The output files an item opened (the library creates a file when it opens the item, so it exists although a later item stops the program).</summary>
     internal IReadOnlyCollection<string> OpenedOutputs => _opened;
 
-    /// <summary>An output item opened <paramref name="path"/> (a name of the work directory; the standard streams and absolute names are no files of it).</summary>
-    public void NoteOpened(string path)
+    private static readonly string[] DirectoryQualifiers = ["odirectory", "osdirectory", "ofdirectory", "rdirectory", "adirectory"];
+
+    private static readonly HashSet<string> LateTypes = ["infile", "datafile", "filelist", "string"];
+
+    /// <summary>The inputs read after the outputs are open whose name an output of the command line carries too are read empty (<see cref="EmbossRunDisk.ReadLate"/>).</summary>
+    internal void NoteLateInputs()
     {
+        var outputs = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var output in _profile.List.Where(i => i.Master is null && OutputTypes.Contains(i.Type)))
+        {
+            if (_line.Given(output) is not { Length: > 0 } typed)
+                continue;
+            // the directory qualifier of the output is put in front of a name that has none
+            string directory = DirectoryQualifiers.Select(q => TypedAssoc(output.Name, q, 0)).FirstOrDefault(v => v is { Length: > 0 }) ?? "";
+            outputs.Add(EmbossOutPath.Listed(EmbossOutPath.Combine(EmbossOutPath.FixDirectory(directory), EmbossProgramBase.SeqFileName(typed))));
+        }
+
+        if (outputs.Count == 0)
+            return;
+        foreach (var item in _profile.List.Where(i => i.Master is null && LateTypes.Contains(i.Type)))
+        {
+            if (_line.Given(item) is not { Length: > 0 } value || (item.Type == "string" && !value.StartsWith('@')))
+                continue;
+            string name = EmbossOutPath.Listed(value.TrimStart('@'));
+            if (outputs.Contains(name))
+                Disk.ReadLate(name);
+        }
+    }
+
+    /// <summary>The files of the run that are both read and written.</summary>
+    internal EmbossRunDisk Disk { get; set; } = new();
+
+    /// <summary>An output of the program opens <paramref name="path"/>: the file is emptied for the inputs that read it (<c>fopen</c> "w").</summary>
+    public void OutputOpens(string path) => Disk.Open(path);
+
+    /// <summary>An output item opened <paramref name="path"/> (a name of the work directory; the standard streams and absolute names are no files of it); with <paramref name="append"/> the file keeps what it holds.</summary>
+    public void NoteOpened(string path, bool append = false)
+    {
+        if (!append)
+            Disk.Open(path);
         if (path.Length == 0 || path is "stdout" or "stderr" || path.StartsWith('/'))
             return;
         string name = string.Join('/', path.Split('/').Where(p => p.Length > 0 && p != "."));   // the name in the work directory: no empty or "." component
@@ -665,7 +709,21 @@ public sealed class EmbossAcdArgs
         return _line.Value(item);
     }
 
+    /// <summary>A value the ACD file of the run gives to the qualifier <paramref name="name"/> of the application (<c>-auto</c>, <c>-stdout</c> ...): <c>acdSetQualAppl</c> reads it where the command line gave none.</summary>
+    internal void SetApplicationValue(string name, string value)
+    {
+        if (Find(name) is { General: true } item)
+            _line.SetFileValue(item, value);
+    }
+
     /// <summary>The reply of a prompt for the item <paramref name="name"/> (<see cref="Raw(string)"/> gives it from now on).</summary>
+    internal bool IsTyped(string name) => _typed.Contains(name);
+
+    /// <summary>The value of the item <paramref name="name"/> was typed at its prompt (the validation of a value of the command line sets it as well: that one is not typed).</summary>
+    internal void NoteTyped(string name) => _typed.Add(name);
+
+    private readonly HashSet<string> _typed = new(StringComparer.Ordinal);
+
     internal void SetReply(string name, string value)
     {
         if (Find(name) is { } item)

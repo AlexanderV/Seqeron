@@ -18,23 +18,35 @@ public static partial class EmbossPairwisePrograms
     // sequences (ajSeqTrim) and calls the core of the library API (the same code as the public text API); the output files are opened as the items of the ACD open them.
 
     // the text of a report file and the result of a sequence output, together: the report goes to its file (or stream) in the order of the run, the sequence output has closed its own
-    private static EmbossRunResult ReportAndSequences(EmbossFeatureReadContext ctx, string reportFile, string report, EmbossRunResult sequences)
+    private static EmbossRunResult ReportAndSequences(EmbossFeatureReadContext ctx, string reportFile, string report, EmbossRunResult sequences, string sequenceFile)
     {
         var log = new OutLog(ctx);
         log.Add(0, report);
         var reported = EmbossProgramBase.LogResult(ctx, [reportFile], log, new EmbossSeqretOutput("", "", 0, []));
         var files = new Dictionary<string, string>(sequences.Files);
         foreach (var (name, text) in reported.Files)
+            files[name] = text;
+        string stdout = reported.Stdout + sequences.Stdout;
+        if (EmbossSharedOutputs.SameTarget(reportFile, sequenceFile))
         {
-            // two outputs that are one file are two streams with an offset of their own: the report is closed last and covers the start of the sequence text, whose longer tail stays
-            string earlier = files.GetValueOrDefault(name) ?? "";
-            files[name] = earlier.Length > 0 && text.Length == 0 ? earlier : earlier.Length > text.Length && text.Length > 0 ? text + earlier[text.Length..] : text;
+            // two streams on one file: the report is written during the merge, the sequence at the end; the sequence output is closed first
+            var shared = new EmbossSharedOutputs();
+            int first = shared.Open(reportFile), second = shared.Open(sequenceFile);
+            shared.Write(first, report);
+            shared.Write(second, EmbossProgramBase.FileKey(sequenceFile) is { } key ? sequences.Files.GetValueOrDefault(key, "") : sequences.Stdout);
+            if (second != first)
+                shared.Close(second);
+            var (together, written) = shared.Result();
+            foreach (var (name, content) in written)
+                files[name] = content;
+            if (together.Length > 0)
+                stdout = together;
         }
 
         // the sequence output on the error stream follows the messages (and the report text) printed so far
         string messages = EmbossRunResult.Join(ctx.Messages);
         string seqErr = sequences.Stderr.StartsWith(messages, StringComparison.Ordinal) ? sequences.Stderr[messages.Length..] : sequences.Stderr;
-        return new EmbossRunResult(reported.Stdout + sequences.Stdout, reported.Stderr + seqErr, reported.ExitCode, files);
+        return new EmbossRunResult(stdout, reported.Stderr + seqErr, reported.ExitCode, files);
     }
 
     /// <summary>
@@ -101,14 +113,14 @@ public static partial class EmbossPairwisePrograms
         if (merged.MergedSequence.Length == 0 && merged.Report.Length == 0)
         {
             var empty = EmbossRunResults.From(stream.Close());
-            return ReportAndSequences(ctx, outfile, "", empty);
+            return ReportAndSequences(ctx, outfile, "", empty, stream.MainPath);
         }
 
         // the merged sequence is a copy of the first sequence with the merged residues (ajSeqNewSeq, ajSeqAssignSeqS)
         EmbossProgramBase.AssignSeq(seqA, merged.MergedSequence);
         stream.Write(seqA);
         var written = EmbossRunResults.From(stream.Close());
-        return ReportAndSequences(ctx, outfile, merged.Report, written);
+        return ReportAndSequences(ctx, outfile, merged.Report, written, stream.MainPath);
     }
 
     // the feature table of a sequence as the diffseq of the library reads it (ajSeqSetNuc / ajSeqSetProt, then the table cut with the sequence, then ajSeqGetFeatCopy)
@@ -211,14 +223,14 @@ public static partial class EmbossPairwisePrograms
         };
         int before = ctx.Messages.Count;
         string text = EmbossReportArgs.Write(report with { Options = options }, [EmbossDiffseqPrograms.ReportTable(c, side1, options.Tags)], ctx, 2, side1.Residues.Length + side2.Residues.Length);
-        // the feature files are written before the report; two outputs that are one file are opened twice (each has its own offset: the longer text keeps its tail)
+        // the feature files are written before the report
         string t1 = c.FeatureText1 ?? "", t2 = c.FeatureText2 ?? "";
         var more = new Dictionary<string, string>();
         var stdout = new StringBuilder();
         var stderrText = new StringBuilder();
         void Put(string file, string t)
         {
-            if (file == "stdout")
+            if (file is "stdout" or "/dev/stdout")
                 stdout.Append(t);
             else if (file == "stderr")
                 stderrText.Append(t);
@@ -226,15 +238,25 @@ public static partial class EmbossPairwisePrograms
                 more[key] = more.GetValueOrDefault(key, "") + t;
         }
 
-        if (out1.File == out2.File && out1.File != "stdout" && out1.File != "stderr")
-            Put(out1.File, t2 + (t1.Length > t2.Length ? t1[t2.Length..] : ""));
-        else
-        {
-            Put(out1.File, t1);
-            Put(out2.File, t2);
-        }
+        Put(out1.File, t1);
+        Put(out2.File, t2);
 
         var result = EmbossReportArgs.Result(ctx, report.File, text, more);
+        string? together = null;
+        if (EmbossSharedOutputs.AnyShared(report.File, out1.File, out2.File))
+        {
+            // outputs that name one file: the feature tables are written first, then the report, which is closed before the feature files
+            var shared = new EmbossSharedOutputs();
+            int main = shared.Open(report.File), first = shared.Open(out1.File), second = shared.Open(out2.File);
+            shared.Write(first, t1);
+            shared.Write(second, t2);
+            shared.Write(main, text);
+            if (main != first && main != second)
+                shared.Close(main);
+            result = shared.Apply(result);
+            together = result.Stdout;
+        }
+
         // the files are closed (ajFeattabOutDel) after the report: their warnings follow the report
         int closed = ctx.Messages.Count;
         out1.Close();
@@ -248,7 +270,7 @@ public static partial class EmbossPairwisePrograms
 
         stderr += EmbossRunResult.Join(ctx.Messages.Skip(closed));
         result = result with { Stderr = stderr };
-        return stdout.Length == 0 ? result : result with { Stdout = stdout + result.Stdout };
+        return together is not null || stdout.Length == 0 ? result : result with { Stdout = stdout + result.Stdout };
     }
 
     /// <summary>

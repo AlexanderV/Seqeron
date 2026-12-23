@@ -23,6 +23,19 @@ internal static partial class EmbossRepeatCommandPrograms
         return EmbossOutPath.OpenOutfile(a, "origfile", baseName + "." + extension, files, false, true);
     }
 
+    // the report and -origfile; when they name one thing: the lines of -origfile are written while the repeats are found, the report behind them; the report is closed first
+    private static EmbossRunResult Both(EmbossRunResult result, string reportFile, string report, string? origfile, string orig)
+    {
+        if (!EmbossSharedOutputs.SameTarget(reportFile, origfile))
+            return WithOrigfile(result, origfile, orig);
+        var shared = new EmbossSharedOutputs();
+        int first = shared.Open(reportFile), second = shared.Open(origfile);
+        shared.Write(second, orig);
+        shared.Write(first, report);
+        shared.Close(first);
+        return shared.Apply(result);
+    }
+
     private static EmbossRunResult WithOrigfile(EmbossRunResult result, string? origfile, string text)
     {
         if (origfile is null)
@@ -72,8 +85,7 @@ internal static partial class EmbossRepeatCommandPrograms
         var found = EmbossRepeatPrograms.FindTandemRepeatsEtandem(text, minrepeat, maxrepeat, threshold, mismatch, uniform);
         var table = EmbossRepeatReports.Etandem(ReportSequence(seq, all), found);
         string textOut = ReportText(report, table, ctx, seq);
-        var result = EmbossReportArgs.Result(ctx, report.File, textOut);
-        return WithOrigfile(result, origfile, EmbossRepeatReportPrograms.EtandemOriginal(table));
+        return Both(EmbossReportArgs.Result(ctx, report.File, textOut), report.File, textOut, origfile, EmbossRepeatReportPrograms.EtandemOriginal(table));
     }
 
     /// <summary><c>equicktandem</c> (<c>emboss/equicktandem.c</c>): the tandem repeats of one nucleotide sequence of the unit sizes up to <c>-maxrepeat</c> found by the diagonal scores of the sequence range.</summary>
@@ -111,8 +123,7 @@ internal static partial class EmbossRepeatCommandPrograms
             hits = [.. hits.Select(h => h with { Position = h.Position + begin - 1 })];
         var table = EmbossRepeatReports.Equicktandem(ReportSequence(seq, all), hits);
         string textOut = ReportText(report, table, ctx, seq);
-        var result = EmbossReportArgs.Result(ctx, report.File, textOut);
-        return WithOrigfile(result, origfile, EmbossRepeatReportPrograms.EquicktandemOriginal(table));
+        return Both(EmbossReportArgs.Result(ctx, report.File, textOut), report.File, textOut, origfile, EmbossRepeatReportPrograms.EquicktandemOriginal(table));
     }
 
     // the report of the tandem programs: no footer, a table without a repeat is written all the same and the close does not warn (the writer of the library API, EmbossReportPrograms.Finish)

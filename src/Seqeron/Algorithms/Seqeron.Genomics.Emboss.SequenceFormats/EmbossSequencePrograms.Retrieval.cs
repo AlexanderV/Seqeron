@@ -101,6 +101,18 @@ public static partial class EmbossSequencePrograms
 
         var (closed, overlap) = EmbossUnionProgram.Join(all, ctx, stream, feature, source, findoverlap, overlapName is not null, true);
         var result = EmbossRunResults.From(closed);
+        if (!outOptions.Single && EmbossSharedOutputs.SameTarget(stream.MainPath, overlapName))
+        {
+            // two streams on one file: the overlaps are written while the sequences are read, the sequence at the end; the sequence output is closed first
+            var shared = new EmbossSharedOutputs();
+            int main = shared.Open(stream.MainPath), lines = shared.Open(overlapName);
+            shared.Write(lines, overlap);
+            shared.Write(main, EmbossProgramBase.FileKey(stream.MainPath) is { } key ? result.Files.GetValueOrDefault(key, "") : result.Stdout);
+            if (main != lines)
+                shared.Close(main);
+            return shared.Apply(result with { Stdout = "" });
+        }
+
         return overlapName is null ? result : WithOverlapFile(result, overlapName, overlap);
     }
 

@@ -472,11 +472,11 @@ public sealed class EmbossBtreeCache
     }
 
     /// <summary><c>ajBtreeIdentFetchHit</c>: the hits of an identifier (appended to the list).</summary>
-    public void IdentFetchHit(string key, List<EmbossBtHit> hitlist, EmbossFeatureReadContext context)
+    public void IdentFetchHit(string key, List<EmbossBtHit> hitlist, EmbossFeatureReadContext context, bool references = false)
     {
         if (CountUnique == 0 && CountAll == 0)
             return;
-        if (RefCount != 0)
+        if (RefCount != 0 && !references)                                      // ajBtreeIdentFetchHitref takes such a cache
             context.Warn($"ajBtreeIdentFetchHit called for cache '{FileName}' with {RefCount} reference files");
         string keystr = FmtQuery(key);
         var page = IdentFind(keystr);
@@ -775,15 +775,35 @@ public sealed class EmbossBtreeCache
         SortTwoUnique(hitlist);
     }
 
-    /// <summary><c>ajListSortTwoUnique</c> with the file and the offset: sorted, without duplicates.</summary>
+    /// <summary>
+    /// <c>ajListSortTwoUnique</c> with the file and the offset, without duplicates. <c>ajListSortTwo</c> sorts by file (the order of the
+    /// hits of one file is kept), then by offset inside every run of one file that starts before the last two items: two hits of one
+    /// file at the end of the list stay in the order they had.
+    /// </summary>
     public static void SortTwoUnique(List<EmbossBtHit> list)
     {
         if (list.Count <= 1)
             return;
-        var sorted = list.OrderBy(h => h.Dbno).ThenBy(h => h.Offset).ToList();
+        var items = list.OrderBy(h => h.Dbno).ToArray();
+        int limit = items.Length - 2, pos = 0, start = 0;
+        var byOffset = Comparer<EmbossBtHit>.Create((a, b) => a.Offset.CompareTo(b.Offset));
+        while (pos < limit)
+        {
+            while (items[pos].Dbno == items[pos + 1].Dbno)
+            {
+                if (++pos > limit)
+                    break;
+            }
+
+            pos++;
+            if (pos - start > 1)
+                Array.Sort(items, start, pos - start, byOffset);
+            start = pos;
+        }
+
         list.Clear();
         EmbossBtHit? prev = null;
-        foreach (var h in sorted)
+        foreach (var h in items)
         {
             if (prev is not null && EmbossBtHit.Compare(h, prev) == 0)
                 continue;

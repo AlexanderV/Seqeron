@@ -88,6 +88,15 @@ public class EmbossPrograms_Oracle_Tests
         }
     }
 
+    // the groups of B09 WP112y2 (the sets .y2; every row names its program): the data inputs of edited ACD files read by acdSet... (acddata) and through a query (acdquery),
+    // unknown, ambiguous and application attributes (acdquals), and runs that name one file for two outputs or for an input and an output (acdfiles)
+    [TestCase("acddata")]
+    [TestCase("acdquery")]
+    [TestCase("acdquals")]
+    [TestCase("acdfiles")]
+    public void Wp112y2Group_HasAtLeast200Rows(string group)
+        => Assert.That(RowsPerProgram(group, ".y2").Values.Sum(), Is.GreaterThanOrEqualTo(200), $"the rows of the group {group}");
+
     // the rows of a group of the families run in this test project; the family emma (ProgressiveAlignment.Tests) is run by EmbossEmma_Oracle_Tests
     [TestCaseSource(nameof(Groups))]
     public void Group_HasAtLeast200Rows(string group)
@@ -331,6 +340,7 @@ public class EmbossPrograms_Oracle_Tests
         bool wp112r5 = program.EndsWith(".r5", StringComparison.Ordinal);
         // the sets .u (B09 WP112u) and .y (B09 WP112y) hold few rows of every program of a family
         bool wp112u = program.EndsWith(".u", StringComparison.Ordinal) || program.EndsWith(".y", StringComparison.Ordinal);
+        bool wp112y2 = program.EndsWith(".y2", StringComparison.Ordinal);       // B09 WP112y2: the rows name their programs
         bool plot = program.Contains(".plot", StringComparison.Ordinal);
         bool acdcmd = program.StartsWith("acdcmd_", StringComparison.Ordinal) || group;
         var failures = new List<string>();
@@ -364,13 +374,15 @@ public class EmbossPrograms_Oracle_Tests
                 // the sets of B09 WP112u run the program without -auto in front (the arguments are the whole command line) and may give it a standard input
                 AutoByDefault = !(j.TryGetProperty("auto", out var auto) && auto.ValueKind == JsonValueKind.False),
                 Stdin = j.TryGetProperty("stdin", out var stdin) && stdin.ValueKind == JsonValueKind.String ? stdin.GetString() : null,
+                // programs that the PATH of the recorded run does not have (the attribute external: of an edited ACD file)
+                MissingPrograms = j.TryGetProperty("missing", out var missing) ? [.. missing.EnumerateArray().Select(x => x.GetString()!)] : null,
                 // the x11 device opens a window of the display of the run (B09 WP112c: the rows with a display ran on a virtual X display)
                 Display = j.TryGetProperty("display", out var display) && display.ValueKind == JsonValueKind.True ? ":99" : null,
             };
             try
             {
                 // the sets acdcmd_<family> (B09 WP112l, F458) hold the command-line errors of several programs: the program is named by the row
-                string name = acdcmd ? j.GetProperty("prog").GetString()! : program.Split('.')[0];
+                string name = acdcmd || wp112y2 ? j.GetProperty("prog").GetString()! : program.Split('.')[0];
                 programs[name] = programs.GetValueOrDefault(name) + 1;
                 var r = EmbossAnyProgramRunner.Run(name, args, files, clock);
                 if (refusal)
@@ -382,6 +394,10 @@ public class EmbossPrograms_Oracle_Tests
                 var expectedFiles = new SortedDictionary<string, string>(StringComparer.Ordinal);
                 foreach (var p in j.GetProperty("outfiles").EnumerateObject())
                     expectedFiles[p.Name] = p.Value.GetString()!;
+                // the recorded files are those the run changed: an output that names an input and writes the text the input held is none of them (B09 WP112y2, the sets .y2)
+                if (wp112y2)
+                    foreach (var same in r.Files.Where(f => !expectedFiles.ContainsKey(f.Key) && files.TryGetValue(f.Key, out var held) && held == f.Value).Select(f => f.Key).ToList())
+                        expectedFiles[same] = files[same];
                 string why = "";
                 if (r.ExitCode != rc)
                     why = $"exit status {r.ExitCode} expected {rc}" + (r.ExitCode != 0 ? $" (error stream: {r.Stderr.Replace('\n', '|')})" : "");
@@ -397,7 +413,7 @@ public class EmbossPrograms_Oracle_Tests
                     failures.Add($"{id}: {why}");
                 else
                 {
-                    if (r.Stdout.Length > 0 || r.Files.Count > 0 || (acdcmd && r.Stderr.Length > 0))
+                    if (r.Stdout.Length > 0 || r.Files.Count > 0 || ((acdcmd || wp112y2) && r.Stderr.Length > 0))
                         nonEmpty++;
                     if (rc != 0)
                         died++;
@@ -415,7 +431,8 @@ public class EmbossPrograms_Oracle_Tests
 
         Assert.That(failures, Is.Empty, $"{failures.Count} of {rows}:\n" + string.Join("\n", failures.Take(40)));
         // the sets of a group (B09 WP112n, F460 / F461) hold few rows per family: the group as a whole has at least 200 (Group_HasAtLeast200Rows)
-        Assert.That(rows, Is.GreaterThanOrEqualTo(wp112r || wp112r2 || wp112r4 || wp112r5 || wp112u ? 5 * programs.Count : plot ? 100 : group ? 30 : program.Contains('.') ? 300 : 200), "at least 200 runs of every program (300 for a further set such as the input formats of wordmatch)");
+        if (!wp112y2)                                                           // the groups of the sets .y2 are counted by Wp112y2Group_HasAtLeast200Rows
+            Assert.That(rows, Is.GreaterThanOrEqualTo(wp112r || wp112r2 || wp112r4 || wp112r5 || wp112u ? 5 * programs.Count : plot ? 100 : group ? 30 : program.Contains('.') ? 300 : 200), "at least 200 runs of every program (300 for a further set such as the input formats of wordmatch)");
         Assert.That(nonEmpty, Is.GreaterThan(rows / 4), "runs that wrote output");
         if (acdcmd)
         {

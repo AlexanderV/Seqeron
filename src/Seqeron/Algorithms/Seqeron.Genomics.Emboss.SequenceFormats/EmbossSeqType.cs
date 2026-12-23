@@ -180,12 +180,12 @@ public static class EmbossSeqType
 
     /// <summary><c>ajSeqTypeCheckS</c>: the type of an output sequence (<c>seqClone</c>): the gaps of a gapped type become <c>-</c>, the characters that are no letters are removed for the other types; when every character is of the type the
     /// characters of the type that are converted on input are converted (an empty type: only the gaps).</summary>
-    /// <exception cref="EmbossFatalException">The type is unknown (<c>ajDie</c>).</exception>
+    /// <exception cref="EmbossProgramFatalException">The type is unknown (<c>ajDie</c>).</exception>
     public static string CheckS(string seq, string type)
     {
         if (type.Length == 0)
             return GapConvert(seq);
-        var def = Find(type) ?? throw new EmbossFatalException($"Sequence type '{type}' unknown");
+        var def = Find(type) ?? throw new EmbossProgramFatalException($"Died: Sequence type '{type}' unknown");
         seq = def.Gaps ? GapConvert(seq) : RemoveGap(seq);
         if (IsCharset(seq, def.Filter) && def.ConvertFrom.Length > 0)
             seq = ExchangeSet(seq, def.ConvertFrom, def.ConvertTo);
@@ -257,7 +257,7 @@ public static class EmbossSeqType
     /// <paramref name="setType"/> is called with <c>N</c> or <c>P</c> when the check makes the sequence nucleic or protein (<c>ajSeqSetNuc</c> / <c>ajSeqSetProt</c>, which change the residues: x becomes n).
     /// </summary>
     /// <param name="error">The message printed on the error stream (<c>ajErr</c>).</param>
-    /// <exception cref="EmbossFatalException">The type is unknown.</exception>
+    /// <exception cref="EmbossProgramFatalException">The type is unknown.</exception>
     public static bool CheckIn(EmbossSeq t, string inputType, Action<string> error)
     {
         string seq = t.SeqText;
@@ -267,7 +267,7 @@ public static class EmbossSeqType
             return true;
         }
 
-        var def = Find(inputType) ?? throw new EmbossFatalException($"Sequence type '{inputType}' unknown");
+        var def = Find(inputType) ?? throw new EmbossProgramFatalException($"Died: Sequence type '{inputType}' unknown");
         seq = def.Gaps ? GapConvert(seq) : RemoveGap(seq);
         t.Seq.Clear().Append(seq);
         if (def.Kind == 'P')

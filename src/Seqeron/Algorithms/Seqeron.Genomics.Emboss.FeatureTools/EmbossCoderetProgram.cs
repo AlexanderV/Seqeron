@@ -52,6 +52,9 @@ public sealed record EmbossCoderetRequest(string Sequence, IReadOnlyDictionary<s
     /// <summary>The associated qualifiers of the CDS output (<c>-osname3</c>, <c>-osextension3</c>, <c>-osdirectory3</c>, <c>-ossingle3</c>).</summary>
     public EmbossSeqoutOptions? CdsOptions { get; init; }
 
+    /// <summary>The name of the log file <c>-outfile</c> (the outputs that name one file share it: <see cref="EmbossSharedOutputs"/>); null: the caller writes the log.</summary>
+    internal string? LogFile { get; init; }
+
     /// <summary>The associated qualifiers of the mRNA output (<c>-osname4</c> ...).</summary>
     public EmbossSeqoutOptions? MrnaOptions { get; init; }
 
@@ -108,6 +111,8 @@ public static class EmbossCoderetProgram
         public EmbossSeqOutFormat? Format;
         public bool UnknownReported;
         public readonly EmbossSeqWriteRun Run = new() { Program = "coderet" };
+        public EmbossSharedOutputs? Shared;
+        public int Stream = -1;
     }
 
     /// <summary>The file a sequence output of the command line opens when its ACD item is processed (null: no output is wanted, or one file for every sequence).</summary>
@@ -180,7 +185,25 @@ public static class EmbossCoderetProgram
         }
 
         var remote = new EmbossRemoteSeq(r.Files, r.Definitions, context);
+        // outputs that name one file are streams of their own on it: the writes are followed in the order of the program
+        Out[] outs = [cds, mrna, prot, rest];
+        string?[] targets = [.. outs.Where(o => o.Wanted && !o.Single).Select(o => EmbossOutPath.Combine(o.Directory, o.FileName)), r.LogFile];
+        EmbossSharedOutputs? shared = EmbossSharedOutputs.AnyShared(targets) ? new EmbossSharedOutputs() : null;
+        int logStream = -1, logged = 0;
+        if (shared is not null)
+        {
+            logStream = shared.Open(r.LogFile);
+            foreach (var o in outs.Where(o => o.Wanted && !o.Single))
+                (o.Shared, o.Stream) = (shared, shared.Open(EmbossOutPath.Combine(o.Directory, o.FileName)));
+        }
+
         var log = new StringBuilder();
+        void Logged()
+        {
+            shared?.Write(logStream, log.ToString(logged, log.Length - logged));
+            logged = log.Length;
+        }
+
         if (cds.Wanted)
             log.Append("   CDS");
         if (mrna.Wanted)
@@ -199,6 +222,7 @@ public static class EmbossCoderetProgram
         if (prot.Wanted)
             log.Append(" =====");
         log.Append(" ===== ========\n");
+        Logged();
 
         while (EmbossSeqretPrograms.TryNext(seqall, context, out var seq))
         {
@@ -250,6 +274,7 @@ public static class EmbossCoderetProgram
             if (prot.Wanted)
                 log.Append(itran.ToString().PadLeft(6));
             log.Append((icds + imrna + irest).ToString().PadLeft(6)).Append(' ').Append(seq.Name).Append('\n');
+            Logged();
         }
 
         var files = new Dictionary<string, string>();
@@ -259,6 +284,7 @@ public static class EmbossCoderetProgram
             {
                 if (!o.Wanted)
                     continue;
+                int written = o.Text.Length;
                 if (!o.Single)
                     EmbossSeqWrite.CloseSet(o.Text, o.Format, o.Run, o.Count);
                 else if (o.Format is { Writer: "Bam" } && EmbossSeqWrite.FinishBam(o.Run) is { } bam)
@@ -272,6 +298,8 @@ public static class EmbossCoderetProgram
                         o.Text.Append(footer);
                 }
 
+                o.Shared?.Write(o.Stream, o.Text.ToString(written, o.Text.Length - written));
+                o.Shared?.Close(o.Stream);
                 if (!o.Single)
                     files[EmbossOutPath.Combine(o.Directory, o.FileName)] = o.Text.ToString();
                 foreach (var kv in o.Singles)
@@ -281,7 +309,20 @@ public static class EmbossCoderetProgram
             }
         }
 
-        return new EmbossCoderetOutput(log.ToString(), files, [.. context.Messages]) { Died = context.Fatal };
+        if (shared is null || context.Fatal)
+            return new EmbossCoderetOutput(log.ToString(), files, [.. context.Messages]) { Died = context.Fatal };
+        var (stdout, together) = shared.Result();
+        foreach (var (name, content) in together)
+            files[name] = content;
+        if (stdout.Length > 0)
+        {
+            foreach (var o in outs.Where(o => o.Wanted && !o.Single && EmbossSharedOutputs.SameTarget(EmbossOutPath.Combine(o.Directory, o.FileName), "stdout")))
+                files.Remove(EmbossOutPath.Combine(o.Directory, o.FileName));
+            files["stdout"] = stdout;
+        }
+
+        // a log that is no stream of its own here (stderr) stays the report
+        return new EmbossCoderetOutput(logStream < 0 ? log.ToString() : "", files, [.. context.Messages]);
     }
 
     // ajFeatGetTagC(feature, "translation", 1): the first tag of that name (any case), or a note that starts with "*translation:"
@@ -392,6 +433,7 @@ public static class EmbossCoderetProgram
         else
         {
             var target = o.Single ? new StringBuilder() : o.Text;
+            int written = target.Length;
             if (o.Format.Writer == "Debug")
             {
                 o.Run.Debug = new EmbossSeqDebugInfo
@@ -402,6 +444,7 @@ public static class EmbossCoderetProgram
             }
 
             EmbossSeqWrite.Write(target, o.Format, name, "", "", "", type, residues, o.Single ? 0 : o.Count, date, null, run: o.Run, headerCount: o.Count);
+            o.Shared?.Write(o.Stream, target.ToString(written, target.Length - written));
             if (o.Single)
             {
                 string file = (name + "." + o.Extension).ToLowerInvariant();

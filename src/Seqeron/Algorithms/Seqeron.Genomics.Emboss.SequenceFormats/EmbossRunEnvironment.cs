@@ -27,6 +27,9 @@ public sealed record EmbossRunEnvironment(DateTime? Now = null, int? Microsecond
     /// </summary>
     public bool AutoByDefault { get; init; } = true;
 
+    /// <summary>The definitions of the configuration files of a command-line run (read once, at the start of the run); null = the run has none.</summary>
+    internal EmbossNames? Configuration { get; init; }
+
     /// <summary>The text of the standard input of the run (<c>ajUserGet</c> reads the replies of the prompts from it); null = the standard input is empty (end of input at the first prompt).</summary>
     public string? Stdin { get; init; }
 

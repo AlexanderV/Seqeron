@@ -69,7 +69,7 @@ public static class EmbossAlignArgs
         int? width = a.IntAssoc(master, "awidth");
         bool? accshow = a.BoolAssoc(master, "aaccshow"), desshow = a.BoolAssoc(master, "adesshow"), usashow = a.BoolAssoc(master, "ausashow"), global = a.BoolAssoc(master, "aglobal");
         string dir = EmbossOutPath.FixDirectory(a.RawAssoc(master, "adirectory"));  // acdSetAlign reads aformat, aextension, aname, adirectory before anything is checked
-        string? given = a.Raw(master);
+        string? given = a.OutputValue(master);
         string file;
         if (given is null)
         {

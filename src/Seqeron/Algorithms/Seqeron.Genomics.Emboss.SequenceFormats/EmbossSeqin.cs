@@ -217,6 +217,9 @@ public sealed partial class EmbossSeqin
     ];
 
     private readonly EmbossFeatureLines _buff;
+
+    /// <summary>The lines of the input (an output of the run can truncate its file: <see cref="EmbossRunDisk"/>).</summary>
+    internal EmbossFeatureLines Lines => _buff;
     private readonly EmbossFeatureReadContext _context;
     private readonly EmbossSeqinOptions _opt;
     private readonly Func<string, string?> _files;

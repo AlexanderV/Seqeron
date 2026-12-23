@@ -55,7 +55,10 @@ public sealed class EmbossQuery
     public bool InDrcat;
     public string DbUrl = "";
 
-    /// <summary><c>DataType</c> of the query (<c>ajQueryGetDatatype</c>): <c>sequence</c> for the sequence readers, <c>obo</c> / <c>resource</c> for the ontology and data resource readers of the drfind programs.</summary>
+    /// <summary><c>QryData</c> of a url query: the entry of the data resource catalogue whose query lines give the addresses.</summary>
+    public EmbossResource? Resource;
+
+    /// <summary><c>DataType</c> of the query (<c>ajQueryGetDatatype</c>): <c>sequence</c> for the sequence readers, else the data type of the reader (<c>obo</c>, <c>resource</c>, <c>taxon</c> ...; <c>unknown</c> for the text reader).</summary>
     public string DataType = "sequence";
 
     /// <summary><c>QryDone</c>: the access method has found the entries the query asks for, so the reader does not test them again (<c>seqQueryMatch</c>); the index methods set it unless the identifiers are case sensitive.</summary>
@@ -73,6 +76,7 @@ public sealed class EmbossQuery
         SetQuery = false;
         InDrcat = false;
         DbUrl = "";
+        Resource = null;
         QryDone = false;
         Wild = false;
         CaseId = false;
@@ -104,15 +108,17 @@ public sealed class EmbossQuery
 
     public void AddElse(string field, string wildquery) => Fields.Add(new EmbossQueryField(field, wildquery, 'E'));
 
-    /// <summary><c>ajQuerySetWild</c>: a wildcard in the id, or a query with a field that is tested after another.</summary>
+    /// <summary>
+    /// <c>ajQuerySetWild</c>: a wildcard in the id, or a query with a field that is tested after another. The expression of a wildcard is the
+    /// one <c>ajQuerystrParseRead</c> compiled before (<c>(.*[*].*)</c>): a <c>?</c> does not make a query wild.
+    /// </summary>
     public bool SetWildFlag()
     {
-        var wild = new Regex("[*?]", RegexOptions.CultureInvariant);
         foreach (var f in Fields)
         {
             if (f.Field == "id")
             {
-                if (wild.IsMatch(f.Wildquery))
+                if (f.Wildquery.Contains('*', StringComparison.Ordinal))
                 {
                     Wild = true;
                     return true;
@@ -130,7 +136,7 @@ public sealed class EmbossQuery
                 return true;
             if (f.Field == "id")
                 continue;
-            if (f.Wildquery.Contains('*', StringComparison.Ordinal))      // measured on drfinddata of EMBOSS 6.6.0: a '?' of a field other than id (edam-nam:pro?ein) is not a wildcard (the keyword is searched as it is)
+            if (f.Wildquery.Contains('*', StringComparison.Ordinal))
             {
                 Wild = true;
                 return true;
@@ -149,8 +155,14 @@ public sealed class EmbossQuery
         if (SetQuery)
             return;
         SetQuery = true;
-        Qlinks = "|&!^=";
-        DbFields = "id acc sv gi des key org";
+        (Qlinks, DbFields) = DataType switch
+        {
+            "sequence" => ("|&!^=", "id acc sv gi des key org"),
+            "obo" => ("|", "id acc nam des"),
+            "assembly" => ("", "id acc"),
+            "refseq" or "unknown" or "text" => ("|", "id"),                    // the library has no fields for reference sequences and takes those of a text input
+            _ => ("|", "id acc"),
+        };
     }
 }
 
@@ -198,6 +210,9 @@ public sealed class EmbossQueryEnv
 
     /// <summary>The names of the files of a directory (the file names without the directory); null when there is no such directory (<c>ajFilebuffNewPathWildExclude</c> lists the directory).</summary>
     public Func<string, IReadOnlyList<string>?> Directory { get; init; } = _ => null;
+
+    /// <summary>The names of the files a name with wildcards stands for (<c>ajFilewildnameExists</c>); null = the reader of the input takes no wildcards.</summary>
+    public Func<string, IReadOnlyList<string>>? Matching { get; init; }
 
     internal string QueryChr = "";
     internal string QuerySvr = "";
@@ -355,6 +370,14 @@ public static class EmbossQueryParse
         var am = RegAsis.Match(pqry);
         if (am.Success)
         {
+            // only a sequence has the format asis: every other reader refuses the name, then the query
+            if (qry.DataType != "sequence")
+            {
+                findFormat("asis");
+                context.Error($"asis:: not supported by datatype for '{pqry}'");
+                return new ReadResult(false, null, "", false);
+            }
+
             asis = true;
             textin.Formatstr = "asis";
             qry.Filename = am.Groups[1].Value;
@@ -611,6 +634,18 @@ public static class EmbossQueryParse
         if (qry.SetWildFlag() && qry.QueryType == EmbossQueryType.Entry)
             qry.QueryType = EmbossQueryType.Query;
 
+        // a database definition that restricts its entries: a query of everything becomes a query of the restriction
+        if (qry.QueryType == EmbossQueryType.All && qry.Namespace.Length > 0 && qry.DataType != "sequence")
+        {
+            qry.QueryType = EmbossQueryType.Query;
+            if (qry.KnownField("namespace"))
+                qry.AddOr("namespace", qry.Namespace);
+            else if (qry.KnownField("ns"))
+                qry.AddOr("ns", qry.Namespace);
+            else
+                context.Error($"Query '{pqry}' query field 'ns' or 'namespace' not defined for {Target(qry, dbstat)}");
+        }
+
         if (isSpecial)
         {
             if (asis)
@@ -627,6 +662,11 @@ public static class EmbossQueryParse
                     return TextAccessDirect(qry, env, context);
                 case "emboss":
                     return EmbossIndexAccess.Emboss(qry, env, context);
+                case "embosstax" when qry.DataType == "taxon":
+                    return EmbossIndexAccess.Emboss(qry, env, context, references: true);
+                case "urlonly" when qry.DataType == "url":
+                    // urlAccessUrlonly: nothing is fetched; a query without fields is refused
+                    return new ReadResult(qry.Fields.Count > 0, null, "", false, qry.DbName);
                 case "emblcd":
                     return EmbossCdAccess.Access(qry, env, context);
                 case "url":
@@ -639,9 +679,18 @@ public static class EmbossQueryParse
 
         // a file name that ends with '|' is a command the library runs and reads the output of
         if (queryDb.EndsWith('|'))
-            throw new NotSupportedException($"The input name '{queryDb}' ends with '|': the library runs it as a command, which this port does not do.");
+        {
+            qry.Filename = queryDb;
+            return new ReadResult(true, PipeOutput(queryDb, context), queryDb, false);
+        }
 
         // a file name with a possible query
+        if (env.Matching is { } matching && queryDb.AsSpan().IndexOfAny('*', '?') >= 0 && matching(queryDb).Count > 0)
+        {
+            qry.Filename = queryDb;
+            return new ReadResult(true, null, queryDb, false) { Texts = [.. matching(queryDb).Select(n => env.Files(n) ?? "")] };
+        }
+
         string? text = env.Files(queryDb);
         if (text is not null)
         {
@@ -658,6 +707,24 @@ public static class EmbossQueryParse
 
         context.Error($"Failed to open filename '{queryDb}'");
         return new ReadResult(false, null, "", false);
+    }
+
+    /// <summary>
+    /// <c>ajFileNewInPipe</c>: the name less its final <c>|</c> is a command; the library runs it and reads its standard output as the file. The child
+    /// of a command that cannot be run prints why and closes the pipe: the file is empty. This port runs no program: it gives that result for a command
+    /// that cannot be run - one that is not among the executable programs of the run (<see cref="EmbossRunEnvironment.ExecutablePrograms"/>) or, when the
+    /// run does not name them, one with a <c>:</c> (a query <c>db:id|id</c>) - and refuses every other command.
+    /// </summary>
+    /// <exception cref="NotSupportedException">The command may exist: its output is not known.</exception>
+    internal static string PipeOutput(string name, EmbossFeatureReadContext context)
+    {
+        string command = name[..^1];
+        string program = command.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+        var executable = EmbossRunEnvironment.Current.ExecutablePrograms;
+        if (program.Length > 0 && (executable?.Contains(program, StringComparer.Ordinal) ?? !program.Contains(':', StringComparison.Ordinal)))
+            throw new NotSupportedException($"The input name '{name}' ends with '|': the library runs it as a command, which this port does not do.");
+        context.Error($"ajSysCreateInpipeC: execvp ('{command}', NULL) failed: 'No such file or directory'\n");
+        return "";
     }
 
     // textAccessDirect: the files of the directory that match the file name (a wildcard) and are not excluded, read one after the other (the library lists the directory, so the order is the one of the file system;
@@ -807,7 +874,9 @@ public static class EmbossQueryParse
                     continue;
                 }
 
-                if (qry.DataType == "sequence" ? IsSequenceType(token) : token.Equals(qry.DataType, StringComparison.OrdinalIgnoreCase))
+                if (qry.DataType == "unknown")
+                    qry.DataType = DataTypeOf(token);                          // a text input takes the first type of the definition
+                if (DataTypeOf(token) == qry.DataType)
                 {
                     qry.DbType = token;
                     break;
@@ -816,7 +885,7 @@ public static class EmbossQueryParse
 
             if (qry.DbType.Length == 0)
             {
-                context.Error($"Database {qry.DbName} type(s) '{liststr}' do not match query type '{qry.DataType}'");
+                context.Error($"Database {qry.DbName} type(s) '{liststr}' do not match query type '{PrintedType(qry.DataType)}'");
                 return false;
             }
         }
@@ -873,8 +942,31 @@ public static class EmbossQueryParse
     // ajStrToBool: Y, YES, T, TRUE, 1 (any case)
     private static bool ToBool(string s) => s.Length > 0 && (char.ToUpperInvariant(s[0]) is 'Y' or 'T' or '1');
 
-    // namInformatTest: the format is one of the formats of the sequence reader
-    private static bool FormatTest(string format, string dbtype) => DbTypes.Contains(dbtype, StringComparer.OrdinalIgnoreCase) && (IsSequenceType(dbtype) ? EmbossSeqin.FormatNameKnown(format) : format.Equals(dbtype.Equals("obo", StringComparison.OrdinalIgnoreCase) ? "obo" : "drcat", StringComparison.OrdinalIgnoreCase));
+    // namInformatTest: the format is one of the formats of the reader of the data type
+    private static bool FormatTest(string format, string dbtype)
+    {
+        if (!DbTypes.Contains(dbtype, StringComparer.OrdinalIgnoreCase))
+            return false;
+        if (IsSequenceType(dbtype))
+            return EmbossSeqin.FormatNameKnown(format);
+        return EmbossNamTables.InputFormats.TryGetValue(DataTypeOf(dbtype), out var formats) && formats.Names.Contains(format, StringComparer.OrdinalIgnoreCase);
+    }
+
+    // the data type of a database type name (namDbTypes)
+    private static string DataTypeOf(string dbtype) => EmbossNamTables.DbTypes.FirstOrDefault(t => t.Name.Equals(dbtype, StringComparison.OrdinalIgnoreCase)).DataType ?? "unknown";
+
+    // ajNamQueryGetDatatypeC: the last database type name of a data type
+    private static string TypeName(string dataType) => EmbossNamTables.DbTypes.Last(t => t.DataType == dataType).Name;
+
+    // ajQueryGetDatatype: the table of names of the library lacks "refseq", so the types behind it get the name of the next one and the last ones read past its end
+    private static string PrintedType(string dataType) => dataType switch
+    {
+        "refseq" => "resource",
+        "resource" => "taxon",
+        "taxon" => "text",
+        "url" or "variation" or "xml" => "<null>",
+        _ => dataType,
+    };
 
     // ajNamDbQuery / ajNamFileQuery for a query that has fields
     private static void SetQuery(EmbossQuery qry, bool dbstat, EmbossQueryEnv env, EmbossFeatureReadContext context)
@@ -931,13 +1023,24 @@ public static class EmbossQueryParse
             return;
         }
 
-        if (qry.Method is not ("direct" or "emboss" or "emblcd"))
+        if ((qry.Method == "embosstax" && qry.DataType == "taxon") || (qry.Method == "urlonly" && qry.DataType == "url"))
+        {
+            qry.Qlinks = "";
+            return;
+        }
+
+        if (qry.Method is not ("direct" or "emboss" or "emblcd" or "url"))
             throw new NotSupportedException($"The database access method '{qry.Method}' is not implemented by this port.");
-        qry.Qlinks = "|&!^=";
+        qry.Qlinks = qry.Method switch
+        {
+            "url" => "",
+            "direct" when qry.DataType != "sequence" => qry.DataType == "assembly" ? "" : "|",
+            _ => "|&!^=",
+        };
     }
 
     // the end of the messages about a query: "database 'name'" or "datatype 'sequence'"
-    private static string Target(EmbossQuery qry, bool dbstat) => dbstat ? $"database '{qry.DbName}'" : "datatype 'sequence'";
+    private static string Target(EmbossQuery qry, bool dbstat) => dbstat ? $"database '{qry.DbName}'" : $"datatype '{PrintedType(qry.DataType)}'";
 
     private static void AddIdFields(EmbossQuery qry, string id)
     {
@@ -1004,7 +1107,8 @@ public static class EmbossQueryParse
 
         if (dbstat || ret)
             return true;
-        if (env.Files(db) is not null)
+        // ajFilewildnameExists: the standard input and the output of a command (a name that ends with '|') always exist
+        if (db == "stdin" || db.EndsWith('|') || env.Files(db) is not null || (env.Matching is { } matching && db.AsSpan().IndexOfAny('*', '?') >= 0 && matching(db).Count > 0))
         {
             ret = true;
             dbstat = false;
@@ -1017,13 +1121,29 @@ public static class EmbossQueryParse
     private static bool GetDbdata(EmbossResource resource, EmbossQuery qry, Func<string, bool> findFormat)
     {
         qry.InDrcat = true;
-        qry.DbType = "Sequence";
-        qry.Method = "url";
+        qry.DbType = TypeName(qry.DataType);
+        qry.Method = qry.DataType == "url" ? "urlonly" : "url";
         qry.QueryType = EmbossQueryType.Entry;
         qry.HasAcc = false;
         bool ret = false;
+        if (qry.DataType == "url")
+        {
+            foreach (var q in resource.Query.Where(q => q.FormatTerm == "2331"))
+            {
+                qry.Formatstr = q.FormatTerm;
+                qry.DbUrl = q.Url;
+                ret = true;
+            }
+
+            if (ret)
+                qry.Resource = resource;
+            return ret;
+        }
+
         foreach (var q in resource.Query)
         {
+            if (qry.DataType != "sequence" && q.Datatype == "None" && q.Format.Length == 0 && q.Url.Length == 0)
+                continue;                                                      // "Query None" is no query line
             if (findFormat(q.Format))
             {
                 qry.Formatstr = q.Format;

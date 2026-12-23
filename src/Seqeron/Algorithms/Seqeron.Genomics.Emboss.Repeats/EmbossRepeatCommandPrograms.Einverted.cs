@@ -109,6 +109,9 @@ internal static partial class EmbossRepeatCommandPrograms
         bool seqToStdout = !noSeqout && StripUsaFormat(outOptions.OutSeq) == "stdout" && !outOptions.Single;
         var ordered = new StringBuilder();
         int reportTaken = 0, takenLen = 0;
+        // two outputs that name one file (or /dev/stdout) are two streams on it
+        EmbossSharedOutputs? shared = !noSeqout && !outOptions.Single && !(outfile == "stdout" && seqToStdout) && EmbossSharedOutputs.SameTarget(outfile, stream!.MainPath) ? new() : null;
+        int reportStream = shared?.Open(outfile) ?? -1, seqStream = shared?.Open(stream!.MainPath) ?? -1;
         while (EmbossSeqretPrograms.TryNext(all, ctx, out var sequence))
         {
             EmbossSeqRange.Trim(sequence);
@@ -265,9 +268,12 @@ internal static partial class EmbossRepeatCommandPrograms
             }
 
             // the report of this sequence, then the sequences written for it (one stream when both outputs are the standard output)
-            ordered.Append(st.Out.ToString(reportTaken, st.Out.Length - reportTaken));
+            string found = st.Out.ToString(reportTaken, st.Out.Length - reportTaken);
+            ordered.Append(found);
+            shared?.Write(reportStream, found);
             reportTaken = st.Out.Length;
             string taken = stream?.Take() ?? "";
+            shared?.Write(seqStream, taken);
             takenLen += taken.Length;
             if (seqToStdout)
                 ordered.Append(taken);
@@ -277,9 +283,16 @@ internal static partial class EmbossRepeatCommandPrograms
         if (ctx.Fatal)
             return WithOpenedFile(EmbossRunResults.From(seqOut), outfile);
         var seqRun = EmbossRunResults.From(seqOut);
+        if (shared is not null)
+        {
+            shared.Write(seqStream, stream!.Take());
+            shared.Close(seqStream);
+            return shared.Apply(seqRun with { Stdout = "" });
+        }
+
         var files2 = new Dictionary<string, string>(seqRun.Files);
         string stdout = seqRun.Stdout;
-        if (outfile == "stdout")
+        if (outfile is "stdout" or "/dev/stdout")
             stdout = ordered.ToString() + (seqToStdout ? seqRun.Stdout[takenLen..] : seqRun.Stdout);
         else
             files2[outfile] = st.Out.ToString();

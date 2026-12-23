@@ -211,20 +211,18 @@ public static class EmbossProgramBase
 
     /// <summary>
     /// The result of a program that writes several outputs: the text of the <paramref name="log"/> goes to the file of its output (<paramref name="dest"/>, by the number of the output); what goes to the standard output keeps the order it was written in;
-    /// the files of <c>-ossingle</c> are those of <paramref name="closed"/>; <paramref name="deviceClosedAt"/> is the number of messages printed when the program closes the report file (<c>/dev/stderr</c>) before the other outputs (<c>checktrans</c>); every file the program opened exists (empty) even when nothing was written to it.
+    /// the files of <c>-ossingle</c> are those of <paramref name="closed"/>; two outputs that name one file share it (<see cref="EmbossSharedOutputs"/>), closed in the order <paramref name="closeOrder"/> (null: the order of <paramref name="dest"/>); <paramref name="deviceClosedAt"/> is the number of messages printed when the program closes the report file (<c>/dev/stderr</c>) before the other outputs (<c>checktrans</c>); every file the program opened exists (empty) even when nothing was written to it.
     /// </summary>
-    public static EmbossRunResult LogResult(EmbossFeatureReadContext ctx, IReadOnlyList<string> dest, EmbossSequencePrograms.OutLog log, EmbossSeqretOutput closed, int? deviceClosedAt = null)
+    public static EmbossRunResult LogResult(EmbossFeatureReadContext ctx, IReadOnlyList<string> dest, EmbossSequencePrograms.OutLog log, EmbossSeqretOutput closed, int? deviceClosedAt = null, IReadOnlyList<int>? closeOrder = null)
     {
         var outFiles = new Dictionary<string, string>();
         foreach (var (path, text) in closed.SingleFiles)
             outFiles[path] = text;
-        var stdout = new System.Text.StringBuilder();
         var stderr = new System.Text.StringBuilder();
         var deviceErr = new System.Text.StringBuilder();
-        // "stdout" is the FILE of the process, "/dev/stdout" another FILE opened by the item: each has its own buffer of 4096 bytes (a pipe), written when it is full, the second one when it is closed, the process stdout at exit
-        var device = new System.Text.StringBuilder();
-        var process = new System.Text.StringBuilder();
-        bool both = dest.Contains("stdout") && dest.Contains("/dev/stdout");
+        // "stdout" is the FILE of the process; every other output is a FILE of its own, also when two of them name one file (or /dev/stdout)
+        var shared = new EmbossSharedOutputs();
+        int[] streams = [.. dest.Select(shared.Open)];
         int printed = 0;                                                         // the messages that are in stderr already
         for (int i = 0; i < log.Segments.Count; i++)
         {
@@ -244,35 +242,19 @@ public static class EmbossProgramBase
 
                 stderr.Append(text);
             }
-            else if (d is "stdout" or "/dev/stdout")
-            {
-                if (!both)
-                {
-                    stdout.Append(text);
-                    continue;
-                }
-
-                var buffer = d == "stdout" ? process : device;
-                buffer.Append(text);
-                const int block = 4096;
-                if (buffer.Length > block)
-                {
-                    int flush = (buffer.Length - 1) / block * block;
-                    stdout.Append(buffer.ToString(0, flush));
-                    buffer.Remove(0, flush);
-                }
-            }
             else if (d == "/dev/stderr")
                 deviceErr.Append(text);
-            else if (FileKey(d) is { } key)
-                outFiles[key] = outFiles.GetValueOrDefault(key, "") + text;
+            else
+                shared.Write(streams[target], text);
         }
 
-        stdout.Append(device).Append(process);
-        foreach (string d in dest)
-            if (FileKey(d) is { } key && !outFiles.ContainsKey(key))
-                outFiles[key] = "";
-        return new EmbossRunResult(stdout.ToString(), stderr + StderrTail(ctx, printed, deviceErr.ToString(), deviceClosedAt), 0, outFiles);
+        foreach (int i in closeOrder ?? Enumerable.Range(0, dest.Count))
+            if (dest[i] != "stdout")
+                shared.Close(streams[i]);
+        var (stdout, files) = shared.Result();
+        foreach (var (name, content) in files)
+            outFiles[name] = outFiles.GetValueOrDefault(name, "") + content;
+        return new EmbossRunResult(stdout, stderr + StderrTail(ctx, printed, deviceErr.ToString(), deviceClosedAt), 0, outFiles);
     }
 
     // the messages not yet printed and the text of the FILE /dev/stderr, which is written when the program closes it: after the first <paramref name="closedAt"/> messages of the run (all of them when the program closes it last)

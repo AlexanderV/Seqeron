@@ -70,8 +70,12 @@ public sealed class EmbossSeqall
     {
         if (name == "stdin")
             return EmbossRunEnvironment.Current.Stdin ?? "";
-        return InputText(files, name);
+        return RunFileText(files, name);
     }
+
+    // the text of a file of the run by the path the library opens ("./name" is the file "name" of the run, as the index files of a database in the directory "." are named)
+    internal static string? RunFileText(IReadOnlyDictionary<string, string> files, string name)
+        => InputText(files, name) ?? InputText(files, EmbossOutPath.Listed(name));
 
     // the text of an ACD infile item: ajFileNewInNamePathS gives a name without a path the current directory ("./name"), which is the name the file messages print
     internal static string? InfileText(IReadOnlyDictionary<string, string> files, string name)
@@ -88,7 +92,7 @@ public sealed class EmbossSeqall
     }
 
     // the names of the files of a directory (the keys of the files that have the directory as their path); null when no file lies in it
-    private static IReadOnlyList<string>? ListDirectory(IReadOnlyDictionary<string, string> files, string dir)
+    internal static IReadOnlyList<string>? ListDirectory(IReadOnlyDictionary<string, string> files, string dir)
     {
         string prefix = dir == "." ? "" : dir + "/";
         List<string>? names = null;
@@ -115,8 +119,11 @@ public sealed class EmbossSeqall
     public static EmbossSeqall? Open(string program, string spec, IReadOnlyDictionary<string, string> files, EmbossSequenceQualifiers q, bool features, EmbossFeatureReadContext context, string sequenceType = "gapany", bool single = false, IReadOnlyList<string>? definitions = null, bool storeText = false)
     {
         context.Program = program;
-        EmbossNames? names = EmbossNames.ParseWithStandard(name => files.TryGetValue(name, out string? t) ? t : null, ConfigName, [.. definitions ?? []]);
-        if (names is not null)
+        // a command-line run has read its configuration files and printed their messages; a typed call gives the definitions
+        EmbossNames? names = definitions is null ? EmbossRunEnvironment.Current.Configuration : null;
+        bool read = names is not null;
+        names ??= EmbossNames.ParseWithStandard(name => files.TryGetValue(name, out string? t) ? t : null, ConfigName, [.. definitions ?? []]);
+        if (!read && names is not null)
         {
             context.Messages.AddRange(names.Messages);
             if (names.ErrorCount > 0)
@@ -533,6 +540,8 @@ public sealed class EmbossSeqall
         }
 
         _input = r.Texts is { Count: > 1 } texts ? new EmbossSeqin(texts, _opt, _context, lookup) : new EmbossSeqin(text, _opt, _context, lookup);
+        if (r.Texts is null or { Count: <= 1 } && !r.Asis && fpos <= 0)
+            EmbossAcdArgs.CurrentRun?.Disk.Read(r.Filename, _input.Lines, text);
         return true;
     }
 

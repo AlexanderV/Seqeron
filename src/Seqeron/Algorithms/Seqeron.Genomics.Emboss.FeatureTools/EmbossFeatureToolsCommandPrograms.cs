@@ -95,6 +95,7 @@ internal static class EmbossFeatureToolsCommandPrograms
                 CommandLine = a.CommandLine,
                 RunDate = EmbossRunEnvironment.Current.RunDate,
                 ExistingDirectories = EmbossReportArgs.ExistingDirectories(files),
+                LogFile = outfile,
             };
         }
         catch (EmbossAcdDieException e)
@@ -146,6 +147,8 @@ internal static class EmbossFeatureToolsCommandPrograms
                 ExistingDirectories = EmbossReportArgs.ExistingDirectories(files),
             };
             _ = q;
+            if (!outOptions.Single)
+                a.OutputOpens(EmbossOutPath.Combine(EmbossOutPath.FixDirectory(outOptions.Directory), EmbossProgramBase.SeqFileName(outOptions.OutSeq)));
         }
         catch (EmbossAcdDieException e)
         {

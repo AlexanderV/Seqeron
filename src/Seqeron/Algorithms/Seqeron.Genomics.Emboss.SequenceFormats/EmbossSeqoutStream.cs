@@ -148,6 +148,10 @@ public sealed class EmbossSeqoutStream
             return;
         }
 
+        // the file is emptied now: an input of the same name reads what this stream writes (in whole blocks) from here on
+        if (!options.Single)
+            EmbossAcdArgs.CurrentRun?.Disk.Open(_mainPath, () => _seqOut.Length > EmbossRunDisk.Block ? _seqOut.ToString(0, (_seqOut.Length - 1) / EmbossRunDisk.Block * EmbossRunDisk.Block) : "");
+
         // ajSeqoutOpen: the feature output is set up when the sequence output is open
         if (options.Features)
             _features = new EmbossSeqoutFeatures(program, context, options, _outName);

@@ -1111,3 +1111,7 @@ Non-determinism of the perl programs (hash order) is proven by repeated runs and
 ## B09 WP112y (F577 - F579): `acdSetAll` of the ACD library - the prompts and the values of the items
 
 Sources: EMBOSS 6.6.0 `ajax/acd/ajacd.c` (`acdSetAll`, the `acdSet*`, `acdPrompt*`, `acdUserGet`, `acdBadVal` functions) read as text, and the installed programs as the oracle. 1 412 recorded runs (`acdprompt` 807 with synthetic ACD directories of our own prose, `acdreal` 605 with the installed files at test time) are equal in status, standard output, error stream and written files; no installed ACD prose is stored (F568).
+
+## B09 WP112y2 (F580 - F583): data inputs and attributes of edited ACD files, one file named twice
+
+Sources: EMBOSS 6.6.0 `ajax/acd/ajacd.c`, `ajax/core/ajphylo.c`, `ajquery.c`, `ajoboread.c`, `ajresourceread.c`, `ajtaxread.c`, `ajrefseqread.c`, `ajvarread.c`, `ajassemread.c`, `ajfile.c` read as text, and the installed programs as the oracle; invented ACD files, data files and databases (no installed ACD prose is stored, F568). Rows: see B09.md WP112y2. The long-input cases rest on the stdio behaviour of the installed library (4096-byte blocks, checked with `strace`).

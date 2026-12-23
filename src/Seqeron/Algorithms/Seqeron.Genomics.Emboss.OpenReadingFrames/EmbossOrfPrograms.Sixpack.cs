@@ -139,7 +139,7 @@ public static partial class EmbossOrfPrograms
         log.Add(0, "\nTotal ORFs : " + totalorf.ToString(CultureInfo.InvariantCulture).PadLeft(5) + "\n##############################\n\n");
         var closed = stream.Close();
         log.Add(1, stream.Take());
-        return EmbossProgramBase.LogResult(ctx, [outfile, OutseqFile(outOptions)], log, closed);
+        return EmbossProgramBase.LogResult(ctx, [outfile, OutseqFile(outOptions)], log, closed, closeOrder: [1, 0]);       // the program closes the sequence output before the display
     }
 
     // sixpackFindorfs: the ORFs of a translation; the report line of the frame is appended to report

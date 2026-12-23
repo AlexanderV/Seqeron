@@ -92,19 +92,26 @@ public static partial class EmbossPairwisePrograms
         writer.Close();
         string tail = writer.Take();
 
-        var stdout = new StringBuilder();
         var outFiles = new Dictionary<string, string>(seqResult.Files);
-        if (align.File == "stdout")
+        string stdout = seqResult.Stdout;
+        if (EmbossSharedOutputs.SameTarget(align.File, stream.MainPath))
         {
-            stdout.Append(alignment).Append(seqResult.Stdout).Append(tail);
-        }
-        else
-        {
-            stdout.Append(seqResult.Stdout);
-            outFiles[align.File] = alignment + tail;
+            // two streams on one file (or one stream, the standard output): the alignment, then the sequence; the sequence output is closed first, then the alignment (with its tail)
+            var shared = new EmbossSharedOutputs();
+            int first = shared.Open(align.File), second = shared.Open(stream.MainPath);
+            shared.Write(first, alignment);
+            shared.Write(second, EmbossProgramBase.FileKey(stream.MainPath) is { } key ? seqResult.Files.GetValueOrDefault(key, "") : seqResult.Stdout);
+            if (second != first)
+                shared.Close(second);
+            shared.Write(first, tail);
+            return shared.Apply(seqResult with { Stdout = "" });
         }
 
-        return new EmbossRunResult(stdout.ToString(), seqResult.Stderr, seqResult.ExitCode, outFiles);
+        if (align.File is "stdout" or "/dev/stdout")
+            stdout += alignment + tail;
+        else
+            outFiles[align.File] = alignment + tail;
+        return new EmbossRunResult(stdout, seqResult.Stderr, seqResult.ExitCode, outFiles);
     }
 
     // embAlignReportGlobal: the full rows of the two sequences (the unaligned heads, the walk, the unaligned tails; spaces for what the other sequence lacks), cut at the first NUL byte

@@ -382,7 +382,7 @@ internal sealed class AcdFile
         var found = new List<string>();
         EmbossAcdLibrary.FindAttribute(table, name, found);
         if (found.Count > 1)
-            Warnings.Add($"Warning: {text} {name} ({string.Join(' ', found)})");
+            Warnings.Add($"Warning: {text} {name} ({string.Join(',', found)})");
     }
 
     private AcdNode? FindAssoc(AcdNode thys, string name)
@@ -410,8 +410,8 @@ internal sealed class AcdFile
             return ret;
         if (ifound > 1)
         {
-            Warnings.Add($"Warning: Ambiguous name/token '{name}' ({string.Join(' ', ambiguous)})");
-            throw ErrorAcd(thys, $"Attribute or qualifier '{name}' ambiguous ({string.Join(' ', ambiguous)})\n");
+            Warnings.Add($"Warning: Ambiguous name/token '{name}' ({string.Join(',', ambiguous)})");
+            throw ErrorAcd(thys, $"Attribute or qualifier '{name}' ambiguous ({string.Join(',', ambiguous)})\n");
         }
 
         return null;
@@ -423,6 +423,8 @@ internal sealed class AcdFile
         var attrs = thys.Type!.Attributes;
         AcdNode? aqual = thys.AssocQuals is not null ? FindAssoc(thys, attrib) : null;
         AmbiguousWarning("Ambiguous attribute", attrs, attrib);
+        if (thys.DefStr is not null)
+            AmbiguousWarning("Ambiguous attribute", EmbossAcdLibrary.DefaultAttributes, attrib);
         int iattr = EmbossAcdLibrary.FindAttribute(attrs, attrib);
         int idef = thys.DefStr is not null ? EmbossAcdLibrary.FindAttribute(EmbossAcdLibrary.DefaultAttributes, attrib) : -1;
         if (iattr >= 0 && idef >= 0)
@@ -535,7 +537,7 @@ internal sealed class AcdFile
         if (t is null)
         {
             if (ambiguous.Count > 1)
-                Warnings.Add($"Warning: ambiguous type {type} ({string.Join(' ', ambiguous)})");
+                Warnings.Add($"Warning: ambiguous type {type} ({string.Join(',', ambiguous)})");
             throw Error($"unknown type: '{type}'\n");
         }
     }
@@ -794,7 +796,7 @@ internal sealed class AcdFile
         if (found.Count == 1)
             return types.Count == 1 ? "qualifier" : found[0];
         if (found.Count > 1)
-            throw Error($"ambiguous acd type {token} ({string.Join(' ', found)})");
+            throw Error($"ambiguous acd type {token} ({string.Join(',', found)})");
         return "";
     }
 

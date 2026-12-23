@@ -298,7 +298,24 @@ public static partial class EmbossProgressiveAlignmentPrograms
         string stdout = run.Stdout + seqStdout + (dendOut is "stdout" or "/dev/stdout" ? tree.ToString() : "");
         string treeToStderr = dendOut is "stderr" or "/dev/stderr" ? tree.ToString() : "";
         if (IsFile(dendOut))
-            outFiles[EmbossSequencePrograms.OutfileKey(dendOut)] = tree.ToString();
+        {
+            // the alignment is written and closed before the dendrogram is copied: a dendrogram in the file of the alignment covers its start
+            string key = EmbossSequencePrograms.OutfileKey(dendOut);
+            if (outFiles.TryGetValue(key, out string? alignment))
+            {
+                var shared = new EmbossSharedOutputs();
+                int first = shared.Open(dendOut), second = shared.Open(dendOut);
+                shared.Write(first, alignment);
+                shared.Close(first);
+                shared.Write(second, tree.ToString());
+                outFiles[key] = shared.Result().Files[key];
+            }
+            else
+            {
+                outFiles[key] = tree.ToString();
+            }
+        }
+
         foreach (var (k, v) in work)
         {
             if (!files.TryGetValue(k, out string? original) || original != v)

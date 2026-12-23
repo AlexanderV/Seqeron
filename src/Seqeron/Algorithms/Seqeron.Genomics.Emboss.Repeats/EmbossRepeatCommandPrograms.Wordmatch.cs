@@ -132,45 +132,21 @@ internal static partial class EmbossRepeatCommandPrograms
         if (result.Result is { PatternCount: 0 })
             throw new InvalidOperationException("wordmatch: the set has no word of the word size (every pattern sequence is shorter or made of N / X): the program then frees the sequence pointer 'queryseq' it never set (an uninitialised value: the run has no defined result).");
         ctx.Messages.AddRange(result.Messages);
-        var outFiles = new Dictionary<string, string>();
-        var stdout = new StringBuilder();
-        void Put(string file, string text)
-        {
-            if (file == "stdout")
-                stdout.Append(text);
-            else
-                outFiles[file] = outFiles.GetValueOrDefault(file, "") + text;
-        }
-
-        foreach (string file in new[] { align.File, logfile })
-            if (file != "stdout")
-                outFiles.TryAdd(file, "");                                                       // an output that was opened exists even when nothing was written to it
+        // every output is a stream of its own (also when two of them name one file); the standard output is one stream, and the tables of the feature outputs stand where they were written
+        var shared = new EmbossSharedOutputs();
+        int alignment = shared.Open(align.File), log = shared.Open(logfile), features1 = shared.Open(out1.File), features2 = shared.Open(out2.File);
         for (int k = 0; k <= result.Segments.Count; k++)
         {
-            // a feature output that is the standard output is one stream with the alignments and the log: its tables stand where they were written
             foreach (var (_, second, text) in result.FeatureParts.Where(part => dumpFeat && part.Position == k))
-            {
-                if ((second ? out2.File : out1.File) == "stdout")
-                    stdout.Append(text);
-            }
-
+                shared.Write(second ? features2 : features1, text);
             if (k < result.Segments.Count)
-                Put(result.Segments[k].IsLog ? logfile : align.File, result.Segments[k].Text);
+                shared.Write(result.Segments[k].IsLog ? log : alignment, result.Segments[k].Text);
         }
 
-        string features1 = dumpFeat && out1.File != "stdout" ? result.FeatureFile1 : "", features2 = dumpFeat && out2.File != "stdout" ? result.FeatureFile2 : "";
-        if (out1.File == out2.File && out1.File != "stdout")
-        {
-            // both feature outputs are the SAME file (both default names are empty or equal, e.g. an unnamed pattern and an unnamed query): the program opens it twice with its own file offset each (ajFileNewOutNamePathS "w"); aoutfeat is
-            // closed (flushed) first, boutfeat second, so the bytes of the stream's features cover the first bytes of the set's features and only the longer tail of the set's text stays
-            Put(out1.File, features2 + (features1.Length > features2.Length ? features1[features2.Length..] : ""));
-        }
-        else
-        {
-            Put(out1.File, features1);
-            Put(out2.File, features2);
-        }
-        return new EmbossRunResult(stdout.ToString(), EmbossRunResult.Join(ctx.Messages), 0, outFiles);
+        // the program closes the alignment, then the two feature outputs, then the log
+        foreach (int stream in new[] { alignment, features1, features2, log })
+            shared.Close(stream);
+        return shared.Apply(new EmbossRunResult("", EmbossRunResult.Join(ctx.Messages), 0, new Dictionary<string, string>()));
     }
 
     // the USA of a member of the set after ajSeqsetTrim (ajSeqTrim cuts the range -sbegin / -send out of the sequence and clears Begin and End, so that the USA has no range; an end before the begin leaves the sequence as it is)

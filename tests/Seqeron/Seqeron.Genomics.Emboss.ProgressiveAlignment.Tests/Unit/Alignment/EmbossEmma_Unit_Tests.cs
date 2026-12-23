@@ -51,6 +51,20 @@ public class EmbossEmma_Unit_Tests
         Assert.That(r.Stderr, Is.EqualTo("\n   EMBOSS An error in emma.c at line 233:\nMultiple alignments need at least two sequences\n"));
     }
 
+    // B09 WP112y2: one name for -outseq and -dendoutfile is two streams on one file, both written from its start; the installed program closes the dendrogram last (measured on the installed emma)
+    [Test]
+    public void OneNameForAlignmentAndDendrogram_TheDendrogramIsWrittenOverTheAlignment()
+    {
+        var env = new EmbossRunEnvironment { ProcessId = 4711 };
+        var apart = Run(["-sequence", "s.fa", "-outseq", "o.aln", "-dendoutfile", "o.dnd"], env);
+        var shared = Run(["-sequence", "s.fa", "-outseq", "one", "-dendoutfile", "one"], env);
+
+        string alignment = apart.Files["o.aln"], dendrogram = apart.Files["o.dnd"];
+        Assert.That(shared.ExitCode, Is.EqualTo(0));
+        Assert.That(alignment.Length, Is.GreaterThan(dendrogram.Length));
+        Assert.That(shared.Files["one"], Is.EqualTo(dendrogram + alignment[dendrogram.Length..]));
+    }
+
     [Test]
     public void DendrogramReuse_WithoutTheFileIsRefused()
     {

@@ -105,7 +105,7 @@ public static partial class EmbossMotifPrograms
 
         var closed = stream.Close();
         log.Add(1, stream.Take());
-        return EmbossProgramBase.LogResult(ctx, [outfile, seqOut], log, closed);
+        return EmbossProgramBase.LogResult(ctx, [outfile, seqOut], log, closed, closeOrder: [1, 0]);                     // the program closes the sequence output before the report
     }
 
     private const long OutputLimit = 8L << 20;

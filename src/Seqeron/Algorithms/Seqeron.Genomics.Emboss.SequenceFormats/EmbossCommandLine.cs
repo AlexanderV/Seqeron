@@ -68,6 +68,9 @@ public sealed class AcdCommandLine
 
     private readonly HashSet<AcdItem> _replies = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>A value the ACD file gives to a qualifier of the application (<c>application: x [ stdout: "Y" ]</c>): read as a value of the command line unless the command line gave one.</summary>
+    internal void SetFileValue(AcdItem item, string value) => _values.TryAdd(item, value);
+
     /// <summary>The reply of a prompt (<c>acdUserGet</c>): the value of the item from now on, taken as typed (a reply is no expression); the saved command line keeps what the command line held.</summary>
     internal void SetReply(AcdItem item, string value)
     {

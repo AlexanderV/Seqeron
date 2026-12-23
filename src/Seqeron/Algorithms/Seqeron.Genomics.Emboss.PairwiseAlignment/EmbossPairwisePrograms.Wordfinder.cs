@@ -113,7 +113,7 @@ public static partial class EmbossPairwisePrograms
         var table = new EmbossScoreTable(matrix);
         foreach (var q in qrySet.Seqs)
             EmbossSeqRange.Trim(q);
-        var log = new OutLog();
+        var log = new OutLog(ctx);
         bool showsSequences = align.Format is not (EmbossAlignFormat.Match or EmbossAlignFormat.Score);
         int itrg = 0;
         while (EmbossSeqretPrograms.TryNext(trgAll, ctx, out var trg))
@@ -183,23 +183,7 @@ public static partial class EmbossPairwisePrograms
 
         align.Writer.Close();
         log.Add(0, align.Writer.Take());
-        var outFiles = new Dictionary<string, string>();
-        var stdout = new StringBuilder();
-        string[] dest = [align.File, errfile];
-        foreach (var (target, text) in log.Segments)
-        {
-            if (text.Length == 0)
-                continue;
-            if (dest[target] == "stdout")
-                stdout.Append(text);
-            else
-                outFiles[dest[target]] = outFiles.GetValueOrDefault(dest[target], "") + text;
-        }
-
-        foreach (string d in dest)
-            if (d != "stdout" && !outFiles.ContainsKey(d))
-                outFiles[d] = "";                                                         // an output that was opened exists even when nothing was written to it
-        return new EmbossRunResult(stdout.ToString(), EmbossRunResult.Join(ctx.Messages), 0, outFiles);
+        return EmbossProgramBase.LogResult(ctx, [align.File, errfile], log, new EmbossSeqretOutput("", "", 0, []));
     }
 
     // embAlignReportLocal: the rows with '.' for gaps become '-', the residues outside the aligned part are the offsets (before) and offends (after), added to those of the range

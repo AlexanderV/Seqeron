@@ -100,7 +100,8 @@ internal static class EmbossAcdVariables
             found = null;
         }
 
-        string file = AcdDirectory + program + ".acd";
+        // the file the library read: the one of the run (EMBOSS_ACDROOT=acd/), else the one of the installation
+        string file = source.FileOfRun is null ? AcdDirectory + program + ".acd" : AcdFile.Key(program);
         int line = profile.LineOf(current);
         if (found is null)
         {

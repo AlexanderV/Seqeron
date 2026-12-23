@@ -166,6 +166,9 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         }
 
         bool warn = !AcdFile.ToBool(Resolve(item, item.AttrValueStr("warnrange", "Y")), out bool w) || w;
+        // acdSetInt / acdSetFloat read "large" and "trueminimum" here: a variable that cannot be resolved ends the run
+        _ = Resolve(item, item.AttrValueStr("large", ""));
+        _ = Resolve(item, item.AttrValueStr("trueminimum", ""));
         return new NumberLimits(min, max, warn, format);
     }
 
@@ -487,28 +490,61 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
         // acdGetAttr: the attributes of every item (the default holds the command-line value), then those of the type, then the calculated ones, then isdefined
         if (item.DefStr is not null)
         {
-            int i = EmbossAcdLibrary.FindAttribute(EmbossAcdLibrary.DefaultAttributes, attribute);
+            int i = EarlyIndex(EmbossAcdLibrary.DefaultAttributes, attribute);
+            if (i == AcdNode.DefDefault && !parsed.IsTyped(item.Name) && Given(item) is { } given)
+                return given;                                        // the value of the command line is the default; a typed reply does not become one
             if (i >= 0)
-                return i == AcdNode.DefDefault ? Given(item) ?? Default(item) : item.DefStr[i];
+                return i == AcdNode.DefDefault ? Default(item) : item.DefStr[i];
         }
 
-        int t = EmbossAcdLibrary.FindAttribute(item.AttrTable, attribute);
+        int t = EarlyIndex(item.AttrTable, attribute);
         if (t >= 0)
             return item.AttrStr[t];
         if (attribute.Equals("isdefined", StringComparison.OrdinalIgnoreCase))
             return ValStr(item).Length > 0 ? "Y" : "N";
-        string lower = attribute.ToLowerInvariant();
+        string type = item.Type?.Name ?? "";
+        string lower = CalculatedName(type, attribute.ToLowerInvariant());
         bool calculated = lower is "begin" or "end" or "length" or "protein" or "nucleic" or "name" or "usa" or "weight" or "count";
-        if (item.Type?.Name is "sequence" or "seqall" && calculated)
+        if (type is "sequence" or "seqall" && calculated)
             return Sequence(item, lower);
-        if (item.Type?.Name is "seqset" or "seqsetall" && (calculated || lower is "totweight" or "multicount"))
+        if (type is "seqset" or "seqsetall" && (calculated || lower is "totweight" or "multicount"))
             return Set(item, lower);
-        if (item.Type?.Name is "features" && (calculated || lower is "totweight" or "multicount" or "fbegin" or "fend" or "flength" or "fprotein" or "fnucleic" or "fname" or "fsize"))
-            throw new NotSupportedException($"The calculated attribute '{attribute}' of the item '{item.Name}' of type '{item.Type.Name}' (row R15-12t3).");
-        if (item.Type?.Name == "string" && lower == "length")
+        if (type is "features" && (calculated || lower is "totweight" or "multicount" or "fbegin" or "fend" or "flength" or "fprotein" or "fnucleic" or "fname" or "fsize"))
+            throw new NotSupportedException($"The calculated attribute '{attribute}' of the item '{item.Name}' of type '{type}' (row R15-12t3).");
+        if (type == "string" && lower == "length")
             return ValStr(item).Length.ToString(CultureInfo.InvariantCulture);
-        return "";
+        return DataTypes.Contains(type) ? parsed.CalculatedOf(item.Name, lower) ?? "" : "";
     }
+
+    // acdFindAttr over the calculated attributes of the type: the name, else the one name that begins with the text (several: the library warns and finds none)
+    private string CalculatedName(string type, string attribute)
+    {
+        if (!CalculatedAttributes.TryGetValue(type, out string[]? names) || names.Contains(attribute))
+            return attribute;
+        string[] found = [.. names.Where(n => n.StartsWith(attribute, StringComparison.Ordinal))];
+        if (found.Length > 1)
+            Warnings.Add($"Warning: Ambiguous attribute {attribute} ({string.Join(',', found)})");
+        return found.Length == 1 ? found[0] : attribute;
+    }
+
+    // acdCalcSeq, acdCalcSeqset, acdCalcFeat, acdCalcTree, acdCalcDistances, acdCalcFrequencies, acdCalcDiscrete, acdCalcProperties
+    private static readonly string[] SequenceCalculated = ["begin", "end", "length", "protein", "nucleic", "name", "usa"];
+
+    private static readonly Dictionary<string, string[]> CalculatedAttributes = new(StringComparer.Ordinal)
+    {
+        ["sequence"] = SequenceCalculated,
+        ["seqall"] = SequenceCalculated,
+        ["seqset"] = [.. SequenceCalculated, "totweight", "count"],
+        ["seqsetall"] = [.. SequenceCalculated, "totweight", "count", "multicount"],
+        ["features"] = ["fbegin", "fend", "flength", "fprotein", "fnucleic", "fname", "fsize"],
+        ["tree"] = ["treecount", "speciescount", "haslengths"],
+        ["distances"] = ["distancecount", "distancesize", "replicates", "hasmissing"],
+        ["frequencies"] = ["freqlength", "freqsize", "freqloci", "freqgenedata", "freqcontinuous", "freqwithin"],
+        ["discretestates"] = ["discretelength", "discretesize", "discretecount"],
+        ["properties"] = ["propertylength", "propertysize"],
+    };
+
+    private static readonly HashSet<string> DataTypes = ["tree", "distances", "frequencies", "discretestates", "properties"];
 
     private readonly HashSet<AcdNode> _read = [];
 
@@ -651,6 +687,7 @@ internal sealed class AcdValues(AcdFile acd, EmbossAcdArgs parsed, string file, 
             case "float":
                 return "0.0";
             case "string" or "list" or "select" or "range" or "sequence" or "seqall" or "seqset" or "seqsetall" or "features" or "infile":
+            case "tree" or "distances" or "frequencies" or "discretestates" or "properties" or "assembly" or "obo" or "refseq" or "resource" or "taxon" or "url" or "variation" or "text" or "xml":
                 return "";
             default:
                 throw new NotSupportedException($"The default that the library stores in an item of type '{item.Type?.Name}' (row R15-12t3).");

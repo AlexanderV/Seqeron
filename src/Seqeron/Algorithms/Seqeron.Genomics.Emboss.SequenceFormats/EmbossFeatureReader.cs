@@ -179,6 +179,73 @@ public sealed class EmbossFeatureLines(IReadOnlyList<string> lines)
     private string? _lastRead;
     private bool _lastReadSynthetic;
 
+    // the file an output of the run has truncated: the lines the stream already holds, then what the output has written past its position (EmbossRunDisk)
+    private List<string>? _held;
+    private Func<string>? _written;
+    private int _offset;
+    private string _partial = "";
+    private bool _writtenEnd;
+
+    /// <summary>The position at which the stream of a truncated file found its end; null while it has not.</summary>
+    internal int? Starved { get; private set; }
+
+    private IReadOnlyList<string> Source => _held ?? lines;
+
+    /// <summary>
+    /// An output opened the file these lines are read from (its text then was <paramref name="text"/>): the stream keeps the blocks of 4096 bytes it has read (at least <paramref name="held"/> bytes: those of the stream that read the file before);
+    /// what follows is what <paramref name="written"/> holds past them when they are used up. Returns the bytes kept.
+    /// </summary>
+    internal int Truncate(string text, Func<string> written, int held)
+    {
+        if (FileEnds is not null || _written is not null)
+            return 0;
+        int consumed = 0;
+        for (int i = 0; i < _filePos && consumed < text.Length; i++)
+        {
+            int end = text.IndexOf('\n', consumed);
+            consumed = end < 0 ? text.Length : end + 1;
+        }
+
+        int blocks = (consumed + EmbossRunDisk.Block - 1) / EmbossRunDisk.Block;
+        _written = written;
+        _offset = Math.Min(text.Length, Math.Max(held, blocks * EmbossRunDisk.Block));
+        _writtenEnd = End;                                       // the end of the file was found: stdio does not read again
+        _held = [.. lines.Take(_filePos)];
+        Hold(text[consumed.._offset]);
+        return _offset;
+    }
+
+    private void Hold(string chunk)
+    {
+        var parts = (_partial + chunk).Split('\n');
+        _partial = parts[^1];
+        for (int i = 0; i + 1 < parts.Length; i++)
+            _held!.Add(parts[i] + "\n");
+    }
+
+    // the next blocks of the truncated file; a read that finds nothing is the end of the file for good
+    private void Refill()
+    {
+        while (_filePos >= _held!.Count)
+        {
+            string now = _writtenEnd ? "" : _written!();
+            if (now.Length > _offset)
+            {
+                string chunk = now.Substring(_offset, Math.Min(EmbossRunDisk.Block, now.Length - _offset));
+                _offset += chunk.Length;
+                Hold(chunk);
+                continue;
+            }
+
+            _writtenEnd = true;
+            Starved ??= _offset;
+            if (_partial.Length == 0)
+                return;
+            _held.Add(_partial + "\n");
+            _partial = "";
+        }
+    }
+
     /// <summary>
     /// The end (exclusive) of every file in <c>lines</c> when the lines are those of a LIST of files (<c>ajFilebuffNewListinList</c>: the files of a database directory); null = one file. A read past the end of a file finds the end of the file while
     /// the buffer holds lines; when the buffer is clear the next file is opened and read (<c>ajBuffreadLinePos</c>, <c>ajFileReopenNext</c>).
@@ -191,7 +258,7 @@ public sealed class EmbossFeatureLines(IReadOnlyList<string> lines)
     /// <summary>The last line returned was one whose line end this reader added.</summary>
     public bool LastSynthetic => _lastSynthetic;
 
-    private int CurrentFileEnd => FileEnds is null ? lines.Count : FileEnds[_fileIndex];
+    private int CurrentFileEnd => FileEnds is null ? Source.Count : FileEnds[_fileIndex];
 
     private bool HasMoreFiles => FileEnds is not null && _fileIndex + 1 < FileEnds.Count;
 
@@ -222,6 +289,8 @@ public sealed class EmbossFeatureLines(IReadOnlyList<string> lines)
             return _buffer[_pos++];
         }
 
+        if (_written is not null && _filePos >= _held!.Count)
+            Refill();
         while (_filePos >= CurrentFileEnd)
         {
             // the end of the file: with lines in the buffer this is the end the reader sees; with a clear buffer the next file of the list goes on
@@ -233,7 +302,7 @@ public sealed class EmbossFeatureLines(IReadOnlyList<string> lines)
         }
 
         bool synthetic = Synthetic?.Contains(_filePos) ?? false;
-        string l = lines[_filePos++];
+        string l = Source[_filePos++];
         _lastRead = l;
         _lastReadSynthetic = synthetic;
         _lastSynthetic = synthetic;
@@ -291,7 +360,7 @@ public sealed class EmbossFeatureLines(IReadOnlyList<string> lines)
     public bool IsEnded => End && _buffer.Count == 0;
 
     /// <summary>The file is at its end with nothing buffered (no more line can be read).</summary>
-    public bool AtEnd => _pos >= _buffer.Count && _filePos >= lines.Count;
+    public bool AtEnd => _pos >= _buffer.Count && _filePos >= Source.Count;
 }
 
 /// <summary>A static tokenizer of <c>ajstr.c</c> (<c>AjPStrTok</c>): the leading delimiters are skipped, a token ends at the next delimiter and ALL the delimiters after it are skipped.</summary>

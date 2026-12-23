@@ -48,6 +48,9 @@ internal static partial class EmbossAcdPrompts
         /// <summary>The <c>RESOURCE</c> definitions of the configuration files by name (the known values of a list).</summary>
         public Func<string, IReadOnlyDictionary<string, string>?>? Resources { get; init; }
 
+        /// <summary>The definitions of the configuration files (the databases a query of a data input names).</summary>
+        public Func<EmbossNames>? Names { get; init; }
+
         /// <summary>The readers of items by the name of their type.</summary>
         public IReadOnlyDictionary<string, EmbossAcdItemReader>? Readers { get; init; }
     }
@@ -84,6 +87,12 @@ internal static partial class EmbossAcdPrompts
 
         /// <summary>The characters of the standard input the replies used; the rest is the standard input of the program.</summary>
         public int StdinRead { get; set; }
+
+        /// <summary>The library dies by a fault when it frees the data of an item at the end of the run.</summary>
+        public bool CrashAtExit { get; set; }
+
+        /// <summary>The items of the type <c>frequencies</c> in order: whether each has a value (the line <c>acdDelPhyloFreq</c> of the end of the run).</summary>
+        public IReadOnlyList<bool> Frequencies { get; set; } = [];
     }
 
     /// <summary>Sets every item of the ACD file in order (<c>acdSetAll</c>); <paramref name="parsed"/> is a command line of its own (the replies are stored in it).</summary>
@@ -128,6 +137,12 @@ internal static partial class EmbossAcdPrompts
                 state.Say(settings.Auto ? message : message.Replace("' with -auto defined", "' and no prompt", StringComparison.Ordinal), false);
             result.End = new EmbossRunResult("", state.Text.ToString(), 1, state.OpenedFiles());
         }
+        catch (EmbossProgramAbortException e)
+        {
+            state.Flush();
+            state.Text.Append(e.Message);
+            result.End = new EmbossRunResult("", state.Text.ToString(), e.ExitCode, state.OpenedFiles());
+        }
         catch (Exception e) when (e is EmbossFatalException or EmbossProgramFatalException)
         {
             // ajFatal of a reader: the program ends at once (no "Died:" line)
@@ -145,6 +160,8 @@ internal static partial class EmbossAcdPrompts
         result.Replies.AddRange(state.Replies);
         result.Opened = state.OpenedFiles();
         result.StdinRead = state.SequenceStdin ?? state.StdinPos;
+        result.CrashAtExit = state.CrashAtExit;
+        result.Frequencies = state.Frequencies;
         return result;
     }
 
@@ -232,8 +249,8 @@ internal static partial class EmbossAcdPrompts
             case "tree" or "distances" or "frequencies" or "discretestates" or "properties":
                 PhylogenyItem(s, node, required);
                 break;
-            default:
-                OtherItem(s, node, required);
+            default:                                             // assembly, obo, refseq, resource, taxon, text, url, variation, xml
+                DataItem(s, node, required);
                 break;
         }
     }
@@ -405,31 +422,88 @@ internal static partial class EmbossAcdPrompts
             s.Reply(node, text);
     }
 
-    // acdSetTree, acdSetDistances, acdSetFrequencies, acdSetDiscretestates, acdSetProperties: the message of an empty name; the port reads no such data
+    // acdSetTree, acdSetDistances, acdSetFrequencies, acdSetDiscretestates, acdSetProperties: the data is read by the reader of ajphylo.c (EmbossPhylo)
     private static void PhylogenyItem(State s, AcdNode node, bool required)
     {
         string type = node.Type!.Name;
         bool nullok = Flag(s, node, "nullok");
+        var attributes = new EmbossPhylo.Attributes(
+            IntAttribute(s, node, "size", type is "tree" or "distances" ? 0 : 1), Flag(s, node, "missval"), Flag(s, node, "continuous"), Flag(s, node, "genedata"),
+            IntAttribute(s, node, "length", type == "properties" ? 0 : 1), type is "discretestates" or "properties" ? s.Attribute(node, "characters") : "");
         string std = StdPrompt(s, node);
         string def = InputDefault(s, node);
         s.Flush();
+        EmbossPhylo.Value? value = null;
         var (text, typed) = Loop(s, node, std, required, def, reply =>
         {
-            if (reply.Length > 0)
-                throw Unsupported($"the reading of the data of an item of type '{type}'");
-            return nullok
+            value = null;
+            if (reply.Length == 0)
+            {
+                return nullok
+                    ? []
+                    : [[type switch
+                    {
+                        "distances" => "Error: Distances file is required",
+                        "discretestates" => "Error: Input discrete states file is required",
+                        "frequencies" => "Error: Input frequencies file is required",
+                        _ => "Error: Input file is required",
+                    }]];
+            }
+
+            value = ReadPhylogeny(s, type, reply, attributes);
+            return value is not null
                 ? []
                 : [[type switch
                 {
-                    "distances" => "Error: Distances file is required",
-                    "discretestates" => "Error: Input discrete states file is required",
-                    "frequencies" => "Error: Input frequencies file is required",
-                    _ => "Error: Input file is required",
+                    "tree" => $"Error: Unable to read tree data from '{reply}'",
+                    "distances" => $"Error: Unable to read distances file '{reply}'",
+                    "frequencies" => $"Error: Unable to read frequencies file '{reply}'",
+                    "discretestates" => $"Error: Unable to read discrete states from '{reply}'",
+                    _ => $"Error: Unable to read properties from '{reply}'",
                 }]];
         });
         if (typed)
             s.Reply(node, text);
+        s.Parsed.SaveInput("", text, noSequence: true);                  // acdInFileSave: the reply names the outputs
+        SetData(s, node, value?.Text ?? "", value?.Calculated ?? EmbossPhylo.Empty(type));
+        s.CrashAtExit |= value is { CrashAtExit: true };
+        if (type == "frequencies")
+            s.Frequencies.Add(value is not null);
     }
+
+    private static EmbossPhylo.Value? ReadPhylogeny(State s, string type, string reply, EmbossPhylo.Attributes attributes)
+    {
+        var context = new EmbossFeatureReadContext { Program = s.Program };
+        try
+        {
+            var file = EmbossLineFile.Open(s.Files, reply, s.Stdin, s.StdinPos, context);
+            var value = EmbossPhylo.Read(type, file, reply, attributes, context);
+            if (reply == "stdin")
+                (s.StdinPos, s.StdinInUse) = (file!.Position, !file.Closed);
+            return value;
+        }
+        catch (NotSupportedException e)
+        {
+            e.Data[UnreadInput] = reply;
+            throw;
+        }
+        finally
+        {
+            foreach (string message in context.Messages)
+                s.Say(message, false);
+        }
+    }
+
+    // the value of an input of data ($(item)) and its calculated attributes
+    private static void SetData(State s, AcdNode node, string value, Dictionary<string, string> calculated)
+    {
+        s.Values.Record(node, value);
+        s.Parsed.Record(node.Name, value);
+        s.Parsed.RecordCalculated(node.Name, calculated);
+    }
+
+    // acdAttrToInt
+    private static int IntAttribute(State s, AcdNode node, string name, int fallback) => AcdCommandLine.TryToInt(s.Attribute(node, name), out int value) ? value : fallback;
 
     // acdSetArray: the values ([+-]?[0-9.]+ runs, ajFloatParse), their number, their limits and the sum
     private static void ArrayItem(State s, AcdNode node, bool required)
@@ -992,7 +1066,7 @@ internal static partial class EmbossAcdPrompts
         }];
     }
 
-    // acdSetOutType: ajOutfileNewNameS takes "format::file" (a file that cannot be opened ends the reference by a fault), then the format is validated (the port knows the formats of the data resources and the default of every type)
+    // acdSetOutType: ajOutfileNewNameS takes "format::file" (a file that cannot be opened ends the reference by a fault), then the format is validated
     private static List<string[]> OpenResource(State s, AcdNode node, string reply, out string full)
     {
         string type = node.Type!.Name;
@@ -1014,12 +1088,11 @@ internal static partial class EmbossAcdPrompts
             s.Open(full);
         }
 
-        if (string.Equals(format, OutTypes[type].Format, StringComparison.OrdinalIgnoreCase) || (type == "outresource" && format.ToLowerInvariant() is "basic" or "list"))
+        var (formats, listed) = OutFormats[type];
+        if (formats.Contains(format, StringComparer.OrdinalIgnoreCase))
             return [];
-        if (type != "outresource")
-            throw Unsupported($"the output format '{format}' of the type '{type}'");
-        string died = $"Died: Output option -{node.Name}: Format validation failed for type 'outresource'";
-        throw new EmbossAcdDieException(format.Length > 0 ? [$"Error: Unknown output format '{format}'", died] : [died]);
+        string died = $"Died: Output option -{node.Name}: Format validation failed for type '{type}'";
+        throw new EmbossAcdDieException(listed && format.Length > 0 ? [$"Error: Unknown output format '{format}'", died] : [died]);
     }
 
     // ajAlignValid of acdSetAlign: an unknown format ends the run, a width below 10 is reset
@@ -1053,24 +1126,137 @@ internal static partial class EmbossAcdPrompts
             s.Reply(node, text);
     }
 
-    // an item of a type that the port does not read: it can be asked for, an empty reply keeps an empty default
-    private static void OtherItem(State s, AcdNode node, bool required)
+    // acdSetAssembly, acdSetObo, acdSetRefseq, acdSetResource, acdSetTaxon, acdSetText, acdSetUrl, acdSetVariation, acdSetXml: the input is opened and read by the reader of its type (EmbossDataInput)
+    private static void DataItem(State s, AcdNode node, bool required)
     {
-        // the inputs of the data resources save the name of their object, which the port does not read
-        if (!s.Parsed.InputNameFixed && s.Parsed.Raw(node.Name) is { Length: > 0 } && node.Type!.Name is "assembly" or "obo" or "refseq" or "resource" or "taxon" or "url" or "variation")
+        string type = node.Type!.Name;
+        bool nullok = Flag(s, node, "nullok");
+        int maxreads = type is "assembly" or "refseq" ? 0 : IntAttribute(s, node, "maxreads", int.MaxValue);
+        string std = StdPrompt(s, node);
+        string def = InputDefault(s, node);
+        s.Flush();
+        var context = new EmbossFeatureReadContext { Program = s.Program };
+        var environment = DataEnvironment(s, context);
+        var data = new EmbossDataInput(type, environment);
+        string reply = def;
+        bool typed = false, read = false, omitted = false;
+        for (int itry = s.Tries; itry > 0 && !read && !omitted; itry--)
         {
-            s.OtherInputs++;
-            s.OtherName = node.Name + ":" + node.Type.Name;
+            (reply, typed) = required && !s.Settings.Auto ? UserGet(s, node, std, def) : (def, false);
+            omitted = reply.Length == 0 && nullok;
+            if (!omitted)
+                read = ReadData(s, node, data, environment, context, reply);
         }
 
-        string? inputDefault = node.Type!.Name is "assembly" or "obo" or "refseq" or "resource" or "taxon" or "url" or "variation" or "text" or "xml"
-            ? InputDefault(s, node)                                  // acdInFilename counts them as inputs
-            : null;
-        if (!required || s.Settings.Auto)
-            return;
-        string std = StdPrompt(s, node);
-        var (reply, typed) = UserGet(s, node, std, inputDefault ?? Default(s, node));
-        if (typed || reply.Length > 0)
-            throw Unsupported($"the value of an item of type '{node.Type!.Name}'");
+        if (!read && !omitted)
+            throw NoMoreRetries(s, node);
+        if (type == "refseq")                                             // acdSetRefseq deletes the input: the standard input is free again
+        {
+            data.Delete();
+            (s.StdinPos, s.StdinInUse) = (environment.StdinPosition, environment.StdinOpen);
+        }
+
+        // an input that is left out has no object, which these types use all the same
+        if (omitted && (type is "assembly" or "text" or "url" or "variation" || (maxreads > 1)))
+            throw new InvalidOperationException($"The reference program dies by a fault here (the {type} input '{node.Name}' is left out and its object is used).");
+        if (typed)
+            s.Reply(node, reply);
+        if (type != "text")                                              // acdInFileSave: the name of the entry names the outputs; an XML input has none
+            s.Parsed.SaveInput(omitted || type == "xml" ? "" : data.Entry.Id, reply, noSequence: true);
+        SetData(s, node, reply, []);
+        s.CrashAtExit |= data.CrashAtExit;
+    }
+
+    /// <summary>The key of <see cref="Exception.Data"/> that marks a failure of an input that only <c>acdSetAll</c> reads.</summary>
+    internal const string UnreadInput = "input";
+
+    // one try of a data input: the query of the reply with its associated qualifiers is opened and read; the messages of the library follow
+    private static bool ReadData(State s, AcdNode node, EmbossDataInput data, EmbossDataEnvironment environment, EmbossFeatureReadContext context, string reply)
+    {
+        string? Associated(string qualifier) => s.Parsed.RawAssoc(node.Name, qualifier, node.PNum) ?? AssocDefault(node, qualifier);
+        bool Set(string qualifier) => Associated(qualifier) is { } value && AcdFile.ToBool(value, out bool on) && on;
+        data.SetQuery(reply);
+        if (data.Kind == "url")
+        {
+            data.Swiss = Set("swiss");
+            data.Embl = Set("embl");
+            data.Accession = Associated("accession") ?? "";
+            data.IdentifierTypes = Associated("identifier") ?? "";
+        }
+
+        data.Textin.Formatstr = Associated("iformat") ?? "";
+        if (data.Kind != "url")
+        {
+            data.Textin.QryFields = Associated("iquery") ?? "";
+            if (Associated("ioffset") is { } offset && EmbossQueryParse.ToLong(offset, out long position))
+                data.Textin.Fpos = position;
+        }
+
+        (environment.StdinPosition, environment.StdinOpen) = (s.StdinPos, s.StdinInUse);
+        try
+        {
+            return data.Read();
+        }
+        catch (NotSupportedException e)
+        {
+            // no program reads these items again, so what cannot be read here must not be passed over with -auto
+            e.Data[UnreadInput] = node.Name;
+            throw;
+        }
+        finally
+        {
+            (s.StdinPos, s.StdinInUse) = (environment.StdinPosition, environment.StdinOpen);
+            foreach (string message in context.Messages)
+                s.Say(message, false);
+            context.Messages.Clear();
+        }
+    }
+
+    // what a data input reads: the files of the run, the files of the installation that the databases name, the standard input and the sequences of a reference sequence
+    private static EmbossDataEnvironment DataEnvironment(State s, EmbossFeatureReadContext context)
+    {
+        var names = s.Settings.Names?.Invoke();
+        string? Text(string name) => EmbossSeqall.RunFileText(s.Files, name) ?? EmbossObo.File(name);
+        var query = new EmbossQueryEnv
+        {
+            Files = name => name == "stdin" ? s.Stdin : Text(name),
+            Names = names,
+            IsDatabase = name => names?.IsDatabase(name) ?? false,
+            IsServer = name => names?.IsServerName(name) ?? false,
+            Directory = dir => EmbossSeqall.ListDirectory(s.Files, dir),
+            Matching = pattern => Matching(s.Files, pattern),
+        };
+        return new EmbossDataEnvironment
+        {
+            Query = query,
+            Context = context,
+            Files = Text,
+            Matching = pattern => Matching(s.Files, pattern),
+            Stdin = s.Stdin,
+            SequenceLength = usa => SequenceLength(s, usa, context),
+        };
+    }
+
+    // the files a name with wildcards stands for (the order of a directory is that of the file system: the port takes the ordinal order)
+    private static IReadOnlyList<string> Matching(IReadOnlyDictionary<string, string> files, string pattern)
+    {
+        int slash = pattern.LastIndexOf('/');
+        string directory = pattern[..(slash + 1)], name = pattern[(slash + 1)..];
+        return [.. files.Keys
+            .Where(key => key.StartsWith(directory, StringComparison.Ordinal) && !key.AsSpan(directory.Length).Contains('/') && EmbossWild.MatchCase(key[directory.Length..], name))
+            .Order(StringComparer.Ordinal)];
+    }
+
+    // the sequence that a range of a reference sequence names, read as ajSeqRead reads it; what the reading reports goes in front of the message of the reference sequence reader
+    private static long? SequenceLength(State s, string usa, EmbossFeatureReadContext context)
+    {
+        var reading = new EmbossFeatureReadContext { Program = s.Program };
+        var sequence = EmbossSeqall.Open(s.Program, usa, s.Files, new EmbossSequenceQualifiers(), false, reading, single: true);
+        context.Messages.AddRange(reading.Messages.Where(m => !m.StartsWith("Error: Unable to read sequence ", StringComparison.Ordinal)));
+        if (sequence is null)
+            return null;
+        var first = sequence.Peek();
+        EmbossSeqRange.Trim(first);
+        return first.Seq.Length;
     }
 }

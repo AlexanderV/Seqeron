@@ -358,7 +358,8 @@ public static class EmbossIndexAccess
     }
 
     /// <summary><c>textAccessEmboss</c> for the whole query: the hits in order, then the text of the file of every hit from its offset.</summary>
-    public static EmbossQueryParse.ReadResult Emboss(EmbossQuery qry, EmbossQueryEnv env, EmbossFeatureReadContext context)
+    /// <param name="references">The index of <c>dbxtax</c> (<c>taxAccessEmbossTax</c>), whose entries have a reference file: the reference offsets are not needed, the reader consumes the reference lines without a trace.</param>
+    public static EmbossQueryParse.ReadResult Emboss(EmbossQuery qry, EmbossQueryEnv env, EmbossFeatureReadContext context, bool references = false)
     {
         var fail = new EmbossQueryParse.ReadResult(false, null, "", false);
         if (qry.IndexDir.Length == 0)
@@ -416,7 +417,7 @@ public static class EmbossIndexAccess
                 if (qry.Fields[i].Link == 'E' && hits.Count > 0)
                     continue;
                 if (!caches[i].Secondary)
-                    caches[i].IdentFetchHit(wild[i], hits, context);
+                    caches[i].IdentFetchHit(wild[i], hits, context, references);
             }
 
             if (qry.Namespace.Length > 0)
