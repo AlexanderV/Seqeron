@@ -6,7 +6,7 @@
 | Test Unit ID | ONCO-FUSION-002 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Framework |
-| Last Reviewed | 2026-06-14 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -39,7 +39,13 @@ HGNC designation rules [1]:
   fusions only.
 
 Lookup model: build the directional key `gene5p::gene3p`; a fusion is *known* iff that exact directional key
-is a member of the caller's set. The reciprocal key is not a match.
+is a member of the caller's set. The reciprocal key is not a match — except when the caller flags the 5'/3'
+orientation as ambiguous. This is the convention of real known-fusion lists: Arriba's `known_fusions` file is directional
+("The order of the given regions is important. The region given in the first column is assumed to denote the 5' end ...
+If Arriba cannot determine with confidence which gene constitutes the 5' and which the 3' end ..., then the order is
+ignored and the prediction is rescued in both cases" [3]; `recover_known_fusions.cpp` tries the swapped pair only when
+`transcript_start_ambiguous`). HGNC also asks that IDs stay out of the notation (symbols only), that an unknown partner be
+written `?` (e.g. `ABL1::?`), and that read-through keeps the hyphen [1].
 
 ### 2.4 Properties and Invariants
 
@@ -60,6 +66,7 @@ is a member of the caller's set. The reciprocal key is not a match.
 | `gene3p` | `string` | required | 3' partner symbol | non-empty, non-whitespace |
 | `fusion` | `FusionCall` | required | Detected fusion; its `Gene5Prime`/`Gene3Prime` form the key | partners non-empty |
 | `knownFusions` | `IReadOnlyDictionary<string,string>` | required | Map from `5'::3'` designation to annotation | non-null; case-insensitive comparer recommended |
+| `orientationAmbiguous` | `bool` | `false` | The call's 5'/3' assignment is unreliable (Arriba `transcript_start_ambiguous`): also try the reciprocal key | — |
 
 ### 3.2 Output / Return Value
 
@@ -69,6 +76,7 @@ is a member of the caller's set. The reciprocal key is not a match.
 | `KnownFusionMatch.Designation` | `string` | The queried fusion's designation |
 | `KnownFusionMatch.IsKnown` | `bool` | Whether the directional designation was in the supplied set |
 | `KnownFusionMatch.Annotation` | `string?` | Caller-supplied annotation when matched, else `null` |
+| `KnownFusionMatch.IsReciprocalMatch` | `bool` | `true` iff matched only via the reciprocal key (requires `orientationAmbiguous`) |
 
 ### 3.3 Preconditions and Validation
 
@@ -82,7 +90,7 @@ itself preserves the input case verbatim. No sequence alphabet is involved.
 
 1. Validate the partner symbols (non-empty).
 2. Build the directional designation `gene5p + "::" + gene3p`.
-3. Probe `knownFusions` by that key (using the dictionary's comparer, then an explicit case-insensitive scan).
+3. Probe `knownFusions` by that key (using the dictionary's comparer, then an explicit case-insensitive scan); if absent and `orientationAmbiguous`, probe the reciprocal key the same way.
 4. Return `KnownFusionMatch(designation, IsKnown, annotation)`.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
@@ -102,7 +110,7 @@ dictionary; no constants are bundled.
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [OncologyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.cs)
+**Implementation location:** [OncologyAnalyzer.Fusions.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.Fusions.cs)
 
 - `OncologyAnalyzer.GetFusionAnnotation(gene5p, gene3p)`: formats the `5'::3'` HGNC designation.
 - `OncologyAnalyzer.MatchKnownFusions(fusion, knownFusions)`: directional lookup against a caller-supplied set.
@@ -143,7 +151,8 @@ the appropriate structure.
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Case-insensitive symbol comparison | Assumption | Inputs vary in case; matching tolerates this | accepted | INV-04; HGNC symbols are case-defined but the source does not address case folding |
+| 1 | Case-insensitive symbol comparison | Assumption | Inputs vary in case; matching tolerates this | accepted | INV-04; HGNC symbols are case-defined but the source does not address case folding; Arriba itself matches gene names case-sensitively (`unordered_map<string,gene_t>`) |
+| 2 | One annotation per key | Assumption | Arriba tags concatenate all matching tags (sorted, comma-joined); here the caller's dictionary holds one annotation per designation (join tags in the value if several apply) | accepted | `annotate_tags.cpp` |
 
 ## 6. Edge Cases and Limitations
 
@@ -153,6 +162,8 @@ the appropriate structure.
 |------|-------------------|-----------|
 | Reciprocal `B::A` only in set, query `A::B` | not known | Directional designation [1] |
 | Case-varied symbols (`eml4`/`alk`) | matches `EML4::ALK` | INV-04 |
+| Only `ABL1::BCR` in set, query `BCR::ABL1`, `orientationAmbiguous = true` | known, `IsReciprocalMatch = true` | Arriba swapped match on ambiguous transcript start |
+| Both orientations in set, ambiguous | direct key wins | Arriba tries the 5'/3' order first |
 | Null/empty partner | `ArgumentException` | Validation contract |
 | Null known-fusion map | `ArgumentNullException` | Validation contract |
 
@@ -191,4 +202,5 @@ OncologyAnalyzer.KnownFusionMatch m = OncologyAnalyzer.MatchKnownFusions(call, k
 ## 8. References
 
 1. Bruford EA, Antonescu CR, Carroll AJ, et al. 2021. HUGO Gene Nomenclature Committee (HGNC) recommendations for the designation of gene fusions. *Leukemia* 35(11):3040–3043. https://pmc.ncbi.nlm.nih.gov/articles/PMC8550944/ (DOI: 10.1038/s41375-021-01436-6)
+3. Uhrig S et al. 2021. Arriba. *Genome Research* 31(3):448-460; input-file spec https://github.com/suhrig/arriba/wiki/04-Input-files and `source/recover_known_fusions.cpp`, `source/annotate_tags.cpp`.
 2. 2021. Recommendations for future extensions to the HGNC gene fusion nomenclature. *Leukemia* 35(11):3044–3045. https://pmc.ncbi.nlm.nih.gov/articles/PMC8632684/ (DOI: 10.1038/s41375-021-01438-4)

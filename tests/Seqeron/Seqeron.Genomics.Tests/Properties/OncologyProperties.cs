@@ -6354,7 +6354,7 @@ public class OncologyProperties
     /// carried through unchanged. (TestSpec §3 INV-1/2)
     /// </summary>
     [FsCheck.NUnit.Property]
-    public Property AnalyzeBreakpoint_FrameCall_MatchesCodonPhaseOracle_OnlyForCodingJunctions()
+    public Property AnalyzeBreakpoint_FrameCall_MatchesCodonPhaseOracle_FollowsArribaSiteTable()
     {
         return Prop.ForAll(BreakpointArbitrary(), bp =>
         {
@@ -6362,11 +6362,18 @@ public class OncologyProperties
 
             bool bothCoding = bp.Site5Prime == OncologyAnalyzer.BreakpointSite.Cds
                               && bp.Site3Prime == OncologyAnalyzer.BreakpointSite.Cds;
-            OncologyAnalyzer.BreakpointFrameStatus expected = bothCoding
-                ? ((bp.FivePrimeCodingBases - bp.ThreePrimeStartPhase) % 3 == 0
+            // Independent oracle of the Arriba reading_frame site table (annotate_protein_domains.cpp).
+            OncologyAnalyzer.BreakpointFrameStatus expected;
+            if (bp.Site5Prime is OncologyAnalyzer.BreakpointSite.FivePrimeUtr or OncologyAnalyzer.BreakpointSite.Intergenic)
+                expected = OncologyAnalyzer.BreakpointFrameStatus.NotPredicted;
+            else if (bp.Site5Prime == OncologyAnalyzer.BreakpointSite.ThreePrimeUtr)
+                expected = OncologyAnalyzer.BreakpointFrameStatus.StopCodon;
+            else if (bp.Site3Prime is OncologyAnalyzer.BreakpointSite.ThreePrimeUtr or OncologyAnalyzer.BreakpointSite.Intergenic)
+                expected = OncologyAnalyzer.BreakpointFrameStatus.OutOfFrame;
+            else
+                expected = (bp.FivePrimeCodingBases - bp.ThreePrimeStartPhase) % 3 == 0
                     ? OncologyAnalyzer.BreakpointFrameStatus.InFrame
-                    : OncologyAnalyzer.BreakpointFrameStatus.OutOfFrame)
-                : OncologyAnalyzer.BreakpointFrameStatus.NotPredicted;
+                    : OncologyAnalyzer.BreakpointFrameStatus.OutOfFrame;
 
             bool ok = result.BreakpointInCoding == bothCoding
                       && result.FrameStatus == expected
@@ -6417,7 +6424,7 @@ public class OncologyProperties
 
     /// <summary>
     /// INV-2 (effect in prediction): the reported frame Effect is InFrame iff the junction keeps codon phase
-    /// (j3 ∈ {0,1,2} and (j5 − j3) mod 3 == 0), OutOfFrame otherwise — the AGFusion 3'-gene-frame rule.
+    /// ((j5 − j3 mod 3) mod 3 == 0, the codon phase of the 3' offset), OutOfFrame otherwise; StopCodon when the first stop has ≥ 2 bases in the 5' prefix.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property PredictFusionProtein_Effect_FollowsCodonPhaseRule()
@@ -6425,9 +6432,20 @@ public class OncologyProperties
         return Prop.ForAll(FusionProteinProblemArbitrary(), t =>
         {
             var prediction = OncologyAnalyzer.PredictFusionProtein(CdsBreakpoint(t.j5, t.j3), (t.cds5, t.cds3));
-            OncologyAnalyzer.BreakpointFrameStatus expected = t.j3 < 3 && (t.j5 - t.j3) % 3 == 0
-                ? OncologyAnalyzer.BreakpointFrameStatus.InFrame
-                : OncologyAnalyzer.BreakpointFrameStatus.OutOfFrame;
+            // Independent oracle: first stop codon index (whole codons of the chimeric CDS) with >= 2 bases from the 5' prefix
+            // → Arriba stop-codon; else in-frame iff (j5 - j3 mod 3) mod 3 == 0 (AGFusion: len5 + len3 multiple of 3 for whole-codon CDS).
+            (string _, bool stop) = OracleTranslate(prediction.ChimericCds);
+            int stopIndex = -1;
+            for (int i = 0; i + 3 <= prediction.ChimericCds.Length - prediction.ChimericCds.Length % 3 && stopIndex < 0; i += 3)
+            {
+                if (StandardCodonTableOracle[prediction.ChimericCds.Substring(i, 3)] == '*') stopIndex = i;
+            }
+
+            OncologyAnalyzer.BreakpointFrameStatus expected = stop && t.j5 - stopIndex >= 2
+                ? OncologyAnalyzer.BreakpointFrameStatus.StopCodon
+                : (t.j5 - t.j3 % 3) % 3 == 0
+                    ? OncologyAnalyzer.BreakpointFrameStatus.InFrame
+                    : OncologyAnalyzer.BreakpointFrameStatus.OutOfFrame;
             return (prediction.Effect == expected)
                 .Label($"effect {prediction.Effect} ≠ expected {expected} (j5={t.j5}, j3={t.j3})");
         });

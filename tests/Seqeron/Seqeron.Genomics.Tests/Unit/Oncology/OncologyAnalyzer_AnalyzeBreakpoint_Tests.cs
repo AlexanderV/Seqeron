@@ -75,28 +75,68 @@ public class OncologyAnalyzer_AnalyzeBreakpoint_Tests
             "(9 - 1) mod 3 == 2 != 0: out-of-frame (AGFusion frame rule).");
     }
 
-    // M6 — 3' breakpoint in 5'UTR → no coding-to-coding junction → frame NotPredicted (Arriba '.').
+    // M6 — 3' breakpoint in the 3' gene's 5'UTR with a coding 5' partner: Arriba still predicts the peptide
+    // (reading_frame '.' only when the 5' breakpoint does not overlap a coding region) → codon-phase rule.
     [Test]
-    public void AnalyzeBreakpoint_ThreePrimeUtr_NotPredicted()
+    public void AnalyzeBreakpoint_ThreePrimeFivePrimeUtr_FrameFromPhaseRule()
     {
         var result = OncologyAnalyzer.AnalyzeBreakpoint(Bp(Site.Cds, Site.FivePrimeUtr, 9, 0));
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.FrameStatus, Is.EqualTo(Frame.NotPredicted),
-                "A non-CDS 3' breakpoint cannot join two frames → Arriba reading_frame = '.'.");
+            Assert.That(result.FrameStatus, Is.EqualTo(Frame.InFrame), "(9 - 0) mod 3 == 0.");
             Assert.That(result.BreakpointInCoding, Is.False, "Only one breakpoint is CDS.");
         });
     }
 
-    // M7 — 5' breakpoint in 3'UTR → frame NotPredicted (Arriba '.').
+    // M7 — 5' breakpoint in the 5' gene's 3'UTR: the whole 5' CDS incl. its stop precedes the junction →
+    // Arriba reading_frame "stop-codon" (annotate_protein_domains.cpp is_in_frame; consistent with DetectFusions).
     [Test]
-    public void AnalyzeBreakpoint_FivePrimeUtr_NotPredicted()
+    public void AnalyzeBreakpoint_FivePrimeThreePrimeUtr_StopCodon()
     {
         var result = OncologyAnalyzer.AnalyzeBreakpoint(Bp(Site.ThreePrimeUtr, Site.Cds, 9, 0));
 
-        Assert.That(result.FrameStatus, Is.EqualTo(Frame.NotPredicted),
-            "A non-CDS 5' breakpoint cannot join two frames → Arriba reading_frame = '.'.");
+        Assert.That(result.FrameStatus, Is.EqualTo(Frame.StopCodon));
+    }
+
+    // M7b — 5' breakpoint in the 5'UTR / intergenic: no coding region in the 5' part → '.' (NotPredicted).
+    [TestCase(Site.FivePrimeUtr)]
+    [TestCase(Site.Intergenic)]
+    public void AnalyzeBreakpoint_FivePrimeNoCodingRegion_NotPredicted(Site site5)
+    {
+        Assert.That(OncologyAnalyzer.AnalyzeBreakpoint(Bp(site5, Site.Cds, 9, 0)).FrameStatus, Is.EqualTo(Frame.NotPredicted));
+    }
+
+    // M7c — 3' breakpoint in the 3'UTR / intergenic: no 3' residue in its own frame → out-of-frame.
+    [TestCase(Site.ThreePrimeUtr)]
+    [TestCase(Site.Intergenic)]
+    public void AnalyzeBreakpoint_ThreePrimeNoCodingRegion_OutOfFrame(Site site3)
+    {
+        Assert.That(OncologyAnalyzer.AnalyzeBreakpoint(Bp(Site.Cds, site3, 9, 0)).FrameStatus, Is.EqualTo(Frame.OutOfFrame));
+    }
+
+    // M7d — AnalyzeBreakpoint and DetectFusions share the site rules (same Arriba reading_frame value).
+    [Test]
+    public void AnalyzeBreakpoint_AgreesWithDetectFusionsFrameForEverySitePair()
+    {
+        foreach (Site s5 in Enum.GetValues<Site>())
+        foreach (Site s3 in Enum.GetValues<Site>())
+        foreach ((int b, int ph) in new[] { (9, 0), (10, 0), (11, 2) })
+        {
+            var analysis = OncologyAnalyzer.AnalyzeBreakpoint(Bp(s5, s3, b, ph)).FrameStatus;
+            var candidate = new OncologyAnalyzer.FusionCandidate("A", "B", 5, 0, 3, FivePrimeCodingBases: b,
+                ThreePrimeStartPhase: ph, Site5Prime: s5, Site3Prime: s3);
+            var calls = OncologyAnalyzer.DetectFusions(new[] { candidate });
+            Assert.That(calls, Has.Count.EqualTo(1), $"{s5}/{s3}");
+            var expected = analysis switch
+            {
+                Frame.InFrame => OncologyAnalyzer.FusionReadingFrame.InFrame,
+                Frame.OutOfFrame => OncologyAnalyzer.FusionReadingFrame.OutOfFrame,
+                Frame.StopCodon => OncologyAnalyzer.FusionReadingFrame.StopCodon,
+                _ => OncologyAnalyzer.FusionReadingFrame.Unknown,
+            };
+            Assert.That(calls[0].ReadingFrame, Is.EqualTo(expected), $"{s5}/{s3}/{b}/{ph}");
+        }
     }
 
     // C1 — the analysis carries the partner symbols through unchanged.
@@ -218,6 +258,52 @@ public class OncologyAnalyzer_AnalyzeBreakpoint_Tests
                 "(4 - 1) mod 3 == 0: the 3' partner is read in its native frame → in-frame.");
             Assert.That(p.Peptide, Is.EqualTo("MKG"),
                 "ATG=M, AAA=K, GGT=G: the junction completes a codon across the breakpoint.");
+        });
+    }
+
+    // AGFusion model.py oracle (executed with Biopython 1.8x translate; see F20): for whole-codon 3' CDS the effect is
+    // in-frame iff len(cds5)+len(cds3) is a multiple of 3, and a 3' offset j3 >= 3 is a legal CDS position.
+    // 5' CDS ATGAAAGGGCCC, 3' CDS AAAGATTGGTAA:
+    //   (j5=6, j3=3)  → ATGAAA+GATTGGTAA   in-frame                    protein MKDW*  → MKDW
+    //   (j5=6, j3=6)  → ATGAAA+TGGTAA      in-frame                    protein MKW*   → MKW
+    //   (j5=7, j3=4)  → ATGAAAG+ATTGGTAA   in-frame (with mutation)    protein MKDW*  → MKDW
+    //   (j5=7, j3=3)  → ATGAAAG+GATTGGTAA  out-of-frame                protein MKGLV  (trim 15) → MKGL (no stop: AGFusion [0:-1])
+    [TestCase(6, 3, "ATGAAAGATTGGTAA", Frame.InFrame, "MKDW", true, false)]
+    [TestCase(6, 6, "ATGAAATGGTAA", Frame.InFrame, "MKW", true, false)]
+    [TestCase(7, 4, "ATGAAAGATTGGTAA", Frame.InFrame, "MKDW", true, true)]
+    [TestCase(7, 3, "ATGAAAGGATTGGTAA", Frame.OutOfFrame, "MKGLV", false, false)]
+    public void PredictFusionProtein_ThreePrimeOffsetBeyondPhase_MatchesAgFusionOracle(
+        int j5, int j3, string chimeric, Frame effect, string peptide, bool stop, bool withMutation)
+    {
+        var p = OncologyAnalyzer.PredictFusionProtein(Bp(Site.Cds, Site.Cds, j5, j3), ("ATGAAAGGGCCC", "AAAGATTGGTAA"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(p.ChimericCds, Is.EqualTo(chimeric));
+            Assert.That(p.Effect, Is.EqualTo(effect));
+            Assert.That(p.Peptide, Is.EqualTo(peptide),
+                "AGFusion drops the last residue when no stop exists ([0:find('*')] = [0:-1]); this implementation keeps it.");
+            Assert.That(p.HasPrematureStop, Is.EqualTo(stop));
+            Assert.That(p.InFrameWithMutation, Is.EqualTo(withMutation));
+        });
+    }
+
+    // Arriba is_in_frame "stop-codon": a stop codon with >= 2 bases from the 5' partner precedes the junction.
+    // 5' CDS ATGAAAGGGTAA, 3' CDS AAAGATTGGTAA (AGFusion oracle protein MKG*...):
+    //   j5=12 → TAA entirely in the 5' part → StopCodon;  j5=11 → TAA has 2 bases from 5' → StopCodon;
+    //   j5=10 (j3=1) → T from 5' + AA from 3' → stop is in the 3' part → in-frame (with mutation), peptide MKG, stop flagged.
+    [TestCase(12, 0, Frame.StopCodon)]
+    [TestCase(11, 0, Frame.StopCodon)]
+    [TestCase(10, 1, Frame.InFrame)]
+    public void PredictFusionProtein_StopBeforeJunction_StopCodon(int j5, int j3, Frame effect)
+    {
+        var p = OncologyAnalyzer.PredictFusionProtein(Bp(Site.Cds, Site.Cds, j5, j3), ("ATGAAAGGGTAA", "AAAGATTGGTAA"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(p.Peptide, Is.EqualTo("MKG"));
+            Assert.That(p.HasPrematureStop, Is.True);
+            Assert.That(p.Effect, Is.EqualTo(effect));
         });
     }
 

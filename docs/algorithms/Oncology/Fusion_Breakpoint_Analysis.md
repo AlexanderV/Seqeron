@@ -6,7 +6,7 @@
 | Test Unit ID | ONCO-FUSION-003 |
 | Related Projects | Seqeron.Genomics.Oncology, Seqeron.Genomics.Core |
 | Implementation Status | Framework |
-| Last Reviewed | 2026-06-14 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -20,7 +20,9 @@ A gene fusion joins parts of two genes at a breakpoint. The clinical consequence
 
 ### 2.2 Core Model
 
-**Site categories.** Each breakpoint is one of `5'UTR`, `3'UTR`, `UTR`, `CDS`, `exon`, `intron`, `intergenic` [1]. A reading frame can only be joined when both breakpoints fall in CDS.
+**Site categories.** Each breakpoint is one of `5'UTR`, `3'UTR`, `UTR`, `CDS`, `exon`, `intron`, `intergenic` [1].
+
+**Reading-frame call (Arriba `reading_frame`).** Arriba states that "a dot (`.`) indicates that the peptide sequence cannot be predicted, for example, because the transcript sequence could not be determined or because the breakpoint of the 5' gene does not overlap a coding region", and `stop-codon` means "there is a stop codon prior to the fusion junction" [1]. In `get_fusion_peptide_sequence` / `is_in_frame` (`annotate_protein_domains.cpp`) this gives: 5' breakpoint in the 5'UTR or intergenic → `.`; 5' breakpoint in the 3'UTR → `stop-codon`; 3' breakpoint in the 3'UTR or intergenic → no residue translated in the 3' CDS frame → `out-of-frame`; any other combination (CDS, exon, intron, UTR) is classified by frame. A frame call is therefore NOT restricted to CDS-to-CDS junctions. The same table drives `DetectFusions` (ONCO-FUSION-001), so both report one value.
 
 **Reading-frame rule.** Reading frames are read as triplets of nucleotides [3]. The 3' partner stays in phase iff the coding bases the 5' partner contributes up to the breakpoint, minus the 3' partner's coding-start phase, is a multiple of three:
 
@@ -39,15 +41,18 @@ chimeric    = cds_5prime + cds_3prime
 protein     = translate(chimeric); protein = protein[0 : protein.find("*")]
 ```
 
+The effect itself is derived by AGFusion from the lengths of the two pieces: in-frame iff both are whole codons, "in-frame (with mutation)" iff their fractional codons sum to 1 (a codon spans the junction), else out-of-frame. For a 3' CDS of whole codons this equals `(len5 + len3) mod 3 == 0`, i.e. the phase rule with phase = `offset mod 3`. Worked check (AGFusion `model.py` logic run with Biopython `translate`): 5' CDS `ATGAAAGGGCCC`, 3' CDS `AAAGATTGGTAA`, (j5=6, j3=3) → `ATGAAAGATTGGTAA` in-frame, `MKDW*` → `MKDW`; (7,4) in-frame (with mutation) `MKDW`; (7,3) out-of-frame, 15 bases `MKGLV`.
+
 For an out-of-frame junction AGFusion trims the chimeric CDS to a whole number of codons before translating (`chimeric[0 : 3*(len//3)]`), so the 3' partner is read in its shifted frame [2]. Translation uses the standard genetic code, NCBI Table 1 [3] (UAA/UAG/UGA = stop).
 
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
-| INV-01 | A reading-frame call (InFrame/OutOfFrame) is made only when both breakpoints are CDS; else NotPredicted | Arriba `reading_frame = .` when peptide is not predictable [1] |
+| INV-01 | 5' site 5'UTR/intergenic → NotPredicted; 5' site 3'UTR → StopCodon; 3' site 3'UTR/intergenic → OutOfFrame; otherwise the codon-phase rule | Arriba `reading_frame` semantics [1] |
 | INV-02 | InFrame ⟺ `(fivePrimeCodingBases − threePrimeStartPhase) mod 3 == 0` | Triplet reading frame [3]; AGFusion frame rule [2] |
 | INV-03 | The predicted peptide contains no internal stop; translation ends at the first stop codon | AGFusion `protein[0:find("*")]` [2] |
+| INV-06 | `Effect = StopCodon` iff the first stop codon has ≥ 2 of its bases in the 5' prefix | Arriba `is_in_frame` stop before the junction marker [1] |
 | INV-04 | ChimericCds = 5' CDS prefix (length `junction5`) ++ 3' CDS suffix (from `junction3`) | AGFusion concatenation [2] |
 | INV-05 | An out-of-frame chimeric CDS is trimmed to whole codons before translation | AGFusion out-of-frame branch [2] |
 
@@ -60,7 +65,7 @@ For an out-of-frame junction AGFusion trims the chimeric CDS to a whole number o
 | fusion | FusionBreakpoint | required | Partners, per-partner site categories, and codon-frame quantities | FivePrimeCodingBases ≥ 0; ThreePrimeStartPhase ∈ {0,1,2} for a frame call |
 | transcripts | (string FivePrimeCds, string ThreePrimeCds) | required | Full partner CDS sequences (DNA, A/C/G/T) | non-null; offsets in range of their CDS |
 
-The breakpoint offsets are taken from `fusion`: the 5' prefix length is `FivePrimeCodingBases`, the 3' suffix start is `ThreePrimeStartPhase`.
+The breakpoint offsets are taken from `fusion`: the 5' prefix length is `FivePrimeCodingBases`, the 3' suffix start is `ThreePrimeStartPhase`. In `PredictFusionProtein` that value is a 0-based offset into the 3' CDS (any value in `[0, len]`); the frame uses its codon phase `offset mod 3`.
 
 ### 3.2 Output / Return Value
 
@@ -70,20 +75,21 @@ The breakpoint offsets are taken from `fusion`: the 5' prefix length is `FivePri
 | BreakpointAnalysis.FrameStatus | BreakpointFrameStatus | InFrame / OutOfFrame / StopCodon / NotPredicted |
 | FusionProteinPrediction.ChimericCds | string | 5' CDS prefix ++ 3' CDS suffix (uppercased DNA) |
 | FusionProteinPrediction.Peptide | string | Translated peptide, truncated at first stop codon |
-| FusionProteinPrediction.Effect | BreakpointFrameStatus | InFrame / OutOfFrame |
+| FusionProteinPrediction.Effect | BreakpointFrameStatus | InFrame / OutOfFrame / StopCodon |
+| FusionProteinPrediction.InFrameWithMutation | bool | AGFusion `in-frame (with mutation)`: in-frame and a codon spans the junction |
 | FusionProteinPrediction.HasPrematureStop | bool | True iff a stop codon was reached before the ORF end |
 
 ### 3.3 Preconditions and Validation
 
-Inputs are case-normalized to uppercase DNA. CDS strings must be non-null (`ArgumentNullException`). Offsets must be within their CDS and the 3' start phase within {0,1,2} for the protein prediction (`ArgumentOutOfRangeException`); `AnalyzeBreakpoint` validates the frame quantities only when both breakpoints are CDS (delegating to `IsInFrame`). Translation is 0-based, frame 0, codons read 5'→3' in triplets; a trailing partial codon is not translated.
+Inputs are case-normalized to uppercase DNA. CDS strings must be non-null (`ArgumentNullException`). Offsets must be within their CDS for the protein prediction (`ArgumentOutOfRangeException`); `AnalyzeBreakpoint` throws on invalid frame quantities (negative count, phase ∉ {0,1,2}) only when both breakpoints are CDS (delegating to `IsInFrame`); for a non-CDS junction invalid/absent quantities give NotPredicted. Translation is 0-based, frame 0, codons read 5'→3' in triplets; a trailing partial codon is not translated.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. `AnalyzeBreakpoint`: if both sites are CDS, call the reading frame via the codon-phase rule; otherwise report NotPredicted.
+1. `AnalyzeBreakpoint`: apply the Arriba site table (INV-01), else the codon-phase rule.
 2. `PredictFusionProtein`: take the 5' CDS prefix `[0:junction5]` and the 3' CDS suffix `[junction3:]`; concatenate.
-3. Determine the frame effect (in-frame / out-of-frame) by the codon-phase rule.
+3. Determine the frame effect (in-frame / out-of-frame) by the codon-phase rule (phase = 3' offset mod 3).
 4. Translate the chimeric CDS codon-by-codon with the standard genetic code, stopping at the first stop codon; report the peptide and a premature-stop flag.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
@@ -103,7 +109,7 @@ Inputs are case-normalized to uppercase DNA. CDS strings must be non-null (`Argu
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [OncologyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.cs)
+**Implementation location:** [OncologyAnalyzer.Fusions.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.Fusions.cs)
 
 - `OncologyAnalyzer.AnalyzeBreakpoint(FusionBreakpoint)`: site categories + junction reading-frame consequence.
 - `OncologyAnalyzer.PredictFusionProtein(FusionBreakpoint, (string, string))`: chimeric CDS, translation, first-stop truncation.
@@ -118,13 +124,14 @@ The repository has no genome/GTF/transcript database, so partner CDS sequences a
 **Implemented (verbatim from the cited theory/spec):**
 
 - Site categories from the Arriba `site1`/`site2` vocabulary [1].
-- Reading-frame call only for coding-to-coding junctions; otherwise NotPredicted (Arriba `reading_frame = .`) [1].
+- Arriba `reading_frame` site table (`.` / `stop-codon` / `out-of-frame` / frame rule), shared with `DetectFusions` [1].
 - Codon-phase in-frame rule `(b − p) mod 3 == 0` [2][3].
 - Chimeric CDS = 5' prefix ++ 3' suffix; translate; truncate at first stop; out-of-frame trims to whole codons [2].
 
-**Intentionally simplified:**
+**Intentionally deviating:**
 
-- Frame effect labels: AGFusion also emits "in-frame (with mutation)" for mid-codon junctions whose fractional codon parts complement; **consequence:** such junctions are reported here as InFrame (the chimeric CDS is still a multiple of 3 and translates in-frame), without the separate "with mutation" sub-label.
+- AGFusion's `protein_seq[0:protein_seq.find("*")]` evaluates `find` = −1 when no stop exists and so drops the last residue (`ATGAAAGATGGT` → AGFusion "MKD", Biopython `translate()` = "MKDG"). This is a slicing defect of the reference, not a modelled behaviour: the full peptide is returned and `HasPrematureStop = false`.
+- AGFusion's "in-frame (with mutation)" is the `InFrameWithMutation` flag (Effect stays `InFrame`).
 
 **Not implemented:**
 
@@ -136,15 +143,19 @@ The repository has no genome/GTF/transcript database, so partner CDS sequences a
 
 | Case | Expected Behavior | Rationale |
 |------|-------------------|-----------|
-| Breakpoint not in CDS (UTR/intron/intergenic) | FrameStatus = NotPredicted | Arriba `reading_frame = .` [1] |
+| 5' breakpoint in 5'UTR/intergenic | FrameStatus = NotPredicted | Arriba `reading_frame = .` [1] |
+| 5' breakpoint in 3'UTR | StopCodon | Arriba `stop-codon` [1] |
+| 3' breakpoint in 3'UTR/intergenic | OutOfFrame | no 3' residue in frame [1] |
+| Stop codon with ≥ 2 bases in the 5' prefix | Effect = StopCodon | Arriba `is_in_frame` [1] |
 | Premature stop in chimeric ORF | Peptide truncated, HasPrematureStop = true | AGFusion `protein[0:find("*")]` [2] |
 | Out-of-frame junction | CDS trimmed to whole codons; 3' read shifted | AGFusion out-of-frame branch [2] |
 | Empty 3' CDS suffix | Peptide from 5' prefix only | Concatenation with empty suffix [2] |
-| ThreePrimeStartPhase ∉ {0,1,2} (frame) | OutOfFrame for protein; ArgumentOutOfRangeException via IsInFrame in AnalyzeBreakpoint | Phase is a codon offset (0,1,2) |
+| 3' offset ≥ 3 in `PredictFusionProtein` | frame from `offset mod 3` | AGFusion piece-length rule |
+| ThreePrimeStartPhase ∉ {0,1,2} in `AnalyzeBreakpoint` (CDS::CDS) | ArgumentOutOfRangeException via IsInFrame | Phase is a codon offset (0,1,2) |
 
 ### 6.2 Limitations
 
-No isoform/annotation resolution, no protein-domain annotation, no read-level transcript assembly, and no handling of non-template insertions at the junction. Frame is determined solely from the supplied coding-base count and phase; if those are wrong the call is wrong (the documented pitfall is using gene-level rather than CDS-level lengths).
+No isoform/annotation resolution, no protein-domain annotation, no read-level transcript assembly, and no handling of non-template insertions at the junction. Arriba additionally resolves the frame from transcript isoforms and breaks ties across isoforms; here the caller supplies one coding-base count and phase. Frame is determined solely from the supplied coding-base count and phase; if those are wrong the call is wrong (the documented pitfall is using gene-level rather than CDS-level lengths).
 
 ## 7. Examples and Related Material
 

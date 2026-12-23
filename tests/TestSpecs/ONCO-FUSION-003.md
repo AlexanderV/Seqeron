@@ -186,3 +186,7 @@
 
 1. None — frame rule, site categories, protein prediction, and first-stop truncation are all fixed by retrieved sources (Arriba spec, AGFusion source).
 </content>
+
+## Review 2026-12 (B23, F18-F21)
+- INV-01 corrected to the Arriba `reading_frame` site table (5'UTR/intergenic -> NotPredicted; 5' 3'UTR -> StopCodon; 3' 3'UTR/intergenic -> OutOfFrame; else codon-phase rule); source: Arriba wiki 05-Output-files + `annotate_protein_domains.cpp`.
+- `PredictFusionProtein`: 3' offset >= 3 uses phase = offset mod 3; `StopCodon` effect when the first stop has >= 2 bases in the 5' prefix; `InFrameWithMutation` flag. Oracle: AGFusion `model.py` logic + Biopython translate (cases in the AnalyzeBreakpoint tests).
