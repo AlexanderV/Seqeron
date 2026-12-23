@@ -62,4 +62,29 @@ public class EstimateBinQualityTests
             Assert.That(r.Markers.Single(m => m.MarkerId == "PF00410").GeneIds, Is.EqualTo(new[] { "c_1", "c_5" }));
         });
     }
+
+    [Test]
+    public void EstimateBinQuality_CheckMLineageFile_UsesTheSelectedSet()
+    {
+        const string file = "# [Lineage Marker File]\n"
+            + "b1\t2\tUID1\tk__Bacteria (1)\t10\t[{'A', 'B'}, {'C'}]\tUID2\troot\t20\t[{'A'}, set(), {'TIGR00398'}]\n";
+        const string selected = "UID1\tUID2\n";
+        var counts = new[] { new MarkerCountItem("A", 2), new MarkerCountItem("C", 1) };
+
+        // UID2 is selected for UID1: one set {A}; the empty and the excluded sets are dropped.
+        var result = MetagenomicsTools.EstimateBinQuality(
+            markerCounts: counts, checkmMarkerFile: file, checkmBinId: "b1", checkmSelectedMarkerSets: selected);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Completeness, Is.EqualTo(100.0));
+            Assert.That(result.Contamination, Is.EqualTo(100.0));
+            Assert.Throws<ArgumentException>(() => MetagenomicsTools.EstimateBinQuality(
+                markerCounts: counts, checkmMarkerFile: file, checkmBinId: "b1"));
+            Assert.Throws<ArgumentException>(() => MetagenomicsTools.EstimateBinQuality(
+                markerCounts: counts, checkmMarkerFile: file, checkmBinId: "b2", checkmSelectedMarkerSets: selected));
+            Assert.Throws<ArgumentException>(() => MetagenomicsTools.EstimateBinQuality(
+                markerCounts: counts, checkmBinId: "b1"));
+        });
+    }
 }

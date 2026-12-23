@@ -9,7 +9,7 @@ public partial class MetagenomicsTools
 {
     /// <summary>CheckM-style completeness, contamination and strain heterogeneity of a bin.</summary>
     [McpServerTool(Name = "estimate_bin_quality", Title = "Metagenomics — Marker-gene Bin Quality", ReadOnly = true)]
-    [Description("CheckM-style completeness, contamination and strain heterogeneity of a genome bin (Parks 2015). Give the bin as exactly one of genes (protein sequences, searched with the marker HMMs; names scaffold_number enable merging of adjacent-gene hits) or markerCounts (copy number per marker; no strain heterogeneity). Markers: the bundled domain-level CC0 Pfam sets (markerSet \"bacteria\" = 6 bac120, \"archaea\" = 35 ar122, \"ribosomal\" = 9) or caller-supplied HMMER3 profiles (hmmProfiles) / collocated sets (markerSets). Not lineage-specific CheckM (no reference-tree placement).")]
+    [Description("CheckM-style completeness, contamination and strain heterogeneity of a genome bin (Parks 2015). Give the bin as exactly one of genes (protein sequences, searched with the marker HMMs; names scaffold_number enable merging of adjacent-gene hits) or markerCounts (copy number per marker; no strain heterogeneity). Markers: the bundled domain-level CC0 Pfam sets (markerSet \"bacteria\" = 6 bac120, \"archaea\" = 35 ar122, \"ribosomal\" = 9) or caller-supplied HMMER3 profiles (hmmProfiles) / collocated sets (markerSets) or a CheckM marker file (checkmMarkerFile: taxon_set file or lineage.ms). No reference-tree placement is done here.")]
     public static BinQualityResult EstimateBinQuality(
         [Description("The bin's predicted proteins (unique gene id + amino-acid sequence).")] IReadOnlyList<ProteinInput>? genes = null,
         [Description("Copy number of each marker found in the bin.")] IReadOnlyList<MarkerCountItem>? markerCounts = null,
@@ -19,10 +19,27 @@ public partial class MetagenomicsTools
         [Description("genes only: merge hits to one marker on consecutive genes (CheckM default true).")] bool mergeAdjacentGenes = true,
         [Description("genes only: content of Pfam-A.hmm.dat, enabling CheckM's best-hit-per-clan filter.")] string? pfamClansText = null,
         [Description("genes only: amino-acid identity above which two copies count as strain variation (CheckM 0.9).")] double aaiStrainThreshold = 0.9,
-        [Description("markerCounts only: CheckM --individual_markers (markers scored one by one, not averaged over sets).")] bool individualMarkers = false)
+        [Description("markerCounts only: CheckM --individual_markers (markers scored one by one, not averaged over sets).")] bool individualMarkers = false,
+        [Description("Content of a CheckM marker file (\"# [Taxon Marker File]\" or lineage.ms), used instead of markerSets; with genes also give hmmProfiles. TIGR00398 / TIGR00399 are excluded, as CheckM does.")] string? checkmMarkerFile = null,
+        [Description("lineage.ms only: bin id whose marker sets to use.")] string? checkmBinId = null,
+        [Description("lineage.ms only: content of checkm_data selected_marker_sets.tsv.")] string? checkmSelectedMarkerSets = null)
     {
         if (genes is null == markerCounts is null)
             throw new ArgumentException("Supply exactly one of genes or markerCounts.", nameof(genes));
+
+        IReadOnlyList<MetagenomicsAnalyzer.MarkerSet>? checkmSets = null;
+        if (checkmMarkerFile is not null)
+        {
+            if (markerSets is not null)
+                throw new ArgumentException("Supply markerSets or checkmMarkerFile, not both.", nameof(checkmMarkerFile));
+            if (genes is not null && hmmProfiles is null)
+                throw new ArgumentException("checkmMarkerFile with genes needs the hmmProfiles of its markers.", nameof(hmmProfiles));
+            checkmSets = CheckMSets(checkmMarkerFile, checkmBinId, checkmSelectedMarkerSets);
+        }
+        else if (checkmBinId is not null || checkmSelectedMarkerSets is not null)
+        {
+            throw new ArgumentException("checkmBinId and checkmSelectedMarkerSets need checkmMarkerFile.", nameof(checkmMarkerFile));
+        }
 
         if (genes is null)
         {
@@ -35,7 +52,7 @@ public partial class MetagenomicsTools
                     throw new ArgumentException($"Duplicate marker id '{c.MarkerId}'.", nameof(markerCounts));
             }
 
-            var sets = markerSets is null ? BundledSets(markerSet) : ToMarkerSets(markerSets);
+            var sets = checkmSets ?? (markerSets is null ? BundledSets(markerSet) : ToMarkerSets(markerSets));
             var q = MetagenomicsAnalyzer.EstimateBinQualityFromMarkerCounts(sets, counts, individualMarkers);
             return ToBinQuality(q, counts.Select(c => new MarkerCopiesItem(c.Key, c.Value)));
         }
@@ -70,9 +87,9 @@ public partial class MetagenomicsTools
             }
 
             hmms = loaded;
-            genesSets = markerSets is null
+            genesSets = checkmSets ?? (markerSets is null
                 ? loaded.Select(h => new MetagenomicsAnalyzer.MarkerSet(new[] { h.MarkerId })).ToList()
-                : ToMarkerSets(markerSets);
+                : ToMarkerSets(markerSets));
         }
 
         MetagenomicsAnalyzer.PfamClanInfo? clans = null;
@@ -87,6 +104,27 @@ public partial class MetagenomicsTools
             new MetagenomicsAnalyzer.MarkerDetectionOptions(clans, mergeAdjacentGenes), aaiStrainThreshold);
         return ToBinQuality(assessment.Quality, assessment.Hits.Select(h => new MarkerCopiesItem(
             h.Key, h.Value.Count, h.Value.SelectMany(hit => hit.GeneIds).ToList())));
+    }
+
+    // The collocated sets CheckM would assess the bin with.
+    private static IReadOnlyList<MetagenomicsAnalyzer.MarkerSet> CheckMSets(
+        string markerFile, string? binId, string? selectedMarkerSets)
+    {
+        IReadOnlyDictionary<string, string>? selected = null;
+        if (selectedMarkerSets is not null)
+        {
+            using var selectedReader = new StringReader(selectedMarkerSets);
+            selected = MetagenomicsAnalyzer.ParseCheckMSelectedMarkerSets(selectedReader);
+        }
+
+        using var reader = new StringReader(markerFile);
+        var file = MetagenomicsAnalyzer.ParseCheckMMarkerSets(reader, selected);
+        var bin = file.Type == MetagenomicsAnalyzer.CheckMMarkerFileType.Lineage
+            ? file.Bins.FirstOrDefault(b => b.BinId == binId)
+              ?? throw new ArgumentException($"The lineage marker file has no bin '{binId}' (checkmBinId).", nameof(binId))
+            : file.Bins[0];
+        return (bin.Selected ?? throw new ArgumentException(
+            "No selected marker set: a lineage file needs checkmSelectedMarkerSets.", nameof(selectedMarkerSets))).Sets;
     }
 
     /// <summary>TETRA tetranucleotide z-score signature of a DNA sequence.</summary>

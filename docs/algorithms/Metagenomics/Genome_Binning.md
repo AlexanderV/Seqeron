@@ -122,7 +122,7 @@ See §5.5. Time O(n²), memory O(n).
 
 **Not implemented:**
 
-- The **full CheckM lineage-specific marker database** (the `checkm_data` package: per-lineage Pfam/TIGRFAM collocated marker sets) and the **reference-genome tree** used for tree-based lineage placement, plus operon-based marker-set collocation; **users should rely on:** running CheckM itself, or supplying their lineage-specific marker HMMs via `LoadMarkerHmms`. This large gated trained DB is not bundled. The bundled domain-level sets are the **Pfam (CC0)** subsets of GTDB bac120/ar122 only — the **TIGRFAM-defined** members (CC BY-SA 4.0, not public domain) are deliberately not bundled and are caller-supplied. Each bundled Pfam family is treated as its own singleton marker set (CheckM's operon-based collocation grouping needs the lineage DB).
+- The **full CheckM lineage-specific marker database** (the `checkm_data` package: per-lineage Pfam/TIGRFAM collocated marker sets) and the **reference-genome tree** used for tree-based lineage placement, plus operon-based marker-set collocation; **users should rely on:** running CheckM itself, or supplying its marker file (§5.7) and marker HMMs (`LoadMarkerHmms`). This large gated trained DB is not bundled. The bundled domain-level sets are the **Pfam (CC0)** subsets of GTDB bac120/ar122 only — the **TIGRFAM-defined** members (CC BY-SA 4.0, not public domain) are deliberately not bundled and are caller-supplied. Each bundled Pfam family is treated as its own singleton marker set (CheckM's operon-based collocation grouping needs the lineage DB).
 - Gene-based (protein) taxonomy of bins as GTDB-Tk or CAT/BAT compute it from predicted ORFs; **users should rely on:** `AssignBinTaxonomy` (k-mer classifications, §5.6) or those tools.
 
 ### 5.4 Deviations and Assumptions (Optional)
@@ -151,6 +151,16 @@ qualifies when its support exceeds `floor(f * total)` (BAT default `f = 0.3`), a
 ancestors of another are reported, deepest first. BAT's voters are ORFs weighted by DIAMOND bit score; here they
 are contigs weighted by the k-mers on the winning root-to-leaf path. Contigs without hits do not vote. Oracle:
 `tools/review/oracles/B17/bin_taxonomy_oracle.py` (6000 random votes, identical).
+
+### 5.7 CheckM marker-set files
+
+`ParseCheckMMarkerSets` / `LoadCheckMMarkerFile` (gzip by content) read the three kinds of `checkm` marker file as
+`MarkerSetParser.getMarkerSets` 1.4.0 does: `# [Taxon Marker File]` (one list for all bins, the first set is used),
+`# [Lineage Marker File]` (`lineage.ms`, per bin; the selected set comes from `selected_marker_sets.tsv`,
+`ParseCheckMSelectedMarkerSets`, following chains) and HMMER3 files (all accessions as one set). `TIGR00398`,
+`TIGR00399` and caller exclusions are removed and empty collocated sets dropped. Each `CheckMMarkerSet.Sets` feeds
+`EstimateBinQualityFromMarkerCounts`, `AssessBinFromGenes` or `AssignBinQuality`; the HMMs of the markers are
+caller-supplied. Oracle: `tools/review/oracles/B17/checkm_markerfile_oracle.py`.
 
 ## 6. Edge Cases and Limitations
 

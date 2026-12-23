@@ -1,6 +1,6 @@
 # estimate_bin_quality
 
-CheckM-style completeness, contamination and strain heterogeneity of a genome bin (Parks 2015). Give the bin as exactly one of genes (protein sequences, searched with the marker HMMs; names scaffold_number enable merging of adjacent-gene hits) or markerCounts (copy number per marker; no strain heterogeneity). Markers: the bundled domain-level CC0 Pfam sets (markerSet "bacteria" = 6 bac120, "archaea" = 35 ar122, "ribosomal" = 9) or caller-supplied HMMER3 profiles (hmmProfiles) / collocated sets (markerSets). Not lineage-specific CheckM (no reference-tree placement).
+CheckM-style completeness, contamination and strain heterogeneity of a genome bin (Parks 2015). Give the bin as exactly one of genes (protein sequences, searched with the marker HMMs; names scaffold_number enable merging of adjacent-gene hits) or markerCounts (copy number per marker; no strain heterogeneity). Markers: the bundled domain-level CC0 Pfam sets (markerSet "bacteria" = 6 bac120, "archaea" = 35 ar122, "ribosomal" = 9) or caller-supplied HMMER3 profiles (hmmProfiles) / collocated sets (markerSets) or a CheckM marker file (checkmMarkerFile: taxon_set file or lineage.ms). No reference-tree placement is done here.
 
 ## Overview
 
@@ -9,12 +9,12 @@ CheckM-style completeness, contamination and strain heterogeneity of a genome bi
 | **Server** | Metagenomics |
 | **Tool Name** | `estimate_bin_quality` |
 | **Method ID** | `MetagenomicsAnalyzer.AssessBinFromGenes` |
-| **Version** | 1.0.0 |
+| **Version** | 1.1.0 |
 | **Stability** | Stable |
 
 ## Description
 
-CheckM-style completeness, contamination and strain heterogeneity of a genome bin from its proteins (marker HMM search) or from marker copy numbers (`EstimateBinQualityFromMarkerCounts`). Domain-level only (META-BIN-001): bundled CC0 Pfam sets or caller-supplied profiles and marker sets.
+CheckM-style completeness, contamination and strain heterogeneity of a genome bin from its proteins (marker HMM search) or from marker copy numbers (`EstimateBinQualityFromMarkerCounts`). Bundled sets are domain-level CC0 Pfam (META-BIN-001). Lineage-specific collocated sets can be taken from CheckM's own marker files (`taxon_set` output, or `lineage.ms` of `checkm lineage_wf` with `selected_marker_sets.tsv`); the matching HMMs are caller-supplied.
 
 ## Core Documentation Reference
 
@@ -33,6 +33,9 @@ CheckM-style completeness, contamination and strain heterogeneity of a genome bi
 | `pfamClansText` | string | No | genes only: content of Pfam-A.hmm.dat, enabling CheckM's best-hit-per-clan filter. |
 | `aaiStrainThreshold` | number | No | genes only: amino-acid identity above which two copies count as strain variation (CheckM 0.9). |
 | `individualMarkers` | boolean | No | markerCounts only: CheckM --individual_markers (markers scored one by one, not averaged over sets). |
+| `checkmMarkerFile` | string | No | Content of a CheckM marker file, instead of `markerSets`; with `genes` also `hmmProfiles`. TIGR00398 / TIGR00399 excluded. |
+| `checkmBinId` | string | No | lineage.ms: bin id. |
+| `checkmSelectedMarkerSets` | string | No | lineage.ms: content of `checkm_data/selected_marker_sets.tsv`. |
 
 ## Output Schema
 

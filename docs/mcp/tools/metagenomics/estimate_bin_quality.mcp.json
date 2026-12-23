@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "toolName": "estimate_bin_quality",
   "serverName": "Metagenomics",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "stability": "stable",
   "methodId": "MetagenomicsAnalyzer.AssessBinFromGenes",
   "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.CheckM.cs#L126",
-  "description": "CheckM-style completeness, contamination and strain heterogeneity of a genome bin (Parks 2015). Give the bin as exactly one of genes (protein sequences, searched with the marker HMMs; names scaffold_number enable merging of adjacent-gene hits) or markerCounts (copy number per marker; no strain heterogeneity). Markers: the bundled domain-level CC0 Pfam sets (markerSet \"bacteria\" = 6 bac120, \"archaea\" = 35 ar122, \"ribosomal\" = 9) or caller-supplied HMMER3 profiles (hmmProfiles) / collocated sets (markerSets). Not lineage-specific CheckM (no reference-tree placement).",
+  "description": "CheckM-style completeness, contamination and strain heterogeneity of a genome bin (Parks 2015). Give the bin as exactly one of genes (protein sequences, searched with the marker HMMs; names scaffold_number enable merging of adjacent-gene hits) or markerCounts (copy number per marker; no strain heterogeneity). Markers: the bundled domain-level CC0 Pfam sets (markerSet \"bacteria\" = 6 bac120, \"archaea\" = 35 ar122, \"ribosomal\" = 9) or caller-supplied HMMER3 profiles (hmmProfiles) / collocated sets (markerSets) or a CheckM marker file (checkmMarkerFile: taxon_set file or lineage.ms). No reference-tree placement is done here.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -132,6 +132,30 @@
         "description": "markerCounts only: CheckM --individual_markers (markers scored one by one, not averaged over sets).",
         "type": "boolean",
         "default": false
+      },
+      "checkmMarkerFile": {
+        "description": "Content of a CheckM marker file (taxon_set file or lineage.ms), used instead of markerSets.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "checkmBinId": {
+        "description": "lineage.ms only: bin id whose marker sets to use.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "checkmSelectedMarkerSets": {
+        "description": "lineage.ms only: content of checkm_data selected_marker_sets.tsv.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
       }
     }
   },
