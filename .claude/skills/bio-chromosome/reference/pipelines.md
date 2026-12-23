@@ -79,8 +79,8 @@ alpha caveat) is delegated to `bio-rigor` — not restated here.
 
 - **CHROM-CENT-001** — `AssignSuprachromosomalFamily` (output `Sf1OrSf2Dimeric`) is **Permissive-only**
   (blocked in Strict & Moderate; default Moderate). It is reached only with a caller-supplied reference
-  whose monomers carry no `Family`; the bundled default reference separates SF1-SF5 and reports SF6 and
-  older layers as `Sf6OrOlder`. The general centromere
+  whose monomers carry no `Family`; the bundled default reference separates SF1-SF17 and
+  the archaic SF01/SF02. The general centromere
   tools (`analyze_centromere`, `arm_ratio`, `classify_chromosome_by_arm_ratio`,
   `find_heterochromatin_regions`) are **not** guarded.
 - Source of truth: `docs/Validation/LIMITATIONS.md` (LimitationPolicy Strict<Moderate<Permissive).

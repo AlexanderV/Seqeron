@@ -131,7 +131,7 @@ Envelope: none of these guarded. Caveat: alpha — validate before decision use.
 - **CHROM-CENT-001** (`AssignSuprachromosomalFamily`, output `Sf1OrSf2Dimeric`) is **Permissive-only**
   (blocked in Strict & Moderate; default is Moderate). It is reached only with a caller-supplied reference
   whose monomers carry no `Family` (e.g. the Dfam set). Without a reference the bundled family-resolved
-  monomers separate SF1-SF5; SF6 and older layers are reported together (`Sf6OrOlder`). The
+  monomers separate SF1-SF17 and the archaic SF01/SF02 (SF18 has no reference monomer). The
   general centromere tools above (`analyze_centromere`, etc.) are **not** guarded.
 
 ## End-to-end grounded example (extends `docs/mcp/README.md`)
