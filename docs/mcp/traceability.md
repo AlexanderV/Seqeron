@@ -624,3 +624,6 @@
 | tree_length | Phylogenetics | PhylogeneticAnalyzer.CalculateTreeLength | Phylogenetics/PhylogeneticAnalyzer.cs | 0/0 | – | – | Build-Ready |
 | unrooted_robinson_foulds_distance | Phylogenetics | PhylogeneticAnalyzer.CalculateUnrootedRobinsonFoulds | Phylogenetics/PhylogeneticAnalyzer.cs | 0/0 | – | – | Build-Ready |
 | transfer_bootstrap_support | Phylogenetics | PhylogeneticAnalyzer.TransferBootstrapSupport | Phylogenetics/PhylogeneticAnalyzer.cs | 0/0 | – | – | Build-Ready |
+| consensus_tree | Phylogenetics | PhylogeneticAnalyzer.ConsensusTree | Phylogenetics/PhylogeneticAnalyzer.Consensus.cs | 0/0 | – | – | Build-Ready |
+| node_depths | Phylogenetics | PhylogeneticAnalyzer.GetNodeDepths | Phylogenetics/PhylogeneticAnalyzer.Consensus.cs | 0/0 | – | – | Build-Ready |
+| transfer_bootstrap_statistics | Phylogenetics | PhylogeneticAnalyzer.TransferBootstrapStatistics | Phylogenetics/PhylogeneticAnalyzer.Consensus.cs | 0/0 | – | – | Build-Ready |

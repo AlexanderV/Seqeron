@@ -50,6 +50,7 @@
 | `longest_dinucleotide_repeat` | MolTools | `PrimerDesigner.FindLongestDinucleotideRepeat` | [doc](../../../../docs/mcp/tools/moltools/longest_dinucleotide_repeat.md) |
 | `longest_homopolymer` | MolTools | `PrimerDesigner.FindLongestHomopolymer` | [doc](../../../../docs/mcp/tools/moltools/longest_homopolymer.md) |
 | `mrna_cap_start_check` | MolTools | `MrnaTailCap.AnalyzeTranscriptionStart` | [doc](../../../../docs/mcp/tools/moltools/mrna_cap_start_check.md) |
+| `mrna_immunostim_profile` | MolTools | `MrnaImmunostim.Analyze` | [doc](../../../../docs/mcp/tools/moltools/mrna_immunostim_profile.md) |
 | `mrna_ivt_assess_linearization` | MolTools | `MrnaIvtTemplate.AssessLinearization` | [doc](../../../../docs/mcp/tools/moltools/mrna_ivt_assess_linearization.md) |
 | `mrna_ivt_find_promoters` | MolTools | `MrnaIvtTemplate.FindT7Promoters` | [doc](../../../../docs/mcp/tools/moltools/mrna_ivt_find_promoters.md) |
 | `mrna_ivt_linearization_sites` | MolTools | `MrnaIvtTemplate.FindLinearizationSites` | [doc](../../../../docs/mcp/tools/moltools/mrna_ivt_linearization_sites.md) |
@@ -66,6 +67,10 @@
 | `mrna_polya_analyze` | MolTools | `MrnaTailCap.AnalyzeTail` | [doc](../../../../docs/mcp/tools/moltools/mrna_polya_analyze.md) |
 | `mrna_polya_build` | MolTools | `MrnaTailCap.BuildSegmentedPolyATail` | [doc](../../../../docs/mcp/tools/moltools/mrna_polya_build.md) |
 | `mrna_signal_insert` | MolTools | `MrnaSignal.Insert` | [doc](../../../../docs/mcp/tools/moltools/mrna_signal_insert.md) |
+| `mrna_utr_analyze_five_prime` | MolTools | `MrnaUtrDesign.AnalyzeFivePrimeUtr` | [doc](../../../../docs/mcp/tools/moltools/mrna_utr_analyze_five_prime.md) |
+| `mrna_utr_design_mirna_sites` | MolTools | `MrnaUtrDesign.DesignTargetSites` | [doc](../../../../docs/mcp/tools/moltools/mrna_utr_design_mirna_sites.md) |
+| `mrna_utr_library` | MolTools | `MrnaUtrDesign.Library` | [doc](../../../../docs/mcp/tools/moltools/mrna_utr_library.md) |
+| `mrna_utr_screen_mirna_sites` | MolTools | `MrnaUtrDesign.ScreenMiRnaSites` | [doc](../../../../docs/mcp/tools/moltools/mrna_utr_screen_mirna_sites.md) |
 | `oligo_concentration_from_absorbance` | MolTools | `ProbeDesigner.CalculateConcentration` | [doc](../../../../docs/mcp/tools/moltools/oligo_concentration_from_absorbance.md) |
 | `oligo_extinction_coefficient` | MolTools | `ProbeDesigner.CalculateExtinctionCoefficient` | [doc](../../../../docs/mcp/tools/moltools/oligo_extinction_coefficient.md) |
 | `optimize_codons` | MolTools | `CodonOptimizer.OptimizeSequence` | [doc](../../../../docs/mcp/tools/moltools/optimize_codons.md) |

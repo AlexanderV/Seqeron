@@ -6,6 +6,7 @@
 //         Kariko K et al. (2008) Mol Ther 16:1833. https://doi.org/10.1038/mt.2008.200
 //         Baiersdorfer M et al. (2019) Mol Ther Nucleic Acids 15:26. https://doi.org/10.1016/j.omtn.2019.02.018
 
+using Throws = NUnit.Framework.Throws;
 using Rows = Seqeron.Genomics.Tests.Unit.MolTools.MrnaImmunostim_OracleRows;
 
 namespace Seqeron.Genomics.Tests.Unit.MolTools;

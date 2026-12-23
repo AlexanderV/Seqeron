@@ -36,6 +36,7 @@ Tracks EHH outward from the focal SNP for the ancestral (`0`) and derived (`1`) 
 | `mapPositions` | number[] \| null | No | Genetic-map positions to integrate over |
 | `missingAlleleHandling` | string | No | `assume_shared` (default) or `exclude_chromosome` |
 | `missingAlleles` | string | No | Missing characters (default `".?"`; not `0`/`1`) |
+| `isAccessible` | boolean[] \| null | No | Optional genome accessibility mask (scikit-allel `is_accessible`): element i is the base at 1-based position i + 1, longer than the last position. Marker distances become the accessible fraction of each gap; `gapScale` is not applied, `maxGap` still tests the physical gap. |
 
 ## Output Schema
 

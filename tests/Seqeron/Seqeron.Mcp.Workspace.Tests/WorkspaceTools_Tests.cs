@@ -89,8 +89,10 @@ public class WorkspaceTools_Tests
             Assert.That(tool.Title, Is.Not.Null.And.Not.Empty, $"{toolName}: explicit Title (repo convention)");
             Assert.That(tool.ReadOnly, Is.EqualTo(expected.ReadOnly), $"{toolName}: ReadOnly flag (TestSpec section 2)");
             Assert.That(method.GetCustomAttribute<DescriptionAttribute>()?.Description, Is.Not.Null.And.Not.Empty, $"{toolName}: [Description]");
-            Assert.That(method.GetParameters().Select(p => p.Name), Is.EqualTo(expected.Parameters), $"{toolName}: parameter names");
-            foreach (ParameterInfo p in method.GetParameters())
+            // a CancellationToken is injected by the SDK and never appears in the input schema, so it is not a model-facing parameter
+            ParameterInfo[] modelFacing = method.GetParameters().Where(p => p.ParameterType != typeof(CancellationToken)).ToArray();
+            Assert.That(modelFacing.Select(p => p.Name), Is.EqualTo(expected.Parameters), $"{toolName}: parameter names");
+            foreach (ParameterInfo p in modelFacing)
                 Assert.That(p.GetCustomAttribute<DescriptionAttribute>()?.Description, Is.Not.Null.And.Not.Empty, $"{toolName}.{p.Name}: [Description]");
         });
     }
@@ -239,6 +241,67 @@ public class WorkspaceTools_Tests
             Assert.That(read.Truncated, Is.True, "truncated flag set (file is 1 MiB)");
             Assert.That(read.Text, Does.Not.Contain("\uFFFD"), "UTF-8 sequence never split (no replacement character)");
             Assert.That(read.Text, Is.EqualTo(text[..500]), "prefix of the file");
+        });
+    }
+
+    // M41 - a maxBytes outside 1 ... 1,048,576 surfaces as a WorkspaceException with WorkspaceError.TooLarge: TestSpec
+    // M35 says "input validation errors surface as WorkspaceException", and TooLarge is the published enum member for
+    // "a size limit was exceeded" (it was dead code before).
+    [TestCase(0)]
+    [TestCase(-1)]
+    [TestCase(WorkspaceTools.MaxReadBytesLimit + 1)]
+    [TestCase(int.MaxValue)]
+    public void ReadText_WithAnOutOfRangeCap_ThrowsWorkspaceExceptionTooLarge(int maxBytes)
+    {
+        File.WriteAllText(Path.Combine(_rootDir, "small.txt"), "abc");
+
+        var ex = Assert.Throws<WorkspaceException>(() => _tools.WorkspaceReadText("small.txt", maxBytes));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.Error, Is.EqualTo(WorkspaceError.TooLarge), "M35: the range violation is a WorkspaceException, not a bare ArgumentOutOfRangeException");
+            Assert.That(ex, Is.InstanceOf<ArgumentException>(), "INV-16: the message reaches the model through the existing error filter");
+            Assert.That(ex.Message, Does.Contain("1048576").Or.Contain("1,048,576"), "the message names the accepted range");
+            Assert.That(ex.Message, Does.Not.Contain(_scratch.Base), "INV-14: no absolute path");
+        });
+    }
+
+    // M42 - workspace_info reports both caps: maxReadBytes is the largest accepted value, defaultReadBytes what a call
+    // that passes nothing gets. Reporting only the maximum made a client over-estimate the default by 16x (deviation 1).
+    [Test]
+    public void WorkspaceInfo_ReportsBothTheDefaultAndTheMaximumReadCap()
+    {
+        File.WriteAllText(Path.Combine(_rootDir, "info.txt"), "abc");
+        WorkspaceInfoResult info = _tools.WorkspaceInfo();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(info.MaxReadBytes, Is.EqualTo(WorkspaceTools.MaxReadBytesLimit), "largest accepted maxBytes");
+            Assert.That(info.MaxReadBytes, Is.EqualTo(1_048_576), "documented value of workspace_info.mcp.json");
+            Assert.That(info.DefaultReadBytes, Is.EqualTo(WorkspaceTools.DefaultMaxReadBytes), "what a call without maxBytes reads (ASM-02)");
+            Assert.That(info.DefaultReadBytes, Is.EqualTo(65_536), "documented value of workspace_info.mcp.json");
+            Assert.That(_tools.WorkspaceReadText("info.txt", info.DefaultReadBytes).Size, Is.EqualTo(3), "the reported default is an accepted cap");
+            Assert.That(_tools.WorkspaceReadText("info.txt", info.MaxReadBytes).Size, Is.EqualTo(3), "the reported maximum is an accepted cap");
+        });
+    }
+
+    // M37 - the tools that touch the file system take the CancellationToken the C# SDK injects on a cancellation
+    // notification ("Server tool methods receive a CancellationToken ... Pass this token through to any async
+    // operations so they stop promptly"); it is injected, not model-facing, so it carries no [Description].
+    [TestCase("workspace_describe")]
+    [TestCase("workspace_read_text")]
+    [TestCase("workspace_write_text")]
+    public void FileSystemTool_AcceptsTheInjectedCancellationToken(string toolName)
+    {
+        var (method, _) = RegisteredTools().Single(t => t.Tool.Name == toolName);
+        ParameterInfo last = method.GetParameters()[^1];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(last.ParameterType, Is.EqualTo(typeof(CancellationToken)),
+                $"{toolName}: MCP cancellation must be able to stop the work (S2 / SDK docs)");
+            Assert.That(last.GetCustomAttribute<DescriptionAttribute>(), Is.Null, $"{toolName}: the token is injected by the SDK, not a model-facing parameter");
+            Assert.That(last.HasDefaultValue, Is.True, $"{toolName}: callers inside the process may omit it");
         });
     }
 

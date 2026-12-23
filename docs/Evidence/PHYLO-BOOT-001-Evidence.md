@@ -155,3 +155,10 @@
 ## Distance options in tree building and bootstrap (2026-12-23)
 
 ape `dist.dna(model="JC69", gamma=0.5, pairwise.deletion=TRUE/FALSE)` + `nj`: matrices and path lengths locked in `PhylogeneticAnalyzer_TreeDistanceOptions_Tests.cs`.
+
+## R3-WP-D / R3-WP-F: consensus trees and booster auxiliary outputs (2026-12-23)
+
+- Margush T, McMorris FR (1981) Consensus n-trees. Bull Math Biol 43:239-244 (M_l family: clades in more than a proportion l >= 1/2 of the trees). Implementations opened: ape 5.7.1 `consensus` (R source printed: `p == 0.5` becomes 0.5000001, `sel <- bs >= p * ntree`), PHYLIP 3.697 `cons.c` / `consense.c` (source of the Ubuntu `phylip` package: `censor()` keeps `2*timesseen > ntrees` for MR, `eliminate()` drops groups incompatible with preceding ones sorted by frequency for MRe), Biopython 1.89 `Bio.Phylo.Consensus.strict_consensus` / `majority_consensus`.
+- Oracles run: ape `consensus` (3 x 300 random tree sets, strict and p = 0.5/0.7/0.8, rooted and unrooted: identical), PHYLIP `consense` binary (3 x 300 sets, strict / MR / MRe: identical except equal-frequency incompatible clades in MRe, where PHYLIP's hash order decides and the library's result was verified to be a valid greedy consensus), Biopython strict/majority (rooted).
+- booster (evolbioinfo/booster, built from source): `tbe()` in `src/booster.c` for `MeanMinDist`, `tIndex`, `species_to_move()`; 600 random sets agree to the printed 6 digits (see Bootstrap_Analysis.md 5.5).
+- Decision: the extended majority rule is not unique for equal-frequency incompatible clades; ordinal clade-key order is used (documented, no source defines it).

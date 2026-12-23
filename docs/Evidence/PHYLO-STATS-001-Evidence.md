@@ -157,3 +157,7 @@
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+
+## R3-WP-D: node depths (2026-12-23)
+
+Biopython 1.89 `Bio/Phylo/BaseTree.py` `TreeMixin.depths(unit_branch_lengths=False)` (source printed): `depths[root] = root.branch_length or 0`, each child adds `child.branch_length or 0` (or 1). `GetNodeDepths` reproduces it iteratively; 2,000 random trees compared (78,308 depths).
