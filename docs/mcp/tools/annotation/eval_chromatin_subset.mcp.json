@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "eval_chromatin_subset",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.EvalSubset",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L341",
+  "description": "ChromHMM EvalSubset (v1.28): applies the model with the excluded marks treated as missing and cross-tabulates each bin's state against its all-marks state (hard: states or segments; soft: posterior). Returns the confusion counts, the row-normalized matrix and ChromHMM's confusion file text.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "model": {
+        "type": "string",
+        "description": "ChromHMM model file text"
+      },
+      "sequences": {
+        "type": "array",
+        "description": "{bins[bin][mark], and one of states (1-based), segments, posterior}"
+      },
+      "includeMarks": {
+        "type": "string",
+        "description": "0/1 per model mark"
+      },
+      "binSize": {
+        "type": "integer",
+        "description": "-b, default 200 (segments)"
+      },
+      "stateLabel": {
+        "type": "string",
+        "description": "State label letter, default E"
+      }
+    },
+    "required": [
+      "model",
+      "sequences",
+      "includeMarks"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "includeMarks": {
+        "type": "string",
+        "description": "Mask"
+      },
+      "marks": {
+        "type": "array",
+        "description": "Included marks"
+      },
+      "confusion": {
+        "type": "array",
+        "description": "[full state][subset state]"
+      },
+      "normalized": {
+        "type": "array",
+        "description": "Row-normalized"
+      },
+      "text": {
+        "type": "string",
+        "description": "ChromHMM confusion file text"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Mask length/characters, sequence without or with both assignments (ArgumentException); unparsable model (FormatException)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Hand-checkable example",
+      "input": {
+        "model": "<model text>",
+        "sequences": [
+          {
+            "bins": [
+              [
+                1,
+                1
+              ],
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                0,
+                0
+              ]
+            ],
+            "states": [
+              1,
+              1,
+              3,
+              3
+            ]
+          }
+        ],
+        "includeMarks": "10"
+      },
+      "output": "`confusion` sums to 4 bins"
+    }
+  ]
+}

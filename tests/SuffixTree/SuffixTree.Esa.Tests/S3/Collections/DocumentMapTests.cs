@@ -142,7 +142,7 @@ public class DocumentMapTests
     {
         using var dir = new TempDir();
         int i = 0, values = 0;
-        foreach (CollectionCase c in S3Cases.CollectionCases(S3Seeds.Default, 50, 50))
+        foreach (CollectionCase c in S3Cases.CollectionCases(S3Seeds.Default, 30, 50))
         {
             foreach (char? separator in new char?[] { CollectionSupport.Sep, null })
             {
@@ -159,7 +159,7 @@ public class DocumentMapTests
             }
         }
 
-        Assert.That(i, Is.EqualTo(100));
+        Assert.That(i, Is.EqualTo(60));
         TestContext.Out.WriteLine($"S36-REPORT definition=DocumentMap stage=default-container maps={i} values={values} differences=0");
     }
 

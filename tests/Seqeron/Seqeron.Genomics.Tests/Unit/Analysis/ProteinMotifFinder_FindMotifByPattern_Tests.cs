@@ -424,6 +424,34 @@ public class ProteinMotifFinder_FindMotifByPattern_Tests
     public void ExpectedRandomMatches_ReproducesScanProsite(string pattern, double printed) =>
         Assert.That(ExpectedRandomMatches(pattern, 50_000_000), Is.EqualTo(printed).Within(15).Percent);
 
+    // E6 — long repetition ranges: the sum over every combination of gap lengths
+    // (tools/review/oracles/B14/expected_random_matches_oracle.py, combination_sum).
+    [TestCase("A-x(0,1000)-C", 5000, 5379.5404316453805)]
+    [TestCase("L(3,500)-A", 2000, 0.15585649690931339)]
+    [TestCase("x*", 10_000_000, 50_000_005_000_000.0)] // every span: N(N + 1) / 2
+    [TestCase("A-[GA>]", 1, 0.0787945)] // the '>' alternative consumes nothing
+    public void ExpectedRandomMatches_LongRanges(string pattern, int residues, double expected) =>
+        Assert.That(ExpectedRandomMatches(pattern, residues), Is.EqualTo(expected).Within(1e-12).Percent);
+
+    // E7 — x(2147483647) is an exact repetition, not the Kleene star; huge counts neither overflow nor wrap.
+    [Test]
+    public void ExpectedRandomMatches_HugeRepetitionsAndTextLengths()
+    {
+        const double pR = 0.0540978, pG = 0.0695071, pD = 0.0535222;
+        Assert.Multiple(() =>
+        {
+            Assert.That(ExpectedRandomMatches("x(2147483647)", 100), Is.Zero);
+            Assert.That(ExpectedRandomMatches("A-x(2147483647)", int.MaxValue), Is.Zero);
+            Assert.That(ExpectedRandomMatches("x(2147483647)-x(2147483647)", int.MaxValue), Is.Zero);
+            Assert.That(ExpectedRandomMatches("x(0,2147483647)", 3), Is.EqualTo(6), "spans of length 1, 2, 3");
+            Assert.That(ExpectedRandomMatches("R-G-D", int.MaxValue),
+                Is.EqualTo((int.MaxValue - 2.0) * pR * pG * pD).Within(1e-12).Percent);
+            Assert.That(
+                Assert.Throws<ArgumentOutOfRangeException>(() => ExpectedRandomMatches("x(0,2147483647)", int.MaxValue))!.ParamName,
+                Is.EqualTo("prositePattern"));
+        });
+    }
+
     [Test]
     public void ExpectedRandomMatches_EdgeCases()
     {

@@ -64,9 +64,11 @@ public class EpigeneticsAnalyzer_Imprinting_Tests
         var ok = new[] { ("A", 0, 10, 0.9, 0.1) };
         Assert.DoesNotThrow(() => EpigeneticsAnalyzer.PredictImprintedGenes(ok).ToList());
         Assert.Throws<ArgumentNullException>(() => EpigeneticsAnalyzer.PredictImprintedGenes(null!));
-        Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.PredictImprintedGenes(ok, 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.PredictImprintedGenes(ok, 1.5));
-        Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.PredictImprintedGenes(ok, double.NaN));
+#pragma warning disable CS0618 // retired legacy overload: its minDifference contract is still locked
+        Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.PredictImprintedGenesLegacy(ok, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.PredictImprintedGenesLegacy(ok, 1.5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.PredictImprintedGenesLegacy(ok, double.NaN));
+#pragma warning restore CS0618
         Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.PredictImprintedGenes([("B", 0, 10, double.NaN, 0.1)]));
         Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.PredictImprintedGenes([("C", 0, 10, 1.2, 0.1)]));
         Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.PredictImprintedGenes([("D", 0, 10, 0.5, -0.1)]));
@@ -76,6 +78,9 @@ public class EpigeneticsAnalyzer_Imprinting_Tests
     [Test]
     public void FractionScreen_EqualAlleles_NeverReported()
     {
-        Assert.That(EpigeneticsAnalyzer.PredictImprintedGenes([("E", 0, 10, 0.5, 0.5)], 1e-9), Is.Empty);
+#pragma warning disable CS0618
+        Assert.That(EpigeneticsAnalyzer.PredictImprintedGenesLegacy([("E", 0, 10, 0.5, 0.5)], 1e-9), Is.Empty);
+#pragma warning restore CS0618
+        Assert.That(EpigeneticsAnalyzer.PredictImprintedGenes([("E", 0, 10, 0.5, 0.5)]), Is.Empty);
     }
 }

@@ -5,14 +5,14 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "IndexedFasta.BuildIndex",
-  "docRef": "Seqeron.Genomics.IO/IndexedFasta.cs#L99",
-  "description": "Index an uncompressed FASTA or FASTQ file of the workspace like 'samtools faidx' and write the .fai file into the workspace.",
+  "docRef": "Seqeron.Genomics.IO/IndexedFasta.cs#L148",
+  "description": "Index a FASTA or FASTQ file of the workspace (plain or BGZF) like 'samtools faidx' and write the .fai file (and for BGZF the .gzi) into the workspace.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "fastaHandle": {
         "type": "string",
-        "description": "Workspace handle of the uncompressed FASTA or FASTQ file",
+        "description": "Workspace handle of the FASTA or FASTQ file, plain or BGZF-compressed",
         "minLength": 1
       },
       "faiHandle": {
@@ -25,7 +25,7 @@
       },
       "overwrite": {
         "type": "boolean",
-        "description": "Replace the .fai file if it exists",
+        "description": "Replace the .fai and .gzi files if they exist",
         "default": false
       },
       "maxEntries": {
@@ -34,6 +34,14 @@
         "minimum": 0,
         "maximum": 10000,
         "default": 100
+      },
+      "gziHandle": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "BGZF only: handle of the .gzi to write; must end in '.gzi' (default: fastaHandle + '.gzi')",
+        "default": null
       }
     },
     "required": [
@@ -140,6 +148,26 @@
       "entriesTruncated": {
         "type": "boolean",
         "description": "True if not all entries are listed"
+      },
+      "gzi": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "size",
+          "sha256"
+        ],
+        "description": "BGZF only: handle of the written .gzi file; omitted for plain input"
       }
     },
     "required": [
@@ -167,7 +195,7 @@
     },
     {
       "code": 2001,
-      "message": "The file cannot be indexed (uneven line lengths, blank line inside a sequence, mixed records, no record)."
+      "message": "The file cannot be indexed (uneven line lengths, blank line inside a sequence, mixed records, no record, plain gzip, corrupt BGZF)."
     }
   ],
   "examples": [

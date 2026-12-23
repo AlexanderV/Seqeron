@@ -1,5 +1,24 @@
 # Validation Report: ONCO-NEO-001 — Neoantigen Candidate Peptide Window Generation
 
+## Current state (review campaign 2026-09, audit A1-7, 2026-12-23)
+
+- **Canonical method:** `OncologyAnalyzer.GenerateNeoantigenPeptides(string wildTypeProtein, char mutantResidue, int mutationPosition, int minLength = 8, int maxLength = 14)`; constants `MhcClassIMinPeptideLength = 8`, `MhcClassIMaxPeptideLength = 14` (NetMHCpan-4.1 window; pVACseq's 8–11 via `maxLength: 11`).
+- **Stage A:** PASS-WITH-NOTES (default length 8–14 vs the old 8–11 text aligned; stop-gain behaviour was unspecified).
+- **Stage B:** FAIL → FIXED. The first review (2026-09-28) fixed F1: a stop-gain substitution returned windows containing `*`; it now returns nothing, as pVACseq does. Audit A1-7 (2026-12-23) closed the remaining divergences from `fasta_generator.py` that the first review had listed as "not reproduced":
+  1. the per-length variant drop when every mutant k-mer of the (2k−1) window occurs in the wild-type window (l.288-292);
+  2. the supported-residue rules (l.272-286: one non-standard residue trimmed at each window end, otherwise the length is dropped; no returned peptide holds a non-standard residue);
+  3. `mutantResidue` validation (20 upper-case standard residues or `*`, `ArgumentException` otherwise; **public behaviour change**: before, any character was accepted);
+  4. `maxLength = int.MaxValue` looped forever (`k++` overflow); lengths are now clamped to the protein length.
+- **Sources opened:** pVACtools `fasta_generator.py`, `run_utils.py`, `pipeline.py`, `output_parser.py` (raw.githubusercontent.com master, byte-identical to the PyPI wheel pvactools 7.1.7); details and line numbers in `docs/Evidence/ONCO-NEO-001-Evidence.md`.
+- **Reference cross-check:** `tools/review/oracles/B26/pvacseq_windows.py` (line-by-line copy of the lines above). The C# method equals the oracle in 65 968 random cases (low-complexity repeats, non-standard residues at the ends and inside, stop-gains, lengths 1–19), 0 differences; the previous implementation differed in 1 921 of the first 5 999.
+- **Documented divergences (non-standard input only):** mutant `X` is rejected (pVACseq treats it as a stop); a wild-type non-standard residue AT the substitution at a window end yields no peptide (pVACseq's own output parser fails or mis-pairs there); stop-gain at residue 1 returns an empty list (pVACseq raises `IndexError`).
+- **End-state:** FIXED. Frameshift, in-frame indel, fusion and `downstream_sequence_length` are other units (NEO-FRAMESHIFT-001, NEO-INFRAME-001, NEO-FUSION-001).
+
+The text below is the original 2026-06-16 report, kept as history (its default length 8–11, "no defect" and "No edits" verdicts are superseded by the section above).
+
+---
+
+
 - **Validated:** 2026-06-16   **Area:** Oncology
 - **Canonical method(s):** `OncologyAnalyzer.GenerateNeoantigenPeptides(string wildTypeProtein, char mutantResidue, int mutationPosition, int minLength = 8, int maxLength = 11)` → `IReadOnlyList<NeoantigenPeptide>`; constants `MhcClassIMinPeptideLength = 8`, `MhcClassIMaxPeptideLength = 11`.
 - **Stage A verdict:** PASS

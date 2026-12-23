@@ -101,7 +101,8 @@ public class NumPyRandom_Tests
             Assert.That(seeded, Is.EqualTo(new[] { 5, 9, 3, 0, 4, 1, 7, 2, 6, 8 }));
             Assert.That(thousand.Take(12), Is.EqualTo(new[] { 131, 203, 50, 585, 138, 632, 328, 461, 924, 479, 195, 221 }));
             Assert.That(thousand.Zip(Enumerable.Range(0, 1000), (a, b) => (long)a * b).Sum(), Is.EqualTo(247982031L));
-            Assert.Throws<NotSupportedException>(() => NumPyRandom.Create(RandomStream.NumPyPcg64, 1).Shuffle(new[] { 1, 2 }));
+            // Generator.shuffle (default_rng) is supported since audit R2-A3.6 (BaumWelchHmm_Tests checks its values)
+            Assert.DoesNotThrow(() => NumPyRandom.Create(RandomStream.NumPyPcg64, 1).Shuffle(new[] { 1, 2 }));
             Assert.DoesNotThrow(() => NumPyRandom.RandomState(1u).Shuffle(Array.Empty<int>()));
         });
     }

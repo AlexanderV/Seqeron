@@ -73,6 +73,7 @@ with it as printed on the test set of 69 proteins and three Pfam profiles.
 | 1005 | E-value limits, z and domZ must be greater than 0 |
 | 1006 | The text is not a valid HMMER3 amino-acid profile |
 | 1007 | The profile has no `STATS LOCAL` lines, or not the requested cutoff line |
+| 1008 | Score thresholds and `f1`/`f2`/`f3` must be numbers (NaN is rejected) |
 
 ## Examples
 
@@ -103,9 +104,9 @@ with it as printed on the test set of 69 proteins and three Pfam profiles.
       "hits": [
         {
           "name": "SRC_SH3",
-          "eValue": 2.6207925526363968e-23,
-          "score": 68.68418668374781,
-          "bias": 0.025555923138181297,
+          "eValue": 2.6208356961333098e-23,
+          "score": 68.68416595458984,
+          "bias": 0.025569327136545854,
           "included": true,
           "domains": [
             {
@@ -115,10 +116,10 @@ with it as printed on the test set of 69 proteins and three Pfam profiles.
               "alignmentTo": 50,
               "hmmFrom": 1,
               "hmmTo": 48,
-              "score": 68.5407008761854,
-              "bias": 0.025555923138181297,
-              "conditionalEValue": 1.4528527606917095e-23,
-              "independentEValue": 2.905705521383419e-23,
+              "score": 68.54069519042969,
+              "bias": 0.025569327136545854,
+              "conditionalEValue": 1.452860732937177e-23,
+              "independentEValue": 2.905721465874354e-23,
               "included": true,
               "statePath": "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
               "alignedTarget": "VALYDYESRTETDLSFKKGERLQIVNNTEGDWWLAHSLSTGQTGYIPS"

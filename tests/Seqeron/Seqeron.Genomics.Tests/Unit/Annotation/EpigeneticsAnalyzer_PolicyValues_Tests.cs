@@ -79,9 +79,19 @@ public class EpigeneticsAnalyzer_PolicyValues_Tests
     }
 
     [Test]
-    public void LegacyOverload_KeepsDeclaredPolicyFormulas()
+    public void Default_IsTheAkbariCriterion_AndLegacyOverloadKeepsDeclaredPolicyFormulas()
     {
-        var g = EpigeneticsAnalyzer.PredictImprintedGenes(new[] { ("G", 0, 10, 0.9, 0.1) }).Single();
+        var genes = new[] { ("G", 0, 10, 0.9, 0.1), ("H", 0, 10, 0.6, 0.35), ("I", 0, 10, 0.6, 0.45) };
+        var def = EpigeneticsAnalyzer.PredictImprintedGenes(genes).ToList();
+        var byCriterion = EpigeneticsAnalyzer.PredictImprintedGenesByCriterion(genes, EpigeneticsAnalyzer.ImprintingCriterion.Akbari2022Delta).ToList();
+        Assert.That(def, Is.EqualTo(byCriterion));
+        Assert.That(def.Select(x => x.GeneId), Is.EqualTo(new[] { "G", "H" }), "|Δ| 0.8 and 0.25 exceed 0.20; 0.15 does not");
+        Assert.That(def.Select(x => x.ImprintingScore), Is.EqualTo(new[] { 0.8, 0.25 }).Within(1e-12));
+        Assert.That(def.All(x => x.HasDMR), Is.True);
+
+#pragma warning disable CS0618
+        var g = EpigeneticsAnalyzer.PredictImprintedGenesLegacy(new[] { ("G", 0, 10, 0.9, 0.1) }).Single();
+#pragma warning restore CS0618
         Assert.That(g.ImprintingScore, Is.EqualTo(0.8 / 1.01).Within(1e-12));   // legacy relative score
         Assert.That(g.HasDMR, Is.True);
     }
@@ -166,24 +176,11 @@ public class EpigeneticsAnalyzer_PolicyValues_Tests
     }
 
     [Test]
-    public void SignatureTable_RemainsAvailable_AndAgreesWithRoadmap18On39Of64Patterns()
-    {
-        int agree = 0;
-        for (int mask = 0; mask < 64; mask++)
-        {
-            double V(int bit) => (mask >> bit & 1) == 1 ? 0.9 : 0.0;
-            var table = EpigeneticsAnalyzer.PredictChromatinState(V(0), V(1), V(2), V(3), V(4), V(5), method: EpigeneticsAnalyzer.ChromatinStateMethod.SignatureTable);
-            if (table == Abbr(Roadmap18Oracle[mask])) agree++;
-        }
-
-        Assert.That(agree, Is.EqualTo(39));
-    }
-
-    [Test]
     public void DefaultMethod_IsRoadmap18()
     {
         Assert.That(EpigeneticsAnalyzer.PredictChromatinState(0, 0, 0, 0, 0, 0.9), Is.EqualTo(ChromatinState.ZnfRepeats));
-        Assert.That(EpigeneticsAnalyzer.PredictChromatinState(0, 0, 0, 0, 0, 0.9, method: EpigeneticsAnalyzer.ChromatinStateMethod.SignatureTable), Is.EqualTo(ChromatinState.Heterochromatin));
+        Assert.That(Enum.GetNames<EpigeneticsAnalyzer.ChromatinStateMethod>(), Is.EqualTo(new[] { "Roadmap18", "Roadmap15" }),
+            "R2-A7.3: the unsourced hand-written SignatureTable decoder was retired");
     }
 
     [Test]
@@ -197,19 +194,18 @@ public class EpigeneticsAnalyzer_PolicyValues_Tests
         Assert.That(quies.Posterior, Is.EqualTo(0.7264289318774744).Within(1e-9));
     }
 
-    [TestCase("H3K4me3", ChromatinState.ActivePromoter, ChromatinState.ActivePromoter, ChromatinState.ActivePromoter)]
-    [TestCase("H3K4me1", ChromatinState.WeakEnhancer, ChromatinState.WeakEnhancer, ChromatinState.WeakEnhancer)]
-    [TestCase("H3K27ac", ChromatinState.ActiveEnhancer, ChromatinState.ActiveEnhancer, ChromatinState.LowSignal)]
-    [TestCase("H3K36me3", ChromatinState.Transcribed, ChromatinState.Transcribed, ChromatinState.Transcribed)]
-    [TestCase("H3K27me3", ChromatinState.Repressed, ChromatinState.Repressed, ChromatinState.Repressed)]
-    [TestCase("H3K9me3", ChromatinState.Heterochromatin, ChromatinState.ZnfRepeats, ChromatinState.Heterochromatin)]
-    [TestCase("H3K9ac", ChromatinState.ActivePromoter, ChromatinState.LowSignal, ChromatinState.LowSignal)]
-    public void AnnotateHistoneModifications_SingleMark_ByMethod(string mark, ChromatinState table, ChromatinState r18, ChromatinState r15)
+    [TestCase("H3K4me3", ChromatinState.ActivePromoter, ChromatinState.ActivePromoter)]
+    [TestCase("H3K4me1", ChromatinState.WeakEnhancer, ChromatinState.WeakEnhancer)]
+    [TestCase("H3K27ac", ChromatinState.ActiveEnhancer, ChromatinState.LowSignal)]
+    [TestCase("H3K36me3", ChromatinState.Transcribed, ChromatinState.Transcribed)]
+    [TestCase("H3K27me3", ChromatinState.Repressed, ChromatinState.Repressed)]
+    [TestCase("H3K9me3", ChromatinState.ZnfRepeats, ChromatinState.Heterochromatin)]
+    [TestCase("H3K9ac", ChromatinState.LowSignal, ChromatinState.LowSignal)]
+    public void AnnotateHistoneModifications_SingleMark_ByMethod(string mark, ChromatinState r18, ChromatinState r15)
     {
         // numpy: single H3K27ac → EnhA2, H3K27me3 → ReprPC, H3K36me3 → Tx, H3K4me1 → EnhWk, H3K4me3 → TssFlnk, H3K9me3 → ZNF/Rpts (18);
         //        15-state: ReprPC, Tx, Enh, TssA, Het; H3K27ac / H3K9ac are not marks of the 15-state model, H3K9ac not of the 18-state one.
         var input = new[] { (0, 100, mark, 0.9) };
-        Assert.That(Annotate(input, EpigeneticsAnalyzer.ChromatinStateMethod.SignatureTable), Is.EqualTo(table));
         Assert.That(Annotate(input, EpigeneticsAnalyzer.ChromatinStateMethod.Roadmap18), Is.EqualTo(r18));
         Assert.That(Annotate(input, EpigeneticsAnalyzer.ChromatinStateMethod.Roadmap15), Is.EqualTo(r15));
         // Default = Roadmap18; a signal below the presence threshold is an absent mark → Quies/LowSignal under every method.

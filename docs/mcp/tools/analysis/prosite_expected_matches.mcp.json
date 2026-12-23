@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.ExpectedRandomMatches",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L460",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L467",
   "description": "Expected number of random matches of a PROSITE pattern in residueCount residues (Swiss-Prot composition), the statistic ScanProsite prints for a user pattern.",
   "inputSchema": {
     "type": "object",
@@ -13,7 +13,7 @@
       "prositePattern": { "type": "string", "description": "PROSITE-format pattern", "minLength": 1 },
       "residueCount": {
         "type": "integer",
-        "description": "Number of residues searched (default 50000000, as ScanProsite). Memory grows with it when the pattern has a Kleene star",
+        "description": "Number of residues searched (default 50000000, as ScanProsite). Run time grows with it when the pattern has a Kleene star",
         "minimum": 0,
         "default": 50000000
       }

@@ -342,6 +342,71 @@ public sealed class OncologyNeoantigenFuzzTests
 
     #endregion
 
+    #region ONCO-NEO-001 — MC: arbitrary characters in the protein (pVACseq supported-residue rules)
+
+    [Test]
+    [CancelAfter(30_000)]
+    public void GenerateNeoantigenPeptides_ArbitraryProteinCharacters_NeverCrash_PeptidesHoldStandardResiduesOnly()
+    {
+        // pVACseq fasta_generator.py l.272-286: one unsupported residue is trimmed at each window end, an unsupported
+        // residue left inside drops the length; nothing else (no exception) happens to the protein. A returned peptide
+        // therefore never holds a non-standard residue and its wild-type peptide is the protein substring at the same
+        // coordinates. The alphabet mixes standard residues with X U * B lower case digits space '\0' and a non-BMP pair.
+        const string alphabet = "ACDEFGHIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWYXU*Bz0 \0\uD83D\uDE00";
+        var rng = new Random(109_007);
+        for (int trial = 0; trial < 400; trial++)
+        {
+            int proteinLength = rng.Next(1, 45);
+            var chars = new char[proteinLength];
+            for (int i = 0; i < proteinLength; i++)
+            {
+                chars[i] = alphabet[rng.Next(alphabet.Length)];
+            }
+            string wt = new(chars);
+            int pos = rng.Next(1, proteinLength + 1);
+            char mut = wt[pos - 1] == 'W' ? 'A' : 'W';
+            int minLength = rng.Next(1, 12);
+            int maxLength = minLength + rng.Next(0, 6);
+
+            var act = () => GenerateNeoantigenPeptides(wt, mut, pos, minLength, maxLength);
+            act.Should().NotThrow("a non-standard residue in the protein is trimmed or drops a length, never an exception");
+
+            foreach (var p in act())
+            {
+                p.MutantPeptide.Should().MatchRegex("^[ACDEFGHIKLMNPQRSTVWY]+$", "no non-standard residue in a returned mutant peptide");
+                p.WildTypePeptide.Should().MatchRegex("^[ACDEFGHIKLMNPQRSTVWY]+$", "no non-standard residue in a returned wild-type peptide");
+                p.WildTypePeptide.Should().Be(wt.Substring(p.StartPosition - 1, p.Length));
+                (p.StartPosition + p.MutationOffset).Should().Be(pos);
+                p.Length.Should().BeInRange(minLength, maxLength);
+            }
+        }
+    }
+
+    [Test]
+    public void GenerateNeoantigenPeptides_MutantResidueOutsideTheAlphabet_IsRejected_NotSilentlyEmpty()
+    {
+        // The documented outcome for a mutant residue that is neither a standard residue nor '*' is an ArgumentException on
+        // 'mutantResidue' for every protein, whatever its length or position (never an empty list that hides the mistake).
+        var rng = new Random(109_008);
+        const string bad = "XUBZJOxuc01 -?\0\uD83D";
+        for (int trial = 0; trial < 100; trial++)
+        {
+            int proteinLength = rng.Next(1, 40);
+            var chars = new char[proteinLength];
+            for (int i = 0; i < proteinLength; i++)
+            {
+                chars[i] = AminoAcids[rng.Next(AminoAcids.Length)];
+            }
+            int pos = rng.Next(1, proteinLength + 1);
+            char mut = bad[rng.Next(bad.Length)];
+
+            var act = () => GenerateNeoantigenPeptides(new string(chars), mut, pos);
+            act.Should().Throw<ArgumentException>().Which.ParamName.Should().Be("mutantResidue");
+        }
+    }
+
+    #endregion
+
     #region ONCO-NEO-001 — MC: non-coding / no peptide consequence (empty result, never a throw)
 
     [Test]

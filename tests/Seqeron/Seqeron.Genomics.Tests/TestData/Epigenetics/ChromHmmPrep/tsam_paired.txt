@@ -1,0 +1,2 @@
+A	H3K27ac	P_k27ac.sam
+A	H3K4me3	P_k4me3.sam

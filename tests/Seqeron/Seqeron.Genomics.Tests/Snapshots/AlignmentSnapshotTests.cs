@@ -68,7 +68,7 @@ public class DisorderSnapshotTests
                 r.Start,
                 r.End,
                 r.RegionType,
-                r.Confidence,
+                r.ScoreMargin,
                 r.MeanScore
             }).ToList()
         });

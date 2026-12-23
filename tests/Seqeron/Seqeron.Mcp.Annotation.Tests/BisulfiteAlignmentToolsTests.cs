@@ -96,4 +96,111 @@ public class BisulfiteAlignmentToolsTests
             Assert.Throws<ArgumentNullException>(() => AnnotationTools.AlignBisulfiteReads(Genome, null!));
         });
     }
+
+    // ---- R2-A5: paired-end, local, --non_bs_mm, --ambig_bam, routing, phred64 -------------------------------------------------------
+
+    private static string Rc(string s) => Genomics.Core.SequenceExtensions.ReverseComplementAcgt(s);
+
+    private static BisulfitePairInputDto TopPair(string name, int start, int length, int mate2Start, int mate2Length, params int[] methylated)
+    {
+        string fragment = EpigeneticsAnalyzer.SimulateBisulfiteConversion(Chr.Substring(start, length), methylated.Select(p => p - start).ToHashSet());
+        string mate2 = Rc(EpigeneticsAnalyzer.SimulateBisulfiteConversion(Chr.Substring(mate2Start, mate2Length), methylated.Select(p => p - mate2Start).ToHashSet()));
+        return new BisulfitePairInputDto(name, fragment, mate2);
+    }
+
+    [Test]
+    public void AlignBisulfiteReadPairs_TopStrandPair_IsUniqueOtAndEqualsTheLibrary()
+    {
+        var pair = TopPair("p1", 10, 45, 60, 45, 27, 38, 70);
+        var result = AnnotationTools.AlignBisulfiteReadPairs(Genome, [pair]);
+
+        var a = result.Alignments.Single();
+        var expected = EpigeneticsAnalyzer.AlignBisulfiteReadPairs(new EpigeneticsAnalyzer.BisulfiteGenome("chrT", Chr),
+            [new EpigeneticsAnalyzer.BisulfitePairInput("p1", pair.Sequence1, pair.Sequence2)]).Single();
+        Assert.That((a.Status, a.Chromosome, a.Position1, a.Position2, a.Strand, a.Cigar1, a.Cigar2, a.Score, a.Mapq),
+            Is.EqualTo(("Unique", "chrT", (int?)10, (int?)60, "OT", "45M", "45M", (int?)0, (int?)expected.Mapq)));
+        Assert.That((a.ReferenceEnd1, a.ReferenceEnd2, a.SecondBestScore), Is.EqualTo(((int?)55, (int?)105, expected.SecondBestScoreSum)));
+        Assert.That((result.Report.Sequences, result.Report.UniqueBest, result.Report.OriginalTop), Is.EqualTo((1, 1, 1)));
+        Assert.That(a.NonBisulfiteMismatches1, Is.EqualTo(0));
+        Assert.That(a.NonBisulfiteMismatches2, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void AlignBisulfiteReadPairs_FragmentLimitsAndDovetail_AreForwarded()
+    {
+        var pair = TopPair("p1", 10, 45, 60, 45, 27, 38, 70);
+        // Fragment 10..105 = 95 bp: -X 80 rejects it, -I 100 rejects it, -I 95 accepts it.
+        Assert.That(AnnotationTools.AlignBisulfiteReadPairs(Genome, [pair], maxFragmentLength: 80).Alignments.Single().Status, Is.EqualTo("Unaligned"));
+        Assert.That(AnnotationTools.AlignBisulfiteReadPairs(Genome, [pair], minFragmentLength: 100).Alignments.Single().Status, Is.EqualTo("Unaligned"));
+        Assert.That(AnnotationTools.AlignBisulfiteReadPairs(Genome, [pair], minFragmentLength: 95).Alignments.Single().Status, Is.EqualTo("Unique"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.AlignBisulfiteReadPairs(Genome, [pair], maxFragmentLength: 5000));
+    }
+
+    [Test]
+    public void MethylationFromBisulfiteReadPairs_EqualsAlignThenCallThroughTheLibrary()
+    {
+        var pairs = new[] { TopPair("p1", 10, 45, 60, 45, 27, 38, 70), TopPair("p2", 20, 50, 50, 50, 27, 61) };
+        var result = AnnotationTools.MethylationFromBisulfiteReadPairs(Genome, pairs, contexts: ["CpG", "CHG", "CHH"]);
+
+        var genome = new EpigeneticsAnalyzer.BisulfiteGenome("chrT", Chr);
+        var expected = EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReadPairs(
+            genome, pairs.Select(p => new EpigeneticsAnalyzer.BisulfitePairInput(p.Name, p.Sequence1, p.Sequence2)))["chrT"];
+        Assert.That(result.Chromosomes.Single().Sites.Select(s => (s.Position, s.Type, s.MethylationLevel, s.Coverage, s.ReverseStrand)),
+            Is.EqualTo(expected.Select(s => (s.Position, s.Type.ToString(), s.MethylationLevel, s.Coverage, s.ReverseStrand))));
+        Assert.That(result.Report.UniqueBest, Is.EqualTo(2));
+
+        // The overlap of the mates (positions 50..69 of p2) is counted once, or twice with includeOverlap.
+        int once = result.Chromosomes.Single().Sites.Where(s => s.Position is >= 50 and < 70).Sum(s => s.Coverage);
+        var twice = AnnotationTools.MethylationFromBisulfiteReadPairs(Genome, pairs, contexts: ["CpG", "CHG", "CHH"], includeOverlap: true);
+        Assert.That(twice.Chromosomes.Single().Sites.Where(s => s.Position is >= 50 and < 70).Sum(s => s.Coverage), Is.GreaterThan(once));
+    }
+
+    [Test]
+    public void AlignBisulfiteReads_LocalAndPhred64_AreForwarded()
+    {
+        string seq = TopRead(20, 50, 27, 38);
+        var read = new BisulfiteReadInputDto("r", "GGGGG" + seq, new string('I', 55));
+        var local = AnnotationTools.AlignBisulfiteReads(Genome, [read], local: true).Alignments.Single();
+        Assert.That(local.Status, Is.EqualTo("Unique"));
+        Assert.That(local.Cigar, Does.Contain("S"));
+        Assert.That(local.NonBisulfiteMismatches, Is.Null, "Bismark has --non_bs_mm only for end-to-end alignments");
+        Assert.That(local.Mapq, Is.GreaterThan(0));
+
+        var fine = new BisulfiteReadInputDto("q", seq, new string('h', 50)); // 'h' = Phred+33 71 = Phred+64 40
+        Assert.That(AnnotationTools.AlignBisulfiteReads(Genome, [fine], phred64: true).Alignments.Single().Status, Is.EqualTo("Unique"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.AlignBisulfiteReads(Genome, [new BisulfiteReadInputDto("q", seq, new string('5', 50))], phred64: true));
+        Assert.DoesNotThrow(() => AnnotationTools.AlignBisulfiteReads(Genome, [fine], local: true, scoreMinIntercept: 20, scoreMinSlope: 8));
+    }
+
+    [Test]
+    public void AlignBisulfiteReads_NonBsMmRoutingAndAmbiguousRecord()
+    {
+        // A read with one non-bisulfite mismatch (T where the genome has A: not a C->T conversion) has x = 6 -> XA = 1.
+        string seq = TopRead(20, 50);
+        char[] mm = seq.ToCharArray();
+        mm[10] = mm[10] == 'A' ? 'G' : 'A';
+        var mismatched = new BisulfiteReadInputDto("mm", new string(mm));
+        var unaligned = new BisulfiteReadInputDto("x", "ACGTACGTTTGCAGCATCGACGGGATTACACATACG");
+        var result = AnnotationTools.AlignBisulfiteReads(Genome, [mismatched, unaligned], includeAmbiguousRecords: true, writeUnmapped: true);
+        Assert.That(result.Alignments[0].NonBisulfiteMismatches, Is.EqualTo(1));
+        Assert.That(result.Alignments[1].NonBisulfiteMismatches, Is.Null);
+        Assert.That(result.Alignments[1].AmbiguousRecord, Is.Null);
+        Assert.That(result.Routing!.Unmapped, Is.EqualTo(new[] { "x" }));
+        Assert.That(result.Routing.Ambiguous, Is.Empty);
+    }
+
+    [Test]
+    public void PairTools_InvalidArguments_Throw()
+    {
+        var pair = TopPair("p", 10, 45, 60, 45);
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => AnnotationTools.AlignBisulfiteReadPairs([], [pair]));
+            Assert.Throws<ArgumentException>(() => AnnotationTools.AlignBisulfiteReadPairs(Genome, [pair], "Sideways"));
+            Assert.Throws<ArgumentException>(() => AnnotationTools.AlignBisulfiteReadPairs(Genome, [pair], scoreMinSlope: double.NaN));
+            Assert.Throws<ArgumentException>(() => AnnotationTools.AlignBisulfiteReadPairs(Genome, [pair], minFragmentLength: -1));
+            Assert.Throws<ArgumentException>(() => AnnotationTools.MethylationFromBisulfiteReadPairs(Genome, [pair], contexts: ["CpX"]));
+            Assert.Throws<ArgumentNullException>(() => AnnotationTools.AlignBisulfiteReadPairs(Genome, null!));
+        });
+    }
 }

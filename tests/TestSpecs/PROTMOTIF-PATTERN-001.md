@@ -119,6 +119,8 @@
 | E3 | E-value of anchored hits | one position | Source 9 |
 | E4 | `ExpectedRandomMatches`, 7 patterns | exact enumeration, 1e-12 | `expected_random_matches_oracle.py` |
 | E5 | `ExpectedRandomMatches`, 3 patterns, 5·10⁷ residues | 13, 1.9, 5.1 within 15 % | Source 11 |
+| E6 | `ExpectedRandomMatches`, long ranges, `*` over 10⁷, `A-[GA>]` | sum over gap combinations, 1e-12 relative | `expected_random_matches_oracle.py` |
+| E7 | `ExpectedRandomMatches`, `x(2147483647)`, `int.MaxValue` residues | exact repetition (not `*`); named `ArgumentOutOfRangeException` above 10⁸ | contract |
 | R1 | back-references `\1`, `\k<r>` | refer to the caller's group | .NET regex syntax |
 | R2/R3 | catastrophic backtracking | hits kept; exception if not completable | no silent loss of hits |
 | R4/R5 | tr-TR culture, U+017F | same hits; not a residue | `SequenceCase` |

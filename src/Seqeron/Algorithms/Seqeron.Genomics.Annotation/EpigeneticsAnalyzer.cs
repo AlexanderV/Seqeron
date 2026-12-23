@@ -136,13 +136,7 @@ public static partial class EpigeneticsAnalyzer
         /// Bayesian decoding with the published Roadmap 15-state core-marks model
         /// (<see cref="EpigeneticsAnalyzer.ChromHmmModel.Roadmap15CoreMarks"/>; five marks, H3K27ac is not used).
         /// </summary>
-        Roadmap15,
-
-        /// <summary>
-        /// Legacy nine-class mark-signature table (the collapse of the Roadmap mnemonics' characteristic marks). It is not a
-        /// published decoder: it agrees with <see cref="Roadmap18"/> on 39 of the 64 six-mark presence patterns.
-        /// </summary>
-        SignatureTable
+        Roadmap15
     }
 
     /// <summary>
@@ -981,10 +975,6 @@ public static partial class EpigeneticsAnalyzer
     /// maximizing prior(s)·Π P(mark | s) with the stationary prior of the embedded model
     /// (<see cref="PredictRoadmapChromatinState"/>, <see cref="PredictRoadmap15ChromatinState"/>); H3K27ac is ignored by the
     /// 15-state model.</item>
-    /// <item><see cref="ChromatinStateMethod.SignatureTable"/> — the legacy table (not a published decoder; 39/64 agreement
-    /// with Roadmap18): H3K4me3→active promoter; H3K4me1+H3K27ac→active enhancer; H3K4me1 alone→weak enhancer;
-    /// H3K36me3→transcribed; H3K27me3→Polycomb-repressed; H3K9me3→heterochromatin; H3K4me3+H3K27me3→bivalent promoter;
-    /// H3K4me1+H3K27me3→bivalent enhancer; no mark→quiescent/low.</item>
     /// </list>
     /// </remarks>
     /// <param name="h3k4me3">H3K4me3 signal (active-promoter mark).</param>
@@ -1014,62 +1004,8 @@ public static partial class EpigeneticsAnalyzer
                 h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, presenceThreshold).State,
             ChromatinStateMethod.Roadmap15 => PredictRoadmap15ChromatinState(
                 h3k4me3, h3k4me1, h3k36me3, h3k27me3, h3k9me3, presenceThreshold).State,
-            ChromatinStateMethod.SignatureTable => PredictChromatinStateFromSignatureTable(
-                h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, presenceThreshold),
             _ => throw new ArgumentOutOfRangeException(nameof(method), method, "Unknown chromatin-state method.")
         };
-
-    private static ChromatinState PredictChromatinStateFromSignatureTable(
-        double h3k4me3,
-        double h3k4me1,
-        double h3k27ac,
-        double h3k36me3,
-        double h3k27me3,
-        double h3k9me3,
-        double presenceThreshold)
-    {
-        // Binarize each mark (ChromHMM present/absent model; Ernst & Kellis 2012).
-        bool hasK4me3 = h3k4me3 >= presenceThreshold;
-        bool hasK4me1 = h3k4me1 >= presenceThreshold;
-        bool hasK27ac = h3k27ac >= presenceThreshold;
-        bool hasK36me3 = h3k36me3 >= presenceThreshold;
-        bool hasK27me3 = h3k27me3 >= presenceThreshold;
-        bool hasK9me3 = h3k9me3 >= presenceThreshold;
-
-        // Bivalent signatures: an active promoter/enhancer mark co-occurring with the
-        // Polycomb mark H3K27me3 (Roadmap TssBiv / EnhBiv). Checked first because the
-        // combination, not the active mark alone, defines the state.
-        if (hasK4me3 && hasK27me3)
-            return ChromatinState.BivalentPromoter;
-
-        if (hasK4me1 && hasK27me3)
-            return ChromatinState.BivalentEnhancer;
-
-        // Active promoter (Roadmap TssA; Liang 2004). H3K4me3 dominates the enhancer
-        // mark when both are present (TSS ranks above Enh in the Roadmap model).
-        if (hasK4me3)
-            return ChromatinState.ActivePromoter;
-
-        // Enhancer: active when accompanied by H3K27ac (Creyghton 2010), otherwise
-        // weak/poised (Roadmap Enh; Rada-Iglesias 2018).
-        if (hasK4me1)
-            return hasK27ac ? ChromatinState.ActiveEnhancer : ChromatinState.WeakEnhancer;
-
-        // Transcribed gene body (Roadmap Tx).
-        if (hasK36me3)
-            return ChromatinState.Transcribed;
-
-        // Polycomb-repressed (Roadmap ReprPC; Ferrari 2014).
-        if (hasK27me3)
-            return ChromatinState.Repressed;
-
-        // Constitutive heterochromatin (Roadmap Het; Nicetto 2019).
-        if (hasK9me3)
-            return ChromatinState.Heterochromatin;
-
-        // No mark present → quiescent/low (Roadmap Quies).
-        return ChromatinState.LowSignal;
-    }
 
     /// <summary>
     /// Annotates genomic regions with the chromatin state implied by their single histone mark.
@@ -1081,9 +1017,7 @@ public static partial class EpigeneticsAnalyzer
     /// (ChromHMM code 2, probability 1 — a single-mark region carries no information on them), the state maximizing
     /// prior(s)·P(mark present | s) (stationary prior), collapsed to <see cref="ChromatinState"/>
     /// (e.g. H3K9me3 alone → <see cref="ChromatinState.ZnfRepeats"/> in the 18-state model, posterior 0.459). A mark that is not a mark of the model (e.g. H3K9ac) yields
-    /// <see cref="ChromatinState.LowSignal"/>. With <see cref="ChromatinStateMethod.SignatureTable"/> the legacy single-mark
-    /// map applies (H3K4me3→promoter, H3K4me1→weak enhancer, H3K27ac→active enhancer, H3K36me3→transcribed,
-    /// H3K27me3→Polycomb-repressed, H3K9me3→heterochromatin; H3K9 acetylation → promoter, Wang et al. 2008, Nat Genet 40:897-903).
+    /// <see cref="ChromatinState.LowSignal"/>.
     /// </remarks>
     /// <param name="modifications">(start, end, mark, normalized signal) regions.</param>
     /// <param name="presenceThreshold">Inclusive presence call on the normalized signal.</param>
@@ -1111,7 +1045,7 @@ public static partial class EpigeneticsAnalyzer
                     ChromHmmModel.Roadmap18CoreK27ac, CollapseRoadmap18Mnemonic, mark, signal, presenceThreshold),
                 ChromatinStateMethod.Roadmap15 => InferStateFromMarkModel(
                     ChromHmmModel.Roadmap15CoreMarks, CollapseRoadmap15Mnemonic, mark, signal, presenceThreshold),
-                _ => InferStateFromMark(mark, signal, presenceThreshold)
+                _ => throw new ArgumentOutOfRangeException(nameof(method), method, "Unknown chromatin-state method.")
             };
 
             yield return new HistoneModification(
@@ -1151,27 +1085,6 @@ public static partial class EpigeneticsAnalyzer
         for (int s = 1; s < post.Length; s++)
             if (post[s] > post[best]) best = s;
         return collapse(model.StateNames[best]);
-    }
-
-    private static ChromatinState InferStateFromMark(string? mark, double signal, double presenceThreshold)
-    {
-        // Mark not present (below the ChromHMM-style binarization call, or not a number) → no enrichment.
-        // `!(signal >= t)` rather than `signal < t`: a NaN signal is absent, not present.
-        if (!(signal >= presenceThreshold) || mark == null)
-            return ChromatinState.LowSignal;
-
-        // Single-mark Roadmap signature mapping (Roadmap Epigenomics 15/18-state models); ASCII case fold (mark names are ASCII).
-        return SequenceCase.ToUpperAscii(mark) switch
-        {
-            "H3K4ME3" => ChromatinState.ActivePromoter,       // TssA (Liang 2004)
-            "H3K4ME1" => ChromatinState.WeakEnhancer,         // Enh, weak without H3K27ac (Rada-Iglesias 2018)
-            "H3K27AC" => ChromatinState.ActiveEnhancer,       // active enhancer mark (Creyghton 2010)
-            "H3K36ME3" => ChromatinState.Transcribed,         // Tx (transcribed gene body)
-            "H3K27ME3" => ChromatinState.Repressed,           // ReprPC (Ferrari 2014)
-            "H3K9ME3" => ChromatinState.Heterochromatin,      // Het (Nicetto 2019)
-            "H3K9AC" => ChromatinState.ActivePromoter,        // H3K9 acetylation → activation (Wang 2008)
-            _ => ChromatinState.LowSignal
-        };
     }
 
     #endregion
@@ -1347,29 +1260,36 @@ public static partial class EpigeneticsAnalyzer
     #region Imprinting Analysis
 
     /// <summary>
-    /// Flags candidate imprinted genes from allele-specific methylation: a gene is reported when its maternal-allele and
-    /// paternal-allele methylation fractions differ by at least <paramref name="minDifference"/> — the allelic-DMR criterion
-    /// of genome-wide imprinting screens (|Δ methylation| &gt; 0.30 over ≥ 3 probes, Court et al. 2014, Genome Res
-    /// 24:554; |Δ| &gt; 0.20 with p &lt; 0.001, Akbari et al. 2022, eLife 11:e77898).
+    /// Flags candidate imprinted genes from allele-specific methylation fractions by the published allelic-DMR criterion of
+    /// Akbari et al. 2022 (eLife 11:e77898): |maternal − paternal| &gt; 0.20 (the Δ leg; the p &lt; 0.001 leg needs read counts —
+    /// <see cref="PredictImprintedGenesFromAlleleCounts"/>). <see cref="ImprintedGene.ImprintingScore"/> is |Δ|,
+    /// <see cref="ImprintedGene.HasDMR"/> is <c>true</c> (the gene passed the criterion) and <see cref="ImprintedGene.ParentalOrigin"/>
+    /// names the parent whose allele is the hypermethylated one (the methylated parental allele of a germline DMR), not the expressed allele.
+    /// Equivalent to <see cref="PredictImprintedGenesByCriterion(IEnumerable{ValueTuple{string, int, int, double, double}}, ImprintingCriterion)"/>
+    /// with <see cref="ImprintingCriterion.Akbari2022Delta"/>; for Court et al. 2014 (|Δβ| &gt; 0.3 over ≥ 3 probes) use the overload with
+    /// <c>ProbeCount</c>. Sequence/epigenomic-feature classifiers (Luedi et al. 2005/2007) are not implemented: their final models are RBF-kernel
+    /// SVMs (Equbits Foresight) / SMLR models whose support vectors, kernel width, intercept and feature scaling are not published (only
+    /// feature-selection weights are, Supplemental Tables 4–5) and whose inputs need a genome-scale RepeatMasker/RGSiteScan feature pipeline
+    /// (see the EPIGEN-CHROM-001 Evidence).
     /// </summary>
-    /// <remarks>
-    /// <b>Legacy overload.</b> For the sourced criteria use <see cref="PredictImprintedGenesByCriterion(IEnumerable{ValueTuple{string, int, int, double, double}}, ImprintingCriterion)"/>
-    /// (Akbari 2022 Δ leg) or <see cref="PredictImprintedGenesByCriterion(IEnumerable{ValueTuple{string, int, int, double, double, int}}, ImprintingCriterion, IReadOnlyDictionary{string, double}?)"/>
-    /// (Court 2014, ≥ 3 probes), whose <see cref="ImprintedGene.ImprintingScore"/> is |Δ| and whose <see cref="ImprintedGene.HasDMR"/> is the
-    /// criterion outcome. <b>Declared policy, not a published predictor:</b> the default <paramref name="minDifference"/> 0.4 is a library choice
-    /// stricter than both published values; <see cref="ImprintedGene.ImprintingScore"/> = min(1, |Δ| / (maternal + paternal +
-    /// 0.01)) is a relative-difference score and <see cref="ImprintedGene.HasDMR"/> = (|Δ| &gt; 0.5) a convenience flag —
-    /// neither is from a publication. <see cref="ImprintedGene.ParentalOrigin"/> names the parent whose allele is the
-    /// hypermethylated one (the methylated parental allele of a germline DMR), not the expressed allele. For a statistical
-    /// allele-specific test on read counts use <see cref="PredictImprintedGenesFromAlleleCounts"/>. Sequence/epigenomic-feature
-    /// classifiers (Luedi et al. 2005/2007) are not implemented: their final models are RBF-kernel SVMs (Equbits Foresight) / SMLR
-    /// models whose support vectors, kernel width, intercept and feature scaling are not published (only feature-selection weights are,
-    /// Supplemental Tables 4–5) and whose inputs need a genome-scale RepeatMasker/RGSiteScan feature pipeline (see the EPIGEN-CHROM-001 Evidence).
-    /// </remarks>
+    /// <param name="genes">(id, start, end, maternal methylation fraction, paternal methylation fraction), fractions in [0, 1].</param>
+    /// <exception cref="ArgumentOutOfRangeException">A fraction is outside [0, 1] or not finite.</exception>
+    public static IEnumerable<ImprintedGene> PredictImprintedGenes(
+        IEnumerable<(string GeneId, int Start, int End, double MaternalMethylation, double PaternalMethylation)> genes) =>
+        PredictImprintedGenesByCriterion(genes, ImprintingCriterion.Akbari2022Delta);
+
+    /// <summary>
+    /// <b>Legacy.</b> The pre-R2-A7.2 screen: a gene is reported when |maternal − paternal| ≥ <paramref name="minDifference"/>.
+    /// <b>Declared policy, not a published predictor:</b> the default <paramref name="minDifference"/> 0.4 is a library choice stricter than
+    /// both published values (Court 2014 |Δ| &gt; 0.30; Akbari 2022 |Δ| &gt; 0.20); <see cref="ImprintedGene.ImprintingScore"/> = min(1, |Δ| /
+    /// (maternal + paternal + 0.01)) is a relative-difference score and <see cref="ImprintedGene.HasDMR"/> = (|Δ| &gt; 0.5) a convenience flag —
+    /// neither is from a publication. Use <see cref="PredictImprintedGenes"/> (sourced Akbari criterion).
+    /// </summary>
     /// <param name="genes">(id, start, end, maternal methylation fraction, paternal methylation fraction), fractions in [0, 1].</param>
     /// <param name="minDifference">Minimum |maternal − paternal| in (0, 1] (inclusive).</param>
     /// <exception cref="ArgumentOutOfRangeException">A fraction is outside [0, 1] or not finite, or <paramref name="minDifference"/> is not in (0, 1].</exception>
-    public static IEnumerable<ImprintedGene> PredictImprintedGenes(
+    [Obsolete("Unsourced 0.4 cut-off, relative ImprintingScore and HasDMR = |Δ| > 0.5 (R2-A7.2). Use PredictImprintedGenes (Akbari 2022) or PredictImprintedGenesByCriterion.")]
+    public static IEnumerable<ImprintedGene> PredictImprintedGenesLegacy(
         IEnumerable<(string GeneId, int Start, int End, double MaternalMethylation, double PaternalMethylation)> genes,
         double minDifference = 0.4)
     {
