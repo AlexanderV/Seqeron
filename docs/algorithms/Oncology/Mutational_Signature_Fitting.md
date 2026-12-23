@@ -6,7 +6,7 @@
 | Test Unit ID | ONCO-SIG-002 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Framework |
-| Last Reviewed | 2026-06-14 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -17,8 +17,8 @@ solution that best reconstructs the catalog as a non-negative linear combination
 The module also computes the cosine similarity between two vectors — used both to compare catalogs/signatures
 and to score how faithfully the fit reconstructs the observed catalog [1][4]. The fit is exact (a
 deterministic convex optimisation), not heuristic. Reference signature profiles are **not** hardcoded; the
-caller supplies them (COSMIC SBS profiles cannot be reproduced authoritatively here), so the unit is a
-*Framework* that performs the fit on user-supplied data.
+caller supplies them (the COSMIC terms require a licence for commercial use of the SBS profiles, so they are not
+bundled), so the unit is a *Framework* that performs the fit on user-supplied data.
 
 ## 2. Scientific / Formal Basis
 

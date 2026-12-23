@@ -542,8 +542,8 @@ COSMIC reference `SigProfilerAssignment/data/Reference_Signatures/GRCh37/COSMIC_
 - **A1-20 SigProfilerExtractor 1.6.1** `subroutines.py::stabVsRError` lines 1804-1899 executed verbatim: the no-stable
   branch (`except:` sets `highest_stable_idx = index[0]`, keeps all rows) can return a rank below the candidate range,
   and the walk (`list_of_idx_over_thresh_hold[strating_idx - 1]`) raises IndexError after wrapping negative indices.
-- **A1-27 / A1-28:** numpy `corrcoef` and scipy `ranksums`/`rankdata`: `StatisticsHelper.PearsonCorrelation`, `AverageRanks`
-  (new, additive). TranscriptomeAnalyzer.CalculatePearsonCorrelation (returns 0 on zero variance, other batch) was not changed.
+- **A1-27 / A1-28:** numpy `corrcoef` and scipy `ranksums`/`rankdata`: canonical `StatisticsHelper.PearsonCorrelation` and `AverageRanks` (landed by B19; B23's
+  identical-purpose copies were dropped on merge, the oracle tests kept).
 - **A1-16 deconstructSigs 1.9.0** (https://github.com/raerose01/deconstructSigs master, codeload tarball; the raw path of `getTriContextFraction.R`
   is 404, the function lives in `R/normalize.data.R`): opened `R/whichSignatures.R`, `R/internal.scripts.R` (`getError`, `findSeed`,
   `updateW_GR`), `R/golden_section_search.R`, `R/normalize.data.R`. The earlier "intentionally simplified / not reproduced" statement was
@@ -554,3 +554,15 @@ COSMIC reference `SigProfilerAssignment/data/Reference_Signatures/GRCh37/COSMIC_
   252 test cases diverged by up to ~1e-6 (the golden-section search compares last-bit differences on a flat valley). R BLAS is netlib
   reference 3.12 (sequential dot products), matching the plain-double product loop.
 
+---
+
+## Review 2026-12 (B23, NMF part, F3-F9) - sources opened and reference numbers
+
+- **scikit-learn 1.10** `non_negative_factorization(solver="mu")`: Frobenius and KL updates from identical initial factors, 200 iterations, 96-channel Poisson matrix:
+  signatures <= 4.7e-16, exposures <= 1.8e-15 relative. Locked 8x6 objectives: Frobenius 4.584169819009819, KL 0.3138916936993923.
+- **SigProfilerExtractor 1.6.1** (`pnmf`, `reclustering`, `cluster_converge_*`, `silhouette_stability`, `stabVsRError`) and **SigProfilerAssignment 1.1.6** `fit_signatures_pool`:
+  the rank-selection procedure of `SelectRank`. This replaces assumptions 1-2 of the 2026-06-23 enhancement section for the selection itself; the consensus / cophenetic
+  coefficient (Brunet 2004) stays as a diagnostic. Component oracles: scipy `linear_sum_assignment` (300 cases), scikit-learn silhouettes (100), scipy `ranksums` (200).
+- **R `hclust.f` / `cor`**: UPGMA tie order and the cophenetic correlation, <= 6e-14 against `Rscript` on 394 tied matrices.
+- **MutationalPatterns** `rename_nmf_signatures`: the nearest-reference semantics of `MatchToReferenceSignatures`.
+- **COSMIC licence** (https://cancer.sanger.ac.uk/cosmic/license, read 2026-12-23): commercial use of COSMIC data requires a licence, so the reference signatures are not bundled.
