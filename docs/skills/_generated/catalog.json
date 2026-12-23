@@ -2090,21 +2090,21 @@
     "server": "Annotation",
     "methodId": "TranscriptomeAnalyzer.CountModel.LikelihoodRatioTest",
     "docPath": "docs/mcp/tools/annotation/count_model_likelihood_ratio_test.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L352"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L410"
   },
   {
     "tool": "count_model_shrink_fold_changes",
     "server": "Annotation",
     "methodId": "TranscriptomeAnalyzer.CountModel.ShrinkFoldChanges",
     "docPath": "docs/mcp/tools/annotation/count_model_shrink_fold_changes.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L390"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L448"
   },
   {
     "tool": "count_model_wald_test",
     "server": "Annotation",
     "methodId": "TranscriptomeAnalyzer.CountModel.WaldTest",
     "docPath": "docs/mcp/tools/annotation/count_model_wald_test.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L307"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L348"
   },
   {
     "tool": "count_targetscan_orf_8mer_sites",

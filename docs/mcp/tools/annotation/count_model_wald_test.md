@@ -21,9 +21,12 @@ program are listed in [Differential_Expression.md](../../../algorithms/Transcrip
 Contrasts: `{ factor, numerator, denominator }` compares two levels; `{ coefficient }` tests one coefficient, e.g. a covariate; `{ weights }` any
 combination in the order of `coefficientNames`. Two groups without covariates: `differential_expression` with method `negative-binomial`.
 
+To find genes that change by more than a given amount, set the threshold and `alternative: "greaterAbs"` (DESeq2 `lfcThreshold` and `altHypothesis`). With the
+default the adjusted p-value refers to any change, also a small one.
+
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.CountDesigns.cs#L307](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L307)
+- Source: [TranscriptomeAnalyzer.CountDesigns.cs#L348](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L348)
 
 ## Input Schema
 
@@ -33,9 +36,10 @@ combination in the order of `coefficientNames`. Two groups without covariates: `
 | `design` | object | Yes | Design. Either `{ variables }`, an additive model with intercept: `{ name, levels, reference? }` for a factor (one level per sample; reference defaults to the alphabetically first level) or `{ name, values }` for a numeric covariate; or `{ coefficientNames, matrix }` with one row per sample. |
 | `contrast` | object | Yes | `{ factor, numerator, denominator }`, `{ coefficient }` or `{ weights }`; exactly one form. |
 | `alpha` | number | No | Threshold of the adjusted p-value and target of the independent filtering (default 0.05). |
-| `log2FoldChangeThreshold` | number | No | Minimum absolute log2 fold change of a significant gene (default 0). |
+| `log2FoldChangeThreshold` | number | No | Threshold of the absolute log2 fold change (default 0): a filter on the estimates with alternative notZero, otherwise part of the tested hypothesis. |
 | `independentFiltering` | boolean | No | Leave genes with low mean counts out of the multiple-testing correction where that gives more significant genes (default true). |
 | `handleOutliers` | boolean | No | Detect count outliers by Cook's distance; needs groups of three or more replicates (default true). |
+| `alternative` | string | No | What a significant test shows about the log2 fold change b and the threshold: notZero (default): b differs from 0 and the threshold only filters the estimates; greaterAbs: \|b\| is above the threshold; lessAbs: \|b\| is below it (threshold > 0); greater: b is above it; less: b is below minus the threshold. |
 
 ## Output Schema
 
@@ -53,6 +57,7 @@ combination in the order of `coefficientNames`. Two groups without covariates: `
 | 1003 | A gene has a count for too few or too many samples |
 | 1004 | The design does not have full rank, or has as many coefficients as samples |
 | 1005 | The contrast is missing, ambiguous, or names an unknown factor, level or coefficient |
+| 1006 | Unknown alternative, or a tested threshold that is negative (or 0 with `lessAbs`) |
 
 ## Example
 
@@ -181,5 +186,5 @@ Two groups in two batches:
 
 ## References
 
-- [TranscriptomeAnalyzer.CountModel.WaldTest](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L307)
+- [TranscriptomeAnalyzer.CountModel.WaldTest](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L348)
 - [Differential_Expression.md](../../../algorithms/Transcriptome/Differential_Expression.md)

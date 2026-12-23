@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.CountModel.WaldTest",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L307",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L348",
   "description": "Differential expression from raw read counts with any design (covariates, more than two groups, custom matrix): negative binomial model as in DESeq2 and the Wald test of one contrast. For two groups without covariates use differential_expression with method 'negative-binomial'.",
   "inputSchema": {
     "type": "object",
@@ -159,7 +159,7 @@
       "log2FoldChangeThreshold": {
         "type": "number",
         "default": 0,
-        "description": "Minimum absolute log2 fold change of a significant gene (default 0).",
+        "description": "Threshold of the absolute log2 fold change (default 0): a filter on the estimates with alternative notZero, otherwise part of the tested hypothesis.",
         "minimum": 0
       },
       "independentFiltering": {
@@ -171,6 +171,18 @@
         "type": "boolean",
         "default": true,
         "description": "Detect count outliers by Cook's distance; needs groups of three or more replicates (default true)."
+      },
+      "alternative": {
+        "type": "string",
+        "enum": [
+          "notZero",
+          "greaterAbs",
+          "lessAbs",
+          "greater",
+          "less"
+        ],
+        "default": "notZero",
+        "description": "What a significant test shows about the log2 fold change b and the threshold: notZero (default): b differs from 0 and the threshold only filters the estimates; greaterAbs: |b| is above the threshold; lessAbs: |b| is below it (threshold > 0); greater: b is above it; less: b is below minus the threshold."
       }
     },
     "required": [
@@ -280,6 +292,10 @@
     {
       "code": 1005,
       "message": "The contrast is missing, ambiguous, or names an unknown factor, level or coefficient"
+    },
+    {
+      "code": 1006,
+      "message": "Unknown alternative, or a tested threshold that is negative (or 0 with lessAbs)"
     }
   ],
   "examples": [
