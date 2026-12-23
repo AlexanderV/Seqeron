@@ -121,7 +121,7 @@ The repository uses these attribute-parsing rules:
 | GFF3 | Split on `;`, then split each part on the first `=`; the value is split on the unescaped `,` into a list and every tag and value is percent-decoded (values are NOT trimmed, tags are); a token without `=`, an empty tag/value or a repeated tag rejects the line |
 | GTF / GFF2 | Quote-aware tokeniser: `;` ends an attribute, whitespace separates tag and values, `"..."` is one value, `#` outside quotes ends the line (as BioPerl `Bio::Tools::GFF`) |
 
-**Gene models.** GFF3: the `ID`/`Parent` graph with case-sensitive IDs. Gene-level types are `gene`, `ncRNA_gene`, `protein_coding_gene`, `pseudogene`, `transposable_element_gene`; a direct child is a transcript when its type is an SO transcript type or it has children; exons, CDS and UTRs come from all descendants (an exon with two transcript parents is listed once per transcript). GTF (`gene_id`, no `ID`/`Parent`): grouped by sequence and `gene_id`/`transcript_id`, missing gene and transcript lines inferred with the extent of their features (as gffutils does).
+**Gene models.** GFF3: the `ID`/`Parent` graph with case-sensitive IDs. Gene-level types are `gene`, `ncRNA_gene`, `protein_coding_gene`, `pseudogene`, `transposable_element_gene`; a direct child is a transcript when its type is an SO transcript type or it has children; exons, CDS and UTRs come from all descendants (an exon with two transcript parents is listed once per transcript). Each `ID` is expanded once and no walk recurses, so arbitrarily deep or shared `Parent` graphs (also in the GTF writer's identifier derivation) cost linear time plus the size of the output; a feature below a shared ancestor is listed once per direct parent, not once per path (F99). GTF (`gene_id`, no `ID`/`Parent`): grouped by sequence and `gene_id`/`transcript_id`, missing gene and transcript lines inferred with the extent of their features (as gffutils does).
 
 **Merge.** `bedtools merge` clustering (shared with `BedParser`), per sequence ID (ordinal), optional `maxDistance` (`-d`) and `strandSpecific` (`-s`). A merged feature keeps only what all members share (source else `.`, type else `region`, strand else `.`, identical attributes).
 
@@ -147,6 +147,9 @@ The repository uses these attribute-parsing rules:
 - `GffParser.FormatGff3Line(GffRecord)` / `FormatGff3Line(seqid, source, type, start, end, score, strand, phase, attributes)`, `EncodeGff3Field(...)`, `EncodeGff3Seqid(...)`: the public GFF3 encoder (throws `ArgumentException` for a field with no GFF3 representation). `GenomeAnnotator.ParseGff3` / `ToGff3` are thin adapters over these.
 - `GffParser.CalculateStatistics(...)`, `WriteToStream(...)`, `WriteToFile(...)`: Statistics and output helpers.
 - `GffParser.ExtractSequence(...)`, `MergeOverlapping(...)`: Sequence extraction and interval merge helpers.
+
+Indexed region queries on BGZF-compressed GFF files with a tabix or CSI index return the raw lines through
+`TabixReader` (see [VCF_Parsing.md](VCF_Parsing.md) 5.4).
 
 ### 5.2 Current Behavior
 

@@ -51,8 +51,29 @@ public static partial class GffParser
             }
         }
 
-        public IReadOnlyList<GtfIds> Resolve(GffRecord record) =>
-            Resolve(record, new HashSet<string>(StringComparer.Ordinal)).Distinct().ToList();
+        // Memos: Parent chains may be arbitrarily long and Parent graphs may share ancestors along many paths,
+        // so every ID is resolved once and no walk recurses.
+        private readonly Dictionary<string, List<GtfIds>> _resolved = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string?> _geneOf = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string?> _geneNameOf = new(StringComparer.Ordinal);
+
+        public IReadOnlyList<GtfIds> Resolve(GffRecord record)
+        {
+            var parents = OtherParents(record);
+            if (Direct(record, parents) is { } direct)
+                return direct.Distinct().ToList();
+
+            foreach (var parent in parents)
+            {
+                if (_byId.ContainsKey(parent))
+                    ResolveAncestors(parent);
+            }
+
+            var result = FromParents(record, parents).Distinct().ToList();
+
+            // Every parent is on a cycle without an exit: fall back to the first parent.
+            return result.Count > 0 ? result : new List<GtfIds> { new(parents[0], parents[0], OwnGeneName(record)) };
+        }
 
         private static string? Value(GffRecord record, string tag) =>
             record.Attributes is not null && record.Attributes.TryGetValue(tag, out var value) && value.Length > 0
@@ -62,10 +83,17 @@ public static partial class GffParser
         private static string? OwnGeneName(GffRecord record) =>
             GeneNameTags.Select(tag => Value(record, tag)).FirstOrDefault(v => v is not null);
 
-        private IEnumerable<GtfIds> Resolve(GffRecord record, HashSet<string> path)
+        private static List<string> OtherParents(GffRecord record)
         {
             string? id = Value(record, "ID");
-            var parents = ParentsOf(record).Where(p => p.Length > 0 && p != id).ToList();
+            return ParentsOf(record).Where(p => p.Length > 0 && p != id).ToList();
+        }
+
+        // The identifiers a record has without looking at its parents' identifiers; null for a part, which
+        // takes them from its parents.
+        private IEnumerable<GtfIds>? Direct(GffRecord record, List<string> parents)
+        {
+            string? id = Value(record, "ID");
             string? explicitGene = Value(record, "geneID") ?? Value(record, "gene_id");
             string? explicitTranscript = Value(record, "transcript_id");
 
@@ -90,65 +118,130 @@ public static partial class GffParser
             bool isTranscript = !IsGtfPart(record.Type) && id is not null &&
                 (TranscriptTypes.Contains(record.Type) || hasFeatures ||
                  parents.Any(p => _byId.TryGetValue(p, out var parent) && GeneTypes.Contains(parent.Type)));
-            if (isTranscript)
-            {
-                return parents.Select(p => new GtfIds(
-                    explicitGene ?? GeneOf(p), id!, OwnGeneName(record) ?? InheritedGeneName(p)));
-            }
+            return isTranscript
+                ? parents.Select(p => new GtfIds(
+                    explicitGene ?? GeneOf(p), id!, OwnGeneName(record) ?? InheritedGeneName(p)))
+                : null;
+        }
 
-            var result = new List<GtfIds>();
+        // The identifiers of a part from those of its resolved parents; a parent that is not resolved
+        // (same Parent cycle) contributes nothing.
+        private IEnumerable<GtfIds> FromParents(GffRecord record, List<string> parents)
+        {
             foreach (var p in parents)
             {
-                if (!_byId.TryGetValue(p, out var parent))
+                if (!_byId.ContainsKey(p))
                 {
-                    result.Add(new GtfIds(p, p, OwnGeneName(record)));
+                    yield return new GtfIds(p, p, OwnGeneName(record));
                     continue;
                 }
 
-                if (!path.Add(p))
-                    continue; // Parent cycle
-                foreach (var ids in Resolve(parent, path))
+                if (!_resolved.TryGetValue(p, out var parentIds))
+                    continue;
+
+                foreach (var ids in parentIds)
                 {
-                    result.Add(new GtfIds(
+                    yield return new GtfIds(
                         ids.GeneId.Length > 0 ? ids.GeneId : p,
                         ids.TranscriptId.Length > 0 ? ids.TranscriptId : p, // a gene parent
-                        ids.GeneName ?? OwnGeneName(record)));
+                        ids.GeneName ?? OwnGeneName(record));
+                }
+            }
+        }
+
+        // Fills _resolved for an ID and everything above it: Tarjan's strongly connected components with an
+        // explicit stack, which yields every component after the components it points to. The members of a
+        // Parent cycle share the identifiers that reach the cycle from outside.
+        private void ResolveAncestors(string start)
+        {
+            var index = new Dictionary<string, int>(StringComparer.Ordinal);
+            var low = new Dictionary<string, int>(StringComparer.Ordinal);
+            var component = new Stack<string>();
+            var frames = new Stack<(string Id, List<string> Parents, int Next)>();
+
+            void Enter(string id)
+            {
+                if (_resolved.ContainsKey(id))
+                    return;
+                var record = _byId[id];
+                var parents = OtherParents(record);
+                if (Direct(record, parents) is { } direct)
+                {
+                    _resolved[id] = direct.Distinct().ToList();
+                    return;
                 }
 
-                path.Remove(p);
+                index[id] = low[id] = index.Count;
+                component.Push(id);
+                frames.Push((id, parents, 0));
             }
 
-            // Every parent closed a cycle: fall back to the first parent.
-            return result.Count > 0 ? result : new List<GtfIds> { new(parents[0], parents[0], OwnGeneName(record)) };
+            Enter(start);
+            while (frames.Count > 0)
+            {
+                var (id, parents, next) = frames.Pop();
+                if (next < parents.Count)
+                {
+                    frames.Push((id, parents, next + 1));
+                    string parent = parents[next];
+                    if (!_byId.ContainsKey(parent) || _resolved.ContainsKey(parent))
+                        continue;
+                    if (index.TryGetValue(parent, out int seen))
+                        low[id] = Math.Min(low[id], seen); // visited and unresolved: on the current cycle
+                    else
+                        Enter(parent);
+                    continue;
+                }
+
+                if (frames.Count > 0)
+                {
+                    string child = frames.Peek().Id;
+                    low[child] = Math.Min(low[child], low[id]);
+                }
+
+                if (low[id] != index[id])
+                    continue;
+
+                var members = new List<string>();
+                do
+                    members.Add(component.Pop());
+                while (members[^1] != id);
+
+                var ids = members.SelectMany(m => FromParents(_byId[m], OtherParents(_byId[m]))).Distinct().ToList();
+                if (ids.Count == 0)
+                    ids.Add(new GtfIds("", "", null)); // no exit: a referring record names its own parent
+                foreach (var member in members)
+                    _resolved[member] = ids;
+            }
         }
 
         // The ID of the first gene-level feature on the Parent chain, else the direct parent.
-        private string GeneOf(string parentId)
+        private string GeneOf(string parentId) =>
+            FirstOnParentChain(parentId, _geneOf, (id, record) => GeneTypes.Contains(record.Type) ? id : null)
+            ?? parentId;
+
+        private string? InheritedGeneName(string parentId) =>
+            FirstOnParentChain(parentId, _geneNameOf, (_, record) => OwnGeneName(record));
+
+        // Walks first Parents from an ID until a feature answers; every ID on the way gets the same answer.
+        private string? FirstOnParentChain(
+            string start, Dictionary<string, string?> memo, Func<string, GffRecord, string?> answer)
         {
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            string? current = parentId;
-            while (current is not null && seen.Add(current) && _byId.TryGetValue(current, out var record))
+            var walked = new HashSet<string>(StringComparer.Ordinal);
+            string? current = start;
+            string? value = null;
+            while (current is not null && !memo.TryGetValue(current, out value) && walked.Add(current) &&
+                   _byId.TryGetValue(current, out var record))
             {
-                if (GeneTypes.Contains(record.Type))
-                    return current;
+                value = answer(current, record);
+                if (value is not null)
+                    break;
                 current = ParentsOf(record).FirstOrDefault(p => p.Length > 0);
             }
 
-            return parentId;
-        }
-
-        private string? InheritedGeneName(string parentId)
-        {
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            string? current = parentId;
-            while (current is not null && seen.Add(current) && _byId.TryGetValue(current, out var record))
-            {
-                if (OwnGeneName(record) is { } name)
-                    return name;
-                current = ParentsOf(record).FirstOrDefault(p => p.Length > 0);
-            }
-
-            return null;
+            foreach (var id in walked)
+                memo[id] = value;
+            return value;
         }
     }
 

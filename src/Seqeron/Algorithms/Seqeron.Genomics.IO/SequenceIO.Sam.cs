@@ -452,7 +452,8 @@ public static partial class SequenceIO
     private static partial Regex SamVersionRegex();
 
     // Type f of §1.5, plus inf / nan, which htslib writes and reads.
-    [GeneratedRegex(@"^[-+]?([0-9]*\.?[0-9]+([eE][-+]?[0-9]+)?|inf|infinity|nan)\z", RegexOptions.IgnoreCase)]
+    // [0-9]*\.?[0-9]+ is written as ([0-9]+(\.[0-9]+)?|\.[0-9]+): the same set without quadratic backtracking.
+    [GeneratedRegex(@"^[-+]?(([0-9]+(\.[0-9]+)?|\.[0-9]+)([eE][-+]?[0-9]+)?|inf|infinity|nan)\z", RegexOptions.IgnoreCase)]
     private static partial Regex SamFloatRegex();
 
     private static FormatException SamError(int lineNumber, string message) =>
