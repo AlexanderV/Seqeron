@@ -5,7 +5,7 @@
 **Algorithm:** Pan-Genome Growth Model (Heaps' law fit + gene presence/absence matrix)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -96,6 +96,16 @@
 
 ---
 
+### 4.4 Added 2026-12-23 (review B18)
+
+| ID | Test Case | Expected Outcome |
+|----|-----------|------------------|
+| M10 | Default fit = all orderings, both row orders (5×10 and 8×40 matrices) | K, α equal brute-force + scipy values |
+| M11 | `permutations: 100` with reversed rows | identical fit |
+| M12 | Two genomes | α = 1, predictor(2) = mean new count, not open |
+| M13 | No new genes | K = 0, α = 1, not open |
+| M14 | Repeated cluster id in the matrix input | one column, union of genomes |
+
 ## 5. Audit of Existing Tests
 
 ### 5.1 Discovery Summary
@@ -181,7 +191,7 @@
 | # | Assumption | Used In |
 |---|-----------|---------|
 | 1 | Bounded coordinate-descent optimizer minimizes the identical micropan objective over identical bounds/start; verified to match the analytic optimum < 1e-9 (optimization method is non-correctness-affecting) | M1, M2, S2 |
-| 2 | Fixed-seed permutations with natural input order as first permutation make fixed-order/permutation-invariant fits exactly reproducible | M1, M2, C1 |
+| 2 | `permutations: 1` uses the given row order (used by M1/M2); the default is the exact all-orderings mean | M1, M2, C1 |
 
 ---
 
