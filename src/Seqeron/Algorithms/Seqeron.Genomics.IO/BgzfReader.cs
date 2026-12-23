@@ -40,6 +40,10 @@ public sealed class BgzfReader : Stream
         _start = stream.CanSeek ? stream.Position : 0;
     }
 
+    // samtools faidx / fqidx read a BGZF file without the end-of-file marker (htslib only warns), so the
+    // indexed-FASTA readers opt out of the truncation check; every other reader keeps it.
+    internal bool AllowMissingEofMarker { get; init; }
+
     /// <summary>Opens a BGZF file.</summary>
     public static BgzfReader Open(string filePath) =>
         new(new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read));
@@ -78,6 +82,16 @@ public sealed class BgzfReader : Stream
             return reader;
         reader.Dispose();
         throw new InvalidDataException($"'{filePath}' has no BGZF end-of-file marker: the file is truncated.");
+    }
+
+    // Reads the block that follows, giving its compressed offset and uncompressed length (for building a .gzi).
+    internal bool TryReadBlock(out long compressedOffset, out int length)
+    {
+        bool loaded = LoadBlock();
+        compressedOffset = loaded ? _blockOffset : 0;
+        length = loaded ? _blockLength : 0;
+        _position = _blockLength;
+        return loaded;
     }
 
     /// <summary>
@@ -191,7 +205,7 @@ public sealed class BgzfReader : Stream
         if (read == 0)
         {
             // htslib's rule (bgzf.c, "EOF marker is absent"): the data must end with an empty block.
-            if (!_lastBlockEmpty && !(_stream.CanSeek && HasEofMarker()))
+            if (!AllowMissingEofMarker && !_lastBlockEmpty && !(_stream.CanSeek && HasEofMarker()))
                 throw new InvalidDataException("No BGZF end-of-file marker: the input is truncated.");
             return false;
         }
