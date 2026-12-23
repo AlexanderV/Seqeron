@@ -1,0 +1,28 @@
+# S3.5 red suite: the build of the test project at the commit that holds the tests (before any product file of the package); command: dotnet build tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj -c Release
+# head before the red commit: 129b64db8; errors per code:
+# 24 error CS0246
+# missing names: 'ISeedSink' 'Seed' 'SeedOptions' 
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedCostTests.cs(14,24): error CS0246: The type or namespace name 'Seed' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedCostTests.cs(77,74): error CS0246: The type or namespace name 'SeedOptions' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedCostTests.cs(8,70): error CS0246: The type or namespace name 'ISeedSink' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedCostTests.cs(84,78): error CS0246: The type or namespace name 'SeedOptions' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedEdgeCaseTests.cs(11,54): error CS0246: The type or namespace name 'Seed' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedFinderTests.cs(45,71): error CS0246: The type or namespace name 'SeedOptions' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedFinderTests.cs(56,80): error CS0246: The type or namespace name 'SeedOptions' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedStreamTests.cs(16,20): error CS0246: The type or namespace name 'SeedOptions' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedSupport.cs(11,24): error CS0246: The type or namespace name 'Seed' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedSupport.cs(112,38): error CS0246: The type or namespace name 'Seed' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedSupport.cs(117,21): error CS0246: The type or namespace name 'SeedOptions' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedSupport.cs(15,31): error CS0246: The type or namespace name 'ISeedSink' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedSupport.cs(21,24): error CS0246: The type or namespace name 'Seed' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedSupport.cs(39,26): error CS0246: The type or namespace name 'Seed' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedSupport.cs(39,71): error CS0246: The type or namespace name 'SeedOptions' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedSupport.cs(58,26): error CS0246: The type or namespace name 'Seed' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedSupport.cs(58,74): error CS0246: The type or namespace name 'SeedOptions' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedSupport.cs(66,26): error CS0246: The type or namespace name 'Seed' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedSupport.cs(66,74): error CS0246: The type or namespace name 'SeedOptions' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedSupport.cs(7,44): error CS0246: The type or namespace name 'Seed' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedSupport.cs(7,58): error CS0246: The type or namespace name 'ISeedSink' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedSupport.cs(86,100): error CS0246: The type or namespace name 'SeedOptions' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedSupport.cs(86,66): error CS0246: The type or namespace name 'Seed' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Seeds/SeedSupport.cs(9,19): error CS0246: The type or namespace name 'Seed' could not be found (are you missing a using directive or an assembly reference?)

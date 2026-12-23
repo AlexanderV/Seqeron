@@ -94,6 +94,27 @@
 
 1. Confirms the Horvath DNAmAge model applies an `anti.trafo` inverse log-transform (default behaviour of `meffonym.score()` for the Horvath model) to the linear model estimate to convert child/young ages, matching the two-branch transform above. Corroborates source #2/#3.
 
+### B15 review sources (2026-10-24, all opened and executed)
+
+| # | Source | Used for |
+|---|--------|----------|
+| 7 | Horvath 2018 SD5 csv (`cdn.aging-us.com/article/101508/supplementary/SD5/0/…SD5.csv`) | 391-CpG table + intercept −0.447119319; field-by-field compare with the C# table: 0 differences |
+| 8 | Levine 2018 SD2 csv, Supplement 1 PDF (`…/SD1/0/…SD1.pdf`, formulas, Table S1), PMC5940111 (Table 1) | 513-CpG table + intercept 60.664 (0 differences); clinical Phenotypic Age formula/constants |
+| 9 | `probeAnnotation21kdatMethUsed.csv` + `StepwiseAnalysis.R` (aldringsvitenskap/epigeneticclock) | `goldstandard2` (353 clock probes, equal to pyaging `horvath2013.reference_values` to the last digit); NA → goldstandard2 imputation; stop on absent probes |
+| 10 | BioAge `R/phenoage_calc.R` (`orig = TRUE`) | Levine's unrounded Phenotypic Age parameters (−19.90667, −0.03359355 … 0.08035356, γ 0.007692696, 0.0055305, 0.090165, 141.50225); executed in R |
+| 11 | pyaging 0.6.6 model files (`huggingface.co/pyaging/{horvath2013,skinandblood,dnamphenoage,phenoage}`) parsed without torch; biolearn 0.9.1 `data/*.csv` | independent weights/intercepts: max |Δ| 5.9e-8 / 5.5e-8 / 1.5e-6 (float32) vs C#; biolearn identical (0.0). Full-profile ages reproduced to ≤ 2e-6 |
+
+Oracle execution: `Rscript` with Horvath's own `anti.trafo` (source #2) and the `StepwiseAnalysis.R` prediction formula on the supplement CSVs
+(probes sorted ordinally; deterministic profiles g1(i) = ((i·7919+13) mod 1000)/1000, g2(i) = ((i·31337+101) mod 1009)/1008).
+
+**Discrepancies recorded, not adopted:** (a) biolearn `Horvathv1` uses the rounded intercept 0.696 (the supplement says 0.695507258); biolearn `hematology.py`
+uses rounded/typo coefficients (albumin −0.034, RDW 0.3356 vs 0.3306156); (b) pyaging ≥ 0.6.2 converts the Gompertz score with slope 0.09165 / 141.50
+(Kuo 2021 re-derivation) whereas Levine Supplement 1 and BioAge print 0.090165 / 141.50225 — the primary source is followed; (c) Table S1 prints γ = 0.0077 while the
+Supplement text gives γ = 0.0076927 (BioAge 0.007692696) — the full-precision value is used; the paper's 0.00553 is 0.0055305 in BioAge (0.001 y effect).
+
+**Missing-CpG corner case (new):** `StepwiseAnalysis.R` replaces NA β by `goldstandard2` and stops when a clock probe is absent from the input; the previous
+"only CpGs present contribute" behaviour of the built-in clocks equals imputing β = 0 and is not a reference behaviour.
+
 ---
 
 ## Documented Corner Cases and Failure Modes
@@ -135,7 +156,7 @@
 ## Assumptions
 
 1. **RESOLVED (2026-06-22): the 353-CpG coefficient table is now embedded.** Previously the table was externalised to the caller because it had not been retrieved. It has since been retrieved verbatim from Horvath (2013) Additional file 3 (Springer supplement, source #5) and cross-verified byte-identical against an independent GitHub mirror (source #6) for all 353 `(CpGmarker, CoefficientTraining)` pairs plus the intercept (0.695507258). The built-in clock is exposed via `HorvathMultiTissueCoefficients` / `HorvathMultiTissueIntercept` and a parameterless `CalculateEpigeneticAge(methylation)` overload; the caller-supplied overload is retained unchanged. No correctness-affecting assumption remains for the multi-tissue clock.
-2. **Scope note (not an assumption):** only the **multi-tissue** clock (353 CpGs) is embedded. The skin-&-blood clock (Horvath 2018) and PhenoAge (Levine 2018) are different models with different coefficient tables and are out of scope for this unit; callers needing them use the caller-supplied overload.
+2. **Scope note (updated 2026-10-24):** all three clocks (Horvath 2013 353 CpGs, Horvath 2018 skin & blood 391 CpGs, Levine 2018 PhenoAge 513 CpGs) are embedded and verified (sources #7, #8, #11), plus the clinical Phenotypic Age (sources #8, #10). BMIQ array normalisation (optional step of Horvath's calculator) is not implemented: separate preprocessing algorithm over the whole array.
 
 ---
 
@@ -166,3 +187,4 @@
 
 - **2026-06-13**: Initial documentation.
 - **2026-06-22**: Embedded the published Horvath (2013) 353-CpG multi-tissue clock coefficients (intercept 0.695507258 + 353 weights from Additional file 3), cross-verified byte-identical against an independent GitHub mirror; resolved the "coefficients are caller-supplied" assumption (sources #5, #6).
+- **2026-10-24 (B15 review)**: all three coefficient tables re-verified against the primary supplements, biolearn and pyaging; added gold-standard imputation (`goldstandard2`) and `ClockMissingCpGHandling`; added clinical Phenotypic Age (Levine 2018, BioAge-run); recorded the discrepancies above.

@@ -14,10 +14,7 @@ Identify conserved genomic elements from per-position conservation scores (runs 
 
 ## Description
 
-Groups per-position conservation scores by chromosome, sorts by position, and reports maximal runs of
-positions whose PhastCons is at least `threshold`. A run is broken when a gap of more than 10 bp
-appears. Each element that spans at least `minLength` positions (`end − start + 1`) is returned with
-its chromosome, inclusive `start`/`end`, and the mean PhastCons across the run as `score`.
+Threshold segmentation of per-position conservation scores: join positions with PhastCons >= threshold that are at most maxGap apart.
 
 ## Core Documentation Reference
 

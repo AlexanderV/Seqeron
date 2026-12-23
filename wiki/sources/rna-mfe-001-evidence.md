@@ -5,10 +5,10 @@ tags: [validation, rna]
 doc_path: docs/Evidence/RNA-MFE-001-Evidence.md
 sources:
   - docs/Evidence/RNA-MFE-001-Evidence.md
-source_commit: 34cb07b19
+source_commit: faf3e9b47
 ingested: 2026-07-10
 created: 2026-07-10
-updated: 2026-12-09
+updated: 2026-12-22
 ---
 
 # Evidence: RNA-MFE-001
@@ -112,3 +112,5 @@ never > 0, ≥ MFE. The MFE structure is exposed through the new MCP tool `rna_m
 **No source contradictions** — Zuker & Stiegler 1981, Lorenz 2011 (ViennaRNA), Ward 2017, and NNDB
 Turner 2004 / Mathews 2004 are mutually consistent on the DP decomposition, the O(n³)/O(n²) linear-multiloop
 complexity, and the worked-example energies.
+
+**Update 2026-12 (B12).** `CalculateWindowMfe` (MCP `rna_window_mfe`) gives every window's MFE in one pass; window structures are traced back from the shared tables.

@@ -244,6 +244,24 @@ public class ProteinMotifFinder_FindLowComplexityRegions_Tests
         });
     }
 
+    // O6b — ncbi-seg does not raise a negative cut-off to 0: `seg <fa> 12 " -1" 2.5` finds nothing, `12 0 " -1"` finds 13-32
+    // (the extension cut-off is raised to the trigger); blast_seg.c raises both. The B15 entry point shares the core.
+    [Test]
+    public void Options_NcbiSeg_NegativeCutoffs()
+    {
+        string sequence = Flank + new string('Q', 20) + ReverseFlank;
+        byte[] codes = BlastCompositionAdjustment.Encode(sequence);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Spans(sequence, SegOptions.NcbiSeg with { Locut = -1 }), Is.Empty);
+            Assert.That(BlastSeg.FindSegmentsNcbiSeg(codes, locut: -1), Is.Empty);
+            Assert.That(Spans(sequence, SegOptions.NcbiSeg with { Locut = 0, Hicut = -1 }), Is.EqualTo(new[] { (12, 31) }));
+            Assert.That(BlastSeg.FindSegmentsNcbiSeg(codes, locut: 0, hicut: -1), Is.EqualTo(new[] { (12, 31) }));
+            Assert.That(Spans(sequence, new SegOptions { Locut = -1, Hicut = -1 }), Is.EqualTo(new[] { (12, 31) }));
+        });
+    }
+
     // O7 — a window at the cut-off: with W = 10 blast_seg.c uses a log table of 7 digits (5 A + 5 C = 1.0000009 bits), seg.c does not.
     [Test]
     public void Options_NcbiSeg_UsesTheEntropyArithmeticOfSeg()

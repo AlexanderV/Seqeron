@@ -5,9 +5,9 @@ tags: [rna, algorithm]
 sources:
   - docs/algorithms/RnaStructure/Turner_McCaskill_Partition_Function.md
   - docs/Evidence/RNA-ACCESS-001-Evidence.md
-source_commit: 34cb07b19
+source_commit: faf3e9b47
 created: 2026-07-17
-updated: 2026-12-09
+updated: 2026-12-22
 ---
 
 # Turner-2004 McCaskill partition function (ensemble accessibility & TargetScan SA)
@@ -163,3 +163,5 @@ Boltzmann-weights the [[rna-free-energy-turner-model]] nearest-neighbour free-en
 on the [[rna-base-pairing]] Watson-Crick + G-U wobble rule, and shares the pseudoknot-free nesting
 convention with the whole RNA secondary-structure family. Its region-accessibility output is the SA
 input that [[mirna-target-site-prediction]]'s TargetScan context++ scorer consumes.
+
+**Update 2026-12 (B12).** The gap to ViennaRNA `pf()` / `pfl_fold` is proven to come from NNDB-only terms (single-nt bulge degeneracy, special-C bulge, special GU closure, all-C hairpin) plus ViennaRNA's smoothed 3'-end dangle; the engine equals brute-force enumeration with its own energies.

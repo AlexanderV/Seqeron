@@ -14,8 +14,8 @@ public enum SegCompatibility
 
     /// <summary>
     /// The stand-alone program of Wootton &amp; Federhen (<c>seg.c</c>, <c>genwin.c</c>; <c>ncbi-seg</c>): its entropy arithmetic, its merge
-    /// rule (a merged segment ends where the later one ends, even if that is earlier) and its gap rule (without a limit on non-standard
-    /// residues, a window with '-' is still not evaluated).
+    /// rule (a merged segment ends where the later one ends, even if that is earlier), its gap rule (without a limit on non-standard
+    /// residues, a window with '-' is still not evaluated) and its cut-offs (a negative trigger is not raised to 0 and finds nothing).
     /// </summary>
     NcbiSeg = 2,
 }
@@ -49,7 +49,7 @@ public sealed record SegOptions
     /// <summary>Trigger-window length W (default 12).</summary>
     public int Window { get; init; } = DefaultWindow;
 
-    /// <summary>Trigger complexity K1 in bits per residue (default 2.2); a negative value acts as 0.</summary>
+    /// <summary>Trigger complexity K1 in bits per residue (default 2.2); a negative value acts as 0, with <see cref="SegCompatibility.NcbiSeg"/> it finds nothing.</summary>
     public double Locut { get; init; } = DefaultLocut;
 
     /// <summary>Extension complexity K2 in bits per residue (default 2.5); a value below <see cref="Locut"/> is raised to it.</summary>

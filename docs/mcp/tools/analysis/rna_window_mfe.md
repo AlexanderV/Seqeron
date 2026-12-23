@@ -18,7 +18,7 @@ Windows (start, length) with start = 0, step, 2·step, … and minWindow ≤ len
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.WindowMfe.cs#L88](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.WindowMfe.cs#L88)
+- Source: [RnaSecondaryStructure.WindowMfe.cs#L148](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.WindowMfe.cs#L148)
 
 ## Input Schema
 

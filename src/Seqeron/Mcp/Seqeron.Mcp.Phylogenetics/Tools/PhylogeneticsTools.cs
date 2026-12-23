@@ -10,11 +10,14 @@ public class PhylogeneticsTools
     // Utility holder for static MCP tools; never instantiated (S1118).
     private PhylogeneticsTools() { }
 
+    // JSON has no NaN / Infinity: the value is nulled and NumericStatus says why.
+    private static double? FiniteOrNull(double value) => double.IsFinite(value) ? value : null;
+
     #region PhylogeneticAnalyzer
 
     /// <summary>Build a phylogenetic tree from aligned sequences.</summary>
     [McpServerTool(Name = "build_phylogenetic_tree", Title = "Phylogenetics — Build Tree", ReadOnly = true)]
-    [Description("Build a phylogenetic tree from a set of named, pre-aligned sequences. Computes a pairwise distance matrix using the chosen substitution model (PDistance | JukesCantor | Kimura2Parameter | Hamming) and constructs the tree using UPGMA or NeighborJoining. Returns the Newick string, taxa, distance matrix, and method name.")]
+    [Description("Build a phylogenetic tree from a set of named, pre-aligned sequences. U (RNA) is read as T. Computes a pairwise distance matrix using the chosen substitution model (PDistance | JukesCantor | Kimura2Parameter | Hamming) and constructs the tree using UPGMA or NeighborJoining. Returns the Newick string, taxa, distance matrix, and method name. Fails if any pair has a non-finite distance (no comparable site, or saturated JukesCantor/Kimura2Parameter distance).")]
     public static PhyloTreeBuildResult BuildPhylogeneticTree(
         [Description("Aligned sequences keyed by taxon name. All values must be the same length.")] Dictionary<string, string> sequences,
         [Description("Distance method: PDistance | JukesCantor | Kimura2Parameter | Hamming. Default: JukesCantor.")] string? distanceMethod = null,
@@ -38,7 +41,7 @@ public class PhylogeneticsTools
 
     /// <summary>Build a phylogenetic tree from a precomputed distance matrix.</summary>
     [McpServerTool(Name = "build_tree_from_matrix", Title = "Phylogenetics — Build Tree From Matrix", ReadOnly = true)]
-    [Description("Build a phylogenetic tree directly from a precomputed symmetric distance matrix (UPGMA or NeighborJoining). Useful for verifying tree-construction algorithms against reference matrices.")]
+    [Description("Build a phylogenetic tree directly from a precomputed symmetric distance matrix (UPGMA or NeighborJoining). Useful for verifying tree-construction algorithms against reference matrices. The matrix must be finite, symmetric with a zero diagonal, and taxon names unique.")]
     public static PhyloTreeBuildResult BuildTreeFromMatrix(
         [Description("Taxon names in the same order as the matrix rows/columns.")] string[] taxa,
         [Description("Symmetric square distance matrix; size must equal the length of taxa.")] double[][] distanceMatrix,
@@ -60,7 +63,7 @@ public class PhylogeneticsTools
 
     /// <summary>Compute the pairwise distance matrix for aligned sequences.</summary>
     [McpServerTool(Name = "distance_matrix", Title = "Phylogenetics — Distance Matrix", ReadOnly = true)]
-    [Description("Compute the symmetric pairwise distance matrix for a list of aligned sequences using the chosen substitution model (PDistance | JukesCantor | Kimura2Parameter | Hamming). Diagonal is zero.")]
+    [Description("Compute the symmetric pairwise distance matrix for a list of aligned sequences using the chosen substitution model (PDistance | JukesCantor | Kimura2Parameter | Hamming). U (RNA) is read as T. Diagonal is zero. JSON has no NaN/Infinity: a pair without a finite distance is null in the matrix and listed in nonFinitePairs as 'undefined' (no comparable site: p, JC69, K80) or 'saturated' (JC69 p >= 0.75, or a non-positive K80 logarithm argument).")]
     public static DistanceMatrixResult DistanceMatrix(
         [Description("Aligned sequences (equal length).")] string[] alignedSequences,
         [Description("Distance method: PDistance | JukesCantor | Kimura2Parameter | Hamming. Default: JukesCantor.")] string? method = null)
@@ -70,12 +73,25 @@ public class PhylogeneticsTools
 
         var dm = ParseDistanceMethod(method);
         var matrix = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.CalculateDistanceMatrix(alignedSequences, dm);
-        return new DistanceMatrixResult(ToJagged(matrix));
+        int n = alignedSequences.Length;
+        var cells = new double?[n][];
+        var nonFinite = new List<NonFiniteDistance>();
+        for (int i = 0; i < n; i++)
+        {
+            cells[i] = new double?[n];
+            for (int j = 0; j < n; j++)
+            {
+                cells[i][j] = FiniteOrNull(matrix[i, j]);
+                if (i < j && cells[i][j] is null)
+                    nonFinite.Add(new NonFiniteDistance(i, j, DistanceStatus(matrix[i, j])));
+            }
+        }
+        return new DistanceMatrixResult(cells, nonFinite);
     }
 
     /// <summary>Calculate evolutionary distance between two aligned sequences.</summary>
     [McpServerTool(Name = "pairwise_distance", Title = "Phylogenetics — Pairwise Distance", ReadOnly = true)]
-    [Description("Calculate the evolutionary distance between two aligned sequences under a chosen substitution model: p-distance, Hamming, Jukes-Cantor (JC69), or Kimura 2-parameter (K80). JC69/K2P may return +Infinity at saturation.")]
+    [Description("Calculate the evolutionary distance between two aligned sequences under a chosen substitution model: p-distance, Hamming, Jukes-Cantor (JC69), or Kimura 2-parameter (K80). U (RNA) is read as T. JSON has no NaN/Infinity: distance is null with status 'undefined' (no comparable site, i.e. every column has a gap or a base other than A/C/G/T/U: p, JC69, K80; Hamming is 0) or 'saturated' (JC69 p >= 0.75, or a non-positive K80 logarithm argument); otherwise status is 'ok'.")]
     public static PairwiseDistanceResult PairwiseDistance(
         [Description("First aligned sequence.")] string seq1,
         [Description("Second aligned sequence (same length as seq1).")] string seq2,
@@ -90,34 +106,36 @@ public class PhylogeneticsTools
 
         var dm = ParseDistanceMethod(method);
         var d = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.CalculatePairwiseDistance(seq1, seq2, dm);
-        return new PairwiseDistanceResult(d);
+        return new PairwiseDistanceResult(FiniteOrNull(d), DistanceStatus(d));
     }
 
     /// <summary>Serialize a tree (provided as Newick) back to Newick format.</summary>
     [McpServerTool(Name = "to_newick", Title = "Phylogenetics — To Newick", ReadOnly = true)]
-    [Description("Serialize a phylogenetic tree to Newick format. The tool accepts a Newick string, parses it internally, and re-emits canonical Newick. Round-trips with parse_newick for trees whose labels are valid unquoted Newick labels (Olsen 1990). Branch lengths are formatted with F4 invariant culture.")]
+    [Description("Serialize a phylogenetic tree to Newick format. The tool accepts a Newick string, parses it internally, and re-emits canonical Newick. Labels that need it (blank, ( ) [ ] ' : ; , _) are single-quoted, so it round-trips with parse_newick; [comments] are dropped. Branch lengths are written losslessly in invariant culture; a non-zero root length is kept.")]
     public static ToNewickResult ToNewick(
         [Description("Input tree in Newick format.")] string newick,
-        [Description("Whether to include branch lengths. Default: true.")] bool includeBranchLengths = true)
+        [Description("Whether to include branch lengths. Default: true.")] bool includeBranchLengths = true,
+        [Description("Read underscores in unquoted labels as blanks (PHYLIP convention). Default: false (kept).")] bool convertUnderscores = false)
     {
-        var node = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(newick);
+        var node = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(newick, convertUnderscores);
         var serialized = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ToNewick(node, includeBranchLengths);
         return new ToNewickResult(serialized);
     }
 
     /// <summary>Parse a Newick tree and report a structural summary.</summary>
     [McpServerTool(Name = "parse_newick", Title = "Phylogenetics — Parse Newick", ReadOnly = true)]
-    [Description("Parse a Newick-format tree string and report a summary: canonical re-serialization (round-trip), taxa list, leaf count, depth, and total branch length. Trailing ';' is stripped; an optional root branch length is supported. Whitespace (space, tab, CR, LF) is accepted between tokens (multi-line trees parse) and single-quoted labels are read ('' = quote). Parser is lenient with malformed numbers.")]
+    [Description("Parse a Newick-format tree string and report a summary: canonical re-serialization (round-trip), taxa list, leaf count, depth, and total branch length (null if it exceeds the double range). Trailing ';' is stripped; an optional root branch length is supported. Whitespace (space, tab, CR, LF) and [comments] are accepted between tokens (multi-line trees parse) and single-quoted labels are read ('' = quote). A ':' not followed by a finite number is a format error.")]
     public static ParseNewickResult ParseNewick(
-        [Description("Tree in Newick format.")] string newick)
+        [Description("Tree in Newick format.")] string newick,
+        [Description("Read underscores in unquoted labels as blanks (PHYLIP convention). Default: false (kept).")] bool convertUnderscores = false)
     {
-        var node = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(newick);
+        var node = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(newick, convertUnderscores);
         var canonical = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ToNewick(node);
         var leaves = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.GetLeaves(node).ToList();
         var depth = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.GetTreeDepth(node);
         var totalLen = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.CalculateTreeLength(node);
         var taxa = leaves.Select(l => l.Name).ToList();
-        return new ParseNewickResult(canonical, taxa, leaves.Count, depth, totalLen);
+        return new ParseNewickResult(canonical, taxa, leaves.Count, depth, FiniteOrNull(totalLen));
     }
 
     /// <summary>Enumerate the leaf (taxon) nodes of a tree.</summary>
@@ -136,13 +154,13 @@ public class PhylogeneticsTools
 
     /// <summary>Sum of all branch lengths in a tree.</summary>
     [McpServerTool(Name = "tree_length", Title = "Phylogenetics — Tree Length", ReadOnly = true)]
-    [Description("Sum of all branch lengths in a tree. Negative branch lengths (possible from Neighbor-Joining output) are summed as-is.")]
+    [Description("Sum of all branch lengths in a tree. Negative branch lengths (possible from Neighbor-Joining output) are summed as-is. length is null if the sum exceeds the double range.")]
     public static TreeLengthResult TreeLength(
         [Description("Tree in Newick format.")] string newick)
     {
         var node = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(newick);
         var len = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.CalculateTreeLength(node);
-        return new TreeLengthResult(len);
+        return new TreeLengthResult(FiniteOrNull(len));
     }
 
     /// <summary>Maximum number of internal-node edges from root to any leaf.</summary>
@@ -158,7 +176,7 @@ public class PhylogeneticsTools
 
     /// <summary>Robinson-Foulds distance between two trees.</summary>
     [McpServerTool(Name = "robinson_foulds_distance", Title = "Phylogenetics — Robinson-Foulds Distance", ReadOnly = true)]
-    [Description("Robinson-Foulds (symmetric clade-difference) distance between two rooted trees over the same taxon set. Compares non-trivial clades only; trivial clades (single leaf, full taxon set) are excluded.")]
+    [Description("Robinson-Foulds (symmetric clade-difference) distance between two rooted trees over the same taxon set. Compares non-trivial clades only; trivial clades (single leaf, full taxon set) are excluded. Fails when the leaf sets differ or a leaf name is repeated.")]
     public static RobinsonFouldsDistanceResult RobinsonFouldsDistance(
         [Description("First tree in Newick format.")] string tree1,
         [Description("Second tree in Newick format.")] string tree2)
@@ -171,7 +189,7 @@ public class PhylogeneticsTools
 
     /// <summary>Most Recent Common Ancestor of two taxa in a rooted tree.</summary>
     [McpServerTool(Name = "mrca", Title = "Phylogenetics — Most Recent Common Ancestor", ReadOnly = true)]
-    [Description("Most Recent Common Ancestor (MRCA) of two taxa in a rooted tree. Returns found=false (and empty fields) when the root is null or either taxon is missing. Self-MRCA is the leaf when taxon1 == taxon2 and that taxon exists.")]
+    [Description("Most Recent Common Ancestor (MRCA) of two taxa in a rooted tree. Returns found=false (and empty fields) when the root is null or either taxon is missing. Self-MRCA is the leaf when taxon1 == taxon2 and that taxon exists. Fails when a queried name labels more than one leaf.")]
     public static MrcaResult Mrca(
         [Description("Tree in Newick format.")] string newick,
         [Description("First taxon name.")] string taxon1,
@@ -186,7 +204,7 @@ public class PhylogeneticsTools
 
     /// <summary>Patristic distance between two taxa in a rooted tree.</summary>
     [McpServerTool(Name = "patristic_distance", Title = "Phylogenetics — Patristic Distance", ReadOnly = true)]
-    [Description("Sum of branch lengths along the unique path between two taxa in a rooted tree (via MRCA). Returns NaN when MRCA cannot be found (i.e., one or both taxa missing). Identical taxa returns 0.")]
+    [Description("Sum of branch lengths along the unique path between two taxa in a rooted tree (via MRCA). distance is null with status 'undefined' when one or both taxa are missing, or 'overflow' when the sum exceeds the double range (JSON has no NaN/Infinity); otherwise status is 'ok'. Identical taxa returns 0. Fails when a queried name labels more than one leaf.")]
     public static PatristicDistanceResult PatristicDistance(
         [Description("Tree in Newick format.")] string newick,
         [Description("First taxon name.")] string taxon1,
@@ -194,12 +212,20 @@ public class PhylogeneticsTools
     {
         var root = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(newick);
         var d = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.PatristicDistance(root, taxon1, taxon2);
-        return new PatristicDistanceResult(d);
+        // NaN means a taxon is missing (no MRCA); a non-finite value with an MRCA is an overflowing sum.
+        var status = NumericStatus.Ok;
+        if (!double.IsFinite(d))
+        {
+            status = global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.FindMRCA(root, taxon1, taxon2) is null
+                ? NumericStatus.Undefined
+                : NumericStatus.Overflow;
+        }
+        return new PatristicDistanceResult(FiniteOrNull(d), status);
     }
 
     /// <summary>Non-parametric bootstrap support for clades of the reference tree.</summary>
     [McpServerTool(Name = "bootstrap_support", Title = "Phylogenetics — Bootstrap Support", ReadOnly = true)]
-    [Description("Non-parametric bootstrap support for clades of a reference tree. Resamples alignment columns with replacement and reports the proportion of replicates in which each non-trivial reference clade reappears. The internal RNG is seeded with constant 42, so results are deterministic for identical inputs. Cost is O(replicates * n^2 * L).")]
+    [Description("Non-parametric bootstrap support for the branches of a reference tree. U (RNA) is read as T. Resamples alignment columns with replacement (taxon order randomized per replicate) and reports the proportion of replicates in which each non-trivial reference branch reappears: clades for UPGMA (rooted), bipartitions for NeighborJoining (unrooted), as ape boot.phylo. The internal RNG is seeded with constant 42, so results are deterministic for identical inputs. Cost is O(replicates * n^2 * L). Fails if the alignment or a resampled replicate has a non-finite distance (e.g. JukesCantor saturation; use PDistance).")]
     public static BootstrapSupportResult BootstrapSupport(
         [Description("Aligned sequences keyed by taxon name (equal length).")] Dictionary<string, string> sequences,
         [Description("Number of bootstrap replicates. Default: 100.")] int replicates = 100,
@@ -246,6 +272,13 @@ public class PhylogeneticsTools
             "neighborjoining" or "nj" or "neighbourjoining" => global::Seqeron.Genomics.Phylogenetics.PhylogeneticAnalyzer.TreeMethod.NeighborJoining,
             _ => throw new ArgumentException($"Unknown tree method: '{s}'. Expected: UPGMA | NeighborJoining.")
         };
+    }
+
+    private static string DistanceStatus(double d)
+    {
+        if (double.IsFinite(d))
+            return NumericStatus.Ok;
+        return double.IsNaN(d) ? NumericStatus.Undefined : NumericStatus.Saturated;
     }
 
     private static double[][] ToJagged(double[,] m)

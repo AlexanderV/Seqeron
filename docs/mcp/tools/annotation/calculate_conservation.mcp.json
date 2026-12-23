@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantAnnotator.CalculateConservation",
-  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1180",
-  "description": "Compute PhyloP-, PhastCons- and GERP-like conservation scores at each aligned position from its multi-species alleles (fraction of species that match the first/reference allele).",
+  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs",
+  "description": "Compute phyloP (LRT, -log10 p, negative = accelerated), phastCons (posterior probability) and GERP (rejected substitutions) scores from aligned columns under an HKY85 neutral model. neutralTree is required.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -17,15 +17,67 @@
         "items": {
           "type": "object",
           "properties": {
-            "chromosome": { "type": "string" },
-            "position": { "type": "integer" },
-            "speciesAlleles": { "type": "string", "description": "One character per species; index 0 is the reference allele" }
+            "chromosome": {
+              "type": "string"
+            },
+            "position": {
+              "type": "integer"
+            },
+            "speciesAlleles": {
+              "type": "string",
+              "description": "One character per species; gap/N = missing"
+            }
           },
-          "required": ["chromosome", "position", "speciesAlleles"]
+          "required": [
+            "chromosome",
+            "position",
+            "speciesAlleles"
+          ]
         }
+      },
+      "neutralTree": {
+        "type": "string",
+        "description": "Newick neutral tree with branch lengths"
+      },
+      "species": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        }
+      },
+      "baseFrequencies": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "number"
+        }
+      },
+      "kappa": {
+        "type": "number",
+        "default": 1
+      },
+      "expectedLength": {
+        "type": "number",
+        "default": 45
+      },
+      "targetCoverage": {
+        "type": "number",
+        "default": 0.3
+      },
+      "rho": {
+        "type": "number",
+        "default": 0.3
       }
     },
-    "required": ["positions"]
+    "required": [
+      "positions",
+      "neutralTree"
+    ]
   },
   "outputSchema": {
     "type": "object",
@@ -35,32 +87,53 @@
         "items": {
           "type": "object",
           "properties": {
-            "chromosome": { "type": "string" },
-            "position": { "type": "integer" },
-            "phyloP": { "type": "number", "description": "(conservationFraction - 0.5) * 12" },
-            "phastCons": { "type": "number", "description": "conservationFraction (0..1)" },
-            "gerp": { "type": "number", "description": "GERP-like rejected-substitution score, clamped to [-12.36, 6.18]" },
-            "conservedSpeciesCount": { "type": "integer", "description": "Number of species matching the reference allele" }
+            "chromosome": {
+              "type": "string"
+            },
+            "position": {
+              "type": "integer"
+            },
+            "phyloP": {
+              "type": "number",
+              "description": "-log10 p of the likelihood-ratio test; negative when accelerated"
+            },
+            "phastCons": {
+              "type": "number",
+              "description": "Posterior probability of the conserved state"
+            },
+            "gerp": {
+              "type": "number",
+              "description": "Rejected substitutions"
+            },
+            "conservedSpeciesCount": {
+              "type": "integer",
+              "description": "Number of species matching the reference allele"
+            }
           },
-          "required": ["chromosome", "position", "phyloP", "phastCons", "gerp", "conservedSpeciesCount"]
+          "required": [
+            "chromosome",
+            "position",
+            "phyloP",
+            "phastCons",
+            "gerp",
+            "conservedSpeciesCount"
+          ]
         }
       }
     },
-    "required": ["scores"]
+    "required": [
+      "scores"
+    ]
   },
   "errors": [
-    { "code": 1001, "message": "Positions cannot be null or empty" }
-  ],
-  "examples": [
     {
-      "name": "Fully conserved position (10 identical alleles)",
-      "input": { "positions": [{ "chromosome": "chr1", "position": 100, "speciesAlleles": "AAAAAAAAAA" }] },
-      "output": { "scores": [{ "chromosome": "chr1", "position": 100, "phyloP": 6.0, "phastCons": 1.0, "gerp": 6.0, "conservedSpeciesCount": 10 }] }
+      "code": 1001,
+      "message": "Positions cannot be null or empty"
     },
     {
-      "name": "Half-conserved position",
-      "input": { "positions": [{ "chromosome": "chr1", "position": 100, "speciesAlleles": "AATT" }] },
-      "output": { "scores": [{ "chromosome": "chr1", "position": 100, "phyloP": 0.0, "phastCons": 0.5, "gerp": 2.0, "conservedSpeciesCount": 2 }] }
+      "code": 1001,
+      "message": "A neutral tree (Newick with branch lengths) is required to score conservation"
     }
-  ]
+  ],
+  "examples": []
 }

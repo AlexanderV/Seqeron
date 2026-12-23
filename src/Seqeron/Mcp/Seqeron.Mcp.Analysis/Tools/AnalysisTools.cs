@@ -3092,7 +3092,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "predict_low_complexity_seg", Title = "Disorder — SEG Low-Complexity Regions", ReadOnly = true)]
-    [Description("SEG algorithm (Wootton & Federhen 1993/1996) for low-complexity protein regions: trigger window K1 + extension K2.")]
+    [Description("SEG algorithm (Wootton & Federhen 1993/1996, as the original seg program) for low-complexity protein regions: trigger K1, extension K2, probability-minimising trim; 0-based inclusive segments.")]
     public static PredictLowComplexitySegResult PredictLowComplexitySeg(
         [Description("Protein sequence.")] string sequence,
         [Description("Trigger window length (default 12).")] int triggerWindow = 12,
@@ -3111,11 +3111,11 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "predict_morfs", Title = "Disorder — MoRF Prediction", ReadOnly = true)]
-    [Description("Predicts Molecular Recognition Features within IDRs by hydropathy enrichment (heuristic, Mohan 2006-inspired).")]
+    [Description("Predicts Molecular Recognition Features as ordered dips (smoothed TOP-IDP disorder < 0.5) flanked by disorder on both sides, 10-70 residues (Cheng/Oldfield dip definition, Mohan 2006 length band; heuristic, not a trained predictor).")]
     public static PredictMorfsResult PredictMorfs(
         [Description("Protein sequence.")] string sequence,
-        [Description("Minimum MoRF length (default 10).")] int minLength = 10,
-        [Description("Maximum MoRF length (default 25).")] int maxLength = 25)
+        [Description("Minimum MoRF length (default 10, Mohan 2006).")] int minLength = 10,
+        [Description("Maximum MoRF length (default 70, Mohan 2006).")] int maxLength = 70)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
@@ -3128,7 +3128,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "disorder_propensity", Title = "Disorder — TOP-IDP Propensity", ReadOnly = true)]
-    [Description("Returns the TOP-IDP propensity value for a single amino acid (Campen 2008).")]
+    [Description("Returns the TOP-IDP propensity value for a single amino acid (Campen 2008); 0 (a placeholder, not a scale value) for anything but the 20 standard residues.")]
     public static DisorderPropensityResult DisorderPropensity(
         [Description("Single amino acid letter (length-1 string).")] string aminoAcid)
     {
@@ -3816,7 +3816,7 @@ public class AnalysisTools
 
         var windows = RnaSecondaryStructure
             .CalculateWindowMfe(rnaSequence, minWindow, maxWindow, step, minLoopSize, temperature)
-            .Take(maxWindows + 1)
+            .Take((int)Math.Min(maxWindows + 1L, int.MaxValue))
             .Select(w => new RnaWindowMfeItem(w.Start, w.Length, w.FreeEnergy))
             .ToArray();
         return new RnaWindowMfeResult(windows.Take(maxWindows).ToArray(), windows.Length > maxWindows);

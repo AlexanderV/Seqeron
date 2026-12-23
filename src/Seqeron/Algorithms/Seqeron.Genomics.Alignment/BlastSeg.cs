@@ -6,6 +6,10 @@ namespace Seqeron.Genomics.Alignment;
 /// <c>Blast_MaskTheResidues</c> (masked residues become X). Residues are NCBIstdaa codes
 /// (see <see cref="BlastCompositionAdjustment.StdAaLetters"/>). The composition-based statistics of tblastn run it on the subject window with
 /// window 10, locut 1.8, hicut 2.1 (<c>BLASTP_MASK_INSTRUCTIONS "S 10 1.8 2.1"</c>, <c>blast_kappa.c</c> <c>s_DoSegSequenceData</c>).
+/// <para><see cref="FindSegmentsNcbiSeg"/> (= <see cref="SegOptions.NcbiSeg"/>) runs the same core as Wootton &amp; Federhen's original stand-alone program <c>seg</c>
+/// (<c>seg.c</c>/<c>genwin.c</c>, Debian <c>ncbi-seg</c>), which differs from <c>blast_seg.c</c> in the driver only:
+/// maximum trim 100 (not 50), no limit on non-standard residues per window (BLAST+: 2), overlapping segments merged,
+/// windows of the input holding a gap character not evaluated, negative cut-offs not raised to 0, and its own entropy table.</para>
 /// </summary>
 public static class BlastSeg
 {
@@ -295,8 +299,11 @@ public static class BlastSeg
         int window = options.Window;
         double locut = options.Locut, hicut = Math.Max(options.Locut, options.Hicut);
         if (window <= 0) return;
-        if (locut <= 0.0) locut = 0.0;
-        if (hicut <= 0.0) hicut = 0.0;
+        if (options.Compatibility != SegCompatibility.NcbiSeg) // seg.c clamps neither cut-off: a negative trigger finds nothing
+        {
+            if (locut <= 0.0) locut = 0.0;
+            if (hicut <= 0.0) hicut = 0.0;
+        }
         int downset = (window + 1) / 2 - 1;
         int upset = window - downset;
         // seg.c hasdash: only the sequence itself is marked as holding punctuation, not a part opened for the left trim
@@ -352,7 +359,11 @@ public static class BlastSeg
         ArgumentNullException.ThrowIfNull(sequence);
         ArgumentNullException.ThrowIfNull(options);
         SegOptions.Validate(options);
+        return FindSegmentsCore(sequence, options);
+    }
 
+    private static List<(int Begin, int End)> FindSegmentsCore(byte[] sequence, SegOptions options)
+    {
         var segs = FindRawSegments(sequence, options);
         if (options.MergeOverlaps)
         {
@@ -394,6 +405,23 @@ public static class BlastSeg
         if (merged[0].Begin < hilenmin) merged[0] = (0, merged[0].End);
         if (sequenceLength - merged[^1].End - 1 < hilenmin) merged[^1] = (merged[^1].Begin, sequenceLength - 1);
         return merged;
+    }
+
+    /// <summary>
+    /// The original <c>seg</c> program of Wootton &amp; Federhen (<c>seg &lt;file&gt; window locut hicut -t maxTrim</c>): low-complexity
+    /// segments [begin, end] (inclusive), overlapping segments merged (<c>mergesegs</c>), adjacent ones kept separate.
+    /// </summary>
+    /// <param name="sequence">NCBIstdaa codes; codes other than the 20 amino acids do not enter the composition, 0 is a gap.</param>
+    /// <param name="window">Trigger window length W (at least 1).</param>
+    /// <param name="locut">Trigger complexity K1, bits per residue.</param>
+    /// <param name="hicut">Extension complexity K2, bits per residue; raised to <paramref name="locut"/> when smaller, as in seg.</param>
+    /// <param name="maxTrim">Maximum number of residues trimmed from a raw segment (<c>-t</c>, default 100).</param>
+    public static List<(int Begin, int End)> FindSegmentsNcbiSeg(byte[] sequence, int window = 12, double locut = 2.2, double hicut = 2.5, int maxTrim = 100)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        ArgumentOutOfRangeException.ThrowIfLessThan(window, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxTrim);
+        return FindSegmentsCore(sequence, SegOptions.NcbiSeg with { Window = window, Locut = locut, Hicut = hicut, MaxTrim = maxTrim });
     }
 
     /// <summary>

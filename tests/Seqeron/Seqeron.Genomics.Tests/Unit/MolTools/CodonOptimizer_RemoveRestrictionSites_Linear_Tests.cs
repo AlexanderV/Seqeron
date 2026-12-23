@@ -21,6 +21,9 @@ namespace Seqeron.Genomics.Tests.Unit.MolTools;
 [TestFixture]
 [Category("Codon")]
 [Category("CODON-OPT-001")]
+// R18: the absolute limits below measure wall-clock time, so the fixture must not share the CPU with the parallel fixtures
+// (6.0 s against the 5 s limit under full-suite load; 2 s for the whole class alone).
+[NonParallelizable]
 public class CodonOptimizer_RemoveRestrictionSites_Linear_Tests
 {
     private const string Resource = "Seqeron.Genomics.Tests.TestData.Codon.remove_restriction_sites_golden.tsv";

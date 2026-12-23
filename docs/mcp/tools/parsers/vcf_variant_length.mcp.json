@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VcfParser.GetVariantLength",
-  "docRef": "Seqeron.Genomics/VcfParser.cs#L421",
+  "docRef": "Seqeron.Genomics/VcfParser.cs#L506",
   "description": "Get the length difference of a variant (absolute difference between ref and alt lengths).",
   "inputSchema": {
     "type": "object",

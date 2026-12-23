@@ -82,10 +82,10 @@ d(u,k) = (d(f,k) + d(g,k) - d(f,g)) / 2
 | ID | Invariant | Source |
 |----|-----------|--------|
 | INV-01 | Tree contains all input taxa as leaves | Definition |
-| INV-02 | Binary tree: each internal node has exactly 2 children | UPGMA/NJ definition |
+| INV-02 | UPGMA: binary; NJ: binary joins and a trifurcating centre | UPGMA/NJ definition |
 | INV-03 | Number of leaves = n (input sequences) | Definition |
-| INV-04 | Number of internal nodes = n-1 (for binary tree) | Graph theory |
-| INV-05 | All branch lengths ≥ 0 | UPGMA definition |
+| INV-04 | Internal nodes: n−1 (UPGMA), n−2 (NJ, n ≥ 3) | Graph theory |
+| INV-05 | All branch lengths ≥ 0 (UPGMA only; NJ may be negative) | UPGMA definition |
 
 ### 3.2 UPGMA-Specific Invariants
 
@@ -173,14 +173,14 @@ e   8   9   7   3   0
 |------|-------------------|--------|
 | All zeros | All taxa identical | Algorithm |
 | All equal distances | Star topology (arbitrary resolution) | Algorithm |
-| Saturated distances (p > 0.75) | JC returns infinity | JC formula limit |
+| Saturated distances (p ≥ 0.75) | JC returns infinity; tree construction rejects the matrix | JC formula limit; ape `nj`, SciPy `linkage` |
 
 ### 5.3 Degenerate Cases
 
 | Case | Expected Behavior | Source |
 |------|-------------------|--------|
 | Single nucleotide sequences | Valid but trivial | Algorithm |
-| All gaps | Zero comparable sites | Implementation |
+| All gaps | Zero comparable sites → NaN distance; tree construction rejects the matrix | ape `dist.dna`, `nj` |
 
 ---
 
@@ -210,14 +210,20 @@ The implementation in `PhylogeneticAnalyzer.cs`:
 - `BuildTreeFromMatrix()` accepts pre-computed distance matrices (for reference example testing)
 - UPGMA: Tracks cluster heights; branch lengths are incremental (height_new − height_child)
 - NJ: Preserves negative branch lengths per algorithm specification (no clamping)
-- NJ final join: Midpoint rooting (d/2 each) — preserves all patristic distances
+- NJ final join: the last three OTUs meet at a central trifurcation (two taxa: one edge split d/2)
 - Returns `PhylogeneticTree` with Root, Taxa, DistanceMatrix, Method
 
 ---
 
 ## 8. Deviations and Assumptions
 
-None. The implementation strictly follows the algorithms as described in the authoritative sources.
+None in the algorithms. Input contract (2026-09 review): the matrix must be finite, symmetric and zero on the diagonal, taxa unique.
+
+## 9. Reference cross-check (2026-12-22, opened/run)
+
+- ape `R/nj.R` (raw.githubusercontent.com/cran/ape): stops on NA ("missing values are not allowed") and on infinite values.
+- scikit-bio 0.7.4 `upgma`/`nj`, SciPy 1.18.1 `linkage`: non-finite, asymmetric or non-hollow input raises (`nj` itself does not check for +Inf and returns meaningless lengths); `upgma` rejects +Inf.
+- 574 random matrices: splits identical to scikit-bio `upgma` and `nj(neg_as_zero=False)`, max branch difference 1.3e-15.
 
 ---
 

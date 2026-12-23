@@ -14,21 +14,29 @@ Identify runs of homozygosity (ROH) from per-SNP genotype calls.
 
 ## Description
 
-Scans SNPs in ascending position order (input need not be pre-sorted) with the window-free consecutive-runs method (Marras et al. 2015). A candidate run extends while it holds at most `maxHeterozygotes` opposite (heterozygous) genotypes. A run that exceeds the tolerance is closed at its last homozygous SNP and a new run starts at the breaking SNP. A closed run is reported only if it contains at least `minSnps` SNPs and spans at least `minLength` bp (PLINK 1.9 `--homozyg-snp` / `--homozyg-kb`). Genotype 0 (hom-ref) and 2 (hom-alt) are both homozygous; 1 is heterozygous.
+Finds ROH on one chromosome of one individual (positions need not be pre-sorted). `method: "plink"` (default) is the PLINK `--homozyg` scanning-window algorithm: a SNP is eligible when the share of covering windows with few heterozygous/missing calls reaches `windowThreshold`; consecutive eligible SNPs are cut at gaps > `maxGap` (and by `maxHeterozygotes` if given) and filtered by SNP count, length (end − start + 1) and density. `method: "consecutive"` is the window-free method of Marras et al. 2015 with detectRUNS rules. Genotype 0/2 homozygous, 1 heterozygous, negative missing.
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L1485](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L1485)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [Runs_Of_Homozygosity.md](../../../algorithms/Population_Genetics/Runs_Of_Homozygosity.md)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `genotypes` | object[] | Yes | Per-SNP `{position, genotype}` (0/1/2) |
-| `minSnps` | integer | No | Minimum SNPs in a run (default 50) |
+| `genotypes` | object[] | Yes | Per-SNP `{position, genotype}` (0/1/2, negative = missing) of one chromosome |
+| `minSnps` | integer | No | Minimum SNPs in a run (default 100) |
 | `minLength` | integer | No | Minimum run length in bp (default 1,000,000) |
-| `maxHeterozygotes` | integer | No | Maximum tolerated heterozygous calls per run (default 1) |
+| `maxHeterozygotes` | integer | No | Maximum heterozygotes in a run (default: unlimited for plink, 0 for consecutive) |
+| `maxGap` | integer | No | Maximum bp between neighbouring SNPs (default 1,000,000) |
+| `method` | string | No | `plink` (default) or `consecutive` |
+| `windowSnps` | integer | No | plink: window size in SNPs (default 50) |
+| `windowMaxHeterozygotes` | integer | No | plink: heterozygotes per window hit (default 1) |
+| `windowMaxMissing` | integer | No | plink: missing calls per window hit (default 5) |
+| `windowThreshold` | number | No | plink: minimum window hit rate in (0, 1] (default 0.05) |
+| `maxBpPerSnp` | integer | No | plink: maximum bp per SNP of a run (default 50,000) |
+| `maxMissing` | integer | No | consecutive: missing calls per run (default 0) |
 
 ## Output Schema
 
@@ -43,45 +51,58 @@ Scans SNPs in ascending position order (input need not be pre-sorted) with the w
 
 | Code | Message |
 |------|---------|
-| 1001 | `minSnps` < 1, or `minLength` / `maxHeterozygotes` negative. |
+| 1001 | Threshold out of range, genotype code above 2, or unknown `method`. |
 
 ## Examples
 
-### Example 1: One uninterrupted run of 100 homozygous SNPs
+### Example 1: One uninterrupted run (consecutive method)
 
 **User Prompt:**
-> Find ROH in 100 homozygous SNPs spaced 20 kb apart.
+> Find ROH in 5 homozygous SNPs spaced 20 kb apart, at least 5 SNPs and 80 kb.
 
 **Expected Tool Call:**
 ```json
 {
   "tool": "runs_of_homozygosity",
   "arguments": {
-    "genotypes": [ { "position": 0, "genotype": 0 }, "…", { "position": 1980000, "genotype": 0 } ],
-    "minSnps": 50,
-    "minLength": 1000000
+    "genotypes": [
+      {"position": 0, "genotype": 0},
+      {"position": 20000, "genotype": 0},
+      {"position": 40000, "genotype": 0},
+      {"position": 60000, "genotype": 0},
+      {"position": 80000, "genotype": 0}
+    ],
+    "method": "consecutive",
+    "minSnps": 5,
+    "minLength": 80000
   }
 }
 ```
 
 **Response:**
 ```json
-{ "items": [{ "start": 0, "end": 1980000, "snpCount": 100 }] }
+{ "items": [{ "start": 0, "end": 80000, "snpCount": 5 }] }
 ```
 
-100 SNPs span 1.98 Mb ≥ 1 Mb and ≥ 50 SNPs → one run.
+5 SNPs span 80 kb, meeting both minima: one run.
 
 ### Example 2: Run shorter than minSnps → no runs
 
 **User Prompt:**
-> 20 homozygous SNPs with minSnps = 100.
+> The same SNPs with minSnps = 100.
 
 **Expected Tool Call:**
 ```json
 {
   "tool": "runs_of_homozygosity",
   "arguments": {
-    "genotypes": [ { "position": 0, "genotype": 0 }, "…", { "position": 380000, "genotype": 0 } ],
+    "genotypes": [
+      {"position": 0, "genotype": 0},
+      {"position": 20000, "genotype": 0},
+      {"position": 40000, "genotype": 0},
+      {"position": 60000, "genotype": 0},
+      {"position": 80000, "genotype": 0}
+    ],
     "minSnps": 100
   }
 }
@@ -99,8 +120,8 @@ Scans SNPs in ascending position order (input need not be pre-sorted) with the w
 
 ## References
 
+- PLINK 1.9 `--homozyg` documentation; Chang, C. C. et al. (2015). *GigaScience* 4:7.
 - Marras, G. et al. (2015). *Anim. Genet.* 46(2):110–121 (consecutive-runs method).
-- Chang, C. C. et al. (2015). *GigaScience* 4:7 (PLINK 1.9 `--homozyg` defaults).
 
 ## See Also
 

@@ -110,9 +110,9 @@ public class VariantsCombinatorialTests
     // reference/query position bookkeeping; ClassifyMutation labels SNPs transition/transversion.
     //
     // Axis mapping (documented — this reference-vs-query caller has no read-pileup QC knobs): the
-    // checklist's minVaf/minDepth/minQual map to the planted SNP / insertion / deletion COUNTS, which
-    // vary independently. The combinatorial point: the caller returns exactly nSnp SNPs, nIns
-    // insertions and nDel deletions with the correct allele shapes, at every (nSnp,nIns,nDel) cell.
+    // checklist's minVaf/minDepth/minQual map to the planted SNP count and inserted / deleted run
+    // LENGTHS, which vary independently. The combinatorial point: the caller returns exactly nSnp SNPs,
+    // one insertion of nIns bases and one deletion of nDel bases with the correct allele shapes, at every (nSnp,nIns,nDel) cell.
     // ═══════════════════════════════════════════════════════════════════════
 
     [Test, Combinatorial]
@@ -128,8 +128,8 @@ public class VariantsCombinatorialTests
         var variants = VariantCaller.CallVariantsFromAlignment(ar, aq).ToList();
 
         variants.Count(v => v.Type == VariantType.SNP).Should().Be(nSnp, "one SNP per substituted column");
-        variants.Count(v => v.Type == VariantType.Insertion).Should().Be(nIns, "one insertion per ref-gap column");
-        variants.Count(v => v.Type == VariantType.Deletion).Should().Be(nDel, "one deletion per query-gap column");
+        variants.Count(v => v.Type == VariantType.Insertion).Should().Be(Math.Min(nIns, 1), "one insertion per contiguous ref-gap run");
+        variants.Count(v => v.Type == VariantType.Deletion).Should().Be(Math.Min(nDel, 1), "one deletion per contiguous query-gap run");
 
         foreach (var v in variants)
         {
@@ -142,10 +142,10 @@ public class VariantsCombinatorialTests
                     break;
                 case VariantType.Insertion:
                     v.ReferenceAllele.Should().Be("-", "an insertion has a gap reference allele");
-                    v.AlternateAllele.Should().Be("T");
+                    v.AlternateAllele.Should().Be(new string('T', nIns));
                     break;
                 case VariantType.Deletion:
-                    v.ReferenceAllele.Should().Be("C");
+                    v.ReferenceAllele.Should().Be(new string('C', nDel));
                     v.AlternateAllele.Should().Be("-", "a deletion has a gap alternate allele");
                     break;
             }
@@ -177,12 +177,12 @@ public class VariantsCombinatorialTests
     // Dimensions: indelLen(3) × depth(3). Grid 3×3 = 9 (full, exhaustive ⊇ pairwise).
     //
     // Model: FindInsertions / FindDeletions align reference and query (global alignment) and filter to
-    // Insertion / Deletion columns; an inserted/deleted run of length L yields L single-base indel
-    // variants (insertion ⇒ ref-gap, query base; deletion ⇒ ref base, query-gap).
+    // Insertion / Deletion events; an inserted/deleted run of length L yields one variant with an
+    // L-base allele (VCF: one allele per indel; GATK EventMap).
     //
     // Axis mapping (documented): indelLen → the per-site indel length; depth → the NUMBER of indel
     // sites. Distinct homopolymer anchors flank each indel so the global alignment is unambiguous. The
-    // combinatorial point: the total reported indel bases equal sites×length, with the correct
+    // combinatorial point: one event of the planted length per site, with the correct
     // ref/alt gap semantics, for both insertions and deletions.
     // ═══════════════════════════════════════════════════════════════════════
 
@@ -212,21 +212,19 @@ public class VariantsCombinatorialTests
         var reference = new DnaSequence(refStr);
         var query = new DnaSequence(qryStr);
 
-        int expectedBases = indelLen * sites;
-
         // Query has the extra runs ⇒ insertions; no deletions/SNPs in the optimal anchored alignment.
         var insertions = VariantCaller.FindInsertions(reference, query).ToList();
-        insertions.Should().HaveCount(expectedBases, "each inserted base is one Insertion variant");
-        insertions.Should().OnlyContain(v => v.Type == VariantType.Insertion && v.ReferenceAllele == "-" && v.AlternateAllele.Length == 1);
+        insertions.Should().HaveCount(sites, "each inserted block is one Insertion variant");
+        insertions.Should().OnlyContain(v => v.Type == VariantType.Insertion && v.ReferenceAllele == "-" && v.AlternateAllele.Length == indelLen);
         VariantCaller.FindDeletions(reference, query).Should().BeEmpty("the query only adds bases");
 
         // Swapping the roles turns the same runs into deletions.
         var deletions = VariantCaller.FindDeletions(query, reference).ToList();
-        deletions.Should().HaveCount(expectedBases, "each deleted base is one Deletion variant");
-        deletions.Should().OnlyContain(v => v.Type == VariantType.Deletion && v.AlternateAllele == "-" && v.ReferenceAllele.Length == 1);
+        deletions.Should().HaveCount(sites, "each deleted block is one Deletion variant");
+        deletions.Should().OnlyContain(v => v.Type == VariantType.Deletion && v.AlternateAllele == "-" && v.ReferenceAllele.Length == indelLen);
 
         // FindIndels is the union of the two.
-        VariantCaller.FindIndels(reference, query).Should().HaveCount(expectedBases);
+        VariantCaller.FindIndels(reference, query).Should().HaveCount(sites);
     }
 
     // ═══════════════════════════════════════════════════════════════════════

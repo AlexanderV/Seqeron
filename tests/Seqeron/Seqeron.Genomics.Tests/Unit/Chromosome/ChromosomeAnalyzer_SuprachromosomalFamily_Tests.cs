@@ -11,6 +11,8 @@
 //     retrieved 2026-06-25 from the Dfam REST API. ALRb carries the 17-bp CENP-B box at consensus
 //     position 126; ALR/ALRa do not. (Masumoto et al. 1989 for the CENP-B box.)
 
+using Seqeron.Genomics.Tests.TestData.AlphaSatellite;
+
 namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 
 /// <summary>
@@ -18,11 +20,7 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 /// <see cref="ChromosomeAnalyzer.AssignSuprachromosomalFamily(string, IReadOnlyList{ChromosomeAnalyzer.AlphaSatelliteReferenceMonomer}?)"/>
 /// and <see cref="ChromosomeAnalyzer.LoadBundledAlphaSatelliteReference"/>.
 /// <para>
-/// Period-dependent arrays are built from the REAL bundled Dfam reference monomers. For the
-/// pentameric (period-5) case, five DISTINCT monomers are needed, so mild point-variants of the real
-/// reference strings are used (each stays well above the alpha-satellite identity gate and keeps its
-/// parent's A/B-box type). All A/B and identity assertions trace to the retrieved Dfam sequences and
-/// the sourced A/B rule, not to code echoes.
+/// Arrays are CHM13v2.0 slices, or repeats of the bundled reference monomers.
 /// </para>
 /// </summary>
 [TestFixture]
@@ -31,21 +29,15 @@ public class ChromosomeAnalyzer_SuprachromosomalFamily_Tests
     private static IReadOnlyList<ChromosomeAnalyzer.AlphaSatelliteReferenceMonomer> Ref()
         => ChromosomeAnalyzer.LoadBundledAlphaSatelliteReference();
 
+    /// <summary>Assignment from the A/B-only Dfam reference, which has no family information.</summary>
+    private static ChromosomeAnalyzer.SuprachromosomalFamilyResult AssignFromBoxTypes(string sequence) =>
+        ChromosomeAnalyzer.AssignSuprachromosomalFamily(sequence, Ref());
+
     private static string A() => Ref().First(r => r.Name == "ALRa").Sequence;  // A-type, 172 bp
     private static string A171() => Ref().First(r => r.Name == "ALR").Sequence; // A-type, 171 bp
     private static string B() => Ref().First(r => r.Name == "ALRb").Sequence;  // B-type, 169 bp
 
     private static string Rep(string unit, int n) => string.Concat(Enumerable.Repeat(unit, n));
-
-    // Deterministic mild point mutation: flip a few positions (A<->C, G<->T cycle) to make a DISTINCT
-    // but still-alpha-satellite monomer. Used only to synthesise the 5 distinct pentamer monomers.
-    private static string Mut(string s, params int[] positions)
-    {
-        var c = s.ToCharArray();
-        foreach (int p in positions)
-            c[p] = c[p] switch { 'A' => 'C', 'C' => 'G', 'G' => 'T', _ => 'A' };
-        return new string(c);
-    }
 
     #region LoadBundledAlphaSatelliteReference
 
@@ -99,23 +91,117 @@ public class ChromosomeAnalyzer_SuprachromosomalFamily_Tests
 
     #endregion
 
-    #region AssignSuprachromosomalFamily — SF rules
+    #region Family-resolved reference
 
-    // M-SF-3 — monomeric A-type array (M1 is A-type, monomeric) -> SF4.
     [Test]
-    public void AssignSuprachromosomalFamily_MonomericATypeArray_ReturnsSf4()
+    public void LoadSuprachromosomalFamilyReference_HasEveryMonomerClassWithItsFamilyAndBoxType()
     {
-        var result = ChromosomeAnalyzer.AssignSuprachromosomalFamily(Rep(A(), 8));
+        // Classes, families and A/B types: McNulty & Sullivan 2018 (PMC6121732); SF6 is A-type (no CENP-B box).
+        var reference = ChromosomeAnalyzer.LoadSuprachromosomalFamilyReference();
+
+        Assert.That(reference.Select(m => $"{m.Name} {m.Family} {m.BoxType}"), Is.EqualTo(new[]
+        {
+            "J1 Sf1 A", "J2 Sf1 B", "D2 Sf2 A", "D1 Sf2 B", "W1 Sf3 B", "W2 Sf3 B", "W3 Sf3 B", "W4 Sf3 A", "W5 Sf3 A",
+            "M1 Sf4 A", "R2 Sf5 A", "R1 Sf5 B", "SF6 Sf6OrOlder A"
+        }));
+    }
+
+    // The family is the first part of the T2T censat array name (S1.. = SF1); support from
+    // tools/review/oracles/B19/alpha_satellite_oracle.py. The hor_10_4, hor_19_13, hor_4_3, hor_11_5, hor_20_10, D22Z1 and
+    // hor_5_1 arrays were not used to derive the reference monomers.
+    [TestCase("D7Z1", "Sf1", 1.0)]
+    [TestCase("hor_10_4", "Sf1", 1.0)]
+    [TestCase("hor_19_13", "Sf1", 1.0)]
+    [TestCase("hor_4_3", "Sf2", 1.0)]
+    [TestCase("D22Z1", "Sf2", 1.0)]
+    [TestCase("D11Z1", "Sf3", 1.0)]
+    [TestCase("D17Z1", "Sf3", 42.0 / 48)]
+    [TestCase("DXZ1", "Sf3", 32.0 / 36)]
+    [TestCase("hor_11_5", "Sf3", 27.0 / 29)]
+    [TestCase("DYZ3", "Sf4", 63.0 / 70)]
+    [TestCase("hor_20_10", "Sf4", 35.0 / 37)]
+    [TestCase("hor_5_1", "Sf5", 1.0)]
+    [TestCase("hor_22_3", "Sf6OrOlder", 1.0)]
+    [TestCase("mon_5_1", "Sf6OrOlder", 17.0 / 18)]
+    public void AssignSuprachromosomalFamily_Chm13Array_ReturnsAnnotatedFamily(string slice, string family, double support)
+    {
+        var result = ChromosomeAnalyzer.AssignSuprachromosomalFamily(AlphaSatelliteSlices.Get(slice));
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.IsAlphaSatellite, Is.True, "A real Dfam alpha-satellite monomer matches the reference.");
-            Assert.That(result.Family, Is.EqualTo(ChromosomeAnalyzer.SuprachromosomalFamily.Sf4),
-                "Monomeric (period 1) A-type only is the SF4 signature (M1; PMC6121732).");
+            Assert.That(result.Family.ToString(), Is.EqualTo(family));
+            Assert.That(result.FamilySupport, Is.EqualTo(support).Within(1e-9));
+        });
+    }
+
+    [Test]
+    public void AssignSuprachromosomalFamily_ReverseStrandArray_ReportsPatternOnTheAlphaStrand()
+    {
+        string array = AlphaSatelliteSlices.Get("D7Z1");
+
+        var forward = ChromosomeAnalyzer.AssignSuprachromosomalFamily(array);
+        var reverse = ChromosomeAnalyzer.AssignSuprachromosomalFamily(DnaSequence.GetReverseComplementString(array));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(reverse.Family, Is.EqualTo(forward.Family));
+            Assert.That(reverse.MonomersPerUnit, Is.EqualTo(6));
+            Assert.That(string.Concat(forward.BoxTypePattern), Is.EqualTo("ABABAB").Or.EqualTo("BABABA"), "J1-J2 dimers");
+            Assert.That(string.Concat(reverse.BoxTypePattern), Is.EqualTo(string.Concat(forward.BoxTypePattern)));
+        });
+    }
+
+    [Test]
+    public void AssignSuprachromosomalFamily_FamilyTie_IsUnknown()
+    {
+        string sequence = AlphaSatelliteSlices.Consensus("J1") + AlphaSatelliteSlices.Consensus("D2");
+
+        var result = ChromosomeAnalyzer.AssignSuprachromosomalFamily(sequence);
+
+        Assert.That(result.IsAlphaSatellite, Is.True);
+        Assert.That(result.Family, Is.EqualTo(ChromosomeAnalyzer.SuprachromosomalFamily.Unknown));
+        Assert.That(result.FamilySupport, Is.EqualTo(0.5));
+    }
+
+    // Dfam reference (A/B types only). Arrays whose types do not identify a family used to be reported as SF4 or SF5.
+    [TestCase("D7Z1", "Sf1OrSf2Dimeric")]
+    [TestCase("hor_19_13", "Sf1OrSf2Dimeric")]
+    [TestCase("DXZ1", "Unknown")]
+    [TestCase("D17Z1", "Unknown")]
+    [TestCase("D22Z1", "Unknown")]
+    [TestCase("hor_5_1", "Unknown")]
+    [TestCase("hor_22_3", "Unknown")]
+    [TestCase("DYZ3", "Unknown")]
+    public void AssignSuprachromosomalFamily_Chm13Array_FromBoxTypesOnly(string slice, string family)
+    {
+        var result = AssignFromBoxTypes(AlphaSatelliteSlices.Get(slice));
+
+        Assert.That(result.IsAlphaSatellite, Is.True);
+        Assert.That(result.Family.ToString(), Is.EqualTo(family));
+        Assert.That(result.FamilySupport, Is.NaN);
+    }
+
+    #endregion
+
+    #region AssignSuprachromosomalFamily — SF rules
+
+    // M-SF-3 — monomeric M1 array (A-type) -> SF4. From box types alone it is Unknown: SF6 is A-type as well.
+    [Test]
+    public void AssignSuprachromosomalFamily_MonomericM1Array_ReturnsSf4()
+    {
+        string array = Rep(AlphaSatelliteSlices.Consensus("M1"), 8);
+
+        var result = ChromosomeAnalyzer.AssignSuprachromosomalFamily(array);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsAlphaSatellite, Is.True);
+            Assert.That(result.Family, Is.EqualTo(ChromosomeAnalyzer.SuprachromosomalFamily.Sf4));
             Assert.That(result.MonomersPerUnit, Is.EqualTo(1), "Homogeneous monomeric array -> period 1.");
-            Assert.That(result.BoxTypePattern, Is.EqualTo(new[] { ChromosomeAnalyzer.AlphaSatelliteBoxType.A }),
-                "Single A-type monomer in the unit.");
-            Assert.That(result.BestReferenceName, Is.EqualTo("ALRa"), "Best match is the source A-type reference.");
+            Assert.That(result.BoxTypePattern, Is.EqualTo(new[] { ChromosomeAnalyzer.AlphaSatelliteBoxType.A }));
+            Assert.That(result.BestReferenceName, Is.EqualTo("M1"));
+            Assert.That(result.MeanReferenceIdentity, Is.EqualTo(100.0));
+            Assert.That(AssignFromBoxTypes(array).Family, Is.EqualTo(ChromosomeAnalyzer.SuprachromosomalFamily.Unknown));
         });
     }
 
@@ -123,7 +209,7 @@ public class ChromosomeAnalyzer_SuprachromosomalFamily_Tests
     [Test]
     public void AssignSuprachromosomalFamily_DimericABArray_ReturnsSf1OrSf2Dimeric()
     {
-        var result = ChromosomeAnalyzer.AssignSuprachromosomalFamily(Rep(A() + B(), 6));
+        var result = AssignFromBoxTypes(Rep(A() + B(), 6));
 
         Assert.Multiple(() =>
         {
@@ -140,13 +226,12 @@ public class ChromosomeAnalyzer_SuprachromosomalFamily_Tests
         });
     }
 
-    // Review 2026-09 — the dimeric SF1/SF2 signature is ONE A-type + ONE B-type monomer per unit
-    // (J1=A·J2=B, D1=B·D2=A; McNulty & Sullivan 2018, PMC6121732). A period-2 unit of two A-type
-    // monomers (ALR·ALRa, 83.7% identical so period 2 is resolved) is not SF1/SF2 -> Unknown.
+    // The dimeric SF1/SF2 signature is ONE A-type + ONE B-type monomer per unit (J1=A·J2=B, D1=B·D2=A; McNulty & Sullivan
+    // 2018, PMC6121732); a period-2 unit of two A-type monomers (ALR·ALRa, 83.7% identical) is not.
     [Test]
     public void AssignSuprachromosomalFamily_DimericAAArray_IsNotSf1OrSf2()
     {
-        var result = ChromosomeAnalyzer.AssignSuprachromosomalFamily(Rep(A171() + A(), 6));
+        var result = AssignFromBoxTypes(Rep(A171() + A(), 6));
 
         Assert.Multiple(() =>
         {
@@ -167,7 +252,7 @@ public class ChromosomeAnalyzer_SuprachromosomalFamily_Tests
     [Test]
     public void AssignSuprachromosomalFamily_MonomericBOnlyArray_IsUnknown()
     {
-        var result = ChromosomeAnalyzer.AssignSuprachromosomalFamily(Rep(B(), 8));
+        var result = AssignFromBoxTypes(Rep(B(), 8));
 
         Assert.Multiple(() =>
         {
@@ -182,22 +267,19 @@ public class ChromosomeAnalyzer_SuprachromosomalFamily_Tests
     [Test]
     public void AssignSuprachromosomalFamily_PentamericThreeBTwoA_ReturnsSf3()
     {
-        // Five DISTINCT monomers so the HOR detector resolves a true period of 5. W1-W3 B-type (from
-        // ALRb), W4-W5 A-type (from ALRa); the mutated copies stay > the 60% identity gate.
-        string w1 = B();
-        string w2 = Mut(B(), 10, 40, 70);
-        string w3 = Mut(B(), 15, 45, 75, 100);
-        string w4 = A();
-        string w5 = Mut(A(), 12, 42, 72, 102);
+        // The five SF3 consensus monomers W1-W5, with their A/B types but without family.
+        string unit = string.Concat(Enumerable.Range(1, 5).Select(i => AlphaSatelliteSlices.Consensus($"W{i}")));
 
-        var result = ChromosomeAnalyzer.AssignSuprachromosomalFamily(Rep(w1 + w2 + w3 + w4 + w5, 6));
+        var boxTypesOnly = ChromosomeAnalyzer.LoadSuprachromosomalFamilyReference()
+            .Select(m => m with { Family = ChromosomeAnalyzer.SuprachromosomalFamily.Unknown }).ToList();
+        var result = ChromosomeAnalyzer.AssignSuprachromosomalFamily(Rep(unit, 6), boxTypesOnly);
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.IsAlphaSatellite, Is.True, "Pentamer of real-derived alpha-satellite monomers.");
+            Assert.That(result.IsAlphaSatellite, Is.True, "Pentamer of alpha-satellite monomers.");
             Assert.That(result.MonomersPerUnit, Is.EqualTo(5), "Five distinct monomers per repeated unit -> period 5.");
             Assert.That(result.Family, Is.EqualTo(ChromosomeAnalyzer.SuprachromosomalFamily.Sf3),
-                "Pentameric (period multiple of 5) is the SF3 signature (W1-W5; PMC6121732).");
+                "Pentameric BBBAA is the SF3 signature (W1-W5; PMC6121732).");
             Assert.That(result.BoxTypePattern, Is.EqualTo(new[]
                 {
                     ChromosomeAnalyzer.AlphaSatelliteBoxType.B,
@@ -210,24 +292,18 @@ public class ChromosomeAnalyzer_SuprachromosomalFamily_Tests
         });
     }
 
-    // M-SF-6 — irregular A/B mix with no regular HOR period (R1.R2-like) -> SF5.
+    // M-SF-6 — irregular R1 (B) / R2 (A) order -> SF5 by the monomer classes; box types alone do not identify it.
     [Test]
-    public void AssignSuprachromosomalFamily_IrregularABMix_ReturnsSf5()
+    public void AssignSuprachromosomalFamily_IrregularR1R2Array_ReturnsSf5()
     {
-        // Distinct A- and B-type monomers in an irregular order so no regular period is found, but both
-        // box types are present -> SF5 (R1 = B-type, R2 = A-type, alternating irregularly).
-        string a1 = Mut(A171(), 20, 60, 110);
-        string a2 = A();
-        string b1 = Mut(B(), 22, 62, 112);
-        string b2 = B();
-
-        var result = ChromosomeAnalyzer.AssignSuprachromosomalFamily(a1 + b1 + a2 + b2 + b1 + a1);
+        string r1 = AlphaSatelliteSlices.Consensus("R1"), r2 = AlphaSatelliteSlices.Consensus("R2");
+        string array = r2 + r1 + r2 + r2 + r1 + r1 + r2;
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.IsAlphaSatellite, Is.True, "Irregular array of real-derived alpha-satellite monomers.");
-            Assert.That(result.Family, Is.EqualTo(ChromosomeAnalyzer.SuprachromosomalFamily.Sf5),
-                "Irregular A/B mix with no regular HOR period is the SF5 signature (R1.R2; PMC6121732, Shepelev 2009).");
+            Assert.That(ChromosomeAnalyzer.AssignSuprachromosomalFamily(array).Family,
+                Is.EqualTo(ChromosomeAnalyzer.SuprachromosomalFamily.Sf5));
+            Assert.That(AssignFromBoxTypes(array).Family, Is.EqualTo(ChromosomeAnalyzer.SuprachromosomalFamily.Unknown));
         });
     }
 
@@ -243,7 +319,7 @@ public class ChromosomeAnalyzer_SuprachromosomalFamily_Tests
         Assert.Multiple(() =>
         {
             Assert.That(result.IsAlphaSatellite, Is.False,
-                "Random DNA does not clear the 60% identity gate to the alpha-satellite reference.");
+                "Random DNA does not clear the 65% identity gate to the alpha-satellite reference.");
             Assert.That(result.Family, Is.EqualTo(ChromosomeAnalyzer.SuprachromosomalFamily.Unknown),
                 "No SF is assigned to a non-alpha-satellite sequence.");
             Assert.That(result.BestReferenceName, Is.Null, "No reference monomer matched.");
@@ -280,11 +356,9 @@ public class ChromosomeAnalyzer_SuprachromosomalFamily_Tests
     [Test]
     public void AssignSuprachromosomalFamily_CallerSuppliedReference_IsUsed()
     {
-        // A single A-type custom reference: every monomer types A, so a dimer still resolves period 2
-        // but with an all-A pattern -> {SF1, SF2} bucket by period (composition aside).
         var custom = new List<ChromosomeAnalyzer.AlphaSatelliteReferenceMonomer>
         {
-            new("CUSTOM_A", "NA", A(), ChromosomeAnalyzer.AlphaSatelliteBoxType.A)
+            new("CUSTOM_A", "NA", A(), ChromosomeAnalyzer.AlphaSatelliteBoxType.A, ChromosomeAnalyzer.SuprachromosomalFamily.Sf4)
         };
 
         var result = ChromosomeAnalyzer.AssignSuprachromosomalFamily(Rep(A(), 6), custom);
@@ -295,7 +369,7 @@ public class ChromosomeAnalyzer_SuprachromosomalFamily_Tests
             Assert.That(result.BestReferenceName, Is.EqualTo("CUSTOM_A"),
                 "The best match comes from the caller-supplied reference, not the bundled set.");
             Assert.That(result.Family, Is.EqualTo(ChromosomeAnalyzer.SuprachromosomalFamily.Sf4),
-                "Monomeric A-type with the custom A reference -> SF4.");
+                "The family is that of the caller's monomer.");
         });
     }
 
@@ -305,8 +379,8 @@ public class ChromosomeAnalyzer_SuprachromosomalFamily_Tests
     {
         string array = Rep(A() + B(), 6);
 
-        var upper = ChromosomeAnalyzer.AssignSuprachromosomalFamily(array.ToUpperInvariant());
-        var lower = ChromosomeAnalyzer.AssignSuprachromosomalFamily(array.ToLowerInvariant());
+        var upper = ChromosomeAnalyzer.AssignSuprachromosomalFamily(array.ToUpperInvariant(), Ref());
+        var lower = ChromosomeAnalyzer.AssignSuprachromosomalFamily(array.ToLowerInvariant(), Ref());
 
         // The record holds an IReadOnlyList (reference-equality in the synthesized record equality),
         // so compare the meaningful fields explicitly.
@@ -328,7 +402,7 @@ public class ChromosomeAnalyzer_SuprachromosomalFamily_Tests
         var rng = new Random(99);
         string random = string.Concat(Enumerable.Range(0, 400).Select(_ => "ACGT"[rng.Next(4)]));
 
-        double alphaId = ChromosomeAnalyzer.AssignSuprachromosomalFamily(Rep(A(), 4)).MeanReferenceIdentity;
+        double alphaId = AssignFromBoxTypes(Rep(A(), 4)).MeanReferenceIdentity;
         double randomId = ChromosomeAnalyzer.AssignSuprachromosomalFamily(random).MeanReferenceIdentity;
 
         Assert.Multiple(() =>

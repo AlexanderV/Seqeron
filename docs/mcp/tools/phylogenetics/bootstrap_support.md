@@ -1,6 +1,6 @@
 # bootstrap_support
 
-Non-parametric bootstrap support for the clades of a phylogenetic tree.
+Non-parametric bootstrap support for the branches of a phylogenetic tree.
 
 ## Overview
 
@@ -12,13 +12,15 @@ Non-parametric bootstrap support for the clades of a phylogenetic tree.
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
 
+**RNA.** `U` is read as `T`, so RNA (and mixed DNA/RNA) input gives the DNA distances.
+
 ## Description
 
-Estimates clade support via Felsenstein's non-parametric bootstrap (Felsenstein 1985). A reference tree is built from the input alignment; then the alignment columns are resampled with replacement to a pseudo-alignment of the same length, a replicate tree is rebuilt, and each non-trivial clade of the reference tree is scored by the proportion of replicates that recover it. Support values lie in `[0, 1]` (multiply by 100 for the published percentage). The internal RNG is seeded with a fixed constant (42), so results are deterministic for identical inputs. Cost is `O(replicates · n² · L)`.
+Estimates branch support via Felsenstein's non-parametric bootstrap (Felsenstein 1985). A reference tree is built from the input alignment; then the alignment columns are resampled with replacement to a pseudo-alignment of the same length, the taxon order is randomized, a replicate tree is rebuilt, and each non-trivial branch of the reference tree is scored by the proportion of replicates that recover it: clades for UPGMA (rooted), bipartitions for NeighborJoining (unrooted), as ape `boot.phylo` does. Support values lie in `[0, 1]` (multiply by 100 for the published percentage). The internal RNG is seeded with a fixed constant (42), so results are deterministic for identical inputs. NeighborJoining with fewer than 4 taxa has no internal branch and returns an empty list. Cost is `O(replicates · (n² · L + n³))`.
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L1184](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1184)
+- Source: [PhylogeneticAnalyzer.cs#L1265](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1265)
 
 ## Input Schema
 
@@ -33,9 +35,9 @@ Estimates clade support via Felsenstein's non-parametric bootstrap (Felsenstein 
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `support` | array | One entry per non-trivial reference clade |
-| `support[].clade` | string | Sorted, `\|`-joined leaf names of the clade |
-| `support[].support` | number | Proportion of replicates recovering the clade, in `[0, 1]` |
+| `support` | array | One entry per non-trivial reference branch |
+| `support[].clade` | string | Ordinally sorted, `\|`-joined leaf names below the reference node; a name containing `\|` or starting with `'` is single-quoted (inner quotes doubled) |
+| `support[].support` | number | Proportion of replicates recovering the branch, in `[0, 1]` |
 
 ## Errors
 
@@ -46,6 +48,7 @@ Estimates clade support via Felsenstein's non-parametric bootstrap (Felsenstein 
 | 1003 | At least 1 replicate required |
 | 1004 | Unknown distance method |
 | 1005 | Unknown tree method |
+| 1006 | A distance in the alignment or in a resampled replicate is not finite (no comparable site, or saturated JukesCantor / Kimura2Parameter distance) |
 
 ## Example
 
@@ -59,7 +62,7 @@ Estimates clade support via Felsenstein's non-parametric bootstrap (Felsenstein 
   "arguments": {
     "sequences": { "A": "AAAAAAAAAA", "B": "AAAAAAAAAA", "C": "GGGGGGGGGG", "D": "GGGGGGGGGG" },
     "replicates": 100,
-    "distanceMethod": "JukesCantor",
+    "distanceMethod": "PDistance",
     "treeMethod": "UPGMA"
   }
 }
@@ -75,12 +78,12 @@ Estimates clade support via Felsenstein's non-parametric bootstrap (Felsenstein 
 }
 ```
 
-Because the two groups are invariant, column resampling never changes the distance matrix, so both clades are recovered in every replicate (support = 1.0). With `treeMethod = NeighborJoining` the tree is an unrooted trifurcation `((A,B),C,D)`, whose only non-trivial rooted clade is `{A,B}`.
+Because the two groups are invariant, column resampling never changes the distance matrix, so both clades are recovered in every replicate (support = 1.0). With `treeMethod = NeighborJoining` the tree is unrooted `((A,B),C,D)`, whose only internal branch is the split `{A,B} | {C,D}`, reported as `A|B`.
 
 ## References
 
 - Felsenstein J (1985). *Confidence limits on phylogenies: an approach using the bootstrap.* Evolution 39(4):783–791.
-- [PhylogeneticAnalyzer.Bootstrap](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1184)
+- [PhylogeneticAnalyzer.Bootstrap](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1265)
 
 ## See Also
 

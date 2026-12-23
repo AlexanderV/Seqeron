@@ -31,7 +31,7 @@ Looks up the built-in metadata record for a CRISPR system: its name, PAM recogni
 
 ## Core Documentation Reference
 
-- Source: [CrisprDesigner.cs#L27](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/CrisprDesigner.cs#L27)
+- Source: [CrisprDesigner.cs#L26](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/CrisprDesigner.cs#L26)
 
 ## Input Schema
 

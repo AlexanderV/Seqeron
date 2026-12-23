@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.AnalyzeKaryotype",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L279",
-  "description": "Analyze a karyotype from chromosome descriptors: total/autosome counts, sex chromosomes, ploidy, and aneuploidy abnormalities (ISCN nomenclature).",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L323",
+  "description": "Analyze a karyotype from chromosome descriptors: total/autosome counts, sex chromosomes, ploidy, and whole-chromosome aneuploidies named by absolute copy count (sex chromosomes by their total number).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -18,7 +18,7 @@
           "properties": {
             "name": { "type": "string", "description": "Chromosome name; a trailing _N copy suffix groups copies (e.g. chr1_1, chr1_2)." },
             "length": { "type": "integer", "description": "Chromosome length in bp." },
-            "isSexChromosome": { "type": "boolean", "description": "True for sex chromosomes (excluded from aneuploidy grouping)." }
+            "isSexChromosome": { "type": "boolean", "description": "True for sex chromosomes (assessed together by total number: 45,X = monosomy, 47,XXY = trisomy)." }
           },
           "required": ["name", "length", "isSexChromosome"]
         }
@@ -28,6 +28,18 @@
         "description": "Expected copies per autosome.",
         "default": 2,
         "exclusiveMinimum": 0
+      },
+      "expectedSexChromosomeCount": {
+        "type": ["integer", "null"],
+        "description": "Expected total number of sex chromosomes; null = expectedPloidyLevel (assessed only when sex chromosomes are present).",
+        "default": null,
+        "minimum": 0
+      },
+      "expectedAutosomes": {
+        "type": ["array", "null"],
+        "items": { "type": "string" },
+        "description": "Autosome names that must be present; missing ones are reported as Nullisomy. Null = not checked.",
+        "default": null
       }
     },
     "required": ["chromosomes"]
@@ -48,7 +60,8 @@
   },
   "errors": [
     { "code": 1001, "message": "Chromosomes cannot be null" },
-    { "code": 1002, "message": "Expected ploidy level must be positive" }
+    { "code": 1002, "message": "Expected ploidy level must be positive" },
+    { "code": 1003, "message": "Expected sex chromosome count cannot be negative" }
   ],
   "examples": [
     {

@@ -540,14 +540,14 @@ public class ChromosomeAnalyzer_Centromere_Tests
     [Test]
     public void AlphaSatelliteConsensus_IsValidDnaSequence()
     {
-        // Assert - Alpha-satellite consensus per Wikipedia (human centromeric repeat)
+        // Assert - Vissel & Choo 1987 consensus (ENA X07685.1)
         string consensus = ChromosomeAnalyzer.AlphaSatelliteConsensus;
 
         Assert.Multiple(() =>
         {
             Assert.That(consensus, Is.Not.Null.And.Not.Empty);
-            Assert.That(consensus.Length, Is.GreaterThan(50),
-                "Alpha-satellite monomer is ~171bp; consensus should be substantial");
+            Assert.That(consensus.Length, Is.EqualTo(171),
+                "the consensus monomer is 171 bp");
             Assert.That(consensus.ToUpperInvariant().All(c => "ACGT".Contains(c)), Is.True,
                 "Consensus must contain only valid DNA bases");
         });

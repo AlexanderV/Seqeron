@@ -12,9 +12,13 @@ Compute the symmetric pairwise distance matrix for a list of aligned sequences.
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
 
+**RNA.** `U` is read as `T`, so RNA (and mixed DNA/RNA) input gives the DNA distances.
+
 ## Description
 
-Computes the symmetric `n × n` pairwise distance matrix for aligned sequences under the chosen substitution model (`PDistance` | `JukesCantor` | `Kimura2Parameter` | `Hamming`). The diagonal is zero and `d(i,j) = d(j,i)`. Gaps (`-`) and non-standard/ambiguous bases are skipped per column; case is ignored. `JukesCantor` and `Kimura2Parameter` may return `+Infinity` at saturation.
+Computes the symmetric `n × n` pairwise distance matrix for aligned sequences under the chosen substitution model (`PDistance` | `JukesCantor` | `Kimura2Parameter` | `Hamming`). The diagonal is zero and `d(i,j) = d(j,i)`. Gaps (`-`) and non-standard/ambiguous bases are skipped per column; case is ignored. 
+
+**Non-finite values.** A pair without a finite distance is null in the matrix and listed once in nonFinitePairs (row < column, zero-based) as `undefined` (no comparable site) or `saturated` (JC69/K80); JSON has no NaN/Infinity.
 
 ## Core Documentation Reference
 
@@ -31,7 +35,8 @@ Computes the symmetric `n × n` pairwise distance matrix for aligned sequences u
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `matrix` | number[][] | Symmetric `n × n` distance matrix; diagonal is zero |
+| `matrix` | (number \| null)[][] | Symmetric `n × n` distance matrix; diagonal is zero |
+| `nonFinitePairs` | object[] | `{row, column, status}` for each pair without a finite distance; empty when all are finite |
 
 ## Errors
 
@@ -56,7 +61,7 @@ Computes the symmetric `n × n` pairwise distance matrix for aligned sequences u
 
 **Response:**
 ```json
-{ "matrix": [[0, 1, 4], [1, 0, 3], [4, 3, 0]] }
+{ "matrix": [[0, 1, 4], [1, 0, 3], [4, 3, 0]], "nonFinitePairs": [] }
 ```
 
 `AAAA↔AAAC` differ at one site (1), `AAAA↔CCCC` at four (4), `AAAC↔CCCC` at three (3).

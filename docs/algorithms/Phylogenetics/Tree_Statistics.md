@@ -6,17 +6,17 @@
 | Test Unit ID | PHYLO-STATS-001 |
 | Related Projects | Seqeron.Genomics.Phylogenetics |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-13 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Tree Statistics provides three exact, deterministic descriptive measures over a (rooted, binary) phylogenetic tree: the set of leaves (terminal taxa), the total tree length (sum of all branch lengths), and the tree height/depth (number of edges on the longest root-to-leaf path). Each is computed by a single linear traversal of the tree and is used to summarize a tree produced by UPGMA, Neighbor-Joining, or Newick parsing. The measures are combinatorial/exact (no estimation), and follow the standard graph-theory and phylogenetics definitions used by reference libraries such as Biopython and DendroPy.
+Tree Statistics provides three exact, deterministic descriptive measures over a rooted, N-ary phylogenetic tree: the set of leaves (terminal taxa), the total tree length (sum of all branch lengths), and the tree height/depth (number of edges on the longest root-to-leaf path). Cross-checked on 3000 random N-ary trees (polytomies, unary nodes) against Biopython 1.89 and DendroPy 5.1.3 (leaf count and height identical; length within 5.2e-13). Each is computed by a single linear traversal of the tree and is used to summarize a tree produced by UPGMA, Neighbor-Joining, or Newick parsing. The measures are combinatorial/exact (no estimation), and follow the standard graph-theory and phylogenetics definitions used by reference libraries such as Biopython and DendroPy.
 
 ## 2. Scientific / Formal Basis
 
 ### 2.1 Domain Context
 
-A phylogenetic tree is a rooted (here, binary) tree whose leaves are taxa/operational taxonomic units and whose edges carry branch lengths (e.g., expected substitutions per site or time). Three quantities recur in downstream analysis: the leaf set (which taxa the tree spans), the total branch length (the amount of evolution represented, minimized by the minimum-evolution criterion [5]), and the tree height (how many speciation/coalescent levels deep the tree is).
+A phylogenetic tree is a tree (here rooted as drawn; nodes may have any number of children) whose leaves are taxa/operational taxonomic units and whose edges carry branch lengths (e.g., expected substitutions per site or time). Three quantities recur in downstream analysis: the leaf set (which taxa the tree spans), the total branch length (the amount of evolution represented, minimized by the minimum-evolution criterion [5]), and the tree height (how many speciation/coalescent levels deep the tree is).
 
 ### 2.2 Core Model
 
@@ -48,7 +48,7 @@ A phylogenetic tree is a rooted (here, binary) tree whose leaves are taxa/operat
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| root | `PhylogeneticAnalyzer.PhyloNode` | required | Root of the (binary) tree | May be `null` (treated as empty tree) |
+| root | `PhylogeneticAnalyzer.PhyloNode` | required | Root of the tree (any node degree, any depth) | May be `null` (treated as empty tree) |
 
 ### 3.2 Output / Return Value
 
@@ -60,21 +60,21 @@ A phylogenetic tree is a rooted (here, binary) tree whose leaves are taxa/operat
 
 ### 3.3 Preconditions and Validation
 
-No exceptions are thrown for tree shape. `null` root is accepted and maps to the empty-tree case: `GetLeaves` yields nothing, `CalculateTreeLength` returns `0`, `GetTreeDepth` returns `-1`. Branch lengths default to `0` and are summed as-is. The model is a binary tree (`Left`/`Right`); multifurcations are not representable (enforced at parse time elsewhere).
+No exceptions are thrown for tree shape. `null` root is accepted and maps to the empty-tree case: `GetLeaves` yields nothing, `CalculateTreeLength` returns `0`, `GetTreeDepth` returns `-1`. Branch lengths default to `0` and are summed as-is. `PhyloNode.Children` is N-ary; `Left`/`Right` are accessors for the first two children (assigning `Right` to a node without a first child throws `InvalidOperationException`).
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. **GetLeaves:** recurse pre-order; yield a node iff it `IsLeaf`; on `null`, yield nothing.
-2. **CalculateTreeLength:** return `0` for `null`; otherwise `root.BranchLength + length(Left) + length(Right)`.
-3. **GetTreeDepth:** return `-1` for `null`, `0` for a leaf; otherwise `1 + max(depth(Left), depth(Right))`.
+1. **GetLeaves:** walk pre-order with an explicit stack; yield a node iff it `IsLeaf`; on `null`, yield nothing.
+2. **CalculateTreeLength:** return `0` for `null`; otherwise `root.BranchLength` plus the lengths of all child subtrees (bottom-up, no recursion).
+3. **GetTreeDepth:** return `-1` for `null`, `0` for a leaf; otherwise `1 + max(depth(child))` over all children (bottom-up, no recursion).
 
 ### 4.3 Complexity
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
-| GetLeaves / CalculateTreeLength / GetTreeDepth | O(n) | O(h) | n = nodes, h = tree height (recursion stack) |
+| GetLeaves / CalculateTreeLength / GetTreeDepth | O(n) | O(n) | n = nodes; no recursion, so depth is limited by memory only |
 
 ## 5. Implementation Notes
 
@@ -82,13 +82,13 @@ No exceptions are thrown for tree shape. `null` root is accepted and maps to the
 
 **Implementation location:** [PhylogeneticAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
-- `PhylogeneticAnalyzer.GetLeaves(PhyloNode)`: yields terminal nodes via pre-order recursion.
-- `PhylogeneticAnalyzer.CalculateTreeLength(PhyloNode)`: recursive sum of `BranchLength`.
-- `PhylogeneticAnalyzer.GetTreeDepth(PhyloNode)`: recursive edge-count height; `EmptyTreeHeight = -1` constant for the null/empty case.
+- `PhylogeneticAnalyzer.GetLeaves(PhyloNode)`: yields terminal nodes in pre-order (explicit stack).
+- `PhylogeneticAnalyzer.CalculateTreeLength(PhyloNode)`: bottom-up sum of `BranchLength`.
+- `PhylogeneticAnalyzer.GetTreeDepth(PhyloNode)`: bottom-up edge-count height; `EmptyTreeHeight = -1` constant for the null/empty case.
 
 ### 5.2 Current Behavior
 
-`GetLeaves` is implemented with iterator (`yield`) pre-order recursion. `GetTreeDepth` uses the named constant `EmptyTreeHeight` (−1) for null. This is a pure tree-traversal unit, not a search/matching operation, so the repository suffix tree is **not applicable** (no substring/occurrence search is involved).
+No traversal in `PhylogeneticAnalyzer` (statistics, Newick read/write, MRCA, patristic and Robinson–Foulds distance) is recursive: ladder-shaped UPGMA/NJ trees with thousands of taxa are legitimate. `PhyloNode.Taxa` is filled from the leaves on first access. `GetTreeDepth` uses the named constant `EmptyTreeHeight` (−1) for null. This is a pure tree-traversal unit, not a search/matching operation, so the repository suffix tree is **not applicable** (no substring/occurrence search is involved).
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -125,7 +125,7 @@ No exceptions are thrown for tree shape. `null` root is accepted and maps to the
 
 ### 6.2 Limitations
 
-Binary tree model only; multifurcating trees are not represented. `GetTreeDepth` is topological (edges), not patristic (branch-length) depth.
+`GetTreeDepth` is topological (edges), not patristic (branch-length) depth.
 
 ## 7. Examples and Related Material (Optional)
 

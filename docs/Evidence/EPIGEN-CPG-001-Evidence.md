@@ -52,6 +52,12 @@
 
 ---
 
+### Takai & Jones (2002) Fig. 1 — island search algorithm (opened 2026-12-23)
+
+**URL:** https://pmc.ncbi.nlm.nih.gov/articles/PMC122594/ (full text opened). Fig. 1 legend: (A) 200-base window, shift 1 bp until the criteria are met; (B) shift 200 bp; (C, D) repeat until the window fails; (E) shift the last window 1 bp toward 5′ until it meets the criteria; (G) evaluate total %GC and Obs/Exp; (H) trim 1 bp from each side until it meets the criteria; (I) islands separated by < 100 bp are connected; (J) values recalculated to remain within the criteria. Methods: extra condition "at least seven CpGs in these 200 bp". The stricter 500 bp / 55% / 0.65 definition is a re-analysis of the Gardiner-Garden & Frommer islands.
+
+**Independent implementations read:** lucasnell/TaJoCGI `pyFuns.py` (raw.githubusercontent.com; Saxonov expected, thresholds 55/0.65 at every step, 500-bp filter last, resume at the trimmed end) and cpgisle-core 0.3.2 `detect/window.rs` (static.crates.io; clean-room; per-window `min_window_cpg` 7; `ggf` = union of passing windows). Neither was executed (auto-mode refused running downloaded code); the oracle is a brute-force transcription of the legend (`my_oracle.py`, scratch). EMBOSS 6.6.0 `newcpgreport` was run: it is a different algorithm (100-bp window, 10-window average) and reports different boundaries (e.g. 315..966 vs 244..1051 on the same sequence).
+
 ### Saxonov S, Berg P, Brutlag DL (2006) — Alternative formula
 
 **URL:** https://doi.org/10.1073/pnas.0510310103

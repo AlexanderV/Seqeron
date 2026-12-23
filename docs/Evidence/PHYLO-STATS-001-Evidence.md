@@ -149,6 +149,11 @@
 
 ---
 
+## Re-validation 2026-12-23 (review B16)
+
+- Opened: Biopython 1.89 and DendroPy 5.1.3 (installed packages). 3000 seeded random N-ary trees (polytomies, unary nodes, root edge): leaf count = `count_terminals` = `len(leaf_nodes())` = scikit-bio 0.7.4 `count(tips=True)` in all; height = longest Biopython `get_path` = deepest DendroPy leaf level in all; length vs `total_branch_length` / `Tree.length()` max difference 5.2e-13; patristic distance vs Biopython `distance` max difference 1.8e-15.
+- Ladder trees: UPGMA on d(i,j) = 2·max(i,j) gives height n−1 and length n(n−1)/2 + n − 1 (by the UPGMA height rule d/2); such output of >1000 taxa must be readable.
+
 ## Change History
 
 - **2026-06-13**: Initial documentation.

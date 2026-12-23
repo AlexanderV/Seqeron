@@ -20,14 +20,14 @@ Computes the free energy (kcal/mol at 37 °C) of an RNA bulge loop using the Tur
 - **n = 1:** `initiation(1) + stacking(as if no bulge) + special-C bonus − RT·ln(numStates)`.
   The special-C bonus (−0.9) applies when the bulged base is C adjacent to at least
   one paired C on its own strand (`bulgeOn5PrimeStrand`); without the strand the bonus is
-  applied only when it holds on both strands. The degeneracy term applies only when `numStates > 1`.
+  applied only when it holds on both strands. The degeneracy term applies only when `numStates > 1`; `numStates < 1` is an error.
 - **n > 1:** `initiation(n) + terminal AU/GU penalty on each closing pair that is A-U or G-U`.
 
 The result is rounded to two decimals.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L711](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L711)
+- Source: [RnaSecondaryStructure.cs#L712](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L712)
 
 ## Input Schema
 

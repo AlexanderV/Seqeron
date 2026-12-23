@@ -69,6 +69,15 @@
     <EmbeddedResource Include="Data\cpat_fly_model.txt">
       <LogicalName>Seqeron.Genomics.Annotation.Data.cpat_fly_model.txt</LogicalName>
     </EmbeddedResource>
+    <!-- EPIGEN-CHROM-001 (B15): Roadmap Epigenomics ChromHMM models (15-state core marks and 18-state core+H3K27ac, joint model on 127
+         epigenomes; Roadmap Epigenomics Consortium 2015, Nature 518:317), verbatim ChromHMM model files; provenance and sha256 in
+         Data/roadmap_chromhmm_models.LICENSE.md. -->
+    <EmbeddedResource Include="Data\roadmap_chromhmm_15_coreMarks_model.txt">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.roadmap_chromhmm_15_coreMarks_model.txt</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Data\roadmap_chromhmm_18_core_K27ac_model.txt">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.roadmap_chromhmm_18_core_K27ac_model.txt</LogicalName>
+    </EmbeddedResource>
     <!-- ANNOT-GENE-001 (B11 F67): built-in metagenomic models (Prodigal -p meta analogue), one Prodigal-trained model per RefSeq genome
          (gzip text); accessions, sha256, licence and held-out comparison with Prodigal 2.6.3 in Data/prodigal_meta_models.LICENSE.md. -->
     <EmbeddedResource Include="Data\prodigal_meta_models.txt.gz">

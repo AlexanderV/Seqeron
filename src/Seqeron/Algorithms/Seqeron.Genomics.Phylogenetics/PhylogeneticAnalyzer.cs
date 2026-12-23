@@ -55,6 +55,8 @@ public static class PhylogeneticAnalyzer
         /// Returns <c>null</c> when there are fewer than two children. Setting to a non-null value
         /// places the node at <see cref="Children"/>[1]; setting to <c>null</c> removes the second child.
         /// </summary>
+        /// <exception cref="InvalidOperationException">A non-null value is assigned to a node
+        /// without a first child (there is no second child without a first one).</exception>
         public PhyloNode? Right
         {
             get => Children.Count > 1 ? Children[1] : null;
@@ -69,15 +71,30 @@ public static class PhylogeneticAnalyzer
                     Children.RemoveAt(index);
                 return;
             }
-            while (Children.Count <= index)
+            if (index > Children.Count)
+                throw new InvalidOperationException("Set Left (the first child) before Right.");
+            if (index == Children.Count)
                 Children.Add(value);
-            Children[index] = value;
+            else
+                Children[index] = value;
         }
 
         /// <summary>A leaf is a node with no children (a terminal taxon/OTU).</summary>
         public bool IsLeaf => Children.Count == 0;
 
-        public List<string> Taxa { get; set; } = new();
+        /// <summary>
+        /// The taxon names below this node. Unless assigned explicitly, it is filled on first access
+        /// with the leaf names of the subtree in left-to-right order (empty for a node without
+        /// children) and then kept, so storing it costs nothing for the nodes that are never asked
+        /// (materialising it on every node would be quadratic in the depth of the tree).
+        /// </summary>
+        public List<string> Taxa
+        {
+            get => _taxa ??= IsLeaf ? new List<string>() : GetLeaves(this).Select(l => l.Name).ToList();
+            set => _taxa = value;
+        }
+
+        private List<string>? _taxa;
 
         public PhyloNode() { }
 
@@ -130,6 +147,12 @@ public static class PhylogeneticAnalyzer
     /// <param name="distanceMethod">Method for calculating distances.</param>
     /// <param name="treeMethod">Method for tree construction.</param>
     /// <returns>The constructed phylogenetic tree.</returns>
+    /// <exception cref="ArgumentException">Fewer than 2 sequences, unequal lengths, or a pair whose
+    /// distance is not finite (<see cref="double.NaN"/>: no comparable site; +∞: saturated JC69/K80).
+    /// Neither UPGMA nor NJ is defined for such a matrix (as ape <c>nj</c>, SciPy <c>linkage</c> and
+    /// scikit-bio <c>upgma</c>, which reject it).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Undefined <paramref name="distanceMethod"/> or
+    /// <paramref name="treeMethod"/> value.</exception>
     public static PhylogeneticTree BuildTree(
         IReadOnlyDictionary<string, string> sequences,
         DistanceMethod distanceMethod = DistanceMethod.JukesCantor,
@@ -137,25 +160,25 @@ public static class PhylogeneticAnalyzer
     {
         if (sequences == null || sequences.Count < 2)
             throw new ArgumentException("At least 2 sequences required.", nameof(sequences));
+        ValidateMethod(distanceMethod, nameof(distanceMethod));
+        ValidateMethod(treeMethod, nameof(treeMethod));
 
         var taxa = sequences.Keys.ToList();
         var seqs = sequences.Values.ToList();
 
         // Validate alignment
+        if (seqs.Any(s => s is null))
+            throw new ArgumentException("Sequences cannot be null.", nameof(sequences));
         int length = seqs[0].Length;
         if (seqs.Any(s => s.Length != length))
             throw new ArgumentException("All sequences must have the same length (aligned).");
 
         // Calculate distance matrix
         var distMatrix = CalculateDistanceMatrix(seqs, distanceMethod);
+        ValidateDistanceMatrix(taxa, distMatrix, nameof(sequences));
 
         // Build tree
-        PhyloNode root = treeMethod switch
-        {
-            TreeMethod.UPGMA => BuildUPGMA(taxa, distMatrix),
-            TreeMethod.NeighborJoining => BuildNeighborJoining(taxa, distMatrix),
-            _ => BuildUPGMA(taxa, distMatrix)
-        };
+        PhyloNode root = BuildRoot(taxa, distMatrix, treeMethod);
 
         return new PhylogeneticTree(root, taxa, distMatrix, treeMethod.ToString());
     }
@@ -165,9 +188,13 @@ public static class PhylogeneticAnalyzer
     /// Allows direct testing against known reference matrices (e.g., Wikipedia examples).
     /// </summary>
     /// <param name="taxa">Taxon names in the same order as the distance matrix.</param>
-    /// <param name="distanceMatrix">Pre-computed symmetric distance matrix.</param>
+    /// <param name="distanceMatrix">Pre-computed distance matrix: finite, symmetric, zero diagonal.</param>
     /// <param name="treeMethod">Method for tree construction.</param>
     /// <returns>The constructed phylogenetic tree.</returns>
+    /// <exception cref="ArgumentException">Fewer than 2 taxa, duplicate taxon names, wrong matrix
+    /// dimensions, or a matrix that is not finite, symmetric and zero on the diagonal, or a branch length
+    /// that exceeds the double range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Undefined <paramref name="treeMethod"/> value.</exception>
     public static PhylogeneticTree BuildTreeFromMatrix(
         IReadOnlyList<string> taxa,
         double[,] distanceMatrix,
@@ -179,15 +206,98 @@ public static class PhylogeneticAnalyzer
             throw new ArgumentException("Distance matrix is required.", nameof(distanceMatrix));
         if (distanceMatrix.GetLength(0) != taxa.Count || distanceMatrix.GetLength(1) != taxa.Count)
             throw new ArgumentException("Distance matrix dimensions must match the number of taxa.");
+        if (taxa.Distinct(StringComparer.Ordinal).Count() != taxa.Count)
+            throw new ArgumentException("Taxon names must be unique.", nameof(taxa));
+        ValidateMethod(treeMethod, nameof(treeMethod));
+        ValidateDistanceMatrix(taxa, distanceMatrix, nameof(distanceMatrix));
 
-        PhyloNode root = treeMethod switch
-        {
-            TreeMethod.UPGMA => BuildUPGMA(taxa.ToList(), distanceMatrix),
-            TreeMethod.NeighborJoining => BuildNeighborJoining(taxa.ToList(), distanceMatrix),
-            _ => BuildUPGMA(taxa.ToList(), distanceMatrix)
-        };
+        PhyloNode root = BuildRoot(taxa.ToList(), distanceMatrix, treeMethod);
 
         return new PhylogeneticTree(root, taxa, distanceMatrix, treeMethod.ToString());
+    }
+
+    private static void ValidateMethod<TEnum>(TEnum value, string paramName) where TEnum : struct, Enum
+    {
+        if (!Enum.IsDefined(value))
+            throw new ArgumentOutOfRangeException(paramName, value, $"Unknown {typeof(TEnum).Name}.");
+    }
+
+    /// <summary>Distances above this are rescaled before tree building (sums of them could overflow).</summary>
+    private const double RescaleThreshold = 1e290;
+
+    /// <summary>
+    /// Runs the tree builder. UPGMA and NJ are homogeneous of degree one in the distances, so a matrix
+    /// with huge (but finite) entries is divided by a power of two (exact in binary floating point) and
+    /// the branch lengths are multiplied back; without it the NJ row sums / Q values and the UPGMA
+    /// weighted averages overflow to infinity or NaN.
+    /// </summary>
+    private static PhyloNode BuildRoot(List<string> taxa, double[,] distMatrix, TreeMethod treeMethod)
+    {
+        double max = 0;
+        foreach (double d in distMatrix)
+            max = Math.Max(max, Math.Abs(d));
+
+        int exponent = max > RescaleThreshold ? Math.ILogB(max) : 0;
+        var input = distMatrix;
+        if (exponent != 0)
+        {
+            input = new double[taxa.Count, taxa.Count];
+            for (int i = 0; i < taxa.Count; i++)
+                for (int j = 0; j < taxa.Count; j++)
+                    input[i, j] = Math.ScaleB(distMatrix[i, j], -exponent);
+        }
+
+        PhyloNode root = treeMethod == TreeMethod.NeighborJoining
+            ? BuildNeighborJoining(taxa, input)
+            : BuildUPGMA(taxa, input);
+
+        if (exponent != 0)
+        {
+            var pending = new Stack<PhyloNode>();
+            pending.Push(root);
+            while (pending.Count > 0)
+            {
+                var node = pending.Pop();
+                node.BranchLength = Math.ScaleB(node.BranchLength, exponent);
+                if (!double.IsFinite(node.BranchLength))
+                    throw new ArgumentException(
+                        "A branch length exceeds the double range; rescale the distances.", nameof(distMatrix));
+                foreach (var child in node.Children)
+                    pending.Push(child);
+            }
+        }
+
+        return root;
+    }
+
+    /// <summary>Relative tolerance for the symmetry and zero-diagonal checks (round-off only).</summary>
+    private const double MatrixTolerance = 1e-9;
+
+    /// <summary>
+    /// Rejects a matrix that is not a distance matrix both builders are defined on: every entry finite,
+    /// symmetric, zero diagonal (the input contract of SciPy <c>linkage</c> / scikit-bio
+    /// <c>DistanceMatrix</c>; ape <c>nj</c> likewise rejects missing and infinite values).
+    /// </summary>
+    private static void ValidateDistanceMatrix(IReadOnlyList<string> taxa, double[,] matrix, string paramName)
+    {
+        for (int i = 0; i < taxa.Count; i++)
+        {
+            for (int j = i; j < taxa.Count; j++)
+            {
+                double d = matrix[i, j];
+                double mirror = matrix[j, i];
+                if (!double.IsFinite(d) || !double.IsFinite(mirror))
+                    throw new ArgumentException(
+                        $"Distance between '{taxa[i]}' and '{taxa[j]}' is not finite (NaN: no comparable " +
+                        "site; infinity: saturated JC69/K80 distance); no tree is defined. " +
+                        "Use PDistance or remove the taxon.", paramName);
+
+                double tolerance = MatrixTolerance * Math.Max(1.0, Math.Abs(d));
+                if (i == j ? Math.Abs(d) > MatrixTolerance : Math.Abs(d - mirror) > tolerance)
+                    throw new ArgumentException(
+                        $"Distance matrix must be symmetric with a zero diagonal (entry [{i},{j}]).", paramName);
+            }
+        }
     }
 
     /// <summary>
@@ -195,10 +305,16 @@ public static class PhylogeneticAnalyzer
     /// <see cref="CalculatePairwiseDistance"/> for every pair i &lt; j (same gap/ambiguity and
     /// saturation semantics, including <see cref="double.NaN"/> for a pair with no comparable site).
     /// </summary>
+    /// <exception cref="ArgumentNullException">The list or one of its sequences is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Undefined <paramref name="method"/> value.</exception>
+    /// <exception cref="ArgumentException">Two sequences differ in length.</exception>
     public static double[,] CalculateDistanceMatrix(
         IReadOnlyList<string> alignedSequences,
         DistanceMethod method = DistanceMethod.JukesCantor)
     {
+        ArgumentNullException.ThrowIfNull(alignedSequences);
+        ValidateMethod(method, nameof(method));
+
         int n = alignedSequences.Count;
         var matrix = new double[n, n];
 
@@ -221,9 +337,11 @@ public static class PhylogeneticAnalyzer
     /// </summary>
     /// <remarks>
     /// <para>Sites are compared case-insensitively with <b>pairwise deletion</b>: a column is used only
-    /// when both sequences carry one of A/C/G/T; gaps, IUPAC ambiguity codes, U and any other symbol
+    /// when both sequences carry one of A/C/G/T; gaps, IUPAC ambiguity codes and any other symbol
     /// exclude the column (as ape <c>dist.dna(pairwise.deletion = TRUE)</c> and scikit-bio's
-    /// canonical-alphabet distances do). Consequently <see cref="DistanceMethod.Hamming"/> is the number
+    /// canonical-alphabet distances do). <c>U</c> is read as <c>T</c>, so RNA (and mixed DNA/RNA) input
+    /// gives the DNA distances (EMBOSS <c>Ebases.iub</c> codes U as T; scikit-bio compares RNA U like any
+    /// base; ape itself does not map U and would drop such columns). Consequently <see cref="DistanceMethod.Hamming"/> is the number
     /// of differences among comparable columns (ape model <c>"N"</c>), not the raw character Hamming
     /// distance of <c>SequenceExtensions.HammingDistance</c> / <c>ApproximateMatcher.HammingDistance</c>.</para>
     /// <para>p = differences / L (L = comparable columns); JC69 d = −¾·ln(1 − 4p/3) (Jukes &amp; Cantor 1969);
@@ -237,11 +355,13 @@ public static class PhylogeneticAnalyzer
     /// </remarks>
     /// <exception cref="ArgumentNullException">A sequence is null.</exception>
     /// <exception cref="ArgumentException">The sequences differ in length.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Undefined <paramref name="method"/> value.</exception>
     public static double CalculatePairwiseDistance(
         string seq1, string seq2, DistanceMethod method = DistanceMethod.JukesCantor)
     {
         ArgumentNullException.ThrowIfNull(seq1);
         ArgumentNullException.ThrowIfNull(seq2);
+        ValidateMethod(method, nameof(method));
         if (seq1.Length != seq2.Length)
             throw new ArgumentException("Sequences must have the same length.");
 
@@ -252,8 +372,8 @@ public static class PhylogeneticAnalyzer
 
         for (int i = 0; i < seq1.Length; i++)
         {
-            char c1 = char.ToUpperInvariant(seq1[i]);
-            char c2 = char.ToUpperInvariant(seq2[i]);
+            char c1 = NormalizeBase(seq1[i]);
+            char c2 = NormalizeBase(seq2[i]);
 
             // Skip gaps and ambiguous bases (only compare A, C, G, T)
             if (c1 == '-' || c2 == '-') continue;
@@ -285,8 +405,15 @@ public static class PhylogeneticAnalyzer
             DistanceMethod.Kimura2Parameter => Kimura2ParameterDistance(
                 (double)transitions / comparableSites,
                 (double)transversions / comparableSites),
-            _ => p
+            _ => throw new ArgumentOutOfRangeException(nameof(method), method, "Unknown DistanceMethod.")
         };
+    }
+
+    /// <summary>Upper-cases a site and reads uracil as thymine.</summary>
+    private static char NormalizeBase(char c)
+    {
+        char upper = char.ToUpperInvariant(c);
+        return upper == 'U' ? 'T' : upper;
     }
 
     private static bool IsStandardBase(char c) =>
@@ -339,54 +466,29 @@ public static class PhylogeneticAnalyzer
             clusterHeights[i] = 0.0;
         }
 
-        // Working distance matrix as dictionary for sparse access
-        var dist = new Dictionary<(int, int), double>();
-        for (int i = 0; i < n; i++)
-        {
-            for (int j = i + 1; j < n; j++)
-            {
-                double d = distMatrix[i, j];
-                dist[(i, j)] = d;
-                dist[(j, i)] = d;
-            }
-        }
-
-        var active = new HashSet<int>(Enumerable.Range(0, n));
+        // Working copy of the distance matrix; active cluster indices stay in ascending order
+        var dist = (double[,])distMatrix.Clone();
+        var active = Enumerable.Range(0, n).ToList();
 
         while (active.Count > 1)
         {
-            // Find minimum distance pair
-            double minDist = double.MaxValue;
+            // Find minimum distance pair (all distances are finite, see ValidateDistanceMatrix);
+            // only the upper triangle a < b is read
+            double minDist = double.PositiveInfinity;
             int minI = -1, minJ = -1;
 
-            var activeList = active.ToList();
-            for (int ii = 0; ii < activeList.Count; ii++)
+            for (int ii = 0; ii < active.Count; ii++)
             {
-                for (int jj = ii + 1; jj < activeList.Count; jj++)
+                for (int jj = ii + 1; jj < active.Count; jj++)
                 {
-                    int a = activeList[ii];
-                    int b = activeList[jj];
-                    var key = a < b ? (a, b) : (b, a);
-                    if (dist.TryGetValue(key, out double d) && d < minDist)
+                    double d = dist[active[ii], active[jj]];
+                    if (d < minDist)
                     {
                         minDist = d;
-                        minI = a;
-                        minJ = b;
-                    }
-                    else if (!dist.ContainsKey(key) && 0 < minDist)
-                    {
-                        minDist = 0;
-                        minI = a;
-                        minJ = b;
+                        minI = active[ii];
+                        minJ = active[jj];
                     }
                 }
-            }
-
-            if (minI == -1 || minJ == -1)
-            {
-                minI = activeList[0];
-                minJ = activeList[1];
-                minDist = 0;
             }
 
             // New cluster height = d(i,j) / 2 (ultrametric property)
@@ -398,10 +500,8 @@ public static class PhylogeneticAnalyzer
 
             var newNode = new PhyloNode
             {
-                Name = $"({nodes[minI].Name},{nodes[minJ].Name})",
                 Left = nodes[minI],
-                Right = nodes[minJ],
-                Taxa = nodes[minI].Taxa.Concat(nodes[minJ].Taxa).ToList()
+                Right = nodes[minJ]
             };
 
             // Update distances using UPGMA formula (proportional averaging)
@@ -410,15 +510,9 @@ public static class PhylogeneticAnalyzer
             {
                 if (k != minI && k != minJ)
                 {
-                    var keyIK = minI < k ? (minI, k) : (k, minI);
-                    var keyJK = minJ < k ? (minJ, k) : (k, minJ);
-                    double dIK = dist.GetValueOrDefault(keyIK, 0);
-                    double dJK = dist.GetValueOrDefault(keyJK, 0);
-                    double newDist = (dIK * clusterSizes[minI] + dJK * clusterSizes[minJ]) / newSize;
-                    var newKey = minI < k ? (minI, k) : (k, minI);
-                    dist[newKey] = newDist;
-                    dist[(k, minI)] = newDist;
-                    dist[(minI, k)] = newDist;
+                    double newDist = (dist[minI, k] * clusterSizes[minI] + dist[minJ, k] * clusterSizes[minJ]) / newSize;
+                    dist[k, minI] = newDist;
+                    dist[minI, k] = newDist;
                 }
             }
 
@@ -429,7 +523,7 @@ public static class PhylogeneticAnalyzer
             active.Remove(minJ);
         }
 
-        return nodes[active.First()];
+        return nodes[active[0]];
     }
 
     /// <summary>
@@ -497,17 +591,6 @@ public static class PhylogeneticAnalyzer
                 }
             }
 
-            // Guard: if no pair was selected (e.g. every Q value is NaN because the distance
-            // matrix carries the saturation sentinel +Infinity → Inf − Inf = NaN, and NaN
-            // comparisons are always false), fall back to the first two active OTUs so the
-            // join still proceeds — mirroring the UPGMA min-search fallback. Without this the
-            // sentinel-laden matrix would index dist[-1, …] and throw IndexOutOfRangeException.
-            if (minI == -1 || minJ == -1)
-            {
-                minI = active[0];
-                minJ = active[1];
-            }
-
             // Calculate branch lengths
             double distIJ = dist[minI, minJ];
             double branchI = (distIJ / 2) + (r[minI] - r[minJ]) / (2 * (m - 2));
@@ -516,10 +599,8 @@ public static class PhylogeneticAnalyzer
             // Create new node
             var newNode = new PhyloNode
             {
-                Name = $"({nodes[minI].Name},{nodes[minJ].Name})",
                 Left = nodes[minI],
-                Right = nodes[minJ],
-                Taxa = nodes[minI].Taxa.Concat(nodes[minJ].Taxa).ToList()
+                Right = nodes[minJ]
             };
 
             // NJ may produce negative branch lengths (Wikipedia: INV-N02)
@@ -560,9 +641,7 @@ public static class PhylogeneticAnalyzer
 
             var root = new PhyloNode
             {
-                Name = $"({nodes[i].Name},{nodes[j].Name},{nodes[k].Name})",
-                Children = new List<PhyloNode> { nodes[i], nodes[j], nodes[k] },
-                Taxa = nodes[i].Taxa.Concat(nodes[j].Taxa).Concat(nodes[k].Taxa).ToList()
+                Children = new List<PhyloNode> { nodes[i], nodes[j], nodes[k] }
             };
 
             return root;
@@ -577,9 +656,7 @@ public static class PhylogeneticAnalyzer
 
             var root = new PhyloNode
             {
-                Name = $"({nodes[i].Name},{nodes[j].Name})",
-                Children = new List<PhyloNode> { nodes[i], nodes[j] },
-                Taxa = nodes[i].Taxa.Concat(nodes[j].Taxa).ToList()
+                Children = new List<PhyloNode> { nodes[i], nodes[j] }
             };
 
             nodes[i].BranchLength = branchLen;
@@ -592,118 +669,149 @@ public static class PhylogeneticAnalyzer
     }
 
     /// <summary>
-    /// Converts a tree to Newick format.
+    /// Converts a tree to Newick format (PHYLIP / Olsen grammar), terminated by <c>;</c>.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Leaf and internal labels are written so that they read back unchanged: a label containing
+    /// a blank/whitespace, <c>( ) [ ] ' : ; ,</c> or <c>_</c> is single-quoted with <c>'</c>
+    /// doubled (Olsen: unquoted labels may not contain those characters, and an unquoted
+    /// underscore denotes a blank). Same quoting set as Biopython's and scikit-bio's writers
+    /// combined.
+    /// </para>
+    /// <para>
+    /// Branch lengths are written in the shortest invariant-culture form that parses back to the
+    /// identical <see cref="double"/> (e.g. <c>0.1</c>, <c>1E-07</c>), so no precision is lost.
+    /// The root's own length is written only when it is non-zero
+    /// (<c>tree ==&gt; descendant_list [root_label] [: branch_length] ;</c>).
+    /// </para>
+    /// </remarks>
+    /// <param name="node">Root of the tree; <c>null</c> yields an empty string.</param>
+    /// <param name="includeBranchLengths">Whether to write <c>:length</c> annotations.</param>
+    /// <exception cref="ArgumentException">A branch length to be written is NaN or infinite
+    /// (Newick has no representation for it).</exception>
     public static string ToNewick(PhyloNode node, bool includeBranchLengths = true)
     {
         if (node == null) return "";
 
         var sb = new StringBuilder();
-        ToNewickRecursive(node, sb, includeBranchLengths, isRoot: true);
+        AppendSubtree(node, sb, includeBranchLengths);
+        if (includeBranchLengths && node.BranchLength != 0)
+            AppendBranchLength(sb, node);
         sb.Append(';');
         return sb.ToString();
     }
 
-    private static void ToNewickRecursive(PhyloNode node, StringBuilder sb, bool includeBranchLengths, bool isRoot)
+    /// <summary>
+    /// Writes a subtree (without the root's branch length). Uses an explicit stack, so the depth of
+    /// the tree is limited by memory only.
+    /// </summary>
+    private static void AppendSubtree(PhyloNode root, StringBuilder sb, bool includeBranchLengths)
     {
-        if (node.IsLeaf)
+        var path = new Stack<(PhyloNode Node, int NextChild)>();
+        path.Push((root, 0));
+        while (path.Count > 0)
         {
-            sb.Append(node.Name);
-        }
-        else
-        {
-            // N-ary: emit every child (≥2), comma-separated, per the Newick grammar
-            // Internal → "(" BranchSet ")" Name where BranchSet is a comma-separated
-            // list of Branch entries. A node with ≥3 children is a multifurcation.
-            sb.Append('(');
-            for (int c = 0; c < node.Children.Count; c++)
-            {
-                if (c > 0) sb.Append(',');
-                var child = node.Children[c];
-                ToNewickRecursive(child, sb, includeBranchLengths, isRoot: false);
-                if (includeBranchLengths)
-                {
-                    sb.Append(':');
-                    sb.Append(child.BranchLength.ToString("F4", CultureInfo.InvariantCulture));
-                }
-            }
-            sb.Append(')');
+            var (node, next) = path.Pop();
 
-            // Newick grammar: Internal → "(" BranchSet ")" Name
-            // Emit internal node name if it is a valid unquoted Newick label.
-            // Names containing Newick metacharacters (e.g. auto-generated UPGMA/NJ names)
-            // are omitted per Olsen spec: unquoted labels may not contain
-            // blanks, parentheses, square brackets, single quotes, colons, semicolons, or commas.
-            if (IsValidUnquotedNewickLabel(node.Name))
-                sb.Append(node.Name);
+            // N-ary: Internal → "(" BranchSet ")" Name, BranchSet being a comma-separated list of
+            // Branch entries. A node with ≥3 children is a multifurcation.
+            if (next < node.Children.Count)
+            {
+                sb.Append(next == 0 ? '(' : ',');
+                path.Push((node, next + 1));
+                path.Push((node.Children[next], 0));
+                continue;
+            }
+
+            if (!node.IsLeaf)
+                sb.Append(')');
+            AppendLabel(sb, node.Name);
+            if (includeBranchLengths && path.Count > 0)
+                AppendBranchLength(sb, node);
         }
     }
 
-    /// <summary>
-    /// Checks whether a label is a valid unquoted Newick label per the Olsen specification.
-    /// Unquoted labels may not contain blanks, parentheses, square brackets,
-    /// single quotes, colons, semicolons, or commas.
-    /// Source: Olsen (1990), Wikipedia Newick format § Notes.
-    /// </summary>
-    private static bool IsValidUnquotedNewickLabel(string label)
+    private static void AppendBranchLength(StringBuilder sb, PhyloNode node)
     {
-        if (string.IsNullOrEmpty(label)) return false;
+        if (!double.IsFinite(node.BranchLength))
+            throw new ArgumentException(
+                $"Branch length of node '{node.Name}' is not finite; Newick cannot represent it.", nameof(node));
+
+        sb.Append(':');
+        sb.Append(node.BranchLength.ToString("R", CultureInfo.InvariantCulture));
+    }
+
+    private static void AppendLabel(StringBuilder sb, string label)
+    {
+        if (string.IsNullOrEmpty(label)) return;
+
+        bool quote = false;
         foreach (char c in label)
         {
-            if (c == ' ' || c == '(' || c == ')' || c == '[' || c == ']' ||
-                c == '\'' || c == ':' || c == ';' || c == ',')
-                return false;
+            if (char.IsWhiteSpace(c) || c is '(' or ')' or '[' or ']' or '\'' or ':' or ';' or ',' or '_')
+            {
+                quote = true;
+                break;
+            }
         }
-        return true;
-    }
 
-    /// <summary>
-    /// Maximum parenthesis-nesting depth accepted by <see cref="ParseNewick"/>.
-    /// The parser is recursive descent, so each level of nested parentheses consumes one
-    /// stack frame; an unbounded depth (e.g. a malicious 50&#160;000&#215;<c>(</c> input) would
-    /// otherwise overflow the call stack and crash the process — an uncatchable
-    /// <see cref="StackOverflowException"/> and a denial-of-service hazard. The recursion is
-    /// therefore capped at this depth and a pathologically nested input is rejected with a
-    /// <see cref="FormatException"/> rather than being allowed to overflow. The limit is far
-    /// larger than any biologically meaningful tree depth (a binary tree of depth 1000 has up
-    /// to 2^1000 leaves) yet stays comfortably within a default 1&#160;MB thread stack, on which
-    /// the unguarded recursion was measured to overflow at roughly 3000 frames.
-    /// </summary>
-    public const int MaxParseDepth = 1000;
+        if (quote)
+            sb.Append('\'').Append(label.Replace("'", "''")).Append('\'');
+        else
+            sb.Append(label);
+    }
 
     /// <summary>
     /// Parses a Newick format tree string.
-    /// Blanks, tabs, CR and LF are allowed between any two tokens (before/after <c>( , ) : ;</c>,
-    /// around labels and branch lengths) and trees may span several lines — PHYLIP Newick spec
-    /// (Felsenstein): "blanks, tabs, newlines ... may occur between tokens" — but never inside an
-    /// unquoted label or a number. Unquoted labels end at whitespace. Single-quoted labels
-    /// (<c>'...'</c>, <c>''</c> = literal quote) keep inner blanks. Underscores are kept as-is
-    /// (same as Biopython 1.88 <c>Bio.Phylo.read(..., "newick")</c>).
+    /// Blanks, tabs, CR, LF and square-bracket comments (which may nest) are allowed between any
+    /// two tokens and trees may span several lines — PHYLIP Newick spec (Felsenstein) and Olsen's
+    /// grammar: "Comments are enclosed in square brackets and may appear anywhere newlines are
+    /// permitted" — but never inside an unquoted label or a number. Single-quoted labels
+    /// (<c>'...'</c>, <c>''</c> = literal quote) keep inner blanks, brackets and delimiters.
+    /// Underscores in unquoted labels are kept as-is (as Biopython <c>Bio.Phylo</c> does); use
+    /// <see cref="ParseNewick(string, bool)"/> for the PHYLIP underscore-is-blank convention.
     /// </summary>
-    public static PhyloNode ParseNewick(string newick)
+    /// <remarks>
+    /// The parser keeps the open descendant lists on an explicit stack, so any nesting depth is read
+    /// (e.g. the ladder-shaped trees that UPGMA / Neighbor-Joining produce for thousands of taxa);
+    /// time and memory are linear in the input length.
+    /// </remarks>
+    /// <param name="newick">One tree; the terminating <c>;</c> is optional.</param>
+    /// <returns>The root node.</returns>
+    /// <exception cref="ArgumentException">The input is null, empty or whitespace.</exception>
+    /// <exception cref="FormatException">Unbalanced parentheses, trailing input, unterminated
+    /// quoted label or comment, or a <c>:</c> not followed by a finite number.</exception>
+    public static PhyloNode ParseNewick(string newick) => ParseNewick(newick, convertUnderscores: false);
+
+    /// <summary>
+    /// <see cref="ParseNewick(string)"/> with a choice of underscore convention.
+    /// </summary>
+    /// <param name="newick">One tree; the terminating <c>;</c> is optional.</param>
+    /// <param name="convertUnderscores">When <c>true</c>, underscores in <em>unquoted</em> labels
+    /// become blanks (PHYLIP: "an underscore character stands for a blank"; Olsen; scikit-bio's
+    /// default <c>convert_underscores=True</c>). Quoted labels are never changed.</param>
+    public static PhyloNode ParseNewick(string newick, bool convertUnderscores)
     {
         if (string.IsNullOrWhiteSpace(newick))
             throw new ArgumentException("Newick string is empty.");
 
         newick = newick.Trim();
-        if (newick.EndsWith(';'))
-            newick = newick[..^1];
 
         int pos = 0;
-        var root = ParseNewickRecursive(newick, ref pos, depth: 0);
+        var root = ParseDescendants(newick, ref pos, convertUnderscores);
 
         // Grammar alternative: Tree → Branch ";" (Olsen: tree ==> descendant_list [root_label] [:branch_length] ;)
         // Handle optional root branch length after the main subtree.
-        if (pos < newick.Length && newick[pos] == ':')
+        ParseBranchLength(newick, ref pos, root);
+
+        if (pos < newick.Length && newick[pos] == ';')
         {
             pos++;
-            SkipNewickWhitespace(newick, ref pos);
-            root.BranchLength = ParseNumber(newick, ref pos);
-            SkipNewickWhitespace(newick, ref pos);
+            SkipNewickTrivia(newick, ref pos);
         }
 
-        // Any remaining input (the terminal ';' and surrounding whitespace were already
-        // stripped above) is unconsumed trailing garbage and indicates a malformed tree.
+        // Any remaining input is unconsumed trailing garbage and indicates a malformed tree.
         // Throw rather than silently ignoring it.
         if (pos < newick.Length)
             throw new FormatException(
@@ -712,95 +820,101 @@ public static class PhylogeneticAnalyzer
         return root;
     }
 
-    private static PhyloNode ParseNewickRecursive(string newick, ref int pos, int depth)
+    /// <summary>Parses one subtree (without its own branch length) using an explicit stack.</summary>
+    private static PhyloNode ParseDescendants(string newick, ref int pos, bool convertUnderscores)
     {
-        // Depth guard: a recursive-descent parser consumes one stack frame per level of
-        // parenthesis nesting, so an unbounded nesting depth would overflow the call stack
-        // (an uncatchable StackOverflowException that terminates the process — a DoS hazard).
-        // Reject pathologically nested input with a catchable FormatException instead.
-        if (depth > MaxParseDepth)
-            throw new FormatException(
-                $"Malformed Newick string: parenthesis nesting exceeds the maximum supported " +
-                $"depth of {MaxParseDepth} (possible malformed or malicious input).");
+        var open = new Stack<PhyloNode>(); // internal nodes whose descendant list is not closed yet
 
-        var node = new PhyloNode();
-
-        SkipNewickWhitespace(newick, ref pos);
-
-        if (pos < newick.Length && newick[pos] == '(')
+        while (true)
         {
-            pos++; // skip '('
+            var node = new PhyloNode();
+            SkipNewickTrivia(newick, ref pos);
 
-            // N-ary descendant list: parse one or more children separated by commas.
-            // Newick grammar: BranchSet → Branch | Branch "," BranchSet. A node with three or
-            // more children is a genuine multifurcation (polytomy) and is parsed faithfully.
+            // N-ary descendant list: one or more children separated by commas. Newick grammar:
+            // BranchSet → Branch | Branch "," BranchSet. A node with three or more children is a
+            // genuine multifurcation (polytomy) and is parsed faithfully.
+            if (pos < newick.Length && newick[pos] == '(')
+            {
+                pos++; // skip '('
+                open.Push(node);
+                continue; // parse the first child
+            }
+
+            // Leaf node
+            node.Name = ParseLabel(newick, ref pos, convertUnderscores);
+            node.Taxa.Add(node.Name);
+            SkipNewickTrivia(newick, ref pos);
+
+            // Attach the finished node to its parent, closing every descendant list that ends here.
             while (true)
             {
-                var child = ParseNewickRecursive(newick, ref pos, depth + 1);
+                if (open.Count == 0)
+                    return node;
 
                 // Parse branch length for this child
-                if (pos < newick.Length && newick[pos] == ':')
-                {
-                    pos++;
-                    SkipNewickWhitespace(newick, ref pos);
-                    child.BranchLength = ParseNumber(newick, ref pos);
-                    SkipNewickWhitespace(newick, ref pos);
-                }
-
-                node.Children.Add(child);
-                node.Taxa.AddRange(child.Taxa);
+                ParseBranchLength(newick, ref pos, node);
+                open.Peek().Children.Add(node);
 
                 if (pos < newick.Length && newick[pos] == ',')
                 {
                     pos++; // consume separator, parse the next child
-                    continue;
+                    break;
                 }
+
+                // Require the matching ')'. The Newick grammar (Olsen; Wikipedia) defines an
+                // internal node as Internal → "(" BranchSet ")" Name: the closing parenthesis is
+                // mandatory. An opened descendant list that is never closed (e.g. "(A,B" or
+                // "((A,B);") is a malformed tree with unbalanced parentheses and must be rejected
+                // rather than silently accepted as a (truncated/degenerate) tree.
+                if (pos >= newick.Length || newick[pos] != ')')
+                    throw new FormatException(
+                        "Malformed Newick string: unbalanced parentheses — an opening '(' has no " +
+                        $"matching ')' (unexpected end of descendant list at position {pos}).");
+                pos++;
+                SkipNewickTrivia(newick, ref pos);
+
+                node = open.Pop();
+
+                // Parse internal node name (if any)
+                if (pos < newick.Length && newick[pos] != ':' && newick[pos] != ',' &&
+                    newick[pos] != ')' && newick[pos] != ';')
+                {
+                    node.Name = ParseLabel(newick, ref pos, convertUnderscores);
+                }
+                SkipNewickTrivia(newick, ref pos);
+            }
+        }
+    }
+
+    /// <summary>Skips whitespace and (possibly nested) <c>[...]</c> comments between tokens.</summary>
+    private static void SkipNewickTrivia(string newick, ref int pos)
+    {
+        int commentDepth = 0;
+        int commentStart = 0;
+        while (pos < newick.Length)
+        {
+            char c = newick[pos];
+            if (c == '[')
+            {
+                if (commentDepth++ == 0) commentStart = pos;
+            }
+            else if (commentDepth > 0)
+            {
+                if (c == ']') commentDepth--;
+            }
+            else if (c is not (' ' or '\t' or '\r' or '\n'))
+            {
                 break;
             }
-
-            // Require the matching ')'. The Newick grammar (Olsen; Wikipedia) defines an
-            // internal node as Internal → "(" BranchSet ")" Name: the closing parenthesis is
-            // mandatory. An opened descendant list that is never closed (e.g. "(A,B" or
-            // "((A,B);") is a malformed tree with unbalanced parentheses and must be rejected
-            // rather than silently accepted as a (truncated/degenerate) tree.
-            if (pos < newick.Length && newick[pos] == ')')
-            {
-                pos++;
-                SkipNewickWhitespace(newick, ref pos);
-            }
-            else
-            {
-                throw new FormatException(
-                    "Malformed Newick string: unbalanced parentheses — an opening '(' has no " +
-                    $"matching ')' (unexpected end of descendant list at position {pos}).");
-            }
-
-            // Parse internal node name (if any)
-            if (pos < newick.Length && newick[pos] != ':' && newick[pos] != ',' &&
-                newick[pos] != ')' && newick[pos] != ';')
-            {
-                node.Name = ParseLabel(newick, ref pos);
-            }
-        }
-        else
-        {
-            // Leaf node
-            node.Name = ParseLabel(newick, ref pos);
-            node.Taxa.Add(node.Name);
-        }
-
-        SkipNewickWhitespace(newick, ref pos);
-        return node;
-    }
-
-    private static void SkipNewickWhitespace(string newick, ref int pos)
-    {
-        while (pos < newick.Length && (newick[pos] == ' ' || newick[pos] == '\t' ||
-                                       newick[pos] == '\r' || newick[pos] == '\n'))
             pos++;
+        }
+
+        if (commentDepth > 0)
+            throw new FormatException(
+                $"Malformed Newick string: unterminated comment starting at position {commentStart}.");
     }
 
-    private static string ParseLabel(string newick, ref int pos)
+    private static string ParseLabel(string newick, ref int pos, bool convertUnderscores)
     {
         var sb = new StringBuilder();
 
@@ -832,31 +946,41 @@ public static class PhylogeneticAnalyzer
         }
 
         while (pos < newick.Length &&
-               newick[pos] != ' ' && newick[pos] != '\t' && newick[pos] != '\r' && newick[pos] != '\n' &&
-               newick[pos] != ':' && newick[pos] != ',' &&
-               newick[pos] != ')' && newick[pos] != '(' &&
-               newick[pos] != ';')
+               newick[pos] is not (' ' or '\t' or '\r' or '\n' or ':' or ',' or ')' or '(' or ';' or '['))
         {
             sb.Append(newick[pos]);
             pos++;
         }
+        if (convertUnderscores)
+            sb.Replace('_', ' ');
         return sb.ToString();
     }
 
-    private static double ParseNumber(string newick, ref int pos)
+    /// <summary>
+    /// Reads an optional <c>: branch_length</c> at <paramref name="pos"/> into <paramref name="node"/>.
+    /// </summary>
+    private static void ParseBranchLength(string newick, ref int pos, PhyloNode node)
     {
-        var sb = new StringBuilder();
+        if (pos >= newick.Length || newick[pos] != ':')
+            return;
+
+        pos++;
+        SkipNewickTrivia(newick, ref pos);
+
+        int start = pos;
         while (pos < newick.Length &&
-               (char.IsDigit(newick[pos]) || newick[pos] == '.' ||
-                newick[pos] == '-' || newick[pos] == '+' ||
-                newick[pos] == 'e' || newick[pos] == 'E'))
-        {
-            sb.Append(newick[pos]);
+               newick[pos] is not (' ' or '\t' or '\r' or '\n' or ':' or ',' or ')' or '(' or ';' or '['))
             pos++;
-        }
-        // Use InvariantCulture: Newick format always uses '.' as decimal separator
-        // regardless of the system locale (Wikipedia grammar: Length → ":" number).
-        return double.TryParse(sb.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double val) ? val : 0;
+
+        // Newick always uses '.' as the decimal separator regardless of the system locale
+        // (Olsen: branch_length ==> signed_number | unsigned_number).
+        if (!double.TryParse(newick.AsSpan(start, pos - start), NumberStyles.Float,
+                CultureInfo.InvariantCulture, out double length) || !double.IsFinite(length))
+            throw new FormatException(
+                $"Malformed Newick string: invalid branch length '{newick[start..pos]}' at position {start}.");
+
+        node.BranchLength = length;
+        SkipNewickTrivia(newick, ref pos);
     }
 
     /// <summary>
@@ -872,16 +996,38 @@ public static class PhylogeneticAnalyzer
     {
         if (root == null) yield break;
 
-        if (root.IsLeaf)
+        var pending = new Stack<PhyloNode>();
+        pending.Push(root);
+        while (pending.Count > 0)
         {
-            yield return root;
+            var node = pending.Pop();
+            if (node.IsLeaf)
+            {
+                yield return node;
+                continue;
+            }
+
+            for (int c = node.Children.Count - 1; c >= 0; c--)
+                pending.Push(node.Children[c]);
         }
-        else
+    }
+
+    /// <summary>
+    /// The nodes of a (sub)tree in level order; the children of <c>Nodes[v]</c> are the consecutive
+    /// entries starting at <c>FirstChild[v]</c>. Walking the list backwards therefore finishes every
+    /// node after all of its children, without recursion (so tree depth is bounded by memory only).
+    /// </summary>
+    private static (List<PhyloNode> Nodes, List<int> FirstChild) Flatten(PhyloNode root)
+    {
+        var nodes = new List<PhyloNode> { root };
+        var firstChild = new List<int>();
+        for (int v = 0; v < nodes.Count; v++)
         {
-            foreach (var child in root.Children)
-                foreach (var leaf in GetLeaves(child))
-                    yield return leaf;
+            firstChild.Add(nodes.Count);
+            nodes.AddRange(nodes[v].Children);
         }
+
+        return (nodes, firstChild);
     }
 
     /// <summary>
@@ -901,11 +1047,17 @@ public static class PhylogeneticAnalyzer
     {
         if (root == null) return 0;
 
-        double length = root.BranchLength;
-        foreach (var child in root.Children)
-            length += CalculateTreeLength(child);
+        var (nodes, firstChild) = Flatten(root);
+        var length = new double[nodes.Count];
+        for (int v = nodes.Count - 1; v >= 0; v--)
+        {
+            double sum = nodes[v].BranchLength;
+            for (int c = 0; c < nodes[v].Children.Count; c++)
+                sum += length[firstChild[v] + c];
+            length[v] = sum;
+        }
 
-        return length;
+        return length[0];
     }
 
     /// <summary>Height of an empty tree (no vertices), by convention.</summary>
@@ -932,36 +1084,183 @@ public static class PhylogeneticAnalyzer
     {
         // Empty tree (null): height -1 by convention; a single leaf node has height 0.
         if (root == null) return EmptyTreeHeight;
-        if (root.IsLeaf) return 0;
 
-        int maxChildDepth = 0;
-        foreach (var child in root.Children)
-            maxChildDepth = Math.Max(maxChildDepth, GetTreeDepth(child));
+        var (nodes, firstChild) = Flatten(root);
+        var height = new int[nodes.Count];
+        for (int v = nodes.Count - 1; v >= 0; v--)
+        {
+            for (int c = 0; c < nodes[v].Children.Count; c++)
+                height[v] = Math.Max(height[v], 1 + height[firstChild[v] + c]);
+        }
 
-        return 1 + maxChildDepth;
+        return height[0];
     }
 
     /// <summary>
-    /// Calculates Robinson-Foulds distance between two rooted trees.
-    /// Uses clade (cluster) comparison: each internal node defines a clade
-    /// (the set of taxa in its subtree). RF = |clades(T1) △ clades(T2)|.
+    /// Calculates the Robinson–Foulds distance between two <b>rooted</b> trees: the size of the
+    /// symmetric difference of their sets of non-trivial clades (clusters).
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A clade is the set of leaf names below an internal node; single leaves and the full taxon
+    /// set are trivial and excluded. Branch lengths are ignored. A multifurcation contributes only
+    /// its own clade, and a node with a single child adds none.
+    /// </para>
+    /// <para>
+    /// Computed with the linear-time interval (cluster-table) method of Day (1985): leaves are
+    /// numbered in the depth-first order of the first tree, so each of its clades is a contiguous
+    /// interval; a clade of the second tree is shared iff its numbers form such an interval.
+    /// </para>
+    /// <para>
+    /// The metric is defined on trees over one set of uniquely labelled leaves (Robinson &amp; Foulds
+    /// 1981), as enforced by ape <c>dist.topo</c> and phangorn <c>RF.dist</c>. Names are compared
+    /// ordinally.
+    /// </para>
+    /// </remarks>
+    /// <param name="tree1">Root of the first tree.</param>
+    /// <param name="tree2">Root of the second tree.</param>
+    /// <returns>The rooted RF distance (non-negative; even when both trees are binary).</returns>
+    /// <exception cref="ArgumentNullException">Either tree is null.</exception>
+    /// <exception cref="ArgumentException">A tree repeats a leaf name, or the two trees do not
+    /// have identical leaf sets.</exception>
     public static int RobinsonFouldsDistance(PhyloNode tree1, PhyloNode tree2)
     {
-        var clades1 = GetClades(tree1);
-        var clades2 = GetClades(tree2);
+        ArgumentNullException.ThrowIfNull(tree1);
+        ArgumentNullException.ThrowIfNull(tree2);
 
-        int symmetricDiff = clades1.Except(clades2).Count() + clades2.Except(clades1).Count();
-        return symmetricDiff;
+        var (leaves1, _) = GetComparableLeaves(tree1, tree2);
+
+        // Rooted at the given roots; a clade is trivial when it is one leaf or all n leaves.
+        return ClusterSymmetricDifference(tree1, tree2, maxClusterSize: leaves1.Count - 1);
     }
 
-    private static HashSet<string> GetClades(PhyloNode root)
+    /// <summary>
+    /// Returns the leaves of both trees after checking the precondition of the Robinson–Foulds
+    /// metric: unique leaf names in each tree and the same leaf set in both.
+    /// </summary>
+    private static (List<PhyloNode> Leaves1, List<PhyloNode> Leaves2) GetComparableLeaves(
+        PhyloNode tree1, PhyloNode tree2)
     {
-        var clades = new HashSet<string>();
-        int totalLeaves = GetLeaves(root).Count();
+        var leaves1 = GetLeaves(tree1).ToList();
+        var leaves2 = GetLeaves(tree2).ToList();
 
-        CollectClades(root, clades, totalLeaves);
-        return clades;
+        var names1 = new HashSet<string>(StringComparer.Ordinal);
+        if (!leaves1.All(l => names1.Add(l.Name)))
+            throw new ArgumentException("Leaf names must be unique within a tree.", nameof(tree1));
+
+        var names2 = new HashSet<string>(StringComparer.Ordinal);
+        if (!leaves2.All(l => names2.Add(l.Name)))
+            throw new ArgumentException("Leaf names must be unique within a tree.", nameof(tree2));
+
+        if (!names1.SetEquals(names2))
+            throw new ArgumentException(
+                "Robinson–Foulds distance is only defined for trees over the same leaf set.", nameof(tree2));
+
+        return (leaves1, leaves2);
+    }
+
+    /// <summary>
+    /// Day (1985): number of clusters of size 2..<paramref name="maxClusterSize"/> present in exactly
+    /// one of the two trees. With <paramref name="referenceLeaf"/> set, both trees are first read
+    /// as rooted at that leaf, which turns every unrooted split into the cluster on the far side.
+    /// </summary>
+    private static int ClusterSymmetricDifference(
+        PhyloNode tree1, PhyloNode tree2, int maxClusterSize, string? referenceLeaf = null)
+    {
+        var index = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        // First tree assigns the leaf numbers, so each of its clusters is an interval [min, max].
+        var table = new HashSet<(int Min, int Max)>();
+        foreach (var (min, max, _) in CollectClusters(tree1, index, maxClusterSize, referenceLeaf))
+            table.Add((min, max));
+
+        int count2 = 0, shared = 0;
+        foreach (var (min, max, size) in CollectClusters(tree2, index, maxClusterSize, referenceLeaf))
+        {
+            count2++;
+            if (max - min + 1 == size && table.Contains((min, max)))
+                shared++;
+        }
+
+        return table.Count + count2 - 2 * shared;
+    }
+
+    /// <summary>
+    /// Enumerates the distinct non-trivial clusters of a tree (smallest and largest leaf number and
+    /// size), numbering unseen leaf names in depth-first order. Iterative, so depth is unbounded.
+    /// </summary>
+    private static List<(int Min, int Max, int Size)> CollectClusters(
+        PhyloNode root, Dictionary<string, int> index, int maxClusterSize, string? referenceLeaf)
+    {
+        // Undirected view of the tree, so that it can be traversed from any vertex.
+        var vertices = new List<PhyloNode> { root };
+        var neighbours = new List<List<int>> { new() };
+        int start = 0;
+        for (int v = 0; v < vertices.Count; v++)
+        {
+            if (referenceLeaf != null && vertices[v].IsLeaf && vertices[v].Name == referenceLeaf)
+                start = v;
+
+            foreach (var child in vertices[v].Children)
+            {
+                neighbours[v].Add(vertices.Count);
+                neighbours.Add(new List<int> { v });
+                vertices.Add(child);
+            }
+        }
+
+        var parent = new int[vertices.Count];
+        var order = new List<int>(vertices.Count);
+        var stack = new Stack<int>();
+        parent[start] = -1;
+        stack.Push(start);
+        while (stack.Count > 0)
+        {
+            int v = stack.Pop();
+            order.Add(v);
+
+            if (v != start && vertices[v].IsLeaf && !index.ContainsKey(vertices[v].Name))
+                index.Add(vertices[v].Name, index.Count);
+
+            foreach (int w in neighbours[v])
+            {
+                if (w == parent[v]) continue;
+                parent[w] = v;
+                stack.Push(w);
+            }
+        }
+
+        var min = new int[vertices.Count];
+        var max = new int[vertices.Count];
+        var size = new int[vertices.Count];
+        var branches = new int[vertices.Count];
+        Array.Fill(min, int.MaxValue);
+        var clusters = new List<(int Min, int Max, int Size)>();
+
+        // Reverse preorder: every vertex is finished before its parent.
+        for (int k = order.Count - 1; k >= 0; k--)
+        {
+            int v = order[k];
+            if (v != start && vertices[v].IsLeaf)
+            {
+                min[v] = max[v] = index[vertices[v].Name];
+                size[v] = 1;
+            }
+            else if (branches[v] >= 2 && size[v] >= 2 && size[v] <= maxClusterSize)
+            {
+                // Only branching vertices: a unary vertex repeats the cluster below it.
+                clusters.Add((min[v], max[v], size[v]));
+            }
+
+            int p = parent[v];
+            if (p < 0 || size[v] == 0) continue;
+            min[p] = Math.Min(min[p], min[v]);
+            max[p] = Math.Max(max[p], max[v]);
+            size[p] += size[v];
+            branches[p]++;
+        }
+
+        return clusters;
     }
 
     /// <summary>
@@ -988,41 +1287,36 @@ public static class PhylogeneticAnalyzer
     /// <b>Trivial splits are excluded.</b> Splits induced by terminal (leaf) edges —
     /// a single leaf versus all-but-one — are shared by every tree on the same taxa and
     /// carry no topological information, so only splits with at least 2 leaves on each side
-    /// are counted. The binary <see cref="PhyloNode"/> model is read as unrooted by ignoring
-    /// the root placement when forming bipartitions.
+    /// are counted. A <see cref="PhyloNode"/> tree is read as unrooted by ignoring the root
+    /// placement: both trees are re-rooted at the same leaf and compared with the linear-time
+    /// method of Day (1985). Multifurcations are allowed. Leaf names are compared ordinally.
     /// </para>
     /// </remarks>
-    /// <param name="tree1">First tree (root of a binary <see cref="PhyloNode"/> tree).</param>
+    /// <param name="tree1">First tree.</param>
     /// <param name="tree2">Second tree.</param>
-    /// <returns>The unrooted RF distance (a non-negative, even integer).</returns>
+    /// <returns>The unrooted RF distance (non-negative; even when both trees are binary).</returns>
     /// <exception cref="ArgumentNullException">Either tree is null.</exception>
     /// <exception cref="ArgumentException">
-    /// Either tree has fewer than 3 leaves (no non-trivial split is possible), or the two
-    /// trees do not have identical leaf sets (the RF metric is only defined on a common taxon set).
+    /// Either tree has fewer than 3 leaves (no non-trivial split is possible) or repeats a leaf
+    /// name, or the two trees do not have identical leaf sets (the RF metric is only defined on a
+    /// common taxon set).
     /// </exception>
     public static int CalculateUnrootedRobinsonFoulds(PhyloNode tree1, PhyloNode tree2)
     {
         ArgumentNullException.ThrowIfNull(tree1);
         ArgumentNullException.ThrowIfNull(tree2);
 
-        var leaves1 = GetLeaves(tree1).Select(l => l.Name).ToList();
-        var leaves2 = GetLeaves(tree2).Select(l => l.Name).ToList();
-
-        if (leaves1.Count < 3 || leaves2.Count < 3)
+        if (GetLeaves(tree1).Take(3).Count() < 3 || GetLeaves(tree2).Take(3).Count() < 3)
             throw new ArgumentException(
                 "Unrooted Robinson–Foulds distance requires at least 3 leaves per tree " +
                 "(no non-trivial bipartition exists below that).");
 
-        var taxa1 = new HashSet<string>(leaves1);
-        var taxa2 = new HashSet<string>(leaves2);
-        if (!taxa1.SetEquals(taxa2))
-            throw new ArgumentException(
-                "Unrooted Robinson–Foulds distance is only defined for trees over the same leaf set.");
+        var (leaves1, _) = GetComparableLeaves(tree1, tree2);
 
-        var splits1 = GetBipartitions(tree1, taxa1);
-        var splits2 = GetBipartitions(tree2, taxa2);
-
-        return splits1.Except(splits2).Count() + splits2.Except(splits1).Count();
+        // Seen from the reference leaf, a split with >= 2 leaves on each side is a cluster of
+        // 2..n-2 of the other leaves.
+        return ClusterSymmetricDifference(
+            tree1, tree2, maxClusterSize: leaves1.Count - 2, referenceLeaf: leaves1[0].Name);
     }
 
     /// <summary>
@@ -1050,148 +1344,69 @@ public static class PhylogeneticAnalyzer
     }
 
     /// <summary>
-    /// Collects the set of non-trivial bipartitions (splits) of a tree, read as unrooted.
-    /// Each internal edge induces a split of the leaf set; the split is canonicalised to its
-    /// smaller side (ties broken lexicographically) so that {S, complement} is represented once,
-    /// independent of root placement.
-    /// </summary>
-    private static HashSet<string> GetBipartitions(PhyloNode root, HashSet<string> allTaxa)
-    {
-        var splits = new HashSet<string>();
-        CollectBipartitions(root, splits, allTaxa);
-        return splits;
-    }
-
-    private static List<string> CollectBipartitions(
-        PhyloNode? node, HashSet<string> splits, HashSet<string> allTaxa)
-    {
-        if (node == null) return new List<string>();
-
-        if (node.IsLeaf)
-            return new List<string> { node.Name };
-
-        // Each internal node corresponds to one edge (incident to its parent); the leaves
-        // beneath it are one side of the induced split. A multifurcation simply produces one
-        // such side (one candidate split) instead of the two an internal binary node would —
-        // i.e. an unresolved node contributes fewer non-trivial bipartitions (Robinson–Foulds:
-        // collapsing/contracting an internal edge removes its split from Σ(T)).
-        var subtreeTaxa = new List<string>();
-        foreach (var child in node.Children)
-            subtreeTaxa.AddRange(CollectBipartitions(child, splits, allTaxa));
-
-        int total = allTaxa.Count;
-        int side = subtreeTaxa.Count;
-        // Non-trivial split: at least 2 leaves on each side. A side of size 0/1 (leaf edge)
-        // or total-1 (the complementary leaf edge) is trivial and shared by all trees.
-        if (side >= 2 && total - side >= 2)
-        {
-            var key = CanonicalSplitKey(subtreeTaxa, allTaxa);
-            splits.Add(key);
-        }
-
-        return subtreeTaxa;
-    }
-
-    /// <summary>
-    /// Builds a root-invariant key for a bipartition: the lexicographically sorted leaf names
-    /// of whichever side is smaller (lexicographically smaller side on a size tie), so the same
-    /// {S, complement} pair maps to one key regardless of which side the edge removal exposed.
-    /// </summary>
-    private static string CanonicalSplitKey(List<string> oneSide, HashSet<string> allTaxa)
-    {
-        var sideA = oneSide.OrderBy(n => n, StringComparer.Ordinal).ToList();
-        var setA = new HashSet<string>(oneSide);
-        var sideB = allTaxa.Where(t => !setA.Contains(t))
-                           .OrderBy(n => n, StringComparer.Ordinal).ToList();
-
-        // Choose the smaller side (by count, then lexicographically) for a canonical, unordered key.
-        bool aFirst = sideA.Count < sideB.Count ||
-                      (sideA.Count == sideB.Count &&
-                       string.CompareOrdinal(string.Join("|", sideA), string.Join("|", sideB)) <= 0);
-
-        return aFirst ? string.Join("|", sideA) : string.Join("|", sideB);
-    }
-
-    private static List<string> CollectClades(PhyloNode node, HashSet<string> clades, int totalLeaves)
-    {
-        if (node == null) return new List<string>();
-
-        if (node.IsLeaf)
-        {
-            return new List<string> { node.Name };
-        }
-
-        // N-ary: a clade is the set of taxa beneath an internal node, gathered over all children.
-        // A multifurcation contributes a single clade (its own subtree) rather than the nested
-        // clades a fully-resolved binary subtree would, so an unresolved node yields fewer clades.
-        var collected = new List<string>();
-        foreach (var child in node.Children)
-            collected.AddRange(CollectClades(child, clades, totalLeaves));
-        var subtreeTaxa = collected.OrderBy(n => n).ToList();
-
-        // Non-trivial clade: more than one taxon (not a leaf) and fewer than all (not root).
-        // Each clade is represented as the sorted, joined taxon names of the subtree.
-        if (subtreeTaxa.Count > 1 && subtreeTaxa.Count < totalLeaves)
-        {
-            clades.Add(string.Join("|", subtreeTaxa));
-        }
-
-        return subtreeTaxa;
-    }
-
-    /// <summary>
-    /// Finds the most recent common ancestor of two taxa.
+    /// Finds the most recent common ancestor of two taxa (leaf names, compared ordinally).
     /// Returns null when the root is null or either taxon does not exist in the tree.
     /// </summary>
+    /// <exception cref="ArgumentException">A queried name labels more than one leaf, so the taxon
+    /// (and hence the ancestor) is ambiguous.</exception>
     public static PhyloNode? FindMRCA(PhyloNode root, string taxon1, string taxon2)
     {
         if (root == null) return null;
 
-        var result = FindMRCAInternal(root, taxon1, taxon2);
-
-        // When taxon1 == taxon2, a leaf result is correct (self-MRCA).
-        // When taxon1 != taxon2, both taxa found ⇒ MRCA is always an internal node.
-        // A leaf result with different taxa means only one was found → other missing.
-        if (result != null && result.IsLeaf && taxon1 != taxon2)
-            return null;
-
-        return result;
-    }
-
-    private static PhyloNode? FindMRCAInternal(PhyloNode node, string taxon1, string taxon2)
-    {
-        if (node == null) return null;
-
-        if (node.IsLeaf)
+        int matches1 = 0, matches2 = 0;
+        foreach (var leaf in GetLeaves(root))
         {
-            return node.Name == taxon1 || node.Name == taxon2 ? node : null;
+            if (leaf.Name == taxon1) matches1++;
+            if (leaf.Name == taxon2) matches2++;
         }
 
-        // N-ary: recurse into every child. The MRCA is the deepest node whose subtree contains
-        // both taxa. If two (or more) distinct children each return a hit, the split between the
-        // taxa happens here, so this node is the MRCA. If exactly one child returns a hit, the
-        // MRCA lies within (or is) that child's result and is propagated upward.
-        PhyloNode? singleHit = null;
-        int childrenWithHit = 0;
+        if (matches1 > 1 || matches2 > 1)
+            throw new ArgumentException(
+                $"Taxon name '{(matches1 > 1 ? taxon1 : taxon2)}' labels more than one leaf.",
+                matches1 > 1 ? nameof(taxon1) : nameof(taxon2));
+        if (matches1 == 0 || matches2 == 0) return null;
 
-        foreach (var child in node.Children)
+        return FindMRCAInternal(root, taxon1, taxon2);
+    }
+
+    private static PhyloNode? FindMRCAInternal(PhyloNode root, string taxon1, string taxon2)
+    {
+        // The MRCA is the deepest node whose subtree contains both taxa. Bottom-up, each node gets
+        // the hit of its subtree: if two (or more) distinct children have one, the split between the
+        // taxa happens here; if exactly one has, that hit is propagated upward.
+        var (nodes, firstChild) = Flatten(root);
+        var hits = new PhyloNode?[nodes.Count];
+        for (int v = nodes.Count - 1; v >= 0; v--)
         {
-            var childResult = FindMRCAInternal(child, taxon1, taxon2);
-            if (childResult != null)
+            var node = nodes[v];
+            if (node.IsLeaf)
             {
-                childrenWithHit++;
-                if (childrenWithHit >= 2)
-                    return node;
-                singleHit = childResult;
+                hits[v] = node.Name == taxon1 || node.Name == taxon2 ? node : null;
+                continue;
+            }
+
+            for (int c = 0; c < node.Children.Count; c++)
+            {
+                var childHit = hits[firstChild[v] + c];
+                if (childHit == null) continue;
+                if (hits[v] != null)
+                {
+                    hits[v] = node;
+                    break;
+                }
+                hits[v] = childHit;
             }
         }
 
-        return singleHit;
+        return hits[0];
     }
 
     /// <summary>
-    /// Calculates the patristic distance (tree path length) between two taxa.
+    /// Calculates the patristic distance (tree path length) between two taxa: the sum of the branch
+    /// lengths on the path joining them (the branch above their MRCA is not part of it).
+    /// Returns <see cref="double.NaN"/> when either taxon is missing.
     /// </summary>
+    /// <exception cref="ArgumentException">A queried name labels more than one leaf.</exception>
     public static double PatristicDistance(PhyloNode root, string taxon1, string taxon2)
     {
         var mrca = FindMRCA(root, taxon1, taxon2);
@@ -1203,23 +1418,28 @@ public static class PhylogeneticAnalyzer
         return dist1 + dist2;
     }
 
-    private static double DistanceToTaxon(PhyloNode node, string taxon)
+    /// <summary>
+    /// Sum of the branch lengths from the leaf <paramref name="taxon"/> up to (excluding)
+    /// <paramref name="ancestor"/>; <see cref="double.NaN"/> when the leaf is not below it.
+    /// </summary>
+    private static double DistanceToTaxon(PhyloNode ancestor, string taxon)
     {
-        if (node == null) return double.NaN;
-
-        if (node.IsLeaf)
-            return node.Name == taxon ? 0 : double.NaN;
-
-        // N-ary: descend into whichever child subtree contains the taxon, accumulating that
-        // child's branch length onto the distance returned from below it.
-        foreach (var child in node.Children)
+        var (nodes, firstChild) = Flatten(ancestor);
+        var parent = new int[nodes.Count];
+        for (int v = 0; v < nodes.Count; v++)
         {
-            double childDist = DistanceToTaxon(child, taxon);
-            if (!double.IsNaN(childDist))
-                return childDist + child.BranchLength;
+            for (int c = 0; c < nodes[v].Children.Count; c++)
+                parent[firstChild[v] + c] = v;
         }
 
-        return double.NaN;
+        int leaf = nodes.FindIndex(n => n.IsLeaf && n.Name == taxon);
+        if (leaf < 0) return double.NaN;
+
+        double distance = 0;
+        for (int v = leaf; v != 0; v = parent[v])
+            distance += nodes[v].BranchLength;
+
+        return distance;
     }
 
     /// <summary>Default number of bootstrap replicates (Felsenstein 1985 uses ≈100+ replicates).</summary>
@@ -1232,31 +1452,52 @@ public static class PhylogeneticAnalyzer
     private const int DefaultBootstrapSeed = 42;
 
     /// <summary>
-    /// Felsenstein's phylogenetic bootstrap: estimates clade support by resampling
+    /// Felsenstein's phylogenetic bootstrap: estimates branch support by resampling
     /// alignment columns (sites) with replacement and rebuilding the tree on each replicate.
     /// </summary>
     /// <remarks>
-    /// Procedure (Felsenstein 1985; Lemoine et al. 2018; Biopython <c>Bio.Phylo.Consensus</c>):
-    /// keep all taxa, resample the alignment columns with replacement to a pseudo-alignment of the
-    /// <em>same length</em> as the original, rebuild a tree, and for every non-trivial clade of the
-    /// reference (original-data) tree count the proportion of replicate trees that contain a clade
-    /// with the identical set of leaf names. The returned support is that proportion in [0,1]
-    /// (multiply by 100 for the published percentage).
+    /// <para>
+    /// Each replicate keeps all taxa and draws as many columns as the alignment has, with replacement
+    /// (Felsenstein 1985), then rebuilds the tree with the same distance and tree methods. The support
+    /// of a branch of the reference (original-data) tree is the proportion of replicate trees that
+    /// contain it, in [0,1] (Lemoine et al. 2018; multiply by 100 for the percentage).
+    /// </para>
+    /// <para>
+    /// What a "branch" is follows the rootedness of the tree, as ape <c>boot.phylo</c>
+    /// (<c>rooted = is.rooted(phy)</c>) does: a <see cref="TreeMethod.UPGMA"/> tree is rooted, so
+    /// <b>clades</b> are counted; a <see cref="TreeMethod.NeighborJoining"/> tree is unrooted, so
+    /// <b>bipartitions</b> (splits) are counted, independently of where a replicate tree happens to be
+    /// drawn from. A split is reported under the leaf set below that node of the reference tree.
+    /// </para>
+    /// <para>
+    /// With <paramref name="jumble"/> (default, as ape <c>boot.phylo(jumble = TRUE)</c>) the order of
+    /// the taxa is randomized in each replicate, so that ties in the distances are not always broken in
+    /// favour of the input order, which would inflate the support of branches the data do not resolve.
+    /// </para>
+    /// <para>
+    /// Keys are the leaf names of the clade in ordinal order joined by <c>|</c>. A name that contains
+    /// <c>|</c> or begins with <c>'</c> is written in single quotes with inner quotes doubled, so a key
+    /// always identifies one leaf set. The map is empty when the tree has no non-trivial branch
+    /// (fewer than 3 taxa, or fewer than 4 for Neighbor-Joining).
+    /// </para>
     /// </remarks>
     /// <param name="sequences">Named aligned sequences (≥2, equal length).</param>
     /// <param name="replicates">Number of bootstrap replicates (≥1).</param>
     /// <param name="distanceMethod">Distance method used to build each tree.</param>
     /// <param name="treeMethod">Tree-construction method used for the reference and replicate trees.</param>
-    /// <param name="seed">RNG seed for column resampling; fixed value makes results reproducible.</param>
-    /// <returns>Map from clade (sorted, '|'-joined leaf names) to bootstrap support in [0,1].</returns>
+    /// <param name="seed">RNG seed; a fixed value makes results reproducible.</param>
+    /// <param name="jumble">Randomize the taxon order in each replicate (tie-breaking).</param>
+    /// <returns>Map from clade key to bootstrap support in [0,1].</returns>
     /// <exception cref="ArgumentNullException">When <paramref name="sequences"/> is null.</exception>
-    /// <exception cref="ArgumentException">When fewer than 2 sequences are supplied, or <paramref name="replicates"/> &lt; 1.</exception>
+    /// <exception cref="ArgumentException">When fewer than 2 sequences are supplied, <paramref name="replicates"/> &lt; 1,
+    /// or the alignment or a resampled replicate yields a non-finite distance (see <see cref="BuildTree"/>).</exception>
     public static IReadOnlyDictionary<string, double> Bootstrap(
         IReadOnlyDictionary<string, string> sequences,
         int replicates = DefaultBootstrapReplicates,
         DistanceMethod distanceMethod = DistanceMethod.JukesCantor,
         TreeMethod treeMethod = TreeMethod.UPGMA,
-        int seed = DefaultBootstrapSeed)
+        int seed = DefaultBootstrapSeed,
+        bool jumble = true)
     {
         ArgumentNullException.ThrowIfNull(sequences);
         if (sequences.Count < 2)
@@ -1264,53 +1505,101 @@ public static class PhylogeneticAnalyzer
         if (replicates < 1)
             throw new ArgumentException("At least 1 replicate required.", nameof(replicates));
 
+        // Build reference tree (validates the alignment).
+        var refTree = BuildTree(sequences, distanceMethod, treeMethod);
+
         var taxa = sequences.Keys.ToList();
         var seqs = sequences.Values.ToList();
         int alignmentLength = seqs[0].Length;
 
-        // Build reference tree
-        var refTree = BuildTree(sequences, distanceMethod, treeMethod);
-        var refClades = GetClades(refTree.Root);
+        // Neighbor-Joining trees are unrooted: compare splits, read from a fixed reference leaf.
+        bool unrooted = treeMethod == TreeMethod.NeighborJoining;
+        string? referenceLeaf = unrooted ? taxa[0] : null;
+        int maxClusterSize = taxa.Count - (unrooted ? 2 : 1);
 
-        // Count support for each clade
-        var supportCounts = new Dictionary<string, int>();
-        foreach (var clade in refClades)
-            supportCounts[clade] = 0;
+        // Day (1985): leaves numbered along the reference tree, so each of its clusters is an interval.
+        var index = new Dictionary<string, int>(StringComparer.Ordinal);
+        CollectClusters(refTree.Root, index, maxClusterSize, referenceLeaf);
+        var branches = GetReferenceBranches(refTree.Root, index, maxClusterSize, referenceLeaf);
+        var supportCounts = branches.Keys.ToDictionary(interval => interval, _ => 0);
 
         var random = new Random(seed);
+        var order = Enumerable.Range(0, taxa.Count).ToArray();
+        var columns = new int[alignmentLength];
+        var sb = new StringBuilder(alignmentLength);
 
         for (int rep = 0; rep < replicates; rep++)
         {
             // Resample alignmentLength columns with replacement (Felsenstein 1985:
-            // pseudo-alignments are the same size as the original; Biopython bootstrap_trees).
-            var resampledSeqs = new Dictionary<string, string>();
-            var columns = new int[alignmentLength];
+            // pseudo-alignments are the same size as the original).
             for (int i = 0; i < alignmentLength; i++)
                 columns[i] = random.Next(alignmentLength);
 
-            for (int t = 0; t < taxa.Count; t++)
+            if (jumble)
+                random.Shuffle(order);
+
+            var repTaxa = new List<string>(taxa.Count);
+            var repSeqs = new List<string>(taxa.Count);
+            foreach (int t in order)
             {
-                var sb = new StringBuilder();
+                sb.Clear();
                 foreach (int col in columns)
                     sb.Append(seqs[t][col]);
-                resampledSeqs[taxa[t]] = sb.ToString();
+                repTaxa.Add(taxa[t]);
+                repSeqs.Add(sb.ToString());
             }
 
             // Build tree from resampled data
-            var bootTree = BuildTree(resampledSeqs, distanceMethod, treeMethod);
-            var bootClades = GetClades(bootTree.Root);
+            var bootTree = BuildTreeFromMatrix(
+                repTaxa, CalculateDistanceMatrix(repSeqs, distanceMethod), treeMethod);
 
-            // Count matching clades
-            foreach (var clade in refClades)
+            foreach (var (min, max, size) in CollectClusters(bootTree.Root, index, maxClusterSize, referenceLeaf))
             {
-                if (bootClades.Contains(clade))
-                    supportCounts[clade]++;
+                if (max - min + 1 == size && supportCounts.ContainsKey((min, max)))
+                    supportCounts[(min, max)]++;
             }
         }
 
         // Convert to proportions
         return supportCounts.ToDictionary(
-            kvp => kvp.Key,
-            kvp => (double)kvp.Value / replicates);
+            kvp => branches[kvp.Key],
+            kvp => (double)kvp.Value / replicates,
+            StringComparer.Ordinal);
     }
+
+    /// <summary>
+    /// The non-trivial branches of the reference tree: the interval of each one in the leaf numbering
+    /// (for an unrooted tree, of the side without <paramref name="referenceLeaf"/>) and its output key.
+    /// </summary>
+    private static Dictionary<(int Min, int Max), string> GetReferenceBranches(
+        PhyloNode root, Dictionary<string, int> index, int maxClusterSize, string? referenceLeaf)
+    {
+        var branches = new Dictionary<(int Min, int Max), string>();
+        var pending = new Stack<PhyloNode>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            foreach (var child in node.Children)
+                pending.Push(child);
+
+            var clade = GetLeaves(node).Select(l => l.Name).ToHashSet(StringComparer.Ordinal);
+            if (clade.Count < 2 || clade.Count > maxClusterSize)
+                continue;
+
+            IEnumerable<string> side = referenceLeaf != null && clade.Contains(referenceLeaf)
+                ? index.Keys.Where(name => !clade.Contains(name))
+                : clade;
+            var numbers = side.Select(name => index[name]).ToList();
+            branches[(numbers.Min(), numbers.Max())] = FormatCladeKey(clade);
+        }
+
+        return branches;
+    }
+
+    /// <summary>Ordinally sorted, <c>|</c>-joined leaf names; names that would be ambiguous are quoted.</summary>
+    private static string FormatCladeKey(IEnumerable<string> names) =>
+        string.Join("|", names
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .Select(n => n.Contains('|') || n.StartsWith('\'') ? "'" + n.Replace("'", "''") + "'" : n));
 }

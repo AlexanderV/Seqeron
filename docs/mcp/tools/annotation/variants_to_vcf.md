@@ -1,6 +1,6 @@
 # variants_to_vcf
 
-Format variants as VCF v4.2 lines (header + records).
+Format variants as VCF v4.2 lines (header + records). Insertions/deletions (allele `-`) require `referenceSequence`.
 
 ## Overview
 
@@ -14,11 +14,11 @@ Format variants as VCF v4.2 lines (header + records).
 
 ## Description
 
-Serializes variants into VCF v4.2 text: three header lines (`##fileformat=VCFv4.2`,
-`##source=Seqeron.Genomics`, and the `#CHROM…{sampleName}` column header) followed by one record per
-variant. Each record uses the given `chromosome` for CHROM, `position + 1` for the 1-based POS, `.`
-for ID/QUAL/INFO, `PASS` for FILTER, `GT` for FORMAT and `0/1` for the sample genotype. Gap alleles
-(`-`) are written as `.` in REF/ALT.
+Serializes variants into VCF v4.2 text: four header lines (`##fileformat`, `##source`, `##FORMAT` for GT,
+`#CHROM…{sampleName}`) followed by the records. CHROM = `chromosome`, POS is 1-based, ID/QUAL/FILTER/INFO
+are `.`, FORMAT is `GT`, genotype is haploid `1`. With `referenceSequence`, insertions and deletions are
+padded with the preceding reference base (the following base at position 1) and records sharing a REF
+base are combined; without it, variants with a `-` allele are rejected.
 
 ## Core Documentation Reference
 
@@ -31,12 +31,13 @@ for ID/QUAL/INFO, `PASS` for FILTER, `GT` for FORMAT and `0/1` for the sample ge
 | `variants` | array | Yes | — | Variants to serialize |
 | `chromosome` | string | No | chr1 | CHROM value for column 1 |
 | `sampleName` | string | No | SAMPLE | Sample column name in the header |
+| `referenceSequence` | string | No | — | Reference the variants were called against (required for indels) |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `lines` | array | VCF lines: 3 header lines then one record per variant |
+| `lines` | array | VCF lines: 4 header lines then the records |
 
 ## Errors
 
@@ -52,12 +53,12 @@ A `G>T` SNP at 0-based position 2 → VCF POS 3.
 
 **Response:**
 ```json
-{ "lines": [ "##fileformat=VCFv4.2", "##source=Seqeron.Genomics", "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tSAMPLE", "chr1\t3\t.\tG\tT\t.\tPASS\t.\tGT\t0/1" ] }
+{ "lines": [ "##fileformat=VCFv4.2", "##source=Seqeron.Genomics", "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">", "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tSAMPLE", "chr1\t3\t.\tG\tT\t.\t.\t.\tGT\t1" ] }
 ```
 
 ### Example 2: Insertion
 
-An insertion carries `.` in REF (gap allele) and POS = position + 1.
+`T` inserted before index 3 with `referenceSequence` = `ATGCAT` → `POS=3 REF=G ALT=GT`.
 
 ## Performance
 

@@ -6,11 +6,11 @@
 | Test Unit ID | EPIGEN-METHYL-001 |
 | Related Projects | Seqeron.Genomics.Annotation |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-13 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Methylation analysis classifies each cytosine in a DNA sequence into its methylation sequence context — CpG, CHG, or CHH — and aggregates per-cytosine methylation measurements into a per-context profile [2][3]. Context classification is an exact, deterministic lookup over the cytosine and its one or two downstream bases [1][2]. The profile reports weighted methylation levels per context, defined as the ratio of methylated reads to total reads (Schultz et al. 2012) [4]. The implementation exposes a single-site context classifier, a whole-sequence site enumerator, and a profile aggregator in one analyzer class.
+Methylation analysis classifies each cytosine in a DNA sequence into its methylation sequence context — CpG, CHG, or CHH — and aggregates per-cytosine methylation measurements into a per-context profile [2][3]. Context classification is an exact, deterministic lookup over the cytosine and its one or two downstream bases [1][2]. The profile reports weighted methylation levels per context, defined as the ratio of methylated reads to total reads (Schultz et al. 2012) [4]. The implementation exposes a single-site context classifier, a whole-sequence site enumerator (top strand, optionally both strands), and two profile aggregators (ungated, and gated by the binomial test of Schultz et al. 2012 Box 1) in one analyzer class.
 
 ## 2. Scientific / Formal Basis
 
@@ -26,7 +26,9 @@ For a cytosine at 0-based position *i* in a 5'→3' sequence, with downstream ba
 - **CHG** ⟺ *b₁* ∈ H and *b₂* = G [1][2].
 - **CHH** ⟺ *b₁* ∈ H and *b₂* ∈ H [2].
 
-where **H = {A, C, T}** is the IUPAC ambiguity code for "not G" (Cornish-Bowden 1985) [1].
+where **H = {A, C, T}** is the IUPAC ambiguity code for "not G" (Cornish-Bowden 1985) [1]. This is Bismark's `methylation_call` rule (v0.24.2: next base `G` → CpG; `N` → unknown; else third base `G` → CHG; `N` → unknown; else CHH) restricted to {A,C,G,T,N} genomes; `N` (and any other non-ACGT letter) leaves the context unclassified [2][5].
+
+**Reverse strand.** The cytosine of the complementary strand is the forward `G`; its context is read 5'→3' on the reverse strand: with *u₁ = s[i−1]*, *u₂ = s[i−2]* and complement *c(·)* — CpG ⟺ *c(u₁)* = G (u₁ = C); CHG ⟺ *c(u₁)* ∈ H and *c(u₂)* = G (u₂ = C); CHH ⟺ both ∈ H. This is the `GA` branch of Bismark's `methylation_call` [5] and equals classifying the cytosine in the reverse complement.
 
 The per-context **weighted methylation level** (Schultz et al. 2012) is [4]:
 
@@ -36,6 +38,8 @@ $$
 $$
 
 summed over all cytosines *c* of that context. The per-cytosine methylation level is `methylated reads / total reads` ∈ [0, 1] [4].
+
+**Binomial gate (Schultz 2012 Figure 1 / Box 1; Lister 2009).** Schultz et al. define the site-specific level over sites called methylated by a binomial test against the background (bisulfite non-conversion + sequencing error) rate: Σ M<sub>i</sub>·m<sub>i</sub> / Σ n<sub>i</sub> with M<sub>i</sub> = 1 when site *i* passed the test and 0 otherwise — "the number of methylated reads at a site that failed to pass the binomial test should be set to zero", while the site stays in the calculation [4]. For a site with *m* methylated of *n* reads and background rate *p₀*: p = P(X ≥ m), X ~ Binomial(n, p₀); p-values are corrected per context class by Benjamini–Hochberg (q = min<sub>j≥i</sub> min(1, N·p₍j₎/j)) and a site passes when q ≤ FDR (Lister 2009: 1 %) [3][4][6].
 
 ### 2.4 Properties and Invariants
 
@@ -47,6 +51,8 @@ summed over all cytosines *c* of that context. The per-cytosine methylation leve
 | INV-04 | Each per-site methylation level ∈ [0,1] | definition of a read fraction [4] |
 | INV-05 | Per-context profile level = Σ(level·coverage)/Σ(coverage); equals the mean of fractions only under equal coverage | weighted methylation level [4] |
 | INV-06 | Classification is case-insensitive and deterministic | bases upper-cased before comparison |
+| INV-07 | Reverse-strand context at *i* = forward context of the reverse complement at *L−1−i* | complementary-strand definition [2][5] |
+| INV-08 | Gated level ≤ ungated level; both equal when every site passes | failing sites only lose methylated reads [4] |
 
 ### 2.5 Comparison with Related Methods
 
@@ -64,14 +70,17 @@ summed over all cytosines *c* of that context. The per-cytosine methylation leve
 |------|------|---------|-------------|-------------|
 | sequence | string | required | DNA sequence | case-insensitive; bases compared as {A,C,G,T}; 0-based |
 | index | int | required | Position to classify (`GetMethylationContext`) | any int; out-of-range → null |
-| sites | IEnumerable\<MethylationSite\> | required | Measured sites (`GenerateMethylationProfile`) | each carries Type, Level∈[0,1], Coverage≥0 |
+| includeReverseStrand / reverseStrand | bool | false | Scan / classify the complementary strand (`FindMethylationSites`, `GetMethylationContext`) | reverse-strand index = position of the opposite G |
+| sites | IEnumerable\<MethylationSite\> | required | Measured sites (`GenerateMethylationProfile`) | each carries Type, Level∈[0,1], Coverage≥0 (else `ArgumentOutOfRangeException`) |
+| nonConversionRate | double | – | Background rate enabling the binomial gate | [0,1] |
+| fdr | double | 0.01 | BH cutoff of the binomial gate | (0,1] |
 
 ### 3.2 Output / Return Value
 
 | Field | Type | Description |
 |-------|------|-------------|
 | GetMethylationContext | MethylationType? | CpG/CHG/CHH, or null when not a classifiable cytosine |
-| FindMethylationSites | IEnumerable\<MethylationSite\> | one site per classifiable C: Position (0-based), Type, Context string, Level=0, Coverage=0 |
+| FindMethylationSites | IEnumerable\<MethylationSite\> | one site per classifiable C: Position (0-based; forward coordinate of the opposite G for `ReverseStrand`), Type, Context string (5'→3' on the cytosine's strand), Level=0, Coverage=0, ReverseStrand |
 | MethylationProfile | record struct | Global/CpG/CHG/CHH weighted levels, TotalCpGSites, MethylatedCpGSites, MethylationByPosition |
 
 ### 3.3 Preconditions and Validation
@@ -87,10 +96,11 @@ Null/empty sequence → empty enumeration (sites) or null (context). Index < 0 o
 3. Read the third base; if G → CHG, else if H → CHH, else unclassified.
 4. `FindMethylationSites` applies steps 1–3 to every position, yielding one site per classifiable C.
 5. `GenerateMethylationProfile` partitions sites by context and computes the weighted methylation level Σ(level·coverage)/Σ(coverage) per context, plus CpG counts.
+6. With `nonConversionRate`: per context, binomial upper-tail p per testable site (≥1 methylated read, coverage ≥1; `StatisticsHelper.BinomialUpperTail`), Benjamini–Hochberg adjustment (`StatisticsHelper.BenjaminiHochbergAdjust`), level = Σ methylated reads of passing sites / Σ coverage of all sites.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-IUPAC ambiguity code **H = A, C, or T** (Cornish-Bowden 1985) [1]; the classifier rejects G in any H position. The "methylated CpG" count uses a descriptive fractional cutoff of 0.5 (assumption; does not affect continuous levels). When total coverage of a context is 0 (sequence-only sites), the profile falls back to the unweighted mean of per-site levels so the sites are not dropped.
+IUPAC ambiguity code **H = A, C, or T** (Cornish-Bowden 1985) [1]; the classifier rejects G in any H position. The ungated "methylated CpG" count uses a descriptive fractional cutoff of 0.5 (assumption; does not affect continuous levels); the binomial-gated overload replaces it by the number of CpG sites that pass the test. When total coverage of a context is 0 (sequence-only sites), the profile falls back to the unweighted mean of per-site levels so the sites are not dropped.
 
 ### 4.3 Complexity
 
@@ -106,37 +116,41 @@ IUPAC ambiguity code **H = A, C, or T** (Cornish-Bowden 1985) [1]; the classifie
 
 **Implementation location:** [EpigeneticsAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs)
 
-- `EpigeneticsAnalyzer.GetMethylationContext(string, int)`: classifies one cytosine into CpG/CHG/CHH or null.
-- `EpigeneticsAnalyzer.FindMethylationSites(string)`: enumerates all classifiable cytosine sites with context.
+- `EpigeneticsAnalyzer.GetMethylationContext(string, int[, bool reverseStrand])`: classifies one cytosine into CpG/CHG/CHH or null.
+- `EpigeneticsAnalyzer.FindMethylationSites(string[, bool includeReverseStrand])`: enumerates all classifiable cytosine sites with context.
 - `EpigeneticsAnalyzer.GenerateMethylationProfile(IEnumerable<MethylationSite>)`: per-context weighted methylation profile (Registry name: `CalculateMethylationProfile`).
+- `EpigeneticsAnalyzer.GenerateMethylationProfile(IEnumerable<MethylationSite>, double nonConversionRate, double fdr = 0.01)`: the same profile with the Schultz 2012 Box 1 binomial gate.
 
 ### 5.2 Current Behavior
 
-`FindMethylationSites` delegates classification to `GetMethylationContext`, guaranteeing the two entry points agree. Site `Context` strings are the up-to-3-base window upper-cased; terminal CpG yields a 2-base context. Profile levels are weighted by coverage (Schultz 2012); the zero-coverage fallback path supports sequence-only sites. This unit does not involve substring search/occurrence enumeration, so the repository suffix tree is **not used** — classification is a constant-window lookup per position, for which a single O(n) scan is optimal.
+`FindMethylationSites` delegates classification to `GetMethylationContext`, guaranteeing the two entry points agree. Site `Context` strings are the up-to-3-base window upper-cased (reverse-strand sites: reverse-complemented, i.e. read on their own strand); terminal CpG yields a 2-base context. The complement uses the canonical `SequenceExtensions.ComplementAcgt`, case folding the canonical ASCII `ToUpperAscii`. Profile levels are weighted by coverage (Schultz 2012); the zero-coverage fallback path supports sequence-only sites. This unit does not involve substring search/occurrence enumeration, so the repository suffix tree is **not used** — classification is a constant-window lookup per position, for which a single O(n) scan is optimal.
 
 ### 5.3 Conformance to Theory / Spec
 
 **Implemented (verbatim from the cited theory/spec):**
 
-- CpG/CHG/CHH classification with H = A/C/T (G excluded) [1][2][3].
-- Weighted methylation level Σ(meth)/Σ(total) per context [4].
+- CpG/CHG/CHH classification with H = A/C/T (G excluded) [1][2][3], on both strands (Bismark `methylation_call` CT/GA branches, verified on 400 random sequences against the unmodified Perl subroutine) [5].
+- Weighted methylation level Σ(meth)/Σ(total) per context [4]; with the binomial gate (BH per context, Σ M·m / Σ n) [3][4][6].
 - 0-based cytosine-anchored site positions [2].
 
-**Intentionally simplified:**
+**Intentionally simplified (default overload only; the exact method is the binomial overload):**
 
-- MethylatedCpGSites count: uses a 0.5 fractional cutoff instead of the per-site binomial test [4]; **consequence:** the count field is descriptive, not a statistically tested call; continuous methylation levels are unaffected.
+- MethylatedCpGSites count of the single-argument `GenerateMethylationProfile`: a 0.5 fractional cutoff, because no background rate is available without the caller; **consequence:** descriptive count, not a tested call. Pass `nonConversionRate` for the binomial test of Schultz 2012 Box 1.
+- The default weighted level counts every read of every site as methylated evidence in proportion to its level (all indicators M = 1); it is Schultz's formula without the gate.
 - Sequence-only sites: methylation level/coverage default to 0; **consequence:** profiles built solely from `FindMethylationSites` (no reads) report level 0 until bisulfite data is supplied.
 
 **Not implemented:**
 
-- Strand-aware (top/bottom) symmetric-context pairing and read alignment; **users should rely on:** `CalculateMethylationFromBisulfite` for read-derived levels, or external tools (Bismark) for full WGBS calling.
+- Read alignment; **users should rely on:** `CalculateMethylationFromBisulfite` for read-derived levels, or external tools (Bismark) for full WGBS calling. `FindMethylationSites` itself reports each strand's cytosine separately; pairing the two strands of a symmetric CpG (and optionally CAG/CTG) into one unit and estimating the non-conversion rate from an unmethylated control are implemented in EPIGEN-BISULF-001 (`EpigeneticsAnalyzer.MergeStrands`, `EpigeneticsAnalyzer.EstimateNonConversionRate`; Bismark `coverage2cytosine --merge_CpG` and methylpy oracles, see [Bisulfite_Sequencing_Analysis](Bisulfite_Sequencing_Analysis.md)).
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | Profile method named `GenerateMethylationProfile` (Registry: `CalculateMethylationProfile`) | Deviation | naming only; same behavior | accepted | kept for API stability (used by MCP tools/prior tests) |
-| 2 | 0.5 cutoff for MethylatedCpGSites count | Assumption | count field only | accepted | Schultz (2012) recommends binomial test |
+| 2 | 0.5 cutoff for MethylatedCpGSites count (single-argument overload) | Assumption | count field only | accepted | the binomial overload implements Schultz (2012) Box 1 / Lister (2009) |
+| 3 | methylpy 1.4.7 `benjamini_hochberg_correction_call_methylated_sites` divides by rank+1 (first test gets denominator 2; N=1, p=0.012 → "FDR 0.006") | External-tool defect | not reproduced | rejected | the implementation follows Benjamini & Hochberg (1995) / `scipy.stats.false_discovery_control` |
+| 4 | Exact-boundary decisions q = FDR use 1e-12 relative slack | Numerical | none beyond ulp | accepted | scipy returns exactly 0.05 for P(X ≥ 1 \| n=1, p=0.05) where the saddle-point sum is a few ulp above |
 
 ## 6. Edge Cases and Limitations
 
@@ -154,7 +168,7 @@ IUPAC ambiguity code **H = A, C, or T** (Cornish-Bowden 1985) [1]; the classifie
 
 ### 6.2 Limitations
 
-Single-strand classification only: it does not pair symmetric CpG/CHG contexts across strands, does not perform read alignment, and treats degenerate/ambiguous (non-ACGT) bases as unclassifiable rather than expanding them. Methylation levels are only as meaningful as the coverage supplied; sequence-only input yields zero-level placeholder sites.
+A cytosine whose context window is incomplete (end of sequence) or contains a non-ACGT base is unclassified (Bismark: unknown context `U`); other IUPAC letters are not expanded (Bismark maps them to N when preparing genomes). It reports each strand's cytosine separately (strand pairing: `MergeStrands`, EPIGEN-BISULF-001) and does not perform read alignment. `GlobalMethylation` aggregates every supplied site whatever its type (CpG, CHG, CHH, N6A, N4C). The binomial gate needs a background rate — caller-supplied or estimated from an unmethylated control with `EstimateNonConversionRate` (EPIGEN-BISULF-001, methylpy `calculate_non_conversion_rate`) — and reconstructs m = round(level·coverage). Methylation levels are only as meaningful as the coverage supplied; sequence-only input yields zero-level placeholder sites.
 
 ## 7. Examples and Related Material
 
@@ -180,6 +194,7 @@ var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(new[]
 
 - Tests: [EpigeneticsAnalyzer_Methylation_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/EpigeneticsAnalyzer_Methylation_Tests.cs) — covers `INV-01`–`INV-06`
 - Evidence: [EPIGEN-METHYL-001-Evidence.md](../../../docs/Evidence/EPIGEN-METHYL-001-Evidence.md)
+- Oracles: `TestData/Epigenetics/bismark_context_oracle.tsv` (Bismark v0.24.2 `methylation_call`, Perl, 400 sequences, both strands); `TestData/Epigenetics/methylation_profile_binomial_oracle.tsv` (scipy `binom.sf` + `false_discovery_control`, 250 profiles).
 - Related algorithms: [CpG_Site_Detection](./CpG_Site_Detection.md)
 
 ## 8. References
@@ -188,3 +203,5 @@ var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(new[]
 2. Krueger F, Andrews SR. 2011. Bismark: a flexible aligner and methylation caller for Bisulfite-Seq applications. Bioinformatics 27(11):1571–1572. https://doi.org/10.1093/bioinformatics/btr167
 3. Lister R, Pelizzola M, Dowen RH, et al. 2009. Human DNA methylomes at base resolution show widespread epigenomic differences. Nature 462(7271):315–322. https://doi.org/10.1038/nature08514
 4. Schultz MD, Schmitz RJ, Ecker JR. 2012. 'Leveling' the playing field for analyses of single-base resolution DNA methylomes. Trends in Genetics 28(12):583–585. https://doi.org/10.1016/j.tig.2012.10.012
+5. Krueger F, Andrews SR. Bismark v0.24.2, `bismark` script, subroutine `methylation_call` (https://github.com/FelixKrueger/Bismark; opened via raw.githubusercontent.com).
+6. Benjamini Y, Hochberg Y. 1995. Controlling the false discovery rate. J R Stat Soc B 57(1):289–300; Schultz 2012 full text (PMC3523709, Box 1 and Figure 1).

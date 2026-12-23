@@ -53,7 +53,7 @@ Detection has two stages [2][3]:
 |------|------|---------|-------------|-------------|
 | proteinSequence | string | required | protein sequence | case-insensitive; null/empty → no regions |
 | windowSize | int | 12 | sliding-window length W [2][3] | must be > 0 (else `ArgumentOutOfRangeException`) |
-| triggerComplexity | double | 2.2 | trigger cutoff K1, bits/residue [2][3] | not NaN; a negative value acts as 0 [3] |
+| triggerComplexity | double | 2.2 | trigger cutoff K1, bits/residue [2][3] | not NaN; a negative value acts as 0 [3] (with `SegOptions.NcbiSeg` it finds nothing, as `ncbi-seg`) |
 | extensionComplexity | double | 2.5 | extension cutoff K2, bits/residue [2][3] | not NaN; a value below K1 is raised to K1 [3] |
 
 The overload `FindLowComplexityRegions(string, SegOptions)` takes every setting:

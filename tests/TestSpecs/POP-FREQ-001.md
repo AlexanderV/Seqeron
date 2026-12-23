@@ -4,7 +4,7 @@
 **Title:** Allele Frequencies
 **Algorithm Group:** Population Genetics
 **Status:** Complete
-**Last Updated:** 2026-03-08
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -16,6 +16,8 @@
 |--------|-------|------------|
 | `CalculateAlleleFrequencies(int, int, int)` | PopulationGeneticsAnalyzer | O(1) |
 | `CalculateMAF(IEnumerable<int>)` | PopulationGeneticsAnalyzer | O(n) |
+| `CalculateAlleleFrequencies(IEnumerable<IReadOnlyList<int>>)` | PopulationGeneticsAnalyzer | O(n) |
+| `CalculateMultiallelicMAF(calls, MinorAlleleDefinition)` | PopulationGeneticsAnalyzer | O(n) |
 | `FilterByMAF(IEnumerable<Variant>, double, double)` | PopulationGeneticsAnalyzer | O(n) |
 
 ---
@@ -34,7 +36,7 @@
 | AF-M04 | All homozygous minor → (0.0, 1.0) | Derived from formula | (0.0, 1.0) |
 | AF-M05 | All heterozygous → (0.5, 0.5) | Derived from formula | (0.5, 0.5) |
 | AF-M06 | Equal genotypes 25-50-25 → (0.5, 0.5) | HWE expectation | (0.5, 0.5) |
-| AF-M07 | Zero samples → (0, 0) | Edge case handling | (0, 0) |
+| AF-M07 | Zero samples → undefined | scikit-allel `to_frequencies` (nan), PLINK `--freq` (NA) | (NaN, NaN) |
 | AF-M08 | Frequencies are non-negative | Range constraint | major ≥ 0, minor ≥ 0 |
 | AF-M09 | Frequencies do not exceed 1.0 | Range constraint | major ≤ 1, minor ≤ 1 |
 | AF-M10 | Wikipedia diploid example (6-3-1) | Wikipedia Allele Frequency § Diploids → Example | p=0.75, q=0.25 |
@@ -54,7 +56,7 @@
 | MAF-M04 | MAF is always ≥ 0 | MAF invariant | MAF ≥ 0 |
 | MAF-M05 | Monomorphic ref (all 0) → MAF = 0 | Fixed allele | MAF = 0 |
 | MAF-M06 | Monomorphic alt (all 2) → MAF = 0 | Fixed allele | MAF = 0 |
-| MAF-M07 | Empty genotypes → MAF = 0 | Edge case | MAF = 0 |
+| MAF-M07 | Empty genotypes → undefined | scikit-allel, PLINK | NaN |
 | MAF-M08 | Perfect 50/50 split → MAF = 0.5 | Boundary | MAF = 0.5 |
 
 #### FilterByMAF
@@ -68,6 +70,17 @@
 | FLT-M05 | Empty input → empty output | Edge case | Empty enumerable |
 | FLT-M06 | All filtered → empty output | Edge case | Empty enumerable |
 | FLT-M07 | None filtered → all pass | Edge case | All variants |
+
+#### Added in review 2026-09
+
+| ID | Test Case | Evidence Source | Expected |
+|----|-----------|-----------------|----------|
+| MAF-M09 | Missing (-1) genotypes excluded; code 3 rejected | PLINK 1.9 `--freq` (5/4/1 + 10 missing) | 0.3; ArgumentOutOfRangeException |
+| MAF-M10 | Alt frequency 0.7 folds exactly | allele counting | 6/20 exactly |
+| AF-M16 | Counts beyond Int32 | arithmetic | (0.75, 0.25) |
+| AF-M17 | Multi-allelic calls with a missing allele | scikit-allel 1.3.13 | [2/7, 2/7, 3/7]; MAF 2/7 (second), 4/7 (non-major) |
+| FLT-M08 | Frequencies 0.9 and 0.1 treated alike at bound 0.1 | PLINK 1.9 `--maf` / `--max-maf` | both kept |
+| FLT-M09 | NaN bounds, min > max, frequency outside [0,1] | PLINK argument checks; definition | throws |
 
 ### SHOULD Tests (Recommended)
 
@@ -93,7 +106,7 @@
 
 ### Allele Frequency Invariants
 
-1. ∀ (hom_maj, het, hom_min): major + minor = 1.0 (when total > 0)
+1. ∀ (hom_maj, het, hom_min): major + minor = 1.0 (when total > 0; NaN when total = 0)
 2. ∀ result: 0 ≤ major ≤ 1 ∧ 0 ≤ minor ≤ 1
 3. major = (2×hom_maj + het) / (2×total)
 4. minor = (2×hom_min + het) / (2×total)
