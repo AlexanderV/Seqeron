@@ -83,9 +83,12 @@ public class StructuralVariantAnalyzerMutationTests
     [Test]
     public void GenotypeSV_NoReadsIsNoCall()
     {
-        var (genotype, quality) = GenotypeSV(MakeSV("SV1", "chr1", 100, 200, SVType.Deletion, 100, 60, 5), 5, 5, 0);
+        // SVTyper: "./." only without ref/alt evidence, whatever the depth.
+        var sv = MakeSV("SV1", "chr1", 100, 200, SVType.Deletion, 100, 60, 5);
+        var (genotype, quality) = GenotypeSV(sv, 0, 0, 10);
         Assert.That(genotype, Is.EqualTo("./."));
         Assert.That(quality, Is.EqualTo(0).Within(Tol));
+        Assert.That(GenotypeSV(sv, 5, 5, 0).Genotype, Is.EqualTo("0/1"));
     }
 
     #endregion
@@ -103,7 +106,7 @@ public class StructuralVariantAnalyzerMutationTests
             MakeSV("MAX", "chr1", 0, 100, SVType.Deletion, 100_000_000, 50, 5),   // length == maxLength
             MakeSV("LowQ","chr1", 0, 100, SVType.Deletion, 100, 19, 5),           // quality below min ⇒ dropped
         };
-        var kept = FilterSVs(svs).Select(v => v.Id).ToList();
+        var kept = FilterSVs(svs, minQuality: 20, minSupport: 2).Select(v => v.Id).ToList();
         Assert.That(kept, Is.EquivalentTo(new[] { "Q", "S", "L", "MAX" }));
     }
 
@@ -279,8 +282,9 @@ public class StructuralVariantAnalyzerMutationTests
             Seg("chr1", 5000, 25000, 0.585, 3),  // duplication, length 20001
             Seg("chr1", 5000, 12000, -1.0, 1),   // length 7001 < 10000 ⇒ skipped
         };
-        var cnvs = IdentifyCNVs(segments).ToList();
+        var cnvs = IdentifyCNVs(segments, minLength: 10000).ToList();
 
+        Assert.That(IdentifyCNVs(segments).Count(), Is.EqualTo(3)); // no size filter by default
         Assert.That(cnvs, Has.Count.EqualTo(2));
         var del = cnvs.Single(c => c.Type == SVType.Deletion);
         Assert.That(del.Length, Is.EqualTo(20001));        // closed interval End − Start + 1

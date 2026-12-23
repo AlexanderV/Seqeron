@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_iupred2_short",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictIupred2Short",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1366",
+  "description": "IUPred2 (short) per-residue disorder probability for short disordered segments (IUPred2A iupred2a_lib mode 'short': neighbourhood 1-25, padded smoothing). Needs the caller's licensed IUPred2A tables including iupred2_short_energy_matrix and short_histogram.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "description": "Protein sequence.",
+        "type": "string"
+      },
+      "parametersDirectory": {
+        "description": "Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp; for short/glob/IUPred3 also iupred2_short_energy_matrix and short_histogram); default: environment variable SEQERON_IUPRED2A_DATA.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "scores": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "scores"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "The IUPred2A parameter tables are licensed and not bundled: give parametersDirectory or set SEQERON_IUPRED2A_DATA"
+    },
+    {
+      "code": 1001,
+      "message": "IUPred2A parameter tables not found under the directory"
+    },
+    {
+      "code": 1001,
+      "message": "The IUPred2 short energy matrix and short histogram are not loaded"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two residues (synthetic tables)",
+      "input": {
+        "sequence": "PE",
+        "parametersDirectory": "/opt/iupred2a/data"
+      },
+      "output": {
+        "scores": [
+          1,
+          1
+        ]
+      }
+    }
+  ]
+}

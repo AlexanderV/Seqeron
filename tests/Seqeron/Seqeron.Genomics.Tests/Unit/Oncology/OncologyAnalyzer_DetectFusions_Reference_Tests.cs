@@ -477,6 +477,88 @@ public class OncologyAnalyzer_DetectFusions_Reference_Tests
         Assert.That(OncologyAnalyzer.DetectFusions(candidates, null, options), Has.Count.EqualTo(12));
     }
 
+    // Gene_overlap_check.pm: `my $struct = $GENE_TO_SPAN_INFO{$gene_id} or confess "Error, no gene span info stored for gene $gene_id"`. The Perl run ends there; counting the known genes only would let a
+    // promiscuous gene pass. HUB has 15 partners on 15 loci.
+    [TestCase(0, TestName = "DetectFusions_PromiscuityLoci_NoSpanStored_Throws")]
+    [TestCase(10, TestName = "DetectFusions_PromiscuityLoci_FiveOfFifteenSpansMissing_Throws")]
+    public void DetectFusions_PromiscuityLoci_MissingSpan_Throws(int stored)
+    {
+        var candidates = Enumerable.Range(0, 15).Select(i => new Candidate("HUB", "P" + i, 3, 0, 3)).ToArray();
+        OncologyAnalyzer.GeneSpan? Span(string gene, int known) =>
+            int.TryParse(gene.AsSpan(1), out int n) && n < known ? new OncologyAnalyzer.GeneSpan("chr" + (n + 1), 1, 1000) : null;
+        var complete = new OncologyAnalyzer.FusionFilterOptions(GeneSpanLookup: g => Span(g, 15));
+        Assert.That(OncologyAnalyzer.DetectFusions(candidates, null, complete), Is.Empty, "15 loci > 10");
+
+        var incomplete = new OncologyAnalyzer.FusionFilterOptions(GeneSpanLookup: g => Span(g, stored));
+        ArgumentException? error = Assert.Throws<ArgumentException>(() => OncologyAnalyzer.DetectFusions(candidates, null, incomplete));
+        Assert.That(error!.Message, Does.Contain("'P" + stored + "'"), "the message names the gene");
+        Assert.That(OncologyAnalyzer.DetectFusions(candidates.Take(10), null, incomplete), Has.Count.EqualTo(10), "10 partners: no span is needed");
+    }
+
+    [Test]
+    public void DetectFusions_ParalogOfAlternatePartner_MissingSpan_Throws()
+    {
+        // A--B, then A--C with B~C: whether A--C is removed depends on the overlap of B and C (are_genes_overlapping, same confess).
+        var candidates = new[] { new Candidate("A", "B", 5, 0, 5), new Candidate("A", "C", 3, 0, 3) };
+        var spans = new Dictionary<string, OncologyAnalyzer.GeneSpan> { ["B"] = new("chr1", 1, 100) };
+        OncologyAnalyzer.FusionFilterOptions Options(string similar, Func<string, OncologyAnalyzer.GeneSpan?> lookup)
+            => new(ArePartnersParalogs: (a, b) => a == "B" && b == similar, GeneSpanLookup: lookup);
+
+        ArgumentException? error = Assert.Throws<ArgumentException>(
+            () => OncologyAnalyzer.DetectFusions(candidates, null, Options("C", g => spans.TryGetValue(g, out var s) ? s : null)));
+        Assert.That(error!.Message, Does.Contain("'C'"));
+        // Dictionary.GetValueOrDefault yields default(GeneSpan), not null: a span without a chromosome is no span either.
+        Assert.Throws<ArgumentException>(() => OncologyAnalyzer.DetectFusions(candidates, null, Options("C", g => spans.GetValueOrDefault(g))));
+        Assert.That(OncologyAnalyzer.DetectFusions(candidates, null, Options("X", g => null)), Has.Count.EqualTo(2), "no similar partner: no span is needed");
+    }
+
+    // Perl adds the counts as doubles; an int sum that wraps to a negative number would drop the best-supported fusion of the sample without a word.
+    [TestCase(int.MaxValue, 1, 5)]
+    [TestCase(2_000_000_000, 1, 1_000_000_000)]
+    [TestCase(int.MaxValue, 0, 1)]
+    public void DetectFusions_CountsBeyondInt32_Throw(int split5, int split3, int mates)
+    {
+        var candidate = new Candidate("A", "B", split5, split3, mates, LargeAnchorSupport: true);
+        ArgumentException? error = Assert.Throws<ArgumentException>(() => OncologyAnalyzer.DetectFusions(new[] { candidate }));
+        Assert.That(error!.Message, Does.Contain("A--B"));
+        Assert.Throws<OverflowException>(() => OncologyAnalyzer.ComputeTotalSupport(candidate));
+        Assert.That(OncologyAnalyzer.PassesArribaMinSupport(candidate), Is.True);
+    }
+
+    [Test]
+    public void DetectFusions_LargestRepresentableCounts_AreReported()
+    {
+        var call = OncologyAnalyzer.DetectFusions(new[] { new Candidate("A", "B", int.MaxValue - 3, 1, 2) }).Single();
+        Assert.That((call.JunctionReads, call.DiscordantMates, call.TotalSupport), Is.EqualTo((int.MaxValue - 2, 2, int.MaxValue)));
+        Assert.That(call.Score, Is.EqualTo(4.0 * (int.MaxValue - 2) + 2));
+    }
+
+    [Test]
+    public void DetectFusions_DefaultOfTheOptions_IsADefaultRun()
+    {
+        var candidates = new[] { new Candidate("A", "B", 3, 0, 3), new Candidate("C", "D", 1, 0, 0, LargeAnchorSupport: true), new Candidate("E", "F", 3, 0, 0) };
+        var expected = OncologyAnalyzer.DetectFusions(candidates);
+        Assert.That(expected.Select(c => c.Gene5Prime), Is.EqualTo(new[] { "A" }));
+        Assert.That(OncologyAnalyzer.DetectFusions(candidates, null, default(OncologyAnalyzer.FusionFilterOptions)), Is.EqualTo(expected), "default(T): max_promiscuity 0 would remove every fusion");
+        Assert.That(OncologyAnalyzer.DetectFusions(candidates, null, new OncologyAnalyzer.FusionFilterOptions()), Is.EqualTo(expected), "new()");
+        Assert.That(OncologyAnalyzer.DetectFusions(candidates, null, default(OncologyAnalyzer.FusionFilterOptions) with { RequireLdas = true }), Is.Empty,
+            "any field set: the values are used as they are (max_promiscuity = 0)");
+    }
+
+    [Test]
+    public void DetectFusions_DefaultOfTheThresholds_MeansNoMinimum()
+    {
+        // Same rows through the original remove_fusions_with_insufficient_support (perl 5.38.2) with min_J = min_sum = min_spanning_only = 0 and --require_LDAS 1: only E--F (S = 0, no LDAS) is removed.
+        var candidates = new[]
+        {
+            new Candidate("A", "B", 1, 0, 0, LargeAnchorSupport: true), new Candidate("C", "D", 0, 0, 1), new Candidate("E", "F", 3, 0, 0), new Candidate("G", "H", 0, 0, 0, LargeAnchorSupport: true)
+        };
+        var calls = OncologyAnalyzer.DetectFusions(candidates, default(OncologyAnalyzer.FusionDetectionThresholds));
+        Assert.That(calls.Select(c => c.Gene5Prime), Is.EqualTo(new[] { "A", "C", "G" }));
+        Assert.That(OncologyAnalyzer.DetectFusions(candidates, new OncologyAnalyzer.FusionDetectionThresholds(0, 0, 0)), Is.EqualTo(calls));
+        Assert.That(OncologyAnalyzer.DetectFusions(candidates, new OncologyAnalyzer.FusionDetectionThresholds()), Is.EqualTo(OncologyAnalyzer.DetectFusions(candidates)), "new() = STAR-Fusion defaults");
+    }
+
     #endregion
 
     #region STAR-Fusion LDAS rule, built-in junction exception, per-breakpoint selection and sort order (Perl originals, A1-1/A1-2/A1-5)

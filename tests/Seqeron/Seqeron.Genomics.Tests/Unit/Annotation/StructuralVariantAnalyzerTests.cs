@@ -476,6 +476,18 @@ public class StructuralVariantAnalyzerTests
         Assert.That(genotype, Is.EqualTo("0/1"));
     }
 
+    // SVTyper (classic.py / singlesample.py) genotypes from the ref and alt evidence; depth does not gate it.
+    [Test]
+    public void GenotypeSV_TotalReadsZero_StillGenotypesFromRefAndAltCounts()
+    {
+        var sv = new StructuralVariantAnalyzer.StructuralVariant(
+            "SV1", "chr1", 1000, 2000, StructuralVariantAnalyzer.SVType.Deletion, 1000, 50, 5, null);
+
+        Assert.That(StructuralVariantAnalyzer.GenotypeSV(sv, refReads: 10, altReads: 10, totalReads: 0),
+            Is.EqualTo(("0/1", 44.0)));
+        Assert.That(StructuralVariantAnalyzer.GenotypeSV(sv, refReads: 10, altReads: 10), Is.EqualTo(("0/1", 44.0)));
+    }
+
     [Test]
     public void GenotypeSV_NoReads_MissingGenotype()
     {

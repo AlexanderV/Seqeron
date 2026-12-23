@@ -121,7 +121,7 @@ from a hand-written similarity table, placeholder `X`/`Y` amino acids, additive 
 
 ### 5.1 Discovery Summary
 
-- Existing tests: `tests/Seqeron/Seqeron.Genomics.Tests/VariantAnnotatorTests.cs` — covers `ClassifyVariant`, `NormalizeVariant`, `AnnotateVariant` consequence routing, `GetImpactLevel`, pathogenicity, conservation, regulatory, VCF. None translate codons (consequence determination uses placeholder peptides). The pathogenicity/conservation/SIFT/PolyPhen methods are NOT in this unit's scope and contain invented constants (out of scope; left untouched).
+- Existing tests: `tests/Seqeron/Seqeron.Genomics.Tests/VariantAnnotatorTests.cs` — covers `ClassifyVariant`, `NormalizeVariant`, `AnnotateVariant` consequence routing, `GetImpactLevel`, pathogenicity, conservation, regulatory, VCF. None translate codons (consequence determination uses placeholder peptides). (At that time the pathogenicity/conservation/SIFT/PolyPhen methods held invented constants; replaced or removed by review B21, F11–F13.)
 - No `VariantAnnotator_*_Tests.cs` canonical file existed for this unit.
 
 ### 5.2 Coverage Classification
@@ -220,4 +220,4 @@ from a hand-written similarity table, placeholder `X`/`Y` amino acids, additive 
 
 ## 7. Open Questions / Decisions
 
-1. The out-of-scope `PredictPathogenicity`, SIFT/PolyPhen, and conservation methods in `VariantAnnotator` contain invented constants. They are NOT part of VARIANT-ANNOT-001 (canonical = Annotate + functional impact) and are left untouched; they should be addressed under a dedicated future Test Unit.
+1. Closed (review B21, F11–F13): the invented SIFT/PolyPhen and conservation values were removed and `PredictPathogenicity` follows ACMG/AMP 2015 in the Tavtigian 2020 point system. SIFT, PolyPhen-2 and CADD are not computed (docs/Validation/LIMITATIONS.md).

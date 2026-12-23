@@ -115,3 +115,7 @@ None. All behavior is evidence-backed:
 | ToFasta_EmptySequence_MatchesBiopythonWriter | Biopython FastaWriter |
 | Parse_PreserveCase_KeepsSoftMasking | Biopython keeps case |
 | Parse_LegacySemicolonTitle_FollowsAgetlib | fasta36 agetlib |
+
+## Compressed input
+
+- `CompressedInput_Truncation_Tests` (F131, F133): gzip / BGZF FASTA is read by `ParseFile` / `ParseFileAsync`; truncated or corrupt input raises `InvalidDataException`.

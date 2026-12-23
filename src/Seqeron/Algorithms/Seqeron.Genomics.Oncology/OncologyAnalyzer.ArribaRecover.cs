@@ -9,8 +9,8 @@ public static partial class OncologyAnalyzer
     #region Arriba in_vitro and spliced stages (ONCO-FUSION-001, review 2026-09 B23 WP10 / A1-35)
 
     /// <summary>
-    /// <c>get_annotation_by_coordinate(contig, position, position, genes, gene_annotation_index)</c>: the genes overlapping the position, in the order of Arriba's
-    /// gene annotation (sorted by contig, end, start; this is the order of the pointer-ordered <c>gene_set_t</c>, which decides ties between equally expressed genes).
+    /// <c>get_annotation_by_coordinate(contig, position, position, genes, gene_annotation_index)</c>: the genes overlapping the position, in the order of the
+    /// annotation file (Arriba: ascending addresses of the pointer-ordered <c>gene_set_t</c>), which decides ties between equally expressed genes. <see cref="ArribaGeneIndex.GetGenes(int, int)"/> is such a function.
     /// </summary>
     public delegate IReadOnlyList<ArribaGene> ArribaGenesAt(int contig, int position);
 
@@ -52,9 +52,6 @@ public static partial class OncologyAnalyzer
         return counts;
     }
 
-    private static int SplitListSize(ArribaFusionEvent f) =>
-        Math.Max(f.SplitReadList1.Count + f.SplitReadList2.Count, f.SplitReadList1Count + f.SplitReadList2Count);
-
     /// <summary>
     /// Arriba <c>filter_in_vitro</c>: discards events with the signature of reverse-transcription artifacts (few split reads out of balance with discordant mates, both genes
     /// highly expressed, breakpoints inside exons, many exonic breakpoints between the gene pair). <paramref name="allFragments"/> = <c>chimeric_alignments</c> (expression proxy),
@@ -64,8 +61,8 @@ public static partial class OncologyAnalyzer
     public static int FilterArribaInVitro(
         IReadOnlyList<ArribaFusionEvent> events, IReadOnlyCollection<ArribaFragment> allFragments, float highExpressionQuantile, ArribaGenesAt genesAt, IArribaCoverage coverage)
     {
-        ArgumentNullException.ThrowIfNull(events);
-        ArgumentNullException.ThrowIfNull(allFragments);
+        CheckArribaEvents(events);
+        CheckArribaFragments(allFragments);
         ArgumentNullException.ThrowIfNull(genesAt);
         ArgumentNullException.ThrowIfNull(coverage);
         const uint MinClippedLength = 3;
@@ -87,7 +84,7 @@ public static partial class OncologyAnalyzer
         ArribaGene HigherExpressedGene(int contig, int breakpoint, ArribaGene highest)
         {
             uint highestExpression = readCount.GetValueOrDefault(highest);
-            foreach (ArribaGene g in genesAt(contig, breakpoint))
+            foreach (ArribaGene g in genesAt(contig, breakpoint) ?? throw new ArgumentException("The gene lookup (genesAt) returned null."))
             {
                 uint expression = readCount.GetValueOrDefault(g);
                 if (expression > highestExpression)
@@ -265,8 +262,8 @@ public static partial class OncologyAnalyzer
         IReadOnlyList<ArribaFusionEvent> events, IReadOnlyCollection<ArribaFragment> allFragments, ArribaExonIndex exonIndex, IArribaCoverage coverage,
         int maxFusionsToRecover = 200, float highExpressionQuantile = 0.998f, int maxExonSize = 1000, uint maxCoverage = 1000)
     {
-        ArgumentNullException.ThrowIfNull(events);
-        ArgumentNullException.ThrowIfNull(allFragments);
+        CheckArribaEvents(events);
+        CheckArribaFragments(allFragments);
         ArgumentNullException.ThrowIfNull(exonIndex);
         ArgumentNullException.ThrowIfNull(coverage);
         Dictionary<ArribaGene, uint> readCount = FindTopExpressedGenes(allFragments, highExpressionQuantile, out uint threshold);

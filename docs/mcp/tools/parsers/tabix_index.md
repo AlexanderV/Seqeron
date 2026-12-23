@@ -14,7 +14,7 @@ Build the tabix (.tbi) or CSI (.csi) index of a coordinate-sorted BGZF file, as 
 
 ## Description
 
-The input must be BGZF (see bgzf_compress), with the records of a sequence together and sorted by start. TBI holds positions below 2^29; use csi for longer sequences. preset "bcf" always writes CSI. The index content equals the one htslib builds (htslib writes bins in hash-table order, so the bytes can be ordered differently).
+The input must be BGZF (see bgzf_compress), with the records of a sequence together and sorted by start. TBI holds positions below 2^29; use csi for longer sequences. preset "bcf" always writes CSI. The index content equals the one htslib builds (htslib writes bins in hash-table order, so the bytes can be ordered differently). A truncated or corrupt file (BGZF without its end-of-file marker included) is an error.
 
 ## Core Documentation Reference
 

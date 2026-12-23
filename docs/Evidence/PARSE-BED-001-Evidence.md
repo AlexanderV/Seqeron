@@ -240,3 +240,22 @@ Sources: kent `src/lib/bigBed.c` (`bigBedIntervalQuery`), `bbiRead.c`, `cirTree.
 ## 12. Audit R2-WP4 (A2-15): bigBed writing
 
 Sources: kent `bedToBigBed.c`, `bbiWrite.c`, `bPlusTree.c`, `cirTree.c`, `rangeTree.c`, `basicBed.c` (raw.githubusercontent.com). Oracle: `tools/review/oracles/B20/writers_crosscheck.py bigbed` (UCSC `bedToBigBed` v2.10, `bigBedToBed`, `bigBedInfo`, pyBigWig 0.3.30): 43 cases (BED3-BED15 and BED6+4 with autoSql, 1-300 chromosomes, 1-100,000 items, zero-length and nested items, `-blockSize` 2-256, `-itemsPerSlot` 1-512, `-extraIndex`), every `-unc` file byte-identical; compressed files equal in `bigBedInfo`, `bigBedToBed`, pyBigWig entries and zoom records. Kent defects found: BED15 `expScores` truncated to the first value; zoom reduction `int` wrap (1999999500 -> 3705030704).
+
+## 13. Audit R3-WP2 (A3-3, A3-4, A3-5): bedToBigBed input and options
+
+Sources: kent `utils/bedToBigBed/bedToBigBed.c` (v2.10), `lib/linefile.c` (`lineFileNext`, `lineFileNextReal`, `lineFileChopNext`, `lineFileChopCharNext`, `lineFileRemoveInitialCustomTrackLines`), `lib/common.c` (`chopByWhite`, `chopByChar`, `startsWithWord`), `lib/bbiWrite.c`, `lib/basicBed.c` (`BED_ALLOW_1BP_OVERLAP`), `lib/twoBit.c` (`twoBitChromHash`), `lib/bbiAlias.c` (raw.githubusercontent.com). Oracle: `tools/review/oracles/B20/writers_crosscheck.py bedinput bigbed` with `LC_ALL=C`: 495 input cases (260 accepted by `bedToBigBed`, all `-unc` outputs byte-identical; 235 rejected, all rejected by the writer) over `-tab`, `-sort`, `-type`, `-allow1bpOverlap`, `-sizesIs2Bit` (both versions and byte orders), `-sizesIsChromAliasBb`; the 43 bigBed cases of section 12 stay byte-identical; 0 differences.
+
+Observed `bedToBigBed` behaviour: without `-tab` `chr1 0 10 <TAB>` is BED3 and a trailing tab after a name is ignored; with `-tab` the empty fourth column gives BED4; empty input fails without `-type` and gives an empty bigBed with it; track lines fail in the second pass; a data line with leading white space aborts the zoom pass (assertion); in tab mode a later CR of a mixed file stays in the last column.
+
+## Audit R3-WP4 (bigBed input)
+
+Opened: kent `bedToBigBed.c` (`writeBlocks`), `basicBed.c` (`loadAndValidateBedExt`, `BED_FIX_SCORE`), `linefile.c`
+(`getDecompressor`, `lineFileDecompress`, `getFileNameFromHdrSig`). `bedToBigBed` 2.10 run on the inputs:
+suffix decides decompression; `gzip -dc` fails on truncation and trailing data, not on zero padding; a two-entry zip
+fails; `-fixScores` leaves a last-column score unchanged and writes 0 over a custom column 5. .NET 10 `GZipStream`
+returns 169 bytes of a truncated 10,000-byte member without error and ignores trailing data.
+`writers_crosscheck.py bedinput`: 571 cases (306 accepted, 265 rejected by the binary), 0 differences.
+
+## Truncated input (B20 R3-WP5, F131-F133)
+
+`bgzip` output (FEXTRA field) was rejected as corrupt; a zlib bigBed block cut short was returned as partial data.

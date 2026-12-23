@@ -28,9 +28,9 @@ public class IdentifyCnvsTests
     [Test]
     public void IdentifyCnvs_Binding_InvokesSuccessfully()
     {
-        // StructuralVariantAnalyzer.IdentifyCNVs: non-baseline segments >= minLength (10000).
+        // StructuralVariantAnalyzer.IdentifyCNVs: non-baseline segments >= minLength (10000 here; 0 by default).
         // CN < normal -> Deletion, CN > normal -> Duplication. Length = End - Start + 1, Quality = probe count.
-        var result = AnnotationTools.IdentifyCnvs(Segments());
+        var result = AnnotationTools.IdentifyCnvs(Segments(), minLength: 10000);
 
         Assert.That(result.Variants, Has.Count.EqualTo(2));
         Assert.Multiple(() =>
@@ -51,6 +51,8 @@ public class IdentifyCnvsTests
             Seg("chr1", 0, 50000, 0.0, 2),       // baseline
             Seg("chr1", 60000, 61000, -1.0, 1),  // short
         };
-        Assert.That(AnnotationTools.IdentifyCnvs(segs).Variants, Is.Empty);
+        Assert.That(AnnotationTools.IdentifyCnvs(segs, minLength: 10000).Variants, Is.Empty);
+        // No size filter by default (CNVkit export vcf).
+        Assert.That(AnnotationTools.IdentifyCnvs(segs).Variants.Single().Length, Is.EqualTo(1001));
     }
 }

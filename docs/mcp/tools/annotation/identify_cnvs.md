@@ -29,7 +29,7 @@ count as both quality and supporting reads (no published per-call quality exists
 |-----------|------|----------|-------------|
 | `segments` | array | Yes | Copy-number segments |
 | `normalCopyNumber` | integer | No | Diploid baseline copy number (default 2) |
-| `minLength` | integer | No | Minimum segment length to emit (default 10000) |
+| `minLength` | integer | No | Minimum segment length to emit (default 0: every non-baseline segment, as CNVkit `export vcf`) |
 
 ## Output Schema
 

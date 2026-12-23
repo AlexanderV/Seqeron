@@ -166,6 +166,7 @@ public sealed partial class BigBedReader
     /// field's extra index, as <c>bigBedNamedItems</c>; in file order.
     /// </summary>
     /// <exception cref="ArgumentException">The file has no such field, or no index on it.</exception>
+    /// <exception cref="InvalidDataException">The file is corrupt (e.g. a repeated chromosome id).</exception>
     public IReadOnlyList<BigBedItem> QueryByName(IEnumerable<string> names, string field = "name")
     {
         ArgumentNullException.ThrowIfNull(names);
@@ -186,7 +187,13 @@ public sealed partial class BigBedReader
         foreach (var name in wanted)
             FindNameBlocks(index.Offset, name, blocks);
 
-        var chromosomes = Chromosomes.ToDictionary(c => c.Id, c => c.Name);
+        var chromosomes = new Dictionary<uint, string>();
+        foreach (var chromosome in Chromosomes)
+        {
+            if (!chromosomes.TryAdd(chromosome.Id, chromosome.Name))
+                throw new InvalidDataException($"bigBed chromosome tree repeats the chromosome id {chromosome.Id}.");
+        }
+
         var items = new List<BigBedItem>();
         foreach (var (offset, size) in blocks)
         {
@@ -195,7 +202,7 @@ public sealed partial class BigBedReader
                 var values = rest.Split('\t');
                 if (column - 3 < values.Length && wanted.Contains(values[column - 3]) &&
                     chromosomes.TryGetValue(id, out var chrom))
-                    items.Add(new BigBedItem(chrom, start, end, rest));
+                    items.Add(Item(chrom, start, end, rest));
             }
         }
 
@@ -219,7 +226,7 @@ public sealed partial class BigBedReader
         if (keySize == 0 || keySize > ushort.MaxValue || U32(header, 12) != 16)
             throw new InvalidDataException("Unsupported bigBed name index key/value size.");
 
-        var bytes = Encoding.UTF8.GetBytes(name);
+        var bytes = BigBedText.GetBytes(name);
         if (bytes.Length > keySize)
             return;
         var key = new byte[keySize];
