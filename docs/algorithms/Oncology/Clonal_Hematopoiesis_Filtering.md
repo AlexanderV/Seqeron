@@ -32,7 +32,7 @@ where `G` is the CHIP driver-gene panel and `τ = 0.02` (≥ 2%) [1]; for a gene
 
 **Matched-WBC subtraction (`FilterCHIP`):** a cfDNA variant whose locus is present in the matched WBC sample (≥ `minWbcAltReads` alt reads) is removed, *regardless of gene*. If the WBC does not settle the origin, `isCHIP(v)` is the fallback. A locus genotyped negative in the WBC (0 alt reads, VAF 0) is settled: the variant is retained whatever its gene, because the origin labels of [3] use the WBC and never the gene. The rule ignores the depths; with depths, use the next procedure.
 
-**Plasma origin (`CallCfDnaVariantOrigin`) [3][7]:** with alt reads `a` and depth `D` in cfDNA (`c`) and WBC (`w`), each sample has `a ~ Poisson(D·AF) + NB(mean m·D, size r)` with independent uniform priors on AF, and
+**Plasma origin (`CallCfDnaVariantOrigin`, `CallCfDnaCohortOrigin`) [3][7]:** with alt reads `a` and depth `D` in cfDNA (`c`) and WBC (`w`), each sample has `a ~ Poisson(D·AF) + NB(mean m·D, size r)` with independent uniform priors on AF, and
 
 `P = P(AF_c ≥ k·AF_w | data) = ∫ f_w(y)·(1 − F_c(k·y)) dy`
 
@@ -40,12 +40,21 @@ where `G` is the CHIP driver-gene panel and `τ = 0.02` (≥ 2%) [1]; for a gene
 
 | Condition | Label in [3] | `CfDnaOrigin` |
 |---|---|---|
+| read-end artefact (annotation) | edge (noise) | `ReadEdge` |
 | `D_c < 200` | low_depth (noise) | `LowDepth` |
-| `a_w/(D_w + 0.5) > 0.15` | germline / germlineish | `Germline` |
+| quality score < 60 (annotation) | low_qual (noise) | `LowQuality` |
+| `f = a_w/(D_w + 0.5) > 0.15` and `q < 0.005`, `q` = squared distance of `f` from the nearest of 0, 0.5, 1 | germline | `Germline` |
+| `f > 0.15` otherwise | germlineish | `GermlineAtypical` |
+| variant with `P < 0.8` in > 5% of the patients (cohort) | artifact (noise) | `Artifact` |
+| synonymous (annotation) | SSV | `Synonymous` |
 | `P < 0.8` and `a_w > 0` | blood (WBC_matched) | `WbcMatchedJoint` |
 | `P < 0.8` and `a_w = 0` | bloodish | `Ambiguous` |
 | `a_w/√(a_w + 2) > 2` and `(a_c + 2)(D_w + 4)/((a_w + 2)(D_c + 4)) < 4` | bloodier (WBC_matched) | `WbcMatchedRatio` |
 | otherwise | somatic | `Somatic` |
+
+Quality, read-end, effect and biopsy data are optional (`CfDnaVariantAnnotation`); a rule without its input does not apply. In a cohort, `q` is the mean over the patients that have the variant, and the recurrence counts every observation whatever its other labels, divided by the number of patients in the input. One observation already exceeds 5% when there are fewer than 20 patients, so the cohort method is not for small cohorts (or set `MaxWbcFilteredRecurrence`).
+
+The source (`CfDnaSource`) follows from the label: noise, germline, WBC-matched, somatic of unknown source (VUSo) or other. A variant called in the matched biopsy is biopsy-matched. The paper's code has two versions: in the analysis scripts (default) the biopsy call decides first, a biopsy call absent from plasma is biopsy-only and a somatic variant with > 2 alternate biopsy reads is supported by the biopsy reads; in `label_bio_source` the noise, germline and WBC labels rank above the biopsy call (`CfDnaSourceRule`).
 
 The tissue-specific thresholds on `P` are 0.79 (breast, prostate) and 0.82 (lung). The paper's text gives > 20% for the germline step; its code uses 0.15, which is the default here.
 
@@ -93,7 +102,8 @@ Default panel `G` = the 19 genes of [1, Fig. 2A]: DNMT3A, TET2, JAK2, SF3B1, ASX
 | minWbcAltReads | `int` | `1` (FilterCHIP) / `10` (CallVariantOrigin) | WBC alt-read cutoff | ≥ 1 |
 | isMale | `bool` | `false` (required in `IdentifyWhoChipDrivers`) | male patient: X-chromosome VAF threshold 4% | — |
 | wbcVafFold | `double` | `2.0` (`1.5` lymph node) | min WBC-to-tumour VAF ratio for a WBC call | ≥ 1 |
-| variants (`CallCfDnaVariantOrigin`) | `IEnumerable<CfDnaWbcCounts>` | required | alt reads and depth in cfDNA and WBC | 0 ≤ alt ≤ depth |
+| variants (`CallCfDnaVariantOrigin`) | `IEnumerable<CfDnaWbcCounts>` | required | alt reads and depth in cfDNA and WBC, optional `Annotation` | 0 ≤ alt ≤ depth |
+| variants (`CallCfDnaCohortOrigin`) | `IEnumerable<CfDnaCohortVariant>` | required | the same with a patient identifier | one row per patient and variant |
 | model | `CfDnaOriginModel?` | k 1.9→3, P ≥ 0.8, no noise | presets `BreastProstate`, `Lung`; noise rates and dispersions | see XML docs |
 | chipMinWbcVaf | `double` | `0.02` | min WBC VAF for a WBC call | (0, 1] |
 
@@ -104,7 +114,8 @@ Default panel `G` = the 19 genes of [1, Fig. 2A]: DNMT3A, TET2, JAK2, SF3B1, ASX
 | IdentifyCHIPVariants | `IReadOnlyList<ChipVariant>` | candidate CHIP variants, input order |
 | FilterCHIP | `IReadOnlyList<ChipVariant>` | retained candidate tumour variants, input order |
 | CallVariantOrigin | `IReadOnlyList<VariantOriginCall>` | per-variant origin (Chip/Germline/Tumor) + WBC VAF/reads, input order |
-| CallCfDnaVariantOrigin | `IReadOnlyList<CfDnaOriginCall>` | origin, posterior, smoothed ratio, WBC score, input order |
+| CallCfDnaVariantOrigin | `IReadOnlyList<CfDnaOriginCall>` | origin, source, posterior, smoothed ratio, WBC score, input order |
+| CallCfDnaCohortOrigin | `IReadOnlyList<CfDnaCohortCall>` | the same with the cohort statistics `q` and recurrence |
 | CfDnaExceedsWbcProbability | `double` | the posterior alone |
 | ClassifyWhoChipDriver | `ChipDriverStatus` | Driver / NotDriver / Undetermined (a needed residue or exon is missing) |
 | IdentifyWhoChipDrivers | `IReadOnlyList<ChipVariant>` | variants meeting the WHO definition, input order |
@@ -148,7 +159,7 @@ Null `variants` / `whiteBloodCellVariants` / `whiteBloodCellObservations` → `A
 - `OncologyAnalyzer.IdentifyCHIPVariants(...)`: gene+VAF candidate-CHIP flag.
 - `OncologyAnalyzer.FilterCHIP(...)`: matched-WBC subtraction + gene+VAF fallback.
 - `OncologyAnalyzer.CallVariantOrigin(...)`: blood/tumour-biopsy origin call from per-variant WBC observations.
-- `OncologyAnalyzer.CallCfDnaVariantOrigin(...)`, `CfDnaExceedsWbcProbability(...)`: plasma origin call and its posterior.
+- `OncologyAnalyzer.CallCfDnaVariantOrigin(...)`, `CallCfDnaCohortOrigin(...)`, `CfDnaExceedsWbcProbability(...)`: plasma origin call and its posterior.
 - `OncologyAnalyzer.ClassifyWhoChipDriver(...)`, `IdentifyWhoChipDrivers(...)`: WHO driver criteria and definition.
 - `OncologyAnalyzer.IsCanonicalChipGene(...)`: case-insensitive panel membership.
 
@@ -163,7 +174,7 @@ The CHIP panel is the published list [1] and callers may override it. In `Filter
 - CHIP = driver-gene somatic mutation at VAF ≥ 0.02, inclusive [1].
 - Default gene panel: the full list of [1, Fig. 2A].
 - WHO VAF thresholds and mutation-level driver criteria [8].
-- Plasma origin: joint model [7] and label rules [3]; the labels equal those of the original R code on 22 locked cases.
+- Plasma origin: joint model [7] and label rules [3]; the labels equal those of the original R code on 22 cases of counts, 22 annotated cases and a cohort of 25 patients.
 - Biopsy origin (`CallVariantOrigin`): WBC VAF ≥ 2% AND ≥ 10 supporting reads AND WBC VAF ≥ 2× (1.5× lymph node) tumour VAF, gnomAD ≤ 0.005 ⇒ CHIP [6].
 
 **Intentionally simplified:**
@@ -173,7 +184,7 @@ The CHIP panel is the published list [1] and callers may override it. In `Filter
 **Not implemented:**
 
 - Trained plasma/WBC noise parameters (`m`, `r`) of the GRAIL assay: not published; they are caller inputs, default no noise. The patent's optional quality-dependent term of `k` relies on an unpublished minimum error probability.
-- Labels of [3] that need other data than the counts of one variant (base quality < 60, read-edge artefact, recurrence in > 5% of a cohort, synonymous effect); **users should rely on:** upstream variant filters.
+- The scores behind the annotations of [3]: the read-end artefact flag, the quality score and the variant effect come from upstream tools.
 - Hematologic-malignancy exclusion (cytopenia / morphology / diagnostic criteria) [1]; **users should rely on:** upstream clinical phenotyping — this assay operates on blood/plasma variant evidence only.
 
 ### 5.4 Deviations and Assumptions (Optional)
@@ -182,6 +193,7 @@ The CHIP panel is the published list [1] and callers may override it. In `Filter
 |---|------|------|--------|--------|-------|
 | 1 | WBC presence in `FilterCHIP` = ≥ 1 alt read at locus | Assumption | affects subtraction sensitivity | accepted | configurable `minWbcAltReads` |
 | 2 | Intercepts of `k` (1.9, 1.7) are read from the drawing [7, Fig. 13] | Assumption | ± 0.01 in `k` | accepted | pixel measurement 1.896 and 1.697; configurable |
+| 4 | Missing quality score | Deviation | the original labels such a variant "other" unless a WBC rule applies | accepted | here a missing input switches the rule off |
 | 3 | `k` for other tissues | Assumption | not published | accepted | default 1.9 (the stricter curve) with the paper's fixed threshold 0.8 |
 
 ## 6. Edge Cases and Limitations
@@ -198,6 +210,7 @@ The CHIP panel is the published list [1] and callers may override it. In `Filter
 | Gene on X, male, VAF 0.03 | not CHIP | ≥ 4% in males [8] |
 | `CallCfDnaVariantOrigin`: cfDNA 250/5000, WBC 240/5000 | WBC-matched | same VAF in both [3] |
 | `CallCfDnaVariantOrigin`: cfDNA 5/3000, WBC 0/800 | ambiguous | WBC depth too low to exclude blood origin [3] |
+| `CallCfDnaCohortOrigin`: cfDNA 250/5000, WBC 240/5000 in 1 of 19 / 1 of 20 patients | artefact / WBC-matched | limit > 5% [3] |
 | null/empty gene | not a CHIP gene | undefined symbol |
 | `CallVariantOrigin`: WBC VAF ≥ 2%, ≥ 10 reads, ≥ 2× tumour VAF | CHIP | strict matched-WBC rule [6] |
 | `CallVariantOrigin`: locus absent from WBC (CH driver gene, high VAF) | tumour | no WBC evidence ⇒ not over-removed [6] |
