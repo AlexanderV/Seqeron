@@ -1360,4 +1360,21 @@ public class PhylogeneticAnalyzer_NewickIO_Tests
 
     #endregion
 
+    [Test]
+    public void ParseNewick_DistinguishesAMissingBranchLengthFromZero()
+    {
+        var root = PhylogeneticAnalyzer.ParseNewick("(A:0,B,(C:1.5,D));");
+        var nodes = root.Children;
+
+        NUnit.Framework.Assert.Multiple(() =>
+        {
+            Assert.That(nodes[0].HasBranchLength, Is.True, "A:0 is an explicit zero");
+            Assert.That(nodes[0].BranchLength, Is.Zero);
+            Assert.That(nodes[1].HasBranchLength, Is.False, "B has no length");
+            Assert.That(nodes[1].BranchLength, Is.Zero);
+            Assert.That(nodes[2].HasBranchLength, Is.False);
+            Assert.That(nodes[2].Children[0].HasBranchLength, Is.True);
+            Assert.That(root.HasBranchLength, Is.False);
+        });
+    }
 }

@@ -20,13 +20,10 @@ using Gene = ComparativeGenomics.Gene;
 public class ComparativeAlgebraicTests
 {
     // ═══════════════════════════════════════════════════════════════════════
-    // Unit: COMPGEN-REVERSAL-001 — Reversal (breakpoint) distance (Comparative)
+    // Unit: COMPGEN-REVERSAL-001 — Reversal distance (Comparative)
     // Checklist: docs/checklists/06_ALGEBRAIC_TESTING.md, row 138.
     //
-    // Model: the unsigned breakpoint reversal-distance lower bound ⌈b/2⌉ where b is
-    //        the number of breakpoints between two gene-order permutations. The
-    //        breakpoint distance is a metric on permutations, and ⌈b/2⌉ preserves
-    //        the metric axioms.
+    // Model: the exact unsigned reversal distance (fewest reversals), a metric on permutations.
     //   — docs/algorithms/Comparative_Genomics; ComparativeGenomics.CalculateReversalDistance.
     //
     // Laws under test (checklist row 138):

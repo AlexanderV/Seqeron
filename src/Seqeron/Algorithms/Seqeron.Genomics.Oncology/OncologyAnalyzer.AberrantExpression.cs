@@ -23,6 +23,20 @@ public static partial class OncologyAnalyzer
         /// still tested. Null = none.
         /// </summary>
         public IReadOnlyCollection<int>? ExcludedSamples { get; init; }
+
+        /// <summary>How the expected counts are obtained.</summary>
+        public ConfounderControl Control { get; init; }
+
+        /// <summary>
+        /// Encoding dimension q of the control for confounders: 2 ≤ q ≤ number of samples and of genes.
+        /// </summary>
+        public int? EncodingDimension { get; init; }
+
+        /// <summary>The autoencoder has converged when no step of an iteration changes the average loss by this much.</summary>
+        public double ConvergenceThreshold { get; init; } = 1e-5;
+
+        /// <summary>Largest number of iterations of the autoencoder.</summary>
+        public int MaximumIterations { get; init; } = 15;
     }
 
     /// <summary>
@@ -38,6 +52,7 @@ public static partial class OncologyAnalyzer
     /// <param name="AdjustedPValues">Benjamini–Yekutieli FDR over the genes of a sample.</param>
     /// <param name="ZScores">Z-scores of <paramref name="Log2FoldChanges"/> over the samples of a gene.</param>
     /// <param name="Log2FoldChanges">log2((k + 1)/(c + 1)).</param>
+    /// <param name="Model">The control for confounders; null without control.</param>
     public sealed record AberrantExpressionResult(
         IReadOnlyList<string> Genes,
         IReadOnlyList<double[]> Counts,
@@ -48,15 +63,18 @@ public static partial class OncologyAnalyzer
         IReadOnlyList<double[]> PValues,
         IReadOnlyList<double[]> AdjustedPValues,
         IReadOnlyList<double[]> ZScores,
-        IReadOnlyList<double[]> Log2FoldChanges);
+        IReadOnlyList<double[]> Log2FoldChanges,
+        ConfounderModel? Model);
 
     /// <summary>
     /// Finds genes whose read count in a sample is too high or too low for the cohort (OUTRIDER; Brechtmann et al. 2018). A
     /// count k of gene j in sample i follows a negative binomial distribution with mean μ and variance μ + μ²/θ.
     /// </summary>
     /// <remarks>
-    /// <para>The mean is the size factor of the sample times a gene-specific mean, which is fitted together with θ by maximum
-    /// likelihood (Eq. 12 with c = size factor).</para>
+    /// <para>Without control for confounders μ is the size factor of the sample times a gene-specific mean, which is fitted
+    /// together with θ by maximum likelihood (Eq. 12 with c = size factor). The autoencoder models the covariation of the genes
+    /// by a hidden space of q dimensions: c = s·exp(x̃·We·Wd + b), x̃ the gene-centred ln((k + 1)/s) (Eq. 2–6); μ = c. With
+    /// principal components, μ = a·c with a and θ fitted per gene (Eq. 12).</para>
     /// <para>p = 2·min(½, P(K ≤ k), P(K ≥ k)) (Eq. 9), corrected over the genes of each sample by Benjamini–Yekutieli.
     /// Z-scores standardise log2((k + 1)/(c + 1)) over the samples (Eq. 10).</para>
     /// </remarks>
@@ -82,17 +100,46 @@ public static partial class OncologyAnalyzer
 
         double[] sizeFactors = [.. TranscriptomeAnalyzer.CalculateSizeFactors(
             [.. Enumerable.Range(0, samples).Select(i => Array.ConvertAll(k, row => row[i]))])];
-        var adjustments = new double[k.Length];
-        var thetas = new double[k.Length];
-        Parallel.For(0, k.Length, j => (adjustments[j], thetas[j]) = FitNegativeBinomial(k[j], sizeFactors, fitted, options));
+        double[] unadjusted = [.. k.Select(static _ => 1.0)];
+        double[] adjustments, thetas;
+        if (options.Control == ConfounderControl.None)
+        {
+            (adjustments, thetas) = FitNegativeBinomial(k, [.. k.Select(_ => sizeFactors)], fitted, options);
+            double[][] means = [.. adjustments.Select(a => Array.ConvertAll(sizeFactors, s => a * s))];
+            return TestAberrantExpression(genes, k, sizeFactors, means, unadjusted, thetas, null);
+        }
 
-        // Without control for confounders the expected count of a gene is its mean times the size factor.
-        double[][] controlled = [.. adjustments.Select(a => Array.ConvertAll(sizeFactors, s => a * s))];
-        return TestAberrantExpression(genes, k, sizeFactors, controlled, [.. adjustments.Select(static _ => 1.0)], thetas);
+        int dimension = options.EncodingDimension
+            ?? throw new ArgumentException("An encoding dimension is needed to control for confounders.", nameof(options));
+        if (dimension < 2 || dimension > Math.Min(k.Length, samples))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options), dimension, "The encoding dimension must be at least 2 and not exceed the number of samples or genes.");
+        }
+
+        if (options.Control == ConfounderControl.PrincipalComponents)
+        {
+            (double[][] reconstructed, ConfounderModel pca) = ControlByPrincipalComponents(k, sizeFactors, dimension);
+            (adjustments, thetas) = FitNegativeBinomial(k, reconstructed, fitted, options);
+            return TestAberrantExpression(genes, k, sizeFactors, reconstructed, adjustments, thetas, pca);
+        }
+
+        (double[][] expected, thetas, ConfounderModel autoencoder) = FitAutoencoder(k, sizeFactors, fitted, dimension, options);
+        return TestAberrantExpression(genes, k, sizeFactors, expected, unadjusted, thetas, autoencoder);
+    }
+
+    private static (double[] Means, double[] Thetas) FitNegativeBinomial(
+        double[][] k, double[][] factors, bool[] fitted, AberrantExpressionOptions options)
+    {
+        var means = new double[k.Length];
+        var thetas = new double[k.Length];
+        Parallel.For(0, k.Length, j => (means[j], thetas[j]) = FitNegativeBinomial(k[j], factors[j], fitted, options));
+        return (means, thetas);
     }
 
     private static AberrantExpressionResult TestAberrantExpression(
-        IReadOnlyList<string> genes, double[][] k, double[] sizeFactors, double[][] controlled, double[] adjustments, double[] thetas)
+        IReadOnlyList<string> genes, double[][] k, double[] sizeFactors, double[][] controlled, double[] adjustments,
+        double[] thetas, ConfounderModel? model)
     {
         int samples = sizeFactors.Length;
         var pValues = new double[k.Length][];
@@ -117,7 +164,7 @@ public static partial class OncologyAnalyzer
         }
 
         return new AberrantExpressionResult(
-            [.. genes], k, sizeFactors, controlled, adjustments, thetas, pValues, adjusted, zScores, foldChanges);
+            [.. genes], k, sizeFactors, controlled, adjustments, thetas, pValues, adjusted, zScores, foldChanges, model);
     }
 
     /// <summary>2·min(½, P(K ≤ k), P(K ≥ k)) of a negative binomial count with mean μ and size θ (Brechtmann et al. 2018, Eq. 9).</summary>
@@ -258,6 +305,11 @@ public static partial class OncologyAnalyzer
         if (!(options.MinimumTheta > 0.0 && options.MinimumTheta < options.MaximumTheta && double.IsFinite(options.MaximumTheta)))
         {
             throw new ArgumentOutOfRangeException(nameof(options), options, "0 < MinimumTheta < MaximumTheta is required.");
+        }
+
+        if (!Enum.IsDefined(options.Control) || !(options.ConvergenceThreshold >= 0.0) || options.MaximumIterations < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options, "The control, its threshold or iterations are out of range.");
         }
 
         var fitted = new bool[samples];

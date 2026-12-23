@@ -5,8 +5,7 @@ namespace Seqeron.Mcp.Analysis.Tests;
 
 /// <summary>
 /// Tests for the <c>reversal_distance</c> MCP tool.
-/// Expected values from the breakpoint lower bound d = ceil(breakpoints/2)
-/// (Bafna & Pevzner 1998), NOT the wrapper output.
+/// Expected values from GRIMM 2.01 / breadth-first search, NOT the wrapper output.
 /// </summary>
 [TestFixture]
 public class ReversalDistanceTests
@@ -23,12 +22,27 @@ public class ReversalDistanceTests
     [Test]
     public void ReversalDistance_Binding_InvokesSuccessfully()
     {
-        // Identical permutations -> 0 breakpoints -> distance 0.
+        // Identical permutations -> distance 0.
         var same = AnalysisTools.ReversalDistance(new[] { 1, 2, 3, 4 }, new[] { 1, 2, 3, 4 }).Distance;
         Assert.That(same, Is.EqualTo(0));
 
-        // Full reversal -> 2 breakpoints -> ceil(2/2) = 1 reversal.
+        // Full reversal -> 1 reversal.
         var reversed = AnalysisTools.ReversalDistance(new[] { 1, 2, 3, 4 }, new[] { 4, 3, 2, 1 }).Distance;
         Assert.That(reversed, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void ReversalDistance_ExactValueAboveTheBreakpointBound()
+    {
+        var d = AnalysisTools.ReversalDistance(new[] { 2, 3, 1, 6, 5, 4 }, new[] { 1, 2, 3, 4, 5, 6 }).Distance;
+        Assert.That(d, Is.EqualTo(3));
+    }
+
+    [Test]
+    public void ReversalDistance_Signed_IsHannenhalliPevznerDistance()
+    {
+        var d = AnalysisTools.ReversalDistance(
+            new[] { -2, -3, 1, 6, -5, -4 }, new[] { 1, 2, 3, 4, 5, 6 }, signed: true).Distance;
+        Assert.That(d, Is.EqualTo(4));
     }
 }
