@@ -1241,8 +1241,10 @@ public static partial class RnaSecondaryStructure
             }
         }
 
-        // Special GGUC/CUGG 3-stack (NNDB GU pairs, note b).
-        if (TurnerModel.IsSpecialGgucCuggStack(s, i, j))
+        // Special GGUC/CUGG 3-stack (NNDB GU pairs, note b). The two middle pairs are not read through V(i+3,j−3), so
+        // require their cells to be finite: a position forbidden to pair (constrained MFE) leaves them ∞.
+        if (TurnerModel.IsSpecialGgucCuggStack(s, i, j)
+            && vBuf[(i + 1) * n + (j - 1)] < INF && vBuf[(i + 2) * n + (j - 2)] < INF)
         {
             double vInner3 = vBuf[(i + 3) * n + (j - 3)];
             if (vInner3 < INF && m.GgucCugg3Stack + vInner3 < vBest)

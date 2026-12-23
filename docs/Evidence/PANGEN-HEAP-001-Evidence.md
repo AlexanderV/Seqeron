@@ -134,4 +134,12 @@ Best fit `K·x^(−alpha) ≡ 1` → **alpha = 0**, **K = 1**, J = 0. alpha < 1 
 
 ## Change History
 
+- **2026-12-23 (review B18 F6/F7)**: default fit is the mean new-gene curve over all genome orderings
+  (opened: micropan `R/powerlaw.R`, `R/panmat.R`; vegan `R/specaccum.R` "exact": `choose(n-freq, i)/choose(n, i)`;
+  Tettelin 2005 full text was not reachable (HTTP 403), a WebSearch summary states it averaged over all
+  orderings). Supersedes Assumption 2 (natural-order first permutation now applies only to
+  `permutations = 1`). Reference values (brute force over all G! orderings + scipy bounded minimization):
+  5×10 matrix (repro) curve [1.9, 1.3, 1.0, 0.8], K = 3.6371611, α = 0.9362603; 8×40 matrix (40320
+  orderings) K = 14.1949955, α = 1.3977701. α undetermined (G = 2 or no new genes) → 1.
+
 - **2026-06-13**: Initial documentation.

@@ -38,6 +38,10 @@
           }
         }
       },
+      "isOrder": { "type": "boolean" },
+      "is5PrimePartial": { "type": "boolean" },
+      "is3PrimePartial": { "type": "boolean" },
+      "segments": { "type": "array", "items": { "type": "object" } },
       "rawLocation": { "type": "string", "description": "Original location string" }
     },
     "required": ["start", "end", "length", "isComplement", "isJoin", "parts", "rawLocation"]

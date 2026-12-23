@@ -127,16 +127,25 @@ public class PopulationTools
     // -------- Hardy-Weinberg --------
 
     [McpServerTool(Name = "hardy_weinberg_test", Title = "Population — Hardy-Weinberg Test", ReadOnly = true)]
-    [Description("Test Hardy-Weinberg equilibrium for a biallelic variant via chi-square goodness-of-fit (1 df) on observed AA/Aa/aa counts.")]
+    [Description("Test Hardy-Weinberg equilibrium for a biallelic variant from observed AA/Aa/aa counts: chi-square goodness-of-fit (1 df, default) or the exact test of Wigginton et al. (2005), optionally mid-p, as PLINK --hardy.")]
     public static HardyWeinbergTestResult HardyWeinbergTest(
         [Description("Variant identifier.")] string variantId,
         [Description("Observed homozygous-AA count.")] int observedAA,
         [Description("Observed heterozygous-Aa count.")] int observedAa,
         [Description("Observed homozygous-aa count.")] int observedaa,
-        [Description("Significance level α (default 0.05).")] double significanceLevel = 0.05)
+        [Description("Significance level α (default 0.05).")] double significanceLevel = 0.05,
+        [Description("P-value method: chisquare (default), exact or midp. chiSquare is reported for every method.")] string method = "chisquare")
     {
+        var hweMethod = (method ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "" or "chisquare" => PopulationGeneticsAnalyzer.HardyWeinbergMethod.ChiSquare,
+            "exact" => PopulationGeneticsAnalyzer.HardyWeinbergMethod.Exact,
+            "midp" => PopulationGeneticsAnalyzer.HardyWeinbergMethod.ExactMidP,
+            _ => throw new ArgumentException($"Unknown method '{method}': expected chisquare, exact or midp.", nameof(method)),
+        };
+
         var r = PopulationGeneticsAnalyzer.TestHardyWeinberg(
-            variantId, observedAA, observedAa, observedaa, significanceLevel);
+            variantId, observedAA, observedAa, observedaa, significanceLevel, hweMethod);
         return new HardyWeinbergTestResult(
             r.VariantId, r.ObservedAA, r.ObservedAa, r.Observedaa,
             r.ExpectedAA, r.ExpectedAa, r.Expectedaa,
@@ -145,22 +154,24 @@ public class PopulationTools
 
     // -------- F-statistics --------
 
-    [McpServerTool(Name = "fst", Title = "Population — Wright's Fst", ReadOnly = true)]
-    [Description("Compute Wright's variance-based Fst between two populations from per-variant allele frequencies and sample sizes (Wright 1965).")]
+    [McpServerTool(Name = "fst", Title = "Population — Fst", ReadOnly = true)]
+    [Description("Compute Fst between two populations from per-variant allele frequencies and numbers of diploid individuals: Wright's variance ratio (default, plug-in) or the sample-size-corrected Hudson estimator (Bhatia et al. 2013); ratio of sums over loci. null when undefined (no variation).")]
     public static FstResult Fst(
         [Description("Per-variant {alleleFreq, sampleSize} for population 1.")] AlleleItem[] population1,
-        [Description("Per-variant {alleleFreq, sampleSize} for population 2.")] AlleleItem[] population2)
+        [Description("Per-variant {alleleFreq, sampleSize} for population 2.")] AlleleItem[] population2,
+        [Description("Estimator: wright (default) or hudson.")] string estimator = "wright")
     {
         var p1 = population1.Select(a => (a.AlleleFreq, a.SampleSize));
         var p2 = population2.Select(a => (a.AlleleFreq, a.SampleSize));
-        var fst = PopulationGeneticsAnalyzer.CalculateFst(p1, p2);
-        return new FstResult(fst);
+        var fst = PopulationGeneticsAnalyzer.CalculateFst(p1, p2, ParseFstEstimator(estimator));
+        return new FstResult(NullIfNaN(fst));
     }
 
     [McpServerTool(Name = "pairwise_fst", Title = "Population — Pairwise Fst Matrix", ReadOnly = true)]
-    [Description("Compute pairwise Fst for a set of populations; returns the population id list and the symmetric Fst matrix.")]
+    [Description("Compute pairwise Fst (wright or hudson, see the fst tool) for a set of populations; returns the population id list and the symmetric Fst matrix (diagonal 0; null when undefined).")]
     public static PairwiseFstResult PairwiseFst(
-        [Description("Populations with their per-variant allele frequencies.")] PopulationItem[] populations)
+        [Description("Populations with their per-variant allele frequencies.")] PopulationItem[] populations,
+        [Description("Estimator: wright (default) or hudson.")] string estimator = "wright")
     {
         var input = populations.Select(p =>
             (p.PopulationId,
@@ -168,15 +179,15 @@ public class PopulationTools
                  .Select(v => (v.AlleleFreq, v.SampleSize))
                  .ToList()));
 
-        var matrix = PopulationGeneticsAnalyzer.CalculatePairwiseFst(input);
+        var matrix = PopulationGeneticsAnalyzer.CalculatePairwiseFst(input, ParseFstEstimator(estimator));
 
         int n = populations.Length;
-        var rows = new List<IReadOnlyList<double>>(n);
+        var rows = new List<IReadOnlyList<double?>>(n);
         for (int i = 0; i < n; i++)
         {
-            var row = new double[n];
+            var row = new double?[n];
             for (int j = 0; j < n; j++)
-                row[j] = matrix[i, j];
+                row[j] = NullIfNaN(matrix[i, j]);
             rows.Add(row);
         }
 
@@ -185,43 +196,72 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "f_statistics", Title = "Population — F-statistics (Fis, Fit, Fst)", ReadOnly = true)]
-    [Description("Compute Wright's F-statistics (Fis, Fit, Fst) between two populations from per-variant heterozygosities and allele frequencies.")]
+    [Description("Compute F-statistics (Fis, Fit, Fst) between two populations from per-variant heterozygote counts, diploid sample sizes and allele frequencies: Wright's heterozygosity ratios (default, plug-in) or the Weir & Cockerham (1984) estimators. null when undefined (no variation).")]
     public static FStatisticsResult FStatistics(
         [Description("Population 1 name.")] string pop1Name,
         [Description("Population 2 name.")] string pop2Name,
-        [Description("Per-variant data: observed heterozygote counts and sample sizes for each population, plus allele frequencies.")] VariantDataItem[] variantData)
+        [Description("Per-variant data: observed heterozygote counts and sample sizes for each population, plus allele frequencies.")] VariantDataItem[] variantData,
+        [Description("Estimator: wright (default) or weir_cockerham.")] string estimator = "wright")
     {
+        var fEstimator = estimator switch
+        {
+            "" or "wright" => PopulationGeneticsAnalyzer.FStatisticsEstimator.Wright,
+            "weir_cockerham" => PopulationGeneticsAnalyzer.FStatisticsEstimator.WeirCockerham,
+            _ => throw new ArgumentException($"Unknown estimator '{estimator}': expected wright or weir_cockerham.", nameof(estimator)),
+        };
         var data = variantData.Select(v =>
             (v.HetObs1, v.N1, v.HetObs2, v.N2, v.AlleleFreq1, v.AlleleFreq2));
-        var r = PopulationGeneticsAnalyzer.CalculateFStatistics(pop1Name, pop2Name, data);
-        return new FStatisticsResult(r.Fst, r.Fis, r.Fit, r.Population1, r.Population2);
+        var r = PopulationGeneticsAnalyzer.CalculateFStatistics(pop1Name, pop2Name, data, fEstimator);
+        return new FStatisticsResult(NullIfNaN(r.Fst), NullIfNaN(r.Fis), NullIfNaN(r.Fit), r.Population1, r.Population2);
     }
+
+    private static PopulationGeneticsAnalyzer.FstEstimator ParseFstEstimator(string estimator) => estimator switch
+    {
+        "" or "wright" => PopulationGeneticsAnalyzer.FstEstimator.Wright,
+        "hudson" => PopulationGeneticsAnalyzer.FstEstimator.Hudson,
+        _ => throw new ArgumentException($"Unknown estimator '{estimator}': expected wright or hudson.", nameof(estimator)),
+    };
 
     // -------- Linkage Disequilibrium --------
 
     [McpServerTool(Name = "linkage_disequilibrium", Title = "Population — Linkage Disequilibrium", ReadOnly = true)]
-    [Description("Compute pairwise linkage disequilibrium (D' and r²) between two variants from diploid genotype pairs (0/1/2 encoding). Uses Hill & Robertson (1968) and Lewontin (1964) normalizations.")]
+    [Description("Pairwise linkage disequilibrium from unphased diploid genotypes (0/1/2, negative = missing). D, |D'| and haplotypeRSquared use maximum-likelihood haplotype frequencies; rSquared is the squared allele-count correlation (PLINK --r2). Undefined values (monomorphic variant, no data) are null.")]
     public static LinkageDisequilibriumResult LinkageDisequilibrium(
         [Description("Variant 1 identifier.")] string variant1Id,
         [Description("Variant 2 identifier.")] string variant2Id,
-        [Description("Per-individual genotype pairs at the two variants (0/1/2).")] GenotypePairItem[] genotypes,
+        [Description("Per-individual genotype pairs at the two variants (0/1/2, negative = missing).")] GenotypePairItem[] genotypes,
         [Description("Genomic distance between variants (e.g., bp).")] int distance)
     {
         var pairs = genotypes.Select(g => (g.Geno1, g.Geno2));
         var ld = PopulationGeneticsAnalyzer.CalculateLD(variant1Id, variant2Id, pairs, distance);
         return new LinkageDisequilibriumResult(
-            ld.Variant1, ld.Variant2, ld.DPrime, ld.RSquared, ld.Distance);
+            ld.Variant1, ld.Variant2, NullIfNaN(ld.DPrime), NullIfNaN(ld.RSquared), ld.Distance,
+            NullIfNaN(ld.D), NullIfNaN(ld.HaplotypeRSquared));
     }
 
     [McpServerTool(Name = "haplotype_blocks", Title = "Population — Haplotype Blocks", ReadOnly = true)]
-    [Description("Detect haplotype blocks via adjacent-pair r² ≥ ldThreshold (simplified Gabriel et al. 2002).")]
+    [Description("Haplotype blocks by the D' confidence-interval definition of Gabriel et al. (2002), as in Haploview and PLINK --blocks, with EM haplotype frequencies per block. Variants of one chromosome.")]
     public static HaplotypeBlocksResult HaplotypeBlocks(
-        [Description("Variants with positions and per-individual genotypes (0/1/2).")] VariantGenotypesItem[] variants,
-        [Description("Minimum r² to extend a block (default 0.7).")] double ldThreshold = 0.7)
+        [Description("Variants with positions and per-individual genotypes (0/1/2, negative = missing).")] VariantGenotypesItem[] variants,
+        [Description("Ignore variants with a smaller minor allele frequency (default 0.05).")] double minMaf = 0.05,
+        [Description("Lower D' confidence bound for strong LD (default 0.70).")] double strongLowCi = 0.70,
+        [Description("Upper D' confidence bound for strong LD (default 0.98).")] double strongHighCi = 0.98,
+        [Description("Upper D' confidence bound below which a pair shows recombination (default 0.90).")] double recombinationHighCi = 0.90,
+        [Description("Strong-LD share of informative pairs that must be exceeded (default 0.95).")] double informativeFraction = 0.95,
+        [Description("Maximum block span in bp (default 200000).")] int maxSpan = 200_000)
     {
         var input = variants.Select(v => (v.VariantId, v.Position, (IReadOnlyList<int>)v.Genotypes.ToArray()));
+        var options = new PopulationGeneticsAnalyzer.HaplotypeBlockOptions
+        {
+            MinMaf = minMaf,
+            StrongLowCi = strongLowCi,
+            StrongHighCi = strongHighCi,
+            RecombinationHighCi = recombinationHighCi,
+            InformativeFraction = informativeFraction,
+            MaxSpan = maxSpan,
+        };
         var blocks = PopulationGeneticsAnalyzer
-            .FindHaplotypeBlocks(input, ldThreshold)
+            .FindHaplotypeBlocks(input, options)
             .Select(b => new HaplotypeBlockItem(
                 b.Start,
                 b.End,

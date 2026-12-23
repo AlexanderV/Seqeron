@@ -809,9 +809,9 @@ SQ   Sequence 10 BP;
     }
 
     [Test]
-    public void Parse_IdLine_BareDnaNotRecognisedAsMolType()
+    public void Parse_IdLine_MolTypeOutsideVocabulary_KeptVerbatim()
     {
-        // Bare "DNA" is not in the INSDC mol_type vocabulary; field should be empty.
+        // ID fields are positional (User Manual 3.4.1); Biopython 1.89 keeps "DNA" as molecule_type.
         var embl = @"ID   BARE; SV 1; linear; DNA; STD; HUM; 10 BP.
 XX
 SQ   Sequence 10 BP;
@@ -819,7 +819,7 @@ SQ   Sequence 10 BP;
 //";
         var record = EmblParser.Parse(embl).First();
 
-        Assert.That(record.MoleculeType, Is.Empty);
+        Assert.That(record.MoleculeType, Is.EqualTo("DNA"));
     }
 
     [TestCase("CON")]
@@ -872,9 +872,9 @@ SQ   Sequence 10 BP;
     }
 
     [Test]
-    public void Parse_IdLine_InvalidDivisionNotRecognised()
+    public void Parse_IdLine_UnknownDivision_KeptVerbatim()
     {
-        // "UNK" is not a valid EMBL division code.
+        // The sixth ID field is the division (User Manual 3.4.1); Biopython 1.89 keeps "UNK" as written.
         var embl = @"ID   INV001; SV 1; linear; genomic DNA; STD; UNK; 10 BP.
 XX
 SQ   Sequence 10 BP;
@@ -882,7 +882,7 @@ SQ   Sequence 10 BP;
 //";
         var record = EmblParser.Parse(embl).First();
 
-        Assert.That(record.TaxonomicDivision, Is.Empty);
+        Assert.That(record.TaxonomicDivision, Is.EqualTo("UNK"));
     }
 
     [Test]
@@ -1338,8 +1338,9 @@ SQ   Sequence 20 BP;
         Assert.Multiple(() =>
         {
             Assert.That(location.IsJoin, Is.True, "join operator detected");
-            Assert.That(location.IsComplement, Is.True,
-                "the second segment is complemented; complement( is preserved in the descriptor");
+            // Mixed strands: not a complemented location (Biopython Location.fromstring strand is None).
+            Assert.That(location.IsComplement, Is.False);
+            Assert.That(location.Segments.Select(s => s.IsComplement), Is.EqualTo(new[] { false, true }));
             Assert.That(location.IsRemote, Is.True);
 
             Assert.That(location.Parts.Count, Is.EqualTo(2),

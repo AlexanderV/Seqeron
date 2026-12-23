@@ -49,4 +49,18 @@ public class IdentifyWholeChromosomeAneuploidyTests
         var result = ChromosomeTools.IdentifyWholeChromosomeAneuploidy(states, 0.8);
         Assert.That(result.Items, Is.Empty);
     }
+
+    [Test]
+    public void IdentifyWholeChromosomeAneuploidy_ExpectedCopies_AreForwarded()
+    {
+        var singleCopy = new List<SourceCa.CopyNumberState> { S(1), S(1) };
+        var triploid = new List<SourceCa.CopyNumberState> { S(3), S(3) };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChromosomeTools.IdentifyWholeChromosomeAneuploidy(singleCopy,
+                expectedCopyNumbers: new Dictionary<string, int> { ["chr1"] = 1 }).Items, Is.Empty);
+            Assert.That(ChromosomeTools.IdentifyWholeChromosomeAneuploidy(triploid, expectedPloidyLevel: 3).Items, Is.Empty);
+        });
+    }
 }

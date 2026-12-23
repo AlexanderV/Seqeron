@@ -14,11 +14,11 @@ Check if a genotype is homozygous reference.
 
 ## Description
 
-Determines if a genotype string represents a homozygous reference call (0/0 or 0|0). This indicates the sample has two copies of the reference allele.
+Determines if a genotype string represents a homozygous reference call (0/0 or 0|0). Every allele is the reference, at any ploidy (haploid `0`, `0/0/0`), as `bcftools view -g hom`; missing alleles give false.
 
 ## Core Documentation Reference
 
-- Source: [VcfParser.cs#L529](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L529)
+- Source: [VcfParser.cs#L673](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L673)
 
 ## Input Schema
 

@@ -1,5 +1,29 @@
 # Validation Report: CHROM-ALPHASAT-001 — Alpha-Satellite Monomer Detection
 
+> **Superseded by the review of 2026-12-23 (campaign B19).** The CLEAN verdict below was reached on synthetic arrays only.
+
+## Review 2026-12-23
+
+- **Stage A:** FAIL before the review, PASS after. "Periodicity ≥ 0.50 and AT > 0.50" is not a definition of alpha satellite:
+  HSat1A and HSat3 meet it, many real arrays do not. Homology to the consensus monomer defines it.
+- **Stage B:** FAIL before the review, PASS after.
+
+| Defect | Evidence (CHM13v2.0) | Fix |
+|--------|----------------------|-----|
+| False positives | HSat1A chr14:1273838 (periodicity 0.80), HSat3 chr7:58459300 (0.71), poly-A | decision by monomer homology |
+| False negatives | chr10:41893653 (0.456), chr1:124038267 (0.483), monomeric arrays | same |
+| Reverse-strand arrays: no CENP-B boxes | D22Z1: 0 reported, 12 present in 4.2 kb | both strands counted; `FindReverseCenpBBoxes` |
+| N compared equal to N | periodicity 1.0 for an assembly gap | N not compared |
+| SF assignment: nearly every array `Unknown` or SF5 | D7Z1 (SF1), D17Z1 (SF3) and others | monomer classes from CC0 consensus monomers |
+| A/B-only reference: SF4 for all-A and SF5 for mixed arrays | DXZ1 (SF3), D22Z1 (SF2) typed all-A | `Unknown` unless the pattern identifies the family |
+| `AlphaSatelliteConsensus`: 62 bp without source | not in the literature | Vissel & Choo 1987, 171 bp |
+
+Open: SF7 and older layers are not separated from SF6 (no redistributable labelled source).
+
+---
+
+*Earlier report (2026-06-25), superseded:*
+
 - **Validated:** 2026-06-25   **Area:** Chromosome
 - **Canonical method(s):** `ChromosomeAnalyzer.DetectAlphaSatellite(string)`, `ChromosomeAnalyzer.FindCenpBBoxes(string)`; sourced constants `AlphaSatelliteMonomerLength` (171), `CenpBBoxConsensus` (`YTTCGTTGGAARCGGGA`)
 - **Stage A verdict:** ✅ PASS

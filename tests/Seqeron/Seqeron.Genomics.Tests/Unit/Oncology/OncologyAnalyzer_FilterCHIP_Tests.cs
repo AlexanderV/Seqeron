@@ -6,6 +6,8 @@
 //         Razavi P et al. (2019). Nat Med 25:1928-1937 — matched-WBC subtraction identifies CH (non-tumour) cfDNA variants.
 //         Bolton KL et al. (2020). Nat Genet 52(11):1219-1226 — strict matched-WBC origin call: CH = WBC VAF >= 2%
 //                                  and >= 10 supporting reads and WBC VAF >= 2x tumour VAF (1.5x for lymph-node biopsy).
+//         Khoury JD et al. (2022). Leukemia 36:1703-1719 + Supplemental Table S1 — WHO 5th ed. CHIP definition and CH driver criteria.
+//         US 11,961,589 B2 section VI — joint cfDNA-WBC model (PGTKXGDNA of Razavi 2019).
 //         Wan JCM et al. (2020). Sci Transl Med 12(548):eaaz8084 — per-locus alt-read evidence.
 
 namespace Seqeron.Genomics.Tests.Unit.Oncology;
@@ -81,12 +83,16 @@ public class OncologyAnalyzer_FilterCHIP_Tests
             "VAF == 0.02 is CHIP because the Steensma 2015 threshold is inclusive (>= 2%).");
     }
 
-    // M5 — Genovese 2014 / Steensma 2015: every canonical default driver gene is recognized.
+    // M5 — Steensma 2015 Fig. 2A lists exactly 19 genes; MLL2 is the former symbol of HGNC KMT2D (both accepted).
     [Test]
     public void IdentifyCHIPVariants_AllCanonicalGenes_AllFlagged()
     {
-        // Arrange: one variant per canonical default gene, all at VAF 0.10.
-        var genes = new[] { "DNMT3A", "TET2", "ASXL1", "TP53", "JAK2", "SF3B1", "SRSF2", "PPM1D" };
+        // Arrange: one variant per gene of the figure, all at VAF 0.10.
+        var genes = new[]
+        {
+            "DNMT3A", "TET2", "JAK2", "SF3B1", "ASXL1", "TP53", "CBL", "GNB1", "BCOR", "U2AF1", "CREBBP", "CUX1", "SRSF2",
+            "MLL2", "SETD2", "SETDB1", "GNAS", "PPM1D", "BCORL1",
+        };
         var variants = genes.Select(g => Var(g, 0.10)).ToArray();
 
         // Act
@@ -95,7 +101,9 @@ public class OncologyAnalyzer_FilterCHIP_Tests
         // Assert: every canonical gene must be returned (not merely the right count) — a bug that
         // dropped one gene but duplicated another would still pass a count-only check.
         Assert.That(chip.Select(v => v.Gene), Is.EquivalentTo(genes),
-            "All canonical CH driver genes (Steensma 2015 Fig 2A / Genovese 2014) at VAF >= 0.02 are CHIP.");
+            "All 19 genes of Steensma 2015 Fig. 2A at VAF >= 0.02 are CHIP.");
+        Assert.That(OncologyAnalyzer.DefaultChipGenes, Is.EquivalentTo(genes.Append("KMT2D")),
+            "The default panel is the figure's list plus the current symbol of MLL2, nothing else.");
     }
 
     // M6 — Razavi 2019 / Framework: a caller-supplied panel governs membership.
@@ -180,6 +188,21 @@ public class OncologyAnalyzer_FilterCHIP_Tests
             Assert.That(() => OncologyAnalyzer.IdentifyCHIPVariants(variants, minVaf: 1.5),
                 NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>(), "minVaf 1.5 is out of (0, 1].");
         });
+    }
+
+    // X1 — WHO 2022: "VAF of >= 2% (>=4% for X-linked gene mutations in males)".
+    [TestCase("X", 0.039, true, false)]
+    [TestCase("X", 0.04, true, true)]
+    [TestCase("chrX", 0.02, true, false)]
+    [TestCase("X", 0.02, false, true)]
+    [TestCase("2", 0.02, true, true)]
+    public void IdentifyCHIPVariants_XLinkedGeneInMale_NeedsFourPercent(string chrom, double vaf, bool isMale, bool expected)
+    {
+        var variants = new[] { Var("BCOR", vaf, chrom: chrom) };
+
+        Assert.That(OncologyAnalyzer.IdentifyCHIPVariants(variants, isMale: isMale), Has.Count.EqualTo(expected ? 1 : 0));
+        Assert.That(OncologyAnalyzer.FilterCHIP(variants, Array.Empty<OncologyAnalyzer.ChipVariant>(), isMale: isMale),
+            Has.Count.EqualTo(expected ? 0 : 1), "The FilterCHIP fallback uses the same threshold.");
     }
 
     #endregion
@@ -316,6 +339,33 @@ public class OncologyAnalyzer_FilterCHIP_Tests
         // Assert
         Assert.That(kept.Select(v => v.Gene), Is.EqualTo(new[] { "EGFR", "KRAS", "BRAF" }),
             "FilterCHIP preserves the input order of retained variants (INV-03).");
+    }
+
+    // N1 — Razavi 2019: origin is decided by the matched WBC, never by the gene. A TP53 variant at 40% whose locus was
+    // genotyped in the WBC with no mutant read is somatic (label_bio_source), so the gene+VAF fallback must not remove it.
+    [Test]
+    public void FilterCHIP_ChipGeneGenotypedNegativeInWbc_Retained()
+    {
+        var cfDna = new[] { Var("TP53", 0.40, chrom: "17", pos: 7674220) };
+        var negative = new[] { Var("TP53", 0.0, chrom: "17", pos: 7674220, altReads: 0) };
+
+        Assert.That(OncologyAnalyzer.FilterCHIP(cfDna, negative), Is.EqualTo(cfDna));
+        Assert.That(OncologyAnalyzer.FilterCHIP(cfDna, Array.Empty<OncologyAnalyzer.ChipVariant>()), Is.Empty,
+            "Without WBC evidence at the locus the fallback still applies.");
+    }
+
+    // N2 — some WBC signal below the cutoff is not a negative genotype: the fallback still applies.
+    [Test]
+    public void FilterCHIP_ChipGeneWithSubCutoffWbcSignal_RemovedByFallback()
+    {
+        var cfDna = new[] { Var("TP53", 0.40) };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.FilterCHIP(cfDna, new[] { Var("TP53", 0.01, altReads: 2) }, minWbcAltReads: 3), Is.Empty);
+            Assert.That(OncologyAnalyzer.FilterCHIP(cfDna, new[] { Var("TP53", 0.10) }), Is.Empty,
+                "A WBC VAF without a read count is signal of unknown strength.");
+        });
     }
 
     // V2 — repository convention: null cfDNA input throws.
@@ -651,6 +701,278 @@ public class OncologyAnalyzer_FilterCHIP_Tests
                     Array.Empty<OncologyAnalyzer.ChipVariant>(), wbc),
                 Is.Empty, "No variants ⇒ no calls.");
         });
+    }
+
+    // OC10 — Bolton 2020: "we removed any variant reported in any population in the gnomAD database at a frequency greater
+    // than 0.005" (after the blood/tumour ratio), i.e. 0.005 itself is not removed.
+    [TestCase(0.005, OncologyAnalyzer.VariantOrigin.Chip)]
+    [TestCase(0.0051, OncologyAnalyzer.VariantOrigin.Germline)]
+    public void CallVariantOrigin_KnownPolymorphismPassingRatio_CallsGermline(
+        double populationFrequency, OncologyAnalyzer.VariantOrigin expected)
+    {
+        var wbc = new[] { Wbc(0.48, 240) with { MaxPopulationFrequency = populationFrequency } };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.CallVariantOrigin(new[] { Var("ATM", 0.20) }, wbc)[0].Origin, Is.EqualTo(expected));
+            Assert.That(OncologyAnalyzer.CallVariantOrigin(new[] { Var("ATM", 0.45) }, wbc)[0].Origin,
+                Is.EqualTo(OncologyAnalyzer.VariantOrigin.Tumor), "The filter only applies to variants that pass the ratio.");
+        });
+    }
+
+    // OC11 — repeated observations of a locus: one with too few reads cannot hide one that meets every Bolton criterion.
+    [Test]
+    public void CallVariantOrigin_RepeatedLocus_ConfidentObservationWins([Values] bool reversed)
+    {
+        var wbc = new[] { Wbc(0.50, 5), Wbc(0.30, 40) };
+        if (reversed)
+        {
+            Array.Reverse(wbc);
+        }
+
+        OncologyAnalyzer.VariantOriginCall call = OncologyAnalyzer.CallVariantOrigin(new[] { Var("DNMT3A", 0.10) }, wbc)[0];
+
+        Assert.That((call.Origin, call.WbcVaf, call.WbcAltReads), Is.EqualTo((OncologyAnalyzer.VariantOrigin.Chip, 0.30, 40)));
+    }
+
+    #endregion
+
+    #region CallCfDnaVariantOrigin (Razavi 2019 plasma origin)
+
+    private static OncologyAnalyzer.CfDnaWbcCounts Counts(int adCf, int dpCf, int adWbc, int dpWbc) =>
+        new("2", 25234374, "C", "T", "DNMT3A", adCf, dpCf, adWbc, dpWbc);
+
+    // R1 — tools/review/oracles/B25/chip_razavi_labels_oracle.R: the ORIGINAL R functions update_filter + label_bio_source
+    // (ndbrown6/MSK-GRAIL-TECHVAL 4fa6d77). blood = WbcMatchedJoint, bloodier = WbcMatchedRatio, bloodish = Ambiguous,
+    // germline/germlineish = Germline. The posterior is the closed form, except for WBC depth 20, where the truncation of the
+    // allele frequency at 1 (e^-20) is visible: that value is from chip_joint_model_oracle.py.
+    [TestCase(250, 5000, 240, 5000, OncologyAnalyzer.CfDnaOrigin.WbcMatchedJoint, 0.000000000000, 1.04132231404959, 15.4277843167974)]
+    [TestCase(250, 5000, 100, 5000, OncologyAnalyzer.CfDnaOrigin.WbcMatchedRatio, 0.979098743076, 2.47058823529412, 9.90147542976674)]
+    [TestCase(250, 5000, 1, 5000, OncologyAnalyzer.CfDnaOrigin.Somatic, 1.000000000000, 84, 0.577350269189626)]
+    [TestCase(5, 3000, 0, 3000, OncologyAnalyzer.CfDnaOrigin.Somatic, 0.920907806841, 3.5, 0)]
+    [TestCase(5, 3000, 0, 800, OncologyAnalyzer.CfDnaOrigin.Ambiguous, 0.545253888452, 0.936750998668442, 0)]
+    [TestCase(20, 4000, 6, 4000, OncologyAnalyzer.CfDnaOrigin.WbcMatchedRatio, 0.872813765393, 2.75, 2.12132034355964)]
+    [TestCase(100, 4000, 25, 4000, OncologyAnalyzer.CfDnaOrigin.WbcMatchedRatio, 0.999718237177, 3.77777777777778, 4.81125224324688)]
+    [TestCase(400, 4000, 45, 4000, OncologyAnalyzer.CfDnaOrigin.Somatic, 1.000000000000, 8.5531914893617, 6.56392461740526)]
+    [TestCase(50, 199, 0, 1000, OncologyAnalyzer.CfDnaOrigin.LowDepth, 1.000000000000, 128.591133004926, 0)]
+    [TestCase(50, 200, 0, 1000, OncologyAnalyzer.CfDnaOrigin.Somatic, 1.000000000000, 127.960784313725, 0)]
+    [TestCase(900, 2000, 480, 1000, OncologyAnalyzer.CfDnaOrigin.Germline, 0.000000000000, 0.937552281329457, 21.8634008963653)]
+    [TestCase(900, 2000, 150, 999, OncologyAnalyzer.CfDnaOrigin.Germline, 0.994908650153, 2.97006644605526, 12.1666065848072)]
+    [TestCase(1600, 4000, 300, 2500, OncologyAnalyzer.CfDnaOrigin.WbcMatchedRatio, 0.999999999620, 3.31738460215281, 17.2630601294531)]
+    [TestCase(50, 2000, 0, 20, OncologyAnalyzer.CfDnaOrigin.Ambiguous, 0.234875834763, 0.311377245508982, 0)]
+    [TestCase(30, 6000, 7, 6000, OncologyAnalyzer.CfDnaOrigin.WbcMatchedRatio, 0.975798346459, 3.55555555555556, 2.33333333333333)]
+    [TestCase(90, 3000, 20, 3000, OncologyAnalyzer.CfDnaOrigin.Somatic, 0.999878791880, 4.18181818181818, 4.26401432711221)]
+    [TestCase(90, 3000, 3, 300, OncologyAnalyzer.CfDnaOrigin.WbcMatchedJoint, 0.684769903627, 1.86205059920107, 1.34164078649987)]
+    [TestCase(12, 2500, 1, 2500, OncologyAnalyzer.CfDnaOrigin.Somatic, 0.977467356385, 4.66666666666667, 0.577350269189626)]
+    [TestCase(0, 1000, 0, 1000, OncologyAnalyzer.CfDnaOrigin.Ambiguous, 0.344827586207, 1, 0)]
+    [TestCase(700, 1000, 0, 1000, OncologyAnalyzer.CfDnaOrigin.Somatic, 1.000000000000, 351, 0)]
+    [TestCase(300, 3000, 60, 2500, OncologyAnalyzer.CfDnaOrigin.Somatic, 0.999999991829, 4.06022078089429, 7.62000762001143)]
+    [TestCase(35, 1500, 5, 1200, OncologyAnalyzer.CfDnaOrigin.Somatic, 0.991788407415, 4.2313829787234, 1.88982236504614)]
+    public void CallCfDnaVariantOrigin_MatchesOriginalRazaviCode(
+        int adCf, int dpCf, int adWbc, int dpWbc, OncologyAnalyzer.CfDnaOrigin origin, double posterior, double ratio, double score)
+    {
+        OncologyAnalyzer.CfDnaOriginCall call = OncologyAnalyzer.CallCfDnaVariantOrigin(new[] { Counts(adCf, dpCf, adWbc, dpWbc) })[0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(call.Origin, Is.EqualTo(origin));
+            Assert.That(call.Posterior, Is.EqualTo(posterior).Within(1e-10));
+            Assert.That(call.SmoothedRatio, Is.EqualTo(ratio).Within(1e-12 * ratio));
+            Assert.That(call.WbcScore, Is.EqualTo(score).Within(1e-13 * Math.Max(1, score)));
+            Assert.That(call.IsWbcMatched, Is.EqualTo(origin is OncologyAnalyzer.CfDnaOrigin.WbcMatchedJoint
+                or OncologyAnalyzer.CfDnaOrigin.WbcMatchedRatio));
+        });
+    }
+
+    // R2 — tools/review/oracles/B25/chip_joint_model_oracle.py: the patent's double integral with scipy quadrature
+    // (truncated low-depth case, uncovered WBC locus, lung k-curve, NB and Poisson noise).
+    [TestCase(20, 4000, 6, 4000, 1.7, 0, 0, 0, 0, 0.920591872356)]
+    [TestCase(1, 300, 0, 0, 1.9, 0, 0, 0, 0, 0.003508771930)]
+    [TestCase(30, 50, 2, 20, 1.9, 0, 0, 0, 0, 0.896554591700)]
+    [TestCase(12, 4000, 2, 3500, 1.9, 5e-4, 2.5, 2e-4, 1.5, 0.860929932944)]
+    [TestCase(12, 4000, 2, 3500, 1.9, 5e-4, double.PositiveInfinity, 2e-4, double.PositiveInfinity, 0.877281591497)]
+    public void CfDnaExceedsWbcProbability_MatchesQuadratureOracle(
+        int adCf, int dpCf, int adWbc, int dpWbc, double k0, double mCf, double rCf, double mWbc, double rWbc, double expected)
+    {
+        var model = new OncologyAnalyzer.CfDnaOriginModel
+        {
+            FoldAtZero = k0,
+            CfDnaNoiseRate = mCf,
+            CfDnaNoiseDispersion = mCf > 0 ? rCf : double.PositiveInfinity,
+            WbcNoiseRate = mWbc,
+            WbcNoiseDispersion = mWbc > 0 ? rWbc : double.PositiveInfinity,
+        };
+
+        Assert.That(OncologyAnalyzer.CfDnaExceedsWbcProbability(adCf, dpCf, adWbc, dpWbc, model), Is.EqualTo(expected).Within(1e-10));
+    }
+
+    // R3 — without noise and truncation the posterior is I_z(ADw + 1, ADc + 1), z = Dw/(Dw + k·Dc): the two AFs are gamma variables.
+    [TestCase(20000, 100000, 9000, 100000)]
+    [TestCase(40, 100000, 0, 500)]
+    [TestCase(3, 500, 30, 100000)]
+    [TestCase(400, 60000, 150, 40000)]
+    public void CfDnaExceedsWbcProbability_NoNoise_EqualsBetaClosedForm(int adCf, int dpCf, int adWbc, int dpWbc)
+    {
+        double k = 1.9 + (1.1 * 3.0 * adWbc / dpWbc);
+        double expected = Seqeron.Genomics.Infrastructure.StatisticsHelper.RegularizedIncompleteBeta(
+            dpWbc / (dpWbc + (k * dpCf)), adWbc + 1, adCf + 1);
+
+        Assert.That(OncologyAnalyzer.CfDnaExceedsWbcProbability(adCf, dpCf, adWbc, dpWbc), Is.EqualTo(expected).Within(1e-9));
+    }
+
+    // R4 — US 11,961,589 B2 Fig. 13: k = 1.9 (breast, prostate) / 1.7 (lung) at AF 0, 3 from AF 1/3; thresholds of gdna_params.
+    [Test]
+    public void CfDnaOriginModel_PublishedPresets()
+    {
+        OncologyAnalyzer.CfDnaOriginModel breast = OncologyAnalyzer.CfDnaOriginModel.BreastProstate;
+        OncologyAnalyzer.CfDnaOriginModel lung = OncologyAnalyzer.CfDnaOriginModel.Lung;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(new[] { breast.FoldFor(0), breast.FoldFor(1.0 / 6), breast.FoldFor(1.0 / 3), breast.FoldFor(1) },
+                Is.EqualTo(new[] { 1.9, 2.45, 3.0, 3.0 }).Within(1e-12));
+            Assert.That(new[] { lung.FoldFor(0), lung.FoldFor(1.0 / 6), lung.FoldFor(0.5) }, Is.EqualTo(new[] { 1.7, 2.35, 3.0 }).Within(1e-12));
+            Assert.That((breast.MinPosterior, lung.MinPosterior, new OncologyAnalyzer.CfDnaOriginModel().MinPosterior),
+                Is.EqualTo((0.79, 0.82, 0.8)));
+        });
+    }
+
+    // R5 — a CH variant has about the same VAF in plasma and WBC: the plasma procedure recognises it, the biopsy rule does not.
+    [Test]
+    public void PlasmaVariantAtWbcVaf_IsWbcMatchedInPlasmaProcedure_NotUnderBiopsyRule()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.CallCfDnaVariantOrigin(new[] { Counts(250, 5000, 240, 5000) })[0].IsWbcMatched, Is.True);
+            Assert.That(OncologyAnalyzer.CallVariantOrigin(new[] { Var("DNMT3A", 0.05) }, new[] { Wbc(0.048, 240) })[0].Origin,
+                Is.EqualTo(OncologyAnalyzer.VariantOrigin.Tumor), "0.048 < 2 x 0.05: the Bolton rule is for solid-tumour biopsies.");
+        });
+    }
+
+    [Test]
+    public void CallCfDnaVariantOrigin_InvalidArguments_Throw()
+    {
+        var valid = new[] { Counts(5, 1000, 0, 1000) };
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => OncologyAnalyzer.CallCfDnaVariantOrigin(null!), NUnit.Framework.Throws.ArgumentNullException);
+            Assert.That(OncologyAnalyzer.CallCfDnaVariantOrigin(Array.Empty<OncologyAnalyzer.CfDnaWbcCounts>()), Is.Empty);
+            Assert.That(() => OncologyAnalyzer.CallCfDnaVariantOrigin(new[] { Counts(11, 10, 0, 10) }), NUnit.Framework.Throws.ArgumentException);
+            Assert.That(() => OncologyAnalyzer.CallCfDnaVariantOrigin(new[] { Counts(1, 10, -1, 10) }), NUnit.Framework.Throws.ArgumentException);
+            Assert.That(() => OncologyAnalyzer.CallCfDnaVariantOrigin(valid, new() { MinPosterior = 1.1 }), NUnit.Framework.Throws.ArgumentException);
+            Assert.That(() => OncologyAnalyzer.CallCfDnaVariantOrigin(valid, new() { FoldHinge = 0 }), NUnit.Framework.Throws.ArgumentException);
+            Assert.That(() => OncologyAnalyzer.CallCfDnaVariantOrigin(valid, new() { WbcNoiseRate = double.NaN }), NUnit.Framework.Throws.ArgumentException);
+            Assert.That(() => OncologyAnalyzer.CfDnaExceedsWbcProbability(5, 4, 0, 1), NUnit.Framework.Throws.ArgumentException);
+        });
+    }
+
+    #endregion
+
+    #region WHO 5th edition CH driver criteria (Khoury 2022, Supplemental Table S1)
+
+    private static OncologyAnalyzer.ChipMutation Sub(string change) => new(
+        OncologyAnalyzer.ChipMutationClass.Missense,
+        int.Parse(change[1..^1], System.Globalization.CultureInfo.InvariantCulture),
+        ReferenceResidue: change[..1],
+        AlternateResidues: change[^1..]);
+
+    // W1 — substitutions; each row is a criterion or its direct neighbour in Table S1.
+    [TestCase("DNMT3A", "R882H", true)]   // 634-912
+    [TestCase("DNMT3A", "A351V", false)]  // 292-350
+    [TestCase("TET2", "I1873T", true)]    // 1843-2002
+    [TestCase("TET2", "I1762V", false)]   // germline polymorphism outside both ranges
+    [TestCase("JAK2", "V617F", true)]
+    [TestCase("JAK2", "V617L", false)]
+    [TestCase("JAK2", "K539L", true)]     // 536-547
+    [TestCase("TP53", "P72R", true)]
+    [TestCase("TP53", "R175H", true)]
+    [TestCase("TP53", "A94T", false)]
+    [TestCase("TP53", "R337H", true)]
+    [TestCase("SF3B1", "K700E", true)]
+    [TestCase("SF3B1", "K528E", false)]
+    [TestCase("SRSF2", "P95H", true)]
+    [TestCase("IDH1", "R132H", true)]
+    [TestCase("IDH2", "R172K", true)]
+    [TestCase("KRAS", "G12D", true)]
+    [TestCase("KRAS", "K117N", false)]
+    [TestCase("NRAS", "A146T", false)]
+    [TestCase("CTCF", "R377H", true)]
+    [TestCase("CTCF", "R377S", false)]
+    [TestCase("ASXL1", "G646W", false)]   // truncating only
+    [TestCase("BRAF", "V600E", true)]
+    [TestCase("KIT", "D816V", true)]
+    [TestCase("MPL", "W515L", true)]
+    [TestCase("MYD88", "L265P", true)]
+    [TestCase("U2AF2", "R150C", true)]
+    [TestCase("EGFR", "L858R", false)]
+    public void ClassifyWhoChipDriver_Substitutions(string gene, string change, bool driver)
+    {
+        Assert.That(OncologyAnalyzer.ClassifyWhoChipDriver(gene, Sub(change)),
+            Is.EqualTo(driver ? OncologyAnalyzer.ChipDriverStatus.Driver : OncologyAnalyzer.ChipDriverStatus.NotDriver));
+    }
+
+    // W2 — truncating, in-frame and exon-restricted criteria, and undecidable input.
+    [TestCase("TET2", OncologyAnalyzer.ChipMutationClass.Frameshift, null, null, null, null, OncologyAnalyzer.ChipDriverStatus.Driver)]
+    [TestCase("dnmt3a", OncologyAnalyzer.ChipMutationClass.SpliceSite, null, null, null, null, OncologyAnalyzer.ChipDriverStatus.Driver)]
+    [TestCase("SF3B1", OncologyAnalyzer.ChipMutationClass.Nonsense, 700, null, null, null, OncologyAnalyzer.ChipDriverStatus.NotDriver)]
+    [TestCase("ASXL1", OncologyAnalyzer.ChipMutationClass.Frameshift, 646, null, null, 12, OncologyAnalyzer.ChipDriverStatus.Driver)]
+    [TestCase("ASXL1", OncologyAnalyzer.ChipMutationClass.Nonsense, 100, null, null, 4, OncologyAnalyzer.ChipDriverStatus.NotDriver)]
+    [TestCase("ASXL1", OncologyAnalyzer.ChipMutationClass.Frameshift, 646, null, null, null, OncologyAnalyzer.ChipDriverStatus.Undetermined)]
+    [TestCase("PPM1D", OncologyAnalyzer.ChipMutationClass.Nonsense, 458, null, null, 6, OncologyAnalyzer.ChipDriverStatus.Driver)]
+    [TestCase("CALR", OncologyAnalyzer.ChipMutationClass.Frameshift, 367, null, null, 9, OncologyAnalyzer.ChipDriverStatus.Driver)]
+    [TestCase("CALR", OncologyAnalyzer.ChipMutationClass.Nonsense, 367, null, null, 9, OncologyAnalyzer.ChipDriverStatus.NotDriver)]
+    [TestCase("CSF3R", OncologyAnalyzer.ChipMutationClass.Nonsense, 741, null, null, null, OncologyAnalyzer.ChipDriverStatus.Driver)]
+    [TestCase("CSF3R", OncologyAnalyzer.ChipMutationClass.Nonsense, 740, null, null, null, OncologyAnalyzer.ChipDriverStatus.NotDriver)]
+    [TestCase("NOTCH1", OncologyAnalyzer.ChipMutationClass.Missense, 1600, null, null, 26, OncologyAnalyzer.ChipDriverStatus.Driver)]
+    [TestCase("NOTCH1", OncologyAnalyzer.ChipMutationClass.Missense, 1000, null, null, 19, OncologyAnalyzer.ChipDriverStatus.NotDriver)]
+    [TestCase("SRSF2", OncologyAnalyzer.ChipMutationClass.InFrameDeletion, 95, 102, null, null, OncologyAnalyzer.ChipDriverStatus.Driver)]
+    [TestCase("SRSF2", OncologyAnalyzer.ChipMutationClass.InFrameDeletion, 96, 102, null, null, OncologyAnalyzer.ChipDriverStatus.NotDriver)]
+    [TestCase("JAK2", OncologyAnalyzer.ChipMutationClass.InFrameDeletion, 542, 543, null, null, OncologyAnalyzer.ChipDriverStatus.Driver)]
+    [TestCase("KIT", OncologyAnalyzer.ChipMutationClass.InFrameDeletion, 551, 559, null, null, OncologyAnalyzer.ChipDriverStatus.Driver)]
+    [TestCase("KIT", OncologyAnalyzer.ChipMutationClass.InFrameDeletion, 551, 558, null, null, OncologyAnalyzer.ChipDriverStatus.NotDriver)]
+    [TestCase("KIT", OncologyAnalyzer.ChipMutationClass.InFrameInsertion, 503, 504, "AY", null, OncologyAnalyzer.ChipDriverStatus.Driver)]
+    [TestCase("MPL", OncologyAnalyzer.ChipMutationClass.InFrameDelins, 515, 518, "KT", null, OncologyAnalyzer.ChipDriverStatus.Driver)]
+    [TestCase("MPL", OncologyAnalyzer.ChipMutationClass.InFrameDelins, 515, 518, "RT", null, OncologyAnalyzer.ChipDriverStatus.NotDriver)]
+    [TestCase("JAK2", OncologyAnalyzer.ChipMutationClass.Missense, 617, null, null, null, OncologyAnalyzer.ChipDriverStatus.Undetermined)]
+    [TestCase("ZBTB33", OncologyAnalyzer.ChipMutationClass.Missense, 400, null, null, null, OncologyAnalyzer.ChipDriverStatus.Undetermined)]
+    [TestCase("TET2", OncologyAnalyzer.ChipMutationClass.Other, 1900, null, null, null, OncologyAnalyzer.ChipDriverStatus.NotDriver)]
+    [TestCase(null, OncologyAnalyzer.ChipMutationClass.Frameshift, null, null, null, null, OncologyAnalyzer.ChipDriverStatus.NotDriver)]
+    public void ClassifyWhoChipDriver_OtherClasses(
+        string? gene, OncologyAnalyzer.ChipMutationClass mutationClass, int? first, int? last, string? alternate, int? exon,
+        OncologyAnalyzer.ChipDriverStatus expected)
+    {
+        var mutation = new OncologyAnalyzer.ChipMutation(mutationClass, first, last, null, alternate, exon);
+
+        Assert.That(OncologyAnalyzer.ClassifyWhoChipDriver(gene, mutation), Is.EqualTo(expected));
+    }
+
+    // W3 — WHO definition = driver mutation AND VAF >= 2% (>= 4% X-linked in males).
+    [Test]
+    public void IdentifyWhoChipDrivers_AppliesCriteriaAndVafThresholds()
+    {
+        var frameshift = new OncologyAnalyzer.ChipMutation(OncologyAnalyzer.ChipMutationClass.Frameshift);
+        var variants = new[]
+        {
+            (Var("DNMT3A", 0.02, pos: 1), Sub("R882H")),
+            (Var("DNMT3A", 0.019, pos: 2), Sub("R882H")),
+            (Var("DNMT3A", 0.30, pos: 3), Sub("A351V")),
+            (Var("BCOR", 0.03, chrom: "chrX", pos: 4), frameshift),
+            (Var("STAG2", 0.04, chrom: "X", pos: 5), frameshift),
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.IdentifyWhoChipDrivers(variants, isMale: true).Select(v => v.Position), Is.EqualTo(new[] { 1, 5 }));
+            Assert.That(OncologyAnalyzer.IdentifyWhoChipDrivers(variants, isMale: false).Select(v => v.Position), Is.EqualTo(new[] { 1, 4, 5 }));
+            Assert.That(() => OncologyAnalyzer.IdentifyWhoChipDrivers(null!, true), NUnit.Framework.Throws.ArgumentNullException);
+        });
+    }
+
+    // W4 — panel sizes: Table S1 has 55 genes (counted from the supplement), chip_genes of the Razavi 2019 code 15.
+    [Test]
+    public void PublishedPanels_HaveTheSourcedSizes()
+    {
+        Assert.That((OncologyAnalyzer.WhoChipGenes.Count, OncologyAnalyzer.RazaviChipGenes.Count), Is.EqualTo((55, 15)));
     }
 
     #endregion

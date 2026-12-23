@@ -189,10 +189,10 @@ Smoke coverage for MCP delegation; no deep logic tests needed.
 
 ## Deviations and Assumptions
 
-**None.** All tests and implementation are grounded in the authoritative sources listed in the Evidence document.
+No open deviations for the behaviour listed below. All tests and implementation are grounded in the authoritative sources listed in the Evidence document.
 
 - GFF3 attributes are case-sensitive per GFF3 Spec v1.26: *"attribute names are case sensitive. 'Parent' is not the same as 'parent'."*
-- GTF/GFF2 attributes use case-insensitive lookup (GTF spec does not mandate case sensitivity).
+- GTF/GFF2 attributes use case-insensitive lookup (a library convenience; not mandated by GTF 2.2).
 - Escaping/unescaping uses `Uri.UnescapeDataString` which correctly handles RFC 3986 percent-encoding without double-decoding.
 - GFF3 version detection parses the version number after `##gff-version` and checks that it starts with `3`, per spec format `3.#.#`.
 - Score is written with `"G"` format to preserve full precision (E-values, P-values per spec recommendation).
@@ -236,3 +236,21 @@ ctg123	.	CDS	1201	1500	.	+	0	ID=cds00001;Parent=mRNA00001
 - **Date:** 2026-03-12
 - **Coverage Classification Date:** 2026-03-12
 - **Status:** Complete — zero deviations, zero weak tests, zero duplicates
+
+---
+
+## B20 additions (GTF / GFF2 / document)
+
+File `tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/GffParser_GtfGff2_Tests.cs`:
+
+| ID | Test group | Source |
+|----|-----------|--------|
+| F31 | Auto detection of header-less GTF / GFF2 / GFF3; explicit format not overridden | GTF2.2, GFF2, GFF3 |
+| F32 | quoted `;`/`#`, comments, repeated tags, multi-values, literal `%`, invalid columns | GTF2.2; BioPerl; gffread |
+| F33 | GTF / GFF2 / Auto writers | GTF2.2; UCSC format4 |
+| F34 | case-sensitive seqid, inverted region, merge = `bedtools merge`, `getfasta -s` extraction, circular | bedtools; GFF3 |
+| F35 | GTF inference; all transcript types, nested, `ncRNA_gene`, repeated gene ID, cycle | gffutils; GFF3 |
+| F36 | `ParseDocument` / `WriteDocument` | GFF3 directives |
+| F37 | `SequenceIO` delegation | - |
+
+MCP: `GffDialectAndRegionTests` (`GffParseTests.cs`).

@@ -14,16 +14,16 @@ Compute pairwise linkage disequilibrium (D' and r²) between two variants.
 
 ## Description
 
-From per-individual genotype pairs (0/1/2 encoding), computes:
+From unphased per-individual genotype pairs (0/1/2 allele counts, negative = missing, deleted pairwise), computes:
 
-- **r²** — the squared Pearson correlation of the genotype values (diploid correlation equals the haplotype correlation; Hill & Robertson 1968), clamped to [0, 1].
-- **D'** — from the genotype covariance `D = Cov(X₁,X₂)/2`, normalized by `D_max` and clamped to [0, 1] (Lewontin 1964).
+- **d**, **dPrime** (|D'|, Lewontin 1964) and **haplotypeRSquared** from the maximum-likelihood two-locus haplotype frequencies (PLINK `--ld`).
+- **rSquared**, the squared correlation of the allele counts, which needs no phasing (PLINK `--r2`).
 
-Identical genotype vectors give r² = 1 and D' = 1 (perfect LD); an independent (balanced) design gives r² = 0 and D' = 0. Monomorphic loci and empty input return 0 without NaN. Variant ids and distance are echoed unchanged.
+A monomorphic variant or no jointly typed individual gives `null` statistics. Variant ids and distance are echoed unchanged.
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L729](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L729)
+- Source: [PopulationGeneticsAnalyzer.cs#L1158](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L1158)
 - Algorithm doc: [Linkage_Disequilibrium.md](../../../algorithms/Population_Genetics/Linkage_Disequilibrium.md)
 
 ## Input Schema
@@ -32,7 +32,7 @@ Identical genotype vectors give r² = 1 and D' = 1 (perfect LD); an independent 
 |-----------|------|----------|-------------|
 | `variant1Id` | string | Yes | Variant 1 identifier |
 | `variant2Id` | string | Yes | Variant 2 identifier |
-| `genotypes` | object[] | Yes | Per-individual `{geno1, geno2}` pairs (0/1/2) |
+| `genotypes` | object[] | Yes | Per-individual `{geno1, geno2}` pairs (0/1/2, negative = missing) |
 | `distance` | integer | Yes | Genomic distance between variants |
 
 ## Output Schema
@@ -40,13 +40,15 @@ Identical genotype vectors give r² = 1 and D' = 1 (perfect LD); an independent 
 | Field | Type | Description |
 |-------|------|-------------|
 | `variant1` / `variant2` | string | Echoed variant ids |
-| `dPrime` | number | Normalized |D'| ∈ [0, 1] |
-| `rSquared` | number | Squared genotype correlation r² ∈ [0, 1] |
+| `dPrime` | number or null | |D'| in [0, 1] |
+| `rSquared` | number or null | Squared allele-count correlation |
+| `d` | number or null | Signed maximum-likelihood D |
+| `haplotypeRSquared` | number or null | D^2 / (p1 q1 p2 q2) |
 | `distance` | number | Echoed genomic distance |
 
 ## Errors
 
-None (monomorphic/empty input returns 0).
+A genotype above 2 is rejected. Undefined statistics are `null`.
 
 ## Examples
 
@@ -73,7 +75,7 @@ None (monomorphic/empty input returns 0).
 
 **Response:**
 ```json
-{ "variant1": "V1", "variant2": "V2", "dPrime": 1.0, "rSquared": 1.0, "distance": 1000 }
+{ "variant1": "V1", "variant2": "V2", "dPrime": 1.0, "rSquared": 1.0, "distance": 1000, "d": 0.25, "haplotypeRSquared": 1.0 }
 ```
 
 ### Example 2: No LD (balanced design)
@@ -99,7 +101,7 @@ None (monomorphic/empty input returns 0).
 
 **Response:**
 ```json
-{ "variant1": "V1", "variant2": "V2", "dPrime": 0.0, "rSquared": 0.0, "distance": 1000 }
+{ "variant1": "V1", "variant2": "V2", "dPrime": 0.0, "rSquared": 0.0, "distance": 1000, "d": 0.0, "haplotypeRSquared": 0.0 }
 ```
 
 ## Performance

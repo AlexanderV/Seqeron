@@ -7,7 +7,7 @@ namespace Seqeron.Genomics.Infrastructure
     /// Read-only per-residue amino-acid scales for sliding-window profiles (ExPASy ProtScale /
     /// Biopython <c>ProteinAnalysis.protein_scale</c>), keyed by upper-case one-letter code of the 20
     /// standard residues. Values are Biopython 1.88 <c>Bio.SeqUtils.ProtParamData</c> verbatim
-    /// (review 2026-09 B03 F52). Kyte–Doolittle stays canonical in
+    /// (review 2026-09 B03 F52) unless the member names another source. Kyte–Doolittle stays canonical in
     /// <see cref="ProteinPhysicochemistry.KyteDoolittle"/>; <see cref="KyteDoolittle"/> only forwards to it.
     /// </summary>
     public static class ProteinScales
@@ -15,6 +15,29 @@ namespace Seqeron.Genomics.Infrastructure
         /// <summary>Kyte &amp; Doolittle (1982) hydropathy — the canonical
         /// <see cref="ProteinPhysicochemistry.KyteDoolittle"/> table (Biopython <c>kd</c>).</summary>
         public static IReadOnlyDictionary<char, double> KyteDoolittle => ProteinPhysicochemistry.KyteDoolittle;
+
+        /// <summary>
+        /// GES scale: Goldman, Engelman &amp; Steitz (1986) Annu Rev Biophys Biophys Chem 15:321-353, free energy of
+        /// transfer of a residue in an α-helix from oil to water (kcal/mol; positive = hydrophobic). Default scale
+        /// of TopPred (file <c>GES-scale</c> of TopPred 1.10, verbatim).
+        /// </summary>
+        public static IReadOnlyDictionary<char, double> GoldmanEngelmanSteitz { get; } = Freeze(new Dictionary<char, double>
+        {
+            ['A'] = 1.6, ['C'] = 2.0, ['D'] = -9.2, ['E'] = -8.2, ['F'] = 3.7, ['G'] = 1.0, ['H'] = -3.0,
+            ['I'] = 3.1, ['K'] = -8.8, ['L'] = 2.8, ['M'] = 3.4, ['N'] = -4.8, ['P'] = -0.2, ['Q'] = -4.1,
+            ['R'] = -12.3, ['S'] = 0.6, ['T'] = 1.2, ['V'] = 2.6, ['W'] = 1.9, ['Y'] = -0.7,
+        });
+
+        /// <summary>
+        /// von Heijne (1992) J Mol Biol 225:487-494 membrane-protein hydrophobicity scale (positive = hydrophobic;
+        /// file <c>GVH-scale</c> of TopPred 1.10, verbatim).
+        /// </summary>
+        public static IReadOnlyDictionary<char, double> VonHeijne1992 { get; } = Freeze(new Dictionary<char, double>
+        {
+            ['A'] = 0.267, ['C'] = 1.806, ['D'] = -2.303, ['E'] = -2.442, ['F'] = 0.427, ['G'] = 0.16, ['H'] = -2.189,
+            ['I'] = 0.971, ['K'] = -2.996, ['L'] = 0.623, ['M'] = 0.136, ['N'] = -1.988, ['P'] = -0.451, ['Q'] = -1.814,
+            ['R'] = -2.749, ['S'] = -0.119, ['T'] = -0.083, ['V'] = 0.721, ['W'] = -0.875, ['Y'] = -0.386,
+        });
 
         /// <summary>
         /// Hopp &amp; Woods (1981) hydrophilicity, Proc Natl Acad Sci USA 78:3824-3828 (Biopython <c>hw</c>;
