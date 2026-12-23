@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Globalization;
-using System.IO.Compression;
 using System.Text;
 
 namespace Seqeron.Genomics.IO;
@@ -42,14 +41,14 @@ public sealed class BcfReader : IDisposable
     /// <summary>Opens a BCF file (BGZF, gzip or uncompressed).</summary>
     public static BcfReader Open(string filePath)
     {
-        Stream file = File.OpenRead(filePath);
+        var data = CompressedTextInput.OpenDetected(filePath);
         try
         {
-            return new BcfReader(Decompressed(file));
+            return new BcfReader(new BufferedStream(data));
         }
         catch
         {
-            file.Dispose();
+            data.Dispose();
             throw;
         }
     }
@@ -618,17 +617,6 @@ public sealed class BcfReader : IDisposable
     {
         if (_stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false) < buffer.Length)
             throw new InvalidDataException("Truncated BCF file.");
-    }
-
-    // The uncompressed view of a file: gzip (including BGZF) is detected by its magic bytes.
-    private static Stream Decompressed(Stream file)
-    {
-        int first = file.ReadByte();
-        int second = file.ReadByte();
-        file.Position = 0;
-        return first == 0x1f && second == 0x8b
-            ? new GZipStream(file, CompressionMode.Decompress)
-            : new BufferedStream(file);
     }
 
     /// <inheritdoc />

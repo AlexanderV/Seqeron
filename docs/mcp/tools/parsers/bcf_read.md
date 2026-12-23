@@ -14,7 +14,7 @@ Read a BCF 2.2 file (BGZF, gzip or uncompressed) into the records vcf_parse woul
 
 ## Description
 
-Reads a BCF 2.2 file (BGZF, gzip or uncompressed). Each record equals what `vcf_parse` gives for its VCF text (htslib `vcf_format`), with FORMAT keys and per-sample values added. A non-finite QUAL is returned as null.
+Reads a BCF 2.2 file (BGZF, gzip or uncompressed). Each record equals what `vcf_parse` gives for its VCF text (htslib `vcf_format`), with FORMAT keys and per-sample values added. A non-finite QUAL is returned as null. A truncated or corrupt file (BGZF without its end-of-file marker included) is an error.
 
 ## Core Documentation Reference
 
