@@ -29,6 +29,8 @@
     <ProjectReference Include="..\..\Algorithms\Seqeron.Genomics.Infrastructure\Seqeron.Genomics.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Algorithms\Seqeron.Genomics.IO\Seqeron.Genomics.IO.csproj" />
     <ProjectReference Include="..\..\Algorithms\Seqeron.Genomics.MolTools\Seqeron.Genomics.MolTools.csproj" />
+    <!-- MRNA-UTR-001: MrnaUtrDesign (namespace Seqeron.Genomics.MolTools) is hosted in Annotation next to MiRnaAnalyzer. -->
+    <ProjectReference Include="..\..\Algorithms\Seqeron.Genomics.Annotation\Seqeron.Genomics.Annotation.csproj" />
   </ItemGroup>
 
 </Project>

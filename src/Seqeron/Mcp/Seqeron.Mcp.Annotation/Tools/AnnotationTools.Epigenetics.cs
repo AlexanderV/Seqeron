@@ -300,4 +300,130 @@ public partial class AnnotationTools
             ("Roadmap18", (EpigeneticsAnalyzer.ChromHmmModel.Roadmap18CoreK27ac, EpigeneticsAnalyzer.CollapseRoadmap18Mnemonic)),
             ("Roadmap15", (EpigeneticsAnalyzer.ChromHmmModel.Roadmap15CoreMarks, EpigeneticsAnalyzer.CollapseRoadmap15Mnemonic)));
     }
+
+    /// <summary>M-bias table of bisulfite reads (Bismark methylation extractor).</summary>
+    [McpServerTool(Name = "bisulfite_mbias", Title = "Epigenetics — Bisulfite M-bias", ReadOnly = true)]
+    [Description("M-bias table of aligned bisulfite reads (Bismark methylation extractor M-bias.txt; Hansen 2012): methylated and unmethylated call counts per read number, context (CpG/CHG/CHH) and 1-based read position in sequencing orientation, used to choose the ignore* end trimming of methylation_from_bisulfite. Give bisulfiteReads (single-end) or readPairs (paired-end).")]
+    public static BisulfiteMBiasResult BisulfiteMBias(
+        [Description("Reference DNA sequence")] string referenceSequence,
+        [Description("Single-end bisulfite reads; not together with readPairs")] IReadOnlyList<BisulfiteReadDto>? bisulfiteReads = null,
+        [Description("Paired-end reads; not together with bisulfiteReads")] IReadOnlyList<BisulfiteReadPairDto>? readPairs = null,
+        [Description("Bases ignored at the 5' end of every read (read 1 of a pair); default 0")] int ignoreFivePrime = 0,
+        [Description("Bases ignored at the 3' end (read 1); default 0")] int ignoreThreePrime = 0,
+        [Description("Paired-end: bases ignored at the 5' end of read 2; default 0")] int ignoreFivePrimeRead2 = 0,
+        [Description("Paired-end: bases ignored at the 3' end of read 2; default 0")] int ignoreThreePrimeRead2 = 0,
+        [Description("Paired-end: count the overlap of the two mates twice (--include_overlap); default false")] bool includeOverlap = false,
+        [Description("Skip calls of bases with Phred quality below this value (needs qualities); default 0 = off")] int minBaseQuality = 0)
+    {
+        if (string.IsNullOrEmpty(referenceSequence))
+            throw new ArgumentException("Reference sequence cannot be null or empty", nameof(referenceSequence));
+
+        var options = new EpigeneticsAnalyzer.BisulfiteCallingOptions
+        {
+            IgnoreFivePrime = ignoreFivePrime,
+            IgnoreThreePrime = ignoreThreePrime,
+            IgnoreFivePrimeRead2 = ignoreFivePrimeRead2,
+            IgnoreThreePrimeRead2 = ignoreThreePrimeRead2,
+            IncludeOverlap = includeOverlap,
+            MinBaseQuality = minBaseQuality,
+        };
+
+        var table = IsPaired(bisulfiteReads, readPairs)
+            ? EpigeneticsAnalyzer.ComputeMBiasPairs(referenceSequence, readPairs!.Select(ToReadPair), options)
+            : EpigeneticsAnalyzer.ComputeMBias(referenceSequence, bisulfiteReads!.Select(ToRead), options);
+
+        return new BisulfiteMBiasResult(table
+            .Select(r => new MBiasPositionDto(
+                r.ReadNumber, r.Context.ToString(), r.Position, r.Methylated, r.Unmethylated, r.MethylationLevel))
+            .ToList());
+    }
+
+    /// <summary>Call narrow peaks from aligned reads (MACS3 callpeak).</summary>
+    [McpServerTool(Name = "call_peaks", Title = "Epigenetics — Call Peaks (MACS3 callpeak)", ReadOnly = true)]
+    [Description("Call ATAC-/ChIP-seq narrow peaks from aligned reads with the MACS3 3.1.0 callpeak algorithm (Zhang 2008): duplicate filtering, paired-peak fragment-size model (needs >= 100 paired peaks; otherwise use noModel or fixBimodal) or fixed extension, pileup, local lambda from control, Poisson -log10 p and Benjamini-Hochberg q scores. Broad peaks and summit splitting are not provided.")]
+    public static CallPeaksResult CallPeaks(
+        [Description("Treatment reads (0-based half-open, with strand) or, with pairedEnd, fragments")] IReadOnlyList<ReadIntervalDto> treatment,
+        [Description("Control (input) reads or fragments; omit for no control")] IReadOnlyList<ReadIntervalDto>? control = null,
+        [Description("Effective genome size (-g); default 2913022398 (hs)")] double effectiveGenomeSize = 2_913_022_398,
+        [Description("The intervals are sequenced fragments (-f BEDPE); default false")] bool pairedEnd = false,
+        [Description("Skip the fragment-size model and extend reads to extensionSize (--nomodel); default false")] bool noModel = false,
+        [Description("Fragment length for noModel / fixBimodal (--extsize); default 200")] int extensionSize = 200,
+        [Description("Shift of the 5' ends (--shift); default 0")] int shift = 0,
+        [Description("Fall back to extensionSize when the model cannot be built (--fix-bimodal); default false")] bool fixBimodal = false,
+        [Description("Lower fold-enrichment bound of model peaks (-m); default 5")] int modelFoldLower = 5,
+        [Description("Upper fold-enrichment bound of model peaks (-m); default 50")] int modelFoldUpper = 50,
+        [Description("Model band width (--bw); default 300")] int bandWidth = 300,
+        [Description("q-value cutoff (-q); default 0.05")] double qValueCutoff = 0.05,
+        [Description("p-value cutoff (-p); when given, replaces the q-value cutoff")] double? pValueCutoff = null,
+        [Description("Duplicates kept per position and strand (--keep-dup N); default 1")] int keepDuplicates = 1,
+        [Description("Keep all duplicates (--keep-dup all); default false")] bool keepAllDuplicates = false,
+        [Description("Choose the duplicate limit by the binomial rule (--keep-dup auto); default false")] bool autoKeepDuplicates = false,
+        [Description("Tag size (-s); default: mean length of the first 10 treatment reads")] int? tagSize = null,
+        [Description("Minimum peak length (--min-length); default the fragment size")] int? minLength = null,
+        [Description("Maximum gap merged inside a peak (--max-gap); default the tag size")] int? maxGap = null,
+        [Description("Small local lambda window (--slocal); default 1000, 0 = off")] int smallLocal = 1000,
+        [Description("Large local lambda window (--llocal); default 10000, 0 = off")] int largeLocal = 10000,
+        [Description("Use the background lambda only (--nolambda); default false")] bool noLambda = false,
+        [Description("Scale the smaller dataset to the larger (--scale-to large); default false")] bool scaleToLarge = false,
+        [Description("Minimum fold enrichment (--fe-cutoff); default 1.0")] double foldEnrichmentCutoff = 1.0,
+        [Description("Also return the pileup, lambda, p and q score tracks; default false")] bool includeTrack = false)
+    {
+        ArgumentNullException.ThrowIfNull(treatment);
+
+        var options = new EpigeneticsAnalyzer.PeakCallingOptions
+        {
+            EffectiveGenomeSize = effectiveGenomeSize,
+            PairedEnd = pairedEnd,
+            NoModel = noModel,
+            ExtensionSize = extensionSize,
+            Shift = shift,
+            FixBimodal = fixBimodal,
+            ModelFoldLower = modelFoldLower,
+            ModelFoldUpper = modelFoldUpper,
+            BandWidth = bandWidth,
+            QValueCutoff = qValueCutoff,
+            PValueCutoff = pValueCutoff,
+            KeepDuplicates = keepAllDuplicates ? null : keepDuplicates,
+            AutoKeepDuplicates = autoKeepDuplicates,
+            TagSize = tagSize,
+            MinLength = minLength,
+            MaxGap = maxGap,
+            SmallLocal = smallLocal,
+            LargeLocal = largeLocal,
+            NoLambda = noLambda,
+            ScaleToLarge = scaleToLarge,
+            FoldEnrichmentCutoff = foldEnrichmentCutoff,
+            IncludeTrack = includeTrack,
+        };
+
+        var result = EpigeneticsAnalyzer.CallPeaks(treatment.Select(ToInterval), control?.Select(ToInterval), options);
+
+        return new CallPeaksResult(
+            result.Peaks.Select(p => new CalledPeakDto(
+                p.Chromosome, p.Start, p.End, p.Summit, p.Pileup, p.FoldEnrichment, p.PValueScore, p.QValueScore)).ToList(),
+            result.FragmentSize, result.TagSize, result.TreatmentTotal, result.ControlTotal, result.AlternativeFragmentSizes,
+            includeTrack
+                ? result.Track.Select(s => new PeakTrackSegmentDto(
+                    s.Chromosome, s.Start, s.End, s.Treatment, s.Lambda, s.PValueScore, s.QValueScore)).ToList()
+                : null);
+    }
+
+    private static EpigeneticsAnalyzer.ReadInterval ToInterval(ReadIntervalDto r) =>
+        new(r.Chromosome, r.Start, r.End, r.ReverseStrand);
+
+    private static EpigeneticsAnalyzer.BisulfiteRead ToRead(BisulfiteReadDto r) =>
+        new(r.ReadSequence, r.StartPosition, r.ReverseStrand) { ComplementaryStrand = r.ComplementaryStrand, Qualities = r.Qualities };
+
+    private static EpigeneticsAnalyzer.BisulfiteReadPair ToReadPair(BisulfiteReadPairDto p) =>
+        new(ToRead(p.Read1), ToRead(p.Read2));
+
+    // Exactly one of the single-end reads and the read pairs must be given; true for pairs.
+    private static bool IsPaired(IReadOnlyList<BisulfiteReadDto>? reads, IReadOnlyList<BisulfiteReadPairDto>? pairs)
+    {
+        bool single = reads is { Count: > 0 };
+        bool paired = pairs is { Count: > 0 };
+        if (single == paired)
+            throw new ArgumentException("Give either bisulfiteReads or readPairs (non-empty)", nameof(reads));
+        return paired;
+    }
 }

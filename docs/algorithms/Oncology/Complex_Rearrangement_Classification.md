@@ -12,7 +12,8 @@
 
 - `DetectChromothripsis` calls **chromothripsis** from somatic SV and total copy-number calls with the ShatterSeek method of
   Cortés-Ciriano et al. (2020) [2]: interleaved SV clusters, three statistical tests, high / low confidence, multi-chromosome events.
-- `DetectChromoplexy` finds **chromoplexy** chains with the rules of gGnome `chromoplexy()` [5].
+- `FindRearrangementChains` finds **chromoplexy** chains with the statistical method of ChainFinder (Baca et al. 2013) [6].
+- `DetectChromoplexy` finds chromoplexy chains with the distance rules of gGnome `chromoplexy()` [5].
 - `ClassifyComplexRearrangement` and `TestBreakpointClustering` are first-pass screens for callers that only have a copy-number
   profile, an SV count or breakpoint positions.
 
@@ -62,6 +63,23 @@ Junctions whose breakends of opposite strand are < 10 kb apart form a chain (sma
 copy number > 3 are left out). A chain is reported when it has ≥ 3 junctions and its long junctions (≥ 10 Mb or interchromosomal)
 leave ≥ 3 footprints after padding every breakend by 10 Mb. `ChainFraction` compares the chain with other junctions within 1 Mb.
 
+### 2.3a Rearrangement chains (ChainFinder) [6]
+
+Source: Extended Experimental Procedures (EEP) of [6], "Detection of Chained Rearrangements and Deletions".
+
+1. **Graph.** Nodes are breakpoints. Edges are fusions, neighbouring breakpoints of different rearrangements within 1 Mb, and deletion bridges.
+2. **Independent model.** For neighbours at distance L: `P = 1 − (1 − 2·μ_local)^L`, `μ_local = μ_global·ρ`. μ_global is the number of
+   breakpoints per base of the tumour, ρ the number of cohort tumours with a breakpoint in the 1 Mb window, scaled.
+3. **Direct links.** P is rejected at FDR 10⁻² (Benjamini–Hochberg over all neighbour pairs).
+4. **Deletion bridges.** A deletion whose left boundary has a '+' breakpoint and whose right boundary has a '-' breakpoint, each within 8 SNP
+   probes, from two different fusions. Competing bridges: two are compatible when they share no breakpoint and, if they overlap, the
+   overlap is lower than the rest. Kept are the bridges that belong to every compatible combination with the most breakpoints.
+5. **Cycles.** Two independent events need two neighbour pairs of the cycle to arise by chance: every product P_i·P_j is tested with Holm's
+   procedure at a family-wise error rate of 10⁻². If all are rejected, the rearrangements of the cycle belong to one chain.
+6. **Finalization.** Bridges between two chains combine them; other bridges and neighbour pairs without a rejected model are dropped.
+   A chain has ≥ 3 rearrangements; ≥ 5 is the size [6] counts as "chromoplectic" (`IsChromoplectic`).
+7. **Disrupted genes** (`GetGenesDisruptedByChain`): overlap with a deletion bridge, or ≤ 10 kb from another breakpoint of the chain.
+
 ### 2.4 First-pass screens
 
 - `ClassifyComplexRearrangement`: chromothripsis pattern when the profile has ≥ 10 copy-number changes [4] over 2–3 states [1], a
@@ -81,6 +99,8 @@ leave ≥ 3 footprints after padding every breakend by 10 Mb. `ChainFraction` co
 | INV-05 | IsClustered ⇔ CV > 1 and p < 0.05; equal gaps are never clustered. |
 | INV-06 | Results of `DetectChromothripsis` do not depend on the order of SVs, breakends or segments, nor on split segments. |
 | INV-07 | A region is called only when its fragment joins test passes. |
+| INV-08 | Chains of `FindRearrangementChains` are disjoint and do not depend on the order of SVs or breakends. |
+| INV-09 | Adding neighbour pairs to a cycle never makes a cycle pass that failed (the search relies on it). |
 
 ## 3. Contract
 
@@ -92,6 +112,9 @@ leave ≥ 3 footprints after padding every breakend by 10 Mb. `ChainFraction` co
 | `TotalCopyNumberSegment` | Chromosome, start, end, integer total copy number, optional minor copy number. |
 | `ChromothripsisOptions` | FDR 0.2, link margin 10 kb, lengths (hg19 mappable by default, `ChromosomeLengthsHg38` available), excluded chromosomes (Y, M), sarcoma flag, ploidy. |
 | `ChromoplexyOptions` | gGnome defaults; `MinChromosomes` = 3 gives the rule used in [2]. |
+| `CopyNumberLevelSegment` | Segment with a level on any monotone scale (log2 ratio or copies); only comparisons are used. |
+| `ChainFinderOptions` | Published thresholds; `ProbePositions` or `BoundaryToleranceBp` is required with a copy-number profile; lengths GRCh37 by default. |
+| `otherTumors` | The rest of the cohort, for ρ. Without it ρ is uniform. |
 | `ComplexRearrangementInput` | Copy numbers in genomic order and the number of clustered SVs. |
 
 ### 3.2 Outputs
@@ -110,13 +133,17 @@ negative copy numbers or a minor copy number above half of the total → `Argume
 ## 4. Complexity
 
 `DetectChromothripsis`: O(n²) in the SVs of one chromosome in the worst case (heavily overlapping spans).
-`DetectChromoplexy`: near-linear for sparse breakends, O(n²) worst case. `TestBreakpointClustering`: O(m log m).
+`DetectChromoplexy`: near-linear for sparse breakends, O(n²) worst case.
+`FindRearrangementChains`: deciding whether an accepted cycle passes through an edge, and choosing between competing bridges, are exact
+searches with exponential worst case. `MaxSearchSteps` limits each; `IsSearchComplete` is false when a limit was reached (the undecided link is
+then not made). 1,000 SVs: about 0.1 s spread over the genome, about 1.5 s in three 40 Mb regions. `TestBreakpointClustering`: O(m log m).
 
 ## 5. Implementation Notes
 
 ### 5.1 Location
 
 - [OncologyAnalyzer.ComplexRearrangements.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ComplexRearrangements.cs): `DetectChromothripsis`, `DetectChromoplexy`, `ClassifyFragmentJoin`
+- [OncologyAnalyzer.RearrangementChains.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.RearrangementChains.cs): `FindRearrangementChains`, `GetGenesDisruptedByChain`
 - [OncologyAnalyzer.ClinicalMisc.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.ClinicalMisc.cs): `ClassifyComplexRearrangement`, `TestBreakpointClustering`, `CountCopyNumberStateOscillations`
 - [StatisticsHelper.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Infrastructure/StatisticsHelper.cs): the three tests and the FDR correction
 
@@ -128,8 +155,8 @@ mappable hg19 chromosome lengths are the values ShatterSeek ships.
 
 ### 5.3 Not covered
 
-- **ChainFinder** [6], the original chromoplexy method: its probability model was not reachable (publisher pages refuse access), so
-  only the gGnome distance rule is available.
+- **The original ChainFinder program** (MATLAB) could not be obtained, so `FindRearrangementChains` was checked against an independent
+  transcription of the published text, not against the program. The simulations of [6] (scrambled and matched genomes) are not included.
 - **Chromoanasynthesis**: the authors of [2] state that separating it from chromothripsis systematically is challenging and did it by hand.
 - **Criterion D** needs haplotype-phased SVs; **fragment order** (part of E) and **F** have no implemented procedure in ShatterSeek, and
   SN §2 says the walk "is not used in practice". Criterion C is reported (`AlternatingLohBlocks`) but, as in [2], not used for calling.
@@ -153,6 +180,20 @@ the exponential test needs ≥ 6 breakpoints; a junction with both breakends at 
 polyploid tumour satisfy two timing rules and stay undetermined. The Kolmogorov–Smirnov test takes its rate from the same data, as the
 published method does; this makes it conservative.
 
+### 5.5 ChainFinder: choices where the text is open
+
+| # | Text of [6] | Here |
+|---|-------------|------|
+| 1 | ρ is scaled "such that the sum of μ_local across all windows is equal to μ_global" | the *average* over the genome equals μ_global. A literal sum would make every rate about 3,000 times too small; Figure S2C shows P of simulated tumours starting at 1 |
+| 2 | which breakpoint's window gives μ_local for a pair is not said | the higher of the two rates (larger P) |
+| 3 | neighbours of one fusion | not tested: the edge needs "two distinct rearrangements" |
+| 4 | "deletion segment" is not defined | any interval between a drop and a later rise that stays below its higher flank; `MaxDeletedLevel` can demand an absolute level |
+| 5 | "within 8 SNP probes (typically … several thousand base-pairs)" | probe count when positions are given, otherwise a distance the caller states |
+| 6 | cycles with fewer than two neighbour pairs | no scenario of the independent model exists, so the cycle is accepted |
+| 7 | a bridge parallel to a neighbour pair | the bridge replaces the pair in cycles and does not vouch for itself |
+| 8 | bridges "link distinct chains" but are kept only when the ends "arose non-independently" | they join two chains of ≥ 3 rearrangements; a bridge to a rearrangement outside every chain is dropped unless a cycle supports it |
+| 9 | "copy-neutral rearrangement" (genes) | every breakpoint of the chain that is not the end of a retained bridge |
+
 ## 6. Edge Cases
 
 | Case | Behaviour |
@@ -161,6 +202,8 @@ published method does; this makes it conservative.
 | Staircase 1,2,3,1,2,3,… | oscillation length 2, confidence None, not called |
 | Equal neighbouring segments | merged |
 | < 3 breakpoints, or all at one position | not clustered, p = NaN |
+| Two breakpoints at one position | P = 0, linked |
+| SV on a contig without a length | ignored by `FindRearrangementChains` |
 | No copy-number segments | regions reported, not called (except sarcoma rule iii) |
 
 ## 7. Examples
@@ -172,14 +215,17 @@ var calls = regions.Where(r => r.Confidence != OncologyAnalyzer.ChromothripsisCo
 
 var chains = OncologyAnalyzer.DetectChromoplexy(svs);
 
+var chainFinder = OncologyAnalyzer.FindRearrangementChains(svs, log2Profile, otherTumors,
+    new OncologyAnalyzer.ChainFinderOptions { BoundaryToleranceBp = 5_000 });
+
 var screen = OncologyAnalyzer.ClassifyComplexRearrangement(
     new OncologyAnalyzer.ComplexRearrangementInput(new[] { 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2 }, StructuralVariantCount: 12));
 // Chromothripsis, High, 10 changes, 11 oscillating segments, 2 states
 ```
 
-- Tests: [DetectChromothripsis](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectChromothripsis_Tests.cs), [ClassifyComplexRearrangement](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifyComplexRearrangement_Tests.cs), [StatisticsHelper](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/StatisticsHelper_GoodnessOfFit_Tests.cs)
+- Tests: [FindRearrangementChains](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_FindRearrangementChains_Tests.cs), [DetectChromothripsis](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_DetectChromothripsis_Tests.cs), [ClassifyComplexRearrangement](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifyComplexRearrangement_Tests.cs), [StatisticsHelper](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Core/StatisticsHelper_GoodnessOfFit_Tests.cs)
 - Evidence: [ONCO-SV-001-Evidence.md](../../Evidence/ONCO-SV-001-Evidence.md); TestSpec: [ONCO-SV-001.md](../../../tests/TestSpecs/ONCO-SV-001.md)
-- Oracles: `tools/review/oracles/B25/sv_shatterseek_oracle.R`, `sv_gGnome_chromoplexy_oracle.R`
+- Oracles: `tools/review/oracles/B25/sv_shatterseek_oracle.R`, `sv_gGnome_chromoplexy_oracle.R`, `sv_chainfinder_oracle.py`
 
 ## 8. References
 
@@ -188,4 +234,4 @@ var screen = OncologyAnalyzer.ClassifyComplexRearrangement(
 3. Magrangeas F, Avet-Loiseau H, Munshi NC, Minvielle S. 2011. Chromothripsis identifies a rare and aggressive entity among newly diagnosed multiple myeloma patients. Blood 118(3):675–678. https://doi.org/10.1182/blood-2011-03-344069
 4. Zhang C-Z et al. 2013. Chromothripsis and beyond: rapid genome evolution from complex chromosomal rearrangements. Genes & Development 27:2513–2530. https://pmc.ncbi.nlm.nih.gov/articles/PMC3861665/ (review stating the Korbel & Campbell criteria)
 5. Hadi K, et al. 2020. Distinct Classes of Complex Structural Variation Uncovered across Thousands of Cancer Genome Graphs. Cell 183:197–210. Code: https://github.com/mskilab-org/gGnome
-6. Baca SC, et al. 2013. Punctuated Evolution of Prostate Cancer Genomes. Cell 153:666–677.
+6. Baca SC, et al. 2013. Punctuated Evolution of Prostate Cancer Genomes. Cell 153:666–677, with Extended Experimental Procedures. https://doi.org/10.1016/j.cell.2013.03.021

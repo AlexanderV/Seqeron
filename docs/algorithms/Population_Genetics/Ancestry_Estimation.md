@@ -117,7 +117,7 @@ The binary accepts some malformed specifications silently (`male:1;female:2`); h
 
 Unsupervised and bootstrap entry points require equal genotype lengths and at least one genotype per individual (`ArgumentException`, no skipping); a SNP without any genotype has F = NaN. `AncestryModelResult` carries `Individuals`, `Populations` (frequencies of the counted allele; ADMIXTURE's `.P` refers to the other `.bed` allele), `LogLikelihood`, `Iterations`, `Converged`, `Bootstrap`.
 
-Genotypes are indexed parallel to the reference allele-frequency vectors. Empty `individuals` or empty `referencePops` → empty result. An individual whose genotype length ≠ the panel SNP count is skipped. A genotype value outside {0,1,2} is missing: that SNP contributes no likelihood term and is excluded from J. A SNP whose observed allele has frequency 0 in every panel (likelihood 0 for every q) is excluded the same way. `ArgumentException`: panels of different length, frequency outside [0,1] or NaN, duplicate population id, null list, or an individual with no informative genotype (ADMIXTURE stops on an all-missing individual). `ArgumentNullException` / `ArgumentOutOfRangeException` for null arguments and invalid `maxIterations`, `tolerance`, `algorithm`.
+Genotypes are indexed parallel to the reference allele-frequency vectors. Empty `individuals` or empty `referencePops` → empty result. A genotype value outside {0,1,2} is missing: that SNP contributes no likelihood term and is excluded from J. A SNP whose observed allele has frequency 0 in every panel (likelihood 0 for every q) is excluded the same way. `ArgumentException`: an individual whose genotype length ≠ the panel SNP count (the message names the individual, as in the bootstrap entry point), panels of different length, frequency outside [0,1] or NaN, duplicate population id, null list, or an individual with no informative genotype (ADMIXTURE stops on an all-missing individual). `ArgumentNullException` / `ArgumentOutOfRangeException` for null arguments and invalid `maxIterations`, `tolerance`, `algorithm`.
 
 ## 4. Algorithm
 
@@ -180,7 +180,7 @@ Genotypes are indexed parallel to the reference allele-frequency vectors. Empty 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | Iteration budget via `maxIterations` plus Eq. 5 stop | Assumption | With EM the budget/criterion can stop short of the maximum (observed |Δq| up to 0.13 at defaults); block relaxation does not | accepted | Evidence Assumption 1 |
-| 2 | Out-of-range genotype treated as missing; length-mismatch individual skipped | Assumption | Determines which SNPs/individuals contribute | accepted | Evidence Assumption 2 |
+| 2 | Out-of-range genotype treated as missing | Assumption | Determines which SNPs contribute | accepted | Evidence Assumption 2 |
 
 ## 6. Edge Cases and Limitations
 
@@ -189,7 +189,7 @@ Genotypes are indexed parallel to the reference allele-frequency vectors. Empty 
 | Case | Expected Behavior | Rationale |
 |------|-------------------|-----------|
 | Empty individuals or empty reference panels | Empty result | Nothing to estimate |
-| Genotype length ≠ panel SNP count | Individual skipped | Index alignment cannot be guaranteed (ASM-04) |
+| Genotype length ≠ panel SNP count | `ArgumentException` naming the individual | Index alignment cannot be guaranteed (ASM-04); ADMIXTURE input is one genotype matrix, so every individual covers every SNP |
 | Genotype value outside {0,1,2} | SNP skipped (missing) | No binomial term in Eq. 2 |
 | No informative SNP for an individual | `ArgumentException` | q undefined; ADMIXTURE rejects it |
 | Allele absent from every panel at a SNP | SNP skipped | Term is −∞ for every q |

@@ -786,7 +786,7 @@ public static partial class OncologyAnalyzer
     /// 10 kb of each other form a chain; a chain of at least 3 junctions whose long-distance junctions (≥ 10 Mb or
     /// interchromosomal) leave at least 3 footprints separated by more than 20 Mb is reported.
     /// </summary>
-    /// <remarks>This is a distance rule. The statistical independence test of ChainFinder (Baca et al. 2013) is not implemented.</remarks>
+    /// <remarks>This is a distance rule. <see cref="FindRearrangementChains"/> is the original statistical method (ChainFinder, Baca et al. 2013).</remarks>
     /// <param name="rearrangements">Somatic SV calls of one tumour.</param>
     /// <param name="options">Settings; null for the gGnome defaults.</param>
     /// <returns>The chains, ordered by their first junction.</returns>

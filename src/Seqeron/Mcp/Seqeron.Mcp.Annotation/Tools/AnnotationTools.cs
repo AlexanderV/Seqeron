@@ -233,7 +233,7 @@ public partial class AnnotationTools
 
     /// <summary>CPAT coding probability of a transcript.</summary>
     [McpServerTool(Name = "cpat_coding_probability", Title = "Annotation — CPAT Coding Probability", ReadOnly = true)]
-    [Description("CPAT (Wang et al. 2013): find ORF candidates in a transcript, score each by transcript length, ORF length, Fickett TESTCODE and hexamer score, and return the logistic coding probability (coding when >= cutoff) plus the best candidate. The model is either a built-in one (builtInModel 'human' = GENCODE v50, cutoff 0.38966; 'mouse' = GENCODE vM39, cutoff 0.41002; 'fly' = Ensembl 116 / FlyBase BDGP6.54, cutoff 0.36261: each trained by this library on open-access data; no zebrafish model) or the hexamer tables and logistic coefficients of any CPAT model supplied by the caller (e.g. CPAT's Human model: intercept -7.8284881840360567, mRNA -5.4831277888113823e-05, ORF 0.011187815405519514, Fickett 3.4471695641643225, Hexamer 6.068275924110611, cutoff 0.364). Give builtInModel OR all nine model values, not both.")]
+    [Description("CPAT (Wang et al. 2013): find ORF candidates in a transcript, score each by transcript length, ORF length, Fickett TESTCODE and hexamer score, and return the logistic coding probability (coding when >= cutoff) plus the best candidate. The model is either a built-in one (builtInModel 'human' = GENCODE v50, cutoff 0.38966; 'mouse' = GENCODE vM39, cutoff 0.41002; 'fly' = Ensembl 116 / FlyBase BDGP6.54, cutoff 0.36261; 'zebrafish' = Ensembl 116 + NCBI RefSeq GRCz11, cutoff 0.42500: each trained by this library on open data) or the hexamer tables and logistic coefficients of any CPAT model supplied by the caller (e.g. CPAT's Human model: intercept -7.8284881840360567, mRNA -5.4831277888113823e-05, ORF 0.011187815405519514, Fickett 3.4471695641643225, Hexamer 6.068275924110611, cutoff 0.364). Give builtInModel OR all nine model values, not both.")]
     public static CpatCodingProbabilityResult CpatCodingProbability(
         [Description("Transcript DNA sequence (T, not U)")] string sequence,
         [Description("Coding hexamer table: 6-mer -> frequency (omit with builtInModel)")] IReadOnlyDictionary<string, double>? codingHexamerFrequencies = null,
@@ -250,7 +250,7 @@ public partial class AnnotationTools
         [Description("Start codons (default ATG); an empty list lets any non-stop codon open an ORF")] IReadOnlyList<string>? startCodons = null,
         [Description("Stop codons (default TAG, TAA, TGA)")] IReadOnlyList<string>? stopCodons = null,
         [Description("Pick the best candidate by length instead of probability (CPAT --best-orf l)")] bool bestByLength = false,
-        [Description("Built-in model name ('human', 'mouse' or 'fly'; case-insensitive); replaces the nine model values")] string? builtInModel = null)
+        [Description("Built-in model name ('human', 'mouse', 'fly' or 'zebrafish'; case-insensitive); replaces the nine model values")] string? builtInModel = null)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
@@ -1070,43 +1070,59 @@ public partial class AnnotationTools
 
     /// <summary>Simulate bisulfite conversion of a DNA sequence.</summary>
     [McpServerTool(Name = "simulate_bisulfite_conversion", Title = "Epigenetics — Simulate Bisulfite Conversion", ReadOnly = true)]
-    [Description("Simulate bisulfite conversion (Frommer 1992): unmethylated C → T, protected (methylated) C stays C. Optionally convert the bottom strand (forward G → A) and model incomplete conversion: each unprotected cytosine escapes with probability nonConversionRate, drawn from a seeded stream (one draw per unprotected cytosine in index order; same seed = same result).")]
+    [Description("Simulate bisulfite conversion (Frommer 1992): unmethylated C → T, protected (methylated) C stays C. Optionally convert the bottom strand (forward G → A) and model incomplete conversion: each unprotected cytosine escapes with probability nonConversionRate and, with methylatedConversionRate, each protected (5mC) cytosine is over-converted with that probability; draws come from a seeded stream in index order (with methylatedConversionRate = 0 one draw per unprotected cytosine only, otherwise one per target cytosine; same seed = same result).")]
     public static SimulateBisulfiteConversionResult SimulateBisulfiteConversion(
         [Description("Nucleotide sequence")] string sequence,
         [Description("0-based positions of methylated cytosines (protected from conversion); null for fully unmethylated. For the bottom strand: the forward index of the opposite G")] IReadOnlyList<int>? methylatedPositions = null,
         [Description("Convert the bottom strand instead of the top strand (forward G → A, the Bismark GA read orientation); default false")] bool reverseStrand = false,
         [Description("Probability in [0,1] that an unprotected cytosine escapes conversion (incomplete conversion); default 0 = complete conversion")] double nonConversionRate = 0.0,
-        [Description("Seed of the random stream used when nonConversionRate > 0 (default 0); same arguments and seed give the same sequence")] int seed = 0)
+        [Description("Seed of the random stream used when a conversion rate is > 0 (default 0); same arguments and seed give the same sequence")] int seed = 0,
+        [Description("Probability in [0,1] that a methylated (protected) cytosine is nevertheless converted (over-conversion); default 0")] double methylatedConversionRate = 0.0)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
         IReadOnlySet<int>? set = methylatedPositions is null ? null : new HashSet<int>(methylatedPositions);
-        var converted = EpigeneticsAnalyzer.SimulateBisulfiteConversion(sequence, set, nonConversionRate, seed, reverseStrand);
+        var converted = EpigeneticsAnalyzer.SimulateBisulfiteConversion(
+            sequence, set, nonConversionRate, methylatedConversionRate, seed, reverseStrand);
         return new SimulateBisulfiteConversionResult(converted);
     }
 
     /// <summary>Compute per-cytosine methylation levels from bisulfite reads.</summary>
     [McpServerTool(Name = "methylation_from_bisulfite", Title = "Epigenetics — Methylation From Bisulfite", ReadOnly = true)]
-    [Description("Compute per-cytosine methylation levels from bisulfite sequencing reads aligned to a reference (Bismark methylation_call): top-strand read C = methylated / T = unmethylated, bottom-strand read (reverseStrand) G = methylated / A = unmethylated. Contexts default to CpG; CHG/CHH optional. Optionally merge the two strands of each symmetric CpG (Bismark coverage2cytosine --merge_CpG).")]
+    [Description("Compute per-cytosine methylation levels from bisulfite sequencing reads aligned to a reference (Bismark methylation_call): top-strand read C = methylated / T = unmethylated, bottom-strand read (reverseStrand) G = methylated / A = unmethylated. Contexts default to CpG; CHG/CHH optional. Optionally merge the two strands of each symmetric CpG (Bismark coverage2cytosine --merge_CpG). Give bisulfiteReads (single-end) or readPairs (paired-end: the overlap of the mates is counted once, Bismark --no_overlap), with optional M-bias end trimming (Bismark --ignore*) and a base-quality filter.")]
     public static FindMethylationSitesResult MethylationFromBisulfite(
         [Description("Reference DNA sequence")] string referenceSequence,
-        [Description("Bisulfite reads with 0-based start positions on the reference; reverseStrand marks a read of the original bottom strand")] IReadOnlyList<BisulfiteReadDto> bisulfiteReads,
+        [Description("Single-end bisulfite reads with 0-based start positions on the reference; reverseStrand marks a read of the original bottom strand. Not together with readPairs")] IReadOnlyList<BisulfiteReadDto>? bisulfiteReads = null,
         [Description("Contexts to report: any of CpG, CHG, CHH (case-insensitive); default [\"CpG\"]")] IReadOnlyList<string>? contexts = null,
         [Description("Merge the top- and bottom-strand counts of every CpG into one unit (position of the top-strand C, context CG); default false")] bool mergeStrands = false,
         [Description("With mergeStrands: also merge CHG sites (top C with the bottom cytosine two bases downstream); default false")] bool mergeChg = false,
-        [Description("With mergeStrands: do not merge a CpG whose two strands are both measured and differ in level by more than this fraction (Bismark --discordance / 100); default none")] double? maxStrandDiscordance = null)
+        [Description("With mergeStrands: do not merge a CpG whose two strands are both measured and differ in level by more than this fraction (Bismark --discordance / 100); default none")] double? maxStrandDiscordance = null,
+        [Description("Paired-end reads (read1, read2 of one fragment; the strand fields of read1 give the pair's strand). Not together with bisulfiteReads")] IReadOnlyList<BisulfiteReadPairDto>? readPairs = null,
+        [Description("Bases ignored at the 5' end of every read (read 1 of a pair), Bismark --ignore; default 0")] int ignoreFivePrime = 0,
+        [Description("Bases ignored at the 3' end (read 1), Bismark --ignore_3prime; default 0")] int ignoreThreePrime = 0,
+        [Description("Paired-end: bases ignored at the 5' end of read 2, Bismark --ignore_r2; default 0")] int ignoreFivePrimeRead2 = 0,
+        [Description("Paired-end: bases ignored at the 3' end of read 2, Bismark --ignore_3prime_r2; default 0")] int ignoreThreePrimeRead2 = 0,
+        [Description("Paired-end: count the overlap of the two mates twice (Bismark --include_overlap); default false")] bool includeOverlap = false,
+        [Description("Skip calls of bases with Phred quality below this value (methylKit processBismarkAln minqual; needs qualities); default 0 = off")] int minBaseQuality = 0)
     {
         if (string.IsNullOrEmpty(referenceSequence))
             throw new ArgumentException("Reference sequence cannot be null or empty", nameof(referenceSequence));
-        if (bisulfiteReads is null || bisulfiteReads.Count == 0)
-            throw new ArgumentException("Bisulfite reads cannot be null or empty", nameof(bisulfiteReads));
 
         var contextSet = ParseCytosineContexts(contexts is { Count: > 0 } ? contexts : new[] { "CpG" }, nameof(contexts));
+        var options = new EpigeneticsAnalyzer.BisulfiteCallingOptions
+        {
+            IgnoreFivePrime = ignoreFivePrime,
+            IgnoreThreePrime = ignoreThreePrime,
+            IgnoreFivePrimeRead2 = ignoreFivePrimeRead2,
+            IgnoreThreePrimeRead2 = ignoreThreePrimeRead2,
+            IncludeOverlap = includeOverlap,
+            MinBaseQuality = minBaseQuality,
+        };
 
-        var reads = bisulfiteReads.Select(r => new EpigeneticsAnalyzer.BisulfiteRead(r.ReadSequence, r.StartPosition, r.ReverseStrand));
-        IEnumerable<EpigeneticsAnalyzer.MethylationSite> sites =
-            EpigeneticsAnalyzer.CalculateMethylationFromBisulfite(referenceSequence, reads, contextSet);
+        IEnumerable<EpigeneticsAnalyzer.MethylationSite> sites = IsPaired(bisulfiteReads, readPairs)
+            ? EpigeneticsAnalyzer.CalculateMethylationFromBisulfitePairs(referenceSequence, readPairs!.Select(ToReadPair), options, contextSet)
+            : EpigeneticsAnalyzer.CalculateMethylationFromBisulfite(referenceSequence, bisulfiteReads!.Select(ToRead), contextSet, options);
         if (mergeStrands)
             sites = EpigeneticsAnalyzer.MergeStrands(sites, mergeChg, maxStrandDiscordance);
 

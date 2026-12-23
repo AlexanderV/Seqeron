@@ -105,6 +105,7 @@ where the expectation and standard deviation are taken over SNPs whose derived a
 | `coreIndex` | `int` | required | Index of focal SNP | 0 ≤ coreIndex < positions.Count |
 | `options` | `IhsOptions?` | Voight defaults | `MinEhh` 0.05, `IncludeEdges` false, `MinMaf` 0.05 (strict `>`), `GapScale` 20000, `MaxGap` 200000 (null = off) [1][3][5] | MinEhh ∈ [0,1), MinMaf ∈ [0,0.5], gaps > 0 |
 | `mapPositions` | `IReadOnlyList<double>?` | null | Genetic-map positions to integrate over (physical `positions` still drive the gap rules) | non-decreasing, same length |
+| `options.IsAccessible` (`IhsOptions`, `XpEhhOptions`) | `IReadOnlyList<bool>?` | null | Genome accessibility mask, element i = base at 1-based position i + 1 (scikit-allel `is_accessible`). The step between neighbouring markers is scaled by (accessible bases from the left marker, inclusive, to the right marker, exclusive) / physical gap and `GapScale` is **not** applied; `MaxGap` still tests the physical gap [5] | length > last position, positions ≥ 1; iHS and scikit-allel XP-EHH only (iHH12 and selscan XP-EHH throw) | The mask is copied when the options are built.
 | `scores` | `IReadOnlyList<(double Unstandardized, double DerivedAlleleFrequency)>` | required | iHS values with derived freq (`StandardizeIHS`) | non-null |
 | `binCount` | `int` | 20 | Equal-width derived-frequency bins over [0,1] | ≥ 1; default width 0.05 (free parameter: rehh 0.025, scikit-allel similar-sized allele-count bins) |
 | `standardizedScores` | `IReadOnlyList<double>` | required | Per-SNP standardized iHS in genomic order (`ScanForSelection`) | non-null |
@@ -220,7 +221,7 @@ problem. Two other public members exist besides the canonical pipeline:
 
 **Not implemented:**
 
-- accessibility-based distances (scikit-allel `is_accessible`).
+- (none) - accessibility-based distances (scikit-allel `is_accessible`) are `IhsOptions.IsAccessible` / `XpEhhOptions.IsAccessible` (see 6.5).
 
 ### 5.4 Deviations and Assumptions
 
@@ -295,6 +296,7 @@ long derived haplotype (candidate positive selection on the derived allele) [1].
 | Date | Version | Changes |
 |------|---------|---------|
 | 2026-06-13 | 1.0 | Initial canonical iHS pipeline (POP-SELECT-001). |
+| 2026-12-23 | 2.1 | R3-WP-E: `IsAccessible` option (scikit-allel `is_accessible`) for iHS and XP-EHH. |
 | 2026-12-23 | 2.0 | B16 review: `IhsOptions` (edge rule, MAF filter, gap rules, cutoff), EHH ≤ cutoff, NaN for undefined values, incremental EHH, map positions; precomputed-curve overload validates input; fabricated Fst p-value removed. Verified against scikit-allel 1.3.13 and rehh 3.2.3. |
 
 ## 8. References
@@ -304,6 +306,10 @@ long derived haplotype (candidate positive selection on the derived allele) [1].
 3. Szpiech ZA, Hernandez RD. 2014. selscan: an efficient multi-threaded program to perform EHH-based scans for positive selection. Molecular Biology and Evolution 31(10):2824–2827. https://doi.org/10.1093/molbev/msu211
 4. Gautier M, Klassmann A, Vitalis R. rehh package vignette. CRAN. https://cran.r-project.org/web/packages/rehh/vignettes/rehh.html
 5. Miles A et al. scikit-allel 1.3.13 `allel.ihs`, `allel.ehh_decay`, `allel/opt/stats.pyx` (`ihh01_scan`, `ssl2ihh`), `compute_ihh_gaps`.
+
+### 6.5 Accessibility-based distances (2026-12-23, R3-WP-E)
+
+scikit-allel 1.3.13 `compute_ihh_gaps` (read from the installed source): with `is_accessible` the genetic or physical step `diff(map_pos)` is multiplied by `accessible_gaps / physical_gaps`, where `accessible_gaps[i-1] = count_nonzero(is_accessible[pos[i-1]-1 : pos[i]-1])`; this **replaces** the `gap_scale` rescaling (`elif`), and `max_gap` is applied afterwards to the physical gaps. Only `ihs` and `xpehh` call it. `IhsOptions.IsAccessible` and `XpEhhOptions.IsAccessible` implement exactly this inside `IntegrateWithStepper` (prefix sums of the mask, cached per mask object). They are rejected for `CalculateIhh12` and for the selscan XP-EHH method, where the sources define no accessibility rule. Oracle: scikit-allel `ihs` (`min_maf` 0, `include_edges`, sign reversed) and `xpehh` with random masks, random `gap_scale` / `max_gap`, 4 x 60 data sets (3,432 iHS and 7,650 XP-EHH values, relative difference 1e-9 or better); fixed values in `PopulationGeneticsAnalyzer_Accessibility_Tests`.
 
 ### 6.4 Selection scans beyond phased iHS: unphased iHS, nSL, iHH12, XP-EHH, Rsb (2026-12-23, audit A18-A20)
 

@@ -10,7 +10,7 @@ alpha caveat) is delegated to `bio-rigor` — not restated here.
 
 | Tool | Key params (default) |
 |---|---|
-| `analyze_centromere` | `windowSize=100000`, `minAlphaSatelliteContent=0.3` (extends while repeat ≥ 70% of threshold) |
+| `analyze_centromere` | `windowSize=100000`, `minAlphaSatelliteContent=0.3` (shortest region in bp; minimum fraction of it covered by the repeat) |
 | `analyze_telomeres` | `telomereRepeat=TTAGGG` (5′ matched vs reverse-complement `CCCTAA`), `searchLength=10000`, `minTelomereLength=500`, `criticalLength=3000`; per-window similarity ≥ 0.7 |
 | `find_heterochromatin_regions` | `windowSize=100000` (step = windowSize/2), `minRepeatContent=0.5`; class by midpoint: <5%/>95% Telomeric, 45–55% Centromeric, else Constitutive |
 | `predict_g_bands` | `bandSize`, `darkBandGcThreshold`, `lightBandGcThreshold` — GC below dark→gpos100, below light→gpos50, else gneg |
