@@ -23,7 +23,9 @@ sorted by name; then an `Envelope:` line carrying the distinct validated-envelop
 guarded` when there are none), then a `Caveat:` line with the research-grade statement. The result is one string with
 `\n` line breaks and a trailing newline; an empty log renders the title, `Envelope: none guarded` and the caveat.
 Use [provenance_list](provenance_list.md) when the structured records (input digests, `inputsHash`, timestamps) are
-needed rather than the human-readable block.
+needed rather than the human-readable block. The block is rendered from the same tolerant read as that tool: a log line
+that is not a usable record (a torn write left by a process killed mid-append, or the still-incomplete tail of an append
+in flight) is skipped instead of failing the call, and a negative `last` is refused.
 
 ## Core Documentation Reference
 
@@ -47,6 +49,7 @@ needed rather than the human-readable block.
 | Code | Message |
 |------|---------|
 | 1001 | Invalid workspace handle: the path leaves the workspace root (`EscapesRoot`) — the reserved directory is not inside the root |
+| 1001 | last must not be negative: it is the number of records to return, counted back from the newest. (`ArgumentOutOfRangeException`) |
 | — | An empty or absent log renders the title, `Envelope: none guarded` and the caveat |
 
 ## Examples

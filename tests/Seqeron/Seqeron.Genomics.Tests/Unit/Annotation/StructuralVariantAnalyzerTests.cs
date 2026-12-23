@@ -200,7 +200,7 @@ public class StructuralVariantAnalyzerTests
             .Select(i => ("chr1", i * 1000, 0.0, 0.5))
             .ToList();
 
-        var segments = StructuralVariantAnalyzer.SegmentCopyNumber(probes, minProbes: 5).ToList();
+        var segments = StructuralVariantAnalyzer.SegmentCopyNumber(probes).ToList();
 
         Assert.That(segments, Has.Count.EqualTo(1));
         Assert.That(segments[0].CopyNumber, Is.EqualTo(2));
@@ -223,11 +223,10 @@ public class StructuralVariantAnalyzerTests
         for (int i = 20; i < 30; i++)
             probes.Add(("chr1", i * 1000, 0.0, 0.5));
 
-        var segments = StructuralVariantAnalyzer.SegmentCopyNumber(
-            probes, changeThreshold: 0.5, minProbes: 5).ToList();
+        var segments = StructuralVariantAnalyzer.SegmentCopyNumber(probes).ToList();
 
-        Assert.That(segments.Count, Is.GreaterThanOrEqualTo(2));
-        Assert.That(segments.Any(s => s.CopyNumber < 2), Is.True);
+        // DNAcopy 1.88.0 segment(): three segments of 10 probes with means 0, -1, 0.
+        Assert.That(segments.Select(s => (s.ProbeCount, s.CopyNumber)), Is.EqualTo(new[] { (10, 2), (10, 1), (10, 2) }));
     }
 
     [Test]

@@ -141,6 +141,88 @@ public class ProvenanceHash_Tests
 
     #endregion
 
+    #region Lone surrogates (M39; defect D3)
+
+    // M39 - RFC 8785 section 3.2.2.2: "invalid Unicode data like 'lone surrogates' ... MUST cause a compliant JCS
+    // implementation to terminate with an appropriate error". Emitting the surrogate instead lets UTF-8 encoding
+    // substitute U+FFFD, which collides with the record that really carries U+FFFD and breaks INV-11 ("depends on
+    // ... every parameter value").
+    // (the case is named rather than passed verbatim: a lone surrogate in a test name is not well-formed XML)
+    [TestCase("loneHigh")]               // unpaired high surrogate
+    [TestCase("loneLow")]                // unpaired low surrogate
+    [TestCase("highThenLetter")]         // high surrogate followed by an ordinary character
+    [TestCase("twoHighs")]               // two high surrogates
+    [TestCase("letterThenLow")]          // low surrogate without a high one
+    public void CanonicalJson_WithALoneSurrogateValue_Throws(string caseId)
+    {
+        string value = caseId switch
+        {
+            "loneHigh" => "\uD800",
+            "loneLow" => "\uDFFF",
+            "highThenLetter" => "a\uD800b",
+            "twoHighs" => "\uD800\uD800",
+            "letterThenLow" => "x\uDC00",
+            _ => throw new ArgumentOutOfRangeException(nameof(caseId)),
+        };
+        var parameters = new Dictionary<string, string> { ["p"] = value };
+
+        var ex = Assert.Throws<ArgumentException>(() => ProvenanceHash.CanonicalJson("t", "1", Array.Empty<FileHandle>(), parameters));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.Message, Does.Contain("surrogate"), "RFC 8785 3.2.2.2: terminate with an appropriate error");
+            Assert.That(Assert.Throws<ArgumentException>(() => ProvenanceHash.InputsHash("t", "1", Array.Empty<FileHandle>(), parameters)),
+                Is.Not.Null, "InputsHash terminates as well, so no colliding digest is ever produced");
+        });
+    }
+
+    // M39 - the same for a parameter *name*, a tool name, a version and an input handle field
+    [Test]
+    public void CanonicalJson_WithALoneSurrogateElsewhere_Throws()
+    {
+        var inputs = new[] { new FileHandle("reads/\uD800.fq", 3, Abc) };
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => ProvenanceHash.CanonicalJson("t", "1", Array.Empty<FileHandle>(),
+                new Dictionary<string, string> { ["\uD800"] = "1" }), "a parameter name with a lone surrogate");
+            Assert.Throws<ArgumentException>(() => ProvenanceHash.CanonicalJson("t\uDC00", "1", Array.Empty<FileHandle>(),
+                new Dictionary<string, string>()), "a tool name with a lone surrogate");
+            Assert.Throws<ArgumentException>(() => ProvenanceHash.CanonicalJson("t", "1\uD800", Array.Empty<FileHandle>(),
+                new Dictionary<string, string>()), "a tool version with a lone surrogate");
+            Assert.Throws<ArgumentException>(() => ProvenanceHash.CanonicalJson("t", "1", inputs, new Dictionary<string, string>()),
+                "an input path with a lone surrogate");
+        });
+    }
+
+    // M39 - the digest of a lone surrogate must never equal the digest of its U+FFFD twin (the collision that was observed)
+    [Test]
+    public void InputsHash_NeverCollidesWithTheReplacementCharacter()
+    {
+        var replacement = new Dictionary<string, string> { ["p"] = "\uFFFD" };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ProvenanceHash.InputsHash("t", "1", Array.Empty<FileHandle>(), replacement), Does.Match("^[0-9a-f]{64}$"),
+                "U+FFFD itself is a perfectly valid character and is hashed normally");
+            Assert.Throws<ArgumentException>(() => ProvenanceHash.InputsHash("t", "1", Array.Empty<FileHandle>(),
+                new Dictionary<string, string> { ["p"] = "\uD800" }), "its lone-surrogate twin has no digest at all, so the two cannot collide");
+        });
+    }
+
+    // M39 - a valid surrogate *pair* is still emitted literally (RFC 8785 3.2.2.2 "as is"), unchanged by the new check
+    [Test]
+    public void CanonicalJson_WithAValidSurrogatePair_IsUnchanged()
+    {
+        var parameters = new Dictionary<string, string> { ["p"] = "\U0001F600" };
+
+        Assert.That(ProvenanceHash.CanonicalJson("t", "1", Array.Empty<FileHandle>(), parameters),
+            Is.EqualTo("{\"inputs\":[],\"parameters\":{\"p\":\"\U0001F600\"},\"tool\":\"t\",\"toolVersion\":\"1\"}"),
+            "RFC 8785 3.2.2.2: a paired surrogate is valid Unicode and is emitted as is");
+    }
+
+    #endregion
+
     #region UTF-16 ordering (S7)
 
     // S7 - keys sorted by UTF-16 code units, incl. surrogate pairs: "a" (0061) < U+1F600 (D83D DE00) < U+1F601 (D83D DE01) < U+FF5E (FF5E)

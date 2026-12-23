@@ -75,3 +75,11 @@ S1 array means [25,50,100,200,400] vs ref 100 → CN sequence **[0,1,2,4,8]** �
 - **Stage A:** PASS. **Stage B:** PASS-WITH-NOTES. **End-state:** ✅ CLEAN (defect fully fixed; build + full suite green).
 - **Defect logged:** FR-SV-CNV-001-01 (round-half-away-from-zero vs CNVkit/NumPy round-half-to-even at half-integer copy numbers) — fixed.
 - No remaining limitations.
+
+## Re-review 2026-12-23 (code-review campaign, batch B21)
+
+The 2026-06-15 verdicts above are superseded.
+
+- **Stage A:** description corrected. Excluding zero-depth windows contradicted read depth ∝ copy number and CNVkit (`NULL_LOG2_COVERAGE`); the probe segmentation was a threshold heuristic labelled CBS-like.
+- **Stage B:** FAIL, fixed. F36 threshold heuristic replaced by circular binary segmentation (DNAcopy 1.88.0 port); F37 segment BAF was an arithmetic mean (now CNVkit mirrored median); F38 zero-depth windows were dropped (now CN 0); F39 NaN `referenceDepth` produced CN 0 calls (now rejected); F40 `IdentifyCNVs` length off by one and unsourced quality `|log2|·50` (now probe count).
+- **State:** algorithm validated against DNAcopy; Yoon GC correction added as optional `referenceSequence` of `DetectCNV`. Open: mappability correction, `segments.p`.

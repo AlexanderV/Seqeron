@@ -1,0 +1,284 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_utr_analyze_five_prime",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaUtrDesign.AnalyzeFivePrimeUtr",
+  "docRef": "Seqeron.Genomics.Annotation/MrnaUtrDesign.cs#L221",
+  "description": "Analyses a 5'UTR in front of a CDS: Kozak context of the CDS start (-6..-1, AUG, +4, +5; -3R/+4G class Strong/Adequate/Weak after Noderer 2014; matches to GCCRCC+G of Kozak 1987 and RYMRMV+GC of Noderer 2014), every upstream AUG with its frame, first in-frame stop and kind (UpstreamOrf closed uORF, OverlappingOrf out-of-frame oORF, InFrameExtension; Johnstone 2016, Calvo 2009), and the MFE of the UTR and of UTR + first CDS nucleotides classified Low / TransitionBand (-25..-35) / High / Blocking (<= -50 kcal/mol; Kozak 1986, Babendure 2006; cut points are assumptions). The class is a rule of thumb, not a quantitative efficiency. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "five_prime_utr": {
+        "type": "string",
+        "description": "5'UTR sequence (DNA or RNA alphabet, any case; empty allowed)."
+      },
+      "cds": {
+        "type": "string",
+        "description": "CDS or its head; must start with AUG/ATG, at least 3 nt."
+      },
+      "cds_head_length": {
+        "type": "integer",
+        "description": "Number of CDS nucleotides folded together with the UTR (default 30, clipped to the CDS length).",
+        "default": 30
+      }
+    },
+    "required": [
+      "five_prime_utr",
+      "cds"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "utr": {
+        "type": "string",
+        "description": "The 5'UTR, upper-case RNA alphabet."
+      },
+      "kozak": {
+        "type": "object",
+        "properties": {
+          "augIndex": {
+            "type": "integer",
+            "description": "0-based index of the A of the AUG in 5'UTR + CDS."
+          },
+          "context": {
+            "type": "string",
+            "description": "11 characters: -6..-1, AUG, +4, +5 ('-' where absent), RNA alphabet."
+          },
+          "minusThree": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Base at -3 (null if absent)."
+          },
+          "plusFour": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Base at +4 (null if absent)."
+          },
+          "strength": {
+            "type": "string",
+            "description": "Strong | Adequate | Weak (-3R and +4G rule of thumb, Noderer 2014)."
+          },
+          "consensusMatches": {
+            "type": "integer",
+            "description": "Matches to GCCRCC + G (0..7, Kozak 1987)."
+          },
+          "nodererMotifMatches": {
+            "type": "integer",
+            "description": "Matches to RYMRMV + G + C (0..8, Noderer 2014)."
+          }
+        },
+        "required": [
+          "augIndex",
+          "context",
+          "minusThree",
+          "plusFour",
+          "strength",
+          "consensusMatches",
+          "nodererMotifMatches"
+        ]
+      },
+      "upstreamAugs": {
+        "type": "array",
+        "description": "Every AUG of the 5'UTR in increasing start.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer",
+              "description": "0-based AUG index in the 5'UTR."
+            },
+            "frame": {
+              "type": "integer",
+              "description": "(UTR length - start) mod 3; 0 = in frame with the CDS."
+            },
+            "stopEnd": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "0-based end-exclusive of the first in-frame stop in 5'UTR + CDS; null = none."
+            },
+            "kind": {
+              "type": "string",
+              "description": "UpstreamOrf | OverlappingOrf | InFrameExtension."
+            },
+            "context": {
+              "type": "object",
+              "properties": {
+                "augIndex": {
+                  "type": "integer",
+                  "description": "0-based index of the A of the AUG in 5'UTR + CDS."
+                },
+                "context": {
+                  "type": "string",
+                  "description": "11 characters: -6..-1, AUG, +4, +5 ('-' where absent), RNA alphabet."
+                },
+                "minusThree": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Base at -3 (null if absent)."
+                },
+                "plusFour": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Base at +4 (null if absent)."
+                },
+                "strength": {
+                  "type": "string",
+                  "description": "Strong | Adequate | Weak (-3R and +4G rule of thumb, Noderer 2014)."
+                },
+                "consensusMatches": {
+                  "type": "integer",
+                  "description": "Matches to GCCRCC + G (0..7, Kozak 1987)."
+                },
+                "nodererMotifMatches": {
+                  "type": "integer",
+                  "description": "Matches to RYMRMV + G + C (0..8, Noderer 2014)."
+                }
+              },
+              "required": [
+                "augIndex",
+                "context",
+                "minusThree",
+                "plusFour",
+                "strength",
+                "consensusMatches",
+                "nodererMotifMatches"
+              ]
+            }
+          },
+          "required": [
+            "start",
+            "frame",
+            "stopEnd",
+            "kind",
+            "context"
+          ]
+        }
+      },
+      "structure": {
+        "type": "object",
+        "description": "Structure check.",
+        "properties": {
+          "mfeUtr": {
+            "type": "number",
+            "description": "MFE of the 5'UTR (kcal/mol)."
+          },
+          "dotBracketUtr": {
+            "type": "string",
+            "description": "Dot-bracket of the 5'UTR."
+          },
+          "mfeWithCdsHead": {
+            "type": "number",
+            "description": "MFE of 5'UTR + CDS head (kcal/mol)."
+          },
+          "dotBracketWithCdsHead": {
+            "type": "string",
+            "description": "Dot-bracket of 5'UTR + CDS head."
+          },
+          "cdsHeadLength": {
+            "type": "integer",
+            "description": "CDS nucleotides folded."
+          },
+          "risk": {
+            "type": "string",
+            "description": "Low | TransitionBand | High | Blocking (more stable of the two MFEs)."
+          }
+        },
+        "required": [
+          "mfeUtr",
+          "dotBracketUtr",
+          "mfeWithCdsHead",
+          "dotBracketWithCdsHead",
+          "cdsHeadLength",
+          "risk"
+        ]
+      }
+    },
+    "required": [
+      "utr",
+      "kozak",
+      "upstreamAugs",
+      "structure"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "5'UTR cannot be null."
+    },
+    {
+      "code": 1002,
+      "message": "CDS cannot be null or empty."
+    },
+    {
+      "code": 1003,
+      "message": "cds_head_length must be non-negative."
+    },
+    {
+      "code": 1004,
+      "message": "The CDS must start with AUG."
+    },
+    {
+      "code": 1005,
+      "message": "Character outside ACGTU."
+    }
+  ],
+  "examples": [
+    {
+      "name": "A closed upstream ORF in front of a CDS",
+      "input": {
+        "five_prime_utr": "AAAUGGCCUAACC",
+        "cds": "AUGGCUGAAGCUGCCGAAGGCUAA"
+      },
+      "output": {
+        "utr": "AAAUGGCCUAACC",
+        "kozak": {
+          "augIndex": 13,
+          "context": "CUAACCAUGGC",
+          "minusThree": "A",
+          "plusFour": "G",
+          "strength": "Strong",
+          "consensusMatches": 4,
+          "nodererMotifMatches": 7
+        },
+        "upstreamAugs": [
+          {
+            "start": 2,
+            "frame": 2,
+            "stopEnd": 11,
+            "kind": "UpstreamOrf",
+            "context": {
+              "augIndex": 2,
+              "context": "----AAAUGGC",
+              "minusThree": null,
+              "plusFour": "G",
+              "strength": "Adequate",
+              "consensusMatches": 1,
+              "nodererMotifMatches": 4
+            }
+          }
+        ],
+        "structure": {
+          "mfeUtr": 0,
+          "dotBracketUtr": ".............",
+          "mfeWithCdsHead": -10.61,
+          "dotBracketWithCdsHead": "...((((((.....((((.......)))).)))))).",
+          "cdsHeadLength": 24,
+          "risk": "Low"
+        }
+      }
+    }
+  ]
+}

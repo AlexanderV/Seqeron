@@ -37,6 +37,7 @@ Sabeti et al. 2007 cross-population EHH, positive when population 1 has the long
 | `mapPositions` | number[] \| null | No | Genetic-map positions to integrate over |
 | `missingAlleleHandling` | string | No | scikit_allel only: `assume_shared` (default) or `exclude_chromosome` |
 | `missingAlleles` | string | No | Characters read as missing (default ".?") |
+| `isAccessible` | boolean[] \| null | No | Optional genome accessibility mask (scikit-allel `is_accessible`; `scikit_allel` method only): element i is the base at 1-based position i + 1, longer than the last position. Marker distances become the accessible fraction of each gap; `gapScale` is not applied. |
 
 ## Output Schema
 

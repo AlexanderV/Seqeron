@@ -140,8 +140,7 @@ public static partial class PopulationGeneticsAnalyzer
             return CalculateNsl(haplotypes, coreIndex, options);
         }
 
-        if (!(options.MinMaf is >= 0 and <= 0.5) || options.GapScale is <= 0 || options.MaxGap is <= 0 || options.MaxExtend is <= 0
-            || double.IsNaN(options.GapScale ?? 0) || double.IsNaN(options.MaxGap ?? 0))
+        if (!(options.MinMaf is >= 0 and <= 0.5) || InvalidScanLimits(options.GapScale, options.MaxGap, options.MaxExtend))
             throw new ArgumentOutOfRangeException(nameof(options), "MinMaf must be in [0, 0.5] and the limits positive.");
         ValidateMissingAlleleSymbols(options.MissingAlleles, nameof(options));
         ValidateScanPanel(haplotypes, positions, coreIndex, null);
@@ -171,8 +170,7 @@ public static partial class PopulationGeneticsAnalyzer
         var keptPositions = kept.Select(m => positions[m]).ToList();
         var panel = haplotypes.Select(h => new string(kept.Select(m => h[m]).ToArray())).ToList();
 
-        var derived = Enumerable.Range(0, n).Where(c => panel[c][core] == '1').ToList();
-        var ancestral = Enumerable.Range(0, n).Where(c => panel[c][core] == '0').ToList();
+        var (ancestral, derived) = SplitCoreAlleles(panel, core, string.Empty);
         if (derived.Count == 1 || ancestral.Count == 1)
             return nan; // selscan: minor allele count = 1
 
@@ -211,7 +209,7 @@ public static partial class PopulationGeneticsAnalyzer
 
             marker += step;
             double gap = Math.Abs((double)positions[marker] - positions[previous]);
-            double distance = options.GapScale.HasValue ? Math.Min(1.0, options.GapScale.Value / gap) : 1.0;
+            double distance = SelscanGapScale(options.GapScale, gap);
             if (options.MaxGap.HasValue && gap > options.MaxGap.Value)
                 return null;
             previous = marker;
@@ -287,6 +285,8 @@ public static partial class PopulationGeneticsAnalyzer
         ArgumentNullException.ThrowIfNull(positions);
         options ??= new IhsOptions();
         ValidateScanOptions(options);
+        if (options.IsAccessible != null)
+            throw new ArgumentException("An accessibility mask is defined for iHS and scikit-allel XP-EHH only.", nameof(options));
         var map = ValidateScanPanel(haplotypes, positions, coreIndex, mapPositions);
         RejectMissingAlleles(haplotypes, options.MissingAlleles);
 
@@ -416,8 +416,7 @@ public static partial class PopulationGeneticsAnalyzer
         ArgumentNullException.ThrowIfNull(positions);
         options ??= new UnphasedIhsOptions();
         if (!(options.MinEhh is >= 0 and < 1) || !(options.MinMaf is >= 0 and <= 0.5)
-            || options.GapScale is <= 0 || options.MaxGap is <= 0 || options.MaxExtend is <= 0
-            || double.IsNaN(options.GapScale ?? 0) || double.IsNaN(options.MaxGap ?? 0) || double.IsNaN(options.MaxExtend ?? 0))
+            || InvalidScanLimits(options.GapScale, options.MaxGap, options.MaxExtend))
             throw new ArgumentOutOfRangeException(nameof(options), "MinEhh must be in [0, 1), MinMaf in [0, 0.5], limits positive.");
         var map = ValidateScanPanel(genotypes, positions, coreIndex, mapPositions);
         foreach (string g in genotypes)
@@ -505,7 +504,7 @@ public static partial class PopulationGeneticsAnalyzer
 
             marker += step;
             double gap = Math.Abs((double)positions[marker] - positions[previous]);
-            double scale = options.GapScale.HasValue ? Math.Min(1.0, options.GapScale.Value / gap) : 1.0;
+            double scale = SelscanGapScale(options.GapScale, gap);
             double distance = Math.Abs(map[marker] - map[previous]) * scale;
             if (options.MaxGap.HasValue && gap > options.MaxGap.Value)
                 return null;
@@ -617,6 +616,16 @@ public static partial class PopulationGeneticsAnalyzer
         /// <summary>Stop at the first marker at least this far from the core (selscan <c>--max-extend</c>, 1,000,000 there); null = off.</summary>
         public double? MaxExtend { get; init; }
 
+        /// <summary>Genome accessibility mask as <see cref="IhsOptions.IsAccessible"/> (scikit-allel <c>xpehh</c>
+        /// <c>is_accessible</c>); <see cref="XpEhhMethod.ScikitAllel"/> only. null = off.</summary>
+        public IReadOnlyList<bool>? IsAccessible
+        {
+            get => _isAccessible;
+            init => _isAccessible = AccessibilityMask.Snapshot(value);
+        }
+
+        private readonly IReadOnlyList<bool>? _isAccessible;
+
         /// <summary>Missing alleles in the haplotypes (<see cref="XpEhhMethod.ScikitAllel"/> only; default: sharing continues as in scikit-allel).</summary>
         public MissingAlleleHandling MissingData { get; init; } = MissingAlleleHandling.AssumeShared;
 
@@ -648,8 +657,7 @@ public static partial class PopulationGeneticsAnalyzer
         ArgumentNullException.ThrowIfNull(haplotypes2);
         ArgumentNullException.ThrowIfNull(positions);
         options ??= new XpEhhOptions();
-        if (!(options.MinEhh is >= 0 and < 1) || options.GapScale is <= 0 || options.MaxGap is <= 0 || options.MaxExtend is <= 0
-            || double.IsNaN(options.GapScale ?? 0) || double.IsNaN(options.MaxGap ?? 0) || double.IsNaN(options.MaxExtend ?? 0))
+        if (!(options.MinEhh is >= 0 and < 1) || InvalidScanLimits(options.GapScale, options.MaxGap, options.MaxExtend))
             throw new ArgumentOutOfRangeException(nameof(options), "MinEhh must be in [0, 1), limits positive.");
         if (!Enum.IsDefined(options.Method))
             throw new ArgumentOutOfRangeException(nameof(options), options.Method, "Unknown XP-EHH method.");
@@ -658,8 +666,11 @@ public static partial class PopulationGeneticsAnalyzer
         if (haplotypes1.Count == 0 || haplotypes2.Count == 0)
             throw new ArgumentException("Each population needs at least one haplotype.");
 
+        if (options.IsAccessible != null && options.Method == XpEhhMethod.Selscan)
+            throw new ArgumentException("An accessibility mask is defined for the scikit-allel method only.", nameof(options));
         var map = ValidateScanPanel(haplotypes1, positions, 0, mapPositions);
         ValidateScanPanel(haplotypes2, positions, 0, null);
+        ValidateAccessibility(options.IsAccessible, positions, nameof(options));
 
         var ihsOptions = new IhsOptions
         {
@@ -669,6 +680,7 @@ public static partial class PopulationGeneticsAnalyzer
             GapScale = options.GapScale,
             MaxGap = options.MaxGap,
             MaxExtend = options.MaxExtend,
+            IsAccessible = options.IsAccessible,
             MissingData = options.MissingData,
             MissingAlleles = options.MissingAlleles,
         };
@@ -777,7 +789,7 @@ public static partial class PopulationGeneticsAnalyzer
                 double gap = Math.Abs((double)positions[marker] - positions[previous]);
                 if (options.MaxGap.HasValue && gap > options.MaxGap.Value)
                     return double.NaN;
-                double scale = options.GapScale.HasValue ? Math.Min(1.0, options.GapScale.Value / gap) : 1.0;
+                double scale = SelscanGapScale(options.GapScale, gap);
                 double distance = Math.Abs(map[marker] - map[previous]) * scale;
                 previous = marker;
 
@@ -807,21 +819,31 @@ public static partial class PopulationGeneticsAnalyzer
     private static void ValidateScanOptions(IhsOptions options)
     {
         if (!(options.MinEhh is >= 0 and < 1) || !(options.MinMaf is >= 0 and <= 0.5)
-            || options.GapScale is <= 0 || options.MaxGap is <= 0 || options.MaxExtend is <= 0
-            || double.IsNaN(options.GapScale ?? 0) || double.IsNaN(options.MaxGap ?? 0) || double.IsNaN(options.MaxExtend ?? 0))
+            || InvalidScanLimits(options.GapScale, options.MaxGap, options.MaxExtend))
             throw new ArgumentOutOfRangeException(nameof(options), "MinEhh must be in [0, 1), MinMaf in [0, 0.5], limits positive.");
         ValidateMissingAlleleSymbols(options.MissingAlleles, nameof(options));
     }
 
+    // A limit that is given must be positive (NaN is rejected too).
+    private static bool InvalidScanLimits(double? gapScale, double? maxGap, double? maxExtend)
+    {
+        static bool Invalid(double? limit) => limit is { } value && !(value > 0);
+        return Invalid(gapScale) || Invalid(maxGap) || Invalid(maxExtend);
+    }
+
+    // selscan: the factor min(1, gapScale/gap) applied to an inter-marker distance.
+    private static double SelscanGapScale(double? gapScale, double gap) =>
+        gapScale.HasValue ? Math.Min(1.0, gapScale.Value / gap) : 1.0;
+
     /// <summary>Checks equal lengths; returns that length.</summary>
-    private static int ValidateHaplotypeStrings(IReadOnlyList<string> haplotypes)
+    private static int ValidateHaplotypeStrings(IReadOnlyList<string> haplotypes, string paramName = "haplotypes")
     {
         if (haplotypes.Count == 0)
-            throw new ArgumentException("At least one haplotype is required.", nameof(haplotypes));
-        int length = haplotypes[0]?.Length ?? throw new ArgumentException("Haplotype strings cannot be null.", nameof(haplotypes));
+            throw new ArgumentException("At least one haplotype is required.", paramName);
+        int length = haplotypes[0]?.Length ?? throw new ArgumentException("Haplotype strings cannot be null.", paramName);
         foreach (string h in haplotypes)
             if (h is null || h.Length != length)
-                throw new ArgumentException("All haplotypes must have the same length.", nameof(haplotypes));
+                throw new ArgumentException("All haplotypes must have the same length.", paramName);
         return length;
     }
 
@@ -833,17 +855,33 @@ public static partial class PopulationGeneticsAnalyzer
             throw new ArgumentException("At least one haplotype is required.", nameof(haplotypes));
         if (coreIndex < 0 || coreIndex >= positions.Count)
             throw new ArgumentOutOfRangeException(nameof(coreIndex));
+        ValidateIncreasingPositions(positions);
+        ValidateHaplotypeRows(haplotypes, positions.Count);
+        return ValidateMapPositions(mapPositions, positions);
+    }
+
+    private static void ValidateIncreasingPositions(IReadOnlyList<int> positions)
+    {
         for (int i = 1; i < positions.Count; i++)
             if (positions[i] <= positions[i - 1])
                 throw new ArgumentException("Positions must be strictly increasing.", nameof(positions));
+    }
+
+    private static void ValidateHaplotypeRows(IReadOnlyList<string> haplotypes, int markerCount)
+    {
         foreach (string h in haplotypes)
         {
             if (h is null)
                 throw new ArgumentException("Haplotype strings cannot be null.", nameof(haplotypes));
-            if (h.Length != positions.Count)
+            if (h.Length != markerCount)
                 throw new ArgumentException("Each haplotype must have one allele per position.", nameof(haplotypes));
         }
+    }
 
+    // The genetic map when given (finite, non-decreasing), otherwise the physical positions.
+    private static IReadOnlyList<double> ValidateMapPositions(
+        IReadOnlyList<double>? mapPositions, IReadOnlyList<int> positions)
+    {
         if (mapPositions is null)
             return new DoubleView(positions);
         if (mapPositions.Count != positions.Count)

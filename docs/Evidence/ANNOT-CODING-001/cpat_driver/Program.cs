@@ -1,5 +1,5 @@
 // usage: train  SETS_DIR OUT_MODEL.txt OUT_TRAIN_REPORT.json [ORGANISM=human]
-//        score  MODEL.txt|<built-in name: human, mouse, fly> FASTA OUT.tsv    (best-ORF coding probability, CPAT defaults; one row per transcript)
+//        score  MODEL.txt|<built-in name: human, mouse, fly, zebrafish> FASTA OUT.tsv    (best-ORF coding probability, CPAT defaults; one row per transcript)
 using System.Globalization;
 using System.Text.Json;
 using Seqeron.Genomics.Annotation;

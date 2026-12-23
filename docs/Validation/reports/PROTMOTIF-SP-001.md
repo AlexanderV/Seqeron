@@ -1,5 +1,8 @@
 # Validation Report: PROTMOTIF-SP-001 — Signal Peptide Cleavage-Site Prediction (von Heijne 1986 weight matrix)
 
+> **Superseded in part by B14 F16-F19 (2026-12-23;** [review report](../review-2026-09/B14.md)**).** The text below is the earlier record.
+> No longer valid: "about 95 % sensitivity and specificity" as a statement about the default whole-chain scan (55 % false positives measured, F17). A site now needs 13 upstream residues (F16).
+
 - **Validated:** 2026-06-16   **Area:** ProteinMotif
 - **Canonical method(s):** `ProteinMotifFinder.PredictSignalPeptide(string, bool, double)` (+ private `BuildWeightMatrix(int[][], double[])`)
 - **Stage A verdict:** PASS

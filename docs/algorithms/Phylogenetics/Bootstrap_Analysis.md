@@ -117,6 +117,8 @@ A group appearing in 100% of replicates has support 1.0 [1].
 
 - `PhylogeneticAnalyzer.Bootstrap(sequences, replicates, distanceMethod, treeMethod, seed, jumble, blockSize, supportType)`: runs the resampling, returns clade→support values.
 - `PhylogeneticAnalyzer.TransferBootstrapSupport(referenceTree, replicateTrees)`: TBE for trees built elsewhere (the interface of `booster`); O(n²) per replicate.
+- `PhylogeneticAnalyzer.TransferBootstrapStatistics(referenceTree, replicateTrees, distanceCutoff = 0.3)`: booster's auxiliary outputs, the depth p and average transfer distance of every internal branch and the transfer index of every taxon (`-S`, `-d`); see 5.5.
+- `PhylogeneticAnalyzer.ConsensusTree(trees, method, p, rooted)` (`PhylogeneticAnalyzer.Consensus.cs`): strict, majority-rule (p) and extended majority-rule consensus of a set of trees; see 5.6.
 - Reuses `BuildTree` / `CalculateDistanceMatrix` / `BuildTreeFromMatrix` (reference and replicate trees) and `CollectClusters` (branch matching).
 
 ### 5.2 Current Behavior
@@ -140,10 +142,17 @@ A group appearing in 100% of replicates has support 1.0 [1].
 
 **Not implemented:**
 
-- Majority-rule consensus tree construction from the replicates; **users should rely on:** the per-branch support map plus the reference tree (no current in-repo consensus-tree builder) [1].
-- Booster's auxiliary outputs (average transfer distance files, per-taxon transfer index).
+- (none) - the consensus tree is `ConsensusTree` (5.6) and booster's auxiliary outputs are `TransferBootstrapStatistics` (5.5).
 
 **Checks.** Block resampling: ape 5.7.1 `boot.phylo(block = 3, B = 100000)`, NJ and UPGMA, within Monte Carlo error. TBE: `booster -a tbe` (built from the authors' source; no code copied) on 300 random reference/replicate tree sets (5–40 taxa, polytomies), 5497 branches, maximum difference 5e-7 (booster prints 6 decimals).
+
+### 5.5 Booster auxiliary outputs (R3-WP-F)
+
+`TransferBootstrapStatistics` returns, per internal reference branch with p >= 2 (p = taxa on the smaller side, booster's `topo_depth`), the **average transfer distance** (booster `-S` column `MeanMinDist`, `-r` `avgdist`) and the TBE support `1 - average/(p - 1)`, and per taxon the **transfer index** (`-S` section `Taxon / tIndex`). The index follows `tbe()` in booster.c: in one replicate, for every branch with `norm = distance/(p - 1) <= c` and `p >= ceil(1/c + 1)` (c = `-d`, default 0.3), the taxa that must move between the reference split and its closest replicate split (`species_to_move`: the smaller of the differing and the agreeing sets; ties for the closest replicate branch go to the first one in the post-order of the replicate tree, here as booster) are counted once; the count of a taxon is divided by the number of such branches (0/0 = NaN, as in booster, so a replicate without a close branch makes every index NaN), summed over the replicates, times 100 / number of replicates. The two branches at a bifurcating root are listed separately and both enter the index (as booster, see the root note in 4.2). Oracle: `booster -a tbe -S -d c` built from the authors' source on 600 random reference/replicate sets (9-40 taxa, polytomies, c in {0.1, 0.2, 0.3, 0.5, 1}): 11,731 branches (depth and average distance identical) and 14,382 taxon indices (5,877 finite, the others NaN in both) with a maximum difference of 5e-7 (printed digits). Locked in `PhylogeneticAnalyzer_Consensus_Tests.TransferBootstrapStatistics_MatchesBooster`. MCP: `transfer_bootstrap_statistics`.
+
+### 5.6 Consensus tree (R3-WP-D)
+
+`ConsensusTree` builds the strict (clades in every tree), majority-rule M_l (Margush & McMorris 1981: clades in more than half of the trees, or in at least p times the number of trees for p > 0.5; ape `consensus(p = )`, PHYLIP CONSENSE `MR`/`Ml`) or **extended majority-rule** (CONSENSE `MRe`: the majority clades, then the other clades by decreasing frequency while compatible, i.e. nested or disjoint, with all already taken) consensus of trees on one taxon set. Unrooted (default, as ape and CONSENSE) compares splits and roots the result next to the first leaf of the first tree (keys name the side without it); `rooted: true` compares clades (ape `rooted = TRUE`, Biopython). Clades are the canonical `CollectClusters` clusters (Day 1985), counted once per tree; the result tree is assembled from the nested family, internal nodes carry their frequency (ape `node.label`) and no branch lengths. The extended rule is not unique when incompatible clades have equal frequency (PHYLIP's order follows its hash table); ties are taken in ordinal clade-key order, and the result was checked to be a valid greedy consensus in those cases. Oracle: ape 5.7.1 on 3 x 300 random tree sets (4-14 taxa, binary and multifurcating, 1-20 trees) for strict and p = 0.5/0.7/0.8, rooted and unrooted: 2,400 consensus trees per seed with identical split frequencies; PHYLIP 3.697 `consense` for strict, MR and MRe (1,800 trees per seed; MRe equal up to the tie rule); Biopython strict/majority (rooted). Locked in `PhylogeneticAnalyzer_Consensus_Tests`. MCP: `consensus_tree`. Because every branch is identified by its leaf list, `ConsensusTree` and the transfer-bootstrap methods reject trees whose keys would exceed `MaxCladeKeyCharacters` (5e7) with `ArgumentException`.
 
 ### 5.4 Deviations and Assumptions
 
@@ -170,7 +179,7 @@ A group appearing in 100% of replicates has support 1.0 [1].
 
 - Distance-based bootstrap inherits UPGMA's molecular-clock assumption; support reflects the chosen distance/tree method, not maximum-likelihood or parsimony.
 - Support is sampling-noise sensitive for small B; the value is only reproducible for a fixed seed.
-- No consensus tree is produced; only per-branch support of the reference tree.
+- `Bootstrap` itself returns only per-branch support of the reference tree; build a consensus of replicate trees with `ConsensusTree`.
 
 **Undefined distances.** When a pair in the alignment, or in any resampled replicate, has no finite distance (no comparable site, or saturated JC69/K80, e.g. p ≥ ¾ under the default `JukesCantor`), no tree exists for it and `Bootstrap` throws `ArgumentException` (as ape `nj`/`boot.phylo` and SciPy `linkage` reject non-finite distances). Use `PDistance` for very divergent or very short alignments.
 

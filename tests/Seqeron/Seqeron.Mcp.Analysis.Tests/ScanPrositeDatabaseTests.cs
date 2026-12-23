@@ -1,0 +1,147 @@
+using NUnit.Framework;
+using Seqeron.Genomics.Tests.Helpers;
+using Seqeron.Mcp.Analysis.Tools;
+
+namespace Seqeron.Mcp.Analysis.Tests;
+
+/// <summary>
+/// Tests for the <c>scan_prosite_database</c> MCP tool. Expected hits: ps_scan.pl 1.91 on prosite_excerpt.dat
+/// (prosite_database_ps_scan_oracle.tsv of Seqeron.Genomics.Tests), positions minus 1.
+/// </summary>
+[TestFixture]
+public class ScanPrositeDatabaseTests
+{
+    private const string Protein = "MKRGDNFTAACCCRGDPKPQQFFGLM";
+
+    private string _database = null!;
+
+    [OneTimeSetUp]
+    public void WriteDatabase()
+    {
+        _database = Path.GetTempFileName();
+        File.WriteAllText(_database, OracleData.ReadAllText("prosite_excerpt.dat"));
+    }
+
+    [OneTimeTearDown]
+    public void DeleteDatabase() => File.Delete(_database);
+
+    private static string Format(ScanPrositeDatabaseResult result) =>
+        string.Join(" ", result.Hits.Select(h => $"{h.Accession}:{h.Start}-{h.End}"));
+
+    [Test]
+    public void ScanPrositeDatabase_Schema_ValidatesCorrectly()
+    {
+        string empty = Path.GetTempFileName();
+        try
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.Throws<ArgumentException>(() => AnalysisTools.ScanPrositeDatabase("", _database));
+                Assert.Throws<ArgumentException>(() => AnalysisTools.ScanPrositeDatabase(null!, _database));
+                Assert.Throws<ArgumentException>(() => AnalysisTools.ScanPrositeDatabase("RGD", " "));
+                Assert.Throws<ArgumentException>(() => AnalysisTools.ScanPrositeDatabase("RGD", _database + ".missing"));
+                Assert.Throws<ArgumentException>(() => AnalysisTools.ScanPrositeDatabase("RGD", empty));
+                Assert.Throws<ArgumentException>(() => AnalysisTools.ScanPrositeDatabase("RGD", _database, accessions: ["PS99999"]));
+                Assert.Throws<ArgumentException>(() => AnalysisTools.ScanPrositeDatabase("RGD", _database, accessions: ["SYN00001"], scanProfiles: false));
+            });
+        }
+        finally
+        {
+            File.Delete(empty);
+        }
+    }
+
+    [Test]
+    public void ScanPrositeDatabase_Defaults_EqualPsScan()
+    {
+        var result = AnalysisTools.ScanPrositeDatabase(Protein, _database);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Format(result),
+                Is.EqualTo("PS00001:5-8 PS00016:2-4 PS00016:13-15 PS00267:21-25 SYN00002:9-12 SYN00004:0-1"));
+            Assert.That((result.EntriesRead, result.PatternsScanned, result.FrequentPatternsSkipped, result.ProfilesScanned, result.ProfilesNotScanned),
+                Is.EqualTo((8, 7, 0, 1, 0)));
+            Assert.That(result.ProfileHits, Is.Empty);
+            var hit = result.Hits[0];
+            Assert.That((hit.Sequence, hit.Id, hit.Description, hit.Documentation, hit.SkipFlag),
+                Is.EqualTo(("NFTA", "ASN_GLYCOSYLATION", "N-glycosylation site.", "PDOC00001", true)));
+            // Statistics of the hit = those of the pattern itself (information content: N 4.32, {P} 0.07, [ST] 3.32, {P} 0.07 bits).
+            var single = AnalysisTools.FindMotifByProsite(Protein, "N-{P}-[ST]-{P}").Items[0];
+            Assert.That((hit.Score, hit.EValue), Is.EqualTo((single.Score, single.EValue)));
+        });
+    }
+
+    [Test]
+    public void ScanPrositeDatabase_SkipFrequent_EqualsPsScanS()
+    {
+        var result = AnalysisTools.ScanPrositeDatabase(Protein, _database, skipFrequent: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Format(result), Is.EqualTo("PS00267:21-25 SYN00002:9-12"));
+            Assert.That((result.PatternsScanned, result.FrequentPatternsSkipped), Is.EqualTo((4, 3)));
+        });
+    }
+
+    [Test]
+    public void ScanPrositeDatabase_Accessions_EqualPsScanP()
+    {
+        var result = AnalysisTools.ScanPrositeDatabase(Protein, _database, accessions: ["PS00016"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Format(result), Is.EqualTo("PS00016:2-4 PS00016:13-15"));
+            Assert.That((result.EntriesRead, result.PatternsScanned, result.ProfilesNotScanned), Is.EqualTo((8, 1, 0)));
+        });
+    }
+
+    // ps_scan.pl -l -1 --pfscan pfscan (pftools 2.3): SYN00001 3-5 score 9.500 level 0; 10-12 score 6.500 level -1.
+    [Test]
+    public void ScanPrositeDatabase_Profiles_EqualPsScan()
+    {
+        const string protein = "MKWCWRGDNWXW";
+
+        var counted = AnalysisTools.ScanPrositeDatabase(protein, _database);
+        var weak = AnalysisTools.ScanPrositeDatabase(protein, _database, accessions: ["SYN00001"], profileLevel: -1);
+        var off = AnalysisTools.ScanPrositeDatabase(protein, _database, scanProfiles: false);
+        var frequent = AnalysisTools.ScanPrositeDatabase(protein, _database, skipFrequent: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Format(counted), Is.EqualTo("PS00016:5-7 SYN00004:0-1"));
+            var hit = counted.ProfileHits.Single();
+            Assert.That((hit.Start, hit.End, hit.Sequence, hit.Accession, hit.Id, hit.RawScore, hit.Level, hit.LevelTag),
+                Is.EqualTo((2, 4, "WCW", "SYN00001", "SYN_PROFILE", 300, 0, "")));
+            Assert.That(hit.NormalizedScore, Is.EqualTo(9.5).Within(1e-6));
+            Assert.That((hit.ProfileStart, hit.ProfileEnd, hit.Alignment), Is.EqualTo((1, 3, "WCW")));
+
+            Assert.That(weak.Hits, Is.Empty);
+            Assert.That((weak.PatternsScanned, weak.ProfilesScanned, weak.ProfilesNotScanned), Is.EqualTo((0, 1, 0)));
+            Assert.That(weak.ProfileHits.Select(h => (h.Start, h.End, h.Level)), Is.EqualTo(new[] { (2, 4, 0), (9, 11, -1) }));
+
+            Assert.That((off.ProfilesScanned, off.ProfilesNotScanned, off.ProfileHits.Length), Is.EqualTo((0, 1, 0)));
+            Assert.That((frequent.ProfilesScanned, frequent.ProfilesNotScanned), Is.EqualTo((0, 1)));
+        });
+    }
+
+    [Test]
+    public void ScanPrositeDatabase_MatchingOptions_EqualPsScan()
+    {
+        const string withUnknown = "MKNNSTSAACCACXDXXQKRGX";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Format(AnalysisTools.ScanPrositeDatabase(withUnknown, _database, true, null, true, true)), // -s -g -v
+                Is.EqualTo("SYN00002:8-9 SYN00002:11-12"));
+            Assert.That(Format(AnalysisTools.ScanPrositeDatabase("NDAAEKA", _database, allowIncludes: true)),
+                Is.EqualTo("SYN00003:0-5 SYN00003:1-5"));
+            Assert.That(Format(AnalysisTools.ScanPrositeDatabase(withUnknown, _database, accessions: ["SYN00002"])),
+                Is.EqualTo("SYN00002:8-10"));
+            Assert.That(Format(AnalysisTools.ScanPrositeDatabase(withUnknown, _database, accessions: ["SYN00002"], maxUnknownResidues: 0)),
+                Is.EqualTo("SYN00002:8-10 SYN00002:11-12"));
+            Assert.That(Format(AnalysisTools.ScanPrositeDatabase(withUnknown, _database, accessions: ["SYN00002"], maxUnknownResidues: 1)),
+                Is.EqualTo("SYN00002:8-10 SYN00002:11-13"));
+        });
+    }
+}
