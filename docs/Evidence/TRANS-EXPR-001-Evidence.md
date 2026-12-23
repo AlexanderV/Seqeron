@@ -185,3 +185,11 @@ The limma manual describes the first rule ("the average of the quantiles for the
 **Effective lengths** (Pimentel): counts (4250, 3300, 200, 1750, 50, 0), lengths (900, 1020, 2000, 770, 3000, 1777), μ = 203.7. TPM = 456667.2158, 302526.2129, 8337.5796, 231129.7422, 1339.2497, 0; FPKM = 638213.3630, 422794.2472, 11652.1495, 323014.4074, 1871.6627, 0.
 
 **Invalid counts.** `edgeR::DGEList` stops with "Negative counts not allowed" and "NA counts not allowed".
+
+### Factors between samples
+
+- Robinson & Oshlack (2010), Genome Biology 11:R25 (https://pmc.ncbi.nlm.nih.gov/articles/PMC2864565/): M and A values, 30 % and 5 %
+  trimming, inverse delta-method variances as weights, genes with a zero count left out.
+- edgeR 4.0.16 manual page of `calcNormFactors`: choice of the reference sample, factors multiply to 1, rows of zeros removed.
+- edgeR output (`tools/review/oracles/B19/expr_tmm_oracle.R`): tied values share the mean rank; ⌊n·trim⌋ ranks are left out at each
+  end; the sample with the largest sum of square roots is the reference when the median upper quartile is 0. edgeR was only run.

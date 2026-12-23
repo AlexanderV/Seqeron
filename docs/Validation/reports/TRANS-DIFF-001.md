@@ -106,3 +106,18 @@ After the fix all Stage-A branches are exercised: fold change (UP/DOWN/FLAT/zero
 - **Added:** moderated t-test (limma), negative binomial model (DESeq2), weighted enrichment score and pre-ranked GSEA.
 - **Reference values:** `tools/review/oracles/B19/diff_stats_oracle.R`, `diff_count_model_oracle.py`, `diff_gsea_oracle.py`.
 - **End-state: FIXED.**
+
+### Follow-up: DESeq2 as second oracle, pseudocount (2026-12-23)
+
+DESeq2 1.42.0 was run on the 120 random designs of `diff_count_model_oracle.py` and on 28 designs with 3 to 5 samples.
+
+| Point | Before | Now |
+|-------|--------|-----|
+| Trend iteration | started from a fit to all genes, as PyDESeq2: p-values more than 0.05 from DESeq2 in 31 of 117 designs | starts from 0.1 + 1/μ and selects the genes anew in every round (Love et al., "Dispersion trend"): at most 0.046, median 7e-4 |
+| Prior variance, ≤ 3 residual df | formula for larger designs (0.27 where DESeq2 has 1.51) | matches the distribution of the residuals as the paper describes: 1.52 |
+| Fold change with a large dispersion | could diverge (2^316 for counts 36, 588 / 76695, 0) | starts from the maximum of each group: 7.39 as DESeq2 |
+| Pseudocount | 0.01 or 1, by method | one parameter, 1 by default as Seurat; {0,0,0} vs {50,60,55} gives 5.81 instead of 12.4 |
+
+The six designs that differed from PyDESeq2 (3 against 3, seeds 4, 26, 31, 50, 52, 59): against DESeq2 the largest p-value
+difference is 0.002, 0.004, 0.009, 0.0002, not comparable (DESeq2 uses a local trend) and 0.0004. The independent filtering gives the
+adjusted p-values of DESeq2 exactly when it gets its p-values.

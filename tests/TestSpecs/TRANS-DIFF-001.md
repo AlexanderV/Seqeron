@@ -54,9 +54,9 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `FindDifferentiallyExpressed(condition1, condition2, alpha, log2FoldChangeThreshold)` | TranscriptomeAnalyzer | **Canonical** | Welch t-test + BH FDR + two-criterion DE gate |
-| `CalculateFoldChange(expression1, expression2)` | TranscriptomeAnalyzer | **Canonical** | log₂((mean2+c)/(mean1+c)), sign = up-in-2 |
-| `AnalyzeDifferentialExpression` | TranscriptomeAnalyzer | Variant | same test, sorted, pseudocount 0.01 |
+| `FindDifferentiallyExpressed(genes, alpha, log2FoldChangeThreshold, pseudocount)` | TranscriptomeAnalyzer | **Canonical** | Welch t-test + BH FDR + two-criterion DE gate |
+| `CalculateFoldChange(expression1, expression2, pseudocount)` | TranscriptomeAnalyzer | **Canonical** | log₂((mean2+c)/(mean1+c)), sign = up-in-2 |
+| `AnalyzeDifferentialExpression` | TranscriptomeAnalyzer | Variant | calls `FindDifferentiallyExpressed`; sorted by p-value |
 | `FindDifferentiallyExpressedModerated` | TranscriptomeAnalyzer | **Canonical** | moderated t-test (limma) |
 | `FindDifferentiallyExpressedFromCounts`, `CalculateSizeFactors` | TranscriptomeAnalyzer | **Canonical** | negative binomial model (DESeq2) |
 | `PerformOverRepresentationAnalysis` | TranscriptomeAnalyzer | **Canonical** | exact hypergeometric test + BH |
@@ -210,7 +210,7 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Fold-change pseudocount = 1 (degenerate zero-mean regularization) | CalculateFoldChange, C1 |
+| 1 | Fold-change pseudocount = 1 by default (as Seurat `FoldChange`; a parameter) | CalculateFoldChange, C1 |
 | 2 | <2 replicates per group ⇒ p-value = 1 (Welch precondition undefined) | FindDifferentiallyExpressed, S3 |
 | 3 | se = 0: equal means ⇒ p = 1, unequal means ⇒ p = 0 | FindDifferentiallyExpressed |
 
@@ -221,3 +221,14 @@ All three are degenerate-input conventions; none changes any non-degenerate (N�
 ## 7. Open Questions / Decisions
 
 1. Resolved 2026-12-23: the moderated t-test and the DESeq2 count model are implemented as opt-in methods next to the Welch test, which stays the default because it needs no other genes and accepts any normalised values.
+2. Resolved 2026-12-23: DESeq2 1.42.0 is the reference where it and PyDESeq2 differ (start of the trend iteration, prior with three or fewer residual degrees of freedom).
+
+---
+
+## 8. Additions of 2026-12-23 (DESeq2 oracle, pseudocount)
+
+| Test | Expected values from |
+|------|----------------------|
+| `Counts_MatchDESeq2` (3 against 3 with outliers in the trend; 2 against 2 with a wide prior) | DESeq2 1.42.0, `diff_deseq2_oracle.R` |
+| `Counts_LargeDispersion_HasTheMaximumLikelihoodFoldChange` | ratio of the group means |
+| `DifferentialExpression_BothMethodsGiveTheSameResults`, `FoldChange_Pseudocount` | definition |

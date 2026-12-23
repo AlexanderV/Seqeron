@@ -411,40 +411,43 @@ public static partial class TranscriptomeAnalyzer
 
     #region Differential Expression Analysis
 
-    // Pseudocounts added to both group means before the log2 ratio, so that a zero mean keeps it defined.
-    private const double FoldChangePseudocount = 1.0;
-    private const double AnalysisPseudocount = 0.01;
+    // Added to both group means before the log2 ratio, so that a zero mean keeps it defined. 1 is the default of the same formula
+    // in Seurat (FoldChange, pseudocount.use).
+    private const double DefaultPseudocount = 1.0;
 
     // Fewer replicates give no unbiased variance (Welch 1947).
     private const int MinReplicatesForTTest = 2;
 
     /// <summary>
-    /// Two-group differential expression as <see cref="FindDifferentiallyExpressed"/> (Welch t-test, Benjamini-Hochberg), with
-    /// the genes sorted by p-value, genes without values in one group left out, and a pseudocount of 0.01 in the fold change.
+    /// <see cref="FindDifferentiallyExpressed"/> with the genes sorted by p-value and genes without values in one group left out.
     /// </summary>
     /// <param name="expressionData">Per-gene replicate values (normalised, linear scale) of the two groups.</param>
     /// <param name="foldChangeThreshold">Minimum |log2 fold change| of a significant gene.</param>
     /// <param name="pValueThreshold">A significant gene has an adjusted p-value below this.</param>
+    /// <param name="pseudocount">Added to both means in the fold change; see <see cref="CalculateFoldChange"/>.</param>
     /// <exception cref="ArgumentException">An expression value is negative or not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The pseudocount is negative or not finite.</exception>
     public static IEnumerable<DifferentialExpression> AnalyzeDifferentialExpression(
         IEnumerable<(string GeneId, IReadOnlyList<double> Group1, IReadOnlyList<double> Group2)> expressionData,
         double foldChangeThreshold = 1.0,
-        double pValueThreshold = 0.05)
+        double pValueThreshold = 0.05,
+        double pseudocount = DefaultPseudocount)
     {
         ArgumentNullException.ThrowIfNull(expressionData);
-        var tests = expressionData
-            .Where(g => g.Group1.Count > 0 && g.Group2.Count > 0)
-            .Select(g => (g.GeneId, Log2FoldChange(g.Group1, g.Group2, AnalysisPseudocount), WelchPValue(g.Group1, g.Group2)))
-            .ToList();
-        return SummarizeTests(tests, pValueThreshold, foldChangeThreshold).OrderBy(r => r.PValue).ToList();
+        return FindDifferentiallyExpressed(
+                expressionData.Where(g => g.Group1.Count > 0 && g.Group2.Count > 0),
+                pValueThreshold, foldChangeThreshold, pseudocount)
+            .OrderBy(r => r.PValue).ToList();
     }
 
     /// <summary>
     /// Calculates the log2 fold change between two expression conditions as
-    /// log2((mean(expression2) + c) / (mean(expression1) + c)), where c is a pseudocount of 1.
+    /// log2((mean(expression2) + c) / (mean(expression1) + c)) with a pseudocount c.
     /// </summary>
     /// <param name="expression1">Replicate expression values for condition 1 (reference / control), linear scale.</param>
     /// <param name="expression2">Replicate expression values for condition 2 (treatment); the numerator.</param>
+    /// <param name="pseudocount">Added to both means (≥ 0). It pulls the fold change of genes with low values towards 0; choose
+    /// it small compared with the values of an expressed gene. With 0 a mean of 0 gives ±∞.</param>
     /// <returns>
     /// log2 fold change; positive means higher expression in condition 2 (treatment), negative means lower.
     /// Returns 0 when either condition has no replicates.
@@ -453,15 +456,23 @@ public static partial class TranscriptomeAnalyzer
     /// Fold change is the log2 ratio of mean expression between treatment and control.
     /// Source: Love, Huber &amp; Anders (2014) DESeq2 (log2 fold change between treatment and control);
     /// Science Park RNA-seq differential-expression lesson (log2(condition A / condition B), positive = up in numerator).
+    /// The default pseudocount is that of the same formula in Seurat (<c>FoldChange</c>, <c>pseudocount.use = 1</c>).
     /// For log2 data the fold change is the difference of the means: see <see cref="FindDifferentiallyExpressedModerated"/>.
     /// </remarks>
     /// <exception cref="ArgumentException">An expression value is negative or not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The pseudocount is negative or not finite.</exception>
     public static double CalculateFoldChange(
         IReadOnlyList<double> expression1,
-        IReadOnlyList<double> expression2) =>
-        expression1 is null || expression2 is null || expression1.Count == 0 || expression2.Count == 0
-            ? 0
-            : Log2FoldChange(expression1, expression2, FoldChangePseudocount);
+        IReadOnlyList<double> expression2,
+        double pseudocount = DefaultPseudocount)
+    {
+        RequireNonNegativeFinite(pseudocount, nameof(pseudocount));
+        if (expression1 is null || expression2 is null || expression1.Count == 0 || expression2.Count == 0)
+            return 0;
+
+        double reference = MeanExpression(expression1) + pseudocount, treatment = MeanExpression(expression2) + pseudocount;
+        return reference == treatment ? 0 : Math.Log2(treatment / reference);
+    }
 
     /// <summary>
     /// Identifies differentially expressed genes between two conditions using the log2 fold change,
@@ -470,6 +481,7 @@ public static partial class TranscriptomeAnalyzer
     /// <param name="genes">Per-gene replicate expression values (normalised, linear scale) of condition 1 (control) and 2 (treatment).</param>
     /// <param name="alpha">Adjusted-p-value significance threshold (FDR); a gene is significant only when its adjusted p-value is strictly below this.</param>
     /// <param name="log2FoldChangeThreshold">Minimum absolute log2 fold change required for significance.</param>
+    /// <param name="pseudocount">Added to both means in the fold change; see <see cref="CalculateFoldChange"/>.</param>
     /// <returns>
     /// One <see cref="DifferentialExpression"/> per gene. A gene is flagged significant only when BOTH
     /// |log2 fold change| ≥ <paramref name="log2FoldChangeThreshold"/> AND adjusted p-value &lt; <paramref name="alpha"/>.
@@ -482,14 +494,16 @@ public static partial class TranscriptomeAnalyzer
     /// <see cref="FindDifferentiallyExpressedFromCounts"/>.
     /// </remarks>
     /// <exception cref="ArgumentException">An expression value is negative or not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The pseudocount is negative or not finite.</exception>
     public static IEnumerable<DifferentialExpression> FindDifferentiallyExpressed(
         IEnumerable<(string GeneId, IReadOnlyList<double> Condition1, IReadOnlyList<double> Condition2)> genes,
         double alpha = 0.05,
-        double log2FoldChangeThreshold = 1.0)
+        double log2FoldChangeThreshold = 1.0,
+        double pseudocount = DefaultPseudocount)
     {
         if (genes is null) return [];
         var tests = genes
-            .Select(g => (g.GeneId, CalculateFoldChange(g.Condition1, g.Condition2), WelchPValue(g.Condition1, g.Condition2)))
+            .Select(g => (g.GeneId, CalculateFoldChange(g.Condition1, g.Condition2, pseudocount), WelchPValue(g.Condition1, g.Condition2)))
             .ToList();
         return SummarizeTests(tests, alpha, log2FoldChangeThreshold);
     }
@@ -555,9 +569,6 @@ public static partial class TranscriptomeAnalyzer
 
     private static string RegulationOf(double log2FoldChange) =>
         log2FoldChange switch { > 0 => "Upregulated", < 0 => "Downregulated", _ => "Unchanged" };
-
-    private static double Log2FoldChange(IReadOnlyList<double> reference, IReadOnlyList<double> treatment, double pseudocount) =>
-        Math.Log2((MeanExpression(treatment) + pseudocount) / (MeanExpression(reference) + pseudocount));
 
     private static double MeanExpression(IReadOnlyList<double> values)
     {
