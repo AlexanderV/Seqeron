@@ -375,6 +375,9 @@
     <!-- MRNA-TAIL-CAP-001 (B32): Biopython 1.89 parsed NCBI records + rule re-implementation oracle rows;
          tools/review/oracles/B32/mrna_tail_cap_oracle.py. -->
     <EmbeddedResource Include="TestData\MrnaTailCap\mrna_tail_cap_oracle.jsonl.gz" />
+    <!-- MRNA-UTR-001 (B32): WHO INN 11889 / Moderna 3.2.S.1.2 / RefSeq / GenBank / miRBase / ViennaRNA 2.8.0 oracle rows;
+         tools/review/oracles/B32/mrna_utr_oracle.py. -->
+    <EmbeddedResource Include="TestData\MrnaUtr\mrna_utr_oracle.jsonl.gz" />
     <!-- MRNA-IMMUNOSTIM-001 (B32): ViennaRNA 2.8.0 folds + motif/uridine/CpG reference values;
          tools/review/oracles/B32/mrna_immunostim_oracle.py. -->
     <EmbeddedResource Include="TestData\MrnaImmunostim\mrna_immunostim_oracle.jsonl.gz" />
@@ -505,5 +508,5 @@
     <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Oncology\Seqeron.Genomics.Oncology.csproj" />
   </ItemGroup>
 
-  <ItemGroup><Compile Remove="Unit\MolTools\MrnaIvtTemplate_*.cs;Unit\MolTools\MrnaTailCap_*.cs;Unit\MolTools\MrnaUtr*.cs;Unit\MolTools\MrnaImmuno*.cs;Unit\MolTools\MrnaCodon*.cs;Unit\MolTools\MrnaMod*.cs;Unit\MolTools\MrnaStab*.cs;Unit\MolTools\MrnaAssem*.cs" /></ItemGroup>
+  <ItemGroup><Compile Remove="Unit\MolTools\MrnaIvtTemplate_*.cs;Unit\MolTools\MrnaTailCap_*.cs;Unit\MolTools\MrnaCodon*.cs;Unit\MolTools\MrnaMod*.cs;Unit\MolTools\MrnaStab*.cs;Unit\MolTools\MrnaAssem*.cs" /></ItemGroup>
 </Project>
