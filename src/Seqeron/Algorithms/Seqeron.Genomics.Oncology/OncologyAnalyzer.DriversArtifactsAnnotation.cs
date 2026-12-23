@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
 namespace Seqeron.Genomics.Oncology;
 
 public static partial class OncologyAnalyzer
@@ -393,6 +396,9 @@ public static partial class OncologyAnalyzer
     /// </summary>
     private const double MinFisherPValue = 1E-320;
 
+    // GATK FisherStrand.TARGET_TABLE_SIZE: tables with more than twice this many reads are scaled down to it.
+    private const int FisherTargetTableSize = 200;
+
     /// <summary>
     /// Classes of sequencing artifact distinguished by substitution type (and, for OxoG, read-orientation
     /// imbalance). The two artifact classes are disjoint by substitution: deamination is C:G&gt;T:A
@@ -430,8 +436,14 @@ public static partial class OncologyAnalyzer
     /// <param name="RefReverse">Reference-supporting reads on the reverse strand.</param>
     /// <param name="AltForward">Alternate-supporting reads on the forward strand.</param>
     /// <param name="AltReverse">Alternate-supporting reads on the reverse strand.</param>
-    /// <param name="AltReadsR1">Alternate-supporting reads from read 1 of the pair (for GIV).</param>
-    /// <param name="AltReadsR2">Alternate-supporting reads from read 2 of the pair (for GIV).</param>
+    /// <param name="AltReadsR1">
+    /// Alternate-supporting reads that are read 1 of the pair AND show the substitution as sequenced in its G&gt;T-type
+    /// orientation — for GIV the forward-mapped reads of a G&gt;T variant, the reverse-mapped reads of a C&gt;A variant
+    /// (Damage-estimator counts read-oriented substitutions). The raw read-1 alternate total is NOT usable: an
+    /// orientation artifact is carried by F1R2 (G&gt;T) or F2R1 (C&gt;A) fragments, whose read 1 and read 2 cover the
+    /// site about equally often.
+    /// </param>
+    /// <param name="AltReadsR2">The same count for read 2 of the pair.</param>
     public readonly record struct ArtifactObservation(
         char ReferenceAllele,
         char AlternateAllele,
@@ -457,13 +469,11 @@ public static partial class OncologyAnalyzer
         bool IsArtifact);
 
     /// <summary>
-    /// Computes the GIV (Global Imbalance Value) for one substitution type as the ratio of read-1 to read-2
-    /// alternate-supporting read counts: GIV = r1Count / r2Count. For OxoG the canonical substitution is
-    /// G&gt;T, which appears in excess in read 1 (its reverse complement C&gt;A appearing in read 2), so an
-    /// elevated GIV signals oxidative damage. GIV = 1 means a balanced, undamaged library; GIV &gt; 1.5 is
-    /// defined as damaged. When both counts are 0 there is no imbalance evidence and GIV = 1; when only the
-    /// read-2 count is 0 the imbalance is maximal and GIV = <see cref="double.PositiveInfinity"/>.
-    /// Source: Chen et al. (2017); Nature Methods (2017); Ettwiller Damage-estimator.
+    /// The read-1 / read-2 count ratio r1Count / r2Count of one read-oriented substitution. It equals the GIV
+    /// (Global Imbalance Value, Chen et al. 2017) only when the reference base is covered equally in read 1 and
+    /// read 2; <see cref="EstimateDamage"/> computes the normalised, library-wide GIV of the authors'
+    /// Damage-estimator from mpileups. GIV = 1 is balanced, &gt; 1.5 damaged. When both counts are 0 there is no
+    /// imbalance evidence and the ratio is 1; when only the read-2 count is 0 it is +∞.
     /// </summary>
     /// <param name="r1Count">Alternate-supporting reads from read 1 (≥ 0).</param>
     /// <param name="r2Count">Alternate-supporting reads from read 2 (≥ 0).</param>
@@ -498,6 +508,9 @@ public static partial class OncologyAnalyzer
     /// bias). FS = −10·log₁₀(max(p, MIN_PVALUE)); FS = 0 when there is no bias (p = 1) and grows as the
     /// alleles segregate by strand. Source: Broad Institute GATK FisherStrand / StrandBiasTest
     /// (table cell ordering ref-fwd, ref-rev, alt-fwd, alt-rev; FS = phredScaleErrorRate(p)).
+    /// As in GATK, a table with more than 400 reads is first scaled down to about 200
+    /// (<c>normalizeContingencyTable</c>: every cell divided by total/200 and truncated), and ties in the two-sided
+    /// sum follow GATK's <c>FisherExactTest</c> (ln P ≤ ln P_obs·(1 − 10e-7)).
     /// </summary>
     /// <param name="refForward">Reference reads on the forward strand (≥ 0).</param>
     /// <param name="refReverse">Reference reads on the reverse strand (≥ 0).</param>
@@ -512,11 +525,50 @@ public static partial class OncologyAnalyzer
         RequireNonNegative(altForward, nameof(altForward));
         RequireNonNegative(altReverse, nameof(altReverse));
 
-        double pValue = FisherExactTwoSided(refForward, refReverse, altForward, altReverse);
+        long total = (long)refForward + refReverse + altForward + altReverse;
+        if (total > 2 * FisherTargetTableSize)
+        {
+            double factor = total / (double)FisherTargetTableSize;
+            refForward = (int)(refForward / factor);
+            refReverse = (int)(refReverse / factor);
+            altForward = (int)(altForward / factor);
+            altReverse = (int)(altReverse / factor);
+        }
+
+        double pValue = StatisticsHelper.FisherExactTwoSided(
+            refForward, refReverse, altForward, altReverse, static observed => observed * (1 - 10e-7));
         double floored = Math.Max(pValue, MinFisherPValue);
 
         // Phred-scaled error rate: FS = -10 * log10(p) (GATK QualityUtils.phredScaleErrorRate).
         return -10.0 * Math.Log10(floored);
+    }
+
+    /// <summary>
+    /// Computes the GATK StrandOddsRatio score SOR (the companion of FS that is not inflated by high coverage or
+    /// by reads at exon ends): with a pseudocount of 1 in every cell of the table
+    /// [refForward, refReverse, altForward, altReverse],
+    /// SOR = ln(R + 1/R) + ln(refRatio) − ln(altRatio), R = (refFwd·altRev)/(refRev·altFwd), and refRatio / altRatio
+    /// the smaller over the larger strand count of the allele. Source: Broad GATK
+    /// <c>StrandOddsRatio.calculateSOR</c>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A count is negative.</exception>
+    public static double CalculateStrandOddsRatio(int refForward, int refReverse, int altForward, int altReverse)
+    {
+        RequireNonNegative(refForward, nameof(refForward));
+        RequireNonNegative(refReverse, nameof(refReverse));
+        RequireNonNegative(altForward, nameof(altForward));
+        RequireNonNegative(altReverse, nameof(altReverse));
+
+        double refFwd = refForward + 1.0;
+        double refRev = refReverse + 1.0;
+        double altFwd = altForward + 1.0;
+        double altRev = altReverse + 1.0;
+
+        double ratio = (refFwd / refRev) * (altRev / altFwd) + (refRev / refFwd) * (altFwd / altRev);
+        double refRatio = Math.Min(refFwd, refRev) / Math.Max(refFwd, refRev);
+        double altRatio = Math.Min(altFwd, altRev) / Math.Max(altFwd, altRev);
+
+        return Math.Log(ratio) + Math.Log(refRatio) - Math.Log(altRatio);
     }
 
     /// <summary>
@@ -526,6 +578,10 @@ public static partial class OncologyAnalyzer
     /// carries the GIV score (from the read-mate alt counts) and the Phred-scaled strand-bias FS, and flags
     /// the variant as an artifact when it is a deamination class, OR an OxoG class whose GIV exceeds the
     /// damaged threshold (1.5).
+    /// <para>This is a substitution-class screen, not a per-variant artifact test: every C&gt;T / G&gt;A call,
+    /// true somatic ones included, is flagged. Where per-read orientation counts (F1R2 / F2R1) are available, use
+    /// <see cref="LearnReadOrientationModel"/> and <see cref="CalculateReadOrientationArtifactProbability"/>
+    /// (the GATK read-orientation artifact model).</para>
     /// </summary>
     /// <param name="observation">The candidate variant with its strand / read-mate read evidence.</param>
     /// <returns>The artifact classification for this variant.</returns>
@@ -625,105 +681,594 @@ public static partial class OncologyAnalyzer
         }
     }
 
-    /// <summary>
-    /// Two-sided Fisher exact test p-value for the 2×2 table
-    /// <code>[[a, b], [c, d]]</code> (a = refForward, b = refReverse, c = altForward, d = altReverse).
-    /// Sums the hypergeometric probabilities of all tables with the same margins whose probability is
-    /// ≤ that of the observed table (the conventional two-sided definition). Source: GATK FisherStrand uses
-    /// <c>FisherExactTest.twoSidedPValue</c> on this 2×2 strand table.
-    /// </summary>
-    private static double FisherExactTwoSided(int a, int b, int c, int d)
-    {
-        int rowOne = a + b;
-        int rowTwo = c + d;
-        int colOne = a + c;
-        int total = a + b + c + d;
+    // ── Damage-estimator GIV (Chen et al. 2017, Ettwiller/Damage-estimator estimate_damage.pl) ──────────────
 
-        if (total == 0)
+    /// <summary>Filters of Damage-estimator's <c>estimate_damage.pl</c>, with its defaults.</summary>
+    /// <param name="QualityCutoff">A base counts only if its Phred+33 quality is strictly above this (<c>--qualityscore</c>).</param>
+    /// <param name="MinCoverage">Smallest mpileup depth of a used position (<c>--min_coverage_limit</c>).</param>
+    /// <param name="MaxCoverage">Largest mpileup depth of a used position (<c>--max_coverage_limit</c>).</param>
+    /// <param name="ExcludeSoftMaskedReference">Skip lower-case (soft-masked) reference positions (<c>--soft_masked 1</c>).</param>
+    public sealed record DamageEstimationOptions(
+        int QualityCutoff = 30,
+        int MinCoverage = 1,
+        int MaxCoverage = 100,
+        bool ExcludeSoftMaskedReference = true);
+
+    /// <summary>One output row of the damage estimation.</summary>
+    /// <param name="ReferenceBase">Reference base.</param>
+    /// <param name="ReadBase">Base shown by the read (equal to the reference for matches; '+' / '-' for indels).</param>
+    /// <param name="Count">Observations: this type in read 1 plus its reverse complement in read 2.</param>
+    /// <param name="Frequency"><paramref name="Count"/> over the matching reference-base totals.</param>
+    /// <param name="GivScore">Frequency divided by the frequency of the reverse-complement type (GIV).</param>
+    public readonly record struct GivEstimate(
+        char ReferenceBase, char ReadBase, long Count, double Frequency, double GivScore)
+    {
+        /// <summary>Damage-estimator type name, e.g. <c>G_T</c>.</summary>
+        public string VariantType => $"{ReferenceBase}_{ReadBase}";
+    }
+
+    /// <summary>
+    /// Library-wide GIV scores from the two samtools mpileups of the read-1 and read-2 alignments (made with
+    /// <c>samtools mpileup -O -s</c>), following the authors' <c>estimate_damage.pl</c>. Only forward-strand
+    /// observations (upper-case bases and '.') are counted, so substitutions are in sequencing orientation. For a
+    /// type X with reverse complement X': frequency(X) = (R1[X] + R2[X']) / (R1[ref(X)] + R2[ref(X')]) and
+    /// GIV(X) = frequency(X) / frequency(X'). A type is reported when it is seen in both read files and its reverse
+    /// complement is reported too; as in the script, the read-2 reference total enters only when read 2 shows X'.
+    /// </summary>
+    /// <param name="read1Mpileup">mpileup lines of the first-in-pair reads (chrom, pos, ref, depth, bases, quals, mapq, read positions).</param>
+    /// <param name="read2Mpileup">mpileup lines of the second-in-pair reads.</param>
+    /// <param name="options">Filters; <see langword="null"/> selects the script defaults.</param>
+    /// <returns>The rows ordered by <see cref="GivEstimate.VariantType"/> (ordinal).</returns>
+    /// <exception cref="ArgumentNullException">An input is null.</exception>
+    public static IReadOnlyList<GivEstimate> EstimateDamage(
+        IEnumerable<string> read1Mpileup,
+        IEnumerable<string> read2Mpileup,
+        DamageEstimationOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(read1Mpileup);
+        ArgumentNullException.ThrowIfNull(read2Mpileup);
+        options ??= new DamageEstimationOptions();
+
+        var (types1, nucleotides1) = CountPileupBases(read1Mpileup, options);
+        var (types2, nucleotides2) = CountPileupBases(read2Mpileup, options);
+
+        var frequencies = new Dictionary<(char Ref, char Read), (long Count, double Frequency)>();
+        foreach (var (type, count1) in types1)
         {
-            // An empty table provides no evidence of strand bias: p = 1.
-            return 1.0;
+            if (!types2.ContainsKey(type))
+            {
+                continue;
+            }
+
+            var reverse = (Ref: ComplementDnaBase(type.Ref), Read: ComplementDnaBase(type.Read));
+            bool reverseSeen = types2.TryGetValue(reverse, out long reverseCount);
+            long count = count1 + reverseCount;
+            long total = nucleotides1[type.Ref] + (reverseSeen ? nucleotides2[reverse.Ref] : 0);
+            frequencies[type] = (count, (double)count / total);
         }
 
-        double observedLogProb = HypergeometricLogProbability(a, rowOne, rowTwo, colOne, total);
-
-        // The cell 'a' ranges over the values compatible with the fixed margins.
-        int minA = Math.Max(0, colOne - rowTwo);
-        int maxA = Math.Min(rowOne, colOne);
-
-        double pValue = 0.0;
-        for (int x = minA; x <= maxA; x++)
+        var result = new List<GivEstimate>();
+        foreach (var (type, value) in frequencies)
         {
-            double logProb = HypergeometricLogProbability(x, rowOne, rowTwo, colOne, total);
-            // Include tables at least as extreme (≤ observed probability), with a small tolerance for
-            // floating-point comparison of equal-probability tables.
-            if (logProb <= observedLogProb + 1e-7)
+            var reverse = (ComplementDnaBase(type.Ref), ComplementDnaBase(type.Read));
+            if (frequencies.TryGetValue(reverse, out var reverseValue))
             {
-                pValue += Math.Exp(logProb);
+                result.Add(new GivEstimate(
+                    type.Ref, type.Read, value.Count, value.Frequency, value.Frequency / reverseValue.Frequency));
             }
         }
 
-        return Math.Min(1.0, pValue);
+        result.Sort((x, y) => string.CompareOrdinal(x.VariantType, y.VariantType));
+        return result;
     }
 
-    /// <summary>
-    /// log P(table) under the hypergeometric distribution for a 2×2 table with the given margins, where the
-    /// top-left cell equals <paramref name="a"/>:
-    /// P = C(rowOne, a)·C(rowTwo, colOne−a) / C(total, colOne).
-    /// </summary>
-    private static double HypergeometricLogProbability(int a, int rowOne, int rowTwo, int colOne, int total)
+    // Complement of A/C/G/T; the indel symbols '+' and '-' are their own complement (the script's %RC table).
+    private static char ComplementDnaBase(char symbol) => symbol switch
     {
-        return LogChoose(rowOne, a)
-             + LogChoose(rowTwo, colOne - a)
-             - LogChoose(total, colOne);
-    }
+        'A' => 'T',
+        'T' => 'A',
+        'C' => 'G',
+        'G' => 'C',
+        _ => symbol
+    };
 
-    /// <summary>log of the binomial coefficient C(n, k) via log-gamma (numerically stable for read counts).</summary>
-    private static double LogChoose(int n, int k)
+    // estimate_damage.pl get_relative_count: (reference, read symbol) counts and per-reference-base totals.
+    private static (Dictionary<(char Ref, char Read), long> Types, Dictionary<char, long> Nucleotides) CountPileupBases(
+        IEnumerable<string> mpileup, DamageEstimationOptions options)
     {
-        if (k < 0 || k > n)
+        var types = new Dictionary<(char Ref, char Read), long>();
+        var nucleotides = new Dictionary<char, long>();
+
+        foreach (string line in mpileup)
         {
-            return double.NegativeInfinity;
+            string[] fields = line.TrimEnd('\r', '\n').Split('\t');
+            if (fields.Length < 6 || fields[2].Length != 1
+                || !int.TryParse(fields[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out int depth))
+            {
+                continue;
+            }
+
+            char reference = options.ExcludeSoftMaskedReference ? fields[2][0] : char.ToUpperInvariant(fields[2][0]);
+            string bases = CleanPileupBases(fields[4]);
+            string qualities = fields[5];
+            if (depth != bases.Length || depth < options.MinCoverage || depth > options.MaxCoverage
+                || reference is not ('A' or 'C' or 'G' or 'T'))
+            {
+                continue;
+            }
+
+            string[] readPositions = fields.Length > 7 ? fields[7].Split(',') : [];
+            for (int i = 0; i < bases.Length && i < qualities.Length; i++)
+            {
+                if (qualities[i] - 33 <= options.QualityCutoff)
+                {
+                    continue;
+                }
+
+                char symbol = bases[i];
+                char read;
+                if (symbol is 'A' or 'C' or 'G' or 'T')
+                {
+                    read = symbol;
+                }
+                else if (symbol == '.')
+                {
+                    read = reference;
+                }
+                else if (symbol is '+' or '-'
+                         && i < readPositions.Length
+                         && int.TryParse(readPositions[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out int rp)
+                         && rp > 5)
+                {
+                    read = symbol; // indels in the first 5 bases of a read are alignment artefacts
+                }
+                else
+                {
+                    continue;
+                }
+
+                types[(reference, read)] = types.GetValueOrDefault((reference, read)) + 1;
+                nucleotides[reference] = nucleotides.GetValueOrDefault(reference) + 1;
+            }
         }
 
-        return LogFactorial(n) - LogFactorial(k) - LogFactorial(n - k);
+        return (types, nucleotides);
     }
 
-    /// <summary>log(n!) = logΓ(n+1).</summary>
-    private static double LogFactorial(int n) => LogGamma(n + 1.0);
+    // estimate_damage.pl clean_bases: drop read-start ("^" + MAPQ) and read-end ("$") marks and replace each
+    // "<base>+<n><seq>" / "<base>-<n><seq>" indel by a single '+' / '-'.
+    private static string CleanPileupBases(string bases)
+    {
+        string pattern = Regex.Replace(bases, @"\^.", string.Empty).Replace("$", string.Empty);
+        foreach (char sign in "+-")
+        {
+            var size = new Regex($@"\{sign}([0-9]+)");
+            for (Match match = size.Match(pattern); match.Success; match = size.Match(pattern))
+            {
+                if (!int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int length))
+                {
+                    break;
+                }
+
+                var indel = new Regex($@".\{sign}[0-9]+.{{{length}}}");
+                if (!indel.IsMatch(pattern))
+                {
+                    break; // truncated indel: the depth check rejects the position
+                }
+
+                pattern = indel.Replace(pattern, sign.ToString(), 1);
+            }
+        }
+
+        return pattern;
+    }
+
+    // ── Read-orientation artifact model (GATK LearnReadOrientationModel / ReadOrientationFilter) ────────────
 
     /// <summary>
-    /// Lanczos approximation of the natural log of the gamma function. Coefficients g = 7, n = 9 per the
-    /// standard Lanczos series (Numerical Recipes / Lanczos 1964); accurate to ~1e-13 for the positive
-    /// arguments used here, so the resulting binomial coefficients are exact to floating precision for the
-    /// read-count magnitudes encountered in strand-bias tables.
+    /// The latent states of GATK's read-orientation model: an artifact of one orientation producing one alternate
+    /// base, or one of the four non-artifact genotypes.
     /// </summary>
-    private static double LogGamma(double x)
+    public enum ReadOrientationState
     {
-        // Lanczos coefficients (g = 7).
-        double[] coefficients =
+        /// <summary>F1R2 artifact to A.</summary>
+        F1R2A,
+
+        /// <summary>F1R2 artifact to C.</summary>
+        F1R2C,
+
+        /// <summary>F1R2 artifact to G.</summary>
+        F1R2G,
+
+        /// <summary>F1R2 artifact to T.</summary>
+        F1R2T,
+
+        /// <summary>F2R1 artifact to A.</summary>
+        F2R1A,
+
+        /// <summary>F2R1 artifact to C.</summary>
+        F2R1C,
+
+        /// <summary>F2R1 artifact to G.</summary>
+        F2R1G,
+
+        /// <summary>F2R1 artifact to T.</summary>
+        F2R1T,
+
+        /// <summary>Homozygous reference.</summary>
+        HomRef,
+
+        /// <summary>Germline heterozygote.</summary>
+        GermlineHet,
+
+        /// <summary>Somatic heterozygote.</summary>
+        SomaticHet,
+
+        /// <summary>Homozygous variant.</summary>
+        HomVar
+    }
+
+    /// <summary>
+    /// Read-orientation evidence at one reference position: the 3-base reference context (the site is the middle
+    /// base), the alternate base and the base counts per pair orientation.
+    /// </summary>
+    /// <param name="ReferenceContext">Three reference bases, forward strand.</param>
+    /// <param name="AlternateAllele">The alternate base (most frequent non-reference base); ignored when both alternate counts are 0.</param>
+    /// <param name="RefF1R2">Reference-supporting F1R2 reads.</param>
+    /// <param name="RefF2R1">Reference-supporting F2R1 reads.</param>
+    /// <param name="AltF1R2">Alternate-supporting F1R2 reads.</param>
+    /// <param name="AltF2R1">Alternate-supporting F2R1 reads.</param>
+    /// <param name="OtherCount">Reads with a third base (part of the depth of reference and single-alternate-read sites).</param>
+    public readonly record struct ReadOrientationSite(
+        string ReferenceContext,
+        char AlternateAllele,
+        int RefF1R2,
+        int RefF2R1,
+        int AltF1R2,
+        int AltF2R1,
+        int OtherCount = 0);
+
+    /// <summary>Prior probabilities of the <see cref="ReadOrientationState"/>s in one reference context.</summary>
+    /// <param name="ReferenceContext">Three-base context.</param>
+    /// <param name="Probabilities">Prior per state, indexed by <see cref="ReadOrientationState"/>.</param>
+    /// <param name="NumExamples">Sites used to fit the context (0: the flat default prior).</param>
+    /// <param name="NumAltExamples">Of which sites with alternate reads.</param>
+    public sealed record ReadOrientationPrior(
+        string ReferenceContext,
+        IReadOnlyList<double> Probabilities,
+        int NumExamples,
+        int NumAltExamples);
+
+    private const int ReadOrientationStateCount = 12;
+    private const string DnaBases = "ACGT";
+
+    /// <summary>
+    /// Learns, per 3-base context, the prior probabilities of the read-orientation artifact states by expectation
+    /// maximisation, as GATK <c>LearnReadOrientationModel</c> does from <c>CollectF1R2Counts</c> output. Each state
+    /// z gives the alternate count a beta-binomial over the depth and the F1R2 alternate count a beta-binomial over
+    /// the alternate count (fixed GATK pseudocounts). A context and its reverse complement are pooled (bases
+    /// complemented, orientations exchanged). A context pair without a site, or without a site carrying two or more
+    /// alternate reads, keeps the flat prior.
+    /// </summary>
+    /// <param name="sites">Sites of one sample; contexts containing bases other than A/C/G/T are skipped.</param>
+    /// <param name="convergenceThreshold">EM stops when the Euclidean change of the prior is at most this (GATK 1e-4).</param>
+    /// <param name="maxIterations">Maximum EM iterations (GATK 20).</param>
+    /// <param name="maxDepth">Depths of reference and single-alternate-read sites are capped here (GATK 200).</param>
+    /// <returns>A prior for each of the 64 contexts.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sites"/> is null.</exception>
+    /// <exception cref="ArgumentException">A site is malformed.</exception>
+    public static IReadOnlyDictionary<string, ReadOrientationPrior> LearnReadOrientationModel(
+        IEnumerable<ReadOrientationSite> sites,
+        double convergenceThreshold = 1e-4,
+        int maxIterations = 20,
+        int maxDepth = 200)
+    {
+        ArgumentNullException.ThrowIfNull(sites);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxIterations, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxDepth, 1);
+
+        var data = new SortedDictionary<string, ReadOrientationData>(StringComparer.Ordinal);
+        foreach (ReadOrientationSite site in sites)
         {
-            0.99999999999980993,
-            676.5203681218851,
-            -1259.1392167224028,
-            771.32342877765313,
-            -176.61502916214059,
-            12.507343278686905,
-            -0.13857109526572012,
-            9.9843695780195716e-6,
-            1.5056327351493116e-7
+            if (!TryNormalizeReadOrientationSite(site, out ReadOrientationSite s))
+            {
+                continue;
+            }
+
+            int altCount = s.AltF1R2 + s.AltF2R1;
+            int depth = s.RefF1R2 + s.RefF2R1 + altCount + s.OtherCount;
+            if (depth == 0)
+            {
+                continue;
+            }
+
+            string context = s.ReferenceContext;
+            string reverse = ReverseComplementContext(context);
+            if (string.CompareOrdinal(reverse, context) < 0)
+            {
+                s = s with
+                {
+                    AlternateAllele = ComplementDnaBase(s.AlternateAllele),
+                    RefF1R2 = s.RefF2R1,
+                    RefF2R1 = s.RefF1R2,
+                    AltF1R2 = s.AltF2R1,
+                    AltF2R1 = s.AltF1R2
+                };
+                context = reverse;
+            }
+
+            if (!data.TryGetValue(context, out ReadOrientationData? d))
+            {
+                data[context] = d = new ReadOrientationData();
+            }
+
+            if (altCount == 0)
+            {
+                AddCount(d.ReferenceDepths, Math.Min(depth, maxDepth));
+            }
+            else if (altCount == 1)
+            {
+                AddCount(d.SingleAlt, (s.AlternateAllele, s.AltF1R2, Math.Min(depth, maxDepth)));
+            }
+            else
+            {
+                AddCount(d.MultiAlt, (s.AlternateAllele, altCount, s.AltF1R2, s.RefF1R2 + s.RefF2R1 + altCount));
+            }
+        }
+
+        var priors = new Dictionary<string, ReadOrientationPrior>(64, StringComparer.Ordinal);
+        foreach (char x in DnaBases)
+        {
+            foreach (char y in DnaBases)
+            {
+                foreach (char z in DnaBases)
+                {
+                    string context = new([x, y, z]);
+                    priors[context] = new ReadOrientationPrior(context, FlatReadOrientationPrior(y), 0, 0);
+                }
+            }
+        }
+
+        foreach (var (context, d) in data)
+        {
+            if (d.ReferenceDepths.Count == 0 || d.MultiAlt.Count == 0)
+            {
+                continue;
+            }
+
+            double[] prior = FitReadOrientationPrior(context[1], d, convergenceThreshold, maxIterations);
+            int altExamples = d.MultiAlt.Values.Sum() + d.SingleAlt.Values.Sum();
+            int examples = altExamples + d.ReferenceDepths.Values.Sum();
+            priors[context] = new ReadOrientationPrior(context, prior, examples, altExamples);
+
+            var reversed = new double[ReadOrientationStateCount];
+            for (int k = 0; k < ReadOrientationStateCount; k++)
+            {
+                reversed[k] = prior[(int)ReverseComplementState((ReadOrientationState)k)];
+            }
+
+            string reverse = ReverseComplementContext(context);
+            priors[reverse] = new ReadOrientationPrior(reverse, reversed, examples, altExamples);
+        }
+
+        return priors;
+    }
+
+    /// <summary>
+    /// Posterior probability that the alternate allele at a site is a read-orientation artifact (FFPE deamination,
+    /// OxoG, …), as GATK <c>ReadOrientationFilter</c>: the larger of the F1R2 and F2R1 artifact-state posteriors
+    /// for the alternate base, conditional on the site not being homozygous reference.
+    /// </summary>
+    /// <param name="prior">The learned prior of the site's reference context.</param>
+    /// <param name="site">The candidate variant's read-orientation counts.</param>
+    /// <returns>A probability in [0, 1]; 0 for a context containing bases other than A/C/G/T.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="prior"/> is null.</exception>
+    /// <exception cref="ArgumentException">The site is malformed, has no alternate allele, or its context differs from the prior's.</exception>
+    public static double CalculateReadOrientationArtifactProbability(ReadOrientationPrior prior, ReadOrientationSite site)
+    {
+        ArgumentNullException.ThrowIfNull(prior);
+        if (!TryNormalizeReadOrientationSite(site, out ReadOrientationSite s))
+        {
+            return 0.0;
+        }
+
+        if (!string.Equals(s.ReferenceContext, prior.ReferenceContext, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("The prior belongs to another reference context.", nameof(prior));
+        }
+
+        int alt = DnaBases.IndexOf(s.AlternateAllele, StringComparison.Ordinal);
+        if (alt < 0 || s.AlternateAllele == s.ReferenceContext[1])
+        {
+            throw new ArgumentException("The alternate allele must be an A/C/G/T base other than the reference.", nameof(site));
+        }
+
+        int altCount = s.AltF1R2 + s.AltF2R1;
+        double[] posterior = ReadOrientationResponsibilities(
+            s.ReferenceContext[1], s.AlternateAllele, altCount, s.AltF1R2, s.RefF1R2 + s.RefF2R1 + altCount,
+            prior.Probabilities, givenNotHomRef: true);
+
+        return Math.Max(posterior[(int)ReadOrientationState.F1R2A + alt], posterior[(int)ReadOrientationState.F2R1A + alt]);
+    }
+
+    private sealed class ReadOrientationData
+    {
+        public Dictionary<int, int> ReferenceDepths { get; } = new();
+
+        public Dictionary<(char Alt, int AltF1R2, int Depth), int> SingleAlt { get; } = new();
+
+        public Dictionary<(char Alt, int AltCount, int AltF1R2, int Depth), int> MultiAlt { get; } = new();
+    }
+
+    private static void AddCount<TKey>(Dictionary<TKey, int> histogram, TKey key)
+        where TKey : notnull
+        => histogram[key] = histogram.GetValueOrDefault(key) + 1;
+
+    private static bool TryNormalizeReadOrientationSite(ReadOrientationSite site, out ReadOrientationSite normalized)
+    {
+        if (site.ReferenceContext is not { Length: 3 })
+        {
+            throw new ArgumentException("The reference context must have three bases.", nameof(site));
+        }
+
+        if (site.RefF1R2 < 0 || site.RefF2R1 < 0 || site.AltF1R2 < 0 || site.AltF2R1 < 0 || site.OtherCount < 0)
+        {
+            throw new ArgumentException("Read counts cannot be negative.", nameof(site));
+        }
+
+        normalized = site with
+        {
+            ReferenceContext = site.ReferenceContext.ToUpperInvariant(),
+            AlternateAllele = char.ToUpperInvariant(site.AlternateAllele)
         };
 
-        const double g = 7.0;
-        x -= 1.0;
-        double sum = coefficients[0];
-        for (int i = 1; i < coefficients.Length; i++)
+        if (normalized.ReferenceContext.Any(b => !DnaBases.Contains(b, StringComparison.Ordinal)))
         {
-            sum += coefficients[i] / (x + i);
+            return false;
         }
 
-        double t = x + g + 0.5;
-        return 0.5 * Math.Log(2.0 * Math.PI) + (x + 0.5) * Math.Log(t) - t + Math.Log(sum);
+        if (site.AltF1R2 + site.AltF2R1 > 0
+            && (!DnaBases.Contains(normalized.AlternateAllele, StringComparison.Ordinal)
+                || normalized.AlternateAllele == normalized.ReferenceContext[1]))
+        {
+            throw new ArgumentException("The alternate allele must be an A/C/G/T base other than the reference.", nameof(site));
+        }
+
+        return true;
+    }
+
+    private static string ReverseComplementContext(string context)
+        => new([ComplementDnaBase(context[2]), ComplementDnaBase(context[1]), ComplementDnaBase(context[0])]);
+
+    // GATK ArtifactState.getRevCompState: orientation exchanged and alternate base complemented (A↔T, C↔G).
+    private static ReadOrientationState ReverseComplementState(ReadOrientationState state)
+    {
+        int k = (int)state;
+        if (k >= (int)ReadOrientationState.HomRef)
+        {
+            return state;
+        }
+
+        int otherOrientation = k < 4 ? 4 : 0;
+        return (ReadOrientationState)(otherOrientation + (3 - k % 4));
+    }
+
+    // Uniform over the 10 states other than the two "artifact to the reference base" states.
+    private static double[] FlatReadOrientationPrior(char referenceBase)
+    {
+        var prior = new double[ReadOrientationStateCount];
+        Array.Fill(prior, 1.0 / (ReadOrientationStateCount - 2));
+        int r = DnaBases.IndexOf(referenceBase, StringComparison.Ordinal);
+        prior[(int)ReadOrientationState.F1R2A + r] = 0.0;
+        prior[(int)ReadOrientationState.F2R1A + r] = 0.0;
+        return prior;
+    }
+
+    // Beta-binomial pseudocounts (alpha, beta) of GATK LearnReadOrientationModelEngine: allele fraction, then
+    // F1R2 fraction of the alternate reads.
+    private static (double AfAlpha, double AfBeta, double OrientationAlpha, double OrientationBeta) ReadOrientationShape(
+        ReadOrientationState state) => state switch
+    {
+        <= ReadOrientationState.F1R2T => (1.0, 9.0, 100.0, 1.0),
+        <= ReadOrientationState.F2R1T => (1.0, 9.0, 1.0, 100.0),
+        ReadOrientationState.HomRef => (3.0, 10000.0, 10.0, 10.0),
+        ReadOrientationState.GermlineHet => (5.0, 5.0, 10.0, 10.0),
+        ReadOrientationState.SomaticHet => (2.0, 5.0, 10.0, 10.0),
+        _ => (10000.0, 3.0, 10.0, 10.0)
+    };
+
+    // E step for one data point: posterior over the states (GATK computeResponsibilities).
+    private static double[] ReadOrientationResponsibilities(
+        char referenceBase, char altBase, int altCount, int altF1R2, int depth,
+        IReadOnlyList<double> prior, bool givenNotHomRef)
+    {
+        var log = new double[ReadOrientationStateCount];
+        double max = double.NegativeInfinity;
+        for (int k = 0; k < ReadOrientationStateCount; k++)
+        {
+            var state = (ReadOrientationState)k;
+            bool isArtifact = state < ReadOrientationState.HomRef;
+            bool excluded = (isArtifact && (DnaBases[k % 4] == referenceBase || DnaBases[k % 4] != altBase))
+                || (givenNotHomRef && state == ReadOrientationState.HomRef);
+            if (excluded)
+            {
+                log[k] = double.NegativeInfinity;
+                continue;
+            }
+
+            var shape = ReadOrientationShape(state);
+            log[k] = Math.Log(prior[k])
+                     + StatisticsHelper.BetaBinomialLogPmf(altCount, depth, shape.AfAlpha, shape.AfBeta)
+                     + StatisticsHelper.BetaBinomialLogPmf(altF1R2, altCount, shape.OrientationAlpha, shape.OrientationBeta);
+            max = Math.Max(max, log[k]);
+        }
+
+        double sum = 0.0;
+        for (int k = 0; k < ReadOrientationStateCount; k++)
+        {
+            log[k] = Math.Exp(log[k] - max);
+            sum += log[k];
+        }
+
+        for (int k = 0; k < ReadOrientationStateCount; k++)
+        {
+            log[k] /= sum;
+        }
+
+        return log;
+    }
+
+    private static double[] FitReadOrientationPrior(
+        char referenceBase, ReadOrientationData data, double convergenceThreshold, int maxIterations)
+    {
+        double[] pseudocounts = FlatReadOrientationPrior(referenceBase);
+        double[] prior = pseudocounts.ToArray();
+        double distance;
+        int iterations = 0;
+        do
+        {
+            var counts = pseudocounts.ToArray();
+
+            void Accumulate(char altBase, int altCount, int altF1R2, int depth, int sites)
+            {
+                double[] r = ReadOrientationResponsibilities(
+                    referenceBase, altBase, altCount, altF1R2, depth, prior, givenNotHomRef: false);
+                for (int k = 0; k < ReadOrientationStateCount; k++)
+                {
+                    counts[k] += sites * r[k];
+                }
+            }
+
+            foreach (var (depth, n) in data.ReferenceDepths)
+            {
+                Accumulate(referenceBase, 0, 0, depth, n);
+            }
+
+            foreach (var (key, n) in data.SingleAlt)
+            {
+                Accumulate(key.Alt, 1, key.AltF1R2, key.Depth, n);
+            }
+
+            foreach (var (key, n) in data.MultiAlt)
+            {
+                Accumulate(key.Alt, key.AltCount, key.AltF1R2, key.Depth, n);
+            }
+
+            double total = counts.Sum();
+            distance = 0.0;
+            for (int k = 0; k < ReadOrientationStateCount; k++)
+            {
+                double updated = counts[k] / total;
+                distance += (updated - prior[k]) * (updated - prior[k]);
+                prior[k] = updated;
+            }
+
+            distance = Math.Sqrt(distance);
+            iterations++;
+        }
+        while (distance > convergenceThreshold && iterations < maxIterations);
+
+        return prior;
     }
 
     #endregion
