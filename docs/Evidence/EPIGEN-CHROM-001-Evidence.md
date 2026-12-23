@@ -246,8 +246,27 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 - Finding in the oracle: MACS3 3.1.0 `SAMParser.fw_parse_line` raises `TypeError` for every reverse-strand read, so reverse-strand SAM
   semantics are checked through `samtools view -b` + `macs3 -f BAM` (same flag filter and 5' rule).
 
+## Audit R2-A3.6 (B15): `macs3 hmmratac`
+
+- MACS3 3.1.0 (PyPI, plain-text `.py` sources of the Cython modules; compiled objects were not inspected): `Commands/hmmratac_cmd.py`, `Signal/HMMR_EM.py`,
+  `Signal/HMMR_Signal_Processing.py`, `Signal/HMMR_HMM.py`, `Signal/PairedEndTrack.py` (`PETrackI`, `PETrackII`: `finalize`, `filter_dup`, `exclude`,
+  `count_fraglengths`, `sample_percent_copy`, `pileup_bdg`, `pileup_bdg_hmmr`), `Signal/PileupV2.py` (`_pileup_sorted_unit_as_list`,
+  `_pileup_sorted_weighted_as_list`, `pileup_PV`), `Signal/BedGraph.py` (`summary`, `apply_func`, `call_peaks`, `refine_peaks`, `extract_value_hmmr`,
+  `cutoff_analysis`), `Signal/Region.py`, `IO/PeakIO.py` (`randomly_pick`, `filter_score`, narrowPeak writer), `IO/Parser.py` (`FragParser`).
+- hmmlearn 0.3.3 (`hmm.py` `GaussianHMM`/`PoissonHMM`, `base.py`, `_emissions.py`), scikit-learn 1.10 (`cluster/_kmeans.py`: k-means++, Lloyd),
+  numpy (`RandomState` legacy `dirichlet` / `gamma` / `shuffle`, `Generator.shuffle`), CPython `random` (`init_by_array`, `shuffle`).
+- Paper: Tarbell ED, Liu T. HMMRATAC: a Hidden Markov ModeleR for ATAC-seq. Nucleic Acids Res 2019;47:e91.
+- Oracle: `macs3 hmmratac` on two simulated sets (BEDPE with duplicate fragments, FRAG with barcodes and counts), 14 option sets and 2 cutoff-analysis runs;
+  generator `macs3_hmmratac_simulate.py`, data `macs3_hmmratac_oracle.tsv.gz`. hmmlearn/sklearn/numpy values for the engines on a separate 60 x 2 data set.
+  Intermediate checks (not stored): float32 `pnorm2` against macs3 on 20000 random inputs (20000 equal), EM sample sizes, k-means / Baum-Welch on real
+  macs3 training data (all quantities within 3e-11 relative).
+- Findings in the oracle: `PETrackI.exclude` never examines the last fragment of a chromosome; `--remove-dup` on FRAG input raises `AttributeError`
+  (`PETrackII` has no `filter_dup`); `fraglengths()` iterates a hash-ordered set (only the last float32 bit of the EM can depend on it); the 10 % EM sample
+  size of PETrackII is `round(n x 0.1f)` with round-half-even.
+
 ## Change History
 
+- **2026-12-23 (B15 audit R2-A3.6)**: `macs3 hmmratac` (BEDPE and FRAG), hmmlearn/scikit-learn engines.
 - **2026-12-23 (B15 audit R2-A3)**: `--call-summits`, `--broad`, `--cutoff-analysis`, `--down-sample`, BED/BEDPE/SAM parsers, `bdgcmp`, `refinepeak`.
 - **2026-12-23 (B15 audit A14/A15)**: Court 2014 criterion text (PMC), narrowPeak label, Roadmap single-locus decoders as the default call.
 - **2026-10-16 (B15 review)**: added the real ChromHMM model/decoding/binarization sources, MACS3 and imprinting-criteria sources and oracles (see "B15 review" above).

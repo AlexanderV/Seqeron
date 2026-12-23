@@ -200,6 +200,7 @@
 | parse_alignment_reads | Annotation | EpigeneticsAnalyzer.ParseBedReads | Annotation/EpigeneticsAnalyzer.PeakCalling.Parsers.cs#L40 | 0/0 | – | – | Build-Ready |
 | compare_bedgraphs | Annotation | EpigeneticsAnalyzer.CompareBedGraphs | Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L99 | 0/0 | – | – | Build-Ready |
 | refine_peak_summits | Annotation | EpigeneticsAnalyzer.RefinePeakSummits | Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L326 | 0/0 | – | – | Build-Ready |
+| call_hmmratac | Annotation | EpigeneticsAnalyzer.CallHmmRatac | Annotation/EpigeneticsAnalyzer.HmmRatac.cs#L315 | 0/0 | – | – | Build-Ready |
 | align_bisulfite_reads | Annotation | EpigeneticsAnalyzer.AlignBisulfiteReads | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L257 | 0/0 | – | – | Build-Ready |
 | methylation_from_bisulfite_reads | Annotation | EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L535 | 0/0 | – | – | Build-Ready |
 | calculate_size_factors | Annotation | TranscriptomeAnalyzer.CalculateSizeFactors | Annotation/TranscriptomeAnalyzer.Normalization.cs#L20 | 2/2 | ✓ | ✓ | Ready |

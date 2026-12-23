@@ -271,7 +271,7 @@
 | `windowed_complexity` | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../mcp/tools/analysis/windowed_gc_skew.md) |
 
-## Annotation (173 tools)
+## Annotation (174 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -302,6 +302,7 @@
 | `calculate_size_factors` | `TranscriptomeAnalyzer.CalculateSizeFactors` | [doc](../../mcp/tools/annotation/calculate_size_factors.md) |
 | `calculate_tmm_factors` | `TranscriptomeAnalyzer.CalculateTmmFactors` | [doc](../../mcp/tools/annotation/calculate_tmm_factors.md) |
 | `calculate_tpm` | `TranscriptomeAnalyzer.CalculateTPM` | [doc](../../mcp/tools/annotation/calculate_tpm.md) |
+| `call_hmmratac` | `EpigeneticsAnalyzer.CallHmmRatac` | [doc](../../mcp/tools/annotation/call_hmmratac.md) |
 | `call_peaks` | `EpigeneticsAnalyzer.CallPeaks` | [doc](../../mcp/tools/annotation/call_peaks.md) |
 | `call_variants` | `VariantCaller.CallVariants` | [doc](../../mcp/tools/annotation/call_variants.md) |
 | `call_variants_from_alignment` | `VariantCaller.CallVariantsFromAlignment` | [doc](../../mcp/tools/annotation/call_variants_from_alignment.md) |

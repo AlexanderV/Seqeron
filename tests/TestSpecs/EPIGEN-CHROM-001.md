@@ -274,6 +274,22 @@ Tests: `EpigeneticsAnalyzer_ChromHmmLearn_Tests` (Unit/Annotation) and `ChromHmm
 - Tests: `EpigeneticsAnalyzer_PeakCallingModes_Tests` (16), `EpigeneticsAnalyzer_BedGraphTools_Tests` (5), `NumPyRandom_Tests.Shuffle_*`; MCP `SequencingReadToolsTests` (call_peaks modes, `parse_alignment_reads`, `compare_bedgraphs`, `refine_peak_summits`).
 - Documented deviations: empty lines ignored by the parsers; BED end <= start is a `FormatException`; MACS3 3.1.0 SAM reverse-read `TypeError` is not reproduced.
 
+## 10c. Audit R2-A3.6 (B15): `macs3 hmmratac` (HMMRATAC)
+
+| Method | Class | Oracle / locked value |
+|--------|-------|-----------------------|
+| `CallHmmRatac` (BEDPE) defaults, `SkipFragmentEm`, `PileupShort`, `RemoveDuplicates`, `Blacklist`, `BinSize` + `OpenRegionMinLength`, `DecodingSteps`, `Poisson`, `RandomSeed`, `TrainingRegions`, `Model` | Canonical | `macs3_hmmratac_oracle.tsv.gz` cases a1-a11 (macs3 3.1.0 + hmmlearn 0.3.3 + scikit-learn 1.10): narrowPeak, states.bed, open/nuc/bg bedGraphs (`%.5f`), training regions, cutoff analysis table, model JSON (rel. 1e-8); a1, a3 also the four digested bedGraphs |
+| `CallHmmRatac` (FRAG) defaults, `Barcodes` + `MaxCount` + `Blacklist`, `PileupShort` + `SkipFragmentEm` | Canonical | cases f1-f3, including tiny chromosomes whose 10 % sample size is a tie (round half to even); `ParseFragFragments` |
+| `HmmRatacCutoffAnalysis` | Canonical | cases a12 (`--cutoff-analysis-max 20 --cutoff-analysis-steps 50`) and f4 |
+| `FormatHmmRatacNarrowPeak` | Canonical | `MACS_peak_N`, `int(10 x score)`, `summit - start`; hand-derived |
+| `HmmRatacModel.ToJson` / `FromJson` | Canonical | round trip; model run equals trained run; unknown `hmm_type` and missing fields are `FormatException` |
+| `KMeansClustering`, `GaussianHmm`, `PoissonHmm`, `PythonRandom`, `NumPyRandom` (`Shuffle` of a Generator, `Dirichlet`, `Gamma`) | Canonical | scikit-learn / hmmlearn / CPython / numpy values on one 60 x 2 data set (`BaumWelchHmm_Tests`); the oracle cases above run them end to end |
+| Invalid options | Edge | null, `PrescanCutoff` <= 1, lower > upper, four means, `BinSize` 0, `MinFragmentProbability` 1, no training region, `RemoveDuplicates` with FRAG (MACS3 has no `filter_dup` on `PETrackII`) |
+
+- Tests: `EpigeneticsAnalyzer_HmmRatac_Tests` (23), `BaumWelchHmm_Tests` (6), `NumPyRandom_Tests.Shuffle_*` (assertion for Generator updated); MCP `SequencingReadToolsTests` (`call_hmmratac` delegation, cutoff-only, FRAG, errors).
+- Quirks of MACS3 locked by the oracle: `exclude` never tests the last fragment of a chromosome; `--pileup-short` divides the short signal in place before the HMM reads it; decoding chunks walk chromosomes in reverse order; the last accessible region is not written; probabilities pass through `%f` before the argmax; `merge_overlap` takes the later region's end, not the maximum.
+- Not provided: binary BAM input (B27 IO-BAM).
+
 ## 11. Audit R2-A1 (B15): AIMER allele-specific methylated regions
 
 Source: Luo et al. 2024 Comput Struct Biotechnol J 23:566–576 (Methods 2.3–2.5, Supplementary Fig. S1); AIMER 0.1.1 `examples/` (shipped
