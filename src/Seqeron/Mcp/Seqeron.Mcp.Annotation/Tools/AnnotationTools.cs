@@ -1355,14 +1355,18 @@ public partial class AnnotationTools
     public static EpigeneticAgeResult EpigeneticAge(
         [Description("Methylation values at clock CpGs (CpG ID → methylation 0..1)")] Dictionary<string, double> methylationAtClockCpGs,
         [Description("Clock coefficients (CpG ID → coefficient); required — caller supplies the published clock table")] Dictionary<string, double> coefficients,
-        [Description("Model intercept added to the weighted sum before the Horvath inverse transform")] double intercept = 0.0)
+        [Description("Model intercept added to the weighted sum before the Horvath inverse transform")] double intercept = 0.0,
+        [Description("BMIQ-calibrate the whole profile to the gold standard of Horvath's calculator first (supply the whole array; fewer than 3000 of its 21368 probes may be missing)")] bool normalizeBmiq = false)
     {
         if (methylationAtClockCpGs is null || methylationAtClockCpGs.Count == 0)
             throw new ArgumentException("Methylation map cannot be null or empty", nameof(methylationAtClockCpGs));
         if (coefficients is null || coefficients.Count == 0)
             throw new ArgumentException("Clock coefficient table cannot be null or empty", nameof(coefficients));
 
-        var age = EpigeneticsAnalyzer.CalculateEpigeneticAge(methylationAtClockCpGs, coefficients, intercept);
+        IReadOnlyDictionary<string, double> methylation = normalizeBmiq
+            ? EpigeneticsAnalyzer.NormalizeBmiq(methylationAtClockCpGs)
+            : methylationAtClockCpGs;
+        var age = EpigeneticsAnalyzer.CalculateEpigeneticAge(methylation, coefficients, intercept);
         return new EpigeneticAgeResult(age);
     }
 
