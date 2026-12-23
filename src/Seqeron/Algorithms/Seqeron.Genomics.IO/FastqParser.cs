@@ -1,10 +1,12 @@
 using System.Text;
+using Seqeron.Genomics.Core;
 
 namespace Seqeron.Genomics.IO;
 
 /// <summary>
 /// Parser for FASTQ format files containing sequences with quality scores.
-/// Supports Phred+33 (Sanger/Illumina 1.8+) and Phred+64 (Illumina 1.3-1.7) encodings.
+/// Supports Phred+33 (Sanger/Illumina 1.8+), Phred+64 (Illumina 1.3-1.7) and, when requested explicitly,
+/// Solexa+64 encodings.
 /// </summary>
 public static class FastqParser
 {
@@ -226,7 +228,8 @@ public static class FastqParser
     }
 
     /// <summary>
-    /// Decodes a quality string to Phred scores (Q = ASCII - offset; offset 33 or 64). Delegates to the
+    /// Decodes a quality string to Phred scores (Q = ASCII - offset; offset 33 or 64; Solexa+64 scores are
+    /// converted to rounded Phred scores). Delegates to the
     /// canonical <see cref="QualityScoreAnalyzer.ParseQualityString"/>. A null or empty string yields no
     /// scores. <see cref="QualityEncoding.Auto"/> is resolved per string.
     /// </summary>
@@ -244,19 +247,21 @@ public static class FastqParser
     /// <summary>
     /// Encodes Phred scores to a quality string (char = Q + offset). Scores are first clamped to the
     /// representable range of the encoding (0-93 Phred+33, 0-62 Phred+64) — Biopython likewise truncates
-    /// at 93 / 62 when writing — and then encoded by the canonical
+    /// at 93 / 62 when writing (62 also for Solexa+64) — and then encoded by the canonical
     /// <see cref="QualityScoreAnalyzer.ToQualityString"/>. Auto encodes as Phred+33.
     /// </summary>
     public static string EncodeQualityScores(IEnumerable<int> scores, QualityEncoding encoding = QualityEncoding.Phred33)
     {
         ArgumentNullException.ThrowIfNull(scores);
-        int maxScore = encoding == QualityEncoding.Phred64 ? MaxPhred64Score : MaxPhred33Score;
+        int maxScore = encoding is QualityEncoding.Phred64 or QualityEncoding.Solexa64
+            ? MaxPhred64Score
+            : MaxPhred33Score;
         var clamped = scores.Select(score => Math.Clamp(score, 0, maxScore)).ToArray();
         return QualityScoreAnalyzer.ToQualityString(clamped, encoding);
     }
 
     // Highest Phred score representable in each encoding (ASCII 126 '~' minus the offset; Cock et al., 2010).
-    private const int MaxPhred33Score = 93;
+    private const int MaxPhred33Score = QualitySequence.MaxSangerPhred;
     private const int MaxPhred64Score = 62;
 
     /// <summary>
@@ -269,19 +274,13 @@ public static class FastqParser
     /// <summary>
     /// Converts an error probability to a Phred score, Q = round(-10·log10(p)), capped at Q93 — the
     /// highest score representable in Sanger/Phred+33 FASTQ (ASCII 126 − 33). p = 0 maps to Q93, and any
-    /// p small enough to exceed Q93 is capped there too, so the mapping stays monotone.
+    /// p small enough to exceed Q93 is capped there too, so the mapping stays monotone. Delegates to the
+    /// canonical <see cref="QualitySequence.ErrorProbabilityToPhred"/>.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="errorProbability"/> is
     /// NaN or outside [0, 1].</exception>
     public static int ErrorProbabilityToPhred(double errorProbability)
-    {
-        if (double.IsNaN(errorProbability) || errorProbability < 0 || errorProbability > 1)
-            throw new ArgumentOutOfRangeException(nameof(errorProbability), errorProbability,
-                "Error probability must be in [0, 1].");
-        if (errorProbability == 0)
-            return MaxPhred33Score;
-        return (int)Math.Min(MaxPhred33Score, Math.Round(-10 * Math.Log10(errorProbability)));
-    }
+        => QualitySequence.ErrorProbabilityToPhred(errorProbability);
 
     #endregion
 

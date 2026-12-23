@@ -32,7 +32,7 @@ Common conversions:
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L206](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L206)
+- Source: [FastqParser.cs#L271](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L271)
 
 ## Input Schema
 

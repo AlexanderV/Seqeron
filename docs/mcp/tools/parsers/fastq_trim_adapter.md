@@ -25,7 +25,7 @@ Case-insensitive matching is used for adapter detection.
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L297](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L297)
+- Source: [FastqParser.cs#L360](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L360)
 
 ## Input Schema
 
@@ -34,7 +34,7 @@ Case-insensitive matching is used for adapter detection.
 | `content` | string | Yes | - | FASTQ format content to trim |
 | `adapter` | string | Yes | - | Adapter sequence to remove |
 | `minOverlap` | integer | No | `5` | Minimum overlap length to consider a match |
-| `encoding` | string | No | `"auto"` | Quality encoding: `"phred33"`, `"phred64"`, or `"auto"` |
+| `encoding` | string | No | `"auto"` | Quality encoding: `"phred33"`, `"phred64"`, `"solexa"` (Solexa+64; scores returned as Phred), or `"auto"` (never picks solexa) |
 
 ## Output Schema
 

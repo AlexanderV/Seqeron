@@ -4,7 +4,8 @@ namespace Seqeron.Genomics.IO;
 
 /// <summary>
 /// Provides quality score analysis for sequencing data (FASTQ format).
-/// Supports Phred+33 (Sanger/Illumina 1.8+) and Phred+64 (Illumina 1.3-1.7) encodings.
+/// Supports Phred+33 (Sanger/Illumina 1.8+), Phred+64 (Illumina 1.3-1.7) and Solexa+64
+/// (Illumina pre-1.3) encodings.
 /// </summary>
 public static class QualityScoreAnalyzer
 {
@@ -15,7 +16,7 @@ public static class QualityScoreAnalyzer
     {
         /// <summary>
         /// Proven from the data: at least one quality character is below ASCII 64, which is outside the
-        /// Phred+64 range (ASCII 64-126), so the encoding can only be Phred+33 (Cock et al., 2010).
+        /// Phred+64 range (ASCII 64-126), so of the two Phred encodings it can only be Phred+33 (Cock et al., 2010).
         /// </summary>
         Definitive,
 
@@ -82,6 +83,11 @@ public static class QualityScoreAnalyzer
     private const int Phred64MaxScore = 62;
     private const int PhredMinScore = 0;
 
+    // Solexa/fastq-solexa: offset 64, Solexa scores -5..62 -> ASCII 59-126 (Cock et al., 2010).
+    private const int SolexaOffset = 64;
+    private const int SolexaMinScore = -5;
+    private const int SolexaMaxScore = 62;
+
     // Highest quality character plausible under Phred+33: ASCII 74 ('J') = Phred 41, the Illumina 1.8+
     // ceiling (Cock et al., 2010). With no character below ASCII 64, a character ABOVE this indicates
     // Phred+64. Mirrors the single-string DetectEncoding threshold so per-read results are unchanged.
@@ -97,9 +103,12 @@ public static class QualityScoreAnalyzer
 
     private static (int Offset, int MaxScore) GetEncodingParameters(QualityEncoding encoding)
     {
-        return encoding == QualityEncoding.Phred64
-            ? (Phred64Offset, Phred64MaxScore)
-            : (Phred33Offset, Phred33MaxScore);
+        return encoding switch
+        {
+            QualityEncoding.Phred64 => (Phred64Offset, Phred64MaxScore),
+            QualityEncoding.Solexa64 => (SolexaOffset, SolexaMaxScore),
+            _ => (Phred33Offset, Phred33MaxScore)
+        };
     }
 
     /// <summary>
@@ -110,7 +119,8 @@ public static class QualityScoreAnalyzer
     /// a character that decodes outside the encoding's valid range is rejected as malformed.
     /// </summary>
     /// <param name="qualityString">FASTQ quality line (ASCII-encoded Phred scores).</param>
-    /// <param name="encoding">Phred+33 (Sanger/Illumina 1.8+) or Phred+64 (Illumina 1.3-1.7). Auto is resolved by <see cref="DetectEncoding"/>.</param>
+    /// <param name="encoding">Phred+33 (Sanger/Illumina 1.8+), Phred+64 (Illumina 1.3-1.7) or Solexa+64 (Solexa
+    /// scores are converted to rounded Phred scores). Auto is resolved by <see cref="DetectEncoding(string)"/>.</param>
     /// <returns>Array of Phred scores; empty for an empty input.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="qualityString"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when a character decodes to a Phred score outside the encoding's valid range.</exception>
@@ -123,6 +133,14 @@ public static class QualityScoreAnalyzer
         var actualEncoding = encoding == QualityEncoding.Auto
             ? DetectEncoding(qualityString)
             : encoding;
+        if (actualEncoding == QualityEncoding.Solexa64)
+        {
+            var solexa = ParseSolexaQualityString(qualityString);
+            for (int i = 0; i < solexa.Length; i++)
+                solexa[i] = RoundedPhredFromSolexa(solexa[i]);
+            return solexa;
+        }
+
         var (offset, maxScore) = GetEncodingParameters(actualEncoding);
 
         var scores = new int[qualityString.Length];
@@ -146,7 +164,8 @@ public static class QualityScoreAnalyzer
     /// is 33 for Phred+33 and 64 for Phred+64 (Cock et al., 2010).
     /// </summary>
     /// <param name="scores">Phred quality scores.</param>
-    /// <param name="encoding">Phred+33 or Phred+64 (Auto is treated as Phred+33 for encoding, the modern default).</param>
+    /// <param name="encoding">Phred+33, Phred+64 or Solexa+64 (Phred scores 0-62 are converted to rounded Solexa
+    /// scores). Auto is treated as Phred+33 for encoding, the modern default.</param>
     /// <returns>ASCII quality string; empty for an empty input.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="scores"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when a score is outside the encoding's valid range.</exception>
@@ -155,6 +174,22 @@ public static class QualityScoreAnalyzer
         ArgumentNullException.ThrowIfNull(scores);
         if (scores.Count == 0)
             return string.Empty;
+
+        if (encoding == QualityEncoding.Solexa64)
+        {
+            var solexa = new int[scores.Count];
+            for (int i = 0; i < solexa.Length; i++)
+            {
+                int score = scores[i];
+                if (score < PhredMinScore || score > SolexaMaxScore)
+                    throw new ArgumentOutOfRangeException(
+                        nameof(scores),
+                        $"Phred score {score} at index {i} is outside the valid range [{PhredMinScore}, {SolexaMaxScore}] for {encoding}.");
+                solexa[i] = (int)Math.Round(PhredToSolexa(score));
+            }
+
+            return ToSolexaQualityString(solexa);
+        }
 
         var encodeAs = encoding == QualityEncoding.Phred64 ? QualityEncoding.Phred64 : QualityEncoding.Phred33;
         var (offset, maxScore) = GetEncodingParameters(encodeAs);
@@ -174,10 +209,11 @@ public static class QualityScoreAnalyzer
     }
 
     /// <summary>
-    /// Converts a FASTQ quality string from one Phred encoding to another by re-offsetting
-    /// each character while preserving the underlying Phred score. Because the Phred score is
-    /// invariant across the Sanger (Phred+33) and Illumina 1.3+ (Phred+64) variants, conversion
-    /// is a pure re-offset (Cock et al., 2010).
+    /// Converts a FASTQ quality string from one encoding to another. Between the Sanger (Phred+33) and
+    /// Illumina 1.3+ (Phred+64) variants the Phred score is invariant, so conversion is a pure re-offset
+    /// (Cock et al., 2010). Conversion from or to <see cref="QualityEncoding.Solexa64"/> maps each score through
+    /// <see cref="SolexaToPhred"/> / <see cref="PhredToSolexa"/> and rounds (as Biopython <c>SeqIO.convert</c>);
+    /// it is lossy for low scores. Solexa to Solexa keeps the Solexa scores unchanged.
     /// </summary>
     /// <param name="qualityString">Source FASTQ quality string.</param>
     /// <param name="fromEncoding">Encoding of the input string.</param>
@@ -189,12 +225,95 @@ public static class QualityScoreAnalyzer
     {
         ArgumentNullException.ThrowIfNull(qualityString);
 
+        if (fromEncoding == QualityEncoding.Solexa64 && toEncoding == QualityEncoding.Solexa64)
+        {
+            ParseSolexaQualityString(qualityString); // validate; the Solexa scores must not round-trip through Phred
+            return qualityString;
+        }
+
         var scores = ParseQualityString(qualityString, fromEncoding);
         return ToQualityString(scores, toEncoding);
     }
 
     /// <summary>
-    /// Converts one quality character to its Phred score, Q = ord(c) - offset (Cock et al., 2010).
+    /// Converts a Solexa score, -10 log10(p/(1-p)), to a Phred score, -10 log10 p:
+    /// Q_phred = 10 log10(10^(Q_solexa/10) + 1) (Cock et al., 2010; Biopython <c>phred_quality_from_solexa</c>).
+    /// Not rounded.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="solexaScore"/> is NaN.</exception>
+    public static double SolexaToPhred(double solexaScore)
+    {
+        if (double.IsNaN(solexaScore))
+            throw new ArgumentOutOfRangeException(nameof(solexaScore), solexaScore, "Solexa score must be a number.");
+        return 10 * Math.Log10(Math.Pow(10, solexaScore / 10.0) + 1);
+    }
+
+    /// <summary>
+    /// Converts a Phred score to a Solexa score, Q_solexa = max(-5, 10 log10(10^(Q_phred/10) - 1)), with
+    /// Q_phred = 0 mapped to -5 (Cock et al., 2010; Biopython <c>solexa_quality_from_phred</c>). Not rounded.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="phredScore"/> is NaN or negative.</exception>
+    public static double PhredToSolexa(double phredScore)
+    {
+        if (double.IsNaN(phredScore) || phredScore < 0)
+            throw new ArgumentOutOfRangeException(nameof(phredScore), phredScore, "Phred score must be zero or positive.");
+        if (phredScore == 0)
+            return SolexaMinScore;
+        return Math.Max(SolexaMinScore, 10 * Math.Log10(Math.Pow(10, phredScore / 10.0) - 1));
+    }
+
+    private static int RoundedPhredFromSolexa(int solexaScore) => (int)Math.Round(SolexaToPhred(solexaScore));
+
+    /// <summary>
+    /// Decodes a <c>fastq-solexa</c> quality string to its raw Solexa scores, Q = ord(c) - 64, range -5..62
+    /// (ASCII 59-126; Cock et al., 2010). Use <see cref="ParseQualityString"/> with
+    /// <see cref="QualityEncoding.Solexa64"/> for Phred scores.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="qualityString"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A character is outside ASCII 59-126.</exception>
+    public static int[] ParseSolexaQualityString(string qualityString)
+    {
+        ArgumentNullException.ThrowIfNull(qualityString);
+        var scores = new int[qualityString.Length];
+        for (int i = 0; i < scores.Length; i++)
+        {
+            int score = qualityString[i] - SolexaOffset;
+            if (score < SolexaMinScore || score > SolexaMaxScore)
+                throw new ArgumentOutOfRangeException(
+                    nameof(qualityString),
+                    $"Character '{qualityString[i]}' (ASCII {(int)qualityString[i]}) at index {i} decodes to Solexa score {score}, " +
+                    $"outside the valid range [{SolexaMinScore}, {SolexaMaxScore}].");
+            scores[i] = score;
+        }
+
+        return scores;
+    }
+
+    /// <summary>
+    /// Encodes raw Solexa scores (-5..62) as a <c>fastq-solexa</c> quality string, char = chr(Q + 64).
+    /// </summary>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="solexaScores"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A score is outside [-5, 62].</exception>
+    public static string ToSolexaQualityString(IReadOnlyList<int> solexaScores)
+    {
+        ArgumentNullException.ThrowIfNull(solexaScores);
+        var chars = new char[solexaScores.Count];
+        for (int i = 0; i < chars.Length; i++)
+        {
+            int score = solexaScores[i];
+            if (score < SolexaMinScore || score > SolexaMaxScore)
+                throw new ArgumentOutOfRangeException(
+                    nameof(solexaScores),
+                    $"Solexa score {score} at index {i} is outside the valid range [{SolexaMinScore}, {SolexaMaxScore}].");
+            chars[i] = (char)(score + SolexaOffset);
+        }
+
+        return new string(chars);
+    }
+
+    /// <summary>
+    /// Converts one quality character to its Phred score, Q = ord(c) - offset (Cock et al., 2010);
+    /// for Solexa+64 the Solexa score ord(c) - 64 is converted to a rounded Phred score.
     /// Strict: same validity rule as <see cref="ParseQualityString"/>. <see cref="QualityEncoding.Auto"/>
     /// cannot be resolved from a single character and is read as Phred+33.
     /// </summary>
@@ -246,12 +365,19 @@ public static class QualityScoreAnalyzer
         var (offset, _) = GetEncodingParameters(actual);
         var scores = new int[qualityString.Length];
         for (int i = 0; i < scores.Length; i++)
+        {
             scores[i] = qualityString[i] - offset;
+            if (actual == QualityEncoding.Solexa64)
+                scores[i] = RoundedPhredFromSolexa(scores[i]);
+        }
+
         return scores;
     }
 
     /// <summary>
-    /// Detects the quality encoding from a quality string.
+    /// Detects the Phred offset from a quality string: a character below ASCII 59 gives Phred+33; no character
+    /// below ASCII 64 and one above 74 gives Phred+64; anything else is Phred+33. Solexa+64 is never returned
+    /// (pass <see cref="QualityEncoding.Solexa64"/> explicitly).
     /// </summary>
     public static QualityEncoding DetectEncoding(string qualityString)
     {
@@ -348,10 +474,14 @@ public static class QualityScoreAnalyzer
     }
 
     /// <summary>
-    /// Converts Phred score to error probability.
+    /// Converts a Phred score to its error probability, p = 10^(-Q/10).
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="phredScore"/> is negative: Phred scores are
+    /// zero or positive (a negative value would give p &gt; 1). A Solexa score is converted with
+    /// <see cref="SolexaToPhred"/> first.</exception>
     public static double PhredToErrorProbability(int phredScore)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(phredScore);
         return Math.Pow(10, -phredScore / 10.0);
     }
 

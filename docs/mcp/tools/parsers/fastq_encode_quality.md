@@ -14,22 +14,23 @@ Encode Phred quality scores to a quality string.
 
 ## Description
 
-Converts a list of Phred quality scores (integers) into an ASCII quality string suitable for FASTQ format. Scores are clamped to 0-41 range before encoding.
+Converts a list of Phred quality scores (integers) into an ASCII quality string suitable for FASTQ format. Scores are clamped to the range of the encoding before encoding (0-93 Phred+33, 0-62 Phred+64 and Solexa+64).
 
 Encoding formula: `ASCII character = score + offset`
-- Phred+33: offset = 33 (scores 0-41 map to '!' through 'J')
-- Phred+64: offset = 64 (scores 0-41 map to '@' through 'i')
+- Phred+33: offset = 33 (scores 0-93 map to '!' through '~')
+- Phred+64: offset = 64 (scores 0-62 map to '@' through '~')
+- Solexa+64: each Phred score is first converted to a Solexa score, round(max(-5, 10 log10(10^(Q/10) - 1))), Q=0 giving -5; offset = 64
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L189](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L189)
+- Source: [FastqParser.cs#L253](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L253)
 
 ## Input Schema
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `scores` | integer[] | Yes | - | List of Phred quality scores (0-41) |
-| `encoding` | string | No | `"phred33"` | Quality encoding: `"phred33"` or `"phred64"` |
+| `scores` | integer[] | Yes | - | List of Phred quality scores (clamped to 0-93 for phred33, 0-62 for phred64/solexa) |
+| `encoding` | string | No | `"phred33"` | Quality encoding: `"phred33"`, `"phred64"`, or `"solexa"` |
 
 ## Output Schema
 
@@ -43,7 +44,7 @@ Encoding formula: `ASCII character = score + offset`
 | Code | Message |
 |------|---------|
 | 1001 | Scores cannot be null or empty |
-| 1002 | Invalid encoding. Use 'phred33' or 'phred64' |
+| 1002 | Invalid encoding. Use 'phred33', 'phred64', or 'solexa' |
 
 ## Examples
 

@@ -25,7 +25,7 @@ Reads that become empty after trimming are returned with empty sequence and qual
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L264](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L264)
+- Source: [FastqParser.cs#L328](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L328)
 
 ## Input Schema
 
@@ -33,7 +33,7 @@ Reads that become empty after trimming are returned with empty sequence and qual
 |-----------|------|----------|---------|-------------|
 | `content` | string | Yes | - | FASTQ format content to trim |
 | `minQuality` | integer | No | `20` | Minimum quality score threshold |
-| `encoding` | string | No | `"auto"` | Quality encoding: `"phred33"`, `"phred64"`, or `"auto"` |
+| `encoding` | string | No | `"auto"` | Quality encoding: `"phred33"`, `"phred64"`, `"solexa"` (Solexa+64; scores returned as Phred), or `"auto"` (never picks solexa) |
 
 ## Output Schema
 

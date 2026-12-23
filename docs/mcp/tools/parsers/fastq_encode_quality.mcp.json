@@ -5,21 +5,21 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "FastqParser.EncodeQualityScores",
-  "docRef": "Seqeron.Genomics/FastqParser.cs#L189",
+  "docRef": "Seqeron.Genomics/FastqParser.cs#L253",
   "description": "Encode Phred quality scores to a quality string.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "scores": {
         "type": "array",
-        "description": "List of Phred quality scores (0-41)",
-        "items": { "type": "integer", "minimum": 0, "maximum": 41 },
+        "description": "List of Phred quality scores (clamped to 0-93 for phred33, 0-62 for phred64/solexa)",
+        "items": { "type": "integer" },
         "minItems": 1
       },
       "encoding": {
         "type": "string",
-        "description": "Quality encoding: 'phred33' (default) or 'phred64'",
-        "enum": ["phred33", "phred64"],
+        "description": "Quality encoding: 'phred33' (default), 'phred64', or 'solexa'",
+        "enum": ["phred33", "phred64", "solexa"],
         "default": "phred33"
       }
     },
@@ -35,7 +35,7 @@
   },
   "errors": [
     { "code": 1001, "message": "Scores cannot be null or empty" },
-    { "code": 1002, "message": "Invalid encoding. Use 'phred33' or 'phred64'" }
+    { "code": 1002, "message": "Invalid encoding. Use 'phred33', 'phred64', or 'solexa'" }
   ],
   "examples": [
     {

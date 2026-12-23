@@ -47,6 +47,7 @@ The encoding schemes preserved from the current document are:[1][2]
 |--------|--------|-------------|-----------------|-------|
 | Phred+33 | 33 | `!` to `~` | `0..93` | Sanger, Illumina 1.8+, PacBio, Nanopore |
 | Phred+64 | 64 | `@` to `~` | `0..62` | Legacy Illumina 1.3-1.7 |
+| Solexa+64 | 64 | `;` to `~` | Solexa `-5..62` | Pre-1.3; explicit only, decoded to Phred |
 
 Example Phred values from the current document are:[1][2]
 
@@ -175,7 +176,7 @@ Paired-end support is modeled in two forms from the current document:[1]
 
 **Not implemented:**
 
-- Built-in support for FASTQ quality encodings beyond Phred+33 and Phred+64; **users should rely on:** no current alternative in this repository.
+- Auto-detection of Solexa+64; **users should rely on:** passing `QualityEncoding.Solexa64` explicitly.
 
 ## 6. Edge Cases and Limitations
 
@@ -194,7 +195,7 @@ Paired-end support is modeled in two forms from the current document:[1]
 
 ### 6.2 Limitations
 
-Encoding detection cannot disambiguate an input confined to the Phred+33/Phred+64 overlap (ASCII 64–74), Solexa (negative-Q) FASTQ is not supported, adapter trimming is exact-match only, and `GcContent` in summary statistics is a fraction rather than a percentage.
+Encoding detection cannot disambiguate an input confined to the Phred+33/Phred+64 overlap (ASCII 64–74), Solexa+64 FASTQ is read only with an explicit `QualityEncoding.Solexa64` (never auto-detected; scores are returned as rounded Phred scores), adapter trimming is exact-match only, and `GcContent` in summary statistics is a fraction rather than a percentage.
 
 ## 7. Examples and Related Material
 

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "FastqParser.CalculateStatistics",
-  "docRef": "Seqeron.Genomics/FastqParser.cs#L344",
+  "docRef": "Seqeron.Genomics/FastqParser.cs#L384",
   "description": "Calculate quality statistics for FASTQ data. Returns read counts, quality metrics, and GC content.",
   "inputSchema": {
     "type": "object",
@@ -17,8 +17,8 @@
       },
       "encoding": {
         "type": "string",
-        "description": "Quality encoding: 'phred33' (Sanger/Illumina 1.8+), 'phred64' (Illumina 1.3-1.7), or 'auto' (default)",
-        "enum": ["phred33", "phred64", "auto"],
+        "description": "Quality encoding: 'phred33' (Sanger/Illumina 1.8+), 'phred64' (Illumina 1.3-1.7), 'solexa' (Solexa+64, pre-1.3; scores returned as Phred), or 'auto' (default; never picks solexa)",
+        "enum": ["phred33", "phred64", "solexa", "auto"],
         "default": "auto"
       }
     },
@@ -41,7 +41,7 @@
   },
   "errors": [
     { "code": 1001, "message": "Content cannot be null or empty" },
-    { "code": 1002, "message": "Invalid encoding. Use 'phred33', 'phred64', or 'auto'" }
+    { "code": 1002, "message": "Invalid encoding. Use 'phred33', 'phred64', 'solexa', or 'auto'" }
   ],
   "examples": [
     {

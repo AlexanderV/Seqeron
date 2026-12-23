@@ -18,14 +18,14 @@ Calculates comprehensive quality statistics for FASTQ sequencing data. Returns r
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L344](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L344)
+- Source: [FastqParser.cs#L384](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L384)
 
 ## Input Schema
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `content` | string | Yes | - | FASTQ format content to analyze |
-| `encoding` | string | No | `"auto"` | Quality encoding: `"phred33"`, `"phred64"`, or `"auto"` |
+| `encoding` | string | No | `"auto"` | Quality encoding: `"phred33"`, `"phred64"`, `"solexa"` (Solexa+64; scores returned as Phred), or `"auto"` (never picks solexa) |
 
 ## Output Schema
 
@@ -46,7 +46,7 @@ Calculates comprehensive quality statistics for FASTQ sequencing data. Returns r
 | Code | Message |
 |------|---------|
 | 1001 | Content cannot be null or empty |
-| 1002 | Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto' |
+| 1002 | Invalid encoding: {encoding}. Use 'phred33', 'phred64', 'solexa', or 'auto' |
 
 ## Examples
 

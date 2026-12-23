@@ -18,12 +18,14 @@ Automatically detects the quality score encoding used in a FASTQ quality string.
 
 Detection logic:
 - Characters below '@' (ASCII 64) indicate Phred+33
-- Characters above 'I' (ASCII 73) indicate Phred+64
-- Ambiguous ranges default to Phred+33 (most common modern format)
+- A character below ';' (ASCII 59), or any character below '@' (ASCII 64), gives Phred+33
+- Otherwise a character above 'J' (ASCII 74) gives Phred+64
+- Strings confined to ASCII 64-74 are ambiguous and default to Phred+33 (LimitationPolicy `PARSE-FASTQ-001`)
+- Solexa+64 is never detected; pass `solexa` to the reading tools explicitly
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L148](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L148)
+- Source: [FastqParser.cs#L222](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L222)
 
 ## Input Schema
 

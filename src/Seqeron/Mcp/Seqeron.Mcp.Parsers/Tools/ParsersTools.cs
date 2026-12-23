@@ -83,22 +83,28 @@ public class ParsersTools
     // FASTQ Tools
     // ========================
 
+    private static QualityEncoding ParseQualityEncoding(string encoding, bool allowAuto = true)
+        => encoding.ToLowerInvariant() switch
+        {
+            "phred33" => QualityEncoding.Phred33,
+            "phred64" => QualityEncoding.Phred64,
+            "solexa" => QualityEncoding.Solexa64,
+            "auto" when allowAuto => QualityEncoding.Auto,
+            _ => throw new ArgumentException(
+                $"Invalid encoding: {encoding}. Use {(allowAuto ? "'phred33', 'phred64', 'solexa', or 'auto'" : "'phred33', 'phred64', or 'solexa'")}",
+                nameof(encoding))
+        };
+
     [McpServerTool(Name = "fastq_parse", Title = "FASTQ — Parse", ReadOnly = true)]
-    [Description("Parse FASTQ format string into sequence entries with quality scores. Supports Phred+33 and Phred+64 encodings.")]
+    [Description("Parse FASTQ format string into sequence entries with quality scores. Supports Phred+33, Phred+64 and Solexa+64 encodings.")]
     public static FastqParseResult FastqParse(
         [Description("FASTQ format content to parse")] string content,
-        [Description("Quality encoding: 'phred33' (Sanger/Illumina 1.8+), 'phred64' (Illumina 1.3-1.7), or 'auto' (default)")] string encoding = "auto")
+        [Description("Quality encoding: 'phred33' (Sanger/Illumina 1.8+), 'phred64' (Illumina 1.3-1.7), 'solexa' (Solexa+64, pre-1.3; scores returned as Phred), or 'auto' (default; never picks solexa)")] string encoding = "auto")
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
-        var qualityEncoding = encoding.ToLowerInvariant() switch
-        {
-            "phred33" => QualityEncoding.Phred33,
-            "phred64" => QualityEncoding.Phred64,
-            "auto" => QualityEncoding.Auto,
-            _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto'", nameof(encoding))
-        };
+        var qualityEncoding = ParseQualityEncoding(encoding);
 
         var records = FastqParser.Parse(content, qualityEncoding).ToList();
         var results = records.Select(r => new FastqRecordResult(
@@ -117,18 +123,12 @@ public class ParsersTools
     [Description("Calculate quality statistics for FASTQ data. Returns read counts, quality metrics, and GC content.")]
     public static FastqStatisticsResult FastqStatistics(
         [Description("FASTQ format content to analyze")] string content,
-        [Description("Quality encoding: 'phred33' (Sanger/Illumina 1.8+), 'phred64' (Illumina 1.3-1.7), or 'auto' (default)")] string encoding = "auto")
+        [Description("Quality encoding: 'phred33' (Sanger/Illumina 1.8+), 'phred64' (Illumina 1.3-1.7), 'solexa' (Solexa+64, pre-1.3; scores returned as Phred), or 'auto' (default; never picks solexa)")] string encoding = "auto")
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
-        var qualityEncoding = encoding.ToLowerInvariant() switch
-        {
-            "phred33" => QualityEncoding.Phred33,
-            "phred64" => QualityEncoding.Phred64,
-            "auto" => QualityEncoding.Auto,
-            _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto'", nameof(encoding))
-        };
+        var qualityEncoding = ParseQualityEncoding(encoding);
 
         var records = FastqParser.Parse(content, qualityEncoding).ToList();
         var stats = FastqParser.CalculateStatistics(records);
@@ -150,20 +150,14 @@ public class ParsersTools
     public static FastqFilterResult FastqFilter(
         [Description("FASTQ format content to filter")] string content,
         [Description("Minimum average quality score threshold (e.g., 20 or 30)")] double minQuality,
-        [Description("Quality encoding: 'phred33' (Sanger/Illumina 1.8+), 'phred64' (Illumina 1.3-1.7), or 'auto' (default)")] string encoding = "auto")
+        [Description("Quality encoding: 'phred33' (Sanger/Illumina 1.8+), 'phred64' (Illumina 1.3-1.7), 'solexa' (Solexa+64, pre-1.3; scores returned as Phred), or 'auto' (default; never picks solexa)")] string encoding = "auto")
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
         if (minQuality < 0)
             throw new ArgumentException("Minimum quality must be non-negative", nameof(minQuality));
 
-        var qualityEncoding = encoding.ToLowerInvariant() switch
-        {
-            "phred33" => QualityEncoding.Phred33,
-            "phred64" => QualityEncoding.Phred64,
-            "auto" => QualityEncoding.Auto,
-            _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto'", nameof(encoding))
-        };
+        var qualityEncoding = ParseQualityEncoding(encoding);
 
         var records = FastqParser.Parse(content, qualityEncoding).ToList();
         var filtered = FastqParser.FilterByQuality(records, minQuality).ToList();
@@ -201,18 +195,13 @@ public class ParsersTools
     [McpServerTool(Name = "fastq_encode_quality", Title = "FASTQ — Encode Quality", ReadOnly = true)]
     [Description("Encode Phred quality scores to a quality string.")]
     public static FastqEncodeQualityResult FastqEncodeQuality(
-        [Description("List of Phred quality scores (0-41)")] List<int> scores,
-        [Description("Quality encoding: 'phred33' (default) or 'phred64'")] string encoding = "phred33")
+        [Description("List of Phred quality scores (clamped to 0-93 for phred33, 0-62 for phred64/solexa)")] List<int> scores,
+        [Description("Quality encoding: 'phred33' (default), 'phred64', or 'solexa'")] string encoding = "phred33")
     {
         if (scores == null || scores.Count == 0)
             throw new ArgumentException("Scores cannot be null or empty", nameof(scores));
 
-        var qualityEncoding = encoding.ToLowerInvariant() switch
-        {
-            "phred33" => QualityEncoding.Phred33,
-            "phred64" => QualityEncoding.Phred64,
-            _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33' or 'phred64'", nameof(encoding))
-        };
+        var qualityEncoding = ParseQualityEncoding(encoding, allowAuto: false);
 
         var qualityString = FastqParser.EncodeQualityScores(scores, qualityEncoding);
         return new FastqEncodeQualityResult(qualityString, scores.Count);
@@ -247,20 +236,14 @@ public class ParsersTools
     public static FastqTrimQualityResult FastqTrimQuality(
         [Description("FASTQ format content to trim")] string content,
         [Description("Minimum quality score threshold (default: 20)")] int minQuality = 20,
-        [Description("Quality encoding: 'phred33' (default), 'phred64', or 'auto'")] string encoding = "auto")
+        [Description("Quality encoding: 'phred33', 'phred64', 'solexa', or 'auto' (default; never picks solexa)")] string encoding = "auto")
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
         if (minQuality < 0)
             throw new ArgumentException("Minimum quality must be non-negative", nameof(minQuality));
 
-        var qualityEncoding = encoding.ToLowerInvariant() switch
-        {
-            "phred33" => QualityEncoding.Phred33,
-            "phred64" => QualityEncoding.Phred64,
-            "auto" => QualityEncoding.Auto,
-            _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto'", nameof(encoding))
-        };
+        var qualityEncoding = ParseQualityEncoding(encoding);
 
         var records = FastqParser.Parse(content, qualityEncoding).ToList();
         var trimmed = records.Select(r => FastqParser.TrimByQuality(r, minQuality)).ToList();
@@ -291,7 +274,7 @@ public class ParsersTools
         [Description("FASTQ format content to trim")] string content,
         [Description("Adapter sequence to remove")] string adapter,
         [Description("Minimum overlap length to consider a match (default: 5)")] int minOverlap = 5,
-        [Description("Quality encoding: 'phred33' (default), 'phred64', or 'auto'")] string encoding = "auto")
+        [Description("Quality encoding: 'phred33', 'phred64', 'solexa', or 'auto' (default; never picks solexa)")] string encoding = "auto")
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
@@ -300,13 +283,7 @@ public class ParsersTools
         if (minOverlap < 1)
             throw new ArgumentException("Minimum overlap must be at least 1", nameof(minOverlap));
 
-        var qualityEncoding = encoding.ToLowerInvariant() switch
-        {
-            "phred33" => QualityEncoding.Phred33,
-            "phred64" => QualityEncoding.Phred64,
-            "auto" => QualityEncoding.Auto,
-            _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto'", nameof(encoding))
-        };
+        var qualityEncoding = ParseQualityEncoding(encoding);
 
         var records = FastqParser.Parse(content, qualityEncoding).ToList();
         var trimmed = records.Select(r => FastqParser.TrimAdapter(r, adapter, minOverlap)).ToList();
@@ -365,20 +342,14 @@ public class ParsersTools
     public static FastqWriteResult FastqWrite(
         [Description("File path to write FASTQ output")] string filePath,
         [Description("FASTQ format content to write")] string content,
-        [Description("Quality encoding for parsing: 'phred33' (default), 'phred64', or 'auto'")] string encoding = "auto")
+        [Description("Quality encoding for parsing: 'phred33', 'phred64', 'solexa', or 'auto' (default; never picks solexa)")] string encoding = "auto")
     {
         if (string.IsNullOrEmpty(filePath))
             throw new ArgumentException("File path cannot be null or empty", nameof(filePath));
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
 
-        var qualityEncoding = encoding.ToLowerInvariant() switch
-        {
-            "phred33" => QualityEncoding.Phred33,
-            "phred64" => QualityEncoding.Phred64,
-            "auto" => QualityEncoding.Auto,
-            _ => throw new ArgumentException($"Invalid encoding: {encoding}. Use 'phred33', 'phred64', or 'auto'", nameof(encoding))
-        };
+        var qualityEncoding = ParseQualityEncoding(encoding);
 
         var records = FastqParser.Parse(content, qualityEncoding).ToList();
         FastqParser.WriteToFile(filePath, records);
