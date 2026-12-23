@@ -804,7 +804,7 @@ public static partial class OncologyAnalyzer
             throw new ArgumentOutOfRangeException(nameof(options), "Distances and copy number must be ≥ 0 and minimum counts ≥ 1.");
         }
 
-        IndexedRearrangement[] junctions = rearrangements.Select(NormalizeRearrangement).Where(j => !IsSmallSimpleEvent(j, options)).ToArray();
+        IndexedRearrangement[] junctions = rearrangements.Select(NormalizeRearrangement).Where(j => !IsSmallSimpleEvent(j, options.MaxSmallEventSpanBp)).ToArray();
         var candidates = junctions.Where(j => !(j.Sv.JunctionCopyNumber > options.MaxJunctionCopyNumber)).ToArray();
 
         var events = new List<ChromoplexyEvent>();
@@ -837,9 +837,9 @@ public static partial class OncologyAnalyzer
         new Breakend(junction.Sv.Chromosome2, junction.Sv.Position2, junction.Sv.Strand2, junction.Index)
     };
 
-    private static bool IsSmallSimpleEvent(IndexedRearrangement junction, ChromoplexyOptions options)
+    private static bool IsSmallSimpleEvent(IndexedRearrangement junction, long maxSpan)
         => junction.IsIntrachromosomal
-           && junction.Sv.Position2 - junction.Sv.Position1 <= options.MaxSmallEventSpanBp
+           && junction.Sv.Position2 - junction.Sv.Position1 <= maxSpan
            && JoinType(junction) is FragmentJoinType.DeletionLike or FragmentJoinType.DuplicationLike;
 
     /// <summary>Connected components of junctions that share a pair of breakends of opposite strand closer than the threshold.</summary>
