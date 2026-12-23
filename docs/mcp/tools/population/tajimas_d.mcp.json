@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateTajimasD",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L415",
-  "description": "Compute Tajima's D (Tajima 1989) and its normal and beta-distribution P-values from average pairwise differences k̂, segregating sites S and sample size n. Null when S = 0 or n < 4 (variance is zero).",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Compute Tajima's D (Tajima 1989) and its normal and beta-distribution P-values from average pairwise differences k̂, segregating sites S and sample size n. Null when S = 0 or n < 4 (variance is zero), or when a value exceeds the double range.",
   "inputSchema": {
     "type": "object",
     "properties": {

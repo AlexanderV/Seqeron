@@ -3,7 +3,7 @@ namespace Seqeron.Genomics.Infrastructure
     /// <summary>
     /// Common statistical functions used across genomics analyzers.
     /// </summary>
-    public static class StatisticsHelper
+    public static partial class StatisticsHelper
     {
         /// <summary>
         /// Solves the square system A·x = b by Gaussian elimination with partial pivoting (Golub &amp; Van Loan,
@@ -656,20 +656,31 @@ namespace Seqeron.Genomics.Infrastructure
         {
             ArgumentNullException.ThrowIfNull(x);
             ArgumentNullException.ThrowIfNull(y);
-            int n = y.Length, p = x.GetLength(1);
+            int n = y.Length;
             if (n == 0 || x.GetLength(0) != n)
                 throw new ArgumentException("The design matrix must have one row per response value (and at least one).", nameof(x));
             ArgumentOutOfRangeException.ThrowIfLessThan(maxIterations, 1);
 
-            var mu = new double[n];
+            var start = new double[n];
+            for (int i = 0; i < n; i++)
+                start[i] = (y[i] + 0.5) / 2.0; // mustart of the binary response (y holds 0/1 up to the > 0.5 rule)
+
+            return IrlsCore(x, y, priorWeights: null, start, mu => LogisticDeviance(y, mu), SolveWeightedLeastSquares,
+                maxIterations, epsilon);
+        }
+
+        // The R glm.fit iteration shared by the unit-weight binary fit above and FitBinomialLogitIrls (prior weights).
+        private static LogisticRegressionFit IrlsCore(
+            double[,] x, double[] y, double[]? priorWeights, double[] mustart, Func<double[], double> deviance,
+            Func<double[,], double[], double[], double[]> weightedLeastSquares, int maxIterations, double epsilon)
+        {
+            int n = y.Length, p = x.GetLength(1);
+            var mu = mustart;
             var eta = new double[n];
             for (int i = 0; i < n; i++)
-            {
-                mu[i] = (y[i] + 0.5) / 2.0;
                 eta[i] = Math.Log(mu[i] / (1 - mu[i]));
-            }
 
-            double devOld = LogisticDeviance(y, mu);
+            double devOld = deviance(mu);
             var beta = new double[p];
             double dev = devOld;
             bool converged = false;
@@ -687,9 +698,10 @@ namespace Seqeron.Genomics.Infrastructure
                     double variance = mu[i] * (1 - mu[i]);
                     z[i] = eta[i] + (y[i] - mu[i]) / muEta;
                     w[i] = muEta * muEta / variance;
+                    if (priorWeights is not null) w[i] *= priorWeights[i];
                 }
 
-                beta = SolveWeightedLeastSquares(x, z, w);
+                beta = weightedLeastSquares(x, z, w);
                 for (int i = 0; i < n; i++)
                 {
                     double e = 0;
@@ -698,7 +710,7 @@ namespace Seqeron.Genomics.Infrastructure
                     mu[i] = LogitInverse(e);
                 }
 
-                dev = LogisticDeviance(y, mu);
+                dev = deviance(mu);
                 if (Math.Abs(dev - devOld) / (Math.Abs(dev) + 0.1) < epsilon) { converged = true; break; }
                 devOld = dev;
             }

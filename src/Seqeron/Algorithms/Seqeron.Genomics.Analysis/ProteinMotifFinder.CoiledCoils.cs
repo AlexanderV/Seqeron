@@ -246,7 +246,7 @@ public static partial class ProteinMotifFinder
 
         var rows = new double[]?[proteinSequence.Length];
         for (int i = 0; i < rows.Length; i++)
-            rows[i] = frequencies.GetValueOrDefault(char.ToUpperInvariant(proteinSequence[i]));
+            rows[i] = frequencies.GetValueOrDefault(SequenceCase.ToUpperAscii(proteinSequence[i]));
 
         var scores = new double[rows.Length];
         var heptadPositions = new char[rows.Length];

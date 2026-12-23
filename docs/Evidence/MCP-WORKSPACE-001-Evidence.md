@@ -237,6 +237,7 @@ Violation codes: Empty, NulCharacter, Absolute, DriveOrUnc, Backslash, ParentSeg
 - **DEC-4 Jobs as tools** (S3, S4): states `Working, Completed, Failed, Cancelled` (the `input_required` state is not needed: confirmations belong to the agent skill, MCP-VACCINE-FLOW-001).
 - **DEC-5 Provenance** (S14, S15, S16): append-only JSON Lines file `<root>/.seqeron/provenance.jsonl`, one JCS-canonical object per record; `inputsHash` per S14.
 - **DEC-6 Hash:** SHA-256 (S13) as 64 lower-case hex characters, computed by streaming (`System.Security.Cryptography.SHA256`, no memory proportional to file size).
+- **DEC-7 Composition class name:** the composition root is `WorkspaceContext` (not `Workspace`): a type named `Workspace` collides with the namespace `Seqeron.Mcp.Workspace` for every consumer inside `Seqeron.Mcp.*` (compiler error CS0118, C# language rules on name lookup of a simple name that is both a namespace and a type).
 
 ## Known limitations (to be proposed for docs/Validation/LIMITATIONS.md at U5/U6)
 

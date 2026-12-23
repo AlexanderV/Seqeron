@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "transfer_bootstrap_support",
+  "serverName": "Phylogenetics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PhylogeneticAnalyzer.TransferBootstrapSupport",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Transfer bootstrap expectation (TBE; Lemoine et al. 2018, as booster -a tbe) of the branches of a reference tree from replicate trees computed elsewhere on the same taxa. Trees are read as unrooted; only splits with at least 2 taxa on each side get a value. To generate replicates from an alignment use bootstrap_support.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "referenceTree": {
+        "type": "string",
+        "description": "Reference tree in Newick format."
+      },
+      "replicateTrees": {
+        "type": "array",
+        "description": "Replicate trees (at least one) with the same leaf names.",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "referenceTree",
+      "replicateTrees"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "clade": {
+              "type": "string"
+            },
+            "support": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "clade",
+            "support"
+          ]
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    {
+      "code": 2001,
+      "message": "At least 1 replicate tree required."
+    },
+    {
+      "code": 2002,
+      "message": "Different leaf sets or a repeated leaf name."
+    }
+  ],
+  "examples": [
+    {
+      "name": "One replicate identical, one regrouped",
+      "input": {
+        "referenceTree": "((A,B),(C,D),(E,F));",
+        "replicateTrees": [
+          "((A,B),(C,D),(E,F));",
+          "((A,C),(B,D),(E,F));"
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "clade": "A|B",
+            "support": 0.5
+          },
+          {
+            "clade": "C|D",
+            "support": 0.5
+          },
+          {
+            "clade": "E|F",
+            "support": 1
+          }
+        ]
+      }
+    }
+  ]
+}
