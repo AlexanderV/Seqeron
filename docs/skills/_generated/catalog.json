@@ -1876,6 +1876,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3540"
   },
   {
+    "tool": "classify_pre_mirna_micropred",
+    "server": "Annotation",
+    "methodId": "MiRnaAnalyzer.ClassifyPreMiRnaMicroPred",
+    "docPath": "docs/mcp/tools/annotation/classify_pre_mirna_micropred.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.MicroPredClassifier.cs#L66"
+  },
+  {
     "tool": "classify_pre_mirna_mipred",
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.ClassifyPreMiRnaMiPred",
@@ -2384,7 +2391,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.IdentifyCNVs",
     "docPath": "docs/mcp/tools/annotation/identify_cnvs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L878"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs"
   },
   {
     "tool": "impact_level",
@@ -2685,7 +2692,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.SegmentCopyNumber",
     "docPath": "docs/mcp/tools/annotation/segment_copy_number.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L800"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs"
   },
   {
     "tool": "simulate_bisulfite_conversion",
@@ -3792,6 +3799,34 @@
     "methodId": "MrnaTailCap.AnalyzeTranscriptionStart",
     "docPath": "docs/mcp/tools/moltools/mrna_cap_start_check.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaTailCap.cs#L127"
+  },
+  {
+    "tool": "mrna_codon_count_codings",
+    "server": "MolTools",
+    "methodId": "MrnaCodonStructure.CountSynonymousCodingsLog10",
+    "docPath": "docs/mcp/tools/moltools/mrna_codon_count_codings.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaCodonStructure.cs#L210"
+  },
+  {
+    "tool": "mrna_codon_design",
+    "server": "MolTools",
+    "methodId": "MrnaCodonStructure.Design",
+    "docPath": "docs/mcp/tools/moltools/mrna_codon_design.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaCodonStructure.cs#L100"
+  },
+  {
+    "tool": "mrna_codon_mfe",
+    "server": "MolTools",
+    "methodId": "MrnaCodonStructure.CalculateMfeNoDangles",
+    "docPath": "docs/mcp/tools/moltools/mrna_codon_mfe.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaCodonStructure.cs#L157"
+  },
+  {
+    "tool": "mrna_codon_score",
+    "server": "MolTools",
+    "methodId": "MrnaCodonStructure.CalculateObjective",
+    "docPath": "docs/mcp/tools/moltools/mrna_codon_score.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaCodonStructure.cs#L171"
   },
   {
     "tool": "mrna_immunostim_profile",

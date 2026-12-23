@@ -388,3 +388,13 @@ cited tool (never from this code): numpy `corrcoef` (`StatisticsHelper.PearsonCo
 (`MatchToReferenceSignatures(oneToOne: true)`, 12 rectangular cases), the executed `stabVsRError` block (the two `ChooseRank`
 deviation branches), and R running deconstructSigs 1.9.0 `getTriContextFraction` (`NormalizeToTrinucleotideFrequencies`, 5 catalogs x 5 methods + custom table).
 Existing cophenetic tests (R `hclust`/`cor`, 1e-12) pass unchanged with the shared Pearson helper.
+
+
+## Review 2026-12 (B23, WP14) - NumPy streams, GMM cutoff
+
+| Test | Expected value from |
+|------|---------------------|
+| `RankSelectionReplicate_Pcg64Dxsm_EqualsSigProfiler`, `RankSelectionStarts_Pcg64Dxsm_EqualSigProfiler` (`OncologyAnalyzer_NumPyStreams_Tests`) | SigProfilerExtractor 1.6.1 `prepare_replicate` and NumPy `PCG64DXSM`, root seed 77, ranks 2-4 |
+| `SelectRank_NumPyStream_IsDeterministicAndDiffersFromDefault`, `InvalidStreamOrSeed_Throws` | contract |
+| `GaussianMixtureCutoff_*` (`OncologyAnalyzer_NmfRankSelectionReference_Tests`): exact cutoffs, dependence on the random state, equal components | SigProfilerExtractor `get_normalization_cutoff` with scikit-learn 1.10.0 |
+| `GaussianMixtureState_IsDerivedFromTheRootSeed_AsSigProfiler` | NumPy `SeedSequence(0).generate_state(1)[0]` = 2968811710 |

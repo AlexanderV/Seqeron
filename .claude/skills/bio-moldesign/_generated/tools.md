@@ -50,6 +50,10 @@
 | `longest_dinucleotide_repeat` | MolTools | `PrimerDesigner.FindLongestDinucleotideRepeat` | [doc](../../../../docs/mcp/tools/moltools/longest_dinucleotide_repeat.md) |
 | `longest_homopolymer` | MolTools | `PrimerDesigner.FindLongestHomopolymer` | [doc](../../../../docs/mcp/tools/moltools/longest_homopolymer.md) |
 | `mrna_cap_start_check` | MolTools | `MrnaTailCap.AnalyzeTranscriptionStart` | [doc](../../../../docs/mcp/tools/moltools/mrna_cap_start_check.md) |
+| `mrna_codon_count_codings` | MolTools | `MrnaCodonStructure.CountSynonymousCodingsLog10` | [doc](../../../../docs/mcp/tools/moltools/mrna_codon_count_codings.md) |
+| `mrna_codon_design` | MolTools | `MrnaCodonStructure.Design` | [doc](../../../../docs/mcp/tools/moltools/mrna_codon_design.md) |
+| `mrna_codon_mfe` | MolTools | `MrnaCodonStructure.CalculateMfeNoDangles` | [doc](../../../../docs/mcp/tools/moltools/mrna_codon_mfe.md) |
+| `mrna_codon_score` | MolTools | `MrnaCodonStructure.CalculateObjective` | [doc](../../../../docs/mcp/tools/moltools/mrna_codon_score.md) |
 | `mrna_immunostim_profile` | MolTools | `MrnaImmunostim.Analyze` | [doc](../../../../docs/mcp/tools/moltools/mrna_immunostim_profile.md) |
 | `mrna_ivt_assess_linearization` | MolTools | `MrnaIvtTemplate.AssessLinearization` | [doc](../../../../docs/mcp/tools/moltools/mrna_ivt_assess_linearization.md) |
 | `mrna_ivt_find_promoters` | MolTools | `MrnaIvtTemplate.FindT7Promoters` | [doc](../../../../docs/mcp/tools/moltools/mrna_ivt_find_promoters.md) |

@@ -16,6 +16,8 @@
 //   TA and SPS: Garcia DM, Baek D, Shin C, Bell GW, Grimson A, Bartel DP (2011) Nat Struct Mol Biol
 //   18:1139-1146, doi:10.1038/nsmb.2115; context++: Agarwal V, Bell GW, Nam JW, Bartel DP (2015) eLife
 //   4:e05005, doi:10.7554/eLife.05005.
+// Provenance record (authors, exact source URL, retrieval date, checksum, what Seqeron added, upstream licence status, removal path):
+//   docs/THIRD_PARTY_DATA.md. Seqeron claims no authorship of these numbers; they are reproduced unchanged.
 
 namespace Seqeron.Genomics.Annotation;
 
