@@ -10,6 +10,11 @@ namespace Seqeron.Genomics.IO;
 /// and a BGZF file must also end with the end-of-file marker block, as <c>bcftools</c> and pysam require
 /// (a cut on a block boundary leaves a valid gzip file).
 /// </summary>
+/// <remarks>
+/// <para>Input that cannot seek (a pipe, FIFO or <c>/dev/stdin</c>) is read once, front to back: plain text and
+/// BGZF are streamed (a BGZF stream that ends without the marker block is an error when its end is reached), and
+/// other gzip input is first copied to a temporary file, deleted on close, and verified there.</para>
+/// </remarks>
 /// <remarks>Public so that readers outside the IO layer use it instead of <c>GZipStream</c>, which returns a
 /// truncated input as if it were whole.</remarks>
 public static class CompressedTextInput
@@ -21,13 +26,85 @@ public static class CompressedTextInput
     public static StreamReader OpenText(string filePath) => new(OpenDetected(filePath));
 
     /// <summary>The bytes of a file, decompressed when it starts with the gzip magic.</summary>
-    public static Stream OpenDetected(string filePath)
+    public static Stream OpenDetected(string filePath) => OpenDetected(filePath, out _);
+
+    /// <summary><see cref="OpenDetected(string)"/>.</summary>
+    /// <param name="filePath">The file, pipe or FIFO.</param>
+    /// <param name="rereadable">False when the path can be read only once, so it must not be opened again.</param>
+    internal static Stream OpenDetected(string filePath, out bool rereadable)
     {
         var file = File.OpenRead(filePath);
-        Span<byte> magic = stackalloc byte[2];
-        int read = file.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false);
-        file.Position = 0;
-        return HasGzipMagic(magic[..read]) ? OpenGzip(file) : file;
+        rereadable = file.CanSeek;
+        try
+        {
+            if (rereadable)
+            {
+                Span<byte> magic = stackalloc byte[2];
+                int read = file.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false);
+                file.Position = 0;
+                return HasGzipMagic(magic[..read]) ? OpenGzip(file) : file;
+            }
+
+            var input = Peek(file, BgzfReader.BlockHeaderLength, out var head);
+            return HasGzipMagic(head) ? OpenForwardGzip(head, input) : input;
+        }
+        catch
+        {
+            file.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The first bytes of a stream that need not seek, and a stream that still yields all of them.
+    /// </summary>
+    internal static Stream Peek(Stream stream, int count, out byte[] head)
+    {
+        head = new byte[count];
+        int read = stream.ReadAtLeast(head, count, throwOnEndOfStream: false);
+        Array.Resize(ref head, read);
+        return new PrefixedStream(head, stream);
+    }
+
+    /// <summary>
+    /// A new empty temporary file, private to the user. On Unix it is unlinked at once, so that nothing is left even
+    /// when the process dies; on Windows it is deleted when it is closed.
+    /// </summary>
+    internal static FileStream CreateTemporaryFile()
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.ReadWrite,
+            Share = FileShare.None
+        };
+        if (OperatingSystem.IsWindows())
+            options.Options = FileOptions.DeleteOnClose;
+        else
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+
+        var file = new FileStream(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()), options);
+        if (!OperatingSystem.IsWindows())
+            File.Delete(file.Name);
+        return file;
+    }
+
+    /// <summary>The rest of a stream, copied to a temporary file and positioned at its start.</summary>
+    internal static FileStream Spool(Stream source)
+    {
+        var spool = CreateTemporaryFile();
+        try
+        {
+            using (source)
+                source.CopyTo(spool);
+            spool.Position = 0;
+            return spool;
+        }
+        catch
+        {
+            spool.Dispose();
+            throw;
+        }
     }
 
     /// <summary>True when the bytes start with the gzip magic (RFC 1952).</summary>
@@ -61,6 +138,12 @@ public static class CompressedTextInput
     // the marker is looked for when the file is opened, as bcftools and pysam do.
     private static Stream OpenGzip(FileStream file)
     {
+        if (!file.CanSeek)
+        {
+            var input = Peek(file, BgzfReader.BlockHeaderLength, out var head);
+            return OpenForwardGzip(head, input);
+        }
+
         if (!BgzfReader.HasBlockHeader(file))
             return Inflate(file);
 
@@ -71,9 +154,16 @@ public static class CompressedTextInput
         throw new InvalidDataException($"'{file.Name}' has no BGZF end-of-file marker: the file is truncated.");
     }
 
+    // BgzfReader reads forward and checks for the marker at the end; other gzip members are located by seeking.
+    private static Stream OpenForwardGzip(ReadOnlySpan<byte> head, Stream input) =>
+        BgzfReader.IsBlockHeader(head) ? new BgzfReader(input) : Inflate(Spool(input));
+
     private static MemoryStream OpenZip(string filePath)
     {
-        using var archive = ZipFile.OpenRead(filePath);
+        Stream file = File.OpenRead(filePath);
+        if (!file.CanSeek)
+            file = Spool(file); // the directory of a zip archive is at its end
+        using var archive = new ZipArchive(file, ZipArchiveMode.Read);
         if (archive.Entries.Count != 1)
             throw new InvalidDataException($"'{filePath}' holds {archive.Entries.Count} entries; one is expected.");
 
@@ -87,6 +177,48 @@ public static class CompressedTextInput
 
         content.Position = 0;
         return content;
+    }
+
+    // The peeked bytes, then the rest of the stream. Forward only.
+    private sealed class PrefixedStream(ReadOnlyMemory<byte> head, Stream rest) : Stream
+    {
+        private ReadOnlyMemory<byte> _head = head;
+
+        public override int Read(Span<byte> buffer)
+        {
+            if (_head.IsEmpty)
+                return rest.Read(buffer);
+
+            int count = Math.Min(buffer.Length, _head.Length);
+            _head.Span[..count].CopyTo(buffer);
+            _head = _head[count..];
+            // Filled in the same call: StreamReader looks for a byte order mark in its first read only.
+            return count < buffer.Length ? count + rest.Read(buffer[count..]) : count;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                rest.Dispose();
+            base.Dispose(disposing);
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     // CRC-32 of gzip and zip (RFC 1952 §8).

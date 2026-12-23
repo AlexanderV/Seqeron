@@ -39,20 +39,33 @@ public static class FastqParser
     /// </summary>
     /// <remarks>
     /// With <see cref="QualityEncoding.Auto"/> the Phred offset is detected once for the whole file
-    /// (two streaming passes; see <see cref="Parse(TextReader, QualityEncoding)"/>).
+    /// (two streaming passes; see <see cref="Parse(TextReader, QualityEncoding)"/>). A pipe or FIFO is read once:
+    /// its text is copied to a temporary file, deleted on close, for the two passes.
     /// </remarks>
     /// <exception cref="FormatException">Thrown (during enumeration) when a record is malformed.</exception>
     /// <exception cref="FileNotFoundException">The file does not exist (raised on enumeration).</exception>
     public static IEnumerable<FastqRecord> ParseFile(string filePath, QualityEncoding encoding = QualityEncoding.Auto)
     {
+        var opened = CompressedTextInput.OpenDetected(filePath, out bool rereadable);
+        // Auto needs two passes: a file is opened again; what can be read only once is spooled to a temporary file.
+        using var input = encoding == QualityEncoding.Auto && !rereadable
+            ? CompressedTextInput.Spool(opened)
+            : opened;
         var actualEncoding = encoding;
         if (encoding == QualityEncoding.Auto)
         {
-            using var detectReader = CompressedTextInput.OpenText(filePath);
-            actualEncoding = DetectFileEncoding(ReadRawRecords(detectReader));
+            using (var detectReader = rereadable
+                       ? CompressedTextInput.OpenText(filePath)
+                       : new StreamReader(input, leaveOpen: true))
+            {
+                actualEncoding = DetectFileEncoding(ReadRawRecords(detectReader));
+            }
+
+            if (!rereadable)
+                input.Position = 0;
         }
 
-        using var reader = CompressedTextInput.OpenText(filePath);
+        using var reader = new StreamReader(input);
         foreach (var raw in ReadRawRecords(reader))
             yield return CreateRecord(raw, actualEncoding);
     }

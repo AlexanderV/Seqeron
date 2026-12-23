@@ -180,45 +180,63 @@ public static partial class VcfParser
     /// Validates a VCF file (plain or gzip/BGZF, or BCF through its VCF text); see <see cref="Validate(string)"/>.
     /// The bytes are inspected as stored: a byte order mark and bytes that are not UTF-8 are reported.
     /// </summary>
+    /// <remarks>
+    /// The file is read line by line, once, so a pipe or FIFO can be validated. Memory holds the header, the
+    /// diagnostics and the variants at or after the current position (for the duplicate-variant rule); earlier ones
+    /// go to a temporary file, deleted on close, and are read back if the records of a CHROM turn out unsorted.
+    /// </remarks>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     public static IReadOnlyList<VcfDiagnostic> ValidateFile(string filePath)
     {
-        if (IsBcfContent(filePath))
-            return Validate(ReadText(filePath));
-
-        byte[] bytes;
-        using (var stream = CompressedTextInput.OpenDetected(filePath))
-        using (var buffer = new MemoryStream())
+        var data = OpenContent(filePath, out _, out var bcf);
+        if (bcf != null)
         {
-            stream.CopyTo(buffer);
-            bytes = buffer.ToArray();
+            using (bcf)
+                return ValidateLines(BcfLines(bcf), byteOrderMark: false, boundedMemory: true);
         }
 
-        // UTF-16: decode it, so that the only complaint about the encoding is the byte order mark.
-        if (bytes is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..])
+        var input = CompressedTextInput.Peek(data, 2, out var head);
+        using (input)
         {
-            using var reader = new StreamReader(new MemoryStream(bytes));
-            return Validate('\uFEFF' + reader.ReadToEnd());
-        }
-
-        // GetString keeps a UTF-8 byte order mark as U+FEFF, which Validate reports.
-        string content = Encoding.UTF8.GetString(bytes);
-        var diagnostics = (List<VcfDiagnostic>)Validate(content);
-        if (!Utf8.IsValid(bytes))
-        {
-            int line = 1;
-            foreach (var (text, _) in SplitLines(content))
+            // UTF-16: decode it, so that the only complaint about the encoding is the byte order mark.
+            if (head is [0xFF, 0xFE] or [0xFE, 0xFF])
             {
-                if (text.Contains('\uFFFD'))
-                    break;
-                line++;
+                using var reader = new StreamReader(input);
+                return ValidateLines(SplitLines(reader), byteOrderMark: true, boundedMemory: true);
             }
 
-            diagnostics.Add(new VcfDiagnostic(line, VcfDiagnosticKind.InvalidCharacter, "encoding", null, false,
-                "The file is not UTF-8."));
-        }
+            var encoding = new Utf8Check();
+            var diagnostics = ValidateLines(Utf8Lines(input, encoding), byteOrderMark: false, boundedMemory: true);
+            if (encoding.Invalid)
+            {
+                diagnostics.Add(new VcfDiagnostic(encoding.FirstReplacementLine ?? encoding.Lines + 1,
+                    VcfDiagnosticKind.InvalidCharacter, "encoding", null, false, "The file is not UTF-8."));
+            }
 
-        return diagnostics;
+            return diagnostics;
+        }
+    }
+
+    private sealed class Utf8Check
+    {
+        public bool Invalid;
+        public int Lines;
+        public int? FirstReplacementLine;
+    }
+
+    // The lines of UTF-8 bytes. CR and LF are never part of a longer sequence, so each line decodes on its own.
+    // A byte order mark stays, as U+FEFF, which ValidateLines reports.
+    private static IEnumerable<(string Line, string Separator)> Utf8Lines(Stream input, Utf8Check check)
+    {
+        foreach (var (bytes, separator) in SplitLines<byte>(input.Read, (byte)'\r', (byte)'\n'))
+        {
+            string line = Encoding.UTF8.GetString(bytes.Span);
+            check.Lines++;
+            check.Invalid |= !Utf8.IsValid(bytes.Span);
+            if (check.FirstReplacementLine == null && line.Contains('\uFFFD'))
+                check.FirstReplacementLine = check.Lines;
+            yield return (line, separator);
+        }
     }
 
     /// <summary>
@@ -238,33 +256,72 @@ public static partial class VcfParser
     /// Parsing is not affected: <see cref="Parse"/> stays lenient and keeps values as written. An empty
     /// result means that no violation was found.
     /// </summary>
-    public static IReadOnlyList<VcfDiagnostic> Validate(string content)
+    public static IReadOnlyList<VcfDiagnostic> Validate(string content) =>
+        ValidateLines(SplitLines(new StringReader(content ?? "")), byteOrderMark: false, boundedMemory: false);
+
+    // One pass over the lines. byteOrderMark: the input had one and it is already removed.
+    private static List<VcfDiagnostic> ValidateLines(
+        IEnumerable<(string Line, string Separator)> lines, bool byteOrderMark, bool boundedMemory)
     {
         var diagnostics = new List<VcfDiagnostic>();
-        content ??= "";
-        if (content.StartsWith('\uFEFF'))
+        using var source = lines.GetEnumerator();
+
+        // The next line; a byte order mark in front of the first is noted and removed.
+        bool first = true;
+        bool Next(out (string Line, string Separator) item)
+        {
+            item = default;
+            if (!source.MoveNext())
+                return false;
+
+            item = source.Current;
+            if (first)
+            {
+                first = false;
+                if (!byteOrderMark && item.Line.StartsWith('\uFEFF'))
+                {
+                    byteOrderMark = true;
+                    item.Line = item.Line[1..];
+                    if (item.Line.Length == 0 && item.Separator.Length == 0)
+                        return false; // nothing but the mark
+                }
+            }
+
+            return true;
+        }
+
+        // The checks need the whole header: its lines are kept until ParseHeader has read them.
+        var head = new List<(string Line, string Separator)>();
+        IEnumerable<string> HeaderLines()
+        {
+            while (Next(out var item))
+            {
+                head.Add(item);
+                yield return item.Line;
+            }
+        }
+
+        var header = ParseHeader(new LineReader(HeaderLines()), out _);
+        if (byteOrderMark)
         {
             diagnostics.Add(new VcfDiagnostic(1, VcfDiagnosticKind.ByteOrderMark, "file", null, true,
                 "VCF files must not contain a byte order mark."));
-            content = content[1..];
         }
 
-        if (content.Length == 0)
+        if (head.Count == 0)
         {
             diagnostics.Add(new VcfDiagnostic(1, VcfDiagnosticKind.InvalidFileFormat, "fileformat", null, true,
                 "The file is empty; the ##fileformat line is required."));
             return diagnostics;
         }
 
-        using var reader = new StringReader(content);
-        var header = ParseHeader(reader, out _);
-        var context = new ValidationContext(header, diagnostics);
+        using var context = new ValidationContext(header, diagnostics, boundedMemory);
         bool version43 = IsVersionAtLeast(header.FileFormat, "VCFv4.3");
 
         var headerCheck = new HeaderValidation(header.FileFormat, diagnostics);
         int number = 0;
         int columns = 0;
-        foreach (var (line, separator) in SplitLines(content))
+        void Check(string line, string separator)
         {
             number++;
             if (version43 && line.AsSpan().IndexOfAny(DisallowedCharacters) is int bad and >= 0)
@@ -291,6 +348,11 @@ public static partial class VcfParser
             }
         }
 
+        foreach (var (line, separator) in head)
+            Check(line, separator);
+        while (Next(out var item))
+            Check(item.Line, item.Separator);
+
         headerCheck.Finish(number);
         return diagnostics;
     }
@@ -303,22 +365,53 @@ public static partial class VcfParser
         fileFormat.StartsWith("VCFv4.", StringComparison.Ordinal) && string.CompareOrdinal(fileFormat, version) >= 0;
 
     // The lines StringReader yields, each with its separator ("" for a last line without one).
-    private static IEnumerable<(string Line, string Separator)> SplitLines(string content)
+    private static IEnumerable<(string Line, string Separator)> SplitLines(TextReader reader) =>
+        SplitLines<char>(reader.Read, '\r', '\n').Select(l => (new string(l.Line.Span), l.Separator));
+
+    // The same over characters or bytes; a line is valid until the next one is asked for.
+    private static IEnumerable<(ReadOnlyMemory<T> Line, string Separator)> SplitLines<T>(
+        Func<T[], int, int, int> read, T cr, T lf)
+        where T : IEquatable<T>
     {
-        int start = 0;
-        while (start < content.Length)
+        var buffer = new T[1 << 16];
+        int start = 0, scanned = 0, end = 0;
+        bool complete = false;
+        while (true)
         {
-            int end = content.AsSpan(start).IndexOfAny('\r', '\n');
-            if (end < 0)
+            int found = buffer.AsSpan(scanned, end - scanned).IndexOfAny(cr, lf);
+            scanned = found < 0 ? end : scanned + found;
+
+            // A CR at the end of what has been read may be the first half of CR LF.
+            if (found >= 0 && (complete || scanned + 1 < end || !buffer[scanned].Equals(cr)))
             {
-                yield return (content[start..], "");
+                string separator = "\n";
+                if (buffer[scanned].Equals(cr))
+                    separator = scanned + 1 < end && buffer[scanned + 1].Equals(lf) ? "\r\n" : "\r";
+                yield return (buffer.AsMemory(start, scanned - start), separator);
+                start = scanned += separator.Length;
+                continue;
+            }
+
+            if (complete)
+            {
+                if (start < end)
+                    yield return (buffer.AsMemory(start, end - start), "");
                 yield break;
             }
 
-            end += start;
-            string separator = content.AsSpan(end).StartsWith("\r\n") ? "\r\n" : content.Substring(end, 1);
-            yield return (content[start..end], separator);
-            start = end + separator.Length;
+            if (start > 0)
+            {
+                Array.Copy(buffer, start, buffer, 0, end - start);
+                end -= start;
+                scanned -= start;
+                start = 0;
+            }
+
+            if (end == buffer.Length)
+                Array.Resize(ref buffer, buffer.Length * 2);
+            int count = read(buffer, end, buffer.Length - end);
+            complete = count == 0;
+            end += count;
         }
     }
 
@@ -683,7 +776,7 @@ public static partial class VcfParser
     // VCF 4.3 §1.3: the eight smallest 32-bit values are reserved by BCF.
     private const long MinVcfInteger = int.MinValue + 8L;
 
-    private sealed partial class ValidationContext
+    private sealed partial class ValidationContext : IDisposable
     {
         private readonly Dictionary<string, (string Number, string Type)> _info = new(StringComparer.Ordinal);
         private readonly Dictionary<string, (string Number, string Type)> _format = new(StringComparer.Ordinal);
@@ -702,8 +795,16 @@ public static partial class VcfParser
         private string? _chrom;
         private int _previousPosition;
 
-        public ValidationContext(VcfHeader header, List<VcfDiagnostic> diagnostics)
+        // Bounded memory: while the positions of a CHROM increase, a variant before the current position cannot
+        // repeat, so it leaves _variants for a temporary file. An unsorted record brings them all back.
+        private readonly PriorityQueue<(long Position, string Ref, string Alt), long> _window = new();
+        private readonly bool _boundedMemory;
+        private bool _evicting;
+        private BinaryWriter? _evicted;
+
+        public ValidationContext(VcfHeader header, List<VcfDiagnostic> diagnostics, bool boundedMemory)
         {
+            _boundedMemory = boundedMemory;
             foreach (var f in header.InfoFields) _info[f.Id] = (f.Number, f.Type);
             foreach (var f in header.FormatFields) _format[f.Id] = (f.Number, f.Type);
             foreach (var f in header.FilterFields) _filters.Add(f.Id);
@@ -805,15 +906,61 @@ public static partial class VcfParser
                 _chrom = chrom;
                 _previousPosition = 0;
                 _variants.Clear();
+                _window.Clear();
+                _evicted?.BaseStream.SetLength(0);
+                _evicting = _boundedMemory;
             }
 
             if (position is not int current)
                 return;
             if (current < _previousPosition)
+            {
                 Add(VcfDiagnosticKind.UnsortedPosition, "POS", $"Position {current} follows {_previousPosition} on '{chrom}'.");
+                Restore();
+            }
             else
+            {
                 _previousPosition = current;
+                Evict(current);
+            }
         }
+
+        private void Evict(long current)
+        {
+            while (_window.TryPeek(out var variant, out long position) && position < current)
+            {
+                _window.Dequeue();
+                _variants.Remove(variant);
+                _evicted ??= new BinaryWriter(CompressedTextInput.CreateTemporaryFile());
+                _evicted.Write(variant.Position);
+                _evicted.Write(variant.Ref);
+                _evicted.Write(variant.Alt);
+            }
+        }
+
+        private void Restore()
+        {
+            if (!_evicting)
+                return;
+
+            _evicting = false;
+            _window.Clear();
+            if (_evicted == null)
+                return;
+
+            _evicted.Flush();
+            var stream = _evicted.BaseStream;
+            stream.Position = 0;
+            using (var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true))
+            {
+                while (stream.Position < stream.Length)
+                    _variants.Add((reader.ReadInt64(), reader.ReadString(), reader.ReadString()));
+            }
+
+            stream.SetLength(0);
+        }
+
+        public void Dispose() => _evicted?.Dispose();
 
         // Rules of EBI vcf-validator 0.10.2 (Record::check_alternate_allele_structure and the duplicate variant
         // cache). Allele case is not significant (§1.6.1). Symbolic <ID> alleles are not compared: records may list
@@ -837,7 +984,12 @@ public static partial class VcfParser
                 else if (position is int pos)
                 {
                     var variant = Trim(pos, reference.ToUpperInvariant(), alt.ToUpperInvariant());
-                    if (!_variants.Add(variant))
+                    if (_variants.Add(variant))
+                    {
+                        if (_evicting)
+                            _window.Enqueue(variant, variant.Position);
+                    }
+                    else
                     {
                         Add(VcfDiagnosticKind.DuplicateVariant, "ALT",
                             $"Variant {_chrom}:{variant.Position}:{variant.Ref}>{variant.Alt} occurs in an earlier record.");

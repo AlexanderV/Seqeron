@@ -113,6 +113,7 @@
 | S01 | ParseFile_NonexistentFile_Throws | FileNotFoundException (B20 F75) |
 | S02 | ParseFile_ValidFile_ParsesRecords | File I/O integration |
 | S03 | ParseFileWithHeader_ValidFile_ReturnsHeaderAndRecords | File I/O with header |
+| S04 | NonSeekableInput_Tests | Path readers on a FIFO (plain, gzip, BGZF, truncated); VCF file readers stream; `ValidateFile` equals `Validate` on out-of-order duplicates (B20 F138, F139) |
 | S04 | WriteToStream_ProducesValidVcf | Output formatting |
 | S05 | GetAlleleDepth_ReturnsDepths | AD field handling |
 | S06 | ClassifyVariant_MNP_ReturnsMnp | MNP classification |

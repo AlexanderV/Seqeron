@@ -280,6 +280,15 @@ than keys, repeated FORMAT key, too few sample columns, fewer than 8 columns, ba
 - `ParseFile` / `ParseFileWithHeader` / `ValidateFile` read plain and gzip/BGZF (`.vcf.gz`) text and BCF2 (all
   detected from the content; a BCF is read as the VCF text of 5.4). A truncated or corrupt gzip, BGZF or BCF file
   is an `InvalidDataException`, never a shorter result (see 5.4).
+- The file readers stream (memory does not grow with the file size). `ParseFile` / `ParseFileWithHeader` open the
+  file and raise open errors at the call (missing file, BGZF without its marker, bad BCF header); errors further on,
+  truncation included, are raised during enumeration. Each enumeration reads the file anew, so do not write the
+  records back over the file being read. `ValidateFile` reads line by line, once; it holds the header, the
+  diagnostics and the variants at or after the current position (earlier ones go to a temporary file, read back if a
+  CHROM turns out unsorted, which then costs memory in proportion to that CHROM).
+- Pipes, FIFOs and `/dev/stdin` are read as files are (all path readers of FASTA, FASTQ, BED, GFF, GenBank, EMBL and
+  VCF). `ParseFile` / `ParseFileWithHeader` open such a path once, so its records can be enumerated once; a second
+  enumeration throws `InvalidOperationException`.
 - Data lines with fewer than 8 columns or a non-integer or negative `POS` are skipped (`POS` 0 = telomere).
 - `QUAL` and `GetInfoDouble` accept the VCF float forms including `INF`, `INFINITY`, `NAN`.
 - INFO keys, FORMAT keys, contig names and FILTER identifiers are case-sensitive.
@@ -309,6 +318,11 @@ nothing but another member or zero padding may follow (`gzip -dc`). A BGZF file 
 `BgzfReader`, which verifies a block before it hands out its bytes, and must end with the end-of-file marker block
 (SAMv1 4.1.2), as `bcftools view` and pysam require; `bgzip -t`, `gzip -t` and `tabix` accept a file cut on a block
 boundary. `IndexedVcfReader` and `TabixReader` look for the marker when they open.
+
+Input that cannot seek is read front to back: plain text and BGZF are streamed (a missing end-of-file marker is
+reported when the end is reached, not at open, and BGZF errors do not name the file), other gzip input is first
+copied to a temporary file (deleted on close) and verified there. `IndexedVcfReader`, `TabixReader`,
+`BigBedReader` and `BgzfReader.SeekVirtual` need a seekable file.
 
 | Type | Purpose |
 |------|---------|
