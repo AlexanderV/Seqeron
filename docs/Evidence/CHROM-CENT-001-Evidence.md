@@ -309,3 +309,31 @@ TIGRFAM/LM22 non-redistribution rule). Callers who hold an SF-resolved consensus
 - **SF rule tightened to the documented Evidence table:** period 2 → {SF1,SF2} only when the unit is one A-type
   + one B-type monomer (J1=A·J2=B, D1=B·D2=A; McNulty & Sullivan 2018); a monomeric B-only array → Unknown
   (SF4 is A-type M1; SF5 is an irregular R1(B)/R2(A) mix).
+
+## Review 2026-12: CHROM-ALPHASAT-001 and CHROM-HOR-001 (campaign B19)
+
+Supersedes the detection rule, the HOR period search and the SF rules above.
+
+### Sources
+
+| Source | Used for |
+|--------|----------|
+| Dvorkina, Bzikadze & Pevzner 2020, doi:10.1093/bioinformatics/btaa454 | string decomposition problem |
+| StringDecomposer repository (GPL-2.0), published test read and result | comparison only; no code used |
+| McNulty & Sullivan 2018, PMC6121732 | HOR definition, monomer classes, families, A/B types |
+| T2T-CHM13v2.0 via the UCSC API (genome `hs1`, track `censat`); CC0 per the README of github.com/marbl/CHM13 | real arrays, derivation of the family monomers |
+| HumAS-HMMER `AS-SFs-hmmer3.0.290621.hmm` (no licence) | oracle for the names of the derived monomers; not bundled |
+| ENA X07685.1 (Vissel & Choo 1987) | `AlphaSatelliteConsensus` |
+
+### Numbers
+
+| Check | Result |
+|-------|--------|
+| Decomposition vs StringDecomposer on its test read (DXZ1, 12 monomers) | 557 of 557 blocks with the same monomer and strand; same total score 83967; 514 with the same coordinates, others shifted by at most 3 bp between equal-scoring alignments |
+| Identity of non-alpha DNA (7611 blocks) to the closest monomer | maximum 62.3 %, 99.9th percentile 61.0 % |
+| 211 CHM13 slices (12-20 kb): other satellites and transition regions called alpha satellite | none |
+| HOR arrays S1-S6 with one annotated family | all assigned to it |
+| HOR periods | D7Z1 6, D11Z1 5, D17Z1 16, D22Z1 8, DXZ1 12, DYZ3 34 |
+
+Scripts: `tools/review/oracles/B19/` (`monomer_decomposition.py`, `derive_sf_consensus.py`, `sf_hmm_oracle.py`,
+`alpha_satellite_oracle.py`).

@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateAlleleFrequencies",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L138",
-  "description": "Calculate major and minor allele frequencies from diploid genotype counts (homozygous-major, heterozygous, homozygous-minor).",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L157",
+  "description": "Calculate major and minor allele frequencies from diploid genotype counts (homozygous-major, heterozygous, homozygous-minor). Both are null when all counts are zero.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -31,8 +31,8 @@
   "outputSchema": {
     "type": "object",
     "properties": {
-      "majorFreq": { "type": "number", "description": "Major allele frequency p = (2·AA + Aa) / (2·N), in [0, 1]" },
-      "minorFreq": { "type": "number", "description": "Minor allele frequency q = (2·aa + Aa) / (2·N), in [0, 1]" }
+      "majorFreq": { "type": ["number", "null"], "description": "Major allele frequency p = (2·AA + Aa) / (2·N), in [0, 1]" },
+      "minorFreq": { "type": ["number", "null"], "description": "Minor allele frequency q = (2·aa + Aa) / (2·N), in [0, 1]" }
     },
     "required": ["majorFreq", "minorFreq"]
   },

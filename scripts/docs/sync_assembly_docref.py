@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Keep the Alignment / Chromosome (B10 assembly) tool docs' `docRef` anchors on the declaration of the method they name.
+"""Keep the Alignment / Chromosome (B10 assembly) and Analysis (B14 protein motif) tool docs' `docRef` anchors on the declaration of the method they name.
 
 Same rule as `sync_moltools_docref.py` (whose `declarations` / `best` / `camel` helpers it reuses): `docRef` of
-`docs/mcp/tools/{alignment,chromosome}/<tool>.mcp.json` is `<Project>/<File>.cs#L<n>` with n the line of the
+`docs/mcp/tools/{alignment,chromosome,analysis}/<tool>.mcp.json` is `<Project>/<File>.cs#L<n>` with n the line of the
 `public static` declaration of the method named by `methodId` (the overload whose parameter names overlap most with the
 tool's input properties); the .md `Source:` / `Algorithm source:` / `[Class.Method](...)` links and the tool's
-`docs/mcp/traceability.md` row carry the same anchor. Only tools whose methodId is a `SequenceAssembler.*` or
-`GenomeAssemblyAnalyzer.*` method are handled.
+`docs/mcp/traceability.md` row carry the same anchor. Only tools whose methodId is a `SequenceAssembler.*`,
+`GenomeAssemblyAnalyzer.*` or `ProteinMotifFinder.*` method are handled.
 
   python3 scripts/docs/sync_assembly_docref.py          # report drift, exit 1 when there is any
   python3 scripts/docs/sync_assembly_docref.py --fix    # rewrite json, md and traceability.md
@@ -32,6 +32,7 @@ TRACE = os.path.join(ROOT, 'docs', 'mcp', 'traceability.md')
 SERVERS = {  # server dir -> (project, class prefix handled)
     'alignment': ('Seqeron.Genomics.Alignment', 'SequenceAssembler'),
     'chromosome': ('Seqeron.Genomics.Chromosome', 'GenomeAssemblyAnalyzer'),
+    'analysis': ('Seqeron.Genomics.Analysis', 'ProteinMotifFinder'),
 }
 ANCHOR = re.compile(r'^(?P<project>[\w.]+)/(?P<file>[\w.]+\.cs)(?:#L(?P<line>\d+))?$')
 

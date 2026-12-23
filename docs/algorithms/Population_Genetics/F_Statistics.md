@@ -3,8 +3,8 @@
 | Algorithm Group | Population Genetics |
 | Test Unit ID | POP-FST-001 |
 | Related Projects | Seqeron |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-04-30 |
+| Implementation Status | Implemented |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -55,6 +55,24 @@ where $H_S$ is expected heterozygosity within subpopulations and $H_T$ is expect
 |--------|-------------------------------|--------------------------|
 | Definition basis | Ratio of among-subpopulation variance to total expected heterozygosity (Wright 1965; Wikipedia "Fixation index") | ANOVA variance components with finite-sample correction (Weir and Cockerham 1984; Holsinger and Weir 2009) |
 | Statistical role | Direct population-parameter formulation from allele frequencies and population-size weights | Finite-sample estimator for sampled population data |
+
+#### Finite-sample estimators
+
+**Hudson** (Hudson et al. 1992; Bhatia et al. 2013, eq. 10), with $2n_i$ sampled alleles for $n_i$ diploid individuals:
+
+$$
+\hat F_{ST} = \frac{\sum_l \left[(p_1-p_2)^2 - \frac{p_1(1-p_1)}{2n_1-1} - \frac{p_2(1-p_2)}{2n_2-1}\right]}{\sum_l \left[p_1(1-p_2)+p_2(1-p_1)\right]}
+$$
+
+**Weir & Cockerham (1984)**, eqs. 2–4 with $r = 2$ populations, $\bar n = \sum n_i/r$, $n_c = (r\bar n - \sum n_i^2/(r\bar n))/(r-1)$, $\bar p$ and $\bar h$ the sample-size-weighted allele frequency and observed heterozygosity, $s^2 = \sum n_i (p_i-\bar p)^2/((r-1)\bar n)$:
+
+$$
+a = \frac{\bar n}{n_c}\left\{s^2 - \frac{1}{\bar n-1}\left[\bar p(1-\bar p) - \frac{r-1}{r}s^2 - \frac{\bar h}{4}\right]\right\},\;
+b = \frac{\bar n}{\bar n-1}\left[\bar p(1-\bar p) - \frac{r-1}{r}s^2 - \frac{2\bar n-1}{4\bar n}\bar h\right],\;
+c = \frac{\bar h}{2}
+$$
+
+$\theta = \sum a/\sum(a+b+c)$, $F = 1 - \sum c/\sum(a+b+c)$, $f = 1 - \sum c/\sum(b+c)$ (sums over loci).
 
 ### 2.B F_IS
 
@@ -114,28 +132,24 @@ $$
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `[CalculateFst] population1` | `IEnumerable<(double AlleleFreq, int SampleSize)>` | required | Per-locus allele frequency and sample size for the first population | Compared locus-by-locus with `population2`; empty input is accepted |
-| `[CalculateFst] population2` | `IEnumerable<(double AlleleFreq, int SampleSize)>` | required | Per-locus allele frequency and sample size for the second population | Compared locus-by-locus with `population1`; empty input is accepted |
-| `[CalculatePairwiseFst] populations` | `IEnumerable<(string PopulationId, IReadOnlyList<(double AlleleFreq, int SampleSize)> Variants)>` | required | Population IDs and per-locus allele-frequency lists for pairwise matrix construction | Matrix size equals the number of supplied populations |
-| `[CalculateFStatistics] pop1Name` | `string` | required | Label copied into the returned `FStatistics` record | Preserved verbatim in the result |
-| `[CalculateFStatistics] pop2Name` | `string` | required | Label copied into the returned `FStatistics` record | Preserved verbatim in the result |
-| `[CalculateFStatistics] variantData` | `IEnumerable<(int HetObs1, int N1, int HetObs2, int N2, double AlleleFreq1, double AlleleFreq2)>` | required | Per-locus observed heterozygote counts, sample sizes, and allele frequencies for two populations | Empty input is accepted |
+| `[CalculateFst] population1`, `population2` | `IEnumerable<(double AlleleFreq, int SampleSize)>` | required | Per-locus allele frequency and number of diploid individuals, matched by position | Equal non-zero counts; `SampleSize` ≥ 0; frequency in [0, 1] when `SampleSize` > 0 |
+| `[CalculateFst], [CalculatePairwiseFst] estimator` | `FstEstimator` | `Wright` | `Wright` or `Hudson` | |
+| `[CalculatePairwiseFst] populations` | `IEnumerable<(string PopulationId, IReadOnlyList<(double, int)> Variants)>` | required | Per-population locus lists | As above |
+| `[CalculateFStatistics] pop1Name`, `pop2Name` | `string` | required | Labels copied into the result | |
+| `[CalculateFStatistics] variantData` | `IEnumerable<(int HetObs1, int N1, int HetObs2, int N2, double AlleleFreq1, double AlleleFreq2)>` | required | Per-locus heterozygote counts, sample sizes, allele frequencies | 0 ≤ `HetObs` ≤ n and ≤ 2n·min(p, 1−p) (+0.5+0.001n rounding allowance) |
+| `[CalculateFStatistics] estimator` | `FStatisticsEstimator` | `Wright` | `Wright` or `WeirCockerham` | |
 
 ### 3.2 Output / Return Value
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `[CalculateFst] return value` | `double` | Pairwise Wright variance-based $F_{ST}$ for the compared populations |
-| `[CalculatePairwiseFst] return value` | `double[,]` | Symmetric matrix of pairwise $F_{ST}$ values for the supplied populations |
-| `[CalculateFStatistics] FStatistics.Fst` | `double` | Heterozygosity-based $F_{ST}$ component |
-| `[CalculateFStatistics] FStatistics.Fis` | `double` | Heterozygosity-based $F_{IS}$ component |
-| `[CalculateFStatistics] FStatistics.Fit` | `double` | Heterozygosity-based $F_{IT}$ component |
-| `[CalculateFStatistics] FStatistics.Population1` | `string` | First population label copied from `pop1Name` |
-| `[CalculateFStatistics] FStatistics.Population2` | `string` | Second population label copied from `pop2Name` |
+| `[CalculateFst] return value` | `double` | $F_{ST}$; NaN when undefined |
+| `[CalculatePairwiseFst] return value` | `double[,]` | Symmetric matrix, zero diagonal (convention) |
+| `[CalculateFStatistics] FStatistics.Fst/Fis/Fit` | `double` | Components (θ, f, F for Weir & Cockerham); NaN when the denominator is 0 |
 
 ### 3.3 Preconditions and Validation
 
-The documented methods operate on typed tuple inputs and do not add explicit domain validation beyond what is visible in the source. `CalculateFst` returns `0` when either compared population sequence is empty, `CalculateFStatistics` returns an all-zero `FStatistics` record when `variantData` is empty, and `CalculatePairwiseFst` returns an empty matrix when no populations are supplied. The source does not perform explicit range checks on allele frequencies, sample sizes, or locus alignment; the repository-specific consequences of that choice are documented in Section 5.
+Violations of the constraints above throw `ArgumentOutOfRangeException`; unequal non-zero locus counts throw `ArgumentException`. A locus with sample size 0 in either population is skipped (Weir & Cockerham also skips mean sample size ≤ 1). Empty input, or no variation (0/0), gives `NaN`, as in scikit-allel and hierfstat.
 
 ## 4. Algorithm
 
@@ -191,89 +205,31 @@ The documented methods operate on typed tuple inputs and do not add explicit dom
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [PopulationGeneticsAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
-
-- `PopulationGeneticsAnalyzer.CalculateFst(...)`: computes Wright's variance-based pairwise $F_{ST}$ from two per-locus allele-frequency sequences.
-- `PopulationGeneticsAnalyzer.CalculatePairwiseFst(...)`: builds a symmetric pairwise $F_{ST}$ matrix by reusing `CalculateFst(...)`.
-- `PopulationGeneticsAnalyzer.CalculateFStatistics(...)`: aggregates observed and expected heterozygosity and returns the `FStatistics` record.
-- `PopulationGeneticsAnalyzer.FStatistics`: record type that carries `Fst`, `Fis`, `Fit`, `Population1`, and `Population2`.
+**Implementation location:** [PopulationGeneticsAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs): `CalculateFst`, `CalculatePairwiseFst` (calls `CalculateFst`), `CalculateFStatistics`, record `FStatistics`, enums `FstEstimator`, `FStatisticsEstimator`.
 
 ### 5.2 Current Behavior
 
-- `CalculateFst(...)` materializes both input sequences, returns `0` when either sequence is empty, iterates only across the first `Math.Min(pop1.Count, pop2.Count)` loci, and returns `0` when the accumulated heterozygosity denominator is `0`.
-- `CalculatePairwiseFst(...)` materializes the population list, allocates an `n x n` matrix, computes only the upper triangle by calling `CalculateFst(...)`, mirrors each value into the lower triangle, and leaves the diagonal at the array default `0`.
-- `CalculateFStatistics(...)` returns `new FStatistics(0, 0, 0, pop1Name, pop2Name)` for empty input and otherwise accumulates observed heterozygosity, within-population expected heterozygosity, and total expected heterozygosity before computing `Fis`, `Fit`, and `Fst`.
-- None of the three methods performs explicit range validation on allele frequencies or sample sizes in the supplied tuples.
+All multi-locus values are ratios of sums. The `Wright` options are plug-in values (sample frequencies treated as population frequencies, sample-size weights); they are biased for small samples. Hudson and Weir & Cockerham correct for sampling.
 
 ### 5.3 Conformance to Theory / Spec
 
-#### 5.3.A F_ST
-
-**Implemented (verbatim from the cited theory/spec):**
-
-- Wright's variance-based pairwise $F_{ST}$ formula using population-size-weighted mean allele frequency and weighted among-population variance.
-- Ratio-of-sums aggregation across compared loci in `CalculateFst(...)`.
-- Symmetric pairwise matrix construction in `CalculatePairwiseFst(...)`, with `Fst(i, i) = 0` from the matrix initialization and mirrored off-diagonal entries.
-
-**Intentionally simplified:**
-
-- Weir-Cockerham $\theta$ and other finite-sample ANOVA-based corrections are not implemented; **consequence:** this repository's standalone $F_{ST}$ method returns Wright's direct variance-based value, which can differ from sample-corrected estimators discussed by Weir and Cockerham (1984).
-
-**Not implemented:**
-
-- (none)
-
-#### 5.3.B F_IS
-
-**Implemented (verbatim from the cited theory/spec):**
-
-- Heterozygosity-based $F_{IS} = 1 - H_I/H_S$ in `CalculateFStatistics(...)`.
-- Negative $F_{IS}$ values when observed heterozygosity exceeds the within-subpopulation expectation.
-
-**Intentionally simplified:**
-
-- (none)
-
-**Not implemented:**
-
-- (none)
-
-#### 5.3.C F_IT
-
-**Implemented (verbatim from the cited theory/spec):**
-
-- Heterozygosity-based $F_{IT} = 1 - H_I/H_T$ in `CalculateFStatistics(...)`.
-- Exact partition identity `(1 - Fit) = (1 - Fis)(1 - Fst)` for the heterozygosity-based computation used by `CalculateFStatistics(...)`.
-
-**Intentionally simplified:**
-
-- (none)
-
-**Not implemented:**
-
-- (none)
-
-### 5.4 Deviations and Assumptions
-
-| # | Item | Type | Impact | Status | Notes |
-|---|------|------|--------|--------|-------|
-| 1 | `CalculateFst(...)` truncates to the shared prefix length of the two input sequences | Assumption | Extra loci in the longer input are ignored rather than rejected, so callers must align locus lists before comparing populations | accepted | Implemented as `for (int i = 0; i < Math.Min(pop1.Count, pop2.Count); i++)`; inherited by `CalculatePairwiseFst(...)` |
+Cross-checked on 200 random data sets (1–7 loci, 2–59 individuals per population): Weir & Cockerham θ, f, F and Hudson $F_{ST}$ agree with scikit-allel 1.3.13 (max difference 4.4e-16); θ and f agree with hierfstat 0.5-11 `wc` (1e-15).
 
 ## 6. Edge Cases and Limitations
 
 ### 6.1 Edge Cases
 
-| Case | Expected Behavior | Rationale |
-|------|-------------------|-----------|
-| `CalculateFst(...)` with either population sequence empty | Returns `0` | The method checks the materialized counts and returns `0` before any per-locus calculation |
-| Both compared populations fixed for the same allele at every compared locus | Returns `0` | The accumulated heterozygosity denominator is `0`, and the implementation returns `0` instead of dividing by zero |
-| Identical compared populations | $F_{ST} = 0$ | The weighted among-population variance is zero at every compared locus |
-| Equal-size fixed opposite alleles at every compared locus | $F_{ST} = 1$ | Each locus contributes the same numerator and denominator value, so the ratio is exactly `1` |
-| Excess heterozygosity in `CalculateFStatistics(...)` | `Fis` may be negative | The heterozygosity definition yields negative `Fis` when `H_I > H_S`, which is covered by the tests |
+| Case | Expected Behavior |
+|------|-------------------|
+| Either population sequence empty | `NaN` |
+| Every locus fixed for one shared allele | `NaN` (0/0) |
+| Identical polymorphic populations | Wright = 0; Hudson and θ slightly negative (sampling correction) |
+| Fixed opposite alleles | $F_{ST}$ = 1; $F_{IS}$ = `NaN` ($H_S$ = 0) |
+| Excess heterozygosity | $F_{IS}$ < 0 |
 
 ### 6.2 Limitations
 
-The repository's standalone `CalculateFst(...)` method implements Wright's variance-based two-population $F_{ST}$ rather than Weir-Cockerham $\theta$ or other finite-sample estimators (Wright 1965; Weir and Cockerham 1984; Holsinger and Weir 2009). `CalculateFst(...)` and `CalculatePairwiseFst(...)` rely on enumeration order rather than explicit locus identifiers, so misaligned input sequences can silently compare different loci because only the shared prefix length is processed. The evidence file also records the standard note that $F_{ST}$ is not a metric distance, because it does not satisfy the triangle inequality (Wikipedia "Fixation index").
+`CalculateFStatistics` compares two populations at biallelic loci. Loci are matched by position, not by identifier. $F_{ST}$ is not a metric distance.
 
 ## 7. Examples and Related Material
 
@@ -292,3 +248,5 @@ The repository's standalone `CalculateFst(...)` method implements Wright's varia
 4. Holsinger, K. E., and B. S. Weir. 2009. Genetics in geographically structured populations: defining, estimating and interpreting FST. Nature Reviews Genetics 10. https://doi.org/10.1038/nrg2611
 5. Wikipedia contributors. 2026. Fixation index. Wikipedia. https://en.wikipedia.org/wiki/Fixation_index
 6. Wikipedia contributors. 2026. F-statistics. Wikipedia. https://en.wikipedia.org/wiki/F-statistics
+7. Bhatia, G., Patterson, N., Sankararaman, S., and A. L. Price. 2013. Estimating and interpreting FST: the impact of rare variants. Genome Research 23:1514–1521.
+8. scikit-allel 1.3.13 `allel.stats.fst`; hierfstat 0.5-11 `R/nwc.R` (`wc`).

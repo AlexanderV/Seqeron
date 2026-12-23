@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VcfParser.IsHet",
-  "docRef": "Seqeron.Genomics/VcfParser.cs#L554",
-  "description": "Check if a genotype is heterozygous (different alleles).",
+  "docRef": "Seqeron.Genomics/VcfParser.cs#L685",
+  "description": "Check if a genotype is heterozygous: at least two different alleles; false if any allele is missing (.).",
   "inputSchema": {
     "type": "object",
     "properties": {

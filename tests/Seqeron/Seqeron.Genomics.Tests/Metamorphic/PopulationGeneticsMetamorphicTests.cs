@@ -511,13 +511,14 @@ public class PopulationGeneticsMetamorphicTests
     //
     // API under test (PopulationGeneticsAnalyzer.CalculateLD):
     //   From diploid genotype pairs (0/1/2 dosage at each of two loci): r² = squared Pearson
-    //   correlation of the dosages; D = Cov(X₁,X₂)/2, normalised to D' = |D|/D_max ∈ [0,1].
+    //   correlation of the dosages; D from the maximum-likelihood haplotype frequencies,
+    //   normalised to D' = |D|/D_max ∈ [0,1].
     //
     // Relations (derived from the formula, NOT from output):
     //   • SYM (locus symmetry): covariance and correlation are symmetric, and D_max is a min
     //          over symmetric products, so swapping the two loci leaves D' and r² unchanged.
     //   • COMP (independent loci ⇒ D' ≈ 0): a full 3×3 factorial of genotype pairs makes the
-    //          two dosages statistically independent, so Cov = 0 exactly ⇒ D' = 0 and r² = 0.
+    //          two dosages statistically independent ⇒ D' = 0 and r² = 0.
     //   • MON/boundary (perfect linkage ⇒ D' = 1): HWE-proportioned, perfectly co-inherited
     //          genotypes give the maximal D' = 1 (and r² = 1) — the upper bound of the measure.
     // ───────────────────────────────────────────────────────────────────────────
@@ -560,7 +561,7 @@ public class PopulationGeneticsMetamorphicTests
         var ld = PopulationGeneticsAnalyzer.CalculateLD("a", "b", factorial, 100);
 
         ld.DPrime.Should().BeApproximately(0.0, 1e-12,
-            because: "in a full factorial the two dosages are independent, so their covariance — and hence D — is exactly 0");
+            because: "in a full factorial the two dosages are independent, so their covariance is exactly 0 and the likelihood peaks at D = 0");
         ld.RSquared.Should().BeApproximately(0.0, 1e-12,
             because: "zero covariance gives zero correlation, so r² = 0");
     }

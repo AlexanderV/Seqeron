@@ -18,7 +18,7 @@ Extracts sequence features from EMBL records. Can filter by feature type (gene, 
 
 ## Core Documentation Reference
 
-- Source: [EmblParser.cs#L575](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/EmblParser.cs#L575)
+- Source: [EmblParser.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/EmblParser.cs)
 
 ## Input Schema
 
@@ -31,7 +31,7 @@ Extracts sequence features from EMBL records. Can filter by feature type (gene, 
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `features` | array | List of extracted features |
+| `features` | array | List of extracted features (`qualifiers` = last value per name, `qualifierValues` = all values) |
 | `count` | integer | Number of features |
 | `featureTypeCounts` | object | Count by feature type |
 

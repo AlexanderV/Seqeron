@@ -1,6 +1,6 @@
 # predict_transmembrane_helices
 
-Hydropathy-based transmembrane-helix prediction.
+Transmembrane-helix prediction (Kyte-Doolittle), optionally with membrane topology (TopPred).
 
 ## Overview
 
@@ -15,13 +15,18 @@ Hydropathy-based transmembrane-helix prediction.
 ## Description
 
 Predicts **transmembrane helices** from the Kyte-Doolittle hydropathy profile: a run
-of sliding windows whose mean hydropathy is ≥ `threshold` forms a TM segment. Each
+of sliding windows whose mean hydropathy is greater than `threshold` forms a TM segment. Each
 segment reports the start and end residue (every residue covered by an above-threshold
-window) and the peak window score.
+window) and the peak window score. Neighbouring helices may merge into one segment.
+
+With `method: "toppred"` the tool runs TopPred (von Heijne 1992) with its default parameters. `items` then holds the
+candidate segments (score ≥ 1.0 certain, 0.6–1.0 putative) and `topologies` up to 16 arrangements, best first: the
+side with more Lys and Arg is cytoplasmic. Use it for proteins known to be in the membrane; 43 % of 488 soluble human
+proteins also get a certain segment. Neither method tells a signal peptide from a helix.
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L739](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L739)
+- Source: [ProteinMotifFinder.cs#L1123](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1123)
 
 ## Input Schema
 
@@ -30,12 +35,15 @@ window) and the peak window score.
 | `proteinSequence` | string | Yes | Protein sequence (min length 1) |
 | `windowSize` | integer | No | Sliding window size (default 19, ≥ 1) |
 | `threshold` | number | No | Hydropathy threshold (default 1.6) |
+| `method` | string | No | `kyte-doolittle` (default) or `toppred`; `toppred` ignores `windowSize` and `threshold` |
+| `eukaryote` | boolean | No | TopPred only: eukaryotic protein (default false) |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `items` | array | TM segments: `{ start, end, score }` |
+| `topologies` | array or null | TopPred only: `{ segments, loops, chargeBias, nTerminus, cytExtDifference, nTerminalChargeDifference, probability }` |
 
 ## Errors
 
@@ -43,6 +51,7 @@ window) and the peak window score.
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
 | 1002 | Window size must be at least 1 |
+| 1003 | Method must be 'kyte-doolittle' or 'toppred' |
 
 ## Examples
 

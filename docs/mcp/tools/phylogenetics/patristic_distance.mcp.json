@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.PatristicDistance",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1125",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1354",
   "description": "Sum of branch lengths along the unique path between two taxa in a rooted tree.",
   "inputSchema": {
     "type": "object",
@@ -24,7 +24,8 @@
     "required": ["distance"]
   },
   "errors": [
-    { "code": 2001, "message": "Newick string is empty" }
+    { "code": 2001, "message": "Newick string is empty" },
+    { "code": 2002, "message": "A queried taxon name labels more than one leaf" }
   ],
   "examples": [
     {

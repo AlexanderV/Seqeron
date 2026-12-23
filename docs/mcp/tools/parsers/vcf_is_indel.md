@@ -18,7 +18,7 @@ Determines if a variant is an insertion or deletion (indel). Returns detailed in
 
 ## Core Documentation Reference
 
-- Source: [VcfParser.cs#L412](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L412)
+- Source: [VcfParser.cs#L498](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L498)
 
 ## Input Schema
 

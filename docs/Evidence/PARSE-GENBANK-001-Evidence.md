@@ -196,3 +196,13 @@ SOURCE      Saccharomyces cerevisiae (baker's yeast)
 4. Verify sequence length matches LOCUS declaration
 5. Test multi-record parsing
 6. Test defensive handling of malformed input
+
+---
+
+## Review 2026-09 (B20) - sources opened and reference cross-check
+
+- GenBank release notes, https://ftp.ncbi.nlm.nih.gov/genbank/gbrel.txt sections 3.4.2-3.4.15: token-based LOCUS parsing (3.4.4.1), DEFINITION ends with a period (3.4.5), secondary accessions (3.4.6), DBLINK, KEYWORDS separated by semicolons (3.4.8), organism name wrapping, ORIGIN line is free text followed by the sequence records (3.4.13-14).
+- INSDC Feature Table Definition, https://www.insdc.org/submitting-standards/feature-table/ sections 3.3-3.4: qualifier quoting, location descriptors and operators.
+- Biopython 1.89 `Bio/GenBank/Scanner.py`, `Bio/GenBank/__init__.py`, `Bio/SeqFeature.py`; test files from `Tests/GenBank` and `Doc/examples` (tag biopython-189).
+
+Cross-check: 5687 field comparisons over those files, one difference (a blank division code, `'   '` vs `''`); 20,000 generated locations agree for every well-formed string except `n^1` position bookkeeping; differences are only that unbalanced / double-complement strings are rejected and descending spans are kept when no topology is known. Writer output re-parsed by Biopython equals the original record except `KEYWORDS`/`ORGANISM` placeholders for records that lacked those mandatory lines.

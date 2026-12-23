@@ -5,15 +5,17 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.FindMotifByPattern",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L198",
-  "description": "Find all (overlapping, case-insensitive) matches of a .NET regex in a protein sequence. Zero-width captures are skipped; pathological patterns yield no matches rather than hanging.",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L302",
+  "description": "Find all (overlapping, case-insensitive) matches of a .NET regex in a protein sequence. Hits included in the previous one are dropped by default; zero-width matches are skipped.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "proteinSequence": { "type": "string", "description": "Protein sequence", "minLength": 1 },
       "regexPattern": { "type": "string", "description": ".NET regex pattern", "minLength": 1 },
       "motifName": { "type": "string", "description": "Motif display name (default Custom)", "default": "Custom" },
-      "patternId": { "type": "string", "description": "Pattern identifier (default empty)", "default": "" }
+      "patternId": { "type": "string", "description": "Pattern identifier (default empty)", "default": "" },
+      "noOverlaps": { "type": "boolean", "description": "ps_scan -v: continue after the end of a hit instead of one residue after its start (default false).", "default": false },
+      "allowIncludes": { "type": "boolean", "description": "ps_scan -i: also report hits that lie entirely inside the previous hit (default false).", "default": false }
     },
     "required": ["proteinSequence", "regexPattern"]
   },
