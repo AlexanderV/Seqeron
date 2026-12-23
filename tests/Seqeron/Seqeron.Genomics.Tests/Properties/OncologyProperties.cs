@@ -2298,11 +2298,13 @@ public class OncologyProperties
     /// <summary>
     /// Independent Level→Tier cascade transcribed from Cancer_Variant_Annotation.md §4.1 / §4.2
     /// (Li et al. 2017, Figure 2): Level A or B ⇒ Tier I; Level C or D ⇒ Tier II; otherwise (no level)
-    /// MAF ≥ 0.01 OR no cancer association ⇒ Tier IV; otherwise Tier III. Recomputed without calling the
+    /// MAF ≥ 0.01, or benign evidence without a cancer association, ⇒ Tier IV; otherwise Tier III.
+    /// Recomputed without calling the
     /// production classifier, so a wrong production rule is caught.
     /// </summary>
     private static OncologyAnalyzer.VariantTier ExpectedTier(
-        OncologyAnalyzer.ClinicalEvidenceLevel level, double maf, bool hasCancerAssociation)
+        OncologyAnalyzer.ClinicalEvidenceLevel level, double maf, bool hasCancerAssociation,
+        bool hasBenignEvidence)
     {
         if (level is OncologyAnalyzer.ClinicalEvidenceLevel.A or OncologyAnalyzer.ClinicalEvidenceLevel.B)
         {
@@ -2314,7 +2316,7 @@ public class OncologyProperties
             return OncologyAnalyzer.VariantTier.TierII_PotentialClinicalSignificance;
         }
 
-        if (maf >= AnnotBenignMafCutoff || !hasCancerAssociation)
+        if (maf >= AnnotBenignMafCutoff || (hasBenignEvidence && !hasCancerAssociation))
         {
             return OncologyAnalyzer.VariantTier.TierIV_BenignOrLikelyBenign;
         }
@@ -2372,7 +2374,11 @@ public class OncologyProperties
          from level in Gen.Elements(AnnotEvidenceLevels)
          from maf in AnnotMafGen()
          from assoc in Gen.Elements(true, false)
-         select new OncologyAnalyzer.CancerVariantAnnotationInput(gene, change, level, maf, assoc))
+         from benign in Gen.Elements(true, false)
+         select new OncologyAnalyzer.CancerVariantAnnotationInput(gene, change, level, maf, assoc)
+         {
+             HasBenignEvidence = benign,
+         })
         .ToArbitrary();
 
     /// <summary>Generates a batch (0..12) of contract-valid variants, order-preserving.</summary>
@@ -2423,10 +2429,27 @@ public class OncologyProperties
         return Prop.ForAll(AnnotVariantArbitrary(), v =>
         {
             var tier = OncologyAnalyzer.ClassifyVariantTier(v);
-            var expected = ExpectedTier(v.EvidenceLevel, v.PopulationMaf, v.HasCancerAssociation);
+            var expected = ExpectedTier(
+                v.EvidenceLevel, v.PopulationMaf, v.HasCancerAssociation, v.HasBenignEvidence);
             return (tier == expected)
                 .Label($"level={v.EvidenceLevel}, maf={v.PopulationMaf}, assoc={v.HasCancerAssociation}: " +
                        $"got {tier}, expected {expected}");
+        });
+    }
+
+    /// <summary>
+    /// Without benign evidence, the cancer-association flag never changes the tier: Figure 2 puts both a
+    /// rare never-reported variant and a rare variant of unknown significance in Tier III (Li et al. 2017).
+    /// </summary>
+    [FsCheck.NUnit.Property]
+    public Property Annot_CancerAssociationAlone_DoesNotChangeTier()
+    {
+        return Prop.ForAll(AnnotVariantArbitrary(), v =>
+        {
+            var basis = v with { HasBenignEvidence = false };
+            return (OncologyAnalyzer.ClassifyVariantTier(basis with { HasCancerAssociation = true })
+                    == OncologyAnalyzer.ClassifyVariantTier(basis with { HasCancerAssociation = false }))
+                .Label($"level={v.EvidenceLevel}, maf={v.PopulationMaf}");
         });
     }
 
@@ -2685,15 +2708,15 @@ public class OncologyProperties
             Is.EqualTo(OncologyAnalyzer.VariantTier.TierIII_UnknownClinicalSignificance));
     }
 
-    /// <summary>§6.1 anchor: no level, low MAF, no cancer association ⇒ Tier IV.</summary>
+    /// <summary>§6.1 anchor: no level, low MAF, no cancer association ⇒ Tier III (Li 2017 Figure 2).</summary>
     [Test]
     [Category("Property")]
-    public void Annot_NoLevel_LowMaf_NoAssociation_IsTierIV()
+    public void Annot_NoLevel_LowMaf_NoAssociation_IsTierIII()
     {
         var v = new OncologyAnalyzer.CancerVariantAnnotationInput(
             "TP53", "p.R175H", OncologyAnalyzer.ClinicalEvidenceLevel.None, 0.0, false);
         Assert.That(OncologyAnalyzer.ClassifyVariantTier(v),
-            Is.EqualTo(OncologyAnalyzer.VariantTier.TierIV_BenignOrLikelyBenign));
+            Is.EqualTo(OncologyAnalyzer.VariantTier.TierIII_UnknownClinicalSignificance));
     }
 
     /// <summary>

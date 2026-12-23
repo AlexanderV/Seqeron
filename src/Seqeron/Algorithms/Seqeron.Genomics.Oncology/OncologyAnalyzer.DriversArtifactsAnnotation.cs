@@ -1281,7 +1281,7 @@ public static partial class OncologyAnalyzer
     /// polymorphism and classified Tier IV (benign / likely benign). Source: Li MM et al. (2017),
     /// J Mol Diagn 19(1):4–23 — "the work group recommends using 1% (0.01) as a primary cutoff" for
     /// eliminating polymorphic or benign variants (Population Databases section), and Table 7 (Tier IV)
-    /// lists "MAF ≥ 1% in the general population" as the population-database criterion. Value = 0.01.
+    /// (inclusive "≥") lists "MAF ≥ 1% in the general population" as the population-database criterion. Value = 0.01.
     /// </summary>
     public const double BenignPopulationMafThreshold = 0.01;
 
@@ -1336,14 +1336,16 @@ public static partial class OncologyAnalyzer
         TierII_PotentialClinicalSignificance,
 
         /// <summary>
-        /// Tier III: variants of unknown clinical significance — not common in population databases and
-        /// with no convincing published evidence of cancer association.
+        /// Tier III: variants of unknown clinical significance — not observed at a significant allele
+        /// frequency and with no convincing published evidence of cancer association, including variants in
+        /// cancer genes never reported in any cancer (Figure 2, Table 6).
         /// </summary>
         TierIII_UnknownClinicalSignificance,
 
         /// <summary>
         /// Tier IV: benign or likely benign variants — observed at a significant allele frequency
-        /// (MAF ≥ 1%) in population databases, or with no evidence of cancer association.
+        /// (MAF ≥ 1%) in population databases, or with reported evidence supportive of benign / likely
+        /// benign and no published evidence of cancer association (Figure 2, Table 7).
         /// </summary>
         TierIV_BenignOrLikelyBenign
     }
@@ -1360,18 +1362,29 @@ public static partial class OncologyAnalyzer
     /// <param name="EvidenceLevel">Strongest assigned clinical evidence level (A–D, or None).</param>
     /// <param name="PopulationMaf">
     /// Minor allele frequency in a population database (e.g. gnomAD/ExAC/1000 Genomes), in [0, 1].
-    /// A value ≥ <see cref="BenignPopulationMafThreshold"/> indicates a common polymorphism.
+    /// A value ≥ <see cref="BenignPopulationMafThreshold"/> indicates a common polymorphism. Table 7 also
+    /// counts "high MAF in some ethnic populations": pass the highest relevant (sub)population MAF. Use 0
+    /// when the variant is absent from the population databases.
     /// </param>
     /// <param name="HasCancerAssociation">
-    /// True when there is published evidence associating the variant with cancer (somatic database
-    /// presence, functional/population study). Distinguishes Tier III from Tier IV when MAF is low.
+    /// True when there is published evidence associating the variant with cancer. It does not change the
+    /// tier by itself (a rare variant without an evidence level is Tier III with or without it); it
+    /// prevents <see cref="CancerVariantAnnotationInput.HasBenignEvidence"/> from yielding Tier IV.
     /// </param>
     public readonly record struct CancerVariantAnnotationInput(
         string Gene,
         string ProteinChange,
         ClinicalEvidenceLevel EvidenceLevel,
         double PopulationMaf,
-        bool HasCancerAssociation);
+        bool HasCancerAssociation)
+    {
+        /// <summary>
+        /// True when there is reported evidence supportive of benign / likely benign for the variant:
+        /// publications (Li et al. 2017, Table 7 "Publications") or a germline-database entry downgraded to
+        /// benign / likely benign (Table 7 "Germline database"). Default false (no such evidence).
+        /// </summary>
+        public bool HasBenignEvidence { get; init; }
+    }
 
     /// <summary>The tier classification of one variant, with the input evidence that produced it.</summary>
     /// <param name="Variant">The variant evidence that was classified.</param>
@@ -1382,29 +1395,39 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Classifies a single somatic variant into the AMP/ASCO/CAP 2017 four-tier system from caller-supplied
-    /// evidence, applying the decision criteria of Li MM et al. (2017), Figure 2 in priority order:
+    /// evidence, applying the decision criteria of Li MM et al. (2017), Figure 2 and Tables 6–7 in priority order:
     /// <list type="number">
     /// <item><description>Level A or B evidence ⇒ <see cref="VariantTier.TierI_StrongClinicalSignificance"/>.</description></item>
     /// <item><description>Level C or D evidence ⇒ <see cref="VariantTier.TierII_PotentialClinicalSignificance"/>.</description></item>
-    /// <item><description>Otherwise, MAF ≥ 1% (common polymorphism) OR no cancer association ⇒
-    /// <see cref="VariantTier.TierIV_BenignOrLikelyBenign"/> (Table 7).</description></item>
-    /// <item><description>Otherwise (rare, no clinical evidence, but a cancer association exists) ⇒
-    /// <see cref="VariantTier.TierIII_UnknownClinicalSignificance"/> (Table 6).</description></item>
+    /// <item><description>Otherwise, MAF ≥ 1% (common polymorphism, Table 7), or reported benign / likely benign
+    /// evidence with no published cancer association ⇒
+    /// <see cref="VariantTier.TierIV_BenignOrLikelyBenign"/>.</description></item>
+    /// <item><description>Otherwise (not common, no clinical evidence) ⇒
+    /// <see cref="VariantTier.TierIII_UnknownClinicalSignificance"/> (Figure 2, Table 6). Absence of any
+    /// published cancer association alone does not make a variant benign: Tier III explicitly includes
+    /// variants in cancer genes that have not been reported in any cancers.</description></item>
     /// </list>
-    /// Clinical evidence (Tier I/II) is evaluated before the benign-frequency rule because a Level A/B
-    /// biomarker remains strongly significant even if it also appears in population databases; Table 4
-    /// (Tier I) and Table 5 (Tier II) note such variants are "absent or extremely low MAF" but the
-    /// guideline assigns them by evidence level, not frequency.
+    /// Clinical evidence (Tier I/II) is evaluated before the benign-frequency rule because Figure 2 assigns
+    /// Tiers I and II by evidence level; Tables 4 and 5 describe the population frequency of such variants
+    /// as "absent or extremely low MAF" but it is not their assignment criterion.
     /// </summary>
     /// <param name="variant">Caller-supplied evidence for the variant.</param>
     /// <returns>The variant's tier classification.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">PopulationMaf is NaN or outside [0, 1].</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// PopulationMaf is NaN or outside [0, 1], or EvidenceLevel is not a defined value.
+    /// </exception>
     public static VariantTier ClassifyVariantTier(CancerVariantAnnotationInput variant)
     {
         if (double.IsNaN(variant.PopulationMaf) || variant.PopulationMaf < 0.0 || variant.PopulationMaf > 1.0)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(variant), variant.PopulationMaf, "Population MAF must be in the range [0, 1].");
+        }
+
+        if (!Enum.IsDefined(variant.EvidenceLevel))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(variant), variant.EvidenceLevel, "Evidence level must be None or A-D.");
         }
 
         // Tier I — strong clinical significance: Level A or B evidence (Li et al. 2017, Figure 2).
@@ -1420,14 +1443,16 @@ public static partial class OncologyAnalyzer
         }
 
         // No clinical evidence level. Tier IV — benign/likely benign: observed at a significant allele
-        // frequency (MAF ≥ 1%, Table 7), OR no published evidence of cancer association (Figure 2).
-        if (variant.PopulationMaf >= BenignPopulationMafThreshold || !variant.HasCancerAssociation)
+        // frequency (MAF ≥ 1%, Table 7), or reported benign evidence (Table 7) without any published
+        // cancer association (Figure 2 Tier IV box).
+        if (variant.PopulationMaf >= BenignPopulationMafThreshold
+            || (variant.HasBenignEvidence && !variant.HasCancerAssociation))
         {
             return VariantTier.TierIV_BenignOrLikelyBenign;
         }
 
-        // Tier III — unknown clinical significance: rare (low MAF), no clinical evidence, but a cancer
-        // association exists so it cannot be called benign (Li et al. 2017, Table 6).
+        // Tier III — unknown clinical significance: not common, no clinical evidence level and nothing
+        // establishing benignity (Figure 2 Tier III box, Table 6).
         return VariantTier.TierIII_UnknownClinicalSignificance;
     }
 
