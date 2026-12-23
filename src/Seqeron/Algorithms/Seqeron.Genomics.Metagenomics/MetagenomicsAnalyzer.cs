@@ -1829,7 +1829,14 @@ public static partial class MetagenomicsAnalyzer
         double Contamination,
         int MarkerSetCount,
         int MarkerCount,
-        int MarkersPresent);
+        int MarkersPresent)
+    {
+        /// <summary>
+        /// CheckM strain heterogeneity in % (see <see cref="CalculateStrainHeterogeneity"/>): 0 when no marker is multi-copy;
+        /// <c>null</c> when only copy numbers were given (no sequences to compare).
+        /// </summary>
+        public double? StrainHeterogeneity { get; init; }
+    }
 
     /// <summary>
     /// A loaded single-copy marker HMM: a Plan7 profile plus its marker identifier and the
@@ -1945,7 +1952,8 @@ public static partial class MetagenomicsAnalyzer
     /// Contamination = <c>100 · (1/|M|) · Σ_{s∈M} multiCopy_s/|s|</c>.
     /// </para>
     /// </remarks>
-    /// <param name="markerSets">The collocated marker sets <c>M</c>. Empty sets are ignored.</param>
+    /// <param name="markerSets">The collocated marker sets <c>M</c>. Empty sets are ignored; a repeated id within a set
+    /// counts once (CheckM's marker sets are sets).</param>
     /// <param name="markerCounts">
     /// Map from marker id to the number of copies found in the bin. Missing keys (or values ≤ 0)
     /// are treated as absent.
@@ -1955,37 +1963,55 @@ public static partial class MetagenomicsAnalyzer
     public static BinMarkerQuality EstimateBinQualityFromMarkerCounts(
         IEnumerable<MarkerSet> markerSets,
         IReadOnlyDictionary<string, int> markerCounts)
+        => EstimateBinQualityFromMarkerCounts(markerSets, markerCounts, individualMarkers: false);
+
+    /// <summary>
+    /// <see cref="EstimateBinQualityFromMarkerCounts(IEnumerable{MarkerSet}, IReadOnlyDictionary{string, int})"/> with
+    /// CheckM's <c>--individual_markers</c> option: when <paramref name="individualMarkers"/> is true the collocation sets
+    /// are not averaged; completeness = <c>100 · present / N</c> and contamination = <c>100 · Σ (N_g − 1) / N</c>, where
+    /// the sums run over the distinct markers and <c>N</c> is the total size of the sets
+    /// (<c>markerSets.py</c> <c>genomeCheck</c>).
+    /// </summary>
+    /// <param name="markerSets">The collocated marker sets <c>M</c>.</param>
+    /// <param name="markerCounts">Map from marker id to the number of copies found.</param>
+    /// <param name="individualMarkers">Score markers individually instead of by collocated set.</param>
+    /// <returns>The completeness/contamination percentages and marker tallies.</returns>
+    /// <exception cref="ArgumentNullException">If an argument is null.</exception>
+    public static BinMarkerQuality EstimateBinQualityFromMarkerCounts(
+        IEnumerable<MarkerSet> markerSets,
+        IReadOnlyDictionary<string, int> markerCounts,
+        bool individualMarkers)
     {
         ArgumentNullException.ThrowIfNull(markerSets);
         ArgumentNullException.ThrowIfNull(markerCounts);
 
         // Domain-level CheckM only — no per-lineage refinement / reference genome tree. Strict mode
-        // throws; Moderate/Permissive allow this coarser-but-correct estimate. (EstimateBinQualityFromMarkers
-        // delegates here, so this single guard covers both entry points.)
+        // throws; Moderate/Permissive allow this coarser-but-correct estimate. (The sequence-based entry points
+        // delegate here, so this single guard covers them.)
         Seqeron.Genomics.Core.LimitationPolicy.Enforce("META-BIN-001");
 
         double comp = 0.0;
         double cont = 0.0;
         int usedSets = 0;
         int totalMarkers = 0;
-        var distinctPresent = new HashSet<string>(StringComparer.Ordinal);
+        var markers = new HashSet<string>(StringComparer.Ordinal);
+
+        int Copies(string marker) => markerCounts.TryGetValue(marker, out var c) && c > 0 ? c : 0;
 
         foreach (var set in markerSets)
         {
-            var ids = set.MarkerIds;
-            if (ids is null || ids.Count == 0)
+            if (set.MarkerIds is null || set.MarkerIds.Count == 0)
                 continue; // empty marker set contributes nothing and would divide by zero
 
+            var ids = set.MarkerIds.Distinct(StringComparer.Ordinal).ToList();
             int present = 0;
             int multiCopy = 0;
             foreach (var marker in ids)
             {
-                int count = markerCounts.TryGetValue(marker, out var c) && c > 0 ? c : 0;
+                markers.Add(marker);
+                int count = Copies(marker);
                 if (count >= 1)
-                {
                     present++;                       // C_g counted once toward |s ∩ G_M|
-                    distinctPresent.Add(marker);
-                }
                 if (count > 1)
                     multiCopy += count - 1;           // C_g = N - 1 for a duplicated marker
             }
@@ -1997,27 +2023,33 @@ public static partial class MetagenomicsAnalyzer
         }
 
         // |M| = 0 ⇒ no information; completeness and contamination are both 0 (avoid div-by-zero).
-        double completeness = usedSets > 0 ? 100.0 * comp / usedSets : 0.0;
-        double contamination = usedSets > 0 ? 100.0 * cont / usedSets : 0.0;
+        double completeness = 0.0, contamination = 0.0;
+        if (usedSets > 0)
+        {
+            if (individualMarkers)
+            {
+                completeness = 100.0 * markers.Count(m => Copies(m) > 0) / totalMarkers;
+                contamination = 100.0 * markers.Sum(m => (long)Math.Max(Copies(m) - 1, 0)) / totalMarkers;
+            }
+            else
+            {
+                completeness = 100.0 * comp / usedSets;
+                contamination = 100.0 * cont / usedSets;
+            }
+        }
 
         return new BinMarkerQuality(
             Completeness: completeness,
             Contamination: contamination,
             MarkerSetCount: usedSets,
             MarkerCount: totalMarkers,
-            MarkersPresent: distinctPresent.Count);
+            MarkersPresent: markers.Count(m => Copies(m) > 0));
     }
 
     /// <summary>
     /// Counts, for each marker HMM, how many of a bin's predicted proteins it detects — i.e. the copy number of
-    /// that marker in the bin. Each profile is searched with <see cref="Plan7ProfileHmm.HmmSearch"/>
-    /// (HMMER <c>hmmsearch</c>: filter cascade, local multihit Forward, null2) and a protein counts once when
-    /// one of its domains passes CheckM's test (Parks et al. 2015; <c>resultsParser.py</c> <c>vetHit</c>):
-    /// sequence score ≥ <see cref="MarkerHmm.BitScoreThreshold"/> and domain score ≥ the domain value of the
-    /// same GA / TC / NC cutoff line (a caller-overridden threshold gates the sequence score only); for a profile
-    /// without cutoffs, sequence E-value ≤ 1e-10 and ≥ 70 % of the model aligned. In all cases the aligned part
-    /// of the protein must be at least 30 % of the model length (CheckM's pseudogene correction).
-    /// CheckM's Pfam clan filter and its merging of hits on adjacent genes need data this method is not given.
+    /// that marker in the bin. Hits are those of <see cref="FindMarkerGeneHits"/> without gene names (so hits on
+    /// adjacent genes are not merged; use <see cref="DetectMarkersInGenes"/> for that).
     /// </summary>
     /// <param name="proteins">The bin's predicted protein sequences (single-letter amino acids).</param>
     /// <param name="markerHmms">The single-copy marker HMMs (calibrated, i.e. with <c>STATS LOCAL</c> lines).</param>
@@ -2031,58 +2063,34 @@ public static partial class MetagenomicsAnalyzer
         ArgumentNullException.ThrowIfNull(proteins);
         ArgumentNullException.ThrowIfNull(markerHmms);
 
-        var targets = proteins.Where(p => !string.IsNullOrEmpty(p))
-            .Select((p, i) => (Name: i.ToString(System.Globalization.CultureInfo.InvariantCulture), Sequence: p))
-            .ToList();
-
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var marker in markerHmms)
-        {
-            int copies = targets.Count == 0 ? 0 : CountMarkerHits(marker, targets);
-            // A marker id may appear once; if duplicated in the input, accumulate.
-            counts[marker.MarkerId] = counts.TryGetValue(marker.MarkerId, out var prev) ? prev + copies : copies;
-        }
-        return counts;
+        return CountHits(SearchMarkers(UnnamedGenes(proteins), markerHmms.ToList(), UnnamedOptions));
     }
 
-    private static int CountMarkerHits(MarkerHmm marker, IReadOnlyList<(string Name, string Sequence)> targets)
-    {
-        var hmm = marker.Hmm;
-        double threshold = marker.BitScoreThreshold;
-        bool byEValue = double.IsNaN(threshold);
-
-        var options = byEValue
-            ? new Plan7ProfileHmm.HmmSearchOptions(E: MarkerMaxEValue, DomE: double.MaxValue)
-            : new Plan7ProfileHmm.HmmSearchOptions(T: threshold, DomT: DomainCutoff(hmm, threshold));
-        double minCoverage = byEValue ? MarkerMinCoverage : MarkerMinPseudogeneCoverage;
-
-        // CheckM measures the aligned length as ali_to − ali_from.
-        return hmm.HmmSearch(targets, options).Hits.Count(hit => hit.Domains.Any(d =>
-            d.Reported && (double)(d.Hit.AlignmentEnd - d.Hit.AlignmentStart) / hmm.Length >= minCoverage));
-    }
-
+    // The domain value of the cutoff line that gave the sequence threshold (CheckM's order first); none for an
+    // overridden threshold.
     private static double DomainCutoff(Plan7ProfileHmm hmm, double sequenceCutoff)
     {
-        foreach (var cutoff in new[] { hmm.GatheringCutoff, hmm.TrustedCutoff, hmm.NoiseCutoff })
+        foreach (var cutoff in new[] { DefaultMarkerCutoff(hmm), hmm.GatheringCutoff, hmm.TrustedCutoff, hmm.NoiseCutoff })
         {
             if (cutoff is { } c && c.Sequence == sequenceCutoff)
                 return c.Domain;
         }
 
-        return float.MinValue;
+        return double.NegativeInfinity;
     }
 
-    /// <summary>CheckM's default cutoff of a profile: NC for TIGRFAM models, else GA, TC, NC; NaN if none.</summary>
+    /// <summary>CheckM's default cutoff of a profile: NC for TIGRFAM models, else GA, TC, NC.</summary>
+    private static Plan7ProfileHmm.BitCutoff? DefaultMarkerCutoff(Plan7ProfileHmm hmm)
+        => hmm.Accession.Contains("TIGR", StringComparison.Ordinal) && hmm.NoiseCutoff is { } tigr
+            ? tigr
+            : hmm.GatheringCutoff ?? hmm.TrustedCutoff ?? hmm.NoiseCutoff;
+
     private static double DefaultMarkerThreshold(Plan7ProfileHmm hmm)
-    {
-        if (hmm.Accession.Contains("TIGR", StringComparison.Ordinal) && hmm.NoiseCutoff is { } tigr)
-            return tigr.Sequence;
-        return (hmm.GatheringCutoff ?? hmm.TrustedCutoff ?? hmm.NoiseCutoff)?.Sequence ?? double.NaN;
-    }
+        => DefaultMarkerCutoff(hmm)?.Sequence ?? double.NaN;
 
     /// <summary>
     /// Detects single-copy markers in a bin's proteins with <see cref="DetectMarkers"/> and computes
-    /// CheckM-style completeness and contamination (Parks et al. 2015) over the supplied collocated
+    /// CheckM-style completeness, contamination and strain heterogeneity (Parks et al. 2015) over the supplied collocated
     /// marker sets. Opt-in; the TNF/proxy <see cref="BinContigs"/> path and its defaults are unchanged.
     /// </summary>
     /// <param name="proteins">The bin's predicted protein sequences.</param>
@@ -2099,8 +2107,8 @@ public static partial class MetagenomicsAnalyzer
         ArgumentNullException.ThrowIfNull(markerSets);
         ArgumentNullException.ThrowIfNull(markerHmms);
 
-        var counts = DetectMarkers(proteins, markerHmms);
-        return EstimateBinQualityFromMarkerCounts(markerSets, counts);
+        return EstimateFromSearch(UnnamedGenes(proteins), markerSets.ToList(), markerHmms.ToList(),
+            UnnamedOptions, DefaultAaiStrainThreshold);
     }
 
     /// <summary>

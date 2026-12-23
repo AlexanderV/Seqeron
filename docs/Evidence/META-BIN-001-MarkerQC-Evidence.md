@@ -191,8 +191,17 @@ subunit protein uS8 — the true positive for PF00410 (Ribosomal_S8):
 
 `vetHit`: aligned length `ali_to - ali_from` over the model length must be >= 0.3 (pseudogene correction); then
 NC for TIGRFAM models, else GA, TC, NC: full-sequence score >= cutoff1 and domain score >= cutoff2; a model
-without cutoffs needs E-value <= 1e-10 and coverage >= 0.7. `addHit` keeps one hit per (marker, ORF). Not
-ported (inputs not available): the Pfam clan filter and the merging of hits on adjacent ORFs.
+without cutoffs needs E-value <= 1e-10 and coverage >= 0.7. `addHit` keeps one hit per (marker, ORF).
+
+Ported 2026-12-23 (META-CHECKM-001) from checkm-genome 1.4.0 (PyPI) / Ecogenomics/CheckM master: `hmmsearch` reporting
+`-E 0.1 --domE 0.1` (`markerGeneFinder.py`), comparison of the table values (`%6.1f`, `%9.2g`), `util/pfam.py`
+`filterHitsFromSameClan`, `identifyAdjacentMarkerGenes`/`_combineHits`, `markerSets.py` `genomeCheck` (sets are Python
+sets; `bIndividualMarkers`), `aminoAcidIdentity.py` (`aai`, `strainHetero`, threshold 0.9 from `bin/checkm`),
+`hmmerAligner.py` (`_alignMarker`, `_maskAlignment`, `_extractSeq`). Oracle
+`tools/review/oracles/B17/checkm_oracle.py` runs CheckM's own classes: 4831 random `genomeCheck` inputs and 250 random
+bins (2094 marker copies, 547 merged) identical; strain heterogeneity identical to CheckM's AAI on hmmsearch domain
+alignments in all 250 bins, and differs from CheckM's `hmmalign` input in 30 of them (bins built with fragments, split
+and fused genes).
 
 ---
 
