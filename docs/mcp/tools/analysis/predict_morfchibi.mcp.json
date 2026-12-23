@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_morfchibi",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictMoRFchibi",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.MoRFchibi.cs#L179",
+  "description": "MoRFchibi 2.0 (MC2, Malhis & Gsponer) per-residue MoRF propensity: ensemble of four convolutional networks with prior correction and 5-point smoothing, evaluated in single precision as the PyTorch reference. Needs the caller's clone of github.com/NawarMalhis/MC2 (Models/MM0-3.cnn, Stuff/P.tsv, LNPPI.tsv, priors.tsv; no licence, not bundled).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "description": "Protein sequence; the first residue must be a standard amino acid.",
+        "type": "string"
+      },
+      "parametersDirectory": {
+        "description": "Server-side MC2 directory; default: environment variable SEQERON_MC2_DATA.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "scores": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "scores"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "MoRFchibi 2.0 parameters is third-party licensed and not bundled: give parametersDirectory or set SEQERON_MC2_DATA"
+    },
+    {
+      "code": 1001,
+      "message": "MoRFchibi 2.0 parameters not usable under the directory"
+    },
+    {
+      "code": 1001,
+      "message": "The first residue must be one of the 20 standard amino acids"
+    }
+  ]
+}

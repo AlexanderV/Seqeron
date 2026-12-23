@@ -14,24 +14,18 @@ Estimate epigenetic age (Horvath-clock-style) from methylation at clock CpGs.
 
 ## Description
 
-Computes a Horvath (2013) epigenetic-clock age estimate. The linear predictor is
-`intercept + Σ coef_i · β_i` over the CpGs shared by the supplied methylation β-values and coefficient
-table (CpGs absent from either side contribute nothing). The predictor is mapped to years with the Horvath
-inverse calibration `F⁻¹` (`adult.age = 20`):
+Estimate DNA-methylation age from β-values at clock CpGs. model 'custom' (default): caller table, anti.trafo(intercept + Σ coef·β) (Horvath inverse calibration), missing CpGs skipped; 'custom_linear': the same without the transform (PhenoAge style). Embedded published clocks: 'horvath2013' (353 CpG multi-tissue), 'skin_blood' (Horvath 2018, 391 CpG), 'phenoage' (Levine 2018 DNAm PhenoAge, 513 CpG); for them missing (absent or NaN) CpGs are imputed by default (Horvath 2013: its gold standard; the other two: Sesame 450K medians as in biolearn).
+
+The Horvath inverse calibration (`adult.age = 20`) is
 
 ```
 antiTransform(x) = (1 + 20)·exp(x) − 1        for x < 0
 antiTransform(x) = (1 + 20)·x + 20            for x ≥ 0
 ```
 
-The caller provides the published clock coefficient table, keeping the wrapper independent of any specific
-built-in clock. The wrapper delegates to the caller-table overload
-`CalculateEpigeneticAge(methylation, coefficients, intercept)`, which is a sparse dot product: a clock CpG without a
-methylation value contributes 0 (`ClockMissingCpGHandling.Skip`), so supply a complete profile for a published clock.
-The embedded clocks with reference missing-CpG handling (Horvath 2013 353-CpG with gold-standard imputation,
-Horvath 2018 skin & blood, Levine 2018 PhenoAge, clinical Phenotypic Age) are C# API only
-(`CalculateEpigeneticAge(methylation)`, `CalculateSkinBloodAge`, `CalculatePhenoAge`, `CalculatePhenotypicAge`);
-see [Epigenetic_Age_Estimation](../../../algorithms/Epigenetics/Epigenetic_Age_Estimation.md).
+The wrapper delegates to the library clocks (`CalculateEpigeneticAge`, `CalculateSkinBloodAge`, `CalculatePhenoAge`);
+clinical Phenotypic Age is the separate tool [phenotypic_age](phenotypic_age.md). See
+[Epigenetic_Age_Estimation](../../../algorithms/Epigenetics/Epigenetic_Age_Estimation.md).
 
 With `normalizeBmiq` the profile is first calibrated as in Horvath's calculator (`EpigeneticsAnalyzer.NormalizeBmiq`):
 it is taken on the 21,368 gold-standard probes (a missing probe takes its gold-standard value; 3000 or more missing is
@@ -39,17 +33,21 @@ an error; other probes are ignored) and each sample is beta-mixture quantile cal
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1672](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1672)
+- Source: [EpigeneticsAnalyzer.cs#L1711](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1711)
 - Inverse transform: [EpigeneticsAnalyzer.cs#L1788](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1788)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `methylationAtClockCpGs` | object | Yes | CpG ID → methylation β-value (0..1) |
-| `coefficients` | object | Yes | CpG ID → clock coefficient |
-| `intercept` | number | No | Model intercept (default 0.0) |
-| `normalizeBmiq` | boolean | No | BMIQ-calibrate the profile first (default false); supply the whole array |
+| `methylationAtClockCpGs` | object | Yes | Methylation values at clock CpGs (CpG ID → methylation 0..1) |
+| `coefficients` | object or null | No | Clock coefficients (CpG ID → coefficient); required for model 'custom' / 'custom_linear', not allowed for the embedded clocks |
+| `intercept` | number | No | Model intercept added to the weighted sum (custom models only) |
+| `normalizeBmiq` | boolean | No | BMIQ-calibrate the whole profile to the gold standard of Horvath's calculator first (supply the whole array; fewer than 3000 of its 21368 probes may be missing); 'custom' and 'horvath2013' only |
+| `model` | string | No | 'custom' (default), 'custom_linear', 'horvath2013', 'skin_blood' or 'phenoage' |
+| `missingCpGHandling` | string or null | No | Missing clock CpGs: 'ImputeReferenceMeans', 'Throw' or 'Skip' (= β 0, not a published procedure); default 'Skip' for custom models, 'ImputeReferenceMeans' for embedded clocks |
+| `referenceMeans` | object or null | No | Reference mean β per CpG for imputation (overrides referenceSet) |
+| `referenceSet` | string | No | Built-in imputation reference: 'clock' (default: the clock's own default) or 'sesame450k' (Sesame 450K medians, as biolearn) |
 
 ## Output Schema
 
@@ -62,8 +60,11 @@ an error; other probes are ignored) and each sample is beta-mixture quantile cal
 | Code | Message |
 |------|---------|
 | 1001 | Methylation map cannot be null or empty |
-| 1001 | Clock coefficient table cannot be null or empty |
-| 1001 | 3000 or more gold-standard probes are missing (`normalizeBmiq`) |
+| 1001 | model 'custom' / 'custom_linear' needs a coefficient table |
+| 1001 | Embedded clocks do not take coefficients or an intercept |
+| 1001 | normalizeBmiq applies only to custom and horvath2013 |
+| 1001 | Unknown model, missingCpGHandling or referenceSet |
+| 1001 | 3000 or more gold-standard probes are missing (normalizeBmiq) |
 
 ## Examples
 
@@ -89,9 +90,21 @@ Predictor −1.0 uses the exponential branch:
 
 `(1 + 20)·exp(−1) − 1 ≈ 6.7255`.
 
+### Example 3: Embedded Horvath 2013 clock
+
+**Request:**
+```json
+{"methylationAtClockCpGs": {"cg00864867": 1.0}, "model": "horvath2013"}
+```
+
+**Response:**
+```json
+{"age": 68.81566182397744}
+```
+
 ## Performance
 
-- **Time Complexity:** O(k) for k supplied CpGs
+- **Time Complexity:** O(k + clock CpGs) for k supplied CpGs
 - **Space Complexity:** O(1)
 
 ## See Also

@@ -62,7 +62,7 @@ the SAME engine and `TurnerModel` as the whole-sequence partition function; arra
 every enclosing-loop term of McCaskill's outside recursion (`ComputeOutside`, shared with the whole-sequence case, now parameterised by the exterior term and the normalisation) is a sum over windows of terms that do not depend on the window and therefore keeps its form.
 A region is unpaired in a window iff it lies in the unpaired part of exactly one loop: exterior loop (`Q(a,x-1) us^u Q(y+1,b)/Q(a,b)` per window), hairpin, a strand of a bulge/interior loop (the `QI5` aggregate of ViennaRNA, accumulated while the outside recursion enumerates the loops),
 a leading run of a multiloop (`us^(k-a)` term of ŴM(a,j), weight Ōwm(a,j)·ŴM1(k,j)) or a trailing run (chain ŴM1(k,x-1)·us^u → ŴM1(k,y) with the outside weight Ōg(k,y) = Σ_{y'>=y} Ōwm1(k,y') us^(y'-y)); runs are added as range updates (difference arrays), so the cost is
-O(n·L²) for the inside/outside recursions, O(n·W·L) for the window sums `Q`, `Ō_ext`, O(n·u·(W+L)) for the regions; memory O(n·(L+W+u)). `W > n` is set to `n`, `L > W` to `W` (ViennaRNA `fold_compound.c`). Numerics (audit iteration 4): doubles with ViennaRNA's default `pf_scale` for an unknown MFE, with a range check on all tables; inputs that fail it (and T < 200 K) run the same fills in extended-exponent arithmetic.
+O(n·L²) for the inside/outside recursions, O(n·W·L) for the window sums `Q`, `Ō_ext`, O(n·u·(W+L)) for the regions; memory O(n·(L+W+u)). `W > n` is set to `n`, `L > W` to `W` (ViennaRNA `fold_compound.c`). Numerics (audit iteration 4): doubles with ViennaRNA's default `pf_scale` for an unknown MFE, accepted only if every structurally positive table value is in [1e−150, 1e140]; inputs that fail it (and T < 200 K) run the same fills in extended-exponent arithmetic.
 
 **Why a loop over windows is not enough (the original F28 repro).** 60 nt `GUCUGUGAGAUACAGCAGUAUACUAGCAGACAUGCACACACACGCAUGUACUAGCAGCAC`, W = 30, L = 15, u = 4: end 57 plfold 0.1364 (ours 0.13640; mean of independent window folds 0.2016); end 30 0.3215 (ours 0.32155; 0.3287); end 10 0.2862 (ours 0.28616; 0.2934).
 The per-window definition above (each window fold = window + its real flanks, hard constraints, mean over windows) reproduces `pfl_fold_up` to 6 digits (end 57 / 44 / 90 spot checks of three sequences), so the oracle's quirk-free semantics are exactly the definition, while the "independent window fold on the bare window" reading differs because the edge stems of a window dangle onto the flanking nucleotides and because every window ensemble is evaluated on the whole sequence.
@@ -115,6 +115,34 @@ The whole-sequence routines use the same two passes (they previously retried oth
 | `GGGAAACCC`, region 1-3, T = 4.9e−324 K, ΔG_open | NaN | 25.6 = −MFE | ground state |
 
 500 random inputs (n ≤ 460, 200-500 K), extended pass vs public: ln Z 1.2e−15 (relative), P 7.6e−15, ln P_open 1.1e−13 (relative). Normal inputs (n 300-2500) return the same digits as before at the same speed.
+
+### 5.2 Underflow accepted by the double pass (audit iteration 5)
+
+The former acceptance test (all tables ≤ 1e285) could not see a value or product lost to underflow. `h` = 40 random G/C, sequence `A`×f `h` `GAAA` revcomp(`h`) `A`×f, W = n, L = 100, pair (f+20, f+63):
+
+| T (K), f | Before P / unpaired(f+20) | Exact (core with one A per side; extended pass) |
+|----------|---------------------------|--------------------------------------------------|
+| 310.15, 1160 | 1.08e−19 / 5.5e−24 | 0.999948 / 5.04e−5 |
+| 273.15, 420 | 1.45e−26 / 3.6e−32 | 0.999997 / 2.5e−6 |
+| 220, 230 | 0 / 1.2e−48 | 1 / 6.2e−9 |
+
+After the fix all three equal the exact values. Stress (flank/helix, random and GC-helix inputs, 200-400 K): 808 windowed cases (485 in doubles), public vs extended max absolute difference 9.3e−14, pair probabilities max relative 4.6e−14; 260 whole-sequence / region cases: ln Z 2.0e−15, P 2.6e−14, ln P_open 2.9e−14.
+
+### 5.3 Cancellation in unpaired probabilities and in the GGUC/CUGG term (audit iteration 5)
+
+| Case | Before | After = region routine `Z_open/Z` |
+|------|--------|-----------------------------------|
+| 20-bp GC hairpin, W = n, region end 40, length 10, 310.15 K | 0 | 1.56e−25 |
+| same, 150 K | 1.7e−65 | 3.66e−113 |
+| same, `CalculatePartitionFunction` unpaired(30), 150 K (`1 − ΣP`) | 5.55e−16 | 1.95e−16 |
+| `GGUCGAAAGGUC`, T = 5 K, MFE / ensemble free energy | −39.724 / −32.128 | −39.368 / −39.368 (= `CalculateFreeEnergy`, special total in place of the stacks) |
+
+19 732 region values (n ≤ 100, 100-350 K, 6 381 below 1e−13): windowed and whole-sequence vs region routine, max relative difference 2.2e−13.
+Against the previous build (random n = 1000-20 000 windowed, n = 300-1500 whole): pair probabilities bit-identical; unpaired values differ by at most 6.4e−12 absolute. The former difference-array residue accumulated along the sequence: at positions 19 000-19 800 of 20 000 (W 80, L 40) the new values equal a local 500-nt computation exactly, the former ones differed by 1.8e−14. ViennaRNA `pfl_fold_up` (60 random sequences, 219 184 values): the same maximum difference before and after (0.5708, the documented parameter / NNDB-only terms).
+
+### 5.4 GGUC/CUGG below its crossover (≈ 45 K)
+
+NNDB replaces the three stacks by the special total; where the total is the less stable value the former MFE (`min` of both) and stem / pseudoknot DPs took the separate stacks, disagreeing with `CalculateFreeEnergy` (−39.724 vs −39.368 at 5 K; pseudoknot helix −94.860858 vs −94.505191). All DPs now exclude the separate-stack path. Brute force over every pseudoknot-free structure scored by `CalculateFreeEnergy`: 2 514 + 4 777 motif-rich sequences (n ≤ 22, 1-310 K), MFE, traceback, window MFE, ln Z, pair and unpaired probabilities (whole and windowed), region opening energy and stem energies, no mismatch. At T ≥ 50 K outputs are bit-identical to the previous build.
 
 ## 6. Reproduction
 

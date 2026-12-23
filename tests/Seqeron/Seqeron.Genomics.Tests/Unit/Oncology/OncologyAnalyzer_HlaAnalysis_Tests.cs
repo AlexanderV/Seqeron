@@ -102,12 +102,78 @@ public class OncologyAnalyzer_HlaAnalysis_Tests
         Assert.That(allele.Suffix, Is.EqualTo(HlaExpressionSuffix.Low), "Suffix is matched case-insensitively.");
     }
 
-    // M5 — missing 'HLA-' prefix is invalid.
-    [Test]
-    public void ParseHlaAllele_MissingPrefix_ThrowsFormatException()
+    // M5 — the IPD-IMGT/HLA release files write the names of HLA genes without 'HLA-'. One name of every such gene
+    // of Allelelist.txt 3.66.0; the official name has the prefix (hla.alleles.org "Naming Alleles").
+    [TestCase("A*01:01:01:02N")]
+    [TestCase("B*07:02:01:01")]
+    [TestCase("C*01:02:01:01")]
+    [TestCase("E*01:01:01:01")]
+    [TestCase("F*01:01:01:01")]
+    [TestCase("G*01:01:01:01")]
+    [TestCase("H*01:01:01:01")]
+    [TestCase("J*01:01:01:01")]
+    [TestCase("K*01:01:01:01")]
+    [TestCase("L*01:01:01:01")]
+    [TestCase("N*01:01:01:01")]
+    [TestCase("P*01:01:01:01")]
+    [TestCase("R*01:01:01:01")]
+    [TestCase("S*01:01:01:01")]
+    [TestCase("T*01:01:01:01")]
+    [TestCase("U*01:01:01:01")]
+    [TestCase("V*01:01:01:01")]
+    [TestCase("W*01:01:01:01")]
+    [TestCase("Y*01:01")]
+    [TestCase("DRA*01:01:01:01")]
+    [TestCase("DRB1*01:01:01:01")]
+    [TestCase("DRB2*01:01")]
+    [TestCase("DRB3*01:01:02:01")]
+    [TestCase("DRB4*01:01:01:01")]
+    [TestCase("DRB5*01:01:01:01")]
+    [TestCase("DRB6*01:01")]
+    [TestCase("DRB7*01:01:01")]
+    [TestCase("DRB8*01:01")]
+    [TestCase("DRB9*01:01:01:01")]
+    [TestCase("DQA1*01:01:01:01")]
+    [TestCase("DQA2*01:01:01:01")]
+    [TestCase("DQB1*02:01:01:01")]
+    [TestCase("DQB2*01:01:01:01")]
+    [TestCase("DOA*01:01:01:01")]
+    [TestCase("DOB*01:01:01:01")]
+    [TestCase("DMA*01:01:01:01")]
+    [TestCase("DMB*01:01:01:01")]
+    [TestCase("DPA1*01:03:01:01")]
+    [TestCase("DPA2*01:01:01:01")]
+    [TestCase("DPB1*01:01:01:01")]
+    [TestCase("DPB2*01:01:01")]
+    public void ParseHlaAllele_DatabaseNameWithoutPrefix_GetsPrefix(string name)
     {
-        Assert.That(() => OncologyAnalyzer.ParseHlaAllele("A*02:01"), NUnit.Framework.Throws.TypeOf<FormatException>(),
-            "WHO nomenclature requires the 'HLA-' prefix; 'A*02:01' has none.");
+        HlaAllele allele = OncologyAnalyzer.ParseHlaAllele(name);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(allele.Name, Is.EqualTo("HLA-" + name));
+            Assert.That(allele, Is.EqualTo(OncologyAnalyzer.ParseHlaAllele("HLA-" + name)));
+            Assert.That(OncologyAnalyzer.ParseHlaAllele(" " + name.ToLowerInvariant() + " "), Is.EqualTo(allele));
+        });
+    }
+
+    // M5b — without the prefix only genes of the database are HLA names; all other rules still hold.
+    [TestCase("CYP2D6*04:01")]
+    [TestCase("ZZ*01:01")]
+    [TestCase("DRB*01:01")]
+    [TestCase("Cw*07:02")]
+    [TestCase("A*02")]
+    [TestCase("A*2:01")]
+    [TestCase("A*02:01X")]
+    [TestCase("HLA*A*02:01")]
+    [TestCase("-A*02:01")]
+    public void ParseHlaAllele_NotADatabaseNameWithoutPrefix_ThrowsFormatException(string name)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => OncologyAnalyzer.ParseHlaAllele(name), NUnit.Framework.Throws.TypeOf<FormatException>());
+            Assert.That(OncologyAnalyzer.TryParseHlaAllele(name, out _), Is.False);
+        });
     }
 
     // M6 — single field HLA-A*02 is incomplete (two-field minimum: "at least a four digit name").
@@ -281,13 +347,30 @@ public class OncologyAnalyzer_HlaAnalysis_Tests
         });
     }
 
+    // M19b — hla_nom_p.txt / hla_nom_g.txt write the codes without 'HLA-' (3.66.0: A*;…;01:01P, A*;…;01:01:01G).
+    [TestCase("A*01:01P", HlaAlleleGroupKind.P)]
+    [TestCase("DRB1*01:01P", HlaAlleleGroupKind.P)]
+    [TestCase("A*01:01:01G", HlaAlleleGroupKind.G)]
+    [TestCase("DPB1*01:01:01G", HlaAlleleGroupKind.G)]
+    public void ParseHlaAlleleGroup_DatabaseCodeWithoutPrefix_GetsPrefix(string name, HlaAlleleGroupKind kind)
+    {
+        HlaAlleleGroup group = OncologyAnalyzer.ParseHlaAlleleGroup(name);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(group.Kind, Is.EqualTo(kind));
+            Assert.That(group.Name, Is.EqualTo("HLA-" + name));
+            Assert.That(group, Is.EqualTo(OncologyAnalyzer.ParseHlaAlleleGroup("HLA-" + name)));
+        });
+    }
+
     [TestCase("HLA-A*01:01:01P")]
     [TestCase("HLA-A*01:01G")]
     [TestCase("HLA-A*01:01:01:01G")]
     [TestCase("HLA-A*01:01:01g")]    // the letter is upper case
     [TestCase("HLA-A*01:01")]
     [TestCase("HLA-A*01:01N")]
-    [TestCase("A*01:01P")]
+    [TestCase("CYP2D6*01:01P")]
     public void ParseHlaAlleleGroup_Malformed_ThrowsFormatException(string name)
     {
         Assert.Multiple(() =>
@@ -450,6 +533,19 @@ public class OncologyAnalyzer_HlaAnalysis_Tests
             Assert.That(result.IsLoh, Is.False, "Both CN < 0.5 is homozygous deletion, not allele-specific LOH (Evidence assumption ASM-01).");
             Assert.That(result.LostAllele, Is.EqualTo(HlaLostAllele.Both), "Both homologs below threshold => Both.");
         });
+    }
+
+    // C1b — the p < 0.01 guard keeps LOH calls from noise; a homozygous loss is no LOH call and two alleles lost alike
+    // show no imbalance, so Both is reported at any p and the flag carries the significance (ASM-01).
+    [TestCase(0.01)]
+    [TestCase(0.05)]
+    [TestCase(1.0)]
+    public void DetectHlaLoh_BothAllelesLostWithoutSignificantImbalance_ReportsHomozygousLoss(double pValue)
+    {
+        HlaLohResult result = OncologyAnalyzer.DetectHlaLoh(
+            new HlaAlleleCopyNumber("HLA-A*02:01", 0.20, "HLA-A*11:01", 0.20, pValue));
+
+        Assert.That(result, Is.EqualTo(new HlaLohResult(false, HlaLostAllele.Both, false)));
     }
 
     // S4 — LOHHLA's raw copy number of an allele without tumour reads is (ρ − 1)/ρ < 0; it is the clearest loss.

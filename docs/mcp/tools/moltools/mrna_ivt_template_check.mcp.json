@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_ivt_template_check",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaIvtTemplate.AnalyzeTemplate",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaIvtTemplate.cs#L384",
+  "description": "Promoters, termination signals in the transcript (+1 up to the poly(A) end), the 3'-end stem, the eligible linearisation enzymes and warnings (no promoter, no eligible enzyme, termination signal, 3' stem). Composition of the other mrna_ivt_* tools. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "plasmid": {
+        "type": "string",
+        "description": "Plasmid DNA, top strand."
+      },
+      "poly_a_end": {
+        "type": "integer",
+        "description": "0-based exclusive poly(A) end."
+      },
+      "circular": {
+        "type": "boolean",
+        "description": "Circular plasmid (default true)."
+      }
+    },
+    "required": [
+      "plasmid",
+      "poly_a_end"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "promoters": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "As mrna_ivt_find_promoters."
+      },
+      "terminationSignals": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "As mrna_ivt_termination_signals."
+      },
+      "threePrimeStemPairs": {
+        "type": "integer",
+        "description": "As mrna_ivt_three_prime_stem."
+      },
+      "linearization": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "As mrna_ivt_linearization_sites."
+      },
+      "warnings": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Advisory messages."
+      }
+    },
+    "required": [
+      "promoters",
+      "terminationSignals",
+      "threePrimeStemPairs",
+      "linearization",
+      "warnings"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Plasmid cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "poly_a_end outside 0..length."
+    }
+  ],
+  "examples": [
+    {
+      "name": "One-call IVT plasmid design check.",
+      "input": {
+        "plasmid": "(plasmid sequence)",
+        "poly_a_end": 376
+      },
+      "output": {
+        "promoters": [
+          {
+            "start": 0,
+            "transcriptionStart": 17,
+            "isForwardStrand": true,
+            "matched": "TAATACGACTCACTATAG",
+            "mismatches": 0
+          }
+        ],
+        "terminationSignals": [],
+        "threePrimeStemPairs": 0,
+        "linearization": [
+          {
+            "enzyme": "BspQI",
+            "status": "Eligible",
+            "siteCount": 1,
+            "runOffEnd": 376,
+            "extraBases": 0,
+            "overhang": "FivePrime",
+            "isTypeIIS": true,
+            "dsrna3PrimeOverhangRisk": false
+          }
+        ],
+        "warnings": []
+      }
+    }
+  ]
+}

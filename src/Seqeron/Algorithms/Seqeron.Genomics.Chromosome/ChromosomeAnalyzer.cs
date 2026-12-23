@@ -76,18 +76,6 @@ public static partial class ChromosomeAnalyzer
         IReadOnlyList<string> Abnormalities);
 
     /// <summary>
-    /// Cytogenetic band (G-band).
-    /// </summary>
-    public readonly record struct CytogeneticBand(
-        string Chromosome,
-        int Start,
-        int End,
-        string Name,
-        string Stain,
-        double GcContent,
-        double GeneDensity);
-
-    /// <summary>
     /// Telomere analysis result.
     /// </summary>
     public readonly record struct TelomereResult(
@@ -99,18 +87,6 @@ public static partial class ChromosomeAnalyzer
         double RepeatPurity5Prime,
         double RepeatPurity3Prime,
         bool IsCriticallyShort);
-
-    /// <summary>
-    /// Centromere analysis result.
-    /// </summary>
-    public readonly record struct CentromereResult(
-        string Chromosome,
-        int? Start,
-        int? End,
-        int Length,
-        string CentromereType,
-        double AlphaSatelliteContent,
-        bool IsAcrocentric);
 
     /// <summary>
     /// Synteny block between two genomes.
@@ -190,9 +166,12 @@ public static partial class ChromosomeAnalyzer
     /// <para>Sex chromosomes are assessed together by their total number, because that is how sex-chromosome aneuploidies
     /// are named: 45,X is a monosomy; 47,XXX, 47,XXY and 47,XYY are trisomies; 48,XXYY a tetrasomy; 49,XXXXY a pentasomy;
     /// 46,XX and 46,XY are euploid. The label is "Trisomy chrX" when all copies are one chromosome, otherwise
-    /// "Trisomy sex chromosomes (chrX, chrX, chrY)". The composition is not judged (two Y chromosomes count as two).
-    /// When the input has no sex chromosome and <paramref name="expectedSexChromosomeCount"/> is null, sex chromosomes are
-    /// not assessed.</para>
+    /// "Trisomy sex chromosomes (chrX, chrX, chrY)". When the input has no sex chromosome and
+    /// <paramref name="expectedSexChromosomeCount"/> is null, sex chromosomes are not assessed.</para>
+    /// <para>The composition is assessed where the total cannot show the defect: a complement with Y but no X, such as 46,YY,
+    /// adds "Nullisomy chrX", because every euploid complement of two or more sets has the X of the egg (46,YY
+    /// embryos "are presumed to be non-viable", PMC9784364). The same holds for W without Z. Only chromosomes
+    /// named X, Y, Z or W, with or without "chr", are assessed this way; a haploid set may hold Y alone.</para>
     /// <para>Deviations are relative to the ploidy level the caller declares (as ISCN counts are written relative to a
     /// stated level, e.g. <c>81&lt;3n&gt;</c>): a complete triploid set analysed with ploidy 2 reports every chromosome as
     /// trisomic; pass 3 to analyse it as euploid 3n.</para>
@@ -263,6 +242,12 @@ public static partial class ChromosomeAnalyzer
             abnormalities.Add($"{GetAneuploidyTerm(sexChroms.Count)} {DescribeSexChromosomes(sexChroms)}");
         }
 
+        if (expectedPloidyLevel >= 2)
+        {
+            abnormalities.AddRange(MissingObligateSexChromosomes(sexChroms)
+                .Select(name => $"{GetAneuploidyTerm(0)} {name}"));
+        }
+
         return new Karyotype(
             chromList.Count,
             autosomes.Count,
@@ -284,6 +269,22 @@ public static partial class ChromosomeAnalyzer
         return baseNames[0] == baseNames[^1]
             ? baseNames[0]
             : $"sex chromosomes ({string.Join(", ", baseNames)})";
+    }
+
+    /// <summary>"chrX" for a complement with chrY but without chrX, "Z" for one with W but without Z.</summary>
+    private static IEnumerable<string> MissingObligateSexChromosomes(IReadOnlyList<string> names)
+    {
+        var baseNames = names.Select(GetChromosomeBaseName).Distinct(StringComparer.Ordinal).ToList();
+        foreach (var (hemizygous, obligate) in new[] { ("Y", "X"), ("W", "Z") })
+        {
+            string? present = baseNames.Find(name => IsChromosome(name, hemizygous));
+            if (present is not null && !baseNames.Exists(name => IsChromosome(name, obligate)))
+                yield return present[..^1] + (char.IsLower(present[^1]) ? obligate.ToLowerInvariant() : obligate);
+        }
+
+        static bool IsChromosome(string name, string symbol) =>
+            name.Equals(symbol, StringComparison.OrdinalIgnoreCase)
+            || name.Equals("chr" + symbol, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -692,303 +693,6 @@ public static partial class ChromosomeAnalyzer
 
     #endregion
 
-    #region Centromere Analysis
-
-    /// <summary>
-    /// Locates a single candidate centromeric region with a repeat-density heuristic and classifies
-    /// the chromosome by the Levan, Fredga &amp; Sandberg (1964) arm-ratio nomenclature.
-    /// </summary>
-    /// <remarks>
-    /// <para><b>Heuristic (declared limitation, CHROM-CENT-001):</b> the localisation step is NOT a
-    /// published centromere finder. Windows of <paramref name="windowSize"/> bp (step
-    /// <c>windowSize/4</c>, windows fully inside the sequence) are scored as
-    /// <c>repeatContent × (1 − gcVariability)</c>, where <c>repeatContent</c> is the fraction of 15-mer
-    /// positions whose (N-free) 15-mer occurs more than once in the window and <c>gcVariability</c> is the
-    /// population standard deviation of GC fractions over consecutive, non-overlapping 1-kb sub-windows.
-    /// The best-scoring window whose <c>repeatContent</c> exceeds <paramref name="minAlphaSatelliteContent"/>
-    /// is extended by adjacent half-windows while their repeat content is ≥ 0.7 × the threshold.
-    /// Functional centromere identity is epigenetic (CENP-A chromatin) and cannot be derived from
-    /// sequence alone (Mehta, Agarwal &amp; Ghosh 2010); for human alpha-satellite-specific signals use
-    /// <see cref="DetectAlphaSatellite"/>, <see cref="DetectHigherOrderRepeat"/> and
-    /// <see cref="AssignSuprachromosomalFamily"/>. <see cref="CentromereResult.AlphaSatelliteContent"/>
-    /// is the composite heuristic score, not an alpha-satellite fraction.</para>
-    /// <para>Classification uses r = long arm / short arm about the region midpoint:
-    /// r ≤ 1.7 metacentric, ≤ 3.0 submetacentric, &lt; 7.0 subtelocentric, otherwise acrocentric;
-    /// telocentric when the short arm is 0.</para>
-    /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> ≤ 0.</exception>
-    public static CentromereResult AnalyzeCentromere(
-        string chromosomeName,
-        string sequence,
-        int windowSize = 100000,
-        double minAlphaSatelliteContent = 0.3)
-    {
-        if (windowSize <= 0)
-            throw new ArgumentOutOfRangeException(nameof(windowSize), windowSize, "Window size must be positive.");
-
-        if (string.IsNullOrEmpty(sequence))
-        {
-            return new CentromereResult(chromosomeName, null, null, 0, "Unknown", 0, false);
-        }
-
-        sequence = SequenceCase.ToUpperAscii(sequence);
-
-        // Scan step (windowSize/4) and boundary-extension step (windowSize/2). Clamped to >= 1 so a
-        // window smaller than 4 bp cannot produce a zero step (previously an infinite loop).
-        int scanStep = Math.Max(1, windowSize / 4);
-        int extendStep = Math.Max(1, windowSize / 2);
-
-        // Scan for regions with high repetitive content and low GC variability
-        int? centStart = null;
-        int? centEnd = null;
-        double maxScore = 0;
-
-        // Every window fully inside the sequence, including the one ending exactly at its end
-        // (i == Length - windowSize); a sequence exactly windowSize long is therefore analysed.
-        for (int i = 0; i <= sequence.Length - windowSize; i += scanStep)
-        {
-            int end = Math.Min(i + windowSize, sequence.Length);
-            string window = sequence[i..end];
-
-            // Check for alpha-satellite-like content
-            double repeatContent = EstimateRepeatContent(window);
-            double gcVariability = CalculateGcVariability(window, 1000);
-
-            // Centromeres have high repeat content and low GC variability
-            double score = repeatContent * (1 - gcVariability);
-
-            if (score > maxScore && repeatContent > minAlphaSatelliteContent)
-            {
-                maxScore = score;
-                centStart = i;
-                centEnd = end;
-            }
-        }
-
-        // Extend centromere boundaries
-        if (centStart.HasValue && centEnd.HasValue)
-        {
-            // Extend left
-            // (a full adjacent half-window must fit: centStart >= extendStep, so the region can reach 0)
-            while (centStart >= extendStep)
-            {
-                string window = sequence[(centStart.Value - extendStep)..centStart.Value];
-                if (EstimateRepeatContent(window) >= minAlphaSatelliteContent * 0.7)
-                    centStart -= extendStep;
-                else
-                    break;
-            }
-
-            // Extend right (can reach sequence.Length)
-            while (centEnd <= sequence.Length - extendStep)
-            {
-                string window = sequence[centEnd.Value..(centEnd.Value + extendStep)];
-                if (EstimateRepeatContent(window) >= minAlphaSatelliteContent * 0.7)
-                    centEnd += extendStep;
-                else
-                    break;
-            }
-        }
-
-        int length = centStart.HasValue && centEnd.HasValue ? centEnd.Value - centStart.Value : 0;
-
-        // Determine centromere type
-        string centType = DetermineCentromereType(sequence.Length, centStart, centEnd);
-        bool isAcrocentric = centType == "Acrocentric";
-
-        return new CentromereResult(
-            chromosomeName,
-            centStart,
-            centEnd,
-            length,
-            centType,
-            maxScore,
-            isAcrocentric);
-    }
-
-    /// <summary>
-    /// Estimates repeat content using k-mer frequency.
-    /// </summary>
-    private static double EstimateRepeatContent(string sequence, int kmerSize = 15)
-    {
-        if (sequence.Length < kmerSize * 2)
-            return 0;
-
-        // Canonical k-mer counting (KMER-COUNT-001); k-mers spanning an N are not evidence of repetition.
-        var kmerCounts = KmerAnalyzer.CountKmers(sequence, kmerSize);
-
-        // Count positions whose (N-free) k-mer occurs more than once
-        int totalRepeatInstances = kmerCounts
-            .Where(kv => kv.Value > 1 && !kv.Key.Contains('N'))
-            .Sum(kv => kv.Value);
-
-        return totalRepeatInstances / (double)(sequence.Length - kmerSize + 1);
-    }
-
-    /// <summary>
-    /// Calculates GC content variability.
-    /// </summary>
-    private static double CalculateGcVariability(string sequence, int windowSize)
-    {
-        var gcValues = new List<double>();
-
-        // All consecutive full sub-windows, including the last one ending exactly at the end.
-        for (int i = 0; i <= sequence.Length - windowSize; i += windowSize)
-        {
-            string window = sequence.Substring(i, windowSize);
-            gcValues.Add(window.CalculateGcFractionFast());
-        }
-
-        if (gcValues.Count < 2)
-            return 0;
-
-        return Math.Sqrt(StatisticsHelper.PopulationVariance(gcValues));
-    }
-
-    /// <summary>
-    /// Levan category of a chromosome whose centromere is the midpoint of the region; "Unknown" without a region.
-    /// </summary>
-    private static string DetermineCentromereType(int chromosomeLength, int? centStart, int? centEnd)
-    {
-        if (!centStart.HasValue || !centEnd.HasValue)
-            return "Unknown";
-
-        int centMid = (centStart.Value + centEnd.Value) / 2;
-        return ClassifyChromosomeByArmRatio(CalculateArmRatio(centMid, chromosomeLength));
-    }
-
-    #endregion
-
-    #region Cytogenetic Bands
-
-    /// <summary>
-    /// Predicts G-band pattern from sequence.
-    /// </summary>
-    public static IEnumerable<CytogeneticBand> PredictGBands(
-        string chromosomeName,
-        string sequence,
-        int bandSize = 5000000,
-        double darkBandGcThreshold = 0.37,
-        double lightBandGcThreshold = 0.45)
-    {
-        if (string.IsNullOrEmpty(sequence))
-            yield break;
-
-        sequence = SequenceCase.ToUpperAscii(sequence);
-        int bandNumber = 1;
-        int arm = 1; // p arm = 1, q arm = 2
-
-        for (int i = 0; i < sequence.Length; i += bandSize)
-        {
-            int end = Math.Min(i + bandSize, sequence.Length);
-            string region = sequence[i..end];
-
-            // Calculate GC content
-            int total = region.Count(c => c != 'N');
-            double gcContent = total > 0 ? region.CalculateGcFractionFast() : 0.5;
-
-            // Determine stain type
-            string stain;
-            if (gcContent < darkBandGcThreshold)
-                stain = "gpos100"; // Dark band
-            else if (gcContent < lightBandGcThreshold)
-                stain = "gpos50";  // Medium band
-            else
-                stain = "gneg";    // Light band
-
-            // Estimate gene density (simplified - AT-rich regions have lower gene density)
-            double geneDensity = gcContent * 2; // Simplified correlation
-
-            string bandName = $"{chromosomeName}{(arm == 1 ? "p" : "q")}{bandNumber}";
-
-            yield return new CytogeneticBand(
-                chromosomeName,
-                i,
-                end - 1,
-                bandName,
-                stain,
-                gcContent,
-                geneDensity);
-
-            bandNumber++;
-
-            // Switch arms at midpoint (simplified)
-            if (i + bandSize >= sequence.Length / 2 && arm == 1)
-            {
-                arm = 2;
-                bandNumber = 1;
-            }
-        }
-    }
-
-    /// <summary>
-    /// Identifies heterochromatin regions.
-    /// </summary>
-    /// <param name="sequence">Chromosome sequence (case-insensitive). Null or empty → no regions.</param>
-    /// <param name="windowSize">Window length in bp (≥ 1); the step is half of it, at least 1. Repeats are counted as
-    /// 15-mers, so windows below 30 bp have no repeat content.</param>
-    /// <param name="minRepeatContent">Minimum fraction of repeated 15-mers in a window.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> &lt; 1.</exception>
-    public static IEnumerable<(int Start, int End, string Type)> FindHeterochromatinRegions(
-        string sequence,
-        int windowSize = 100000,
-        double minRepeatContent = 0.5)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(windowSize);
-        return string.IsNullOrEmpty(sequence)
-            ? []
-            : ScanHeterochromatin(SequenceCase.ToUpperAscii(sequence), windowSize, minRepeatContent);
-    }
-
-    private static IEnumerable<(int Start, int End, string Type)> ScanHeterochromatin(
-        string sequence, int windowSize, double minRepeatContent)
-    {
-        int step = Math.Max(1, windowSize / 2);
-        int? regionStart = null;
-
-        // Every window inside the sequence, including one that ends exactly at its end.
-        for (int i = 0; i <= sequence.Length - windowSize; i += step)
-        {
-            string window = sequence.Substring(i, windowSize);
-            double repeatContent = EstimateRepeatContent(window);
-
-            if (repeatContent >= minRepeatContent)
-            {
-                if (!regionStart.HasValue)
-                    regionStart = i;
-            }
-            else if (regionStart.HasValue)
-            {
-                string type = DetermineHeterochromatinType(sequence, regionStart.Value, i);
-                yield return (regionStart.Value, i - 1, type);
-                regionStart = null;
-            }
-        }
-
-        if (regionStart.HasValue)
-        {
-            yield return (regionStart.Value, sequence.Length - 1, "Constitutive");
-        }
-    }
-
-    /// <summary>
-    /// Determines heterochromatin type.
-    /// </summary>
-    private static string DetermineHeterochromatinType(string sequence, int start, int end)
-    {
-        // Check position
-        double position = (start + end) / 2.0 / sequence.Length;
-
-        if (position < 0.05 || position > 0.95)
-            return "Telomeric";
-        if (position > 0.45 && position < 0.55)
-            return "Centromeric";
-
-        return "Constitutive";
-    }
-
-    #endregion
-
     #region Aneuploidy Detection
 
     /// <summary>
@@ -1001,10 +705,15 @@ public static partial class ChromosomeAnalyzer
     /// <paramref name="purity"/> and x = the copies in the normal cells. The baseline is one depth for all chromosomes, so
     /// r is the same for sex chromosomes: a single X reads as 1. The cap <paramref name="maxCopyNumber"/> is not part of
     /// CNVkit.</para>
-    /// <para>Bins are called independently. Depths are used as given: correct GC/mappability bias and leave out positions
-    /// in assembly gaps beforehand, because zero depth is called as copy number 0. A bin or chromosome without
-    /// observations gives no state. <c>Confidence</c> = 1 − min(1, |ratio implied by the call − 2^v|) is a distance score,
-    /// not a probability.</para>
+    /// <para>GC correction (<paramref name="binGcContent"/> given): the bins of all chromosomes together are fitted by
+    /// LOWESS (<see cref="StatisticsHelper.Lowess"/>) as ln(depth) against GC fraction, and every depth is divided by the
+    /// fitted one: <c>lowess.gc</c> of Baslan et al. 2012 (Nat Protoc 7:1024), also used by Ginkgo. The result is multiplied by
+    /// the median depth of the fitted bins (Yoon et al. 2009, r·m/m_GC), so <paramref name="medianDepth"/> keeps its scale.
+    /// Bins of zero depth are not fitted and stay zero. Give the whole genome: a chromosome alone, or a few bins, lets the
+    /// curve follow the copy number itself.</para>
+    /// <para>Bins are called independently. Mappability bias is not corrected; leave out positions in assembly gaps
+    /// beforehand, because zero depth is called as copy number 0. A bin or chromosome without observations gives no state.
+    /// <c>Confidence</c> = 1 − min(1, |ratio implied by the call − 2^v|) is a distance score, not a probability.</para>
     /// </remarks>
     /// <param name="depthData">Depth observations; position ≥ 0, depth finite and ≥ 0. Empty → no states.</param>
     /// <param name="medianDepth">Depth at which a chromosome has <paramref name="ploidy"/> copies, usually the median depth
@@ -1016,12 +725,18 @@ public static partial class ChromosomeAnalyzer
     /// <param name="expectedCopyNumbers">Copies in the normal cells for chromosomes that differ from
     /// <paramref name="ploidy"/>, e.g. chrX = 1 and chrY = 1 for a male. Used only when <paramref name="purity"/> &lt; 1.</param>
     /// <param name="maxCopyNumber">Largest reported copy number (≥ 1); a call at this value means "at least".</param>
+    /// <param name="binGcContent">GC fraction (0-1) of every bin of every chromosome, from <see cref="CalculateBinGcContent"/>
+    /// with the same bin width; NaN for a bin without bases, whose depth is left as it is. Null (default) = no
+    /// correction.</param>
+    /// <param name="gcSpan">Share of the bins used in each local fit, in (0, 1]. The published 0.05 is meant for thousands of
+    /// bins; it must cover at least 10.</param>
     /// <returns>One state per occupied bin, in position order within each chromosome.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="depthData"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A parameter is out of range, or <paramref name="medianDepth"/> is NaN
     /// or infinite.</exception>
     /// <exception cref="ArgumentException">A depth is NaN, infinite or negative, a position is negative, or an expected
-    /// copy number is negative.</exception>
+    /// copy number is negative. Or, with GC correction, an occupied bin has no GC fraction, a fraction is outside [0, 1], or
+    /// <paramref name="gcSpan"/> covers fewer than 10 bins.</exception>
     public static IEnumerable<CopyNumberState> DetectAneuploidy(
         IEnumerable<(string Chromosome, int Position, double Depth)> depthData,
         double medianDepth,
@@ -1029,7 +744,9 @@ public static partial class ChromosomeAnalyzer
         int ploidy = 2,
         double purity = 1.0,
         IReadOnlyDictionary<string, int>? expectedCopyNumbers = null,
-        int maxCopyNumber = 10)
+        int maxCopyNumber = 10,
+        IReadOnlyDictionary<string, IReadOnlyList<double>>? binGcContent = null,
+        double gcSpan = 0.05)
     {
         ArgumentNullException.ThrowIfNull(depthData);
         if (!double.IsFinite(medianDepth))
@@ -1039,6 +756,8 @@ public static partial class ChromosomeAnalyzer
         CopyNumberMath.ValidatePurity(purity);
         ValidateExpectedCopyNumbers(expectedCopyNumbers);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxCopyNumber, 1);
+        if (!(gcSpan > 0 && gcSpan <= 1))
+            throw new ArgumentOutOfRangeException(nameof(gcSpan), gcSpan, "The span must be in (0, 1].");
 
         var data = depthData.ToList();
         foreach (var (chromosome, position, depth) in data)
@@ -1049,13 +768,94 @@ public static partial class ChromosomeAnalyzer
                     nameof(depthData));
         }
 
-        return medianDepth <= 0
-            ? []
-            : CallBins(data, medianDepth, binSize, ploidy, purity, expectedCopyNumbers, maxCopyNumber);
+        if (medianDepth <= 0)
+            return [];
+
+        var bins = data
+            .GroupBy(d => d.Chromosome)
+            .SelectMany(chromosome => chromosome
+                .GroupBy(d => d.Position / binSize)
+                .OrderBy(bin => bin.Key)
+                .Select(bin => new DepthBin(chromosome.Key, bin.Key, bin.Average(d => d.Depth))))
+            .ToList();
+        if (binGcContent is not null)
+            bins = CorrectGcBias(bins, binGcContent, gcSpan);
+
+        return CallBins(bins, medianDepth, binSize, ploidy, purity, expectedCopyNumbers, maxCopyNumber);
+    }
+
+    /// <summary>Mean depth of bin number <paramref name="Index"/> of a chromosome.</summary>
+    private readonly record struct DepthBin(string Chromosome, int Index, double Depth);
+
+    /// <summary>
+    /// GC fraction (G+C among A, C, G, T/U) of consecutive bins of a chromosome, for the GC correction of
+    /// <see cref="DetectAneuploidy"/>.
+    /// </summary>
+    /// <param name="sequence">Chromosome sequence (case-insensitive).</param>
+    /// <param name="binSize">Bin width in bp (≥ 1), the same as for <see cref="DetectAneuploidy"/>.</param>
+    /// <returns>One value per bin, the last bin possibly shorter; NaN for a bin without A, C, G, T or U.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="binSize"/> &lt; 1.</exception>
+    public static IReadOnlyList<double> CalculateBinGcContent(string sequence, int binSize = 1000000)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        ArgumentOutOfRangeException.ThrowIfLessThan(binSize, 1);
+
+        var fractions = new List<double>();
+        for (long start = 0; start < sequence.Length; start += binSize)
+        {
+            var bin = sequence.AsSpan((int)start, (int)Math.Min(binSize, sequence.Length - start));
+            var (gc, valid) = bin.CountGcAndValidNucleotides();
+            fractions.Add(valid > 0 ? gc / (double)valid : double.NaN);
+        }
+
+        return fractions;
+    }
+
+    private const int MinBinsPerGcFit = 10;
+
+    private static List<DepthBin> CorrectGcBias(
+        List<DepthBin> bins, IReadOnlyDictionary<string, IReadOnlyList<double>> binGcContent, double gcSpan)
+    {
+        var gc = bins.Select(b => GcOf(b, binGcContent)).ToArray();
+        int[] fitted = Enumerable.Range(0, bins.Count)
+            .Where(i => bins[i].Depth > 0 && !double.IsNaN(gc[i]))
+            .OrderBy(i => gc[i])
+            .ToArray();
+        if (fitted.Length == 0)
+            return bins;
+        if (gcSpan * fitted.Length < MinBinsPerGcFit)
+            throw new ArgumentException(
+                $"A span of {gcSpan} covers fewer than {MinBinsPerGcFit} of the {fitted.Length} bins with depth; the correction would remove copy-number changes. Use smaller bins or a larger span.",
+                nameof(gcSpan));
+
+        double[] curve = StatisticsHelper.Lowess(
+            fitted.Select(i => gc[i]).ToArray(), fitted.Select(i => Math.Log(bins[i].Depth)).ToArray(), gcSpan);
+        double scale = StatisticsHelper.Median(fitted.Select(i => bins[i].Depth).ToArray());
+
+        var corrected = new List<DepthBin>(bins);
+        for (int k = 0; k < fitted.Length; k++)
+        {
+            var bin = bins[fitted[k]];
+            corrected[fitted[k]] = bin with { Depth = bin.Depth / Math.Exp(curve[k]) * scale };
+        }
+
+        return corrected;
+    }
+
+    private static double GcOf(DepthBin bin, IReadOnlyDictionary<string, IReadOnlyList<double>> binGcContent)
+    {
+        if (!binGcContent.TryGetValue(bin.Chromosome, out var fractions) || bin.Index >= fractions.Count)
+            throw new ArgumentException($"There is no GC fraction for bin {bin.Index} of {bin.Chromosome}.", nameof(binGcContent));
+
+        double gc = fractions[bin.Index];
+        return double.IsNaN(gc) || gc is >= 0 and <= 1
+            ? gc
+            : throw new ArgumentException($"The GC fraction {gc} of bin {bin.Index} of {bin.Chromosome} is outside [0, 1].", nameof(binGcContent));
     }
 
     private static IEnumerable<CopyNumberState> CallBins(
-        List<(string Chromosome, int Position, double Depth)> data,
+        List<DepthBin> bins,
         double medianDepth,
         int binSize,
         int ploidy,
@@ -1063,29 +863,25 @@ public static partial class ChromosomeAnalyzer
         IReadOnlyDictionary<string, int>? expectedCopyNumbers,
         int maxCopyNumber)
     {
-        foreach (var chromGroup in data.GroupBy(d => d.Chromosome))
+        foreach (var (chromosome, index, depth) in bins)
         {
-            int normalCopies = ExpectedCopies(chromGroup.Key, ploidy, expectedCopyNumbers);
+            int normalCopies = ExpectedCopies(chromosome, ploidy, expectedCopyNumbers);
+            double logRatio = Math.Log2(depth / medianDepth);
 
-            foreach (var bin in chromGroup.GroupBy(d => d.Position / binSize).OrderBy(g => g.Key))
-            {
-                double logRatio = Math.Log2(bin.Average(d => d.Depth) / medianDepth);
+            double copies = CopyNumberMath.Log2RatioToAbsolute(logRatio, ploidy, normalCopies, purity);
+            int copyNumber = (int)Math.Min(Math.Round(copies), maxCopyNumber);
 
-                double copies = CopyNumberMath.Log2RatioToAbsolute(logRatio, ploidy, normalCopies, purity);
-                int copyNumber = (int)Math.Min(Math.Round(copies), maxCopyNumber);
+            double impliedRatio = (purity * copyNumber + (1.0 - purity) * normalCopies) / ploidy;
+            double observedRatio = Math.Pow(2, logRatio);
+            double confidence = 1.0 - Math.Min(1.0, Math.Abs(impliedRatio - observedRatio));
 
-                double impliedRatio = (purity * copyNumber + (1.0 - purity) * normalCopies) / ploidy;
-                double observedRatio = Math.Pow(2, logRatio);
-                double confidence = 1.0 - Math.Min(1.0, Math.Abs(impliedRatio - observedRatio));
-
-                yield return new CopyNumberState(
-                    chromGroup.Key,
-                    bin.Key * binSize,
-                    (int)Math.Min((bin.Key + 1L) * binSize - 1, int.MaxValue),
-                    copyNumber,
-                    logRatio,
-                    confidence);
-            }
+            yield return new CopyNumberState(
+                chromosome,
+                index * binSize,
+                (int)Math.Min((index + 1L) * binSize - 1, int.MaxValue),
+                copyNumber,
+                logRatio,
+                confidence);
         }
     }
 

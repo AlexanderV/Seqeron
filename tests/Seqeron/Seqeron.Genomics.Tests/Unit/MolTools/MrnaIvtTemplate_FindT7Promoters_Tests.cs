@@ -21,9 +21,9 @@ public class MrnaIvtTemplate_FindT7Promoters_Tests
     {
         JsonElement meta = Rows.Meta;
 
-        Assert.That(MrnaIvtTemplate.T7PromoterConsensus, Is.EqualTo(meta.GetProperty("consensus_m17_p6").GetString()),
+        Assert.That(meta.GetProperty("consensus_m17_p6").GetString(), Is.EqualTo(MrnaIvtTemplate.T7PromoterConsensus),
             "RefSeq NC_001604.1: column-wise majority of the 17 annotated promoters, -17..+6");
-        Assert.That(MrnaIvtTemplate.T7PromoterCore, Is.EqualTo(meta.GetProperty("core_18mer").GetString()),
+        Assert.That(meta.GetProperty("core_18mer").GetString(), Is.EqualTo(MrnaIvtTemplate.T7PromoterCore),
             "RefSeq NC_001604.1: -17..+1 core");
         Assert.That(MrnaIvtTemplate.T7PromoterCore, Has.Length.EqualTo(18));
         Assert.That(MrnaIvtTemplate.T7PromoterConsensus[..18], Is.EqualTo(MrnaIvtTemplate.T7PromoterCore));
@@ -136,7 +136,10 @@ public class MrnaIvtTemplate_FindT7Promoters_Tests
     {
         string seq = Rows.Seq(Rows.Template("T3"));
 
-        Assert.That(MrnaIvtTemplate.FindT7Promoters(seq, 2), Is.EqualTo(MrnaIvtTemplate.FindT7Promoters(seq, 2)));
+        var first = MrnaIvtTemplate.FindT7Promoters(seq, 2);
+        var second = MrnaIvtTemplate.FindT7Promoters(seq, 2);
+
+        Assert.That(second, Is.EqualTo(first));
     }
 
     // C3 - 20 kb random template (fixed seed) completes.
@@ -147,6 +150,128 @@ public class MrnaIvtTemplate_FindT7Promoters_Tests
         string seq = new string(Enumerable.Range(0, 20000).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
 
         Assert.DoesNotThrow(() => MrnaIvtTemplate.FindT7Promoters(seq, 2));
+    }
+
+    #endregion
+
+    #region FindT7PromoterCores (AG-initiated templates; +1 variable)
+    // Sources: RefSeq NC_001604.1 (oracle rows t7_promoter_refseq: +1 is G in 15 and A in 2 of the 17 promoters, phiOL and phi2.5; Kuzmine 2003:
+    // "15 begin with guanine"); TriLink CleanCap AG insert (promoter TAATACGACTCACTATA, +1 = A, +2 = G; MRNA-TAIL-CAP-001 Evidence S1);
+    // BNT162b2 sequence records OR134577.1 / PP544446.1 (TAATACGACTCACTATA + AG + AATAAACTAGTATTCTTCTGGTCCCCACAGACTCAGAGAGAACCCGCCACC + ATG;
+    // MRNA-TAIL-CAP-001 Evidence S12); Imburgio 2000 (polymerase requires a purine at +1).
+
+    private const string Bnt162b2Start = "TAATACGACTCACTATAAGAATAAACTAGTATTCTTCTGGTCCCCACAGACTCAGAGAGAACCCGCCACCATG";
+    private const string CleanCapAgStart = "TAATACGACTCACTATAAGGCCACC";
+
+    [Test]
+    public void Constants_UpstreamIsTheFirst17OfTheCore()
+    {
+        Assert.That(MrnaIvtTemplate.T7PromoterCore[..17], Is.EqualTo(MrnaIvtTemplate.T7PromoterUpstream));
+        Assert.That(MrnaIvtTemplate.T7PromoterUpstream, Has.Length.EqualTo(MrnaIvtTemplate.T7PromoterPlusOneOffset));
+    }
+
+    [TestCase(Bnt162b2Start)]
+    [TestCase(CleanCapAgStart)]
+    public void FindT7PromoterCores_AgInitiatedTemplate_FoundWithZeroMismatches_PlusOneIsA(string insert)
+    {
+        string template = "GGATCCGCATGC" + insert;
+
+        var hits = MrnaIvtTemplate.FindT7PromoterCores(template);
+
+        Assert.That(hits, Has.Count.EqualTo(1));
+        T7PromoterHit h = hits[0];
+        Assert.That(h.Start, Is.EqualTo(12));
+        Assert.That(h.TranscriptionStart, Is.EqualTo(12 + 17), "+1 is the base after TAATACGACTCACTATA");
+        Assert.That(template[h.TranscriptionStart], Is.EqualTo('A'));
+        Assert.That(template.Substring(h.TranscriptionStart, 2), Is.EqualTo("AG"), "+1 +2 = AG (TriLink)");
+        Assert.That(h.PlusOneBase, Is.EqualTo('A'));
+        Assert.That(h.IsForwardStrand, Is.True);
+        Assert.That(h.Mismatches, Is.EqualTo(0));
+        Assert.That(h.Matched, Is.EqualTo("TAATACGACTCACTATAA"));
+    }
+
+    // The defect: the 18-nt core search needs one mismatch for an AG-initiated template (kept for backward compatibility).
+    [Test]
+    public void FindT7Promoters_AgInitiatedTemplate_StillNeedsOneMismatch_BackwardCompatible()
+    {
+        Assert.That(MrnaIvtTemplate.FindT7Promoters(Bnt162b2Start, 0), Is.Empty);
+        var hits = MrnaIvtTemplate.FindT7Promoters(Bnt162b2Start, 1);
+        Assert.That(hits, Has.Count.EqualTo(1));
+        Assert.That(hits[0].Mismatches, Is.EqualTo(1));
+        Assert.That(hits[0].PlusOneBase, Is.EqualTo('A'));
+    }
+
+    [Test]
+    public void FindT7PromoterCores_StandardGgTemplate_FoundWithPlusOneG()
+    {
+        foreach (JsonElement t in Rows.Templates)
+        {
+            string seq = Rows.Seq(t);
+            var hits = MrnaIvtTemplate.FindT7PromoterCores(seq);
+            Assert.That(hits, Is.EqualTo(MrnaIvtTemplate.FindT7Promoters(seq)), t.GetProperty("name").GetString());
+            Assert.That(hits.Single().PlusOneBase, Is.EqualTo('G'));
+        }
+    }
+
+    // Strand symmetry: the reverse complement carries the same promoter on the other strand; +1 is the complement at index p.
+    [TestCase(Bnt162b2Start)]
+    [TestCase(CleanCapAgStart)]
+    public void FindT7PromoterCores_ReverseComplement_FindsReverseStrandHitWithSamePlusOne(string insert)
+    {
+        string rc = Rows.ReverseComplement("GGATCCGCATGC" + insert);
+
+        var hits = MrnaIvtTemplate.FindT7PromoterCores(rc);
+
+        Assert.That(hits, Has.Count.EqualTo(1));
+        T7PromoterHit h = hits[0];
+        Assert.That(h.IsForwardStrand, Is.False);
+        Assert.That(h.Mismatches, Is.EqualTo(0));
+        Assert.That(h.PlusOneBase, Is.EqualTo('A'));
+        Assert.That(rc[h.TranscriptionStart], Is.EqualTo('T'), "complement of the +1 A");
+        Assert.That(h.TranscriptionStart, Is.EqualTo(rc.Length - 1 - 12 - 17));
+        Assert.That(h.Matched, Is.EqualTo("TAATACGACTCACTATAA"));
+    }
+
+    // RefSeq: all 17 windows -17..+6; exact upstream part in 7 (the same 7 as the 18-nt core, all +1 = G); +1 is A exactly in phiOL and phi2.5.
+    [Test]
+    public void FindT7PromoterCores_RefSeqWindows_PlusOneBaseAndCounts()
+    {
+        var windows = Rows.OfKind("t7_promoter_refseq").ToList();
+        int plusOneA = 0;
+        foreach (JsonElement w in windows)
+        {
+            string window = w.GetProperty("window_m17_p6").GetString()!;
+            var hit = MrnaIvtTemplate.FindT7PromoterCores(window, 17).Single(h => h.IsForwardStrand && h.Start == 0);
+            Assert.That(hit.PlusOneBase, Is.EqualTo(window[17]), w.GetProperty("name").GetString());
+            Assert.That(hit.Mismatches, Is.EqualTo(Enumerable.Range(0, 17).Count(i => window[i] != MrnaIvtTemplate.T7PromoterUpstream[i])));
+            if (hit.PlusOneBase == 'A') plusOneA++;
+        }
+        Assert.That(plusOneA, Is.EqualTo(2), "RefSeq: 15 of 17 promoters begin with G (Kuzmine 2003); phiOL and phi2.5 with A");
+        Assert.That(windows.Count(w => MrnaIvtTemplate.FindT7PromoterCores(w.GetProperty("window_m17_p6").GetString()!, 0).Any(h => h.IsForwardStrand)), Is.EqualTo(7));
+    }
+
+    // A pyrimidine at +1 is not a start (the polymerase needs a purine; Imburgio 2000).
+    [TestCase("C")]
+    [TestCase("T")]
+    public void FindT7PromoterCores_PyrimidineAtPlusOne_NotReported(string plusOne)
+    {
+        Assert.That(MrnaIvtTemplate.FindT7PromoterCores("TAATACGACTCACTATA" + plusOne + "GGAGA"), Is.Empty);
+    }
+
+    [Test]
+    public void FindT7PromoterCores_CoreAtTheEndWithoutPlusOne_NotReported()
+    {
+        Assert.That(MrnaIvtTemplate.FindT7PromoterCores("GGGTAATACGACTCACTATA"), Is.Empty);
+    }
+
+    [Test]
+    public void FindT7PromoterCores_Contract()
+    {
+        Assert.Throws<ArgumentNullException>(() => MrnaIvtTemplate.FindT7PromoterCores(null!));
+        Assert.Throws<ArgumentException>(() => MrnaIvtTemplate.FindT7PromoterCores(""));
+        Assert.Throws<ArgumentException>(() => MrnaIvtTemplate.FindT7PromoterCores("UAAUACGACUCACUAUAAG"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MrnaIvtTemplate.FindT7PromoterCores(Bnt162b2Start, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MrnaIvtTemplate.FindT7PromoterCores(Bnt162b2Start, 18));
     }
 
     #endregion

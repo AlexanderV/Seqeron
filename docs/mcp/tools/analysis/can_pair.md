@@ -38,9 +38,9 @@ G-U wobble pair (Crick 1966), and `false` otherwise. Comparison is case-insensit
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1001 | Expected a single character (length-1 string) |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Expected a single character (length-1 string). | a single-base argument is null, empty or longer than one character |
 
 ## Examples
 

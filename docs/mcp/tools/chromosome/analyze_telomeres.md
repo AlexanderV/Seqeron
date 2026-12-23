@@ -23,7 +23,7 @@ measured tract (length > 0) is shorter than `criticalLength`, also one too short
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L507](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L507)
+- Source: [ChromosomeAnalyzer.cs#L510](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L510)
 
 ## Input Schema
 
@@ -79,4 +79,4 @@ with `CCCTAA` so no 5' telomere is called.
 
 ## References
 
-- [ChromosomeAnalyzer.AnalyzeTelomeres](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L507)
+- [ChromosomeAnalyzer.AnalyzeTelomeres](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L510)

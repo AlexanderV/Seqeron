@@ -13,7 +13,8 @@
 
 | Method | Class | Type | Testing Strategy |
 |--------|-------|------|------------------|
-| `DetectAneuploidy(depthData, medianDepth, binSize, ploidy, purity, expectedCopyNumbers, maxCopyNumber)` | ChromosomeAnalyzer | Canonical | Deep testing |
+| `DetectAneuploidy(depthData, medianDepth, binSize, ploidy, purity, expectedCopyNumbers, maxCopyNumber, binGcContent, gcSpan)` | ChromosomeAnalyzer | Canonical | Deep testing |
+| `CalculateBinGcContent(sequence, binSize)` | ChromosomeAnalyzer | Helper | Contract |
 | `IdentifyWholeChromosomeAneuploidy(cnStates, minFraction, expectedPloidyLevel, expectedCopyNumbers)` | ChromosomeAnalyzer | Classification | Deep testing |
 
 ### 1.2 Supporting Types
@@ -57,6 +58,11 @@
 | M27 | IdentifyWholeChromosomeAneuploidy_InvalidArguments_ThrowEagerly | Validation | Contract |
 | M28 | DetectAneuploidy_MaxCopyNumber_CapsTheCall | Cap parameter | Contract |
 | M29 | (MCP) DetectAneuploidy_ZeroDepthBin_SurvivesJsonRoundTripIntoIdentify | −∞ in JSON | Contract |
+| M30 | DetectAneuploidy_GcCorrection_EqualsRLowess (spans 0.3 and 0.05) | 300 bins, three copy numbers: 299 right after, 260 before | R `lowess`; `tools/review/oracles/B19/aneu_gc_oracle.R` |
+| M31 | DetectAneuploidy_WithoutGcContent_IsNotCorrected, _BinWithoutGcContent_KeepsItsDepth | Opt-in | Contract |
+| M32 | DetectAneuploidy_InvalidGcInput_Throws | Missing bin, percent instead of fraction, too few bins per fit | Contract |
+| M33 | CalculateBinGcContent_CountsBasesOfEachBin | N, short last bin, case | Contract |
+| M34 | (MCP) DetectAneuploidy_GcContent_IsForwarded | Wrapper | Contract |
 
 ### 2.2 SHOULD Tests (Recommended)
 
@@ -187,7 +193,7 @@ Assert.Multiple(() => {
 
 ### 6.4 Classification Summary
 
-- ✅ Covered: 31 tests listed above plus M18–M29 (2026-12-22)
+- ✅ Covered: 31 tests listed above plus M18–M34 (2026-12-23)
 - ❌ Missing: 0
 - ⚠ Weak: 0 (M1–M3, M6–M7: LogRatio + Confidence assertions added; S1: exact values; VeryLowDepth: exact CN)
 - 🔁 Duplicate: 0 (`CopyNumber_AlwaysInValidRange` removed — subsumed by M10 + VeryLowDepth)

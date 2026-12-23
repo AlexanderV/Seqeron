@@ -71,6 +71,20 @@
 
 **Numerical cross-check (2026-12-23):** 3000 simulated locus pairs (2694 evaluable), raw and `-z 1`: difference identical to compiled `DistanceBetweenTwo`; X² and p equal `scipy.stats.chi2_contingency(correction=False)` (relative error <= 1.2e-13); unstable calls identical to compiled `X2BetweenTwo` + FDR (1197 raw, 1734 normalized; 0 mismatches). MSIsensor p-values differ by up to 0.0053 because of its approximate integral; for `N=[1×8,30,40]`, `T=[1×8,31,40]` (X²=0.010024, df 9) it returns 1e-14 while the exact p is 0.9999999999991499.
 
+### MSIsensor tumor-only entropy mode (retrieved 2026-12-23)
+
+**URL:** https://raw.githubusercontent.com/niu-lab/msisensor/master/{homo,distribution,param,polyscan,sample}.cpp (the `.cpp`/`.h` files fetched are identical in ding-lab/msisensor master)
+
+- `distribution.cpp`: `-t` without `-n` selects the tumor-only path (`GetHomoTumorDistribution`), which calls no `calculateFDR`.
+- `homo.cpp` `DisTumorSomatic`: coverage = sum of all 100 bins; evaluated if >= `covCutoff` (20); unstable if evaluated and `comentropy >= comentropyThreshold`.
+- `homo.cpp` `Comentropy`: bins < 3 reads set to 0; `-sum p ln p` over non-zero bins divided by the number of non-zero bins (0 if none).
+- `param.cpp`: `comentropyThreshold = 0.3 // for tumor only` (option `-i`; its usage line is commented out in `distribution.cpp`).
+- `sample.cpp` `pourOutMsiScore`: score = MSI sites / sites with enough coverage. No MSI-H cut-off is defined.
+
+**Numerical cross-check:** `DisTumorSomatic` and `Comentropy` (verbatim, stub classes) compiled with g++ and run on 20012 histograms (12 boundary cases + 20000 random, seed 7): coverage, evaluated flag, value and call identical to `DetectMSITumorOnly` (0 mismatches, max |diff| = 0); 14904 evaluated, 7832 unstable, score 0.5254965110037574 in both. Boundary values: [10,10] -> 0.34657359027997264 (unstable); [4,4,4,4,4] -> 0.32188758248682009 (unstable); [4,4,4,4,4,4] -> 0.29862657820467581 (stable); [17,3] -> 0.21135454390299543 (stable); [2 x10] -> 0 (stable).
+
+MSIsensor-pro (Jia et al. 2020) is a different tumor-only method and belongs to the proposed unit ONCO-MSIPRO-001.
+
 ### Bethesda criteria for panels larger than five markers (retrieved 2026-12-23)
 
 - https://www.nature.com/articles/6602534: per the NCI (1998) recommendations, instability at "30% or more of the tested microsatellite loci" is MSI-H, less than 30% MSI-L.
@@ -149,3 +163,4 @@
 
 - **2026-06-14**: Initial documentation (ONCO-MSI-001).
 - **2026-12-23**: MSIsensor paired test implemented; Bethesda large-panel fraction rule corrected.
+- **2026-12-23**: MSIsensor tumor-only entropy mode implemented and cross-checked against the compiled source.

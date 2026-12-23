@@ -1,6 +1,6 @@
 # segment_copy_number
 
-Segment copy-number probe data into log-ratio plateaus.
+Segment copy-number probe data with circular binary segmentation.
 
 ## Overview
 
@@ -14,23 +14,28 @@ Segment copy-number probe data into log-ratio plateaus.
 
 ## Description
 
-Segments position-sorted copy-number probes (CBS-like): a new segment starts at a chromosome change or when
-a probe's log-ratio deviates from the running segment mean by more than `changeThreshold`, provided the
-current segment already has at least `minProbes` probes. Each emitted segment reports its span, mean
-log-ratio, estimated copy number `round(2 · 2^meanLogR)` (clamped to [0, 10]), mean B-allele frequency, and
-probe count. Segments with fewer than `minProbes` probes are dropped.
+Circular binary segmentation (CBS; Olshen et al. 2004, Venkatraman & Olshen 2007), a port of DNAcopy 1.88.0
+`segment()` (hybrid p-values): the same data, parameters and `seed` give the change points of R
+`set.seed(seed); segment(CNA(...))`. Probes are ordered by chromosome and position; non-finite log ratios are
+ignored; no segment is dropped. Each segment reports first/last probe position, mean log ratio (weighted when
+`weights` are given), copy number `round(2 · 2^log2)`, mirrored-median BAF (CNVkit) and probe count.
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L800](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L800)
+- Source: [StructuralVariantAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `probes` | array | Yes | Probes `{ chromosome, position, logRatio, baf }` |
-| `changeThreshold` | number | No | Log-ratio change to start a new segment (default 0.3) |
-| `minProbes` | integer | No | Minimum probes per segment (default 5) |
+| `alpha` | number | No | Significance level for a change point (default 0.01) |
+| `permutations` | integer | No | Number of permutations (default 10000) |
+| `minWidth` | integer | No | Minimum probes of a changed segment, 2..5 (default 2) |
+| `undoSplits` | string | No | `none` (default), `prune`, `sdundo` |
+| `smoothOutliers` | boolean | No | DNAcopy `smooth.CNA` first (default false) |
+| `seed` | integer | No | R `set.seed` value (default 677613, i.e. 0xA5EED as CNVkit) |
+| `weights` | array | No | Positive weight per probe (weighted CBS) |
 
 ## Output Schema
 
@@ -43,6 +48,7 @@ probe count. Segments with fewer than `minProbes` probes are dropped.
 | Code | Message |
 |------|---------|
 | 1001 | probes cannot be null |
+| 1002 | invalid alpha/permutations/minWidth, unknown undoSplits, or weights not matching the probes |
 
 ## Examples
 
@@ -55,18 +61,18 @@ Five probes at log-ratio 0.0 form one segment with copy number 2:
 { "segments": [ { "start": 100, "end": 500, "logRatio": 0.0, "copyNumber": 2, "probeCount": 5 } ] }
 ```
 
-### Example 2: Too few probes
+### Example 2: Short chromosome
 
-Fewer than `minProbes` (5) probes yield no segment:
+A chromosome too short to split is one segment (as DNAcopy):
 
 **Response:**
 ```json
-{ "segments": [] }
+{ "segments": [ { "start": 100, "end": 100, "logRatio": 0.0, "copyNumber": 2, "probeCount": 1 } ] }
 ```
 
 ## Performance
 
-- **Time Complexity:** O(n log n) for n probes
+- **Time Complexity:** data dependent: CBS blocks the maximal-arc search and stops permutations early (Venkatraman & Olshen 2007)
 - **Space Complexity:** O(n)
 
 ## See Also

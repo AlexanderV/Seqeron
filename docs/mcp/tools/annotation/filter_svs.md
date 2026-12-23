@@ -16,6 +16,8 @@ Filter structural variants by quality, support, and length.
 
 Keeps structural variants whose quality is at least `minQuality`, whose supporting-read count is at least
 `minSupport`, and whose length is within `[minLength, maxLength]`. All conditions must hold; translocations have no length and are not subjected to the length bounds.
+Quality and support are on the scale of the producing method (BreakDancer score, read counts, CNV probe or
+window counts), so those two filters are off unless a cutoff is given.
 
 ## Core Documentation Reference
 
@@ -26,9 +28,9 @@ Keeps structural variants whose quality is at least `minQuality`, whose supporti
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `variants` | array | Yes | Structural variants to filter |
-| `minQuality` | number | No | Minimum quality (default 20) |
-| `minSupport` | integer | No | Minimum supporting reads (default 2) |
-| `minLength` | integer | No | Minimum SV length (default 50) |
+| `minQuality` | number | No | Minimum quality on the producing method's scale (default 0: no filter) |
+| `minSupport` | integer | No | Minimum supporting reads / probes (default 0: no filter) |
+| `minLength` | integer | No | Minimum SV length (default 50 bp, the indel/SV boundary; Alkan et al. 2011) |
 | `maxLength` | integer | No | Maximum SV length (default 100000000) |
 
 ## Output Schema
@@ -47,11 +49,11 @@ Keeps structural variants whose quality is at least `minQuality`, whose supporti
 
 ### Example 1: Default thresholds
 
-Only the SV with sufficient quality, support and length passes.
+SVs of at least 50 bp pass, whatever their quality and support.
 
 ### Example 2: Relaxed thresholds
 
-Lowering all minimums lets short/low-quality SVs through.
+Lowering `minLength` lets shorter calls through.
 
 ## Performance
 

@@ -1,3 +1,5 @@
+using Seqeron.Genomics.IO;
+
 namespace Seqeron.Genomics.Oncology;
 
 public static partial class OncologyAnalyzer
@@ -62,6 +64,62 @@ public static partial class OncologyAnalyzer
         // TMB = mutations / megabase (Chalmers et al. 2017).
         return mutationCount / targetRegionMb;
     }
+
+    /// <summary>
+    /// Computes the coding size of a target (the TMB denominator, in Mb) from 0-based half-open (BED)
+    /// intervals: the number of positions covered by both <paramref name="targetRegions"/> and
+    /// <paramref name="codingRegions"/>, divided by 1,000,000. Each set is treated as a union, so overlapping
+    /// targets, overlapping CDS of several transcripts / genes and both strands count a position once.
+    /// Source of the denominator definition: Chalmers ZR et al. (2017), Genome Medicine 9:34 — mutations are
+    /// counted in "the coding region of targeted genes" per megabase; FDA SSED P170019/S016 (793 kb coding).
+    /// </summary>
+    /// <param name="targetRegions">Assay target intervals, e.g. from <see cref="BedParser.Parse(string, BedParser.BedFormat)"/>.</param>
+    /// <param name="codingRegions">CDS intervals on the same assembly and chromosome naming (names are compared exactly).</param>
+    /// <returns>
+    /// The coding target size in Mb. It is 0 when the two sets do not overlap (e.g. mismatched chromosome
+    /// naming); <see cref="CalculateTMB(int, double)"/> rejects that value.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">A collection or a chromosome name is null.</exception>
+    /// <exception cref="ArgumentException">An interval has a negative start or an end before its start.</exception>
+    public static double CalculateCodingTargetSizeMb(
+        IEnumerable<BedParser.BedRecord> targetRegions,
+        IEnumerable<BedParser.BedRecord> codingRegions)
+    {
+        ArgumentNullException.ThrowIfNull(targetRegions);
+        ArgumentNullException.ThrowIfNull(codingRegions);
+
+        List<BedParser.BedRecord> targets = ValidatedIntervals(targetRegions, nameof(targetRegions));
+        List<BedParser.BedRecord> coding = ValidatedIntervals(codingRegions, nameof(codingRegions));
+
+        // |T ∩ C| = |T| + |C| − |T ∪ C|, each term the length of a bedtools-style merge (O(n log n)).
+        long codingTargetBases = UnionLength(targets) + UnionLength(coding) - UnionLength(targets.Concat(coding));
+        return codingTargetBases / 1_000_000.0;
+    }
+
+    private static List<BedParser.BedRecord> ValidatedIntervals(
+        IEnumerable<BedParser.BedRecord> intervals, string paramName)
+    {
+        List<BedParser.BedRecord> list = intervals.ToList();
+        foreach (BedParser.BedRecord interval in list)
+        {
+            if (interval.Chrom is null)
+            {
+                throw new ArgumentNullException(paramName, "Interval chromosome name is null.");
+            }
+
+            if (interval.ChromStart < 0 || interval.ChromEnd < interval.ChromStart)
+            {
+                throw new ArgumentException(
+                    $"Invalid interval {interval.Chrom}:{interval.ChromStart}-{interval.ChromEnd}; " +
+                    "0 <= start <= end is required.", paramName);
+            }
+        }
+
+        return list;
+    }
+
+    private static long UnionLength(IEnumerable<BedParser.BedRecord> intervals) =>
+        BedParser.MergeOverlapping(intervals).Sum(r => r.Length);
 
     /// <summary>
     /// Computes TMB from a set of classified somatic calls (e.g. from <see cref="CallSomaticMutations"/>):
@@ -332,6 +390,18 @@ public static partial class OncologyAnalyzer
     public const double MsiSensorPairedScoreThreshold = 0.035;
 
     /// <summary>
+    /// Default cut-off of MSIsensor's tumor-only mode on the mean-normalised entropy of a locus
+    /// (<c>comentropyThreshold</c>, <c>-i</c>; niu-lab/msisensor <c>param.cpp</c>). Inclusive.
+    /// </summary>
+    public const double MsiSensorComentropyThreshold = 0.3;
+
+    /// <summary>
+    /// MSIsensor tumor-only mode discards length bins with fewer reads than this before the entropy
+    /// (hard-coded <c>tumorDis[i] &lt; 3</c> in niu-lab/msisensor <c>HomoSite::Comentropy</c>).
+    /// </summary>
+    public const int MsiSensorTumorOnlyMinimumBinReads = 3;
+
+    /// <summary>
     /// Microsatellite-instability status of a sample.
     /// <list type="bullet">
     /// <item><description><b>MSS</b> — microsatellite stable.</description></item>
@@ -475,7 +545,8 @@ public static partial class OncologyAnalyzer
     /// evaluated microsatellite locus: <c>true</c> = unstable (somatic indel), <c>false</c> = stable. This
     /// is for flags called elsewhere (e.g. MSIsensor2 tumor-only, whose 20% cut-off is applied here). To call
     /// loci from paired tumor/normal repeat-length histograms with the MSIsensor test, use
-    /// <see cref="DetectMSIFromLengthDistributions"/>.
+    /// <see cref="DetectMSIFromLengthDistributions"/>; without a matched normal,
+    /// <see cref="DetectMSITumorOnly"/>.
     /// </summary>
     /// <param name="locusUnstableFlags">Per-locus stability flags (one entry per valid evaluated locus).</param>
     /// <returns>The unstable/total counts, the MSI score, and the MSI status.</returns>
@@ -522,17 +593,23 @@ public static partial class OncologyAnalyzer
     /// <summary>
     /// Repeat-length histograms of one microsatellite locus. Element i of each list is the number of spanning
     /// reads showing i+1 repeat units (the layout of the MSIsensor <c>_dis</c> output). Lists may have
-    /// different lengths; missing elements are zero.
+    /// different lengths; missing elements are zero. <see cref="DetectMSITumorOnly"/> reads only
+    /// <paramref name="TumorLengthCounts"/> (pass an empty normal list).
     /// </summary>
     public sealed record MsiLocusHistogram(
         string LocusId,
         IReadOnlyList<int> NormalLengthCounts,
         IReadOnlyList<int> TumorLengthCounts);
 
-    /// <summary>Parameters of the paired MSIsensor analysis; defaults are those of <c>msisensor msi</c>.</summary>
+    /// <summary>
+    /// Parameters of the MSIsensor analyses; defaults are those of <c>msisensor msi</c>. The paired test
+    /// (<see cref="DetectMSIFromLengthDistributions"/>) ignores <see cref="ComentropyThreshold"/> and
+    /// <see cref="TumorOnlyMsiHighScoreThreshold"/>; <see cref="DetectMSITumorOnly"/> uses those two and
+    /// <see cref="MinimumCoverage"/> only.
+    /// </summary>
     public sealed record MsiSensorOptions
     {
-        /// <summary>Minimum spanning reads required in both normal and tumor (<c>-c</c>; 20 for WXS, 15 for WGS).</summary>
+        /// <summary>Minimum spanning reads required in the tumor, and in the normal when paired (<c>-c</c>; 20 for WXS, 15 for WGS).</summary>
         public int MinimumCoverage { get; init; } = 20;
 
         /// <summary>Scale the lower-coverage histogram to the higher one before testing (<c>-z 1</c>; default off).</summary>
@@ -546,6 +623,15 @@ public static partial class OncologyAnalyzer
 
         /// <summary>Score (fraction) at or above which the sample is MSI-H (MSIsensor itself only reports the score).</summary>
         public double MsiHighScoreThreshold { get; init; } = MsiSensorPairedScoreThreshold;
+
+        /// <summary>Tumor-only: a locus is unstable when its mean-normalised entropy is ≥ this value (<c>-i</c>).</summary>
+        public double ComentropyThreshold { get; init; } = MsiSensorComentropyThreshold;
+
+        /// <summary>
+        /// Tumor-only: score (fraction) at or above which the sample is MSI-H. Null (default) reports no status:
+        /// MSIsensor gives no tumor-only cut-off, and the paired and MSIsensor2 cut-offs belong to other scores.
+        /// </summary>
+        public double? TumorOnlyMsiHighScoreThreshold { get; init; }
     }
 
     /// <summary>Per-locus result of the paired MSIsensor test.</summary>
@@ -573,6 +659,118 @@ public static partial class OncologyAnalyzer
 
     /// <summary>Sample-level summary and per-locus results (input order) of the paired MSIsensor analysis.</summary>
     public sealed record MsiSensorResult(MsiResult Summary, IReadOnlyList<MsiLocusResult> Loci);
+
+    /// <summary>Per-locus result of the MSIsensor tumor-only analysis.</summary>
+    /// <param name="LocusId">Locus identifier.</param>
+    /// <param name="TumorCoverage">Total tumor spanning reads (all bins).</param>
+    /// <param name="IsEvaluated">The coverage reaches the minimum; only such loci enter the score.</param>
+    /// <param name="RetainedBins">Length bins with ≥ <see cref="MsiSensorTumorOnlyMinimumBinReads"/> reads (0 if not evaluated).</param>
+    /// <param name="NormalizedEntropy">Shannon entropy (nats) of the retained bins divided by their number (NaN if not evaluated).</param>
+    /// <param name="IsUnstable">Evaluated and <paramref name="NormalizedEntropy"/> ≥ the entropy threshold.</param>
+    public sealed record MsiTumorOnlyLocusResult(
+        string LocusId,
+        long TumorCoverage,
+        bool IsEvaluated,
+        int RetainedBins,
+        double NormalizedEntropy,
+        bool IsUnstable);
+
+    /// <summary>Result of the MSIsensor tumor-only analysis, per-locus results in input order.</summary>
+    /// <param name="UnstableLoci">Evaluated loci called unstable.</param>
+    /// <param name="TotalLoci">Evaluated loci.</param>
+    /// <param name="Score">Unstable / evaluated, in [0,1].</param>
+    /// <param name="Status">Set only when <see cref="MsiSensorOptions.TumorOnlyMsiHighScoreThreshold"/> is given.</param>
+    /// <param name="Loci">Per-locus results.</param>
+    public sealed record MsiTumorOnlyResult(
+        int UnstableLoci,
+        int TotalLoci,
+        double Score,
+        MsiStatus? Status,
+        IReadOnlyList<MsiTumorOnlyLocusResult> Loci);
+
+    /// <summary>
+    /// Tumor-only MSI detection from per-locus repeat-length histograms with the entropy mode of MSIsensor
+    /// (niu-lab/msisensor <c>HomoSite::DisTumorSomatic</c> and <c>Comentropy</c>, run when <c>msisensor msi</c>
+    /// gets <c>-t</c> without <c>-n</c>). For each locus with enough tumor reads, bins with fewer than 3 reads
+    /// are dropped, the Shannon entropy (natural log) of the remaining k bins is divided by k, and the locus is
+    /// unstable when that value is ≥ <see cref="MsiSensorOptions.ComentropyThreshold"/> (0.3). No test or FDR
+    /// correction is applied; the score is unstable / evaluated loci.
+    /// Because the value is at most ln(k)/k, at the default threshold only loci with 2–5 retained bins can be
+    /// called (ln 6 / 6 = 0.2986); this is MSIsensor's behaviour. This is not MSIsensor2 and not MSIsensor-pro.
+    /// Site selection (MSIsensor analyses homopolymers of 10–50 and microsatellites of 5–40 repeat units) is
+    /// the caller's: every supplied locus is analysed.
+    /// </summary>
+    /// <param name="loci">One histogram per microsatellite locus; only the tumor counts are read.</param>
+    /// <param name="options">Parameters; MSIsensor defaults when null.</param>
+    /// <returns>Unstable/evaluated counts, score, optional status, and per-locus results.</returns>
+    /// <exception cref="ArgumentNullException">The sequence, a locus or a tumor histogram is null.</exception>
+    /// <exception cref="ArgumentException">A read count is negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// An option is out of range, or no locus reaches the minimum coverage (the score is undefined).
+    /// </exception>
+    public static MsiTumorOnlyResult DetectMSITumorOnly(
+        IEnumerable<MsiLocusHistogram> loci, MsiSensorOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(loci);
+        options ??= new MsiSensorOptions();
+        if (options.MinimumCoverage < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.MinimumCoverage, "MinimumCoverage must be ≥ 1.");
+        }
+
+        if (!(options.ComentropyThreshold >= 0.0))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options), options.ComentropyThreshold, "ComentropyThreshold must be ≥ 0.");
+        }
+
+        if (options.TumorOnlyMsiHighScoreThreshold is { } cutoff && !(cutoff >= 0.0 && cutoff <= 1.0))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options), cutoff, "TumorOnlyMsiHighScoreThreshold must be in [0,1].");
+        }
+
+        var results = loci.Select(locus => TestMsiLocusTumorOnly(locus, options)).ToArray();
+        int evaluated = results.Count(r => r.IsEvaluated);
+        if (evaluated == 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(loci), "No locus has sufficient coverage; the MSI score is undefined.");
+        }
+
+        int unstable = results.Count(r => r.IsUnstable);
+        double score = CalculateMSIScore(unstable, evaluated);
+        MsiStatus? status = null;
+        if (options.TumorOnlyMsiHighScoreThreshold is { } threshold)
+        {
+            status = score >= threshold ? MsiStatus.MSI_High : MsiStatus.MSS;
+        }
+
+        return new MsiTumorOnlyResult(unstable, evaluated, score, status, results);
+    }
+
+    // MSIsensor HomoSite::DisTumorSomatic + Comentropy: coverage over all bins, then entropy over bins with
+    // at least 3 reads, divided by the number of such bins.
+    private static MsiTumorOnlyLocusResult TestMsiLocusTumorOnly(MsiLocusHistogram locus, MsiSensorOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(locus);
+        ArgumentNullException.ThrowIfNull(locus.TumorLengthCounts);
+
+        double[] tumor = ToBins(locus.TumorLengthCounts, locus.TumorLengthCounts.Count, out long coverage);
+        if (coverage < options.MinimumCoverage)
+        {
+            return new MsiTumorOnlyLocusResult(locus.LocusId, coverage, false, 0, double.NaN, false);
+        }
+
+        double[] retained = tumor.Where(c => c >= MsiSensorTumorOnlyMinimumBinReads).ToArray();
+        // MSIsensor Comentropy: natural-log Shannon entropy of the retained bins, divided by their number.
+        double entropy = retained.Length == 0
+            ? 0.0
+            : StatisticsHelper.ShannonIndexOfWeights(retained) / retained.Length;
+
+        return new MsiTumorOnlyLocusResult(
+            locus.LocusId, coverage, true, retained.Length, entropy, entropy >= options.ComentropyThreshold);
+    }
 
     /// <summary>
     /// Paired tumor–normal MSI detection from per-locus repeat-length histograms with the MSIsensor method

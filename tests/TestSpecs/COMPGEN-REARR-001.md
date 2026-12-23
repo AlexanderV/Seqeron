@@ -5,7 +5,7 @@
 **Algorithm:** Genome Rearrangement Detection by Breakpoints (signed gene-order comparison)
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -198,6 +198,21 @@ All in-scope cases ✅. Count of ✅ (14 planned cases) equals total in-scope ca
 | 3 | Translocation/Deletion/Insertion/Duplication not classified by these two methods (no single-permutation rule). | §4.3 scope, M5/M6 |
 
 ---
+
+## 6a. Re-review 2026-12-23 (multichromosomal / circular model, Tannier et al. 2009)
+
+| ID | Test case | Expected |
+|----|-----------|----------|
+| T1 | paper example `(1 2 3 4 5)` vs five one-gene chromosomes | distance 4, 4 Translocation events |
+| T2 | Hunter permutation | distance 5 (event count 6) |
+| T3 | chromosomes listed in another order / read from the other end | 0 |
+| T4 | reciprocal translocation | distance 2, 2 Translocation events |
+| T5 | fusion / fission (both directions) | distance 1 |
+| T6 | terminal inversion, multichromosomal | distance 1.5, Inversion |
+| T7 | circular rotation / circular inversion | 0 / 2 Inversion |
+| T8 | many-to-one anchors | `ArgumentException` |
+
+`CalculateBreakpointDistance` is a third canonical method. Assumption 3 now covers only Deletion/Insertion/Duplication.
 
 ## 7. Open Questions / Decisions
 

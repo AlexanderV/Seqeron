@@ -359,7 +359,8 @@ public class ProteinMotifFinder_FindCommonMotifs_Tests
     }
 
     // Consensus sequences: NLS Lange 2007 (PMC4502416); NES la Cour 2004 as restated in PMC4410651;
-    // SIM Hecker 2006; PPxY Chen & Sudol 1995; +xxPxxP Mayer 2001 as restated in PMC2242487.
+    // SIM and inverted SIM Hecker 2006; PPxY Chen & Sudol 1995; +xxPxxP and PxxPx+ Mayer 2001 as restated in
+    // PMC2242487 and by ELM (LIG_SH3_1, LIG_SH3_2).
     [Test]
     public void CommonMotifs_LiteratureEntries_EqualPublishedConsensus()
     {
@@ -371,8 +372,10 @@ public class ProteinMotifFinder_FindCommonMotifs_Tests
             ("NLS1", "K-[KR]-x-[KR]"),
             ("NES1", "[LIVFM]-x(2,3)-[LIVFM]-x(2,3)-[LIVFM]-x-[LIVFM]"),
             ("SIM1", "[VIL]-x-[VIL]-[VIL]"),
+            ("SIM2", "[VIL]-[VIL]-x-[VIL]"),
             ("WW1", "P-P-x-Y"),
             ("SH3_1", "[RK]-x(2)-P-x(2)-P"),
+            ("SH3_2", "P-x(2)-P-x-[RK]"),
         }));
     }
 
@@ -393,9 +396,13 @@ public class ProteinMotifFinder_FindCommonMotifs_Tests
     [TestCase("RLIEDNEYTAR", "PS00005:8-10 PS00007:0-7 PS60007:0-7", TestName = "FindCommonMotifs_SrcY419Site")]
     [TestCase("PKKKRKV", "NLS1:1-4 NLS1:2-5", TestName = "FindCommonMotifs_Sv40LargeTNls")]
     [TestCase("NSNELALKLAGLDINKTE", "PS00001:14-17 PS00008:10-15 NES1:4-13", TestName = "FindCommonMotifs_PkiNes")]
-    [TestCase("KVDVIDLTIESSSDEEEDPP", "PS00006:10-13 PS00006:11-14 PS00006:12-15 SIM1:1-4", TestName = "FindCommonMotifs_PiasSim")]
+    [TestCase("KVDVIDLTIESSSDEEEDPP", "PS00006:10-13 PS00006:11-14 PS00006:12-15 SIM1:1-4 SIM2:3-6", TestName = "FindCommonMotifs_PiasSim")]
     [TestCase("GTPPPPYTVG", "WW1:3-6", TestName = "FindCommonMotifs_PyMotif")]
     [TestCase("RPLPPLPS", "SH3_1:0-6", TestName = "FindCommonMotifs_Sh3ClassILigand")]
+    // TDP2/TTRAP (O95551) 275-288: the inverted SIM IVDV of Hecker 2006 is residues 280-283.
+    [TestCase("GLPNNIVDVWEFLG", "PS00008:0-5 SIM2:5-8", TestName = "FindCommonMotifs_TtrapInvertedSim")]
+    // SOS1 (Q07889) 1146-1162: ELM LIG_SH3_2 instance PPVPPR 1151-1156.
+    [TestCase("EVPVPPPVPPRRRPESA", "SH3_2:5-10 SH3_2:6-11", TestName = "FindCommonMotifs_Sos1Sh3ClassIILigand")]
     public void FindCommonMotifs_KnownSites_MatchPsScan(string protein, string expected)
     {
         var hits = FindCommonMotifs(protein).Select(m => $"{m.Pattern}:{m.Start}-{m.End}");

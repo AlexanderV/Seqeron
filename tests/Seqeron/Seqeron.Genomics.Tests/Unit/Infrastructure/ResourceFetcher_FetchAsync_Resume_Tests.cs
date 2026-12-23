@@ -245,7 +245,7 @@ public class ResourceFetcher_FetchAsync_Resume_Tests
         var d = FetchKit.B256Descriptor();
         var shortRun = ScriptedHandler.Always(_ => Reply.Truncated(B256.Body, 100, CutMode.Eof, Etag));
 
-        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, shortRun).FetchAsync(d), Throws.InstanceOf<IOException>(), "S11.2: incomplete download is an error");
+        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, shortRun).FetchAsync(d), NUnit.Framework.Throws.InstanceOf<IOException>(), "S11.2: incomplete download is an error");
 
         var partials = temp.Partials();
         Assert.Multiple(() =>
@@ -319,7 +319,7 @@ public class ResourceFetcher_FetchAsync_Resume_Tests
         var firstRun = ScriptedHandler.Sequence(
             _ => Reply.Redirect(signed),
             _ => Reply.Truncated(B256.Body, 100, CutMode.Throw, Etag));
-        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, firstRun).FetchAsync(d), Throws.Exception, "the signed download dies after 100 bytes");
+        await Assert.ThatAsync(() => FetchKit.Fetcher(temp, firstRun).FetchAsync(d), NUnit.Framework.Throws.Exception, "the signed download dies after 100 bytes");
         var model = new RangeServerModel(B256.Body, Etag);
         var secondRun = ScriptedHandler.Always(req => req.RequestUri!.Host == "github.example.test" ? Reply.Redirect(signed) : model.Respond(req));
 

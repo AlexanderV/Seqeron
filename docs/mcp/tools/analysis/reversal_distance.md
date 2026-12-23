@@ -1,6 +1,6 @@
 # reversal_distance
 
-Lower-bound reversal distance between two permutations.
+Exact reversal distance between two gene orders.
 
 ## Overview
 
@@ -14,28 +14,32 @@ Lower-bound reversal distance between two permutations.
 
 ## Description
 
-Computes a **lower bound on the reversal (inversion) distance** between two
-equal-length gene-order permutations from the breakpoint count: `d = ⌈breakpoints / 2⌉`
-(unsigned breakpoint bound, Bafna & Pevzner 1998). A breakpoint is a pair of adjacent
-elements (including sentinels) whose values are not consecutive after relabelling the
-target to the identity. Identical orders have 0 breakpoints and distance 0.
+Minimum number of reversals (inversions of a contiguous segment) that turns one linear gene order into the
+other; genome ends are fixed.
+
+- `signed = false` (default): gene ids carry no strand. NP-hard; solved exactly by branch and bound. If the
+  search budget is exhausted the call fails and the message gives the proven bounds.
+- `signed = true`: the sign of each non-zero id is the gene's strand and a reversal flips it
+  (Hannenhalli–Pevzner, `ComparativeGenomics.CalculateSignedReversalDistance`, linear time).
 
 ## Core Documentation Reference
 
-- Source: [ComparativeGenomics.cs#L841](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L841)
+- Source: [ComparativeGenomics.Reversals.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.Reversals.cs)
+- [Algorithm](../../../algorithms/Comparative_Genomics/Reversal_Distance.md)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `permutation1` | array of integer | Yes | Permutation 1 |
-| `permutation2` | array of integer | Yes | Permutation 2 (same length) |
+| `permutation1` | array of integer | Yes | Gene ids in order |
+| `permutation2` | array of integer | Yes | Same genes, second order |
+| `signed` | boolean | No (false) | Treat signs as gene strands |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `distance` | integer | Lower-bound number of reversals |
+| `distance` | integer | Number of reversals |
 
 ## Errors
 
@@ -43,6 +47,8 @@ target to the identity. Identical orders have 0 breakpoints and distance 0.
 |------|---------|
 | 1001 | Permutation cannot be null |
 | 1001 | Permutations must have the same length |
+| 1001 | Repeated gene, different gene sets, or a zero id when `signed` |
+| 1001 | Unsigned search budget exhausted (message gives the bounds) |
 
 ## Examples
 
@@ -81,12 +87,26 @@ target to the identity. Identical orders have 0 breakpoints and distance 0.
 ```json
 { "distance": 1 }
 ```
-The reversed order has 2 breakpoints ⇒ ⌈2/2⌉ = 1 reversal.
+One reversal of the whole order.
+
+### Example 3: Signed genomes
+
+```json
+{
+  "tool": "reversal_distance",
+  "arguments": { "permutation1": [-2, -3, 1, 6, -5, -4], "permutation2": [1, 2, 3, 4, 5, 6], "signed": true }
+}
+```
+
+**Response:**
+```json
+{ "distance": 4 }
+```
 
 ## Performance
 
-- **Time Complexity:** O(n).
-- **Space Complexity:** O(n).
+- Signed: O(n).
+- Unsigned: exponential worst case (NP-hard).
 
 ## See Also
 

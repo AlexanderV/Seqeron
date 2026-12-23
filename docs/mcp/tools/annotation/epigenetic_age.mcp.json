@@ -5,56 +5,155 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CalculateEpigeneticAge",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1672",
-  "description": "Estimate epigenetic age (Horvath-clock-style) from methylation values at clock CpGs.",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1711",
+  "description": "Estimate DNA-methylation age from β-values at clock CpGs. model 'custom' (default): caller table, anti.trafo(intercept + Σ coef·β) (Horvath inverse calibration), missing CpGs skipped; 'custom_linear': the same without the transform (PhenoAge style). Embedded published clocks: 'horvath2013' (353 CpG multi-tissue), 'skin_blood' (Horvath 2018, 391 CpG), 'phenoage' (Levine 2018 DNAm PhenoAge, 513 CpG); for them missing (absent or NaN) CpGs are imputed by default (Horvath 2013: its gold standard; the other two: Sesame 450K medians as in biolearn).",
   "inputSchema": {
     "type": "object",
     "properties": {
       "methylationAtClockCpGs": {
         "type": "object",
-        "description": "Methylation β-values keyed by CpG identifier (0..1)",
-        "additionalProperties": { "type": "number" }
+        "description": "Methylation values at clock CpGs (CpG ID → methylation 0..1)",
+        "additionalProperties": {
+          "type": "number"
+        }
       },
       "coefficients": {
-        "type": "object",
-        "description": "Clock coefficients keyed by CpG identifier (caller supplies the published clock table)",
-        "additionalProperties": { "type": "number" }
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "Clock coefficients (CpG ID → coefficient); required for model 'custom' / 'custom_linear', not allowed for the embedded clocks",
+        "additionalProperties": {
+          "type": "number"
+        },
+        "default": null
       },
-      "intercept": { "type": "number", "description": "Model intercept added before the Horvath inverse transform", "default": 0.0 },
-      "normalizeBmiq": { "type": "boolean", "description": "BMIQ-calibrate the whole profile to the gold standard of Horvath's calculator before the clock (supply the whole array; fewer than 3000 of its 21368 probes may be missing)", "default": false }
+      "intercept": {
+        "type": "number",
+        "description": "Model intercept added to the weighted sum (custom models only)",
+        "default": 0
+      },
+      "normalizeBmiq": {
+        "type": "boolean",
+        "description": "BMIQ-calibrate the whole profile to the gold standard of Horvath's calculator first (supply the whole array; fewer than 3000 of its 21368 probes may be missing); 'custom' and 'horvath2013' only",
+        "default": false
+      },
+      "model": {
+        "description": "'custom' (default), 'custom_linear', 'horvath2013', 'skin_blood' or 'phenoage'",
+        "type": "string",
+        "default": "custom"
+      },
+      "missingCpGHandling": {
+        "description": "Missing clock CpGs: 'ImputeReferenceMeans', 'Throw' or 'Skip' (= β 0, not a published procedure); default 'Skip' for custom models, 'ImputeReferenceMeans' for embedded clocks",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "referenceMeans": {
+        "description": "Reference mean β per CpG for imputation (overrides referenceSet)",
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": {
+          "type": "number"
+        },
+        "default": null
+      },
+      "referenceSet": {
+        "description": "Built-in imputation reference: 'clock' (default: the clock's own default) or 'sesame450k' (Sesame 450K medians, as biolearn)",
+        "type": "string",
+        "default": "clock"
+      }
     },
-    "required": ["methylationAtClockCpGs", "coefficients"]
+    "required": [
+      "methylationAtClockCpGs"
+    ]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "age": { "type": "number", "description": "Estimated DNAm age in years" }
+      "age": {
+        "type": "number",
+        "description": "Estimated DNAm age in years"
+      }
     },
-    "required": ["age"]
+    "required": [
+      "age"
+    ]
   },
   "errors": [
-    { "code": 1001, "message": "Methylation map cannot be null or empty" },
-    { "code": 1001, "message": "Clock coefficient table cannot be null or empty" },
-    { "code": 1001, "message": "3000 or more gold-standard probes are missing (normalizeBmiq)" }
+    {
+      "code": 1001,
+      "message": "Methylation map cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "model 'custom' / 'custom_linear' needs a coefficient table"
+    },
+    {
+      "code": 1001,
+      "message": "Embedded clocks do not take coefficients or an intercept"
+    },
+    {
+      "code": 1001,
+      "message": "normalizeBmiq applies only to custom and horvath2013"
+    },
+    {
+      "code": 1001,
+      "message": "Unknown model, missingCpGHandling or referenceSet"
+    },
+    {
+      "code": 1001,
+      "message": "3000 or more gold-standard probes are missing (normalizeBmiq)"
+    }
   ],
   "examples": [
     {
       "name": "Positive linear predictor",
       "input": {
-        "methylationAtClockCpGs": { "cg1": 0.5, "cg2": 0.25 },
-        "coefficients": { "cg1": 1.0, "cg2": 2.0 },
+        "methylationAtClockCpGs": {
+          "cg1": 0.5,
+          "cg2": 0.25
+        },
+        "coefficients": {
+          "cg1": 1.0,
+          "cg2": 2.0
+        },
         "intercept": 0.5
       },
-      "output": { "age": 51.5 }
+      "output": {
+        "age": 51.5
+      }
     },
     {
       "name": "Negative predictor uses exponential branch",
       "input": {
-        "methylationAtClockCpGs": { "cg1": 0.0 },
-        "coefficients": { "cg1": 1.0 },
+        "methylationAtClockCpGs": {
+          "cg1": 0.0
+        },
+        "coefficients": {
+          "cg1": 1.0
+        },
         "intercept": -1.0
       },
-      "output": { "age": 6.7254682646002895 }
+      "output": {
+        "age": 6.7254682646002895
+      }
+    },
+    {
+      "name": "Embedded Horvath 2013 clock, one CpG measured, others imputed from its gold standard",
+      "input": {
+        "methylationAtClockCpGs": {
+          "cg00864867": 1.0
+        },
+        "model": "horvath2013"
+      },
+      "output": {
+        "age": 68.81566182397744
+      }
     }
   ]
 }

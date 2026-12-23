@@ -5,10 +5,10 @@ tags: [validation, rna]
 doc_path: docs/Evidence/RNA-PARTITION-001-Evidence.md
 sources:
   - docs/Evidence/RNA-PARTITION-001-Evidence.md
-source_commit: 34cb07b19
+source_commit: 06bbc2f83
 ingested: 2026-07-10
 created: 2026-07-10
-updated: 2026-12-09
+updated: 2026-12-23
 ---
 
 # Evidence: RNA-PARTITION-001

@@ -69,6 +69,14 @@ def main():
                     keep = cand == file and old in [d[0] for d in decls]
                     target = (cand, old if keep else mol.best(decls, params, old))
                     break
+            if target is None:  # instance method of a nested type (e.g. ChromHmmModel.ReorderStates)
+                for cand in cands:
+                    lines = open(os.path.join(src, cand), encoding='utf-8').read().split('\n')
+                    hits = [i + 1 for i, line in enumerate(lines)
+                            if re.match(r'\s*public [^=]*\b' + re.escape(method) + r'\(', line)]
+                    if hits:
+                        target = (cand, old if cand == file and old in hits else hits[0])
+                        break
             if target is None:
                 print(f'NOT FOUND {tool}: {method} in {file}')
                 drift += 1

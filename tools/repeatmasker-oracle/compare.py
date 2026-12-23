@@ -11,6 +11,9 @@ Inputs
 Engines (both are run unless a pre-computed result is given)
   --rm       path to the RepeatMasker script          [default: RepeatMasker on PATH]
   --rm-out   an existing RepeatMasker *.out table (skips running RepeatMasker)
+  --species  NAME: run RepeatMasker with -species NAME (FamDB, no -lib; RepeatMasker refuses the two together) and compare it with Seqeron
+             run on --lib. The two tools then use DIFFERENT family sets (FamDB species-limited set vs the whole --lib), so
+             family-level differences are expected; the report says so. FamDB partitions: tools/repeatmasker-oracle/run.sh fetch-dfam.
   --driver   path to repeatlib_driver.dll (see docs/Evidence/ANNOT-REPEATLIB-001/repeatlib_driver);
              [default: built from that project with `dotnet build -c Release`]
   --seqeron-tsv an existing driver TSV (skips running the driver)
@@ -83,9 +86,10 @@ def planted(lib_path, work, seed):
     return fa, truth, len(q)
 
 
-def run_rm(rm, fa, lib, work, engine, threads, extra):
+def run_rm(rm, fa, lib, work, engine, threads, extra, low=False, species=None):
     d = os.path.join(work, "rm"); os.makedirs(d, exist_ok=True)
-    cmd = [rm, "-engine", engine, "-lib", os.path.abspath(lib), "-pa", str(threads), "-nolow", "-no_is", "-dir", d] + extra + [os.path.abspath(fa)]
+    src = ["-species", species] if species else ["-lib", os.path.abspath(lib)]   # RepeatMasker: -lib and -species are mutually exclusive
+    cmd = [rm, "-engine", engine] + src + ["-pa", str(threads)] + ([] if low else ["-nolow"]) + ["-no_is", "-dir", d] + extra + [os.path.abspath(fa)]
     t = time.time(); subprocess.run(cmd, check=True); dt = time.time() - t
     out = os.path.join(d, os.path.basename(fa) + ".out")
     return out, dt
@@ -219,6 +223,8 @@ def main():
     ap.add_argument("--rm", default=shutil.which("RepeatMasker") or "RepeatMasker"); ap.add_argument("--rm-out")
     ap.add_argument("--engine", default="rmblast"); ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--rm-extra", default="", help="extra RepeatMasker arguments, e.g. '-s' or '-cutoff 225'")
+    ap.add_argument("--low", action="store_true", help="do not pass -nolow: RepeatMasker also masks simple repeats / low complexity (Seqeron does not annotate them)")
+    ap.add_argument("--species", help="RepeatMasker -species NAME (FamDB) instead of -lib; Seqeron still uses --lib (different family sets, see above)")
     ap.add_argument("--driver"); ap.add_argument("--seqeron-tsv")
     a = ap.parse_args()
     os.makedirs(a.workdir, exist_ok=True)
@@ -233,11 +239,20 @@ def main():
         ap.error("need --fasta or --planted-seed")
     secs = {}
     if a.rm_out: rmo = a.rm_out
-    else: rmo, secs["repeatmasker"] = run_rm(a.rm, fa, a.lib, a.workdir, a.engine, a.threads, a.rm_extra.split())
+    else: rmo, secs["repeatmasker"] = run_rm(a.rm, fa, a.lib, a.workdir, a.engine, a.threads, a.rm_extra.split(), a.low, a.species)
     if a.seqeron_tsv: sq = a.seqeron_tsv
     else: sq, secs["seqeron"] = run_driver(a.driver, a.lib, fa, a.workdir)
     rm_hits = parse_rm_out(rmo); sq_hits = parse_seqeron(sq)
-    res = dict(repeatmasker_out=rmo, seqeron_tsv=sq, seconds={k: round(v, 1) for k, v in secs.items()},
+    res = {}
+    if a.species:
+        lib_names = {f[0] for f in read_lib(a.lib)}; rm_names = {h["name"] for h in rm_hits}
+        res["family_sets_note"] = (
+            f"DIFFERENT FAMILY SETS: RepeatMasker ran with -species {a.species} (the FamDB families of that taxon and its ancestors, from the installed Dfam release), "
+            f"Seqeron ran with {os.path.basename(a.lib)} ({len(lib_names)} consensi, all taxa). Differences in recall, precision, family names and class labels "
+            "therefore mix the algorithm difference with the family-set difference; family-level differences are expected. RepeatMasker is the reference tool, not ground truth.")
+        res["family_sets"] = dict(repeatmasker_species=a.species, seqeron_library=os.path.basename(a.lib), library_consensi=len(lib_names),
+                                  distinct_names_in_rm_hits=len(rm_names), rm_hit_names_present_in_library=len(rm_names & lib_names))
+    res.update(repeatmasker_out=rmo, seqeron_tsv=sq, seconds={k: round(v, 1) for k, v in secs.items()},
                hits=dict(repeatmasker=len(rm_hits), seqeron=len(sq_hits)),
                base_level_repeatmasker_as_reference=base_cmp(rm_hits, sq_hits),
                base_label_agreement_best_hit_per_base=base_label_cmp(rm_hits, sq_hits),
@@ -247,6 +262,7 @@ def main():
         res["vs_truth"] = dict(repeatmasker=truth_eval(rm_hits, truth), seqeron=truth_eval(sq_hits, truth))
     json.dump(res, open(os.path.join(a.workdir, "comparison.json"), "w"), indent=1)
     print(json.dumps(res, indent=1))
+    if a.species: print("\nNOTE: " + res["family_sets_note"], file=sys.stderr)
 
 
 if __name__ == "__main__":

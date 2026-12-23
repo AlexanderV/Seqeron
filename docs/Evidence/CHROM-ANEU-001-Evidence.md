@@ -193,3 +193,20 @@ CNVkit always treats chrY as haploid in its reference (log2 0 = one copy). The b
 **Taylor et al. 2018**: seen only as a search extract (the publisher and eScholarship PDFs returned HTTP 403). An arm is altered when the event covers more than 80 % of it (≥ 0.8 in the supplementary table note) and unaltered at 20 % or less; values between are not called.
 
 **Polysomy**: search extracts (encyclopedia entry, ScienceDirect topic page) define it as extra copies of one or more chromosomes; trisomy, tetrasomy and pentasomy are its named cases.
+
+---
+
+## 10. GC correction 2026-12-23 (review batch B19, item A34)
+
+- Ginkgo `scripts/process.R` (raw.githubusercontent.com/robertaboukhalil/ginkgo, read): `lowess.gc = function(jtkx, jtky) { jtklow = lowess(jtkx, log(jtky), f=0.05); jtkz = approx(jtklow$x, jtklow$y, jtkx); return(exp(log(jtky) - jtkz$y)) }`. The function comes from Baslan et al. 2012 (doi:10.1038/nprot.2012.039; bibliographic record checked, article not opened).
+- Difference from Ginkgo: it adds 1 to every count so that empty bins can be fitted. Here empty bins are left out of the fit and stay 0. The result is multiplied by the median depth of the fitted bins, so `medianDepth` keeps its scale.
+
+`tools/review/oracles/B19/aneu_gc_oracle.R` (R `lowess`, `delta = 0`): 300 bins, chr1 2 copies, chr2 3, chr3 1, depth multiplied by exp(−30·(GC − 0.43)²).
+
+| Bin | GC | Depth | log2, span 0.3 | log2, span 0.05 |
+|---|---|---|---|---|
+| 0 (2 copies) | 0.350 | 24.759 | −0.131993693504 | −0.112452673593 |
+| 200 (3 copies) | 0.404 | 45.244 | 0.560134013665 | 0.569800661740 |
+| 299 (1 copy) | 0.458 | 14.302 | −1.137117597154 | −1.146531647029 |
+
+Bins with the true copy number: 260 of 300 without correction, 299 with it (the remaining bin has depth 0 by construction). The library agrees with R within 1e-9.

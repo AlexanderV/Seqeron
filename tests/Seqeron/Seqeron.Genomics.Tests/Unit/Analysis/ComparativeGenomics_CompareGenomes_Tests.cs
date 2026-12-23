@@ -208,6 +208,136 @@ public class ComparativeGenomics_CompareGenomes_Tests
 
     #endregion
 
+    #region CompareGenomes — collinear-gene fraction, supplied orthologs, significance gate (review 2026-09)
+
+    private static List<G> Ordered(string prefix, string genomeId, int count) =>
+        Enumerable.Range(0, count)
+            .Select(i => new G($"{prefix}{i}", genomeId, i * 100, i * 100 + 60, '+'))
+            .ToList();
+
+    private static ComparativeGenomics.OrthologPair Pair(int i, int j) => new($"a{i}", $"b{j}", 1, 1, 60);
+
+    // Reference: MCScanX (mcscan.cc, -a -b 2) on the same genes and anchors: a forward block a0..a6/b10..b16 and an
+    // inverted block a3,a7..a12/b13,b9..b4 share the anchor a3-b13; "Number of collinear genes: 26, Percentage: 86.67",
+    // "Number of all genes: 30". Summing block sizes over the smaller genome would give 14/13.
+    [Test]
+    public void CompareGenomes_BlocksSharingAGene_CountEachCollinearGeneOnce()
+    {
+        var pairs = Enumerable.Range(0, 7).Select(i => Pair(i, 10 + i))
+            .Concat(Enumerable.Range(0, 6).Select(j => Pair(7 + j, 9 - j)))
+            .ToList();
+
+        var result = ComparativeGenomics.CompareGenomes(Ordered("a", "A", 13), Ordered("b", "B", 17), pairs);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.SyntenicBlocks.Select(b => (b.GeneCount, b.IsInverted)),
+                Is.EqualTo(new[] { (7, false), (7, true) }));
+            Assert.That(result.OverallSynteny, Is.EqualTo(26.0 / 30.0).Within(1e-12));
+            Assert.That(result.ConservedGenes, Is.EqualTo(13));
+            Assert.That((result.GenomeSpecificGenes1, result.GenomeSpecificGenes2), Is.EqualTo((0, 4)));
+        });
+    }
+
+    // Reference: MCScanX on 7 collinear anchors, genomes of 7 and 100 genes: 14 collinear of 107 genes (13.08 %).
+    [Test]
+    public void CompareGenomes_UnequalGenomes_FractionOverAllGenesAsMcScanX()
+    {
+        var pairs = Enumerable.Range(0, 7).Select(i => Pair(i, i)).ToList();
+
+        var result = ComparativeGenomics.CompareGenomes(Ordered("a", "A", 7), Ordered("b", "B", 100), pairs);
+
+        Assert.That(result.OverallSynteny, Is.EqualTo(14.0 / 107.0).Within(1e-12));
+    }
+
+    // Tettelin (2005): dispensable = absent from the other genome. Two in-paralogs a0, a1 of b0 are both present in
+    // genome B (co-orthologs, one group); only single-copy pairs are rearrangement markers.
+    [Test]
+    public void CompareGenomes_CoOrthologs_AreCoreNotGenomeSpecific()
+    {
+        var pairs = new[] { Pair(0, 0), Pair(1, 0), Pair(2, 1), Pair(2, 1) };
+
+        var result = ComparativeGenomics.CompareGenomes(Ordered("a", "A", 4), Ordered("b", "B", 2), pairs);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Orthologs, Has.Count.EqualTo(3), "repeated pair counted once");
+            Assert.That(result.ConservedGenes, Is.EqualTo(2), "ortholog groups {a0,a1,b0} and {a2,b1}");
+            Assert.That(result.GenomeSpecificGenes1, Is.EqualTo(1));
+            Assert.That(result.GenomeSpecificGenes2, Is.EqualTo(0));
+            Assert.That(result.Rearrangements, Is.Empty);
+        });
+    }
+
+    // A rotation is breakpoint-free on a circular chromosome (Tannier et al. 2009), not on a linear one.
+    [Test]
+    public void CompareGenomes_CircularChromosomes_PassedToRearrangements()
+    {
+        var pairs = new[] { Pair(0, 2), Pair(1, 3), Pair(2, 0), Pair(3, 1) };
+        var a = Ordered("a", "A", 4);
+        var b = Ordered("b", "B", 4);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ComparativeGenomics.CompareGenomes(a, b, pairs).Rearrangements, Is.Not.Empty);
+            Assert.That(ComparativeGenomics.CompareGenomes(a, b, pairs, circularChromosomes: new[] { "A", "B" })
+                .Rearrangements, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void CompareGenomes_UnknownPairOrRepeatedGeneId_Throws()
+    {
+        var a = Ordered("a", "A", 2);
+        var b = Ordered("b", "B", 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => ComparativeGenomics.CompareGenomes(a, b, new[] { Pair(0, 9) }),
+                NUnit.Framework.Throws.ArgumentException);
+            Assert.That(() => ComparativeGenomics.CompareGenomes(a.Append(a[0]).ToList(), b),
+                NUnit.Framework.Throws.ArgumentException);
+        });
+    }
+
+    // Linear congruential generator (glibc constants), so the reference run can rebuild the same sequences.
+    private static string Lcg(long x, int length)
+    {
+        var bases = new char[length];
+        for (int i = 0; i < length; i++)
+        {
+            x = (x * 1103515245 + 12345) & 0x7fffffff;
+            bases[i] = "ACGT"[(int)((x >> 16) & 3)];
+        }
+
+        return new string(bases);
+    }
+
+    // Reference: BLAST+ 2.12.0 "blastn -task blastn -strand plus -dust no": Lcg(1,900) vs Lcg(2,900) has no hit even at
+    // E <= 10, although their 5-mer Jaccard index is 0.420 and coverage 0.593; the copy with every 15th base
+    // substituted scores 1503, E = 0.
+    [Test]
+    public void CompareGenomes_GeneLengthChanceSimilarity_IsNotAnOrtholog()
+    {
+        string gene = Lcg(1, 900);
+        string unrelated = Lcg(2, 900);
+        string variant = new(gene.Select((c, i) => i % 15 == 14 ? "CGTA"["ACGT".IndexOf(c)] : c).ToArray());
+        var genome1 = new List<G> { new("a0", "A", 0, 900, '+', gene) };
+
+        var none = ComparativeGenomics.CompareGenomes(genome1, new List<G> { new("b0", "B", 0, 900, '+', unrelated) });
+        var one = ComparativeGenomics.CompareGenomes(genome1, new List<G> { new("b0", "B", 0, 900, '+', variant) });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(none.ConservedGenes, Is.Zero);
+            Assert.That((none.GenomeSpecificGenes1, none.GenomeSpecificGenes2), Is.EqualTo((1, 1)));
+            Assert.That(one.ConservedGenes, Is.EqualTo(1));
+            Assert.That(one.Orthologs[0].Identity, Is.EqualTo(0.6784203102961918).Within(1e-12));
+        });
+    }
+
+    #endregion
+
     #region CompareGenomes — edge cases
 
     // M4 — empty genomes: no ortholog pairs possible -> all-zero partition, empty collections.
