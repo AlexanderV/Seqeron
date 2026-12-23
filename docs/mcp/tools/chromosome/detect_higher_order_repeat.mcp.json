@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "detect_higher_order_repeat",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ChromosomeAnalyzer.DetectHigherOrderRepeat",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs#L399",
+  "description": "Dominant higher-order repeat (HOR) of an alpha-satellite array: the most frequent distance, in monomers, from a monomer to its next copy of at least 95 % identity. For all HORs of an array, nested ones included, use annotate_higher_order_repeats.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Sequence (not empty).",
+        "minLength": 1
+      },
+      "monomerLength": {
+        "type": "integer",
+        "default": 171,
+        "description": "Monomer length in bp (default 171).",
+        "exclusiveMinimum": 0
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "hasHigherOrderStructure": {
+        "type": "boolean",
+        "description": "A unit of at least two monomers was found."
+      },
+      "monomersPerUnit": {
+        "type": "integer",
+        "description": "Monomers per unit."
+      },
+      "horUnitLengthBp": {
+        "type": "integer",
+        "description": "Length of the unit in bp."
+      },
+      "horCopyNumber": {
+        "type": "integer",
+        "description": "Complete units that fit in the array."
+      },
+      "monomerCount": {
+        "type": "integer",
+        "description": "Monomers of the array."
+      },
+      "meanInterHorIdentity": {
+        "type": [
+          "number",
+          "string"
+        ],
+        "description": "Mean percent identity of monomers one unit apart; \"NaN\" without a pair."
+      },
+      "meanIntraHorIdentity": {
+        "type": [
+          "number",
+          "string"
+        ],
+        "description": "Mean percent identity of the different monomers of a unit; \"NaN\" without a pair."
+      },
+      "periodSupport": {
+        "type": "number",
+        "description": "Fraction (0-1) of monomers whose next copy is one unit away."
+      }
+    },
+    "required": [
+      "hasHigherOrderStructure",
+      "monomersPerUnit",
+      "horUnitLengthBp",
+      "horCopyNumber",
+      "monomerCount",
+      "meanInterHorIdentity",
+      "meanIntraHorIdentity",
+      "periodSupport"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "monomerLength must be positive"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three units of two 20-bp monomers",
+      "input": {
+        "sequence": "GATTACAGGCATCTTAGCCACCTGAGTTCAAGCGATACTGGATTACAGGCATCTTAGCCACCTGAGTTCAAGCGATACTGGATTACAGGCATCTTAGCCACCTGAGTTCAAGCGATACTG",
+        "monomerLength": 20
+      },
+      "output": {
+        "hasHigherOrderStructure": true,
+        "monomersPerUnit": 2,
+        "horUnitLengthBp": 40,
+        "horCopyNumber": 3,
+        "monomerCount": 6,
+        "meanInterHorIdentity": 100,
+        "meanIntraHorIdentity": 50,
+        "periodSupport": 1
+      }
+    }
+  ]
+}

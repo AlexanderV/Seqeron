@@ -151,6 +151,36 @@ public class OncologyAnalyzer_CtDnaErrorModel_Tests
     public void ExpectedCirculatingTumorGenomes_MatchesReference(double cells, double expected) =>
         AssertRelative(ExpectedCirculatingTumorGenomes(cells), expected);
 
+    // M37 — values printed in Avanzini et al. 2020 (PMC7732186): Results and Fig. 2 legend.
+    [TestCase(1e9, 0.14, 0.136, 572)]
+    [TestCase(5e8, 0.14, 0.136, 286)]
+    [TestCase(1e9, 0.14, 0.139, 584.9)]
+    [TestCase(1e9, 0.1595, 0.1195, 502)]
+    [TestCase(1e9, 0.179, 0.139, 584.2)] // growth rate 4 % by more divisions, equal death rate
+    [TestCase(1e9, 0.25, 0.246, 1035)]
+    [TestCase(1e9, 0.1, 0.096, 404)]
+    public void ExpectedCirculatingTumorGenomes_MatchesThePaper(double cells, double birthRate, double deathRate, double printed)
+    {
+        double mean = ExpectedCirculatingTumorGenomes(cells, new CtDnaSheddingModel { BirthRate = birthRate, DeathRate = deathRate });
+
+        int decimals = printed == Math.Floor(printed) ? 0 : 1;
+        Assert.That(Math.Round(mean, decimals), Is.EqualTo(printed));
+    }
+
+    // M38 — C = M·λ/(ε + r) with λ = d·q_d + q_n + b·q_b (Avanzini et al. 2020, Results): each process alone at λ = 1.904e-5
+    // gives the 572.2 genomes of the default model, and the three together three times as many.
+    [TestCase(1.4e-4, 0, 0, 1)]
+    [TestCase(0, 1.904e-5, 0, 1)]
+    [TestCase(0, 0, 1.36e-4, 1)]
+    [TestCase(1.4e-4, 1.904e-5, 1.36e-4, 3)]
+    public void ExpectedCirculatingTumorGenomes_AddsTheSheddingProcesses(double perDeath, double necrosis, double perDivision, int factor) =>
+        AssertRelative(
+            ExpectedCirculatingTumorGenomes(1e9, new CtDnaSheddingModel
+            {
+                SheddingProbabilityPerDeath = perDeath, NecrosisSheddingRate = necrosis, SheddingProbabilityPerDivision = perDivision
+            }),
+            factor * 572.2002403485267);
+
     // M27 — calculate_ppv / calculate_npv.
     [Test]
     public void PredictiveValues_MatchReference()
@@ -308,6 +338,10 @@ public class OncologyAnalyzer_CtDnaErrorModel_Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => ExpectedCirculatingTumorGenomes(-1));
             Assert.Throws<ArgumentOutOfRangeException>(
                 () => ExpectedCirculatingTumorGenomes(1, new CtDnaSheddingModel { DeathRate = 50 }), "negative net rate");
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => ExpectedCirculatingTumorGenomes(1, new CtDnaSheddingModel { NecrosisSheddingRate = -1 }));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => ExpectedCirculatingTumorGenomes(1, new CtDnaSheddingModel { SheddingProbabilityPerDivision = 1.1 }));
             Assert.Throws<ArgumentOutOfRangeException>(() => CalculatePositivePredictiveValue(-0.1, 0.5, 0.5));
             Assert.Throws<ArgumentOutOfRangeException>(() => CalculateNegativePredictiveValue(0.5, 0.5, double.NaN));
         });

@@ -1391,216 +1391,306 @@ public static partial class ComparativeGenomics
         return groups;
     }
 
-    // --- Reversal distance: unsigned breakpoint lower bound (Bafna & Pevzner 1998) ---
-    // The reversal distance is the minimum number of reversals transforming one gene order into
-    // another. This method returns the BREAKPOINT LOWER BOUND on that distance for UNSIGNED
-    // permutations, NOT the exact (signed) Hannenhalli–Pevzner distance:
-    //   * A pair (π_i, π_{i+1}) of the extended permutation is a breakpoint iff π_{i+1} ≠ π_i + 1
-    //     — unsigned form: |π_{i+1} − π_i| ≠ 1 (Bafna & Pevzner 1998, SIAM J. Discrete Math.
-    //     11(2):224–240, §2; unsigned form per Hübotter 2020).
-    //   * A single reversal removes at most two breakpoints, so b(π) ≤ 2t ⇒ d(π) ≥ b(π)/2
-    //     (Hunter College CompBio Lecture 16).
-    //   * The smallest integer satisfying d ≥ b/2 is ⌈b/2⌉, returned as (b + 1) / 2 below.
+    // --- Conserved gene clusters ---
+    // Each genome is read as the sequence of ortholog-GROUP labels of its genes. Gene.GenomeId names the
+    // chromosome: a cluster occurrence never spans two chromosomes.
+    //  * maxGap = 0: COMMON INTERVALS (Uno & Yagiura 2000; Heber & Stoye 2001; with repeated labels
+    //    Didier et al. 2013, Schmidt & Stoye 2004): every set of groups that is the set of ALL genes of
+    //    some window in EVERY genome.
+    //  * maxGap > 0: GENE TEAMS (max-gap clusters; Bergeron, Corteel & Raffinot 2002; Beal et al. 2004;
+    //    with paralogs He & Goldwasser 2005, J Comput Biol 12:638, Definitions 7-11).
 
-    // Breakpoint reduction cap: a reversal cuts two adjacencies, so it removes ≤ 2 breakpoints,
-    // giving the divisor in d(π) ≥ b(π)/2 (Hunter College CompBio Lecture 16; Bafna & Pevzner 1998).
-    private const int MaxBreakpointsRemovedPerReversal = 2;
-
-    /// <summary>
-    /// Calculates a lower bound on the reversal distance between two gene orders using the
-    /// <b>unsigned breakpoint</b> model of Bafna &amp; Pevzner (1998, <i>SIAM J. Discrete Math.</i>
-    /// 11(2):224–240, §2). Both inputs are treated as <b>unsigned</b> permutations of the same
-    /// marker set; the result is <c>⌈b/2⌉</c> where <c>b</c> is the number of breakpoints of the
-    /// extended relative permutation (a pair is a breakpoint iff the values are not consecutive
-    /// integers). Because a reversal removes at most two breakpoints, this value is a guaranteed
-    /// lower bound on the true reversal distance, NOT the exact signed Hannenhalli–Pevzner distance.
-    /// </summary>
-    /// <param name="permutation1">Source gene order (distinct integer marker ids).</param>
-    /// <param name="permutation2">Target gene order over the same marker set.</param>
-    /// <returns>Lower bound <c>⌈b/2⌉ ≥ 0</c> on the reversal distance.</returns>
-    /// <exception cref="ArgumentException">The two orders have different lengths.</exception>
-    public static int CalculateReversalDistance(
-        IReadOnlyList<int> permutation1,
-        IReadOnlyList<int> permutation2)
-    {
-        if (permutation1.Count != permutation2.Count)
-            throw new ArgumentException("Permutations must have the same length");
-
-        int n = permutation1.Count;
-        // A permutation of fewer than two markers has no internal adjacency, hence no breakpoint.
-        if (n <= 1) return 0;
-
-        // Relabel to the relative permutation: target maps to the identity 0..n-1, so the
-        // extended permutation is (-1, relative..., n) (Hunter Lecture 16: extended = (0, π, n+1)).
-        var positionMap = new Dictionary<int, int>(n);
-        for (int i = 0; i < n; i++)
-            positionMap[permutation2[i]] = i;
-
-        var relative = permutation1.Select(x => positionMap[x]).ToList();
-
-        // Count breakpoints of the extended permutation. A pair is a breakpoint iff its two values
-        // are not consecutive integers (unsigned definition, Bafna & Pevzner 1998 §2).
-        int breakpoints = 0;
-
-        // Left sentinel boundary: (-1, relative[0]) is a breakpoint iff relative[0] != 0.
-        if (relative[0] != 0)
-            breakpoints++;
-
-        // Internal boundaries.
-        for (int i = 0; i < n - 1; i++)
-        {
-            if (Math.Abs(relative[i + 1] - relative[i]) != 1)
-                breakpoints++;
-        }
-
-        // Right sentinel boundary: (relative[n-1], n) is a breakpoint iff relative[n-1] != n-1.
-        if (relative[n - 1] != n - 1)
-            breakpoints++;
-
-        // Lower bound d(π) ≥ b/2; smallest satisfying integer is ⌈b/2⌉ = (b + 1) / 2.
-        return (breakpoints + 1) / MaxBreakpointsRemovedPerReversal;
-    }
-
-    // --- Conserved gene clusters: common intervals of permutations (Uno & Yagiura 1998/2000;
-    //     Heber & Stoye 2001; common-interval definition per Bui-Xuan, Habib & Paul 2013) ---
-    // Each genome is read as the sequence of ortholog-GROUP labels of its genes (in chromosomal
-    // order). A CONSERVED GENE CLUSTER is a COMMON INTERVAL: "a set of integers that is an interval
-    // of each Pk" (Bui-Xuan, Habib & Paul 2013, Def. 1, citing Uno & Yagiura) — i.e. a set of
-    // ortholog groups that occupies a *contiguous window* (interval) in EVERY genome. An interval of
-    // a permutation is the SET of ALL elements in some window [i,j] (Bui-Xuan et al. §2; Didier et
-    // al. 2013 §2 for the sequence/duplicate case), so no foreign group may sit between members.
-    // Intervals are defined only for i < j, so a cluster has size >= 2; the whole set is always a
-    // (trivial) common interval. The strict model is gap-free; see Evidence Assumption 1 for maxGap.
-
-    /// <summary>Smallest meaningful common interval has size 2 (interval defined only for i &lt; j; Bui-Xuan et al. 2013 §2).</summary>
+    /// <summary>Smallest meaningful cluster has size 2 (intervals are defined for i &lt; j; Bui-Xuan et al. 2013 §2).</summary>
     private const int MinCommonIntervalSize = 2;
 
     /// <summary>
-    /// Finds conserved gene clusters across multiple genomes as <b>common intervals</b> of the
-    /// ortholog-group permutations: a set of ortholog-group labels that occupies a contiguous window
-    /// (interval) in <i>every</i> genome. This is the common-interval gene-cluster model of Uno &amp;
-    /// Yagiura (2000, <i>Algorithmica</i> 26(2):290–309) and Heber &amp; Stoye (2001, CPM, LNCS 2089:207–218);
-    /// formal definition per Bui-Xuan, Habib &amp; Paul (2013, arXiv:1304.5140, Def. 1): "a set of integers
-    /// that is an interval of each Pₖ". Genes are mapped to their ortholog group via
-    /// <paramref name="orthologGroups"/>; genes with no group are treated as window-breaking non-members.
+    /// Finds gene clusters conserved in all genomes. With <paramref name="maxGap"/> = 0 (default) the
+    /// result is every <b>common interval</b>: a set of ortholog groups that is exactly the content of a
+    /// contiguous window in <i>every</i> genome (Uno &amp; Yagiura 2000; Heber &amp; Stoye 2001; paralogs:
+    /// Didier et al. 2013). With <paramref name="maxGap"/> &gt; 0 the result is the <b>gene teams</b> of
+    /// <see cref="FindGeneTeams"/> (maximal sets only). Genes with no group in
+    /// <paramref name="orthologGroups"/> are non-members.
     /// </summary>
-    /// <param name="genomes">Genomes, each a gene list in chromosomal order.</param>
-    /// <param name="orthologGroups">Map: gene id → ortholog-group id (the alphabet of group labels).</param>
-    /// <param name="minClusterSize">Minimum number of distinct ortholog groups per reported cluster (≥ 2). Default 3.</param>
-    /// <param name="maxGap">
-    /// Retained for API/MCP backward compatibility. The validated behaviour is the strict (gap-free)
-    /// common-interval model: clusters are contiguous windows in every genome. See Evidence Assumption 1.
-    /// </param>
-    /// <returns>The conserved clusters, each as the sorted list of its ortholog-group labels, in a deterministic order.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="genomes"/> or <paramref name="orthologGroups"/> is null.</exception>
+    /// <param name="genomes">Genomes, each a gene list in chromosomal order; <see cref="Gene.GenomeId"/> names the chromosome.</param>
+    /// <param name="orthologGroups">Map: gene id → ortholog-group id.</param>
+    /// <param name="minClusterSize">Minimum number of distinct ortholog groups per cluster (raised to 2). Default 3.</param>
+    /// <param name="maxGap">Maximum number of other genes between neighbouring members of a cluster. Default 0 (contiguous).</param>
+    /// <returns>Clusters as ordinally sorted group-label lists, ordered by size then labels; empty for fewer than two genomes.</returns>
+    /// <exception cref="ArgumentNullException">A genome list, genome or map is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxGap"/> is negative.</exception>
     public static IEnumerable<IReadOnlyList<string>> FindConservedClusters(
         IReadOnlyList<IReadOnlyList<Gene>> genomes,
         IReadOnlyDictionary<string, string> orthologGroups,
         int minClusterSize = 3,
-        int maxGap = 2)
+        int maxGap = 0)
     {
         ArgumentNullException.ThrowIfNull(genomes);
         ArgumentNullException.ThrowIfNull(orthologGroups);
-        _ = maxGap; // strict gap-free model; parameter kept for signature/MCP compatibility (Evidence Assumption 1).
+        ArgumentOutOfRangeException.ThrowIfNegative(maxGap);
 
-        // A common interval is a *family* notion (K ≥ 2 permutations): with fewer than two genomes
-        // every window is trivially "common", so the conserved-cluster question is vacuous.
+        if (maxGap > 0)
+            return FindGeneTeams(genomes, orthologGroups, maxGap, minClusterSize);
+
         if (genomes.Count < MinCommonIntervalSize)
             return Array.Empty<IReadOnlyList<string>>();
 
-        int effectiveMin = Math.Max(minClusterSize, MinCommonIntervalSize);
-
-        // Read each genome as its ordered sequence of ortholog-group labels.
-        var groupSequences = new List<string[]>(genomes.Count);
-        foreach (var genome in genomes)
-        {
-            var labels = new string[genome.Count];
-            for (int i = 0; i < genome.Count; i++)
-                labels[i] = orthologGroups.TryGetValue(genome[i].Id, out string? grp) ? grp : NoGroupSentinel;
-            groupSequences.Add(labels);
-        }
-
-        // Candidate cluster sets = the group set of every contiguous window of the first genome that
-        // contains no non-member sentinel. (Every common interval is, in particular, an interval of
-        // genome 0, so enumerating genome-0 windows is complete.)
-        var candidates = new HashSet<string>(StringComparer.Ordinal); // canonical key per distinct set
-        var byKey = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
-
-        string[] g0 = groupSequences[0];
-        for (int start = 0; start < g0.Length; start++)
-        {
-            var set = new SortedSet<string>(StringComparer.Ordinal);
-            for (int end = start; end < g0.Length; end++)
-            {
-                string label = g0[end];
-                if (string.Equals(label, NoGroupSentinel, StringComparison.Ordinal))
-                    break; // a window cannot contain a non-member group (interval = set of ALL window elements).
-
-                set.Add(label);
-                if (set.Count < effectiveMin)
-                    continue;
-
-                string key = string.Join("\u0001", set);
-                if (candidates.Add(key))
-                    byKey[key] = new SortedSet<string>(set, StringComparer.Ordinal);
-            }
-        }
-
-        // Keep only candidate sets that are an interval in EVERY genome (common interval).
-        var reported = new List<IReadOnlyList<string>>();
-        foreach (var key in candidates)
-        {
-            var set = byKey[key];
-            bool commonToAll = true;
-            for (int g = 0; g < groupSequences.Count && commonToAll; g++)
-                commonToAll = IsIntervalOf(groupSequences[g], set);
-
-            if (commonToAll)
-                reported.Add(set.ToList());
-        }
-
-        // Deterministic, order-independent output: by size, then lexicographically by joined labels.
-        reported.Sort((a, b) =>
-        {
-            int c = a.Count.CompareTo(b.Count);
-            if (c != 0) return c;
-            return string.CompareOrdinal(string.Join("\u0001", a), string.Join("\u0001", b));
-        });
-
-        return reported;
+        var (sequences, labels) = EncodeClusterGenomes(genomes, orthologGroups);
+        return SortClusters(EnumerateCommonIntervals(sequences, labels, Math.Max(minClusterSize, MinCommonIntervalSize)));
     }
-
-    /// <summary>Sentinel label for genes with no ortholog group; it can never be a cluster member and breaks windows.</summary>
-    private const string NoGroupSentinel = "\0__NOGROUP__\0";
 
     /// <summary>
-    /// Tests whether <paramref name="set"/> is an interval of the group sequence: there exists a
-    /// contiguous window whose set of group labels equals exactly <paramref name="set"/> (Bui-Xuan,
-    /// Habib &amp; Paul 2013 §2: an interval is the set of all elements of a window; Didier et al. 2013
-    /// §2 for sequences with duplicates — any matching location suffices).
+    /// Finds <b>gene teams</b> (max-gap clusters) of two or more genomes: a set of ortholog groups that in
+    /// every genome is the content of a chain of member genes, on one chromosome, with at most
+    /// <paramref name="maxGap"/> other genes between neighbours (δ = maxGap + 1), such that these chains
+    /// cannot be extended together with a larger set (He &amp; Goldwasser 2005, Definitions 7-11; Béal et al.
+    /// 2004 for one gene per group). Member order is free. Teams are found by their divide-and-conquer:
+    /// restrict every genome to the common groups and cut at gaps larger than δ until nothing changes.
     /// </summary>
-    private static bool IsIntervalOf(string[] sequence, SortedSet<string> set)
+    /// <param name="genomes">Genomes, each a gene list in chromosomal order; <see cref="Gene.GenomeId"/> names the chromosome.</param>
+    /// <param name="orthologGroups">Map: gene id → ortholog-group id.</param>
+    /// <param name="maxGap">Maximum number of other genes between neighbouring members (0 = adjacent).</param>
+    /// <param name="minClusterSize">Minimum number of distinct ortholog groups per team (raised to 2).</param>
+    /// <returns>Distinct teams as ordinally sorted group-label lists, ordered by size then labels.</returns>
+    public static IReadOnlyList<IReadOnlyList<string>> FindGeneTeams(
+        IReadOnlyList<IReadOnlyList<Gene>> genomes,
+        IReadOnlyDictionary<string, string> orthologGroups,
+        int maxGap,
+        int minClusterSize = 2)
     {
-        int target = set.Count;
-        for (int start = 0; start < sequence.Length; start++)
+        ArgumentNullException.ThrowIfNull(genomes);
+        ArgumentNullException.ThrowIfNull(orthologGroups);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxGap);
+
+        if (genomes.Count < MinCommonIntervalSize)
+            return Array.Empty<IReadOnlyList<string>>();
+
+        int minSize = Math.Max(minClusterSize, MinCommonIntervalSize);
+        var (sequences, labels) = EncodeClusterGenomes(genomes, orthologGroups);
+        // Positions are gene ranks; a chromosome separator is kept further than any gap.
+        long delta = maxGap + 1L;
+        var positions = new long[sequences.Length][];
+        var whole = new int[sequences.Length][];
+        for (int g = 0; g < sequences.Length; g++)
         {
-            if (!set.Contains(sequence[start]))
+            var sequence = sequences[g];
+            positions[g] = new long[sequence.Length];
+            long offset = 0;
+            for (int i = 0; i < sequence.Length; i++)
+            {
+                if (sequence[i] == ChromosomeBreak)
+                    offset += delta;
+                positions[g][i] = i + offset;
+            }
+
+            whole[g] = Enumerable.Range(0, sequence.Length).Where(i => sequence[i] >= 0).ToArray();
+        }
+
+        var teams = new List<List<string>>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<int[][]>();
+        pending.Push(whole);
+        while (pending.Count > 0)
+        {
+            var parts = pending.Pop();
+            var common = new HashSet<int>(parts[0].Select(i => sequences[0][i]));
+            for (int g = 1; g < parts.Length; g++)
+                common.IntersectWith(parts[g].Select(i => sequences[g][i]));
+            if (common.Count < minSize)
                 continue;
 
-            var window = new HashSet<string>(StringComparer.Ordinal);
-            for (int end = start; end < sequence.Length; end++)
+            bool split = false;
+            for (int g = 0; g < parts.Length && !split; g++)
             {
-                if (!set.Contains(sequence[end]))
-                    break; // foreign element inside the window → not this location.
+                var kept = parts[g].Where(i => common.Contains(sequences[g][i])).ToArray();
+                parts[g] = kept;
+                int start = 0;
+                for (int i = 1; i <= kept.Length; i++)
+                {
+                    if (i < kept.Length && positions[g][kept[i]] - positions[g][kept[i - 1]] <= delta)
+                        continue;
+                    if (start == 0 && i == kept.Length)
+                        break; // a single δ-run: nothing to cut.
 
-                window.Add(sequence[end]);
-                if (window.Count == target)
-                    return true; // window's set == set (no foreign elements, all members present).
+                    var child = (int[][])parts.Clone();
+                    child[g] = kept[start..i];
+                    pending.Push(child);
+                    start = i;
+                    split = true;
+                }
+            }
+
+            if (split)
+                continue;
+
+            // Every genome is one δ-run over the same groups: a team.
+            AddCluster(common.Select(c => labels[c]), seen, teams);
+        }
+
+        return SortClusters(teams);
+    }
+
+    // Sequence codes that are not ortholog groups.
+    private const int NonMember = -1;
+    private const int ChromosomeBreak = -2;
+
+    /// <summary>Encodes each genome as group numbers, chromosome by chromosome (list order within a chromosome).</summary>
+    private static (int[][] Sequences, List<string> Labels) EncodeClusterGenomes(
+        IReadOnlyList<IReadOnlyList<Gene>> genomes,
+        IReadOnlyDictionary<string, string> orthologGroups)
+    {
+        var codes = new Dictionary<string, int>(StringComparer.Ordinal);
+        var labels = new List<string>();
+        var sequences = new int[genomes.Count][];
+        for (int g = 0; g < genomes.Count; g++)
+        {
+            ArgumentNullException.ThrowIfNull(genomes[g]);
+            var sequence = new List<int>(genomes[g].Count);
+            foreach (var chromosome in genomes[g].GroupBy(x => x.GenomeId ?? string.Empty, StringComparer.Ordinal))
+            {
+                if (sequence.Count > 0)
+                    sequence.Add(ChromosomeBreak);
+                foreach (var gene in chromosome)
+                {
+                    int code = NonMember;
+                    if (orthologGroups.TryGetValue(gene.Id, out string? group) && group is not null &&
+                        !codes.TryGetValue(group, out code))
+                    {
+                        codes[group] = code = labels.Count;
+                        labels.Add(group);
+                    }
+
+                    sequence.Add(code);
+                }
+            }
+
+            sequences[g] = sequence.ToArray();
+        }
+
+        return (sequences, labels);
+    }
+
+    /// <summary>
+    /// All common intervals of the sequences in O(k·n²) plus output size: the candidate sets are the
+    /// windows of the first sequence, grown to the right from every start; in each other sequence the
+    /// positions of the members are marked incrementally and merged into runs, and a set of size c is an
+    /// interval there iff some run holds c distinct groups (table of distinct counts per window, as in
+    /// Algorithm CI of Schmidt &amp; Stoye 2004).
+    /// </summary>
+    private static List<List<string>> EnumerateCommonIntervals(int[][] sequences, List<string> labels, int minSize)
+    {
+        int groups = labels.Count;
+        var others = sequences.Length - 1;
+        var occurrences = new List<int>[others][];
+        var distinct = new int[others][][];
+        var marked = new bool[others][];
+        var runStart = new int[others][];
+        var runEnd = new int[others][];
+        for (int g = 0; g < others; g++)
+        {
+            var sequence = sequences[g + 1];
+            int n = sequence.Length;
+            marked[g] = new bool[n];
+            runStart[g] = new int[n];
+            runEnd[g] = new int[n];
+            occurrences[g] = new List<int>[groups];
+            for (int c = 0; c < groups; c++)
+                occurrences[g][c] = new List<int>();
+
+            distinct[g] = new int[n][];
+            var lastStart = new int[groups];
+            Array.Fill(lastStart, -1);
+            for (int a = 0; a < n; a++)
+            {
+                if (sequence[a] < 0)
+                {
+                    distinct[g][a] = Array.Empty<int>();
+                    continue;
+                }
+
+                occurrences[g][sequence[a]].Add(a);
+                // distinct[a][b - a]: groups in [a, b], up to the next non-member.
+                int end = a;
+                while (end < n && sequence[end] >= 0)
+                    end++;
+                var row = new int[end - a];
+                int count = 0;
+                for (int b = a; b < end; b++)
+                {
+                    if (lastStart[sequence[b]] != a)
+                    {
+                        lastStart[sequence[b]] = a;
+                        count++;
+                    }
+
+                    row[b - a] = count;
+                }
+
+                distinct[g][a] = row;
             }
         }
 
-        return false;
+        var result = new List<List<string>>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var first = sequences[0];
+        var members = new List<int>();
+        var lastSeen = new int[groups];
+        Array.Fill(lastSeen, -1);
+        for (int start = 0; start < first.Length; start++)
+        {
+            members.Clear();
+            foreach (var flags in marked)
+                Array.Clear(flags);
+
+            bool exhausted = false;
+            for (int end = start; end < first.Length && first[end] >= 0 && !exhausted; end++)
+            {
+                int group = first[end];
+                if (lastSeen[group] == start)
+                    continue;
+
+                lastSeen[group] = start;
+                members.Add(group);
+                bool common = true;
+                for (int g = 0; g < others; g++)
+                {
+                    bool found = false;
+                    foreach (int p in occurrences[g][group])
+                    {
+                        marked[g][p] = true;
+                        int left = p > 0 && marked[g][p - 1] ? runStart[g][p - 1] : p;
+                        int right = p + 1 < marked[g].Length && marked[g][p + 1] ? runEnd[g][p + 1] : p;
+                        runStart[g][right] = left;
+                        runEnd[g][left] = right;
+                        found |= distinct[g][left][right - left] == members.Count;
+                    }
+
+                    // A group absent from one genome rules out every larger window too.
+                    exhausted |= occurrences[g][group].Count == 0;
+                    common &= found;
+                }
+
+                if (common && members.Count >= minSize)
+                    AddCluster(members.Select(c => labels[c]), seen, result);
+            }
+        }
+
+        return result;
     }
+
+    private static void AddCluster(IEnumerable<string> members, HashSet<string> seen, List<List<string>> clusters)
+    {
+        var sorted = members.ToList();
+        sorted.Sort(StringComparer.Ordinal);
+        if (seen.Add(string.Join("\u0001", sorted)))
+            clusters.Add(sorted);
+    }
+
+    /// <summary>Deterministic, genome-order-independent output: by size, then lexicographically by joined labels.</summary>
+    private static IReadOnlyList<IReadOnlyList<string>> SortClusters(List<List<string>> clusters)
+        => clusters
+            .OrderBy(c => c.Count)
+            .ThenBy(c => string.Join("\u0001", c), StringComparer.Ordinal)
+            .ToList<IReadOnlyList<string>>();
 
     // --- Average Nucleotide Identity (ANI) — Goris et al. 2007 (ANIb) ---
     // ANI of two genomes is the mean nucleotide identity of the conserved (alignable) genomic

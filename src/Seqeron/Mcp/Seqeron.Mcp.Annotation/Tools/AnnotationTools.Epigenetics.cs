@@ -408,11 +408,91 @@ public partial class AnnotationTools
                 : null);
     }
 
+    /// <summary>Align bisulfite reads to a reference (Bismark scheme).</summary>
+    [McpServerTool(Name = "align_bisulfite_reads", Title = "Epigenetics — Align Bisulfite Reads (Bismark)", ReadOnly = true)]
+    [Description("Align single-end bisulfite reads like bismark --bowtie2 (Krueger & Andrews 2011): reads and the reference are converted C->T / G->A in silico, aligned end-to-end with the library's Bowtie 2 port to the four strands (OT, OB; with library NonDirectional also CTOT, CTOB; Pbat = CTOT/CTOB only) and the unique best hit is kept (Bismark check_results_single_end; --score_min L,0,-0.2, gaps 5+3n, mismatch 6, --ignore-quals). Returns per read status (Unique / Unaligned / Ambiguous / ContextUnavailable), chromosome, 0-based position, strand, CIGAR, alignment score, second-best score and Bismark MAPQ, plus the mapping-report counts. The index is rebuilt per read and instance, so keep the reference to a few hundred kb.")]
+    public static AlignBisulfiteReadsResult AlignBisulfiteReads(
+        [Description("Reference chromosomes (unique names)")] IReadOnlyList<BisulfiteChromosomeDto> chromosomes,
+        [Description("Single-end reads (name, sequence, optional Phred+33 qualities)")] IReadOnlyList<BisulfiteReadInputDto> reads,
+        [Description("Library: Directional (default), NonDirectional or Pbat")] string library = "Directional",
+        [Description("Bismark --score_min intercept of L,intercept,slope; default 0")] double scoreMinIntercept = 0.0,
+        [Description("Bismark --score_min slope; default -0.2 (minimum score -0.2 x read length)")] double scoreMinSlope = -0.2)
+    {
+        var genome = ToGenome(chromosomes);
+        var alignments = EpigeneticsAnalyzer.AlignBisulfiteReads(genome, ToReadInputs(reads), ToAlignmentOptions(library, scoreMinIntercept, scoreMinSlope));
+        return new AlignBisulfiteReadsResult(
+            alignments.Select(a => new BisulfiteAlignmentDto(
+                a.ReadName, a.Status.ToString(), a.Chromosome,
+                a.Strand is null ? null : a.Position, a.Strand is null ? null : a.ReferenceEnd,
+                a.Strand?.ToString(), a.Cigar, a.Strand is null ? null : a.Score, a.SecondBestScore, a.Strand is null ? null : a.Mapq)).ToList(),
+            ToReportDto(EpigeneticsAnalyzer.SummarizeBisulfiteAlignments(alignments)));
+    }
+
+    /// <summary>Bismark chain: align bisulfite reads, then call methylation.</summary>
+    [McpServerTool(Name = "methylation_from_bisulfite_reads", Title = "Epigenetics — Methylation From Unaligned Bisulfite Reads (Bismark)", ReadOnly = true)]
+    [Description("The Bismark chain for single-end reads: align_bisulfite_reads, then methylation_call + methylation extractor on the uniquely aligned reads (per-cytosine methylated / unmethylated calls on both strands, per chromosome, with optional M-bias end trimming and a base-quality filter). Gapped alignments are called on Bismark's read-aligned context; a cytosine whose gapped reads see a different context is reported once per context, as Bismark's context files do.")]
+    public static MethylationFromBisulfiteReadsResult MethylationFromBisulfiteReads(
+        [Description("Reference chromosomes (unique names)")] IReadOnlyList<BisulfiteChromosomeDto> chromosomes,
+        [Description("Single-end reads (name, sequence, optional Phred+33 qualities)")] IReadOnlyList<BisulfiteReadInputDto> reads,
+        [Description("Library: Directional (default), NonDirectional or Pbat")] string library = "Directional",
+        [Description("Contexts to report: any of CpG, CHG, CHH (case-insensitive); default [\"CpG\"]")] IReadOnlyList<string>? contexts = null,
+        [Description("Bismark --score_min intercept; default 0")] double scoreMinIntercept = 0.0,
+        [Description("Bismark --score_min slope; default -0.2")] double scoreMinSlope = -0.2,
+        [Description("Bases ignored at the 5' end of every read (Bismark --ignore); default 0")] int ignoreFivePrime = 0,
+        [Description("Bases ignored at the 3' end of every read (Bismark --ignore_3prime); default 0")] int ignoreThreePrime = 0,
+        [Description("Skip calls of bases with Phred quality below this value (needs qualities on every read); default 0 = off")] int minBaseQuality = 0)
+    {
+        var genome = ToGenome(chromosomes);
+        var contextSet = ParseCytosineContexts(contexts is { Count: > 0 } ? contexts : new[] { "CpG" }, nameof(contexts));
+        var options = new EpigeneticsAnalyzer.BisulfiteCallingOptions
+        {
+            IgnoreFivePrime = ignoreFivePrime,
+            IgnoreThreePrime = ignoreThreePrime,
+            MinBaseQuality = minBaseQuality,
+        };
+
+        var alignments = EpigeneticsAnalyzer.AlignBisulfiteReads(genome, ToReadInputs(reads), ToAlignmentOptions(library, scoreMinIntercept, scoreMinSlope));
+        var sites = EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteAlignments(genome, alignments, contextSet, options);
+        return new MethylationFromBisulfiteReadsResult(
+            sites.Select(kv => new ChromosomeMethylationSitesDto(kv.Key, kv.Value.Select(ToDto).ToList())).ToList(),
+            ToReportDto(EpigeneticsAnalyzer.SummarizeBisulfiteAlignments(alignments)));
+    }
+
+    private static EpigeneticsAnalyzer.BisulfiteGenome ToGenome(IReadOnlyList<BisulfiteChromosomeDto> chromosomes)
+    {
+        if (chromosomes is not { Count: > 0 })
+            throw new ArgumentException("Give at least one reference chromosome", nameof(chromosomes));
+        return new EpigeneticsAnalyzer.BisulfiteGenome(chromosomes.Select(c => new KeyValuePair<string, string>(c.Name, c.Sequence)));
+    }
+
+    private static List<EpigeneticsAnalyzer.BisulfiteReadInput> ToReadInputs(IReadOnlyList<BisulfiteReadInputDto> reads)
+    {
+        ArgumentNullException.ThrowIfNull(reads);
+        return reads.Select(r => new EpigeneticsAnalyzer.BisulfiteReadInput(r.Name, r.Sequence, r.Qualities)).ToList();
+    }
+
+    private static EpigeneticsAnalyzer.BisulfiteAlignmentOptions ToAlignmentOptions(string library, double intercept, double slope)
+    {
+        if (double.IsNaN(intercept) || double.IsInfinity(intercept) || double.IsNaN(slope) || double.IsInfinity(slope))
+            throw new ArgumentException("The score_min intercept and slope must be finite numbers", nameof(intercept));
+        return new EpigeneticsAnalyzer.BisulfiteAlignmentOptions
+        {
+            Library = ParseDmrChoice(library, nameof(library),
+                ("Directional", EpigeneticsAnalyzer.BisulfiteLibrary.Directional),
+                ("NonDirectional", EpigeneticsAnalyzer.BisulfiteLibrary.NonDirectional),
+                ("Pbat", EpigeneticsAnalyzer.BisulfiteLibrary.Pbat)),
+            ScoreMin = new Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction('L', intercept, slope),
+        };
+    }
+
+    private static BisulfiteAlignmentReportDto ToReportDto(EpigeneticsAnalyzer.BisulfiteAlignmentReport r) =>
+        new(r.Sequences, r.UniqueBest, r.Unaligned, r.Ambiguous, r.ContextUnavailable, r.PerStrand[0], r.PerStrand[1], r.PerStrand[2], r.PerStrand[3]);
+
     private static EpigeneticsAnalyzer.ReadInterval ToInterval(ReadIntervalDto r) =>
         new(r.Chromosome, r.Start, r.End, r.ReverseStrand);
 
     private static EpigeneticsAnalyzer.BisulfiteRead ToRead(BisulfiteReadDto r) =>
-        new(r.ReadSequence, r.StartPosition, r.ReverseStrand) { ComplementaryStrand = r.ComplementaryStrand, Qualities = r.Qualities };
+        new(r.ReadSequence, r.StartPosition, r.ReverseStrand) { ComplementaryStrand = r.ComplementaryStrand, Qualities = r.Qualities, Cigar = r.Cigar };
 
     private static EpigeneticsAnalyzer.BisulfiteReadPair ToReadPair(BisulfiteReadPairDto p) =>
         new(ToRead(p.Read1), ToRead(p.Read2));

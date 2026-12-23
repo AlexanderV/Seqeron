@@ -138,6 +138,11 @@ and is ignored. Null or empty `sequence`/`referenceSequence` produce empty resul
    and globally.
 4. **Control / merge (optional):** estimate the non-conversion rate from an unmethylated control and use it as the
    binomial-gate background; pool the two strands of each CpG.
+5. **Alignment (optional, Bismark scheme, single-end):** convert every read C->T (G->A for non-directional / PBAT libraries) and the genome C->T and
+   G->A in silico; align end-to-end with the Bowtie 2 port (`--score_min L,0,-0.2`, gaps 5+3n, `--ignore-quals`) to the strand instances of the library
+   (directional OT/OB; non-directional also CTOT/CTOB; PBAT CTOT/CTOB); keep the unique best hit by Bismark's `check_results_single_end` rule
+   (alignments keyed by position, `AS == XS` ambiguous, tie of the two best candidates ambiguous, second-best update rule); drop reads whose
+   2-base context flank leaves the chromosome; hand the unique reads (with the CIGAR) to the calling of step 2.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
@@ -179,6 +184,7 @@ and is ignored. Null or empty `sequence`/`referenceSequence` produce empty resul
 - `EpigeneticsAnalyzer.MergeStrands(sites, includeChg, maxDiscordance[, out discordantPairs])`.
 - `EpigeneticsAnalyzer.SimulateBisulfiteConversion(sequence, methylatedPositions, reverseStrand)` and `(…, nonConversionRate, seed | random, reverseStrand)`.
 - `EpigeneticsAnalyzer.GenerateMethylationProfile(sites)`: per-context weighted aggregation.
+- `BisulfiteGenome`, `EpigeneticsAnalyzer.AlignBisulfiteReads(genome, reads, BisulfiteAlignmentOptions)`, `SummarizeBisulfiteAlignments`, `CalculateMethylationFromBisulfiteAlignments`, `CalculateMethylationFromBisulfiteReads` ([EpigeneticsAnalyzer.BisulfiteAlignment.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs)): Bismark read alignment (A17); `BisulfiteRead.Cigar` gives the gapped-read context.
 
 ### 5.2 Current Behavior
 
@@ -205,6 +211,7 @@ one fixed two-character pattern in one pass — O(n) scanning is already optimal
 - Per-context weighted methylation level Σ(meth)/Σ(meth+unmeth) (Schultz 2012) [4].
 
 - M-bias trimming, mate-overlap removal and the M-bias table — equal to the Bismark v0.24.2 `bismark_methylation_extractor` on 240 generated single- and paired-end cases (8251 calls) [9].
+- Single-end read alignment (A17) — equal to Bismark v0.24.2 + bowtie2 2.5.2 on 714 simulated reads over a 50 kb two-chromosome genome in the directional, non-directional and PBAT modes: chromosome, position, strand, CIGAR, AS, XS and MAPQ agree for every read (23 gapped unique reads included); the calls of the chain equal `bismark_methylation_extractor` (5565 cytosines / 6623 calls non-directional, 3942 / 4400 directional, 2101 / 2241 PBAT) [5, 9]. The committed oracle is a 300-read / 21.9 kb subset (`TestData/Epigenetics/bismark_aligner_*`). Gapped reads are called on Bismark's read-aligned pseudo-genomic string (deletions omitted, insertions / soft clips `X`, 2 flank bases each side), so a cytosine near an indel can get another context than on the reference; a cytosine called in two contexts is reported once per context.
 
 **Intentionally simplified:**
 
@@ -212,8 +219,8 @@ one fixed two-character pattern in one pass — O(n) scanning is already optimal
 
 **Not implemented:**
 
-- Read alignment (this unit calls methylation from reads that are already aligned without indels; **users should rely on:**
-  Bismark/bwa-meth for mapping).
+- Paired-end read alignment (single-end only; paired-end calling of aligned mates is provided, but a gapped CIGAR is rejected there).
+- Bismark options other than library type and `--score_min` (e.g. `-N`/`-L` seed settings, `--local`, `--ambig_bam`, `--un`), and the Bowtie 2 index is built per read and instance, so alignment is meant for references up to a few hundred kb (see LIMITATIONS proposal in review B15).
 
 ### 5.4 Deviations and Assumptions
 
@@ -240,7 +247,7 @@ one fixed two-character pattern in one pass — O(n) scanning is already optimal
 
 ### 6.2 Limitations
 
-No read alignment and no CIGAR/indel handling; the default tuple overload calls CpG on the top strand only (the
+Read alignment is single-end and per-call indexed (references up to a few hundred kb); the default tuple overload calls CpG on the top strand only (the
 `BisulfiteRead` overload calls every context on both strands). Significance testing is the binomial gate of
 `GenerateMethylationProfile(sites, rate, fdr)` (EPIGEN-METHYL-001). For full-genome BS-seq use a dedicated aligner/caller; this is a
 correctness-focused reference for the conversion, calling, control-rate and strand-merge formulas.
@@ -284,6 +291,7 @@ levels 1.0 (coverage 10) and 0.0 (coverage 30) give weighted CpG methylation
 
 - Tests: [EpigeneticsAnalyzer_Bisulfite_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/EpigeneticsAnalyzer_Bisulfite_Tests.cs) — covers INV-01..INV-06; [EpigeneticsAnalyzer_BisulfiteCalling_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/EpigeneticsAnalyzer_BisulfiteCalling_Tests.cs) — Bismark / methylpy oracles, INV-07..INV-09
 - Tests: [EpigeneticsAnalyzer_BisulfiteExtraction_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/EpigeneticsAnalyzer_BisulfiteExtraction_Tests.cs) — Bismark extractor oracle, over-conversion
+- Tests: [EpigeneticsAnalyzer_BisulfiteAlignment_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/EpigeneticsAnalyzer_BisulfiteAlignment_Tests.cs) — Bismark aligner / extractor oracles (nd, d, pbat), strands, ambiguity, gapped context
 - Evidence: [EPIGEN-BISULF-001-Evidence.md](../../../docs/Evidence/EPIGEN-BISULF-001-Evidence.md)
 - Related algorithms: [Methylation_Analysis](./Methylation_Analysis.md), [CpG_Site_Detection](./CpG_Site_Detection.md)
 
@@ -303,4 +311,4 @@ levels 1.0 (coverage 10) and 0.0 (coverage 30) give weighted CpG methylation
 
 ## MCP exposure
 
-MCP: `merge_methylation_strands`, `methylation_from_bisulfite` (pairs, trimming, quality), `bisulfite_mbias`, `simulate_bisulfite_conversion`.
+MCP: `merge_methylation_strands`, `methylation_from_bisulfite` (pairs, trimming, quality, cigar), `bisulfite_mbias`, `align_bisulfite_reads`, `methylation_from_bisulfite_reads`, `simulate_bisulfite_conversion`.

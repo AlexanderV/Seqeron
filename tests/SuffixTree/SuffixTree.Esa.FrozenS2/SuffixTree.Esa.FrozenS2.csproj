@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    FROZEN COPY of the project SuffixTree.Esa as it was at the S2 head, commit ff6d7a1e7 (work package S3.6, ADR-006 section 15, decision O-S3-7).
+    Every file under Esa/ is byte for byte the file that `git archive ff6d7a1e7 src/SuffixTree/Algorithms/SuffixTree.Esa` gives (MANIFEST.sha256 lists the SHA-256 of each one,
+    and a test of the test project checks the manifest and, where the commit is in the clone, the git blobs); the only file that is not from that commit is FrozenS2.cs, a facade.
+    The copy is never edited again. It is compiled as an assembly of its own (SuffixTree.Esa.FrozenS2, extern alias FrozenS2 in the tests) and is two things:
+    the S2 reader (a container written by S3 must open in it at the Header, Sections and Structure levels) and the S2 builder (a container written without a separator must be
+    byte for byte what it writes). The settings below are those of src/SuffixTree/Algorithms/SuffixTree.Esa/SuffixTree.Esa.csproj of that commit.
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\SuffixTree\Algorithms\SuffixTree.Core\SuffixTree.Core.csproj" />
+    <ProjectReference Include="..\..\..\src\SuffixTree\Algorithms\SuffixTree.Persistent\SuffixTree.Persistent.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <AnalysisLevel>latest-all</AnalysisLevel>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>SuffixTree.Esa.FrozenS2</AssemblyName>
+    <RootNamespace>SuffixTree.Esa</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- as the original project: the tests see the internals (and the analyzers see the internal classes that only the tests instantiate) -->
+    <InternalsVisibleTo Include="SuffixTree.Esa.Tests" />
+  </ItemGroup>
+
+  <!-- the checked-pointer build of the repository's policy (dotnet test -p:EsaBounds=true) compiles every Buf<T> access with a bounds check, as the original project does -->
+  <PropertyGroup Condition="'$(EsaBounds)' == 'true'">
+    <DefineConstants>$(DefineConstants);ESA_BOUNDS</DefineConstants>
+  </PropertyGroup>
+
+</Project>

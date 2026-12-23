@@ -14,16 +14,20 @@ Find conserved gene clusters (common intervals) across genomes.
 
 ## Description
 
-Finds conserved gene clusters as **common intervals** of the ortholog-group permutations: a set
-of ortholog-group labels that occupies a contiguous window in *every* genome (Uno & Yagiura 2000;
-Heber & Stoye 2001). Genes are mapped to groups via `orthologGroups`; genes with no group break
-windows. Requires at least two genomes (fewer makes the question vacuous → empty). Results are
-sorted by size, then lexicographically. `maxGap` is retained for compatibility but the model is
-strict (gap-free).
+Finds gene clusters conserved in **every** genome. Genes are mapped to ortholog groups via
+`orthologGroups` (genes without a group are non-members); `genomeId` names the chromosome, and a
+cluster never spans two chromosomes.
+
+- `maxGap` = 0 (default): all **common intervals** — sets of groups that are exactly the content of a
+  contiguous window in every genome (Uno & Yagiura 2000; Heber & Stoye 2001; Didier et al. 2013).
+- `maxGap` > 0: **gene teams** (max-gap clusters; Béal et al. 2004; He & Goldwasser 2005) — the maximal
+  sets whose members form, in every genome, a chain with at most `maxGap` other genes between neighbours.
+
+Requires at least two genomes (otherwise empty). Results are sorted by size, then lexicographically.
 
 ## Core Documentation Reference
 
-- Source: [ComparativeGenomics.cs#L915](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L915)
+- Source: [ComparativeGenomics.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs)
 
 ## Input Schema
 
@@ -32,7 +36,7 @@ strict (gap-free).
 | `genomes` | object[][] | Yes | One gene array per genome |
 | `orthologGroups` | object | Yes | Map gene id → ortholog-group id |
 | `minClusterSize` | integer | No | Minimum distinct groups per cluster (default 3, ≥ 2) |
-| `maxGap` | integer | No | Retained for compatibility (default 2) |
+| `maxGap` | integer | No | Other genes allowed between neighbouring members (default 0; > 0 → gene teams) |
 
 ## Output Schema
 
@@ -64,7 +68,8 @@ One genome → **Response:** `{ "clusters": [] }` (a common interval requires �
 
 ## Performance
 
-- **Time Complexity:** O(g · n²) over g genomes of n genes. **Space Complexity:** O(n²) candidate sets.
+- **Common intervals:** O(g · n²) time plus output size over g genomes of n genes; O(n²) memory per genome.
+- **Gene teams:** divide and conquer (He & Goldwasser 2005); O(n²) for two genomes.
 
 ## See Also
 

@@ -18,7 +18,7 @@
 | `EstimatePloidyFromSegmentedDepth(depths, min, max, step, prior)` | ChromosomeAnalyzer | Canonical |
 
 ### Wrappers/Delegates (Smoke Tests Only)
-MCP `analyze_karyotype`, `detect_ploidy`.
+MCP `analyze_karyotype`, `detect_ploidy`, `estimate_ploidy_from_segmented_depth`.
 
 ---
 
@@ -46,6 +46,7 @@ MCP `analyze_karyotype`, `detect_ploidy`.
 | M15 | Median and rounding agree with numpy | Oracle script | numpy; `tools/review/oracles/B19/karyo_ploidy_oracle.py` |
 | M16 | NaN / infinite / negative depth, non-positive expected depth, ploidy < 1 throw | No defined ploidy | Definition of the median ratio |
 | M17 | `EstimatePloidyFromSegmentedDepth` equals Ginkgo on 7 profiles (with and without prior) | Reference implementation | Ginkgo `scripts/process.R` |
+| M18 | Y without X → additional `Nullisomy chrX` (46,YY; 45,Y; 69,YYY); W without Z → `Nullisomy chrZ`; XYY in a triploid, a haploid Y and names such as chrY1 are not flagged | 46,YY "presumed to be non-viable" | PMC9784364 |
 
 ### Should Tests
 
@@ -59,7 +60,7 @@ MCP `analyze_karyotype`, `detect_ploidy`.
 | S6 | AnalyzeKaryotype with custom ploidy level works | Support for polyploid organisms |
 | S7 | `expectedSexChromosomeCount` overrides the default (X0 = 1) | Other sex-determination systems |
 | S8 | `maxPloidy` raises the clamp (6× → 12) | Higher polyploids |
-| S9 | U+017F is not read as S by the folds of the class (`ChromosomeAnalyzer_AsciiFold_Tests`); HOR and SF still inherit the fold of `SequenceAligner` (B09) | `SequenceCase` contract |
+| S9 | U+017F is not read as S by the folds of the class (`ChromosomeAnalyzer_AsciiFold_Tests`); HOR and SF read such a symbol as N | `SequenceCase` contract |
 
 ### Could Tests
 
@@ -136,7 +137,7 @@ ChromosomeAnalyzer_Karyotype_Tests
 │   ├── Between-ploidy confidence (S5)
 │   ├── Single value input
 │   ├── Custom expected depth
-│   ├── Invariant: Ploidy in [1, 8]
+│   ├── Invariant: Ploidy in [1, maxPloidy]
 │   └── Invariant: Confidence in [0, 1]
 ```
 
@@ -161,3 +162,4 @@ None.
 3. **D3:** Default ploidy for empty input is (2, 0) — diploid is most common; zero confidence signals no data
 4. **D4:** Aneuploidy terminology uses absolute copy count per ISCN / Wikipedia Aneuploidy standard
 5. **D5:** Sex chromosomes are assessed by total number; this replaces the earlier exclusion, which contradicted the Evidence row "Turner syndrome (45,X) → Monosomy"
+6. **D6:** The composition is checked only where the total hides a missing obligate chromosome (Y without X, W without Z)

@@ -35,7 +35,7 @@ public sealed class TabixReader : IDisposable
     public static TabixReader Open(string filePath, string? indexPath = null)
     {
         var index = TabixIndex.Load(indexPath ?? FindIndex(filePath));
-        var data = BgzfReader.Open(filePath);
+        var data = BgzfReader.OpenComplete(filePath);
         try
         {
             return new TabixReader(data, index);

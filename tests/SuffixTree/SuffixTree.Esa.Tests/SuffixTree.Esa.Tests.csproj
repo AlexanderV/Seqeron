@@ -35,6 +35,8 @@
     <ProjectReference Include="..\..\..\src\SuffixTree\Algorithms\SuffixTree\SuffixTree.csproj" />
     <!-- v6 persistent tree: the second oracle of the Traverse event stream and of the logical hash (1b.1) -->
     <ProjectReference Include="..\..\..\src\SuffixTree\Algorithms\SuffixTree.Persistent\SuffixTree.Persistent.csproj" />
+    <!-- S3.6: the frozen copy of the S2 head (commit ff6d7a1e7: its reader and its builder), under an extern alias because it has the public type names of SuffixTree.Esa -->
+    <ProjectReference Include="..\SuffixTree.Esa.FrozenS2\SuffixTree.Esa.FrozenS2.csproj" Aliases="FrozenS2" />
   </ItemGroup>
 
 </Project>

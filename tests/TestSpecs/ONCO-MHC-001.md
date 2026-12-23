@@ -3,9 +3,9 @@
 **Test Unit ID:** ONCO-MHC-001
 **Area:** Oncology
 **Algorithm:** MHC-Peptide Binding (length/affinity/%rank classification + matrix-based prediction)
-**Status:** ☐ In Progress
+**Status:** ☑ Validated (B26 review and audit round 1, 2026-12-23)
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-12-23 (B26 review: SMM scale corrected to IEDB `10^score`)
+**Last Updated:** 2026-12-23 (B26 review: SMM scale corrected to IEDB `10^score`; audit round 1: bundled BIMAS 8-/9-mer tables, IEDB SMM dump tool + opt-in test)
 
 ---
 
@@ -25,6 +25,9 @@
 | 8 | Peters & Sette (2005), *BMC Bioinformatics* 6:132 (SMM) | 1 | https://doi.org/10.1186/1471-2105-6-132 | 2026-06-25 |
 | 9 | IEDB `mhc_i` SMM reference implementation (`seqpredictor.py` `SMMMatrix`: `IC50 = 10^(offset + Σ)`) + live IEDB API | 3 | https://downloads.iedb.org/tools/mhci/LATEST/ ; https://tools-cluster-interface.iedb.org/tools_api/mhci/ | 2026-12-23 |
 | 10 | DTU NetMHCpan-4.1 / NetMHCIIpan-4.0 service pages (defaults 0.5/2 and 2/10 %Rank; 8–14-mer options; class II any length) | 3 | https://services.healthtech.dtu.dk/services/NetMHCpan-4.1/ | 2026-12-23 |
+| 11 | epytope 4.0.1 (BSD-3-Clause): the BIMAS coefficient tables (41 dict files, ln coefficients), `PSSM.py` class `BIMAS`, LICENSE | 3 | https://files.pythonhosted.org/packages/6c/36/a053aeb4d1cd9ca8d7b6f8e984bff1e7c1018829d70ed2bf728c1f945e1b/epytope-4.0.1-py3-none-any.whl | 2026-12-23 |
+| 12 | Shao, Liu & Yang (2020), *J Inflamm* 17:10, Table 1: BIMAS scores of four HLA-A\*0201 9-mers (independent whole-peptide values; CC0) | 1 | https://doi.org/10.1186/s12950-020-00240-w | 2026-12-23 |
+| 13 | IEDB MHC-I package licence `LIAI_license.txt` (NPOSL 3.0, §1(a)(b)(c), §5, §17(a)(d)) and the IEDB web API for `method=smm` / `smmpmbec` | 1 / 3 | https://opensource.org/license/nposl-3-0 ; https://tools-cluster-interface.iedb.org/tools_api/mhci/ | 2026-12-23 |
 
 ### 1.2 Key Evidence Points
 
@@ -33,8 +36,9 @@
 3. IC50 tiers: high (strong) < 50 nM, intermediate (weak) < 500 nM, low < 5000 nM — IEDB (#4); the 50/500 nM cutoffs trace to Sette 1994 "≈500 nM (preferably 50 nM or less)".
 4. 500 nM is the binder/non-binder demarcation — Roomp 2010 (PMC2836306), corroborating IEDB.
 5. Class I peptide length: **8–14** (the full NetMHCpan-4.1 class I window; the service offers 8/9/10/11/12/13/14-mer options) — Reynisson 2020. Class II: 13–25 — IEDB (#5). (Within the MHCflurry encoding's 5–15 support, `max_length = 15`.)
-6. The PAN-ALLELE prediction (NetMHCpan neural model) is out of scope. An opt-in MATRIX-BASED predictor is now provided: the BIMAS product rule and the SMM IC50 transform (below). The trained coefficient MATRIX is caller-supplied (no redistributable matrix was obtainable).
+6. The PAN-ALLELE prediction (NetMHCpan neural model) is out of scope. An opt-in MATRIX-BASED predictor is provided: the BIMAS product rule and the SMM IC50 transform (below). The **BIMAS 8-/9-mer tables of 33 alleles are bundled** (epytope 4.0.1, #11; `LoadBundledBimasMatrix`); BIMAS 10-mer tables, other alleles and the IEDB SMM / SMMPMBEC matrices are caller-supplied (SMM: NPOSL 3.0 copyleft, owner decision; `iedb_smm_dump.py` + `LoadIedbSmmMatrix`).
 7. BIMAS scoring (verbatim): running score starts at 1.0, is multiplied by each position's coefficient, then by a final constant → estimated half-time of dissociation (HLA-A2); unlisted residue coefficient = 1.0 — source #7; Parker 1994 (#6) "calculated by multiplying together the corresponding coefficients".
+9. Bundled BIMAS tables: 41 tables (8 eight-mer + 33 nine-mer), 7,220 coefficients + 41 constants, each exactly a decimal with at most 2 significant digits (4.95e-12 from epytope's ln values); A\*02:01 9-mer anchors position 2 L 72, M 52, I 9.9, V 6.3, Q 7.3, position 9 V 14, L 4.3, I 2.1, T 1.5, constant 0.069; four published BIMAS scores reproduced (#12): VLLLTTLLV 437.482, TLLVPAHLV 257.342, LLTTLLVPA 19.425, SVLLLTTLL 6.916.
 8. SMM/IEDB transform (IEDB code, verbatim logic): `score = offset + Σ mat[aa][pos]`, `IC50 = math.pow(10, score)` (nM) — the score is log10(IC50) because the additive model is fitted to log(IC50) (Peters & Sette 2005 #8); the NN-target transform `50000^(1 − x)` is NOT the SMM scale. Real HLA-A\*02:01 matrix: SLYNTVATL 1.70711 → 50.95 nM, SYFPEITHI 3.46711 → 2931.64, GILGFVFTL 1.68711 → 48.65 (IEDB API values) — source #9.
 
 ### 1.3 Documented Corner Cases
@@ -62,6 +66,8 @@
 | `PredictAndClassifySmm(string peptide, PmhcScoringMatrix matrix)` | OncologyAnalyzer | Delegate | `PredictIc50Smm` + `ClassifyBindingAffinity` |
 | `LoadScoringMatrix(IEnumerable<string> lines[, PmhcScoringMethod])` | OncologyAnalyzer | Canonical | caller-supplied matrix loader; default constant = convention identity (BIMAS 1.0, SMM 0.0); only `CONST=VALUE` |
 | `LoadIedbSmmMatrix(IEnumerable<string> lines)` | OncologyAnalyzer | Canonical | IEDB SMM matrix file (`NumCols: L`, 20 rows, offset) loader |
+| `LoadBundledBimasMatrix(string allele, int peptideLength)` | OncologyAnalyzer | Canonical | bundled BIMAS table (8-/9-mer, 33 alleles) in the `BimasHalfLife` convention |
+| `GetBundledBimasAlleles()` | OncologyAnalyzer | Canonical | allele labels + available lengths of the bundled set |
 | `EncodePeptide(string)` | MhcflurryAffinityPredictor | Canonical | BLOSUM62 `left_pad_centered_right_pad` (945) |
 | `EncodePseudosequence(string)` / `GetPseudosequence(string)` | MhcflurryAffinityPredictor | Canonical | bundled 37-residue allele pseudosequence table |
 | `ToIc50(double)` | MhcflurryAffinityPredictor | Canonical | `IC50 = 50000^(1−x)` |
@@ -144,6 +150,16 @@
 | I3 | IEDB loader offset shift | GILGFVFTL, offset 1.2 | 5.0118723362727193 nM, Strong | oracle |
 | I4 | IEDB loader tolerant forms | `Intercept <v>` row, blank lines, CRLF, space separators | accepted | IEDB `generate_cpickle.py` / R reader |
 | I5 | IEDB loader rejects | null; empty; no header; no intercept; 19/duplicate/non-standard residue rows; 8 or 10 values; non-numeric / NaN; two-token intercept | ArgumentNullException / FormatException | strict layout |
+| B1 | Bundled tables: full hash | canonical dump of all 41 tables (7,261 values) | SHA-256 `b0fd5f28…c4359`, 147,719 bytes | oracle `tools/review/oracles/B26/bimas_tables.py` (epytope #11) |
+| B2 | Bundled tables: inventory | `GetBundledBimasAlleles()` | 33 alleles (A 9 / B 20 / C 4), 41 tables, 9-mer for all, 8-mer for B\*08:01 / 27:05 / 35:01 / 39:01 / 40:06 / 51:01 / 51:02 / 52:01; ordinal order; `HLA-B*40` and `HLA-B*04:01` labels | epytope #11 |
+| B3 | Bundled tables: Parker anchors | A\*02:01 9-mer position 2 L 72, M 52, I 9.9, V 6.3, Q 7.3; position 9 V 14, L 4.3, I 2.1, T 1.5; constant 0.069 | exact | Parker 1994 / BIMAS values (#11) |
+| B4 | Whole-peptide scores | NLVPMVATV 159.9696 (= 0.069·72·2.3·14), GILGFVFTL 550.926789732, SLYNTVATL, SYFPEITHI, IVGAETFYV; A\*01:01, B\*07:02, B\*27:05 9-mers; B\*08:01, B\*35:01 8-mers | exact product (1e-12) and epytope `exp(Σ ln c + ln con)` (1e-9) | oracle #11 |
+| B5 | Independent published scores | VLLLTTLLV 437.482, TLLVPAHLV 257.342, LLTTLLVPA 19.425, SVLLLTTLL 6.916 (A\*02:01) | within 0.0005 | Shao 2020 Table 1 (#12) |
+| B6 | Allele spellings | `HLA-A*02:01`, `A*02:01`, `HLA-A0201`, `HLA-A*0201`, `A_0201`, lower case, padded, `HLA-A*02:01:01(:02)`, `Cw*03:01`, `HLA-B*40` (group table ≠ `HLA-B*40:01`) | one shared immutable matrix per table | implementation contract |
+| B7 | Errors | length ∉ {8, 9}; unknown allele (`HLA-A*29:02`, `HLA-A*02`, class II, mouse, garbage, empty, `…N`); allele without that length (A\*02:01 8-mer); null allele | `ArgumentException` (exact type) naming `8 and 9` / the bundled list / the available lengths; `ArgumentNullException` | implementation contract |
+| B8 | Immutability, concurrency | cast of `Rows` / row to mutable interfaces; 64 parallel calls | `NotSupportedException`; consistent results | implementation contract |
+| X1 | IEDB dump (opt-in, `[Explicit]`, `SEQERON_IEDB_SMM_DIR`) | every matrix dumped by `iedb_smm_dump.py` (268 SMM + 270 SMMPMBEC in the review run) | `PredictIc50Smm` = `seqpredictor.py` IC50 (rel 1e-12) for 3 peptides per matrix | IEDB `seqpredictor.py` (#9) |
+| X2 | IEDB API anchors (opt-in) | HLA-A\*02:01 9-mer SMM 50.95 / 2931.64 / 48.65; SMMPMBEC 51.46 / 2880.25 / 45.75 (SLYNTVATL / SYFPEITHI / GILGFVFTL) | within 0.005 nM | live IEDB API 2026-12-23 (#13) |
 | S6 | Strict `<` neighbours | BitDecrement/BitIncrement of 50, 500 nM and of every %Rank cutoff (class I & II); 0 and 100 %Rank; `double.Epsilon` IC50 | stronger class below the cutoff, weaker at/above | INV-4 |
 | MF1 | MHCflurry peptide encoding layout | EncodePeptide("SIINFEKL") | 945 values; positions match `left_pad_centered_right_pad` index layout; pos 0 = BLOSUM62 S-row, pad = X-row | INV-8; `encodable_sequences.py` (#11) |
 | MF2 | MHCflurry peptide length bounds | len 5 & 15 ok; 4 & 16 throw; null throws | encode / `ArgumentOutOfRangeException` / `ArgumentNullException` | INV-8 |
@@ -190,11 +206,13 @@
 | S1–S5 | ✅ Covered | classification half (prior session) |
 | C1 | ✅ Covered | classification half (prior session) |
 | P1–P19e (matrix predictor), I1–I5 (IEDB loader), S6 | ✅ Covered | matrix-based predictor; re-sourced 2026-12-23 |
+| B1–B8 (bundled BIMAS tables) | ✅ Covered | new file `OncologyAnalyzer_BundledBimasMatrix_Tests.cs` (audit round 1, 2026-12-23) |
+| X1–X2 (IEDB dump, opt-in) | ✅ Covered (opt-in) | new file `OncologyAnalyzer_IedbSmmDump_Tests.cs`, `[Explicit]`; run with `SEQERON_IEDB_SMM_DIR` |
 | MF1–MF12 (MHCflurry neural) | ❌ Missing | ported pan-allele affinity predictor (this step) |
 
 ### 5.3 Consolidation Plan
 
-- **Canonical files:** `OncologyAnalyzer_ClassifyMhcBinding_Tests.cs` (classification + matrix predictor) and `MhcflurryAffinityPredictor_PredictIc50_Tests.cs` (MHCflurry neural predictor). Two files because the MHCflurry predictor lives in a separate class (`MhcflurryAffinityPredictor`).
+- **Canonical files:** `OncologyAnalyzer_ClassifyMhcBinding_Tests.cs` (classification + matrix predictor), `OncologyAnalyzer_BundledBimasMatrix_Tests.cs` (bundled BIMAS tables), `OncologyAnalyzer_IedbSmmDump_Tests.cs` (opt-in IEDB dump check) and `MhcflurryAffinityPredictor_PredictIc50_Tests.cs` (MHCflurry neural predictor). Separate files because the MHCflurry predictor lives in a separate class and the bundled-table / opt-in tests need their own fixtures.
 - **Remove:** none.
 
 ### 5.4 Final State After Consolidation
@@ -202,6 +220,8 @@
 | File | Role | Test Count |
 |------|------|------------|
 | OncologyAnalyzer_ClassifyMhcBinding_Tests.cs | canonical (classification + matrix + IEDB loader) | see fixture (B26 review 2026-12-23 added P5a×3, P5d×4, P19–P19e, I1–I5, S6) |
+| OncologyAnalyzer_BundledBimasMatrix_Tests.cs | canonical (bundled BIMAS tables: hash, anchors, scores, names, errors) | 59 (B1–B8) |
+| OncologyAnalyzer_IedbSmmDump_Tests.cs | opt-in `[Explicit]` (needs `SEQERON_IEDB_SMM_DIR`) | 7 (X1–X2) |
 | MhcflurryAffinityPredictor_PredictIc50_Tests.cs | canonical (MHCflurry neural) | 19 (encoders, table, transform, 8 oracle-parity cases, ensemble, chain, loader) |
 
 ### 5.5 Phase 7 Work Queue
@@ -249,7 +269,7 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | The coefficient MATRIX is caller-supplied — no redistributable trained matrix was obtainable (BIMAS CGI dead/unarchived; Parker 1994 paywalled; IEDB SMM non-commercial). Only the published scoring RULES are embedded. | P1–P18, `Predict*`, `LoadScoringMatrix` |
+| 1 | The coefficient MATRIX is bundled only for the BIMAS 8-/9-mer tables of the 33 alleles of epytope 4.0.1; everything else is caller-supplied: BIMAS 10-mer tables (BLOCKED: NIH server 502, `web.archive.org` refused, Parker 1994 full text 403, epytope has none), other alleles, and the IEDB SMM / SMMPMBEC matrices (NPOSL 3.0 copyleft; not embedded, owner decision; `iedb_smm_dump.py` + `LoadIedbSmmMatrix`). The earlier statement "no redistributable, cross-verifiable BIMAS matrix is obtainable" was wrong and is withdrawn. | P1–P18, `Predict*`, `LoadScoringMatrix` |
 
 > **Resolved 2026-06-26:** the earlier assumption "class I accepted length range = 8–11" is removed. The accepted class I range is now the full NetMHCpan-4.1 window **8–14** (`MhcClassIMaxPeptideLength` 11 → 14), within the MHCflurry encoding's 5–15 support; lengths 12/13/14 are oracle-verified (see MF7).
 
@@ -257,4 +277,4 @@
 
 ## 7. Open Questions / Decisions
 
-1. The PAN-ALLELE NetMHCpan neural prediction remains **out of scope**. An opt-in matrix-based predictor (BIMAS product / SMM transform) is now provided; the trained coefficient matrix is caller-supplied because no redistributable, cross-verifiable matrix could be retrieved (the scoring rules ARE fully sourced and cross-verifiable; the weights are not embedded). No model weights are fabricated. The existing classification + defaults are unchanged.
+1. The PAN-ALLELE NetMHCpan neural prediction remains **out of scope**. An opt-in matrix-based predictor (BIMAS product / SMM transform) is now provided; the BIMAS 8-/9-mer coefficient tables are bundled and the rest of the matrix data is caller-supplied (see the assumption above); the "MHCflurry presentation / antigen-processing models" are **not implemented yet** (MHCflurry is Apache-2.0 with open weights, so this is not a licence barrier). No model weights are fabricated. The existing classification + defaults are unchanged.

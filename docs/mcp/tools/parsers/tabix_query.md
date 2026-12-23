@@ -14,7 +14,7 @@ Lines of a BGZF-compressed, tabix/CSI-indexed tab-delimited file (BED, GFF, SAM,
 
 ## Description
 
-Region query on a BGZF-compressed, tabix- or CSI-indexed file (BED, GFF, SAM, VCF, generic), returning the lines `tabix file seq:start-end` returns. The region is 1-based inclusive whatever the file convention; the column layout comes from the index. For BCF use `vcf_query_region`.
+Region query on a BGZF-compressed, tabix- or CSI-indexed file (BED, GFF, SAM, VCF, generic), returning the lines `tabix file seq:start-end` returns. The region is 1-based inclusive whatever the file convention; the column layout comes from the index. For BCF use `vcf_query_region`. A truncated or corrupt file (BGZF without its end-of-file marker included) is an error.
 
 ## Core Documentation Reference
 

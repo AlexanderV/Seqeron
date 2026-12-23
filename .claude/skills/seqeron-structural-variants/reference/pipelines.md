@@ -11,7 +11,7 @@ Tool index: [`tool-map.md`](tool-map.md).
   (discordant if interchromosomal, non-FR, `|insert − mean| > 3·sd`, or `> maxInsertSize`).
 - `cluster_discordant_pairs`: `clusterDistance` = 500, `minSupport` = 2.
 - `find_split_reads`: `minClipLength` = 20 · `cluster_split_reads`: `clusterDistance` = 10, `minSupport` = 2.
-- `assemble_breakpoint_sequence`: `minOverlap` = 10 (reserved; longest-clip heuristic today).
+- `assemble_breakpoint_sequence`: `minOverlap` = 10 (minimum overlap of the overlap-layout-consensus assembler).
 - `find_microhomology`: `maxLength` = 20 (suffix-of-left ∩ prefix-of-right).
 - `segment_copy_number`: `alpha` = 0.01, `permutations` = 10000, `minWidth` = 2 · `identify_cnvs`: `normalCopyNumber` = 2, `minLength` = 0.
 - `filter_svs`: `minQuality` = 0, `minSupport` = 0 (both off; set per caller scale), `minLength` = 50, `maxLength` = 1e8 · `merge_overlapping_svs`: `overlapFraction` = 0.5.
@@ -35,7 +35,7 @@ Provenance
 1) find_discordant_pairs(readPairs,expectedInsertSize=400,insertSizeStdDev=50,maxInsertSize=10000) → discordant pairs
 2) cluster_discordant_pairs(pairs,clusterDistance=500,minSupport=2) → SV variants (type,span,support,quality)
 Cross-check: SV span should contain an independent split-read breakpoint (pipeline 2).
-Envelope: NO guarded unit. Model floor: Simplified signature-then-cluster (SV-DETECT-001); not exhaustive assembly.
+Envelope: NO guarded unit. Model floor: BreakDancerMax port over the supplied pairs (SV-DETECT-001); no assembly.
 Caveat: alpha — validate before use.
 ```
 
@@ -98,7 +98,7 @@ Caveat: alpha.
 2. **[MCP]** `merge_overlapping_svs`(variants, overlapFraction=0.5) → `merged`: same type and chromosomes with
    reciprocal overlap ≥ `overlapFraction` (translocations: both breakends within 1000 bp); union span, first
    id, summed support, max quality.
-3. **[MCP]** `genotype_sv`(sv, refReads, altReads, totalReads) → `genotype` + `quality`
+3. **[MCP]** `genotype_sv`(sv, refReads, altReads) → `genotype` + `quality`
    (SVTyper `bayes_gt`, GQ ≤ 200; no reads → `./.` q0).
 4. **[MCP]** `annotate_svs`(variants, genes) → per-SV `affectedGenes`, `affectedExons` (`GENE:exonN`),
    `functionalImpact` (VEP IMPACT HIGH/MODIFIER), `consequences`, `isPathogenic` (not assessed, false), `populationFrequency` (always 0).
@@ -109,7 +109,7 @@ Caveat: alpha.
 Provenance
 1) filter_svs(variants,minQuality=0,minSupport=0,minLength=50,maxLength=1e8) → passing SVs
 2) merge_overlapping_svs(variants,overlapFraction=0.5) → merged (same type, reciprocal overlap)
-3) genotype_sv(sv,refReads,altReads,totalReads) → genotype + quality (GQ, cap 200)
+3) genotype_sv(sv,refReads,altReads) → genotype + quality (GQ, cap 200)
 4) annotate_svs(variants,genes) → affectedGenes/exons, functionalImpact, isPathogenic
 Envelope: NO guarded unit. annotate_svs populationFrequency is always 0 (no population DB attached).
 Caveat: alpha; not for clinical use.

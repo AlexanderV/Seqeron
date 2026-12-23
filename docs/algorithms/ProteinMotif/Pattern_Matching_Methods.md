@@ -148,9 +148,9 @@ Matching uses .NET `Regex`, restarted after each hit to recover overlapping occu
 
 - Database entries scanned without `-x`: ps_scan lets a greedy element run over X and then discards the hit, which can lose a hit that `-x 0` finds. The default here is `-x 0`, also what ps_scan uses for `-p` patterns.
 
-**Not implemented:**
+**Not implemented in these methods:**
 
-- PROSITE generalized *profiles* (weight matrices) [2]; **users should rely on:** dedicated profile tools (no in-repo alternative).
+- PROSITE generalized *profiles* (weight matrices) [2]; **users should rely on:** `FindPrositeProfileMatches` ([PROSITE_Pattern_Matching](./PROSITE_Pattern_Matching.md) §4.5).
 
 ### 5.4 Deviations and Assumptions
 
@@ -175,7 +175,7 @@ Matching uses .NET `Regex`, restarted after each hit to recover overlapping occu
 
 ### 6.2 Limitations
 
-Patterns only — generalized profiles and position-specific scoring are out of scope. `FindDomains` checks a small fixed signature set, not the full Pfam/PROSITE catalogue.
+These methods match patterns only. Position-specific scoring is provided by `FindPrositeProfileMatches` (PROSITE generalized profiles, [PROSITE_Pattern_Matching](./PROSITE_Pattern_Matching.md) §4.5) and `FindDomainsByHmm` (profile HMMs, [Profile_HMM_Domain_Detection](./Profile_HMM_Domain_Detection.md)). `FindDomains` checks a small fixed signature set, not the full Pfam/PROSITE catalogue.
 
 ## 7. Examples and Related Material
 

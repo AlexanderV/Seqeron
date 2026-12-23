@@ -47,6 +47,7 @@ internal sealed class FastaReader
     private readonly IFastaSink _sink;
     private readonly bool _collect;
     private readonly bool _first;
+    private readonly int _separator;
     private readonly short[] _map = new short[256];
     private readonly SearchValues<byte> _plain;
     private byte[] _clean = [];
@@ -61,6 +62,7 @@ internal sealed class FastaReader
     private bool _crPending;
     private long _crOffset;
     private bool _dead;
+    private long _recordStart;
 
     internal FastaReader(FastaOptions options, IFastaSink sink, bool collectNames = true)
     {
@@ -69,6 +71,7 @@ internal sealed class FastaReader
         _sink = sink;
         _collect = collectNames;
         _first = options.Records == FastaRecords.First;
+        _separator = options.Separator is { } separator ? separator : -1; // work package S3.6: one letter between two records, -1 for none
         bool reject = options.NPolicy == FastaNPolicy.Reject;
         var plain = new List<byte>();
         for (int b = 0; b < 256; b++)
@@ -132,6 +135,11 @@ internal sealed class FastaReader
         if (_atStart && _bomMatched > 0) throw FastaFailure.Create(FastaError.SequenceBeforeHeader, 1, 0, BeforeHeaderMessage);
         if (_crPending) throw FastaFailure.Create(FastaError.LoneCr, Line, _crOffset, CrMessage);
         if (_state == State.Header) FinishHeader();
+        if (_cleanLength > 0)
+        {
+            _sink.Letters(_clean.AsSpan(0, _cleanLength)); // the separator of a last header that has no line feed (S3.6; nothing is left to give without a separator)
+            _cleanLength = 0;
+        }
     }
 
     private void Process(ReadOnlySpan<byte> span)
@@ -290,14 +298,32 @@ internal sealed class FastaReader
         if (plain < 0) plain = seg.Length;
         Span<byte> clean = _clean.AsSpan(_cleanLength);
         seg[..plain].CopyTo(clean);
+        if (_separator >= 0)
+        {
+            int held = seg[..plain].IndexOf((byte)_separator); // the letters of the plain part are their own cleaned letters
+            if (held >= 0) throw SeparatorRefused(held, at + held);
+        }
         for (int i = plain; i < seg.Length; i++)
         {
             short m = _map[seg[i]];
             if (m < 0) throw Refused(seg[i], at + i);
+            if (m == _separator) throw SeparatorRefused(i, at + i);
             clean[i] = (byte)m;
         }
         _cleanLength += seg.Length;
         Letters += seg.Length;
+    }
+
+    /// <summary>A record holds the separator letter: the error names the letter, the record (numbered as the other messages of the reader number it), its name when the pass keeps names, its offset in the record, and (through <see cref="FastaFailure"/>) the line and the byte.</summary>
+    private InvalidDataException SeparatorRefused(int index, long offset)
+    {
+        string name = string.Empty;
+        if (_collect && _nameLength > 0)
+        {
+            string text = Encoding.UTF8.GetString(_name, 0, Math.Min(_nameLength, 64));
+            name = string.Create(CultureInfo.InvariantCulture, $" (\"{text}{(_nameLength > 64 ? "..." : string.Empty)}\")");
+        }
+        return FastaFailure.Create(FastaError.SeparatorInRecord, Line, offset, string.Create(CultureInfo.InvariantCulture, $"the letter '{(char)_separator}' (0x{_separator:X2}) at offset {Letters + index - _recordStart} of record {Records}{name} is the separator letter of FastaOptions.Separator: a record must not hold it (choose a letter that no record holds)"));
     }
 
     private InvalidDataException Refused(byte b, long offset)
@@ -318,6 +344,12 @@ internal sealed class FastaReader
     private void FinishHeader()
     {
         if (_nameTooLong) throw FastaFailure.Create(FastaError.NameTooLong, Line, _headerOffset, string.Create(CultureInfo.InvariantCulture, $"the name of the header has more than {MaxNameBytes} bytes"));
+        if (_separator >= 0 && Records > 0)
+        {
+            _clean[_cleanLength++] = (byte)_separator; // one separator letter between two records: the room is there (a header's line feed is a byte of the piece that is not a letter, so a piece never holds more cleaned letters than bytes)
+            Letters++;
+        }
+        _recordStart = Letters;
         if (_collect)
         {
             ReadOnlySpan<byte> name = _name.AsSpan(0, _nameLength);

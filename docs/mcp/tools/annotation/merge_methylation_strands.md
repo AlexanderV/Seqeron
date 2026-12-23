@@ -18,7 +18,7 @@ Pool the read counts of the two strands of every CpG (optionally CHG) site into 
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.Bisulfite.cs#L205](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L205)
+- Source: [EpigeneticsAnalyzer.Bisulfite.cs#L214](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L214)
 - Algorithm: [Bisulfite_Sequencing_Analysis.md](../../../algorithms/Epigenetics/Bisulfite_Sequencing_Analysis.md)
 
 ## Input Schema

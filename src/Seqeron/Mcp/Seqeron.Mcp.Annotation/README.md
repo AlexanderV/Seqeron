@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **153 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **170 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Annotation
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Annotation"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (153)
+## Tools (170)
 
 | Tool | Description |
 |------|-------------|
@@ -24,12 +24,12 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `annotate_histone_modifications` | Annotate intervals with predicted chromatin state from a histone mark and signal level. |
 | `annotate_regulatory_elements` | Find regulatory regions overlapping a variant. |
 | `annotate_repeats_with_library` | Annotate interspersed repeats against a user-supplied Dfam / RepeatMasker consensus library file (both strands, Smith-Waterman-Gotoh). |
-| `annotate_svs` | Annotate structural variants with overlapping genes and exons and a coarse functional impact (HIGH / MODERATE / MODIFIER / LOW). |
-| `annotate_variant_on_transcripts` | VEP-like annotation: predict consequence, impact, codon/AA change, SIFT/PolyPhen for one variant against transcripts. |
+| `annotate_svs` | Annotate structural variants with overlapping genes and exons, Ensembl VEP consequence terms and IMPACT (HIGH / MODIFIER); pathogenicity is not assessed. |
+| `annotate_variant_on_transcripts` | VEP-like annotation: predict consequence terms, impact and codon/AA change for one variant against transcripts (SIFT/PolyPhen are not computed). |
 | `annotate_variants` | Call and annotate all variants between reference and query (effect + Ti/Tv classification). |
 | `assemble_breakpoint_sequence` | Assemble the junction sequence from split-read clipped sequences (overlap-layout-consensus; null without sequences). |
 | `build_coexpression_network` | Build a gene co-expression network by emitting all gene pairs whose Pearson correlation magnitude meets or exceeds the threshold. |
-| `calculate_conservation` | Compute PhyloP-, PhastCons-, GERP-like conservation scores from per-position multi-species alleles. |
+| `calculate_conservation` | Compute phyloP, phastCons and GERP scores from aligned multi-species columns under an HKY85 neutral model (`neutralTree` required). |
 | `calculate_randfold_pvalue` | randfold randomisation test (Bonnet, Wuyts, Rouze & Van de Peer 2004, Bioinformatics 20:2911; dinucleotide mode randfold -d): the input is MFE-folded (canonical Turner 2004 engine), `iterations` Altschul-Erickson dinucleotide shuffles are folded, and P = (1 + #{shuffle dG <= input dG}) / (iterations + 1) (\|diff\| <= 1e-7 counts |
 | `calculate_tpm` | Compute Transcripts-Per-Million (TPM) and FPKM expression values from per-gene raw counts and gene lengths. |
 | `call_variants` | Detect SNPs and indels between two DNA sequences using global alignment. |
@@ -108,7 +108,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `methylation_from_bisulfite` | Compute per-cytosine methylation levels from bisulfite sequencing reads aligned to a reference (Bismark methylation_call): top-strand read C = methylated / T = unmethylated, bottom-strand read (reverseStrand) G = methylated / A = unmethylated. Contexts default to CpG; CHG/CHH optional. Optionally merge the two strands of each symmetric CpG (Bismark coverage2cytosine --merge_CpG). |
 | `methylation_profile` | Aggregate methylation sites into a global/CpG/CHG/CHH profile of weighted methylation levels (Schultz 2012: Σ methylated reads / Σ reads) with per-position methylation. With nonConversionRate (given, or estimated from unmethylated controlSites as Σ methylated / Σ coverage — methylpy), only sites passing a per-context binomial test (Benjamini-Hochberg FDR) contribute methylated reads (Schultz 2012 Box 1; Lister 2009). subtractNonConversionRate additionally subtracts the rate from every level (Schultz 2012). |
 | `mirna_seed_sequence` | Extract the canonical seed region (positions 2-8) from a miRNA sequence. |
-| `normalize_variant` | Normalize a variant by left-trimming common prefixes and right-trimming common suffixes; |
+| `normalize_variant` | Normalize a variant: trim shared suffix/prefix and, when `referenceSequence` is given, left-align indels (Tan et al. 2015, as `bcftools norm`). |
 | `over_representation_analysis` | Pathway / gene-set over-representation analysis (ORA) using a hypergeometric / Fisher's exact-test approximation. |
 | `parse_gff3` | Parse a GFF3 (SO v1.26) document: percent-decoded fields, multi-valued attributes, stops at `##FASTA`; spec-invalid feature lines are skipped. |
 | `parse_vcf_variant` | Build a Variant record from VCF fields and classify its type. |
@@ -127,16 +127,16 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `predict_genes` | Predict genes from ORFs; `startSelection` LongestOrf (default), ProdigalScore or ProdigalDynamicProgramming (Prodigal V2.6.3 model trained on the input genome, >= 20000 nt); `translationTable` (Prodigal `-g`, default 11); `additionalRecords` for multi-record input (returns `recordIndices`). |
 | `predict_imprinted_genes` | Predict imprinted genes from allele-specific (maternal vs paternal) methylation differences. |
 | `predict_introns` | Predict introns by pairing donors and acceptors (U2 GT-AG/GC-AG; U12 needs donor + UUCCUUAAC branch site) and locating yUnAy branch points. |
-| `predict_pathogenicity` | ACMG-like pathogenicity prediction combining annotation, frequency, conservation, ClinVar, and functional evidence. |
-| `predict_tf_binding_change` | Predict transcription-factor binding score changes induced by a SNV against IUPAC motifs. |
-| `predict_variant_effect` | Predict the protein-level effect of a variant in a coding sequence (Synonymous/Missense/Nonsense/StopLoss/Frameshift/Unknown). |
+| `predict_pathogenicity` | ACMG/AMP 2015 classification with the Tavtigian 2020 point system from annotation, frequency, GERP++ conservation, a typed functional-study result (PS3/BS3); PVS1 strength by the ClinGen SVI tree from `transcript` + `referenceSequence`; ClinVar PP5/BP6 only on request. |
+| `predict_tf_binding_change` | Predict transcription-factor binding score changes induced by a SNV against position weight matrices (log-odds bits, both strands). |
+| `predict_variant_effect` | Predict the protein-level effect of a variant in a coding sequence (Synonymous/Missense/Nonsense/StopLoss/StartLost/Frameshift/InframeInsertion/InframeDeletion/Unknown). |
 | `quantile_normalize` | Quantile-normalize multiple expression vectors of equal length so that each sample shares the same value distribution. |
 | `rna_reverse_complement` | Reverse-complement of an RNA sequence (A↔U, G↔C, unknown bases → N). |
 | `rnaseq_quality_metrics` | Compute basic RNA-seq QC metrics: mapping rate, exonic rate, rRNA rate, and number of detected genes. |
 | `score_target_site_context_plus_plus` | TargetScan 7 context++ score (Agarwal et al. 2015, eLife 4:e05005; port of targetscan_70_context_scores.pl) of an 8mer, 7mer-m8, 7mer-A1 or 6mer site in a 3'UTR (siteStart/siteEnd 0-based inclusive; lengths 8/7/7/6). |
 | `score_target_site_grimson` | TargetScan 5.0 / Grimson et al. (2007, Mol Cell 27:91) context score of an 8mer, 7mer-m8 or 7mer-A1 site in a 3'UTR (index 0 = first nt after the stop codon): site type + 3' pairing + local AU + position contributions in log2 fold-change units (negative = repressed). |
 | `score_targetscan_conservation` | End-to-end TargetScan 7.0 conservation of a miRNA family's sites in a multi-species 3'UTR alignment: site groups (targetscan_70.pl) → UTR bin 1-10 from the median per-position branch length (targetscan_70_BL_bins.pl) → per-site branch length on the bin tree, PCT with the bundled TargetScan 7.0 sigmoid rows and the 'Conserved' ca |
-| `segment_copy_number` | Segment copy-number probe data into log-ratio plateaus (CBS-like). |
+| `segment_copy_number` | Segment copy-number probe data with circular binary segmentation (DNAcopy `segment()`). |
 | `simulate_bisulfite_conversion` | Simulate bisulfite conversion (Frommer 1992): unmethylated C → T, protected (methylated) C stays C. Optionally convert the bottom strand (forward G → A) and model incomplete conversion: each unprotected cytosine escapes with probability nonConversionRate, drawn from a seeded stream (one draw per unprotected cytosine in index order; same seed = same result). |
 | `site_accessibility` | miRNA target site accessibility: probability the whole site is unpaired by RNAplfold -W 80 -L 40 -u semantics (windowed Turner-2004 McCaskill). |
 | `titv_ratio` | Compute transition/transversion (Ti/Tv) ratio from a list of variants. |
@@ -155,3 +155,15 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `fisher_exact_test` | Fisher's exact test of a 2x2 count table [[a, b], [c, d]] (e.g. methylated/unmethylated reads of two samples): the hypergeometric probability of the observed table and the two-sided p-value (as R fisher.test). |
 | `get_methylation_context` | Methylation context (CpG, CHG or CHH; Bismark rules) of the cytosine at a 0-based position, on the supplied strand or (reverseStrand) on the opposite strand, where index is the position of the G. null when it is not a cytosine or the context is incomplete or contains non-ACGT letters. |
 | `merge_methylation_strands` | Pool the read counts of the two strands of every CpG (optionally CHG) site into one unit at the top-strand C (Schultz 2012; Bismark coverage2cytosine --merge_CpG; methylKit destrand). With maxStrandDiscordance, discordant pairs are not merged but returned separately. |
+| `calculate_size_factors` | Median-of-ratios size factor of every sample. |
+| `calculate_tmm_factors` | TMM normalisation factor of every sample. |
+| `count_model_wald_test` | Differential expression from raw counts with any design (Wald test). |
+| `count_model_likelihood_ratio_test` | Likelihood-ratio test of a count model against a reduced design. |
+| `count_model_shrink_fold_changes` | Shrink the log2 fold changes of a count model for ranking and plots. |
+| `gene_set_enrichment_analysis` | Pre-ranked gene set enrichment analysis (GSEA) of many gene sets. |
+| `find_alternative_splicing_events` | Find local alternative-splicing events of annotated isoforms. |
+| `calculate_event_psi` | PSI and expression of splicing events in every sample. |
+| `test_differential_splicing` | Empirical test of differential splicing between two conditions with replicates. |
+| `test_differential_splicing_by_rank` | Rank test of differential splicing between two conditions. |
+| `test_differential_splicing_by_likelihood_ratio` | Test of differential splicing from junction read counts. |
+| `test_isoform_switching` | Find isoform switches between two conditions with replicates and test them. |

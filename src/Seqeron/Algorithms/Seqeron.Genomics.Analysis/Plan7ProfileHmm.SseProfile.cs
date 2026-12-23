@@ -153,6 +153,9 @@ public sealed partial class Plan7ProfileHmm
         private readonly int _m, _q;
         private readonly Vector128<float>[] _tfv;
         private readonly Vector128<float>[][] _rfv;
+        private readonly float[][] _matchScores;      // [residue row][k = 1..M]
+        private readonly float[][] _transitionScores; // [k = 1..M][transition]
+        private readonly float[] _entryScores;        // [k = 1..M]
 
         public SseProfile(Plan7ProfileHmm hmm)
         {
@@ -174,8 +177,10 @@ public sealed partial class Plan7ProfileHmm
 
             float z = 0f;
             for (int k = 1; k <= m; k++) z += occ[k] * (float)(m - k + 1);
+            _entryScores = Array.ConvertAll(occ, o => (float)Math.Log(o / z));
 
-            float Tsc(int k, int t) => k < 1 ? float.NegativeInfinity : (float)Math.Log(p[k][t]);
+            _transitionScores = Array.ConvertAll(p, t => Array.ConvertAll(t, v => (float)Math.Log(v)));
+            float Tsc(int k, int t) => k < 1 ? float.NegativeInfinity : _transitionScores[k][t];
 
             // fb_conversion
             _tfv = new Vector128<float>[8 * nq];
@@ -188,7 +193,7 @@ public sealed partial class Plan7ProfileHmm
                     return Vector128.Create(At(0), At(1), At(2), At(3));
                 }
 
-                _tfv[7 * q + OBM] = Quad(k - 1, kb => (float)Math.Log(occ[kb + 1] / z));
+                _tfv[7 * q + OBM] = Quad(k - 1, kb => _entryScores[kb + 1]);
                 _tfv[7 * q + OMM] = Quad(k - 1, kb => Tsc(kb, TMM));
                 _tfv[7 * q + OIM] = Quad(k - 1, kb => Tsc(kb, TIM));
                 _tfv[7 * q + ODM] = Quad(k - 1, kb => Tsc(kb, TDM));
@@ -200,7 +205,7 @@ public sealed partial class Plan7ProfileHmm
 
             // match scores: (float) log(mat / f), degenerate letters by esl_abc_FExpectScore
             var bg = Array.ConvertAll(HmmerAminoBackground, v => (float)v);
-            var sc = new float[UnknownRow + 1][];
+            var sc = _matchScores = new float[UnknownRow + 1][];
             for (int x = 0; x < sc.Length; x++) sc[x] = new float[m + 1];
             for (int k = 1; k <= m; k++)
             {
@@ -233,11 +238,22 @@ public sealed partial class Plan7ProfileHmm
             }
         }
 
-        private Vector128<float>[] Odds(int code)
+        private static int ResidueRow(int code)
         {
-            if (code >= 0) return _rfv[code];
-            return _rfv[code == NonResidue ? NonResidueRow : UnknownRow];
+            if (code >= 0) return code;
+            return code == NonResidue ? NonResidueRow : UnknownRow;
         }
+
+        private Vector128<float>[] Odds(int code) => _rfv[ResidueRow(code)];
+
+        /// <summary>Match scores <c>p7P_MSC(gm, k, x)</c> of a <see cref="SseDigitize"/> code, index k = 1..M.</summary>
+        public ReadOnlySpan<float> MatchScores(int code) => _matchScores[ResidueRow(code)];
+
+        /// <summary>Transition score <c>p7P_TSC(gm, k, t)</c>, k = 1..M.</summary>
+        public float TransitionScore(int k, int transition) => _transitionScores[k][transition];
+
+        /// <summary>Local entry score B→M_k, k = 1..M.</summary>
+        public float EntryScore(int k) => _entryScores[k];
 
         public SseMatrix NewMatrix(int length, bool full) => new(length, _q, full);
 

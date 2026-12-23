@@ -46,7 +46,7 @@ Open: SF18 (Pa, Ta) has no reusable consensus monomer.
 - **Masumoto H, Masukata H, Muro Y, Nozaki N, Okazaki T (1989), J Cell Biol 109(4):1963–1973** — origin of the 17-bp CENP-B box.
 - **PMC4843215** (Kugou et al., New World monkey CENP-B box) — quotes the consensus verbatim:
   *"The CENP-B box was described as a 17 bp motif (YTTCGTTGGAARCGGGA), based on sequence information derived from humans … in which the underlined nucleotides form the core recognition sequence."* Core = `TTCG…CGGG`.
-- **PMC6121732** (Hartley & O'Neill 2019, *Alpha satellite DNA biology*) — *"Alpha satellite DNA is composed of fundamental 171bp monomeric repeat units."* and *"individual monomers within a HOR unit have 50–70% identity."*
+- **PMC6121732** (McNulty & Sullivan 2018, *Alpha satellite DNA biology*) — *"Alpha satellite DNA is composed of fundamental 171bp monomeric repeat units."* and *"individual monomers within a HOR unit have 50–70% identity."*
 - WebSearch corroboration: Willard 1985 / Waye & Willard 1987 for the 171-bp AT-rich monomer; CENP-B core "NTTCGNNNNANNCGGGN" (9 underlined nt sufficient).
 
 ### Facts confirmed

@@ -311,7 +311,8 @@ public class VariantAnnotatorTests
             null, null, null, null,
             null, null, null, null, null);
 
-        var prediction = VariantAnnotator.PredictPathogenicity(annotation, 0, lossOfFunctionIsKnownMechanism: true);
+        var prediction = VariantAnnotator.PredictPathogenicity(annotation, 0, lossOfFunctionIsKnownMechanism: true,
+            pvs1: new VariantAnnotator.Pvs1Assessment(VariantAnnotator.EvidenceStrength.VeryStrong, "predicted to undergo NMD"));
 
         Assert.That(prediction.Classification,
             Is.EqualTo(VariantAnnotator.PathogenicityClass.Pathogenic)
@@ -372,7 +373,7 @@ public class VariantAnnotatorTests
             null, null, null, null, null);
 
         var prediction = VariantAnnotator.PredictPathogenicity(
-            annotation, inClinvar: true, clinvarSignificance: "Pathogenic");
+            annotation, inClinvar: true, clinvarSignificance: "Pathogenic", useReputableSourceCriteria: true);
 
         Assert.That(prediction.EvidenceCriteria, Has.Some.Contain("ClinVar"));
     }
@@ -408,7 +409,7 @@ public class VariantAnnotatorTests
             .Select(i => new VariantAnnotator.ConservationScore("chr1", i * 10, 5.0, 0.95, 4.0, 10))
             .ToList();
 
-        var elements = VariantAnnotator.FindConservedElements(scores, threshold: 0.8, minLength: 10).ToList();
+        var elements = VariantAnnotator.FindConservedElements(scores, threshold: 0.8, minLength: 10, maxGap: 10).ToList();
 
         Assert.That(elements, Has.Count.EqualTo(1));
         Assert.That(elements[0].Score, Is.GreaterThan(0.9));
@@ -472,23 +473,43 @@ public class VariantAnnotatorTests
 
     #region TF Binding Prediction Tests
 
+    // Oracle: Biopython 1.89 pssm over motifs.create(sites), pseudocounts = background = 0.25.
+    private static PositionWeightMatrix Ap1Pwm() =>
+        MotifFinder.CreatePwm(["TGACTCA", "TGAGTCA", "TGACTCA", "TGAGTCA", "TGACTAA"]);
+
+    private const string Ap1Context = "CCGGAAGCTTACGGATCCATTGACTCAGGCCTTAAGGCCAT"; // site at 20..26
+
     [Test]
-    public void PredictTfBindingChange_DisruptsMotif_ReturnsChange()
+    public void PredictTfBindingChange_DisruptsMotif_ReturnsLogOddsScores()
     {
-        var variant = new VariantAnnotator.Variant("chr1", 120, "A", "T",
-            VariantAnnotator.VariantType.SNV);
+        var variant = new VariantAnnotator.Variant("chr1", 120, "T", "A", VariantAnnotator.VariantType.SNV);
 
-        var motifs = new List<(string, string, double)>
-        {
-            ("TP53", "RRRCATGYYY", 0.8)
-        };
+        var change = VariantAnnotator.PredictTfBindingChange(
+            variant, [("AP-1", Ap1Pwm(), 5.0)], Ap1Context, 20).Single();
 
-        string context = "TTTTTTTTTTTTTTTTGGGCATGCCCTTTTTTTTTT"; // TP53 half site GGGCATGCCC, A at index 20
+        Assert.That(change.RefScore, Is.EqualTo(11.65475216823714).Within(1e-9));
+        Assert.That(change.AltScore, Is.EqualTo(7.26243474545838).Within(1e-9));
+        Assert.That(change.ScoreDifference, Is.EqualTo(4.39231742277876).Within(1e-9));
+    }
 
-        var change = VariantAnnotator.PredictTfBindingChange(variant, motifs, context, 20).Single();
+    [Test]
+    public void PredictTfBindingChange_EquallyScoringAlleleOrBelowThreshold_IsNotReported()
+    {
+        // C -> G at site position 4: TGAGTCA scores as TGACTCA.
+        var equal = new VariantAnnotator.Variant("chr1", 123, "C", "G", VariantAnnotator.VariantType.SNV);
+        var disrupting = new VariantAnnotator.Variant("chr1", 120, "T", "A", VariantAnnotator.VariantType.SNV);
 
-        Assert.That(change.RefScore, Is.EqualTo(1.0).Within(1e-9));
-        Assert.That(change.AltScore, Is.EqualTo(0.9).Within(1e-9));
+        Assert.That(VariantAnnotator.PredictTfBindingChange(equal, [("AP-1", Ap1Pwm(), 5.0)], Ap1Context, 23), Is.Empty);
+        Assert.That(VariantAnnotator.PredictTfBindingChange(disrupting, [("AP-1", Ap1Pwm(), 12.0)], Ap1Context, 20), Is.Empty);
+    }
+
+    [Test]
+    public void PredictTfBindingChange_NoScorableWindow_IsNotReported()
+    {
+        var variant = new VariantAnnotator.Variant("chr1", 4, "T", "A", VariantAnnotator.VariantType.SNV);
+
+        Assert.That(VariantAnnotator.PredictTfBindingChange(variant, [("AP-1", Ap1Pwm(), 0.0)], "NNNTNNNNNN", 3), Is.Empty);
+        Assert.That(VariantAnnotator.PredictTfBindingChange(variant, [("AP-1", Ap1Pwm(), 0.0)], "CCCTCC", 3), Is.Empty);
     }
 
     #endregion
@@ -599,7 +620,7 @@ public class VariantAnnotatorTests
     public void FindConservedElements_EmptyInput_ReturnsEmpty()
     {
         var elements = VariantAnnotator.FindConservedElements(
-            new List<VariantAnnotator.ConservationScore>()).ToList();
+            new List<VariantAnnotator.ConservationScore>(), threshold: 0.8).ToList();
 
         Assert.That(elements, Is.Empty);
     }
@@ -633,4 +654,34 @@ public class VariantAnnotatorTests
     }
 
     #endregion
+
+    // VEP overlap: variantEnd >= regionStart && variantStart <= regionEnd; "-" is an empty allele, so an
+    // insertion (start = end + 1) needs both flanking bases inside the region.
+    [TestCase(99, "-", "A", false)]   // between 98 and 99: left of the region
+    [TestCase(100, "-", "A", false)]  // between 99 and 100: left flank outside
+    [TestCase(101, "-", "A", true)]   // between 100 and 101: inside
+    [TestCase(200, "-", "A", true)]   // between 199 and 200
+    [TestCase(201, "-", "A", false)]  // between 200 and 201: right flank outside
+    [TestCase(99, "A", "-", false)]   // one-base deletion before the region
+    [TestCase(99, "AC", "-", true)]   // deletes 99-100
+    [TestCase(100, "A", "AT", true)]  // padded: trimmed to an insertion between 100 and 101
+    public void AnnotateRegulatoryElements_UsesVepAlleleCoordinates(int position, string reference, string alternate, bool overlaps)
+    {
+        var variant = new VariantAnnotator.Variant("chr1", position, reference, alternate,
+            VariantAnnotator.ClassifyVariant(reference, alternate));
+        var regions = new[] { ("chr1", 100, 200, "enhancer", (string?)null, (double?)null, (IReadOnlyList<string>)new List<string>()) };
+
+        Assert.That(VariantAnnotator.AnnotateRegulatoryElements(variant, regions).Any(), Is.EqualTo(overlaps));
+    }
+
+    [Test]
+    public void AnnotateRegulatoryElements_NullArguments_ThrowEagerly()
+    {
+        var variant = new VariantAnnotator.Variant("chr1", 1, "A", "G", VariantAnnotator.VariantType.SNV);
+
+        Assert.Throws<ArgumentNullException>(() => VariantAnnotator.AnnotateRegulatoryElements(variant, null!));
+        Assert.Throws<ArgumentNullException>(() => VariantAnnotator.AnnotateRegulatoryElements(
+            variant with { Reference = null! },
+            Array.Empty<(string, int, int, string, string?, double?, IReadOnlyList<string>)>()));
+    }
 }
