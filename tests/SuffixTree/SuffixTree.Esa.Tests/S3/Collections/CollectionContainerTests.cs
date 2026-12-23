@@ -37,8 +37,25 @@ internal static class ContainerCases
         Directory.CreateDirectory(wb);
         if (fasta is not null)
         {
-            Frozen.BuildFasta(input, a, wa, fold, rejectN, first, table, psi);
             var options = new FastaOptions { CaseFold = fold, NPolicy = rejectN ? FastaNPolicy.Reject : FastaNPolicy.Keep, Records = first ? FastaRecords.First : FastaRecords.Concatenate, RecordTable = table };
+            InvalidDataException? refused = null;
+            try
+            {
+                Frozen.BuildFasta(input, a, wa, fold, rejectN, first, table, psi);
+            }
+            catch (InvalidDataException e)
+            {
+                refused = e; // the S2 reader refuses the input (an input that the options make invalid): the head must refuse it with the same words
+            }
+
+            if (refused is not null)
+            {
+                InvalidDataException same = Assert.Throws<InvalidDataException>(() => EsaIndexBuilder.Build(IIndexInput.FromFasta(input, options), b, new EsaBuildOptions { Threads = 1, Fsync = false, IncludePsi = psi, ScratchDirectory = wb }))!;
+                Assert.That(same.Message, Is.EqualTo(refused.Message), $"{label}: the head refuses what the S2 builder refuses, in the same words");
+                Assert.That(File.Exists(b), Is.False, $"{label}: and leaves no container");
+                return;
+            }
+
             _ = EsaIndexBuilder.Build(IIndexInput.FromFasta(input, options), b, new EsaBuildOptions { Threads = 1, Fsync = false, IncludePsi = psi, ScratchDirectory = wb });
         }
         else
