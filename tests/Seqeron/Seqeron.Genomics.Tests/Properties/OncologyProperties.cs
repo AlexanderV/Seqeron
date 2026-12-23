@@ -9960,7 +9960,8 @@ public class OncologyProperties
     #region MHC-MATRIX-001 — BIMAS half-life & SMM IC50 from a pMHC scoring matrix
 
     // PredictBindingHalfLifeBimas multiplies per-position coefficients (unlisted residue → 1.0);
-    // PredictIc50Smm sums per-position log50k contributions (unlisted → 0) and maps IC50 = 50000^(1−score).
+    // PredictIc50Smm sums per-position log10(IC50 nM) contributions (unlisted → 0) plus the intercept and maps
+    // IC50 = 10^score (IEDB SMM; Peters & Sette 2005).
 
     private const int MhcMatrixLen = 9;
     private const int MhcAnchorPos = 1;
@@ -9973,19 +9974,19 @@ public class OncologyProperties
                 : new Dictionary<char, double>()))
             .ToList(), 1.0);
 
-    /// <summary>SMM matrix giving 'L' a positive log50k contribution at the anchor (stronger binding ⇒ higher score ⇒ lower IC50).</summary>
+    /// <summary>SMM matrix giving 'L' a NEGATIVE log10(IC50) contribution at the anchor (stronger binding ⇒ lower score ⇒ lower IC50).</summary>
     private static OncologyAnalyzer.PmhcScoringMatrix SmmAnchorMatrix() =>
         new(Enumerable.Range(0, MhcMatrixLen)
             .Select(i => (IReadOnlyDictionary<char, double>)(i == MhcAnchorPos
-                ? new Dictionary<char, double> { ['L'] = 0.5 }
+                ? new Dictionary<char, double> { ['L'] = -0.5 }
                 : new Dictionary<char, double>()))
-            .ToList(), 0.0);
+            .ToList(), 3.0);
 
     private static Arbitrary<string> NineMerArbitrary() =>
         (from cs in Gen.Elements("ACDEFGHIKMNPQRSTVWY".ToCharArray()).ArrayOf(MhcMatrixLen) // anchor set separately; exclude L from the pool
          select new string(cs)).ToArbitrary();
 
-    /// <summary>INV-1 (R): the SMM IC50 is strictly positive (IC50 = 50000^(1−score) &gt; 0 for any finite score).</summary>
+    /// <summary>INV-1 (R): the SMM IC50 is strictly positive (IC50 = 10^score &gt; 0 for any finite score).</summary>
     [FsCheck.NUnit.Property]
     public Property Smm_Ic50_IsPositive()
     {

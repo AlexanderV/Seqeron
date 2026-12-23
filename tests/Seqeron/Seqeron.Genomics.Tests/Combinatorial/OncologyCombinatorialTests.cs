@@ -3576,7 +3576,8 @@ public class OncologyCombinatorialTests
     // Spec: tests/TestSpecs/MHC-MATRIX-001.md
     //       (OncologyAnalyzer.PredictIc50Smm / PredictBindingHalfLifeBimas). ADVANCED §10.
     //
-    // Sources: Peters & Sette (2005) SMM (IC50 = 50000^(1−score)); Parker et al. (1994) BIMAS
+    // Sources: Peters & Sette (2005) SMM + IEDB mhc_i SMMMatrix (IC50 = 10^score, score = offset + Σ matrix);
+    //   Parker et al. (1994) BIMAS
     //   (half-life = FinalConstant·∏ position coefficients).
     //
     // Dimensions: matrixLen(3) × method(SMM/BIMAS) × threshold(2). Grid 3×2×2 = 12 (exhaustive).
@@ -3604,13 +3605,13 @@ public class OncologyCombinatorialTests
 
         if (method == PmhcMethod.Smm)
         {
-            // Strong: score 0.8 ⇒ IC50 = 50000^0.2 ≈ 8.7 nM (< 50). Weak: score 0.1 ⇒ ≈ 21 000 nM (NonBinder).
-            double score = strong ? 0.8 : 0.1;
+            // Strong: score 1.0 ⇒ IC50 = 10^1 = 10 nM (< 50). Non-binder: score 3.0 ⇒ 10^3 = 1000 nM (≥ 500).
+            double score = strong ? 1.0 : 3.0;
             var matrix = UniformPmhcMatrix(matrixLen, score / matrixLen, finalConstant: 0.0);
 
             double ic50 = OncologyAnalyzer.PredictIc50Smm(peptide, matrix);
-            ic50.Should().BeApproximately(Math.Pow(OncologyAnalyzer.SmmIc50Base, 1.0 - score), 1e-6,
-                "SMM IC50 = 50000^(1 − score)");
+            ic50.Should().BeApproximately(Math.Pow(10.0, score), 1e-6,
+                "SMM (IEDB) IC50 = 10^score, score = Σ position contributions + offset");
             OncologyAnalyzer.ClassifyBindingAffinity(ic50).Should().Be(
                 strong ? OncologyAnalyzer.BindingStrength.Strong : OncologyAnalyzer.BindingStrength.NonBinder,
                 "the SMM IC50 lands in the expected NetMHC binding class");
