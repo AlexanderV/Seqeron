@@ -460,6 +460,8 @@
 | filter_variants_by_maf | Population | PopulationGeneticsAnalyzer.FilterByMAF | Population/PopulationGeneticsAnalyzer.cs#L156 | 0/0 | – | – | Build-Ready |
 | fst | Population | PopulationGeneticsAnalyzer.CalculateFst | Population/PopulationGeneticsAnalyzer.cs#L583 | 0/0 | – | – | Build-Ready |
 | haplotype_blocks | Population | PopulationGeneticsAnalyzer.FindHaplotypeBlocks | Population/PopulationGeneticsAnalyzer.cs#L754 | 0/0 | – | – | Build-Ready |
+| hardy_weinberg_multiallelic_test | Population | PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic | Population/PopulationGeneticsAnalyzer.cs | 0/0 | – | – | Build-Ready |
+| hardy_weinberg_x_test | Population | PopulationGeneticsAnalyzer.TestHardyWeinbergXLinked | Population/PopulationGeneticsAnalyzer.cs | 0/0 | – | – | Build-Ready |
 | hardy_weinberg_test | Population | PopulationGeneticsAnalyzer.TestHardyWeinberg | Population/PopulationGeneticsAnalyzer.cs#L398 | 0/0 | – | – | Build-Ready |
 | inbreeding_from_roh | Population | PopulationGeneticsAnalyzer.CalculateInbreedingFromROH | Population/PopulationGeneticsAnalyzer.cs#L1008 | 0/0 | – | – | Build-Ready |
 | integrated_haplotype_score | Population | PopulationGeneticsAnalyzer.CalculateIHS | Population/PopulationGeneticsAnalyzer.cs#L822 | 0/0 | – | – | Build-Ready |

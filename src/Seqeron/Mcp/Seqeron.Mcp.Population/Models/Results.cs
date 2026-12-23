@@ -54,7 +54,13 @@ public record DiversityStatisticsResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? HeterozygosityObserved,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? HeterozygosityExpected,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? HeterozygosityExpectedUnbiased,
-    int AnalyzedSites);
+    int AnalyzedSites,
+    string MissingData,
+    double SumOfPairwiseDifferences,
+    long MutationCount,
+    long DifferingComparisons,
+    long TotalComparisons,
+    long MissingComparisons);
 
 // ================================
 // Hardy-Weinberg
@@ -75,6 +81,42 @@ public record HardyWeinbergTestResult(
     double ExpectedHomozygousMinor,
     double ChiSquare,
     double PValue,
+    bool InEquilibrium);
+
+/// <summary>Result of hardy_weinberg_x_test operation (biallelic X-chromosomal marker, alleles A and B).</summary>
+public record HardyWeinbergXTestResult(
+    string VariantId,
+    int MaleA,
+    int MaleB,
+    int FemaleAA,
+    int FemaleAB,
+    int FemaleBB,
+    double ExpectedMaleA,
+    double ExpectedMaleB,
+    double ExpectedFemaleAA,
+    double ExpectedFemaleAB,
+    double ExpectedFemaleBB,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? MaleAlleleFrequency,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? FemaleAlleleFrequency,
+    double ChiSquare,
+    double PValue,
+    bool InEquilibrium);
+
+/// <summary>Result of hardy_weinberg_multiallelic_test operation.</summary>
+public record HardyWeinbergMultiallelicTestResult(
+    string VariantId,
+    IReadOnlyList<long> AlleleCounts,
+    long Females,
+    long Males,
+    double SampleProbability,
+    double PValue,
+    double MidPValue,
+    double ChiSquare,
+    int DegreesOfFreedom,
+    double ChiSquarePValue,
+    string Method,
+    long Evaluations,
+    double StandardError,
     bool InEquilibrium);
 
 // ================================

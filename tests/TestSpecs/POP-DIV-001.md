@@ -101,6 +101,15 @@
 | `CalculateObservedHeterozygosity_Genotypes_MatchesScikitAllel` | scikit-allel 1.3.13 | 0.4 |
 | `CalculateDiversityStatistics_UnequalLengths_Throws` | alignment contract | ArgumentException |
 
+## Added available-case tests (WP8)
+
+| Test | Reference | Expected |
+|------|-----------|----------|
+| `CalculateDiversityStatistics_AvailableCase_MatchesPixy` | pixy 2.2.6, scikit-allel 1.3.13 | π=25/118, θ=0.1313868613, D=1.5412763307 |
+| `CalculateDiversityStatistics_AvailableCase_MultiallelicAndEmptyColumns_MatchesPixy` | pixy 2.2.6 | π=0.4, θ=0.3284671533, D=−2.8430506790, missing 45 |
+| `CalculateDiversityStatistics_AvailableCase_NoMissingData_EqualsCompleteDeletion` | identity | equal values |
+| `CalculateDiversityStatistics_AvailableCase_UndefinedValues` | contract | NaN / throw |
+
 ## Invariants
 
 1. π ≥ 0 and θ ≥ 0 whenever defined; identical sequences give π = θ = 0.

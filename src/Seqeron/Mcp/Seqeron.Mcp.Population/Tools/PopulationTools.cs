@@ -72,12 +72,13 @@ public class PopulationTools
     // -------- Diversity Statistics --------
 
     [McpServerTool(Name = "nucleotide_diversity", Title = "Population — Nucleotide Diversity (π)", ReadOnly = true)]
-    [Description("Compute nucleotide diversity π — average pairwise differences per analysed site of an aligned set of equal-length sequences. Only A/C/G/T (U = T, case-insensitive) and digit allele codes are data; a column with a gap, N or ambiguity code in any sequence is excluded (complete deletion). Null when fewer than 2 sequences or no complete column.")]
+    [Description("Compute nucleotide diversity π — average pairwise differences per analysed site of an aligned set of equal-length sequences. Only A/C/G/T (U = T, case-insensitive) and digit allele codes are data; a column with a gap, N or ambiguity code in any sequence is excluded (complete deletion). Null when fewer than 2 sequences or no complete column. missingData=available_case instead keeps every column: differing pairs / compared pairs summed over sites (pixy, Korunes & Samuk 2021).")]
     public static NucleotideDiversityResult NucleotideDiversity(
-        [Description("Aligned sequences of equal length.")] string[] sequences)
+        [Description("Aligned sequences of equal length.")] string[] sequences,
+        [Description("Missing data: complete_deletion (default) or available_case.")] string? missingData = "complete_deletion")
     {
         var seqs = sequences.Select(s => (IReadOnlyList<char>)s.ToCharArray()).ToList();
-        var pi = PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(seqs);
+        var pi = PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(seqs, ParseMissingData(missingData));
         return new NucleotideDiversityResult(NullIfNotFinite(pi));
     }
 
@@ -106,12 +107,14 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "diversity_statistics", Title = "Population — Diversity Statistics", ReadOnly = true)]
-    [Description("Compute π, Watterson's θ, Tajima's D, segregating sites and expected heterozygosity (biased and unbiased) from aligned sequences. Only A/C/G/T (U = T, case-insensitive) and digit allele codes are data; a column with a gap, N or ambiguity code in any sequence is excluded (complete deletion). Undefined statistics are null; observed heterozygosity is always null (haploid sequences).")]
+    [Description("Compute π, Watterson's θ, Tajima's D, segregating sites and expected heterozygosity (biased and unbiased) from aligned sequences. Only A/C/G/T (U = T, case-insensitive) and digit allele codes are data; a column with a gap, N or ambiguity code in any sequence is excluded (complete deletion). Undefined statistics are null; observed heterozygosity is always null (haploid sequences). missingData=available_case instead keeps every column with its observed alleles: pi as pixy (Korunes & Samuk 2021), Watterson's theta and Tajima's D as Bailey, Stevison & Samuk (2025).")]
     public static DiversityStatisticsResult DiversityStatistics(
-        [Description("Aligned sequences of equal length.")] string[] sequences)
+        [Description("Aligned sequences of equal length.")] string[] sequences,
+        [Description("Missing data: complete_deletion (default) or available_case.")] string? missingData = "complete_deletion")
     {
+        var handling = ParseMissingData(missingData);
         var seqs = sequences.Select(s => (IReadOnlyList<char>)s.ToCharArray()).ToList();
-        var s = PopulationGeneticsAnalyzer.CalculateDiversityStatistics(seqs);
+        var s = PopulationGeneticsAnalyzer.CalculateDiversityStatistics(seqs, handling);
         return new DiversityStatisticsResult(
             NucleotideDiversity: NullIfNotFinite(s.NucleotideDiversity),
             WattersonTheta: NullIfNotFinite(s.WattersonTheta),
@@ -121,8 +124,22 @@ public class PopulationTools
             HeterozygosityObserved: NullIfNotFinite(s.HeterozygosityObserved),
             HeterozygosityExpected: NullIfNotFinite(s.HeterozygosityExpected),
             HeterozygosityExpectedUnbiased: NullIfNotFinite(s.HeterozygosityExpectedUnbiased),
-            AnalyzedSites: s.AnalyzedSites);
+            AnalyzedSites: s.AnalyzedSites,
+            MissingData: handling == PopulationGeneticsAnalyzer.MissingDataHandling.AvailableCase
+                ? "available_case" : "complete_deletion",
+            SumOfPairwiseDifferences: s.SumOfPairwiseDifferences,
+            MutationCount: s.MutationCount,
+            DifferingComparisons: s.DifferingComparisons,
+            TotalComparisons: s.TotalComparisons,
+            MissingComparisons: s.MissingComparisons);
     }
+
+    private static PopulationGeneticsAnalyzer.MissingDataHandling ParseMissingData(string? missingData) => NormalizeOption(missingData) switch
+    {
+        "" or "completedeletion" => PopulationGeneticsAnalyzer.MissingDataHandling.CompleteDeletion,
+        "availablecase" => PopulationGeneticsAnalyzer.MissingDataHandling.AvailableCase,
+        _ => throw new ArgumentException($"Unknown missingData '{missingData}': expected complete_deletion or available_case.", nameof(missingData)),
+    };
 
     // -------- Hardy-Weinberg --------
 
@@ -136,13 +153,7 @@ public class PopulationTools
         [Description("Significance level α (default 0.05).")] double significanceLevel = 0.05,
         [Description("P-value method: chisquare (default), exact or midp. chiSquare is reported for every method.")] string method = "chisquare")
     {
-        var hweMethod = (method ?? string.Empty).Trim().ToLowerInvariant() switch
-        {
-            "" or "chisquare" => PopulationGeneticsAnalyzer.HardyWeinbergMethod.ChiSquare,
-            "exact" => PopulationGeneticsAnalyzer.HardyWeinbergMethod.Exact,
-            "midp" => PopulationGeneticsAnalyzer.HardyWeinbergMethod.ExactMidP,
-            _ => throw new ArgumentException($"Unknown method '{method}': expected chisquare, exact or midp.", nameof(method)),
-        };
+        var hweMethod = ParseHardyWeinbergMethod(method, PopulationGeneticsAnalyzer.HardyWeinbergMethod.ChiSquare);
 
         var r = PopulationGeneticsAnalyzer.TestHardyWeinberg(
             variantId, observedHomozygousMajor, observedHeterozygous, observedHomozygousMinor,
@@ -152,6 +163,82 @@ public class PopulationTools
             r.ExpectedAA, r.ExpectedAa, r.Expectedaa,
             r.ChiSquare, r.PValue, r.InEquilibrium);
     }
+
+    [McpServerTool(Name = "hardy_weinberg_x_test", Title = "Population — Hardy-Weinberg Test (X chromosome)", ReadOnly = true)]
+    [Description("Test Hardy-Weinberg equilibrium of a biallelic X-chromosomal marker from male hemizygote counts (A, B) and female genotype counts (AA, AB, BB): exact test of Graffelman & Weir (2016) (default, or mid-p), or the chi-square test (2 df). The null hypothesis includes equal allele frequencies in males and females.")]
+    public static HardyWeinbergXTestResult HardyWeinbergXTest(
+        [Description("Variant identifier.")] string variantId,
+        [Description("Number of males carrying allele A.")] int maleA,
+        [Description("Number of males carrying allele B.")] int maleB,
+        [Description("Number of AA females.")] int femaleAA,
+        [Description("Number of heterozygous (AB) females.")] int femaleAB,
+        [Description("Number of BB females.")] int femaleBB,
+        [Description("Significance level α (default 0.05).")] double significanceLevel = 0.05,
+        [Description("P-value method: exact (default), midp or chisquare.")] string method = "exact")
+    {
+        var r = PopulationGeneticsAnalyzer.TestHardyWeinbergXLinked(
+            variantId, maleA, maleB, femaleAA, femaleAB, femaleBB, significanceLevel,
+            ParseHardyWeinbergMethod(method, PopulationGeneticsAnalyzer.HardyWeinbergMethod.Exact));
+        return new HardyWeinbergXTestResult(
+            r.VariantId, r.MaleA, r.MaleB, r.FemaleAA, r.FemaleAB, r.FemaleBB,
+            r.ExpectedMaleA, r.ExpectedMaleB, r.ExpectedFemaleAA, r.ExpectedFemaleAB, r.ExpectedFemaleBB,
+            NullIfNotFinite(r.MaleAlleleFrequency), NullIfNotFinite(r.FemaleAlleleFrequency),
+            r.ChiSquare, r.PValue, r.InEquilibrium);
+    }
+
+    [McpServerTool(Name = "hardy_weinberg_multiallelic_test", Title = "Population — Hardy-Weinberg Test (multi-allelic)", ReadOnly = true)]
+    [Description("Exact Hardy-Weinberg test for a marker with any number of alleles, from lower-triangular genotype counts: full enumeration (Louis & Dempster 1987, default) or Monte Carlo permutation (Guo & Thompson 1992). With male allele counts the marker is X-chromosomal (Graffelman & Weir).")]
+    public static HardyWeinbergMultiallelicTestResult HardyWeinbergMultiallelicTest(
+        [Description("Variant identifier.")] string variantId,
+        [Description("Lower-triangular genotype counts; row i holds genotypes {j, i}, j = 0..i: [[AA], [AB, BB], [AC, BC, CC]]. Female genotypes for an X marker.")] int[][] genotypeCounts,
+        [Description("X-chromosomal markers only: males carrying each allele.")] int[]? maleAlleleCounts = null,
+        [Description("Significance level α (default 0.05).")] double significanceLevel = 0.05,
+        [Description("exact (default) or montecarlo.")] string? method = "exact",
+        [Description("Monte Carlo replicates (default 100000, at most 10000000).")] int permutations = 100_000,
+        [Description("Monte Carlo seed (default 1).")] int seed = 1,
+        [Description("Largest number of tables the exact test may enumerate (default 20000000, at most 200000000).")] long maxTables = 20_000_000)
+    {
+        var hweMethod = NormalizeOption(method) switch
+        {
+            "" or "exact" => PopulationGeneticsAnalyzer.MultiallelicHweMethod.Exact,
+            "montecarlo" => PopulationGeneticsAnalyzer.MultiallelicHweMethod.MonteCarlo,
+            _ => throw new ArgumentException($"Unknown method '{method}': expected exact or montecarlo.", nameof(method)),
+        };
+        // Bounds on the work of one server call.
+        if (permutations > 10_000_000)
+            throw new ArgumentException("permutations is limited to 10000000.", nameof(permutations));
+        if (maxTables > 200_000_000)
+            throw new ArgumentException("maxTables is limited to 200000000.", nameof(maxTables));
+
+        PopulationGeneticsAnalyzer.MultiallelicHardyWeinbergResult r;
+        try
+        {
+            r = PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic(
+                variantId, genotypeCounts, maleAlleleCounts, significanceLevel, hweMethod, permutations, seed, maxTables);
+        }
+        catch (InvalidOperationException e)
+        {
+            // Reported as an input error so that the message reaches the client.
+            throw new ArgumentException(e.Message, nameof(maxTables), e);
+        }
+
+        return new HardyWeinbergMultiallelicTestResult(
+            r.VariantId, r.AlleleCounts, r.Females, r.Males, r.SampleProbability, r.PValue, r.MidPValue,
+            r.ChiSquare, r.DegreesOfFreedom, r.ChiSquarePValue,
+            r.Method == PopulationGeneticsAnalyzer.MultiallelicHweMethod.Exact ? "exact" : "montecarlo",
+            r.Evaluations, r.StandardError, r.InEquilibrium);
+    }
+
+    private static PopulationGeneticsAnalyzer.HardyWeinbergMethod ParseHardyWeinbergMethod(
+        string? method, PopulationGeneticsAnalyzer.HardyWeinbergMethod whenEmpty) =>
+        (method ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "" => whenEmpty,
+            "chisquare" => PopulationGeneticsAnalyzer.HardyWeinbergMethod.ChiSquare,
+            "exact" => PopulationGeneticsAnalyzer.HardyWeinbergMethod.Exact,
+            "midp" => PopulationGeneticsAnalyzer.HardyWeinbergMethod.ExactMidP,
+            _ => throw new ArgumentException($"Unknown method '{method}': expected chisquare, exact or midp.", nameof(method)),
+        };
 
     // -------- F-statistics --------
 
