@@ -297,3 +297,9 @@ Smoke tests for MCP bindings — no duplication with canonical tests.
 ## F72 addendum (2026-12-22)
 
 `FastqRecord` and `QualityEncoding` are top-level types of `Seqeron.Genomics.IO`, shared with `QualityScoreAnalyzer` (no nested duplicates). `QualityScoreAnalyzer.ParseFastq` returns the parser's records (absent description is the empty string). Covered by `QualityEncoding_FastqRecord_Unification_Tests` (single type per name, parser/analyzer record exchange, parse -> write -> parse identity, Biopython 1.88 scores for Phred+33 and Phred+64 files).
+
+## Audit R1-WP2 (2026-12-23)
+
+`Unit/IO/SequenceHandling_ReferenceParity_Tests.cs`: `TrimAdapter` = cutadapt 5.2 `-a` (errors, indels, IUPAC wildcards, `min(-O, len)`,
+k-mer pre-filter), argument validation; paired/interleaved count and name errors (dnaio 1.2.5); `CombineOverlap` /
+`CalculateConsensusQuality` (FLASH 1.2.11); soft-masked feature extraction (Biopython); FASTA alphabet code sets and non-ASCII rejection.

@@ -195,6 +195,8 @@ Locations are parsed once, by `FeatureLocationHelper.TryParseLocation` (shared w
 
 Checked against Biopython 1.89 on its GenBank test files (header fields, references, feature parts, qualifiers, extraction and CDS translation) and on 20,000 generated location strings; the writer's output re-parses to the same Biopython record. Deliberate differences: unbalanced or doubly complemented locations are rejected (Biopython tolerates some); `n.m` is accepted.
 
+Feature extraction reverse-complements with the letter case kept (soft-masked bases of a caller-supplied sequence stay lower-case on both strands), as Biopython `location.extract` does.
+
 **Not implemented:** validation that the `LOCUS` length equals the number of sequence letters; assembling CON records from their `CONTIG` join.
 
 ## 6. Edge Cases and Limitations

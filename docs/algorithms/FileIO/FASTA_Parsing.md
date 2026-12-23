@@ -124,7 +124,7 @@ Repository-specific behavior confirmed by source and tests:
 - `ToFasta` uses a default output width of 80 characters per line; `lineWidth: 0` writes unwrapped sequences.
 - Lines beginning with `;` (Pearson comments) and any text before the first `>` are ignored.
 - Parsed entries preserve the identifier and description split used by the defline parser, and round-trip tests verify `Parse -> ToFasta -> Parse` consistency for that split.
-- The default `Parse`/`ParseFile`/`ParseFileAsync` (no alphabet argument) remain strict DNA-only and byte-for-byte unchanged. The opt-in `SequenceAlphabet` overloads additionally accept RNA (`U`), protein residues (incl. `*` and ambiguity codes), and IUPAC nucleotide ambiguity/gap codes, validating against the selected alphabet and throwing `ArgumentException` on the first out-of-alphabet character.
+- The default `Parse`/`ParseFile`/`ParseFileAsync` (no alphabet argument) remain strict DNA-only and byte-for-byte unchanged. The opt-in `SequenceAlphabet` overloads additionally accept RNA (`U`), protein residues (incl. `*` and ambiguity codes), and IUPAC nucleotide ambiguity/gap codes, validating against the selected alphabet (canonical `IupacHelper`, `SequenceExtensions.IndexOfInvalidDna/Rna`, `ProteinSequence.ValidCharacters`) and throwing `ArgumentException` on the first out-of-alphabet character. Case folding is ASCII-only, so non-ASCII letters such as `ſ` or `ı` are rejected, not read as `S` / `I`.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -161,7 +161,7 @@ Repository-specific behavior confirmed by source and tests:
 | Header without sequence | Record is not yielded | Entries are emitted only when buffered sequence length is greater than zero |
 | Multi-line sequence | Lines are concatenated | Parser appends sequence characters across successive non-header lines |
 | Whitespace inside sequence lines | Whitespace is ignored | Parser appends only characters for which `!char.IsWhiteSpace(c)` |
-| Lowercase DNA sequence | Output `DnaSequence` is uppercase | `DnaSequence` normalizes with `ToUpperInvariant()` |
+| Lowercase DNA sequence | Output `DnaSequence` is uppercase | `DnaSequence` upper-cases ASCII letters only |
 | Long output sequence | Wrapped at `lineWidth` characters per line | `ToFasta` writes fixed-width chunks |
 | `lineWidth == 0` | Sequence written on one line | Biopython `FastaWriter(wrap=0)` |
 | `lineWidth < 0` | `ArgumentOutOfRangeException` | Biopython raises `ValueError` |

@@ -959,17 +959,7 @@ public static class BedParser
         var sequence = referenceSequence[start..end];
 
         if (record.Strand == '-')
-        {
-            return string.Create(sequence.Length, sequence, static (dest, src) =>
-            {
-                for (int i = 0; i < src.Length; i++)
-                {
-                    char c = src[src.Length - 1 - i];
-                    char complement = SequenceExtensions.GetComplementBase(c);
-                    dest[i] = char.IsAsciiLetterLower(c) ? SequenceCase.ToLowerAscii(complement) : complement;
-                }
-            });
-        }
+            return SequenceExtensions.ReverseComplementKeepingCase(sequence);
 
         return sequence;
     }

@@ -78,7 +78,9 @@ Example Phred values from the current document are:[1][2]
 | `encoding` | `QualityEncoding` (shared with `QualityScoreAnalyzer`; one enum, F72) | `Auto` | Quality encoding used during decoding | `Auto` uses the repository's heuristic detector |
 | `minAverageQuality` | `double` | required | Average-quality threshold for `FilterByQuality(...)` | Compared against decoded Phred values |
 | `minQuality` | `int` | `20` | End-trimming threshold for `TrimByQuality(...)` | Applied to decoded scores |
-| `adapter` | `string` | required | Adapter sequence for `TrimAdapter(...)` | No trimming occurs when adapter is null, empty, or shorter than `minOverlap` |
+| `adapter` | `string` | required | Adapter sequence for `TrimAdapter(...)` (IUPAC) | No trimming when null or empty; a non-IUPAC or all-`N` adapter throws `ArgumentException` |
+| `minOverlap` | `int` | `5` | cutadapt `-O`; clamped to the adapter length | `< 1` throws |
+| `errorRate` / `indels` | `double` / `bool` | `0.1` / `true` | cutadapt `-e` / `--no-indels` | negative or NaN throws |
 
 ### 3.2 Output / Return Value
 
@@ -121,7 +123,7 @@ Else if the highest character is above ASCII 74 ('J' = Q41, Illumina 1.8+ Phred+
 Else (all characters in ASCII 64-74) default to Phred+33 (ambiguous; LimitationPolicy "PARSE-FASTQ-001").
 ```
 
-`TrimAdapter` implements cutadapt's regular 3' adapter removal with exact matching (`-a ADAPTER -e 0 -O minOverlap`): the read is cut at the leftmost position from which the read matches the adapter (a full occurrence anywhere, including position 0, or an adapter prefix of at least `minOverlap` bases running off the 3' end). `TrimByQuality` is Trimmomatic-style LEADING/TRAILING threshold trimming (an `N` base counts as quality 0, as in Trimmomatic; a read whose only passing base is the first one keeps it, where Trimmomatic's `TrailingTrimmer` drops the read), sharing `QualityScoreAnalyzer.FindQualityTrimBounds` with `QualityScoreAnalyzer.QualityTrim`.
+`TrimAdapter` is cutadapt 5.2's regular 3' adapter (`-a ADAPTER -e errorRate -O minOverlap`): semi-global alignment with at most `errorRate × aligned adapter length` errors (a value ≥ 1 is a number of errors), indels allowed by default, IUPAC wildcards in the adapter (`N` not counted in the length), overlap `min(minOverlap, adapter length)`, k-mer pre-filter; the read is cut where the best match starts. The aligner is the canonical `CutadaptAligner` / `CutadaptKmerFilter` (Infrastructure). Checked on 60,000 random adapter/read/option cases against cutadapt 5.2 with no difference. `TrimByQuality` is Trimmomatic-style LEADING/TRAILING threshold trimming (an `N` base counts as quality 0, as in Trimmomatic; a read whose only passing base is the first one keeps it, where Trimmomatic's `TrailingTrimmer` drops the read), sharing `QualityScoreAnalyzer.FindQualityTrimBounds` with `QualityScoreAnalyzer.QualityTrim`.
 
 Paired-end support is modeled in two forms from the current document:[1]
 
@@ -129,6 +131,8 @@ Paired-end support is modeled in two forms from the current document:[1]
 |------|-------------|
 | Separate files | Read 1 and read 2 stored in separate files with matched order |
 | Interleaved | Read 1 and read 2 alternate within a single FASTQ stream |
+
+`InterleavePairedReads` throws `FormatException` when the two inputs have different record counts and `SplitInterleavedReads` when the count is odd (cutadapt/dnaio "Reads are improperly paired", "Last record has no partner"). `checkNames: true` additionally applies dnaio's mate-name rule (equal ids, ignoring a final `1`/`2`/`3` on both); it is off by default, as in BBTools and fastp.
 
 ### 4.3 Complexity
 
@@ -139,7 +143,7 @@ Paired-end support is modeled in two forms from the current document:[1]
 | `DecodeQualityScores` / `EncodeQualityScores` | `O(m)` | `O(m)` | Per-record quality conversion |
 | `FilterByQuality` | `O(r * m)` | `O(1)` auxiliary | `r` = record count |
 | `TrimByQuality` | `O(m)` | `O(m)` | End trimming over one record |
-| `TrimAdapter` | `O(m * a)` worst case | `O(m)` | `a` = adapter length |
+| `TrimAdapter` | `O(m * a)` worst case | `O(m + a)` | `a` = adapter length (k-mer pre-filter skips most non-matching reads) |
 | `CalculateStatistics` | `O(r * m)` | `O(1)` auxiliary | Record-level aggregation |
 
 ## 5. Implementation Notes
@@ -171,7 +175,7 @@ Paired-end support is modeled in two forms from the current document:[1]
 **Intentionally simplified:**
 
 - Auto encoding detection cannot resolve an input whose every quality character lies in ASCII 64–74 (irreducible; LIMITATIONS.md PARSE-FASTQ-001); it defaults to Phred+33 under `Permissive` and throws otherwise.
-- `TrimAdapter` uses exact matching only; cutadapt's default 10 % error-tolerant alignment is not modelled.
+- `TrimAdapter` covers the regular 3' adapter only; 5', linked and anchored adapters are `SequenceAssembler.TrimAdapters` (Alignment).
 - `Parse(TextReader)` in Auto mode buffers the records of that reader (a reader cannot be rewound); `ParseFile` and `Parse(string)` stay streaming.
 
 **Not implemented:**
@@ -191,11 +195,12 @@ Paired-end support is modeled in two forms from the current document:[1]
 | All qualities below trim threshold | `TrimByQuality(...)` returns an empty-sequence record | End trimming can remove the full record |
 | No adapter match | `TrimAdapter(...)` returns the original record | Adapter trimming is conditional |
 | Adapter at position 0 | `TrimAdapter(...)` returns an empty read | cutadapt 5.2 removes the adapter and everything after it |
-| Interleaved input with odd record count | Final unmatched record stays on the alternating side reached by the splitter | `SplitInterleavedReads(...)` alternates records without pair validation |
+| Interleaved input with odd record count, or unequal paired inputs | `FormatException` | dnaio 1.2.5 paired readers |
+| Adapter shorter than `minOverlap` | Matches only as a full (error-tolerant) occurrence | cutadapt `min_overlap = min(-O, len)` |
 
 ### 6.2 Limitations
 
-Encoding detection cannot disambiguate an input confined to the Phred+33/Phred+64 overlap (ASCII 64–74), Solexa+64 FASTQ is read only with an explicit `QualityEncoding.Solexa64` (never auto-detected; scores are returned as rounded Phred scores), adapter trimming is exact-match only, and `GcContent` in summary statistics is a fraction rather than a percentage.
+Encoding detection cannot disambiguate an input confined to the Phred+33/Phred+64 overlap (ASCII 64–74), Solexa+64 FASTQ is read only with an explicit `QualityEncoding.Solexa64` (never auto-detected; scores are returned as rounded Phred scores), and `GcContent` in summary statistics is a fraction rather than a percentage.
 
 ## 7. Examples and Related Material
 
@@ -212,4 +217,5 @@ Encoding detection cannot disambiguate an input confined to the Phred+33/Phred+6
 3. NCBI Sequence Read Archive. FASTQ and related submit formats. https://www.ncbi.nlm.nih.gov/sra/docs/submitformats/
 4. Biopython 1.88, `Bio.SeqIO.QualityIO` (`FastqGeneralIterator`, `_get_sanger_quality_str`) — reference implementation for record validation, id splitting and write truncation.
 5. FastQC, `PhredEncoding.getFastQEncodingOffset` / `PerBaseQualityScores.calculateOffsets` (https://github.com/s-andrews/FastQC) — encoding from the lowest quality character over the whole file.
-6. cutadapt 5.2 (Martin 2011, EMBnet.journal 17:10) — regular 3' adapter semantics used by `TrimAdapter`.
+6. cutadapt 5.2 (Martin 2011, EMBnet.journal 17:10) — `adapters.py`, `_align.pyx`, `kmer_heuristic.py`; used by `TrimAdapter`.
+7. dnaio 1.2.5 `pairedend.py` — paired / interleaved input errors and mate names.

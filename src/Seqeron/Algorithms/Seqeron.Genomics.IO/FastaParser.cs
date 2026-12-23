@@ -1,4 +1,6 @@
 using System.Text;
+using Seqeron.Genomics.Core;
+using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.IO
 {
@@ -46,29 +48,6 @@ namespace Seqeron.Genomics.IO
     public static class FastaParser
     {
         // --- Authoritative alphabet code sets ---------------------------------------------------
-
-        // IUPAC nucleotide codes per NC-IUB (1985), Nucleic Acids Research 13(9):3021–3030:
-        // bases A C G T U; ambiguity R Y S W K M B D H V N; gap '-'.
-        private static readonly HashSet<char> IupacNucleotideCodes = new()
-        {
-            'A', 'C', 'G', 'T', 'U',
-            'R', 'Y', 'S', 'W', 'K', 'M',
-            'B', 'D', 'H', 'V', 'N',
-            '-'
-        };
-
-        // RNA bases.
-        private static readonly HashSet<char> RnaCodes = new() { 'A', 'C', 'G', 'U' };
-
-        // IUPAC amino-acid one-letter codes: 20 standard residues + ambiguity B (Asx), Z (Glx),
-        // J (Xle), X (Xaa) + rare U (Sec), O (Pyl) + stop '*'.
-        private static readonly HashSet<char> ProteinCodes = new()
-        {
-            'A', 'R', 'N', 'D', 'C', 'Q', 'E', 'G', 'H', 'I',
-            'L', 'K', 'M', 'F', 'P', 'S', 'T', 'W', 'Y', 'V',
-            'B', 'Z', 'J', 'X', 'U', 'O',
-            '*'
-        };
 
         /// <summary>
         /// Parses a FASTA string into DNA sequences.
@@ -324,34 +303,45 @@ namespace Seqeron.Genomics.IO
         private static FastaRecord CreateRecord(string header, string sequence, SequenceAlphabet alphabet)
         {
             var (id, description) = SequenceFormatHelper.SplitTitle(header);
-            // Lower-case letters are accepted and mapped to upper-case (NCBI/Wikipedia FASTA),
-            // matching the DnaSequence/RnaSequence/ProteinSequence constructors.
-            string normalized = sequence.ToUpperInvariant();
+            // Lower-case letters are accepted and mapped to upper-case (NCBI/Wikipedia FASTA), matching the
+            // DnaSequence/RnaSequence/ProteinSequence constructors. ASCII folding only: ToUpperInvariant maps U+017F 'ſ'
+            // to 'S' and U+0131 'ı' to 'I', which would silently turn an invalid character into a residue.
+            string normalized = SequenceCase.ToUpperAscii(sequence);
             ValidateAgainstAlphabet(normalized, alphabet);
             return new FastaRecord(id, description, normalized, alphabet);
         }
 
         private static void ValidateAgainstAlphabet(string sequence, SequenceAlphabet alphabet)
         {
+            // Canonical Core predicates; the sequence is already upper-case here.
+            int invalid = alphabet switch
+            {
+                SequenceAlphabet.StrictDna => sequence.AsSpan().IndexOfInvalidDna(),
+                SequenceAlphabet.Rna => sequence.AsSpan().IndexOfInvalidRna(),
+                SequenceAlphabet.IupacNucleotide => IndexOfInvalid(sequence, IsIupacNucleotideOrGap),
+                SequenceAlphabet.Protein => IndexOfInvalid(sequence, ProteinSequence.ValidCharacters.Contains),
+                _ => throw new ArgumentOutOfRangeException(nameof(alphabet), alphabet, "Unknown sequence alphabet.")
+            };
+
+            if (invalid >= 0)
+            {
+                throw new ArgumentException(
+                    $"Invalid character '{sequence[invalid]}' at position {invalid} for alphabet {alphabet}.",
+                    nameof(sequence));
+            }
+        }
+
+        // NC-IUB (1985) nucleotide codes: the 15 DNA codes of IupacHelper plus U (RNA) and the gap '-'.
+        private static bool IsIupacNucleotideOrGap(char c) => IupacHelper.IsNucleotideCode(c) || c is 'U' or '-';
+
+        private static int IndexOfInvalid(string sequence, Func<char, bool> isValid)
+        {
             for (int i = 0; i < sequence.Length; i++)
             {
-                char c = sequence[i];
-                bool valid = alphabet switch
-                {
-                    SequenceAlphabet.StrictDna => c is 'A' or 'C' or 'G' or 'T',
-                    SequenceAlphabet.IupacNucleotide => IupacNucleotideCodes.Contains(c),
-                    SequenceAlphabet.Rna => RnaCodes.Contains(c),
-                    SequenceAlphabet.Protein => ProteinCodes.Contains(c),
-                    _ => throw new ArgumentOutOfRangeException(nameof(alphabet), alphabet, "Unknown sequence alphabet.")
-                };
-
-                if (!valid)
-                {
-                    throw new ArgumentException(
-                        $"Invalid character '{c}' at position {i} for alphabet {alphabet}.",
-                        nameof(sequence));
-                }
+                if (!isValid(sequence[i]))
+                    return i;
             }
+            return -1;
         }
     }
 

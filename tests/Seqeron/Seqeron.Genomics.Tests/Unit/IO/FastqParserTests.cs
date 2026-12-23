@@ -852,7 +852,7 @@ HHHH";
     #region Additional Paired-End Tests
 
     [Test]
-    public void InterleavePairedReads_UnequalLengths_StopsAtShorter()
+    public void InterleavePairedReads_UnequalLengths_Throws()
     {
         const string r1 = @"@read1/1
 ACGT
@@ -871,10 +871,9 @@ IIII";
         var reads1 = FastqParser.Parse(r1).ToList();
         var reads2 = FastqParser.Parse(r2).ToList();
 
-        var interleaved = FastqParser.InterleavePairedReads(reads1, reads2).ToList();
-
-        // Should only interleave up to the shorter list
-        Assert.That(interleaved, Has.Count.EqualTo(2)); // 1 pair = 2 records
+        // cutadapt 5.2 / dnaio 1.2.5: "Reads are improperly paired. There are more reads in file 1 than in file 2."
+        var ex = Assert.Throws<FormatException>(() => FastqParser.InterleavePairedReads(reads1, reads2).ToList());
+        Assert.That(ex!.Message, Does.Contain("more reads in file 1 than in file 2"));
     }
 
     #endregion
