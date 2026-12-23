@@ -141,4 +141,36 @@ public class DifferentialExpressionTests
         Assert.Throws<ArgumentException>(() => FoldChange("ashr"));
         Assert.Throws<ArgumentException>(() => AnnotationTools.DifferentialExpression(counts, foldChangeShrinkage: "normal"));
     }
+
+    [Test]
+    public void DifferentialExpression_AgainstAThreshold()
+    {
+        // limma 3.58.1 treat(lfc = 0.5): TranscriptomeAnalyzer_ExpressionStatistics_Tests.
+        List<DiffExprInputDto> log2 =
+        [
+            new("g1", [5.1, 5.3, 4.9], [7.2, 7.0, 7.4]), new("g2", [8.0, 8.1, 7.9], [8.2, 8.0, 8.1]), new("g3", [3.0, 4.5, 3.8], [3.9, 5.0, 4.1]),
+            new("g4", [6.0, 6.01, 6.02], [6.5, 6.51, 6.52]), new("g5", [9.5, 8.0, 10.5], [9.9, 7.7, 10.1]), new("g6", [2.2, 2.6, 2.4], [1.1, 1.5, 1.0]),
+        ];
+        var moderated = AnnotationTools.DifferentialExpression(log2, 0.5, method: "moderated-t", alternative: "greaterAbs").Results;
+        Assert.That(moderated.Take(3).Select(r => r.GeneId), Is.EqualTo(new[] { "g1", "g6", "g3" }));
+        Assert.That(moderated.Take(3).Select(r => r.PValue), Is.EqualTo(new[] { 0.0001184923739, 0.00671714651443, 0.49857426497 }).Within(1e-7).Percent);
+
+        var counts = Enumerable.Range(0, 20)
+            .Select(i => new DiffExprInputDto($"c{i}", [500 + i, 600 - i, 550], [520, 580 - i, 500 + i])).ToList();
+        counts.Add(new DiffExprInputDto("up", [50, 55, 60], [500, 550, 600]));
+        counts.Add(new DiffExprInputDto("down", [500, 550, 600], [50, 55, 60]));
+        string[] Significant(string alternative) => AnnotationTools
+            .DifferentialExpression(counts, method: "negative-binomial", alternative: alternative)
+            .Results.Where(r => r.IsSignificant).Select(r => r.GeneId).Order().ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(Significant("greaterAbs"), Is.EqualTo(new[] { "down", "up" }));
+            Assert.That(Significant("greater"), Is.EqualTo(new[] { "up" }));
+            Assert.That(Significant("less"), Is.EqualTo(new[] { "down" }));
+            Assert.That(Significant("lessAbs"), Has.Length.EqualTo(20).And.All.StartsWith("c"));
+            Assert.Throws<ArgumentException>(() => Significant("two-sided"));
+            Assert.Throws<ArgumentException>(() => AnnotationTools.DifferentialExpression(log2, alternative: "greaterAbs"), "welch-t");
+            Assert.Throws<ArgumentException>(() => AnnotationTools.DifferentialExpression(log2, method: "moderated-t", alternative: "less"));
+        });
+    }
 }

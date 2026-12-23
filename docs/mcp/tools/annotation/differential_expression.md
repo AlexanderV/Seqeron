@@ -26,6 +26,10 @@ FDR-adjusted p-value across all genes; results are sorted by p-value. A gene is 
 | `moderated-t-trend` | log2 scale, for example log2 counts per million | the same with a prior variance that follows the mean expression (limma-trend, Law et al. 2014) |
 | `negative-binomial` | raw read counts, same samples in every gene | DESeq2 model (Love et al. 2014): median-of-ratios size factors, dispersions shrunk towards a parametric or local trend, Wald test, Cook's distance outliers, independent filtering |
 
+The threshold is a filter by default: the adjusted p-value then refers to any change, also a small one. With `alternative: "greaterAbs"` the test itself asks for
+a change above the threshold (limma `treat`, DESeq2 `lfcThreshold`), and significance is `adjustedPValue < pValueThreshold` alone. A threshold of 1 is strict for this
+test; limma recommends 0.14 to 0.6 (1.1- to 1.5-fold).
+
 ## Core Documentation Reference
 
 - Source: [TranscriptomeAnalyzer.cs#L430](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L430)
@@ -35,11 +39,12 @@ FDR-adjusted p-value across all genes; results are sorted by p-value. A gene is 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `expressionData` | array | Yes | Per-gene `{ geneId, group1[], group2[] }` |
-| `foldChangeThreshold` | number | No | Minimum \|log2FC\| for significance (default 1.0) |
+| `foldChangeThreshold` | number | No | Threshold of the absolute log2 fold change (default 1.0): a filter on the estimates with alternative notZero, otherwise part of the tested hypothesis. |
 | `pValueThreshold` | number | No | Adjusted-p-value threshold (default 0.05) |
 | `method` | string | No | `welch-t` (default), `moderated-t`, `moderated-t-trend` or `negative-binomial` |
 | `pseudocount` | number | No | Added to both group means in the fold change of `welch-t` (default 1, ≥ 0) |
 | `foldChangeShrinkage` | string | No | `none` (default), `normal` (Love et al. 2014) or `cauchy` (apeglm, Zhu et al. 2019); only with `negative-binomial`. Replaces the fold changes, also for the threshold, by posterior modes; p-values stay the same |
+| `alternative` | string | No | What a significant test shows about the log2 fold change b and the threshold: notZero (default): b differs from 0 and the threshold only filters the estimates; greaterAbs: \|b\| is above the threshold; lessAbs: \|b\| is below it (threshold > 0); greater: b is above it; less: b is below minus the threshold. With moderated-t and moderated-t-trend only notZero and greaterAbs (limma treat), with welch-t only notZero. |
 
 ## Output Schema
 
@@ -61,6 +66,7 @@ FDR-adjusted p-value across all genes; results are sorted by p-value. A gene is 
 | 1001 | Expression values must be non-negative and finite (linear scale) |
 | 1001 | Unknown method |
 | 1001 | Unknown shrinkage, or shrinkage with another method than `negative-binomial` |
+| 1001 | Unknown alternative, one that the method does not test, or a tested threshold that is negative (or 0 with `lessAbs`) |
 | 1001 | The pseudocount is negative or not finite |
 
 ## Examples
