@@ -114,19 +114,34 @@
 
 ---
 
-### SMM score ↔ IC50 linearisation (Peters & Sette 2005 / IEDB log50k)
+### SMM score ↔ IC50 scale (Peters & Sette 2005; IEDB `mhc_i` SMM reference implementation) — CORRECTED 2026-12-23
 
-**URL:** https://dmnfarrell.github.io/bioinformatics/mhclearning ; primary: https://doi.org/10.1186/1471-2105-6-132 (Peters & Sette 2005)
-**Accessed:** 2026-06-25
-**Authority rank:** 1 (primary: Peters & Sette 2005) / 3 (reference-tutorial restating the IEDB transform)
-**How retrieved:** WebSearch `IEDB MHC binding "50000" log50k ic50 transform` → opened the dmnfarrell tutorial with WebFetch for the verbatim formula; Peters & Sette 2005 confirmed via WebSearch + Springer (full text login-gated, PMC reCAPTCHA-gated); GitHub `ykimbiology/smm` LICENSE inspected with `gh api`.
+**URL:** https://doi.org/10.1186/1471-2105-6-132 (Peters & Sette 2005, Springer PDF `link.springer.com/content/pdf/10.1186/1471-2105-6-132.pdf`); https://downloads.iedb.org/tools/mhci/LATEST/IEDB_MHC_I-3.1.7.tar.gz (IEDB standalone package, MD5 1642436ba8ef5698af4e2a5025168c23 verified); https://tools-cluster-interface.iedb.org/tools_api/mhci/ (live IEDB API); https://tools.iedb.org/mhci/help/ ; https://rdrr.io/rforge/EpitopePrediction/src/R/peptide-mhc.R (independent R implementation)
+**Accessed:** 2026-12-23
+**Authority rank:** 1 (primary paper) / 3 (reference implementation by the method's own group + the live service)
+**How retrieved:** the Springer PDF was downloaded with curl (`Seqeron-review/1.0` User-Agent) and read with `pdftotext`; the IEDB package was downloaded in full (`curl -C -` resume after a truncated first transfer; MD5 matched the published `MD5SUM`), the SMM source `mhc_i/src/seqpredictor.py` and the HLA-A*02:01 9-mer matrix `mhc_i/data/MHCI_mhcibinding20130222/smm/HLA-A-0201-9.cpickle` were extracted into an isolated directory (the pickle was read with a restricted unpickler that forbids every global, never executed); the live API was queried with `method=smm`.
 
 **Key Extracted Points:**
 
-1. **Linearisation (verbatim):** "`log50k = 1-log(ic50) / log(50000)`". Inverting: log(IC50) = (1 − score)·log(50000) ⇒ **`IC50 = 50000^(1 − score)`**.
-2. **Additive SMM matrix:** SMM prediction is a sum of position-specific contributions plus an intercept; fitted on log-transformed IC50 (Peters & Sette 2005).
-3. **Derived anchor points (exact):** score 0 → 50000 nM; score 1 → 1 nM; score 0.5 → √50000 = 223.6067977499790 nM.
-4. **Not redistributable:** GitHub `ykimbiology/smm` ships a **0-byte LICENSE** (all-rights-reserved); IEDB SMM matrices are non-commercial. The matrix is caller-supplied (like CIBERSORT LM22 in ONCO-IMMUNE-001).
+1. **The SMM target is log(IC50), not log50k (Peters & Sette 2005, verbatim):** "If different representations of the quantitative data are possible, such as either IC50 or log(IC50) values, a representation should be chosen in which the ymeas values approximately follow a normal distribution … In the case of binding affinities, this means log(IC50) values should be used, as IC50 values themselves are usually log normal distributed." The model is "sums of independent contributions" plus "a constant offset added to each prediction" (first matrix column = 1). The paper contains no `50000` / log50k transform.
+2. **IEDB reference code (`seqpredictor.py`, class `SMMMatrix`, verbatim logic):** `load_text_file`: `self.length=int(lines[0].split()[1])`, then `lines[1:21]` = residue rows `AA v1 … vL`, `self.offset = float(lines[21])`. `predict_peptide_list`: `score=self.offset; for pos: score+=self.mat[amino_acid][pos]; score=math.pow(10,score)`; `get_score_unit()` = `'IC50 (nM)'`. So **`IC50 = 10^(offset + Σ_i M[peptide_i][i])`**. SMMPMBEC uses the same class. Invalid residues raise `PredictorError` (the C# port scores an unlisted residue as neutral instead — documented divergence).
+3. **Real-matrix cross-check (HLA-A\*02:01 9-mer, offset 5.08211):** SLYNTVATL score 1.707110 → 10^s = **50.9460 nM**; SYFPEITHI 3.467110 → **2931.6357 nM**; GILGFVFTL 1.687110 → **48.6530 nM**. The live IEDB API (`method=smm`, HLA-A\*02:01, length 9) returned **50.95 / 2931.64 / 48.65 nM**: the formula reproduces the service to its printed precision. The previously documented `50000^(1−score)` gives 4.76e-4 / 2.55e-12 / 5.91e-4 nM for the same scores.
+4. **Independent implementation:** the EpitopePrediction R package (`smm()`): `M$c + sum(M$M[aa, j])` → `10^v` (`output.IC50=FALSE` returns the base-10 logarithm); its docs: "The resulting number is the log IC50 value … low numbers mean strong binding".
+5. **Matrix file format (IEDB):** `NumCols: L` header; 20 amino-acid rows with L values each; offset on the last line (R: `read.table(skip=1, nrows=20)` + `read.table(skip=21)`); IEDB's `generate_cpickle.py` reads the source tables with an `Intercept` row instead. `LoadIedbSmmMatrix` accepts both.
+6. **Where `50000^(1−x)` does belong:** the neural predictors — MHCflurry `regression_target.to_ic50` (source read) and NetMHC (`1-log50k` output column; epytope `1.0 - math.log(ic50, 50000)`). The earlier version of this evidence conflated that NN target transform with SMM (it cited a Python tutorial that trains a neural net on `log50k`); that was **the defect fixed in the 2026-12-23 review**.
+7. **IEDB tiers (re-opened `tools.iedb.org/mhci/help/`, verbatim):** "As a rough guideline, peptides with IC50 values <50 nM are considered high affinity, <500 nM intermediate affinity and <5000 nM low affinity." The page also states the predicted output "is given in units of IC50 nM".
+8. **Not redistributable (licence proof, opened 2026-12-23):** the IEDB `mhc_i` package (which contains the SMM matrices) ships `LIAI_license.txt` = *Non-Profit Open Software License 3.0*: §1(c) allows distribution of the Original Work or Derivative Works only under that same licence, and §17(a),(d) restrict it to a not-for-profit licensor/distributor deriving no revenue — incompatible with embedding the matrices in this MIT-licensed library. GitHub `ykimbiology/smm` ships a 0-byte LICENSE. The matrix is therefore caller-supplied (like CIBERSORT LM22 in ONCO-IMMUNE-001). No real matrix values are embedded in the repository tests (only the derived scores / IC50s above).
+
+---
+
+### NetMHCpan-4.1 / NetMHCIIpan-4.0 service pages — re-opened 2026-12-23
+
+**URL:** https://services.healthtech.dtu.dk/services/NetMHCpan-4.1/ ; https://services.healthtech.dtu.dk/services/NetMHCIIpan-4.0/
+**Accessed:** 2026-12-23 (curl, HTML stripped)
+**Key Extracted Points:**
+
+1. NetMHCpan-4.1: "The peptide will be identified as a strong binder if it is found among the top x% predicted peptides, where x% is the specified threshold for strong binders (by default 0.5%). The peptide will be identified as a weak binder if the % Rank is above the threshold of the strong binders but below the specified threshold for the weak binders (by default 2%)." Peptide-length options: 8mer … 14mer.
+2. NetMHCIIpan-4.0: strong binder default **2%**, weak binder default **10%**; "The network can predict for peptides of any length." — so the class II 13–25 gate is IEDB's *typical* range, not a predictor limit.
 
 ---
 
@@ -178,7 +193,7 @@
 
 1. **Unlisted residue:** BIMAS product → coefficient 1.0 (no effect); SMM sum → contribution 0.0 (no effect).
 2. **Peptide length must equal the matrix position count:** the loader stores one row per position; `Predict*` throws `ArgumentException` if `peptide.Length ≠ Rows.Count`.
-3. **SMM IC50 is always finite & > 0** for any finite score (50000^x > 0), so it always satisfies the `ClassifyBindingAffinity` precondition.
+3. **SMM IC50 is > 0** for any finite score (10^x > 0) and finite for scores within ±308 (real SMM scores are ≈ −1…6); a score outside that range over/underflows to ∞/0 and is rejected by `ClassifyBindingAffinity` (`ArgumentOutOfRangeException`).
 4. **No embeddable trained matrix:** BIMAS coefficient files (dynamic CGI, unarchived) and Parker 1994's table (paywalled) were not retrievable; IEDB SMM is non-commercial → matrix is caller-supplied (Framework status).
 
 ### From Reynisson et al. (2020)
@@ -236,17 +251,32 @@
 | Class II length 15 | valid |
 | Class II length 12 | invalid |
 
-### Dataset: SMM transform anchor points (derived from the IEDB log50k formula)
+### Dataset: SMM transform anchor points (IEDB `IC50 = 10^score`)
 
-**Source:** IEDB `log50k = 1 − log(IC50)/log(50000)` inverted to IC50 = 50000^(1−score) (Peters & Sette 2005).
+**Source:** IEDB `mhc_i` `SMMMatrix.predict_peptide_list` (`math.pow(10, score)`); Peters & Sette 2005 (log(IC50) target).
 
-| score (log50k) | Predicted IC50 (nM) | `ClassifyBindingAffinity` |
+| score (log10 IC50 nM) | Predicted IC50 (nM) | `ClassifyBindingAffinity` |
 |----------------|---------------------|----------------------------|
-| 0.0 | 50000 | NonBinder |
-| 0.5 | 223.6067977499790 (= √50000) | Weak |
-| 0.9 | 2.9505093853369178 | Strong |
-| 1.0 | 1 | Strong |
-| round-trip IC50 = 500 | score = 0.4256251898085073 | — (boundary) |
+| −1.0 | 0.1 | Strong |
+| 0.0 | 1 | Strong |
+| 1.0 | 10 | Strong |
+| 2.0 | 100 | Weak |
+| 2.5 | 316.22776601683796 (= √10⁵) | Weak |
+| 3.0 | 1000 | NonBinder |
+| log10(50) = 1.69897 | 50 (boundary) | — (Weak by strict `<`) |
+| log10(500) = 2.69897 | 500 (boundary) | — (NonBinder by strict `<`) |
+
+### Dataset: real IEDB HLA-A\*02:01 9-mer SMM matrix vs the live IEDB API (2026-12-23)
+
+| Peptide | Σ + offset (5.08211) | 10^score (IEDB code) | IEDB web API | `50000^(1−score)` (rejected) |
+|---------|----------------------|----------------------|--------------|--------------------------|
+| SLYNTVATL | 1.707110 | 50.9460 | 50.95 | 4.76e-4 |
+| SYFPEITHI | 3.467110 | 2931.6357 | 2931.64 | 2.55e-12 |
+| GILGFVFTL | 1.687110 | 48.6530 | 48.65 | 5.91e-4 |
+
+### Dataset: synthetic IEDB-format 9-mer matrix (oracle `tools/review/oracles/B26/mhc_smm_oracle.py`, verbatim port of the IEDB code)
+
+Cell (residue index i in `ACDEFGHIKLMNPQRSTVWY`, position j) = `(((7i + 3j) mod 11) − 5)/20` printed `%.2f`; offset 2.5. Expected IC50 (nM): GILGFVFTL 100 (score 2.0); SLYNTVATL 316.22776601683796; SYFPEITHI 501.18723362727246 (NonBinder, just above 500); AAAAAAAAA 223.87211385683401; WWWWWWWWW 251.18864315095797; GILGFVFTL with offset 1.2 → 5.0118723362727193 (Strong).
 
 ### Dataset: BIMAS product rule (hand-built 3-position matrix; neutral coefficient = 1.0)
 
@@ -259,7 +289,7 @@
 
 ### Dataset: SMM 9-mer strong-vs-non-binder ranking (hand-computed)
 
-**Source:** SMM additive model + IC50 = 50000^(1−score). Matrix gives `GILGFVFTL` (influenza M1 58–66, the paradigm HLA-A*02:01 binder) per-position contributions summing (with intercept) to score 1.0 → IC50 = 1 nM (Strong); a poly-`W` 9-mer gets contributions summing to score 0.0 → IC50 = 50000 nM (NonBinder). Strong binder IC50 ≪ non-binder IC50.
+**Source:** SMM additive model + IC50 = 10^score. Matrix with intercept 3.0 and per-position contributions −0.40, −0.20, −0.30, −0.10, −0.20, −0.20, −0.20, −0.10, −0.30 for `GILGFVFTL` (influenza M1 58–66, the paradigm HLA-A*02:01 binder; sum −2.0) gives score 1.0 → IC50 = 10 nM (Strong); a poly-`W` 9-mer matches no listed residue → score = intercept 3.0 → 1000 nM (NonBinder). Strong binder IC50 ≪ non-binder IC50.
 
 ### Dataset: MHCflurry pan-allele affinity oracle (mhcflurry 2.1.5, models_class1_pan 20200610)
 
@@ -287,7 +317,7 @@ The C# port reproduces both the single-network IC50s (tested in CI against the e
 
 1. **ASSUMPTION: Full 10-network ensemble weights not embedded (size).** The MHCflurry `models_class1_pan` weights total ≈ 80 MB of float32, which are near-incompressible (the `.npz` files are already zip-format; gzip → 75 MB). Embedding 80 MB in the source repo would be the single largest data artifact and is declined for repo health. The peptide/allele encoders, the pseudosequence table (Apache-2.0, bundled, ~0.7 MB), the forward-pass engine, the `to_ic50` transform, and the geometric-mean combiner are all ported and source-verified; **one** ensemble member (~4.6 MB) is embedded as a test fixture for CI-portable forward-pass parity; the full ensemble is loaded from a caller-supplied MHCflurry weight pack via `LoadWeightPack`. This is not a correctness assumption — the algorithm is exact; it is a packaging boundary (analogous to the caller-supplied LM22 matrix in ONCO-IMMUNE-001).
 
-1. **ASSUMPTION: Caller-supplied coefficient matrix (matrix-based prediction).** No redistributable, cross-verifiable trained HLA coefficient matrix could be retrieved this session: the public BIMAS coefficient files are served by a now-defunct dynamic CGI (not archived), the Parker (1994) 180-value table is paywalled, and the IEDB SMM matrices carry a non-commercial / no-redistribution licence. The library therefore embeds only the published *scoring rules* (BIMAS product; SMM `IC50 = 50000^(1−score)`) and a `LoadScoringMatrix` loader, and the caller supplies the matrix values under their own licence. This mirrors ONCO-IMMUNE-001 (CIBERSORT LM22 caller-supplied). The scoring rules are fully sourced and cross-verifiable; the trained weights are not embedded.
+1. **ASSUMPTION: Caller-supplied coefficient matrix (matrix-based prediction).** No redistributable, cross-verifiable trained HLA coefficient matrix could be retrieved this session: the public BIMAS coefficient files are served by a now-defunct dynamic CGI (not archived), the Parker (1994) 180-value table is paywalled, and the IEDB SMM matrices carry a non-commercial / no-redistribution licence. The library therefore embeds only the published *scoring rules* (BIMAS product; SMM `IC50 = 10^score`) and the loaders `LoadScoringMatrix` (generic rows) and `LoadIedbSmmMatrix` (IEDB SMM file layout), and the caller supplies the matrix values under their own licence. This mirrors ONCO-IMMUNE-001 (CIBERSORT LM22 caller-supplied). The scoring rules are fully sourced and cross-verifiable; the trained weights are not embedded.
 
 1. **RESOLVED: Class I length range = 8–14 (the full NetMHCpan-4.1 class I peptide window).** The accepted class I range is now the full 8–14 window stated by Reynisson et al. (2020) and offered by the NetMHCpan-4.1 class I service (8/9/10/11/12/13/14-mer options) — `OncologyAnalyzer.MhcClassIMaxPeptideLength` was widened 11 → 14, which propagates to both `IsValidPeptideLength` and the `GenerateNeoantigenPeptides` default window (ONCO-NEO-001). The MHCflurry `left_pad_centered_right_pad` peptide encoding admits lengths 5–15 (`max_length = 15`), so lengths 12–14 are scored unchanged: the embedded single-network member reproduces the live `mhcflurry` 2.1.5 single-net IC50 for `GILGFVFTLAAA` (len 12) = 25274.910033 nM, `GILGFVFTLAAAA` (len 13) = 32389.125801 nM, `GILGFVFTLAAAAA` (len 14) = 32972.178346 nM — the same NumPy forward-pass reference that reproduces the 8/9-mer goldens (SIINFEKL 11483.195201, GILGFVFTL 19.123150) exactly. The 8–11 behaviour is byte-identical (the encoding constants are unchanged). Earlier this unit adopted the narrower pVACtools 8–11 default; this is no longer an assumption.
 
@@ -298,13 +328,15 @@ The C# port reproduces both the single-network IC50s (tested in CI against the e
 1. **MUST Test:** IC50 classification at and around both cutoffs (10/50/200/500/1000 nM) yields Strong/Weak/NonBinder per the strict-`<` tiers — Evidence: Sette 1994; IEDB tiers.
 2. **MUST Test:** %Rank classification at and around both cutoffs (0.4/0.5/1.0/2.0/5.0) yields Strong/Weak/NonBinder for class I — Evidence: Reynisson 2020.
 3. **MUST Test:** class II %Rank cutoffs (2.0 / 10.0) classify SB/WB — Evidence: Reynisson 2020.
-4. **MUST Test:** peptide length validity for class I (8–11) and class II (13–25) at boundaries — Evidence: Reynisson 2020; IEDB class II tool description.
+4. **MUST Test:** peptide length validity for class I (8–14) and class II (13–25) at boundaries — Evidence: Reynisson 2020; IEDB class II tool description (a *typical* range; NetMHCIIpan-4.0 itself accepts any length).
 5. **SHOULD Test:** invalid inputs rejected — negative/NaN/infinite IC50, negative/NaN %Rank, %Rank > 100 — Rationale: %Rank is a percentile in [0,100]; IC50 is a positive concentration (invariant IC50 > 0).
 6. **COULD Test:** a combined "classify candidate" helper that gates on length validity then affinity — Rationale: mirrors how a caller wires ONCO-NEO-001 windows to a supplied affinity.
-7. **MUST Test (prediction):** SMM transform reproduces the exact derived anchor IC50 values (score 0→50000, 0.5→√50000, 1→1) — Evidence: IEDB log50k formula.
-8. **MUST Test (prediction):** `PredictAndClassifySmm` chains predict→classify, ranking a strong-binder score (→ ≤2.95 nM, Strong) far below a non-binder score (→ 50000 nM, NonBinder) — Evidence: IEDB formula + classification cutoffs.
+7. **MUST Test (prediction):** SMM transform reproduces `IC50 = 10^score` (score 0→1, 1→10, 2→100, 2.5→√10⁵, 3→1000) and the real-IEDB-matrix scores (1.70711→50.95, 3.46711→2931.64, 1.68711→48.65 nM, the IEDB API values) — Evidence: IEDB `mhc_i` SMM code; live IEDB API.
+8. **MUST Test (prediction):** `PredictAndClassifySmm` chains predict→classify, ranking a strong-binder score (1.0 → 10 nM, Strong) far below a non-binder score (3.0 → 1000 nM, NonBinder), with a Weak band (2.0 → 100 nM) — Evidence: IEDB formula + classification cutoffs.
 9. **MUST Test (prediction):** BIMAS product rule = finalConstant · ∏ coefficients with unlisted residues = 1.0 — Evidence: BIMAS scoring documentation.
-10. **SHOULD Test (prediction):** loader parses `CONST=`/`RESIDUE=VALUE`, comments, blanks, upper-cases residues, round-trips into a prediction; malformed/non-numeric tokens → `FormatException`; null peptide / empty matrix / length mismatch → documented exceptions — Rationale: loader is the caller's entry point.
+10. **SHOULD Test (prediction):** loader parses `CONST=`/`RESIDUE=VALUE`, comments, blanks, upper-cases residues, round-trips into a prediction; malformed/non-numeric tokens (and the bare `CONST VALUE` form) → `FormatException`; the default constant is the convention identity (BIMAS 1.0, SMM 0.0); null peptide / empty matrix / length mismatch → documented exceptions — Rationale: loader is the caller's entry point.
+11. **MUST Test (IEDB loader):** `LoadIedbSmmMatrix` parses the IEDB layout (`NumCols`, 20 rows, offset / `Intercept` row) and reproduces the IEDB-code oracle IC50s on a synthetic matrix; strict `FormatException`s for each layout violation.
+12. **SHOULD Test (boundaries):** the largest double below each cutoff is in the stronger class, the cutoff and the next double above it in the weaker class (strict `<`).
 
 ---
 
@@ -318,7 +350,7 @@ The C# port reproduces both the single-network IC50s (tested in CI against the e
 6. Parker KC, Bednarek MA, Coligan JE (1994). Scheme for ranking potential HLA-A2 binding peptides based on independent binding of individual peptide side-chains. *J. Immunol.* 152(1):163–175. https://pubmed.ncbi.nlm.nih.gov/8254189/
 7. BIMAS — Information & background on the HLA peptide motif searches (NIH/CIT/CBEL; R. Taylor & K. Parker). http://www-bimas.cit.nih.gov/molbio/hla_bind/hla_motif_search_info.html (archived: https://web.archive.org/web/20041016022153/http://www-bimas.cit.nih.gov/molbio/hla_bind/hla_motif_search_info.html)
 8. Peters B, Sette A (2005). Generating quantitative models describing the sequence specificity of biological processes with the stabilized matrix method. *BMC Bioinformatics* 6:132. https://doi.org/10.1186/1471-2105-6-132
-9. IEDB MHC class I log50k linearisation `log50k = 1 − log(IC50)/log(50000)` (restated in dmnfarrell, "Create an MHC-Class I binding predictor in Python"). https://dmnfarrell.github.io/bioinformatics/mhclearning
+9. IEDB `mhc_i` standalone package IEDB_MHC_I-3.1.7, `src/seqpredictor.py` (`SMMMatrix`) and the HLA-A-0201-9 SMM matrix; live IEDB API (`method=smm`). Accessed 2026-12-23. https://downloads.iedb.org/tools/mhci/LATEST/ . (The NN-target transform `log50k = 1 − log(IC50)/log(50000)` — dmnfarrell tutorial — is **not** the SMM scale.) Also: Peters & Sette 2005 PDF https://link.springer.com/content/pdf/10.1186/1471-2105-6-132.pdf ; EpitopePrediction R package https://rdrr.io/rforge/EpitopePrediction/src/R/peptide-mhc.R ; DTU NetMHCpan-4.1 / NetMHCIIpan-4.0 service pages.
 10. O'Donnell TJ, Rubinsteyn A, Laserson U (2020). MHCflurry 2.0: Improved Pan-Allele Prediction of MHC Class I-Presented Peptides by Incorporating Antigen Processing. *Cell Systems* 11(1):42–48.e7. https://doi.org/10.1016/j.cels.2020.06.010
 11. MHCflurry source code and trained models (Apache License 2.0), OpenVax. Source modules `amino_acid.py`, `encodable_sequences.py`, `allele_encoding.py`, `class1_neural_network.py`, `regression_target.py`, `ensemble_centrality.py`, `class1_affinity_predictor.py`; `models_class1_pan` release 20200610. https://github.com/openvax/mhcflurry ; licence https://github.com/openvax/mhcflurry/blob/master/LICENSE
 
@@ -329,4 +361,5 @@ The C# port reproduces both the single-network IC50s (tested in CI against the e
 - **2026-06-14**: Initial documentation.
 - **2026-06-25**: Added matrix-based prediction — BIMAS product rule (Parker 1994 / BIMAS docs) and SMM `IC50 = 50000^(1−score)` (Peters & Sette 2005 / IEDB log50k). Documented that no redistributable trained matrix was obtainable → matrix is caller-supplied (Framework).
 - **2026-06-25**: Added the ported MHCflurry 2.0 Class I pan-allele binding-AFFINITY neural network (O'Donnell et al. 2020; Apache-2.0 source + weights) — BLOSUM62 `left_pad_centered_right_pad` peptide encoding, 37-residue allele pseudosequence (bundled), feed-forward forward pass (feedforward + with-skip-connections), `IC50 = 50000^(1−x)`, geometric-mean ensemble. Oracle = `mhcflurry` 2.1.5 / `models_class1_pan` 20200610; C# port verified to <0.03%. Full 80 MB ensemble weights not embedded (size); one member embedded for CI parity, full ensemble loaded via `LoadWeightPack`.
+- **2026-12-23 (B26 review)**: **Corrected the SMM score scale**: `IC50 = 10^score` (IEDB `mhc_i` `SMMMatrix`; Peters & Sette 2005 fit log(IC50)), replacing the NN-target transform `50000^(1−score)` that had been applied to SMM (real HLA-A*02:01 matrix: 50.95 / 2931.64 / 48.65 nM reproduced to the IEDB API's precision; the old formula gave 1e-4…1e-12 nM). Added `LoadIedbSmmMatrix` (IEDB matrix file layout), a convention-aware default constant for `LoadScoringMatrix` (SMM 0.0 / BIMAS 1.0), removed the dead `constantSet`, documented that only `CONST=VALUE` (not a bare `CONST VALUE`) is accepted, re-opened IEDB tier text and the DTU service pages (class II length is IEDB's *typical* range). `SmmIc50Base` (= 50000) replaced by `SmmLogBase` (= 10).
 - **2026-06-26**: Widened the class I peptide-length window 8–11 → **8–14** (`MhcClassIMaxPeptideLength` 11 → 14), the full NetMHCpan-4.1 class I window (re-fetched the service page + MHCflurry `encodable_sequences.py`/`class1_neural_network.py` source this session). This propagates to `IsValidPeptideLength` and the `GenerateNeoantigenPeptides` default. Verified lengths 12/13/14 reproduce the live `mhcflurry` 2.1.5 single-net oracle (25274.910033 / 32389.125801 / 32972.178346 nM) within RelTol 1e-3; 8–11 results are byte-identical. The "8–11 default" clause of the ONCO-MHC-001 limitation is resolved.

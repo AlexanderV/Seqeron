@@ -234,3 +234,19 @@ Programs were run, their GPL/LGPL source was not read; the manual pages, papers 
 - **GSEA q-value.** Subramanian et al. (2005), Appendix, "Multiple Hypothesis Testing", step 4: "the ratio of the percentage of all
   (S, π) with NES(S, π) ≥ 0, whose NES(S, π) ≥ NES*, divided by the percentage of observed S with NES(S) ≥ 0, whose NES(S) ≥ NES*, and
   similarly if NES(S) = NES* ≤ 0". Identical to gseapy 1.3.2 (`gsea_fdr`) on 20 random score tables.
+
+### Designs, likelihood-ratio test and fold-change shrinkage (2026-12-23)
+
+- Love et al. (2014), "Contrasts": β^c = c'β, SE = √(c'Σc). "Hypothesis tests for differential expression": the likelihood-ratio test is an option
+  that fits a reduced model; manual page of `nbinomLRT`: difference in deviance against χ² on the difference of the residual degrees of
+  freedom. Manual page of `estimateDispersionsGeneEst`: linear means when the design has as many groups as columns, else one fit of the model.
+- Same, "Empirical prior estimate": σ_r = Q_|β|(1 − p)/Q_N(1 − p/2), p = 0.05, "extreme LFC values (|β| > log(2)·10, or 10 on the base 2 scale)
+  are excluded". Manual page of `nbinomWaldTest`: since the paper the quantile is weighted by 1/(1/μ̄ + α_tr). With both the
+  variances of DESeq2 1.42.0 are reproduced to every printed digit from its own estimates.
+- Zhu et al. (2019; preprint https://www.biorxiv.org/content/10.1101/303255v1.full), "Adaptive shrinkage estimator": Cauchy prior on one
+  coefficient, scale from the equation of Efron and Morris, posterior mode, Laplace approximation, local false sign rate and s-value.
+  The limit 1 of the scale and the N(0, 15²) prior of the other coefficients are those of PyDESeq2 0.7.0 `lfc_shrink`. The R package
+  apeglm was not available, so the s-values are checked against their definition only.
+- Results on 120 simulated designs (11640 genes): algorithm document, §5.4 items 10–12. `diff_design_oracle.py`, `diff_design_oracle.R`.
+- The two-group method gives the same values as before within 6e-6 on 148 designs, except for 8v7s55, where the choice of the trend is a matter
+  of chance (see the table above): its largest p-value difference from DESeq2 is now 0.003.

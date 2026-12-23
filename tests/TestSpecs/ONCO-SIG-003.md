@@ -213,3 +213,10 @@
 
 1. **Decision:** the registry titled ONCO-SIG-003 "Signature Exposure Estimation" with `EstimateExposures`, but point exposure estimation (NNLS) was already delivered by ONCO-SIG-002 (`FitSignatures`). The genuine next mutational-signature piece — and the registry's second listed method `BootstrapConfidenceIntervals(spectrum)` — is **bootstrap confidence intervals on exposures**, implemented here as `BootstrapExposures`. External evidence (Senkin 2021; Huang 2018) supersedes the original by-area title; recorded in the registry scope note.
 2. **Decision (2026-06-23, limitation fix):** LIMITATIONS.md §2 recorded that only the sigminer fixed-N multinomial resample was implemented, not Senkin's Poisson variant. The Poisson scheme is now added behind a `resampling` enum defaulting to `Multinomial`, so existing behaviour is byte-for-byte unchanged (INV-7) while the Senkin 2021 Poisson construction (per-channel Poisson(observedₖ), non-fixed N) is available opt-in. The limitation row is removed. Because the algorithm changed, prior cross-checklist verification for ONCO-SIG-003 is stale and was reset (☑→☐) pending re-validation; this TestSpec's own status is likewise ☐ pending re-validation.
+
+## 8. Review B23 (2026-12-23)
+
+Added: `SamplePoisson_MatchesNumPyRandomPoisson`, `SampleBinomial_MatchesNumPyRandomBinomial` (NumPy 2.5.3 reference variates),
+`BootstrapExposures_Poisson_LargeChannelCount_IsUnbiased` (scipy Poisson(5000) quantiles), `BootstrapExposures_CountSchemes_HaveBinomialMarginals`,
+`BootstrapExposures_Binomial_TotalIsNotFixed` (MSA scheme), `BootstrapExposures_TwoReplicates_BoundsInterpolateType7` (replaces the reflection test of the
+removed private `Percentile`; the estimator itself is covered by `StatisticsHelper_QuantileType7_Tests`). P1 uses λ = 8 (NumPy multiplication branch).
