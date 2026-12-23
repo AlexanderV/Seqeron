@@ -623,7 +623,7 @@
 | `three_prime_stability` | `PrimerDesigner.Calculate3PrimeStability` | [doc](../../mcp/tools/moltools/three_prime_stability.md) |
 | `validate_probe` | `ProbeDesigner.ValidateProbe` | [doc](../../mcp/tools/moltools/validate_probe.md) |
 
-## Parsers (60 tools)
+## Parsers (62 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -641,6 +641,8 @@
 | `embl_features` | `EmblParser.GetFeatures` | [doc](../../mcp/tools/parsers/embl_features.md) |
 | `embl_parse` | `EmblParser.Parse` | [doc](../../mcp/tools/parsers/embl_parse.md) |
 | `embl_statistics` | `EmblParser.Statistics` | [doc](../../mcp/tools/parsers/embl_statistics.md) |
+| `fasta_build_index` | `IndexedFasta.BuildIndex` | [doc](../../mcp/tools/parsers/fasta_build_index.md) |
+| `fasta_fetch_region` | `IndexedFasta.Fetch` | [doc](../../mcp/tools/parsers/fasta_fetch_region.md) |
 | `fasta_format` | `FastaParser.ToFasta` | [doc](../../mcp/tools/parsers/fasta_format.md) |
 | `fasta_parse` | `FastaParser.Parse` | [doc](../../mcp/tools/parsers/fasta_parse.md) |
 | `fasta_write` | `FastaParser.WriteFile` | [doc](../../mcp/tools/parsers/fasta_write.md) |

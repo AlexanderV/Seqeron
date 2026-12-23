@@ -83,9 +83,12 @@ public class StructuralVariantAnalyzerMutationTests
     [Test]
     public void GenotypeSV_NoReadsIsNoCall()
     {
-        var (genotype, quality) = GenotypeSV(MakeSV("SV1", "chr1", 100, 200, SVType.Deletion, 100, 60, 5), 5, 5, 0);
+        // SVTyper: "./." only without ref/alt evidence, whatever the depth.
+        var sv = MakeSV("SV1", "chr1", 100, 200, SVType.Deletion, 100, 60, 5);
+        var (genotype, quality) = GenotypeSV(sv, 0, 0, 10);
         Assert.That(genotype, Is.EqualTo("./."));
         Assert.That(quality, Is.EqualTo(0).Within(Tol));
+        Assert.That(GenotypeSV(sv, 5, 5, 0).Genotype, Is.EqualTo("0/1"));
     }
 
     #endregion

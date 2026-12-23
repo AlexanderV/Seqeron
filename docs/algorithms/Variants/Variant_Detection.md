@@ -78,6 +78,7 @@ Reference and query coordinates `refPos`, `queryPos` advance by one for each non
 | Variant.QueryPosition | int | 0-based query coordinate |
 | ClassifyMutation → MutationType | enum | Transition / Transversion / Other |
 | CalculateTiTvRatio → double | double | #Ti / #Tv, or 0 when #Tv = 0 |
+| CalculateStatistics → `VariantDensity` | double | variants per kilobase of reference: 1000 × total variants / reference length |
 
 ### 3.3 Preconditions and Validation
 
@@ -155,7 +156,7 @@ The in-memory `Variant` uses a `"-"` sentinel for the absent allele of an indel 
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Ti/Tv with #Tv = 0 returns 0 | Assumption | undefined ratio mapped to a sentinel rather than +∞/throw | accepted | INV-06; no source mandates a sentinel |
+| 1 | Ti/Tv with #Tv = 0 returns 0 | Convention | the undefined ratio is reported as 0 (not +∞/throw), also when transitions are present | accepted | INV-06; `bcftools stats` prints the same: `tv?(float)ts/tv:0` [8] |
 | 2 | `CallVariantsFromAlignment` reports gaps literally | Design | a non-left-aligned input alignment yields non-left-aligned positions | accepted | `CallVariants` output is left-aligned (INV-07) |
 | 3 | Alignment parameters are GATK's haplotype-to-reference set | Design | another scoring may be passed to the `CallVariants` overload | accepted | [7] |
 
@@ -209,3 +210,4 @@ VCFv4.3 §1.1 microsatellite `GTC → G` is "a deletion of 2 bases (TC)" [2]. Al
 5. Wikipedia. Transition (genetics). https://en.wikipedia.org/wiki/Transition_(genetics) (accessed 2026-06-13; primary: Collins & Jukes 1994)
 6. Wikipedia. Transversion. https://en.wikipedia.org/wiki/Transversion (accessed 2026-06-13; primary: Futuyma DJ, *Evolution*, 3rd ed., 2013)
 7. GATK, broadinstitute/gatk master: `SmithWatermanAlignmentConstants.NEW_SW_PARAMETERS`, `utils/haplotype/EventMap.java`. https://github.com/broadinstitute/gatk (accessed 2026-12-22)
+8. bcftools `vcfstats.c` (`TSTV` output), https://github.com/samtools/bcftools (accessed 2026-12-23)

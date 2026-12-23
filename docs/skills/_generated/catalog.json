@@ -4186,6 +4186,20 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/EmblParser.cs"
   },
   {
+    "tool": "fasta_build_index",
+    "server": "Parsers",
+    "methodId": "IndexedFasta.BuildIndex",
+    "docPath": "docs/mcp/tools/parsers/fasta_build_index.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/IndexedFasta.cs#L99"
+  },
+  {
+    "tool": "fasta_fetch_region",
+    "server": "Parsers",
+    "methodId": "IndexedFasta.Fetch",
+    "docPath": "docs/mcp/tools/parsers/fasta_fetch_region.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/IndexedFasta.cs#L233"
+  },
+  {
     "tool": "fasta_format",
     "server": "Parsers",
     "methodId": "FastaParser.ToFasta",
