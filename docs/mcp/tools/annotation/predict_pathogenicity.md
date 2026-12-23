@@ -17,7 +17,9 @@ ACMG/AMP 2015 classification with the Tavtigian 2020 point system from annotatio
 Points: supporting 1, moderate 2, strong 4, very strong 8. Pathogenic >= 10, Likely pathogenic 6-9, VUS 0-5,
 Likely benign -1 to -6, Benign <= -7; BA1 (AF > 5%) is stand-alone. PVS1 only for null variants when loss of function
 is a known mechanism; PM2_Supporting only for AF = 0; BS1 only above `maxCredibleAlleleFrequency`; PP3/BP4 need at
-least two agreeing computational lines; PP5/BP6 are supporting; BP7 for synonymous variants without a splice term
+least two agreeing computational lines; PS3/BS3 come from `functionalStudyResult` (Damaging / NoDamagingEffect) at `functionalStudyStrength`
+(default Strong; Richards 2015, Brnich 2019); PP5/BP6 (supporting) only with `useReputableSourceCriteria`, because
+ClinGen SVI recommends not using them (Biesecker & Harrison 2018); BP7 for synonymous variants without a splice term
 at a position not known to be conserved.
 
 ## Core Documentation Reference
@@ -32,10 +34,13 @@ at a position not known to be conserved.
 | `populationFrequency` | number | No | Population allele frequency (0..1) |
 | `conservationScore` | number | No | GERP++ rejected-substitution score (conserved > 2) |
 | `inClinvar` | boolean | No | Whether variant is present in ClinVar |
-| `clinvarSignificance` | string | No | ClinVar clinical significance string |
-| `functionalEvidence` | array | No | Functional evidence labels (e.g. 'LOF confirmed') |
+| `clinvarSignificance` | string | No | ClinVar germline classification, exact term or CLNSIG spelling |
+| `functionalEvidence` | array | No | Removed: a non-empty list is rejected |
 | `lossOfFunctionIsKnownMechanism` | boolean | No | Required for PVS1 (default false) |
 | `maxCredibleAlleleFrequency` | number | No | Enables BS1 |
+| `functionalStudyResult` | string | No | Damaging (PS3), NoDamagingEffect (BS3) or Inconclusive |
+| `functionalStudyStrength` | string | No | Supporting, Moderate, Strong (default), VeryStrong |
+| `useReputableSourceCriteria` | boolean | No | Apply PP5/BP6 (default false) |
 
 ## Output Schema
 
@@ -48,6 +53,7 @@ at a position not known to be conserved.
 | Code | Message |
 |------|---------|
 | 1001 | Annotation cannot be null |
+| 1002 | Free-text functional evidence, unknown study result or strength |
 
 ## Examples
 
@@ -69,7 +75,7 @@ at a position not known to be conserved.
 
 ## Performance
 
-- **Time Complexity:** O(functional evidence count)
+- **Time Complexity:** O(consequence terms)
 - **Space Complexity:** O(evidence)
 
 ## See Also

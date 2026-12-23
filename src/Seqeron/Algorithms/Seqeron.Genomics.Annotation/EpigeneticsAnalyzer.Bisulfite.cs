@@ -32,6 +32,15 @@ public static partial class EpigeneticsAnalyzer
 
         /// <summary>Base qualities (Phred+33), in the orientation of <see cref="Sequence"/>; needed only for <see cref="BisulfiteCallingOptions.MinBaseQuality"/>.</summary>
         public string? Qualities { get; init; }
+
+        /// <summary>
+        /// SAM CIGAR of a gapped alignment (<c>M</c>, <c>I</c>, <c>D</c>, <c>S</c>; the form Bismark/Bowtie 2 write for end-to-end alignments), in forward-reference
+        /// orientation; <c>null</c> (default) = ungapped, base-for-base from <see cref="StartPosition"/>. <see cref="StartPosition"/> is then the reference position
+        /// of the first <c>M</c> column. Inserted and soft-clipped bases make no call, and a cytosine's context is read from the read-aligned genomic string exactly as
+        /// Bismark builds it (<c>extract_corresponding_genomic_sequence_single_end</c>: deletions are skipped, inserted/clipped bases are <c>X</c>, so a context base
+        /// lost to an indel leaves the call unclassified). Single-end calling only.
+        /// </summary>
+        public string? Cigar { get; init; }
     }
 
     #endregion

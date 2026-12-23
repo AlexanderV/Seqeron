@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_unpaired_profile",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaStability.CalculateUnpairedProfile",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaStability.cs",
+  "description": "Equilibrium probability that each nucleotide is unpaired in the McCaskill ensemble (Turner 2004 / NNDB parameters, 37 C): p_unpaired(i) = 1 - sum_j p(i:j), their sum SUP and the mean AUP = SUP / N (Wayment-Steele 2021, NAR 49:10604, eq. 4-6; AUP 0.34-0.40 is typical of conventionally designed mRNAs, 0.22-0.28 of Eterna designs). Also returns the ensemble free energy and the MFE structure. O(N^3): about 9 s for 1000 nt. Values differ slightly from ViennaRNA's default parameter file. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "RNA sequence (DNA T read as U; case-insensitive; A, C, G, U, T only; at most 46 340 nt)."
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "pUnpaired": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "Probability that each nucleotide is unpaired."
+      },
+      "sup": {
+        "type": "number",
+        "description": "Sum of the unpaired probabilities."
+      },
+      "aup": {
+        "type": "number",
+        "description": "SUP / N."
+      },
+      "ensembleFreeEnergy": {
+        "type": "number",
+        "description": "-RT ln Z (kcal/mol)."
+      },
+      "mfeStructure": {
+        "type": "string",
+        "description": "Minimum-free-energy structure (dot-bracket)."
+      },
+      "mfeFreeEnergy": {
+        "type": "number",
+        "description": "Its free energy (kcal/mol)."
+      }
+    },
+    "required": [
+      "pUnpaired",
+      "sup",
+      "aup",
+      "ensembleFreeEnergy",
+      "mfeStructure",
+      "mfeFreeEnergy"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "Symbol outside A, C, G, U, T / sequence longer than 46 340 nt."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Unpaired probabilities, SUP and AUP of an RNA.",
+      "input": {
+        "sequence": "AAAAAAAAAA"
+      },
+      "output": {
+        "sup": 10.0,
+        "aup": 1.0
+      }
+    }
+  ]
+}

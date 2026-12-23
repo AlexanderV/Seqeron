@@ -46,4 +46,40 @@ public class PredictPathogenicityTests
             Assert.That(result.Prediction.IsActionable, Is.False);
         });
     }
+
+    [Test]
+    public void PredictPathogenicity_FunctionalStudyAndClinVar_Delegate()
+    {
+        var damaging = AnnotationTools.PredictPathogenicity(Annotation("MissenseVariant", "Moderate"),
+            functionalStudyResult: "Damaging");
+        var normal = AnnotationTools.PredictPathogenicity(Annotation("MissenseVariant", "Moderate"),
+            functionalStudyResult: "nodamagingeffect", functionalStudyStrength: "Moderate");
+        var clinvarOff = AnnotationTools.PredictPathogenicity(Annotation("MissenseVariant", "Moderate"),
+            inClinvar: true, clinvarSignificance: "Pathogenic");
+        var clinvarOn = AnnotationTools.PredictPathogenicity(Annotation("MissenseVariant", "Moderate"),
+            inClinvar: true, clinvarSignificance: "Pathogenic", useReputableSourceCriteria: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(damaging.Prediction.ClinicalSignificance, Is.EqualTo(4));
+            Assert.That(normal.Prediction.ClinicalSignificance, Is.EqualTo(-2));
+            Assert.That(clinvarOff.Prediction.ClinicalSignificance, Is.EqualTo(0));
+            Assert.That(clinvarOn.Prediction.ClinicalSignificance, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void PredictPathogenicity_FreeTextOrUnknownFunctionalInput_Throws()
+    {
+        var annotation = Annotation("MissenseVariant", "Moderate");
+
+        Assert.Throws<ArgumentException>(() => AnnotationTools.PredictPathogenicity(annotation,
+            functionalEvidence: new[] { "no LOF: normal function" }));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.PredictPathogenicity(annotation,
+            functionalStudyResult: "LOF"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.PredictPathogenicity(annotation,
+            functionalStudyResult: "Damaging", functionalStudyStrength: "3"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.PredictPathogenicity(annotation,
+            functionalStudyStrength: "Strong"));
+    }
 }
