@@ -158,7 +158,7 @@ reported hits; profile/HMM or orthology-group annotation.
 
 **Not implemented:**
 
-- Multiple-testing corrections other than Benjamini-Hochberg (Bonferroni, Storey q-values) and gene-length bias correction; **users should rely on:** applying their own procedure to the returned raw p-values.
+- Gene-length bias correction; **users should rely on:** applying their own procedure to the returned raw p-values.
 
 ### 5.4 Deviations and Assumptions (Optional)
 
@@ -182,7 +182,7 @@ reported hits; profile/HMM or orthology-group annotation.
 
 Motif mode finds only verbatim sub-sequences. The alignment mode applies no composition-based statistics or
 SEG masking (compositionally biased queries get smaller E-values than default `blastp`), and scans the whole
-database per query. Pathway p-values are adjusted by Benjamini-Hochberg only; no profile/HMM modelling.
+database per query. Pathway p-values are adjusted (Benjamini-Hochberg by default, other `p.adjust` methods and Storey q-values on request); no profile/HMM modelling.
 
 ## 7. Examples and Related Material (Optional)
 

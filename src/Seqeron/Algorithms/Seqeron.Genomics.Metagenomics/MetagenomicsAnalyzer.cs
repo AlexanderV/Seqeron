@@ -209,7 +209,27 @@ public static partial class MetagenomicsAnalyzer
         int QuerySize,
         int BackgroundSize,
         double PValue,
-        double AdjustedPValue = 1.0);
+        double AdjustedPValue = 1.0)
+    {
+        /// <summary>Storey q-value over the same tests as <see cref="AdjustedPValue"/> (see
+        /// <see cref="PathwayEnrichmentOptions.Pi0Method"/>); 1 for a pathway that was not tested, NaN when
+        /// <c>qvalue</c> cannot estimate π0 from the p-values.</summary>
+        public double QValue { get; init; } = double.NaN;
+    }
+
+    /// <summary>How π0 of the pathway q-values is estimated (Bioconductor <c>qvalue::pi0est</c>).</summary>
+    public enum PathwayPi0Method
+    {
+        /// <summary>One λ = 0.05, as clusterProfiler's ORA (<c>qvalue(p, lambda = 0.05)</c>, enrichit
+        /// <c>calculate_qvalue</c>).</summary>
+        FixedLambda,
+
+        /// <summary><c>qvalue</c>'s default smoother (Storey &amp; Tibshirani 2003).</summary>
+        Smoother,
+
+        /// <summary><c>qvalue</c>'s bootstrap (Storey, Taylor &amp; Siegmund 2004).</summary>
+        Bootstrap
+    }
 
     /// <summary>
     /// Optional conventions of <see cref="FindPathwayEnrichment(IEnumerable{string}, IReadOnlyDictionary{string, IReadOnlyCollection{string}}, IEnumerable{string}?, PathwayEnrichmentOptions?)"/>.
@@ -227,7 +247,15 @@ public static partial class MetagenomicsAnalyzer
         int MinPathwaySize = 0,
         int MaxPathwaySize = int.MaxValue,
         bool RestrictBackgroundToAnnotated = false,
-        bool CorrectOverAllPathways = false);
+        bool CorrectOverAllPathways = false)
+    {
+        /// <summary>Method of <see cref="PathwayEnrichment.AdjustedPValue"/> (R <c>p.adjust</c>, clusterProfiler
+        /// <c>pAdjustMethod</c>): Benjamini-Hochberg by default; Bonferroni, Holm and the others on request.</summary>
+        public PAdjustMethod PAdjustMethod { get; init; } = PAdjustMethod.BenjaminiHochberg;
+
+        /// <summary>π0 estimator of <see cref="PathwayEnrichment.QValue"/>.</summary>
+        public PathwayPi0Method Pi0Method { get; init; } = PathwayPi0Method.FixedLambda;
+    }
 
     /// <summary>
     /// K-mer database entry for taxonomic classification.
@@ -1675,7 +1703,8 @@ public static partial class MetagenomicsAnalyzer
 
     /// <summary>
     /// Pathway over-representation analysis (ORA): the one-sided hypergeometric (Fisher exact) test of every pathway,
-    /// with Benjamini-Hochberg adjusted p-values. For each pathway P(X ≥ x) = Σ_{i=x}^{min(n,M)} C(M,i)·C(N−M, n−i) / C(N, n),
+    /// with adjusted p-values (Benjamini-Hochberg unless
+    /// <see cref="PathwayEnrichmentOptions.PAdjustMethod"/> says otherwise) and Storey q-values. For each pathway P(X ≥ x) = Σ_{i=x}^{min(n,M)} C(M,i)·C(N−M, n−i) / C(N, n),
     /// where N = background size, M = pathway members in the background, n = query genes in the background, x = overlap
     /// (Boyle et al. 2004, Bioinformatics 20:3710).
     /// </summary>
@@ -1738,11 +1767,46 @@ public static partial class MetagenomicsAnalyzer
         var tested = Enumerable.Range(0, results.Count)
             .Where(i => options.CorrectOverAllPathways || results[i].Overlap > 0)
             .ToList();
-        var adjusted = StatisticsHelper.BenjaminiHochbergAdjust(tested.Select(i => results[i].PValue).ToList());
+        var pValues = tested.Select(i => results[i].PValue).ToList();
+        var adjusted = StatisticsHelper.AdjustPValues(pValues, options.PAdjustMethod);
+        var qValues = PathwayQValues(pValues, options.Pi0Method);
+        for (int i = 0; i < results.Count; i++)
+            results[i] = results[i] with { QValue = 1.0 };
         for (int k = 0; k < tested.Count; k++)
-            results[tested[k]] = results[tested[k]] with { AdjustedPValue = adjusted[k] };
+            results[tested[k]] = results[tested[k]] with { AdjustedPValue = adjusted[k], QValue = qValues[k] };
 
         return results.OrderBy(r => r.PValue).ToList();
+    }
+
+    // enrichit calculate_qvalue / qvalue::qvalue: all NaN where qvalue stops with an error.
+    private static double[] PathwayQValues(List<double> pValues, PathwayPi0Method method)
+    {
+        if (!Enum.IsDefined(method))
+            throw new ArgumentOutOfRangeException(nameof(method), method, "Unknown pi0 method.");
+        if (pValues.Count == 0 || pValues.All(p => p == 0))
+            return new double[pValues.Count];
+        if (pValues.All(p => p == 1))
+            return pValues.ToArray();
+
+        const double fixedLambda = 0.05, largestLambda = 0.95;
+        if (pValues.Max() < (method == PathwayPi0Method.FixedLambda ? fixedLambda : largestLambda))
+            return Enumerable.Repeat(double.NaN, pValues.Count).ToArray();
+
+        double pi0;
+        switch (method)
+        {
+            case PathwayPi0Method.FixedLambda:
+                pi0 = StatisticsHelper.StoreyPi0AtLambda(pValues, fixedLambda);
+                break;
+            case PathwayPi0Method.Bootstrap:
+                pi0 = StatisticsHelper.StoreyPi0Bootstrap(pValues);
+                break;
+            default:
+                try { pi0 = StatisticsHelper.StoreyPi0(pValues); }
+                catch (InvalidOperationException) { pi0 = 1.0; } // qvalue 2.15: estimate <= 0 is replaced by 1
+                break;
+        }
+        return StatisticsHelper.StoreyQValues(pValues, pi0);
     }
 
     /// <summary>
@@ -1840,9 +1904,28 @@ public static partial class MetagenomicsAnalyzer
         IEnumerable<IReadOnlyDictionary<string, double>> condition2Samples,
         double pValueThreshold = 0.05,
         bool useAdjustedPValue = false)
+        => AnalyzeDifferentialAbundance(condition1Samples, condition2Samples, TestAlternative.TwoSided,
+            pValueThreshold, useAdjustedPValue);
+
+    /// <summary>
+    /// <see cref="AnalyzeDifferentialAbundance(IEnumerable{IReadOnlyDictionary{string, double}}, IEnumerable{IReadOnlyDictionary{string, double}}, double, bool)"/>
+    /// with a chosen alternative of the Welch test (R <c>t.test(condition1, condition2, alternative=…)</c>):
+    /// <see cref="TestAlternative.Greater"/> asks whether the mean is higher in condition 1,
+    /// <see cref="TestAlternative.Less"/> whether it is higher in condition 2 (log2FC is log2(mean2/mean1) in all cases).
+    /// </summary>
+    /// <exception cref="ArgumentNullException">A condition or a sample is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An abundance is invalid or the alternative undefined.</exception>
+    public static IReadOnlyList<DifferentialTaxon> AnalyzeDifferentialAbundance(
+        IEnumerable<IReadOnlyDictionary<string, double>> condition1Samples,
+        IEnumerable<IReadOnlyDictionary<string, double>> condition2Samples,
+        TestAlternative alternative,
+        double pValueThreshold = 0.05,
+        bool useAdjustedPValue = false)
     {
         ArgumentNullException.ThrowIfNull(condition1Samples);
         ArgumentNullException.ThrowIfNull(condition2Samples);
+        if (!Enum.IsDefined(alternative))
+            throw new ArgumentOutOfRangeException(nameof(alternative), alternative, "Unknown alternative.");
         var c1 = condition1Samples.ToList();
         var c2 = condition2Samples.ToList();
 
@@ -1859,7 +1942,7 @@ public static partial class MetagenomicsAnalyzer
             double mean1 = StatisticsHelper.RMean(values1);
             double mean2 = StatisticsHelper.RMean(values2);
             double log2FoldChange = mean1 == 0 && mean2 == 0 ? 0.0 : Math.Log2(mean2) - Math.Log2(mean1);
-            tests.Add((log2FoldChange, StatisticsHelper.WelchTTestPValueOrLimit(values1, values2)));
+            tests.Add((log2FoldChange, StatisticsHelper.WelchTTestPValueOrLimit(values1, values2, alternative)));
         }
 
         var adjusted = StatisticsHelper.BenjaminiHochbergAdjust(tests.Select(t => t.PValue).ToList());
@@ -1910,7 +1993,7 @@ public static partial class MetagenomicsAnalyzer
     /// <param name="Taxon">Taxon identifier.</param>
     /// <param name="U">The larger of U1 and U2.</param>
     /// <param name="Z">Normal-approximation score (see <see cref="MannWhitneyResult"/>).</param>
-    /// <param name="PValue">Two-sided p-value (exact or asymptotic, see <see cref="MannWhitneyU"/>).</param>
+    /// <param name="PValue">p-value of the requested alternative (two-sided by default), exact or asymptotic.</param>
     /// <param name="Significant">The judged p-value (raw by default) is below <c>pThreshold</c>.</param>
     public readonly record struct SignificantTaxon(
         string Taxon,
@@ -1957,15 +2040,37 @@ public static partial class MetagenomicsAnalyzer
     }
 
     /// <summary>
+    /// Mann–Whitney U test with a chosen alternative about <paramref name="group1"/> relative to
+    /// <paramref name="group2"/> (<c>scipy.stats.mannwhitneyu(group1, group2, alternative=…)</c>).
+    /// </summary>
+    /// <returns>U1, U2 and the p-value. For a one-sided alternative Z is the signed score of U1 with that
+    /// alternative's continuity correction; for two-sided the result is that of the two-sided overload.</returns>
+    /// <exception cref="ArgumentNullException">A group is null.</exception>
+    /// <exception cref="ArgumentException">A group is empty or holds NaN.</exception>
+    public static MannWhitneyResult MannWhitneyU(
+        IReadOnlyList<double> group1,
+        IReadOnlyList<double> group2,
+        TestAlternative alternative,
+        bool useContinuityCorrection = true,
+        StatisticsHelper.RankTestMethod method = StatisticsHelper.RankTestMethod.Auto)
+    {
+        ArgumentNullException.ThrowIfNull(group1);
+        ArgumentNullException.ThrowIfNull(group2);
+        var r = StatisticsHelper.MannWhitneyUTest(group1, group2, alternative, method, useContinuityCorrection);
+        double z = alternative == TestAlternative.TwoSided ? Math.Abs(r.Z) : r.Z;
+        return new MannWhitneyResult(r.U1, r.U2, z, r.PValue);
+    }
+
+    /// <summary>
     /// Identifies taxa whose abundances differ between two sample groups with a per-taxon
-    /// <see cref="MannWhitneyU"/> test (Xia &amp; Sun 2017) and reports the Benjamini–Hochberg adjusted p-value
+    /// <c>MannWhitneyU</c> test (Xia &amp; Sun 2017) and reports the Benjamini–Hochberg adjusted p-value
     /// over all taxa, as QIIME <c>group_significance.py</c> reports <c>FDR_P</c> beside <c>P</c>.
     /// </summary>
     /// <param name="profiles">Per-sample taxon→abundance maps (names ordinal). A taxon absent in a profile is 0.</param>
     /// <param name="groups">Group label (1 or 2) for each profile, aligned by index with <paramref name="profiles"/>.</param>
     /// <param name="pThreshold">Significance threshold.</param>
-    /// <param name="useContinuityCorrection">Passed to <see cref="MannWhitneyU"/> (default true).</param>
-    /// <param name="method">Passed to <see cref="MannWhitneyU"/>.</param>
+    /// <param name="useContinuityCorrection">Passed to <c>MannWhitneyU</c> (default true).</param>
+    /// <param name="method">Passed to <c>MannWhitneyU</c>.</param>
     /// <param name="useAdjustedPValue">Judge significance on the adjusted p-value instead of the raw one.</param>
     /// <returns>One <see cref="SignificantTaxon"/> per taxon observed in any profile, ordered by ascending p-value.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="profiles"/>, a profile or <paramref name="groups"/> is null.</exception>
@@ -1978,9 +2083,31 @@ public static partial class MetagenomicsAnalyzer
         bool useContinuityCorrection = true,
         StatisticsHelper.RankTestMethod method = StatisticsHelper.RankTestMethod.Auto,
         bool useAdjustedPValue = false)
+        => FindSignificantTaxa(profiles, groups, TestAlternative.TwoSided, pThreshold, useContinuityCorrection,
+            method, useAdjustedPValue);
+
+    /// <summary>
+    /// <see cref="FindSignificantTaxa(IReadOnlyList{IReadOnlyDictionary{string, double}}, IReadOnlyList{int}, double, bool, StatisticsHelper.RankTestMethod, bool)"/>
+    /// with a chosen alternative about group 1 relative to group 2: <see cref="TestAlternative.Greater"/> tests for
+    /// taxa more abundant in group 1, <see cref="TestAlternative.Less"/> for taxa more abundant in group 2.
+    /// <see cref="SignificantTaxon.U"/> stays the larger of U1 and U2; a one-sided Z is the signed score of U1.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="profiles"/>, a profile or <paramref name="groups"/> is null.</exception>
+    /// <exception cref="ArgumentException">Counts mismatch, fewer than two groups present, or a profile lacks a 1/2 label.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An abundance is invalid or the alternative undefined.</exception>
+    public static IReadOnlyList<SignificantTaxon> FindSignificantTaxa(
+        IReadOnlyList<IReadOnlyDictionary<string, double>> profiles,
+        IReadOnlyList<int> groups,
+        TestAlternative alternative,
+        double pThreshold = 0.05,
+        bool useContinuityCorrection = true,
+        StatisticsHelper.RankTestMethod method = StatisticsHelper.RankTestMethod.Auto,
+        bool useAdjustedPValue = false)
     {
         ArgumentNullException.ThrowIfNull(profiles);
         ArgumentNullException.ThrowIfNull(groups);
+        if (!Enum.IsDefined(alternative))
+            throw new ArgumentOutOfRangeException(nameof(alternative), alternative, "Unknown alternative.");
         if (profiles.Count != groups.Count)
             throw new ArgumentException("profiles and groups must have the same length.");
         if (profiles.Count == 0)
@@ -2005,7 +2132,7 @@ public static partial class MetagenomicsAnalyzer
         {
             var g1 = group1Indices.Select(i => vector[i]).ToList();
             var g2 = group2Indices.Select(i => vector[i]).ToList();
-            tests.Add(MannWhitneyU(g1, g2, useContinuityCorrection, method));
+            tests.Add(MannWhitneyU(g1, g2, alternative, useContinuityCorrection, method));
         }
 
         var adjusted = StatisticsHelper.BenjaminiHochbergAdjust(tests.Select(t => t.PValue).ToList());

@@ -86,7 +86,8 @@ is more accurate for finite gene universes [1].
 | QuerySize | int | Distinct query genes within the background (n) |
 | BackgroundSize | int | Background universe size (N) |
 | PValue | double | Right-tail hypergeometric P(X ≥ Overlap) |
-| AdjustedPValue | double | Benjamini-Hochberg adjusted p-value; 1 for an untested (zero-overlap) pathway |
+| AdjustedPValue | double | adjusted p-value (`options.PAdjustMethod`, default Benjamini-Hochberg); 1 for an untested (zero-overlap) pathway |
+| QValue | double | Storey q-value over the same tests; 1 for an untested pathway, NaN when π0 cannot be estimated |
 
 ### 3.3 Preconditions and Validation
 
@@ -103,12 +104,17 @@ x > min(n, M), and throws `ArgumentOutOfRangeException` for negative counts or M
    distinct query genes within it.
 2. For each pathway: intersect its members with the background (M), count overlap with the query (x).
 3. Compute P(X ≥ x) via `HypergeometricUpperTail`.
-4. Adjust the p-values of the pathways with x > 0 by Benjamini-Hochberg; sort ascending by p-value.
+4. Adjust the p-values of the pathways with x > 0 (`p.adjust`, default Benjamini-Hochberg), compute their q-values
+   (π0 × Benjamini-Hochberg); sort ascending by p-value.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
 The tail is computed by the canonical `StatisticsHelper.HypergeometricUpperTail` (Loader saddle-point pmf
-for one term, neighbour ratios for the rest); the adjustment by `StatisticsHelper.BenjaminiHochbergAdjust`.
+for one term, neighbour ratios for the rest); the adjustment by `StatisticsHelper.AdjustPValues` and the
+q-values by `StatisticsHelper.StoreyQValues`. `options.Pi0Method`: `FixedLambda` (default) is clusterProfiler's
+`qvalue(p, lambda = 0.05)` (enrichit 0.2.8 `calculate_qvalue`, including q = 0 / 1 for all p = 0 / 1); `Smoother`
+and `Bootstrap` are `qvalue::pi0est` of qvalue 2.15.0, which stops (q = NaN) when the largest p-value is below 0.95
+and uses π0 = 1 for a non-positive estimate (oracle `tools/review/oracles/B17/multiple_testing_oracle.py`).
 
 ### 4.3 Complexity
 
@@ -155,8 +161,8 @@ task, so the repository suffix tree is **not applicable** (operations are set me
 
 **Not implemented:**
 
-- Storey q-values, Bonferroni and other adjustment methods, gene-length bias correction (GOseq);
-  **users should rely on:** applying their own procedure over the returned p-values.
+- Gene-length bias correction (GOseq); **users should rely on:** applying their own procedure over the returned
+  p-values.
 - Built-in KEGG/MetaCyc pathway definitions; **users should rely on:** supplying pathway membership.
 
 ### 5.4 Deviations and Assumptions

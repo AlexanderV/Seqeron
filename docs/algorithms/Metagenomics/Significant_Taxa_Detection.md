@@ -136,7 +136,7 @@ Ties use midranks and the tie-corrected variance. The p-value is symmetric in th
 
 ### 5.3 Conformance to Theory / Spec
 
-Matches `scipy.stats.mannwhitneyu` (two-sided; auto, exact, asymptotic; with and without continuity correction), R `t.test` / `scipy.stats.ttest_ind(equal_var=False)` and `scipy.stats.false_discovery_control` (oracle `tools/review/oracles/B17/taxa_oracle.py`). Not offered: one-sided alternatives.
+Matches `scipy.stats.mannwhitneyu` (two-sided; auto, exact, asymptotic; with and without continuity correction), R `t.test` / `scipy.stats.ttest_ind(equal_var=False)` and `scipy.stats.false_discovery_control` (oracle `tools/review/oracles/B17/taxa_oracle.py`). One-sided alternatives (`TestAlternative.Less` / `Greater`, about group 1 / condition 1 relative to the second) are overloads of `MannWhitneyU`, `FindSignificantTaxa` and `AnalyzeDifferentialAbundance`, equal to `scipy.stats.mannwhitneyu(alternative=)` and R `t.test(alternative=)` (oracle `multiple_testing_oracle.py`).
 
 ## 6. Edge Cases and Limitations
 
@@ -154,7 +154,7 @@ Matches `scipy.stats.mannwhitneyu` (two-sided; auto, exact, asymptotic; with and
 
 ### 6.2 Limitations
 
-Two-group, two-sided comparison only; no covariates; no normalization, and neither test accounts for the compositional structure of microbiome data [3].
+Two-group comparison only; no covariates; no normalization, and neither test accounts for the compositional structure of microbiome data [3].
 
 ## 7. Examples and Related Material
 
