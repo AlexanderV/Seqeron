@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.PredictImprintedGenes",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1427",
-  "description": "Predict imprinted genes from allele-specific (maternal vs paternal) methylation differences.",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1463",
+  "description": "Flag candidate imprinted genes where the maternal- and paternal-allele methylation fractions (0..1) differ by at least minDifference (allelic-DMR screen; library policy, default 0.4 — published screens use 0.2-0.3). parentalOrigin names the parent whose allele is the more methylated one.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -25,7 +25,7 @@
           "required": ["geneId", "start", "end", "maternalMethylation", "paternalMethylation"]
         }
       },
-      "minDifference": { "type": "number", "description": "Minimum methylation difference between alleles", "default": 0.4 }
+      "minDifference": { "type": "number", "description": "Minimum methylation difference between alleles, in (0, 1]", "default": 0.4 }
     },
     "required": ["genes"]
   },

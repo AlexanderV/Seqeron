@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VariantAnnotator.PredictTfBindingChange",
-  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1316",
-  "description": "Predict transcription-factor binding score changes induced by a SNV against IUPAC motifs.",
+  "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs",
+  "description": "Compare IUPAC motif matches (both strands) between the reference and alternate allele of a SNV; reports motifs whose best match fraction changes and reaches the threshold.",
   "inputSchema": {
     "type": "object",
     "properties": {

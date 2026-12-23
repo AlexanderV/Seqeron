@@ -94,15 +94,55 @@ public class OncologyAnalyzer_AnnotateCancerVariants_Tests
             "MAF 0.25 (>= 1% cutoff) with no clinical evidence is a benign polymorphism (Tier IV), Li 2017 Table 7.");
     }
 
-    // M6 — Rare, no evidence, no cancer association ⇒ Tier IV.
-    // Li (2017) Figure 2 Tier IV box: "No existing published evidence of cancer association".
+    // M6 — no evidence level, rare, no published cancer association ⇒ Tier III. Li (2017) Figure 2 Tier III
+    // box: "No convincing published evidence of cancer association"; Tier III text: "variants in cancer genes
+    // that have not been reported in any cancers"; Table 7 requires MAF ≥ 1% for the population criterion.
     [Test]
-    public void ClassifyVariantTier_RareNoCancerAssociation_ReturnsTierIV()
+    public void ClassifyVariantTier_RareNoCancerAssociation_ReturnsTierIII()
     {
         var tier = OncologyAnalyzer.ClassifyVariantTier(Variant(Level.None, maf: 0.0001, cancerAssociation: false));
 
-        Assert.That(tier, Is.EqualTo(Tier.TierIV_BenignOrLikelyBenign),
-            "Rare variant with no cancer association is Tier IV (no published cancer association), Li 2017 Figure 2.");
+        Assert.That(tier, Is.EqualTo(Tier.TierIII_UnknownClinicalSignificance),
+            "A rare variant never reported in cancer is a VUS, not benign (Li 2017 Figure 2 / Table 6).");
+    }
+
+    // M6b — a variant absent from every database (MAF 0, nothing reported) is a VUS.
+    [Test]
+    public void ClassifyVariantTier_NovelVariantAbsentEverywhere_ReturnsTierIII()
+    {
+        var tier = OncologyAnalyzer.ClassifyVariantTier(Variant());
+
+        Assert.That(tier, Is.EqualTo(Tier.TierIII_UnknownClinicalSignificance));
+    }
+
+    // M14 — rare variant with reported benign evidence and no cancer association ⇒ Tier IV.
+    // Li (2017) Table 7 Publications / Germline database rows; Figure 2 Tier IV box.
+    [Test]
+    public void ClassifyVariantTier_RareWithBenignEvidence_ReturnsTierIV()
+    {
+        var tier = OncologyAnalyzer.ClassifyVariantTier(
+            Variant(Level.None, maf: 0.0001) with { HasBenignEvidence = true });
+
+        Assert.That(tier, Is.EqualTo(Tier.TierIV_BenignOrLikelyBenign));
+    }
+
+    // M15 — conflicting evidence (benign report but published cancer association), rare ⇒ Tier III.
+    // Li (2017) Figure 2 Tier IV box requires "No existing published evidence of cancer association".
+    [Test]
+    public void ClassifyVariantTier_BenignEvidenceWithCancerAssociation_ReturnsTierIII()
+    {
+        var tier = OncologyAnalyzer.ClassifyVariantTier(
+            Variant(Level.None, maf: 0.0001, cancerAssociation: true) with { HasBenignEvidence = true });
+
+        Assert.That(tier, Is.EqualTo(Tier.TierIII_UnknownClinicalSignificance));
+    }
+
+    // M16 — undefined evidence level is rejected rather than silently treated as "no evidence".
+    [Test]
+    public void ClassifyVariantTier_UndefinedEvidenceLevel_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => OncologyAnalyzer.ClassifyVariantTier(Variant((Level)99)));
     }
 
     // M7 — Rare, no evidence, WITH cancer association ⇒ Tier III (unknown significance).

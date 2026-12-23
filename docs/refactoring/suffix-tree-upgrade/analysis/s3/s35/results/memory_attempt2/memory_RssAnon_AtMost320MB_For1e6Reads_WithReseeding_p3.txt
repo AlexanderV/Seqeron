@@ -1,0 +1,19 @@
+Test run for <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+NUnit Adapter 4.6.0.0: Test execution started
+Running selected tests in <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+   NUnit3TestExecutor discovered 1 of 1 NUnit test cases using Current Discovery mode, Explicit run
+S35-MEM n=100000000 reseed=1.5 reads=1000000 baselineMb=135.7 afterOpenMb=135.8 peakMb=155.5 samples=18819 seeds=1923986 sumLength=143708602 sumCount=1932497 limitMb=320
+
+NUnit Adapter 4.6.0.0: Test execution complete
+  Passed RssAnon_AtMost320MB_For1e6Reads_WithReseeding [3 m 11 s]
+  Standard Output Messages:
+ S35-MEM n=100000000 reseed=1.5 reads=1000000 baselineMb=135.7 afterOpenMb=135.8 peakMb=155.5 samples=18819 seeds=1923986 sumLength=143708602 sumCount=1932497 limitMb=320
+
+
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 3.2057 Minutes

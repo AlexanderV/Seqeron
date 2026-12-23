@@ -167,7 +167,7 @@ public class VariantAnnotator_FunctionalImpact_Tests
     [Test]
     public void PredictFunctionalImpact_InframeInsertion_ReturnsInframeInsertionModerate()
     {
-        var variant = new VariantAnnotator.Variant("chr1", 106, "A", "ATTT", VariantAnnotator.VariantType.Insertion);
+        var variant = new VariantAnnotator.Variant("chr1", 108, "A", "ATTT", VariantAnnotator.VariantType.Insertion);
         var fi = VariantAnnotator.PredictFunctionalImpact(variant, CodingTranscript(), RefWindow, RefStart);
 
         Assert.Multiple(() =>

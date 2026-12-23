@@ -118,7 +118,11 @@ public class MetagenomicsAlgebraicTests
         {
             var ab = MetagenomicsAnalyzer.CalculateBetaDiversity("a", a, "b", b);
             var ba = MetagenomicsAnalyzer.CalculateBetaDiversity("b", b, "a", a);
-            return (Math.Abs(ab.BrayCurtis - ba.BrayCurtis) < 1e-12
+            // Two empty samples: Bray-Curtis is 0/0 = NaN in both orders (SciPy braycurtis).
+            bool sameBray = double.IsNaN(ab.BrayCurtis)
+                ? double.IsNaN(ba.BrayCurtis)
+                : Math.Abs(ab.BrayCurtis - ba.BrayCurtis) < 1e-12;
+            return (sameBray
                     && Math.Abs(ab.JaccardDistance - ba.JaccardDistance) < 1e-12)
                 .Label($"bray {ab.BrayCurtis}/{ba.BrayCurtis}, jaccard {ab.JaccardDistance}/{ba.JaccardDistance}");
         });

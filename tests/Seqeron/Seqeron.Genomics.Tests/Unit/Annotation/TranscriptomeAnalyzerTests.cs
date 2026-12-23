@@ -452,14 +452,13 @@ public class TranscriptomeAnalyzerTests
     }
 
     [Test]
-    public void CalculatePearsonCorrelation_DifferentLengths_ReturnsZero()
+    public void CalculatePearsonCorrelation_DifferentLengths_Throws()
     {
         var exp1 = new List<double> { 1, 2, 3 };
         var exp2 = new List<double> { 1, 2 };
 
-        double corr = TranscriptomeAnalyzer.CalculatePearsonCorrelation(exp1, exp2);
-
-        Assert.That(corr, Is.EqualTo(0));
+        // The profiles are paired by sample; r is undefined, not 0 (R cor: "incompatible dimensions").
+        Assert.Throws<ArgumentException>(() => TranscriptomeAnalyzer.CalculatePearsonCorrelation(exp1, exp2));
     }
 
     [Test]

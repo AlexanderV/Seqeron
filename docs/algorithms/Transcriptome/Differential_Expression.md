@@ -5,12 +5,12 @@
 | Algorithm Group | Transcriptome Analysis |
 | Test Unit ID | TRANS-DIFF-001 |
 | Related Projects | Seqeron.Genomics.Annotation |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-06-13 |
+| Implementation Status | Implemented |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-Differential expression analysis identifies genes whose expression differs between two conditions (for example treatment versus control). For each gene it reports a **log2 fold change** (the log2 ratio of mean expression between the two conditions) and a **p-value** from a two-sample test, then corrects the p-values across all genes for multiple testing and flags genes that are both biologically and statistically significant. This implementation uses the classical replicate-level estimator: mean log2 ratio for effect size, Welch's unequal-variance t-test for significance, and the Benjamini-Hochberg step-up procedure for false-discovery-rate control. It is a specification-driven statistical procedure (exact given the input replicates), not a probabilistic model fit. [1][2][3][5]
+Differential expression analysis identifies genes whose expression differs between two conditions (for example treatment versus control). For each gene it reports a **log2 fold change** (the log2 ratio of mean expression between the two conditions) and a **p-value** from a two-sample test, then corrects the p-values across all genes for multiple testing and flags genes that are both biologically and statistically significant. This implementation uses the classical replicate-level estimator: mean log2 ratio for effect size, Welch's unequal-variance t-test for significance, and the Benjamini-Hochberg step-up procedure for false-discovery-rate control. It is a specification-driven statistical procedure (exact given the input replicates), not a probabilistic model fit. [1][2][3][5] Two opt-in methods share information between genes: the moderated t-test for log2 values [6] and the negative binomial model of DESeq2 for raw read counts [1]. The unit also covers the analyses downstream of the test: over-representation, GSEA, co-expression, clustering, PCA and basic QC (§2.6).
 
 ## 2. Scientific / Formal Basis
 
@@ -47,6 +47,29 @@ p = I_{ν/(ν+t²)}(ν/2, 1/2)
 
 **Significance gate.** A gene is differentially expressed when **both** `|log2FC| ≥ threshold` **and** `adjusted p-value < α`. [1][5]
 
+**Moderated t-test** (log2 values) [6]. With the pooled variance `s²` of a gene on `d = N1 + N2 − 2` degrees of freedom and
+`e = ln s² − ψ(d/2) + ln(d/2)`:
+
+```
+ψ′(d0/2) = var(e) − mean ψ′(d/2)            s0² = exp(mean(e) + ψ(d0/2) − ln(d0/2))
+s̃²       = (d0·s0² + d·s²)/(d0 + d)         t̃   = (m2 − m1)/(s̃·√(1/N1 + 1/N2))   on min(d0 + d, Σd) df
+```
+
+If `var(e) ≤ mean ψ′(d/2)` the prior is infinitely strong (`d0 = ∞`) and `s̃²` is the pooled variance of all genes.
+
+**Negative binomial model** (raw counts) [1]. `K ~ NB(mean s_j·q, variance μ + αμ²)`:
+
+1. Size factors `s_j`: median over genes of count / geometric mean, over genes counted in every sample.
+2. Gene-wise dispersion: maximum of the Cox-Reid adjusted profile likelihood, uphill from a moment estimate.
+3. Trend `α(μ) = a0 + a1/μ` by gamma regression, refitted without genes outside `[1e-4, 15)` times the trend; the 0.1 % trimmed
+   mean dispersion if there is no such maximum.
+4. Log-normal prior around the trend with variance `max(MAD² − ψ′((m − 2)/2), 0.25)`; final dispersion = posterior mode, or the
+   gene's own when it lies more than two residual deviations above the trend.
+5. Coefficients by iteratively reweighted least squares; Wald test `p = 2·Φ(−|β|/SE)`.
+6. Count outliers: Cook's distance above the 99 % quantile of `F(2, m − 2)`. With ≥ 7 replicates the count is replaced by the
+   trimmed mean and the gene is fitted again, with 3–6 the gene gets no p-value.
+7. Independent filtering on the mean count, then Benjamini-Hochberg.
+
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |
@@ -59,12 +82,26 @@ p = I_{ν/(ν+t²)}(ν/2, 1/2)
 
 ### 2.5 Comparison with Related Methods
 
-| Aspect | This unit (classical t-test + BH) | DESeq2 (Love et al. 2014) |
-|--------|-----------------------------------|---------------------------|
-| Effect size | mean log2 ratio (with pseudocount) | shrunken GLM log2 coefficient |
-| Significance | Welch t-test, exact t tail | Wald test on shrunken LFC / z-statistic |
-| Variance model | per-gene sample variance | dispersion shrinkage across genes |
-| Multiple testing | Benjamini-Hochberg | Benjamini-Hochberg |
+| Aspect | `FindDifferentiallyExpressed` | `FindDifferentiallyExpressedModerated` | `FindDifferentiallyExpressedFromCounts` |
+|--------|------------------------------|----------------------------------------|----------------------------------------|
+| Input | normalised, linear scale | log2 scale | raw read counts |
+| Effect size | log2 ratio of means (pseudocount 1) | difference of log2 means | maximum-likelihood log2 coefficient |
+| Significance | Welch t-test | moderated t-test | Wald test |
+| Variance model | per gene | shrunk to a common value | dispersion shrunk to a mean-dependent trend |
+| Multiple testing | Benjamini-Hochberg | Benjamini-Hochberg | Benjamini-Hochberg after independent filtering |
+| Reference | R `t.test` | limma `eBayes` | DESeq2 / PyDESeq2 |
+
+### 2.6 Downstream Analyses
+
+| Method | Definition | Reference |
+|--------|------------|-----------|
+| `PerformOverRepresentationAnalysis` | exact hypergeometric tail P(X ≥ k), fold enrichment k·N/(n·M), BH over sets with an overlap | R `phyper` [7] |
+| `CalculateEnrichmentScore` | largest deviation of P_hit − P_miss, hits weighted by \|metric\|^p (p = 1; the overload without metrics is unweighted); a tie of the two extremes gives the negative one | GSEA [8] |
+| `PerformGeneSetEnrichmentAnalysis` | gene permutation; NES = ES / mean null score of the same sign; p = (1 + b)/(1 + m) within that sign [9]; BH | GSEA preranked, fgsea |
+| `CalculatePearsonCorrelation`, `BuildCoExpressionNetwork` | Pearson r (0 if undefined); edges with \|r\| ≥ threshold | R `cor` |
+| `ClusterGenesByExpression` | average linkage on 1 − r, cut to k clusters and optionally at a minimum correlation; medoid as representative; ORA for functions | R `hclust` + `cutree` [10] |
+| `PerformPCA`, `AnalyzePrincipalComponents` | SVD of the centred matrix of the `topGenes` most variable genes; largest loading of a component positive | R `prcomp`, DESeq2 `plotPCA` |
+| `CalculateQualityMetrics` | mapped/total, exonic/mapped, rRNA/mapped, genes with at least a minimum count | RNA-SeQC 2 [11] |
 
 ## 3. Contract
 
@@ -91,7 +128,7 @@ p = I_{ν/(ν+t²)}(ν/2, 1/2)
 
 ### 3.3 Preconditions and Validation
 
-`null` gene enumerable → empty result. `null`/empty expression lists → fold change 0. A group with fewer than 2 replicates cannot form an unbiased variance, so its p-value is set to 1 (not testable). Zero standard error: identical means → p = 1; separated means → p = 0. Inputs are treated as already-normalized expression values (no internal library-size normalization). No exceptions are thrown for degenerate input; degenerate cases resolve to the documented conventions.
+`null` gene enumerable → empty result. `null`/empty expression lists → fold change 0. A group with fewer than 2 replicates cannot form an unbiased variance, so its p-value is set to 1 (not testable). Zero standard error: identical means → p = 1; separated means → p = 0. Inputs are treated as already-normalized expression values (no internal library-size normalization). Negative or non-finite expression values have no log ratio and throw an `ArgumentException`; degenerate but valid cases resolve to the documented conventions.
 
 ## 4. Algorithm
 
@@ -123,10 +160,14 @@ p = I_{ν/(ν+t²)}(ν/2, 1/2)
 
 - `TranscriptomeAnalyzer.CalculateFoldChange(expression1, expression2)`: log2 fold change between two conditions.
 - `TranscriptomeAnalyzer.FindDifferentiallyExpressed(genes, alpha, log2FoldChangeThreshold)`: per-gene fold change + Welch t-test p-value + BH adjustment + two-criterion significance gate.
+- `TranscriptomeAnalyzer.AnalyzeDifferentialExpression(expressionData, ...)`: the same test, sorted by p-value, with a pseudocount of 0.01 and without genes that lack a group.
+- `TranscriptomeAnalyzer.FindDifferentiallyExpressedModerated(genes, ...)`: moderated t-test on log2 values.
+- `TranscriptomeAnalyzer.FindDifferentiallyExpressedFromCounts(genes, ...)`, `CalculateSizeFactors(samples)`: negative binomial model, in [TranscriptomeAnalyzer.CountModel.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountModel.cs).
+- Shared helpers in `Seqeron.Genomics.Infrastructure`: `StatisticsHelper` (Welch p-value, trigamma, hypergeometric tail, BH, Pearson, LOWESS), `HierarchicalClustering`, `PrincipalComponents`.
 
 ### 5.2 Current Behavior
 
-Expression inputs are taken as already-normalized values; no internal library-size or TPM normalization is applied. The two-sided p-value uses the exact Student's t tail (regularized incomplete beta), not a normal approximation. This unit does not use the repository suffix tree: there is no substring search, pattern matching, or occurrence enumeration — the computation is purely numeric over expression vectors, so the suffix tree does not apply.
+The t-test methods take already-normalized values; only the count model normalizes, with its size factors. The two-sided p-value uses the exact Student's t tail (regularized incomplete beta), not a normal approximation. This unit does not use the repository suffix tree: there is no substring search, pattern matching, or occurrence enumeration — the computation is purely numeric over expression vectors, so the suffix tree does not apply.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -140,12 +181,11 @@ Expression inputs are taken as already-normalized values; no internal library-si
 
 **Intentionally simplified:**
 
-- Effect size uses the mean log2 ratio with pseudocount instead of DESeq2's dispersion-shrunken GLM coefficient; **consequence:** fold-change magnitudes for low-count genes are not shrunk toward zero as DESeq2 would, and a pseudocount of 1 is added. [1]
+- None.
 
 **Not implemented:**
 
-- DESeq2 dispersion estimation / LFC shrinkage and the Wald-test z-statistic; **users should rely on:** DESeq2/edgeR for production count-model DE; no in-repo alternative.
-- Internal library-size / TPM normalization of raw counts; **users should rely on:** `TranscriptomeAnalyzer.CalculateTPM` / `QuantileNormalize` upstream.
+- Designs with more than two groups or with covariates, and fold-change shrinkage (off by default in DESeq2 since 1.16).
 
 ### 5.4 Deviations and Assumptions
 
@@ -154,6 +194,8 @@ Expression inputs are taken as already-normalized values; no internal library-si
 | 1 | Fold-change pseudocount = 1 | Assumption | Only affects genes with a near-zero mean; never changes sign or non-degenerate ordering | accepted | Evidence Assumption 1 |
 | 2 | <2 replicates ⇒ p = 1 | Assumption | Single-replicate genes never flagged significant | accepted | Welch precondition; Evidence Assumption 2 |
 | 3 | se = 0 ⇒ p = 1 (equal means) / 0 (unequal) | Assumption | Degenerate zero-variance groups | accepted | limit of t-statistic; Evidence Assumption 3 |
+| 4 | Dispersion prior with ≤ 3 residual degrees of freedom | Deviation | The paper matches simulated residuals there; the robust variance formula is used for every size, as in PyDESeq2 | accepted | affects 2–3 replicates per group |
+| 5 | Optimiser of the count model | Deviation | A dispersion is left at its lower bound only when moments and likelihood both show no overdispersion; PyDESeq2 stops there for a few genes with a higher likelihood elsewhere, which moved p-values by at most 1.5e-3 in five simulated data sets of 800–3000 genes, but by up to 0.21 in six of 120 data sets of 40–60 genes, where a single gene shifts the common trend | accepted | `diff_count_model_oracle.py` |
 
 ## 6. Edge Cases and Limitations
 
@@ -169,7 +211,7 @@ Expression inputs are taken as already-normalized values; no internal library-si
 
 ### 6.2 Limitations
 
-Assumes already-normalized expression and approximately normal replicate values (t-test assumption); with very few replicates the t-test has low power. Does not model count-data dispersion, batch effects, or covariates. Pseudocount choice affects only near-zero-mean genes. For production count-based DE on raw RNA-seq counts, dedicated tools (DESeq2, edgeR) are more appropriate.
+The t-tests assume approximately normal replicate values; with very few replicates the Welch test has low power and the moderated test is preferable. All methods compare two groups without covariates or batch effects. The count model needs enough genes (hundreds) for a stable dispersion trend and prior. Pseudocount choice affects only near-zero-mean genes. Pre-ranked GSEA permutes genes and therefore ignores the correlation between genes. Clustering keeps the full distance matrix (O(g²) memory).
 
 ## 7. Examples and Related Material
 
@@ -194,6 +236,8 @@ var results = TranscriptomeAnalyzer
 ### 7.3 Related Tests, Evidence, or Documents
 
 - Tests: [TranscriptomeAnalyzer_DifferentialExpression_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_DifferentialExpression_Tests.cs) — covers `INV-01`–`INV-05`
+- Tests: [TranscriptomeAnalyzer_ExpressionStatistics_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_ExpressionStatistics_Tests.cs), [TranscriptomeAnalyzer_CountModel_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_CountModel_Tests.cs)
+- Reference values: `tools/review/oracles/B19/diff_stats_oracle.R`, `diff_count_model_oracle.py`, `diff_gsea_oracle.py`
 - Evidence: [TRANS-DIFF-001-Evidence.md](../../../docs/Evidence/TRANS-DIFF-001-Evidence.md)
 - Related algorithms: [Expression_Quantification](./Expression_Quantification.md)
 
@@ -204,3 +248,9 @@ var results = TranscriptomeAnalyzer
 3. Welch BL. 1947. The generalization of "Student's" problem when several different population variances are involved. Biometrika 34(1–2):28–35. https://en.wikipedia.org/wiki/Welch%27s_t-test
 4. Student's t-distribution — cumulative distribution function via regularized incomplete beta function. https://en.wikipedia.org/wiki/Student%27s_t-distribution
 5. Science Park Study Group. Introduction to RNA-seq — 06 Differential expression analysis. https://scienceparkstudygroup.github.io/rna-seq-lesson/06-differential-analysis/index.html
+6. Smyth GK. 2004. Linear models and empirical Bayes methods for assessing differential expression in microarray experiments. Stat Appl Genet Mol Biol 3:3. https://gksmyth.github.io/pubs/ebayes.pdf
+7. Boyle EI et al. 2004. GO::TermFinder. Bioinformatics 20:3710–3715. https://doi.org/10.1093/bioinformatics/bth456
+8. Subramanian A et al. 2005. Gene set enrichment analysis. PNAS 102:15545–15550. https://doi.org/10.1073/pnas.0506580102
+9. Phipson B, Smyth GK. 2010. Permutation P-values should never be zero. Stat Appl Genet Mol Biol 9:39. https://doi.org/10.2202/1544-6115.1585
+10. Eisen MB et al. 1998. Cluster analysis and display of genome-wide expression patterns. PNAS 95:14863–14868. https://doi.org/10.1073/pnas.95.25.14863
+11. Graubert A et al. 2021. RNA-SeQC 2. Bioinformatics 37:3048–3050. https://github.com/getzlab/rnaseqc/blob/master/Metrics.md

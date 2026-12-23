@@ -20,16 +20,16 @@ public class AnnotateVariantsTests
     [Test]
     public void AnnotateVariants_CodingMissense_ReturnsMissenseTransversion()
     {
-        // Reference codon ATG (Met) -> ATT (Ile) at CDS position 2 (G>T).
-        // G(purine)->T(pyrimidine) is a transversion; M!=I and not stop -> Missense.
-        var result = AnnotationTools.AnnotateVariants("ATGCAT", "ATTCAT", isCodingSequence: true);
+        // Second codon GAT (Asp) -> GTT (Val) at CDS position 4 (A>T).
+        // A(purine)->T(pyrimidine) is a transversion; D!=V and not stop -> Missense.
+        var result = AnnotationTools.AnnotateVariants("ATGGAT", "ATGGTT", isCodingSequence: true);
 
         Assert.That(result.Annotated, Has.Count.EqualTo(1));
         var a = result.Annotated[0];
         Assert.Multiple(() =>
         {
-            Assert.That(a.Variant.Position, Is.EqualTo(2));
-            Assert.That(a.Variant.ReferenceAllele, Is.EqualTo("G"));
+            Assert.That(a.Variant.Position, Is.EqualTo(4));
+            Assert.That(a.Variant.ReferenceAllele, Is.EqualTo("A"));
             Assert.That(a.Variant.AlternateAllele, Is.EqualTo("T"));
             Assert.That(a.Variant.Type, Is.EqualTo("SNP"));
             Assert.That(a.Effect, Is.EqualTo("Missense"));

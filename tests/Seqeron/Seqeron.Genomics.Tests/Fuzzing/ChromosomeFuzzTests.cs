@@ -60,13 +60,13 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// Documented edge-case contract (Telomere_Analysis.md §3.1, §3.3, §6.1):
 ///   • Empty OR null sequence → the method special-cases it (line 258) and returns
 ///     a no-telomere result: lengths 0, Has*Telomere = false, purities 0, and
-///     IsCriticallyShort = TRUE (the documented empty-input flag).
+///     IsCriticallyShort = FALSE (no tract is measured).
 ///   • Sequence shorter than the 6-bp repeat → no k-mer ever
 ///     reaches the motif length → zero-length telomeres.
 ///   • No telomeric repeats → no motif-rotation hit → zero lengths,
 ///     Has*Telomere = false, and (non-empty input) IsCriticallyShort = FALSE
-///     (§5.2: critically-short is only flagged when a telomere is actually
-///     detected and is shorter than criticalLength).
+///     (§5.2: critically-short is only flagged when a tract is actually
+///     measured and is shorter than criticalLength).
 ///   • Non-DNA characters → there is NO validation/rejection gate: the input is
 ///     upper-cased and scanned verbatim. Garbage bases reset the k-mer
 ///     (never a hit), so a non-DNA sequence behaves like "no telomere" and must
@@ -406,11 +406,11 @@ public class ChromosomeFuzzTests
     /// <summary>
     /// BE: the empty sequence is special-cased (ChromosomeAnalyzer.cs line 258;
     /// Telomere_Analysis.md §6.1). It must return a no-telomere result — zero
-    /// lengths, both Has*Telomere = false, purities 0 — and the documented
-    /// IsCriticallyShort = TRUE flag, never a crash.
+    /// lengths, both Has*Telomere = false, purities 0, not critically
+    /// short — never a crash.
     /// </summary>
     [Test]
-    public void AnalyzeTelomeres_EmptySequence_ReturnsNoTelomereAndCriticallyShort()
+    public void AnalyzeTelomeres_EmptySequence_ReturnsNoTelomere()
     {
         var act = () => ChromosomeAnalyzer.AnalyzeTelomeres("chrEmpty", string.Empty);
         act.Should().NotThrow("empty input is explicitly special-cased, not indexed");
@@ -424,18 +424,16 @@ public class ChromosomeFuzzTests
         result.TelomereLength3Prime.Should().Be(0);
         result.RepeatPurity5Prime.Should().Be(0);
         result.RepeatPurity3Prime.Should().Be(0);
-        result.IsCriticallyShort.Should().BeTrue(
-            "empty input carries the documented critically-short flag (Telomere_Analysis.md §6.1)");
+        result.IsCriticallyShort.Should().BeFalse("no tract is measured (Telomere_Analysis.md §6.1)");
     }
 
     /// <summary>
     /// BE: a null sequence is treated identically to empty via the
     /// string.IsNullOrEmpty short-circuit — it must NOT throw a
-    /// NullReferenceException and must return the same no-telomere, critically-short
-    /// result.
+    /// NullReferenceException and must return the same no-telomere result.
     /// </summary>
     [Test]
-    public void AnalyzeTelomeres_NullSequence_ReturnsNoTelomereAndCriticallyShort()
+    public void AnalyzeTelomeres_NullSequence_ReturnsNoTelomere()
     {
         var act = () => ChromosomeAnalyzer.AnalyzeTelomeres("chrNull", null!);
         act.Should().NotThrow("null is absorbed by the IsNullOrEmpty guard, never dereferenced");
@@ -444,7 +442,7 @@ public class ChromosomeFuzzTests
 
         result.Has3PrimeTelomere.Should().BeFalse();
         result.TelomereLength3Prime.Should().Be(0);
-        result.IsCriticallyShort.Should().BeTrue();
+        result.IsCriticallyShort.Should().BeFalse();
     }
 
     /// <summary>
@@ -559,9 +557,8 @@ public class ChromosomeFuzzTests
     /// BE: a SHORT pure tract — below minTelomereLength but a valid repeat — must be
     /// measured with the correct length (6 × copies) yet flagged Has3PrimeTelomere =
     /// false, pinning the minTelomereLength boundary rather than mis-flagging a short
-    /// real tract. With a default criticalLength of 3000 the detected short telomere
-    /// stays below it, but Has3Prime = false means IsCriticallyShort cannot trip
-    /// (it requires a *detected* telomere, line 279).
+    /// real tract. The measured 60 bp are below the default criticalLength of 3000, so
+    /// IsCriticallyShort is true although no telomere is called present.
     /// </summary>
     [Test]
     public void AnalyzeTelomeres_ShortPureTract_MeasuredButBelowPresenceThreshold()
@@ -575,8 +572,7 @@ public class ChromosomeFuzzTests
             "the short tract is still measured at its true length 6 × copies");
         result.Has3PrimeTelomere.Should().BeFalse(
             "60 bp is below the default minTelomereLength of 500, so presence is false");
-        result.IsCriticallyShort.Should().BeFalse(
-            "no telomere is flagged present, so the critically-short test never fires");
+        result.IsCriticallyShort.Should().BeTrue("a measured tract of 60 bp is below the critical 3000 bp");
     }
 
     #endregion
