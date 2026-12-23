@@ -390,7 +390,7 @@ public static partial class ChromosomeAnalyzer
 
     /// <summary>
     /// Ploidy (mean copy number) and integer copy numbers from an uncalibrated depth profile: the sum-of-squares method of
-    /// Ginkgo (Garvin et al. 2015, Nat Methods 12:1058; <c>scripts/process.R</c>, "Determine Copy Number (SoS Method)").
+    /// Ginkgo (Garvin et al. 2015, Nat Methods 12:1058; <c>scripts/process.R</c>, "Determine Copy Number (SoS Method)"; BSD, see Resources/ChromosomeAnalyzer.LICENSE.md).
     /// </summary>
     /// <remarks>
     /// The profile is divided by its mean and multiplied by every candidate of the grid minPloidy, minPloidy + step, …,
@@ -469,7 +469,7 @@ public static partial class ChromosomeAnalyzer
 
     /// <summary>
     /// Analyzes telomeric repeat tracts at both chromosome ends using the maximal-scoring-segment
-    /// scan of <c>seqtk telo</c> (H. Li, seqtk 1.5-r133, <c>stk_telo</c>; github.com/lh3/seqtk).
+    /// scan of <c>seqtk telo</c> (H. Li, seqtk 1.5-r133, <c>stk_telo</c>; github.com/lh3/seqtk; MIT, see Resources/ChromosomeAnalyzer.LICENSE.md).
     /// </summary>
     /// <remarks>
     /// <para>Algorithm (faithful port of <c>stk_telo</c>): every rotation of the motif is a hit k-mer

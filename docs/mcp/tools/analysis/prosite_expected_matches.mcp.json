@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.ExpectedRandomMatches",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L445",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L460",
   "description": "Expected number of random matches of a PROSITE pattern in residueCount residues (Swiss-Prot composition), the statistic ScanProsite prints for a user pattern.",
   "inputSchema": {
     "type": "object",

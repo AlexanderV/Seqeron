@@ -18,7 +18,7 @@
 | `EstimatePloidyFromSegmentedDepth(depths, min, max, step, prior)` | ChromosomeAnalyzer | Canonical |
 
 ### Wrappers/Delegates (Smoke Tests Only)
-MCP `analyze_karyotype`, `detect_ploidy`.
+MCP `analyze_karyotype`, `detect_ploidy`, `estimate_ploidy_from_segmented_depth`.
 
 ---
 
@@ -60,7 +60,7 @@ MCP `analyze_karyotype`, `detect_ploidy`.
 | S6 | AnalyzeKaryotype with custom ploidy level works | Support for polyploid organisms |
 | S7 | `expectedSexChromosomeCount` overrides the default (X0 = 1) | Other sex-determination systems |
 | S8 | `maxPloidy` raises the clamp (6× → 12) | Higher polyploids |
-| S9 | U+017F is not read as S by the folds of the class (`ChromosomeAnalyzer_AsciiFold_Tests`); HOR and SF still inherit the fold of `SequenceAligner` (B09) | `SequenceCase` contract |
+| S9 | U+017F is not read as S by the folds of the class (`ChromosomeAnalyzer_AsciiFold_Tests`); HOR and SF read such a symbol as N | `SequenceCase` contract |
 
 ### Could Tests
 
@@ -137,7 +137,7 @@ ChromosomeAnalyzer_Karyotype_Tests
 │   ├── Between-ploidy confidence (S5)
 │   ├── Single value input
 │   ├── Custom expected depth
-│   ├── Invariant: Ploidy in [1, 8]
+│   ├── Invariant: Ploidy in [1, maxPloidy]
 │   └── Invariant: Confidence in [0, 1]
 ```
 

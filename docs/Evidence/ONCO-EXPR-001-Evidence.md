@@ -122,6 +122,12 @@ All opened directly unless noted; User-Agent `Seqeron-review/1.0`.
 - Area under the precision-recall curve: identical to `PRROC` for the same p-values (3 runs, within 2e-16).
 - Search: same best dimension in 6 of 6 runs (16 x 12, 89 x 50, 770 x 119; principal components and autoencoder). The areas themselves differ by up to 0.002 on the larger tables with principal components, 0.012 with the autoencoder, and 0.1 on the 16 x 12 table, because the package does not limit θ to 1000 for principal components (θ up to 88535 there); with θ limited in the package its p-values agree.
 
+**OUTRIDER, filter, genes of interest and events** (`outrider_results_oracle.R`; principal components, random gene lengths; 16 x 12, 770 x 119 twice, 89 x 50):
+
+- expressed genes: identical (16 of 16, 588 and 430 of 770, 29 of 89);
+- FDR within every third (or second, fifth) gene: same missing values, largest difference 2.5e-4 (the package's default fit stops a little early);
+- events with FDR ≤ 0.2 and |z| ≥ 2: identical sets (0, 109, 109, 14); z, log2 fold change and normalised count within 1e-13.
+
 With the default settings of the package 55 of 770 genes differ in θ by more than 1e-4 (θ above 1000, or fits that stopped early) and p by up to 0.024; the 108 events are the same.
 
 **MOST:** μ_k, σ_k against the closed forms for m = 2 and 3 and scipy `dblquad` of the joint density of the two largest values (m = 5: 1.657983444098262, 1.098960845632998), and 4 000 000 simulated samples of m = 20 (k = 4: 5.3277, 1.3515; computed 5.3270, 1.3521).

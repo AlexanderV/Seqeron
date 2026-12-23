@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "decompose_alpha_satellite",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ChromosomeAnalyzer.DecomposeAlphaSatellite",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs#L222",
+  "description": "Split an alpha-satellite array into its monomers and name the closest reference consensus of each (string decomposition, Dvorkina et al. 2020). Works on either strand.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Sequence (not empty).",
+        "minLength": 1
+      },
+      "minIdentityPercent": {
+        "type": "number",
+        "default": 65,
+        "description": "Monomers less identical to their reference are left out (default 65).",
+        "minimum": 0,
+        "maximum": 100
+      },
+      "reference": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "boxType": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "family": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": "Unknown"
+            }
+          },
+          "required": [
+            "name",
+            "sequence",
+            "boxType"
+          ]
+        },
+        "default": null,
+        "description": "{ name, sequence, boxType, family }: reference monomers instead of the 37 bundled human ones. boxType is A, B or None; family (default Unknown) is Sf1 ... Sf17, Sf01, Sf02.",
+        "minItems": 1
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "isReverseStrand": {
+              "type": "boolean"
+            },
+            "reference": {
+              "type": "string"
+            },
+            "boxType": {
+              "type": "string"
+            },
+            "family": {
+              "type": "string"
+            },
+            "identity": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "start",
+            "end",
+            "isReverseStrand",
+            "reference",
+            "boxType",
+            "family",
+            "identity"
+          ]
+        },
+        "description": "{ start, end, isReverseStrand, reference, boxType, family, identity }: monomer (0-based, end exclusive), closest reference consensus and percent identity to it."
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "minIdentityPercent out of range"
+    },
+    {
+      "code": 1003,
+      "message": "Reference is empty, or a box type or family is unknown"
+    }
+  ],
+  "examples": [
+    {
+      "name": "A custom 5-bp monomer",
+      "input": {
+        "sequence": "AACGTACGTT",
+        "minIdentityPercent": 0,
+        "reference": [
+          {
+            "name": "X",
+            "sequence": "ACGTT",
+            "boxType": "A"
+          }
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "start": 0,
+            "end": 5,
+            "isReverseStrand": true,
+            "reference": "X",
+            "boxType": "A",
+            "family": "Unknown",
+            "identity": 100
+          },
+          {
+            "start": 5,
+            "end": 10,
+            "isReverseStrand": false,
+            "reference": "X",
+            "boxType": "A",
+            "family": "Unknown",
+            "identity": 100
+          }
+        ]
+      }
+    }
+  ]
+}

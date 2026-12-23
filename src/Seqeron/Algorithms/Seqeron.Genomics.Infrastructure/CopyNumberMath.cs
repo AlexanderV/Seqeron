@@ -4,7 +4,7 @@ namespace Seqeron.Genomics.Infrastructure
     /// Canonical log2-ratio ↔ absolute copy-number conversions shared by the copy-number analyzers
     /// (oncology CNA calling, structural-variant CNV calling, chromosome-scale copy number).
     /// Ported from CNVkit <c>cnvlib/call.py</c> (<c>_log2_ratio_to_absolute_pure</c>,
-    /// <c>_log2_ratio_to_absolute</c>, <c>log2_ratios</c>); see https://github.com/etal/cnvkit.
+    /// <c>_log2_ratio_to_absolute</c>, <c>log2_ratios</c>); see https://github.com/etal/cnvkit (Apache-2.0, see CopyNumberMath.LICENSE.md).
     /// </summary>
     /// <remarks>
     /// The sex-chromosome bookkeeping of CNVkit (<c>get_as_dframe_and_set_reference_and_expect_copies</c>) is left to

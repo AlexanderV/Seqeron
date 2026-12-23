@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "test_differential_splicing_by_rank",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "TranscriptomeAnalyzer.TestDifferentialSplicingByRank",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.SplicingRankTest.cs#L35",
+  "description": "Test every splicing event on its own for a difference in PSI between two conditions: Mann-Whitney U test, or Wilcoxon signed-rank test for paired replicates (SUPPA2 diffSplice, classical method). Needs many replicates: with 3 against 3 the smallest p-value is 0.1.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "events": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "eventId": {
+              "type": "string"
+            },
+            "psi1": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              }
+            },
+            "psi2": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "required": [
+            "eventId",
+            "psi1",
+            "psi2"
+          ]
+        },
+        "description": "{ eventId, psi1, psi2 }: PSI (0-1) in every replicate of condition 1 and 2. Values missing in a replicate are \"NaN\"."
+      },
+      "paired": {
+        "type": "boolean",
+        "default": false,
+        "description": "Replicate k of both conditions belong together (default false)."
+      },
+      "useMedian": {
+        "type": "boolean",
+        "default": false,
+        "description": "deltaPsi from medians instead of means (default false)."
+      },
+      "maximumMissingFraction": {
+        "type": "number",
+        "default": 0,
+        "description": "Events with a larger fraction of missing values in a condition are not tested (default 0).",
+        "minimum": 0,
+        "maximum": 1
+      }
+    },
+    "required": [
+      "events"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "results": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "eventId": {
+              "type": "string"
+            },
+            "deltaPsi": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "pValue": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "adjustedPValue": {
+              "type": [
+                "number",
+                "string"
+              ]
+            }
+          },
+          "required": [
+            "eventId",
+            "deltaPsi",
+            "pValue",
+            "adjustedPValue"
+          ]
+        },
+        "description": "{ eventId, deltaPsi, pValue, adjustedPValue }, in input order; \"NaN\" for events that are not tested."
+      }
+    },
+    "required": [
+      "results"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "events is null"
+    },
+    {
+      "code": 1002,
+      "message": "A condition has no replicate, or paired conditions differ in their number"
+    },
+    {
+      "code": 1003,
+      "message": "A PSI or maximumMissingFraction outside 0-1"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Six against six replicates",
+      "input": {
+        "events": [
+          {
+            "eventId": "up",
+            "psi1": [
+              0.1,
+              0.15,
+              0.2,
+              0.12,
+              0.18,
+              0.11
+            ],
+            "psi2": [
+              0.5,
+              0.45,
+              0.62,
+              0.4,
+              0.55,
+              0.58
+            ]
+          },
+          {
+            "eventId": "missing",
+            "psi1": [
+              0.1,
+              "NaN",
+              0.3,
+              0.2,
+              0.25,
+              0.35
+            ],
+            "psi2": [
+              0.4,
+              0.6,
+              0.5,
+              0.45,
+              0.7,
+              0.3
+            ]
+          }
+        ]
+      },
+      "output": {
+        "results": [
+          {
+            "eventId": "up",
+            "deltaPsi": 0.3733333333333333,
+            "pValue": 0.0021645021645021645,
+            "adjustedPValue": 0.0021645021645021645
+          },
+          {
+            "eventId": "missing",
+            "deltaPsi": "NaN",
+            "pValue": "NaN",
+            "adjustedPValue": "NaN"
+          }
+        ]
+      }
+    }
+  ]
+}

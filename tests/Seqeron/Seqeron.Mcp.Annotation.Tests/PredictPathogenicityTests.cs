@@ -12,6 +12,26 @@ public class PredictPathogenicityTests
         Snv(), "T1", "G1", "Gene1", consequence, impact,
         null, null, null, null, null, null, null, null, null);
 
+    // ATG CAA CAA | CAA … : exons of 90 nt, CDS from 991, so position 1000 is the first base of codon 4.
+    private static (TranscriptDto Transcript, string Reference) NonsenseGene()
+    {
+        string Caa(int n) => string.Concat(Enumerable.Repeat("CAA", n));
+        string intron = "GTAAGT" + new string('C', 40) + new string('T', 16) + "CAG";
+        string reference = "ATG" + Caa(29) + intron + Caa(30) + intron + Caa(29) + "TAA";
+        var exons = new List<GenomicIntervalDto>();
+        for (int i = 0, start = 991; i < 3; i++, start += 90 + intron.Length)
+            exons.Add(new GenomicIntervalDto(start, start + 89));
+        return (new TranscriptDto("T1", "G1", "Gene1", "chr1", exons[0].Start, exons[^1].End, '+',
+            exons, exons, exons[0].Start, exons[^1].End), reference);
+    }
+
+    [Test]
+    public void PredictPathogenicity_NullVariantWithoutTranscript_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => AnnotationTools.PredictPathogenicity(
+            Annotation("StopGained", "High"), lossOfFunctionIsKnownMechanism: true));
+    }
+
     [Test]
     public void PredictPathogenicity_Schema_ValidatesCorrectly()
     {
@@ -23,8 +43,13 @@ public class PredictPathogenicityTests
     public void PredictPathogenicity_HighImpactRare_IsPathogenicAndActionable()
     {
         // Mirrors VariantAnnotatorTests.PredictPathogenicity_HighImpact_LikelyPathogenic.
-        var result = AnnotationTools.PredictPathogenicity(Annotation("StopGained", "High"), populationFrequency: 0,
-            lossOfFunctionIsKnownMechanism: true);
+        // chr1:1000 is codon 4 of a three-exon gene: the stop is predicted to undergo NMD (PVS1 very strong).
+        var (transcript, reference) = NonsenseGene();
+        var result = AnnotationTools.PredictPathogenicity(
+            new VariantAnnotationDto(new AnnotatorVariantDto("chr1", 1000, "C", "T", "SNV", null, null),
+                "T1", "G1", "Gene1", "StopGained", "High", null, null, null, null, null, null, null, null, null),
+            populationFrequency: 0, lossOfFunctionIsKnownMechanism: true,
+            transcript: transcript, referenceSequence: reference, sequenceStart: 991);
 
         Assert.Multiple(() =>
         {

@@ -6,19 +6,13 @@ namespace Seqeron.Mcp.Annotation.Tests;
 [TestFixture]
 public class PredictTfBindingChangeTests
 {
-    // Reference context, length 41, with the AP-1 motif TGACTCA placed at index 20..26.
-    // The variant sits at contextOffset 20 (default), i.e. the motif's first base (T),
-    // and mutates it to A, breaking one of seven motif positions.
-    private const string Motif = "TGACTCA";
-    private static readonly string Context =
-        new string('N', 20) + Motif + new string('N', 41 - 20 - Motif.Length);
+    // AP-1 site TGACTCA at index 20..26; the SNV at contextOffset 20 (default) mutates its first base.
+    private const string Context = "CCGGAAGCTTACGGATCCATTGACTCAGGCCTTAAGGCCAT";
+    private static readonly string[] Sites = ["TGACTCA", "TGAGTCA", "TGACTCA", "TGAGTCA", "TGACTAA"];
 
-    private static AnnotatorVariantDto SnvAt20() =>
-        // T -> A at the motif start; type must be SNV for the algorithm to score.
-        new("chr1", 100, "T", "A", "SNV", null, null);
+    private static AnnotatorVariantDto SnvAt20() => new("chr1", 100, "T", "A", "SNV", null, null);
 
-    private static List<TfMotifInputDto> Ap1() =>
-        new() { new TfMotifInputDto("AP-1", Motif, 0.9) };
+    private static List<TfMotifInputDto> Ap1() => new() { new TfMotifInputDto("AP-1", 5.0, Sites) };
 
     [Test]
     public void PredictTfBindingChange_Schema_ValidatesCorrectly()
@@ -39,29 +33,41 @@ public class PredictTfBindingChangeTests
     }
 
     [Test]
-    public void PredictTfBindingChange_Binding_InvokesSuccessfully()
+    public void PredictTfBindingChange_SitesAndCounts_GiveLogOddsScores()
     {
-        // VariantAnnotator.ScoreMotif is the fraction of matching motif positions (best window).
-        // Ref: perfect match at index 20 => 7/7 = 1.0.
-        // Alt: T->A at motif position 0 breaks 1 of 7 => best 6/7 ≈ 0.857142857.
-        // |diff| = 1/7 ≈ 0.142857 > 0.1, so the change is reported.
-        var result = AnnotationTools.PredictTfBindingChange(SnvAt20(), Ap1(), Context);
-
-        Assert.That(result.Changes, Has.Count.EqualTo(1));
-        Assert.Multiple(() =>
+        // Oracle: Biopython 1.89 pssm, pseudocounts = background = 0.25, best window over both strands.
+        var counts = new IReadOnlyList<double>[]
         {
-            Assert.That(result.Changes[0].TfName, Is.EqualTo("AP-1"));
-            Assert.That(result.Changes[0].RefScore, Is.EqualTo(1.0).Within(1e-9));
-            Assert.That(result.Changes[0].AltScore, Is.EqualTo(6.0 / 7.0).Within(1e-9));
-            Assert.That(result.Changes[0].ScoreDifference, Is.EqualTo(1.0 / 7.0).Within(1e-9));
-        });
+            [0, 0, 5, 0, 0, 1, 5], [0, 0, 0, 3, 0, 4, 0], [0, 5, 0, 2, 0, 0, 0], [5, 0, 0, 0, 5, 0, 0]
+        };
+
+        foreach (var motif in new[] { new TfMotifInputDto("AP-1", 5.0, Sites), new TfMotifInputDto("AP-1", 5.0, Counts: counts) })
+        {
+            var change = AnnotationTools.PredictTfBindingChange(SnvAt20(), [motif], Context).Changes.Single();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(change.TfName, Is.EqualTo("AP-1"));
+                Assert.That(change.RefScore, Is.EqualTo(11.65475216823714).Within(1e-9));
+                Assert.That(change.AltScore, Is.EqualTo(7.26243474545838).Within(1e-9));
+                Assert.That(change.ScoreDifference, Is.EqualTo(4.39231742277876).Within(1e-9));
+            });
+        }
+    }
+
+    [Test]
+    public void PredictTfBindingChange_MotifWithoutSitesOrCounts_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => AnnotationTools.PredictTfBindingChange(
+            SnvAt20(), [new TfMotifInputDto("AP-1", 5.0)], Context));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.PredictTfBindingChange(
+            SnvAt20(), [new TfMotifInputDto("AP-1", 5.0, Counts: [[1.0], [0.0]])], Context));
     }
 
     [Test]
     public void PredictTfBindingChange_SmallChange_IsFilteredOut()
     {
-        // A silent (identical) alternate base leaves refScore == altScore, |diff| = 0 <= 0.1,
-        // so the algorithm yields nothing.
+        // An identical alternate base leaves refScore == altScore, so nothing is reported.
         var silent = new AnnotatorVariantDto("chr1", 100, "T", "T", "SNV", null, null);
         var result = AnnotationTools.PredictTfBindingChange(silent, Ap1(), Context);
         Assert.That(result.Changes, Is.Empty);
