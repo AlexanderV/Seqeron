@@ -66,14 +66,15 @@ segmentation of already computed scores: a value filter (`threshold`, chosen by 
 - `PredictTfBindingChange`: best PWM log-odds score (bits) over the windows of both strands covering the SNV,
   reference vs alternate, scored by `MotifFinder.CalculatePwmScores` (motifbreakR `method="log"`; checked against
   Biopython).
-- `AnnotateRegulatoryElements`: interval overlap.
+- `AnnotateRegulatoryElements`: interval overlap; VEP `regulatory_region_*` / `TFBS_*` / `TF_binding_site_variant` terms.
+- `Transcript.Biotype` / `MatureMirnaRegions`: `NMD_transcript_variant`, `mature_miRNA_variant` (tier 2: replaces the other transcript terms), and the protein_coding restrictions of the non_coding / coding_transcript terms.
 
 ## 4. Deviations and limitations
 
 | Item | Detail |
 |------|--------|
 | SIFT, PolyPhen-2, CADD | Not computed (null): they need homology search and trained models. Supply them on the annotation. |
-| Biotype-dependent VEP terms | NMD transcript, mature miRNA, regulatory feature terms are not emitted: `Transcript` has no biotype. |
+| Regulatory features | `AnnotateRegulatoryElements` reports the ensembl-variation terms; which regions are motif features is taken from the region type (`motif_feature`, `MotifFeature`, `TFBS`). Because alleles are fully minimised, an unanchored duplication representation (`X` > `XX`) is read as an insertion for overlap (VEP keeps the `X` span). |
 | splice_region | Reported whenever any intron of the transcript satisfies SO:0001630; VEP's flag is overwritten by the last intron visited, so VEP omits it in some multi-intron cases. |
 | Overlap with no predicate | `sequence_variant` (VEP prints `intergenic_variant`). |
 | VEP GFF mode | Its minus-strand UTR sequence is wrong, so minus-strand start/stop retained/lost calls can differ from a GFF run. |

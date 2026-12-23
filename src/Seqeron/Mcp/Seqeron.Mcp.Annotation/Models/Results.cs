@@ -210,7 +210,9 @@ public record TranscriptDto(
     int? CdsEnd,
     int CdsPhase = 0,
     bool CdsStartNotFound = false,
-    bool CdsEndNotFound = false);
+    bool CdsEndNotFound = false,
+    string? Biotype = null,
+    IReadOnlyList<GenomicIntervalDto>? MatureMirnaRegions = null);
 
 /// <summary>VEP-like variant annotation against a single transcript.</summary>
 public record VariantAnnotationDto(
@@ -278,7 +280,8 @@ public record RegulatoryAnnotationDto(
     string FeatureType,
     string? CellType,
     double? Score,
-    IReadOnlyList<string> TranscriptionFactors);
+    IReadOnlyList<string> TranscriptionFactors,
+    IReadOnlyList<string>? Consequences = null);
 
 /// <summary>
 /// Transcription-factor motif: aligned binding sites or a 4 x L count matrix (rows A, C, G, T), and the minimum
@@ -1071,7 +1074,9 @@ public record SvGeneInputDto(
     int? CdsEnd = null,
     int CdsPhase = 0,
     bool CdsStartNotFound = false,
-    bool CdsEndNotFound = false);
+    bool CdsEndNotFound = false,
+    string? Biotype = null,
+    IReadOnlyList<SvExonIntervalDto>? MatureMirnaRegions = null);
 
 // ================================
 // StructuralVariantAnalyzer — tool result wrappers

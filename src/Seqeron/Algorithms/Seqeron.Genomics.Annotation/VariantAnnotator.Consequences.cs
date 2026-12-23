@@ -38,9 +38,22 @@ public static partial class VariantAnnotator
         public readonly string? Utr5;
         public readonly string? Utr3;
         public readonly string? Peptide;
+        public readonly bool ProteinCodingBiotype;
+        public readonly bool NonsenseMediatedDecay;
+        private readonly (int Start, int End)[] _matureMirna;
+
+        /// <summary>VEP <c>within_mature_miRNA</c>.</summary>
+        public bool OverlapsMatureMirna(int start, int end) =>
+            _matureMirna.Any(m => Overlaps(start, end, m.Start, m.End));
 
         public TranscriptModel(Transcript transcript, string? reference, int sequenceStart, GeneticCode code)
         {
+            ProteinCodingBiotype = transcript.Biotype == "protein_coding" ||
+                                   (transcript.Biotype is null && transcript.CdsStart is not null);
+            NonsenseMediatedDecay = transcript.Biotype == "nonsense_mediated_decay";
+            _matureMirna = transcript.Biotype == "miRNA" && transcript.MatureMirnaRegions is { } mature
+                ? mature.ToArray()
+                : [];
             Strand = transcript.Strand == '-' ? -1 : 1;
             Start = transcript.Start;
             End = transcript.End;
@@ -336,6 +349,25 @@ public static partial class VariantAnnotator
         return (position, reference, alternate);
     }
 
+    // The copied interval of a tandem copy gain whose alternate allele is two or more copies of the reference
+    // allele, or null. As VEP's VCF parser, only the shared anchor base of an indel is removed first (full
+    // minimisation would reduce the duplication to a bare insertion).
+    private static (int Start, int End)? TandemCopyInterval(Variant variant)
+    {
+        string reference = NormalizeAllele(variant.Reference);
+        string alternate = NormalizeAllele(variant.Alternate);
+        int position = variant.Position;
+        if (reference.Length != alternate.Length && reference.Length > 0 && alternate.Length > 0 &&
+            reference[0] == alternate[0])
+        {
+            reference = reference[1..];
+            alternate = alternate[1..];
+            position++;
+        }
+
+        return IsTandemGain(reference, alternate) ? (position, position + reference.Length - 1) : null;
+    }
+
     private static TranscriptEffect Evaluate(
         Variant variant,
         TranscriptModel model,
@@ -370,12 +402,21 @@ public static partial class VariantAnnotator
             return none;
         }
 
-        if (completeOverlap && increase && refLength > 0 && altLength % refLength == 0 &&
-            alternate == string.Concat(Enumerable.Repeat(reference, altLength / refLength)))
+        if (TandemCopyInterval(variant) is var (copyStart, copyEnd) && copyStart <= model.Start && copyEnd >= model.End)
         {
             terms.Add(ConsequenceType.TranscriptAmplification);
             return none;
         }
+
+        // Tier 2: excludes every transcript term of tier 3.
+        if (model.OverlapsMatureMirna(start, end))
+        {
+            terms.Add(ConsequenceType.MatureMirnaVariant);
+            return none;
+        }
+
+        if (model.NonsenseMediatedDecay)
+            terms.Add(ConsequenceType.NmdTranscriptVariant);
 
         // ---- intron effects (BaseTranscriptVariationAllele::_intron_effects) ----
         var regions = new List<(int Start, int End)>();
@@ -430,10 +471,8 @@ public static partial class VariantAnnotator
         if (!model.Coding)
         {
             // non_coding_exon_variant tests the unwidened exons with the raw (start, end) pair.
-            if (!completeOverlap && model.Exons.Any(e => Overlaps(start, end, e.Start, e.End)))
-                terms.Add(ConsequenceType.NonCodingTranscriptExonVariant);
-            else
-                terms.Add(ConsequenceType.NonCodingTranscriptVariant);
+            AddNonCodingTerm(terms, model,
+                !completeOverlap && model.Exons.Any(e => Overlaps(start, end, e.Start, e.End)));
             return none with { Terms = Finish(terms) };
         }
 
@@ -461,7 +500,7 @@ public static partial class VariantAnnotator
         // VEP's "coding" pre-predicate: within the coding region and not wholly intronic.
         if (!Overlaps(min, max, model.CodingStart, model.CodingEnd) || !overlapsExon)
         {
-            if (completeOverlap)
+            if (completeOverlap && model.ProteinCodingBiotype)
                 terms.Add(ConsequenceType.CodingTranscriptVariant);
             return none with { Terms = Finish(terms) };
         }
@@ -695,7 +734,7 @@ public static partial class VariantAnnotator
             terms.Add(ConsequenceType.CodingSequenceVariant);
         }
 
-        if (completeOverlap)
+        if (completeOverlap && model.ProteinCodingBiotype)
             terms.Add(ConsequenceType.CodingTranscriptVariant);
 
         return new TranscriptEffect(Finish(terms), cdsStart, cdsEnd, proteinStart,
@@ -773,6 +812,18 @@ public static partial class VariantAnnotator
 
         return new IntronEffects(intronic, spliceStart, spliceEnd, fifth, fifthReverse, donorRegion,
             donorRegionReverse, tract, tractReverse, spliceRegion, frameshiftIntron);
+    }
+
+    // VariationEffect.pm tandem_repeat: the alternate allele is two or more copies of the reference allele.
+    private static bool IsTandemGain(string reference, string alternate) =>
+        reference.Length > 0 && alternate.Length > reference.Length && alternate.Length % reference.Length == 0 &&
+        alternate == string.Concat(Enumerable.Repeat(reference, alternate.Length / reference.Length));
+
+    // non_coding_transcript(_exon)_variant: no translation and a biotype other than protein_coding.
+    private static void AddNonCodingTerm(List<ConsequenceType> terms, TranscriptModel model, bool exonic)
+    {
+        if (!model.ProteinCodingBiotype)
+            terms.Add(exonic ? ConsequenceType.NonCodingTranscriptExonVariant : ConsequenceType.NonCodingTranscriptVariant);
     }
 
     // A variant that does not overlap the transcript: upstream / downstream within 5 kb, else intergenic.
