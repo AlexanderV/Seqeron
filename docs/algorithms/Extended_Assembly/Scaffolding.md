@@ -285,19 +285,20 @@ SSPACE maps reads itself (Bowtie) and only the two contig ends within insert + 2
 rule make equivalent; contig extension (`-x`), multiple libraries and iterative library rounds are not part of the link builder (they are `RunSspace`, §5.12).
 Oracle: `tools/review/oracles/B10/sspace_links_oracle.py` (line-by-line transcription; 20 000/20 000 random and genome-simulated cases identical).
 
-### 5.7.1 Read pairs to links end to end (R1-WP27b, A2-6a)
+### 5.7.1 Read pairs to links end to end (R1-WP27b, A2-6a; default F2260)
 
-`BuildScaffoldLinksFromPairs(contigs, pairs, insertMean, insertSd, ..., placement = null, uniqueOnly = true)` places both mates of every
-`(read1, read2)` pair on the contigs with the Bowtie 2 placement model of `AlignRead` (end-to-end defaults and, since R21b (F1520), Bowtie 2's own heuristic search as the default; `ReadPlacementOptions.Exhaustive` = the exhaustive model of earlier releases; see Coverage_Calculation.md) and
-passes the `ReadPairPlacement`s to `BuildScaffoldLinks` (all its parameters keep their meaning). SSPACE-Basic v2.0 maps each library with
-`bowtie -v $gaps -m 1 ... -f` and pairs only reads whose two mates both have an output line (`SSPACE_Basic.pl`, `readBowtieOneThread`);
-`-m 1` suppresses reads with more than one valid alignment, so a mate is used only when exactly one contig carries a valid alignment and
-that alignment has no second-best alignment (`uniqueOnly`; false = best score, ties to the lower contig). `PlaceReadPairs` exposes the
-placement step (reference footprint `Position..ReferenceEnd`, mate bases on the contig's forward strand for the duplicate-pair filter).
-Deviation: the mapper is the repository's Bowtie 2 score model, not Bowtie 1 `-v`; for a zero-edit `ScoreMin` it is the same set of
-alignments (`ReadPlacementOptions.Bowtie1Exact`, R16-WP8: the real sspace 2.1.1 gives the same links and gaps on every frozen run with it; the default Bowtie 2 model
-placed 2 extra pairs on the first case, 44 links against SSPACE's 42, and differed on 69 of 80 runs; §5.11). Oracle `tools/review/oracles/B10/readpairs_oracle.py` (brute-force Hamming placement + `-m 1` + the SSPACE transcription): 34/34 cases identical.
-R21b (F1520, default flip): the default placement is the Bowtie 2 heuristic search, no longer the exhaustive model. On the 34 R1 corpus cases built with the brute-force Hamming model the links of 15 cases change (a mate with several mismatches that the real tool does not align, or whose second-best alignment it finds, is dropped or kept differently); `readpairs_links_real_oracle` holds the same 34 cases with the placements taken from the real bowtie2 2.5.2 on the multi-contig index (`tools/review/oracles/B10/bowtie2_default_flip_oracle.py links`: a mate is used when it aligns and has no `XS:i`), and the default equals it on 34/34; the old corpus stays as the explicit `placement = ReadPlacementOptions.Exhaustive` test (34/34). The SSPACE-faithful routes are unchanged: MCP `placement: "sspace"` (`PlaceReadPairsSspace`) and `"bowtie1-exact"` (`Bowtie1Exact`, exhaustive by construction). MCP `placement: "bowtie2"` is the heuristic default, `"bowtie2-exhaustive"` the old default.
+`BuildScaffoldLinksFromPairs(contigs, pairs, insertMean, insertSd, ..., placement = null, uniqueOnly = true, maxMismatches = 0)` computes the links as
+`sspace -x 0` does for one library: contigs shorter than `minContigLength` (`-z`) are removed **before** the mapping (`SSPACE_Basic_v2.0.pl` /
+`ExtendOrFormatContigs.pl` `FormatContigs`), both mates are mapped by `PlaceReadPairsSspace` (§5.12: `bowtie -v maxMismatches -m 1` on the contig edges,
+pairs with an `N` dropped) and the placements go to `BuildScaffoldLinks`; link indices refer to the input contigs. SSPACE always maps with `-m 1`, so
+`uniqueOnly = false` needs a placement model. Real sspace 2.1.1 (`.final.evidence`): equal on all 80 runs of `sspace_real_oracle` and on 64 runs of
+`sspace_default_links_real_oracle` (`-g` 0-2, `-z`, reads with `N`, mismatching reads; without the pre-mapping `-z` removal some runs differ).
+
+Passing a `placement` selects the generic mode (not what SSPACE does): `PlaceReadPairs` places each mate with that model on the whole contigs
+(`ReadPlacementOptions.EndToEnd` = Bowtie 2 end-to-end heuristic, the default until F2260; `Exhaustive`; `Bowtie1Exact`), a mate being used only when exactly
+one contig carries a valid alignment without a second-best one (`uniqueOnly`; false = best score, ties to the lower contig). The Bowtie 2 model differs from
+SSPACE on 69 of 80 runs (F1380) and is locked against real bowtie2 2.5.2 placements on 34 cases (`readpairs_links_real_oracle`), the exhaustive model against
+the brute-force Hamming corpus (`readpairs_links_oracle`, 34 cases). MCP `placement`: `sspace` (default), `bowtie2`, `bowtie2-exhaustive`, `bowtie1-exact`.
 
 ### 5.4 Deviations and Assumptions
 
@@ -327,6 +328,8 @@ Ports (source of tag 2.3.7 read as text only; apt `abyss` 2.3.7-2ubuntu3 as the 
 Observations that the real binaries fix (each is reproduced and locked by the corpora): MergePaths colours its depth-first search per contig, not per vertex; `removeSubsumedPaths` reads the map end iterator when the last erased id is the last element (not reproduced: treated as no match, no corpus row differs); PathConsensus's `align(seqs)` for more than two alternatives is the progressive pairwise alignment of `alignGlobal.h` whose match count is `min(0, ...)` = 0 (the DIALIGN-TX aligner that is initialised is never called), so such gaps only resolve with `-p 0`; `abyss-scaffold` evaluates `-s A-B` on `s = round(cbrt(10)^i)` where `cbrt(10)` is the compile-time constant 2.154434690031884 (glibc's run-time `cbrt(10)` is one ulp lower and changes `s = 10` to 9), its statistics always use the start of `-s` as the minimum length, the histogram of the scaffold lengths re-adds every contig that is not in a path (also those removed as short), and `--max-coverage` of `abyss-filtergraph` clears vertices that are already removed or ignored.
 
 Stage by stage (`abyss_pipeline_real_oracle`): 44 generated paired libraries (genomes with repeat families and diverged copies) and the 36 `abyss-pe` libraries of the R19e corpus were run with `graph=adj`; for every stage the real input files feed the port and the output files are compared, so errors cannot accumulate: filtergraph (`x-1.adj` -> `x-2.adj1`), PopBubbles (`x-2` -> `x-2.path`, `x-3.adj`), MergePaths (`x-4.path1` -> `x-4.path2`; 27 non-empty), PathOverlap `--assemble` (-> `x-4.path3`), PathConsensus (-> `x-5.path` / `x-5.fa` / `x-5.adj`), PathOverlap `--overlap` (-> `x-6.adj`), `abyss-scaffold -s100-5000 -n15-20` (-> `x-6.path`, `x-6.path.dot`; 16 non-empty) and the second PathConsensus (-> `x-7.*`): 80 / 80 libraries equal at every stage. `PopBubbles` pops nothing in any of the 80 libraries (`x-2.path` is empty): the 4 of 36 libraries whose final unitigs differ from the ABYSS output are explained by `abyss-filtergraph` shim removal followed by `MergeContigs`.
+
+Branch order of a popped bubble is libstdc++ `std::sort` by decreasing coverage (F2280): above 16 branches (`-a`) equal coverages are not kept in input order; 80 graphs with 17-120 branches (`abyss_popbubbles_many_real_oracle`) equal the binary (bubble graph, popped names, `-g` graph).
 
 Not ported: `AdjList`, `Overlap`, `SimpleGraph` (inputs of the stages are the real files), the `MergeContigs` binary as a whole-graph tool (only the path spelling of F1372), `abyss-scaffold` FASTA / GFA / ASQG / SAM graph inputs, `--db`, the verbose output of all tools, `PathConsensus` / `PopBubbles` / `abyss-filtergraph` graph formats other than ADJ, and the OpenMP `-j > 1` edge insertion order of `MergePaths` (the oracle runs `-j1`).
 
@@ -450,13 +453,13 @@ Oracle: apt `sspace` 2.1.1+dfsg-7 (Perl, with apt `bowtie` 1.3.1) run on 20 gene
   when that occurrence starts within the first 10 bases (the overlap is written in lower case); otherwise one `n` joins the contigs. A positive estimate is that many `N`. The generic collapse
   (§2.2, §5.9) differs: it trusts the estimate (a -2 estimate collapses a 2-base overlap, SSPACE keeps the contigs and 1 `n` unless a ≥ 15-base overlap is found by sequence). Equal to the real
   `.final.scaffolds.fasta` on all 78 comparable runs (strand-independent; the real tool also leaves the short `-z` contigs out of the scaffolds file).
-- Defaults are unchanged: the Bowtie 2 end-to-end placement and the generic collapse remain the defaults of the library functions; the SSPACE behaviours are selected by `Bowtie1Exact` and `sspaceMinOverlap`.
+- Since F2260 `BuildScaffoldLinksFromPairs` maps as SSPACE does by default (§5.7.1); `Scaffold` keeps the generic collapse unless `sspaceMinOverlap` is given.
 
 ### 5.12 SSPACE-Basic 2.1.1: contig extension, several libraries, `-g`, edge mapping, repeat decisions, summary statistics (R19f, F1780-F1788)
 
 Oracle: apt `sspace` 2.1.1+dfsg-7 and `bowtie` 1.3.1, 5 corpora x >= 90 real runs (`TestData/Assembly/sspace_{ext,gap,multi,repeat,edge}_real_oracle.jsonl.gz`,
 `tools/review/oracles/B10/sspace_features_real_oracle.py`); the Perl source (`SSPACE_Basic_v2.0.pl`, `bin/ExtendOrFormatContigs.pl`, `bin/readLibFiles.pl`, `bin/PairingAndScaffolding.pl`) ships in the package and was read as text.
-New API (additive, no default changed): `ExtendContigsSspace`, `PlaceReadPairsSspace`, `BuildScaffoldLinksWithStatistics`, `RunSspace`; MCP `sspace_scaffold`, `build_scaffold_links_from_pairs` `placement: "sspace"` + `maxMismatches`.
+New API: `ExtendContigsSspace`, `PlaceReadPairsSspace`, `BuildScaffoldLinksWithStatistics`, `RunSspace`; MCP `sspace_scaffold`, `build_scaffold_links_from_pairs` `placement: "sspace"` + `maxMismatches`.
 
 - **Contig extension** (`-x 1`; `-m -o -r -t`, `-g`, `-u`; `ExtendContigsSspace`). Reads of every library (a pair with an `N` in either mate is dropped, both mates used) and the unpaired reads that `bowtie -v g` does not align to the contigs
   (either strand) are stored with their reverse complements keyed by their first 10 bases. A contig of at least 16 bases and `-m` is extended to the right and then, on its reverse complement, to the left:

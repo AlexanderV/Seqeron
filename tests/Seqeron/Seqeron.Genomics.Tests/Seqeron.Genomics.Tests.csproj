@@ -54,6 +54,7 @@
     <EmbeddedResource Include="TestData\Assembly\abyss_mergecontigs_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_assembler_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\sspace_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\sspace_default_links_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\sspace_ext_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\sspace_gap_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\sspace_multi_real_oracle.jsonl.gz" />
@@ -64,6 +65,9 @@
     <EmbeddedResource Include="TestData\Assembly\abyss_mergepaths_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_pathconsensus_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_popbubbles_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\abyss_popbubbles_many_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\abyss_pe_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\abyss_tools_r25a_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_scaffold_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_filtergraph_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_pipeline_real_oracle.jsonl.gz" />
@@ -186,6 +190,7 @@
     <EmbeddedResource Include="TestData\Assembly\spades_r20a_edgeids_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r22b_*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_mem_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\bwa_mem_sam_r25c_*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r15c_filter_real.jsonl.gz" />
     <!-- ASSEMBLY-DBG-001 R16-WP10 (F1390-F1399): real spades 3.15.5 rows of the driver options k auto, cov-cutoff, sc, isolate, disable-rr (tools/review/oracles/B10/spades_modes_real.py, kinds preset 16031 24, careful 16035 8, autok 16032 26, cov 16023 16, norr 16034 10, concatenated in this order). -->
     <EmbeddedResource Include="TestData\Assembly\spades_r16_modes_real.jsonl.gz" />
@@ -233,9 +238,7 @@
     <EmbeddedResource Include="TestData\Assembly\pebble_jumps_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\pebble_libs_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\pebble_unit_oracle.jsonl.gz" />
-    <EmbeddedResource Include="TestData\Assembly\pebble_annot_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\pebble_est_oracle.jsonl.gz" />
-    <EmbeddedResource Include="TestData\Assembly\pebble_local_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\rockband_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\rockband_longcov_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_local_mapq_oracle.jsonl.gz" />
@@ -252,6 +255,8 @@
     <EmbeddedResource Include="TestData\Assembly\velvet_pebble_faithful_oracle.jsonl.gz" />
     <!-- ASSEMBLY-DBG-001 (B10 R10-WP16..17, F950-F969): real velveth/velvetg 1.2.10 rows (tools/review/oracles/B10/velvet_remainder_real_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\velvet_remainder_real_oracle.jsonl.gz" />
+    <!-- ASSEMBLY-DBG-001 (B10 R24a, F2200-F2205): real velveth/velvetg 1.2.10 at DEFAULT settings (tools/review/oracles/B10/velvet_default_real_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\velvet_default_real_oracle.jsonl.gz" />
     <!-- ASSEMBLY-DBG-001 (B10 R19c, F1640-F1669): real velveth/velvetg 1.2.10 rows for -long, -longPaired, -reference, the read file formats (gzip, bzip2, fastq, raw), -sam/-bam, the bzip2 fork flush and a reference behind another read (tools/review/oracles/B10/velvet_r19c_real_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\velvet_r19c_*_real_oracle.jsonl.gz" />
     <!-- ASSEMBLY-DBG-001 (B10 R20d, F1990-F1993, F2010-F2011): fresh real velveth/velvetg rows: several reference sequences, a late -reference, -sam/-bam, Rock Band routes, even hash lengths (tools/review/oracles/B10/velvet_r20d_real_oracle.py). -->

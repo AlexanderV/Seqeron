@@ -147,7 +147,7 @@ public class SequenceAssembler_DefaultPlacement_R21b_Tests
             int k = c.GetProperty("k").GetInt32(), z = c.GetProperty("z").GetInt32();
             double a = c.GetProperty("a").GetDouble();
             bool uniq = c.GetProperty("unique").GetBoolean();
-            var d = BuildScaffoldLinksFromPairs(contigs, pairs, insert, sd, k, a, ori, z, uniqueOnly: uniq).Select(l => (l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight)).ToList();
+            var d = BuildScaffoldLinksFromPairs(contigs, pairs, insert, sd, k, a, ori, z, placement: ReadPlacementOptions.EndToEnd, uniqueOnly: uniq).Select(l => (l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight)).ToList();
             var e = BuildScaffoldLinksFromPairs(contigs, pairs, insert, sd, k, a, ori, z, placement: ReadPlacementOptions.Exhaustive, uniqueOnly: uniq).Select(l => (l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight)).ToList();
             linkCases++;
             if (!d.SequenceEqual(e)) linkCasesDiffer++;
