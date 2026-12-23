@@ -1,0 +1,5 @@
+# product: dotnet build src/SuffixTree/Algorithms/SuffixTree.Esa/SuffixTree.Esa.csproj -c Release --no-incremental, head 34a20a896 (paths replaced)
+    0 Warning(s)
+    0 Error(s)
+Time Elapsed 00:01:33.82
+real	1m34.138s

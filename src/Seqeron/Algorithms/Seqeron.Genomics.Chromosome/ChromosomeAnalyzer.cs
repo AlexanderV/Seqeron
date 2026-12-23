@@ -270,12 +270,44 @@ public static class ChromosomeAnalyzer
     #region Karyotype Analysis
 
     /// <summary>
-    /// Analyzes karyotype from chromosome data.
+    /// Summarises a chromosome complement and reports numerical (whole-chromosome) abnormalities relative to the
+    /// expected ploidy.
     /// </summary>
+    /// <remarks>
+    /// <para>Autosomes are grouped by base name (a trailing <c>_N</c> copy index is removed; a RefSeq accession such as
+    /// <c>NC_000001</c> is kept whole). A group whose copy count differs from <paramref name="expectedPloidyLevel"/> is
+    /// labelled with the absolute-count term (Monosomy = 1, Disomy = 2, Trisomy = 3, …), e.g. "Trisomy chr21".</para>
+    /// <para>Sex chromosomes are assessed together by their total number, because that is how sex-chromosome aneuploidies
+    /// are named: 45,X is a monosomy; 47,XXX, 47,XXY and 47,XYY are trisomies; 48,XXYY a tetrasomy; 49,XXXXY a pentasomy;
+    /// 46,XX and 46,XY are euploid. The label is "Trisomy chrX" when all copies are one chromosome, otherwise
+    /// "Trisomy sex chromosomes (chrX, chrX, chrY)". The composition is not judged (two Y chromosomes count as two).
+    /// When the input has no sex chromosome and <paramref name="expectedSexChromosomeCount"/> is null, sex chromosomes are
+    /// not assessed.</para>
+    /// <para>Deviations are relative to the ploidy level the caller declares (as ISCN counts are written relative to a
+    /// stated level, e.g. <c>81&lt;3n&gt;</c>): a complete triploid set analysed with ploidy 2 reports every chromosome as
+    /// trisomic; pass 3 to analyse it as euploid 3n.</para>
+    /// </remarks>
+    /// <param name="chromosomes">One entry per physical chromosome copy. Empty → zeroed karyotype.</param>
+    /// <param name="expectedPloidyLevel">Expected copies of every autosome (≥ 1).</param>
+    /// <param name="expectedSexChromosomeCount">Expected total number of sex chromosomes; null = one per chromosome set
+    /// (<paramref name="expectedPloidyLevel"/>). Set it for other systems, e.g. 1 for an X0 male, 10 for a platypus.</param>
+    /// <param name="expectedAutosomes">Autosome names that must be present; a missing one is reported as "Nullisomy".
+    /// Null = absent autosomes cannot be detected.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="chromosomes"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="expectedPloidyLevel"/> &lt; 1 or
+    /// <paramref name="expectedSexChromosomeCount"/> &lt; 0.</exception>
     public static Karyotype AnalyzeKaryotype(
         IEnumerable<(string Name, long Length, bool IsSexChromosome)> chromosomes,
-        int expectedPloidyLevel = 2)
+        int expectedPloidyLevel = 2,
+        int? expectedSexChromosomeCount = null,
+        IEnumerable<string>? expectedAutosomes = null)
     {
+        ArgumentNullException.ThrowIfNull(chromosomes);
+        ArgumentOutOfRangeException.ThrowIfLessThan(expectedPloidyLevel, 1);
+        if (expectedSexChromosomeCount < 0)
+            throw new ArgumentOutOfRangeException(nameof(expectedSexChromosomeCount), expectedSexChromosomeCount,
+                "The expected number of sex chromosomes cannot be negative.");
+
         var chromList = chromosomes.ToList();
 
         if (chromList.Count == 0)
@@ -290,7 +322,6 @@ public static class ChromosomeAnalyzer
         double meanLength = totalSize / (double)chromList.Count;
 
         var abnormalities = new List<string>();
-        bool hasAneuploidy = false;
 
         // Group autosomes by base name (e.g., "chr1" from "chr1_1", "chr1_2")
         var autosomeGroups = autosomes
@@ -302,9 +333,24 @@ public static class ChromosomeAnalyzer
             int count = group.Count();
             if (count != expectedPloidyLevel)
             {
-                hasAneuploidy = true;
                 abnormalities.Add($"{GetAneuploidyTerm(count)} {group.Key}");
             }
+        }
+
+        if (expectedAutosomes is not null)
+        {
+            var present = autosomeGroups.Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+            abnormalities.AddRange(expectedAutosomes
+                .Select(GetChromosomeBaseName)
+                .Distinct(StringComparer.Ordinal)
+                .Where(name => !present.Contains(name))
+                .Select(name => $"{GetAneuploidyTerm(0)} {name}"));
+        }
+
+        if ((sexChroms.Count > 0 || expectedSexChromosomeCount.HasValue)
+            && sexChroms.Count != (expectedSexChromosomeCount ?? expectedPloidyLevel))
+        {
+            abnormalities.Add($"{GetAneuploidyTerm(sexChroms.Count)} {DescribeSexChromosomes(sexChroms)}");
         }
 
         return new Karyotype(
@@ -314,13 +360,24 @@ public static class ChromosomeAnalyzer
             totalSize,
             meanLength,
             expectedPloidyLevel,
-            hasAneuploidy,
+            abnormalities.Count > 0,
             abnormalities);
     }
 
+    /// <summary>"chrX" when every copy is the same chromosome, else "sex chromosomes (chrX, chrX, chrY)" (ordinal order).</summary>
+    private static string DescribeSexChromosomes(IReadOnlyList<string> names)
+    {
+        var baseNames = names.Select(GetChromosomeBaseName).Order(StringComparer.Ordinal).ToList();
+        if (baseNames.Count == 0)
+            return "sex chromosomes";
+
+        return baseNames[0] == baseNames[^1]
+            ? baseNames[0]
+            : $"sex chromosomes ({string.Join(", ", baseNames)})";
+    }
+
     /// <summary>
-    /// Returns standard cytogenetic aneuploidy term for a given copy count.
-    /// Per ISCN / standard nomenclature (Wikipedia: Aneuploidy).
+    /// Standard cytogenetic term for an absolute copy count (Monosomy = 1, Disomy = 2, …).
     /// </summary>
     private static string GetAneuploidyTerm(int copyCount) => copyCount switch
     {
@@ -338,43 +395,161 @@ public static class ChromosomeAnalyzer
     /// </summary>
     private static string GetChromosomeBaseName(string name)
     {
-        // Strips a trailing "_N" integer copy suffix, e.g. "chr1_2" -> "chr1".
-        // Only numeric "_N" suffixes are removed; letter suffixes (e.g. "chr1a") are left intact.
+        // Strips a trailing "_" + decimal digits copy index, e.g. "chr1_2" -> "chr1". Anything else (letters, signs,
+        // blanks) belongs to the name, and so do the digits of a RefSeq accession ("NC_000001").
         int underscoreIdx = name.LastIndexOf('_');
-        if (underscoreIdx > 0 && underscoreIdx < name.Length - 1
-            && int.TryParse(name[(underscoreIdx + 1)..], out _))
-            return name[..underscoreIdx];
+        if (underscoreIdx <= 0 || underscoreIdx == name.Length - 1)
+            return name;
 
-        return name;
+        var suffix = name.AsSpan(underscoreIdx + 1);
+        return suffix.ContainsAnyExceptInRange('0', '9') || IsRefSeqAccession(name, underscoreIdx)
+            ? name
+            : name[..underscoreIdx];
     }
 
+    /// <summary>RefSeq accession without version: two capital letters, underscore, at least six digits (NCBI RefSeq).</summary>
+    private static bool IsRefSeqAccession(string name, int underscoreIdx)
+        => underscoreIdx == 2
+           && char.IsAsciiLetterUpper(name[0]) && char.IsAsciiLetterUpper(name[1])
+           && name.Length - underscoreIdx - 1 >= 6;
+
     /// <summary>
-    /// Detects ploidy level from read depth.
+    /// Ploidy from read depth calibrated against a known diploid depth: with ratio = median / diploid depth, the copy
+    /// number is <c>2 · ratio</c> (CNVkit <c>n = r · 2^log2</c> with r = 2), rounded half-to-even and clamped to
+    /// [1, <paramref name="maxPloidy"/>].
     /// </summary>
+    /// <remarks>
+    /// The depths must keep the scale of <paramref name="expectedDiploidDepth"/>. Depths divided by their own mean or
+    /// median carry no absolute scale and always give 2; use <see cref="EstimatePloidyFromSegmentedDepth"/> for those.
+    /// <c>Confidence</c> = max(0, 1 − 2·|2·ratio − ploidy|) is a linear distance-to-integer score (1 at an integer copy
+    /// number, 0 half-way between two or beyond the clamp). It is not a probability.
+    /// </remarks>
+    /// <param name="normalizedDepths">Depths (finite, ≥ 0). Empty → (2, 0).</param>
+    /// <param name="expectedDiploidDepth">Depth of a diploid locus on the same scale (finite, &gt; 0).</param>
+    /// <param name="maxPloidy">Upper clamp (≥ 1), default 8. Raise it for higher polyploids.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="normalizedDepths"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="expectedDiploidDepth"/> is not finite positive, or
+    /// <paramref name="maxPloidy"/> &lt; 1.</exception>
+    /// <exception cref="ArgumentException">A depth is NaN, infinite or negative (remove bins without data first).</exception>
     public static (int PloidyLevel, double Confidence) DetectPloidy(
         IEnumerable<double> normalizedDepths,
-        double expectedDiploidDepth = 1.0)
+        double expectedDiploidDepth = 1.0,
+        int maxPloidy = 8)
     {
-        var depths = normalizedDepths.ToList();
+        ArgumentNullException.ThrowIfNull(normalizedDepths);
+        if (!double.IsFinite(expectedDiploidDepth) || expectedDiploidDepth <= 0)
+            throw new ArgumentOutOfRangeException(nameof(expectedDiploidDepth), expectedDiploidDepth,
+                "Expected diploid depth must be a finite positive number.");
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxPloidy, 1);
+
+        var depths = ToValidatedDepths(normalizedDepths, nameof(normalizedDepths));
 
         if (depths.Count == 0)
             return (2, 0);
 
-        var sorted = depths.OrderBy(d => d).ToList();
-        double medianDepth = sorted.Count % 2 == 1
-            ? sorted[sorted.Count / 2]
-            : (sorted[sorted.Count / 2 - 1] + sorted[sorted.Count / 2]) / 2.0;
-        double ratio = medianDepth / expectedDiploidDepth;
+        double copies = StatisticsHelper.Median(depths) / expectedDiploidDepth * 2;
+        int ploidy = (int)Math.Clamp(Math.Round(copies), 1, maxPloidy);
+        double confidence = Math.Max(0, 1.0 - Math.Abs(copies - ploidy) * 2);
 
-        // Determine ploidy
-        int ploidy = (int)Math.Round(ratio * 2);
-        ploidy = Math.Max(1, Math.Min(8, ploidy)); // Limit to reasonable range
+        return (ploidy, confidence);
+    }
 
-        // Calculate confidence based on how close to integer ploidy
-        double fractionalPart = Math.Abs(ratio * 2 - ploidy);
-        double confidence = 1.0 - fractionalPart * 2;
+    private static List<double> ToValidatedDepths(IEnumerable<double> depths, string paramName)
+    {
+        var list = depths.ToList();
+        foreach (double depth in list)
+        {
+            if (!double.IsFinite(depth) || depth < 0)
+                throw new ArgumentException($"Depths must be finite and non-negative, but one is {depth}.", paramName);
+        }
 
-        return (ploidy, Math.Max(0, confidence));
+        return list;
+    }
+
+    /// <summary>
+    /// Result of <see cref="EstimatePloidyFromSegmentedDepth"/>.
+    /// </summary>
+    /// <param name="Ploidy">Copy-number multiplier = mean copy number of the genome (not necessarily an integer).</param>
+    /// <param name="SumOfSquares">Sum of squared distances of the scaled depths to the nearest integers at that multiplier.</param>
+    /// <param name="CopyNumbers">Integer copy number of every input bin.</param>
+    public readonly record struct DepthPloidyEstimate(
+        double Ploidy,
+        double SumOfSquares,
+        IReadOnlyList<int> CopyNumbers);
+
+    /// <summary>
+    /// Ploidy (mean copy number) and integer copy numbers from an uncalibrated depth profile: the sum-of-squares method of
+    /// Ginkgo (Garvin et al. 2015, Nat Methods 12:1058; <c>scripts/process.R</c>, "Determine Copy Number (SoS Method)").
+    /// </summary>
+    /// <remarks>
+    /// The profile is divided by its mean and multiplied by every candidate of the grid minPloidy, minPloidy + step, …,
+    /// maxPloidy; the candidate with the smallest Σ(x − round(x))² wins, the lowest one on a tie. No diploid reference
+    /// depth is needed, but the genome must contain more than one copy-number state: a flat profile fits every integer
+    /// equally and returns the lowest (2 by default). <paramref name="priorPloidy"/> (e.g. from flow cytometry) resolves
+    /// this: only candidates closer than 0.4 to it are considered, as in Ginkgo.
+    /// </remarks>
+    /// <param name="segmentedDepths">Depth per equal-sized bin, each bin set to its segment's median (Ginkgo uses CBS
+    /// segments). Finite, ≥ 0, not all 0.</param>
+    /// <param name="minPloidy">Smallest candidate (Ginkgo 1.5).</param>
+    /// <param name="maxPloidy">Largest candidate (Ginkgo 6).</param>
+    /// <param name="step">Grid step (Ginkgo 0.05).</param>
+    /// <param name="priorPloidy">Optional independent ploidy estimate.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="segmentedDepths"/> is null.</exception>
+    /// <exception cref="ArgumentException">No positive depth, an invalid depth, or no candidate within 0.4 of
+    /// <paramref name="priorPloidy"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The grid is not finite, positive and ascending.</exception>
+    public static DepthPloidyEstimate EstimatePloidyFromSegmentedDepth(
+        IEnumerable<double> segmentedDepths,
+        double minPloidy = 1.5,
+        double maxPloidy = 6.0,
+        double step = 0.05,
+        double? priorPloidy = null)
+    {
+        const double priorWindow = 0.4;    // Ginkgo: abs(CNmult - estimate) < .4
+        const double gridTolerance = 1e-10; // R seq.default: n = floor((to - from) / by + 1e-10)
+
+        ArgumentNullException.ThrowIfNull(segmentedDepths);
+        if (!double.IsFinite(minPloidy) || minPloidy <= 0)
+            throw new ArgumentOutOfRangeException(nameof(minPloidy), minPloidy, "Must be finite and positive.");
+        if (!double.IsFinite(maxPloidy) || maxPloidy < minPloidy)
+            throw new ArgumentOutOfRangeException(nameof(maxPloidy), maxPloidy, "Must be finite and not below minPloidy.");
+        if (!double.IsFinite(step) || step <= 0)
+            throw new ArgumentOutOfRangeException(nameof(step), step, "Must be finite and positive.");
+
+        var depths = ToValidatedDepths(segmentedDepths, nameof(segmentedDepths));
+        double mean = depths.Count == 0 ? 0 : depths.Average();
+        if (mean <= 0)
+            throw new ArgumentException("At least one depth must be positive.", nameof(segmentedDepths));
+
+        var profile = depths.Select(d => d / mean).ToArray();
+        double steps = Math.Floor((maxPloidy - minPloidy) / step + gridTolerance);
+        double best = double.NaN, bestError = double.PositiveInfinity;
+
+        for (long i = 0; i <= steps; i++)
+        {
+            double candidate = minPloidy + i * step;
+            if (priorPloidy.HasValue && !(Math.Abs(candidate - priorPloidy.Value) < priorWindow))
+                continue;
+
+            double error = 0;
+            foreach (double value in profile)
+            {
+                double scaled = value * candidate;
+                double residual = scaled - Math.Round(scaled);
+                error += residual * residual;
+            }
+
+            if (error < bestError)
+            {
+                best = candidate;
+                bestError = error;
+            }
+        }
+
+        if (double.IsNaN(best))
+            throw new ArgumentException("No candidate ploidy lies within 0.4 of the prior.", nameof(priorPloidy));
+
+        return new DepthPloidyEstimate(best, bestError, profile.Select(v => (int)Math.Round(v * best)).ToArray());
     }
 
     #endregion
@@ -429,7 +604,7 @@ public static class ChromosomeAnalyzer
         if (string.IsNullOrEmpty(telomereRepeat))
             throw new ArgumentException("Telomere repeat cannot be null or empty.", nameof(telomereRepeat));
 
-        telomereRepeat = telomereRepeat.ToUpperInvariant();
+        telomereRepeat = SequenceCase.ToUpperAscii(telomereRepeat);
         foreach (char c in telomereRepeat)
         {
             if (c is not ('A' or 'C' or 'G' or 'T'))
@@ -439,7 +614,7 @@ public static class ChromosomeAnalyzer
         }
 
         if (penalty < 0) penalty = -penalty; // seqtk: if (penalty < 0) penalty = -penalty
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
         int n = sequence.Length;
         int k = telomereRepeat.Length;
         int window = Math.Min(Math.Max(searchLength, 0), n);
@@ -573,7 +748,7 @@ public static class ChromosomeAnalyzer
             return new CentromereResult(chromosomeName, null, null, 0, "Unknown", 0, false);
         }
 
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
 
         // Scan step (windowSize/4) and boundary-extension step (windowSize/2). Clamped to >= 1 so a
         // window smaller than 4 bp cannot produce a zero step (previously an infinite loop).
@@ -764,7 +939,7 @@ public static class ChromosomeAnalyzer
         if (string.IsNullOrEmpty(sequence) || sequence.Length < minLength)
             return new AlphaSatelliteResult(false, 0, 0, 0, 0);
 
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
 
         // 1) AT content (alpha satellite is AT-rich).
         int atCount = 0;
@@ -825,7 +1000,7 @@ public static class ChromosomeAnalyzer
         if (string.IsNullOrEmpty(sequence) || sequence.Length < CenpBBoxLength)
             return positions;
 
-        string upper = sequence.ToUpperInvariant();
+        string upper = SequenceCase.ToUpperAscii(sequence);
         for (int i = 0; i <= upper.Length - CenpBBoxLength; i++)
         {
             if (MatchesIupac(upper, i, CenpBBoxConsensus))
@@ -886,7 +1061,7 @@ public static class ChromosomeAnalyzer
         if (string.IsNullOrEmpty(sequence))
             return new HorResult(false, 1, monomerLength, 0, 0, double.NaN, double.NaN);
 
-        string upper = sequence.ToUpperInvariant();
+        string upper = SequenceCase.ToUpperAscii(sequence);
 
         // 1) Split the array into consecutive full monomers (trailing partial monomer is ignored).
         int monomerCount = upper.Length / monomerLength;
@@ -1082,7 +1257,7 @@ public static class ChromosomeAnalyzer
         {
             if (name is not null)
                 result.Add(new AlphaSatelliteReferenceMonomer(
-                    name, accession ?? "", seq.ToString().ToUpperInvariant(), boxType));
+                    name, accession ?? "", SequenceCase.ToUpperAscii(seq.ToString()), boxType));
         }
 
         string? line;
@@ -1163,7 +1338,7 @@ public static class ChromosomeAnalyzer
         if (string.IsNullOrEmpty(sequence) || sequence.Length < minLength)
             return new SuprachromosomalFamilyResult(false, SuprachromosomalFamily.Unknown, 0, empty, null, double.NaN);
 
-        string upper = sequence.ToUpperInvariant();
+        string upper = SequenceCase.ToUpperAscii(sequence);
 
         // 1) Split into consecutive ~171 bp monomers (trailing partial monomer ignored).
         int monomerCount = upper.Length / AlphaSatelliteMonomerLength;
@@ -1317,7 +1492,7 @@ public static class ChromosomeAnalyzer
         if (string.IsNullOrEmpty(sequence))
             yield break;
 
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
         int bandNumber = 1;
         int arm = 1; // p arm = 1, q arm = 2
 
@@ -1375,7 +1550,7 @@ public static class ChromosomeAnalyzer
         if (string.IsNullOrEmpty(sequence))
             yield break;
 
-        sequence = sequence.ToUpperInvariant();
+        sequence = SequenceCase.ToUpperAscii(sequence);
         int? regionStart = null;
 
         for (int i = 0; i < sequence.Length - windowSize; i += windowSize / 2)

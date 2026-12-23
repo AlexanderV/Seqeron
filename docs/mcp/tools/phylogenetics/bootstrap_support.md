@@ -18,7 +18,7 @@ Estimates clade support via Felsenstein's non-parametric bootstrap (Felsenstein 
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L1184](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1184)
+- Source: [PhylogeneticAnalyzer.cs#L1265](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1265)
 
 ## Input Schema
 
@@ -46,6 +46,7 @@ Estimates clade support via Felsenstein's non-parametric bootstrap (Felsenstein 
 | 1003 | At least 1 replicate required |
 | 1004 | Unknown distance method |
 | 1005 | Unknown tree method |
+| 1006 | A distance in the alignment or in a resampled replicate is not finite (no comparable site, or saturated JukesCantor / Kimura2Parameter distance) |
 
 ## Example
 
@@ -59,7 +60,7 @@ Estimates clade support via Felsenstein's non-parametric bootstrap (Felsenstein 
   "arguments": {
     "sequences": { "A": "AAAAAAAAAA", "B": "AAAAAAAAAA", "C": "GGGGGGGGGG", "D": "GGGGGGGGGG" },
     "replicates": 100,
-    "distanceMethod": "JukesCantor",
+    "distanceMethod": "PDistance",
     "treeMethod": "UPGMA"
   }
 }
@@ -80,7 +81,7 @@ Because the two groups are invariant, column resampling never changes the distan
 ## References
 
 - Felsenstein J (1985). *Confidence limits on phylogenies: an approach using the bootstrap.* Evolution 39(4):783–791.
-- [PhylogeneticAnalyzer.Bootstrap](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1184)
+- [PhylogeneticAnalyzer.Bootstrap](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1265)
 
 ## See Also
 

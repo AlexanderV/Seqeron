@@ -14,9 +14,9 @@ alpha caveat) is delegated to `bio-rigor` — not restated here.
 | `analyze_telomeres` | `telomereRepeat=TTAGGG` (5′ matched vs reverse-complement `CCCTAA`), `searchLength=10000`, `minTelomereLength=500`, `criticalLength=3000`; per-window similarity ≥ 0.7 |
 | `find_heterochromatin_regions` | `windowSize=100000` (step = windowSize/2), `minRepeatContent=0.5`; class by midpoint: <5%/>95% Telomeric, 45–55% Centromeric, else Constitutive |
 | `predict_g_bands` | `bandSize`, `darkBandGcThreshold`, `lightBandGcThreshold` — GC below dark→gpos100, below light→gpos50, else gneg |
-| `analyze_karyotype` | `expectedPloidyLevel=2` (>0); strips trailing `_N` copy suffix (`chr1_1`,`chr1_2`→`chr1`); sex chromosomes reported separately, not grouped |
+| `analyze_karyotype` | `expectedPloidyLevel=2` (>0); strips trailing `_N` copy suffix (`chr1_1`,`chr1_2`→`chr1`); sex chromosomes listed separately and assessed by total number (45,X = monosomy, 47,XXY = trisomy; `expectedSexChromosomeCount` overrides) |
 | `detect_aneuploidy` | `binSize=1000000`; `logRatio=log2(meanDepth/medianDepth)`, `copyNumber=round(2^logRatio×2)` clamped [0,10] |
-| `detect_ploidy` | `ploidy=round(median/expectedDiploidDepth × 2)` clamped [1,8] |
+| `detect_ploidy` | `ploidy=round(median/expectedDiploidDepth × 2)` clamped [1,`maxPloidy`=8]; depths must keep the diploid scale (mean-normalized depths always give 2) |
 | `find_synteny_blocks` | `minGenes=3` (>0), `maxGap=10` (Mb) |
 | `find_syntenic_blocks_assemblies` | `minBlockSize` (k-mer anchors) |
 | `assembly_statistics` | in: `[{id,sequence}]`; length reported with and without N gaps; GC over non-N bases |

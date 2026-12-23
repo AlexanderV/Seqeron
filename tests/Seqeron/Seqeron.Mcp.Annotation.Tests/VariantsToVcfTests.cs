@@ -23,24 +23,29 @@ public class VariantsToVcfTests
         {
             Assert.That(result.Lines[0], Is.EqualTo("##fileformat=VCFv4.2"));
             Assert.That(result.Lines[1], Is.EqualTo("##source=Seqeron.Genomics"));
-            Assert.That(result.Lines[2], Is.EqualTo("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tSAMPLE"));
-            Assert.That(result.Lines[3], Is.EqualTo("chr1\t3\t.\tG\tT\t.\tPASS\t.\tGT\t0/1"));
+            Assert.That(result.Lines[2], Is.EqualTo("##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">"));
+            Assert.That(result.Lines[3], Is.EqualTo("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tSAMPLE"));
+            Assert.That(result.Lines[4], Is.EqualTo("chr1\t3\t.\tG\tT\t.\t.\t.\tGT\t1"));
         });
     }
 
     [Test]
-    public void VariantsToVcf_GapAllelesBecomeDot()
+    public void VariantsToVcf_Indel_IsPaddedWithReferenceBase()
     {
-        // Insertion: reference gap '-' becomes '.' in REF; POS = position + 1.
-        var result = AnnotationTools.VariantsToVcf(new[] { new VariantDto(3, "-", "T", "Insertion", 3) }, "chrX", "S1");
-        Assert.That(result.Lines[3], Is.EqualTo("chrX\t4\t.\t.\tT\t.\tPASS\t.\tGT\t0/1"));
+        // VCF spec REF field: the base before the event is included (T inserted before index 3 of ATGCAT).
+        var variants = new[] { new VariantDto(3, "-", "T", "Insertion", 3) };
+
+        var result = AnnotationTools.VariantsToVcf(variants, "chrX", "S1", "ATGCAT");
+
+        Assert.That(result.Lines[4], Is.EqualTo("chrX\t3\t.\tG\tGT\t.\t.\t.\tGT\t1"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.VariantsToVcf(variants, "chrX", "S1"));
     }
 
     [Test]
     public void VariantsToVcf_CustomSampleName_AppearsInHeader()
     {
         var result = AnnotationTools.VariantsToVcf(Array.Empty<VariantDto>(), "chr1", "TUMOR");
-        Assert.That(result.Lines[2], Does.EndWith("\tTUMOR"));
-        Assert.That(result.Lines, Has.Count.EqualTo(3)); // header only, no records
+        Assert.That(result.Lines[3], Does.EndWith("\tTUMOR"));
+        Assert.That(result.Lines, Has.Count.EqualTo(4)); // header only, no records
     }
 }

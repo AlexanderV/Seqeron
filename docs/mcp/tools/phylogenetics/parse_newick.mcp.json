@@ -5,12 +5,13 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.ParseNewick",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L657",
-  "description": "Parse a Newick-format tree and report a structural summary. Whitespace between tokens (multi-line trees) and single-quoted labels are accepted.",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L716",
+  "description": "Parse a Newick-format tree and report a structural summary. Whitespace and [comments] between tokens (multi-line trees) and single-quoted labels are accepted.",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "newick": { "type": "string", "description": "Tree in Newick format.", "minLength": 1 }
+      "newick": { "type": "string", "description": "Tree in Newick format.", "minLength": 1 },
+      "convertUnderscores": { "type": "boolean", "description": "Read underscores in unquoted labels as blanks (PHYLIP convention).", "default": false }
     },
     "required": ["newick"]
   },
@@ -27,7 +28,7 @@
   },
   "errors": [
     { "code": 2001, "message": "Newick string is empty" },
-    { "code": 2002, "message": "Malformed Newick string (unbalanced parentheses, trailing garbage or non-numeric branch length)" }
+    { "code": 2002, "message": "Malformed Newick string (unbalanced parentheses, trailing input, unterminated quote/comment, or invalid branch length)" }
   ],
   "examples": [
     {

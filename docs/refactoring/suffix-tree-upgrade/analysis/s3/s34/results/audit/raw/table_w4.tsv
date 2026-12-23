@@ -1,0 +1,38 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+R01	a container that has the section is given a second one	EsaRmqWriter.cs	BUILD-FAIL	-	-	CS0162	95
+R02	the width of the positions that is refused is 5 for 4	EsaRmqWriter.cs	killed	1	yes	ACancelledCall_LeavesTheContainerAsItWas;AContainerBuiltWithoutPsi_GetsTheSectionToo;AContainerOf5BytePositions_AndOneWithA64BitLcp_AreRefusedByName_AndTheFileIsNotTouched (+35)	137
+R03	a table of 62 sections is given a 63rd (> for >=)	EsaRmqWriter.cs	killed	1	no	ATableWithoutRoom_AndAPageThatTheWriterWouldNotReproduce_AreRefused_AndTheFileIsNotTouched	223
+R04	a container with more LCP entries than rows is accepted	EsaRmqWriter.cs	killed	1	no	ADamagedSectionTable_IsInvalidData_ByName_AndTheFileIsNotTouched(the	332
+R05	the empty text is not recognised (no level to write)	EsaRmqWriter.cs	killed	1	no	AContainerOfTheEmptyText_HasNoLevelToWrite_ReturnsZero_AndIsNotChanged	148
+R06	LCP codec 1 is read as 16-bit entries	EsaRmqWriter.cs	killed	1	yes	ACancelledCall_LeavesTheContainerAsItWas;AContainerBuiltWithoutPsi_GetsTheSectionToo;AContainerOfAResumableBuild_GetsTheSection_AndIsOpenedAndQueriedAsAfterTheOption (+20)	104
+R07	LCP codec 4 (64-bit entries) is read as 32-bit entries	EsaRmqWriter.cs	killed	1	no	AContainerOf5BytePositions_AndOneWithA64BitLcp_AreRefusedByName_AndTheFileIsNotTouched	105
+R08	the width of an LCP entry is not checked against its codec	EsaRmqWriter.cs	killed	1	no	ADamagedSectionTable_IsInvalidData_ByName_AndTheFileIsNotTouched(the	102
+R09	the length of the LCP entry is not checked against COUNT * ELEM_WIDTH	EsaRmqWriter.cs	killed	1	no	ADamagedSectionTable_IsInvalidData_ByName_AndTheFileIsNotTouched(the	104
+R10	the section is not aligned: it starts right after the last one	EsaRmqWriter.cs	killed	1	yes	AContainerBuiltWithoutPsi_GetsTheSectionToo;AContainerOfAResumableBuild_GetsTheSection_AndIsOpenedAndQueriedAsAfterTheOption;ACrashAfterTheDataAndBeforeTheHeader_IsRepairedByTheNextCall (+26)	94
+R11	the data past FILE_SIZE (a crashed call) are not cut off	EsaRmqWriter.cs	BUILD-FAIL	-	-	S1854	105
+R12	a file that is longer than FILE_SIZE is cut off at >= (the same file size: equivalent)	EsaRmqWriter.cs	equivalent-survived	1	-		148
+R13	a file shorter than FILE_SIZE is accepted when it has exactly that many bytes less than one	EsaRmqWriter.cs	SURVIVED	1	-		171
+R14	a failed call leaves its data in the file (no rollback)	EsaRmqWriter.cs	BUILD-FAIL	-	-	IDE0060	69
+R15	the copy of the old page is not deleted after the new page is written	EsaRmqWriter.cs	killed	1	no	ACrashInTheWriteOfTheHeaderPage_IsPutBackFromTheCopy_AndTheCallIsFinished;AddedSection_IsTheSectionOfTheBuilderWithIncludeRmq_ByteForByte(a;AddedSection_IsTheSectionOfTheBuilderWithIncludeRmq_ByteForByte(ab) (+10)	143
+R16	the copy of the old page is the new page (unobservable without a crash between the copy and the write)	EsaRmqWriter.cs	equivalent-survived	1	-		136
+R17	the data are not forced to storage before the header is written (durability: unobservable without a crash)	EsaRmqWriter.cs	equivalent-survived	1	-		152
+R18	a header page that does not parse is not put back from the copy	EsaRmqWriter.cs	BUILD-FAIL	-	-	S1125	63
+R19	the copy of the old page is not deleted after a restore	EsaRmqWriter.cs	killed	1	no	ACrashAfterTheHeaderAndBeforeTheCopyIsDeleted_LeavesTheFinishedContainer_AndTheNextCallDeletesTheCopy;ARestoredPage_IsOnTheDiskBeforeTheCopyIsDeleted_EvenWhenTheCallIsThenCancelled	121
+R20	a copy that is not one page long is used	EsaRmqWriter.cs	BUILD-FAIL	-	-	S3981	71
+R21	the restored page is not written back (the page that the call then rewrites is the same: observable only when the call stops after the restore)	EsaRmqWriter.cs	BUILD-FAIL	-	-	IDE0060	93
+R22	a table that does not end at FILE_SIZE is accepted (> for !=)	EsaRmqWriter.cs	killed	1	no	ADamagedSectionTable_IsInvalidData_ByName_AndTheFileIsNotTouched(FILE_SIZE	131
+R23	a section inside the header page is accepted	EsaRmqWriter.cs	killed	1	no	ADamagedSectionTable_IsInvalidData_ByName_AndTheFileIsNotTouched(a	102
+R24	a section that ends past FILE_SIZE is accepted	EsaRmqWriter.cs	killed	1	no	ADamagedSectionTable_IsInvalidData_ByName_AndTheFileIsNotTouched(the	108
+R25	the header page is accepted whatever its CRC-32C	EsaRmqWriter.cs	BUILD-FAIL	-	-	S1125	64
+R26	the header page is accepted although the writer would not reproduce it	EsaRmqWriter.cs	BUILD-FAIL	-	-	CS0162	95
+R27	the magic is not checked	EsaRmqWriter.cs	BUILD-FAIL	-	-	CS0162	96
+R28	a major version other than 1 is accepted	EsaRmqWriter.cs	BUILD-FAIL	-	-	CS0162	60
+R29	a block starts every 31 entries	EsaRmqWriter.cs	killed	1	yes	ACancelledCall_LeavesTheContainerAsItWas;AContainerBuiltWithoutPsi_GetsTheSectionToo;AContainerOfAResumableBuild_GetsTheSection_AndIsOpenedAndQueriedAsAfterTheOption (+17)	89
+R30	the last block is not closed at the end of the array	EsaRmqWriter.cs	BUILD-FAIL	-	-	S1125	54
+R31	the minimum of a block starts at 0	EsaRmqWriter.cs	SURVIVED	1	-		81
+R32	a group of the upper level closes one value early	EsaRmqWriter.cs	killed	1	yes	ACancelledCall_LeavesTheContainerAsItWas;AContainerBuiltWithoutPsi_GetsTheSectionToo;AContainerOfAResumableBuild_GetsTheSection_AndIsOpenedAndQueriedAsAfterTheOption (+17)	66
+R33	the partial group at the end of a level is not passed up	EsaRmqWriter.cs	killed	1	yes	ACancelledCall_LeavesTheContainerAsItWas;AContainerBuiltWithoutPsi_GetsTheSectionToo;AContainerOfAResumableBuild_GetsTheSection_AndIsOpenedAndQueriedAsAfterTheOption (+17)	78
+R34	a 16-bit escape is not resolved through the overflow list	EsaRmqWriter.cs	killed	1	yes	AddedSection_IsThePyramidOfTheDefinition_AndTheContainerOpensAtEveryLevel_AndAnswersLikeTheIndexInMemory(a^70000;AddedSection_IsThePyramidOfTheDefinition_AndTheContainerOpensAtEveryLevel_AndAnswersLikeTheIndexInMemory(dna;AddedSection_IsTheSectionOfTheBuilderWithIncludeRmq_ByteForByte(a^70000 (+1)	124
+R35	an 8-bit escape is not resolved through the overflow list	EsaRmqWriter.cs	killed	1	yes	AddedSection_IsThePyramidOfTheDefinition_AndTheContainerOpensAtEveryLevel_AndAnswersLikeTheIndexInMemory(dna;AddedSection_IsTheSectionOfTheBuilderWithIncludeRmq_ByteForByte(dna	105
+R36	the overflow list of a 32-bit array is read (there is none: equivalent)	EsaRmqWriter.cs	equivalent-survived	1	-		166
+R37	a pair of the overflow list that no escape asks for is not noticed	EsaRmqWriter.cs	killed	1	no	ADamagedSectionTable_IsInvalidData_ByName_AndTheFileIsNotTouched(a	221

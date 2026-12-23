@@ -20,7 +20,7 @@ public class BootstrapSupportTests
     [Test]
     public void BootstrapSupport_Schema_ValidatesCorrectly()
     {
-        Assert.DoesNotThrow(() => PhylogeneticsTools.BootstrapSupport(TwoGroupAlignment(), replicates: 20));
+        Assert.DoesNotThrow(() => PhylogeneticsTools.BootstrapSupport(TwoGroupAlignment(), replicates: 20, distanceMethod: "PDistance"));
 
         // Null sequences → ArgumentException (ArgumentNullException derives from it).
         Assert.Throws<ArgumentException>(() => PhylogeneticsTools.BootstrapSupport(null!));
@@ -32,6 +32,9 @@ public class BootstrapSupportTests
         // replicates < 1 → ArgumentException.
         Assert.Throws<ArgumentException>(() =>
             PhylogeneticsTools.BootstrapSupport(TwoGroupAlignment(), replicates: 0));
+
+        // The default JukesCantor distance is undefined between the two groups (p = 1) → ArgumentException.
+        Assert.Throws<ArgumentException>(() => PhylogeneticsTools.BootstrapSupport(TwoGroupAlignment()));
 
         // Unknown distance method → ArgumentException.
         Assert.Throws<ArgumentException>(() =>
@@ -48,7 +51,7 @@ public class BootstrapSupportTests
         // UPGMA on two invariant groups: both {A,B} and {C,D} clades recovered in every replicate.
         // Expected support exactly 1.0 (Seqeron.Genomics.Tests PHYLO-BOOT-001 M1).
         var result = PhylogeneticsTools.BootstrapSupport(
-            TwoGroupAlignment(), replicates: 100, distanceMethod: "JukesCantor", treeMethod: "UPGMA");
+            TwoGroupAlignment(), replicates: 100, distanceMethod: "PDistance", treeMethod: "UPGMA");
 
         var byClade = result.Support.ToDictionary(x => x.Clade, x => x.Support);
 
@@ -63,14 +66,14 @@ public class BootstrapSupportTests
         // Determinism: fixed internal seed (42) → identical support across invocations
         // (Seqeron.Genomics.Tests PHYLO-BOOT-001 M5).
         var second = PhylogeneticsTools.BootstrapSupport(
-            TwoGroupAlignment(), replicates: 100, distanceMethod: "JukesCantor", treeMethod: "UPGMA");
+            TwoGroupAlignment(), replicates: 100, distanceMethod: "PDistance", treeMethod: "UPGMA");
         var byClade2 = second.Support.ToDictionary(x => x.Clade, x => x.Support);
         Assert.That(byClade2["A|B"], Is.EqualTo(byClade["A|B"]).Within(1e-12));
         Assert.That(byClade2["C|D"], Is.EqualTo(byClade["C|D"]).Within(1e-12));
 
         // NeighborJoining trifurcation ((A,B),C,D): only {A,B} is a rooted clade (PHYLO-BOOT-001 M7).
         var nj = PhylogeneticsTools.BootstrapSupport(
-            TwoGroupAlignment(), replicates: 50, distanceMethod: "JukesCantor", treeMethod: "NeighborJoining");
+            TwoGroupAlignment(), replicates: 50, distanceMethod: "PDistance", treeMethod: "NeighborJoining");
         var njByClade = nj.Support.ToDictionary(x => x.Clade, x => x.Support);
         Assert.Multiple(() =>
         {

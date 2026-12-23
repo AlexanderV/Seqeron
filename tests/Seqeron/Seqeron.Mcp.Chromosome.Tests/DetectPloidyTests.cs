@@ -17,6 +17,8 @@ public class DetectPloidyTests
         Assert.Throws<ArgumentException>(() => ChromosomeTools.DetectPloidy(null!));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.DetectPloidy(new List<double> { 1.0 }, expectedDiploidDepth: 0));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.DetectPloidy(new List<double> { 1.0 }, expectedDiploidDepth: -1));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.DetectPloidy(new List<double> { 1.0 }, maxPloidy: 0));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.DetectPloidy(new List<double> { 1.0, -1.0 }));
     }
 
     [Test]
@@ -30,6 +32,7 @@ public class DetectPloidyTests
             Assert.That(diploid.PloidyLevel, Is.EqualTo(2));
             Assert.That(diploid.Confidence, Is.EqualTo(1.0).Within(1e-9));
             Assert.That(tetraploid.PloidyLevel, Is.EqualTo(4));
+            Assert.That(ChromosomeTools.DetectPloidy(new List<double> { 6.0 }, 1.0, 12).PloidyLevel, Is.EqualTo(12));
             Assert.That(tetraploid.Confidence, Is.EqualTo(1.0).Within(1e-9));
         });
     }
