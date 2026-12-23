@@ -198,7 +198,9 @@ public static partial class EpigeneticsAnalyzer
             var kept = TrimmedExtent(read.Sequence.Length, options.IgnoreFivePrime, options.IgnoreThreePrime);
             if (!kept.Emits)
                 continue;
-            foreach (var call in CallsOfRead(contexts, read, read.ReverseStrand ^ read.ComplementaryStrand, kept.From, kept.To, 1, options.MinBaseQuality))
+            foreach (var call in read.Cigar is null
+                ? CallsOfRead(contexts, read, read.ReverseStrand ^ read.ComplementaryStrand, kept.From, kept.To, 1, options.MinBaseQuality)
+                : CallsOfGappedRead(reference, read, read.ReverseStrand ^ read.ComplementaryStrand, kept.From, kept.To, 1, options.MinBaseQuality))
                 yield return call;
         }
     }
@@ -241,6 +243,8 @@ public static partial class EpigeneticsAnalyzer
             throw new ArgumentException("A bisulfite read has a null sequence.", parameterName);
         if (read.Qualities is { } q && q.Length != read.Sequence.Length)
             throw new ArgumentException("A read's quality string must have the length of its sequence.", parameterName);
+        if (read.Cigar is not null)
+            ParseCigar(read.Cigar, read.Sequence.Length, parameterName);
         if (options.MinBaseQuality > 0 && read.Qualities is null)
             throw new ArgumentException("MinBaseQuality needs the base qualities of every read.", parameterName);
     }
@@ -249,6 +253,8 @@ public static partial class EpigeneticsAnalyzer
     {
         ValidateRead(read1, options, parameterName);
         ValidateRead(read2, options, parameterName);
+        if (read1.Cigar is not null || read2.Cigar is not null)
+            throw new ArgumentException("Gapped reads (a CIGAR) are supported for single-end calling only.", parameterName);
         if (read1.ReverseStrand != read2.ReverseStrand || read1.ComplementaryStrand != read2.ComplementaryStrand)
             throw new ArgumentException("The mates of a pair must carry the same fragment strand flags.", parameterName);
     }
@@ -296,22 +302,108 @@ public static partial class EpigeneticsAnalyzer
         }
     }
 
-    /// <summary>Tallies calls per cytosine; covered cytosines only, ascending by position.</summary>
+    // A gapped read (CIGAR): the call rule of CallsOfRead on the read-aligned pseudo-genome Bismark builds for the context
+    // (flank of 2 reference bases, reference bases for M, 'X' for I/S, nothing for D).
+    private static IEnumerable<ReadCall> CallsOfGappedRead(
+        string reference, BisulfiteRead read, bool rightToLeft, int from, int to, int readNumber, int minQuality)
+    {
+        var ops = ParseCigar(read.Cigar!, read.Sequence.Length, nameof(read));
+        int length = read.Sequence.Length;
+        var refPos = new int[length];
+        var pseudo = new System.Text.StringBuilder(length + 4);
+        char Flank(long p) => p >= 0 && p < reference.Length ? SequenceExtensions.ToUpperAscii(reference[(int)p]) : 'N';
+        pseudo.Append(Flank((long)read.StartPosition - 2)).Append(Flank((long)read.StartPosition - 1));
+        long r = read.StartPosition;
+        int q = 0;
+        foreach (var (count, op) in ops)
+        {
+            for (int k = 0; k < count; k++)
+            {
+                switch (op)
+                {
+                    case 'M':
+                        refPos[q] = (int)r;
+                        pseudo.Append(Flank(r));
+                        r++; q++;
+                        break;
+                    case 'I':
+                    case 'S':
+                        refPos[q] = -1;
+                        pseudo.Append('X');
+                        q++;
+                        break;
+                    default: // 'D'
+                        r++;
+                        break;
+                }
+            }
+        }
+        pseudo.Append(Flank(r)).Append(Flank(r + 1));
+        string genomic = pseudo.ToString();
+
+        char methylatedBase = read.ReverseStrand ? 'G' : 'C';
+        char convertedBase = read.ReverseStrand ? 'A' : 'T';
+        for (int cycle = from; cycle < to; cycle++)
+        {
+            int i = rightToLeft ? length - 1 - cycle : cycle;
+            if (refPos[i] < 0)
+                continue;
+            if (GetMethylationContext(genomic, i + 2, read.ReverseStrand) is not { } context)
+                continue;
+            char b = SequenceCase.ToUpperAscii(read.Sequence[i]);
+            if (b != methylatedBase && b != convertedBase)
+                continue;
+            if (minQuality > 0 && read.Qualities![i] - 33 < minQuality)
+                continue;
+            yield return new ReadCall(refPos[i], read.ReverseStrand, context, b == methylatedBase, readNumber, cycle - from + 1);
+        }
+    }
+
+    private static List<(int Count, char Op)> ParseCigar(string cigar, int readLength, string parameterName)
+    {
+        var ops = new List<(int, char)>();
+        int number = 0, digits = 0, consumed = 0;
+        foreach (char c in cigar)
+        {
+            if (c is >= '0' and <= '9')
+            {
+                number = checked(number * 10 + (c - '0'));
+                digits++;
+                continue;
+            }
+            if (digits == 0 || number == 0 || c is not ('M' or 'I' or 'D' or 'S'))
+                throw new ArgumentException($"The CIGAR '{cigar}' is not a sequence of positive-length M, I, D and S operations.", parameterName);
+            if (c != 'D')
+                consumed += number;
+            ops.Add((number, c));
+            number = digits = 0;
+        }
+        if (digits != 0 || ops.Count == 0 || consumed != readLength || !ops.Exists(o => o.Item2 == 'M'))
+            throw new ArgumentException($"The CIGAR '{cigar}' must contain an M operation and cover the {readLength} bases of the read.", parameterName);
+        return ops;
+    }
+
+    /// <summary>
+    /// Tallies calls per cytosine and context; covered cytosines only, ascending by position. A cytosine has one context in every ungapped read, so it yields one entry;
+    /// only reads with a CIGAR can classify the same cytosine differently (Bismark's read-aligned context next to an indel), and then the calls stay in separate
+    /// entries, as in Bismark's per-context output files.
+    /// </summary>
     private static List<CallCount> Tally(IEnumerable<ReadCall> calls, IReadOnlySet<MethylationType> contexts)
     {
-        var tally = new Dictionary<(int Position, bool Reverse), (MethylationType Type, int Methylated, int Total)>();
+        var tally = new Dictionary<(int Position, bool Reverse, MethylationType Type), (int Methylated, int Total)>();
         foreach (var call in calls)
         {
             if (!contexts.Contains(call.Type))
                 continue;
-            var key = (call.Position, call.Reverse);
+            var key = (call.Position, call.Reverse, call.Type);
             tally.TryGetValue(key, out var t);
-            tally[key] = (call.Type, t.Methylated + (call.Methylated ? 1 : 0), t.Total + 1);
+            tally[key] = (t.Methylated + (call.Methylated ? 1 : 0), t.Total + 1);
         }
 
         return tally
             .OrderBy(kv => kv.Key.Position)
-            .Select(kv => new CallCount(kv.Key.Position, kv.Key.Reverse, kv.Value.Type, kv.Value.Methylated, kv.Value.Total))
+            .ThenBy(kv => kv.Key.Type)
+            .Select(kv => new CallCount(kv.Key.Position, kv.Key.Reverse, kv.Key.Type, kv.Value.Methylated, kv.Value.Total))
             .ToList();
     }
 

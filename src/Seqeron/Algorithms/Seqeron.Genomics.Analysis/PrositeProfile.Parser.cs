@@ -141,7 +141,7 @@ public sealed partial class PrositeProfile
                 switch (p.Name)
                 {
                     case "ALPHABET":
-                        _alphabet = p.Quoted().ToUpperInvariant();
+                        _alphabet = SequenceCase.ToUpperAscii(p.Quoted());
                         break;
                     case "LENGTH":
                         _declaredLength = p.Integer();

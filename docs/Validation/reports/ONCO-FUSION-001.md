@@ -2,9 +2,11 @@
 
 - **Validated:** 2026-06-16   **Area:** Oncology
 - **Canonical method(s):** `OncologyAnalyzer.DetectFusions(IEnumerable<FusionCandidate>, FusionDetectionThresholds?)`, `OncologyAnalyzer.IsInFrame(int, int)`, `OncologyAnalyzer.ComputeTotalSupport(FusionCandidate)`
-- **Stage A verdict:** PASS
-- **Stage B verdict:** PASS
-- **End-state:** ✅ CLEAN
+- **Stage A verdict:** PASS on 2026-06-16, superseded (see the re-review at the end)
+- **Stage B verdict:** PASS on 2026-06-16, superseded
+- **End-state:** ✅ CLEAN after the re-review B23
+
+> The text up to the heading "Re-review B23" is the report of 2026-06-16. The statements that turned out to be wrong are marked **[wrong]**; the file and line numbers are those of that date (the code is now in `OncologyAnalyzer.Fusions.cs`).
 
 ## Scope
 
@@ -51,13 +53,13 @@ statistical model, so every threshold and formula has an exact sourced expected 
 - **Detection rule:** report iff `gene5p ≠ gene3p` AND
   (junctionReads ≥ MIN_JUNCTION_READS=1 ⇒ totalSupport ≥ MIN_SUM_FRAGS=2)
   OR (junctionReads = 0 ⇒ discordant ≥ MIN_SPANNING_FRAGS_ONLY=5) — matches STAR-Fusion defaults
-  1 / 2 / 5 exactly.
+  1 / 2 / 5 exactly. **[wrong]** The conditions are joined by AND; see the re-review.
 - **In-frame:** `(fivePrimeCodingBases − threePrimeStartPhase) mod 3 == 0`, i.e.
   `5pBases mod 3 == 3pPhase` — the standard modulo-3 / exon-phase rule. Correct.
 
 ### Edge-case semantics (all sourced)
 
-- Spanning-only (0 junction reads) requires ≥5 discordant (STAR-Fusion); 4 is filtered.
+- Spanning-only (0 junction reads) requires ≥5 discordant (STAR-Fusion); 4 is filtered. **[wrong at the defaults]** It is dropped whatever the number.
 - junction=1 but total=1 (<2) → rejected (STAR-Fusion min_sum_frags).
 - gene5p == gene3p → not a fusion (Registry invariant + nomenclature).
 - Unknown coding phase (−1) → ReadingFrame=Unknown (never guessed).
@@ -67,7 +69,7 @@ statistical model, so every threshold and formula has an exact sourced expected 
 | Candidate | split1 | split2 | disc | junc | total | rule | Expected |
 |-----------|--------|--------|------|------|-------|------|----------|
 | EML4-ALK | 3 | 2 | 4 | 5 | 9 | junc≥1 ∧ 9≥2 | DETECTED |
-| CD74-ROS1 | 0 | 0 | 5 | 0 | 5 | 5≥5 | DETECTED |
+| CD74-ROS1 | 0 | 0 | 5 | 0 | 5 | 5≥5 | DETECTED **[wrong at the defaults: REJECTED, 0 < 1 junction read]** |
 | NCOA4-RET | 0 | 0 | 4 | 0 | 4 | 4<5 | REJECTED |
 | KIF5B-RET | 1 | 0 | 0 | 1 | 1 | junc≥1 ∧ 1<2 | REJECTED |
 | TMPRSS2-ERG | 1 | 0 | 1 | 1 | 2 | junc≥1 ∧ 2≥2 | DETECTED |
@@ -101,7 +103,7 @@ and explicitly recorded. Stage A PASS.
 
 ### Formula realised correctly?
 
-Yes. The detection branch `junctionReads >= MinJunctionReads ? totalSupport >= MinSumFrags :
+Yes **[wrong]**. The detection branch `junctionReads >= MinJunctionReads ? totalSupport >= MinSumFrags :
 discordant >= MinSpanningFragsOnly` exactly implements STAR-Fusion's two-regime rule under the
 defaults. Total support and the in-frame modulo-3 test match the sourced formulae.
 
@@ -144,7 +146,7 @@ None. No code or test change was required.
 - **Test-quality gate: PASS.**
 - **End-state: ✅ CLEAN** — no defect found; algorithm fully functional.
 - Note (not a defect): premature-stop-codon ("stop-codon" reading_frame) detection is deliberately
-  deferred to the transcript-reconstruction unit (ONCO-FUSION-003); documented as an assumption.
+  deferred to the transcript-reconstruction unit (ONCO-FUSION-003); documented as an assumption. **[outdated]** `DetectFusions` returns `StopCodon`.
 
 ## Re-review B23 (2026-12-23) — supersedes the 2026-06-16 verdicts
 
@@ -152,6 +154,12 @@ Finding numbers refer to `docs/Validation/review-2026-09/B23.md`; sources and or
 
 - Stage A: ❌ → fixed. The "junction ≥ 1 ⇒ total ≥ 2, else spanning ≥ 5" rule above is not what STAR-Fusion does: the driver passes `--min_junction_reads 1`, so a candidate without junction reads is always dropped at the defaults, and the floor of 5 acts only when `MinJunctionReads = 0`. **The row CD74–ROS1 (0, 0, 5) "DETECTED" above is therefore wrong at default settings.** Ordering is by score (4J + S, halved for a non-reference splice), not by total support.
 - Stage B: ❌ → fixed. `DetectFusions` now follows the STAR-Fusion driver from end to end: sort, merge neighbouring non-reference splices, support filter, best isoform per breakpoint, read-assignment EM, minor-isoform removal, paralog (blast) filter, promiscuity, FFPM, annotation filter, RT-artifact filter, minimum FFPM (F15–F17, F22–F33). The original Perl subs were executed on random candidate sets and the ordered outputs, with scores, are locked in tests.
-- Reading frame: the peptide-based Arriba rules (`is_in_frame`, `stop-codon`, site table) replace the plain modulo-3 rule whenever a site or peptide is known (F17, F34, F55); the compiled Arriba code was executed on about 14 500 random fusions.
+- Reading frame: the peptide decides when it is given (`is_in_frame`, F17). Without a peptide the site table and the numbers of coding bases are tested first and the modulo-3 rule last, also when no site is known (F34, F55; ordered rules in `Fusion_Gene_Detection.md` 2.2). The compiled Arriba code was executed on 11 994 synthetic fusions (`gen5.py`, seeds 3 to 5).
 - The Arriba event, read and coverage filters are available as separate methods (F42–F54); the triage table is `Fusion_Gene_Detection.md` 5.5.
-- Default behaviour changed: candidates with S = 0 and no large-anchor information, and HLA / IG–IG / chrM pairs, are dropped, as in the tool. Paralog, FFPM and gene-span rules act only when the caller supplies their data.
+- Default behaviour changed: non-reference splices with fewer than 3 junction reads, candidates with S = 0 and no large-anchor information, and HLA / IG–IG / chrM pairs, are dropped, as in the tool. Paralog, FFPM and gene-span rules act only when the caller supplies their data.
+- Audit round 2 (WP16):
+  - Read counts whose sum exceeds `int` raise an `ArgumentException` that names the pair; before, the sum became negative and the call was dropped silently (F81).
+  - A gene without a stored span raises an `ArgumentException` when the promiscuity or paralog rule needs the span; `Gene_overlap_check.pm` aborts there too. Before, the gene was left out of the locus count, so that a promiscuous partner passed, or counted as not overlapping (F80).
+  - `default(FusionFilterOptions)` counts as "no options given"; before, it switched off almost every filter. `default(FusionDetectionThresholds)` stays 0 / 0 / 0 (F82).
+  - Every call carries its candidate, so the table `fusion_predictions.tsv` can be written from the calls alone; compared with the table that the original scripts wrote for 12 random inputs (F84).
+  - The generators and harnesses of all stored oracles run from the repository (`tests/Seqeron/Seqeron.Genomics.Tests/TestData/Oncology/README.md`, F85).

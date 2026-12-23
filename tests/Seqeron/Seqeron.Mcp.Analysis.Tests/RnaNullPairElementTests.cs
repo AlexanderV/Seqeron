@@ -35,10 +35,13 @@ public class RnaExtremeArgumentTests
         => Assert.Throws<ArgumentException>(() => AnalysisTools.RnaStructureProbability(-1000, 0));
 
     [Test]
-    public void WindowedAccessibility_HugeWindowAndRegion_AreSetToTheSequence()
+    public void WindowedAccessibility_RowsKeepTheRequestedLength_AndAHugeTableIsAnArgumentError()
     {
-        var r = AnalysisTools.RnaWindowedAccessibility("GGGAAACCC", int.MaxValue, int.MaxValue, int.MaxValue);
-        Assert.That((r.WindowSize, r.MaxBasePairSpan, r.MaxUnpairedLength), Is.EqualTo((9, 9, 9)));
+        var r = AnalysisTools.RnaWindowedAccessibility("GGGAAACCC", int.MaxValue, int.MaxValue, 14);
+        Assert.That((r.WindowSize, r.MaxBasePairSpan, r.UnpairedProbabilities[8].Length, r.UnpairedProbabilities[8][13]),
+            Is.EqualTo((9, 9, 14, (double?)null)));
+        Assert.Throws<ArgumentException>(
+            () => AnalysisTools.RnaWindowedAccessibility("GGGAAACCC", int.MaxValue, 40, int.MaxValue));
     }
 
     [Test]

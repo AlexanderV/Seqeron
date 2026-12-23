@@ -970,14 +970,14 @@
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindMotifByPattern",
     "docPath": "docs/mcp/tools/analysis/find_motif_by_pattern.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L315"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L330"
   },
   {
     "tool": "find_motif_by_prosite",
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindMotifByProsite",
     "docPath": "docs/mcp/tools/analysis/find_motif_by_prosite.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L398"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L413"
   },
   {
     "tool": "find_open_reading_frames",
@@ -1012,28 +1012,28 @@
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindDomains",
     "docPath": "docs/mcp/tools/analysis/find_protein_domains.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1402"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1449"
   },
   {
     "tool": "find_protein_domains_hmm",
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindDomainHitsByHmm",
     "docPath": "docs/mcp/tools/analysis/find_protein_domains_hmm.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1549"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1596"
   },
   {
     "tool": "find_protein_low_complexity_regions",
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindLowComplexityRegions",
     "docPath": "docs/mcp/tools/analysis/find_protein_low_complexity_regions.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1291"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1338"
   },
   {
     "tool": "find_protein_motifs",
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindCommonMotifs",
     "docPath": "docs/mcp/tools/analysis/find_protein_motifs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L261"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L276"
   },
   {
     "tool": "find_reciprocal_best_hits",
@@ -1096,7 +1096,7 @@
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindSignalPeptideCleavageSites",
     "docPath": "docs/mcp/tools/analysis/find_signal_peptide_cleavage_sites.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L990"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1007"
   },
   {
     "tool": "find_stem_loops",
@@ -1509,28 +1509,28 @@
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.PredictSignalPeptide",
     "docPath": "docs/mcp/tools/analysis/predict_signal_peptide.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L952"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L968"
   },
   {
     "tool": "predict_transmembrane_helices",
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.PredictTransmembraneHelices",
     "docPath": "docs/mcp/tools/analysis/predict_transmembrane_helices.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1145"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1192"
   },
   {
     "tool": "prosite_expected_matches",
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.ExpectedRandomMatches",
     "docPath": "docs/mcp/tools/analysis/prosite_expected_matches.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L445"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L460"
   },
   {
     "tool": "prosite_to_regex",
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.ConvertPrositeToRegex",
     "docPath": "docs/mcp/tools/analysis/prosite_to_regex.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L567"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L582"
   },
   {
     "tool": "pseudoknot_orders",
@@ -1558,7 +1558,7 @@
     "server": "Analysis",
     "methodId": "ComparativeGenomics.CalculateReversalDistance",
     "docPath": "docs/mcp/tools/analysis/reversal_distance.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L841"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.Reversals.cs"
   },
   {
     "tool": "rna_complement_base",
@@ -1642,7 +1642,7 @@
     "server": "Analysis",
     "methodId": "ProteinMotifFinder.FindPrositeEntryMatches",
     "docPath": "docs/mcp/tools/analysis/scan_prosite_database.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeDatabase.cs#L178"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeDatabase.cs#L276"
   },
   {
     "tool": "scan_with_alphabet_pwm",
@@ -1741,6 +1741,13 @@
     "methodId": "GcSkewCalculator.CalculateWindowedGcSkew",
     "docPath": "docs/mcp/tools/analysis/windowed_gc_skew.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/GcSkewCalculator.cs#L147"
+  },
+  {
+    "tool": "align_bisulfite_reads",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.AlignBisulfiteReads",
+    "docPath": "docs/mcp/tools/annotation/align_bisulfite_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L257"
   },
   {
     "tool": "align_mirna_to_target",
@@ -1862,6 +1869,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs"
   },
   {
+    "tool": "calculate_event_psi",
+    "server": "Annotation",
+    "methodId": "TranscriptomeAnalyzer.CalculateEventPSI",
+    "docPath": "docs/mcp/tools/annotation/calculate_event_psi.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.SplicingEvents.cs#L150"
+  },
+  {
     "tool": "calculate_mfe_index",
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.CalculateMfeIndex",
@@ -1874,6 +1888,20 @@
     "methodId": "MiRnaAnalyzer.CalculateRandfoldPValue",
     "docPath": "docs/mcp/tools/annotation/calculate_randfold_pvalue.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3597"
+  },
+  {
+    "tool": "calculate_size_factors",
+    "server": "Annotation",
+    "methodId": "TranscriptomeAnalyzer.CalculateSizeFactors",
+    "docPath": "docs/mcp/tools/annotation/calculate_size_factors.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.Normalization.cs#L20"
+  },
+  {
+    "tool": "calculate_tmm_factors",
+    "server": "Annotation",
+    "methodId": "TranscriptomeAnalyzer.CalculateTmmFactors",
+    "docPath": "docs/mcp/tools/annotation/calculate_tmm_factors.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.Normalization.cs#L63"
   },
   {
     "tool": "calculate_tpm",
@@ -2058,6 +2086,27 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.TripletSvm.cs#L107"
   },
   {
+    "tool": "count_model_likelihood_ratio_test",
+    "server": "Annotation",
+    "methodId": "TranscriptomeAnalyzer.CountModel.LikelihoodRatioTest",
+    "docPath": "docs/mcp/tools/annotation/count_model_likelihood_ratio_test.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L352"
+  },
+  {
+    "tool": "count_model_shrink_fold_changes",
+    "server": "Annotation",
+    "methodId": "TranscriptomeAnalyzer.CountModel.ShrinkFoldChanges",
+    "docPath": "docs/mcp/tools/annotation/count_model_shrink_fold_changes.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L390"
+  },
+  {
+    "tool": "count_model_wald_test",
+    "server": "Annotation",
+    "methodId": "TranscriptomeAnalyzer.CountModel.WaldTest",
+    "docPath": "docs/mcp/tools/annotation/count_model_wald_test.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L307"
+  },
+  {
     "tool": "count_targetscan_orf_8mer_sites",
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.CountTargetScanOrf8merSites",
@@ -2139,7 +2188,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CalculateEpigeneticAge",
     "docPath": "docs/mcp/tools/annotation/epigenetic_age.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1709"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1711"
   },
   {
     "tool": "fickett_scan",
@@ -2182,6 +2231,13 @@
     "methodId": "EpigeneticsAnalyzer.FindAccessibleRegions",
     "docPath": "docs/mcp/tools/annotation/find_accessible_regions.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1324"
+  },
+  {
+    "tool": "find_alternative_splicing_events",
+    "server": "Annotation",
+    "methodId": "TranscriptomeAnalyzer.FindAlternativeSplicingEvents",
+    "docPath": "docs/mcp/tools/annotation/find_alternative_splicing_events.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.SplicingEvents.cs#L101"
   },
   {
     "tool": "find_branch_points",
@@ -2408,6 +2464,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1484"
   },
   {
+    "tool": "gene_set_enrichment_analysis",
+    "server": "Annotation",
+    "methodId": "TranscriptomeAnalyzer.PerformGeneSetEnrichmentAnalysis",
+    "docPath": "docs/mcp/tools/annotation/gene_set_enrichment_analysis.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L821"
+  },
+  {
     "tool": "generate_seed_variants",
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.GenerateSeedVariants",
@@ -2447,7 +2510,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.HorvathAntiTransform",
     "docPath": "docs/mcp/tools/annotation/horvath_anti_transform.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1795"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1797"
   },
   {
     "tool": "hybrid_impute_clock_matrix",
@@ -2524,7 +2587,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.MergeStrands",
     "docPath": "docs/mcp/tools/annotation/merge_methylation_strands.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L205"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L214"
   },
   {
     "tool": "merge_overlapping_svs",
@@ -2538,7 +2601,14 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CalculateMethylationFromBisulfite",
     "docPath": "docs/mcp/tools/annotation/methylation_from_bisulfite.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L71"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L80"
+  },
+  {
+    "tool": "methylation_from_bisulfite_reads",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads",
+    "docPath": "docs/mcp/tools/annotation/methylation_from_bisulfite_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L535"
   },
   {
     "tool": "methylation_profile",
@@ -2650,14 +2720,14 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.PredictImprintedGenes",
     "docPath": "docs/mcp/tools/annotation/predict_imprinted_genes.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1370"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1372"
   },
   {
     "tool": "predict_imprinted_genes_from_allele_counts",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.PredictImprintedGenesFromAlleleCounts",
     "docPath": "docs/mcp/tools/annotation/predict_imprinted_genes_from_allele_counts.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1522"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1524"
   },
   {
     "tool": "predict_introns",
@@ -2685,7 +2755,7 @@
     "server": "Annotation",
     "methodId": "VariantAnnotator.PredictTfBindingChange",
     "docPath": "docs/mcp/tools/annotation/predict_tf_binding_change.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1316"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs"
   },
   {
     "tool": "predict_variant_effect",
@@ -2779,6 +2849,34 @@
     "sourceLink": ""
   },
   {
+    "tool": "test_differential_splicing",
+    "server": "Annotation",
+    "methodId": "TranscriptomeAnalyzer.TestDifferentialSplicing",
+    "docPath": "docs/mcp/tools/annotation/test_differential_splicing.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.SplicingEvents.cs#L180"
+  },
+  {
+    "tool": "test_differential_splicing_by_likelihood_ratio",
+    "server": "Annotation",
+    "methodId": "TranscriptomeAnalyzer.TestDifferentialSplicingByLikelihoodRatio",
+    "docPath": "docs/mcp/tools/annotation/test_differential_splicing_by_likelihood_ratio.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.SplicingLikelihoodRatio.cs#L78"
+  },
+  {
+    "tool": "test_differential_splicing_by_rank",
+    "server": "Annotation",
+    "methodId": "TranscriptomeAnalyzer.TestDifferentialSplicingByRank",
+    "docPath": "docs/mcp/tools/annotation/test_differential_splicing_by_rank.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.SplicingRankTest.cs#L35"
+  },
+  {
+    "tool": "test_isoform_switching",
+    "server": "Annotation",
+    "methodId": "TranscriptomeAnalyzer.TestIsoformSwitching",
+    "docPath": "docs/mcp/tools/annotation/test_isoform_switching.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1252"
+  },
+  {
     "tool": "titv_ratio",
     "server": "Annotation",
     "methodId": "VariantCaller.CalculateTiTvRatio",
@@ -2821,6 +2919,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L761"
   },
   {
+    "tool": "align_collinear_blocks",
+    "server": "Chromosome",
+    "methodId": "ChromosomeAnalyzer.AlignCollinearBlocks",
+    "docPath": "docs/mcp/tools/chromosome/align_collinear_blocks.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.MultipleCollinearity.cs#L39"
+  },
+  {
     "tool": "align_protein_to_window",
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.AlignProteinToWindow",
@@ -2839,7 +2944,7 @@
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.AnalyzeKaryotype",
     "docPath": "docs/mcp/tools/chromosome/analyze_karyotype.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L185"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L188"
   },
   {
     "tool": "analyze_reference_alignments",
@@ -2860,14 +2965,21 @@
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.AnalyzeTelomeres",
     "docPath": "docs/mcp/tools/chromosome/analyze_telomeres.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L485"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L510"
+  },
+  {
+    "tool": "annotate_higher_order_repeats",
+    "server": "Chromosome",
+    "methodId": "ChromosomeAnalyzer.AnnotateHigherOrderRepeats",
+    "docPath": "docs/mcp/tools/chromosome/annotate_higher_order_repeats.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L101"
   },
   {
     "tool": "arm_ratio",
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.CalculateArmRatio",
     "docPath": "docs/mcp/tools/chromosome/arm_ratio.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L860"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L977"
   },
   {
     "tool": "assembly_statistics",
@@ -2912,6 +3024,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L524"
   },
   {
+    "tool": "assign_suprachromosomal_family",
+    "server": "Chromosome",
+    "methodId": "ChromosomeAnalyzer.AssignSuprachromosomalFamily",
+    "docPath": "docs/mcp/tools/chromosome/assign_suprachromosomal_family.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs#L617"
+  },
+  {
     "tool": "au_n",
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.CalculateAuN",
@@ -2919,11 +3038,18 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L578"
   },
   {
+    "tool": "calculate_bin_gc_content",
+    "server": "Chromosome",
+    "methodId": "ChromosomeAnalyzer.CalculateBinGcContent",
+    "docPath": "docs/mcp/tools/chromosome/calculate_bin_gc_content.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L799"
+  },
+  {
     "tool": "classify_chromosome_by_arm_ratio",
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.ClassifyChromosomeByArmRatio",
     "docPath": "docs/mcp/tools/chromosome/classify_chromosome_by_arm_ratio.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L883"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1000"
   },
   {
     "tool": "classify_profile_domain_rows",
@@ -2954,6 +3080,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L746"
   },
   {
+    "tool": "decompose_alpha_satellite",
+    "server": "Chromosome",
+    "methodId": "ChromosomeAnalyzer.DecomposeAlphaSatellite",
+    "docPath": "docs/mcp/tools/chromosome/decompose_alpha_satellite.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs#L222"
+  },
+  {
     "tool": "delta_filter_alignments",
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.DeltaFilter",
@@ -2961,18 +3094,32 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L1485"
   },
   {
+    "tool": "detect_alpha_satellite",
+    "server": "Chromosome",
+    "methodId": "ChromosomeAnalyzer.DetectAlphaSatellite",
+    "docPath": "docs/mcp/tools/chromosome/detect_alpha_satellite.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs#L290"
+  },
+  {
     "tool": "detect_aneuploidy",
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.DetectAneuploidy",
     "docPath": "docs/mcp/tools/chromosome/detect_aneuploidy.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L704"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L740"
+  },
+  {
+    "tool": "detect_higher_order_repeat",
+    "server": "Chromosome",
+    "methodId": "ChromosomeAnalyzer.DetectHigherOrderRepeat",
+    "docPath": "docs/mcp/tools/chromosome/detect_higher_order_repeat.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs#L399"
   },
   {
     "tool": "detect_ploidy",
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.DetectPloidy",
     "docPath": "docs/mcp/tools/chromosome/detect_ploidy.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L320"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L345"
   },
   {
     "tool": "detect_rearrangements",
@@ -2993,7 +3140,7 @@
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength",
     "docPath": "docs/mcp/tools/chromosome/estimate_cell_divisions_from_telomere_length.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L918"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1035"
   },
   {
     "tool": "estimate_completeness_from_kmers",
@@ -3003,11 +3150,18 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1332"
   },
   {
+    "tool": "estimate_ploidy_from_segmented_depth",
+    "server": "Chromosome",
+    "methodId": "ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth",
+    "docPath": "docs/mcp/tools/chromosome/estimate_ploidy_from_segmented_depth.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L412"
+  },
+  {
     "tool": "estimate_telomere_length_from_ts_ratio",
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.EstimateTelomereLengthFromTSRatio",
     "docPath": "docs/mcp/tools/chromosome/estimate_telomere_length_from_ts_ratio.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L621"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L646"
   },
   {
     "tool": "evaluate_assembly_reference",
@@ -3031,6 +3185,34 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3313"
   },
   {
+    "tool": "find_cenp_b_boxes",
+    "server": "Chromosome",
+    "methodId": "ChromosomeAnalyzer.FindCenpBBoxes",
+    "docPath": "docs/mcp/tools/chromosome/find_cenp_b_boxes.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs#L357"
+  },
+  {
+    "tool": "find_centromere_candidates",
+    "server": "Chromosome",
+    "methodId": "ChromosomeAnalyzer.FindCentromereCandidates",
+    "docPath": "docs/mcp/tools/chromosome/find_centromere_candidates.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Centromere.cs#L201"
+  },
+  {
+    "tool": "find_collinear_blocks",
+    "server": "Chromosome",
+    "methodId": "ChromosomeAnalyzer.FindCollinearBlocks",
+    "docPath": "docs/mcp/tools/chromosome/find_collinear_blocks.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Synteny.cs#L95"
+  },
+  {
+    "tool": "find_collinear_blocks_within_genome",
+    "server": "Chromosome",
+    "methodId": "ChromosomeAnalyzer.FindCollinearBlocksWithinGenome",
+    "docPath": "docs/mcp/tools/chromosome/find_collinear_blocks_within_genome.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Synteny.cs#L125"
+  },
+  {
     "tool": "find_gaps",
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.FindGaps",
@@ -3043,6 +3225,20 @@
     "methodId": "ChromosomeAnalyzer.FindHeterochromatinRegions",
     "docPath": "docs/mcp/tools/chromosome/find_heterochromatin_regions.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Heterochromatin.cs#L126"
+  },
+  {
+    "tool": "find_higher_order_repeat_copies",
+    "server": "Chromosome",
+    "methodId": "ChromosomeAnalyzer.FindHigherOrderRepeatCopies",
+    "docPath": "docs/mcp/tools/chromosome/find_higher_order_repeat_copies.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L392"
+  },
+  {
+    "tool": "find_interstitial_telomeric_repeats",
+    "server": "Chromosome",
+    "methodId": "ChromosomeAnalyzer.FindInterstitialTelomericRepeats",
+    "docPath": "docs/mcp/tools/chromosome/find_interstitial_telomeric_repeats.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.InterstitialTelomeres.cs#L43"
   },
   {
     "tool": "find_marker_hits",
@@ -3108,6 +3304,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Synteny.cs#L46"
   },
   {
+    "tool": "find_tandem_pairs",
+    "server": "Chromosome",
+    "methodId": "ChromosomeAnalyzer.FindTandemPairs",
+    "docPath": "docs/mcp/tools/chromosome/find_tandem_pairs.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.MultipleCollinearity.cs#L73"
+  },
+  {
     "tool": "find_tandem_repeats",
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.FindTandemRepeats",
@@ -3154,7 +3357,7 @@
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy",
     "docPath": "docs/mcp/tools/chromosome/identify_whole_chromosome_aneuploidy.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L801"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L918"
   },
   {
     "tool": "length_distribution",
@@ -3864,11 +4067,25 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/PrimerDesigner.cs#L1673"
   },
   {
+    "tool": "mrna_aup_init",
+    "server": "MolTools",
+    "methodId": "MrnaStability.CalculateAupInit",
+    "docPath": "docs/mcp/tools/moltools/mrna_aup_init.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
+  },
+  {
     "tool": "mrna_cap_start_check",
     "server": "MolTools",
     "methodId": "MrnaTailCap.AnalyzeTranscriptionStart",
     "docPath": "docs/mcp/tools/moltools/mrna_cap_start_check.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaTailCap.cs#L127"
+  },
+  {
+    "tool": "mrna_cleavage_rate",
+    "server": "MolTools",
+    "methodId": "MrnaStability.EstimateCleavageRatePerMinute",
+    "docPath": "docs/mcp/tools/moltools/mrna_cleavage_rate.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
   },
   {
     "tool": "mrna_codon_count_codings",
@@ -3897,6 +4114,13 @@
     "methodId": "MrnaCodonStructure.CalculateObjective",
     "docPath": "docs/mcp/tools/moltools/mrna_codon_score.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaCodonStructure.cs#L171"
+  },
+  {
+    "tool": "mrna_degscore",
+    "server": "MolTools",
+    "methodId": "MrnaStability.CalculateDegScore",
+    "docPath": "docs/mcp/tools/moltools/mrna_degscore.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
   },
   {
     "tool": "mrna_immunostim_profile",
@@ -4016,6 +4240,20 @@
     "methodId": "MrnaSignal.Insert",
     "docPath": "docs/mcp/tools/moltools/mrna_signal_insert.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaSignal.cs#L60"
+  },
+  {
+    "tool": "mrna_stability_assess",
+    "server": "MolTools",
+    "methodId": "MrnaStability.AssessStability",
+    "docPath": "docs/mcp/tools/moltools/mrna_stability_assess.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
+  },
+  {
+    "tool": "mrna_unpaired_profile",
+    "server": "MolTools",
+    "methodId": "MrnaStability.CalculateUnpairedProfile",
+    "docPath": "docs/mcp/tools/moltools/mrna_unpaired_profile.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaStability.cs"
   },
   {
     "tool": "mrna_utr_analyze_five_prime",
@@ -4218,7 +4456,7 @@
     "server": "Parsers",
     "methodId": "BigBedWriter.Write",
     "docPath": "docs/mcp/tools/parsers/bigbed_write.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BigBedWriter.cs#L63"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BigBedWriter.cs#L50"
   },
   {
     "tool": "clustal_parse",
@@ -4575,7 +4813,7 @@
     "server": "Parsers",
     "methodId": "VcfParser.Validate",
     "docPath": "docs/mcp/tools/parsers/vcf_validate.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.Validation.cs#L230"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.Validation.cs#L239"
   },
   {
     "tool": "vcf_variant_length",

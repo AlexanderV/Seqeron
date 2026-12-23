@@ -99,6 +99,35 @@ All opened directly unless noted; User-Agent `Seqeron-review/1.0`.
 | z-scores | 5.2e-9 | 3.1e-9 | 1.3e-8 |
 | events with FDR ≤ 0.05 | 108 = 108 | 116 = 116 | 3 = 3 |
 
+**OUTRIDER, control for confounders.**
+
+- `StatisticsHelper.MinimizeLbfgsb` against R `optim(method = "L-BFGS-B")`: 120 random problems with several minima (`lbfgsb_oracle.R`, 2 to 30 variables, bounds active at the solution in 84): 104 agree within 1e-8. Three deviate because the original program reuses an outdated matrix after an iteration that puts all variables at a bound (its trace prints "Nonpositive definiteness"; found in these three and in none of the agreeing cases). For the other 13: in 8 R itself changes by a similar amount when the data rows are reordered; in one (seed 84) repeated reordering moved both programs between the same end points; in 4 the difference is below 4e-7, larger than that of R after reordering, and was not studied further.
+- First decoder step of the 770 x 119 table, gene by gene: 768 of 770 fits agree to rounding, with the same number of evaluations. The other two also change in R when the start moves by 3e-16.
+- 16 x 12 table of the tests, q = 2: autoencoder θ within 2.8e-6 (relative), log10 p within 5.2e-6; principal components θ within 1.9e-6, log10 p within 2.2e-6. With 2 samples excluded: autoencoder θ within 0.5 %, principal components as before.
+- 89 x 50 table, q = 5, principal components: log10 p within 2.1e-5.
+- Autoencoder on the larger tables, compared with the reproducibility of the package (samples reordered, 4 times):
+
+| | median difference of log10 p | 99th percentile | events of the package found again |
+|---|---|---|---|
+| 770 x 119, q = 10: package, reordered | 0.014-0.025 | 0.17-0.32 | 25, 21, 22, 18 of 28 |
+| same: C#, reordered | 0.017-0.024 | 0.21-0.31 | 20, 23, 22, 22 of 28 |
+| 89 x 50, q = 5: package, reordered | 0.003-0.006 | 0.04-0.08 | 2 of 2 |
+| same: C#, reordered | 0.001-0.007 | 0.02-0.11 | 2 of 2 |
+
+**OUTRIDER, encoding dimension.** Opened: Gavish and Donoho 2014 (arXiv 1305.5870), Eq. 3-5, section III-E, Table IV. `outrider_dimension_oracle.R` runs the package.
+
+- ω(β): equal to a 25-digit evaluation (mpmath) at 6 values of β; the published table differs from it by up to 3.3e-4 (its script stops the search for the median at 0.001).
+- Hard threshold: same dimension on the 16 x 12, 30 x 15 (tests), 89 x 50 and 770 x 119 tables (2, 6, 4, 16); singular values within 1.7e-12.
+- Outliers added after `set.seed`: identical positions and counts, z-scores within 1.5e-14, in 6 runs (up to 882 outliers).
+- Area under the precision-recall curve: identical to `PRROC` for the same p-values (3 runs, within 2e-16).
+- Search: same best dimension in 6 of 6 runs (16 x 12, 89 x 50, 770 x 119; principal components and autoencoder). The areas themselves differ by up to 0.002 on the larger tables with principal components, 0.012 with the autoencoder, and 0.1 on the 16 x 12 table, because the package does not limit θ to 1000 for principal components (θ up to 88535 there); with θ limited in the package its p-values agree.
+
+**OUTRIDER, filter, genes of interest and events** (`outrider_results_oracle.R`; principal components, random gene lengths; 16 x 12, 770 x 119 twice, 89 x 50):
+
+- expressed genes: identical (16 of 16, 588 and 430 of 770, 29 of 89);
+- FDR within every third (or second, fifth) gene: same missing values, largest difference 2.5e-4 (the package's default fit stops a little early);
+- events with FDR ≤ 0.2 and |z| ≥ 2: identical sets (0, 109, 109, 14); z, log2 fold change and normalised count within 1e-13.
+
 With the default settings of the package 55 of 770 genes differ in θ by more than 1e-4 (θ above 1000, or fits that stopped early) and p by up to 0.024; the 108 events are the same.
 
 **MOST:** μ_k, σ_k against the closed forms for m = 2 and 3 and scipy `dblquad` of the joint density of the two largest values (m = 5: 1.657983444098262, 1.098960845632998), and 4 000 000 simulated samples of m = 20 (k = 4: 5.3277, 1.3515; computed 5.3270, 1.3521).

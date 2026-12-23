@@ -38,3 +38,21 @@
 | 3-monomer unit with one monomer deleted | period 3, support 17/20 | hand-derived |
 | Synthetic units A,B,C and A,B with exact copies | period, copy number, identities | hand-derived |
 | Identical monomers; unrelated monomers; empty; one monomer; partial tail; `monomerLength` 0 | contract values | contract |
+
+## 5. All HORs, nested repeats and variants (2026-12-23)
+
+`AnnotateHigherOrderRepeats(sequence, typeSimilarityPercent, maxUnitMonomers, reference)`, `FindHigherOrderRepeatCopies(annotation, repeat)`
+
+- Source: `src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs`,
+  `src/Seqeron/Algorithms/Seqeron.Genomics.Infrastructure/LouvainCommunities.cs`
+- Tests: `ChromosomeAnalyzer_HigherOrderRepeatAnnotation_Tests.cs`, `Unit/Infrastructure/LouvainCommunities_Find_Tests.cs`
+
+| Group | Expected | Basis |
+|-------|----------|-------|
+| 15 CHM13 arrays | threshold, number of types, unit length, repeats, score | `hor_mining_oracle.py` (networkx, edlib) |
+| Monomeric and diverged arrays | no HOR | same script |
+| chr15 cascading 15-mer, 17.9 kb | 6 canonical copies, the 11-mer and the 4-mer variant | Glunčić et al. 2024, Fig. S3 |
+| Repeat inside some or most units | HOR found; nested repeat reported; canonical unit written out | Gao et al. 2023, eq. 2-4; hand-derived |
+| Deletion, duplication, foreign monomer, long insertion, two HORs, reverse strand | positions on the unit | hand-derived |
+| Parameters, empty input, exceptions | contract | contract |
+| Louvain: karate club, ring of 30 cliques | Q ≈ 0.42; cliques joined in pairs, Q = 0.888 | Blondel et al. 2008 |

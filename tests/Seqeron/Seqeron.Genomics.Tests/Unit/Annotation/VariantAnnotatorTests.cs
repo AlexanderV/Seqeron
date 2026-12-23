@@ -311,7 +311,8 @@ public class VariantAnnotatorTests
             null, null, null, null,
             null, null, null, null, null);
 
-        var prediction = VariantAnnotator.PredictPathogenicity(annotation, 0, lossOfFunctionIsKnownMechanism: true);
+        var prediction = VariantAnnotator.PredictPathogenicity(annotation, 0, lossOfFunctionIsKnownMechanism: true,
+            pvs1: new VariantAnnotator.Pvs1Assessment(VariantAnnotator.EvidenceStrength.VeryStrong, "predicted to undergo NMD"));
 
         Assert.That(prediction.Classification,
             Is.EqualTo(VariantAnnotator.PathogenicityClass.Pathogenic)
@@ -372,7 +373,7 @@ public class VariantAnnotatorTests
             null, null, null, null, null);
 
         var prediction = VariantAnnotator.PredictPathogenicity(
-            annotation, inClinvar: true, clinvarSignificance: "Pathogenic");
+            annotation, inClinvar: true, clinvarSignificance: "Pathogenic", useReputableSourceCriteria: true);
 
         Assert.That(prediction.EvidenceCriteria, Has.Some.Contain("ClinVar"));
     }
@@ -472,23 +473,43 @@ public class VariantAnnotatorTests
 
     #region TF Binding Prediction Tests
 
+    // Oracle: Biopython 1.89 pssm over motifs.create(sites), pseudocounts = background = 0.25.
+    private static PositionWeightMatrix Ap1Pwm() =>
+        MotifFinder.CreatePwm(["TGACTCA", "TGAGTCA", "TGACTCA", "TGAGTCA", "TGACTAA"]);
+
+    private const string Ap1Context = "CCGGAAGCTTACGGATCCATTGACTCAGGCCTTAAGGCCAT"; // site at 20..26
+
     [Test]
-    public void PredictTfBindingChange_DisruptsMotif_ReturnsChange()
+    public void PredictTfBindingChange_DisruptsMotif_ReturnsLogOddsScores()
     {
-        var variant = new VariantAnnotator.Variant("chr1", 120, "A", "T",
-            VariantAnnotator.VariantType.SNV);
+        var variant = new VariantAnnotator.Variant("chr1", 120, "T", "A", VariantAnnotator.VariantType.SNV);
 
-        var motifs = new List<(string, string, double)>
-        {
-            ("TP53", "RRRCATGYYY", 0.8)
-        };
+        var change = VariantAnnotator.PredictTfBindingChange(
+            variant, [("AP-1", Ap1Pwm(), 5.0)], Ap1Context, 20).Single();
 
-        string context = "TTTTTTTTTTTTTTTTGGGCATGCCCTTTTTTTTTT"; // TP53 half site GGGCATGCCC, A at index 20
+        Assert.That(change.RefScore, Is.EqualTo(11.65475216823714).Within(1e-9));
+        Assert.That(change.AltScore, Is.EqualTo(7.26243474545838).Within(1e-9));
+        Assert.That(change.ScoreDifference, Is.EqualTo(4.39231742277876).Within(1e-9));
+    }
 
-        var change = VariantAnnotator.PredictTfBindingChange(variant, motifs, context, 20).Single();
+    [Test]
+    public void PredictTfBindingChange_EquallyScoringAlleleOrBelowThreshold_IsNotReported()
+    {
+        // C -> G at site position 4: TGAGTCA scores as TGACTCA.
+        var equal = new VariantAnnotator.Variant("chr1", 123, "C", "G", VariantAnnotator.VariantType.SNV);
+        var disrupting = new VariantAnnotator.Variant("chr1", 120, "T", "A", VariantAnnotator.VariantType.SNV);
 
-        Assert.That(change.RefScore, Is.EqualTo(1.0).Within(1e-9));
-        Assert.That(change.AltScore, Is.EqualTo(0.9).Within(1e-9));
+        Assert.That(VariantAnnotator.PredictTfBindingChange(equal, [("AP-1", Ap1Pwm(), 5.0)], Ap1Context, 23), Is.Empty);
+        Assert.That(VariantAnnotator.PredictTfBindingChange(disrupting, [("AP-1", Ap1Pwm(), 12.0)], Ap1Context, 20), Is.Empty);
+    }
+
+    [Test]
+    public void PredictTfBindingChange_NoScorableWindow_IsNotReported()
+    {
+        var variant = new VariantAnnotator.Variant("chr1", 4, "T", "A", VariantAnnotator.VariantType.SNV);
+
+        Assert.That(VariantAnnotator.PredictTfBindingChange(variant, [("AP-1", Ap1Pwm(), 0.0)], "NNNTNNNNNN", 3), Is.Empty);
+        Assert.That(VariantAnnotator.PredictTfBindingChange(variant, [("AP-1", Ap1Pwm(), 0.0)], "CCCTCC", 3), Is.Empty);
     }
 
     #endregion

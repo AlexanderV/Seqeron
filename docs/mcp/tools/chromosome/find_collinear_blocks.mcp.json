@@ -1,0 +1,391 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_collinear_blocks",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ChromosomeAnalyzer.FindCollinearBlocks",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Synteny.cs#L95",
+  "description": "Collinear blocks between two genomes with the algorithm and default cutoffs of MCScanX (-b 2), with score, E-value and gene pairs. Gaps are counted in genes: give all annotated genes. For cutoffs in Mb and a number of pairs, or as input of detect_rearrangements, use find_synteny_blocks.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "orthologPairs": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chr1": {
+              "type": "string"
+            },
+            "start1": {
+              "type": "integer"
+            },
+            "end1": {
+              "type": "integer"
+            },
+            "gene1": {
+              "type": "string"
+            },
+            "chr2": {
+              "type": "string"
+            },
+            "start2": {
+              "type": "integer"
+            },
+            "end2": {
+              "type": "integer"
+            },
+            "gene2": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "chr1",
+            "start1",
+            "end1",
+            "gene1",
+            "chr2",
+            "start2",
+            "end2",
+            "gene2"
+          ]
+        },
+        "description": "{ chr1, start1, end1, gene1, chr2, start2, end2, gene2 } of every homologous pair."
+      },
+      "species1Genes": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "chromosome": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "start": {
+              "type": "integer"
+            },
+            "gene": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "gene"
+          ]
+        },
+        "default": null,
+        "description": "{ chromosome, start, gene } of all genes of the first genome."
+      },
+      "species2Genes": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "chromosome": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "start": {
+              "type": "integer"
+            },
+            "gene": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "gene"
+          ]
+        },
+        "default": null,
+        "description": "{ chromosome, start, gene } of all genes of the second genome."
+      },
+      "matchScore": {
+        "type": "integer",
+        "default": 50,
+        "description": "Score of a gene pair (-k, default 50).",
+        "exclusiveMinimum": 0
+      },
+      "matchSize": {
+        "type": "integer",
+        "default": 5,
+        "description": "Score cutoff in gene pairs (-s, default 5).",
+        "exclusiveMinimum": 0
+      },
+      "gapPenalty": {
+        "type": "integer",
+        "default": -1,
+        "description": "Score of one intervening gene (-g, default -1).",
+        "maximum": 0
+      },
+      "maxGaps": {
+        "type": "integer",
+        "default": 25,
+        "description": "Most intervening genes between neighbouring pairs (-m, default 25).",
+        "minimum": 0
+      },
+      "maxEValue": {
+        "type": "number",
+        "default": 1e-05,
+        "description": "Blocks with an E-value of at least this are dropped (-e, default 1e-5).",
+        "minimum": 0
+      },
+      "overlapWindow": {
+        "type": "integer",
+        "default": 5,
+        "description": "Matches of a gene to partners at most this many genes apart are collapsed (-w, default 5).",
+        "minimum": 0
+      }
+    },
+    "required": [
+      "orthologPairs"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "block": {
+              "type": "object",
+              "properties": {
+                "species1Chromosome": {
+                  "type": "string"
+                },
+                "species1Start": {
+                  "type": "integer"
+                },
+                "species1End": {
+                  "type": "integer"
+                },
+                "species2Chromosome": {
+                  "type": "string"
+                },
+                "species2Start": {
+                  "type": "integer"
+                },
+                "species2End": {
+                  "type": "integer"
+                },
+                "strand": {
+                  "type": "string"
+                },
+                "geneCount": {
+                  "type": "integer"
+                },
+                "sequenceIdentity": {
+                  "type": [
+                    "number",
+                    "string"
+                  ]
+                }
+              },
+              "required": [
+                "species1Chromosome",
+                "species1Start",
+                "species1End",
+                "species2Chromosome",
+                "species2Start",
+                "species2End",
+                "strand",
+                "geneCount",
+                "sequenceIdentity"
+              ]
+            },
+            "score": {
+              "type": "number"
+            },
+            "eValue": {
+              "type": "number"
+            },
+            "genePairs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "gene1": {
+                    "type": "string"
+                  },
+                  "gene2": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "gene1",
+                  "gene2"
+                ]
+              }
+            }
+          },
+          "required": [
+            "block",
+            "score",
+            "eValue",
+            "genePairs"
+          ]
+        },
+        "description": "{ block, score, eValue, genePairs }. block: { species1Chromosome, species1Start, species1End, species2Chromosome, species2Start, species2End, strand, geneCount, sequenceIdentity } (sequenceIdentity is \"NaN\"); genePairs: { gene1, gene2 } in the order of the first segment."
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "orthologPairs is null"
+    },
+    {
+      "code": 1002,
+      "message": "A gene ends before it starts"
+    },
+    {
+      "code": 1003,
+      "message": "A score, cutoff or window is out of range"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Six collinear genes",
+      "input": {
+        "orthologPairs": [
+          {
+            "chr1": "1",
+            "start1": 0,
+            "end1": 500,
+            "gene1": "a0",
+            "chr2": "2",
+            "start2": 0,
+            "end2": 500,
+            "gene2": "b0"
+          },
+          {
+            "chr1": "1",
+            "start1": 1000,
+            "end1": 1500,
+            "gene1": "a1",
+            "chr2": "2",
+            "start2": 1000,
+            "end2": 1500,
+            "gene2": "b1"
+          },
+          {
+            "chr1": "1",
+            "start1": 2000,
+            "end1": 2500,
+            "gene1": "a2",
+            "chr2": "2",
+            "start2": 2000,
+            "end2": 2500,
+            "gene2": "b2"
+          },
+          {
+            "chr1": "1",
+            "start1": 3000,
+            "end1": 3500,
+            "gene1": "a3",
+            "chr2": "2",
+            "start2": 3000,
+            "end2": 3500,
+            "gene2": "b3"
+          },
+          {
+            "chr1": "1",
+            "start1": 4000,
+            "end1": 4500,
+            "gene1": "a4",
+            "chr2": "2",
+            "start2": 4000,
+            "end2": 4500,
+            "gene2": "b4"
+          },
+          {
+            "chr1": "1",
+            "start1": 5000,
+            "end1": 5500,
+            "gene1": "a5",
+            "chr2": "2",
+            "start2": 5000,
+            "end2": 5500,
+            "gene2": "b5"
+          }
+        ],
+        "maxEValue": 1
+      },
+      "output": {
+        "items": [
+          {
+            "block": {
+              "species1Chromosome": "1",
+              "species1Start": 0,
+              "species1End": 5500,
+              "species2Chromosome": "2",
+              "species2Start": 0,
+              "species2End": 5500,
+              "strand": "+",
+              "geneCount": 6,
+              "sequenceIdentity": "NaN"
+            },
+            "score": 300,
+            "eValue": 0.00014745599999999907,
+            "genePairs": [
+              {
+                "gene1": "a0",
+                "gene2": "b0"
+              },
+              {
+                "gene1": "a1",
+                "gene2": "b1"
+              },
+              {
+                "gene1": "a2",
+                "gene2": "b2"
+              },
+              {
+                "gene1": "a3",
+                "gene2": "b3"
+              },
+              {
+                "gene1": "a4",
+                "gene2": "b4"
+              },
+              {
+                "gene1": "a5",
+                "gene2": "b5"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

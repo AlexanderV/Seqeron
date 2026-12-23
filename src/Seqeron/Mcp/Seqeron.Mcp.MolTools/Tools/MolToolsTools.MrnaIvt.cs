@@ -10,20 +10,24 @@ public partial class MolToolsTools
 {
     #region MrnaIvtTemplate
 
-    private static T7PromoterDto ToDto(T7PromoterHit h) => new(h.Start, h.TranscriptionStart, h.IsForwardStrand, h.Matched, h.Mismatches);
+    private static T7PromoterDto ToDto(T7PromoterHit h) => new(h.Start, h.TranscriptionStart, h.IsForwardStrand, h.Matched, h.Mismatches, h.PlusOneBase.ToString());
 
     private static IvtTerminationSignalDto ToDto(IvtTerminationSignal s) => new(s.Kind.ToString(), s.Start, s.End, s.StemFreeEnergy);
 
     private static LinearizationDto ToDto(LinearizationAssessment a) =>
         new(a.Enzyme, a.Status.ToString(), a.SiteCount, a.RunOffEnd, a.ExtraBases, a.Overhang.ToString(), a.IsTypeIIS, a.Dsrna3PrimeOverhangRisk);
 
-    [McpServerTool(Name = "mrna_ivt_find_promoters", Title = "MolTools — Find T7 Promoters", ReadOnly = true), Description("Finds the T7 promoter core TAATACGACTCACTATAG (-17..+1; RefSeq NC_001604.1) on both strands of an IVT template with at most max_mismatches differences. Coordinates are 0-based on the supplied strand; transcriptionStart is the index of +1 (forward hit: start + 17; for a reverse-strand hit the transcript runs towards lower indices). Research-grade, alpha, not for clinical or diagnostic use.")]
+    [McpServerTool(Name = "mrna_ivt_find_promoters", Title = "MolTools — Find T7 Promoters", ReadOnly = true), Description("Finds the T7 promoter core TAATACGACTCACTATAG (-17..+1; RefSeq NC_001604.1) on both strands of an IVT template with at most max_mismatches differences. Coordinates are 0-based on the supplied strand; transcriptionStart is the index of +1 (forward hit: start + 17; for a reverse-strand hit the transcript runs towards lower indices); plusOneBase is the template base at +1. With plus_one_purine = true the conserved 17-nt upstream part TAATACGACTCACTATA (-17..-1) is matched and +1 may be G (standard) or A (AG-initiated templates: CleanCap AG, BNT162b2), mismatches then count -17..-1 only. Research-grade, alpha, not for clinical or diagnostic use.")]
     public static T7PromotersResult mrna_ivt_find_promoters(
         [Description("Template DNA (A, C, G, T; case-insensitive; U is rejected).")] string template,
-        [Description("Maximum mismatches to the core, 0..18 (default 0).")] int max_mismatches = 0)
+        [Description("Maximum mismatches to the core, 0..18 (default 0).")] int max_mismatches = 0,
+        [Description("False (default): match the 18-nt core TAATACGACTCACTATAG (+1 = G). True: match the 17-nt upstream part and accept G or A at +1 (AG-initiated templates), max_mismatches 0..17.")] bool plus_one_purine = false)
     {
         RequireNotEmpty(template, nameof(template), "Template");
-        return new T7PromotersResult(MrnaIvtTemplate.FindT7Promoters(template, max_mismatches).Select(ToDto).ToList());
+        var hits = plus_one_purine
+            ? MrnaIvtTemplate.FindT7PromoterCores(template, max_mismatches)
+            : MrnaIvtTemplate.FindT7Promoters(template, max_mismatches);
+        return new T7PromotersResult(hits.Select(ToDto).ToList());
     }
 
     [McpServerTool(Name = "mrna_ivt_termination_signals", Title = "MolTools — T7 Premature-Termination Signals", ReadOnly = true), Description("Finds premature-termination signals of T7 RNA polymerase on a transcript given in DNA spelling: stem-loop followed by a U tract (Tphi type), the interrupted U tract UUUUCUUG (PTH type; Macdonald 1993/1994) and U-rich runs; A-, C- and G-runs are never signals. The stem and run thresholds are documented assumptions exposed as parameters. Start is 0-based, end exclusive. Research-grade, alpha, not for clinical or diagnostic use.")]
