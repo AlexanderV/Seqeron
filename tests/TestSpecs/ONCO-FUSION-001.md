@@ -234,3 +234,11 @@ New class `OncologyAnalyzer_DetectFusions_ReadAssignmentEm_Tests` (Perl original
 `DetectFusions_MatchesPerlReadAssignmentEm_OnRandomCandidates` (25 random sets x 7 parameter sets = 175 outputs incl. est_J/est_S/FFPM; 3 DIED runs must not throw), `DetectFusions_SkipEm_ReportsNoEstimates_AndCountsAsBefore`,
 `ReadAssignmentEm_SharedReads_AreSplitByEmExpression`, `ReadAssignmentEm_ExactRoundingTie_FollowsSprintfHalfToEven` (1.125 -> 1.12), `RemoveMinorIsoforms_BelowTenPercentOfDominant_IsRemoved_AndEmIsRedone` (+ skip_EM and `MinAltPctJunction` variants), `ReadAssignmentEm_CandidatesWithoutReadIds_AreNotTouched` (documented deviation).
 Changed existing test: `OncologyAnalyzer_DetectFusions_MergeBlast_Tests.Run` now passes `ApplyReadAssignmentEm: false` -- its Perl oracle (WP3) ran the stages without the EM (`--skip_EM`), so that is the setting the locked expectations belong to; the EM has its own oracle.
+
+
+## Audit round 1, WP8 additions (F42-F45)
+
+New class `OncologyAnalyzer_ArribaEventFilters_Tests` (oracle = executed Arriba v2.5.1 C++; data `TestData/Oncology/arriba_event_filters_oracle.tsv.gz`, `arriba_low_entropy_oracle.tsv.gz`):
+`IsArribaHomolog_MatchesExecutedArriba_ForEveryGenePair` (1 952 ordered pairs, 92 homologous), `Pipeline_MatchesExecutedArriba_AfterEveryStage` (43 cases x 14 stages: merge_adjacent, e-value bits, non_coding_neighbors, intragenic_exonic, min_support, relative_support, intronic, select_best, many_spliced, short_anchor, end_to_end, homologs, select_best again, isoforms; filter, split reads, e-value and remaining count of every event),
+`IsLowEntropyFragment_MatchesExecutedArriba` (1 500 fragments), `IsLowEntropyFragment_PolyA_Discarded_RandomSequence_Kept`, `Dataset_HasExpectedShape`,
+`DetectFusions_ArribaHomologs_OptIn_RemovesWeakerEventOfHomologousPartner` (off by default; A--B 7 reads vs A--C 3 reads with B = C), `DetectFusions_ArribaHomologs_DirectHomologPair_Removed_UnknownSequence_Kept`. No existing test was changed.

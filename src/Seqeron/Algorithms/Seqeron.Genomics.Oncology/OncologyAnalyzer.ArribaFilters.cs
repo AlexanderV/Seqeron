@@ -1,0 +1,1332 @@
+namespace Seqeron.Genomics.Oncology;
+
+/// <summary>
+/// Event-level (candidate-level) filters of Arriba (Uhrig et al. 2021, Genome Res 31:448), ported line by line from
+/// <c>suhrig/arriba</c> v2.5.1 (<c>source/filter_homologs.cpp</c>, <c>select_best.cpp</c>, <c>merge_adjacent_fusions.cpp</c>,
+/// <c>filter_relative_support.cpp</c>, <c>filter_non_coding_neighbors.cpp</c>, <c>filter_intragenic_both_exonic.cpp</c>,
+/// <c>filter_min_support.cpp</c>, <c>filter_both_intronic.cpp</c>, <c>filter_short_anchor.cpp</c>,
+/// <c>recover_many_spliced.cpp</c>, <c>recover_isoforms.cpp</c>). They need only counts, geometry and (for the homolog filter)
+/// gene sequences supplied by the caller; the read-, alignment- and coverage-level filters are not included
+/// (see docs/algorithms/Oncology/Fusion_Gene_Detection.md for the triage).
+/// </summary>
+public static partial class OncologyAnalyzer
+{
+    #region Arriba candidate-level filters (ONCO-FUSION-001, review 2026-09 B23 WP8)
+
+    /// <summary>
+    /// Arriba <c>filter_t</c> identifiers in the order of <c>FILTERS.define(...)</c> in <c>common.hpp</c>
+    /// (the value of a discarded event's <c>filters</c> column).
+    /// </summary>
+    public enum ArribaFilter
+    {
+        None, Duplicates, InconsistentlyClipped, Homopolymer, ReadThrough, SameGene, SmallInsertSize, LongGap, Hairpin,
+        Multimappers, Mismatches, Mismappers, RelativeSupport, Intronic, NonCodingNeighbors, IntragenicExonic,
+        InternalTandemDuplication, MinSupport, KnownFusions, Spliced, Blacklist, EndToEnd, InVitro, MergeAdjacent,
+        SelectBest, MarginalReadThrough, ShortAnchor, NoCoverage, ManySpliced, NoGenomicSupport, UninterestingContigs,
+        ViralContigs, TopExpressedViralContigs, LowCoverageViralContigs, GenomicSupport, Isoforms, LowEntropy, Homologs
+    }
+
+    /// <summary>
+    /// A gene of the annotation (Arriba <c>gene_annotation_record_t</c>). Instances are compared by reference, like the
+    /// <c>gene_t</c> pointers of Arriba: the same gene must be the same object in every event.
+    /// </summary>
+    public sealed class ArribaGene
+    {
+        /// <summary>Contig id (Arriba <c>contig_t</c>, order of appearance in the assembly).</summary>
+        public int Contig { get; init; }
+
+        /// <summary>Start coordinate in Arriba's 0-based convention (<c>substr(start, length)</c> yields the gene sequence).</summary>
+        public int Start { get; init; }
+
+        /// <summary>End coordinate (<c>length() = end - start</c>).</summary>
+        public int End { get; init; }
+
+        /// <summary>Transcribed strand is the forward strand (Arriba <c>FORWARD</c>).</summary>
+        public bool ForwardStrand { get; init; }
+
+        /// <summary>The gene has a coding region in the annotation (<c>is_protein_coding</c>).</summary>
+        public bool IsProteinCoding { get; init; }
+
+        /// <summary>Dummy gene standing for an intergenic region (<c>is_dummy</c>).</summary>
+        public bool IsDummy { get; init; }
+
+        /// <summary>Sum of the exon lengths (<c>exonic_length</c>, the gene length when it has no exons).</summary>
+        public int ExonicLength { get; init; }
+
+        /// <summary>Optional label for diagnostics.</summary>
+        public string? Name { get; init; }
+
+        /// <summary>Arriba <c>annotation_record_t::length()</c>.</summary>
+        public uint Length => unchecked((uint)(End - Start));
+    }
+
+    /// <summary>
+    /// A fusion event at the level Arriba's event filters work on (<c>fusion_t</c>): one pair of breakpoints with the numbers of
+    /// supporting reads. <see cref="Filter"/> is set by the filters (<see cref="ArribaFilter.None"/> = not discarded).
+    /// </summary>
+    public sealed class ArribaFusionEvent
+    {
+        public required ArribaGene Gene1 { get; init; }
+        public required ArribaGene Gene2 { get; init; }
+        public int Contig1 { get; init; }
+        public int Contig2 { get; init; }
+        public int Breakpoint1 { get; init; }
+        public int Breakpoint2 { get; init; }
+        public BreakpointDirection Direction1 { get; init; }
+        public BreakpointDirection Direction2 { get; init; }
+
+        /// <summary>Split reads whose anchor is in gene1 (<c>split_reads1</c>); modified by <see cref="MergeAdjacentFusions"/>.</summary>
+        public int SplitReads1 { get; set; }
+
+        /// <summary>Split reads whose anchor is in gene2 (<c>split_reads2</c>).</summary>
+        public int SplitReads2 { get; set; }
+
+        public int DiscordantMates { get; init; }
+        public bool Spliced1 { get; init; }
+        public bool Spliced2 { get; init; }
+        public bool Exonic1 { get; init; }
+        public bool Exonic2 { get; init; }
+
+        /// <summary>Start of the anchor of the split reads in gene1 (<c>anchor_start1</c>).</summary>
+        public int AnchorStart1 { get; init; }
+
+        /// <summary>Start of the anchor of the split reads in gene2 (<c>anchor_start2</c>).</summary>
+        public int AnchorStart2 { get; init; }
+
+        /// <summary>Number of (also discarded) split-read alignments in gene1 (<c>split_read1_list.size()</c>, used by internal tandem duplications).</summary>
+        public int SplitReadList1Count { get; set; }
+
+        /// <summary>Number of split-read alignments in gene2 (<c>split_read2_list.size()</c>).</summary>
+        public int SplitReadList2Count { get; set; }
+
+        /// <summary>At least one non-discarded split read of the event has a mate overlapping an exon (input of <c>filter_both_intronic</c>); the split-read lists of merged internal tandem duplications are unioned by <see cref="MergeAdjacentFusions"/>, which ORs this flag.</summary>
+        public bool HasExonicSplitRead { get; set; }
+
+        /// <summary>At least one non-discarded discordant mate of the event overlaps an exon (input of <c>filter_both_intronic</c>).</summary>
+        public bool HasExonicDiscordantRead { get; init; }
+
+        /// <summary>Expected number of events by chance (<c>evalue</c>, single precision as in Arriba); set by <see cref="EstimateExpectedFusions"/>.</summary>
+        public float EValue { get; set; }
+
+        /// <summary>The filter that discarded the event.</summary>
+        public ArribaFilter Filter { get; set; }
+
+        /// <summary><c>fusion_t::supporting_reads()</c>.</summary>
+        public uint SupportingReads => unchecked((uint)(SplitReads1 + SplitReads2 + DiscordantMates));
+
+        /// <summary><c>fusion_t::is_read_through()</c>.</summary>
+        public bool IsReadThrough => Contig1 == Contig2 && Breakpoint2 - Breakpoint1 < 400000
+            && Direction1 == BreakpointDirection.Downstream && Direction2 == BreakpointDirection.Upstream;
+
+        /// <summary><c>fusion_t::is_internal_tandem_duplication(max_itd_length)</c> (the unsigned subtraction wraps as in C++).</summary>
+        public bool IsInternalTandemDuplication(int maxItdLength) => ReferenceEquals(Gene1, Gene2)
+            && unchecked((uint)(Breakpoint2 - Breakpoint1)) < unchecked((uint)maxItdLength)
+            && Direction1 == BreakpointDirection.Upstream && Direction2 == BreakpointDirection.Downstream;
+
+        /// <summary><c>fusion_t::is_intragenic()</c> (compares coordinates only, as Arriba does).</summary>
+        public bool IsIntragenic => ReferenceEquals(Gene1, Gene2)
+            || (Breakpoint1 >= Gene2.Start - 10000 && Breakpoint1 <= Gene2.End + 10000
+                && Breakpoint2 >= Gene1.Start - 10000 && Breakpoint2 <= Gene1.End + 10000);
+
+        /// <summary><c>fusion_t::breakpoint_overlaps_both_genes()</c>.</summary>
+        public bool BreakpointOverlapsBothGenes =>
+            (Breakpoint1 >= Gene2.Start && Breakpoint1 <= Gene2.End) || (Breakpoint2 >= Gene1.Start && Breakpoint2 <= Gene1.End);
+    }
+
+    /// <summary>Arriba <c>-L</c> default (<c>options.max_homolog_identity = 0.3</c>).</summary>
+    public const float DefaultArribaMaxHomologIdentity = 0.3f;
+
+    /// <summary>Arriba <c>-E</c> default (<c>options.evalue_cutoff = 0.3</c>).</summary>
+    public const float DefaultArribaEvalueCutoff = 0.3f;
+
+    /// <summary>Arriba <c>-e</c> default (<c>options.exonic_fraction = 0.33</c>).</summary>
+    public const float DefaultArribaExonicFraction = 0.33f;
+
+    /// <summary>Arriba <c>-A</c> default (<c>options.min_anchor_length = 23</c>).</summary>
+    public const int DefaultArribaMinAnchorLength = 23;
+
+    /// <summary>Arriba <c>-m</c> default (<c>options.min_spliced_events = 4</c>).</summary>
+    public const int DefaultArribaMinSplicedEvents = 4;
+
+    /// <summary>Arriba <c>-l</c> default (<c>options.max_itd_length = 100</c>).</summary>
+    public const int DefaultArribaMaxItdLength = 100;
+
+    /// <summary>k-mer length of the homolog test (<c>arriba.cpp</c>: <c>kmer_length = 8</c>).</summary>
+    public const int ArribaHomologKmerLength = 8;
+
+    /// <summary><c>MAX_SPLICE_SITE_DISTANCE</c> of <c>annotation.hpp</c>.</summary>
+    public const int ArribaMaxSpliceSiteDistance = 2;
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // filter_homologs.cpp
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /// <summary>Per-call cache of the k-mer index of a gene (Arriba builds it once per sample in <c>make_kmer_index</c>).</summary>
+    private sealed class ArribaKmerIndexCache
+    {
+        private readonly Dictionary<ArribaGene, (string Sequence, Dictionary<uint, List<int>> Index)> _byGene = new();
+
+        public (string Sequence, Dictionary<uint, List<int>> Index) Get(ArribaGene gene, Func<ArribaGene, string> geneSequence, int k)
+        {
+            if (_byGene.TryGetValue(gene, out var cached))
+            {
+                return cached;
+            }
+
+            string seq = geneSequence(gene) ?? throw new ArgumentException("The gene sequence provider returned null.", nameof(geneSequence));
+            var index = new Dictionary<uint, List<int>>();
+
+            // make_kmer_index: positions pos with contig[pos] != 'N' and pos + k < gene end (+ padding; the caller's flank stands for it),
+            // only offsets 0..gene length are ever used by is_homolog (kmer_hit <= big_gene->end).
+            int last = (int)Math.Min(gene.Length, (uint)Math.Max(seq.Length - 1, 0));
+            for (int p = 0; p <= last && p + k < seq.Length - 1; p++)
+            {
+                if (seq[p] == 'N')
+                {
+                    continue;
+                }
+
+                uint key = ArribaKmerToInt(seq, p, k);
+                if (!index.TryGetValue(key, out List<int>? list))
+                {
+                    list = new List<int>();
+                    index[key] = list;
+                }
+
+                list.Add(p);
+            }
+
+            return _byGene[gene] = (seq, index);
+        }
+    }
+
+    /// <summary><c>kmer_to_int</c> of <c>filter_mismappers.cpp</c>: T=0, G=1, C=2, every other character (A, N, ...) = 3.</summary>
+    private static uint ArribaKmerToInt(string s, int position, int k)
+    {
+        uint result = 0;
+        for (int i = 0; i < k; i++)
+        {
+            result <<= 2;
+            char c = position + i < s.Length ? s[position + i] : '\0';
+            result += c switch { 'T' => 0u, 'G' => 1u, 'C' => 2u, _ => 3u };
+        }
+
+        return result;
+    }
+
+    /// <summary><c>dna_to_complement</c> of <c>assembly.hpp</c> (IUPAC codes map to themselves; <c>[</c>/<c>]</c> swap) — differs from the IUPAC complement.</summary>
+    private static char ArribaComplement(char c) => c switch
+    {
+        'a' => 't', 't' => 'a', 'c' => 'g', 'g' => 'c',
+        'A' => 'T', 'T' => 'A', 'C' => 'G', 'G' => 'C',
+        '[' => ']', ']' => '[',
+        _ => c
+    };
+
+    /// <summary>
+    /// Arriba <c>is_homolog</c> (<c>source/filter_homologs.cpp</c>): two different, non-overlapping genes are homologs when at least
+    /// <paramref name="maxIdentityFraction"/> of the smaller gene is covered by non-overlapping 8-mers (step 8) that occur in the bigger
+    /// gene and whose following 8 bases agree too (i.e. exact 16-mer matches). The smaller gene is reverse-complemented when the
+    /// strands differ. Same or overlapping genes are never homologs.
+    /// </summary>
+    /// <param name="gene1">First gene.</param>
+    /// <param name="gene2">Second gene.</param>
+    /// <param name="geneSequence">Returns the forward-strand sequence of a gene from <see cref="ArribaGene.Start"/> on: at least <see cref="ArribaGene.Length"/> bases, and for the bigger gene
+    /// additionally a downstream flank (≥ 2·k + 1 bases or up to the contig end) that Arriba's genome index provides through its padding;
+    /// upper case, <c>N</c> for masked bases.</param>
+    /// <param name="maxIdentityFraction"><c>-L</c> (default <see cref="DefaultArribaMaxHomologIdentity"/>), single precision as in Arriba.</param>
+    /// <param name="kmerLength">k (default <see cref="ArribaHomologKmerLength"/>, ≤ 16); the extension is always 8 bases.</param>
+    public static bool IsArribaHomolog(
+        ArribaGene gene1, ArribaGene gene2, Func<ArribaGene, string> geneSequence,
+        float maxIdentityFraction = DefaultArribaMaxHomologIdentity, int kmerLength = ArribaHomologKmerLength)
+        => IsArribaHomolog(gene1, gene2, geneSequence, new ArribaKmerIndexCache(), maxIdentityFraction, kmerLength);
+
+    private static bool IsArribaHomolog(
+        ArribaGene gene1, ArribaGene gene2, Func<ArribaGene, string> geneSequence, ArribaKmerIndexCache cache, float maxIdentityFraction, int kmerLength)
+    {
+        ArgumentNullException.ThrowIfNull(gene1);
+        ArgumentNullException.ThrowIfNull(gene2);
+        ArgumentNullException.ThrowIfNull(geneSequence);
+        if (kmerLength is < 1 or > 16)
+        {
+            throw new ArgumentOutOfRangeException(nameof(kmerLength), "The k-mer must fit a 32-bit integer (1..16).");
+        }
+
+        const int extendedKmerLength = 8;
+
+        if (ReferenceEquals(gene1, gene2))
+        {
+            return false;
+        }
+
+        ArribaGene small = gene1, big = gene2;
+        if (small.Length > big.Length)
+        {
+            (small, big) = (big, small);
+        }
+
+        if (small.Contig == big.Contig
+            && ((small.Start >= big.Start && small.Start <= big.End) || (small.End >= big.Start && small.End <= big.End)))
+        {
+            return false;
+        }
+
+        string smallFull = geneSequence(small) ?? throw new ArgumentException("The gene sequence provider returned null.", nameof(geneSequence));
+        string smallSeq = smallFull.Length > small.Length ? smallFull.Substring(0, (int)small.Length) : smallFull;
+        if (small.ForwardStrand != big.ForwardStrand)
+        {
+            char[] rc = new char[smallSeq.Length];
+            for (int i = 0; i < smallSeq.Length; i++)
+            {
+                rc[i] = ArribaComplement(smallSeq[smallSeq.Length - 1 - i]);
+            }
+
+            smallSeq = new string(rc);
+        }
+
+        var (bigSeq, bigIndex) = cache.Get(big, geneSequence, kmerLength);
+
+        // C++: unsigned * float and the size_t/unsigned comparisons against a float are carried out in single precision.
+        float threshold = small.Length * maxIdentityFraction;
+        uint matching = 0;
+        for (int pos = 0; pos + 2 * kmerLength < smallSeq.Length; pos += kmerLength)
+        {
+            if ((float)((ulong)(matching * (uint)kmerLength) + (ulong)(smallSeq.Length - pos)) < threshold)
+            {
+                return false; // cannot reach max_identity_fraction any more
+            }
+
+            if (!bigIndex.TryGetValue(ArribaKmerToInt(smallSeq, pos, kmerLength), out List<int>? hits))
+            {
+                continue;
+            }
+
+            int from = hits.BinarySearch(0);
+            if (from < 0)
+            {
+                from = ~from; // lower_bound(big_gene->start)
+            }
+
+            for (int h = from; h < hits.Count && hits[h] <= big.Length; h++)
+            {
+                long absolute = (long)big.Start + hits[h];
+                if (small.Contig != big.Contig || absolute < small.Start || absolute > small.End)
+                {
+                    // strncmp(contig + hit + k, small + pos + k, 8) == 0 (a shorter contig end is a mismatch against the non-NUL small bases)
+                    int b0 = hits[h] + kmerLength;
+                    if (b0 + extendedKmerLength <= bigSeq.Length
+                        && string.CompareOrdinal(bigSeq, b0, smallSeq, pos + kmerLength, extendedKmerLength) == 0)
+                    {
+                        matching++;
+                        if ((float)(matching * (uint)kmerLength) >= threshold)
+                        {
+                            return true;
+                        }
+
+                        break;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Arriba <c>filter_homologs</c>: (1) an event between homologous genes is discarded; (2) when gene A is fused to B and to a homolog C
+    /// (different breakpoints), the event with fewer anchor classes (split reads in gene1 / gene2 / discordant mates), then fewer supporting
+    /// reads, then the higher e-value is discarded as a probable mis-mapping.
+    /// </summary>
+    /// <param name="eventsInIterationOrder">The events in the iteration order of Arriba's <c>fusions_t</c> (an <c>unordered_map</c>): the second stage compares each event with the following ones of the list
+    /// that Arriba builds with <c>push_front</c>, i.e. in <b>reverse</b> iteration order; ties between equally good events therefore depend on that order.</param>
+    /// <param name="geneSequence">See <see cref="IsArribaHomolog"/>.</param>
+    /// <param name="maxIdentityFraction"><c>-L</c>.</param>
+    /// <param name="kmerLength">k.</param>
+    /// <returns>The number of events remaining (Filter == None) among those that were not discarded before.</returns>
+    public static int FilterArribaHomologs(
+        IReadOnlyList<ArribaFusionEvent> eventsInIterationOrder, Func<ArribaGene, string> geneSequence,
+        float maxIdentityFraction = DefaultArribaMaxHomologIdentity, int kmerLength = ArribaHomologKmerLength)
+    {
+        ArgumentNullException.ThrowIfNull(eventsInIterationOrder);
+        ArgumentNullException.ThrowIfNull(geneSequence);
+
+        var remaining = new List<ArribaFusionEvent>();
+        foreach (ArribaFusionEvent e in eventsInIterationOrder)
+        {
+            if (e.Filter == ArribaFilter.None)
+            {
+                remaining.Add(e);
+            }
+        }
+
+        remaining.Reverse(); // push_front
+
+        var cache = new ArribaKmerIndexCache();
+        for (int i = 0; i < remaining.Count; i++)
+        {
+            ArribaFusionEvent fusion = remaining[i];
+            if (fusion.Filter != ArribaFilter.None)
+            {
+                continue;
+            }
+
+            if (IsArribaHomolog(fusion.Gene1, fusion.Gene2, geneSequence, cache, maxIdentityFraction, kmerLength))
+            {
+                fusion.Filter = ArribaFilter.Homologs;
+                continue;
+            }
+
+            for (int j = i + 1; j < remaining.Count; j++)
+            {
+                ArribaFusionEvent other = remaining[j];
+                if (other.Filter != ArribaFilter.None)
+                {
+                    continue;
+                }
+
+                ArribaGene homolog1, homolog2;
+                if (ReferenceEquals(fusion.Gene1, other.Gene1) && fusion.Breakpoint2 != other.Breakpoint2)
+                {
+                    homolog1 = fusion.Gene2;
+                    homolog2 = other.Gene2;
+                }
+                else if (ReferenceEquals(fusion.Gene1, other.Gene2) && fusion.Breakpoint2 != other.Breakpoint1)
+                {
+                    homolog1 = fusion.Gene2;
+                    homolog2 = other.Gene1;
+                }
+                else if (ReferenceEquals(fusion.Gene2, other.Gene1) && fusion.Breakpoint1 != other.Breakpoint2)
+                {
+                    homolog1 = fusion.Gene1;
+                    homolog2 = other.Gene2;
+                }
+                else if (ReferenceEquals(fusion.Gene2, other.Gene2) && fusion.Breakpoint1 != other.Breakpoint1)
+                {
+                    homolog1 = fusion.Gene1;
+                    homolog2 = other.Gene1;
+                }
+                else
+                {
+                    continue; // no gene in common
+                }
+
+                int anchor1 = (fusion.SplitReads1 > 0 ? 1 : 0) + (fusion.SplitReads2 > 0 ? 1 : 0) + (fusion.DiscordantMates > 0 ? 1 : 0);
+                int anchor2 = (other.SplitReads1 > 0 ? 1 : 0) + (other.SplitReads2 > 0 ? 1 : 0) + (other.DiscordantMates > 0 ? 1 : 0);
+
+                if (IsArribaHomolog(homolog1, homolog2, geneSequence, cache, maxIdentityFraction, kmerLength))
+                {
+                    if (anchor1 > anchor2
+                        || (anchor1 == anchor2 && fusion.SupportingReads > other.SupportingReads)
+                        || (anchor1 == anchor2 && fusion.SupportingReads == other.SupportingReads && fusion.EValue <= other.EValue))
+                    {
+                        other.Filter = ArribaFilter.Homologs;
+                    }
+                    else
+                    {
+                        fusion.Filter = ArribaFilter.Homologs;
+                        break;
+                    }
+                }
+            }
+        }
+
+        return remaining.Count(e => e.Filter == ArribaFilter.None);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // simple event filters
+    // ---------------------------------------------------------------------------------------------------------------
+
+    private static int CountRemaining(IEnumerable<ArribaFusionEvent> events) => events.Count(e => e.Filter == ArribaFilter.None);
+
+    /// <summary>Arriba <c>filter_min_support</c> on events (<see cref="PassesArribaMinSupport"/> is the same rule for a STAR-Fusion-shaped candidate).</summary>
+    public static int FilterArribaMinSupport(IReadOnlyList<ArribaFusionEvent> events, int minSupport = DefaultArribaMinSupport)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        int remaining = 0;
+        foreach (ArribaFusionEvent f in events)
+        {
+            if (f.Filter != ArribaFilter.None)
+            {
+                continue;
+            }
+
+            if (f.SplitReads1 + f.SplitReads2 + f.DiscordantMates < minSupport
+                || (f.BreakpointOverlapsBothGenes && f.SplitReads1 + f.SplitReads2 < minSupport))
+            {
+                f.Filter = ArribaFilter.MinSupport;
+            }
+            else
+            {
+                remaining++;
+            }
+        }
+
+        return remaining;
+    }
+
+    /// <summary>
+    /// Arriba <c>filter_non_coding_neighbors</c>: a read-through event (<see cref="ArribaFusionEvent.IsReadThrough"/>) between two
+    /// non-protein-coding genes is discarded (neighbouring exons annotated as separate non-coding genes look like deletions).
+    /// </summary>
+    public static int FilterArribaNonCodingNeighbors(IReadOnlyList<ArribaFusionEvent> events)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        int remaining = 0;
+        foreach (ArribaFusionEvent f in events)
+        {
+            if (f.Filter != ArribaFilter.None)
+            {
+                continue;
+            }
+
+            if (!f.Gene1.IsProteinCoding && !f.Gene2.IsProteinCoding && f.IsReadThrough)
+            {
+                f.Filter = ArribaFilter.NonCodingNeighbors;
+            }
+            else
+            {
+                remaining++;
+            }
+        }
+
+        return remaining;
+    }
+
+    /// <summary>
+    /// Arriba <c>filter_intragenic_both_exonic</c>: an intragenic event (one breakpoint inside the other gene, or the same gene) with both breakpoints
+    /// exonic and not both spliced is discarded when the spliced distance equals the genomic distance (no intron between) or is below
+    /// <paramref name="exonicFraction"/> of it.
+    /// </summary>
+    /// <param name="splicedDistance"><c>get_spliced_distance(contig1, breakpoint1, breakpoint2, gene1, exons)</c> (the distance ignoring introns of gene1), computed by the caller from the exon annotation.</param>
+    public static int FilterArribaIntragenicBothExonic(
+        IReadOnlyList<ArribaFusionEvent> events, Func<ArribaFusionEvent, int> splicedDistance, float exonicFraction = DefaultArribaExonicFraction)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(splicedDistance);
+        int remaining = 0;
+        foreach (ArribaFusionEvent f in events)
+        {
+            if (f.Filter != ArribaFilter.None)
+            {
+                continue;
+            }
+
+            if ((f.BreakpointOverlapsBothGenes || ReferenceEquals(f.Gene1, f.Gene2)) && f.Exonic1 && f.Exonic2 && !(f.Spliced1 && f.Spliced2))
+            {
+                int sd = splicedDistance(f);
+                int distance = f.Breakpoint2 - f.Breakpoint1;
+                if (sd == distance || 1.0 * sd / distance < exonicFraction)
+                {
+                    f.Filter = ArribaFilter.IntragenicExonic;
+                    continue;
+                }
+            }
+
+            remaining++;
+        }
+
+        return remaining;
+    }
+
+    /// <summary>
+    /// Arriba <c>filter_both_intronic</c> (<c>intronic</c>): an event none of whose reads overlaps an exon is discarded (events on viral contigs excepted).
+    /// </summary>
+    public static int FilterArribaBothIntronic(IReadOnlyList<ArribaFusionEvent> events, ISet<int>? viralContigs = null)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        int remaining = 0;
+        foreach (ArribaFusionEvent f in events)
+        {
+            if (f.Filter != ArribaFilter.None)
+            {
+                continue;
+            }
+
+            if (viralContigs is not null && (viralContigs.Contains(f.Contig1) || viralContigs.Contains(f.Contig2)))
+            {
+                continue; // not counted as remaining, as in Arriba
+            }
+
+            if (!f.HasExonicSplitRead && !f.HasExonicDiscordantRead)
+            {
+                f.Filter = ArribaFilter.Intronic;
+            }
+            else
+            {
+                remaining++;
+            }
+        }
+
+        return remaining;
+    }
+
+    /// <summary>
+    /// Arriba <c>filter_short_anchor</c>: unless both breakpoints are at splice-sites, an event whose anchor starts less than
+    /// <paramref name="minLength"/> from either breakpoint is discarded.
+    /// </summary>
+    public static int FilterArribaShortAnchor(IReadOnlyList<ArribaFusionEvent> events, int minLength = DefaultArribaMinAnchorLength)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        int remaining = 0;
+        foreach (ArribaFusionEvent f in events)
+        {
+            if (f.Filter != ArribaFilter.None)
+            {
+                continue;
+            }
+
+            if (!(f.Spliced1 && f.Spliced2)
+                && (Math.Abs(f.AnchorStart1 - f.Breakpoint1) < minLength || Math.Abs(f.AnchorStart2 - f.Breakpoint2) < minLength))
+            {
+                f.Filter = ArribaFilter.ShortAnchor;
+            }
+            else
+            {
+                remaining++;
+            }
+        }
+
+        return remaining;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // select_best.cpp
+    // ---------------------------------------------------------------------------------------------------------------
+
+    private static int RankArribaFusion(ArribaFusionEvent f)
+    {
+        if (f.SplitReads1 != 0 && f.SplitReads2 != 0)
+        {
+            return 3;
+        }
+
+        if ((f.SplitReads1 != 0 || f.SplitReads2 != 0) && f.DiscordantMates != 0)
+        {
+            return 2;
+        }
+
+        if (f.SplitReads1 != 0 || f.SplitReads2 != 0)
+        {
+            return 1;
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    /// Arriba <c>select_most_supported_breakpoints</c> (<c>select_best</c>): among events of the same (gene1, gene2, direction1, direction2) only the best is kept:
+    /// rank (split reads in both genes &gt; split reads + discordant mates &gt; split reads in one gene &gt; discordant only), then supporting reads, then an exonic
+    /// breakpoint, then the most upstream/downstream breakpoint1, then breakpoint2.
+    /// </summary>
+    /// <param name="eventsInIterationOrder">Iteration order of <c>fusions_t</c>: complete ties are broken by it (the first stays).</param>
+    public static int SelectMostSupportedBreakpoints(IReadOnlyList<ArribaFusionEvent> eventsInIterationOrder)
+    {
+        ArgumentNullException.ThrowIfNull(eventsInIterationOrder);
+        var best = new Dictionary<(ArribaGene, ArribaGene, BreakpointDirection, BreakpointDirection), ArribaFusionEvent>();
+
+        foreach (ArribaFusionEvent fusion in eventsInIterationOrder)
+        {
+            if (fusion.Filter != ArribaFilter.None)
+            {
+                continue;
+            }
+
+            var key = (fusion.Gene1, fusion.Gene2, fusion.Direction1, fusion.Direction2);
+            if (!best.TryGetValue(key, out ArribaFusionEvent? cur))
+            {
+                best[key] = fusion;
+                continue;
+            }
+
+            int rf = RankArribaFusion(fusion), rc = RankArribaFusion(cur);
+            if (rf > rc)
+            {
+                best[key] = fusion;
+            }
+            else if (rf == rc)
+            {
+                if (fusion.SupportingReads > cur.SupportingReads)
+                {
+                    best[key] = fusion;
+                }
+                else if (fusion.SupportingReads == cur.SupportingReads)
+                {
+                    // Exonic breakpoint preferred; otherwise the most upstream/downstream breakpoint1, then breakpoint2 (the two position tests are exclusive).
+                    bool exonicWins = (fusion.Exonic1 && !cur.Exonic1) || (fusion.Exonic2 && !cur.Exonic2);
+                    bool exonicNotWorse = (!cur.Exonic1 || fusion.Exonic1 == cur.Exonic1) && (!cur.Exonic2 || fusion.Exonic2 == cur.Exonic2);
+                    bool moreExtreme1 = (fusion.Direction1 == BreakpointDirection.Downstream && fusion.Breakpoint1 > cur.Breakpoint1)
+                        || (fusion.Direction1 == BreakpointDirection.Upstream && fusion.Breakpoint1 < cur.Breakpoint1);
+                    bool moreExtreme2 = fusion.Breakpoint1 == cur.Breakpoint1
+                        && ((fusion.Direction2 == BreakpointDirection.Downstream && fusion.Breakpoint2 > cur.Breakpoint2)
+                            || (fusion.Direction2 == BreakpointDirection.Upstream && fusion.Breakpoint2 < cur.Breakpoint2));
+                    if (exonicWins || (exonicNotWorse && (moreExtreme1 || moreExtreme2)))
+                    {
+                        best[key] = fusion;
+                    }
+                }
+            }
+        }
+
+        int remaining = 0;
+        foreach (ArribaFusionEvent fusion in eventsInIterationOrder)
+        {
+            if (fusion.Filter != ArribaFilter.None)
+            {
+                continue;
+            }
+
+            if (ReferenceEquals(fusion, best[(fusion.Gene1, fusion.Gene2, fusion.Direction1, fusion.Direction2)]))
+            {
+                remaining++;
+            }
+            else
+            {
+                fusion.Filter = ArribaFilter.SelectBest;
+            }
+        }
+
+        return remaining;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // merge_adjacent_fusions.cpp
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Arriba <c>merge_adjacent_fusions</c> (<c>merge_adjacent</c>): breakpoints of the same gene pair and directions within <paramref name="maxDistance"/> bp
+    /// (second breakpoint shifted in lock-step; internal tandem duplications: within <paramref name="maxDistance"/>) are merged into the one with most
+    /// supporting reads, which receives the split reads of the others; the others are discarded. Events without split reads are not merged.
+    /// </summary>
+    public static int MergeAdjacentFusions(
+        IReadOnlyList<ArribaFusionEvent> events, int maxDistance = 5, int maxItdLength = DefaultArribaMaxItdLength)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        var sorted = events
+            .Where(f => f.Filter == ArribaFilter.None || f.IsInternalTandemDuplication(maxItdLength))
+            .OrderBy(f => f.Contig1).ThenBy(f => f.Breakpoint1).ThenBy(f => f.Contig2).ThenBy(f => f.Breakpoint2)
+            .ToList();
+
+        for (int idx = 0; idx < sorted.Count; idx++)
+        {
+            ArribaFusionEvent fusion = sorted[idx];
+            bool itd = fusion.IsInternalTandemDuplication(maxItdLength);
+
+            if ((!itd && fusion.SplitReads1 + fusion.SplitReads2 == 0)
+                || (itd && fusion.SplitReadList1Count + fusion.SplitReadList2Count == 0))
+            {
+                continue;
+            }
+
+            var adjacent = new List<ArribaFusionEvent>();
+            int shiftPrev = fusion.Direction1 == fusion.Direction2 ? +1 : -1;
+
+            for (int p = idx - 1; p >= 0 && sorted[p].Contig1 == fusion.Contig1 && sorted[p].Breakpoint1 >= fusion.Breakpoint1 - maxDistance; p--)
+            {
+                ArribaFusionEvent prev = sorted[p];
+                if (ReferenceEquals(prev.Gene1, fusion.Gene1) && ReferenceEquals(prev.Gene2, fusion.Gene2)
+                    && prev.Direction1 == fusion.Direction1 && prev.Direction2 == fusion.Direction2 && prev.Contig2 == fusion.Contig2
+                    && (prev.Breakpoint2 == fusion.Breakpoint2 + (fusion.Breakpoint1 - prev.Breakpoint1) * shiftPrev
+                        || (itd && Math.Abs(fusion.Breakpoint2 - prev.Breakpoint2) <= maxDistance))
+                    && (prev.SplitReads1 + prev.SplitReads2 > 0 || (itd && prev.SplitReadList1Count + prev.SplitReadList2Count > 0)))
+                {
+                    adjacent.Add(prev);
+                }
+            }
+
+            int shiftNext = fusion.Direction1 == fusion.Direction2 ? -1 : +1;
+            for (int n = idx; n < sorted.Count && sorted[n].Contig1 == fusion.Contig1 && sorted[n].Breakpoint1 <= fusion.Breakpoint1 + maxDistance; n++)
+            {
+                ArribaFusionEvent next = sorted[n];
+                if (n != idx
+                    && ReferenceEquals(next.Gene1, fusion.Gene1) && ReferenceEquals(next.Gene2, fusion.Gene2)
+                    && next.Direction1 == fusion.Direction1 && next.Direction2 == fusion.Direction2 && next.Contig2 == fusion.Contig2
+                    && (next.Breakpoint2 == fusion.Breakpoint2 + (next.Breakpoint1 - fusion.Breakpoint1) * shiftNext
+                        || (itd && Math.Abs(fusion.Breakpoint2 - next.Breakpoint2) <= maxDistance))
+                    && (next.SplitReads1 + next.SplitReads2 > 0 || (itd && next.SplitReadList1Count + next.SplitReadList2Count > 0)))
+                {
+                    adjacent.Add(next);
+                }
+            }
+
+            int sum1 = 0, sum2 = 0;
+            bool hasMostSupport = true;
+            foreach (ArribaFusionEvent a in adjacent)
+            {
+                if (fusion.SupportingReads < a.SupportingReads
+                    || (fusion.SupportingReads == a.SupportingReads
+                        && fusion.SplitReadList1Count + fusion.SplitReadList2Count < a.SplitReadList1Count + a.SplitReadList2Count))
+                {
+                    hasMostSupport = false;
+                    break;
+                }
+
+                sum1 += a.SplitReads1;
+                sum2 += a.SplitReads2;
+            }
+
+            if (hasMostSupport)
+            {
+                fusion.SplitReads1 += sum1;
+                fusion.SplitReads2 += sum2;
+                foreach (ArribaFusionEvent a in adjacent)
+                {
+                    a.Filter = ArribaFilter.MergeAdjacent;
+                    if (itd)
+                    {
+                        fusion.SplitReadList1Count += a.SplitReadList1Count;
+                        fusion.SplitReadList2Count += a.SplitReadList2Count;
+                        fusion.HasExonicSplitRead |= a.HasExonicSplitRead && a.SplitReadList1Count + a.SplitReadList2Count > 0;
+                    }
+                }
+            }
+        }
+
+        return CountRemaining(events);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // filter_relative_support.cpp
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Arriba <c>estimate_expected_fusions</c>: assigns every event its e-value, the expected number of events with that many supporting reads by
+    /// chance. Empirical polynomial model of the number of partners of the genes, the number of supporting reads (exponents −2.11/−2.28), the breakpoint
+    /// location class (splice-site / exonic / intronic / mixed; defaults 10/65/10/15 below 100 observations), the intragenic duplication/inversion ratio,
+    /// the spliced distance and the library size (per 20 million mapped reads). All arithmetic follows the C++ types (single-precision e-value,
+    /// unsigned wrap of <c>supporting_reads() - 2</c>).
+    /// </summary>
+    /// <param name="eventsInIterationOrder">Iteration order of <c>fusions_t</c> (the first event of identical <c>(gene, breakpoint1, breakpoint2)</c> contributes the fusion partner).</param>
+    /// <param name="mappedReads">Number of mapped reads of the sample (<c>mapped_reads</c>).</param>
+    /// <param name="splicedDistance"><c>get_spliced_distance</c> supplied by the caller (see <see cref="FilterArribaIntragenicBothExonic"/>).</param>
+    public static void EstimateExpectedFusions(
+        IReadOnlyList<ArribaFusionEvent> eventsInIterationOrder, ulong mappedReads, Func<ArribaFusionEvent, int> splicedDistance)
+    {
+        ArgumentNullException.ThrowIfNull(eventsInIterationOrder);
+        ArgumentNullException.ThrowIfNull(splicedDistance);
+
+        var partners = new Dictionary<ArribaGene, HashSet<ArribaGene>>();
+        var overlapDuplicates = new Dictionary<(ArribaGene, int, int), int>();
+        foreach (ArribaFusionEvent f in eventsInIterationOrder)
+        {
+            if (f.Filter == ArribaFilter.None && !ReferenceEquals(f.Gene1, f.Gene2))
+            {
+                var k2 = (f.Gene2, f.Breakpoint1, f.Breakpoint2);
+                overlapDuplicates.TryGetValue(k2, out int c2);
+                overlapDuplicates[k2] = c2 + 1;
+                if (c2 == 0)
+                {
+                    GetOrAdd(partners, f.Gene2).Add(f.Gene1);
+                }
+
+                var k1 = (f.Gene1, f.Breakpoint1, f.Breakpoint2);
+                overlapDuplicates.TryGetValue(k1, out int c1);
+                overlapDuplicates[k1] = c1 + 1;
+                if (c1 == 0)
+                {
+                    GetOrAdd(partners, f.Gene1).Add(f.Gene2);
+                }
+            }
+        }
+
+        var partnerCount = new Dictionary<ArribaGene, int>();
+        foreach (var (gene, set) in partners)
+        {
+            foreach (ArribaGene partner in set)
+            {
+                int partnerSetSize = partners.TryGetValue(partner, out var ps) ? ps.Count : 0;
+                if (set.Count >= partnerSetSize)
+                {
+                    partnerCount[gene] = (partnerCount.TryGetValue(gene, out int c) ? c : 0) + 1;
+                }
+            }
+        }
+
+        uint spliced = 0, exonic = 0, intronic = 0, mixed = 0;
+        foreach (ArribaFusionEvent f in eventsInIterationOrder)
+        {
+            if (f.Filter == ArribaFilter.None
+                && (f.Contig1 != f.Contig2 || f.Breakpoint2 - f.Breakpoint1 > 500000)
+                && f.SupportingReads >= 2 && f.SplitReads1 + f.SplitReads2 > 0
+                && !f.Gene1.IsDummy && !f.Gene2.IsDummy)
+            {
+                if (f.Spliced1 || f.Spliced2)
+                {
+                    spliced++;
+                }
+                else if (f.Exonic1 && f.Exonic2)
+                {
+                    exonic++;
+                }
+                else if (!f.Exonic1 && !f.Exonic2)
+                {
+                    intronic++;
+                }
+                else
+                {
+                    mixed++;
+                }
+            }
+        }
+
+        if (spliced + exonic + intronic + mixed < 100 || spliced == 0 || exonic == 0 || intronic == 0 || mixed == 0)
+        {
+            spliced = 10;
+            exonic = 65;
+            intronic = 10;
+            mixed = 15;
+        }
+
+        uint duplications = 0, inversions = 0;
+        foreach (ArribaFusionEvent f in eventsInIterationOrder)
+        {
+            if (f.Filter == ArribaFilter.None && ReferenceEquals(f.Gene1, f.Gene2) && f.SplitReads1 + f.SplitReads2 >= 2)
+            {
+                if (f.Direction1 == BreakpointDirection.Upstream && f.Direction2 == BreakpointDirection.Downstream)
+                {
+                    duplications++;
+                }
+                else if (f.Direction1 == f.Direction2)
+                {
+                    inversions++;
+                }
+            }
+        }
+
+        if (inversions + duplications < 100)
+        {
+            inversions = 1;
+            duplications = 1;
+        }
+
+        uint splicedSameGene = 0, splicedDifferentGenes = 0;
+        foreach (ArribaFusionEvent f in eventsInIterationOrder)
+        {
+            if (f.Spliced1 && f.Spliced2)
+            {
+                if (ReferenceEquals(f.Gene1, f.Gene2))
+                {
+                    splicedSameGene++;
+                }
+                else
+                {
+                    splicedDifferentGenes++;
+                }
+            }
+        }
+
+        if (splicedSameGene + splicedDifferentGenes < 100)
+        {
+            splicedSameGene = 0;
+            splicedDifferentGenes = 100;
+        }
+
+        var genesWithFusions = new HashSet<ArribaGene>();
+        var genesWithReadThrough = new HashSet<ArribaGene>();
+        foreach (ArribaFusionEvent f in eventsInIterationOrder)
+        {
+            if (!f.Gene1.IsDummy && !f.Gene2.IsDummy && f.SplitReads1 + f.SplitReads2 > 0)
+            {
+                genesWithFusions.Add(f.Gene1);
+                genesWithFusions.Add(f.Gene2);
+                if (f.IsReadThrough)
+                {
+                    genesWithReadThrough.Add(f.Gene1);
+                    genesWithReadThrough.Add(f.Gene2);
+                }
+            }
+        }
+
+        float readThroughFraction = genesWithFusions.Count == 0 ? 0f : (float)(1.0 * genesWithReadThrough.Count / genesWithFusions.Count);
+
+        foreach (ArribaFusionEvent f in eventsInIterationOrder)
+        {
+            int c1 = partnerCount.TryGetValue(f.Gene1, out int pc1) ? pc1 : 0;
+            int c2 = partnerCount.TryGetValue(f.Gene2, out int pc2) ? pc2 : 0;
+            float maxPartners = (float)Math.Max(
+                10000.0 / f.Gene1.ExonicLength * Math.Max(c1 - 1, 1),
+                10000.0 / f.Gene2.ExonicLength * Math.Max(c2 - 1, 1));
+
+            uint sr = f.SupportingReads;
+            float ev = (float)(maxPartners * Math.Max(1.0, mappedReads / 20000000.0 * Math.Pow(0.02, unchecked(sr - 2))));
+
+            if (f.IsIntragenic)
+            {
+                ev = (float)(ev * (2.0 / (duplications + inversions)));
+                if (f.Direction1 == BreakpointDirection.Upstream && f.Direction2 == BreakpointDirection.Downstream)
+                {
+                    ev *= duplications;
+                }
+                else if (f.Direction1 == f.Direction2)
+                {
+                    ev *= inversions;
+                }
+
+                if (sr >= 1)
+                {
+                    ev = (float)(ev * (Math.Pow(sr - 0.42, -2.11) * Math.Pow(10, -1.11)));
+                    int sd = splicedDistance(f);
+                    if (sd < 1000)
+                    {
+                        ev = (float)(ev * Math.Pow(Math.Max(400, sd) / 1000.0, -2));
+                        if (sd < 400)
+                        {
+                            ev = (float)(ev * Math.Pow(Math.Max(1, sd) / 400.0, -4.58));
+                        }
+                    }
+                }
+
+                ev = (float)(ev * Math.Max(1.0, splicedSameGene / 0.25 / splicedDifferentGenes));
+            }
+            else if (sr >= 1)
+            {
+                ev = (float)(ev * (Math.Pow(sr - 0.73, -2.28) * Math.Pow(10, -1.75)));
+                if (f.IsReadThrough)
+                {
+                    ev = (float)(ev * Math.Pow(Math.Max(1, f.Breakpoint2 - f.Breakpoint1) / 400000.0, -0.63));
+                }
+                else if (f.Contig1 == f.Contig2 && f.Breakpoint2 - f.Breakpoint1 < 400000)
+                {
+                    ev = (float)(ev * Math.Pow(Math.Max(1, f.Breakpoint2 - f.Breakpoint1) / 400000.0, -1.53));
+                }
+            }
+
+            ev = (float)(ev * (4.0 / unchecked(spliced + exonic + intronic + mixed)));
+            if (f.Spliced1 || f.Spliced2)
+            {
+                ev *= spliced;
+            }
+            else if (f.Exonic1 && f.Exonic2)
+            {
+                ev *= Math.Max(spliced, exonic);
+            }
+            else if (!f.Exonic1 && !f.Exonic2)
+            {
+                ev *= Math.Max(spliced, intronic);
+            }
+            else
+            {
+                ev *= Math.Max(spliced, mixed);
+            }
+
+            if (readThroughFraction > 0.25 && f.IsReadThrough)
+            {
+                ev = (float)(ev * (1 + Math.Pow((readThroughFraction - 0.25) * 20, 2)));
+            }
+
+            f.EValue = ev;
+        }
+
+        static HashSet<ArribaGene> GetOrAdd(Dictionary<ArribaGene, HashSet<ArribaGene>> d, ArribaGene g)
+        {
+            if (!d.TryGetValue(g, out HashSet<ArribaGene>? set))
+            {
+                d[g] = set = new HashSet<ArribaGene>();
+            }
+
+            return set;
+        }
+    }
+
+    /// <summary>
+    /// Arriba <c>filter_relative_support</c> (<c>relative_support</c>): discards events whose e-value (<see cref="EstimateExpectedFusions"/>) is not below
+    /// <paramref name="evalueCutoff"/> and intragenic events supported by discordant mates only.
+    /// </summary>
+    public static int FilterArribaRelativeSupport(IReadOnlyList<ArribaFusionEvent> events, float evalueCutoff = DefaultArribaEvalueCutoff)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        int remaining = 0;
+        foreach (ArribaFusionEvent f in events)
+        {
+            if (f.Filter != ArribaFilter.None)
+            {
+                continue;
+            }
+
+            if (f.EValue < evalueCutoff && !(f.IsIntragenic && f.SplitReads1 + f.SplitReads2 == 0))
+            {
+                remaining++;
+            }
+            else
+            {
+                f.Filter = ArribaFilter.RelativeSupport;
+            }
+        }
+
+        return remaining;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // recover_many_spliced.cpp, recover_isoforms.cpp
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Arriba <c>recover_many_spliced</c> (<c>many_spliced</c>): events discarded by <c>inconsistently_clipped</c>, <c>relative_support</c>, <c>min_support</c> or
+    /// <c>select_best</c> are recovered when one of their breakpoints is at a splice-site and the gene pair has at least <paramref name="minSplicedEvents"/>
+    /// distinct spliced breakpoint pairs (binned by 10 bp). Read-through, intragenic events and breakpoints inside the other gene are never recovered.
+    /// </summary>
+    public static int RecoverManySpliced(IReadOnlyList<ArribaFusionEvent> events, int minSplicedEvents = DefaultArribaMinSplicedEvents)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+
+        static bool Recoverable(ArribaFilter f) =>
+            f is ArribaFilter.InconsistentlyClipped or ArribaFilter.RelativeSupport or ArribaFilter.MinSupport or ArribaFilter.SelectBest;
+
+        var splicedByPair = new Dictionary<(ArribaGene, ArribaGene), HashSet<(int, int)>>();
+        foreach (ArribaFusionEvent f in events)
+        {
+            if (!f.IsReadThrough && (f.Spliced1 || f.Spliced2) && !ReferenceEquals(f.Gene1, f.Gene2) && !f.BreakpointOverlapsBothGenes
+                && (f.Filter == ArribaFilter.None || Recoverable(f.Filter)))
+            {
+                var key = (f.Gene1, f.Gene2);
+                if (!splicedByPair.TryGetValue(key, out HashSet<(int, int)>? set))
+                {
+                    splicedByPair[key] = set = new HashSet<(int, int)>();
+                }
+
+                set.Add((f.Breakpoint1 / 10, f.Breakpoint2 / 10));
+            }
+        }
+
+        int remaining = 0;
+        foreach (ArribaFusionEvent f in events)
+        {
+            if (f.Filter == ArribaFilter.None)
+            {
+                remaining++;
+                continue;
+            }
+
+            if (f.IsReadThrough || ReferenceEquals(f.Gene1, f.Gene2) || f.BreakpointOverlapsBothGenes)
+            {
+                continue;
+            }
+
+            if (Recoverable(f.Filter) && (f.Spliced1 || f.Spliced2)
+                && splicedByPair.TryGetValue((f.Gene1, f.Gene2), out var set) && set.Count >= minSplicedEvents)
+            {
+                f.Filter = ArribaFilter.None;
+                remaining++;
+            }
+        }
+
+        return remaining;
+    }
+
+    /// <summary>
+    /// Arriba <c>recover_isoforms</c> (<c>isoforms</c>): a discarded event whose breakpoints are both at splice-sites is recovered when an event of the same
+    /// gene pair and directions passed all filters and the breakpoints differ by more than <see cref="ArribaMaxSpliceSiteDistance"/> (an alternative splice
+    /// variant, not an alternative alignment). Events discarded by <c>merge_adjacent</c>, <c>blacklist</c>, <c>end_to_end</c> or <c>duplicates</c> and intragenic
+    /// events are never recovered.
+    /// </summary>
+    /// <param name="eventsInIterationOrder">Iteration order of <c>fusions_t</c> (the last passing event of a gene pair is the reference one).</param>
+    public static int RecoverIsoforms(IReadOnlyList<ArribaFusionEvent> eventsInIterationOrder)
+    {
+        ArgumentNullException.ThrowIfNull(eventsInIterationOrder);
+        var passed = new Dictionary<(ArribaGene, ArribaGene, BreakpointDirection, BreakpointDirection), ArribaFusionEvent>();
+        foreach (ArribaFusionEvent f in eventsInIterationOrder)
+        {
+            if (f.Filter == ArribaFilter.None)
+            {
+                passed[(f.Gene1, f.Gene2, f.Direction1, f.Direction2)] = f;
+            }
+        }
+
+        int remaining = 0;
+        foreach (ArribaFusionEvent f in eventsInIterationOrder)
+        {
+            if (f.Filter == ArribaFilter.None)
+            {
+                remaining++;
+                continue;
+            }
+
+            if (f.Filter is ArribaFilter.MergeAdjacent or ArribaFilter.Blacklist or ArribaFilter.EndToEnd or ArribaFilter.Duplicates
+                || ReferenceEquals(f.Gene1, f.Gene2))
+            {
+                continue;
+            }
+
+            if (f.Spliced1 && f.Spliced2
+                && passed.TryGetValue((f.Gene1, f.Gene2, f.Direction1, f.Direction2), out ArribaFusionEvent? p)
+                && (Math.Abs(p.Breakpoint1 - f.Breakpoint1) > ArribaMaxSpliceSiteDistance
+                    || Math.Abs(p.Breakpoint2 - f.Breakpoint2) > ArribaMaxSpliceSiteDistance))
+            {
+                f.Filter = ArribaFilter.None;
+                remaining++;
+            }
+        }
+
+        return remaining;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // filter_end_to_end.cpp
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Arriba <c>filter_end_to_end_fusions</c> (<c>end_to_end</c>): a fusion that would retain only the 3' ends of both partners (both genes
+    /// oriented away from the fusion) is discarded when it lacks split reads in both genes or split reads and discordant mates, unless it has at
+    /// least 10 discordant mates, its breakpoints are at least 1 Mb apart and (when both are exonic) the genes are not mostly intronic. Events with a
+    /// spliced breakpoint (not read-through, different genes) and events on viral contigs are never discarded.
+    /// </summary>
+    /// <param name="intronicFraction">Fraction of the bases of a gene (<c>start..end</c>) that belong to no exon of the gene (<c>calculate_intronic_fraction</c>, computed from the exon annotation by the caller).</param>
+    /// <param name="viralContigs">Ids of viral contigs, or <c>null</c>.</param>
+    public static int FilterArribaEndToEnd(
+        IReadOnlyList<ArribaFusionEvent> events, Func<ArribaGene, float> intronicFraction, ISet<int>? viralContigs = null)
+    {
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(intronicFraction);
+        const int manyDiscordantMates = 10;
+        const int minBreakpointDistance = 1000000;
+        const float maxIntronicFraction = 0.66f;
+
+        static bool AwayFromFusion(ArribaGene g, BreakpointDirection d) =>
+            g.IsDummy || (g.ForwardStrand && d == BreakpointDirection.Upstream) || (!g.ForwardStrand && d == BreakpointDirection.Downstream);
+
+        int remaining = 0;
+        foreach (ArribaFusionEvent f in events)
+        {
+            if (f.Filter != ArribaFilter.None)
+            {
+                continue;
+            }
+
+            if (viralContigs is not null && (viralContigs.Contains(f.Contig1) || viralContigs.Contains(f.Contig2)))
+            {
+                continue; // not counted as remaining, as in Arriba
+            }
+
+            if (!f.IsReadThrough && !ReferenceEquals(f.Gene1, f.Gene2) && (f.Spliced1 || f.Spliced2))
+            {
+                remaining++;
+                continue;
+            }
+
+            bool lowSupport = f.DiscordantMates + f.SplitReads1 == 0 || f.DiscordantMates + f.SplitReads2 == 0
+                || f.SplitReads1 + f.SplitReads2 == 0
+                || (f.BreakpointOverlapsBothGenes && (f.SplitReads1 == 0 || f.SplitReads2 == 0));
+
+            if (lowSupport && AwayFromFusion(f.Gene1, f.Direction1) && AwayFromFusion(f.Gene2, f.Direction2)
+                && (f.DiscordantMates < manyDiscordantMates
+                    || (f.Contig1 == f.Contig2 && Math.Abs(f.Breakpoint1 - f.Breakpoint2) < minBreakpointDistance)
+                    || (f.Exonic1 && f.Exonic2
+                        && intronicFraction(f.Gene1) > maxIntronicFraction && intronicFraction(f.Gene2) > maxIntronicFraction)))
+            {
+                f.Filter = ArribaFilter.EndToEnd;
+                continue;
+            }
+
+            remaining++;
+        }
+
+        return remaining;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // filter_low_entropy.cpp
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /// <summary>One alignment of a fragment as <c>filter_low_entropy</c> sees it: the read sequence, the soft-clipped bases at both ends (CIGAR) and the strand.</summary>
+    /// <param name="Sequence">Read sequence as stored in the alignment (upper case ACGTN).</param>
+    /// <param name="SoftClipStart">Length of the leading soft-clip (0 when the CIGAR does not start with <c>S</c>; hard clips do not count).</param>
+    /// <param name="SoftClipEnd">Length of the trailing soft-clip.</param>
+    /// <param name="ForwardStrand">The read aligns to the forward strand.</param>
+    public readonly record struct ArribaAlignedRead(string Sequence, int SoftClipStart, int SoftClipEnd, bool ForwardStrand);
+
+    /// <summary>Arriba <c>-K</c> default (<c>options.max_kmer_content = 0.6</c>).</summary>
+    public const float DefaultArribaMaxKmerContent = 0.6f;
+
+    /// <summary>
+    /// Arriba <c>filter_low_entropy</c> for one fragment: the fragment is discarded when, in either mate, one 3-mer (counted without overlapping
+    /// itself) makes up at least <paramref name="kmerContent"/> of the read, of its aligned segment, or (for the split read) of the aligned segment of
+    /// the supplementary alignment. Removes alignment artefacts of simple repeats and poly-A stretches.
+    /// </summary>
+    /// <param name="mate1">First alignment (MATE1).</param>
+    /// <param name="mate2OrSplitRead">Second alignment (MATE2, or the split read: the primary alignment whose supplementary alignment is given).</param>
+    /// <param name="supplementary">The supplementary alignment of a split read (<c>null</c> for discordant mates).</param>
+    /// <param name="kmerLength">Arriba uses 3.</param>
+    /// <param name="kmerContent"><c>-K</c> (default <see cref="DefaultArribaMaxKmerContent"/>), single precision as in Arriba.</param>
+    public static bool IsLowEntropyFragment(
+        ArribaAlignedRead mate1, ArribaAlignedRead mate2OrSplitRead, ArribaAlignedRead? supplementary = null,
+        int kmerLength = 3, float kmerContent = DefaultArribaMaxKmerContent)
+    {
+        if (kmerLength is < 1 or > 8)
+        {
+            throw new ArgumentOutOfRangeException(nameof(kmerLength), "The k-mer table has 4^k entries (1..8).");
+        }
+
+        ArribaAlignedRead[] mates = { mate1, mate2OrSplitRead };
+        for (int mate = 0; mate < 2; mate++)
+        {
+            string seq = mates[mate].Sequence;
+            if (seq.Length < kmerLength)
+            {
+                continue;
+            }
+
+            unchecked
+            {
+                uint alignedStart1 = (uint)mates[mate].SoftClipStart;
+                uint alignedEnd1 = (uint)seq.Length - (uint)mates[mate].SoftClipEnd;
+                uint alignedStart2, alignedEnd2;
+                if (supplementary is { } supp && mate == 1)
+                {
+                    alignedStart2 = (uint)supp.SoftClipStart;
+                    alignedEnd2 = (uint)seq.Length - (uint)supp.SoftClipEnd;
+                    if (supp.ForwardStrand != mates[mate].ForwardStrand)
+                    {
+                        alignedStart2 = (uint)seq.Length - alignedStart2;
+                        alignedEnd2 = (uint)seq.Length - alignedEnd2;
+                        (alignedStart2, alignedEnd2) = (alignedEnd2, alignedStart2);
+                    }
+                }
+                else
+                {
+                    alignedStart2 = alignedStart1;
+                    alignedEnd2 = alignedEnd1;
+                }
+
+                int tableSize = 1 << (2 * kmerLength);
+                var count = new uint[tableSize];
+                var count1 = new uint[tableSize];
+                var count2 = new uint[tableSize];
+                var previousPosition = new ulong[tableSize];
+
+                // C++: size_t * float -> float; float / unsigned -> float; + 0.5 -> double; truncation to unsigned.
+                uint Threshold(ulong length) => (uint)((double)((float)length * kmerContent / (float)(uint)kmerLength) + 0.5);
+                uint maxCount = Threshold((ulong)seq.Length);
+                uint maxCount1 = Threshold(alignedEnd1 - alignedStart1);
+                uint maxCount2 = Threshold(alignedEnd2 - alignedStart2);
+
+                for (ulong pos = 0; pos < (ulong)seq.Length - (ulong)kmerLength; pos++)
+                {
+                    uint kmer = ArribaKmerToInt(seq, (int)pos, kmerLength);
+                    if (previousPosition[kmer] <= pos)
+                    {
+                        previousPosition[kmer] = pos + (ulong)kmerLength;
+                        count[kmer]++;
+                        if (pos + 1 >= alignedStart1 && pos < alignedEnd1)
+                        {
+                            count1[kmer]++;
+                        }
+
+                        if (pos + 1 >= alignedStart2 && pos < alignedEnd2)
+                        {
+                            count2[kmer]++;
+                        }
+
+                        if (count[kmer] >= maxCount || count1[kmer] >= maxCount1 || count2[kmer] >= maxCount2)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    #endregion
+}

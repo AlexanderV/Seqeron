@@ -91,7 +91,9 @@ public static partial class OncologyAnalyzer
         int Coverage1 = -1,
         int Coverage2 = -1,
         bool Gene1IsIntergenic = false,
-        bool Gene2IsIntergenic = false)
+        bool Gene2IsIntergenic = false,
+        string? Gene1Name = null,
+        string? Gene2Name = null)
     {
         /// <summary>
         /// Arriba <c>fusion_t::is_read_through()</c>: <c>contig1 == contig2 &amp;&amp; breakpoint2 - breakpoint1 &lt; 400000
@@ -136,6 +138,7 @@ public static partial class OncologyAnalyzer
     /// <param name="RightBreakDinuc">STAR-Fusion <c>RightBreakDinuc</c> (acceptor side, e.g. <c>AG</c>).</param>
     /// <param name="JunctionReadIds">STAR-Fusion <c>JunctionReads</c> column as a set of read (fragment) names; used by <see cref="FusionFilterOptions.AggregateNovelJunctionDist"/> to union the evidence of neighbouring non-reference splices (<c>merge_fusions</c>). <c>null</c> = not supplied (empty).</param>
     /// <param name="SpanningFragmentIds">STAR-Fusion <c>SpanningFrags</c> column as a set of fragment names (see <paramref name="JunctionReadIds"/>). A candidate with neither id set is never merged.</param>
+    /// <param name="ArribaEValue">Arriba <c>evalue</c> column of the event (only the second stage of the opt-in <see cref="FusionFilterOptions.ArribaGeneSequence"/> homolog filter uses it, as a tie-breaker).</param>
     public readonly record struct FusionCandidate(
         string Gene5Prime,
         string Gene3Prime,
@@ -158,7 +161,8 @@ public static partial class OncologyAnalyzer
         IReadOnlyCollection<string>? JunctionReadIds = null,
         IReadOnlyCollection<string>? SpanningFragmentIds = null,
         bool FivePrimeStopCodonRetained = false,
-        int ThreePrimeCodingBases = -1);
+        int ThreePrimeCodingBases = -1,
+        double ArribaEValue = 0);
 
     /// <summary>
     /// Minimum-support thresholds for fusion calling. Defaults mirror STAR-Fusion (Haas et al.).
@@ -210,6 +214,8 @@ public static partial class OncologyAnalyzer
     /// <param name="ApplyRtArtifactFilter">STAR-Fusion default (<c>--no_RT_artifact_filter</c> turns it off): <c>util/filter_likely_RT_artifacts.pl</c>, see <see cref="FilterLikelyRtArtifacts"/>. Candidates without <see cref="FusionCandidate.LeftBreakDinuc"/>/<see cref="FusionCandidate.RightBreakDinuc"/> cannot be evaluated and are kept.</param>
     /// <param name="AggregateNovelJunctionDist">STAR-Fusion <c>--aggregate_novel_junction_dist</c> (default <see cref="DefaultAggregateNovelJunctionDist"/> = 5): non-reference-splice fusions of the same name whose left and right breakpoint coordinates are each within this distance are merged into one call (<c>merge_neighboring_nonref_splice</c>); needs <see cref="FusionCandidate.JunctionReadIds"/>/<see cref="FusionCandidate.SpanningFragmentIds"/>. A negative value disables the merge.</param>
     /// <param name="ApplyReadAssignmentEm">STAR-Fusion default (<c>--skip_EM</c> turns it off): <c>FusionEM.pm</c> fractional assignment of shared junction reads / spanning fragments across fusion calls (<c>est_J</c>, <c>est_S</c>, used for the later scores, FFPM and promiscuity) followed by <c>remove_minor_nonref_isoforms</c>. Only candidates carrying <see cref="FusionCandidate.JunctionReadIds"/>/<see cref="FusionCandidate.SpanningFragmentIds"/> take part; without any such candidate the stage is skipped. The Perl tool's per-read multi-mapping counts (<c>parse_read_mapping_counts</c>) are read but never used, so no multi-mapping input exists.</param>
+    /// <param name="ArribaGeneSequence">Opt-in Arriba <c>homologs</c> filter (<see cref="FilterArribaHomologs"/>, Arriba <c>-L</c>): gene symbol (<see cref="FusionBreakpointGeometry.Gene1Name"/>/<see cref="FusionBreakpointGeometry.Gene2Name"/>) to the forward-strand sequence of the gene from its start coordinate (gene length + a downstream flank of at least 17 bases); <c>null</c> result = sequence unknown, the candidate is not evaluated. Applied to the candidates that carry <see cref="FusionCandidate.Geometry"/> with both names, right after the Arriba <c>min_support</c>/<c>marginal_read_through</c> stages (Arriba runs it near the end, before <c>mismappers</c>); the candidate order stands for the iteration order of Arriba's fusion map. <c>null</c> (default) = stage off.</param>
+    /// <param name="ArribaMaxHomologIdentity">Arriba <c>-L</c> (default <see cref="DefaultArribaMaxHomologIdentity"/> = 0.3).</param>
     /// <param name="MinAltPctJunction">STAR-Fusion <c>--min_alt_pct_junction</c> (default <see cref="DefaultMinAltPctJunction"/> = 10): an isoform of the same fusion name whose <c>est_J</c> is below this percentage of the dominant isoform's <c>est_J</c> is removed.</param>
     public readonly record struct FusionFilterOptions(
         long TotalRnaSeqFragments = 0,
@@ -228,7 +234,9 @@ public static partial class OncologyAnalyzer
         bool ApplyRtArtifactFilter = true,
         int AggregateNovelJunctionDist = DefaultAggregateNovelJunctionDist,
         bool ApplyReadAssignmentEm = true,
-        double MinAltPctJunction = DefaultMinAltPctJunction)
+        double MinAltPctJunction = DefaultMinAltPctJunction,
+        Func<string, string?>? ArribaGeneSequence = null,
+        float ArribaMaxHomologIdentity = DefaultArribaMaxHomologIdentity)
     {
         /// <summary>Default STAR-Fusion options (a struct's implicit default ctor would zero every field).</summary>
         public FusionFilterOptions()
@@ -525,6 +533,95 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
+    /// Arriba <c>homologs</c> stage on <see cref="FusionCandidate"/>s that carry named geometry: builds one <see cref="ArribaFusionEvent"/> per candidate
+    /// (gene identity by name; split reads 5'/3' as <c>split_reads1/2</c>), runs <see cref="FilterArribaHomologs"/> in list order and drops the discarded ones.
+    /// Candidates without geometry/names or whose gene sequence is unknown are kept untouched.
+    /// </summary>
+    private static List<(FusionCandidate Candidate, double J, double S)> ApplyArribaHomologStage(
+        List<(FusionCandidate Candidate, double J, double S)> rows, Func<string, string?> geneSequence, float maxIdentity)
+    {
+        var genes = new Dictionary<string, ArribaGene>(StringComparer.Ordinal);
+        var contigs = new Dictionary<string, int>(StringComparer.Ordinal);
+        var sequences = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var events = new List<ArribaFusionEvent?>(rows.Count);
+
+        int ContigId(string name)
+        {
+            if (!contigs.TryGetValue(name, out int id))
+            {
+                id = contigs.Count;
+                contigs[name] = id;
+            }
+
+            return id;
+        }
+
+        ArribaGene Gene(string name, string contig, long start, long end, bool forward)
+        {
+            if (!genes.TryGetValue(name, out ArribaGene? gene))
+            {
+                genes[name] = gene = new ArribaGene { Name = name, Contig = ContigId(contig), Start = checked((int)start), End = checked((int)end), ForwardStrand = forward };
+            }
+
+            return gene;
+        }
+
+        bool HasSequence(string name)
+        {
+            if (!sequences.TryGetValue(name, out string? seq))
+            {
+                sequences[name] = seq = geneSequence(name);
+            }
+
+            return seq is not null;
+        }
+
+        foreach (var (candidate, _, _) in rows)
+        {
+            if (candidate.Geometry is { Gene1Name: { } n1, Gene2Name: { } n2 } g && HasSequence(n1) && HasSequence(n2))
+            {
+                events.Add(new ArribaFusionEvent
+                {
+                    Gene1 = Gene(n1, g.Contig1, g.Gene1Start, g.Gene1End, g.Gene1OnForwardStrand),
+                    Gene2 = Gene(n2, g.Contig2, g.Gene2Start, g.Gene2End, g.Gene2OnForwardStrand),
+                    Contig1 = ContigId(g.Contig1),
+                    Contig2 = ContigId(g.Contig2),
+                    Breakpoint1 = checked((int)g.Breakpoint1),
+                    Breakpoint2 = checked((int)g.Breakpoint2),
+                    Direction1 = g.Direction1,
+                    Direction2 = g.Direction2,
+                    SplitReads1 = candidate.SplitReads5Prime,
+                    SplitReads2 = candidate.SplitReads3Prime,
+                    DiscordantMates = candidate.DiscordantMates,
+                    EValue = (float)candidate.ArribaEValue
+                });
+            }
+            else
+            {
+                events.Add(null);
+            }
+        }
+
+        var active = events.Where(e => e is not null).Select(e => e!).ToList();
+        if (active.Count == 0)
+        {
+            return rows;
+        }
+
+        FilterArribaHomologs(active, g => sequences[g.Name!]!, maxIdentity);
+        var result = new List<(FusionCandidate Candidate, double J, double S)>(rows.Count);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (events[i] is not { Filter: ArribaFilter.Homologs })
+            {
+                result.Add(rows[i]);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Detects candidate gene fusions from breakpoint supporting-read counts using the STAR-Fusion
     /// filtering cascade, and reports each passing fusion with its support, score and reading-frame status.
     /// </summary>
@@ -661,6 +758,11 @@ public static partial class OncologyAnalyzer
             }
 
             afterFilters.Add((candidate, j, s));
+        }
+
+        if (o.ArribaGeneSequence is { } geneSequenceLookup)
+        {
+            afterFilters = ApplyArribaHomologStage(afterFilters, geneSequenceLookup, o.ArribaMaxHomologIdentity);
         }
 
         // promiscuity_filter.pl: sort 4*J+S (no non-reference penalty), fusion name; the filter preserves this order.
