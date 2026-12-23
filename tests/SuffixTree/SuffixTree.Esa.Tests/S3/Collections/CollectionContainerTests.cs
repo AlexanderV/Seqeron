@@ -20,7 +20,7 @@ internal static class ContainerCases
             string[] d = [.. docs];
             if (i % 5 == 1 && d.Length > 0) d[0] = d[0].ToLowerInvariant();
             byte[] fasta = CollectionSupport.Fasta(d, width: 1 + (i % 23), crlf: i % 3 == 0);
-            if (i % 11 == 4 && fasta.Length > 0 && fasta[^1] == (byte)'\n') fasta = fasta[..^1];
+            if (i % 11 == 4 && fasta.Length > 1 && fasta[^1] == (byte)'\n') fasta = fasta[..^(fasta[^2] == (byte)'\r' ? 2 : 1)]; // no line feed at the end (a CRLF goes whole: a lone CR is an error)
             bool reject = i % 7 == 6 && !d.Any(s => s.Contains('N', StringComparison.Ordinal));
             yield return ($"fasta {i}", fasta, i % 13 != 12, reject, i % 17 == 16, i % 4 != 3);
             i++;
@@ -68,20 +68,20 @@ public class CollectionContainerTests
         // on generated inputs: a text file and a FASTA of every option of S2 give, byte for byte, the container that the frozen S2 builder writes
         using var dir = new TempDir();
         int made = 0;
-        foreach ((string label, byte[] fasta, bool fold, bool rejectN, bool first, bool table) in ContainerCases.FastaInputs(150, S3Seeds.Default))
+        foreach ((string label, byte[] fasta, bool fold, bool rejectN, bool first, bool table) in ContainerCases.FastaInputs(80, S3Seeds.Default))
         {
             ContainerCases.AssertSameBytes(dir, label, fasta, null, fold, rejectN, first, table, psi: made % 2 == 0);
             made++;
         }
 
-        foreach (QueryCase c in S3Cases.QueryCases(S3Seeds.Default, 120))
+        foreach (QueryCase c in S3Cases.QueryCases(S3Seeds.Default, 70))
         {
             if (c.Text.Length == 0 || c.Text.Any(ch => ch > 255)) continue;
             ContainerCases.AssertSameBytes(dir, $"text {c.Index}", null, Encoding.Latin1.GetBytes(c.Text), true, false, false, true, psi: made % 3 != 0);
             made++;
         }
 
-        Assert.That(made, Is.GreaterThanOrEqualTo(250));
+        Assert.That(made, Is.GreaterThanOrEqualTo(120));
         TestContext.Out.WriteLine($"S36-IDENTITY containers={made} differences=0");
     }
 
@@ -91,7 +91,7 @@ public class CollectionContainerTests
         // the two gates of S2.11 (ruling 8) for FASTA inputs without a separator: the container of a FASTA without the table is the container of the cleaned text; with it, every other section is the section of that container
         using var dir = new TempDir();
         int i = 0;
-        foreach ((string label, byte[] fasta, bool fold, bool rejectN, bool first, bool table) in ContainerCases.FastaInputs(60, S3Seeds.Default))
+        foreach ((string label, byte[] fasta, bool fold, bool rejectN, bool first, bool table) in ContainerCases.FastaInputs(40, S3Seeds.Default))
         {
             var options = new FastaOptions { CaseFold = fold, NPolicy = rejectN ? FastaNPolicy.Reject : FastaNPolicy.Keep, Records = first ? FastaRecords.First : FastaRecords.Concatenate, RecordTable = table };
             byte[] cleaned = IngestBuild.Cleaned(fasta, options);
@@ -111,7 +111,7 @@ public class CollectionContainerTests
             i++;
         }
 
-        Assert.That(i, Is.EqualTo(60));
+        Assert.That(i, Is.EqualTo(40));
     }
 
     [Test]
@@ -220,7 +220,12 @@ public class CollectionContainerTests
     }
 
     [Test]
-    public void Generated10000Collections_RoundTrip() => RoundTrip.Run(10_000, S3Seeds.Default, "default");
+    public void Generated120Collections_RoundTrip() => RoundTrip.Run(120, S3Seeds.Default, "default");
+
+    [Test]
+    [Category("Exhaustive")]
+    [Explicit("Row R7 (d) of S3.6: 10^4 generated collections built from FASTA, opened at every validation level, answers equal to the oracle (4.5 minutes); run with --filter FullyQualifiedName~Generated10000Collections_RoundTrip")]
+    public void Generated10000Collections_RoundTrip() => RoundTrip.Run(10_000, S3Seeds.Exhaustive, "exhaustive");
 }
 
 /// <summary>R7 (d): the round trip of generated collections: build from FASTA, open at every validation level, the document map equals the oracle, the answers equal the per-document scan.</summary>

@@ -1,5 +1,7 @@
 # Validation Report: TRANS-EXPR-001 — Expression Quantification (TPM, FPKM/RPKM, Quantile Normalization)
 
+> **Superseded (campaign B19):** the current verdict is in "Re-validation 2026-12-23" at the end of this file.
+
 - **Validated:** 2026-06-15   **Area:** Transcriptome
 - **Canonical method(s):** `TranscriptomeAnalyzer.CalculateTPM`, `CalculateFPKM`, `QuantileNormalize`
 - **Stage A verdict:** PASS

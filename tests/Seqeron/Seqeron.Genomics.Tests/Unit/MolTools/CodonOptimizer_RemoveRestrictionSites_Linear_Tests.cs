@@ -6,7 +6,7 @@
 // or exposed an occurrence, and reads a candidate's effect off the buffer; the results are byte-identical:
 //   * the golden TSV (TestData/Codon/remove_restriction_sites_golden.tsv) holds the outputs of the quadratic code (commit ea937485) for 464
 //     random cases, replayed here; the new code also reproduced 3 x 3 105 further random cases of the same generator (seeds 11, 22, 33);
-//   * the timing tests below fail on the old code by two orders of magnitude (the limits are generous: the new code needs 20-200 ms).
+//   * the cost tests below fail on the old code by two orders of magnitude (the limits are generous: the new code needs 20-200 ms).
 // B02's earlier finding stays true: with a GC constraint (BalancedOptimization / MinimizeSecondary through OptimizeSequence) every candidate is
 // still scored against the whole sequence (the GC-breach score is a whole-sequence floating-point sum whose order is part of the result).
 // O9-1 / O9-2: the sites are validated whatever the sequence is, under the caller's parameter name.
@@ -21,15 +21,23 @@ namespace Seqeron.Genomics.Tests.Unit.MolTools;
 [TestFixture]
 [Category("Codon")]
 [Category("CODON-OPT-001")]
-// R18: the absolute limits below measure wall-clock time, so the fixture must not share the CPU with the parallel fixtures
-// (6.0 s against the 5 s limit under full-suite load; 2 s for the whole class alone).
+// R18 / QUEUE B21-1: the limits below are processor time of the test process, so the fixture must not run beside
+// other fixtures (their work would be counted).
 [NonParallelizable]
 public class CodonOptimizer_RemoveRestrictionSites_Linear_Tests
 {
     private const string Resource = "Seqeron.Genomics.Tests.TestData.Codon.remove_restriction_sites_golden.tsv";
 
     // New code: 20-200 ms for the sequences below; the quadratic code needed 10-20 s. Generous so that a slow runner does not fail it.
+    // Processor time, not wall-clock time: Process.TotalProcessorTime counts only the time the process spent executing,
+    // not the time it waited for a core, so load from other processes does not fail the limit (7.2 s wall on 4 loaded cores).
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(5);
+
+    private static TimeSpan ProcessorTime()
+    {
+        using var process = Process.GetCurrentProcess();
+        return process.TotalProcessorTime;
+    }
 
     #region Golden replay
 
@@ -166,13 +174,13 @@ public class CodonOptimizer_RemoveRestrictionSites_Linear_Tests
     {
         string dna = RandomDna(32_000, 14);
 
-        var sw = Stopwatch.StartNew();
+        var start = ProcessorTime();
         string result = CodonOptimizer.RemoveRestrictionSites(dna, ["N"], CodonOptimizer.EColiK12);
-        sw.Stop();
+        var used = ProcessorTime() - start;
 
         Assert.Multiple(() =>
         {
-            Assert.That(sw.Elapsed, Is.LessThan(Limit), "elapsed");
+            Assert.That(used, Is.LessThan(Limit), "processor time");
             Assert.That(result, Is.EqualTo(dna.Replace('T', 'U')));
         });
     }
@@ -183,13 +191,13 @@ public class CodonOptimizer_RemoveRestrictionSites_Linear_Tests
     {
         string dna = string.Concat(Enumerable.Repeat("GAATTC", 16_000));
 
-        var sw = Stopwatch.StartNew();
+        var start = ProcessorTime();
         string result = CodonOptimizer.RemoveRestrictionSites(dna, ["GAATTC"], CodonOptimizer.EColiK12);
-        sw.Stop();
+        var used = ProcessorTime() - start;
 
         Assert.Multiple(() =>
         {
-            Assert.That(sw.Elapsed, Is.LessThan(Limit), "elapsed");
+            Assert.That(used, Is.LessThan(Limit), "processor time");
             Assert.That(result, Has.Length.EqualTo(dna.Length));
             Assert.That(result, Does.Not.Contain("GAAUUC"), "no site is left");
             Assert.That(Protein(result), Is.EqualTo(Protein(dna.Replace('T', 'U'))), "the protein is preserved");
@@ -203,13 +211,13 @@ public class CodonOptimizer_RemoveRestrictionSites_Linear_Tests
         string dna = RandomDna(32_000, 64);
         string site = new('N', RestrictionAnalyzer.MaxRecognitionLength);
 
-        var sw = Stopwatch.StartNew();
+        var start = ProcessorTime();
         string result = CodonOptimizer.RemoveRestrictionSites(dna, [site], CodonOptimizer.EColiK12);
-        sw.Stop();
+        var used = ProcessorTime() - start;
 
         Assert.Multiple(() =>
         {
-            Assert.That(sw.Elapsed, Is.LessThan(Limit), "elapsed");
+            Assert.That(used, Is.LessThan(Limit), "processor time");
             Assert.That(result, Is.EqualTo(dna.Replace('T', 'U')));
         });
     }
@@ -221,13 +229,13 @@ public class CodonOptimizer_RemoveRestrictionSites_Linear_Tests
         string dna = RandomDna(32_000, 99);
         string rna = dna.Replace('T', 'U');
 
-        var sw = Stopwatch.StartNew();
+        var start = ProcessorTime();
         string result = CodonOptimizer.RemoveRestrictionSites(dna, ["GAATTC"], CodonOptimizer.EColiK12);
-        sw.Stop();
+        var used = ProcessorTime() - start;
 
         Assert.Multiple(() =>
         {
-            Assert.That(sw.Elapsed, Is.LessThan(Limit), "elapsed");
+            Assert.That(used, Is.LessThan(Limit), "processor time");
             Assert.That(CountOccurrences(rna, "GAAUUC"), Is.GreaterThan(5), "the input does hold sites (test sanity)");
             Assert.That(result, Does.Not.Contain("GAAUUC"));
             Assert.That(Protein(result), Is.EqualTo(Protein(rna)), "the protein is preserved");
@@ -243,15 +251,15 @@ public class CodonOptimizer_RemoveRestrictionSites_Linear_Tests
         string[] patterns = sites.Concat(sites.Select(DnaSequence.GetReverseComplementString)).Distinct().ToArray();
         string rna = dna.Replace('T', 'U');
 
-        var sw = Stopwatch.StartNew();
+        var start = ProcessorTime();
         string result = CodonOptimizer.RemoveRestrictionSites(dna, sites, CodonOptimizer.EColiK12);
-        sw.Stop();
+        var used = ProcessorTime() - start;
 
         int before = patterns.Sum(p => CountOccurrences(dna, p));
         int after = patterns.Sum(p => CountOccurrences(result.Replace('U', 'T'), p));
         Assert.Multiple(() =>
         {
-            Assert.That(sw.Elapsed, Is.LessThan(Limit), "elapsed");
+            Assert.That(used, Is.LessThan(Limit), "processor time");
             Assert.That(before, Is.GreaterThan(50), "the input does hold sites (test sanity)");
             Assert.That(after, Is.LessThan(before / 10), $"{before} occurrences before, {after} after");
             Assert.That(Protein(result), Is.EqualTo(Protein(rna)), "the protein is preserved");

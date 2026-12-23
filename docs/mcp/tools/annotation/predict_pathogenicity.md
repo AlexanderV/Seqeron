@@ -16,7 +16,9 @@ ACMG/AMP 2015 classification with the Tavtigian 2020 point system from annotatio
 
 Points: supporting 1, moderate 2, strong 4, very strong 8. Pathogenic >= 10, Likely pathogenic 6-9, VUS 0-5,
 Likely benign -1 to -6, Benign <= -7; BA1 (AF > 5%) is stand-alone. PVS1 only for null variants when loss of function
-is a known mechanism; PM2_Supporting only for AF = 0; BS1 only above `maxCredibleAlleleFrequency`; PP3/BP4 need at
+is a known mechanism, at the strength of the ClinGen SVI decision tree (Abou Tayoun 2018: NMD prediction,
+critical region, >10 % of the protein, splicing outcome, initiation codon), which needs `transcript` and
+`referenceSequence` (transcript ablation excepted); PM2_Supporting only for AF = 0; BS1 only above `maxCredibleAlleleFrequency`; PP3/BP4 need at
 least two agreeing computational lines; PS3/BS3 come from `functionalStudyResult` (Damaging / NoDamagingEffect) at `functionalStudyStrength`
 (default Strong; Richards 2015, Brnich 2019); PP5/BP6 (supporting) only with `useReputableSourceCriteria`, because
 ClinGen SVI recommends not using them (Biesecker & Harrison 2018); BP7 for synonymous variants without a splice term
@@ -41,6 +43,14 @@ at a position not known to be conserved.
 | `functionalStudyResult` | string | No | Damaging (PS3), NoDamagingEffect (BS3) or Inconclusive |
 | `functionalStudyStrength` | string | No | Supporting, Moderate, Strong (default), VeryStrong |
 | `useReputableSourceCriteria` | boolean | No | Apply PP5/BP6 (default false) |
+| `transcript` | object | For PVS1 | Transcript model of the annotation |
+| `referenceSequence` | string | For PVS1 | Forward-strand reference covering every exon |
+| `sequenceStart` | integer | No | Genomic position of its first base (default 1) |
+| `criticalProteinRegions` | array | No | `{ start, end }` protein intervals critical to function |
+| `lofVariantsFrequentInExon` | boolean | No | PVS1 evidence |
+| `exonAbsentFromRelevantTranscripts` | boolean | No | PVS1 evidence |
+| `alternativeStartTranscript` | boolean | No | PVS1 initiation codon |
+| `pathogenicProteinPositions` | array | No | PVS1 initiation codon |
 
 ## Output Schema
 
@@ -59,7 +69,8 @@ at a position not known to be conserved.
 
 ### Example 1: Null variant absent from controls
 
-`StopGained`, AF 0, `lossOfFunctionIsKnownMechanism` true: PVS1 + PM2_Supporting = 9 points.
+`StopGained` predicted to undergo NMD (transcript and reference supplied), AF 0,
+`lossOfFunctionIsKnownMechanism` true: PVS1 + PM2_Supporting = 9 points.
 
 ```json
 { "prediction": { "classification": "LikelyPathogenic", "isActionable": true } }

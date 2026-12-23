@@ -137,7 +137,7 @@ Autosome group counts are labeled with the following absolute terms: `0 -> Nulli
 
 - `ChromosomeAnalyzer.AnalyzeKaryotype(...)`: builds a `Karyotype` summary from chromosome tuples.
 - `ChromosomeAnalyzer.DetectPloidy(...)`: estimates ploidy from calibrated depth values; the median is `StatisticsHelper.Median`.
-- `ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth(...)`: Ginkgo sum-of-squares ploidy (C# API only).
+- `ChromosomeAnalyzer.EstimatePloidyFromSegmentedDepth(...)`: Ginkgo sum-of-squares ploidy (MCP `estimate_ploidy_from_segmented_depth`).
 
 ### 5.2 Current Behavior
 
@@ -160,7 +160,8 @@ Autosome group counts are labeled with the following absolute terms: `0 -> Nulli
 
 **Not implemented:**
 
-- Banding-pattern or structural-karyotype analysis; **users should rely on:** no current alternative.
+- Analysis of an observed (stained) banding pattern or of a structural karyotype. [G_Band_Prediction.md](G_Band_Prediction.md) predicts bands from
+  a sequence; `DetectRearrangements` finds rearrangements between assemblies.
 
 ### 5.4 Deviations and Assumptions
 

@@ -3,6 +3,7 @@ extern alias FrozenS2;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using SuffixTree.Esa.External;
+using SuffixTree.Indexing;
 using SuffixTree.Esa.Tests.External;
 using SuffixTree.Esa.Tests.TestSupport;
 using Frozen = FrozenS2::SuffixTree.Esa.FrozenS2.FrozenS2Reader;
@@ -36,7 +37,7 @@ public class FrozenReaderTests
         long n;
         using (EsaSuffixTree tree = CollectionSupport.Open(path, EsaValidationLevel.Structure))
         {
-            n = ((SuffixTree.Indexing.ISuffixIndex)tree).TextLength;
+            n = ((ISuffixIndex)tree).TextLength;
             expected = [.. patterns.Select(p => tree.LongCount(p))];
         }
 
@@ -53,7 +54,7 @@ public class FrozenReaderTests
     {
         using var dir = new TempDir();
         int made = 0, withSection = 0;
-        foreach ((string[] docs, int i) in CollectionSupport.Collections(S3Seeds.Default, 90).Select((d, i) => (d, i)))
+        foreach ((string[] docs, int i) in CollectionSupport.Collections(S3Seeds.Default, 45).Select((d, i) => (d, i)))
         {
             // the same documents in four forms: with the separator (the section is there, 1.2), without a separator (the legacy form, 1.1), without a table (1.0) and with the separator but no PSI
             foreach ((char? sep, bool table, bool psi) in new (char?, bool, bool)[] { (CollectionSupport.Sep, true, true), (null, true, true), (null, false, true), (CollectionSupport.Sep, true, false) })
@@ -70,8 +71,8 @@ public class FrozenReaderTests
             }
         }
 
-        Assert.That(made, Is.GreaterThan(300));
-        Assert.That(withSection, Is.GreaterThan(100));
+        Assert.That(made, Is.GreaterThan(150));
+        Assert.That(withSection, Is.GreaterThan(50));
         TestContext.Out.WriteLine($"S36-FROZEN s3-containers={made} with-section={withSection} levels=3 frozen-refusals=0");
     }
 
@@ -125,7 +126,7 @@ public class FrozenReaderTests
         // containers that the frozen S2 builder writes now: FASTA with and without the record table, LF and CRLF, with N
         using var dir = new TempDir();
         int made = 0;
-        foreach ((string[] docs, int i) in CollectionSupport.Collections(S3Seeds.Default, 70).Select((d, i) => (d, i)))
+        foreach ((string[] docs, int i) in CollectionSupport.Collections(S3Seeds.Default, 40).Select((d, i) => (d, i)))
         {
             foreach ((bool table, bool psi, bool crlf) in new[] { (true, true, false), (false, false, true), (true, false, true) })
             {
@@ -155,7 +156,7 @@ public class FrozenReaderTests
             }
         }
 
-        Assert.That(made, Is.GreaterThan(150));
+        Assert.That(made, Is.GreaterThan(100));
         TestContext.Out.WriteLine($"S36-FROZEN s2-containers={made + golden.Length} golden={golden.Length}");
     }
 

@@ -269,3 +269,17 @@
   - Cross-check with `ps_scan.pl -m` on 101 of the sequences: level −1 803 hits, level −1 `--nopp` 907, level 0 479, all identical including level and level tag, with two different Perl hash seeds.
   - Example: SRC residues 84–144 with PS50002 (SH3): raw 2962, normalized 29.772, profile positions 1–60.
   - Test data: the two example profiles of the syntax document and synthetic profiles; no PROSITE profile is in the repository (CC BY-NC-ND 4.0).
+
+## ps_scan 1.93 options -b, -a, -f and FTREP
+
+Opened: `ps_scan.pl` 1.93, `evaluator.dat` 2026_04, `_COPYRIGHT_NOTICE_` (CC BY-NC-ND 4.0) and `prosuser.htm` from the mirror
+https://bio.nic.funet.fi/pub/mirrors/ftp.expasy.org/databases/prosite/ (ftp.expasy.org itself was not reachable).
+
+- `-b`: `EVALUATED_BY` adds LevelTag `(0)`/`(-1)` to hits of patterns PSnnnnn (not skip-flagged) from miniprofile MPnnnnn.
+  1.93 differs from 1.91 by dropping an early `last` in that loop.
+- `-a`: rule `PROMOTER_RDM1_OR_RDM2_4!REP` on cut-off text `!`. `-f`: `addPPLinkedMotifs2FetchStruct`; its expressions
+  `^AC (\w+);` and `^PP \/?` match no line of a data file, so the released script follows no link; the documented behaviour is
+  implemented and compared with the script with `\s+` in both places. `FTREP`: `FT`, `AC`, `group_matches`, `select_match`.
+- Inter-entry rules run from the last entry of the file to the first (`postProcess` sorts by `motifRank4PostProcessing`).
+
+Oracle: `tools/review/oracles/B14/prosite_postprocessing_options_oracle.py`; data committed are synthetic (no PROSITE content).

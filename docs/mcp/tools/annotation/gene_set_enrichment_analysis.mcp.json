@@ -1,0 +1,290 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "gene_set_enrichment_analysis",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "TranscriptomeAnalyzer.PerformGeneSetEnrichmentAnalysis",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L821",
+  "description": "Pre-ranked GSEA of many gene sets (Subramanian et al. 2005): enrichment score, normalised score, gene-permutation p-value with Benjamini-Hochberg adjustment, GSEA FDR q-value over all sets, and leading edge. For the score of a single set use enrichment_score.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "genes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "geneId": {
+              "type": "string"
+            },
+            "metric": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "geneId",
+            "metric"
+          ]
+        },
+        "description": "{ geneId, metric } of all genes, in any order, e.g. with the log2 fold change. Every gene once."
+      },
+      "geneSets": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "pathwayId": {
+              "type": "string"
+            },
+            "pathwayName": {
+              "type": "string"
+            },
+            "genes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "pathwayId",
+            "pathwayName",
+            "genes"
+          ]
+        },
+        "description": "{ pathwayId, pathwayName, genes } of every set."
+      },
+      "weight": {
+        "type": "number",
+        "default": 1.0,
+        "description": "Exponent of the metric (default 1; 0 = unweighted).",
+        "minimum": 0
+      },
+      "permutations": {
+        "type": "integer",
+        "default": 1000,
+        "description": "Number of permutations (default 1000).",
+        "exclusiveMinimum": 0
+      },
+      "minSize": {
+        "type": "integer",
+        "default": 15,
+        "description": "Smaller sets are skipped (default 15).",
+        "exclusiveMinimum": 0
+      },
+      "maxSize": {
+        "type": "integer",
+        "default": 500,
+        "description": "Larger sets are skipped (default 500)."
+      },
+      "seed": {
+        "type": "integer",
+        "default": 1,
+        "description": "Random seed (default 1)."
+      }
+    },
+    "required": [
+      "genes",
+      "geneSets"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "results": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "geneSetId": {
+              "type": "string"
+            },
+            "geneSetName": {
+              "type": "string"
+            },
+            "size": {
+              "type": "integer"
+            },
+            "enrichmentScore": {
+              "type": "number"
+            },
+            "normalizedEnrichmentScore": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "pValue": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "adjustedPValue": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "fdrQValue": {
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "leadingEdge": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "geneSetId",
+            "geneSetName",
+            "size",
+            "enrichmentScore",
+            "normalizedEnrichmentScore",
+            "pValue",
+            "adjustedPValue",
+            "fdrQValue",
+            "leadingEdge"
+          ]
+        },
+        "description": "{ geneSetId, geneSetName, size, enrichmentScore, normalizedEnrichmentScore, pValue, adjustedPValue, fdrQValue, leadingEdge } per tested set, in input order. size counts genes in the list; leadingEdge lists the genes that make the score; the normalised score and the q-value are \"NaN\" when no null score has the sign of the score."
+      }
+    },
+    "required": [
+      "results"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "genes or geneSets is null"
+    },
+    {
+      "code": 1002,
+      "message": "A gene occurs twice or a metric is not finite"
+    },
+    {
+      "code": 1003,
+      "message": "permutations or minSize is not positive"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two small sets",
+      "input": {
+        "genes": [
+          {
+            "geneId": "G0",
+            "metric": 3.1
+          },
+          {
+            "geneId": "G1",
+            "metric": 2.4
+          },
+          {
+            "geneId": "G2",
+            "metric": 2.0
+          },
+          {
+            "geneId": "G3",
+            "metric": 1.2
+          },
+          {
+            "geneId": "G4",
+            "metric": 0.9
+          },
+          {
+            "geneId": "G5",
+            "metric": 0.5
+          },
+          {
+            "geneId": "G6",
+            "metric": -0.1
+          },
+          {
+            "geneId": "G7",
+            "metric": -0.4
+          },
+          {
+            "geneId": "G8",
+            "metric": -0.8
+          },
+          {
+            "geneId": "G9",
+            "metric": -1.5
+          },
+          {
+            "geneId": "G10",
+            "metric": -2.2
+          },
+          {
+            "geneId": "G11",
+            "metric": -2.9
+          }
+        ],
+        "geneSets": [
+          {
+            "pathwayId": "A",
+            "pathwayName": "top",
+            "genes": [
+              "G0",
+              "G1",
+              "G3",
+              "G6"
+            ]
+          },
+          {
+            "pathwayId": "B",
+            "pathwayName": "bottom",
+            "genes": [
+              "G2",
+              "G9",
+              "G10",
+              "G11"
+            ]
+          }
+        ],
+        "minSize": 1
+      },
+      "output": {
+        "results": [
+          {
+            "geneSetId": "A",
+            "geneSetName": "top",
+            "size": 4,
+            "enrichmentScore": 0.8602941176470589,
+            "normalizedEnrichmentScore": 1.5764026106407163,
+            "pValue": 0.02882882882882883,
+            "adjustedPValue": 0.05765765765765766,
+            "fdrQValue": 0.025777777777777778,
+            "leadingEdge": [
+              "G0",
+              "G1",
+              "G3"
+            ]
+          },
+          {
+            "geneSetId": "B",
+            "geneSetName": "bottom",
+            "size": 4,
+            "enrichmentScore": -0.7674418604651163,
+            "normalizedEnrichmentScore": -1.4207566440817445,
+            "pValue": 0.11627906976744186,
+            "adjustedPValue": 0.11627906976744186,
+            "fdrQValue": 0.11085714285714286,
+            "leadingEdge": [
+              "G9",
+              "G10",
+              "G11"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

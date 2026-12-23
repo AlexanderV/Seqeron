@@ -97,7 +97,7 @@ Hydrolysis of the RNA backbone is a first-order, in-line process that needs a fl
 3. SUP / AUP: run the McCaskill partition function of `RnaSecondaryStructure`, read `UnpairedProbabilities`, sum and average.
 4. AUP_init,14: fold the whole construct and average the profile over the CDS window.
 5. Cleavage rate: `k_unpaired * N * AUP`; half-life `ln 2 / k`.
-6. `AssessStability`: fold 5'UTR + CDS + 3'UTR once for the profile and the structure, sum DegScore over the CDS range, add the descriptors and the limitation notes.
+6. `AssessStability`: fold 5'UTR + CDS + 3'UTR once for the profile and the structure, sum DegScore over the CDS range, read AUP_init,14 as the mean of the first 14 CDS values of that same construct profile (no second fold), add CAI, GC and the limitation notes. `EstimateTranslationDescriptors` folds 5'UTR + CDS + 3'UTR (the authors evaluate AUP_init,14 in the presence of the UTRs); a CDS shorter than 14 nt is rejected.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures (Optional)
 
@@ -164,7 +164,7 @@ Folding is delegated to `RnaSecondaryStructure.CalculateMfeStructure` and `Calcu
 
 ### 6.2 Limitations
 
-In-solution half-life of unmodified RNA only; not an in-cell or in-vivo half-life. DegScore, SUP and dG(MFE) are descriptors; their published correlations with half-life are not significantly different [1]. The engine is O(N^3): multi-kilobase constructs take minutes. A 5'UTR ribosome-load model is not available. Proposed `LIMITATIONS.md` entry: "MRNA-STABILITY-001: in-solution half-life of unmodified RNA (DegScore 2.1) with Turner-2004/NNDB structures; EternaFold not reproduced; 5'UTR ribosome-load models blocked (no open parameter set)."
+In-solution half-life of unmodified RNA only; not an in-cell or in-vivo half-life. DegScore, SUP and dG(MFE) are descriptors; their published correlations with half-life are not significantly different [1]. The engine is O(N^3): multi-kilobase constructs take minutes. A 5'UTR ribosome-load model is not available. Proposed `LIMITATIONS.md` entry: "MRNA-STABILITY-001: in-solution half-life of unmodified RNA (DegScore 2.1) with Turner-2004/NNDB structures; EternaFold not reproduced; 5'UTR ribosome-load models blocked (no open parameter set). Ensemble values (AUP, SUP, dG) come from the NNDB Turner-2004 engine, not from ViennaRNA's default parameter file that the source authors used, and agree with it only within the documented engine residual: |dAUP| <= 0.022 (100-mers) and 0.0104 (621-nt CDS, Spearman 0.998), |dAUP_init,14| <= 0.109 (883-nt construct, Spearman 0.967), |dG| <= 2.04 (100-mers; up to 3.15 for 621 nt and 3.7 for 883 nt), DegScore of the sequence-only path within 4.13 % (21 of 24 constructs within 1 %). The tests therefore use the B12 residual bounds (0.05, 0.15, 3.04 kcal/mol, 5 %), not the pre-registered 2e-3 / 0.05 kcal/mol / 3 %; DegScore arithmetic is exact (1e-9) for any given structure."
 
 ## 7. Examples and Related Material (Optional)
 

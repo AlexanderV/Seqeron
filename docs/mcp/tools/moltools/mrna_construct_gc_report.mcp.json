@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_construct_gc_report",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaConstructAssembler.AnalyzeGc",
+  "docRef": "Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L599",
+  "description": "Global GC and the minimum / maximum GC of every sliding window of a coding sequence, with a breach flag against caller bounds (inclusive; a window at least as long as the sequence is the whole sequence). Report only, never a rewrite (MRNA-ASSEMBLE-001 rule R11; the default window 50 nt and bounds 0.30-0.70 are assumptions that enclose the published BNT162b2 CDS, 0.38-0.66). Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "cds": {
+        "type": "string",
+        "description": "Coding sequence, A/C/G/T/U, any case."
+      },
+      "window": {
+        "type": "integer",
+        "description": "Window in nucleotides (>= 1; default 50)."
+      },
+      "min": {
+        "type": "number",
+        "description": "Lower GC bound (default 0.30)."
+      },
+      "max": {
+        "type": "number",
+        "description": "Upper GC bound (default 0.70)."
+      }
+    },
+    "required": [
+      "cds"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "globalGc": {
+        "type": "number",
+        "description": "GC fraction of the whole sequence."
+      },
+      "minWindowGc": {
+        "type": "number",
+        "description": "Lowest sliding-window GC."
+      },
+      "maxWindowGc": {
+        "type": "number",
+        "description": "Highest sliding-window GC."
+      },
+      "breach": {
+        "type": "boolean",
+        "description": "True when a window falls outside [min, max]."
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "CDS is empty or has a character outside ACGTU."
+    },
+    {
+      "code": 1002,
+      "message": "window must be at least 1."
+    },
+    {
+      "code": 1003,
+      "message": "min must not exceed max."
+    }
+  ],
+  "examples": [
+    {
+      "name": "GC windows of an eight-nucleotide sequence against bounds 0.1-0.9.",
+      "input": {
+        "cds": "GCGCATAT",
+        "window": 4,
+        "min": 0.1,
+        "max": 0.9
+      },
+      "output": {
+        "globalGc": 0.5,
+        "minWindowGc": 0.0,
+        "maxWindowGc": 1.0,
+        "breach": true
+      }
+    }
+  ]
+}

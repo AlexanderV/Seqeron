@@ -113,6 +113,13 @@
 [SuffixTree.Esa] I SuffixTree.Esa.StrandMode : System.IFormattable
 [SuffixTree.Esa] I SuffixTree.Esa.StrandMode : System.ISpanFormattable
 [SuffixTree.Esa] I SuffixTree.Esa.WideMatch : System.IEquatable`1[SuffixTree.Esa.WideMatch]
+[SuffixTree.Esa] M SuffixTree.Esa.DocumentMap.DocumentOf(System.Int64 position) : System.Int64
+[SuffixTree.Esa] M SuffixTree.Esa.DocumentMap.DocumentOf(System.Int64 position, out System.Int64 offset) : System.Int64
+[SuffixTree.Esa] M SuffixTree.Esa.DocumentMap.Length(System.Int64 document) : System.Int64
+[SuffixTree.Esa] M SuffixTree.Esa.DocumentMap.Name(System.Int64 document) : System.String
+[SuffixTree.Esa] M SuffixTree.Esa.DocumentMap.Of(SuffixTree.Esa.EsaSuffixTree tree) : SuffixTree.Esa.DocumentMap static
+[SuffixTree.Esa] M SuffixTree.Esa.DocumentMap.PositionOf(System.Int64 document, System.Int64 offset) : System.Int64
+[SuffixTree.Esa] M SuffixTree.Esa.DocumentMap.Start(System.Int64 document) : System.Int64
 [SuffixTree.Esa] M SuffixTree.Esa.EsaBuildOptions.<Clone>$() : SuffixTree.Esa.EsaBuildOptions
 [SuffixTree.Esa] M SuffixTree.Esa.EsaBuildOptions.Equals(SuffixTree.Esa.EsaBuildOptions other) : System.Boolean
 [SuffixTree.Esa] M SuffixTree.Esa.EsaBuildOptions.Equals(System.Object obj) : System.Boolean virtual
@@ -241,6 +248,9 @@
 [SuffixTree.Esa] M SuffixTree.Esa.WideMatching.FindMaximalUniqueMatchesToList(SuffixTree.Esa.EsaSuffixTree tree, System.ReadOnlySpan`1[System.Char] query, System.Int64 minLength, SuffixTree.MumUniqueness uniqueness = 0) : System.Collections.Generic.IReadOnlyList`1[SuffixTree.Esa.WideMatch] static
 [SuffixTree.Esa] M SuffixTree.Esa.WideMatching.LongestCommonSubstring(SuffixTree.Esa.EsaSuffixTree tree, System.ReadOnlySpan`1[System.Char] other) : System.String static
 [SuffixTree.Esa] M SuffixTree.Esa.WideMatching.LongestCommonSubstringInfo(SuffixTree.Esa.EsaSuffixTree tree, System.ReadOnlySpan`1[System.Char] other) : System.ValueTuple`3[System.String,System.Int64,System.Int64] static
+[SuffixTree.Esa] P SuffixTree.Esa.DocumentMap.Count : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.DocumentMap.Separator : System.Nullable`1[System.Char] { get }
+[SuffixTree.Esa] P SuffixTree.Esa.DocumentMap.TextLength : System.Int64 { get }
 [SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.ChildCodec : System.Nullable`1[SuffixTree.Esa.EsaChildCodec] { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.Fsync : System.Boolean { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.IncludePsi : System.Boolean { get init }
@@ -285,6 +295,7 @@
 [SuffixTree.Esa] P SuffixTree.Esa.FastaOptions.NPolicy : SuffixTree.Esa.FastaNPolicy { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.FastaOptions.RecordTable : System.Boolean { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.FastaOptions.Records : SuffixTree.Esa.FastaRecords { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.FastaOptions.Separator : System.Nullable`1[System.Char] { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.IIndexInput.Description : System.String { get } abstract
 [SuffixTree.Esa] P SuffixTree.Esa.IndexLimit.AppliesTo : System.String { get }
 [SuffixTree.Esa] P SuffixTree.Esa.IndexLimit.Name : System.String { get }
@@ -336,6 +347,7 @@
 [SuffixTree.Esa] P SuffixTree.Esa.WideMatch.Length : System.Int64 { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.WideMatch.PositionInQuery : System.Int64 { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.WideMatch.PositionInText : System.Int64 { get init }
+[SuffixTree.Esa] T SuffixTree.Esa.DocumentMap : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.EsaBuildOptions : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.EsaBuildPhase : enum
 [SuffixTree.Esa] T SuffixTree.Esa.EsaBuildProgress : struct readonly

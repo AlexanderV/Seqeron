@@ -192,6 +192,9 @@ public record AnnotatorVariantDto(
 /// <summary>Half-open genomic interval (inclusive Start/End in source).</summary>
 public record GenomicIntervalDto(int Start, int End);
 
+/// <summary>Protein interval (1-based, closed) used by the PVS1 decision tree.</summary>
+public record ProteinRegionDto(int Start, int End);
+
 /// <summary>Transcript model used for variant consequence prediction.</summary>
 public record TranscriptDto(
     string TranscriptId,
@@ -274,8 +277,15 @@ public record RegulatoryAnnotationDto(
     double? Score,
     IReadOnlyList<string> TranscriptionFactors);
 
-/// <summary>Transcription-factor binding motif input.</summary>
-public record TfMotifInputDto(string TfName, string Motif, double Threshold);
+/// <summary>
+/// Transcription-factor motif: aligned binding sites or a 4 x L count matrix (rows A, C, G, T), and the minimum
+/// log-odds score (bits) of a site.
+/// </summary>
+public record TfMotifInputDto(
+    string TfName,
+    double Threshold,
+    IReadOnlyList<string>? Sites = null,
+    IReadOnlyList<IReadOnlyList<double>>? Counts = null);
 
 /// <summary>Transcription-factor binding score change induced by a SNV.</summary>
 public record TfBindingChangeDto(

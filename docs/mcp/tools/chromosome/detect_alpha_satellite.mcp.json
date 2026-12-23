@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "detect_alpha_satellite",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ChromosomeAnalyzer.DetectAlphaSatellite",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs#L290",
+  "description": "Test whether a sequence is human alpha satellite: monomers at least 65 % identical to a reference consensus, on either strand, must cover at least half of it. Also reports the ~171 bp periodicity, the AT content and the number of CENP-B boxes.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Sequence (not empty).",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "isAlphaSatellite": {
+        "type": "boolean",
+        "description": "Monomers cover at least half of the sequence."
+      },
+      "periodicityScore": {
+        "type": "number",
+        "description": "Fraction of bases equal to the base one period before."
+      },
+      "bestPeriod": {
+        "type": "integer",
+        "description": "Best period in bp; 0 for a sequence that is too short."
+      },
+      "atContent": {
+        "type": "number",
+        "description": "AT fraction (0-1)."
+      },
+      "cenpBBoxCount": {
+        "type": "integer",
+        "description": "CENP-B boxes on both strands."
+      },
+      "monomerCount": {
+        "type": "integer",
+        "description": "Monomers found."
+      },
+      "monomerCoverage": {
+        "type": "number",
+        "description": "Fraction (0-1) of the sequence in monomers."
+      },
+      "meanMonomerIdentity": {
+        "type": [
+          "number",
+          "string"
+        ],
+        "description": "Mean percent identity to the closest references; \"NaN\" without monomers."
+      }
+    },
+    "required": [
+      "isAlphaSatellite",
+      "periodicityScore",
+      "bestPeriod",
+      "atContent",
+      "cenpBBoxCount",
+      "monomerCount",
+      "monomerCoverage",
+      "meanMonomerIdentity"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two monomers",
+      "input": {
+        "sequence": "CATTCTCAGAAAATTCTTTGTGATGATTGAGTTTAACTCACAGAGCTGAACATTCCTTTAGATGGAGCAGTTTCCAAACACACTTTCTGTAGAATCTGCAAGTGGATATTTGGACCTCTCTGAGGATTTCGTTGGAAACGGGATAAACTTCCCAGAACTAAACGGAAGCATTCTGAGAAACTTCTTTGTGATGTTTGCATTCAACTCACAGAGTTGAACCTTGCTTTGATAGTTCAGGTTTCAAACACTCTTTTTGTAGAATCTGCAAGTGGATATTTGGACCACTTTGTGGCCTTCGTTCGAAACGGGTATATCTTCACATCAAACCTAGACAGAAG"
+      },
+      "output": {
+        "isAlphaSatellite": true,
+        "periodicityScore": 0.5730994152046783,
+        "bestPeriod": 167,
+        "atContent": 0.6035502958579881,
+        "cenpBBoxCount": 1,
+        "monomerCount": 2,
+        "monomerCoverage": 1,
+        "meanMonomerIdentity": 100
+      }
+    }
+  ]
+}
