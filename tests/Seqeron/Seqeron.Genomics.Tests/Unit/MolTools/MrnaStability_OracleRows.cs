@@ -38,4 +38,35 @@ internal static class MrnaStability_OracleRows
     internal static List<JsonElement> Units() => OfKind("unit");
 
     internal static string Title(JsonElement construct) => Str(construct, "title");
+
+    /// <summary>Spearman rank correlation (average ranks for ties).</summary>
+    internal static double Spearman(IReadOnlyList<double> x, IReadOnlyList<double> y)
+    {
+        double[] rx = Ranks(x), ry = Ranks(y);
+        double mx = rx.Average(), my = ry.Average();
+        double sxy = 0, sxx = 0, syy = 0;
+        for (int i = 0; i < rx.Length; i++)
+        {
+            sxy += (rx[i] - mx) * (ry[i] - my);
+            sxx += (rx[i] - mx) * (rx[i] - mx);
+            syy += (ry[i] - my) * (ry[i] - my);
+        }
+        return sxy / Math.Sqrt(sxx * syy);
+    }
+
+    private static double[] Ranks(IReadOnlyList<double> v)
+    {
+        int n = v.Count;
+        var order = Enumerable.Range(0, n).OrderBy(i => v[i]).ToArray();
+        var ranks = new double[n];
+        for (int a = 0; a < n;)
+        {
+            int b = a;
+            while (b + 1 < n && v[order[b + 1]] == v[order[a]]) b++;
+            double rank = (a + b) / 2.0 + 1;
+            for (int k = a; k <= b; k++) ranks[order[k]] = rank;
+            a = b + 1;
+        }
+        return ranks;
+    }
 }

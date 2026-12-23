@@ -1,5 +1,7 @@
 # Validation Report: CHROM-ANEU-001 — Aneuploidy Detection (read-depth copy-number)
 
+> **Superseded (campaign B19):** the current verdict is in "Re-validation 2026-12-22" and "Review 2026-12-23" at the end of this file.
+
 - **Validated:** 2026-06-24   **Area:** Chromosome Analysis
 - **Canonical method(s):** `ChromosomeAnalyzer.DetectAneuploidy(depthData, medianDepth, binSize)`, `ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(copyNumberStates, minFraction)` (supporting type `CopyNumberState`)
 - **Source file:** `src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs:832–917`
@@ -89,3 +91,8 @@ Defects found in Stage B, all fixed (F13–F17 in `docs/Validation/review-2026-0
 5. The MCP tool failed to serialise any result with a zero-depth bin (`LogRatio` −∞).
 
 Duplication: `CopyNumberMath.Log2RatioToAbsolute` and `GetAneuploidyTerm` replace the local copies.
+
+## Review 2026-12-23 (campaign B19, item A34)
+
+New opt-in GC correction (`binGcContent`, `gcSpan`; `CalculateBinGcContent`): LOWESS of ln depth on GC fraction, checked against R
+`lowess` within 1e-9 (`tools/review/oracles/B19/aneu_gc_oracle.R`). Without `binGcContent` the results are unchanged.

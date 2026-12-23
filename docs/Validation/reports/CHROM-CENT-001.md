@@ -1,5 +1,17 @@
 # Validation Report: CHROM-CENT-001 — Centromere classification + α-satellite suprachromosomal-family assignment
 
+> **Superseded by the reviews of 2026-12 (campaign B19).** The verdicts, the test counts and the "documented open boundary" below describe
+> the code of 2026-06-26. Current state:
+> - **Stage A: PASS after correction. Stage B: FAIL → fixed. State: FIXED.**
+> - Localisation: replaced, see "Re-validation 2026-12-23" below.
+> - Families: every monomer gets the class of its closest consensus. The bundled reference has 37 monomers (CC0 and CC BY 4.0) for SF1–SF17,
+>   SF01 and SF02, so SF1 and SF2 are separated. `Sf1OrSf2Dimeric` occurs only with a caller's reference without families. The rules below that
+>   give SF4 or SF5 from A/B types alone contradicted the taxonomy and were removed. Open: SF18. See [CHROM-ALPHASAT-001.md](CHROM-ALPHASAT-001.md).
+> - Higher-order repeats: cut at the monomer boundaries; nested HORs and variant copies by `AnnotateHigherOrderRepeats`. See
+>   [CHROM-HOR-001.md](CHROM-HOR-001.md).
+> - Fixed as well: an endless loop for small windows, scan and boundary errors of one position (F2–F5 in
+>   `docs/Validation/review-2026-09/B19.md`).
+
 - **Validated:** 2026-06-26   **Area:** Chromosome
 - **Re-validation trigger:** limitation-fix commit `887a9945` ADDED suprachromosomal-family (SF) assignment
   (`AssignSuprachromosomalFamily` + `LoadBundledAlphaSatelliteReference` + new types). Prior validation

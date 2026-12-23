@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_stability_assess",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaStability.AssessStability",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaStability.cs",
+  "description": "Composite research assessment of an mRNA construct 5'UTR + CDS + 3'UTR: DegScore 2.1 of the whole construct summed over the CDS (est. in-solution half-life, mask_uridines = published pseudouridine mimic), the construct's unpaired profile (SUP, AUP, ensemble free energy, MFE structure) and the translation descriptors CAI (codon table), AUP_init,14 and GC fraction, reported separately (no composite score or threshold exists in the sources). The report lists its limitations: in-solution half-life of unmodified RNA, not in-cell; no 5'UTR ribosome-load model (no open parameter set); descriptors, not validated predictors; Turner-2004/NNDB engine, not EternaFold. O(N^3) in the construct length. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "cds": {
+        "type": "string",
+        "description": "Coding sequence (A, C, G, U/T; at least 14 nt: the AUP_init,14 window is its first 14 nucleotides)."
+      },
+      "codon_usage": {
+        "type": "object",
+        "description": "Codon usage of the host for CAI: preset id (EColiK12 | Yeast | Human) or inline custom table."
+      },
+      "utr5": {
+        "type": "string",
+        "description": "5'UTR (optional)."
+      },
+      "utr3": {
+        "type": "string",
+        "description": "3'UTR (optional)."
+      },
+      "mask_uridines": {
+        "type": "boolean",
+        "description": "Set the DegScore of every U to zero (published pseudouridine mimic; default false)."
+      }
+    },
+    "required": [
+      "cds",
+      "codon_usage"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "degScoreCds": {
+        "type": "object",
+        "description": "DegScore of the whole construct summed over the CDS range (same fields as mrna_degscore)."
+      },
+      "unpaired": {
+        "type": "object",
+        "description": "Unpaired profile of the whole construct (same fields as mrna_unpaired_profile)."
+      },
+      "translation": {
+        "type": "object",
+        "description": "cai, aupInit14, gcFraction, codonCount: separate descriptors, no composite score."
+      },
+      "limitations": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "What the numbers are not (in-solution, unmodified RNA, no ribosome-load model, descriptors only)."
+      }
+    },
+    "required": [
+      "degScoreCds",
+      "unpaired",
+      "translation",
+      "limitations"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "CDS cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "Unknown codon-usage preset / symbol outside A, C, G, U, T."
+    },
+    {
+      "code": 1003,
+      "message": "CDS shorter than the 14-nt AUP_init,14 window."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Stability and translation-efficiency assessment of an mRNA construct.",
+      "input": {
+        "cds": "AUGGCCAAAGGCUUCGAAGACCUGGGCAAGUACCUGAAGCAGGUGCACGAGAAAUGA",
+        "codon_usage": {
+          "Preset": "Human"
+        }
+      },
+      "output": {
+        "translation": {
+          "codonCount": 19
+        }
+      }
+    }
+  ]
+}

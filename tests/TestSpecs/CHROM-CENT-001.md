@@ -85,7 +85,8 @@ Classification uses arm ratio (q/p) where p = short arm, q = long arm, computed 
 | AlphaSatelliteMonomerLength == 171 (Willard 1985 / PMC6121732) | ✅ |
 | CenpBBoxConsensus == "YTTCGTTGGAARCGGGA", length 17 (Masumoto 1989) | ✅ |
 
-> **2026-12 (B19):** the sections on alpha satellite, HOR and suprachromosomal families below are kept as history.
+> **2026-12 (B19):** the sections on alpha satellite, HOR and suprachromosomal families below are kept as history,
+> including their "Residual" parts: families, nested and variant HORs are covered now.
 > The current contracts and tests are in [CHROM-ALPHASAT-001.md](CHROM-ALPHASAT-001.md) and [CHROM-HOR-001.md](CHROM-HOR-001.md):
 > detection is by homology of the monomers (not periodicity and AT content), SF1 and SF2 are separated, and an A/B-only
 > reference no longer yields SF4 or SF5.

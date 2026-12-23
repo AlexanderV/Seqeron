@@ -67,7 +67,21 @@ public static partial class ProteinMotifFinder
         bool NonGreedy = false,
         bool NoOverlaps = false,
         bool AllowIncludes = false,
-        int? MaxUnknownResidues = null);
+        int? MaxUnknownResidues = null)
+    {
+        /// <summary><c>-b evaluator.dat</c>: mini-profiles that rate the pattern hits, see <see cref="PrositeEvaluator"/>.
+        /// <c>null</c> = hits are not evaluated.</summary>
+        public PrositeEvaluator? Evaluator { get; init; }
+
+        /// <summary><c>-l</c>, used only by <see cref="Evaluator"/>: the lowest cut-off level of the mini-profile matches
+        /// that confirm a hit. 0 (default) and -1 are the same, as in ps_scan.</summary>
+        public int EvaluatorLevel { get; init; }
+
+        /// <summary><c>-f PSnnnnn</c>: scan these entries together with every entry that <c>PP</c> lines link to them, and
+        /// report the hits of these (and of <paramref name="Accessions"/>) only. Pattern hits do not depend on other
+        /// entries, so for them this selects like <paramref name="Accessions"/>.</summary>
+        public IReadOnlyCollection<string>? PostProcessingAccessions { get; init; }
+    }
 
     /// <summary>
     /// Reads the entries of a PROSITE data file (<c>prosite.dat</c>), in file order.
@@ -112,6 +126,80 @@ public static partial class ProteinMotifFinder
     }
 
     /// <summary>
+    /// The accessions that <c>ps_scan.pl -f</c> scans for <paramref name="accessions"/>: these and, transitively, every
+    /// entry that a <c>PP</c> line links to one of them, in either direction.
+    /// </summary>
+    /// <remarks>
+    /// This is the documented behaviour of <c>-f</c> ("scan against together with all its related post-processing
+    /// motifs"). <c>ps_scan.pl</c> 1.93 itself finds no links in a <c>prosite.dat</c> (its expressions expect one blank
+    /// after the line code, the file has three), so there <c>-f</c> acts like <c>-p</c>.
+    /// </remarks>
+    /// <param name="entries">Entries from <see cref="ReadPrositeEntries"/>.</param>
+    /// <param name="accessions">Accessions to start from.</param>
+    /// <returns>The group, the given accessions included, in ordinal order.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public static IReadOnlyList<string> FindPrositePostProcessingGroup(
+        IEnumerable<PrositeEntry> entries, IReadOnlyCollection<string> accessions)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        ArgumentNullException.ThrowIfNull(accessions);
+
+        var links = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (PrositeEntry entry in entries)
+        {
+            foreach ((_, string linked, _) in PrositePostProcessing.ParseRules(entry.PostProcessing))
+            {
+                if (linked == entry.Accession)
+                    continue;
+                Link(entry.Accession, linked);
+                Link(linked, entry.Accession);
+            }
+        }
+
+        var group = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<string>(accessions);
+        while (pending.TryPop(out string? accession))
+        {
+            if (group.Add(accession) && links.TryGetValue(accession, out HashSet<string>? linked))
+            {
+                foreach (string other in linked)
+                    pending.Push(other);
+            }
+        }
+
+        return group.Order(StringComparer.Ordinal).ToList();
+
+        void Link(string from, string to)
+        {
+            if (!links.TryGetValue(from, out HashSet<string>? set))
+                links[from] = set = new HashSet<string>(StringComparer.Ordinal);
+            set.Add(to);
+        }
+    }
+
+    /// <summary>
+    /// The entries to scan of one type when <c>-f</c> is given: the explicit accessions (checked as usual) and those of
+    /// <paramref name="related"/> that have this type. Every related accession must exist, as in ps_scan.
+    /// </summary>
+    private static (List<PrositeEntry> Entries, IReadOnlyCollection<string> Accessions) NarrowToRelated(
+        IEnumerable<PrositeEntry> entries, PrositeEntryType type, IReadOnlyCollection<string>? accessions,
+        IReadOnlyCollection<string> related, string parameterName)
+    {
+        var all = entries.ToList();
+        var types = new Dictionary<string, PrositeEntryType>(StringComparer.Ordinal);
+        foreach (PrositeEntry entry in all)
+            types.TryAdd(entry.Accession, entry.Type);
+
+        string[] missing = related.Where(a => !types.ContainsKey(a)).Order(StringComparer.Ordinal).ToArray();
+        if (missing.Length > 0)
+            throw new ArgumentException($"PROSITE entries not found: {string.Join(", ", missing)}.", parameterName);
+
+        var wanted = new HashSet<string>(accessions ?? [], StringComparer.Ordinal);
+        wanted.UnionWith(related.Where(a => types[a] == type));
+        return (all, wanted);
+    }
+
+    /// <summary>
     /// The entries that <see cref="FindPrositeEntryMatches"/> scans under <paramref name="options"/>: pattern entries,
     /// restricted by accession and by the skip flag.
     /// </summary>
@@ -121,7 +209,16 @@ public static partial class ProteinMotifFinder
         IEnumerable<PrositeEntry> entries, PrositeDatabaseScanOptions? options = null)
     {
         options ??= new PrositeDatabaseScanOptions();
-        return SelectPrositeEntries(entries, PrositeEntryType.Pattern, options.Accessions, options.SkipFrequentMotifs, nameof(options));
+        IReadOnlyCollection<string>? accessions = options.Accessions;
+        if (options.PostProcessingAccessions is { Count: > 0 } followed)
+        {
+            ArgumentNullException.ThrowIfNull(entries);
+            (entries, accessions) = NarrowToRelated(entries, PrositeEntryType.Pattern, accessions, followed, nameof(options));
+            if (accessions.Count == 0)
+                return [];
+        }
+
+        return SelectPrositeEntries(entries, PrositeEntryType.Pattern, accessions, options.SkipFrequentMotifs, nameof(options));
     }
 
     private static List<PrositeEntry> SelectPrositeEntries(
@@ -167,7 +264,8 @@ public static partial class ProteinMotifFinder
     /// <remarks>
     /// Profile (<c>MATRIX</c>) entries, about half of PROSITE, are not scanned (ps_scan <c>-r</c>); use
     /// <see cref="FindPrositeProfileMatches(string, IEnumerable{PrositeEntry}, PrositeProfileDatabaseScanOptions)"/> for them.
-    /// ps_scan prints 1-based positions.
+    /// ps_scan prints 1-based positions. With <see cref="PrositeDatabaseScanOptions.Evaluator"/> the hits carry a
+    /// <see cref="MotifMatch.LevelTag"/>.
     /// </remarks>
     /// <param name="proteinSequence">Protein sequence, any case; null/empty gives no hits.</param>
     /// <param name="entries">Entries from <see cref="ReadPrositeEntries"/>.</param>
@@ -189,7 +287,11 @@ public static partial class ProteinMotifFinder
         {
             try
             {
-                scans.Add(ScanProsite(proteinSequence, entry.Pattern, scanOptions, acceptUnknown, entry.Id, entry.Accession));
+                IEnumerable<MotifMatch> hits =
+                    ScanProsite(proteinSequence, entry.Pattern, scanOptions, acceptUnknown, entry.Id, entry.Accession);
+                scans.Add(options.Evaluator is { } evaluator
+                    ? evaluator.Evaluate(entry, proteinSequence, hits, options.EvaluatorLevel)
+                    : hits);
             }
             catch (FormatException e)
             {

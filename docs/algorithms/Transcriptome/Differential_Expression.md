@@ -55,7 +55,7 @@ p = I_{ν/(ν+t²)}(ν/2, 1/2)
 s̃²       = (d0·s0² + d·s²)/(d0 + d)         t̃   = (m2 − m1)/(s̃·√(1/N1 + 1/N2))   on min(d0 + d, Σd) df
 ```
 
-If `var(e) ≤ mean ψ′(d/2)` the prior is infinitely strong (`d0 = ∞`) and `s̃²` is the pooled variance of all genes.
+If `var(e) ≤ mean ψ′(d/2)` the prior is infinitely strong (`d0 = ∞`) and `s̃²` is the unweighted mean of the variances of all genes, as limma 3.58.1 computes it (the pooled variance when all genes have the same `d`; the paper gives `exp(ē)`).
 
 With `meanVarianceTrend` (**limma-trend** [13]) `mean(e)` is replaced by a regression spline of `e` on the mean log2 value `A` of the
 gene, `var(e)` by the residual variance of that regression, and `s0²` becomes a function of `A`; for `d0 = ∞`, `s̃² = exp(spline(A))`.

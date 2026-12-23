@@ -17,9 +17,9 @@ public class FindConservedElementsTests
     [Test]
     public void FindConservedElements_Schema_ValidatesCorrectly()
     {
-        Assert.DoesNotThrow(() => AnnotationTools.FindConservedElements(Run(100, 30, 0.9)));
-        Assert.Throws<ArgumentException>(() => AnnotationTools.FindConservedElements(Array.Empty<ConservationScoreDto>()));
-        Assert.Throws<ArgumentException>(() => AnnotationTools.FindConservedElements(null!));
+        Assert.DoesNotThrow(() => AnnotationTools.FindConservedElements(Run(100, 30, 0.9), 0.8));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.FindConservedElements(Array.Empty<ConservationScoreDto>(), 0.8));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.FindConservedElements(null!, 0.8));
     }
 
     [Test]

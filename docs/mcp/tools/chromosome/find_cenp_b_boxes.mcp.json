@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_cenp_b_boxes",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ChromosomeAnalyzer.FindCenpBBoxes",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.AlphaSatellite.cs#L357",
+  "description": "Find the 17-bp CENP-B boxes (YTTCGTTGGAARCGGGA) on both strands. Positions are 0-based starts on the given strand.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Sequence (not empty).",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "forward": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "0-based starts of boxes that read forward."
+      },
+      "reverse": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "description": "0-based starts, on the given strand, of boxes of the other strand."
+      }
+    },
+    "required": [
+      "forward",
+      "reverse"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One box per strand",
+      "input": {
+        "sequence": "AAATTTCGTTGGAAGCGGGACCCCCTCCCGCTTCCAACGAAA"
+      },
+      "output": {
+        "forward": [
+          3
+        ],
+        "reverse": [
+          25
+        ]
+      }
+    }
+  ]
+}

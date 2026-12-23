@@ -254,6 +254,13 @@ internal sealed unsafe class SesaFile : IDisposable
     /// <exception cref="InvalidDataException">The entry does not describe a record table of this container, or there are two.</exception>
     internal void CheckDocMapEntry() => _ = DocMapReader.Open(this);
 
+    /// <summary>
+    /// The COLLECTION entry of the section table and its payload checked as <see cref="CollectionSection.Open"/> checks them (work package S3.6): optional, with a CRC, one section, COUNT = documents, the payload equal to the entry, <c>DOCMAP</c> present and of the same number
+    /// of documents. The Sections level calls it, as it calls <see cref="CheckDocMapEntry"/>; the Structure level also checks the text (<see cref="CollectionSection.Verify"/>). A container without the section passes.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The section does not describe a collection of this container.</exception>
+    internal void CheckCollectionEntry() => _ = CollectionSection.Open(this);
+
     private SesaSection? RmqEntry()
     {
         SesaSection? rmq = null;

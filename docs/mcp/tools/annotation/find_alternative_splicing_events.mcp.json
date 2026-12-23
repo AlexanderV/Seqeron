@@ -1,0 +1,227 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_alternative_splicing_events",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "TranscriptomeAnalyzer.FindAlternativeSplicingEvents",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.SplicingEvents.cs#L101",
+  "description": "Find the local alternative-splicing events of annotated isoforms by the definitions of SUPPA (skipped exon, retained intron, alternative 5'/3' splice site, mutually exclusive exons, alternative first/last exon) and the PSI of each from the isoform expression. Splice sites in a sequence are predicted by detect_alternative_splicing.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "isoforms": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "transcriptId": {
+              "type": "string"
+            },
+            "geneId": {
+              "type": "string"
+            },
+            "exons": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "start": {
+                    "type": "integer"
+                  },
+                  "end": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "start",
+                  "end"
+                ]
+              }
+            },
+            "strand": {
+              "type": "string",
+              "default": "+"
+            },
+            "sequenceName": {
+              "type": "string",
+              "default": ""
+            },
+            "expression": {
+              "type": "number",
+              "default": 0
+            }
+          },
+          "required": [
+            "transcriptId",
+            "geneId",
+            "exons"
+          ]
+        },
+        "description": "{ transcriptId, geneId, exons: [{ start, end }], strand, sequenceName, expression }. Exons are inclusive, on the forward axis for both strands. strand is + (default) or -; sequenceName (default empty) is used in the event names; expression (default 0) e.g. in TPM."
+      },
+      "boundary": {
+        "type": "string",
+        "default": "Strict",
+        "description": "Strict (default): the two forms share all flanking splice sites. Variable: the sites around the variable part may differ.",
+        "enum": [
+          "Strict",
+          "Variable"
+        ]
+      },
+      "boundaryTolerance": {
+        "type": "integer",
+        "default": 10,
+        "description": "Largest distance in bases of flanking sites that count as the same, for Variable (default 10).",
+        "minimum": 0
+      }
+    },
+    "required": [
+      "isoforms"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "events": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "eventId": {
+              "type": "string"
+            },
+            "geneId": {
+              "type": "string"
+            },
+            "eventType": {
+              "type": "string"
+            },
+            "strand": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "inclusionTranscripts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "exclusionTranscripts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "inclusionLevel": {
+              "type": [
+                "number",
+                "string"
+              ]
+            }
+          },
+          "required": [
+            "eventId",
+            "geneId",
+            "eventType",
+            "strand",
+            "start",
+            "end",
+            "inclusionTranscripts",
+            "exclusionTranscripts",
+            "inclusionLevel"
+          ]
+        },
+        "description": "{ eventId, geneId, eventType, strand, start, end, inclusionTranscripts, exclusionTranscripts, inclusionLevel }. eventId is the SUPPA name; eventType is SkippedExon, RetainedIntron, AlternativeFivePrimeSS, AlternativeThreePrimeSS, MutuallyExclusiveExons, AlternativeFirstExon or AlternativeLastExon; inclusionLevel is \"NaN\" when no isoform is expressed."
+      }
+    },
+    "required": [
+      "events"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "isoforms is null"
+    },
+    {
+      "code": 1002,
+      "message": "Unknown boundary or strand, or an exon ends before it starts"
+    },
+    {
+      "code": 1003,
+      "message": "A negative tolerance or expression"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Skipped exon",
+      "input": {
+        "isoforms": [
+          {
+            "transcriptId": "t1",
+            "geneId": "G",
+            "exons": [
+              {
+                "start": 100,
+                "end": 200
+              },
+              {
+                "start": 300,
+                "end": 400
+              },
+              {
+                "start": 500,
+                "end": 600
+              }
+            ],
+            "strand": "+",
+            "sequenceName": "c",
+            "expression": 30
+          },
+          {
+            "transcriptId": "t2",
+            "geneId": "G",
+            "exons": [
+              {
+                "start": 100,
+                "end": 200
+              },
+              {
+                "start": 500,
+                "end": 600
+              }
+            ],
+            "strand": "+",
+            "sequenceName": "c",
+            "expression": 10
+          }
+        ]
+      },
+      "output": {
+        "events": [
+          {
+            "eventId": "G;SE:c:200-300:400-500:+",
+            "geneId": "G",
+            "eventType": "SkippedExon",
+            "strand": "+",
+            "start": 300,
+            "end": 400,
+            "inclusionTranscripts": [
+              "t1"
+            ],
+            "exclusionTranscripts": [
+              "t2"
+            ],
+            "inclusionLevel": 0.75
+          }
+        ]
+      }
+    }
+  ]
+}
