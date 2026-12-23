@@ -153,3 +153,13 @@ In the repository's per-column in-memory model the same events are represented c
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+
+---
+
+## B21 review addendum (2026-12-22)
+
+- GATK `SmithWatermanAlignmentConstants.java` (raw.githubusercontent.com/broadinstitute/gatk/master): `NEW_SW_PARAMETERS = new SWParameters(200, -150, -260, -11)`, default for haplotype-to-reference alignment.
+- GATK `SmithWatermanJavaAligner.java`: gap weight `w(k) = wopen + (k-1)*wextend`.
+- GATK `utils/haplotype/EventMap.java`: one event per I/D CIGAR element with a padding base; `makeCompoundEvents` for events sharing a start.
+- Correction: the column-per-base representation recorded above ("each extra/absent base is one indel event") is not supported by the VCF specification, which writes a multi-base indel as one allele; the implementation now reports one event per contiguous gap run. Assumption ASM-02 is narrowed: single indels are left-aligned.
+- `bcftools` (pysam) rejects REF `.` ("Non-ACGTN reference allele"), so indels are written padded.

@@ -1,0 +1,20 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+V22	narrow Link: the first bound reads PSI of the last rank	MsNavigators.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Convention14_ContainersAndMemory_GiveTheSameEvents;Fill_EqualsOracle_Lengths_Counts_Positions (+3)	102
+V24	narrow Link: the verification of the second bound is dropped	MsNavigators.cs	killed	1	no	ADamagedPsiEntry_IsInvalidData_OrTheAnswerIsTheOneOfTheUndamagedIndex_NeverAWrongAnswer(dna	128
+V40	narrow Link: the check of a damaged parent depth is dropped (a container whose pyramid is damaged is walked)	MsNavigators.cs	SURVIVED	2	-		283
+W11	long TextAt: a negative position is a symbol (the unsigned comparison dropped)	MsNavigators.cs	killed	1	no	TheLongNavigator_AtItsEdges(banana);TheLongNavigator_AtItsEdges(a);TheLongNavigator_AtItsEdges(dna	167
+W22	long Link: the verification of PSI compares with the position, not the position plus one	MsNavigators.cs	killed	1	yes	Convention14_ContainersAndMemory_GiveTheSameEvents;Fill_EqualsOracle_Lengths_Counts_Positions	134
+W26	long Link: the parent depth is the smaller of the two borders	MsNavigators.cs	SURVIVED	2	-		205
+W36	long navigator of an index: PSI is not verified	MsNavigators.cs	killed	1	no	ADamagedPsiEntry_IsInvalidData_OrTheAnswerIsTheOneOfTheUndamagedIndex_NeverAWrongAnswer(banana);ADamagedPsiEntry_IsInvalidData_OrTheAnswerIsTheOneOfTheUndamagedIndex_NeverAWrongAnswer(mississippi);ADamagedPsiEntry_IsInvalidData_OrTheAnswerIsTheOneOfTheUndamagedIndex_NeverAWrongAnswer(dna (+1)	140
+N06	narrowing: the interval handed to the sink (first rank)	MsEngine.cs	killed	3	no	TheDeepStream_ChainOfA_At2e31Plus10	132
+N09	narrowing: the query position of the symbol read	MsEngine.cs	SURVIVED	3	-		487
+N15	narrowing: the locus after a child step (the depth)	MsEngine.cs	killed	3	no	TheDeepStream_APowerN(2147483658L);TheDeepStream_APowKB(2147483658L);TheDeepStream_PeriodicAbm(2147483658L)	484
+N22	narrowing: the left border (long navigator)	MsNavigators.cs	killed	3	no	TheDeepStream_APowerN(2147483658L);TheDeepStream_PeriodicAbm(2147483658L)	439
+N28	narrowing: the threshold of the link (long navigator)	MsNavigators.cs	killed	3	no	TheDeepStream_APowerN(2147483658L);TheDeepStream_APowKB(2147483658L);TheDeepStream_PeriodicAbm(2147483658L)	435
+N46	narrowing: the first position of a Locate page	MatchingStatistics.cs	killed	3	yes	Locate_AtTheTopRanksAbove2e31_ReadsThePositionsOfTheClosedForm	119
+S05	Stream with strands: the sink is not given back	MatchingStatistics.cs	killed	1	yes	TheStrandStream_GivesTheSinkBack_WithEveryValueItReceived(Forward);TheStrandStream_GivesTheSinkBack_WithEveryValueItReceived(Reverse);TheStrandStream_GivesTheSinkBack_WithEveryValueItReceived(Both)	103
+S23	Fill with strand: the complement is not required for the reverse strand	MatchingStatistics.cs	killed	1	yes	FillWithAStrand_RefusesALetterWithoutAComplement_ByName_BeforeAnyMatching_AndTheForwardStrandNeedsNone	68
+S31	Locate: one position too many is written	MatchingStatistics.cs	killed	1	no	Locate_WritesWhatTheIntervalAndTheSpanAllow_AndNothingBeyond	90
+A02	the right end before the first event is 0 (a stream with an offset: the first run begins early)	MatchingStatisticsAnchorSink.cs	SURVIVED	2	-		151
+R13	a file shorter than FILE_SIZE is accepted when it has exactly that many bytes less than one	EsaRmqWriter.cs	killed	1	no	ADamagedSectionTable_IsInvalidData_ByName_AndTheFileIsNotTouched(the	89
+R31	the minimum of a block starts at 0	EsaRmqWriter.cs	SURVIVED	1	-		140

@@ -57,7 +57,7 @@ internal sealed unsafe class ViewImage : IDisposable
 
     internal byte* PsiPointer => _psi.Data;
 
-    internal byte* RmqPointer => _rmq?.Data;
+    internal byte* RmqPointer => _rmq is null ? null : _rmq.Data;
 
     internal LcpChildCase Case { get; }
 
@@ -86,7 +86,7 @@ internal sealed unsafe class ViewImage : IDisposable
 
     internal byte* LcpBasePointer => _lcpBase.Data;
 
-    internal byte* PairsPointer => _pairs?.Data;
+    internal byte* PairsPointer => _pairs is null ? null : _pairs.Data;
 
     internal static ViewImage Of(string text, int posWidth, LcpKind kind, bool tagged = false) => new(LcpChildCase.Of(text), posWidth, kind, tagged);
 

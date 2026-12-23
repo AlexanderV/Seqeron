@@ -32,10 +32,13 @@ namespace Seqeron.Genomics.Analysis;
 /// 0.5 disorder threshold) embedded within longer disordered regions, in the
 /// 10–70 residue band — the operational definition of Cheng/Oldfield et al.
 /// (PMC2570644) and Mohan et al. (2006, J Mol Biol 362:1043-1059, PMID 16935303),
-/// not a trained predictor. Dedicated tools such as MoRFchibi
-/// (Malhis et al. 2016, Bioinformatics 32:1906-1913, PMID 27153720)
-/// and ANCHOR2 (Mészáros et al. 2009, J Mol Biol 392:760-773, PMID 19654615)
-/// achieve substantially higher accuracy.</para>
+/// not a trained predictor; the dip definition was developed on proprietary PONDR VL-XT
+/// profiles (Mohan 2006 Methods), which are substituted by TOP-IDP here.
+/// The published ANCHOR2 method (IUPred2A, Mészáros, Erdős &amp; Dosztányi 2018, NAR 46:W329-W337)
+/// is implemented in <see cref="PredictAnchor2"/> / <see cref="PredictMoRFsAnchor2"/> and needs the
+/// user's licensed IUPred2A parameter tables (<see cref="Iupred2aParameters"/>; not bundled — ELTE
+/// academic licence forbids redistribution). MoRFchibi (Malhis et al. 2016, Bioinformatics
+/// 32:1906-1913) is not implemented.</para>
 ///
 /// <para><b>Recommended use.</b>
 /// Suitable for educational purposes, demonstration, and coarse first-pass screening.
@@ -987,6 +990,10 @@ public static class DisorderPredictor
     /// The returned <c>Score</c> is the dip depth below the 0.5 threshold, normalized to
     /// [0,1] as (0.5 − meanDisorderScore) / 0.5. This is an evidence-driven heuristic
     /// annotation, not a trained machine-learning predictor.
+    /// <para>Declared substitute: Cheng/Oldfield and Mohan 2006 apply the dip criterion to PONDR VL-XT
+    /// neural-network profiles (Mohan 2006, Methods "Disorder prediction"); those networks and the
+    /// α-MoRF-Pred discriminant are proprietary and not obtainable, so the TOP-IDP profile is used.
+    /// For the published, reference-reproducible method use <see cref="PredictMoRFsAnchor2"/> (ANCHOR2).</para>
     /// </remarks>
     /// <param name="sequence">Protein sequence (case-insensitive).</param>
     /// <param name="minLength">Minimum MoRF length (default 10, per Mohan 2006).</param>
@@ -1051,6 +1058,384 @@ public static class DisorderPredictor
         }
 
         return morfs;
+    }
+
+    #endregion
+
+    #region ANCHOR2 (IUPred2A) disordered binding regions
+
+    /// <summary>
+    /// ANCHOR2 order/binding cut-off: residues with ANCHOR2 probability above 0.5 are predicted to
+    /// lie in a disordered binding region. Source: Mészáros, Erdős &amp; Dosztányi (2018) Nucleic Acids
+    /// Res 46:W329-W337 (IUPred2A), Table 2 note — "Datasets were evaluated using 0.5 cutoff to
+    /// discriminate between disordered binding regions and non-binding residues".
+    /// </summary>
+    public const double Anchor2BindingCutoff = 0.5;
+
+    // IUPred2 "long" window parameters (IUPred2A iupred2a_lib.py, mode 'long'):
+    // neighbourhood 2..100 residues on each side (lc = 1, uc = 100), smoothing half-window wc = 10.
+    private const int Iupred2LongLowerCut = 1;
+    private const int Iupred2LongUpperCut = 100;
+    private const int Iupred2LongSmoothingWindow = 10;
+
+    // ANCHOR2 parameters (IUPred2A iupred2a_lib.py anchor2(); identical in IUPred3 iupred3_lib.py and
+    // reproducing the live iupred2a.elte.hu server output, see DISORDER-MORF-001 Evidence).
+    // Score S_k = (E_gain,k(w1) − E_gain,0) × (I_k(w2) − I_0) — Mészáros 2018, with a correction term
+    // and a logistic calibration.
+    private const int Anchor2LocalWindow = 41;          // w1: local-sequence half-window
+    private const int Anchor2IupredWindow = 30;         // w2: IUPred smoothing half-window
+    private const int Anchor2EnergySmoothingWindow = 5; // energy-gain smoothing half-window (applied twice)
+    private const double Anchor2ParA = 0.0013;
+    private const double Anchor2ParB = 0.26;            // E_gain,0
+    private const double Anchor2ParC = 0.43;            // I_0
+    private const double Anchor2SigmoidSlope = -22.97968;
+    private const double Anchor2SigmoidCentre = 0.0116;
+
+    /// <summary>
+    /// Parameter tables of IUPred2 (long) and ANCHOR2 as distributed in the IUPred2A
+    /// <c>data/</c> directory (<c>iupred2_long_energy_matrix</c>, <c>long_histogram</c>,
+    /// <c>anchor2_energy_matrix</c>, <c>anchor2_interface_comp</c>).
+    /// </summary>
+    /// <remarks>
+    /// The tables are the property of Eötvös Loránd University and are distributed only under the
+    /// IUPred2A academic licence (no redistribution, no commercial use), so they are <b>not</b>
+    /// bundled with Seqeron. A licensed user loads them from their own IUPred2A installation with
+    /// <see cref="LoadFromDirectory(string)"/> or <see cref="Load(TextReader, TextReader, TextReader, TextReader)"/>.
+    /// Parsing follows IUPred2A <c>read_matrix</c> / <c>read_histo</c> exactly: matrix lines are
+    /// <c>AA1 AA2 value</c>; histogram lines starting with <c>#</c> are skipped, column 2 gives the
+    /// energy-bin positions (their minimum and maximum define the range) and the last column the
+    /// disorder probability; the bin step is <c>(max − min) / binCount</c>; interface-composition
+    /// lines are <c>index AA fraction</c>.
+    /// </remarks>
+    public sealed class Iupred2aParameters
+    {
+        internal readonly double[,] IupredLongMatrix;
+        internal readonly double[] Histogram;
+        internal readonly double HistogramMin;
+        internal readonly double HistogramMax;
+        internal readonly double HistogramStep;
+        internal readonly double[,] Anchor2Matrix;
+        internal readonly (char Residue, double Fraction)[] InterfaceComposition;
+
+        private Iupred2aParameters(
+            double[,] iupredLongMatrix, double[] histogram, double histogramMin, double histogramMax,
+            double[,] anchor2Matrix, (char, double)[] interfaceComposition)
+        {
+            IupredLongMatrix = iupredLongMatrix;
+            Histogram = histogram;
+            HistogramMin = histogramMin;
+            HistogramMax = histogramMax;
+            HistogramStep = (histogramMax - histogramMin) / histogram.Length;
+            Anchor2Matrix = anchor2Matrix;
+            InterfaceComposition = interfaceComposition;
+        }
+
+        /// <summary>
+        /// Loads the four IUPred2A parameter tables from readers (formats as in the class remarks).
+        /// </summary>
+        /// <exception cref="ArgumentNullException">Any reader is null.</exception>
+        /// <exception cref="FormatException">A line is malformed or the histogram has no bins.</exception>
+        public static Iupred2aParameters Load(
+            TextReader iupred2LongEnergyMatrix,
+            TextReader longHistogram,
+            TextReader anchor2EnergyMatrix,
+            TextReader anchor2InterfaceComposition)
+        {
+            ArgumentNullException.ThrowIfNull(iupred2LongEnergyMatrix);
+            ArgumentNullException.ThrowIfNull(longHistogram);
+            ArgumentNullException.ThrowIfNull(anchor2EnergyMatrix);
+            ArgumentNullException.ThrowIfNull(anchor2InterfaceComposition);
+
+            var iupredMatrix = ReadEnergyMatrix(iupred2LongEnergyMatrix);
+            var anchorMatrix = ReadEnergyMatrix(anchor2EnergyMatrix);
+
+            var histogram = new List<double>();
+            double hMin = double.PositiveInfinity, hMax = double.NegativeInfinity;
+            foreach (var fields in ReadFields(longHistogram, skipComments: true))
+            {
+                if (fields.Length < 2)
+                    throw new FormatException("IUPred2A histogram line needs at least two columns.");
+                double position = ParseDouble(fields[1]);
+                if (position < hMin) hMin = position;
+                if (position > hMax) hMax = position;
+                histogram.Add(ParseDouble(fields[^1]));
+            }
+            if (histogram.Count == 0)
+                throw new FormatException("IUPred2A histogram contains no bins.");
+
+            var composition = new List<(char, double)>();
+            foreach (var fields in ReadFields(anchor2InterfaceComposition, skipComments: false))
+            {
+                if (fields.Length < 3 || fields[1].Length != 1)
+                    throw new FormatException("ANCHOR2 interface-composition line must be 'index AA fraction'.");
+                composition.Add((char.ToUpperInvariant(fields[1][0]), ParseDouble(fields[2])));
+            }
+
+            return new Iupred2aParameters(iupredMatrix, histogram.ToArray(), hMin, hMax, anchorMatrix, composition.ToArray());
+        }
+
+        /// <summary>
+        /// Loads the tables from an IUPred2A <c>data</c> directory (or its parent): files
+        /// <c>iupred2_long_energy_matrix</c>, <c>long_histogram</c>, <c>anchor2_energy_matrix</c>,
+        /// <c>anchor2_interface_comp</c>.
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="dataDirectory"/> is null or empty.</exception>
+        /// <exception cref="FileNotFoundException">A table file is missing.</exception>
+        public static Iupred2aParameters LoadFromDirectory(string dataDirectory)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(dataDirectory);
+            string dir = File.Exists(Path.Combine(dataDirectory, "long_histogram"))
+                ? dataDirectory
+                : Path.Combine(dataDirectory, "data");
+            using var m = new StreamReader(Path.Combine(dir, "iupred2_long_energy_matrix"));
+            using var h = new StreamReader(Path.Combine(dir, "long_histogram"));
+            using var a = new StreamReader(Path.Combine(dir, "anchor2_energy_matrix"));
+            using var c = new StreamReader(Path.Combine(dir, "anchor2_interface_comp"));
+            return Load(m, h, a, c);
+        }
+
+        private static double[,] ReadEnergyMatrix(TextReader reader)
+        {
+            var matrix = new double[128, 128];
+            foreach (var fields in ReadFields(reader, skipComments: false))
+            {
+                if (fields.Length < 3 || fields[0].Length != 1 || fields[1].Length != 1)
+                    throw new FormatException("IUPred2A energy-matrix line must be 'AA1 AA2 value'.");
+                char a = char.ToUpperInvariant(fields[0][0]), b = char.ToUpperInvariant(fields[1][0]);
+                if (a >= 128 || b >= 128)
+                    throw new FormatException("IUPred2A energy-matrix residue codes must be ASCII letters.");
+                matrix[a, b] = ParseDouble(fields[2]);
+            }
+            return matrix;
+        }
+
+        private static IEnumerable<string[]> ReadFields(TextReader reader, bool skipComments)
+        {
+            string? line;
+            while ((line = reader.ReadLine()) != null)
+            {
+                if (skipComments && line.StartsWith('#'))
+                    continue;
+                var fields = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                if (fields.Length > 0)
+                    yield return fields;
+            }
+        }
+
+        private static double ParseDouble(string s) =>
+            double.Parse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// IUPred2 "long" per-residue disorder probability (Dosztányi et al. 2005, J Mol Biol 347:827 /
+    /// Bioinformatics 21:3433; IUPred2A, Mészáros et al. 2018, NAR 46:W329): the pairwise energy of each
+    /// residue with the amino-acid composition of its sequence neighbourhood (residues 2–100 positions
+    /// away on each side) is estimated from the energy-predictor matrix, averaged over a ±10 window
+    /// (truncated at the termini) and converted to a disorder probability with the IUPred2A histogram.
+    /// </summary>
+    /// <remarks>
+    /// Faithful to IUPred2A <c>iupred2a_lib.iupred(seq, 'long')</c>: the input is upper-cased (as the
+    /// IUPred2A server does since 2018-07-13); characters without a matrix entry contribute 0 energy but
+    /// count in the neighbourhood composition denominator. Energies ≤ min + 2·step map to 1, ≥ max − 2·step
+    /// to 0, otherwise to <c>histogram[⌊(E − min)·(1/step)⌋]</c>.
+    /// Cross-checked against the live iupred2a.elte.hu server (TP53 P04637, 393 residues, max |Δ| ≤ 5e-5 =
+    /// the server's 4-decimal rounding).
+    /// </remarks>
+    /// <param name="sequence">Protein sequence (case-insensitive). Null/empty → empty array.</param>
+    /// <param name="parameters">IUPred2A tables (licensed, user-supplied).</param>
+    /// <returns>Per-residue disorder probability in [0, 1].</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    public static double[] PredictIupred2Long(string sequence, Iupred2aParameters parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        if (string.IsNullOrEmpty(sequence))
+            return Array.Empty<double>();
+        string seq = sequence.ToUpperInvariant();
+        return Iupred2LongCore(seq, parameters);
+    }
+
+    private static double[] Iupred2LongCore(string seq, Iupred2aParameters p)
+    {
+        int n = seq.Length;
+        var energy = new double[n];
+        for (int i = 0; i < n; i++)
+            energy[i] = NeighbourhoodEnergy(seq, i, Iupred2LongLowerCut, Iupred2LongUpperCut, p.IupredLongMatrix);
+
+        var weighted = SmoothIupred(energy, Iupred2LongSmoothingWindow);
+
+        var scores = new double[n];
+        double lowLimit = p.HistogramMin + 2 * p.HistogramStep;
+        double highLimit = p.HistogramMax - 2 * p.HistogramStep;
+        double inverseStep = 1 / p.HistogramStep;
+        for (int i = 0; i < n; i++)
+        {
+            double v = weighted[i];
+            if (v <= lowLimit)
+                scores[i] = 1;
+            else if (v >= highLimit)
+                scores[i] = 0;
+            else
+                scores[i] = p.Histogram[(int)((v - p.HistogramMin) * inverseStep)];
+        }
+        return scores;
+    }
+
+    /// <summary>
+    /// ANCHOR2 per-residue probability of belonging to a disordered binding region
+    /// (Mészáros, Erdős &amp; Dosztányi 2018, NAR 46:W329-W337; ANCHOR: Mészáros et al. 2009,
+    /// PLoS Comput Biol 5:e1000376, Dosztányi et al. 2009, Bioinformatics 25:2745).
+    /// </summary>
+    /// <remarks>
+    /// <para>Score S_k = (E_gain,k(w1) − E_gain,0) × (I_k(w2) − I_0) (Mészáros 2018), where E_gain is the
+    /// energy gained by interacting with a globular-protein interface (ANCHOR2 energy matrix against the
+    /// interface composition) instead of the local sequence environment (residues 2–41 positions away),
+    /// smoothed twice over ±5; I_k is the IUPred2 long score averaged over ±30. As in the reference
+    /// implementation, a sign flip applies when both factors are below their offsets, a correction
+    /// <c>a/(I − I_0) + E_gain,0</c> is added when I &gt; I_0 − a/E_gain,0 and E_gain &lt; 0, and the result is
+    /// calibrated with the logistic 1/(1 + e^(−22.97968·(S − 0.0116))); w1 = 41, w2 = 30, a = 0.0013,
+    /// E_gain,0 = 0.26, I_0 = 0.43.</para>
+    /// <para>Port of IUPred2A <c>iupred2a_lib.anchor2</c> (also IUPred3 <c>iupred3_lib.anchor2</c>);
+    /// reproduces the live iupred2a.elte.hu ANCHOR2 output for TP53 (P04637) to within the server's
+    /// 4-decimal rounding (max |Δ| ≤ 5e-5 over 393 residues).</para>
+    /// </remarks>
+    /// <param name="sequence">Protein sequence (case-insensitive). Null/empty → empty array.</param>
+    /// <param name="parameters">IUPred2A tables (licensed, user-supplied).</param>
+    /// <returns>Per-residue ANCHOR2 probability in (0, 1).</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    public static double[] PredictAnchor2(string sequence, Iupred2aParameters parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        if (string.IsNullOrEmpty(sequence))
+            return Array.Empty<double>();
+        string seq = sequence.ToUpperInvariant();
+        int n = seq.Length;
+
+        var iupred = SmoothIupred(Iupred2LongCore(seq, parameters), Anchor2IupredWindow);
+
+        var gain = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            double local = NeighbourhoodEnergy(seq, i, 1, Anchor2LocalWindow, parameters.Anchor2Matrix);
+            double interfaceEnergy = 0;
+            char r = seq[i];
+            if (r < 128)
+                foreach (var (aa, fraction) in parameters.InterfaceComposition)
+                    if (aa < 128)
+                        interfaceEnergy += parameters.Anchor2Matrix[r, aa] * fraction;
+            gain[i] = local - interfaceEnergy;
+        }
+        gain = SmoothIupred(SmoothIupred(gain, Anchor2EnergySmoothingWindow), Anchor2EnergySmoothingWindow);
+
+        double iupredLimit = Anchor2ParC - (Anchor2ParA / Anchor2ParB);
+        var scores = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            double sign = 1;
+            if (gain[i] < Anchor2ParB && iupred[i] < Anchor2ParC)
+                sign = -1;
+            double corr = 0;
+            if (iupred[i] > iupredLimit && gain[i] < 0)
+                corr = (Anchor2ParA / (iupred[i] - Anchor2ParC)) + Anchor2ParB;
+            double s = sign * (gain[i] + corr - Anchor2ParB) * (iupred[i] - Anchor2ParC);
+            scores[i] = 1 / (1 + Math.Pow(Math.E, Anchor2SigmoidSlope * (s - Anchor2SigmoidCentre)));
+        }
+        return scores;
+    }
+
+    /// <summary>
+    /// Predicts disordered binding regions (MoRF-like segments) with ANCHOR2: maximal runs of residues
+    /// whose ANCHOR2 probability exceeds <see cref="Anchor2BindingCutoff"/> (0.5, Mészáros 2018).
+    /// </summary>
+    /// <remarks>
+    /// Published-method alternative to the TOP-IDP dip heuristic <see cref="PredictMoRFs"/>. ANCHOR2 has
+    /// no published region-length filter, so <paramref name="minLength"/> defaults to 1 (every run is
+    /// reported). <c>Score</c> is the mean ANCHOR2 probability over the run.
+    /// </remarks>
+    /// <param name="sequence">Protein sequence (case-insensitive).</param>
+    /// <param name="parameters">IUPred2A tables (licensed, user-supplied).</param>
+    /// <param name="minLength">Minimum reported run length (default 1).</param>
+    /// <returns>Regions ordered by start: (Start, End inclusive 0-based, mean ANCHOR2 score).</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minLength"/> &lt; 1.</exception>
+    public static IReadOnlyList<(int Start, int End, double Score)> PredictMoRFsAnchor2(
+        string sequence, Iupred2aParameters parameters, int minLength = 1)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        ArgumentOutOfRangeException.ThrowIfLessThan(minLength, 1);
+        var scores = PredictAnchor2(sequence, parameters);
+        var regions = new List<(int Start, int End, double Score)>();
+        int i = 0;
+        while (i < scores.Length)
+        {
+            if (scores[i] <= Anchor2BindingCutoff)
+            {
+                i++;
+                continue;
+            }
+            int start = i;
+            double sum = 0;
+            while (i < scores.Length && scores[i] > Anchor2BindingCutoff)
+                sum += scores[i++];
+            int length = i - start;
+            if (length >= minLength)
+                regions.Add((start, i - 1, sum / length));
+        }
+        return regions;
+    }
+
+    /// <summary>
+    /// IUPred2A <c>aa_freq</c> + energy sum: Σ_aa M[seq[i], aa] · f(aa) over the composition of
+    /// seq[max(0, i − upper) .. max(0, i − lower)) ++ seq[i + lower + 1 .. i + upper], summed in order of
+    /// first occurrence (as the Python dict) so the result is bit-compatible with the reference.
+    /// </summary>
+    private static double NeighbourhoodEnergy(string seq, int i, int lower, int upper, double[,] matrix)
+    {
+        int n = seq.Length;
+        int leftStart = Math.Max(0, i - upper), leftEnd = Math.Max(0, i - lower);
+        int rightStart = Math.Min(n, i + lower + 1), rightEnd = Math.Min(n, i + upper + 1);
+        int total = (leftEnd - leftStart) + Math.Max(0, rightEnd - rightStart);
+        if (total == 0)
+            return 0;
+
+        Span<int> counts = stackalloc int[128];
+        Span<char> order = stackalloc char[128];
+        int distinct = 0;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            int from = pass == 0 ? leftStart : rightStart, to = pass == 0 ? leftEnd : rightEnd;
+            for (int k = from; k < to; k++)
+            {
+                char c = seq[k];
+                if (c >= 128) continue; // no matrix entry → contributes exactly 0 (counted in total)
+                if (counts[c]++ == 0) order[distinct++] = c;
+            }
+        }
+
+        char r = seq[i];
+        if (r >= 128)
+            return 0;
+        double energy = 0;
+        for (int k = 0; k < distinct; k++)
+        {
+            char c = order[k];
+            energy += matrix[r, c] * ((double)counts[c] / total);
+        }
+        return energy;
+    }
+
+    /// <summary>IUPred2A <c>smooth</c>: mean over [max(0, i − w), min(n, i + w + 1)).</summary>
+    private static double[] SmoothIupred(double[] values, int window)
+    {
+        int n = values.Length;
+        var result = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            int from = Math.Max(0, i - window), to = Math.Min(n, i + window + 1);
+            double sum = 0;
+            for (int k = from; k < to; k++) sum += values[k];
+            result[i] = sum / (to - from);
+        }
+        return result;
     }
 
     #endregion

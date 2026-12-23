@@ -1,0 +1,28 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+V40	narrow Link: the check of a damaged parent depth is dropped (a container whose pyramid is damaged is walked)	MsNavigators.cs	SURVIVED	2	-		181
+V43	narrow Link: the check of the PSI pair against its order is dropped	MsNavigators.cs	SURVIVED	2	-		152
+V45	narrow Link: the check of the PSI values against the text length is dropped	MsNavigators.cs	SURVIVED	2	-		173
+W33	long Link: the check of the parent depth is dropped	MsNavigators.cs	SURVIVED	2	-		162
+S11	the forward start of a reverse-strand match forgets the length of the match	MatchingStatistics.cs	killed	1	yes	Convention11_TheReverseCoordinate_IsTheForwardCoordinateOfTheMatch;TheStrandModes_EqualTheOracle_OnBothAlphabets(False);TheStrandModes_EqualTheOracle_OnBothAlphabets(True)	136
+S18	Fill with counts: the count written is the length of the match	MatchingStatistics.cs	killed	1	yes	ZeroLength_MapsToCountZero;Fill_EqualsOracle_Lengths_Counts_Positions;Fill_IsASinkOverTheOneLoop	198
+S24	Fill with strand: the reverse strand is walked with the DNA alphabet whatever the alphabet given	MatchingStatistics.cs	SURVIVED	2	-		272
+R01	a container that has the section is given a second one	EsaRmqWriter.cs	killed	1	no	ACrashAfterTheHeaderAndBeforeTheCopyIsDeleted_LeavesTheFinishedContainer_AndTheNextCallDeletesTheCopy;ASecondCall_AndAContainerBuiltWithTheSection_AreNotChanged_AndReturnZero	120
+R11	the data past FILE_SIZE (a crashed call) are not cut off	EsaRmqWriter.cs	killed	1	no	ACrashAfterTheDataAndBeforeTheHeader_IsRepairedByTheNextCall	109
+R14	a failed call leaves its data in the file (no rollback)	EsaRmqWriter.cs	killed	1	no	ACancelledCall_LeavesTheContainerAsItWas;ADamagedSectionTable_IsInvalidData_ByName_AndTheFileIsNotTouched(a;AnOverflowListThatDoesNotMatchTheEscapes_IsInvalidData_AndTheFileEndsAsItWas (+1)	105
+R18	a header page that does not parse is not put back from the copy	EsaRmqWriter.cs	killed	1	no	ACrashInTheWriteOfTheHeaderPage_IsPutBackFromTheCopy_AndTheCallIsFinished;ARestoredPage_IsOnTheDiskBeforeTheCopyIsDeleted_EvenWhenTheCallIsThenCancelled;ATornPageWithACopyThatIsNotAPage_IsRefusedByName_AndNothingIsDeleted	113
+R38	the number of unconsumed pairs counts the pairs loaded, not the ones consumed	EsaRmqWriter.cs	killed	1	no	ADamagedSectionTable_IsInvalidData_ByName_AndTheFileIsNotTouched(a	114
+R39	a pair for a lower rank is accepted for the escape	EsaRmqWriter.cs	SURVIVED	1	-		103
+R40	a pair for a higher rank is accepted for the escape	EsaRmqWriter.cs	killed	1	no	AnOverflowListThatDoesNotMatchTheEscapes_IsInvalidData_AndTheFileEndsAsItWas	92
+R41	the pairs are read from the start of the overflow section, not from the pairs loaded so far	EsaRmqWriter.cs	SURVIVED	3	-		183
+R42	the buffer of level 0 is written at the start of the section whenever it is full	EsaRmqWriter.cs	killed	3	yes	AddRmqSection_OverACopyOfAContainer_HoldsA1_EqualsTheBuildersSection_AndTheCancelledCallLeavesTheContainerAsItWas	196
+R43	the buffer of level 0 is not flushed when it is full	EsaRmqWriter.cs	killed	3	yes	AddRmqSection_OverACopyOfAContainer_HoldsA1_EqualsTheBuildersSection_AndTheCancelledCallLeavesTheContainerAsItWas	124
+R44	the CRC-32C is not advanced over the bytes of level 0	EsaRmqWriter.cs	BUILD-FAIL	-	-	IDE0055	55
+R45	the CRC-32C is not advanced over the upper levels	EsaRmqWriter.cs	BUILD-FAIL	-	-	IDE0055	49
+R46	the upper levels are written at the start of the section	EsaRmqWriter.cs	killed	1	yes	AContainerBuiltWithoutPsi_GetsTheSectionToo;AContainerOfAResumableBuild_GetsTheSection_AndIsOpenedAndQueriedAsAfterTheOption;ACrashAfterTheDataAndBeforeTheHeader_IsRepairedByTheNextCall (+16)	90
+R47	the table entry has the REQUIRED flag	EsaRmqWriter.cs	killed	1	yes	AContainerBuiltWithoutPsi_GetsTheSectionToo;AContainerOfAResumableBuild_GetsTheSection_AndIsOpenedAndQueriedAsAfterTheOption;ACrashAfterTheDataAndBeforeTheHeader_IsRepairedByTheNextCall (+26)	81
+R48	the table entry has the wrong fanout	EsaRmqWriter.cs	killed	1	yes	AContainerBuiltWithoutPsi_GetsTheSectionToo;AContainerOfAResumableBuild_GetsTheSection_AndIsOpenedAndQueriedAsAfterTheOption;ACrashAfterTheDataAndBeforeTheHeader_IsRepairedByTheNextCall (+26)	93
+R49	FILE_SIZE of the new page is the start of the section	EsaRmqWriter.cs	killed	1	yes	AContainerBuiltWithoutPsi_GetsTheSectionToo;AContainerOfAResumableBuild_GetsTheSection_AndIsOpenedAndQueriedAsAfterTheOption;ACrashAfterTheDataAndBeforeTheHeader_IsRepairedByTheNextCall (+26)	86
+R50	the new section is put first in the table	EsaRmqWriter.cs	killed	1	yes	AContainerBuiltWithoutPsi_GetsTheSectionToo;ACrashAfterTheDataAndBeforeTheHeader_IsRepairedByTheNextCall;ACrashInTheWriteOfTheHeaderPage_IsPutBackFromTheCopy_AndTheCallIsFinished (+25)	86
+R51	the read of the LCP section starts one entry late	EsaRmqWriter.cs	killed	1	yes	AContainerBuiltWithoutPsi_GetsTheSectionToo;AContainerOfAResumableBuild_GetsTheSection_AndIsOpenedAndQueriedAsAfterTheOption;ACrashAfterTheDataAndBeforeTheHeader_IsRepairedByTheNextCall (+17)	84
+R52	the gap before the section is not zeroed (the file system zero-fills a write past the end: equivalent)	EsaRmqWriter.cs	BUILD-FAIL	-	-	S1144	52
+R53	the cancellation is not checked	EsaRmqWriter.cs	BUILD-FAIL	-	-	IDE0055	43

@@ -14,10 +14,10 @@ Detect insertions and deletions (indels) between two DNA sequences.
 
 ## Description
 
-Globally aligns the query against the reference (via `call_variants`) and returns the insertions and
-deletions together, filtering out substitutions. Insertions use the gap sentinel `-` as
-`referenceAllele`; deletions use `-` as `alternateAllele`. Each indel carries a 0-based reference
-`position` and a `type` of `Insertion` or `Deletion`.
+Globally aligns the query against the reference with affine gap costs (as `call_variants`) and returns
+the insertions and deletions. One variant per contiguous inserted or deleted block; insertions use `-` as
+`referenceAllele` and the whole inserted block as `alternateAllele`, deletions the reverse. `position`
+is 0-based.
 
 ## Core Documentation Reference
 

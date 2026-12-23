@@ -2822,11 +2822,11 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "predict_morfs", Title = "Disorder — MoRF Prediction", ReadOnly = true)]
-    [Description("Predicts Molecular Recognition Features within IDRs by hydropathy enrichment (heuristic, Mohan 2006-inspired).")]
+    [Description("Predicts Molecular Recognition Features as ordered dips (smoothed TOP-IDP disorder < 0.5) flanked by disorder on both sides, 10-70 residues (Cheng/Oldfield dip definition, Mohan 2006 length band; heuristic, not a trained predictor).")]
     public static PredictMorfsResult PredictMorfs(
         [Description("Protein sequence.")] string sequence,
-        [Description("Minimum MoRF length (default 10).")] int minLength = 10,
-        [Description("Maximum MoRF length (default 25).")] int maxLength = 25)
+        [Description("Minimum MoRF length (default 10, Mohan 2006).")] int minLength = 10,
+        [Description("Maximum MoRF length (default 70, Mohan 2006).")] int maxLength = 70)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));

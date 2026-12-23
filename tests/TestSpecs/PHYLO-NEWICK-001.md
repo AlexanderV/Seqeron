@@ -27,7 +27,7 @@
 |----|-----------|--------|
 | N1 | Newick string MUST end with semicolon | Wikipedia Grammar: `Tree → Subtree ";"` |
 | N2 | Leaf count in parsed tree MUST match leaf names in string | Wikipedia Grammar: leaves are `Name` productions |
-| N3 | Round-trip (ToNewick → ParseNewick) MUST preserve topology | Wikipedia Grammar: unambiguous binary structure |
+| N3 | Round-trip (ToNewick → ParseNewick) MUST preserve topology | Wikipedia Grammar: unambiguous nested structure |
 | N4 | Round-trip MUST preserve leaf names | Wikipedia Grammar: `Leaf → Name` |
 | N5 | Branch lengths are real numbers after `:` | Wikipedia Grammar: `Length → empty \| ":" number` |
 | N6 | ParseNewick on empty/null MUST throw ArgumentException | Wikipedia Grammar: at minimum `Subtree ";"` required |
@@ -94,6 +94,7 @@
 | Root branch length | `"(A,B):0.0;"` | Parse root branch length | Olsen Grammar: `tree ==> ... [:branch_length] ;` | M14 |
 | Root name + length | `"(A,B)Root:0.5;"` | Parse root name and length | Olsen Grammar | M15 |
 | Invalid internal name | `ToNewick` of UPGMA tree | Omit metacharacter names | Olsen: unquoted label restrictions | M18 |
+| Non-numeric branch length | `"(A:,B);"`, `"(A:1.2.3,B:e);"`, `"(A,B):;"` | `FormatException` | Felsenstein: a real number after the colon; Olsen: `branch_length ==> signed_number \| unsigned_number` | `ParseNewick_MalformedBranchLength_Throws` |
 
 ---
 
@@ -178,7 +179,6 @@ These are intentional scope boundaries, documented with their spec basis.
 
 | Limitation | Spec Reference | Rationale |
 |------------|---------------|-----------|
-| Binary trees only | Wikipedia Grammar: `BranchSet → Branch \| Branch "," BranchSet` supports N children; implementation restricted to 2 | UPGMA/NJ produce bifurcating trees; multifurcation not needed for current algorithms |
 | Quoted names (serializer) | Olsen: `quoted_label ==> ' string '`; serializer never quotes. `ParseNewick` reads single-quoted labels and whitespace between tokens (B13 F52, see "Post-completion addition" below) | Serializer out of scope |
 | No `[]` comments | Wikipedia Notes: "Comments are enclosed in square brackets"; not implemented | Out of scope; no use case for comment parsing |
 | No underscore→blank | PHYLIP: "underscore stands for a blank"; not implemented | Out of scope; no taxa use underscores |
@@ -200,3 +200,15 @@ These are intentional scope boundaries, documented with their spec basis.
 
 Rule (PHYLIP Newick spec, Felsenstein): space, tab, CR, LF may occur between ALL tokens (`( , ) : ;`, around labels and numbers); unquoted labels end at whitespace; `'...'` quoted labels keep inner blanks (`''` = quote); underscore kept (Biopython 1.88); errors/MaxParseDepth unchanged.
 Tests (PhylogeneticAnalyzer_NewickIO_Tests.cs, region "Whitespace between tokens"): `ParseNewick_WhitespaceBetweenTokens_MatchesBiopython` (12 Biopython 1.88 cases), `_EachWhitespaceKind_BeforeOpenParen`, `_WhitespaceEverywhere_EqualsCompactForm`, `_QuotedLabel_KeepsInnerBlanksAndEscapes`, `_UnquotedLabelEndsAtWhitespace_UnderscoreKept`, `_UnbalancedWithWhitespace_Throws`, `_TrailingGarbageWithWhitespace_Throws`, `_UnterminatedQuote_Throws`, `_DepthGuard_WithWhitespace`, `_TargetScanRawExcerpts_EqualStrippedForm`, `_TargetScanFullRawFiles_MatchBiopython`.
+
+---
+
+## B16 review addition (2026-12-23): writer quoting, lossless lengths, comments, strict numbers
+
+Supersedes the "Binary trees only", "F4 precision", "No [] comments", "No underscore" and "serializer never quotes" rows above, and M18 (internal labels are now quoted, not omitted; builder trees have unlabelled internal nodes).
+
+- `ToNewick` single-quotes labels containing whitespace, `( ) [ ] ' : ; , _` (`''` = quote); writes branch lengths in shortest round-trip form; writes a non-zero root length; throws for non-finite lengths.
+- `ParseNewick` skips nested `[...]` comments; a `:` without a finite number throws `FormatException`; `ParseNewick(s, convertUnderscores: true)` applies the PHYLIP underscore rule.
+
+Sources: PHYLIP newicktree.html, Olsen newick_doc.html; references Biopython 1.89 `Bio/Phylo/NewickIO.py`, scikit-bio 0.7.4 `skbio/io/format/newick.py`.
+Tests: region "Writer quoting, lossless lengths, comments, strict numbers (B16 review)" in PhylogeneticAnalyzer_NewickIO_Tests.cs.
