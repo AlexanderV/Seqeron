@@ -59,6 +59,82 @@ public class OncologyAnalyzer_BundledKnownFusions_Tests
         });
     }
 
+    // A2-4: Arriba calls a deletion shorter than 400 kb "deletion/read-through" (output_fusions.cpp): the flag leaves open whether a fusion gene or a read-through transcript was found.
+    // Every Mitelman pair whose genes lie within 400 kb on the bundled coordinates must be found with the geometry, without it, and with the flag set.
+    [TestCase(OncologyAnalyzer.HumanAssembly.GRCh38)]
+    [TestCase(OncologyAnalyzer.HumanAssembly.GRCh37)]
+    public void MitelmanFusions_WithinReadThroughDistance_AreFoundWithAndWithoutGeometry(OncologyAnalyzer.HumanAssembly assembly)
+    {
+        IReadOnlyDictionary<string, string> known = OncologyAnalyzer.GetBundledMitelmanFusions();
+        var flagged = new SortedSet<string>(StringComparer.Ordinal);
+        var tested = new HashSet<string>();
+        Assert.Multiple(() =>
+        {
+            foreach (var (gene5, gene3, geometry) in PairsWithinReadThroughDistance(assembly))
+            {
+                string designation = gene5 + "::" + gene3;
+                var candidate = new OncologyAnalyzer.FusionCandidate(gene5, gene3, 3, 3, 4);
+                OncologyAnalyzer.FusionCall with = OncologyAnalyzer.DetectFusions([candidate with { Geometry = geometry }]).Single();
+                OncologyAnalyzer.FusionCall without = OncologyAnalyzer.DetectFusions([candidate]).Single();
+                var expected = new OncologyAnalyzer.KnownFusionMatch(designation, true, "Mitelman");
+                Assert.That(OncologyAnalyzer.MatchKnownFusions(with, known), Is.EqualTo(expected), $"{designation} with geometry");
+                Assert.That(OncologyAnalyzer.MatchKnownFusions(without, known), Is.EqualTo(expected), $"{designation} without geometry");
+                Assert.That(OncologyAnalyzer.MatchKnownFusions(without with { IsReadThrough = true }, known), Is.EqualTo(expected), $"{designation} flagged");
+                tested.Add(designation);
+                if (with.IsReadThrough)
+                {
+                    flagged.Add(designation);
+                }
+            }
+
+            // Counted with a script on the release files; the other pairs lie on opposite strands or in the reverse order (inversion, duplication).
+            Assert.That(tested, Has.Count.EqualTo(55));
+            Assert.That(flagged, Is.EqualTo(new[] { "DNAJB1::PRKACA", "EIF3E::RSPO2", "GOPC::ROS1", "MTAP::CDKN2B-AS1", "P2RY8::CRLF2", "STIL::TAL1" }));
+        });
+    }
+
+    // The 5' gene is transcribed towards the breakpoint, the 3' gene away from it; gene1 is the one with the lower breakpoint (Arriba). The breakpoints are the facing ends of the two gene ranges.
+    private static IEnumerable<(string Gene5, string Gene3, OncologyAnalyzer.FusionBreakpointGeometry Geometry)> PairsWithinReadThroughDistance(OncologyAnalyzer.HumanAssembly assembly)
+    {
+        string[] pair = [];
+        foreach (string line in OncologyAnalyzer.GetBundledArribaKnownFusionLines(assembly))
+        {
+            if (line.StartsWith('#'))
+            {
+                pair = line[1..].Split('\t');
+                continue;
+            }
+
+            string[] columns = line.Split('\t');
+            var five = Range(columns[0]);
+            var three = Range(columns[1]);
+            if (five.Contig != three.Contig)
+            {
+                continue;
+            }
+
+            bool fiveIsLower = five.Start <= three.Start;
+            var (low, high) = fiveIsLower ? (five, three) : (three, five);
+            if (high.Start - low.End >= 400_000)
+            {
+                continue;
+            }
+
+            var direction5 = five.Forward ? OncologyAnalyzer.BreakpointDirection.Downstream : OncologyAnalyzer.BreakpointDirection.Upstream;
+            var direction3 = three.Forward ? OncologyAnalyzer.BreakpointDirection.Upstream : OncologyAnalyzer.BreakpointDirection.Downstream;
+            yield return (pair[0], pair[1], new OncologyAnalyzer.FusionBreakpointGeometry(
+                low.Contig, Math.Min(low.End, high.Start), fiveIsLower ? direction5 : direction3, low.Start, low.End, low.Forward,
+                high.Contig, Math.Max(low.End, high.Start), fiveIsLower ? direction3 : direction5, high.Start, high.End, high.Forward));
+        }
+
+        static (bool Forward, string Contig, long Start, long End) Range(string text) // "+7:151085831-151144436", or one position
+        {
+            string[] parts = text[1..].Split(':');
+            string[] bounds = parts[1].Split('-');
+            return (text[0] == '+', parts[0], long.Parse(bounds[0]), long.Parse(bounds[^1]));
+        }
+    }
+
     // Every range of the bundled files parses with the Arriba range syntax, on every human contig.
     [TestCase(OncologyAnalyzer.HumanAssembly.GRCh38)]
     [TestCase(OncologyAnalyzer.HumanAssembly.GRCh37)]

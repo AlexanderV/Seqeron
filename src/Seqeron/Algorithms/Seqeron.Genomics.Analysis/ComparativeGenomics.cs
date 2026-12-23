@@ -189,6 +189,24 @@ public static partial class ComparativeGenomics
         if (double.IsNaN(maxEValue))
             throw new ArgumentOutOfRangeException(nameof(maxEValue), "The E-value cutoff must be a number.");
 
+        return ChainSyntenicBlocks(
+            genome1Genes, genome2Genes, anchorPairs, minAnchors, maxGap, maxEValue, overlapWindow, onCollinearPair: null);
+    }
+
+    /// <summary>
+    /// The MCScanX run behind <see cref="FindSyntenicBlocksFromAnchorPairs"/>; <paramref name="onCollinearPair"/> receives
+    /// the (genome-1 id, genome-2 id) of every anchor of every reported block (MCScanX's <c>colgenes</c>).
+    /// </summary>
+    private static List<SyntenicBlock> ChainSyntenicBlocks(
+        IReadOnlyList<Gene> genome1Genes,
+        IReadOnlyList<Gene> genome2Genes,
+        IEnumerable<(string Gene1Id, string Gene2Id)> anchorPairs,
+        int minAnchors,
+        int maxGap,
+        double maxEValue,
+        int overlapWindow,
+        Action<string, string>? onCollinearPair)
+    {
         var ranks1 = RankGenes(genome1Genes);
         var ranks2 = RankGenes(genome2Genes);
 
@@ -224,9 +242,13 @@ public static partial class ComparativeGenomics
             var points = CollapseLocalRepeats(entry.Value, overlapWindow);
             int maxY = points.Max(p => p.Y.Rank);
 
+            Action<AnchorPoint>? onAnchor = onCollinearPair is null
+                ? null
+                : p => onCollinearPair((swapped ? p.Y : p.X).Gene.Id, (swapped ? p.X : p.Y).Gene.Id);
+
             // Forward pass, then the reverse pass on the flipped second axis (dagchainer.cc dag_main).
-            ChainAndCollect(points, p => p.Y.Rank, swapped, minAnchors, maxGap, maxEValue, blocks);
-            ChainAndCollect(points, p => maxY - p.Y.Rank + 1, swapped, minAnchors, maxGap, maxEValue, blocks);
+            ChainAndCollect(points, p => p.Y.Rank, swapped, minAnchors, maxGap, maxEValue, blocks, onAnchor);
+            ChainAndCollect(points, p => maxY - p.Y.Rank + 1, swapped, minAnchors, maxGap, maxEValue, blocks, onAnchor);
         }
 
         return blocks;
@@ -298,7 +320,8 @@ public static partial class ComparativeGenomics
         int minAnchors,
         int maxGap,
         double maxEValue,
-        List<SyntenicBlock> blocks)
+        List<SyntenicBlock> blocks,
+        Action<AnchorPoint>? onAnchor)
     {
         const int Root = -1;
         const int Used = -2;
@@ -368,7 +391,12 @@ public static partial class ComparativeGenomics
 
                 var block = BuildBlock(chain.Select(i => ordered[i].Point).ToList(), points, score[head], swapped);
                 if (block.EValue < maxEValue)
+                {
                     blocks.Add(block);
+                    if (onAnchor is not null)
+                        foreach (int index in chain)
+                            onAnchor(ordered[index].Point);
+                }
             }
 
             if (!done)
@@ -588,11 +616,97 @@ public static partial class ComparativeGenomics
     }
 
     /// <summary>
+    /// Shortest sequence length for which the nucleotide significance test runs: BLAST+ treats queries under 50 nt as a
+    /// separate task (<c>blastn-short</c>); two random sequences that short share almost no 5-mers (Jaccard below 0.05).
+    /// </summary>
+    private const int SignificanceTestMinLength = 50;
+
+    /// <summary>Seed length of the nucleotide significance test: the BLASTN default <c>word_size</c> (11).</summary>
+    private const int BlastnWordSize = 11;
+
+    /// <summary>
+    /// Significance gate of a nucleotide hit. 5-mers cannot separate homology from chance in DNA (4⁵ = 1024 words: two
+    /// unrelated 900-nt sequences already have a 5-mer Jaccard index of about 0.4), so the hit must also pass the E-value
+    /// cutoff 1×10⁻⁶ of Moreno-Hagelsieb &amp; Latimer (2008) as a BLASTN search would compute it: seeds are shared 11-mers,
+    /// the score is the best ungapped segment on a seeded diagonal under <see cref="SequenceAligner.BlastDna"/>
+    /// (+2/−3, the reward and penalty of BLAST+ <c>blastn</c>), and E comes from <see cref="BlastStatistics.EValue"/> with the
+    /// target gene set as database. An ungapped segment scores no higher than the gapped alignment, so no hit passes that
+    /// a gapped search would reject on score. Pairs with a sequence under 50 nt or a non-nucleotide sequence pass
+    /// (short sequences and protein 5-mers, 20⁵ words, rarely share words by chance).
+    /// </summary>
+    private static bool IsSignificantSimilarity(string query, string target, long databaseLength, int databaseSequences)
+    {
+        if (query.Length < SignificanceTestMinLength || target.Length < SignificanceTestMinLength ||
+            !IsNucleotideSequence(query) || !IsNucleotideSequence(target))
+            return true;
+
+        string q = query.ToUpperInvariant();
+        string t = target.ToUpperInvariant();
+
+        var queryWords = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        for (int i = 0; i + BlastnWordSize <= q.Length; i++)
+        {
+            string word = q.Substring(i, BlastnWordSize);
+            if (!queryWords.TryGetValue(word, out var positions))
+                queryWords[word] = positions = new List<int>();
+            positions.Add(i);
+        }
+
+        var diagonals = new HashSet<int>();
+        int score = 0;
+        for (int j = 0; j + BlastnWordSize <= t.Length; j++)
+        {
+            if (!queryWords.TryGetValue(t.Substring(j, BlastnWordSize), out var positions))
+                continue;
+
+            foreach (int i in positions)
+            {
+                if (diagonals.Add(i - j))
+                    score = Math.Max(score, BestSegmentScore(q, t, i - j));
+            }
+        }
+
+        if (score == 0)
+            return false;
+
+        var scoring = SequenceAligner.BlastDna;
+        double eValue = BlastStatistics.EValue(
+            score, BlastStatistics.GetBlastnGappedParameters(scoring), q.Length, databaseLength, databaseSequences);
+        return eValue <= DefaultRbhMaxEValue;
+    }
+
+    /// <summary>Maximum-scoring ungapped segment on the diagonal <c>queryPosition − targetPosition = diagonal</c>.</summary>
+    private static int BestSegmentScore(string query, string target, int diagonal)
+    {
+        var scoring = SequenceAligner.BlastDna;
+        int best = 0, running = 0;
+        for (int i = Math.Max(0, diagonal); i < query.Length && i - diagonal < target.Length; i++)
+        {
+            running = Math.Max(0, running + (query[i] == target[i - diagonal] ? scoring.Match : scoring.Mismatch));
+            best = Math.Max(best, running);
+        }
+
+        return best;
+    }
+
+    private static bool IsNucleotideSequence(string sequence)
+    {
+        foreach (char c in sequence)
+        {
+            if (char.ToUpperInvariant(c) is not ('A' or 'C' or 'G' or 'T' or 'U' or 'N'))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Returns the single best qualifying hit of <paramref name="query"/> among <paramref name="targets"/>.
     /// "Best" = maximum similarity score; ties are broken by larger coverage, then by ordinal gene id, so
     /// the best hit is unique and deterministic (Moreno-Hagelsieb &amp; Latimer 2008: sort hits by score,
     /// break ties deterministically). A hit qualifies only when the two genes share at least one 5-mer (a pair with no
-    /// similarity is not a hit, whatever the thresholds) and identity ≥ minIdentity and coverage ≥ minCoverage.
+    /// similarity is not a hit, whatever the thresholds), identity ≥ minIdentity, coverage ≥ minCoverage and the similarity
+    /// is significant (<see cref="IsSignificantSimilarity"/>).
     /// </summary>
     private static (Gene hit, double identity, double coverage, int alignLen)? FindBestHit(
         Gene query,
@@ -601,6 +715,17 @@ public static partial class ComparativeGenomics
         double minCoverage)
     {
         (Gene hit, double identity, double coverage, int alignLen)? best = null;
+
+        // Database of the significance test: the genes searched.
+        long databaseLength = 0;
+        int databaseSequences = 0;
+        foreach (var target in targets)
+        {
+            if (string.IsNullOrEmpty(target.Sequence))
+                continue;
+            databaseLength += target.Sequence.Length;
+            databaseSequences++;
+        }
 
         foreach (var target in targets)
         {
@@ -613,11 +738,14 @@ public static partial class ComparativeGenomics
             if (identity <= 0 || identity < minIdentity || coverage < minCoverage)
                 continue;
 
-            if (best == null ||
+            bool better = best == null ||
                 identity > best.Value.identity ||
                 (identity == best.Value.identity && coverage > best.Value.coverage) ||
                 (identity == best.Value.identity && coverage == best.Value.coverage &&
-                 string.CompareOrdinal(target.Id, best.Value.hit.Id) < 0))
+                 string.CompareOrdinal(target.Id, best.Value.hit.Id) < 0);
+
+            // The significance test is run only for a candidate that would become the best hit.
+            if (better && IsSignificantSimilarity(query.Sequence!, target.Sequence!, databaseLength, databaseSequences))
             {
                 best = (target, identity, coverage, alignLen);
             }
@@ -641,9 +769,11 @@ public static partial class ComparativeGenomics
     /// E-value ≤ 1×10⁻⁶, ≥ 50% coverage, Smith-Waterman) on protein sequences is <see cref="FindOrthologsByAlignment"/>.
     /// </para>
     /// <para>
-    /// A candidate hit qualifies only when it shares at least one 5-mer with the query and passes the significance gate (identity ≥ <paramref name="minIdentity"/>
-    /// and coverage ≥ <paramref name="minCoverage"/>, mapping the 1×10⁻⁶ E-value and ≥50% coverage gates of
-    /// Moreno-Hagelsieb &amp; Latimer 2008). The best hit is the qualifying candidate with the maximum similarity
+    /// A candidate hit qualifies only when it shares at least one 5-mer with the query, identity ≥ <paramref name="minIdentity"/>,
+    /// coverage ≥ <paramref name="minCoverage"/> (the ≥ 50% coverage gate) and, for nucleotide pairs of 50 nt or more, the similarity is
+    /// significant: BLASTN-style E-value ≤ 1×10⁻⁶ (the gate of Moreno-Hagelsieb &amp; Latimer 2008; 11-mer seed, best
+    /// ungapped segment). The 5-mer index is not a percent identity; for diverged genes use
+    /// <see cref="FindOrthologsByAlignment"/> on their proteins. The best hit is the qualifying candidate with the maximum similarity
     /// score; ties are broken deterministically (larger coverage, then ordinal gene id) so the returned matching
     /// is unique and order-independent. Each returned pair carries the actual identity, coverage, and alignment
     /// length of the hit. This is the dedicated RBH entry point; <see cref="FindOrthologs"/> applies the same
@@ -1103,45 +1233,38 @@ public static partial class ComparativeGenomics
         return rearrangement.Type;
     }
 
-    // --- CompareGenomes: pan-genome partition (Tettelin et al. 2005) + syntenic-gene fraction ---
+    // --- CompareGenomes: two-genome core/dispensable partition + fraction of collinear genes ---
     // Tettelin H, et al. (2005) PNAS 102(39):13950–13955, https://doi.org/10.1073/pnas.0506758102:
-    // the species pan-genome = "a core genome containing genes present in all strains" plus
-    // "a dispensable genome composed of genes absent from one or more strains and genes that are
-    // unique to each strain." For two genomes: a gene that has an ortholog in the other genome is
-    // CORE (conserved); a gene with no ortholog is DISPENSABLE (genome-specific). Shared genes are
-    // found as reciprocal best hits (Moreno-Hagelsieb & Latimer 2008). OverallSynteny is the
-    // "fraction of syntenic genes" (genes inside syntenic blocks ÷ smaller genome size), a standard
-    // synteny-conservation metric, clamped to ≤ 1.
+    // the pan-genome = "a core genome containing genes present in all strains" plus "a dispensable
+    // genome composed of genes absent from one or more strains and genes that are unique to each
+    // strain". For two genomes a gene with an ortholog in the other genome is CORE, a gene without
+    // one is DISPENSABLE (genome-specific). Orthologs are reciprocal best hits by default, or the
+    // pairs the caller supplies. OverallSynteny is MCScanX's "Number of collinear genes /
+    // Number of all genes" (out_utils.cc print_align).
 
-    /// <summary>Default RBH minimum similarity for the conserved-gene gate (inherited from FindReciprocalBestHits / COMPGEN-RBH-001).</summary>
+    /// <summary>Default minimum similarity of the k-mer reciprocal best hits (COMPGEN-RBH-001).</summary>
     private const double DefaultCompareMinIdentity = DefaultMinIdentity;
 
     /// <summary>
-    /// Default minimum block size passed by CompareGenomes to FindSyntenicBlocks: the MCScanX
+    /// Default minimum block size passed by CompareGenomes to the MCScanX chaining: the MCScanX
     /// <c>MATCH_SIZE</c> default (5). The MCScanX E-value cutoff (1e-5) applies as well.
     /// </summary>
     private const int DefaultCompareMinSyntenicBlockSize = DefaultMinAnchors;
 
-    /// <summary>A fraction (e.g. OverallSynteny) cannot exceed 1.0.</summary>
-    private const double MaxFraction = 1.0;
-
     /// <summary>
-    /// Performs comprehensive two-genome comparison. Partitions genes into the <b>core (conserved)</b>
-    /// set and each genome's <b>dispensable (genome-specific)</b> set following the pan-genome model of
-    /// Tettelin et al. (2005, <i>PNAS</i> 102(39):13950–13955): a gene with an ortholog in the other
-    /// genome is core; a gene with no ortholog is genome-specific. Shared genes are reciprocal best hits
-    /// (Moreno-Hagelsieb &amp; Latimer 2008). <see cref="ComparisonResult.OverallSynteny"/> is the
-    /// fraction of syntenic genes — genes inside syntenic blocks divided by the smaller genome's gene
-    /// count, clamped to ≤ 1. Orthologs, syntenic blocks, and rearrangements are produced by the
-    /// validated sub-methods (<see cref="FindReciprocalBestHits"/>, <see cref="FindSyntenicBlocks"/>,
-    /// <see cref="DetectRearrangements"/>).
+    /// Compares two gene-annotated genomes: orthologs as k-mer reciprocal best hits
+    /// (<see cref="FindReciprocalBestHits"/>), then the partition, synteny and rearrangement analysis of
+    /// <see cref="CompareGenomes(IReadOnlyList{Gene}, IReadOnlyList{Gene}, IEnumerable{OrthologPair}, int, IReadOnlyCollection{string})"/>
+    /// (all chromosomes linear). The k-mer hits suit nucleotide sequences of closely related genomes; for proteomes pass the
+    /// pairs of <see cref="FindOrthologsByAlignment"/> to the other overload.
     /// </summary>
-    /// <param name="genome1Genes">Genes of genome 1 in chromosomal order (each carrying a sequence for ortholog detection).</param>
-    /// <param name="genome2Genes">Genes of genome 2 in chromosomal order.</param>
-    /// <param name="minOrthologIdentity">Minimum RBH similarity for a conserved (shared) gene.</param>
-    /// <param name="minSyntenicBlockSize">Minimum collinear anchors per syntenic block (see remarks on the MCScanX score threshold).</param>
-    /// <returns>The comparison result: syntenic blocks, ortholog pairs, rearrangements, overall synteny, and the core/dispensable gene partition.</returns>
+    /// <param name="genome1Genes">Genes of genome 1 in chromosomal order; <see cref="Gene.GenomeId"/> names the chromosome.</param>
+    /// <param name="genome2Genes">Genes of genome 2 (same conventions).</param>
+    /// <param name="minOrthologIdentity">Minimum 5-mer Jaccard similarity of a reciprocal best hit.</param>
+    /// <param name="minSyntenicBlockSize">MCScanX <c>MATCH_SIZE</c>.</param>
+    /// <returns>The comparison result.</returns>
     /// <exception cref="ArgumentNullException">Either gene list is null.</exception>
+    /// <exception cref="ArgumentException">A gene id is repeated within one genome.</exception>
     public static ComparisonResult CompareGenomes(
         IReadOnlyList<Gene> genome1Genes,
         IReadOnlyList<Gene> genome2Genes,
@@ -1150,113 +1273,122 @@ public static partial class ComparativeGenomics
     {
         ArgumentNullException.ThrowIfNull(genome1Genes);
         ArgumentNullException.ThrowIfNull(genome2Genes);
+        ThrowIfRepeatedGeneId(genome1Genes, nameof(genome1Genes));
+        ThrowIfRepeatedGeneId(genome2Genes, nameof(genome2Genes));
 
-        // Find orthologs (the shared/core genes) as reciprocal best hits.
-        var orthologs = FindReciprocalBestHits(genome1Genes, genome2Genes, minOrthologIdentity).ToList();
+        return CompareGenomes(
+            genome1Genes, genome2Genes,
+            FindReciprocalBestHits(genome1Genes, genome2Genes, minOrthologIdentity).ToList(),
+            minSyntenicBlockSize);
+    }
 
-        // Build ortholog map
-        var orthologMap = orthologs.ToDictionary(o => o.Gene1Id, o => o.Gene2Id);
+    /// <summary>
+    /// Compares two gene-annotated genomes on given ortholog pairs, for example from
+    /// <see cref="FindOrthologsByAlignment"/> (bit-score reciprocal best hits, one-to-one) or the co-orthologs of
+    /// <see cref="FindInParanoidGroups"/> (many-to-many).
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Partition</b> (Tettelin et al. 2005, <i>PNAS</i> 102:13950): a gene with at least one ortholog is core, a gene
+    /// with none is genome-specific. <see cref="ComparisonResult.ConservedGenes"/> counts ortholog groups (connected
+    /// components of the pair graph), which equals the number of pairs when they are one-to-one; then
+    /// <c>ConservedGenes + GenomeSpecificGenes_i = |genome_i|</c>.</para>
+    /// <para><b>Synteny</b>: MCScanX blocks over all pairs; <see cref="ComparisonResult.OverallSynteny"/> is the number of
+    /// distinct genes (of both genomes) in the reported blocks divided by the number of genes of both genomes (MCScanX
+    /// "Percentage of collinear genes", inter-genome run <c>-b 2</c>).</para>
+    /// <para><b>Rearrangements</b>: <see cref="DetectRearrangements"/> needs single-copy markers, so only the pairs whose two
+    /// genes occur in no other pair are used.</para>
+    /// </remarks>
+    /// <param name="genome1Genes">Genes of genome 1 in chromosomal order; <see cref="Gene.GenomeId"/> names the chromosome.</param>
+    /// <param name="genome2Genes">Genes of genome 2 (same conventions).</param>
+    /// <param name="orthologs">Ortholog pairs (genome-1 id, genome-2 id); a repeated pair counts once.</param>
+    /// <param name="minSyntenicBlockSize">MCScanX <c>MATCH_SIZE</c>.</param>
+    /// <param name="circularChromosomes">Chromosome ids that are circular (rearrangement analysis); null: all linear.</param>
+    /// <returns>The comparison result; <see cref="ComparisonResult.Orthologs"/> holds the distinct pairs.</returns>
+    /// <exception cref="ArgumentNullException">A gene list or <paramref name="orthologs"/> is null.</exception>
+    /// <exception cref="ArgumentException">A gene id is repeated within one genome, or a pair names an unknown gene.</exception>
+    public static ComparisonResult CompareGenomes(
+        IReadOnlyList<Gene> genome1Genes,
+        IReadOnlyList<Gene> genome2Genes,
+        IEnumerable<OrthologPair> orthologs,
+        int minSyntenicBlockSize = DefaultCompareMinSyntenicBlockSize,
+        IReadOnlyCollection<string>? circularChromosomes = null)
+    {
+        ArgumentNullException.ThrowIfNull(genome1Genes);
+        ArgumentNullException.ThrowIfNull(genome2Genes);
+        ArgumentNullException.ThrowIfNull(orthologs);
+        ThrowIfRepeatedGeneId(genome1Genes, nameof(genome1Genes));
+        ThrowIfRepeatedGeneId(genome2Genes, nameof(genome2Genes));
 
-        // Find syntenic blocks
-        var syntenicBlocks = FindSyntenicBlocks(
-            genome1Genes, genome2Genes, orthologMap, minSyntenicBlockSize).ToList();
+        var pairs = orthologs.DistinctBy(o => (o.Gene1Id, o.Gene2Id)).ToList();
+        var ids1 = genome1Genes.Select(g => g.Id).ToHashSet();
+        var ids2 = genome2Genes.Select(g => g.Id).ToHashSet();
+        foreach (var pair in pairs)
+        {
+            if (!ids1.Contains(pair.Gene1Id) || !ids2.Contains(pair.Gene2Id))
+                throw new ArgumentException(
+                    $"Ortholog pair '{pair.Gene1Id}' - '{pair.Gene2Id}' names a gene absent from its genome.",
+                    nameof(orthologs));
+        }
 
-        // Detect rearrangements
-        var rearrangements = DetectRearrangements(genome1Genes, genome2Genes, orthologMap).ToList();
+        var partners1 = pairs.ToLookup(o => o.Gene1Id, o => o.Gene2Id);
+        var partners2 = pairs.ToLookup(o => o.Gene2Id, o => o.Gene1Id);
 
-        // Pan-genome partition (Tettelin et al. 2005): core = genes with an ortholog in the other
-        // genome; dispensable/genome-specific = genes with no ortholog. The RBH matching maps each
-        // gene at most once, so core + specific = genome size for each genome.
-        var orthologGenes1 = new HashSet<string>(orthologs.Select(o => o.Gene1Id));
-        var orthologGenes2 = new HashSet<string>(orthologs.Select(o => o.Gene2Id));
+        var collinear1 = new HashSet<string>();
+        var collinear2 = new HashSet<string>();
+        var syntenicBlocks = ChainSyntenicBlocks(
+            genome1Genes, genome2Genes, pairs.Select(o => (o.Gene1Id, o.Gene2Id)),
+            minSyntenicBlockSize, DefaultMaxGaps, DefaultMaxEValue, DefaultOverlapWindow,
+            (id1, id2) =>
+            {
+                collinear1.Add(id1);
+                collinear2.Add(id2);
+            });
 
-        int specific1 = genome1Genes.Count(g => !orthologGenes1.Contains(g.Id));
-        int specific2 = genome2Genes.Count(g => !orthologGenes2.Contains(g.Id));
+        var singleCopy = pairs
+            .Where(o => partners1[o.Gene1Id].Count() == 1 && partners2[o.Gene2Id].Count() == 1)
+            .ToDictionary(o => o.Gene1Id, o => o.Gene2Id);
+        var rearrangements = DetectRearrangements(genome1Genes, genome2Genes, singleCopy, circularChromosomes).ToList();
 
-        // OverallSynteny = fraction of syntenic genes = genes inside syntenic blocks ÷ smaller genome.
-        int smallerGenome = Math.Min(genome1Genes.Count, genome2Genes.Count);
-        double synteny = syntenicBlocks.Count > 0 && smallerGenome > 0
-            ? (double)syntenicBlocks.Sum(b => b.GeneCount) / smallerGenome
-            : 0;
+        int allGenes = genome1Genes.Count + genome2Genes.Count;
+        double synteny = allGenes > 0 ? (double)(collinear1.Count + collinear2.Count) / allGenes : 0;
 
         return new ComparisonResult(
             SyntenicBlocks: syntenicBlocks,
-            Orthologs: orthologs,
+            Orthologs: pairs,
             Rearrangements: rearrangements,
-            OverallSynteny: Math.Min(MaxFraction, synteny),
-            ConservedGenes: orthologs.Count,
-            GenomeSpecificGenes1: specific1,
-            GenomeSpecificGenes2: specific2);
+            OverallSynteny: synteny,
+            ConservedGenes: CountOrthologGroups(partners1, partners2),
+            GenomeSpecificGenes1: genome1Genes.Count - partners1.Count,
+            GenomeSpecificGenes2: genome2Genes.Count - partners2.Count);
     }
 
-    // --- Reversal distance: unsigned breakpoint lower bound (Bafna & Pevzner 1998) ---
-    // The reversal distance is the minimum number of reversals transforming one gene order into
-    // another. This method returns the BREAKPOINT LOWER BOUND on that distance for UNSIGNED
-    // permutations, NOT the exact (signed) Hannenhalli–Pevzner distance:
-    //   * A pair (π_i, π_{i+1}) of the extended permutation is a breakpoint iff π_{i+1} ≠ π_i + 1
-    //     — unsigned form: |π_{i+1} − π_i| ≠ 1 (Bafna & Pevzner 1998, SIAM J. Discrete Math.
-    //     11(2):224–240, §2; unsigned form per Hübotter 2020).
-    //   * A single reversal removes at most two breakpoints, so b(π) ≤ 2t ⇒ d(π) ≥ b(π)/2
-    //     (Hunter College CompBio Lecture 16).
-    //   * The smallest integer satisfying d ≥ b/2 is ⌈b/2⌉, returned as (b + 1) / 2 below.
-
-    // Breakpoint reduction cap: a reversal cuts two adjacencies, so it removes ≤ 2 breakpoints,
-    // giving the divisor in d(π) ≥ b(π)/2 (Hunter College CompBio Lecture 16; Bafna & Pevzner 1998).
-    private const int MaxBreakpointsRemovedPerReversal = 2;
-
-    /// <summary>
-    /// Calculates a lower bound on the reversal distance between two gene orders using the
-    /// <b>unsigned breakpoint</b> model of Bafna &amp; Pevzner (1998, <i>SIAM J. Discrete Math.</i>
-    /// 11(2):224–240, §2). Both inputs are treated as <b>unsigned</b> permutations of the same
-    /// marker set; the result is <c>⌈b/2⌉</c> where <c>b</c> is the number of breakpoints of the
-    /// extended relative permutation (a pair is a breakpoint iff the values are not consecutive
-    /// integers). Because a reversal removes at most two breakpoints, this value is a guaranteed
-    /// lower bound on the true reversal distance, NOT the exact signed Hannenhalli–Pevzner distance.
-    /// </summary>
-    /// <param name="permutation1">Source gene order (distinct integer marker ids).</param>
-    /// <param name="permutation2">Target gene order over the same marker set.</param>
-    /// <returns>Lower bound <c>⌈b/2⌉ ≥ 0</c> on the reversal distance.</returns>
-    /// <exception cref="ArgumentException">The two orders have different lengths.</exception>
-    public static int CalculateReversalDistance(
-        IReadOnlyList<int> permutation1,
-        IReadOnlyList<int> permutation2)
+    /// <summary>Connected components of the bipartite ortholog graph.</summary>
+    private static int CountOrthologGroups(ILookup<string, string> partners1, ILookup<string, string> partners2)
     {
-        if (permutation1.Count != permutation2.Count)
-            throw new ArgumentException("Permutations must have the same length");
-
-        int n = permutation1.Count;
-        // A permutation of fewer than two markers has no internal adjacency, hence no breakpoint.
-        if (n <= 1) return 0;
-
-        // Relabel to the relative permutation: target maps to the identity 0..n-1, so the
-        // extended permutation is (-1, relative..., n) (Hunter Lecture 16: extended = (0, π, n+1)).
-        var positionMap = new Dictionary<int, int>(n);
-        for (int i = 0; i < n; i++)
-            positionMap[permutation2[i]] = i;
-
-        var relative = permutation1.Select(x => positionMap[x]).ToList();
-
-        // Count breakpoints of the extended permutation. A pair is a breakpoint iff its two values
-        // are not consecutive integers (unsigned definition, Bafna & Pevzner 1998 §2).
-        int breakpoints = 0;
-
-        // Left sentinel boundary: (-1, relative[0]) is a breakpoint iff relative[0] != 0.
-        if (relative[0] != 0)
-            breakpoints++;
-
-        // Internal boundaries.
-        for (int i = 0; i < n - 1; i++)
+        var visited1 = new HashSet<string>();
+        var pending = new Stack<string>();
+        int groups = 0;
+        foreach (var seed in partners1)
         {
-            if (Math.Abs(relative[i + 1] - relative[i]) != 1)
-                breakpoints++;
+            if (!visited1.Add(seed.Key))
+                continue;
+
+            groups++;
+            pending.Push(seed.Key);
+            while (pending.Count > 0)
+            {
+                foreach (var id2 in partners1[pending.Pop()])
+                {
+                    foreach (var id1 in partners2[id2])
+                    {
+                        if (visited1.Add(id1))
+                            pending.Push(id1);
+                    }
+                }
+            }
         }
 
-        // Right sentinel boundary: (relative[n-1], n) is a breakpoint iff relative[n-1] != n-1.
-        if (relative[n - 1] != n - 1)
-            breakpoints++;
-
-        // Lower bound d(π) ≥ b/2; smallest satisfying integer is ⌈b/2⌉ = (b + 1) / 2.
-        return (breakpoints + 1) / MaxBreakpointsRemovedPerReversal;
+        return groups;
     }
 
     // --- Conserved gene clusters: common intervals of permutations (Uno & Yagiura 1998/2000;

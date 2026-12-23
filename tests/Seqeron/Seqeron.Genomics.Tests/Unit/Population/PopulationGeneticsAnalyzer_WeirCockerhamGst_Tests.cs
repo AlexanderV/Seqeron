@@ -297,4 +297,24 @@ public class PopulationGeneticsAnalyzer_WeirCockerhamGst_Tests
         Assert.Throws<ArgumentNullException>(() => CalculateNeiGst(null!));
         Assert.Throws<ArgumentOutOfRangeException>(() => CalculateNeiGst(Parse(Cases[0].Data), (GeneDiversityEstimator)7));
     }
+
+    [Test]
+    public void CalculateNeiGst_OverallWithUnitWithinDiversity_IsNaNNotInfinite()
+    {
+        // One heterozygote per population, mmod form (2n/(2n−1)·H): Hs = 1 exactly and Ht = 0.75, so
+        // Hedrick's G'st and Jost's D divide by 1 − Hs = 0: undefined, as at locus level (found by B16 fuzzing).
+        var locus = new[] { new[] { (0, 1) }, new[] { (0, 1) } };
+
+        var result = CalculateNeiGst(new[] { locus }, GeneDiversityEstimator.AlleleSampling);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Overall.Hs, Is.EqualTo(1.0));
+            Assert.That(result.Overall.Ht, Is.EqualTo(0.75));
+            Assert.That(result.Overall.Gst, Is.EqualTo(-1.0 / 3).Within(1e-15));
+            Assert.That(result.Overall.GstHedrick, Is.NaN);
+            Assert.That(result.Overall.DJost, Is.NaN);
+            Assert.That(result.Loci[0].DJost, Is.NaN);
+        });
+    }
 }

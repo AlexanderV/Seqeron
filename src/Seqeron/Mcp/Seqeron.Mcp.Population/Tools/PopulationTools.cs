@@ -121,7 +121,7 @@ public class PopulationTools
         [Description("Aligned sequences of equal length.")] string[] sequences,
         [Description("Missing data: complete_deletion (default) or available_case.")] string? missingData = "complete_deletion")
     {
-        var seqs = sequences.Select(s => (IReadOnlyList<char>)s.ToCharArray()).ToList();
+        var seqs = ToCharSequences(sequences);
         var pi = PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(seqs, ParseMissingData(missingData));
         return new NucleotideDiversityResult(NullIfNotFinite(pi));
     }
@@ -157,7 +157,7 @@ public class PopulationTools
         [Description("Missing data: complete_deletion (default) or available_case.")] string? missingData = "complete_deletion")
     {
         var handling = ParseMissingData(missingData);
-        var seqs = sequences.Select(s => (IReadOnlyList<char>)s.ToCharArray()).ToList();
+        var seqs = ToCharSequences(sequences);
         var s = PopulationGeneticsAnalyzer.CalculateDiversityStatistics(seqs, handling);
         return new DiversityStatisticsResult(
             NucleotideDiversity: NullIfNotFinite(s.NucleotideDiversity),
@@ -177,6 +177,9 @@ public class PopulationTools
             TotalComparisons: s.TotalComparisons,
             MissingComparisons: s.MissingComparisons);
     }
+
+    private static List<IReadOnlyList<char>> ToCharSequences(IEnumerable<string> sequences) =>
+        sequences.Select(s => (IReadOnlyList<char>)s.ToCharArray()).ToList();
 
     private static PopulationGeneticsAnalyzer.MissingDataHandling ParseMissingData(string? missingData) => NormalizeOption(missingData) switch
     {
@@ -249,8 +252,7 @@ public class PopulationTools
             _ => throw new ArgumentException($"Unknown method '{method}': expected exact or montecarlo.", nameof(method)),
         };
         // Bounds on the work of one server call.
-        if (permutations > 10_000_000)
-            throw new ArgumentException("permutations is limited to 10000000.", nameof(permutations));
+        CheckLimit(permutations, 10_000_000, nameof(permutations));
         if (maxTables > PopulationGeneticsAnalyzer.MaxMultiallelicExactTables)
             throw new ArgumentException(
                 $"maxTables is limited to {PopulationGeneticsAnalyzer.MaxMultiallelicExactTables}.", nameof(maxTables));
@@ -398,44 +400,29 @@ public class PopulationTools
         NullIfNotFinite(s.Dstp), NullIfNotFinite(s.Htp), NullIfNotFinite(s.Gst), NullIfNotFinite(s.GstPrime),
         NullIfNotFinite(s.GstHedrick), NullIfNotFinite(s.DJost), NullIfNotFinite(s.Fis));
 
-    private static IReadOnlyList<IReadOnlyList<IReadOnlyList<(int Allele1, int Allele2)>>> ToLocusGenotypes(GenotypeLocusItem[] loci)
-    {
-        ArgumentNullException.ThrowIfNull(loci);
-        return loci.Select(locus =>
-        {
-            if (locus?.Populations is null)
-                throw new ArgumentException("Every locus needs a populations list.");
-            return (IReadOnlyList<IReadOnlyList<(int, int)>>)locus.Populations.Select(pop =>
-            {
-                if (pop?.Genotypes is null)
-                    throw new ArgumentException("Every population needs a genotypes list.");
-                return (IReadOnlyList<(int, int)>)pop.Genotypes.Select(g =>
-                {
-                    if (g is null || g.Length != 2)
-                        throw new ArgumentException("A diploid genotype has exactly two alleles: [allele1, allele2].");
-                    return (g[0], g[1]);
-                }).ToList();
-            }).ToList();
-        }).ToList();
-    }
+    private static IReadOnlyList<IReadOnlyList<IReadOnlyList<(int Allele1, int Allele2)>>> ToLocusGenotypes(GenotypeLocusItem[] loci) =>
+        ToLoci(loci, g => g is null || g.Length != 2
+            ? throw new ArgumentException("A diploid genotype has exactly two alleles: [allele1, allele2].")
+            : (g[0], g[1]));
 
-    private static IReadOnlyList<IReadOnlyList<IReadOnlyList<int>>> ToHaploidLocusGenotypes(GenotypeLocusItem[] loci)
+    private static IReadOnlyList<IReadOnlyList<IReadOnlyList<int>>> ToHaploidLocusGenotypes(GenotypeLocusItem[] loci) =>
+        ToLoci(loci, g => g is null || g.Length != 1
+            ? throw new ArgumentException("A haploid genotype has exactly one allele: [allele].")
+            : g[0]);
+
+    // Loci × populations × genotypes, each genotype converted by the ploidy-specific rule.
+    private static IReadOnlyList<IReadOnlyList<IReadOnlyList<T>>> ToLoci<T>(GenotypeLocusItem[] loci, Func<int[], T> genotype)
     {
         ArgumentNullException.ThrowIfNull(loci);
         return loci.Select(locus =>
         {
             if (locus?.Populations is null)
                 throw new ArgumentException("Every locus needs a populations list.");
-            return (IReadOnlyList<IReadOnlyList<int>>)locus.Populations.Select(pop =>
+            return (IReadOnlyList<IReadOnlyList<T>>)locus.Populations.Select(pop =>
             {
                 if (pop?.Genotypes is null)
                     throw new ArgumentException("Every population needs a genotypes list.");
-                return (IReadOnlyList<int>)pop.Genotypes.Select(g =>
-                {
-                    if (g is null || g.Length != 1)
-                        throw new ArgumentException("A haploid genotype has exactly one allele: [allele].");
-                    return g[0];
-                }).ToList();
+                return (IReadOnlyList<T>)pop.Genotypes.Select(genotype).ToList();
             }).ToList();
         }).ToList();
     }
@@ -524,7 +511,7 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "ihs_from_haplotypes", Title = "Population — iHS from phased haplotypes", ReadOnly = true)]
-    [Description("Unstandardized iHS = ln(iHH_ancestral / iHH_derived) (Voight et al. 2006 sign) at a focal SNP from phased haplotype strings (one allele per marker, '0' ancestral, '1' derived at the core). EHH is integrated by the trapezoid rule up to minEhh, with Voight's edge, gap and MAF rules (scikit-allel ihs, rehh). Missing alleles ('.' and '?' by default) follow missingAlleleHandling: assume_shared (scikit-allel: pairs keep sharing across a missing allele, default) or exclude_chromosome (rehh: the chromosome leaves its haplotype group). Values are null when undefined.")]
+    [Description("Unstandardized iHS = ln(iHH_ancestral / iHH_derived) (Voight et al. 2006 sign) at a focal SNP from phased haplotype strings (one allele per marker, '0' ancestral, '1' derived at the core). EHH is integrated by the trapezoid rule up to minEhh, with Voight's edge, gap and MAF rules (scikit-allel ihs, rehh). Missing alleles ('.' and '?' by default) follow missingAlleleHandling: assume_shared (scikit-allel: pairs keep sharing across a missing allele, default) or exclude_chromosome (rehh: the chromosome leaves its haplotype group). Values are null when undefined. Optional isAccessible (scikit-allel is_accessible) makes marker distances the accessible fraction of each gap.")]
     public static HaplotypeIhsResult IhsFromHaplotypes(
         [Description("Phased haplotypes, one string per chromosome; equal length, one character per marker.")] string[] haplotypes,
         [Description("Marker positions (strictly increasing), one per character.")] int[] positions,
@@ -536,7 +523,8 @@ public class PopulationTools
         [Description("Null result when a gap wider than this is crossed (default 200000); null disables.")] double? maxGap = 200000,
         [Description("Optional genetic-map positions (same length) to integrate over.")] double[]? mapPositions = null,
         [Description("Missing alleles: assume_shared (default) or exclude_chromosome.")] string? missingAlleleHandling = "assume_shared",
-        [Description("Characters read as missing (default \".?\"); must not contain 0 or 1.")] string? missingAlleles = PopulationGeneticsAnalyzer.DefaultMissingAlleles)
+        [Description("Characters read as missing (default \".?\"); must not contain 0 or 1.")] string? missingAlleles = PopulationGeneticsAnalyzer.DefaultMissingAlleles,
+        [Description("Optional genome accessibility mask (scikit-allel is_accessible): element i is the base at 1-based position i + 1, longer than the last position. Distances between markers are then the accessible fraction of each gap (gapScale is not applied; maxGap still uses the physical gap).")] bool[]? isAccessible = null)
     {
         var options = new PopulationGeneticsAnalyzer.IhsOptions
         {
@@ -545,6 +533,7 @@ public class PopulationTools
             MinMaf = minMaf,
             GapScale = gapScale,
             MaxGap = maxGap,
+            IsAccessible = isAccessible,
             MissingData = ParseMissingHandling(missingAlleleHandling),
             MissingAlleles = missingAlleles ?? PopulationGeneticsAnalyzer.DefaultMissingAlleles,
         };
@@ -656,7 +645,7 @@ public class PopulationTools
     }
 
     [McpServerTool(Name = "xpehh_scan", Title = "Population — XP-EHH scan between two populations", ReadOnly = true)]
-    [Description("Unstandardized cross-population EHH ln(iHH1/iHH2) at every marker (Sabeti et al. 2007), positive when population 1 has the longer haplotypes. method scikit_allel (default): each population's whole-sample EHH is integrated to its own cutoff (scikit-allel xpehh). method selscan: both integrated over the range where the pooled EHH exceeds the cutoff, sites monomorphic in the pooled sample dropped, no missing alleles (selscan --xpehh, natural log). Null where undefined.")]
+    [Description("Unstandardized cross-population EHH ln(iHH1/iHH2) at every marker (Sabeti et al. 2007), positive when population 1 has the longer haplotypes. method scikit_allel (default): each population's whole-sample EHH is integrated to its own cutoff (scikit-allel xpehh). method selscan: both integrated over the range where the pooled EHH exceeds the cutoff, sites monomorphic in the pooled sample dropped, no missing alleles (selscan --xpehh, natural log). Null where undefined. Optional isAccessible (scikit_allel method) makes marker distances the accessible fraction of each gap.")]
     public static XpEhhScanResult XpehhScan(
         [Description("Phased haplotypes of population 1, one string per chromosome.")] string[] haplotypes1,
         [Description("Phased haplotypes of population 2 (any number of chromosomes).")] string[] haplotypes2,
@@ -669,7 +658,8 @@ public class PopulationTools
         [Description("Stop at the first marker at least this far from the core; null disables (default).")] double? maxExtend = null,
         [Description("Optional genetic-map positions (same length) to integrate over.")] double[]? mapPositions = null,
         [Description("Missing alleles (scikit_allel only): assume_shared (default) or exclude_chromosome.")] string? missingAlleleHandling = "assume_shared",
-        [Description("Characters read as missing (default \".?\").")] string? missingAlleles = PopulationGeneticsAnalyzer.DefaultMissingAlleles)
+        [Description("Characters read as missing (default \".?\").")] string? missingAlleles = PopulationGeneticsAnalyzer.DefaultMissingAlleles,
+        [Description("Optional genome accessibility mask (scikit-allel is_accessible; method scikit_allel only): element i is the base at 1-based position i + 1, longer than the last position; marker distances become the accessible fraction of each gap (gapScale not applied).")] bool[]? isAccessible = null)
     {
         var parsed = NormalizeOption(method) switch
         {
@@ -681,6 +671,7 @@ public class PopulationTools
             new PopulationGeneticsAnalyzer.XpEhhOptions
             {
                 Method = parsed, MinEhh = minEhh, IncludeEdges = includeEdges, GapScale = gapScale, MaxGap = maxGap, MaxExtend = maxExtend,
+                IsAccessible = isAccessible,
                 MissingData = ParseMissingHandling(missingAlleleHandling),
                 MissingAlleles = missingAlleles ?? PopulationGeneticsAnalyzer.DefaultMissingAlleles,
             }, mapPositions);
@@ -918,8 +909,8 @@ public class PopulationTools
         {
             // Fail before the estimation when K contradicts the .pop rules.
             int labelled = populationLabels
-                .Select(l => l?.Trim())
-                .Where(l => !string.IsNullOrEmpty(l) && char.IsLetterOrDigit(l[0]))
+                .Select(PopulationGeneticsAnalyzer.AncestryPopulationLabel)
+                .Where(l => l is not null)
                 .Distinct(StringComparer.Ordinal)
                 .Count();
             if (labelled != populations)

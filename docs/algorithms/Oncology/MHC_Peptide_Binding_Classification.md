@@ -132,12 +132,13 @@ Matrix-based prediction (opt-in):
 
 **MHCflurry pan-allele affinity predictor** — [MhcflurryAffinityPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/MhcflurryAffinityPredictor.cs) (a faithful port of MHCflurry's Class I pan-allele binding-affinity network [10][11]):
 
-- `MhcflurryAffinityPredictor.EncodePeptide(string)`: BLOSUM62 `left_pad_centered_right_pad` peptide encoding (945 values).
-- `MhcflurryAffinityPredictor.EncodePseudosequence(string)` / `GetPseudosequence(string)` / `GetAllelePseudosequences()`: the bundled 37-residue allele pseudosequence table (Apache-2.0).
+- `MhcflurryAffinityPredictor.EncodePeptide(string)`: BLOSUM62 `left_pad_centered_right_pad` peptide encoding (945 values; lengths 5–15; the lenient `allow_unsupported_amino_acids=True` encoder — unknown letters become the X vector).
+- `MhcflurryAffinityPredictor.IsSupportedPeptide(string?)`: the predictor's input filter — length 5–15 and only the 20 standard residues (either case), exactly `Class1AffinityPredictor.predict`'s `^[ACDEFGHIKLMNPQRSTVWY]+$` rule.
+- `MhcflurryAffinityPredictor.EncodePseudosequence(string)` / `GetPseudosequence(string)` / `GetAllelePseudosequences()`: the bundled 37-residue allele pseudosequence table (Apache-2.0; identical to the release's `allele_sequences.csv`, read-only). Lookup is by the canonical MHCflurry name; `normalize_allele_name` is the MHC-WEIGHTS-001 entry point's job.
 - `MhcflurryAffinityPredictor.ToIc50(double)`: the `IC50 = 50000^(1−x)` regression-target transform.
-- `MhcflurryAffinityPredictor.LoadWeightPack(Stream)`: load an ensemble of pan-allele networks from an MHCflurry weight pack.
+- `MhcflurryAffinityPredictor.LoadWeightPack(Stream)`: load an ensemble of pan-allele networks from an MHCflurry weight pack (exact reads, layer-chain/shape validation before any data allocation, finite weights, trailing bytes ignored; every violation is an `InvalidDataException`).
 - `MhcflurryAffinityPredictor.Network.ForwardRaw / PredictIc50`: the per-network feed-forward pass (feedforward + with-skip-connections topologies).
-- `MhcflurryAffinityPredictor.PredictIc50(networks, peptide, allele)`: geometric-mean ensemble IC50.
+- `MhcflurryAffinityPredictor.PredictIc50(networks, peptide, allele)`: geometric-mean ensemble IC50 (`exp(mean(log ic50))`). Peptide must pass `IsSupportedPeptide` (length → `ArgumentOutOfRangeException`, non-standard residue → `ArgumentException`, as the reference predictor raises `ValueError`).
 - `MhcflurryAffinityPredictor.PredictAndClassify(networks, peptide, allele)`: predict → `OncologyAnalyzer.ClassifyBindingAffinity` chain.
 
 ### 5.2 Current Behavior
@@ -153,7 +154,7 @@ The threshold half is a pure O(1) comparison; no search/matching, so the reposit
 - Length ranges class I 8–14, class II 13–25 [1][5].
 - BIMAS product rule `T½ = FinalConstant · ∏ coeff`, neutral coefficient 1.0 [6][7].
 - SMM transform `IC50 = 10^score`, score = intercept + Σ contributions (IEDB `mhc_i` reference; verified with the real IEDB HLA-A\*02:01 9-mer matrix: SLYNTVATL / SYFPEITHI / GILGFVFTL → 50.946 / 2931.64 / 48.653 nM = the IEDB web API's 50.95 / 2931.64 / 48.65) [8][9].
-- MHCflurry Class I pan-allele binding-affinity network [10][11]: BLOSUM62 `left_pad_centered_right_pad` peptide encoding (945), the 37-residue allele pseudosequence (777, bundled), the feed-forward forward pass (`tanh` hidden / `sigmoid` output; both `feedforward` and `with-skip-connections` topologies), `to_ic50 = 50000^(1−x)`, and the geometric-mean ensemble combiner. Verified against `mhcflurry` 2.1.5 (`models_class1_pan` 20200610) to <0.03%.
+- MHCflurry Class I pan-allele binding-affinity network [10][11]: BLOSUM62 `left_pad_centered_right_pad` peptide encoding (945), the 37-residue allele pseudosequence (777, bundled), the feed-forward forward pass (`tanh` hidden / `sigmoid` output; both `feedforward` and `with-skip-connections` topologies), `to_ic50 = 50000^(1−x)`, and the geometric-mean ensemble combiner. Verified against the real `Class1AffinityPredictor` (mhcflurry 2.5.45, `models_class1_pan` 20200610) over 49 peptide × allele cases (lengths 5–15, 18 alleles, all ten networks): ensemble 2.3e-7, per network 1.4e-6 relative (float32 noise); against an independent numpy float64 oracle to 1e-9 (C# vs oracle 3.6e-15 with the full pack).
 
 **Intentionally simplified:**
 
@@ -172,6 +173,10 @@ The threshold half is a pure O(1) comparison; no search/matching, so the reposit
 | 2 | Coefficient matrix caller-supplied (no embedded trained matrix) | Assumption | User must obtain a licensed matrix; only scoring rules are bundled | accepted | BIMAS CGI dead/unarchived; Parker 1994 paywalled; IEDB SMM non-commercial; IEDB-format matrices load with `LoadIedbSmmMatrix` |
 | 3 | SMM score scale: `IC50 = 10^score` (IEDB), previously `50000^(1−score)` | Resolved (B26 review 2026-12-23) | The earlier doc applied the NN log50k transform to SMM; real SMM matrices give IC50s off by many orders of magnitude under it | resolved | IEDB `mhc_i` `SMMMatrix` code + live API reproduced to 4 digits; Peters & Sette 2005 fit log(IC50) |
 | 4 | Non-standard residue in the peptide scores 0 (neutral) | Documented divergence | IEDB's own SMM tool raises on an invalid residue; here an unlisted residue is neutral (also what BIMAS does with ambiguous residues, coefficient 1.00) | accepted | caller-supplied matrices may legitimately omit residues |
+| 5 | MHCflurry: peptides with non-standard residues (`X`, `*`, `B`, …) are rejected (`ArgumentException`) by the prediction entry points | Resolved (B26 review 2026-12-23, MHC-NN-001) | Previously scored through the X fallback although `Class1AffinityPredictor.predict` raises `ValueError` (`NaN` with `throw=False`); `EncodePeptide` itself stays the lenient encoder | resolved | mhcflurry 2.0.6/2.1.5/2.5.45 `class1_affinity_predictor.py`; live probe |
+| 6 | MHCflurry: supported peptide length is 5–15 (not 8–15 or class I 8–14) | Verified | The window is the intersection over the networks' `supported_peptide_lengths` = (5, 15) for `models_class1_pan` 20200610 | accepted | live `Class1AffinityPredictor.supported_peptide_lengths`; the class I 8–14 gate of `ClassifyMhcBinding` is a separate, unchanged policy |
+| 7 | MHCflurry: allele names are not normalised (exact table key) | Documented boundary | `HLA-A0201`, `A*02:01`, `HLA-A*02:01:01` are accepted by the reference through `normalize_allele_name`; here they need the canonical `HLA-A*02:01` | accepted | normalisation is MHC-WEIGHTS-001 (`MhcflurryWeightPack.NormalizeAlleleName`) |
+| 8 | MHCflurry: weights are a caller-supplied pack (≈ 80 MB); activations fixed to tanh/sigmoid, dropout omitted | Documented boundary | All ten `models_class1_pan` 20200610 members have `tanh`/`sigmoid`/`Dropout(0.5)` (identity at inference) and no batch-norm; a future model family with other hyper-parameters would not be representable by pack v1 | accepted | Keras `network_json` of all ten members |
 
 ## 6. Edge Cases and Limitations
 
@@ -217,7 +222,7 @@ var (ic50, strength) = OncologyAnalyzer.PredictAndClassifySmm("GILGFVFTL", matri
 ### 7.3 Related Tests, Evidence, or Documents
 
 - Tests: [OncologyAnalyzer_ClassifyMhcBinding_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_ClassifyMhcBinding_Tests.cs) — covers `INV-01`–`INV-07`
-- Tests (MHCflurry predictor): [MhcflurryAffinityPredictor_PredictIc50_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/MhcflurryAffinityPredictor_PredictIc50_Tests.cs) — encoders, pseudosequence table, `to_ic50`, single-network oracle parity, geometric-mean ensemble, predict→classify chain
+- Tests (MHCflurry predictor): [MhcflurryAffinityPredictor_PredictIc50_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/MhcflurryAffinityPredictor_PredictIc50_Tests.cs) — encoders (BLOSUM62 441 cells, layouts for every length 5–15), pseudosequence table (sha256 of the release file), `to_ic50`, 49-case single-network parity against the independent oracle and the real mhcflurry model, geometric-mean ensemble with distinct networks, input contract, `LoadWeightPack` robustness, strict-threshold predict→classify chain, concurrency
 - Evidence: [ONCO-MHC-001-Evidence.md](../../../docs/Evidence/ONCO-MHC-001-Evidence.md)
 - Related algorithms: [Neoantigen peptide windowing (ONCO-NEO-001)](../../Evidence/ONCO-NEO-001-Evidence.md)
 

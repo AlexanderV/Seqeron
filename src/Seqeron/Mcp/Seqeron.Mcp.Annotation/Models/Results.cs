@@ -349,10 +349,11 @@ public record CpGIslandDto(int Start, int End, double GcContent, double CpGRatio
 
 /// <summary>
 /// Bisulfite read input (<c>ReverseStrand</c> = read of the original bottom strand, G→A in forward orientation;
-/// <c>ComplementaryStrand</c> = CTOT/CTOB read; <c>Qualities</c> = Phred+33 in the orientation of <c>ReadSequence</c>).
+/// <c>ComplementaryStrand</c> = CTOT/CTOB read; <c>Qualities</c> = Phred+33 in the orientation of <c>ReadSequence</c>;
+/// <c>Cigar</c> = SAM CIGAR (M, I, D, S) of a gapped single-end alignment, null = base-for-base).
 /// </summary>
 public record BisulfiteReadDto(
-    string ReadSequence, int StartPosition, bool ReverseStrand = false, bool ComplementaryStrand = false, string? Qualities = null);
+    string ReadSequence, int StartPosition, bool ReverseStrand = false, bool ComplementaryStrand = false, string? Qualities = null, string? Cigar = null);
 
 /// <summary>A bisulfite read pair (mates 1 and 2 of one fragment).</summary>
 public record BisulfiteReadPairDto(BisulfiteReadDto Read1, BisulfiteReadDto Read2);
@@ -363,6 +364,35 @@ public record MBiasPositionDto(
 
 /// <summary>Result of bisulfite_mbias.</summary>
 public record BisulfiteMBiasResult(IReadOnlyList<MBiasPositionDto> Positions);
+
+/// <summary>A named chromosome of the reference for align_bisulfite_reads.</summary>
+public record BisulfiteChromosomeDto(string Name, string Sequence);
+
+/// <summary>A single-end read to align (Phred+33 qualities optional).</summary>
+public record BisulfiteReadInputDto(string Name, string Sequence, string? Qualities = null);
+
+/// <summary>
+/// Alignment of one read (Bismark decision). <c>Status</c> = Unique, Unaligned, Ambiguous or ContextUnavailable; the other fields are null unless the read has a unique alignment
+/// (or ContextUnavailable). <c>Position</c> / <c>ReferenceEnd</c> are 0-based on the forward strand, end exclusive.
+/// </summary>
+public record BisulfiteAlignmentDto(
+    string ReadName, string Status, string? Chromosome, int? Position, int? ReferenceEnd, string? Strand, string? Cigar,
+    int? Score, int? SecondBestScore, int? Mapq);
+
+/// <summary>Bismark mapping-report counts of align_bisulfite_reads.</summary>
+public record BisulfiteAlignmentReportDto(
+    int Sequences, int UniqueBest, int Unaligned, int Ambiguous, int ContextUnavailable, int OriginalTop, int OriginalBottom,
+    int ComplementaryToOriginalTop, int ComplementaryToOriginalBottom);
+
+/// <summary>Result of align_bisulfite_reads.</summary>
+public record AlignBisulfiteReadsResult(IReadOnlyList<BisulfiteAlignmentDto> Alignments, BisulfiteAlignmentReportDto Report);
+
+/// <summary>Methylation sites of one chromosome.</summary>
+public record ChromosomeMethylationSitesDto(string Chromosome, IReadOnlyList<MethylationSiteDto> Sites);
+
+/// <summary>Result of methylation_from_bisulfite_reads.</summary>
+public record MethylationFromBisulfiteReadsResult(
+    IReadOnlyList<ChromosomeMethylationSitesDto> Chromosomes, BisulfiteAlignmentReportDto Report);
 
 /// <summary>Aligned sequencing read or fragment (0-based, half-open) for call_peaks.</summary>
 public record ReadIntervalDto(string Chromosome, int Start, int End, bool ReverseStrand = false);
@@ -576,6 +606,17 @@ public record ClassifyPreMiRnaMiPredResult(
     bool IsHairpinLike, int BasePairs, bool HasMultiloop, int Length,
     double? PValue, IReadOnlyList<double>? Features, int RealVotes, int TreeCount,
     double? RealProbability, bool IsPreMiRna, int Seed, int ShuffleCount);
+
+/// <summary>
+/// Result of classify_pre_mirna_micropred. <c>Found</c> is false when nothing remains of the sequence or a feature is
+/// undefined (then <c>Features</c> and <c>ScaledFeatures</c> are null). <c>Features</c> are the 21 raw features in the SVM order
+/// (%(C+G), MFEI1, MFEI2, dG, dQ, dF, zD, NEFE, Diff, dS, dS/L, Avg_BP_Stems, (A-U)/L, (G-C)/L, (G-U)/L, %(A-U)/stems,
+/// %(G-C)/stems, %(G-U)/stems, MFEI3, MFEI4, Diversity).
+/// </summary>
+public record ClassifyPreMiRnaMicroPredResult(
+    bool Found, string Sequence, string DotBracket, double FreeEnergy,
+    IReadOnlyList<double>? Features, IReadOnlyList<double>? ScaledFeatures, double DecisionValue,
+    bool IsPreMiRna, int Seed, int ShuffleCount);
 
 /// <summary>Result of compute_mipred_features: the 34 features V1..V34.</summary>
 public record ComputeMiPredFeaturesResult(IReadOnlyList<double> Features);

@@ -14,7 +14,7 @@ Records of a BGZF-compressed VCF (.tbi/.csi) or BCF (.csi) file that overlap a r
 
 ## Description
 
-Region query on a BGZF-compressed VCF (`.tbi` / `.csi`) or a BCF (`.csi`) file, as `bcftools view -r chrom:start-end`: records overlapping the 1-based inclusive region (REF, END, SVLEN, LEN). A non-finite QUAL is returned as null.
+Region query on a BGZF-compressed VCF (`.tbi` / `.csi`) or a BCF (`.csi`) file, as `bcftools view -r chrom:start-end`: records overlapping the 1-based inclusive region (REF, END, SVLEN, LEN). A non-finite QUAL is returned as null. A truncated or corrupt file (BGZF without its end-of-file marker included) is an error.
 
 ## Core Documentation Reference
 

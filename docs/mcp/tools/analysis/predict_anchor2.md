@@ -20,7 +20,7 @@ Example values are those of the synthetic parameter tables of the library tests 
 
 ## Core Documentation Reference
 
-- Source: [DisorderPredictor.cs#L1249](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1249)
+- Source: [DisorderPredictor.cs#L1569](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1569)
 - Algorithm: [MoRF_Prediction.md](../../../algorithms/ProteinPred/MoRF_Prediction.md)
 
 ## Input Schema
@@ -28,7 +28,7 @@ Example values are those of the synthetic parameter tables of the library tests 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `sequence` | string | Yes | Protein sequence. |
-| `parametersDirectory` | string or null | No | Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp); default: environment variable SEQERON_IUPRED2A_DATA. |
+| `parametersDirectory` | string or null | No | Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp; for short/glob/IUPred3 also iupred2_short_energy_matrix and short_histogram); default: environment variable SEQERON_IUPRED2A_DATA. |
 
 ## Output Schema
 

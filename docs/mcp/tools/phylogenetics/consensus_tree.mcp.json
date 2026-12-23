@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "consensus_tree",
+  "serverName": "Phylogenetics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PhylogeneticAnalyzer.ConsensusTree",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Consensus tree of trees on the same taxa. method Strict (clades in every tree), MajorityRule (default; more than half of the trees for p = 0.5, else at least p, as ape consensus) or ExtendedMajorityRule (majority clades, then others by decreasing frequency while compatible, as PHYLIP CONSENSE MRe; equal frequencies are taken in clade-key order, which other programs may resolve differently). rooted=false (default) compares splits and roots the result next to the first leaf of the first tree; rooted=true compares clades. Returns the Newick with internal nodes labelled by frequency (no branch lengths) and the frequency of each non-trivial clade.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "trees": {
+        "type": "array",
+        "description": "Trees in Newick format (at least one), same leaf names.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "method": {
+        "type": "string",
+        "description": "Strict | MajorityRule | ExtendedMajorityRule. Default: MajorityRule.",
+        "enum": [
+          "Strict",
+          "MajorityRule",
+          "ExtendedMajorityRule"
+        ],
+        "default": "MajorityRule"
+      },
+      "p": {
+        "type": "number",
+        "description": "Threshold proportion in [0.5, 1], MajorityRule only. Default: 0.5.",
+        "default": 0.5
+      },
+      "rooted": {
+        "type": "boolean",
+        "description": "Compare clades of rooted trees instead of splits. Default: false.",
+        "default": false
+      }
+    },
+    "required": [
+      "trees"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "newick": {
+        "type": "string"
+      },
+      "clades": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "clade": {
+              "type": "string"
+            },
+            "support": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "clade",
+            "support"
+          ]
+        }
+      }
+    },
+    "required": [
+      "newick",
+      "clades"
+    ]
+  },
+  "errors": [
+    {
+      "code": 2001,
+      "message": "At least 1 tree required."
+    },
+    {
+      "code": 2002,
+      "message": "Different leaf sets or a repeated leaf name."
+    },
+    {
+      "code": 2003,
+      "message": "Unknown consensus method; p outside [0.5, 1]; p given for a method other than MajorityRule."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Rooted majority rule",
+      "input": {
+        "trees": [
+          "(((A,B),C),(D,(E,F)));",
+          "(((A,B),C),(D,(E,F)));",
+          "(((A,B),D),(C,(E,F)));",
+          "((A,C),B,(D,(E,F)));",
+          "((A,E),(B,C),(D,F));"
+        ],
+        "rooted": true
+      },
+      "output": {
+        "newick": "((A,B)0.6,C,(D,(E,F)0.8)0.6);",
+        "clades": [
+          {
+            "clade": "E|F",
+            "support": 0.8
+          },
+          {
+            "clade": "A|B",
+            "support": 0.6
+          },
+          {
+            "clade": "D|E|F",
+            "support": 0.6
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -21,6 +21,7 @@
 | 4 | Zhang C-Z et al. (2013). "Chromothripsis and beyond", Genes Dev 27:2513–2530, review stating the Korbel & Campbell criteria. | 1 | https://pmc.ncbi.nlm.nih.gov/articles/PMC3861665/ | 2026-06-15 |
 | 5 | Cortés-Ciriano et al. (2020) Supplementary Note; parklab/ShatterSeek @3b3f4cd | 1 / 3 | https://doi.org/10.1038/s41588-019-0576-7 | 2026-12-23 |
 | 6 | Hadi K et al. (2020) Cell 183:197–210; mskilab-org/gGnome `chromoplexy()` | 1 / 3 | https://github.com/mskilab-org/gGnome | 2026-12-23 |
+| 7 | Baca SC et al. (2013) Cell 153:666–677, Extended Experimental Procedures (ChainFinder) | 1 | https://doi.org/10.1016/j.cell.2013.03.021 | 2026-12-23 |
 
 ### 1.2 Key Evidence Points
 
@@ -53,6 +54,10 @@
 | `ClassifyComplexRearrangement(input)` | OncologyAnalyzer | Canonical | Applies Korbel & Campbell + Cortés-Ciriano criteria to classify chromothripsis vs not, with confidence tier. |
 | `DetectChromothripsis(svs, segments, options)` | OncologyAnalyzer | Canonical | Published ShatterSeek method (Source 5). |
 | `DetectChromoplexy(svs, options)` | OncologyAnalyzer | Canonical | gGnome rules (Source 6). |
+| `FindRearrangementChains(svs, profile, otherTumors, options)` | OncologyAnalyzer | Canonical | ChainFinder (Source 7). |
+| `GetGenesDisruptedByChain(chain, svs, genes, margin)` | OncologyAnalyzer | Canonical | Source 7. |
+| `DetectTemplatedInsertions(svs, options)` | OncologyAnalyzer | Canonical | gGnome `tic()` (Source 6). |
+| `ClassifyAmplicons(segments, svs, options)` | OncologyAnalyzer | Canonical | gGnome `amp()` (Source 6). |
 | `ClassifyFragmentJoin(sv)` | OncologyAnalyzer | Canonical | Strand table of the four join types. |
 | `KolmogorovSmirnovExponentialPValue`, `BinomialTestTwoSidedPValue`, `ChiSquareUniformPValue` | StatisticsHelper | Canonical | R `ks.test`, `binom.test`, `chisq.test`. |
 | `ComplexRearrangementResult` / `ComplexRearrangementType` / `ChromothripsisConfidence` | OncologyAnalyzer | Internal | Output records/enums (tested via canonical methods). |
@@ -119,6 +124,14 @@
 | D7 | `ClassifyComplexRearrangement_ConfidenceUsesLongestTwoStateRun`, `TestBreakpointClustering_OverDispersedButNotSignificant_NotClustered` (class `…ClassifyComplexRearrangement_Tests`) | SN §1.2; R / scipy |
 | D8 | `StatisticsHelper_GoodnessOfFit_Tests` | R 4.3.3, scipy |
 | D9 | `ClassifyComplexRearrangement_NoTwoStateRun_NotComplex`: 1,2,3,1,2,3,… and 2,1,2,3,2,1,… (10 changes, no run of 4) are not called | SN §1.2 |
+| E1 | `OncologyAnalyzer_FindRearrangementChains_Tests`: P at 1 bp, 1 kb, 100 kb, 200 kb; cohort density; pairs of one fusion or > 1 Mb not tested | EEP formula, mpmath |
+| E2 | Figure S2E cycle: linked at 100 kb, not at 200 kb (products between α/3 and α); open path; direct FDR links; step limit; order invariance | EEP; FWER / FDR 10⁻² |
+| E3 | Bridges: orientation, distance, 8 / 9 probes, simple deletion, self-support, competing and ambiguous combinations, joining two chains | EEP |
+| E4 | Disrupted genes (bridge, 10 kb inclusive); invalid input | EEP, API |
+| G1 | `OncologyAnalyzer_DetectTemplatedInsertions_Tests`: chain, cycle, two-junction cycle, orientation, insert limit, cushion, small events, minimum length | gGnome `tic()` output |
+| G2 | One-base insertion independent of the order; invalid input | API (declared difference) |
+| H1 | `OncologyAnalyzer_ClassifyAmplicons_Tests`: the four classes at both sides of each limit, clusters, tiny junctions, unclassified | gGnome `amp()` rules and output |
+| H2 | Invalid input | API |
 
 Oracles of the property, combinatorial and fuzz tests were changed to INV-3 and INV-5.
 
@@ -210,4 +223,4 @@ Oracles of the property, combinatorial and fuzz tests were changed to INV-3 and 
 
 1. Clustering uses the Kolmogorov–Smirnov test against the exponential null (the former CV-only proxy flagged about a third of random sets).
 2. Generic SV typing from reads is out of scope (`StructuralVariantAnalyzer`).
-3. ChainFinder and chromoanasynthesis are not implemented; reasons in the algorithm document §5.3.
+3. Chromoanasynthesis is not implemented, and ChainFinder could not be compared with the authors' program; reasons in the algorithm document §5.3.

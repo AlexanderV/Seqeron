@@ -105,7 +105,7 @@ namespace Seqeron.Genomics.IO
         /// </summary>
         public static IEnumerable<FastaEntry> ParseFile(string filePath)
         {
-            using var reader = new StreamReader(filePath);
+            using var reader = CompressedTextInput.OpenText(filePath);
             foreach (var (header, sequence) in ReadRawRecords(reader))
             {
                 yield return CreateEntry(header, sequence);
@@ -117,7 +117,7 @@ namespace Seqeron.Genomics.IO
         /// </summary>
         public static async IAsyncEnumerable<FastaEntry> ParseFileAsync(string filePath)
         {
-            using var reader = new StreamReader(filePath);
+            using var reader = CompressedTextInput.OpenText(filePath);
             await foreach (var (header, sequence) in ReadRawRecordsAsync(reader))
             {
                 yield return CreateEntry(header, sequence);
@@ -152,7 +152,7 @@ namespace Seqeron.Genomics.IO
         /// </summary>
         public static IEnumerable<FastaRecord> ParseFile(string filePath, SequenceAlphabet alphabet)
         {
-            using var reader = new StreamReader(filePath);
+            using var reader = CompressedTextInput.OpenText(filePath);
             foreach (var (header, sequence) in ReadRawRecords(reader))
             {
                 yield return CreateRecord(header, sequence, alphabet);
@@ -164,7 +164,7 @@ namespace Seqeron.Genomics.IO
         /// </summary>
         public static async IAsyncEnumerable<FastaRecord> ParseFileAsync(string filePath, SequenceAlphabet alphabet)
         {
-            using var reader = new StreamReader(filePath);
+            using var reader = CompressedTextInput.OpenText(filePath);
             await foreach (var (header, sequence) in ReadRawRecordsAsync(reader))
             {
                 yield return CreateRecord(header, sequence, alphabet);
@@ -204,7 +204,7 @@ namespace Seqeron.Genomics.IO
 
             static IEnumerable<FastaRecord> Iterate(string filePath, FastaReadOptions options)
             {
-                using var reader = new StreamReader(filePath);
+                using var reader = CompressedTextInput.OpenText(filePath);
                 foreach (var (header, sequence) in ReadRawRecords(reader, options.LegacySemicolonTitle))
                 {
                     yield return CreateRecord(header, sequence, options.Alphabet, options.PreserveCase);
@@ -222,7 +222,7 @@ namespace Seqeron.Genomics.IO
 
             static async IAsyncEnumerable<FastaRecord> Iterate(string filePath, FastaReadOptions options)
             {
-                using var reader = new StreamReader(filePath);
+                using var reader = CompressedTextInput.OpenText(filePath);
                 await foreach (var (header, sequence) in ReadRawRecordsAsync(reader, options.LegacySemicolonTitle))
                 {
                     yield return CreateRecord(header, sequence, options.Alphabet, options.PreserveCase);

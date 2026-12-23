@@ -1,13 +1,15 @@
-// ONCO-MHC-001 — MHC-Peptide Binding (MHCflurry Class I pan-allele binding-affinity predictor)
-// Evidence: docs/Evidence/ONCO-MHC-001-Evidence.md
-// TestSpec: tests/TestSpecs/ONCO-MHC-001.md
+// MHC-NN-001 — MHCflurry 2.0 class I pan-allele binding-affinity neural network (MhcflurryAffinityPredictor)
+// Evidence: docs/Evidence/ONCO-MHC-001-Evidence.md (MHCflurry sections + "MHC-NN-001 review 2026-12-23")
+// TestSpec: tests/TestSpecs/MHC-NN-001.md
 // Source: O'Donnell TJ, Rubinsteyn A, Laserson U (2020). MHCflurry 2.0. Cell Systems 11(1):42-48.e7.
-//         doi:10.1016/j.cels.2020.06.010. MHCflurry source (Apache-2.0): github.com/openvax/mhcflurry
+//         doi:10.1016/j.cels.2020.06.010. MHCflurry source (Apache-2.0): github.com/openvax/mhcflurry 2.0.6
 //         (amino_acid.py, encodable_sequences.py, class1_neural_network.py, regression_target.py,
-//          ensemble_centrality.py); models_class1_pan release 20200610.
-// Oracle: mhcflurry 2.1.5 Python API (Class1AffinityPredictor over models_class1_pan), and the smallest
-//         ensemble member (feedforward [512,512], PAN-CLASS1-1-3ed9fb2d2dcc9803) for the embedded
-//         single-network parity test. Values were captured in-session by re-running the model.
+//          ensemble_centrality.py, class1_affinity_predictor.py); models_class1_pan release 20200610.
+// Oracles: tools/review/oracles/B26/mhc_nn_oracle.py (independent numpy float64 forward pass over the release's
+//          weights; cross-checked against the real mhcflurry 2.5.45 Class1AffinityPredictor, torch backend:
+//          49 cases x 10 networks, worst per-network relative difference 1.4e-6, ensemble 2.3e-7). The embedded
+//          single-network member is PAN-CLASS1-1-3ed9fb2d2dcc9803 (feedforward [512,512]); each single-net case
+//          below carries (numpy float64 IC50, mhcflurry model_pan_8 float32 IC50).
 
 namespace Seqeron.Genomics.Tests.Unit.Oncology;
 
@@ -23,8 +25,13 @@ public class MhcflurryAffinityPredictor_PredictIc50_Tests
     private const string SkipNetResource =
         "Seqeron.Genomics.Tests.TestData.Mhcflurry.mhcflurry_skip_net.bin";
 
-    // Relative tolerance for neural-network float parity (Python float64 vs .NET double).
-    private const double RelTol = 1e-3; // 0.1% — comfortably above the observed <0.03% gap.
+    // C# (double arithmetic over float32 weights) vs the independent numpy float64 oracle over the same weights:
+    // only the summation order differs, observed < 1e-12; 1e-9 leaves margin.
+    private const double OracleRelTol = 1e-9;
+
+    // C# vs the real mhcflurry (Keras/torch float32 arithmetic) per-network IC50: observed worst 5.7e-7 over the
+    // 49 single-network cases (1.4e-6 over all ten members).
+    private const double Float32RelTol = 5e-6;
 
     private static IReadOnlyList<MhcflurryAffinityPredictor.Network> LoadSingleNet() => LoadPack(SingleNetResource);
 
@@ -276,33 +283,75 @@ public class MhcflurryAffinityPredictor_PredictIc50_Tests
 
     #region Single-network forward-pass parity (embedded weight pack)
 
-    // M4 — full forward-pass parity against the mhcflurry single-network oracle (encoders + dense layers +
-    // sigmoid + to_ic50). Oracle IC50s captured from the smallest models_class1_pan member.
-    [TestCase("SIINFEKL", "HLA-A*02:01", 11483.195201)]
-    [TestCase("GILGFVFTL", "HLA-A*02:01", 19.123150)]
-    [TestCase("NLVPMVATV", "HLA-A*02:01", 17.542640)]
-    [TestCase("ELAGIGILTV", "HLA-A*02:01", 119.054961)]
-    [TestCase("AAAWYLWEV", "HLA-A*02:01", 16.559303)]
-    [TestCase("SIINFEKL", "HLA-B*07:02", 28830.796646)]
-    [TestCase("SLYNTVATL", "HLA-A*02:01", 28.972028)]
-    [TestCase("CINGVCWTV", "HLA-A*02:01", 92.105940)]
-    // Length 12/13/14 windows (ONCO-MHC-001 widened length coverage): the left_pad_centered_right_pad
-    // encoding (max_length=15) and the forward pass score these unchanged. Oracle IC50s captured from the same
-    // embedded models_class1_pan member (PAN-CLASS1-1-3ed9fb2d2dcc9803) via an independent NumPy forward pass
-    // over its weights_*.npz dense kernels — the very reference that reproduces the 8/9-mer goldens above
-    // exactly (SIINFEKL 11483.195201, GILGFVFTL 19.123150).
-    [TestCase("GILGFVFTLAAA", "HLA-A*02:01", 25274.910033)]    // 12-mer
-    [TestCase("GILGFVFTLAAAA", "HLA-A*02:01", 32389.125801)]   // 13-mer
-    [TestCase("GILGFVFTLAAAAA", "HLA-A*02:01", 32972.178346)]  // 14-mer
-    public void PredictIc50_SingleNet_MatchesMhcflurryOracle(string peptide, string allele, double oracleIc50)
+    // M4 — full forward-pass parity of the embedded real member (PAN-CLASS1-1-3ed9fb2d2dcc9803, feedforward
+    // [512,512]) over 49 (peptide, allele) pairs: lengths 5..15, 18 alleles. Arguments: peptide, allele, IC50 of the
+    // independent numpy float64 forward pass over the member's weights_*.npz (mhc_nn_oracle.py fixtures), IC50 of the
+    // real mhcflurry 2.5.45 model_pan_8 (float32). The first eleven rows are the original goldens
+    // (SIINFEKL 11483.195201, GILGFVFTL 19.123150, ...), now locked at 1e-9 instead of 1e-3.
+    [TestCase("SIINFEKL", "HLA-A*02:01", 11483.1952007, 11483.1938)]
+    [TestCase("GILGFVFTL", "HLA-A*02:01", 19.1231498387, 19.1231565)]
+    [TestCase("NLVPMVATV", "HLA-A*02:01", 17.5426403169, 17.5426492)]
+    [TestCase("ELAGIGILTV", "HLA-A*02:01", 119.054960785, 119.054974)]
+    [TestCase("AAAWYLWEV", "HLA-A*02:01", 16.5593028679, 16.5593004)]
+    [TestCase("SIINFEKL", "HLA-B*07:02", 28830.7966463, 28830.7961)]
+    [TestCase("SLYNTVATL", "HLA-A*02:01", 28.9720277406, 28.9720345)]
+    [TestCase("CINGVCWTV", "HLA-A*02:01", 92.1059400911, 92.1059264)]
+    [TestCase("GILGFVFTLAAA", "HLA-A*02:01", 25274.9100333, 25274.9136)]
+    [TestCase("GILGFVFTLAAAA", "HLA-A*02:01", 32389.1258007, 32389.1263)]
+    [TestCase("GILGFVFTLAAAAA", "HLA-A*02:01", 32972.1783464, 32972.1823)]
+    [TestCase("GILGF", "HLA-A*02:01", 20913.7134406, 20913.7145)]
+    [TestCase("GILGFV", "HLA-A*02:01", 2549.11077468, 2549.1099)]
+    [TestCase("GILGFVF", "HLA-A*02:01", 21275.0339725, 21275.0369)]
+    [TestCase("GILGFVFTLT", "HLA-A*02:01", 1659.25445866, 1659.25435)]
+    [TestCase("GILGFVFTLTV", "HLA-A*02:01", 1452.84250049, 1452.8433)]
+    [TestCase("GILGFVFTLTVP", "HLA-A*02:01", 33308.9894915, 33308.9926)]
+    [TestCase("GILGFVFTLTVPS", "HLA-A*02:01", 33567.0037303, 33567.0048)]
+    [TestCase("GILGFVFTLTVPSE", "HLA-A*02:01", 31919.500318, 31919.4997)]
+    [TestCase("GILGFVFTLTVPSER", "HLA-A*02:01", 32155.9544836, 32155.9544)]
+    [TestCase("RAKFKQLL", "HLA-B*08:01", 74.8531988547, 74.8531955)]
+    [TestCase("FLRGRAYGL", "HLA-B*08:01", 25.5551493865, 25.5551493)]
+    [TestCase("CTELKLSDY", "HLA-A*01:01", 77.8959585904, 77.8959423)]
+    [TestCase("VTEHDTLLY", "HLA-A*01:01", 28.0547457241, 28.054746)]
+    [TestCase("RLRAEAQVK", "HLA-A*03:01", 50.7187438851, 50.7187285)]
+    [TestCase("IVTDFSVIK", "HLA-A*11:01", 44.0897447196, 44.0897551)]
+    [TestCase("AVFDRKSDAK", "HLA-A*11:01", 43.0481828421, 43.048183)]
+    [TestCase("TPRVTGGGAM", "HLA-B*07:02", 36.6407468317, 36.6407305)]
+    [TestCase("RPHERNGFTVL", "HLA-B*07:02", 36.3594767332, 36.359485)]
+    [TestCase("RPPIFIRRL", "HLA-B*07:02", 67.7960811465, 67.7961192)]
+    [TestCase("HPVGEADYFEY", "HLA-B*35:01", 30.0337387145, 30.0337225)]
+    [TestCase("EPLPQGQLTAY", "HLA-B*35:01", 39.502348383, 39.5023473)]
+    [TestCase("KRWIILGLNK", "HLA-B*27:05", 57.9629627865, 57.9629298)]
+    [TestCase("TSTLQEQIGW", "HLA-B*57:01", 62.7221251063, 62.722155)]
+    [TestCase("KAFSPEVIPMF", "HLA-B*57:01", 55.6244231386, 55.6244222)]
+    [TestCase("QASQEVKNW", "HLA-B*57:01", 57.082879123, 57.0828938)]
+    [TestCase("YLQPRTFLL", "HLA-A*24:02", 250.412113763, 250.41205)]
+    [TestCase("KTWGQYWQV", "HLA-A*02:01", 24.335893942, 24.3358884)]
+    [TestCase("GLCTLVAML", "HLA-A*02:01", 37.5754862042, 37.5754877)]
+    [TestCase("SLLMWITQC", "HLA-A*02:01", 202.747165802, 202.747164)]
+    [TestCase("KLVALGINAV", "HLA-A*02:01", 27.5055980808, 27.5055945)]
+    [TestCase("ACDEFGHIKLMNPQR", "HLA-C*07:02", 23406.9393173, 23406.9376)]
+    [TestCase("STVWYACDEFGHIK", "HLA-C*04:01", 25833.7871578, 25833.7874)]
+    [TestCase("MNPQRSTVWYACD", "HLA-C*06:02", 27659.6166806, 27659.6117)]
+    [TestCase("HIKLMNPQRSTV", "HLA-A*68:02", 31103.6163768, 31103.6172)]
+    [TestCase("WYACDEFGH", "HLA-B*58:01", 27101.4717949, 27101.4707)]
+    [TestCase("LMNPQRSTV", "HLA-B*44:02", 30174.8775571, 30174.8757)]
+    [TestCase("EFGHIKLM", "HLA-B*15:01", 31571.2592846, 31571.2569)]
+    [TestCase("YFYFYFYFY", "HLA-B*40:01", 30509.0955521, 30509.0981)]
+    public void PredictIc50_SingleNet_MatchesMhcflurryOracle(
+        string peptide, string allele, double numpyFloat64Ic50, double mhcflurryFloat32Ic50)
     {
         var nets = LoadSingleNet();
         Assert.That(nets, Has.Count.EqualTo(1), "The embedded pack contains exactly one network.");
 
         double ic50 = MhcflurryAffinityPredictor.PredictIc50(nets, peptide, allele);
 
-        AssertRelClose(ic50, oracleIc50, RelTol,
-            $"Single-network IC50 for {peptide}/{allele} must match mhcflurry within {RelTol:P1}");
+        Assert.Multiple(() =>
+        {
+            AssertRelClose(ic50, numpyFloat64Ic50, OracleRelTol,
+                $"Single-network IC50 for {peptide}/{allele} must equal the float64 oracle over the same weights");
+            AssertRelClose(ic50, mhcflurryFloat32Ic50, Float32RelTol,
+                $"Single-network IC50 for {peptide}/{allele} must match the real mhcflurry model within float32 noise");
+        });
     }
 
     // M5 — strong-binder vs non-binder ranking: a known HLA-A*02:01 strong binder (GILGFVFTL, flu M1) must
@@ -386,9 +435,9 @@ public class MhcflurryAffinityPredictor_PredictIc50_Tests
 
     #region Ensemble aggregation (geometric mean)
 
-    // M6 — the ensemble combiner is the geometric mean of per-network IC50s. Feeding the same network N times
-    // must reproduce that single network's IC50 (geomean of identical values = the value), proving the
-    // exp(mean(log(.))) aggregation rather than an arithmetic mean of outputs.
+    // M6 — idempotence: feeding the same network N times reproduces that single network's IC50. NOTE: this holds
+    // for ANY mean (arithmetic, geometric, median), so it does NOT prove the combiner; the geometric-mean claim is
+    // proven with two distinct networks in PredictIc50_TwoDistinctNetworks_IsGeometricMeanNotArithmeticMean.
     [Test]
     public void PredictIc50_DuplicatedNetworkEnsemble_EqualsSingleNetwork()
     {
@@ -454,6 +503,654 @@ public class MhcflurryAffinityPredictor_PredictIc50_Tests
                 () => MhcflurryAffinityPredictor.LoadWeightPack(null!),
                 "A null stream must throw.");
         });
+    }
+
+    #endregion
+
+    #region MHC-NN-001 review 2026-12-23 — BLOSUM62, layouts, input contract, ensemble, loader, thresholds, concurrency
+
+    // BLOSUM62_MATRIX of mhcflurry 2.0.6 amino_acid.py re-indexed to ACDEFGHIKLMNPQRSTVWYX
+    // (tools/review/oracles/B26/mhc_nn_oracle.py blosum). X row/column: zero except X,X = 1.
+    private static readonly int[][] MhcflurryBlosum62 =
+    [
+        /* A */ [4, 0, -2, -1, -2, 0, -2, -1, -1, -1, -1, -2, -1, -1, -1, 1, 0, 0, -3, -2, 0],
+        /* C */ [0, 9, -3, -4, -2, -3, -3, -1, -3, -1, -1, -3, -3, -3, -3, -1, -1, -1, -2, -2, 0],
+        /* D */ [-2, -3, 6, 2, -3, -1, -1, -3, -1, -4, -3, 1, -1, 0, -2, 0, -1, -3, -4, -3, 0],
+        /* E */ [-1, -4, 2, 5, -3, -2, 0, -3, 1, -3, -2, 0, -1, 2, 0, 0, -1, -2, -3, -2, 0],
+        /* F */ [-2, -2, -3, -3, 6, -3, -1, 0, -3, 0, 0, -3, -4, -3, -3, -2, -2, -1, 1, 3, 0],
+        /* G */ [0, -3, -1, -2, -3, 6, -2, -4, -2, -4, -3, 0, -2, -2, -2, 0, -2, -3, -2, -3, 0],
+        /* H */ [-2, -3, -1, 0, -1, -2, 8, -3, -1, -3, -2, 1, -2, 0, 0, -1, -2, -3, -2, 2, 0],
+        /* I */ [-1, -1, -3, -3, 0, -4, -3, 4, -3, 2, 1, -3, -3, -3, -3, -2, -1, 3, -3, -1, 0],
+        /* K */ [-1, -3, -1, 1, -3, -2, -1, -3, 5, -2, -1, 0, -1, 1, 2, 0, -1, -2, -3, -2, 0],
+        /* L */ [-1, -1, -4, -3, 0, -4, -3, 2, -2, 4, 2, -3, -3, -2, -2, -2, -1, 1, -2, -1, 0],
+        /* M */ [-1, -1, -3, -2, 0, -3, -2, 1, -1, 2, 5, -2, -2, 0, -1, -1, -1, 1, -1, -1, 0],
+        /* N */ [-2, -3, 1, 0, -3, 0, 1, -3, 0, -3, -2, 6, -2, 0, 0, 1, 0, -3, -4, -2, 0],
+        /* P */ [-1, -3, -1, -1, -4, -2, -2, -3, -1, -3, -2, -2, 7, -1, -2, -1, -1, -2, -4, -3, 0],
+        /* Q */ [-1, -3, 0, 2, -3, -2, 0, -3, 1, -2, 0, 0, -1, 5, 1, 0, -1, -2, -2, -1, 0],
+        /* R */ [-1, -3, -2, 0, -3, -2, 0, -3, 2, -2, -1, 0, -2, 1, 5, -1, -1, -3, -3, -2, 0],
+        /* S */ [1, -1, 0, 0, -2, 0, -1, -2, 0, -2, -1, 1, -1, 0, -1, 4, 1, -2, -3, -2, 0],
+        /* T */ [0, -1, -1, -1, -2, -2, -2, -1, -1, -1, -1, 0, -1, -1, -1, 1, 5, 0, -2, -2, 0],
+        /* V */ [0, -1, -3, -2, -1, -3, -3, 3, -2, 1, 1, -3, -2, -2, -3, -2, 0, 4, -3, -1, 0],
+        /* W */ [-3, -2, -4, -3, 1, -2, -2, -3, -3, -2, -1, -4, -4, -2, -3, -3, -2, -3, 11, 2, 0],
+        /* Y */ [-2, -2, -3, -2, 3, -3, 2, -1, -2, -1, -1, -2, -3, -1, -2, -2, -2, -1, 2, 7, 0],
+        /* X */ [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    ];
+
+    private const string ResidueOrder = MhcflurryAffinityPredictor.AminoAcidOrder;
+    private const string HlaA0201Pseudo = "YFAMYGEKVAHTHVDTLYGVRYDHYYTWAVLAYTWYA";
+
+    // The encoder emits, for residue ResidueOrder[i], exactly the BLOSUM62 row i: all 441 cells of the table.
+    [Test]
+    public void EncodePseudosequence_EveryResidue_EqualsMhcflurryBlosum62Row()
+    {
+        Assert.Multiple(() =>
+        {
+            for (int i = 0; i < ResidueOrder.Length; i++)
+            {
+                double[] row = MhcflurryAffinityPredictor.EncodePseudosequence(ResidueOrder[i].ToString());
+                for (int j = 0; j < ResidueOrder.Length; j++)
+                {
+                    Assert.That(row[j], Is.EqualTo((double)MhcflurryBlosum62[i][j]),
+                        $"BLOSUM62[{ResidueOrder[i]},{ResidueOrder[j]}] must equal the mhcflurry amino_acid.py value");
+                }
+            }
+        });
+    }
+
+    // DUP_MAP A19-12: the standard 20x20 block is the canonical NCBI BLOSUM62 of ProteinAligner (identical cell by
+    // cell, 400/400), while the X row/column is MHCflurry's own (zero except X,X = 1; the NCBI matrix has X scores
+    // of -2..0 and X,X = -1), so only the standard block may be delegated. Also pins that the table is symmetric.
+    [Test]
+    public void Blosum62_StandardBlock_IsProteinAlignersMatrix_XRowIsMhcflurrys()
+    {
+        const string standard = "ACDEFGHIKLMNPQRSTVWY";
+        Assert.Multiple(() =>
+        {
+            foreach (char a in standard)
+            {
+                double[] row = MhcflurryAffinityPredictor.EncodePseudosequence(a.ToString());
+                foreach (char b in standard)
+                {
+                    Assert.That(row[ResidueOrder.IndexOf(b)], Is.EqualTo((double)ProteinAligner.Score(a, b)),
+                        $"BLOSUM62[{a},{b}] must be the canonical ProteinAligner score");
+                }
+                Assert.That(row[ResidueOrder.IndexOf('X')], Is.EqualTo(0.0), $"BLOSUM62[{a},X] is 0 in MHCflurry");
+            }
+            Assert.That(standard.Count(a => ProteinAligner.Score(a, 'X') != 0), Is.GreaterThan(10),
+                "the NCBI matrix has non-zero X scores for most residues, so the X row cannot be delegated to it");
+            Assert.That(ProteinAligner.Score('X', 'X'), Is.EqualTo(-1), "NCBI X,X = -1 whereas MHCflurry X,X = +1");
+            Assert.That(MhcflurryAffinityPredictor.EncodePseudosequence("X")[ResidueOrder.IndexOf('X')], Is.EqualTo(1.0));
+            for (int i = 0; i < ResidueOrder.Length; i++)
+            {
+                for (int j = 0; j < ResidueOrder.Length; j++)
+                {
+                    Assert.That(MhcflurryBlosum62[i][j], Is.EqualTo(MhcflurryBlosum62[j][i]), "BLOSUM62 is symmetric");
+                }
+            }
+        });
+    }
+
+    // left_pad_centered_right_pad for EVERY supported length (5..15, both centring parities). Expected 45-letter
+    // index layouts from encodable_sequences.py (mhc_nn_oracle.py layout): result[:len] = seq, result[-len:] = seq,
+    // result[15 + floor((15-len)/2) : ... + len] = seq, X elsewhere. The peptide is the first `len` letters of
+    // ACDEFGHIKLMNPQR; each emitted 21-vector is decoded back to a residue by exact equality with a BLOSUM62 row.
+    [TestCase("ACDEF", "ACDEFXXXXXXXXXXXXXXXACDEFXXXXXXXXXXXXXXXACDEF")]
+    [TestCase("ACDEFG", "ACDEFGXXXXXXXXXXXXXACDEFGXXXXXXXXXXXXXXACDEFG")]
+    [TestCase("ACDEFGH", "ACDEFGHXXXXXXXXXXXXACDEFGHXXXXXXXXXXXXACDEFGH")]
+    [TestCase("ACDEFGHI", "ACDEFGHIXXXXXXXXXXACDEFGHIXXXXXXXXXXXACDEFGHI")]
+    [TestCase("ACDEFGHIK", "ACDEFGHIKXXXXXXXXXACDEFGHIKXXXXXXXXXACDEFGHIK")]
+    [TestCase("ACDEFGHIKL", "ACDEFGHIKLXXXXXXXACDEFGHIKLXXXXXXXXACDEFGHIKL")]
+    [TestCase("ACDEFGHIKLM", "ACDEFGHIKLMXXXXXXACDEFGHIKLMXXXXXXACDEFGHIKLM")]
+    [TestCase("ACDEFGHIKLMN", "ACDEFGHIKLMNXXXXACDEFGHIKLMNXXXXXACDEFGHIKLMN")]
+    [TestCase("ACDEFGHIKLMNP", "ACDEFGHIKLMNPXXXACDEFGHIKLMNPXXXACDEFGHIKLMNP")]
+    [TestCase("ACDEFGHIKLMNPQ", "ACDEFGHIKLMNPQXACDEFGHIKLMNPQXXACDEFGHIKLMNPQ")]
+    [TestCase("ACDEFGHIKLMNPQR", "ACDEFGHIKLMNPQRACDEFGHIKLMNPQRACDEFGHIKLMNPQR")]
+    public void EncodePeptide_EveryLength_MatchesLeftPadCenteredRightPadLayout(string peptide, string expectedLayout)
+    {
+        double[] flat = MhcflurryAffinityPredictor.EncodePeptide(peptide);
+        var decoded = new System.Text.StringBuilder();
+        for (int p = 0; p < 3 * MhcflurryAffinityPredictor.PeptideMaxLength; p++)
+        {
+            int match = -1;
+            for (int r = 0; r < ResidueOrder.Length && match < 0; r++)
+            {
+                bool equal = true;
+                for (int c = 0; c < ResidueOrder.Length && equal; c++)
+                {
+                    equal = flat[p * ResidueOrder.Length + c] == MhcflurryBlosum62[r][c];
+                }
+                if (equal)
+                {
+                    match = r;
+                }
+            }
+            decoded.Append(match < 0 ? '?' : ResidueOrder[match]);
+        }
+        Assert.That(expectedLayout, Has.Length.EqualTo(45));
+        Assert.That(decoded.ToString(), Is.EqualTo(expectedLayout),
+            $"{peptide.Length}-mer layout (centre pad {(15 - peptide.Length) / 2})");
+    }
+
+    // ---- input contract of the prediction entry points (class1_affinity_predictor.predict_to_dataframe) ----
+
+    [TestCase("AAAA", false)]
+    [TestCase("AAAAA", true)]
+    [TestCase("ACDEFGHIKLMNPQR", true)]
+    [TestCase("ACDEFGHIKLMNPQRS", false)]
+    [TestCase("siinfekl", true)]
+    [TestCase("SIINFEKLX", false)]
+    [TestCase("SIINFEK*", false)]
+    [TestCase("SIINFEKB", false)]
+    [TestCase("SIINFEKJ", false)]
+    [TestCase("SIINFEKO", false)]
+    [TestCase("SIINFEKU", false)]
+    [TestCase("SIINFEKZ", false)]
+    [TestCase("SIIN FEKL", false)]
+    [TestCase("SIINFEK1", false)]
+    [TestCase("SIINFEKÅ", false)]
+    [TestCase("", false)]
+    public void IsSupportedPeptide_MatchesMhcflurryPredictorFilter(string peptide, bool expected)
+    {
+        Assert.That(MhcflurryAffinityPredictor.IsSupportedPeptide(peptide), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void IsSupportedPeptide_Null_IsFalse()
+    {
+        Assert.That(MhcflurryAffinityPredictor.IsSupportedPeptide(null), Is.False);
+    }
+
+    // The real mhcflurry 2.5.45 predictor (throw=True) raises ValueError "peptides have nonstandard amino acids"
+    // for each of these (and NaN with throw=False); the port must not turn them into a number through the X fallback.
+    [TestCase("SIINFEKLX")]
+    [TestCase("SIINFEK*")]
+    [TestCase("BIINFEKL")]
+    [TestCase("SIIN FEKL")]
+    [TestCase("SIINFEK1")]
+    [TestCase("XXXXXXXXX")]
+    public void PredictIc50_NonStandardResidue_IsRejectedLikeMhcflurry(string peptide)
+    {
+        var nets = LoadSingleNet();
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => MhcflurryAffinityPredictor.PredictIc50(nets, peptide, "HLA-A*02:01"));
+            Assert.Throws<ArgumentException>(() => MhcflurryAffinityPredictor.PredictIc50WithPseudosequence(nets, peptide, HlaA0201Pseudo));
+            Assert.Throws<ArgumentException>(() => nets[0].PredictIc50(peptide, HlaA0201Pseudo));
+            Assert.Throws<ArgumentException>(() => MhcflurryAffinityPredictor.PredictAndClassify(nets, peptide, "HLA-A*02:01"));
+            Assert.DoesNotThrow(() => MhcflurryAffinityPredictor.EncodePeptide(peptide),
+                "the bare encoder stays the lenient allow_unsupported_amino_acids=True encoder");
+        });
+    }
+
+    // The reference upper-cases only for the regex check and encodes lower case through AMINO_ACID_INDEX
+    // (which holds both cases): 'siinfekl' and 'SIINFEKL' give the same IC50 (live: 11927.16048 both).
+    [Test]
+    public void PredictIc50_LowerCasePeptide_EqualsUpperCase()
+    {
+        var nets = LoadSingleNet();
+        Assert.That(MhcflurryAffinityPredictor.PredictIc50(nets, "siinfekl", "HLA-A*02:01"),
+            Is.EqualTo(MhcflurryAffinityPredictor.PredictIc50(nets, "SIINFEKL", "HLA-A*02:01")));
+        Assert.That(MhcflurryAffinityPredictor.PredictIc50WithPseudosequence(nets, "SIINFEKL", HlaA0201Pseudo.ToLowerInvariant()),
+            Is.EqualTo(MhcflurryAffinityPredictor.PredictIc50WithPseudosequence(nets, "SIINFEKL", HlaA0201Pseudo)));
+    }
+
+    [Test]
+    public void PredictIc50_LengthOutsideWindow_IsOutOfRange_BeforeResidueCheck()
+    {
+        var nets = LoadSingleNet();
+        Assert.Throws<ArgumentOutOfRangeException>(() => MhcflurryAffinityPredictor.PredictIc50(nets, "AAAA", "HLA-A*02:01"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MhcflurryAffinityPredictor.PredictIc50(nets, "XXXXXXXXXXXXXXXX", "HLA-A*02:01"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => nets[0].PredictIc50("", HlaA0201Pseudo));
+    }
+
+    // A caller-supplied pseudosequence must be 37 residues of ACDEFGHIKLMNPQRSTVWYX (either case); the bundled
+    // table has such rows only (verified below). X is legitimate (e.g. H-2-Kq begins with XX).
+    [TestCase("")]
+    [TestCase("YFAMYGEKVAHTHVDTLYGVRYDHYYTWAVLAYTWY")]    // 36
+    [TestCase("YFAMYGEKVAHTHVDTLYGVRYDHYYTWAVLAYTWYAA")]  // 38
+    [TestCase("YFAMYGEKVAHTHVDTLYGVRYDHYYTWAVLAYTWYZ")]   // 37, Z not in the alphabet
+    [TestCase("YFAMYGEKVAHTHVDTLYGVRYDHYYTWAVLAYTWY*")]
+    [TestCase("YFAMYGEKVAHTHVDTLYGVRYDHYYTWAVLAYTWY-")]
+    public void PredictIc50WithPseudosequence_MalformedPseudosequence_Throws(string pseudosequence)
+    {
+        var nets = LoadSingleNet();
+        Assert.Throws<ArgumentException>(
+            () => MhcflurryAffinityPredictor.PredictIc50WithPseudosequence(nets, "GILGFVFTL", pseudosequence));
+        Assert.Throws<ArgumentException>(() => nets[0].PredictIc50("GILGFVFTL", pseudosequence));
+    }
+
+    // ---- bundled pseudosequence table == the release's allele_sequences.csv ----
+
+    // Oracle `table` over models_class1_pan.selected.20200610/models.combined/allele_sequences.csv: 14993 rows,
+    // 11609 HLA-, all 37 residues of the 21-letter alphabet; sha256 of the sorted "allele,sequence\n" listing.
+    [Test]
+    public void GetAllelePseudosequences_BundledTable_IsTheRelease20200610File()
+    {
+        var table = MhcflurryAffinityPredictor.GetAllelePseudosequences();
+        var listing = new System.Text.StringBuilder();
+        foreach (string key in table.Keys.OrderBy(k => k, StringComparer.Ordinal))
+        {
+            listing.Append(key).Append(',').Append(table[key]).Append('\n');
+        }
+        string sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.ASCII.GetBytes(listing.ToString()))).ToLowerInvariant();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(table.Count, Is.EqualTo(14993));
+            Assert.That(table.Keys.Count(k => k.StartsWith("HLA-", StringComparison.Ordinal)), Is.EqualTo(11609));
+            Assert.That(table.Values.All(v => v.Length == MhcflurryAffinityPredictor.PseudosequenceLength));
+            Assert.That(table.Values.All(v => v.All(c => ResidueOrder.Contains(c))), "alphabet ACDEFGHIKLMNPQRSTVWYX");
+            Assert.That(sha, Is.EqualTo("94b98db1ca20ffc91e73966cc8083a0792368c216514ee5f44732ea7b9cb3b32"));
+            Assert.That(table["HLA-A*01:01"], Is.EqualTo("YFAMYQENMAHTDANTLYGIIYDRDYTWVARVYRGYA"));
+            Assert.That(table["HLA-C*07:02"], Is.EqualTo("YDSGYREKYRQADVSNLYGLRSDDSYTLAALAYTWYA"));
+            Assert.That(table["H-2-Kb"], Is.EqualTo("YVEYYREKAGNSFVDTLYGIVSEQYYTWAELAYTWYV"));
+            Assert.That(table["H-2-Kq"], Is.EqualTo("XXSYYRNIADNSSVDTLYGIRYDEVYTWAARAYAWHV"), "X is a legitimate pseudosequence residue");
+        });
+    }
+
+    // The cached table is one shared, genuinely read-only instance (a caller cast cannot mutate it).
+    [Test]
+    public void GetAllelePseudosequences_IsOneSharedReadOnlyInstance_AcrossThreads()
+    {
+        var seen = new IReadOnlyDictionary<string, string>[32];
+        Parallel.For(0, seen.Length, new ParallelOptions { MaxDegreeOfParallelism = 8 },
+            i => seen[i] = MhcflurryAffinityPredictor.GetAllelePseudosequences());
+        Assert.Multiple(() =>
+        {
+            Assert.That(seen.All(t => ReferenceEquals(t, seen[0])), "every thread sees the same lazily built table");
+            Assert.That(seen[0], Is.Not.InstanceOf<Dictionary<string, string>>(), "the mutable dictionary is not exposed");
+            Assert.Throws<NotSupportedException>(() => ((IDictionary<string, string>)seen[0])["HLA-A*02:01"] = "X");
+        });
+    }
+
+    // ---- ToIc50: anchors and the absence of clipping (regression_target.to_ic50 = max_ic50 ** (1.0 - x)) ----
+
+    [TestCase(0.25, 3343.701524882110)]
+    [TestCase(0.75, 14.953487812212)]
+    [TestCase(2.0, 2e-5)]          // not clipped to [1, 50000]: 50000^-1
+    [TestCase(-1.0, 2.5e9)]        // 50000^2
+    public void ToIc50_ReferenceValues_AndNoClipping(double x, double expected)
+    {
+        AssertRelClose(MhcflurryAffinityPredictor.ToIc50(x), expected, 1e-12, $"to_ic50({x})");
+    }
+
+    // ---- ensemble: the geometric mean of DISTINCT networks ----
+
+    // Real feedforward member + synthetic skip member: IC50s and combiners from mhc_nn_oracle.py fixtures. The
+    // geometric mean exp(mean(ln ic50)) equals ToIc50(mean of the raw outputs) and is far from the arithmetic mean
+    // (the former duplicated-network test could not tell them apart).
+    [TestCase("SIINFEKL", "HLA-A*02:01", 11483.195200734, 220.931890989, 1592.797548432, 5852.063545861)]
+    [TestCase("GILGFVFTL", "HLA-A*02:01", 19.123149839, 220.951030433, 65.002151210, 120.037090136)]
+    [TestCase("NLVPMVATV", "HLA-A*02:01", 17.542640317, 220.829725388, 62.240954714, 119.186182852)]
+    [TestCase("SIINFEKL", "HLA-B*07:02", 28830.796646260, 220.855459997, 2523.378460593, 14525.826053128)]
+    public void PredictIc50_TwoDistinctNetworks_IsGeometricMeanNotArithmeticMean(
+        string peptide, string allele, double single, double skip, double geometric, double arithmetic)
+    {
+        var real = LoadSingleNet()[0];
+        var synthetic = LoadPack(SkipNetResource)[0];
+        string pseudosequence = MhcflurryAffinityPredictor.GetPseudosequence(allele);
+
+        double ensemble = MhcflurryAffinityPredictor.PredictIc50(new[] { real, synthetic }, peptide, allele);
+        double swapped = MhcflurryAffinityPredictor.PredictIc50(new[] { synthetic, real }, peptide, allele);
+
+        double[] input = MhcflurryAffinityPredictor.EncodePeptide(peptide)
+            .Concat(MhcflurryAffinityPredictor.EncodePseudosequence(pseudosequence)).ToArray();
+        double viaMeanOutput = MhcflurryAffinityPredictor.ToIc50((real.ForwardRaw(input) + synthetic.ForwardRaw(input)) / 2.0);
+
+        Assert.Multiple(() =>
+        {
+            AssertRelClose(real.PredictIc50(peptide, pseudosequence), single, OracleRelTol, "real member");
+            AssertRelClose(synthetic.PredictIc50(peptide, pseudosequence), skip, OracleRelTol, "synthetic skip member");
+            AssertRelClose(ensemble, geometric, OracleRelTol, "ensemble = exp(mean(log(ic50)))");
+            AssertRelClose(ensemble, Math.Sqrt(single * skip), OracleRelTol, "two-member geometric mean");
+            AssertRelClose(ensemble, viaMeanOutput, 1e-12, "geometric mean of IC50 = to_ic50(mean raw output)");
+            Assert.That(ensemble, Is.EqualTo(swapped).Within(ensemble * 1e-12), "member order does not matter");
+            Assert.That(Math.Abs(ensemble - arithmetic) / arithmetic, Is.GreaterThan(0.4),
+                "the arithmetic mean of the IC50s is a different (rejected) combiner");
+        });
+    }
+
+    // ---- LoadWeightPack: robustness (truncation, corrupt headers, bounded allocation, short reads, endianness) ----
+
+    private static byte[] ReadResourceBytes(string resource)
+    {
+        using Stream stream = typeof(MhcflurryAffinityPredictor_PredictIc50_Tests).Assembly.GetManifestResourceStream(resource)
+            ?? throw new InvalidOperationException($"Embedded resource '{resource}' not found.");
+        using var ms = new MemoryStream();
+        stream.CopyTo(ms);
+        return ms.ToArray();
+    }
+
+    // MHCF v1 writer: one network, constant kernel/bias per layer (little-endian via BinaryWriter).
+    private static byte[] BuildPack(int topology, params (int In, int Out, float Kernel, float Bias)[] layers)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new BinaryWriter(ms, System.Text.Encoding.ASCII, leaveOpen: true))
+        {
+            w.Write("MHCF"u8);
+            w.Write(1);
+            w.Write(1);
+            w.Write(topology);
+            w.Write(layers.Length);
+            foreach (var (inDim, outDim, kernel, bias) in layers)
+            {
+                w.Write(inDim);
+                w.Write(outDim);
+                for (long i = 0; i < (long)inDim * outDim; i++)
+                {
+                    w.Write(kernel);
+                }
+                for (int j = 0; j < outDim; j++)
+                {
+                    w.Write(bias);
+                }
+            }
+        }
+        return ms.ToArray();
+    }
+
+    // Header of a one-network, one-hidden-layer-plus-output pack whose first layer declares the given dimensions
+    // and which then ends (no data), to probe what the loader allocates from header fields alone.
+    private static byte[] HeaderOnlyPack(int firstIn, int firstOut)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new BinaryWriter(ms, System.Text.Encoding.ASCII, leaveOpen: true))
+        {
+            w.Write("MHCF"u8);
+            w.Write(1);
+            w.Write(1);
+            w.Write(0);
+            w.Write(2);
+            w.Write(firstIn);
+            w.Write(firstOut);
+        }
+        return ms.ToArray();
+    }
+
+    private static IReadOnlyList<MhcflurryAffinityPredictor.Network> Load(byte[] pack) =>
+        MhcflurryAffinityPredictor.LoadWeightPack(new MemoryStream(pack));
+
+    // A pack whose output ignores the input: hidden 1722->1 (zero kernel/bias) => tanh(0) = 0, output
+    // 1->1 with zero kernel and the given bias => sigmoid(bias), IC50 = 50000^(1 - sigmoid(bias)).
+    private static byte[] ConstantOutputPack(float outputBias) =>
+        BuildPack(0, (MhcflurryAffinityPredictor.NetworkInputLength, 1, 0f, 0f), (1, 1, 0f, outputBias));
+
+    [Test]
+    public void LoadWeightPack_EveryTruncationOfARealPack_IsInvalidData()
+    {
+        byte[] full = ReadResourceBytes(SkipNetResource);
+        var cuts = new List<int> { 0, 1, 3, 4, 7, 8, 11, 12, 15, 16, 19, 20, 23, 24, 27, 28, 31, 100, 5000, full.Length / 2, full.Length - 5, full.Length - 1 };
+        Assert.Multiple(() =>
+        {
+            foreach (int cut in cuts)
+            {
+                Assert.Throws<InvalidDataException>(() => Load(full.AsSpan(0, cut).ToArray()), $"pack truncated at byte {cut}");
+            }
+            Assert.That(Load(full), Has.Count.EqualTo(1), "the untruncated pack loads");
+        });
+    }
+
+    [Test]
+    public void LoadWeightPack_TrailingBytesAfterLastNetwork_AreIgnored()
+    {
+        byte[] full = ReadResourceBytes(SkipNetResource);
+        byte[] withTrailer = full.Concat(Enumerable.Repeat((byte)0xAB, 40)).ToArray();
+        var plain = Load(full);
+        var trailed = Load(withTrailer);
+        Assert.That(MhcflurryAffinityPredictor.PredictIc50WithPseudosequence(trailed, "SIINFEKL", HlaA0201Pseudo),
+            Is.EqualTo(MhcflurryAffinityPredictor.PredictIc50WithPseudosequence(plain, "SIINFEKL", HlaA0201Pseudo)),
+            "bytes after the last network (e.g. the MHC-WEIGHTS-001 checksum trailer) are not interpreted");
+    }
+
+    [Test]
+    public void LoadWeightPack_BigEndianHeader_IsRejected()
+    {
+        byte[] bigEndian = [(byte)'M', (byte)'H', (byte)'C', (byte)'F', 0, 0, 0, 1, 0, 0, 0, 1];
+        var ex = Assert.Throws<InvalidDataException>(() => Load(bigEndian));
+        Assert.That(ex!.Message, Does.Contain("version"), "big-endian 1 reads as version 16777216");
+    }
+
+    [TestCase(0)]
+    [TestCase(2)]
+    [TestCase(-1)]
+    public void LoadWeightPack_UnknownVersion_IsRejected(int version)
+    {
+        byte[] full = ReadResourceBytes(SkipNetResource).ToArray();
+        BitConverter.GetBytes(version).CopyTo(full, 4);
+        Assert.Throws<InvalidDataException>(() => Load(full));
+    }
+
+    [TestCase(0)]
+    [TestCase(-5)]
+    public void LoadWeightPack_NonPositiveNetworkCount_IsRejected(int count)
+    {
+        byte[] full = ReadResourceBytes(SkipNetResource).ToArray();
+        BitConverter.GetBytes(count).CopyTo(full, 8);
+        Assert.Throws<InvalidDataException>(() => Load(full));
+    }
+
+    [Test]
+    public void LoadWeightPack_BadTopologyAndLayerCount_AreRejected()
+    {
+        byte[] full = ReadResourceBytes(SkipNetResource).ToArray();
+        byte[] badTopology = (byte[])full.Clone();
+        BitConverter.GetBytes(2).CopyTo(badTopology, 12);
+        byte[] oneLayer = (byte[])full.Clone();
+        BitConverter.GetBytes(1).CopyTo(oneLayer, 16);
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<InvalidDataException>(() => Load(badTopology), "topology code 2");
+            Assert.Throws<InvalidDataException>(() => Load(oneLayer), "a network needs a hidden layer plus the output layer");
+        });
+    }
+
+    [TestCase(0, 8)]
+    [TestCase(-1, 8)]
+    [TestCase(1722, 0)]
+    [TestCase(1722, -3)]
+    [TestCase(1 << 21, 4)]
+    [TestCase(1722, 1 << 21)]
+    [TestCase(1 << 20, 1 << 20)]       // product 2^40 overflows int; must not surface as OverflowException
+    [TestCase(1722, 1 << 20)]          // 1.8e9 kernel values > the 2^28 cap
+    public void LoadWeightPack_AbsurdDimensions_AreRejectedWithoutAllocatingThem(int inDim, int outDim)
+    {
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<InvalidDataException>(() => Load(HeaderOnlyPack(inDim, outDim)));
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(8_000_000),
+            "a corrupt header must not drive a multi-megabyte allocation");
+    }
+
+    // A legal-looking but lying header (172 M kernel values claimed, stream ends right after it): rejected, and the
+    // loader allocated only a bounded chunk, not the 688 MB the header asks for.
+    [Test]
+    public void LoadWeightPack_ClaimedKernelLargerThanStream_IsTruncated_WithBoundedAllocation()
+    {
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<InvalidDataException>(() => Load(HeaderOnlyPack(MhcflurryAffinityPredictor.NetworkInputLength, 100_000)));
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(8_000_000));
+    }
+
+    [Test]
+    public void LoadWeightPack_InconsistentLayerChain_IsRejected()
+    {
+        int n = MhcflurryAffinityPredictor.NetworkInputLength;
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<InvalidDataException>(() => Load(BuildPack(0, (n - 1, 2, 0f, 0f), (2, 1, 0f, 0f))), "first layer must take 1722 inputs");
+            Assert.Throws<InvalidDataException>(() => Load(BuildPack(0, (n, 2, 0f, 0f), (3, 1, 0f, 0f))), "feedforward in[1] must equal out[0]");
+            Assert.Throws<InvalidDataException>(() => Load(BuildPack(0, (n, 2, 0f, 0f), (2, 2, 0f, 0f))), "output layer must have one unit");
+            Assert.Throws<InvalidDataException>(() => Load(BuildPack(1, (n, 2, 0f, 0f), (2, 3, 0f, 0f), (3, 1, 0f, 0f))),
+                "skip in[1] must equal 1722 + out[0]");
+            Assert.Throws<InvalidDataException>(() => Load(BuildPack(1, (n, 2, 0f, 0f), (n + 2, 3, 0f, 0f), (4, 2, 0f, 0f), (2, 1, 0f, 0f))),
+                "skip in[2] must equal out[0] + out[1] = 5");
+            Assert.Throws<InvalidDataException>(() => Load(BuildPack(1, (n, 2, 0f, 0f), (n + 2, 3, 0f, 0f), (5, 2, 0f, 0f), (3, 1, 0f, 0f))),
+                "the skip output layer has no skip: in = out of the last hidden layer (2), not 3");
+            // Valid chains of both topologies load.
+            Assert.That(Load(BuildPack(1, (n, 2, 0f, 0f), (n + 2, 3, 0f, 0f), (5, 2, 0f, 0f), (2, 1, 0f, 0f)))[0].LayerCount, Is.EqualTo(4));
+            Assert.That(Load(BuildPack(0, (n, 4, 0f, 0f), (4, 3, 0f, 0f), (3, 1, 0f, 0f)))[0].LayerCount, Is.EqualTo(3));
+        });
+    }
+
+    [TestCase(float.NaN)]
+    [TestCase(float.PositiveInfinity)]
+    [TestCase(float.NegativeInfinity)]
+    public void LoadWeightPack_NonFiniteWeightOrBias_IsRejected(float bad)
+    {
+        int n = MhcflurryAffinityPredictor.NetworkInputLength;
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<InvalidDataException>(() => Load(BuildPack(0, (n, 1, bad, 0f), (1, 1, 0f, 0f))), "kernel");
+            Assert.Throws<InvalidDataException>(() => Load(BuildPack(0, (n, 1, 0f, 0f), (1, 1, 0f, bad))), "bias");
+        });
+    }
+
+    // Stream.Read may legally return fewer bytes than asked (network, gzip, pipes); a loader that treats a short
+    // read as end-of-pack rejects valid packs. One byte per Read and a gzip round trip must give the same network.
+    private sealed class TrickleStream(Stream inner, int maxPerRead) : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, Math.Min(count, maxPerRead));
+        public override int Read(Span<byte> buffer) => inner.Read(buffer[..Math.Min(buffer.Length, maxPerRead)]);
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    [Test]
+    public void LoadWeightPack_ShortReadsAndGzipStream_LoadTheSameNetwork()
+    {
+        byte[] full = ReadResourceBytes(SkipNetResource);
+        double expected = MhcflurryAffinityPredictor.PredictIc50WithPseudosequence(Load(full), "SIINFEKL", HlaA0201Pseudo);
+
+        var oneByte = MhcflurryAffinityPredictor.LoadWeightPack(new TrickleStream(new MemoryStream(full), 1));
+        var threeBytes = MhcflurryAffinityPredictor.LoadWeightPack(new TrickleStream(new MemoryStream(full), 3));
+
+        var gz = new MemoryStream();
+        using (var z = new System.IO.Compression.GZipStream(gz, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+        {
+            z.Write(full);
+        }
+        gz.Position = 0;
+        var fromGzip = MhcflurryAffinityPredictor.LoadWeightPack(new System.IO.Compression.GZipStream(gz, System.IO.Compression.CompressionMode.Decompress));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(MhcflurryAffinityPredictor.PredictIc50WithPseudosequence(oneByte, "SIINFEKL", HlaA0201Pseudo), Is.EqualTo(expected));
+            Assert.That(MhcflurryAffinityPredictor.PredictIc50WithPseudosequence(threeBytes, "SIINFEKL", HlaA0201Pseudo), Is.EqualTo(expected));
+            Assert.That(MhcflurryAffinityPredictor.PredictIc50WithPseudosequence(fromGzip, "SIINFEKL", HlaA0201Pseudo), Is.EqualTo(expected));
+        });
+    }
+
+    [Test]
+    public void LoadWeightPack_LeavesTheStreamOpen()
+    {
+        using var stream = new MemoryStream(ReadResourceBytes(SkipNetResource));
+        MhcflurryAffinityPredictor.LoadWeightPack(stream);
+        Assert.That(stream.CanRead, Is.True, "the caller owns the stream");
+        Assert.That(stream.Position, Is.EqualTo(stream.Length), "the whole pack was consumed");
+    }
+
+    // ---- numerical robustness and the threshold semantics of the predict -> classify chain ----
+
+    // sigmoid/tanh saturate instead of overflowing: kernel +-1e30 on a saturated hidden unit gives exactly
+    // sigmoid(+-1e30) = 1 / 0 => IC50 exactly 1 nM / 50000 nM; inputs of 1e308 sum to +Infinity and tanh(+Inf) = 1.
+    [Test]
+    public void Prediction_SaturatedActivations_StayFiniteAndInsideTheIc50Envelope()
+    {
+        int n = MhcflurryAffinityPredictor.NetworkInputLength;
+        var strong = Load(BuildPack(0, (n, 1, 0f, 1000f), (1, 1, 1e30f, 0f)));
+        var weak = Load(BuildPack(0, (n, 1, 0f, 1000f), (1, 1, -1e30f, 0f)));
+        var huge = Load(BuildPack(0, (n, 1, 1f, 0f), (1, 1, 1f, 0f)));
+        double[] saturating = Enumerable.Repeat(1e308, n).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(MhcflurryAffinityPredictor.PredictIc50(strong, "GILGFVFTL", "HLA-A*02:01"), Is.EqualTo(1.0));
+            // exp(log(50000)) in the geometric-mean combiner: equal to 50000 up to one ulp-scale rounding.
+            Assert.That(MhcflurryAffinityPredictor.PredictIc50(weak, "GILGFVFTL", "HLA-A*02:01"), Is.EqualTo(50000.0).Within(1e-8));
+            double raw = huge[0].ForwardRaw(saturating);
+            Assert.That(raw, Is.EqualTo(StatisticsHelper.Sigmoid(1.0)).Within(1e-15), "tanh(+Inf) = 1 feeds the output unit");
+            Assert.That(double.IsFinite(MhcflurryAffinityPredictor.ToIc50(raw)));
+        });
+    }
+
+    // Output bias b => IC50 = 50000^(1 - sigmoid(b)). The classification cutoffs 50 / 500 nM correspond to
+    // b = logit(1 - ln(T)/ln(50000)) = 0.568590101027620 / -0.299723039792831 (oracle `transform`); biases a hair on
+    // either side cross the cutoff and PredictAndClassify follows the strict-`<` tiers of ClassifyBindingAffinity.
+    [TestCase(0.568590101027620 + 1e-3, OncologyAnalyzer.BindingStrength.Strong)]
+    [TestCase(0.568590101027620 - 1e-3, OncologyAnalyzer.BindingStrength.Weak)]
+    [TestCase(-0.299723039792831 + 1e-3, OncologyAnalyzer.BindingStrength.Weak)]
+    [TestCase(-0.299723039792831 - 1e-3, OncologyAnalyzer.BindingStrength.NonBinder)]
+    [TestCase(10.0, OncologyAnalyzer.BindingStrength.Strong)]
+    [TestCase(-10.0, OncologyAnalyzer.BindingStrength.NonBinder)]
+    public void PredictAndClassify_ConstantNetwork_FollowsTheStrictCutoffs(double bias, OncologyAnalyzer.BindingStrength expected)
+    {
+        var nets = Load(ConstantOutputPack((float)bias));
+        double expectedIc50 = Math.Pow(50000.0, 1.0 - 1.0 / (1.0 + Math.Exp(-(double)(float)bias)));
+
+        var (ic50, strength) = MhcflurryAffinityPredictor.PredictAndClassify(nets, "GILGFVFTL", "HLA-A*02:01");
+
+        Assert.Multiple(() =>
+        {
+            AssertRelClose(ic50, expectedIc50, 1e-12, "IC50 = 50000^(1 - sigmoid(bias))");
+            Assert.That(strength, Is.EqualTo(expected));
+            Assert.That(strength, Is.EqualTo(OncologyAnalyzer.ClassifyBindingAffinity(ic50)), "the chain is exactly predict -> classify");
+        });
+    }
+
+    // ---- thread safety: the networks and tables are immutable; concurrent calls equal the sequential result ----
+
+    [Test]
+    public void PredictIc50_ConcurrentCalls_EqualTheSequentialResults()
+    {
+        var nets = LoadSingleNet();
+        string[] peptides = ["SIINFEKL", "GILGFVFTL", "NLVPMVATV", "ELAGIGILTV", "AAAWYLWEV", "SLYNTVATL", "CINGVCWTV", "GILGFVFTLTVPSER"];
+        double[] expected = peptides.Select(p => MhcflurryAffinityPredictor.PredictIc50(nets, p, "HLA-A*02:01")).ToArray();
+
+        var results = new double[peptides.Length * 8];
+        Parallel.For(0, results.Length, new ParallelOptions { MaxDegreeOfParallelism = 8 },
+            i => results[i] = MhcflurryAffinityPredictor.PredictIc50(nets, peptides[i % peptides.Length], "HLA-A*02:01"));
+
+        for (int i = 0; i < results.Length; i++)
+        {
+            Assert.That(results[i], Is.EqualTo(expected[i % peptides.Length]), $"call {i}");
+        }
+    }
+
+    // ---- the real 10-network ensemble (opt-in: the 80 MB pack is not in the repository) ----
+
+    // Run with SEQERON_MHCFLURRY_WEIGHT_PACK=<path to a pack written by `mhc_nn_oracle.py pack` / MHC-WEIGHTS-001,
+    // sha256 23268304...6d3, 80,029,068 bytes>. It holds all ten models_class1_pan.selected.20200610 members,
+    // four of them with-skip-connections ([256,512,512], [256,512], [256,256,512], [256,512,512]) — the topology
+    // the embedded fixtures cannot cover with real weights. Review result (49 cases x 10 networks, local run):
+    // C# vs numpy float64 worst relative difference 3.6e-15 (ensemble) / 4.9e-15 (per network); C# vs real
+    // mhcflurry 2.5.45 (torch float32) 2.3e-7 (ensemble) / 1.4e-6 (per network). Expected values: mhcflurry
+    // Class1AffinityPredictor.predict `prediction` column.
+    [Explicit("Needs the 80 MB MHCflurry weight pack: set SEQERON_MHCFLURRY_WEIGHT_PACK to its path.")]
+    [TestCase("SIINFEKL", "HLA-A*02:01", 11927.158942)]
+    [TestCase("GILGFVFTL", "HLA-A*02:01", 19.955126)]
+    [TestCase("NLVPMVATV", "HLA-A*02:01", 16.570970)]
+    [TestCase("ELAGIGILTV", "HLA-A*02:01", 83.553840)]
+    [TestCase("SIINFEKL", "HLA-B*07:02", 29061.957983)]
+    [TestCase("GILGF", "HLA-A*02:01", 22484.252412)]
+    [TestCase("GILGFVFTLTVPSER", "HLA-A*02:01", 32468.766330)]
+    [TestCase("FLRGRAYGL", "HLA-B*08:01", 37.905452)]
+    [TestCase("YFYFYFYFY", "HLA-B*40:01", 30875.029344)]
+    public void PredictIc50_RealTenNetworkEnsemble_MatchesMhcflurryPredictor(string peptide, string allele, double mhcflurryIc50)
+    {
+        string? path = Environment.GetEnvironmentVariable("SEQERON_MHCFLURRY_WEIGHT_PACK");
+        Assert.That(path, Is.Not.Null.And.Not.Empty, "SEQERON_MHCFLURRY_WEIGHT_PACK is not set");
+        using FileStream stream = File.OpenRead(path!);
+        var nets = MhcflurryAffinityPredictor.LoadWeightPack(stream);
+        Assert.That(nets, Has.Count.EqualTo(10));
+
+        AssertRelClose(MhcflurryAffinityPredictor.PredictIc50(nets, peptide, allele), mhcflurryIc50, 5e-6,
+            $"10-network geometric-mean ensemble for {peptide}/{allele}");
     }
 
     #endregion

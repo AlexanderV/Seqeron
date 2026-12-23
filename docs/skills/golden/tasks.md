@@ -377,7 +377,7 @@ Caveat: alpha; not for clinical use.
 2. `arm_ratio`(centromerePosition=start, chromosomeLength) → p, q, armRatio — `ChromosomeAnalyzer.CalculateArmRatio` · [doc](../../../docs/mcp/tools/chromosome/arm_ratio.md)
 3. `classify_chromosome_by_arm_ratio`(armRatio) → Metacentric/…/Telocentric — `ChromosomeAnalyzer.ClassifyChromosomeByArmRatio` *(bio-chromosome tool map)*
 4. **Cross-domain, analysis server:** `cumulative_gc_skew`(sequence) — `GcSkewCalculator.CalculateCumulativeGcSkew` · [doc](../../../docs/mcp/tools/analysis/cumulative_gc_skew.md) — then `predict_replication_origin`(sequence) → origin position — `GcSkewCalculator.PredictReplicationOrigin` · [doc](../../../docs/mcp/tools/analysis/predict_replication_origin.md)
-5. **Cross-check:** `find_heterochromatin_regions`(sequence) — `ChromosomeAnalyzer.FindHeterochromatinRegions` · [doc](../../../docs/mcp/tools/chromosome/find_heterochromatin_regions.md) — the Centromeric region should overlap the step-1 centromere (independent repeat-content path).
+5. **Cross-check:** `find_heterochromatin_regions`(sequence) — `ChromosomeAnalyzer.FindHeterochromatinRegions` · [doc](../../../docs/mcp/tools/chromosome/find_heterochromatin_regions.md) — an `AlphaSatellite` region should overlap the step-1 centromere of a human chromosome (independent path: consensus sequences instead of repeat abundance).
 
 **Rigor checkpoints.** GC-skew / origin are **not** on the chromosome server — the skill must **route to
 `bio-annotation`** for them (scope-boundary check). The centromere Levan `type` from step 1 should agree

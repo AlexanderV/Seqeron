@@ -46,6 +46,13 @@
                 "null"
               ],
               "description": "Phred+33 qualities in the orientation of readSequence"
+            },
+            "cigar": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "SAM CIGAR (M, I, D, S) of a gapped single-end alignment; null = base-for-base. Context follows Bismark's read-aligned sequence. Not for readPairs"
             }
           },
           "required": [
@@ -89,6 +96,13 @@
                     "null"
                   ],
                   "description": "Phred+33 qualities in the orientation of readSequence"
+                },
+                "cigar": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "SAM CIGAR (M, I, D, S) of a gapped single-end alignment; null = base-for-base. Context follows Bismark's read-aligned sequence. Not for readPairs"
                 }
               },
               "required": [
@@ -122,6 +136,13 @@
                     "null"
                   ],
                   "description": "Phred+33 qualities in the orientation of readSequence"
+                },
+                "cigar": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "SAM CIGAR (M, I, D, S) of a gapped single-end alignment; null = base-for-base. Context follows Bismark's read-aligned sequence. Not for readPairs"
                 }
               },
               "required": [

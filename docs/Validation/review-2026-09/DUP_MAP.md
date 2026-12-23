@@ -384,3 +384,11 @@ Status vocabulary: **planned: R2-WP2** = B10-owned file, fixed in the B10 duplic
 6. RNA `CanPair` unification; complement helpers (RnaSequence, MiRna, QualitySequence bug, IupacDnaSequence).
 7. GC-content naming (percent vs fraction). FASTQ encoding detection and Phred conversions → QualityScoreAnalyzer.
 8. The rest (entropy, linguistic complexity, repeats, Jaccard, Ti/Tv, k-means, inline k-mers).
+
+## 11. CpG observed/expected in `MrnaImmunostim.AnalyzeCpg` (B32 U8, 2026-12-23) — LOW, accepted
+| Location | Vis. | Notes |
+|---|---|---|
+| **Canonical:** `Annotation/EpigeneticsAnalyzer.cs:436` `CalculateCpGObservedExpected` (Gardiner-Garden and Frommer CG x L / (C x G)) | public | returns 0 when C or G is absent |
+| `MolTools/MrnaImmunostim.cs` `AnalyzeCpg` (inline `cg * L / (c * g)`) | public result | **ID** formula, returns `null` instead of 0 when C or G is absent; informational only (TLR9 is a DNA sensor, never changes the risk class) |
+
+Why not delegated: Annotation references MolTools (`Annotation.csproj` -> `MolTools.csproj`), so a MolTools class cannot call the canonical (project cycle); the only other candidate, `SequenceStatistics.CalculateDinucleotideRatios` (Analysis), is a different statistic (rho_CG, no L term, documented as deliberately not merged). The three-term expression is one line; moving `MrnaImmunostim` into Annotation (as `MrnaUtrDesign`, which needs `MiRnaAnalyzer`) would change the namespace of a MolTools unit for one line of formula. **Resolution if the canonical is ever lowered to Analysis:** call it and map "C or G absent" to `null`.

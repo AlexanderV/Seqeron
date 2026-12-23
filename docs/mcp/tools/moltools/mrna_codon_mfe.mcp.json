@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_codon_mfe",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaCodonStructure.CalculateMfeNoDangles",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaCodonStructure.cs#L157",
+  "description": "Exact Zuker recursion with the energy model of Zhang et al. 2023 (dangling ends do not contribute); differs from the default dangles = 2 energy. At most 6000 nt; T is read as U; empty gives 0. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "RNA (or DNA, T read as U) sequence, A/C/G/U/T, at most 6000 nt."
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "mfe": {
+        "type": "number",
+        "description": "kcal/mol, rounded to 0.01 (never positive)."
+      },
+      "length": {
+        "type": "integer",
+        "description": "Sequence length."
+      }
+    },
+    "required": [
+      "mfe",
+      "length"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null."
+    },
+    {
+      "code": 1002,
+      "message": "A character is not A, C, G, U or T, or the sequence is longer than 6000 nt."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Minimum free energy of an RNA under Turner 2004 without dangling ends (ViennaRNA dangles = 0).",
+      "input": {
+        "sequence": "AUGAACGAUACGGAGGCGAUC"
+      },
+      "output": {
+        "mfe": -1.1,
+        "length": 21
+      }
+    }
+  ]
+}

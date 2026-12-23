@@ -21,8 +21,7 @@ public class SegmentCopyNumberTests
     [Test]
     public void SegmentCopyNumber_Binding_InvokesSuccessfully()
     {
-        // StructuralVariantAnalyzer.SegmentCopyNumber: >= minProbes (5) probes with a stable log-ratio
-        // form one segment. CopyNumber = round(2 * 2^meanLogR). meanLogR 0 -> CN 2 (diploid).
+        // CBS: a constant log ratio has no change point -> one segment. CopyNumber = round(2 * 2^meanLogR). meanLogR 0 -> CN 2 (diploid).
         var result = AnnotationTools.SegmentCopyNumber(Probes(0.0));
 
         Assert.That(result.Segments, Has.Count.EqualTo(1));
@@ -46,11 +45,27 @@ public class SegmentCopyNumberTests
     }
 
     [Test]
-    public void SegmentCopyNumber_TooFewProbes_ReturnsEmpty()
+    public void SegmentCopyNumber_ShortChromosome_OneSegment()
     {
-        // Fewer than minProbes (5) -> no segment emitted.
+        // DNAcopy 1.88.0 segment() reports a chromosome too short to split as one segment (num.mark = 3).
         var few = Enumerable.Range(1, 3)
             .Select(i => new CopyNumberProbeDto("chr1", i * 100, 0.0, 0.5)).ToList();
-        Assert.That(AnnotationTools.SegmentCopyNumber(few).Segments, Is.Empty);
+        var segment = AnnotationTools.SegmentCopyNumber(few).Segments.Single();
+        Assert.That(segment.ProbeCount, Is.EqualTo(3));
+    }
+
+    [Test]
+    public void SegmentCopyNumber_Step_SplitsAtChangePoint()
+    {
+        // DNAcopy 1.88.0, set.seed(0xA5EED): 30 probes at 0 then 30 at -1 give two segments of 30.
+        var probes = Enumerable.Range(1, 60)
+            .Select(i => new CopyNumberProbeDto("chr1", i * 100, (i <= 30 ? 0.0 : -1.0) + (i % 2 == 0 ? 0.01 : -0.01), 0.5))
+            .ToList();
+
+        var result = AnnotationTools.SegmentCopyNumber(probes).Segments;
+
+        Assert.That(result.Select(s => (s.Start, s.End, s.CopyNumber)), Is.EqualTo(new[] { (100, 3000, 2), (3100, 6000, 1) }));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.SegmentCopyNumber(probes, undoSplits: "x"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.SegmentCopyNumber(probes, weights: new[] { 1.0 }));
     }
 }

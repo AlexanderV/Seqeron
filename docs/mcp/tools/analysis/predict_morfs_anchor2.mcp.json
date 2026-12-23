@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "DisorderPredictor.PredictMoRFsAnchor2",
-  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1304",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1624",
   "description": "Disordered binding regions: maximal runs with ANCHOR2 probability > 0.5 (0-based inclusive; score = mean probability). Needs the caller's licensed IUPred2A parameter tables.",
   "inputSchema": {
     "type": "object",
@@ -15,7 +15,7 @@
         "type": "string"
       },
       "parametersDirectory": {
-        "description": "Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp); default: environment variable SEQERON_IUPRED2A_DATA.",
+        "description": "Server-side IUPred2A install or data directory (iupred2_long_energy_matrix, long_histogram, anchor2_energy_matrix, anchor2_interface_comp; for short/glob/IUPred3 also iupred2_short_energy_matrix and short_histogram); default: environment variable SEQERON_IUPRED2A_DATA.",
         "type": [
           "string",
           "null"

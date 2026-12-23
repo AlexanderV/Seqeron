@@ -272,7 +272,7 @@ Fuzzing подає випадкові, невалідні або граничн�
 | 242 | ☑ | PRIMER-DIMER-001 | MolTools | BE, MC | empty seq, no complementarity, identical seqs, 1-bp, very long |
 | 243 | ☑ | PROBE-LNATM-001 | MolTools | MC, BE | invalid LNA mask, mask longer than probe, empty probe, non-DNA |
 | 244 | ☑ | PROBE-EVALUE-001 | MolTools | BE, MC | zero-length DB, score 0, negative score, K=0, huge search space |
-| 245 | ☑ | MHC-NN-001 | Oncology | MC, BE | peptide len <8 or >15, unknown allele, non-AA chars, empty pseudosequence |
+| 245 | ☑ | MHC-NN-001 | Oncology | MC, BE | peptide len <5 or >15 (mhcflurry window), unknown allele, non-AA chars (rejected like mhcflurry), empty/malformed pseudosequence, truncated/corrupt weight pack |
 | 246 | ☑ | MHC-MATRIX-001 | Oncology | MC, BE | peptide length ≠ matrix length, missing residue, empty matrix, non-AA |
 | 247 | ☑ | IMMUNE-NUSVR-001 | Oncology | MC, BE | gene count mismatch, all-zero mixture, empty matrix, negative expression, NaN |
 | 248 | ☑ | META-CHECKM-001 | Metagenomics | MC, BE | empty marker set, no genes, all markers duplicated, malformed HMM |
