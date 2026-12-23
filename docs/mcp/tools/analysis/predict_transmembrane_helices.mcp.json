@@ -14,7 +14,15 @@
       "windowSize": { "type": "integer", "description": "Sliding window size (default 19)", "minimum": 1, "default": 19 },
       "threshold": { "type": "number", "description": "Hydropathy threshold; a window mean must be greater (default 1.6)", "default": 1.6 },
       "method": { "type": "string", "description": "kyte-doolittle, or toppred (own parameters; windowSize and threshold are ignored)", "enum": ["kyte-doolittle", "toppred"], "default": "kyte-doolittle" },
-      "eukaryote": { "type": "boolean", "description": "TopPred only: eukaryotic protein (the N-terminal charge always counts)", "default": false }
+      "eukaryote": { "type": "boolean", "description": "TopPred only: eukaryotic protein (the N-terminal charge always counts)", "default": false },
+      "certainCutoff": { "type": "number", "description": "TopPred only: Score from which a segment is certain", "default": 1.0 },
+      "putativeCutoff": { "type": "number", "description": "TopPred only: Score above which a segment is a candidate; not above certainCutoff", "default": 0.6 },
+      "coreWindow": { "type": "integer", "description": "TopPred only: Length of the fully weighted window core", "minimum": 0, "default": 11 },
+      "wedgeWindow": { "type": "integer", "description": "TopPred only: Length of each triangular window flank; 0 = rectangular window. A segment is coreWindow + 2 · wedgeWindow residues long", "minimum": 0, "default": 5 },
+      "minSegmentSpacing": { "type": "integer", "description": "TopPred only: Fewest residues between two segments; of two closer peaks the higher is kept", "minimum": 1, "default": 2 },
+      "criticalLoopLength": { "type": "integer", "description": "TopPred only: Longest loop whose Lys+Arg content counts for the orientation", "minimum": 1, "default": 60 },
+      "scale": { "type": "string", "description": "TopPred only: Hydrophobicity scale: GES, GVH (von Heijne 1992) or KD (Kyte-Doolittle). The default cutoffs are for GES", "enum": ["GES", "GVH", "KD"], "default": "GES" },
+      "maxTopologies": { "type": "integer", "description": "TopPred only: Most topologies returned (at most 1024 exist)", "minimum": 1, "default": 16 }
     },
     "required": ["proteinSequence"]
   },
@@ -28,19 +36,21 @@
           "properties": {
             "start": { "type": "integer" },
             "end": { "type": "integer" },
-            "score": { "type": "number" }
+            "score": { "type": "number" },
+            "isCertain": { "type": "boolean", "description": "TopPred only" },
+            "probability": { "type": "number", "description": "TopPred only: 1 for a certain segment, else (score - putative) / (certain - putative)" }
           },
           "required": ["start", "end", "score"]
         }
       },
       "topologies": {
         "type": ["array", "null"],
-        "description": "TopPred only: up to 16 topologies, best first",
+        "description": "TopPred only: topologies, best first (at most maxTopologies)",
         "items": {
           "type": "object",
           "properties": {
-            "segments": { "type": "array", "items": { "type": "object" }, "description": "{ start, end, score }" },
-            "loops": { "type": "array", "items": { "type": "object" }, "description": "{ start, end, lysArgCount, side }" },
+            "segments": { "type": "array", "items": { "type": "object" }, "description": "{ start, end, score, isCertain, probability }" },
+            "loops": { "type": "array", "items": { "type": "object" }, "description": "{ start, end, lysArgCount, side, cytExtDistance }" },
             "chargeBias": { "type": "integer" },
             "nTerminus": { "type": "string", "enum": ["Cytoplasmic", "Extracytoplasmic", "Undecided"] },
             "cytExtDifference": { "type": "number" },
@@ -48,14 +58,18 @@
             "probability": { "type": "number" }
           }
         }
-      }
+      },
+      "topologyCount": { "type": ["integer", "null"], "description": "TopPred only: number of topologies found; 0 with more than 10 putative segments" },
+      "topologiesTruncated": { "type": ["boolean", "null"], "description": "TopPred only: topologies holds fewer than topologyCount" }
     },
     "required": ["items"]
   },
   "errors": [
     { "code": 1001, "message": "Sequence cannot be null or empty" },
     { "code": 1002, "message": "Window size must be at least 1" },
-    { "code": 1003, "message": "Method must be 'kyte-doolittle' or 'toppred'" }
+    { "code": 1003, "message": "Method must be 'kyte-doolittle' or 'toppred'" },
+    { "code": 1004, "message": "Scale must be 'GES', 'GVH' or 'KD'" },
+    { "code": 1005, "message": "A TopPred parameter is out of range" }
   ],
   "examples": [
     {

@@ -17,6 +17,7 @@
 | `can_pair` | Analysis | `RnaSecondaryStructure.CanPair` | [doc](../../../../docs/mcp/tools/analysis/can_pair.md) |
 | `chou_fasman_assign` | Analysis | `SequenceStatistics.PredictSecondaryStructureChouFasman` | [doc](../../../../docs/mcp/tools/analysis/chou_fasman_assign.md) |
 | `codon_frequencies` | Analysis | `SequenceStatistics.CalculateCodonFrequencies` | [doc](../../../../docs/mcp/tools/analysis/codon_frequencies.md) |
+| `coiled_coil_profile` | Analysis | `ProteinMotifFinder.PredictCoiledCoilProfile` | [doc](../../../../docs/mcp/tools/analysis/coiled_coil_profile.md) |
 | `compare_genomes` | Analysis | `ComparativeGenomics.CompareGenomes` | [doc](../../../../docs/mcp/tools/analysis/compare_genomes.md) |
 | `compression_ratio` | Analysis | `SequenceComplexity.EstimateCompressionRatio` | [doc](../../../../docs/mcp/tools/analysis/compression_ratio.md) |
 | `count_kmers` | Analysis | `KmerAnalyzer.CountKmers` | [doc](../../../../docs/mcp/tools/analysis/count_kmers.md) |
@@ -59,6 +60,7 @@
 | `find_palindromes` | Analysis | `RepeatFinder.FindPalindromes` | [doc](../../../../docs/mcp/tools/analysis/find_palindromes.md) |
 | `find_promoter_elements_by_matrix` | Analysis | `MotifFinder.FindPromoterElementsByMatrix` | [doc](../../../../docs/mcp/tools/analysis/find_promoter_elements_by_matrix.md) |
 | `find_protein_domains` | Analysis | `ProteinMotifFinder.FindDomains` | [doc](../../../../docs/mcp/tools/analysis/find_protein_domains.md) |
+| `find_protein_domains_hmm` | Analysis | `ProteinMotifFinder.FindDomainHitsByHmm` | [doc](../../../../docs/mcp/tools/analysis/find_protein_domains_hmm.md) |
 | `find_protein_low_complexity_regions` | Analysis | `ProteinMotifFinder.FindLowComplexityRegions` | [doc](../../../../docs/mcp/tools/analysis/find_protein_low_complexity_regions.md) |
 | `find_protein_motifs` | Analysis | `ProteinMotifFinder.FindCommonMotifs` | [doc](../../../../docs/mcp/tools/analysis/find_protein_motifs.md) |
 | `find_reciprocal_best_hits` | Analysis | `ComparativeGenomics.FindReciprocalBestHits` | [doc](../../../../docs/mcp/tools/analysis/find_reciprocal_best_hits.md) |
@@ -69,6 +71,7 @@
 | `find_rna_inverted_repeats` | Analysis | `RnaSecondaryStructure.FindInvertedRepeats` | [doc](../../../../docs/mcp/tools/analysis/find_rna_inverted_repeats.md) |
 | `find_shared_motifs` | Analysis | `MotifFinder.FindSharedMotifs` | [doc](../../../../docs/mcp/tools/analysis/find_shared_motifs.md) |
 | `find_sigma70_promoters` | Analysis | `MotifFinder.FindSigma70Promoters` | [doc](../../../../docs/mcp/tools/analysis/find_sigma70_promoters.md) |
+| `find_signal_peptide_cleavage_sites` | Analysis | `ProteinMotifFinder.FindSignalPeptideCleavageSites` | [doc](../../../../docs/mcp/tools/analysis/find_signal_peptide_cleavage_sites.md) |
 | `find_stem_loops` | Analysis | `RnaSecondaryStructure.FindStemLoops` | [doc](../../../../docs/mcp/tools/analysis/find_stem_loops.md) |
 | `find_supermaximal_repeats` | Analysis | `RepeatFinder.FindSupermaximalRepeats` | [doc](../../../../docs/mcp/tools/analysis/find_supermaximal_repeats.md) |
 | `find_syntenic_blocks` | Analysis | `ComparativeGenomics.FindSyntenicBlocks` | [doc](../../../../docs/mcp/tools/analysis/find_syntenic_blocks.md) |
@@ -83,7 +86,9 @@
 | `generate_dot_plot` | Analysis | `ComparativeGenomics.GenerateDotPlot` | [doc](../../../../docs/mcp/tools/analysis/generate_dot_plot.md) |
 | `generate_dumb_consensus` | Analysis | `MotifFinder.GenerateDumbConsensus` | [doc](../../../../docs/mcp/tools/analysis/generate_dumb_consensus.md) |
 | `generate_emboss_consensus` | Analysis | `MotifFinder.GenerateEmbossConsensus` | [doc](../../../../docs/mcp/tools/analysis/generate_emboss_consensus.md) |
+| `generate_random_rna` | Analysis | `RnaSecondaryStructure.GenerateRandomRna` | [doc](../../../../docs/mcp/tools/analysis/generate_random_rna.md) |
 | `hairpin_loop_energy` | Analysis | `RnaSecondaryStructure.CalculateHairpinLoopEnergy` | [doc](../../../../docs/mcp/tools/analysis/hairpin_loop_energy.md) |
+| `hmmsearch` | Analysis | `Plan7ProfileHmm.HmmSearch` | [doc](../../../../docs/mcp/tools/analysis/hmmsearch.md) |
 | `hydrophobicity_profile` | Analysis | `SequenceStatistics.CalculateHydrophobicityProfile` | [doc](../../../../docs/mcp/tools/analysis/hydrophobicity_profile.md) |
 | `internal_loop_energy` | Analysis | `RnaSecondaryStructure.CalculateInternalLoopEnergy` | [doc](../../../../docs/mcp/tools/analysis/internal_loop_energy.md) |
 | `is_disorder_promoting` | Analysis | `DisorderPredictor.IsDisorderPromoting` | [doc](../../../../docs/mcp/tools/analysis/is_disorder_promoting.md) |
@@ -114,16 +119,22 @@
 | `predict_sigma70_promoters` | Analysis | `MotifFinder.PredictSigma70Promoters` | [doc](../../../../docs/mcp/tools/analysis/predict_sigma70_promoters.md) |
 | `predict_signal_peptide` | Analysis | `ProteinMotifFinder.PredictSignalPeptide` | [doc](../../../../docs/mcp/tools/analysis/predict_signal_peptide.md) |
 | `predict_transmembrane_helices` | Analysis | `ProteinMotifFinder.PredictTransmembraneHelices` | [doc](../../../../docs/mcp/tools/analysis/predict_transmembrane_helices.md) |
+| `prosite_expected_matches` | Analysis | `ProteinMotifFinder.ExpectedRandomMatches` | [doc](../../../../docs/mcp/tools/analysis/prosite_expected_matches.md) |
 | `prosite_to_regex` | Analysis | `ProteinMotifFinder.ConvertPrositeToRegex` | [doc](../../../../docs/mcp/tools/analysis/prosite_to_regex.md) |
 | `pseudoknot_orders` | Analysis | `RnaSecondaryStructure.AssignPseudoknotOrders` | [doc](../../../../docs/mcp/tools/analysis/pseudoknot_orders.md) |
 | `pwm_score_pvalue` | Analysis | `MotifFinder.PwmScorePValue` | [doc](../../../../docs/mcp/tools/analysis/pwm_score_pvalue.md) |
 | `pwm_score_thresholds` | Analysis | `PositionWeightMatrix.ScoreDistribution` | [doc](../../../../docs/mcp/tools/analysis/pwm_score_thresholds.md) |
 | `reversal_distance` | Analysis | `ComparativeGenomics.CalculateReversalDistance` | [doc](../../../../docs/mcp/tools/analysis/reversal_distance.md) |
 | `rna_complement_base` | Analysis | `RnaSecondaryStructure.GetComplement` | [doc](../../../../docs/mcp/tools/analysis/rna_complement_base.md) |
+| `rna_loop_energy` | Analysis | `RnaSecondaryStructure.CalculateLoopEnergy` | [doc](../../../../docs/mcp/tools/analysis/rna_loop_energy.md) |
 | `rna_mfe_structure` | Analysis | `RnaSecondaryStructure.PredictStructureMfe` | [doc](../../../../docs/mcp/tools/analysis/rna_mfe_structure.md) |
 | `rna_partition_function` | Analysis | `RnaSecondaryStructure.CalculatePartitionFunction` | [doc](../../../../docs/mcp/tools/analysis/rna_partition_function.md) |
 | `rna_pseudoknot_structure` | Analysis | `RnaSecondaryStructure.PredictStructurePseudoknotRecursive` | [doc](../../../../docs/mcp/tools/analysis/rna_pseudoknot_structure.md) |
+| `rna_region_accessibility` | Analysis | `RnaSecondaryStructure.CalculateRegionUnpairedProbability` | [doc](../../../../docs/mcp/tools/analysis/rna_region_accessibility.md) |
 | `rna_structure_energy` | Analysis | `RnaSecondaryStructure.CalculateFreeEnergy` | [doc](../../../../docs/mcp/tools/analysis/rna_structure_energy.md) |
+| `rna_structure_probability` | Analysis | `RnaSecondaryStructure.CalculateStructureProbability` | [doc](../../../../docs/mcp/tools/analysis/rna_structure_probability.md) |
+| `rna_to_dot_bracket` | Analysis | `RnaSecondaryStructure.ToDotBracket` | [doc](../../../../docs/mcp/tools/analysis/rna_to_dot_bracket.md) |
+| `rna_window_mfe` | Analysis | `RnaSecondaryStructure.CalculateWindowMfe` | [doc](../../../../docs/mcp/tools/analysis/rna_window_mfe.md) |
 | `rna_windowed_accessibility` | Analysis | `RnaSecondaryStructure.CalculateWindowedPartition` | [doc](../../../../docs/mcp/tools/analysis/rna_windowed_accessibility.md) |
 | `scan_with_alphabet_pwm` | Analysis | `MotifFinder.ScanWithAlphabetPwm` | [doc](../../../../docs/mcp/tools/analysis/scan_with_alphabet_pwm.md) |
 | `scan_with_pwm` | Analysis | `MotifFinder.ScanWithPwm` | [doc](../../../../docs/mcp/tools/analysis/scan_with_pwm.md) |
@@ -143,6 +154,7 @@
 | `analyze_target_context` | Annotation | `MiRnaAnalyzer.AnalyzeTargetContext` | [doc](../../../../docs/mcp/tools/annotation/analyze_target_context.md) |
 | `annotate_histone_modifications` | Annotation | `EpigeneticsAnalyzer.AnnotateHistoneModifications` | [doc](../../../../docs/mcp/tools/annotation/annotate_histone_modifications.md) |
 | `annotate_regulatory_elements` | Annotation | `VariantAnnotator.AnnotateRegulatoryElements` | [doc](../../../../docs/mcp/tools/annotation/annotate_regulatory_elements.md) |
+| `annotate_repeats_with_library` | Annotation | `RepeatLibraryAnnotator.AnnotateRepeats` | [doc](../../../../docs/mcp/tools/annotation/annotate_repeats_with_library.md) |
 | `annotate_svs` | Annotation | `StructuralVariantAnalyzer.AnnotateSVs` | [doc](../../../../docs/mcp/tools/annotation/annotate_svs.md) |
 | `annotate_variant_on_transcripts` | Annotation | `VariantAnnotator.AnnotateVariant` | [doc](../../../../docs/mcp/tools/annotation/annotate_variant_on_transcripts.md) |
 | `annotate_variants` | Annotation | `VariantCaller.AnnotateVariants` | [doc](../../../../docs/mcp/tools/annotation/annotate_variants.md) |

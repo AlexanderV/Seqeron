@@ -373,6 +373,11 @@
 | rna_to_dot_bracket | Analysis | RnaSecondaryStructure.ToDotBracket | RnaSecondaryStructure.cs#L1853 | 3/3 | ✓ | ✓ | Ready |
 | rna_window_mfe | Analysis | RnaSecondaryStructure.CalculateWindowMfe | RnaSecondaryStructure.WindowMfe.cs#L88 | 3/3 | ✓ | ✓ | Ready |
 | rna_loop_energy | Analysis | RnaSecondaryStructure.CalculateLoopEnergy | RnaSecondaryStructure.cs#L753 | 2/2 | ✓ | ✓ | Ready |
+| find_signal_peptide_cleavage_sites | Analysis | ProteinMotifFinder.FindSignalPeptideCleavageSites | ProteinMotifFinder.cs#L984 | 3/3 | ✓ | ✓ | Ready |
+| prosite_expected_matches | Analysis | ProteinMotifFinder.ExpectedRandomMatches | ProteinMotifFinder.cs#L439 | 6/6 | ✓ | ✓ | Ready |
+| coiled_coil_profile | Analysis | ProteinMotifFinder.PredictCoiledCoilProfile | ProteinMotifFinder.CoiledCoils.cs#L227 | 4/4 | ✓ | ✓ | Ready |
+| find_protein_domains_hmm | Analysis | ProteinMotifFinder.FindDomainHitsByHmm | ProteinMotifFinder.cs#L1533 | 3/3 | ✓ | ✓ | Ready |
+| hmmsearch | Analysis | Plan7ProfileHmm.HmmSearch | Plan7ProfileHmm.HmmSearch.cs#L65 | 8/8 | ✓ | ✓ | Ready |
 | abyss_contiguity_stats | Alignment | SequenceAssembler.CalculateAbyssContiguity | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFac.cs#L44 | 0/0 | – | – | Build-Ready |
 | abyss_distance_est | Alignment | SequenceAssembler.EstimateAbyssDistances | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L92 | 0/0 | – | – | Build-Ready |
 | alignment_statistics | Alignment | SequenceAligner.CalculateStatistics | Alignment/SequenceAligner.cs#L543 | 0/0 | – | – | Build-Ready |

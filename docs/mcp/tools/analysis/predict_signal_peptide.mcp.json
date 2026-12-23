@@ -13,7 +13,8 @@
       "proteinSequence": { "type": "string", "description": "Protein sequence", "minLength": 1 },
       "prokaryote": { "type": "boolean", "description": "Score against the prokaryotic matrix instead of the default eukaryotic one", "default": false },
       "minWeight": { "type": "number", "description": "Acceptance threshold for isLikelySignalPeptide (PSORT uses 7.5 with the prokaryotic matrix)", "default": 3.5 },
-      "searchLength": { "type": ["integer", "null"], "description": "Last position that may be the first mature residue; 40 = von Heijne (1986). Default: whole chain, as sigcleave", "minimum": 1, "default": null }
+      "searchLength": { "type": ["integer", "null"], "description": "Last position that may be the first mature residue; 40 = von Heijne (1986). Default: whole chain, as sigcleave", "minimum": 1, "default": null },
+      "originalZeroCounts": { "type": "boolean", "description": "Replacement of a zero count at positions -3 and -1: false = 1e-10 (von Heijne 1987, sigcleave), true = 1/N (von Heijne 1986)", "default": false }
     },
     "required": ["proteinSequence"]
   },

@@ -101,5 +101,6 @@ The pattern → regex `N[^P][ST]` matches NST at position 1.
 
 ## See Also
 
+- [prosite_expected_matches](prosite_expected_matches.md) — how many random matches the pattern has
 - [prosite_to_regex](prosite_to_regex.md) — the conversion step
 - [find_motif_by_pattern](find_motif_by_pattern.md) — scan with a raw regex
