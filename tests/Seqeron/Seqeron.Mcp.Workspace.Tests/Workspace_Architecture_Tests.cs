@@ -23,14 +23,14 @@ public class Workspace_Architecture_Tests
 {
     private OracleTree _tree = null!;
     private WorkspaceRoot _root = null!;
-    private Workspace _ws = null!;
+    private WorkspaceContext _ws = null!;
 
     [SetUp]
     public void SetUp()
     {
         _tree = new OracleTree();
         _root = WorkspaceRoot.Open(_tree.Root);
-        _ws = new Workspace(_root, "Seqeron.Mcp.Test", "9.9.9");
+        _ws = new WorkspaceContext(_root, "Seqeron.Mcp.Test", "9.9.9");
     }
 
     [TearDown]
@@ -206,7 +206,7 @@ public class Workspace_Architecture_Tests
 
     #region AddSeqeronWorkspace (DI smoke test)
 
-    // DI wiring: AddSeqeronWorkspace registers one Workspace singleton configured from SEQERON_WORKSPACE_ROOT with the given server identity
+    // DI wiring: AddSeqeronWorkspace registers one WorkspaceContext singleton configured from SEQERON_WORKSPACE_ROOT with the given server identity
     [Test]
     public void AddSeqeronWorkspace_RegistersSingletonWorkspace()
     {
@@ -218,8 +218,8 @@ public class Workspace_Architecture_Tests
             services.AddSeqeronWorkspace("Seqeron.Mcp.Test", "9.9.9");
             using ServiceProvider provider = services.BuildServiceProvider();
 
-            Workspace a = provider.GetRequiredService<Workspace>();
-            Workspace b = provider.GetRequiredService<Workspace>();
+            WorkspaceContext a = provider.GetRequiredService<WorkspaceContext>();
+            WorkspaceContext b = provider.GetRequiredService<WorkspaceContext>();
 
             Assert.Multiple(() =>
             {

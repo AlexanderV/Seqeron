@@ -29,7 +29,7 @@ public class ToolCallScope_Provenance_Tests
 
     private ScratchDirectory _scratch = null!;
     private string _rootDir = null!;
-    private Workspace _ws = null!;
+    private WorkspaceContext _ws = null!;
 
     [SetUp]
     public void SetUp()
@@ -37,7 +37,7 @@ public class ToolCallScope_Provenance_Tests
         _scratch = new ScratchDirectory();
         _rootDir = Path.Combine(_scratch.Base, "root");
         Directory.CreateDirectory(_rootDir);
-        _ws = new Workspace(WorkspaceRoot.Open(_rootDir), "Seqeron.Mcp.Test", "9.9.9");
+        _ws = new WorkspaceContext(WorkspaceRoot.Open(_rootDir), "Seqeron.Mcp.Test", "9.9.9");
     }
 
     [TearDown]
@@ -330,7 +330,7 @@ public class ToolCallScope_Provenance_Tests
 
     private static class ProvenanceScopeHelper
     {
-        internal static ToolCallScope Begin(Workspace ws, string tool, string version, out ToolCallScope scope) =>
+        internal static ToolCallScope Begin(WorkspaceContext ws, string tool, string version, out ToolCallScope scope) =>
             scope = ws.BeginCall(tool, version);
     }
 }

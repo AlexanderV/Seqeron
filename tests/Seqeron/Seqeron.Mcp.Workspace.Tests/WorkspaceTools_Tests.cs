@@ -24,7 +24,7 @@ public class WorkspaceTools_Tests
 {
     private ScratchDirectory _scratch = null!;
     private string _rootDir = null!;
-    private Workspace _ws = null!;
+    private WorkspaceContext _ws = null!;
     private WorkspaceTools _tools = null!;
 
     [SetUp]
@@ -33,7 +33,7 @@ public class WorkspaceTools_Tests
         _scratch = new ScratchDirectory();
         _rootDir = Path.Combine(_scratch.Base, "root");
         Directory.CreateDirectory(_rootDir);
-        _ws = new Workspace(WorkspaceRoot.Open(_rootDir), "Seqeron.Mcp.Test", "9.9.9");
+        _ws = new WorkspaceContext(WorkspaceRoot.Open(_rootDir), "Seqeron.Mcp.Test", "9.9.9");
         _tools = new WorkspaceTools(_ws);
     }
 
