@@ -18,7 +18,7 @@ Calculates comprehensive statistics for GFF/GTF annotation files. Returns featur
 
 ## Core Documentation Reference
 
-- Source: [GffParser.cs#L377](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GffParser.cs#L377)
+- Source: [GffParser.cs#L867](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GffParser.cs#L867)
 
 ## Input Schema
 
@@ -75,6 +75,10 @@ Calculates comprehensive statistics for GFF/GTF annotation files. Returns featur
   "exonCount": 2
 }
 ```
+
+## Behaviour note (B20)
+
+Counts are per feature line. `auto` reads header-less GTF / GFF2 (before, GTF returned zero features).
 
 ## Performance
 

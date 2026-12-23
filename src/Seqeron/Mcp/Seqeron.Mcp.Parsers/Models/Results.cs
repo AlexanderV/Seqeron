@@ -46,18 +46,18 @@ public record FastqFormatResult(string Fastq);
 public record FastqWriteResult(string FilePath, int RecordsWritten, long TotalBases);
 public record BedRecordResult(
     string Chrom,
-    int ChromStart,
-    int ChromEnd,
-    int Length,
+    long ChromStart,
+    long ChromEnd,
+    long Length,
     string? Name = null,
     int? Score = null,
     string? Strand = null,
-    int? ThickStart = null,
-    int? ThickEnd = null,
+    long? ThickStart = null,
+    long? ThickEnd = null,
     string? ItemRgb = null,
     int? BlockCount = null,
-    List<int>? BlockSizes = null,
-    List<int>? BlockStarts = null);
+    List<long>? BlockSizes = null,
+    List<long>? BlockStarts = null);
 public record BedParseResult(List<BedRecordResult> Records, int Count);
 public record BedFilterResult(
     List<BedRecordResult> Records,
@@ -75,7 +75,26 @@ public record VcfRecordResult(
     double? Qual,
     List<string> Filter,
     Dictionary<string, string> Info,
-    string VariantType);
+    string VariantType)
+{
+    /// <summary>INFO values split and percent-decoded ('.' as null); only when requested.</summary>
+    public Dictionary<string, List<string?>>? InfoValues { get; init; }
+}
+public record VcfDiagnosticResult(int Line, string Kind, string Field, int? SampleIndex, bool RejectedByHtslib, string Message);
+public record VcfValidateResult(bool Valid, int Count, List<VcfDiagnosticResult> Diagnostics);
+public record FastqPositionResult(
+    int Position,
+    int Count,
+    double Mean,
+    int Median,
+    int LowerQuartile,
+    int UpperQuartile,
+    int Percentile10,
+    int Percentile90);
+public record FastqPositionQualityResult(List<FastqPositionResult> Positions, int ReadCount);
+public record FastqCombineOverlapResult(string Sequence, string Quality, int Length);
+public record ContigRecordResult(string Accession, int Length, string Sequence, List<string> Diagnostics);
+public record ContigAssembleResult(List<ContigRecordResult> Records, int Count);
 public record VcfParseResult(List<VcfRecordResult> Records, int Count);
 public record VcfStatisticsResult(
     int TotalVariants,
@@ -108,7 +127,28 @@ public record GffRecordResult(
     string Strand,
     int? Phase,
     Dictionary<string, string> Attributes,
-    string? GeneName);
+    string? GeneName)
+{
+    /// <summary>The parsed Target attribute, or null.</summary>
+    public GffTargetResult? Target { get; init; }
+
+    /// <summary>The parsed Gap attribute, or null.</summary>
+    public List<GffGapOperationResult>? Gap { get; init; }
+}
+public record GffTargetResult(string TargetId, int Start, int End, string? Strand);
+public record GffGapOperationResult(string Code, int Length);
+public record GffSequenceRegionResult(string Seqid, int Start, int End);
+public record GffCommentResult(int RecordIndex, string Text);
+public record GffSequenceResult(string Id, string? Description, string Sequence, int Length);
+public record GffDocumentResult(
+    string? Version,
+    List<GffSequenceRegionResult> SequenceRegions,
+    List<string> Directives,
+    List<GffRecordResult> Records,
+    List<GffCommentResult> Comments,
+    List<GffSequenceResult> Sequences,
+    int Count);
+public record GffConvertResult(string Content, string Format, int LinesWritten);
 public record GffParseResult(List<GffRecordResult> Records, int Count);
 public record GffStatisticsResult(
     int TotalFeatures,
@@ -129,7 +169,11 @@ public record GenBankFeatureResult(
     bool IsComplement,
     bool IsJoin,
     string RawLocation,
-    Dictionary<string, string> Qualifiers);
+    Dictionary<string, string> Qualifiers)
+{
+    /// <summary>All values of repeatable qualifiers (db_xref, note, ...), in file order.</summary>
+    public Dictionary<string, List<string>> QualifierValues { get; init; } = new();
+}
 public record GenBankRecordResult(
     string Locus,
     int SequenceLength,
@@ -145,7 +189,17 @@ public record GenBankRecordResult(
     string Taxonomy,
     List<GenBankFeatureResult> Features,
     int ActualSequenceLength,
-    string Sequence);
+    string Sequence)
+{
+    public List<string> Accessions { get; init; } = new();
+    public List<string> DbLinks { get; init; } = new();
+    public string? Comment { get; init; }
+    public string LengthUnit { get; init; } = "bp";
+    /// <summary>CONTIG join() of a CON record, or null.</summary>
+    public string? Contig { get; init; }
+    /// <summary>Non-fatal inconsistencies (LOCUS length differs from the sequence).</summary>
+    public List<string> Diagnostics { get; init; } = new();
+}
 public record GenBankParseResult(List<GenBankRecordResult> Records, int Count);
 public record GenBankFeaturesResult(
     List<GenBankFeatureResult> Features,
@@ -168,7 +222,20 @@ public record GenBankLocationResult(
     bool IsComplement,
     bool IsJoin,
     List<LocationPartResult> Parts,
-    string RawLocation);
+    string RawLocation)
+{
+    public bool IsOrder { get; init; }
+    public bool Is5PrimePartial { get; init; }
+    public bool Is3PrimePartial { get; init; }
+    public List<LocationSegmentResult> Segments { get; init; } = new();
+}
+public record LocationSegmentResult(
+    int Start,
+    int End,
+    bool IsComplement,
+    string? Accession,
+    int? Version,
+    bool IsBetween);
 public record GenBankExtractSequenceResult(
     string Sequence,
     int Length,
@@ -182,7 +249,11 @@ public record EmblFeatureResult(
     bool IsComplement,
     bool IsJoin,
     string RawLocation,
-    Dictionary<string, string> Qualifiers);
+    Dictionary<string, string> Qualifiers)
+{
+    /// <summary>All values of repeatable qualifiers (db_xref, note, ...), in file order.</summary>
+    public Dictionary<string, List<string>> QualifierValues { get; init; } = new();
+}
 public record EmblRecordResult(
     string Accession,
     string SequenceVersion,
@@ -197,7 +268,15 @@ public record EmblRecordResult(
     List<string> OrganismClassification,
     List<EmblFeatureResult> Features,
     int ActualSequenceLength,
-    string Sequence);
+    string Sequence)
+{
+    /// <summary>Primary accession followed by the secondary accessions.</summary>
+    public List<string> Accessions { get; init; } = new();
+    /// <summary>CO join() of a CON record, or null.</summary>
+    public string? Construct { get; init; }
+    /// <summary>Non-fatal inconsistencies (length, SQ composition, line occurrences).</summary>
+    public List<string> Diagnostics { get; init; } = new();
+}
 public record EmblParseResult(List<EmblRecordResult> Records, int Count);
 public record EmblFeaturesResult(
     List<EmblFeatureResult> Features,

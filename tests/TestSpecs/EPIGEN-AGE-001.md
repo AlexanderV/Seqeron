@@ -5,7 +5,7 @@
 **Algorithm:** Epigenetic Age Estimation (Horvath DNA methylation clock)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-22
+**Last Updated:** 2026-10-24 (B15 review)
 
 ---
 
@@ -21,6 +21,12 @@
 | 4 | perishky/meffonym (independent anti.trafo confirmation) | 3 | https://github.com/perishky/meffonym | 2026-06-13 |
 | 5 | Horvath 2013 Additional file 3 — 353-CpG `CoefficientTraining` table (intercept 0.695507258) | 1 | https://static-content.springer.com/esm/art%3A10.1186%2Fgb-2013-14-10-r115/MediaObjects/13059_2013_3156_MOESM3_ESM.csv | 2026-06-22 |
 | 6 | aldringsvitenskap/epigeneticclock AdditionalFile3.csv (cross-verification mirror) | 3 | https://raw.githubusercontent.com/aldringsvitenskap/epigeneticclock/master/AdditionalFile3.csv | 2026-06-22 |
+| 7 | Horvath 2018 skin & blood clock, Supplementary Dataset 2 (391 CpGs, intercept −0.447119319) | 1 | https://cdn.aging-us.com/article/101508/supplementary/SD5/0/aging-v10i7-101508-supplementary-material-SD5.csv | 2026-10-24 |
+| 8 | Levine 2018 DNAm PhenoAge, Supplementary Dataset 2 (513 CpGs, intercept 60.664); Table 1 + Supplement 1 (Gompertz Phenotypic Age) | 1 | https://cdn.aging-us.com/article/101414/supplementary/SD2/0/aging-v10i4-101414-supplementary-material-SD2.csv ; …/SD1/0/aging-v10i4-101414-supplementary-material-SD1.pdf ; https://pmc.ncbi.nlm.nih.gov/articles/PMC5940111/ | 2026-10-24 |
+| 9 | Horvath `probeAnnotation21kdatMethUsed.csv` (`goldstandard2`) + `StepwiseAnalysis.R` NA imputation | 3 | https://raw.githubusercontent.com/aldringsvitenskap/epigeneticclock/master/probeAnnotation21kdatMethUsed.csv | 2026-10-24 |
+| 10 | BioAge `phenoage_calc.R` (`orig = TRUE`, Levine's unrounded Phenotypic Age parameters) | 3 | https://raw.githubusercontent.com/dayoonkwon/BioAge/master/R/phenoage_calc.R | 2026-10-24 |
+| 11 | pyaging 0.6 model files `horvath2013`, `skinandblood`, `dnamphenoage`, `phenoage`; biolearn 0.9.1 `data/Horvath1/Horvath2/PhenoAge.csv` (independent table cross-check) | 3 | https://huggingface.co/pyaging/<clock> ; PyPI biolearn / pyaging | 2026-10-24 |
+| 12 | biolearn 0.9.1 PyPI sdist: `biolearn/imputation.py` (`hybrid_impute`), `model_gallery.py` (`global_default = "sesame_450k"`), `data/sesame_450k_median.csv` (486,427 probes; BSD-3 licence; SeSAMe, Zhou 2018 NAR 46:e123) | 3 | https://pypi.org/project/biolearn/0.9.1/ ; https://raw.githubusercontent.com/bio-learn/biolearn/master/LICENSE | 2026-12-23 |
 
 ### 1.2 Key Evidence Points
 
@@ -51,6 +57,11 @@
 | `CalculateEpigeneticAge(methylationAtClockCpGs)` | EpigeneticsAnalyzer | Canonical | Built-in Horvath 353-CpG multi-tissue clock (embedded table + intercept) |
 | `HorvathMultiTissueCoefficients` / `HorvathMultiTissueIntercept` | EpigeneticsAnalyzer | Canonical | Embedded published table (353 weights) + intercept 0.695507258 |
 | `HorvathAntiTransform(transformedAge)` | EpigeneticsAnalyzer | Canonical | Published two-branch `anti.trafo` (also exercised directly) |
+| `CalculateEpigeneticAge(methylation, ClockMissingCpGHandling)` / explicit 5-arg overload | EpigeneticsAnalyzer | Canonical | Missing/NaN clock CpGs: gold-standard imputation (Horvath 2013), throw, or skip (sources #3, #9) |
+| `CalculateSkinBloodAge(methylation, handling, referenceMeans)` | EpigeneticsAnalyzer | Canonical | Horvath 2018 391-CpG clock (anti.trafo), default `ImputeReferenceMeans` with `Sesame450kClockMedians` (biolearn default reference, source #12) |
+| `CalculatePhenoAge(methylation, handling, referenceMeans)` and caller-table overloads | EpigeneticsAnalyzer | Canonical | Levine 2018 513-CpG DNAm PhenoAge (no transform), built-in default `ImputeReferenceMeans` with `Sesame450kClockMedians` |
+| `Sesame450kClockMedians` / `HybridImputeClockMatrix(samples, referenceMeans, requiredCpGs, threshold)` | EpigeneticsAnalyzer | Canonical | Embedded Sesame 450K medians of the 1,119 clock CpGs (source #12); cohort `hybrid_impute` (≥ 80 % observed → column mean, else reference) |
+| `CalculatePhenotypicAge(PhenotypicAgeBiomarkers)` / `CalculatePhenotypicMortalityScore` | EpigeneticsAnalyzer | Canonical | Levine 2018 clinical Phenotypic Age (Gompertz), sources #8, #10 |
 | `PredictImprintedGenes(...)` | EpigeneticsAnalyzer | Out of scope | Listed under unit in Registry but unrelated to the age clock; its ad-hoc imprinting score has no retrieved authoritative basis — see §7. Not modified, not tested here. |
 
 ---
@@ -65,6 +76,8 @@
 | INV-4 | Age is monotonically non-decreasing in the linear predictor Y | Yes | Source #2 (both branches strictly increasing; continuous at 0) |
 | INV-5 | CpGs absent from the coefficient table do not affect the result | Yes | Source #3 |
 | INV-6 | The embedded multi-tissue clock has exactly 353 CpG weights + intercept 0.695507258 | Yes | Sources #5, #6 |
+| INV-7 | Under imputation a missing/NaN clock CpG gives the same age as supplying its gold-standard mean | Yes | Sources #3, #9 |
+| INV-8 | Mortality score ∈ [0, 1]; Phenotypic Age finite for finite inputs and increasing in chronological age | Yes | Sources #8, #10 |
 
 ---
 
@@ -89,6 +102,26 @@
 | E5 | Built-in clock, negative predictor | cg09809672 + cg27544190 β=1.0 → Y=−0.564936093 | age = 21·exp(Y) − 1 = 10.936325872311789 | Sources #2, #3, #5 |
 | E6 | Built-in == explicit overload | parameterless equals explicit with built-in table/intercept | equal within 1e-12 | Source #3 (delegation) |
 | E7 | Built-in clock, null methylation | null first arg to parameterless overload | `ArgumentNullException` | Contract |
+
+Reference-locked tests (file `EpigeneticsAnalyzer_ClockReference_Tests.cs`, oracle = R run of Horvath's `anti.trafo` /
+`StepwiseAnalysis.R` formula on the supplement CSVs; clinical: BioAge `orig` formula run in R):
+
+| ID | Test Case | Expected Outcome | Evidence |
+|----|-----------|------------------|----------|
+| R1 | Horvath 2013 deterministic profiles g1/g2/zeros | 3.1727621534818597 / 92.40752651977084 / 34.605652418 | #2, #3, #5 (R-run) |
+| R2 | Horvath 2013 gold-standard profile, `Throw` | 37.206298507985167 | #9 (R-run) |
+| R3 | Gold-standard table integrity (353, named probes) | equals `goldstandard2` / pyaging reference_values | #9, #11 |
+| R4 | NaN or absent β at 5 probes → imputed | 5.2674597586843346 | #3, #9 (R-run) |
+| R5 | Single measured probe, rest imputed | 68.815661823977422 | #3, #9 (R-run) |
+| R6 | Empty map default; non-clock CpGs ignored in every mode; `Throw` message; `Skip` = partial sum; undefined enum | see tests | #3 |
+| R7 | Skin & blood g1/g2/zeros | 50.179470931882989 / 28.829808190687494 / 12.428819664840216 | #7 (R-run) |
+| R8 | PhenoAge g1/g2/zeros | −13.764360562069996 / 97.120510042041658 / 60.664 | #8 (R-run) |
+| R9 | Skin & blood / PhenoAge partial profile: `Throw` mode names the missing CpGs; caller-table overload imputation needs `referenceMeans`; caller means reproduce the measured age | see tests | #3, biolearn contract |
+| R12 | Sesame medians: 1,119 CpGs covering all three clocks, verbatim biolearn values | see tests | #12 |
+| R13 | Single-sample default imputation (Sesame medians), observed = i mod 3 ≠ 0: skin & blood / PhenoAge / Horvath 2013 (Sesame option) | 2.58145266306523 / 48.206142467632 / 13.9112004726249 | #12 (biolearn `hybrid_impute` run) |
+| R14 | 5-sample matrix `HybridImputeClockMatrix` (rows < 80 % observed → reference; rows absent → reference; others → column mean): per-sample ages, 3 clocks | skin & blood 36.4731…–36.6050, PhenoAge −6.4628 / −2.2175 / −3.5559 / −8.2585 / −25.9489, Horvath 40.8979…/41.5517 | #12 (biolearn `hybrid_impute` run) |
+| R10 | Clinical Phenotypic Age + mortality score, 4 profiles | 39.969278367237123 / 20.151246288788471 / 88.938949860236875 / 7.4904463451329093 (M 0.0189…, 0.0032…, 0.7942…, 0.00102…) | #10 (R-run) |
+| R11 | Two-step Supplement 1 formula agrees within the printed-rounding 0.001003 y; monotone in age; extreme inputs finite; invalid inputs throw | see tests | #8 |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -145,7 +178,8 @@
 
 | File | Role | Test Count |
 |------|------|------------|
-| EpigeneticsAnalyzer_CalculateEpigeneticAge_Tests.cs | Canonical fixture | 19 |
+| EpigeneticsAnalyzer_CalculateEpigeneticAge_Tests.cs | Canonical fixture (built-in partial-map cases use `ClockMissingCpGHandling.Skip`) | 34 |
+| EpigeneticsAnalyzer_ClockReference_Tests.cs | Reference-locked clocks, missing-CpG handling, clinical Phenotypic Age (R1–R11) | 24 |
 
 ### 5.5 Phase 7 Work Queue
 
@@ -214,5 +248,6 @@
 
 ## 7. Open Questions / Decisions
 
+0. **Decision (B15 review 2026-10-24):** all three published clocks are embedded; missing clock CpGs are handled per the reference (`StepwiseAnalysis.R`: NA → `goldstandard2`, stop on absent probes) through `ClockMissingCpGHandling` — Horvath 2013 imputes by default, skin & blood / PhenoAge also impute by default, from the Sesame 450K medians that biolearn uses (A13, 2026-12-23; the earlier "no published reference means, throw by default" was too narrow — the reference tool ships them; `Throw` stays available), caller-table overloads keep sparse `Skip`. The clinical Phenotypic Age is implemented with Levine's unrounded parameters (BioAge `orig`). BMIQ array normalisation is a separate preprocessing algorithm (not implemented).
 1. **Decision (updated 2026-06-22):** the published Horvath 353-CpG multi-tissue table (intercept 0.695507258 + 353 weights) is now embedded verbatim from Additional file 3 (source #5), cross-verified byte-identical against an independent mirror (source #6). A parameterless `CalculateEpigeneticAge(methylation)` overload computes age from the built-in clock; the caller-supplied-coefficients overload is retained unchanged for other clocks. The earlier framework-only decision (no bundled table) is superseded. The prior repo code's hard-coded 5-CpG "example coefficients" and single-branch `exp(x)−1` transform were defects and remain removed.
 2. **Decision:** `PredictImprintedGenes` is listed under this unit in the Registry but is unrelated to the epigenetic-age clock and its `ImprintingScore = diff/(maternal+paternal+0.01)` / `HasDMR = diff > 0.5` formulas have no retrieved authoritative basis. It is left out of scope for EPIGEN-AGE-001 (its own evidence-based validation would be a separate unit) and is neither modified nor tested here.

@@ -279,9 +279,9 @@ public class ChromosomeProperties
 
     /// <summary>
     /// IsCriticallyShort rule: independently recomputed as
-    /// <c>(Has5 &amp;&amp; len5 &lt; criticalLength) || (Has3 &amp;&amp; len3 &lt; criticalLength)</c>
-    /// over random thresholds on a 3' tract. A detected-but-short telomere is critical; a long or
-    /// absent one is not.
+    /// <c>0 &lt; len5 &lt; criticalLength || 0 &lt; len3 &lt; criticalLength</c>
+    /// over random thresholds on a 3' tract. The presence threshold does not matter: a tract too short to be
+    /// called a telomere is critical too (the shortest telomere decides, Hemann et al. 2001).
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property AnalyzeTelomeres_IsCriticallyShort_MatchesRule()
@@ -295,20 +295,20 @@ public class ChromosomeProperties
             var (k, minLen, critical) = t;
             string seq = string.Concat(Enumerable.Repeat(Vertebrate3Prime, k));
             var r = ChromosomeAnalyzer.AnalyzeTelomeres("chr", seq, minTelomereLength: minLen, criticalLength: critical);
-            bool expected = (r.Has5PrimeTelomere && r.TelomereLength5Prime < critical)
-                         || (r.Has3PrimeTelomere && r.TelomereLength3Prime < critical);
+            bool expected = (r.TelomereLength5Prime > 0 && r.TelomereLength5Prime < critical)
+                         || (r.TelomereLength3Prime > 0 && r.TelomereLength3Prime < critical);
             return (r.IsCriticallyShort == expected)
                 .Label($"k={k}, min={minLen}, crit={critical}: critical={r.IsCriticallyShort}, expected={expected}");
         });
     }
 
     /// <summary>
-    /// Edge case (M4 / §6.1): empty or null sequence returns an all-zero result with
-    /// IsCriticallyShort = true (special case).
+    /// Edge case (M4 / §6.1): empty or null sequence returns an all-zero result; without a
+    /// tract IsCriticallyShort = false, as for any other sequence.
     /// </summary>
     [Test]
     [Category("Property")]
-    public void AnalyzeTelomeres_EmptyOrNull_AllZeroAndCriticallyShort()
+    public void AnalyzeTelomeres_EmptyOrNull_AllZero()
     {
         Assert.Multiple(() =>
         {
@@ -321,7 +321,7 @@ public class ChromosomeProperties
                 Assert.That(r.Has3PrimeTelomere, Is.False);
                 Assert.That(r.RepeatPurity5Prime, Is.Zero);
                 Assert.That(r.RepeatPurity3Prime, Is.Zero);
-                Assert.That(r.IsCriticallyShort, Is.True, "empty input is a special-case critically-short result");
+                Assert.That(r.IsCriticallyShort, Is.False, "no tract is measured");
             }
         });
     }
@@ -1261,7 +1261,7 @@ public class ChromosomeProperties
 
     /// <summary>
     /// Independent cytogenetic label oracle (§4.2 whole-chromosome map):
-    /// 0→Nullisomy, 1→Monosomy, 3→Trisomy, 4→Tetrasomy, 5→Pentasomy, else <c>Copy number = {cn}</c>.
+    /// 0→Nullisomy, 1→Monosomy, 3→Trisomy, 4→Tetrasomy, 5→Pentasomy, else <c>Polysomy ({cn} copies)</c>.
     /// </summary>
     private static string ExpectedWholeChromType(int cn) => cn switch
     {
@@ -1270,7 +1270,7 @@ public class ChromosomeProperties
         3 => "Trisomy",
         4 => "Tetrasomy",
         5 => "Pentasomy",
-        _ => $"Copy number = {cn}"
+        _ => $"Polysomy ({cn} copies)"
     };
 
     /// <summary>
@@ -1547,14 +1547,14 @@ public class ChromosomeProperties
     /// <summary>
     /// INV-03 label anchors (§4.2 map): a fully dominant chromosome of each non-disomic copy number
     /// is reported with the exact cytogenetic label — 0 Nullisomy, 1 Monosomy, 3 Trisomy, 4
-    /// Tetrasomy, 5 Pentasomy, and a fallback <c>Copy number = 6</c> for other non-disomic values.
+    /// Tetrasomy, 5 Pentasomy, and <c>Polysomy (6 copies)</c> for other non-disomic values.
     /// </summary>
     [TestCase(0, "Nullisomy", TestName = "CN 0 → Nullisomy")]
     [TestCase(1, "Monosomy", TestName = "CN 1 → Monosomy")]
     [TestCase(3, "Trisomy", TestName = "CN 3 → Trisomy")]
     [TestCase(4, "Tetrasomy", TestName = "CN 4 → Tetrasomy")]
     [TestCase(5, "Pentasomy", TestName = "CN 5 → Pentasomy")]
-    [TestCase(6, "Copy number = 6", TestName = "CN 6 → fallback label")]
+    [TestCase(6, "Polysomy (6 copies)", TestName = "CN 6 → Polysomy")]
     [Category("Property")]
     public void IdentifyWholeChromosome_LabelAnchors(int cn, string expectedType)
     {
@@ -1632,7 +1632,7 @@ public class ChromosomeProperties
     //
     // The forward-block CONTENT oracle recomputes the expected block independently from the
     // generated run (first/last gene coordinates), proving the exact block contract — not echoing
-    // the implementation. INV-04 is proven by the rearrangement Type ∈ the four-label set, with
+    // the implementation. INV-04 is proven by the rearrangement Type ∈ the five-label set, with
     // hand-built inversion/translocation anchors. maxGap megabase semantics is proven by a split.
 
     // Ortholog tuple type used by FindSyntenyBlocks.
@@ -1643,9 +1643,9 @@ public class ChromosomeProperties
     /// <summary>One MB in base pairs — the factor <c>FindSyntenyBlocks</c> multiplies <c>maxGap</c> by.</summary>
     private const int OneMegabase = 1_000_000;
 
-    /// <summary>The four valid rearrangement <c>Type</c> labels per INV-04 / §2.1.</summary>
+    /// <summary>The valid rearrangement <c>Type</c> labels per INV-04 / §2.1.</summary>
     private static readonly string[] ValidRearrangementTypes =
-        { "Inversion", "Translocation", "Deletion", "Duplication" };
+        { "Inversion", "Translocation", "Deletion", "Insertion", "Duplication" };
 
     // ===================== Helpers (independent constructions) =====================
 
@@ -2007,9 +2007,9 @@ public class ChromosomeProperties
         new(chr1, s1, e1, chr2, s2, e2, strand, genes, double.NaN);
 
     /// <summary>
-    /// INV-04 over ARBITRARY block lists: every emitted rearrangement <c>Type</c> is one of the four
+    /// INV-04 over ARBITRARY block lists: every emitted rearrangement <c>Type</c> is one of the five
     /// valid labels. Blocks are generated with mixed chromosomes, strands and overlapping intervals so
-    /// all four detection branches can fire.
+    /// all detection branches can fire.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property DetectRearrangements_TypesAlwaysValid()
@@ -2158,24 +2158,23 @@ public class ChromosomeProperties
     private const int AlphaMonomer = ChromosomeAnalyzer.AlphaSatelliteMonomerLength; // 171
     private const string CenpBInstance = "CTTCGTTGGAAACGGGA"; // a valid CENP-B box (Y=C, R=A), 17 bp
 
-    /// <summary>Builds an AT-rich 171-bp monomer carrying a CENP-B box at its 5' end, repeated m times.</summary>
+    /// <summary>m copies of the D1 consensus monomer (one CENP-B box) with ~5 % random substitutions, on either strand.</summary>
     private static string BuildAlphaSatellite(int seed, int m)
     {
         var rng = new Random(seed);
-        // 70%-AT filler so the overall AT content clears the >0.50 alpha-satellite gate.
-        char[] atRich = { 'A', 'A', 'T', 'T', 'A', 'T', 'G', 'C', 'A', 'T' };
-        var filler = new char[AlphaMonomer - CenpBInstance.Length];
-        for (int i = 0; i < filler.Length; i++) filler[i] = atRich[rng.Next(atRich.Length)];
-        string monomer = CenpBInstance + new string(filler);
-        return string.Concat(Enumerable.Repeat(monomer, m));
+        char[] monomer = ChromosomeAnalyzer.LoadSuprachromosomalFamilyReference().Single(r => r.Name == "D1").Sequence.ToCharArray();
+        for (int i = 0; i < AlphaMonomer; i++)
+            if (rng.Next(20) == 0) monomer[i] = "ACGT"[rng.Next(4)];
+        string array = string.Concat(Enumerable.Repeat(new string(monomer), m));
+        return rng.Next(2) == 0 ? array : DnaSequence.GetReverseComplementString(array);
     }
 
     private static Arbitrary<string> AlphaSatelliteArbitrary() =>
         (from seed in Gen.Choose(1, 1_000_000) from m in Gen.Choose(3, 5) select BuildAlphaSatellite(seed, m)).ToArbitrary();
 
     /// <summary>
-    /// INV-1 (R): when a sequence is called alpha-satellite, its detected monomer period is ≈ 171 bp
-    /// (within the ±5 bp tolerance window). Exercised on AT-rich 171-bp monomer tandems.
+    /// INV-1 (R): exact tandem copies of an alpha-satellite monomer (~5 % diverged from D1) are called
+    /// alpha-satellite with the 171-bp monomer period.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property AlphaSatellite_Period_NearMonomerLength()
@@ -2183,9 +2182,8 @@ public class ChromosomeProperties
         return Prop.ForAll(AlphaSatelliteArbitrary(), seq =>
         {
             var r = ChromosomeAnalyzer.DetectAlphaSatellite(seq);
-            if (!r.IsAlphaSatellite) return true.ToProperty();
-            return (r.BestPeriod >= AlphaMonomer - 5 && r.BestPeriod <= AlphaMonomer + 5)
-                .Label($"alpha-satellite period {r.BestPeriod} not ≈ {AlphaMonomer}");
+            return (r.IsAlphaSatellite && r.BestPeriod == AlphaMonomer)
+                .Label($"detected {r.IsAlphaSatellite}, period {r.BestPeriod}");
         });
     }
 
@@ -2198,7 +2196,7 @@ public class ChromosomeProperties
     {
         return Prop.ForAll(AlphaSatelliteArbitrary(), seq =>
         {
-            var boxes = ChromosomeAnalyzer.FindCenpBBoxes(seq);
+            var boxes = ChromosomeAnalyzer.FindCenpBBoxes(seq).Concat(ChromosomeAnalyzer.FindReverseCenpBBoxes(seq)).ToList();
             var r = ChromosomeAnalyzer.DetectAlphaSatellite(seq);
             bool ok = boxes.All(p => p >= 0 && p + CenpBInstance.Length <= seq.Length)
                       && r.CenpBBoxCount == boxes.Count;

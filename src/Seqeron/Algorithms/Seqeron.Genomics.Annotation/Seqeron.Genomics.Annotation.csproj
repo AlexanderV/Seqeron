@@ -50,6 +50,12 @@
     <EmbeddedResource Include="Data\maxent_score5.txt">
       <LogicalName>Seqeron.Genomics.Annotation.Data.maxent_score5.txt</LogicalName>
     </EmbeddedResource>
+    <!-- Sesame 450K per-probe beta medians for the 1,119 CpGs of the Horvath 2013, Horvath 2018 skin & blood and
+         Levine 2018 PhenoAge clocks (biolearn 0.9.1 default imputation reference); provenance, sha256 and licence
+         in Data/sesame_450k_clock_medians.LICENSE.md. -->
+    <EmbeddedResource Include="Data\sesame_450k_clock_medians.csv">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.sesame_450k_clock_medians.csv</LogicalName>
+    </EmbeddedResource>
     <!-- SPLICE-PREDICT-001 (B11 F63): U12-vs-U2 typing model (position matrices and thresholds) trained from
          the IAOD human intron collection (Moyer et al. 2020, NAR 48:7066, CC-BY); provenance, NOTICE and the
          cross-validation numbers in Data/u12_typing_model.LICENSE.md. -->
@@ -68,6 +74,15 @@
     </EmbeddedResource>
     <EmbeddedResource Include="Data\cpat_fly_model.txt">
       <LogicalName>Seqeron.Genomics.Annotation.Data.cpat_fly_model.txt</LogicalName>
+    </EmbeddedResource>
+    <!-- EPIGEN-CHROM-001 (B15): Roadmap Epigenomics ChromHMM models (15-state core marks and 18-state core+H3K27ac, joint model on 127
+         epigenomes; Roadmap Epigenomics Consortium 2015, Nature 518:317), verbatim ChromHMM model files; provenance and sha256 in
+         Data/roadmap_chromhmm_models.LICENSE.md. -->
+    <EmbeddedResource Include="Data\roadmap_chromhmm_15_coreMarks_model.txt">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.roadmap_chromhmm_15_coreMarks_model.txt</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Data\roadmap_chromhmm_18_core_K27ac_model.txt">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.roadmap_chromhmm_18_core_K27ac_model.txt</LogicalName>
     </EmbeddedResource>
     <!-- ANNOT-GENE-001 (B11 F67): built-in metagenomic models (Prodigal -p meta analogue), one Prodigal-trained model per RefSeq genome
          (gzip text); accessions, sha256, licence and held-out comparison with Prodigal 2.6.3 in Data/prodigal_meta_models.LICENSE.md. -->

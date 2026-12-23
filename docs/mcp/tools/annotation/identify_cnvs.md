@@ -21,7 +21,7 @@ and the segment probe count as supporting reads. Baseline or short segments are 
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L809](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L809)
+- Source: [StructuralVariantAnalyzer.cs#L1168](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1168)
 
 ## Input Schema
 

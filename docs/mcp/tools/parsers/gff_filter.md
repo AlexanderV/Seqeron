@@ -18,7 +18,7 @@ Filters GFF/GTF records using various criteria: feature type (gene, exon, CDS), 
 
 ## Core Documentation Reference
 
-- Source: [GffParser.cs#L215](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GffParser.cs#L215)
+- Source: [GffParser.cs#L603](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GffParser.cs#L603)
 
 ## Input Schema
 
@@ -45,6 +45,8 @@ Filters GFF/GTF records using various criteria: feature type (gene, exon, CDS), 
 | Code | Message |
 |------|---------|
 | 1001 | Content cannot be null or empty |
+| 1002 | A region filter needs seqid, regionStart and regionEnd together |
+| 1002 | Region end is below start |
 
 ## Examples
 
@@ -130,6 +132,10 @@ Filters GFF/GTF records using various criteria: feature type (gene, exon, CDS), 
 }
 ```
 
+## Behaviour note (B20)
+
+`seqid` is matched exactly (case-sensitive). An incomplete or inverted region is an error (before, it was ignored). `auto` reads header-less GTF / GFF2.
+
 ## Performance
 
 - **Time Complexity:** O(n) where n is the number of records
@@ -139,3 +145,7 @@ Filters GFF/GTF records using various criteria: feature type (gene, exon, CDS), 
 
 - [gff_parse](gff_parse.md) - Parse GFF/GTF format
 - [gff_statistics](gff_statistics.md) - Calculate annotation statistics
+
+## Target and Gap (B20)
+
+Each record also has `target` (`targetId`, `start`, `end`, `strand`; from the GFF3 `Target` attribute) and `gap` (list of `code` `M I D F R` and `length`; from `Gap`). Both are null when the attribute is absent or malformed; the raw text stays in `attributes`.

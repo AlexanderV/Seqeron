@@ -5,8 +5,8 @@
 | Algorithm Group | Population Genetics |
 | Test Unit ID | POP-SELECT-001 |
 | Related Projects | Seqeron.Genomics.Population |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-06-13 |
+| Implementation Status | Complete (iHS pipeline; see §5.3 for what is not offered) |
+| Last Reviewed | 2026-12-23 (B16 review) |
 
 ## 1. Overview
 
@@ -44,18 +44,21 @@ EHH = (1/(n_a(n_a−1))) Σ_k n_k(n_k−1) is algebraically identical [4].
 
 **Integrated EHH (iHH).** iHH is the area under the EHH curve, joined by straight lines
 (trapezoidal rule) against marker positions, summed in both directions away from the core SNP,
-truncated where EHH first drops below 0.05 [1][3][4]:
+truncated at the first marker where EHH reaches the 0.05 cutoff (that marker's trapezoid is included; scikit-allel `ehh_cur <= min_ehh`, selscan `while ehh > cutoff`, rehh `y <= limehh`) [1][3][4]:
 
 iHH_c = Σ_i ½(EHH_c(x_{i−1}) + EHH_c(x_i))·g(x_{i−1}, x_i)
 
-over downstream and upstream markers, where g is the distance between adjacent markers [3].
+over downstream and upstream markers, where g is the distance between adjacent markers [3]. Voight's
+bookkeeping rules [1] (M&M): if the region with EHH > 0.05 reaches a chromosome end or the start of a
+gap > 200 kb, **no iHS is reported**; a gap of 20-200 kb has its genetic length multiplied by 20/g
+(g in kb). iHS is computed only for SNPs with minor allele frequency > 5%.
 
 **Unstandardized iHS** [1]:
 
 unstandardized iHS = ln(iHH_A / iHH_D)
 
-(ancestral numerator, derived denominator). selscan adopts the reciprocal
-ln(iHH_1/iHH_0) = ln(iHH_D/iHH_A) and explicitly notes the sign difference from Voight [3].
+(ancestral numerator, derived denominator). selscan and scikit-allel `ihs` adopt the reciprocal
+ln(iHH_1/iHH_0) = ln(iHH_D/iHH_A) (selscan explicitly notes the sign difference from Voight [3]); rehh uses Voight's ln(IHH_A/IHH_D). The overload that integrates precomputed EHH curves (§5.2) keeps the selscan / scikit-allel sign.
 
 **Standardized iHS** [1]:
 
@@ -75,11 +78,11 @@ where the expectation and standard deviation are taken over SNPs whose derived a
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
-| INV-01 | EHH ∈ [0,1]; EHH = 1 for a single chromosome, 0 for all-distinct haplotypes | ratio of pair counts C(n_h,2)/C(n_c,2) [3] |
+| INV-01 | EHH ∈ [0,1]; EHH = 1 for a single chromosome, 0 for all-distinct haplotypes (the iHH of an allele carried by one chromosome is undefined: NaN) | ratio of pair counts C(n_h,2)/C(n_c,2) [3] |
 | INV-02 | iHH ≥ 0 | sum of non-negative trapezoid areas [1][3] |
 | INV-03 | Balanced EHH decay ⇒ unstandardized iHS = 0 | iHH_A/iHH_D ≈ 1 ⇒ ln(1) = 0 [1] |
 | INV-04 | ln(iHH_A/iHH_D) = −ln(iHH_D/iHH_A) | logarithm of reciprocal; matches Voight vs selscan sign note [1][3] |
-| INV-05 | Standardized scores within a bin have mean 0 (sd 1 when >1 element) | subtract bin mean, divide by bin sd [1] |
+| INV-05 | Standardized scores within a bin have mean 0 (sd 1 when >1 element); undefined (NaN) for a lone or constant bin | subtract bin mean, divide by bin sd [1] |
 | INV-06 | Scan ProportionExtreme = ExtremeCount / SnpCount ∈ [0,1] | count of |iHS|>2 over window size [1] |
 
 ### 2.5 Comparison with Related Methods
@@ -98,20 +101,23 @@ where the expectation and standard deviation are taken over SNPs whose derived a
 |------|------|---------|-------------|-------------|
 | `extendedHaplotypes` | `IReadOnlyList<string>` | required | Extended haplotype per core-carrying chromosome (`CalculateEhh`) | non-null |
 | `haplotypes` | `IReadOnlyList<string>` | required | Phased haplotypes, one allele char per marker (`CalculateIHS`) | non-null, equal length = positions.Count, core allele ∈ {'0','1'} |
-| `positions` | `IReadOnlyList<int>` | required | Marker positions (genomic or genetic units) | non-null, indexed parallel to haplotype chars |
+| `positions` | `IReadOnlyList<int>` | required | Physical marker positions | non-null, strictly increasing, indexed parallel to haplotype chars |
 | `coreIndex` | `int` | required | Index of focal SNP | 0 ≤ coreIndex < positions.Count |
+| `options` | `IhsOptions?` | Voight defaults | `MinEhh` 0.05, `IncludeEdges` false, `MinMaf` 0.05 (strict `>`), `GapScale` 20000, `MaxGap` 200000 (null = off) [1][3][5] | MinEhh ∈ [0,1), MinMaf ∈ [0,0.5], gaps > 0 |
+| `mapPositions` | `IReadOnlyList<double>?` | null | Genetic-map positions to integrate over (physical `positions` still drive the gap rules) | non-decreasing, same length |
 | `scores` | `IReadOnlyList<(double Unstandardized, double DerivedAlleleFrequency)>` | required | iHS values with derived freq (`StandardizeIHS`) | non-null |
-| `binCount` | `int` | 20 | Equal-width derived-frequency bins over (0,1) | ≥ 1; default width 0.05 [4] |
+| `binCount` | `int` | 20 | Equal-width derived-frequency bins over [0,1] | ≥ 1; default width 0.05 (free parameter: rehh 0.025, scikit-allel similar-sized allele-count bins) |
 | `standardizedScores` | `IReadOnlyList<double>` | required | Per-SNP standardized iHS in genomic order (`ScanForSelection`) | non-null |
-| `windowSize` | `int` | 50 | Consecutive SNPs per window | ≥ 1; Voight used 50 [1] |
+| `windowSize` | `int` | 50 | Consecutive scored SNPs per window | ≥ 1; Voight used 50 [1] |
+| `extremeThreshold` | `double` | 2.0 | \|iHS\| above which a SNP is extreme | finite, ≥ 0 |
 
 ### 3.2 Output / Return Value
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `CalculateEhh` → | `double` | EHH ∈ [0,1] |
-| `IhsResult.UnstandardizedIHS` | `double` | ln(iHH_A/iHH_D) (Voight sign) [1] |
-| `IhsResult.IhhAncestral` / `IhhDerived` | `double` | Integrated EHH areas |
+| `IhsResult.UnstandardizedIHS` | `double` | ln(iHH_A/iHH_D) (Voight sign) [1]; NaN when undefined |
+| `IhsResult.IhhAncestral` / `IhhDerived` | `double` | Integrated EHH areas; NaN when undefined (one chromosome, no decay before an edge, gap > MaxGap) |
 | `IhsResult.DerivedAlleleFrequency` | `double` | Frequency of derived core allele |
 | `StandardizeIHS` → | `IReadOnlyList<double>` | Frequency-binned z-standardized iHS, input order |
 | `SelectionScanWindow` | record | WindowIndex, SnpCount, ExtremeCount, ProportionExtreme (|iHS|>2) |
@@ -120,19 +126,26 @@ where the expectation and standard deviation are taken over SNPs whose derived a
 
 Indexing is 0-based. Core alleles use the polarized encoding `'0'` = ancestral, `'1'` = derived;
 any other core character throws `ArgumentException`. Null inputs throw `ArgumentNullException`;
-`coreIndex` out of range throws `ArgumentOutOfRangeException`; inconsistent haplotype lengths or a
-monomorphic focal SNP (only one allele present) throw `ArgumentException`. `binCount` and
-`windowSize` below 1 throw `ArgumentOutOfRangeException`. An empty EHH sample returns 0; a
-single-chromosome sample returns EHH = 1.
+`coreIndex` out of range or an invalid option throws `ArgumentOutOfRangeException`; inconsistent
+haplotype lengths, non-increasing positions or a monomorphic focal SNP (only one allele present)
+throw `ArgumentException`. `binCount` and `windowSize` below 1 throw `ArgumentOutOfRangeException`.
+An empty EHH sample returns 0; a single-chromosome sample returns EHH = 1.
+
+Undefined results are NaN, never a fabricated 0 (scikit-allel `ihs`, rehh): an allele carried by a
+single chromosome (no pair), EHH not decayed to the cutoff before the first/last marker (unless
+`IncludeEdges`; Voight "no iHS value was reported"), a gap above `MaxGap` met by the integration,
+MAF ≤ `MinMaf`, or a zero iHH area. `StandardizeIHS` ignores NaN scores and returns NaN for them, and
+for a bin with fewer than two scores or no spread; `ScanForSelection` skips NaN scores.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
 1. Partition chromosomes at the focal SNP into ancestral ('0') and derived ('1') sets.
-2. For each set, walk outward in both directions; at each marker compute EHH over the extended
-   substring via `CalculateEhh`.
-3. Accumulate the trapezoidal area between consecutive markers; stop a direction once EHH < 0.05.
+2. For each set, walk outward in both directions, refining the haplotype classes marker by marker
+   (EHH from the class counts, identical to `CalculateEhh` on the extended substrings).
+3. Accumulate the trapezoidal area between consecutive markers (gaps rescaled by Voight's rule); stop
+   a direction once EHH ≤ 0.05; NaN if the chromosome end or a gap > `MaxGap` is reached first.
 4. Sum both directions to obtain iHH_A and iHH_D; return ln(iHH_A/iHH_D).
 5. (Optional) Standardize scores within derived-allele-frequency bins.
 6. (Optional) Scan SNP-ordered standardized scores in fixed windows, reporting the proportion
@@ -145,14 +158,16 @@ single-chromosome sample returns EHH = 1.
 | EHH integration cutoff | 0.05 | Voight (2006) §M&M; rehh `limehh` default [1][4] |
 | Extreme iHS threshold | 2.0 (|iHS| > 2) | Voight (2006) §M&M [1] |
 | Default window size | 50 SNPs | Voight (2006) §M&M [1] |
-| Default bin width | 0.05 (20 bins) | rehh `freqbin` convention [4] |
+| Default bin width | 0.05 (20 bins) | free parameter: Voight does not state it; rehh 3.2.3 default 0.025 |
+| MAF filter | MAF > 0.05 | Voight (2006) M&M [1]; rehh `min_maf` (scikit-allel, selscan keep MAF = 0.05) |
+| Gap rules | scale > 20 kb, drop > 200 kb | Voight (2006) M&M [1]; scikit-allel `gap_scale`/`max_gap`, selscan defaults [3][5] |
 
 ### 4.3 Complexity
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
 | `CalculateEhh` | O(n·L) | O(n) | n = chromosomes, L = window length (hashing substrings) |
-| `CalculateIHS` | O(n·h) | O(n·h) | n = chromosomes, h = markers; EHH recomputed per marker outward |
+| `CalculateIHS` | O(n·h) | O(n) | n = chromosomes, h = markers walked; incremental class refinement |
 | `StandardizeIHS` | O(N) | O(N) | N = SNPs |
 | `ScanForSelection` | O(N) | O(1) per window | single pass over standardized scores |
 
@@ -163,52 +178,57 @@ single-chromosome sample returns EHH = 1.
 **Implementation location:** [PopulationGeneticsAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 
 - `PopulationGeneticsAnalyzer.CalculateEhh(IReadOnlyList<string>)`: EHH for one core-allele subset.
-- `PopulationGeneticsAnalyzer.CalculateIHS(IReadOnlyList<string>, IReadOnlyList<int>, int)`: full iHS pipeline → `IhsResult` (unstandardized ln(iHH_A/iHH_D)).
+- `PopulationGeneticsAnalyzer.CalculateIHS(IReadOnlyList<string>, IReadOnlyList<int>, int, IhsOptions?, IReadOnlyList<double>?)`: full iHS pipeline → `IhsResult` (unstandardized ln(iHH_A/iHH_D)).
 - `PopulationGeneticsAnalyzer.StandardizeIHS(IReadOnlyList<(double, double)>, int)`: frequency-binned z-standardization.
-- `PopulationGeneticsAnalyzer.ScanForSelection(IReadOnlyList<double>, int)`: windowed proportion of |iHS|>2.
+- `PopulationGeneticsAnalyzer.ScanForSelection(IReadOnlyList<double>, int, double)`: windowed proportion of |iHS|>2.
 
 ### 5.2 Current Behavior
 
-EHH is computed from the literal substrings of the supplied haplotype matrix, so any alphabet is
-accepted for flanking markers (only the core character is constrained to `'0'`/`'1'`).
-Integration recomputes EHH per outward marker rather than incrementally; this is O(n·h) and exact
-but not optimized for genome-scale inputs. The implementation does **not** use the repository
-suffix tree: this is not a substring-search problem (EHH counts exact whole-window haplotype
-multiplicities by hashing, not occurrences of a query pattern in a text), so the suffix tree does
-not apply. A separate, pre-existing overload `CalculateIHS(ehh0, ehh1, positions)` (EHH curves
-supplied directly) and the region-threshold `ScanForSelection(...)` remain for the MCP layer and
-are out of scope for this unit.
+EHH counts exact whole-window haplotype multiplicities, so any alphabet is accepted for flanking
+markers; the core character is constrained to `'0'`/`'1'`, or is missing (the chromosome then belongs to neither core group). The characters `'.'` and `'?'` (`IhsOptions.MissingAlleles`) are missing alleles, handled by `IhsOptions.MissingData`: `AssumeShared` (default, scikit-allel `ihh01_scan`: a pair of chromosomes keeps sharing across a marker where either is missing; all pairs of the core allele stay in the denominator) or `ExcludeChromosome` (rehh `calc_ehh` / `update_hap`: a chromosome is removed from its haplotype group at the marker where it is missing, a group of one chromosome is never removed, EHH is 0 once fewer than two chromosomes remain). `CalculateEhh(haplotypes, handling)` and `CalculateEhhDecay` expose the same EHH. Without missing alleles both treatments are the plain EHH.
+The implementation does **not** use the repository suffix tree: this is not a substring-search
+problem. Two other public members exist besides the canonical pipeline:
+
+- `CalculateIHS(ehh0, ehh1, positions)` integrates **precomputed** ancestral/derived EHH curves
+  (trapezoids, no truncation, no filters) and returns ln(iHH_D/iHH_A) - the selscan / scikit-allel
+  sign, opposite to the haplotype-based overload. Invalid curves throw; a zero area gives NaN.
+  Backs the MCP tool `integrated_haplotype_score`.
+- `ScanForSelection(regions, ...)` flags regions whose precomputed Tajima's D / Fst / iHS cross a
+  threshold. P-values: 2·Φ(−|z|) for Tajima's D (pegas `tajima.test` `P.normal`; the beta P-value needs
+  n and S, see `TestTajimasD`) and for standardized iHS (rehh `ihh2ihs` `LOGPVALUE`); **NaN for Fst** -
+  a bare Fst has no sourced null distribution (the former z = 10·Fst was fabricated). The iHS
+  direction text follows the selscan sign (positive = derived). Backs `scan_selection_signals`.
 
 ### 5.3 Conformance to Theory / Spec
 
 **Implemented (verbatim from the cited theory/spec):**
 
-- EHH_c = Σ C(n_h,2)/C(n_c,2) [2][3].
-- iHH via trapezoidal rule, both directions, truncated at EHH < 0.05 [1][3][4].
+- EHH_c = Σ C(n_h,2)/C(n_c,2) [2][3] (= scikit-allel `ehh_decay`).
+- iHH via trapezoidal rule, both directions, truncated at the cutoff [1][3][4]; no iHS when EHH has
+  not decayed before a chromosome end or a gap > 200 kb is met; 20/g rescaling of 20-200 kb gaps;
+  MAF > 5%; optional genetic-map integration [1][3][5].
 - Unstandardized iHS = ln(iHH_A/iHH_D), Voight sign convention [1].
-- Frequency-binned standardization (x − E_p)/SD_p [1].
+- Frequency-binned standardization (x − E_p)/SD_p [1] (= rehh `ihh2ihs`, sample SD).
 - Genome-wide window summary by proportion of |iHS| > 2 [1].
 
-**Intentionally simplified:**
+**Intentionally simplified / assumed:**
 
-- Standardization SD uses the sample (N−1) estimator; **consequence:** standardized magnitudes
-  differ slightly from a population-SD implementation, with no effect on sign, ordering, or the
-  unstandardized score.
-- Frequency-bin width defaults to 0.05 (parameterized); **consequence:** different binning
-  changes which empirical neighbours define E/SD but not the unstandardized iHS.
+- Standardization SD uses the sample (N−1) estimator (rehh; scikit-allel uses N); bin width defaults
+  to 0.05 and is a parameter. Neither affects the unstandardized score.
+- rehh's numeric iHH differs by design (it integrates EHH − limehh with linear interpolation to the
+  cutoff crossing); this library follows Voight / selscan / scikit-allel, which agree exactly.
 
 **Not implemented:**
 
-- Genetic-map distance scaling and the ad-hoc 20–200 kb gap correction of Voight §M&M;
-  **users should rely on:** supplying positions already in the desired distance units (e.g. 4Nr).
-- Cross-population XPEHH; **users should rely on:** no current alternative in this class.
+- selscan's own `--nsl` convention (see 6.4),
+  accessibility-based distances (scikit-allel `is_accessible`).
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | SD estimator = sample (N−1) | Assumption | Magnitude only | accepted | ASM-02; Voight does not specify N vs N−1 |
-| 2 | Default bin width 0.05 | Assumption | Choice of empirical neighbours | accepted | matches rehh `freqbin` [4] |
+| 2 | Default bin width 0.05 | Assumption | Choice of empirical neighbours | accepted | Voight does not state it; rehh 3.2.3 default is 0.025 (the earlier note "rehh 0.05" was wrong) |
 | 3 | Sign = Voight ln(iHH_A/iHH_D) | Deviation (vs selscan) | Sign flip vs selscan | accepted | selscan reciprocal documented [3] |
 
 ## 6. Edge Cases and Limitations
@@ -222,15 +242,21 @@ are out of scope for this unit.
 | Balanced decay | unstandardized iHS = 0 | INV-03 [1] |
 | Monomorphic focal SNP | `ArgumentException` | iHS defined only for polymorphic SNPs [1] |
 | Core allele ∉ {'0','1'} | `ArgumentException` | EHH defined on polarized biallelic core [1] |
-| Singleton frequency bin | standardized = 0 | SD undefined for one element (ASM-02) |
+| Singleton frequency bin / bin without spread | standardized = NaN | SD undefined or zero (rehh NA, scikit-allel NaN) |
+| Allele carried by one chromosome | iHH, iHS = NaN | no pair, EHH undefined (scikit-allel NaN) |
+| EHH has not decayed at the chromosome end | iHS = NaN (default) | "no iHS value was reported" [1]; `IncludeEdges` integrates to the edge |
+| EHH exactly equal to the cutoff | integration stops | scikit-allel / selscan / rehh |
+| Single marker, no flank | iHS = NaN | ln(0/0) undefined |
 
 ### 6.2 Limitations
 
 Requires correctly phased, ancestral-state-polarized haplotypes; no phasing or polarization is
 performed. Standardization needs a genome-scale set of SNPs to estimate stable per-bin E/SD;
-small inputs give noisy standardized scores. Does not model recombination-rate-aware genetic
-distances, large-gap masking, or XPEHH. O(n·h) integration is exact but not tuned for very large
-panels.
+small inputs give noisy standardized scores. No recombination-map estimation or XPEHH. The `ExcludeChromosome` integration uses this library's trapezoid rule on rehh's EHH curve (rehh integrates EHH - limehh with interpolation to the cutoff).
+
+### 6.3 Missing alleles: reference agreement (2026-12-23, audit A17)
+
+`AssumeShared`: 200 random haplotype matrices (8-40 haplotypes, 25-70 markers, 0-25 % missing calls, gaps up to 250 kb), every focal SNP with and without `IncludeEdges`: 4493 finite scores agree with scikit-allel 1.3.13 `ihs` (sign flipped) to 4.4e-16 and all non-finite positions coincide. `ExcludeChromosome`: 681,554 EHH values (both core alleles, both directions, all SNPs) compared with rehh 3.2.3 `calc_ehh(limhaplo = 2, limehh = 0)`; 644,452 agree to 5e-16 (466,028 of them from data with missing alleles). The other 816 values all lie at or beyond a marker where every chromosome of a multi-member haplotype group is missing: rehh's `update_hap` then deletes the group but its loop skips the next group and loses the alignment of the chromosome index, so rehh returns 0 where the documented rule (chromosomes with a missing value at the marker are removed) gives a positive EHH (e.g. 7 chromosomes, EHH 2/21, two more chromosomes missing at the next marker, rehh 0, documented rule 1/10). The documented rule is implemented.
 
 ## 7. Examples and Related Material
 
@@ -241,7 +267,9 @@ panels.
 ```csharp
 var haplotypes = new[] { "AA1GG", "AA1GG", "AA1GG", "TC0TC", "GA0AG", "CT0CA" };
 var positions = new[] { 0, 10, 20, 30, 40 };
-var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 2);
+// The panel is tiny: the derived EHH never decays, so integrate to the edge.
+var ihs = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex: 2,
+    new PopulationGeneticsAnalyzer.IhsOptions { IncludeEdges = true });
 // ihs.IhhAncestral == 10.0, ihs.IhhDerived == 40.0
 // ihs.UnstandardizedIHS == ln(10/40) == -1.386294361
 ```
@@ -268,6 +296,7 @@ long derived haplotype (candidate positive selection on the derived allele) [1].
 | Date | Version | Changes |
 |------|---------|---------|
 | 2026-06-13 | 1.0 | Initial canonical iHS pipeline (POP-SELECT-001). |
+| 2026-12-23 | 2.0 | B16 review: `IhsOptions` (edge rule, MAF filter, gap rules, cutoff), EHH ≤ cutoff, NaN for undefined values, incremental EHH, map positions; precomputed-curve overload validates input; fabricated Fst p-value removed. Verified against scikit-allel 1.3.13 and rehh 3.2.3. |
 
 ## 8. References
 
@@ -275,3 +304,21 @@ long derived haplotype (candidate positive selection on the derived allele) [1].
 2. Sabeti PC, Reich DE, Higgins JM, et al. 2002. Detecting recent positive selection in the human genome from haplotype structure. Nature 419:832–837. https://pubmed.ncbi.nlm.nih.gov/12397357/
 3. Szpiech ZA, Hernandez RD. 2014. selscan: an efficient multi-threaded program to perform EHH-based scans for positive selection. Molecular Biology and Evolution 31(10):2824–2827. https://doi.org/10.1093/molbev/msu211
 4. Gautier M, Klassmann A, Vitalis R. rehh package vignette. CRAN. https://cran.r-project.org/web/packages/rehh/vignettes/rehh.html
+5. Miles A et al. scikit-allel 1.3.13 `allel.ihs`, `allel.ehh_decay`, `allel/opt/stats.pyx` (`ihh01_scan`, `ssl2ihh`), `compute_ihh_gaps`.
+
+### 6.4 Selection scans beyond phased iHS: unphased iHS, nSL, iHH12, XP-EHH, Rsb (2026-12-23, audit A18-A20)
+
+All of them reuse the EHH steppers, the trapezoid integration and the stopping rules of section 4 (`IntegrateWithStepper`); only the haplotype
+grouping, the integration range or the combination of the integrals differs. Source: `PopulationGeneticsAnalyzer.SelectionScans.cs`
+(selscan / scikit-allel based) and `PopulationGeneticsAnalyzer.RehhScan.cs` (rehh port).
+
+| Method | Definition | Oracle and agreement |
+|--------|-----------|----------------------|
+| `CalculateUnphasedIHS` | selscan MLG: individuals grouped by identical 0/1/2 genotype strings from the core; iHH0 / iHH2 integrate the homozygous classes to `MinEhh`, ciHH0 / ciHH2 the complements over the whole run; score = ln(iHH2/ciHH2) or -ln(iHH0/ciHH0), the larger positive side; natural log | selscan 3.2.0 `--unphased`, 3 x 60 data sets, 3698 finite values, identical skipped markers, 1.1e-5 (printed digits) |
+| `CalculateNsl` | scikit-allel `nsl`: SL = mean shared suffix length of pairs of core-allele chromosomes, no cutoff, core counted per direction (SL = 2 + sum of EHH on each side); ln(SL_derived / SL_ancestral), opposite sign to Voight's iHS | scikit-allel 1.3.13, 60 data sets with missing alleles, 1464 values, 1.9e-15. selscan's `--nsl` trapezoid convention differs from scikit-allel by a constant shift and is not implemented |
+| `CalculateIhh12` | selscan: EHH12 = [sum C(n_h,2) - C(n1,2) - C(n2,2) + C(n1+n2,2)] / C(N,2) over all chromosomes, 1 at the core, trapezoid-integrated | selscan 3.2.0 `--ihh12`, 3 x 60 data sets, 2661 values, 5e-7 relative |
+| `ScanXpEhh` (`ScikitAllel`) | ln(iHH1/iHH2), each population's whole-sample site-inclusive EHH integrated to its own cutoff | scikit-allel 1.3.13 `xpehh`, 40 data sets, 833 values, 2.8e-17 |
+| `ScanXpEhh` (`Selscan`) | both populations integrated over the range where the pooled EHH exceeds the cutoff, first EHH = core homozygosity; sites monomorphic in the pooled sample removed beforehand | selscan 3.2.0 `--xpehh`, 3 x 50 data sets, 2915 values, 4.4e-6 relative |
+| `ScanRehh`, `StandardizeRehhIhs`, `CompareRehhPopulations` | rehh 3.2.3 `scan_hh` (iHH of both alleles, iES, inES; phased and unphased by individuals), `ihh2ihs`, `ines2rsb` (median centre), `ies2xpehh` (mean centre); `integrate` with interpolated last segment, lower bound, `scaleGap` cap, `maxGap`, border discard | rehh 3.2.3, ~130 data sets, ~60,000 values, 1e-9 relative |
+
+Limitations: rehh's `update_hap` mishandles the group after a wholly missing haplogroup (the documented removal is implemented; such data sets are excluded from the comparison); selscan's iHH12 and XP-EHH define no missing alleles, so they are rejected; scikit-allel returns infinities for a zero iHH where this library returns NaN.

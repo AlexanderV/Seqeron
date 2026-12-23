@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "VcfParser.ClassifyVariant",
-  "docRef": "Seqeron.Genomics/VcfParser.cs#L376",
-  "description": "Classify variant type for a VCF record. Returns SNP, MNP, Insertion, Deletion, Complex, Symbolic, or Unknown.",
+  "docRef": "Seqeron.Genomics/VcfParser.cs#L414",
+  "description": "Classify a REF/ALT allele pair as htslib does (shared leading/trailing bases ignored). Returns SNP, MNP, Insertion, Deletion, Complex, Symbolic, Reference (no variation), or Unknown.",
   "inputSchema": {
     "type": "object",
     "properties": {

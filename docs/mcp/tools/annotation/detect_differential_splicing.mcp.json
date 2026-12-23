@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.DetectDifferentialSplicing",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L972",
-  "description": "Detect splicing events whose PSI differs between two conditions by more than the given delta-PSI threshold.",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1103",
+  "description": "Select splicing events whose PSI (0..1) differs between two conditions by at least the delta-PSI threshold. Effect-size filter without a significance test.",
   "inputSchema": {
     "type": "object",
     "properties": {

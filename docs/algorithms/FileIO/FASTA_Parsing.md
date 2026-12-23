@@ -5,7 +5,7 @@
 | Algorithm Group | File I/O |
 | Test Unit ID | PARSE-FASTA-001 |
 | Related Projects | Seqeron.Genomics; Seqeron.Mcp.Parsers |
-| Implementation Status | Simplified |
+| Implementation Status | Implemented |
 | Last Reviewed | 2026-09-28 |
 
 ## 1. Overview
@@ -32,10 +32,10 @@ Multiple FASTA entries are formed by concatenating records, each starting with `
 
 The parser is a line-oriented state machine with two states: current header and current sequence buffer. For each input line:
 
-- If the line starts with `>`, the previous buffered record is emitted when both a header and at least one sequence character have been collected, then the new header is stored.
+- If the line starts with `>`, the previous record is emitted (with an empty sequence if no sequence line followed its title), then the new header is stored.
 - If the line starts with `;`, it is a comment line and is ignored (original Pearson FASTA convention: fasta36 `src/nmgetlib.c` `agetlib`; Biopython `SeqIO` "fasta-pearson").
 - Otherwise, non-whitespace characters from the line are appended to the current sequence buffer.
-- At end of input, the final buffered record is emitted when it has both header and sequence content.
+- At end of input, the final record is emitted.
 
 Header parsing follows the common FASTA convention already documented in the repository evidence and tests: the first whitespace-delimited token (any whitespace, as Biopython `title.split(None, 1)[0]`) is the sequence identifier and the remainder of the defline is the optional description.
 
@@ -73,16 +73,16 @@ Header parsing follows the common FASTA convention already documented in the rep
 
 ### 3.3 Preconditions and Validation
 
-`Parse` returns an empty sequence for null, empty, or whitespace-only input. Both synchronous and asynchronous parsing require a defline before any emitted sequence data; a header without sequence content is not yielded. Sequence lines are treated as raw character streams with whitespace removed before entry creation. Entry materialization uses `new DnaSequence(sequence)`, so parsed content is normalized to uppercase and rejected with `ArgumentException` if any non-DNA character remains after whitespace removal. Header parsing is case-preserving and does not impose additional validation on identifier syntax beyond splitting on the first space or tab.
+`Parse` returns an empty sequence for null, empty, or whitespace-only input. Both synchronous and asynchronous parsing require a defline before any emitted sequence data; a title line without sequence lines is a record with an empty sequence (Biopython `SeqIO` "fasta" / "fasta-pearson"). Sequence lines are treated as raw character streams with whitespace removed before entry creation. Entry materialization uses `new DnaSequence(sequence)`, so parsed content is normalized to uppercase and rejected with `ArgumentException` if any non-DNA character remains after whitespace removal. Header parsing is case-preserving and does not impose additional validation on identifier syntax beyond splitting on the first space or tab.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
 1. Read FASTA content line by line.
-2. When a line starts with `>`, emit the previous buffered entry if both header and sequence are present, then store the new header and clear the sequence buffer.
+2. When a line starts with `>`, emit the previous record if a title was seen, then store the new header and clear the sequence buffer.
 3. Skip `;` comment lines; for other non-header lines, append every non-whitespace character to the current sequence buffer.
-4. After the scan completes, emit the final buffered entry when it has both a header and at least one sequence character.
+4. After the scan completes, emit the final record if a title was seen.
 5. For formatting, write `>` plus the entry header, then emit the sequence in chunks of `lineWidth` characters (or on one line when `lineWidth == 0`).
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
@@ -119,12 +119,13 @@ Repository-specific behavior confirmed by source and tests:
 
 - Whitespace inside sequence lines is discarded before sequence validation.
 - Blank lines are effectively skipped because they contribute no characters to the sequence buffer.
-- Header-only entries are dropped because entries are yielded only when `sequenceBuilder.Length > 0`.
+- Header-only records are yielded with an empty sequence (Biopython); MCP `fasta_format` / `fasta_write` accept an empty sequence.
+- `FastaReadOptions` overloads of `Parse` / `ParseFile` / `ParseFileAsync` (return `FastaRecord`): `Alphabet` (including `SequenceAlphabet.Any` = no residue check, as Biopython), `PreserveCase` (keep soft-masking; default upper-cases per the NCBI BLAST query-input rule), `LegacySemicolonTitle` (fasta36 `agetlib`: a `;` line before the first `>` is the title of the first record).
 - Lowercase nucleotide input is accepted because `DnaSequence` uppercases before validation.
 - `ToFasta` uses a default output width of 80 characters per line; `lineWidth: 0` writes unwrapped sequences.
 - Lines beginning with `;` (Pearson comments) and any text before the first `>` are ignored.
 - Parsed entries preserve the identifier and description split used by the defline parser, and round-trip tests verify `Parse -> ToFasta -> Parse` consistency for that split.
-- The default `Parse`/`ParseFile`/`ParseFileAsync` (no alphabet argument) remain strict DNA-only and byte-for-byte unchanged. The opt-in `SequenceAlphabet` overloads additionally accept RNA (`U`), protein residues (incl. `*` and ambiguity codes), and IUPAC nucleotide ambiguity/gap codes, validating against the selected alphabet and throwing `ArgumentException` on the first out-of-alphabet character.
+- The default `Parse`/`ParseFile`/`ParseFileAsync` (no alphabet argument) remain strict DNA-only and byte-for-byte unchanged. The opt-in `SequenceAlphabet` overloads additionally accept RNA (`U`), protein residues (incl. `*` and ambiguity codes), and IUPAC nucleotide ambiguity/gap codes, validating against the selected alphabet (canonical `IupacHelper`, `SequenceExtensions.IndexOfInvalidDna/Rna`, `ProteinSequence.ValidCharacters`) and throwing `ArgumentException` on the first out-of-alphabet character. Case folding is ASCII-only, so non-ASCII letters such as `ſ` or `ı` are rejected, not read as `S` / `I`.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -134,15 +135,12 @@ Repository-specific behavior confirmed by source and tests:
 - Multi-entry FASTA parsing by concatenating multiple `>`-prefixed records.
 - Multi-line sequence concatenation and configurable output line wrapping.
 
-**Intentionally simplified:**
+**Design of the default path (not a simplification of the format):**
 
-- The default (no-alphabet) `Parse` path materializes payload as `DnaSequence`; **consequence:** protein FASTA, RNA `U`, ambiguity codes such as `N`, and gap-containing sequence lines are rejected on the default path (preserved intentionally). The opt-in `SequenceAlphabet` overloads remove this restriction for the selected alphabet.
-- Header-only records are not yielded; **consequence:** malformed FASTA entries without sequence content disappear from parsed output instead of being preserved as empty records.
-- Whitespace is removed from sequence lines before materialization; **consequence:** formatting normalizes whitespace-bearing input to contiguous sequence strings on round trip.
+- The default (no-options) `Parse` path returns the library's `DnaSequence` type, which holds A/C/G/T only and upper-cases; anything else throws `ArgumentException`. Every other content is read by the `SequenceAlphabet` / `FastaReadOptions` overloads (no residue check with `SequenceAlphabet.Any`, case kept with `PreserveCase`).
+- Whitespace is removed from sequence lines (Biopython does the same); leading blanks of a title are trimmed (Biopython keeps them in `description`).
 
-**Not implemented:**
-
-- Pearson/PIR legacy use of a `;` line as a *title* line (fasta36 `agetlib` accepts `;` as a record start before the first `>`); `;` lines are always treated as comments here, as in Biopython "fasta-pearson".
+**Cross-check:** 20,000 generated files (comments, blank lines, header-only records, leading text) agree with Biopython 1.89 "fasta-pearson" for `Alphabet = Any`, `PreserveCase = true` (ids, titles up to leading blanks, sequences).
 
 ### 5.4 Deviations and Assumptions
 
@@ -158,10 +156,11 @@ Repository-specific behavior confirmed by source and tests:
 |------|-------------------|-----------|
 | Null, empty, or whitespace-only input to `Parse` | Returns no entries | `Parse` checks `string.IsNullOrWhiteSpace` and `yield break`s |
 | Header without description | `Description` is `null` | `CreateEntry` stores only the first token when no remainder exists |
-| Header without sequence | Record is not yielded | Entries are emitted only when buffered sequence length is greater than zero |
+| Header without sequence | Record with an empty sequence | Biopython `SeqIO` |
+| First line `;title` with `LegacySemicolonTitle` | Title of the first record | fasta36 `agetlib` |
 | Multi-line sequence | Lines are concatenated | Parser appends sequence characters across successive non-header lines |
 | Whitespace inside sequence lines | Whitespace is ignored | Parser appends only characters for which `!char.IsWhiteSpace(c)` |
-| Lowercase DNA sequence | Output `DnaSequence` is uppercase | `DnaSequence` normalizes with `ToUpperInvariant()` |
+| Lowercase DNA sequence | Output `DnaSequence` is uppercase | `DnaSequence` upper-cases ASCII letters only |
 | Long output sequence | Wrapped at `lineWidth` characters per line | `ToFasta` writes fixed-width chunks |
 | `lineWidth == 0` | Sequence written on one line | Biopython `FastaWriter(wrap=0)` |
 | `lineWidth < 0` | `ArgumentOutOfRangeException` | Biopython raises `ValueError` |
@@ -169,7 +168,7 @@ Repository-specific behavior confirmed by source and tests:
 
 ### 6.2 Limitations
 
-The default `Parse`/`ParseFile`/`ParseFileAsync` path documents a DNA-specific subset of FASTA (parsed records instantiated as `DnaSequence`). Opt-in `SequenceAlphabet` overloads accept RNA, protein, and IUPAC-ambiguous nucleotide alphabets (returning `FastaRecord`). In all modes the parser does not preserve empty (header-only) records and does not retain whitespace formatting inside sequence lines. On multi-space deflines the `FastaEntry`/`FastaRecord` `Description` keeps a single leading space (by-design header-split contract; not changed here).
+The default `Parse`/`ParseFile`/`ParseFileAsync` path reads DNA (records instantiated as `DnaSequence`). Opt-in `SequenceAlphabet` overloads accept RNA, protein, and IUPAC-ambiguous nucleotide alphabets (returning `FastaRecord`). In all modes the parser does not retain whitespace formatting inside sequence lines. On multi-space deflines the `FastaEntry`/`FastaRecord` `Description` keeps a single leading space (by-design header-split contract; not changed here).
 
 ## 7. Examples and Related Material
 

@@ -17,11 +17,12 @@ Detect isoform-usage switching between two conditions.
 For each gene with at least two isoforms, computes per-condition usage proportions (isoform expression ÷
 gene total) and reports a switch when one isoform's usage rises by more than `switchThreshold` while another
 falls by more than `switchThreshold`. The result names the decreasing isoform (`transcriptId1`), the
-increasing isoform (`transcriptId2`), and a switch score `|deltaUp| + |deltaDown|`.
+increasing isoform (`transcriptId2`), and a switch score `|deltaUp| + |deltaDown|`. The most expressed isoform need
+not change. No significance test is made.
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L1025](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1025)
+- Source: [TranscriptomeAnalyzer.cs#L1176](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1176)
 
 ## Input Schema
 
@@ -44,6 +45,7 @@ increasing isoform (`transcriptId2`), and a switch score `|deltaUp| + |deltaDown
 | Code | Message |
 |------|---------|
 | 1001 | isoformData cannot be null |
+| 1002 | An expression value or the threshold is negative or not finite |
 
 ## Examples
 

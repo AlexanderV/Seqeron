@@ -19,8 +19,11 @@ detection:
 
 ```
 O/E = observed_CpG / expected_CpG
-expected_CpG = (C_count * G_count) / sequence_length
+expected_CpG = (C_count * G_count) / sequence_length   (length includes N / gap characters)
 ```
+
+Gardiner-Garden & Frommer 1987; Takai & Jones 2002 ("ObsCpG/ExpCpG"). This is **not** the dinucleotide
+relative abundance ρ_CG of the Analysis `dinucleotide_ratios` tool (Karlin; different semantics, not merged).
 
 Regions where CpG dinucleotides occur roughly as often as expected from base composition (O/E ≈ 1) are
 CpG islands; most of the genome is CpG-depleted (O/E well below 1). The ratio is `0` when the sequence is
@@ -28,7 +31,7 @@ shorter than 2 bp or contains no C/G (expected = 0).
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L267](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L267)
+- Source: [EpigeneticsAnalyzer.cs#L420](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L420)
 
 ## Input Schema
 

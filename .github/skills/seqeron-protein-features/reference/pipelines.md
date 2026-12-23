@@ -24,16 +24,17 @@ Coordinates: **0-based residue indices**; regions `[start,end]` inclusive. Repor
 
 ## 2. Signal peptide + transmembrane topology
 
-- `predict_signal_peptide`(**proteinSequence**, `prokaryote`?=false) → signal-peptide presence + cleavage-site position.
+- `predict_signal_peptide`(**proteinSequence**, `prokaryote`?=false, `minWeight`?=3.5, `searchLength`?) → signal-peptide presence + cleavage-site position.
   Set `prokaryote=true` for bacterial/archaeal sequences (different scoring matrix).
-- `predict_transmembrane_helices`(**proteinSequence**, `windowSize`?=19, `threshold`?=1.6) → TM segments + in/out topology.
+  Set `searchLength=40` for a yes/no answer: the default scans the whole chain and accepts internal hydrophobic sites in about half of cytosolic proteins. With `prokaryote=true` use `minWeight=7.5`.
+- `predict_transmembrane_helices`(**proteinSequence**, `windowSize`?=19, `threshold`?=1.6) → TM segments; add `method="toppred"` for in/out topology.
 - **C#:** `ProteinMotifFinder.PredictSignalPeptide` · `.PredictTransmembraneHelices`.
 - **Cross-check:** each TM segment should sit on a hydrophobicity **peak** (§5). A called signal peptide occupies
   the extreme N-terminus — do not double-count it as the first TM helix.
 
 ## 3. Coiled-coils + domains + PROSITE / common motifs
 
-- `predict_coiled_coils`(**proteinSequence**, `windowSize`?=28, `threshold`?=0.5) → coiled-coil intervals + score.
+- `predict_coiled_coils`(**proteinSequence**, `windowSize`?=28, `threshold`?=0.5, `weightCorePositions`?) → coiled-coil intervals + probability (COILS).
 - `find_protein_domains`(**proteinSequence**) → domain calls.
 - `find_protein_motifs`(**proteinSequence**) → common protein sequence motifs.
 - Targeted PROSITE: `prosite_to_regex`(**prositePattern**) → inspect the compiled regex, then
@@ -78,8 +79,8 @@ Two equivalent SEG entry points (protein, entropy-based):
 ```
 Provenance
 1) predict_disorder(sequence, minRegionLength=5) → disorderedRegions [0-based; boundaries validated, confidence advisory], overallDisorderContent
-2) predict_signal_peptide(proteinSequence, prokaryote=?) → signal peptide + cleavage site
-3) predict_transmembrane_helices(proteinSequence, threshold=1.6) → TM segments + topology
+2) predict_signal_peptide(proteinSequence, prokaryote=?, searchLength=40) → signal peptide + cleavage site
+3) predict_transmembrane_helices(proteinSequence, threshold=1.6) → TM segments (`method="toppred"` adds topology)
 4) predict_coiled_coils(proteinSequence); find_protein_domains(proteinSequence); find_motif_by_prosite(...) → structure/motif calls
 5) find_protein_low_complexity_regions(proteinSequence) → SEG intervals (down-weight overlapping motif hits)
 6) hydrophobicity_profile(proteinSequence, windowSize=9) → peaks↔TM(2), troughs↔IDRs(1)

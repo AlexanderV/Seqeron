@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateNucleotideDiversity",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L205",
-  "description": "Compute nucleotide diversity π — the average pairwise per-site difference across an aligned set of equal-length sequences.",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L369",
+  "description": "Compute nucleotide diversity π — average pairwise differences per analysed site of an aligned set of equal-length sequences. Only A/C/G/T (U = T, case-insensitive) and digit allele codes are data; a column with a gap, N or ambiguity code in any sequence is excluded (complete deletion). Null when fewer than 2 sequences or no complete column. missingData=available_case instead keeps every column: differing pairs / compared pairs summed over sites (pixy, Korunes & Samuk 2021).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -15,14 +15,15 @@
         "description": "Aligned sequences of equal length.",
         "items": { "type": "string" },
         "minItems": 1
-      }
+      },
+      "missingData": { "type": "string", "description": "Missing data: complete_deletion (default) or available_case.", "default": "complete_deletion" }
     },
     "required": ["sequences"]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "pi": { "type": "number", "description": "Nucleotide diversity π ∈ [0, 1]" }
+      "pi": { "type": ["number", "null"], "description": "Nucleotide diversity π ∈ [0, 1]; null when undefined" }
     },
     "required": ["pi"]
   },
@@ -37,6 +38,11 @@
       "name": "Wikipedia Tajima's D example (5 sequences, length 20)",
       "input": { "sequences": ["00000000000000000000", "00100000000010000010", "00000000000010000010", "00000010000000000010", "00000010000010000010"] },
       "output": { "pi": 0.1 }
+    },
+    {
+      "name": "Missing data, available case (pixy 2.2.6 value 25/118)",
+      "input": { "sequences": ["ACGTACGTAC", "ACGTACGTAC", "ACGAACNTAC", "ATGAACGTNC", "ATNAAGGTNC", "NTGAAGGTNN"], "missingData": "available_case" },
+      "output": { "pi": 0.21186440677966101 }
     }
   ]
 }

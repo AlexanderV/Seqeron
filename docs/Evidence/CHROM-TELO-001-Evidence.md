@@ -35,6 +35,17 @@
    - Source opened: https://raw.githubusercontent.com/lh3/seqtk/master/seqtk.c (compiled locally, 2026-09-28)
    - Algorithm: hits = k-mers equal to any rotation of the motif; +1 hit / −p miss (p=1), maximal cumulative score from each end, X-drop stop (d=2000), min score 300 for reporting
 
+6. **teloscope** (vgl-hub, MIT, commit 215ca96) — reference for interstitial telomeric repeats and variant patterns
+   - Source opened: docs/algorithm.md, docs/parameters.md; compiled and run locally, 2026-12-23
+   - Interstitial arrays = maximal scoring segments (Ruzzo & Tompa 1999) with at least four exact canonical repeats
+   - `tools/review/oracles/B19/telo_interstitial_oracle.py`: 180 intact arrays with variants in 60 sequences, all found by both (edges differ by partial units only); 400 random sequences equal the definition-based oracle; 511 terminal tracts equal `seqtk telo`
+
+7. **NHANES 1999-2000, TELO_A documentation** (page opened 2026-12-23): bp = 3,274 + 2,413 × (T/S), from TRF Southern blots of IMR90 DNA at different population doublings; comparable only with the same reference standard and procedures
+
+8. **Levy et al. (1992)**, J Mol Biol 225:951 (abstract): about 50 bp lost per generation in human fibroblasts
+
+9. **Hemann et al. (2001)**, Cell 107:67 (abstract): the shortest telomeres, not the average, limit survival — any short tract is critical
+
 ---
 
 ## Key Biological Facts
@@ -79,7 +90,7 @@
 ## Edge Cases (Documented)
 
 ### Empty/Null Sequences
-- Empty sequence → no telomere detected, marked as critically short
+- Empty sequence → no telomere detected, not critically short (no tract is measured)
 - Null handling → implementation-specific
 
 ### Minimum Telomere Length Thresholds
@@ -113,7 +124,7 @@ The implementation should:
 | 5' telomere | [200× CCCTAA] + [1000 A's] | Has5PrimeTelomere=true, length=1200, purity=1.0 |
 | Both ends | [CCCTAA×150] + [1000 A's] + [TTAGGG×150] | Both detected, length=900 each (seqtk telo) |
 | No telomere | [1000 A's] | Neither detected, lengths=0 |
-| Empty | "" | Neither detected, critically short |
+| Empty | "" | Neither detected, not critically short |
 | Short telomere | [1000 A's] + [TTAGGG×50] | Detected if min threshold ≤ 300 |
 | Divergent repeats | [1000 A's] + 200 units, every 10th TTAGGA | Has3Prime=true, length=1194, purity=1075/1189 (seqtk telo) |
 | Non-motif hexamer tract | [1000 A's] + [TTAGGA×200] | not detected, length 0 (seqtk telo) |
@@ -143,7 +154,7 @@ The implementation should:
 1. **Length non-negative:** TelomereLength ≥ 0
 2. **Purity range:** 0 ≤ RepeatPurity ≤ 1
 3. **Threshold consistency:** Has5Prime/3Prime=true implies length ≥ minTelomereLength
-4. **Critical flag logic:** IsCriticallyShort = (hasTelomere && length < criticalLength) OR empty
+4. **Critical flag logic:** IsCriticallyShort = 0 < length < criticalLength at either end
 5. **T/S ratio linearity:** EstimatedLength = referenceLength × (tsRatio / referenceRatio)
 6. **Repeat orientation:** 5' end expects reverse complement, 3' end expects forward repeat
 

@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.BuildTree",
   "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L137",
-  "description": "Build a phylogenetic tree from a set of named, pre-aligned sequences.",
+  "description": "Build a phylogenetic tree from a set of named, pre-aligned sequences. U (RNA) is read as T.",
   "inputSchema": {
     "type": "object",
     "properties": {

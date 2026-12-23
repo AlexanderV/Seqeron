@@ -500,6 +500,26 @@ public class MsRmqWriterTests
         Assert.That(File.Exists(path + ".header.bak"), Is.False);
     }
 
+    /// <summary>A copy of the old page that describes ANOTHER container (an interrupted call, then the file at the path was built again and its header page was damaged) must not be put back: putting it back would describe this file by the
+    /// sections of the other one and cut the file to the other's size.</summary>
+    [TestCase(5_000, 20_000)]
+    [TestCase(5_000, 5_000)]
+    [TestCase(20_000, 5_000)]
+    public void ACopyThatDescribesAnotherContainer_IsNotPutBack_AndNothingIsChanged(int firstLength, int secondLength)
+    {
+        using var dir = new TempDir();
+        string first = Build(dir, StringFamilies.RandomDna(firstLength, 50), "first", rmq: false);
+        string path = Build(dir, StringFamilies.RandomDna(secondLength, 51), "second", rmq: false);
+        byte[] copy = File.ReadAllBytes(first)[..SesaFormat.PageBytes];
+        File.WriteAllBytes(path + ".header.bak", copy);
+        byte[] image = File.ReadAllBytes(path);
+        image[120] ^= 1; // one bit of the header page: its CRC-32C no longer agrees
+        File.WriteAllBytes(path, image);
+        Assert.That(Assert.Throws<InvalidDataException>(() => EsaRmqWriter.AddRmqSection(path))!.Message, Does.Contain("header.bak"));
+        Assert.That(File.ReadAllBytes(path), Is.EqualTo(image), "nothing is written and nothing is cut off");
+        Assert.That(File.ReadAllBytes(path + ".header.bak"), Is.EqualTo(copy), "the copy is left as it is");
+    }
+
     [Test]
     public void AHeaderThatIsDamagedWithoutACopy_IsNotPutBack_AndIsRefusedByName()
     {

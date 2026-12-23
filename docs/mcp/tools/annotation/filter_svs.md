@@ -15,11 +15,11 @@ Filter structural variants by quality, support, and length.
 ## Description
 
 Keeps structural variants whose quality is at least `minQuality`, whose supporting-read count is at least
-`minSupport`, and whose length is within `[minLength, maxLength]`. All four conditions must hold.
+`minSupport`, and whose length is within `[minLength, maxLength]`. All conditions must hold; translocations have no length and are not subjected to the length bounds.
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L1128](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1128)
+- Source: [StructuralVariantAnalyzer.cs#L1513](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1513)
 
 ## Input Schema
 

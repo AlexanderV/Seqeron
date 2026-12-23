@@ -197,7 +197,7 @@
 ## Assumptions
 
 1. **ASSUMPTION (resolved): TAI / LST are now DERIVED from segments.** The prior blocker (centromere `chrominfo` table unretrievable) is resolved: the per-chromosome centromere boundaries are the UCSC cytoBand `acen` regions, retrieved as citable text and cross-verified against the NCBI GRC modeled-centromere table, and embedded here as a published GRCh38/GRCh37 table (like the existing WGD chromosome-size table). LOH, TAI and LST are all derived from `AlleleSpecificSegment` in `DetectHRD(segments)`.
-2. **ASSUMPTION: even-ploidy / standard allelic-imbalance path for TAI** — `AlleleSpecificSegment` carries major/minor allele CN but not scarHRD's ASCAT per-sample ploidy / aberrant-cell-fraction columns (`seg[,9]`,`seg[,10]`). The implemented AI rule is scarHRD's default even/diploid path: AI present ⟺ major ≠ minor (the literal `seg[,7]==seg[,8]` test). The odd-ploidy ploidy-normalized branch is not reproduced (it needs the absent ploidy column). This is the dominant path and matches Birkbak's "regions of allelic imbalance"; documented as an intentional simplification in §5.3 of the algorithm doc.
+2. **WITHDRAWN 2026-12-23 (see "2026-12 review"): even-ploidy / standard allelic-imbalance path for TAI** — `AlleleSpecificSegment` carries major/minor allele CN but not scarHRD's ASCAT per-sample ploidy / aberrant-cell-fraction columns (`seg[,9]`,`seg[,10]`). The implemented AI rule is scarHRD's default even/diploid path: AI present ⟺ major ≠ minor (the literal `seg[,7]==seg[,8]` test). The odd-ploidy ploidy-normalized branch is not reproduced (it needs the absent ploidy column). This is the dominant path and matches Birkbak's "regions of allelic imbalance"; documented as an intentional simplification in §5.3 of the algorithm doc.
 
 ---
 
@@ -236,3 +236,35 @@
 - **2026-06-14**: Initial documentation.
 - **2026-06-23**: Segment-driven HRD-LOH derivation.
 - **2026-06-23**: Segment-driven HRD-TAI and HRD-LST derivation; embedded UCSC cytoBand centromere coordinate table (GRCh38 + GRCh37), cross-verified vs NCBI GRC modeled centromeres; resolved the centromere-table blocker.
+
+---
+
+## 2026-12 review (B22): numerical comparison with scarHRD
+
+**Opened:** `git clone https://github.com/sztup/scarHRD` (commit 874c6ab): `R/preprocess.hrd.R`, `R/preprocess.seqz.R`,
+`R/scar_score.R`, `R/calc.hrd.R`, `R/calc.ai_new.R`, `R/calc.lst.R`, `R/shrink.seg.ai*.R`, `R/sysdata.rda`,
+`README.md`, `examples/test2.txt`. The Abkevich, Birkbak, Popova and Telli papers were not re-opened in this review.
+
+**Method:** the R files were sourced in R 4.3 and applied as `scar_score(seqz=FALSE)` does, with column 6 set to the
+total copy number (the Sequenza-path meaning). 600 random segment tables (chr1-22 and X; gaps 1 bp to 6 Mb; lengths
+0.1-70 Mb and arm-to-end; alleles in either order; homozygous deletions) under GRCh38 and GRCh37.
+
+| Component | Mismatches before | Mismatches after |
+|-----------|-------------------|------------------|
+| HRD-LOH | 1004 / 1200 | 0 / 1200 |
+| TAI | 907 / 1200 | 0 / 1200 |
+| LST | 513 / 1200 | 0 / 1200 |
+
+(The random tables stress gaps and short segments far more than real data; the counts are not prevalence estimates.)
+
+`examples/test2.txt`: R gives 25 / 35 / 33 (GRCh38, matching the README) and 25 / 34 / 33 (GRCh37); the library gives
+the same after removing the one row with `End < Start` (chr4 190974542-188919678), which does not change R's result.
+
+**Defects fixed:** (1) alleles not ordered, so a (0,2) copy-neutral LOH segment was missed; (2) X/Y counted in
+HRD-LOH; (3) LOH merged only across gaps of at most 1 bp; (4) TAI and LST computed without the preprocessing merge;
+(5) TAI lacked the ploidy-by-chromosome rule (it needs only the segments, not ASCAT columns); (6) LST re-clamped the
+arm edge after smoothing.
+
+**Upstream quirk not reproduced:** on the plain-table path scarHRD takes the A-allele copy number as "total copy
+number" for the TAI ploidy (902 / 1200 random cases differ in TAI from the total-copy-number reading; 0 on `test2.txt`).
+

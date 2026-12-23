@@ -18,8 +18,10 @@ namespace Seqeron.Genomics.Analysis;
 /// "HMMER profile HMM files": all probability parameters are stored as <b>negative natural-log
 /// probabilities</b> (e.g. probability 0.25 → <c>-ln 0.25 = 1.38629</c>), and a zero probability is
 /// stored as <c>'*'</c>. For <c>ALPH amino</c> the alphabet size K = 20 in order
-/// <c>ACDEFGHIKLMNPQRSTVWY</c>. The COMPO line holds the model's mean match-state composition,
-/// used as the background residue composition of the null model.
+/// <c>ACDEFGHIKLMNPQRSTVWY</c>. The COMPO line holds the model's average emission composition, which
+/// HMMER uses only as the biased state of the "filter null" (<see cref="BiasFilterScore"/>). Every
+/// score is a log-odds against the null1 background, HMMER's average Swiss-Prot composition
+/// (<c>p7_AminoFrequencies</c>).
 /// </para>
 /// </remarks>
 public sealed partial class Plan7ProfileHmm
@@ -85,13 +87,14 @@ public sealed partial class Plan7ProfileHmm
     private readonly double[][] _matchEmissionLn;   // [Length+1][20]
     private readonly double[][] _insertEmissionLn;  // [Length+1][20]  (node k insert I_k; index 0 = I_0)
     private readonly double[][] _transitionLn;       // [Length+1][7]   (node k; index 0 = BEGIN node)
-    private readonly double[] _backgroundLn;         // [20] = ln COMPO background composition
-    private readonly double[] _backgroundProb;       // [20] = COMPO background composition
+    private readonly double[] _backgroundLn;         // [20] = ln null1 background of the glocal core-model scores (HmmerAminoBackground for a parsed profile)
+    private readonly double[] _backgroundProb;       // [20] = null1 background
+    private readonly double[] _compoProb;            // [20] = COMPO composition (biased state of the filter null only, p7_bg_SetFilter)
 
     private Plan7ProfileHmm(
         string name, string accession, string description, int length, double? gatheringThreshold,
         ScoreStatistics? statistics,
-        double[][] matchEmissionLn, double[][] insertEmissionLn, double[][] transitionLn, double[] backgroundLn)
+        double[][] matchEmissionLn, double[][] insertEmissionLn, double[][] transitionLn, double[] backgroundLn, double[]? compoLn)
     {
         Name = name;
         Accession = accession;
@@ -104,6 +107,7 @@ public sealed partial class Plan7ProfileHmm
         _transitionLn = transitionLn;
         _backgroundLn = backgroundLn;
         _backgroundProb = Array.ConvertAll(backgroundLn, Math.Exp);
+        _compoProb = compoLn is null ? AverageComposition() : Array.ConvertAll(compoLn, Math.Exp);
     }
 
     /// <summary>
@@ -129,7 +133,8 @@ public sealed partial class Plan7ProfileHmm
 
     #region Parsing
 
-    /// <summary>Parses a HMMER3/f ASCII profile from a string.</summary>
+    /// <summary>Parses a HMMER3 ASCII profile from a string (the first profile of a multi-profile file; see <see cref="ParseAll"/>).</summary>
+    /// <exception cref="FormatException">The text is not a valid HMMER3 amino-acid profile (see <see cref="Parse(TextReader)"/>).</exception>
     public static Plan7ProfileHmm Parse(string hmmText)
     {
         ArgumentNullException.ThrowIfNull(hmmText);
@@ -137,19 +142,51 @@ public sealed partial class Plan7ProfileHmm
         return Parse(reader);
     }
 
-    /// <summary>Parses a HMMER3/f ASCII profile from a reader.</summary>
+    /// <summary>
+    /// Parses one HMMER3 ASCII profile (save-file formats 3/a to 3/f) from a reader and leaves the reader after its closing <c>//</c>.
+    /// </summary>
+    /// <remarks>
+    /// Follows <c>read_asc30hmm</c> of HMMER 3.4 (<c>p7_hmmfile.c</c>): NAME, LENG and ALPH are mandatory; a GA, TC or NC line of an amino-acid
+    /// model needs two numbers; STATS lines must be <c>LOCAL</c> and complete (all three or none); the line after node LENG must be <c>//</c>.
+    /// Two leniencies: a missing final <c>//</c> at the end of the text is accepted, and the per-node annotation fields (MAP, CONS, RF, MM, CS)
+    /// are neither required nor read. A profile without a COMPO line gets the composition <c>p7_hmm_SetComposition</c> would store.
+    /// </remarks>
+    /// <exception cref="FormatException">Not a HMMER3 profile, not <c>ALPH amino</c>, truncated, or a malformed line.</exception>
     public static Plan7ProfileHmm Parse(TextReader reader)
     {
         ArgumentNullException.ThrowIfNull(reader);
+        return ParseProfile(reader, reader.ReadLine());
+    }
 
-        string? versionLine = reader.ReadLine();
-        if (versionLine is null || !versionLine.StartsWith("HMMER3/", StringComparison.Ordinal))
-            throw new FormatException("Not a HMMER3 profile: missing 'HMMER3/' version line.");
+    /// <summary>
+    /// Parses every profile of a HMMER3 ASCII profile file ("a profile file consists of one or more profiles", each ending with <c>//</c>;
+    /// HMMER User's Guide v3.4), e.g. a Pfam-A subset, in file order.
+    /// </summary>
+    /// <exception cref="FormatException">A profile is malformed (raised when the enumeration reaches it).</exception>
+    public static IEnumerable<Plan7ProfileHmm> ParseAll(TextReader reader)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        return Enumerate(reader);
+
+        static IEnumerable<Plan7ProfileHmm> Enumerate(TextReader reader)
+        {
+            string? line;
+            while ((line = reader.ReadLine()) is not null)
+                if (!string.IsNullOrWhiteSpace(line))
+                    yield return ParseProfile(reader, line);
+        }
+    }
+
+    private static Plan7ProfileHmm ParseProfile(TextReader reader, string? versionLine)
+    {
+        string version = versionLine is null ? string.Empty : FirstToken(versionLine);
+        if (version.Length != 8 || !version.StartsWith("HMMER3/", StringComparison.Ordinal) || version[7] is < 'a' or > 'f')
+            throw new FormatException("Not a HMMER3 profile: missing 'HMMER3/a' to 'HMMER3/f' version line.");
+        bool format3a = version[7] == 'a';
 
         string name = string.Empty, accession = string.Empty, description = string.Empty;
         int length = -1;
         bool amino = false;
-        double? ga1 = null;
         BitCutoff? ga = null, tc = null, nc = null;
         // STATS LOCAL <MSV|VITERBI|FORWARD> <location> <slope>. null until a line is seen.
         double? msvMu = null, msvLambda = null;
@@ -160,37 +197,39 @@ public sealed partial class Plan7ProfileHmm
         string? line;
         while ((line = reader.ReadLine()) is not null)
         {
-            if (line.StartsWith("HMM ", StringComparison.Ordinal) || line.Trim() == "HMM")
+            var tag = FirstToken(line);
+            if (tag == "HMM")
                 break;
 
-            var tag = FirstToken(line);
             switch (tag)
             {
-                case "NAME": name = Rest(line); break;
-                case "ACC": accession = Rest(line); break;
+                case "NAME": name = FirstToken(Rest(line)); break;
+                case "ACC": accession = FirstToken(Rest(line)); break;
                 case "DESC": description = Rest(line); break;
-                case "LENG": length = int.Parse(Rest(line), CultureInfo.InvariantCulture); break;
-                case "ALPH": amino = string.Equals(Rest(line), "amino", StringComparison.OrdinalIgnoreCase); break;
-                case "GA":
-                    ga = ParseCutoff(Rest(line));
-                    ga1 = ga?.Sequence ?? FirstNumber(Rest(line));
+                case "LENG":
+                    if (!int.TryParse(FirstToken(Rest(line)), NumberStyles.Integer, CultureInfo.InvariantCulture, out length))
+                        throw new FormatException($"Invalid model length on the LENG line ('{line.Trim()}').");
                     break;
-                case "TC": tc = ParseCutoff(Rest(line)); break;
-                case "NC": nc = ParseCutoff(Rest(line)); break;
+                case "ALPH": amino = string.Equals(FirstToken(Rest(line)), "amino", StringComparison.OrdinalIgnoreCase); break;
+                case "GA": ga = ParseCutoff(line); break;
+                case "TC": tc = ParseCutoff(line); break;
+                case "NC": nc = ParseCutoff(line); break;
                 case "STATS":
-                    // STATS LOCAL <distribution> <location> <slope> (HMMER User's Guide v3.4, file format).
+                    // STATS LOCAL <distribution> <location> <slope>; format 3/a: STATS LOCAL VLAMBDA|VMU|FTAU <value> (p7_hmmfile.c).
                     var sToks = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-                    if (sToks.Length >= 5 &&
-                        string.Equals(sToks[1], "LOCAL", StringComparison.OrdinalIgnoreCase) &&
-                        double.TryParse(sToks[3], NumberStyles.Float, CultureInfo.InvariantCulture, out var loc) &&
-                        double.TryParse(sToks[4], NumberStyles.Float, CultureInfo.InvariantCulture, out var slope))
+                    if (sToks.Length < (format3a ? 4 : 5) || !string.Equals(sToks[1], "LOCAL", StringComparison.OrdinalIgnoreCase))
+                        throw MalformedStats(line);
+                    double f1 = ParseHeaderNumber(sToks[3], line);
+                    double f2 = format3a ? double.NaN : ParseHeaderNumber(sToks[4], line);
+                    switch (sToks[2].ToUpperInvariant())
                     {
-                        switch (sToks[2].ToUpperInvariant())
-                        {
-                            case "MSV": msvMu = loc; msvLambda = slope; break;
-                            case "VITERBI": vitMu = loc; vitLambda = slope; break;
-                            case "FORWARD": fwdTau = loc; fwdLambda = slope; break;
-                        }
+                        case "MSV" when !format3a: msvMu = f1; msvLambda = f2; break;
+                        case "VITERBI" when !format3a: vitMu = f1; vitLambda = f2; break;
+                        case "FORWARD" when !format3a: fwdTau = f1; fwdLambda = f2; break;
+                        case "VLAMBDA" when format3a: msvLambda = vitLambda = fwdLambda = f1; break;
+                        case "VMU" when format3a: msvMu = vitMu = f1; break;
+                        case "FTAU" when format3a: fwdTau = f1; break;
+                        default: throw MalformedStats(line);
                     }
                     break;
             }
@@ -198,10 +237,21 @@ public sealed partial class Plan7ProfileHmm
 
         if (line is null)
             throw new FormatException("Truncated profile: no 'HMM' main-model header found.");
+        if (name.Length == 0)
+            throw new FormatException("Missing NAME line (mandatory).");
         if (!amino)
             throw new FormatException("Only amino-acid (ALPH amino) profiles are supported.");
         if (length <= 0)
             throw new FormatException("Missing or invalid LENG (model length).");
+
+        // "All three lines or none of them must be present" (HMMER User's Guide v3.4; p7_hmmfile.c: "Missing one or more STATS parameter lines").
+        ScoreStatistics? stats = null;
+        if (msvMu is not null && msvLambda is not null && vitMu is not null && vitLambda is not null && fwdTau is not null && fwdLambda is not null)
+            stats = new ScoreStatistics(msvMu.Value, msvLambda.Value, vitMu.Value, vitLambda.Value, fwdTau.Value, fwdLambda.Value);
+        else if (msvMu is not null || msvLambda is not null || vitMu is not null || fwdTau is not null)
+            throw new FormatException("Missing one or more STATS parameter lines (all three or none must be present).");
+        if (stats is { } st && !(st.MsvLambda > 0 && st.ViterbiLambda > 0 && st.ForwardLambda > 0))
+            throw new FormatException("STATS slope (lambda) values must be positive.");
 
         // The 'HMM' tag line itself carries the symbol-alphabet header (already consumed by the
         // break above). The single line that follows is the transition column header — also for
@@ -210,58 +260,39 @@ public sealed partial class Plan7ProfileHmm
         _ = reader.ReadLine();
 
         const int K = 20;
-        var matchEmissionLn = new double[length + 1][];
-        var insertEmissionLn = new double[length + 1][];
-        var transitionLn = new double[length + 1][];
-        double[]? backgroundLn = null;
+        // Grown node by node: a wrong, huge LENG fails at the first missing node instead of allocating for it.
+        var matchEmissionLn = new List<double[]> { null! };
+        var insertEmissionLn = new List<double[]>();
+        var transitionLn = new List<double[]>();
+        double[]? compoLn = null;
 
-        // Optional COMPO line (model's mean match composition → null background), then the BEGIN node.
-        string? next = NextNonBlank(reader);
-        if (next is not null && FirstToken(next) == "COMPO")
+        // Optional COMPO line, then the two lines of the BEGIN node: insert-0 emissions and begin transitions.
+        string next = ReadRequired(reader);
+        if (FirstToken(next) == "COMPO")
         {
-            backgroundLn = NegLogToLn(ParseNumbers(next, skipFirst: 1, count: K));
-            // The two lines after COMPO are the BEGIN node: insert-0 emissions, then begin transitions.
-            insertEmissionLn[0] = NegLogToLn(ParseNumbers(ReadRequired(reader), skipFirst: 0, count: K));
-            transitionLn[0] = NegLogToLn(ParseNumbers(ReadRequired(reader), skipFirst: 0, count: TransitionsPerNode));
+            compoLn = NegLogToLn(ParseNumbers(next, skipFirst: 1, count: K));
+            next = ReadRequired(reader);
         }
-        else if (next is not null)
-        {
-            // No COMPO: the BEGIN node's insert-0 emissions line is the first line read.
-            insertEmissionLn[0] = NegLogToLn(ParseNumbers(next, skipFirst: 0, count: K));
-            transitionLn[0] = NegLogToLn(ParseNumbers(ReadRequired(reader), skipFirst: 0, count: TransitionsPerNode));
-        }
-        else
-        {
-            throw new FormatException("Truncated profile: missing main-model body.");
-        }
+        insertEmissionLn.Add(NegLogToLn(ParseNumbers(next, skipFirst: 0, count: K)));
+        transitionLn.Add(NegLogToLn(ParseNumbers(ReadRequired(reader), skipFirst: 0, count: TransitionsPerNode)));
 
         // Each node k (1..M) has three lines: match emissions (prefixed by node number),
         // insert emissions, state transitions.
         for (int k = 1; k <= length; k++)
         {
             var matchLine = ReadRequired(reader);
-            int node = int.Parse(FirstToken(matchLine), CultureInfo.InvariantCulture);
-            if (node != k)
-                throw new FormatException($"Node order error: expected node {k}, found {node}.");
-            matchEmissionLn[k] = NegLogToLn(ParseNumbers(matchLine, skipFirst: 1, count: K));
-            insertEmissionLn[k] = NegLogToLn(ParseNumbers(ReadRequired(reader), skipFirst: 0, count: K));
-            transitionLn[k] = NegLogToLn(ParseNumbers(ReadRequired(reader), skipFirst: 0, count: TransitionsPerNode));
+            if (!int.TryParse(FirstToken(matchLine), NumberStyles.Integer, CultureInfo.InvariantCulture, out int node) || node != k)
+                throw new FormatException($"Node order error: expected node {k}, found '{FirstToken(matchLine)}'.");
+            matchEmissionLn.Add(NegLogToLn(ParseNumbers(matchLine, skipFirst: 1, count: K)));
+            insertEmissionLn.Add(NegLogToLn(ParseNumbers(ReadRequired(reader), skipFirst: 0, count: K)));
+            transitionLn.Add(NegLogToLn(ParseNumbers(ReadRequired(reader), skipFirst: 0, count: TransitionsPerNode)));
         }
 
-        // If COMPO was absent, fall back to a uniform background (every residue equally likely).
-        backgroundLn ??= Enumerable.Repeat(Math.Log(1.0 / K), K).ToArray();
+        if (NextNonBlank(reader) is { } extra)
+            throw new FormatException($"Expected closing '//' after node {length}; found '{FirstToken(extra)}' (LENG does not match the model?).");
 
-        // E-value statistics: only when ALL THREE STATS lines are present is the model calibrated
-        // (HMMER User's Guide v3.4: "All three lines or none of them must be present").
-        ScoreStatistics? stats = null;
-        if (msvMu is not null && vitMu is not null && fwdTau is not null)
-            stats = new ScoreStatistics(
-                msvMu.Value, msvLambda!.Value,
-                vitMu.Value, vitLambda!.Value,
-                fwdTau.Value, fwdLambda!.Value);
-
-        return new Plan7ProfileHmm(name, accession, description, length, ga1, stats,
-            matchEmissionLn, insertEmissionLn, transitionLn, backgroundLn)
+        return new Plan7ProfileHmm(name, accession, description, length, ga?.Sequence, stats,
+            matchEmissionLn.ToArray(), insertEmissionLn.ToArray(), transitionLn.ToArray(), HmmerAminoBackgroundLn, compoLn)
         {
             GatheringCutoff = ga,
             TrustedCutoff = tc,
@@ -269,22 +300,22 @@ public sealed partial class Plan7ProfileHmm
         };
     }
 
-    // GA / TC / NC line: "<sequence cutoff> <domain cutoff>;" (HMMER User's Guide, HMM file format). A line with one value gives the domain cutoff the same value is NOT assumed
-    // (HMMER requires two values), so a single value yields no cutoff.
-    private static double? FirstNumber(string text)
-    {
-        var t = text.Split(new[] { ' ', '\t', ';' }, StringSplitOptions.RemoveEmptyEntries);
-        return t.Length >= 1 && double.TryParse(t[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
-    }
+    private static FormatException MalformedStats(string line)
+        => new($"Failed to parse the STATS line ('{line.Trim()}').");
 
-    private static BitCutoff? ParseCutoff(string text)
+    private static double ParseHeaderNumber(string token, string line)
+        => double.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v)
+            ? v
+            : throw new FormatException($"Invalid number '{token}' in the header line '{line.Trim()}'.");
+
+    // GA / TC / NC line: "<sequence cutoff> <domain cutoff>;" (HMMER User's Guide: "GA <f> <f>"). HMMER accepts a single value for DNA/RNA
+    // models only (p7_hmmfile.c: "Too few fields on GA line").
+    private static BitCutoff ParseCutoff(string line)
     {
-        var t = text.Split(new[] { ' ', '\t', ';' }, StringSplitOptions.RemoveEmptyEntries);
-        if (t.Length >= 2 &&
-            double.TryParse(t[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var a) &&
-            double.TryParse(t[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var b))
-            return new BitCutoff(a, b);
-        return null;
+        var t = line.Split(new[] { ' ', '\t', ';' }, StringSplitOptions.RemoveEmptyEntries);
+        if (t.Length < 3)
+            throw new FormatException($"Too few fields on the {t[0]} line: sequence and domain cutoff expected ('{line.Trim()}').");
+        return new BitCutoff(ParseHeaderNumber(t[1], line), ParseHeaderNumber(t[2], line));
     }
 
     /// <summary>Loads one of the bundled CC0 Pfam profiles embedded in this assembly.</summary>
@@ -309,13 +340,26 @@ public sealed partial class Plan7ProfileHmm
     /// B → (M/I/D over nodes 1..M) → E aligned to the whole sequence.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// The whole sequence has to be explained by the core model, so this score is meaningful for an already excised
+    /// domain only: residues before and after the domain are charged as insertions. To find domains in a protein, or
+    /// to compare with the GA thresholds and STATS calibration of a profile (both refer to HMMER's local multihit
+    /// scores), use <see cref="SearchSequence(string, bool)"/> or <see cref="HmmSearch"/>.
+    /// </para>
+    /// <para>
     /// Recurrence (Durbin et al. 1998, §5.4; reproduced in Stanford CS273 lecture 7):
     /// V^M_j(i) = log(e_Mj(x_i)/q_xi) + max{V^M_{j-1}(i-1)+a_{M(j-1)M(j)},
     ///                                       V^I_{j-1}(i-1)+a_{I(j-1)M(j)},
     ///                                       V^D_{j-1}(i-1)+a_{D(j-1)M(j)}};
     /// V^I_j(i) = log(e_Ij(x_i)/q_xi) + max{V^M_j(i-1)+a_{M(j)I(j)}, V^I_j(i-1)+a_{I(j)I(j)}};
     /// V^D_j(i) = max{V^M_{j-1}(i)+a_{M(j-1)D(j)}, V^D_{j-1}(i)+a_{D(j-1)D(j)}}.
-    /// Emissions are log-odds against the null background q (COMPO).
+    /// Emissions are log-odds against the null1 background q (HMMER <c>p7_AminoFrequencies</c>).
+    /// </para>
+    /// <para>
+    /// Equals HMMER 3.4 <c>p7_GViterbi</c> on a <c>p7_UNIGLOCAL</c> profile of target length 0, with two parameters
+    /// that <c>p7_ProfileConfig</c> replaces taken from the .hmm file: the insert emissions (HMMER sets their log-odds
+    /// to 0) and B→M1 (HMMER uses 1 − B→D1). As in the HMMER search profile, I0 and I_M are not used.
+    /// </para>
     /// </remarks>
     public double ViterbiScore(string sequence)
     {
@@ -346,7 +390,7 @@ public sealed partial class Plan7ProfileHmm
 
         // i = 0: no residues consumed. Only the all-delete path through the profile is possible.
         // Begin is mute. V^M_j(0) = -inf (a match must emit). D states: B->D1, then D->D chain.
-        prevM[0] = double.NegativeInfinity; // node 0 = BEGIN, treated as score 0 only as a predecessor
+        prevM[0] = 0.0; // node 0 = BEGIN; -inf in every later column, so no residue can precede the path (generic_viterbi.c: XMX(0,p7G_B) = 0)
         prevD[0] = double.NegativeInfinity;
         prevI[0] = double.NegativeInfinity;
         // D_1(0): from begin B->D1
@@ -368,8 +412,8 @@ public sealed partial class Plan7ProfileHmm
             {
                 double matchOdds = EmissionLogOdds(_matchEmissionLn[j], a);
 
-                // Predecessors of M_j: from node j-1 (M/I/D) at i-1. j-1 == 0 means BEGIN (score 0).
-                double fromM = (j - 1 == 0) ? 0.0 : prevM[j - 1];
+                // Predecessors of M_j: from node j-1 (M/I/D) at i-1. Node 0 is BEGIN: score 0 before the first residue (prevM[0]), impossible later.
+                double fromM = prevM[j - 1];
                 double mPred = Combine(viterbi,
                     Add(fromM, _transitionLn[j - 1][TMM]),
                     Add(prevI[j - 1], _transitionLn[j - 1][TIM]),
@@ -387,7 +431,7 @@ public sealed partial class Plan7ProfileHmm
             // D_j at current i: depends on M_{j-1}/D_{j-1} at the SAME i (mute states, no emission).
             for (int j = 1; j <= m; j++)
             {
-                double fromM = (j - 1 == 0) ? double.NegativeInfinity : curM[j - 1];
+                double fromM = curM[j - 1];
                 curD[j] = Combine(viterbi,
                     Add(fromM, _transitionLn[j - 1][TMD]),
                     Add(curD[j - 1], _transitionLn[j - 1][TDD]));
@@ -434,13 +478,8 @@ public sealed partial class Plan7ProfileHmm
     private static double Combine(bool viterbi, double a, double b, double c)
         => viterbi ? Math.Max(a, Math.Max(b, c)) : LogSumExp(LogSumExp(a, b), c);
 
-    private static double LogSumExp(double a, double b)
-    {
-        if (double.IsNegativeInfinity(a)) return b;
-        if (double.IsNegativeInfinity(b)) return a;
-        double max = Math.Max(a, b);
-        return max + Math.Log(Math.Exp(a - max) + Math.Exp(b - max));
-    }
+    // ln(e^a + e^b): the canonical implementation (StatisticsHelper), under the name the DP recurrences use.
+    private static double LogSumExp(double a, double b) => StatisticsHelper.LogAddExp(a, b);
 
     #endregion
 
@@ -459,9 +498,9 @@ public sealed partial class Plan7ProfileHmm
 
     // HMMER's standard amino-acid background frequencies, in alphabet order ACDEFGHIKLMNPQRSTVWY.
     // Verbatim from p7_AminoFrequencies() (EddyRivasLab/hmmer src/hmmer.c): "average Swiss-Prot
-    // residue composition". hmmsearch scores match emissions against THIS background (bg->f), not the
-    // profile's COMPO line (which the glocal path uses); so the parity path uses these values.
-    private static readonly double[] HmmerAminoBackground =
+    // residue composition". Match emissions are scored against THIS background (bg->f), not the profile's
+    // COMPO line, which HMMER uses for the biased-composition filter only.
+    internal static readonly double[] HmmerAminoBackground =
     {
         0.0787945, 0.0151600, 0.0535222, 0.0668298, 0.0397062, 0.0695071, 0.0229198, 0.0590092,
         0.0594422, 0.0963728, 0.0237718, 0.0414386, 0.0482904, 0.0395639, 0.0540978, 0.0683364,
@@ -664,16 +703,7 @@ public sealed partial class Plan7ProfileHmm
     private double[] LocalEntryLn()
     {
         int m = Length;
-        // Match-state occupancy occ[k] (probability M_k is used), p7_hmm_CalculateOccupancy:
-        //   occ[1] = t0(M->I) + t0(M->M); occ[k] = occ[k-1]*(t_{k-1}(MM)+t_{k-1}(MI)) + (1-occ[k-1])*t_{k-1}(DM).
-        var occ = new double[m + 1];
-        occ[1] = Math.Exp(_transitionLn[0][TMI]) + Math.Exp(_transitionLn[0][TMM]);
-        for (int k = 2; k <= m; k++)
-        {
-            double tmmMi = Math.Exp(_transitionLn[k - 1][TMM]) + Math.Exp(_transitionLn[k - 1][TMI]);
-            double tdm = Math.Exp(_transitionLn[k - 1][TDM]);
-            occ[k] = occ[k - 1] * tmmMi + (1.0 - occ[k - 1]) * tdm;
-        }
+        double[] occ = MatchOccupancy();
         double z = 0.0;
         for (int k = 1; k <= m; k++) z += occ[k] * (m - k + 1);
 
@@ -681,6 +711,42 @@ public sealed partial class Plan7ProfileHmm
         bm[0] = double.NegativeInfinity;
         for (int k = 1; k <= m; k++) bm[k] = Math.Log(occ[k] / z);
         return bm;
+    }
+
+    // Match-state occupancy occ[k] (probability M_k is used), p7_hmm_CalculateOccupancy:
+    //   occ[1] = t0(M->I) + t0(M->M); occ[k] = occ[k-1]*(t_{k-1}(MM)+t_{k-1}(MI)) + (1-occ[k-1])*t_{k-1}(DM).
+    private double[] MatchOccupancy()
+    {
+        var occ = new double[Length + 1];
+        occ[1] = Math.Exp(_transitionLn[0][TMI]) + Math.Exp(_transitionLn[0][TMM]);
+        for (int k = 2; k <= Length; k++)
+        {
+            double tmmMi = Math.Exp(_transitionLn[k - 1][TMM]) + Math.Exp(_transitionLn[k - 1][TMI]);
+            double tdm = Math.Exp(_transitionLn[k - 1][TDM]);
+            occ[k] = occ[k - 1] * tmmMi + (1.0 - occ[k - 1]) * tdm;
+        }
+        return occ;
+    }
+
+    // Mean residue composition emitted by the model (p7_hmm.c p7_hmm_SetComposition), i.e. what hmmbuild writes on the COMPO line:
+    // emissions weighted by the match occupancy and by the expected insert occupancy iocc[k] = occ[k]*t_k(MI)/t_k(IM), normalised.
+    private double[] AverageComposition()
+    {
+        double[] mocc = MatchOccupancy(); // mocc[0] = 0: node 0 has no match state
+        var compo = new double[20];
+        for (int k = 0; k <= Length; k++)
+        {
+            double toInsert = _transitionLn[k][TMI];
+            double weight = k == 0 ? 1.0 : mocc[k];
+            double iocc = double.IsNegativeInfinity(toInsert) ? 0.0 : weight * Math.Exp(toInsert - _transitionLn[k][TIM]);
+            for (int a = 0; a < 20; a++)
+            {
+                compo[a] += iocc * Math.Exp(_insertEmissionLn[k][a]);
+                if (k > 0) compo[a] += mocc[k] * Math.Exp(_matchEmissionLn[k][a]);
+            }
+        }
+        double total = compo.Sum();
+        return Array.ConvertAll(compo, c => c / total);
     }
 
     // Local-mode Forward (and optionally posterior-decoding + null2). Mirrors generic_fwdback.c
@@ -1115,8 +1181,7 @@ public sealed partial class Plan7ProfileHmm
         {
             // i-Evalue = Z·exp(lnP); lnP = esl_exp_logsurv(bits, FTAU, FLAMBDA). Z handled by caller;
             // here Z = 1 (single-target), matching the per-domain c-/i-Evalue with domZ = 1.
-            double lnP = bits < s.ForwardTau ? 0.0 : -s.ForwardLambda * (bits - s.ForwardTau);
-            iEvalue = Math.Exp(lnP);
+            iEvalue = ExponentialSurvival(bits, s.ForwardTau, s.ForwardLambda);
         }
 
         var envelope = new DomainEnvelope(i, j, bits, biasBits, iEvalue);
@@ -2004,6 +2069,8 @@ public sealed partial class Plan7ProfileHmm
             values[i] = t == "*"
                 ? double.PositiveInfinity
                 : double.Parse(t, NumberStyles.Float, CultureInfo.InvariantCulture);
+            if (!(values[i] >= 0.0)) // NaN, or -ln p < 0 (a probability above 1)
+                throw new FormatException($"Invalid probability field '{t}': a negative natural-log probability is expected.");
         }
         return values;
     }
@@ -2037,13 +2104,14 @@ public sealed partial class Plan7ProfileHmm
 
     /// <summary>
     /// Builds a profile HMM directly from natural-log parameters (test/construction helper).
-    /// All arrays are 1-based on node index (index 0 = BEGIN node).
+    /// All arrays are 1-based on node index (index 0 = BEGIN node). <paramref name="backgroundLn"/> serves both as the
+    /// null model of the glocal scores and as the COMPO composition of the bias filter.
     /// </summary>
     internal static Plan7ProfileHmm FromLogParameters(
         string name, int length,
         double[][] matchEmissionLn, double[][] insertEmissionLn, double[][] transitionLn, double[] backgroundLn)
         => new(name, string.Empty, string.Empty, length, null, null,
-            matchEmissionLn, insertEmissionLn, transitionLn, backgroundLn);
+            matchEmissionLn, insertEmissionLn, transitionLn, backgroundLn, backgroundLn);
 
     // ---- Differential-testing hooks (PROTMOTIF-HMM-001 / 08_DIFFERENTIAL) ----
     // Test-only (Seqeron.Genomics.Tests via InternalsVisibleTo). Exposes the exact local-mode

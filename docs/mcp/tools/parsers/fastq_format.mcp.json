@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "FastqParser.ToFastqString",
-  "docRef": "Seqeron.Genomics/FastqParser.cs#L474",
+  "docRef": "Seqeron.Genomics/FastqParser.cs#L511",
   "description": "Format a single FASTQ record to string format.",
   "inputSchema": {
     "type": "object",

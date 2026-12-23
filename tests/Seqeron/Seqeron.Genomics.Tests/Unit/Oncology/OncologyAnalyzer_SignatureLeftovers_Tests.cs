@@ -176,7 +176,8 @@ public class OncologyAnalyzer_SignatureLeftovers_Tests
     public void PearsonCorrelation_InvalidInput_Throws()
     {
         Assert.Throws<ArgumentException>(() => StatisticsHelper.PearsonCorrelation(new[] { 1.0, 2.0 }, new[] { 1.0 }));
-        Assert.Throws<ArgumentException>(() => StatisticsHelper.PearsonCorrelation(new[] { 1.0 }, new[] { 1.0 }));
+        // One observation: undefined, NaN (R cor(1, 1) is NA), the contract of the canonical helper (B19).
+        Assert.That(StatisticsHelper.PearsonCorrelation(new[] { 1.0 }, new[] { 1.0 }), Is.NaN);
         Assert.Throws<ArgumentNullException>(() => StatisticsHelper.PearsonCorrelation(null!, new[] { 1.0, 2.0 }));
     }
 

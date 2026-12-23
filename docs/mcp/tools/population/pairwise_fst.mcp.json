@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculatePairwiseFst",
-  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L651",
-  "description": "Compute the symmetric pairwise Wright's Fst matrix for a set of populations from their per-variant allele frequencies and sample sizes.",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L952",
+  "description": "Compute the symmetric pairwise Fst matrix (Wright or Hudson estimator) for a set of populations from their per-variant allele frequencies and sample sizes.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -31,7 +31,8 @@
           },
           "required": ["populationId", "variants"]
         }
-      }
+      },
+      "estimator": { "type": "string", "enum": ["wright", "hudson"], "default": "wright" }
     },
     "required": ["populations"]
   },
@@ -42,7 +43,7 @@
       "matrix": {
         "type": "array",
         "description": "Symmetric N×N Fst matrix (zero diagonal) aligned with populationIds.",
-        "items": { "type": "array", "items": { "type": "number" } }
+        "items": { "type": "array", "items": { "type": ["number", "null"] } }
       }
     },
     "required": ["populationIds", "matrix"]

@@ -2,8 +2,12 @@
 // Evidence: docs/Evidence/DISORDER-LC-001-Evidence.md
 // TestSpec: tests/TestSpecs/DISORDER-LC-001.md
 // Source: Wootton J.C., Federhen S. (1993). Comput. Chem. 17(2):149-163;
+//         seg.c / genwin.c of the original program (Debian ncbi-seg 0.0.20000620, the numeric oracle);
 //         NCBI BLAST blast_seg.c (kSegWindow=12, kSegLocut=2.2, kSegHicut=2.5);
 //         GCG/NCBI seg help (complexity = Shannon entropy, bits/residue, max log2(20)=4.322).
+using System.Globalization;
+using Seqeron.Genomics.Alignment;
+
 namespace Seqeron.Genomics.Tests.Unit.Analysis;
 
 /// <summary>
@@ -14,6 +18,13 @@ namespace Seqeron.Genomics.Tests.Unit.Analysis;
 [TestFixture]
 public class DisorderPredictor_LowComplexity_Tests
 {
+    // Human p53, UniProt P04637 (393 aa).
+    private const string P53 =
+        "MEEPQSDPSVEPPLSQETFSDLWKLLPENNVLSPLPSQAMDDLMLSPDDIEQWFTEDPGPDEAPRMPEAAPPVAPAPAAPTPAAPAPAPSWPLSSSVPSQKTYQGSYGFRLGFLHSGTAKSVTCTYSPALNKMFCQLAKTCPVQLWVDSTPPPGTRVRAMAIYKQSQHMTEVVRRCPHHERCSDSDGLAPPQHLIRVEGNLRVEYLDDRNTFRHSVVVPYEPPEVGSDCTTIHYNYMCNSSCMGGMNRRPILTIITLEDSSGNLLGRNSFEVRVCACPGRDRRTEEENLRKKGEPHHELPPGSTKRALPNNTSSSPQPKKKPLDGEYFTLQIRGRERFEMFRELNEALELKDAQAGKEPGGSRAHSSHLKSKKGQSTSRHKKLMFKTEGPDSD";
+
+    private static (int, int)[] Spans(IEnumerable<(int Start, int End, string Type)> regions) =>
+        regions.Select(r => (r.Start, r.End)).ToArray();
+
     #region PredictLowComplexityRegions — MUST
 
     // M1 — Homopolymer ≥ W: each 12-window has H=0 ≤ K1=2.2 → one segment over whole run.
@@ -51,7 +62,7 @@ public class DisorderPredictor_LowComplexity_Tests
     [Test]
     public void PredictLowComplexityRegions_FourTypesEntropy2_TriggersOneRegion()
     {
-        string fourTypes = "AAABBBCCCDDD"; // L=12, H = -4·(0.25·log₂0.25) = 2.0 bits
+        string fourTypes = "AAACCCDDDEEE"; // L=12, H = -4·(0.25·log₂0.25) = 2.0 bits
 
         var regions = DisorderPredictor.PredictLowComplexityRegions(fourTypes).ToList();
 
@@ -68,7 +79,7 @@ public class DisorderPredictor_LowComplexity_Tests
     [Test]
     public void PredictLowComplexityRegions_FourTypesEntropy2_StrictTrigger_NoRegions()
     {
-        string fourTypes = "AAABBBCCCDDD"; // H = 2.0 bits
+        string fourTypes = "AAACCCDDDEEE"; // H = 2.0 bits
 
         var regions = DisorderPredictor.PredictLowComplexityRegions(
             fourTypes, triggerThreshold: 0.5).ToList();
@@ -95,35 +106,16 @@ public class DisorderPredictor_LowComplexity_Tests
         });
     }
 
-    // M6 — Two homopolymer runs separated by a high-complexity spacer (each pure-spacer
-    // 12-window has ≥12 distinct residues, H ≈ 3.585 > K2) → exactly two separate segments
-    // with a high-complexity gap between them. Boundaries (0,34) and (67,99) are the
-    // SEG-defined result: junction windows that still contain the homopolymer trigger (≤K1)
-    // and the segments then extend over neighbouring residues while segment H ≤ K2=2.5.
+    // M6 — Two homopolymer runs separated by a max-complexity spacer. `seg -l` (ncbi-seg 0.0.20000620) reports
+    // 1-20 and 81-100: the raw K2 contigs are trimmed back to the minimal-P0 sub-segments, i.e. the two runs.
     [Test]
     public void PredictLowComplexityRegions_TwoRunsWithHighComplexitySpacer_TwoRegions()
     {
-        string polyQ = new string('Q', 20);
-        string spacer = string.Concat(Enumerable.Repeat("ACDEFGHIKLMNPQRSTVWY", 3)); // 60 AA, max complexity
-        string polyA = new string('A', 20);
-        string sequence = polyQ + spacer + polyA; // length 100
+        string sequence = new string('Q', 20) + string.Concat(Enumerable.Repeat("ACDEFGHIKLMNPQRSTVWY", 3)) + new string('A', 20);
 
-        var regions = DisorderPredictor.PredictLowComplexityRegions(sequence)
-            .OrderBy(r => r.Start).ToList();
+        var regions = DisorderPredictor.PredictLowComplexityRegions(sequence).ToList();
 
-        Assert.That(regions, Has.Count.EqualTo(2),
-            "two homopolymer runs separated by a max-complexity spacer (H > K2) → exactly two segments");
-        Assert.Multiple(() =>
-        {
-            Assert.That(regions[0].Start, Is.EqualTo(0), "first segment starts at 0 (poly-Q anchor)");
-            Assert.That(regions[0].End, Is.EqualTo(34), "first segment extends to 34 while segment H ≤ K2=2.5");
-            Assert.That(regions[0].Type, Is.EqualTo("Q-rich"), "Q is 20/35 ≈ 0.571 > 0.5 → Q-rich");
-            Assert.That(regions[1].Start, Is.EqualTo(67), "second segment starts at 67 (extends left while H ≤ K2)");
-            Assert.That(regions[1].End, Is.EqualTo(99), "second segment ends at last index 99 (poly-A anchor)");
-            Assert.That(regions[1].Type, Is.EqualTo("A-rich"), "A is 20/33 ≈ 0.606 > 0.5 → A-rich");
-            Assert.That(regions[0].End, Is.LessThan(regions[1].Start),
-                "the two segments are separated by a high-complexity gap (not merged)");
-        });
+        Assert.That(regions, Is.EqualTo(new[] { (0, 19, "Q-rich"), (80, 99, "A-rich") }));
     }
 
     // M7 — Dominant-residue (>50%) label.
@@ -155,13 +147,13 @@ public class DisorderPredictor_LowComplexity_Tests
             "neither A (50%) nor L (50%) exceeds 50% → top-two label 'A/L-rich'");
     }
 
-    // M9 — Custom trigger window W=4: with a smaller window AAABBBCCCDDD still triggers
-    // everywhere (each length-4 window has H ≤ 1.0 ≤ K1=2.2: AAAB/ABBB → 0.811 bits,
-    // AABB → 1.0 bit) → one segment (0,11). Locks the triggerWindow parameter.
+    // M9 — Custom trigger window W=4: with a smaller window AAACCCDDDEEE still triggers
+    // everywhere (each length-4 window has H ≤ 1.0 ≤ K1=2.2: AAAC/ACCC → 0.811 bits,
+    // AACC → 1.0 bit) → one segment (0,11). Locks the triggerWindow parameter.
     [Test]
     public void PredictLowComplexityRegions_CustomTriggerWindow4_OneRegion()
     {
-        string fourTypes = "AAABBBCCCDDD"; // length-4 windows: H ∈ {0.811, 1.0} ≤ K1
+        string fourTypes = "AAACCCDDDEEE"; // length-4 windows: H ∈ {0.811, 1.0} ≤ K1
 
         var regions = DisorderPredictor.PredictLowComplexityRegions(
             fourTypes, triggerWindow: 4).ToList();
@@ -175,33 +167,87 @@ public class DisorderPredictor_LowComplexity_Tests
         });
     }
 
-    // M10 — Custom extension threshold K2=2.0 (stricter than default 2.5): on the M6 input
-    // (20×Q + 60-AA max-complexity spacer + 20×A) the trigger spans (0,24)/(75,99) extend
-    // less far. H(0..28)=1.877 ≤ 2.0 but H(0..29)=2.026 > 2.0, and H(71..99)=1.877 ≤ 2.0 but
-    // H(70..99)=2.026 > 2.0, giving (0,28) and (71,99). Locks the extensionThreshold parameter.
+    // M10 — Extension threshold K2. ncbi-seg `seg 12 2.2 2.5` → 11-22; `seg 12 2.2 2.2` → 1-9 and 11-22.
     [Test]
-    public void PredictLowComplexityRegions_CustomExtensionThreshold_ShorterSegments()
+    public void PredictLowComplexityRegions_CustomExtensionThreshold_ChangesSegments()
     {
-        string polyQ = new string('Q', 20);
-        string spacer = string.Concat(Enumerable.Repeat("ACDEFGHIKLMNPQRSTVWY", 3));
-        string polyA = new string('A', 20);
-        string sequence = polyQ + spacer + polyA; // length 100
+        const string sequence = "PTPPPMPMPQEDEDDDDDEDDE";
 
-        var regions = DisorderPredictor.PredictLowComplexityRegions(
-                sequence, extensionThreshold: 2.0)
-            .OrderBy(r => r.Start).ToList();
-
-        Assert.That(regions, Has.Count.EqualTo(2),
-            "two homopolymer runs, max-complexity spacer between → two segments");
         Assert.Multiple(() =>
         {
-            Assert.That(regions[0].Start, Is.EqualTo(0), "first starts at 0");
-            Assert.That(regions[0].End, Is.EqualTo(28),
-                "first extends to 28: H(0..28)=1.877 ≤ K2=2.0, H(0..29)=2.026 > 2.0");
-            Assert.That(regions[1].Start, Is.EqualTo(71),
-                "second starts at 71: H(71..99)=1.877 ≤ K2=2.0, H(70..99)=2.026 > 2.0");
-            Assert.That(regions[1].End, Is.EqualTo(99), "second ends at 99");
+            Assert.That(Spans(DisorderPredictor.PredictLowComplexityRegions(sequence)), Is.EqualTo(new[] { (10, 21) }));
+            Assert.That(Spans(DisorderPredictor.PredictLowComplexityRegions(sequence, extensionThreshold: 2.2)),
+                Is.EqualTo(new[] { (0, 8), (10, 21) }));
         });
+    }
+
+    // M11 — Probability-minimising trim on human p53 (P04637): `seg -l` reports exactly 63-89 (1-based),
+    // the proline-rich region; the untrimmed contig of the former implementation was 66-99.
+    [Test]
+    public void PredictLowComplexityRegions_HumanP53_ProlineRichRegion_MatchesSeg()
+    {
+        var regions = DisorderPredictor.PredictLowComplexityRegions(P53).ToList();
+
+        Assert.That(Spans(regions), Is.EqualTo(new[] { (62, 88) }));
+    }
+
+    // M12 — seg merges overlapping segments only: adjacent ones are reported separately (ncbi-seg: 1-14, 15-44).
+    [Test]
+    public void PredictLowComplexityRegions_AdjacentSegments_StaySeparate()
+    {
+        var regions = DisorderPredictor.PredictLowComplexityRegions("WWWWKCFCCWKFWCDTDDTDTTDTDTDTTTFFFFFFFFFFFFFF");
+
+        Assert.That(Spans(regions), Is.EqualTo(new[] { (0, 13), (14, 43) }));
+    }
+
+    // M13 — Non-standard residues keep their position and do not enter the composition; a window of the input
+    // holding '-' is not evaluated (ncbi-seg: 1-22, 1-12, 1-14).
+    [TestCase("QQQQQQQQXXXXXXQQQQQQQQ", 0, 21)]
+    [TestCase("XXXXXXXXXXXX", 0, 11)]
+    [TestCase("QQQQQQQQQQQQQQ-QQQQQQ", 0, 13)]
+    public void PredictLowComplexityRegions_NonStandardResidues_AsSeg(string sequence, int start, int end)
+    {
+        Assert.That(Spans(DisorderPredictor.PredictLowComplexityRegions(sequence)), Is.EqualTo(new[] { (start, end) }));
+    }
+
+    [Test]
+    public void PredictLowComplexityRegions_NonPositiveWindow_Throws()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => DisorderPredictor.PredictLowComplexityRegions("QQQQ", triggerWindow: 0), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => DisorderPredictor.PredictLowComplexityRegions("QQQQ", triggerWindow: -12), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => BlastSeg.FindSegmentsNcbiSeg(new byte[4], maxTrim: -1), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
+        });
+    }
+
+    // Differential lock against the original program: 300 seeded random sequences (default and non-default
+    // window / K1 / K2 / maxTrim, homopolymers, biased mosaics, short repeats, X * - and BZU).
+    [Test]
+    public void PredictLowComplexityRegions_EqualsNcbiSegOnOracleCorpus()
+    {
+        using var stream = typeof(DisorderPredictor_LowComplexity_Tests).Assembly
+            .GetManifestResourceStream("Seqeron.Genomics.Tests.TestData.Disorder.ncbi_seg_oracle.tsv")!;
+        using var reader = new System.IO.StreamReader(stream);
+
+        int cases = 0;
+        var mismatches = new List<string>();
+        for (string? line = reader.ReadLine(); line != null; line = reader.ReadLine())
+        {
+            if (line.StartsWith('#')) continue;
+            var f = line.Split('\t');
+            int window = int.Parse(f[0], CultureInfo.InvariantCulture), maxTrim = int.Parse(f[3], CultureInfo.InvariantCulture);
+            double k1 = double.Parse(f[1], CultureInfo.InvariantCulture), k2 = double.Parse(f[2], CultureInfo.InvariantCulture);
+            var actual = maxTrim == 100
+                ? Spans(DisorderPredictor.PredictLowComplexityRegions(f[4], window, k1, k2))
+                : BlastSeg.FindSegmentsNcbiSeg(BlastCompositionAdjustment.Encode(f[4]), window, k1, k2, maxTrim).ToArray();
+            cases++;
+            if (string.Join(";", actual.Select(s => $"{s.Item1}-{s.Item2}")) != f[5])
+                mismatches.Add(line);
+        }
+
+        Assert.That(cases, Is.EqualTo(300));
+        Assert.That(mismatches, Is.Empty);
     }
 
     #endregion
@@ -288,7 +334,7 @@ public class DisorderPredictor_LowComplexity_Tests
 
     // C2 / INV-01 — boundaries are valid for any input.
     [TestCase("QQQQQQQQQQQQQQQQQQQQQQQQQQ")]
-    [TestCase("AAABBBCCCDDDAAABBBCCCDDD")]
+    [TestCase("AAACCCDDDEEEAAACCCDDDEEE")]
     [TestCase("QQQQQQQQQQQQACDEFGHIKLMNQQQQQQQQQQQQQ")]
     public void PredictLowComplexityRegions_AnyInput_ValidBoundaries(string sequence)
     {
@@ -306,7 +352,7 @@ public class DisorderPredictor_LowComplexity_Tests
         }
     }
 
-    // C3 / INV-02 — segments are non-overlapping and non-adjacent.
+    // C3 / INV-02 — segments are ordered and non-overlapping.
     [TestCase("QQQQQQQQQQQQQQQQQQQQQQQQQQ")]
     [TestCase("AAAAALLLLLAAAAALLLLLAAAAALLLLLL")]
     public void PredictLowComplexityRegions_AnyInput_NoOverlap(string sequence)

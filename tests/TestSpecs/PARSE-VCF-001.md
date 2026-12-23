@@ -110,7 +110,7 @@
 
 | ID | Test | Rationale |
 |----|------|-----------|
-| S01 | ParseFile_NonexistentFile_ReturnsEmpty | File error handling |
+| S01 | ParseFile_NonexistentFile_Throws | FileNotFoundException (B20 F75) |
 | S02 | ParseFile_ValidFile_ParsesRecords | File I/O integration |
 | S03 | ParseFileWithHeader_ValidFile_ReturnsHeaderAndRecords | File I/O with header |
 | S04 | WriteToStream_ProducesValidVcf | Output formatting |
@@ -175,7 +175,9 @@ chr1	300	.	G	A	10	LowQual;LowCov	.
 
 ## Deviations and Assumptions
 
-**None.** Implementation strictly follows VCF 4.3 specification (SAMtools hts-specs), Wikipedia, Danecek et al. (2011), and GATK documentation.
+Allele typing, genotype classes, statistics and Ti/Tv follow htslib/bcftools (see Evidence §7); the two
+intentional differences from bcftools 1.19 (`A>a` is Reference; padded `TA>TG` is counted in Ti/Tv) are listed
+there. The S/M rows above that cite Wikipedia for variant types are superseded by §"Conformance" below.
 
 All behaviors are evidence-backed:
 
@@ -233,3 +235,19 @@ All behaviors are evidence-backed:
 - [x] Theory compliance verified
 - [x] All 74 tests pass
 - [x] Zero deviations from spec
+
+## Conformance (review 2026-09, B20)
+
+`Unit/IO/VcfParserSpecConformanceTests.cs` and `Seqeron.Mcp.Parsers.Tests/VcfSpecConformanceTests.cs` lock:
+spec §1.1 example statistics (bcftools stats), htslib allele types, any-ALT type filters, Ti/Tv exclusions, all
+transition/transversion pairs, htslib genotype classes, AC/AN, case sensitivity, VCF float forms, POS domain,
+symbolic lengths, missing AD, header without `#CHROM`, meta-line round trip and modification, sample-less record
+output, QUAL precision, gzip input, SequenceIO delegation.
+
+## Audit R1-WP4 (B20): region overlap, percent encoding, validation
+
+`Unit/IO/VcfParserRegionAndValidationTests.cs` and `VcfFilter_Region_*` (MCP) lock: `FilterByRegion` in the three
+`--regions-overlap` modes and `GetRecordEnd` (bcftools / pysam 1.24 values: REF, END, SVLEN, gVCF LEN), the VCF
+4.3 §1.2 percent table (single pass, split before decode, values stored encoded), and `Validate` (every
+diagnostic kind with its htslib accept/reject flag, conformant lines without diagnostics, leading phase by
+version).

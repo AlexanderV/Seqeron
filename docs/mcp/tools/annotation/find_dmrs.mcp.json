@@ -5,16 +5,18 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.FindDMRs",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L604",
-  "description": "Identify differentially methylated regions (DMRs) between two methylation samples using a sliding window.",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L963",
+  "description": "Identify differentially methylated regions (DMRs) between two single-sample methylation profiles with the methylKit pipeline: non-overlapping tiling windows, pooled-count methylation difference, two-sided Fisher's exact test and q-values (SLIM or BH), then q-value and difference cutoffs.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "sample1": { "type": "array", "description": "Control sample methylation sites", "items": { "type": "object" } },
       "sample2": { "type": "array", "description": "Treatment sample methylation sites", "items": { "type": "object" } },
       "windowSize": { "type": "integer", "description": "Tiling window width (bp)", "default": 1000 },
-      "minDifference": { "type": "number", "description": "Minimum absolute mean methylation difference (0..1), strict", "default": 0.25 },
-      "minCpGCount": { "type": "integer", "description": "Minimum CpG count per window", "default": 3 }
+      "minDifference": { "type": "number", "description": "Minimum absolute methylation difference (0..1), strict", "default": 0.25 },
+      "minCpGCount": { "type": "integer", "description": "Minimum covered CpGs per sample and window", "default": 3 },
+      "maxQValue": { "type": "number", "description": "q-value cutoff (0..1], strict", "default": 0.01 },
+      "qValueMethod": { "type": "string", "description": "Multiple-testing adjustment: SLIM (methylKit default) or BH", "enum": ["SLIM", "BH"], "default": "SLIM" }
     },
     "required": ["sample1", "sample2"]
   },
@@ -28,12 +30,13 @@
           "properties": {
             "start": { "type": "integer" },
             "end": { "type": "integer" },
-            "meanDifference": { "type": "number", "description": "mean(sample2 - sample1) over the window" },
+            "meanDifference": { "type": "number", "description": "pooled methylation difference C2/(C2+T2) - C1/(C1+T1) (coverage-weighted)" },
             "pValue": { "type": "number", "description": "two-sided Fisher's exact test on pooled counts" },
+            "qValue": { "type": "number", "description": "adjusted p-value over all tested windows" },
             "cpGCount": { "type": "integer" },
             "annotation": { "type": "string", "description": "Hypermethylated (positive diff) or Hypomethylated (negative)" }
           },
-          "required": ["start", "end", "meanDifference", "pValue", "cpGCount", "annotation"]
+          "required": ["start", "end", "meanDifference", "pValue", "qValue", "cpGCount", "annotation"]
         }
       }
     },
@@ -42,7 +45,8 @@
   "errors": [
     { "code": 1001, "message": "sample1 cannot be null" },
     { "code": 1001, "message": "sample2 cannot be null" },
-    { "code": 1001, "message": "Both samples cannot be empty" }
+    { "code": 1001, "message": "Both samples cannot be empty" },
+    { "code": 1001, "message": "qValueMethod must be 'SLIM' or 'BH'" }
   ],
   "examples": [
     {
@@ -60,7 +64,7 @@
         ]
       },
       "output": {
-        "regions": [ { "start": 10, "end": 30, "meanDifference": 1.0, "pValue": 0.0, "cpGCount": 3, "annotation": "Hypermethylated" } ]
+        "regions": [ { "start": 10, "end": 30, "meanDifference": 1.0, "pValue": 1.7e-17, "qValue": 0.0, "cpGCount": 3, "annotation": "Hypermethylated" } ]
       }
     },
     {

@@ -28,7 +28,7 @@
 3. `G = −RT ln Z` (`pf()`), `P(S) = exp((G − E(S))/RT)` (`pr_structure`), `⟨d⟩ = 2Σ p(1−p)` (`mean_bp_distance`), centroid = pairs with `p > 0.5` — Source 4.
 4. `RT = 1.98717e-3·T` kcal/mol (`GASCONST`); default T = 37 °C = 310.15 K — Source 4.
 5. Temperature: `ΔG(T) = ΔH − (ΔH − ΔG₃₇)·T/310.15` for every table entry with the Turner 2004 enthalpies; dangles / exterior+multiloop mismatches clamped ≤ 0 — Source 4 (`params.c`).
-6. `pf_scale` per nucleotide (`sfact = 1.07`, from the MFE) keeps long sequences in the double range — Source 4.
+6. `pf_scale` per nucleotide (`sfact = 1.07`, from the MFE) keeps long sequences in the double range — Source 4; inputs it cannot hold are computed in extended-exponent arithmetic (never replaced by the ground state).
 
 ### 1.3 Documented Corner Cases
 

@@ -30,7 +30,7 @@ Parses a Newick tree and returns its total length: the sum of the branch lengths
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `length` | number | Sum of all branch lengths (root edge included) |
+| `length` | number \| null | Sum of all branch lengths (root edge included); `null` if the sum exceeds the double range |
 
 ## Errors
 

@@ -321,8 +321,9 @@ public class OncologyCombinatorialTests
     // Karchin (2020); Schroeder et al. (2014) (truncating categories); Miller et al. (2017) (a recurrent
     // position needs ≥2 mutations at the same codon).
     //
-    // A mutation is reported by IdentifyDriverMutations iff its gene classifies as a driver
-    // (Oncogene: recurrent-missense fraction > 0.20; TumorSuppressor: truncating fraction > 0.20) OR its
+    // Gene role: recurrent fraction > 0.20 → Oncogene if truncating fraction ≤ 0.05 else TumorSuppressor;
+    // otherwise truncating > 0.20 → TumorSuppressor. A mutation is reported iff it makes up its gene's score
+    // (recurrent in an oncogene; truncating in a TSG, plus recurrent when both criteria pass) OR its
     // (gene, position) is in the caller-supplied hotspot set.
     //
     // Checklist axes recurrence(3) × hotspot(2) × geneList(2) map onto the real predicate inputs:
@@ -368,7 +369,7 @@ public class OncologyCombinatorialTests
     /// <summary>
     /// For every (recurrence, TSG background, hotspot) the gene's 20/20 role and whether the query
     /// missense is reported as a driver must match the rule re-derived from the construction. The query
-    /// is reported iff its gene is a driver OR its position is a known hotspot; the result is always a
+    /// is reported iff it is recurrent in a gene passing the recurrent criterion OR it is at a known hotspot; the result is always a
     /// subset of the input.
     /// </summary>
     [Test, Combinatorial]
@@ -390,13 +391,12 @@ public class OncologyCombinatorialTests
         bool isOg = recurrentMissenseFraction > 0.20;
         bool isTsg = truncatingFraction > 0.20;
         OncologyAnalyzer.DriverGeneRole expectedRole =
-            isTsg && isOg ? (truncatingFraction > recurrentMissenseFraction ? OncologyAnalyzer.DriverGeneRole.TumorSuppressor
-                           : recurrentMissenseFraction > truncatingFraction ? OncologyAnalyzer.DriverGeneRole.Oncogene
-                           : OncologyAnalyzer.DriverGeneRole.Ambiguous)
+            isOg ? (truncatingFraction <= 0.05 ? OncologyAnalyzer.DriverGeneRole.Oncogene
+                                               : OncologyAnalyzer.DriverGeneRole.TumorSuppressor)
             : isTsg ? OncologyAnalyzer.DriverGeneRole.TumorSuppressor
-            : isOg ? OncologyAnalyzer.DriverGeneRole.Oncogene
             : OncologyAnalyzer.DriverGeneRole.Ambiguous;
-        bool expectedReported = expectedRole != OncologyAnalyzer.DriverGeneRole.Ambiguous || hotspot;
+        // A singleton missense inside a driver gene is a passenger.
+        bool expectedReported = isOg || hotspot;
 
         var classification = OncologyAnalyzer.ClassifyGene(spectrum);
         var drivers = OncologyAnalyzer.IdentifyDriverMutations(spectrum, hotspots);
@@ -405,18 +405,17 @@ public class OncologyCombinatorialTests
         classification.RecurrentMissenseFraction.Should().BeApproximately(recurrentMissenseFraction, 1e-12);
         classification.TruncatingFraction.Should().BeApproximately(truncatingFraction, 1e-12);
         drivers.Contains(query).Should().Be(expectedReported,
-            "a mutation is reported iff its gene is a driver or its position is a hotspot");
+            "a mutation is reported iff it makes up its gene's score or its position is a hotspot");
         drivers.Should().OnlyContain(m => spectrum.Contains(m), "[INV-1] drivers ⊆ input");
     }
 
     /// <summary>
     /// Interaction witness: an otherwise-Ambiguous gene (a singleton missense, no truncating block) is
-    /// NOT reported on its own, yet each of the three axes independently rescues it — bumping recurrence
-    /// to k=4 (Oncogene), adding a truncating block (TumorSuppressor), or listing the position as a
-    /// hotspot. A result that flips on every axis proves the grid genuinely needs the combination.
+    /// NOT reported on its own. Recurrence (k=4, Oncogene) and a caller hotspot rescue it; a truncating
+    /// block makes the gene a TumorSuppressor but leaves this singleton missense a passenger.
     /// </summary>
     [Test]
-    public void IdentifyDriverMutations_EachAxisIndependentlyRescuesAmbiguousGene()
+    public void IdentifyDriverMutations_AxesActIndependently()
     {
         var query = new OncologyAnalyzer.GeneMutation(FocalGene, FocalPosition, OncologyAnalyzer.MutationConsequence.Missense);
 
@@ -427,7 +426,8 @@ public class OncologyCombinatorialTests
         OncologyAnalyzer.IdentifyDriverMutations(BuildDriverGeneSpectrum(4, tsgBackground: false))
             .Should().Contain(query, "recurrence axis: k=4 → Oncogene");
         OncologyAnalyzer.IdentifyDriverMutations(BuildDriverGeneSpectrum(1, tsgBackground: true))
-            .Should().Contain(query, "geneList axis: truncating block → TumorSuppressor");
+            .Should().HaveCount(5).And.NotContain(query,
+                "geneList axis: truncating block → TumorSuppressor; the singleton missense stays a passenger");
         OncologyAnalyzer.IdentifyDriverMutations(ambiguous, new HashSet<(string, int)> { (FocalGene, FocalPosition) })
             .Should().Contain(query, "hotspot axis: caller hotspot rescues the Ambiguous gene");
     }
@@ -2924,7 +2924,13 @@ public class OncologyCombinatorialTests
         for (int i = 1; i < profile.Count; i++)
             if (profile[i] != profile[i - 1]) oscillations++;
         int distinct = profile.Distinct().Count();
-        int oscillatingSegments = oscillations > 0 ? oscillations + 1 : 0;
+        // Longest run of contiguous segments alternating between two states (Cortés-Ciriano 2020); the profiles have no equal
+        // neighbours except the constant one, so it is the longest window with exactly two distinct values.
+        int oscillatingSegments = 0;
+        for (int from = 0; from < profile.Count; from++)
+            for (int length = 2; from + length <= profile.Count; length++)
+                if (profile.Skip(from).Take(length).Distinct().Count() == 2)
+                    oscillatingSegments = Math.Max(oscillatingSegments, length);
         bool chromo = distinct is >= 2 and <= 3 && oscillations >= 10 && svBurden >= 6;
         var expectedConfidence = oscillatingSegments >= 7 ? OncologyAnalyzer.ChromothripsisConfidence.High
             : oscillatingSegments >= 4 ? OncologyAnalyzer.ChromothripsisConfidence.Low

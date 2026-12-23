@@ -62,7 +62,7 @@ the SAME engine and `TurnerModel` as the whole-sequence partition function; arra
 every enclosing-loop term of McCaskill's outside recursion (`ComputeOutside`, shared with the whole-sequence case, now parameterised by the exterior term and the normalisation) is a sum over windows of terms that do not depend on the window and therefore keeps its form.
 A region is unpaired in a window iff it lies in the unpaired part of exactly one loop: exterior loop (`Q(a,x-1) us^u Q(y+1,b)/Q(a,b)` per window), hairpin, a strand of a bulge/interior loop (the `QI5` aggregate of ViennaRNA, accumulated while the outside recursion enumerates the loops),
 a leading run of a multiloop (`us^(k-a)` term of ŴM(a,j), weight Ōwm(a,j)·ŴM1(k,j)) or a trailing run (chain ŴM1(k,x-1)·us^u → ŴM1(k,y) with the outside weight Ōg(k,y) = Σ_{y'>=y} Ōwm1(k,y') us^(y'-y)); runs are added as range updates (difference arrays), so the cost is
-O(n·L²) for the inside/outside recursions, O(n·W·L) for the window sums `Q`, `Ō_ext`, O(n·u·(W+L)) for the regions; memory O(n·(L+W+u)). `W > n` is set to `n`, `L > W` to `W` (ViennaRNA `fold_compound.c`); same `pf_scale` as the whole-sequence region probability (ViennaRNA default for unknown MFE).
+O(n·L²) for the inside/outside recursions, O(n·W·L) for the window sums `Q`, `Ō_ext`, O(n·u·(W+L)) for the regions; memory O(n·(L+W+u)). `W > n` is set to `n`, `L > W` to `W` (ViennaRNA `fold_compound.c`). Numerics (audit iteration 4): doubles with ViennaRNA's default `pf_scale` for an unknown MFE, with a range check on all tables; inputs that fail it (and T < 200 K) run the same fills in extended-exponent arithmetic.
 
 **Why a loop over windows is not enough (the original F28 repro).** 60 nt `GUCUGUGAGAUACAGCAGUAUACUAGCAGACAUGCACACACACGCAUGUACUAGCAGCAC`, W = 30, L = 15, u = 4: end 57 plfold 0.1364 (ours 0.13640; mean of independent window folds 0.2016); end 30 0.3215 (ours 0.32155; 0.3287); end 10 0.2862 (ours 0.28616; 0.2934).
 The per-window definition above (each window fold = window + its real flanks, hard constraints, mean over windows) reproduces `pfl_fold_up` to 6 digits (end 57 / 44 / 90 spot checks of three sequences), so the oracle's quirk-free semantics are exactly the definition, while the "independent window fold on the bare window" reading differs because the edge stems of a window dangle onto the flanking nucleotides and because every window ensemble is evaluated on the whole sequence.
@@ -95,6 +95,26 @@ Finding while validating: the NNDB special-GU-closure hairpin bonus (`G·U` clos
 
 Behaviour not available in `pfl_fold_up`: regions with `u > y + 1` are `NaN` / `null` (RNAplfold prints NA); `u > W` is rejected (a region cannot fit in a window); `W < 2` or `L < 2` rejected; `u` is not clamped.
 The TargetScan SA path of `MiRnaAnalyzer` (B13) now calls it: `WindowedRegionUnpairedProbability` / `CalculateSiteAccessibility` read `CalculateWindowedUnpairedProbabilities(subsequence, 80, 40, u)[regionEnd][u - 1]` (the `PlfoldUnpairedProbability` override remains for exact TargetScan values); the cross-batch request is done.
+
+### 5.1 Numerical-range and constraint defects (audit iteration 4)
+
+| Case | Before | After | Reference |
+|------|--------|-------|-----------|
+| `GGUCGCGAAAGCGGGUC`, region 1-2 unpaired, 10 K, ΔG_open | 0.319 (constrained MFE paired the forbidden middle pair of the GGUC/CUGG three-stack) | 15.95 | ViennaRNA `hc_add_up`: −53.51 → −37.56 |
+| `GGGGGGGGCGAAAGCCCCCCCC` tiled to 1100 nt, W 1100, L 100 | `InvalidOperationException` (full-window scaled Q ≈ 1e−270) | p(0) 0.0947, p(8) 0.0775, p(1099) 0.8906 | ViennaRNA `probs_window` |
+| `G`×498 `GAAA` `C`×498, W = L = 1000, 343.15 K | `InvalidOperationException` | equals the whole-sequence ensemble (max difference 1.2e−14) | `CalculatePartitionFunction` |
+| `A`×700 `G`×298 `GAAA` `C`×298, W = L = 600 | `InvalidOperationException` | computed; independent of the A-run length for windows in the common suffix | translation invariance |
+
+Extended-exponent pass vs the public method on 400 random inputs (n ≤ 510, 200-500 K): max difference 1.1e−13.
+
+The whole-sequence routines use the same two passes (they previously retried other `sfact` values and then silently returned the ground state):
+
+| Case | Before | After | Reference |
+|------|--------|-------|-----------|
+| `A`×700 `G`×298 `GAAA` `C`×298, `CalculatePartitionFunction` | ln Z 1566.262 (= −MFE/RT, P(MFE) = 1) | ln Z 1566.527 | `A` + helix (only the 5'-dangling A matters) |
+| `GGGAAACCC`, region 1-3, T = 4.9e−324 K, ΔG_open | NaN | 25.6 = −MFE | ground state |
+
+500 random inputs (n ≤ 460, 200-500 K), extended pass vs public: ln Z 1.2e−15 (relative), P 7.6e−15, ln P_open 1.1e−13 (relative). Normal inputs (n 300-2500) return the same digits as before at the same speed.
 
 ## 6. Reproduction
 

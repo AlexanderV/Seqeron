@@ -1,4 +1,5 @@
 using System.Text;
+using Seqeron.Genomics.Phylogenetics;
 
 namespace Seqeron.Genomics.Metagenomics;
 
@@ -90,8 +91,19 @@ public static class MetagenomicsAnalyzer
         double PielouEvenness);
 
     /// <summary>
-    /// Represents beta diversity comparison between samples.
+    /// Represents beta diversity comparison between samples
+    /// (see <see cref="CalculateBetaDiversity(string, IReadOnlyDictionary{string, double}, string, IReadOnlyDictionary{string, double})"/>).
     /// </summary>
+    /// <param name="Sample1">Label of the first sample.</param>
+    /// <param name="Sample2">Label of the second sample.</param>
+    /// <param name="BrayCurtis">Bray-Curtis dissimilarity Σ|aᵢ−bᵢ| / Σ(aᵢ+bᵢ) on the supplied abundances;
+    /// <see cref="double.NaN"/> (0/0) when both samples have no abundance.</param>
+    /// <param name="JaccardDistance">Jaccard distance on presence/absence (abundance &gt; 0); 0 when neither sample has a taxon.</param>
+    /// <param name="UniFracDistance">Unweighted UniFrac (Lozupone &amp; Knight 2005); <see cref="double.NaN"/> when no
+    /// phylogenetic tree was supplied (not computed).</param>
+    /// <param name="SharedSpecies">Taxa present in both samples.</param>
+    /// <param name="UniqueToSample1">Taxa present only in sample 1.</param>
+    /// <param name="UniqueToSample2">Taxa present only in sample 2.</param>
     public readonly record struct BetaDiversity(
         string Sample1,
         string Sample2,
@@ -100,7 +112,20 @@ public static class MetagenomicsAnalyzer
         double UniFracDistance,
         int SharedSpecies,
         int UniqueToSample1,
-        int UniqueToSample2);
+        int UniqueToSample2)
+    {
+        /// <summary>
+        /// Raw weighted UniFrac Σ bᵢ·|pᵢ(1) − pᵢ(2)| (Lozupone et al. 2007; branch-length units, not bounded by 1);
+        /// <see cref="double.NaN"/> when no tree was supplied.
+        /// </summary>
+        public double WeightedUniFracDistance { get; init; } = double.NaN;
+
+        /// <summary>
+        /// Normalized weighted UniFrac in [0, 1]: raw weighted UniFrac / Σ d(tip, root)·(p(1) + p(2))
+        /// (Lozupone et al. 2007); <see cref="double.NaN"/> when no tree was supplied.
+        /// </summary>
+        public double NormalizedWeightedUniFracDistance { get; init; } = double.NaN;
+    }
 
     /// <summary>
     /// Represents a binned contig (MAG - Metagenome Assembled Genome).
@@ -607,67 +632,224 @@ public static class MetagenomicsAnalyzer
     #region Beta Diversity
 
     /// <summary>
-    /// Calculates beta diversity between two samples.
+    /// Calculates beta diversity between two samples: Bray-Curtis dissimilarity (Bray &amp; Curtis 1957),
+    /// Jaccard distance (Jaccard 1901) and shared / unique taxon counts, with the conventions of
+    /// scikit-bio <c>beta_diversity</c> (SciPy <c>braycurtis</c> / <c>jaccard</c>).
     /// </summary>
+    /// <remarks>
+    /// The two samples are compared over the union of their taxon names (ordinal comparison); a taxon
+    /// missing from one sample has abundance 0 there. Bray-Curtis uses the abundances as supplied (no
+    /// rarefaction or normalization to proportions); presence means abundance &gt; 0. Both samples empty
+    /// (or all zero): Bray-Curtis is 0/0 = <see cref="double.NaN"/> and Jaccard is 0, as in SciPy.
+    /// UniFrac needs a tree and is <see cref="double.NaN"/> here; use the overload taking a tree.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">A sample is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An abundance is negative, NaN or infinite.</exception>
     public static BetaDiversity CalculateBetaDiversity(
         string sample1Name,
         IReadOnlyDictionary<string, double> sample1,
         string sample2Name,
         IReadOnlyDictionary<string, double> sample2)
     {
-        var allSpecies = sample1.Keys.Union(sample2.Keys).ToList();
+        var (taxa, abundance1, abundance2) = AlignAbundances(sample1, sample2);
 
         int shared = 0;
         int unique1 = 0;
         int unique2 = 0;
 
-        foreach (var species in allSpecies)
+        for (int i = 0; i < taxa.Count; i++)
         {
-            bool in1 = sample1.ContainsKey(species) && sample1[species] > 0;
-            bool in2 = sample2.ContainsKey(species) && sample2[species] > 0;
+            bool in1 = abundance1[i] > 0;
+            bool in2 = abundance2[i] > 0;
 
             if (in1 && in2) shared++;
             else if (in1) unique1++;
             else if (in2) unique2++;
         }
 
-        double brayCurtis = CalculateBrayCurtis(sample1, sample2, allSpecies);
-        double jaccard = CalculateJaccardDistance(shared, unique1, unique2);
-
         return new BetaDiversity(
             Sample1: sample1Name,
             Sample2: sample2Name,
-            BrayCurtis: brayCurtis,
-            JaccardDistance: jaccard,
-            UniFracDistance: 0, // Requires phylogenetic tree
+            BrayCurtis: CalculateBrayCurtis(abundance1, abundance2),
+            JaccardDistance: CalculateJaccardDistance(shared, unique1, unique2),
+            UniFracDistance: double.NaN, // not computed: requires a phylogenetic tree
             SharedSpecies: shared,
             UniqueToSample1: unique1,
             UniqueToSample2: unique2);
     }
 
-    private static double CalculateBrayCurtis(
+    /// <summary>
+    /// Calculates beta diversity including the phylogenetic UniFrac distances over a rooted tree whose
+    /// tip names are the taxon names: unweighted UniFrac (Lozupone &amp; Knight 2005), raw and normalized
+    /// weighted UniFrac (Lozupone et al. 2007), computed as scikit-bio <c>unweighted_unifrac</c> /
+    /// <c>weighted_unifrac(normalized=False/True)</c>. The other fields are those of the overload
+    /// without a tree.
+    /// </summary>
+    /// <param name="sample1Name">Label of the first sample.</param>
+    /// <param name="sample1">Taxon abundances of the first sample.</param>
+    /// <param name="sample2Name">Label of the second sample.</param>
+    /// <param name="sample2">Taxon abundances of the second sample.</param>
+    /// <param name="tree">
+    /// Rooted tree (at most two children at the root), e.g. from
+    /// <see cref="PhylogeneticAnalyzer.ParseNewick"/>. Tip names must be unique and include every taxon of
+    /// both samples (extra tips are allowed). A missing branch length is read as 0 (the parser does not
+    /// record whether a length was written).
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// The tree is unrooted, has duplicate tip names, lacks a taxon, has a non-finite branch length, or
+    /// has no non-zero branch length below the root.
+    /// </exception>
+    public static BetaDiversity CalculateBetaDiversity(
+        string sample1Name,
         IReadOnlyDictionary<string, double> sample1,
+        string sample2Name,
         IReadOnlyDictionary<string, double> sample2,
-        IEnumerable<string> allSpecies)
+        PhylogeneticAnalyzer.PhyloNode tree)
     {
-        double sumMin = 0;
-        double sumTotal = 0;
+        ArgumentNullException.ThrowIfNull(tree);
 
-        foreach (var species in allSpecies)
+        var result = CalculateBetaDiversity(sample1Name, sample1, sample2Name, sample2);
+        var (taxa, abundance1, abundance2) = AlignAbundances(sample1, sample2);
+        var (unweighted, weighted, normalized) = CalculateUniFrac(taxa, abundance1, abundance2, tree);
+
+        return result with
         {
-            double a1 = sample1.GetValueOrDefault(species, 0);
-            double a2 = sample2.GetValueOrDefault(species, 0);
-            sumMin += Math.Min(a1, a2);
-            sumTotal += a1 + a2;
+            UniFracDistance = unweighted,
+            WeightedUniFracDistance = weighted,
+            NormalizedWeightedUniFracDistance = normalized
+        };
+    }
+
+    // Union of the taxon names (ordinal) with the two abundance vectors aligned to it.
+    private static (List<string> Taxa, double[] Abundance1, double[] Abundance2) AlignAbundances(
+        IReadOnlyDictionary<string, double> sample1,
+        IReadOnlyDictionary<string, double> sample2)
+    {
+        ArgumentNullException.ThrowIfNull(sample1);
+        ArgumentNullException.ThrowIfNull(sample2);
+
+        var index = new Dictionary<string, int>(StringComparer.Ordinal);
+        var taxa = new List<string>();
+        foreach (var name in sample1.Keys.Concat(sample2.Keys))
+        {
+            if (index.TryAdd(name, taxa.Count))
+                taxa.Add(name);
         }
 
-        return sumTotal > 0 ? 1 - (2 * sumMin / sumTotal) : 0;
+        return (taxa, ToVector(sample1, nameof(sample1)), ToVector(sample2, nameof(sample2)));
+
+        double[] ToVector(IReadOnlyDictionary<string, double> sample, string parameterName)
+        {
+            var vector = new double[taxa.Count];
+            foreach (var (name, value) in sample)
+            {
+                if (!double.IsFinite(value) || value < 0)
+                    throw new ArgumentOutOfRangeException(parameterName, value,
+                        $"Abundance of '{name}' must be finite and non-negative.");
+                vector[index[name]] = value;
+            }
+            return vector;
+        }
+    }
+
+    private static double CalculateBrayCurtis(double[] abundance1, double[] abundance2)
+    {
+        double sumDifference = 0;
+        double sumTotal = 0;
+
+        for (int i = 0; i < abundance1.Length; i++)
+        {
+            sumDifference += Math.Abs(abundance1[i] - abundance2[i]);
+            sumTotal += abundance1[i] + abundance2[i];
+        }
+
+        return sumDifference / sumTotal; // 0/0 = NaN when neither sample has any abundance
     }
 
     private static double CalculateJaccardDistance(int shared, int unique1, int unique2)
     {
         int total = shared + unique1 + unique2;
-        return total > 0 ? 1.0 - (double)shared / total : 0;
+        return total > 0 ? (double)(unique1 + unique2) / total : 0;
+    }
+
+    // UniFrac over all branches, including a root branch if one is given (scikit-bio TreeNode.to_array).
+    private static (double Unweighted, double Weighted, double Normalized) CalculateUniFrac(
+        IReadOnlyList<string> taxa,
+        double[] abundance1,
+        double[] abundance2,
+        PhylogeneticAnalyzer.PhyloNode tree)
+    {
+        if (tree.Children.Count > 2)
+            throw new ArgumentException("The tree must be rooted (at most two children at the root).", nameof(tree));
+
+        // Pre-order listing (parent before child) with parent indices; iterative, so deep trees are safe.
+        var nodes = new List<(PhylogeneticAnalyzer.PhyloNode Node, int Parent)> { (tree, -1) };
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            foreach (var child in nodes[i].Node.Children)
+                nodes.Add((child, i));
+        }
+
+        var tips = new Dictionary<string, int>(StringComparer.Ordinal);
+        var rootDistance = new double[nodes.Count];
+        bool hasBranchLength = false;
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            var (node, parent) = nodes[i];
+            if (!double.IsFinite(node.BranchLength))
+                throw new ArgumentException("Branch lengths must be finite.", nameof(tree));
+            rootDistance[i] = node.BranchLength + (parent >= 0 ? rootDistance[parent] : 0);
+            hasBranchLength |= parent >= 0 && node.BranchLength != 0;
+            if (parent >= 0 && node.IsLeaf && !tips.TryAdd(node.Name, i))
+                throw new ArgumentException($"Duplicate tip name '{node.Name}' in the tree.", nameof(tree));
+        }
+
+        if (nodes.Count > 1 && !hasBranchLength)
+            throw new ArgumentException("The tree has no branch lengths.", nameof(tree));
+
+        var count1 = new double[nodes.Count];
+        var count2 = new double[nodes.Count];
+        double total1 = 0;
+        double total2 = 0;
+        for (int t = 0; t < taxa.Count; t++)
+        {
+            if (!tips.TryGetValue(taxa[t], out int tip))
+                throw new ArgumentException($"Taxon '{taxa[t]}' is not a tip of the tree.", nameof(tree));
+            count1[tip] = abundance1[t];
+            count2[tip] = abundance2[t];
+            total1 += abundance1[t];
+            total2 += abundance2[t];
+        }
+
+        // Children follow their parent, so a reverse sweep accumulates subtree abundances.
+        for (int i = nodes.Count - 1; i > 0; i--)
+        {
+            count1[nodes[i].Parent] += count1[i];
+            count2[nodes[i].Parent] += count2[i];
+        }
+
+        double uniqueLength = 0;
+        double observedLength = 0;
+        double weighted = 0;
+        double normalizer = 0;
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            bool in1 = count1[i] > 0;
+            bool in2 = count2[i] > 0;
+            double length = nodes[i].Node.BranchLength;
+            if (in1 || in2) observedLength += length;
+            if (in1 != in2) uniqueLength += length;
+
+            double p1 = total1 > 0 ? count1[i] / total1 : 0;
+            double p2 = total2 > 0 ? count2[i] / total2 : 0;
+            weighted += length * Math.Abs(p1 - p2);
+            if (nodes[i].Node.IsLeaf)
+                normalizer += rootDistance[i] * (p1 + p2);
+        }
+
+        double unweighted = observedLength == 0 ? 0 : uniqueLength / observedLength;
+        double normalized = total1 == 0 && total2 == 0 ? 0 : weighted / normalizer;
+        return (unweighted, weighted, normalized);
     }
 
     #endregion

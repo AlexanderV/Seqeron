@@ -78,7 +78,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     recovered (K, α) equal the analytic solution (unique J = 0 minimum).
 ///   • INV-06: predictor(N) = K · N^(−α) is non-increasing in N for α ≥ 0.
 /// The API entries under test are
-///   PanGenomeAnalyzer.FitHeapsLaw(IEnumerable&lt;GenePresenceRow&gt; matrix, int permutations = 100)
+///   PanGenomeAnalyzer.FitHeapsLaw(IEnumerable&lt;GenePresenceRow&gt; matrix, int permutations = 0)
 ///   PanGenomeAnalyzer.FitHeapsLaw(IReadOnlyDictionary&lt;...&gt; genomes, double, int)
 ///   (src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs,
 ///    FitHeapsLaw lines 575–599; degenerate guard EmptyHeapsFit lines 708–713;
@@ -538,12 +538,13 @@ public class PanGenomeHeapsFuzzTests
 
     #region BE — Boundary: permutations parameter degenerate values
 
-    // permutations ≤ 0 is clamped to ≥ 1 (§3.1 "≥ 1 (clamped)"): must not produce an
-    // empty pool / DivideByZero / NaN, and must give the same fit as permutations = 1
-    // for a fixed-order (single ordering) curve.
+    // permutations ≤ 0 means "all genome orderings" (§3.1): no empty pool / DivideByZero /
+    // NaN. Nested sets of 3 ⊂ 11 ⊂ 15 clusters: mean new-gene curve over the 3! orderings is
+    // [4, 4/3], steeper than x^-2, so alpha sits on the bound 2 and
+    // K = (4/4 + (4/3)/9) / (1/16 + 1/81).
     [Test]
     [CancelAfter(20000)]
-    public void Boundary_PermutationsZeroAndNegative_Clamped_NoNaN()
+    public void Boundary_PermutationsZeroAndNegative_AllOrderings_NoNaN()
     {
         var universe = Universe(15);
         var rows = new[]
@@ -556,13 +557,12 @@ public class PanGenomeHeapsFuzzTests
         foreach (int perms in new[] { 0, -1, int.MinValue })
         {
             var act = () => PanGenomeAnalyzer.FitHeapsLaw(rows, permutations: perms);
-            act.Should().NotThrow($"permutations = {perms} is clamped to ≥ 1 (§3.1), never a crash.");
+            act.Should().NotThrow($"permutations = {perms} means all orderings (§3.1), never a crash.");
 
             var fit = PanGenomeAnalyzer.FitHeapsLaw(rows, permutations: perms);
             AssertWellFormedFit(fit);
-            // Clamped to 1 ⇒ natural order only ⇒ matches the §7.1 worked example.
-            fit.Alpha.Should().BeApproximately(Math.Log(2.0) / Math.Log(1.5), 1e-4,
-                $"permutations = {perms} clamps to 1 ⇒ natural-order fit (the worked example).");
+            fit.Alpha.Should().BeApproximately(2.0, 1e-6, $"permutations = {perms} ⇒ all orderings.");
+            fit.Intercept.Should().BeApproximately((1.0 + 4.0 / 27.0) / (1.0 / 16.0 + 1.0 / 81.0), 1e-6);
         }
     }
 

@@ -63,7 +63,7 @@ Serializer and parser both rely on the same core constructs: parentheses for int
 
 ### 3.3 Preconditions and Validation
 
-The parser trims the input and accepts one tree with an optional terminating `;`. Trees are N-ary (`PhyloNode.Children`). Between tokens, whitespace (space, tab, CR, LF) and square-bracket comments (nested allowed) are skipped (Olsen: comments "may appear anywhere newlines are permitted"). Single-quoted labels are read verbatim with `''` = quote; unquoted labels end at whitespace or a structural character. `ParseNewick(newick, convertUnderscores: true)` turns underscores in unquoted labels into blanks (PHYLIP, Olsen, scikit-bio default); the one-argument overload keeps them (Biopython). `FormatException` is thrown for unbalanced parentheses, trailing input, an unterminated quoted label or comment, a `:` not followed by a finite number, or nesting deeper than `MaxParseDepth` (1000, a stack-safety guard); `ArgumentException` for empty input. `ToNewick` throws `ArgumentException` for a NaN or infinite branch length it would have to write.
+The parser trims the input and accepts one tree with an optional terminating `;`. Trees are N-ary (`PhyloNode.Children`). Between tokens, whitespace (space, tab, CR, LF) and square-bracket comments (nested allowed) are skipped (Olsen: comments "may appear anywhere newlines are permitted"). Single-quoted labels are read verbatim with `''` = quote; unquoted labels end at whitespace or a structural character. `ParseNewick(newick, convertUnderscores: true)` turns underscores in unquoted labels into blanks (PHYLIP, Olsen, scikit-bio default); the one-argument overload keeps them (Biopython). `FormatException` is thrown for unbalanced parentheses, trailing input, an unterminated quoted label or comment or a `:` not followed by a finite number; `ArgumentException` for empty input. Nesting depth is not limited: the parser and writer use explicit stacks. `ToNewick` throws `ArgumentException` for a NaN or infinite branch length it would have to write.
 
 ## 4. Algorithm
 
@@ -121,7 +121,7 @@ Branch lengths are written with `ToString("R", CultureInfo.InvariantCulture)` (s
 
 ### 6.2 Limitations
 
-One tree per call; comments are not preserved; nesting depth is capped at 1000 (recursive descent).
+One tree per call; comments are not preserved.
 
 ## 7. Examples and Related Material
 

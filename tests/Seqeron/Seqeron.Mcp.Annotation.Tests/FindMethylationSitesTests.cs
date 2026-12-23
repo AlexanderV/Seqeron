@@ -49,4 +49,23 @@ public class FindMethylationSitesTests
         // No classifiable cytosine (all A/T) -> no sites.
         Assert.That(AnnotationTools.FindMethylationSites("ATATAT").Sites, Is.Empty);
     }
+
+    [Test]
+    public void FindMethylationSites_IncludeReverseStrand_AddsComplementaryStrandCytosines()
+    {
+        // CAGCTTCG (C0 A1 G2 C3 T4 T5 C6 G7). Bismark GA rule on the forward G's:
+        // G2: upstream A (H), second upstream C -> CHG, read 5'->3' on the bottom strand "CTG";
+        // G7: upstream C -> CpG, window T5 C6 G7 -> "CGA".
+        var result = AnnotationTools.FindMethylationSites("CAGCTTCG", includeReverseStrand: true);
+
+        Assert.That(result.Sites.Select(x => (x.Position, x.Type, x.Context, x.ReverseStrand)), Is.EqualTo(new[]
+        {
+            (0, "CHG", "CAG", false),
+            (2, "CHG", "CTG", true),
+            (3, "CHH", "CTT", false),
+            (6, "CpG", "CG", false),
+            (7, "CpG", "CGA", true),
+        }));
+        Assert.That(AnnotationTools.FindMethylationSites("CAGCTTCG").Sites.Any(x => x.ReverseStrand), Is.False);
+    }
 }

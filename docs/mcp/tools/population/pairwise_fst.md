@@ -1,6 +1,6 @@
 # pairwise_fst
 
-Compute the symmetric pairwise Wright's Fst matrix for a set of populations.
+Compute the symmetric pairwise Fst matrix for a set of populations.
 
 ## Overview
 
@@ -14,11 +14,11 @@ Compute the symmetric pairwise Wright's Fst matrix for a set of populations.
 
 ## Description
 
-Runs `fst` (Wright's variance-based Fst) on every population pair and returns the population id list together with the symmetric N×N Fst matrix. The diagonal is 0 (self-comparison) and `matrix[i][j] == matrix[j][i]`.
+Runs `fst` (estimator `wright`, default, or `hudson`) on every population pair and returns the population id list together with the symmetric N×N Fst matrix. The diagonal is 0 by convention, an undefined pair (no variation) is null, and `matrix[i][j] == matrix[j][i]`.
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L651](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L651)
+- Source: [PopulationGeneticsAnalyzer.cs#L952](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L952)
 - Algorithm doc: [F_Statistics.md](../../../algorithms/Population_Genetics/F_Statistics.md)
 
 ## Input Schema
@@ -26,17 +26,18 @@ Runs `fst` (Wright's variance-based Fst) on every population pair and returns th
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `populations` | object[] | Yes | Populations with `populationId` and per-variant `{alleleFreq, sampleSize}` |
+| `estimator` | string | No | `wright` (default) or `hudson` |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `populationIds` | string[] | Population ids in matrix order |
-| `matrix` | number[][] | Symmetric N×N Fst matrix (zero diagonal) |
+| `matrix` | (number \| null)[][] | Symmetric N×N Fst matrix (zero diagonal; null = undefined) |
 
 ## Errors
 
-None.
+Unequal locus counts, negative sample size, frequency outside [0, 1], or unknown estimator.
 
 ## Examples
 

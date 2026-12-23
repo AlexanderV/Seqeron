@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "FastqParser.TrimByQuality",
-  "docRef": "Seqeron.Genomics/FastqParser.cs#L264",
+  "docRef": "Seqeron.Genomics/FastqParser.cs#L335",
   "description": "Trim low-quality bases from both ends of FASTQ reads.",
   "inputSchema": {
     "type": "object",
@@ -24,7 +24,7 @@
       "encoding": {
         "type": "string",
         "description": "Quality encoding: 'phred33', 'phred64', or 'auto'",
-        "enum": ["phred33", "phred64", "auto"],
+        "enum": ["phred33", "phred64", "solexa", "auto"],
         "default": "auto"
       }
     },
@@ -49,7 +49,7 @@
     {
       "name": "Trim low quality ends",
       "input": { "content": "@read1\nAAAATGCAAAA\n+\n!!!!!IIII!!", "minQuality": 20 },
-      "output": { "entries": [{"id": "read1", "sequence": "TGC"}], "count": 1, "originalBases": 11, "trimmedBases": 3, "trimmedPercentage": 72.7 }
+      "output": { "entries": [{"id": "read1", "sequence": "GCAA"}], "count": 1, "originalBases": 11, "trimmedBases": 4, "trimmedPercentage": 63.6 }
     }
   ]
 }

@@ -5,8 +5,8 @@
 | Algorithm Group | Population Genetics |
 | Test Unit ID | POP-DIV-001 |
 | Related Projects | N/A |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-04-30 |
+| Implementation Status | Implemented (complete deletion; per-site available case) |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -26,7 +26,9 @@ $$
 \pi = \frac{\sum_{i<j} d_{ij}}{\binom{n}{2} L}
 $$
 
-where `d_ij` is the number of differing positions between sequences `i` and `j`, `n` is the number of sequences, and `L` is sequence length.[1][5]
+where `d_ij` is the number of differing positions between sequences `i` and `j`, `n` is the number of sequences, and `L` is the number of analysed sites.[1][5]
+
+**Missing data (complete deletion).** A column is analysed only when every sequence has a determined state there: A, C, G, T (U read as T, case-insensitive) or a digit allele code. A gap, `N`, IUPAC ambiguity code or any other character in any sequence removes the column from `L`, `S`, `\hat{k}` and heterozygosity alike, so that all statistics refer to the same sites and the same `n` (Tajima's D assumes this). This is `ape::dist.dna(pairwise.deletion = FALSE)`, the default of `pegas::nuc.div`.[9]
 
 Watterson's theta is the per-site estimator based on the number of segregating sites `S`:[2][5]
 
@@ -80,7 +82,26 @@ $$
 \hat{H} = \frac{n}{n-1}\left(1 - \sum_i p_i^2\right)
 $$
 
-For haploid sequence data, the cited current document and test specification treat Nei's unbiased per-site gene diversity as mathematically equivalent to nucleotide diversity `pi`.[4][6]
+Averaged over sites, Nei's unbiased gene diversity of a haploid sample is identical to `pi`. Observed heterozygosity (the fraction of heterozygous individuals) is a different quantity that needs genotypes; it is undefined for haploid sequences.[9][10]
+
+Tajima's D is 0/0, hence undefined, when `S = 0`, and when `n < 4`: for `n = 2` and `n = 3` the constants `e_1` and `e_2` are identically zero.[9]
+
+The two P-values follow Tajima (1989) as implemented in `pegas::tajima.test`: `2 Φ(-|D|)`, and the two-sided probability under a beta distribution with shapes fitted so that `D` ranges over `[D_min, D_max]`, `D_min = (2/n - 1/a_1)/sqrt(e_2)`, `D_max = ((n+1)/(2n) - 1/a_1)/sqrt(e_2)`.[9]
+
+**Missing data (available case, `MissingDataHandling.AvailableCase`).** Every column with at least one determined allele is analysed. With `n_i` determined and `k_i` distinct alleles at column `i`, `c_i` the allele counts and `L` the number of analysed columns:
+
+$$
+\pi = \frac{\sum_i d_i}{\sum_i \binom{n_i}{2}}, \qquad d_i = \binom{n_i}{2} - \sum_a \binom{c_{ia}}{2}
+$$
+
+(pixy; Korunes and Samuk 2021).[11] This is a ratio of sums, not the mean of the per-column ratios. Watterson's theta and Tajima's D follow Bailey, Stevison and Samuk (2025) as implemented in pixy 2.2.6:[12]
+
+$$
+\theta_W = \frac{1}{L}\sum_i \frac{k_i - 1}{a_1(n_i)}, \qquad
+D = \frac{\hat{k} - \sum_i (k_i-1)/a_1(n_i)}{\sqrt{e_1 s + e_2 s (s-1)}}
+$$
+
+with `\hat{k} = sum_i d_i / C(n_i, 2)` (the per-column mean differences of `scikit-allel`'s `mean_pairwise_difference`), `s = sum_i (k_i - 1)` the minimum number of mutations (Tajima 1996; equal to `S` for biallelic data) and `e_1`, `e_2` evaluated once at `n = round(sum_i n_i / L)`. `D` is `NaN` when `s = 0` or that rounded `n` is below 4 (pixy only excludes `n < 2`; at `n = 2, 3` the constants are zero). Gene diversity (and its `n/(n-1)` form) is averaged over the columns with at least two determined alleles. No P-value is defined: the Tajima (1989) null distributions assume a single `n`.
 
 ### 2.4 Properties and Invariants
 
@@ -96,114 +117,75 @@ For haploid sequence data, the cited current document and test specification tre
 
 ### 3.1 Inputs and Parameters
 
-| Name | Type | Default | Description | Constraints |
-|------|------|---------|-------------|-------------|
-| `[CalculateNucleotideDiversity] sequences` | `IEnumerable<IReadOnlyList<char>>` | required | Collection of aligned sequences compared position by position | Meaningful use requires sequences of common length.[1][6][8] |
-| `[CalculateWattersonTheta] segregatingSites` | `int` | required | Number of polymorphic positions `S` | `S = 0` returns `0`.[2][6][8] |
-| `[CalculateWattersonTheta] sampleSize` | `int` | required | Number of sampled sequences `n` | `n < 2` returns `0`.[2][6][8] |
-| `[CalculateWattersonTheta] sequenceLength` | `int` | required | Length `L` used for per-site normalization | `L <= 0` returns `0`.[2][6][8] |
-| `[CalculateTajimasD] averagePairwiseDifferences` | `double` | required | `\hat{k}`, the average number of pairwise differences per sequence pair | This is the unnormalized quantity, not per-site `pi`.[3][5][6][8] |
-| `[CalculateTajimasD] segregatingSites` | `int` | required | Number of segregating sites `S` | `S = 0` returns `0`.[3][6][8] |
-| `[CalculateTajimasD] sampleSize` | `int` | required | Number of sampled sequences `n` | `n < 3` returns `0`.[3][6][8] |
-| `[CalculateDiversityStatistics] sequences` | `IEnumerable<IReadOnlyList<char>>` | required | Sequence collection used to compute the full `DiversityStatistics` record | Fewer than two sequences return an all-zero statistics record except for `SampleSize`.[6][8] |
+| Name | Type | Description | Constraints |
+|------|------|-------------|-------------|
+| `[CalculateNucleotideDiversity / CalculateDiversityStatistics] sequences` | `IEnumerable<IReadOnlyList<char>>` | Aligned sequences | Equal length, non-null (else `ArgumentException`) |
+| `[same, overload] missingData` | `MissingDataHandling` | `CompleteDeletion` (default) or `AvailableCase` | Defined value (else `ArgumentOutOfRangeException`) |
+| `[CalculateWattersonTheta] segregatingSites, sampleSize, sequenceLength` | `int` | `S`, `n`, `L` | Non-negative (else `ArgumentOutOfRangeException`) |
+| `[CalculateTajimasD / TestTajimasD] averagePairwiseDifferences` | `double` | `\hat{k}` (not per site) | Non-negative |
+| `[CalculateTajimasD / TestTajimasD] segregatingSites, sampleSize` | `int` | `S`, `n` | Non-negative |
+| `[CalculateObservedHeterozygosity] genotypeCalls` | `IEnumerable<IReadOnlyList<int>>` | Allele indices per individual | Calls with a negative (missing) allele are excluded |
 
 ### 3.2 Output / Return Value
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `[CalculateNucleotideDiversity] return value` | `double` | Per-site nucleotide diversity `pi`.[1][8] |
-| `[CalculateWattersonTheta] return value` | `double` | Per-site Watterson estimator `theta_W`.[2][8] |
-| `[CalculateTajimasD] return value` | `double` | Tajima's D statistic computed from `\hat{k}`, `S`, and `n`.[3][8] |
-| `DiversityStatistics.NucleotideDiversity` | `double` | `pi`, the per-site average pairwise difference.[1][8] |
-| `DiversityStatistics.WattersonTheta` | `double` | Per-site Watterson estimator.[2][8] |
-| `DiversityStatistics.TajimasD` | `double` | Tajima's D computed from unnormalized `\hat{k}`.[3][8] |
-| `DiversityStatistics.SegregratingSites` | `int` | Count of polymorphic positions; the field name retains the source-code typo for API compatibility.[6][8] |
-| `DiversityStatistics.SampleSize` | `int` | Number of input sequences.[6][8] |
-| `DiversityStatistics.HeterozygosityObserved` | `double` | Nei's unbiased per-site gene diversity.[4][6][8] |
-| `DiversityStatistics.HeterozygosityExpected` | `double` | Basic per-site gene diversity `1 - sum p_i^2`.[4][5][8] |
+| `NucleotideDiversity` | `double` | `pi` per analysed site |
+| `WattersonTheta` | `double` | `theta_W` per analysed site |
+| `TajimasD` | `double` | Tajima's D |
+| `SegregratingSites` | `int` | `S` over analysed sites (the field name keeps its historical typo) |
+| `SampleSize` | `int` | `n` |
+| `HeterozygosityObserved` | `double` | Always `NaN`: not observable from haploid sequences |
+| `HeterozygosityExpected` | `double` | Per-site mean of `1 - sum p_i^2` |
+| `HeterozygosityExpectedUnbiased` | `double` | Per-site mean of `n/(n-1) (1 - sum p_i^2)` (equals `pi`) |
+| `AnalyzedSites` | `int` | `L`: complete columns, or (available case) columns with a determined allele |
+| `MissingData` | `MissingDataHandling` | Handling used |
+| `SumOfPairwiseDifferences` | `double` | `\hat{k}` |
+| `MutationCount` | `long` | `sum (k_i - 1)` |
+| `DifferingComparisons` / `TotalComparisons` | `long` | `sum d_i` / `sum C(n_i, 2)` |
+| `MissingComparisons` | `long` | Available case: `C(n,2) * (alignment length) - TotalComparisons` (pixy `total_missing`); 0 under complete deletion |
+| `TajimaTestResult` | `D, PValueNormal, PValueBeta` | From `TestTajimasD` |
 
-### 3.3 Preconditions and Validation
+### 3.3 Undefined values
 
-`CalculateNucleotideDiversity` returns `0` when fewer than two sequences are supplied.[6][7][8] `CalculateWattersonTheta` returns `0` when `sampleSize < 2` or `sequenceLength <= 0`.[6][7][8] `CalculateTajimasD` returns `0` when `segregatingSites = 0`, when `sampleSize < 3`, or when the variance term in the denominator is non-positive.[6][8] `CalculateDiversityStatistics` returns an all-zero record for `0` or `1` input sequences while preserving the observed `SampleSize`.[6][7][8] The current implementation does not perform an explicit equal-length validation pass, so callers should supply aligned sequences with the same length.[8]
+Undefined statistics are `NaN`, never a fabricated 0: `pi` with `n < 2` or no complete column; `theta_W` with `n < 2` or `L = 0`; Tajima's D (and P-values) with `S = 0` or `n < 4`; observed heterozygosity with no genotyped individual. The MCP tools return `null` for `NaN`.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. Materialize the sequence collection.
-2. For `CalculateNucleotideDiversity`, compare every unordered pair of sequences position by position, count mismatches, and normalize by the number of pairs and the sequence length.
-3. For `CalculateWattersonTheta`, compute the harmonic number `a_n` and divide `S` by `a_n * L`.
-4. For `CalculateTajimasD`, compute `a_1`, `a_2`, the Tajima variance constants, the variance term, and then normalize `\hat{k} - S / a_1`.
-5. For `CalculateDiversityStatistics`, count segregating sites, compute `pi`, convert `pi` to `\hat{k} = pi * L`, compute Tajima's D, and then compute the expected and bias-corrected heterozygosity summaries.
+1. Validate that the sequences are aligned (equal length).
+2. For each column, stop at the first missing state (complete deletion); otherwise count alleles.
+3. For a polymorphic column add 1 to `S`, `(n(n-1)/2 - sum_i c_i(c_i-1)/2) / (n(n-1)/2)` to `\hat{k}` and `1 - sum p_i^2` to the gene diversity. The sum over columns of `\hat{k}` equals the mean number of differences over all sequence pairs.
+4. `pi = \hat{k} / L`, `theta_W = S / (a_1 L)`, `D` from `\hat{k}`, `S`, `n`.
 
-### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
+### 4.2 Complexity
 
-The repository's integrated path follows the test specification exactly: `CalculateDiversityStatistics` first computes per-site `pi`, then converts it to the unnormalized `\hat{k}` required by Tajima's D using `\hat{k} = pi * L`.[6][8] The two heterozygosity outputs are not duplicates: `HeterozygosityExpected` is the basic `1 - sum p_i^2` value, whereas `HeterozygosityObserved` applies Nei's `n/(n-1)` bias correction before averaging across sites.[4][6][8]
-
-### 4.3 Complexity
-
-| Operation | Time | Space | Notes |
-|-----------|------|-------|-------|
-| `CalculateNucleotideDiversity` | `O(n^2 * m)` | `O(n)` | `n` = number of sequences, `m` = sequence length.[6][8] |
-| `CalculateWattersonTheta` | `O(n)` | `O(1)` | Dominated by the harmonic-number loop from `1` to `n - 1`.[6][8] |
-| `CalculateTajimasD` | `O(n)` | `O(1)` | Harmonic-number and variance-constant computation over sample size `n`.[6][8] |
-| `CalculateDiversityStatistics` | `O(n^2 * m)` | `O(n)` plus output | Uses the pairwise-diversity routine and position-wise scans over the same sequence set.[6][8] |
+| Operation | Time | Space |
+|-----------|------|-------|
+| `CalculateNucleotideDiversity` / `CalculateDiversityStatistics` | `O(n L)` | `O(1)` beyond the input |
+| `CalculateWattersonTheta`, `CalculateTajimasD`, `TestTajimasD` | `O(n)` | `O(1)` |
 
 ## 5. Implementation Notes
 
-### 5.1 Location and Entry Points
-
 **Implementation location:** [PopulationGeneticsAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 
-- `PopulationGeneticsAnalyzer.CalculateNucleotideDiversity(IEnumerable<IReadOnlyList<char>>)`: Computes per-site `pi` by explicit pairwise mismatch counting.
-- `PopulationGeneticsAnalyzer.CalculateWattersonTheta(int, int, int)`: Computes per-site `theta_W` from `S`, `n`, and `L`.
-- `PopulationGeneticsAnalyzer.CalculateTajimasD(double, int, int)`: Computes Tajima's D from unnormalized `\hat{k}`.
-- `PopulationGeneticsAnalyzer.CalculateDiversityStatistics(IEnumerable<IReadOnlyList<char>>)`: Returns the full `DiversityStatistics` record.
-- `PopulationGeneticsAnalyzer.CalculateObservedHeterozygosity(List<IReadOnlyList<char>>)`: Private helper for Nei's bias-corrected heterozygosity.
-- `PopulationGeneticsAnalyzer.CalculateExpectedHeterozygosity(List<IReadOnlyList<char>>)`: Private helper for basic gene diversity.
+The harmonic sums and Tajima constants are evaluated in floating point (`n^2` and `9n(n-1)` exceed 32-bit integers for large samples). The beta and normal tail probabilities use `StatisticsHelper.RegularizedIncompleteBeta` and `StatisticsHelper.Erfc`.
 
-### 5.2 Current Behavior
+### 5.1 Scope
 
-`CalculateDiversityStatistics` counts a segregating site by comparing every sequence at one position against the first sequence's character at that position.[8] The method computes Tajima's numerator from `kHat = pi * length`, matching the test specification and correcting the common confusion between per-site `pi` and unnormalized `\hat{k}`.[6][8] The record field is spelled `SegregratingSites` in source and tests, and that typo is part of the public API.[6][7][8] The heterozygosity fields are repository-specific naming for Nei's bias-corrected and uncorrected per-site gene-diversity calculations.[4][6][8]
+- Complete deletion (default): `S` counts segregating sites (not the minimum number of mutations) at multi-allelic columns, as in `pegas` and `scikit-allel`.
+- Available case: theta and D use the mutation count `sum (k_i - 1)`, as pixy 2.2.6; `SegregratingSites` still reports the number of polymorphic columns.
 
-### 5.3 Conformance to Theory / Spec
+## 6. Edge Cases
 
-**Implemented (verbatim from the cited theory/spec):**
-
-- Per-site nucleotide diversity `pi` as the average pairwise difference rate.[1][8]
-- Per-site Watterson's theta `theta_W = S / (a_n L)`.[2][8]
-- Tajima's D using the unnormalized `\hat{k}` numerator and the standard variance constants.[3][6][8]
-- Expected heterozygosity and Nei's bias-corrected gene diversity averaged across sites.[4][8]
-
-**Intentionally simplified:**
-
-- Sequence comparison is a direct position-by-position character comparison with no ambiguity-code, gap, or missing-data model; **consequence:** callers must pre-normalize aligned sequence data before interpreting these statistics biologically.
-
-**Not implemented:**
-
-- Significance or p-value calculation for Tajima's D; **users should rely on:** no current alternative.
-
-### 5.4 Deviations and Assumptions
-
-| # | Item | Type | Impact | Status | Notes |
-|---|------|------|--------|--------|-------|
-| 1 | Equal-length aligned sequences are assumed rather than validated explicitly | Assumption | Shorter sequences can produce invalid indexing or uninterpretable site-wise comparisons | accepted | The implementation uses the first sequence length and indexes every other sequence at the same positions.[8] |
-
-## 6. Edge Cases and Limitations
-
-### 6.1 Edge Cases
-
-| Case | Expected Behavior | Rationale |
-|------|-------------------|-----------|
-| Empty input | All diversity metrics are `0`, and `SampleSize = 0` | The integrated method special-cases fewer than two sequences.[6][7][8] |
-| Single sequence | All diversity metrics are `0`, and `SampleSize = 1` | Pairwise and segregating-site statistics are undefined for `n < 2`.[6][7][8] |
-| Identical sequences | `pi = 0`, `theta_W = 0`, `TajimasD = 0`, and `SegregratingSites = 0` | There are no pairwise differences or polymorphic positions.[1][2][6][7] |
-| Two sequences that differ at every position | `pi = 1.0` | Every site contributes one mismatch in the only unordered pair.[1][6][7] |
-| `sampleSize = 2` for `CalculateTajimasD` | Returns `0` | The repository requires `n >= 3` for Tajima's D.[3][6][8] |
-
-### 6.2 Limitations
-
-These routines assume aligned sequences and compare characters exactly as stored, without modeling ambiguous nucleotides, indels, recombination, or missing data.[1][2][3][8] Tajima's D is reported as a statistic only; the repository does not provide a significance test or p-value layer on top of it.[6][8]
+| Case | Expected Behavior |
+|------|-------------------|
+| Empty input or one sequence | All statistics `NaN`, `S = 0`, `SampleSize` = 0 or 1 |
+| Identical sequences (n >= 2) | `pi = 0`, `theta_W = 0`, `S = 0`, `TajimasD = NaN` |
+| `n = 2` or `n = 3` | `TajimasD = NaN` |
+| No complete column | `AnalyzedSites = 0`, statistics `NaN` |
+| Unequal lengths | `ArgumentException` |
 
 ## 7. Examples and Related Material
 
@@ -241,3 +223,7 @@ which matches both the reference walk-through and the repository tests.[3][5][6]
 6. [POP-DIV-001.md](../../../tests/TestSpecs/POP-DIV-001.md)
 7. [PopulationGeneticsAnalyzer_Diversity_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Population/PopulationGeneticsAnalyzer_Diversity_Tests.cs)
 8. [PopulationGeneticsAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
+9. Paradis, E. pegas (R/tajima.test.R, R/nuc.div.R, R/theta.R, R/heterozygosity.R). https://github.com/cran/pegas
+10. Miles, A. et al. scikit-allel 1.3 (`allel.stats.diversity`, `heterozygosity_observed`).
+11. Korunes, K. L., and K. Samuk. 2021. pixy: Unbiased estimation of nucleotide diversity and divergence in the presence of missing data. Molecular Ecology Resources. https://doi.org/10.1111/1755-0998.13326
+12. Bailey, N., L. Stevison, and K. Samuk. 2025. Correcting for bias in estimates of theta_w and Tajima's D from missing data in next-generation sequencing. Molecular Ecology Resources, e14104. https://doi.org/10.1111/1755-0998.14104 ; code https://github.com/ksamuk/pixy (MIT)
