@@ -102,7 +102,13 @@ public sealed class ProvenanceLog
     /// <summary>Statement carried by every record and by the rendered block.</summary>
     public const string Disclaimer = "Research-grade, alpha, not for clinical or diagnostic use.";
 
-    private const string FileName = "provenance.jsonl";
+    /// <summary>Name of the log file inside the reserved directory.</summary>
+    public const string LogFileName = "provenance.jsonl";
+
+    /// <summary>Name of the lock file inside the reserved directory that serializes appends across processes.</summary>
+    public const string LockFileName = "provenance.lock";
+
+    private const string FileName = LogFileName;
     private static readonly object Gate = new();
 
     private readonly WorkspaceRoot _root;
@@ -121,6 +127,13 @@ public sealed class ProvenanceLog
             using var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read);
             stream.Write(line);
         }
+    }
+
+    /// <summary>Reads all records in call order, or the last <paramref name="last"/> of them.</summary>
+    public IReadOnlyList<ProvenanceRecord> Read(int? last, out int skippedLines)
+    {
+        skippedLines = 0;
+        return Read(last);
     }
 
     /// <summary>Reads all records in call order, or the last <paramref name="last"/> of them.</summary>

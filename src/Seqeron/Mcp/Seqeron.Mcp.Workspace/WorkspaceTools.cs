@@ -7,7 +7,7 @@ namespace Seqeron.Mcp.Workspace;
 // Research-grade, alpha, not for clinical or diagnostic use.
 
 /// <summary>Result of <c>workspace_info</c>.</summary>
-public sealed record WorkspaceInfoResult(string Server, string Version, string ReservedDirectory, int MaxReadBytes, string Disclaimer);
+public sealed record WorkspaceInfoResult(string Server, string Version, string ReservedDirectory, int MaxReadBytes, int DefaultReadBytes, string Disclaimer);
 
 /// <summary>Result of <c>workspace_read_text</c>.</summary>
 public sealed record ReadTextResult(string Handle, long Size, string Text, bool Truncated);
@@ -33,7 +33,7 @@ public sealed class WorkspaceTools(WorkspaceContext workspace)
     [McpServerTool(Name = "workspace_info", Title = "Workspace — Info", ReadOnly = true)]
     [Description("Describe this server's workspace: server name and version, the reserved directory name and the read cap. Never reveals the root path. Research-grade, alpha, not for clinical or diagnostic use.")]
     public WorkspaceInfoResult WorkspaceInfo() =>
-        new(workspace.ServerName, workspace.ServerVersion, WorkspaceRoot.ReservedDirectory, MaxReadBytesLimit, ProvenanceLog.Disclaimer);
+        new(workspace.ServerName, workspace.ServerVersion, WorkspaceRoot.ReservedDirectory, MaxReadBytesLimit, MaxReadBytesLimit, ProvenanceLog.Disclaimer);
 
     [McpServerTool(Name = "workspace_list", Title = "Workspace — List", ReadOnly = true)]
     [Description("List files and directories of the workspace; links are listed but not followed. Research-grade, alpha, not for clinical or diagnostic use.")]
@@ -45,14 +45,16 @@ public sealed class WorkspaceTools(WorkspaceContext workspace)
     [McpServerTool(Name = "workspace_describe", Title = "Workspace — Describe File", ReadOnly = true)]
     [Description("Return the handle of a workspace file: root-relative path, size in bytes and SHA-256 (64 lower-case hex). Research-grade, alpha, not for clinical or diagnostic use.")]
     public FileHandle WorkspaceDescribe(
-        [Description("Root-relative file handle with '/' separators (no '..', no absolute or drive paths, no backslash).")] string handle) =>
-        workspace.Root.Describe(handle);
+        [Description("Root-relative file handle with '/' separators (no '..', no absolute or drive paths, no backslash).")] string handle,
+        CancellationToken cancellationToken = default) =>
+        workspace.Root.Describe(handle, cancellationToken);
 
     [McpServerTool(Name = "workspace_read_text", Title = "Workspace — Read Text", ReadOnly = true)]
     [Description("Read the beginning of a workspace file as UTF-8 text, at most maxBytes bytes; a multi-byte character is never split and Truncated tells whether more data exists. Research-grade, alpha, not for clinical or diagnostic use.")]
     public ReadTextResult WorkspaceReadText(
         [Description("Root-relative file handle with '/' separators.")] string handle,
-        [Description("Maximum number of bytes to read (1 to 1,048,576; default 65,536).")] int maxBytes = DefaultMaxReadBytes)
+        [Description("Maximum number of bytes to read (1 to 1,048,576; default 65,536).")] int maxBytes = DefaultMaxReadBytes,
+        CancellationToken cancellationToken = default)
     {
         if (maxBytes < 1 || maxBytes > MaxReadBytesLimit)
             throw new ArgumentOutOfRangeException(nameof(maxBytes), $"maxBytes must be between 1 and {MaxReadBytesLimit}.");
@@ -63,6 +65,7 @@ public sealed class WorkspaceTools(WorkspaceContext workspace)
         int filled = 0;
         while (filled < buffer.Length)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             int read = stream.Read(buffer, filled, buffer.Length - filled);
             if (read == 0) break;
             filled += read;
@@ -78,8 +81,9 @@ public sealed class WorkspaceTools(WorkspaceContext workspace)
     public FileHandle WorkspaceWriteText(
         [Description("Root-relative file handle with '/' separators.")] string handle,
         [Description("Text to write, encoded as UTF-8.")] string text,
-        [Description("Replace the file if it exists (default false).")] bool overwrite = false) =>
-        workspace.Root.Write(handle, new UTF8Encoding(false).GetBytes(text ?? string.Empty), overwrite);
+        [Description("Replace the file if it exists (default false).")] bool overwrite = false,
+        CancellationToken cancellationToken = default) =>
+        workspace.Root.Write(handle, new UTF8Encoding(false).GetBytes(text ?? string.Empty), overwrite, cancellationToken);
 
     [McpServerTool(Name = "job_status", Title = "Jobs — Status", ReadOnly = true)]
     [Description("State (Working, Completed, Failed, Cancelled), last progress, outputs and error of a long-running job. Research-grade, alpha, not for clinical or diagnostic use.")]
