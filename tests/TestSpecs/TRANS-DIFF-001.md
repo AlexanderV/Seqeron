@@ -54,16 +54,18 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `FindDifferentiallyExpressed(condition1, condition2, alpha, log2FoldChangeThreshold)` | TranscriptomeAnalyzer | **Canonical** | Welch t-test + BH FDR + two-criterion DE gate |
-| `CalculateFoldChange(expression1, expression2)` | TranscriptomeAnalyzer | **Canonical** | log₂((mean2+c)/(mean1+c)), sign = up-in-2 |
-| `AnalyzeDifferentialExpression` | TranscriptomeAnalyzer | Variant | same test, sorted, pseudocount 0.01 |
-| `FindDifferentiallyExpressedModerated` | TranscriptomeAnalyzer | **Canonical** | moderated t-test (limma) |
+| `FindDifferentiallyExpressed(genes, alpha, log2FoldChangeThreshold, pseudocount)` | TranscriptomeAnalyzer | **Canonical** | Welch t-test + BH FDR + two-criterion DE gate |
+| `CalculateFoldChange(expression1, expression2, pseudocount)` | TranscriptomeAnalyzer | **Canonical** | log₂((mean2+c)/(mean1+c)), sign = up-in-2 |
+| `AnalyzeDifferentialExpression` | TranscriptomeAnalyzer | Variant | calls `FindDifferentiallyExpressed`; sorted by p-value |
+| `FindDifferentiallyExpressedModerated` | TranscriptomeAnalyzer | **Canonical** | moderated t-test (limma `eBayes`), with `meanVarianceTrend` limma-trend |
+| `FitCountModel`, `CountModel.WaldTest`, `LikelihoodRatioTest`, `ShrinkFoldChanges`, `CountModelDesign` | TranscriptomeAnalyzer | **Canonical** | count model with any design |
 | `FindDifferentiallyExpressedFromCounts`, `CalculateSizeFactors` | TranscriptomeAnalyzer | **Canonical** | negative binomial model (DESeq2) |
 | `PerformOverRepresentationAnalysis` | TranscriptomeAnalyzer | **Canonical** | exact hypergeometric test + BH |
 | `CalculateEnrichmentScore` (2), `PerformGeneSetEnrichmentAnalysis` | TranscriptomeAnalyzer | **Canonical** | GSEA |
 | `CalculatePearsonCorrelation`, `BuildCoExpressionNetwork`, `ClusterGenesByExpression` | TranscriptomeAnalyzer | **Canonical** | co-expression |
 | `PerformPCA`, `AnalyzePrincipalComponents`, `CalculateQualityMetrics` | TranscriptomeAnalyzer | **Canonical** | sample overview |
-| `Trigamma`, `TrigammaInverse`, `HypergeometricUpperTail`, `BenjaminiHochbergAdjust`, `PearsonCorrelation`, `Lowess` | StatisticsHelper | Helper | shared statistics |
+| `Trigamma`, `TrigammaInverse`, `HypergeometricUpperTail`, `BenjaminiHochbergAdjust`, `PearsonCorrelation`, `Lowess`, `FQuantile`, `TryCholesky` | StatisticsHelper | Helper | shared statistics |
+| `LocalRegression`, `NaturalCubicSpline` | Infrastructure | Helper | trends of a variance over the mean |
 
 ---
 
@@ -104,6 +106,14 @@
 | M16 | Clustering | 6 profiles, k = 1..5, 9 | R `cutree` partitions; mean correlations; order independence | R `hclust` |
 | M17 | PCA | 4 samples × 5 genes | scores, loadings, variances | R `prcomp` |
 | M18 | Statistics helpers | trigamma, hypergeometric tail (also all cases N ≤ 9), BH with NaN, Pearson, LOWESS | R values, enumeration | R `stats` |
+| M19 | Count model, local trend | 60 genes 3 vs 3, where the parametric trend oscillates (seed 17) or has a negative coefficient (seed 52) | all values of DESeq2; p within 3e-3 and 7e-3 | DESeq2 |
+| M20 | limma-trend | 5, 12, 35 and 40 genes (line, 3 and 4 degrees of freedom); 7 genes of equal variance | p-values of limma; prior variance exp(ln 2 − ψ(2)) | limma `eBayes(trend = TRUE)` |
+| M21 | GSEA FDR q-value | 5 scores with 20 null scores; 4 sets on 12 genes | 0.5, 0.75, 5/6, 0.5, 0.75; 0.0588, 0.1852, 0.1895, 0.2473 | gseapy; enumeration |
+| M22 | Local regression, natural spline | 14 points, 9 positions inside and outside the range; 6 points | values of locfit and `ns` | locfit, R `splines` |
+| M23 | Count model with any design | 60 genes each: batch + three groups, unbalanced; age + three groups; three groups of 8 with outliers | contrasts over the reference and between other levels, LRT, both shrinkages, prior scales | DESeq2, PyDESeq2, statsmodels |
+| M24 | Parametrisation | another reference level; cell means as matrix | the same contrasts and LRT | definition |
+| M25 | s-values | data of M23 | Φ(−\|mode\|/deviation); mean over the better genes | Stephens 2016; Zhu et al. 2019 |
+| M26 | F quantile, Cholesky factor | 6 quantiles; 2 × 2 matrices | values of R `qf`; exact factor | R |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -115,8 +125,12 @@
 | S4 | Threshold gate | strong p but |log2FC| below threshold | not significant | two-criterion gate (INV-05) |
 
 | S5 | Invalid input | negative / non-finite expression, ragged profiles, background too small, duplicate genes, no replicate | exception | no defined result |
+| S8 | Degenerate trends | fewer than 3 genes, one mean, most points at one position | no trend, constant or null | |
 | S6 | Pearson degenerate | equal constants {0.1,0.1,0.1}; magnitudes 1e±100 | 0; ±1 | rounding of the mean, under- and overflow |
 | S7 | Options | correlation threshold, functional sets, outlier handling off, detection threshold, gene limits of GSEA | documented effect | |
+| S9 | Two-group method with shrinkage | both priors | posterior modes; the same p-values; threshold on the shrunken value | |
+| S10 | Shrinkage without differences | equal counts in both groups | 0, finite deviations | prior without width |
+| S11 | Designs | genes without reads, no genes, confounded or not nested designs, unknown names, other design, no residual df | NaN, empty, exception | |
 
 ### 4.3 COULD Tests (Nice to have)
 
@@ -154,7 +168,7 @@
 ### 5.3 Consolidation Plan
 
 - **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Annotation/TranscriptomeAnalyzer_DifferentialExpression_Tests.cs` — M1–M8, S1–S4, C1.
-- **Further files:** `Unit/Annotation/TranscriptomeAnalyzer_ExpressionStatistics_Tests.cs` (M9, M10, M13–M17, S5–S7), `Unit/Annotation/TranscriptomeAnalyzer_CountModel_Tests.cs` (M11, M12), `Unit/Core/StatisticsHelper_MultipleTesting_Tests.cs` (M18).
+- **Further files:** `Unit/Annotation/TranscriptomeAnalyzer_ExpressionStatistics_Tests.cs` (M9, M10, M13–M17, M20, M21, S5–S8), `Unit/Annotation/TranscriptomeAnalyzer_CountModel_Tests.cs` (M11, M12, M19), `Unit/Annotation/TranscriptomeAnalyzer_CountDesigns_Tests.cs` (M23–M25, S9–S11), `Unit/Core/StatisticsHelper_MultipleTesting_Tests.cs` (M18, M26), `Unit/Core/LocalRegression_Tests.cs` (M22, S8).
 - **Remove:** nothing (no pre-existing tests for these methods).
 
 ### 5.4 Final State After Consolidation
@@ -210,7 +224,7 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Fold-change pseudocount = 1 (degenerate zero-mean regularization) | CalculateFoldChange, C1 |
+| 1 | Fold-change pseudocount = 1 by default (as Seurat `FoldChange`; a parameter) | CalculateFoldChange, C1 |
 | 2 | <2 replicates per group ⇒ p-value = 1 (Welch precondition undefined) | FindDifferentiallyExpressed, S3 |
 | 3 | se = 0: equal means ⇒ p = 1, unequal means ⇒ p = 0 | FindDifferentiallyExpressed |
 
@@ -221,3 +235,14 @@ All three are degenerate-input conventions; none changes any non-degenerate (N�
 ## 7. Open Questions / Decisions
 
 1. Resolved 2026-12-23: the moderated t-test and the DESeq2 count model are implemented as opt-in methods next to the Welch test, which stays the default because it needs no other genes and accepts any normalised values.
+2. Resolved 2026-12-23: DESeq2 1.42.0 is the reference where it and PyDESeq2 differ (start of the trend iteration, prior with three or fewer residual degrees of freedom).
+
+---
+
+## 8. Additions of 2026-12-23 (DESeq2 oracle, pseudocount)
+
+| Test | Expected values from |
+|------|----------------------|
+| `Counts_MatchDESeq2` (3 against 3 with outliers in the trend; 2 against 2 with a wide prior) | DESeq2 1.42.0, `diff_deseq2_oracle.R` |
+| `Counts_LargeDispersion_HasTheMaximumLikelihoodFoldChange` | ratio of the group means |
+| `DifferentialExpression_BothMethodsGiveTheSameResults`, `FoldChange_Pseudocount` | definition |

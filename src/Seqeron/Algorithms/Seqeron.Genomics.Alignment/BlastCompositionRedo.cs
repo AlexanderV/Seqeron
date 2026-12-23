@@ -23,7 +23,14 @@ public static class BlastCompositionRedo
     /// <param name="GappedLambda">Unscaled gapped λ (BLOSUM62 11/1: 0.267).</param>
     /// <param name="CutoffScoreMin">Hit-saving <c>cutoff_score_min</c> (unscaled), used when <paramref name="SumStatistics"/> is on; otherwise the cut-off is 1.</param>
     /// <param name="SumStatistics"><c>do_sum_stats</c>.</param>
-    public readonly record struct Settings(BlastCompositionAdjustment.Mode Mode, double GappedLambda, int CutoffScoreMin, bool SumStatistics);
+    public readonly record struct Settings(BlastCompositionAdjustment.Mode Mode, double GappedLambda, int CutoffScoreMin, bool SumStatistics)
+    {
+        /// <summary>
+        /// SEG variant of the subject filter. The default keeps every segment of a left trim; <see cref="SegCompatibility.BlastPlus"/>
+        /// drops the ones that the BLAST+ binary loses.
+        /// </summary>
+        public SegCompatibility SegCompatibility { get; init; }
+    }
 
     /// <summary>One alignment realigned with the adjusted matrix (absolute 0-based coordinates in the translated frame, exclusive ends).</summary>
     public sealed class Aligned
@@ -127,7 +134,7 @@ public static class BlastCompositionRedo
                     subject = new byte[window.End - window.Begin];
                     Array.Copy(frameAll, window.Begin, subject, 0, subject.Length);
                     if (subjectMaybeBiased && !(nearIdentical && TestNearIdentical(subject, window.Begin, queryData, queryWords, window.Aligns[0])))
-                        subjectMaybeBiased = BlastSeg.MaskSequence(subject, 0, subject.Length);
+                        subjectMaybeBiased = BlastSeg.MaskSequence(subject, 0, subject.Length, settings.SegCompatibility);
                 }
                 if (!IsContained(inAlign, results, lambdaScaled))
                 {

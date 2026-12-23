@@ -56,7 +56,7 @@ a **dual-mode** recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` 
 | Counts + gene lengths → TPM & FPKM | `calculate_tpm` / `TranscriptomeAnalyzer.CalculateTPM` |
 | Make sample columns comparable (rank-based) | `quantile_normalize` / `TranscriptomeAnalyzer.QuantileNormalize` |
 | Variance-stabilize expression values | `log2_transform` / `TranscriptomeAnalyzer.Log2Transform` |
-| Two-group differential expression (log2FC + Welch t / moderated t / count model + BH FDR) | `differential_expression` / `TranscriptomeAnalyzer.AnalyzeDifferentialExpression` |
+| Two-group differential expression (log2FC + Welch t / moderated t (± trend) / count model + BH FDR) | `differential_expression` / `TranscriptomeAnalyzer.AnalyzeDifferentialExpression` |
 | PCA of samples (PC1/PC2 + variance explained) | `perform_pca` / `TranscriptomeAnalyzer.PerformPCA` |
 | Average-linkage clustering of gene profiles | `cluster_genes_by_expression` / `TranscriptomeAnalyzer.ClusterGenesByExpression` |
 | Pearson r between two expression vectors | `pearson_correlation` / `TranscriptomeAnalyzer.CalculatePearsonCorrelation` |
@@ -79,7 +79,7 @@ a **dual-mode** recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` 
 1. **[MCP]** `calculate_tpm`(geneCounts=[{geneId,rawCount,length}]) → per-gene `{tpm,fpkm}`.
 2. **[MCP]** `quantile_normalize`(samples=number[][]) → matched sample distributions; then
    `log2_transform`(values, pseudocount?=1) → log2 values for PCA, clustering and `moderated-t`.
-3. **[MCP]** `differential_expression`(expressionData=[{geneId,group1[],group2[]}], foldChangeThreshold?=1.0, pValueThreshold?=0.05, method?="welch-t") → per-gene `{log2FoldChange, pValue, adjustedPValue, isSignificant, regulation}`. `method`: `welch-t` = the quantile-normalized linear values, not log2 (it forms the log ratio itself); `moderated-t` = log2 values (few replicates); `negative-binomial` = raw counts (DESeq2 model).
+3. **[MCP]** `differential_expression`(expressionData=[{geneId,group1[],group2[]}], foldChangeThreshold?=1.0, pValueThreshold?=0.05, method?="welch-t") → per-gene `{log2FoldChange, pValue, adjustedPValue, isSignificant, regulation}`. `method`: `welch-t` = the quantile-normalized linear values, not log2 (it forms the log ratio itself); `moderated-t` = log2 values (few replicates), `moderated-t-trend` = the same for log2 counts per million, whose variance falls with the mean (limma-trend); `negative-binomial` = raw counts (DESeq2 model).
 - **[C# API]** `TranscriptomeAnalyzer.CalculateTPM` → `.QuantileNormalize` → `.AnalyzeDifferentialExpression` (linear values), or `.Log2Transform` → `.FindDifferentiallyExpressedModerated`; raw counts → `.FindDifferentiallyExpressedFromCounts`.
 ```
 Provenance

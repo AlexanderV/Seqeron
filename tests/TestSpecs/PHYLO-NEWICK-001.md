@@ -179,10 +179,10 @@ These are intentional scope boundaries, documented with their spec basis.
 
 | Limitation | Spec Reference | Rationale |
 |------------|---------------|-----------|
-| Quoted names (serializer) | Olsen: `quoted_label ==> ' string '`; serializer never quotes. `ParseNewick` reads single-quoted labels and whitespace between tokens (B13 F52, see "Post-completion addition" below) | Serializer out of scope |
-| No `[]` comments | Wikipedia Notes: "Comments are enclosed in square brackets"; not implemented | Out of scope; no use case for comment parsing |
-| No underscore→blank | PHYLIP: "underscore stands for a blank"; not implemented | Out of scope; no taxa use underscores |
-| F4 branch length precision | Wikipedia Grammar: `Length → ":" number`; spec imposes no precision limit; F4 chosen for readability | Adequate for UPGMA/NJ round-trip (±0.00005); matches typical bioinformatics output |
+| Quoted names (serializer) | Olsen: `quoted_label ==> ' string '`. Resolved (B16 review): `ToNewick` single-quotes labels with blanks or `( ) [ ] ' : ; , _` and doubles `'`; `ParseNewick` reads quoted labels and whitespace between tokens (B13 F52; see "B16 review addition" below) | Round-trips with `ParseNewick` |
+| `[]` comments | Wikipedia Notes: "Comments are enclosed in square brackets". Resolved (B16 review): `ParseNewick` skips nested `[...]` comments; `ToNewick` writes none | Comments carry no tree data |
+| Underscore → blank | PHYLIP: "underscore stands for a blank". Resolved (B16 review): `ParseNewick(newick, convertUnderscores: true)` applies the rule (default `false` keeps underscores); `ToNewick` quotes labels containing `_` | Opt-in, as Biopython and scikit-bio |
+| Branch length precision | Wikipedia Grammar: `Length → ":" number`; no precision limit. Resolved (B16 review): `ToNewick` writes the shortest invariant-culture round-trip form (`R`), no longer F4 | Lossless round-trip |
 
 ---
 

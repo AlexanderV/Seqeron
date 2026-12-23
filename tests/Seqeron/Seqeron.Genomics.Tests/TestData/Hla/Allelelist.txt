@@ -1,0 +1,21 @@
+# file: Allelelist.txt
+# date: 2099-01-01
+# version: IPD-IMGT/HLA 3.99.0
+# origin: https://example.invalid/synthetic/Allelelist.txt
+# repository: https://example.invalid/synthetic/Allelelist.txt
+# author: Seqeron test fixture (SYNTHETIC, not IPD-IMGT/HLA data)
+AlleleID,Allele
+HLA99001,A*90:01:01:01
+HLA99002,A*90:01:01:02N
+HLA99003,A*90:01:02
+HLA99004,A*90:02:01:01
+HLA99005,A*90:02:01:02L
+HLA99006,A*90:03
+HLA99007,B*91:01:01:01
+HLA99008,B*91:02:01Q
+HLA99009,MICA*090:01
+HLA99010,A*90:04:01:01
+HLA99011,A*90:05:01:01
+HLA99012,A*90:06:01:01
+HLA99013,B*91:03:01
+HLA99014,HFE*902

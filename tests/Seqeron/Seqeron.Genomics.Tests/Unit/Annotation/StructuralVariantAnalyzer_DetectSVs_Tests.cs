@@ -201,12 +201,10 @@ public class StructuralVariantAnalyzer_DetectSVs_Tests
     [Test]
     public void DetectSVs_MeetsMinSupport_EmitsOneDeletion()
     {
-        var pairs = new[]
-        {
-            Tuple("chr1", '+', "chr1", '-', insertSize: 5000),
-            Tuple("chr1", '+', "chr1", '-', insertSize: 5000),
-            Tuple("chr1", '+', "chr1", '-', insertSize: 5000),
-        };
+        // The supporters are staggered: BreakDancer needs an anchoring region longer than -s 7 bases.
+        var pairs = new[] { 0, 10, 20 }
+            .Select(o => ($"r{o}", "chr1", 1000 + o, '+', "chr1", 6000 + o, '-', 5000))
+            .ToArray();
 
         var svs = DetectSVs(pairs, Mean, Sd, Cutoff, clusterDistance: 500, minSupport: 2).ToList();
 
@@ -237,8 +235,118 @@ public class StructuralVariantAnalyzer_DetectSVs_Tests
     public void DetectSVs_NullInput_Throws()
     {
         Assert.Throws<ArgumentNullException>(
-            () => DetectSVs(null!, Mean, Sd, Cutoff).ToList(),
+            () => DetectSVs(((IEnumerable<(string, string, int, char, string, int, char, int)>)null!), Mean, Sd, Cutoff).ToList(),
             "Null read-pair input violates the precondition and must throw ArgumentNullException.");
+    }
+
+    #endregion
+
+    #region BreakDancerMax reference values
+
+    // Oracle: BreakDancerMax compiled from genome/breakdancer master (unmodified algorithm sources) and run
+    // on a BAM holding exactly these pairs (read length 100, mean 400, std 50, -q 35 with MAPQ 60).
+    // Its positions are 1-based; the values below are its Pos1-1 / Pos2-1, Type, Size, Score, num_Reads.
+    private static List<(string, string, int, char, string, int, char, int)> ReferenceScenario()
+    {
+        var pairs = new List<(string, string, int, char, string, int, char, int)>();
+        void Add(string c1, int p1, char s1, string c2, int p2, char s2, int insert) =>
+            pairs.Add(($"r{pairs.Count}", c1, p1, s1, c2, p2, s2, insert));
+
+        for (int i = 0; i < 400; i++) Add("chr1", 100 * i, '+', "chr1", 100 * i + 300, '-', 400);       // concordant
+        for (int i = 0; i < 5; i++) Add("chr1", 5000 + 12 * i, '+', "chr1", 9000 + 15 * i, '-', 4100 + 3 * i);
+        for (int i = 0; i < 4; i++) Add("chr1", 12000 + 20 * i, '+', "chr1", 12050 + 20 * i, '-', 150);
+        for (int i = 0; i < 3; i++) Add("chr1", 16000 + 30 * i, '+', "chr1", 18000 + 25 * i, '+', 2100 - 5 * i);
+        for (int i = 0; i < 3; i++) Add("chr1", 22000 + 18 * i, '-', "chr1", 24000 + 22 * i, '+', 2100 + 4 * i);
+        for (int i = 0; i < 4; i++) Add("chr1", 30000 + 25 * i, '+', "chr2", 7000 + 10 * i, '-', 0);
+        Add("chr1", 33000, '+', "chr1", 36000, '-', 3100);                                            // one pair only
+        Add("chr1", 38000, '+', "chr1", 38500, '-', 600);
+        Add("chr1", 38040, '+', "chr1", 38540, '-', 600);
+        return pairs;
+    }
+
+    private static readonly (string Chr1, int Pos1, string Chr2, int Pos2, SVType Type, int Size, int Score, int Reads)[] BreakDancerCalls =
+    {
+        ("chr1", 5143, "chr1", 9000, SVType.Deletion, 3706, 99, 5),
+        ("chr1", 12095, "chr1", 12110, SVType.Insertion, -249, 99, 4),
+        ("chr1", 16155, "chr1", 18145, SVType.Inversion, 1695, 85, 3),
+        ("chr1", 22000, "chr1", 24139, SVType.Duplication, 1704, 90, 3),   // BreakDancer "ITX"
+        ("chr1", 30075, "chr2", 7000, SVType.Translocation, -399, 99, 4),
+        ("chr1", 38135, "chr1", 38500, SVType.Deletion, 200, 52, 2),
+    };
+
+    private static IEnumerable<(string, int, string, int, SVType, int, int, int)> Rows(IEnumerable<StructuralVariant> svs) =>
+        svs.Select(v => (v.Chromosome, v.Start, v.Chromosome2 ?? v.Chromosome, v.End, v.Type,
+            v.SizeEstimate!.Value, (int)v.Quality, v.SupportingReads));
+
+    [Test]
+    public void DetectSVs_ReferenceScenario_MatchesBreakDancerMax()
+    {
+        var svs = DetectSVs(ReferenceScenario(), Mean, Sd, Cutoff, readLength: 100).ToList();
+
+        Assert.That(Rows(svs), Is.EqualTo(BreakDancerCalls.Select(c =>
+            (c.Chr1, c.Pos1, c.Chr2, c.Pos2, c.Type, c.Size, c.Score, c.Reads))));
+        Assert.Multiple(() =>
+        {
+            Assert.That(svs.Select(v => v.Id), Is.EqualTo(new[] { "SV1", "SV2", "SV3", "SV4", "SV5", "SV6" }));
+            Assert.That(svs.Select(v => v.Length), Is.EqualTo(new[] { 3706, 249, 1990, 2139, 0, 200 }));
+            Assert.That(svs[4].Chromosome2, Is.EqualTo("chr2"), "a translocation keeps its second chromosome");
+            Assert.That(svs[0].Chromosome2, Is.Null);
+        });
+    }
+
+    // Mates may be listed in either order (SAM read 1 / read 2 is arbitrary); signed TLEN is accepted.
+    [Test]
+    public void DetectSVs_SwappedMatesAndSignedInsertSize_GiveTheSameCalls()
+    {
+        var swapped = ReferenceScenario()
+            .Select((p, i) => i % 2 == 0
+                ? (p.Item1, p.Item5, p.Item6, p.Item7, p.Item2, p.Item3, p.Item4, -p.Item8)
+                : p)
+            .ToList();
+
+        var svs = DetectSVs(swapped, Mean, Sd, Cutoff, readLength: 100).ToList();
+
+        Assert.That(Rows(svs), Is.EquivalentTo(BreakDancerCalls.Select(c =>
+            (c.Chr1, c.Pos1, c.Chr2, c.Pos2, c.Type, c.Size, c.Score, c.Reads))));
+    }
+
+    [Test]
+    public void ClassifySV_ConcordantPairListedReverseMateFirst_IsNotADuplication()
+    {
+        var pair = new ReadPairSignature("r", "chr1", 1300, '-', "chr1", 1000, '+', -400, true);
+
+        Assert.That(ClassifySV(pair, Mean, Sd, Cutoff), Is.EqualTo(SVType.ComplexRearrangement));
+        Assert.That(FindDiscordantPairs(new[] { ("r", "chr1", 1300, '-', "chr1", 1000, '+', -400) }, Mean, Sd, Cutoff),
+            Is.Empty);
+    }
+
+    // Mate-pair library: reverse-forward is the concordant orientation (DELLY: signatures are relative to the
+    // library orientation).
+    [Test]
+    public void ClassifySV_MatePairLibrary_UsesOutwardOrientation()
+    {
+        var outward = new ReadPairSignature("r", "chr1", 1000, '-', "chr1", 6000, '+', 5000, true);
+        var inward = new ReadPairSignature("r", "chr1", 1000, '+', "chr1", 4000, '-', 3000, true);
+
+        Assert.That(ClassifySV(outward, 3000, 300, matePairLibrary: true), Is.EqualTo(SVType.Deletion));
+        Assert.That(ClassifySV(inward, 3000, 300, matePairLibrary: true), Is.EqualTo(SVType.Duplication));
+    }
+
+    // Two libraries analysed jointly: splitting the support over two identical libraries leaves the calls in place.
+    [Test]
+    public void DetectSVs_TwoLibraries_PoolSupport()
+    {
+        var all = ReferenceScenario();
+        var libraries = new[]
+        {
+            new PairedEndLibrary(all.Where((_, i) => i % 2 == 0).ToList(), Mean, Sd),
+            new PairedEndLibrary(all.Where((_, i) => i % 2 == 1).ToList(), Mean, Sd),
+        };
+
+        var svs = DetectSVs(libraries, readLength: 100).ToList();
+
+        Assert.That(svs.Select(v => (v.Start, v.Type, v.SupportingReads)),
+            Is.EqualTo(BreakDancerCalls.Select(c => (c.Pos1, c.Type, c.Reads))));
     }
 
     #endregion

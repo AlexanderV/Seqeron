@@ -26,8 +26,11 @@ Males are hemizygous (counted by their allele, A or B), females carry AA, AB or 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `variantId` | string | Yes | Variant identifier |
-| `maleA`, `maleB` | integer | Yes | Males carrying allele A / B |
-| `femaleAA`, `femaleAB`, `femaleBB` | integer | Yes | Female genotype counts |
+| `maleA` | integer | Yes | Males carrying allele A |
+| `maleB` | integer | Yes | Males carrying allele B |
+| `femaleAA` | integer | Yes | AA females |
+| `femaleAB` | integer | Yes | Heterozygous (AB) females |
+| `femaleBB` | integer | Yes | BB females |
 | `significanceLevel` | number | No | α in [0, 1] (default 0.05) |
 | `method` | string | No | `exact` (default), `midp` or `chisquare` |
 

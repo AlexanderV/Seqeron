@@ -25,7 +25,7 @@ public class AnnotateSvsTests
     [Test]
     public void AnnotateSvs_Binding_InvokesSuccessfully()
     {
-        // Deletion overlapping an exon -> HIGH impact, pathogenic (StructuralVariantAnalyzer.DetermineImpact).
+        // Deletion covering the whole gene -> VEP transcript_ablation (HIGH); pathogenicity is not assessed.
         var vs = new List<StructuralVariantDto> { Sv("Deletion", 100, 500) };
         var gs = new List<SvGeneInputDto> { Gene(200, 400, (250, 300)) };
 
@@ -39,7 +39,8 @@ public class AnnotateSvsTests
             Assert.That(a.AffectedGenes, Is.EquivalentTo(new[] { "GENE1" }));
             Assert.That(a.AffectedExons, Is.EquivalentTo(new[] { "GENE1:exon1" }));
             Assert.That(a.FunctionalImpact, Is.EqualTo("HIGH"));
-            Assert.That(a.IsPathogenic, Is.True);
+            Assert.That(a.Consequences, Is.EqualTo(new[] { "TranscriptAblation" }));
+            Assert.That(a.IsPathogenic, Is.False);
         });
     }
 
@@ -61,7 +62,7 @@ public class AnnotateSvsTests
     }
 
     [Test]
-    public void AnnotateSvs_NoGeneOverlap_IsLow()
+    public void AnnotateSvs_NoGeneOverlap_IsIntergenicModifier()
     {
         var vs = new List<StructuralVariantDto> { Sv("Deletion", 1000, 2000) };
         var gs = new List<SvGeneInputDto> { Gene(200, 400, (250, 300)) };
@@ -70,7 +71,7 @@ public class AnnotateSvsTests
         Assert.Multiple(() =>
         {
             Assert.That(a.AffectedGenes, Is.Empty);
-            Assert.That(a.FunctionalImpact, Is.EqualTo("LOW"));
+            Assert.That(a.FunctionalImpact, Is.EqualTo("MODIFIER"));
             Assert.That(a.IsPathogenic, Is.False);
         });
     }

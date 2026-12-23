@@ -196,3 +196,57 @@ count matrices of 40–60 genes (114 agree to 5e-5 in every p-value; in the othe
 
 - **2026-06-13**: Initial documentation.
 - **2026-12-23**: Moderated t-test, count model, over-representation, GSEA, clustering and PCA added.
+
+### Dispersion trend, prior and pseudocount (2026-12-23)
+
+- Love et al. (2014), Methods, "Dispersion trend": at each iteration genes with a ratio of dispersion to fitted value outside
+  [10⁻⁴, 15] are left out. The first trend is not given; the coefficients printed by DESeq2 1.42.0 for 120 random designs are
+  reproduced best by 0.1 + 1/μ among the starting values tried (110 within 1 %).
+- Same, "Three or less residuals degrees of freedom": the logarithmic residuals are matched to ln χ²(m − p) − ln(m − p) + N(0, σ²) by the
+  smallest Kullback-Leibler divergence over a grid of σ². The largest value that DESeq2 returned was 8.
+- DESeq2 output: `tools/review/oracles/B19/diff_deseq2_oracle.R`. DESeq2 was only run.
+- Pseudocount: Seurat reference, `FoldChange`, `pseudocount.use = 1`, "added to averaged expression values when calculating logFC"
+  (https://satijalab.org/seurat/reference/foldchange). This replaces Assumption 1.
+
+### Local trend, limma-trend and GSEA q-value (2026-12-23)
+
+Programs were run, their GPL/LGPL source was not read; the manual pages, papers and output are the sources.
+
+- **Local trend.** DESeq2 substitutes the local fit when the parametric one fails (`fitType` "local" in the output of the three designs
+  below). Manual page of `estimateDispersions`: a local regression of log dispersion on log mean, weighted by the mean (locfit defaults: quadratic, tricube, nearest-neighbour fraction 0.7). From
+  the output of locfit 1.5-9.8: bandwidth = distance to the ⌊0.7n⌋-th nearest point; fits at the ends of the range and at the
+  midpoints of all cells longer than 0.8 bandwidths (`rbox(cut = 0.8)`); cubic Hermite interpolation; outside the range the global
+  weighted quadratic plus a linear continuation of the difference. Equal to `dispFit` of DESeq2 within 6e-9 for 10, 30 and 100
+  genes. DESeq2 uses genes with a dispersion above 1e-6.
+- **When the parametric fit fails.** 1500 random inputs to `estimateDispersionsFit`: local for a negative coefficient and for more than
+  10 rounds without convergence (seen: at most 10 rounds with a parametric result, at least 13 otherwise).
+
+  | Design | Largest p-value difference before | Now |
+  |--------|------|-----|
+  | 3v3, seed 17 | 0.182 | 0.0023 |
+  | 3v3, seed 52 | 0.412 | 0.0053 |
+  | 8v7, seed 55 | 0.131 | 0.077 (the choice of the trend is not stable in DESeq2 itself, see the algorithm document, §5.4 item 7) |
+
+- **limma-trend.** Law et al. (2014), "limma-trend": "the genewise variances are squeezed towards a global mean-variance trend curve
+  instead towards a constant pooled variance", "we model the trend using a regression spline". The degrees of freedom of the spline
+  (natural, `splines::ns`) were identified by testing 1 to 7 on the output of `fitFDist` for 38 inputs. 40 random data sets of
+  3 to 1000 genes: relative difference of every p-value at most 2e-11 (limma 3.58.1).
+- **GSEA q-value.** Subramanian et al. (2005), Appendix, "Multiple Hypothesis Testing", step 4: "the ratio of the percentage of all
+  (S, π) with NES(S, π) ≥ 0, whose NES(S, π) ≥ NES*, divided by the percentage of observed S with NES(S) ≥ 0, whose NES(S) ≥ NES*, and
+  similarly if NES(S) = NES* ≤ 0". Identical to gseapy 1.3.2 (`gsea_fdr`) on 20 random score tables.
+
+### Designs, likelihood-ratio test and fold-change shrinkage (2026-12-23)
+
+- Love et al. (2014), "Contrasts": β^c = c'β, SE = √(c'Σc). "Hypothesis tests for differential expression": the likelihood-ratio test is an option
+  that fits a reduced model; manual page of `nbinomLRT`: difference in deviance against χ² on the difference of the residual degrees of
+  freedom. Manual page of `estimateDispersionsGeneEst`: linear means when the design has as many groups as columns, else one fit of the model.
+- Same, "Empirical prior estimate": σ_r = Q_|β|(1 − p)/Q_N(1 − p/2), p = 0.05, "extreme LFC values (|β| > log(2)·10, or 10 on the base 2 scale)
+  are excluded". Manual page of `nbinomWaldTest`: since the paper the quantile is weighted by 1/(1/μ̄ + α_tr). With both the
+  variances of DESeq2 1.42.0 are reproduced to every printed digit from its own estimates.
+- Zhu et al. (2019; preprint https://www.biorxiv.org/content/10.1101/303255v1.full), "Adaptive shrinkage estimator": Cauchy prior on one
+  coefficient, scale from the equation of Efron and Morris, posterior mode, Laplace approximation, local false sign rate and s-value.
+  The limit 1 of the scale and the N(0, 15²) prior of the other coefficients are those of PyDESeq2 0.7.0 `lfc_shrink`. The R package
+  apeglm was not available, so the s-values are checked against their definition only.
+- Results on 120 simulated designs (11640 genes): algorithm document, §5.4 items 10–12. `diff_design_oracle.py`, `diff_design_oracle.R`.
+- The two-group method gives the same values as before within 6e-6 on 148 designs, except for 8v7s55, where the choice of the trend is a matter
+  of chance (see the table above): its largest p-value difference from DESeq2 is now 0.003.

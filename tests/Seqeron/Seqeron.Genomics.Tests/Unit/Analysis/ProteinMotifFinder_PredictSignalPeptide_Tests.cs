@@ -243,6 +243,38 @@ public class ProteinMotifFinder_PredictSignalPeptide_Tests
         Assert.That(sp, Is.Not.Null, "A 15-residue sequence still yields a windowed result");
     }
 
+    // U+017F (long s) is not Ser: it has no matrix row, like X (char.ToUpperInvariant folds it to 'S').
+    [Test]
+    public void PredictSignalPeptide_LongS_IsScoredAsUnknownResidue()
+    {
+        string WithMinusEleven(char residue) => Ach2Drome[..30] + residue + Ach2Drome[31..];
+
+        double longS = PredictSignalPeptide(WithMinusEleven('\u017F'))!.Value.Score;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(longS, Is.EqualTo(PredictSignalPeptide(WithMinusEleven('X'))!.Value.Score));
+            Assert.That(longS, Is.Not.EqualTo(PredictSignalPeptide(WithMinusEleven('S'))!.Value.Score));
+        });
+    }
+
+    [Test]
+    public void PredictSignalPeptide_LongS_IsKeptInSignalSequence()
+    {
+        // Residue 5 lies in the signal sequence but outside the -13..+2 window.
+        var sp = PredictSignalPeptide(Ach2Drome[..4] + '\u017F' + Ach2Drome[5..]);
+
+        Assert.That(sp!.Value.SignalSequence, Is.EqualTo("MAPG\u017FCTTRPRPIALLAHIWRHCKPLCLLLVLLLLCETVQA"));
+    }
+
+    [Test]
+    public void PredictSignalPeptide_LongS_IsKeptInWindowSequence()
+    {
+        var sp = PredictSignalPeptide(Ach2Drome[..30] + '\u017F' + Ach2Drome[31..]);
+
+        Assert.That(sp!.Value.WindowSequence, Is.EqualTo("LL\u017FLLLLCETVQANP"));
+    }
+
     #endregion
 
     #region Scan options, hit list and N-terminal windows (reference: EMBOSS 6.6.0 sigcleave binary)

@@ -106,3 +106,34 @@ After the fix all Stage-A branches are exercised: fold change (UP/DOWN/FLAT/zero
 - **Added:** moderated t-test (limma), negative binomial model (DESeq2), weighted enrichment score and pre-ranked GSEA.
 - **Reference values:** `tools/review/oracles/B19/diff_stats_oracle.R`, `diff_count_model_oracle.py`, `diff_gsea_oracle.py`.
 - **End-state: FIXED.**
+
+### Follow-up: DESeq2 as second oracle, pseudocount (2026-12-23)
+
+DESeq2 1.42.0 was run on the 120 random designs of `diff_count_model_oracle.py` and on 28 designs with 3 to 5 samples.
+
+| Point | Before | Now |
+|-------|--------|-----|
+| Trend iteration | started from a fit to all genes, as PyDESeq2: p-values more than 0.05 from DESeq2 in 31 of 117 designs | starts from 0.1 + 1/μ and selects the genes anew in every round (Love et al., "Dispersion trend"): at most 0.046, median 7e-4 |
+| Prior variance, ≤ 3 residual df | formula for larger designs (0.27 where DESeq2 has 1.51) | matches the distribution of the residuals as the paper describes: 1.52 |
+| Fold change with a large dispersion | could diverge (2^316 for counts 36, 588 / 76695, 0) | starts from the maximum of each group: 7.39 as DESeq2 |
+| Pseudocount | 0.01 or 1, by method | one parameter, 1 by default as Seurat; {0,0,0} vs {50,60,55} gives 5.81 instead of 12.4 |
+
+The six designs that differed from PyDESeq2 (3 against 3, seeds 4, 26, 31, 50, 52, 59): against DESeq2 the largest p-value
+difference is 0.002, 0.004, 0.009, 0.0002, not comparable (DESeq2 uses a local trend) and 0.0004. The independent filtering gives the
+adjusted p-values of DESeq2 exactly when it gets its p-values.
+
+### Follow-up: local trend, limma-trend, GSEA q-value (2026-12-23)
+
+| Point | Before | Now | Reference |
+|-------|--------|-----|-----------|
+| Dispersion trend without a parametric fit | exact search for a maximum, else the mean dispersion: p-values up to 0.41 from DESeq2 | reweighted least squares, whose failure selects a local regression, as DESeq2: 0.0023 and 0.0053 on the two designs; 8v7s55 0.077, where the choice in DESeq2 is not stable | DESeq2 1.42.0, locfit 1.5-9.8 |
+| Mean-variance trend of the moderated t-test | not implemented | `meanVarianceTrend`; MCP method `moderated-t-trend` | limma 3.58.1: ≤ 2e-11 relative |
+| GSEA FDR q-value | not implemented | `GeneSetEnrichment.FdrQValue` | gseapy 1.3.2, enumeration |
+
+### Follow-up: designs, likelihood-ratio test, fold-change shrinkage (2026-12-23)
+
+| Point | Before | Now | Reference |
+|-------|--------|-----|-----------|
+| Covariates, more than two groups | not implemented | `FitCountModel` with `CountModelDesign`; the two-group method calls it | DESeq2 1.42.0: median difference of a Wald p-value ≤ 4e-4 on 120 designs; PyDESeq2 ≤ 4e-4 for `~batch + condition` |
+| Contrasts, likelihood-ratio test | not implemented | `CountModel.WaldTest`, `LikelihoodRatioTest` | the same, statsmodels for the intercept-only model |
+| Fold-change shrinkage | not implemented | `ShrinkFoldChanges`, `foldChangePrior`, MCP `foldChangeShrinkage`; off by default | normal: DESeq2 `lfcShrink`; Cauchy: PyDESeq2 `lfc_shrink` (2e-6 for equal dispersions) |

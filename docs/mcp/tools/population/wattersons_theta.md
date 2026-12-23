@@ -18,7 +18,7 @@ Computes Watterson's per-site estimator `θ_W = S / (a₁ · L)`, where `a₁ = 
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L387](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L387)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [Diversity_Statistics.md](../../../algorithms/Population_Genetics/Diversity_Statistics.md)
 
 ## Input Schema

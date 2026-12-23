@@ -115,3 +115,9 @@
 | FS7 | Short / lowercase | "RK"; 12×e | none; NPE (0,11) | `tokenize` n = L−1 for short input |
 | FS8 | Invalid input | "", null, mask length ≠ L, region out of range / End<Start | ArgumentException / ArgumentOutOfRangeException | Input validation |
 | R1 | PredictDisorderRegions α-synuclein | P37840 | (10,43,Long IDR),(47,66,Standard IDR),(94,139,Acidic); MeanScore 0.5851639426, 0.5699485887, 0.6185213383; Confidence NaN | Independent Python TOP-IDP recompute (Campen 2008) |
+
+---
+
+## Audit A14.3 additions (B15, 2026-12-23)
+
+`DisorderedRegion` gained two sourced init properties: `ScoreMargin` = MeanScore − 0.542 (Campen 2008 cut-off; plain distance, no calibration) and `Flavor` = `ClassifyRegionFlavorMobiDbLite(region residues)` (MobiDB-lite 3.0, Necci 2020; Das & Pappu 2013). `RegionType` (library 0.25 composition rule) and `Confidence` (= ScoreMargin / (1 − 0.542) clamped, a rescaling of the margin) are documented as legacy library conventions and kept for compatibility. Tests: `DisorderPredictor_PolicyValues_Tests` (ScoreMargin identity, Confidence = rescaled margin, Flavor == MobiDB-lite classifier for P/E/K/EK/G/S regions, legacy RegionType still reported). MCP `predict_disorder` regions carry `scoreMargin` and `flavor`.
