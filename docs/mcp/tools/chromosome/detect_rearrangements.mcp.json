@@ -5,25 +5,29 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.DetectRearrangements",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Rearrangements.cs#L46",
-  "description": "Rearrangements of genome 2 relative to genome 1 from synteny blocks, following SyRI: Inversion, Translocation, Duplication, Deletion, Insertion. Position1 is the start of the region; position2 is its end, or its start on chromosome2 when that is given.",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Rearrangements.cs#L56",
+  "description": "Rearrangements of genome 2 relative to genome 1 from synteny blocks, following SyRI: Inversion, Translocation, Duplication, Deletion, Insertion, optionally DivergedRegion. Position1 is the start of the region; position2 is its end, or its start on chromosome2 when that is given.",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "syntenyBlocks": { "type": "array", "items": { "type": "object", "description": "SyntenyBlock, typically from find_synteny_blocks." } }
+      "syntenyBlocks": { "type": "array", "items": { "type": "object", "description": "SyntenyBlock, typically from find_synteny_blocks." } },
+      "gapAsymmetryRatio": { "type": "number", "minimum": 1, "default": 2, "description": "A distance between neighbouring blocks more than this many times that in the other genome is a deletion or insertion. 1e300 gives SyRI's rule: only when the other distance is zero." },
+      "reportDivergedRegions": { "type": "boolean", "default": false, "description": "Report the remaining distances on both sides as DivergedRegion (SyRI: HDR)." },
+      "maxMergeDistance": { "type": "integer", "minimum": 0, "default": 500000, "description": "Distance in bp from which translocated or duplicated blocks are not merged into one event." }
     },
     "required": ["syntenyBlocks"]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "items": { "type": "array", "items": { "type": "object", "properties": { "type": { "type": "string", "enum": ["Inversion", "Translocation", "Duplication", "Deletion", "Insertion"] }, "chromosome1": { "type": "string" }, "position1": { "type": "integer" }, "chromosome2": { "type": ["string", "null"] }, "position2": { "type": ["integer", "null"] }, "size": { "type": ["integer", "null"] }, "description": { "type": ["string", "null"] } }, "required": ["type", "chromosome1", "position1"] } }
+      "items": { "type": "array", "items": { "type": "object", "properties": { "type": { "type": "string", "enum": ["Inversion", "Translocation", "Duplication", "Deletion", "Insertion", "DivergedRegion"] }, "chromosome1": { "type": "string" }, "position1": { "type": "integer" }, "chromosome2": { "type": ["string", "null"] }, "position2": { "type": ["integer", "null"] }, "size": { "type": ["integer", "null"] }, "description": { "type": ["string", "null"] } }, "required": ["type", "chromosome1", "position1"] } }
     },
     "required": ["items"]
   },
   "errors": [
     { "code": 1001, "message": "Synteny blocks cannot be null" },
-    { "code": 1002, "message": "A block ends before it starts, its strand is not + or -, or its identity is negative or infinite" }
+    { "code": 1002, "message": "A block ends before it starts, its strand is not + or -, or its identity is negative or infinite" },
+    { "code": 1003, "message": "gapAsymmetryRatio is below 1 or maxMergeDistance is negative" }
   ],
   "examples": [
     { "name": "Single forward block", "input": { "syntenyBlocks": "[one collinear forward block]" }, "output": { "items": [] } }

@@ -270,7 +270,7 @@ Test data (hetObs, n, p): locus 1 (20, 50, 0.4) / (24, 50, 0.5); locus 2 (30, 50
 | Test | Before | After |
 |------|--------|-------|
 | `UnequalSampleSizes_WeightedCalculation` | `> 0` and `≤ 1` | Exact: 0.006274… + comparison with equal-size Fst (4/21) |
-| `ReturnsAllComponents` | `Fst ≥ 0`, `IsFinite` | Exact: Fis = 1/19, Fit = 1/13, Fst = 1/39 |
+| `ReturnsAllComponents` | `Fst ≥ 0`, `IsFinite` | Exact: Fis = 7/95, Fit = 19/195, Fst = 1/39 (data (24, 50, 0.5) / (14, 50, 0.3): B16 round 1 A4) |
 | `HumanPopulationLikeDifferentiation` | Range 0.01–0.25 | Replaced with `MultiLocusModerate_ExactValue`: Fst = 1/19 (binary-exact inputs) |
 | `WrightInterpretationScale` | `< 0.05` / `> 0.15` | Exact: 1/2499 (little) and 61/198 (very great) |
 | `IslandModelConsistency` | Monotonicity only | Exact: 1/2499, 9/391, 49/351 + monotonicity |
@@ -298,3 +298,19 @@ All expected values are derived from Wright's formulas independently:
 - **CalculateFStatistics**: $F_{IS} = 1 - H_I/H_S$, $F_{IT} = 1 - H_I/H_T$, $F_{ST} = 1 - H_S/H_T$ — each test hand-calculates $H_I$, $H_S$, $H_T$ from raw counts
 - **Partition identity**: $(1-F_{IT}) = (1-F_{IS})(1-F_{ST})$ — algebraic, holds exactly for heterozygosity ratios
 - No test expected value was obtained by running the implementation first
+
+## Heterozygote-count consistency rule (2026-12, B16 A4)
+
+p is by definition the allele frequency of the genotyped individuals, p = c/(2n) with c = 2·n(AA) + H and
+n(aa) = (2n − c − H)/2. So counts exist only if H ≤ min(c, 2n − c) and c − H is even. Frequencies are accepted
+rounded to three decimals (|c/(2n) − p| ≤ 0.0005); p = 0 or 1 is taken as monomorphic (H = 0). This replaces
+the earlier unsourced allowance 0.5 + 0.001n, which accepted e.g. H = 1 at p = 0, n = 1000.
+
+## Multi-population, multi-allelic Weir & Cockerham and Nei & Chesser G_ST (2026-12-23, B16 audit A15, A16)
+
+Sources opened: hierfstat 0.5.11 R source (`wc`, `basic.stats`, printed from the installed package), scikit-allel 1.3.13 `allel/stats/fst.py` (raw.githubusercontent.com), mmod `Gst_Nei`, `Gst_Hedrick`, `D_Jost`, `HsHt` (printed from the installed package; help page cites Nei 1973 and Nei & Chesser 1983). The primary papers (Weir & Cockerham 1984; Nei & Chesser 1983; Hedrick 2005; Jost 2008) were not opened: formulas were taken from the reference code and confirmed numerically.
+
+- Weir & Cockerham: per allele, a, b, c with n̄, n_c for r populations (the r = 2 form in the existing section generalises unchanged); sums over alleles and loci; θ = Σa/Σ(a+b+c), F = 1 − Σc/Σ(a+b+c), f = 1 − Σc/Σ(b+c). Genotype with a missing allele = ungenotyped (hierfstat); a population with no data at a locus is dropped (hierfstat; scikit-allel keeps it in r and returns different values).
+- Nei & Chesser (1983): H̃s, H̃t with the observed heterozygosity term, harmonic mean sample size, as hierfstat `basic.stats`; mmod uses 2ñ gametes without the heterozygosity term (a different, also sourced, estimator, offered as `AlleleSampling`).
+- Oracle runs (not stored): 150 seeded random data sets (1-5 loci, 2-5 populations, 2-6 alleles, 3-30 individuals, 0/10/25 % missing): hierfstat wc θ/f 5e-16/7e-16; basic.stats overall 9e-16 .. 1.5e-15; mmod 1.2e-15 .. 2e-15; scikit-allel 149/150 sets 3e-16 (the other has an empty population at a locus: convention difference above). The stored test values are three of those data sets.
+- Decisions: loci with r < 2 or n̄ ≤ 1 are skipped (b divides by n̄ − 1); an infinite/undefined statistic at a locus is left out of that statistic's mean over loci (hierfstat `is.na<-` + `na.rm`).

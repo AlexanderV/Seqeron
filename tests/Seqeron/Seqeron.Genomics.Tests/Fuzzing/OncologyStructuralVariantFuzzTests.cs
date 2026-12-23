@@ -71,7 +71,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     iff < 4                                                       (§3.2, INV-03)
 ///   • thresholds: MinOscillatingCopyNumberChanges 10, MaxChromothripsis…States 3,
 ///     MinChromothripsisSvBurden 6, High…Segments 7, Low…Segments 4 (§4.2)
-///   • clustering: CV = sd/mean of inter-breakpoint gaps; IsClustered ⇔ CV > 1;
+///   • clustering: CV = sd/mean of inter-breakpoint gaps; IsClustered ⇔ CV > 1 and
+///     the Kolmogorov–Smirnov test rejects the exponential null (p < 0.05);
 ///     < 3 breakpoints ⇒ CV undefined ⇒ IsClustered = false; all-coincident
 ///     breakpoints (mean ≤ 0) ⇒ not assessable                  (§2.2, §3.3, INV-05)
 ///   • regular-spacing breakpoints ⇒ CV ≈ 0 (not clustered)         (INV-05)
@@ -96,7 +97,7 @@ public sealed class OncologyStructuralVariantFuzzTests
     // ── Well-formed-result assertion helper ──────────────────────────────────
     // Pins the documented structural invariants on EVERY accepted classification,
     // regardless of input: the oscillation count is in [0, n−1] (INV-01), the
-    // oscillating-segment count is the documented transitions+1/0 derivation, a
+    // oscillating-segment count is bounded by the changes (longest two-state run), a
     // Chromothripsis call implies the full conjunction gate (INV-02/INV-04), and
     // the confidence tier matches the oscillating-segment thresholds (INV-03).
     // This is what stops a fuzz test from rubber-stamping a green call.
@@ -106,9 +107,9 @@ public sealed class OncologyStructuralVariantFuzzTests
             0, Math.Max(0, segmentCount - 1),
             "oscillation count is one-per-adjacent-pair ⇒ ∈ [0, n−1] (INV-01)");
 
-        int expectedSegments = r.OscillationCount > 0 ? r.OscillationCount + 1 : 0;
-        r.OscillatingSegmentCount.Should().Be(
-            expectedSegments, "oscillating segments = transitions+1 when >0 else 0 (§4.1)");
+        r.OscillatingSegmentCount.Should().BeInRange(
+            Math.Min(2, r.OscillationCount * 2), r.OscillationCount > 0 ? r.OscillationCount + 1 : 0,
+            "the longest two-state run has at least the two segments of a change and at most every segment (§4.1)");
 
         Enum.IsDefined(r.Type).Should().BeTrue();
         Enum.IsDefined(r.Confidence).Should().BeTrue();
@@ -578,7 +579,7 @@ public sealed class OncologyStructuralVariantFuzzTests
     {
         // Fuzz random breakpoint sets of mixed size (incl. 0, 1, 2 — the sub-3
         // not-assessable cases) over a wide coordinate range. The CV must never be
-        // NaN/∞ and IsClustered must be the exact CV > 1 predicate; sets with < 3
+        // NaN/∞, p must be a probability and IsClustered must be CV > 1 with p < 0.05; sets with < 3
         // breakpoints are always not-clustered (§3.3, INV-05).
         var rng = new Random(seed);
         for (int t = 0; t < 5_000; t++)
@@ -603,9 +604,10 @@ public sealed class OncologyStructuralVariantFuzzTests
             }
             else if (result.MeanGap > 0.0)
             {
+                result.PValue.Should().BeInRange(0.0, 1.0);
                 result.IsClustered.Should().Be(
-                    result.CoefficientOfVariation > 1.0,
-                    "IsClustered is exactly the CV>1 predicate (INV-05)");
+                    result.CoefficientOfVariation > 1.0 && result.PValue < 0.05,
+                    "clustered = over-dispersed and the exponential null is rejected (INV-05)");
             }
         }
     }

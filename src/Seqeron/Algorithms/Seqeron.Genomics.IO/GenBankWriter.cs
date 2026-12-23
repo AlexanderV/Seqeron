@@ -81,7 +81,8 @@ public static partial class GenBankParser
         }
 
         var sequence = record.Sequence ?? "";
-        if (sequence.Length == 0 && record.AdditionalFields?.TryGetValue("CONTIG", out var contig) == true)
+        var contig = record.Contig ?? record.AdditionalFields?.GetValueOrDefault("CONTIG");
+        if (sequence.Length == 0 && contig is not null)
         {
             WriteHeader(sb, "CONTIG", contig.Replace("\n", ""), breakAfter: ',');
         }

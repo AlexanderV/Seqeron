@@ -30,18 +30,20 @@ public class TranscriptomeAnalyzerMutationTests
     {
         Assert.That(OneGene(L(1, 1, 1), L(5, 5, 5)).Regulation, Is.EqualTo("Upregulated"));   // mean2 > mean1
         Assert.That(OneGene(L(5, 5, 5), L(1, 1, 1)).Regulation, Is.EqualTo("Downregulated")); // mean2 < mean1
-        // mean1 == 0 ⇒ log2FC forced to 0 ⇒ Unchanged (guard mean1 > 0).
-        var unchanged = OneGene(L(0, 0, 0), L(5, 5, 5));
-        Assert.That(unchanged.Log2FoldChange, Is.EqualTo(0).Within(Tol));
-        Assert.That(unchanged.Regulation, Is.EqualTo("Unchanged"));
+        Assert.That(OneGene(L(5, 5, 5), L(5, 5, 5)).Regulation, Is.EqualTo("Unchanged"));     // equal means
+        // A gene switched on from zero is up-regulated; the pseudocount keeps the ratio finite.
+        var switchedOn = OneGene(L(0, 0, 0), L(5, 5, 5));
+        Assert.That(switchedOn.Log2FoldChange, Is.EqualTo(Math.Log2(6)).Within(Tol));
+        Assert.That(switchedOn.Regulation, Is.EqualTo("Upregulated"));
     }
 
     [Test]
-    public void DiffExpr_Log2FoldChangeUsesHundredthPseudocount()
+    public void DiffExpr_Log2FoldChangeUsesThePseudocount()
     {
-        // Single replicate per group: log2((mean2 + 0.01)/(mean1 + 0.01)).
-        var expected = Math.Log2((3 + 0.01) / (1 + 0.01));
-        Assert.That(OneGene(L(1), L(3)).Log2FoldChange, Is.EqualTo(expected).Within(Tol));
+        // Single replicate per group: log2((mean2 + c)/(mean1 + c)) with c = 1 by default, as in Seurat.
+        Assert.That(OneGene(L(1), L(3)).Log2FoldChange, Is.EqualTo(Math.Log2(4.0 / 2)).Within(Tol));
+        var custom = AnalyzeDifferentialExpression(new[] { ("G", L(1), L(3)) }, pseudocount: 0.01).Single();
+        Assert.That(custom.Log2FoldChange, Is.EqualTo(Math.Log2(3.01 / 1.01)).Within(Tol));
     }
 
     [Test]
@@ -86,10 +88,10 @@ public class TranscriptomeAnalyzerMutationTests
 
     #endregion
 
-    #region PerformOverRepresentationAnalysis (hypergeometric z-approximation)
+    #region PerformOverRepresentationAnalysis (exact hypergeometric test)
 
     [Test]
-    public void Ora_EnrichmentScoreAndPValueMatchHypergeometricApproximation()
+    public void Ora_FoldEnrichmentAndExactHypergeometricPValue()
     {
         var de = new HashSet<string>(Enumerable.Range(1, 10).Select(i => $"g{i}")); // 10 DE genes
         var pathwayGenes = new HashSet<string>(
@@ -100,17 +102,11 @@ public class TranscriptomeAnalyzerMutationTests
         var r = PerformOverRepresentationAnalysis(
             de, new[] { ("P1", "Pathway 1", (IReadOnlySet<string>)pathwayGenes) }, background).Single();
 
-        // Re-derived ground truth (Wikipedia hypergeometric mean/variance + normal tail).
-        double expected = 10.0 * 20 / background;                                  // 2.0
-        double es = 5 / expected;                                                   // 2.5
-        double variance = expected * (1 - 20.0 / background) * (background - 10.0) / (background - 1);
-        double z = (5 - expected) / Math.Sqrt(variance);
-        double p = 1 - StatisticsHelper.NormalCDF(z);
-
         Assert.That(r.GenesInPathway, Is.EqualTo(20));
         Assert.That(r.OverlappingGenes, Is.EqualTo(5));
-        Assert.That(r.EnrichmentScore, Is.EqualTo(es).Within(Tol));
-        Assert.That(r.PValue, Is.EqualTo(p).Within(Tol));
+        Assert.That(r.EnrichmentScore, Is.EqualTo(2.5).Within(Tol), "5 observed / (10*20/100) expected");
+        // R phyper(4, 20, 80, 10, lower.tail = FALSE)
+        Assert.That(r.PValue, Is.EqualTo(0.02546454642704313).Within(1e-14));
     }
 
     [Test]
@@ -192,12 +188,12 @@ public class TranscriptomeAnalyzerMutationTests
 
     [Test]
     public void AltSplicing_AlternativeFivePrimeSS_SameStartDifferentEnd()
-        => Assert.That(SingleEventType(Iso("t1", "G", (100, 200)), Iso("t2", "G", (100, 250))),
+        => Assert.That(SingleEventType(Iso("t1", "G", (100, 200), (400, 500)), Iso("t2", "G", (100, 250), (400, 500))),
             Is.EqualTo("AlternativeFivePrimeSS"));
 
     [Test]
     public void AltSplicing_AlternativeThreePrimeSS_SameEndDifferentStart()
-        => Assert.That(SingleEventType(Iso("t1", "G", (150, 300)), Iso("t2", "G", (100, 300))),
+        => Assert.That(SingleEventType(Iso("t1", "G", (10, 50), (150, 300)), Iso("t2", "G", (10, 50), (100, 300))),
             Is.EqualTo("AlternativeThreePrimeSS"));
 
     [Test]
@@ -209,22 +205,25 @@ public class TranscriptomeAnalyzerMutationTests
 
     [Test]
     public void AltSplicing_TouchingAlternatesAreNotMutuallyExclusive()
-        // Alternates that abut (250..250) overlap ⇒ NOT MXE ⇒ skipped exon (kills the inclusive overlap boundary).
-        => Assert.That(SingleEventType(
+        // Alternates that share base 250 overlap ⇒ no event (kills the inclusive overlap boundary); SUPPA reports none.
+        => Assert.That(DetectAlternativeSplicing(new[]
+            {
                 Iso("t1", "G", (100, 150), (200, 250), (400, 450)),
-                Iso("t2", "G", (100, 150), (250, 300), (400, 450))),
-            Is.EqualTo("SkippedExon"));
+                Iso("t2", "G", (100, 150), (250, 300), (400, 450))
+            }), Is.Empty);
 
     [Test]
     public void AltSplicing_RetainedIntron_SpanningExonCoversIntron()
-        => Assert.That(SingleEventType(Iso("t1", "G", (100, 300)), Iso("t2", "G", (100, 200), (300, 400))),
+        => Assert.That(SingleEventType(Iso("t1", "G", (100, 400)), Iso("t2", "G", (100, 200), (300, 400))),
             Is.EqualTo("RetainedIntron"));
 
     [Test]
-    public void AltSplicing_RetainedIntron_SpanStartTouchesLeftExonEnd()
-        // exon.Start == left.End is still a span (inclusive lower bound).
-        => Assert.That(SingleEventType(Iso("t1", "G", (200, 400)), Iso("t2", "G", (100, 200), (300, 400))),
-            Is.EqualTo("RetainedIntron"));
+    public void AltSplicing_RetainedIntron_NeedsBothOuterExonBoundaries()
+        // SUPPA and rMATS: the retaining exon runs from the start of the upstream to the end of the downstream exon.
+        => Assert.That(DetectAlternativeSplicing(new[]
+            {
+                Iso("t1", "G", (200, 400)), Iso("t2", "G", (100, 200), (300, 400))
+            }), Is.Empty);
 
     #endregion
 
@@ -316,16 +315,13 @@ public class TranscriptomeAnalyzerMutationTests
     }
 
     [Test]
-    public void Pca_ProjectsTopGenesAsHalvedRunningSums()
+    public void Pca_TwoSamplesLieOnTheirDifferenceVector()
     {
-        // All 4 genes selected; PC1 = sum of first half of selected values, PC2 = sum of the second half.
+        // Two samples span one component: scores ±½·|x₂ − x₁| = ±½·√(4·4²) = ±4, no variance left for PC2.
         var pca = PerformPCA(new[] { ("S1", L(1, 2, 3, 4)), ("S2", L(5, 6, 7, 8)) }, topGenes: 500).ToList();
-        var s1 = pca.Single(s => s.SampleId == "S1");
-        var s2 = pca.Single(s => s.SampleId == "S2");
-        Assert.That(s1.PC1, Is.EqualTo(1 + 2).Within(Tol));
-        Assert.That(s1.PC2, Is.EqualTo(3 + 4).Within(Tol));
-        Assert.That(s2.PC1, Is.EqualTo(5 + 6).Within(Tol));
-        Assert.That(s2.PC2, Is.EqualTo(7 + 8).Within(Tol));
+        Assert.That(pca.Select(s => s.SampleId), Is.EqualTo(new[] { "S1", "S2" }));
+        Assert.That(pca.Select(s => s.PC1), Is.EqualTo(new[] { -4.0, 4.0 }).Within(Tol));
+        Assert.That(pca.Select(s => s.PC2), Is.EqualTo(new[] { 0.0, 0.0 }).Within(Tol));
     }
 
     #endregion

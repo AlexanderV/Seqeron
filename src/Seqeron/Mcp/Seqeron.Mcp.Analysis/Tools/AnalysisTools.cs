@@ -2658,7 +2658,7 @@ public class AnalysisTools
         => (genes ?? Array.Empty<GeneInput>()).Select(ToGene).ToList();
 
     private static SyntenicBlockItem MapBlock(global::Seqeron.Genomics.Analysis.ComparativeGenomics.SyntenicBlock b)
-        => new(b.Genome1Id, b.Start1, b.End1, b.Genome2Id, b.Start2, b.End2, b.IsInverted, b.GeneCount, b.Identity);
+        => new(b.Genome1Id, b.Start1, b.End1, b.Genome2Id, b.Start2, b.End2, b.IsInverted, b.GeneCount, b.Identity, b.Score, b.EValue);
 
     private static OrthologPairItem MapOrtholog(global::Seqeron.Genomics.Analysis.ComparativeGenomics.OrthologPair o)
         => new(o.Gene1Id, o.Gene2Id, o.Identity, o.Coverage, o.AlignmentLength);
@@ -2667,24 +2667,25 @@ public class AnalysisTools
         => new(e.Type.ToString(), e.GenomeId, e.Position, e.Length, e.TargetPosition);
 
     [McpServerTool(Name = "find_syntenic_blocks", Title = "Comparative — Syntenic Blocks", ReadOnly = true)]
-    [Description("Collinear runs of orthologous genes between two genomes.")]
+    [Description("MCScanX collinear (syntenic) blocks between two genomes from orthologous gene pairs: DP chaining, score cutoff 50×minBlockSize and E-value test. Gene start coordinates are required; genomeId names the chromosome.")]
     public static FindSyntenicBlocksResult FindSyntenicBlocks(
         [Description("Genes of genome 1.")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2.")] GeneInput[] genome2Genes,
         [Description("Mapping from genome1 gene id to genome2 gene id.")] Dictionary<string, string> orthologMap,
-        [Description("Minimum block size (default 3).")] int minBlockSize = 3,
-        [Description("Maximum gap (default 5).")] int maxGap = 5)
+        [Description("MCScanX MATCH_SIZE: chain-score cutoff is 50 × this (default 5).")] int minBlockSize = 5,
+        [Description("MCScanX MAX_GAPS: maximum intervening genes between anchors (default 25).")] int maxGap = 25,
+        [Description("MCScanX E_VALUE: keep blocks with E-value below this (default 1e-5).")] double maxEValue = 1e-5)
     {
         var items = global::Seqeron.Genomics.Analysis.ComparativeGenomics
             .FindSyntenicBlocks(ToGenes(genome1Genes), ToGenes(genome2Genes),
-                orthologMap ?? new Dictionary<string, string>(), minBlockSize, maxGap)
+                orthologMap ?? new Dictionary<string, string>(), minBlockSize, maxGap, maxEValue)
             .Select(MapBlock)
             .ToArray();
         return new FindSyntenicBlocksResult(items);
     }
 
     [McpServerTool(Name = "find_orthologs", Title = "Comparative — Orthologs (Best-Hit)", ReadOnly = true)]
-    [Description("Best-hit ortholog pairs between two genomes by k-mer similarity (one-directional). Requires Gene.sequence populated.")]
+    [Description("Ortholog pairs between two genomes as reciprocal best hits ranked by 5-mer Jaccard similarity (alignment-free; suited to closely related sequences, not diverged proteins). Requires Gene.sequence populated.")]
     public static FindOrthologsResult FindOrthologs(
         [Description("Genes of genome 1 (with sequence).")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2 (with sequence).")] GeneInput[] genome2Genes,
@@ -2739,7 +2740,7 @@ public class AnalysisTools
         [Description("Genes of genome 1.")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2.")] GeneInput[] genome2Genes,
         [Description("Minimum ortholog identity (default 0.3).")] double minOrthologIdentity = 0.3,
-        [Description("Minimum syntenic block size (default 3).")] int minSyntenicBlockSize = 3)
+        [Description("MCScanX MATCH_SIZE for synteny blocks (default 5); blocks also need E-value < 1e-5.")] int minSyntenicBlockSize = 5)
     {
         if (genome1Genes is null || genome1Genes.Length == 0)
             throw new ArgumentException("Genome 1 must contain at least one gene", nameof(genome1Genes));

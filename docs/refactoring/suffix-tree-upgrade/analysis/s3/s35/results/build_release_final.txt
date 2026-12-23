@@ -1,0 +1,16 @@
+# S3.5 row R10: dotnet build <project> -c Release --no-incremental (the repository's analyzers on) on the head 042f5c05c
+== SuffixTree.Esa
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+Time Elapsed 00:00:28.07
+== SuffixTree.Esa.Tests
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+Time Elapsed 00:01:02.10
+== SuffixTree.Esa.Bench
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+Time Elapsed 00:00:31.87

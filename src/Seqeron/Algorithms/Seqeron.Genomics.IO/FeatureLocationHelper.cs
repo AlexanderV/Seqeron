@@ -275,8 +275,9 @@ namespace Seqeron.Genomics.IO
                     continue;
 
                 var slice = source[realStart..realEnd];
-                // IUPAC-aware string reverse complement (real records carry N, R, Y, ...).
-                sb.Append(s.IsComplement ? DnaSequence.GetReverseComplementString(slice) : slice);
+                // IUPAC-aware reverse complement (real records carry N, R, Y, ...); soft-masking is kept on both strands,
+                // as Biopython location.extract does.
+                sb.Append(s.IsComplement ? SequenceExtensions.ReverseComplementKeepingCase(slice) : slice);
             }
             return sb.ToString();
         }
@@ -309,7 +310,7 @@ namespace Seqeron.Genomics.IO
                 spans = new[] { (start, end) };
             var forward = Assemble(spans.Select(p => new LocationSegment(p.Item1, p.Item2, false)).ToList(),
                 fullSequence, remoteResolver: null);
-            return isComplement ? DnaSequence.GetReverseComplementString(forward) : forward;
+            return isComplement ? SequenceExtensions.ReverseComplementKeepingCase(forward) : forward;
         }
 
         /// <summary>

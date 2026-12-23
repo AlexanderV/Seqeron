@@ -21,6 +21,7 @@ public static partial class RnaSecondaryStructure
         bool IsPositive { get; }                  // > 0 (false for NaN)
         bool IsNotPositive { get; }               // ≤ 0 (false for NaN)
         double ToDouble();                        // +∞ / 0 outside the range of a double
+        double Log();                             // natural logarithm, finite for every positive value
     }
 
     private readonly struct PfDouble : IPfNumber<PfDouble>
@@ -42,6 +43,7 @@ public static partial class RnaSecondaryStructure
         public bool IsPositive => Value > 0.0;
         public bool IsNotPositive => Value <= 0.0;
         public double ToDouble() => Value;
+        public double Log() => Math.Log(Value);
     }
 
     // value = m · 2^(512·e) with |m| in [2^−256, 2^256), or zero (m = 0; default(PfExtended) is zero). The wide radix
@@ -110,6 +112,8 @@ public static partial class RnaSecondaryStructure
         public bool IsZero => _m == 0.0;
         public bool IsPositive => _m > 0.0;
         public bool IsNotPositive => _m <= 0.0;
+
+        public double Log() => Math.Log(_m) + _e * LogRadix;
 
         public double ToDouble()
         {

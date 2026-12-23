@@ -149,3 +149,34 @@
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+
+---
+
+## 2026-12 review (ONCO-HRD-001, B22)
+
+scarHRD was re-run in R (commit 874c6ab) against `DetectLOH`. Where this artifact cites the oncoscanR 1 bp
+merge gap, the implementation now follows scarHRD instead: `shrink.seg.ai` merges consecutive equal-state
+segments across any gap; `preprocess.hrd` orders the alleles (major ≥ minor) and removes X / Y / 23 / 24.
+Numbers: see ONCO-HRD-001 Evidence, "2026-12 review".
+
+---
+
+## 2026-12 review (ONCO-LOH-001, B22): LOH fraction and overlapping segments
+
+Opened (raw.githubusercontent.com): ASCAT `ASCAT/R/ascat.metrics.R`, facets-suite `R/copy-number-scores.R`
+(`calculate_loh`, `calculate_hrdloh`, `parse_segs`), PureCN `R/callLOH.R` (type "LOH" for M == 0, any total CN).
+
+- ASCAT: `LOH = sum(size[nMinor==0])/sum(size)` (autosomes, size = end − start + 1).
+- facets-suite: per chromosome `loh = sum(length[lcn==0])`, `chrom_length = sum(length[!is.na(lcn)])`, with
+  `lcn = 0` when `tcn <= 1`. Homozygous deletions are therefore counted; `calculate_hrdloh` alone adds `mcn != 0`.
+
+Assumption 1 above (homozygous deletions excluded from the fraction, "not contradicted by any source") is
+withdrawn: `CalculateLOHFraction` now counts minor == 0; the old rule is `includeHomozygousDeletions: false`.
+
+Cross-check (R 4.3.3, the facets-suite expressions in base R; 500 random tables, chromosomes 1 / 2 / X):
+1500 chromosome fractions, 0 mismatches (> 1e-12) with the new default; 211 with the old rule.
+Fixed table (1,0) 0–30 Mb, (0,0) 30–40, (1,1) 40–90, (4,0) 90–100: facets 0.5, ASCAT (4 dp) 0.5, old code 0.4.
+
+Overlaps: duplicated `(0–20 Mb, 1|0)` + `(20–60 Mb, 1|1)` gave 0.5 instead of 1/3; `(0–20, 1|0)`, `(0–20, 1|1)`,
+`(20–40, 1|0)` gave HRD-LOH 2 or 1 depending on input order. Overlaps now raise `ArgumentException` (also in
+HRD TAI / LST, which share the grouping). ASCAT / FACETS segmentations do not overlap.

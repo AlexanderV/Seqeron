@@ -220,3 +220,13 @@ files); UCSC FAQ `FAQformat.html#format1` (fetched); kent `basicBed.c` `loadAndV
 - Zero-length convention (kept as a documented difference): `merge` of `25-30` and `30-30` → `25 31`; `intersect` of `0-10` with `10-10` → `10 10`.
 - `sort` order equals `LC_ALL=C sort -k1,1 -k2,2n -k3,3n` for chromosomes `chra, chr_, chrA, chr10, chr2, chr1`: `chr1, chr10, chr2, chrA, chr_, chra`.
 
+## 10. Audit R1-WP6 (A1-17, A1-21a)
+
+### 10.1 64-bit coordinates
+
+bedtools 2.31.1 on `chr1 3000000000 5000000000` and `chr1 4000000000 9223372036854775807` keeps both values (`merge` gives `chr1 3000000000 9223372036854775807`); `9223372036854775808` and `18446744073709551615` are rejected. Differential run (150 random file pairs, offsets 0 to 2^63-10000; merge -d -1/0/7, merge -s, intersect, intersect -s, subtract, slop -s; 1,200 comparisons, 0 differences). `intersect` was run with `-sorted` (its binned index does not return on such positions); `subtract` was compared after removing the common offset because bedtools 2.31.1 prints corrupted (32-bit wrapped) coordinates for it there.
+
+### 10.2 bigBed
+
+Sources: kent `src/lib/bigBed.c` (`bigBedIntervalQuery`), `bbiRead.c`, `cirTree.c`, `bPlusTree.c`, `utils/bigBedToBed`. Oracles: UCSC `bedToBigBed` v2.10 / `bigBedToBed` / `bigBedInfo` binaries. Differential run: 81 files (71,630 items; BED3, BED3+2, BED6, BED6+4, BED9, BED12; 1-200 chromosomes; `-blockSize` 2/4/256, `-itemsPerSlot` 1/3/512, with and without `-unc`), whole-file output, autoSql, records and 3,240 region queries equal to `bigBedToBed`, 0 differences. A field-by-field byte-swapped (big-endian) copy gives identical `bigBedToBed` output and is read identically.
+

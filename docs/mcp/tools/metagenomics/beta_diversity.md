@@ -9,7 +9,7 @@ Compute beta-diversity (between-sample) distances for two samples.
 | **Server** | Metagenomics |
 | **Tool Name** | `beta_diversity` |
 | **Method ID** | `MetagenomicsAnalyzer.CalculateBetaDiversity` |
-| **Version** | 1.0.0 |
+| **Version** | 1.1.0 |
 | **Stability** | Stable |
 
 ## Description
@@ -20,11 +20,11 @@ Given two per-species abundance vectors, computes:
 - **Jaccard distance** `1 - |shared| / |union|` on presence/absence (Jaccard 1901)
 - **Shared / unique species** counts (a species is "present" when its abundance is `> 0`)
 
-UniFrac is reported as `0` because no phylogenetic tree is supplied.
+With `treeNewick` (a rooted tree with branch lengths) it also computes unweighted, raw weighted and normalized weighted **UniFrac** (Lozupone & Knight 2005; Lozupone et al. 2007; scikit-bio definitions). Without a tree the three UniFrac fields are `null`.
 
 ## Core Documentation Reference
 
-- Source: [MetagenomicsAnalyzer.cs#L572](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L572)
+- Source: [MetagenomicsAnalyzer.cs#L648](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.cs#L648)
 
 ## Input Schema
 
@@ -34,22 +34,25 @@ UniFrac is reported as `0` because no phylogenetic tree is supplied.
 | `sample1` | AbundanceItem[] | Yes | Sample 1 abundance vector. |
 | `sample2Name` | string | Yes | Identifier of sample 2. |
 | `sample2` | AbundanceItem[] | Yes | Sample 2 abundance vector. |
+| `treeNewick` | string | No | Rooted Newick tree; tip names include every species of both samples. |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `sample1` / `sample2` | string | Echoed sample names. |
-| `brayCurtis` | number | Bray-Curtis dissimilarity. |
+| `brayCurtis` | number or null | Bray-Curtis dissimilarity; null when both samples are empty. |
 | `jaccardDistance` | number | Jaccard distance on presence/absence. |
-| `uniFracDistance` | number | Always 0 (no tree). |
+| `uniFracDistance` | number or null | Unweighted UniFrac. |
+| `weightedUniFracDistance` | number or null | Raw weighted UniFrac. |
+| `normalizedWeightedUniFracDistance` | number or null | Normalized weighted UniFrac. |
 | `sharedSpecies` | integer | Species present in both. |
 | `uniqueToSample1` | integer | Species present only in sample 1. |
 | `uniqueToSample2` | integer | Species present only in sample 2. |
 
 ## Errors
 
-None. Empty vectors yield zero distances.
+Negative or non-finite abundances, duplicate species names in a vector, and unusable trees (unrooted, duplicate tips, missing species, no branch lengths) are rejected. Two empty vectors give `brayCurtis` null and `jaccardDistance` 0.
 
 ## Example
 
@@ -65,10 +68,12 @@ Tank 1 = Goldfish 6, Guppy 7, Rainbow 4; Tank 2 = Goldfish 10, Guppy 0, Rainbow 
   "sample2": "Tank 2",
   "brayCurtis": 0.3939393939393939,
   "jaccardDistance": 0.3333333333333333,
-  "uniFracDistance": 0,
+  "uniFracDistance": null,
   "sharedSpecies": 2,
   "uniqueToSample1": 1,
-  "uniqueToSample2": 0
+  "uniqueToSample2": 0,
+  "weightedUniFracDistance": null,
+  "normalizedWeightedUniFracDistance": null
 }
 ```
 

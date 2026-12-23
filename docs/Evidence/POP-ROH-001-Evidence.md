@@ -98,7 +98,7 @@
 ## Assumptions
 
 1. **ASSUMPTION: Genotype encoding 0/1/2** — The library encodes genotypes as 0 = homozygous reference, 1 = heterozygous, 2 = homozygous alternate. This matches the additive (allele-dosage) convention used by PLINK `.raw`/`--recodeA` output and elsewhere in `PopulationGeneticsAnalyzer` (e.g., `CalculateMAF`, `CalculateLD`); a "1" is therefore the opposite (heterozygous) genotype that counts against `maxOppRun`. This is an API encoding convention, not a correctness-affecting algorithm parameter — the consecutive-runs rule (Marras 2015) operates on homozygous vs. opposite, independent of how each is encoded.
-2. **ASSUMPTION: missing-genotype handling out of scope** — PLINK and detectRUNS also bound missing calls (`maxMissRun` / `--homozyg-window-missing`). The current `FindROH` input is `(Position, Genotype)` with no missing-data sentinel, so missing handling is not modeled; any non-`1` genotype is treated as homozygous. Documented as a limitation, not invented behavior.
+2. **(Superseded 2026-12-23) missing-genotype handling out of scope** — PLINK and detectRUNS also bound missing calls (`maxMissRun` / `--homozyg-window-missing`). The current `FindROH` input is `(Position, Genotype)` with no missing-data sentinel, so missing handling is not modeled; any non-`1` genotype is treated as homozygous. Documented as a limitation, not invented behavior.
 
 ---
 
@@ -123,6 +123,23 @@
 
 ---
 
+## Review 2026-12-23 (campaign B16)
+
+Missing calls are now modelled (negative genotype) and the PLINK scanning window is implemented; the items above about "window-free only" and "missing out of scope" no longer apply.
+
+Sources opened: PLINK 1.9 page https://www.cog-genomics.org/plink/1.9/ibd (the PLINK 1.07 page was unavailable); PLINK 2.0 ROH page; McQuillan 2008 (PMC2556426; L_auto = 2,673,768 kb, centromeres excluded); Meyermans et al. 2020 (BMC Genomics 21:94; three-step description).
+
+Oracles (black box, no source read):
+
+| Oracle | Cases | Result |
+|--------|-------|--------|
+| PLINK 1.90b7.2 `--homozyg`, random parameters | 9,000 chromosomes, 6,779 runs | identical |
+| PLINK 1.90b7.2, default parameters | 200 chromosomes, 458 runs | identical |
+| detectRUNS (CRAN) `consecutiveRUNS.run`, `ROHet=FALSE` | 3,000 chromosomes, 5,569 runs | identical |
+
+Behaviour established by probing PLINK: a chromosome shorter than the window has no ROH; hit rate compared with `>=`; gap splits only when distance > `--homozyg-gap`; `--homozyg-het` cuts before the exceeding heterozygote; density and `--homozyg-kb` use End − Start + 1 and apply to each cut piece without trimming; for n < 2W − 1 the trailing SNPs use min(n − i, W) as denominator. F_ROH check: `.hom` KB 2760.001 + 2560.001 for the 300-SNP fixture in the tests.
+
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-12-23**: Campaign review; PLINK window algorithm and oracle cross-checks.
