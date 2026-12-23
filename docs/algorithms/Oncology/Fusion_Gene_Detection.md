@@ -5,7 +5,7 @@
 | Algorithm Group | Oncology |
 | Test Unit ID | ONCO-FUSION-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
-| Implementation Status | Implemented (STAR-Fusion cascade + Arriba rules; genome-bound filters via caller predicates; 13 Arriba event-level filters ported, see 5.5) |
+| Implementation Status | Implemented (STAR-Fusion cascade + Arriba rules; genome-bound filters via caller predicates; 13 Arriba event-level filters and 10 record-level filters ported, see 5.5) |
 | Last Reviewed | 2026-09 (B23 review) |
 
 ## 1. Overview
@@ -185,18 +185,18 @@ only the port + oracle is missing; "blocked" when the proof names data no caller
 
 | # | Arriba filter (source) | Needs | Status |
 |---|---|---|---|
-| 1 | `duplicates` (`filter_duplicates.cpp`) | per-fragment mate coordinates, BAM duplicate flag | next-WP (fragment-record API; pure geometry) |
-| 2 | `uninteresting_contigs` (`filter_uninteresting_contigs.cpp`) | contig names / interesting-contig mask | next-WP (trivial; bundle with 1) |
+| 1 | `duplicates` (`filter_duplicates.cpp`) | per-fragment mate coordinates, BAM duplicate flag | **done** (WP9: `FilterArribaDuplicates`, own and external marking) |
+| 2 | `uninteresting_contigs` (`filter_uninteresting_contigs.cpp`) | contig names / interesting-contig mask | **done** (WP9: `FilterArribaUninterestingContigs`, mask supplied by the caller) |
 | 3 | `viral_contigs`, `top_expressed_viral_contigs`, `low_coverage_viral_contigs` | per-viral-contig mapped-read counts, coverage track, viral genome sequences | blocked: needs BAM-derived read counts/coverage pileup per viral contig (`mapped_viral_reads_by_contig`, `coverage_t`) and the RefSeq viral genome (`database/RefSeq_viral_genomes_*.fa.gz`, 93 MB, release tarball only) |
 | 4 | `read_through` (`filter_proximal_read_through.cpp`) | mate coordinates, gene bounds | done earlier (`IsProximalReadThroughFragment`) |
-| 5 | `inconsistently_clipped` | both mates' CIGAR clipping + reference match beyond the clip | next-WP (needs the reference bases next to the clip: caller strings) |
-| 6 | `homopolymer` | reference sequence around the breakpoint + exon index | next-WP (reference string + exon callback) |
-| 7 | `small_insert_size`, `long_gap` | mate/CIGAR geometry | next-WP (read-record API) |
-| 8 | `same_gene`, `hairpin` | mate geometry, exon index (spliced/transcriptomic distance), fragment-size statistics | next-WP (read-record API + spliced-distance callback) |
-| 9 | `mismatches` | read alignments, reference sequence, binomial test | next-WP (reference strings + per-read mismatch counts) |
+| 5 | `inconsistently_clipped` (`filter_inconsistently_clipped.cpp`) | mate1 / split-read coordinates (the C++ needs no reference bases) | **done** (WP9: `FilterArribaInconsistentlyClipped`) |
+| 6 | `homopolymer` | read bases at the breakpoint (not the reference) + exon index | **done** (WP9: `FilterArribaHomopolymer`, `ArribaExonIndex.IsBreakpointSpliced`) |
+| 7 | `small_insert_size`, `long_gap` | mate/CIGAR geometry | **done** (WP9: `FilterArribaSmallInsertSize`, `FilterArribaLongGap`) |
+| 8 | `same_gene`, `hairpin` | mate geometry and the gene sets of the alignments (the exon index and `max_mate_gap` arguments of the C++ are unused) | **done** (WP9: `FilterArribaSameGene`, `FilterArribaHairpin`) |
+| 9 | `mismatches` | read alignments, reference sequence, binomial test | **done** (WP9: `FilterArribaMismatches`; reference supplied as contig strings) |
 | 10 | `low_entropy` | read sequence, soft-clips | **done** (`IsLowEntropyFragment`, 1 500 executed fragments) |
 | 11 | `merge_adjacent` | counts, coordinates | **done** (`MergeAdjacentFusions`, incl. ITD fuzzy merge) |
-| 12 | `multimappers` | per-read alignment scores, read lists per fusion, exon index, reference | next-WP (read-record API; 222 lines) |
+| 12 | `multimappers` | per-read alignment scores, read lists per fusion, exon index, reference | **done** (WP9: `FilterArribaMultimappers`; events carry `SplitReadList1/2`, `DiscordantMateList`) |
 | 13 | e-value (`estimate_expected_fusions`) | counts, gene exonic length / partner structure, mapped reads, spliced distance | **done** (`EstimateExpectedFusions`, single-precision arithmetic and the unsigned wrap of `supporting_reads()-2` reproduced bit-for-bit) |
 | 14 | `non_coding_neighbors` | gene coding flag, read-through geometry | **done** |
 | 15 | `intragenic_exonic` | geometry, exon flags, spliced distance | **done** (spliced distance supplied as callback = `get_spliced_distance`) |
@@ -218,6 +218,14 @@ only the port + oracle is missing; "blocked" when the proof names data no caller
 | 31 | `homologs` | gene sequences | **done** (`IsArribaHomolog`, `FilterArribaHomologs`, opt-in stage of `DetectFusions`) |
 | 32 | `mismappers` | read sequences, gene sequences, k-mer index, exon index | next-WP (strings only; 360 lines) |
 | 33 | `isoforms` (recover) | counts, spliced flags | **done** (`RecoverIsoforms`) |
+
+**Record-level filters (A1-34, WP9).** New API in `OncologyAnalyzer.ArribaReadFilters.cs`: `ArribaFragment` (= `mates_t` with its name: 2 alignments for discordant mates, 3 for a split read: MATE1, SPLIT_READ, SUPPLEMENTARY; multimapper and duplicate flags;
+`Filter` set by the filters), `ArribaAlignment` (contig, start, end, strand, `ArribaCigarElement` list with BAM operation codes, read sequence, gene set; `PreClipping`/`PostClipping` as in `alignment_t`; `ToAlignedRead()` feeds `IsLowEntropyFragment`),
+`ArribaExon` + `ArribaExonIndex` (`make_annotation_index` and `is_breakpoint_spliced` ported, so the splice-site tests of `homopolymer` and `multimappers` run on the real index structure, not a callback). Every filter takes the fragments in the iteration order of Arriba's
+`chimeric_alignments_t` (ordered map: sort by ordinal read name), skips fragments already discarded, sets the filter and returns the remaining count. The inputs stay caller-supplied: gene sets of the alignments (annotation of alignments is not ported),
+the contig sequences (`mismatches`, `multimappers`) and the interesting/viral contig masks. Deviations: (1) `filter_mismatches` evaluates `1 - (1 - g/4^(L-m))^C(L,m)` with the Kahan `expm1`/`log1p` identities in double instead of `long double` `pow`; the executed probe
+(3 421 evaluations of that branch, 32 above the 0.01 threshold) has a minimum distance of 0.0027 to the threshold, far beyond double rounding, and C# agrees on every decision; (2) the C++ reads `std::string::operator[]` at `size()` as NUL, which is reproduced; reads beyond are undefined behaviour in C++ and not supported.
+Viral-contig filters (row 3) remain blocked: the record API carries no per-viral-contig read counts or coverage.
 
 **Homologs (A1-9).** `IsArribaHomolog` ports `is_homolog`: same gene or overlapping genes are never homologs; the smaller gene (`end - start`) is reverse-complemented when the strands differ
 (Arriba's `dna_to_complement`, which leaves IUPAC codes unchanged and swaps `[`/`]`); non-overlapping 8-mers (step 8, while `pos + 16 < size`) are looked up in the 8-mer index of the bigger gene

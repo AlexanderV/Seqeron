@@ -6,7 +6,7 @@ namespace Seqeron.Genomics.Oncology;
 /// <c>filter_relative_support.cpp</c>, <c>filter_non_coding_neighbors.cpp</c>, <c>filter_intragenic_both_exonic.cpp</c>,
 /// <c>filter_min_support.cpp</c>, <c>filter_both_intronic.cpp</c>, <c>filter_short_anchor.cpp</c>,
 /// <c>recover_many_spliced.cpp</c>, <c>recover_isoforms.cpp</c>). They need only counts, geometry and (for the homolog filter)
-/// gene sequences supplied by the caller; the read-, alignment- and coverage-level filters are not included
+/// gene sequences supplied by the caller; the record-level (read) filters are in OncologyAnalyzer.ArribaReadFilters.cs, the coverage-level ones are not included
 /// (see docs/algorithms/Oncology/Fusion_Gene_Detection.md for the triage).
 /// </summary>
 public static partial class OncologyAnalyzer
@@ -56,6 +56,9 @@ public static partial class OncologyAnalyzer
         /// <summary>Optional label for diagnostics.</summary>
         public string? Name { get; init; }
 
+        /// <summary>Arriba <c>gene_annotation_record_t::id</c> (ordinal in the annotation; the last tie-breaker of <c>fusion_has_more_support</c> in the multimappers filter).</summary>
+        public int Id { get; init; }
+
         /// <summary>Arriba <c>annotation_record_t::length()</c>.</summary>
         public uint Length => unchecked((uint)(End - Start));
     }
@@ -81,7 +84,17 @@ public static partial class OncologyAnalyzer
         /// <summary>Split reads whose anchor is in gene2 (<c>split_reads2</c>).</summary>
         public int SplitReads2 { get; set; }
 
-        public int DiscordantMates { get; init; }
+        /// <summary>Discordant mates supporting the event (<c>discordant_mates</c>); decremented by <see cref="FilterArribaMultimappers"/>.</summary>
+        public int DiscordantMates { get; set; }
+
+        /// <summary>Fragments of the split reads in gene1 (<c>split_read1_list</c>); used by <see cref="FilterArribaMultimappers"/> only.</summary>
+        public List<ArribaFragment> SplitReadList1 { get; } = new();
+
+        /// <summary>Fragments of the split reads in gene2 (<c>split_read2_list</c>).</summary>
+        public List<ArribaFragment> SplitReadList2 { get; } = new();
+
+        /// <summary>Fragments of the discordant mates (<c>discordant_mate_list</c>).</summary>
+        public List<ArribaFragment> DiscordantMateList { get; } = new();
         public bool Spliced1 { get; init; }
         public bool Spliced2 { get; init; }
         public bool Exonic1 { get; init; }
