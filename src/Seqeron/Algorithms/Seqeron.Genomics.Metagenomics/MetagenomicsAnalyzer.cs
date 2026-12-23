@@ -898,10 +898,18 @@ public static partial class MetagenomicsAnalyzer
     /// <item><description>z(n1n2n3n4) = (N(n1n2n3n4) − E) / √var.</description></item>
     /// </list>
     /// <para>
-    /// As in TETRA, the sequence is first extended by its reverse complement so the signature is
-    /// strand-symmetric; counts are taken over overlapping words on the extended strand. A
-    /// tetranucleotide whose denominator N(n2n3)=0 or whose variance ≤0 receives z=0 (no evidence
-    /// of over-/under-representation). The 256-component z-score vectors of two sequences are then
+    /// As in TETRA, the sequence is extended by its reverse complement so the signature is
+    /// strand-symmetric: N(·) is the number of overlapping occurrences on the forward strand plus that on
+    /// the reverse-complement strand. The two strands are counted separately (as pyani's <c>tetra.py</c>
+    /// does), so no word spans the junction between them. All 256 words are scored, including unobserved
+    /// ones (z = −E/√var when E &gt; 0). A tetranucleotide whose denominator N(n2n3)=0 or whose variance ≤0
+    /// receives z=0 (no evidence of over-/under-representation).
+    /// </para>
+    /// <para>
+    /// Differences from pyani 0.2/0.3 <c>calculate_tetra_zscore</c>, which follows neither formula there:
+    /// pyani scores only observed words (others stay 0), replaces a zero-variance z by 1/N(n2n3)², and
+    /// omits the last tetranucleotide window of every strand (its di-/trinucleotide counts include it).
+    /// To pool several contigs of one genome into one signature, join them with <c>N</c>. The 256-component z-score vectors of two sequences are then
     /// compared with <see cref="TetranucleotideZScoreCorrelation"/> (Pearson correlation).
     /// </para>
     /// <para>
@@ -915,10 +923,8 @@ public static partial class MetagenomicsAnalyzer
     /// </param>
     /// <returns>
     /// A 256-entry map keyed by the ACGT tetranucleotide, with the Teeling z-score for each.
-    /// Because of the reverse-complement extension, an input of ≥2 usable ACGT bases already yields
-    /// a ≥4-nt extended strand on which tetranucleotides can be counted; null, empty, or single-base
-    /// input produces an all-zero 256-entry map. (Very short inputs may still be all-zero where every
-    /// count is 1, since the Schbath variance then vanishes — see the z=0 fallback below.)
+    /// Null, empty or input without a run of 4 ACGT bases has no tetranucleotide and no predicted one,
+    /// and produces an all-zero 256-entry map (as may very short inputs, whose Schbath variances vanish).
     /// </returns>
     public static IReadOnlyDictionary<string, double> CalculateTetranucleotideZScores(string sequence)
     {
@@ -1010,9 +1016,9 @@ public static partial class MetagenomicsAnalyzer
     }
 
     /// <summary>
-    /// Appends the reverse complement to the upper-cased sequence (TETRA strand-symmetric extension).
-    /// Every non-ACGT symbol becomes <c>N</c> and keeps its position, so no word is formed across a gap or
-    /// an ambiguous base.
+    /// The upper-cased sequence, an <c>N</c>, and its reverse complement (TETRA strand-symmetric extension).
+    /// Every non-ACGT symbol becomes <c>N</c>, and words with <c>N</c> are not counted, so no word is formed
+    /// across a gap, an ambiguous base or the junction of the two strands.
     /// </summary>
     private static string ExtendWithReverseComplement(string sequence)
     {
@@ -1028,16 +1034,12 @@ public static partial class MetagenomicsAnalyzer
             }
         });
 
-        return forward + DnaSequence.GetReverseComplementString(forward);
+        return forward + "N" + DnaSequence.GetReverseComplementString(forward);
     }
 
     /// <summary>All 256 ACGT tetranucleotides in lexicographic order.</summary>
     private static readonly string[] Tetranucleotides =
-        (from a in "ACGT"
-         from b in "ACGT"
-         from c in "ACGT"
-         from d in "ACGT"
-         select new string(new[] { a, b, c, d })).ToArray();
+        KmerAnalyzer.GenerateAllKmers(4).ToArray();
 
     /// <summary>
     /// Bins contigs with the repository's k-means binner: hard clustering over GC content, coverage and the

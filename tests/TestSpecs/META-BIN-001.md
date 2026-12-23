@@ -145,7 +145,7 @@ Covers the new opt-in methods `CalculateTetranucleotideZScores` and
 
 1. Expected count `E(n1n2n3n4) = N(n1n2n3)·N(n2n3n4)/N(n2n3)` (maximal-order Markov) — source 1, 4.
 2. Variance `var = E·[N(n2n3)−N(n1n2n3)][N(n2n3)−N(n2n3n4)]/N(n2n3)²`; z `=(N−E)/√var` — source 1, 3.
-3. Sequence is extended by its reverse complement; signatures compared by Pearson correlation — source 1.
+3. Sequence is extended by its reverse complement (strands counted separately, pyani `tetra.py`); signatures compared by Pearson correlation — source 1.
 
 ## 2. Canonical Methods Under Test
 
@@ -168,7 +168,7 @@ Covers the new opt-in methods `CalculateTetranucleotideZScores` and
 
 | ID | Test Case | Description | Expected Outcome | Evidence |
 |----|-----------|-------------|------------------|----------|
-| M-Z1 | Hand-derived z(ACGT) | `ACGTACGTGGCC`: E=3.2, var=0.128 | z = √5 = 2.2360679774997896 (±1e-10) | §1.2 pt 1–2 + Evidence dataset |
+| M-Z1 | Hand-derived z(ACGT) | `ACGTACGTTCGA`: E=8/3, var=8/27 | z = √6 (±1e-10) | §1.2 pt 1–2 + Evidence dataset |
 | M-Z2 | 256 components | any sequence | `Count==256`, contains AAAA/ACGT/TTTT | source 1 |
 | M-Z3 | Absent middle dinucleotide | `AAAAAAAA`, tetramer ACGT (N(CG)=0) | z(ACGT)=0 | INV-Z3 |
 | M-Z4 | Null/empty/single-base | null, "", "A" | all-zero 256-vector | corner cases |

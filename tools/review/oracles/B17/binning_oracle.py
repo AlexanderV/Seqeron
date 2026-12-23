@@ -3,7 +3,7 @@
 
 `python3 -I tools/review/oracles/B17/binning_oracle.py` (metabat2 2.15 on PATH for the last section).
 1. Teeling et al. 2004 z-scores (words containing a non-ACGT symbol are not words, as in pyani/tetra.py and
-   MetaBAT) and their Pearson correlation (scipy).
+   MetaBAT; strands counted separately, see tetra_oracle.py) and their Pearson correlation (scipy).
 2. The former BinContigs distance (strand-specific 4-mer frequencies over observed words) on the test community,
    showing that it splits genomes by strand.
 3. The partitions metabat2 gives for the deterministic test communities (same generator as the C# tests).
@@ -21,7 +21,8 @@ def rc(s):
 
 def zscores(seq):
     seq = "".join(c if c in "ACGT" else "N" for c in seq.upper())
-    ext = seq + "".join(c if c == "N" else c.translate(COMPLEMENT) for c in seq[::-1])
+    # Strands are counted separately (pyani/tetra.py): the N keeps words from spanning the junction.
+    ext = seq + "N" + "".join(c if c == "N" else c.translate(COMPLEMENT) for c in seq[::-1])
     def count(k):
         d = {}
         for i in range(len(ext) - k + 1):

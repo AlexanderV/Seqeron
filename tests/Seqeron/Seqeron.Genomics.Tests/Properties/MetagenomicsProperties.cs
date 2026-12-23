@@ -1907,7 +1907,7 @@ public class MetagenomicsProperties
 
     #endregion
 
-    #region META-TETRA-001: R: correlation ∈ [-1,1]; INV: z(ACGT)=√5 on reference; D: deterministic
+    #region META-TETRA-001: R: correlation ∈ [-1,1]; INV: z(ACGT)=√6 on reference; D: deterministic
 
     // CalculateTetranucleotideZScores — Teeling/Schbath TETRA z-scores (256 tetranucleotides), strand-
     // symmetric via reverse-complement extension; TetranucleotideZScoreCorrelation is their Pearson r.
@@ -1916,16 +1916,16 @@ public class MetagenomicsProperties
         (from cs in Gen.Elements('A', 'C', 'G', 'T').ArrayOf().Where(a => a.Length >= 8) select new string(cs)).ToArbitrary();
 
     /// <summary>
-    /// INV-Z (hand-derived anchor): for the reference sequence "ACGTACGTGGCC", z(ACGT) = √5 (E=3.2, var=0.128)
+    /// INV-Z (hand-derived anchor): for the reference sequence "ACGTACGTTCGA", z(ACGT) = √6 (E=8/3, var=8/27)
     /// per the Teeling/Schbath equations. Source: META-TETRA-001 TestSpec M-Z1.
     /// </summary>
     [Test]
     [Category("Property")]
-    public void Tetra_AcgtZScore_OnReference_IsSqrt5()
+    public void Tetra_AcgtZScore_OnReference_IsSqrt6()
     {
-        var z = MetagenomicsAnalyzer.CalculateTetranucleotideZScores("ACGTACGTGGCC");
-        Assert.That(z["ACGT"], Is.EqualTo(Math.Sqrt(5.0)).Within(1e-9),
-            "z(ACGT) must equal √5 on the reference sequence (E=3.2, var=0.128).");
+        var z = MetagenomicsAnalyzer.CalculateTetranucleotideZScores("ACGTACGTTCGA");
+        Assert.That(z["ACGT"], Is.EqualTo(Math.Sqrt(6.0)).Within(1e-9),
+            "z(ACGT) must equal √6 on the reference sequence (E=8/3, var=8/27).");
     }
 
     /// <summary>INV-1 (R): the tetranucleotide correlation is a Pearson r in [−1,1] for any two sequences.</summary>

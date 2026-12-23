@@ -36,7 +36,7 @@ where $r_{z}(a, b)$ is the Pearson correlation between the two TETRA z-score vec
 
 #### TETRA z-score tetranucleotide signature
 
-The TETRA method (Teeling et al., 2004) compares each observed tetranucleotide count to the value predicted by a **maximal-order (2nd-order) Markov model** of the sequence's di-/trinucleotide composition, and converts the divergence to a z-score using the Schbath (1997) variance approximation. With $N(\cdot)$ the observed overlapping-word count on the sequence extended by its reverse complement:
+The TETRA method (Teeling et al., 2004) compares each observed tetranucleotide count to the value predicted by a **maximal-order (2nd-order) Markov model** of the sequence's di-/trinucleotide composition, and converts the divergence to a z-score using the Schbath (1997) variance approximation. With $N(\cdot)$ the observed overlapping-word count summed over the sequence and its reverse complement (the strands are counted separately, as in pyani `tetra.py`, so no word spans their junction):
 
 $$
 E(n_1 n_2 n_3 n_4) = \frac{N(n_1 n_2 n_3)\, N(n_2 n_3 n_4)}{N(n_2 n_3)}
@@ -50,7 +50,7 @@ $$
 z(n_1 n_2 n_3 n_4) = \frac{N(n_1 n_2 n_3 n_4) - E(n_1 n_2 n_3 n_4)}{\sqrt{\mathrm{var}(n_1 n_2 n_3 n_4)}}
 $$
 
-Two sequences are then compared by the **Pearson correlation of their 256-component z-score vectors** (Teeling et al., 2004). When $N(n_2 n_3)=0$ or the variance is non-positive the z-score is defined as 0. A word containing a non-ACGT symbol is not counted. The signature is exposed via `CalculateTetranucleotideZScores` / `TetranucleotideZScoreCorrelation` and is the composition term of `BinContigs`.
+Two sequences are then compared by the **Pearson correlation of their 256-component z-score vectors** (Teeling et al., 2004). When $N(n_2 n_3)=0$ or the variance is non-positive the z-score is defined as 0. A word containing a non-ACGT symbol is not counted; contigs of one genome can be pooled by joining them with `N`. All 256 words are scored (an unobserved word with E > 0 has z = −E/√var). pyani 0.2/0.3 deviates from the formula in three ways that the library does not reproduce: only observed words are scored, a zero-variance z is replaced by 1/N(n2n3)², and the last tetranucleotide window of each strand is not counted (`tools/review/oracles/B17/tetra_oracle.py`). The signature is exposed via `CalculateTetranucleotideZScores` / `TetranucleotideZScoreCorrelation` and is the composition term of `BinContigs`.
 
 The document also cites MIMAG quality categories for interpreting MAG quality:
 

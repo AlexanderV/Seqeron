@@ -166,12 +166,12 @@ public class MetagenomicsAnalyzer_MetaBat2Binning_Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(z["ACGT"], Is.EqualTo(0.19230769230769248).Within(1e-12));
+            Assert.That(z["ACGT"], Is.EqualTo(0.0).Within(1e-12));
             Assert.That(z["GCAA"], Is.EqualTo(1.409614481698094).Within(1e-12));
-            Assert.That(z["CCGG"], Is.EqualTo(-0.6818181818181818).Within(1e-12));
+            Assert.That(z["CCGG"], Is.EqualTo(-0.6998542122237651).Within(1e-12));
             Assert.That(z["TTAC"], Is.EqualTo(2.0).Within(1e-12));
             Assert.That(MetagenomicsAnalyzer.TetranucleotideZScoreCorrelation(sequence, other),
-                Is.EqualTo(0.17136349662287012).Within(1e-12));
+                Is.EqualTo(0.18376600296604956).Within(1e-12));
         });
     }
 

@@ -198,8 +198,8 @@ Assumptions → Recommendations → References).
    the implementation yields z=0 (no over-/under-representation evidence).
 2. **Non-positive variance:** when `N(n2n3)−N(n1n2n3)` or `N(n2n3)−N(n2n3n4)` is ≤0 the variance
    approximation is ≤0; z is defined as 0.
-3. **Reverse-complement extension** makes the signature strand-symmetric; consequently even very
-   short inputs (≥2 ACGT bases → ≥4-nt extended strand) produce a signature.
+3. **Reverse-complement extension** makes the signature strand-symmetric. Input without a run of 4 ACGT
+   bases has no tetranucleotide.
 
 ## Test Datasets
 
@@ -209,28 +209,27 @@ Assumptions → Recommendations → References).
 
 | Parameter | Value |
 |-----------|-------|
-| Sequence | `ACGTACGTGGCC` |
-| RC-extended strand | `ACGTACGTGGCCGGCCACGTACGT` (24 nt) |
+| Sequence | `ACGTACGTTCGA` |
+| Strands counted | `ACGTACGTTCGA`, `TCGAACGTACGT` (not joined) |
 | N(ACGT) | 4 |
 | N(ACG)=N(n1n2n3) | 4 |
 | N(CGT)=N(n2n3n4) | 4 |
-| N(CG)=N(n2n3) | 5 |
-| E(ACGT) | 4·4/5 = 3.2 |
-| var(ACGT) | 3.2·(5−4)·(5−4)/5² = 0.128 |
-| **z(ACGT)** | (4−3.2)/√0.128 = **√5 = 2.2360679774997896** |
+| N(CG)=N(n2n3) | 6 |
+| E(ACGT) | 4·4/6 = 8/3 |
+| var(ACGT) | (8/3)·(6−4)·(6−4)/6² = 8/27 |
+| **z(ACGT)** | (4−8/3)/√(8/27) = **√6** |
 
 ## Assumptions
 
-1. **ASSUMPTION: counting on the concatenated RC-extended strand.** TETRA states the sequence is
-   "extended by its reverse-complement"; the implementation counts overlapping di/tri/tetra words
-   over `seq + revcomp(seq)`. The published worked-example formula values (E, var) are reproduced
-   exactly by this convention, so the assumption is consistent with the source; the absolute
-   magnitudes of z scale with sequence length but the *correlation* of two z-vectors (the actual
-   comparison metric) is scale-invariant.
+1. **RESOLVED (review B17, 2026-12-23): strand counting.** TETRA states the sequence is "extended by its
+   reverse-complement". The reference implementation pyani (`pyani/tetra.py`, v0.2.12 and master,
+   raw.githubusercontent.com/widdowquinn/pyani) counts di/tri/tetranucleotides on each strand separately, so
+   no word spans the junction. The former concatenation added up to three spurious tetranucleotides; the
+   library now counts per strand (`seq + N + revcomp(seq)`).
 
 ## Recommendations for Test Coverage
 
-1. **MUST Test:** hand-derived exact z(ACGT)=√5 for `ACGTACGTGGCC` — Evidence: points 5–7 + dataset.
+1. **MUST Test:** hand-derived exact z(ACGT)=√6 for `ACGTACGTTCGA` — Evidence: points 5–7 + dataset.
 2. **MUST Test:** self-correlation = 1.0; similar-vs-dissimilar ordering — Evidence: point 4.
 3. **MUST Test:** N(n2n3)=0 → z=0; null/empty/single-base → all-zero 256-vector — Evidence: corner cases 1–3.
 4. **SHOULD Test:** correlation symmetry; degenerate signature → r=0 not NaN — Rationale: numerical robustness.
