@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "FastqParser.TrimAdapter",
-  "docRef": "Seqeron.Genomics/FastqParser.cs#L360",
+  "docRef": "Seqeron.Genomics/FastqParser.cs#L367",
   "description": "Trim adapter sequences from FASTQ reads.",
   "inputSchema": {
     "type": "object",

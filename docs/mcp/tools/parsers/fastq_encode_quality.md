@@ -23,7 +23,7 @@ Encoding formula: `ASCII character = score + offset`
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L253](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L253)
+- Source: [FastqParser.cs#L259](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L259)
 
 ## Input Schema
 

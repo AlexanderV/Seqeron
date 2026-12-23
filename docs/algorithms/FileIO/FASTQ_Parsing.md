@@ -94,7 +94,7 @@ Example Phred values from the current document are:[1][2]
 | `FastqStatistics.MeanReadLength` | `double` | Average sequence length |
 | `FastqStatistics.MeanQuality` | `double` | Average decoded quality per base |
 | `FastqStatistics.Q20Percentage` / `Q30Percentage` | `double` | Percent of bases with Q20/Q30 or better |
-| `FastqStatistics.GcContent` | `double` | Fraction of bases that are `G` or `C` in the implementation |
+| `FastqStatistics.GcContent` | `double` | (G+C)/(A+C+G+T+U) as a fraction (canonical `CountGcAndValidNucleotides`); N and other symbols excluded, as FastQC `%GC` / Biopython `gc_fraction(..., "remove")` |
 
 ### 3.3 Preconditions and Validation
 
@@ -121,7 +121,7 @@ Else if the highest character is above ASCII 74 ('J' = Q41, Illumina 1.8+ Phred+
 Else (all characters in ASCII 64-74) default to Phred+33 (ambiguous; LimitationPolicy "PARSE-FASTQ-001").
 ```
 
-`TrimAdapter` implements cutadapt's regular 3' adapter removal with exact matching (`-a ADAPTER -e 0 -O minOverlap`): the read is cut at the leftmost position from which the read matches the adapter (a full occurrence anywhere, including position 0, or an adapter prefix of at least `minOverlap` bases running off the 3' end). `TrimByQuality` is Trimmomatic-style LEADING/TRAILING threshold trimming, sharing `QualityScoreAnalyzer.FindQualityTrimBounds` with `QualityScoreAnalyzer.QualityTrim`.
+`TrimAdapter` implements cutadapt's regular 3' adapter removal with exact matching (`-a ADAPTER -e 0 -O minOverlap`): the read is cut at the leftmost position from which the read matches the adapter (a full occurrence anywhere, including position 0, or an adapter prefix of at least `minOverlap` bases running off the 3' end). `TrimByQuality` is Trimmomatic-style LEADING/TRAILING threshold trimming (an `N` base counts as quality 0, as in Trimmomatic; a read whose only passing base is the first one keeps it, where Trimmomatic's `TrailingTrimmer` drops the read), sharing `QualityScoreAnalyzer.FindQualityTrimBounds` with `QualityScoreAnalyzer.QualityTrim`.
 
 Paired-end support is modeled in two forms from the current document:[1]
 

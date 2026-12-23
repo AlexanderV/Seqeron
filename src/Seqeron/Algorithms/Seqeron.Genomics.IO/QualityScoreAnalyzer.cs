@@ -1,4 +1,5 @@
 using System.Text;
+using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.IO;
 
@@ -63,6 +64,20 @@ public static class QualityScoreAnalyzer
         int FinalLength);
 
     /// <summary>
+    /// Quality distribution of one read position, with the statistics of FastQC's "Per base sequence quality"
+    /// module (mean, median, quartiles, 10th and 90th percentiles of the Phred scores).
+    /// </summary>
+    public readonly record struct PositionQualityDistribution(
+        int Position,
+        int Count,
+        double Mean,
+        int Median,
+        int LowerQuartile,
+        int UpperQuartile,
+        int Percentile10,
+        int Percentile90);
+
+    /// <summary>
     /// Result of file-level quality-encoding detection: the chosen <see cref="QualityEncoding"/>, how
     /// firmly it is established, and the ASCII span and character count the decision was based on.
     /// </summary>
@@ -97,8 +112,8 @@ public static class QualityScoreAnalyzer
     // and is the NGS run-quality benchmark; Q20 = 99% (1-in-100). Per Illumina, "Sequencing
     // Quality Scores" (Q = -10 log10 e), and Ewing & Green (1998) Genome Research 8(3):186-194.
     // A base whose Phred score is >= the threshold is counted (inclusive comparison).
-    private const int Q20Threshold = 20;
-    private const int Q30Threshold = 30;
+    internal const int Q20Threshold = 20;
+    internal const int Q30Threshold = 30;
     private const double PercentScale = 100.0;
 
     private static (int Offset, int MaxScore) GetEncodingParameters(QualityEncoding encoding)
@@ -521,43 +536,92 @@ public static class QualityScoreAnalyzer
     }
 
     /// <summary>
-    /// Calculates quality statistics for multiple reads.
+    /// Calculates quality statistics over all bases of multiple reads; <c>PerPositionMeanQuality[i]</c> is the
+    /// mean score of the reads that are long enough to cover position i. With <see cref="QualityEncoding.Auto"/>
+    /// the encoding is detected once over all reads (<see cref="DetectEncoding(IEnumerable{string})"/>).
     /// </summary>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="qualityStrings"/> is null.</exception>
     public static QualityStatistics CalculateStatistics(
         IEnumerable<string> qualityStrings,
         QualityEncoding encoding = QualityEncoding.Phred33)
     {
+        ArgumentNullException.ThrowIfNull(qualityStrings);
+        var (reads, actual) = ResolveFileEncoding(qualityStrings, encoding);
+
         var allScores = new List<int>();
-        var positionScores = new Dictionary<int, List<int>>();
-
-        foreach (var qualityString in qualityStrings)
+        var byPosition = new List<List<int>>();
+        foreach (var qualityString in reads)
         {
-            var phred = DecodeQualityStringLenient(qualityString, encoding);
+            var phred = DecodeQualityStringLenient(qualityString, actual);
             allScores.AddRange(phred);
-
-            for (int i = 0; i < phred.Length; i++)
-            {
-                if (!positionScores.ContainsKey(i))
-                    positionScores[i] = new List<int>();
-                positionScores[i].Add(phred[i]);
-            }
+            AddByPosition(byPosition, phred);
         }
 
-        if (allScores.Count == 0)
-        {
-            return new QualityStatistics(
-                MeanQuality: 0, MedianQuality: 0, MinQuality: 0, MaxQuality: 0,
-                StandardDeviation: 0, TotalBases: 0, BasesAboveQ20: 0, BasesAboveQ30: 0,
-                PercentAboveQ20: 0, PercentAboveQ30: 0,
-                PerPositionMeanQuality: Array.Empty<double>());
-        }
-
-        var perPositionMean = positionScores
-            .OrderBy(kvp => kvp.Key)
-            .Select(kvp => kvp.Value.Average())
-            .ToList();
-
+        var perPositionMean = byPosition.Select(scores => scores.Average()).ToList();
         return CalculateStatisticsFromPhred(allScores.ToArray(), perPositionMean);
+    }
+
+    /// <summary>
+    /// Per-position quality distribution of a set of reads, as FastQC's "Per base sequence quality" module
+    /// computes it with <c>--nogroup</c>: the mean of the scores at the position and, for percentile P, the lowest
+    /// score whose cumulative count reaches floor(N·P/100) (N reads cover the position; FastQC
+    /// <c>QualityCount.getPercentile</c>). FastQC reports percentiles only where N &gt; 100; here they are returned
+    /// for every N, with a rank of at least 1 so that they are always observed scores.
+    /// With <see cref="QualityEncoding.Auto"/> the encoding is detected once over all reads.
+    /// </summary>
+    /// <returns>One entry per position (1-based), up to the longest read.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="qualityStrings"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A character decodes outside the encoding's valid range.</exception>
+    public static IReadOnlyList<PositionQualityDistribution> CalculatePerPositionQualityDistribution(
+        IEnumerable<string> qualityStrings,
+        QualityEncoding encoding = QualityEncoding.Phred33)
+    {
+        ArgumentNullException.ThrowIfNull(qualityStrings);
+        var (reads, actual) = ResolveFileEncoding(qualityStrings, encoding);
+
+        var byPosition = new List<List<int>>();
+        foreach (var qualityString in reads)
+            AddByPosition(byPosition, QualityStringToPhred(qualityString, actual));
+
+        var result = new List<PositionQualityDistribution>(byPosition.Count);
+        for (int i = 0; i < byPosition.Count; i++)
+        {
+            var scores = byPosition[i];
+            double mean = scores.Average();
+            scores.Sort();
+            int Percentile(int p) => scores[(int)Math.Max(1L, (long)scores.Count * p / 100) - 1];
+            result.Add(new PositionQualityDistribution(
+                i + 1, scores.Count, mean,
+                Percentile(50), Percentile(25), Percentile(75), Percentile(10), Percentile(90)));
+        }
+
+        return result;
+    }
+
+    /// <summary>Appends the score at each index i of a read to the i-th position bucket.</summary>
+    internal static void AddByPosition(List<List<int>> byPosition, IReadOnlyList<int> scores)
+    {
+        for (int i = 0; i < scores.Count; i++)
+        {
+            if (i == byPosition.Count)
+                byPosition.Add(new List<int>());
+            byPosition[i].Add(scores[i]);
+        }
+    }
+
+    /// <summary>
+    /// For <see cref="QualityEncoding.Auto"/>, buffers the reads and detects one encoding for all of them;
+    /// otherwise returns the input unchanged (streamed).
+    /// </summary>
+    private static (IEnumerable<string> Reads, QualityEncoding Encoding) ResolveFileEncoding(
+        IEnumerable<string> qualityStrings,
+        QualityEncoding encoding)
+    {
+        if (encoding != QualityEncoding.Auto)
+            return (qualityStrings, encoding);
+
+        var buffered = qualityStrings.ToList();
+        return (buffered, DetectEncoding(buffered).Encoding);
     }
 
     private static QualityStatistics CalculateStatisticsFromPhred(
@@ -573,32 +637,36 @@ public static class QualityScoreAnalyzer
                 PerPositionMeanQuality: Array.Empty<double>());
         }
 
-        double mean = phredScores.Average();
-        var sorted = phredScores.OrderBy(x => x).ToArray();
-        double median = sorted.Length % 2 == 0
-            ? (sorted[sorted.Length / 2 - 1] + sorted[sorted.Length / 2]) / 2.0
-            : sorted[sorted.Length / 2];
+        var values = Array.ConvertAll(phredScores, q => (double)q);
 
-        double variance = phredScores.Select(x => Math.Pow(x - mean, 2)).Average();
-        double stdDev = Math.Sqrt(variance);
-
-        int aboveQ20 = phredScores.Count(q => q >= Q20Threshold);
-        int aboveQ30 = phredScores.Count(q => q >= Q30Threshold);
-
-        var positionMean = perPositionMean ?? phredScores.Select(p => (double)p).ToList();
+        int aboveQ20 = CountAtLeast(phredScores, Q20Threshold);
+        int aboveQ30 = CountAtLeast(phredScores, Q30Threshold);
 
         return new QualityStatistics(
-            MeanQuality: mean,
-            MedianQuality: median,
+            MeanQuality: values.Average(),
+            MedianQuality: StatisticsHelper.Median(values),
             MinQuality: phredScores.Min(),
             MaxQuality: phredScores.Max(),
-            StandardDeviation: stdDev,
+            StandardDeviation: Math.Sqrt(StatisticsHelper.PopulationVariance(values)),
             TotalBases: phredScores.Length,
             BasesAboveQ20: aboveQ20,
             BasesAboveQ30: aboveQ30,
             PercentAboveQ20: PercentScale * aboveQ20 / phredScores.Length,
             PercentAboveQ30: PercentScale * aboveQ30 / phredScores.Length,
-            PerPositionMeanQuality: positionMean);
+            PerPositionMeanQuality: perPositionMean ?? values);
+    }
+
+    /// <summary>Number of scores greater than or equal to <paramref name="threshold"/> (inclusive).</summary>
+    internal static int CountAtLeast(IReadOnlyList<int> scores, int threshold)
+    {
+        int count = 0;
+        for (int i = 0; i < scores.Count; i++)
+        {
+            if (scores[i] >= threshold)
+                count++;
+        }
+
+        return count;
     }
 
     /// <summary>
@@ -622,82 +690,92 @@ public static class QualityScoreAnalyzer
         if (phred.Length == 0)
             return 0.0;
 
-        int aboveQ30 = phred.Count(q => q >= Q30Threshold);
-        return PercentScale * aboveQ30 / phred.Length;
+        return PercentScale * CountAtLeast(phred, Q30Threshold) / phred.Length;
     }
 
     /// <summary>
     /// Leading/trailing threshold trim bounds (Trimmomatic LEADING:q + TRAILING:q): skips bases with
-    /// Phred &lt; <paramref name="minQuality"/> from the 5' end, then from the 3' end. Shared by
-    /// <see cref="QualityTrim"/> and <see cref="FastqParser.TrimByQuality"/>.
+    /// quality &lt; <paramref name="minQuality"/> from the 5' end, then from the 3' end. As in Trimmomatic
+    /// (<c>getQualityAsInteger(zeroNs: true)</c>) an 'N' base counts as quality 0. Shared by
+    /// <see cref="QualityTrim"/> and <see cref="FastqParser.TrimByQuality"/>. Unlike Trimmomatic's
+    /// <c>TrailingTrimmer</c> (whose loop stops before index 0) a read whose only passing base is the first
+    /// one keeps that base.
     /// </summary>
+    /// <param name="sequence">Read bases, at least <paramref name="length"/> long.</param>
     /// <param name="phred">Decoded Phred scores.</param>
-    /// <param name="length">Number of leading scores to consider.</param>
+    /// <param name="length">Number of leading positions to consider.</param>
     /// <param name="minQuality">Minimum Phred score a retained end base must reach.</param>
     /// <returns>Half-open kept interval [Start, End); <c>Start &gt;= End</c> when every base is trimmed.</returns>
-    internal static (int Start, int End) FindQualityTrimBounds(IReadOnlyList<int> phred, int length, int minQuality)
+    internal static (int Start, int End) FindQualityTrimBounds(
+        string sequence, IReadOnlyList<int> phred, int length, int minQuality)
     {
         int start = 0;
-        while (start < length && phred[start] < minQuality)
+        while (start < length && TrimmingQuality(sequence, phred, start) < minQuality)
             start++;
 
         int end = length;
-        while (end > start && phred[end - 1] < minQuality)
+        while (end > start && TrimmingQuality(sequence, phred, end - 1) < minQuality)
             end--;
 
         return (start, end);
     }
 
+    // Trimmomatic FastqRecord.getQualityAsInteger(zeroNs: true): an uncalled base has quality 0.
+    private static int TrimmingQuality(string sequence, IReadOnlyList<int> phred, int i)
+        => sequence[i] == 'N' ? 0 : phred[i];
+
+    // A FASTQ read has exactly one quality symbol per base (Cock et al., 2010; Biopython rejects other input).
+    private static void RequireEqualLengths(string? sequence, string? qualityString)
+    {
+        int bases = sequence?.Length ?? 0;
+        int qualities = qualityString?.Length ?? 0;
+        if (bases != qualities)
+            throw new ArgumentException(
+                $"Sequence and quality string must have the same length ({bases} and {qualities}).",
+                nameof(qualityString));
+    }
+
     /// <summary>
-    /// Trims low-quality bases from both ends of a read.
+    /// Trims low-quality bases from both ends of a read (Trimmomatic LEADING:q + TRAILING:q; 'N' counts as
+    /// quality 0). For the BWA/cutadapt running-sum algorithm (<c>cutadapt -q</c>) use
+    /// <c>SequenceAssembler.QualityTrimIndex</c> / <c>TrimFastqPhred</c> (Alignment).
     /// </summary>
+    /// <exception cref="ArgumentException">Sequence and quality string differ in length.</exception>
     public static TrimResult QualityTrim(
         string sequence,
         string qualityString,
         int minQuality = 20,
         QualityEncoding encoding = QualityEncoding.Phred33)
     {
-        if (string.IsNullOrEmpty(sequence) || string.IsNullOrEmpty(qualityString))
-        {
-            return new TrimResult(
-                Sequence: "",
-                QualityString: "",
-                TrimmedFromStart: 0,
-                TrimmedFromEnd: 0,
-                OriginalLength: sequence?.Length ?? 0,
-                FinalLength: 0);
-        }
+        RequireEqualLengths(sequence, qualityString);
+        if (string.IsNullOrEmpty(sequence))
+            return new TrimResult("", "", 0, 0, 0, 0);
 
         var phred = QualityStringToPhred(qualityString, encoding);
-        int len = Math.Min(sequence.Length, phred.Length);
+        int len = sequence.Length;
 
-        var (start, endExclusive) = FindQualityTrimBounds(phred, len, minQuality);
-        int end = endExclusive - 1;
+        var (start, end) = FindQualityTrimBounds(sequence, phred, len, minQuality);
+        if (start >= end)
+            return new TrimResult("", "", len, 0, len, 0);
 
-        if (start > end)
-        {
-            return new TrimResult(
-                Sequence: "",
-                QualityString: "",
-                TrimmedFromStart: len,
-                TrimmedFromEnd: 0,
-                OriginalLength: len,
-                FinalLength: 0);
-        }
-
-        int trimmedLen = end - start + 1;
         return new TrimResult(
-            Sequence: sequence.Substring(start, trimmedLen),
-            QualityString: qualityString.Substring(start, trimmedLen),
+            Sequence: sequence[start..end],
+            QualityString: qualityString[start..end],
             TrimmedFromStart: start,
-            TrimmedFromEnd: len - end - 1,
+            TrimmedFromEnd: len - end,
             OriginalLength: len,
-            FinalLength: trimmedLen);
+            FinalLength: end - start);
     }
 
     /// <summary>
-    /// Trims using sliding window average quality.
+    /// Sliding-window quality trimming with the semantics of Trimmomatic <c>SLIDINGWINDOW:windowSize:quality</c>
+    /// (<c>SlidingWindowTrimmer</c>): windows are scanned from the 5' end; at the first window whose mean quality
+    /// is below <paramref name="minAverageQuality"/> the read is cut just before that window's last base, then
+    /// trailing bases below the threshold are removed. A read shorter than the window, or whose first window
+    /// already fails, is dropped (empty result). As in Trimmomatic an 'N' base counts as quality 0.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> is less than 1.</exception>
+    /// <exception cref="ArgumentException">Sequence and quality string differ in length.</exception>
     public static TrimResult SlidingWindowTrim(
         string sequence,
         string qualityString,
@@ -705,53 +783,51 @@ public static class QualityScoreAnalyzer
         int minAverageQuality = 20,
         QualityEncoding encoding = QualityEncoding.Phred33)
     {
-        if (string.IsNullOrEmpty(sequence) || string.IsNullOrEmpty(qualityString))
-        {
-            return new TrimResult("", "", 0, 0, sequence?.Length ?? 0, 0);
-        }
+        ArgumentOutOfRangeException.ThrowIfLessThan(windowSize, 1);
+        RequireEqualLengths(sequence, qualityString);
+        if (string.IsNullOrEmpty(sequence))
+            return new TrimResult("", "", 0, 0, 0, 0);
 
         var phred = QualityStringToPhred(qualityString, encoding);
-        int len = Math.Min(sequence.Length, phred.Length);
-
+        int len = sequence.Length;
+        var dropped = new TrimResult("", "", len, 0, len, 0);
         if (len < windowSize)
-        {
-            double avg = phred.Take(len).Average();
-            if (avg >= minAverageQuality)
-                return new TrimResult(sequence, qualityString, 0, 0, len, len);
-            return new TrimResult("", "", len, 0, len, 0);
-        }
+            return dropped;
 
-        // Find trim point from end (where window average drops below threshold)
-        int cutoff = len;
-        for (int i = len - windowSize; i >= 0; i--)
-        {
-            double windowAvg = 0;
-            for (int j = 0; j < windowSize; j++)
-                windowAvg += phred[i + j];
-            windowAvg /= windowSize;
+        long required = (long)minAverageQuality * windowSize;
+        long total = 0;
+        for (int i = 0; i < windowSize; i++)
+            total += TrimmingQuality(sequence, phred, i);
+        if (total < required)
+            return dropped;
 
-            if (windowAvg >= minAverageQuality)
+        int keep = len;
+        for (int i = 0; i < len - windowSize; i++)
+        {
+            total += TrimmingQuality(sequence, phred, i + windowSize) - TrimmingQuality(sequence, phred, i);
+            if (total < required)
             {
-                cutoff = i + windowSize;
+                keep = i + windowSize;
                 break;
             }
-            cutoff = i;
         }
 
-        if (cutoff <= 0)
-            return new TrimResult("", "", len, 0, len, 0);
+        while (keep > 1 && TrimmingQuality(sequence, phred, keep - 1) < minAverageQuality)
+            keep--;
 
         return new TrimResult(
-            Sequence: sequence.Substring(0, cutoff),
-            QualityString: qualityString.Substring(0, cutoff),
+            Sequence: sequence[..keep],
+            QualityString: qualityString[..keep],
             TrimmedFromStart: 0,
-            TrimmedFromEnd: len - cutoff,
+            TrimmedFromEnd: len - keep,
             OriginalLength: len,
-            FinalLength: cutoff);
+            FinalLength: keep);
     }
 
     /// <summary>
-    /// Filters reads based on quality criteria.
+    /// Filters reads by length, mean Phred score (inclusive lower bound) and expected errors (inclusive upper
+    /// bound, as USEARCH/VSEARCH <c>--fastq_maxee</c>). An empty read has mean quality 0. With
+    /// <see cref="QualityEncoding.Auto"/> the reads are buffered and one encoding is detected for all of them.
     /// </summary>
     public static IEnumerable<FastqRecord> FilterReads(
         IEnumerable<FastqRecord> reads,
@@ -761,6 +837,13 @@ public static class QualityScoreAnalyzer
         double maxExpectedErrors = double.MaxValue,
         QualityEncoding encoding = QualityEncoding.Phred33)
     {
+        if (encoding == QualityEncoding.Auto)
+        {
+            var buffered = reads.ToList();
+            encoding = DetectEncoding(buffered.Select(r => r.QualityString)).Encoding;
+            reads = buffered;
+        }
+
         foreach (var read in reads)
         {
             // Length filter
@@ -770,52 +853,45 @@ public static class QualityScoreAnalyzer
             var phred = QualityStringToPhred(read.QualityString, encoding);
 
             // Mean quality filter
-            if (minMeanQuality > 0)
-            {
-                double mean = phred.Average();
-                if (mean < minMeanQuality)
-                    continue;
-            }
+            if (minMeanQuality > 0 && (phred.Length == 0 || phred.Average() < minMeanQuality))
+                continue;
 
             // Expected errors filter
-            if (maxExpectedErrors < double.MaxValue)
-            {
-                double expectedErrors = phred.Sum(p => PhredToErrorProbability(p));
-                if (expectedErrors > maxExpectedErrors)
-                    continue;
-            }
+            if (maxExpectedErrors < double.MaxValue && SumErrorProbabilities(phred) > maxExpectedErrors)
+                continue;
 
             yield return read;
         }
     }
 
     /// <summary>
-    /// Calculates expected number of errors in a read.
+    /// Calculates the expected number of errors in a read, E = Σ 10^(-Qᵢ/10) (Edgar &amp; Flyvbjerg, 2015).
     /// </summary>
     public static double CalculateExpectedErrors(
         string qualityString,
         QualityEncoding encoding = QualityEncoding.Phred33)
-    {
-        var phred = QualityStringToPhred(qualityString, encoding);
-        return phred.Sum(p => PhredToErrorProbability(p));
-    }
+        => SumErrorProbabilities(QualityStringToPhred(qualityString, encoding));
+
+    private static double SumErrorProbabilities(int[] phred) => phred.Sum(p => PhredToErrorProbability(p));
 
     /// <summary>
-    /// Masks low-quality bases with 'N'.
+    /// Masks bases whose quality is below <paramref name="minQuality"/> with 'N'.
     /// </summary>
+    /// <exception cref="ArgumentException">Sequence and quality string differ in length.</exception>
     public static string MaskLowQualityBases(
         string sequence,
         string qualityString,
         int minQuality = 20,
         QualityEncoding encoding = QualityEncoding.Phred33)
     {
-        if (string.IsNullOrEmpty(sequence) || string.IsNullOrEmpty(qualityString))
-            return sequence ?? "";
+        RequireEqualLengths(sequence, qualityString);
+        if (string.IsNullOrEmpty(sequence))
+            return "";
 
         var phred = QualityStringToPhred(qualityString, encoding);
         var sb = new StringBuilder(sequence.Length);
 
-        for (int i = 0; i < sequence.Length && i < phred.Length; i++)
+        for (int i = 0; i < sequence.Length; i++)
         {
             sb.Append(phred[i] >= minQuality ? sequence[i] : 'N');
         }
@@ -879,69 +955,72 @@ public static class QualityScoreAnalyzer
     }
 
     /// <summary>
-    /// Identifies low-quality regions in a read.
+    /// Identifies low-quality regions: the union of all windows of <paramref name="windowSize"/> bases whose mean
+    /// quality is at most <paramref name="maxQuality"/> (overlapping and book-ended windows are merged, as
+    /// <c>bedtools merge</c>). <c>start</c>/<c>end</c> are 0-based and inclusive; <c>meanQuality</c> is the mean
+    /// of the base qualities inside the region. A read shorter than the window yields no region.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> is less than 1.</exception>
     public static IEnumerable<(int start, int end, double meanQuality)> FindLowQualityRegions(
         string qualityString,
         int windowSize = 10,
         int maxQuality = 15,
         QualityEncoding encoding = QualityEncoding.Phred33)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(windowSize, 1);
+        return FindLowQualityRegionsCore(qualityString, windowSize, maxQuality, encoding);
+    }
+
+    private static IEnumerable<(int start, int end, double meanQuality)> FindLowQualityRegionsCore(
+        string qualityString,
+        int windowSize,
+        int maxQuality,
+        QualityEncoding encoding)
+    {
         var phred = QualityStringToPhred(qualityString, encoding);
 
         if (phred.Length < windowSize)
             yield break;
 
-        int? regionStart = null;
-        double regionSum = 0;
+        long maxSum = (long)maxQuality * windowSize;
+        long windowSum = 0;
+        for (int i = 0; i < windowSize; i++)
+            windowSum += phred[i];
+
+        int regionStart = -1;
+        int regionEnd = -1;
 
         for (int i = 0; i <= phred.Length - windowSize; i++)
         {
-            double windowMean;
-            if (i == 0)
+            if (i > 0)
+                windowSum += phred[i + windowSize - 1] - phred[i - 1];
+            if (windowSum > maxSum)
+                continue;
+
+            if (regionStart >= 0 && i > regionEnd + 1)
             {
-                windowMean = phred.Take(windowSize).Average();
-            }
-            else
-            {
-                // Sliding window update
-                windowMean = 0;
-                for (int j = 0; j < windowSize; j++)
-                    windowMean += phred[i + j];
-                windowMean /= windowSize;
+                yield return Region(regionStart, regionEnd);
+                regionStart = -1;
             }
 
-            if (windowMean <= maxQuality)
-            {
-                if (regionStart == null)
-                {
-                    regionStart = i;
-                    regionSum = windowMean;
-                }
-                else
-                {
-                    regionSum += windowMean;
-                }
-            }
-            else if (regionStart != null)
-            {
-                int regionLen = i - regionStart.Value;
-                yield return (regionStart.Value, i + windowSize - 1, regionSum / regionLen);
-                regionStart = null;
-                regionSum = 0;
-            }
+            if (regionStart < 0)
+                regionStart = i;
+            regionEnd = i + windowSize - 1;
         }
 
-        if (regionStart != null)
-        {
-            int regionLen = phred.Length - windowSize - regionStart.Value + 1;
-            yield return (regionStart.Value, phred.Length - 1, regionSum / Math.Max(1, regionLen));
-        }
+        if (regionStart >= 0)
+            yield return Region(regionStart, regionEnd);
+
+        (int, int, double) Region(int start, int end)
+            => (start, end, new ArraySegment<int>(phred, start, end - start + 1).Average());
     }
 
     /// <summary>
-    /// Calculates consensus quality from multiple aligned quality strings.
+    /// Per-column maximum quality of aligned quality strings (strings may differ in length; a column uses the
+    /// strings that reach it). The highest quality character is kept unchanged, so no re-encoding loss occurs.
+    /// This is a quality-only summary: it does not see the bases, so it is not a consensus posterior.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">A character is outside the encoding's valid range.</exception>
     public static string CalculateConsensusQuality(
         IReadOnlyList<string> qualityStrings,
         QualityEncoding encoding = QualityEncoding.Phred33)
@@ -949,28 +1028,18 @@ public static class QualityScoreAnalyzer
         if (qualityStrings.Count == 0)
             return "";
 
-        int maxLen = qualityStrings.Max(q => q.Length);
-        var consensusPhred = new int[maxLen];
-
-        for (int pos = 0; pos < maxLen; pos++)
+        var consensus = new char[qualityStrings.Max(q => q.Length)];
+        var (reads, actual) = ResolveFileEncoding(qualityStrings, encoding);
+        foreach (var qualityString in reads)
         {
-            var scoresAtPos = new List<int>();
-            foreach (var qs in qualityStrings)
+            QualityStringToPhred(qualityString, actual); // validate
+            for (int i = 0; i < qualityString.Length; i++)
             {
-                if (pos < qs.Length)
-                {
-                    scoresAtPos.Add(CharToPhred(qs[pos], encoding));
-                }
-            }
-
-            if (scoresAtPos.Count > 0)
-            {
-                // Use maximum quality (most confident base)
-                consensusPhred[pos] = scoresAtPos.Max();
+                if (qualityString[i] > consensus[i])
+                    consensus[i] = qualityString[i];
             }
         }
 
-        return PhredToQualityString(consensusPhred, encoding);
+        return new string(consensus);
     }
 }
-

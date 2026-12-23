@@ -18,7 +18,7 @@ Filters FASTQ reads by minimum average quality score. Returns only reads that me
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L292](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L292)
+- Source: [FastqParser.cs#L298](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L298)
 
 ## Input Schema
 

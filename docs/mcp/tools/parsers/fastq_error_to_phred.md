@@ -29,7 +29,7 @@ Special cases:
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L282](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L282)
+- Source: [FastqParser.cs#L288](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L288)
 
 ## Input Schema
 

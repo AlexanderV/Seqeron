@@ -25,7 +25,7 @@ Detection logic:
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L222](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L222)
+- Source: [FastqParser.cs#L228](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L228)
 
 ## Input Schema
 

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "FastqParser.FilterByQuality",
-  "docRef": "Seqeron.Genomics/FastqParser.cs#L292",
+  "docRef": "Seqeron.Genomics/FastqParser.cs#L298",
   "description": "Filter FASTQ reads by minimum average quality score. Returns reads meeting the quality threshold.",
   "inputSchema": {
     "type": "object",

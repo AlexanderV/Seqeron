@@ -120,7 +120,7 @@ public class ParsersTools
     }
 
     [McpServerTool(Name = "fastq_statistics", Title = "FASTQ — Statistics", ReadOnly = true)]
-    [Description("Calculate quality statistics for FASTQ data. Returns read counts, quality metrics, and GC content.")]
+    [Description("Calculate quality statistics for FASTQ data. Returns read counts, quality metrics, and GC content (fraction of A/C/G/T/U bases; N excluded, as FastQC).")]
     public static FastqStatisticsResult FastqStatistics(
         [Description("FASTQ format content to analyze")] string content,
         [Description("Quality encoding: 'phred33' (Sanger/Illumina 1.8+), 'phred64' (Illumina 1.3-1.7), 'solexa' (Solexa+64, pre-1.3; scores returned as Phred), or 'auto' (default; never picks solexa)")] string encoding = "auto")
@@ -232,7 +232,7 @@ public class ParsersTools
     }
 
     [McpServerTool(Name = "fastq_trim_quality", Title = "FASTQ — Trim by Quality", ReadOnly = true)]
-    [Description("Trim low-quality bases from both ends of FASTQ reads. Removes bases below the quality threshold.")]
+    [Description("Trim low-quality bases from both ends of FASTQ reads (Trimmomatic LEADING + TRAILING). Removes end bases below the quality threshold; an N base counts as quality 0.")]
     public static FastqTrimQualityResult FastqTrimQuality(
         [Description("FASTQ format content to trim")] string content,
         [Description("Minimum quality score threshold (default: 20)")] int minQuality = 20,

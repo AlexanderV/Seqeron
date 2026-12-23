@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "FastqParser.Parse",
-  "docRef": "Seqeron.Genomics/FastqParser.cs#L64",
+  "docRef": "Seqeron.Genomics/FastqParser.cs#L70",
   "description": "Parse FASTQ format string into sequence entries with quality scores. Supports Phred+33, Phred+64 and Solexa+64 encodings.",
   "inputSchema": {
     "type": "object",

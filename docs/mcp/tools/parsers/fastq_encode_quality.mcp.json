@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "FastqParser.EncodeQualityScores",
-  "docRef": "Seqeron.Genomics/FastqParser.cs#L253",
+  "docRef": "Seqeron.Genomics/FastqParser.cs#L259",
   "description": "Encode Phred quality scores to a quality string.",
   "inputSchema": {
     "type": "object",

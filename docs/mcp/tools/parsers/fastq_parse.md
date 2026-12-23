@@ -24,7 +24,7 @@ Supports multiple quality encodings:
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L64](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L64)
+- Source: [FastqParser.cs#L70](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L70)
 
 ## Input Schema
 

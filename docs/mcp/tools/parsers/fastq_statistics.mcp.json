@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "FastqParser.CalculateStatistics",
-  "docRef": "Seqeron.Genomics/FastqParser.cs#L384",
-  "description": "Calculate quality statistics for FASTQ data. Returns read counts, quality metrics, and GC content.",
+  "docRef": "Seqeron.Genomics/FastqParser.cs#L391",
+  "description": "Calculate quality statistics for FASTQ data. Returns read counts, quality metrics, and GC content (N excluded).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -35,7 +35,7 @@
       "maxReadLength": { "type": "integer", "description": "Maximum read length" },
       "q20Percentage": { "type": "number", "description": "Percentage of bases with Q >= 20" },
       "q30Percentage": { "type": "number", "description": "Percentage of bases with Q >= 30" },
-      "gcContent": { "type": "number", "description": "GC content as fraction (0.0-1.0)" }
+      "gcContent": { "type": "number", "description": "(G+C)/(A+C+G+T+U) as fraction (0.0-1.0); N and other symbols excluded" }
     },
     "required": ["totalReads", "totalBases", "meanReadLength", "meanQuality", "minReadLength", "maxReadLength", "q20Percentage", "q30Percentage", "gcContent"]
   },
@@ -56,7 +56,7 @@
         "maxReadLength": 8,
         "q20Percentage": 100.0,
         "q30Percentage": 100.0,
-        "gcContent": 0.5
+        "gcContent": 0.714
       }
     },
     {

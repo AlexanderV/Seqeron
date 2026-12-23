@@ -23,7 +23,7 @@ Converts sequence data into a properly formatted FASTQ string. The output follow
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L515](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L515)
+- Source: [FastqParser.cs#L511](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L511)
 
 ## Input Schema
 

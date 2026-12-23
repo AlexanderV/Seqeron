@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "FastqParser.WriteToFile",
-  "docRef": "Seqeron.Genomics/FastqParser.cs#L477",
+  "docRef": "Seqeron.Genomics/FastqParser.cs#L473",
   "description": "Write FASTQ records to a file.",
   "inputSchema": {
     "type": "object",

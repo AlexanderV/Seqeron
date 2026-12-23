@@ -25,7 +25,7 @@ Case-insensitive matching is used for adapter detection.
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L360](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L360)
+- Source: [FastqParser.cs#L367](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L367)
 
 ## Input Schema
 

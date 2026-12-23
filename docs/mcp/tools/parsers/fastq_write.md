@@ -22,7 +22,7 @@ The output file is written in UTF-8 encoding with standard FASTQ format:
 
 ## Core Documentation Reference
 
-- Source: [FastqParser.cs#L477](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L477)
+- Source: [FastqParser.cs#L473](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/FastqParser.cs#L473)
 
 ## Input Schema
 

@@ -1,5 +1,6 @@
 using System.Text;
 using Seqeron.Genomics.Core;
+using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.IO;
 
@@ -12,7 +13,12 @@ public static class FastqParser
 {
     #region Records
 
-    /// <summary>Statistics for a FASTQ file</summary>
+    /// <summary>
+    /// Statistics for a FASTQ file. Quality means and percentages are over all quality scores
+    /// (Q20/Q30 inclusive, 0-100). <c>GcContent</c> is a fraction 0-1 of (G+C)/(A+C+G+T+U): N and other
+    /// non-nucleotide symbols are excluded from the denominator (FastQC "%GC"; Biopython
+    /// <c>gc_fraction(..., "remove")</c>).
+    /// </summary>
     public readonly record struct FastqStatistics(
         int TotalReads,
         long TotalBases,
@@ -323,7 +329,8 @@ public static class FastqParser
     }
 
     /// <summary>
-    /// Trims low quality bases from ends.
+    /// Trims low quality bases from both ends (Trimmomatic LEADING:q + TRAILING:q; an 'N' base counts as
+    /// quality 0).
     /// </summary>
     public static FastqRecord TrimByQuality(FastqRecord record, int minQuality = 20)
     {
@@ -331,7 +338,7 @@ public static class FastqParser
             return record;
 
         var (start, end) = QualityScoreAnalyzer.FindQualityTrimBounds(
-            record.QualityScores, record.Sequence.Length, minQuality);
+            record.Sequence, record.QualityScores, record.Sequence.Length, minQuality);
 
         if (start >= end)
         {
@@ -386,11 +393,13 @@ public static class FastqParser
         int totalReads = 0;
         long totalBases = 0;
         long totalQuality = 0;
+        long totalScores = 0;
         int minLength = int.MaxValue;
         int maxLength = 0;
         long q20Bases = 0;
         long q30Bases = 0;
-        int gcCount = 0;
+        long gcCount = 0;
+        long acgtCount = 0;
 
         foreach (var record in records)
         {
@@ -402,18 +411,16 @@ public static class FastqParser
             if (record.Sequence.Length > maxLength)
                 maxLength = record.Sequence.Length;
 
-            foreach (var score in record.QualityScores)
-            {
+            var scores = record.QualityScores;
+            totalScores += scores.Count;
+            foreach (var score in scores)
                 totalQuality += score;
-                if (score >= 20) q20Bases++;
-                if (score >= 30) q30Bases++;
-            }
+            q20Bases += QualityScoreAnalyzer.CountAtLeast(scores, QualityScoreAnalyzer.Q20Threshold);
+            q30Bases += QualityScoreAnalyzer.CountAtLeast(scores, QualityScoreAnalyzer.Q30Threshold);
 
-            foreach (var c in record.Sequence.ToUpperInvariant())
-            {
-                if (c == 'G' || c == 'C')
-                    gcCount++;
-            }
+            var (gc, valid) = record.Sequence.AsSpan().CountGcAndValidNucleotides();
+            gcCount += gc;
+            acgtCount += valid;
         }
 
         if (totalReads == 0)
@@ -425,16 +432,18 @@ public static class FastqParser
             totalReads,
             totalBases,
             (double)totalBases / totalReads,
-            totalBases > 0 ? (double)totalQuality / totalBases : 0,
+            totalScores > 0 ? (double)totalQuality / totalScores : 0,
             minLength == int.MaxValue ? 0 : minLength,
             maxLength,
-            totalBases > 0 ? 100.0 * q20Bases / totalBases : 0,
-            totalBases > 0 ? 100.0 * q30Bases / totalBases : 0,
-            totalBases > 0 ? (double)gcCount / totalBases : 0);
+            totalScores > 0 ? 100.0 * q20Bases / totalScores : 0,
+            totalScores > 0 ? 100.0 * q30Bases / totalScores : 0,
+            acgtCount > 0 ? (double)gcCount / acgtCount : 0);
     }
 
     /// <summary>
-    /// Calculates per-position quality statistics.
+    /// Calculates per-position mean and population standard deviation of the quality scores (1-based
+    /// positions). For medians and percentiles use
+    /// <see cref="QualityScoreAnalyzer.CalculatePerPositionQualityDistribution"/>.
     /// </summary>
     public static IReadOnlyList<(int Position, double MeanQuality, double StdDev)>
         CalculatePositionQuality(IEnumerable<FastqRecord> records)
@@ -442,26 +451,13 @@ public static class FastqParser
         var qualityByPosition = new List<List<int>>();
 
         foreach (var record in records)
-        {
-            for (int i = 0; i < record.QualityScores.Count; i++)
-            {
-                while (qualityByPosition.Count <= i)
-                    qualityByPosition.Add(new List<int>());
-                qualityByPosition[i].Add(record.QualityScores[i]);
-            }
-        }
+            QualityScoreAnalyzer.AddByPosition(qualityByPosition, record.QualityScores);
 
         var result = new List<(int, double, double)>();
         for (int i = 0; i < qualityByPosition.Count; i++)
         {
-            var scores = qualityByPosition[i];
-            if (scores.Count == 0) continue;
-
-            double mean = scores.Average();
-            double variance = scores.Sum(s => (s - mean) * (s - mean)) / scores.Count;
-            double stdDev = Math.Sqrt(variance);
-
-            result.Add((i + 1, mean, stdDev));
+            var scores = qualityByPosition[i].ConvertAll(q => (double)q);
+            result.Add((i + 1, scores.Average(), Math.Sqrt(StatisticsHelper.PopulationVariance(scores))));
         }
 
         return result;
