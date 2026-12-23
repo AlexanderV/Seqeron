@@ -20,7 +20,7 @@ primary and supplementary positions, and its quality is `min(support · 15, 100)
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L510](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L510)
+- Source: [StructuralVariantAnalyzer.cs#L869](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L869)
 
 ## Input Schema
 

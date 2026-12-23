@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.FindDiscordantPairs",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L150",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L209",
   "description": "Identify discordant read pairs (interchromosomal, abnormal insert size, or abnormal orientation).",
   "inputSchema": {
     "type": "object",
@@ -26,6 +26,8 @@
       },
       "expectedInsertSize": { "type": "integer", "description": "Expected insert size (nt)", "default": 400 },
       "insertSizeStdDev": { "type": "integer", "description": "Insert-size standard deviation (nt)", "default": 50 },
+      "cutoffSd": {"type": "number", "description": "Insert-size cutoff in standard deviations", "default": 3.0},
+      "matePairLibrary": {"type": "boolean", "description": "Outward-facing (mate-pair) library", "default": false},
       "maxInsertSize": { "type": "integer", "description": "Hard maximum insert size (nt) above which the pair is always discordant", "default": 10000 }
     },
     "required": ["readPairs"]

@@ -75,6 +75,11 @@ retrieval (install a tool, run a command, grep, list file:line). And such a pass
 produces nothing. Under the superseding rule above this no longer blocks anything: it is the reason the 5-5 debt
 is simply recorded instead of chased.
 
+## State (2026-12-23) — wave 1 of the NEW batches B27-B34 launched on the owner's word ("Так. Згоден. По хвилях.")
+- The owner approved the plan in waves and asked that the units are first built from sources (documentation, descriptions, reference implementations, test data), with tests that follow the theory and not the code, in the structure of the current tests, and then polished like B01-B26. Prompt: `tools/review/prompts/IMPLEMENT_PROCESS.md` (sources -> oracles -> TestSpec -> tests red -> code green -> docs -> MCP -> independent Stage A/B -> push; then the FULL_PROCESS loop). Created 2026-12-23 07:42 UTC, tags `implement`.
+- Wave 1: B34 `session_015WLziT8kyHD2QuHJAHaKqM` (MCP-WORKSPACE-001 first), B27 `session_015WLziQTQ4FXEHurPPkRjiD`, B29 `session_015WLziQzzbkrCQgY3ARxTb1`, B32 `session_015WLziQgf33pckk81HrLCqt`.
+- Wave 2 (B28, B30, B31) starts when B27 has pushed IO-BAM-001 and MAP-SEEDEXTEND-001 and B29 has pushed DATA-RESOURCES-001 and HLA-DB-001. Wave 3: B33, MCP-VACCINE-FLOW-001 and finishers for units marked WAITING. Nothing of wave 2-3 starts without the orchestrator re-checking the branch.
+
 ## State (2026-12-22, later) — B14-B23 launched together on the owner's word (all 10 at once)
 - Owner's word: "Я хочу, щоб ти запустив сесії для B14-B24 ... за тим самим принципом" and, asked about waves, "Всі 10 одразу". This overrides the rule "max 2 batches concurrently" for this launch (B09, B12, B13 were already running). B24 is not launched: it is already in "Finished batches" (FIN-B24 2026-10-10).
 - Fresh sessions, one per batch B14-B23, prompt `tools/review/prompts/FULL_PROCESS.md` with the batch id (finish the first-pass units, audit loop to zero DOABLE, one duplication sweep, heavy tier once, `## Leftovers`). Model rule unchanged: claude-opus-5-5, checked by `get_session`. No pull request, no push to master.
@@ -475,6 +480,14 @@ vs B09 `FindMotif`; B05.md → B04 `RepeatFinder.EnumerateForwardMaximalPairs` �
 `ProbeDesigner.FindApproximateMatches` → `ApproximateMatcher.FindWithMismatches`; B04.md → B06
 `KmerAnalyzer.CalculateKmerEntropy` delegation + `kmer_entropy` MCP doc example; B01.md → B06 `K-mer_Counting.md` stale
 sentence, B05 D3 rationale.
+
+## Requests to the owner (open)
+
+- (none yet) New batches B27-B34 write here, one line each: the numeric acceptance threshold of a BENCH-* unit proposed BEFORE its measurement (unit, stage, proposed number, reference tool, data set), or any other decision only the owner can take. The orchestrator relays them.
+
+## Requests to the suffix-tree campaign
+
+- (none yet) New batches B27-B34 write here, one line each, a capability they need from `src/SuffixTree/Algorithms/SuffixTree.Esa` that its public API does not offer (what, why, which unit). They never edit that tree; the orchestrator reads this list at each S3 package.
 
 ## Known cross-batch items to carry into Phase 2
 - **RNA-aware complement in raw-string scans (B08 round 7, O7-4; a check, not evidence of a defect).** `DnaSequence.GetReverseComplementString` complements `U` to `A`. In B08's restriction scan that read `GAAUUC` as

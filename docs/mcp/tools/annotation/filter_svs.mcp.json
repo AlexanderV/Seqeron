@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.FilterSVs",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1128",
-  "description": "Filter structural variants by quality, supporting-read count, and length bounds.",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1513",
+  "description": "Filter structural variants by quality, supporting-read count, and length bounds (translocations are exempt from length bounds).",
   "inputSchema": {
     "type": "object",
     "properties": {
