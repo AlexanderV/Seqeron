@@ -67,14 +67,12 @@ public static partial class RnaSecondaryStructure
         int m = basePairs.Count;
         var lo = new int[m];
         var hi = new int[m];
-        int maxPos = -1;
         for (int t = 0; t < m; t++)
         {
             lo[t] = Math.Min(basePairs[t].Position1, basePairs[t].Position2);
             hi[t] = Math.Max(basePairs[t].Position1, basePairs[t].Position2);
-            maxPos = Math.Max(maxPos, hi[t]);
         }
-        BuildPartnerTable(maxPos + 1, basePairs.Select(bp => (bp.Position1, bp.Position2)), nameof(basePairs)); // validation only
+        ValidatePairs(basePairs.Select(bp => (bp.Position1, bp.Position2)), nameof(basePairs));
 
         int words = (m + 63) >> 6;
         var adj = new ulong[m][];

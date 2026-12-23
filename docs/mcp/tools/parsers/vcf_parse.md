@@ -18,13 +18,14 @@ Parses VCF format content into variant records. VCF is the standard format for s
 
 ## Core Documentation Reference
 
-- Source: [VcfParser.cs#L116](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L116)
+- Source: [VcfParser.cs#L135](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L135)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `content` | string | Yes | VCF format content to parse |
+| `decodeValues` | boolean | No | Also return `records[].infoValues` (default false) |
 
 ## Output Schema
 
@@ -39,7 +40,8 @@ Parses VCF format content into variant records. VCF is the standard format for s
 | `records[].qual` | number? | Phred-scaled quality score |
 | `records[].filter` | string[] | Filter status (PASS or filter names) |
 | `records[].info` | object | INFO field key-value pairs |
-| `records[].variantType` | string | Classified type: SNP, Insertion, Deletion, Complex |
+| `records[].infoValues` | object? | With `decodeValues`: each INFO value split at ',' and percent-decoded, '.' as null (VCF 4.3) |
+| `records[].variantType` | string | Type of the first ALT allele: SNP, MNP, Insertion, Deletion, Complex, Symbolic, Reference |
 | `count` | integer | Number of records parsed |
 
 ## Errors
@@ -87,11 +89,8 @@ Parses VCF format content into variant records. VCF is the standard format for s
 
 ## Variant Types
 
-- **SNP**: Single nucleotide polymorphism (ref and alt same length = 1)
-- **MNP**: Multiple nucleotide polymorphism (ref and alt same length > 1)
-- **Insertion**: Alt longer than ref
-- **Deletion**: Ref longer than alt
-- **Complex**: Other structural changes
+See [vcf_classify](vcf_classify.md) for the definitions. Data lines with fewer than 8 columns or with a
+non-integer or negative POS are skipped. INFO keys are case-sensitive.
 
 ## See Also
 

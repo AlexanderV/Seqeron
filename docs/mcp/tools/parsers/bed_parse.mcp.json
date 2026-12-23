@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "BedParser.Parse",
   "docRef": "Seqeron.Genomics/BedParser.cs#L102",
-  "description": "Parse BED format content into genomic region records. Supports BED3, BED6, and BED12 formats.",
+  "description": "Parse BED format content into genomic region records (0-based, half-open). 'auto' takes the layout from the first data line's field count; 'bed3'..'bed6'/'bed12' read exactly that many BED fields and ignore further custom fields (e.g. 'bed6' for BED6+4 narrowPeak). Lines that break the BED spec (negative or non-integer coordinates, start > end, bad strand/thick/itemRgb/blocks) are skipped.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -17,10 +17,11 @@
       },
       "format": {
         "type": "string",
-        "description": "BED format: 'bed3', 'bed6', 'bed12', or 'auto' (default)",
-        "enum": ["bed3", "bed6", "bed12", "auto"],
+        "description": "BED format: 'bed3', 'bed4', 'bed5', 'bed6', 'bed12', or 'auto' (default)",
+        "enum": ["bed3", "bed4", "bed5", "bed6", "bed12", "auto"],
         "default": "auto"
-      }
+      },
+      "strictScore": {"type": "boolean", "description": "bedToBigBed score rule: reject a line whose score is not an integer 0-1000", "default": false}
     },
     "required": ["content"]
   },

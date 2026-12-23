@@ -15,11 +15,13 @@ Estimate the number of cell divisions from current telomere length.
 ## Description
 
 Assumes telomeres shorten by a fixed amount per division:
-`divisions = max(0, (birthLength - currentLength) / lossPerDivision)`.
+`divisions = max(0, (birthLength - currentLength) / lossPerDivision)`. About 50 bp are lost per
+generation in cultured human fibroblasts (Levy et al. 1992); 15000 bp is the upper end of the 5-15 kb at
+birth. Pass measured values for a real estimate.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L1675](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1675)
+- Source: [ChromosomeAnalyzer.cs#L918](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L918)
 
 ## Input Schema
 
@@ -49,4 +51,5 @@ Assumes telomeres shorten by a fixed amount per division:
 
 ## References
 
-- [ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1675)
+- Levy MZ et al. (1992). Telomere end-replication problem and cell aging. *J Mol Biol* 225:951–960.
+- [ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L918)

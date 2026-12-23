@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateMultibranchLoopEnergy",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L802",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L941",
   "description": "Multibranch-loop free energy (kcal/mol). Default: linear Turner 2004 DP model 9.3 + 0*unpaired - 0.9*helices (+ stacking), the MFE engine's model. With unpairedBetweenHelices: NNDB efn2 model 9.25 + 0.91*min(2, average asymmetry) - 0.63*helices + 3.14 strain (3-way, <2 unpaired) (+ stacking).",
   "inputSchema": {
     "type": "object",
@@ -41,7 +41,7 @@
         "default": null,
         "description": "efn2 input: unpaired nucleotides between consecutive helices, 5'->3' starting after the closing pair"
       },
-      "temperature": { "type": "number", "description": "Absolute temperature in Kelvin (default 310.15 = 37 C); Turner 2004 parameters rescaled with their enthalpies (linear model only; the NNDB efn2 model with unpairedBetweenHelices is 37 C only and rejects another temperature)", "default": 310.15, "exclusiveMinimum": 0 }
+      "temperature": { "type": "number", "description": "Absolute temperature in Kelvin (default 310.15 = 37 C); Turner 2004 parameters rescaled with their enthalpies", "default": 310.15, "exclusiveMinimum": 0 }
     },
     "required": [
       "numHelices",
@@ -61,10 +61,16 @@
     ]
   },
   "errors": [
-    {
-      "code": 1001,
-      "message": "Invalid multibranch loop arguments (numHelices < 3, numUnpaired < 0, strain without unpairedBetweenHelices, or inconsistent unpairedBetweenHelices)"
-    }
+    {"code": 1002, "message": "numHelices ('{value}') must be greater than or equal to '3'.", "condition": "numHelices < 3 (without unpairedBetweenHelices)"},
+    {"code": 1002, "message": "numUnpaired ('{value}') must be a non-negative value.", "condition": "numUnpaired < 0 (without unpairedBetweenHelices)"},
+    {"code": 1001, "message": "The strain term belongs to the NNDB efn2 multibranch model; call the overload with the unpaired counts between the helices, which applies it to three-way loops with fewer than two unpaired nucleotides.", "condition": "hasStrain = true without unpairedBetweenHelices"},
+    {"code": 1001, "message": "unpairedBetweenHelices must have one entry per helix (numHelices).", "condition": "array length differs from numHelices"},
+    {"code": 1001, "message": "unpairedBetweenHelices must sum to numUnpaired.", "condition": "array sum differs from numUnpaired"},
+    {"code": 1001, "message": "hasStrain must equal the NNDB strain condition (3-way loop with fewer than 2 unpaired nucleotides).", "condition": "hasStrain inconsistent with unpairedBetweenHelices"},
+    {"code": 1001, "message": "A multibranch loop has at least 3 helices (the closing helix included).", "condition": "unpairedBetweenHelices with fewer than 3 entries (matching numHelices and numUnpaired)"},
+    {"code": 1001, "message": "Unpaired counts must be non-negative.", "condition": "unpairedBetweenHelices has a negative entry"},
+    {"code": 1002, "message": "Arithmetic operation resulted in an overflow.", "condition": "the sum of unpairedBetweenHelices exceeds 2147483647"},
+    {"code": 1002, "message": "Temperature must be a positive finite number (Kelvin).", "condition": "temperature <= 0, NaN or infinite"}
   ],
   "examples": [
     {

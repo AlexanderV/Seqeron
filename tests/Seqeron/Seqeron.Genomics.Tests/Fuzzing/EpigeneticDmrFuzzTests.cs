@@ -8,12 +8,12 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// <see cref="EpigeneticsAnalyzer"/>:
 ///   • <see cref="EpigeneticsAnalyzer.FindDMRs(IEnumerable{MethylationSite}, IEnumerable{MethylationSite}, int, double, int)"/>
 ///     — compares two single-sample methylation profiles using the methylKit
-///     tiling-window model: positions are grouped into fixed-width windows
-///     [start, start+windowSize); within each window the per-site differences
-///     (sample2 − sample1, in fraction units) are averaged, and a region is
-///     reported when it has ≥ minCpGCount covered sites and the absolute mean
-///     difference STRICTLY exceeds minDifference. Each region carries a two-sided
-///     Fisher's exact p-value and a hyper/hypo label by the sign of the mean.
+///     pipeline: positions are grouped into fixed-grid windows
+///     [k·windowSize, (k+1)·windowSize); per sample the window's reads are pooled,
+///     and a region is reported when both samples have ≥ minCpGCount covered sites
+///     in it, its q-value is below the cutoff and the absolute pooled methylation
+///     difference (sample2 − sample1) STRICTLY exceeds minDifference. Each region
+///     carries a two-sided Fisher's exact p-value, a q-value and a hyper/hypo label.
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// What fuzzing verifies
@@ -45,9 +45,10 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// The DMR contract under test
 /// ───────────────────────────────────────────────────────────────────────────
 /// Region difference (methylKit; Akalin et al. 2012):
-///   meanDiff = mean over the window of (level2 − level1), fraction units.
-///   A window is a DMR iff it has ≥ minCpGCount covered sites AND
-///   |meanDiff| > minDifference (STRICT), and is labelled "Hypermethylated"
+///   meanDiff = C2/(C2+T2) − C1/(C1+T1) of the window's pooled read counts (methylKit
+///   meth.diff, coverage-weighted), fraction units.
+///   A window is a DMR iff both samples have ≥ minCpGCount covered sites in it AND
+///   |meanDiff| > minDifference (STRICT) AND q < 0.01, and is labelled "Hypermethylated"
 ///   when meanDiff > 0 (treatment higher than control), "Hypomethylated" when < 0.
 ///   — docs/algorithms/Epigenetics/Differentially_Methylated_Regions.md §2.2, §4.1.
 ///
@@ -66,8 +67,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   • window with < minCpGCount sites       → not reported (no DivideByZero).
 ///   • identical methylomes                  → meanDiff 0 everywhere → no DMRs.
 ///   • |meanDiff| == minDifference exactly    → NOT reported (strict `>`).
-///   • zero coverage in one group in a window → Fisher p = 1.0 (degenerate margin).
-///   • a position present in only one sample  → compared against implicit 0.
+///   • zero coverage in one group in a window → not covered, window not tested.
+///   • a window covered in only one sample     → not tested (methylKit unite; no implicit 0).
 ///   • null sample                           → ArgumentNullException.
 ///
 /// All randomness is LOCALLY seeded (new Random(seed)); no shared static Rng.
@@ -113,6 +114,7 @@ public sealed class EpigeneticDmrFuzzTests
                 d.Annotation.Should().Be("Hypomethylated", "INV-02: negative mean → hypo");
 
             d.PValue.Should().BeInRange(0.0, 1.0, "INV-03: a Fisher p-value lies in [0,1]");
+            d.QValue.Should().BeInRange(0.0, 0.01, "a reported region has q < 0.01 (methylKit default cutoff)");
 
             d.CpGCount.Should().BeGreaterThanOrEqualTo(minCpGCount,
                 "INV-05: a DMR is a region of ≥ minCpGCount covered sites");
@@ -157,14 +159,15 @@ public sealed class EpigeneticDmrFuzzTests
     [Test]
     public void FindDMRs_ClearHypoRegion_ReportedAsHypomethylated()
     {
-        var control = Run(start: 0, count: 4, level: 0.95, coverage: 30);
-        var treatment = Run(start: 0, count: 4, level: 0.05, coverage: 30);
+        // coverage 20: 0.95·20 = 19 and 0.05·20 = 1 are whole read counts (valid C/(C+T) data)
+        var control = Run(start: 0, count: 4, level: 0.95, coverage: 20);
+        var treatment = Run(start: 0, count: 4, level: 0.05, coverage: 20);
 
         var dmrs = FindDMRs(control, treatment).ToList();
 
         AssertWellFormedDmrs(dmrs, DefaultMinDifference, DefaultMinCpGCount);
         dmrs.Should().ContainSingle();
-        dmrs[0].MeanDifference.Should().BeApproximately(-0.9, 1e-9, "mean(0.05 − 0.95) = −0.9");
+        dmrs[0].MeanDifference.Should().BeApproximately(-0.9, 1e-9, "pooled 4/80 − 76/80 = −0.9");
         dmrs[0].Annotation.Should().Be("Hypomethylated", "treatment β < control β");
     }
 
@@ -220,10 +223,11 @@ public sealed class EpigeneticDmrFuzzTests
     [Test]
     public void FindDMRs_MeanDifferenceJustAboveThreshold_Reported()
     {
-        // meanDiff = 0.25 + tiny ε → strictly above the threshold → reported.
-        var control = Run(start: 0, count: 3, level: 0.50, coverage: 40);
+        // meanDiff = 0.25 + tiny ε → strictly above the threshold → reported. Read counts are integers, so the
+        // ε must be a whole read: coverage 100000 gives 75001/100000 = 0.75001 (ε = 1e-5).
+        var control = Run(start: 0, count: 3, level: 0.50, coverage: 100_000);
         var treatment = control
-            .Select(s => s with { MethylationLevel = 0.50 + 0.25 + 1e-6 })
+            .Select(s => s with { MethylationLevel = 75_001 / 100_000.0 })
             .ToList();
 
         var dmrs = FindDMRs(control, treatment, minDifference: 0.25).ToList();
@@ -278,18 +282,15 @@ public sealed class EpigeneticDmrFuzzTests
     }
 
     [Test]
-    public void FindDMRs_SingleSite_PresentInOneSampleOnly_ComparedAgainstImplicitZero()
+    public void FindDMRs_SingleSite_PresentInOneSampleOnly_NotTested()
     {
-        // docs §3.3: a position present in only one sample is compared to implicit 0.
+        // methylKit unite(): a window covered in only one sample is not tested (no implicit zero).
         var control = new List<MethylationSite>();
         var treatment = Run(start: 0, count: 1, level: 1.0, coverage: 50);
 
         var dmrs = FindDMRs(control, treatment, minCpGCount: 1).ToList();
 
-        AssertWellFormedDmrs(dmrs, DefaultMinDifference, minCpGCount: 1);
-        dmrs.Should().ContainSingle();
-        dmrs[0].MeanDifference.Should().BeApproximately(1.0, 1e-9, "1.0 − implicit 0.0 = 1.0");
-        dmrs[0].Annotation.Should().Be("Hypermethylated");
+        dmrs.Should().BeEmpty("a window absent from one sample is not united, hence not tested");
     }
 
     // ── BE: empty / degenerate inputs ───────────────────────────────────────────
@@ -318,19 +319,16 @@ public sealed class EpigeneticDmrFuzzTests
     }
 
     [Test]
-    public void FindDMRs_ZeroCoverageInOneGroup_FisherPValueIsOne()
+    public void FindDMRs_ZeroCoverageInOneGroup_WindowNotTested()
     {
-        // docs §6.1: zero coverage in a group within a window → degenerate margin,
-        // Fisher p = 1.0. The level difference still drives the DMR call.
+        // Coverage-0 sites are not covered bases: the control has no tile in the window, so (methylKit unite)
+        // the window is not tested at all (the Fisher test of the degenerate table would give p = 1).
         var control = Run(start: 0, count: 3, level: 0.0, coverage: 0);
         var treatment = Run(start: 0, count: 3, level: 0.9, coverage: 30);
 
         var dmrs = FindDMRs(control, treatment).ToList();
 
-        AssertWellFormedDmrs(dmrs, DefaultMinDifference, DefaultMinCpGCount);
-        dmrs.Should().ContainSingle();
-        dmrs[0].PValue.Should().Be(1.0, "a zero row total is a degenerate fixed margin");
-        dmrs[0].MeanDifference.Should().BeApproximately(0.9, 1e-9);
+        dmrs.Should().BeEmpty("zero coverage in one group leaves the window untested");
     }
 
     // ── BE: windowSize tiling boundary (INV-04) ─────────────────────────────────

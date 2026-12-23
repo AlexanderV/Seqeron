@@ -1,6 +1,6 @@
-// CHROM-CENT-001 — Higher-order repeat (HOR) structure detection
+// CHROM-HOR-001 — Higher-order repeat (HOR) structure detection
 // Evidence: docs/Evidence/CHROM-CENT-001-Evidence.md
-// TestSpec: tests/TestSpecs/CHROM-CENT-001.md
+// TestSpec: tests/TestSpecs/CHROM-HOR-001.md
 // Sources:
 //   HOR definition + identities: McNulty SM, Sullivan BA (2018), "Alpha satellite DNA biology"
 //     (Chromosome Res 26:115-138; PMC6121732): "A defined number of individual monomers … that are
@@ -9,6 +9,8 @@
 //     nearly total sequence identity to the first monomer in the HOR".
 //   Inter-HOR <5% divergence: Rosandić et al. (2024, PMC11050224); Alkan et al. (2007).
 //   Monomer 171 bp: Willard HF (1985); review PMC6121732.
+
+using Seqeron.Genomics.Tests.TestData.AlphaSatellite;
 
 namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 
@@ -241,6 +243,95 @@ public class ChromosomeAnalyzer_HigherOrderRepeat_Tests
             Assert.That(result.HorUnitLengthBp, Is.EqualTo(342), "2 × 171 bp");
             Assert.That(result.MeanInterHorIdentity, Is.EqualTo(100.0).Within(1e-9));
             Assert.That(result.MeanInterHorIdentity, Is.GreaterThan(result.MeanIntraHorIdentity));
+        });
+    }
+
+    #endregion
+
+    #region DetectHigherOrderRepeat — T2T-CHM13v2.0 arrays
+
+    // Expected period, median unit length, monomer count and support: tools/review/oracles/B19/alpha_satellite_oracle.py
+    // (edlib identities). The periods are the published HORs: D7Z1 6-mer, D11Z1 5-mer (0.85 kb), D17Z1 16-mer (2.7 kb),
+    // DXZ1 12-mer (2.0 kb), DYZ3 34-mer (5.8 kb), D22Z1 8-mer. The monomers are 167-172 bp long, so an array cut every
+    // 171 bp drifts out of phase; that found no HOR in these arrays except hor_5_1 and hor_20_10.
+    [TestCase("D7Z1", 6, 1022, 24, 1.0)]
+    [TestCase("D11Z1", 5, 850, 25, 0.95)]
+    [TestCase("D17Z1", 16, 2715, 48, 0.96875)]
+    [TestCase("D22Z1", 8, 1364, 25, 15.0 / 17)]
+    [TestCase("DXZ1", 12, 2057, 36, 22.0 / 24)]
+    [TestCase("DYZ3", 34, 5785, 70, 35.0 / 36)]
+    [TestCase("hor_19_13", 2, 340, 20, 15.0 / 18)]
+    [TestCase("hor_4_3", 15, 2551, 41, 23.0 / 26)]
+    [TestCase("hor_10_4", 18, 3057, 38, 0.75)]
+    [TestCase("hor_11_5", 12, 2048, 29, 15.0 / 17)]
+    [TestCase("hor_20_10", 18, 3078, 37, 15.0 / 19)]
+    [TestCase("hor_5_1", 16, 2734, 34, 1.0)]
+    [TestCase("hor_22_3", 20, 3425, 43, 1.0)]
+    public void DetectHigherOrderRepeat_Chm13Array_FindsPublishedPeriod(
+        string slice, int period, int unitLength, int monomers, double support)
+    {
+        var result = ChromosomeAnalyzer.DetectHigherOrderRepeat(AlphaSatelliteSlices.Get(slice));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.HasHigherOrderStructure, Is.True);
+            Assert.That(result.MonomersPerUnit, Is.EqualTo(period));
+            Assert.That(result.HorUnitLengthBp, Is.EqualTo(unitLength));
+            Assert.That(result.MonomerCount, Is.EqualTo(monomers));
+            Assert.That(result.HorCopyNumber, Is.EqualTo(monomers / period));
+            Assert.That(result.PeriodSupport, Is.EqualTo(support).Within(1e-9));
+            Assert.That(result.MeanInterHorIdentity, Is.InRange(95.0, 100.0));
+            Assert.That(result.MeanIntraHorIdentity, Is.InRange(60.0, 85.0));
+        });
+    }
+
+    [Test]
+    public void DetectHigherOrderRepeat_Chm13MonomericArray_HasNoHor()
+    {
+        var result = ChromosomeAnalyzer.DetectHigherOrderRepeat(AlphaSatelliteSlices.Get("mon_5_1"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.HasHigherOrderStructure, Is.False);
+            Assert.That(result.MonomersPerUnit, Is.EqualTo(1));
+            Assert.That(result.MonomerCount, Is.EqualTo(20));
+            Assert.That(result.PeriodSupport, Is.Zero);
+            Assert.That(result.MeanInterHorIdentity, Is.NaN);
+        });
+    }
+
+    [Test]
+    public void DetectHigherOrderRepeat_ReverseComplementAndFlanks_KeepThePeriod()
+    {
+        string array = AlphaSatelliteSlices.Get("D7Z1");
+        string embedded = AlphaSatelliteSlices.Get("ct_1_7")[..500] + DnaSequence.GetReverseComplementString(array);
+
+        var result = ChromosomeAnalyzer.DetectHigherOrderRepeat(embedded);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.MonomersPerUnit, Is.EqualTo(6));
+            Assert.That(result.HorUnitLengthBp, Is.EqualTo(1022));
+        });
+    }
+
+    [Test]
+    public void DetectHigherOrderRepeat_OneDeletedMonomer_DoesNotHideThePeriod()
+    {
+        // A,B,C x 8 without monomer 10. Every monomer still finds its copy, 3 positions on or 2 across the deletion.
+        var units = Enumerable.Range(0, 24).Where(i => i != 10)
+            .Select(i => Monomer(new[] { SubsA, SubsB, SubsC }[i % 3]));
+
+        var result = ChromosomeAnalyzer.DetectHigherOrderRepeat(string.Concat(units));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.MonomersPerUnit, Is.EqualTo(3));
+            Assert.That(result.MonomerCount, Is.EqualTo(23));
+            // 20 eligible monomers. Numbered without monomer 10, monomers 8 and 9 (C, A) find their copies 2 positions on;
+            // monomer 7 (B, copy deleted) finds the next B 5 positions on.
+            Assert.That(result.PeriodSupport, Is.EqualTo(17.0 / 20).Within(1e-12));
+            Assert.That(result.MeanInterHorIdentity, Is.EqualTo(100.0).Within(1e-9));
         });
     }
 

@@ -6,7 +6,8 @@ namespace Seqeron.Genomics.Tests.Unit.Analysis;
 /// Canonical tests for PROTMOTIF-DOMAIN-001: Protein Domain Identification (FindDomains).
 /// Evidence: docs/Evidence/PROTMOTIF-DOMAIN-001-Evidence.md
 /// Spec:     tests/TestSpecs/PROTMOTIF-DOMAIN-001.md
-/// Source:   PROSITE PS00028 (zinc finger C2H2), PS00678 (WD-repeats), PS00017 (Walker A);
+/// Source:   PROSITE PS00028 (zinc finger C2H2), PS00678 (WD-repeats), PS00107 (protein kinase
+///           ATP-binding region), PS00017 (P-loop / Walker A);
 ///           SH3 (PS50002) and PDZ (PS50106) are PROFILE-only — no deterministic pattern exists.
 /// </summary>
 [TestFixture]
@@ -24,14 +25,38 @@ public class ProteinMotifFinder_DomainPrediction_Tests
     private const string ZincFingerExpectedName = "Zinc Finger C2H2";
     private const string ZincFingerExpectedAccession = "PF00096";
 
-    // --- Walker A / P-loop (PROSITE PATTERN PS00017, Pfam PF00069) ---
-    // Pattern verbatim: [AG]-x(4)-G-K-[ST]
-    // Source: PROSITE PS00017; Walker JE et al. (1982) EMBO J 1:945–951
-    private const string KinaseSequence = "AAAAGAAEAGKSAAAA";
-    private const int KinaseExpectedStart = 4;
-    private const int KinaseExpectedEnd = 11;
+    // --- P-loop / Walker A (PROSITE PATTERN PS00017) ---
+    // Pattern verbatim: [AG]-x(4)-G-K-[ST]. Not specific to one Pfam family, and not a protein kinase
+    // signature: PDOC00017 names protein kinases among the proteins whose loop has a different form.
+    // Source: PROSITE PS00017 / PDOC00017; Walker JE et al. (1982) EMBO J 1:945–951
+    private const string PLoopSequence = "AAAAGAAEAGKSAAAA";
+    private const int PLoopExpectedStart = 4;
+    private const int PLoopExpectedEnd = 11;
+    private const string PLoopExpectedName = "P-loop (Walker A)";
+    private const string PLoopExpectedAccession = "PS00017";
+
+    // --- Protein kinase ATP-binding region (PROSITE PATTERN PS00107, Pfam PF00069) ---
+    // Source: PROSITE PS00107 / PDOC00100; Hanks SK, Hunter T (1995) FASEB J 9:576–596
     private const string KinaseExpectedName = "Protein Kinase ATP-binding";
     private const string KinaseExpectedAccession = "PF00069";
+
+    // Full-length UniProt sequences; https://rest.uniprot.org/uniprotkb/{accession}.fasta
+    private const string KapcaHumanSequence =
+        "MGNAAAAKKGSEQESVKEFLAKAKEDFLKKWESPAQNTAHLDQFERIKTLGTGSFGRVMLVKHKETGNHYAMKILDKQKVVKLKQIEHTL" +
+        "NEKRILQAVNFPFLVKLEFSFKDNSNLYMVMEYVPGGEMFSHLRRIGRFSEPHARFYAAQIVLTFEYLHSLDLIYRDLKPENLLIDQQGY" +
+        "IQVTDFGFAKRVKGRTWTLCGTPEYLAPEIILSKGYNKAVDWWALGVLIYEMAAGYPPFFADQPIQIYEKIVSGKVRFPSHFSSDLKDLL" +
+        "RNLLQVDLTKRFGNLKNGVNDIKNHKWFATTDWIAIYQRKVEAPFIPKFKGPGDTSNFDDYEEEEIRVSINEKCGKEFSEF";
+    private const string HrasHumanSequence =
+        "MTEYKLVVVGAGGVGKSALTIQLIQNHFVDEYDPTIEDSYRKQVVIDGETCLLDILDTAGQEEYSAMRDQYMRTGEGFLCVFAINNTKSF" +
+        "EDIHQYREQIKRVKDSDDVPMVLVGNKCDLAARTVESRQAQDLARSYGIPYIETSAKTRQGVEDAFYTLVREIRQHKLRKLNPPDESGPG" +
+        "CMSCKCVLS";
+    private const string SrcHumanSequence =
+        "MGSNKSKPKDASQRRRSLEPAENVHGAGGGAFPASQTPSKPASADGHRGPSAAFAPAAAEPKLFGGFNSSDTVTSPQRAGPLAGGVTTFV" +
+        "ALYDYESRTETDLSFKKGERLQIVNNTEGDWWLAHSLSTGQTGYIPSNYVAPSDSIQAEEWYFGKITRRESERLLLNAENPRGTFLVRES" +
+        "ETTKGAYCLSVSDFDNAKGLNVKHYKIRKLDSGGFYITSRTQFNSLQQLVAYYSKHADGLCHRLTTVCPTSKPQTQGLAKDAWEIPRESL" +
+        "RLEVKLGQGCFGEVWMGTWNGTTRVAIKTLKPGTMSPEAFLQEAQVMKKLRHEKLVQLYAVVSEEPIYIVTEYMSKGSLLDFLKGETGKY" +
+        "LRLPQLVDMAAQIASGMAYVERMNYVHRDLRAANILVGENLVCKVADFGLARLIEDNEYTARQGAKFPIKWTAPEAALYGRFTIKSDVWS" +
+        "FGILLTELTTKGRVPYPGMVNREVLDQVERGYRMPCPPECPESLHDLMCQCWRKEPEERPTFEYLQAFLEDYFTSTEPQYQPGENL";
 
     // --- WD40 Repeat (EXACT PROSITE PATTERN PS00678 = WD_REPEATS_1, Pfam PF00400) ---
     // Pattern verbatim:
@@ -63,7 +88,7 @@ public class ProteinMotifFinder_DomainPrediction_Tests
         "ETGQQTTTFTGHTGDVMSLSLAPDTRLFVSGACDASAKLWDVREGMCRQTFTGHESDINAICFFPNGNAFATGSDDATCRLFDLRA" +
         "DQELMTYSHDNIICGITSVSFSKSGRLLLAGYDDFNCNVWDALKADRSGVLAGHDNRVSCLGVTDDGMAVATGSWDSFLKIWN";
 
-    // --- Multi-domain sequence (zinc finger + kinase) ---
+    // --- Multi-domain sequence (zinc finger + P-loop) ---
     private const string MultiDomainSequence = "AAAACAACAAALEEEEEEEEHAAAHAAAGAAEAGKSAAAA";
 
     // SH3 (PROSITE PS50002) and PDZ (PROSITE PS50106) are weight-matrix PROFILES, not patterns:
@@ -98,26 +123,67 @@ public class ProteinMotifFinder_DomainPrediction_Tests
     }
 
     /// <summary>
-    /// M2: Walker A / P-loop (kinase ATP-binding) pattern detection.
+    /// M2: P-loop / Walker A detection, reported under its own PROSITE identity.
     /// Evidence: PROSITE PS00017 — [AG]-x(4)-G-K-[ST]; Walker JE et al. (1982) EMBO J
     /// </summary>
     [Test]
-    public void FindDomains_WalkerA_MatchesKinaseDomain()
+    public void FindDomains_WalkerA_MatchesPLoopSignature()
     {
-        var domains = FindDomains(KinaseSequence).ToList();
+        var domains = FindDomains(PLoopSequence).ToList();
 
-        Assert.That(domains, Has.Count.EqualTo(1), "Exactly one Kinase ATP-binding domain expected");
+        Assert.That(domains, Has.Count.EqualTo(1), "Exactly one P-loop signature expected");
         Assert.Multiple(() =>
         {
-            Assert.That(domains[0].Name, Is.EqualTo(KinaseExpectedName),
-                "Domain name must match P-loop/Walker A classification");
-            Assert.That(domains[0].Accession, Is.EqualTo(KinaseExpectedAccession),
-                "Accession must be Pfam PF00069");
-            Assert.That(domains[0].Start, Is.EqualTo(KinaseExpectedStart),
+            Assert.That(domains[0].Name, Is.EqualTo(PLoopExpectedName));
+            Assert.That(domains[0].Accession, Is.EqualTo(PLoopExpectedAccession),
+                "The P-loop is not specific to one Pfam family, so the PROSITE accession is reported");
+            Assert.That(domains[0].Start, Is.EqualTo(PLoopExpectedStart),
                 "Match start at [AG] position of P-loop");
-            Assert.That(domains[0].End, Is.EqualTo(KinaseExpectedEnd),
+            Assert.That(domains[0].End, Is.EqualTo(PLoopExpectedEnd),
                 "Match end at [ST] position of P-loop");
         });
+    }
+
+    /// <summary>
+    /// M11: real protein kinases are detected by PS00107. Expected 1-based spans from InterPro's PROSITE
+    /// matches (KAPCA_HUMAN 50-73, SRC_HUMAN 276-298), confirmed by running ps_scan.pl.
+    /// Neither protein contains a P-loop.
+    /// </summary>
+    [TestCase(KapcaHumanSequence, 49, 72)]
+    [TestCase(SrcHumanSequence, 275, 297)]
+    public void FindDomains_ProteinKinase_MatchesPrositePS00107(string sequence, int start, int end)
+    {
+        var domains = FindDomains(sequence).ToList();
+
+        Assert.That(domains.Select(d => (d.Name, d.Accession, d.Start, d.End)),
+            Is.EqualTo(new[] { (KinaseExpectedName, KinaseExpectedAccession, start, end) }));
+    }
+
+    /// <summary>
+    /// M12: the GTPase HRas has a P-loop (1-based 10-17, GAGGVGKS) and is not a protein kinase, so it must not
+    /// be assigned to Pfam PF00069. Expected span from ps_scan.pl.
+    /// </summary>
+    [Test]
+    public void FindDomains_HRasGtpase_IsPLoopNotProteinKinase()
+    {
+        var domains = FindDomains(HrasHumanSequence).ToList();
+
+        Assert.That(domains.Select(d => (d.Name, d.Accession, d.Start, d.End)),
+            Is.EqualTo(new[] { (PLoopExpectedName, PLoopExpectedAccession, 9, 16) }));
+    }
+
+    /// <summary>
+    /// M13: ambiguity codes follow ps_scan. B (Asx) satisfies the [DN] and [DEN] elements of PS00678, so the
+    /// GBB1 repeat with D→B still matches at the same span; X never satisfies a residue set (ps_scan -x 0).
+    /// </summary>
+    [Test]
+    public void FindDomains_AmbiguityCodes_FollowPsScan()
+    {
+        var asx = FindDomains("AAAALVSASQBGKLIIWBSAAAA").ToList();
+
+        Assert.That(asx.Select(d => (d.Accession, d.Start, d.End)),
+            Is.EqualTo(new[] { (Wd40ExpectedAccession, Wd40ExpectedStart, Wd40ExpectedEnd) }));
+        Assert.That(FindDomains("AAAALVSASQXGKLIIWDSAAAA"), Is.Empty);
     }
 
     /// <summary>
@@ -144,12 +210,12 @@ public class ProteinMotifFinder_DomainPrediction_Tests
 
     /// <summary>
     /// M5: Every returned domain has non-empty Name, Accession, and Description across all
-    /// exact-PROSITE-pattern domain types (zinc finger PS00028, WD40 PS00678, Walker A PS00017).
+    /// exact-PROSITE-pattern domain types (zinc finger PS00028, WD40 PS00678, protein kinase PS00107, P-loop PS00017).
     /// </summary>
     [Test]
     public void FindDomains_DomainMetadata_HasCorrectFields()
     {
-        var testSequences = new[] { ZincFingerSequence, KinaseSequence, Wd40Sequence };
+        var testSequences = new[] { ZincFingerSequence, PLoopSequence, KapcaHumanSequence, Wd40Sequence };
 
         foreach (var sequence in testSequences)
         {
@@ -180,7 +246,7 @@ public class ProteinMotifFinder_DomainPrediction_Tests
     [Test]
     public void FindDomains_StartLessOrEqualEnd()
     {
-        var testSequences = new[] { ZincFingerSequence, KinaseSequence, Wd40Sequence, Gbb1HumanSequence };
+        var testSequences = new[] { ZincFingerSequence, PLoopSequence, KapcaHumanSequence, Wd40Sequence, Gbb1HumanSequence };
 
         foreach (var sequence in testSequences)
         {
@@ -352,7 +418,7 @@ public class ProteinMotifFinder_DomainPrediction_Tests
     #region COULD Tests
 
     /// <summary>
-    /// C1: Sequence containing both zinc finger and kinase motifs detects both.
+    /// C1: Sequence containing both zinc finger and P-loop motifs detects both.
     /// </summary>
     [Test]
     public void FindDomains_MultipleDomainTypes()
@@ -360,13 +426,13 @@ public class ProteinMotifFinder_DomainPrediction_Tests
         var domains = FindDomains(MultiDomainSequence).ToList();
 
         Assert.That(domains, Has.Count.EqualTo(2),
-            "Multi-domain sequence must yield both Zinc Finger C2H2 and Protein Kinase ATP-binding");
+            "Multi-domain sequence must yield both Zinc Finger C2H2 and P-loop");
         Assert.Multiple(() =>
         {
             Assert.That(domains.Any(d => d.Name == ZincFingerExpectedName), Is.True,
                 "Zinc Finger C2H2 must be detected in multi-domain sequence");
-            Assert.That(domains.Any(d => d.Name == KinaseExpectedName), Is.True,
-                "Protein Kinase ATP-binding must be detected in multi-domain sequence");
+            Assert.That(domains.Any(d => d.Name == PLoopExpectedName), Is.True,
+                "P-loop must be detected in multi-domain sequence");
         });
     }
 

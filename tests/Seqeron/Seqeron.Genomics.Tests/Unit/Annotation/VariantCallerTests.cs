@@ -153,6 +153,16 @@ public class VariantCallerTests
         Assert.That(type, Is.EqualTo(MutationType.Transversion));
     }
 
+    // bcftools stats counts a base replaced by itself as neither a transition nor a transversion.
+    [TestCase("A", "A")]
+    [TestCase("g", "G")]
+    public void ClassifyMutation_SameBase_ReturnsOther(string reference, string alternate)
+    {
+        var variant = new Variant(0, reference, alternate, VariantType.SNP, 0);
+
+        Assert.That(VariantCaller.ClassifyMutation(variant), Is.EqualTo(MutationType.Other));
+    }
+
     [Test]
     public void ClassifyMutation_NonSnp_ReturnsOther()
     {
@@ -238,13 +248,43 @@ public class VariantCallerTests
     [Test]
     public void PredictEffect_MissenseMutation_ReturnsMissense()
     {
-        // ATG (Met) -> ACG (Thr)
-        var coding = new DnaSequence("ATG");
-        var variant = new Variant(1, "T", "C", VariantType.SNP, 1);
+        // Second codon ATG (Met) -> ACG (Thr)
+        var coding = new DnaSequence("ATGATG");
+        var variant = new Variant(4, "T", "C", VariantType.SNP, 4);
 
-        var effect = VariantCaller.PredictEffect(variant, coding, 1);
+        var effect = VariantCaller.PredictEffect(variant, coding, 4);
 
         Assert.That(effect, Is.EqualTo(VariantEffect.Missense));
+    }
+
+    [Test]
+    public void PredictEffect_InitiationCodonChange_ReturnsStartLost()
+    {
+        var coding = new DnaSequence("ATGGCA");
+
+        var effect = VariantCaller.PredictEffect(new Variant(1, "T", "C", VariantType.SNP, 1), coding, 1);
+
+        Assert.That(effect, Is.EqualTo(VariantEffect.StartLost));
+    }
+
+    [Test]
+    public void PredictEffect_InframeInsertionCreatingStop_ReturnsNonsense()
+    {
+        var coding = new DnaSequence("ATGGCAGCA");
+
+        var effect = VariantCaller.PredictEffect(new Variant(3, "-", "TAA", VariantType.Insertion, 3), coding, 3);
+
+        Assert.That(effect, Is.EqualTo(VariantEffect.Nonsense));
+    }
+
+    [Test]
+    public void PredictEffect_FrameDisruptingInsertionIntoIncompleteCds_ReturnsFrameshift()
+    {
+        var coding = new DnaSequence("ATAATACGCTGAA"); // 13 nt: no terminal stop codon
+
+        var effect = VariantCaller.PredictEffect(new Variant(8, "-", "AGCA", VariantType.Insertion, 8), coding, 8);
+
+        Assert.That(effect, Is.EqualTo(VariantEffect.Frameshift));
     }
 
     [Test]

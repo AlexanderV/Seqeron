@@ -19,8 +19,8 @@
 
 ### M-001: FindTargetSites — 8mer site detected and scored highest
 **Evidence**: Bartel (2009) — 8mer = seed match positions 2-8 + A opposite position 1
-- Construct mRNA with exact 8mer site (`CUACCUCA` for let-7a)
-- Assert: site found, Type = Seed8mer, SeedMatchLength = 8, score ≥ 0.9
+- Construct mRNA with exact 8mer site (`CUACCUCA` for let-7a) with 40-nt A flanks (beyond TargetScan's 15-nt stop-codon guard)
+- Assert: site found, Type = Seed8mer, SeedMatchLength = 8, `Score == −ContextScore` and `Score > 0.5` (TargetScan 5.0 / Grimson 2007 score, F37; the original `≥ 0.9` was the unfitted heuristic scale)
 
 ### M-002: FindTargetSites — 7mer-m8 site detected
 **Evidence**: Bartel (2009) — 7mer-m8 = match to positions 2-8
@@ -40,7 +40,7 @@
 ### M-005: Score monotonicity — 8mer > 7mer-m8 > 7mer-A1 > 6mer
 **Evidence**: Grimson (2007) — efficacy hierarchy is well-established
 - Create four mRNAs, each with exactly one site type
-- Assert: score(8mer) > score(7mer-m8) > score(7mer-A1) > score(6mer)
+- Identical 40-nt A flanks; assert score(8mer) = 0.6452 (hand-checked TS5 terms) > score(7mer-m8) > score(7mer-A1) > score(6mer) = 0 (no TS5 coefficients for a 6mer)
 
 ### M-006: FindTargetSites — empty/null inputs return empty
 **Evidence**: Defensive API contract
@@ -55,13 +55,13 @@
 - mRNA with 3 copies of seed RC separated by spacers
 - Assert: Count == 3 sites, all classified as 7mer-m8
 
-### M-009: Score range is [0.0, 1.0]
-**Evidence**: Implementation contract; Grimson (2007) context scores are bounded
+### M-009: Score is non-negative and bounded for the tested sites
+**Evidence**: `Score = max(0, −ContextScore)` (F37) has no fixed ceiling; the realised scores of these constructed sites (≤ 0.65) stay in [0, 1], which the test asserts as a regression bound only
 - For all 5 site types (8mer, 7mer-m8, 7mer-A1, 6mer, offset 6mer), assert 0 ≤ score ≤ 1
 
 ### M-010: FindTargetSites — minScore filtering works
 **Evidence**: API contract
-- Use high minScore threshold (0.99); verify low-scoring sites excluded
+- A 6mer (Score 0, no TS5 coefficients) is kept at minScore 0 and filtered by any positive threshold (0.01); the original 0.99 threshold belonged to the unfitted [0, 1] scale
 
 ### M-011: AlignMiRnaToTarget — perfect complementary yields all matches
 **Evidence**: Watson-Crick pairing definition
@@ -132,7 +132,7 @@
 - **MCC-004 (MUST):** `ΔG_ensemble = -RT·ln Z ≤ MFE` on the same sequences (same Turner-2004 model).
 - **MCC-005 (MUST):** `CalculateRegionUnpairedProbability("GAAAC",4,5) == 1/Z` (`Within(1e-12)`) — only the open chain leaves the whole window unpaired (`Z_open=1`).
 - **MCC-006 (MUST):** accessibility ∈ [0,1]; `1.0` when no pair can form; out-of-range / zero-length window throws `ArgumentOutOfRangeException`.
-- **CTX-SA-001 (MUST):** 8mer let-7a site in a 48-nt structured UTR → `SaContribution == coeff(SA,8mer) × (log10(plfold) - (-4.356))/((-0.661)-(-4.356))` with `plfold = CalculateRegionUnpairedProbability(localContext,…,14)` recomputed independently (`Within(1e-12)`); `SaContribution != 0`; SA not in `OmittedFeatures`; `ContextScorePartial` includes the SA term.
+- **CTX-SA-001 (MUST):** 8mer let-7a site in a 48-nt structured UTR → `SaContribution == coeff(SA,8mer) × (log10(plfold) - (-4.356))/((-0.661)-(-4.356))` with `plfold = RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities(subSequence, 80, 40, 14)[y][13]` (RNAplfold `-L 40 -W 80 -u 20`, column l=14; F50) recomputed independently (before F50, 2026-12-09: whole-window `CalculateRegionUnpairedProbability(localContext,…,14)`) (`Within(1e-12)`); `SaContribution != 0`; SA not in `OmittedFeatures`; `ContextScorePartial` includes the SA term.
 
 ### CTX-PCT-001..006: Friedman 2009 branch-length score (Bls) + PCT wired into context++ (new capability)
 
@@ -176,6 +176,9 @@
 Property/metamorphic oracles (`MiRnaProperties.ExtendedWindow`, `BuildClean8mer`, `MiRnaMetamorphicTests.Pairing_PrependFlank_ShiftsSites`) were corrected to the upstream duplex window; they previously encoded the downstream-window bug.
 
 ---
+
+### Seed-counting kernels (08_DIFFERENTIAL)
+`MiRnaAnalyzer_SeedCountingKernels_Tests.cs` (categories MIRNA-TARGET-001 / MIRNA-PCT-001): closed-form killers with hand-derived expected values for non-overlapping seed-site counting (`CountSeedSitesInUtr`: 8mer / 7mer-m8 / 7mer-A1, bare 6mer not counted; Garcia 2011 TA), the TA log10, the LocalAU flank-length boundary, the offset-6mer pass of `FindTargetSites`, and dot-bracket edge guards.
 
 ## Could Tests
 

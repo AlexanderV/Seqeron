@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.FindCommonMotifs",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L170",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L261",
   "description": "Scan a protein sequence against the built-in PROSITE-style motif catalog (N-glycosylation, kinase phosphorylation sites, ATP/GTP P-loop, EF-hand, zinc finger, leucine zipper, NLS, NES, SIM, WW, SH3, etc.).",
   "inputSchema": {
     "type": "object",

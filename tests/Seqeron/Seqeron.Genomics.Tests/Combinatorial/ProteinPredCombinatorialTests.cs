@@ -186,13 +186,13 @@ public class ProteinPredCombinatorialTests
     }
 
     /// <summary>
-    /// Interaction witness — the complexity threshold gates: a two-residue "AB" repeat (entropy 1 bit)
+    /// Interaction witness — the complexity threshold gates: a two-residue "AL" repeat (entropy 1 bit; B would be the ambiguity code, which SEG does not count)
     /// is low-complexity at K1 = 1.5 but not 0.5; a fully diverse window is never low-complexity.
     /// </summary>
     [Test]
     public void DisorderLc_ComplexityThresholdGates()
     {
-        string ab = string.Concat(Enumerable.Repeat("AB", 20)); // entropy 1 bit/residue
+        string ab = string.Concat(Enumerable.Repeat("AL", 20)); // entropy 1 bit/residue
 
         DisorderPredictor.PredictLowComplexityRegions(ab, 12, 1.5, 1.5, 1).Should().NotBeEmpty("entropy 1 ≤ 1.5");
         DisorderPredictor.PredictLowComplexityRegions(ab, 12, 0.5, 0.5, 1).Should().BeEmpty("entropy 1 > 0.5");

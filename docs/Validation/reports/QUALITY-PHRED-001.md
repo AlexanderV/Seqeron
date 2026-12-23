@@ -97,9 +97,8 @@ encode-94 reject all behave exactly as the source prescribes.
 
 ### Variant/delegate consistency
 
-The legacy helpers `CharToPhred`/`PhredToChar`/`QualityStringToPhred`/`PhredToQualityString` use the same
-offsets but perform **no** range validation (by design — used by statistics/trim helpers, out of scope
-for this unit). The canonical trio adds the source-backed validation. No inconsistency in the offset math.
+The legacy helpers `CharToPhred`/`PhredToChar`/`QualityStringToPhred`/`PhredToQualityString` used the same
+offsets but performed **no** range validation when this report was written; since F72 (2026-12-22) they delegate to the canonical strict trio, and the non-validating decoding that `CalculateStatistics` needs is the named `DecodeQualityStringLenient`. The canonical trio adds the source-backed validation. No inconsistency in the offset math.
 
 ### Test quality audit (against the HARD gate)
 

@@ -123,10 +123,32 @@ After 1 EM iteration q = (0.8, 0.2) **exactly**; L is strictly increasing each s
 4. **MUST Test:** identical panels keep a uniform individual at uniform (uninformative fixed point). — Evidence: Eq. 4 (Test Dataset 3).
 5. **MUST Test:** convergence — many iterations drive the diagnostic individual to its source population (q → (1,0)). — Evidence: Eq. 4 monotone ascent (Test Dataset 1).
 6. **SHOULD Test:** log-likelihood (Eq. 2) is non-decreasing across iterations (EM ascent property / Eq. 5 basis). — Rationale: invariant from the EM theory.
-7. **SHOULD Test:** empty individuals or empty reference panels → empty result; individual whose genotype length ≠ J is skipped. — Rationale: documented validation behavior.
+7. **SHOULD Test:** empty individuals or empty reference panels → empty result; individual whose genotype length ≠ J → `ArgumentException` naming the individual. — Rationale: index alignment with the panel is impossible; no source prescribes dropping the sample (review 2026-09, R3-WP-B).
 8. **COULD Test:** label/order independence — permuting reference panels permutes the returned proportions consistently (Eq. 2 label invariance). — Rationale: identifiability note.
 
 ---
+
+## Reference implementation check (2026-12-23)
+
+ADMIXTURE 1.3.0 (bioconda `admixture-1.3.0-0` binary), projection mode `admixture -P d.bed K`, and scipy 1.18.1 SLSQP maximum likelihood.
+
+- ADMIXTURE's default method is block relaxation with quasi-Newton acceleration, stopping at objective delta < 1e-4 (its console output). It stops with "detected that all genotypes are missing for an individual".
+- Simulated panels (K=2/3/3/5/8; J=100/1000/10000/5000/20000): ADMIXTURE and the block-relaxation implementation agree within 2e-5 in q.
+- The former plain EM with the same ε and 100 iterations differed from the maximum by up to |Δq| = 0.13 (18.8 log-likelihood units, K=3, J=10000).
+- 30-SNP, K=3 dataset with missing calls and a 7-SNP dataset with frequencies 0/1: values locked in `PopulationGeneticsAnalyzer_EstimateAncestry_Tests.cs`.
+
+## Change in assumptions (2026-12-23)
+
+Assumption 1 is replaced: the default optimizer is block relaxation; the FRAPPE EM of this document's derivations is selected with `AncestryAlgorithm.FrappeEm`. All-missing individuals are rejected instead of returning 1/K.
+
+## Unsupervised estimation and bootstrap (2026-12-23)
+
+Sources: Alexander et al. (2009) (block relaxation, convergence, five EM priming steps), Zhou, Alexander & Lange (2011) (quasi-Newton acceleration), ADMIXTURE manual (`-B`, default seed 43, block length from 10 Mb), OpenADMIXTURE.jl source (bounds, acceleration formula). Oracle: ADMIXTURE 1.3.0 binary.
+
+- Six simulated sets (I=40..500, J=300..5000, K=2..5, with missing calls), ADMIXTURE best of 5 seeds: five agree within 1e-3 in log-likelihood, max |ΔQ| 1.3e-5..3.8e-5, max |ΔF| up to 2e-4 (ADMIXTURE `.P` = 1 − F).
+- The sixth (I=40, J=300, K=3, 5% missing) has many local maxima and results differ by seed in both programs: best of 60 seeds was −11480.4757 here and −11480.3329 for ADMIXTURE. Agreement is not claimed for that set.
+- Supervised bootstrap (`-P -B`, J=4000, h=100, 1000 replicates): SE ratio mean 0.9986, median 1.0013, correlation 0.98. Unsupervised: SE ratio mean 1.001, correlation 0.9965. With ADMIXTURE's 3 re-estimation iterations SE is about 4% below the converged values; with 1 iteration about 20%.
+- Not reproduced: ADMIXTURE's random number stream.
 
 ## References
 
@@ -139,3 +161,24 @@ After 1 EM iteration q = (0.8, 0.2) **exactly**; L is strictly increasing each s
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-12-23**: ADMIXTURE 1.3.0 / scipy cross-check; block relaxation default; validation rules.
+- **2026-12-23**: unsupervised estimation and bootstrap standard errors.
+
+## Supervised mode, cross-validation and penalized estimation (2026-12-23)
+
+Sources opened: Alexander & Lange (2011) BMC Bioinformatics 12:246 (PDF, BioMed Central); ADMIXTURE manual §2.1, §2.10, §2.12 (dalexander.github.io PDF). Oracle: ADMIXTURE 1.3.0 binary.
+
+- `--supervised`, 30 x 500, K=3: logL -14620.3309 (ADMIXTURE) vs -14620.3308, max |dQ| 7e-6; columns follow first appearance of the labels; K different from the number of labels is rejected by ADMIXTURE ("Error reading .pop file").
+- `-l`/`-e`: the binary's "Objective function" equals L - lambda * sum ln(1+q/e)/ln(1+1/e) of its own `.Q` (lambda 5 and 20, e 0.1 and 0.5); omitted `-e` = 0.1. Supervised lambda=10: -15005.807955 in both. Projection lambda=5, 20: objectives within 0.004, max |dQ| 1.4e-4 (the objective is not concave).
+- `--cv`: with as many folds as genotypes the binary reproduces the analytic leave-one-out mean of d(n, mu) (0.62708 vs 0.627113), which fixes the definition (mean of d, not 2d). I=60, J=1000, mean over 5 seeds, ADMIXTURE vs here: K=1 0.6186/0.6174, K=2 0.6312/0.6307, K=3 0.6474/0.6474, K=4 0.6933/0.6957.
+- Observed, not copied: ADMIXTURE draws an independent fold per genotype (fold sizes vary); here the folds are equal-sized as the paper states. With 2 folds and K=1 ADMIXTURE's 3 re-estimation iterations are not converged (mean 0.685; with `-c=100` 0.654, the converged value).
+
+## Haploid data (`--haploid`), 2026-12-23
+
+Sources: ADMIXTURE 1.3.0 manual section 2.13 (opened: syntax, coding of hemizygous genotypes, heterozygote error) and the ADMIXTURE 1.3.0 Linux binary (run). The manual does not state the likelihood; it was identified numerically.
+
+- Projection, 8 individuals x 40 SNPs, K=2, specifications `*`, `male:*`, `female:*`, `male:23`, `female:23`, `*:23`: the binary's log-likelihood equals Eq. 2 with weight 1/2 on haploid genotypes to 6 decimals; max |dQ| 5e-7 against an independent scipy bounded maximisation.
+- Unsupervised 30 x 200 (`male:23`), EM, `-l 5`/`-l 50`: the binary's Q, P and log-likelihood satisfy the KKT conditions of the weighted model (not of the unweighted one, gradient 14.8); penalty unweighted (objective = weighted logL - penalty).
+- Observed in the binary: with `*` as sex, individuals of .fam sex 0 stay diploid; `--cv` reports 0.00000 for all-haploid data; `male:1;female:2` is accepted. See the algorithm doc, section 2.10, for what the library does instead.
+- Test data (8 x 12, `male:23`, `-C=1e-10`): projection Q(A) = 0.99999, 0.99999, 0.611018, 0.223701, 0.672104, 0.431553, 0.663622, 0.679739, logL -101.375958; unsupervised best of 10 seeds -79.301002; supervised -81.014406; `-l 5` objective -146.389964.
+- Not compared with the binary: bootstrap standard errors with mixed ploidy (independent random streams).

@@ -41,9 +41,9 @@ Cross-check: `complement_rna("ACGTURYSWKMBDHVN")` = `UGCAAYRSWMKVHDBN`.
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1001 | Expected a single character (length-1 string) |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Expected a single character (length-1 string). | a single-base argument is null, empty or longer than one character |
 
 ## Examples
 

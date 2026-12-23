@@ -82,3 +82,33 @@ No code defect; no description defect. One test-coverage gap (negative-read guar
 - **Tests added:** 23 cases (fixture 20 → 43) (TLOD ×10, NLOD ×7, empty pileup, mixed panel, Q-dependence, normal-depth 7 vs 8, tumor-only vs uncovered normal, invalid input).
 - **Remaining simplification:** reads carry no individual base qualities / fragments / haplotypes; FilterMutectCalls, local assembly and germline-resource priors are out of scope (need read-level data / gnomAD).
 - **End-state:** CLEAN.
+
+### Audit WP6 (2026-12-23) — per-read qualities and allele fraction
+
+- Added: `CallSomaticMutationsMutect2(IEnumerable<Mutect2ReadEvidence>, ...)` (per-read base / mapping qualities,
+  third-base reads), `Mutect2Pileup` overloads of TLOD / NLOD, `CalculateMutect2AlleleFraction`, and
+  `Mutect2SomaticCall.TumorAlleleFraction` / `NormalAlleleFraction` (GATK `addGenotypes` AF).
+- Fixed: the count form ignored GATK's quality preprocessing (Q < 18 → 6); the "exact for uniform Q" claim was false
+  below Q18.
+- Cross-check: per-read Python port of the GATK code, agreement within 1e-8 (table in the Evidence file).
+- The "reads carry no individual base qualities" limitation above no longer applies. Still not modelled (need full
+  reads or external resources): local assembly, haplotype Pair-HMM, overlapping-mate quality capping, germline-resource
+  priors, FilterMutectCalls; multiallelic sites.
+
+### Audit WP7 (2026-12-23) — Strelka somatic SNV model
+
+- Added `CallStrelkaSomaticSnv` (per-read and count overloads): the Saunders 2012 joint tumor/normal allele-frequency
+  SNV model (QSS, QSS_NT, NT). No indel model, realignment or post-call filters.
+- Cross-check: the 2012 Strelka functions compiled with stubs, a Python transcription and the C# code gave identical
+  QSS / QSS_NT / NT on 3000 random pileups (Evidence, "Addendum 2026-12").
+- The statements above that the Bayesian callers are only simplified by the VAF rule apply to `CallSomaticMutations`
+  alone; the Mutect2 and Strelka models are separate methods.
+
+### Audit WP9 (2026-12-23) — Strelka somatic indel model
+
+- Added `CallStrelkaSomaticIndel` (Saunders 2012 / original grid indel caller): QSI, QSI_NT, NT, two tiers,
+  homopolymer error model, multiple-allele filter, repeat context. Input is per-read allele log-likelihoods;
+  realignment is the caller's job. Shares the joint-posterior and tier-combination code with the SNV model.
+- Cross-check: original 2012 functions, Python transcription and C# identical on 20,000 random sites (Evidence,
+  "Addendum 2026-12: Strelka somatic indel model").
+- Supersedes the "No indel model" statement of WP7.

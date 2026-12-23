@@ -135,8 +135,8 @@ public class PatternApprox003FuzzTests
     /// </summary>
     private static void AssertWellFormedBestMatch(string sequence, string pattern, ApproximateMatchResult r)
     {
-        var seq = sequence.ToUpperInvariant();
-        var pat = pattern.ToUpperInvariant();
+        var seq = SequenceCase.ToUpperAscii(sequence); // ASCII fold as the unit (B05-R3 / D29)
+        var pat = SequenceCase.ToUpperAscii(pattern);
 
         r.Position.Should().BeGreaterThanOrEqualTo(0, "a match position is never negative");
         (r.Position + pat.Length).Should().BeLessThanOrEqualTo(seq.Length,
@@ -469,8 +469,8 @@ public class PatternApprox003FuzzTests
             // Independent minimum-Hamming over all windows: the reported distance must equal it,
             // and the reported position must be the LEFTMOST achieving that minimum (INV-04/INV-05).
             int n = text.Length, m = pattern.Length;
-            string up = text.ToUpperInvariant();
-            string pu = pattern.ToUpperInvariant();
+            string up = SequenceCase.ToUpperAscii(text);
+            string pu = SequenceCase.ToUpperAscii(pattern);
             int trueMin = int.MaxValue;
             int leftmostMinPos = -1;
             int within = 0;
@@ -555,7 +555,7 @@ public class PatternApprox003FuzzTests
             var actual = ApproximateMatcher.FindFrequentKmersWithMismatches(text, k, d)
                 .OrderBy(x => x.Kmer, StringComparer.Ordinal).ToList();
 
-            string upper = text.ToUpperInvariant();
+            string upper = SequenceCase.ToUpperAscii(text);
             var windows = Enumerable.Range(0, Math.Max(0, upper.Length - k + 1))
                 .Select(i => upper.Substring(i, k)).ToList();
             var all = new List<(string Kmer, int Count)>();

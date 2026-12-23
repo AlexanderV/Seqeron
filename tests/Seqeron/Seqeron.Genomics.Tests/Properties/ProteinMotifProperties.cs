@@ -377,51 +377,50 @@ public class ProteinMotifProperties
 
     #endregion
 
-    #region PROTMOTIF-CC-001: R: score ∈ [0,1]; P: heptad periodicity detected; D: deterministic
+    #region PROTMOTIF-CC-001: R: probability ∈ [0,1]; P: heptad periodicity detected; D: deterministic
 
-    // PredictCoiledCoils scores each window by the fraction of heptad a/d core positions occupied by a
-    // hydrophobic core residue (I/L/V), maximised over the 7 registers (Lupas 1991; Mason & Arndt 2004).
-    // Contiguous windows ≥ threshold form a region spanning at least 3 heptads (21 residues).
+    // COILS (Lupas 1991): residue probability from the best window score; regions are maximal runs with P ≥ threshold.
 
     /// <summary>
-    /// INV-1 (R): every reported coiled-coil region has a score in [threshold,1], valid positions,
-    /// and a length of at least 3 heptads (21 residues).
+    /// INV-1 (R): regions are the maximal runs of residues with P ≥ 0.5, and (20-letter input) no shorter than a
+    /// window, because every residue of a window scores at least the window's score.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property CoiledCoil_Regions_AreValid()
     {
         return Prop.ForAll(ProteinArbitrary(40), seq =>
         {
-            var regions = ProteinMotifFinder.PredictCoiledCoils(seq).ToList();
-            bool ok = regions.All(r =>
-                r.Score >= 0.5 - 1e-9 && r.Score <= 1.0 + 1e-9 &&
-                r.Start >= 0 && r.Start <= r.End && r.End < seq.Length &&
-                r.End - r.Start + 1 >= 21);
-            return ok.Label("a coiled-coil region had an out-of-range score, position, or length");
+            var profile = ProteinMotifFinder.PredictCoiledCoilProfile(seq);
+            var covered = new bool[seq.Length];
+            bool ok = profile.All(r => r.Probability is >= 0 and <= 1);
+            int previousEnd = -2;
+            foreach (var (start, end, score) in ProteinMotifFinder.PredictCoiledCoils(seq))
+            {
+                ok &= start > previousEnd + 1 && end < seq.Length && end - start + 1 >= 28;
+                ok &= score == profile.Skip(start).Take(end - start + 1).Max(r => r.Probability);
+                Array.Fill(covered, true, start, end - start + 1);
+                previousEnd = end;
+            }
+
+            ok &= profile.All(r => covered[r.Position] == (r.Probability >= 0.5));
+            return ok.Label("regions are not the maximal runs of residues with P >= 0.5");
         });
     }
 
     /// <summary>
-    /// INV-2 (P): A sequence with hydrophobic core residues placed at every heptad a/d position is
-    /// detected as a coiled coil with peak occupancy 1.0; a sequence with no core residues is not.
+    /// INV-2 (P): the GCN4 leucine zipper is a coiled coil (ncoils: S = 1.758, P = 1.000); poly-Ala is not (P = 0.001).
     /// </summary>
     [Test]
     [Category("Property")]
     public void CoiledCoil_HeptadPeriodicity_IsDetected()
     {
-        // 6 heptads (42 residues): L at positions a(0) and d(3) of each heptad, A elsewhere.
-        var chars = new char[42];
-        for (int i = 0; i < 42; i++) chars[i] = (i % 7 == 0 || i % 7 == 3) ? 'L' : 'A';
-        string coiled = new string(chars);
-        string noCore = new string('A', 42);
+        var regions = ProteinMotifFinder.PredictCoiledCoils("RMKQLEDKVEELLSKNYHLENEVARLKKLVGER").ToList();
 
-        var regions = ProteinMotifFinder.PredictCoiledCoils(coiled).ToList();
         Assert.Multiple(() =>
         {
-            Assert.That(regions, Is.Not.Empty, "perfect heptad pattern must be detected");
-            Assert.That(regions.Max(r => r.Score), Is.EqualTo(1.0).Within(1e-9), "a/d core fully occupied → score 1");
-            Assert.That(ProteinMotifFinder.PredictCoiledCoils(noCore), Is.Empty,
-                "no hydrophobic core residues → no coiled coil");
+            Assert.That(regions, Has.Count.EqualTo(1));
+            Assert.That(regions[0].Score, Is.EqualTo(0.99997751).Within(1e-8));
+            Assert.That(ProteinMotifFinder.PredictCoiledCoils(new string('A', 42)), Is.Empty);
         });
     }
 
@@ -517,53 +516,58 @@ public class ProteinMotifProperties
 
     #endregion
 
-    #region PROTMOTIF-LC-001: R: region start < end; M: higher complexity threshold → ≥ coverage; D: deterministic
+    #region PROTMOTIF-LC-001: R: regions inside the raw SEG segments; M: higher K1 → a hit stays a hit; D: deterministic
 
-    // FindLowComplexityRegions implements SEG (Wootton & Federhen 1993): a window with Shannon
-    // complexity ≤ K1 triggers a region, extended over adjacent windows with complexity ≤ K2. NOTE:
-    // because windows are flagged when complexity ≤ threshold, RAISING the threshold flags more, so
-    // coverage is monotone increasing in the threshold (the checklist's wording is in the inverse
-    // sense). The reported Complexity is the minimum window entropy in the region.
+    // FindLowComplexityRegions implements the two-stage SEG (Wootton & Federhen 1993): windows ≤ K1 trigger, windows
+    // ≤ K2 extend (raw segment), then every raw segment is reduced to its subsequence of lowest probability P0.
+    // The second stage makes the residue coverage NOT monotone in the cut-offs (a longer raw segment can have a
+    // different optimum), so the monotone statement is the one about triggers.
 
-    private static HashSet<int> CoveredResidues(IEnumerable<(int Start, int End, double Complexity)> regions)
-    {
-        var set = new HashSet<int>();
-        foreach (var (s, e, _) in regions)
-            for (int p = s; p <= e; p++) set.Add(p);
-        return set;
-    }
+    // Independent stage 1: window entropy −Σ p·log2 p, and the residues covered by windows ≤ cutoff.
+    private static double WindowEntropy(string window) =>
+        -window.GroupBy(c => c).Sum(g => g.Count() / (double)window.Length * Math.Log2(g.Count() / (double)window.Length));
+
+    private static HashSet<int> ResiduesInWindowsUpTo(string seq, int window, double cutoff) =>
+        Enumerable.Range(0, Math.Max(0, seq.Length - window + 1))
+            .Where(i => WindowEntropy(seq.Substring(i, window)) <= cutoff + 1e-12)
+            .SelectMany(i => Enumerable.Range(i, window))
+            .ToHashSet();
 
     /// <summary>
-    /// INV-1 (R + P): every region has Start &lt; End within bounds, spans at least one window, and its
-    /// reported complexity does not exceed the trigger threshold (it is genuinely low-complexity).
+    /// INV-1 (R + P): regions are ordered, do not overlap, lie inside the windows with K ≤ K2, carry the entropy of
+    /// their own composition, and exist exactly when some window triggers (K ≤ K1).
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property LowComplexity_Regions_AreValidAndLowComplexity()
     {
         return Prop.ForAll(ProteinArbitrary(30), seq =>
         {
-            var regions = ProteinMotifFinder.FindLowComplexityRegions(seq).ToList();
-            bool ok = regions.All(r =>
-                r.Start >= 0 && r.Start < r.End && r.End < seq.Length &&
-                r.End - r.Start + 1 >= 12 &&
-                r.Complexity <= 2.2 + 1e-9);
-            return ok.Label("a low-complexity region was invalid or above the trigger complexity");
+            const double k1 = 2.8, k2 = 3.1; // higher than the defaults, so that random sequences do trigger
+            var regions = ProteinMotifFinder.FindLowComplexityRegions(seq, 12, k1, k2).ToList();
+            var raw = ResiduesInWindowsUpTo(seq, 12, k2);
+            bool inside = regions.All(r => r.Start <= r.End && Enumerable.Range(r.Start, r.End - r.Start + 1).All(raw.Contains));
+            bool ordered = regions.Zip(regions.Skip(1)).All(pair => pair.First.End < pair.Second.Start);
+            bool entropy = regions.All(r =>
+                Math.Abs(r.Complexity - WindowEntropy(seq.Substring(r.Start, r.End - r.Start + 1))) < 1e-9);
+            bool triggered = regions.Count > 0 == ResiduesInWindowsUpTo(seq, 12, k1).Count > 0;
+            return (inside && ordered && entropy && triggered)
+                .Label($"inside {inside}, ordered {ordered}, entropy {entropy}, triggered {triggered}");
         });
     }
 
     /// <summary>
-    /// INV-2 (M): Raising the complexity thresholds never reduces the residues flagged as
-    /// low-complexity — the low-threshold coverage is a subset of the high-threshold coverage.
+    /// INV-2 (M): a sequence with a region at low cut-offs still has one at higher cut-offs (each trigger window yields
+    /// a segment, and a window ≤ K1 is also ≤ any larger K1).
     /// </summary>
     [FsCheck.NUnit.Property]
-    public Property LowComplexity_HigherThreshold_CoversMore()
+    public Property LowComplexity_HigherThreshold_KeepsHits()
     {
         return Prop.ForAll(ProteinArbitrary(30), seq =>
         {
-            var low = CoveredResidues(ProteinMotifFinder.FindLowComplexityRegions(seq, 12, 1.0, 1.5));
-            var high = CoveredResidues(ProteinMotifFinder.FindLowComplexityRegions(seq, 12, 3.0, 3.5));
-            return low.IsSubsetOf(high)
-                .Label($"low-threshold coverage ({low.Count}) not ⊆ high-threshold coverage ({high.Count})");
+            var hits = new[] { 2.2, 2.6, 2.9, 3.2, Math.Log2(12) + 1e-9 }
+                .Select(k1 => ProteinMotifFinder.FindLowComplexityRegions(seq, 12, k1, k1 + 0.3).Any()).ToList();
+            bool monotone = hits.Zip(hits.Skip(1)).All(pair => !pair.First || pair.Second);
+            return (monotone && hits[^1] == seq.Length >= 12).Label($"hits {string.Join(",", hits)}");
         });
     }
 
@@ -691,7 +695,7 @@ public class ProteinMotifProperties
         "LSQTMFFLLISEIIPSTSLALPLLGKYLLFTMLLVGLSVVITIIILNIHYRKPSTHKMRP";
 
     /// <summary>
-    /// INV-1 (R): when a prediction is returned, the cleavage position is in [1,len], the signal
+    /// INV-1 (R): when a prediction is returned, the cleavage position is in [14,len] (13 upstream residues exist), the signal
     /// sequence is exactly the N-terminal prefix preceding it, and the likely-flag matches the score
     /// threshold.
     /// </summary>
@@ -703,10 +707,33 @@ public class ProteinMotifProperties
             var sp = ProteinMotifFinder.PredictSignalPeptide(seq);
             if (sp is null) return true.Label("no prediction (too short)");
             var v = sp.Value;
-            bool ok = v.CleavagePosition >= 1 && v.CleavagePosition <= seq.Length
+            bool ok = v.CleavagePosition >= 14 && v.CleavagePosition <= seq.Length
                       && v.SignalSequence == seq.Substring(0, v.CleavagePosition - 1)
                       && v.IsLikelySignalPeptide == (v.Score >= 3.5);
             return ok.Label($"invalid cleavage/prefix/flag: pos={v.CleavagePosition}, len={seq.Length}");
+        });
+    }
+
+    /// <summary>
+    /// The hit list is sorted by score, holds exactly the sites at or above the threshold, starts with the single
+    /// prediction, and restricting the search range keeps exactly the hits inside the range.
+    /// </summary>
+    [FsCheck.NUnit.Property]
+    public Property SignalPeptide_HitList_IsConsistentWithPredictionAndRange()
+    {
+        return Prop.ForAll(ProteinArbitrary(20), seq =>
+        {
+            var all = ProteinMotifFinder.FindSignalPeptideCleavageSites(seq, new(MinWeight: double.MinValue));
+            var hits = ProteinMotifFinder.FindSignalPeptideCleavageSites(seq);
+            var ranged = ProteinMotifFinder.FindSignalPeptideCleavageSites(seq, new(MinWeight: double.MinValue, SearchLength: 40));
+            var best = ProteinMotifFinder.PredictSignalPeptide(seq);
+
+            bool ok = all.Count == (seq.Length < 15 ? 0 : seq.Length - 13)
+                      && all.Zip(all.Skip(1), (a, b) => a.Score >= b.Score).All(x => x)
+                      && hits.Select(h => h.CleavagePosition).SequenceEqual(all.Where(h => h.Score >= 3.5).Select(h => h.CleavagePosition))
+                      && ranged.Select(h => h.CleavagePosition).SequenceEqual(all.Where(h => h.CleavagePosition <= 40).Select(h => h.CleavagePosition))
+                      && (best is null ? all.Count == 0 : all[0].CleavagePosition == best.Value.CleavagePosition);
+            return ok.Label($"inconsistent hit list for '{seq}'");
         });
     }
 

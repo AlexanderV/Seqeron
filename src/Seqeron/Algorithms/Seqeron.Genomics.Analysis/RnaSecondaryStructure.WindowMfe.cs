@@ -15,10 +15,13 @@ public static partial class RnaSecondaryStructure
         private readonly string _sequence;      // the whole normalised sequence (upper-case, T read as U), shared by all windows
         private readonly int _minLoopSize;
         private readonly double _temperature;
+        private readonly StartTables? _tables; // the shared DP tables of this window's start, valid while the enumeration stays on it
         private MfeStructure? _structure;
 
-        internal WindowMfe(string sequence, int start, int length, double freeEnergy, int minLoopSize, double temperature)
+        internal WindowMfe(string sequence, int start, int length, double freeEnergy, int minLoopSize, double temperature,
+            StartTables? tables = null)
         {
+            _tables = tables;
             _sequence = sequence;
             Start = start;
             Length = length;
@@ -46,7 +49,64 @@ public static partial class RnaSecondaryStructure
         /// The MFE structure of the window (<see cref="CalculateMfeStructure"/> of <see cref="Sequence"/>, computed on
         /// first access and cached): its <see cref="MfeStructure.FreeEnergy"/> equals <see cref="FreeEnergy"/>.
         /// </summary>
-        public MfeStructure Structure => _structure ??= CalculateMfeStructure(Sequence, _minLoopSize, _temperature);
+        /// <remarks>
+        /// While the enumeration of <see cref="CalculateWindowMfe"/> is still on this window's start (the usual
+        /// "screen by <see cref="FreeEnergy"/>, then read <see cref="Structure"/>" loop) the structure is traced back from
+        /// the shared DP tables, O(window length) instead of a refold; it is the same structure, tie-breaking included.
+        /// Read later (after the enumeration moved on, or was disposed) it is recomputed by an independent
+        /// <see cref="CalculateMfeStructure"/> of <see cref="Sequence"/>, which gives the identical result.
+        /// </remarks>
+        public MfeStructure Structure => _structure ??= _tables?.TryTrace(this) ?? CalculateMfeStructure(Sequence, _minLoopSize, _temperature);
+    }
+
+    /// <summary>
+    /// The DP tables of one window start of <see cref="CalculateWindowMfe"/> (banded V / WM of the chunk, the start's
+    /// exterior prefix, the start-row patch already applied): lent to the windows of that start for traceback and
+    /// withdrawn (<see cref="Invalidate"/>) before the enumerator touches the tables again. The lock makes a read from
+    /// another thread wait for, or lose against, the enumerator instead of reading a table being refilled.
+    /// </summary>
+    internal sealed class StartTables
+    {
+        private readonly object _gate = new();
+        private TurnerModel? _m;
+        private byte[]? _s;
+        private readonly int _n, _minLoopSize, _ls;
+        private double[]? _v, _wm, _wInt;
+
+        public StartTables(TurnerModel m, byte[] s, int n, int minLoopSize, double[] v, double[] wm, double[] wInt, int ls)
+        {
+            _m = m; _s = s; _n = n; _minLoopSize = minLoopSize; _v = v; _wm = wm; _wInt = wInt; _ls = ls;
+        }
+
+        public void Invalidate()
+        {
+            lock (_gate) { _m = null; _s = null; _v = _wm = _wInt = null; }
+        }
+
+        /// <summary>The traced structure of <paramref name="w"/>, or null when the tables are no longer lent.</summary>
+        public MfeStructure? TryTrace(WindowMfe w)
+        {
+            lock (_gate)
+            {
+                if (_m is null) return null;
+                int len = w.Length;
+                string seq = w.Sequence;
+                if (len < _minLoopSize + 2)
+                    return OpenChain(seq);
+
+                int last = _ls + len - 1;
+                double saved = _wInt![last];
+                _wInt[last] = WindowEnergy(_m, _s!, _n, _minLoopSize, _v!, _wInt, _ls, last); // W(last): the window's own 3′ end
+                List<(int Position1, int Position2)> raw;
+                try { raw = TracebackMfe(_m, _s!, _n, _minLoopSize, _v!, _wm!, _wInt, null, _ls, last); }
+                finally { _wInt[last] = saved; }
+
+                var pairs = new List<(int Position1, int Position2)>(raw.Count);
+                foreach (var (a, b) in raw) pairs.Add((a - _ls, b - _ls));
+                pairs.Sort((x, y) => x.Position1.CompareTo(y.Position1));
+                return new MfeStructure(seq, ToDotBracket(len, pairs), pairs, w.FreeEnergy);
+            }
+        }
     }
 
     // Upper bound of the side of the chunk tables (n×n doubles ×2): long sequences are folded in overlapping chunks.
@@ -108,12 +168,15 @@ public static partial class RnaSecondaryStructure
         int maxW = Math.Min(maxWindow, total);
         if (minWindow > maxW) yield break;
 
+        // Any step >= total yields only start 0; bounding it keeps start + step within int.
+        step = Math.Min(step, total);
         byte[] all = TurnerModel.Encode(seq);
-        int side = Math.Min(total, Math.Max(2 * maxW, WindowMfe_ChunkSide));
+        int side = (int)Math.Min(total, Math.Max(2L * maxW, WindowMfe_ChunkSide));
 
+        int size = TableSize(side, side);
         var pool = ArrayPool<double>.Shared;
-        double[] vBuf = pool.Rent(side * side);
-        double[] wmBuf = pool.Rent(side * side);
+        double[] vBuf = pool.Rent(size);
+        double[] wmBuf = pool.Rent(size);
         double[] wInt = pool.Rent(side);   // exterior prefix W for "has a 3' neighbour inside the window"
         try
         {
@@ -147,16 +210,25 @@ public static partial class RnaSecondaryStructure
                     // Interior prefix: W over [ls..j] where j+1 is still inside every window that reaches past j.
                     FillExterior(m, s, n, minLoopSize, vBuf, wInt, ls, n - 1, Math.Min(n - 2, jMax - 1), null);
 
-                    var windows = new List<WindowMfe>(maxLen - minWindow + 1);
-                    for (int len = minWindow; len <= maxLen; len++)
+                    // The tables (patched start rows, interior prefix) stay as they are while this start's windows are
+                    // handed out, so a window's Structure is traced back from them; they are withdrawn before the next start.
+                    var lent = new StartTables(m, s, n, minLoopSize, vBuf, wmBuf, wInt, ls);
+                    try
                     {
-                        double e = len < minLoopSize + 2 ? 0.0 : WindowEnergy(m, s, n, minLoopSize, vBuf, wInt, ls, ls + len - 1);
-                        windows.Add(new WindowMfe(seq, start, len, RoundEnergy(m, e), minLoopSize, temperature));
+                        var windows = new List<WindowMfe>(maxLen - minWindow + 1);
+                        for (int len = minWindow; len <= maxLen; len++)
+                        {
+                            double e = len < minLoopSize + 2 ? 0.0 : WindowEnergy(m, s, n, minLoopSize, vBuf, wInt, ls, ls + len - 1);
+                            windows.Add(new WindowMfe(seq, start, len, RoundEnergy(m, e), minLoopSize, temperature, lent));
+                        }
+
+                        foreach (var w in windows) yield return w;
                     }
-
-                    if (patched) RestoreWindowStartRows(vBuf, wmBuf, n, ls, jMax, savedV!, savedWm!);
-
-                    foreach (var w in windows) yield return w;
+                    finally
+                    {
+                        lent.Invalidate();
+                        if (patched) RestoreWindowStartRows(vBuf, wmBuf, n, ls, jMax, savedV!, savedWm!);
+                    }
                 }
 
                 firstStart = start;
@@ -175,15 +247,7 @@ public static partial class RnaSecondaryStructure
     private static double WindowEnergy(TurnerModel m, byte[] s, int n, int minLoopSize, double[] vBuf, double[] wInt,
         int lo, int last)
     {
-        double best = last > lo ? wInt[last - 1] : 0.0;
-        for (int i = lo; i + minLoopSize + 1 <= last; i++)
-        {
-            double vij = vBuf[i * n + last];
-            if (vij >= Dp_INF) continue;
-            double total = (i > lo ? wInt[i - 1] : 0.0) + vij + m.ExteriorStem(s, i, last, lo, last);
-            if (total < best) best = total;
-        }
-        return best;
+        return ExteriorValue(m, s, n, minLoopSize, vBuf, wInt, lo, last, last);
     }
 
     // True when the banded fill (which treats positions ≥ 2 as having two 5′ neighbours) evaluates the special GU-closure

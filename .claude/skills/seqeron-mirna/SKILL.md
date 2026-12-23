@@ -15,18 +15,19 @@ description: >-
   two miRNA/target bases pair", "reverse-complement a seed to get its target
   motif", "miRNA target accessibility / context score". A context-free
   base-pairing / G-U question with no miRNA framing → seqeron-rna-structure.
-  Server: annotation (all MiRnaAnalyzer.*). THREE guarded units — see the
+  Server: annotation (all MiRnaAnalyzer.*). One runtime-guarded unit (MIRNA-TARGET-001) plus
+  documented-only MIRNA-PRECURSOR-001 (MIRNA-CLEAVAGE-001 retired) — see the
   Envelope section.
 allowed-tools: Read, Bash, Grep, Glob
 ---
 
 # seqeron-mirna — miRNA targets, seeds/families, pre-miRNA hairpins, wobble pairing
 
-Routing + orchestration skill for the microRNA family on the **annotation** server (14 tools, one
+Routing + orchestration skill for the microRNA family on the **annotation** server (40 MiRNA tools, one
 backing class: `MiRnaAnalyzer.*`). It picks the right tool for a target-site / seed-family /
 pre-miRNA / pairing question and gives a **dual-mode** recipe (MCP tool name **and** the equivalent
-`Seqeron.Genomics` C# `Method ID`). This is the **densest guarded family in the repo — three guarded
-units** — so the ⚠ Envelope section below is the point of the skill.
+`Seqeron.Genomics` C# `Method ID`). It has **one runtime-guarded unit (MIRNA-TARGET-001) plus documented-only
+MIRNA-PRECURSOR-001; MIRNA-CLEAVAGE-001 is retired** — so the ⚠ Envelope section below is the point of the skill.
 
 - **Rigor is delegated.** Tool-only computation, provenance, cross-check, units/0-based coords, and
   the alpha / not-for-clinical caveat are owned by **[`bio-rigor`](../bio-rigor/SKILL.md)** — applies
@@ -75,14 +76,14 @@ units** — so the ⚠ Envelope section below is the point of the skill.
 
 ### (a) Predict miRNA target sites in an mRNA (main entry)
 1. **[MCP]** `create_mirna`(name, sequence) → record (T→U, seed 2–8). (`MiRnaAnalyzer.CreateMiRna`)
-2. **[MCP]** `find_mirna_target_sites`(mRnaSequence, miRna, minScore?=0.5) → `sites[{start,end,type,score,freeEnergy,…}]` (0-based). (`.FindTargetSites`)
+2. **[MCP]** `find_mirna_target_sites`(mRnaSequence, miRna, minScore?=0) → `sites[{start,end,type,score,freeEnergy,…}]` (0-based). (`.FindTargetSites`)
 3. **[MCP]** cross-check a hit's seed pattern independently: `rna_reverse_complement`(seed) should equal the `targetSequence` seed match. (`.GetReverseComplement`)
-- ⚠ **MIRNA-TARGET-001:** the returned `score` is **base site-type + pairing only**, *not* the full context++ score. See Envelope.
+- ⚠ **MIRNA-TARGET-001:** the returned `score` = `max(0, -ContextScore)` of the fitted **TargetScan 5.0 / Grimson 2007** context model (site type + 3' pairing + local AU + position; 6mer, offset-6mer and sites within the first 15 nt score 0), *not* the TargetScan 7 context++ score (that is `score_target_site_context_plus_plus`). See Envelope.
 
 ### (b) Context + accessibility scoring of a found site
-1. **[MCP]** `analyze_target_context`(mRnaSequence, targetStart, targetEnd, contextWindow?=30) → `auContent`, `nearStart/nearEnd`, `contextScore∈[0,1]`. (`.AnalyzeTargetContext`)
-2. **[MCP]** `site_accessibility`(mRnaSequence, siteStart, siteEnd) → `accessibility∈[0,1]` (±50 nt window). (`.CalculateSiteAccessibility`)
-- ⚠ **MIRNA-TARGET-001:** `contextScore` is a **partial** context proxy (AU + position), not TargetScan context++. See Envelope.
+1. **[MCP]** `analyze_target_context`(mRnaSequence, targetStart, targetEnd, contextWindow?=30) → `auContent`, `nearStart/nearEnd`, `contextScore` (log2 units, negative = repression; 0 when the site starts within the first 15 nt). (`.AnalyzeTargetContext`, optional C# `siteType` argument, default 7mer-m8)
+2. **[MCP]** `site_accessibility`(mRnaSequence, siteStart, siteEnd) → `accessibility∈[0,1]` = probability that the whole site is unpaired under windowed RNAplfold (`-W 80 -L 40 -u` = site length; Turner-2004 McCaskill, Bernhart 2006); a site > 80 nt uses the whole-sequence partition function. (`.CalculateSiteAccessibility`)
+- ⚠ **MIRNA-TARGET-001:** `contextScore` is only the **UTR-context part** (local AU + position) of the Grimson 2007 / TargetScan 5.0 score, not the full score (no site-type / 3'-pairing term) and not context++. See Envelope.
 
 ### (c) Seed families / similarity / variants
 1. **[MCP]** `group_by_seed_family`(miRnas) → `families[{seedFamily,members}]`. (`.GroupBySeedFamily`)
@@ -130,14 +131,14 @@ Do not raise `LimitationPolicy` to force output (bio-rigor rule 2) — STOP and 
 the top hit, and independently corroborate the seed pattern — flagging every guarded layer.
 
 1. `create_mirna`("let-7a","UGAGGUAGUAGGUUGUAUAGUU") → seed `GAGGUAG`. (`MiRnaAnalyzer.CreateMiRna`)
-2. `find_mirna_target_sites`(mRnaSequence, miRna, minScore=0.5) → `sites` (0-based; `type`, `score`). (`.FindTargetSites`) — ⚠ score is site-type+pairing (MIRNA-TARGET-001).
+2. `find_mirna_target_sites`(mRnaSequence, miRna, minScore=0) → `sites` (0-based; `type`, `score`). (`.FindTargetSites`) — ⚠ score = max(0, -Grimson/TargetScan 5.0 context score), not context++ (MIRNA-TARGET-001).
 3. `rna_reverse_complement`("GAGGUAG") → `CUACCUC`; confirm it appears in the top site's `targetSequence` (independent cross-check). (`.GetReverseComplement`)
-4. `analyze_target_context`(mRnaSequence, top.start, top.end, 30) → `auContent`, `contextScore`. (`.AnalyzeTargetContext`) — ⚠ partial context (MIRNA-TARGET-001).
+4. `analyze_target_context`(mRnaSequence, top.start, top.end, 30) → `auContent`, `contextScore`. (`.AnalyzeTargetContext`) — ⚠ UTR-context part only, log2 units (MIRNA-TARGET-001).
 5. `site_accessibility`(mRnaSequence, top.start, top.end) → `accessibility`. (`.CalculateSiteAccessibility`)
 ```
 Provenance
 1) create_mirna(name=let-7a,sequence=UGAGGUAGUAGGUUGUAUAGUU) → seed=GAGGUAG
-2) find_mirna_target_sites(mRnaSequence,miRna,minScore=0.5) → sites[{start,end,type,score,freeEnergy}] (0-based)
+2) find_mirna_target_sites(mRnaSequence,miRna,minScore=0) → sites[{start,end,type,score,freeEnergy}] (0-based)
 3) rna_reverse_complement(GAGGUAG)=CUACCUC ≡ top-site seed match (cross-check)
 4) analyze_target_context(mRnaSequence,top.start,top.end,contextWindow=30) → auContent,contextScore
 5) site_accessibility(mRnaSequence,top.start,top.end) → accessibility
@@ -147,7 +148,7 @@ Caveat: alpha software; not for clinical use — independently validate before r
 
 ## Reference
 
-- **This family's tool map (all 14 — curated index; NOT in domain-map.json, so there is NO
+- **This family's tool map (all 40 MiRNA tools — curated index; NOT in domain-map.json, so there is NO
   generated slice):** [`reference/tool-map.md`](reference/tool-map.md)
 - **Fuller recipes + parameter guidance:** [`reference/pipelines.md`](reference/pipelines.md)
 - **Algorithm background (invariants/formulas — link, don't copy):**

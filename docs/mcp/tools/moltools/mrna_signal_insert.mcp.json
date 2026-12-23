@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_signal_insert",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaSignal.Insert",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaSignal.cs#L60",
+  "description": "Builds protein = signal peptide + payload [+ MITD]: tPA (UniProtKB P00750 1..22), IgKappa (P01661 1..20) or SEC (HLA-C 1..24 + GS, Nature 2026 Methods) in front, the 55-residue MHC class I trafficking domain (HLA-B*15:01 308..362) at the C terminus (Kreiter 2008; Vormehr 2015). Junction-neutral fusion; spans are 1-based inclusive. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "epitope_string": {
+        "type": "string",
+        "description": "Payload peptide / polyepitope (20 standard amino acids; lower case accepted)."
+      },
+      "signal_peptide": {
+        "type": "string",
+        "description": "tPA | IgKappa | SEC (case-insensitive)."
+      },
+      "add_mitd": {
+        "type": "boolean",
+        "description": "Append the MITD (default true)."
+      }
+    },
+    "required": [
+      "epitope_string",
+      "signal_peptide"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "protein": {
+        "type": "string",
+        "description": "signal + payload [+ MITD]."
+      },
+      "signalPeptideLength": {
+        "type": "integer",
+        "description": "Length of the signal element (not the in vivo cleavage site)."
+      },
+      "payloadStart": {
+        "type": "integer",
+        "description": "1-based inclusive."
+      },
+      "payloadEnd": {
+        "type": "integer",
+        "description": "1-based inclusive."
+      },
+      "mitdStart": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "description": "1-based; null without MITD."
+      },
+      "mitdEnd": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "description": "1-based; null without MITD."
+      }
+    },
+    "required": [
+      "protein",
+      "signalPeptideLength",
+      "payloadStart",
+      "payloadEnd",
+      "mitdStart",
+      "mitdEnd"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Epitope string cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "Signal peptide cannot be null or empty."
+    },
+    {
+      "code": 1003,
+      "message": "Unknown signal peptide 'X'. Expected: tPA | IgKappa | SEC."
+    },
+    {
+      "code": 1004,
+      "message": "Residue outside the 20 standard amino acids."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Insert a signal peptide and MITD around an epitope string",
+      "input": {
+        "epitope_string": "NLVPMVATVGILGFVFTL",
+        "signal_peptide": "tPA",
+        "add_mitd": false
+      },
+      "output": {
+        "protein": "MDAMKRGLCCVLLLCGAVFVSPNLVPMVATVGILGFVFTL",
+        "signalPeptideLength": 22,
+        "payloadStart": 23,
+        "payloadEnd": 40,
+        "mitdStart": null,
+        "mitdEnd": null
+      }
+    }
+  ]
+}

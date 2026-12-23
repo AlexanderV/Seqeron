@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "xpehh_scan",
+  "serverName": "Population",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PopulationGeneticsAnalyzer.ScanXpEhh",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Unstandardized cross-population EHH ln(iHH1/iHH2) at every marker (Sabeti et al. 2007), positive when population 1 has the longer haplotypes. method scikit_allel (default): each population's whole-sample EHH is integrated to its own cutoff (scikit-allel xpehh). method selscan: both integrated over the range where the pooled EHH exceeds the cutoff, sites monomorphic in the pooled sample dropped, no missing alleles (selscan --xpehh, natural log). Null where undefined. Optional isAccessible (scikit_allel method) makes marker distances the accessible fraction of each gap.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "haplotypes1": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "haplotypes2": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "positions": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "method": {
+        "type": "string",
+        "enum": [
+          "scikit_allel",
+          "selscan"
+        ],
+        "default": "scikit_allel"
+      },
+      "minEhh": {
+        "type": "number",
+        "default": 0.05
+      },
+      "includeEdges": {
+        "type": "boolean",
+        "default": false
+      },
+      "gapScale": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": 20000
+      },
+      "maxGap": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": 200000
+      },
+      "maxExtend": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "mapPositions": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "number"
+        }
+      },
+      "missingAlleleHandling": {
+        "type": "string"
+      },
+      "missingAlleles": {
+        "type": "string"
+      },
+      "isAccessible": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "boolean"
+        }
+      }
+    },
+    "required": [
+      "haplotypes1",
+      "haplotypes2",
+      "positions"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "scores": {
+        "type": "array",
+        "items": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "required": [
+      "scores"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Lengths differ; positions not strictly increasing; unknown method or missingAlleleHandling; missing allele with method selscan; option out of range."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two populations, scikit_allel, Mb map",
+      "input": {
+        "haplotypes1": [
+          "111111000001100111",
+          "111110000001110111",
+          "110110100000101010",
+          "111110100000101010",
+          "111111000001110111",
+          "100011000000011010",
+          "111100000001110101",
+          "111100110000111010",
+          "100011000000011010",
+          "111110100000001010",
+          "111111000001110111",
+          "100011100000011010"
+        ],
+        "haplotypes2": [
+          "111111100011110111",
+          "100011000000011010",
+          "111110100000101010",
+          "111111000011111101",
+          "111111000101110111",
+          "110111000001110111",
+          "111010100010101010",
+          "111100100000100110",
+          "111111000001110111",
+          "111111000000010111"
+        ],
+        "positions": [
+          10000,
+          11862,
+          13967,
+          15352,
+          17632,
+          18202,
+          21103,
+          51103,
+          53410,
+          54529,
+          56570,
+          58034,
+          59554,
+          61754,
+          62852,
+          65299,
+          66855,
+          68128
+        ],
+        "includeEdges": true,
+        "mapPositions": [
+          0.01,
+          0.011862,
+          0.013966999999999999,
+          0.015352,
+          0.017632,
+          0.018202,
+          0.021103,
+          0.051102999999999996,
+          0.05341,
+          0.054528999999999994,
+          0.056569999999999995,
+          0.058033999999999995,
+          0.059553999999999996,
+          0.061753999999999996,
+          0.06285199999999999,
+          0.065299,
+          0.066855,
+          0.068128
+        ]
+      },
+      "expectedOutput": {
+        "summary": "{ \"scores\": [-0.2436949586074245, -0.27958329691880585, -0.2651039840495358, ...] }"
+      }
+    }
+  ]
+}

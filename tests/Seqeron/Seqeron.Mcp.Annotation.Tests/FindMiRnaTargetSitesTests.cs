@@ -9,7 +9,7 @@ public class FindMiRnaTargetSitesTests
     // let-7a; seed pos 2-8 = GAGGUAG; seed reverse complement = CUACCUC.
     // Mirrors Seqeron.Genomics.Tests MiRnaAnalyzer_TargetPrediction_Tests (Bartel 2009 site types).
     private const string Let7aSeedRC = "CUACCUC";
-    private static MiRnaDto Let7a() => AnnotationTools.CreateMiRna("let-7a", "UGAGGUAGUAGGUUGUAUAGUU").MiRna;
+    private static MiRnaDto Let7a() => AnnotationTools.CreateMiRna("let-7a", MiRnaTestSequences.Let7a).MiRna;
 
     [Test]
     public void FindMiRnaTargetSites_Schema_ValidatesCorrectly()

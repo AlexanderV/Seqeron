@@ -115,3 +115,25 @@
 | FS7 | Short / lowercase | "RK"; 12×e | none; NPE (0,11) | `tokenize` n = L−1 for short input |
 | FS8 | Invalid input | "", null, mask length ≠ L, region out of range / End<Start | ArgumentException / ArgumentOutOfRangeException | Input validation |
 | R1 | PredictDisorderRegions α-synuclein | P37840 | (10,43,Long IDR),(47,66,Standard IDR),(94,139,Acidic); MeanScore 0.5851639426, 0.5699485887, 0.6185213383; Confidence NaN | Independent Python TOP-IDP recompute (Campen 2008) |
+
+---
+
+## Audit A14.3 additions (B15, 2026-12-23)
+
+`DisorderedRegion` gained two sourced init properties: `ScoreMargin` = MeanScore − 0.542 (Campen 2008 cut-off; plain distance, no calibration) and `Flavor` = `ClassifyRegionFlavorMobiDbLite(region residues)` (MobiDB-lite 3.0, Necci 2020; Das & Pappu 2013). `RegionType` (library 0.25 composition rule) and `Confidence` (= ScoreMargin / (1 − 0.542) clamped, a rescaling of the margin) are documented as legacy library conventions and kept for compatibility. Tests: `DisorderPredictor_PolicyValues_Tests` (ScoreMargin identity, Confidence = rescaled margin, Flavor == MobiDB-lite classifier for P/E/K/EK/G/S regions, legacy RegionType still reported). MCP `predict_disorder` regions carry `scoreMargin` and `flavor`.
+
+---
+
+## Audit A22 additions (B15, 2026-12-23) — `DisorderPredictor_MobiDbLite_Tests.cs` (56 tests)
+
+| ID | Test | Reference value |
+|---|---|---|
+| R1 | `Flavor_V3_MatchesReferenceV3_AllRows` (400 fixtures) | `get_region_features` of `BioComputingUP/MobiDB-lite@v3` (`mdb_flavor_v3v4.tsv`, column v3) |
+| R2 | `Flavor_V4_MatchesReferenceMain_AllRows` (400 fixtures), `Flavor_DefaultReleaseIsV4`, `Flavor_V3AndV4_DifferExactlyWhereReferenceDiffers` (20 differing rows) | `get_region_features` / `_bin` of `main` (MobiDB-lite 4.0) |
+| R3 | `GlobPlot_MatchesMobiDbLiteReference` × 10 sequences | `globplot.run` (TISEAN `sav_gol`) |
+| R4 | `DisEmbl_HotLoopsAndRem465_MatchReference` × 10 sequences, missing array → `FormatException` | `disembl.run` with the compiled `disembl.c` on synthetic weight headers |
+| R5 | `Iupred1_LongAndShort_MatchIupredStringProgram` × 9 sequences × 2 modes, sign convention, contracts | `iupred_string` binary on synthetic `ss`/`histo`/`ss_casp`/`histo_casp` |
+| R6 | `Consensus_MatchesMobiDbLiteReference` × 7 cases (full, `--round`, forced subset, threshold 0.5, flavor-rich, 60-residue, merge) | `predict()` post-processing, `dilate`, `erode`, `merge_long_disordered_regions`, `get_regions`, `get_region_features` of `main` |
+| R7 | missing predictor without `force` names it; wrong-length scores excluded; contracts (thresholds, 0.625) | – |
+
+Real-file parity (not committed): IUPred 1.0 long/short, GlobPlot, DisEMBL equal the programs exactly; consensus regions/sub-regions equal `mobidb_lite` for α-synuclein and p53 (Evidence).

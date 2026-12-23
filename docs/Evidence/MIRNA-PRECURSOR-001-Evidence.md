@@ -93,7 +93,7 @@
 2. **No complementarity:** Sequences without self-complementary regions yield no stem → no hairpin.
 3. **Loop too small:** Loop < 3 nt is thermodynamically unfavorable and not observed in known pre-miRNAs.
 4. **Loop too large:** Loop > ~25 nt — Drosha/Dicer may not process efficiently.
-5. **Stem too short:** < 18 bp stem insufficient for enzyme recognition.
+5. **Stem too short:** < 16 base pairs in the MFE structure (default; Ambros 2003) or < 18 consecutive bp (opt-in screen, operational) is insufficient for enzyme recognition.
 6. **T→U conversion:** DNA input must be converted to RNA (T→U) for analysis.
 
 ### From Krol et al. (2004)
@@ -162,7 +162,7 @@
 | Loop | `AUGCAUGCAUGCAUGCAUGCAUGCA` (25 nt) |
 | 3' stem | `GCUAGCUAGCUAUGC` (15 nt, reverse complement) |
 | Total length | 55 nt |
-| Expected result | Rejected — stem 15 bp < 18 bp threshold |
+| Expected result | Screen mode: rejected — stem 15 bp < 18 bp threshold. Default MFE mode: rejected on the MFE structure (< 16 pairs / MFEI), see MF-gate tests |
 
 ---
 
@@ -190,8 +190,8 @@
 10. **SHOULD Test:** Multiple hairpins in longer sequence — Evidence: miRNA clusters (Bartel 2004)
 11. **SHOULD Test:** G:U wobble pairs accepted in stem — Evidence: Krol (2004)
 12. **SHOULD Test:** maxHairpinLength parameter respected — Evidence: miRBase range
-13. **MUST Test:** Real miRBase sequences NOT detected (known limitation) — Evidence: miRBase v22 (hsa-mir-21, hsa-let-7a-1)
-14. **COULD Test:** Performance with long sequences — Rationale: O(n²) complexity
+13. **MUST Test:** (screen mode, `useConsecutiveScreen: true`) real miRBase sequences NOT detected (known screen limitation); in the default MFE mode both ARE detected (F40) — Evidence: miRBase v22 (hsa-mir-21, hsa-let-7a-1)
+14. **COULD Test:** Performance with long sequences — Rationale: screen O(n·H²); default MFE scan O(n·W³) banded fill (F51)
 
 ---
 
@@ -612,3 +612,10 @@ penalised) — scikit-learn `LogisticRegression(C = 1/(λ·n))`.
 - MFE path cross-check (ViennaRNA 2.8 RNA.fold vs engine): hsa-mir-21 −34.60 vs −35.13 (both 32 bp, MFEI
   0.9886 vs 1.0037); hsa-let-7a-1 −34.20 vs −34.31 (33 vs 32 bp, MFEI 1.0059 vs 1.0091) — engine residual is
   B12's (RNA-STRUCT-001 int21/int22 + 0.1-kcal rounding); both ≥ 0.85 (Zhang 2006) either way.
+
+---
+
+## B13 F51 / F53 update (2026-12-21)
+
+- **F51 (performance + duplication, no value change).** `FindPreMiRnaHairpinsByMfe` enumerates `RnaSecondaryStructure.CalculateWindowMfe` (B12 F39: one banded Zuker V/WM fill for all windows of 55–120 nt), screens by MFEI = AMFE / GC% on `FreeEnergy` and `100·SequenceExtensions.CalculateGcContentFast`, and traces the structure only for passing windows (PLINQ AsOrdered). `AssessHairpinByMfe` and the scan share the private `AssessFoldedHairpin` (single hairpin, ≥ 16 bp (Ambros 2003), loop 3–25 nt (Bartel), MFEI ≥ 0.85 (Zhang 2006)). Reference: the previous per-window `CalculateMfeStructure` loop; record equality (Start, End, Sequence, DotBracket, StemBasePairs, loop fields, FreeEnergy, Amfe, Mfei) on 515 inputs / 70 475 accepted windows, 0 differences (re-run 165 inputs / 27 518 windows, 0 differences); the 554 accepted windows locked against ViennaRNA 2.8 `RNA.fold` are unchanged. Timing (4-core box, 150-nt input, 3 000 windows): 5.7 s PLINQ / 12.3 s serial before, 0.8 s warm after. Source of the window kernel: B12 F39 (`docs/Validation/review-2026-09/B12.md`); no new external source (the criteria are those cited above).
+- **F53 (duplication, no value change).** The classifier's private ridge IRLS fitter was replaced by `StatisticsHelper.FitLogisticRegressionIrls(x, y, ridgeLambda, interceptColumn = 0, maxIterations = 200)`: objective ℓ(β)/n − (λ/2)·Σ_{j≠intercept} β_j² (Hastie/Tibshirani/Friedman §4.4.1/4.4.4; = scikit-learn `LogisticRegression(penalty='l2', C = 1/(λ n))`), λ = 0 delegates to the glm.fit port. Reference: scikit-learn 1.9.1 newton-cg (tol 1e-14), 24 cases incl. 4 separable, agreement 1e-8; bundled model constants (CL15) re-derived to 1e-12 through the shared fitter, unchanged.

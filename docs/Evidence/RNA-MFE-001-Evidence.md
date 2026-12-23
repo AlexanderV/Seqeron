@@ -252,6 +252,16 @@ Temperatures 293.15 / 333.15 K: equal to the independent folds.
 **Timing** (Debug build, n = 600 random, windows 60-100, step 1 = 21 361 windows): all windows 0.29 s; independent folds sampled at 8.3 ms/fold ⇒ ≈ 176 s
 (ratio 0.002, `Benchmark_AllWindows_n600_L60to100`).
 
+**Structure traceback from the shared tables (2026-12-21, B12 perf item 2).** `WindowMfe.Structure` used to refold the window. It is now traced with the
+global `TracebackMfe` restricted to the window `[lo, last]`: the tables are cell-for-cell those of the independent fold (V/WM(i,j) read only bases i..j; the two
+window-start rows are the patched ones), the exterior prefix W(lo..last−1) is the start's prefix array (its 3′ neighbour is inside the window) and W(last) is the
+window's own end evaluation (`ExteriorStem(…, lo, last)`); the checks (`≤ 1e-6` equality to the stored cell, in the same order) are the same code, so the pair
+list, dot-bracket and tie-breaking are identical. Equality oracle `CalculateMfeStructure(window)` (pairs, dot-bracket, energy): all windows of 300 random
+sequences (24-109 nt; uniform / GC-rich / G,U-rich; 5 (min,max,step) combos incl. windows shorter than a hairpin), the chunk boundary of a 1 300 nt sequence, 60-100 nt
+windows: 0 differences (WM-014); old vs new build hash over all window energies and dot-brackets (150 nt, 60-100, all 2 911 windows): identical. Validity: the
+tables are lent only while the enumerator stays on the window's start; a later read refolds (identical result, WM-015). Timing (Release, 150 nt, windows 60-100,
+2 911 windows): all structures read 7.1 s → 0.14 s; screened subset (1 005 windows read) 3.4 s → 0.11 s; energies only 0.05 s, unchanged.
+
 ---
 
 ## Recommendations for Test Coverage

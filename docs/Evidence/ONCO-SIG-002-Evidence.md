@@ -447,7 +447,7 @@ intra-cluster distance and b(i) the lowest mean distance to any other cluster; s
    clustered to that consensus signature.** SigProfiler states "silhouette value of the cluster corresponding
    to that signature"; the silhouette is the standard Rousseeuw (1987) definition; cosine distance = 1 − cosine
    similarity is the signature-space metric used throughout this class.
-3. **ASSUMPTION: matching = greedy best-cosine per extracted signature** (label each with its single closest
+3. **ASSUMPTION (superseded for the opt-in mode, see "Review 2026-12 WP6"): matching = greedy best-cosine per extracted signature** (label each with its single closest
    reference + the cosine), the per-signature reduction of SigProfiler's global Hungarian assignment, which is
    exactly the "label each extracted signature with its closest reference and the cosine" contract requested.
 
@@ -525,3 +525,56 @@ COSMIC reference `SigProfilerAssignment/data/Reference_Signatures/GRCh37/COSMIC_
 - **2026-09-28 (campaign 2026-09, B23)**: NNLS solver replaced by a faithful port of the Lawson-Hanson reference
   Fortran (sign test, independence + ztest safeguards, Householder/Givens QR, ITMAX = 3k); non-finite input
   rejected. Cross-checked against scipy.optimize.nnls (docstring examples, full COSMIC v3.4 refit, 500 random refits).
+
+
+---
+
+## Review 2026-12 (B23, WP6) - sources opened and reference numbers
+
+- **A1-17 deconstructSigs 1.9.0** (`codeload.github.com/raerose01/deconstructSigs/tar.gz/master`, `DESCRIPTION` Version 1.9.0,
+  GPL >= 2): `R/normalize.data.R` (`getTriContextFraction`, `norm.it`), `R/whichSignatures.R` (`tri.counts.method`
+  passed to `getTriContextFraction`; DBS references forced to `default`), `data/tri.counts.exome.rda`,
+  `data/tri.counts.genome.rda` (32 pyrimidine-centred trinucleotides; sums 51 117 131 and 2 861 326 455). The
+  package itself does not install (BSgenome dependency), so R 4.3 `source()`d the real `normalize.data.R` and `load()`ed the real `.rda`.
+  Oracle: Poisson catalogs (`set.seed(11)`), five methods and a custom data-frame ratio; C# agrees to 1e-15.
+- **A1-22 SigProfilerExtractor 1.6.1** `subroutines.py::evaluation` (smaller set as rows, `cdist(..., "cosine")`,
+  `linear_sum_assignment`) and `pairwise_cluster_raw`; oracle: scipy on 12 random e x r cases (1..5 x 1..6), identical pairing, cosine <= 1e-12.
+- **A1-20 SigProfilerExtractor 1.6.1** `subroutines.py::stabVsRError` lines 1804-1899 executed verbatim: the no-stable
+  branch (`except:` sets `highest_stable_idx = index[0]`, keeps all rows) can return a rank below the candidate range,
+  and the walk (`list_of_idx_over_thresh_hold[strating_idx - 1]`) raises IndexError after wrapping negative indices.
+- **A1-27 / A1-28:** numpy `corrcoef` and scipy `ranksums`/`rankdata`: canonical `StatisticsHelper.PearsonCorrelation` and `AverageRanks` (landed by B19; B23's
+  identical-purpose copies were dropped on merge, the oracle tests kept).
+- **A1-16 deconstructSigs 1.9.0** (https://github.com/raerose01/deconstructSigs master, codeload tarball; the raw path of `getTriContextFraction.R`
+  is 404, the function lives in `R/normalize.data.R`): opened `R/whichSignatures.R`, `R/internal.scripts.R` (`getError`, `findSeed`,
+  `updateW_GR`), `R/golden_section_search.R`, `R/normalize.data.R`. The earlier "intentionally simplified / not reproduced" statement was
+  wrong in the sense that the source is obtainable; `FitSignaturesGreedy` is a statement-by-statement port. R 4.3 `Rscript` sourcing the
+  real files and loading `data/signatures.cosmic.rda`, `tri.counts.{exome,genome}.rda` produced 249 oracle fits (set.seed 20260723;
+  weights, unknown, tumor stored in `TestData/Oncology/deconstructsigs_whichsignatures_oracle.tsv`, signatures in
+  `deconstructsigs_signatures_cosmic_v2.tsv`). Reproduced to 1e-9 once R `sum()` (long double accumulation) was emulated: without it 99 of
+  252 test cases diverged by up to ~1e-6 (the golden-section search compares last-bit differences on a flat valley). R BLAS is netlib
+  reference 3.12 (sequential dot products), matching the plain-double product loop.
+
+---
+
+## Review 2026-12 (B23, NMF part, F3-F9) - sources opened and reference numbers
+
+- **scikit-learn 1.10** `non_negative_factorization(solver="mu")`: Frobenius and KL updates from identical initial factors, 200 iterations, 96-channel Poisson matrix:
+  signatures <= 4.7e-16, exposures <= 1.8e-15 relative. Locked 8x6 objectives: Frobenius 4.584169819009819, KL 0.3138916936993923.
+- **SigProfilerExtractor 1.6.1** (`pnmf`, `reclustering`, `cluster_converge_*`, `silhouette_stability`, `stabVsRError`) and **SigProfilerAssignment 1.1.6** `fit_signatures_pool`:
+  the rank-selection procedure of `SelectRank`. This replaces assumptions 1-2 of the 2026-06-23 enhancement section for the selection itself; the consensus / cophenetic
+  coefficient (Brunet 2004) stays as a diagnostic. Component oracles: scipy `linear_sum_assignment` (300 cases), scikit-learn silhouettes (100), scipy `ranksums` (200).
+- **R `hclust.f` / `cor`**: UPGMA tie order and the cophenetic correlation, <= 6e-14 against `Rscript` on 394 tied matrices.
+- **MutationalPatterns** `rename_nmf_signatures`: the nearest-reference semantics of `MatchToReferenceSignatures`.
+- **COSMIC licence** (https://cancer.sanger.ac.uk/cosmic/license, read 2026-12-23): commercial use of COSMIC data requires a licence, so the reference signatures are not bundled.
+
+---
+
+## Review 2026-12 (B23, WP14) - NumPy streams and the GMM cutoff
+
+- **SigProfilerExtractor 1.6.1** `sigpro.py` (seed tree: noise `(0, r)`, W/H `(1 + rank index, r)`, clustering `(1 + ranks + rank index, restart)`, GMM state
+  `SeedSequence(seed).generate_state(1)[0]`) and `subroutines.py` (`prepare_replicate`, `BootstrapCancerGenomes`, `cluster_converge_innerloop`). The reference functions
+  were executed for 1900 random settings: resampled counts, W, H and start centroids are identical; normalised matrices differ by at most 2.6e-15 relative.
+- **scikit-learn 1.10.0** `_kmeans.py`, `_k_means_lloyd.pyx`, `_gaussian_mixture.py`, `_base.py`: 4000 random total vectors (2 to 1500 samples, ties, hypermutators, log-normal,
+  grids), each with a random `random_state`: k-means labels, mixture labels and `get_normalization_cutoff` identical in every case. The former start (optimal two-means
+  split) and label step differed from scikit-learn in 530 of these 4000 cutoffs, e.g. totals {2000, 2000, 3600, 3600}: 4400 against 3600 or 2000.
+- The cutoff depends on the random state: totals {2424, 3000, 2388, 8392, 6668, 340, 656, 2588, 2124, 3536, 3544} give 3855 (state 0) or 2713 (state 1) in scikit-learn.

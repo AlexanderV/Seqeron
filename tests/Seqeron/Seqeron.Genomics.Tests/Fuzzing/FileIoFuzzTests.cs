@@ -58,14 +58,12 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// Documented, repository-specific behavior the tests pin (FASTA_Parsing.md §3.3,
 /// §5.2, §5.3, §6.1; FastaParser.cs; DnaSequence.cs):
 ///   • DEFLINE REQUIRED (INV-01): an entry is emitted only after a '>' defline has
-///     been seen AND at least one sequence character collected. A sequence block
+///     been seen. A sequence block
 ///     with NO leading '>' therefore produces ZERO entries — the parser drops it
 ///     silently rather than crashing (header stays null). The fuzz test pins the
 ///     empty result, NOT a throw. (FASTA_Parsing.md §6.1 row 1, §2.2.)
-///   • HEADER-ONLY DROPPED: a defline with no following sequence line is NOT
-///     yielded, because emission is gated on `sequenceBuilder.Length > 0`
-///     (FastaParser.cs lines 117 / 135). So "empty sequence" → record skipped, not
-///     an empty-sequence record and not a crash. (FASTA_Parsing.md §5.2, §6.1.)
+///   • HEADER-ONLY: a defline with no following sequence line is a record with an
+///     EMPTY sequence (Biopython SeqIO FASTA parsers). (FASTA_Parsing.md §5.2, §6.1.)
 ///   • DNA-ONLY MATERIALIZATION: each entry's payload is built with
 ///     `new DnaSequence(sequence)`, which upper-cases then REJECTS any character
 ///     outside A/C/G/T with an `ArgumentException` (DnaSequence.cs lines 112–124).
@@ -489,16 +487,10 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     ever go out of bounds → the classic IndexOutOfRange-on-a-truncated-record trap
 ///     CANNOT fire. Pinned: a record truncated mid-FEATURES parses, the partial
 ///     feature is emitted with a zeroed location, and no crash.
-///   • INVALID LOCATION (MC): `ParseLocation` delegates to
-///     `SequenceFormatHelper.ParseLocationParts`, which is REGEX-driven — it finds
-///     `\d+(?:\.\.\d+)?` ranges (SequenceFormatHelper.cs line 57) and ignores
-///     everything else. So an invalid location like `abc..xyz` matches NO ranges →
-///     a zeroed `Location` (Start==0, End==0, no Parts) with the RawLocation preserved
-///     verbatim; an unbalanced `complement(` with no closing paren still only scans for
-///     digit ranges → no IndexOutOfRange, no mismatched-paren crash. `IsComplement` is
-///     a `StartsWith("complement(")` flag, so the broken `complement(` is flagged but
-///     not dereferenced. Pinned: invalid locations parse to a zeroed location with the
-///     raw string retained, never an IndexOutOfRange.
+///   • INVALID LOCATION (MC): `ParseLocation` uses the canonical
+///     `FeatureLocationHelper.TryParseLocation`; a malformed location (`abc..xyz`,
+///     unbalanced `complement(`) parses to a zeroed location (Start==0, End==0, no Parts)
+///     with the raw string retained, never an exception.
 ///   • NO `//` TERMINATOR (TF — THE KEY LOOP/HANG CASE): a record whose text ends
 ///     mid-ORIGIN with no `//`. Because parsing is a `Split` not a loop, the whole
 ///     text is one block beginning with `LOCUS`, so the partial record IS parsed and
@@ -818,18 +810,14 @@ public class FileIoFuzzTests
 
     #endregion
 
-    #region TF — Empty sequence: a header with no sequence line is dropped (no crash)
+    #region TF — Empty sequence: a header with no sequence line is an empty record (no crash)
 
     /// <summary>
-    /// TF / MC: a defline immediately followed by another defline (and a final
-    /// defline with nothing after it) — i.e. headers with EMPTY sequence bodies.
-    /// Emission is gated on `sequenceBuilder.Length > 0` (FastaParser.cs line 117 /
-    /// 135), so header-only records are DROPPED (FASTA_Parsing.md §5.2, §6.1). The
-    /// only record with sequence content survives; no empty-sequence record is
-    /// emitted and nothing crashes. We verify the surviving record AND the dropping.
+    /// TF / MC: a defline immediately followed by another defline (and a final defline with nothing
+    /// after it). Both are records with empty sequences (Biopython SeqIO "fasta"), no crash.
     /// </summary>
     [Test]
-    public void Parse_HeaderWithEmptySequence_DropsEmptyRecords()
+    public void Parse_HeaderWithEmptySequence_YieldsEmptyRecords()
     {
         const string fasta =
             ">empty1\n" +     // header, then immediately another header → empty seq
@@ -840,10 +828,9 @@ public class FileIoFuzzTests
         List<FastaEntry> entries = new();
         var act = () => entries = FastaParser.Parse(fasta).ToList();
 
-        act.Should().NotThrow("empty-sequence records are dropped, not a crash");
-        entries.Should().ContainSingle("only the one record with sequence content survives")
-            .Which.Id.Should().Be("withSeq");
-        entries[0].Sequence.Sequence.Should().Be("ACGT");
+        act.Should().NotThrow("empty-sequence records are valid records");
+        entries.Select(e => e.Id).Should().Equal("empty1", "withSeq", "empty2");
+        entries.Select(e => e.Sequence.Sequence).Should().Equal("", "ACGT", "");
     }
 
     #endregion
@@ -965,8 +952,8 @@ public class FileIoFuzzTests
     /// OVF / TF: a single defline whose header is 1 MB long (a header-only record,
     /// no sequence). The parser strips the leading '>', trims, and splits on the
     /// first space/tab — all O(n) over the header length, no quadratic re-scan, no
-    /// unbounded allocation. Because the record has no sequence body it is dropped
-    /// (INV / header-only rule) → ZERO entries. The point of THIS test is that the
+    /// unbounded allocation. Because the record has no sequence body it is an
+    /// empty-sequence record. The point of THIS test is that the
     /// huge header is processed without OutOfMemory or a quadratic stall, guarded by
     /// `[CancelAfter]`. We add a sequence after the giant header to ALSO prove the
     /// parser recovers and still emits the following real record.
@@ -977,7 +964,7 @@ public class FileIoFuzzTests
     {
         const int headerLen = 1_000_000;                 // 1 MB defline
         string hugeHeader = new string('H', headerLen);
-        string fasta = ">" + hugeHeader + "\n" +         // header-only → dropped
+        string fasta = ">" + hugeHeader + "\n" +         // header-only → empty record
                        ">realId real desc\n" +
                        "ACGTACGT\n";
 
@@ -985,9 +972,10 @@ public class FileIoFuzzTests
         var act = () => entries = FastaParser.Parse(fasta).ToList();
 
         act.Should().NotThrow("a 1 MB header must be processed in linear time, no OOM/quadratic blow-up");
-        entries.Should().ContainSingle("the header-only giant record is dropped; the real record survives")
-            .Which.Id.Should().Be("realId");
-        entries[0].Sequence.Sequence.Should().Be("ACGTACGT");
+        entries.Should().HaveCount(2, "the header-only giant record is empty; the real record follows");
+        entries[0].Sequence.Length.Should().Be(0);
+        entries[1].Id.Should().Be("realId");
+        entries[1].Sequence.Sequence.Should().Be("ACGTACGT");
         token.IsCancellationRequested.Should().BeFalse("a huge header must not stall the parser");
     }
 
@@ -1065,7 +1053,7 @@ public class FileIoFuzzTests
             "+\n" +
             "!!!!!!!!\n";
 
-        List<FastqParser.FastqRecord> records = FastqParser.Parse(fastq).ToList();
+        List<FastqRecord> records = FastqParser.Parse(fastq).ToList();
 
         records.Should().HaveCount(2, "both well-formed records must be emitted");
 
@@ -1103,7 +1091,7 @@ public class FileIoFuzzTests
             "####\n";
         string path = WriteTempFastq(fastq);
 
-        List<FastqParser.FastqRecord> records = FastqParser.ParseFile(path).ToList();
+        List<FastqRecord> records = FastqParser.ParseFile(path).ToList();
 
         records.Should().HaveCount(2);
         records[0].Id.Should().Be("readA");
@@ -1218,10 +1206,10 @@ public class FileIoFuzzTests
         const string fastq = "@full\nACGT\n+\nIIII\n@truncated\nGGCC\n+";
         string path = WriteTempFastq(fastq);
 
-        var yielded = new List<FastqParser.FastqRecord>();
+        var yielded = new List<FastqRecord>();
         var act = () =>
         {
-            foreach (var r in FastqParser.ParseFile(path, FastqParser.QualityEncoding.Phred33))
+            foreach (var r in FastqParser.ParseFile(path, QualityEncoding.Phred33))
                 yielded.Add(r);
         };
 
@@ -1424,28 +1412,21 @@ public class FileIoFuzzTests
 
     /// <summary>
     /// BE (boundary value -1): a line with a NEGATIVE `chromStart` whose `start &lt;= end`.
-    /// `int.TryParse(NumberStyles.Integer)` accepts a leading '-', and the parser has NO
-    /// non-negative guard; per the repository contract (BED_Parsing.md §3.3 + INV-02) the
-    /// ONLY coordinate rejections are "not an integer" and "start &gt; end" — negativity by
-    /// itself is NOT a documented rejection. So this line PARSES with a negative
-    /// `ChromStart`. We pin the DOCUMENTED behavior exactly (parse, negative start
-    /// preserved) rather than asserting an idealized "reject all negatives" rule the
-    /// parser does not implement. A negative-start line whose start &gt; end is STILL
-    /// rejected by the start&gt;end guard — pinned in the companion below.
+    /// BEDv1 gives chromStart the range [0, 2^64-1]; UCSC bedToBigBed rejects it ("Unsigned integer may not
+    /// begin with minus sign (-) in field 2") and bedtools reports "Invalid record". The line is skipped
+    /// (B20 F12; before, the parser kept ChromStart = -5).
     /// </summary>
     [Test]
-    public void ParseBed_NegativeStartWithStartLeEnd_ParsesPerDocumentedContract()
+    public void ParseBed_NegativeStartWithStartLeEnd_IsRejected()
     {
-        const string bed = "chr1\t-5\t10\n";
+        const string bed = "chr1\t-5\t10\nchr1\t5\t10\n";
 
         List<BedParser.BedRecord> records = new();
         var act = () => records = BedParser.Parse(bed).ToList();
 
-        act.Should().NotThrow("a negative coordinate is parsed, not a crash");
-        records.Should().ContainSingle(
-            "negativity alone is not a documented rejection; only non-integer or start>end reject");
-        records[0].ChromStart.Should().Be(-5, "int.TryParse accepts the leading '-' and it is preserved");
-        records[0].ChromEnd.Should().Be(10);
+        act.Should().NotThrow("a negative coordinate is skipped, not a crash");
+        records.Should().ContainSingle("the negative-start line is not valid BED")
+            .Which.ChromStart.Should().Be(5);
     }
 
     /// <summary>
@@ -1558,32 +1539,23 @@ public class FileIoFuzzTests
     #region INJ — Tab injection: extra/interior tabs handled deterministically, no IndexOutOfRange
 
     /// <summary>
-    /// INJ: a line with EXTRA interior tabs between the required fields
-    /// (`chr1\t\t100\t200` → an empty field appears between chrom and start). The split
-    /// on '\t' produces an empty string field, shifting the coordinate columns so
-    /// `int.TryParse("")` fails on `fields[1]` and the line is cleanly SKIPPED — NOT an
-    /// IndexOutOfRange and NOT a corrupt record. The clean 3-column line FIRST sets the
-    /// Auto-mode expected field count to 3, so it parses; the 4-field injected-tab line
-    /// is then dropped by BOTH the field-count-consistency rule AND the empty-start
-    /// guard. The point is that injected tabs are absorbed deterministically by the
-    /// column split with no crash and no corrupt interval.
+    /// INJ: a line with EXTRA interior tabs between the required fields (`chr1\t\t100\t200`). BEDv1's field
+    /// separator is `[ \t]+`, so "\t\t" is one separator and the line is BED3 chr1:100-200; UCSC bedToBigBed
+    /// -type=bed3 accepts exactly this line (B20 F17). No crash, no corrupt interval.
     /// </summary>
     [Test]
-    public void ParseBed_ExtraInteriorTabs_HandledDeterministicallyNoCrash()
+    public void ParseBed_ExtraInteriorTabs_ReadAsOneSeparator()
     {
         const string bed =
-            "chr2\t100\t200\n" +    // clean line first → Auto sets expectedFieldCount = 3
-            "chr1\t\t100\t200\n";   // injected empty field → 4 fields + start="" → skipped
+            "chr2\t100\t200\n" +
+            "chr1\t\t100\t200\n";
 
         List<BedParser.BedRecord> records = new();
         var act = () => records = BedParser.Parse(bed).ToList();
 
         act.Should().NotThrow("injected interior tabs must not IndexOutOfRange on the split");
-        records.Should().ContainSingle("only the clean 3-column line parses")
-            .Which.Chrom.Should().Be("chr2");
-        records[0].ChromStart.Should().Be(100);
-        records.Should().NotContain(r => r.Length < 0,
-            "an injected-tab line must never yield a corrupt interval");
+        records.Select(r => (r.Chrom, r.ChromStart, r.ChromEnd)).Should().Equal(
+            ("chr2", 100, 200), ("chr1", 100, 200));
     }
 
     /// <summary>
@@ -2395,7 +2367,7 @@ public class FileIoFuzzTests
         rec.SequenceLength.Should().Be(40, "the declared LOCUS length");
         rec.MoleculeType.Should().Be("DNA");
         rec.Topology.Should().Be("linear");
-        rec.Definition.Should().Be("Test sequence for fuzzing.");
+        rec.Definition.Should().Be("Test sequence for fuzzing");
         rec.Accession.Should().Be("TEST001");
 
         rec.Features.Should().HaveCount(2, "the gene and CDS features");
@@ -2534,13 +2506,10 @@ public class FileIoFuzzTests
     /// MC: feature locations that are syntactically INVALID —
     ///   • `abc..xyz` (no digits at all);
     ///   • `complement(1..` (an unbalanced `complement(` with no closing paren).
-    /// `ParseLocation` delegates to the REGEX-driven `ParseLocationParts`, which scans
-    /// for `\d+(?:\.\.\d+)?` ranges and ignores everything else (SequenceFormatHelper.cs
-    /// line 57). So `abc..xyz` matches NO range → a zeroed `Location` (Start==0, End==0,
-    /// no Parts) with the RawLocation preserved verbatim; the unbalanced `complement(1..`
-    /// flags `IsComplement` (a `StartsWith` check) and extracts the lone `1` as a single
-    /// position — there is NO paren-matching that could throw on the missing `)`. We pin
-    /// that invalid locations parse without an IndexOutOfRange and retain their raw text.
+    /// `ParseLocation` uses the canonical `FeatureLocationHelper.TryParseLocation`, so both
+    /// malformed strings give a zeroed `Location` (no Parts) with the RawLocation preserved
+    /// verbatim. We pin that invalid locations parse without an exception and retain their
+    /// raw text.
     /// </summary>
     [Test]
     public void ParseGenBank_InvalidFeatureLocations_ParseToZeroedLocationNoCrash()

@@ -1,0 +1,628 @@
+using Seqeron.Genomics.Alignment;
+
+namespace Seqeron.Genomics.Analysis;
+
+// Alignment-based orthology (COMPGEN-ORTHO-001): protein reciprocal best hits (Moreno-Hagelsieb & Latimer 2008)
+// and InParanoid seed orthologs + in-paralogs (Remm, Storm & Sonnhammer 2001; InParanoid 4.1 rules).
+public static partial class ComparativeGenomics
+{
+    /// <summary>
+    /// One protein homology hit (query → subject), with the quantities the orthology criteria read. It can be produced by
+    /// <see cref="SearchProteinHits"/> or filled from external BLASTP output (several HSPs of one pair combined by the caller:
+    /// InParanoid's <c>blast_parser.pl</c> sums their bit scores and lengths).
+    /// </summary>
+    /// <param name="QueryId">Query protein id.</param>
+    /// <param name="SubjectId">Subject protein id.</param>
+    /// <param name="BitScore">Bit score.</param>
+    /// <param name="EValue">Expect value.</param>
+    /// <param name="QueryLength">Query length (residues).</param>
+    /// <param name="SubjectLength">Subject length (residues).</param>
+    /// <param name="QueryMatchSpan">Query residues from the start of the first aligned segment to the end of the last.</param>
+    /// <param name="SubjectMatchSpan">The same on the subject.</param>
+    /// <param name="QueryMatchLength">Query residues inside aligned segments (sum over segments).</param>
+    /// <param name="SubjectMatchLength">The same on the subject.</param>
+    /// <param name="Identities">Identical aligned residue pairs.</param>
+    /// <param name="AlignmentColumns">Alignment columns including gaps.</param>
+    public readonly record struct HomologyHit(
+        string QueryId,
+        string SubjectId,
+        double BitScore,
+        double EValue,
+        int QueryLength,
+        int SubjectLength,
+        int QueryMatchSpan,
+        int SubjectMatchSpan,
+        int QueryMatchLength,
+        int SubjectMatchLength,
+        int Identities = 0,
+        int AlignmentColumns = 0);
+
+    /// <summary>Maximum E-value of a reciprocal best hit (Moreno-Hagelsieb &amp; Latimer 2008: 1×10⁻⁶).</summary>
+    public const double DefaultRbhMaxEValue = 1e-6;
+
+    /// <summary>BLAST+ default E-value cut-off of a search (<c>-evalue 10</c>).</summary>
+    private const double DefaultSearchMaxEValue = 10.0;
+
+    /// <summary>
+    /// Exhaustive protein search of every query against a protein database: for each pair the optimal Smith-Waterman local
+    /// alignment under BLOSUM62 with gap cost 11 + k (<see cref="ProteinAligner"/>), its bit score (λ = 0.267, K = 0.041) and the
+    /// BLAST+ 2.x gapped E-value (Spouge finite-size correction, scaled to the database length). This corresponds to
+    /// <c>blastp -use_sw_tback -comp_based_stats 0</c> without seeding heuristics, so SEG soft masking (which only affects
+    /// seeding) is not needed; composition-based score adjustment is not applied.
+    /// </summary>
+    /// <param name="queries">Proteins to search (<see cref="Gene.Sequence"/> = amino acids; genes without a sequence are skipped).</param>
+    /// <param name="database">Proteins searched.</param>
+    /// <param name="maxEValue">Hits with a larger E-value are dropped (BLAST default 10).</param>
+    /// <returns>The hits, grouped by query in input order and sorted by decreasing bit score (ties: database order).</returns>
+    /// <exception cref="ArgumentNullException">A list is null.</exception>
+    public static IReadOnlyList<HomologyHit> SearchProteinHits(
+        IReadOnlyList<Gene> queries,
+        IReadOnlyList<Gene> database,
+        double maxEValue = DefaultSearchMaxEValue)
+    {
+        ArgumentNullException.ThrowIfNull(queries);
+        ArgumentNullException.ThrowIfNull(database);
+
+        var targets = database.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList();
+        long databaseLength = targets.Sum(g => (long)g.Sequence!.Length);
+        var statistics = BlastStatistics.GetBlosum62GappedParameters();
+        var spouge = BlastStatistics.GetBlosum62SpougeParameters();
+
+        var hits = new List<HomologyHit>();
+        foreach (var query in queries)
+        {
+            if (string.IsNullOrEmpty(query.Sequence))
+                continue;
+
+            var queryHits = new List<HomologyHit>();
+            foreach (var target in targets)
+            {
+                var a = ProteinAligner.LocalAlignAffine(query.Sequence, target.Sequence!);
+                if (a.Score <= 0)
+                    continue;
+
+                double eValue = BlastStatistics.SpougeEValue(
+                    a.Score, spouge, query.Sequence.Length, target.Sequence!.Length, databaseLength);
+                if (eValue > maxEValue)
+                    continue;
+
+                int querySpan = a.QueryEnd - a.QueryStart + 1;
+                int subjectSpan = a.SubjectEnd - a.SubjectStart + 1;
+                queryHits.Add(new HomologyHit(
+                    query.Id, target.Id, BlastStatistics.BitScore(a.Score, statistics), eValue,
+                    query.Sequence.Length, target.Sequence.Length,
+                    querySpan, subjectSpan, querySpan, subjectSpan,
+                    a.Identities, a.Columns));
+            }
+
+            hits.AddRange(queryHits.OrderByDescending(h => h.BitScore));
+        }
+
+        return hits;
+    }
+
+    /// <summary>
+    /// Orthologs as <b>reciprocal best hits of protein alignments</b>, the criterion of Moreno-Hagelsieb &amp; Latimer (2008):
+    /// hits ranked by bit score, then by E-value; E-value ≤ 1×10⁻⁶; the alignment covering at least 50% of one of the two
+    /// proteins; recommended final Smith-Waterman alignment. Alignments come from <see cref="SearchProteinHits"/> (see there
+    /// for the BLASTP options this corresponds to). Equal bit score and E-value are resolved by ordinal gene id.
+    /// </summary>
+    /// <param name="genome1Genes">Proteome 1 (<see cref="Gene.Sequence"/> = amino acids).</param>
+    /// <param name="genome2Genes">Proteome 2.</param>
+    /// <param name="maxEValue">Maximum E-value (default 1e-6).</param>
+    /// <param name="minCoverage">Minimum aligned fraction of at least one of the two proteins (default 0.5).</param>
+    /// <returns>Reciprocal pairs. Identity = identities / alignment columns, AlignmentLength = columns,
+    /// Coverage = the larger of the two aligned fractions.</returns>
+    /// <exception cref="ArgumentNullException">A list is null.</exception>
+    /// <exception cref="ArgumentException">Two genes with a sequence in one genome have the same id.</exception>
+    public static IEnumerable<OrthologPair> FindOrthologsByAlignment(
+        IReadOnlyList<Gene> genome1Genes,
+        IReadOnlyList<Gene> genome2Genes,
+        double maxEValue = DefaultRbhMaxEValue,
+        double minCoverage = DefaultMinCoverage)
+    {
+        ArgumentNullException.ThrowIfNull(genome1Genes);
+        ArgumentNullException.ThrowIfNull(genome2Genes);
+        ThrowIfRepeatedGeneId(genome1Genes.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList(), nameof(genome1Genes));
+        ThrowIfRepeatedGeneId(genome2Genes.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList(), nameof(genome2Genes));
+
+        return FindOrthologsFromHits(
+            SearchProteinHits(genome1Genes, genome2Genes, maxEValue),
+            SearchProteinHits(genome2Genes, genome1Genes, maxEValue),
+            maxEValue,
+            minCoverage);
+    }
+
+    /// <summary>
+    /// The reciprocal-best-hit criterion of <see cref="FindOrthologsByAlignment"/> applied to precomputed hits
+    /// (for example BLASTP output with any scoring options).
+    /// </summary>
+    /// <param name="hits1To2">Hits of genome-1 queries against genome 2.</param>
+    /// <param name="hits2To1">Hits of genome-2 queries against genome 1.</param>
+    /// <param name="maxEValue">Maximum E-value.</param>
+    /// <param name="minCoverage">Minimum aligned fraction (match span / length) of at least one of the two proteins.</param>
+    /// <exception cref="ArgumentNullException">A list is null.</exception>
+    public static IEnumerable<OrthologPair> FindOrthologsFromHits(
+        IReadOnlyList<HomologyHit> hits1To2,
+        IReadOnlyList<HomologyHit> hits2To1,
+        double maxEValue = DefaultRbhMaxEValue,
+        double minCoverage = DefaultMinCoverage)
+    {
+        ArgumentNullException.ThrowIfNull(hits1To2);
+        ArgumentNullException.ThrowIfNull(hits2To1);
+
+        static double Coverage(HomologyHit h) => Math.Max(
+            h.QueryLength > 0 ? (double)h.QueryMatchSpan / h.QueryLength : 0,
+            h.SubjectLength > 0 ? (double)h.SubjectMatchSpan / h.SubjectLength : 0);
+
+        Dictionary<string, HomologyHit> BestHits(IReadOnlyList<HomologyHit> hits) => hits
+            .Where(h => h.EValue <= maxEValue && Coverage(h) >= minCoverage)
+            .GroupBy(h => h.QueryId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(h => h.BitScore)
+                    .ThenBy(h => h.EValue)
+                    .ThenBy(h => h.SubjectId, StringComparer.Ordinal)
+                    .First());
+
+        var best1 = BestHits(hits1To2);
+        var best2 = BestHits(hits2To1);
+        var pairs = new List<OrthologPair>();
+        foreach (var hit in best1.Values)
+        {
+            if (best2.TryGetValue(hit.SubjectId, out var back) && back.SubjectId == hit.QueryId)
+            {
+                pairs.Add(new OrthologPair(
+                    hit.QueryId,
+                    hit.SubjectId,
+                    hit.AlignmentColumns > 0 ? (double)hit.Identities / hit.AlignmentColumns : 0,
+                    Coverage(hit),
+                    hit.AlignmentColumns));
+            }
+        }
+
+        return pairs;
+    }
+
+    // --- InParanoid (Remm et al. 2001; rules and defaults of InParanoid 4.1) ---
+
+    /// <summary>Parameters of InParanoid; the defaults are those of InParanoid 4.1.</summary>
+    public sealed record InParanoidOptions
+    {
+        /// <summary>Hits below this bit score are ignored; also the score given to a missing reverse hit (40).</summary>
+        public double BitScoreCutoff { get; init; } = 40;
+
+        /// <summary>The match span must cover at least this fraction of both sequences (0.5).</summary>
+        public double SequenceOverlapCutoff { get; init; } = 0.5;
+
+        /// <summary>The aligned segments themselves must cover at least this fraction of both sequences (0.25).</summary>
+        public double SegmentCoverageCutoff { get; init; } = 0.25;
+
+        /// <summary>In-paralogs with a lower confidence are not reported (0.05).</summary>
+        public double ConfidenceCutoff { get; init; } = 0.05;
+
+        /// <summary>A seed ortholog held by a stronger group above this confidence merges the two groups (0.5).</summary>
+        public double GroupOverlapCutoff { get; init; } = 0.5;
+
+        /// <summary>Score difference treated as equal (0).</summary>
+        public double GreyZone { get; init; }
+
+        /// <summary>A seed pair is rejected when an outgroup hit beats it by more than this many bits (50).</summary>
+        public double OutgroupCutoff { get; init; } = 50;
+    }
+
+    /// <summary>A member of an InParanoid group.</summary>
+    /// <param name="GeneId">Protein id.</param>
+    /// <param name="Confidence">(score(seed, gene) − S) / (score(seed, seed) − S), S = score of the seed ortholog pair;
+    /// 1 for the seed itself.</param>
+    public readonly record struct InParalog(string GeneId, double Confidence);
+
+    /// <summary>An InParanoid ortholog group.</summary>
+    /// <param name="Score">Symmetrised bit score of the seed ortholog pair.</param>
+    /// <param name="SeedA">Seed ortholog of species A.</param>
+    /// <param name="SeedB">Seed ortholog of species B.</param>
+    /// <param name="MembersA">In-paralogs of species A, by decreasing confidence.</param>
+    /// <param name="MembersB">In-paralogs of species B, by decreasing confidence.</param>
+    public sealed record InParanoidGroup(
+        int Score,
+        string SeedA,
+        string SeedB,
+        IReadOnlyList<InParalog> MembersA,
+        IReadOnlyList<InParalog> MembersB);
+
+    /// <summary>
+    /// InParanoid ortholog groups with in-paralogs for two proteomes, using <see cref="SearchProteinHits"/> for the four
+    /// searches (A→B, B→A, A→A, B→B). InParanoid itself runs two-pass BLASTP with composition-based matrix adjustment; to
+    /// reproduce it exactly, run BLASTP and pass the hits to <see cref="FindInParanoidGroupsFromHits"/>.
+    /// </summary>
+    /// <param name="speciesA">Proteome A (amino-acid <see cref="Gene.Sequence"/>, unique ids; order = FASTA order).</param>
+    /// <param name="speciesB">Proteome B.</param>
+    /// <param name="options">InParanoid parameters; null = defaults.</param>
+    /// <param name="outgroup">Optional outgroup proteome.</param>
+    /// <exception cref="ArgumentNullException">A proteome is null.</exception>
+    public static IReadOnlyList<InParanoidGroup> FindInParanoidGroups(
+        IReadOnlyList<Gene> speciesA,
+        IReadOnlyList<Gene> speciesB,
+        InParanoidOptions? options = null,
+        IReadOnlyList<Gene>? outgroup = null)
+    {
+        ArgumentNullException.ThrowIfNull(speciesA);
+        ArgumentNullException.ThrowIfNull(speciesB);
+
+        var a = speciesA.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList();
+        var b = speciesB.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList();
+
+        return FindInParanoidGroupsFromHits(
+            a.Select(g => g.Id).ToList(),
+            b.Select(g => g.Id).ToList(),
+            SearchProteinHits(a, b),
+            SearchProteinHits(b, a),
+            SearchProteinHits(a, a),
+            SearchProteinHits(b, b),
+            options,
+            outgroup is null ? null : SearchProteinHits(a, outgroup),
+            outgroup is null ? null : SearchProteinHits(b, outgroup));
+    }
+
+    /// <summary>
+    /// The InParanoid clustering applied to precomputed hits: overlap and bit-score filtering; symmetrised inter-species
+    /// scores; seed orthologs = mutual best hits (ties kept); in-paralogs = intra-species hits scoring at least as high as the
+    /// best inter-species hit of both genes, with confidence values; merging, deletion and division of overlapping groups;
+    /// reassignment of the members of a group left empty on one side.
+    /// </summary>
+    /// <param name="idsA">All proteins of species A, in FASTA order (the order breaks ties).</param>
+    /// <param name="idsB">All proteins of species B.</param>
+    /// <param name="hitsAB">Hits A→B, per query in decreasing score order.</param>
+    /// <param name="hitsBA">Hits B→A.</param>
+    /// <param name="hitsAA">Hits A→A including self hits, per query in decreasing score order.</param>
+    /// <param name="hitsBB">Hits B→B including self hits.</param>
+    /// <param name="options">InParanoid parameters; null = defaults.</param>
+    /// <param name="hitsAOutgroup">Optional hits of A against an outgroup species.</param>
+    /// <param name="hitsBOutgroup">Optional hits of B against the outgroup species.</param>
+    /// <returns>Groups ordered by decreasing seed score.</returns>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">Ids of one species are not unique.</exception>
+    public static IReadOnlyList<InParanoidGroup> FindInParanoidGroupsFromHits(
+        IReadOnlyList<string> idsA,
+        IReadOnlyList<string> idsB,
+        IReadOnlyList<HomologyHit> hitsAB,
+        IReadOnlyList<HomologyHit> hitsBA,
+        IReadOnlyList<HomologyHit> hitsAA,
+        IReadOnlyList<HomologyHit> hitsBB,
+        InParanoidOptions? options = null,
+        IReadOnlyList<HomologyHit>? hitsAOutgroup = null,
+        IReadOnlyList<HomologyHit>? hitsBOutgroup = null)
+    {
+        ArgumentNullException.ThrowIfNull(idsA);
+        ArgumentNullException.ThrowIfNull(idsB);
+        ArgumentNullException.ThrowIfNull(hitsAB);
+        ArgumentNullException.ThrowIfNull(hitsBA);
+        ArgumentNullException.ThrowIfNull(hitsAA);
+        ArgumentNullException.ThrowIfNull(hitsBB);
+        options ??= new InParanoidOptions();
+
+        var indexA = IndexIds(idsA, nameof(idsA));
+        var indexB = IndexIds(idsB, nameof(idsB));
+
+        bool Passes(HomologyHit h) =>
+            h.QueryMatchSpan >= options.SequenceOverlapCutoff * h.QueryLength &&
+            h.SubjectMatchSpan >= options.SequenceOverlapCutoff * h.SubjectLength &&
+            h.QueryMatchLength >= options.SegmentCoverageCutoff * h.QueryLength &&
+            h.SubjectMatchLength >= options.SegmentCoverageCutoff * h.SubjectLength &&
+            h.BitScore >= options.BitScoreCutoff;
+
+        // Inter-species scores, keyed (a, b): A→B and B→A, a missing direction counted as the cut-off, then averaged.
+        var forward = new Dictionary<(int, int), double>();
+        var backward = new Dictionary<(int, int), double>();
+        var neighboursA = Lists(idsA.Count);
+        var neighboursB = Lists(idsB.Count);
+        foreach (var h in hitsAB.Where(Passes))
+        {
+            if (!indexA.TryGetValue(h.QueryId, out int a) || !indexB.TryGetValue(h.SubjectId, out int b))
+                continue;
+            if (!forward.ContainsKey((a, b)))
+                neighboursA[a].Add(b);
+            forward[(a, b)] = h.BitScore;
+        }
+        foreach (var h in hitsBA.Where(Passes))
+        {
+            if (!indexB.TryGetValue(h.QueryId, out int b) || !indexA.TryGetValue(h.SubjectId, out int a))
+                continue;
+            if (!backward.ContainsKey((a, b)))
+                neighboursB[b].Add(a);
+            backward[(a, b)] = h.BitScore;
+        }
+
+        var pairScore = new Dictionary<(int A, int B), int>();
+        foreach (var key in forward.Keys.Union(backward.Keys))
+        {
+            double ab = forward.TryGetValue(key, out double f) ? f : options.BitScoreCutoff;
+            double ba = backward.TryGetValue(key, out double r) ? r : options.BitScoreCutoff;
+            pairScore[key] = (int)((ab + ba) / 2.0 + 0.5);
+        }
+
+        // Best inter-species hits (all within the grey zone of the best score).
+        var bestScoreA = new int[idsA.Count];
+        var bestScoreB = new int[idsB.Count];
+        var bestA = BestInterSpeciesHits(neighboursA, bestScoreA, (a, b) => pairScore[(a, b)], options.GreyZone);
+        var bestB = BestInterSpeciesHits(neighboursB, bestScoreB, (b, a) => pairScore[(a, b)], options.GreyZone);
+
+        // Seed ortholog pairs, ordered by decreasing score (ties: smaller sum of the FASTA positions).
+        var seeds = new List<(int A, int B, int Score)>();
+        for (int a = 0; a < idsA.Count; a++)
+            foreach (int b in bestA[a])
+                if (bestB[b].Contains(a))
+                    seeds.Add((a, b, pairScore[(a, b)]));
+        seeds = seeds.OrderByDescending(s => s.Score).ThenBy(s => s.A + s.B).ToList(); // stable
+
+        var rejected = new bool[seeds.Count];
+        if (hitsAOutgroup is not null || hitsBOutgroup is not null)
+        {
+            var outA = BestOutgroupScores(hitsAOutgroup, indexA, Passes);
+            var outB = BestOutgroupScores(hitsBOutgroup, indexB, Passes);
+            for (int i = 0; i < seeds.Count; i++)
+            {
+                rejected[i] =
+                    (outA.TryGetValue(seeds[i].A, out double sa) && sa - seeds[i].Score > options.OutgroupCutoff) ||
+                    (outB.TryGetValue(seeds[i].B, out double sb) && sb - seeds[i].Score > options.OutgroupCutoff);
+            }
+        }
+
+        var intraA = IntraSpeciesScores(hitsAA, indexA, seeds.Select(s => s.A).ToHashSet(), Passes);
+        var intraB = IntraSpeciesScores(hitsBB, indexB, seeds.Select(s => s.B).ToHashSet(), Passes);
+
+        // In-paralog clustering.
+        var sideA = new InParanoidSide(idsA.Count, seeds.Count, intraA, bestScoreA);
+        var sideB = new InParanoidSide(idsB.Count, seeds.Count, intraB, bestScoreB);
+        for (int i = 0; i < seeds.Count; i++)
+        {
+            if (rejected[i])
+                continue;
+
+            var (a, b, score) = seeds[i];
+            int merge = -1;
+            bool delete = false;
+            for (int j = 0; j < i; j++)
+            {
+                bool hasA = sideA.Members[j].Contains(a);
+                bool hasB = sideB.Members[j].Contains(b);
+                if (hasA && hasB)
+                {
+                    merge = j; // both seeds already in group j
+                    break;
+                }
+                if (seeds[j].Score - score <= options.GreyZone && (seeds[j].A == a || seeds[j].B == b))
+                {
+                    merge = j; // competing, equally scoring seed pairs
+                    break;
+                }
+                if ((hasA || hasB) && seeds[j].Score - score > options.BitScoreCutoff)
+                {
+                    delete = true; // one seed belongs to a much stronger group
+                    break;
+                }
+                if ((hasA && sideA.Confidence[a] > options.GroupOverlapCutoff) ||
+                    (hasB && sideB.Confidence[b] > options.GroupOverlapCutoff))
+                {
+                    merge = j; // a seed is close to the centre of group j
+                    break;
+                }
+                // Any other overlap divides the two groups (handled member by member below).
+            }
+
+            if (delete)
+                continue;
+
+            sideA.AddParalogs(i, merge, a, score, options.ConfidenceCutoff);
+            sideB.AddParalogs(i, merge, b, score, options.ConfidenceCutoff);
+        }
+
+        // Drop empty groups; groups by decreasing size, then stably by decreasing seed score.
+        var order = OrderGroups(Enumerable.Range(0, seeds.Count));
+
+        // Members of a group that lost one species entirely move to the group holding their closest confidence-1 in-paralog.
+        foreach (int i in order)
+        {
+            int countA = sideA.Members[i].Count, countB = sideB.Members[i].Count;
+            if (countA == 0 && countB > 0)
+                sideB.ReassignOrphans(i, order);
+            if (countA > 0 && countB == 0)
+                sideA.ReassignOrphans(i, order);
+        }
+        order = OrderGroups(order);
+
+        return order.Select(i => new InParanoidGroup(
+            seeds[i].Score,
+            idsA[seeds[i].A],
+            idsB[seeds[i].B],
+            sideA.Report(i, idsA),
+            sideB.Report(i, idsB))).ToList();
+
+        List<int> OrderGroups(IEnumerable<int> groups) => groups
+            .Where(i => sideA.Members[i].Count + sideB.Members[i].Count > 0)
+            .OrderByDescending(i => seeds[i].Score)
+            .ThenByDescending(i => sideA.Members[i].Count + sideB.Members[i].Count) // stable
+            .ToList();
+    }
+
+    private static Dictionary<string, int> IndexIds(IReadOnlyList<string> ids, string parameterName)
+    {
+        var index = new Dictionary<string, int>(ids.Count, StringComparer.Ordinal);
+        for (int i = 0; i < ids.Count; i++)
+        {
+            if (!index.TryAdd(ids[i], i))
+                throw new ArgumentException($"Duplicate id '{ids[i]}'.", parameterName);
+        }
+
+        return index;
+    }
+
+    private static List<int>[] Lists(int count)
+    {
+        var lists = new List<int>[count];
+        for (int i = 0; i < count; i++)
+            lists[i] = new List<int>();
+        return lists;
+    }
+
+    private static List<int>[] BestInterSpeciesHits(
+        List<int>[] neighbours, int[] bestScore, Func<int, int, int> score, double greyZone)
+    {
+        var best = Lists(neighbours.Length);
+        for (int q = 0; q < neighbours.Length; q++)
+        {
+            if (neighbours[q].Count == 0)
+                continue;
+
+            var sorted = neighbours[q].OrderByDescending(s => score(q, s)).ToList(); // stable
+            bestScore[q] = score(q, sorted[0]);
+            best[q] = sorted.TakeWhile(s => bestScore[q] - score(q, s) <= greyZone).ToList();
+        }
+
+        return best;
+    }
+
+    private static Dictionary<int, double> BestOutgroupScores(
+        IReadOnlyList<HomologyHit>? hits, Dictionary<string, int> index, Func<HomologyHit, bool> passes)
+    {
+        var best = new Dictionary<int, double>();
+        foreach (var h in (hits ?? Array.Empty<HomologyHit>()).Where(passes))
+        {
+            if (index.TryGetValue(h.QueryId, out int q))
+                best.TryAdd(q, h.BitScore); // hits are in decreasing score order
+        }
+
+        return best;
+    }
+
+    private static (Dictionary<(int, int), int> Scores, Dictionary<int, List<int>> Hits) IntraSpeciesScores(
+        IReadOnlyList<HomologyHit> hits, Dictionary<string, int> index, HashSet<int> seedGenes,
+        Func<HomologyHit, bool> passes)
+    {
+        var scores = new Dictionary<(int, int), int>();
+        var lists = new Dictionary<int, List<int>>();
+        foreach (var h in hits.Where(passes))
+        {
+            if (!index.TryGetValue(h.QueryId, out int q) || !index.TryGetValue(h.SubjectId, out int s) ||
+                !seedGenes.Contains(q))
+                continue;
+
+            if (!lists.TryGetValue(q, out var list))
+                lists[q] = list = new List<int>();
+            if (!scores.ContainsKey((q, s)))
+                list.Add(s);
+            scores[(q, s)] = (int)(h.BitScore + 0.5);
+        }
+
+        return (scores, lists);
+    }
+
+    /// <summary>Group membership and confidence values of one species during InParanoid clustering.</summary>
+    private sealed class InParanoidSide
+    {
+        private readonly Dictionary<(int, int), int> _scores;
+        private readonly Dictionary<int, List<int>> _hits;
+        private readonly int[] _bestInterScore;
+
+        public InParanoidSide(
+            int genes, int groups,
+            (Dictionary<(int, int), int> Scores, Dictionary<int, List<int>> Hits) intra, int[] bestInterScore)
+        {
+            (_scores, _hits) = intra;
+            _bestInterScore = bestInterScore;
+            Confidence = new double[genes];
+            Members = Lists(groups);
+        }
+
+        /// <summary>Latest confidence value computed for each gene.</summary>
+        public double[] Confidence { get; }
+
+        public List<int>[] Members { get; }
+
+        private int Score(int a, int b) => _scores.TryGetValue((a, b), out int s) ? s : 0;
+
+        private double ConfidenceOf(int seed, int gene, int seedScore)
+        {
+            int self = Score(seed, seed);
+            if (self == seedScore)
+                return Score(seed, gene) == self ? 1.0 : 0.0;
+            return (double)(Score(seed, gene) - seedScore) / (self - seedScore);
+        }
+
+        public void AddParalogs(int group, int merge, int seed, int seedScore, double confidenceCutoff)
+        {
+            var candidates = new List<int>();
+            var hits = _hits.TryGetValue(seed, out var list) ? list : new List<int>();
+            for (int rank = 0; rank < hits.Count; rank++)
+            {
+                int gene = hits[rank];
+                if (gene != seed &&
+                    !(Score(seed, gene) >= _bestInterScore[seed] && Score(seed, gene) >= _bestInterScore[gene]))
+                    continue;
+
+                double here = ConfidenceOf(seed, gene, seedScore);
+                bool accept = true;
+                for (int k = 0; k < group; k++)
+                {
+                    if (!Members[k].Contains(gene))
+                        continue;
+
+                    // Already in group k: it stays there when closer to that seed (never for the top hit).
+                    if (Confidence[gene] >= here && rank != 0)
+                        accept = false;
+                    else
+                        Members[k].RemoveAll(m => m == gene);
+                    break;
+                }
+
+                if (accept)
+                    candidates.Add(gene);
+            }
+
+            var kept = new List<int>();
+            foreach (int gene in candidates)
+            {
+                Confidence[gene] = ConfidenceOf(seed, gene, seedScore);
+                if (Confidence[gene] >= confidenceCutoff)
+                    kept.Add(gene);
+            }
+
+            var target = Members[merge >= 0 ? merge : group];
+            foreach (int gene in kept)
+            {
+                if (merge < 0 || !target.Contains(gene))
+                    target.Add(gene);
+            }
+        }
+
+        public void ReassignOrphans(int group, IReadOnlyList<int> groups)
+        {
+            foreach (int orphan in Members[group].ToList())
+            {
+                int bestScore = 0, bestGroup = -1;
+                foreach (int j in groups)
+                {
+                    if (j == group)
+                        continue;
+                    foreach (int member in Members[j])
+                    {
+                        if (Confidence[member] == 1.0 && Score(orphan, member) > bestScore)
+                        {
+                            bestScore = Score(orphan, member);
+                            bestGroup = j;
+                        }
+                    }
+                }
+
+                if (bestGroup >= 0)
+                    Members[bestGroup].Add(orphan);
+                Members[group].Clear();
+            }
+        }
+
+        public IReadOnlyList<InParalog> Report(int group, IReadOnlyList<string> ids) => Members[group]
+            .OrderByDescending(m => Confidence[m])
+            .Select(m => new InParalog(ids[m], Confidence[m]))
+            .ToList();
+    }
+}

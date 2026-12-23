@@ -7,7 +7,6 @@ namespace Seqeron.Mcp.Annotation.Tests;
 [TestFixture]
 public class ScorePreMiRnaFeaturesTests
 {
-    private const string Mir21 = "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA";
 
     [Test]
     public void ScorePreMiRnaFeatures_Schema_ValidatesCorrectly()
@@ -20,16 +19,23 @@ public class ScorePreMiRnaFeaturesTests
     }
 
     [Test]
+    public void ScorePreMiRnaFeatures_NaNUnitIntervalArguments_Throw()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ScorePreMiRnaFeatures(-35, 48, 1, double.NaN, 0.9));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.ScorePreMiRnaFeatures(-35, 48, 1, 0.5, double.NaN));
+    }
+
+    [Test]
     public void ScorePreMiRnaFeatures_EqualsClassifyProbability_ExtractFoldedIntoClassify()
     {
         // classify_pre_mirna returns the library's extracted features; scoring them reproduces its probability,
         // so a separate extract tool would be redundant. hsa-mir-21 (library CL1): dG -35.13, AMFE 48.79166666666667, MFEI 1.0037142857142858.
-        var c = AnnotationTools.ClassifyPreMiRna(Mir21);
+        var c = AnnotationTools.ClassifyPreMiRna(MiRnaTestSequences.Mir21);
         var f = c.Features!;
         Assert.That(f.FreeEnergy, Is.EqualTo(-35.13).Within(1e-9));
         Assert.That(f.Amfe, Is.EqualTo(48.79166666666667).Within(1e-12));
         Assert.That(f.Mfei, Is.EqualTo(1.0037142857142858).Within(1e-12));
-        var lib = MiRnaAnalyzer.ExtractPreMiRnaFeatures(Mir21)!.Value;
+        var lib = MiRnaAnalyzer.ExtractPreMiRnaFeatures(MiRnaTestSequences.Mir21)!.Value;
         Assert.That(f.Mfei, Is.EqualTo(lib.Mfei));
         Assert.That(f.PairedFraction, Is.EqualTo(lib.PairedFraction));
 

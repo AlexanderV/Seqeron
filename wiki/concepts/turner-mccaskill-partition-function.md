@@ -5,9 +5,9 @@ tags: [rna, algorithm]
 sources:
   - docs/algorithms/RnaStructure/Turner_McCaskill_Partition_Function.md
   - docs/Evidence/RNA-ACCESS-001-Evidence.md
-source_commit: 34cb07b19
+source_commit: 06bbc2f83
 created: 2026-07-17
-updated: 2026-12-09
+updated: 2026-12-23
 ---
 
 # Turner-2004 McCaskill partition function (ensemble accessibility & TargetScan SA)
@@ -69,7 +69,7 @@ P([a..b] unpaired) = Z_open(a,b) / Z
 ## Outside recursion (no constrained refolds)
 
 `P(i,j)` comes from McCaskill's **outside recursion** on the same unambiguous grammar as the inside fill
-(`P(i,j) = V(i,j)·Ōv(i,j)/Z`), and `p_unpaired(i) = 1 − Σ_j P(i,j)`, so `Σ_j P(i,j) + p_unpaired(i) = 1` to
+(`P(i,j) = V(i,j)·Ōv(i,j)/Z`), and `p_unpaired(i) = 1 − Σ_j P(i,j)` (a small value is summed over the loops that can hold `i`), so `Σ_j P(i,j) + p_unpaired(i) = 1` to
 floating-point precision (exhaustive-enumeration test 1e-9). `Z`, `P(i,j)` and `p_unpaired` are all `O(n³)` time,
 `O(n²)` space — the earlier constrained-refold route (`Z_require/Z`, `O(n⁵)`) is gone. Details of the inside
 matrices (`V`, `WM1`, `WM`, `W`), scaling (`pf_scale`) and temperature rescaling are on
@@ -95,8 +95,8 @@ contain the pair / region, in band storage `O(n·(L+W+u))` (n = 1000, W = 80, L 
 `MiRnaAnalyzer.ScoreTargetSiteContextPlusPlus` wires accessibility into the TargetScan context++ **SA** term:
 for a seed-matched site it reads the accessibility of the **14-nt window ending 7 nt 3′ of the seed-match start**
 (7mer-A1 decrements the start by 1), `log10`-transforms it, and min-max scales by the verbatim Agarwal-2015 SA
-coefficients. The SA path still folds a single `W = 80` context window (bases pair only within ±`L = 40`) instead
-of calling the new sliding-window average — an **open B13 caller item** (RNAplfold reference `-L 40 -W 80 -u 20`).
+coefficients. `MiRnaAnalyzer` reads that value from the windowed API (`CalculateWindowedUnpairedProbabilities`, `W = 80`, `L = 40`, on the
+sub-sequence around the site; only a site longer than `W` falls back to the whole-sequence quantity).
 When the SA window does not fit the UTR, SA contributes 0 and is reported in `OmittedFeatures`. This is the SA input
 consumed by [[mirna-target-site-prediction]]'s context++ scorer.
 
@@ -113,7 +113,8 @@ consumed by [[mirna-target-site-prediction]]'s context++ scorer.
 | `EnsembleFreeEnergy` | `double` | `−RT·ln Z` (kcal/mol) |
 
 `CalculateRegionUnpairedProbability(...)` returns a single `double` — `P(window unpaired) ∈ [0,1]`
-(`CalculateRegionOpeningEnergy` its `−RT·ln P`; 0 when `P = 1`, +∞ if `P` underflows).
+(`CalculateRegionOpeningEnergy` its `−RT·ln P`; 0 when `P = 1`; computed from `ln P`, so finite even when `P` is below the double
+range). Sequences over 46340 nt → `ArgumentException`.
 Coordinates are **0-based inclusive**. Inputs: `minLoopSize` clamped to ≥ 3 (NNDB steric floor);
 `temperature` in absolute K, must be `> 0` and finite; the accessibility window (0-based inclusive end +
 length > 0) must fit the sequence. DNA is accepted (`T` read as `U`), upper-cased internally.
@@ -150,9 +151,8 @@ SA window off the UTR end → SA = 0, listed in `OmittedFeatures`.
 Nearest-neighbour additivity of the Turner-2004 model (ensemble probabilities inherit any model
 error); **pseudoknot-free** only (crossing pairs are excluded from `Z` and accessibility — no NN
 ensemble model includes them, see [[rna-pseudoknot-detection]]); probabilities are
-**temperature-specific** (a different `T` re-weights the ensemble); memory is `O(n²)`. The SA local fold in `MiRnaAnalyzer` is
-still a single `W = 80` window rather than RNAplfold's sliding-window average (available via the windowed API), so values can differ
-slightly near long-range context. PCT (conservation) is not part of this capability.
+**temperature-specific** (a different `T` re-weights the ensemble); memory is `O(n²)`. The SA path of `MiRnaAnalyzer` uses the RNAplfold
+sliding-window average (`W = 80`, `L = 40`). PCT (conservation) is not part of this capability.
 
 ## Relationships
 
@@ -163,3 +163,5 @@ Boltzmann-weights the [[rna-free-energy-turner-model]] nearest-neighbour free-en
 on the [[rna-base-pairing]] Watson-Crick + G-U wobble rule, and shares the pseudoknot-free nesting
 convention with the whole RNA secondary-structure family. Its region-accessibility output is the SA
 input that [[mirna-target-site-prediction]]'s TargetScan context++ scorer consumes.
+
+**Update 2026-12 (B12).** The gap to ViennaRNA `pf()` / `pfl_fold` is proven to come from NNDB-only terms (single-nt bulge degeneracy, special-C bulge, special GU closure, all-C hairpin) plus ViennaRNA's smoothed 3'-end dangle; the engine equals brute-force enumeration with its own energies.

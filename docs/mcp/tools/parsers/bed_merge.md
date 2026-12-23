@@ -14,7 +14,7 @@ Merge overlapping BED records into single intervals.
 
 ## Description
 
-Merges overlapping or adjacent BED records on the same chromosome into single intervals. Records are sorted by chromosome and position before merging. Useful for consolidating feature annotations or reducing redundancy.
+Merges overlapping or book-ended (adjacent) BED records on the same chromosome into single intervals, as bedtools `merge` does. `maxDistance` is bedtools `-d` (merge when the gap is at most that many bases; -1 merges only overlapping features) and `strandSpecific` is `-s` (merge per strand; features whose strand is not `+`/`-` are left out, as in bedtools). The output is BED3 (plus the strand with `strandSpecific`): names, scores and BED12 fields of the inputs are not carried over. Results are sorted by chromosome (exact, byte order) and start. Zero-length features are treated as empty half-open intervals (bedtools widens them by one base).
 
 ## Core Documentation Reference
 
@@ -25,6 +25,10 @@ Merges overlapping or adjacent BED records on the same chromosome into single in
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `content` | string | Yes | BED format content to merge |
+| `maxDistance` | integer | No (0) | bedtools `-d` maximum gap to merge |
+| `strandSpecific` | boolean | No (false) | bedtools `-s`: merge only same-strand features |
+| `format` | string | No (`auto`) | BED format of the content (see [bed_parse](bed_parse.md)) |
+| `widenZeroLength` | boolean | No (false) | bedtools 2.31.1 handling of zero-length features (widened by one base on each side); default: empty half-open intervals |
 
 ## Output Schema
 

@@ -14,14 +14,15 @@ Cluster discordant read pairs into structural-variant candidates.
 
 ## Description
 
-Groups discordant read pairs that share the same chromosome pair and whose anchor positions are within
-`clusterDistance` of one another, then emits one structural variant per cluster with at least `minSupport`
-supporting pairs. The SV type is inferred from the cluster's paired-end signature (e.g. interchromosomal →
-Translocation).
+Runs the BreakDancerMax algorithm on the supplied discordant pairs: anomalous reads are cut into regions
+(window `clusterDistance`, regions of 7 bases or fewer are discarded), regions joined by at least `minSupport`
+pairs give a call of the majority signature, and `quality` is the BreakDancer score (0-99). Concordant pairs
+are ignored. The score background needs `coveredReferenceLength`; without it no score filter is applied by
+default. Algorithm and deviations: [SV_Detection.md](../../../algorithms/StructuralVar/SV_Detection.md).
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L305](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L305)
+- Source: [StructuralVariantAnalyzer.cs#L480](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L480)
 
 ## Input Schema
 
@@ -29,13 +30,19 @@ Translocation).
 |-----------|------|----------|-------------|
 | `discordantPairs` | array | Yes | Discordant read-pair signatures |
 | `clusterDistance` | integer | No | Max anchor distance within a cluster (default 500) |
-| `minSupport` | integer | No | Minimum supporting pairs per cluster (default 3) |
+| `minSupport` | integer | No | Minimum supporting pairs per cluster (BreakDancer `-r`, default 2) |
+| `expectedInsertSize` / `insertSizeStdDev` | integer | No | Library statistics (400 / 50) |
+| `cutoffSd` | number | No | Cutoff in standard deviations (3) |
+| `minScore` | integer | No | Report scores above this; negative keeps all (-1) |
+| `readLength` | integer | No | Read length, 0 if unknown |
+| `coveredReferenceLength` | integer | No | Score background length |
+| `matePairLibrary` | boolean | No | Outward-facing library (false) |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `variants[]` | object | SV candidates (id, chromosome, start/end, type, length, quality, supportingReads) |
+| `variants[]` | object | SV candidates (id, chromosome, chromosome2, start/end, type, length, quality, supportingReads, sizeEstimate) |
 
 ## Errors
 
@@ -51,7 +58,7 @@ Three chr1→chr2 pairs at nearby anchors form one Translocation with 3 supporti
 
 ### Example 2: Below minimum support
 
-Two supporting pairs are below the default `minSupport` of 3:
+A single anomalous pair is below the default `minSupport` of 2 (BreakDancer `-r`):
 
 **Response:**
 ```json

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.GetDanglingEndEnergy",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L584",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L678",
   "description": "NNDB Turner 2004 dangling-end stacking energy (kcal/mol at 37C) for a single unpaired base on an RNA helix end. 3' dangle sits 3' of closingBase5, 5' dangle 5' of closingBase3 (= ViennaRNA dangle3_37/dangle5_37); case-insensitive, T read as U; unknown dangling base = max over A/C/G/U; non-canonical closing pair -> 0.",
   "inputSchema": {
     "type": "object",
@@ -26,7 +26,8 @@
     "required": ["energy"]
   },
   "errors": [
-    { "code": 1001, "message": "Expected a single character (length-1 string)" }
+    {"code": 1001, "message": "Expected a single character (length-1 string).", "condition": "a single-base argument is null, empty or longer than one character"},
+    {"code": 1002, "message": "Temperature must be a positive finite number (Kelvin).", "condition": "temperature <= 0, NaN or infinite"}
   ],
   "examples": [
     {

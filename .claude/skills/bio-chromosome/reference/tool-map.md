@@ -14,18 +14,18 @@ Verify schemas in `docs/mcp/tools/chromosome/<tool>.md`. GC-skew & replication-o
 |---|---|---|---|
 | `analyze_karyotype` | `ChromosomeAnalyzer.AnalyzeKaryotype` | Group autosomes by base name, flag ISCN aneuploidy vs `expectedPloidyLevel` from descriptors. | `analyze_karyotype.md` |
 | `detect_aneuploidy` | `ChromosomeAnalyzer.DetectAneuploidy` | Per-bin `logRatio`/`copyNumber`/confidence from depth samples + genome median. | `detect_aneuploidy.md` |
-| `identify_whole_chromosome_aneuploidy` | `ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy` | Dominant per-chromosome CN ≠ 2 covering ≥ `minFraction` → ISCN aneuploidy. | `identify_whole_chromosome_aneuploidy.md` |
+| `identify_whole_chromosome_aneuploidy` | `ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy` | Dominant per-chromosome CN ≠ expected (2, or `expectedCopyNumbers`) covering ≥ `minFraction` → ISCN aneuploidy. | `identify_whole_chromosome_aneuploidy.md` |
 | `detect_ploidy` | `ChromosomeAnalyzer.DetectPloidy` | Genome-wide `ploidy = round(median/expectedDiploidDepth × 2)`, clamped [1,8]. | `detect_ploidy.md` |
 
 ## Centromere / arm / bands / heterochromatin
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `analyze_centromere` | `ChromosomeAnalyzer.AnalyzeCentromere` | Alpha-satellite window scan → centromere `start`/`end` + Levan type. | `analyze_centromere.md` |
+| `analyze_centromere` | `ChromosomeAnalyzer.AnalyzeCentromere` | Largest region of the most abundant tandem repeat (monomer 100-200 bp) → centromere `start`/`end` + Levan type. | `analyze_centromere.md` |
 | `arm_ratio` | `ChromosomeAnalyzer.CalculateArmRatio` | `p=centromerePos`, `q=len-pos`, `armRatio=q/p`. | `arm_ratio.md` |
 | `classify_chromosome_by_arm_ratio` | `ChromosomeAnalyzer.ClassifyChromosomeByArmRatio` | long/short ratio → Metacentric…Acrocentric/Telocentric. | `classify_chromosome_by_arm_ratio.md` |
-| `predict_g_bands` | `ChromosomeAnalyzer.PredictGBands` | Windowed GC → gpos100 (dark) / gpos50 / gneg cytobands. | `predict_g_bands.md` |
-| `find_heterochromatin_regions` | `ChromosomeAnalyzer.FindHeterochromatinRegions` | Merge repeat-rich windows → Telomeric/Centromeric/Constitutive. | `find_heterochromatin_regions.md` |
+| `predict_g_bands` | `ChromosomeAnalyzer.PredictGBands` | Local vs regional GC windows → gpos100/75/50/25, gneg, acen; numbered from the given centromere. | `predict_g_bands.md` |
+| `find_heterochromatin_regions` | `ChromosomeAnalyzer.FindHeterochromatinRegions` | Satellite and telomere DNA → regions named by repeat family. | `find_heterochromatin_regions.md` |
 
 ## Telomere
 
@@ -40,7 +40,7 @@ Verify schemas in `docs/mcp/tools/chromosome/<tool>.md`. GC-skew & replication-o
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `find_synteny_blocks` | `ChromosomeAnalyzer.FindSyntenyBlocks` | Ortholog pairs → collinear blocks (≥ `minGenes`, `maxGap` Mb) + strand. | `find_synteny_blocks.md` |
-| `detect_rearrangements` | `ChromosomeAnalyzer.DetectRearrangements` | Blocks → inversion / translocation / deletion / duplication + breakpoints. | `detect_rearrangements.md` |
+| `detect_rearrangements` | `ChromosomeAnalyzer.DetectRearrangements` | Blocks of all chromosomes → inversion / translocation / duplication / deletion / insertion regions (SyRI model). | `detect_rearrangements.md` |
 | `find_syntenic_blocks_assemblies` | `GenomeAssemblyAnalyzer.FindSyntenicBlocks` | K-mer-anchored collinear blocks between two assemblies (≥ `minBlockSize`), orientation flags. | `find_syntenic_blocks_assemblies.md` |
 
 ## Assembly QC — contiguity / gaps / completeness

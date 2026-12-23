@@ -18,7 +18,7 @@ Parses EMBL flat file format (.embl, .dat) into structured records. EMBL format 
 
 ## Core Documentation Reference
 
-- Source: [EmblParser.cs#L114](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/EmblParser.cs#L114)
+- Source: [EmblParser.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/EmblParser.cs)
 
 ## Input Schema
 
@@ -50,7 +50,12 @@ Parses EMBL flat file format (.embl, .dat) into structured records. EMBL format 
 | `organismClassification` | array | Taxonomic classification |
 | `features` | array | List of sequence features |
 | `actualSequenceLength` | integer | Actual parsed sequence length |
-| `sequence` | string | Nucleotide sequence |
+| `sequence` | string | Sequence (uppercase) |
+| `accessions` | array | Primary accession followed by secondary accessions |
+
+Each feature has `key`, `start`, `end`, `isComplement` (true only when every segment is complemented), `isJoin`, `rawLocation`, `qualifiers` (last value per name) and `qualifierValues` (all values).
+
+Records also carry `construct` (CO join of a CON record) and `diagnostics`: ID/SQ length or SQ base composition differing from the sequence, and line types occurring more or less often than the EMBL User Manual allows. ID line fields are returned as written; current and pre-2006 / patent layouts are read. `dataClass`, `moleculeType` and `taxonomicDivision` are not filtered against a vocabulary.
 
 ## Errors
 

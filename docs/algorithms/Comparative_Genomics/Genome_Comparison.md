@@ -6,11 +6,11 @@
 | Test Unit ID | COMPGEN-COMPARE-001 |
 | Related Projects | Seqeron.Genomics.Analysis |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-14 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-`CompareGenomes` performs a comprehensive pairwise comparison of two gene-annotated genomes. It partitions genes into the **core (conserved)** set — genes that have an ortholog in the other genome — and each genome's **dispensable (genome-specific)** set — genes with no ortholog, following the pan-genome model of Tettelin et al. (2005) [1]. Shared genes are found as reciprocal best hits [2][3]; gene-order conservation is summarised by `OverallSynteny`, the fraction of genes inside syntenic blocks [4][5]. The method is an aggregator: orthologs, syntenic blocks, and rearrangements come from the validated sub-methods, and this unit defines the partition and the synteny-fraction semantics. It is specification-driven (the partition is exact given the ortholog set), heuristic only in the alignment-free similarity used to detect orthologs.
+`CompareGenomes` performs a comprehensive pairwise comparison of two gene-annotated genomes. It partitions genes into the **core (conserved)** set — genes that have an ortholog in the other genome — and each genome's **dispensable (genome-specific)** set — genes with no ortholog, following the pan-genome model of Tettelin et al. (2005) [1]. Shared genes are found as reciprocal best hits [2][3]; gene-order conservation is summarised by `OverallSynteny`, MCScanX's fraction of collinear genes [4]. The method is an aggregator: orthologs, syntenic blocks, and rearrangements come from the validated sub-methods, and this unit defines the partition and the synteny-fraction semantics. It is specification-driven (the partition is exact given the ortholog set), heuristic only in the alignment-free similarity of the default ortholog detection; protein bit-score RBH or InParanoid co-orthologs can be supplied instead.
 
 ## 2. Scientific / Formal Basis
 
@@ -22,19 +22,19 @@ Comparing two genomes asks which genes are shared and which are unique. Tettelin
 
 Let `O` be the set of ortholog (reciprocal-best-hit) pairs between genome 1 and genome 2. Define:
 
-- **Core (conserved) genes:** `ConservedGenes = |O|` — each pair is one conserved gene shared by both genomes [1][2].
+- **Core (conserved) genes:** `ConservedGenes` = number of ortholog groups (connected components of the graph of `O`); for one-to-one pairs this is `|O|` [1][2].
 - **Genome-specific (dispensable) genes:** `GenomeSpecificGenes1 = |{g ∈ genome1 : g has no pair in O}|`, and symmetrically for genome 2 [1].
-- **Overall synteny:** `OverallSynteny = (Σ block.GeneCount) / min(|genome1|, |genome2|)`, the **fraction of syntenic genes** [4][5], clamped to `≤ 1`. Syntenic blocks are MCScanX collinear chains scoring ≥ 250 (≥ 5 collinear anchors) [4].
+- **Overall synteny:** `OverallSynteny = (distinct genes of both genomes in blocks) / (|genome1| + |genome2|)`: MCScanX `out_utils.cc` `print_align`, "Number of collinear genes / Number of all genes" of an inter-genome run (`-b 2`) [4]. A gene anchoring two blocks counts once. Syntenic blocks are MCScanX collinear chains scoring ≥ 250 with E-value < 1e-5 (an isolated run needs 7 collinear anchors) [4].
 
-Because the RBH matching maps each gene to at most one partner, `ConservedGenes + GenomeSpecificGenes_i = |genome_i|` for each genome (INV-02).
+Because the RBH matching maps each gene to at most one partner, `ConservedGenes + GenomeSpecificGenes_i = |genome_i|` for each genome (INV-02). With many-to-many (co-ortholog) pairs, every gene with a partner is core and is not counted as genome-specific.
 
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
-| INV-01 | `ConservedGenes == Orthologs.Count` | Conserved set is exactly the RBH ortholog pairs [1][2]. |
-| INV-02 | `ConservedGenes + GenomeSpecificGenes_i == |genome_i|` for i ∈ {1,2} | RBH is a matching; every gene is core or that genome's dispensable gene [1]. |
-| INV-03 | `0 ≤ OverallSynteny ≤ 1` | It is a fraction of genes, explicitly clamped to 1 [4][5]. |
+| INV-01 | `ConservedGenes == Orthologs.Count` for one-to-one pairs (always for the default RBH) | Conserved set is exactly the ortholog pairs [1][2]. |
+| INV-02 | `ConservedGenes + GenomeSpecificGenes_i == |genome_i|` for i ∈ {1,2}, one-to-one pairs | RBH is a matching; every gene is core or that genome's dispensable gene [1]. |
+| INV-03 | `0 ≤ OverallSynteny ≤ 1` | Distinct collinear genes are a subset of all genes [4]. |
 | INV-04 | Swapping genome1/genome2 keeps `ConservedGenes`, swaps `GenomeSpecificGenes1 ↔ GenomeSpecificGenes2` | The RBH matching is reciprocal/symmetric [2][3]. |
 
 ### 2.5 Comparison with Related Methods
@@ -52,39 +52,41 @@ Because the RBH matching maps each gene to at most one partner, `ConservedGenes 
 |------|------|---------|-------------|-------------|
 | genome1Genes | IReadOnlyList&lt;Gene&gt; | required | Genome-1 genes in chromosomal order; each carries a sequence for ortholog detection | non-null |
 | genome2Genes | IReadOnlyList&lt;Gene&gt; | required | Genome-2 genes in chromosomal order | non-null |
-| minOrthologIdentity | double | 0.3 | Minimum RBH similarity for a conserved (shared) gene | 0–1 |
-| minSyntenicBlockSize | int | 3 | Minimum collinear anchors per syntenic block (MCScanX score ≥ 250 still applies) | ≥ 1 |
+| minOrthologIdentity | double | 0.3 | Minimum 5-mer Jaccard similarity of a reciprocal best hit (not a percent identity) | 0–1 |
+| minSyntenicBlockSize | int | 5 | MCScanX `MATCH_SIZE`: score cutoff 50 × value (E-value < 1e-5 also applies) | ≥ 1 |
+| orthologs (second overload) | IEnumerable&lt;OrthologPair&gt; | required | Ortholog pairs, one-to-one or many-to-many (`FindOrthologsByAlignment`, InParanoid co-orthologs, external hits) | ids of the two lists |
+| circularChromosomes (second overload) | IReadOnlyCollection&lt;string&gt; | null | Circular chromosome ids for the rearrangement analysis | |
 
 ### 3.2 Output / Return Value
 
 | Field | Type | Description |
 |-------|------|-------------|
 | SyntenicBlocks | IReadOnlyList&lt;SyntenicBlock&gt; | Collinear blocks from MCScanX chaining |
-| Orthologs | IReadOnlyList&lt;OrthologPair&gt; | Reciprocal-best-hit pairs (the conserved genes) |
+| Orthologs | IReadOnlyList&lt;OrthologPair&gt; | Reciprocal-best-hit pairs, or the distinct supplied pairs |
 | Rearrangements | IReadOnlyList&lt;RearrangementEvent&gt; | Breakpoint-derived rearrangements |
-| OverallSynteny | double | Fraction of syntenic genes, 0–1 |
-| ConservedGenes | int | Core gene count (= Orthologs.Count) |
+| OverallSynteny | double | Fraction of collinear genes over both genomes, 0–1 |
+| ConservedGenes | int | Core ortholog groups (= Orthologs.Count when one-to-one) |
 | GenomeSpecificGenes1 | int | Genome-1 dispensable gene count |
 | GenomeSpecificGenes2 | int | Genome-2 dispensable gene count |
 
 ### 3.3 Preconditions and Validation
 
-Both gene lists must be non-null (`ArgumentNullException` otherwise). Empty lists are valid and yield an all-zero result with empty collections. Ortholog detection ignores genes with null/empty sequence. Sequence comparison is case-insensitive (uppercased internally). Coordinates are the genes' own 0-based positions.
+Both gene lists must be non-null (`ArgumentNullException` otherwise). A gene id repeated within one genome, or a supplied pair naming an unknown gene, throws `ArgumentException`. Genes without an ortholog pair, including genes without a sequence in the default mode, count as genome-specific. Empty lists are valid and yield an all-zero result with empty collections. Ortholog detection ignores genes with null/empty sequence. Sequence comparison is case-insensitive (uppercased internally). Coordinates are the genes' own 0-based positions.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. Find reciprocal-best-hit orthologs between the two genomes (the conserved/core genes).
-2. Build the ortholog map and find syntenic blocks (MCScanX collinear chains).
-3. Detect rearrangements (breakpoints of the signed gene-order permutation).
-4. Partition: conserved = ortholog count; genome-specific = genes of each genome not in any pair.
-5. Compute `OverallSynteny` = genes-in-blocks ÷ smaller genome size, clamped to 1.
+1. Find reciprocal-best-hit orthologs between the two genomes (or take the supplied pairs).
+2. Find syntenic blocks over all pairs (MCScanX collinear chains), recording the genes of the blocks.
+3. Detect rearrangements (breakpoints) on the single-copy pairs (both genes in exactly one pair).
+4. Partition: core = ortholog groups; genome-specific = genes of each genome not in any pair.
+5. Compute `OverallSynteny` = distinct collinear genes of both genomes ÷ all genes of both genomes.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-- Conserved-gene gate: RBH similarity ≥ `minOrthologIdentity` and k-mer coverage ≥ 0.5 (maps Tettelin's 50%/50% gate [1] and Moreno-Hagelsieb's ≥50% coverage gate [2]).
-- Syntenic-block report rule: MCScanX score ≥ 250 (≥ 5 collinear anchors at MatchScore 50) [4] — so `OverallSynteny` is non-zero only with ≥ 5 collinear orthologs.
+- Default conserved-gene gate: reciprocal best 5-mer Jaccard hit ≥ `minOrthologIdentity`, k-mer coverage ≥ 0.5 [2] and, for nucleotide pairs of 50 nt or more, BLASTN-style E-value ≤ 1e-6 [2] (see Reciprocal_Best_Hits). It is not Tettelin's alignment criterion (≥ 50% conservation over ≥ 50% length) [1].
+- Syntenic-block report rule: MCScanX score ≥ 250 and E-value < 1e-5 [4] — so `OverallSynteny` is non-zero only with a significant run (7 or more isolated collinear orthologs).
 
 ### 4.3 Complexity
 
@@ -98,35 +100,37 @@ Both gene lists must be non-null (`ArgumentNullException` otherwise). Empty list
 
 **Implementation location:** [ComparativeGenomics.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs)
 
-- `ComparativeGenomics.CompareGenomes(...)`: aggregator producing the core/dispensable partition, OverallSynteny, orthologs, blocks, and rearrangements.
+- `ComparativeGenomics.CompareGenomes(...)`: aggregator producing the core/dispensable partition, OverallSynteny, orthologs, blocks, and rearrangements. Second overload: same analysis on supplied ortholog pairs.
+- MCP `compare_genomes`: `orthologMethod` `kmer` (default) or `alignment` (proteins); `circularChromosomes`.
 - Delegates to `FindReciprocalBestHits`, `FindSyntenicBlocks`, `DetectRearrangements`.
 
 ### 5.2 Current Behavior
 
-The conserved set is the RBH matching; `ConservedGenes == Orthologs.Count` by construction. `GenomeSpecificGenes_i` count genes of genome i absent from the matching. `OverallSynteny` sums `GeneCount` over reported syntenic blocks and divides by the smaller genome size, clamped to 1. A search/matching reuse note: ortholog detection uses alignment-free k-mer Jaccard (not the suffix tree) because it is a scoring-based all-vs-all similarity, not exact substring location; the syntenic-block and ANI/dot-plot siblings already reuse the repository suffix tree where exact matching applies.
+With the default overload the conserved set is the k-mer RBH matching. `GenomeSpecificGenes_i` count genes of genome i absent from every pair. Ortholog detection uses alignment-free k-mer Jaccard (not the suffix tree) because it is a scoring-based all-vs-all similarity, not exact substring location.
 
 ### 5.3 Conformance to Theory / Spec
 
-**Implemented (verbatim from the cited theory/spec):**
+**Implemented (from the cited theory/reference):**
 
-- Core genome = genes present in both genomes; dispensable = genes unique to one genome [1].
-- Conserved genes = reciprocal best hits [2][3].
-- OverallSynteny = fraction of syntenic genes [4][5].
+- Core genome = genes present in both genomes; dispensable = genes unique to one genome [1]; co-orthologs supplied to the second overload are all core.
+- Conserved genes = reciprocal best hits [2][3]; the bit-score criterion on proteins via `FindOrthologsByAlignment`.
+- OverallSynteny = MCScanX collinear genes / all genes [4] (verified against the compiled MCScanX program).
 
 **Intentionally simplified:**
 
-- Ortholog similarity: alignment-free 5-mer Jaccard (id ≥ 0.3, coverage ≥ 0.5) instead of a BLAST/Needleman–Wunsch alignment; **consequence:** the 50%/50% conservation gate [1][2] is approximated, but identical sequences pass and disjoint sequences fail, so the partition is unaffected for clear cases.
+- Default ortholog similarity: alignment-free 5-mer Jaccard (id ≥ 0.3, coverage ≥ 0.5) with a BLASTN-style significance gate instead of an alignment score; **consequence:** diverged genes are reported as genome-specific. Use the second overload with alignment-based pairs.
 
 **Not implemented:**
 
-- Multi-genome (≥3) pan-genome accumulation curves; **users should rely on:** dedicated pan-genome tools (Roary, PEPPAN); this method is strictly pairwise.
+- Tettelin's two genome-level searches (genes against the whole genome DNA, to find unannotated genes) [1]: the inputs are gene lists only.
+- Multi-genome (≥3) pan-genome: see `PanGenomeAnalyzer`; this method is strictly pairwise.
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Alignment-free ortholog similarity | Assumption | Approximates the 50%/50% gate | accepted | Inherited from COMPGEN-RBH-001 (Assumption 1). |
-| 2 | OverallSynteny needs ≥5 collinear anchors | Assumption | Synteny can read 0 with few conserved orthologs | accepted | MCScanX default score ≥ 250 [4]. |
+| 1 | Alignment-free default ortholog similarity | Assumption | Diverged genes missed | accepted | Alignment-based pairs can be supplied. |
+| 2 | OverallSynteny needs a significant collinear run (≥7 isolated anchors) | Assumption | Synteny can read 0 with few conserved orthologs | accepted | MCScanX defaults score ≥ 250, E < 1e-5 [4]. |
 
 ## 6. Edge Cases and Limitations
 
@@ -137,12 +141,12 @@ The conserved set is the RBH matching; `ConservedGenes == Orthologs.Count` by co
 | Both genomes empty | All counts 0, empty collections, OverallSynteny 0 | No ortholog pairs possible. |
 | No shared genes | ConservedGenes 0; all genes genome-specific | "genes unique to each strain" [1]. |
 | All genes shared | GenomeSpecific 0 for both | All core [1]. |
-| < 5 collinear orthologs | Conserved > 0 but OverallSynteny 0 | MCScanX block threshold [4]. |
+| < 7 isolated collinear orthologs | Conserved > 0 but OverallSynteny 0 | MCScanX score and E-value thresholds [4]. |
 | null genome list | ArgumentNullException | Contract. |
 
 ### 6.2 Limitations
 
-Pairwise only (no pan-genome growth curves). Ortholog detection is alignment-free, so highly diverged but truly orthologous genes below the k-mer gate may be miscounted as genome-specific. `OverallSynteny` reflects the MCScanX reporting threshold rather than every collinear pair.
+Pairwise only (no pan-genome growth curves). Default ortholog detection is alignment-free, so highly diverged but truly orthologous genes below the k-mer gate may be miscounted as genome-specific. `OverallSynteny` reflects the MCScanX reporting threshold rather than every collinear pair. Rearrangements use single-copy markers only.
 
 ## 7. Examples and Related Material
 
@@ -173,4 +177,4 @@ var r = ComparativeGenomics.CompareGenomes(g1, g2);
 2. Moreno-Hagelsieb G, Latimer K. 2008. Choosing BLAST options for better detection of orthologs as reciprocal best hits. *Bioinformatics* 24(3):319–324. https://doi.org/10.1093/bioinformatics/btm585
 3. Tatusov RL, Koonin EV, Lipman DJ. 1997. A genomic perspective on protein families. *Science* 278(5338):631–637. https://doi.org/10.1126/science.278.5338.631
 4. Wang Y, Tang H, DeBarry JD, et al. 2012. MCScanX: a toolkit for detection and evolutionary analysis of gene synteny and collinearity. *Nucleic Acids Research* 40(7):e49. https://doi.org/10.1093/nar/gkr1293
-5. Synteny — an overview. ScienceDirect Topics. https://www.sciencedirect.com/topics/biochemistry-genetics-and-molecular-biology/synteny (accessed 2026-06-14); Wikipedia, "Synteny", https://en.wikipedia.org/wiki/Synteny (accessed 2026-06-14).
+5. MCScanX source, `out_utils.cc` `print_align`, https://raw.githubusercontent.com/wyp1125/MCScanX/master/out_utils.cc (accessed 2026-12-23).

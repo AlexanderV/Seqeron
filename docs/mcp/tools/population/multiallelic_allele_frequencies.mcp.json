@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "multiallelic_allele_frequencies",
+  "serverName": "Population",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PopulationGeneticsAnalyzer.CalculateAlleleFrequencies(genotypeCalls)",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Frequency of every allele at one locus (any number of alleles, any ploidy) from per-individual genotype calls, as scikit-allel count_alleles().to_frequencies(). A call lists the allele indices an individual carries (0 = reference, 1.. = alternates, as VCF GT); a negative index is a missing allele and is excluded. Element i is the frequency of allele i, up to the highest observed index; empty when no allele is called.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "genotypeCalls": {
+        "type": "array",
+        "description": "One genotype call per individual: the allele indices it carries (negative = missing).",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "required": [
+      "genotypeCalls"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "frequencies": {
+        "type": "array",
+        "description": "Element i is the frequency of allele index i.",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "frequencies"
+    ]
+  },
+  "errors": [
+    {
+      "code": 2001,
+      "message": "A genotype call cannot be null."
+    },
+    {
+      "code": 2002,
+      "message": "Allele indices are limited to 100000."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three alleles, one missing allele",
+      "input": {
+        "genotypeCalls": [
+          [
+            0,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            -1,
+            0
+          ]
+        ]
+      },
+      "output": {
+        "frequencies": [
+          0.4,
+          0.2,
+          0.4
+        ]
+      }
+    }
+  ]
+}

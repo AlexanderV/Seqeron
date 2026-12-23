@@ -328,7 +328,8 @@ public record MethylationSiteDto(
     string Type,
     string Context,
     double MethylationLevel,
-    int Coverage);
+    int Coverage,
+    bool ReverseStrand = false);
 
 /// <summary>Position-level methylation entry within a profile.</summary>
 public record MethylationByPositionDto(int Position, double Level);
@@ -346,8 +347,38 @@ public record MethylationProfileDto(
 /// <summary>CpG island record.</summary>
 public record CpGIslandDto(int Start, int End, double GcContent, double CpGRatio);
 
-/// <summary>Bisulfite read input.</summary>
-public record BisulfiteReadDto(string ReadSequence, int StartPosition);
+/// <summary>
+/// Bisulfite read input (<c>ReverseStrand</c> = read of the original bottom strand, G→A in forward orientation;
+/// <c>ComplementaryStrand</c> = CTOT/CTOB read; <c>Qualities</c> = Phred+33 in the orientation of <c>ReadSequence</c>).
+/// </summary>
+public record BisulfiteReadDto(
+    string ReadSequence, int StartPosition, bool ReverseStrand = false, bool ComplementaryStrand = false, string? Qualities = null);
+
+/// <summary>A bisulfite read pair (mates 1 and 2 of one fragment).</summary>
+public record BisulfiteReadPairDto(BisulfiteReadDto Read1, BisulfiteReadDto Read2);
+
+/// <summary>One M-bias table row (position is 1-based in the trimmed read, in sequencing orientation).</summary>
+public record MBiasPositionDto(
+    int ReadNumber, string Context, int Position, int Methylated, int Unmethylated, double? MethylationLevel);
+
+/// <summary>Result of bisulfite_mbias.</summary>
+public record BisulfiteMBiasResult(IReadOnlyList<MBiasPositionDto> Positions);
+
+/// <summary>Aligned sequencing read or fragment (0-based, half-open) for call_peaks.</summary>
+public record ReadIntervalDto(string Chromosome, int Start, int End, bool ReverseStrand = false);
+
+/// <summary>A peak of call_peaks (MACS3 narrowPeak; summit is an absolute position).</summary>
+public record CalledPeakDto(
+    string Chromosome, int Start, int End, int Summit, double Pileup, double FoldEnrichment, double PValueScore, double QValueScore);
+
+/// <summary>A segment of the call_peaks score tracks.</summary>
+public record PeakTrackSegmentDto(
+    string Chromosome, int Start, int End, double Treatment, double Lambda, double PValueScore, double QValueScore);
+
+/// <summary>Result of call_peaks.</summary>
+public record CallPeaksResult(
+    IReadOnlyList<CalledPeakDto> Peaks, double FragmentSize, int TagSize, long TreatmentTotal, long ControlTotal,
+    IReadOnlyList<int> AlternativeFragmentSizes, IReadOnlyList<PeakTrackSegmentDto>? Track);
 
 /// <summary>Differentially methylated region.</summary>
 public record DmrDto(
@@ -356,7 +387,8 @@ public record DmrDto(
     double MeanDifference,
     double PValue,
     int CpGCount,
-    string Annotation);
+    string Annotation,
+    double QValue);
 
 /// <summary>Histone modification interval (input to annotation).</summary>
 public record HistoneModificationInputDto(int Start, int End, string Mark, double Signal);
@@ -378,15 +410,22 @@ public record AccessibilityRegionDto(
     int End,
     double AccessibilityScore,
     string PeakType,
-    IReadOnlyList<string> NearbyGenes);
+    IReadOnlyList<string> NearbyGenes,
+    int SummitPosition = 0);
 
-/// <summary>Allele-specific methylation gene input for imprinting prediction.</summary>
+/// <summary>Allele-specific methylation gene input for imprinting prediction.
+/// <c>ProbeCount</c> (informative probes in the region) is required only by the Court2014 criterion.</summary>
 public record ImprintedGeneInputDto(
     string GeneId,
     int Start,
     int End,
     double MaternalMethylation,
-    double PaternalMethylation);
+    double PaternalMethylation,
+    int? ProbeCount = null,
+    double? NormalMethylation = null);
+
+/// <summary>Genomic interval (gene/feature id, 0-based half-open [Start, End)) used to populate nearbyGenes of accessible regions.</summary>
+public record GeneIntervalInputDto(string Id, int Start, int End);
 
 /// <summary>Predicted imprinted gene output.</summary>
 public record ImprintedGeneDto(
@@ -537,6 +576,17 @@ public record ClassifyPreMiRnaMiPredResult(
     bool IsHairpinLike, int BasePairs, bool HasMultiloop, int Length,
     double? PValue, IReadOnlyList<double>? Features, int RealVotes, int TreeCount,
     double? RealProbability, bool IsPreMiRna, int Seed, int ShuffleCount);
+
+/// <summary>
+/// Result of classify_pre_mirna_micropred. <c>Found</c> is false when nothing remains of the sequence or a feature is
+/// undefined (then <c>Features</c> and <c>ScaledFeatures</c> are null). <c>Features</c> are the 21 raw features in the SVM order
+/// (%(C+G), MFEI1, MFEI2, dG, dQ, dF, zD, NEFE, Diff, dS, dS/L, Avg_BP_Stems, (A-U)/L, (G-C)/L, (G-U)/L, %(A-U)/stems,
+/// %(G-C)/stems, %(G-U)/stems, MFEI3, MFEI4, Diversity).
+/// </summary>
+public record ClassifyPreMiRnaMicroPredResult(
+    bool Found, string Sequence, string DotBracket, double FreeEnergy,
+    IReadOnlyList<double>? Features, IReadOnlyList<double>? ScaledFeatures, double DecisionValue,
+    bool IsPreMiRna, int Seed, int ShuffleCount);
 
 /// <summary>Result of compute_mipred_features: the 34 features V1..V34.</summary>
 public record ComputeMiPredFeaturesResult(IReadOnlyList<double> Features);
@@ -826,7 +876,14 @@ public record StructuralVariantDto(
     int Length,
     double Quality,
     int SupportingReads,
-    string? InsertedSequence);
+    string? InsertedSequence)
+{
+    /// <summary>Chromosome of the second breakend of an interchromosomal event; null otherwise.</summary>
+    public string? Chromosome2 { get; init; }
+
+    /// <summary>BreakDancer size estimate (mean |insert| minus library mean) of a paired-end call.</summary>
+    public int? SizeEstimate { get; init; }
+}
 
 /// <summary>A breakpoint joining two genomic loci.</summary>
 public record BreakpointDto(
@@ -837,7 +894,14 @@ public record BreakpointDto(
     int Position2,
     char Strand2,
     int SupportingReads,
-    double Quality);
+    double Quality)
+{
+    /// <summary>SV type implied by the breakend orientations; null for a one-sided junction.</summary>
+    public string? Type { get; init; }
+
+    /// <summary>Mean inserted length of a split-read insertion call, otherwise null.</summary>
+    public int? InsertionLength { get; init; }
+}
 
 /// <summary>A copy-number segment.</summary>
 public record CopyNumberSegmentDto(
@@ -868,7 +932,20 @@ public record SplitReadDto(
     int PrimaryPosition,
     int SupplementaryPosition,
     int ClipLength,
-    string ClippedSequence);
+    string ClippedSequence)
+{
+    /// <summary>Clipped end of the alignment: "Left", "Right" or "Unknown" (default).</summary>
+    public string ClipSide { get; init; } = "Unknown";
+}
+
+/// <summary>SAM fields of one alignment record (primary, supplementary or secondary).</summary>
+public record SamAlignmentInputDto(
+    string ReadName,
+    int Flag,
+    string Chromosome,
+    int Position,
+    int MappingQuality,
+    string Cigar);
 
 /// <summary>SV annotation against gene/exon models.</summary>
 public record SvAnnotationDto(
@@ -877,7 +954,11 @@ public record SvAnnotationDto(
     IReadOnlyList<string> AffectedExons,
     string FunctionalImpact,
     double PopulationFrequency,
-    bool IsPathogenic);
+    bool IsPathogenic)
+{
+    /// <summary>VEP (Sequence Ontology) consequence terms, most severe first.</summary>
+    public IReadOnlyList<string> Consequences { get; init; } = Array.Empty<string>();
+}
 
 // ================================
 // StructuralVariantAnalyzer — input DTOs
@@ -936,6 +1017,9 @@ public record FindSplitReadsResult(IReadOnlyList<SplitReadDto> Reads);
 /// <summary>Result of cluster_split_reads.</summary>
 public record ClusterSplitReadsResult(IReadOnlyList<BreakpointDto> Breakpoints);
 
+/// <summary>Result of find_split_read_breakpoints.</summary>
+public record FindSplitReadBreakpointsResult(IReadOnlyList<BreakpointDto> Breakpoints);
+
 /// <summary>Result of segment_copy_number.</summary>
 public record SegmentCopyNumberResult(IReadOnlyList<CopyNumberSegmentDto> Segments);
 
@@ -964,8 +1048,8 @@ public record FindMicrohomologyResult(int MicrohomologyLength, string Sequence);
 // TranscriptomeAnalyzer — shared / input DTOs
 // ================================
 
-/// <summary>Raw count input for TPM/FPKM quantification.</summary>
-public record GeneCountInputDto(string GeneId, double RawCount, int Length);
+/// <summary>Raw count input for TPM/FPKM quantification; <c>EffectiveLength</c> replaces <c>Length</c> in the formulas when given.</summary>
+public record GeneCountInputDto(string GeneId, double RawCount, int Length, double? EffectiveLength = null);
 
 /// <summary>Per-gene expression record (TPM, FPKM, raw count, length).</summary>
 public record GeneExpressionDto(
@@ -984,9 +1068,9 @@ public record DiffExprInputDto(
 /// <summary>Differential-expression result for a single gene.</summary>
 public record DifferentialExpressionDto(
     string GeneId,
-    double Log2FoldChange,
-    double PValue,
-    double AdjustedPValue,
+    [property: System.Text.Json.Serialization.JsonNumberHandling(System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals)] double Log2FoldChange,
+    [property: System.Text.Json.Serialization.JsonNumberHandling(System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals)] double PValue,
+    [property: System.Text.Json.Serialization.JsonNumberHandling(System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals)] double AdjustedPValue,
     bool IsSignificant,
     string Regulation);
 
@@ -1004,7 +1088,8 @@ public record EnrichmentResultDto(
     int OverlappingGenes,
     double EnrichmentScore,
     double PValue,
-    IReadOnlyList<string> Genes);
+    IReadOnlyList<string> Genes,
+    double AdjustedPValue);
 
 /// <summary>Inclusion/skipping read counts for a candidate skipped exon.</summary>
 public record SkippedExonInputDto(
@@ -1012,7 +1097,9 @@ public record SkippedExonInputDto(
     int ExonStart,
     int ExonEnd,
     double InclusionReads,
-    double SkippingReads);
+    double SkippingReads,
+    double InclusionEffectiveLength = 0,
+    double SkippingEffectiveLength = 0);
 
 /// <summary>Two-condition PSI input for differential splicing.</summary>
 public record SplicingComparisonInputDto(
@@ -1098,7 +1185,8 @@ public record CalculateTpmResult(IReadOnlyList<GeneExpressionDto> Expressions);
 public record QuantileNormalizeResult(IReadOnlyList<IReadOnlyList<double>> Normalized);
 
 /// <summary>Result of log2_transform.</summary>
-public record Log2TransformResult(IReadOnlyList<double> Transformed);
+public record Log2TransformResult(
+    [property: System.Text.Json.Serialization.JsonNumberHandling(System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals)] IReadOnlyList<double> Transformed);
 
 /// <summary>Result of differential_expression.</summary>
 public record DifferentialExpressionResult(IReadOnlyList<DifferentialExpressionDto> Results);
@@ -1106,8 +1194,12 @@ public record DifferentialExpressionResult(IReadOnlyList<DifferentialExpressionD
 /// <summary>Result of over_representation_analysis.</summary>
 public record OverRepresentationAnalysisResult(IReadOnlyList<EnrichmentResultDto> Results);
 
-/// <summary>Result of enrichment_score.</summary>
-public record EnrichmentScoreResult(double Score);
+/// <summary>Result of enrichment_score; the optional values are null without permutations.</summary>
+public record EnrichmentScoreResult(
+    double Score,
+    [property: System.Text.Json.Serialization.JsonNumberHandling(System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals)] double? NormalizedScore = null,
+    double? PValue = null,
+    IReadOnlyList<string>? LeadingEdge = null);
 
 /// <summary>Result of find_skipped_exon_events.</summary>
 public record FindSkippedExonEventsResult(IReadOnlyList<SplicingEventDto> Events);
@@ -1138,7 +1230,7 @@ public record RnaseqQualityMetricsResult(
     int DetectedGenes);
 
 /// <summary>Result of perform_pca.</summary>
-public record PerformPcaResult(IReadOnlyList<PcaPointDto> Points);
+public record PerformPcaResult(IReadOnlyList<PcaPointDto> Points, IReadOnlyList<double> ExplainedVarianceRatio);
 
 /// <summary>Result of assign_targetscan_utr_bin: bin 1-10, the median per-position branch length (null when the reference row has no nucleotide) and the 10 bin lower bounds (bundled generic tree).</summary>
 public record AssignTargetScanUtrBinResult(int Bin, double? MedianBranchLength, IReadOnlyList<double> BinThresholds);

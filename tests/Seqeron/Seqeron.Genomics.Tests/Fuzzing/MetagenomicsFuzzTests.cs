@@ -132,9 +132,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     and |A∩B| = |A∪B| ⇒ Jaccard = 0 (INV-JACCARD-02). — §6.1 (Identical).
 ///   • Empty samples / all-zero abundances → the union has no positively-present
 ///     taxon and the summed abundance is 0. KEY div-by-zero boundary: Bray-Curtis
-///     guards `sumTotal &gt; 0 ? … : 0` (line 624) and Jaccard guards `total &gt; 0
-///     ? … : 0` (line 630), so BOTH return 0 with NO DivideByZero on the empty
-///     union. — §3.3, §6.1 (Empty dictionaries or all-zero abundances).
+///     is 0/0 = NaN (SciPy braycurtis / scikit-bio) and Jaccard is 0, with no
+///     exception. — §3.3, §6.1 (Empty dictionaries or all-zero abundances).
 ///   • Single-species samples →
 ///       – same single species, equal abundance → identical ⇒ both 0;
 ///       – same single species, different abundance → Jaccard = 0 (same set) but
@@ -144,13 +143,10 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///         (INV-JACCARD-03), the maximal dissimilarity. — §6.1 (No shared taxa).
 ///   • Symmetry: d(a,b) = d(b,a) for both metrics (the formulas are symmetric in
 ///     the two samples — §2). All dissimilarities lie in [0, 1] (INV-BRAY-01,
-///     INV-JACCARD-01). UniFracDistance is a hard-coded 0 placeholder (§5.4).
+///     INV-JACCARD-01). UniFracDistance is NaN without a tree (§5.4).
 ///
-/// NB — null guards: CalculateBetaDiversity does NOT null-check its sample maps
-/// (it dereferences `sample1.Keys` directly, line 578); a null map would throw a
-/// raw NullReferenceException. That is outside the documented BE contract for this
-/// row (empty/all-zero is the boundary, not null), so these tests pin the
-/// documented empty-map behavior and do not assert on null inputs.
+/// Null maps and negative / non-finite abundances are rejected (ArgumentNullException /
+/// ArgumentOutOfRangeException), as scikit-bio rejects negative counts.
 ///
 /// Positive sanity: a known asymmetric pair pins EXACT Bray-Curtis and Jaccard
 /// against the documented formulas — sample1 {A:3, B:1} vs sample2 {A:1, C:3}:
@@ -1083,18 +1079,22 @@ public class MetagenomicsFuzzTests
     // ───────────────────────────────────────────────────────────────────────
     // Fuzz target: EMPTY / ALL-ZERO SAMPLES (BE) — the KEY div-by-zero boundary.
     // An empty union (or all-zero abundances) has no positively-present taxon and
-    // a total abundance of 0. Both metrics GUARD their denominators and return 0
-    // with NO DivideByZeroException on the 0 denominator. — Beta_Diversity.md §3.3.
+    // a total abundance of 0: Bray-Curtis is 0/0 = NaN and Jaccard 0 (SciPy), with
+    // no exception. Negative abundances are rejected. — Beta_Diversity.md §3.3.
     // ───────────────────────────────────────────────────────────────────────
     [Test]
-    public void CalculateBetaDiversity_EmptyAndAllZeroSamples_DefinedZeroNoDivByZero()
+    public void CalculateBetaDiversity_EmptyAndAllZeroSamples_UndefinedBrayCurtisZeroJaccard()
     {
         var empty = new Dictionary<string, double>();
-        var allZero = new Dictionary<string, double> { ["a"] = 0.0, ["b"] = 0.0, ["c"] = -2.0 };
+        var allZero = new Dictionary<string, double> { ["a"] = 0.0, ["b"] = 0.0, ["c"] = 0.0 };
         var nonEmpty = new Dictionary<string, double> { ["a"] = 5.0, ["b"] = 1.0 };
 
+        Action negative = () => MetagenomicsAnalyzer.CalculateBetaDiversity(
+            "a", new Dictionary<string, double> { ["c"] = -2.0 }, "b", nonEmpty);
+        negative.Should().Throw<ArgumentOutOfRangeException>("abundances are non-negative");
+
         // empty vs empty, all-zero vs all-zero, empty vs all-zero — every pairing
-        // of "no informative comparison" must return 0/0 without dividing by zero.
+        // of "no informative comparison" must be handled without an exception.
         var noInfoPairs = new[]
         {
             (empty, empty),
@@ -1109,10 +1109,9 @@ public class MetagenomicsFuzzTests
             Action act = () => r = MetagenomicsAnalyzer.CalculateBetaDiversity("a", a, "b", b);
 
             act.Should().NotThrow(
-                "an empty / all-zero union must guard both denominators — no DivideByZero (§3.3)");
+                "an empty / all-zero union is accepted input (§3.3)");
 
-            r.BrayCurtis.Should().Be(0.0,
-                "Σtotal = 0 ⇒ Bray-Curtis guard returns 0, never NaN or a division by zero");
+            double.IsNaN(r.BrayCurtis).Should().BeTrue("Σtotal = 0 ⇒ Bray-Curtis is 0/0, as SciPy");
             r.JaccardDistance.Should().Be(0.0,
                 "the union has no positive taxon ⇒ Jaccard guard returns 0");
             r.SharedSpecies.Should().Be(0);
@@ -1221,6 +1220,9 @@ public class MetagenomicsFuzzTests
             };
             act.Should().NotThrow($"iteration {iter} must not crash or divide by zero");
 
+            if (!a.Values.Concat(b.Values).Any(x => x > 0) || !a.Values.Any(x => x > 0))
+                continue; // Bray-Curtis 0/0 is covered by the empty-sample test
+
             foreach (var d in new[] { rab.BrayCurtis, rab.JaccardDistance })
             {
                 double.IsNaN(d).Should().BeFalse("dissimilarity is never NaN");
@@ -1278,7 +1280,7 @@ public class MetagenomicsFuzzTests
         swapped.BrayCurtis.Should().BeApproximately(r.BrayCurtis, 1e-12);
         swapped.JaccardDistance.Should().BeApproximately(r.JaccardDistance, 1e-12);
 
-        r.UniFracDistance.Should().Be(0.0, "UniFrac is a hard-coded 0 placeholder — §5.4");
+        double.IsNaN(r.UniFracDistance).Should().BeTrue("UniFrac is not computed without a tree — §5.4");
     }
 
     #endregion

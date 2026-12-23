@@ -54,7 +54,7 @@ ORIGIN
     {
         var result = ParsersTools.GenBankParse(TestGenBank);
 
-        Assert.That(result.Records[0].Definition, Is.EqualTo("Test sequence for unit testing."));
+        Assert.That(result.Records[0].Definition, Is.EqualTo("Test sequence for unit testing"));
         Assert.That(result.Records[0].Accession, Is.EqualTo("TEST001"));
         Assert.That(result.Records[0].Version, Is.EqualTo("TEST001.1"));
     }
@@ -393,5 +393,19 @@ ORIGIN
             "Location 1..5 must extract at least 5 bases");
         Assert.That(result.Sequence.ToUpper(), Does.StartWith("ACGTA"),
             "First 5 bases from ORIGIN should be ACGTA");
+    }
+
+    [Test]
+    public void GenBankLocationTools_ReportSegments_AndRejectUnusableLocations()
+    {
+        var location = ParsersTools.GenBankParseLocation("join(complement(4..6),<10..12)");
+
+        Assert.That(location.Segments.Select(s => (s.Start, s.End, s.IsComplement)),
+            Is.EqualTo(new[] { (4, 6, true), (10, 12, false) }));
+        Assert.That(location.Is5PrimePartial, Is.True);
+        Assert.That(ParsersTools.GenBankParseLocation("3^4").Length, Is.EqualTo(0));
+        Assert.That(ParsersTools.GenBankParseLocation("nonsense").Length, Is.EqualTo(0));
+        Assert.Throws<ArgumentException>(() => ParsersTools.GenBankExtractSequence(TestGenBank, "nonsense"));
+        Assert.Throws<ArgumentException>(() => ParsersTools.GenBankExtractSequence(TestGenBank, "J00194.1:1..5"));
     }
 }

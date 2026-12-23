@@ -1,0 +1,48 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+E01	the extension loop reads one symbol too far (<= for <)	MsEngine.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+27)	100
+E04	the edge symbol must differ (inverted)	MsEngine.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+12)	127
+E08	a start is left undecided one symbol before the end of the chunk	MsEngine.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Convention08_TheQueryOffsetOfAStream_IsAddedToEveryQueryStart;AStartWhoseMatchReachesTheEndOfTheChunk_IsDecidedByTheNextCall (+3)	103
+E11	the interval of an empty match starts at 1	MsEngine.cs	killed	1	yes	Convention01_TheEmptyText_GivesZeroLengthEvents;ZeroLength_MapsToCountZero;Fill_EqualsOracle_Lengths_Counts_Positions (+2)	97
+E14	the interval is handed over with its bounds swapped	MsEngine.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+9)	106
+E17	the match does not shorten at the link	MsEngine.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+17)	104
+E21	the locus after the link is not taken	MsEngine.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+8)	114
+E25	the match length is not kept in the state	MsEngine.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Convention06_AStreamUsedAfterFinishOrDispose_IsRefused;Convention08_TheQueryOffsetOfAStream_IsAddedToEveryQueryStart (+6)	103
+E28	the state is read without the offset of the stream	MsEngine.cs	killed	1	yes	Convention08_TheQueryOffsetOfAStream_IsAddedToEveryQueryStart	70
+E31	the state of a stream begins with the offset 1	MsEngine.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+11)	110
+V02	the root interval ends at n - 1	MsNavigators.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+13)	76
+V12	narrow TryChild: the child interval is read with its bounds swapped	MsNavigators.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+23)	58
+V16	narrow TryChild: the node is handed to the navigator without its last-child flag	MsNavigators.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+20)	95
+V22	narrow Link: the first bound reads PSI of the last rank	MsNavigators.cs	SURVIVED	2	-		293
+V26	narrow Link: the pyramid is asked for the threshold plus one	MsNavigators.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+14)	69
+V30	narrow Link: the position is read at the right border	MsNavigators.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True) (+7)	107
+V34	narrow Link: a leaf has the depth of its suffix without the terminator	MsNavigators.cs	SURVIVED	2	-		147
+V40	narrow Link: the check of a damaged parent depth is dropped (a container whose pyramid is damaged is walked)	MsNavigators.cs	BUILD-FAIL	-	-	S1481	77
+W11	long TextAt: a negative position is a symbol (the unsigned comparison dropped)	MsNavigators.cs	SURVIVED	2	-		156
+W20	long Link: the second bound reads PSI of the first rank	MsNavigators.cs	SURVIVED	2	-		137
+W26	long Link: the parent depth is the smaller of the two borders	MsNavigators.cs	SURVIVED	2	-		147
+W33	long Link: the check of the parent depth is dropped	MsNavigators.cs	BUILD-FAIL	-	-	S1481	109
+N02	narrowing: the query start in the loop	MsEngine.cs	killed	3	no	TheFarStart_ChainOfA_QueryStartsAbove2e31	118
+N05	narrowing: the length handed to the sink	MsEngine.cs	killed	3	no	TheDeepStream_ChainOfA_At2e31Plus10	286
+N09	narrowing: the query position of the symbol read	MsEngine.cs	SURVIVED	3	-		218
+N13	narrowing: the locus after a link (the depth)	MsEngine.cs	SURVIVED	3	-		128
+N22	narrowing: the left border (long navigator)	MsNavigators.cs	SURVIVED	3	-		99
+N40	narrowing: the query offset of the stream	MatchingStatisticsStream.cs	killed	1	yes	Convention08_TheQueryOffsetOfAStream_IsAddedToEveryQueryStart	97
+S02	Stream with strands: the reverse strand is walked for the forward mode	MatchingStatistics.cs	killed	1	yes	Convention04_ALetterWithoutAComplement_IsRefusedByName_BeforeAnyMatching;Convention11_TheReverseCoordinate_IsTheForwardCoordinateOfTheMatch;TheStrandModes_EqualTheOracle_OnBothAlphabets(False) (+2)	101
+S07	Stream with strands: the complement is not needed for the reverse mode	MatchingStatistics.cs	killed	1	yes	Convention04_ALetterWithoutAComplement_IsRefusedByName_BeforeAnyMatching;TheStrandModes_EqualTheOracle_OnBothAlphabets(False)	100
+S13	the adapter is built with the wrong query length	MatchingStatistics.cs	killed	1	yes	Convention11_TheReverseCoordinate_IsTheForwardCoordinateOfTheMatch;TheStrandModes_EqualTheOracle_OnBothAlphabets(False);TheStrandModes_EqualTheOracle_OnBothAlphabets(True)	87
+S17	Fill with counts: the count of a match is hi - lo	MatchingStatistics.cs	killed	1	yes	ZeroLength_MapsToCountZero;Fill_EqualsOracle_Lengths_Counts_Positions;Fill_IsASinkOverTheOneLoop	105
+S23	Fill with strand: the complement is not required for the reverse strand	MatchingStatistics.cs	SURVIVED	2	-		197
+S29	Locate: the skip is not applied	MatchingStatistics.cs	killed	1	yes	Convention13_Locate_PagesTheIntervalThroughTheSuffixArray	127
+S36	RequireComplements: the first letter is not looked at	MatchingStatistics.cs	killed	1	yes	TheStrandModes_EqualTheOracle_OnBothAlphabets(False)	136
+S44	the anchors with strands: the forward anchors are lost (the adapter is not taken back)	MatchingStatistics.cs	SURVIVED	2	-		197
+A02	the right end before the first event is 0 (a stream with an offset: the first run begins early)	MatchingStatisticsAnchorSink.cs	SURVIVED	2	-		180
+A05	a run is closed one value early	MatchingStatisticsAnchorSink.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True)	101
+A09	the peak is the last of equal values (>= for >)	MatchingStatisticsAnchorSink.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(False);Anchors_OnTheStrands_EqualTheProductionAnchorsOfTheReverseComplement(True)	89
+A17	Complete does nothing when no run is in progress and nothing otherwise (the guard dropped: equivalent)	MatchingStatisticsAnchorSink.cs	equivalent-survived	2	-		170
+T01	Create: a negative offset is accepted	MatchingStatisticsStream.cs	killed	1	yes	Convention08_TheQueryOffsetOfAStream_IsAddedToEveryQueryStart	103
+T08	Feed: a disposed stream is fed	MatchingStatisticsStream.cs	killed	1	yes	Convention06_AStreamUsedAfterFinishOrDispose_IsRefused	90
+T14	Feed: the reverse chunk is walked as it is	MatchingStatisticsStream.cs	killed	1	yes	ChunkedStream_EqualsOneCall_ForChunkSizes1To17	92
+T19	the core: the chunk starts at 0	MatchingStatisticsStream.cs	killed	1	yes	Anchors_AsASinkOverTheStream_EqualTheProductionAnchors;Convention08_TheQueryOffsetOfAStream_IsAddedToEveryQueryStart;AStartWhoseMatchReachesTheEndOfTheChunk_IsDecidedByTheNextCall (+4)	90
+L01	the container without PSI is refused at PackHeapLimit (>= for >)	MsLimits.cs	killed	1	no	AContainerBuiltWithoutPsi_AbovePackHeapLimit_IsUnsupportedByName_WithTheNoteOfS25	76
+L05	the container with the RMQ section is refused	MsLimits.cs	BUILD-FAIL	-	-	IDE0060	105
+L14	the message does not name the n	MsLimits.cs	killed	1	no	AboveTheStatedN_IsUnsupportedByName;TheWideForm_HasItsOwnStatedN_BelowTheNarrowOne	117

@@ -4,7 +4,7 @@
 **Title:** Tree Comparison
 **Algorithm Group:** Phylogenetics
 **Status:** ☑ Complete
-**Last Updated:** 2026-03-08
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -14,6 +14,7 @@
 | Method | Class | Complexity |
 |--------|-------|------------|
 | `RobinsonFouldsDistance(PhyloNode, PhyloNode)` | PhylogeneticAnalyzer | O(n) |
+| `CalculateUnrootedRobinsonFoulds` / `CalculateNormalizedUnrootedRobinsonFoulds` | PhylogeneticAnalyzer | O(n) |
 | `FindMRCA(PhyloNode, string, string)` | PhylogeneticAnalyzer | O(n) |
 | `PatristicDistance(PhyloNode, string, string)` | PhylogeneticAnalyzer | O(n) |
 
@@ -90,6 +91,7 @@
 2. ∀T1, T2: RF(T1, T2) = RF(T2, T1)
 3. ∀T1, T2: RF(T1, T2) ≥ 0
 4. ∀T1, T2: RF(T1, T2) is even (for binary trees with same leaf set)
+6. Different leaf sets or repeated leaf names are rejected (ArgumentException); null trees (ArgumentNullException)
 5. ∀T1, T2: RF(T1, T2) ≤ 2(n-2) for rooted binary trees with n taxa
 
 ### MRCA
@@ -104,6 +106,16 @@
 4. ∀x, y: PD(x, y) = d(x, MRCA) + d(y, MRCA)
 
 ---
+
+## Review 2026-09 (B16)
+
+| ID | Test Case | Evidence Source | Expected |
+|----|-----------|-----------------|----------|
+| RF-V01 | Different leaf sets / repeated names | R&F 1981; phangorn, ape label checks | ArgumentException |
+| RF-V02 | Null tree (rooted RF) | contract | ArgumentNullException |
+| RF-V03 | Four pairs incl. names containing a vertical bar, polytomies, re-rooting | DendroPy 5.1.3 `symmetric_difference` | rooted/unrooted 2/2, 4/2, 6/0, 7/5 |
+| MRCA-V01 | Queried name on two leaves | ambiguity | ArgumentException |
+| PD-V01 | Five-taxon weighted tree with a root length | Biopython 1.89 `distance` | 0.5, 2.0, 2.9 |
 
 ## Audit Notes
 

@@ -14,11 +14,11 @@ Check if a genotype is heterozygous.
 
 ## Description
 
-Determines if a genotype string represents a heterozygous call (e.g., 0/1, 0|1, 1/2). This indicates the sample has two different alleles.
+Determines if a genotype string represents a heterozygous call (e.g., 0/1, 0|1, 1/2). At least two alleles differ (any ploidy, e.g. 0/0/1); a genotype with a missing allele (`./1`) is not heterozygous.
 
 ## Core Documentation Reference
 
-- Source: [VcfParser.cs#L554](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L554)
+- Source: [VcfParser.cs#L685](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/VcfParser.cs#L685)
 
 ## Input Schema
 

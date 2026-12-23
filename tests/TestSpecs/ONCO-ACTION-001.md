@@ -3,9 +3,9 @@
 **Test Unit ID:** ONCO-ACTION-001
 **Area:** Oncology
 **Algorithm:** Clinical Actionability Assessment (OncoKB Therapeutic Levels of Evidence)
-**Status:** ☐ In Progress
+**Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-15
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -19,6 +19,9 @@
 | 2 | OncoKB Therapeutic Levels of Evidence (V2) PDF | 3 | https://www.oncokb.org/content/files/levelOfEvidence/V2/LevelsOfEvidence.pdf | 2026-06-15 |
 | 3 | OncoKB Curation SOP v3 PDF | 3 | https://sop.oncokb.org/static/sop/OncoKB_Curation_Standard_Operating_Procedure_v3.pdf | 2026-06-15 |
 | 4 | oncokb-annotator README (HIGHEST_LEVEL columns) | 3 | https://github.com/oncokb/oncokb-annotator | 2026-06-15 |
+
+| 5 | oncokb/oncokb server source and unit tests, commit d9ef663 | 3 | https://github.com/oncokb/oncokb | 2026-12-23 |
+| 6 | OncoTree 2025_10_03 (CC BY 4.0) | 3 | https://github.com/cBioPortal/oncotree | 2026-12-23 |
 
 ### 1.2 Key Evidence Points
 
@@ -48,7 +51,14 @@
 | `AssessActionability(IEnumerable<VariantActionabilityInput>)` | OncologyAnalyzer | Canonical | Per-variant highest combined/sensitive/resistance level + NotActionable. |
 | `ClassifyActionabilityLevel(VariantActionabilityInput)` | OncologyAnalyzer | Canonical | Returns the single highest combined OncoKB level (or NotActionable) for one variant. |
 | `GetTherapyRecommendations(VariantActionabilityInput)` | OncologyAnalyzer | Delegate | Returns caller-supplied therapy associations ordered by descending level. |
-| `CompareLevels(OncoKbLevel, OncoKbLevel)` | OncologyAnalyzer | Internal | Ordering comparator; tested indirectly + smoke. |
+| `CompareLevels(OncoKbLevel, OncoKbLevel)` | OncologyAnalyzer | Canonical | Ordering comparator. |
+| `AssessTumorTypeActionability(...)` | OncologyAnalyzer | Canonical | Curated rows → levels in one tumor type. |
+| `GetDefaultPropagationLevel`, `ToFdaEvidenceLevel` | OncologyAnalyzer | Canonical | Single rules. |
+| `AssessDiagnosticImplications`, `AssessPrognosticImplications` | OncologyAnalyzer | Canonical | Dx / Px axes. |
+| `AssessSampleActionability(...)`, `GetStructuralVariantName(...)` | OncologyAnalyzer | Canonical | Sample level. |
+| `ParseProteinAlteration`, `NormalizeFusionName`, `GetExcludedAlterations` | OncologyAnalyzer | Canonical | Alteration names. |
+| `MatchAlteration`, `FindCategoryMembers`, `SelectEvidence`, `IsCancerHotspot` | OncologyAnalyzer | Canonical | Curated alterations that apply. |
+| `Parse`, `FindByName`, `FindMainType`, `BroaderTypes`, `CoveredTypes` | OncoTree, OncoTreeTumorType | Canonical | Tumor-type relations. |
 
 ---
 
@@ -91,7 +101,31 @@
 | S3 | GetTherapyRecommendations ordering | variant with {4, 1, 3A} drug rows | rows ordered Level1, Level3A, Level4 (desc) | Source 4 order |
 | S4 | GetTherapyRecommendations empty | variant with no associations | empty list (not null) | Annotator empty HIGHEST_LEVEL |
 
-### 4.3 COULD Tests (Nice to have)
+### 4.3 Tumor-type resolution (`OncologyAnalyzer_TumorTypeActionability_Tests`, added 2026-12-23)
+
+| ID | Test Case | Evidence |
+|----|-----------|----------|
+| T1 | Broader and covered tumor types, groups, mixed main type | TumorTypeUtilsTest (Source 5) |
+| T2 | Same therapy: published cases {1,1}, {1,2}, {3A,2}, {1,R1}, {2,R1}, {2,R2}, {4,R2}, exact type first | EvidenceUtilsTest |
+| T3 | R2 with sensitivity of a broader type → R2; R1 for a broader alteration loses | EvidenceUtils |
+| T4 | Default and curated propagation, exclusions, resistance not propagated | LevelUtils, EvidenceUtils |
+| T5 | KRAS Q61K in colorectal cancer: 3B and R1 | IndicatorUtilsTest |
+| T6 | 3B ties, order by priority and name, KIT order, no tumor type | EvidenceUtils, IndicatorUtils |
+| T7 | FDA mapping, Dx/Px, sample summary | FdaAlterationUtils, test_fda.tsv, process_clinical_data |
+| T8 | Invalid input | contract |
+| T9 | Sample lists of oncogenic, germline pathogenic and resistance variants; structural-variant names | annotator run, `action_annotator_sample_oracle.py` |
+| N1 | `ParseProteinAlteration`: 67 + 52 published rows, normalized spelling, names, supplied consequence, residue variants (`OncologyAnalyzer_ProteinAlterations_Tests`) | test_annotate_alterations.tsv, AnnotateAlterationTest, AlterationUtilsTest |
+| N2 | Same frameshift, fusion separator, exclusion clause | AlterationUtilsTest, FusionUtils |
+| X1 | Relevant alterations with their order: 67 published rows on catalogues rebuilt from the row names (`OncologyAnalyzer_AlterationMatching_Tests`) | FindRelevantAlterationsTest |
+| X2 | Assembly, related consequence, deletion in another notation, swapped fusion, exclusion clauses | FindRelevantAlterationsIndependentTest, AlterationUtilsTest |
+| X3 | Removal of alternative alleles (12 published cases), substitutions of a replacement, sorting | AlterationUtilsTest |
+| X4 | Hotspots: 26 rows, GRCh38 exceptions | HotspotUtilsTest, hotspots_v2_and_3d.txt |
+| X5 | Inferred effect, hotspot cap, pathogenicity, ranges of any variant, categories, tags, evidence without alleles | derived from IndicatorUtils, AlterationBoImpl, TagEvidenceMatcher |
+| S7 | Equal levels keep the input order (60 rows) | annotator columns |
+| S8 | Undefined level ranks as None | `LevelUtils.compareLevel` |
+| F1 | 2 000 random row sets: order independence, INV-07, INV-08 (`OncologyActionabilityFuzzTests`) | rules above |
+
+### 4.4 COULD Tests (Nice to have)
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
@@ -129,7 +163,7 @@
 
 ### 5.3 Consolidation Plan
 
-- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/OncologyAnalyzer_AssessActionability_Tests.cs` — all cases above.
+- **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/OncologyAnalyzer_AssessActionability_Tests.cs` — all cases above.
 - **Remove:** none (no prior tests).
 
 ### 5.4 Final State After Consolidation

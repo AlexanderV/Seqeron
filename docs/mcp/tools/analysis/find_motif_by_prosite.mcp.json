@@ -5,14 +5,18 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ProteinMotifFinder.FindMotifByProsite",
-  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L265",
-  "description": "Convert a PROSITE pattern to regex internally, then scan a protein sequence for its (overlapping) matches. The reported pattern id is the original PROSITE string.",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L398",
+  "description": "Convert a PROSITE pattern to regex internally, then scan a protein sequence for its (overlapping) matches. Reproduces ps_scan, including its -g/-v/-i/-x options. The reported pattern id is the original PROSITE string.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "proteinSequence": { "type": "string", "description": "Protein sequence", "minLength": 1 },
       "prositePattern": { "type": "string", "description": "PROSITE-format pattern", "minLength": 1 },
-      "motifName": { "type": "string", "description": "Motif display name (default Custom)", "default": "Custom" }
+      "motifName": { "type": "string", "description": "Motif display name (default Custom)", "default": "Custom" },
+      "nonGreedy": { "type": "boolean", "description": "ps_scan -g: ranges (n,m) take as few residues as possible (default false).", "default": false },
+      "noOverlaps": { "type": "boolean", "description": "ps_scan -v: continue after the end of a hit instead of one residue after its start (default false).", "default": false },
+      "allowIncludes": { "type": "boolean", "description": "ps_scan -i: also report hits that lie entirely inside the previous hit (default false).", "default": false },
+      "maxUnknownResidues": { "type": "integer", "description": "ps_scan -x: how many X of the sequence may lie on positions that accept specific residues; negative = no limit (default 0).", "default": 0 }
     },
     "required": ["proteinSequence", "prositePattern"]
   },

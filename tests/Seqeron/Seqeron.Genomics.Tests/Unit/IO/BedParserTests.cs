@@ -176,13 +176,17 @@ chr1	100	200";
         Assert.That(chr1.All(r => r.Chrom == "chr1"), Is.True);
     }
 
+    /// <summary>
+    /// Chromosome names are exact identifiers: bedtools 2.31.1 `intersect -a chr1:0-10 -b CHR1:5-8` reports nothing,
+    /// and the BEDv1 sort order is `LC_ALL=C sort -k1,1` (B20 F15).
+    /// </summary>
     [Test]
-    public void FilterByChrom_CaseInsensitive()
+    public void FilterByChrom_IsCaseSensitive()
     {
         var records = BedParser.Parse(SimpleBed3).ToList();
-        var chr1 = BedParser.FilterByChrom(records, "CHR1").ToList();
 
-        Assert.That(chr1, Has.Count.EqualTo(2));
+        Assert.That(BedParser.FilterByChrom(records, "CHR1").ToList(), Is.Empty);
+        Assert.That(BedParser.FilterByChrom(records, "chr1").ToList(), Has.Count.EqualTo(2));
     }
 
     [Test]
@@ -690,10 +694,10 @@ chr1	100	200";
     #region File I/O Tests
 
     [Test]
-    public void ParseFile_NonexistentFile_ReturnsEmpty()
+    public void ParseFile_NonexistentFile_Throws()
     {
-        var records = BedParser.ParseFile("nonexistent.bed").ToList();
-        Assert.That(records, Is.Empty);
+        // B20 F75: a missing file is an error (Biopython / pysam raise), not an empty result.
+        Assert.Throws<FileNotFoundException>(() => BedParser.ParseFile("nonexistent.bed").ToList());
     }
 
     [Test]
@@ -840,11 +844,11 @@ chr1	100	200";
         var record = records[0];
 
         // Feature length
-        int featureLength = record.ChromEnd - record.ChromStart; // 4000
+        long featureLength = record.ChromEnd - record.ChromStart; // 4000
 
         // Last block: starts at 3700 (relative), size 300
-        int lastBlockStart = record.BlockStarts![record.BlockCount!.Value - 1];
-        int lastBlockSize = record.BlockSizes![record.BlockCount!.Value - 1];
+        long lastBlockStart = record.BlockStarts![record.BlockCount!.Value - 1];
+        long lastBlockSize = record.BlockSizes![record.BlockCount!.Value - 1];
 
         Assert.That(lastBlockStart + lastBlockSize, Is.EqualTo(featureLength),
             "Final blockStart + final blockSize must equal feature length");

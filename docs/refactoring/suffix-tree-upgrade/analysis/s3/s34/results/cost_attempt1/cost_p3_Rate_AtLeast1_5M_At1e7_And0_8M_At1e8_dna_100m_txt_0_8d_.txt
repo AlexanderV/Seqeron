@@ -1,0 +1,19 @@
+Test run for <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+NUnit Adapter 4.6.0.0: Test execution started
+Running selected tests in <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+   NUnit3TestExecutor discovered 1 of 1 NUnit test cases using Current Discovery mode, Explicit run
+S34-COST size=1e8 rate_msps=2.541 null_rate_msps=2.801 null_ratio=0.907 fill_int_msps=2.862 fill_over_sink=0.888 fill_counts_msps=2.841 interface_msps=2.835 interface_over_sink=0.896 s3_0_reference_msps=2.79 ratio_to_s3_0=0.911 hours_for_3e9=0.33 mean_ms=99.5 rounds=7
+
+NUnit Adapter 4.6.0.0: Test execution complete
+  Passed Rate_AtLeast1_5M_At1e7_And0_8M_At1e8("dna_100m.txt",0.8d) [54 s]
+  Standard Output Messages:
+ S34-COST size=1e8 rate_msps=2.541 null_rate_msps=2.801 null_ratio=0.907 fill_int_msps=2.862 fill_over_sink=0.888 fill_counts_msps=2.841 interface_msps=2.835 interface_over_sink=0.896 s3_0_reference_msps=2.79 ratio_to_s3_0=0.911 hours_for_3e9=0.33 mean_ms=99.5 rounds=7
+
+
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 55.8679 Seconds

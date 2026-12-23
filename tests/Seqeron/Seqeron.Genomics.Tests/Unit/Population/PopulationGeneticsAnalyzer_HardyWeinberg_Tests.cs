@@ -673,4 +673,381 @@ public class PopulationGeneticsAnalyzer_HardyWeinberg_Tests
     }
 
     #endregion
+
+    #region P-value tail, exact test, input validation
+
+    /// <summary>
+    /// HW-M18: the χ²(1) upper tail is computed directly (not as 1 − CDF).
+    /// Reference: scipy.stats.chi2.sf(x, 1), SciPy 1.18.1 (x = 100 gives 1.5e-23, not 0).
+    /// </summary>
+    [TestCase(1469, 138, 5, 0.3619984934750926)]
+    [TestCase(46, 49, 5, 0.07503308464166027)]
+    [TestCase(10, 80, 10, 1.9731752900753933e-09)]
+    [TestCase(57, 14, 50, 3.014593522131853e-17)]
+    [TestCase(0, 100, 0, 1.5239706048320995e-23)]
+    public void TestHardyWeinberg_ChiSquarePValue_MatchesScipySurvivalFunction(int aa, int ab, int bb, double expected)
+    {
+        var result = PopulationGeneticsAnalyzer.TestHardyWeinberg("v", aa, ab, bb);
+
+        Assert.That(result.PValue, Is.EqualTo(expected).Within(expected * 1e-10));
+    }
+
+    /// <summary>
+    /// HW-M19/M20: exact and mid-p values (Wigginton et al. 2005).
+    /// Reference: PLINK 1.9 <c>--hardy</c> / <c>--hardy midp</c> (same digits to the 4 it prints) and an exact
+    /// rational-arithmetic enumeration in Python (values below). (3,2,1) and (2,4,0) have two tied most
+    /// probable configurations, so mid-p subtracts half of both.
+    /// </summary>
+    [TestCase(1469, 138, 5, 0.38251866746268326, 0.3181306516737047)]
+    [TestCase(10, 80, 10, 2.1122455998432185e-09, 1.4511896882790715e-09)]
+    [TestCase(0, 100, 0, 1.51139082730558e-29, 8.114066226818625e-30)]
+    [TestCase(57, 14, 50, 5.562047311095335e-19, 3.0108546124527274e-19)]
+    [TestCase(46, 49, 5, 0.09570899752040483, 0.07387909984970976)]
+    [TestCase(3, 4, 0, 1.0, 0.7202797202797203)]
+    [TestCase(3, 2, 1, 1.0, 0.5151515151515151)]
+    [TestCase(2, 4, 0, 1.0, 0.5151515151515151)]
+    [TestCase(0, 1, 0, 1.0, 0.5)]
+    [TestCase(100, 0, 0, 1.0, 0.5)]
+    [TestCase(0, 0, 0, 1.0, 0.5)]
+    public void TestHardyWeinberg_ExactAndMidP_MatchPlinkAndRationalEnumeration(
+        int aa, int ab, int bb, double exact, double midP)
+    {
+        var e = PopulationGeneticsAnalyzer.TestHardyWeinberg(
+            "v", aa, ab, bb, method: PopulationGeneticsAnalyzer.HardyWeinbergMethod.Exact);
+        var m = PopulationGeneticsAnalyzer.TestHardyWeinberg(
+            "v", aa, ab, bb, method: PopulationGeneticsAnalyzer.HardyWeinbergMethod.ExactMidP);
+        var swapped = PopulationGeneticsAnalyzer.TestHardyWeinberg(
+            "v", bb, ab, aa, method: PopulationGeneticsAnalyzer.HardyWeinbergMethod.Exact);
+        var chi = PopulationGeneticsAnalyzer.TestHardyWeinberg("v", aa, ab, bb);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(e.PValue, Is.EqualTo(exact).Within(exact * 1e-10));
+            Assert.That(m.PValue, Is.EqualTo(midP).Within(midP * 1e-10));
+            Assert.That(swapped.PValue, Is.EqualTo(e.PValue), "allele labels do not matter");
+            Assert.That(e.ChiSquare, Is.EqualTo(chi.ChiSquare), "the statistic does not depend on the method");
+            Assert.That(e.InEquilibrium, Is.EqualTo(exact >= 0.05));
+        });
+    }
+
+    /// <summary>
+    /// HW-M21: large samples (no factorials, no overflow). Reference: PLINK 1.9 (4 significant digits).
+    /// </summary>
+    [TestCase(250000, 500000, 250000, 1.0, 5e-4)]
+    [TestCase(1000000, 3, 2, 2.625e-11, 2e-14)]
+    [TestCase(10, 3, 999999, 1.132e-51, 1e-54)]
+    [TestCase(400000, 200000, 100000, 0.0, 0.0)]
+    public void TestHardyWeinberg_Exact_LargeSample_MatchesPlink(int aa, int ab, int bb, double expected, double tolerance)
+    {
+        var result = PopulationGeneticsAnalyzer.TestHardyWeinberg(
+            "v", aa, ab, bb, method: PopulationGeneticsAnalyzer.HardyWeinbergMethod.Exact);
+
+        Assert.That(result.PValue, Is.EqualTo(expected).Within(tolerance));
+    }
+
+    /// <summary>
+    /// HW-M22: negative counts are rejected (as in Wigginton et al.'s SNPHWE code), as are a
+    /// significance level outside [0, 1] and an undefined method.
+    /// </summary>
+    [Test]
+    public void TestHardyWeinberg_InvalidArguments_Throw()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.TestHardyWeinberg("v", -1, 2, 3));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.TestHardyWeinberg("v", 1, -2, 3));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.TestHardyWeinberg("v", 1, 2, -3));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.TestHardyWeinberg("v", 1, 2, 3, double.NaN));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.TestHardyWeinberg("v", 1, 2, 3, 1.5));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.TestHardyWeinberg(
+                    "v", 1, 2, 3, method: (PopulationGeneticsAnalyzer.HardyWeinbergMethod)7));
+        });
+    }
+
+    /// <summary>
+    /// HW-S04: genotype counts whose sum exceeds <see cref="int.MaxValue"/> do not overflow (exact 1:2:1 proportions).
+    /// </summary>
+    [Test]
+    public void TestHardyWeinberg_SampleSizeAboveInt32_DoesNotOverflow()
+    {
+        var result = PopulationGeneticsAnalyzer.TestHardyWeinberg("v", 1_000_000_000, 2_000_000_000, 1_000_000_000);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.ExpectedAa, Is.EqualTo(2e9));
+            Assert.That(result.ChiSquare, Is.EqualTo(0));
+            Assert.That(result.PValue, Is.EqualTo(1));
+        });
+    }
+
+    #endregion
+
+    #region X-chromosome test (Graffelman & Weir 2016)
+
+    // Oracle: CRAN HardyWeinberg 1.7.9 HWExact(x.linked=TRUE) (selome and midp) and
+    // HWChisq(x.linked=TRUE, cc=0), x = c(A, B, AA, AB, BB).
+    [TestCase(399, 205, 230, 314, 97, 0.04912510254933879, 0.04905842852647893, 5.97700871375037, 0.05036270505584301)]
+    [TestCase(10, 0, 0, 0, 30, 2.5207678232969033e-12, 1.2603839116484517e-12, 70.83333333333334, 4.1565891464466607e-16)]
+    [TestCase(200, 100, 200, 100, 50, 8.494167956332308e-08, 8.467362233421133e-08, 32.21574344023323, 1.0102763737946323e-07)]
+    [TestCase(510, 490, 260, 480, 260, 0.3864246653594572, 0.38612405483564993, 1.870378597859806, 0.3925115564808116)]
+    [TestCase(30, 970, 5, 90, 905, 0.00666610842221156, 0.006579120910154547, 10.199807318215383, 0.006097333959814533)]
+    public void TestHardyWeinbergXLinked_MatchesRHardyWeinberg(
+        int mA, int mB, int aa, int ab, int bb, double exact, double midp, double chiSquare, double chiSquareP)
+    {
+        var e = PopulationGeneticsAnalyzer.TestHardyWeinbergXLinked("x", mA, mB, aa, ab, bb);
+        var m = PopulationGeneticsAnalyzer.TestHardyWeinbergXLinked("x", mA, mB, aa, ab, bb,
+            method: PopulationGeneticsAnalyzer.HardyWeinbergMethod.ExactMidP);
+        var c = PopulationGeneticsAnalyzer.TestHardyWeinbergXLinked("x", mA, mB, aa, ab, bb,
+            method: PopulationGeneticsAnalyzer.HardyWeinbergMethod.ChiSquare);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(e.PValue, Is.EqualTo(exact).Within(1e-9 * exact));
+            Assert.That(m.PValue, Is.EqualTo(midp).Within(1e-9 * midp));
+            Assert.That(c.ChiSquare, Is.EqualTo(chiSquare).Within(1e-9 * chiSquare));
+            Assert.That(c.PValue, Is.EqualTo(chiSquareP).Within(1e-9 * chiSquareP));
+            Assert.That(e.InEquilibrium, Is.EqualTo(exact >= 0.05));
+        });
+    }
+
+    // Independent check: enumeration of every (male A count, female heterozygotes) table with exact
+    // rational probabilities (BigInteger), for all data sets with 4 males and 5 females.
+    [Test]
+    public void TestHardyWeinbergXLinked_MatchesFullEnumeration()
+    {
+        static System.Numerics.BigInteger F(int k) =>
+            Enumerable.Range(1, k).Aggregate(System.Numerics.BigInteger.One, (a, b) => a * b);
+
+        const int males = 4, females = 5;
+        for (int mA = 0; mA <= males; mA++)
+        for (int aa = 0; aa <= females; aa++)
+        for (int ab = 0; ab <= females - aa; ab++)
+        {
+            int bb = females - aa - ab;
+            int nA = mA + 2 * aa + ab, nB = males + 2 * females - nA;
+
+            // Weights 2^h / (mA! mB! fAA! h! fBB!) scaled to integers.
+            var scale = F(males) * F(males) * F(females) * F(females) * F(females);
+            var weights = new List<(int M, int H, System.Numerics.BigInteger W)>();
+            for (int m = 0; m <= Math.Min(males, nA); m++)
+                for (int h = 0; h <= females; h++)
+                {
+                    int rest = nA - m - h;
+                    if (rest < 0 || rest % 2 != 0 || rest / 2 + h > females)
+                        continue;
+                    int homA = rest / 2, homB = females - homA - h;
+                    weights.Add((m, h, scale * System.Numerics.BigInteger.Pow(2, h)
+                                       / (F(m) * F(males - m) * F(homA) * F(h) * F(homB))));
+                }
+
+            var observed = weights.Single(w => w.M == mA && w.H == ab).W;
+            var total = weights.Aggregate(System.Numerics.BigInteger.Zero, (s, w) => s + w.W);
+            var tail = weights.Where(w => w.W <= observed).Aggregate(System.Numerics.BigInteger.Zero, (s, w) => s + w.W);
+            double expected = (double)tail / (double)total;
+
+            var actual = PopulationGeneticsAnalyzer.TestHardyWeinbergXLinked("x", mA, males - mA, aa, ab, bb);
+
+            Assert.That(nB, Is.GreaterThanOrEqualTo(0));
+            Assert.That(actual.PValue, Is.EqualTo(expected).Within(1e-12), $"{mA},{aa},{ab},{bb}");
+        }
+    }
+
+    [Test]
+    public void TestHardyWeinbergXLinked_FemalesOnly_EqualsAutosomalExactTest()
+    {
+        var x = PopulationGeneticsAnalyzer.TestHardyWeinbergXLinked("x", 0, 0, 10, 80, 10);
+        var autosomal = PopulationGeneticsAnalyzer.TestHardyWeinberg("v", 10, 80, 10,
+            method: PopulationGeneticsAnalyzer.HardyWeinbergMethod.Exact);
+        var chi = PopulationGeneticsAnalyzer.TestHardyWeinbergXLinked("x", 0, 0, 10, 80, 10,
+            method: PopulationGeneticsAnalyzer.HardyWeinbergMethod.ChiSquare);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(x.PValue, Is.EqualTo(autosomal.PValue).Within(1e-9 * autosomal.PValue));
+            Assert.That(x.MaleAlleleFrequency, Is.NaN);
+            Assert.That(x.FemaleAlleleFrequency, Is.EqualTo(0.5));
+            Assert.That(chi.PValue,
+                Is.EqualTo(PopulationGeneticsAnalyzer.TestHardyWeinberg("v", 10, 80, 10).PValue).Within(1e-20));
+        });
+    }
+
+    [Test]
+    public void TestHardyWeinbergXLinked_NoDataAndInvalidInput()
+    {
+        var empty = PopulationGeneticsAnalyzer.TestHardyWeinbergXLinked("x", 0, 0, 0, 0, 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(empty.PValue, Is.EqualTo(1));
+            Assert.That(empty.ChiSquare, Is.EqualTo(0));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => PopulationGeneticsAnalyzer.TestHardyWeinbergXLinked("x", -1, 0, 0, 0, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => PopulationGeneticsAnalyzer.TestHardyWeinbergXLinked("x", 0, 0, 0, 0, -1));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => PopulationGeneticsAnalyzer.TestHardyWeinbergXLinked("x", 1, 1, 1, 1, 1, 2));
+        });
+    }
+
+    #endregion
+
+    #region Multi-allelic exact test (Louis & Dempster 1987; Guo & Thompson 1992)
+
+    private static IReadOnlyList<int>[] Table(params int[][] rows) => rows;
+
+    // Oracles: independent enumeration of all genotype tables with exact rational probabilities
+    // (Python fractions) and, for three alleles, CRAN HardyWeinberg 1.7.9 HWTriExact
+    // (autosomal 0.84308106730425214, with males 0.72066854996404583).
+    [Test]
+    public void TestHardyWeinbergMultiallelic_MatchesExactEnumerationAndR()
+    {
+        var tri = PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic(
+            "m", Table([20], [31, 15], [26, 28, 12]));
+        var four = PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic(
+            "m", Table([3], [4, 2], [2, 3, 1], [1, 0, 2, 1]));
+        var xTri = PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic(
+            "x", Table([5], [6, 3], [2, 4, 2]), [7, 5, 3]);
+        var xSmall = PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic(
+            "x", Table([1], [3, 0], [0, 1, 2]), [2, 1, 0]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tri.PValue, Is.EqualTo(0.84308106730425214).Within(1e-12));
+            Assert.That(tri.MidPValue, Is.EqualTo(0.8416929087892276).Within(1e-12));
+            Assert.That(tri.SampleProbability, Is.EqualTo(0.0027763170300350044).Within(1e-14));
+            Assert.That(tri.Evaluations, Is.EqualTo(43690));
+            Assert.That(tri.ChiSquare, Is.EqualTo(0.7321075331257679).Within(1e-12));
+            Assert.That(tri.ChiSquarePValue, Is.EqualTo(0.8656271937520034).Within(1e-12)); // scipy chi2.sf
+            Assert.That(tri.DegreesOfFreedom, Is.EqualTo(3));
+            Assert.That(tri.AlleleCounts, Is.EqualTo(new long[] { 97, 89, 78 }));
+            Assert.That(four.PValue, Is.EqualTo(0.4991827565693833).Within(1e-12));
+            Assert.That(four.Evaluations, Is.EqualTo(2871));
+            Assert.That(four.DegreesOfFreedom, Is.EqualTo(6));
+            Assert.That(xTri.PValue, Is.EqualTo(0.72066854996404583).Within(1e-12));
+            Assert.That((xTri.Females, xTri.Males, xTri.DegreesOfFreedom), Is.EqualTo((22L, 15L, 5)));
+            Assert.That(xSmall.PValue, Is.EqualTo(0.17729329494035376).Within(1e-12));
+            Assert.That(xSmall.Evaluations, Is.EqualTo(150));
+        });
+    }
+
+    [TestCase(10, 80, 10)]
+    [TestCase(46, 49, 5)]
+    [TestCase(3, 2, 1)]
+    public void TestHardyWeinbergMultiallelic_TwoAlleles_EqualsBiallelicTests(int aa, int ab, int bb)
+    {
+        var multi = PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic("m", Table([aa], [ab, bb]));
+        var exact = PopulationGeneticsAnalyzer.TestHardyWeinberg("v", aa, ab, bb,
+            method: PopulationGeneticsAnalyzer.HardyWeinbergMethod.Exact);
+        var x = PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic("m", Table([aa], [ab, bb]), [7, 4]);
+        var xBiallelic = PopulationGeneticsAnalyzer.TestHardyWeinbergXLinked("v", 7, 4, aa, ab, bb);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(multi.PValue, Is.EqualTo(exact.PValue).Within(1e-9 * exact.PValue));
+            Assert.That(multi.ChiSquare, Is.EqualTo(exact.ChiSquare).Within(1e-9));
+            Assert.That(x.PValue, Is.EqualTo(xBiallelic.PValue).Within(1e-9 * xBiallelic.PValue));
+            Assert.That(x.ChiSquare, Is.EqualTo(xBiallelic.ChiSquare).Within(1e-9));
+        });
+    }
+
+    [Test]
+    public void TestHardyWeinbergMultiallelic_MonteCarlo_ConvergesToExactAndIsReproducible()
+    {
+        var table = Table([3], [4, 2], [2, 3, 1], [1, 0, 2, 1]);
+        var first = PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic("m", table,
+            method: PopulationGeneticsAnalyzer.MultiallelicHweMethod.MonteCarlo, permutations: 50_000, seed: 7);
+        var second = PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic("m", table,
+            method: PopulationGeneticsAnalyzer.MultiallelicHweMethod.MonteCarlo, permutations: 50_000, seed: 7);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.PValue, Is.EqualTo(second.PValue));
+            Assert.That(first.PValue, Is.EqualTo(0.4991827565693833).Within(4 * first.StandardError));
+            Assert.That(first.StandardError, Is.EqualTo(Math.Sqrt(first.PValue * (1 - first.PValue) / 50_000)));
+            Assert.That(first.Evaluations, Is.EqualTo(50_000));
+        });
+    }
+
+    [Test]
+    public void TestHardyWeinbergMultiallelic_DegenerateAndInvalidInput()
+    {
+        var monomorphic = PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic("m", Table([12], [0, 0]));
+        var empty = PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic("m", Table());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(monomorphic.PValue, Is.EqualTo(1));
+            Assert.That(monomorphic.DegreesOfFreedom, Is.EqualTo(0));
+            Assert.That(empty.PValue, Is.EqualTo(1));
+            Assert.Throws<ArgumentException>(
+                () => PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic("m", Table([1], [1])));
+            Assert.Throws<ArgumentException>(
+                () => PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic("m", Table([1]), [1, 2]));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic("m", Table([-1])));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic("m", Table([1]), [-1]));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic("m", Table([int.MaxValue])));
+            Assert.Throws<InvalidOperationException>(
+                () => PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic(
+                    "m", Table([20], [31, 15], [26, 28, 12]), maxTables: 100));
+        });
+    }
+
+    #endregion
+
+    #region Multi-allelic work bounds
+
+    // k alleles, each seen once: k/2 individuals heterozygous for alleles (2i, 2i+1).
+    private static int[][] DistinctHeterozygotes(int k)
+    {
+        var table = new int[k][];
+        for (int i = 0; i < k; i++)
+        {
+            table[i] = new int[i + 1];
+            if (i % 2 == 1)
+                table[i][i - 1] = 1;
+        }
+
+        return table;
+    }
+
+    [Test]
+    public void Multiallelic_Exact_TwoThousandAlleles_ReportsTableLimitInsteadOfStackOverflow()
+    {
+        // The enumeration is about k²/2 = 2e6 levels deep before the first table.
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic("v", DistinctHeterozygotes(2000), maxTables: 100));
+        Assert.That(error!.Message, Does.Contain("more than 100 genotype tables"));
+    }
+
+    [Test]
+    public void Multiallelic_MonteCarlo_TwoThousandAndMoreAlleles_ReturnsResult()
+    {
+        // k <= 2048 uses a dense pair table, k > 2048 a dictionary; all alleles single copies, so every
+        // pairing has the same probability as the observed one and p = 1.
+        foreach (int k in new[] { 2000, 2100 })
+        {
+            var result = PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic("v", DistinctHeterozygotes(k),
+                method: PopulationGeneticsAnalyzer.MultiallelicHweMethod.MonteCarlo, permutations: 20);
+            Assert.That(result.PValue, Is.GreaterThan(0).And.LessThanOrEqualTo(1), $"k = {k}");
+        }
+    }
+
+    [Test]
+    public void Multiallelic_WorkBudgets_AreEnforced()
+    {
+        // N = 10,000, two alleles: 100,000 × (20,000 + 2) > 1e9; 49,995 permutations are the maximum.
+        int[][] large = [[2_500], [5_000, 2_500]];
+        var error = Assert.Throws<ArgumentException>(() => PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic(
+            "v", large, method: PopulationGeneticsAnalyzer.MultiallelicHweMethod.MonteCarlo));
+        Assert.That(error!.Message, Does.Contain("at most 49995 permutations"));
+
+        int[][] small = [[1], [2, 1]];
+        Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic(
+            "v", small, maxTables: PopulationGeneticsAnalyzer.MaxMultiallelicExactTables + 1));
+    }
+
+    #endregion
 }

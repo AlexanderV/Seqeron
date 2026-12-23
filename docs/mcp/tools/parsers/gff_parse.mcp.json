@@ -50,7 +50,10 @@
         "strand": { "type": "string", "description": "Strand: '+', '-', or '.'" },
         "phase": { "type": ["integer", "null"], "description": "Reading frame phase" },
         "attributes": { "type": "object", "additionalProperties": { "type": "string" } },
-        "geneName": { "type": ["string", "null"], "description": "Extracted gene name" }
+        "geneName": { "type": ["string", "null"], "description": "Extracted gene name" },
+        "target": { "type": ["object", "null"], "description": "Parsed Target: targetId, start, end, strand" },
+        "gap": { "type": ["array", "null"], "description": "Parsed Gap operations: code, length" },
+        "gapBlocks": { "type": ["array", "null"], "description": "Gap operations on reference and target coordinates: code, length, referenceStart, referenceEnd, targetStart, targetEnd; null when Target/Gap do not match the feature" }
       },
       "required": ["seqid", "source", "type", "start", "end", "length", "strand", "attributes"]
     }

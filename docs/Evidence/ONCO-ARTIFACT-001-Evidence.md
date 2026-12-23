@@ -160,3 +160,13 @@
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+- **2026-12-23** (review B22): checked against the tool sources and binaries.
+  - `estimate_damage.pl` (raw.githubusercontent.com/Ettwiller/Damage-estimator, opened and run with perl): GIV is the ratio of reference-base-normalised frequencies of a type and its reverse complement, pooled over read 1 and read 2 with forward-strand observations only; the plain R1/R2 count ratio stated above holds only for equal coverage. `EstimateDamage` reproduces the script's output to 1e-12 (default and custom filters).
+  - GATK `FisherStrand.java`, `FisherExactTest.java`, `StrandOddsRatio.java`: FisherStrand scales tables > 400 reads to ~200 (previously missing here; [1450,345,160,212] gives FS 48.628 as in the GATK docs). 20,000 random tables: `CalculateStrandBias` agrees with the GATK 4.6.1.0 jar (relative difference ≤ 3.3e-12), SOR to 2.2e-16.
+  - GATK read-orientation model (`LearnReadOrientationModel.java`, `LearnReadOrientationModelEngine.java`, `ArtifactState.java`, `ReadOrientationFilter.java`, tag 4.6.1.0): priors from the jar's `LearnReadOrientationModel` on a synthetic F1R2 count archive and posteriors from `computeResponsibilities` are reproduced to 1e-12 / 1e-8 relative.
+  - Orientation reasoning: a damaged template strand is carried by F1R2 (G>T) or F2R1 (C>A) fragments, whose read 1 and read 2 both report the alternate base at a site; per-variant raw per-mate alternate totals therefore do not measure the imbalance, only read-orientation-specific counts do.
+- **2026-12-23** (review B22 WP2): default changed to per-variant evidence.
+  - Hard-filter limits opened: broadinstitute/gatk-docs, `(howto)_Apply_hard_filters_to_a_call_set.md` (SNPs FisherStrand 60.0, StrandOddsRatio 3.0, stated for germline SNPs as generic recommendations).
+  - GATK 4.6.1.0 sources opened: `ReadOrientationFilter.java` (no prior table / no F1R2-F2R1 / N context gives probability 0; SNVs only), `ThresholdCalculator.java` (optimal F-score, default strategy, beta 1), `Mutect2FilteringEngine.java` (filtered when p > clamp(threshold, 1e-10, 1-1e-10)), `M2FiltersArgumentCollection.java` (initial threshold 0.1).
+  - `CalculateOptimalFScoreThreshold` equals `calculateThresholdBasedOnOptimalFScore` of the jar on 5,000 random probability sets (exact).
+

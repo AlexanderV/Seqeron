@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "gff_document",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GffParser.ParseDocument",
+  "docRef": "Seqeron.Genomics.IO/GffParser.cs#L521",
+  "description": "Parse a whole GFF3 document: version, ##sequence-region lines, other ## directives, feature records (with Target/Gap), comment and ### lines with their positions, and the ##FASTA sequences.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "content": {
+        "type": "string",
+        "description": "GFF document content",
+        "minLength": 1
+      },
+      "format": {
+        "type": "string",
+        "description": "Input format: 'gff3', 'gtf', 'gff2', or 'auto' (default)",
+        "enum": [
+          "gff3",
+          "gtf",
+          "gff2",
+          "auto"
+        ],
+        "default": "auto"
+      },
+      "sequenceAlphabet": {
+        "type": "string",
+        "description": "Alphabet of the ##FASTA sequences",
+        "enum": [
+          "nucleotide",
+          "protein",
+          "any"
+        ],
+        "default": "nucleotide"
+      }
+    },
+    "required": [
+      "content"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "version": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "##gff-version text"
+      },
+      "sequenceRegions": {
+        "type": "array",
+        "description": "seqid, start, end",
+        "items": {
+          "type": "object"
+        }
+      },
+      "directives": {
+        "type": "array",
+        "description": "Other ## lines",
+        "items": {
+          "type": "string"
+        }
+      },
+      "records": {
+        "type": "array",
+        "description": "Feature records as in gff_parse, with target, gap and gapBlocks",
+        "items": {
+          "type": "object"
+        }
+      },
+      "comments": {
+        "type": "array",
+        "description": "recordIndex, text",
+        "items": {
+          "type": "object"
+        }
+      },
+      "directivePositions": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "description": "recordIndex, commentIndex, text of each ## directive (sequence-region lines included)"
+      },
+      "sequences": {
+        "type": "array",
+        "description": "id, description, sequence, length",
+        "items": {
+          "type": "object"
+        }
+      },
+      "count": {
+        "type": "integer",
+        "description": "Number of records"
+      }
+    },
+    "required": [
+      "sequenceRegions",
+      "directives",
+      "records",
+      "comments",
+      "sequences",
+      "count"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Content cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "Invalid format"
+    },
+    {
+      "code": 1003,
+      "message": "Invalid sequenceAlphabet"
+    },
+    {
+      "code": 1004,
+      "message": "Sequence character outside the alphabet"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Parse a GFF3 document",
+      "input": {
+        "content": "##gff-version 3\n##sequence-region c 1 12\n# note\nc\ts\tgene\t1\t12\t.\t+\t.\tID=g\nc\ts\tmRNA\t1\t12\t.\t+\t.\tID=t;Parent=g\nc\ts\texon\t1\t12\t.\t+\t.\tParent=t\n###\n##FASTA\n>c\nACGTACGTACGT\n"
+      },
+      "output": {
+        "version": "3",
+        "sequenceRegions": [
+          {
+            "seqid": "c",
+            "start": 1,
+            "end": 12
+          }
+        ],
+        "directives": [],
+        "records": [
+          {
+            "seqid": "c",
+            "source": "s",
+            "type": "gene",
+            "start": 1,
+            "end": 12,
+            "length": 12,
+            "strand": "+",
+            "attributes": {
+              "ID": "g"
+            },
+            "geneName": "g"
+          },
+          {
+            "seqid": "c",
+            "source": "s",
+            "type": "mRNA",
+            "start": 1,
+            "end": 12,
+            "length": 12,
+            "strand": "+",
+            "attributes": {
+              "ID": "t",
+              "Parent": "g"
+            },
+            "geneName": "t"
+          },
+          {
+            "seqid": "c",
+            "source": "s",
+            "type": "exon",
+            "start": 1,
+            "end": 12,
+            "length": 12,
+            "strand": "+",
+            "attributes": {
+              "Parent": "t"
+            }
+          }
+        ],
+        "comments": [
+          {
+            "recordIndex": 0,
+            "text": "# note"
+          },
+          {
+            "recordIndex": 3,
+            "text": "###"
+          }
+        ],
+        "sequences": [
+          {
+            "id": "c",
+            "sequence": "ACGTACGTACGT",
+            "length": 12
+          }
+        ],
+        "count": 3
+      }
+    }
+  ]
+}

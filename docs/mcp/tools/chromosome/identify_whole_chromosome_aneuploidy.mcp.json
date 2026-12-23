@@ -5,13 +5,15 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1586",
-  "description": "Identify whole-chromosome aneuploidies (Monosomy/Trisomy/Tetrasomy/etc.) from per-bin copy-number states.",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L801",
+  "description": "Identify whole-chromosome aneuploidies (Nullisomy/Monosomy/Trisomy/.../Polysomy) from per-bin copy-number states: the dominant copy number covers >= minFraction of the bins and differs from the expected one.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "copyNumberStates": { "type": "array", "items": { "type": "object", "description": "CopyNumberState, typically from detect_aneuploidy." } },
-      "minFraction": { "type": "number", "default": 0.8, "exclusiveMinimum": 0, "maximum": 1, "description": "Minimum dominant-bin fraction." }
+      "minFraction": { "type": "number", "default": 0.8, "exclusiveMinimum": 0, "maximum": 1, "description": "Minimum dominant-bin fraction." },
+      "expectedPloidyLevel": { "type": "integer", "default": 2, "minimum": 1, "description": "Normal copies of a chromosome." },
+      "expectedCopyNumbers": { "type": ["object", "null"], "default": null, "additionalProperties": { "type": "integer", "minimum": 0 }, "description": "Normal copies of chromosomes that differ, e.g. {\"chrX\":1,\"chrY\":1} for a male." }
     },
     "required": ["copyNumberStates"]
   },
@@ -24,7 +26,8 @@
   },
   "errors": [
     { "code": 1001, "message": "Copy-number states cannot be null" },
-    { "code": 1002, "message": "Minimum fraction must be in (0, 1]" }
+    { "code": 1002, "message": "Minimum fraction must be in (0, 1]" },
+    { "code": 1003, "message": "Expected ploidy level must be positive; copy numbers cannot be negative" }
   ],
   "examples": [
     { "name": "Trisomy", "input": { "copyNumberStates": "[3 bins all copy number 3]", "minFraction": 0.8 }, "output": { "items": [ { "chromosome": "chr1", "copyNumber": 3, "type": "Trisomy" } ] } },

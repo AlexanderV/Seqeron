@@ -6,7 +6,7 @@
 | Test Unit ID | QUALITY-PHRED-001 |
 | Related Projects | Seqeron.Genomics.IO |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-13 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -32,7 +32,14 @@ Per Cock et al. (2010) [1]:
 - **Phred+33 (Sanger / Illumina 1.8+):** offset 33; ASCII 33–126 encodes Phred scores 0–93.
 - **Phred+64 (Illumina 1.3+):** offset 64; ASCII 64–126 encodes Phred scores 0–62.
 
-Because the Phred score is identical across both variants, converting a quality line from one variant to the other is a pure re-offset: decode with the source offset, re-encode with the target offset (a constant byte shift of ±31) [1]. (Solexa scores, defined as Q_solexa = −10 log₁₀(P/(1−P)), are a different, non-Phred scale and are out of scope for this unit [1].)
+Because the Phred score is identical across both variants, converting a quality line from one variant to the other is a pure re-offset: decode with the source offset, re-encode with the target offset (a constant byte shift of ±31) [1].
+
+The third variant, **Solexa+64** (`fastq-solexa`, Illumina pre-1.3), stores Solexa scores Q_solexa = −10 log₁₀(P/(1−P)), range −5..62 (ASCII 59–126) [1]. Conversion [1][2]:
+
+- Q_phred = 10 log₁₀(10^(Q_solexa/10) + 1)
+- Q_solexa = max(−5, 10 log₁₀(10^(Q_phred/10) − 1)), and Q_phred = 0 maps to −5
+
+Integer results are rounded to nearest, as Biopython does when converting files [2]; the mapping is lossy for low scores (Solexa −5 and −4 both give Phred 1).
 
 ### 2.4 Properties and Invariants
 
@@ -59,8 +66,8 @@ Because the Phred score is identical across both variants, converting a quality 
 |------|------|---------|-------------|-------------|
 | qualityString | `string` | required | FASTQ quality line | non-null; each char must decode within the encoding's valid Phred range |
 | scores | `IReadOnlyList<int>` | required | Phred scores to encode | non-null; each score within the encoding's valid range |
-| encoding | `QualityEncoding` | `Phred33` | Phred+33 / Phred+64 / Auto | Auto resolved via `DetectEncoding` on parse |
-| fromEncoding / toEncoding | `QualityEncoding` | required | Source/target encoding for conversion | Phred+33 or Phred+64 |
+| encoding | `QualityEncoding` | `Phred33` | Phred33 / Phred64 / Solexa64 / Auto | Auto resolved via `DetectEncoding` on parse (never Solexa) |
+| fromEncoding / toEncoding | `QualityEncoding` | required | Source/target encoding for conversion | Phred33, Phred64 or Solexa64 |
 
 ### 3.2 Output / Return Value
 
@@ -89,6 +96,7 @@ Inputs are 0-based, ASCII. Null inputs raise `ArgumentNullException`. On parse, 
 |----------|--------|-------------|-------------|--------|
 | Phred+33 (Sanger/Illumina 1.8+) | 33 | 33–126 | 0–93 | [1] |
 | Phred+64 (Illumina 1.3+) | 64 | 64–126 | 0–62 | [1] |
+| Solexa+64 (pre-1.3; Solexa scale) | 64 | 59–126 | Solexa −5–62 | [1] |
 
 ### 4.3 Complexity
 
@@ -108,7 +116,9 @@ Inputs are 0-based, ASCII. Null inputs raise `ArgumentNullException`. On parse, 
 
 ### 5.2 Current Behavior
 
-Offsets and valid ranges are named constants citing Cock et al. (2010). `ParseQualityString` resolves `Auto` via the existing `DetectEncoding` heuristic; `ToQualityString` treats `Auto` as the modern `Phred+33` default. This is not a search/matching unit, so the repository suffix tree is not applicable. The pre-existing `QualityStringToPhred`/`PhredToQualityString` helpers remain for other callers; the new canonical methods add explicit range validation that those helpers do not perform.
+Offsets and valid ranges are named constants citing Cock et al. (2010). `ParseQualityString` resolves `Auto` via `DetectEncoding`; `ToQualityString` treats `Auto` as `Phred+33`. This is not a search/matching unit, so the repository suffix tree is not applicable. There is one `QualityEncoding` enum and one `FastqRecord` type in `Seqeron.Genomics.IO` (F72), and `QualityStringToPhred`, `CharToPhred`, `PhredToChar` and `PhredToQualityString` delegate to the canonical strict decoder / encoder. `DecodeQualityStringLenient` (no range check) is used only by `CalculateStatistics`.
+
+With `QualityEncoding.Solexa64` every Phred-returning decoder yields rounded Phred scores (so `FastqRecord.QualityScores`, filtering and trimming work on the Phred scale) while `QualityString` is kept verbatim; raw Solexa scores come from `ParseSolexaQualityString` / `ToSolexaQualityString`, and the unrounded mappings are `SolexaToPhred` / `PhredToSolexa`. `ConvertEncoding` from Solexa to Solexa returns the input unchanged. `PhredToErrorProbability` rejects negative scores; `ErrorProbabilityToPhred` delegates to Core `QualitySequence.ErrorProbabilityToPhred`.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -124,7 +134,7 @@ Offsets and valid ranges are named constants citing Cock et al. (2010). `ParseQu
 
 **Not implemented:**
 
-- Solexa (`fastq-solexa`) encoding and the lossy Solexa↔Phred numeric conversion; **users should rely on:** a dedicated Solexa converter (not provided) — only the two Phred variants are in scope [1].
+- (none)
 
 ### 5.4 Deviations and Assumptions
 
@@ -146,7 +156,7 @@ Offsets and valid ranges are named constants citing Cock et al. (2010). `ParseQu
 
 ### 6.2 Limitations
 
-Handles only the Phred+33 and Phred+64 ASCII encodings; Solexa scores are not supported. Validation is range-based per the spec; it does not enforce platform-specific narrower ranges (e.g. raw Illumina 0–40) since those are expectations, not format limits [1].
+Solexa+64 is never auto-detected (FastQC does not detect it either), so it must be passed explicitly. `ConvertEncoding` throws rather than truncating a score the target cannot hold (Phred > 62 to Phred+64 or Solexa+64), whereas Biopython truncates with a warning; `FastqParser.EncodeQualityScores` truncates like Biopython. Validation is range-based per the spec; it does not enforce platform-specific narrower ranges (e.g. raw Illumina 0–40) since those are expectations, not format limits [1].
 
 ## 7. Examples and Related Material
 
@@ -155,12 +165,12 @@ Handles only the Phred+33 and Phred+64 ASCII encodings; Solexa scores are not su
 **API usage example:**
 
 ```csharp
-int[] q = QualityScoreAnalyzer.ParseQualityString("!5?I~", QualityScoreAnalyzer.QualityEncoding.Phred33);
+int[] q = QualityScoreAnalyzer.ParseQualityString("!5?I~", QualityEncoding.Phred33);
 // q == [0, 20, 30, 40, 93]
-string s = QualityScoreAnalyzer.ToQualityString(q, QualityScoreAnalyzer.QualityEncoding.Phred33);
+string s = QualityScoreAnalyzer.ToQualityString(q, QualityEncoding.Phred33);
 // s == "!5?I~"
 string p33 = QualityScoreAnalyzer.ConvertEncoding("@h~",
-    QualityScoreAnalyzer.QualityEncoding.Phred64, QualityScoreAnalyzer.QualityEncoding.Phred33);
+    QualityEncoding.Phred64, QualityEncoding.Phred33);
 // p33 == "!I_"  (Phred scores 0, 40, 62 preserved)
 ```
 
@@ -172,3 +182,4 @@ string p33 = QualityScoreAnalyzer.ConvertEncoding("@h~",
 ## 8. References
 
 1. Cock, P.J.A., Fields, C.J., Goto, N., Heuer, M.L., Rice, P.M. 2010. The Sanger FASTQ file format for sequences with quality scores, and the Solexa/Illumina FASTQ variants. *Nucleic Acids Research* 38(6):1767–1771. https://doi.org/10.1093/nar/gkp1137
+2. Biopython 1.89, `Bio.SeqIO.QualityIO` (`solexa_quality_from_phred`, `phred_quality_from_solexa`, `fastq-solexa` reader/writer). https://github.com/biopython/biopython/blob/master/Bio/SeqIO/QualityIO.py

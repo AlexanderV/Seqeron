@@ -5,8 +5,8 @@
 | Algorithm Group | ProteinPred |
 | Test Unit ID | DISORDER-PRED-001 |
 | Related Projects | Seqeron.Genomics |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-09-28 |
+| Implementation Status | Implemented (TOP-IDP default; published IUPred2 long / ANCHOR2 available with user-supplied licensed tables) |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -111,13 +111,21 @@ The implementation clips edge windows to the available sequence bounds rather th
 - Normalization against the documented TOP-IDP minimum (`-0.884`) and maximum (`0.987`) before window averaging.
 - Default residue classification at the TOP-IDP cutoff `0.542`.
 
+**Additionally implemented (published, reference-reproduced; not the default per-residue score):**
+
+- IUPred2 "long" disorder scores, `DisorderPredictor.PredictIupred2Long(sequence, Iupred2aParameters)`, and ANCHOR2 binding-region scores, `PredictAnchor2` / `PredictMoRFsAnchor2` (Mészáros, Erdős & Dosztányi 2018, NAR 46:W329-W337), ported from the authors' `iupred2a_lib.py`; the C# port reproduces the reference on TP53 (max |Δ| 0 for IUPred2 long, 5.6e-16 for ANCHOR2; see [DISORDER-MORF-001 Evidence](../../Evidence/DISORDER-MORF-001-Evidence.md)). The parameter tables are loaded from the user's licensed IUPred2A distribution (`Iupred2aParameters.Load` / `LoadFromDirectory`) because the ELTE academic licence forbids redistribution, so they are not bundled.
+- IUPred2 **short** and **glob** modes and the 2A `new_smoothing` option (`PredictIupred2Short`, `PredictIupred2Glob` with the globular domains, `PredictIupred2Long(..., newSmoothing)`) and **IUPred3** (`PredictIupred3` long/short/glob with `None`/`Medium` (Savitzky-Golay 19/5) /`Strong` smoothing, `PredictIupred3Glob`, `PredictIupred3Redox`, `PredictIupred3RedoxRegions`), ported from `iupred2a_lib.py` / `iupred3_lib.py` (Erdős & Dosztányi 2021, NAR 49:W297-W303). On the real IUPred2A tables the port equals the unmodified Python libraries to 2.97e-13 over 45 profiles (TP53, α-synuclein, a composite; domains and redox regions identical) and equals the live IUPred3 server (long, short, glob; TP53) to 2.1e-13. The short/glob tables (`iupred2_short_energy_matrix`, `short_histogram`) are caller-supplied like the long ones.
+- MoRFchibi 2.0 (`PredictMoRFchibi`, `MoRFchibiParameters`): the four-CNN ensemble of NawarMalhis/MC2 (`C3F2`, seven feature tracks, windows of 10 residues with 250 residues of context, `bayes_evidence` prior correction, 5-point smoothing). The repository has no licence, so the weights and tables are read from the caller's clone; equals the PyTorch reference to 4.8e-7 (single precision) on six sequences.
+- The MobiDB-lite consensus (`PredictMobiDbLiteConsensus`; members `PredictIupred1`, `PredictGlobPlot`, `PredictDisEmbl`; ESpritz scores caller-supplied) and the release option (`MobiDbLiteRelease`) of the flavor sub-regions; see [Disordered_Region_Detection.md](Disordered_Region_Detection.md).
+- MobiDB-lite disorder-flavor classification of regions (`ClassifyRegionFlavorMobiDbLite`, `PredictFlavorSubregionsMobiDbLite`; see [Disordered_Region_Detection.md](Disordered_Region_Detection.md)).
+
 **Intentionally simplified:**
 
-- This implementation is a single-feature TOP-IDP heuristic without evolutionary profiles or trained model components; **consequence:** its residue scores are useful for coarse screening within this repository but are not competitive with modern disorder predictors named in the source remarks.
+- The **default** `PredictDisorder` / `PredictDisorderRegions` residue score is a single-feature TOP-IDP composition average (the published Campen et al. 2008 method, applied exactly as published) without evolutionary profiles or trained model components; **consequence:** it is suited to coarse screening and is not competitive with modern predictors. For a published predictor use the IUPred2 long entry point above.
 
 **Not implemented:**
 
-- Predictors that incorporate evolutionary profiles, predicted secondary structure, or trained machine-learning models; **users should rely on:** external tools named in the source remarks, such as IUPred2A or MobiDB-lite, rather than this repository's single-feature heuristic ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)).
+- Predictors that incorporate evolutionary profiles or predicted secondary structure and DisProt-trained models; **users should rely on:** the external tools or a DisProt-trained model ([DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)). ESpritz-D/-N/-X (members of the MobiDB-lite consensus) are closed-source binaries with an undocumented model format and a non-commercial licence: their scores are inputs of `PredictMobiDbLiteConsensus`.
 
 ### 5.4 Deviations and Assumptions
 
@@ -160,3 +168,7 @@ The prediction tests use homopolymeric anchor sequences to verify the normalizat
 5. [DisorderPredictor.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs)
 6. [DisorderPredictor_DisorderPrediction_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_DisorderPrediction_Tests.cs)
 7. [DisorderPredictor_DisorderedRegion_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/DisorderPredictor_DisorderedRegion_Tests.cs)
+
+## MCP exposure
+
+`PredictIupred2Long` is the MCP tool `predict_iupred2_long` (caller-supplied IUPred2A tables: `parametersDirectory` or `SEQERON_IUPRED2A_DATA`; option `newSmoothing`). Also exposed: `predict_iupred2_short`, `predict_iupred2_glob`, `predict_iupred3`, `predict_iupred3_glob`, `predict_iupred3_redox`, `predict_morfchibi` (`SEQERON_MC2_DATA`), `predict_globplot`, `predict_iupred1` (`SEQERON_IUPRED1_DATA`), `predict_disembl` (`SEQERON_DISEMBL_DATA`), `predict_mobidb_lite_consensus`.

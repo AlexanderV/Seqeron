@@ -45,18 +45,18 @@ public class QualityCombinatorialTests
         {
             case QualMode.Phred33RoundTrip:
                 QualityScoreAnalyzer.ParseQualityString(
-                    QualityScoreAnalyzer.ToQualityString(scores, QualityScoreAnalyzer.QualityEncoding.Phred33), QualityScoreAnalyzer.QualityEncoding.Phred33)
+                    QualityScoreAnalyzer.ToQualityString(scores, QualityEncoding.Phred33), QualityEncoding.Phred33)
                     .Should().Equal(scores, "encode∘decode is the identity under Phred+33");
                 break;
             case QualMode.Phred64RoundTrip:
                 QualityScoreAnalyzer.ParseQualityString(
-                    QualityScoreAnalyzer.ToQualityString(scores, QualityScoreAnalyzer.QualityEncoding.Phred64), QualityScoreAnalyzer.QualityEncoding.Phred64)
+                    QualityScoreAnalyzer.ToQualityString(scores, QualityEncoding.Phred64), QualityEncoding.Phred64)
                     .Should().Equal(scores, "encode∘decode is the identity under Phred+64");
                 break;
             default:
-                string p33 = QualityScoreAnalyzer.ToQualityString(scores, QualityScoreAnalyzer.QualityEncoding.Phred33);
-                string p64 = QualityScoreAnalyzer.ConvertEncoding(p33, QualityScoreAnalyzer.QualityEncoding.Phred33, QualityScoreAnalyzer.QualityEncoding.Phred64);
-                QualityScoreAnalyzer.ParseQualityString(p64, QualityScoreAnalyzer.QualityEncoding.Phred64)
+                string p33 = QualityScoreAnalyzer.ToQualityString(scores, QualityEncoding.Phred33);
+                string p64 = QualityScoreAnalyzer.ConvertEncoding(p33, QualityEncoding.Phred33, QualityEncoding.Phred64);
+                QualityScoreAnalyzer.ParseQualityString(p64, QualityEncoding.Phred64)
                     .Should().Equal(scores, "conversion preserves the decoded Phred scores");
                 break;
         }
@@ -69,12 +69,12 @@ public class QualityCombinatorialTests
     [Test]
     public void QualityPhred_OffsetConvention()
     {
-        QualityScoreAnalyzer.ParseQualityString("!", QualityScoreAnalyzer.QualityEncoding.Phred33).Should().Equal(0);
-        QualityScoreAnalyzer.ParseQualityString("@", QualityScoreAnalyzer.QualityEncoding.Phred64).Should().Equal(0);
+        QualityScoreAnalyzer.ParseQualityString("!", QualityEncoding.Phred33).Should().Equal(0);
+        QualityScoreAnalyzer.ParseQualityString("@", QualityEncoding.Phred64).Should().Equal(0);
 
         // Q20: char '5' (53) in Phred+33, char 'T' (84) in Phred+64 — same score, char shifted by 31.
-        QualityScoreAnalyzer.ToQualityString(new[] { 20 }, QualityScoreAnalyzer.QualityEncoding.Phred33).Should().Be("5");
-        QualityScoreAnalyzer.ToQualityString(new[] { 20 }, QualityScoreAnalyzer.QualityEncoding.Phred64).Should().Be("T");
-        QualityScoreAnalyzer.ConvertEncoding("5", QualityScoreAnalyzer.QualityEncoding.Phred33, QualityScoreAnalyzer.QualityEncoding.Phred64).Should().Be("T");
+        QualityScoreAnalyzer.ToQualityString(new[] { 20 }, QualityEncoding.Phred33).Should().Be("5");
+        QualityScoreAnalyzer.ToQualityString(new[] { 20 }, QualityEncoding.Phred64).Should().Be("T");
+        QualityScoreAnalyzer.ConvertEncoding("5", QualityEncoding.Phred33, QualityEncoding.Phred64).Should().Be("T");
     }
 }

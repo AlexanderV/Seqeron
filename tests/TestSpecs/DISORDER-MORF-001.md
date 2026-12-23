@@ -5,7 +5,7 @@
 **Algorithm:** MoRF (Molecular Recognition Feature) Prediction
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-14
+**Last Updated:** 2026-12-22
 
 ---
 
@@ -20,6 +20,10 @@
 | 3 | Oldfield et al. (2005) Coupled folding/binding, Biochemistry | 1 | https://pubmed.ncbi.nlm.nih.gov/16156658/ | 2026-06-14 |
 | 4 | Wikipedia, Molecular recognition feature (cites Mohan 2006) | 4 | https://en.wikipedia.org/wiki/Molecular_recognition_feature | 2026-06-14 |
 | 5 | Campen et al. (2008) TOP-IDP scale (per-residue scores) | 1 | https://pmc.ncbi.nlm.nih.gov/articles/PMC2676888/ | 2026-06-14 |
+| 6 | Mészáros, Erdős & Dosztányi (2018) IUPred2A, NAR 46:W329 (ANCHOR2) | 1 | https://doi.org/10.1093/nar/gky384 | 2026-12-22 |
+| 7 | IUPred2A reference code `iupred2a/iupred2a_lib.py` + `data/` (doszilab/iupred2a) | 1 (reference impl.) | https://raw.githubusercontent.com/doszilab/iupred2a/master/iupred2a/iupred2a_lib.py | 2026-12-22 |
+| 8 | Live IUPred2A server output, TP53 P04637 | oracle | https://iupred2a.elte.hu/iupred2a/anchor/P04637 | 2026-12-22 |
+| 9 | Mohan et al. (2006) full text (Methods: PONDR VL-XT) | 1 | https://www.ccs.neu.edu/home/radivojac/papers/mohan_jmolbiol_2006.pdf | 2026-12-22 |
 
 ### 1.2 Key Evidence Points
 
@@ -48,6 +52,9 @@
 |--------|-------|------|-------|
 | `PredictMoRFs(sequence, minLength, maxLength)` | DisorderPredictor | **Canonical** | Dip-in-disorder detector |
 | `PredictDisorder(sequence)` | DisorderPredictor | **Internal** | Provides per-residue disorder scores; tested indirectly |
+| `PredictIupred2Long(sequence, parameters)` | DisorderPredictor | Variant (published) | IUPred2 long probability (user-supplied licensed tables) |
+| `PredictAnchor2(sequence, parameters)` | DisorderPredictor | Variant (published) | ANCHOR2 per-residue probability |
+| `PredictMoRFsAnchor2(sequence, parameters, minLength=1)` | DisorderPredictor | Variant (published) | Maximal runs with ANCHOR2 > 0.5 |
 
 ---
 
@@ -93,6 +100,26 @@
 | C2 | Shorter than minLength | 5-residue sequence | Empty result | Cannot fit a MoRF |
 
 ---
+
+### 4.4 ANCHOR2 tests (`DisorderPredictor_Anchor2_Tests.cs`, added 2026-12-22)
+
+The real IUPred2A tables cannot be committed (ELTE academic licence, no redistribution). Tests use
+synthetic tables built from exact-arithmetic formulas and lock values from running the unmodified
+reference `iupred2a_lib.py` on the same tables (tolerance 1e-12).
+
+| ID | Test | Expected (reference oracle) |
+|----|------|-----------------------------|
+| A1 | IUPred2 long, α-synuclein | e.g. pos0 0.3865546218487395, pos139 0.5882352941176471 |
+| A2 | Histogram clipping | A30 → 1, D30 → 0, C30 → 0.4957983193277311 |
+| A3 | ANCHOR2, α-synuclein | e.g. pos107 0.5149080888940091, pos120 0.6185677109012617 |
+| A4 | Non-standard (X, B, *) and length 1/2 | e.g. "W" → 0.011046308614966216; "PE" → 0.6063489883396085 ×2 |
+| A5 | Regions > 0.5 | α-syn → (107,128) mean 0.5739526073539074; minLength 23 → none |
+| A6 | Case-insensitive; empty/null → empty | — |
+| A7 | Invalid args | null parameters → ArgumentNullException; minLength 0 → ArgumentOutOfRange; empty histogram → FormatException |
+| A8 | LoadFromDirectory | install root and data/ both load identically |
+
+Real-table cross-check (not a committed test; recorded in Evidence): TP53 393 aa, C# vs `iupred2a_lib.py`
+max |Δ| 0 (IUPred2) / 5.6e-16 (ANCHOR2); vs live server ≤ 5.0e-5 (4-dp rounding).
 
 ## 5. Audit of Existing Tests
 
@@ -174,10 +201,41 @@ In-scope cases: 12 planned + 5 invariants. All ✅.
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Exact dip flank/run-length parameters (Oldfield 2005 Methods, paywalled) approximated by "ordered run flanked by ≥1 disordered residue both sides"; threshold 0.5 and length 10–70 are source-traceable, not assumed | Implementation flank rule |
+| 1 | Exact dip flank/run-length parameters (Oldfield 2005 Methods, paywalled) approximated by "ordered run flanked by ≥1 disordered residue both sides"; threshold 0.5 and length 10–70 are source-traceable, not assumed. The underlying profile (PONDR VL-XT, Mohan 2006 Methods) is proprietary → TOP-IDP substitute; published alternative ANCHOR2 implemented | Implementation flank rule |
 
 ---
 
 ## 7. Open Questions / Decisions
 
 1. Decided: reimplement `PredictMoRFs` from the previous hydropathy-enrichment heuristic to the source-traceable dip-in-disorder definition. The previous heuristic had an untraceable criterion (hydropathy vs IDR context) and invented normalization constants (3.0, 0.01) — defects under the Implementation conformance policy. The new score normalizes by the 0.5-threshold dip depth, which is source-derived.
+
+---
+
+## Audit A14.3 note (B15, 2026-12-23)
+
+`PredictMoRFs` `Score` is documented as the **dip depth** (0.5 − mean TOP-IDP score over the dip) / 0.5, a monotone rescaling of the mean score in [0,1] (no probability, no calibration); `DisorderPredictor_PolicyValues_Tests.MoRFScore_IsDipDepth_RecomputedFromTheTopIdpProfile` recomputes it from the per-residue profile (0.275934 for 25P+30L+25P). Probabilities: `PredictMoRFsAnchor2`.
+
+---
+
+## Audit A20 / A21 additions (B15, 2026-12-23)
+
+### IUPred2A short / glob / new_smoothing and IUPred3 (`DisorderPredictor_Iupred_Tests.cs`, 19 tests)
+
+| ID | Test | Reference value |
+|---|---|---|
+| I1 | `PredictIupred2Short` α-synuclein, 25-residue sequence | `iupred2a_lib.iupred(seq, "short")` on the synthetic tables (`iupred_synth_oracle.tsv`) |
+| I2 | `PredictIupred2Long(..., newSmoothing: true)` | `iupred(seq, "long", new_smoothing)` |
+| I3 | `PredictIupred2Glob` scores and domains (0,106), (173,244); no-domain case | `iupred2a_lib` glob mode |
+| I4 | `PredictIupred3` long/short/glob × None/Medium/Strong, defaults (Long, Medium) | `iupred3_lib.iupred` (scipy `savgol_filter(x, 19, 5)` / `smooth(x, 11)`) |
+| I5 | `PredictIupred3Redox`, `PredictIupred3RedoxRegions` ((0,26), (56,87)); hand-built merge case; contracts (n < 19, null parameters, missing short tables → `InvalidOperationException`) | `iupred_redox`, `get_redox_regions` |
+| I6 | `Iupred2aParameters.LoadFromDirectory` with the short files | – |
+
+### MoRFchibi 2.0 (`DisorderPredictor_MoRFchibi_Tests.cs`, 9 tests)
+
+| ID | Test | Reference value |
+|---|---|---|
+| M1 | `Scores_MatchMc2Reference` × 5 sequences (S1, S10, S37, S59, S83 with X/U) | MC2 `lib.py` (torch float32) on synthetic parameters, tolerance 2e-6 |
+| M2 | lowercase equals uppercase; first residue non-standard → `ArgumentException` (reference `KeyError`); null/empty | – |
+| M3 | wrong number of models, wrong prior count, missing track, corrupt pickle/zip → `FormatException` | – |
+
+Real MC2 files (not committed): max |Δ| 4.77e-7 on six sequences (Evidence).

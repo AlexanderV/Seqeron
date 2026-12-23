@@ -57,7 +57,7 @@ Python re-implementation on RNAfold 2.8 structures of the miRBase hairpin ± 30 
 | hsa-mir-30a | 0 / 0 | +2 / 0 | +2 / 0 | ✓ | ✓ |
 | hsa-mir-155 | 0 / −2 | +2 / 0 | 0 / 0 | – | – |
 
-Canonical MFE equals RNAfold for 4/5 (mir-16-1 differs: B12 energy discrepancy, see report).
+Canonical MFE structure equals RNAfold for 4/5. For hsa-mir-16-1 the canonical MFE is -42.23 kcal/mol vs RNAfold -41.60 and the structures differ; the difference is the NNDB special-C 1-nt bulge term (and state degeneracy) that ViennaRNA omits: the canonical structure re-evaluates to -40.80 in ViennaRNA, and the ViennaRNA structure re-evaluates to -41.61 in the canonical model. This is an energy-model difference, not a B12 defect. The cuts on the canonical fold equal DD1 (5p [43,64], 3p [85,107]) and are locked as a regression pin (`PredictDroshaDicerCleavage_CanonicalFold_Mir161_RegressionPin`), not as RNAfold equality.
 
 ### 4.1 miRBase 23.1 bulk oracle (F54, `MiRnaAnalyzer_MiRBaseCleavage_Tests`, fixture `MiRBaseCleavageFixture`)
 

@@ -2,7 +2,7 @@
 
 **Test Unit ID:** CHROM-SYNT-001  
 **Area:** Chromosome Analysis  
-**Date:** 2026-03-08  
+**Date:** 2026-12-23  
 **Status:** Complete
 
 ---
@@ -14,7 +14,11 @@
 | Method | Class | Type | Testing Strategy |
 |--------|-------|------|------------------|
 | `FindSyntenyBlocks(orthologPairs, minGenes, maxGap)` | ChromosomeAnalyzer | Canonical | Deep testing |
-| `DetectRearrangements(syntenyBlocks)` | ChromosomeAnalyzer | Canonical | Deep testing |
+| `FindCollinearBlocks(orthologPairs, species1Genes, species2Genes, options)` | ChromosomeAnalyzer | Canonical | MCScanX values |
+| `FindCollinearBlocksWithinGenome(paralogPairs, genes, options)` | ChromosomeAnalyzer | Canonical | MCScanX values |
+| `AlignCollinearBlocks(blocks, genes)`, `FindTandemPairs(homologousPairs, genes)` | ChromosomeAnalyzer | Canonical | MCScanX values |
+| `DetectRearrangements(syntenyBlocks, gapAsymmetryRatio, reportDivergedRegions, maxMergeDistance)` | ChromosomeAnalyzer | Canonical | Deep testing |
+| `FindChains(anchors, options)` | CollinearityChainer | Internal engine | Through the methods above |
 
 ### 1.2 Supporting Types
 
@@ -43,6 +47,21 @@
 | M14 | DetectRearrangements_Deletion_DetectsDeletion | Core functionality: deletion detection | Wikipedia (Chromosomal rearrangement) |
 | M15 | DetectRearrangements_Duplication_DetectsDuplication | Core functionality: duplication detection | Wikipedia (Chromosomal rearrangement) |
 | M16 | FindSyntenyBlocks_GapExceedsMaxGap_SplitsIntoSeparateBlocks | maxGap parameter splits collinear runs | MCScanX (Wang et al. 2012) |
+| M17 | FindSyntenyBlocks_SingleOutlier_DoesNotBreakBlock; …_InvertedSegment_…, …_MovedSegment_CutsForwardChain | Chaining and cutting | `synt_mcscanx_oracle.py` |
+| M18 | FindSyntenyBlocks_OverlappingGenes_KeepTheirOrder, …_InvertedLongGenes_GapExcludesGeneLength, …_NestedGene_BlockCoversLongestGene, …_MaxGapBeyondIntRange_DoesNotOverflow | Coordinates | Definition |
+| M19 | FindCollinearBlocks_DefaultOptions_MatchMcScanX | Score, E-value, gene pairs | MCScanX run |
+| M20 | FindCollinearBlocks_EvenlySpacedGenes_FilteredByEValue, …_InterveningGenes_CountAsGaps | MCScanX cutoffs | E = 2·n!/(n−1)^(2(n−1)); MAX GAPS 25 |
+| M21 | DetectRearrangements_RearrangedGenomes_MatchOracle (3 cases) | All event types | `synt_rearrangement_oracle.py` |
+| M22 | FindAndDetect_ConstructedGenome_ReportsConstructedEvent, FindAndDetect_MissingGenes_DeletionWhenLongerThanMaxGap | Known rearrangement, end to end | Construction |
+| M23 | DetectRearrangements_ExtraSequenceInSpecies2_IsInsertion | Mirror of M14 | Definition |
+| M24 | …_InvalidArguments_ThrowEagerly, FindCollinearBlocks_InvalidArguments_Throw, DetectRearrangements_InvalidBlocks_ThrowEagerly | Validation | Contract |
+| M25 | DetectRearrangements_PublishedSyriResult_IsReproduced | 39 rearrangements, 103 differences between alignments | Published SyRI output (plotsr, MIT), `TestData/Syri/plotsr_col_ler_chr5.tsv` |
+| M26 | DetectRearrangements_CompetingSegments_MatchOracle (3 cases) | Merging and choice of sets | `synt_rearrangement_oracle.py` |
+| M27 | …_NeighbouringMovedBlocks_AreMergedWhenNear, …_ManyMovedBlocks_AreOneTranslocation | Merging | SyRI `makeBlocksTree`, `getProfitableTrans` |
+| M28 | …_OverlappingCandidates_SetWithMostSequenceWins, …_ManyOverlappingCandidates_ValidAndIndependentOfInputOrder | Choice of sets | SyRI `bruteSubsetSelector`, `greedySubsetSelector` |
+| M29 | DetectRearrangements_DistancesBetweenBlocks_FollowRatio, …_InvalidOptions_ThrowEagerly | Ratio and diverged regions | SyRI `getSV`; contract |
+| M30 | FindCollinearBlocksWithinGenome_CopiesAndTandemArray_MatchMcScanX, …_RepeatedAndSwappedPairs_CountOnce | One genome | MCScanX `-b 1` run |
+| M31 | AlignCollinearBlocks_WithinGenome_MatchesMcScanX, FindTandemPairs_NeighbouringHomologues_MatchMcScanX, WithinGenomeMethods_InvalidArguments_Throw | Multiple alignment, tandem pairs | MCScanX `-b 1` run |
 
 ### 2.2 SHOULD Tests (Recommended)
 
@@ -51,7 +70,7 @@
 | S1 | FindSyntenyBlocks_StrandIsValidChar | Invariant: strand is '+' or '-' |
 | S2 | FindSyntenyBlocks_SequenceIdentityIsNaN | Invariant: NaN when not computable |
 | S3 | FindSyntenyBlocks_CoordinatesValid | Invariant: Start ≤ End |
-| S4 | DetectRearrangements_TypeIsRecognizedValue | Invariant: valid type string (Inversion/Translocation/Deletion/Duplication) |
+| S4 | DetectRearrangements_TypeIsRecognizedValue | Invariant: valid type string (Inversion/Translocation/Deletion/Insertion/Duplication) |
 | S5 | DetectRearrangements_Position1AlwaysSet | Invariant: non-null position |
 
 ### 2.3 COULD Tests (Nice to Have)
@@ -98,7 +117,7 @@ var blocks = new List<ChromosomeAnalyzer.SyntenyBlock>
     new("chr1", 1000, 50000, "chrA", 1000, 50000, '+', 10, 0.95),
     new("chr1", 60000, 100000, "chrA", 60000, 100000, '-', 8, 0.93)
 };
-// Expected: Inversion detected, Position1=50000, Position2=60000, Size=10000
+// Expected: Inversion of the second block, Position1=60000, Position2=100000, Size=40000
 ```
 
 ### 3.4 Translocation Detection (M10)
@@ -109,7 +128,7 @@ var blocks = new List<ChromosomeAnalyzer.SyntenyBlock>
     new("chr1", 1000, 50000, "chrA", 1000, 50000, '+', 10, 0.95),
     new("chr1", 60000, 100000, "chrB", 1000, 40000, '+', 8, 0.93)
 };
-// Expected: Translocation detected (chrA → chrB), Position1=50000, Chromosome2="chrB"
+// Expected: Translocation of the second block, Position1=60000, Chromosome2="chrB", Position2=1000, Size=40000
 ```
 
 ### 3.5 Deletion Detection (M14)
@@ -133,7 +152,7 @@ var blocks = new List<ChromosomeAnalyzer.SyntenyBlock>
     new("chr1", 20000, 70000, "chrA", 200000, 250000, '+', 8, 0.93)
 };
 // Overlapping species 1 region: 20000-50000
-// Different species 2 locations → Duplication, Size = 30000
+// Different species 2 locations → Duplication, Size = 30001 (both ends included)
 ```
 
 ---
@@ -142,7 +161,7 @@ var blocks = new List<ChromosomeAnalyzer.SyntenyBlock>
 
 ### 4.1 Current State
 
-All synteny tests consolidated in `ChromosomeAnalyzer_Synteny_Tests.cs` (19 tests).
+All synteny tests consolidated in `ChromosomeAnalyzer_Synteny_Tests.cs`.
 `ChromosomeAnalyzerTests.cs` contains only a redirect comment.
 
 ### 4.2 Changes (2026-03-08)
@@ -168,9 +187,9 @@ All synteny tests consolidated in `ChromosomeAnalyzer_Synteny_Tests.cs` (19 test
 
 ### 5.2 DetectRearrangements
 
-- `Type` is one of: "Inversion", "Translocation", "Deletion", "Duplication"
+- `Type` is one of: "Inversion", "Translocation", "Deletion", "Insertion", "Duplication", with `reportDivergedRegions` also "DivergedRegion"
 - `Position1` is always set
-- For translocations, `Chromosome2` differs from the expected continuation chromosome
+- One event per rearranged region. Translocations can stay on the homologous chromosome
 
 ---
 
@@ -188,19 +207,20 @@ All synteny tests consolidated in `ChromosomeAnalyzer_Synteny_Tests.cs` (19 test
 | M6: Multi-chromosome blocks | ✅ Covered | Exact: 2 blocks, each with correct chr pair, GeneCount=3 |
 | M7: GeneCount accuracy | 🔁 Removed | Subsumed by strengthened M1 (GeneCount=4 asserted) |
 | M8: Coordinates span | 🔁 Removed | Subsumed by strengthened M1 (coordinates 1000-8000 asserted) |
-| M9: Inversion detection | ✅ Covered | Exact: count=1, Position1=50000, Position2=60000, Size=10000 |
-| M10: Translocation detection | ✅ Covered | Exact: count=1, Chromosome2="chrB", Position1=50000, Position2=1000, Size=null |
+| M9: Inversion detection | ✅ Covered | Exact: count=1, Position1=60000, Position2=100000, Size=40000 |
+| M10: Translocation detection | ✅ Covered | Exact: count=1, Chromosome2="chrB", Position1=60000, Position2=1000, Size=40000 |
 | M11: Empty input (Detect) | ✅ Covered | Asserts empty |
 | M12: Single block | ✅ Covered | Asserts empty |
 | M13: No rearrangements | ✅ Covered | 3 collinear blocks → empty |
 | M14: Deletion detection | ✅ Covered | Exact: count=1, Size=95000 (gap1-gap2=100000-5000) |
-| M15: Duplication detection | ✅ Covered | Exact: count=1, Size=30000 (overlap 20000-50000) |
+| M15: Duplication detection | ✅ Covered | Exact: count=1, Size=30001 (overlap 20000-50000) |
 | M16: maxGap split | ✅ Covered | New: 6 genes, 3MB gap, maxGap=2 → 2 blocks of 3 genes |
 | S1: Strand invariant | ✅ Covered | All blocks strand ∈ {'+', '-'} |
 | S2: Identity NaN | ✅ Covered | SequenceIdentity = NaN (coordinate-only input) |
 | S3: Coordinates valid | ✅ Covered | Start ≤ End for both species |
-| S4: Type invariant | ✅ Covered | All types ∈ {Inversion, Translocation, Deletion, Duplication} |
+| S4: Type invariant | ✅ Covered | All types ∈ {Inversion, Translocation, Deletion, Insertion, Duplication} |
 | S5: Position1 set | ✅ Covered | Position1 > 0 for all rearrangements |
+| M17–M31 | ✅ Covered | Added 2026-12-23 |
 
 ### 6.2 Final State
 

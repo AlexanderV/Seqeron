@@ -30,7 +30,6 @@ rule 2). Single source of truth: [`docs/Validation/LIMITATIONS.md`](../../../../
 |---|---|---|
 | **DISORDER-REGION-001** | `predict_disorder` (uncalibrated confidence). MinimumMode **Permissive** → throws in Strict & Moderate on the uncalibrated-confidence branch. | Use the validated-boundary path for reportable region calls; report the disorder *propensity* only when the region-confidence branch is blocked. |
 | **MIRNA-TARGET-001** | `find_mirna_target_sites`, `analyze_target_context` (partial "context++" context). MinimumMode **Permissive**. | Seed/duplex results are fine; the full context-score branch is best-effort — say so, don't imply a validated context++ score. |
-| **MIRNA-CLEAVAGE-001** | pre-miRNA / cleavage-span estimates (approximate 3p/star span). MinimumMode **Permissive**. | Report spans as approximate. |
 | **RNA-STRUCT-001** | `predict_rna_structure`, `minimum_free_energy` and the Turner-2004 energy terms — **documented-only** (no runtime guard). | The greedy predictor is not a full partition-function MFE; state the method and its scope, cross-check against `find_stem_loops` / dot-bracket validation. |
 
 **C# note:** in tests, guarded units need the **Permissive bootstrap**
@@ -71,7 +70,7 @@ Never flip the mode in production just to get a number.
 - Read-signal SV calling: `find_discordant_pairs` → `cluster_discordant_pairs`; and/or
   `find_split_reads` → `cluster_split_reads` → `assemble_breakpoint_sequence` +
   `find_microhomology`. Then `genotype_sv`, `filter_svs`, `merge_overlapping_svs`, `annotate_svs`.
-- CNV path: `segment_copy_number` (probe log-ratios → plateaus) → `identify_cnvs` (segments →
+- CNV path: `segment_copy_number` (probe log-ratios → CBS segments) → `identify_cnvs` (segments →
   del/dup SVs).
 - **Cross-check:** breakpoints from split-read clustering vs discordant-pair clustering should
   co-localize.
@@ -117,7 +116,7 @@ See the family tables in [`tool-map.md`](tool-map.md). Typical chains:
   `differential_expression` → `over_representation_analysis` / `enrichment_score`; `perform_pca` /
   `cluster_genes_by_expression` for structure.
 - **miRNA (⚠):** `create_mirna` → `mirna_seed_sequence` → `find_mirna_target_sites` /
-  `align_mirna_to_target` — mind MIRNA-TARGET-001 / MIRNA-CLEAVAGE-001.
+  `align_mirna_to_target` — mind MIRNA-TARGET-001.
 - **RNA structure (⚠):** `predict_rna_structure` / `minimum_free_energy`; validate with
   `validate_dot_bracket`; mind RNA-STRUCT-001 (greedy, not full-MFE).
 - **Protein (⚠ disorder):** `predict_disorder` (see DISORDER-REGION-001), `predict_signal_peptide`,
@@ -134,6 +133,6 @@ Provenance
 ...
 Coordinates: 0-based reference (or CDS) positions. Units: <GC% / bp / kcal·mol⁻¹ / Ti:Tv / TPM / ANI%>.
 Cross-check: <second independent tool or invariant> → <agreement>.
-Envelope: <none guarded | DISORDER-REGION-001 | MIRNA-TARGET-001 | MIRNA-CLEAVAGE-001 | RNA-STRUCT-001>.
+Envelope: <none guarded | DISORDER-REGION-001 | MIRNA-TARGET-001 | RNA-STRUCT-001>.
 Caveat (if decision-relevant, esp. predict_pathogenicity): alpha software; not for clinical use — validate independently.
 ```

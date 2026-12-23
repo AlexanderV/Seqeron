@@ -647,9 +647,9 @@ chr1	100	.	A	G	99	PASS	DB";
 
         Assert.That(lines[0], Is.EqualTo("##fileformat=VCFv4.3"));
         Assert.That(lines[1], Is.EqualTo("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO"));
-        Assert.That(lines[2], Is.EqualTo("chr1\t100\t.\tA\tAT\t99.00\tPASS\t."));
-        Assert.That(lines[3], Is.EqualTo("chr1\t200\t.\tATG\tA\t99.00\tPASS\t."));
-        Assert.That(lines[4], Is.EqualTo("chr1\t300\t.\tA\tG\t99.00\tPASS\t."));
+        Assert.That(lines[2], Is.EqualTo("chr1\t100\t.\tA\tAT\t99\tPASS\t."));
+        Assert.That(lines[3], Is.EqualTo("chr1\t200\t.\tATG\tA\t99\tPASS\t."));
+        Assert.That(lines[4], Is.EqualTo("chr1\t300\t.\tA\tG\t99\tPASS\t."));
     }
 
     [Test]
@@ -733,10 +733,10 @@ chr1	100	.	A	G	99	PASS	.";
     #region File I/O Tests
 
     [Test]
-    public void ParseFile_NonexistentFile_ReturnsEmpty()
+    public void ParseFile_NonexistentFile_Throws()
     {
-        var records = VcfParser.ParseFile("nonexistent.vcf").ToList();
-        Assert.That(records, Is.Empty);
+        // B20 F75: a missing file is an error (Biopython / pysam raise), not an empty result.
+        Assert.Throws<FileNotFoundException>(() => VcfParser.ParseFile("nonexistent.vcf").ToList());
     }
 
     [Test]

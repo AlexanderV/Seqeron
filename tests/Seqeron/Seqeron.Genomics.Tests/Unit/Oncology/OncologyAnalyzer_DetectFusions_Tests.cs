@@ -34,13 +34,15 @@ public class OncologyAnalyzer_DetectFusions_Tests
         });
     }
 
-    // M2 — STAR-Fusion: 0 junction reads, 5 discordant fragments → meets MIN_SPANNING_FRAGS_ONLY=5 → detected.
+    // M2 — STAR-Fusion.filter: with min_junction_reads=0, 0 junction reads + 5 discordant fragments meets
+    // MIN_SPANNING_FRAGS_ONLY=5 → detected. (At the default min_junction_reads=1 it is dropped, see M2b.)
     [Test]
     public void DetectFusions_SpanningOnlyFiveFrags_Detected()
     {
         var candidates = new[] { new Candidate("CD74", "ROS1", 0, 0, 5) };
 
-        IReadOnlyList<OncologyAnalyzer.FusionCall> calls = OncologyAnalyzer.DetectFusions(candidates);
+        IReadOnlyList<OncologyAnalyzer.FusionCall> calls = OncologyAnalyzer.DetectFusions(
+            candidates, new OncologyAnalyzer.FusionDetectionThresholds(MinJunctionReads: 0));
 
         Assert.Multiple(() =>
         {
@@ -50,13 +52,32 @@ public class OncologyAnalyzer_DetectFusions_Tests
         });
     }
 
+    // M2b — real STAR-Fusion default (min_junction_reads=1): `$J < $min_J` drops every junction-free candidate
+    // (util/STAR-Fusion.filter line 629) unless the genome-lib junction-reads exception lists the pair.
+    [Test]
+    public void DetectFusions_SpanningOnlyAtDefaultMinJunction_RejectedUnlessException()
+    {
+        var candidates = new[] { new Candidate("CD74", "ROS1", 0, 0, 9) };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.DetectFusions(candidates), Is.Empty,
+                "J=0 < min_junction_reads=1 → filtered although S=9 ≥ 5.");
+            var options = new OncologyAnalyzer.FusionFilterOptions(
+                JunctionReadsException: name => name == "CD74--ROS1");
+            Assert.That(OncologyAnalyzer.DetectFusions(candidates, null, options), Has.Count.EqualTo(1),
+                "fusion_has_junction_reads_exception('CD74--ROS1') exempts it from min_junction_reads; S=9 ≥ 5 → kept.");
+        });
+    }
+
     // M3 — STAR-Fusion: 0 junction reads, only 4 discordant fragments → below MIN_SPANNING_FRAGS_ONLY=5 → rejected.
     [Test]
     public void DetectFusions_SpanningOnlyFourFrags_Rejected()
     {
         var candidates = new[] { new Candidate("NCOA4", "RET", 0, 0, 4) };
 
-        IReadOnlyList<OncologyAnalyzer.FusionCall> calls = OncologyAnalyzer.DetectFusions(candidates);
+        IReadOnlyList<OncologyAnalyzer.FusionCall> calls = OncologyAnalyzer.DetectFusions(
+            candidates, new OncologyAnalyzer.FusionDetectionThresholds(MinJunctionReads: 0));
 
         Assert.That(calls, Is.Empty,
             "4 discordant fragments with no junction reads is below MIN_SPANNING_FRAGS_ONLY=5 → not reported.");
@@ -120,16 +141,17 @@ public class OncologyAnalyzer_DetectFusions_Tests
         {
             new Candidate("TMPRSS2", "ERG", 1, 0, 1),  // total 2
             new Candidate("EML4", "ALK", 3, 2, 4),     // total 9
-            new Candidate("CD74", "ROS1", 0, 0, 5),    // total 5
+            new Candidate("CD74", "ROS1", 0, 0, 5),    // total 5 (min_junction_reads=0 below)
             new Candidate("NCOA4", "RET", 0, 0, 4),    // rejected (4 < 5)
         };
 
-        IReadOnlyList<OncologyAnalyzer.FusionCall> calls = OncologyAnalyzer.DetectFusions(candidates);
+        IReadOnlyList<OncologyAnalyzer.FusionCall> calls = OncologyAnalyzer.DetectFusions(
+            candidates, new OncologyAnalyzer.FusionDetectionThresholds(MinJunctionReads: 0));
 
         Assert.Multiple(() =>
         {
             Assert.That(calls.Select(c => c.TotalSupport), Is.EqualTo(new[] { 9, 5, 2 }),
-                "Detected fusions are ordered by descending total support (STAR-Fusion scores by abundance); NCOA4-RET is filtered.");
+                "Detected fusions are ordered by descending STAR-Fusion score J*4+S (here 24, 5, 5 → ties by total then name); NCOA4-RET is filtered.");
             Assert.That(calls[0].Gene5Prime, Is.EqualTo("EML4"), "Highest-support fusion (9) is first.");
             Assert.That(calls[2].Gene5Prime, Is.EqualTo("TMPRSS2"), "Lowest-support fusion (2) is last.");
         });
@@ -172,7 +194,7 @@ public class OncologyAnalyzer_DetectFusions_Tests
     public void DetectFusions_CustomSpanningThreshold_Detected()
     {
         var candidates = new[] { new Candidate("NCOA4", "RET", 0, 0, 4) };
-        var thresholds = new OncologyAnalyzer.FusionDetectionThresholds(MinSpanningFragsOnly: 3);
+        var thresholds = new OncologyAnalyzer.FusionDetectionThresholds(MinJunctionReads: 0, MinSpanningFragsOnly: 3);
 
         IReadOnlyList<OncologyAnalyzer.FusionCall> calls = OncologyAnalyzer.DetectFusions(candidates, thresholds);
 
@@ -186,7 +208,8 @@ public class OncologyAnalyzer_DetectFusions_Tests
     {
         var candidates = new[] { new Candidate("CD74", "ROS1", 0, 0, 5) };
 
-        IReadOnlyList<OncologyAnalyzer.FusionCall> calls = OncologyAnalyzer.DetectFusions(candidates);
+        IReadOnlyList<OncologyAnalyzer.FusionCall> calls = OncologyAnalyzer.DetectFusions(
+            candidates, new OncologyAnalyzer.FusionDetectionThresholds(MinJunctionReads: 0));
 
         Assert.That(calls, Has.Count.EqualTo(1),
             "Exactly MIN_SPANNING_FRAGS_ONLY=5 discordant fragments is sufficient (threshold is ≥).");
@@ -196,7 +219,8 @@ public class OncologyAnalyzer_DetectFusions_Tests
     [Test]
     public void DetectFusions_SumExactlyTwo_Detected()
     {
-        var candidates = new[] { new Candidate("TMPRSS2", "ERG", 2, 0, 0) };
+        // LargeAnchorSupport: S = 0 needs LDAS = YES under STAR-Fusion require_LDAS (default 1); this test isolates the min_sum_frags boundary.
+        var candidates = new[] { new Candidate("TMPRSS2", "ERG", 2, 0, 0, LargeAnchorSupport: true) };
 
         IReadOnlyList<OncologyAnalyzer.FusionCall> calls = OncologyAnalyzer.DetectFusions(candidates);
 

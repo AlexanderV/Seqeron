@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "prosite_expected_matches",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ProteinMotifFinder.ExpectedRandomMatches",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L445",
+  "description": "Expected number of random matches of a PROSITE pattern in residueCount residues (Swiss-Prot composition), the statistic ScanProsite prints for a user pattern.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "prositePattern": { "type": "string", "description": "PROSITE-format pattern", "minLength": 1 },
+      "residueCount": {
+        "type": "integer",
+        "description": "Number of residues searched (default 50000000, as ScanProsite). Memory grows with it when the pattern has a Kleene star",
+        "minimum": 0,
+        "default": 50000000
+      }
+    },
+    "required": ["prositePattern"]
+  },
+  "outputSchema": { "type": "object", "properties": { "expectedMatches": { "type": "number" } }, "required": ["expectedMatches"] },
+  "errors": [
+    { "code": 1001, "message": "PROSITE pattern cannot be null or empty" },
+    { "code": 1002, "message": "The pattern is not valid PROSITE syntax" },
+    { "code": 1003, "message": "residueCount must not be negative" }
+  ],
+  "examples": [
+    { "name": "Specific pattern", "input": { "prositePattern": "S-[DSRHP]-C-A-W" }, "output": { "expectedMatches": 11.513988669272583 } },
+    {
+      "name": "N-glycosylation in one protein",
+      "input": { "prositePattern": "N-{P}-[ST]-{P}", "residueCount": 400 },
+      "output": { "expectedMatches": 1.8239124775687532 }
+    }
+  ]
+}

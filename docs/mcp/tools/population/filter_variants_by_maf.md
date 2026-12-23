@@ -14,11 +14,11 @@ Filter variants by an inclusive minor-allele-frequency interval.
 
 ## Description
 
-Keeps only the variants whose folded minor allele frequency `MAF = min(alleleFrequency, 1 − alleleFrequency)` falls inside the inclusive interval `[minMAF, maxMAF]`. Both bounds are inclusive (compared with `>=` and `<=`). The filter operates on the stored `alleleFrequency` field (it does not recompute frequencies from genotypes) and preserves input order.
+Keeps only the variants whose folded minor allele frequency `MAF = min(alleleFrequency, 1 − alleleFrequency)` falls inside the inclusive interval `[minMAF, maxMAF]`. Both bounds are inclusive, with PLINK's relative tolerance 2^-44 (so alleleFrequency 0.9 and 0.1 are treated alike at a bound of 0.1). The filter operates on the stored `alleleFrequency` field (it does not recompute frequencies from genotypes) and preserves input order.
 
 ## Core Documentation Reference
 
-- Source: [PopulationGeneticsAnalyzer.cs#L182](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs#L182)
+- Source: [PopulationGeneticsAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 - Algorithm doc: [Allele_Frequency.md](../../../algorithms/Population_Genetics/Allele_Frequency.md)
 
 ## Input Schema
@@ -37,7 +37,7 @@ Keeps only the variants whose folded minor allele frequency `MAF = min(alleleFre
 
 ## Errors
 
-None.
+Rejected: `minMAF > maxMAF`, a NaN bound, or an `alleleFrequency` outside [0, 1].
 
 ## Examples
 

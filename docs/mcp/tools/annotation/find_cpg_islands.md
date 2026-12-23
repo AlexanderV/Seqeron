@@ -14,17 +14,21 @@ Identify CpG islands using the Gardiner-Garden & Frommer criteria.
 
 ## Description
 
-Slides a window of `minLength` bases across the sequence and flags windows that satisfy the classic
-Gardiner-Garden & Frommer (1987) CpG-island criteria: GC fraction ≥ `minGc` **and** CpG observed/expected
-ratio ≥ `minCpGRatio`. Contiguous passing windows are merged; a merged run is reported only if it is at
-least `minLength` long and the whole merged region still meets both thresholds. Each island reports its
-0-based inclusive start, exclusive end, GC fraction, and CpG O/E ratio.
+Implements the Takai & Jones (2002, PNAS 99:3740, Fig. 1) island search with the Gardiner-Garden & Frommer
+(1987) criteria (GC fraction ≥ `minGc` **and** CpG O/E ≥ `minCpGRatio`): a 200-bp window is shifted 1 bp until
+it qualifies, then window-length jumps extend it while windows qualify, the failed window is shifted back 1 bp
+toward the 5′ end until it qualifies, the whole island is trimmed 1 bp per side until it meets the criteria,
+islands closer than `joinGap` (100) bp are joined and re-trimmed (kept apart if the union cannot qualify), and
+the `minLength` filter is applied last. Each island reports its 0-based inclusive start, exclusive end, GC
+fraction (A/C/G/T/U denominator) and CpG O/E ratio (`CpG·N/(C·G)`, N = island length). The stricter Takai &
+Jones set is `minLength 500, minGc 0.55, minCpGRatio 0.65`; the paper's "at least seven CpGs in these 200 bp"
+condition is `minWindowCpGCount 7` (off by default).
 
 Defaults follow the standard definition: `minLength = 200`, `minGc = 0.5`, `minCpGRatio = 0.6`.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L294](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L294)
+- Source: [EpigeneticsAnalyzer.cs#L510](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L510)
 
 ## Input Schema
 
@@ -34,6 +38,9 @@ Defaults follow the standard definition: `minLength = 200`, `minGc = 0.5`, `minC
 | `minLength` | integer | No | Minimum island length in nt (default 200) |
 | `minGc` | number | No | Minimum GC fraction 0..1 (default 0.5) |
 | `minCpGRatio` | number | No | Minimum CpG O/E ratio (default 0.6) |
+| `joinGap` | integer | No | Join islands separated by fewer than this many bp (default 100; 0 disables) |
+| `windowLength` | integer | No | Search window in bp (default: `min(minLength, 200)`, the Takai & Jones window) |
+| `minWindowCpGCount` | integer | No | Minimum CpG count in every qualifying window (default 0 = off; Takai & Jones: 7) |
 
 ## Output Schema
 
@@ -75,8 +82,8 @@ A 100 bp sequence is shorter than the default 200 bp minimum:
 
 ## Performance
 
-- **Time Complexity:** O(n · minLength) worst case (per-window GC/O/E recomputation)
-- **Space Complexity:** O(minLength)
+- **Time Complexity:** O(n) window evaluations in O(1) each (prefix sums); trimming is O(island length)
+- **Space Complexity:** O(n)
 
 ## See Also
 

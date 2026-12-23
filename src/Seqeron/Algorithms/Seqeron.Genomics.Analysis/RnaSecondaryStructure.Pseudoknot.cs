@@ -117,8 +117,8 @@ public static partial class RnaSecondaryStructure
             return new PseudoknotStructure(plain.Sequence, plain.DotBracket, plain.BasePairs, plain.FreeEnergy, HasPseudoknot: false);
         }
 
-        double[] vBuf = new double[n * n];
-        double[] wmBuf = new double[n * n];
+        double[] vBuf = new double[TableSize(n, n)];
+        double[] wmBuf = new double[vBuf.Length];
         double[] w = new double[n];
         var knots = new KnotLayer(model, s, n, minLoopSize, nestedKnots, relaxedHelices, ct);
 
@@ -221,6 +221,7 @@ public static partial class RnaSecondaryStructure
                 _gOff[ij] = (int)total;
                 total += _chain[ij];
             }
+            TableSize(total, 1); // _gOff offsets and _g are int-indexed
             _g = new double[total];
             for (int p = 0; p < n; p++)
             {
@@ -274,7 +275,7 @@ public static partial class RnaSecondaryStructure
         private double Cget(int i, int j) => j < i ? 0.0 : C[i * _n + j];
 
         // Turner 2004 energy of the first t pairs of the bulge-free chain at (p,q): consecutive stacks, with the special
-        // GGUC/CUGG three-stack as the alternative FillDp offers for V(i,j) (the same cover as the helix energy of V).
+        // GGUC/CUGG total replacing its three stacks (the same rule as the helix energy of V).
         private double G(int p, int q, int t) => _g[_gOff[p * _n + q] + t - 1];
 
         private void FillPrefixEnergies(int p, int q)
@@ -285,7 +286,11 @@ public static partial class RnaSecondaryStructure
             {
                 double best = _g[off + t - 2] + _m.InteriorTerm(_s, p + t - 2, q - t + 2, p + t - 1, q - t + 1);
                 if (t >= 4 && TurnerModel.IsSpecialGgucCuggStack(_s, p + t - 4, q - t + 4))
-                    best = Math.Min(best, _g[off + t - 4] + _m.GgucCugg3Stack);
+                {
+                    // The special total replaces the three stacks, so it is taken even where it is the less stable value.
+                    double special = _g[off + t - 4] + _m.GgucCugg3Stack;
+                    best = _m.SeparateGgucCuggStacksExcluded ? special : Math.Min(best, special);
+                }
                 _g[off + t - 1] = best;
             }
         }

@@ -200,7 +200,7 @@ public class StructuralVariantAnalyzerTests
             .Select(i => ("chr1", i * 1000, 0.0, 0.5))
             .ToList();
 
-        var segments = StructuralVariantAnalyzer.SegmentCopyNumber(probes, minProbes: 5).ToList();
+        var segments = StructuralVariantAnalyzer.SegmentCopyNumber(probes).ToList();
 
         Assert.That(segments, Has.Count.EqualTo(1));
         Assert.That(segments[0].CopyNumber, Is.EqualTo(2));
@@ -223,11 +223,10 @@ public class StructuralVariantAnalyzerTests
         for (int i = 20; i < 30; i++)
             probes.Add(("chr1", i * 1000, 0.0, 0.5));
 
-        var segments = StructuralVariantAnalyzer.SegmentCopyNumber(
-            probes, changeThreshold: 0.5, minProbes: 5).ToList();
+        var segments = StructuralVariantAnalyzer.SegmentCopyNumber(probes).ToList();
 
-        Assert.That(segments.Count, Is.GreaterThanOrEqualTo(2));
-        Assert.That(segments.Any(s => s.CopyNumber < 2), Is.True);
+        // DNAcopy 1.88.0 segment(): three segments of 10 probes with means 0, -1, 0.
+        Assert.That(segments.Select(s => (s.ProbeCount, s.CopyNumber)), Is.EqualTo(new[] { (10, 2), (10, 1), (10, 2) }));
     }
 
     [Test]
@@ -416,7 +415,7 @@ public class StructuralVariantAnalyzerTests
         var annotations = StructuralVariantAnalyzer.AnnotateSVs(svs, genes).ToList();
 
         Assert.That(annotations[0].AffectedGenes, Is.Empty);
-        Assert.That(annotations[0].FunctionalImpact, Is.EqualTo("LOW"));
+        Assert.That(annotations[0].FunctionalImpact, Is.EqualTo("MODIFIER")); // VEP intergenic_variant
     }
 
     [Test]
@@ -475,6 +474,18 @@ public class StructuralVariantAnalyzerTests
         var (genotype, quality) = StructuralVariantAnalyzer.GenotypeSV(sv, refReads: 25, altReads: 25, totalReads: 50);
 
         Assert.That(genotype, Is.EqualTo("0/1"));
+    }
+
+    // SVTyper (classic.py / singlesample.py) genotypes from the ref and alt evidence; depth does not gate it.
+    [Test]
+    public void GenotypeSV_TotalReadsZero_StillGenotypesFromRefAndAltCounts()
+    {
+        var sv = new StructuralVariantAnalyzer.StructuralVariant(
+            "SV1", "chr1", 1000, 2000, StructuralVariantAnalyzer.SVType.Deletion, 1000, 50, 5, null);
+
+        Assert.That(StructuralVariantAnalyzer.GenotypeSV(sv, refReads: 10, altReads: 10, totalReads: 0),
+            Is.EqualTo(("0/1", 44.0)));
+        Assert.That(StructuralVariantAnalyzer.GenotypeSV(sv, refReads: 10, altReads: 10), Is.EqualTo(("0/1", 44.0)));
     }
 
     [Test]

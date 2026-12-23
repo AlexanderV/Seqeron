@@ -5,17 +5,18 @@ tags: [validation, rna]
 doc_path: docs/Evidence/RNA-ENERGY-001-Evidence.md
 sources:
   - docs/Evidence/RNA-ENERGY-001-Evidence.md
-source_commit: 34cb07b19
+source_commit: 06bbc2f83
 ingested: 2026-07-10
 created: 2026-07-10
-updated: 2026-12-09
+updated: 2026-12-23
 ---
 
 # Evidence: RNA-ENERGY-001
 
 The validation-evidence artifact for test unit **RNA-ENERGY-001** — **Free Energy Calculation**, the
 **thermodynamic (energy) layer of the RNA secondary-structure family** (`CalculateStemEnergy`,
-`CalculateHairpinLoopEnergy`, `CalculateStackingEnergy`, `CalculateMinimumFreeEnergy` on
+`CalculateHairpinLoopEnergy`, `CalculateMinimumFreeEnergy` (the Evidence's `CalculateStackingEnergy` row has no method in code;
+stacks are scored by `CalculateStemEnergy`) on
 `RnaSecondaryStructure`, extended in the 2026-11 B12 review by one public evaluator per remaining NNDB term and `CalculateFreeEnergy` / MCP `rna_structure_energy`). It is one instance of the templated per-algorithm
 [[algorithm-validation-evidence|evidence artifact]] pattern; the synthesizing concept is
 [[rna-free-energy-turner-model]]. [[test-unit-registry]] tracks the unit.
@@ -103,3 +104,5 @@ Recorded as **not-assumptions** — every parameter is sourced from NNDB Turner 
 
 **No source contradictions** — all parameter sets verified as exact matches against NNDB Turner 2004
 (WC 16, GU 20, hairpin initiation 28, terminal mismatch 96, special hairpins 22, bonuses/penalties 6).
+
+**Update 2026-12 (B12).** Loop evaluation by positions: `CalculateLoopEnergy` / `LoopEvaluator`.

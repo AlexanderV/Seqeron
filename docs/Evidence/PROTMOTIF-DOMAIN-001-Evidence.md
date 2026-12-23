@@ -1,8 +1,11 @@
 # Evidence Artifact: PROTMOTIF-DOMAIN-001
 
 **Test Unit ID:** PROTMOTIF-DOMAIN-001
-**Algorithm:** Domain Prediction & Signal Peptide Prediction
+**Algorithm:** Domain Prediction
 **Date Collected:** 2026-02-13
+
+> Signal-peptide prediction is a separate unit: see [PROTMOTIF-SP-001-Evidence.md](PROTMOTIF-SP-001-Evidence.md). The signal-peptide
+> sources listed below were collected for an earlier n/h/c heuristic that no longer exists in the code.
 
 ---
 
@@ -181,17 +184,11 @@ EBI InterPro profile entries https://www.ebi.ac.uk/interpro/entry/profile/PS5000
 2. **PF00400 (WD40 repeat):** ~40 residues per repeat, forms β-propeller
 3. **PF00018 (SH3 domain):** ~60 residues, binds proline-rich sequences
 4. **PF00595 (PDZ domain):** ~80-90 residues, protein-protein interaction
-5. **PF00069 (Protein kinase):** Catalytic domain, includes P-loop (Walker A) motif for ATP binding
+5. **PF00069 (Protein kinase):** Catalytic domain. Its ATP-binding glycine-rich loop is PROSITE PS00107, not the P-loop / Walker A motif PS00017 (corrected 2026-12-22, see addendum)
 
 ---
 
 ## Documented Corner Cases and Failure Modes
-
-### From von Heijne (1986)
-
-1. **Short sequences:** Sequences shorter than ~15 residues cannot contain a valid signal peptide (n+h+c regions require minimum length).
-2. **Atypical cleavage sites:** Some signal peptides have non-canonical residues at -1/-3 (e.g., Thr, Val). The implementation strictly enforces {A, G, S} per von Heijne (1983).
-3. **No signal peptide:** Cytoplasmic and nuclear proteins lack signal peptides entirely.
 
 ### From Pfam/PROSITE
 
@@ -216,62 +213,38 @@ EBI InterPro profile entries https://www.ebi.ac.uk/interpro/entry/profile/PS5000
 | Expected start | 4 |
 | Expected end | 24 |
 
-### Dataset: Synthetic P-loop (Kinase ATP-binding)
+### Dataset: Synthetic P-loop (Walker A)
 
 **Source:** Constructed from PROSITE PS00017 consensus `[AG]-x(4)-G-K-[ST]`
 
 | Parameter | Value |
 |-----------|-------|
 | Sequence | `AAAAGXXXXGKSAAAA` |
-| Domain | Protein Kinase ATP-binding |
-| Pfam | PF00069 |
+| Domain | P-loop (Walker A) |
+| Accession | PS00017 (PROSITE; no single Pfam family) |
 | Expected match | Positions 4–11 |
-
-### Dataset: Synthetic Signal Peptide
-
-**Source:** Constructed from von Heijne (1986) principles: M + K/R (n-region) + L-rich (h-region) + small aa at -3,-1 (c-region)
-
-| Parameter | Value |
-|-----------|-------|
-| Sequence | `MKRLLLLLLLLLLLLLLLLLLASAGDDDEEEFFF` |
-| Expected | Signal peptide detected |
-| Cleavage position | ~25 (after c-region) |
 
 ---
 
 ## Design Decisions (previously Assumptions — all resolved)
 
-1. **Signal peptide scoring weights (1:2:1)** — The implementation weights region scores as `(nScore + 2·hScore + cScore) / 4` giving the h-region double weight. Justified by von Heijne (1985) J Mol Biol 184:99–105: the hydrophobic core is "both necessary and sufficient for membrane targeting," establishing it as the dominant discriminator.
+1. **Domain signature patterns** — The implementation uses PROSITE-derived patterns (PS00028, PS00678, PS00107, PS00017) for domain detection. This is a deliberate scope decision: PROSITE itself uses consensus patterns (see Hulo et al. 2006). Not an assumption — it is a documented scope boundary.
 
-2. **Signal peptide detection: evidence-based biological constraints** — ~~Previously: arbitrary threshold 0.4 (ELIMINATED).~~ Now enforces two literature-derived constraints: (a) n-region must contain positive charge (`nScore > 0`), per von Heijne (1986) "1–5 residues, positively charged (Lys, Arg)"; (b) h-region must be predominantly hydrophobic (`hScore ≥ 0.5`), per von Heijne (1985) "hydrophobic core" requirement. No arbitrary thresholds remain.
-
-3. **Signal peptide probability** — ~~Previously: `min(1.0, score × 1.2)` (ELIMINATED).~~ Implementation now uses `Probability = Score` directly. No arbitrary scaling.
-
-4. **Small amino acid set {A, G, S}** — ~~Previously: {A, G, S, T, C} (CORRECTED).~~ Implementation strictly uses {A, G, S} per von Heijne (1983) Eur J Biochem 133:17–21, positions -1 and -3. Matches the canonical -1,-3 rule.
-
-5. **Domain signature patterns** — The implementation uses PROSITE-derived regex patterns (PS00028, PS00017) for domain detection. This is a deliberate scope decision: PROSITE itself uses consensus patterns (see Hulo et al. 2006). Not an assumption — it is a documented scope boundary.
-
-6. **Method naming** — Public API is `FindDomains` (not `PredictDomains`). Non-correctness-affecting naming choice aligned with the method's behavior (pattern-based search, not probabilistic prediction).
+2. **Method naming** — Public API is `FindDomains` (not `PredictDomains`). Non-correctness-affecting naming choice aligned with the method's behavior (pattern-based search, not probabilistic prediction).
 
 ---
 
 ## Recommendations for Test Coverage
 
 1. **MUST Test:** FindDomains detects C2H2 zinc finger from PROSITE PS00028 consensus — Evidence: PROSITE PS00028
-2. **MUST Test:** FindDomains detects P-loop/kinase from PROSITE PS00017 consensus — Evidence: PROSITE PS00017, Walker et al. (1982)
+2. **MUST Test:** FindDomains detects the P-loop from PROSITE PS00017 consensus, and protein kinases from PS00107 — Evidence: PROSITE PS00017, Walker et al. (1982)
 3. **MUST Test:** FindDomains returns correct domain metadata (name, accession, start, end) — Evidence: Pfam database
 4. **MUST Test:** FindDomains empty/null input returns empty — Evidence: trivial
-5. **MUST Test:** PredictSignalPeptide detects signal peptide with tripartite structure — Evidence: von Heijne (1986)
-6. **MUST Test:** PredictSignalPeptide enforces -1,-3 rule for cleavage site — Evidence: von Heijne (1983, 1986)
-7. **MUST Test:** PredictSignalPeptide returns null for non-secretory (charged) sequences — Evidence: von Heijne (1986)
-8. **MUST Test:** PredictSignalPeptide returns null for sequences too short — Evidence: trivial (< 15 aa minimum)
-9. **MUST Test:** PredictSignalPeptide returns three regions (n, h, c) — Evidence: von Heijne (1986)
-10. **MUST Test:** PredictSignalPeptide is case-insensitive — Evidence: standard protein sequence convention
-11. **SHOULD Test:** FindDomains detects WD40 repeat (PF00400) — Evidence: Pfam
-12. **SHOULD Test:** FindDomains detects SH3 domain (PF00018) — Evidence: Pfam
-13. **SHOULD Test:** FindDomains detects PDZ domain (PF00595) — Evidence: Pfam
-14. **SHOULD Test:** FindDomains on no-match input returns empty — Evidence: trivial
-15. **COULD Test:** FindDomains detects multiple domain instances in tandem — Evidence: Pfam, domain architecture
+5. **SHOULD Test:** FindDomains detects WD40 repeat (PF00400) — Evidence: Pfam
+6. **SHOULD Test:** FindDomains detects SH3 domain (PF00018) — Evidence: Pfam
+7. **SHOULD Test:** FindDomains detects PDZ domain (PF00595) — Evidence: Pfam
+8. **SHOULD Test:** FindDomains on no-match input returns empty — Evidence: trivial
+9. **COULD Test:** FindDomains detects multiple domain instances in tandem — Evidence: Pfam, domain architecture
 
 ---
 
@@ -352,13 +325,10 @@ profile-HMM Viterbi equations verbatim. **Authority rank:** 1 (textbook, via cou
 
 Cross-domain specificity confirmed: SH3 core vs PF00400 ≈ −25 bits; PDZ1 vs PF00018 ≈ −35 bits.
 
-### Honest residual
+### Residual (superseded)
 
-Exact `hmmsearch` bit-score / E-value parity is **not** reproduced: the MSV/bias/Viterbi/Forward
-filter pipeline, null2 biased-composition correction, and Gumbel/exponential calibration
-(`STATS LOCAL`) are out of scope. The Plan7 Viterbi/Forward log-odds is verified exactly on the
-hand-built HMM (1e-9) and verified by correct ranking (true positive ≫ threshold ≫ true negative)
-on the three real domains. Only these 3 Pfam domains are bundled; the full Pfam library is not.
+**Superseded 2026-12-23:** scores and E-values of the bundled-profile methods equal `hmmsearch` 3.4, and the glocal scores equal HMMER's
+generic routines; see [PROTMOTIF-HMM-001-Evidence.md](PROTMOTIF-HMM-001-Evidence.md). The observed glocal bits in the table above come from the defective scorer (F34).
 
 ---
 
@@ -432,12 +402,8 @@ to 1e-9 relative (tests H14).
 
 ### Honest residual (narrowed)
 
-The Gumbel/exponential P-value and `E = P·Z` are now implemented exactly. What remains out of scope
-is exact `hmmsearch`-**reported** E-value *pipeline* parity: HMMER applies these formulas to its
-local-multihit sequence bit score after the MSV/bias prefilters and the **null2 biased-composition
-correction**, which this glocal scorer does not compute, so absolute bit scores (and hence absolute
-reported E-values) differ from `hmmsearch`. Pfam coverage beyond the three bundled (caller-supplied
-`.hmm`) profiles is likewise out of scope.
+**Superseded 2026-12-23:** the `hmmsearch` pipeline (filters, null2, domain envelopes, reported E-values) is implemented and compared
+with `hmmsearch` 3.4; see [PROTMOTIF-HMM-001-Evidence.md](PROTMOTIF-HMM-001-Evidence.md). Only three Pfam families are bundled.
 
 ---
 
@@ -532,18 +498,8 @@ uses) — this is what makes the parity path's `pre_score` match hmmsearch exact
 
 ### Honest residual (further narrowed)
 
-- **`pre_score` (local-multihit Forward bit score): verified to ~1e-5-bit hmmsearch parity** for the
-  three bundled profiles via pyhmmer 0.12.1.
-- **null2 correction: formula verified exact** (single-domain SH3 envelope reproduces hmmsearch's
-  bias to 3e-5 bits). The remaining gap is **domain decomposition**: HMMER computes null2 per the
-  posterior-defined domain *envelope* (model reconfigured to the envelope length), then sums across
-  domains. This implementation computes null2 over whatever sequence/envelope the caller passes; it
-  does NOT run HMMER's region/envelope-definition heuristic (stochastic-traceback clustering of
-  multi-domain regions). So for a **single well-resolved domain** the corrected score matches
-  hmmsearch; for a **multi-domain** target (e.g. the 7-blade WD40) the caller must score each
-  envelope separately to reproduce hmmsearch's per-domain decomposition. The MSV/bias *prefilters*
-  are not reimplemented (they only gate which sequences reach the Forward stage; they do not change a
-  reported hit's bit score). Full Pfam coverage remains caller-supplied `.hmm`.
+**Superseded 2026-12-23:** null2 is computed per domain envelope as in HMMER, and the prefilters exist; see [PROTMOTIF-HMM-001-Evidence.md](PROTMOTIF-HMM-001-Evidence.md).
+Only three Pfam families are bundled.
 
 ---
 
@@ -672,22 +628,16 @@ seq score 188.442505, ndom = **7**. Per-domain (`env_from..env_to`, score, bias,
 
 `Plan7ProfileHmm.FindDomains` reproduces: GBB1 → **7** envelopes with **exactly** the env bounds
 above; per-domain scores 31.139483 / 19.004292 / 25.053932 / 35.552249 / 46→40.454279 / 23.443205 /
-27.824492 — matching hmmsearch to ≈1e-3 bits (HMMER computes in float32; this engine in float64);
+27.824492 — matching hmmsearch to ≈1e-3 bits;
 i-Evalues identical to ≥3 sig figs. SH3 → **1** envelope, env 3..50, score 68.540701, i-Evalue
 1.453e-23. Re-derived from scratch in a standalone Python port of the retrieved recurrences
 (parsing the `.hmm`) → identical, confirming the formulas independent of the C# code. All regions
 here are single-domain (`is_multidomain_region` FALSE), so the verified path needs no stochastic
 clustering.
 
-### Honest residual
+### Residual (superseded)
 
-For a region flagged multi-domain by the `rt3` test (closely-overlapping / not-well-separated
-domains), HMMER resolves the envelopes by **stochastic-traceback clustering**
-(`region_trace_ensemble` → `p7_spensemble_Cluster`, sampling 200 tracebacks). That sampling
-clusterer is **not** implemented; such a region is emitted as a single envelope. The verified
-decomposition covers the common well-separated-domain case (tandem repeats, multi-domain
-β-propellers). The bundled-profile coverage (3 CC0 Pfam HMMs; any other family is a caller-supplied
-`.hmm`) is unchanged.
+**Superseded:** the clustering is implemented (next addendum). Only three Pfam families are bundled.
 
 ### Reference list additions
 
@@ -791,15 +741,11 @@ the overlap at the shared residue), per-domain scores within ~0.06 bits (48.105 
 Well-separated tandem still → 1..48 / 49..96; single SH3 still → 3..50; GBB1/PF00400 still → the same
 7 envelopes. Determinism verified (identical across repeated calls).
 
-### Honest residual (exact-RNG-bit parity)
+### Exact parity of the trace ensemble
 
-The clustering is implemented faithfully and reproduces the domain **count** and the envelope
-**coordinates** of `hmmsearch` exactly for the captured cases, with a deterministic fixed-seed LCG
-ported verbatim from Easel. **Bit-for-bit** identity of the sampled trace ensemble would additionally
-require HMMER's single-precision (`float`) Forward matrix and `esl_vec_FLogNorm`/`esl_rnd_FChoose`
-float arithmetic; this engine computes the Forward matrix in `double`. The consensus endpoints are
-robust to that difference (a tally over 200 samples), so coordinates match; exact per-sample
-trace-by-trace bit parity is the residual.
+The first version sampled a double-precision Forward matrix and got another domain definition than `hmmsearch` 3.4 on 8 of 12,245 repeat-rich
+comparisons (F2193). Since B14 WP9 the matrix is HMMER's single-precision one and every sampled trace is the same: see
+[PROTMOTIF-HMM-001-Evidence.md](PROTMOTIF-HMM-001-Evidence.md).
 
 ### Reference list additions
 
@@ -815,3 +761,48 @@ trace-by-trace bit parity is the residual.
     https://github.com/EddyRivasLab/easel/blob/master/esl_cluster.c
 39. Easel `esl_random.c` (LCG/knuth, `esl_rnd_FChoose`) + `easel.c` (`esl_mix3`):
     https://github.com/EddyRivasLab/easel/blob/master/esl_random.c
+
+---
+
+## Addendum 2026-12-22 — P-loop is not a protein kinase signature; PS00107 added
+
+**Sources opened:**
+
+- `prosite.dat` release 2026_04 (mirror https://bio.nic.funet.fi/pub/mirrors/ftp.expasy.org/databases/prosite/prosite.dat):
+  the PA lines of PS00028, PS00678, PS00107 and PS00017. PS00017 carries `/SKIP-FLAG=TRUE`.
+- PDOC00017 text via the InterPro API (`/entry/prosite/PS00017/`): lists ATP synthases, myosins, Ras/EF-Tu GTPases,
+  ABC transporters and helicases, and says "In other ATP- or GTP-binding proteins the flexible loop exists in a slightly
+  different form; this is the case for tubulins or protein kinases."
+- PDOC00100 and an older PS00107 record (Biopython `Tests/Prosite`): PS00107 is the protein kinase ATP-binding region.
+- InterPro API PROSITE matches (1-based): P17612 PS00107 50-73; P12931 PS00107 276-298; P00519 PS00107 248-271;
+  P08047 PS00028 628-650, 658-680, 688-708.
+- UniProt entry P17612: Pfam PF00069, PROSITE PS00107. Entry P01112 (HRas): Pfam PF00071 (Ras), no PF00069.
+- `ps_scan.pl` (ebi-pf-team/interproscan), executed.
+
+**Defect:** `FindDomains` reported PS00017 hits as "Protein Kinase ATP-binding" / PF00069. HRas was called a protein
+kinase, while PKA (P17612), Src and ABL1 gave no kinase hit.
+
+**Cross-check:** `tools/review/oracles/B14/domain_ps_scan_oracle.pl` runs the original `prositeToRegexp` and
+`scanPattern` (as `ps_scan -x 0`) with the PA lines read from `prosite.dat`. Input: 603 human reviewed UniProt proteins
+(up to 150 each from PS00028, PS00678, PS00107 and keyword KW-0342 GTP-binding queries, plus the named proteins), each also in a copy with D/N→B, E/Q→Z and X substitutions.
+`FindDomains` returned the same 3119 hits (1970 PS00028, 535 PS00678, 306 PS00107, 308 PS00017).
+
+---
+
+## Addendum 2026-12-23 — bundled-profile domain search equals hmmsearch (PROTMOTIF-HMM-001)
+
+**Sources opened:** HMMER 3.4 source (`hmmer-3.4.tar.gz`, eddylab.org): `p7_hmmfile.c` `read_asc30hmm`, `modelconfig.c`,
+`generic_viterbi.c`, `generic_fwdback.c`, `p7_hmm.c` `p7_hmm_SetComposition`, `p7_pipeline.c`; User's Guide source `formats.tex`
+(COMPO is for the "filter null"; `GA <f> <f>`; STATS "all three lines or none"); Easel `esl_alphabet.c` `create_amino` (U = C, O = K).
+InterPro API: PF00018.35 and PF00595.30 served today have the parameters of the bundled files (only the DATE and SM lines differ);
+PF00400 is now at version .40, the bundled .39 is an older genuine release.
+
+**Defects of the 2026-06-25 layer:** (1) the bundled-profile methods scored the whole protein with the glocal model, a 10-bit
+cut-off and `STATS LOCAL` E-values: human SRC (P12931) had no SH3 domain, `hmmsearch` reports it at 90-137 (62.0 bits, i-Evalue
+1.6e-18 for Z = 1000). (2) The glocal score used `COMPO` as the null model and let BEGIN be entered after any residue:
+SRC against PF00018 is -340.94 nats in HMMER, -29.07 with the free prefix. The "observed Viterbi (bits)" of the table in
+the first 2026-06-25 addendum (60 / 83 / 36) are such values. (3) The parser accepted files that `hmmsearch` rejects.
+
+**Cross-check:** `hmmsearch` 3.4 on 69 proteins (61 human UniProt entries, the test domains, ambiguity-code copies, homopolymers) with
+`--cut_ga`, `-T 10 --domT 10` and `--max`; `p7_GViterbi` / `p7_GForward` on the same 207 pairs. Scripts:
+`tools/review/oracles/B14/hmmer_bundled_domains_oracle.py`, `hmmer_glocal_oracle.c`.

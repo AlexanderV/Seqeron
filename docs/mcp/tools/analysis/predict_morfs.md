@@ -15,16 +15,19 @@ Predict Molecular Recognition Features (MoRFs) within IDRs.
 ## Description
 
 Predicts **Molecular Recognition Features** (MoRFs) — short interaction-prone segments
-within intrinsically disordered regions — by hydropathy enrichment (a heuristic
-inspired by Mohan et al. 2006). Each candidate reports its span and a score. MoRFs are
-constrained to `[minLength, maxLength]` residues.
+within intrinsically disordered regions — as ordered "dips": maximal runs whose smoothed
+TOP-IDP disorder score (21-residue window, Campen 2008) is below 0.5, flanked by a disordered
+residue (score ≥ 0.5) on both sides (Cheng/Oldfield dip definition, PMC2570644), with length in
+`[minLength, maxLength]` (default 10–70, Mohan et al. 2006). `score` = (0.5 − mean dip disorder) / 0.5.
+This is a single-scale heuristic, not a trained predictor; the library also offers the published
+ANCHOR2 method (`DisorderPredictor.PredictMoRFsAnchor2`) as the separate tool
+[predict_morfs_anchor2](predict_morfs_anchor2.md) for callers holding the licensed IUPred2A parameter tables.
 
-> Note: this unit is gated in the library's Strict mode; the MCP server runs the
-> Genomics Permissive best-effort branch to return real predictions.
+> Not gated: the tool uses only per-residue scores and runs under every LimitationPolicy mode.
 
 ## Core Documentation Reference
 
-- Source: [DisorderPredictor.cs#L800](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L800)
+- Source: [DisorderPredictor.cs#L1010](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1010)
 
 ## Input Schema
 
@@ -32,13 +35,13 @@ constrained to `[minLength, maxLength]` residues.
 |-----------|------|----------|-------------|
 | `sequence` | string | Yes | Protein sequence (min length 1) |
 | `minLength` | integer | No | Minimum MoRF length (default 10) |
-| `maxLength` | integer | No | Maximum MoRF length (default 25) |
+| `maxLength` | integer | No | Maximum MoRF length (default 70) |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `items` | array | MoRFs `{ start, end, score }` |
+| `items` | array | MoRFs `{ start, end, score }`; `score` is the **dip depth** (0.5 − mean TOP-IDP disorder over the dip) / 0.5, a monotone rescaling of the mean score in [0,1] — not a probability (for probabilities use ANCHOR2) |
 
 ## Errors
 
@@ -48,7 +51,7 @@ constrained to `[minLength, maxLength]` residues.
 
 ## Examples
 
-### Example 1: Hydrophobic dip in disorder
+### Example 1: Ordered dip in disorder
 
 **User Prompt:**
 > Predict MoRFs in a poly-P sequence with a central hydrophobic poly-L stretch.
@@ -65,7 +68,7 @@ constrained to `[minLength, maxLength]` residues.
 ```json
 { "items": [ { "start": 29, "end": 50, "score": 0.275934 } ] }
 ```
-The hydrophobic L stretch embedded in disorder is a MoRF candidate.
+The smoothed order dip over the L stretch (residues 29–50, 22 aa) embedded in disorder is a MoRF.
 
 ### Example 2: Ordered poly-L
 
@@ -88,8 +91,8 @@ A fully ordered sequence has no IDR and therefore no MoRF.
 
 ## Performance
 
-- **Time Complexity:** O(n · maxLength).
-- **Space Complexity:** O(number of MoRFs).
+- **Time Complexity:** O(n · w), w = 21 (disorder window); the dip scan itself is O(n).
+- **Space Complexity:** O(n).
 
 ## See Also
 

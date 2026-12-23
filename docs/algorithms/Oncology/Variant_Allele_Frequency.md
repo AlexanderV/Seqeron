@@ -6,11 +6,11 @@
 | Test Unit ID | ONCO-VAF-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-14 |
+| Last Reviewed | 2026-12-22 |
 
 ## 1. Overview
 
-Variant allele frequency (VAF) analysis quantifies, at a single genomic locus, the fraction of sequencing reads that support the alternate allele, and expresses the statistical uncertainty of that estimate. This unit implements three exact, specification-driven computations: the empirical VAF (alt-supporting reads / total reads), a Wilson score confidence interval for the underlying allele proportion, and a purity/ploidy correction that recovers the per-tumour-copy mutant fraction from an observed VAF. All three are closed-form and deterministic; none are heuristic or probabilistic in the sense of a caller model.
+Variant allele frequency (VAF) analysis quantifies, at a single genomic locus, the fraction of sequencing reads that support the alternate allele, and expresses the statistical uncertainty of that estimate. This unit implements three exact, specification-driven computations: the empirical VAF (alt-supporting reads / total reads), a Wilson score confidence interval for the underlying allele proportion, and a purity/ploidy correction that recovers the per-tumour-copy mutant fraction from an observed VAF. All three are deterministic (the interval uses the AS 241 normal quantile); none are heuristic or probabilistic in the sense of a caller model.
 
 ## 2. Scientific / Formal Basis
 
@@ -34,20 +34,20 @@ margin = (z / (1 + z²/n)) · √( p̂(1−p̂)/n + z²/(4n²) )
 interval = center ± margin
 ```
 
-For a 95% interval, z = 1.96 [1]. The Wilson interval is asymmetric and is contained in [0, 1] (no overshoot) with non-zero width even at p̂ = 0 or 1, in contrast to the Wald interval p̂ ± (z/√n)·√(p̂(1−p̂)) which can fall outside [0, 1] [1].
+z is the quantile Φ⁻¹(1 − α/2) of the requested two-sided level 1 − α (95% ⇒ z = 1.959963984540054, the textbook "1.96") [1][5]. The Wilson interval is asymmetric and is contained in [0, 1] (no overshoot) with non-zero width even at p̂ = 0 or 1, in contrast to the Wald interval p̂ ± (z/√n)·√(p̂(1−p̂)) which can fall outside [0, 1] [1].
 
 **Expected VAF as a function of purity and copy number** [3][4]:
 
 ```
-v = (m · π) / ( 2(1−π) + π · n_tot )
+v = (m · π) / ( CN_n·(1−π) + π · n_tot )
 ```
 
-where m = mutation multiplicity, π = tumor purity, n_tot = tumor total copy number, and the normal contribution is fixed at 2 (autosomal diploid). For a clonal heterozygous SNV in a diploid region (m = 1, n_tot = 2) this reduces to v = π/2; e.g. 80% purity ⇒ expected VAF 0.4 [3].
+where m = mutation multiplicity, π = tumor purity, n_tot = tumor total copy number, and CN_n = the copy number of the locus in normal cells (2 on autosomes; 1 on the non-PAR X/Y of an XY individual) [6]. For a clonal heterozygous SNV in a diploid region (m = 1, n_tot = 2) this reduces to v = π/2; e.g. 80% purity ⇒ expected VAF 0.4 [3].
 
 **Purity/ploidy correction** is the inversion of the expected-VAF relation, recovering m·CCF [4]:
 
 ```
-adjusted = vaf · ( 2(1−π) + π · n_tot ) / π
+adjusted = vaf · ( CN_n·(1−π) + π · n_tot ) / π
 ```
 
 ### 2.4 Properties and Invariants
@@ -75,10 +75,11 @@ adjusted = vaf · ( 2(1−π) + π · n_tot ) / π
 |------|------|---------|-------------|-------------|
 | altReads | int | required | Alt-supporting reads | ≥ 0 and ≤ totalReads |
 | totalReads | int | required | Total covering reads | ≥ 0 (> 0 for a CI) |
-| confidence | double | 0.95 | Two-sided confidence level | (0, 1); only 0.95 supported (z = 1.96) |
+| confidence | double | 0.95 | Two-sided confidence level | (0, 1) |
 | vaf | double | required | Observed VAF | [0, 1] |
 | purity | double | required | Tumor purity π | (0, 1] |
-| ploidy | double | required | Tumor total copy number n_tot | > 0 |
+| ploidy | double | required | Tumor total copy number n_tot | finite, > 0 |
+| normalCopyNumber | double | 2 | Normal-cell copy number CN_n (4-argument overload) | finite, > 0 |
 
 ### 3.2 Output / Return Value
 
@@ -92,20 +93,20 @@ adjusted = vaf · ( 2(1−π) + π · n_tot ) / π
 
 ### 3.3 Preconditions and Validation
 
-Read counts are 0-based non-negative integers; `altReads > totalReads` (VAF > 1 from alignment artifacts) and negative counts throw `ArgumentOutOfRangeException`. `CalculateVAF` returns 0 for `totalReads == 0` (no coverage); `CalculateVAFConfidenceInterval` throws for `totalReads == 0` (an interval is undefined with no trials) and for confidence outside (0, 1) or ≠ 0.95. `AdjustVAFForPurity` throws for `vaf ∉ [0, 1]`, `purity ∉ (0, 1]` (correction divides by purity), or `ploidy ≤ 0`.
+Read counts are 0-based non-negative integers; `altReads > totalReads` (VAF > 1 from alignment artifacts) and negative counts throw `ArgumentOutOfRangeException`. `CalculateVAF` returns 0 for `totalReads == 0` (no coverage); `CalculateVAFConfidenceInterval` throws for `totalReads == 0` (an interval is undefined with no trials) and for confidence outside (0, 1). `AdjustVAFForPurity` throws for `vaf ∉ [0, 1]`, `purity ∉ (0, 1]` (correction divides by purity), or a copy number (`ploidy`, `normalCopyNumber`) that is not finite and positive.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
 1. **CalculateVAF:** validate counts; return totalReads == 0 ? 0 : altReads/totalReads.
-2. **CalculateVAFConfidenceInterval:** compute VAF; require coverage; resolve z from confidence; compute Wilson center and margin; clamp bounds to [0, 1].
-3. **AdjustVAFForPurity:** validate inputs; compute average copies per cell 2(1−π) + π·n_tot; return vaf · avg / π.
+2. **CalculateVAFConfidenceInterval:** compute VAF; require coverage; z = −Φ⁻¹((1 − confidence)/2) (`StatisticsHelper.NormalQuantile`); compute Wilson center and margin; lower = 0 when altReads = 0, upper = 1 when altReads = totalReads.
+3. **AdjustVAFForPurity:** validate inputs; compute average copies per cell CN_n(1−π) + π·n_tot; return vaf · avg / π.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-- z(95%) = 1.96 [1] — the only supported confidence level; named constant `ZScore95`.
-- Normal copy number = 2 [3][4] — named constant `NormalDiploidCopyNumber`.
+- z = Φ⁻¹(1 − α/2), Wichura AS 241 as in R `qnorm` [5].
+- Default normal copy number = 2 [3][4] — named constant `NormalDiploidCopyNumber`.
 
 ### 4.3 Complexity
 
@@ -117,32 +118,32 @@ Read counts are 0-based non-negative integers; `altReads > totalReads` (VAF > 1 
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [OncologyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.cs)
+**Implementation location:** [OncologyAnalyzer.SomaticCalling.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/OncologyAnalyzer.SomaticCalling.cs)
 
 - `OncologyAnalyzer.CalculateVAF(int, int)`: empirical VAF.
 - `OncologyAnalyzer.CalculateVAFConfidenceInterval(int, int, double)`: VAF + Wilson score interval.
-- `OncologyAnalyzer.AdjustVAFForPurity(double, double, double)`: purity/ploidy correction.
+- `OncologyAnalyzer.AdjustVAFForPurity(double, double, double[, double])`: purity/ploidy correction (optional normal copy number).
+- `OncologyAnalyzer.EstimatePurityFromVAF` / `EstimatePurityFromVaf` / `EstimatePurity`: see [Tumor_Purity_Estimation](Tumor_Purity_Estimation.md).
 
 ### 5.2 Current Behavior
 
-The Wilson bounds are clamped to [0, 1] to absorb floating-point drift at the exact boundaries p̂ = 0 / p̂ = 1; the unclamped values are already within [0, 1] mathematically. `CalculateVAF` reuses the existing private `CalculateVaf` validation shared with the somatic-calling path. **Search reuse:** N/A — this unit performs no substring/pattern search, so the repository suffix tree does not apply.
+At p̂ = 0 the lower bound, and at p̂ = 1 the upper bound, are returned exactly (0 / 1), as `scipy.stats.binomtest(...).proportion_ci(method="wilson")` does. `CalculateVAF` reuses the existing private `CalculateVaf` validation shared with the somatic-calling path. **Search reuse:** N/A — this unit performs no substring/pattern search, so the repository suffix tree does not apply.
 
 ### 5.3 Conformance to Theory / Spec
 
 **Implemented (verbatim from the cited theory/spec):**
 
 - Empirical VAF = altReads/totalReads [2].
-- Wilson score interval center/margin with z = 1.96 for 95% [1].
-- Purity/ploidy correction adjusted = vaf·(2(1−π) + π·n_tot)/π [3][4].
+- Wilson score interval center/margin at any confidence level, z = Φ⁻¹(1 − α/2) [1][5].
+- Purity/ploidy correction adjusted = vaf·(CN_n(1−π) + π·n_tot)/π [3][4][6].
 
 **Intentionally simplified:**
 
-- Confidence level: only 0.95 (z = 1.96) is supported; **consequence:** other levels throw rather than returning an interval, because no other z value was retrieved from an authoritative source.
-- Purity correction fixes normal ploidy at 2 and does not model multiplicity m or sub-clonality separately; **consequence:** the returned value is m·CCF for the diploid-normal case, not a decomposed CCF.
+- The purity correction does not separate multiplicity m from the cancer cell fraction; **consequence:** the returned value is m·CCF (use `EstimateCcf` for the decomposition).
 
 **Not implemented:**
 
-- Mutect2-style Bayesian `AF` estimate; **users should rely on:** an external caller (GATK Mutect2) for the modelled allele fraction — this unit computes the empirical ratio by design [2].
+- Mutect2-style Bayesian `AF` estimate inside this unit: `CalculateVAF` is the empirical ratio by design [2]. The modelled allele fraction is provided by the somatic-calling unit: `OncologyAnalyzer.CalculateMutect2AlleleFraction` and `Mutect2SomaticCall.TumorAlleleFraction` (biallelic site; see [Somatic_Mutation_Calling.md](Somatic_Mutation_Calling.md) §5.5).
 
 ## 6. Edge Cases and Limitations
 
@@ -153,13 +154,13 @@ The Wilson bounds are clamped to [0, 1] to absorb floating-point drift at the ex
 | totalReads = 0 (VAF) | returns 0 | no coverage ⇒ allele absent [2] |
 | totalReads = 0 (CI) | ArgumentOutOfRangeException | interval undefined with no trials [1] |
 | altReads > totalReads | ArgumentOutOfRangeException | invalid (VAF > 1 artifact) [2] |
-| p̂ = 0 | Wilson lower = 0, upper > 0 | no overshoot, non-zero width [1] |
+| p̂ = 0 | Wilson lower = 0 exactly, upper > 0 | no overshoot, non-zero width [1] |
 | p̂ = 1 | Wilson lower < 1, upper = 1 | no overshoot [1] |
 | purity = 0 | ArgumentOutOfRangeException | correction divides by purity [3][4] |
 
 ### 6.2 Limitations
 
-Sex chromosomes and non-diploid normal backgrounds are not modelled (normal ploidy fixed at 2). The correction returns m·CCF, not a separated multiplicity and cancer cell fraction. Only the 95% confidence level is supported.
+Sex chromosomes need the caller to pass the normal copy number (the library does not infer karyotype sex here). The correction returns m·CCF, not a separated multiplicity and cancer cell fraction.
 
 ## 7. Examples and Related Material
 
@@ -169,11 +170,11 @@ Sex chromosomes and non-diploid normal backgrounds are not modelled (normal ploi
 
 ```csharp
 double vaf = OncologyAnalyzer.CalculateVAF(25, 100);                 // 0.25
-var ci = OncologyAnalyzer.CalculateVAFConfidenceInterval(25, 100);   // ~[0.1755, 0.3430]
+var ci = OncologyAnalyzer.CalculateVAFConfidenceInterval(25, 100);   // [0.1754521, 0.3430446]
 double ccf = OncologyAnalyzer.AdjustVAFForPurity(0.40, 0.80, 2);     // 1.0 (clonal het, diploid)
 ```
 
-**Numerical walk-through:** for 25/100 at 95% (z = 1.96): p̂ = 0.25, denom = 1 + 1.96²/100 = 1.038416; center = (0.25 + 1.96²/200)/denom = 0.2592487; margin = (1.96/denom)·√(0.25·0.75/100 + 1.96²/40000) = 0.0837978 ⇒ [0.1754509, 0.3430465].
+**Numerical walk-through:** for 25/100 at 95% (z = 1.9599640): p̂ = 0.25, center = (0.25 + z²/200)/(1 + z²/100) = 0.2592484; margin = 0.0837963 ⇒ [0.1754521, 0.3430446].
 
 ### 7.3 Related Tests, Evidence, or Documents
 
@@ -187,3 +188,5 @@ double ccf = OncologyAnalyzer.AdjustVAFForPurity(0.40, 0.80, 2);     // 1.0 (clo
 2. GATK team / Broad Institute. FAQ for Mutect2; AlleleFraction. https://gatk.broadinstitute.org/hc/en-us/articles/360050722212-FAQ-for-Mutect2
 3. Tarabichi, M., Salcedo, A., Deshwar, A.G., et al. 2017. Principles of Reconstructing the Subclonal Architecture of Cancers. Cold Spring Harb Perspect Med. https://pmc.ncbi.nlm.nih.gov/articles/PMC5538405/
 4. Househam, J., Caravagna, G., et al. 2024. Computational validation of clonal and subclonal copy number alterations from bulk tumor sequencing using CNAqc. Genome Biology 25:38. https://doi.org/10.1186/s13059-024-03170-5
+5. Wichura, M.J. 1988. Algorithm AS 241: The percentage points of the Normal distribution. Applied Statistics 37(3):477–484 (R `src/nmath/qnorm.c`; reference interval `scipy/stats/_binomtest.py::_binom_wilson_conf_int`).
+6. McGranahan, N., et al. 2015. Clonal status of actionable driver events and the timing of mutational processes in cancer evolution. Sci. Transl. Med. 7:283ra54. https://doi.org/10.1126/scitranslmed.aaa1408

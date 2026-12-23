@@ -1,0 +1,9 @@
+S34-RMQ-CANCEL cancelled=True lengthAfter=2650018305 lengthBefore=2650018305
+S34-RMQ n=200000000 sectionBytes=25806464 seconds=0.7 baselineMb=125.1 peakMb=125.2 samples=72 limitMb=320 equalBytes=25806464 fileBytes=2675828352
+S34-RMQ-MS n=200000000 withoutSection=(2000000, 267878286, 68893789) withSection=(2000000, 267878286, 68893789)
+S34-RMQ-KEPT file=s34-rmq-982e3803e47440298ae21fcbfc8461cf.sesa
+Passed AddRmqSection_OverACopyOfAContainer_HoldsA1_EqualsTheBuildersSection_AndTheCancelledCallLeavesTheContainerAsItWas [26 s]
+Test Run Successful.
+Total tests: 1
+Passed: 1
+Total time: 28.2231 Seconds

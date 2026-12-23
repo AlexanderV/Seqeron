@@ -1,5 +1,8 @@
 # Validation Report: PROTMOTIF-PROSITE-001 — PROSITE Pattern Matching
 
+> **Superseded in part by B14 F2-F5, F37 (2026-12-23;** [review report](../review-2026-09/B14.md)**).** The text below is the earlier record.
+> No longer valid: the rejection of `*`. Uppercase `X`, `B`/`Z` and malformed patterns are also handled differently now.
+
 - **Validated:** 2026-06-24   **Area:** ProteinMotif
 - **Canonical method(s):** `ProteinMotifFinder.ConvertPrositeToRegex(prositePattern)`,
   `ProteinMotifFinder.FindMotifByProsite(sequence, pattern, name)`

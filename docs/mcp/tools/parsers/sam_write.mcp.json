@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "sam_write",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceIO.WriteSam",
+  "docRef": "Seqeron.Genomics.IO/SequenceIO.Sam.cs#L392",
+  "description": "Validate SAM text (SAMv1) and write header and alignment records to a file (LF line ends). Creates or overwrites the file; nothing is written when a line is invalid.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "filePath": {
+        "description": "File path to write SAM output",
+        "type": "string"
+      },
+      "content": {
+        "description": "SAM format content to write",
+        "type": "string"
+      }
+    },
+    "required": [
+      "filePath",
+      "content"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "filePath": {
+        "type": "string",
+        "description": "File written"
+      },
+      "headerLinesWritten": {
+        "type": "integer",
+        "description": "Header lines"
+      },
+      "recordsWritten": {
+        "type": "integer",
+        "description": "Alignment lines"
+      }
+    },
+    "required": [
+      "filePath",
+      "headerLinesWritten",
+      "recordsWritten"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "filePath cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "content cannot be null or empty"
+    },
+    {
+      "code": 1003,
+      "message": "SAM line N: <violation>"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example",
+      "input": {
+        "filePath": "/data/out.sam",
+        "content": "@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:ref\tLN:45\nr001\t99\tref\t7\t30\t8M2I4M1D3M\t=\t37\t39\tTTAGATAAAGGATACTG\t*\tNM:i:1\n"
+      },
+      "output": {
+        "filePath": "/data/out.sam",
+        "headerLinesWritten": 2,
+        "recordsWritten": 1
+      }
+    }
+  ]
+}

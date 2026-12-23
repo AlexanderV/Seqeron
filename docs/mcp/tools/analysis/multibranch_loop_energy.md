@@ -29,7 +29,7 @@ Computes the **multibranch-loop free energy** (kcal/mol) in one of two sourced T
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L802](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L802) (`CalculateMultibranchLoopEnergy`, both overloads)
+- Source: [RnaSecondaryStructure.cs#L941](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L941) (`CalculateMultibranchLoopEnergy`, both overloads)
 
 ## Input Schema
 
@@ -50,8 +50,18 @@ Computes the **multibranch-loop free energy** (kcal/mol) in one of two sourced T
 
 ## Errors
 
-`numHelices < 3`, `numUnpaired < 0`, `hasStrain` without `unpairedBetweenHelices`, or an inconsistent
-`unpairedBetweenHelices` → argument error.
+| Code | Message | When |
+|------|---------|------|
+| 1002 | numHelices ('{value}') must be greater than or equal to '3'. | numHelices < 3 (without unpairedBetweenHelices) |
+| 1002 | numUnpaired ('{value}') must be a non-negative value. | numUnpaired < 0 (without unpairedBetweenHelices) |
+| 1001 | The strain term belongs to the NNDB efn2 multibranch model; call the overload with the unpaired counts between the helices, which applies it to three-way loops with fewer than two unpaired nucleotides. | hasStrain = true without unpairedBetweenHelices |
+| 1001 | unpairedBetweenHelices must have one entry per helix (numHelices). | array length differs from numHelices |
+| 1001 | unpairedBetweenHelices must sum to numUnpaired. | array sum differs from numUnpaired |
+| 1001 | hasStrain must equal the NNDB strain condition (3-way loop with fewer than 2 unpaired nucleotides). | hasStrain inconsistent with unpairedBetweenHelices |
+| 1001 | A multibranch loop has at least 3 helices (the closing helix included). | unpairedBetweenHelices with fewer than 3 entries (matching numHelices and numUnpaired) |
+| 1001 | Unpaired counts must be non-negative. | unpairedBetweenHelices has a negative entry |
+| 1002 | Arithmetic operation resulted in an overflow. | the sum of unpairedBetweenHelices exceeds 2147483647 |
+| 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
 
 ## Examples
 

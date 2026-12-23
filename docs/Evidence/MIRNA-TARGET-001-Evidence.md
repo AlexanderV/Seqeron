@@ -67,11 +67,11 @@ For a 6mer site: `...UACCUC...` (match to pos 2-7 only)
 5. **DNA input (T instead of U)**: Implementation converts T→U before matching
 6. **Case insensitivity**: Normalized to uppercase
 7. **minScore threshold**: Sites below threshold are filtered out
-8. **Score range**: All scores should be in [0.0, 1.0]
+8. **Score range**: `Score = max(0, −ContextScore)` ≥ 0 with no fixed ceiling (TargetScan 5.0 / Grimson 2007 score, F37; the former `[0, 1]` clamp of the unfitted heuristic was removed); 6mer / offset-6mer sites and sites starting within the first 15 nt score 0
 9. **8mer vs 7mer-m8 at same position**: 8mer should be reported (higher rank)
 
 ## Known Numerical Properties
-- Score for 8mer ≥ Score for 7mer-m8 ≥ Score for 7mer-A1 ≥ Score for 6mer ≥ Score for offset 6mer
+- Site-type contributions of the TargetScan 5.0 score: 8mer −0.310 < 7mer-m8 −0.161 < 7mer-A1 −0.099 (more repressive = more negative); `Score` of a given flank context is ordered 8mer ≥ 7mer-m8 ≥ 7mer-A1 ≥ 6mer = offset 6mer = 0 (the last two have no TS5 coefficients). The earlier unconditional ordering of the unfitted heuristic scores no longer applies across different flanks.
 - FreeEnergy for well-paired duplex should be negative
 - SeedMatchLength: 8 for 8mer, 7 for 7mer types, 6 for 6mer types
 
@@ -159,9 +159,11 @@ Single-isoform: `utrLength = AIR_end` (UTR length); `log10(utrLength)`, then min
 
 > **Update 2026-11-25 (B13 WP-4/5, F33/F34).** None of SPS / TA / Len_ORF / ORF8m is caller-only any more. `TA_SPS_by_seed_region.txt` has **16 384** rows (every 7-mer over ACGU; the "4096" below was wrong), is identical in the official kit `TargetScan7_context_scores.zip` (www.targetscan.org/vert_70/vert_70_data_download/, SHA-256 bc79560d…118e) and the nsoranzo mirror (file SHA-256 d39a045c…8620), and is bundled verbatim (`MiRnaAnalyzer.TargetScanTaSps.cs`, `TryGetTargetScanTaSps`); it is the default for SPS and TA (caller values override). Len_ORF / ORF8m are derived from `ContextPlusPlusInputs.OrfSequence` exactly as the kit's `targetscan_count_8mers.pl` (gaps `-`/`.` removed, T→U, case-insensitive non-overlapping count of `reverse_complement(seed)+"A"`). Oracles: kit output (675 rows) TA/SPS columns; kit ORF lengths/8mer counts and the Len_ORF/ORF8m columns of 91 output rows; worked-example perl run with count-script ORF files. The paragraph below is kept as the earlier record.
 
-These cannot be derived from a 3'UTR set alone: **SPS** is a lookup in the Garcia et al. (2011) `TA_SPS_by_seed_region.txt` table (4096 seed regions; not a closed-form formula), **Len_ORF** needs the transcript ORF length, **ORF8m** needs a precomputed ORF 8mer count, and the **PCT per-family sigmoid parameters** `b0..b3` live in TargetScan's BL/PCT kit tables (Friedman 2009 does not publish them as numbers) — **update 2026-11-25 (B13 WP-2, F32):** those tables are now bundled (see the PCT section). The implementation accepts each as an OPTIONAL caller-supplied value and applies the exact `getAgarwalContribution` math (SPS/Len_ORF min-max scaled — Len_ORF after `log10`; ORF8m used raw); when not supplied they stay residual.
+These cannot be derived from a 3'UTR set alone: **SPS** is a lookup in the Garcia et al. (2011) `TA_SPS_by_seed_region.txt` table (16 384 seed regions — "4096" was wrong, see the update above; not a closed-form formula), **Len_ORF** needs the transcript ORF length, **ORF8m** needs a precomputed ORF 8mer count, and the **PCT per-family sigmoid parameters** `b0..b3` live in TargetScan's BL/PCT kit tables (Friedman 2009 does not publish them as numbers) — **update 2026-11-25 (B13 WP-2, F32):** those tables are now bundled (see the PCT section). The implementation accepts each as an OPTIONAL caller-supplied value and applies the exact `getAgarwalContribution` math (SPS/Len_ORF min-max scaled — Len_ORF after `log10`; ORF8m used raw); when not supplied they stay residual.
 
-### SA — structural accessibility (now computed via the Turner-2004 McCaskill partition function)
+### SA — structural accessibility (2026-06-25 text below: single McCaskill window; SUPERSEDED by the windowed RNAplfold since F50, see "WP-R5-1 update")
+
+> **Superseded 2026-12-09 (B13 F50):** the "Implementation" paragraph below (one 80-nt centred window, `CalculateRegionUnpairedProbability`) and the "Worked SA contribution" values are the 2026-06-25 state; the library now uses `RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities(seq, 80, 40, u)` (RNAplfold `-W 80 -L 40 -u`). The perl facts quoted here are unchanged.
 
 **Definition (verbatim, retrieved this session).** `getSA_contribution($transcriptID,$speciesID,$utrStart,$siteType)` in `targetscan_70_context_scores.pl`:
 
@@ -280,7 +282,7 @@ Defects & reference numbers:
 
 Sources opened: `targetscan_70_context_scores.pl` `getSA_contribution` / `runRNAplfold_all_UTRs` (`RNAplfold -L 40 -W 80 -u 20`, row `utrStart + 7`, column 14); the kit's real RNAplfold input/output `TargetScan7_context_scores/RNAplfold_in_out/*.fa` and `*_lunp` (52 files, 2015) with the kit output `targetscan_70_context_scores_output.txt` (675 rows, `SA contribution` column); ViennaRNA 2.8 `RNA.pfl_fold_up(seq, u, W, L)` (python module); B12's `RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities` (`pf_window.c` port, B12 F28).
 
-**Change.** Context++ SA without a supplied value and `CalculateSiteAccessibility` use `CalculateWindowedUnpairedProbabilities(seq, 80, 40, u)[end][u − 1]` (W 80, L 40; u 14 for SA, the site length ≤ 80 for the public method; longer sites fall back to the whole-sequence canonical `CalculateRegionUnpairedProbability` because RNAplfold's `-u` cannot exceed W). Only the sub-sequence `[end − 79 − 2 .. end + 80 − u + 2]` is folded (the windows holding the region start in `[end − 79, end − u + 1]`; a window's partition function reads 2 nt outside a pair): equal to the whole-UTR result to 2e-14 on 1228 (site, UTR) cases (random UTRs 20/30/50/79/80/81/100/150/300/600/1200/1500 nt incl. rows 1..14 and the last rows; margin 0 → 3e-2, margin 1 → 1e-5). Cost: ≈ 10 ms per site (≈ 150 nt) versus 0.47 s for folding a 3-kb UTR whole.
+**Change.** Context++ SA without a supplied value and `CalculateSiteAccessibility` use `CalculateWindowedUnpairedProbabilities(seq, 80, 40, u)[end][u − 1]` (W 80, L 40; library call u = 14; RNAplfold `-u 20` column l=14, for SA, the site length ≤ 80 for the public method; longer sites fall back to the whole-sequence canonical `CalculateRegionUnpairedProbability` because RNAplfold's `-u` cannot exceed W). Only the sub-sequence `[end − 79 − 2 .. end + 80 − u + 2]` is folded (the windows holding the region start in `[end − 79, end − u + 1]`; a window's partition function reads 2 nt outside a pair): equal to the whole-UTR result to 2e-14 on 1228 (site, UTR) cases (random UTRs 20/30/50/79/80/81/100/150/300/600/1200/1500 nt incl. rows 1..14 and the last rows; margin 0 → 3e-2, margin 1 → 1e-5). Cost: ≈ 10 ms per site (≈ 150 nt) versus 0.47 s for folding a 3-kb UTR whole.
 
 **Numbers.**
 
@@ -301,3 +303,9 @@ Sources opened: `targetscan_70_context_scores.pl` `getSA_contribution` / `runRNA
 
 `TargetSite.Score` / `AnalyzeTargetContext.ContextScore` no longer use the unfitted 1.0/0.52/0.32/0.15/0.10 weights and the 0.5/0.5 combination. Source: Grimson et al. 2007 Mol Cell 27:91 (WebSearch snippets: 3' pairing score = 1 point per contiguous pair at miRNA nt 13-16, 1/2 point elsewhere, -1/2 per nt offset beyond 2) and the TargetScan 5.0 code `targetscan_50_context_scores.pl` (kit `targetscan_50_context_scores.zip`, `www.targetscan.org/vert_50/vert_50_data_download/`, SHA-256 72e95029e7ea547d436619c778256327ceae1d2cb6c8c9ce7c644d5be8990c6c; terms as the other TargetScan kits): constants site type -0.310 / -0.161 / -0.099; local AU slope/intercept -0.64/0.365, -0.5/0.269, -0.42/0.236; position 0.000172/-0.07, 0.000091/-0.037, 0.000072/-0.032 (distance capped 1500); 3' pairing -0.0041/0.011, -0.031/0.067, -0.0211/0.046. The TargetScan 5.3 / 6.0 / 6.1 scripts were also read: 5.3 corrected the 5.0 AU defects (8mer coordinates incl. A1, short upstream window clipped); 6.x replaced the coefficients by Garcia 2011 and, in its own header, calls the 6mer values "probably wrong". Centered sites: Shin et al. 2010 Mol Cell 38:789 (abstract / reprint wording via WebSearch; the full text was not opened): lack perfect seed pairing and 3'-compensatory pairing, 11-12 contiguous WC pairs to the miRNA centre (nt 4-14 / 5-15 / 4-15 in the reprint wording).
 
+
+---
+
+## B13 F50 cross-reference (2026-12-22)
+
+F50 (context++ SA and `CalculateSiteAccessibility` = windowed RNAplfold `-W 80 -L 40 -u`, B12 F28) is documented in the section "WP-R5-1 update (2026-12-09)" above, including the 675-row TargetScan kit oracle (max |dSA| 0.0276; 266/675 equal to the printed 3 dp), the ViennaRNA 2.8 `pfl_fold_up` cross-check (1228 cases, max |dp| 0.25, median log10 0.05) and the sub-sequence equivalence proof (margin 2 nt, max |d| 2.4e-14). It also applies to MIRNA-CONTEXT-001 (SA feature of the context++ score). Residual vs RNAplfold is attributed to the NNDB-only terms ViennaRNA lacks (B12 df404c71e; decomposed on the partition function, not re-run on the windowed unpaired probabilities).

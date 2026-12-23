@@ -53,16 +53,16 @@ chromosome- or assembly-scale question and gives a **dual-mode** recipe (MCP too
 | **Whole-chromosome** aneuploidy from read depth | `identify_whole_chromosome_aneuploidy` / `…IdentifyWholeChromosomeAneuploidy` |
 | Per-bin copy number / aneuploidy from depth | `detect_aneuploidy` / `ChromosomeAnalyzer.DetectAneuploidy` |
 | Overall ploidy from normalized depth | `detect_ploidy` / `ChromosomeAnalyzer.DetectPloidy` |
-| Locate centromere (alpha-satellite scan) | `analyze_centromere` / `ChromosomeAnalyzer.AnalyzeCentromere` |
+| Locate centromere (most abundant 100-200 bp tandem repeat) | `analyze_centromere` / `ChromosomeAnalyzer.AnalyzeCentromere` |
 | Arm ratio from centromere position | `arm_ratio` / `ChromosomeAnalyzer.CalculateArmRatio` |
 | Classify centromere position (meta/acro…) | `classify_chromosome_by_arm_ratio` / `…ClassifyChromosomeByArmRatio` |
 | Telomere tract presence / critical shortening | `analyze_telomeres` / `ChromosomeAnalyzer.AnalyzeTelomeres` |
 | Telomere length from qPCR T/S ratio | `estimate_telomere_length_from_ts_ratio` / `…EstimateTelomereLengthFromTSRatio` |
 | Cell divisions from telomere shortening | `estimate_cell_divisions_from_telomere_length` / `…EstimateCellDivisionsFromTelomereLength` |
-| Heterochromatin regions (repeat-content windows) | `find_heterochromatin_regions` / `…FindHeterochromatinRegions` |
-| GC-based cytogenetic G-bands | `predict_g_bands` / `ChromosomeAnalyzer.PredictGBands` |
+| Constitutive-heterochromatin DNA by repeat family (human satellites, telomere) | `find_heterochromatin_regions` / `…FindHeterochromatinRegions` |
+| G-bands from local vs regional GC content (centromere position optional) | `predict_g_bands` / `ChromosomeAnalyzer.PredictGBands` |
 | Synteny blocks from ortholog pairs | `find_synteny_blocks` / `ChromosomeAnalyzer.FindSyntenyBlocks` |
-| Rearrangements (inv/transloc/del/dup) from blocks | `detect_rearrangements` / `ChromosomeAnalyzer.DetectRearrangements` |
+| Rearrangements (inv/transloc/dup/del/ins) from blocks | `detect_rearrangements` / `ChromosomeAnalyzer.DetectRearrangements` |
 | Synteny blocks between two **assemblies** (k-mer) | `find_syntenic_blocks_assemblies` / `GenomeAssemblyAnalyzer.FindSyntenicBlocks` |
 | Assembly stats (N50/L50, GC, gaps) | `assembly_statistics` / `GenomeAssemblyAnalyzer.CalculateStatistics` |
 | Nx/Lx at a threshold · full Nx curve · auN | `nx_statistics` · `nx_curve` · `au_n` (`GenomeAssemblyAnalyzer.CalculateNx / CalculateNxCurve / CalculateAuN`) |
@@ -92,15 +92,15 @@ Envelope: none of these guarded. Caveat: alpha — validate before decision use.
 ```
 
 ### (b) Read depth → whole-chromosome aneuploidy / ploidy
-1. **[MCP]** `detect_aneuploidy`(depthData=[{chromosome,position,depth}], medianDepth, binSize?=1000000) → per-bin `copyNumber`, `logRatio`, `confidence`.
-2. **[MCP]** `identify_whole_chromosome_aneuploidy`(depthData, medianDepth, binSize?, minFraction?) → per-chromosome dominant CN ≠ 2 as ISCN aneuploidy.
+1. **[MCP]** `detect_aneuploidy`(depthData=[{chromosome,position,depth}], medianDepth, binSize?=1000000, ploidy?=2, purity?=1, expectedCopyNumbers?, maxCopyNumber?=10) → per-bin `copyNumber`, `logRatio`, `confidence`.
+2. **[MCP]** `identify_whole_chromosome_aneuploidy`(copyNumberStates=step 1 `items`, minFraction?=0.8, expectedPloidyLevel?=2, expectedCopyNumbers?) → chromosomes whose dominant CN differs from the expected one. For a male pass `expectedCopyNumbers={"chrX":1,"chrY":1}`, for a female `{"chrY":0}`.
 3. **[MCP]** (genome-wide) `detect_ploidy`(normalizedDepths, expectedDiploidDepth) → overall `ploidy`.
 - **[C# API]** `ChromosomeAnalyzer.DetectAneuploidy(...)` → `.IdentifyWholeChromosomeAneuploidy(...)` → `.DetectPloidy(...)`.
 - Descriptor-only alternative (no depth): `analyze_karyotype`(chromosomes=[{name,length,isSexChromosome}], expectedPloidyLevel?=2) → `abnormalities`.
 
 ### (c) Ortholog pairs → synteny blocks → large structural rearrangements
 1. **[MCP]** `find_synteny_blocks`(orthologPairs=[{chr1,start1,end1,gene1,chr2,start2,end2,gene2}], minGenes?=3, maxGap?=10) → collinear blocks + strand.
-2. **[MCP]** `detect_rearrangements`(syntenyBlocks) → inversion / translocation / deletion / duplication events + breakpoints.
+2. **[MCP]** `detect_rearrangements`(syntenyBlocks of all chromosomes) → one inversion / translocation / duplication / deletion / insertion event per rearranged region.
 - **[C# API]** `ChromosomeAnalyzer.FindSyntenyBlocks(...)` → `.DetectRearrangements(blocks)`.
 - Assembly-vs-assembly (no genes): `find_syntenic_blocks_assemblies`(assembly1, assembly2, minBlockSize?) → k-mer-anchored blocks with orientation flags.
 - **Variant-level breakpoints/CNV (read evidence)** → cross-link **[`seqeron-structural-variants`](../seqeron-structural-variants/SKILL.md)**.
@@ -114,9 +114,9 @@ Envelope: none of these guarded. Caveat: alpha — validate before decision use.
 - **Note:** `nx_statistics`/`nx_curve` expect **descending-sorted lengths + precomputed totalLength**; feed them from `length_distribution`/your own sort, not raw sequences.
 
 ### (e) Chromosome-scale composition profile
-1. **[MCP]** `predict_g_bands`(sequence, bandSize?, darkBandGcThreshold?, lightBandGcThreshold?) → gpos100/gpos50/gneg bands by windowed GC.
+1. **[MCP]** `predict_g_bands`(chromosomeName, sequence, centromereStart?, centromereEnd?, localWindow?, regionalWindow?, step?) → gpos100/75/50/25, gneg, acen bands (Niimura & Gojobori 2002); needs Mb-scale sequence with the default windows.
 2. **[MCP]** `local_quality`(sequences, windowSize?) → per-window GC / N-count / linguistic complexity (step = windowSize/2).
-3. **[MCP]** `find_heterochromatin_regions`(sequence, windowSize?, minRepeatContent?) → merged repeat-rich regions, classed Telomeric/Centromeric/Constitutive.
+3. **[MCP]** `find_heterochromatin_regions`(sequence, minRepeatLength?, maxGap?, minUnclassifiedLength?) → regions named by repeat (AlphaSatellite, HumanSatellite1A/1B/2/3, BetaSatellite, GammaSatellite, …, Telomere). Non-human: set `minUnclassifiedLength`.
 - **[C# API]** `ChromosomeAnalyzer.PredictGBands(...)` · `GenomeAssemblyAnalyzer.CalculateLocalQuality(...)` · `ChromosomeAnalyzer.FindHeterochromatinRegions(...)`.
 - **GC-skew / cumulative skew / replication origin** are on the **analysis** server → use **[`bio-annotation`](../bio-annotation/SKILL.md)**: `gc_skew`, `cumulative_gc_skew`, `windowed_gc_skew`, `predict_replication_origin` (`GcSkewCalculator.*`).
 
@@ -129,9 +129,9 @@ Envelope: none of these guarded. Caveat: alpha — validate before decision use.
 ## Envelope — STOP rule (guarded unit in scope)
 
 - **CHROM-CENT-001** (`AssignSuprachromosomalFamily`, output `Sf1OrSf2Dimeric`) is **Permissive-only**
-  (blocked in Strict & Moderate; default is Moderate). Resolving SF1 vs SF2 needs an SF-resolved
-  consensus-monomer reference the library does not ship. If a task asks to *assign suprachromosomal
-  family / distinguish SF1 vs SF2*, **STOP** and report the envelope — do not force a result. The
+  (blocked in Strict & Moderate; default is Moderate). It is reached only with a caller-supplied reference
+  whose monomers carry no `Family` (e.g. the Dfam set). Without a reference the bundled family-resolved
+  monomers separate SF1-SF17 and the archaic SF01/SF02 (SF18 has no reference monomer). The
   general centromere tools above (`analyze_centromere`, etc.) are **not** guarded.
 
 ## End-to-end grounded example (extends `docs/mcp/README.md`)
@@ -145,7 +145,7 @@ Tool / `Method ID` chain (MCP names; C# path in parentheses):
 2. `find_gaps`(sequences, minGapLength=10) then `gap_distribution`(gaps) → gap classes. (`…FindGaps` / `…AnalyzeGapDistribution`)
 3. `extract_contigs`(scaffolds, minContigLength=500) → `{id}_contig{n}` sequences over gap-free runs. (`…ExtractContigs`)
 4. `analyze_centromere`(chromosomeName, sequence) → `start`/`end`/`type`; then `arm_ratio`(start, length) → `armRatio`; then `classify_chromosome_by_arm_ratio`(armRatio). (`ChromosomeAnalyzer.AnalyzeCentromere` → `.CalculateArmRatio` → `.ClassifyChromosomeByArmRatio`)
-5. `find_heterochromatin_regions`(sequence) → Centromeric region should overlap the centromere from step 4 (independent repeat-content path). (`…FindHeterochromatinRegions`)
+5. `find_heterochromatin_regions`(sequence) → an AlphaSatellite region should overlap the centromere from step 4 on human chromosomes (independent path). (`…FindHeterochromatinRegions`)
 6. Cross-check contiguity: `au_n`(lengths) — threshold-free auN should track N50 direction. (`GenomeAssemblyAnalyzer.CalculateAuN`)
 
 ```
@@ -154,7 +154,7 @@ Provenance
 2) find_gaps(sequences,minGapLength=10)+gap_distribution → gap classes ([start,end] inclusive)
 3) extract_contigs(scaffolds,minContigLength=500) → contigs
 4) analyze_centromere→arm_ratio→classify_chromosome_by_arm_ratio → centromere type
-5) find_heterochromatin_regions → Centromeric region overlaps step-4 centromere (cross-check)
+5) find_heterochromatin_regions → AlphaSatellite region overlaps step-4 centromere (cross-check)
 6) au_n(lengths) → threshold-free contiguity consistent with N50
 Envelope: none of the above guarded (CHROM-CENT-001 applies only to SF1/SF2 assignment — not invoked here).
 Caveat: alpha software; not for clinical use — independently validate before relying on any call.

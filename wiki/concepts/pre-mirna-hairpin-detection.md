@@ -9,14 +9,14 @@ mcp_tools:
   - predict_drosha_dicer_cleavage
 sources:
   - docs/Evidence/MIRNA-PRECURSOR-001-Evidence.md
+  - docs/Evidence/MIRNA-CLEAVAGE-001-Evidence.md
   - docs/algorithms/MiRNA/Pre_miRNA_Detection.md
   - docs/Evidence/RNA-STEMLOOP-001-Evidence.md
-  - docs/Validation/review-2026-09/B13.md
   - tests/TestSpecs/MIRNA-PRECURSOR-001.md
   - tests/TestSpecs/MIRNA-CLEAVAGE-001.md
-source_commit: a2e9b6e957d162babc9030aad6cf63a599d269b6
+source_commit: d750323c0da2f8cfd96dbf0986b898fd82cd861e
 created: 2026-07-09
-updated: 2026-12-21
+updated: 2026-12-23
 graph:
   relationships:
     - predicate: relates_to
@@ -118,16 +118,30 @@ Fold-based, with the published measuring rules only; the stem is required (no fo
 
 Cross-check: miRBase hsa-miR-21-5p reproduced exactly (`UAGCUUAUCAGACUGAUGUUGA`).
 
+**Bulk oracle (F54, 2026-12-22; no defect):** 371 human miRBase 23.1 hairpins with one -5p and one -3p (public-domain licence; 93 with hg38 +-30 nt flanks), canonical MFE fold, 5' counting; predicted minus annotated, exact / within 1 / within 2 nt (documented in `docs/Evidence/MIRNA-CLEAVAGE-001-Evidence.md`).
+
+| Mode | Product end | exact / +-1 / +-2 | median |
+|---|---|---|---|
+| Hairpin-only (269/371 predicted; junction = 5'-most paired base) | 5p start | 15 / 55 / 96 | +1 |
+| | 5p end | 18 / 48 / 95 | +1 |
+| | 3p start | 21 / 62 / 99 | -1 |
+| | 3p end | 23 / 68 / 105 | -1 |
+| Flanked (62/93 predicted; junction 11 bp below the annotated 5p start) | 5p end | 24 / 46 / 54 | 0 |
+| | 3p start | 22 / 49 / 56 | 0 |
+| | 3p end | 25 / 46 / 55 | 0 |
+
+With the junction placed correctly there is no systematic offset (median 0); the hairpin-only +-1 shift is the gap between "5'-most paired base" and the true basal junction plus read-defined annotation, so the implementation was not tuned. miRBase 5p length: 162/371 = 22 nt, 298 = 21-23.
+
 ## 4. Classifiers
 
 `ClassifyPreMiRna` (in-repo ridge-logistic), Triplet-SVM (Xue 2005), MiPred (Jiang 2007) and randfold
 (Bonnet 2004) are described, with their verification numbers, in [[pre-mirna-classifiers]]. The ridge
-fit uses the shared `StatisticsHelper.FitLogisticRegressionIrls` ridge option (F53).
+fit (Newton/IRLS, evidence section added 2026-12-21) uses the shared `StatisticsHelper.FitLogisticRegressionIrls` ridge option (F53).
 
 ## Scope and limitations
 
 A [[scientific-rigor|research-grade]] hairpin-detection reference. **Blocked, with proof in B13.md:**
 the apical UGU/GUG motif and automatic basal-junction detection (Auyeung 2013 gives the position only in
-figure S7F, unavailable); microPred (closed binary). **Out of scope:** miRDeep2 read stacking (needs
+figure S7F, unavailable). The microPred classifier (Batuwita & Palade 2009, authors' own model, provenance in `docs/THIRD_PARTY_DATA.md`) is available opt-in (see [[pre-mirna-classifiers]]). **Out of scope:** miRDeep2 read stacking (needs
 sequencing reads) and pseudoknotted precursors. Mutually consistent sources: Bartel 2004/2009, Ambros
 2003, Zhang 2006, Han 2006, Zeng 2005, Park 2011, Auyeung 2013, Friedlaender 2008.

@@ -84,6 +84,7 @@ Testing stem-loop (hairpin) detection algorithms for RNA sequences. This include
 | SL-E4 | `CalculateStemEnergy` normalises bases, AU/GU from bases | g·c,g·c; A·T,A·T; G·U labelled WatsonCrick | −3.26; −0.03; = Wobble-labelled value |
 | SL-U1 | Opt-in bulge stems = MFE unbranched chain | `GGGACAGGAAACUGCCC`, M = 1 | `(((.(((....))))))` −7.23 (= RNA.fold MFE); M = 0 → `(((....)))` −1.09 |
 | SL-U2 | Unbranched optimum per hairpin = ViennaRNA-loop-function DP | `GCAUGCUACGUAGCAUCGAUCAGCUAGCUAGC`, M = 8 | 5 locked rows (e.g. loop 14–21 → −8.86) |
+| SL-U5 | Special G·U closure depends on stem extension | `AGGGGGGGGUCACGGUCAGG` and others at 5, 30, 310.15, 400 K, M = 30 | every hairpin = brute-force best unbranched chain (e.g. (3,9) 1.36, not 3.02) |
 | SL-U3 | Backward compatibility | M = 0 vs legacy call | identical lists |
 | SL-U4 | Invalid option | M = −1 | `ArgumentOutOfRangeException` |
 

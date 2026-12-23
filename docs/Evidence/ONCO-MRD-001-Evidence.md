@@ -63,7 +63,7 @@
 **Key Extracted Points (verbatim formulas):**
 
 1. **Per-locus mixture model:** for a locus with tumour allele fraction `AF`, caller-supplied background error rate `e`, and per-sample ctDNA fraction `p`, the probability that a read is mutant is `q = AF·(1−e)·p + (1−AF)·e·p + e·(1−p)` (`calc_log_likelihood`). Equivalently `q = p·g + e·(1−p)` with `g = AF·(1−e) + (1−AF)·e`. Background `e` is the read-error rate under the null (`p = 0`).
-2. **Per-locus-mean log-likelihood:** `logL = Σ[ lchoose(R,M) + M·log(q) + (R−M)·log(1−q) ] / length(R)` where `M` = mutant reads, `R` = depth (`calc_log_likelihood`).
+2. **Mean log-likelihood:** `logL = Σ[ lchoose(R,M) + M·log(q) + (R−M)·log(1−q) ] / length(R)` where `M` = mutant reads, `R` = depth (`calc_log_likelihood`). The caller passes one row per read (`mutate(DP = 1)`), so this is a mean over reads and `lchoose` is 0.
 3. **EM estimator of ctDNA fraction `p`:** E-step `Z0 = (1−g)·p / ((1−g)·p + (1−e)·(1−p))`, `Z1 = g·p / (g·p + e·(1−p))`; M-step `p = Σ(M·Z1 + (R−M)·Z0)/ΣR`; `initial_p = 0.01`, `iterations = 200` (`estimate_p_EM`).
 4. **Generalised likelihood ratio (detection statistic):** `LR = logL(p̂_MLE) − logL(p = 0)` where `p̂_MLE` is the EM estimate (`calc_likelihood_ratio`). Larger `LR` ⇒ stronger ctDNA evidence; for a pure-background sample `p̂ ≈ 0` and `LR ≈ 0`.
 5. **AF / signal-to-noise weighting:** the model weights each locus by its tumour AF and background via `q`; high-`AF`, low-`e` loci contribute more to the likelihood gradient, so detection is signal-to-noise weighted (not a flat read pool).
@@ -119,11 +119,11 @@
        data.frame(fragment_length = lengths, probability = probs)
    }
    ```
-   So INVAR2: weights `= counts/sum(counts)`; KDE via R `density()` with `adjust = 0.03`; per-length probability = the KDE integrated over the integer bin `[frag_length − 0.5, frag_length + 0.5]`; the `length(counts) > 1` guard returns probability 0 (→ caller's uniform fall-back) when fewer than two distinct lengths are observed.
+   So INVAR2: weights `= counts/sum(counts)`; KDE via R `density()` with `adjust = 0.03`; per-length probability = the KDE integrated over the integer bin `[frag_length − 0.5, frag_length + 0.5]`; the `length(counts) > 1` guard returns probability 0 when fewer than two distinct lengths are observed.
 2. **R `density()` defaults** (R docs, verbatim): `kernel` "default `"gaussian"`"; `bw` default `"nrd0"`; `adjust` "the bandwidth used is actually `adjust*bw`." The Gaussian kernel "is scaled such that this [bw] is the standard deviation of the smoothing kernel."
 3. **R `bw.nrd0`** (verbatim R source `bandwidths.R`): `hi <- sd(x); if(!(lo <- min(hi, IQR(x)/1.34))) (lo <- hi) || (lo <- abs(x[1L])) || (lo <- 1.); 0.9 * lo * length(x)^(-0.2)` — i.e. Silverman's rule of thumb `h = 0.9·min(σ̂, IQR/1.34)·n^(−1/5)` with the fall-back chain `σ̂ → |x₁| → 1` when the quartiles coincide. R docs attribute this verbatim to "Silverman's 'rule of thumb'."
 4. **Silverman 1986 kernel estimator** (verbatim, §2.4 eq. 2.2a): `f̂(x) = (1/nh) Σ_{i=1}^n K((x − Xᵢ)/h)`, with the kernel-normalisation condition (eq. 2.2) `∫ K(x) dx = 1`. With the normal density as `K`, "f̂ will be a smooth curve having derivatives of all orders." The rule-of-thumb bandwidth (eq. 3.31) is the `0.9·A·n^(−1/5)`, `A = min(sd, IQR/1.34)` form reproduced by R `bw.nrd0`.
-5. **Standard-normal CDF identity** used to integrate the Gaussian kernel analytically: `Φ(z) = ½·[1 + erf(z/√2)]`; the integral of the weighted Gaussian KDE over `[a,b]` is therefore `Σᵢ wᵢ·[Φ((b−xᵢ)/h) − Φ((a−xᵢ)/h)]` exactly (the Gaussian kernel's antiderivative is `Φ`).
+5. **Integration:** INVAR2 interpolates the 512-point density linearly (`approxfun`) and integrates it numerically over each integer bin; the C# code integrates the same piecewise-linear function exactly. No renormalisation.
 6. **Fragment-size weighting ROLE** (confirmed against [3] Wan 2020 and the INVAR2 with-RL likelihood): tumour-derived cfDNA fragments are SHORTER, so a short fragment has higher probability under the tumour size profile `P1` than under the normal profile `P0`; the per-molecule likelihoods `L0 = (1−e)·P0·(1−p)+(1−g)·P1·p`, `L1 = e·P0·(1−p)+g·P1·p` use `P0`/`P1` as multiplicative SIGNAL-vs-NOISE weights, up-weighting short tumour-like fragments. The KDE is the smoothed estimate of `P0`/`P1`.
 4. **Patient-specific outlier suppression** (`repolish`, `outlierSuppression.R`): from loci passing locus-noise & both-strands with `AF ≤ alleleFrequencyThreshold (0.01)`, `MUTATED_READS_PER_LOCI ≤ maximumMutantReads (10)`, `TUMOUR_AF > 0`, estimate the null sample ctDNA fraction `P_ESTIMATE = max(estimate_p_EM(MUTANT, DP, TUMOUR_AF, BACKGROUND_AF), weighted.mean(AF, TUMOUR_AF))`; Bonferroni threshold `P_THRESHOLD = outlierSuppression (0.05) / n_distinct(loci)`; per locus `BINOMIAL_PROB = binom.test(x = MUTATED_READS_PER_LOCI, n = DP, p = P_ESTIMATE, alternative = "greater")$p.value` (`= 1` when `x ≤ 0`); `OUTLIER.PASS = BINOMIAL_PROB > P_THRESHOLD` — a locus is an OUTLIER (removed) when its mutant-read count is a one-sided binomial outlier above the sample estimate.
 5. **Locus-noise filtering & background-error estimation** (`createLociErrorRateTable`, `onTargetErrorRatesAndFilter.R`): over control (`!PATIENT_SPECIFIC & CASE_OR_CONTROL == 'case'`) samples per locus, `BACKGROUND_AF = sum(ALT_F + ALT_R) / sum(DP)`, `N_SAMPLES` distinct control samples, `N_SAMPLES_WITH_SIGNAL` controls with `ALT_F + ALT_R > 0`; `LOCUS_NOISE.PASS = (N_SAMPLES_WITH_SIGNAL / N_SAMPLES) < proportion_of_controls (0.1) AND BACKGROUND_AF < max_background_mean_AF (0.01)`. The per-locus background error model `e` is thus ESTIMATED from control plasma (not only caller-supplied).
@@ -146,7 +146,7 @@
 ### From INVAR2 (GLRT / IMAFv2)
 
 1. **Pure-background sample:** mutant reads occurring only at the background rate ⇒ EM `p̂ ≈ 0` and `LR ≈ 0` ⇒ not detected. Background subtraction removes pure noise.
-2. **Zero background, zero signal:** `q → 0` at `p = 0`; the implementation clamps `q` to `(0,1)` (and INVAR floors `e` to `1/depth`) so logs are finite.
+2. **Zero background, zero signal:** `q → 0` at `p = 0`; the implementation clamps `q` to `(0,1)` (and INVAR2 replaces `e = 0` by `1/BACKGROUND_DP`) so logs are finite.
 3. **No informative locus (all tumour AF = 0):** nothing to estimate ⇒ undefined input (INVAR `filter(TUMOUR_AF > 0)` empties the table).
 4. **Flat size profile:** when the mutant and normal fragment-size profiles are identical (P1 == P0) the size factor cancels and the with-RL GLRT reduces to the no-size GLRT — size weighting adds discrimination only when the distributions differ.
 5. **Outlier `x ≤ 0`:** a locus with no mutant reads has binomial tail probability 1 (`ifelse(x <= 0, 1, ...)`) and is never an outlier.
@@ -181,15 +181,14 @@
 
 ### Dataset: INVAR GLRT synthetic recovery (controlled injection)
 
-**Source:** Derived from the INVAR2 formulas above (`calc_log_likelihood`, `estimate_p_EM`, `calc_likelihood_ratio`), evaluated on synthetic loci. n = 50 loci, depth R = 1000/locus, tumour AF = 0.4, background e = 0.001; mutant reads `M = round(q·R)` with `q = inj·g + e·(1−inj)`, `g = AF·(1−e)+(1−AF)·e`. Values are computed independently of the C# implementation (Python reference of the same equations).
+**Source:** Derived from the INVAR2 formulas above (`calc_log_likelihood`, `estimate_p_EM`, `calc_likelihood_ratio`), evaluated on synthetic loci. n = 50 loci, depth R = 1000/locus, tumour AF = 0.4, background e = 0.001; mutant reads `M = round(q·R)` with `q = inj·g + e·(1−inj)`, `g = AF·(1−e)+(1−AF)·e`. Values: original INVAR2 R code (one row per read).
 
 | Injected ctDNA fraction (inj) | Mutant reads/locus M | Estimated p̂ (EM) | Likelihood ratio LR |
 |-------------------------------|----------------------|-------------------|---------------------|
-| 0.000 (pure background)       | 1                    | ≈ 3.3e-5 (≈ 0)    | ≈ −0.0001 (≈ 0)     |
-| 0.005                         | 5                    | ≈ 0.00501         | ≈ 1.30              |
-| 0.010                         | 5                    | ≈ 0.01002         | ≈ 4.06              |
-| 0.020                         | 9                    | ≈ 0.02004         | ≈ 11.81             |
-| 0.050                         | 21                   | ≈ 0.0501          | ≈ 44.14             |
+| 0.000 (pure background)       | 1                    | 3.2757e-5 (≈ 0)   | −8.4847e-8 (≈ 0)    |
+| 0.010                         | 5                    | 0.01002004        | 0.00405521          |
+| 0.020                         | 9                    | 0.02004008        | 0.01180714          |
+| 0.050                         | 21                   | 0.05010020        | 0.04413652          |
 
 - **Background subtraction:** pure-background (inj=0) ⇒ p̂ ≈ 0, LR ≈ 0 ⇒ not detected.
 - **Recovery:** p̂ tracks the injected fraction to ~3 significant figures.
@@ -201,8 +200,8 @@
 
 | Model | Likelihood ratio LR |
 |-------|---------------------|
-| AF-weighted (true per-locus AF) | ≈ 2.66 |
-| Unweighted (flat mean AF)       | ≈ 1.91 |
+| AF-weighted (true per-locus AF) | 0.00132784 |
+| Unweighted (flat mean AF)       | 0.00095607 |
 
 AF-weighting yields a strictly larger detection statistic than flat pooling on the same data ⇒ higher sensitivity at low signal.
 
@@ -220,12 +219,12 @@ AF-weighting yields a strictly larger detection statistic than flat pooling on t
 
 ### Dataset: patient-specific outlier suppression (repolish)
 
-**Source:** INVAR2 `repolish` (R/3_outlier_suppression/outlierSuppression.R), evaluated on synthetic loci. 10 loci, depth 1000, tumour AF = 0.4, background e = 0.001. Nine background-only loci with 1 mutant read each; one PLANTED outlier locus with 50 mutant reads. `P_ESTIMATE = max(EM, weighted.mean(AF, TUMOUR_AF)) = 0.001`; `P_THRESHOLD = 0.05 / 10 = 0.005`. One-sided binomial tail `P(X ≥ x | n = 1000, p = 0.001)`:
+**Source:** INVAR2 `repolish` (R/3_outlier_suppression/outlierSuppression.R), evaluated on synthetic loci. 10 loci, depth 1000, tumour AF = 0.4, background e = 0.001. Nine background-only loci with 1 mutant read each; one PLANTED outlier locus with 50 mutant reads. `P_ESTIMATE = max(EM, weighted.mean(AF, TUMOUR_AF)) = 0.001`; `P_THRESHOLD = 0.05 / 9 = 0.0056` (the planted locus has more than 10 mutant reads and is not selected for the estimate). One-sided binomial tail `P(X ≥ x | n = 1000, p = 0.001)`:
 
 | Locus | Mutant reads | Binomial tail P(X ≥ x) | OUTLIER (removed)? |
 |-------|--------------|------------------------|--------------------|
-| clean (×9) | 1 | 0.6323045752290356 | no (tail > 0.005) |
-| planted | 50 | 3.7264670792676273e-66 | yes (tail ≤ 0.005) |
+| clean (×9) | 1 | 0.6323045752290356 | no (tail > 0.0056) |
+| planted | 50 | 3.7264670792676273e-66 | yes (tail ≤ 0.0056) |
 
 - **Outlier removal recovers the true signal:** after dropping the planted locus the residual is pure background (every clean locus VAF 0.001 == background) ⇒ IMAFv2 = 0; with the outlier present IMAFv2 is inflated.
 
@@ -244,26 +243,85 @@ AF-weighting yields a strictly larger detection statistic than flat pooling on t
 
 ---
 
-### Dataset: KDE-smoothed size profile — exact analytic Gaussian-bin integral
+### Dataset: original INVAR2 R code (review B25, 2026-12-22; supersedes the hand-ported values above)
 
-**Source:** Silverman 1986 kernel estimator (eq. 2.2a, Gaussian kernel); `Φ(z) = ½[1 + erf(z/√2)]`; standard-normal CDF references Φ(1)=0.8413447460685429, Φ(3)=0.9986501019683699. A single fragment-length observation at `x₀ = 100` (weight 1), explicit bandwidth `h = 0.5`, integer support `{99, 100, 101}`. The per-bin raw mass is `m(L) = Φ((L+0.5−100)/0.5) − Φ((L−0.5−100)/0.5)`:
+**Source:** the unmodified R functions of nrlab-CRUK/INVAR2 (branch `main`, files fetched from raw.githubusercontent.com on 2026-12-22),
+run with R 4.3.3, `density.default` of R trunk (R ≥ 4.4 kernel lattice) and OptimalCutpoints 1.1-5 (CRAN):
+`tools/review/oracles/B25/mrd_invar2_oracle.R`. The script holds every input; the tests hold every output.
 
-| Bin L | Raw mass m(L) | Normalised P(L) |
-|-------|---------------|-----------------|
-| 100 | `Φ(1) − Φ(−1) = 2·Φ(1) − 1 = 0.6826894921370859` | **0.684537604065696** |
-| 101 | `Φ(3) − Φ(1) = 0.15730535589982697` | **0.15773119796715201** |
-| 99 | `Φ(−1) − Φ(−3) = Φ(3) − Φ(1) = 0.15730535589982697` (symmetry) | **0.15773119796715201** |
+The `LR` values of the datasets above were computed with one row per *locus* and divided by the number of loci. INVAR2 calls
+`calc_log_likelihood` with one row per *read* (`mutate(DP = 1)`), so `INVAR_SCORE` is a mean over reads. For equal depths the
+two differ by the factor depth; `p̂` is the same.
 
-Raw total `= 0.6826894921370859 + 2·0.15730535589982697 = 0.9973002039367398`; normalising divides each by the total, giving the boxed `P(L)` (they sum to exactly 1). These values depend only on the authoritative `Φ(1)`, `Φ(3)` references and are independent of the implementation.
+| Case | R result |
+|---|---|
+| 50 loci 1/1000, AF 0.4, e 0.001 | LR −8.4847e−8, p̂ 3.27572e−5 |
+| 50 loci 5/1000 | LR 0.004055208279659564, p̂ 0.010020040080160301 |
+| 50 loci 21/1000 | LR 0.044136520932627557, p̂ 0.05010020040080157 |
+| AF-weighted / flat mixture | LR 0.001327837742361615 / 0.00095606839095053672 |
+| loci 3/150, 0/900, 12/2500 | LR 0.0042186759956137354, p̂ 0.010776223398148481 |
+| e = 0, BACKGROUND_DP 50 000 / 2 000 000 | LR 0.052216048687258175 / 0.08908553803051851 |
+| size GLRT, only mutants weighted | LR 0.20298389038915587, p̂ 0.14641999668812558 |
+| size GLRT, EM not converged (e 0.0011, AF 0.02) | EM alone LR −1.19081e−5, p̂ 0.0046774; grid search LR 0, p̂ 0 |
+| cohort size profile, smoothing 0.03 / 0.25 | LR 0.28007835 / 0.27099972; leave-one-out 0.15518388 / 0.25027322 |
+| IMAFv2, two loci of one context + one other | 0.0014285714285714286 (per-locus subtraction would give 0.0017142857) |
+| `repolish` 3 × 1/1000 + 3/500, AF limit 0.005 | tail 0.014330797584368954 ≤ 0.05/3 ⇒ outlier (0.05/4 would pass it) |
+| `repolish` depths 2000/300/4000 | P 0.0014621409921671022 (weights depth · tumour AF) |
+| locus noise, one sample observed 20 times + 9 others | N_SAMPLES 10, 1 with signal ⇒ fails (< 0.1 is strict) |
+| locus noise without coverage | BACKGROUND_AF NaN, LOCUS_NOISE.PASS NA |
+| context background | A[C>T]G 7/25000, A[C>A]G 0/15000, A[T>G]A 3/1450 |
+| cut-point | threshold 0.0014, specificity 0.8; all controls 0 ⇒ 1e−31 |
 
-- **Integrates to 1:** the renormalised per-length masses sum to 1 over the support (Gaussian kernel `∫K = 1`, Silverman eq. 2.2).
-- **Unimodal:** a single observed bump yields a smoothed profile that is strictly increasing up to the mode and strictly decreasing after it.
-- **Smooths sparse bins:** a length with zero observed count near a populated bin receives a positive smoothed weight (vs the discrete profile's flat uniform fall-back).
+### Dataset: INVAR2 per-sample final call (review B25, 2026-12-23)
+
+**Source:** `getIFPatientData` / `scaleInvarScores` / `cutPointGLRT` of `R/5_analysis/analysisCalculations.R` (INVAR2 commit 6b9ecf36),
+unmodified, run by `tools/review/oracles/B25/mrd_invar2_calls_oracle.R` (inputs in the script): 6 patient samples, 10 control scores of which
+one is dropped for contamination (own ADJUSTED_IMAF 0.05 > 0.01) and one for depth (20 000 reads, the limit is strict).
+
+| Sample | DP | ADJUSTED_IMAF | DETECTED no size / with size | SPECIFICITY no size / with size | LOW_SENSITIVITY |
+|---|---|---|---|---|---|
+| S1 | 50 000 | 0.004 | yes / yes | 0.875 / 0.875 | no |
+| S2 | 70 000 | 0.05 | yes / yes | 1 / 1 | no |
+| S3 | 40 000 | 2.5e−5 (= 1/DP) | yes / no | 0.625 / 0.5 | no |
+| S4 (no mutant read) | 15 000 | 6.67e−5 (= 1/DP) | no / no | 0 / 0 | yes |
+| S5 | 18 000 | 0.0008 | yes / yes | 0.75 / 1 | no (detected) |
+| S6 | 12 000 | 8.33e−5 (= 1/DP) | no / no | 0.25 / 0.375 | yes |
+
+Cut-offs: 0.0003125 (specificity 0.625) without sizes, 0.00085 (0.875) with sizes.
+
+### Dataset: INVAR2 pileup filters (review B25, 2026-12-23)
+
+**Source:** `R/1_parse/formatAndAnnotateMutations.R` (run as a script) and `main()` of `R/1_parse/createMutationsTable.R` (INVAR2 6b9ecf36),
+unmodified, run by `tools/review/oracles/B25/mrd_invar2_pileup_oracle.R` on 32 records of three samples (listed in the script, repeated in the test).
+
+| Setting | Dropped besides missing/≤ 0.01 MQSB, SNP, soft-masked, 1 read deep | Blacklist (alleles, min, max reads) |
+|---|---|---|
+| script defaults | depth ≥ 1500; < 5 reference reads; off-target COSMIC | 300 (3, 2, 3) |
+| `nextflow.config` | depth ≥ 500; 0 reference reads; off-target COSMIC | 300 (3, 2, 3) |
+| minor allele ≥ 1 read | as script | 300 (3, 2, 3), 301 (3, 1, 8) |
+| ≥ 2 alleles | as script | 300, 302 (2, 18, 18), 303 (2, 18, 18) |
+| COSMIC threshold 1 | as script, off-target COSMIC with one entry kept | 300 (3, 2, 3) |
+
+The minor-allele count is summed over samples (position 300: allele A has one read in each of two samples), and an allele whose record already
+failed a filter does not count (position 303).
+
+### Dataset: INVAR2 fragment-size sampling (review B25, 2026-12-23)
+
+**Source:** `equaliseSizeCounts` / `sampleFragments` / `resample` (`R/2_size_annotation/sizeAnnotation.R`) and the read-pair reduction of `doMain`
+(INVAR2 6b9ecf36), unmodified, run by `tools/review/oracles/B25/mrd_invar2_size_sampling_oracle.R`.
+
+| Case | R result | Theory |
+|---|---|---|
+| 4 loci, numbers matching or 0 | 13 reads → 7 molecules (145, 190, 160, 180, 150, 165, 200 bp) | no random choice |
+| 3 of 10 lengths, 20 000 seeds | no repeats; share per length 0.2944–0.3080; a given pair 0.0633 | 0.3; 1/15 |
+| 12 from 4 lengths, 20 000 seeds | count per length 2.985–3.021, variance 2.2569 | 3; 2.25 |
+
+---
 
 ## Assumptions
 
 1. **ASSUMPTION: per-variant "detected" criterion** — A tracked variant is counted as *detected* in plasma when it has at least one supporting alternate read (alt reads ≥ a minimum supporting-read count, default 1), i.e. signal above the trivial-zero background. The cited sources define positivity at the *panel* level (≥2 variants) and require per-locus signal above background, but do not publish an exact universal per-locus read-count cutoff (it is instrument/error-model specific, e.g. INVAR's trinucleotide GLRT). The default ≥1 alt read is the minimal, source-consistent presence rule and is a configurable parameter; it does not change the panel-level ≥2 calling rule. Correctness-affecting only for the per-variant flag, which is exposed as a tunable threshold.
-2. **RESOLVED (opt-in KDE smoothing added): default discrete vs opt-in KDE size profile.** The INVAR2 size likelihood `RL_PROB_0/RL_PROB_1` is computed by a weighted Gaussian kernel density estimate (`estimate_real_length_probability`, R `density()` with `adjust = 0.03`) over the per-length counts. The C# `FragmentSizeProfile(...)` **constructor** keeps the discrete empirical proportion `COUNT/TOTAL` per length bin as the unchanged **default** (the estimator the KDE converges to), with the uniform `1/((max−min)+1)` fall-back. `FragmentSizeProfile.FromKernelDensity(...)` now provides the **opt-in** KDE-smoothed weight: a Gaussian kernel estimate `f̂(t) = Σ wᵢ·φ((t−xᵢ)/h)/h` (Silverman 1986 eq. 2.2a, `wᵢ = countᵢ/Σcount`), bandwidth by Silverman's rule of thumb `0.9·min(σ̂, IQR/1.34)·n^(−1/5)` (R `bw.nrd0`, scaled by the `adjust` multiplier) or an explicit `bandwidth`, integrated analytically over each integer bin `[L−0.5, L+0.5]` via `Φ` and renormalised over the support. The `length(counts) > 1` guard (→ uniform fall-back for a single observed length) mirrors INVAR2. All mixture/EM/GLRT-with-RL equations are unchanged; the KDE only changes how `P0`/`P1` are estimated.
+2. **Conventions without INVAR2 counterpart (2026-12-22):** a zero background rate whose depth is not given is replaced by one error in the informative depth of the sample; the `FragmentSizeProfile` constructor (plain `COUNT/TOTAL`, uniform value for unseen lengths) is offered beside the INVAR2 estimator `FromKernelDensity` and is not used by INVAR2.
 
 ---
 
@@ -276,7 +334,7 @@ Raw total `= 0.6826894921370859 + 2·0.15730535589982697 = 0.9973002039367398`; 
 5. **SHOULD Test:** custom positivity threshold (e.g. ≥1, ≥3) shifts the call. — Rationale: threshold is parameterized.
 6. **SHOULD Test:** TrackVariantsOverTime yields per-timepoint MRD status and flags first positive timepoint. — Rationale: longitudinal method in scope.
 7. **COULD Test:** null/empty panel and invalid threshold raise the documented exceptions. — Rationale: input validation.
-8. **MUST Test:** `IntegratedMutantAlleleFractionV2` = depth-weighted mean of `max(0, locusVAF − background)`; a locus whose VAF ≤ background contributes 0. — Evidence: INVAR2 `calculateIMAFv2`.
+8. **MUST Test:** `IntegratedMutantAlleleFractionV2` = depth-weighted mean over mutation contexts of `max(0, pooled VAF − background)`; a context whose VAF ≤ background contributes 0. — Evidence: INVAR2 `calculateIMAFv2`.
 9. **MUST Test:** `EstimateInvarSignal` on pure-background loci ⇒ p̂ ≈ 0, LR ≈ 0, not detected. — Evidence: INVAR GLRT synthetic-recovery dataset (inj=0).
 10. **MUST Test:** `EstimateInvarSignal` recovers an injected ctDNA fraction within tolerance and reports detected. — Evidence: synthetic-recovery dataset (inj=0.01, 0.02, 0.05).
 11. **MUST Test:** AF-weighted LR ≥ unweighted (flat-AF) LR on the low-signal mixture. — Evidence: AF-weighting dataset.
@@ -294,7 +352,7 @@ Raw total `= 0.6826894921370859 + 2·0.15730535589982697 = 0.9973002039367398`; 
 4. Tie J, et al. / review: Tumor-informed ctDNA MRD assessment in colorectal cancer (quotes the Reinert/Signatera 16-SNV, ≥2-positive rule, Table 1). PMC9265001. https://pmc.ncbi.nlm.nih.gov/articles/PMC9265001/
 5. Avanzini S, et al. (2020). A mathematical model of ctDNA shedding predicts tumor detection size. *Science Advances* 6(50):eabc4308 (Poisson detection model p = 1 − e^(−λ)). DOI: 10.1126/sciadv.abc4308
 6. Rosenfeld lab (nrlab-CRUK). INVAR2 — restructured INVAR pipeline (reference implementation of Wan et al. 2020). `R/shared/detectionFunctions.R`, `R/4_detection/generalisedLikelihoodRatioTest.R`. https://github.com/nrlab-CRUK/INVAR2
-7. Lanczos C. (1964). A precision approximation of the gamma function. *J. SIAM Numer. Anal.* 1(1):86–96 (log-gamma used for the binomial coefficient in the GLRT). DOI: 10.1137/0701008
+7. López-Ratón M, Rodríguez-Álvarez MX, Cadarso-Suárez C, Gude-Sampedro F. (2014). OptimalCutpoints: an R package for selecting optimal cutpoints in diagnostic tests. *J. Stat. Softw.* 61(8):1–36. DOI: 10.18637/jss.v061.i08
 8. Silverman B.W. (1986). *Density Estimation for Statistics and Data Analysis.* Monographs on Statistics and Applied Probability, Chapman & Hall, London. (Gaussian kernel estimator eq. 2.2a, normalisation eq. 2.2, rule-of-thumb bandwidth eq. 3.31.) https://ned.ipac.caltech.edu/level5/March02/Silverman/paper.pdf
 9. R Core Team. `bw.nrd0` and `density` (stats). Silverman's rule of thumb `0.9·min(sd, IQR/1.34)·n^(−1/5)`; Gaussian kernel default; `adjust` multiplies bw. https://stat.ethz.ch/R-manual/R-devel/library/stats/html/bandwidth.html , https://stat.ethz.ch/R-manual/R-devel/library/stats/html/density.html , source: https://raw.githubusercontent.com/wch/r-source/trunk/src/library/stats/R/bandwidths.R
 
@@ -306,3 +364,4 @@ Raw total `= 0.6826894921370859 + 2·0.15730535589982697 = 0.9973002039367398`; 
 - **2026-06-23**: Added INVAR2 reference-implementation source and the exact GLRT/EM/IMAFv2 formulas; added synthetic GLRT-recovery and AF-weighting datasets and corner cases; extended coverage recommendations for the new background-subtracted, AF-weighted estimator (`EstimateInvarSignal`, `IntegratedMutantAlleleFractionV2`).
 - **2026-06-23**: Closed the residual — ported INVAR2 fragment-size weighting (`calc_likelihood_ratio_with_RL` → `EstimateInvarSignalWithSize`/`FragmentSizeProfile`/`InvarMolecule`), patient-specific outlier suppression (`repolish` → `SuppressOutlierLoci`), and locus-noise filtering + control-derived background-error estimation (`createLociErrorRateTable` → `EstimateLocusBackground`/`PassesBothStrandsFilter`). Added the size-weighting, outlier-suppression and background-estimation synthetic datasets with INVAR2-derived expected values.
 - **2026-06-24**: Added the **opt-in KDE-smoothed** fragment-size profile (`FragmentSizeProfile.FromKernelDensity`) — a Gaussian kernel density estimate (Silverman 1986 eq. 2.2a) with Silverman's-rule bandwidth (R `bw.nrd0`, `adjust` multiplier) integrated analytically over each integer bin via `Φ`, matching INVAR2's `estimate_real_length_probability` (`density()` + integrate, `adjust = 0.03`). Retrieved the verbatim `estimate_real_length_probability` body, R `density`/`bw.nrd0` defaults and source, and Silverman 1986 §2.4. Resolved Assumption #2 (default discrete unchanged; KDE opt-in). Added the exact analytic Gaussian-bin-integral dataset.
+- **2026-12-22** (review B25): compared with the original INVAR2 R code; corrected the per-read scale of the statistic, the IMAFv2 pooling per context, the zero-background replacement, the outlier estimate and threshold, the control-sample counting, the size profile (R `density`, no renormalisation) and the missing grid search; added the background, contamination, leave-one-out and cut-off steps.

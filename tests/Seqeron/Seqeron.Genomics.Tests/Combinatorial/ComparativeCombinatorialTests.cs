@@ -451,24 +451,18 @@ public class ComparativeCombinatorialTests
     // Spec: tests/TestSpecs/COMPGEN-REVERSAL-001.md (ComparativeGenomics.CalculateReversalDistance).
     // ADVANCED_TESTING_CHECKLIST.md §10.
     //
-    // Sources: Bafna & Pevzner (1998) — unsigned reversal-distance lower bound d = ⌈b/2⌉ where b is the
-    // breakpoint count of the relative permutation extended with sentinels.
+    // Source of truth: the definition (fewest reversals), computed by breadth-first search.
     //
     // Checklist axes nGenes(3) × nReversals(3) map onto the real knobs: permutation length n ∈ {4,6,8};
     // number of reversals applied to build permutation1 from the identity r ∈ {0,1,2}. Grid = 3 × 3 = 9.
-    //
-    // The combinatorial point: the breakpoint lower bound is a JOINT function of the permutation length and
-    // how scrambled it is. Each cell re-derives d = ⌈b/2⌉ from the definition and checks production matches,
-    // that it is a valid lower bound (≤ the reversals actually applied, INV-5), symmetric (INV-3), and 0 for
-    // the identity (INV-1).
     // ═══════════════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// For every (length, applied-reversal count) the reversal distance equals ⌈b/2⌉ re-derived from the
-    /// definition, never exceeds the reversals applied, is symmetric, and is 0 for the identity.
+    /// For every (length, applied-reversal count) the reversal distance equals the breadth-first shortest
+    /// path, never exceeds the reversals applied, is symmetric, and is 0 for the identity.
     /// </summary>
     [Test, Combinatorial]
-    public void CalculateReversalDistance_LengthReversalGrid_MatchesBreakpointLowerBound(
+    public void CalculateReversalDistance_LengthReversalGrid_MatchesBreadthFirstSearch(
         [Values(4, 6, 8)] int nGenes,
         [Values(0, 1, 2)] int nReversals)
     {
@@ -478,9 +472,9 @@ public class ComparativeCombinatorialTests
         int expected = GroundTruthReversalDistance(permuted, identity);
         int distance = ComparativeGenomics.CalculateReversalDistance(permuted, identity);
 
-        distance.Should().Be(expected, "d = ⌈b/2⌉ of the extended relative permutation");
+        distance.Should().Be(expected, "shortest reversal path");
         distance.Should().BeGreaterThanOrEqualTo(0, "[INV-2] distance ≥ 0");
-        distance.Should().BeLessThanOrEqualTo(nReversals, "[INV-5] the breakpoint bound never exceeds the reversals applied");
+        distance.Should().BeLessThanOrEqualTo(nReversals, "[INV-5] the distance never exceeds the reversals applied");
         ComparativeGenomics.CalculateReversalDistance(identity, permuted).Should().Be(distance, "[INV-3] symmetric");
         if (nReversals == 0)
             distance.Should().Be(0, "[INV-1] d(π, π) = 0");
@@ -520,20 +514,36 @@ public class ComparativeCombinatorialTests
         return p;
     }
 
+    /// <summary>Shortest reversal path by breadth-first search (the definition of the distance).</summary>
     private static int GroundTruthReversalDistance(IReadOnlyList<int> p1, IReadOnlyList<int> p2)
     {
-        int n = p1.Count;
-        if (n <= 1) return 0;
-        var pos = new Dictionary<int, int>();
-        for (int i = 0; i < n; i++) pos[p2[i]] = i;
-        var rel = p1.Select(x => pos[x]).ToList();
+        string goal = string.Join(',', p2);
+        var seen = new HashSet<string> { string.Join(',', p1) };
+        var frontier = new List<int[]> { p1.ToArray() };
+        int d = 0;
+        while (true)
+        {
+            var next = new List<int[]>();
+            foreach (var order in frontier)
+            {
+                if (string.Join(',', order) == goal)
+                    return d;
 
-        int b = 0;
-        if (rel[0] != 0) b++;
-        for (int i = 0; i < n - 1; i++)
-            if (Math.Abs(rel[i + 1] - rel[i]) != 1) b++;
-        if (rel[n - 1] != n - 1) b++;
-        return (b + 1) / 2;
+                for (int i = 0; i < order.Length; i++)
+                {
+                    for (int j = i + 1; j < order.Length; j++)
+                    {
+                        var reversed = (int[])order.Clone();
+                        Array.Reverse(reversed, i, j - i + 1);
+                        if (seen.Add(string.Join(',', reversed)))
+                            next.Add(reversed);
+                    }
+                }
+            }
+
+            frontier = next;
+            d++;
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -542,43 +552,39 @@ public class ComparativeCombinatorialTests
     // Spec: tests/TestSpecs/COMPGEN-SYNTENY-001.md (ComparativeGenomics.FindSyntenicBlocks).
     // ADVANCED_TESTING_CHECKLIST.md §10.
     //
-    // Sources: Wang et al. (2012) MCScanX — collinear chains scored count·50 − gaps; reported iff
-    // score ≥ 250 AND count ≥ minAnchors; a pair extends a chain iff intervening genes < maxGap with a
-    // consistent genome-2 direction.
+    // Sources: MCScanX reference (dagchainer.cc) — chains scored count·50 − gaps, kept iff score ≥
+    // 50·minAnchors (-s); a pair extends a chain iff intervening genes ≤ maxGap (-m). The E-value test is
+    // opened (maxEValue = ∞) so the grid isolates these gates.
     //
-    // Checklist axes nAnchors(3) × minBlockSize(3) × maxGap(3) map to the real knobs: anchor count ∈
-    // {3,6,10}, minAnchors ∈ {2,5,8}, maxGap ∈ {1,3,25}. Anchors are placed two genes apart in genome 2
-    // (one intervening gene) so all three axes gate. Grid = 3³ = 27 = the checklist's "Full Combos".
-    //
-    // The combinatorial point: a block is reported only when the chain survives the gap cutoff (maxGap),
-    // clears the score (driven by anchor count) and meets the minimum size — a genuine three-way gate. Each
-    // cell predicts the block count from those rules and checks production, and every block satisfies the
-    // structural invariants.
+    // Axes: anchor count ∈ {3,6,10}, minAnchors ∈ {2,5,8}, maxGap ∈ {0,1,25}. Anchors are placed two
+    // genes apart in genome 2 (one intervening gene) so all three axes gate. Grid = 27 cells, each
+    // reproduced with the compiled MCScanX program.
     // ═══════════════════════════════════════════════════════════════════════
 
     /// <summary>
     /// For every (anchor count, minAnchors, maxGap) the number of reported syntenic blocks matches the
-    /// MCScanX gate (gap survival × score ≥ 250 × count ≥ minAnchors), and every block satisfies the size
-    /// and coordinate invariants.
+    /// MCScanX gate (gap survival × score ≥ 50·minAnchors), and every block satisfies the size and
+    /// coordinate invariants.
     /// </summary>
     [Test, Combinatorial]
     public void FindSyntenicBlocks_AnchorsMinSizeMaxGapGrid_MatchesMcScanXGate(
         [Values(3, 6, 10)] int nAnchors,
         [Values(2, 5, 8)] int minAnchors,
-        [Values(1, 3, 25)] int maxGap)
+        [Values(0, 1, 25)] int maxGap)
     {
         var (genome1, genome2, map) = BuildSyntenyGenomes(nAnchors, inverted: false);
 
-        // Independent ground truth: anchors are 2 apart (1 intervening gene) → chain survives iff maxGap > 1;
-        // forward chain of nAnchors scores 50·n − (n−1); reported iff score ≥ 250 AND n ≥ minAnchors.
-        bool gapOk = maxGap > 1;
+        // Anchors are 2 apart (1 intervening gene) → chain survives iff maxGap ≥ 1; a forward chain of n
+        // anchors scores 50·n − (n−1).
+        bool gapOk = maxGap >= 1;
         int score = 50 * nAnchors - (nAnchors - 1);
-        bool reported = gapOk && nAnchors >= minAnchors && score >= 250;
+        bool reported = gapOk && nAnchors >= minAnchors && score >= 50 * minAnchors;
         int expectedBlocks = reported ? 1 : 0;
 
-        var blocks = ComparativeGenomics.FindSyntenicBlocks(genome1, genome2, map, minAnchors, maxGap).ToList();
+        var blocks = ComparativeGenomics.FindSyntenicBlocks(
+            genome1, genome2, map, minAnchors, maxGap, double.PositiveInfinity).ToList();
 
-        blocks.Should().HaveCount(expectedBlocks, "block reported iff gap-survived, score ≥ 250 and count ≥ minAnchors");
+        blocks.Should().HaveCount(expectedBlocks, "block reported iff gap-survived and score ≥ 50·minAnchors");
         blocks.Should().OnlyContain(b => b.GeneCount >= minAnchors, "[INV-1] block size ≥ minAnchors");
         blocks.Should().OnlyContain(b => b.Start1 <= b.End1 && b.Start2 <= b.End2, "[INV-5] valid coordinates");
         if (reported)

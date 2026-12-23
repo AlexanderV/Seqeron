@@ -1,5 +1,8 @@
 # Validation Report: PROTMOTIF-TM-001 — Transmembrane Helix Prediction (Kyte-Doolittle hydropathy)
 
+> **Superseded in part by B14 F20-F24 (2026-12-23;** [review report](../review-2026-09/B14.md)**).** The text below is the earlier record.
+> No longer valid: the `P(i) >= T` rule (now strictly greater) and the exclusion of non-standard residues from the window mean (they add 0, the divisor stays the window size).
+
 - **Validated:** 2026-06-16   **Area:** ProteinMotif
 - **Canonical method(s):** `ProteinMotifFinder.PredictTransmembraneHelices(string, int windowSize=19, double threshold=1.6)` (private helper `CalculateHydropathyProfile`)
 - **Stage A verdict:** PASS-WITH-NOTES

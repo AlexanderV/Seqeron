@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "hardy_weinberg_x_test",
+  "serverName": "Population",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PopulationGeneticsAnalyzer.TestHardyWeinbergXLinked",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Test Hardy-Weinberg equilibrium of a biallelic X-chromosomal marker from male hemizygote counts (A, B) and female genotype counts (AA, AB, BB): exact test of Graffelman & Weir (2016) (default, or mid-p), or the chi-square test (2 df). The null hypothesis includes equal allele frequencies in males and females.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "variantId": {
+        "type": "string",
+        "description": "Variant identifier."
+      },
+      "maleA": {
+        "type": "integer",
+        "description": "Males carrying allele A.",
+        "minimum": 0
+      },
+      "maleB": {
+        "type": "integer",
+        "description": "Males carrying allele B.",
+        "minimum": 0
+      },
+      "femaleAA": {
+        "type": "integer",
+        "description": "AA females.",
+        "minimum": 0
+      },
+      "femaleAB": {
+        "type": "integer",
+        "description": "AB females.",
+        "minimum": 0
+      },
+      "femaleBB": {
+        "type": "integer",
+        "description": "BB females.",
+        "minimum": 0
+      },
+      "significanceLevel": {
+        "type": "number",
+        "description": "Significance level alpha (default 0.05).",
+        "default": 0.05,
+        "minimum": 0,
+        "maximum": 1
+      },
+      "method": {
+        "type": "string",
+        "description": "P-value method: exact (default), midp or chisquare.",
+        "default": "exact"
+      }
+    },
+    "required": [
+      "variantId",
+      "maleA",
+      "maleB",
+      "femaleAA",
+      "femaleAB",
+      "femaleBB"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "variantId": {
+        "type": "string"
+      },
+      "maleA": {
+        "type": "integer"
+      },
+      "maleB": {
+        "type": "integer"
+      },
+      "femaleAA": {
+        "type": "integer"
+      },
+      "femaleAB": {
+        "type": "integer"
+      },
+      "femaleBB": {
+        "type": "integer"
+      },
+      "expectedMaleA": {
+        "type": "number",
+        "description": "n_m·p_A"
+      },
+      "expectedMaleB": {
+        "type": "number",
+        "description": "n_m·p_B"
+      },
+      "expectedFemaleAA": {
+        "type": "number",
+        "description": "n_f·p_A²"
+      },
+      "expectedFemaleAB": {
+        "type": "number",
+        "description": "n_f·2p_Ap_B"
+      },
+      "expectedFemaleBB": {
+        "type": "number",
+        "description": "n_f·p_B²"
+      },
+      "maleAlleleFrequency": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Frequency of A in males; null without males"
+      },
+      "femaleAlleleFrequency": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Frequency of A in females; null without females"
+      },
+      "chiSquare": {
+        "type": "number",
+        "description": "Pearson statistic over the five classes"
+      },
+      "pValue": {
+        "type": "number",
+        "description": "P-value of the selected method"
+      },
+      "inEquilibrium": {
+        "type": "boolean",
+        "description": "True iff pValue >= significanceLevel"
+      }
+    },
+    "required": [
+      "variantId",
+      "maleA",
+      "maleB",
+      "femaleAA",
+      "femaleAB",
+      "femaleBB",
+      "expectedMaleA",
+      "expectedMaleB",
+      "expectedFemaleAA",
+      "expectedFemaleAB",
+      "expectedFemaleBB",
+      "maleAlleleFrequency",
+      "femaleAlleleFrequency",
+      "chiSquare",
+      "pValue",
+      "inEquilibrium"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Negative count or significance level outside [0, 1]."
+    },
+    {
+      "code": 1001,
+      "message": "Unknown method (expected chisquare, exact or midp)."
+    }
+  ],
+  "examples": [
+    {
+      "name": "X marker, exact test (R HardyWeinberg 1.7.9 HWExact x.linked p = 0.0491251)",
+      "input": {
+        "variantId": "X_SNP",
+        "maleA": 399,
+        "maleB": 205,
+        "femaleAA": 230,
+        "femaleAB": 314,
+        "femaleBB": 97
+      },
+      "output": {
+        "variantId": "X_SNP",
+        "maleA": 399,
+        "maleB": 205,
+        "femaleAA": 230,
+        "femaleAB": 314,
+        "femaleBB": 97,
+        "expectedMaleA": 375.6585,
+        "expectedMaleB": 228.3415,
+        "expectedFemaleAA": 247.9537,
+        "expectedFemaleAB": 301.434,
+        "expectedFemaleBB": 91.6123,
+        "maleAlleleFrequency": 0.6606,
+        "femaleAlleleFrequency": 0.60374,
+        "chiSquare": 5.97701,
+        "pValue": 0.049125,
+        "inEquilibrium": false
+      }
+    }
+  ]
+}

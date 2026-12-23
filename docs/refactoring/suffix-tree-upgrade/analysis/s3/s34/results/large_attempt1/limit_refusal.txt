@@ -1,0 +1,6 @@
+S34-REPORT definition=limit-refusal message=Matching statistics over a container of 1000000001 symbols without the RMQ section need a heap pyramid of the LCP array (0.13 bytes per symbol) on top of the open container, which does not hold the gate of 320 MB of RssAnon above 1000000000 symbols (MatchingStatistics.MaxHeapPyramidSymbols). Build the container with the RMQ section (EsaBuildOptions.IncludeRmq = true, which cannot be combined with Resume), or give a container that was built resumable its RMQ section afterwards (see the remedy documented on MatchingStatistics), or ask for a text of at most 1000000000 symbols.
+Passed AboveTheStatedN_IsUnsupportedByName_OverASparseContainer [47 ms]
+Test Run Successful.
+Total tests: 1
+Passed: 1
+Total time: 1.4836 Seconds

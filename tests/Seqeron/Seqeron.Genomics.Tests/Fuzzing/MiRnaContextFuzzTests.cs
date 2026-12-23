@@ -101,7 +101,7 @@ public class MiRnaContextFuzzTests
     #region Helpers
 
     // hsa-let-7a-5p — seed GAGGUAG (nt1 = U, nt8 = G). The doc's §7.1 worked-example miRNA.
-    private const string Let7aSequence = "UGAGGUAGUAGGUUGUAUAGUU";
+    private const string Let7aSequence = B13HeavyData.Let7a;
 
     // §7.1 worked example: all-G flanks around the 8mer site CUACCUCA → length-18 3'UTR.
     private const string WorkedExampleUtr = "GGGGGCUACCUCAGGGGG";
@@ -111,16 +111,6 @@ public class MiRnaContextFuzzTests
     private const double Tol = 1e-12;
 
     /// <summary>Deterministic RNG — seed fixed locally so generated fuzz inputs are reproducible.</summary>
-    private static string RandomRna(int length, int seed)
-    {
-        const string bases = "ACGU";
-        var rng = new Random(seed);
-        var chars = new char[length];
-        for (int i = 0; i < length; i++)
-            chars[i] = bases[rng.Next(bases.Length)];
-        return new string(chars);
-    }
-
     /// <summary>
     /// Asserts the universal context++ finiteness invariant: the partial score and EVERY component
     /// contribution are finite (never NaN, never ±Inf) — the core fuzz bar for a regression model
@@ -483,8 +473,8 @@ public class MiRnaContextFuzzTests
             var rng = new Random(seed);
             foreach (int utrLen in new[] { 6, 20, 50, 120 })
             {
-                string utr = RandomRna(utrLen, seed + utrLen);
-                string mirnaSeq = RandomRna(rng.Next(8, 25), seed * 31 + utrLen);
+                string utr = B13HeavyData.RandomRna(utrLen, seed + utrLen);
+                string mirnaSeq = B13HeavyData.RandomRna(rng.Next(8, 25), seed * 31 + utrLen);
                 var mirna = CreateMiRna($"rnd-{seed}-{utrLen}", mirnaSeq);
 
                 foreach (var type in types)

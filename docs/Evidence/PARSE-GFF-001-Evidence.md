@@ -202,3 +202,32 @@ Oracle runs (scratch harness `GffParser.TryParseGff3Line` over stdin, random lin
 - **gffutils 0.14 on the lines accepted by both (92):** coordinates, strand and per-tag value lists equal for all, except gffutils' own placeholder artefact for `.`/empty column 9 (`{'.': []}`); 0 other differences.
 - `GenomeAnnotator_GFF3_Tests` (94 cases, independent spec oracle, 528/528 features, `ANNOT-GFF-001-Evidence.md`) pass unchanged against the IO-backed adapter.
 - Writer output (awkward seqid, `; = & ,` and TAB in values, multi-value tag) is accepted by `gt gff3validator`.
+
+---
+
+## B20 addendum: GTF 2.2 / GFF2, detection, merge, gene models (2026-12-23)
+
+Sources opened: GTF2.2 specification (http://mblab.wustl.edu/GTF22.html); UCSC FAQ format3/format4; GMOD GFF2 page (http://gmod.org/wiki/GFF2); GFF3 v1.26 (gff3.md: canonical gene, `##FASTA`, `##sequence-region`, circular genomes); BioPerl `Bio::Tools::GFF::_from_gff2_string`.
+
+Reference runs:
+- BioPerl `Bio::Tools::GFF` (gff_version 2): 600 random column-9 strings (quoted `;`/`#`, repeated tags, multi-values, trailing comments): 0 differences; GFF2 write/read round trip of the same records equal.
+- gffread 0.12.7: GTF with end < start, strand `x`/`?`, frame 5 or a non-numeric score is rejected; `gffread -T` of the written GTF equals that of the source (1948 lines). gffread accepts start 0; the parser follows GTF2.2 ("numbering starts at 1").
+- gffutils 0.14: GTF gene/transcript inference, 200 genes, 605 gene/transcript extents, 0 differences; GFF3 spec canonical gene: 3 mRNA, 5 exons, 11 CDS-per-parent rows, equal.
+- bedtools 2.31.1 `merge` (default, `-d 7`, `-d -5`, `-s`): 3000 random features, identical intervals; `getfasta -s` on `acgTNRacgt` [0,6) `-` gives `YNAcgt`.
+
+Note: the "< 8 fields" and GTF example sections above are superseded where they disagree with this addendum.
+
+---
+
+## B20 audit R1-WP5 addendum: GTF identifiers, Target / Gap, comments (2026-12-23)
+
+Sources: GFF3 v1.26 gff3.md ("The Gap Attribute", "Alignments", "Other Syntax": comments, `###`, `##FASTA`); GTF2.2; gffread 0.12.7 and its gclib `gff.cpp` (GFF3 `geneID`/`gene_id`/`gene_name` handling, `updateParent`); GenomeTools `gt gff3validator`.
+
+- GTF identifiers vs `gffread -T`: 1,500 generated annotations (genes of three types, 1-3 transcripts of seven types, shared multi-parent exons, CDS, orphan transcripts, missing gene parents, direct gene exons, explicit `geneID`/`gene_id`/`transcript_id`/`gene_name`): exon/CDS (transcript_id, gene_id, gene_name) and transcript -> gene pairs, 0 differences. `gffread -T` of the written GTF equals `gffread -T` of the GFF3 source in 1,500/1,500.
+- Divergences (deliberate): nested transcript `miRNA` under `primary_transcript` under `gene`: gffread writes `gene_id` = `pt`, here the gene; gffread synthesizes transcript and exon lines and drops gene lines, the writer keeps exactly the input lines. `gffread` fails ("no valid ID found") on a gene line with `transcript_id ""`, so gene lines omit it.
+- `Target`: `gt gff3validator` rejects `E 1` and `E 5 1` as does the parser; it accepts strand `?`, rejected here (spec: `+` or `-`). `gt` does not check `Gap`; expected values are the specification's examples (M8 D3 M6 I1 M6 on 1..23 vs 1..21; M451 D3499 M501 D1499 M2001 on 1050..9000 vs 12..2964; protein M3 I1 M2 D1 M4 on 100..129 vs 1..10; F1 / R1 variants 28 / 26 nt).
+
+## B20 audit R2-WP3 addendum: Gap coordinates, directive positions (A2-10, A2-11)
+
+- GFF3 v1.26 "The Gap attribute": `M8 D3 M6 I1 M6` (chr3 1..23, EST23 1 21), `M3 I1 M2 D1 M4` (100..129), F1 / R1 variants, and "The Gap attribute does not change as a consequence of this reverse complementation, and is read from left to right". pysam (M/I/D CIGAR, all strand combinations): 3,000 random cases, 0 differences.
+- GTF2.2: "Comments begin with a hash ('#') and continue to the end of the line... These may occur anywhere in the file". Sanger GFF2 specification: `##gff-version`, `##DNA {seqname}` ... `##end-DNA` (also RNA, Protein), `##sequence-region`. gffread writes header lines for GFF3 only, so MCP `gff_convert` keeps them in GTF/GFF2 output only on request.

@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "MiRnaAnalyzer.GetReverseComplement",
   "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L405",
-  "description": "Reverse-complement of an RNA sequence (A↔U, G↔C, unknown bases → N).",
+  "description": "Reverse-complement of an RNA sequence (A↔U, G↔C, IUPAC codes complemented, other characters pass through).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -17,7 +17,7 @@
   "outputSchema": {
     "type": "object",
     "properties": {
-      "reverseComplement": { "type": "string", "description": "Reverse complement (A↔U, G↔C; T→A; unknown→N)" }
+      "reverseComplement": { "type": "string", "description": "Reverse complement (A↔U, G↔C; T→A; IUPAC codes complemented; other characters pass through)" }
     },
     "required": ["reverseComplement"]
   },
@@ -31,9 +31,9 @@
       "output": { "reverseComplement": "GCAU" }
     },
     {
-      "name": "Unknown base maps to N",
+      "name": "Unrecognised character passes through",
       "input": { "rnaSequence": "AXGC" },
-      "output": { "reverseComplement": "GCNU" }
+      "output": { "reverseComplement": "GCXU" }
     }
   ]
 }

@@ -5,12 +5,16 @@
 **Algorithm:** Protein Domain Identification (exact PROSITE PATTERN based)
 **Status:** ☐ Not Started (reset for re-validation 2026-06-24 — exact-pattern fix)
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-24
+**Last Updated:** 2026-12-22
+
+> **Kinase / P-loop fix (2026-12-22):** the P-loop PS00017 is not a protein kinase signature (PDOC00017). It is now
+> reported as `P-loop (Walker A)` / `PS00017`; `Protein Kinase ATP-binding` / `PF00069` is detected with the real
+> kinase signature PS00107. Scanning goes through `FindMotifByProsite`, so `B`/`Z` follow ps_scan.
 
 > **Exact-pattern fix (2026-06-24):** `FindDomains` now detects ONLY domains that have an EXACT,
 > citable PROSITE **PATTERN**: zinc finger C2H2 (PS00028), WD-repeats (**PS00678**, newly made
 > exact — replaced the prior ad-hoc `[LIVMFYWC]-x(5,12)-[WF]-D` regex), and Walker A / P-loop
-> ATP-binding (PS00017). **SH3 (PS50002) and PDZ (PS50106) are weight-matrix PROFILES — no
+> (PS00017). **SH3 (PS50002) and PDZ (PS50106) are weight-matrix PROFILES — no
 > deterministic PROSITE pattern exists — so their previously shipped, unsourced ad-hoc regexes
 > were removed (honest residual).** Pfam PF00018/PF00595 and the WD40 PF00400 full family are HMM
 > profiles (trained models) and are not bundled.
@@ -20,11 +24,8 @@
 > into its own unit `PROTMOTIF-SP-001`** (`tests/TestSpecs/PROTMOTIF-SP-001.md`,
 > `ProteinMotifFinder_PredictSignalPeptide_Tests.cs`) and the implementation was rewritten to the
 > von Heijne (1986) position-specific weight-matrix / EMBOSS `sigcleave` method
-> (`PredictSignalPeptide(sequence, prokaryote, minWeight)`). The signal-peptide rows below
-> (sources 1,2,8; evidence points 3–7; methods/invariants/test-cases referring to a tripartite
-> n/h/c heuristic with `Score ∈ (0,1]`/`Probability`) describe the **superseded** combined model
-> and are retained here only as historical context — they are validated under PROTMOTIF-SP-001,
-> not by this unit's tests.
+> (`PredictSignalPeptide(sequence, prokaryote, minWeight)`). The rows of the earlier combined
+> n/h/c heuristic were removed on 2026-12-23; that code no longer exists.
 
 ---
 
@@ -34,18 +35,17 @@
 
 | # | Source | Authority Rank | DOI or URL | Accessed |
 |---|--------|---------------|------------|----------|
-| 1 | von Heijne G (1986). Signal sequences. J Mol Biol | 1 | https://doi.org/10.1016/0022-2836(85)90046-4 | 2026-02-13 |
 | 2 | von Heijne G (1983). Patterns near cleavage sites. Eur J Biochem | 1 | https://doi.org/10.1111/j.1432-1033.1983.tb07624.x | 2026-02-13 |
 | 3 | Walker JE et al. (1982). ATP synthase subunits. EMBO J | 1 | https://doi.org/10.1002/j.1460-2075.1982.tb01276.x | 2026-02-13 |
 | 4 | PROSITE PS00028 — Zinc finger C2H2 | 2 | https://prosite.expasy.org/PS00028 | 2026-02-13 |
 | 5 | PROSITE PS00017 — P-loop (Walker A) | 2 | https://prosite.expasy.org/PS00017 | 2026-02-13 |
 | 6 | Krishna et al. (2003). Zinc finger classification. NAR | 1 | https://doi.org/10.1093/nar/gkg161 | 2026-02-13 |
 | 7 | Pfam PF00096, PF00400, PF00018, PF00595, PF00069 | 5 | https://www.ebi.ac.uk/interpro/ | 2026-02-13 |
-| 8 | Owji et al. (2018). Signal peptides review. Eur J Cell Biol | 1 | https://doi.org/10.1016/j.ejcb.2018.06.003 | 2026-02-13 |
 | 9 | PROSITE PS00678 — WD-repeats signature (WD_REPEATS_1) | 2 | https://prosite.expasy.org/PS00678 | 2026-06-24 |
 | 10 | PROSITE pattern syntax (ScanProsite doc) | 2 | https://prosite.expasy.org/scanprosite/scanprosite_doc.html | 2026-06-24 |
 | 11 | PROSITE PS50002 (SH3) / PS50106 (PDZ) — PROFILES, no pattern | 2 | https://prosite.expasy.org/PDOC50002 ; PDOC50106 | 2026-06-24 |
 | 12 | UniProt P62873 (GBB1_HUMAN) — real WD40 β-propeller | 5 | https://rest.uniprot.org/uniprotkb/P62873.fasta | 2026-06-24 |
+| 13 | PROSITE PS00107 / PDOC00100 — protein kinase ATP-binding region | 2 | https://prosite.expasy.org/PS00107 | 2026-12-22 |
 
 ### 1.2 Key Evidence Points
 
@@ -59,24 +59,18 @@
 2b. SH3 (PS50002) and PDZ (PS50106) are PROSITE **PROFILES** (weight matrices) — no deterministic
    pattern → not reproducible as an exact regex → NOT detected (honest residual).
 2c. Real WD40 positive: GBB1_HUMAN (P62873) matches PS00678 at 0-based starts 69, 156, 284.
-3. Signal peptide tripartite: n-region (charged), h-region (hydrophobic, 7–15 aa), c-region (cleavage) — von Heijne (1985, 1986)
-4. (-1,-3) rule: Small amino acids {A, G, S} at positions -1 and -3 from cleavage — von Heijne (1983)
-5. Signal peptide length: 16–30 aa — Owji et al. (2018)
-6. H-region weighting: "both necessary and sufficient for membrane targeting" — von Heijne (1985)
-7. N-region mean charge: ≈ +2.0 (eukaryotic +1.7, prokaryotic +2.3) — von Heijne (1986)
 
 ### 1.3 Documented Corner Cases
 
-1. **Empty/null sequence:** Both methods must handle gracefully (return empty/null).
-2. **Short sequence:** Signal peptide requires minimum ~15 aa; domain patterns require minimum pattern length.
-3. **No matching pattern:** Charged-only sequences should have no signal peptide; random short peptides should have no domains.
+1. **Empty/null sequence:** returns empty.
+2. **Short sequence:** Domain patterns require minimum pattern length.
+3. **No matching pattern:** Random short peptides should have no domains.
 4. **Case insensitivity:** Protein sequences may be upper or lower case.
 
 ### 1.4 Known Failure Modes / Pitfalls
 
 1. **False positives from short patterns:** A deterministic PROSITE pattern is shorter and more permissive than the full Pfam HMM profile, so it may match sequences that do not fold into the expected domain. This is inherent to pattern-vs-HMM detection and is the honest residual: the exact PROSITE pattern is reproduced faithfully, but it is not equivalent to the trained HMM profile.
 1a. **Profile-only domains absent:** SH3 (PS50002) and PDZ (PS50106) have no deterministic pattern; `FindDomains` does not detect them. This is intentional — fabricating a pattern would be a defect.
-2. **Signal peptide scoring is evidence-based but simplified:** The 1:2:1 weighting (von Heijne 1985) and region scoring formulas are derived from literature statistics, not trained on specific datasets. Boundary cases may not match empirical Signal P or similar tools.
 
 ---
 
@@ -84,7 +78,7 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `FindDomains(sequence)` | ProteinMotifFinder | Canonical | Domain detection via EXACT PROSITE PATTERN regexes (PS00028, PS00678, PS00017). Mapped from checklist `PredictDomains`. |
+| `FindDomains(sequence)` | ProteinMotifFinder | Canonical | Domain detection via EXACT PROSITE PATTERN signatures (PS00028, PS00678, PS00107, PS00017). Mapped from checklist `PredictDomains`. |
 | `FindMotifByProsite(sequence, prositePattern, name)` | ProteinMotifFinder | Canonical (translation) | Used by M10 to verify the PS00678 PROSITE→regex translation end-to-end. |
 | ~~`PredictSignalPeptide(...)`~~ | ProteinMotifFinder | — | **Moved to PROTMOTIF-SP-001** (von Heijne weight matrix). Not under test in this unit. |
 
@@ -97,15 +91,7 @@
 | INV-1 | FindDomains on null/empty → yields nothing | Yes | Trivial |
 | INV-2 | FindDomains returns ProteinDomain with non-empty Name, Accession | Yes | Pfam |
 | INV-3 | FindDomains Start ≤ End for every result | Yes | Trivial |
-| INV-4 | PredictSignalPeptide on null/empty → null | Yes | Trivial |
-| INV-5 | PredictSignalPeptide on short (<15 aa) → null | Yes | von Heijne (1986) |
-| INV-6 | PredictSignalPeptide cleavage position ∈ [15, 35] | Yes | Implementation constraint |
-| INV-7 | PredictSignalPeptide Score ∈ (0, 1] | Yes | Scoring formula |
-| INV-8 | PredictSignalPeptide Probability = Score | Yes | Direct quality measure |
-| INV-9 | PredictSignalPeptide returns non-empty N, H, C regions when not null | Yes | von Heijne (1986) |
 | INV-10 | Case insensitivity: upper and lower input yield same result | Yes | Standard convention |
-| INV-11 | H-region length ≥ 7 | Yes | von Heijne (1985) |
-| INV-12 | Positions -1 and -3 from cleavage are in {A, G, S} | Yes | von Heijne (1983) |
 
 ---
 
@@ -116,7 +102,7 @@
 | ID | Test Case | Description | Expected Outcome | Evidence |
 |----|-----------|-------------|------------------|----------|
 | M1 | FindDomains_ZincFinger_MatchesPrositeConsensus | Sequence matching PS00028 pattern yields Zinc Finger C2H2 domain | Domain with Name="Zinc Finger C2H2", Accession="PF00096" | PROSITE PS00028 |
-| M2 | FindDomains_WalkerA_MatchesKinaseDomain | Sequence matching PS00017 pattern yields Protein Kinase ATP-binding | Domain with Accession="PF00069" | PROSITE PS00017, Walker (1982) |
+| M2 | FindDomains_WalkerA_MatchesPLoopSignature | Sequence matching PS00017 pattern yields the P-loop | Name="P-loop (Walker A)", Accession="PS00017", 4..11 | PROSITE PS00017, Walker (1982) |
 | M3 | FindDomains_EmptySequence_ReturnsEmpty | Empty string input | Empty enumerable | Trivial |
 | M4 | FindDomains_NullSequence_ReturnsEmpty | Null input | Empty enumerable | Trivial |
 | M5 | FindDomains_DomainMetadata_HasCorrectFields | All returned domains have non-empty Name, Accession, Description | Assert.Multiple on fields | Pfam |
@@ -125,15 +111,9 @@
 | M8 | FindDomains_WD40NearMiss_NoConservedTrp_ReturnsNoWD40 | Same segment with the invariant Trp (W) → A | No WD40 (empty) | PS00678 mandates literal W |
 | M9 | FindDomains_GBB1Human_DetectsMultipleWD40Repeats | Full GBB1_HUMAN (P62873) sequence | WD40 hits at starts {69,156,284}, each 15 aa | PS00678; UniProt P62873 |
 | M10 | FindMotifByProsite_PS00678_Translation_MatchesHandTracedSegment | Verbatim PS00678 string fed through PROSITE→regex translator vs hand-traced 15-mer | 1 match, Start=0, End=14, Sequence="LVSASQDGKLIIWDS" | PROSITE syntax rules + PS00678 |
-| ~~M7s–M15s~~ | PredictSignalPeptide_* | **Superseded — moved to PROTMOTIF-SP-001** | — | von Heijne (1986) |
-| M8 | PredictSignalPeptide_MinusOneMinusThreeRule | Cleavage at position where -1 and -3 are small amino acids | Detected; chars at -1,-3 ∈ {A,G,S} | von Heijne (1983) |
-| M9 | PredictSignalPeptide_NoSignal_AllCharged | Fully charged sequence (no hydrophobic region) | Returns null | von Heijne (1986) |
-| M10 | PredictSignalPeptide_ShortSequence | Sequence < 15 aa | Returns null | von Heijne (1986) |
-| M11 | PredictSignalPeptide_NullInput | Null input | Returns null | Trivial |
-| M12 | PredictSignalPeptide_EmptyInput | Empty string | Returns null | Trivial |
-| M13 | PredictSignalPeptide_CaseInsensitive | Upper and lower case same sequence produce identical results | signalLower == signalUpper | Convention |
-| M14 | PredictSignalPeptide_ScoreAndProbabilityInRange | Score ∈ (0,1], Probability = Score | INV-7, INV-8 | Scoring formula |
-| M15 | PredictSignalPeptide_RejectsThreonineAtMinusThree | Sequence with T at -3 for only cleavage candidate | Returns null | von Heijne (1983) |
+| M11 | FindDomains_ProteinKinase_MatchesPrositePS00107 | Full KAPCA_HUMAN (P17612) and SRC_HUMAN (P12931) | One PF00069 hit each: 49..72 and 275..297; no P-loop | PS00107; InterPro PROSITE matches; ps_scan.pl |
+| M12 | FindDomains_HRasGtpase_IsPLoopNotProteinKinase | Full RASH_HUMAN (P01112) | One PS00017 hit 9..16; no PF00069 | PDOC00017; ps_scan.pl |
+| M13 | FindDomains_AmbiguityCodes_FollowPsScan | GBB1 WD repeat with D→B, and with D→X | B: same WD40 hit 4..18; X: none | ps_scan.pl `prositeToRegexp` (`-x 0`) |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -141,16 +121,13 @@
 |----|-----------|-------------|------------------|-------|
 | S4 | FindDomains_NoMatchingDomains | Random/short sequence | Empty result | Design |
 | S5 | FindDomains_NoFabricatedSH3OrPDZ_ProfileOnlyDomains | Canonical Src SH3 core sequence | No SH3/PDZ domain reported | PS50002/PS50106 are profiles |
-| S5 | PredictSignalPeptide_CleavagePositionRange | Cleavage ∈ [15, 35] on AlternateSignalPeptide | Exact cleavage=18, within bounds | Implementation |
-| S6 | PredictSignalPeptide_HRegionMinLength | H-region must be ≥ 7 aa on AlternateSignalPeptide | Exact length=8, ≥ 7 | von Heijne (1985) |
 | S7 | FindDomains_CaseInsensitive | Upper and lower case produce identical domains | domainsLower == domainsUpper | INV-10, Convention |
 
 ### 4.3 COULD Tests (Nice to have)
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
-| C1 | FindDomains_MultipleDomainTypes | Sequence containing both zinc finger and kinase motifs | Both detected | Architecture |
-| C2 | PredictSignalPeptide_MaxLengthParameter | Custom maxLength limits search range | Affects result | API behavior |
+| C1 | FindDomains_MultipleDomainTypes | Sequence containing both zinc finger and P-loop motifs | Both detected | Architecture |
 
 ---
 
@@ -169,23 +146,29 @@
 | M2: FindDomains_WalkerA (P-loop) | ✅ Covered | Exact values, assertion messages, evidence citations |
 | M3: FindDomains_EmptySequence | ✅ Covered | Assertion message |
 | M4: FindDomains_NullSequence | ✅ Covered | Implemented |
-| M5: FindDomains_DomainMetadata | ✅ Covered | Verifies Name, Accession, Description, Score across the 3 exact-pattern domain types |
+| M5: FindDomains_DomainMetadata | ✅ Covered | Verifies Name, Accession, Description, Score across the 4 exact-pattern domain types |
 | M6: FindDomains_StartLessOrEqualEnd | ✅ Covered | Invariant over all exact-pattern hits incl. GBB1 |
 | M7: FindDomains_WD40Repeat_MatchesPrositePS00678 | ✅ Covered | Exact Start=4/End=18, 15-residue PS00678 window |
 | M8: FindDomains_WD40NearMiss_NoConservedTrp | ✅ Covered | Removing invariant Trp abolishes match (empty) |
 | M9: FindDomains_GBB1Human_DetectsMultipleWD40Repeats | ✅ Covered | Real β-propeller, hits {69,156,284}, each 15 aa |
 | M10: FindMotifByProsite_PS00678_Translation | ✅ Covered | Verbatim PROSITE string → regex; hand-traced 15-mer |
+| M11: FindDomains_ProteinKinase_MatchesPrositePS00107 | ✅ Covered | Real kinases, InterPro spans |
+| M12: FindDomains_HRasGtpase_IsPLoopNotProteinKinase | ✅ Covered | P-loop GTPase is not called a kinase |
+| M13: FindDomains_AmbiguityCodes_FollowPsScan | ✅ Covered | B matches, X does not |
 | S4: FindDomains_NoMatch | ✅ Covered | Short random peptide |
 | S5: FindDomains_NoFabricatedSH3OrPDZ | ✅ Covered | Src SH3 core not reported (profile-only) |
 | S7: FindDomains_CaseInsensitive | ✅ Covered | Upper/lower identical (INV-10) |
-| C1: FindDomains_MultipleDomainTypes | ✅ Covered | Both zinc finger and kinase |
+| C1: FindDomains_MultipleDomainTypes | ✅ Covered | Both zinc finger and P-loop |
 | ~~PredictSignalPeptide_*~~ | — | **Moved to PROTMOTIF-SP-001** (not in this fixture) |
 
-**Total: 14 tests in `ProteinMotifFinder_DomainPrediction_Tests.cs` — all passing (0 failures, 0 warnings).**
+**Total: 18 test cases in `ProteinMotifFinder_DomainPrediction_Tests.cs` — all passing (0 failures, 0 warnings).**
 
 ---
 
 ## Addendum 2026-06-25 — Plan7 profile-HMM engine + bundled Pfam SH3/PDZ/WD40 (opt-in)
+
+> **Superseded in part 2026-12-23** by `PROTMOTIF-HMM-001.md` §6: the bundled-profile methods now report
+> `hmmsearch` domains (envelope, null2-corrected score, i-Evalue, GA thresholds) instead of a whole-protein glocal score with a 10-bit cut-off.
 
 Limitation fix: SH3 (PF00018), PDZ (PF00595) and WD40 (PF00400) — which have **no deterministic
 PROSITE pattern** — are now detectable via an **opt-in** Plan7 profile-HMM scorer. The exact
@@ -210,23 +193,22 @@ PROSITE-pattern `FindDomains` path and its defaults are unchanged. Evidence: Evi
 |----|-----------|-------------|------------------|----------|
 | H1 | Exact DP on hand-built HMM | tiny 2-match-state HMM, seq "AC", path B→M1→M2→E | Viterbi = 0.5187937934151676 nats (Within 1e-9) | Durbin §5.4 (Evidence addendum hand-HMM dataset) |
 | H2 | Forward ≥ Viterbi | same hand HMM | ForwardScore ≥ ViterbiScore | INV-HMM-01 |
-| H3 | SH3 true positive | SRC_HUMAN SH3 core vs PF00018 | bit score > 10 (≈ +60) | UniProt P12931; Pfam PF00018 |
-| H4 | PDZ true positive | DLG4_HUMAN PDZ1 (res 61–151) vs PF00595 | bit score > 10 (≈ +83) | UniProt P78352; Pfam PF00595 |
-| H5 | WD40 true positive | GBB1_HUMAN vs PF00400 | bit score > 10 (≈ +36) | UniProt P62873; Pfam PF00400 |
+| H3 | SH3 true positive | SRC_HUMAN SH3 core vs PF00018 | 68.7 bits (`hmmsearch`) | UniProt P12931; Pfam PF00018 |
+| H4 | PDZ true positive | DLG4_HUMAN PDZ1 (res 61–151) vs PF00595 | 84.8 bits (`hmmsearch`) | UniProt P78352; Pfam PF00595 |
+| H5 | WD40 true positive | GBB1_HUMAN vs PF00400 | 188.4 bits (`hmmsearch`) | UniProt P62873; Pfam PF00400 |
 | H6 | True negative rejected | low-complexity A14E14K12 vs all 3 | bit score < 0; not reported by FindDomainsByHmm | INV-HMM-02 |
 | H7 | Cross-domain specificity | SH3 core vs PF00400 < its PF00018 score | strongly negative for the wrong profile | INV-HMM-02 |
 | H8 | `.hmm` parser round-trip | parse embedded PF00018 | Name=SH3_1, Acc=PF00018.35, Length=48, GA=22.9 | HMMER3/f header; PF00018.35 |
 | H9 | Parser handles '*' | tiny HMM with a `*` on the only path | path forbidden (−∞ score) | INV-HMM-04; HMMER guide |
-| H10 | FindDomainsByHmm assigns correct family | SH3 core / PDZ1 / GBB1 each detected as own family | one matching ProteinDomain each | Pfam |
+| H10 | FindDomainsByHmm assigns correct family | SH3 core / PDZ1 / GBB1 each detected as own family | SH3 3-50; GBB1: 7 WD40 domains | Pfam |
 | H11 | Determinism | re-score same input twice | identical scores | INV-HMM-03 |
 | H12 | Null/empty + unknown accession | guards | empty / ArgumentNullException / ArgumentException / FormatException | contract §3.3 |
 
 ### A.4 Honest residual
 
-Exact `hmmsearch` bit-score / E-value parity is NOT reproduced (filter pipeline, null2, Gumbel
-calibration out of scope); the DP is verified exactly on the hand HMM (1e-9) and by correct
-ranking on real true/false positives. Only 3 Pfam domains bundled. This keeps the unit's status
-as an honest, partial-but-verified fix (Status remains ☐ in the root registry).
+**Closed (2026-12-23).** The filter pipeline, null2, calibration and E-values are implemented; the bundled-profile methods return
+the `hmmsearch` 3.4 domains (`PROTMOTIF-HMM-001.md` §6, R1-R4). The glocal scores equal `p7_GViterbi` / `p7_GForward` (R5). Three Pfam families are
+bundled; other profiles are supplied by the caller (`Plan7ProfileHmm.HmmSearch`).
 
 ### A.5 Post-implementation coverage (HMM)
 
@@ -237,14 +219,14 @@ Canonical file: `tests/Seqeron/Seqeron.Genomics.Tests/ProteinMotifFinder_FindDom
 |------|-------------|--------|
 | H1 | ViterbiScore_HandBuiltHmm_MatchesExactDurbinDerivation | ✅ |
 | H2 | ForwardScore_HandBuiltHmm_IsAtLeastViterbiScore | ✅ |
-| H3 | ScoreDomainHmm_Sh3TruePositive_ScoresAboveThreshold | ✅ |
-| H4 | ScoreDomainHmm_PdzTruePositive_ScoresAboveThreshold | ✅ |
-| H5 | ScoreDomainHmm_Wd40TruePositive_ScoresAboveThreshold | ✅ |
+| H3 | ScoreDomainHmm_TruePositive_EqualsHmmsearchFullSequenceScore | ✅ |
+| H4 | ScoreDomainHmm_TruePositive_EqualsHmmsearchFullSequenceScore | ✅ |
+| H5 | ScoreDomainHmm_TruePositive_EqualsHmmsearchFullSequenceScore | ✅ |
 | H6 | ScoreDomainHmm_TrueNegative_ScoresBelowZeroForAllProfiles; FindDomainsByHmm_TrueNegative_ReportsNoDomain | ✅ |
 | H7 | ScoreDomainHmm_CrossDomain_TruePositiveScoresHigherOnItsOwnFamily | ✅ |
 | H8 | Parse_EmbeddedSh3Profile_ReadsHeaderFieldsExactly | ✅ |
 | H9 | ViterbiScore_StarOnOnlyPath_ForbidsPath_ReturnsNegativeInfinity | ✅ |
-| H10 | FindDomainsByHmm_Sh3TruePositive_DetectsOnlySh3; FindDomainsByHmm_Wd40TruePositive_DetectsWd40 | ✅ |
+| H10 | FindDomainsByHmm_Sh3TruePositive_DetectsOnlySh3; FindDomainsByHmm_Wd40TruePositive_ReportsTheSevenBlades | ✅ |
 | H11 | ScoreDomainHmm_RepeatedCalls_AreDeterministic | ✅ |
 | H12 | FindDomainsByHmm_NullOrEmpty_ReturnsEmpty; ScoreDomainHmm_NullSequence_Throws; ScoreDomainHmm_UnknownAccession_Throws; Parse_NonHmmer3Text_ThrowsFormatException | ✅ |
 
@@ -284,13 +266,8 @@ statistics from profile STATS".
 
 ### B.4 Honest residual (narrowed)
 
-The Gumbel/exponential P-value and `E = P·Z` are now implemented exactly (and read the profile's own
-`STATS LOCAL` calibration). What remains out of scope is exact `hmmsearch`-**reported** E-value
-*pipeline* parity: HMMER applies these formulas to its local-multihit sequence bit score after the
-MSV/bias prefilters and the **null2 biased-composition correction**, which this glocal scorer does
-not compute, so absolute bit scores (and hence absolute reported E-values) differ from `hmmsearch`.
-Pfam coverage beyond the three bundled (caller-supplied `.hmm`) profiles is likewise out of scope.
-Status remains ☐ in the root registry (independent re-validation).
+**Closed (2026-12-23).** Reported scores and E-values are those of the `hmmsearch` pipeline, no longer of the glocal score
+(`PROTMOTIF-HMM-001.md` §6, R1-R4). Only the bundled coverage (three families) remains.
 
 ### B.5 Post-implementation coverage (statistics)
 
@@ -325,7 +302,7 @@ existing defaults/tests are unchanged. A real HMMER reference was obtained via *
 - INV-HMM-06: `HmmSearchBitScore == LocalForwardBitScore − Null2BiasBits` (pipeline identity).
 - INV-HMM-07: `Null2BiasBits ≥ 0` (seqbias = logsumexp(0, …) never raises the score); low-complexity
   sequences incur at least as large a correction as a real domain.
-- INV-HMM-08: the opt-in local path does not change the glocal `ForwardScore` (regression).
+- INV-HMM-08: the local and the glocal `ForwardScore` are different alignment modes with different scores.
 
 ### C.3 MUST Tests
 
@@ -338,18 +315,13 @@ existing defaults/tests are unchanged. A real HMMER reference was obtained via *
 | H18e | null2 bias parity | SH3 domain envelope (pos 3–50) vs PF00018 | Null2BiasBits = 0.025574 (Within 1e-4) | pyhmmer 0.12.1 reported `bias` |
 | H18f | Pipeline identity | SH3 | HmmSearchBitScore = pre − bias (Within 1e-9) | p7_pipeline.c |
 | H18g | Bias non-negative | SH3 vs low-complexity | both ≥ 0; low-complexity ≥ real-domain bias | seqbias = logsumexp(0,·) |
-| H18h | Glocal unchanged | SH3 | ForwardScore = 41.78685952002655; LocalForwardScore = 42.609594871580114 (≠ glocal) | regression |
+| H18h | Glocal ≠ local | SH3 | ForwardScore = 34.46626 (HMMER `p7_GForward`; 41.78686 before 2026-12-23 was against COMPO); LocalForwardScore = 42.609594871580114 | HMMER 3.4 |
 | H18i | Guards | null/empty | LocalForwardScore(null) throws; HmmSearchBitScore("") = −∞; Null2BiasBits("") = 0 | contract |
 
 ### C.4 Honest residual
 
-`pre_score` (local-multihit Forward) and the null2 correction now reproduce HMMER (pyhmmer 0.12.1) to
-single-precision rounding. The remaining residual is HMMER's automatic **multi-domain envelope
-decomposition** (region detection + stochastic-traceback clustering): null2 is applied over the
-caller-supplied sequence/envelope, so a single well-resolved domain matches `hmmsearch`'s corrected
-score, but a multi-domain target must be scored per-envelope. The MSV/bias prefilters (which only
-gate which sequences reach Forward, not a hit's score) and the full Pfam library remain out of scope.
-Status remains ☐ in the root registry (independent re-validation).
+**Closed.** Envelope decomposition: addendum D; clustering of overlapping domains: addendum E; MSV, bias and Viterbi filters:
+`Plan7ProfileHmm.RunHmmerFilters` (review batch B10). Only the bundled coverage (three families) remains.
 
 ### C.5 Post-implementation coverage
 
@@ -396,7 +368,7 @@ pyhmmer 0.12.1 `hmmsearch` — GBB1_HUMAN (P62873, L=340) vs PF00400 → **7** d
 - INV-HMM-09: domain count and per-envelope `EnvelopeStart`/`EnvelopeEnd` reproduce hmmsearch
   (well-separated domains).
 - INV-HMM-10: per-domain `BitScore` reproduces hmmsearch's per-domain score to single precision
-  (~1e-2 bits, float32 vs float64); `IndependentEValue` to a 5% band.
+  (~1e-2 bits); `IndependentEValue` to a 5% band.
 - INV-HMM-11: a single well-resolved domain → exactly one envelope; its score ≈ the per-sequence
   `HmmSearchBitScore`.
 
@@ -435,10 +407,8 @@ Canonical file: `tests/Seqeron/Seqeron.Genomics.Tests/ProteinMotifFinder_FindDom
 
 ### D.6 Residual
 
-Stochastic-traceback clustering (`region_trace_ensemble`) for regions the `rt3` test flags as
-closely-overlapping multi-domain is NOT implemented; such a region is emitted as a single envelope.
-Verified path = well-separated domains (tandem repeats, multi-domain propellers). Full unfiltered
-suite green. Work Queue Remaining = 0.
+**Closed** by addendum E: regions flagged by the `rt3` test are resolved by stochastic-traceback clustering
+(`clusterOverlapping: true`, the default).
 
 ---
 
@@ -496,11 +466,11 @@ Canonical file: `tests/Seqeron/Seqeron.Genomics.Tests/ProteinMotifFinder_FindDom
 | H20d | FindDomains_Ensemble_IsDeterministicAcrossRuns | ✅ |
 | H20e | FindDomains_WellSeparatedTandemSh3_StillSplitsByFlankBound | ✅ |
 | H20f | FindDomains_SingleDomain_StillYieldsOneEnvelope_UnderEnsembleDefault | ✅ |
+| H20g | Plan7ProfileHmm_SseTraceback_Tests.RegionEnsemble_EqualsInstrumentedHmmsearch (8 targets) | ✅ |
+| H20h | Plan7ProfileHmm_SseTraceback_Tests.PyrrolysineAndSelenocysteine_FollowEaselRounding | ✅ |
 
 ### E.6 Residual
 
-Envelope **count** and **coordinates** reproduce `hmmsearch` exactly (scores within ~0.06 bits). The
-only residual is **exact RNG-bit parity** of the per-sample trace ensemble: HMMER samples in float32
-with the Easel LCG (ported verbatim here), but this engine computes the Forward matrix in float64; the
-200-sample consensus is robust to that, so coordinates match but per-sample trace-by-trace bit parity
-is not asserted. Full unfiltered suite green. Work Queue Remaining = 0.
+Envelope count and coordinates equal `hmmsearch` on the constructs above (scores within ~0.06 bits). On repeat-rich
+targets the Forward matrix, the sampled traces, envelopes and scores equal `hmmsearch` 3.4 bit for bit (F2193, closed):
+`Plan7ProfileHmm_SseTraceback_Tests` and `Plan7ProfileHmm_HmmsearchFiltersReal_R22c_Tests.HmmSearch_RepeatCorpus_MatchesHmmsearch`.

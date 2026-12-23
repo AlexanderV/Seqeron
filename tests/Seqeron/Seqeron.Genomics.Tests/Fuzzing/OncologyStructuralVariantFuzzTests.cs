@@ -65,13 +65,14 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     and < 2 segments ⇒ 0                                          (§2.2, INV-01)
 ///   • oscillating-segment count = transitions + 1 when > 0, else 0  (§3.2, §4.1)
 ///   • Chromothripsis ⇔ distinct states ∈ [2, 3] AND oscillations ≥ 10 AND
-///     SV burden ≥ 6                                                 (§4.1, INV-02)
+///     SV burden ≥ 6 AND confidence ≠ None                           (§2.4, INV-02)
 ///   • a monotone / >3-distinct-state profile is NEVER Chromothripsis (INV-04)
 ///   • confidence = High iff oscillating segments ≥ 7; Low iff in [4, 6]; None
 ///     iff < 4                                                       (§3.2, INV-03)
 ///   • thresholds: MinOscillatingCopyNumberChanges 10, MaxChromothripsis…States 3,
 ///     MinChromothripsisSvBurden 6, High…Segments 7, Low…Segments 4 (§4.2)
-///   • clustering: CV = sd/mean of inter-breakpoint gaps; IsClustered ⇔ CV > 1;
+///   • clustering: CV = sd/mean of inter-breakpoint gaps; IsClustered ⇔ CV > 1 and
+///     the Kolmogorov–Smirnov test rejects the exponential null (p < 0.05);
 ///     < 3 breakpoints ⇒ CV undefined ⇒ IsClustered = false; all-coincident
 ///     breakpoints (mean ≤ 0) ⇒ not assessable                  (§2.2, §3.3, INV-05)
 ///   • regular-spacing breakpoints ⇒ CV ≈ 0 (not clustered)         (INV-05)
@@ -96,7 +97,7 @@ public sealed class OncologyStructuralVariantFuzzTests
     // ── Well-formed-result assertion helper ──────────────────────────────────
     // Pins the documented structural invariants on EVERY accepted classification,
     // regardless of input: the oscillation count is in [0, n−1] (INV-01), the
-    // oscillating-segment count is the documented transitions+1/0 derivation, a
+    // oscillating-segment count is bounded by the changes (longest two-state run), a
     // Chromothripsis call implies the full conjunction gate (INV-02/INV-04), and
     // the confidence tier matches the oscillating-segment thresholds (INV-03).
     // This is what stops a fuzz test from rubber-stamping a green call.
@@ -106,9 +107,9 @@ public sealed class OncologyStructuralVariantFuzzTests
             0, Math.Max(0, segmentCount - 1),
             "oscillation count is one-per-adjacent-pair ⇒ ∈ [0, n−1] (INV-01)");
 
-        int expectedSegments = r.OscillationCount > 0 ? r.OscillationCount + 1 : 0;
-        r.OscillatingSegmentCount.Should().Be(
-            expectedSegments, "oscillating segments = transitions+1 when >0 else 0 (§4.1)");
+        r.OscillatingSegmentCount.Should().BeInRange(
+            Math.Min(2, r.OscillationCount * 2), r.OscillationCount > 0 ? r.OscillationCount + 1 : 0,
+            "the longest two-state run has at least the two segments of a change and at most every segment (§4.1)");
 
         Enum.IsDefined(r.Type).Should().BeTrue();
         Enum.IsDefined(r.Confidence).Should().BeTrue();
@@ -129,6 +130,7 @@ public sealed class OncologyStructuralVariantFuzzTests
                 "Chromothripsis ⇒ ≥10 oscillations first-pass screen (INV-02)");
             r.StructuralVariantCount.Should().BeGreaterThanOrEqualTo(MinSvBurden,
                 "Chromothripsis ⇒ ≥6 clustered SV burden (INV-02)");
+            r.Confidence.Should().NotBe(ChromothripsisConfidence.None, "Chromothripsis ⇒ a two-state run of ≥4 segments (INV-02)");
         }
     }
 
@@ -468,12 +470,10 @@ public sealed class OncologyStructuralVariantFuzzTests
     [Test]
     public void ClassifyComplexRearrangement_ThreeStateProfile_StillEligible_FourStateNot()
     {
-        // The hallmark cap is ≤ 3 distinct states. A 3-state oscillating profile
-        // (2,1,3,2,1,3,…) with ≥10 oscillations + SV burden is STILL Chromothripsis
-        // (states ∈ [2,3]); adding a 4th state breaks the hallmark ⇒ NotComplex
-        // (INV-02/INV-04 distinct-state boundary).
-        var threeState = new[] { 2, 1, 3, 2, 1, 3, 2, 1, 3, 2, 1, 3 }; // 11 transitions, 3 states
-        var fourState = new[] { 2, 1, 3, 4, 2, 1, 3, 4, 2, 1, 3, 4 };  // 11 transitions, 4 states
+        // The hallmark cap is ≤ 3 distinct states. A profile that oscillates between two states (run of 6) and
+        // visits a third is still called; a 4th state breaks the hallmark ⇒ NotComplex (INV-02/INV-04).
+        var threeState = new[] { 2, 1, 2, 1, 2, 1, 3, 2, 1, 3, 2, 1 }; // 11 transitions, 3 states
+        var fourState = new[] { 2, 1, 2, 1, 2, 1, 3, 4, 1, 3, 2, 1 };  // 11 transitions, 4 states
 
         var threeResult = ClassifyComplexRearrangement(
             new ComplexRearrangementInput(threeState, StructuralVariantCount: 8));
@@ -578,7 +578,7 @@ public sealed class OncologyStructuralVariantFuzzTests
     {
         // Fuzz random breakpoint sets of mixed size (incl. 0, 1, 2 — the sub-3
         // not-assessable cases) over a wide coordinate range. The CV must never be
-        // NaN/∞ and IsClustered must be the exact CV > 1 predicate; sets with < 3
+        // NaN/∞, p must be a probability and IsClustered must be CV > 1 with p < 0.05; sets with < 3
         // breakpoints are always not-clustered (§3.3, INV-05).
         var rng = new Random(seed);
         for (int t = 0; t < 5_000; t++)
@@ -603,9 +603,10 @@ public sealed class OncologyStructuralVariantFuzzTests
             }
             else if (result.MeanGap > 0.0)
             {
+                result.PValue.Should().BeInRange(0.0, 1.0);
                 result.IsClustered.Should().Be(
-                    result.CoefficientOfVariation > 1.0,
-                    "IsClustered is exactly the CV>1 predicate (INV-05)");
+                    result.CoefficientOfVariation > 1.0 && result.PValue < 0.05,
+                    "clustered = over-dispersed and the exponential null is rejected (INV-05)");
             }
         }
     }

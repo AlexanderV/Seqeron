@@ -1,0 +1,212 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "ihs_from_haplotypes",
+  "serverName": "Population",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PopulationGeneticsAnalyzer.CalculateIHS",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Unstandardized iHS = ln(iHH_ancestral / iHH_derived) (Voight et al. 2006 sign) at a focal SNP from phased haplotype strings (one allele per marker, '0' ancestral, '1' derived at the core). EHH is integrated by the trapezoid rule up to minEhh, with Voight's edge, gap and MAF rules (scikit-allel ihs, rehh). Missing alleles ('.' and '?' by default) follow missingAlleleHandling: assume_shared (scikit-allel: pairs keep sharing across a missing allele, default) or exclude_chromosome (rehh: the chromosome leaves its haplotype group). Values are null when undefined. Optional isAccessible (scikit-allel is_accessible) makes marker distances the accessible fraction of each gap.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "haplotypes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "positions": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "coreIndex": {
+        "type": "integer"
+      },
+      "minEhh": {
+        "type": "number",
+        "default": 0.05
+      },
+      "includeEdges": {
+        "type": "boolean",
+        "default": false
+      },
+      "minMaf": {
+        "type": "number",
+        "default": 0.05
+      },
+      "gapScale": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": 20000
+      },
+      "maxGap": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": 200000
+      },
+      "mapPositions": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "number"
+        }
+      },
+      "missingAlleleHandling": {
+        "type": "string",
+        "enum": [
+          "assume_shared",
+          "exclude_chromosome"
+        ],
+        "default": "assume_shared"
+      },
+      "missingAlleles": {
+        "type": "string",
+        "default": ".?"
+      },
+      "isAccessible": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "boolean"
+        }
+      }
+    },
+    "required": [
+      "haplotypes",
+      "positions",
+      "coreIndex"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "unstandardizedIhs": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "ihhAncestral": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "ihhDerived": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "derivedAlleleFrequency": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "unstandardizedIhs",
+      "ihhAncestral",
+      "ihhDerived",
+      "derivedAlleleFrequency"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Haplotype lengths differ from positions; positions not strictly increasing; core allele not 0/1/missing; core monomorphic; unknown missingAlleleHandling; option out of range."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Eight haplotypes with missing calls, core 6, assume_shared",
+      "input": {
+        "haplotypes": [
+          "00101010100111",
+          "10000110001110",
+          "111101.1100101",
+          "01110011011111",
+          "1.1110.0000010",
+          "1011.10011.11.",
+          "00100001111001",
+          "10.00011101101"
+        ],
+        "positions": [
+          5000,
+          9000,
+          9500,
+          13500,
+          14000,
+          16000,
+          16500,
+          18500,
+          19000,
+          19500,
+          23500,
+          25500,
+          26000,
+          27000
+        ],
+        "coreIndex": 6,
+        "minMaf": 0,
+        "includeEdges": true
+      },
+      "output": {
+        "unstandardizedIhs": -0.6931471805599453,
+        "ihhAncestral": 1250,
+        "ihhDerived": 2500,
+        "derivedAlleleFrequency": 0.6666666666666666
+      }
+    },
+    {
+      "name": "Same data, exclude_chromosome",
+      "input": {
+        "haplotypes": [
+          "00101010100111",
+          "10000110001110",
+          "111101.1100101",
+          "01110011011111",
+          "1.1110.0000010",
+          "1011.10011.11.",
+          "00100001111001",
+          "10.00011101101"
+        ],
+        "positions": [
+          5000,
+          9000,
+          9500,
+          13500,
+          14000,
+          16000,
+          16500,
+          18500,
+          19000,
+          19500,
+          23500,
+          25500,
+          26000,
+          27000
+        ],
+        "coreIndex": 6,
+        "minMaf": 0,
+        "includeEdges": true,
+        "missingAlleleHandling": "exclude_chromosome"
+      },
+      "output": {
+        "unstandardizedIhs": -0.6931471805599453,
+        "ihhAncestral": 1250,
+        "ihhDerived": 2500,
+        "derivedAlleleFrequency": 0.6666666666666666
+      }
+    }
+  ]
+}

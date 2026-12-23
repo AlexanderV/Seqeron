@@ -30,7 +30,7 @@ public class FindDmrsTests
     public void FindDmrs_Binding_InvokesSuccessfully()
     {
         // EpigeneticsAnalyzer.FindDMRs (methylKit tiling): positions 10/20/30 fall in one 1000-bp
-        // window (>= minCpGCount=3). meanDiff = mean(level2 - level1) = 1.0 > 0.25 -> Hypermethylated.
+        // window (>= minCpGCount=3 in each sample). meth.diff = pooled 30/30 - 0/30 = 1.0 > 0.25 -> Hypermethylated.
         // Region spans start=10 (first position) to end=30 (last position), CpGCount=3.
         var result = AnnotationTools.FindDmrs(Control(), Treatment());
 
@@ -42,8 +42,10 @@ public class FindDmrsTests
             Assert.That(result.Regions[0].MeanDifference, Is.EqualTo(1.0).Within(1e-9));
             Assert.That(result.Regions[0].CpGCount, Is.EqualTo(3));
             Assert.That(result.Regions[0].Annotation, Is.EqualTo("Hypermethylated"));
-            // Pooled 2x2 table (0/30 vs 30/0) is maximally significant.
-            Assert.That(result.Regions[0].PValue, Is.LessThan(0.01));
+            // Pooled 2x2 table [[0,30],[30,0]]: two-sided Fisher p = 2/C(60,30) = 1.69e-17 (R fisher.test).
+            Assert.That(result.Regions[0].PValue, Is.EqualTo(1.6911233892144735e-17).Within(1e-24));
+            // One tested window: SLIM pi0 = 0 (methylKit behaviour for a handful of tests) -> q = 0.
+            Assert.That(result.Regions[0].QValue, Is.InRange(0.0, 1e-12));
         });
     }
 
@@ -63,5 +65,91 @@ public class FindDmrsTests
         Assert.That(result.Regions, Has.Count.EqualTo(1));
         Assert.That(result.Regions[0].MeanDifference, Is.EqualTo(-1.0).Within(1e-9));
         Assert.That(result.Regions[0].Annotation, Is.EqualTo("Hypomethylated"));
+    }
+
+    [Test]
+    public void FindDmrs_BenjaminiHochbergOption_ReportsQEqualToPForSingleWindow()
+    {
+        var result = AnnotationTools.FindDmrs(Control(), Treatment(), qValueMethod: "BH");
+        Assert.That(result.Regions, Has.Count.EqualTo(1));
+        Assert.That(result.Regions[0].QValue, Is.EqualTo(result.Regions[0].PValue).Within(1e-30), "BH over one window: q = p");
+    }
+
+    [Test]
+    public void FindDmrs_QValueCutoff_FiltersWindows()
+    {
+        // BH q = p = 1.69e-17 is not below a cutoff of 1e-18.
+        var result = AnnotationTools.FindDmrs(Control(), Treatment(), maxQValue: 1e-18, qValueMethod: "BH");
+        Assert.That(result.Regions, Is.Empty);
+    }
+
+    [Test]
+    public void FindDmrs_UnknownQValueMethod_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), qValueMethod: "sidak"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), qValueMethod: null!));
+    }
+
+    [Test]
+    public void FindDmrs_InvalidParameters_Throw()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), windowSize: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), minCpGCount: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), minDifference: 1.5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), maxQValue: 0.0));
+    }
+
+    [TestCase("holm")]
+    [TestCase("hochberg")]
+    [TestCase("hommel")]
+    [TestCase("bonferroni")]
+    [TestCase("BY")]
+    [TestCase("fdr")]
+    [TestCase("none")]
+    public void FindDmrs_EveryPAdjustMethod_SingleWindowKeepsP(string method)
+    {
+        // R p.adjust on one p-value returns it unchanged.
+        var region = AnnotationTools.FindDmrs(Control(), Treatment(), qValueMethod: method).Regions.Single();
+        Assert.That(region.QValue, Is.EqualTo(region.PValue).Within(1e-30));
+    }
+
+    [Test]
+    public void FindDmrs_Replicates_DelegateToLibrary()
+    {
+        var controls = new IReadOnlyList<MethylationSiteDto>[] { Control(), Control() };
+        var treatments = new IReadOnlyList<MethylationSiteDto>[] { Treatment() };
+
+        var result = AnnotationTools.FindDmrs(Control(), Treatment(), additionalControlSamples: controls,
+            additionalTreatmentSamples: treatments, overdispersion: "MN", test: "Chisq", effect: "mean",
+            minSamplesPerGroup: 2, maxQValue: 1, qValueMethod: "none");
+
+        // 3 vs 2 replicates, complete separation: R 4.3.3 pchisq(null.deviance - deviance, 1, lower.tail = FALSE) = 8.0251869260739617e-46.
+        var region = result.Regions.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(region.MeanDifference, Is.EqualTo(1.0).Within(1e-12));
+            Assert.That(region.PValue, Is.EqualTo(8.0251869260739617e-46).Within(1e-9).Percent);
+            Assert.That(region.QValue, Is.EqualTo(region.PValue));
+        });
+    }
+
+    [Test]
+    public void FindDmrs_StepDirectionAndDestrand_AreApplied()
+    {
+        // win 20, step 10, max position 31 (1-based): numTiles = floor((31 - 10)/10) + 1 = 3: [0,19], [10,29], [20,39].
+        var overlapping = AnnotationTools.FindDmrs(Control(), Treatment(), windowSize: 20, stepSize: 10, minCpGCount: 2);
+        Assert.That(overlapping.Regions.Select(r => (r.Start, r.End)).ToList(), Is.EqualTo(new[] { (10, 20), (20, 30) }));
+        Assert.That(AnnotationTools.FindDmrs(Control(), Treatment(), direction: "hypo").Regions, Is.Empty);
+        Assert.That(AnnotationTools.FindDmrs(Control(), Treatment(), direction: "hyper", destrand: true, pairTest: "midp").Regions,
+            Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void FindDmrs_UnknownChoiceOrBadCovariates_Throw()
+    {
+        Assert.Throws<ArgumentException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), direction: "up"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.FindDmrs(Control(), Treatment(), overdispersion: "x"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.FindDmrs(Control(), Treatment(),
+            covariates: new IReadOnlyList<double>[] { new[] { 1.0 }, new[] { 2.0 } }));
     }
 }
