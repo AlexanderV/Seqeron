@@ -852,13 +852,12 @@ public class OncologyProperties
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// Literal 95% standard-normal quantile z = 1.96 (Wilson 1927, via the binomial-proportion
-    /// confidence-interval specification). Declared as a LOCAL literal so the oracle never routes
-    /// through the production <c>ZScore95</c> constant.
+    /// Literal 95% standard-normal quantile Φ⁻¹(0.975) = 1.959963984540054 (scipy <c>ndtri</c>). Declared as a
+    /// LOCAL literal so the oracle never routes through the production <c>NormalQuantile</c>.
     /// </summary>
-    private const double VafZScore95 = 1.96;
+    private const double VafZScore95 = 1.959963984540054;
 
-    /// <summary>The only supported (and default) confidence level for the Wilson interval.</summary>
+    /// <summary>The default confidence level for the Wilson interval.</summary>
     private const double VafConfidence95 = 0.95;
 
     /// <summary>
@@ -869,7 +868,7 @@ public class OncologyProperties
         totalReads == 0 ? 0.0 : (double)altReads / totalReads;
 
     /// <summary>
-    /// Independent Wilson score interval oracle (§2.2) with literal z = 1.96:
+    /// Independent Wilson score interval oracle (§2.2) with a literal 95% z:
     /// <c>center = (p̂ + z²/2n)/(1 + z²/n)</c>,
     /// <c>margin = (z/(1 + z²/n))·√(p̂(1−p̂)/n + z²/4n²)</c>, then bounds clamped to [0, 1].
     /// Returns (lower, upper).
@@ -1013,7 +1012,7 @@ public class OncologyProperties
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// INV-02 + INV-03: the returned Wilson bounds match the independent z = 1.96 oracle (§2.2) and obey
+    /// INV-02 + INV-03: the returned Wilson bounds match the independent literal-z oracle (§2.2) and obey
     /// <c>0 ≤ Lower ≤ Upper ≤ 1</c>; the <c>Vaf</c> field equals the empirical p̂ and <c>Confidence == 0.95</c>.
     /// </summary>
     [FsCheck.NUnit.Property]
@@ -1053,8 +1052,8 @@ public class OncologyProperties
     }
 
     /// <summary>
-    /// §7.1 worked example anchor: 25/100 at 95% (z = 1.96) ⇒ Vaf 0.25, Lower ≈ 0.1754509,
-    /// Upper ≈ 0.3430465 (the exact §7.1 numbers, within 1e-6), Confidence 0.95.
+    /// §7.1 worked example anchor: 25/100 at 95% ⇒ Vaf 0.25, Lower ≈ 0.1754521,
+    /// Upper ≈ 0.3430446 (the exact §7.1 numbers, within 1e-6), Confidence 0.95.
     /// </summary>
     [Test]
     [Category("Property")]
@@ -1064,8 +1063,8 @@ public class OncologyProperties
         Assert.Multiple(() =>
         {
             Assert.That(ci.Vaf, Is.EqualTo(0.25).Within(1e-12));
-            Assert.That(ci.Lower, Is.EqualTo(0.1754509).Within(1e-6));
-            Assert.That(ci.Upper, Is.EqualTo(0.3430465).Within(1e-6));
+            Assert.That(ci.Lower, Is.EqualTo(0.1754521).Within(1e-6));
+            Assert.That(ci.Upper, Is.EqualTo(0.3430446).Within(1e-6));
             Assert.That(ci.Confidence, Is.EqualTo(0.95));
         });
     }
@@ -1193,17 +1192,14 @@ public class OncologyProperties
         Assert.Throws<ArgumentOutOfRangeException>(() => OncologyAnalyzer.CalculateVAFConfidenceInterval(0, 0));
 
     /// <summary>
-    /// Edge (§3.3): a confidence level outside (0, 1), or any level other than the supported 0.95,
-    /// ⇒ ArgumentOutOfRangeException.
+    /// Edge (§3.3): a confidence level outside (0, 1) ⇒ ArgumentOutOfRangeException.
     /// </summary>
     [TestCase(-0.01)]
     [TestCase(0.0)]
-    [TestCase(0.90)]
-    [TestCase(0.99)]
     [TestCase(1.0)]
     [TestCase(1.5)]
     [Category("Property")]
-    public void Vaf_ConfidenceInterval_UnsupportedConfidence_Throws(double confidence) =>
+    public void Vaf_ConfidenceInterval_ConfidenceOutsideUnitInterval_Throws(double confidence) =>
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             OncologyAnalyzer.CalculateVAFConfidenceInterval(25, 100, confidence));
 
