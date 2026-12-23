@@ -195,17 +195,17 @@ public class StructuralVariantAnalyzerMutationTests
     {
         var segments = new[]
         {
-            Seg("chr1", 0, 20000, -1.0, 1),      // deletion, length 20000, q = |−1|·50 = 50
+            Seg("chr1", 0, 20000, -1.0, 1),      // deletion, length 20001
             Seg("chr1", 0, 20000, 0.0, 2),       // diploid ⇒ skipped
-            Seg("chr1", 5000, 25000, 0.585, 3),  // duplication, length 20000
-            Seg("chr1", 5000, 12000, -1.0, 1),   // length 7000 < 10000 ⇒ skipped
+            Seg("chr1", 5000, 25000, 0.585, 3),  // duplication, length 20001
+            Seg("chr1", 5000, 12000, -1.0, 1),   // length 7001 < 10000 ⇒ skipped
         };
         var cnvs = IdentifyCNVs(segments).ToList();
 
         Assert.That(cnvs, Has.Count.EqualTo(2));
         var del = cnvs.Single(c => c.Type == SVType.Deletion);
-        Assert.That(del.Length, Is.EqualTo(20000));        // End − Start (kills End+Start)
-        Assert.That(del.Quality, Is.EqualTo(50).Within(Tol)); // |LogRatio|·50 (kills /50)
+        Assert.That(del.Length, Is.EqualTo(20001));        // closed interval End − Start + 1
+        Assert.That(del.Quality, Is.EqualTo(del.SupportingReads)); // number of probes
         Assert.That(cnvs.Any(c => c.Type == SVType.Duplication), Is.True);
     }
 

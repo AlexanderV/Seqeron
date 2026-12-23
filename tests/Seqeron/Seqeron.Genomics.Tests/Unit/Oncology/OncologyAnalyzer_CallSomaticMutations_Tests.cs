@@ -589,4 +589,174 @@ public class OncologyAnalyzer_CallSomaticMutations_Tests
     }
 
     #endregion
+
+    #region Mutect2 read x allele likelihood matrix (multiallelic sites and indels)
+
+    // Expected values: compiled GATK 4.6.1.0 classes (AlleleLikelihoods.normalizeLikelihoods,
+    // SomaticGenotypingEngine.somaticLogOdds / diploidAltLogOdds / addGenotypes) run on the same matrices.
+
+    private static readonly double Q30Match = System.Math.Log(1.0 - 0.001);
+    private static readonly double Q30Mismatch = System.Math.Log(0.001 / 3.0);
+
+    private static double[] Q30Row(int alleles, int supported)
+        => Enumerable.Range(0, alleles).Select(a => a == supported ? Q30Match : Q30Mismatch).ToArray();
+
+    private static IReadOnlyList<double>[] Matrix(params (int Count, double[] Row)[] groups)
+        => groups.SelectMany(g => Enumerable.Repeat((IReadOnlyList<double>)g.Row, g.Count)).ToArray();
+
+    private static OncologyAnalyzer.Mutect2LikelihoodSite Site(
+        string[] alternates, IReadOnlyList<double>[] tumor, IReadOnlyList<double>[]? normal = null)
+        => new("chr1", 100, "A", alternates, tumor, normal);
+
+    private static OncologyAnalyzer.Mutect2LikelihoodSite IndelSite() => Site(
+        new[] { "AT", "ATT" },
+        Matrix(
+            (30, new[] { -2.5, -14.0, -11.0 }),
+            (8, new[] { -16.0, -3.1, -9.0 }),
+            (5, new[] { -13.0, -10.5, -4.0 }),
+            (3, new[] { -6.0, -6.4, -7.0 })));
+
+    private static void AssertAllele(
+        OncologyAnalyzer.Mutect2AlleleCall call, double tlod, double nlod, double nalod,
+        double tumorFraction, double normalFraction, OncologyAnalyzer.SomaticStatus status)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(call.TumorLog10Odds, Is.EqualTo(tlod).Within(LodTolerance), call.AlternateAllele);
+            Assert.That(call.NormalLog10Odds, Is.EqualTo(nlod).Within(LodTolerance), call.AlternateAllele);
+            Assert.That(call.NormalArtifactLog10Odds, Is.EqualTo(nalod).Within(LodTolerance), call.AlternateAllele);
+            Assert.That(call.TumorAlleleFraction, Is.EqualTo(tumorFraction).Within(LodTolerance), call.AlternateAllele);
+            Assert.That(call.NormalAlleleFraction, Is.EqualTo(normalFraction).Within(LodTolerance), call.AlternateAllele);
+            Assert.That(call.Status, Is.EqualTo(status), call.AlternateAllele);
+        });
+    }
+
+    [Test]
+    public void Mutect2Matrix_TwoSomaticAlts_MatchesGatk()
+    {
+        var site = Site(
+            new[] { "C", "G" },
+            Matrix((60, Q30Row(3, 0)), (25, Q30Row(3, 1)), (15, Q30Row(3, 2))),
+            Matrix((30, Q30Row(3, 0))));
+
+        var call = OncologyAnalyzer.CallSomaticMutationsMutect2(new[] { site })[0];
+
+        AssertAllele(call.Alleles[0], 61.78380451057468, 9.026553302920957, -1.2040346776483226,
+            0.2523476514289983, 0.03030861569395631, OncologyAnalyzer.SomaticStatus.Somatic);
+        AssertAllele(call.Alleles[1], 33.020881648254964, 9.026553302920957, -1.2040346776483226,
+            0.1551692379636898, 0.03030861569395631, OncologyAnalyzer.SomaticStatus.Somatic);
+        Assert.Multiple(() =>
+        {
+            Assert.That(call.IsEmitted, Is.True);
+            Assert.That(call.TumorReadCount, Is.EqualTo(100));
+            Assert.That(call.NormalReadCount, Is.EqualTo(30));
+            Assert.That(call.Alleles.Select(a => a.AlternateAllele), Is.EqualTo(new[] { "C", "G" }));
+        });
+    }
+
+    [Test]
+    public void Mutect2Matrix_GermlineSomaticAndUnsupportedAlleles_MatchGatk()
+    {
+        var site = Site(
+            new[] { "C", "G", "T" },
+            Matrix((40, Q30Row(4, 0)), (40, Q30Row(4, 1)), (12, Q30Row(4, 2))),
+            Matrix((15, Q30Row(4, 0)), (15, Q30Row(4, 1))));
+
+        var call = OncologyAnalyzer.CallSomaticMutationsMutect2(new[] { site })[0];
+
+        AssertAllele(call.Alleles[0], 111.06745230952217, -43.1237478412637, 42.615363037589994,
+            0.43167151586703684, 0.48484290160719756, OncologyAnalyzer.SomaticStatus.Germline);
+        AssertAllele(call.Alleles[1], 25.612764648890398, 4.513276651460477, -1.0412268076498448,
+            0.13665696826592574, 0.030314196785604923, OncologyAnalyzer.SomaticStatus.Somatic);
+        // Not emitted: its fraction is over ref + emitted alts + itself.
+        AssertAllele(call.Alleles[2], -1.5003055556537708, 4.513276651460477, -1.0412268076498448,
+            0.010422395719038576, 0.02942243030482587, OncologyAnalyzer.SomaticStatus.NotDetected);
+        Assert.That(call.IsEmitted, Is.True);
+    }
+
+    // Natural-log Pair-HMM-like likelihoods of an indel site, tumor-only; varying the two GATK options.
+    [TestCase(0.0, 45, 16.019962212661174, 9.2015130080333, 0.19257268469502833, 0.12554833010686217)]
+    [TestCase(0.01, 45, 15.978738586732742, 9.162222990830928, 0.19257268469502833, 0.12554833010686217)]
+    [TestCase(0.0, 0, 16.107408802994513, 9.201430982567656, 0.19258734633125732, 0.12554833939039323)]
+    [TestCase(0.0, 20, 6.578389121277874, 2.726903096093182, 0.21414211402208955, 0.11995901485914283)]
+    public void Mutect2Matrix_IndelSiteTumorOnly_MatchesGatk(
+        double minimumAlleleFraction, int mismappingRate, double tlod1, double tlod2, double af1, double af2)
+    {
+        var call = OncologyAnalyzer.CallSomaticMutationsMutect2(
+            new[] { IndelSite() },
+            minimumAlleleFraction: minimumAlleleFraction,
+            globalReadMismappingRatePhred: mismappingRate)[0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(call.Alleles[0].TumorLog10Odds, Is.EqualTo(tlod1).Within(LodTolerance));
+            Assert.That(call.Alleles[1].TumorLog10Odds, Is.EqualTo(tlod2).Within(LodTolerance));
+            Assert.That(call.Alleles[0].TumorAlleleFraction, Is.EqualTo(af1).Within(LodTolerance));
+            Assert.That(call.Alleles[1].TumorAlleleFraction, Is.EqualTo(af2).Within(LodTolerance));
+            Assert.That(call.Alleles[0].NormalLog10Odds, Is.NaN);
+            Assert.That(call.Alleles[0].NormalArtifactLog10Odds, Is.NaN);
+            Assert.That(call.Alleles[0].NormalAlleleFraction, Is.NaN);
+            Assert.That(call.Alleles[0].Status, Is.EqualTo(OncologyAnalyzer.SomaticStatus.Somatic));
+            Assert.That(call.Alleles[1].Status, Is.EqualTo(tlod2 > 3.0
+                ? OncologyAnalyzer.SomaticStatus.Somatic
+                : OncologyAnalyzer.SomaticStatus.NotDetected));
+        });
+    }
+
+    [Test]
+    public void Mutect2Matrix_Biallelic_EqualsCountForm()
+    {
+        var site = Site(
+            new[] { "T" },
+            Matrix((97, Q30Row(2, 0)), (3, Q30Row(2, 1))),
+            Matrix((8, Q30Row(2, 0))));
+
+        var matrix = OncologyAnalyzer.CallSomaticMutationsMutect2(new[] { site })[0].Alleles[0];
+        var counts = OncologyAnalyzer.CallSomaticMutationsMutect2(new[] { Make(3, 100, 0, 8) }, 30)[0];
+
+        AssertAllele(matrix, counts.TumorLog10Odds, counts.NormalLog10Odds, matrix.NormalArtifactLog10Odds,
+            counts.TumorAlleleFraction, counts.NormalAlleleFraction, counts.Status);
+    }
+
+    [Test]
+    public void Mutect2Matrix_UncoveredSamples_GiveZeroOddsAndFlatFractions()
+    {
+        var empty = Matrix();
+        var call = OncologyAnalyzer.CallSomaticMutationsMutect2(new[] { Site(new[] { "C", "G" }, empty, empty) })[0];
+
+        AssertAllele(call.Alleles[0], 0.0, 0.0, 0.0, 0.5, 0.5, OncologyAnalyzer.SomaticStatus.NotDetected);
+        Assert.That(call.IsEmitted, Is.False);
+    }
+
+    [Test]
+    public void Mutect2Matrix_InvalidInput_Throws()
+    {
+        var good = Matrix((1, new[] { -1.0, -2.0 }));
+        void Call(OncologyAnalyzer.Mutect2LikelihoodSite site, double minimumAlleleFraction = 0.0, int rate = 45)
+            => OncologyAnalyzer.CallSomaticMutationsMutect2(
+                new[] { site }, minimumAlleleFraction: minimumAlleleFraction, globalReadMismappingRatePhred: rate);
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<System.ArgumentNullException>(() => OncologyAnalyzer.CallSomaticMutationsMutect2(
+                (IEnumerable<OncologyAnalyzer.Mutect2LikelihoodSite>)null!));
+            Assert.Throws<System.ArgumentNullException>(() => Call(null!));
+            Assert.Throws<System.ArgumentNullException>(() => Call(Site(new[] { "C" }, null!)));
+            Assert.Throws<System.ArgumentException>(() => Call(Site(System.Array.Empty<string>(), good)));
+            Assert.Throws<System.ArgumentException>(() => Call(Site(new[] { "C", "G" }, good)), "2 values, 3 alleles");
+            Assert.Throws<System.ArgumentOutOfRangeException>(
+                () => Call(Site(new[] { "C" }, Matrix((1, new[] { double.NaN, -1.0 })))));
+            Assert.Throws<System.ArgumentOutOfRangeException>(
+                () => Call(Site(new[] { "C" }, Matrix((1, new[] { double.PositiveInfinity, -1.0 })))));
+            Assert.Throws<System.ArgumentOutOfRangeException>(
+                () => Call(Site(new[] { "C" }, Matrix((1, new[] { double.NegativeInfinity, -1.0 }))), rate: 0));
+            Assert.DoesNotThrow(
+                () => Call(Site(new[] { "C" }, Matrix((1, new[] { double.NegativeInfinity, -1.0 })))),
+                "the mismapping floor makes it finite");
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => Call(Site(new[] { "C" }, good), 1.0));
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => Call(Site(new[] { "C" }, good), -0.1));
+        });
+    }
+
+    #endregion
 }

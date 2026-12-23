@@ -417,15 +417,7 @@ public static partial class PhylogeneticAnalyzer
     /// <exception cref="ArgumentOutOfRangeException">Undefined <paramref name="method"/> value.</exception>
     public static double CalculatePairwiseDistance(
         string seq1, string seq2, DistanceMethod method = DistanceMethod.JukesCantor)
-    {
-        ArgumentNullException.ThrowIfNull(seq1);
-        ArgumentNullException.ThrowIfNull(seq2);
-        ValidateMethod(method, nameof(method));
-        if (seq1.Length != seq2.Length)
-            throw new ArgumentException("Sequences must have the same length.");
-
-        return DistanceFromCounts(CountSites(seq1, seq2, usable: null), method, gammaShape: null);
-    }
+        => CalculatePairwiseDistance(seq1, seq2, method, new DistanceOptions());
 
     /// <summary>
     /// <see cref="CalculatePairwiseDistance(string, string, DistanceMethod)"/> with gamma-distributed
@@ -2149,6 +2141,23 @@ public static partial class PhylogeneticAnalyzer
 
         public TransferBootstrapStatisticsResult Statistics()
         {
+            var index = _taxa.ToDictionary(
+                kv => kv.Key, kv => _taxonIndexSums[kv.Value] * 100.0 / Replicates, StringComparer.Ordinal);
+            return new TransferBootstrapStatisticsResult(Branches(), index);
+        }
+
+        public IReadOnlyDictionary<string, double> Support()
+        {
+            var support = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (var branch in Branches())
+                support[branch.Clade] = branch.Support;
+
+            return support;
+        }
+
+        // Per reference branch: smaller side p, mean transfer distance δ̄ and TBE support 1 − δ̄/(p − 1).
+        private List<TransferBranchStatistics> Branches()
+        {
             int n = _taxa.Count;
             var branches = new List<TransferBranchStatistics>(_branches.Count);
             for (int b = 0; b < _branches.Count; b++)
@@ -2159,22 +2168,7 @@ public static partial class PhylogeneticAnalyzer
                 branches.Add(new TransferBranchStatistics(key, p, average, 1.0 - average / (p - 1)));
             }
 
-            var index = _taxa.ToDictionary(
-                kv => kv.Key, kv => _taxonIndexSums[kv.Value] * 100.0 / Replicates, StringComparer.Ordinal);
-            return new TransferBootstrapStatisticsResult(branches, index);
-        }
-
-        public IReadOnlyDictionary<string, double> Support()
-        {
-            var support = new Dictionary<string, double>(StringComparer.Ordinal);
-            for (int b = 0; b < _branches.Count; b++)
-            {
-                var (key, _, branchSize) = _branches[b];
-                int p = Math.Min(branchSize, _taxa.Count - branchSize);
-                support[key] = 1.0 - (double)_sums[b] / Replicates / (p - 1);
-            }
-
-            return support;
+            return branches;
         }
     }
 

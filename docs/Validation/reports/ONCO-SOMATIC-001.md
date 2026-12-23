@@ -103,3 +103,12 @@ No code defect; no description defect. One test-coverage gap (negative-read guar
   QSS / QSS_NT / NT on 3000 random pileups (Evidence, "Addendum 2026-12").
 - The statements above that the Bayesian callers are only simplified by the VAF rule apply to `CallSomaticMutations`
   alone; the Mutect2 and Strelka models are separate methods.
+
+### Audit WP9 (2026-12-23) — Strelka somatic indel model
+
+- Added `CallStrelkaSomaticIndel` (Saunders 2012 / original grid indel caller): QSI, QSI_NT, NT, two tiers,
+  homopolymer error model, multiple-allele filter, repeat context. Input is per-read allele log-likelihoods;
+  realignment is the caller's job. Shares the joint-posterior and tier-combination code with the SNV model.
+- Cross-check: original 2012 functions, Python transcription and C# identical on 20,000 random sites (Evidence,
+  "Addendum 2026-12: Strelka somatic indel model").
+- Supersedes the "No indel model" statement of WP7.
