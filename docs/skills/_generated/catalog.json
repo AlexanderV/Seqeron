@@ -700,6 +700,20 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ParasailAligner.cs"
   },
   {
+    "tool": "parasail_ssw",
+    "server": "Alignment",
+    "methodId": "ParasailSsw.Align",
+    "docPath": "docs/mcp/tools/alignment/parasail_ssw.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ParasailSsw.cs"
+  },
+  {
+    "tool": "parasail_stats_command",
+    "server": "Alignment",
+    "methodId": "ParasailStatsProgram.Run",
+    "docPath": "docs/mcp/tools/alignment/parasail_stats_command.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ParasailStatsProgram.cs"
+  },
+  {
     "tool": "parse_alignment_text",
     "server": "Alignment",
     "methodId": "AlignmentFormats.Parse",

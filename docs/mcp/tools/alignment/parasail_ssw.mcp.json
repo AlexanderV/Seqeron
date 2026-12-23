@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "parasail_ssw",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ParasailSsw.Align",
+  "docRef": "Seqeron.Genomics.Alignment/ParasailSsw.cs",
+  "description": "parasail_ssw, parasail_ssw_init and parasail_ssw_profile of parasail, its emulation of the SSW (Striped Smith-Waterman) library: the local alignment of one query (read) with one or many references as score1, ref_begin1, ref_end1, read_begin1, read_end1 and the CIGAR (= X I D, SSW's length << 4 | code values too). Found as parasail finds it: a forward run of the striped Smith-Waterman for the score and the end, a run over the reversed prefixes for the begin, a traceback run over the aligned part; each tries 8 bits and then 16 (score size 2), and where 16 bits saturate there is no result (parasail returns NULL; found = false). Gap penalties: a gap of length k costs open + (k - 1) * extend. Matrix: as in parasail_align (built-in name, matrix file text, position-specific matrix whose rows are the query letters, or match / mismatch). Where parasail would read outside its traceback table or the query (possible with position-specific matrices) the call is refused. No secondary score (parasail computes none). VERIFICATION: equal to parasail_ssw* of the parasail 1.3.4 Python package (AVX2; SSE4.1 and SSE2 under qemu), the Ubuntu parasail 2.6.2 library and aarch64 / ppc64le builds of parasail 2.6.2 under qemu (NEON, AltiVec) on recorded cases.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "The query, parasail's read (s1)."
+      },
+      "references": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The references (parasail s2), at least one; every one is aligned with the query."
+      },
+      "open": {
+        "type": "integer",
+        "description": "Penalty of the first gap position (>= 0; default 3).",
+        "default": 3
+      },
+      "extend": {
+        "type": "integer",
+        "description": "Penalty of each further gap position (>= 0; default 1).",
+        "default": 1
+      },
+      "matrix": {
+        "type": "string",
+        "description": "A built-in parasail matrix name, or the text of a matrix file (several lines); omitted: match / mismatch."
+      },
+      "match": {
+        "type": "integer",
+        "description": "Score of an identical pair when no matrix is given (default 2).",
+        "default": 2
+      },
+      "mismatch": {
+        "type": "integer",
+        "description": "Score of a different pair when no matrix is given (default -2).",
+        "default": -2
+      },
+      "scoreSize": {
+        "type": "integer",
+        "description": "parasail_ssw_init's score_size: 0 = 8 bits only, 1 = 16 bits only, 2 (default, parasail_ssw) = 8 then 16 bits.",
+        "default": 2
+      },
+      "instructionSet": {
+        "type": "string",
+        "description": "Vector width: avx2 (default, 256 bits), sse41, sse2, altivec or neon (128 bits).",
+        "default": "avx2"
+      }
+    },
+    "required": [
+      "query",
+      "references"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "count": {
+        "type": "integer",
+        "description": "Number of references."
+      },
+      "results": {
+        "type": "array",
+        "description": "One per reference: `found` (false where parasail returns NULL: 16 bits, or with scoreSize 0 the 8 bits, saturate; the other fields are then null), `score`, `referenceBegin`, `referenceEnd`, `readBegin`, `readEnd` (0-based, inclusive), `cigar` (= X I D) and `cigarValues` (SSW packing `length << 4 | code`, codes MIDNSHP=XB).",
+        "items": {
+          "type": "object"
+        }
+      }
+    },
+    "required": [
+      "count",
+      "results"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "An empty query or reference, a negative gap penalty, score_size outside 0 ... 2, an unknown matrix or instruction set, or more than 25 000 000 cells per reference"
+    },
+    {
+      "code": 1002,
+      "message": "parasail reads outside the query or its traceback table (position-specific matrices): the alignment has no defined value"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One read against one reference",
+      "input": {
+        "query": "ACGTACGT",
+        "references": [
+          "TTACGTTCGTAA"
+        ],
+        "match": 2,
+        "mismatch": -1
+      },
+      "output": {
+        "count": 1,
+        "results": [
+          {
+            "found": true,
+            "score": 13,
+            "referenceBegin": 2,
+            "referenceEnd": 9,
+            "readBegin": 0,
+            "readEnd": 7,
+            "cigar": "4=1X3=",
+            "cigarValues": [
+              71,
+              24,
+              55
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

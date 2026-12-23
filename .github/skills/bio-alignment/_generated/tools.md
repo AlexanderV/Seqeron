@@ -106,6 +106,8 @@
 | `parasail_align` | Alignment | `ParasailFunction.Run` | [doc](../../../../docs/mcp/tools/alignment/parasail_align.md) |
 | `parasail_aligner_command` | Alignment | `ParasailAlignerProgram.Run` | [doc](../../../../docs/mcp/tools/alignment/parasail_aligner_command.md) |
 | `parasail_score` | Alignment | `ParasailAligner.Run` | [doc](../../../../docs/mcp/tools/alignment/parasail_score.md) |
+| `parasail_ssw` | Alignment | `ParasailSsw.Align` | [doc](../../../../docs/mcp/tools/alignment/parasail_ssw.md) |
+| `parasail_stats_command` | Alignment | `ParasailStatsProgram.Run` | [doc](../../../../docs/mcp/tools/alignment/parasail_stats_command.md) |
 | `parse_alignment_text` | Alignment | `AlignmentFormats.Parse` | [doc](../../../../docs/mcp/tools/alignment/parse_alignment_text.md) |
 | `parse_big_alignment` | Alignment | `AlignmentCoordinateFormats.ParseBigBed / ParseBigMaf / ParseBigPsl` | [doc](../../../../docs/mcp/tools/alignment/parse_big_alignment.md) |
 | `parse_coordinate_alignment` | Alignment | `AlignmentCoordinateFormats.Parse` | [doc](../../../../docs/mcp/tools/alignment/parse_coordinate_alignment.md) |

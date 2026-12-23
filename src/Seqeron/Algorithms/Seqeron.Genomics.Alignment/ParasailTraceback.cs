@@ -91,13 +91,14 @@ public sealed class ParasailTrace
     internal ParasailTrace WithSequences(string query, string reference) => new(query, reference, Matrix, Mode, EndQuery, EndReference, QueryLength, ReferenceLength, _flags);
 
     // The flags as parasail's functions read them when the caller gives another length of sequence 1 (parasail_aligner does so with a position-specific matrix: the length of a record instead of the length of the matrix).
-    // A striped table (lanes > 0) is then indexed with another segment length; a cell outside the table (or in its padding rows) is marked unknown, and a walk that reads it throws.
-    internal ParasailTrace Misread(string query, string reference, int queryLength, int lanes)
+    // A striped table (lanes > 0) is then indexed with another segment length; a cell outside the table (or in its padding rows, unless the table holds them) is marked unknown, and a walk that reads it throws.
+    // claimedLength is the length the segment length follows from where the walk itself may start beyond it (parasail_ssw_profile with a position-specific matrix); by default it is queryLength, the rows of the walk.
+    internal ParasailTrace Misread(string query, string reference, int queryLength, int lanes, int? claimedLength = null)
     {
         int columns = ReferenceLength;
         var flags = new byte[checked(queryLength * columns)];
         int segment = lanes > 0 ? (QueryLength + lanes - 1) / lanes : 0;
-        int claimed = lanes > 0 ? (queryLength + lanes - 1) / lanes : 0;
+        int claimed = lanes > 0 ? ((claimedLength ?? queryLength) + lanes - 1) / lanes : 0;
         for (int i = 0; i < queryLength; i++)
         {
             for (int j = 0; j < columns; j++)
@@ -117,6 +118,9 @@ public sealed class ParasailTrace
 
         return new ParasailTrace(query, reference, Matrix, Mode, EndQuery, EndReference, queryLength, columns, flags);
     }
+
+    // whether every residue pair of the walk has its query position in lowest ... highest (false for a walk that fails)
+    internal bool PairsWithin(int lowest, int highest) => Walk() is { } walk && walk.Steps.TrueForAll(s => s.Kind != Step.Pair || (s.I >= lowest && s.I <= highest));
 
     private const byte Unknown = 0x80;
 

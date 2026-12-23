@@ -376,6 +376,9 @@
     <EmbeddedResource Include="TestData\Alignment\parasail_library_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\parasail_cross_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\parasail_aligner_oracle.jsonl.gz" />
+    <!-- B09 WP115b: parasail_ssw* and parasail_stats; scripts/alignment/generate_parasail_ssw_oracle.py, generate_parasail_stats_oracle.py. -->
+    <EmbeddedResource Include="TestData\Alignment\parasail_ssw_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\parasail_stats_oracle.jsonl.gz" />
     <!-- B09 WP67 (F307, R14-10b): legacy Bio.Align.MultipleSeqAlignment 1.88; scripts/alignment/generate_multiple_seq_alignment_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\multiple_seq_alignment_oracle.jsonl.gz" />
     <!-- B09 WP114 (F491, R15-14): NCBI BLAST+ 2.12.0 blastp -comp_based_stats 0/1/2/3 on 320 generated protein pairs (11 BLOSUM62 gap-cost pairs): every HSP with score, bit score, E-value; scripts/alignment/generate_blastp_cbs_oracle.py. -->

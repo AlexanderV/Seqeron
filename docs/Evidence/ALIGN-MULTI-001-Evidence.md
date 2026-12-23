@@ -1097,3 +1097,9 @@ Non-determinism of the perl programs (hash order) is proven by repeated runs and
 - **Oracles.** parasail 1.3.4 Python package (libparasail 2.6.1); Ubuntu `parasail_aligner` 2.6.2+dfsg-1ubuntu2; Bioconda linux-aarch64 `parasail` 2.6.2 (NEON) and Ubuntu ppc64el `libparasail8t64` 2.6.2 (AltiVec) under qemu-user.
 - **Results (B09.md, F555 - F558).** 17 388 vector, 6 700 scalar / scan / banded, 1 800 blocked, 1 680 profile, 13 650 NEON and 8 190 AltiVec calls; 68 built-in and 20 000 fuzzed matrix files; thousands of random command lines of the program. The only differences are cells parasail leaves unwritten in saturated runs.
 - **Reference defects (B09.md F560).** The diagonal `sg` / `sw` kernels of the Ubuntu build (strict-aliasing undefined behaviour), unwritten memory, the uninitialised alias table of `-A`, out-of-bounds reads of the program with position-specific matrices and empty buffers.
+
+## B09 WP115b (F561 - F565): `parasail_ssw*`, `parasail_stats`, reading of damaged gzip files
+
+- **Sources.** parasail 2.6.2 `src/pssw.c`, `src/parser.c`, `apps/parasail_stats.c`, `parasail/stats.h` (BSD-style Battelle licence); RFC 1951 / 1952; zlib's `gzread` behaviour measured on the installed zlib 1.3 (no zlib code).
+- **Oracles.** parasail 1.3.4 Python package (AVX2; SSE4.1 / SSE2 through `qemu-x86_64-static -cpu`), Ubuntu `libparasail8` and `parasail_stats` / `parasail_aligner` 2.6.2+dfsg-1ubuntu2, Bioconda linux-aarch64 (NEON) and Ubuntu ppc64el (AltiVec) libraries under qemu-user.
+- **Results (B09.md F561 - F563).** `parasail_ssw*`: 0 differences; `parasail_stats`: 0 differences; details and the undefined cases in B09.md.

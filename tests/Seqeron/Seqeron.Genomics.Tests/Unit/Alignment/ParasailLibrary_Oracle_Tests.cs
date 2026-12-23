@@ -9,7 +9,9 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 /// <summary>
 /// ALIGN-MULTI-001 (B09 R15-15): <see cref="ParasailFunction"/> (the functions of parasail by name: scalar, scan, striped, anti-diagonal, blocked, banded; 8 / 16 / 32 / 64 bits and _sat), <see cref="ParasailTrace"/>
 /// (CIGAR, traceback rows, parasail_traceback_generic), <see cref="ParasailMatrix"/> and <see cref="ParasailAlignerProgram"/> against the library of parasail 1.3.4, the program parasail_aligner 2.6.2 and, for the NEON
-/// and AltiVec names, aarch64 / ppc64le builds of parasail 2.6.2 under qemu; <c>scripts/alignment/generate_parasail_library_oracle.py</c>, <c>generate_parasail_cross_oracle.py</c>.
+/// and AltiVec names, aarch64 / ppc64le builds of parasail 2.6.2 under qemu; <c>scripts/alignment/generate_parasail_library_oracle.py</c>, <c>generate_parasail_cross_oracle.py</c>. <see cref="ParasailSsw"/> and
+/// <see cref="ParasailSswProfile"/> against <c>parasail_ssw</c>, <c>parasail_ssw_init</c> and <c>parasail_ssw_profile</c> on the five instruction sets; <c>generate_parasail_ssw_oracle.py</c>.
+/// <see cref="ParasailStatsProgram"/> and <see cref="ParasailSequenceStatistics"/> against the program parasail_stats 2.6.2; <c>generate_parasail_stats_oracle.py</c>.
 /// </summary>
 [TestFixture]
 [Category("Alignment")]
@@ -164,6 +166,74 @@ public class ParasailLibrary_Oracle_Tests
         Assert.That(records, Has.Count.GreaterThan(100));
     }
 
+    [Test]
+    public void SswEmulation_EqualsParasailSsw()
+    {
+        var records = Load("parasail_ssw_oracle.jsonl");
+        var different = new List<string>();
+        int refused = 0, missing = 0;
+        foreach (var record in records)
+        {
+            var c = (JsonObject)record["case"]!;
+            var set = c["isa"]!.GetValue<string>() switch
+            {
+                "avx2_256" => ParasailInstructionSet.Avx2,
+                "sse41_128" => ParasailInstructionSet.Sse41,
+                "sse2_128" => ParasailInstructionSet.Sse2,
+                "neon_128" => ParasailInstructionSet.Neon,
+                _ => ParasailInstructionSet.AltiVec,
+            };
+            var matrix = MatrixOf((JsonObject)c["matrix"]!);
+            string fn = c["fn"]!.GetValue<string>(), query = c["s1"]!.GetValue<string>(), reference = c["s2"]!.GetValue<string>();
+            int open = c["open"]!.GetValue<int>(), gap = c["gap"]!.GetValue<int>();
+            string actual;
+            try
+            {
+                var r = fn == "ssw"
+                    ? ParasailSsw.Align(query, reference, open, gap, matrix, set)
+                    : new ParasailSswProfile(query, matrix, (ParasailSswScoreSize)(fn[4] - '0'), set).Align(reference, open, gap);
+                missing += r is null ? 1 : 0;
+                actual = r is null ? "null" : $"{r.Score} {r.ReferenceBegin} {r.ReferenceEnd} {r.ReadBegin} {r.ReadEnd} {string.Join(",", r.Cigar)}";
+            }
+            catch (InvalidOperationException)
+            {
+                refused++;
+                actual = "undefined";
+            }
+
+            string expected = record["expected"] switch
+            {
+                null => "null",
+                JsonValue v => v.GetValue<string>(),                // "undefined": parasail reads outside the query or the traceback table
+                var e => $"{e["score"]} {e["rb"]} {e["re"]} {e["qb"]} {e["qe"]} {string.Join(",", e["cigar"]!.AsArray().Select(x => x!.GetValue<uint>()))}",
+            };
+            if (expected != actual)
+                different.Add($"{c.ToJsonString()}: parasail {expected}, port {actual}");
+        }
+
+        TestContext.Out.WriteLine($"{records.Count} calls, {missing} without a result, {refused} without a defined value");
+        Assert.That(records, Has.Count.EqualTo(1300));
+        Assert.That(different, Is.Empty, string.Join("\n", different.Take(5)));
+    }
+
+    [Test]
+    public void SswEmulation_CigarText_AndRefusals()
+    {
+        var matrix = ParasailMatrix.CreateWithWildcard("ACGT", 2, -1);
+        var r = ParasailSsw.Align("ACGTACGT", "TTACGTTCGTAA", 3, 1, matrix)!;
+        Assert.That((r.Score, r.ReferenceBegin, r.ReferenceEnd, r.ReadBegin, r.ReadEnd, r.CigarText), Is.EqualTo((13, 2, 9, 0, 7, "4=1X3=")));
+        // parasail_ssw_init with score_size 0 has no 16-bit profile to go on with where 8 bits saturate
+        string s = new('A', 100);
+        Assert.That(new ParasailSswProfile(s, matrix, ParasailSswScoreSize.Bits8).Align(s, 3, 1), Is.Null);
+        Assert.That(new ParasailSswProfile(s, matrix, ParasailSswScoreSize.Bits16).Align(s, 3, 1)!.Score, Is.EqualTo(200));
+        Assert.Throws<ArgumentException>(() => ParasailSsw.Align("", "ACGT", 3, 1, matrix));
+        Assert.Throws<ArgumentException>(() => ParasailSsw.Align("ACGT", "", 3, 1, matrix));
+        Assert.Throws<ArgumentException>(() => ParasailSsw.Align("ACGT", "ACGT", -1, 1, matrix));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ParasailSswProfile("ACGT", matrix, (ParasailSswScoreSize)3));
+        var pssm = ParasailMatrix.CreatePssm("ACGT", [1, 0, 0, 0, 0, 1, 0, 0], 2);
+        Assert.Throws<ArgumentException>(() => ParasailSsw.Align("ACG", "ACGT", 3, 1, pssm));
+    }
+
     private static readonly Regex Timing = new(@"^( *(read and pack time|induced SA time|naive BWT time|clamp LCP time|ESA time|enumerate time|openmp prep time|profile init|profile creation|profile cleanup|alignment time|gcups): ).*$",
         RegexOptions.Multiline, TimeSpan.FromSeconds(10));
 
@@ -209,6 +279,48 @@ public class ParasailLibrary_Oracle_Tests
         var zipped = ParasailAlignerProgram.Run(["-f", "d.fa", "-x"], new Dictionary<string, byte[]> { ["d.fa"] = packed.ToArray() }, null);
         Assert.That(plain.Files["parasail.csv"], Does.StartWith("0,1,20,20,"));
         Assert.That(zipped.Files["parasail.csv"], Is.EqualTo(plain.Files["parasail.csv"]));
+    }
+
+    [Test]
+    public void Program_NulInsideSequence_ReadsZerosBehindIt()
+    {
+        // parasail_aligner 2.6.2 on the same file: the sequence keeps the length 20, its copy ends at the NUL
+        var files = new Dictionary<string, byte[]> { ["d.fa"] = Encoding.ASCII.GetBytes(">a\nACGTTGCAAC\0TAGCTAGCA\n>b\nACGTTGCAACGTAGCTAGCA\n") };
+        var r = ParasailAlignerProgram.Run(["-f", "d.fa", "-x", "-a", "sw_stats_striped_16"], files, null);
+        Assert.That(r.Files["parasail.csv"], Is.EqualTo("0,1,20,20,61,9,9,10,10,10\n"));
+    }
+
+    [Test]
+    public void StatsProgram_EqualsParasailStats()
+    {
+        var records = Load("parasail_stats_oracle.jsonl");
+        var different = new List<string>();
+        int gzipped = 0;
+        foreach (var record in records)
+        {
+            var c = (JsonObject)record["case"]!;
+            string[] args = c["args"]!.AsArray().Select(x => x!.GetValue<string>()).ToArray();
+            var files = ((JsonObject)c["files"]!).ToDictionary(f => f.Key, f => Convert.FromBase64String(f.Value!.GetValue<string>()), StringComparer.Ordinal);
+            byte[]? input = c["stdin"] is { } s ? Convert.FromBase64String(s.GetValue<string>()) : null;
+            gzipped += files.Values.Append(input ?? []).Any(b => b is [0x1f, 0x8b, ..]) ? 1 : 0;
+            var r = ParasailStatsProgram.Run(args, files, input);
+            var e = (JsonObject)record["expected"]!;
+            if (r.ExitCode != e["exit"]!.GetValue<int>() || r.StdOut != e["stdout"]!.GetValue<string>() || r.StdErr != e["stderr"]!.GetValue<string>())
+                different.Add($"{c.ToJsonString()}: parasail {e.ToJsonString()}, port {r.ExitCode} {r.StdOut}{r.StdErr}");
+        }
+
+        TestContext.Out.WriteLine($"{records.Count} command lines, {gzipped} with gzip input");
+        Assert.That(records, Has.Count.EqualTo(1050));
+        Assert.That(different, Is.Empty, string.Join("\n", different.Take(3)));
+    }
+
+    [Test]
+    public void SequenceStatistics_AreParasailsWelfordValues()
+    {
+        // lengths 4, 8 and 0: mean 4, variance (0 + 16 + 16) / (3 - 1)
+        var s = ParasailSequenceStatistics.FromSequenceText(">a\nACGT\n>b\nACGTACGT\n>c\n");
+        Assert.That(s, Is.EqualTo(new ParasailSequenceStatistics(3, 12, 0, 8, 4f, 4f)));
+        Assert.That(ParasailSequenceStatistics.FromSequenceText("").Count, Is.Zero);
     }
 
     [Test]

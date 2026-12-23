@@ -1,9 +1,8 @@
-// Port of parasail 2.6.2 apps/parasail_aligner.cpp, with what it uses of src/parser.c (parasail_sequences_from_file, parasail_sequences_pack) and src/io.c (parasail_open) - BSD-style licence, THIRD-PARTY-NOTICES.md.
+// Port of parasail 2.6.2 apps/parasail_aligner.cpp, with what it uses of src/parser.c (parasail_sequences_pack; parasail_sequences_from_file is ParasailSequenceFile) and src/io.c (parasail_open) - BSD-style licence, THIRD-PARTY-NOTICES.md.
 #pragma warning disable S3776, S107, S1199, S3358, S1121 // the control flow of the ported program is kept
 #pragma warning disable S3871 // the two exceptions are the exit() and the signal of the program and never leave Run
 using System.Diagnostics;
 using System.Globalization;
-using System.IO.Compression;
 using System.Text;
 using Seqeron.Genomics.Infrastructure;
 
@@ -29,7 +28,7 @@ public sealed record ParasailAlignerHost(long PhysicalMemoryBytes = 0, int Proce
 /// </summary>
 /// <remarks>
 /// Where the program reads or writes outside its buffers its behaviour is undefined; the port then reads zeros, or refuses the run with a message of its own: a <c>$</c> inside a sequence with a traceback format,
-/// <c>sw_blocked</c> with a position-specific matrix or a matrix of more than 24 columns.
+/// <c>sw_blocked</c> with a position-specific matrix or a matrix of more than 24 columns. Behind a NUL byte inside a sequence (parasail copies it as a C string and keeps the longer length) the port reads zeros.
 /// </remarks>
 public static class ParasailAlignerProgram
 {
@@ -101,9 +100,6 @@ public static class ParasailAlignerProgram
         internal ulong MemoryBudget;
     }
 
-    // one record of parasail_sequences_from_file
-    private readonly record struct Sequence(string? Name, string? Residues, string? Quality);
-
     // the result of one call: null Result = parasail returned NULL; Striped = the trace table has the layout of the vectors
     private sealed record Call(ParasailResult? Result, bool Striped = false);
 
@@ -123,8 +119,8 @@ public static class ParasailAlignerProgram
         private string _packed = "";
         private List<int> _begin = [];
         private List<int> _end = [];
-        private List<Sequence> _sequences = [];
-        private List<Sequence> _queries = [];
+        private List<ParasailSequenceFile.Record> _sequences = [];
+        private List<ParasailSequenceFile.Record> _queries = [];
         private int _crossover = -1;
         private bool _hasQuery;
 
@@ -760,8 +756,8 @@ public static class ParasailAlignerProgram
 
         // ------------------------------------------------------------------------------------------- input
 
-        // parasail_sequences_from_file: kseq over zlib, which passes a file that is not gzip through
-        private List<Sequence> ReadSequences(string name, string? truncated)
+        // parasail_sequences_from_file (ParasailSequenceFile), with the program's handling of stdin and of its own output file
+        private List<ParasailSequenceFile.Record> ReadSequences(string name, string? truncated)
         {
             byte[] bytes;
             if (name.StartsWith("stdin", StringComparison.Ordinal))
@@ -775,7 +771,7 @@ public static class ParasailAlignerProgram
             }
             else if (!input.TryGetValue(Utf8(name), out var content))
             {
-                Error.Append("gzopen: No such file or directory\nparasail_sequences_from_file: failed\n");
+                Error.Append(ParasailSequenceFile.OpenFailure);
                 throw Fail("parasail_sequences_from_file(" + name + ") failed.\n");
             }
             else
@@ -783,36 +779,10 @@ public static class ParasailAlignerProgram
                 bytes = content;
             }
 
-            var ks = new Minimap2Program.KSeq(Latin1(Inflate(bytes)));
-            var records = new List<Sequence>();
-            while (ks.Read() >= 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                records.Add(new Sequence(ks.Name.Length > 0 ? ks.Name : null, ks.Seq.Length > 0 ? ks.Seq : null, ks.Qual.Length > 0 ? ks.Qual : null));
-            }
-
-            return records;
+            return ParasailSequenceFile.Read(bytes, cancellationToken);
         }
 
-        private static byte[] Inflate(byte[] bytes)
-        {
-            if (bytes.Length < 2 || bytes[0] != 0x1F || bytes[1] != 0x8B)
-                return bytes;
-            using var result = new MemoryStream();
-            try
-            {
-                using var gzip = new GZipStream(new MemoryStream(bytes), CompressionMode.Decompress);
-                gzip.CopyTo(result);
-            }
-            catch (InvalidDataException)
-            {
-                // a damaged stream ends the reading where the damage is
-            }
-
-            return result.ToArray();
-        }
-
-        private static string Pack(List<Sequence> records)
+        private static string Pack(List<ParasailSequenceFile.Record> records)
         {
             var packed = new StringBuilder();
             foreach (var r in records)
@@ -827,7 +797,7 @@ public static class ParasailAlignerProgram
             _sequences = ReadSequences(fname, truncated);
             string database = Pack(_sequences);
             bool isTrace = _o.FunctionName.Contains("trace", StringComparison.Ordinal);
-            static ulong Held(List<Sequence> records) => records.Aggregate(0UL, (sum, r) => unchecked(sum + 64 + (ulong)(r.Residues?.Length ?? 0)));
+            static ulong Held(List<ParasailSequenceFile.Record> records) => records.Aggregate(0UL, (sum, r) => unchecked(sum + 64 + (ulong)(r.Residues?.Length ?? 0)));
             if (isTrace)
                 used += Held(_sequences);
             used += (ulong)database.Length;
@@ -1221,7 +1191,7 @@ public static class ParasailAlignerProgram
 
         private void ReportSaturated(int i, int j) => Error.Append(CultureInfo.InvariantCulture, $"{(_hasQuery ? "query" : "seq")} {i} and {(_hasQuery ? "ref" : "seq")} {j} saturated\n");
 
-        private void ReportSaturated(int i, int j, Sequence query, Sequence reference) =>
+        private void ReportSaturated(int i, int j, ParasailSequenceFile.Record query, ParasailSequenceFile.Record reference) =>
             Error.Append(CultureInfo.InvariantCulture, $"{(_hasQuery ? "query" : "seq")} {i} ({CString(query.Name)}) and {(_hasQuery ? "ref" : "seq")} {j} ({CString(reference.Name)}) saturated\n");
 
         private void Output(List<(int First, int Second)> pairs, int first, Call[] results, string? format, bool isStats, bool isTable)
@@ -1374,8 +1344,8 @@ public static class ParasailAlignerProgram
         {
             bool pssm = _matrix.IsPssm;
             int q = QueryNumber(i);
-            Sequence reference = _sequences[j];
-            Sequence query = _hasQuery ? _queries[q] : _sequences[i];
+            ParasailSequenceFile.Record reference = _sequences[j];
+            ParasailSequenceFile.Record query = _hasQuery ? _queries[q] : _sequences[i];
             if (Saturated(a))
             {
                 ReportSaturated(q, j, query, reference);
@@ -1457,7 +1427,7 @@ public static class ParasailAlignerProgram
         private static CrashException Outside() => new(ProgramName + ": with a position-specific matrix the SAM and SSW formats index the traceback by the target sequence, here outside the table\n");
 
         // the alignment of one pair in the format
-        private void Aligned(string format, Sequence query, Sequence reference, ParasailResult r, ParasailTrace trace)
+        private void Aligned(string format, ParasailSequenceFile.Record query, ParasailSequenceFile.Record reference, ParasailResult r, ParasailTrace trace)
         {
             if (format == "EMBOSS")
             {

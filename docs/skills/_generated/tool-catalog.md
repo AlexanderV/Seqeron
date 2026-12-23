@@ -4,7 +4,7 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (128 tools)
+## Alignment (130 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -108,6 +108,8 @@
 | `parasail_align` | `ParasailFunction.Run` | [doc](../../mcp/tools/alignment/parasail_align.md) |
 | `parasail_aligner_command` | `ParasailAlignerProgram.Run` | [doc](../../mcp/tools/alignment/parasail_aligner_command.md) |
 | `parasail_score` | `ParasailAligner.Run` | [doc](../../mcp/tools/alignment/parasail_score.md) |
+| `parasail_ssw` | `ParasailSsw.Align` | [doc](../../mcp/tools/alignment/parasail_ssw.md) |
+| `parasail_stats_command` | `ParasailStatsProgram.Run` | [doc](../../mcp/tools/alignment/parasail_stats_command.md) |
 | `parse_alignment_text` | `AlignmentFormats.Parse` | [doc](../../mcp/tools/alignment/parse_alignment_text.md) |
 | `parse_big_alignment` | `AlignmentCoordinateFormats.ParseBigBed / ParseBigMaf / ParseBigPsl` | [doc](../../mcp/tools/alignment/parse_big_alignment.md) |
 | `parse_coordinate_alignment` | `AlignmentCoordinateFormats.Parse` | [doc](../../mcp/tools/alignment/parse_coordinate_alignment.md) |

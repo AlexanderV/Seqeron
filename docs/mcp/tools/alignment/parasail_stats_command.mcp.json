@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "parasail_stats_command",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ParasailStatsProgram.Run",
+  "docRef": "Seqeron.Genomics.Alignment/ParasailStatsProgram.cs",
+  "description": "The program parasail_stats of parasail 2.6.2 (parasail_stats file) as a function of its command line and the files it names (ParasailStatsProgram.Run): for a FASTA / FASTQ file, plain or gzip-compressed, the sequence count, character count, shortest, longest, mean length and standard deviation of the lengths (parasail's sample values, Welford). The records are those kseq reads; a gzip file is read as zlib's gzread reads it in calls of 16384 bytes, so a truncated or damaged one gives what the program still reads. A file name starting with stdin reads the standard input. Returns the exit status, standard output and standard error with the program's messages. VERIFICATION: exit status, standard output and standard error equal the Ubuntu parasail_stats 2.6.2 on recorded command lines, damaged gzip files among them.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "arguments": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The command-line arguments of parasail_stats, one per element: the file name."
+      },
+      "files": {
+        "type": "object",
+        "description": "The text of the input files the arguments name: file name -> FASTA / FASTQ text."
+      },
+      "binaryFiles": {
+        "type": "object",
+        "description": "Binary input files (for example gzip-compressed FASTA): file name -> base64."
+      },
+      "standardInput": {
+        "type": "string",
+        "description": "Text piped to the program (read when the file name starts with stdin)."
+      }
+    },
+    "required": [
+      "arguments"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "exitCode": {
+        "type": "integer",
+        "description": "0 = success, 1 = the usage message (missing or unreadable file, wrong number of arguments)."
+      },
+      "stdout": {
+        "type": "string",
+        "description": "The six statistics lines."
+      },
+      "stderr": {
+        "type": "string",
+        "description": "The messages of the program."
+      }
+    },
+    "required": [
+      "exitCode",
+      "stdout",
+      "stderr"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "arguments is null or holds a null argument, or a binary file is not base64"
+    },
+    {
+      "code": 1002,
+      "message": "(none: a refused command line is exit status 1 with the reason in `stderr`)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Statistics of three records",
+      "input": {
+        "arguments": [
+          "t.fa"
+        ],
+        "files": {
+          "t.fa": ">a\nACGT\n>b\nACGTACGT\n>c\n"
+        }
+      },
+      "output": {
+        "exitCode": 0,
+        "stdout": "           sequence count: 3\n          character count: 12\n        shortest sequence: 0\n         longest sequence: 8\n     sequence length mean: 4.000000\n   sequence length stddev: 4.000000\n",
+        "stderr": ""
+      }
+    }
+  ]
+}

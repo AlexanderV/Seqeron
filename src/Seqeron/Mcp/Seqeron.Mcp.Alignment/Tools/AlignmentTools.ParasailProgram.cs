@@ -5,7 +5,7 @@ using Seqeron.Genomics.Alignment;
 
 namespace Seqeron.Mcp.Alignment.Tools;
 
-// B09 R15-15 (F555 ...): the functions of parasail's library by name (traceback, banded, saturating widths) and the program parasail_aligner.
+// B09 R15-15 (F555 ...): the functions of parasail's library by name (traceback, banded, saturating widths), its SSW-library emulation and the programs parasail_aligner and parasail_stats.
 public partial class AlignmentTools
 {
     private const long ParasailMaxCells = 25_000_000;
@@ -58,15 +58,7 @@ public partial class AlignmentTools
         foreach (string r in references)
             RequireSequence(r, nameof(references));
         var f = ParasailFunction.Parse((function ?? "sw_trace").Trim());
-        var set = (instructionSet ?? "avx2").Trim().ToLowerInvariant() switch
-        {
-            "avx2" => ParasailInstructionSet.Avx2,
-            "sse41" => ParasailInstructionSet.Sse41,
-            "sse2" => ParasailInstructionSet.Sse2,
-            "altivec" => ParasailInstructionSet.AltiVec,
-            "neon" => ParasailInstructionSet.Neon,
-            _ => throw new ArgumentException($"Unknown instruction set '{instructionSet}': avx2, sse41, sse2, altivec or neon.", nameof(instructionSet)),
-        };
+        var set = ResolveInstructionSet(instructionSet);
         ParasailEndGaps? ends = null;
         if (!string.IsNullOrWhiteSpace(endGaps))
         {
@@ -100,6 +92,26 @@ public partial class AlignmentTools
         return new ParasailAlignResult(f.Name, items.Length, items);
     }
 
+    private static ParasailInstructionSet ResolveInstructionSet(string? instructionSet) => (instructionSet ?? "avx2").Trim().ToLowerInvariant() switch
+    {
+        "avx2" => ParasailInstructionSet.Avx2,
+        "sse41" => ParasailInstructionSet.Sse41,
+        "sse2" => ParasailInstructionSet.Sse2,
+        "altivec" => ParasailInstructionSet.AltiVec,
+        "neon" => ParasailInstructionSet.Neon,
+        _ => throw new ArgumentException($"Unknown instruction set '{instructionSet}': avx2, sse41, sse2, altivec or neon.", nameof(instructionSet)),
+    };
+
+    private static Dictionary<string, byte[]> CommandFiles(Dictionary<string, string>? files, Dictionary<string, string>? binaryFiles)
+    {
+        var bytes = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var kv in files ?? [])
+            bytes[kv.Key] = Encoding.UTF8.GetBytes(kv.Value);
+        foreach (var kv in binaryFiles ?? [])
+            bytes[kv.Key] = Convert.FromBase64String(kv.Value);
+        return bytes;
+    }
+
     private static int[][] TraceFlags(ParasailTrace trace)
     {
         var rows = new int[trace.QueryLength][];
@@ -131,12 +143,64 @@ public partial class AlignmentTools
             "sse2" => ParasailInstructionSet.Sse2,
             _ => throw new ArgumentException($"Unknown instruction set '{instructionSet}': avx2, sse41 or sse2.", nameof(instructionSet)),
         };
-        var bytes = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        foreach (var kv in files ?? [])
-            bytes[kv.Key] = Encoding.UTF8.GetBytes(kv.Value);
-        foreach (var kv in binaryFiles ?? [])
-            bytes[kv.Key] = Convert.FromBase64String(kv.Value);
+        var bytes = CommandFiles(files, binaryFiles);
         var result = ParasailAlignerProgram.Run(arguments, bytes, standardInput is null ? null : Encoding.UTF8.GetBytes(standardInput), new ParasailAlignerHost(InstructionSet: set), cancellationToken);
         return new ParasailAlignerCommandResultDto(result.ExitCode, result.StdOut, result.StdErr, new Dictionary<string, string>(result.Files));
+    }
+
+    [McpServerTool(Name = "parasail_ssw", Title = "Pairwise - parasail SSW-library emulation (parasail_ssw)", ReadOnly = true)]
+    [Description("parasail_ssw, parasail_ssw_init and parasail_ssw_profile of parasail, its emulation of the SSW (Striped Smith-Waterman) library: the local alignment of one query (read) with one or many references as score1, ref_begin1, ref_end1, read_begin1, read_end1 and the CIGAR (= X I D, SSW's length << 4 | code values too). Found as parasail finds it: a forward run of the striped Smith-Waterman for the score and the end, a run over the reversed prefixes for the begin, a traceback run over the aligned part; each tries 8 bits and then 16 (score size 2), and where 16 bits saturate there is no result (parasail returns NULL; found = false). Gap penalties: a gap of length k costs open + (k - 1) * extend. Matrix: as in parasail_align (built-in name, matrix file text, position-specific matrix whose rows are the query letters, or match / mismatch). Where parasail would read outside its traceback table or the query (possible with position-specific matrices) the call is refused. No secondary score (parasail computes none). VERIFICATION: equal to parasail_ssw* of the parasail 1.3.4 Python package (AVX2; SSE4.1 and SSE2 under qemu), the Ubuntu parasail 2.6.2 library and aarch64 / ppc64le builds of parasail 2.6.2 under qemu (NEON, AltiVec) on recorded cases.")]
+    public static ParasailSswToolResult ParasailSswAlign(
+        [Description("The query, parasail's read (s1).")] string query,
+        [Description("The references (parasail s2), at least one; every one is aligned with the query.")] string[] references,
+        [Description("Penalty of the first gap position (>= 0; default 3).")] int open = 3,
+        [Description("Penalty of each further gap position (>= 0; default 1).")] int extend = 1,
+        [Description("A built-in parasail matrix name, or the text of a matrix file (several lines); omitted: match / mismatch.")] string? matrix = null,
+        [Description("Score of an identical pair when no matrix is given (default 2).")] int match = 2,
+        [Description("Score of a different pair when no matrix is given (default -2).")] int mismatch = -2,
+        [Description("parasail_ssw_init's score_size: 0 = 8 bits only, 1 = 16 bits only, 2 (default, parasail_ssw) = 8 then 16 bits.")] int scoreSize = 2,
+        [Description("Vector width: avx2 (default, 256 bits), sse41, sse2, altivec or neon (128 bits).")] string instructionSet = "avx2",
+        CancellationToken cancellationToken = default)
+    {
+        RequireSequence(query, nameof(query));
+        if (references is null || references.Length == 0)
+            throw new ArgumentException("At least one reference is required.", nameof(references));
+        foreach (string r in references)
+            RequireSequence(r, nameof(references));
+        if (scoreSize is < 0 or > 2)
+            throw new ArgumentException("score_size is 0, 1 or 2.", nameof(scoreSize));
+        var set = ResolveInstructionSet(instructionSet);
+        var pm = ResolveParasailMatrix(matrix, references.Prepend(query), match, mismatch, caseSensitive: false);
+        if (references.Any(r => (long)Math.Max(query.Length, pm.IsPssm ? pm.Length : 0) * r.Length > ParasailMaxCells))
+            throw new ArgumentException($"Query length x reference length must be <= {ParasailMaxCells} cells.", nameof(references));
+
+        var profile = new ParasailSswProfile(query, pm, (ParasailSswScoreSize)scoreSize, set);
+        var items = new ParasailSswItem[references.Length];
+        for (int k = 0; k < references.Length; k++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var r = profile.Align(references[k], open, extend);
+            items[k] = r is null
+                ? new ParasailSswItem(false, null, null, null, null, null, null, null)
+                : new ParasailSswItem(true, r.Score, r.ReferenceBegin, r.ReferenceEnd, r.ReadBegin, r.ReadEnd, r.CigarText, [.. r.Cigar.Select(c => (long)c)]);
+        }
+
+        return new ParasailSswToolResult(items.Length, items);
+    }
+
+    [McpServerTool(Name = "parasail_stats_command", Title = "parasail_stats 2.6.2 - sequence file statistics", ReadOnly = true)]
+    [Description("The program parasail_stats of parasail 2.6.2 (parasail_stats file) as a function of its command line and the files it names (ParasailStatsProgram.Run): for a FASTA / FASTQ file, plain or gzip-compressed, the sequence count, character count, shortest, longest, mean length and standard deviation of the lengths (parasail's sample values, Welford). The records are those kseq reads; a gzip file is read as zlib's gzread reads it in calls of 16384 bytes, so a truncated or damaged one gives what the program still reads. A file name starting with stdin reads the standard input. Returns the exit status, standard output and standard error with the program's messages. VERIFICATION: exit status, standard output and standard error equal the Ubuntu parasail_stats 2.6.2 on recorded command lines, damaged gzip files among them.")]
+    public static ParasailStatsCommandResultDto ParasailStatsCommand(
+        [Description("The command-line arguments of parasail_stats, one per element: the file name.")] string[] arguments,
+        [Description("The text of the input files the arguments name: file name -> FASTA / FASTQ text.")] Dictionary<string, string>? files = null,
+        [Description("Binary input files (for example gzip-compressed FASTA): file name -> base64.")] Dictionary<string, string>? binaryFiles = null,
+        [Description("Text piped to the program (read when the file name starts with stdin).")] string? standardInput = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        if (arguments.Any(a => a is null))
+            throw new ArgumentException("An argument is null.", nameof(arguments));
+        var result = ParasailStatsProgram.Run(arguments, CommandFiles(files, binaryFiles), standardInput is null ? null : Encoding.UTF8.GetBytes(standardInput), cancellationToken);
+        return new ParasailStatsCommandResultDto(result.ExitCode, result.StdOut, result.StdErr);
     }
 }

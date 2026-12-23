@@ -33,6 +33,9 @@ internal sealed class ParasailProblem
 
     public bool RowCol { get; init; }
 
+    /// <summary>A striped trace run keeps the padding rows of its last vector (the trace then has a multiple of the lanes as its rows).</summary>
+    public bool KeepTracePadding { get; init; }
+
     public bool Local => Mode == ParasailMode.Local;
 
     public bool SemiGlobal => Mode == ParasailMode.SemiGlobal;
@@ -213,8 +216,9 @@ internal static partial class ParasailKernels
     private static byte[] Unstripe<T>(T[] trace, ParasailProblem p, int segLen, int lanes)
         where T : unmanaged, IBinaryInteger<T>
     {
-        var dense = new byte[p.N1 * p.N2];
-        for (int q = 0; q < p.N1; q++)
+        int rows = p.KeepTracePadding ? segLen * lanes : p.N1;
+        var dense = new byte[checked(rows * p.N2)];
+        for (int q = 0; q < rows; q++)
         {
             for (int j = 0; j < p.N2; j++)
                 dense[q * p.N2 + j] = byte.CreateTruncating(trace[((long)j * segLen + q % segLen) * lanes + q / segLen]);

@@ -790,6 +790,13 @@ public record ParasailAlignResult(string Function, int Count, ParasailAlignItem[
 /// <summary>parasail_aligner: exit code, standard output, standard error, and the files the program wrote (name to text).</summary>
 public record ParasailAlignerCommandResultDto(int ExitCode, string Stdout, string Stderr, Dictionary<string, string> Files);
 
+/// <summary>One reference of <c>parasail_ssw</c>: a <c>parasail_result_ssw_t</c>, or <c>Found</c> = false where parasail returns NULL.</summary>
+public record ParasailSswItem(bool Found, int? Score, int? ReferenceBegin, int? ReferenceEnd, int? ReadBegin, int? ReadEnd, string? Cigar, long[]? CigarValues);
+
+public record ParasailSswToolResult(int Count, ParasailSswItem[] Results);
+
+public record ParasailStatsCommandResultDto(int ExitCode, string Stdout, string Stderr);
+
 /// <summary>The result of <c>banded_align</c>: the alignment, the diagonals j - i of the band that was computed, whether the banded optimum is proven to be the full optimum (exact mode), the rounds and the number of band cells filled.</summary>
 public record BandedAlignResult(AlignmentResultDto Alignment, int DiagonalLow, int DiagonalHigh, bool? Proven, int Rounds, long Cells);
 public record FindAdapterMatchResult(AdapterMatchDto? Match);

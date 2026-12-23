@@ -280,6 +280,7 @@ public static partial class Minimap2Program
         private int pos;
         private int lastChar;
         internal string Name = "", Seq = "", Qual = "", Comment = "";
+        internal bool CutShort;                         // reading the last record ran into the end of the text inside its name or its quality (no delimiter behind them)
 
         private int GetC() => pos < text.Length ? text[pos++] : -1;
 
@@ -336,6 +337,7 @@ public static partial class Minimap2Program
             var qual = new StringBuilder();
             if (GetUntil(false, name, out c, false) < 0)
                 return -1;
+            CutShort = c == 0;
             if (c != '\n')
                 GetUntil(true, comment, out _, false);
             while ((c = GetC()) >= 0 && c != '>' && c != '+' && c != '@')
@@ -360,9 +362,12 @@ public static partial class Minimap2Program
 
             if (c == -1)
                 return -2;
-            while (GetUntil(true, qual, out _, true) >= 0 && qual.Length < seq.Length)
+            int read, delimiter;
+            while ((read = GetUntil(true, qual, out delimiter, true)) >= 0 && qual.Length < seq.Length)
             {
             }
+
+            CutShort |= read < 0 || delimiter == 0;
 
             lastChar = 0;                               // we have not come to the next header line
             Qual = qual.ToString();

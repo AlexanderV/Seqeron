@@ -287,9 +287,11 @@ Mash also distributes kseq.h (MIT, Genome Research Ltd), MurmurHash3 (public dom
 ## parasail 1.3.4 / 2.6.2
 
 - Used for: port of the score API, the vector kernels (striped, scan, anti-diagonal, blocked, banded), the function names, the traceback / CIGAR functions, the matrix reader and the built-in matrices
-  (ParasailAligner.cs, ParasailSimd.cs, ParasailKernels*.cs, ParasailFunction.cs, ParasailTraceback.cs, ParasailMatrix.cs, ParasailMatrices.txt) and of the program apps/parasail_aligner.cpp
-  (ParasailAlignerProgram.cs); checked against parasail 1.3.4 (Python package, libparasail 2.6.1) and the Ubuntu parasail 2.6.2 program. parasail's bundled third-party code (SIMDe, sais-lite, kseq.h, the SSW
-  library) was not copied: the FASTA / FASTQ reader and the suffix array are the library's own.
+  (ParasailAligner.cs, ParasailSimd.cs, ParasailKernels*.cs, ParasailFunction.cs, ParasailTraceback.cs, ParasailMatrix.cs, ParasailMatrices.txt), of the SSW-library emulation src/pssw.c (ParasailSsw.cs),
+  of the sequence-file functions of src/parser.c (ParasailSequenceFile.cs) and of the programs apps/parasail_aligner.cpp (ParasailAlignerProgram.cs) and apps/parasail_stats.c (ParasailStatsProgram.cs); checked
+  against parasail 1.3.4 (Python package, libparasail 2.6.1), the Ubuntu parasail 2.6.2 library and programs and NEON / AltiVec builds of 2.6.2. parasail's bundled third-party code (SIMDe, sais-lite, kseq.h,
+  the SSW library) was not copied: the FASTA / FASTQ reader and the suffix array are the library's own. parasail reads files through zlib; ParasailGzread.cs is the library's own inflate (RFC 1951 / 1952) that
+  behaves as zlib 1.3's gzread does on damaged files (no zlib code).
 - Copyright: Copyright (c) 2015, Battelle Memorial Institute
 - Licence: BSD 3-Clause License (parasail)
 

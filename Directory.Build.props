@@ -36,6 +36,12 @@
     <ContinuousIntegrationBuild Condition="'$(ContinuousIntegrationBuild)' == '' and '$(CI)' == 'true'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
+  <!-- Test runs: without these settings a filtered `dotnet test` that selects more than 2000 NUnit tests runs the whole assembly (see Tests.runsettings).
+       A run that names its own settings file must carry the same NUnit section (CodeCoverage.runsettings does). -->
+  <PropertyGroup Condition="'$(RunSettingsFilePath)' == '' and Exists('$(MSBuildThisFileDirectory)Tests.runsettings')">
+    <RunSettingsFilePath>$(MSBuildThisFileDirectory)Tests.runsettings</RunSettingsFilePath>
+  </PropertyGroup>
+
   <!-- Package metadata defaults; packable projects still declare PackageId/Description/tags. -->
   <PropertyGroup>
     <Version Condition="'$(Version)' == ''">1.0.0</Version>

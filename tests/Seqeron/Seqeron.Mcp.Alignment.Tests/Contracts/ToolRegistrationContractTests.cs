@@ -104,6 +104,8 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "parasail_score",
         "parasail_align",
         "parasail_aligner_command",
+        "parasail_ssw",
+        "parasail_stats_command",
         "parse_big_alignment",
         "parse_coordinate_alignment",
         "quality_trim_reads",

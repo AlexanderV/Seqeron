@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Default run settings of every test project (Directory.Build.props, RunSettingsFilePath). -->
+<RunSettings>
+  <NUnit>
+    <!-- NUnit3TestAdapter (4.6.0, default 2000): when a filtered `dotnet test` run selects more tests than this, the adapter replaces the filter by an
+         empty one and RUNS THE WHOLE ASSEMBLY (it only reports the selected tests). The limit is therefore never reached. -->
+    <AssemblySelectLimit>2147483647</AssemblySelectLimit>
+  </NUnit>
+</RunSettings>

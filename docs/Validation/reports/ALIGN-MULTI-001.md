@@ -477,3 +477,7 @@ Input contract: ProbCons drops gap characters like the program's reader, POA rea
 ## Audit R15-15 (B09 WP115, F555 - F560): the parasail remainder
 
 Verdict: the port of the functions of parasail's library (by name, with traceback, banded, saturation, matrices) and of the program `parasail_aligner` equals the installed reference builds wherever the reference defines a value. Evidence: `docs/Evidence/ALIGN-MULTI-001-Evidence.md` and `B09.md` (WP115). Tests: `ParasailLibrary_Oracle_Tests`, `ParasailAligner_Oracle_Tests`, `ParasailAlignToolTests`. Open: the SSW-emulation functions and `parasail_stats` (not part of the row; DOABLE, B09.md Leftovers WP115 L1 / L2).
+
+## B09 WP115b (F561 - F565): parasail SSW emulation and `parasail_stats`
+
+Verdict: `parasail_ssw`, `parasail_ssw_init` / `parasail_ssw_profile` and the program `parasail_stats` equal the reference builds wherever these define a value; the gzip reader shared with `parasail_aligner` now gives what zlib's `gzread` gives on truncated and damaged files (defect of the WP115 port, F563). Tests: `ParasailLibrary_Oracle_Tests`, `ParasailAlignToolTests`, `TestRunSettingsTests`. Evidence: `docs/Evidence/ALIGN-MULTI-001-Evidence.md`, `B09.md` (WP115b). Open: nothing of WP115's leftovers L1, L2, L5.
