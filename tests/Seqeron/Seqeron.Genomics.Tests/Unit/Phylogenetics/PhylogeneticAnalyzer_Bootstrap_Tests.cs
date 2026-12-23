@@ -20,7 +20,7 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
     private const int Seed = 42;
 
     // Two well-separated groups: A=B (all A), C=D (all G). For any resampled multiset of these
-    // columns, d(A,B)=d(C,D)=0 and the A/B-vs-C/D distances stay saturated, so every replicate
+    // columns, d(A,B)=d(C,D)=0 and the A/B-vs-C/D p-distances stay 1 (JC69 would be undefined), so every replicate
     // recovers the same {A,B},{C,D} topology (Evidence Dataset 1).
     private static Dictionary<string, string> TwoGroupAlignment() => new()
     {
@@ -41,7 +41,7 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
 
         // Act
         var support = PhylogeneticAnalyzer.Bootstrap(
-            sequences, replicates: 100, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.JukesCantor,
+            sequences, replicates: 100, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance,
             treeMethod: PhylogeneticAnalyzer.TreeMethod.UPGMA, seed: Seed);
 
         // Assert — clade keys are sorted, '|'-joined leaf names (GetClades convention).
@@ -70,7 +70,8 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
         };
 
         // Act
-        var support = PhylogeneticAnalyzer.Bootstrap(sequences, replicates: 50, seed: Seed);
+        var support = PhylogeneticAnalyzer.Bootstrap(
+            sequences, replicates: 50, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: Seed);
 
         // Assert
         Assert.That(support, Is.Not.Empty, "Reference tree must define at least one non-trivial clade.");
@@ -93,7 +94,8 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
         };
 
         // Act
-        var support = PhylogeneticAnalyzer.Bootstrap(sequences, replicates: replicates, seed: Seed);
+        var support = PhylogeneticAnalyzer.Bootstrap(
+            sequences, replicates: replicates, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: Seed);
 
         // Assert — value * replicates must be a non-negative integer not exceeding replicates.
         Assert.Multiple(() =>
@@ -123,7 +125,8 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
         };
 
         // Act
-        var support = PhylogeneticAnalyzer.Bootstrap(sequences, replicates: 30, seed: Seed);
+        var support = PhylogeneticAnalyzer.Bootstrap(
+            sequences, replicates: 30, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: Seed);
 
         // Assert
         Assert.That(support, Is.Not.Empty, "A 3-taxon tree has one non-trivial clade.");
@@ -136,7 +139,7 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
     public void Bootstrap_NeighborJoining_TwoSeparatedGroups_SupportIsExactlyOne()
     {
         // Arrange — same two-group dataset, exercising the NeighborJoining branch.
-        // d(A,B)=d(C,D)=0; the cross distances are saturated, so every NJ replicate recovers the
+        // d(A,B)=d(C,D)=0; the cross p-distances are 1, so every NJ replicate recovers the
         // same unrooted topology ((A,B),C,D). Hand-derived: with the N-ary model NJ stops at three
         // OTUs {AB, C, D} and connects them to one central node — a trifurcation, NOT a binary root.
         // Under a rooted-clade reading the only non-trivial clade is {A,B}; C and D hang directly off
@@ -145,7 +148,7 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
 
         // Act
         var support = PhylogeneticAnalyzer.Bootstrap(
-            sequences, replicates: 50, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.JukesCantor,
+            sequences, replicates: 50, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance,
             treeMethod: PhylogeneticAnalyzer.TreeMethod.NeighborJoining, seed: Seed);
 
         // Assert
@@ -163,7 +166,7 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
 
     [Test]
     [Description("M8 (N-ary clade collection): a trifurcating NJ root whose THIRD child is itself an " +
-        "internal clade must have that clade scored. Six taxa in three invariant pairs give the " +
+        "internal clade must have that clade scored. Six taxa in three well-separated pairs give the " +
         "unrooted NJ tree ((A,B),(C,D),(E,F)) (Saitou & Nei 1987): a single central node with three " +
         "internal children. Felsenstein's procedure scores every non-trivial reference clade, so all " +
         "three pair-clades {A,B},{C,D},{E,F} are reported with support 1.0 (distances invariant under " +
@@ -172,25 +175,24 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
         "appear), so it directly guards the N-ary refactor's all-children traversal.")]
     public void Bootstrap_NeighborJoining_TrifurcationWithThreeInternalChildren_AllCladesScored()
     {
-        // Arrange — three well-separated invariant pairs. d within a pair = 0; all cross distances are
-        // saturated (JC, p=1), so every column resample leaves the matrix unchanged and every NJ
-        // replicate recovers the same trifurcation ((A,B),(C,D),(E,F)). Hand-derived non-trivial
-        // rooted clades of that tree: {A,B}, {C,D}, {E,F} — one per child of the central node. {E,F}
-        // sits under the THIRD child; dropping it from clade collection drops {E,F} and emits the
-        // spurious union {A,B,C,D} of the first two children instead.
+        // Arrange - three pairs; every between-pair column differs, so all cross p-distances are 1 and
+        // d(A,B)=d(C,D)=0 < d(E,F)=0.5 (a fraction of 16 columns). NJ therefore joins {A,B} and {C,D}
+        // first; at four OTUs the two complementary joins tie (Q(E,F) = Q(AB,CD), inherent to NJ) and
+        // the first pair in input order, {E,F}, is taken, leaving the trifurcation of the three pairs.
+        // Hand-derived non-trivial rooted clades: {A,B}, {C,D}, {E,F} - one per child of the centre.
         var sequences = new Dictionary<string, string>
         {
-            ["A"] = "AAAAAAAAAA",
-            ["B"] = "AAAAAAAAAA",
-            ["C"] = "GGGGGGGGGG",
-            ["D"] = "GGGGGGGGGG",
-            ["E"] = "CCCCCCCCCC",
-            ["F"] = "CCCCCCCCCC",
+            ["E"] = "CCCCCCCCCCCCCCCC",
+            ["F"] = "CCCCCCCCTTTTTTTT",
+            ["A"] = "AAAAAAAAAAAAAAAA",
+            ["B"] = "AAAAAAAAAAAAAAAA",
+            ["C"] = "GGGGGGGGGGGGGGGG",
+            ["D"] = "GGGGGGGGGGGGGGGG",
         };
 
         // Act
         var support = PhylogeneticAnalyzer.Bootstrap(
-            sequences, replicates: 50, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.JukesCantor,
+            sequences, replicates: 50, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance,
             treeMethod: PhylogeneticAnalyzer.TreeMethod.NeighborJoining, seed: Seed);
 
         // Assert — exactly the three pair-clades, each at full support; no spurious union clade.
@@ -226,10 +228,11 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
         };
 
         // Act
-        var support = PhylogeneticAnalyzer.Bootstrap(sequences, replicates: 10, seed: Seed);
+        var support = PhylogeneticAnalyzer.Bootstrap(
+            sequences, replicates: 10, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: Seed);
 
         // Reference (original-data) tree's non-trivial clades, computed the same way Bootstrap does.
-        var refTree = PhylogeneticAnalyzer.BuildTree(sequences);
+        var refTree = PhylogeneticAnalyzer.BuildTree(sequences, PhylogeneticAnalyzer.DistanceMethod.PDistance);
         var expectedClades = NonTrivialCladeKeys(refTree.Root);
 
         // Assert
@@ -251,8 +254,10 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
         };
 
         // Act
-        var first = PhylogeneticAnalyzer.Bootstrap(sequences, replicates: 25, seed: Seed);
-        var second = PhylogeneticAnalyzer.Bootstrap(sequences, replicates: 25, seed: Seed);
+        var first = PhylogeneticAnalyzer.Bootstrap(
+            sequences, replicates: 25, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: Seed);
+        var second = PhylogeneticAnalyzer.Bootstrap(
+            sequences, replicates: 25, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: Seed);
 
         // Assert
         Assert.Multiple(() =>
@@ -280,8 +285,10 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
         };
 
         // Act
-        var s1 = PhylogeneticAnalyzer.Bootstrap(sequences, replicates: replicates, seed: 1);
-        var s7 = PhylogeneticAnalyzer.Bootstrap(sequences, replicates: replicates, seed: 7);
+        var s1 = PhylogeneticAnalyzer.Bootstrap(
+            sequences, replicates: replicates, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: 1);
+        var s7 = PhylogeneticAnalyzer.Bootstrap(
+            sequences, replicates: replicates, distanceMethod: PhylogeneticAnalyzer.DistanceMethod.PDistance, seed: 7);
 
         // Assert
         Assert.Multiple(() =>

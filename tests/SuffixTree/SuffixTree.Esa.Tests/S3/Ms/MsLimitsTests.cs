@@ -94,10 +94,12 @@ public class MsLimitsTests
     }
 
     [Test]
-    public void TheStatedLimits_AreConsistentWithTheSlopesOfThePyramids()
+    public void TheStatedLimits_AreNotAboveTheLargestMeasuredCellThatHolds_AndTheWideOneIsBelowTheNarrowOne()
     {
-        // a heap pyramid of the 32-bit form costs 4 bytes per block of 32 entries and a little more for the upper levels, the wide form 8: the limits scale by the inverse of the slope
-        double ratio = (double)MatchingStatistics.MaxHeapPyramidSymbolsWide / MatchingStatistics.MaxHeapPyramidSymbols;
-        Assert.That(ratio, Is.InRange(0.3, 0.9));
+        // the registered rule of row R7 (c): the stated n is the rounded line, never above the largest measured n that holds: 5 x 10^8 (217.9 MB, three processes) for the 32-bit form, 10^8 (179.5 MB) for the wide form
+        Assert.That(MatchingStatistics.MaxHeapPyramidSymbols, Is.LessThanOrEqualTo(500_000_000));
+        Assert.That(MatchingStatistics.MaxHeapPyramidSymbolsWide, Is.LessThanOrEqualTo(100_000_000));
+        Assert.That(MatchingStatistics.MaxHeapPyramidSymbolsWide, Is.LessThan(MatchingStatistics.MaxHeapPyramidSymbols), "a heap pyramid of the wide form costs more per symbol");
+        Assert.That(MatchingStatistics.MaxHeapPyramidSymbolsWide, Is.GreaterThan(10_000_000));
     }
 }

@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "VariantCaller.FindInsertions",
   "docRef": "Seqeron.Genomics.Annotation/VariantCaller.cs#L188",
-  "description": "Detect only insertions between two DNA sequences.",
+  "description": "Detect only insertions between two DNA sequences (affine-gap alignment; one variant per inserted block, referenceAllele '-').",
   "inputSchema": {
     "type": "object",
     "properties": {

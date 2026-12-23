@@ -3,7 +3,7 @@
 **Test Unit ID:** CHROM-KARYO-001  
 **Area:** Chromosome Analysis  
 **Title:** Karyotype Analysis  
-**Date:** 2026-03-08  
+**Date:** 2026-12-22  
 **Status:** Complete  
 
 ---
@@ -13,11 +13,12 @@
 ### Canonical Methods (Deep Testing Required)
 | Method | Class | Type |
 |--------|-------|------|
-| `AnalyzeKaryotype(chromosomes, ploidy)` | ChromosomeAnalyzer | Canonical |
-| `DetectPloidy(depths, expected)` | ChromosomeAnalyzer | Canonical |
+| `AnalyzeKaryotype(chromosomes, ploidy, expectedSexCount, expectedAutosomes)` | ChromosomeAnalyzer | Canonical |
+| `DetectPloidy(depths, expected, maxPloidy)` | ChromosomeAnalyzer | Canonical |
+| `EstimatePloidyFromSegmentedDepth(depths, min, max, step, prior)` | ChromosomeAnalyzer | Canonical |
 
 ### Wrappers/Delegates (Smoke Tests Only)
-None identified.
+MCP `analyze_karyotype`, `detect_ploidy`.
 
 ---
 
@@ -39,6 +40,13 @@ None identified.
 | M10 | Tetraploid context: 3 copies = Trisomy (absolute count) | Terminology is absolute, not relative | Wikipedia Aneuploidy |
 | M11 | Disomy (2 copies) uses correct ISCN nomenclature in non-diploid context | 2 copies = Disomy per standard nomenclature | Wikipedia Aneuploidy |
 
+| M12 | 45,X; 47,XXX/XXY/XYY; 48,XXYY; 49,XXXXY are reported by total sex-chromosome number; XX/XY/ZW are not | Sex-chromosome aneuploidies are named by total number | PMC10491423 |
+| M13 | Versionless RefSeq accessions are separate chromosomes; `_-1`, `_ 2` are not copy suffixes | RefSeq format: 2 letters, `_`, ≥ 6 digits | NLM RefSeq documentation |
+| M14 | Missing expected autosome → Nullisomy | 0 copies | Wikipedia Nullisomic |
+| M15 | Median and rounding agree with numpy | Oracle script | numpy; `tools/review/oracles/B19/karyo_ploidy_oracle.py` |
+| M16 | NaN / infinite / negative depth, non-positive expected depth, ploidy < 1 throw | No defined ploidy | Definition of the median ratio |
+| M17 | `EstimatePloidyFromSegmentedDepth` equals Ginkgo on 7 profiles (with and without prior) | Reference implementation | Ginkgo `scripts/process.R` |
+
 ### Should Tests
 
 | ID | Test | Rationale |
@@ -49,12 +57,15 @@ None identified.
 | S4 | DetectPloidy with haploid depth returns ploidy 1 | Ratio = 0.5 → ploidy 1, confidence 1.0 |
 | S5 | DetectPloidy between-ploidy ratio reduces confidence | Confidence = 1.0 − |ratio×2 − ploidy| × 2 |
 | S6 | AnalyzeKaryotype with custom ploidy level works | Support for polyploid organisms |
+| S7 | `expectedSexChromosomeCount` overrides the default (X0 = 1) | Other sex-determination systems |
+| S8 | `maxPloidy` raises the clamp (6× → 12) | Higher polyploids |
+| S9 | U+017F is not read as S by the folds of the class (`ChromosomeAnalyzer_AsciiFold_Tests`); HOR and SF still inherit the fold of `SequenceAligner` (B09) | `SequenceCase` contract |
 
 ### Could Tests
 
 | ID | Test | Rationale |
 |----|------|-----------|
-| C1 | DetectPloidy handles extreme ploidy values | Clamp to [1, 8] |
+| C1 | DetectPloidy handles extreme ploidy values | Clamp to [1, maxPloidy], default 8 |
 | C2 | AnalyzeKaryotype with multiple aneuploidies | Multiple abnormalities |
 
 ---
@@ -68,7 +79,7 @@ None identified.
 4. `HasAneuploidy == Abnormalities.Count > 0`
 
 ### DetectPloidy Invariants
-1. `PloidyLevel ∈ [1, 8]`
+1. `PloidyLevel ∈ [1, maxPloidy]`
 2. `Confidence ∈ [0, 1]`
 3. Uniform depth data → high confidence
 4. Empty input → (2, 0) default
@@ -85,7 +96,9 @@ None identified.
 | Boundary | Ploidy ratio at 0.5 | Haploid (1) | ✓ |
 | Boundary | Ploidy ratio at 1.0 | Diploid (2) | ✓ |
 | Boundary | Ploidy ratio at 2.0 | Tetraploid (4) | ✓ |
-| Error | Very high ploidy | Clamped to 8 | ✓ |
+| Error | Very high ploidy | Clamped to maxPloidy | ✓ |
+| Boundary | No sex chromosome in the input | Not assessed unless a count is expected | ✓ |
+| Error | NaN / infinite / negative depth | ArgumentException | ✓ |
 
 ---
 
@@ -147,3 +160,4 @@ None.
 2. **D2:** Use Assert.Multiple for invariant checking to catch all violations
 3. **D3:** Default ploidy for empty input is (2, 0) — diploid is most common; zero confidence signals no data
 4. **D4:** Aneuploidy terminology uses absolute copy count per ISCN / Wikipedia Aneuploidy standard
+5. **D5:** Sex chromosomes are assessed by total number; this replaces the earlier exclusion, which contradicted the Evidence row "Turner syndrome (45,X) → Monosomy"

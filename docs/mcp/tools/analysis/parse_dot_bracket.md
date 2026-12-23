@@ -22,7 +22,7 @@ Unpaired symbols (`.`, `,`, `-`, `:`, `_`, `~`) are skipped. Each pair is
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L2173](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2173)
+- Source: [RnaSecondaryStructure.cs#L2237](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2237)
 
 ## Input Schema
 

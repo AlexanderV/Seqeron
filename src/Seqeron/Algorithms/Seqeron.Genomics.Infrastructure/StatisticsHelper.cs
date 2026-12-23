@@ -533,8 +533,11 @@ namespace Seqeron.Genomics.Infrastructure
         /// <c>ℓ/n − (1/(2·C·n))‖w‖²</c>, so λ = 1/(C·n)). The objective is strictly concave in the penalised coefficients, so
         /// the optimum is unique (and finite even for separable data or collinear penalised columns). Start θ = 0;
         /// each Newton step <c>(XᵀWX/n + λ·P)·δ = Xᵀ(y − μ)/n − λ·P·β</c> (P = diag(1 except the intercept)) is halved
-        /// (≤ 50 times) until the objective does not decrease; stops when the largest coefficient change is &lt; 1e−13 or
-        /// no ascent is possible (or after <paramref name="maxIterations"/>, default 200).
+        /// (≤ 50 times) until the objective does not decrease. Once the predicted gain <c>gradᵀδ</c> is below
+        /// 1e−10·(1 + |objective|), objective differences are rounding noise (they would freeze the coefficients about
+        /// √ε short of the optimum), so full Newton steps are taken while they keep shrinking. Stops when the largest
+        /// coefficient change is &lt; 1e−13, when that step stops shrinking or when no ascent is possible (or after
+        /// <paramref name="maxIterations"/>, default 200).
         /// </summary>
         /// <param name="x">Design matrix (n × p), the intercept as an explicit column.</param>
         /// <param name="y">Binary response (length n); a value &gt; 0.5 counts as 1.</param>
@@ -592,6 +595,7 @@ namespace Seqeron.Genomics.Infrastructure
             double current = Objective(theta);
             int iteration = 0;
             bool converged = false;
+            double previousNewtonSize = double.PositiveInfinity;
             while (iteration < maxIterations)
             {
                 iteration++;
@@ -615,6 +619,24 @@ namespace Seqeron.Genomics.Infrastructure
 
                 if (!TrySolveSymmetricPositiveDefinite(info, grad, 0.0, out var step))
                     throw new InvalidOperationException("The penalised logistic Hessian is singular (collinear unpenalised columns).");
+
+                double predictedGain = 0, size = 0;
+                for (int a = 0; a < p; a++)
+                {
+                    predictedGain += grad[a] * step[a];
+                    size = Math.Max(size, Math.Abs(step[a]));
+                }
+                if (predictedGain < 1e-10 * (1 + Math.Abs(current)))
+                {
+                    // Quadratic-convergence region: the line search cannot resolve the gain, the gradient still can.
+                    if (size >= previousNewtonSize) { converged = true; break; } // rounding floor of the gradient
+                    previousNewtonSize = size;
+                    for (int a = 0; a < p; a++) theta[a] += step[a];
+                    current = Objective(theta);
+                    if (size < 1e-13) { converged = true; break; }
+                    continue;
+                }
+                previousNewtonSize = double.PositiveInfinity;
 
                 double scale = 1.0, next = double.NegativeInfinity;
                 var trial = new double[p];

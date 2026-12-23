@@ -131,6 +131,9 @@ File: `RnaSecondaryStructure_WindowMfe_Tests.cs`. Oracles: the independent fold 
 | WM-010 | `UnknownBases_DnaAndCase` | N handled as in the global fold; DNA/lower = RNA/upper | contract |
 | WM-011 | `Contracts` | null/empty/short/max<min → empty; min<1, step<1, temperature ≤ 0/NaN/∞ → ArgumentOutOfRange at call time | contract |
 | WM-012 | `LongSequence_ChunkBoundary` | 1500 nt (two chunks): window count exact; windows around the chunk boundary and the ends = independent fold | contract |
+| WM-014 | `StructureTracedFromSharedTables_EqualsIndependentFold_AllWindows` / `_ChunkBoundaryAndLongWindows` | `Structure` of every window (traced from the shared tables) = `CalculateMfeStructure(window)` pairs / dot-bracket / energy; 300 random sequences (uniform, GC-rich, G,U-rich: window-end d2 terms, GU-closure start rows), short windows, chunk boundary, 60–100 nt windows | contract |
+| WM-015 | `Structure_ReadAfterEnumerationMovedOn_IsIdentical_AndCached` | stale read (ToList / abandoned enumerator) falls back to the refold with the identical result; cached instance | contract |
+| WM-016 | `Structure_ReadDuringEnumeration_DoesNotChangeLaterWindows` | reading structures mid-enumeration leaves later windows unchanged | contract |
 | WM-013 | `Benchmark_AllWindows_n600_L60to100` (Explicit) | all windows far below the sum of independent folds (ratio < 0.5 asserted; measured 0.002) | timing |
 
 ### 4.6 Audit round 2, WP-J: sparse / pairless inputs (R1) and cancellation (R2)

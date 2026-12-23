@@ -130,10 +130,10 @@ public class BedParserMutationTests
         FilterByRegion(recs, "chr1", 20, 40).Select(r => r.Name).Should().Equal("b");
     }
 
-    // ── Intersect: half-open intersection with field coalescing (a ?? b) ───────────────
+    // ── Intersect: half-open intersection reporting A's own fields (bedtools intersect) ───
 
     [Test]
-    public void Intersect_ComputesOverlapAndCoalescesFieldsLeftThenRight()
+    public void Intersect_ComputesOverlapAndKeepsAFields()
     {
         var a = new[] { new BedRecord("chr1", 10, 30, Name: "A", Score: null, Strand: '+') };
         var b = new[] { new BedRecord("chr1", 20, 40, Name: "B", Score: 5, Strand: '-') };
@@ -142,22 +142,23 @@ public class BedParserMutationTests
 
         res.ChromStart.Should().Be(20);     // max(10,20)
         res.ChromEnd.Should().Be(30);       // min(30,40)
-        res.Name.Should().Be("A");          // a.Name ?? b.Name
-        res.Score.Should().Be(5);           // a.Score(null) ?? b.Score
-        res.Strand.Should().Be('+');        // a.Strand ?? b.Strand
+        res.Name.Should().Be("A");
+        res.Score.Should().BeNull();        // A has no score; B's is never copied
+        res.Strand.Should().Be('+');
     }
 
     [Test]
-    public void Intersect_CoalescesFromBWhenAFieldsMissing()
+    public void Intersect_NeverCopiesBFieldsWhenAFieldsMissing()
     {
+        // bedtools 2.31.1: `intersect -a "chr1 10 30" -b "chr1 20 40 B2 9 -"` prints "chr1 20 30" (A is BED3).
         var a = new[] { new BedRecord("chr1", 10, 30, Name: null, Score: 7, Strand: null) };
         var b = new[] { new BedRecord("chr1", 20, 40, Name: "B2", Score: 9, Strand: '-') };
 
         var res = Intersect(a, b).Single();
 
-        res.Name.Should().Be("B2");         // a.Name(null) ?? b.Name
-        res.Score.Should().Be(7);           // a.Score ?? b.Score
-        res.Strand.Should().Be('-');        // a.Strand(null) ?? b.Strand
+        res.Name.Should().BeNull();
+        res.Score.Should().Be(7);
+        res.Strand.Should().BeNull();
     }
 
     [Test]
