@@ -303,6 +303,69 @@ public class PopulationTools
         return new FStatisticsResult(NullIfNotFinite(r.Fst), NullIfNotFinite(r.Fis), NullIfNotFinite(r.Fit), r.Population1, r.Population2);
     }
 
+    [McpServerTool(Name = "weir_cockerham_fst", Title = "Population — Weir & Cockerham F-statistics (any number of populations, multi-allelic)", ReadOnly = true)]
+    [Description("Weir & Cockerham (1984) estimators theta (Fst), F (Fit) and f (Fis) from diploid genotypes of two or more populations at loci with any number of alleles: variance components a, b, c per allele, summed over alleles and loci (hierfstat wc, scikit-allel weir_cockerham_fst). A genotype is [allele1, allele2]; a negative allele is missing and leaves the individual out of that locus. Loci with fewer than two populations or mean sample size <= 1 are skipped; null when undefined.")]
+    public static WeirCockerhamFstResult WeirCockerhamFst(
+        [Description("Loci; each has a population list with the diploid genotypes [allele1, allele2] of that population (alleles are non-negative integers, negative = missing).")] GenotypeLocusItem[] loci)
+    {
+        var r = PopulationGeneticsAnalyzer.CalculateWeirCockerham(ToLocusGenotypes(loci));
+        var items = r.Loci.Select(l => new WeirCockerhamLocusItem(
+            l.LocusIndex, loci[l.LocusIndex].LocusId, l.Analysed, l.PopulationsWithData, l.IndividualsGenotyped,
+            NullIfNotFinite(l.MeanSampleSize), NullIfNotFinite(l.Fst), NullIfNotFinite(l.Fit), NullIfNotFinite(l.Fis),
+            NullIfNotFinite(l.A), NullIfNotFinite(l.B), NullIfNotFinite(l.C),
+            l.Alleles.Select(a => new WeirCockerhamAlleleItem(a.Allele, NullIfNotFinite(a.A), NullIfNotFinite(a.B), NullIfNotFinite(a.C))).ToList()))
+            .ToList();
+        return new WeirCockerhamFstResult(
+            NullIfNotFinite(r.Fst), NullIfNotFinite(r.Fit), NullIfNotFinite(r.Fis),
+            NullIfNotFinite(r.A), NullIfNotFinite(r.B), NullIfNotFinite(r.C), r.LociAnalysed, items);
+    }
+
+    [McpServerTool(Name = "nei_gst", Title = "Population — Nei & Chesser gene diversities and Gst", ReadOnly = true)]
+    [Description("Gene diversities Ho, Hs, Ht, Dst and Nei's Gst = (Ht - Hs)/Ht for two or more populations and multi-allelic loci, with Hedrick's standardized G'st and Jost's D from the same Hs, Ht. estimator 'neichesser' (default): Nei & Chesser (1983) with observed heterozygosity (hierfstat basic.stats); 'allelesampling': 2n-gamete form without Ho (R package mmod Gst_Nei, Gst_Hedrick, D_Jost). Overall values use the means over loci. null when undefined.")]
+    public static NeiGstResultItem NeiGst(
+        [Description("Loci; each has a population list with the diploid genotypes [allele1, allele2] of that population (negative allele = missing).")] GenotypeLocusItem[] loci,
+        [Description("Estimator: neichesser (default) or allelesampling; case-insensitive.")] string? estimator = "neichesser")
+    {
+        var kind = NormalizeOption(estimator) switch
+        {
+            "" or "neichesser" or "neichesser1983" => PopulationGeneticsAnalyzer.GeneDiversityEstimator.NeiChesser1983,
+            "allelesampling" or "mmod" => PopulationGeneticsAnalyzer.GeneDiversityEstimator.AlleleSampling,
+            _ => throw new ArgumentException($"Unknown estimator '{estimator}': expected neichesser or allelesampling.", nameof(estimator)),
+        };
+
+        var r = PopulationGeneticsAnalyzer.CalculateNeiGst(ToLocusGenotypes(loci), kind);
+        return new NeiGstResultItem(
+            kind == PopulationGeneticsAnalyzer.GeneDiversityEstimator.NeiChesser1983 ? "neichesser" : "allelesampling",
+            r.Populations, r.LociAnalysed, ToItem(r.Overall),
+            r.Loci.Select((l, i) => new GeneDiversityLocusItem(i, loci[i].LocusId, ToItem(l))).ToList());
+    }
+
+    private static GeneDiversityItem ToItem(PopulationGeneticsAnalyzer.GeneDiversityStatistics s) => new(
+        NullIfNotFinite(s.Ho), NullIfNotFinite(s.Hs), NullIfNotFinite(s.Ht), NullIfNotFinite(s.Dst),
+        NullIfNotFinite(s.Dstp), NullIfNotFinite(s.Htp), NullIfNotFinite(s.Gst), NullIfNotFinite(s.GstPrime),
+        NullIfNotFinite(s.GstHedrick), NullIfNotFinite(s.DJost), NullIfNotFinite(s.Fis));
+
+    private static IReadOnlyList<IReadOnlyList<IReadOnlyList<(int Allele1, int Allele2)>>> ToLocusGenotypes(GenotypeLocusItem[] loci)
+    {
+        ArgumentNullException.ThrowIfNull(loci);
+        return loci.Select(locus =>
+        {
+            if (locus?.Populations is null)
+                throw new ArgumentException("Every locus needs a populations list.");
+            return (IReadOnlyList<IReadOnlyList<(int, int)>>)locus.Populations.Select(pop =>
+            {
+                if (pop?.Genotypes is null)
+                    throw new ArgumentException("Every population needs a genotypes list.");
+                return (IReadOnlyList<(int, int)>)pop.Genotypes.Select(g =>
+                {
+                    if (g is null || g.Length != 2)
+                        throw new ArgumentException("A diploid genotype has exactly two alleles: [allele1, allele2].");
+                    return (g[0], g[1]);
+                }).ToList();
+            }).ToList();
+        }).ToList();
+    }
+
     // Option strings are matched ignoring case, surrounding blanks, '-' and '_'; null means the default.
     private static string NormalizeOption(string? value) =>
         (value ?? string.Empty).Trim().ToLowerInvariant().Replace("-", "").Replace("_", "");
@@ -379,6 +442,61 @@ public class PopulationTools
         var ihs = PopulationGeneticsAnalyzer.CalculateIHS(ehh0, ehh1, positions);
         return new IhsResult(NullIfNotFinite(ihs));
     }
+
+    [McpServerTool(Name = "ihs_from_haplotypes", Title = "Population — iHS from phased haplotypes", ReadOnly = true)]
+    [Description("Unstandardized iHS = ln(iHH_ancestral / iHH_derived) (Voight et al. 2006 sign) at a focal SNP from phased haplotype strings (one allele per marker, '0' ancestral, '1' derived at the core). EHH is integrated by the trapezoid rule up to minEhh, with Voight's edge, gap and MAF rules (scikit-allel ihs, rehh). Missing alleles ('.' and '?' by default) follow missingAlleleHandling: assume_shared (scikit-allel: pairs keep sharing across a missing allele, default) or exclude_chromosome (rehh: the chromosome leaves its haplotype group). Values are null when undefined.")]
+    public static HaplotypeIhsResult IhsFromHaplotypes(
+        [Description("Phased haplotypes, one string per chromosome; equal length, one character per marker.")] string[] haplotypes,
+        [Description("Marker positions (strictly increasing), one per character.")] int[] positions,
+        [Description("Index of the focal SNP.")] int coreIndex,
+        [Description("Stop where EHH reaches this value (default 0.05).")] double minEhh = 0.05,
+        [Description("Integrate to the chromosome edge when EHH has not decayed (default false: null).")] bool includeEdges = false,
+        [Description("The iHS is null unless the minor allele frequency exceeds this (default 0.05).")] double minMaf = 0.05,
+        [Description("Gaps wider than this are rescaled (default 20000); null disables.")] double? gapScale = 20000,
+        [Description("Null result when a gap wider than this is crossed (default 200000); null disables.")] double? maxGap = 200000,
+        [Description("Optional genetic-map positions (same length) to integrate over.")] double[]? mapPositions = null,
+        [Description("Missing alleles: assume_shared (default) or exclude_chromosome.")] string? missingAlleleHandling = "assume_shared",
+        [Description("Characters read as missing (default \".?\"); must not contain 0 or 1.")] string? missingAlleles = PopulationGeneticsAnalyzer.DefaultMissingAlleles)
+    {
+        var options = new PopulationGeneticsAnalyzer.IhsOptions
+        {
+            MinEhh = minEhh,
+            IncludeEdges = includeEdges,
+            MinMaf = minMaf,
+            GapScale = gapScale,
+            MaxGap = maxGap,
+            MissingData = ParseMissingHandling(missingAlleleHandling),
+            MissingAlleles = missingAlleles ?? PopulationGeneticsAnalyzer.DefaultMissingAlleles,
+        };
+        var r = PopulationGeneticsAnalyzer.CalculateIHS(haplotypes, positions, coreIndex, options, mapPositions);
+        return new HaplotypeIhsResult(
+            NullIfNotFinite(r.UnstandardizedIHS), NullIfNotFinite(r.IhhAncestral), NullIfNotFinite(r.IhhDerived), r.DerivedAlleleFrequency);
+    }
+
+    [McpServerTool(Name = "ehh_decay", Title = "Population — EHH decay from a core SNP", ReadOnly = true)]
+    [Description("Extended haplotype homozygosity (EHH) of the chromosomes carrying coreAllele at the core marker, at every marker moving away in both directions (1 at the core; Sabeti et al. 2002; scikit-allel ehh_decay; rehh calc_ehh). Missing alleles ('.' and '?' by default) follow missingAlleleHandling: assume_shared (scikit-allel ihs) or exclude_chromosome (rehh). null where undefined (fewer than two chromosomes).")]
+    public static EhhDecayResult EhhDecay(
+        [Description("Phased haplotypes, one string per chromosome; equal length.")] string[] haplotypes,
+        [Description("Index of the core marker.")] int coreIndex,
+        [Description("Core allele character selecting the chromosomes (e.g. \"1\").")] string coreAllele,
+        [Description("Missing alleles: assume_shared (default) or exclude_chromosome.")] string? missingAlleleHandling = "assume_shared",
+        [Description("Characters read as missing (default \".?\").")] string? missingAlleles = PopulationGeneticsAnalyzer.DefaultMissingAlleles)
+    {
+        if (string.IsNullOrEmpty(coreAllele) || coreAllele.Length != 1)
+            throw new ArgumentException("coreAllele must be a single character.", nameof(coreAllele));
+        var missing = missingAlleles ?? PopulationGeneticsAnalyzer.DefaultMissingAlleles;
+        var curve = PopulationGeneticsAnalyzer.CalculateEhhDecay(
+            haplotypes, coreIndex, coreAllele[0], ParseMissingHandling(missingAlleleHandling), missing);
+        int carriers = haplotypes.Count(h => h[coreIndex] == coreAllele[0] && !missing.Contains(coreAllele[0]));
+        return new EhhDecayResult(carriers, curve.Select(NullIfNotFinite).ToList());
+    }
+
+    private static PopulationGeneticsAnalyzer.MissingAlleleHandling ParseMissingHandling(string? value) => NormalizeOption(value) switch
+    {
+        "" or "assumeshared" => PopulationGeneticsAnalyzer.MissingAlleleHandling.AssumeShared,
+        "excludechromosome" => PopulationGeneticsAnalyzer.MissingAlleleHandling.ExcludeChromosome,
+        _ => throw new ArgumentException($"Unknown missingAlleleHandling '{value}': expected assume_shared or exclude_chromosome.", nameof(value)),
+    };
 
     [McpServerTool(Name = "scan_selection_signals", Title = "Population — Scan Selection Signals", ReadOnly = true)]
     [Description("Scan genomic regions for selection signals using Tajima's D, Fst, and iHS thresholds. Emits one signal per crossing test per region. pValue is the two-sided normal tail 2Φ(−|z|) for TajimasD and (standardized) iHS, and null for Fst (a bare Fst has no sourced null distribution).")]
