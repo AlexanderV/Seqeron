@@ -102,7 +102,7 @@ public class ResourceCatalog_Get_Tests
     [Test]
     public void Get_UnknownId_ThrowsKeyNotFound()
     {
-        Assert.That(() => ResourceCatalog.Get("no.such.resource"), Throws.InstanceOf<KeyNotFoundException>(), "TestSpec section 2: KeyNotFoundException if unknown");
+        Assert.That(() => ResourceCatalog.Get("no.such.resource"), NUnit.Framework.Throws.InstanceOf<KeyNotFoundException>(), "TestSpec section 2: KeyNotFoundException if unknown");
     }
 
     // The catalogue holds the inventory rows with unique ids.
@@ -151,9 +151,9 @@ public class ResourceCatalog_Get_Tests
         const string sha = "768e360832b3d45dfe9d5e8cde4ffcb90abdb87773ca65f3a86ba7cc20f614db";
         Assert.Multiple(() =>
         {
-            Assert.That(() => new ChecksumPin(ChecksumAlgorithm.Sha256, sha, null), Throws.InstanceOf<ArgumentException>(), "sha256 without size (S10.3)");
-            Assert.That(() => new ChecksumPin(ChecksumAlgorithm.Md5, "d41d8cd98f00b204e9800998ecf8427e", 160356140L), Throws.InstanceOf<ArgumentException>(), "size without sha256 (S10.3)");
-            Assert.That(() => new ChecksumPin(ChecksumAlgorithm.Sha256, sha, 160356140L), Throws.Nothing, "both together is the published form (S10.3)");
+            Assert.That(() => new ChecksumPin(ChecksumAlgorithm.Sha256, sha, null), NUnit.Framework.Throws.InstanceOf<ArgumentException>(), "sha256 without size (S10.3)");
+            Assert.That(() => new ChecksumPin(ChecksumAlgorithm.Md5, "d41d8cd98f00b204e9800998ecf8427e", 160356140L), NUnit.Framework.Throws.InstanceOf<ArgumentException>(), "size without sha256 (S10.3)");
+            Assert.That(() => new ChecksumPin(ChecksumAlgorithm.Sha256, sha, 160356140L), NUnit.Framework.Throws.Nothing, "both together is the published form (S10.3)");
         });
     }
 
