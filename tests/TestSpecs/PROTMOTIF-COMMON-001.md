@@ -5,7 +5,7 @@
 **Algorithm:** Common Motif Finding (`ProteinMotifFinder.FindCommonMotifs`)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-14
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -22,6 +22,8 @@
 | 5 | PROSITE PS00017 (ATP_GTP_A / P-loop) | 2 | https://prosite.expasy.org/PS00017 | 2026-06-14 |
 | 6 | ScanProsite documentation (syntax, overlap, coordinates) | 2 | https://prosite.expasy.org/scanprosite/scanprosite_doc.html | 2026-06-14 |
 | 7 | Sigrist et al. 2013, New and continuing developments at PROSITE | 1 | https://doi.org/10.1093/nar/gks1067 | 2026-06-14 |
+| 8 | `prosite.dat` release 2026_04, 13 entries; `ps_scan.pl` 1.91 (executed) | 2 | oracle `tools/review/oracles/B14/common_motifs_ps_scan_oracle.pl` | 2026-12-23 |
+| 9 | Consensus papers of NLS1, NES1, SIM1, WW1, SH3_1 | 1 | see Evidence, "Review 2026-12-23" | 2026-12-23 |
 
 ### 1.2 Key Evidence Points
 
@@ -47,7 +49,8 @@
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
 | `FindCommonMotifs(string proteinSequence)` | ProteinMotifFinder | Canonical | Scans all `CommonMotifs` PROSITE-style patterns; aggregates matches |
-| `FindMotifByPattern(...)` | ProteinMotifFinder | Internal | Per-pattern engine; canonical under PROTMOTIF-PATTERN-001 — not re-tested here |
+| `CommonMotifs` | ProteinMotifFinder | Data | 13 PROSITE entries + 5 literature consensus patterns |
+| `ScanProsite(...)` | ProteinMotifFinder | Internal | Per-pattern engine (private), shared with `FindMotifByProsite`; tested under PROTMOTIF-PROSITE-001 / PROTMOTIF-PATTERN-001 |
 
 ---
 
@@ -80,6 +83,11 @@
 | M9 | Null_ReturnsEmpty | null input | empty sequence | trivial guard |
 | M10 | Empty_ReturnsEmpty | "" input | empty sequence | trivial guard |
 
+| M11 | PrositeEntries | accession, ID and PA line of the 13 PROSITE entries | equal to `prosite.dat` 2026_04 | source 8 |
+| M12 | LiteratureEntries | NLS1, NES1, SIM1, WW1, SH3_1 | equal to the published consensus | source 9 |
+| M13 | KnownSites | SRC Tyr-419, SV40 NLS, PKI NES, PIAS SIM, PY motif, class I SH3 ligand | complete hit lists of `ps_scan` | source 8 |
+| M14 | TyrPhosphoSite2 | `KAAADAAY`, `RAAAEAAY` / `KAADAAAY`, `KAAAAAAY` | 1, 1 / 0, 0 PS60007 hits | source 8 |
+
 ### 4.2 SHOULD Tests (Important edge cases)
 
 | ID | Test Case | Description | Expected Outcome | Notes |
@@ -93,6 +101,7 @@
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
 | C1 | Determinism | two calls on same input | identical ordered results | INV-4 |
+| C3 | StoredRegexes | keys, accessions and `RegexPattern` agree with `ConvertPrositeToRegex(Pattern)` | equal | internal consistency |
 | C2 | CaseInsensitive | lowercase `aargdkk` finds RGD | 1 RGD match | implementation upcases input |
 
 ---
@@ -133,7 +142,7 @@
 
 | File | Role | Test Count |
 |------|------|------------|
-| `ProteinMotifFinder_FindCommonMotifs_Tests.cs` | PROTMOTIF-COMMON-001 canonical | 15 |
+| `ProteinMotifFinder_FindCommonMotifs_Tests.cs` | PROTMOTIF-COMMON-001 canonical | 28 |
 
 ### 5.5 Phase 7 Work Queue
 
@@ -177,6 +186,11 @@
 | S3 | ✅ Covered | `FindCommonMotifs_SequenceWithNoMotif_ReturnsEmpty` |
 | C1 | ✅ Covered | `FindCommonMotifs_SameInput_IsDeterministic` |
 | C2 | ✅ Covered | `FindCommonMotifs_LowercaseInput_FindsSite` |
+| M11 | ✅ Covered | `CommonMotifs_PrositeEntries_EqualPrositeRelease202604` |
+| M12 | ✅ Covered | `CommonMotifs_LiteratureEntries_EqualPublishedConsensus` |
+| M13 | ✅ Covered | `FindCommonMotifs_KnownSites_MatchPsScan` (6 cases) |
+| M14 | ✅ Covered | `FindCommonMotifs_TyrPhosphoSite2_NeedsAcidicResidueThreeBeforeTyr` (4 cases) |
+| C3 | ✅ Covered | `CommonMotifs_KeysAndStoredRegexes_AreConsistent` |
 
 ---
 
