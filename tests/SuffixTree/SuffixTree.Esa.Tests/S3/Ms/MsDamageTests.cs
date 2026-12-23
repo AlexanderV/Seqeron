@@ -87,15 +87,16 @@ public class MsDamageTests
         Assert.That(detected, Is.GreaterThan(images / 2), "most single-entry damages are met by the walk of the suffixes and are named");
     }
 
+    /// <summary>The text, and what the checks of the link meet today: at least this many damaged containers named (<c>detected</c>), at least this many calls that raised, and at most this many wrong answers (a count that the reader's Header level does not promise to be zero).</summary>
     public static IEnumerable<TestCaseData> PyramidTexts()
     {
-        yield return new TestCaseData(StringFamilies.RandomDna(400, 11)).SetArgDisplayNames("dna 400");
-        yield return new TestCaseData(string.Concat(Enumerable.Repeat("abcab", 80))).SetArgDisplayNames("(abcab)^80");
-        yield return new TestCaseData(new string('a', 300)).SetArgDisplayNames("a^300");
+        yield return new TestCaseData(StringFamilies.RandomDna(400, 11), 14, 42, 366).SetArgDisplayNames("dna 400");
+        yield return new TestCaseData(string.Concat(Enumerable.Repeat("abcab", 80)), 7, 705, 0).SetArgDisplayNames("(abcab)^80");
+        yield return new TestCaseData(new string('a', 300), 0, 0, 0).SetArgDisplayNames("a^300");
     }
 
     [TestCaseSource(nameof(PyramidTexts))]
-    public void ADamagedPyramidEntry_IsRefusedAtTheLevelStructure_AndWalkedAtTheLevelHeaderWithNothingButInvalidDataAsAnException(string text)
+    public void ADamagedPyramidEntry_IsRefusedAtTheLevelStructure_AndWalkedAtTheLevelHeaderWithNothingButInvalidDataAsAnException(string text, int minDetected, int minCalls, int maxWrong)
     {
         // the container carries the RMQ section; one entry of its first level is made smaller (a block that claims a value below its true minimum: a border where there is none) or larger (a border that is skipped)
         byte[] clean = SesaTestFile.Image(LcpChildCase.Of(text), psi: true, rmq: true);
@@ -107,7 +108,7 @@ public class MsDamageTests
         foreach (string q in queries) expected[q] = MsRun.Events(memory, q, MsVariant.Public);
         string dir = Path.Combine(Path.GetTempPath(), "ms-damage-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
-        int images = 0, detected = 0, wrong = 0;
+        int images = 0, detected = 0, wrong = 0, calls = 0;
         string firstWrong = string.Empty;
         try
         {
@@ -144,6 +145,7 @@ public class MsDamageTests
                             catch (InvalidDataException)
                             {
                                 caught = true;
+                                calls++;
                             }
                         }
                     }
@@ -157,7 +159,10 @@ public class MsDamageTests
             Directory.Delete(dir, true);
         }
 
-        TestContext.Out.WriteLine($"S34-REPORT definition=damaged-pyramid text={text.Length} images={images} detected={detected} wrongAnswers={wrong} first={firstWrong}");
+        TestContext.Out.WriteLine($"S34-REPORT definition=damaged-pyramid text={text.Length} images={images} detected={detected} calls={calls} wrongAnswers={wrong} first={firstWrong}");
         Assert.That(images, Is.GreaterThan(0));
+        Assert.That(detected, Is.GreaterThanOrEqualTo(minDetected), "the damaged containers that the checks of the link name");
+        Assert.That(calls, Is.GreaterThanOrEqualTo(minCalls), "the calls that they raise");
+        Assert.That(wrong, Is.LessThanOrEqualTo(maxWrong), "the wrong answers that they let through at the level Header: the reader promises the answer only from the level Structure");
     }
 }
