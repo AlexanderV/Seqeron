@@ -112,6 +112,18 @@ at both sides of each limit were also run through the original and agree. Functi
    under both classes). Single translocations identical. Reciprocal pairs: the unmodified program finds none; with its
    translocation block replaced by a restatement of the text (same author) the calls agree. One of the 16 cell lines has such a pair.
 
+### gGnome `del()` and `dup()`, fishHook (added 2026-12-23)
+
+**Opened:** the same gGnome commit and preprint; github.com/mskilab-org/fishHook @c9c8587 (GPL-2), installed and run unmodified.
+
+1. Preprint: the background is "fishHook as a Poisson model on a per sample basis"; the code calls `score(nb = FALSE)`.
+2. Oracle `sv_gGnome_simple_oracle.R`, modes `del`, `dup` (events) and `delw`, `dupw` (windows).
+3. All 6,226 windows of one cell line: counts and p-values identical (seed 42), once the chromosomes are in the program's order (those with
+   other junctions by name, then the rest).
+4. 16 cell-line graphs and 172 random genomes: 969 simple deletions, 210 rigma, 1,188 simple duplications, 264 pyrgo reported here. All identical to the program
+   except 10 genomes (12 simple events) where the program stops early because no candidate junction is left.
+5. 34 small tables at both sides of each limit: identical, except the two with one short junction (same early stop). These are the unit-test values.
+
 ### Baca et al. (2013) — ChainFinder, Cell 153:666–677 (added 2026-12-23)
 
 **Opened:** publisher PDF with the Extended Experimental Procedures (ars.els-cdn.com, supplementary file 8, 57 pages) and the author
