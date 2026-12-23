@@ -87,12 +87,12 @@ Three boundaries to draw:
 
 ### (c) Read-depth CNV calling: probes → segments → CNVs
 1. **[MCP]** `segment_copy_number`(probes, alpha=0.01, permutations=10000) → `segments[]` (CBS as DNAcopy `segment()`; copyNumber = round(2·2^meanLogR)).
-2. **[MCP]** `identify_cnvs`(segments, normalCopyNumber=2, minLength=10000) → CNV `variants[]` (Deletion below / Duplication above baseline).
+2. **[MCP]** `identify_cnvs`(segments, normalCopyNumber=2, minLength=0) → CNV `variants[]` (Deletion below / Duplication above baseline).
 - **[C# API]** `StructuralVariantAnalyzer.SegmentCopyNumber(...)` → `.IdentifyCNVs(...)`.
 - Model floor: single (non-allelic) copy number per segment, no purity model — allele-specific/tumor CN → seqeron-oncology.
 
 ### (d) Post-processing: filter → merge → genotype → annotate
-1. **[MCP]** `filter_svs`(variants, minQuality=20, minSupport=2, minLength=50, maxLength=1e8) → passing `variants` (all 4 conditions).
+1. **[MCP]** `filter_svs`(variants, minQuality=0, minSupport=0, minLength=50, maxLength=1e8) → passing `variants` (all 4 conditions).
 2. **[MCP]** `merge_overlapping_svs`(variants, overlapFraction=0.5) → `merged` (same type/chromosomes, reciprocal overlap; translocations by breakend distance).
 3. **[MCP]** `genotype_sv`(sv, refReads, altReads, totalReads) → `genotype` + `quality` (SVTyper Bayesian GT/GQ, GQ ≤ 200; ./. if no reads).
 4. **[MCP]** `annotate_svs`(variants, genes) → per-SV `affectedGenes`, `affectedExons`, `functionalImpact`, `isPathogenic`.
@@ -117,14 +117,14 @@ reads, then filter and genotype it.
 1. `find_discordant_pairs`(readPairs) → discordant pairs (large-span → deletion signature). (`.FindDiscordantPairs`)
 2. `cluster_discordant_pairs`(pairs, minSupport=2) → one Deletion SV with support + span. (`.ClusterDiscordantPairs`)
 3. `find_split_reads`(alignments) → soft-clip split reads at the same locus; `cluster_split_reads` → single-base breakpoint that should sit inside the step-2 SV span (independent evidence). (`.FindSplitReads` → `.ClusterSplitReads`)
-4. `filter_svs`(variants, minQuality=20, minSupport=2, minLength=50) → the SV passes. (`.FilterSVs`)
+4. `filter_svs`(variants, minQuality=0, minSupport=0, minLength=50) → the SV passes. (`.FilterSVs`)
 5. `genotype_sv`(sv, refReads=10, altReads=10, totalReads=20) → `0/1`, quality 44. (`.GenotypeSV`)
 ```
 Provenance
 1) find_discordant_pairs(readPairs,expectedInsertSize=400,insertSizeStdDev=50) → discordant pairs
 2) cluster_discordant_pairs(pairs,clusterDistance=500,minSupport=2) → Deletion SV (span,support)
 3) find_split_reads(alignments,minClipLength=20) → cluster_split_reads(...,minSupport=2) → breakpoint ⊂ step-2 span (cross-check)
-4) filter_svs(variants,minQuality=20,minSupport=2,minLength=50) → SV passes
+4) filter_svs(variants,minQuality=0,minSupport=0,minLength=50) → SV passes
 5) genotype_sv(sv,refReads=10,altReads=10,totalReads=20) → 0/1, quality 44
 Envelope: NO guarded unit (no SV/CNV row in LIMITATIONS.md). Model floor: Simplified signature-then-cluster heuristics.
 Caveat: alpha software; not for clinical use — independently validate before relying on any call.
