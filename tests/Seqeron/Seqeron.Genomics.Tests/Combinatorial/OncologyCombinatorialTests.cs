@@ -1164,16 +1164,18 @@ public class OncologyCombinatorialTests
         [Values(0, 4, 5)] int discordantMates,
         [Values] FusionStringency stringency)
     {
-        var candidate = new OncologyAnalyzer.FusionCandidate("EML4", "ALK", splitReads, 0, discordantMates);
-        OncologyAnalyzer.FusionDetectionThresholds? thresholds = stringency == FusionStringency.Relaxed
-            ? new OncologyAnalyzer.FusionDetectionThresholds(MinSpanningFragsOnly: 3)
-            : null; // STAR-Fusion defaults
+        // LargeAnchorSupport: true so that the require_LDAS rule (S = 0 without LDAS) does not mask the min-support rule under test.
+        var candidate = new OncologyAnalyzer.FusionCandidate("EML4", "ALK", splitReads, 0, discordantMates, LargeAnchorSupport: true);
+        // min_junction_reads=0 so that the spanning-only floor is reachable (default min_junction_reads=1 drops J=0).
+        var thresholds = new OncologyAnalyzer.FusionDetectionThresholds(
+            MinJunctionReads: 0, MinSpanningFragsOnly: stringency == FusionStringency.Relaxed ? 3 : 5);
 
         // Independent ground truth.
         int spanningOnlyFloor = stringency == FusionStringency.Relaxed ? 3 : 5;
         int junction = splitReads;
         int totalSupport = splitReads + discordantMates;
-        bool expectedDetected = junction >= 1 ? totalSupport >= 2 : discordantMates >= spanningOnlyFloor;
+        // STAR-Fusion.filter: J+S >= 2 AND (J >= 1 OR S >= min_spanning_frags_only).
+        bool expectedDetected = totalSupport >= 2 && (junction >= 1 || discordantMates >= spanningOnlyFloor);
 
         var calls = OncologyAnalyzer.DetectFusions(new[] { candidate }, thresholds);
 
@@ -1198,8 +1200,9 @@ public class OncologyCombinatorialTests
     {
         var candidate = new OncologyAnalyzer.FusionCandidate("CD74", "ROS1", 0, 0, 4);
 
-        OncologyAnalyzer.DetectFusions(new[] { candidate }).Should().BeEmpty("4 < default spanning floor 5");
-        OncologyAnalyzer.DetectFusions(new[] { candidate }, new OncologyAnalyzer.FusionDetectionThresholds(MinSpanningFragsOnly: 3))
+        OncologyAnalyzer.DetectFusions(new[] { candidate }, new OncologyAnalyzer.FusionDetectionThresholds(MinJunctionReads: 0))
+            .Should().BeEmpty("4 < default spanning floor 5");
+        OncologyAnalyzer.DetectFusions(new[] { candidate }, new OncologyAnalyzer.FusionDetectionThresholds(MinJunctionReads: 0, MinSpanningFragsOnly: 3))
             .Should().ContainSingle("4 ≥ relaxed spanning floor 3");
     }
 
@@ -1221,7 +1224,7 @@ public class OncologyCombinatorialTests
         var calls = OncologyAnalyzer.DetectFusions(candidates);
 
         calls.Should().HaveCount(2, "[INV-1] the ALK-ALK self-fusion is excluded");
-        calls.Select(c => c.TotalSupport).Should().BeInDescendingOrder("[INV-4] ordered by descending support");
+        calls.Select(c => c.Score).Should().BeInDescendingOrder("[INV-4] ordered by descending STAR-Fusion score J*4+S");
         calls[0].TotalSupport.Should().Be(9);
     }
 
@@ -3582,7 +3585,8 @@ public class OncologyCombinatorialTests
     // Spec: tests/TestSpecs/MHC-MATRIX-001.md
     //       (OncologyAnalyzer.PredictIc50Smm / PredictBindingHalfLifeBimas). ADVANCED §10.
     //
-    // Sources: Peters & Sette (2005) SMM (IC50 = 50000^(1−score)); Parker et al. (1994) BIMAS
+    // Sources: Peters & Sette (2005) SMM + IEDB mhc_i SMMMatrix (IC50 = 10^score, score = offset + Σ matrix);
+    //   Parker et al. (1994) BIMAS
     //   (half-life = FinalConstant·∏ position coefficients).
     //
     // Dimensions: matrixLen(3) × method(SMM/BIMAS) × threshold(2). Grid 3×2×2 = 12 (exhaustive).
@@ -3610,13 +3614,13 @@ public class OncologyCombinatorialTests
 
         if (method == PmhcMethod.Smm)
         {
-            // Strong: score 0.8 ⇒ IC50 = 50000^0.2 ≈ 8.7 nM (< 50). Weak: score 0.1 ⇒ ≈ 21 000 nM (NonBinder).
-            double score = strong ? 0.8 : 0.1;
+            // Strong: score 1.0 ⇒ IC50 = 10^1 = 10 nM (< 50). Non-binder: score 3.0 ⇒ 10^3 = 1000 nM (≥ 500).
+            double score = strong ? 1.0 : 3.0;
             var matrix = UniformPmhcMatrix(matrixLen, score / matrixLen, finalConstant: 0.0);
 
             double ic50 = OncologyAnalyzer.PredictIc50Smm(peptide, matrix);
-            ic50.Should().BeApproximately(Math.Pow(OncologyAnalyzer.SmmIc50Base, 1.0 - score), 1e-6,
-                "SMM IC50 = 50000^(1 − score)");
+            ic50.Should().BeApproximately(Math.Pow(10.0, score), 1e-6,
+                "SMM (IEDB) IC50 = 10^score, score = Σ position contributions + offset");
             OncologyAnalyzer.ClassifyBindingAffinity(ic50).Should().Be(
                 strong ? OncologyAnalyzer.BindingStrength.Strong : OncologyAnalyzer.BindingStrength.NonBinder,
                 "the SMM IC50 lands in the expected NetMHC binding class");

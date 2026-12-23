@@ -75,3 +75,11 @@ No algorithm defect. The implementation matches the externally validated descrip
 - **Stage A: PASS** — biology/maths independently confirmed against deconstructSigs source (cutoff 0.06, strict `<`) and COSMIC/primary-literature aetiologies (all 13 mapped labels).
 - **Stage B: PASS-WITH-NOTES** — code is correct; two untested branches (NaN guards, tie-break ordering) were covered with exact-sourced/derivation-locked tests.
 - **End-state: CLEAN** — no defect outstanding; suite 6644 green, build clean.
+
+## Re-review B23 (2026-12-23)
+
+- Stage A: ✅ with notes. Cutoff semantics (strict `<` 0.06, no renormalisation) re-confirmed in deconstructSigs `whichSignatures.R`.
+- Stage B: fixed.
+  - **F13:** the SBS → process map covered 13 labels, so signatures with a known aetiology (e.g. SBS3, SBS18, SBS10a, SBS44) returned `Unknown`. It now covers every COSMIC v3.6 signature with a known aetiology (101 "Proposed Aetiology" strings parsed; the table is locked in a test). The aetiology per label is COSMIC's; grouping the labels into processes is a library choice.
+  - **F14:** with `contributionCutoff = 0` a signature of exposure 0 was reported as active; weight 0 now means absent. The default cutoff is unchanged.
+- The 13-label map and the enum line numbers above are historical.

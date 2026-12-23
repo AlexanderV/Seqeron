@@ -1670,7 +1670,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.AnnotateSVs",
     "docPath": "docs/mcp/tools/annotation/annotate_svs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1552"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1262"
   },
   {
     "tool": "annotate_variant_on_transcripts",
@@ -1691,7 +1691,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.AssembleBreakpointSequence",
     "docPath": "docs/mcp/tools/annotation/assemble_breakpoint_sequence.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1759"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L871"
   },
   {
     "tool": "assess_hairpin_by_mfe",
@@ -1810,7 +1810,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.ClusterDiscordantPairs",
     "docPath": "docs/mcp/tools/annotation/cluster_discordant_pairs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L453"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L480"
   },
   {
     "tool": "cluster_genes_by_expression",
@@ -1824,7 +1824,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.ClusterSplitReads",
     "docPath": "docs/mcp/tools/annotation/cluster_split_reads.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L869"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L183"
   },
   {
     "tool": "coding_potential",
@@ -1978,7 +1978,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.FilterSVs",
     "docPath": "docs/mcp/tools/annotation/filter_svs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1513"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1223"
   },
   {
     "tool": "find_acceptor_branch_point",
@@ -2048,7 +2048,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.FindDiscordantPairs",
     "docPath": "docs/mcp/tools/annotation/find_discordant_pairs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L209"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L236"
   },
   {
     "tool": "find_dmrs",
@@ -2097,7 +2097,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.FindMicrohomology",
     "docPath": "docs/mcp/tools/annotation/find_microhomology.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1776"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L897"
   },
   {
     "tool": "find_mirna_target_sites",
@@ -2184,11 +2184,18 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L176"
   },
   {
+    "tool": "find_split_read_breakpoints",
+    "server": "Annotation",
+    "methodId": "StructuralVariantAnalyzer.FindSplitReadBreakpoints",
+    "docPath": "docs/mcp/tools/annotation/find_split_read_breakpoints.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L391"
+  },
+  {
     "tool": "find_split_reads",
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.FindSplitReads",
     "docPath": "docs/mcp/tools/annotation/find_split_reads.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L773"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.SplitReads.cs#L111"
   },
   {
     "tool": "find_targetscan_site_groups",
@@ -2223,7 +2230,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.GenotypeSV",
     "docPath": "docs/mcp/tools/annotation/genotype_sv.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1718"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1428"
   },
   {
     "tool": "get_targetscan_parameters",
@@ -2244,7 +2251,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.IdentifyCNVs",
     "docPath": "docs/mcp/tools/annotation/identify_cnvs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1168"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L878"
   },
   {
     "tool": "impact_level",
@@ -2300,7 +2307,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.MergeOverlappingSVs",
     "docPath": "docs/mcp/tools/annotation/merge_overlapping_svs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1436"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1146"
   },
   {
     "tool": "methylation_from_bisulfite",
@@ -2496,7 +2503,7 @@
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.SegmentCopyNumber",
     "docPath": "docs/mcp/tools/annotation/segment_copy_number.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1090"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L800"
   },
   {
     "tool": "simulate_bisulfite_conversion",
@@ -3598,6 +3605,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/PrimerDesigner.cs#L1673"
   },
   {
+    "tool": "mrna_cap_start_check",
+    "server": "MolTools",
+    "methodId": "MrnaTailCap.AnalyzeTranscriptionStart",
+    "docPath": "docs/mcp/tools/moltools/mrna_cap_start_check.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaTailCap.cs#L127"
+  },
+  {
     "tool": "mrna_linker_build",
     "server": "MolTools",
     "methodId": "MrnaLinkerLibrary.BuildFlexibleLinker / BuildRigidLinker",
@@ -3624,6 +3638,20 @@
     "methodId": "MrnaLinkerLibrary.GetJunctionKmers",
     "docPath": "docs/mcp/tools/moltools/mrna_linker_junction_kmers.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaLinker.cs#L174"
+  },
+  {
+    "tool": "mrna_polya_analyze",
+    "server": "MolTools",
+    "methodId": "MrnaTailCap.AnalyzeTail",
+    "docPath": "docs/mcp/tools/moltools/mrna_polya_analyze.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaTailCap.cs#L254"
+  },
+  {
+    "tool": "mrna_polya_build",
+    "server": "MolTools",
+    "methodId": "MrnaTailCap.BuildSegmentedPolyATail",
+    "docPath": "docs/mcp/tools/moltools/mrna_polya_build.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.MolTools/MrnaTailCap.cs#L189"
   },
   {
     "tool": "mrna_signal_insert",
@@ -4681,5 +4709,75 @@
     "methodId": "Translator.Translate(RnaSequence)",
     "docPath": "docs/mcp/tools/sequence/translate_rna.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Core/Translator.cs#L97"
+  },
+  {
+    "tool": "job_cancel",
+    "server": "Workspace",
+    "methodId": "JobManager.Cancel",
+    "docPath": "docs/mcp/tools/workspace/job_cancel.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/Jobs.cs#L97"
+  },
+  {
+    "tool": "job_list",
+    "server": "Workspace",
+    "methodId": "JobManager.List",
+    "docPath": "docs/mcp/tools/workspace/job_list.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/Jobs.cs#L85"
+  },
+  {
+    "tool": "job_status",
+    "server": "Workspace",
+    "methodId": "JobManager.Get",
+    "docPath": "docs/mcp/tools/workspace/job_status.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/Jobs.cs#L82"
+  },
+  {
+    "tool": "provenance_block",
+    "server": "Workspace",
+    "methodId": "ProvenanceLog.RenderBlock",
+    "docPath": "docs/mcp/tools/workspace/provenance_block.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/Provenance.cs#L151"
+  },
+  {
+    "tool": "provenance_list",
+    "server": "Workspace",
+    "methodId": "ProvenanceLog.Read",
+    "docPath": "docs/mcp/tools/workspace/provenance_list.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/Provenance.cs#L127"
+  },
+  {
+    "tool": "workspace_describe",
+    "server": "Workspace",
+    "methodId": "WorkspaceRoot.Describe",
+    "docPath": "docs/mcp/tools/workspace/workspace_describe.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/WorkspaceRoot.cs#L228"
+  },
+  {
+    "tool": "workspace_info",
+    "server": "Workspace",
+    "methodId": "WorkspaceTools.WorkspaceInfo",
+    "docPath": "docs/mcp/tools/workspace/workspace_info.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/WorkspaceTools.cs#L33"
+  },
+  {
+    "tool": "workspace_list",
+    "server": "Workspace",
+    "methodId": "WorkspaceRoot.List",
+    "docPath": "docs/mcp/tools/workspace/workspace_list.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/WorkspaceRoot.cs#L294"
+  },
+  {
+    "tool": "workspace_read_text",
+    "server": "Workspace",
+    "methodId": "WorkspaceTools.WorkspaceReadText",
+    "docPath": "docs/mcp/tools/workspace/workspace_read_text.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/WorkspaceTools.cs#L51"
+  },
+  {
+    "tool": "workspace_write_text",
+    "server": "Workspace",
+    "methodId": "WorkspaceRoot.Write",
+    "docPath": "docs/mcp/tools/workspace/workspace_write_text.md",
+    "sourceLink": "../../../../src/Seqeron/Mcp/Seqeron.Mcp.Workspace/WorkspaceRoot.cs#L263"
   }
 ]

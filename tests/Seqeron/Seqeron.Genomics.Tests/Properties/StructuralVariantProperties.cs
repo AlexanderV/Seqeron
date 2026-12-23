@@ -17,7 +17,7 @@ public class StructuralVariantProperties
     #region SV-BREAKPOINT-001: R: positions valid; M: more split reads → ≥ confidence; D: deterministic
 
     // FindBreakpoints clusters split-read junctions within a tolerance; a cluster is reported when it
-    // has ≥ minSupport reads, with Quality = min(support·15, 100) (SoftSearch/ClipCrop model).
+    // has ≥ minSupport reads, with Quality = the number of supporting reads.
 
     private static StructuralVariantAnalyzer.SplitRead Sr(string id, int junction) =>
         new(id, "chr1", PrimaryPosition: junction + 100, SupplementaryPosition: junction, ClipLength: 10, ClippedSequence: "ACGT");
@@ -35,7 +35,7 @@ public class StructuralVariantProperties
 
     /// <summary>
     /// INV-1 (R): every reported breakpoint has valid (non-negative, single-junction) positions, meets
-    /// the support threshold, and carries a quality in (0,100].
+    /// the support threshold, and carries a quality equal to its support.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property Breakpoints_AreValid()
@@ -47,7 +47,7 @@ public class StructuralVariantProperties
             return bps.All(b =>
                 b.Position1 >= 0 && b.Position1 == b.Position2 &&
                 b.SupportingReads >= minSupport &&
-                b.Quality is > 0.0 and <= 100.0)
+                b.Quality == b.SupportingReads)
                 .Label("a breakpoint had invalid position/support/quality");
         });
     }

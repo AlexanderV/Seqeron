@@ -69,8 +69,9 @@
 ### From Arriba output spec
 
 1. **Peptide not predictable:** `reading_frame = .` when the peptide sequence cannot be predicted (e.g. a breakpoint outside the coding region of a partner). The frame status is only defined when both breakpoints can be placed in coding context.
-2. **Breakpoint not in CDS:** a breakpoint may fall in `5'UTR`, `3'UTR`, `intron`, `exon` (non-coding part), or `intergenic`; in those cases the junction does not join two coding frames, so an in/out-of-frame call is not made.
-3. **Premature stop at junction:** `reading_frame = stop-codon` when the junction or the downstream sequence yields a stop codon, terminating the chimeric ORF.
+2. **Breakpoint not in CDS (updated 2026-12, F19 + WP5 executed Arriba):** a breakpoint may fall in `5'UTR`, `3'UTR`, `intron`, `exon` (non-coding part), or `intergenic`. A frame call is NOT restricted to CDS-to-CDS junctions: Arriba predicts the peptide through intron/exon/5'UTR 3' sites (retained non-coding bases are translated through and shift the frame); 5' breakpoint in the 5'UTR (or a non-CDS 5' site with no coding base) → `.`; 5' breakpoint in the 3'UTR, or with the stop codon among the transcribed 5' bases → `stop-codon`; 3' breakpoint in the 3'UTR, or with fewer than one complete in-frame codon downstream → `out-of-frame`.
+3. **Premature stop at junction:** `reading_frame = stop-codon` when the junction or the downstream sequence yields a stop codon, terminating the chimeric ORF. Executed Arriba: a stop codon formed at the junction (≥ 2 bases from the 5' part is `stop-codon`; 1 base from the 5' part and 2 from the 3' part stops the 3' translation) is sequence dependent and only visible in the peptide.
+4. **Fewer than one complete 5' codon** (< 3 upstream coding bases, e.g. peptide `i|GLSEP…`): `out-of-frame` regardless of phase (executed Arriba).
 
 ### From AGFusion model.py
 
@@ -122,7 +123,7 @@ The in-frame decision is the residue of the 5' coding-base count relative to the
 
 1. **MUST Test:** in-frame call when `(b − p) mod 3 == 0` across all three residues of p (0,1,2) — Evidence: AGFusion frame rule; Arriba reading_frame.
 2. **MUST Test:** out-of-frame call when `(b − p) mod 3 != 0` — Evidence: AGFusion frame rule.
-3. **MUST Test:** breakpoint site classification (CDS vs UTR/intron/intergenic) drives whether a frame call is made; non-CDS breakpoint → frame Unknown / not predicted — Evidence: Arriba site / reading_frame `.`.
+3. **MUST Test:** breakpoint site classification drives the frame call per the Arriba site table (5'UTR/intergenic-without-transcript → not predicted, 3'UTR 5' → stop-codon, 3'UTR/no-codon 3' → out-of-frame, else codon phase) — Evidence: Arriba `annotate_protein_domains.cpp`, executed (`OncologyAnalyzer_ArribaFrameOracle_Tests`, 192 + 16 vectors); NOT "non-CDS → not predicted" as an earlier revision stated.
 4. **MUST Test:** `PredictFusionProtein` concatenates 5' CDS prefix + 3' CDS suffix, translates with the standard genetic code, and truncates at the first stop codon (worked vectors `ATGAAA|GATGGT` → `MKDG`; `ATGAAA|GATTAAGGT` → `MKD`) — Evidence: AGFusion concatenate/translate/truncate.
 5. **MUST Test:** out-of-frame fusion trims the CDS to whole codons before translation and reads the 3' partner in a shifted frame — Evidence: AGFusion out-of-frame branch.
 6. **SHOULD Test:** premature stop codon detection flag (`stop-codon`) when a stop is reached before the end of the chimeric ORF — Rationale: Arriba `stop-codon` reading_frame value.
@@ -144,3 +145,7 @@ The in-frame decision is the residue of the 5' coding-base count relative to the
 - **2026-06-14**: Initial documentation.
 </content>
 </invoke>
+
+## Executed oracles (B23 WP5, 2026-12)
+- **Arriba (A1-12):** real `annotation.cpp`, `output_fusions.cpp`, `annotate_protein_domains.cpp` compiled with g++ (stub `sam.h`/`bgzf.h`), 24 synthetic genes, 4 x ~3 500 random fusions: closed-form site rule reproduces 98.6 %; remainder sequence dependent; `ClassifyFusionPeptide` reproduces 100 % of the stored peptides. Vectors: `OncologyAnalyzer_ArribaFrameOracle_Tests`.
+- **Biopython (A1-13):** `Bio.Seq.translate(table=1, to_stop=True)` on 150 random 5'/3' CDS pairs with random prefix lengths / suffix offsets / phases; an independent translation-tail in-frame test (3' codons in the chimeric peptide equal the reference 3' protein) agrees with `IsInFrame` on all 72+27 decisive vectors. F21: when no stop exists AGFusion's `protein_seq[0:find("*")]` drops the last residue (`MKD`), Biopython and this implementation keep `MKDG` (documented deviation). Vectors: `OncologyAnalyzer_FusionBiopythonCrossCheck_Tests`.
