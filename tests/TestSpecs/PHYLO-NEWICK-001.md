@@ -27,7 +27,7 @@
 |----|-----------|--------|
 | N1 | Newick string MUST end with semicolon | Wikipedia Grammar: `Tree → Subtree ";"` |
 | N2 | Leaf count in parsed tree MUST match leaf names in string | Wikipedia Grammar: leaves are `Name` productions |
-| N3 | Round-trip (ToNewick → ParseNewick) MUST preserve topology | Wikipedia Grammar: unambiguous binary structure |
+| N3 | Round-trip (ToNewick → ParseNewick) MUST preserve topology | Wikipedia Grammar: unambiguous nested structure |
 | N4 | Round-trip MUST preserve leaf names | Wikipedia Grammar: `Leaf → Name` |
 | N5 | Branch lengths are real numbers after `:` | Wikipedia Grammar: `Length → empty \| ":" number` |
 | N6 | ParseNewick on empty/null MUST throw ArgumentException | Wikipedia Grammar: at minimum `Subtree ";"` required |
@@ -94,6 +94,7 @@
 | Root branch length | `"(A,B):0.0;"` | Parse root branch length | Olsen Grammar: `tree ==> ... [:branch_length] ;` | M14 |
 | Root name + length | `"(A,B)Root:0.5;"` | Parse root name and length | Olsen Grammar | M15 |
 | Invalid internal name | `ToNewick` of UPGMA tree | Omit metacharacter names | Olsen: unquoted label restrictions | M18 |
+| Non-numeric branch length | `"(A:,B);"`, `"(A:1.2.3,B:e);"`, `"(A,B):;"` | `FormatException` | Felsenstein: a real number after the colon; Olsen: `branch_length ==> signed_number \| unsigned_number` | `ParseNewick_MalformedBranchLength_Throws` |
 
 ---
 
@@ -178,7 +179,6 @@ These are intentional scope boundaries, documented with their spec basis.
 
 | Limitation | Spec Reference | Rationale |
 |------------|---------------|-----------|
-| Binary trees only | Wikipedia Grammar: `BranchSet → Branch \| Branch "," BranchSet` supports N children; implementation restricted to 2 | UPGMA/NJ produce bifurcating trees; multifurcation not needed for current algorithms |
 | Quoted names (serializer) | Olsen: `quoted_label ==> ' string '`; serializer never quotes. `ParseNewick` reads single-quoted labels and whitespace between tokens (B13 F52, see "Post-completion addition" below) | Serializer out of scope |
 | No `[]` comments | Wikipedia Notes: "Comments are enclosed in square brackets"; not implemented | Out of scope; no use case for comment parsing |
 | No underscore→blank | PHYLIP: "underscore stands for a blank"; not implemented | Out of scope; no taxa use underscores |

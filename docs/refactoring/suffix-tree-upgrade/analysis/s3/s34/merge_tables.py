@@ -6,7 +6,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mutants_s34 import EQUIVALENT, MUTANTS  # noqa: E402
+from mutants_s34 import ARGUED_SURVIVORS, EQUIVALENT, MUTANTS  # noqa: E402
 
 
 def main(argv):
@@ -30,7 +30,11 @@ def main(argv):
                 f = (f + [''] * 8)[:8]
                 last = i == len(history)
                 verdict = f[3]
-                arg = EQUIVALENT.get(mid, '') if last and verdict in ('equivalent-survived', 'SURVIVED') else ''
+                if last and verdict == 'SURVIVED' and mid in ARGUED_SURVIVORS:
+                    f[3] = verdict = 'survived-argued'
+                elif last and verdict == 'SURVIVED' and mid in EQUIVALENT:
+                    f[3] = verdict = 'equivalent-survived'
+                arg = (EQUIVALENT.get(mid) or ARGUED_SURVIVORS.get(mid, '')) if last and verdict in ('equivalent-survived', 'survived-argued', 'SURVIVED') else ''
                 o.write('\t'.join(f[:8] + [str(i), arg.replace('\t', ' ')]) + '\n')
                 if last:
                     counts[verdict] = counts.get(verdict, 0) + 1
