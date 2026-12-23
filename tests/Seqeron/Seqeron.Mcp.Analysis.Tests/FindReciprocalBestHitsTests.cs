@@ -41,4 +41,47 @@ public class FindReciprocalBestHitsTests
             Assert.That(byG1["a2"], Is.EqualTo("b2"));
         });
     }
+
+    // Reference: NCBI BLAST+ 2.12.0 blastp -seg no -comp_based_stats 0 -use_sw_tback: P1 vs Q1 (every 5th
+    // residue substituted) 64/80 identities, 143 bits, E 8.6e-52; O1 unrelated. No 5-mer is shared.
+    [Test]
+    public void FindReciprocalBestHits_ProteinAlignmentMethod_FindsDivergedOrtholog()
+    {
+        const string p1 = "MSKGEELFTGVVPILVELDGDVNGHKFSVSGEGEGDATYGKLTLKFICTTGKLPVPWPTLVTTFSYGVQCFSRYPDHMKQ";
+        const string q1 = "MSKGDELFTAVVPIMVELDADVNGYKFSVTGEGEADATYAKLTLRFICTSGKLPIPWPTMVTTFTYGVQSFSRYADHMKE";
+        const string o1 = "MAHHHHHHVGTGSNDDDDKSPMGYRDPMSDNPRRWQWCCNNAPLLQRSTAVWYHIKMFEDCPQNGA";
+        var g1 = new[] { Gene("p1", "G1", p1) };
+        var g2 = new[] { Gene("q1", "G2", q1), Gene("o1", "G2", o1) };
+
+        var pair = AnalysisTools.FindReciprocalBestHits(g1, g2, method: "protein_alignment").Items.Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(AnalysisTools.FindReciprocalBestHits(g1, g2).Items, Is.Empty);
+            Assert.That((pair.Gene1Id, pair.Gene2Id), Is.EqualTo(("p1", "q1")));
+            Assert.That(pair.Identity, Is.EqualTo(0.8).Within(1e-12));
+            Assert.That(pair.Coverage, Is.EqualTo(1.0));
+            Assert.That(pair.AlignmentLength, Is.EqualTo(80));
+            Assert.That(AnalysisTools.FindReciprocalBestHits(g1, g2, method: "protein_alignment", maxEValue: 1e-60).Items,
+                Is.Empty, "E 8.6e-52 > 1e-60");
+        });
+    }
+
+    // 5-mer sets of the two sequences: 6 shared of 11 each => Jaccard 6/16, coverage 6/11.
+    [Test]
+    public void FindReciprocalBestHits_MinCoverage_IsPassedThrough()
+    {
+        var g1 = new[] { Gene("a1", "G1", "AAAAACCCCCGGGGG") };
+        var g2 = new[] { Gene("b1", "G2", "AAAAACCCCCTTTTT") };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(AnalysisTools.FindReciprocalBestHits(g1, g2).Items, Has.Length.EqualTo(1));
+            Assert.That(AnalysisTools.FindReciprocalBestHits(g1, g2, minCoverage: 0.6).Items, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void FindReciprocalBestHits_UnknownMethod_Throws()
+        => Assert.Throws<ArgumentException>(() => AnalysisTools.FindReciprocalBestHits([], [], method: "blast"));
 }
