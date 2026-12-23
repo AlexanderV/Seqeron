@@ -346,37 +346,36 @@ public class VariantAnnotator_MutationKillers6_Tests
 
     #region PredictTfBindingChange / ScoreMotif (PWM + IUPAC)
 
-    [Test]
-    public void PredictTfBindingChange_PlainMotif_ExactRefAndAltScores()
-    {
-        // Reference contains a perfect ATG at offset 4..6; the SNV at offset 5 (T→C) breaks the middle base.
-        var v = new Variant("chr1", 100, "T", "C", VariantType.SNV);
-        var motifs = new[] { ("TF1", "ATG", 0.5) };
-        var result = PredictTfBindingChange(v, motifs, "AAACATGCAAA", contextOffset: 5).Single();
+    // A one-site PWM with no pseudocount mass to speak of: score = matched positions * log2(4) minus mismatches.
+    private static PositionWeightMatrix SitePwm(string site) => MotifFinder.CreatePwm([site]);
 
-        Assert.That(result.RefScore, Is.EqualTo(1.0).Within(Tol));       // perfect 3/3 match
-        Assert.That(result.AltScore, Is.EqualTo(2.0 / 3.0).Within(Tol)); // 2/3 after disruption
-        Assert.That(result.ScoreDifference, Is.EqualTo(1.0 / 3.0).Within(Tol));
+    [Test]
+    public void PredictTfBindingChange_WindowsAreLimitedToThoseCoveringTheVariant()
+    {
+        // A second, intact ATG far from the variant must not mask the loss of the site at the variant.
+        var v = new Variant("chr1", 100, "T", "C", VariantType.SNV);
+        var pwm = SitePwm("ATG");
+
+        var result = PredictTfBindingChange(v, [("TF1", pwm, 0.0)], "ATGCCCCATGCCC", contextOffset: 8).Single();
+
+        double match = Math.Log2(1.25 / 2 / 0.25), mismatch = Math.Log2(0.25 / 2 / 0.25); // N = 1, pseudocount 0.25
+        Assert.That(result.RefScore, Is.EqualTo(3 * match).Within(Tol));
+        Assert.That(result.AltScore, Is.LessThanOrEqualTo(2 * match + mismatch + Tol));
     }
 
     [Test]
-    public void PredictTfBindingChange_IupacMotif_AllDegenerateCodesMatch()
+    public void PredictTfBindingChange_EmptyMatrix_Throws()
     {
-        // Motif RYWSNGGG scores 8/8 against ACAGTGGG (R=A, Y=C, W=A, S=G, N=T); the SNV (G→A)
-        // breaks only the S position ⇒ 7/8.
-        var v = new Variant("chr1", 100, "G", "A", VariantType.SNV);
-        var motifs = new[] { ("TF2", "RYWSNGGG", 0.9) };
-        var result = PredictTfBindingChange(v, motifs, "TACAGTGGGTT", contextOffset: 4).Single();
-
-        Assert.That(result.RefScore, Is.EqualTo(1.0).Within(Tol));
-        Assert.That(result.AltScore, Is.EqualTo(0.875).Within(Tol));
+        var v = new Variant("chr1", 100, "A", "C", VariantType.SNV);
+        Assert.Throws<ArgumentException>(() =>
+            PredictTfBindingChange(v, [("TF", (PositionWeightMatrix)null!, 0.0)], "AAAAA", contextOffset: 2).ToList());
     }
 
     [Test]
     public void PredictTfBindingChange_OffsetAtOrPastContextEnd_YieldsNothing()
     {
         var v = new Variant("chr1", 100, "A", "C", VariantType.SNV);
-        var motifs = new[] { ("TF3", "ATG", 0.5) };
+        var motifs = new[] { ("TF3", SitePwm("ATG"), 0.5) };
         Assert.That(PredictTfBindingChange(v, motifs, "AAAAA", contextOffset: 5), Is.Empty);
     }
 
@@ -385,7 +384,7 @@ public class VariantAnnotator_MutationKillers6_Tests
     {
         // A non-SNV must short-circuit before any scoring, even when its alternate base would disrupt the motif.
         var v = new Variant("chr1", 100, "AG", "A", VariantType.Deletion);
-        var motifs = new[] { ("TF4", "RYWSN", 0.5) };
+        var motifs = new[] { ("TF4", SitePwm("ACAGT"), 0.5) };
         Assert.That(PredictTfBindingChange(v, motifs, "TACAGTTTT", contextOffset: 4), Is.Empty);
     }
 

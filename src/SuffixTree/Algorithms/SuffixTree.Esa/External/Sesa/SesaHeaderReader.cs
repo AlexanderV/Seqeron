@@ -259,14 +259,13 @@ internal static unsafe class SesaHeaderReader
 
     /// <summary>
     /// The version word and the features of the container agree (ADR-005 section 6): a container that uses a feature that a reader of 1.0 cannot read (<see cref="SesaFormat.FeatureOf11"/>: 5-byte positions, LCP codec 4) does not say 1.0, and a container
-    /// that says exactly 1.1 uses a feature of 1.1 (those two, or a section that 1.1 defines); a later minor is opened as the major version says (a reader of the major version ignores what it does not know), so it is not asked for a feature. A container
+    /// that says exactly 1.1 uses a feature of 1.1 (those two, or a section that 1.1 defines); a later minor is opened as the major version says (a reader of the major version ignores what it does not know), so it is not asked for a feature. (Work package S3.6: a container that has a section that 1.2 defines, kind 16, says 1.2 or later, else it is damage; a container that says 1.2 and has none is a later minor and is opened.) A container
     /// that has a section of 1.1 and says 1.0 is read as a reader of 1.0 reads it (the section is ignored).
     /// </summary>
     private static void CheckVersionWord(int major, int minor, int posWidth, int lcpCodec, IReadOnlyList<SesaSection> sections)
     {
         bool has12 = SesaFormat.HasSectionOf12(sections);
         if (has12 && minor < SesaFormat.VersionMinor12) throw new InvalidDataException($"the header says version {major}.{minor} but the container has a section of kind {SesaFormat.KindCollection} (COLLECTION), which is version 1.2: the file is damaged");
-        if (!has12 && minor == SesaFormat.VersionMinor12) throw new InvalidDataException($"the header says version {major}.{minor} but the container has no section of version 1.2 (kind {SesaFormat.KindCollection}, COLLECTION): a container that needs nothing of 1.2 carries version 1.0 or 1.1");
         string? feature = SesaFormat.FeatureOf11(posWidth, lcpCodec);
         if (feature is not null && minor == SesaFormat.VersionMinor) throw new InvalidDataException($"the header says version {major}.{minor} but the container uses a feature of version 1.1 ({feature}): the file is damaged");
         if (feature is null && minor == SesaFormat.VersionMinor11 && !SesaFormat.HasSectionOf11(sections)) throw new InvalidDataException($"the header says version {major}.{minor} but the container uses no feature of version 1.1 (4-byte positions, LCP codec 1 to 3, no section of kind {SesaFormat.KindDocMap} or {SesaFormat.KindChildEsc}): a container that needs nothing of 1.1 carries version 1.0");

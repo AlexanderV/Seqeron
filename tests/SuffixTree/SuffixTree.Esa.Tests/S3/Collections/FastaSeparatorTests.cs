@@ -122,6 +122,17 @@ public class FastaSeparatorTests
     }
 
     [Test]
+    public void TheFirstSeparatorLetterOfARecord_IsTheOneNamed()
+    {
+        foreach (int piece in Pieces)
+        {
+            InvalidDataException e = Assert.Throws<InvalidDataException>(() => CollectionSupport.ParseOrThrow(Encoding.ASCII.GetBytes(">x\nACGTGTTG\n"), CollectionSupport.Options('G'), piece))!;
+            Assert.That(e.Message, Does.Contain("offset 2 of record 1"), $"piece {piece}: the first of the three letters");
+            Assert.That(FastaFailure.Of(e), Is.EqualTo(new FastaErrorInfo(FastaError.SeparatorInRecord, 2, 5)));
+        }
+    }
+
+    [Test]
     public void TheSeparatorLetter_IsJudgedAfterTheCaseFold_AndFromTheLeft()
     {
         // a lower-case letter that folds to the separator is a record's letter: refused; a lower-case separator is never a record's letter under the fold

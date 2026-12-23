@@ -13,6 +13,9 @@ public class CollectionExhaustiveTests
     public void DocumentOfAndPositionOf_EqualTheOracle_At1e5() => DocumentMapChecks.Run(100_000, S3Seeds.Exhaustive, "exhaustive");
 
     [Test]
+    public void PythonParser_AgreesWithTheReader_On300Containers() => CollectionSectionTests.RunPythonComparison(300, S3Seeds.Exhaustive, "exhaustive");
+
+    [Test]
     public void TheHeadBuilder_EqualsTheFrozenS2Builder_On1000FastaAnd100TextInputs()
     {
         using var dir = new TempDir();
