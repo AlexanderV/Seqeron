@@ -2,7 +2,7 @@
 
 MCP server — **K-mer, motif, repeat, complexity, RNA-structure and comparative-genomics analysis.**
 
-Exposes **149 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **150 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/analysis/`](../../../../docs/mcp/tools/analysis). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Analysis
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Analysis"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (149)
+## Tools (150)
 
 | Tool | Description |
 |------|-------------|
@@ -31,7 +31,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `chou_fasman_assign` | Discrete Chou-Fasman (1978) per-residue H/E/T/C secondary-structure assignment; `ruleSet` Standard (default) or Graded1978. |
 | `codon_frequencies` | Codon usage frequencies in the specified reading frame (0..2). |
 | `coiled_coil_profile` | COILS score, probability and heptad position of every residue (ncoils per-residue output). |
-| `compare_genomes` | End-to-end comparative pipeline: RBH orthologs + synteny + rearrangements + summary stats. |
+| `compare_genomes` | Two-genome comparison: ortholog pairs, MCScanX syntenic blocks, breakpoint rearrangements, core/genome-specific counts, fraction of collinear genes. |
 | `compression_ratio` | Estimate sequence repetitiveness as the normalized Lempel-Ziv complexity c/(n/log_b(n)). |
 | `count_kmers` | Counts every k-mer (substring of length k) occurrence in a sequence; optional `canonical` (jellyfish -C) and `acgtOnly` modes. |
 | `count_kmers_both_strands` | k-mer counts on the forward strand combined with counts on the reverse-complement strand (kPAL balance); optional `acgtOnly` (kPAL: N/IUPAC accepted, non-ACGT windows skipped). |
@@ -149,6 +149,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `rna_to_dot_bracket` | Render a base-pair set as dot-bracket(-letter) notation. |
 | `rna_window_mfe` | Minimum free energy of every window of an RNA sequence in one pass. |
 | `rna_windowed_accessibility` | RNAplfold local partition function: window-averaged probability that a u-nucleotide region ending at each position is unpaired, plus window-averaged base-pair probabilities. |
+| `scan_prosite_database` | Scan a protein against the patterns and profiles of a prosite.dat file you supply (ps_scan -d, with -s, -p and -l). |
 | `scan_with_alphabet_pwm` | Build a PWM over an arbitrary alphabet from aligned instances (as create_alphabet_pwm) and score every window of a sequence (Biopython pssm.calculate rule)… |
 | `scan_with_pwm` | Scan a DNA sequence with a 4×L Position Weight Matrix; |
 | `scan_with_pwm_both_strands` | Scan both strands of a DNA sequence with a 4×L PWM (rows A,C,G,T), as Biopython pssm.search(both=True): minus strand scored with the revers… |

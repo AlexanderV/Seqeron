@@ -82,6 +82,24 @@
       End: 13,
       Sequence: VTLV,
       MotifName: SUMO_INTERACTION
+    },
+    {
+      Start: 4,
+      End: 7,
+      Sequence: LLTL,
+      MotifName: SUMO_INTERACTION_INVERTED
+    },
+    {
+      Start: 7,
+      End: 10,
+      Sequence: LVVV,
+      MotifName: SUMO_INTERACTION_INVERTED
+    },
+    {
+      Start: 9,
+      End: 12,
+      Sequence: VVTL,
+      MotifName: SUMO_INTERACTION_INVERTED
     }
   ]
 }

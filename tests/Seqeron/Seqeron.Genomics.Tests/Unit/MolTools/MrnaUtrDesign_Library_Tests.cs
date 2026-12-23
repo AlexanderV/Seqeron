@@ -198,7 +198,7 @@ public class MrnaUtrDesign_Library_Tests
     public void Library_IsReadOnly_AndStable()
     {
         Assert.That(MrnaUtrDesign.Library, Is.Not.InstanceOf<List<UtrElement>>(), "exposed as IReadOnlyList");
-        Assert.That(MrnaUtrDesign.Library.Select(e => e.Sequence), Is.EqualTo(MrnaUtrDesign.Library.Select(e => e.Sequence)));
+        Assert.That(MrnaUtrDesign.Library.Select(e => e.Sequence), Is.EqualTo(MrnaUtrDesign.Library.Select(e => e.Sequence).ToArray()));
         Assert.That(Get("BNT162b2_3UTR").Segments, Is.Not.InstanceOf<List<UtrSegment>>(), "segments exposed read-only");
     }
 

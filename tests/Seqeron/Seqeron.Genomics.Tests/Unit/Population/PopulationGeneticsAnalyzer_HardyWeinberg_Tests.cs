@@ -996,4 +996,58 @@ public class PopulationGeneticsAnalyzer_HardyWeinberg_Tests
     }
 
     #endregion
+
+    #region Multi-allelic work bounds
+
+    // k alleles, each seen once: k/2 individuals heterozygous for alleles (2i, 2i+1).
+    private static int[][] DistinctHeterozygotes(int k)
+    {
+        var table = new int[k][];
+        for (int i = 0; i < k; i++)
+        {
+            table[i] = new int[i + 1];
+            if (i % 2 == 1)
+                table[i][i - 1] = 1;
+        }
+
+        return table;
+    }
+
+    [Test]
+    public void Multiallelic_Exact_TwoThousandAlleles_ReportsTableLimitInsteadOfStackOverflow()
+    {
+        // The enumeration is about k²/2 = 2e6 levels deep before the first table.
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic("v", DistinctHeterozygotes(2000), maxTables: 100));
+        Assert.That(error!.Message, Does.Contain("more than 100 genotype tables"));
+    }
+
+    [Test]
+    public void Multiallelic_MonteCarlo_TwoThousandAndMoreAlleles_ReturnsResult()
+    {
+        // k <= 2048 uses a dense pair table, k > 2048 a dictionary; all alleles single copies, so every
+        // pairing has the same probability as the observed one and p = 1.
+        foreach (int k in new[] { 2000, 2100 })
+        {
+            var result = PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic("v", DistinctHeterozygotes(k),
+                method: PopulationGeneticsAnalyzer.MultiallelicHweMethod.MonteCarlo, permutations: 20);
+            Assert.That(result.PValue, Is.GreaterThan(0).And.LessThanOrEqualTo(1), $"k = {k}");
+        }
+    }
+
+    [Test]
+    public void Multiallelic_WorkBudgets_AreEnforced()
+    {
+        // N = 10,000, two alleles: 100,000 × (20,000 + 2) > 1e9; 49,995 permutations are the maximum.
+        int[][] large = [[2_500], [5_000, 2_500]];
+        var error = Assert.Throws<ArgumentException>(() => PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic(
+            "v", large, method: PopulationGeneticsAnalyzer.MultiallelicHweMethod.MonteCarlo));
+        Assert.That(error!.Message, Does.Contain("at most 49995 permutations"));
+
+        int[][] small = [[1], [2, 1]];
+        Assert.Throws<ArgumentOutOfRangeException>(() => PopulationGeneticsAnalyzer.TestHardyWeinbergMultiallelic(
+            "v", small, maxTables: PopulationGeneticsAnalyzer.MaxMultiallelicExactTables + 1));
+    }
+
+    #endregion
 }

@@ -30,10 +30,10 @@ internal static class MrnaIvtTemplate_OracleRows
 
     internal static int PolyAEnd(JsonElement t) => t.GetProperty("polya_end0").GetInt32();
 
-    /// <summary>Unique (circular) cutters of a template: enzyme, top cut count, run-off end, extra.</summary>
-    internal static IReadOnlyList<(string Enzyme, int RunOffEnd, int Extra)> UniqueCutters(JsonElement t) =>
+    /// <summary>Unique (circular) cutters of a template: enzyme, run-off end, extra in the supplied numbering, extra measured from +1 around the circle.</summary>
+    internal static IReadOnlyList<(string Enzyme, int RunOffEnd, int Extra, int ExtraFromPlusOne)> UniqueCutters(JsonElement t) =>
         t.GetProperty("unique_cutters_circular").EnumerateArray()
-            .Select(u => (u.GetProperty("enzyme").GetString()!, u.GetProperty("runoff_end").GetInt32(), u.GetProperty("extra").GetInt32()))
+            .Select(u => (u.GetProperty("enzyme").GetString()!, u.GetProperty("runoff_end").GetInt32(), u.GetProperty("extra").GetInt32(), u.GetProperty("extra_from_plus1").GetInt32()))
             .ToList();
 
     internal static string ReverseComplement(string dna)

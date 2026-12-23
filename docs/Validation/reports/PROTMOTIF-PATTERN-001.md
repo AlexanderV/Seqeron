@@ -1,5 +1,8 @@
 # Validation Report: PROTMOTIF-PATTERN-001 — Protein Pattern Matching Methods
 
+> **Superseded in part by B14 F2, F9-F15, F37 (2026-12-23;** [review report](../review-2026-09/B14.md)**).** The text below is the earlier record.
+> No longer valid: the uniform 1/20 background of `EValue` (now Swiss-Prot frequencies) and the rejection of `*`.
+
 - **Validated:** 2026-06-16   **Area:** ProteinMotif
 - **Canonical method(s):** `ProteinMotifFinder.FindMotifByPattern`, `ConvertPrositeToRegex`, `FindMotifByProsite` (delegate), `FindDomains` (delegate)
 - **Stage A verdict:** PASS
