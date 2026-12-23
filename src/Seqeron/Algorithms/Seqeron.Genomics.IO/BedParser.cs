@@ -17,22 +17,25 @@ public static class BedParser
     /// BED6: + name, score, strand
     /// BED12: + thickStart, thickEnd, itemRgb, blockCount, blockSizes, blockStarts
     /// </summary>
+    /// <remarks>Coordinates, thick bounds and block sizes/starts are signed 64-bit, as bedtools (<c>CHRPOS =
+    /// int64_t</c>) and kent/bigBed tooling hold them; values above <see cref="long.MaxValue"/> (which BEDv1 would
+    /// allow up to 2^64-1) are rejected, as bedtools rejects them.</remarks>
     public readonly record struct BedRecord(
         string Chrom,
-        int ChromStart,
-        int ChromEnd,
+        long ChromStart,
+        long ChromEnd,
         string? Name = null,
         int? Score = null,
         char? Strand = null,
-        int? ThickStart = null,
-        int? ThickEnd = null,
+        long? ThickStart = null,
+        long? ThickEnd = null,
         string? ItemRgb = null,
         int? BlockCount = null,
-        int[]? BlockSizes = null,
-        int[]? BlockStarts = null)
+        long[]? BlockSizes = null,
+        long[]? BlockStarts = null)
     {
         /// <summary>Length of the feature</summary>
-        public int Length => ChromEnd - ChromStart;
+        public long Length => ChromEnd - ChromStart;
 
         /// <summary>Whether this is a BED12 record with blocks</summary>
         public bool HasBlocks => BlockCount.HasValue && BlockSizes != null && BlockStarts != null;
@@ -50,9 +53,9 @@ public static class BedParser
     }
 
     /// <summary>Represents a genomic interval</summary>
-    public readonly record struct GenomicInterval(string Chrom, int Start, int End)
+    public readonly record struct GenomicInterval(string Chrom, long Start, long End)
     {
-        public int Length => End - Start;
+        public long Length => End - Start;
 
         public bool Overlaps(GenomicInterval other)
         {
@@ -194,7 +197,7 @@ public static class BedParser
         {
             var tabFields = line.Split('\t');
             if (tabFields.Length >= 3 && tabFields[0].Length > 0 &&
-                TryParseUnsigned(tabFields[1], out _) && TryParseUnsigned(tabFields[2], out _))
+                TryParseCoordinate(tabFields[1], out _) && TryParseCoordinate(tabFields[2], out _))
                 return tabFields;
         }
 
@@ -205,7 +208,11 @@ public static class BedParser
     private static bool TryParseUnsigned(string s, out int value) =>
         int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out value);
 
-    private static BedRecord? ParseFields(string[] fields, BedFormat format)
+    /// <summary>A coordinate, block size or block start: an unsigned decimal integer up to <see cref="long.MaxValue"/>.</summary>
+    private static bool TryParseCoordinate(string s, out long value) =>
+        long.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out value);
+
+    internal static BedRecord? ParseFields(string[] fields, BedFormat format)
     {
         if (fields.Length < 3)
             return null;
@@ -226,9 +233,9 @@ public static class BedParser
         var chrom = fields[0];
         if (chrom.Length == 0)
             return null;
-        if (!TryParseUnsigned(fields[1], out int chromStart))
+        if (!TryParseCoordinate(fields[1], out long chromStart))
             return null;
-        if (!TryParseUnsigned(fields[2], out int chromEnd))
+        if (!TryParseCoordinate(fields[2], out long chromEnd))
             return null;
 
         // chromStart <= chromEnd (zero-length OK for insertions)
@@ -251,18 +258,18 @@ public static class BedParser
             strand = fields[5][0];
         }
 
-        int? thickStart = null;
+        long? thickStart = null;
         if (bedFieldCount > 6)
         {
-            if (!TryParseUnsigned(fields[6], out int ts) || !IsThickCoordinateInRange(ts, chromStart, chromEnd))
+            if (!TryParseCoordinate(fields[6], out long ts) || !IsThickCoordinateInRange(ts, chromStart, chromEnd))
                 return null;
             thickStart = ts;
         }
 
-        int? thickEnd = null;
+        long? thickEnd = null;
         if (bedFieldCount > 7)
         {
-            if (!TryParseUnsigned(fields[7], out int te) || !IsThickCoordinateInRange(te, chromStart, chromEnd))
+            if (!TryParseCoordinate(fields[7], out long te) || !IsThickCoordinateInRange(te, chromStart, chromEnd))
                 return null;
             if (te < thickStart!.Value)
                 return null; // kent: "thickStart after thickEnd"
@@ -278,8 +285,8 @@ public static class BedParser
         }
 
         int? blockCount = null;
-        int[]? blockSizes = null;
-        int[]? blockStarts = null;
+        long[]? blockSizes = null;
+        long[]? blockStarts = null;
 
         if (bedFieldCount >= 12)
         {
@@ -287,7 +294,7 @@ public static class BedParser
             if (!TryParseUnsigned(fields[9], out int bc) || bc < 1)
                 return null;
 
-            if (!TryParseIntList(fields[10], bc, out var sizes) || !TryParseIntList(fields[11], bc, out var starts))
+            if (!TryParseCoordinateList(fields[10], bc, out var sizes) || !TryParseCoordinateList(fields[11], bc, out var starts))
                 return null;
 
             if (!AreBlocksValid(sizes, starts, chromEnd - chromStart))
@@ -308,7 +315,7 @@ public static class BedParser
     /// BEDv1: thickStart/thickEnd lie in [chromStart, chromEnd]. kent <c>loadAndValidateBed</c> also accepts 0
     /// ("or 0 if no CDS").
     /// </summary>
-    private static bool IsThickCoordinateInRange(int value, int chromStart, int chromEnd) =>
+    private static bool IsThickCoordinateInRange(long value, long chromStart, long chromEnd) =>
         value == 0 || (value >= chromStart && value <= chromEnd);
 
     /// <summary>
@@ -320,7 +327,7 @@ public static class BedParser
         if (!value.Contains(','))
             return TryParseUnsigned(value, out _);
 
-        if (!TryParseIntList(value, expectedCount: null, out var parts))
+        if (!TryParseCoordinateList(value, expectedCount: null, out var parts))
             return false;
         return parts.Length is 3 or 4 && parts.All(p => p <= 255);
     }
@@ -329,9 +336,9 @@ public static class BedParser
     /// Comma-separated list of unsigned integers with an optional trailing comma (BEDv1
     /// <c>([[:digit:]]+,){n-1}[[:digit:]]+,?</c>). Empty elements, signs and non-digits are rejected, as kent does.
     /// </summary>
-    private static bool TryParseIntList(string value, int? expectedCount, out int[] result)
+    private static bool TryParseCoordinateList(string value, int? expectedCount, out long[] result)
     {
-        result = Array.Empty<int>();
+        result = Array.Empty<long>();
         var body = value.EndsWith(',') ? value[..^1] : value;
         if (body.Length == 0)
             return false;
@@ -340,10 +347,10 @@ public static class BedParser
         if (expectedCount.HasValue && parts.Length != expectedCount.Value)
             return false;
 
-        var values = new int[parts.Length];
+        var values = new long[parts.Length];
         for (int i = 0; i < parts.Length; i++)
         {
-            if (!TryParseUnsigned(parts[i], out values[i]))
+            if (!TryParseCoordinate(parts[i], out values[i]))
                 return false;
         }
 
@@ -356,26 +363,27 @@ public static class BedParser
     /// ascend without overlap; every block after the first starts before chromEnd (kent) and every block ends
     /// within the feature (BEDv1); the last block ends at chromEnd.
     /// </summary>
-    private static bool AreBlocksValid(int[] sizes, int[] starts, int featureLength)
+    private static bool AreBlocksValid(long[] sizes, long[] starts, long featureLength)
     {
         int n = sizes.Length;
         if (starts[0] != 0)
             return false;
 
+        // Written as subtractions so that no start + size sum can overflow.
         for (int i = 0; i < n; i++)
         {
-            if ((long)starts[i] + sizes[i] > featureLength)
+            if (starts[i] > featureLength || sizes[i] > featureLength - starts[i])
                 return false;
             if (i > 0)
             {
                 if (starts[i] >= featureLength)
                     return false;
-                if ((long)starts[i] < (long)starts[i - 1] + sizes[i - 1])
+                if (starts[i] < starts[i - 1] + sizes[i - 1])
                     return false;
             }
         }
 
-        return (long)starts[n - 1] + sizes[n - 1] == featureLength;
+        return starts[n - 1] + sizes[n - 1] == featureLength;
     }
 
     #endregion
@@ -397,8 +405,8 @@ public static class BedParser
     public static IEnumerable<BedRecord> FilterByRegion(
         IEnumerable<BedRecord> records,
         string chrom,
-        int start,
-        int end)
+        long start,
+        long end)
     {
         return records.Where(r =>
             r.Chrom.Equals(chrom, StringComparison.Ordinal) &&
@@ -418,8 +426,8 @@ public static class BedParser
     /// </summary>
     public static IEnumerable<BedRecord> FilterByLength(
         IEnumerable<BedRecord> records,
-        int minLength,
-        int? maxLength = null)
+        long minLength,
+        long? maxLength = null)
     {
         return records.Where(r => r.Length >= minLength && (!maxLength.HasValue || r.Length <= maxLength.Value));
     }
@@ -504,17 +512,17 @@ public static class BedParser
     /// by start then end, an interval joins the current cluster when <c>start - clusterEnd &lt;= maxDistance</c>.
     /// Shared by the BED and GFF merges.
     /// </summary>
-    internal static IEnumerable<(int Start, int End, List<T> Members)> ClusterIntervals<T>(
+    internal static IEnumerable<(long Start, long End, List<T> Members)> ClusterIntervals<T>(
         IEnumerable<T> intervals,
-        Func<T, int> startOf,
-        Func<T, int> endOf,
+        Func<T, long> startOf,
+        Func<T, long> endOf,
         int maxDistance)
     {
-        int start = 0, end = 0;
+        long start = 0, end = 0;
         List<T>? members = null;
         foreach (var next in intervals.OrderBy(startOf).ThenBy(endOf))
         {
-            if (members is not null && (long)startOf(next) - end <= maxDistance)
+            if (members is not null && startOf(next) - end <= maxDistance)
             {
                 end = Math.Max(end, endOf(next));
                 members.Add(next);
@@ -586,8 +594,8 @@ public static class BedParser
                 if (sameStrand && b.Strand != a.Strand)
                     continue;
 
-                int start = Math.Max(a.ChromStart, b.ChromStart);
-                int end = Math.Min(a.ChromEnd, b.ChromEnd);
+                long start = Math.Max(a.ChromStart, b.ChromStart);
+                long end = Math.Min(a.ChromEnd, b.ChromEnd);
 
                 yield return new BedRecord(a.Chrom, start, end, a.Name, a.Score, a.Strand);
             }
@@ -614,7 +622,7 @@ public static class BedParser
                 continue;
             }
 
-            var intervals = new List<(int Start, int End)> { (a.ChromStart, a.ChromEnd) };
+            var intervals = new List<(long Start, long End)> { (a.ChromStart, a.ChromEnd) };
 
             foreach (var b in bList)
             {
@@ -623,7 +631,7 @@ public static class BedParser
                 if (b.ChromEnd <= a.ChromStart)
                     continue;
 
-                var newIntervals = new List<(int Start, int End)>();
+                var newIntervals = new List<(long Start, long End)>();
                 foreach (var (start, end) in intervals)
                 {
                     if (b.ChromEnd <= start || b.ChromStart >= end)
@@ -649,30 +657,33 @@ public static class BedParser
     }
 
     /// <summary>
-    /// Expands intervals by a specified amount on each side.
+    /// Expands intervals by a specified amount on each side. A start never goes below 0 and an end that would pass
+    /// <see cref="long.MaxValue"/> stays there.
     /// </summary>
     public static IEnumerable<BedRecord> ExpandIntervals(
         IEnumerable<BedRecord> records,
-        int upstream,
-        int downstream)
+        long upstream,
+        long downstream)
     {
         foreach (var record in records)
         {
-            int newStart, newEnd;
+            var (before, after) = record.Strand == '-' ? (downstream, upstream) : (upstream, downstream);
 
-            if (record.Strand == '-')
+            yield return record with
             {
-                newStart = Math.Max(0, record.ChromStart - downstream);
-                newEnd = record.ChromEnd + upstream;
-            }
-            else
-            {
-                newStart = Math.Max(0, record.ChromStart - upstream);
-                newEnd = record.ChromEnd + downstream;
-            }
-
-            yield return record with { ChromStart = newStart, ChromEnd = newEnd };
+                ChromStart = Math.Max(0, SaturatingAdd(record.ChromStart, before == long.MinValue ? long.MaxValue : -before)),
+                ChromEnd = SaturatingAdd(record.ChromEnd, after)
+            };
         }
+    }
+
+    private static long SaturatingAdd(long a, long b)
+    {
+        long sum = unchecked(a + b);
+        // Overflow happened only if both operands have the sign the sum lacks.
+        if (((a ^ sum) & (b ^ sum)) < 0)
+            return a < 0 ? long.MinValue : long.MaxValue;
+        return sum;
     }
 
     #endregion
@@ -692,8 +703,8 @@ public static class BedParser
 
         for (int i = 0; i < record.BlockCount && i < record.BlockSizes!.Length && i < record.BlockStarts!.Length; i++)
         {
-            int blockStart = record.ChromStart + record.BlockStarts[i];
-            int blockEnd = blockStart + record.BlockSizes[i];
+            long blockStart = record.ChromStart + record.BlockStarts[i];
+            long blockEnd = blockStart + record.BlockSizes[i];
 
             yield return new BedRecord(
                 record.Chrom,
@@ -708,7 +719,7 @@ public static class BedParser
     /// <summary>
     /// Calculates total block length for BED12 records.
     /// </summary>
-    public static int GetTotalBlockLength(BedRecord record)
+    public static long GetTotalBlockLength(BedRecord record)
     {
         if (!record.HasBlocks || record.BlockSizes == null)
             return record.Length;
@@ -726,8 +737,8 @@ public static class BedParser
 
         for (int i = 0; i < record.BlockCount - 1 && i < record.BlockSizes!.Length - 1; i++)
         {
-            int intronStart = record.ChromStart + record.BlockStarts![i] + record.BlockSizes[i];
-            int intronEnd = record.ChromStart + record.BlockStarts[i + 1];
+            long intronStart = record.ChromStart + record.BlockStarts![i] + record.BlockSizes[i];
+            long intronEnd = record.ChromStart + record.BlockStarts[i + 1];
 
             if (intronEnd > intronStart)
             {
@@ -765,7 +776,7 @@ public static class BedParser
 
         return new BedStatistics(
             recordsList.Count,
-            lengths.Sum(l => (long)l),
+            lengths.Sum(),
             lengths.Min(),
             lengths.Max(),
             lengths.Average(),
@@ -776,8 +787,8 @@ public static class BedParser
     public readonly record struct BedStatistics(
         int RecordCount,
         long TotalBases,
-        int MinLength,
-        int MaxLength,
+        long MinLength,
+        long MaxLength,
         double AverageLength,
         IReadOnlyDictionary<string, int> ChromosomeCounts);
 
@@ -902,18 +913,18 @@ public static class BedParser
     /// <summary>
     /// Gets coverage depth at each position.
     /// </summary>
-    public static IEnumerable<(int Position, int Depth)> CalculateCoverage(
+    public static IEnumerable<(long Position, int Depth)> CalculateCoverage(
         IEnumerable<BedRecord> records,
         string chrom,
-        int start,
-        int end)
+        long start,
+        long end)
     {
         var chromRecords = records
             .Where(r => r.Chrom.Equals(chrom, StringComparison.Ordinal))
             .Where(r => r.ChromStart < end && r.ChromEnd > start)
             .ToList();
 
-        var events = new List<(int Position, int Delta)>();
+        var events = new List<(long Position, int Delta)>();
         foreach (var record in chromRecords)
         {
             events.Add((Math.Max(record.ChromStart, start), 1));
@@ -923,7 +934,7 @@ public static class BedParser
         events = events.OrderBy(e => e.Position).ThenBy(e => e.Delta).ToList();
 
         int depth = 0;
-        int lastPos = start;
+        long lastPos = start;
 
         foreach (var (position, delta) in events)
         {
@@ -950,13 +961,14 @@ public static class BedParser
         if (string.IsNullOrEmpty(referenceSequence))
             return "";
 
-        int start = Math.Max(0, record.ChromStart);
-        int end = Math.Min(referenceSequence.Length, record.ChromEnd);
+        long start = Math.Max(0, record.ChromStart);
+        long end = Math.Min(referenceSequence.Length, record.ChromEnd);
 
         if (start >= end)
             return "";
 
-        var sequence = referenceSequence[start..end];
+        // 0 <= start < end <= reference length here, so both fit an int.
+        var sequence = referenceSequence[(int)start..(int)end];
 
         if (record.Strand == '-')
             return SequenceExtensions.ReverseComplementKeepingCase(sequence);

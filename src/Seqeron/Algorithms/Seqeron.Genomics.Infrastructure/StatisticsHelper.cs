@@ -3,7 +3,7 @@ namespace Seqeron.Genomics.Infrastructure
     /// <summary>
     /// Common statistical functions used across genomics analyzers.
     /// </summary>
-    public static class StatisticsHelper
+    public static partial class StatisticsHelper
     {
         /// <summary>
         /// Solves the square system A·x = b by Gaussian elimination with partial pivoting (Golub &amp; Van Loan,
@@ -676,20 +676,31 @@ namespace Seqeron.Genomics.Infrastructure
         {
             ArgumentNullException.ThrowIfNull(x);
             ArgumentNullException.ThrowIfNull(y);
-            int n = y.Length, p = x.GetLength(1);
+            int n = y.Length;
             if (n == 0 || x.GetLength(0) != n)
                 throw new ArgumentException("The design matrix must have one row per response value (and at least one).", nameof(x));
             ArgumentOutOfRangeException.ThrowIfLessThan(maxIterations, 1);
 
-            var mu = new double[n];
+            var start = new double[n];
+            for (int i = 0; i < n; i++)
+                start[i] = (y[i] + 0.5) / 2.0; // mustart of the binary response (y holds 0/1 up to the > 0.5 rule)
+
+            return IrlsCore(x, y, priorWeights: null, start, mu => LogisticDeviance(y, mu), SolveWeightedLeastSquares,
+                maxIterations, epsilon);
+        }
+
+        // The R glm.fit iteration shared by the unit-weight binary fit above and FitBinomialLogitIrls (prior weights).
+        private static LogisticRegressionFit IrlsCore(
+            double[,] x, double[] y, double[]? priorWeights, double[] mustart, Func<double[], double> deviance,
+            Func<double[,], double[], double[], double[]> weightedLeastSquares, int maxIterations, double epsilon)
+        {
+            int n = y.Length, p = x.GetLength(1);
+            var mu = mustart;
             var eta = new double[n];
             for (int i = 0; i < n; i++)
-            {
-                mu[i] = (y[i] + 0.5) / 2.0;
                 eta[i] = Math.Log(mu[i] / (1 - mu[i]));
-            }
 
-            double devOld = LogisticDeviance(y, mu);
+            double devOld = deviance(mu);
             var beta = new double[p];
             double dev = devOld;
             bool converged = false;
@@ -707,9 +718,10 @@ namespace Seqeron.Genomics.Infrastructure
                     double variance = mu[i] * (1 - mu[i]);
                     z[i] = eta[i] + (y[i] - mu[i]) / muEta;
                     w[i] = muEta * muEta / variance;
+                    if (priorWeights is not null) w[i] *= priorWeights[i];
                 }
 
-                beta = SolveWeightedLeastSquares(x, z, w);
+                beta = weightedLeastSquares(x, z, w);
                 for (int i = 0; i < n; i++)
                 {
                     double e = 0;
@@ -718,7 +730,7 @@ namespace Seqeron.Genomics.Infrastructure
                     mu[i] = LogitInverse(e);
                 }
 
-                dev = LogisticDeviance(y, mu);
+                dev = deviance(mu);
                 if (Math.Abs(dev - devOld) / (Math.Abs(dev) + 0.1) < epsilon) { converged = true; break; }
                 devOld = dev;
             }
@@ -1012,6 +1024,169 @@ namespace Seqeron.Genomics.Infrastructure
             if (!(p >= 0.0 && p <= 1.0))
                 throw new ArgumentOutOfRangeException(nameof(p), p, "Probability must be in [0, 1].");
             return Math.Exp(LogBinomialUpperTail(successes, trials, p == 0.0 ? double.NegativeInfinity : Math.Log(p)));
+        }
+
+        /// <summary>
+        /// Two-sided exact binomial test p-value, as R <c>binom.test(successes, trials, probability)$p.value</c>: the total
+        /// probability of all outcomes at most as likely as the observed one (relative tolerance 1 + 1e-7).
+        /// Example: (7, 10, 0.2) → 8.643584e-04.
+        /// </summary>
+        /// <param name="successes">Observed successes, in [0, trials].</param>
+        /// <param name="trials">Number of trials (≥ 0).</param>
+        /// <param name="probability">Success probability under the null, in [0, 1].</param>
+        /// <exception cref="ArgumentOutOfRangeException">an argument is outside its range.</exception>
+        public static double BinomialTestTwoSidedPValue(long successes, long trials, double probability)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(trials);
+            if (successes < 0 || successes > trials)
+                throw new ArgumentOutOfRangeException(nameof(successes), successes, "Successes must be in [0, trials].");
+            if (!(probability >= 0.0 && probability <= 1.0))
+                throw new ArgumentOutOfRangeException(nameof(probability), probability, "Probability must be in [0, 1].");
+            if (probability == 0.0) return successes == 0 ? 1.0 : 0.0;
+            if (probability == 1.0) return successes == trials ? 1.0 : 0.0;
+
+            double mean = trials * probability;
+            if (successes == mean) return 1.0;
+
+            double logLimit = BinomialLogDensity(successes, trials, probability) + Log1P(1e-7);
+            if (successes < mean)
+            {
+                long upperOutcomes = 0;
+                for (long i = trials; i >= (long)Math.Ceiling(mean) && BinomialLogDensity(i, trials, probability) <= logLimit; i--)
+                    upperOutcomes++;
+                return Math.Min(1.0, BinomialUpperTail(trials - successes, trials, 1.0 - probability)
+                    + BinomialUpperTail(trials - upperOutcomes + 1, trials, probability));
+            }
+
+            long lowerOutcomes = 0;
+            for (long i = 0; i <= (long)Math.Floor(mean) && BinomialLogDensity(i, trials, probability) <= logLimit; i++)
+                lowerOutcomes++;
+            return Math.Min(1.0, BinomialUpperTail(trials - lowerOutcomes + 1, trials, 1.0 - probability)
+                + BinomialUpperTail(successes, trials, probability));
+        }
+
+        /// <summary>
+        /// Pearson chi-square goodness-of-fit p-value of observed counts against equal category probabilities, as R
+        /// <c>chisq.test(counts)$p.value</c>: X² = Σ(O − n/k)²/(n/k), upper tail of χ² with k − 1 degrees of freedom.
+        /// </summary>
+        /// <param name="counts">Observed counts (at least two categories, non-negative, positive total).</param>
+        /// <exception cref="ArgumentNullException"><paramref name="counts"/> is null.</exception>
+        /// <exception cref="ArgumentException">fewer than two categories, a negative count or a zero total.</exception>
+        public static double ChiSquareUniformPValue(IReadOnlyList<long> counts)
+        {
+            ArgumentNullException.ThrowIfNull(counts);
+            if (counts.Count < 2 || counts.Any(c => c < 0) || counts.All(c => c == 0))
+                throw new ArgumentException("At least two non-negative counts with a positive total are required.", nameof(counts));
+
+            double expected = counts.Sum(c => (double)c) / counts.Count;
+            double statistic = counts.Sum(c => (c - expected) * (c - expected)) / expected;
+            return RegularizedGammaQ((counts.Count - 1) / 2.0, statistic / 2.0);
+        }
+
+        /// <summary>
+        /// One-sample two-sided Kolmogorov–Smirnov p-value of non-negative values against the exponential distribution with
+        /// the given rate, as R 4.3 <c>ks.test(values, "pexp", rate)$p.value</c>: the exact distribution of D (Marsaglia, Tsang
+        /// &amp; Wang 2003, <i>J. Stat. Softw.</i> 8(18)) for fewer than 100 values without ties, otherwise the Kolmogorov limit.
+        /// </summary>
+        /// <param name="values">The sample (at least one finite value).</param>
+        /// <param name="rate">Rate of the exponential null distribution (&gt; 0, finite).</param>
+        /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
+        /// <exception cref="ArgumentException">no value, or a value is not finite.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="rate"/> is not a positive finite number.</exception>
+        public static double KolmogorovSmirnovExponentialPValue(IReadOnlyList<double> values, double rate)
+        {
+            ArgumentNullException.ThrowIfNull(values);
+            if (values.Count == 0 || values.Any(v => !double.IsFinite(v)))
+                throw new ArgumentException("At least one value is required and all values must be finite.", nameof(values));
+            if (!(rate > 0.0) || double.IsInfinity(rate))
+                throw new ArgumentOutOfRangeException(nameof(rate), rate, "The rate must be positive and finite.");
+
+            double[] sorted = values.ToArray();
+            Array.Sort(sorted);
+            int n = sorted.Length;
+            double statistic = 0.0;
+            bool ties = false;
+            for (int i = 0; i < n; i++)
+            {
+                double above = (sorted[i] <= 0.0 ? 0.0 : -ExpM1(-rate * sorted[i])) - ((double)i / n);
+                statistic = Math.Max(statistic, Math.Max(above, (1.0 / n) - above));
+                ties |= i > 0 && sorted[i] == sorted[i - 1];
+            }
+
+            double p = n < ExactKolmogorovSampleLimit && !ties
+                ? 1.0 - KolmogorovExactCdf(statistic, n)
+                : KolmogorovLimitUpperTail(Math.Sqrt(n) * statistic);
+            return Math.Clamp(p, 0.0, 1.0);
+        }
+
+        private const int ExactKolmogorovSampleLimit = 100;
+
+        /// <summary>P(D_n &lt; d), Marsaglia, Tsang &amp; Wang (2003): n!/n^n times the centre element of H^n.</summary>
+        private static double KolmogorovExactCdf(double d, int n)
+        {
+            int k = (int)(n * d) + 1;
+            int size = (2 * k) - 1;
+            double h = k - (n * d);
+            var matrix = new double[size, size];
+            for (int i = 0; i < size; i++)
+            {
+                for (int j = 0; j < size; j++)
+                    matrix[i, j] = i - j + 1 < 0 ? 0.0 : 1.0;
+            }
+
+            for (int i = 0; i < size; i++)
+            {
+                matrix[i, 0] -= Math.Pow(h, i + 1);
+                matrix[size - 1, i] -= Math.Pow(h, size - i);
+            }
+
+            matrix[size - 1, 0] += (2 * h) - 1 > 0 ? Math.Pow((2 * h) - 1, size) : 0.0;
+            for (int i = 0; i < size; i++)
+            {
+                for (int j = 0; j < size; j++)
+                {
+                    for (int g = 2; g <= i - j + 1; g++)
+                        matrix[i, j] /= g;
+                }
+            }
+
+            // The rows are advanced one step at a time together with n!/n^n, so neither overflows for n < 100.
+            var row = new double[size];
+            row[k - 1] = 1.0;
+            for (int step = 1; step <= n; step++)
+            {
+                var next = new double[size];
+                for (int j = 0; j < size; j++)
+                {
+                    double sum = 0.0;
+                    for (int i = 0; i < size; i++)
+                        sum += row[i] * matrix[i, j];
+                    next[j] = sum * step / n;
+                }
+
+                row = next;
+            }
+
+            return row[k - 1];
+        }
+
+        /// <summary>Upper tail of the Kolmogorov limit distribution, 2·Σ(−1)^(k−1)·exp(−2k²x²).</summary>
+        private static double KolmogorovLimitUpperTail(double x)
+        {
+            if (x <= 0.0) return 1.0;
+            if (x < 1.0)
+            {
+                // Jacobi-theta form of the CDF, which converges fast for small x.
+                double cdf = 0.0;
+                for (int k = 1; k <= 19; k += 2)
+                    cdf += Math.Exp(-k * k * Math.PI * Math.PI / (8.0 * x * x));
+                return 1.0 - (cdf * Math.Sqrt(2.0 * Math.PI) / x);
+            }
+
+            double tail = 0.0;
+            for (int k = 1; k <= 10; k++)
+                tail += (k % 2 == 1 ? 2.0 : -2.0) * Math.Exp(-2.0 * k * k * x * x);
+            return tail;
         }
 
         /// <summary>

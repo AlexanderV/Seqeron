@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.CalculateIHS",
   "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
-  "description": "Unstandardized iHS = ln(iHH_ancestral/iHH_derived) (Voight 2006 sign) at a focal SNP from phased haplotype strings, with Voight edge/gap/MAF rules and missing alleles handled as scikit-allel or rehh.",
+  "description": "Unstandardized iHS = ln(iHH_ancestral / iHH_derived) (Voight et al. 2006 sign) at a focal SNP from phased haplotype strings (one allele per marker, '0' ancestral, '1' derived at the core). EHH is integrated by the trapezoid rule up to minEhh, with Voight's edge, gap and MAF rules (scikit-allel ihs, rehh). Missing alleles ('.' and '?' by default) follow missingAlleleHandling: assume_shared (scikit-allel: pairs keep sharing across a missing allele, default) or exclude_chromosome (rehh: the chromosome leaves its haplotype group). Values are null when undefined.",
   "inputSchema": {
     "type": "object",
     "properties": {

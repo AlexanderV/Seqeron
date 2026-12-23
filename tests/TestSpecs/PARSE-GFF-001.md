@@ -254,3 +254,15 @@ File `tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/GffParser_GtfGff2_Tests.cs`:
 | F37 | `SequenceIO` delegation | - |
 
 MCP: `GffDialectAndRegionTests` (`GffParseTests.cs`).
+
+## B20 audit R1-WP5
+
+File `tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/GffParser_GtfHierarchy_Alignment_Tests.cs`:
+
+| ID | Test group | Source |
+|----|-----------|--------|
+| F91 | GTF gene_id/transcript_id/gene_name from ID/Parent; multi-parent; orphans; nested; read-back | gffread 0.12.7; GTF2.2 |
+| F92 | `Target` / `Gap` parsing and length consistency; malformed values | GFF3 v1.26 examples; gt gff3validator |
+| F93 | comment and `###` positions through `ParseDocument` / `WriteDocument` | GFF3 "Other Syntax" |
+
+MCP (F94): `DocumentAndUtilityToolTests.cs` (Seqeron.Mcp.Parsers.Tests).

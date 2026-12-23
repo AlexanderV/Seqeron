@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.CalculateDistanceMatrix",
-  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L199",
-  "description": "Compute the symmetric pairwise distance matrix for a list of aligned sequences. A pair without a finite distance is null in the matrix and listed once in nonFinitePairs (row < column, zero-based) as \"undefined\" (no comparable site) or \"saturated\" (JC69/K80); JSON has no NaN/Infinity. U (RNA) is read as T.",
+  "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs",
+  "description": "Compute the symmetric pairwise distance matrix for a list of aligned sequences using the chosen substitution model (PDistance | JukesCantor | Kimura2Parameter | Hamming). U (RNA) is read as T. Diagonal is zero. JSON has no NaN/Infinity: a pair without a finite distance is null in the matrix and listed in nonFinitePairs as 'undefined' (no comparable site: p, JC69, K80) or 'saturated' (JC69 p >= 0.75, or a non-positive K80 logarithm argument). Options as ape dist.dna: completeDeletion, gammaShape (JukesCantor/Kimura2Parameter), variance (adds a 'variances' matrix; not for Hamming).",
   "inputSchema": {
     "type": "object",
     "properties": {

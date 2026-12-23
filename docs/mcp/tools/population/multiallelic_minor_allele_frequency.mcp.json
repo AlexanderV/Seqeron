@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "multiallelic_minor_allele_frequency",
+  "serverName": "Population",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PopulationGeneticsAnalyzer.CalculateMultiallelicMAF",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Minor allele frequency of a multi-allelic locus from per-individual genotype calls (see multiallelic_allele_frequencies): the second most common allele (default) or all non-major alleles (PLINK 2 'nonmajor'). 0 for a monomorphic locus; null when no allele is called.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "genotypeCalls": {
+        "type": "array",
+        "description": "One genotype call per individual: the allele indices it carries (negative = missing).",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        }
+      },
+      "definition": {
+        "type": "string",
+        "description": "second_most_common (default) or non_major; case-insensitive."
+      }
+    },
+    "required": [
+      "genotypeCalls"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "maf": {
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "maf"
+    ]
+  },
+  "errors": [
+    {
+      "code": 2001,
+      "message": "Unknown definition '<value>': expected second_most_common or non_major."
+    },
+    {
+      "code": 2002,
+      "message": "Allele indices are limited to 100000."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Non-major definition",
+      "input": {
+        "genotypeCalls": [
+          [
+            0,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            -1,
+            0
+          ]
+        ],
+        "definition": "non_major"
+      },
+      "output": {
+        "maf": 0.6
+      }
+    }
+  ]
+}

@@ -18,7 +18,7 @@ Computes the patristic (tree-path) distance between two taxa: the sum of the bra
 
 ## Core Documentation Reference
 
-- Source: [PhylogeneticAnalyzer.cs#L1354](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1354)
+- Source: [PhylogeneticAnalyzer.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## Input Schema
 
@@ -61,7 +61,7 @@ The path A→root→B sums the two leaf branch lengths (1 + 2 = 3). A missing ta
 
 ## References
 
-- [PhylogeneticAnalyzer.PatristicDistance](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L1354)
+- [PhylogeneticAnalyzer.PatristicDistance](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs)
 
 ## See Also
 
