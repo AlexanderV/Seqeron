@@ -53,7 +53,7 @@ internal static class SeedChecks
     }
 
     /// <summary>The strand case on every mode: the forward seeds against the brute force over the query, the reverse seeds against the brute force over <c>rc(query)</c>, <c>Both</c> the forward ones then the reverse ones; a refusal by name.</summary>
-    internal static void Strand(Tally tally, StrandCase c, EsaSuffixTree tree, SeedOptions options, ref long reseeds)
+    internal static void OnStrands(Tally tally, StrandCase c, EsaSuffixTree tree, SeedOptions options, ref long reseeds)
     {
         StrandAlphabet alphabet = StrandSupport.AlphabetOf(c.Alphabet);
         string query = c.Query;
@@ -83,12 +83,12 @@ internal static class SeedChecks
         List<Seed> r = SeedRun.Strands(tree, query, options, StrandMode.Reverse, alphabet);
         List<Seed> both = SeedRun.Strands(tree, query, options, StrandMode.Both, alphabet);
         tally.Count(1, 1, forward.Count + reverse.Count);
-        string? diff = SeedRun.Diff(forward, f, tree, options) ?? SeedRun.Diff(reverse, r, tree, options, SuffixTree.Esa.Strand.Reverse);
+        string? diff = SeedRun.Diff(forward, f, tree, options) ?? SeedRun.Diff(reverse, r, tree, options, Strand.Reverse);
         if (diff is not null) tally.Differ($"{c} {options}: {diff}");
         if (!both.SequenceEqual(f.Concat(r))) tally.Differ($"{c}: Both is not the forward seeds then the reverse ones: [{SeedRun.Show(both)}]");
         foreach (Seed s in both)
         {
-            long expectedForward = s.Strand == SuffixTree.Esa.Strand.Forward ? s.QueryStart : query.Length - (s.QueryStart + s.Length);
+            long expectedForward = s.Strand == Strand.Forward ? s.QueryStart : query.Length - (s.QueryStart + s.Length);
             if (s.ForwardQueryStart(query.Length) != expectedForward) tally.Differ($"{c}: {s} has the forward start {s.ForwardQueryStart(query.Length)}, expected {expectedForward}");
         }
     }
@@ -139,7 +139,7 @@ public class SeedFinderTests
             foreach (StrandCase c in StrandSupport.Cases(rna, S3Seeds.Default, Cases / 2))
             {
                 using EsaSuffixTree tree = MsRun.Memory(c.Text);
-                SeedChecks.Strand(strands, c, tree, new SeedOptions(c.MinLength), ref reseeds);
+                SeedChecks.OnStrands(strands, c, tree, new SeedOptions(c.MinLength), ref reseeds);
             }
         }
 
@@ -238,7 +238,7 @@ public class SeedFinderTests
             foreach (StrandCase c in StrandSupport.Cases(rna, S3Seeds.Default, Cases / 2))
             {
                 using EsaSuffixTree tree = MsRun.Memory(c.Text);
-                SeedChecks.Strand(strands, c, tree, new SeedOptions(1 + (c.MinLength / 2)) { ReseedFactor = factors[k++ % factors.Length] }, ref strandReseeds);
+                SeedChecks.OnStrands(strands, c, tree, new SeedOptions(1 + (c.MinLength / 2)) { ReseedFactor = factors[k++ % factors.Length] }, ref strandReseeds);
             }
         }
 
@@ -302,10 +302,10 @@ public class SeedFinderTests
             foreach (StrandCase c in StrandSupport.Cases(rna, S3Seeds.Default, Cases / 2))
             {
                 SeedOptions options = SeedRun.OptionsOf(index, 1 + (c.MinLength / 2));
-                using (EsaSuffixTree tree = MsRun.Memory(c.Text)) SeedChecks.Strand(tally, c, tree, options, ref reseeds);
+                using (EsaSuffixTree tree = MsRun.Memory(c.Text)) SeedChecks.OnStrands(tally, c, tree, options, ref reseeds);
                 if (index++ % SeedRun.ContainerStride != 0) continue;
                 using EsaSuffixTree? mapped = MsRun.Container(c.Text);
-                if (mapped is not null) SeedChecks.Strand(container, c, mapped, options, ref reseeds);
+                if (mapped is not null) SeedChecks.OnStrands(container, c, mapped, options, ref reseeds);
             }
         }
 

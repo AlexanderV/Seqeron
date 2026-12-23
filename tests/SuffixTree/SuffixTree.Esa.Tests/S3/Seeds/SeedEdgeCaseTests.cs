@@ -35,11 +35,11 @@ public class SeedEdgeCaseTests
         foreach (long min in new long[] { 0, -1, long.MinValue })
         {
             var error = Assert.Throws<ArgumentOutOfRangeException>(() => _ = new SeedOptions(min));
-            Assert.That(error!.ParamName, Is.EqualTo("minLength"));
+            Assert.That(error!.ParamName, Is.EqualTo("MinLength"));
         }
 
         var again = Assert.Throws<ArgumentOutOfRangeException>(() => _ = new SeedOptions(5) with { MinLength = 0 });
-        Assert.That(again!.ParamName, Is.EqualTo("minLength"));
+        Assert.That(again!.ParamName, Is.EqualTo("MinLength"));
         Assert.That(new SeedOptions(1).MinLength, Is.EqualTo(1));
     }
 
@@ -179,7 +179,7 @@ public class SeedEdgeCaseTests
         tree.Dispose();
         var sink = new SeedListSink([]);
         Assert.Throws<ObjectDisposedException>(() => SeedFinder.Find(tree, "ana", new SeedOptions(1), ref sink));
-        Assert.Throws<ObjectDisposedException>(() => SeedFinder.Find(tree, "ana", new SeedOptions(1), StrandMode.Both, StrandAlphabet.Dna, ref sink));
+        Assert.Throws<ObjectDisposedException>(() => SeedFinder.Find(tree, "ACA", new SeedOptions(1), StrandMode.Both, StrandAlphabet.Dna, ref sink));
         Assert.Throws<ObjectDisposedException>(() => SeedStream.Create(tree, new SeedOptions(1)));
         Assert.Throws<ObjectDisposedException>(() => stream.Feed("ana", ref sink));
         Assert.Throws<ObjectDisposedException>(() => stream.Finish(ref sink));

@@ -174,6 +174,27 @@ public class SeedStreamTests
             Assert.That(perStream, Is.LessThan(2048));
         }
 
+        // with re-seeding, the state is what waits for its middle: every start of a^m against a^L X is a long seed; after L + L / 4 symbols about L / 4 of them are decided and none has had its middle decided, so all of them are pending
+        foreach (int repeat in new[] { 200, 2_000, 20_000 })
+        {
+            using EsaSuffixTree repeats = MsRun.Memory(new string('a', repeat) + "X");
+            const int count = 20;
+            var streams = new SeedStream[count];
+            string query = new('a', repeat + (repeat / 4));
+            long heapBefore = GC.GetTotalMemory(true);
+            for (int i = 0; i < count; i++)
+            {
+                streams[i] = SeedStream.Create(repeats, new SeedOptions(19) { ReseedFactor = 1.5 });
+                var seeds = new SeedSumSink();
+                streams[i].Feed(query, ref seeds);
+            }
+
+            double perStream = (GC.GetTotalMemory(true) - heapBefore) / (double)count;
+            TestContext.Out.WriteLine($"S35-REPORT definition=stream-retained-pending repeat={repeat} streams={count} bytesPerStream={perStream:F0}");
+            GC.KeepAlive(streams);
+            Assert.That(perStream, Is.LessThan(2048 + (128.0 * repeat)), "at most one entry of 64 bytes per long seed that waits for its middle, in a ring that doubles");
+        }
+
         Assert.That(typeof(SeedStream).GetProperties().Select(p => p.Name), Is.EquivalentTo(new[] { "Consumed" }), "no property states a constant retained size");
     }
 
