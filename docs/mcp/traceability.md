@@ -280,15 +280,15 @@
 | find_low_complexity_regions | Analysis | SequenceComplexity.FindLowComplexityRegions | SequenceComplexity.cs#L602 | 0/0 | – | – | Build-Ready |
 | find_microsatellites | Analysis | RepeatFinder.FindMicrosatellites | RepeatFinder.cs#L86 | 0/0 | – | – | Build-Ready |
 | find_motif | Analysis | GenomicAnalyzer.FindMotif | GenomicAnalyzer.cs#L107 | 0/0 | – | – | Build-Ready |
-| find_motif_by_pattern | Analysis | ProteinMotifFinder.FindMotifByPattern | ProteinMotifFinder.cs#L302 | 0/0 | – | – | Build-Ready |
-| find_motif_by_prosite | Analysis | ProteinMotifFinder.FindMotifByProsite | ProteinMotifFinder.cs#L378 | 0/0 | – | – | Build-Ready |
+| find_motif_by_pattern | Analysis | ProteinMotifFinder.FindMotifByPattern | ProteinMotifFinder.cs#L301 | 0/0 | – | – | Build-Ready |
+| find_motif_by_prosite | Analysis | ProteinMotifFinder.FindMotifByProsite | ProteinMotifFinder.cs#L377 | 0/0 | – | – | Build-Ready |
 | find_open_reading_frames | Analysis | GenomicAnalyzer.FindOpenReadingFrames | GenomicAnalyzer.cs#L256 | 0/0 | – | – | Build-Ready |
 | find_orthologs | Analysis | ComparativeGenomics.FindOrthologs | ComparativeGenomics.cs#L222 | 0/0 | – | – | Build-Ready |
 | find_palindromes | Analysis | RepeatFinder.FindPalindromes | RepeatFinder.cs#L5826 | 0/0 | – | – | Build-Ready |
 | find_promoter_elements_by_matrix | Analysis | MotifFinder.FindPromoterElementsByMatrix / MotifFinder.FindPromoterElementsByNativeCutoff (`cutoff: "native"`, MotifFinder.BucherNative.cs#L123) | MotifFinder.PromoterMatrices.cs#L89 | 2/2 | ✓ | ✓ | Ready |
-| find_protein_domains | Analysis | ProteinMotifFinder.FindDomains | ProteinMotifFinder.cs#L1384 | 0/0 | – | – | Build-Ready |
-| find_protein_low_complexity_regions | Analysis | ProteinMotifFinder.FindLowComplexityRegions | ProteinMotifFinder.cs#L1267 | 0/0 | – | – | Build-Ready |
-| find_protein_motifs | Analysis | ProteinMotifFinder.FindCommonMotifs | ProteinMotifFinder.cs#L248 | 0/0 | – | – | Build-Ready |
+| find_protein_domains | Analysis | ProteinMotifFinder.FindDomains | ProteinMotifFinder.cs#L1383 | 0/0 | – | – | Build-Ready |
+| find_protein_low_complexity_regions | Analysis | ProteinMotifFinder.FindLowComplexityRegions | ProteinMotifFinder.cs#L1266 | 0/0 | – | – | Build-Ready |
+| find_protein_motifs | Analysis | ProteinMotifFinder.FindCommonMotifs | ProteinMotifFinder.cs#L247 | 0/0 | – | – | Build-Ready |
 | find_reciprocal_best_hits | Analysis | ComparativeGenomics.FindReciprocalBestHits | ComparativeGenomics.cs#L260 | 0/0 | – | – | Build-Ready |
 | find_regulatory_elements | Analysis | MotifFinder.FindRegulatoryElements | MotifFinder.cs#L1051 | 0/0 | – | – | Build-Ready |
 | find_regulatory_elements_both_strands | Analysis | MotifFinder.FindRegulatoryElements | MotifFinder.cs#L1098 | 2/2 | ✓ | ✓ | Ready |
@@ -340,9 +340,9 @@
 | predict_replication_origin | Analysis | GcSkewCalculator.PredictReplicationOrigin | GcSkewCalculator.cs#L674 | 0/0 | – | – | Build-Ready |
 | predict_rna_structure | Analysis | RnaSecondaryStructure.PredictStructure | RnaSecondaryStructure.cs#L1729 | 0/0 | – | – | Build-Ready |
 | predict_sigma70_promoters | Analysis | MotifFinder.PredictSigma70Promoters | MotifFinder.Sigma70Promoters.cs#L149 | 1/1 | ✓ | ✓ | Ready |
-| predict_signal_peptide | Analysis | ProteinMotifFinder.PredictSignalPeptide | ProteinMotifFinder.cs#L930 | 0/0 | – | – | Build-Ready |
-| predict_transmembrane_helices | Analysis | ProteinMotifFinder.PredictTransmembraneHelices | ProteinMotifFinder.cs#L1123 | 0/0 | – | – | Build-Ready |
-| prosite_to_regex | Analysis | ProteinMotifFinder.ConvertPrositeToRegex | ProteinMotifFinder.cs#L521 | 0/0 | – | – | Build-Ready |
+| predict_signal_peptide | Analysis | ProteinMotifFinder.PredictSignalPeptide | ProteinMotifFinder.cs#L929 | 0/0 | – | – | Build-Ready |
+| predict_transmembrane_helices | Analysis | ProteinMotifFinder.PredictTransmembraneHelices | ProteinMotifFinder.cs#L1122 | 0/0 | – | – | Build-Ready |
+| prosite_to_regex | Analysis | ProteinMotifFinder.ConvertPrositeToRegex | ProteinMotifFinder.cs#L520 | 0/0 | – | – | Build-Ready |
 | pseudoknot_orders | Analysis | RnaSecondaryStructure.AssignPseudoknotOrders | RnaSecondaryStructure.cs#L1991 | 3/3 | ✓ | ✓ | Ready |
 | pwm_score_pvalue | Analysis | MotifFinder.PwmScorePValue | MotifFinder.PwmPValue.cs#L89 | 4/4 | ✓ | ✓ | Ready |
 | pwm_score_thresholds | Analysis | PositionWeightMatrix.ScoreDistribution | MotifFinder.PwmScoring.cs#L376 | 2/2 | ✓ | ✓ | Ready |
