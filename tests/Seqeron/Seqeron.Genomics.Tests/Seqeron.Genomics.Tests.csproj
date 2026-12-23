@@ -524,6 +524,8 @@
     <EmbeddedResource Include="TestData\Resources\data_resources_http_range_tables.jsonl.gz" />
     <!-- NEO-TCR-001 (B31): IEDB Class I Immunogenicity tool 3.0 output (tools/review/oracles/B31/neo_tcr_oracle.py). -->
     <EmbeddedResource Include="TestData\IedbImmunogenicity\*.jsonl.gz" />
+    <!-- NEO-EXPR-001 (B31): pVACtools 7.1.1 expression / coverage / tier / sort oracle (tools/review/oracles/B31/neo_expr_oracle.py). -->
+    <EmbeddedResource Include="TestData\Pvactools\*.jsonl.gz" />
   </ItemGroup>
 
   <ItemGroup>
