@@ -5,7 +5,7 @@
 | Algorithm Group | Population Genetics |
 | Test Unit ID | POP-DIV-001 |
 | Related Projects | N/A |
-| Implementation Status | Implemented (complete deletion) |
+| Implementation Status | Implemented (complete deletion; per-site available case) |
 | Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
@@ -88,6 +88,21 @@ Tajima's D is 0/0, hence undefined, when `S = 0`, and when `n < 4`: for `n = 2` 
 
 The two P-values follow Tajima (1989) as implemented in `pegas::tajima.test`: `2 Φ(-|D|)`, and the two-sided probability under a beta distribution with shapes fitted so that `D` ranges over `[D_min, D_max]`, `D_min = (2/n - 1/a_1)/sqrt(e_2)`, `D_max = ((n+1)/(2n) - 1/a_1)/sqrt(e_2)`.[9]
 
+**Missing data (available case, `MissingDataHandling.AvailableCase`).** Every column with at least one determined allele is analysed. With `n_i` determined and `k_i` distinct alleles at column `i`, `c_i` the allele counts and `L` the number of analysed columns:
+
+$$
+\pi = \frac{\sum_i d_i}{\sum_i \binom{n_i}{2}}, \qquad d_i = \binom{n_i}{2} - \sum_a \binom{c_{ia}}{2}
+$$
+
+(pixy; Korunes and Samuk 2021).[11] This is a ratio of sums, not the mean of the per-column ratios. Watterson's theta and Tajima's D follow Bailey, Stevison and Samuk (2025) as implemented in pixy 2.2.6:[12]
+
+$$
+\theta_W = \frac{1}{L}\sum_i \frac{k_i - 1}{a_1(n_i)}, \qquad
+D = \frac{\hat{k} - \sum_i (k_i-1)/a_1(n_i)}{\sqrt{e_1 s + e_2 s (s-1)}}
+$$
+
+with `\hat{k} = sum_i d_i / C(n_i, 2)` (the per-column mean differences of `scikit-allel`'s `mean_pairwise_difference`), `s = sum_i (k_i - 1)` the minimum number of mutations (Tajima 1996; equal to `S` for biallelic data) and `e_1`, `e_2` evaluated once at `n = round(sum_i n_i / L)`. `D` is `NaN` when `s = 0` or that rounded `n` is below 4 (pixy only excludes `n < 2`; at `n = 2, 3` the constants are zero). Gene diversity (and its `n/(n-1)` form) is averaged over the columns with at least two determined alleles. No P-value is defined: the Tajima (1989) null distributions assume a single `n`.
+
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |
@@ -105,6 +120,7 @@ The two P-values follow Tajima (1989) as implemented in `pegas::tajima.test`: `2
 | Name | Type | Description | Constraints |
 |------|------|-------------|-------------|
 | `[CalculateNucleotideDiversity / CalculateDiversityStatistics] sequences` | `IEnumerable<IReadOnlyList<char>>` | Aligned sequences | Equal length, non-null (else `ArgumentException`) |
+| `[same, overload] missingData` | `MissingDataHandling` | `CompleteDeletion` (default) or `AvailableCase` | Defined value (else `ArgumentOutOfRangeException`) |
 | `[CalculateWattersonTheta] segregatingSites, sampleSize, sequenceLength` | `int` | `S`, `n`, `L` | Non-negative (else `ArgumentOutOfRangeException`) |
 | `[CalculateTajimasD / TestTajimasD] averagePairwiseDifferences` | `double` | `\hat{k}` (not per site) | Non-negative |
 | `[CalculateTajimasD / TestTajimasD] segregatingSites, sampleSize` | `int` | `S`, `n` | Non-negative |
@@ -122,7 +138,12 @@ The two P-values follow Tajima (1989) as implemented in `pegas::tajima.test`: `2
 | `HeterozygosityObserved` | `double` | Always `NaN`: not observable from haploid sequences |
 | `HeterozygosityExpected` | `double` | Per-site mean of `1 - sum p_i^2` |
 | `HeterozygosityExpectedUnbiased` | `double` | Per-site mean of `n/(n-1) (1 - sum p_i^2)` (equals `pi`) |
-| `AnalyzedSites` | `int` | `L` after complete deletion |
+| `AnalyzedSites` | `int` | `L`: complete columns, or (available case) columns with a determined allele |
+| `MissingData` | `MissingDataHandling` | Handling used |
+| `SumOfPairwiseDifferences` | `double` | `\hat{k}` |
+| `MutationCount` | `long` | `sum (k_i - 1)` |
+| `DifferingComparisons` / `TotalComparisons` | `long` | `sum d_i` / `sum C(n_i, 2)` |
+| `MissingComparisons` | `long` | Available case: `C(n,2) * (alignment length) - TotalComparisons` (pixy `total_missing`); 0 under complete deletion |
 | `TajimaTestResult` | `D, PValueNormal, PValueBeta` | From `TestTajimasD` |
 
 ### 3.3 Undefined values
@@ -153,8 +174,8 @@ The harmonic sums and Tajima constants are evaluated in floating point (`n^2` an
 
 ### 5.1 Scope
 
-- Missing data is handled by complete deletion only; per-site available-case estimators (e.g. scikit-allel's handling of missing calls) are a different estimator and are not offered.
-- `S` counts segregating sites (not the minimum number of mutations) at multi-allelic columns, as in `pegas` and `scikit-allel`.
+- Complete deletion (default): `S` counts segregating sites (not the minimum number of mutations) at multi-allelic columns, as in `pegas` and `scikit-allel`.
+- Available case: theta and D use the mutation count `sum (k_i - 1)`, as pixy 2.2.6; `SegregratingSites` still reports the number of polymorphic columns.
 
 ## 6. Edge Cases
 
@@ -204,3 +225,5 @@ which matches both the reference walk-through and the repository tests.[3][5][6]
 8. [PopulationGeneticsAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs)
 9. Paradis, E. pegas (R/tajima.test.R, R/nuc.div.R, R/theta.R, R/heterozygosity.R). https://github.com/cran/pegas
 10. Miles, A. et al. scikit-allel 1.3 (`allel.stats.diversity`, `heterozygosity_observed`).
+11. Korunes, K. L., and K. Samuk. 2021. pixy: Unbiased estimation of nucleotide diversity and divergence in the presence of missing data. Molecular Ecology Resources. https://doi.org/10.1111/1755-0998.13326
+12. Bailey, N., L. Stevison, and K. Samuk. 2025. Correcting for bias in estimates of theta_w and Tajima's D from missing data in next-generation sequencing. Molecular Ecology Resources, e14104. https://doi.org/10.1111/1755-0998.14104 ; code https://github.com/ksamuk/pixy (MIT)

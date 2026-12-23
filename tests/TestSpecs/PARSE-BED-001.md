@@ -136,7 +136,7 @@
 ### 3.5 I/O Operations
 | # | Test | Rationale |
 |---|------|-----------|
-| S14 | ParseFile_NonexistentFile_ReturnsEmpty | File not found |
+| S14 | ParseFile_NonexistentFile_Throws | File not found (B20 F75) |
 | S15 | ParseFile_ValidFile_ParsesRecords | File I/O |
 | S16 | WriteAndRead_Roundtrip_PreservesData | Data integrity |
 

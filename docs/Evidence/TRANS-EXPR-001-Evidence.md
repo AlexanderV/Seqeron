@@ -124,7 +124,7 @@ Rank means: r0=2.0, r1=3.0, r2=14/3=4.666…, r3=17/3=5.666…; tie mean (r2,r3)
 ## Assumptions
 
 1. **ASSUMPTION: All-zero TPM denominator → 0.** No retrieved source specifies the output when Σ(reads/length)=0 (every count zero). The mathematically defined quantity is 0/0 (undefined). The implementation emits TPM=0 for all genes. This is a degenerate-input convention, not a value from literature; it does not affect any non-degenerate result because every non-zero-denominator case is fully defined by the cited formula.
-2. **ASSUMPTION: Effective length = annotated length.** The cited formulas use effective length `l̃_i` (Pimentel 2014); the library's public API takes the annotated transcript length directly (no fragment-length correction). For the within-sample TPM/FPKM ratios this is the standard substitution `l̃_i = l_i` and does not change the formula's structure; it only omits an optional refinement.
+2. **Effective length.** The annotated-length overloads use `l̃_i = l_i`. This changes the within-sample ratios (Pimentel's example: gene 1 has TPM 456667 with effective lengths). Since 2026-12-23 `CalculateEffectiveLength` and the effective-length overloads apply the correction.
 
 ---
 
@@ -153,3 +153,43 @@ Rank means: r0=2.0, r1=3.0, r2=14/3=4.666…, r3=17/3=5.666…; tie mean (r2,r3)
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-12-23** (campaign review B19): added the section below; tie rule, missing values, zero length and effective length checked against running software.
+
+---
+
+## Reference software and further sources (2026-12-23)
+
+Script: `tools/review/oracles/B19/expr_quantile_oracle.R`. The GPL/LGPL packages were run and their manual pages read; their source code was not used.
+
+| Source | What was used |
+|---|---|
+| limma 3.58, preprocessCore 1.64, edgeR 4.0 (Ubuntu packages) | outputs below; manual pages of `normalizeQuantiles` and `normalize.quantiles` |
+| qnorm 1.0.0 (PyPI, MIT) | outputs below |
+| Pimentel (2014), page and R code | worked example with effective lengths |
+| Pachter (2011) arXiv:1104.3889 | effective length, eq. 13 |
+| RSEM manual page (manpages.ubuntu.com) | `effective_length` = length − mean fragment length + 1; below 1 it and the abundance are 0 |
+
+**Ties.** Columns (1,1,1,5,9), (0,2,10,20,40), (3,3,3,3,50); rank means 4/3, 2, 14/3, 28/3, 33.
+
+| Column | qnorm, Wikipedia rule | limma and preprocessCore |
+|---|---|---|
+| 1, value 1 (3 ties) | 8/3 | 2 |
+| 3, value 3 (4 ties) | 13/3 | 10/3 |
+
+The limma manual describes the first rule ("the average of the quantiles for the tied values"), but its output follows the second. Both are available; the default is the documented rule.
+
+**Missing values.** Columns (5,2,NA,4,7), (4,1,4,2,9), (3,4,6,NA,NA) give (4.6111, 2, NA, 3.3889, 7.3333), (4.5, 2, 4.5, 3, 7.3333), (2, 4.1667, 7.3333, NA, NA) in both R packages. limma refuses a column with one observed value among several columns and returns a one-column matrix unchanged.
+
+**Random comparison.** 200 matrices (2–40 rows, 1–6 columns, with ties and missing values): largest difference to limma 7e-15 (`QuantileAtMeanRank`); 141 of them without missing values: largest difference to qnorm 2e-15 (`MeanOfQuantiles`).
+
+**Effective lengths** (Pimentel): counts (4250, 3300, 200, 1750, 50, 0), lengths (900, 1020, 2000, 770, 3000, 1777), μ = 203.7. TPM = 456667.2158, 302526.2129, 8337.5796, 231129.7422, 1339.2497, 0; FPKM = 638213.3630, 422794.2472, 11652.1495, 323014.4074, 1871.6627, 0.
+
+**Invalid counts.** `edgeR::DGEList` stops with "Negative counts not allowed" and "NA counts not allowed".
+
+### Factors between samples
+
+- Robinson & Oshlack (2010), Genome Biology 11:R25 (https://pmc.ncbi.nlm.nih.gov/articles/PMC2864565/): M and A values, 30 % and 5 %
+  trimming, inverse delta-method variances as weights, genes with a zero count left out.
+- edgeR 4.0.16 manual page of `calcNormFactors`: choice of the reference sample, factors multiply to 1, rows of zeros removed.
+- edgeR output (`tools/review/oracles/B19/expr_tmm_oracle.R`): tied values share the mean rank; ⌊n·trim⌋ ranks are left out at each
+  end; the sample with the largest sum of square roots is the reference when the median upper quartile is 0. edgeR was only run.

@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.Log2Transform",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L232",
-  "description": "Apply log2(x + pseudocount) to each value (used to stabilize variance of count-like expression data).",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L402",
+  "description": "Apply log2(x + pseudocount) to each value (used to stabilize variance of count-like expression data). A sum of 0 is returned as \"-Infinity\" and a negative sum as \"NaN\".",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -18,7 +18,7 @@
   "outputSchema": {
     "type": "object",
     "properties": {
-      "transformed": { "type": "array", "items": { "type": "number" }, "description": "log2(value + pseudocount) per input" }
+      "transformed": { "type": "array", "items": { "type": ["number", "string"] }, "description": "log2(value + pseudocount) per input; \"-Infinity\" for a sum of 0, \"NaN\" for a negative sum" }
     },
     "required": ["transformed"]
   },

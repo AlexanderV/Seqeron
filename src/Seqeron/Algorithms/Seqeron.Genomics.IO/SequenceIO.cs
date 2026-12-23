@@ -7,7 +7,7 @@ namespace Seqeron.Genomics.IO;
 /// Provides parsers and writers for various bioinformatics file formats.
 /// Supports GenBank, EMBL, GFF, BED, and other common formats.
 /// </summary>
-public static class SequenceIO
+public static partial class SequenceIO
 {
     #region Records and Types
 
@@ -88,19 +88,6 @@ public static class SequenceIO
         int? Phase,
         IReadOnlyDictionary<string, string> Attributes);
 
-    /// <summary>
-    /// Represents a SAM/BAM alignment record (simplified).
-    /// </summary>
-    public readonly record struct SamRecord(
-        string ReadName,
-        int Flag,
-        string ReferenceName,
-        int Position,
-        int MappingQuality,
-        string Cigar,
-        string Sequence,
-        string Quality);
-
     #endregion
 
     #region GenBank Parser
@@ -110,21 +97,9 @@ public static class SequenceIO
     /// </summary>
     public static IEnumerable<SequenceRecord> ParseGenBank(TextReader reader)
     {
-        string? line;
-        var currentRecord = new StringBuilder();
-
-        while ((line = reader.ReadLine()) != null)
-        {
-            currentRecord.AppendLine(line);
-
-            if (line.StartsWith("//"))
-            {
-                var record = ParseGenBankRecord(currentRecord.ToString());
-                if (record != null)
-                    yield return record.Value;
-                currentRecord.Clear();
-            }
-        }
+        // Record framing and parsing are GenBankParser's (a final record without "//" is kept).
+        foreach (var record in GenBankParser.ReadRecords(reader))
+            yield return ToSequenceRecord(record);
     }
 
     /// <summary>
@@ -138,12 +113,6 @@ public static class SequenceIO
     }
 
     // Parsing and writing are GenBankParser's; this class only maps to its format-neutral records.
-    private static SequenceRecord? ParseGenBankRecord(string content)
-    {
-        var records = GenBankParser.Parse(content).Take(1).ToList();
-        return records.Count > 0 ? ToSequenceRecord(records[0]) : null;
-    }
-
     private static SequenceRecord ToSequenceRecord(GenBankParser.GenBankRecord record)
     {
         var features = record.Features.Select(f => new SequenceFeature(
@@ -401,72 +370,6 @@ public static class SequenceIO
 
     #endregion
 
-    #region SAM Parser
-
-    /// <summary>
-    /// Parses a SAM format file (simplified, alignments only).
-    /// </summary>
-    public static IEnumerable<SamRecord> ParseSam(TextReader reader)
-    {
-        string? line;
-        while ((line = reader.ReadLine()) != null)
-        {
-            if (line.StartsWith('@')) continue; // Skip header
-
-            var record = ParseSamLine(line);
-            if (record != null)
-                yield return record.Value;
-        }
-    }
-
-    /// <summary>
-    /// Parses a SAM format string.
-    /// </summary>
-    public static IEnumerable<SamRecord> ParseSamString(string content)
-    {
-        using var reader = new StringReader(content);
-        foreach (var record in ParseSam(reader))
-            yield return record;
-    }
-
-    private static SamRecord? ParseSamLine(string line)
-    {
-        var fields = line.Split('\t');
-        if (fields.Length < 11) return null;
-
-        if (!int.TryParse(fields[1], out int flag)) return null;
-        if (!int.TryParse(fields[3], out int pos)) return null;
-        if (!int.TryParse(fields[4], out int mapq)) return null;
-
-        return new SamRecord(
-            ReadName: fields[0],
-            Flag: flag,
-            ReferenceName: fields[2],
-            Position: pos,
-            MappingQuality: mapq,
-            Cigar: fields[5],
-            Sequence: fields[9],
-            Quality: fields[10]);
-    }
-
-    /// <summary>
-    /// Checks SAM flags for specific properties.
-    /// </summary>
-    public static bool IsPaired(int flag) => (flag & 0x1) != 0;
-    public static bool IsProperPair(int flag) => (flag & 0x2) != 0;
-    public static bool IsUnmapped(int flag) => (flag & 0x4) != 0;
-    public static bool IsMateUnmapped(int flag) => (flag & 0x8) != 0;
-    public static bool IsReverse(int flag) => (flag & 0x10) != 0;
-    public static bool IsMateReverse(int flag) => (flag & 0x20) != 0;
-    public static bool IsRead1(int flag) => (flag & 0x40) != 0;
-    public static bool IsRead2(int flag) => (flag & 0x80) != 0;
-    public static bool IsSecondary(int flag) => (flag & 0x100) != 0;
-    public static bool IsQcFail(int flag) => (flag & 0x200) != 0;
-    public static bool IsDuplicate(int flag) => (flag & 0x400) != 0;
-    public static bool IsSupplementary(int flag) => (flag & 0x800) != 0;
-
-    #endregion
-
     #region VCF Parser
 
     /// <summary>
@@ -529,164 +432,4 @@ public static class SequenceIO
     }
 
     #endregion
-
-    #region Phylip Format
-
-    /// <summary>
-    /// Parses a Phylip format alignment (sequential or interleaved).
-    /// </summary>
-    public static IEnumerable<(string Name, string Sequence)> ParsePhylip(TextReader reader)
-    {
-        string? header = reader.ReadLine()?.Trim();
-        if (header == null) yield break;
-
-        var headerParts = header.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-        if (headerParts.Length < 2) yield break;
-
-        _ = int.Parse(headerParts[0]);
-        // int seqLen = int.Parse(headerParts[1]); // Not strictly needed
-
-        var names = new List<string>();
-        var sequences = new List<StringBuilder>();
-
-        string? line;
-        int seqIndex = 0;
-        bool firstBlock = true;
-
-        while ((line = reader.ReadLine()) != null)
-        {
-            line = line.TrimEnd();
-            if (string.IsNullOrWhiteSpace(line))
-            {
-                if (sequences.Count > 0)
-                {
-                    firstBlock = false;
-                    seqIndex = 0;
-                }
-                continue;
-            }
-
-            if (firstBlock)
-            {
-                // First block: name + sequence
-                string name = line.Length >= 10 ? line.Substring(0, 10).Trim() : line.Split(' ')[0];
-                string seq = line.Length > 10 ? line.Substring(10).Replace(" ", "") : "";
-
-                names.Add(name);
-                sequences.Add(new StringBuilder(seq));
-            }
-            else
-            {
-                // Subsequent blocks: sequence continuation
-                if (seqIndex < sequences.Count)
-                {
-                    sequences[seqIndex].Append(line.Replace(" ", ""));
-                    seqIndex++;
-                }
-            }
-        }
-
-        for (int i = 0; i < names.Count; i++)
-        {
-            yield return (names[i], sequences[i].ToString());
-        }
-    }
-
-    /// <summary>
-    /// Writes sequences in Phylip format.
-    /// </summary>
-    public static string ToPhylip(IEnumerable<(string Name, string Sequence)> sequences, bool interleaved = false)
-    {
-        var seqList = sequences.ToList();
-        if (seqList.Count == 0) return "";
-
-        var sb = new StringBuilder();
-        int seqLen = seqList[0].Sequence.Length;
-
-        sb.AppendLine($" {seqList.Count} {seqLen}");
-
-        if (!interleaved)
-        {
-            // Sequential format
-            foreach (var (name, seq) in seqList)
-            {
-                string paddedName = name.PadRight(10).Substring(0, 10);
-                sb.AppendLine($"{paddedName}{seq}");
-            }
-        }
-        else
-        {
-            // Interleaved format
-            int blockSize = 60;
-            for (int pos = 0; pos < seqLen; pos += blockSize)
-            {
-                foreach (var (name, seq) in seqList)
-                {
-                    if (pos == 0)
-                    {
-                        string paddedName = name.PadRight(10).Substring(0, 10);
-                        sb.Append(paddedName);
-                    }
-                    else
-                    {
-                        sb.Append("          "); // 10 spaces
-                    }
-
-                    int len = Math.Min(blockSize, seqLen - pos);
-                    sb.AppendLine(seq.Substring(pos, len));
-                }
-                sb.AppendLine();
-            }
-        }
-
-        return sb.ToString();
-    }
-
-    #endregion
-
-    #region Clustal Format
-
-    /// <summary>
-    /// Parses a Clustal format alignment.
-    /// </summary>
-    public static IEnumerable<(string Name, string Sequence)> ParseClustal(TextReader reader)
-    {
-        var sequences = new Dictionary<string, StringBuilder>();
-        var order = new List<string>();
-
-        string? line;
-        while ((line = reader.ReadLine()) != null)
-        {
-            if (string.IsNullOrWhiteSpace(line) || line.StartsWith("CLUSTAL") ||
-                line.Contains('*') || line.Contains(':') || line.Contains('.'))
-            {
-                // Skip header and conservation lines
-                continue;
-            }
-
-            var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length >= 2)
-            {
-                string name = parts[0];
-                string seq = parts[1];
-
-                if (!sequences.TryGetValue(name, out StringBuilder? value))
-                {
-                    value = new StringBuilder();
-                    sequences[name] = value;
-                    order.Add(name);
-                }
-
-                value.Append(seq);
-            }
-        }
-
-        foreach (string name in order)
-        {
-            yield return (name, sequences[name].ToString());
-        }
-    }
-
-    #endregion
 }
-

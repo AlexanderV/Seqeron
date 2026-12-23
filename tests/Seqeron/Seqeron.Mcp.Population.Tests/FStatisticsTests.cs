@@ -11,7 +11,7 @@ public class FStatisticsTests
     {
         Assert.DoesNotThrow(() => PopulationTools.FStatistics(
             "Pop1", "Pop2",
-            new[] { new VariantDataItem(20, 50, 25, 50, 0.4, 0.5) }));
+            new[] { new VariantDataItem(20, 50, 24, 50, 0.4, 0.5) }));
 
         // Empty variant data is valid input; statistics are undefined (null).
         Assert.DoesNotThrow(() => PopulationTools.FStatistics(
@@ -22,22 +22,22 @@ public class FStatisticsTests
     public void FStatistics_Binding_InvokesSuccessfully()
     {
         // Two-locus hand calculation (POP-FST-001):
-        //   H_I = 0.45, H_S = 0.475, H_T = 0.4875
-        //   Fis = 1/19, Fit = 1/13, Fst = 1/39
+        //   H_I = 0.44, H_S = 0.475, H_T = 0.4875
+        //   Fis = 7/95, Fit = 19/195, Fst = 1/39
         var stats = PopulationTools.FStatistics(
             "Pop1", "Pop2",
             new[]
             {
-                new VariantDataItem(20, 50, 25, 50, 0.4, 0.5),
-                new VariantDataItem(30, 50, 15, 50, 0.5, 0.3),
+                new VariantDataItem(20, 50, 24, 50, 0.4, 0.5),
+                new VariantDataItem(30, 50, 14, 50, 0.5, 0.3),
             });
 
         Assert.Multiple(() =>
         {
             Assert.That(stats.Population1, Is.EqualTo("Pop1"));
             Assert.That(stats.Population2, Is.EqualTo("Pop2"));
-            Assert.That(stats.Fis, Is.EqualTo(1.0 / 19.0).Within(1e-10));
-            Assert.That(stats.Fit, Is.EqualTo(1.0 / 13.0).Within(1e-10));
+            Assert.That(stats.Fis, Is.EqualTo(7.0 / 95.0).Within(1e-10));
+            Assert.That(stats.Fit, Is.EqualTo(19.0 / 195.0).Within(1e-10));
             Assert.That(stats.Fst, Is.EqualTo(1.0 / 39.0).Within(1e-10));
 
             // Wright partition identity holds exactly.
@@ -85,5 +85,24 @@ public class FStatisticsTests
             Assert.Throws<ArgumentException>(() => PopulationTools.FStatistics(
                 "a", "b", Array.Empty<VariantDataItem>(), "nei"));
         });
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase(" Wright ")]
+    [TestCase("WEIR_COCKERHAM")]
+    [TestCase(" Weir-Cockerham")]
+    public void EstimatorParsing_IgnoresCaseBlanksAndNull(string? estimator)
+    {
+        Assert.DoesNotThrow(() => PopulationTools.FStatistics(
+            "a", "b", new[] { new VariantDataItem(20, 50, 24, 50, 0.4, 0.5) }, estimator));
+        if (estimator is null || !estimator.ToUpperInvariant().Contains("WEIR"))
+        {
+            var p = new[] { new AlleleItem(0.4, 50) };
+            Assert.DoesNotThrow(() => PopulationTools.Fst(p, p, estimator));
+            Assert.DoesNotThrow(() => PopulationTools.Fst(p, p, " HUDSON "));
+            Assert.DoesNotThrow(() => PopulationTools.PairwiseFst(
+                new[] { new PopulationItem("x", p), new PopulationItem("y", p) }, estimator));
+        }
     }
 }

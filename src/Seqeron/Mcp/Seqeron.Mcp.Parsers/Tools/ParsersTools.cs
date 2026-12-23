@@ -14,7 +14,7 @@ public class ParsersTools
     // ========================
 
     [McpServerTool(Name = "fasta_parse", Title = "FASTA — Parse", ReadOnly = true)]
-    [Description("Parse FASTA format string into sequence entries. Returns list of sequences with their IDs and descriptions.")]
+    [Description("Parse FASTA format string into sequence entries. Returns list of sequences with their IDs and descriptions. A title line without sequence lines is returned with an empty sequence (as Biopython).")]
     public static FastaParseResult FastaParse(
         [Description("FASTA format content to parse")] string content)
     {
@@ -42,8 +42,8 @@ public class ParsersTools
     {
         if (string.IsNullOrEmpty(id))
             throw new ArgumentException("ID cannot be null or empty", nameof(id));
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (sequence is null)
+            throw new ArgumentException("Sequence cannot be null", nameof(sequence));
         if (lineWidth < 1)
             throw new ArgumentException("Line width must be at least 1", nameof(lineWidth));
 
@@ -67,8 +67,8 @@ public class ParsersTools
             throw new ArgumentException("File path cannot be null or empty", nameof(filePath));
         if (string.IsNullOrEmpty(id))
             throw new ArgumentException("ID cannot be null or empty", nameof(id));
-        if (string.IsNullOrEmpty(sequence))
-            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (sequence is null)
+            throw new ArgumentException("Sequence cannot be null", nameof(sequence));
         if (lineWidth < 1)
             throw new ArgumentException("Line width must be at least 1", nameof(lineWidth));
 
@@ -269,12 +269,14 @@ public class ParsersTools
     }
 
     [McpServerTool(Name = "fastq_trim_adapter", Title = "FASTQ — Trim Adapter", ReadOnly = true)]
-    [Description("Trim adapter sequences from FASTQ reads. Searches for adapter at the 3' end and within the sequence.")]
+    [Description("Remove a 3' adapter and everything after it from FASTQ reads, as cutadapt -a ADAPTER -e errorRate -O minOverlap (error-tolerant; IUPAC wildcards in the adapter).")]
     public static FastqTrimAdapterResult FastqTrimAdapter(
         [Description("FASTQ format content to trim")] string content,
         [Description("Adapter sequence to remove")] string adapter,
         [Description("Minimum overlap length to consider a match (default: 5)")] int minOverlap = 5,
-        [Description("Quality encoding: 'phred33', 'phred64', 'solexa', or 'auto' (default; never picks solexa)")] string encoding = "auto")
+        [Description("Quality encoding: 'phred33', 'phred64', 'solexa', or 'auto' (default; never picks solexa)")] string encoding = "auto",
+        [Description("Maximum error rate (cutadapt -e, default: 0.1); a value >= 1 is a number of errors; 0 = exact")] double errorRate = 0.1,
+        [Description("Allow insertions and deletions (default: true; false = cutadapt --no-indels)")] bool indels = true)
     {
         if (string.IsNullOrEmpty(content))
             throw new ArgumentException("Content cannot be null or empty", nameof(content));
@@ -282,11 +284,13 @@ public class ParsersTools
             throw new ArgumentException("Adapter cannot be null or empty", nameof(adapter));
         if (minOverlap < 1)
             throw new ArgumentException("Minimum overlap must be at least 1", nameof(minOverlap));
+        if (!(errorRate >= 0))
+            throw new ArgumentException("Error rate must not be negative", nameof(errorRate));
 
         var qualityEncoding = ParseQualityEncoding(encoding);
 
         var records = FastqParser.Parse(content, qualityEncoding).ToList();
-        var trimmed = records.Select(r => FastqParser.TrimAdapter(r, adapter, minOverlap)).ToList();
+        var trimmed = records.Select(r => FastqParser.TrimAdapter(r, adapter, minOverlap, errorRate, indels)).ToList();
 
         var results = trimmed.Select(r => new FastqRecordResult(
             r.Id,
@@ -952,7 +956,9 @@ public class ParsersTools
             Accessions = r.Accessions.ToList(),
             DbLinks = r.DbLinks.ToList(),
             Comment = r.Comment,
-            LengthUnit = r.LengthUnit
+            LengthUnit = r.LengthUnit,
+            Contig = r.Contig,
+            Diagnostics = r.Diagnostics.Select(d => d.Message).ToList()
         }).ToList();
 
         return new GenBankParseResult(results, results.Count);
@@ -1140,7 +1146,9 @@ public class ParsersTools
             r.Sequence
         )
         {
-            Accessions = r.Accessions.ToList()
+            Accessions = r.Accessions.ToList(),
+            Construct = r.Construct,
+            Diagnostics = r.Diagnostics.Select(d => d.Message).ToList()
         }).ToList();
 
         return new EmblParseResult(results, results.Count);

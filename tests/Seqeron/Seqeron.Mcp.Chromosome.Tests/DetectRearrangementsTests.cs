@@ -35,4 +35,20 @@ public class DetectRearrangementsTests
         var result = ChromosomeTools.DetectRearrangements(OneForwardBlock());
         Assert.That(result.Items, Is.Empty);
     }
+
+    [Test]
+    public void DetectRearrangements_Options_ReachTheAlgorithm()
+    {
+        // 300 and 100 bases between the blocks.
+        List<SourceCa.SyntenyBlock> blocks =
+        [
+            new("1", 0, 1000, "1", 0, 1000, '+', 3, double.NaN),
+            new("1", 1301, 3300, "1", 1101, 3100, '+', 3, double.NaN),
+        ];
+
+        Assert.That(ChromosomeTools.DetectRearrangements(blocks).Items.Single().Type, Is.EqualTo("Deletion"));
+        Assert.That(ChromosomeTools.DetectRearrangements(blocks, 1e300).Items, Is.Empty);
+        Assert.That(ChromosomeTools.DetectRearrangements(blocks, 1e300, true).Items.Single().Type, Is.EqualTo("DivergedRegion"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.DetectRearrangements(blocks, maxMergeDistance: -1));
+    }
 }

@@ -339,8 +339,8 @@ public class OncologyAnalyzer_CalculateHRDScore_Tests
         var segments = new[]
         {
             new Segment("1", 0, 50_000_000, 2, 1),                       // first, imbalanced, end < cen start → p-telomeric
-            new Segment("1", 50_000_000, Chr1CentromereStart, 1, 1),     // balanced interior
-            new Segment("1", 130_000_000, 248_956_422, 2, 1),            // last, imbalanced, start > cen end → q-telomeric
+            new Segment("1", 50_000_000, Chr1CentromereStart, 1, 1),     // balanced, longest total → modal total CN 2
+            new Segment("1", 230_000_000, 248_956_422, 2, 1),            // last, imbalanced, start > cen end → q-telomeric
         };
 
         int tai = OncologyAnalyzer.CalculateHrdTaiScore(segments);
@@ -373,8 +373,8 @@ public class OncologyAnalyzer_CalculateHRDScore_Tests
     {
         var segments = new[]
         {
-            new Segment("1", 0, 130_000_000, 2, 1),                 // first, imbalanced, END 130M > cen start 121.7M → crosses
-            new Segment("1", 130_000_000, 248_956_422, 1, 1),       // last, balanced
+            new Segment("1", 0, 122_000_000, 2, 1),                 // first, imbalanced, END 122M > cen start 121.7M → crosses
+            new Segment("1", 122_000_000, 248_956_422, 1, 1),       // last, balanced (longer → modal total CN 2)
         };
 
         int tai = OncologyAnalyzer.CalculateHrdTaiScore(segments);
@@ -418,7 +418,7 @@ public class OncologyAnalyzer_CalculateHRDScore_Tests
     {
         var segments = new[]
         {
-            new Segment("1", 0, 50_000_000, 1, 1),                  // first, balanced
+            new Segment("1", 0, 121_000_000, 1, 1),                 // first, balanced (longer → modal total CN 2)
             new Segment("1", 130_000_000, 248_956_422, 2, 1),       // last, imbalanced, start > cen end → q-telomeric
         };
 
@@ -451,7 +451,7 @@ public class OncologyAnalyzer_CalculateHRDScore_Tests
         // hg19 chr1 centromere end = 128_900_000; a last segment starting at 130M is q-telomeric under hg19.
         var segments = new[]
         {
-            new Segment("1", 0, 50_000_000, 1, 1),
+            new Segment("1", 0, 121_000_000, 1, 1),
             new Segment("1", 130_000_000, 249_250_621, 2, 1),
         };
 
@@ -628,7 +628,7 @@ public class OncologyAnalyzer_CalculateHRDScore_Tests
         {
             new Segment("1", 0, 40_000_000, 2, 1),                  // p-arm large, imbalanced, terminal (end < cen start) → p-telomeric TAI; p-arm LST side
             new Segment("1", 40_000_000, Chr1CentromereStart, 1, 1),// p-arm large, balanced, adjacent → forms the LST pair with the first
-            new Segment("1", 130_000_000, 248_956_422, 2, 1),       // q-arm, imbalanced, terminal (start > cen end) → q-telomeric TAI
+            new Segment("1", 220_000_000, 248_956_422, 2, 1),       // q-arm, imbalanced, terminal (start > cen end) → q-telomeric TAI
         };
 
         OncologyAnalyzer.HrdResult result = OncologyAnalyzer.DetectHRD(segments);
@@ -655,7 +655,7 @@ public class OncologyAnalyzer_CalculateHRDScore_Tests
         {
             new Segment("1", 0, 40_000_000, 2, 1),
             new Segment("1", 40_000_000, Chr1CentromereStart, 1, 1),
-            new Segment("1", 130_000_000, 248_956_422, 2, 1),
+            new Segment("1", 220_000_000, 248_956_422, 2, 1),
         };
 
         int loh = OncologyAnalyzer.DetectLOH(segments).Score;
@@ -677,6 +677,122 @@ public class OncologyAnalyzer_CalculateHRDScore_Tests
             () => OncologyAnalyzer.DetectHRD((IEnumerable<Segment>)null!),
             "The all-derived overload must reject null segments.");
     }
+
+    #endregion
+
+    #region scarHRD parity (expected values obtained by running scarHRD calc.hrd / calc.ai_new / calc.lst in R)
+
+    private static void AssertComponents(Segment[] segments, int loh, int tai, int lst)
+        => Assert.That(OncologyAnalyzer.DetectHRD(segments).Components,
+            Is.EqualTo(new OncologyAnalyzer.HrdComponents(loh, tai, lst)));
+
+    // preprocess.hrd swaps the allele columns when B > A: a copy-neutral LOH segment written (0,2) is (2,0).
+    [Test]
+    public void DetectHRD_SwappedAlleles_AreReorderedBeforeScoring()
+    {
+        var swapped = new[]
+        {
+            new Segment("1", 0, 20_000_000, 0, 2),
+            new Segment("1", 20_000_000, 60_000_000, 1, 1),
+        };
+
+        AssertComponents(swapped, loh: 1, tai: 1, lst: 1);
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.CalculateHrdLohScore(swapped), Is.EqualTo(1));
+            Assert.That(OncologyAnalyzer.CalculateLOHFraction(swapped, "1"), Is.EqualTo(20.0 / 60.0).Within(1e-12));
+        });
+    }
+
+    // shrink.seg.ai merges consecutive equal-state segments across any gap: 10 Mb + 10 Mb LOH 4 Mb apart is one
+    // 24 Mb region.
+    [Test]
+    public void DetectHRD_EqualStateSegmentsAcrossGap_AreMerged()
+        => AssertComponents(
+            new[]
+            {
+                new Segment("1", 0, 10_000_000, 1, 0),
+                new Segment("1", 14_000_000, 24_000_000, 1, 0),
+                new Segment("1", 30_000_000, 100_000_000, 1, 1),
+            },
+            loh: 1, tai: 1, lst: 0);
+
+    // calc.hrd caps the major copy number at 1, so (1,0)+(3,0) form one 20 Mb LOH region.
+    [Test]
+    public void DetectHRD_AdjacentLohOfDifferentMajorCopyNumber_FormOneRegion()
+        => AssertComponents(
+            new[]
+            {
+                new Segment("1", 0, 10_000_000, 1, 0),
+                new Segment("1", 10_000_000, 20_000_000, 3, 0),
+                new Segment("1", 20_000_000, 100_000_000, 1, 1),
+            },
+            loh: 1, tai: 1, lst: 2);
+
+    // preprocess.hrd removes X / Y / 23 / 24 before HRD-LOH.
+    [TestCase("X")]
+    [TestCase("chrY")]
+    [TestCase("23")]
+    [TestCase("chr24")]
+    public void DetectLOH_SexChromosome_NotCounted(string chromosome)
+    {
+        var segments = new[]
+        {
+            new Segment(chromosome, 0, 40_000_000, 1, 0),
+            new Segment(chromosome, 40_000_000, 90_000_000, 1, 1),
+        };
+
+        Assert.That(OncologyAnalyzer.DetectLOH(segments).Score, Is.EqualTo(0));
+    }
+
+    // Odd modal total CN (3): (2,1) is the balanced state, (2,2) and (3,0) are imbalanced.
+    [Test]
+    public void DetectHRD_OddModalTotalCopyNumber_UsesPloidyAwareImbalance()
+    {
+        AssertComponents(
+            new[]
+            {
+                new Segment("1", 0, 50_000_000, 2, 2),
+                new Segment("1", 50_000_000, 200_000_000, 2, 1),
+                new Segment("1", 200_000_000, 248_956_422, 3, 0),
+            },
+            loh: 1, tai: 2, lst: 2);
+
+        // Modal total 3 makes the terminal (2,1) segments balanced; the (1,1) segment is interstitial.
+        AssertComponents(
+            new[]
+            {
+                new Segment("1", 0, 50_000_000, 2, 1),
+                new Segment("1", 50_000_000, Chr1CentromereStart, 1, 1),
+                new Segment("1", 130_000_000, 248_956_422, 2, 1),
+            },
+            loh: 0, tai: 0, lst: 1);
+    }
+
+    // preprocess.hrd merges before calc.ai_new's 1 Mb filter: two 0.6 Mb pieces form one 1.2 Mb telomeric AI.
+    [Test]
+    public void CalculateHrdTaiScore_SubMegabasePiecesOfOneRegion_MergedBeforeSizeFilter()
+        => AssertComponents(
+            new[]
+            {
+                new Segment("1", 0, 600_000, 2, 0),
+                new Segment("1", 600_000, 1_200_000, 2, 0),
+                new Segment("1", 1_200_000, 248_956_422, 1, 1),
+            },
+            loh: 0, tai: 1, lst: 0);
+
+    // calc.lst clamps the arm end to the centromere once; after the clamped last segment is smoothed away the
+    // new last segment (8 Mb) is not stretched to the centromere, so it stays below 10 Mb.
+    [Test]
+    public void CalculateHrdLstScore_ArmEndNotReclampedAfterSmoothing()
+        => AssertComponents(
+            new[]
+            {
+                new Segment("1", 0, 100_000_000, 2, 1),
+                new Segment("1", 100_000_000, 108_000_000, 1, 1),
+                new Segment("1", 120_000_000, 121_000_000, 3, 1),
+            },
+            loh: 0, tai: 0, lst: 0);
 
     #endregion
 }

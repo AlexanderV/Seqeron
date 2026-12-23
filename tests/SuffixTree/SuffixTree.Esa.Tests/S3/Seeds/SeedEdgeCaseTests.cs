@@ -154,12 +154,12 @@ public class SeedEdgeCaseTests
         string expected = "The letter 'X' (U+0058) at index 2 has no complement in the Dna alphabet.";
         foreach (StrandMode mode in new[] { StrandMode.Reverse, StrandMode.Both })
         {
-            var error = Assert.Throws<ArgumentException>(() => SeedFinder.Find(tree, "ACXT", options, mode, StrandAlphabet.Dna, ref sink));
+            var error = Assert.Throws<ArgumentException>(() => new SeedFinder(tree, options).Find("ACXT", mode, StrandAlphabet.Dna, ref sink));
             Assert.That(error!.Message, Does.StartWith(expected));
         }
 
         Assert.That(sink.List, Is.Empty, "nothing was matched before the refusal");
-        SeedFinder.Find(tree, "ACXT", options, StrandMode.Forward, StrandAlphabet.Dna, ref sink);
+        new SeedFinder(tree, options).Find("ACXT", StrandMode.Forward, StrandAlphabet.Dna, ref sink);
         Assert.That(sink.List, Is.Not.Empty, "the forward strand does not need the complement");
 
         // the stream of the reverse strand refuses the chunk that holds the letter before it walks it
@@ -176,10 +176,12 @@ public class SeedEdgeCaseTests
     {
         EsaSuffixTree tree = Tree("banana");
         SeedStream stream = SeedStream.Create(tree, new SeedOptions(1));
+        var finder = new SeedFinder(tree, new SeedOptions(1));
         tree.Dispose();
         var sink = new SeedListSink([]);
-        Assert.Throws<ObjectDisposedException>(() => SeedFinder.Find(tree, "ana", new SeedOptions(1), ref sink));
-        Assert.Throws<ObjectDisposedException>(() => SeedFinder.Find(tree, "ACA", new SeedOptions(1), StrandMode.Both, StrandAlphabet.Dna, ref sink));
+        Assert.Throws<ObjectDisposedException>(() => finder.Find("ana", ref sink));
+        Assert.Throws<ObjectDisposedException>(() => finder.Find("ACA", StrandMode.Both, StrandAlphabet.Dna, ref sink));
+        Assert.Throws<ObjectDisposedException>(() => _ = new SeedFinder(tree, new SeedOptions(1)));
         Assert.Throws<ObjectDisposedException>(() => SeedStream.Create(tree, new SeedOptions(1)));
         Assert.Throws<ObjectDisposedException>(() => stream.Feed("ana", ref sink));
         Assert.Throws<ObjectDisposedException>(() => stream.Finish(ref sink));
@@ -211,13 +213,14 @@ public class SeedEdgeCaseTests
         using EsaSuffixTree tree = Tree("banana");
         var sink = new SeedListSink([]);
         var options = new SeedOptions(1);
-        Assert.Throws<ArgumentOutOfRangeException>(() => SeedFinder.Find(tree, "ana", options, (StrandMode)3, StrandAlphabet.Dna, ref sink));
+        var finder = new SeedFinder(tree, options);
+        Assert.That(finder.Options, Is.SameAs(options));
+        Assert.Throws<ArgumentOutOfRangeException>(() => finder.Find("ana", (StrandMode)3, StrandAlphabet.Dna, ref sink));
         Assert.Throws<ArgumentOutOfRangeException>(() => SeedStream.Create(tree, options, (Strand)2));
         Assert.Throws<ArgumentOutOfRangeException>(() => SeedStream.Create(tree, options, queryOffset: -1));
-        Assert.Throws<ArgumentNullException>(() => SeedFinder.Find(null!, "ana", options, ref sink));
-        Assert.Throws<ArgumentNullException>(() => SeedFinder.Find(tree, "ana", null!, ref sink));
-        Assert.Throws<ArgumentNullException>(() => SeedFinder.Find(tree, "ana", options, StrandMode.Forward, null!, ref sink));
-        Assert.Throws<ArgumentNullException>(() => SeedFinder.Find(null!, "ana", options, StrandMode.Both, StrandAlphabet.Dna, ref sink));
+        Assert.Throws<ArgumentNullException>(() => _ = new SeedFinder(null!, options));
+        Assert.Throws<ArgumentNullException>(() => _ = new SeedFinder(tree, null!));
+        Assert.Throws<ArgumentNullException>(() => finder.Find("ana", StrandMode.Forward, null!, ref sink));
         Assert.Throws<ArgumentNullException>(() => SeedStream.Create(null!, options));
         Assert.Throws<ArgumentNullException>(() => SeedStream.Create(tree, null!));
         Assert.Throws<ArgumentNullException>(() => SeedStream.Create(tree, options, Strand.Reverse));
@@ -229,7 +232,7 @@ public class SeedEdgeCaseTests
         // text TTTACGT; the query ACGAAA: forward seed "ACG" at query 0; rc(query) = TTTCGT holds "TTT" and "CGT"
         using EsaSuffixTree tree = Tree("TTTACGT");
         var sink = new SeedListSink([]);
-        SeedFinder.Find(tree, "ACGAAA", new SeedOptions(3), StrandMode.Both, StrandAlphabet.Dna, ref sink);
+        new SeedFinder(tree, new SeedOptions(3)).Find("ACGAAA", StrandMode.Both, StrandAlphabet.Dna, ref sink);
         Assert.That(sink.List.Select(s => (s.Strand, s.QueryStart, s.Length, s.ForwardQueryStart(6))),
             Is.EqualTo(new[] { (Strand.Forward, 0L, 3L, 0L), (Strand.Reverse, 0L, 3L, 3L), (Strand.Reverse, 3L, 3L, 0L) }));
         var positions = new long[2];
@@ -255,12 +258,35 @@ public class SeedEdgeCaseTests
         using EsaSuffixTree tree = Tree(new string('a', length) + "X");
         string query = new('a', length + SeedFinder.MaxPendingReseeds + 10);
         var sink = new SeedSumSink();
-        var error = Assert.Throws<NotSupportedException>(() => SeedFinder.Find(tree, query, new SeedOptions(1) { ReseedFactor = 1.5 }, ref sink));
+        var finder = new SeedFinder(tree, new SeedOptions(1) { ReseedFactor = 1.5 });
+        var error = Assert.Throws<NotSupportedException>(() => finder.Find(query, ref sink));
         Assert.That(error!.Message, Does.Contain(nameof(SeedFinder.MaxPendingReseeds)).And.Contain("ReseedFactor"));
         Assert.That(SeedFinder.MaxPendingReseeds, Is.EqualTo(1 << 16));
         var without = new SeedSumSink();
-        SeedFinder.Find(tree, query, new SeedOptions(1), ref without);
+        new SeedFinder(tree, new SeedOptions(1)).Find(query, ref without);
         Assert.That(without.Seeds, Is.EqualTo(SeedFinder.MaxPendingReseeds + 11), "without re-seeding the same query is answered");
+    }
+
+    /// <summary>A sink is passed by reference and may hold values: the forward call, the strand call and both calls of a stream give it back with everything it received, the re-seeds included.</summary>
+    [Test]
+    public void Convention20_ASinkThatHoldsValues_GetsEverySeedBack()
+    {
+        using EsaSuffixTree tree = Tree("abcdefXbcdefgh");
+        var options = new SeedOptions(4) { ReseedFactor = 1.5 };
+        var finder = new SeedFinder(tree, options);
+        var forward = new SeedSumSink();
+        finder.Find("abcdefgh", ref forward);
+        Assert.That((forward.Seeds, forward.SumLength, forward.SumCount), Is.EqualTo((4L, 23L, 6L)));
+        var both = new SeedSumSink();
+        finder.Find("abcdefgh", StrandMode.Forward, StrandAlphabet.Create(new Dictionary<char, char> { ['a'] = 'a', ['b'] = 'b', ['c'] = 'c', ['d'] = 'd', ['e'] = 'e', ['f'] = 'f', ['g'] = 'g', ['h'] = 'h' }), ref both);
+        Assert.That((both.Seeds, both.SumLength, both.SumCount), Is.EqualTo((4L, 23L, 6L)));
+        using SeedStream stream = SeedStream.Create(tree, options);
+        var chunked = new SeedSumSink();
+        stream.Feed("abcdefgh", ref chunked);
+        long afterFeed = chunked.Seeds;
+        stream.Finish(ref chunked);
+        Assert.That(afterFeed, Is.GreaterThan(0).And.LessThan(4), "some seeds are decided by the chunk, the rest by Finish");
+        Assert.That((chunked.Seeds, chunked.SumLength, chunked.SumCount), Is.EqualTo((4L, 23L, 6L)));
     }
 
     [Test]

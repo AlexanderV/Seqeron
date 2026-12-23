@@ -17,9 +17,17 @@
   "outputSchema": {
     "type": "object",
     "properties": {
-      "length": { "type": "number", "description": "Sum of all branch lengths (root edge included)." }
+      "length": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Sum of all branch lengths (root edge included); null if the sum exceeds the double range."
+      }
     },
-    "required": ["length"]
+    "required": [
+      "length"
+    ]
   },
   "errors": [
     { "code": 2001, "message": "Newick string is empty" }

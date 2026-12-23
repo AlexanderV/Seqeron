@@ -612,7 +612,8 @@ public class ComparativeMetamorphicTests
     private static HashSet<string> BlockKeys(
         IReadOnlyList<ComparativeGenomics.Gene> g1, IReadOnlyList<ComparativeGenomics.Gene> g2,
         Dictionary<string, string> map, int minAnchors) =>
-        ComparativeGenomics.FindSyntenicBlocks(g1, g2, map, minAnchors)
+        // Permissive E-value: the relation concerns the chain-score cutoff (MCScanX -s).
+        ComparativeGenomics.FindSyntenicBlocks(g1, g2, map, minAnchors, maxEValue: double.PositiveInfinity)
             .Select(b => $"{b.Start1}-{b.End1}:{b.Start2}-{b.End2}:{b.GeneCount}")
             .ToHashSet();
 
@@ -641,11 +642,14 @@ public class ComparativeMetamorphicTests
     {
         var (g1, g2, map) = BuildSyntenyScenario();
 
-        int original = ComparativeGenomics.FindSyntenicBlocks(g1, g2, map, minAnchors: 5).Count();
+        int original = ComparativeGenomics.FindSyntenicBlocks(
+            g1, g2, map, minAnchors: 5, maxEValue: double.PositiveInfinity).Count();
 
-        var g1Rev = ((IEnumerable<ComparativeGenomics.Gene>)g1).Reverse().ToList();
-        var g2Rev = ((IEnumerable<ComparativeGenomics.Gene>)g2).Reverse().ToList();
-        int reversed = ComparativeGenomics.FindSyntenicBlocks(g1Rev, g2Rev, map, minAnchors: 5).Count();
+        // Gene order is defined by the coordinates, so mirror them.
+        var g1Rev = g1.Select(g => g with { Start = -g.End, End = -g.Start }).ToList();
+        var g2Rev = g2.Select(g => g with { Start = -g.End, End = -g.Start }).ToList();
+        int reversed = ComparativeGenomics.FindSyntenicBlocks(
+            g1Rev, g2Rev, map, minAnchors: 5, maxEValue: double.PositiveInfinity).Count();
 
         original.Should().Be(2, because: "the scenario is constructed with exactly two collinear blocks");
         reversed.Should().Be(original, because: "reversing both axes keeps each chain collinear, preserving the block count");

@@ -12,6 +12,8 @@ Build a phylogenetic tree from a set of named, pre-aligned sequences.
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
 
+**RNA.** `U` is read as `T`, so RNA (and mixed DNA/RNA) input gives the DNA distances.
+
 ## Description
 
 Computes a pairwise distance matrix using the chosen substitution model (`PDistance` | `JukesCantor` | `Kimura2Parameter` | `Hamming`) and constructs a tree with **UPGMA** (rooted, ultrametric, strictly bifurcating) or **Neighbor-Joining** (unrooted; the central node is a trifurcation of the last three OTUs, Saitou & Nei 1987). Returns the Newick string, the taxa, the distance matrix, and the method name. All input sequences must be the same length (aligned).

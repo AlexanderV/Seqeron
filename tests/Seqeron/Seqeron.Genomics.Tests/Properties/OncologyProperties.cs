@@ -2298,11 +2298,13 @@ public class OncologyProperties
     /// <summary>
     /// Independent Level→Tier cascade transcribed from Cancer_Variant_Annotation.md §4.1 / §4.2
     /// (Li et al. 2017, Figure 2): Level A or B ⇒ Tier I; Level C or D ⇒ Tier II; otherwise (no level)
-    /// MAF ≥ 0.01 OR no cancer association ⇒ Tier IV; otherwise Tier III. Recomputed without calling the
+    /// MAF ≥ 0.01, or benign evidence without a cancer association, ⇒ Tier IV; otherwise Tier III.
+    /// Recomputed without calling the
     /// production classifier, so a wrong production rule is caught.
     /// </summary>
     private static OncologyAnalyzer.VariantTier ExpectedTier(
-        OncologyAnalyzer.ClinicalEvidenceLevel level, double maf, bool hasCancerAssociation)
+        OncologyAnalyzer.ClinicalEvidenceLevel level, double maf, bool hasCancerAssociation,
+        bool hasBenignEvidence)
     {
         if (level is OncologyAnalyzer.ClinicalEvidenceLevel.A or OncologyAnalyzer.ClinicalEvidenceLevel.B)
         {
@@ -2314,7 +2316,7 @@ public class OncologyProperties
             return OncologyAnalyzer.VariantTier.TierII_PotentialClinicalSignificance;
         }
 
-        if (maf >= AnnotBenignMafCutoff || !hasCancerAssociation)
+        if (maf >= AnnotBenignMafCutoff || (hasBenignEvidence && !hasCancerAssociation))
         {
             return OncologyAnalyzer.VariantTier.TierIV_BenignOrLikelyBenign;
         }
@@ -2372,7 +2374,11 @@ public class OncologyProperties
          from level in Gen.Elements(AnnotEvidenceLevels)
          from maf in AnnotMafGen()
          from assoc in Gen.Elements(true, false)
-         select new OncologyAnalyzer.CancerVariantAnnotationInput(gene, change, level, maf, assoc))
+         from benign in Gen.Elements(true, false)
+         select new OncologyAnalyzer.CancerVariantAnnotationInput(gene, change, level, maf, assoc)
+         {
+             HasBenignEvidence = benign,
+         })
         .ToArbitrary();
 
     /// <summary>Generates a batch (0..12) of contract-valid variants, order-preserving.</summary>
@@ -2423,10 +2429,27 @@ public class OncologyProperties
         return Prop.ForAll(AnnotVariantArbitrary(), v =>
         {
             var tier = OncologyAnalyzer.ClassifyVariantTier(v);
-            var expected = ExpectedTier(v.EvidenceLevel, v.PopulationMaf, v.HasCancerAssociation);
+            var expected = ExpectedTier(
+                v.EvidenceLevel, v.PopulationMaf, v.HasCancerAssociation, v.HasBenignEvidence);
             return (tier == expected)
                 .Label($"level={v.EvidenceLevel}, maf={v.PopulationMaf}, assoc={v.HasCancerAssociation}: " +
                        $"got {tier}, expected {expected}");
+        });
+    }
+
+    /// <summary>
+    /// Without benign evidence, the cancer-association flag never changes the tier: Figure 2 puts both a
+    /// rare never-reported variant and a rare variant of unknown significance in Tier III (Li et al. 2017).
+    /// </summary>
+    [FsCheck.NUnit.Property]
+    public Property Annot_CancerAssociationAlone_DoesNotChangeTier()
+    {
+        return Prop.ForAll(AnnotVariantArbitrary(), v =>
+        {
+            var basis = v with { HasBenignEvidence = false };
+            return (OncologyAnalyzer.ClassifyVariantTier(basis with { HasCancerAssociation = true })
+                    == OncologyAnalyzer.ClassifyVariantTier(basis with { HasCancerAssociation = false }))
+                .Label($"level={v.EvidenceLevel}, maf={v.PopulationMaf}");
         });
     }
 
@@ -2685,15 +2708,15 @@ public class OncologyProperties
             Is.EqualTo(OncologyAnalyzer.VariantTier.TierIII_UnknownClinicalSignificance));
     }
 
-    /// <summary>§6.1 anchor: no level, low MAF, no cancer association ⇒ Tier IV.</summary>
+    /// <summary>§6.1 anchor: no level, low MAF, no cancer association ⇒ Tier III (Li 2017 Figure 2).</summary>
     [Test]
     [Category("Property")]
-    public void Annot_NoLevel_LowMaf_NoAssociation_IsTierIV()
+    public void Annot_NoLevel_LowMaf_NoAssociation_IsTierIII()
     {
         var v = new OncologyAnalyzer.CancerVariantAnnotationInput(
             "TP53", "p.R175H", OncologyAnalyzer.ClinicalEvidenceLevel.None, 0.0, false);
         Assert.That(OncologyAnalyzer.ClassifyVariantTier(v),
-            Is.EqualTo(OncologyAnalyzer.VariantTier.TierIV_BenignOrLikelyBenign));
+            Is.EqualTo(OncologyAnalyzer.VariantTier.TierIII_UnknownClinicalSignificance));
     }
 
     /// <summary>
@@ -3044,16 +3067,15 @@ public class OncologyProperties
             : OncologyAnalyzer.MsiStatus.MSS;
 
     /// <summary>
-    /// INV-04 Bethesda oracle, transcribed literally from Boland et al. (1998): depends ONLY on the
-    /// absolute unstable-marker count — ≥2 ⇒ MSI-H, exactly 1 ⇒ MSI-L, 0 ⇒ MSS — irrespective of the
-    /// panel size (confirmed against <c>ClassifyBethesdaPanel</c>, which branches on the count alone).
+    /// INV-04 Bethesda oracle from the NCI workshop (Boland et al. 1998): 0 ⇒ MSS; reference panel (≤5
+    /// markers) ≥2 ⇒ MSI-H else MSI-L; larger panels MSI-H iff the unstable fraction is ≥30% (10·u ≥ 3·n).
     /// </summary>
-    private static OncologyAnalyzer.MsiStatus ExpectedBethesdaStatus(int unstableMarkers) =>
-        unstableMarkers >= 2
-            ? OncologyAnalyzer.MsiStatus.MSI_High
-            : unstableMarkers == 1
-                ? OncologyAnalyzer.MsiStatus.MSI_Low
-                : OncologyAnalyzer.MsiStatus.MSS;
+    private static OncologyAnalyzer.MsiStatus ExpectedBethesdaStatus(int unstableMarkers, int totalMarkers) =>
+        unstableMarkers == 0
+            ? OncologyAnalyzer.MsiStatus.MSS
+            : (totalMarkers > 5 ? 10 * unstableMarkers >= 3 * totalMarkers : unstableMarkers >= 2)
+                ? OncologyAnalyzer.MsiStatus.MSI_High
+                : OncologyAnalyzer.MsiStatus.MSI_Low;
 
     // -------------------------------------------------------------------------
     // Generators
@@ -3092,7 +3114,7 @@ public class OncologyProperties
 
     /// <summary>
     /// Generates a contract-valid Bethesda count pair (u, total) with total ≥ 1 and 0 ≤ u ≤ total,
-    /// over panel sizes both equal to and different from the classical 5 (so the count-only rule is probed).
+    /// over panel sizes both equal to and different from the classical 5 (so both the count rule and the large-panel rule are probed).
     /// </summary>
     private static Arbitrary<(int unstable, int total)> BethesdaArbitrary() =>
         (from total in Gen.Choose(1, 20)
@@ -3203,37 +3225,36 @@ public class OncologyProperties
     }
 
     // -------------------------------------------------------------------------
-    // INV-04: Bethesda categorical = f(count only): ≥2→MSI-H, 1→MSI-L, 0→MSS
+    // INV-04: Bethesda categorical: count rule on ≤5 markers, ≥30% fraction rule above
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// INV-04: <c>ClassifyBethesdaPanel(u,total)</c> equals the independent count-only oracle
-    /// (≥2 ⇒ MSI-H, 1 ⇒ MSI-L, 0 ⇒ MSS) over random valid (u,total). Confirms the result depends on the
-    /// absolute unstable count alone, irrespective of the panel size.
+    /// INV-04: <c>ClassifyBethesdaPanel(u,total)</c> equals the independent oracle
+    /// over random valid (u,total), covering both the reference-panel and the large-panel rule.
     /// </summary>
     [FsCheck.NUnit.Property]
-    public Property Msi_Bethesda_MatchesCountOnlyOracle()
+    public Property Msi_Bethesda_MatchesPanelOracle()
     {
         return Prop.ForAll(BethesdaArbitrary(), p =>
         {
             var actual = OncologyAnalyzer.ClassifyBethesdaPanel(p.unstable, p.total);
-            var expected = ExpectedBethesdaStatus(p.unstable);
+            var expected = ExpectedBethesdaStatus(p.unstable, p.total);
             return (actual == expected)
                 .Label($"u={p.unstable}, total={p.total}: actual={actual}, oracle={expected}");
         });
     }
 
     /// <summary>
-    /// INV-04 (count independence): for the SAME unstable count, two different (valid) panel sizes give the
-    /// SAME Bethesda status — proving the classification ignores the total.
+    /// INV-04 (count rule): within the reference panel (≤5 markers) the same unstable count gives the same
+    /// status for any valid panel size.
     /// </summary>
     [FsCheck.NUnit.Property]
-    public Property Msi_Bethesda_IsIndependentOfPanelSize()
+    public Property Msi_Bethesda_ReferencePanel_DependsOnCountOnly()
     {
         var gen =
-            from u in Gen.Choose(0, 20)
-            from t1 in Gen.Choose(u <= 0 ? 1 : u, 25)
-            from t2 in Gen.Choose(u <= 0 ? 1 : u, 25)
+            from u in Gen.Choose(0, 5)
+            from t1 in Gen.Choose(u <= 0 ? 1 : u, 5)
+            from t2 in Gen.Choose(u <= 0 ? 1 : u, 5)
             select (u, t1, t2);
 
         return Prop.ForAll(gen.ToArbitrary(), t =>
@@ -3714,71 +3735,51 @@ public class OncologyProperties
     private static bool OracleIsLoh(OncologyAnalyzer.AlleleSpecificSegment s)
         => s.MinorCopyNumber == 0 && s.MajorCopyNumber != 0;
 
+    /// <summary>scarHRD <c>preprocess.hrd</c>: the two allele columns are swapped whenever B &gt; A.</summary>
+    private static OncologyAnalyzer.AlleleSpecificSegment OracleOrderAlleles(OncologyAnalyzer.AlleleSpecificSegment s)
+        => s with
+        {
+            MajorCopyNumber = Math.Max(s.MajorCopyNumber, s.MinorCopyNumber),
+            MinorCopyNumber = Math.Min(s.MajorCopyNumber, s.MinorCopyNumber),
+        };
+
     /// <summary>
-    /// Independent scarHRD HRD-LOH oracle (INV-01,03,04,05,06). Reproduces §4.1 from scratch: group by
-    /// chromosome; EXCLUDE any chromosome whose every segment has cn_minor == 0 (whole-chromosome LOH,
-    /// scarHRD <c>chrDel</c>); within each remaining chromosome sort by start and merge adjacent segments of
-    /// the SAME LOH state when the gap is ≤ 1 bp; count merged LOH-state runs whose length (end − start) is
-    /// STRICTLY &gt; 15,000,000 bp. Returns both the count and the surviving (chr,start,end) runs.
+    /// Independent scarHRD HRD-LOH oracle (INV-01,03,04,05,06), from <c>preprocess.hrd</c> + <c>calc.hrd</c>:
+    /// drop sex chromosomes; order the alleles; EXCLUDE any chromosome whose every segment has cn_minor == 0
+    /// (<c>chrDel</c>); cap cn_major at 1; sort by start and merge consecutive segments with equal
+    /// (major, minor) regardless of the gap (<c>shrink.seg.ai</c>); count LOH runs whose length
+    /// (end − start) is STRICTLY &gt; 15,000,000 bp. Returns both the count and the surviving (chr,start,end) runs.
     /// </summary>
     private static (int score, List<(string chr, long start, long end)> regions) OracleHrdLoh(
         IEnumerable<OncologyAnalyzer.AlleleSpecificSegment> segments)
     {
-        // Group preserving nothing about order — the oracle is set-based per chromosome (INV-06).
-        var byChr = new Dictionary<string, List<OncologyAnalyzer.AlleleSpecificSegment>>(StringComparer.Ordinal);
-        foreach (var s in segments)
-        {
-            if (!byChr.TryGetValue(s.Chromosome, out var list))
-            {
-                list = new List<OncologyAnalyzer.AlleleSpecificSegment>();
-                byChr[s.Chromosome] = list;
-            }
-
-            list.Add(s);
-        }
-
         var regions = new List<(string chr, long start, long end)>();
-        foreach (var kv in byChr)
+        foreach (var group in segments.Where(s => s.Chromosome != "X").Select(OracleOrderAlleles).GroupBy(s => s.Chromosome))
         {
-            var group = kv.Value;
-
-            // Whole-chromosome LOH: every segment has minor == 0 → excluded entirely (INV-05).
             if (group.All(s => s.MinorCopyNumber == 0))
             {
                 continue;
             }
 
-            // Sort by start (ties by end) then merge adjacent same-LOH-state runs (gap ≤ 1 bp).
-            var sorted = group.OrderBy(s => s.Start).ThenBy(s => s.End).ToList();
-            var runs = new List<(bool loh, long start, long end)>();
-            foreach (var s in sorted)
+            var runs = new List<(int major, int minor, long start, long end)>();
+            foreach (var s in group.OrderBy(s => s.Start).ThenBy(s => s.End))
             {
-                bool loh = OracleIsLoh(s);
-                if (runs.Count == 0)
+                int major = Math.Min(s.MajorCopyNumber, 1);
+                if (runs.Count > 0 && runs[^1].major == major && runs[^1].minor == s.MinorCopyNumber)
                 {
-                    runs.Add((loh, s.Start, s.End));
-                    continue;
-                }
-
-                var last = runs[^1];
-                bool sameState = last.loh == loh;
-                bool adjacent = s.Start - last.end <= 1L;
-                if (sameState && adjacent)
-                {
-                    runs[^1] = (last.loh, last.start, Math.Max(last.end, s.End));
+                    runs[^1] = runs[^1] with { end = Math.Max(runs[^1].end, s.End) };
                 }
                 else
                 {
-                    runs.Add((loh, s.Start, s.End));
+                    runs.Add((major, s.MinorCopyNumber, s.Start, s.End));
                 }
             }
 
             foreach (var run in runs)
             {
-                // INV-04: strict > 15 Mb; INV-03: only LOH-state runs counted.
-                if (run.loh && (run.end - run.start) > LohMinRegionLengthBp)
+                if (run.minor == 0 && run.major != 0 && (run.end - run.start) > LohMinRegionLengthBp)
                 {
-                    regions.Add((kv.Key, run.start, run.end));
+                    regions.Add((group.Key, run.start, run.end));
                 }
             }
         }
@@ -3804,7 +3805,8 @@ public class OncologyProperties
             }
 
             total += s.End - s.Start;
-            if (OracleIsLoh(s))
+            // Fraction-LOH numerator (ASCAT ascat.metrics / facets-suite calculate_loh): minor == 0, 0|0 included.
+            if (OracleOrderAlleles(s).MinorCopyNumber == 0)
             {
                 loh += s.End - s.Start;
             }
@@ -3878,8 +3880,8 @@ public class OncologyProperties
 
     /// <summary>
     /// INV-01/03/04/05: <c>CalculateHrdLohScore</c> and <c>DetectLOH(...).Score</c> both equal the independent
-    /// scarHRD oracle (LOH = minor 0 &amp; major≠0; whole-chromosome LOH excluded; adjacent same-state merge;
-    /// strict &gt; 15 Mb), and the score is ≥ 0 (INV-01).
+    /// scarHRD oracle (LOH = minor 0 &amp; major≠0 after ordering the alleles; sex and whole-chromosome LOH
+    /// excluded; same-state merge; strict &gt; 15 Mb), and the score is ≥ 0 (INV-01).
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property Loh_HrdScore_MatchesScarHrdOracle()

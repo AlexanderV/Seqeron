@@ -1016,9 +1016,11 @@ public static class QualityScoreAnalyzer
     }
 
     /// <summary>
-    /// Per-column maximum quality of aligned quality strings (strings may differ in length; a column uses the
-    /// strings that reach it). The highest quality character is kept unchanged, so no re-encoding loss occurs.
-    /// This is a quality-only summary: it does not see the bases, so it is not a consensus posterior.
+    /// Consensus quality of aligned columns in which the reads agree on the base: the highest quality of the column, the
+    /// rule of FLASH (Magoč &amp; Salzberg 2011; <c>combine_reads.c</c>: "Same base in both reads. Take the higher quality
+    /// value"), applied over all strings that reach the column (strings may differ in length). The winning quality
+    /// character is kept unchanged, so there is no re-encoding loss. It does not see the bases, so it is wrong for a column
+    /// with disagreeing bases; use <see cref="CombineOverlap"/> when the two sequences are known.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">A character is outside the encoding's valid range.</exception>
     public static string CalculateConsensusQuality(
@@ -1041,5 +1043,53 @@ public static class QualityScoreAnalyzer
         }
 
         return new string(consensus);
+    }
+
+    /// <summary>
+    /// Combines two already aligned, equally long overlap segments (read 2 already reverse-complemented into the
+    /// orientation of read 1) column by column with the FLASH rule (<c>combine_reads.c</c> <c>generate_combined_read</c>,
+    /// default <c>cap_mismatch_quals = false</c>): equal bases keep the higher quality; different bases take the base of the
+    /// higher quality with quality max(2, |q1 − q2|); at equal quality the base of read 2 is taken unless it is <c>N</c>.
+    /// Bases are compared case-sensitively, as FLASH does after its own normalisation.
+    /// </summary>
+    /// <returns>The combined bases and their quality string in <paramref name="encoding"/> (Auto: detected from both strings).</returns>
+    /// <exception cref="ArgumentException">The four strings do not have the same length.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A character is outside the encoding's valid range.</exception>
+    public static (string Sequence, string Quality) CombineOverlap(
+        string sequence1,
+        string quality1,
+        string sequence2,
+        string quality2,
+        QualityEncoding encoding = QualityEncoding.Phred33)
+    {
+        ArgumentNullException.ThrowIfNull(sequence1);
+        ArgumentNullException.ThrowIfNull(quality1);
+        ArgumentNullException.ThrowIfNull(sequence2);
+        ArgumentNullException.ThrowIfNull(quality2);
+        if (quality1.Length != sequence1.Length || sequence2.Length != sequence1.Length || quality2.Length != sequence1.Length)
+            throw new ArgumentException("Both sequences and both quality strings must have the same length.");
+
+        var (_, actual) = ResolveFileEncoding(new[] { quality1, quality2 }, encoding);
+        var phred1 = QualityStringToPhred(quality1, actual);
+        var phred2 = QualityStringToPhred(quality2, actual);
+        var sequence = new char[sequence1.Length];
+        var quality = new char[sequence1.Length];
+        for (int i = 0; i < sequence.Length; i++)
+        {
+            char base1 = sequence1[i], base2 = sequence2[i];
+            if (base1 == base2)
+            {
+                sequence[i] = base1;
+                quality[i] = quality1[i] >= quality2[i] ? quality1[i] : quality2[i];
+                continue;
+            }
+
+            // The quality characters are monotone in the score for every encoding, so they order the scores.
+            bool first = quality1[i] > quality2[i] || (quality1[i] == quality2[i] && base2 == 'N');
+            sequence[i] = first ? base1 : base2;
+            quality[i] = PhredToChar(Math.Max(2, Math.Abs(phred1[i] - phred2[i])), actual);
+        }
+
+        return (new string(sequence), new string(quality));
     }
 }

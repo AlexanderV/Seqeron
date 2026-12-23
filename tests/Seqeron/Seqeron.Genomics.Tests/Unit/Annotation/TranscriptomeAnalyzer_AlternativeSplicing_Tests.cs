@@ -164,13 +164,14 @@ public class TranscriptomeAnalyzer_AlternativeSplicing_Tests
     // alternative donor is an A5SS event. Source: rMATS A5SS/A3SS coordinate convention (Xinglab/rmats-turbo):
     // for A5SS the long/short exon forms differ at their downstream (END) boundary while sharing the upstream
     // (START) boundary; 5' splice site = donor = 3' end of the upstream exon (Wang 2008; splice-site biology).
+    // Both forms are spliced to the same downstream (flanking) exon, as rMATS and SUPPA require.
     [Test]
     public void DetectAlternativeSplicing_SharedStartDifferentEnd_ClassifiesAlternativeFivePrimeSS()
     {
         var isoforms = new[]
         {
-            Iso("A", "G1", (1, 100), (200, 300)),
-            Iso("B", "G1", (1, 100), (200, 350)),
+            Iso("A", "G1", (1, 100), (200, 300), (400, 500)),
+            Iso("B", "G1", (1, 100), (200, 350), (400, 500)),
         };
 
         var events = TranscriptomeAnalyzer.DetectAlternativeSplicing(isoforms).ToList();

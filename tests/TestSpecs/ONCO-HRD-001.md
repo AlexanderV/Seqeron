@@ -5,7 +5,7 @@
 **Algorithm:** Homologous Recombination Deficiency (HRD) composite genomic-scar score
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-23
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -54,7 +54,7 @@
 | `ClassifyHRDStatus(int score)` | OncologyAnalyzer | Canonical | ≥ 42 → HrdHigh |
 | `DetectHRD(HrdComponents)` | OncologyAnalyzer | Canonical | End-to-end sum + classify |
 | `DetectHRD(IEnumerable<AlleleSpecificSegment>, int tai, int lst)` | OncologyAnalyzer | Canonical | Derives LOH from segments (scarHRD `calc.hrd`); TAI/LST caller-supplied |
-| `CalculateHrdTaiScore(IEnumerable<AlleleSpecificSegment>, ReferenceGenome)` | OncologyAnalyzer | Canonical | Derives HRD-TAI (scarHRD `calc.ai_new`, even-ploidy path) |
+| `CalculateHrdTaiScore(IEnumerable<AlleleSpecificSegment>, ReferenceGenome)` | OncologyAnalyzer | Canonical | Derives HRD-TAI (scarHRD `calc.ai_new`, ploidy by chromosome) |
 | `CalculateHrdLstScore(IEnumerable<AlleleSpecificSegment>, ReferenceGenome)` | OncologyAnalyzer | Canonical | Derives HRD-LST (scarHRD `calc.lst`, `chr.arm='no'`) |
 | `DetectHRD(IEnumerable<AlleleSpecificSegment>, ReferenceGenome)` | OncologyAnalyzer | Canonical | Derives ALL THREE components (LOH+TAI+LST) end-to-end (scarHRD `sum_HRD0`) |
 
@@ -281,13 +281,11 @@ All in-scope cases ✅ (36 of 36).
 
 ## 6. Assumption Register
 
-**Total assumptions:** 1
+**Total assumptions:** 0
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Even-ploidy / standard allelic-imbalance path for TAI: AI present ⟺ major ≠ minor (scarHRD `calc.ai_new` default even/diploid path `seg[,7]==seg[,8]`). `AlleleSpecificSegment` lacks the ASCAT per-sample ploidy / aberrant-cell-fraction columns scarHRD uses to re-derive AI on odd-ploidy chromosomes, so that branch is not reproduced. This is the dominant path and matches Birkbak's "regions of allelic imbalance". | `CalculateHrdTaiScore` |
-
-The prior caller-supplied-TAI/LST assumption is **RESOLVED**: the per-chromosome centromere coordinates are the UCSC cytoBand `acen` regions, retrieved as citable text and cross-verified vs the NCBI GRC modeled-centromere table, then embedded for GRCh38 + GRCh37. TAI and LST are now derived from segments.
+| — | none (the former even-ploidy-only TAI assumption was removed 2026-12-23: scarHRD derives the ploidy from the segments themselves) | — |
 
 ---
 
@@ -295,3 +293,23 @@ The prior caller-supplied-TAI/LST assumption is **RESOLVED**: the per-chromosome
 
 1. **Decision (2026-06-23):** All three HRD components — LOH, TAI, LST — are now derived end-to-end from allele-specific segments. `DetectHRD(segments)` (genome-parameterised, default GRCh38) computes `DetectLOH` (Abkevich 2012 / scarHRD `calc.hrd`), `CalculateHrdTaiScore` (Birkbak 2012 / scarHRD `calc.ai_new`), and `CalculateHrdLstScore` (Popova 2012 / scarHRD `calc.lst`), then sums them (`sum_HRD0`) and classifies at ≥42 (Telli 2016). The earlier blocker — scarHRD's binary `chrominfo` centromere table — is resolved by embedding the UCSC cytoBand `acen` coordinates (citable, cross-verified vs NCBI GRC). Caller-supplied TAI/LST remains available via the `DetectHRD(segments, tai, lst)` overload for externally computed components.
 2. **Verification:** scarHRD's published bundled example (`test1.small.seqz`) yields HRD-LOH=1, TAI=2, LST=0, HRD-sum=3, but it is a Sequenza file requiring ASCAT ploidy/cellularity preprocessing absent from `AlleleSpecificSegment`, so it is recorded but not reproduced end-to-end. TAI/LST expected values are instead derived from the verbatim `calc.ai_new` / `calc.lst` logic and the embedded centromere coordinates (deterministic worked examples M13–M24).
+
+---
+
+## 8. 2026-12-23 review (B22): scarHRD parity
+
+Expected values below come from running scarHRD (`preprocess.hrd`, `calc.hrd`, `calc.ai_new`, `calc.lst`) in R.
+
+| ID | Case | LOH / TAI / LST | Test |
+|----|------|-----------------|------|
+| P1 | swapped alleles (0,2)+(1,1) | 1 / 1 / 1 | `DetectHRD_SwappedAlleles_AreReorderedBeforeScoring` |
+| P2 | 10 Mb + 10 Mb LOH 4 Mb apart | 1 / 1 / 0 | `DetectHRD_EqualStateSegmentsAcrossGap_AreMerged` |
+| P3 | (1,0)+(3,0) adjacent | 1 / 1 / 2 | `DetectHRD_AdjacentLohOfDifferentMajorCopyNumber_FormOneRegion` |
+| P4 | LOH on X / chrY / 23 / chr24 | LOH 0 | `DetectLOH_SexChromosome_NotCounted` |
+| P5 | odd modal total copy number | 1 / 2 / 2 and 0 / 0 / 1 | `DetectHRD_OddModalTotalCopyNumber_UsesPloidyAwareImbalance` |
+| P6 | two 0.6 Mb pieces of one telomeric AI | 0 / 1 / 0 | `CalculateHrdTaiScore_SubMegabasePiecesOfOneRegion_MergedBeforeSizeFilter` |
+| P7 | clamped arm end smoothed away | 0 / 0 / 0 | `CalculateHrdLstScore_ArmEndNotReclampedAfterSmoothing` |
+
+M13, M15, M23, M24, S7, S9 were re-designed so that the chromosome's modal total copy number is 2 (the previous
+inputs had modal total 3, where scarHRD calls `(2,1)` balanced).
+

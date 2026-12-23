@@ -149,7 +149,7 @@ public class ChromosomeAnalyzer_Telomere_Tests
     /// Source: Edge case - empty input should not crash
     /// </summary>
     [Test]
-    public void AnalyzeTelomeres_EmptySequence_ReturnsNoTelomereCriticallyShort()
+    public void AnalyzeTelomeres_EmptySequence_ReturnsNoTelomere()
     {
         // Act
         var result = ChromosomeAnalyzer.AnalyzeTelomeres("chr1", "");
@@ -161,8 +161,8 @@ public class ChromosomeAnalyzer_Telomere_Tests
             Assert.That(result.Has3PrimeTelomere, Is.False);
             Assert.That(result.TelomereLength5Prime, Is.EqualTo(0));
             Assert.That(result.TelomereLength3Prime, Is.EqualTo(0));
-            Assert.That(result.IsCriticallyShort, Is.True,
-                "Empty sequence should be marked critically short");
+            Assert.That(result.IsCriticallyShort, Is.False,
+                "No tract is measured, as in a sequence without repeats");
         });
     }
 
@@ -215,6 +215,8 @@ public class ChromosomeAnalyzer_Telomere_Tests
                 "Telomere below threshold should report false");
             Assert.That(result.TelomereLength3Prime, Is.GreaterThan(0),
                 "But length should still be measured");
+            Assert.That(result.IsCriticallyShort, Is.True,
+                "300 bp is shorter than the critical 3000 bp");
         });
     }
 
@@ -518,6 +520,43 @@ public class ChromosomeAnalyzer_Telomere_Tests
 
     #endregion
 
+    #region T/S validation and linear calibration
+
+    [TestCase(double.NaN, 1, 7000)]
+    [TestCase(-0.1, 1, 7000)]
+    [TestCase(double.PositiveInfinity, 1, 7000)]
+    [TestCase(1, 0, 7000)]
+    [TestCase(1, double.NaN, 7000)]
+    [TestCase(1, 1, 0)]
+    [TestCase(1, 1, double.PositiveInfinity)]
+    public void EstimateTelomereLengthFromTSRatio_InvalidInput_Throws(double tsRatio, double referenceRatio, double referenceLength)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => ChromosomeAnalyzer.EstimateTelomereLengthFromTSRatio(tsRatio, referenceRatio, referenceLength));
+    }
+
+    // NHANES 1999-2002, documentation of TELO_A: bp = 3,274 + 2,413 * (T/S).
+    [TestCase(0, 3274)]
+    [TestCase(1, 5687)]
+    [TestCase(1.5, 6893.5)]
+    public void EstimateTelomereLengthFromCalibration_NhanesFormula(double tsRatio, double expected)
+    {
+        Assert.That(ChromosomeAnalyzer.EstimateTelomereLengthFromCalibration(tsRatio, slope: 2413, intercept: 3274),
+            Is.EqualTo(expected).Within(1e-9));
+    }
+
+    [TestCase(-1, 2413, 3274)]
+    [TestCase(double.NaN, 2413, 3274)]
+    [TestCase(1, 0, 3274)]
+    [TestCase(1, 2413, double.NaN)]
+    public void EstimateTelomereLengthFromCalibration_InvalidInput_Throws(double tsRatio, double slope, double intercept)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => ChromosomeAnalyzer.EstimateTelomereLengthFromCalibration(tsRatio, slope, intercept));
+    }
+
+    #endregion
+
     #region AnalyzeTelomeres - Divergent Repeats / seqtk telo reference values
 
     // Reference implementation: seqtk 1.5-r133 `stk_telo` (H. Li, https://github.com/lh3/seqtk,
@@ -641,6 +680,106 @@ public class ChromosomeAnalyzer_Telomere_Tests
     public void AnalyzeTelomeres_InvalidMotif_Throws(string motif)
     {
         Assert.Throws<ArgumentException>(() => ChromosomeAnalyzer.AnalyzeTelomeres("chr1", "ACGTACGT", motif));
+    }
+
+    #endregion
+
+    #region Variant repeats
+
+    // Expected values: tools/review/oracles/B19/telo_interstitial_oracle.py, terminal().
+    private static readonly string VariantUnits =
+        string.Concat(Enumerable.Repeat("TCAGGG" + "TTAGGG" + "TGAGGG" + "TTGGGG", 5));
+
+    private static readonly string CanonicalUnits = string.Concat(Enumerable.Repeat(VertebrateTelomereRepeat, 20));
+
+    [Test]
+    public void AnalyzeTelomeres_ProximalVariantRepeats_CountOnlyWhenRequested()
+    {
+        string sequence = string.Concat(Enumerable.Repeat("GC", 50)) + VariantUnits + CanonicalUnits;
+        string reverse = DnaSequence.GetReverseComplementString(sequence);
+
+        var plain = ChromosomeAnalyzer.AnalyzeTelomeres("c", sequence);
+        var three = ChromosomeAnalyzer.AnalyzeTelomeres("c", sequence, variantRepeats: ChromosomeAnalyzer.HumanTelomereVariantRepeats);
+        var five = ChromosomeAnalyzer.AnalyzeTelomeres("c", reverse, variantRepeats: ["tcaggg", "TGAGGG", "TTGGGG"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(plain.TelomereLength3Prime, Is.EqualTo(123));
+            Assert.That(three.TelomereLength3Prime, Is.EqualTo(240));
+            Assert.That(three.RepeatPurity3Prime, Is.EqualTo(0.9829787234042553).Within(1e-12));
+            Assert.That(five.TelomereLength5Prime, Is.EqualTo(240));
+            Assert.That(five.RepeatPurity5Prime, Is.EqualTo(0.9829059829059829).Within(1e-12));
+        });
+    }
+
+    [Test]
+    public void AnalyzeTelomeres_InvalidVariantOrMaxDrop_Throws()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => ChromosomeAnalyzer.AnalyzeTelomeres("c", "ACGT", variantRepeats: ["TTTAGGG"]));
+            Assert.Throws<ArgumentException>(() => ChromosomeAnalyzer.AnalyzeTelomeres("c", "ACGT", variantRepeats: ["TNAGGG"]));
+            Assert.Throws<ArgumentException>(() => ChromosomeAnalyzer.AnalyzeTelomeres("c", "ACGT", variantRepeats: [""]));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.AnalyzeTelomeres("c", "ACGT", maxDrop: -1));
+        });
+    }
+
+    #endregion
+
+    #region FindInterstitialTelomericRepeats
+
+    // Expected values: tools/review/oracles/B19/telo_interstitial_oracle.py (maximal scoring segments by definition,
+    // 400 cases equal; teloscope finds the same intact arrays). Format: start-end strand units hits/k-mers.
+    [TestCase("GCGGGTTAGGGTTAGGGTGAGGGTGAGGGTCAGGGTTGGGGTTAGGGTCATGGTCAGGGTTAGAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTATCTCCAGTCGTGCAACTCTAGCGGGGTG"
+        + "ACCATTAGTGCGACCGGGTGTTACATCGAGCCTTAGGGTTAGGGTTAGGGTTAGGGTTACTTCGTTGGTGGGGCCGAGTTCCATTGGGTTAGGGTTAGGGTCAGGGTTAGGGTTAGGGTTAGGG"
+        + "TTAGGGTTAGGGTTAGGGTTN", true, "2-94 + 7 77/87;154-181 + 4 22/22", TestName = "Interstitial_VariantsAndTelomereAtTheEnd")]
+    [TestCase("CCTAACCCTAACCCTAACCCTAACCCTAACCCTAACCCTAACCCTAACCCTAACCCGAACCCTAACCCTAACCCTAACCCTAACCGTTTAGGGTTAGGGTTAGGGNTAGGGTTAGGGTTAGGGG"
+        + "TATTATGCAACCCTAACCCTAACCCTAACCCTAACCCTAGCCCAAGCAGTTCGCACTTGATATAGCGGGCTGCTGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGT"
+        + "TAGGGTTAGGGTTAGGGTTAGGGTTAGGGT", false, "87-123 + 5 25/31;132-163 - 4 26/26", TestName = "Interstitial_BothStrandsBetweenTelomeres")]
+    [TestCase("GGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTGCCCTAACCCTAACCCTAACCCAAACCCTAACCCTAACCCTAACCCGAACCCATACCCT"
+        + "AANCCTAACCCTAACCCTCCCACTGAATTCTCAATG", false, "0-64 + 10 59/59;65-110 - 6 34/40", TestName = "Interstitial_WrongOrientationAtTheEnd")]
+    public void FindInterstitialTelomericRepeats_MatchesOracle(string sequence, bool variants, string expected)
+    {
+        var arrays = ChromosomeAnalyzer.FindInterstitialTelomericRepeats(
+            sequence.ToLowerInvariant(), variantRepeats: variants ? ChromosomeAnalyzer.HumanTelomereVariantRepeats : null);
+
+        Assert.That(string.Join(";", arrays.Select(a =>
+            $"{a.Start}-{a.End} {a.Strand} {a.RepeatCount} {Math.Round(a.Purity * (a.Length - 5))}/{a.Length - 5}")), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void FindInterstitialTelomericRepeats_ReverseComplement_MirrorsArrays()
+    {
+        string sequence = new string('C', 80) + "TTAGGGTTAGGGTTAGGGTTAGGG" + new string('C', 50) + "CCCTAACCCTAACCCTAACCCTAACCCTAA" + new string('G', 90);
+
+        var forward = ChromosomeAnalyzer.FindInterstitialTelomericRepeats(sequence);
+        var reverse = ChromosomeAnalyzer.FindInterstitialTelomericRepeats(DnaSequence.GetReverseComplementString(sequence));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(forward.Select(a => (a.Strand, a.RepeatCount)), Is.EqualTo(new[] { ('+', 4), ('-', 5) }));
+            Assert.That(reverse.Reverse().Select(a => (sequence.Length - a.End, sequence.Length - a.Start, a.Strand == '+' ? '-' : '+', a.RepeatCount)),
+                Is.EqualTo(forward.Select(a => (a.Start, a.End, a.Strand, a.RepeatCount))));
+        });
+    }
+
+    [Test]
+    public void FindInterstitialTelomericRepeats_ThresholdsAndArguments()
+    {
+        string sequence = new string('C', 60) + "TTAGGGTTAGGGTTAGGG" + new string('C', 60);
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChromosomeAnalyzer.FindInterstitialTelomericRepeats(sequence), Is.Empty, "three units, four needed");
+            Assert.That(ChromosomeAnalyzer.FindInterstitialTelomericRepeats(sequence, minRepeats: 3).Single().Length, Is.EqualTo(18));
+            Assert.That(ChromosomeAnalyzer.FindInterstitialTelomericRepeats(""), Is.Empty);
+            Assert.That(ChromosomeAnalyzer.FindInterstitialTelomericRepeats("TTAGG"), Is.Empty);
+            Assert.That(ChromosomeAnalyzer.FindInterstitialTelomericRepeats(CanonicalUnits), Is.Empty, "all telomere");
+            Assert.That(ChromosomeAnalyzer.FindInterstitialTelomericRepeats(new string('C', 40) + "ATATATATAT" + new string('C', 40), "AT").Count,
+                Is.EqualTo(1), "a unit equal to its reverse complement is reported once");
+            Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.FindInterstitialTelomericRepeats(sequence, minRepeats: 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.FindInterstitialTelomericRepeats(sequence, penalty: 0));
+            Assert.Throws<ArgumentException>(() => ChromosomeAnalyzer.FindInterstitialTelomericRepeats(sequence, "TTANGG"));
+        });
     }
 
     #endregion

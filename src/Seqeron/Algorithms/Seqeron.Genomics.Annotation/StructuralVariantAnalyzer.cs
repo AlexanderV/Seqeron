@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Infrastructure;
+
 namespace Seqeron.Genomics.Annotation;
 
 /// <summary>
@@ -15,6 +17,24 @@ public static class StructuralVariantAnalyzer
     // Default minimum number of supporting read pairs required to report an SV.
     // Source: BreakDancer README (-r minimum number of read pairs to establish a connection, default 2).
     private const int DefaultMinSupport = 2;
+
+    // BreakDancerMax defaults (genome/breakdancer, src/lib/common/Options.cpp): -s minimum length of an
+    // anchoring region (7), -x maximum haploid sequence coverage of a region (1000), -y output score (30).
+    private const int DefaultMinRegionLength = 7;
+    private const double MaxRegionSequenceCoverage = 1000;
+    private const int DefaultMinScore = 30;
+    private const int MaxScore = 99;
+    private const double MinLogFisherPValue = -99; // BreakDancer LZERO
+    private const int MinDerivedWindow = 50;       // BamConfig: max(window, 50)
+
+    // SURVIVOR merge: two breakends describe the same event when they are within 1000 bp.
+    private const int DefaultBreakendMergeDistance = 1000;
+
+    // SVTyper (Chiang et al. 2015) bayes_gt: probability of an alternate-supporting read for the genotypes
+    // 0/0, 0/1, 1/1; duplications are non-destructive and use their own vector. GQ is capped at 200.
+    private static readonly double[] AltReadProbability = { 1e-3, 0.5, 0.9 };
+    private static readonly double[] AltReadProbabilityDuplication = { 1e-2, 0.2, 1.0 / 3.0 };
+    private const double MaxGenotypeQuality = 200;
 
     // Default position tolerance (bases) within which split-read junctions are clustered into one
     // breakpoint. Source: ClipCrop (Suzuki et al. 2011) — breakpoints are "clustered within 5-base
@@ -67,7 +87,30 @@ public static class StructuralVariantAnalyzer
         int Length,
         double Quality,
         int SupportingReads,
-        string? InsertedSequence);
+        string? InsertedSequence)
+    {
+        /// <summary>
+        /// Chromosome of the second breakend (where <see cref="End"/> lies) of an interchromosomal event;
+        /// <see langword="null"/> when both ends are on <see cref="Chromosome"/>.
+        /// </summary>
+        public string? Chromosome2 { get; init; }
+
+        /// <summary>
+        /// Paired-end size estimate of BreakDancer (output column 8): mean |insert size| of the supporting
+        /// pairs minus the library mean (negative for insertions); <see langword="null"/> when the call was
+        /// not made from read pairs.
+        /// </summary>
+        public int? SizeEstimate { get; init; }
+    }
+
+    /// <summary>
+    /// One paired-end library for multi-library SV detection (a BreakDancer library entry).
+    /// </summary>
+    public readonly record struct PairedEndLibrary(
+        IEnumerable<(string ReadId, string Chr1, int Pos1, char Strand1, string Chr2, int Pos2, char Strand2, int InsertSize)> ReadPairs,
+        int MeanInsertSize,
+        int InsertSizeStdDev,
+        bool MatePair = false);
 
     /// <summary>
     /// Represents a breakpoint.
@@ -128,7 +171,17 @@ public static class StructuralVariantAnalyzer
         IReadOnlyList<string> AffectedExons,
         string FunctionalImpact,
         double PopulationFrequency,
-        bool IsPathogenic);
+        bool IsPathogenic)
+    {
+        private readonly IReadOnlyList<VariantAnnotator.ConsequenceType>? _consequences;
+
+        /// <summary>Sequence Ontology consequences (VEP terms) over all genes, most severe first.</summary>
+        public IReadOnlyList<VariantAnnotator.ConsequenceType> Consequences
+        {
+            get => _consequences ?? Array.Empty<VariantAnnotator.ConsequenceType>();
+            init => _consequences = value;
+        }
+    }
 
     #endregion
 
@@ -138,24 +191,31 @@ public static class StructuralVariantAnalyzer
     /// Identifies discordant (anomalous) read pairs from paired-end mappings.
     /// </summary>
     /// <remarks>
-    /// A pair is anomalous when it shows "unexpected separation distances or orientation"
-    /// (BreakDancer, Chen et al. 2009): interchromosomal mapping, an insert size outside
-    /// mean ± <paramref name="cutoffSd"/>·sd, or an orientation that is neither FR nor RF.
+    /// The pair classes are those of BreakDancerMax (Chen et al. 2009; <c>IlluminaPEReadClassifier</c>):
+    /// interchromosomal mapping, both mates on the same strand, everted (reverse-forward) mates, or
+    /// forward-reverse mates whose |insert size| lies outside mean ± <paramref name="cutoffSd"/>·sd. The two
+    /// mates may be given in either order; they are ordered by coordinate before the orientation is read.
     /// </remarks>
-    /// <param name="readPairs">Mapped read pairs (mate coordinates, strands, insert size).</param>
+    /// <param name="readPairs">Mapped read pairs (mate coordinates, strands, signed or absolute insert size).</param>
     /// <param name="expectedInsertSize">Mean library insert size.</param>
     /// <param name="insertSizeStdDev">Library insert-size standard deviation.</param>
     /// <param name="cutoffSd">Anomaly cutoff in units of standard deviation (BreakDancer -c, default 3).</param>
-    /// <param name="maxInsertSize">Hard upper bound above which a pair is always anomalous.</param>
+    /// <param name="maxInsertSize">Upper bound above which a pair is returned even when inside the cutoff.</param>
+    /// <param name="matePairLibrary">
+    /// True for an outward-facing (mate-pair) library: both strands are inverted before classification, so that
+    /// reverse-forward is the concordant orientation (DELLY, Rausch et al. 2012: signatures are relative to
+    /// the default library orientation).
+    /// </param>
     public static IEnumerable<ReadPairSignature> FindDiscordantPairs(
         IEnumerable<(string ReadId, string Chr1, int Pos1, char Strand1, string Chr2, int Pos2, char Strand2, int InsertSize)> readPairs,
         int expectedInsertSize = 400,
         int insertSizeStdDev = 50,
         double cutoffSd = DefaultInsertSizeCutoffSd,
-        int maxInsertSize = 10000)
+        int maxInsertSize = 10000,
+        bool matePairLibrary = false)
     {
         ArgumentNullException.ThrowIfNull(readPairs);
-        return FindDiscordantPairsCore(readPairs, expectedInsertSize, insertSizeStdDev, cutoffSd, maxInsertSize);
+        return FindDiscordantPairsCore(readPairs, expectedInsertSize, insertSizeStdDev, cutoffSd, maxInsertSize, matePairLibrary);
     }
 
     private static IEnumerable<ReadPairSignature> FindDiscordantPairsCore(
@@ -163,245 +223,544 @@ public static class StructuralVariantAnalyzer
         int expectedInsertSize,
         int insertSizeStdDev,
         double cutoffSd,
-        int maxInsertSize)
+        int maxInsertSize,
+        bool matePairLibrary)
     {
-        // Anomaly bounds: a pair is discordant-by-span when its insert size is strictly
-        // outside [mean − c·sd, mean + c·sd] (BreakDancer README: bounds = mean ± c·std).
-        double lowerBound = expectedInsertSize - cutoffSd * insertSizeStdDev;
-        double upperBound = expectedInsertSize + cutoffSd * insertSizeStdDev;
-
         foreach (var (readId, chr1, pos1, strand1, chr2, pos2, strand2, insertSize) in readPairs)
         {
-            bool isDiscordant =
-                // Interchromosomal mapping is a linking/translocation signature (Medvedev et al. 2009).
-                chr1 != chr2
-                // Span outside the cutoff is a deletion (larger) or insertion (smaller) signature.
-                || insertSize < lowerBound
-                || insertSize > upperBound
-                // Concordant orientation is FR or RF (mates pointing inward); anything else is abnormal.
-                || !IsConcordantOrientation(strand1, strand2);
+            var pair = new ReadPairSignature(readId, chr1, pos1, strand1, chr2, pos2, strand2, insertSize, IsDiscordant: true);
+            bool anomalous = Signature(pair, expectedInsertSize, insertSizeStdDev, cutoffSd, matePairLibrary).HasValue;
 
-            if (isDiscordant || insertSize > maxInsertSize)
-            {
-                yield return new ReadPairSignature(
-                    ReadId: readId,
-                    Chromosome1: chr1,
-                    Position1: pos1,
-                    Strand1: strand1,
-                    Chromosome2: chr2,
-                    Position2: pos2,
-                    Strand2: strand2,
-                    InsertSize: insertSize,
-                    IsDiscordant: true);
-            }
+            if (anomalous || Math.Abs((long)insertSize) > maxInsertSize)
+                yield return pair;
         }
     }
 
     /// <summary>
-    /// Returns true when two mates have the concordant forward-reverse (FR, inward-facing)
-    /// orientation for a standard short-insert library: the upstream mate on the '+' strand and the
-    /// downstream mate on the '−' strand, so the reads point towards one another.
+    /// Orders the two mates of a pair by (chromosome, position); at equal coordinates the forward mate is first.
     /// </summary>
-    /// <remarks>
-    /// Standard Illumina paired-end libraries yield FR pairs (SAM proper-pair FLAG 0x02). Every other
-    /// orientation is a discordant signature: FF/RR (same strand) supports an inversion, and RF
-    /// (reverse-forward, outward-facing / "everted") supports a tandem duplication — DELLY, LUMPY,
-    /// Manta and SVXplorer all read an FR cluster as a deletion candidate and an RF cluster as a
-    /// duplication candidate. RF is "proper" only for opposite-orientation mate-pair libraries, not for
-    /// the short-insert library modelled here. Source: cureffi.org / BWA proper-pair convention
-    /// ("RF, FF or RR … that's a problem"); Rausch et al. 2012 (DELLY); SVXplorer (Kumar et al. 2020).
-    /// </remarks>
-    private static bool IsConcordantOrientation(char strand1, char strand2) =>
-        strand1 == '+' && strand2 == '-';
+    private static (string Chr1, int Pos1, char Strand1, string Chr2, int Pos2, char Strand2) OrderMates(ReadPairSignature p)
+    {
+        int c = string.CompareOrdinal(p.Chromosome1, p.Chromosome2);
+        if (c == 0)
+            c = p.Position1.CompareTo(p.Position2);
+        bool swap = c > 0 || (c == 0 && p.Strand1 == '-' && p.Strand2 == '+');
+
+        return swap
+            ? (p.Chromosome2, p.Position2, p.Strand2, p.Chromosome1, p.Position1, p.Strand1)
+            : (p.Chromosome1, p.Position1, p.Strand1, p.Chromosome2, p.Position2, p.Strand2);
+    }
+
+    /// <summary>The anomalous signature of a pair, or null when the pair is concordant.</summary>
+    private static SVType? Signature(
+        ReadPairSignature pair, int expectedInsertSize, int insertSizeStdDev, double cutoffSd, bool matePairLibrary)
+    {
+        var m = OrderMates(pair);
+
+        // Interchromosomal: linking signature (Medvedev et al. 2009; BreakDancer ARP_CTX).
+        if (m.Chr1 != m.Chr2)
+            return SVType.Translocation;
+
+        // Same-strand mates (BreakDancer ARP_FF / ARP_RR): inversion.
+        if (m.Strand1 == m.Strand2)
+            return SVType.Inversion;
+
+        // Everted relative to the library orientation: leftmost mate reversed for a forward-reverse
+        // library (BreakDancer ARP_RF) → tandem-duplication signature (DELLY, LUMPY, Manta).
+        char libraryLeftStrand = matePairLibrary ? '-' : '+';
+        if (m.Strand1 != libraryLeftStrand)
+            return SVType.Duplication;
+
+        long span = Math.Abs((long)pair.InsertSize);
+        if (span > expectedInsertSize + cutoffSd * insertSizeStdDev)
+            return SVType.Deletion;       // BreakDancer ARP_LARGE_INSERT
+        if (span < expectedInsertSize - cutoffSd * insertSizeStdDev)
+            return SVType.Insertion;      // BreakDancer ARP_SMALL_INSERT
+
+        return null;
+    }
 
     /// <summary>
-    /// Classifies a discordant read-pair signature into a structural-variant type using the
-    /// paired-end mapping (PEM) signatures of Medvedev, Stanciu &amp; Brudno (2009).
+    /// Classifies a read-pair signature into a structural-variant type using the paired-end mapping (PEM)
+    /// signatures of Medvedev, Stanciu &amp; Brudno (2009), in the decision order of BreakDancerMax.
     /// </summary>
     /// <remarks>
-    /// Decision order (source-traceable):
     /// <list type="number">
-    /// <item>mates on different chromosomes → <see cref="SVType.Translocation"/> (linking/CTX signature; ASSUMPTION A1: chromosome difference takes precedence over orientation);</item>
-    /// <item>same chromosome, mates on the same strand → <see cref="SVType.Inversion"/> (flipped orientation);</item>
-    /// <item>same chromosome, reverse-forward (RF, outward-facing / everted) mates → <see cref="SVType.Duplication"/> (tandem-duplication signature; DELLY, LUMPY, Manta, SVXplorer read an RF cluster as a duplication);</item>
-    /// <item>same chromosome, forward-reverse (FR) mates, span &gt; mean + c·sd → <see cref="SVType.Deletion"/> (span larger than insert size);</item>
-    /// <item>same chromosome, forward-reverse (FR) mates, span &lt; mean − c·sd → <see cref="SVType.Insertion"/> (span smaller than insert size);</item>
-    /// <item>otherwise → <see cref="SVType.ComplexRearrangement"/> (anomalous but not matching a basic signature).</item>
+    /// <item>mates on different chromosomes → <see cref="SVType.Translocation"/>;</item>
+    /// <item>same strand → <see cref="SVType.Inversion"/>;</item>
+    /// <item>everted (leftmost mate on the '−' strand for a forward-reverse library) → <see cref="SVType.Duplication"/>;</item>
+    /// <item>|insert size| &gt; mean + c·sd → <see cref="SVType.Deletion"/>;</item>
+    /// <item>|insert size| &lt; mean − c·sd → <see cref="SVType.Insertion"/>;</item>
+    /// <item>otherwise (concordant; e.g. a pair returned only because of the maximum-insert guard) →
+    /// <see cref="SVType.ComplexRearrangement"/>.</item>
     /// </list>
+    /// The result does not depend on which mate is listed first.
     /// </remarks>
     /// <param name="pair">A read-pair signature (typically one flagged by <see cref="FindDiscordantPairs"/>).</param>
     /// <param name="expectedInsertSize">Mean library insert size.</param>
     /// <param name="insertSizeStdDev">Library insert-size standard deviation.</param>
     /// <param name="cutoffSd">Anomaly cutoff in units of standard deviation (default 3).</param>
+    /// <param name="matePairLibrary">True for an outward-facing (mate-pair) library.</param>
     public static SVType ClassifySV(
         ReadPairSignature pair,
         int expectedInsertSize = 400,
         int insertSizeStdDev = 50,
-        double cutoffSd = DefaultInsertSizeCutoffSd)
-    {
-        // Interchromosomal: linking signature → translocation (Medvedev et al. 2009; BreakDancer CTX).
-        if (pair.Chromosome1 != pair.Chromosome2)
-            return SVType.Translocation;
-
-        // Same chromosome, same-strand mates: one read's orientation is flipped → inversion.
-        if (pair.Strand1 == pair.Strand2)
-            return SVType.Inversion;
-
-        // Same chromosome, reverse-forward (RF, outward-facing / everted): the mates have swapped
-        // relative order but kept opposite strands → tandem-duplication signature (DELLY, LUMPY,
-        // Manta and SVXplorer all read an RF cluster as a duplication candidate). The data model
-        // stores the upstream mate first, so RF is strand1 '−', strand2 '+'.
-        if (pair.Strand1 == '-' && pair.Strand2 == '+')
-            return SVType.Duplication;
-
-        double upperBound = expectedInsertSize + cutoffSd * insertSizeStdDev;
-        double lowerBound = expectedInsertSize - cutoffSd * insertSizeStdDev;
-
-        // Forward-reverse (FR) mates from here on: span larger than the insert size → deletion
-        // (Medvedev et al. 2009).
-        if (pair.InsertSize > upperBound)
-            return SVType.Deletion;
-
-        // Span smaller than the insert size → insertion (Medvedev et al. 2009).
-        if (pair.InsertSize < lowerBound)
-            return SVType.Insertion;
-
-        // Anomalous (e.g. flagged by the maxInsertSize guard) but no basic signature matched.
-        return SVType.ComplexRearrangement;
-    }
+        double cutoffSd = DefaultInsertSizeCutoffSd,
+        bool matePairLibrary = false) =>
+        Signature(pair, expectedInsertSize, insertSizeStdDev, cutoffSd, matePairLibrary)
+        ?? SVType.ComplexRearrangement;
 
     /// <summary>
-    /// Detects structural variants from paired-end mappings: flags discordant pairs, clusters
-    /// nearby pairs supporting the same event, and reports an SV for each cluster meeting the
-    /// minimum read-pair support. This is the canonical SV-detection entry point.
+    /// Detects structural variants from the paired-end mappings of one library with the BreakDancerMax
+    /// algorithm (Chen et al. 2009). This is the canonical SV-detection entry point.
     /// </summary>
-    /// <param name="readPairs">Mapped read pairs (mate coordinates, strands, insert size).</param>
+    /// <remarks>
+    /// Port of BreakDancerMax (genome/breakdancer: <c>BreakDancer.cpp</c>, <c>ReadRegionData.cpp</c>,
+    /// <c>SvBuilder.cpp</c>, <c>BamSummary.cpp</c>):
+    /// <list type="number">
+    /// <item>both mates of every anomalous pair are sorted by position and cut into regions where the gap to
+    /// the previous anomalous read exceeds the window d; a region shorter than <paramref name="minRegionLength"/>
+    /// + 1 bases (or above 1000x coverage) is discarded;</item>
+    /// <item>two regions (or one region with itself) joined by at least <paramref name="minSupport"/> pairs
+    /// give a candidate; its type is the majority signature, which must itself have that support;</item>
+    /// <item>the score is Q = min(99, round(−10·log10 P(X &gt; k))), X ~ Poisson(λ), λ = (total region size) ×
+    /// (reads of that signature in the library / covered reference length); candidates with
+    /// Q ≤ <paramref name="minScore"/> are not reported.</item>
+    /// </list>
+    /// Positions are the input coordinates: Start/End are the facing edges of the two regions (the breakpoints
+    /// lie within them), Length is |size estimate| for deletions and insertions, End − Start for duplications and
+    /// inversions and 0 for translocations. Mapping qualities are not part of the input, so the caller filters
+    /// reads (BreakDancer -q 35); the whole read set is analysed in one pass (BreakDancer flushes every
+    /// -b 100 regions to save memory).
+    /// </remarks>
+    /// <param name="readPairs">All mapped read pairs of the library, concordant ones included (they set the background).</param>
     /// <param name="expectedInsertSize">Mean library insert size.</param>
     /// <param name="insertSizeStdDev">Library insert-size standard deviation.</param>
-    /// <param name="cutoffSd">Anomaly cutoff in units of standard deviation (default 3).</param>
-    /// <param name="clusterDistance">Maximum coordinate gap to keep adjacent discordant pairs in one cluster.</param>
-    /// <param name="minSupport">Minimum supporting read pairs to report an SV (BreakDancer -r, default 2).</param>
+    /// <param name="cutoffSd">Anomaly cutoff in units of standard deviation (-c, default 3).</param>
+    /// <param name="clusterDistance">
+    /// Window d. When null, BreakDancer's value: max(mean − 2·readLength, 50), lowered to (covered reference
+    /// length / number of insert-size-anomalous reads), or to 50 when there are none.
+    /// </param>
+    /// <param name="minSupport">Minimum supporting read pairs (-r, default 2).</param>
+    /// <param name="minScore">Only calls with a score above this are reported (-y, default 30); negative keeps all.</param>
+    /// <param name="readLength">Read length, used for the window, coverage filter and coordinate padding; 0 if unknown.</param>
+    /// <param name="coveredReferenceLength">
+    /// Length of reference covered by the library. When null it is derived as BreakDancer does: the sum over
+    /// chromosomes of the distance between the first and last read. Supply it when the input is a subset.
+    /// </param>
+    /// <param name="minRegionLength">Minimum region length (-s, default 7).</param>
+    /// <param name="matePairLibrary">True for an outward-facing (mate-pair) library.</param>
     public static IEnumerable<StructuralVariant> DetectSVs(
         IEnumerable<(string ReadId, string Chr1, int Pos1, char Strand1, string Chr2, int Pos2, char Strand2, int InsertSize)> readPairs,
         int expectedInsertSize = 400,
         int insertSizeStdDev = 50,
         double cutoffSd = DefaultInsertSizeCutoffSd,
-        int clusterDistance = 500,
-        int minSupport = DefaultMinSupport)
+        int? clusterDistance = null,
+        int minSupport = DefaultMinSupport,
+        int minScore = DefaultMinScore,
+        int readLength = 0,
+        long? coveredReferenceLength = null,
+        int minRegionLength = DefaultMinRegionLength,
+        bool matePairLibrary = false)
     {
         ArgumentNullException.ThrowIfNull(readPairs);
 
-        var discordant = FindDiscordantPairs(
-            readPairs, expectedInsertSize, insertSizeStdDev, cutoffSd);
-
-        return ClusterDiscordantPairs(
-            discordant, clusterDistance, minSupport,
-            expectedInsertSize, insertSizeStdDev, cutoffSd);
+        return DetectSVs(
+            new[] { new PairedEndLibrary(readPairs, expectedInsertSize, insertSizeStdDev, matePairLibrary) },
+            cutoffSd, clusterDistance, minSupport, minScore, readLength, coveredReferenceLength, minRegionLength);
     }
 
     /// <summary>
-    /// Clusters discordant read pairs into SV candidates.
+    /// BreakDancerMax detection over several libraries analysed jointly: each library has its own insert-size
+    /// cutoffs and background, and the per-library Poisson log P-values are added (or combined with Fisher's
+    /// method when <paramref name="useFisher"/>).
     /// </summary>
+    /// <param name="libraries">Libraries (read pairs with their insert-size statistics).</param>
+    /// <param name="cutoffSd">Anomaly cutoff in units of standard deviation.</param>
+    /// <param name="clusterDistance">Window d; null derives it as BreakDancer does.</param>
+    /// <param name="minSupport">Minimum supporting read pairs.</param>
+    /// <param name="minScore">Only calls with a score above this are reported; negative keeps all.</param>
+    /// <param name="readLength">Read length; 0 if unknown.</param>
+    /// <param name="coveredReferenceLength">Covered reference length; null derives it (maximum over libraries).</param>
+    /// <param name="minRegionLength">Minimum anchoring-region length.</param>
+    /// <param name="useFisher">Combine the libraries' P-values with Fisher's method.</param>
+    public static IEnumerable<StructuralVariant> DetectSVs(
+        IReadOnlyList<PairedEndLibrary> libraries,
+        double cutoffSd = DefaultInsertSizeCutoffSd,
+        int? clusterDistance = null,
+        int minSupport = DefaultMinSupport,
+        int minScore = DefaultMinScore,
+        int readLength = 0,
+        long? coveredReferenceLength = null,
+        int minRegionLength = DefaultMinRegionLength,
+        bool useFisher = false)
+    {
+        ArgumentNullException.ThrowIfNull(libraries);
+        ArgumentOutOfRangeException.ThrowIfNegative(readLength);
+
+        var anomalous = new List<AnomalousPair>();
+        var stats = new LibraryStatistics[libraries.Count];
+        long derivedLength = 0;
+
+        for (int lib = 0; lib < libraries.Count; lib++)
+        {
+            var library = libraries[lib];
+            if (library.ReadPairs is null)
+                throw new ArgumentException("A library has no read pairs.", nameof(libraries));
+            stats[lib] = new LibraryStatistics(library.MeanInsertSize);
+            var span = new Dictionary<string, (int Min, int Max)>(StringComparer.Ordinal);
+
+            foreach (var (readId, chr1, pos1, strand1, chr2, pos2, strand2, insertSize) in library.ReadPairs)
+            {
+                Cover(span, chr1, pos1);
+                Cover(span, chr2, pos2);
+
+                var pair = new ReadPairSignature(readId, chr1, pos1, strand1, chr2, pos2, strand2, insertSize, true);
+                var signature = Signature(pair, library.MeanInsertSize, library.InsertSizeStdDev, cutoffSd, library.MatePair);
+                if (signature is { } type)
+                {
+                    anomalous.Add(new AnomalousPair(pair, type, lib));
+                    stats[lib].ReadsByType[(int)type] += 2; // both mates are reads of this class
+                }
+            }
+
+            derivedLength = Math.Max(derivedLength, span.Values.Sum(v => (long)v.Max - v.Min));
+        }
+
+        long covered = Math.Max(1, coveredReferenceLength ?? derivedLength);
+        int window = clusterDistance ?? DeriveWindow(libraries, stats, covered, readLength);
+
+        return BreakDancerCalls(anomalous, stats, covered, window, minSupport, minScore, readLength, minRegionLength, useFisher);
+
+        static void Cover(Dictionary<string, (int Min, int Max)> span, string chromosome, int position)
+        {
+            span[chromosome] = span.TryGetValue(chromosome, out var v)
+                ? (Math.Min(v.Min, position), Math.Max(v.Max, position))
+                : (position, position);
+        }
+    }
+
+    /// <summary>
+    /// Clusters discordant read pairs into SV candidates with the BreakDancerMax region-linking algorithm
+    /// (see <see cref="DetectSVs(IEnumerable{ValueTuple{string, string, int, char, string, int, char, int}}, int, int, double, int?, int, int, int, long?, int, bool)"/>).
+    /// </summary>
+    /// <remarks>
+    /// Pairs that are concordant for the given library statistics are ignored. Because only discordant pairs
+    /// are supplied, the Poisson background of the score is known only if
+    /// <paramref name="coveredReferenceLength"/> is given (otherwise it is derived from these pairs, which
+    /// understates the score); therefore no score filter is applied unless <paramref name="minScore"/> ≥ 0.
+    /// </remarks>
     public static IEnumerable<StructuralVariant> ClusterDiscordantPairs(
         IEnumerable<ReadPairSignature> discordantPairs,
         int clusterDistance = 500,
         int minSupport = DefaultMinSupport,
         int expectedInsertSize = 400,
         int insertSizeStdDev = 50,
-        double cutoffSd = DefaultInsertSizeCutoffSd)
+        double cutoffSd = DefaultInsertSizeCutoffSd,
+        int minScore = -1,
+        int readLength = 0,
+        long? coveredReferenceLength = null,
+        int minRegionLength = DefaultMinRegionLength,
+        bool matePairLibrary = false)
     {
         ArgumentNullException.ThrowIfNull(discordantPairs);
-        return ClusterDiscordantPairsCore(discordantPairs, clusterDistance, minSupport, expectedInsertSize, insertSizeStdDev, cutoffSd);
+        ArgumentOutOfRangeException.ThrowIfNegative(readLength);
+
+        var libraries = new[]
+        {
+            new PairedEndLibrary(
+                discordantPairs.Select(p => (p.ReadId, p.Chromosome1, p.Position1, p.Strand1,
+                    p.Chromosome2, p.Position2, p.Strand2, p.InsertSize)),
+                expectedInsertSize, insertSizeStdDev, matePairLibrary)
+        };
+
+        return DetectSVs(libraries, cutoffSd, clusterDistance, minSupport, minScore, readLength,
+            coveredReferenceLength, minRegionLength);
     }
 
-    private static IEnumerable<StructuralVariant> ClusterDiscordantPairsCore(
-        IEnumerable<ReadPairSignature> discordantPairs,
-        int clusterDistance,
-        int minSupport,
-        int expectedInsertSize,
-        int insertSizeStdDev,
-        double cutoffSd)
+    private readonly record struct AnomalousPair(ReadPairSignature Pair, SVType Type, int Library);
+
+    private sealed class LibraryStatistics(int meanInsertSize)
     {
-        var pairs = discordantPairs.OrderBy(p => p.Chromosome1).ThenBy(p => p.Position1).ToList();
+        public int MeanInsertSize { get; } = meanInsertSize;
 
-        if (pairs.Count == 0)
-            yield break;
+        /// <summary>Number of anomalous reads (two per pair) per <see cref="SVType"/>.</summary>
+        public long[] ReadsByType { get; } = new long[Enum.GetValues<SVType>().Length];
+    }
 
-        var clusters = new List<List<ReadPairSignature>>();
-        var currentCluster = new List<ReadPairSignature> { pairs[0] };
+    private sealed record Region(string Chromosome, int Start, int End, List<int> PairIndices);
 
-        for (int i = 1; i < pairs.Count; i++)
+    // Tie order of the majority signature: BreakDancer's ReadFlag enumeration
+    // (ARP_FF, ARP_LARGE_INSERT, ARP_SMALL_INSERT, ARP_RF, …, ARP_CTX); max_element takes the first maximum.
+    private static readonly SVType[] SignatureOrder =
+        { SVType.Inversion, SVType.Deletion, SVType.Insertion, SVType.Duplication, SVType.Translocation };
+
+    private static int DeriveWindow(
+        IReadOnlyList<PairedEndLibrary> libraries, LibraryStatistics[] stats, long covered, int readLength)
+    {
+        long window = 100_000_000;
+        foreach (var library in libraries)
+            window = Math.Min(window, library.MeanInsertSize - 2L * readLength);
+        window = Math.Max(window, MinDerivedWindow);
+
+        foreach (var library in stats)
         {
-            var prev = pairs[i - 1];
-            var curr = pairs[i];
+            long discrepant = library.ReadsByType[(int)SVType.Deletion] + library.ReadsByType[(int)SVType.Insertion];
+            window = Math.Min(window, discrepant > 0 ? covered / discrepant : MinDerivedWindow);
+        }
 
-            // The position gaps are computed in 64-bit width: mate positions are
-            // reference coordinates that may span the full Int32 range, and an Int32
-            // subtraction (or Math.Abs of int.MinValue) would overflow and throw on
-            // extreme/opposite-sign coordinates. Mirrors FindBreakpointsIterator.
-            bool sameCluster = prev.Chromosome1 == curr.Chromosome1 &&
-                               prev.Chromosome2 == curr.Chromosome2 &&
-                               Math.Abs((long)curr.Position1 - prev.Position1) <= clusterDistance &&
-                               Math.Abs((long)curr.Position2 - prev.Position2) <= clusterDistance;
+        return (int)window;
+    }
 
-            if (sameCluster)
+    private static IEnumerable<StructuralVariant> BreakDancerCalls(
+        List<AnomalousPair> pairs,
+        LibraryStatistics[] stats,
+        long covered,
+        int window,
+        int minSupport,
+        int minScore,
+        int readLength,
+        int minRegionLength,
+        bool useFisher)
+    {
+        // 1. Regions: maximal runs of anomalous reads whose consecutive gap is at most the window.
+        var reads = pairs
+            .SelectMany((p, i) => new[]
             {
-                currentCluster.Add(curr);
+                (Chromosome: p.Pair.Chromosome1, Position: p.Pair.Position1, Pair: i),
+                (Chromosome: p.Pair.Chromosome2, Position: p.Pair.Position2, Pair: i)
+            })
+            .OrderBy(r => r.Chromosome, StringComparer.Ordinal)
+            .ThenBy(r => r.Position)
+            .ToList();
+
+        var regions = new List<Region>();
+        var linked = new List<int>[pairs.Count]; // regions holding each pair's two reads
+
+        int first = 0;
+        for (int i = 1; i <= reads.Count; i++)
+        {
+            if (i < reads.Count && reads[i].Chromosome == reads[i - 1].Chromosome &&
+                (long)reads[i].Position - reads[i - 1].Position <= window)
+                continue;
+
+            int count = i - first;
+            int start = reads[first].Position;
+            int end = reads[i - 1].Position;
+            double coverage = (double)(count - 1) * readLength /
+                              ((double)end - start + 1 + (count > 1 ? readLength : 0));
+
+            if ((long)end - start > minRegionLength && coverage < MaxRegionSequenceCoverage)
+            {
+                var indices = new List<int>(count);
+                for (int j = first; j < i; j++)
+                {
+                    indices.Add(reads[j].Pair);
+                    (linked[reads[j].Pair] ??= new List<int>(2)).Add(regions.Count);
+                }
+
+                // BreakDancer keeps a region's reads only when there are at least minSupport of them.
+                if (count < minSupport)
+                    indices.Clear();
+                regions.Add(new Region(reads[first].Chromosome, start, end, indices));
             }
             else
             {
-                if (currentCluster.Count >= minSupport)
-                {
-                    clusters.Add(currentCluster);
-                }
-                currentCluster = new List<ReadPairSignature> { curr };
+                // Rejected region: its pairs can no longer link to a region seen before.
+                for (int j = first; j < i; j++)
+                    linked[reads[j].Pair] = null!;
             }
+
+            first = i;
         }
 
-        if (currentCluster.Count >= minSupport)
+        // 2. Graph of regions, edge weight = number of pairs joining them.
+        var graph = new SortedDictionary<int, SortedDictionary<int, int>>();
+        foreach (var link in linked)
         {
-            clusters.Add(currentCluster);
+            if (link is not { Count: 2 })
+                continue;
+
+            AddEdge(link[0], link[1]);
+            if (link[0] != link[1])
+                AddEdge(link[1], link[0]);
         }
 
-        int svId = 1;
-        foreach (var cluster in clusters)
+        void AddEdge(int from, int to)
         {
-            var sv = CreateSVFromCluster(cluster, svId++, expectedInsertSize, insertSizeStdDev, cutoffSd);
-            if (sv != null)
+            if (!graph.TryGetValue(from, out var edges))
+                graph[from] = edges = new SortedDictionary<int, int>();
+            edges[to] = edges.GetValueOrDefault(to) + 1;
+        }
+
+        // 3. Traverse connected regions (BreakDancer::build_connection) and report candidates.
+        int id = 1;
+        foreach (int node in graph.Keys.ToList())
+        {
+            if (!graph.ContainsKey(node))
+                continue;
+
+            var tails = new List<int> { node };
+            while (tails.Count > 0)
             {
-                yield return sv.Value;
+                var next = new List<int>();
+                foreach (int tail in tails)
+                {
+                    if (!graph.TryGetValue(tail, out var edges))
+                        continue;
+
+                    foreach (var (other, links) in edges.ToList())
+                    {
+                        edges.Remove(other);
+                        if (links < minSupport)
+                            continue;
+
+                        if (other != tail && graph.TryGetValue(other, out var back))
+                            back.Remove(tail);
+                        next.Add(other);
+
+                        var call = CallConnection(Math.Min(tail, other), Math.Max(tail, other));
+                        if (call is { } sv)
+                            yield return sv with { Id = $"SV{id++}" };
+                    }
+
+                    graph.Remove(tail);
+                }
+
+                tails = next;
             }
+        }
+
+        StructuralVariant? CallConnection(int a, int b)
+        {
+            var members = a == b ? new[] { regions[a] } : new[] { regions[a], regions[b] };
+
+            // Pairs whose two reads are both in these regions.
+            var seen = new HashSet<int>();
+            var support = new List<int>();
+            foreach (int index in members.SelectMany(r => r.PairIndices))
+            {
+                if (!seen.Add(index))
+                    support.Add(index);
+            }
+
+            var paired = support.ToHashSet();
+            foreach (var region in members)
+                region.PairIndices.RemoveAll(paired.Contains);
+
+            if (support.Count < minSupport)
+                return null;
+
+            var byType = support.ToLookup(i => pairs[i].Type);
+            SVType type = SignatureOrder[0];
+            foreach (var candidate in SignatureOrder)
+            {
+                if (byType[candidate].Count() > byType[type].Count())
+                    type = candidate;
+            }
+
+            int typeCount = byType[type].Count();
+            if (typeCount < minSupport)
+                return null;
+
+            var perLibrary = byType[type]
+                .GroupBy(i => pairs[i].Library)
+                .OrderBy(g => g.Key)
+                .Select(g => (Library: stats[g.Key], Pairs: g.Count(),
+                    Span: g.Sum(i => Math.Abs((long)pairs[i].Pair.InsertSize))))
+                .ToList();
+
+            int totalRegionSize = members.Sum(r => r.End - r.Start + 1);
+            int score = ConnectionScore(totalRegionSize, type, perLibrary.Select(l => (l.Library, l.Pairs)).ToList(), covered, useFisher);
+            if (score <= minScore)
+                return null;
+
+            double difference = perLibrary.Sum(l => l.Span - (double)l.Pairs * l.Library.MeanInsertSize);
+            int sizeEstimate = (int)(difference / typeCount + 0.5);
+
+            var (position1, position2) = Coordinates(type, members);
+            bool interchromosomal = members[0].Chromosome != members[^1].Chromosome;
+
+            return new StructuralVariant(
+                Id: "",
+                Chromosome: members[0].Chromosome,
+                Start: position1,
+                End: position2,
+                Type: type,
+                Length: type switch
+                {
+                    SVType.Translocation => 0,
+                    SVType.Deletion or SVType.Insertion => Math.Abs(sizeEstimate),
+                    _ => Math.Abs(position2 - position1)
+                },
+                Quality: score,
+                SupportingReads: typeCount,
+                InsertedSequence: null)
+            {
+                Chromosome2 = interchromosomal ? members[^1].Chromosome : null,
+                SizeEstimate = sizeEstimate
+            };
+        }
+
+        // SvBuilder::SvBuilder coordinate rules (without the +1 of BreakDancer's 1-based output).
+        (int, int) Coordinates(SVType type, Region[] members)
+        {
+            int padding = readLength > 0 ? readLength - 5 : 0;
+            var (left, right) = (members[0], members[^1]);
+            int position1 = left.Start;
+            int position2 = left.End;
+
+            if (members.Length == 2)
+            {
+                switch (type)
+                {
+                    case SVType.Duplication:
+                        position2 = right.End + padding;
+                        break;
+                    case SVType.Inversion:
+                        position1 = left.End;
+                        position2 = right.End + padding;
+                        break;
+                    default:
+                        position1 = left.End;
+                        position2 = right.Start;
+                        break;
+                }
+            }
+
+            // "Extra padding to the start coordinates" (BreakDancer::process_sv), except for everted pairs.
+            if (type != SVType.Duplication && (long)position1 + padding < position2)
+                position1 += padding;
+
+            return (position1, position2);
         }
     }
 
-    private static StructuralVariant? CreateSVFromCluster(
-        List<ReadPairSignature> cluster,
-        int id,
-        int expectedInsertSize,
-        int insertSizeStdDev,
-        double cutoffSd)
+    /// <summary>BreakDancer <c>ComputeProbScore</c>: the Phred-scaled Poisson probability of the support.</summary>
+    private static int ConnectionScore(
+        int totalRegionSize,
+        SVType type,
+        IReadOnlyList<(LibraryStatistics Library, int Pairs)> libraries,
+        long covered,
+        bool useFisher)
     {
-        if (cluster.Count == 0)
-            return null;
+        double logP = 0;
+        foreach (var (library, count) in libraries)
+        {
+            double lambda = Math.Max(1e-10, totalRegionSize * ((double)library.ReadsByType[(int)type] / covered));
+            // P(X > k) for X ~ Poisson(lambda) is the regularised lower incomplete gamma P(k + 1, lambda).
+            logP += Math.Log(StatisticsHelper.RegularizedGammaP(count + 1, lambda));
+        }
 
-        var first = cluster[0];
-        int start = cluster.Min(p => p.Position1);
-        int end = cluster.Max(p => p.Position2);
+        if (useFisher && logP < 0)
+        {
+            // Chi-square survival with 2n degrees of freedom at −2·logP is Q(n, −logP).
+            double fisher = StatisticsHelper.RegularizedGammaQ(libraries.Count, -logP);
+            logP = fisher > Math.Exp(MinLogFisherPValue) ? Math.Log(fisher) : MinLogFisherPValue;
+        }
 
-        // SV type comes from the evidence-based PEM signature of the representative pair
-        // (Medvedev, Stanciu & Brudno 2009), not from an ad-hoc size threshold.
-        SVType type = ClassifySV(first, expectedInsertSize, insertSizeStdDev, cutoffSd);
-
-        return new StructuralVariant(
-            Id: $"SV{id}",
-            Chromosome: first.Chromosome1,
-            Start: start,
-            End: end,
-            Type: type,
-            Length: Math.Abs(end - start),
-            Quality: Math.Min(cluster.Count * 10.0, 100.0),
-            SupportingReads: cluster.Count,
-            InsertedSequence: null);
+        double phred = -10 * logP / Math.Log(10);
+        return phred > MaxScore ? MaxScore : (int)(phred + 0.5);
     }
 
     #endregion
@@ -1065,65 +1424,91 @@ public static class StructuralVariantAnalyzer
     #region SV Merging and Filtering
 
     /// <summary>
-    /// Merges overlapping structural variants.
+    /// Merges calls that describe the same event: same type and chromosome(s), with a reciprocal overlap of at
+    /// least <paramref name="overlapFraction"/> (bedtools <c>intersect -f F -r</c>), or — for translocations,
+    /// which have no interval — with both breakends within <paramref name="maxBreakendDistance"/> (SURVIVOR).
     /// </summary>
+    /// <remarks>
+    /// Calls are processed by position; each joins the first group whose seed (first member) it matches, else
+    /// starts a group. Coordinates are closed intervals. The merged call keeps the seed's Id, spans the union,
+    /// sums the supporting reads and takes the highest quality; a merged insertion keeps the largest length.
+    /// </remarks>
     public static IEnumerable<StructuralVariant> MergeOverlappingSVs(
         IEnumerable<StructuralVariant> variants,
-        double overlapFraction = 0.5)
+        double overlapFraction = 0.5,
+        int maxBreakendDistance = DefaultBreakendMergeDistance)
     {
-        var svList = variants.OrderBy(v => v.Chromosome).ThenBy(v => v.Start).ToList();
-
-        if (svList.Count == 0)
-            yield break;
-
-        var current = svList[0];
-
-        for (int i = 1; i < svList.Count; i++)
-        {
-            var next = svList[i];
-
-            if (current.Chromosome == next.Chromosome &&
-                current.Type == next.Type &&
-                CalculateOverlap(current, next) >= overlapFraction)
-            {
-                // Merge
-                current = new StructuralVariant(
-                    Id: current.Id,
-                    Chromosome: current.Chromosome,
-                    Start: Math.Min(current.Start, next.Start),
-                    End: Math.Max(current.End, next.End),
-                    Type: current.Type,
-                    Length: Math.Max(current.End, next.End) - Math.Min(current.Start, next.Start),
-                    Quality: Math.Max(current.Quality, next.Quality),
-                    SupportingReads: current.SupportingReads + next.SupportingReads,
-                    InsertedSequence: current.InsertedSequence ?? next.InsertedSequence);
-            }
-            else
-            {
-                yield return current;
-                current = next;
-            }
-        }
-
-        yield return current;
+        ArgumentNullException.ThrowIfNull(variants);
+        return MergeOverlappingSVsIterator(variants, overlapFraction, maxBreakendDistance);
     }
 
-    private static double CalculateOverlap(StructuralVariant sv1, StructuralVariant sv2)
+    private static IEnumerable<StructuralVariant> MergeOverlappingSVsIterator(
+        IEnumerable<StructuralVariant> variants, double overlapFraction, int maxBreakendDistance)
     {
-        int overlapStart = Math.Max(sv1.Start, sv2.Start);
-        int overlapEnd = Math.Min(sv1.End, sv2.End);
+        var ordered = variants
+            .OrderBy(v => v.Chromosome, StringComparer.Ordinal)
+            .ThenBy(v => v.Start)
+            .ThenBy(v => v.End);
 
-        if (overlapEnd <= overlapStart)
-            return 0;
+        var groups = new List<(StructuralVariant Seed, StructuralVariant Merged)>();
+        var open = new Dictionary<(string, string?, SVType), List<int>>();
 
-        int overlapLen = overlapEnd - overlapStart;
-        int minLen = Math.Min(sv1.Length, sv2.Length);
+        foreach (var sv in ordered)
+        {
+            var key = (sv.Chromosome, sv.Chromosome2, sv.Type);
+            if (!open.TryGetValue(key, out var indices))
+                open[key] = indices = new List<int>();
 
-        return minLen > 0 ? (double)overlapLen / minLen : 0;
+            int match = indices.FindIndex(i => SameEvent(groups[i].Seed, sv, overlapFraction, maxBreakendDistance));
+            if (match < 0)
+            {
+                indices.Add(groups.Count);
+                groups.Add((sv, sv));
+                continue;
+            }
+
+            var (seed, merged) = groups[indices[match]];
+            int start = Math.Min(merged.Start, sv.Start);
+            int end = Math.Max(merged.End, sv.End);
+            groups[indices[match]] = (seed, merged with
+            {
+                Start = start,
+                End = end,
+                Length = merged.Type switch
+                {
+                    SVType.Translocation => 0,
+                    SVType.Insertion => Math.Max(merged.Length, sv.Length),
+                    _ => end - start
+                },
+                Quality = Math.Max(merged.Quality, sv.Quality),
+                SupportingReads = merged.SupportingReads + sv.SupportingReads,
+                InsertedSequence = merged.InsertedSequence ?? sv.InsertedSequence
+            });
+        }
+
+        foreach (var group in groups)
+            yield return group.Merged;
+    }
+
+    private static bool SameEvent(StructuralVariant a, StructuralVariant b, double fraction, int breakendDistance)
+    {
+        if (a.Type == SVType.Translocation)
+        {
+            return Math.Abs((long)a.Start - b.Start) <= breakendDistance &&
+                   Math.Abs((long)a.End - b.End) <= breakendDistance;
+        }
+
+        long overlap = Math.Min((long)a.End, b.End) - Math.Max((long)a.Start, b.Start) + 1;
+        if (overlap <= 0)
+            return false;
+
+        return overlap >= fraction * ((long)a.End - a.Start + 1) &&
+               overlap >= fraction * ((long)b.End - b.Start + 1);
     }
 
     /// <summary>
-    /// Filters structural variants by quality and support.
+    /// Filters structural variants by quality, support and length. Translocations have no length and are not
+    /// subjected to the length bounds (SURVIVOR <c>filter</c> does not assess the size of TRA/BND calls).
     /// </summary>
     public static IEnumerable<StructuralVariant> FilterSVs(
         IEnumerable<StructuralVariant> variants,
@@ -1132,11 +1517,11 @@ public static class StructuralVariantAnalyzer
         int minLength = 50,
         int maxLength = 100_000_000)
     {
+        ArgumentNullException.ThrowIfNull(variants);
         return variants.Where(v =>
             v.Quality >= minQuality &&
             v.SupportingReads >= minSupport &&
-            v.Length >= minLength &&
-            v.Length <= maxLength);
+            (v.Type == SVType.Translocation || (v.Length >= minLength && v.Length <= maxLength)));
     }
 
     #endregion
@@ -1144,9 +1529,36 @@ public static class StructuralVariantAnalyzer
     #region SV Annotation
 
     /// <summary>
-    /// Annotates structural variants with gene information.
+    /// Annotates structural variants with the genes and exons they affect, with the Ensembl VEP
+    /// structural-variant consequence terms and their IMPACT ratings.
     /// </summary>
+    /// <remarks>
+    /// Each gene is treated as one transcript with the given exons (coordinates inclusive). Terms follow the
+    /// predicates of ensembl-variation <c>VariationEffect.pm</c> / <c>Constants.pm</c> (release 112):
+    /// <list type="bullet">
+    /// <item>deletion / duplication covering the whole gene → transcript_ablation / transcript_amplification;</item>
+    /// <item>deletion removing exonic sequence otherwise → feature_truncation; a duplication or insertion lying
+    /// wholly inside the gene and touching an exon → feature_elongation; a translocation breakend inside the
+    /// gene → feature_truncation (chromosome_breakpoint);</item>
+    /// <item>the two intronic bases at an internal exon boundary inside the event → splice_donor/acceptor_variant
+    /// (deletions and duplications; donor/acceptor assume the forward strand as no strand is given);</item>
+    /// <item>other overlaps → coding_sequence_variant (exonic) or intron_variant;</item>
+    /// <item>no gene overlapped → intergenic_variant.</item>
+    /// </list>
+    /// FunctionalImpact is the IMPACT of the most severe term (HIGH / MODIFIER). IMPACT is not a clinical
+    /// classification: pathogenicity (ACMG/ClinGen, Riggs et al. 2020) needs dosage-sensitivity and population
+    /// data that are not inputs, so IsPathogenic is always false and PopulationFrequency 0 (not assessed).
+    /// </remarks>
     public static IEnumerable<SVAnnotation> AnnotateSVs(
+        IEnumerable<StructuralVariant> variants,
+        IEnumerable<(string GeneId, string Chromosome, int Start, int End, IReadOnlyList<(int Start, int End)> Exons)> genes)
+    {
+        ArgumentNullException.ThrowIfNull(variants);
+        ArgumentNullException.ThrowIfNull(genes);
+        return AnnotateSVsIterator(variants, genes);
+    }
+
+    private static IEnumerable<SVAnnotation> AnnotateSVsIterator(
         IEnumerable<StructuralVariant> variants,
         IEnumerable<(string GeneId, string Chromosome, int Start, int End, IReadOnlyList<(int Start, int End)> Exons)> genes)
     {
@@ -1156,58 +1568,132 @@ public static class StructuralVariantAnalyzer
         {
             var affectedGenes = new List<string>();
             var affectedExons = new List<string>();
+            var consequences = new HashSet<VariantAnnotator.ConsequenceType>();
 
-            foreach (var gene in geneList.Where(g => g.Chromosome == sv.Chromosome))
+            // An interchromosomal event consists of two breakends; every other event is one interval.
+            var intervals = Breakends(sv);
+
+            foreach (var gene in geneList)
             {
-                // Check if SV overlaps gene
-                if (sv.Start <= gene.End && sv.End >= gene.Start)
-                {
-                    affectedGenes.Add(gene.GeneId);
+                var exons = gene.Exons ?? Array.Empty<(int Start, int End)>();
+                bool hit = false;
 
-                    // Check affected exons
-                    for (int i = 0; i < gene.Exons.Count; i++)
+                foreach (var (chromosome, start, end) in intervals)
+                {
+                    if (gene.Chromosome != chromosome || start > gene.End || end < gene.Start)
+                        continue;
+
+                    hit = true;
+                    bool exonic = false;
+                    for (int i = 0; i < exons.Count; i++)
                     {
-                        var exon = gene.Exons[i];
-                        if (sv.Start <= exon.End && sv.End >= exon.Start)
+                        if (start <= exons[i].End && end >= exons[i].Start)
                         {
-                            affectedExons.Add($"{gene.GeneId}:exon{i + 1}");
+                            exonic = true;
+                            string name = $"{gene.GeneId}:exon{i + 1}";
+                            if (!affectedExons.Contains(name))
+                                affectedExons.Add(name);
                         }
                     }
+
+                    AddGeneConsequences(sv.Type, start, end, gene.Start, gene.End, exons, exonic, consequences);
                 }
+
+                if (hit)
+                    affectedGenes.Add(gene.GeneId);
             }
 
-            string impact = DetermineImpact(sv, affectedGenes.Count, affectedExons.Count);
+            if (affectedGenes.Count == 0)
+                consequences.Add(VariantAnnotator.ConsequenceType.IntergenicVariant);
+
+            var ordered = consequences.OrderBy(VariantAnnotator.GetConsequenceRank).ToList();
 
             yield return new SVAnnotation(
                 SVId: sv.Id,
                 AffectedGenes: affectedGenes,
                 AffectedExons: affectedExons,
-                FunctionalImpact: impact,
-                PopulationFrequency: 0, // Would need population database
-                IsPathogenic: impact == "HIGH" || impact == "MODERATE");
+                FunctionalImpact: VariantAnnotator.GetImpactLevel(ordered[0]).ToString().ToUpperInvariant(),
+                PopulationFrequency: 0, // not assessed: no population database
+                IsPathogenic: false)    // not assessed: overlap does not determine pathogenicity
+            {
+                Consequences = ordered
+            };
         }
     }
 
-    private static string DetermineImpact(StructuralVariant sv, int geneCount, int exonCount)
+    /// <summary>The two breakends of a translocation, otherwise the variant's interval.</summary>
+    private static (string Chromosome, int Start, int End)[] Breakends(StructuralVariant sv)
     {
-        if (exonCount > 0)
+        if (sv.Type != SVType.Translocation && sv.Chromosome2 is null)
+            return new[] { (sv.Chromosome, sv.Start, sv.End) };
+
+        return new[]
         {
-            return sv.Type switch
+            (sv.Chromosome, sv.Start, sv.Start),
+            (sv.Chromosome2 ?? sv.Chromosome, sv.End, sv.End)
+        };
+    }
+
+    private static void AddGeneConsequences(
+        SVType type,
+        int start,
+        int end,
+        int geneStart,
+        int geneEnd,
+        IReadOnlyList<(int Start, int End)> exons,
+        bool exonic,
+        HashSet<VariantAnnotator.ConsequenceType> consequences)
+    {
+        bool completeOverlap = start <= geneStart && end >= geneEnd;
+        bool within = start >= geneStart && end <= geneEnd;
+        var before = consequences.Count;
+
+        if (type == SVType.Deletion && completeOverlap)
+        {
+            consequences.Add(VariantAnnotator.ConsequenceType.TranscriptAblation);
+            return;
+        }
+
+        if (type == SVType.Duplication && completeOverlap)
+        {
+            consequences.Add(VariantAnnotator.ConsequenceType.TranscriptAmplification);
+            return;
+        }
+
+        bool truncation = (type == SVType.Deletion && exonic) || type == SVType.Translocation;
+        bool elongation = type is SVType.Duplication or SVType.Insertion && within && exonic;
+        if (truncation)
+            consequences.Add(VariantAnnotator.ConsequenceType.FeatureTruncation);
+        if (elongation)
+            consequences.Add(VariantAnnotator.ConsequenceType.FeatureElongation);
+
+        bool intronic = false;
+        if (exons.Count > 1)
+        {
+            var sorted = exons.OrderBy(e => e.Start).ToList();
+            for (int i = 0; i + 1 < sorted.Count; i++)
             {
-                SVType.Deletion => "HIGH",
-                SVType.Duplication => "MODERATE",
-                SVType.Inversion => "HIGH",
-                SVType.Translocation => "HIGH",
-                _ => "MODERATE"
-            };
+                int intronStart = sorted[i].End + 1;
+                int intronEnd = sorted[i + 1].Start - 1;
+                if (intronEnd < intronStart)
+                    continue;
+
+                intronic |= start <= intronEnd && end >= intronStart;
+
+                if (type is SVType.Deletion or SVType.Duplication)
+                {
+                    if (start <= intronStart + 1 && end >= intronStart)
+                        consequences.Add(VariantAnnotator.ConsequenceType.SpliceDonorVariant);
+                    if (start <= intronEnd && end >= intronEnd - 1)
+                        consequences.Add(VariantAnnotator.ConsequenceType.SpliceAcceptorVariant);
+                }
+            }
         }
 
-        if (geneCount > 0)
-        {
-            return "MODIFIER";
-        }
-
-        return "LOW";
+        if (exonic && !truncation && !elongation)
+            consequences.Add(VariantAnnotator.ConsequenceType.CodingSequenceVariant);
+        if (intronic || (!exonic && consequences.Count == before))
+            consequences.Add(VariantAnnotator.ConsequenceType.IntronVariant);
     }
 
     #endregion
@@ -1215,44 +1701,52 @@ public static class StructuralVariantAnalyzer
     #region SV Genotyping
 
     /// <summary>
-    /// Genotypes a structural variant in a sample.
+    /// Genotypes a structural variant from reference- and alternate-supporting read counts with the Bayesian
+    /// genotyper of SVTyper (Chiang et al. 2015, <c>bayes_gt</c>).
     /// </summary>
+    /// <remarks>
+    /// For genotype g in {0/0, 0/1, 1/1}: log10 L(g) = log10 C(n, alt) + alt·log10 p_g + ref·log10(1 − p_g),
+    /// n = ref + alt, p = (0.001, 0.5, 0.9), or (0.01, 0.2, 1/3) for duplications. The genotype is the most
+    /// likely one and the quality is GQ = min(200, ⌊10·(log10 L(best) − log10 L(second))⌋).
+    /// </remarks>
+    /// <param name="sv">The variant (its type selects the duplication model).</param>
+    /// <param name="refReads">Reads supporting the reference allele.</param>
+    /// <param name="altReads">Reads supporting the variant allele.</param>
+    /// <param name="totalReads">Reads at the locus; 0 gives "./.". Uninformative reads do not enter the likelihood.</param>
+    /// <returns>Genotype ("0/0", "0/1", "1/1" or "./.") and genotype quality.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A read count is negative.</exception>
     public static (string Genotype, double Quality) GenotypeSV(
         StructuralVariant sv,
         int refReads,
         int altReads,
         int totalReads)
     {
-        if (totalReads == 0)
+        ArgumentOutOfRangeException.ThrowIfNegative(refReads);
+        ArgumentOutOfRangeException.ThrowIfNegative(altReads);
+        ArgumentOutOfRangeException.ThrowIfNegative(totalReads);
+
+        if (totalReads == 0 || (long)refReads + altReads == 0)
             return ("./.", 0);
 
-        double altFraction = (double)altReads / totalReads;
+        var probabilities = sv.Type == SVType.Duplication ? AltReadProbabilityDuplication : AltReadProbability;
 
-        string genotype;
-        double quality;
+        // The binomial coefficient is common to the three genotypes, so it cancels in the ranking and in GQ.
+        var logLikelihoods = probabilities
+            .Select(p => altReads * Math.Log10(p) + refReads * Math.Log10(1 - p))
+            .ToArray();
 
-        if (altFraction < 0.1)
+        int best = 0;
+        for (int i = 1; i < logLikelihoods.Length; i++)
         {
-            genotype = "0/0"; // Homozygous reference
-            quality = refReads * 3.0;
-        }
-        else if (altFraction > 0.9)
-        {
-            genotype = "1/1"; // Homozygous alternate
-            quality = altReads * 3.0;
-        }
-        else if (altFraction >= 0.3 && altFraction <= 0.7)
-        {
-            genotype = "0/1"; // Heterozygous
-            quality = (refReads + altReads) * 2.0;
-        }
-        else
-        {
-            genotype = "0/1"; // Likely heterozygous
-            quality = (refReads + altReads) * 1.5;
+            if (logLikelihoods[i] > logLikelihoods[best])
+                best = i;
         }
 
-        return (genotype, Math.Min(quality, 99));
+        double second = logLikelihoods.Where((_, i) => i != best).Max();
+        double quality = Math.Floor(Math.Min(10 * (logLikelihoods[best] - second), MaxGenotypeQuality));
+        string genotype = best switch { 0 => "0/0", 1 => "0/1", _ => "1/1" };
+
+        return (genotype, quality);
     }
 
     #endregion

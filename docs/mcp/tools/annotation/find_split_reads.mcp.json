@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.FindSplitReads",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L414",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L773",
   "description": "Find split reads from soft-clipped CIGAR alignments.",
   "inputSchema": {
     "type": "object",

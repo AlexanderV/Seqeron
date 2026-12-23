@@ -19,15 +19,23 @@ is computed, then each value is replaced by the rank mean corresponding to its w
 the average of the spanning rank means). After normalization every sample shares an identical value
 distribution. All input vectors must be the same length.
 
+`tieMethod` matters for three or more tied values (or two when values are missing): `MeanOfQuantiles`
+(default; Wikipedia, Python `qnorm`) averages the rank means of the tied ranks, `QuantileAtMeanRank`
+(R `limma` / `preprocessCore`) takes the rank mean at the average rank. Entries equal to `missingValue` are
+treated as missing at random as in those R packages: the observed values are spread over all ranks by
+linear interpolation, and the missing entries are returned unchanged.
+
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L170](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L170)
+- Source: [TranscriptomeAnalyzer.cs#L296](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L296)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `samples` | number[][] | Yes | Per-sample expression vectors (all equal length) |
+| `tieMethod` | string | No | `MeanOfQuantiles` (default) or `QuantileAtMeanRank` |
+| `missingValue` | number | No | Number that marks a missing entry |
 
 ## Output Schema
 
@@ -42,6 +50,8 @@ distribution. All input vectors must be the same length.
 | 1001 | samples cannot be null |
 | 1001 | samples cannot be empty. |
 | 1001 | All samples must have the same length |
+| 1001 | Unknown tieMethod |
+| 1001 | A sample with missing values needs at least 2 observed values |
 
 ## Examples
 

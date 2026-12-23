@@ -5,13 +5,20 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "StructuralVariantAnalyzer.ClusterDiscordantPairs",
-  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L305",
-  "description": "Cluster discordant read pairs into structural-variant (SV) candidates.",
+  "docRef": "Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L453",
+  "description": "Cluster discordant read pairs into structural-variant (SV) candidates with the BreakDancerMax algorithm.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "discordantPairs": { "type": "array", "description": "Discordant read pairs to cluster", "items": { "type": "object" } },
       "clusterDistance": { "type": "integer", "description": "Maximum distance (nt) between pair anchors in a cluster", "default": 500 },
+      "expectedInsertSize": {"type": "integer", "description": "Mean library insert size", "default": 400},
+      "insertSizeStdDev": {"type": "integer", "description": "Insert-size standard deviation", "default": 50},
+      "cutoffSd": {"type": "number", "description": "Cutoff in standard deviations", "default": 3.0},
+      "minScore": {"type": "integer", "description": "Report scores above this; negative keeps all", "default": -1},
+      "readLength": {"type": "integer", "description": "Read length, 0 if unknown", "default": 0},
+      "coveredReferenceLength": {"type": "integer", "description": "Reference length covered by the library"},
+      "matePairLibrary": {"type": "boolean", "description": "Outward-facing library", "default": false},
       "minSupport": { "type": "integer", "description": "Minimum supporting pairs per cluster", "default": 3 }
     },
     "required": ["discordantPairs"]

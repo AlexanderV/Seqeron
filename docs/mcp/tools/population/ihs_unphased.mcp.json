@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "ihs_unphased",
+  "serverName": "Population",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PopulationGeneticsAnalyzer.CalculateUnphasedIHS",
+  "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
+  "description": "Unphased iHS at a focal SNP from multilocus genotypes (selscan MLG). Groups individuals by identical 0/1/2 genotype strings from the focal SNP (selscan `--ihs --unphased`, Szpiech & Hernandez 2014).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "genotypes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "positions": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "coreIndex": {
+        "type": "integer"
+      },
+      "minEhh": {
+        "type": "number",
+        "default": 0.05
+      },
+      "includeEdges": {
+        "type": "boolean",
+        "default": false
+      },
+      "minMaf": {
+        "type": "number",
+        "default": 0.05
+      },
+      "gapScale": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": 20000
+      },
+      "maxGap": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": 200000
+      },
+      "maxExtend": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "mapPositions": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "genotypes",
+      "positions",
+      "coreIndex"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "score": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "ihhDerived": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "ihhAncestral": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "cihhDerived": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "cihhAncestral": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "derivedAlleleFrequency": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "score",
+      "ihhDerived",
+      "ihhAncestral",
+      "cihhDerived",
+      "cihhAncestral",
+      "derivedAlleleFrequency"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Genotype lengths differ from positions; characters other than 0/1/2; positions not strictly increasing; coreIndex or option out of range."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Six individuals, selscan --pmap map",
+      "input": {
+        "genotypes": [
+          "222221000002210222",
+          "221220200000202020",
+          "211122000001121121",
+          "222200110001221111",
+          "211121100000012020",
+          "211122100001121121"
+        ],
+        "positions": [
+          10000,
+          11862,
+          13967,
+          15352,
+          17632,
+          18202,
+          21103,
+          51103,
+          53410,
+          54529,
+          56570,
+          58034,
+          59554,
+          61754,
+          62852,
+          65299,
+          66855,
+          68128
+        ],
+        "coreIndex": 1,
+        "minMaf": 0.1,
+        "includeEdges": true,
+        "mapPositions": [
+          0.01,
+          0.011862,
+          0.013966999999999999,
+          0.015352,
+          0.017632,
+          0.018202,
+          0.021103,
+          0.051102999999999996,
+          0.05341,
+          0.054528999999999994,
+          0.056569999999999995,
+          0.058033999999999995,
+          0.059553999999999996,
+          0.061753999999999996,
+          0.06285199999999999,
+          0.065299,
+          0.066855,
+          0.068128
+        ]
+      },
+      "expectedOutput": {
+        "summary": "{ \"score\": 0.5786695674756127, ... }"
+      }
+    }
+  ]
+}

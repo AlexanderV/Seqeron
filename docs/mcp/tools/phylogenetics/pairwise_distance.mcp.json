@@ -6,44 +6,155 @@
   "stability": "stable",
   "methodId": "PhylogeneticAnalyzer.CalculatePairwiseDistance",
   "docRef": "Seqeron.Genomics.Phylogenetics/PhylogeneticAnalyzer.cs#L223",
-  "description": "Evolutionary distance between two aligned sequences under a chosen substitution model.",
+  "description": "Evolutionary distance between two aligned sequences under a chosen substitution model. JSON has no NaN/Infinity: a distance without a finite value is null, with status \"undefined\" (no comparable site, i.e. every column has a gap or base other than A/C/G/T/U: PDistance, JukesCantor, Kimura2Parameter; Hamming is 0) or \"saturated\" (JukesCantor p >= 0.75, or a non-positive Kimura2Parameter logarithm argument). U (RNA) is read as T.",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "seq1": { "type": "string", "description": "First aligned sequence." },
-      "seq2": { "type": "string", "description": "Second aligned sequence (same length as seq1)." },
+      "seq1": {
+        "type": "string",
+        "description": "First aligned sequence."
+      },
+      "seq2": {
+        "type": "string",
+        "description": "Second aligned sequence (same length as seq1)."
+      },
       "method": {
         "type": "string",
         "description": "Distance method.",
-        "enum": ["PDistance", "JukesCantor", "Kimura2Parameter", "Hamming"],
+        "enum": [
+          "PDistance",
+          "JukesCantor",
+          "Kimura2Parameter",
+          "Hamming"
+        ],
         "default": "JukesCantor"
+      },
+      "completeDeletion": {
+        "type": "boolean",
+        "description": "Complete deletion (ape pairwise.deletion=FALSE): use only columns where every sequence has A/C/G/T/U. Default: pairwise deletion.",
+        "default": false
+      },
+      "gammaShape": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "description": "Shape alpha of gamma-distributed rates among sites (JukesCantor / Kimura2Parameter only). Omit for equal rates."
+      },
+      "variance": {
+        "type": "boolean",
+        "description": "Also return the sampling variance (not for Hamming).",
+        "default": false
       }
     },
-    "required": ["seq1", "seq2"]
+    "required": [
+      "seq1",
+      "seq2"
+    ]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "distance": { "type": "number", "description": "The evolutionary distance (may be +Infinity at JC69/K2P saturation)." }
+      "distance": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "The evolutionary distance; null when undefined or saturated."
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "undefined",
+          "saturated"
+        ],
+        "description": "ok, undefined (no comparable site) or saturated."
+      },
+      "variance": {
+        "type": [
+          "number"
+        ],
+        "description": "Sampling variance; present only when requested and finite."
+      },
+      "comparableSites": {
+        "type": "integer",
+        "description": "Columns used; present only when variance is requested."
+      }
     },
-    "required": ["distance"]
+    "required": [
+      "distance",
+      "status"
+    ]
   },
   "errors": [
-    { "code": 1001, "message": "First sequence cannot be null" },
-    { "code": 1002, "message": "Second sequence cannot be null" },
-    { "code": 1003, "message": "Sequences must have the same length" },
-    { "code": 1004, "message": "Unknown distance method" }
+    {
+      "code": 1001,
+      "message": "First sequence cannot be null"
+    },
+    {
+      "code": 1002,
+      "message": "Second sequence cannot be null"
+    },
+    {
+      "code": 1003,
+      "message": "Sequences must have the same length"
+    },
+    {
+      "code": 1004,
+      "message": "Unknown distance method"
+    },
+    {
+      "code": 1005,
+      "message": "Invalid gamma shape or method without a gamma correction / variance estimator"
+    }
   ],
   "examples": [
     {
       "name": "Hamming: two mismatches",
-      "input": { "seq1": "ACGTACGT", "seq2": "TCGTACGA", "method": "Hamming" },
-      "output": { "distance": 2 }
+      "input": {
+        "seq1": "ACGTACGT",
+        "seq2": "TCGTACGA",
+        "method": "Hamming"
+      },
+      "output": {
+        "distance": 2,
+        "status": "ok"
+      }
     },
     {
       "name": "Jukes-Cantor: p = 1/8",
-      "input": { "seq1": "ACGTACGT", "seq2": "TCGTACGT", "method": "JukesCantor" },
-      "output": { "distance": 0.13674 }
+      "input": {
+        "seq1": "ACGTACGT",
+        "seq2": "TCGTACGT",
+        "method": "JukesCantor"
+      },
+      "output": {
+        "distance": 0.13674,
+        "status": "ok"
+      }
+    },
+    {
+      "name": "Saturated: every site differs under Jukes-Cantor",
+      "input": {
+        "seq1": "AAAA",
+        "seq2": "CCCC",
+        "method": "JukesCantor"
+      },
+      "output": {
+        "distance": null,
+        "status": "saturated"
+      }
+    },
+    {
+      "name": "Undefined: no comparable site",
+      "input": {
+        "seq1": "----",
+        "seq2": "NNNN",
+        "method": "PDistance"
+      },
+      "output": {
+        "distance": null,
+        "status": "undefined"
+      }
     }
   ]
 }
