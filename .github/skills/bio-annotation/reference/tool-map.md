@@ -116,6 +116,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_protein_domains_hmm` | X | SH3 / PDZ / WD40 domains via Pfam profile HMMs | `ProteinMotifFinder.FindDomainHitsByHmm` |
 | `hmmsearch` | X | Search proteins with any HMMER3 profile | `Plan7ProfileHmm.HmmSearch` |
 | `scan_prosite_database` | X | All patterns and profiles of a local prosite.dat file | `ProteinMotifFinder.FindPrositeEntryMatches` |
+| `scan_prosite_profile` | X | One PROSITE generalized profile supplied as text (pfsearch) | `ProteinMotifFinder.ReadPrositeProfile` |
 | `prosite_to_regex` | X | PROSITE pattern → .NET regex | `ProteinMotifFinder.ConvertPrositeToRegex` |
 | `prosite_expected_matches` | X | Random matches expected for a PROSITE pattern | `ProteinMotifFinder.ExpectedRandomMatches` |
 

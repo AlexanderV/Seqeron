@@ -1540,6 +1540,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeDatabase.cs#L276"
   },
   {
+    "tool": "scan_prosite_profile",
+    "server": "Analysis",
+    "methodId": "ProteinMotifFinder.ReadPrositeProfile",
+    "docPath": "docs/mcp/tools/analysis/scan_prosite_profile.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeProfiles.cs#L87"
+  },
+  {
     "tool": "scan_with_alphabet_pwm",
     "server": "Analysis",
     "methodId": "MotifFinder.ScanWithAlphabetPwm",

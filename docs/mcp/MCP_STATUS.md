@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 627 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 628 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 627 | 627 |
-| Schema+Binding tests | 627 | 627 |
-| Docs (.md + .mcp.json) | 627 | 627 |
+| Gold-standard binding | 628 | 628 |
+| Schema+Binding tests | 628 | 628 |
+| Docs (.md + .mcp.json) | 628 | 628 |
 
 ## Per-server summary
 
@@ -21,7 +21,7 @@
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 79 | 79/79 | 79/79 | 79/79 | ✅ done |
-| Analysis | Seqeron.Mcp.Analysis | 145 | 145/145 | 145/145 | 145/145 | ✅ done |
+| Analysis | Seqeron.Mcp.Analysis | 146 | 146/146 | 146/146 | 146/146 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 131 | 131/131 | 131/131 | 131/131 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 69 | 69/69 | 69/69 | 69/69 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
@@ -224,7 +224,7 @@
 | 78 | `abyss_contiguity_stats` | ☑ | ☑ | ☑ |
 | 79 | `abyss_distance_est` | ☑ | ☑ | ☑ |
 
-### Analysis (Seqeron.Mcp.Analysis) — 145 tools
+### Analysis (Seqeron.Mcp.Analysis) — 146 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -359,20 +359,21 @@
 | 129 | `rna_window_mfe` | ☑ | ☑ | ☑ |
 | 130 | `rna_windowed_accessibility` | ☑ | ☑ | ☑ |
 | 131 | `scan_prosite_database` | ☑ | ☑ | ☑ |
-| 132 | `scan_with_alphabet_pwm` | ☑ | ☑ | ☑ |
-| 133 | `scan_with_pwm` | ☑ | ☑ | ☑ |
-| 134 | `scan_with_pwm_both_strands` | ☑ | ☑ | ☑ |
-| 135 | `shared_motifs_significance` | ☑ | ☑ | ☑ |
-| 136 | `spaced_word_distance` | ☑ | ☑ | ☑ |
-| 137 | `standardize_repeat_motif` | ☑ | ☑ | ☑ |
-| 138 | `stem_energy` | ☑ | ☑ | ☑ |
-| 139 | `tandem_repeat_bernoulli_statistics` | ☑ | ☑ | ☑ |
-| 140 | `tandem_repeat_summary` | ☑ | ☑ | ☑ |
-| 141 | `terminal_mismatch_energy` | ☑ | ☑ | ☑ |
-| 142 | `unique_kmers` | ☑ | ☑ | ☑ |
-| 143 | `validate_dot_bracket` | ☑ | ☑ | ☑ |
-| 144 | `windowed_complexity` | ☑ | ☑ | ☑ |
-| 145 | `windowed_gc_skew` | ☑ | ☑ | ☑ |
+| 132 | `scan_prosite_profile` | ☑ | ☑ | ☑ |
+| 133 | `scan_with_alphabet_pwm` | ☑ | ☑ | ☑ |
+| 134 | `scan_with_pwm` | ☑ | ☑ | ☑ |
+| 135 | `scan_with_pwm_both_strands` | ☑ | ☑ | ☑ |
+| 136 | `shared_motifs_significance` | ☑ | ☑ | ☑ |
+| 137 | `spaced_word_distance` | ☑ | ☑ | ☑ |
+| 138 | `standardize_repeat_motif` | ☑ | ☑ | ☑ |
+| 139 | `stem_energy` | ☑ | ☑ | ☑ |
+| 140 | `tandem_repeat_bernoulli_statistics` | ☑ | ☑ | ☑ |
+| 141 | `tandem_repeat_summary` | ☑ | ☑ | ☑ |
+| 142 | `terminal_mismatch_energy` | ☑ | ☑ | ☑ |
+| 143 | `unique_kmers` | ☑ | ☑ | ☑ |
+| 144 | `validate_dot_bracket` | ☑ | ☑ | ☑ |
+| 145 | `windowed_complexity` | ☑ | ☑ | ☑ |
+| 146 | `windowed_gc_skew` | ☑ | ☑ | ☑ |
 ### Annotation (Seqeron.Mcp.Annotation) — 131 tools
 
 | # | tool | B | T | D |

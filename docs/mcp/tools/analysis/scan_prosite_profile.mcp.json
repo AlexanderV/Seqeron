@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "scan_prosite_profile",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ProteinMotifFinder.ReadPrositeProfile",
+  "docRef": "Seqeron.Genomics.Analysis/ProteinMotifFinder.PrositeProfiles.cs#L87",
+  "description": "Search a sequence with one generalized profile that you supply as text (a pftools .prf file or a PROSITE MATRIX entry), as pfsearch/pfscan do. Returns the disjoint matches at or above a cut-off with raw and normalized score, level and alignment. No post-processing rules (use scan_prosite_database for ps_scan behaviour). Positions are 0-based inclusive, profile positions 1-based.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Sequence to search, in the alphabet of the profile (usually protein).",
+        "minLength": 1
+      },
+      "profileText": {
+        "type": "string",
+        "description": "Text of one profile entry: its MA lines (content from column 6), with ID/AC/DE lines and the closing // if present.",
+        "minLength": 1
+      },
+      "level": {
+        "type": "integer",
+        "description": "pfscan -C: cut-off level whose score selects the matches (default 0; -1 adds weak matches in PROSITE profiles).",
+        "default": 0
+      },
+      "normalizationMode": {
+        "type": "integer",
+        "description": "pfsearch -M: normalization mode to use; it needs a cut-off at level 0. Default: the one with the highest priority."
+      },
+      "useRawScores": {
+        "type": "boolean",
+        "description": "pfscan -r: use raw scores; matches get no normalized score (default false).",
+        "default": false
+      },
+      "bestOnly": {
+        "type": "boolean",
+        "description": "pfsearch -u: report only the best match (default false).",
+        "default": false
+      },
+      "rawCutOff": {
+        "type": "integer",
+        "description": "pfsearch -C with an integer: select matches with at least this raw score instead of using level."
+      }
+    },
+    "required": [
+      "sequence",
+      "profileText"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "accession": {
+        "type": "string",
+        "description": "AC of the entry; empty when absent"
+      },
+      "id": {
+        "type": "string",
+        "description": "ID of the entry; empty when absent"
+      },
+      "description": {
+        "type": "string",
+        "description": "DE lines"
+      },
+      "profileLength": {
+        "type": "integer",
+        "description": "Number of match positions"
+      },
+      "circular": {
+        "type": "boolean",
+        "description": "TOPOLOGY=CIRCULAR"
+      },
+      "matches": {
+        "type": "array",
+        "description": "Matches by start position",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "rawScore": {
+              "type": "integer"
+            },
+            "normalizedScore": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "level": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "levelText": {
+              "type": "string"
+            },
+            "profileStart": {
+              "type": "integer"
+            },
+            "profileEnd": {
+              "type": "integer"
+            },
+            "alignment": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "start",
+            "end",
+            "sequence",
+            "rawScore",
+            "normalizedScore",
+            "level",
+            "levelText",
+            "profileStart",
+            "profileEnd",
+            "alignment"
+          ]
+        }
+      }
+    },
+    "required": [
+      "accession",
+      "id",
+      "description",
+      "profileLength",
+      "circular",
+      "matches"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "profileText cannot be null or empty"
+    },
+    {
+      "code": 1003,
+      "message": "No profile entry, more than one, or malformed profile syntax"
+    },
+    {
+      "code": 1004,
+      "message": "The profile has no normalization mode with that number and a cut-off at level 0"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One match of a three-position profile",
+      "input": {
+        "sequence": "DDWCWDD",
+        "profileText": "MA   /GENERAL_SPEC: ALPHABET='CDW'; LENGTH=3;\nMA   /DISJOINT: DEFINITION=PROTECT; N1=1; N2=3;\nMA   /NORMALIZATION: MODE=1; FUNCTION=LINEAR; R1=0.5; R2=0.03; TEXT='-LogE';\nMA   /CUT_OFF: LEVEL=0; SCORE=250; N_SCORE=8.0; MODE=1; TEXT='!';\nMA   /DEFAULT: M0=-50; D=-200; I=-200; B1=-200; E1=-200;\nMA   /I: B1=0;\nMA   /M: SY='W'; M=-50,-50,100;\nMA   /M: SY='C'; M=100,-50,-50;\nMA   /M: SY='W'; M=-50,-50,100;\nMA   /I: E1=0;"
+      },
+      "output": {
+        "profileLength": 3,
+        "circular": false,
+        "matches": [
+          {
+            "start": 2,
+            "end": 4,
+            "sequence": "WCW",
+            "rawScore": 300,
+            "normalizedScore": 9.5,
+            "level": 0,
+            "levelText": "!",
+            "profileStart": 1,
+            "profileEnd": 3,
+            "alignment": "WCW"
+          }
+        ]
+      }
+    }
+  ]
+}
