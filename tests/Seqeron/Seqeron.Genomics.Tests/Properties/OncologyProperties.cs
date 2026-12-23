@@ -34,11 +34,15 @@ public class OncologyProperties
 
     /// <summary>
     /// Independent tumor-purity oracle transcribed LITERALLY from Yoshihara et al. (2013):
-    /// <c>P = clamp(cos(a + b · S_ESTIMATE), 0, 1)</c>. Constants are local literals so that a
+    /// <c>P = cos(a + b · S_ESTIMATE)</c>, NA (NaN) where the cosine is negative — ESTIMATE <c>estimateScore()</c> /
+    /// tidyestimate <c>ifelse(purity &lt; 0, NA, purity)</c>; there is no clamp. Constants are local literals so that a
     /// wrong production constant (shared with the implementation) is caught.
     /// </summary>
-    private static double ExpectedTumorPurity(double estimateScore) =>
-        Math.Clamp(Math.Cos(YoshiharaA + YoshiharaB * estimateScore), 0.0, 1.0);
+    private static double ExpectedTumorPurity(double estimateScore)
+    {
+        double cosine = Math.Cos(YoshiharaA + YoshiharaB * estimateScore);
+        return cosine < 0.0 ? double.NaN : cosine;
+    }
 
     // Small gene-symbol pool: a handful of real ESTIMATE immune-signature genes plus
     // some non-signature filler, so random profiles have variable signature overlap.
@@ -167,7 +171,7 @@ public class OncologyProperties
 
     /// <summary>
     /// TumorPurity formula + INV-ESTIMATE-02 (R: score ∈ [0,1]): tumor purity equals
-    /// <c>clamp(cos(0.6049872018 + 0.0001467884·EstimateScore), 0, 1)</c>, recomputed INDEPENDENTLY
+    /// <c>cos(0.6049872018 + 0.0001467884·EstimateScore)</c> (NaN where negative, never clamped), recomputed INDEPENDENTLY
     /// from the returned EstimateScore using literal Yoshihara (2013) constants, and lies in [0,1].
     /// NOTE: the ssGSEA Immune/Stromal/Estimate scores are NOT bounded to [0,1] and are deliberately
     /// not asserted as such — only TumorPurity is the bounded infiltration-derived score.
@@ -179,8 +183,8 @@ public class OncologyProperties
         {
             var r = ImmuneAnalyzer.EstimateInfiltration(profile);
             double expected = ExpectedTumorPurity(r.EstimateScore);
-            bool matchesFormula = Math.Abs(r.TumorPurity - expected) < 1e-9;
-            bool inRange = r.TumorPurity is >= 0.0 and <= 1.0;
+            bool matchesFormula = (double.IsNaN(r.TumorPurity) && double.IsNaN(expected)) || Math.Abs(r.TumorPurity - expected) < 1e-9;
+            bool inRange = double.IsNaN(r.TumorPurity) || r.TumorPurity is >= 0.0 and <= 1.0;
             return (matchesFormula && inRange)
                 .Label($"purity {r.TumorPurity} vs oracle {expected} (estimate {r.EstimateScore}), inRange={inRange}");
         });
@@ -7650,7 +7654,8 @@ public class OncologyProperties
         let mutant = NeoAminoAcids[mIdx] == wt ? NeoAminoAcids[(mIdx + 1) % NeoAminoAcids.Length] : NeoAminoAcids[mIdx]
         select (protein, pos, mutant);
 
-    /// <summary>Independent windowing oracle reconstructing every length-k window that spans the mutation.</summary>
+    /// <summary>Independent windowing oracle reconstructing every length-k window that spans the mutation, minus the
+    /// lengths pVACseq drops because no mutant k-mer is novel (see the loop).</summary>
     private static List<OncologyAnalyzer.NeoantigenPeptide> OracleNeoantigens(
         string protein, char mutant, int pos, int minLen, int maxLen)
     {
@@ -7664,6 +7669,25 @@ public class OncologyProperties
         for (int k = minLen; k <= maxLen; k++)
         {
             if (k > len)
+            {
+                continue;
+            }
+
+            // pVACseq fasta_generator.py l.288-292 (A1-7): a length is dropped when every mutant k-mer of the (2k-1)-residue
+            // window already occurs in the wild-type window ("does not result in any novel epitopes"). The generated proteins
+            // hold standard residues only, so no residue trimming (l.272-286) applies. Window: l.70-96 (flank k-1, clamped).
+            int windowLength = Math.Min(2 * k - 1, len);
+            int windowStart = mutIdx < k - 1 ? 0
+                : len - 1 - mutIdx < k - 1 ? len - windowLength
+                : mutIdx - (k - 1);
+            string wildTypeWindow = protein.Substring(windowStart, windowLength);
+            string mutantWindow = mutantProtein.Substring(windowStart, windowLength);
+            bool anyNovel = false;
+            for (int s = 0; s + k <= mutantWindow.Length; s++)
+            {
+                anyNovel |= !wildTypeWindow.Contains(mutantWindow.Substring(s, k), StringComparison.Ordinal);
+            }
+            if (!anyNovel)
             {
                 continue;
             }

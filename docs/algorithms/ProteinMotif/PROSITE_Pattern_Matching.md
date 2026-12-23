@@ -146,12 +146,16 @@ file and then applies the level rules of `ps_scan.pl`.
 termination scores `B0/B1`, `E0/E1` for alignments that start or end at a sequence end or inside). The score of an alignment is
 the sum along its path.
 
-**Search.**
+**Search** (the strategy of `pfsearch` / `pfscan` 2.3, `xali1.f`, `xalip.f`, `xalit.f`), O(*n*·*L*) per pass.
 
-1. The best alignment is found by dynamic programming in O(*n*·*L*). It must touch the protected area N1–N2 of the profile.
-2. Residues aligned to the protected area are barred from further matches (`DISJOINT: DEFINITION=PROTECT`); this repeats until no
-   alignment reaches the cut-off. `UNIQUE` allows one match only.
-3. A `TOPOLOGY=CIRCULAR` profile continues from position *L* to position 1, so tandem repeats form one match.
+1. A score-only pass finds the best alignment score; nothing is reported when it is below the cut-off.
+2. The sequence is then read from left to right. An alignment must have a residue on the protected area N1–N2. The best
+   alignment seen so far is accepted as soon as every path still alive entered the protected area only after its last protected
+   residue (or at the sequence end). Its protected residues are barred (`DISJOINT: DEFINITION=PROTECT`) and the pass goes on from
+   a checkpoint. The reported set is therefore not always that of "take the global best, bar, repeat". `UNIQUE` and
+   `BestOnly` report the best score only.
+3. Each accepted alignment is traced back in its window; the order in which equal scores are resolved is that of pftools.
+4. A `TOPOLOGY=CIRCULAR` profile continues from position *L* to position 1, so tandem repeats form one match.
 
 **Scores.**
 
@@ -226,7 +230,11 @@ Repository-specific behavior confirmed by source and tests:
 - Profile matches are listed by position, pfscan lists them in the order in which its algorithm completes them.
 - Characters that are not letters count as unknown residues, so positions refer to the caller's string; pfscan deletes them.
 - Where pfscan reports "Illegal alignment" or a score of −99999 (`-a` on pairs without a possible alignment), `FindBestMatch` returns `null` or the valid low-scoring alignment.
-- Differences from `pfsearch` remain for artificial profiles only: far below the cut-off with a protected area much shorter than the match (9 of 655 random pairs), and for random circular profiles. The four circular profiles of PROSITE agree (596 of 596 pairs at 0.3 × cut-off).
+- Random artificial profiles against `pfsearch` (`tools/review/oracles/B14/prosite_profile_pfsearch_random_oracle.py`): no difference in
+  any case with a reference result, linear and circular. There is none where `pfsearch` stops with "Illegal alignment found" (no
+  residue of the best alignment on a protected position; this library reports that alignment and ends the search), crashes
+  (some circular profiles; a consistent traceback is reported) or prints a record at position 0 (`UNIQUE` circular profiles with
+  nothing found; nothing is reported). No PROSITE profile permits these.
 - ps_scan options `-b`, `-a`, `-f`, `FTREP`: on `prosite.dat` + `evaluator.dat` 2026_04 and the 1206 sequences the 49 956 hits and
   tags of `ps_scan.pl` 1.93 `-r -b` (3254 `(0)`, 117 `(-1)`; also `-l 1`, and `-s -x 1`). `-a` and `-f` are checked on profile
   subsets and synthetic data (14 option sets, `prosite_postprocessing_options_oracle.py`).

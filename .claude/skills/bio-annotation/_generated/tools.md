@@ -152,6 +152,7 @@
 | `rna_window_mfe` | Analysis | `RnaSecondaryStructure.CalculateWindowMfe` | [doc](../../../../docs/mcp/tools/analysis/rna_window_mfe.md) |
 | `rna_windowed_accessibility` | Analysis | `RnaSecondaryStructure.CalculateWindowedPartition` | [doc](../../../../docs/mcp/tools/analysis/rna_windowed_accessibility.md) |
 | `scan_prosite_database` | Analysis | `ProteinMotifFinder.FindPrositeEntryMatches` | [doc](../../../../docs/mcp/tools/analysis/scan_prosite_database.md) |
+| `scan_prosite_profile` | Analysis | `ProteinMotifFinder.ReadPrositeProfile` | [doc](../../../../docs/mcp/tools/analysis/scan_prosite_profile.md) |
 | `scan_with_alphabet_pwm` | Analysis | `MotifFinder.ScanWithAlphabetPwm` | [doc](../../../../docs/mcp/tools/analysis/scan_with_alphabet_pwm.md) |
 | `scan_with_pwm` | Analysis | `MotifFinder.ScanWithPwm` | [doc](../../../../docs/mcp/tools/analysis/scan_with_pwm.md) |
 | `scan_with_pwm_both_strands` | Analysis | `MotifFinder.ScanWithPwmBothStrands` | [doc](../../../../docs/mcp/tools/analysis/scan_with_pwm_both_strands.md) |

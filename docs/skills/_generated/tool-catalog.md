@@ -106,7 +106,7 @@
 | `trim_adapters` | `SequenceAssembler.TrimAdapters` | [doc](../../mcp/tools/alignment/trim_adapters.md) |
 | `trim_read_pairs` | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../mcp/tools/alignment/trim_read_pairs.md) |
 
-## Analysis (160 tools)
+## Analysis (161 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -256,6 +256,7 @@
 | `rna_window_mfe` | `RnaSecondaryStructure.CalculateWindowMfe` | [doc](../../mcp/tools/analysis/rna_window_mfe.md) |
 | `rna_windowed_accessibility` | `RnaSecondaryStructure.CalculateWindowedPartition` | [doc](../../mcp/tools/analysis/rna_windowed_accessibility.md) |
 | `scan_prosite_database` | `ProteinMotifFinder.FindPrositeEntryMatches` | [doc](../../mcp/tools/analysis/scan_prosite_database.md) |
+| `scan_prosite_profile` | `ProteinMotifFinder.ReadPrositeProfile` | [doc](../../mcp/tools/analysis/scan_prosite_profile.md) |
 | `scan_with_alphabet_pwm` | `MotifFinder.ScanWithAlphabetPwm` | [doc](../../mcp/tools/analysis/scan_with_alphabet_pwm.md) |
 | `scan_with_pwm` | `MotifFinder.ScanWithPwm` | [doc](../../mcp/tools/analysis/scan_with_pwm.md) |
 | `scan_with_pwm_both_strands` | `MotifFinder.ScanWithPwmBothStrands` | [doc](../../mcp/tools/analysis/scan_with_pwm_both_strands.md) |

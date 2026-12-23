@@ -285,6 +285,75 @@ public class ProteinMotifFinder_PrositeProfile_Tests
         });
     }
 
+    // 63 random artificial profiles (linear and circular) on which a repeated search for the globally best alignment differs
+    // from pfsearch 2.3; prosite_profile_pfsearch_random_oracle.py writes them and the matches of pfsearch (-r -C, -u).
+    [Test]
+    public void FindMatches_RandomProfiles_EqualPfsearch()
+    {
+        var profiles = ProteinMotifFinder.LoadPrositeProfiles(ProteinMotifFinder.ReadPrositeEntries(
+            new StringReader(OracleData.ReadAllText("prosite_profile_random.dat")))).ToDictionary(p => p.Entry.Accession, p => p.Profile);
+        var sequences = OracleData.ReadAllText("prosite_profile_random.fa").ReplaceLineEndings("\n")
+            .Split('>', StringSplitOptions.RemoveEmptyEntries)
+            .Select(r => r.Split('\n'))
+            .ToDictionary(l => l[0], l => string.Concat(l.Skip(1)));
+        var cases = OracleData.ReadLines("prosite_profile_random_pfsearch_oracle.tsv")
+            .Select(l => l.Split('\t'))
+            .GroupBy(f => (Accession: f[0], RawCutOff: f[1], Unique: f[2]))
+            .ToList();
+
+        Assert.That(cases, Has.Count.EqualTo(63));
+        Assert.Multiple(() =>
+        {
+            foreach (var expected in cases)
+            {
+                PrositeProfile profile = profiles[expected.Key.Accession];
+                var options = new PrositeProfileScanOptions(
+                    RawCutOff: int.Parse(expected.Key.RawCutOff, CultureInfo.InvariantCulture), BestOnly: expected.Key.Unique == "u");
+
+                var actual = profile.FindMatches(sequences[expected.Key.Accession], options).Select(m => string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{m.RawScore}\t{m.Start + 1}\t{m.End + 1}\t{m.ProfileStart}\t{m.ProfileEnd - profile.Length - 1}\t{m.Alignment}"));
+
+                Assert.That(actual, Is.EquivalentTo(expected.Select(f => string.Join('\t', f[3..]))), expected.Key.Accession);
+            }
+        });
+    }
+
+    // pfsearch -x writes a letter outside the alphabet as N below 20 letters and as X else (same profile and sequence).
+    [TestCase("ACD", "ANNANNN")]
+    [TestCase("ACDEFGHIKLMNPQRSTVWY", "AXWAXWX")]
+    public void FindMatches_LetterOutsideAlphabet_IsWrittenAsPfsearchDoes(string alphabet, string alignment)
+    {
+        string scores = string.Join(",", Enumerable.Repeat("5", alphabet.Length));
+        var profile = PrositeProfile.Parse(
+            $"/GENERAL_SPEC: ALPHABET='{alphabet}'; /DISJOINT: DEFINITION=PROTECT; N1=1; N2=7; /CUT_OFF: LEVEL=0; SCORE=1;\n" +
+            "/DEFAULT: M0=4;\n" + string.Concat(Enumerable.Repeat($"/M: M={scores};", 7)));
+
+        Assert.That(profile.FindMatches("ABWabwz").Single().Alignment, Is.EqualTo(alignment));
+    }
+
+    // A .prf entry needs only its MA lines; ID and AC are taken when present.
+    [Test]
+    public void ReadPrositeProfile_SingleEntry_ReadsProfileAndRejectsOthers()
+    {
+        const string matrix = "MA   /GENERAL_SPEC: ALPHABET='A'; /DISJOINT: DEFINITION=UNIQUE; /CUT_OFF: LEVEL=0; SCORE=1;\nMA   /M: M=2;\n";
+
+        var bare = ProteinMotifFinder.ReadPrositeProfile(matrix);
+        var named = ProteinMotifFinder.ReadPrositeProfile("CC   header\n//\nID   X; MATRIX.\nAC   SYN1;\n" + matrix + "//\n");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((bare.Entry.Id, bare.Entry.Accession, bare.Profile.Length), Is.EqualTo(("", "", 1)));
+            Assert.That((named.Entry.Id, named.Entry.Accession, named.Entry.Type),
+                Is.EqualTo(("X", "SYN1", ProteinMotifFinder.PrositeEntryType.Profile)));
+            Assert.Throws<ArgumentNullException>(() => ProteinMotifFinder.ReadPrositeProfile(null!));
+            Assert.Throws<FormatException>(() => ProteinMotifFinder.ReadPrositeProfile(""));
+            Assert.Throws<FormatException>(() => ProteinMotifFinder.ReadPrositeProfile(matrix + "//\n" + matrix));
+            Assert.Throws<FormatException>(() => ProteinMotifFinder.ReadPrositeProfile("ID   X; PATTERN.\n" + matrix));
+            Assert.Throws<FormatException>(() => ProteinMotifFinder.ReadPrositeProfile("ID   X; MATRIX.\nAC   SYN1;\n"));
+        });
+    }
+
     private static string ReadConsensus(PrositeProfile profile)
     {
         string matrix = Load(Synthetic).Single(p => p.Profile.Alphabet == profile.Alphabet && p.Profile.IsCircular).Entry.Matrix;

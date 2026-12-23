@@ -3,7 +3,7 @@
 **Test Unit ID:** PROTMOTIF-DOMAIN-001
 **Area:** ProteinMotif
 **Algorithm:** Protein Domain Identification (exact PROSITE PATTERN based)
-**Status:** ☐ Not Started (reset for re-validation 2026-06-24 — exact-pattern fix)
+**Status:** ☑ Complete (validated with fixes, review campaign 2026-09, batch B14)
 **Owner:** Algorithm QA Architect
 **Last Updated:** 2026-12-22
 
@@ -16,8 +16,9 @@
 > exact — replaced the prior ad-hoc `[LIVMFYWC]-x(5,12)-[WF]-D` regex), and Walker A / P-loop
 > (PS00017). **SH3 (PS50002) and PDZ (PS50106) are weight-matrix PROFILES — no
 > deterministic PROSITE pattern exists — so their previously shipped, unsourced ad-hoc regexes
-> were removed (honest residual).** Pfam PF00018/PF00595 and the WD40 PF00400 full family are HMM
-> profiles (trained models) and are not bundled.
+> were removed.** `FindDomains` does not report them. Pfam PF00018 (SH3), PF00595 (PDZ) and PF00400 (WD40)
+> are profile HMMs; they are bundled (`ProteinMotifFinder.BundledProfiles`) and searched by
+> `FindDomainsByHmm` / `FindDomainHitsByHmm` (addendum below, `PROTMOTIF-HMM-001.md`).
 
 > **Scope note (2026-06-24 validation):** This unit covers **`FindDomains`** only — domain
 > identification via PROSITE-style consensus regexes. **Signal-peptide prediction was split out
@@ -70,7 +71,7 @@
 ### 1.4 Known Failure Modes / Pitfalls
 
 1. **False positives from short patterns:** A deterministic PROSITE pattern is shorter and more permissive than the full Pfam HMM profile, so it may match sequences that do not fold into the expected domain. This is inherent to pattern-vs-HMM detection and is the honest residual: the exact PROSITE pattern is reproduced faithfully, but it is not equivalent to the trained HMM profile.
-1a. **Profile-only domains absent:** SH3 (PS50002) and PDZ (PS50106) have no deterministic pattern; `FindDomains` does not detect them. This is intentional — fabricating a pattern would be a defect.
+1a. **Profile-only domains absent:** SH3 (PS50002) and PDZ (PS50106) have no deterministic pattern; `FindDomains` does not detect them (`FindDomainsByHmm` does, with the bundled Pfam profiles). This is intentional — fabricating a pattern would be a defect.
 
 ---
 

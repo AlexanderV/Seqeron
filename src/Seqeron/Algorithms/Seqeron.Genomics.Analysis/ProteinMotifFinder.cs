@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Seqeron.Genomics.Alignment;
@@ -452,34 +453,92 @@ public static partial class ProteinMotifFinder
     /// combination, hence is an upper bound for the number of hits left after the included-hit rule.
     /// ScanProsite does not publish the composition release it uses; HMMER's Swiss-Prot averages are used
     /// here, so its printed values are reproduced to about 15 %.
+    /// Time is linear in the longest possible match (at most <paramref name="residueCount"/>) times the number of
+    /// elements, whatever the repetition ranges; memory grows with the bounded repetitions only, not with a
+    /// Kleene star.
     /// </remarks>
     /// <param name="prositePattern">PROSITE pattern; null/empty gives 0.</param>
     /// <param name="residueCount">Length of the random text, e.g. 50 000 000.</param>
     /// <exception cref="FormatException">The pattern is not valid PROSITE syntax.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="residueCount"/> is negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="residueCount"/> is negative, or a bounded repetition of <paramref name="prositePattern"/>
+    /// that fits in the text is longer than <see cref="MaxExpectedMatchRepeat"/>.
+    /// </exception>
     public static double ExpectedRandomMatches(string prositePattern, int residueCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(residueCount);
         List<PrositeElement> elements = ParseProsite(prositePattern);
 
-        long longest = 0;
+        long shortest = 0, longest = 0;
         foreach (PrositeElement element in elements)
-            longest = Math.Min(residueCount, longest + element.Max);
-
-        // weights[anchors][L] = summed probability of the gap combinations of total length L;
-        // anchors: bit 0 = starts at the N-terminus, bit 1 = ends at the C-terminus.
-        var weights = new double[4][];
-        weights[0] = new double[longest + 1];
-        weights[0][0] = 1;
-        foreach (PrositeElement element in elements)
-            weights = Append(weights, element);
-
-        double expected = 0;
-        for (int anchors = 0; anchors < weights.Length; anchors++)
         {
-            if (weights[anchors] is not { } byLength)
+            if (!element.NTerminus && !element.CTerminus) // "[G>]" can also match without consuming a residue
+                shortest += element.Min;
+            longest = Math.Min(residueCount, longest + element.Max);
+        }
+
+        if (shortest > residueCount)
+            return 0;
+
+        foreach (PrositeElement element in elements)
+        {
+            if (element.Consumes && !element.IsKleene && Math.Min(element.Max, longest) > MaxExpectedMatchRepeat)
+                throw new ArgumentOutOfRangeException(nameof(prositePattern),
+                    $"A repetition longer than {MaxExpectedMatchRepeat} residues is not supported.");
+        }
+
+        // The length distribution is streamed: at step L, weights[anchors] is the summed probability of the gap
+        // combinations of total length L; anchors: bit 0 = starts at the N-terminus, bit 1 = ends at the C-terminus.
+        const int AnchorStates = 4;
+        var repeats = new RepeatSum?[elements.Count, AnchorStates];
+        Span<double> weights = stackalloc double[AnchorStates];
+        Span<double> next = stackalloc double[AnchorStates];
+        double expected = 0;
+
+        for (long length = 0; length <= longest; length++)
+        {
+            weights.Clear();
+            weights[0] = length == 0 ? 1 : 0;
+
+            for (int index = 0; index < elements.Count; index++)
+            {
+                ref readonly PrositeElement element = ref CollectionsMarshal.AsSpan(elements)[index];
+                next.Clear();
+                for (int anchors = 0; anchors < AnchorStates; anchors++)
+                {
+                    double weight = weights[anchors];
+                    if (weight == 0 && repeats[index, anchors] is null)
+                        continue; // unreachable so far: nothing to add
+                    if (element.Consumes)
+                    {
+                        if ((anchors & CTerminal) == 0)
+                        {
+                            // Created at the first non-zero input: the earlier inputs are all zero.
+                            RepeatSum? repeat = repeats[index, anchors];
+                            if (repeat is null && weight != 0)
+                                repeats[index, anchors] = repeat = new RepeatSum(element, longest);
+                            if (repeat is not null)
+                                next[anchors] += repeat.Next(weight);
+                        }
+                        else if (element.Min == 0)
+                        {
+                            next[anchors] += weight; // nothing can follow the C-terminus
+                        }
+                    }
+
+                    if (element.NTerminus && length == 0)
+                        next[anchors | NTerminal] += weight;
+                    if (element.CTerminus)
+                        next[anchors | CTerminal] += weight;
+                }
+
+                next.CopyTo(weights);
+            }
+
+            if (length == 0)
                 continue;
-            for (int length = 1; length < byLength.Length; length++)
+
+            for (int anchors = 0; anchors < AnchorStates; anchors++)
             {
                 double positions = anchors switch
                 {
@@ -487,65 +546,95 @@ public static partial class ProteinMotifFinder
                     3 => length == residueCount ? 1 : 0,
                     _ => 1,
                 };
-                expected += positions * byLength[length];
+                expected += positions * weights[anchors];
             }
         }
 
         return expected;
     }
 
+    /// <summary>
+    /// Longest bounded repetition <see cref="ExpectedRandomMatches"/> evaluates (it keeps that many terms in memory).
+    /// A Kleene star has no such limit.
+    /// </summary>
+    public const int MaxExpectedMatchRepeat = 100_000_000;
+
     private const int NTerminal = 1;
     private const int CTerminal = 2;
 
-    /// <summary>Appends one pattern element to the length distribution of <see cref="ExpectedRandomMatches"/>.</summary>
-    private static double[][] Append(double[][] weights, PrositeElement element)
+    /// <summary>
+    /// Appends one repeated element to a length distribution, one length at a time:
+    /// <c>out[L] = Σ p^r · in[L − r]</c> over the repeat counts r, in amortized constant time per length.
+    /// A Kleene star is the geometric recursion <c>out[L] = in[L] + p · out[L − 1]</c>. A bounded range [m, n] is
+    /// <c>p^m · T[L − m]</c> with T a geometric sum over the last n − m + 1 inputs, kept block-wise (prefix sum of the
+    /// current block plus suffix sum of the previous one) so that no terms are ever subtracted.
+    /// </summary>
+    private sealed class RepeatSum
     {
-        int size = weights.First(w => w is not null).Length;
-        double probability = element.AcceptanceProbability();
-        var result = new double[4][];
+        private readonly double _probability;
+        private readonly double _minWeight;
+        private readonly double[] _delay;  // the last m inputs
+        private readonly double[] _block;  // inputs of the current block; empty for a Kleene star
+        private readonly double[] _suffix; // _suffix[k] = Σ_{t ≥ k} p^(width − 1 − t) · previous[t]
+        private int _delayAt;
+        private int _at;
+        private double _prefix;
+        private double _power;
+        private readonly bool _kleene;
+        private readonly bool _empty;
 
-        for (int anchors = 0; anchors < 4; anchors++)
+        public RepeatSum(PrositeElement element, long longest)
         {
-            if (weights[anchors] is not { } source)
-                continue;
-
-            if (element.Consumes)
-            {
-                double[] target = result[anchors] ??= new double[size];
-                // Nothing can follow the C-terminus.
-                int lastRepeat = (anchors & CTerminal) != 0 ? 0 : Math.Min(element.Max, size - 1);
-                if (element.Max == int.MaxValue && lastRepeat > 0)
-                {
-                    double running = 0; // geometric recursion for the Kleene star
-                    for (int length = 0; length < size; length++)
-                    {
-                        running = source[length] + probability * running;
-                        target[length] += running;
-                    }
-                }
-                else
-                {
-                    for (int repeat = element.Min; repeat <= lastRepeat; repeat++)
-                    {
-                        double weight = Math.Pow(probability, repeat);
-                        for (int length = repeat; length < size; length++)
-                            target[length] += source[length - repeat] * weight;
-                    }
-                }
-            }
-
-            if (element.NTerminus && source[0] > 0)
-                (result[anchors | NTerminal] ??= new double[size])[0] += source[0];
-
-            if (element.CTerminus)
-            {
-                double[] target = result[anchors | CTerminal] ??= new double[size];
-                for (int length = 0; length < size; length++)
-                    target[length] += source[length];
-            }
+            _probability = element.AcceptanceProbability();
+            _power = _probability;
+            _kleene = element.IsKleene;
+            long max = Math.Min(element.Max, longest);
+            _empty = element.Min > max;
+            bool bounded = !_kleene && !_empty;
+            _minWeight = bounded ? Math.Pow(_probability, element.Min) : 0;
+            _delay = bounded ? new double[element.Min] : [];
+            _block = bounded ? new double[max - element.Min + 1] : [];
+            _suffix = bounded ? new double[_block.Length] : [];
         }
 
-        return result;
+        public double Next(double input)
+        {
+            if (_kleene)
+                return _prefix = input + _probability * _prefix;
+            if (_empty)
+                return 0;
+
+            if (_delay.Length > 0)
+            {
+                (input, _delay[_delayAt]) = (_delay[_delayAt], input);
+                _delayAt = (_delayAt + 1) % _delay.Length;
+            }
+
+            _prefix = _at == 0 ? input : input + _probability * _prefix;
+            _block[_at] = input;
+            double sum = _prefix;
+            if (_at + 1 < _block.Length)
+            {
+                sum += _power * _suffix[_at + 1]; // _power = p^(_at + 1)
+                _power *= _probability;
+                _at++;
+            }
+            else
+            {
+                double suffix = 0, weight = 1;
+                for (int t = _block.Length - 1; t >= 0; t--)
+                {
+                    suffix += weight * _block[t];
+                    _suffix[t] = suffix;
+                    weight *= _probability;
+                }
+
+                _at = 0;
+                _power = _probability;
+            }
+
+            return _minWeight * sum;
+        }
     }
 
     /// <summary>
@@ -606,6 +695,9 @@ public static partial class ProteinMotifFinder
         public bool Consumes => Letters.Length > 0;
 
         public bool IsWildcard => Letters == ".";
+
+        /// <summary>Repeated with <c>*</c>; a numeric repetition may also have <see cref="Max"/> = int.MaxValue.</summary>
+        public bool IsKleene => Quantifier == "*";
 
         /// <summary>Summed Swiss-Prot frequency of the standard residues this element accepts.</summary>
         public double AcceptanceProbability()
@@ -968,8 +1060,11 @@ public static partial class ProteinMotifFinder
     public static SignalPeptide? PredictSignalPeptide(
         string proteinSequence,
         bool prokaryote = false,
-        double minWeight = DefaultMinWeight) =>
-        PredictSignalPeptide(proteinSequence, new SignalPeptideScanOptions(prokaryote, minWeight));
+        double minWeight = DefaultMinWeight)
+    {
+        ThrowIfNotANumber(minWeight, nameof(minWeight));
+        return PredictSignalPeptide(proteinSequence, new SignalPeptideScanOptions(prokaryote, minWeight));
+    }
 
     /// <summary>
     /// Predicts the signal-peptide cleavage site with explicit scan options, e.g.
@@ -983,7 +1078,7 @@ public static partial class ProteinMotifFinder
     /// (with <see cref="SignalPeptideScanOptions.TruncatedWindows"/>: only when it is null or empty).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <c>null</c>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The search length is below 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The search length is below 1, or the threshold is NaN.</exception>
     public static SignalPeptide? PredictSignalPeptide(string proteinSequence, SignalPeptideScanOptions options)
     {
         (int Site, double Score)? best = null;
@@ -1003,7 +1098,7 @@ public static partial class ProteinMotifFinder
     /// <param name="proteinSequence">Amino-acid sequence (one-letter codes; case-insensitive).</param>
     /// <param name="options">Scan options; <c>null</c> = the <c>sigcleave</c> defaults.</param>
     /// <returns>The accepted sites; empty when there is none or the sequence has fewer than 15 residues.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The search length is below 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The search length is below 1, or the threshold is NaN.</exception>
     public static IReadOnlyList<SignalPeptide> FindSignalPeptideCleavageSites(
         string proteinSequence,
         SignalPeptideScanOptions? options = null)
@@ -1030,6 +1125,7 @@ public static partial class ProteinMotifFinder
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.SearchLength, 1);
+        ThrowIfNotANumber(options.MinWeight, nameof(options));
 
         var sites = new List<(int Site, double Score)>();
         if (string.IsNullOrEmpty(proteinSequence) || (!options.TruncatedWindows && proteinSequence.Length < WeightMatrixColumns))
@@ -1189,10 +1285,18 @@ public static partial class ProteinMotifFinder
     /// the peak (maximum) window mean within the segment. Empty when the sequence is null/empty or
     /// shorter than <paramref name="windowSize"/>.
     /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="threshold"/> is NaN.</exception>
     public static IEnumerable<(int Start, int End, double Score)> PredictTransmembraneHelices(
         string proteinSequence,
         int windowSize = DefaultTransmembraneWindow,
         double threshold = DefaultTransmembraneThreshold)
+    {
+        ThrowIfNotANumber(threshold, nameof(threshold));
+        return ScanTransmembraneHelices(proteinSequence, windowSize, threshold);
+    }
+
+    private static IEnumerable<(int Start, int End, double Score)> ScanTransmembraneHelices(
+        string proteinSequence, int windowSize, double threshold)
     {
         if (string.IsNullOrEmpty(proteinSequence) || windowSize <= 0 || proteinSequence.Length < windowSize)
             yield break;
@@ -1265,12 +1369,14 @@ public static partial class ProteinMotifFinder
     /// <param name="windowSize">Window centred on each residue (default 21).</param>
     /// <param name="threshold">Cutoff on the normalized TOP-IDP score (default 0.542).</param>
     /// <returns>0-based inclusive <c>Start</c>/<c>End</c> and the highest per-residue score of each region.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> &lt; 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> &lt; 1, or <paramref name="threshold"/> is
+    /// NaN.</exception>
     public static IEnumerable<(int Start, int End, double Score)> PredictDisorderedRegions(
         string proteinSequence,
         int windowSize = 21,
         double threshold = DefaultDisorderThreshold)
     {
+        ThrowIfNotANumber(threshold, nameof(threshold));
         var prediction = DisorderPredictor.PredictDisorderRegions(proteinSequence, windowSize, threshold);
         return prediction.DisorderedRegions.Select(region => (
             region.Start,
@@ -1515,8 +1621,12 @@ public static partial class ProteinMotifFinder
     /// </remarks>
     /// <param name="proteinSequence">Amino-acid sequence.</param>
     /// <param name="minBitScore">Minimum bit score of the sequence and of each reported domain.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minBitScore"/> is NaN.</exception>
     public static IEnumerable<ProteinDomain> FindDomainsByHmm(string proteinSequence, double minBitScore)
-        => ToProteinDomains(SearchBundledProfiles(proteinSequence, DefaultDatabaseSize, minBitScore));
+    {
+        ThrowIfNotANumber(minBitScore, nameof(minBitScore));
+        return ToProteinDomains(SearchBundledProfiles(proteinSequence, DefaultDatabaseSize, minBitScore));
+    }
 
     /// <summary>
     /// The <c>hmmsearch</c> full-sequence bit score of a protein against one bundled Pfam profile HMM: local multihit
@@ -1592,11 +1702,20 @@ public static partial class ProteinMotifFinder
     /// <param name="proteinSequence">Amino-acid sequence.</param>
     /// <param name="databaseSize">Z — number of target sequences searched.</param>
     /// <param name="minBitScore">Minimum bit score of the sequence and of each reported domain.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="databaseSize"/> is negative or NaN.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="databaseSize"/> is negative or NaN, or
+    /// <paramref name="minBitScore"/> is NaN.</exception>
     public static IEnumerable<ProteinDomainHit> FindDomainHitsByHmm(string proteinSequence, double databaseSize, double minBitScore)
     {
         ThrowIfInvalidDatabaseSize(databaseSize);
+        ThrowIfNotANumber(minBitScore, nameof(minBitScore));
         return SearchBundledProfiles(proteinSequence, databaseSize, minBitScore);
+    }
+
+    // Every comparison with NaN is false: a NaN cut-off would silently accept nothing (or everything).
+    private static void ThrowIfNotANumber(double value, string parameterName)
+    {
+        if (double.IsNaN(value))
+            throw new ArgumentOutOfRangeException(parameterName, value, "The threshold must be a number.");
     }
 
     private static void ThrowIfInvalidDatabaseSize(double databaseSize)
@@ -1658,9 +1777,11 @@ public static partial class ProteinMotifFinder
     /// <param name="proteinSequence">Amino-acid sequence.</param>
     /// <param name="minBitScore">Minimum per-domain bit score to report an envelope. Default 10 bits.</param>
     /// <returns>The per-domain envelope hits across all bundled families, in ascending start order.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minBitScore"/> is NaN.</exception>
     public static IReadOnlyList<DomainEnvelopeHit> FindDomainEnvelopes(
         string proteinSequence, double minBitScore = DefaultHmmMinBitScore)
     {
+        ThrowIfNotANumber(minBitScore, nameof(minBitScore));
         var hits = new List<DomainEnvelopeHit>();
         if (string.IsNullOrEmpty(proteinSequence))
             return hits;

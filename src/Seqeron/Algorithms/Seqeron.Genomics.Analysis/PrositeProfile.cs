@@ -66,7 +66,6 @@ public sealed partial class PrositeProfile
     private readonly InsertScores[] _inserts;
     private readonly MatchScores[] _matches;
     private readonly int[] _transitions;
-    private readonly Column[] _columns;
     private readonly bool _unique;
     private readonly int _protectedFirst;
     private readonly int _protectedLast;
@@ -84,7 +83,6 @@ public sealed partial class PrositeProfile
         _inserts = [.. inserts];
         _matches = [.. matches];
         _transitions = inserts.SelectMany(i => i.Transitions).ToArray();
-        _columns = LayOutColumns();
     }
 
     /// <summary>Residues with a score of their own.</summary>

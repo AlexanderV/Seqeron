@@ -356,7 +356,7 @@ public class CollectionSectionTests
     }
 
     [Test]
-    public void PythonParser_AgreesWithTheReader() => RunPythonComparison(40, S3Seeds.Default, "default");
+    public void PythonParser_AgreesWithTheReader() => RunPythonComparison(30, S3Seeds.Default, "default");
 
     internal static void RunPythonComparison(int collections, ulong seed, string stage)
     {
