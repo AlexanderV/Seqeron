@@ -64,12 +64,12 @@ public class VariantAnnotator_MutationKillers3_Tests
     [Test]
     public void Frameshift()
         // 1-bp coding deletion (length change not a multiple of 3).
-        => Assert.That(Consequence(130, "AC", "A", VariantType.Deletion), Is.EqualTo(ConsequenceType.FrameshiftVariant));
+        => Assert.That(Consequence(130, "AA", "A", VariantType.Deletion), Is.EqualTo(ConsequenceType.FrameshiftVariant));
 
     [Test]
     public void InframeDeletion()
         // 3-bp coding deletion (length change ≡ 0 mod 3, net loss).
-        => Assert.That(Consequence(130, "ACGT", "A", VariantType.Deletion), Is.EqualTo(ConsequenceType.InframeDeletion));
+        => Assert.That(Consequence(130, "AAAA", "A", VariantType.Deletion), Is.EqualTo(ConsequenceType.InframeDeletion));
 
     [Test]
     public void InframeInsertion()

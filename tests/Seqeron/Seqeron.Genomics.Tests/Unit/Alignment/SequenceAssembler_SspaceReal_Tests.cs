@@ -134,18 +134,97 @@ public class SequenceAssembler_SspaceReal_Tests
         Assert.That(mismatches, Is.Empty, $"{mismatches.Count}/{runs} differ:\n" + string.Join("\n", mismatches.Take(10)));
     }
 
+    /// <summary>F2260: the default of BuildScaffoldLinksFromPairs is the SSPACE mapping step; its links and gaps equal the real .final.evidence on every run.</summary>
+    [Test]
+    public void BuildScaffoldLinksFromPairs_Default_MatchesRealSspaceEvidence()
+    {
+        var mismatches = new List<string>();
+        int runs = 0, linksChecked = 0;
+        foreach (var row in OracleData.ReadRows("sspace_real_oracle.jsonl"))
+        {
+            var c = Load(row);
+            foreach (var run in row.GetProperty("runs").EnumerateArray())
+            {
+                var o = run.GetProperty("options");
+                string? ev = run.GetProperty("evidence").GetString();
+                int k = o.GetProperty("k").GetInt32(), z = o.GetProperty("z").GetInt32();
+                double a = o.GetProperty("a").GetDouble();
+                var got = BuildScaffoldLinksFromPairs(c.Contigs, c.Pairs, c.Insert, 0, k, a, c.Orientation, z, c.Error)
+                    .Select(Canon).OrderBy(x => x).ToList();
+                var exp = new List<((int, bool), (int, bool), int, int)>();
+                var kept = Enumerable.Range(0, c.Contigs.Count).Where(i => c.Contigs[i].Length >= z).ToList();
+                if (ev is not null)
+                    foreach (var sc in Evidence(ev))
+                        for (int i = 0; i + 1 < sc.Count; i++)
+                            exp.Add(Canon(new ScaffoldLink(kept[sc[i].Contig], kept[sc[i + 1].Contig], sc[i].Gap, sc[i].Reversed, sc[i + 1].Reversed, sc[i].Links)));
+                exp.Sort();
+                runs++;
+                linksChecked += exp.Count;
+                if (!got.SequenceEqual(exp))
+                    mismatches.Add($"case {row.GetProperty("case")} {o}\n  exp {string.Join(' ', exp)}\n  got {string.Join(' ', got)}");
+            }
+        }
+
+        Assert.That(mismatches, Is.Empty, $"{mismatches.Count}/{runs} differ:\n" + string.Join("\n", mismatches.Take(6)));
+        Assert.That(linksChecked, Is.GreaterThan(40));
+    }
+
     /// <summary>
-    /// The documented deviation (ASSEMBLY-SCAFFOLD-001): the Bowtie 2 end-to-end placement counts pairs whose reads match with mismatches, SSPACE (Bowtie 1 <c>-v 0 -m 1</c>) does not.
+    /// The explicit Bowtie 2 mode (the default until F2260) counts pairs whose reads match with mismatches, SSPACE (Bowtie 1 <c>-v 0 -m 1</c>) does not.
     /// Measured on the first case of the corpus (real: 42 links, gap 128; Bowtie 2 model: 44 links, gap 129).
     /// </summary>
     [Test]
-    public void BuildScaffoldLinksFromPairs_DefaultBowtie2Placement_CountsMorePairsThanSspace_OnCase0()
+    public void BuildScaffoldLinksFromPairs_Bowtie2Mode_CountsMorePairsThanSspace_OnCase0()
     {
         var row = OracleData.ReadRows("sspace_real_oracle.jsonl")[0];
         var c = Load(row);
+        var viaBowtie2 = BuildScaffoldLinksFromPairs(c.Contigs, c.Pairs, c.Insert, 0, 5, 0.7, c.Orientation, 0, c.Error, placement: ReadPlacementOptions.EndToEnd);
         var viaDefault = BuildScaffoldLinksFromPairs(c.Contigs, c.Pairs, c.Insert, 0, 5, 0.7, c.Orientation, 0, c.Error);
-        var viaExact = BuildScaffoldLinks(c.Contigs.Select(x => x.Length).ToList(), PlaceReadPairs(c.Contigs, c.Pairs, ReadPlacementOptions.Bowtie1Exact), c.Insert, 0, 5, 0.7, c.Orientation, 0, c.Error);
-        Assert.That(viaExact.Single().Weight, Is.EqualTo(42));
-        Assert.That(viaDefault.Single().Weight, Is.GreaterThan(42));
+        Assert.That(viaDefault.Single().Weight, Is.EqualTo(42));
+        Assert.That(viaBowtie2.Single().Weight, Is.GreaterThan(42));
+    }
+
+    /// <summary>F2260: real sspace 2.1.1 with -g 0-2, -z (a short contig copying part of a long contig's edge is removed before mapping), reads with N.</summary>
+    [Test]
+    public void BuildScaffoldLinksFromPairs_Default_WithZAndMismatches_MatchesRealSspaceEvidence()
+    {
+        var mismatches = new List<string>();
+        int runs = 0, linksChecked = 0, prefilterMatters = 0;
+        foreach (var row in OracleData.ReadRows("sspace_default_links_real_oracle.jsonl"))
+        {
+            var contigs = row.GetProperty("contigs").EnumerateArray().Select(x => x.GetString()!).ToList();
+            var pairs = row.GetProperty("pairs").EnumerateArray().Select(p => (p[0].GetString()!, p[1].GetString()!)).ToList();
+            double insert = row.GetProperty("insert").GetDouble(), error = row.GetProperty("error").GetDouble();
+            foreach (var run in row.GetProperty("runs").EnumerateArray())
+            {
+                int g = run.GetProperty("g").GetInt32(), z = run.GetProperty("z").GetInt32(), k = run.GetProperty("k").GetInt32();
+                double a = run.GetProperty("a").GetDouble();
+                var got = BuildScaffoldLinksFromPairs(contigs, pairs, insert, 0, k, a, LibraryOrientation.FR, z, error, maxMismatches: g)
+                    .Select(Canon).OrderBy(x => x).ToList();
+                var kept = Enumerable.Range(0, contigs.Count).Where(i => contigs[i].Length >= z).ToList();
+                var exp = new List<((int, bool), (int, bool), int, int)>();
+                foreach (var sc in Evidence(run.GetProperty("evidence").GetString()!))
+                    for (int i = 0; i + 1 < sc.Count; i++)
+                        exp.Add(Canon(new ScaffoldLink(kept[sc[i].Contig], kept[sc[i + 1].Contig], sc[i].Gap, sc[i].Reversed, sc[i + 1].Reversed, sc[i].Links)));
+                exp.Sort();
+                runs++;
+                linksChecked += exp.Count;
+                if (!got.SequenceEqual(exp))
+                    mismatches.Add($"case {row.GetProperty("case")} g={g} z={z} k={k} a={a}\n  exp {string.Join(' ', exp)}\n  got {string.Join(' ', got)}");
+                // the same placements without removing the short contigs first give other links: the order of -z and mapping is observable
+                if (z > 0)
+                {
+                    var late = BuildScaffoldLinks(contigs.Select(x => x.Length).ToList(),
+                        PlaceReadPairsSspace(contigs, pairs, insert, error, g).Placements, insert, 0, k, a, LibraryOrientation.FR, z, error)
+                        .Select(Canon).OrderBy(x => x).ToList();
+                    if (!late.SequenceEqual(exp)) prefilterMatters++;
+                }
+            }
+        }
+
+        Assert.That(mismatches, Is.Empty, $"{mismatches.Count}/{runs} differ:\n" + string.Join("\n", mismatches.Take(6)));
+        Assert.That(runs, Is.EqualTo(64));
+        Assert.That(linksChecked, Is.GreaterThan(40));
+        Assert.That(prefilterMatters, Is.GreaterThan(0));
     }
 }

@@ -4,19 +4,26 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (89 tools)
+## Alignment (97 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
+| `abyss_adj_list` | `SequenceAssembler.AbyssAdjList` | [doc](../../mcp/tools/alignment/abyss_adj_list.md) |
 | `abyss_contiguity_stats` | `SequenceAssembler.CalculateAbyssContiguity` | [doc](../../mcp/tools/alignment/abyss_contiguity_stats.md) |
+| `abyss_convert_graph` | `SequenceAssembler.ConvertAbyssGraph` | [doc](../../mcp/tools/alignment/abyss_convert_graph.md) |
 | `abyss_distance_est` | `SequenceAssembler.EstimateAbyssDistances` | [doc](../../mcp/tools/alignment/abyss_distance_est.md) |
 | `abyss_filter_graph` | `SequenceAssembler.AbyssFilterGraph` | [doc](../../mcp/tools/alignment/abyss_filter_graph.md) |
 | `abyss_fixmate` | `SequenceAssembler.AbyssFixMate` | [doc](../../mcp/tools/alignment/abyss_fixmate.md) |
+| `abyss_map` | `SequenceAssembler.AbyssMap` | [doc](../../mcp/tools/alignment/abyss_map.md) |
+| `abyss_merge_contigs` | `SequenceAssembler.AbyssMergeContigs` | [doc](../../mcp/tools/alignment/abyss_merge_contigs.md) |
 | `abyss_merge_paths` | `SequenceAssembler.AbyssMergePaths` | [doc](../../mcp/tools/alignment/abyss_merge_paths.md) |
+| `abyss_overlap` | `SequenceAssembler.AbyssOverlap` | [doc](../../mcp/tools/alignment/abyss_overlap.md) |
 | `abyss_path_consensus` | `SequenceAssembler.AbyssPathConsensus` | [doc](../../mcp/tools/alignment/abyss_path_consensus.md) |
 | `abyss_path_overlap` | `SequenceAssembler.AbyssPathOverlap` | [doc](../../mcp/tools/alignment/abyss_path_overlap.md) |
+| `abyss_pe` | `SequenceAssembler.AbyssPe` | [doc](../../mcp/tools/alignment/abyss_pe.md) |
 | `abyss_pop_bubbles` | `SequenceAssembler.AbyssPopBubbles` | [doc](../../mcp/tools/alignment/abyss_pop_bubbles.md) |
 | `abyss_scaffold` | `SequenceAssembler.AbyssScaffold` | [doc](../../mcp/tools/alignment/abyss_scaffold.md) |
+| `abyss_simple_graph` | `SequenceAssembler.AbyssSimpleGraph` | [doc](../../mcp/tools/alignment/abyss_simple_graph.md) |
 | `align_read` | `SequenceAssembler.AlignRead` | [doc](../../mcp/tools/alignment/align_read.md) |
 | `align_read_multi` | `SequenceAssembler.AlignReadMulti` | [doc](../../mcp/tools/alignment/align_read_multi.md) |
 | `align_read_pair` | `SequenceAssembler.AlignReadPair` | [doc](../../mcp/tools/alignment/align_read_pair.md) |
@@ -37,6 +44,7 @@
 | `build_scaffold_links` | `SequenceAssembler.BuildScaffoldLinks` | [doc](../../mcp/tools/alignment/build_scaffold_links.md) |
 | `build_scaffold_links_from_pairs` | `SequenceAssembler.BuildScaffoldLinksFromPairs` | [doc](../../mcp/tools/alignment/build_scaffold_links_from_pairs.md) |
 | `bundle_mate_edges` | `SequenceAssembler.BundleMateEdges` | [doc](../../mcp/tools/alignment/bundle_mate_edges.md) |
+| `bwa_mem` | `BwaMemIndex.AlignSingleEnd` | [doc](../../mcp/tools/alignment/bwa_mem.md) |
 | `calculate_coverage` | `SequenceAssembler.CalculateCoverage` | [doc](../../mcp/tools/alignment/calculate_coverage.md) |
 | `clean_string_graph` | `SequenceAssembler.CleanStringGraph` | [doc](../../mcp/tools/alignment/clean_string_graph.md) |
 | `compute_consensus` | `SequenceAssembler.ComputeConsensus` | [doc](../../mcp/tools/alignment/compute_consensus.md) |
@@ -438,7 +446,7 @@
 | `variant_statistics` | `VariantCaller.CalculateStatistics` | [doc](../../mcp/tools/annotation/variant_statistics.md) |
 | `variants_to_vcf` | `VariantCaller.ToVcfLines` | [doc](../../mcp/tools/annotation/variants_to_vcf.md) |
 
-## Chromosome (85 tools)
+## Chromosome (86 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -454,6 +462,7 @@
 | `arm_ratio` | `ChromosomeAnalyzer.CalculateArmRatio` | [doc](../../mcp/tools/chromosome/arm_ratio.md) |
 | `assembly_statistics` | `GenomeAssemblyAnalyzer.CalculateStatistics` | [doc](../../mcp/tools/chromosome/assembly_statistics.md) |
 | `assess_busco_genome_completeness` | `GenomeAssemblyAnalyzer.AssessBuscoGenomeCompleteness` | [doc](../../mcp/tools/chromosome/assess_busco_genome_completeness.md) |
+| `assess_busco_proteins_completeness` | `GenomeAssemblyAnalyzer.AssessProfileProteinCompleteness` | [doc](../../mcp/tools/chromosome/assess_busco_proteins_completeness.md) |
 | `assess_completeness` | `GenomeAssemblyAnalyzer.AssessCompleteness` | [doc](../../mcp/tools/chromosome/assess_completeness.md) |
 | `assess_profile_completeness` | `GenomeAssemblyAnalyzer.AssessProfileCompleteness` | [doc](../../mcp/tools/chromosome/assess_profile_completeness.md) |
 | `assess_protein_completeness` | `GenomeAssemblyAnalyzer.AssessProteinCompleteness` | [doc](../../mcp/tools/chromosome/assess_protein_completeness.md) |

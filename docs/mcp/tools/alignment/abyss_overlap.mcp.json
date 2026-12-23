@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_overlap",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AbyssOverlap",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssOverlapTool.cs#L137",
+  "description": "ABySS 2.3.7 Overlap: for distance estimates between blunt contig ends, finds the sequence overlap, adds the edge to the contig graph or joins the pair through a new gap contig. Equal to the real binary on 240 generated runs.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "fasta": {
+        "type": "string",
+        "description": "Contigs in FASTA format, in graph order."
+      },
+      "graph": {
+        "type": "string",
+        "description": "Contig overlap graph (any ABySS format)."
+      },
+      "estimates": {
+        "type": "string",
+        "description": "Distance estimates (.dist or DistanceEst dot)."
+      },
+      "k": {
+        "type": "integer",
+        "description": "-k k-mer size."
+      },
+      "minOverlap": {
+        "type": "integer",
+        "description": "-m minimum overlap (default 5)."
+      },
+      "scaffold": {
+        "type": "boolean",
+        "description": "--scaffold (default true)."
+      },
+      "maskRepeat": {
+        "type": "boolean",
+        "description": "--mask-repeat (default true)."
+      },
+      "strandSpecific": {
+        "type": "boolean",
+        "description": "--SS."
+      },
+      "graphFormat": {
+        "type": "string",
+        "description": "Format of the returned graph (default adj)."
+      }
+    },
+    "required": [
+      "fasta",
+      "graph",
+      "estimates",
+      "k"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "fasta": {
+        "type": "string",
+        "description": "The new gap contigs"
+      },
+      "graph": {
+        "type": "string",
+        "description": "The updated graph"
+      },
+      "stdout": {
+        "type": "string",
+        "description": "Statistics"
+      }
+    },
+    "required": [
+      "fasta",
+      "graph",
+      "stdout"
+    ]
+  }
+}

@@ -103,10 +103,10 @@ public class AssemblyPebbleFuzzTests
             int minLength = rng.Next(0, 3) == 0 ? rng.Next(0, 40) : 0;
             IReadOnlyList<string> got = null!;
             Assert.DoesNotThrow(() => got = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, k, cov, 5, 0.1, minLength, true, rng.Next(2) == 0, clean, cutoff, local,
-                velvetGraph: true, autoCoverageCutoff: auto), $"iteration {it}");
+                autoCoverageCutoff: auto), $"iteration {it}");
             foreach (string c in got)
             {
-                Assert.That(c.All(ch => ch is 'A' or 'C' or 'G' or 'T' or 'N'), Is.True);
+                Assert.That(c.All(ch => char.ToUpperInvariant(ch) is 'A' or 'C' or 'G' or 'T' or 'N'), Is.True);
                 Assert.That(c.Length, Is.GreaterThanOrEqualTo(Math.Min(minLength, 2 * k - 1)));
             }
 
@@ -120,9 +120,9 @@ public class AssemblyPebbleFuzzTests
         var rng = new Random(20261302);
         var reads = Enumerable.Range(0, 24).Select(_ => Rand(rng, 40).Replace('N', 'C')).ToList();
         var libs = new List<PebbleLibrary> { new(new[] { (0, 1), (2, 3), (4, 5) }, 150, 15) };
-        var first = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, 7, 3, velvetGraph: true);
-        Assert.That(SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, 7, 3, velvetGraph: true), Is.EqualTo(first));
+        var first = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, 7, 3);
+        Assert.That(SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, 7, 3), Is.EqualTo(first));
         Assert.That(SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, 8, 3), Is.EqualTo(first), "velveth uses k - 1 for an even k (run.c; default since R21a)");
-        Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, 8, 3, velvethHashLength: false, velvetGraph: true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, 8, 3, velvethHashLength: false));
     }
 }

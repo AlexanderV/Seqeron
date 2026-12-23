@@ -18,7 +18,7 @@ For each of the N-1 junctions of a string-of-beads construct and each k, lists t
 
 ## Core Documentation Reference
 
-- Source: [MrnaConstructAssembler.cs#L561](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L561)
+- Source: [MrnaConstructAssembler.cs#L566](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MrnaConstructAssembler.cs#L566)
 - Algorithm doc: [Mrna_Construct_Assembly](../../../algorithms/MolTools/Mrna_Construct_Assembly.md)
 
 ## Input Schema
