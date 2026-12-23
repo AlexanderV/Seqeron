@@ -148,9 +148,27 @@ Test derivations: scipy `binom.ppf([5e-5, 0.99995], 20000, p)` = [148, 257] (p =
 3. Babraham Bioinformatics. Bismark Bisulfite Mapper – User Guide v0.15.0 (2016). https://www.bioinformatics.babraham.ac.uk/projects/bismark/Bismark_User_Guide_v0.15.0.pdf
 4. Schultz MD, Schmitz RJ, Ecker JR (2012). 'Leveling' the playing field for analyses of single-base resolution DNA methylomes. Trends Genet. 28(12):583–585. https://doi.org/10.1016/j.tig.2012.10.012
 
+## Audit A16 + A18 (B15)
+
+- Bismark v0.24.2 `bismark_methylation_extractor` (raw.githubusercontent.com/FelixKrueger/Bismark/v0.24.2): `--ignore*` trimming, `--no_overlap`
+  (default for paired-end), `M-bias.txt`. Run as oracle with only its progress `sleep` calls removed; XM strings from the unmodified
+  `methylation_call`. 240 cases / 8251 calls, all equal.
+- methylKit `src/methCall.cpp` `processBismarkAln`: a base below `minqual` is not counted.
+- Over-conversion: Frommer et al. 1992 (PNAS 89:1827) and Clark et al. 1994 (NAR 22:2990). Only search snippets of Clark 1994 were seen
+  (conversion conditions under which 5mC is non-reactive); no over-conversion rate was taken from either, so it is a caller parameter
+  with default 0.
+
+## Audit A17 (B15) — read alignment
+
+- Bismark v0.24.2 `bismark` (raw.githubusercontent.com/FelixKrueger/Bismark/v0.24.2/bismark) and `bismark_genome_preparation`: read C->T / G->A conversion, four strand instances (idx0 OT, idx1 OB, idx2 CTOT, idx3 CTOB; directional 0-1, non-directional 0-3, PBAT 2-3), bowtie2 options (`--score_min L,0,-0.2 --ignore-quals`, default `--sensitive`, rdg/rfg 5,3), `check_results_single_end` decision rule, chromosome-end extraction failure, `calc_mapq`, `methylation_call` on the read-aligned string. Run as oracle with bowtie2 2.5.2 (apt) and samtools 1.19.2; the only instrument change is two extra SAM tags (`ZA:Z` alignment score, `ZB:Z` second-best) so that AS / XS can be compared; `bismark_methylation_extractor` without its `sleep` calls.
+- 714 simulated reads (seed fixed; two chromosomes, 50 kb, repeats, mutated copies, gapped reads, reads at chromosome ends): C# equals Bismark for every read in the three modes (nd 389 unique / 79 ambiguous / 243 unaligned / 3 context-unavailable; d 263/49/400/2; pbat 128/30/553/3) and per-cytosine calls are identical (0 differences). The committed corpus is a 300-read subset with the oracle TSVs.
+- The Bowtie 2 engine is the library's own port (`SequenceAssembler.AlignRead`), itself validated against bowtie2 (B10); no alignment algorithm is re-implemented here.
+- Network: only raw.githubusercontent.com and PyPI/apt were used; no personal data was sent.
+
 ---
 
 ## Change History
 
 - **2026-06-13**: Initial documentation.
 - **2026-12-23**: Campaign review B15 — Bismark/methylpy oracles, bottom strand, contexts, non-conversion estimate, strand merging, seeded simulation.
+- **2026-12-23**: Audit A17 (B15) — Bismark read alignment (single-end), gapped-read calling, MCP `align_bisulfite_reads` / `methylation_from_bisulfite_reads`.

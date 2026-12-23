@@ -6,13 +6,13 @@
   "stability": "stable",
   "methodId": "PopulationGeneticsAnalyzer.EstimateAncestry",
   "docRef": "Seqeron.Genomics.Population/PopulationGeneticsAnalyzer.cs",
-  "description": "Estimate per-individual ancestry proportions against fixed reference allele frequencies (projection mode, ADMIXTURE -P): maximum likelihood of the binomial admixture model, optionally sparsity-penalized (lambda, epsilon) and with block-bootstrap standard errors. To estimate the frequencies too, with labelled reference individuals, use estimate_ancestry_unsupervised with populationLabels. Fails if frequencies are outside [0,1], panels differ in length or repeat an id, or an individual has no informative genotype.",
+  "description": "Estimate per-individual ancestry proportions against fixed reference allele frequencies (projection mode, ADMIXTURE -P): maximum likelihood of the binomial admixture model, optionally sparsity-penalized (lambda, epsilon) and with block-bootstrap standard errors. To estimate the frequencies too, with labelled reference individuals, use estimate_ancestry_unsupervised with populationLabels. Fails if frequencies are outside [0,1], panels differ in length or repeat an id, an individual's genotype count differs from the panels, or an individual has no informative genotype.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "individuals": {
         "type": "array",
-        "description": "Individuals with per-SNP genotypes (0/1/2 = copies of allele 1; other values are missing).",
+        "description": "Individuals with per-SNP genotypes (0/1/2 = copies of allele 1; other values are missing). Every individual needs one value per panel SNP.",
         "items": {
           "type": "object",
           "properties": {

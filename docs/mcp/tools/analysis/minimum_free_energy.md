@@ -21,7 +21,7 @@ in kcal/mol; a sequence that cannot form any structure returns 0. Loops shorter 
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L992](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L992)
+- Source: [RnaSecondaryStructure.cs#L1087](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1087)
 
 ## Input Schema
 
@@ -39,9 +39,11 @@ in kcal/mol; a sequence that cannot form any structure returns 0. Loops shorter 
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1001 | Sequence cannot be null or empty |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Sequence cannot be null or empty | the sequence is null or empty |
+| 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
+| 1001 | The input is too long for this quadratic-memory computation: a {rows} × {width} table exceeds the largest array ({max} elements). | sequence longer than 46340 nt (inputs in which no two bases can pair return without building the table) |
 
 ## Examples
 

@@ -287,27 +287,32 @@ public static partial class VariantAnnotator
         return (reference[..^suffix], alternate[..^suffix]);
     }
 
-    private static TranscriptEffect Evaluate(
-        Variant variant,
-        TranscriptModel model,
-        GeneticCode code)
+    // Genomic position and alleles as VEP evaluates them ("-" = empty). ensembl-vep (Parser/VCF.pm, then
+    // Parser::minimise_alleles): alleles of unequal length lose their shared prefix and then their shared suffix.
+    private static (int Position, string Reference, string Alternate) MinimiseAlleles(Variant variant)
     {
         string reference = NormalizeAllele(variant.Reference);
         string alternate = NormalizeAllele(variant.Alternate);
         int position = variant.Position;
 
-        // ensembl-vep (Parser/VCF.pm, then Parser::minimise_alleles): alleles of unequal length lose their
-        // shared prefix and then their shared suffix.
         if (reference.Length != alternate.Length && reference.Length > 0 && alternate.Length > 0)
         {
-            var (trimmedRef, trimmedAlt) = TrimSharedEnds(reference, alternate);
             int prefix = 0;
             while (prefix < reference.Length && prefix < alternate.Length && reference[prefix] == alternate[prefix])
                 prefix++;
             position += prefix;
-            reference = trimmedRef;
-            alternate = trimmedAlt;
+            (reference, alternate) = TrimSharedEnds(reference, alternate);
         }
+
+        return (position, reference, alternate);
+    }
+
+    private static TranscriptEffect Evaluate(
+        Variant variant,
+        TranscriptModel model,
+        GeneticCode code)
+    {
+        var (position, reference, alternate) = MinimiseAlleles(variant);
 
         int start = position;
         int end = position + reference.Length - 1;

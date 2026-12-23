@@ -19,7 +19,7 @@
       "readLength": {"type": "integer", "description": "Read length, 0 if unknown", "default": 0},
       "coveredReferenceLength": {"type": "integer", "description": "Reference length covered by the library"},
       "matePairLibrary": {"type": "boolean", "description": "Outward-facing library", "default": false},
-      "minSupport": { "type": "integer", "description": "Minimum supporting pairs per cluster", "default": 3 }
+      "minSupport": { "type": "integer", "description": "Minimum supporting pairs per cluster (BreakDancer -r)", "default": 2 }
     },
     "required": ["discordantPairs"]
   },

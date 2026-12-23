@@ -48,6 +48,10 @@ name-drops it but its real subject is **DNA-shaped** annotation. Route by input:
 |---|---|
 | Per-residue disorder + IDRs + disorder content (TOP-IDP) | `predict_disorder` / `DisorderPredictor.PredictDisorder` ⚠ confidence guarded |
 | Molecular-recognition features within disorder | `predict_morfs` / `DisorderPredictor.PredictMoRFs` |
+| Disorder flavor classes / sub-regions (MobiDB-lite) | `classify_disorder_flavor`, `disorder_flavor_subregions` / `DisorderPredictor` |
+| IUPred2 / IUPred3 / ANCHOR2 profiles, globular domains, redox regions (licensed tables) | `predict_iupred2_long`, `predict_iupred2_short`, `predict_iupred2_glob`, `predict_iupred3`, `predict_iupred3_glob`, `predict_iupred3_redox`, `predict_anchor2`, `predict_morfs_anchor2` / `DisorderPredictor` |
+| MoRFchibi 2.0 MoRF propensity (caller's MC2 weights) | `predict_morfchibi` / `DisorderPredictor.PredictMoRFchibi` |
+| MobiDB-lite consensus (8 predictors) and its members | `predict_mobidb_lite_consensus`, `predict_globplot`, `predict_iupred1`, `predict_disembl` / `DisorderPredictor` |
 | Single amino-acid disorder propensity / is-promoting | `disorder_propensity` · `is_disorder_promoting` / `DisorderPredictor.GetDisorderPropensity` · `.IsDisorderPromoting` |
 | Protein low-complexity (SEG) — from the disorder engine | `predict_low_complexity_seg` / `DisorderPredictor.PredictLowComplexityRegions` |
 | Protein low-complexity (SEG) — from the motif engine | `find_protein_low_complexity_regions` / `ProteinMotifFinder.FindLowComplexityRegions` |
@@ -60,6 +64,7 @@ name-drops it but its real subject is **DNA-shaped** annotation. Route by input:
 | Protein domains — any other family, from a Pfam / HMMER3 profile you supply | `hmmsearch` (`cutoff="ga"`) / `Plan7ProfileHmm.HmmSearch` |
 | Protein domains — C2H2 zinc finger, kinase ATP site, P-loop, WD signature (PROSITE pattern) | `find_protein_domains` / `ProteinMotifFinder.FindDomains` |
 | Common protein sequence motifs | `find_protein_motifs` / `ProteinMotifFinder.FindCommonMotifs` |
+| All PROSITE patterns and profiles, from a `prosite.dat` file you supply | `scan_prosite_database` (`skipFrequent=true`) / `ProteinMotifFinder.ReadPrositeEntries` + `.FindPrositeEntryMatches` (patterns), `.FindPrositeProfileMatches` (profiles) |
 | Scan a PROSITE pattern in a protein | `find_motif_by_prosite` / `ProteinMotifFinder.FindMotifByProsite` |
 | Compile a PROSITE pattern → regex | `prosite_to_regex` / `ProteinMotifFinder.ConvertPrositeToRegex` |
 | How many random hits a PROSITE pattern has | `prosite_expected_matches` / `ProteinMotifFinder.ExpectedRandomMatches` |
@@ -89,7 +94,7 @@ tool doc. Exception: `hmmsearch` reports 1-based inclusive coordinates, as HMMER
 
 ### (c) Structural / functional motifs → coiled-coils + domains + PROSITE
 1. **[MCP]** `predict_coiled_coils`(proteinSequence, windowSize?=28 (14/21/28), threshold?=0.5, weightCorePositions?) → coiled-coil intervals + probability; confirm charged or Gln-rich hits with `weightCorePositions=true`.
-2. **[MCP]** `find_protein_domains_hmm`(proteinSequence) → SH3 / PDZ / WD40 domains with E-values; `find_protein_domains`(proteinSequence) → PROSITE-pattern domains; `hmmsearch`(hmmText, targets, cutoff="ga") → any Pfam family; `find_protein_motifs`(proteinSequence) → common motifs.
+2. **[MCP]** `find_protein_domains_hmm`(proteinSequence) → SH3 / PDZ / WD40 domains with E-values; `find_protein_domains`(proteinSequence) → PROSITE-pattern domains; `hmmsearch`(hmmText, targets, cutoff="ga") → any Pfam family; `find_protein_motifs`(proteinSequence) → common motifs; `scan_prosite_database`(proteinSequence, databasePath, skipFrequent=true) → every PROSITE pattern (`hits`) and profile (`profileHits`) of a local `prosite.dat`.
 3. **[MCP]** targeted PROSITE: `find_motif_by_prosite`(proteinSequence, prositePattern, motifName?) → hits; `prosite_to_regex`(prositePattern) inspects the compiled regex first; `prosite_expected_matches`(prositePattern, residueCount=protein length) tells how many hits chance alone gives.
 - **[C# API]** `ProteinMotifFinder.PredictCoiledCoils(...)` · `.FindDomainHitsByHmm(...)` · `.FindDomains(...)` · `Plan7ProfileHmm.ParseAll(...)` + `.HmmSearch(...)` · `ProteinMotifFinder.FindCommonMotifs(...)` · `.FindMotifByProsite(...)` · `.ConvertPrositeToRegex(...)`.
 - **Cross-check:** confirm a PROSITE hit's residue span against `prosite_to_regex` before interpreting.

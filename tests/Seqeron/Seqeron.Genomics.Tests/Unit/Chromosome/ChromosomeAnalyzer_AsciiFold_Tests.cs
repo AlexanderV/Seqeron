@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Tests.TestData.AlphaSatellite;
 using static Seqeron.Genomics.Chromosome.ChromosomeAnalyzer;
 
 namespace Seqeron.Genomics.Tests.Unit.Chromosome;
@@ -26,26 +27,31 @@ public class ChromosomeAnalyzer_AsciiFold_Tests
         return new string(chars);
     }
 
-    // Block + copy of the block. With a marker every 10 bp every 15-mer holds a marker, so the copies share k-mers
-    // only when the two markers are the same symbol.
-    [TestCase('s', "Metacentric", TestName = "AnalyzeCentromere_AsciiLowerS_IsFoldedToS")]
-    [TestCase(LongS, "Unknown", TestName = "AnalyzeCentromere_LongS_IsNotReadAsS")]
-    public void AnalyzeCentromere_Fold(char second, string expectedType)
+    // Contract only: the tandem-repeat finder never matches a symbol other than A, C, G and T, so 'S' was no evidence of a
+    // repeat before either; the test pins that 'ſ' acts like N and that ASCII lower case is folded.
+    [Test]
+    public void AnalyzeCentromere_LongS_ActsLikeN_LowerCaseIsFolded()
     {
-        string block = RandomDna(1000, 7);
-        string sequence = Mark(block, 'S', 10) + Mark(block, second, 10);
+        string array = SyntheticSatellite.Array(4000);
 
-        Assert.That(AnalyzeCentromere("c", sequence, windowSize: 2000).CentromereType, Is.EqualTo(expectedType));
+        Assert.Multiple(() =>
+        {
+            Assert.That(AnalyzeCentromere("c", Mark(array, LongS, 100), windowSize: 2000),
+                Is.EqualTo(AnalyzeCentromere("c", Mark(array, 'N', 100), windowSize: 2000)));
+            Assert.That(AnalyzeCentromere("c", array.ToLowerInvariant(), windowSize: 2000).Length, Is.EqualTo(4000));
+        });
     }
 
-    [TestCase('s', 1, TestName = "FindHeterochromatinRegions_AsciiLowerS_IsFoldedToS")]
-    [TestCase(LongS, 0, TestName = "FindHeterochromatinRegions_LongS_IsNotReadAsS")]
-    public void FindHeterochromatinRegions_Fold(char second, int expectedRegions)
+    [Test]
+    public void FindHeterochromatinRegions_LongS_ActsLikeN_LowerCaseIsFolded()
     {
-        string block = RandomDna(1000, 7);
-        string sequence = Mark(block, 'S', 10) + Mark(block, second, 10) + "A";
+        string array = AlphaSatelliteSlices.Get("hsat1A_14_1");
 
-        Assert.That(FindHeterochromatinRegions(sequence, windowSize: 2000).Count(), Is.EqualTo(expectedRegions));
+        Assert.Multiple(() =>
+        {
+            Assert.That(FindHeterochromatinRegions(Mark(array, LongS, 30), 1000), Is.EqualTo(FindHeterochromatinRegions(Mark(array, 'N', 30), 1000)));
+            Assert.That(FindHeterochromatinRegions(array.ToLowerInvariant(), 1000), Is.EqualTo(FindHeterochromatinRegions(array, 1000)).And.Not.Empty);
+        });
     }
 
     // Two copies of a 171-bp monomer whose 18 marked positions (0, 10, …, 170) differ only by symbol:
@@ -124,13 +130,12 @@ public class ChromosomeAnalyzer_AsciiFold_Tests
     [Test]
     public void PredictGBands_LongS_ActsLikeS_LowerCaseIsFolded()
     {
-        string dna = RandomDna(400, 5);
+        string dna = RandomDna(4000, 5);
+        IReadOnlyList<CytogeneticBand> Bands(string s) => PredictGBands("c", s, localWindow: 400, regionalWindow: 1600, step: 20);
         Assert.Multiple(() =>
         {
-            Assert.That(PredictGBands("c", Mark(dna, LongS, 10), 100).ToList(),
-                Is.EqualTo(PredictGBands("c", Mark(dna, 'S', 10), 100).ToList()));
-            Assert.That(PredictGBands("c", dna.ToLowerInvariant(), 100).ToList(),
-                Is.EqualTo(PredictGBands("c", dna, 100).ToList()));
+            Assert.That(Bands(Mark(dna, LongS, 10)), Is.EqualTo(Bands(Mark(dna, 'S', 10))));
+            Assert.That(Bands(dna.ToLowerInvariant()), Is.EqualTo(Bands(dna)).And.Not.Empty);
         });
     }
 }

@@ -24,10 +24,10 @@
         "enum": ["WatsonCrick", "Wobble", null]
       }
     },
-    "required": ["type"]
+    "required": []
   },
   "errors": [
-    { "code": 1001, "message": "Expected a single character (length-1 string)" }
+    {"code": 1001, "message": "Expected a single character (length-1 string).", "condition": "a single-base argument is null, empty or longer than one character"}
   ],
   "examples": [
     {
@@ -43,7 +43,7 @@
     {
       "name": "Non-pairing bases",
       "input": { "base1": "A", "base2": "G" },
-      "output": { "type": null }
+      "output": {}
     }
   ]
 }

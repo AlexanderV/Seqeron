@@ -1,7 +1,7 @@
 # Evidence Artifact: COMPGEN-REVERSAL-001
 
 **Test Unit ID:** COMPGEN-REVERSAL-001
-**Algorithm:** Reversal Distance (breakpoint-based lower bound)
+**Algorithm:** Reversal Distance (exact: signed Hannenhalli–Pevzner; unsigned branch and bound)
 **Date Collected:** 2026-06-14
 
 ---
@@ -83,63 +83,36 @@
 
 ---
 
-## Test Datasets
+## Revision 2026-12-23: exact distance
 
-### Dataset: Hunter Lecture 16 worked permutation (unsigned specialization)
+The 2026-06-14 sections above support the breakpoint lower bound, which is no longer what the method returns
+(`CalculateReversalDistanceLowerBound` keeps it). Sources opened for the exact distance:
 
-**Source:** Hunter College CompBio Lecture 16 (worked example), applied to the unsigned breakpoint model implemented here.
+- Bergeron, Mixtacki & Stoye, "The inversion distance problem" (reference 4 below; full text): elementary
+  intervals and cycles, components (Definition 10.10, Algorithm 2), tree T_P, Theorem 10.24 `d = n − c + t`
+  (their permutation runs 0…n), Theorem 10.25 (value of t), worked values d(P1) = 5 and d(P2) = 16 − 6 + 3 = 13;
+  "the signed version ... is polynomial", unsigned NP-hard (Caprara 1997).
+- GRIMM 2.01 source (Tesler; https://mathweb.ucsd.edu/~gptesler/grimm/DIST/GRIMM-2.01.tar.gz), `unsigned.c`:
+  unsigned distance by sign assignment, strips of three or more canonically signed (Hannenhalli & Pevzner 1996,
+  "To cut … or not to cut"). Used as a reference program only; no code copied (GPL v2).
 
-The lecture's signed example uses α = (−2, −3, +1, +6, −5, −4) with target identity. This unit's `CalculateReversalDistance` operates on **unsigned** gene-order indices, so the unsigned specialization uses the magnitudes [2,3,1,6,5,4] vs identity [1,2,3,4,5,6].
+### Test datasets (reference values)
 
-| Parameter | Value |
-|-----------|-------|
-| Input perm1 | [2, 3, 1, 6, 5, 4] |
-| Input perm2 (target) | [1, 2, 3, 4, 5, 6] |
-| Extended unsigned | [0, 2, 3, 1, 6, 5, 4, 7] |
-| Unsigned breakpoints | 0→2 (\|Δ\|=2 BP), 2→3 (adj), 3→1 (BP), 1→6 (BP), 6→5 (adj), 5→4 (adj), 4→7 (BP) ⇒ **b = 4** |
-| Lower bound d ≥ b/2 | 2 |
-| Returned value ⌈b/2⌉ | **2** |
+| Input (target = identity) | Model | d | Reference |
+|---|---|---|---|
+| [2,3,1,6,5,4] | unsigned | 3 (bound 2) | GRIMM `-L -u`; breadth-first search |
+| Gollan γ12 = [3,1,5,2,7,4,9,6,11,8,12,10] | unsigned | 11 = n − 1 | GRIMM `data/gollan12.txt` |
+| [−2,−3,1,6,−5,−4] | signed | 4 | GRIMM `-L` |
+| [−2,−1,4,3,5,−8,6,7] | signed | 5 | chapter §10.2; GRIMM |
+| [−3,1,2,4,6,5,7,−15,−13,−14,−12,−10,−11,−9,8] | signed | 13 | chapter Theorem 10.25; GRIMM |
+| [2,1] | signed | 3 | breadth-first search; GRIMM |
+| [17,19,18,20,21,1,3,5,4,6,2,7,8,9,11,13,12,14,10,15,16] | signed | 16 | Hannenhalli–Pevzner fortress (c = 10, h = 3, all super); GRIMM says 15 and fails to build a scenario |
 
-### Dataset: Fully reversed sequence
+### Cross-checks
 
-**Source:** Direct application of breakpoint definition (Bafna–Pevzner §2).
-
-| Parameter | Value |
-|-----------|-------|
-| Input perm1 | [4, 3, 2, 1] |
-| Input perm2 (target) | [1, 2, 3, 4] |
-| Extended unsigned | [0, 4, 3, 2, 1, 5] |
-| Unsigned breakpoints | 0→4 (BP), 4→3 adj, 3→2 adj, 2→1 adj, 1→5 (BP) ⇒ **b = 2** |
-| Lower bound ⌈b/2⌉ | **1** (a single full reversal sorts it) |
-
-### Dataset: Identity
-
-| Parameter | Value |
-|-----------|-------|
-| perm1 = perm2 | [1, 2, 3, 4, 5] |
-| Breakpoints | 0 |
-| Distance | 0 |
-
----
-
-## Assumptions
-
-1. **ASSUMPTION: Unsigned model boundary rounding** — The lower bound theorem states d ≥ b/2 (real-valued). For an integer return, the smallest integer satisfying the bound is ⌈b/2⌉. The implementation returns ⌈b/2⌉ = `(b + 1) / 2` (integer arithmetic). This is the canonical integer breakpoint lower bound; it is the tightest integer guaranteed by the theorem, not an invented value.
-2. **ASSUMPTION: Unequal-length inputs throw** — The sources define reversal distance only between two permutations of the same marker set (same n). The implementation throws `ArgumentException` when lengths differ. Not separately specified by the sources; it is the only well-defined behavior.
-
----
-
-## Recommendations for Test Coverage
-
-1. **MUST Test:** Identity permutations → distance 0 — Evidence: Bafna–Pevzner §2 ("identity is the only permutation with 0 breakpoints").
-2. **MUST Test:** Hunter worked example (unsigned specialization) [2,3,1,6,5,4] → 2 — Evidence: Hunter Lecture 16 worked example + unsigned breakpoint definition.
-3. **MUST Test:** Fully reversed [4,3,2,1] → 1 — Evidence: breakpoint definition (b=2, ⌈b/2⌉=1).
-4. **MUST Test:** Lower-bound property d ≤ true distance and d ≥ 0 — Evidence: Hunter Lecture 16 ("d(α) ≥ b(α)/2").
-5. **SHOULD Test:** Single-element and empty inputs → 0 — Rationale: n ≤ 1 has no internal adjacency / no breakpoint.
-6. **SHOULD Test:** Unequal lengths throw `ArgumentException` — Rationale: distance undefined across different marker sets.
-7. **COULD Test:** Symmetry d(α,β) = d(β,α) — Rationale: Hunter Lecture 16 ("d_β(α) = d_α(β)").
-
----
+Breadth-first search over all reversals: signed n ≤ 7 all and n = 8 sampled; unsigned n ≤ 9 all and n = 10
+sampled: no difference. Hurdle/fortress definitions (independent script) on 20,000 signed orders: no difference.
+GRIMM 2.01: unsigned 900 orders (n = 11–20) no difference; signed differences only on fortresses.
 
 ## References
 
@@ -153,3 +126,4 @@ The lecture's signed example uses α = (−2, −3, +1, +6, −5, −4) with tar
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+- **2026-12-23**: Exact signed and unsigned distance (review B18, F31).

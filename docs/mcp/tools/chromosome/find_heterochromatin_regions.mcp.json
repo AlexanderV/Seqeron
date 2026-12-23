@@ -2,32 +2,113 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "toolName": "find_heterochromatin_regions",
   "serverName": "Chromosome",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.FindHeterochromatinRegions",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L930",
-  "description": "Identify heterochromatin regions by k-mer repeat content; classifies as Telomeric, Centromeric, or Constitutive.",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Heterochromatin.cs#L126",
+  "description": "Find constitutive-heterochromatin DNA by its repeats: alpha satellite, human satellites 1A/1B/2/3, beta, gamma and other centromeric satellites, and terminal telomere repeats. Optionally also tandem arrays of unknown families (other species).",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "sequence": { "type": "string", "minLength": 1 },
-      "windowSize": { "type": "integer", "default": 100000, "exclusiveMinimum": 0 },
-      "minRepeatContent": { "type": "number", "default": 0.5 }
+      "sequence": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minRepeatLength": {
+        "type": "integer",
+        "default": 3000,
+        "exclusiveMinimum": 0
+      },
+      "maxGap": {
+        "type": "integer",
+        "default": 5000,
+        "minimum": 0
+      },
+      "minUnclassifiedLength": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null,
+        "exclusiveMinimum": 0
+      }
     },
-    "required": ["sequence"]
+    "required": [
+      "sequence"
+    ]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "items": { "type": "array", "items": { "type": "object", "properties": { "start": { "type": "integer" }, "end": { "type": "integer" }, "type": { "type": "string" } }, "required": ["start", "end", "type"] } }
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "AlphaSatellite",
+                "HumanSatellite1A",
+                "HumanSatellite1B",
+                "HumanSatellite2",
+                "HumanSatellite3",
+                "BetaSatellite",
+                "GammaSatellite",
+                "OtherCentromericSatellite",
+                "Telomere",
+                "UnclassifiedTandemRepeat"
+              ]
+            },
+            "repeatLength": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "start",
+            "end",
+            "type",
+            "repeatLength"
+          ]
+        }
+      }
     },
-    "required": ["items"]
+    "required": [
+      "items"
+    ]
   },
   "errors": [
-    { "code": 1001, "message": "Sequence cannot be null or empty" },
-    { "code": 1002, "message": "Window size must be positive" }
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "Minimum length must be positive, gap must not be negative"
+    }
   ],
   "examples": [
-    { "name": "Uniform repetitive sequence", "input": { "sequence": "AAAA…(300000×A)", "windowSize": 100000, "minRepeatContent": 0.5 }, "output": { "items": [ { "start": 0, "end": 299999, "type": "Constitutive" } ] } }
+    {
+      "name": "Satellite 3",
+      "input": {
+        "sequence": "CATTCCATTC…(680×CATTC)"
+      },
+      "output": {
+        "items": [
+          {
+            "start": 0,
+            "end": 3400,
+            "type": "HumanSatellite3",
+            "repeatLength": 3400
+          }
+        ]
+      }
+    }
   ]
 }

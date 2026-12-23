@@ -1,5 +1,8 @@
 # Validation Report: PROTMOTIF-CC-001 — Coiled-Coil Prediction (heptad-repeat a/d hydrophobic-core detection)
 
+> **Superseded in part by B14 F25-F28 (2026-12-23;** [review report](../review-2026-09/B14.md)**).** The text below is the earlier record.
+> No longer valid: the a/d occupancy score and the statement that the COILS matrix is not retrievable. `PredictCoiledCoils` is now COILS, and `Score` is a probability.
+
 - **Validated:** 2026-06-16   **Area:** ProteinMotif
 - **Canonical method(s):** `ProteinMotifFinder.PredictCoiledCoils(string proteinSequence, int windowSize = 28, double threshold = 0.5)` → `IEnumerable<(int Start, int End, double Score)>`
 - **Stage A verdict:** PASS-WITH-NOTES

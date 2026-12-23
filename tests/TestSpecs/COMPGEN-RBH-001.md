@@ -5,7 +5,7 @@
 **Algorithm:** Reciprocal Best Hits (RBH / bidirectional best hits) for ortholog identification
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-14
+**Last Updated:** 2026-12-23
 
 ---
 
@@ -73,6 +73,9 @@
 | M4 | Below-threshold rejected | minIdentity = 1.0 on a Jaccard-0.667 superstring pair | empty (no qualifying hit) | Moreno-Hagelsieb (2008) ≥50% coverage / significance gate |
 | M5 | Empty genome | genome2 empty | empty | RBH requires a between-genome pair |
 | M6 | Null inputs throw | null genome1 / null genome2 | `ArgumentNullException` | Repository contract (sibling methods) |
+| M8 | Repeated gene id within one genome | RBH / alignment RBH / paralogs | `ArgumentException` | Cock et al. 2015 `blast_rbh.py` |
+| M9 | Same id in both genomes | `gene1` vs `gene1` | one pair | ids are per genome |
+| M10 | No shared 5-mer, thresholds 0 | poly-A vs poly-C | empty | no hit without similarity (BLAST) |
 | M7 | Coverage gate (independent of identity gate) | id 0.375 (≥0.3) but coverage 6/11=0.5455; minCoverage=0.6 | kept by default; empty at minCoverage 0.6 | Moreno-Hagelsieb & Latimer (2008) ≥50% coverage gate |
 
 ### 4.2 SHOULD Tests (Important edge cases)
@@ -91,6 +94,8 @@
 | C1 | Determinism | run twice / reversed input order | identical pair set | INV-4 |
 
 ---
+
+MCP (`FindReciprocalBestHitsTests`): `protein_alignment` method (blastp 2.12.0 values), `minCoverage` pass-through, unknown method.
 
 ## 5. Audit of Existing Tests
 
@@ -172,7 +177,7 @@ Count of ✅ = 10 distinct in-scope cases (M1–M6, S1–S3, C1); all covered.
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Alignment-free 5-mer Jaccard similarity is the best-hit ranking metric (no alignment bit-score available in this project). Reciprocity rule, deterministic tie-break, coverage gate, and minimum-similarity gate are source-backed; metric only affects near-identical tie ordering. | M1–M4, ranking |
+| 1 | Alignment-free 5-mer Jaccard similarity is the best-hit ranking metric of this method (the bit-score criterion is `FindOrthologsByAlignment`). Reciprocity rule, deterministic tie-break, coverage gate, and minimum-similarity gate are source-backed; metric only affects near-identical tie ordering. | M1–M4, ranking |
 
 ---
 

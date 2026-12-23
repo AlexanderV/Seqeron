@@ -46,7 +46,10 @@ segmentation of already computed scores (`maxGap`, `minLength`).
   system (Pathogenic >= 10, Likely pathogenic 6-9, VUS 0-5, Likely benign -1 to -6, Benign <= -7; BA1 stand-alone).
   PVS1 requires `lossOfFunctionIsKnownMechanism`; PM2 is supporting and only for absent alleles; BS1 requires
   `maxCredibleAlleleFrequency`; PP3/BP4 need two or more agreeing lines (SIFT, PolyPhen-2, GERP++ > 2);
-  PP5/BP6 are supporting. `ConfidenceScore` is the posterior probability of pathogenicity (prior 0.10).
+  PS3 / BS3 come from a typed `FunctionalEvidence` (damaging / no damaging effect; Strong by default, other
+  strengths as in Brnich et al. 2019); PP5 / BP6 are opt-in (`useReputableSourceCriteria`) and match exact ClinVar
+  germline terms: ClinGen SVI recommends not using them (Biesecker & Harrison 2018) while InterVar still does.
+  `ConfidenceScore` is the posterior probability of pathogenicity (prior 0.10).
 - `NormalizeVariant`: trim, and left-align when a reference is given (Tan et al. 2015; as `bcftools norm`).
 - `ClassifyVariant`, `ParseVcfVariant`, `FormatAsVcfInfo` (VCF 4.3 percent-encoding).
 - `PredictTfBindingChange`: best IUPAC consensus match fraction over both strands, reference vs alternate.

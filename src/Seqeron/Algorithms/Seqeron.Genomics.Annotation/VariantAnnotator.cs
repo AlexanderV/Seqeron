@@ -105,9 +105,47 @@ public static partial class VariantAnnotator
         Benign
     }
 
+    /// <summary>
+    /// Result of a well-established in vitro or in vivo functional study, the input of ACMG/AMP 2015 PS3 / BS3
+    /// (Richards et al., Genet. Med. 17:405; Brnich et al. 2019, Genome Med. 12:3).
+    /// </summary>
+    public enum FunctionalStudyOutcome
+    {
+        /// <summary>Supportive of a damaging effect on the gene or gene product (PS3).</summary>
+        Damaging,
+        /// <summary>No damaging effect on protein function or splicing (BS3).</summary>
+        NoDamagingEffect,
+        /// <summary>Indeterminate or conflicting readout: no criterion.</summary>
+        Inconclusive
+    }
+
+    /// <summary>
+    /// Strength at which a criterion is applied (Richards et al. 2015; modified per assay as in Brnich et al.
+    /// 2019), with the points of Tavtigian et al. 2020: supporting 1, moderate 2, strong 4, very strong 8.
+    /// </summary>
+    public enum EvidenceStrength
+    {
+        Supporting,
+        Moderate,
+        Strong,
+        VeryStrong
+    }
+
     #endregion
 
     #region Records
+
+    /// <summary>
+    /// Functional evidence for one variant, as judged by the curator: whether the assay is well established and
+    /// which strength it supports (Brnich et al. 2019) are decided outside this library.
+    /// </summary>
+    /// <param name="Outcome">What the study showed.</param>
+    /// <param name="Strength">Strength of PS3 / BS3; Strong is the Richards et al. 2015 default.</param>
+    /// <param name="Source">Assay or citation, copied into the evidence criterion.</param>
+    public sealed record FunctionalEvidence(
+        FunctionalStudyOutcome Outcome,
+        EvidenceStrength Strength = EvidenceStrength.Strong,
+        string? Source = null);
 
     /// <summary>
     /// Represents a genetic variant.
@@ -173,6 +211,11 @@ public static partial class VariantAnnotator
     /// <summary>
     /// Pathogenicity prediction result.
     /// </summary>
+    /// <remarks>
+    /// <c>IsActionable</c> is true exactly for Pathogenic and Likely pathogenic: in ACMG/AMP 2015 (Richards et al.,
+    /// Genet. Med. 17:405) a variant of uncertain significance should not be used in clinical decision making. It
+    /// does not state that a treatment or surveillance guideline exists for the gene.
+    /// </remarks>
     public readonly record struct PathogenicityPrediction(
         Variant Variant,
         PathogenicityClass Classification,
@@ -699,18 +742,30 @@ public static partial class VariantAnnotator
     /// <list type="bullet">
     /// <item>PVS1: nonsense, frameshift, canonical splice site, initiation codon or transcript ablation, only
     /// when <paramref name="lossOfFunctionIsKnownMechanism"/>. PM4: stop loss.</item>
-    /// <item>PS3: a functional-evidence label containing "LOF".</item>
+    /// <item>PS3 / BS3: <paramref name="functionalEvidence"/> with a damaging / no damaging effect, at its
+    /// strength (Strong by default); an inconclusive result adds nothing.</item>
     /// <item>PM2 (supporting, ClinGen SVI): absent from controls (frequency 0). BA1: frequency &gt; 5%.
     /// BS1: frequency above <paramref name="maxCredibleAlleleFrequency"/>.</item>
     /// <item>PP3 / BP4: at least two computational lines, all agreeing — SIFT (deleterious &lt; 0.05),
     /// PolyPhen-2 (damaging &gt; 0.446), GERP++ RS (conserved &gt; 2). Not with PVS1.</item>
     /// <item>BP7: synonymous without a splice-region consequence at a position not known to be conserved.</item>
-    /// <item>PP5 / BP6: a ClinVar pathogenic / benign assertion (not "Conflicting …").</item>
+    /// <item>PP5 / BP6 (only with <paramref name="useReputableSourceCriteria"/>): a ClinVar germline
+    /// classification of Pathogenic / Likely pathogenic (low-penetrance forms included) or Benign / Likely
+    /// benign. Exact ClinVar terms, also in the VCF <c>CLNSIG</c> spelling; every other value (conflicting,
+    /// uncertain, risk alleles, drug response, …) adds nothing. ClinGen SVI recommends not using PP5 and BP6
+    /// (Biesecker &amp; Harrison 2018, Genet. Med. 20:1687), because the assertion cannot be evaluated and may
+    /// count the same evidence twice, so they are off by default; InterVar still applies them.</item>
     /// </list>
     /// </summary>
     /// <param name="annotation">Annotation of the variant on one transcript.</param>
     /// <param name="populationFrequency">Alternate allele frequency in controls (0–1); null if unknown.</param>
     /// <param name="conservationScore">GERP++ rejected-substitution score of the position.</param>
+    /// <param name="inClinvar">Whether ClinVar holds the variant.</param>
+    /// <param name="clinvarSignificance">ClinVar germline classification.</param>
+    /// <param name="functionalEvidence">Curated functional-study result; null when there is none.</param>
+    /// <param name="lossOfFunctionIsKnownMechanism">Loss of function is a disease mechanism of the gene.</param>
+    /// <param name="maxCredibleAlleleFrequency">Maximum credible allele frequency for the disorder.</param>
+    /// <param name="useReputableSourceCriteria">Apply the retired PP5 / BP6 criteria (InterVar behaviour).</param>
     /// <returns>
     /// <see cref="PathogenicityPrediction.ClinicalSignificance"/> is the point total (BA1 counted as −8) and
     /// <see cref="PathogenicityPrediction.ConfidenceScore"/> the posterior probability of pathogenicity
@@ -722,9 +777,10 @@ public static partial class VariantAnnotator
         double? conservationScore = null,
         bool inClinvar = false,
         string? clinvarSignificance = null,
-        IEnumerable<string>? functionalEvidence = null,
+        FunctionalEvidence? functionalEvidence = null,
         bool lossOfFunctionIsKnownMechanism = false,
-        double? maxCredibleAlleleFrequency = null)
+        double? maxCredibleAlleleFrequency = null,
+        bool useReputableSourceCriteria = false)
     {
         ValidateFrequency(populationFrequency, nameof(populationFrequency));
         ValidateFrequency(maxCredibleAlleleFrequency, nameof(maxCredibleAlleleFrequency));
@@ -748,9 +804,8 @@ public static partial class VariantAnnotator
         if (terms.Contains(ConsequenceType.StopLost))
             Add(Moderate, "PM4: Protein length change (stop loss)");
 
-        var functional = functionalEvidence?.FirstOrDefault(f => f.Contains("LOF", StringComparison.OrdinalIgnoreCase));
-        if (functional != null)
-            Add(Strong, $"PS3: {functional}");
+        if (functionalEvidence is not null)
+            AddFunctionalEvidence(functionalEvidence, Add);
 
         bool standAloneBenign = populationFrequency > 0.05;
         if (standAloneBenign)
@@ -769,13 +824,17 @@ public static partial class VariantAnnotator
         if (synonymous && !splice && !(conservationScore > ConservedGerpScore))
             Add(-Supporting, "BP7: Synonymous variant without predicted splice impact");
 
-        if (inClinvar && clinvarSignificance != null &&
-            !clinvarSignificance.Contains("Conflicting", StringComparison.OrdinalIgnoreCase))
+        if (useReputableSourceCriteria && inClinvar)
         {
-            if (clinvarSignificance.Contains("Pathogenic", StringComparison.OrdinalIgnoreCase))
-                Add(Supporting, "PP5: ClinVar pathogenic");
-            else if (clinvarSignificance.Contains("Benign", StringComparison.OrdinalIgnoreCase))
-                Add(-Supporting, "BP6: ClinVar benign");
+            switch (ClinVarAssertion(clinvarSignificance))
+            {
+                case > 0:
+                    Add(Supporting, "PP5: ClinVar pathogenic");
+                    break;
+                case < 0:
+                    Add(-Supporting, "BP6: ClinVar benign");
+                    break;
+            }
         }
 
         var classification = standAloneBenign ? PathogenicityClass.Benign : ClassifyByPoints(points);
@@ -793,6 +852,62 @@ public static partial class VariantAnnotator
     {
         if (frequency is { } value && !(value >= 0 && value <= 1))
             throw new ArgumentOutOfRangeException(name, value, "An allele frequency lies in [0, 1].");
+    }
+
+    // PS3 (damaging) / BS3 (no damaging effect), Richards et al. 2015, at the strength of Brnich et al. 2019.
+    private static void AddFunctionalEvidence(FunctionalEvidence evidence, Action<int, string> add)
+    {
+        int weight = evidence.Strength switch
+        {
+            EvidenceStrength.Supporting => Supporting,
+            EvidenceStrength.Moderate => Moderate,
+            EvidenceStrength.Strong => Strong,
+            EvidenceStrength.VeryStrong => VeryStrong,
+            _ => throw new ArgumentOutOfRangeException(nameof(evidence), evidence.Strength, "Unknown evidence strength.")
+        };
+        (string code, int sign, string text) = evidence.Outcome switch
+        {
+            FunctionalStudyOutcome.Damaging => ("PS3", 1, "Functional studies support a damaging effect"),
+            FunctionalStudyOutcome.NoDamagingEffect => ("BS3", -1, "Functional studies show no damaging effect"),
+            FunctionalStudyOutcome.Inconclusive => ("", 0, ""),
+            _ => throw new ArgumentOutOfRangeException(nameof(evidence), evidence.Outcome, "Unknown functional outcome.")
+        };
+        if (sign == 0)
+            return;
+
+        // ClinGen notation: the criterion code carries the strength when it is not the default.
+        if (evidence.Strength != EvidenceStrength.Strong)
+            code += $"_{evidence.Strength}";
+        add(sign * weight, $"{code}: {(string.IsNullOrWhiteSpace(evidence.Source) ? text : evidence.Source)}");
+    }
+
+    // ClinVar germline classification terms (lower case). Aggregates join them with "/".
+    private static readonly HashSet<string> ClinVarPathogenicTerms = new(StringComparer.Ordinal)
+    {
+        "pathogenic", "likely pathogenic", "pathogenic, low penetrance", "likely pathogenic, low penetrance"
+    };
+
+    private static readonly HashSet<string> ClinVarBenignTerms = new(StringComparer.Ordinal)
+    {
+        "benign", "likely benign"
+    };
+
+    private static readonly char[] ClinVarValueSeparators = ['|', ';'];
+
+    // +1 for a pathogenic assertion, -1 for a benign one, 0 otherwise. In CLNSIG spaces are underscores and
+    // the germline classification precedes the other values ("|drug_response"; "; " on the web pages).
+    private static int ClinVarAssertion(string? significance)
+    {
+        if (string.IsNullOrWhiteSpace(significance))
+            return 0;
+
+        var terms = significance.Split(ClinVarValueSeparators)[0]
+            .Replace('_', ' ')
+            .ToLowerInvariant()
+            .Split('/', StringSplitOptions.TrimEntries);
+        if (Array.TrueForAll(terms, ClinVarPathogenicTerms.Contains))
+            return 1;
+        return Array.TrueForAll(terms, ClinVarBenignTerms.Contains) ? -1 : 0;
     }
 
     // PP3 / BP4: counted once, only when several computational predictions agree (Richards et al. 2015).
@@ -925,21 +1040,43 @@ public static partial class VariantAnnotator
     #region Regulatory Annotation
 
     /// <summary>
-    /// Annotates variants with regulatory elements.
+    /// Annotates variants with regulatory elements: every region on the variant's chromosome that the variant
+    /// overlaps (Ensembl VEP <c>overlap</c>: <c>variantEnd ≥ regionStart and variantStart ≤ regionEnd</c>).
     /// </summary>
+    /// <remarks>
+    /// The variant interval is that of <see cref="PredictFunctionalImpact"/>: <c>"-"</c> is an empty allele and
+    /// padded indel alleles are trimmed (VEP <c>minimise_alleles</c>). An insertion has
+    /// <c>start = end + 1</c>, so it overlaps a region only when both bases flanking it lie inside.
+    /// </remarks>
+    /// <param name="variant">1-based position; alleles as for <see cref="PredictFunctionalImpact"/>.</param>
+    /// <param name="regulatoryRegions">Regions with closed 1-based coordinates.</param>
+    /// <exception cref="ArgumentNullException">The variant has a null allele or chromosome, or
+    /// <paramref name="regulatoryRegions"/> is null.</exception>
     public static IEnumerable<RegulatoryAnnotation> AnnotateRegulatoryElements(
         Variant variant,
         IEnumerable<(string Chromosome, int Start, int End, string Type, string? CellType, double? Score, IReadOnlyList<string> TFs)> regulatoryRegions)
     {
-        int varStart = variant.Position;
-        int varEnd = variant.Position + variant.Reference.Length - 1;
+        ArgumentNullException.ThrowIfNull(variant.Chromosome);
+        ArgumentNullException.ThrowIfNull(variant.Reference);
+        ArgumentNullException.ThrowIfNull(variant.Alternate);
+        ArgumentNullException.ThrowIfNull(regulatoryRegions);
 
+        var (position, reference, _) = MinimiseAlleles(variant);
+        return OverlappingRegions(variant.Chromosome, position, position + reference.Length - 1, regulatoryRegions);
+    }
+
+    private static IEnumerable<RegulatoryAnnotation> OverlappingRegions(
+        string chromosome,
+        int variantStart,
+        int variantEnd,
+        IEnumerable<(string Chromosome, int Start, int End, string Type, string? CellType, double? Score, IReadOnlyList<string> TFs)> regulatoryRegions)
+    {
         foreach (var region in regulatoryRegions)
         {
-            if (region.Chromosome != variant.Chromosome)
+            if (region.Chromosome != chromosome)
                 continue;
 
-            if (varEnd >= region.Start && varStart <= region.End)
+            if (Overlaps(variantStart, variantEnd, region.Start, region.End))
             {
                 yield return new RegulatoryAnnotation(
                     region.Chromosome,

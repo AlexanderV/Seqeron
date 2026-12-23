@@ -604,6 +604,28 @@ public class PhylogeneticAnalyzer_Bootstrap_Tests
     }
 
     [Test]
+    public void TransferBootstrapSupport_RootedReference_BothRootBranchesMatchBooster()
+    {
+        // booster -a tbe (upstream master) keeps the root of a rooted reference tree: it prints a value on
+        // each of the two branches below the root (one unrooted split), and both are 0.75 here.
+        var reference = PhylogeneticAnalyzer.ParseNewick("(((A,B),C),(D,(E,F)));");
+        var replicates = new[] { "(((A,B),D),(C,(E,F)));", "(((A,C),B),(D,(E,F)));" }
+            .Select(PhylogeneticAnalyzer.ParseNewick)
+            .ToList();
+
+        var support = PhylogeneticAnalyzer.TransferBootstrapSupport(reference, replicates);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(support.Keys, Is.EquivalentTo(new[] { "A|B", "A|B|C", "D|E|F", "E|F" }));
+            Assert.That(support["A|B"], Is.EqualTo(0.5).Within(1e-12));
+            Assert.That(support["A|B|C"], Is.EqualTo(0.75).Within(1e-12));
+            Assert.That(support["D|E|F"], Is.EqualTo(0.75).Within(1e-12));
+            Assert.That(support["E|F"], Is.EqualTo(1.0).Within(1e-12));
+        });
+    }
+
+    [Test]
     public void TransferBootstrapSupport_IdenticalReplicates_IsOne_AndInvalidInputThrows()
     {
         var tree = PhylogeneticAnalyzer.ParseNewick("((A,B),(C,D),(E,F));");

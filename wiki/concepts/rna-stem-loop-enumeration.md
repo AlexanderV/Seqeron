@@ -8,9 +8,9 @@ mcp_tools:
 sources:
   - docs/algorithms/RnaStructure/RNA_Stemloop.md
   - docs/Evidence/RNA-STEMLOOP-001-Evidence.md
-source_commit: 34cb07b19
+source_commit: 06bbc2f83
 created: 2026-07-10
-updated: 2026-07-17
+updated: 2026-12-23
 graph:
   relationships:
     - predicate: relates_to
@@ -34,7 +34,7 @@ graph:
     - predicate: relates_to
       object: concept:rna-pseudoknot-detection
       source: rna-stemloop-001-evidence
-      evidence: "FindPseudoknots detects crossing base pairs: for pairs (i,j) and (k,l), pseudoknot if i < k < j < l — the same crossing condition RNA-PSEUDOKNOT-001 scans"
+      evidence: "DetectPseudoknots reports crossing base pairs of a given pair set: for pairs (i,j) and (k,l), pseudoknot if i < k < j < l — the same crossing condition RNA-PSEUDOKNOT-001 scans (FindStemLoops itself detects none)"
       confidence: high
       status: current
     - predicate: alternative_to
@@ -80,7 +80,8 @@ yields **one candidate per hairpin loop**: every loop of the allowed size closed
    N / IUPAC / gaps never pair; wobble only if `allowWobble`).
 2. **Perfect stem (default):** the NNDB *helix* — consecutive stacked pairs grown outward while the next outer pair can form.
 3. **Opt-in (`maxInternalLoopSize = M > 0`):** the **minimum-free-energy unbranched stem** — a chain of pairs whose consecutive pairs enclose only
-   stacks, bulges or internal loops with n1 + n2 ≤ M (Zuker–Stiegler `V` without the multiloop branch), found by one outside DP per call.
+   stacks, bulges or internal loops with n1 + n2 ≤ M (Zuker–Stiegler `V` without the multiloop branch), found by one outside DP per call. A G·U closing pair after GG earns the special closure bonus on the isolated motif only when the
+   stem reaches two nucleotides 5′ of the pair, so both chains are compared (fixed in audit iteration 5).
 4. Drop stems with fewer than `minStemLength` pairs; emit the local [[rna-dot-bracket-notation|dot-bracket]] — `GGGAAAACCC` → `(((....)))`.
 
 **Energy.** `TotalFreeEnergy` is the energy of the motif as an **isolated structure** — the shared evaluator
@@ -156,7 +157,8 @@ spec pins the concrete surface behind the Evidence-level enumeration description
 
 - **`FindStemLoops(string rnaSequence, int minStemLength = 3, int minLoopSize = 3, int maxLoopSize = 10,
   bool allowWobble = true, int maxInternalLoopSize = 0, double temperature = 310.15)`** — the candidate generator (negative `maxInternalLoopSize` →
-  `ArgumentOutOfRangeException`). Enumerates loop-start positions, then loop
+  `ArgumentOutOfRangeException`, as are `minStemLength < 1` and a temperature that is not positive and finite;
+  `maxInternalLoopSize > 0` with more than 46340 nt → `ArgumentException`). Enumerates loop-start positions, then loop
   sizes in `[minLoopSize, maxLoopSize]`, then **extends the stem outward** from the loop boundaries while
   `GetBasePairType` returns a valid pair (Watson-Crick always; G-U wobble only if `allowWobble`, otherwise a
   wobble pair *stops* extension — ASM-02). Accepted pairs are **reversed to 5′→3′ order** before the result

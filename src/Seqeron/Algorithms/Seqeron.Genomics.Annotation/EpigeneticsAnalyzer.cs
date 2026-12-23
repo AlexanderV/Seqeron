@@ -648,7 +648,7 @@ public static partial class EpigeneticsAnalyzer
     public static string SimulateBisulfiteConversion(
         string sequence,
         IReadOnlySet<int>? methylatedPositions = null) =>
-        ConvertStrand(sequence, methylatedPositions, reverseStrand: false, nonConversionRate: 0.0, random: null);
+        ConvertStrand(sequence, methylatedPositions, reverseStrand: false, nonConversionRate: 0.0, methylatedConversionRate: 0.0, random: null);
 
     /// <summary>
     /// Calls per-CpG methylation levels from aligned bisulfite reads against a reference.
@@ -1185,12 +1185,13 @@ public static partial class EpigeneticsAnalyzer
     /// <c>[Position, Position + 1)</c>. For tracks binned wider than 1 bp use the overload with <c>binWidth</c>.
     /// </summary>
     /// <remarks>
-    /// A sample is above the cutoff when <c>Signal &gt;= threshold</c> (MACS <c>-c</c>); successive above-cutoff bins are
+    /// Values and the cut-off are compared in single precision, as MACS3 stores them (<c>float32</c>): a signal within half a
+    /// float32 unit of the cut-off counts as equal to it. A sample is above the cutoff when <c>(float)Signal &gt;= (float)threshold</c> (MACS <c>-c</c>); successive above-cutoff bins are
     /// merged while the gap between them (next start − previous end, in bp) is <b>&lt;= maxGap</b> (MACS <c>-g</c>); a merged
     /// peak is kept when its length (last end − first start) is <b>&gt;= minWidth</b> (MACS <c>-l</c>). Unsampled positions
     /// count as below the cutoff. <see cref="AccessibilityRegion.Start"/> is the first bin's start and
     /// <see cref="AccessibilityRegion.End"/> the last covered base (inclusive; the MACS bed end is <c>End + 1</c>);
-    /// <see cref="AccessibilityRegion.AccessibilityScore"/> is the maximum signal and
+    /// <see cref="AccessibilityRegion.AccessibilityScore"/> is the maximum supplied signal (MACS prints it as float32) and
     /// <see cref="AccessibilityRegion.SummitPosition"/> the MACS summit (the middle one of the runs of equal-valued adjacent bins that tie for the maximum; a run's position is its midpoint).
     /// <see cref="AccessibilityRegion.PeakType"/> is the constant <see cref="AccessibilityRegion.NarrowPeak"/> (the MACS output class; the former
     /// unsourced Strong/Moderate/Weak score tiers were removed) and <see cref="AccessibilityRegion.NearbyGenes"/> is empty unless the
@@ -1247,28 +1248,33 @@ public static partial class EpigeneticsAnalyzer
     private static IEnumerable<AccessibilityRegion> CallAccessiblePeaks(
         List<(int Position, double Signal)> bins, double cutoff, int minLength, int maxGap, int binWidth)
     {
-        var runs = new List<(int Start, int End, double Value)>();
+        // MACS keeps track values and the cut-off as float32 (`array('f')`, `cython.float`): every comparison and tie test is made
+        // on the rounded values. The reported score keeps the supplied double.
+        float threshold = (float)cutoff;
+        var runs = new List<(int Start, int End, float Value, double Score)>();
         foreach (var (pos, value) in bins)
         {
-            if (value < cutoff)
+            float single = (float)value;
+            if (single < threshold)
                 continue;
-            if (runs.Count > 0 && runs[^1].End == pos && runs[^1].Value == value)
-                runs[^1] = (runs[^1].Start, pos + binWidth, value);
+            if (runs.Count > 0 && runs[^1].End == pos && runs[^1].Value == single)
+                runs[^1] = (runs[^1].Start, pos + binWidth, single, Math.Max(runs[^1].Score, value));
             else
-                runs.Add((pos, pos + binWidth, value));
+                runs.Add((pos, pos + binWidth, single, value));
         }
 
         bool open = false;
         int peakStart = 0, lastEnd = 0;
-        double summitValue = 0;
+        float summitValue = 0;
+        double summitScore = 0;
         var summits = new List<int>();
 
-        foreach (var (start, end, value) in runs)
+        foreach (var (start, end, value, score) in runs)
         {
             if (open && start - lastEnd > maxGap)
             {
                 if (lastEnd - peakStart >= minLength)
-                    yield return MakePeak(peakStart, lastEnd, summitValue, summits);
+                    yield return MakePeak(peakStart, lastEnd, summitScore, summits);
                 open = false;
             }
 
@@ -1287,17 +1293,19 @@ public static partial class EpigeneticsAnalyzer
                 summits.Clear();
                 summits.Add(mid);
                 summitValue = value;
+                summitScore = score;
             }
             else if (summitValue == value)
             {
                 summits.Add(mid);
+                summitScore = Math.Max(summitScore, score);
             }
 
             lastEnd = end;
         }
 
         if (open && lastEnd - peakStart >= minLength)
-            yield return MakePeak(peakStart, lastEnd, summitValue, summits);
+            yield return MakePeak(peakStart, lastEnd, summitScore, summits);
     }
 
     private static AccessibilityRegion MakePeak(int start, int endExclusive, double score, List<int> summits) =>
@@ -1354,7 +1362,9 @@ public static partial class EpigeneticsAnalyzer
     /// neither is from a publication. <see cref="ImprintedGene.ParentalOrigin"/> names the parent whose allele is the
     /// hypermethylated one (the methylated parental allele of a germline DMR), not the expressed allele. For a statistical
     /// allele-specific test on read counts use <see cref="PredictImprintedGenesFromAlleleCounts"/>. Sequence/epigenomic-feature
-    /// classifiers (Luedi et al. 2005/2007) are trained models whose parameters are not published, and are not implemented.
+    /// classifiers (Luedi et al. 2005/2007) are not implemented: their final models are RBF-kernel SVMs (Equbits Foresight) / SMLR
+    /// models whose support vectors, kernel width, intercept and feature scaling are not published (only feature-selection weights are,
+    /// Supplemental Tables 4–5) and whose inputs need a genome-scale RepeatMasker/RGSiteScan feature pipeline (see the EPIGEN-CHROM-001 Evidence).
     /// </remarks>
     /// <param name="genes">(id, start, end, maternal methylation fraction, paternal methylation fraction), fractions in [0, 1].</param>
     /// <param name="minDifference">Minimum |maternal − paternal| in (0, 1] (inclusive).</param>

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "horvath_anti_transform",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.HorvathAntiTransform",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1797",
+  "description": "Horvath 2013 inverse calibration anti.trafo (adult.age = 20): maps a clock's linear predictor to years, (1+20)·exp(x) − 1 for x < 0, else (1+20)·x + 20.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "transformedAge": {
+        "description": "Linear predictor (transformed age)",
+        "type": "number"
+      }
+    },
+    "required": [
+      "transformedAge"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "age": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "age"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "transformedAge must be finite"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Linear branch",
+      "input": {
+        "transformedAge": 1.0
+      },
+      "output": {
+        "age": 41
+      }
+    },
+    {
+      "name": "Exponential branch",
+      "input": {
+        "transformedAge": -1.0
+      },
+      "output": {
+        "age": 6.7254682646002895
+      }
+    }
+  ]
+}

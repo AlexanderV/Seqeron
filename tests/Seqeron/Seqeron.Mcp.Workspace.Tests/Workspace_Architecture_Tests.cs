@@ -79,7 +79,11 @@ public class Workspace_Architecture_Tests
 
     #region No network dependency (INV-9)
 
-    // M33 - the helper assembly references no System.Net.Http / Sockets / Primitives and exposes no System.Net type
+    // M33 - the helper assembly references no System.Net.Http / Sockets / Primitives and exposes no System.Net type.
+    // Scope (Stage-A note A5): this is a property of *this* assembly's own references and member signatures. The MCP
+    // SDK and Microsoft.Extensions.Hosting do pull HTTP into the server process transitively, which no test of this
+    // unit can prevent; INV-09 is therefore worded as "the helper itself makes no network call", not "the process
+    // cannot reach the network".
     [Test]
     public void Assembly_HasNoNetworkDependency()
     {
@@ -199,6 +203,32 @@ public class Workspace_Architecture_Tests
             Assert.That(json, Does.Not.Contain(_tree.Base), "INV-14: no root / scratch path in job_status or provenance_list payloads");
             Assert.That(block, Does.Not.Contain(_tree.Base), "INV-14: no root path in the provenance block");
             Assert.That(json, Does.Contain("out/k.txt"), "root-relative handles are present instead");
+        });
+    }
+
+    // S1 / A4 - the scope of INV-14. Every message the helper *raises* is free of absolute paths (asserted above), but a
+    // message the helper only *stores* comes from the tool body: ToolCallScope.Fail(ex) keeps exception.Message verbatim
+    // and JobManager keeps the message of whatever the work threw. That is the intended use by the domain servers, so
+    // the invariant is scoped to helper-raised messages and the sanitisation duty sits with the tool author.
+    [Test]
+    public async Task ForeignExceptionMessages_AreStoredVerbatim_SoInv14CoversHelperRaisedMessagesOnly()
+    {
+        const string foreign = "the reference /etc/seqeron/ref.fa could not be opened";
+
+        using (ToolCallScope call = _ws.BeginCall("t", "1"))
+            call.Fail(new InvalidOperationException(foreign));
+        string id = _ws.Jobs.Start("t", (_, _) => throw new InvalidOperationException(foreign));
+        JobSnapshot failed = await _ws.Jobs.WaitAsync(id);
+        var helperRaised = Assert.Throws<WorkspaceException>(() => _root.Describe("a/deep/missing.txt"));
+        using (ToolCallScope call = _ws.BeginCall("t2", "1")) call.Fail(helperRaised!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_ws.Provenance.Read()[0].Error, Is.EqualTo(foreign),
+                "a provenance record keeps the tool body's own message unchanged (that is the diagnostic value of the record)");
+            Assert.That(failed.Error, Is.EqualTo(foreign), "job_status reports the message the work threw, unchanged");
+            Assert.That(_ws.Provenance.Read()[1].Error, Does.Not.Contain(_tree.Base).And.Contain("a/deep/missing.txt"),
+                "INV-14 as scoped: a message the helper itself raises names only the handle, so storing it leaks nothing");
         });
     }
 

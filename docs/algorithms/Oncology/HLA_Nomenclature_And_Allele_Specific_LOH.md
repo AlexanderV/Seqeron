@@ -20,7 +20,7 @@ The HLA (human leukocyte antigen) genes are the most polymorphic in the human ge
 
 ### 2.2 Core Model
 
-**Nomenclature grammar** [1][2]: an allele name is `HLA-` + gene + `*` + 2–4 colon-separated numeric fields + optional suffix. Field 1 is the type/allele group, Field 2 the specific HLA protein, Field 3 synonymous coding substitutions, Field 4 non-coding (intron / UTR) differences [1]. "All alleles receive at least a four digit name … the first two sets of digits" → minimum two fields, maximum four [1][2]. "A single leading zero must be added to all fields containing the values 1–9, but beyond that no leading zeros are allowed" [2] → fields have at least two digits and only 01–09 start with a zero. The expression suffix ∈ {N, L, S, C, A, Q} [1]. MICA, MICB and HFE names have a three-digit first field that may stand alone (`MICA*005`); these genes and TAP1/TAP2 carry no `HLA-` prefix [7].
+**Nomenclature grammar** [1][2]: an allele name is `HLA-` + gene + `*` + 2–4 colon-separated numeric fields + optional suffix. Field 1 is the type/allele group, Field 2 the specific HLA protein, Field 3 synonymous coding substitutions, Field 4 non-coding (intron / UTR) differences [1]. "All alleles receive at least a four digit name … the first two sets of digits" → minimum two fields, maximum four [1][2]. "A single leading zero must be added to all fields containing the values 1–9, but beyond that no leading zeros are allowed" [2] → fields have at least two digits and only 01–09 start with a zero. The expression suffix ∈ {N, L, S, C, A, Q} [1]. MICA, MICB and HFE names have a three-digit first field that may stand alone (`MICA*005`); these genes and TAP1/TAP2 carry no `HLA-` prefix [7]. The IPD-IMGT/HLA files list the other genes without the prefix as well (`A*02:01`); the official name is `HLA-A*02:01` [1][7].
 
 **Group codes** [5][6]: `P` after two fields = same protein sequence of the peptide-binding domains; `G` after three fields = same nucleotide sequence of the exons encoding them (exons 2 and 3 for class I, exon 2 for class II). They designate a set of alleles, not an allele.
 
@@ -40,7 +40,7 @@ The HLA (human leukocyte antigen) genes are the most polymorphic in the human ge
 
 | ID | Assumption | Consequence if Violated |
 |----|------------|--------------------------|
-| ASM-01 | Both alleles CN < 0.5 with significant imbalance is reported as homozygous loss, not allele-specific LOH (the source defines a single lost allele as CN < 0.5) [3]. | A genuine homozygous deletion would otherwise be mislabeled as allele-specific LOH. |
+| ASM-01 | Both alleles CN < 0.5 is reported as homozygous loss (`Both`), not allele-specific LOH, at any p value: the source defines a lost allele by CN < 0.5 and applies p < 0.01 only to avoid over-calling LOH [3]. | A genuine homozygous deletion would otherwise be mislabeled as allele-specific LOH. |
 
 ### 2.4 Properties and Invariants
 
@@ -59,7 +59,7 @@ The HLA (human leukocyte antigen) genes are the most polymorphic in the human ge
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| alleleName | string | required | HLA allele name to parse | `HLA-` prefix; `*` gene/field separator; 2–4 digit fields; optional N/L/S/C/A/Q suffix |
+| alleleName | string | required | HLA allele name to parse | `HLA-` prefix (optional for genes of the IPD-IMGT/HLA database); `*` gene/field separator; 2–4 digit fields; optional N/L/S/C/A/Q suffix |
 | groupName | string | required | P or G group code | 2 fields + `P`, or 3 fields + `G` (upper case) |
 | alleleCopyNumber | HlaAlleleCopyNumber | required | Per-allele raw CN + imbalance p | CN finite (may be negative); p ∈ [0, 1] |
 | allele1, allele2 | HlaAlleleCoverage | required | Depth per position and unique-read counts at the mismatch positions | depths ≥ 0, no repeated position |
@@ -77,7 +77,7 @@ The HLA (human leukocyte antigen) genes are the most polymorphic in the human ge
 
 ### 3.3 Preconditions and Validation
 
-`ParseHlaAllele` / `ParseHlaAlleleGroup` throw `ArgumentNullException` for null, `ArgumentException` for empty/whitespace, and `FormatException` for any grammar violation; the `TryParse…` forms return false. Gene, prefix and expression suffix are matched case-insensitively; the group letter is upper case only. The full name with the `HLA-` prefix is required for HLA genes; for MICA, MICB, TAP1, TAP2 and HFE it is optional and dropped from `Name`. `DetectHlaLoh` throws `ArgumentException` for a non-finite copy number or a p value outside [0, 1]. `EstimateHlaAlleleLoss` throws `ArgumentException` for invalid options, negative depths or repeated positions; a locus that cannot be assessed (homozygous, no covered mismatch) returns the reason in `Assessment`.
+`ParseHlaAllele` / `ParseHlaAlleleGroup` throw `ArgumentNullException` for null, `ArgumentException` for empty/whitespace, and `FormatException` for any grammar violation; the `TryParse…` forms return false. Gene, prefix and expression suffix are matched case-insensitively; the group letter is upper case only. The `HLA-` prefix may be left out for the 41 HLA genes of IPD-IMGT/HLA 3.66.0 and is restored in `Name`; any other gene needs it (`CYP2D6*04:01` is not an HLA name). For MICA, MICB, TAP1, TAP2 and HFE it is optional and dropped from `Name`. The same holds for group codes. `DetectHlaLoh` throws `ArgumentException` for a non-finite copy number or a p value outside [0, 1]. `EstimateHlaAlleleLoss` throws `ArgumentException` for invalid options, negative depths or repeated positions; a locus that cannot be assessed (homozygous, no covered mismatch) returns the reason in `Assessment`.
 
 ## 4. Algorithm
 
@@ -149,7 +149,8 @@ The copy-number formulas call the ASCAT helpers of `OncologyAnalyzer.CopyNumberP
 | `HLA-A*02` (single field) | FormatException | Two-field minimum [1][2] |
 | `HLA-A*02:01:01:01:01` (five fields) | FormatException | Four-field maximum [1][2] |
 | `HLA-A*02:01X` | FormatException | X ∉ {N,L,S,C,A,Q} [1] |
-| `A*02:01` | FormatException | Missing `HLA-` prefix [1] |
+| `A*02:01`, `A*01:01P` | valid, `Name` = `HLA-A*02:01`, `HLA-A*01:01P` | Spelling of the release files [7] |
+| `CYP2D6*04:01` | FormatException | No prefix and not a gene of the database [7] |
 | `HLA-A*2:01`, `HLA-A*002:01`, `HLA-A*0201` | FormatException | Padding rule [2] |
 | `HLA-Cw*07:02` | FormatException | Gene symbol `C` since April 2010 [2] |
 | `MICA*005` | valid | One three-digit field [7] |
@@ -158,6 +159,7 @@ The copy-number formulas call the ASCAT helpers of `OncologyAnalyzer.CopyNumberP
 | CN exactly 0.5 | Not lost | Strict `< 0.5` [3] |
 | Imbalance p exactly 0.01 | Not significant → no LOH | Strict `< 0.01` [3] |
 | Low CN but p ≥ 0.01 | No LOH | Over-calling guard [3] |
+| Both CN < 0.5, any p | `Both`, no LOH | ASM-01 |
 
 ### 6.2 Limitations
 

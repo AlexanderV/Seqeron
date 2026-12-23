@@ -23,6 +23,22 @@ public static partial class GffParser
     /// </summary>
     public readonly record struct GapOperation(char Code, int Length);
 
+    /// <summary>
+    /// One operation of a <c>Gap</c> attribute placed on the reference and the target (1-based, inclusive).
+    /// <list type="bullet">
+    /// <item><description><c>M</c>: both ranges are set (an aligned block).</description></item>
+    /// <item><description><c>I</c> (gap in the reference): only the target range is set.</description></item>
+    /// <item><description><c>D</c> (gap in the target): only the reference range is set.</description></item>
+    /// <item><description><c>F</c> (frameshift forward): the reference range holds the skipped nucleotides.</description></item>
+    /// <item><description><c>R</c> (frameshift reverse): the reference range holds the nucleotides stepped back
+    /// over, which the following block reads again.</description></item>
+    /// </list>
+    /// </summary>
+    /// <param name="Code">The operation: M, I, D, F or R.</param>
+    /// <param name="Length">The operation's length as written in <c>Gap</c>.</param>
+    public readonly record struct GapBlock(
+        char Code, int Length, int? ReferenceStart, int? ReferenceEnd, int? TargetStart, int? TargetEnd);
+
     private const string GapCodes = "MIDFR";
 
     /// <summary>
@@ -144,6 +160,106 @@ public static partial class GffParser
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The coordinate blocks of the record's <c>Gap</c> alignment, in the order of the operations, or null when
+    /// <see cref="GetGapResidueWidth"/> is null (no <c>Target</c>/<c>Gap</c>, or they do not match the
+    /// feature's coordinates) or when a block would lie outside the 1-based coordinates 1..2147483647 (frameshifts
+    /// can step past either end although the totals match).
+    /// <para>
+    /// GFF3 Spec v1.26, "Alignments": <c>Gap</c> "is read from left to right" along the reference from the
+    /// feature start and does not change when the match is reverse-complemented; <c>Target</c> always uses the
+    /// target's own coordinates; the feature strand and the <c>Target</c> strand are multiplied together. So
+    /// target positions ascend with the reference for +/+ and -/- and descend from the <c>Target</c> end for
+    /// +/- and -/+ ('.', '?' and an absent <c>Target</c> strand count as '+').
+    /// </para>
+    /// </summary>
+    public static IReadOnlyList<GapBlock>? GetGapBlocks(GffRecord record)
+    {
+        if (GetGapResidueWidth(record) is not { } width)
+            return null;
+
+        var target = GetTarget(record)!.Value;
+        bool reverse = (record.Strand == '-') != (target.Strand == '-');
+        return PlaceGap(GetGap(record)!, record.Start, reverse ? target.End : target.Start, reverse, width);
+    }
+
+    /// <summary>
+    /// Places <c>Gap</c> operations on coordinates (see <see cref="GapBlock"/>).
+    /// </summary>
+    /// <param name="operations">Operations in reference order.</param>
+    /// <param name="referenceStart">1-based reference position of the first operation.</param>
+    /// <param name="targetPosition">1-based target position of the first residue consumed: the lowest one, or
+    /// the highest one when <paramref name="targetReverse"/> is true.</param>
+    /// <param name="targetReverse">True when target positions descend as reference positions ascend.</param>
+    /// <param name="residueWidth">Reference bases per <c>M</c>/<c>D</c> unit (3 for a protein target).</param>
+    /// <exception cref="ArgumentException">An operation code is unknown or a length is below 1.</exception>
+    /// <exception cref="OverflowException">A block lies outside the positions 1..2147483647.</exception>
+    public static IReadOnlyList<GapBlock> MapGap(
+        IEnumerable<GapOperation> operations,
+        int referenceStart,
+        int targetPosition,
+        bool targetReverse = false,
+        int residueWidth = 1)
+    {
+        ArgumentNullException.ThrowIfNull(operations);
+        ArgumentOutOfRangeException.ThrowIfLessThan(residueWidth, 1);
+
+        return PlaceGap(operations, referenceStart, targetPosition, targetReverse, residueWidth)
+            ?? throw new OverflowException($"A Gap block lies outside the positions 1..{int.MaxValue}.");
+    }
+
+    // MapGap; null when a block lies outside 1..int.MaxValue.
+    private static IReadOnlyList<GapBlock>? PlaceGap(
+        IEnumerable<GapOperation> operations, int referenceStart, int targetPosition, bool targetReverse, int residueWidth)
+    {
+        var blocks = new List<GapBlock>();
+        long reference = referenceStart, target = targetPosition;
+        int step = targetReverse ? -1 : 1;
+        foreach (var (code, length) in operations)
+        {
+            if (!GapCodes.Contains(code) || length < 1)
+                throw new ArgumentException($"'{code}{length}' is not a Gap operation.", nameof(operations));
+
+            long referenceLength = code switch
+            {
+                'M' or 'D' => (long)residueWidth * length,
+                'I' => 0,
+                _ => length // frameshifts are in nucleotides
+            };
+            long targetLength = code is 'M' or 'I' ? length : 0;
+
+            if (code == 'R')
+                reference -= length;
+
+            int? refStart = null, refEnd = null, targetStart = null, targetEnd = null;
+            if (referenceLength > 0)
+            {
+                long last = reference + referenceLength - 1;
+                if (reference < 1 || last > int.MaxValue)
+                    return null;
+                refStart = (int)reference;
+                refEnd = (int)last;
+            }
+
+            if (targetLength > 0)
+            {
+                long last = target + step * (targetLength - 1);
+                if (Math.Min(target, last) < 1 || Math.Max(target, last) > int.MaxValue)
+                    return null;
+                targetStart = (int)Math.Min(target, last);
+                targetEnd = (int)Math.Max(target, last);
+                target = last + step;
+            }
+
+            if (code != 'R')
+                reference += referenceLength;
+
+            blocks.Add(new GapBlock(code, length, refStart, refEnd, targetStart, targetEnd));
+        }
+
+        return blocks;
     }
 
     #endregion

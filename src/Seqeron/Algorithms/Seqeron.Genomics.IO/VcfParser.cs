@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO.Compression;
 using System.Text;
 
 namespace Seqeron.Genomics.IO;
@@ -115,25 +114,16 @@ public static partial class VcfParser
             return text.ToString();
         }
 
-        using var reader = new StreamReader(OpenDecompressed(filePath));
+        using var reader = CompressedTextInput.OpenText(filePath);
         return reader.ReadToEnd();
     }
 
     private static bool IsBcfContent(string filePath)
     {
-        using var stream = OpenDecompressed(filePath);
+        using var stream = CompressedTextInput.OpenDetected(filePath);
         Span<byte> magic = stackalloc byte[3];
         return stream.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false) == magic.Length
             && magic.SequenceEqual("BCF"u8);
-    }
-
-    private static Stream OpenDecompressed(string filePath)
-    {
-        Stream stream = File.OpenRead(filePath);
-        int first = stream.ReadByte();
-        int second = stream.ReadByte();
-        stream.Position = 0;
-        return first == 0x1f && second == 0x8b ? new GZipStream(stream, CompressionMode.Decompress) : stream;
     }
 
     /// <summary>
@@ -1117,7 +1107,7 @@ public static partial class VcfParser
         return value.ToString("R", CultureInfo.InvariantCulture);
     }
 
-    private static string FormatRecord(VcfRecord record, string[] sampleNames, HashSet<string> valueKeys)
+    internal static string FormatRecord(VcfRecord record, string[] sampleNames, HashSet<string> valueKeys)
     {
         var parts = new List<string>
         {

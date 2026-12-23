@@ -5,7 +5,7 @@
 | Algorithm Group | FileIO |
 | Test Unit ID | PARSE-BED-001 |
 | Related Projects | N/A |
-| Implementation Status | Complete (BEDv1 text BED; bigBed reading) |
+| Implementation Status | Complete (BEDv1 text BED; bigBed reading and writing) |
 | Last Reviewed | 2026-12-22 (B20 review, F12-F20) |
 
 ## 1. Overview
@@ -146,6 +146,12 @@ exonEnd   = exonStart + blockSizes[i]
 
 ## 5. Implementation Notes
 
+### 5.0 Compressed input
+
+A file that starts with the gzip magic is decompressed (as zlib `gzopen` and htslib). A truncated or corrupt one is
+an `InvalidDataException`, never a shorter result; a BGZF file must end with its end-of-file marker block
+(see [VCF_Parsing.md](VCF_Parsing.md) 5.4).
+
 ### 5.1 Location and Entry Points
 
 **Implementation location:** [BedParser.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BedParser.cs)
@@ -183,12 +189,12 @@ Indexed region queries on BGZF-compressed BED files with a tabix or CSI index re
 
 **Differences kept on purpose (documented, not simplifications):**
 
-- Zero-length features are treated as the empty half-open interval in merge/intersect/subtract. bedtools widens a zero-length feature by one base on each side (`merge` of `chr1 25 30` and `chr1 30 30` gives `25 31`; `intersect` of `chr1 0 10` with `chr1 10 10` reports `10 10`); that is a bedtools convention, not part of BEDv1.
-- Score outside 0-1000 is clamped (kent `BED_FIX_SCORE`) and a non-integer score is read as no score, where `bedToBigBed` rejects the line.
+- Zero-length features are by default the empty half-open interval in merge/intersect/subtract. The `widenZeroLength` overloads of `MergeOverlapping`, `Intersect` and `Subtract` reproduce bedtools 2.31.1 (`Record::adjustZeroLength`: start-1, end+1): a merged cluster of two or more reports widened coordinates, a single-member cluster and a zero-length `-a` feature keep their own, a zero-length `-a` feature is removed by `subtract` only when fully covered.
+- By default a score outside 0-1000 is clamped (kent `BED_FIX_SCORE`) and a non-integer score is read as no score. `BedScoreRule.Strict` rejects such lines as `bedToBigBed` does.
 
 **Not implemented:**
 
-- Writing bigBed and AutoSQL (`.as`) validation of custom fields (the embedded autoSql text is returned as is); **users should rely on:** UCSC `bedToBigBed` for those workflows.
+- bigBed writing: `.bz2` and `.Z` input files (kent pipes them through `bzip2 -dc` / `gzip -dc`; .NET has no bzip2 or LZW decoder: `System.IO.Compression` offers Deflate, GZip, ZLib, Brotli and Zip only), which are rejected with `InvalidDataException`, and remote URLs (`-udcDir`); **users should rely on:** UCSC `bedToBigBed`, or decompress first.
 
 ## 6. Edge Cases and Limitations
 
@@ -211,11 +217,36 @@ Coordinates, thick bounds and block values are signed 64-bit (`BedRecord`, `Geno
 
 ### 7.1 bigBed Reading
 
-`BigBedReader` reads the binary indexed form of BED (Kent et al. 2010; layout as in kent `bbiFile.h`, `bPlusTree.c`, `cirTree.c`, `bigBed.c`): 64-byte header (magic `0x8789F2EB`, either byte order), zero-terminated autoSql text, chromosome B+ tree (`0x78CA8C91`), R-tree index (`0x2468ACE0`) and data blocks of `chromId, start, end, rest\0`, zlib-compressed when `uncompressBufSize > 0`. A region query is kent `bigBedIntervalQuery`: items with `start < qEnd && end > qStart`, plus zero-length items touching either end; an unknown `chr`-prefixed name is retried without the prefix. `ReadRecords`/`QueryRecords` read the first `definedFieldCount` columns (BED3-BED9 or BED12) by the `BedParser` field rules, so they equal parsing the `bigBedToBed` output; custom columns are in `BigBedItem.Rest`; an item that breaks a BED rule raises `InvalidDataException`. bigBed coordinates are unsigned 32-bit. Zoom levels, total summary and extra name indexes are not read.
+`BigBedReader` reads the binary indexed form of BED (Kent et al. 2010; layout as in kent `bbiFile.h`, `bPlusTree.c`, `cirTree.c`, `bigBed.c`): 64-byte header (magic `0x8789F2EB`, either byte order), zero-terminated autoSql text, chromosome B+ tree (`0x78CA8C91`), R-tree index (`0x2468ACE0`) and data blocks of `chromId, start, end, rest\0`, zlib-compressed when `uncompressBufSize > 0`. A region query is kent `bigBedIntervalQuery`: items with `start < qEnd && end > qStart`, plus zero-length items touching either end; an unknown `chr`-prefixed name is retried without the prefix. `ReadRecords`/`QueryRecords` read the first `definedFieldCount` columns (BED3-BED9 or BED12) by the `BedParser` field rules, so they equal parsing the `bigBedToBed` output; custom columns are in `BigBedItem.Rest`; an item that breaks a BED rule raises `InvalidDataException`. bigBed coordinates are unsigned 32-bit. `ZoomLevels` / `ReadZoomRecords` read the reduced-resolution records, `ReadTotalSummary` the whole-file summary (version 1 files: from the coarsest zoom), `Summarize` returns the values of `bigBedSummary` (kent `bbiSummaryArray`: the zoom level closest below half a bin, else the items; coverage, mean, min, max, std), `GetIndexedFields` / `QueryByName` use the extra B+ tree indexes (`bigBedNamedItems`). `AutoSqlDefinition` parses autoSql (kent `asParse.c`); `GetFieldNames` / `GetNamedFields` / `ValidateItem` name and check columns by the embedded definition, with the `bedToBigBed -as` rules (integer ranges, floats as `strtod`, string length, array counts; char, enum, set, lstring and object values are not checked, as there).
+
+### 7.2 bigBed Writing
+
+`BigBedWriter.Write` (MCP `bigbed_write`) is a port of kent `bedToBigBed` (`bedToBigBed.c`, `bbiWrite.c`, `bPlusTree.c`, `cirTree.c`, `rangeTree.c`, `basicBed.c`): header, autoSql (given text verbatim, else `bedAsDef`), total summary, chromosome B+ tree (ids are name ranks), data blocks of at most `ItemsPerSlot` (512) items, R-tree of `BlockSize` (256), up to 10 coverage-depth zoom levels and `-extraIndex` name indexes. Input rules are those of `bedToBigBed`: the items of a chromosome together and sorted by start, ends within `chrom.sizes`, standard columns by the BED rules, custom columns by their autoSql types, and `DefinedFieldCount` (`-type`) required with autoSql. Invalid input throws before the file is created.
+
+`ReadBedItems` reads BED text as `bedToBigBed` does (kent `lineFileChopNext` / `lineFileChopCharNext`, `chopByWhite`, `chopByChar`): the first CR or LF decides the line ending (LF, CRLF, CR); empty and `#` lines are skipped (white-space-only lines and indented comments only before the first item when the separator is a tab); every line has the column count of the first. Without `TabSeparated` columns are runs of non-white characters (space, tab, VT, FF, CR, LF); with it they are split at single tabs, so a fourth column may be empty (BED4, `BigBedItem.HasEmptyName`). Lines `bedToBigBed` fails on throw `InvalidDataException`: track / browser lines (and a chromosome name starting with `track` / `browser` on the first line), leading white space without `-tab`, a byte order mark (it is part of the name), a NUL.
+
+| `bedToBigBed` option | Library | MCP `bigbed_write` |
+|---|---|---|
+| `-tab` | `BigBedInputOptions.TabSeparated` | `tabSeparated` |
+| `-sort` | `BigBedInputOptions.Sort` (order of `LC_ALL=C sort -k1,1 -k2,2n`, ties by the whole line) | `sort` |
+| `-allow1bpOverlap` | `BigBedWriteOptions.AllowOneBaseOverlap` | `allow1bpOverlap` |
+| `-sizesIs2Bit` | `BigBedWriter.ReadTwoBitSizes` | `sizesIs2Bit` |
+| `-sizesIsChromAliasBb` | `BigBedChromosomeAliases.Open` (kent `bbiAlias.c`) | `sizesIsChromAliasBb` |
+| `-fixScores` | `BigBedWriteOptions.FixScores` | `fixScores` |
+
+Compressed files (kent `linefile.c`, chosen by the name): `ReadBedItems(path)` and `ReadChromosomeSizes(path)` decompress `.gz` as `gzip -dc` does (concatenated members and zero padding accepted; a truncated file, a wrong CRC or trailing data is an error, which `GZipStream` alone does not report) and `.zip` archives of one entry.
+
+`-fixScores` stores 0 for a score that is not all digits and 1000 for one above 1000 when column 5 is a standard BED column. kent 2.10 differs in two cases, not copied: a score that is the last column is stored unchanged (so the file can hold `5000` or `foo`), and with fewer than five standard columns a custom column 5 is overwritten with 0.
+
+Names and columns need not be UTF-8: bytes are kept, as kent keeps them. A byte that is not part of a UTF-8 sequence reads as the lone surrogate U+DC80..U+DCFF (`BigBedText`), and `BigBedText.GetBytes` gives the bytes back; this holds for `ReadBedItems(path)`, chromosome sizes, `.2bit` names and `BigBedReader`. A `TextReader` given by the caller has already decoded its bytes.
+
+Without `DefinedFieldCount` empty input is an error (`bedToBigBed`: "is empty"); with it an empty bigBed is written. With `DefinedFieldCount` further columns are custom (`-type=bedN+m`). `ReadRecords` accepts blocks that overlap by one base, as `-allow1bpOverlap` stores them (a bigBed does not record the option). With `Compress = false` the file is byte-identical to `bedToBigBed -unc`; with compression only the zlib streams differ.
+
+Further differences from `bedToBigBed` v2.10, both where it loses data: a BED15 `expScores` list is stored whole (kent's `sqlFloatArray` splits the string in place and only the first value is written), and no zoom level of more than 2^32 bases per record is written (kent multiplies an `int`; for 1,000 items of 2 Gb it writes a second level 3705030704).
 
 ### 7.3 Related Tests, Evidence, or Documents
 
-- Tests: [BedParserTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BedParserTests.cs), [BedParserSpecConformanceTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BedParserSpecConformanceTests.cs) (oracle-locked: bedToBigBed, bedtools 2.31.1), [BedParserInt64Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BedParserInt64Tests.cs), [BigBedReaderTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BigBedReaderTests.cs) (oracle-locked: bedToBigBed / bigBedToBed)
+- Tests: [BedParserTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BedParserTests.cs), [BedParserSpecConformanceTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BedParserSpecConformanceTests.cs) (oracle-locked: bedToBigBed, bedtools 2.31.1), [BedParserInt64Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BedParserInt64Tests.cs), [BigBedReaderTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BigBedReaderTests.cs) (oracle-locked: bedToBigBed / bigBedToBed), [BinaryWriterTests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/BinaryWriterTests.cs)
 - Related tests: [BedFilterTests.cs](../../../tests/Seqeron/Seqeron.Mcp.Parsers.Tests/BedFilterTests.cs), [BedIntersectTests.cs](../../../tests/Seqeron/Seqeron.Mcp.Parsers.Tests/BedIntersectTests.cs), [BedMergeTests.cs](../../../tests/Seqeron/Seqeron.Mcp.Parsers.Tests/BedMergeTests.cs)
 - Test specification: [PARSE-BED-001.md](../../../tests/TestSpecs/PARSE-BED-001.md)
 

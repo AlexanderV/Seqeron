@@ -30,8 +30,26 @@ public class FilterSvsTests
     {
         // StructuralVariantAnalyzer.FilterSVs keeps SVs with quality>=minQuality (20), support>=minSupport (2),
         // and length within [minLength (50), maxLength (1e8)].
-        var result = AnnotationTools.FilterSvs(Variants());
+        var result = AnnotationTools.FilterSvs(Variants(), minQuality: 20, minSupport: 2);
         Assert.That(result.Variants.Select(v => v.Id), Is.EquivalentTo(new[] { "pass" }));
+    }
+
+    [Test]
+    public void FilterSvs_Defaults_FilterOnlyByTheSvSizeDefinition()
+    {
+        // Quality/support scales differ between callers: off by default; 50 bp is the indel/SV boundary.
+        var result = AnnotationTools.FilterSvs(Variants());
+        Assert.That(result.Variants.Select(v => v.Id), Is.EquivalentTo(new[] { "pass", "lowqual", "lowsupp" }));
+    }
+
+    [Test]
+    public void IdentifyCnvs_ThenFilterSvs_KeepsCnvSupportedByFewProbes()
+    {
+        var segments = new List<CopyNumberSegmentDto> { new("chr1", 1000, 6000, -1.0, 1, 0.5, 1) };
+
+        var cnvs = AnnotationTools.IdentifyCnvs(segments).Variants;
+
+        Assert.That(AnnotationTools.FilterSvs(cnvs).Variants, Has.Count.EqualTo(1));
     }
 
     [Test]

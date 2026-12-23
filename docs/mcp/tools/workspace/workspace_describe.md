@@ -52,6 +52,7 @@ followed is rejected before the file system is touched. A directory or a missing
 | 1001 | Invalid workspace handle: … (`ParentSegment`, `Absolute`, `DriveOrUnc`, `Backslash`, `EmptySegment`, `DotSegment`, `IllegalCharacter`, `TrailingDotOrSpace`, `ReservedDeviceName`, `ReservedPath`, `EscapesRoot`) |
 | 1001 | No file at '<handle>'. |
 | 1001 | The file '<handle>' cannot be read. |
+| 1001 | '<handle>' is not a regular file (a pipe, socket or device node is never read or written through a handle). |
 
 ## Examples
 

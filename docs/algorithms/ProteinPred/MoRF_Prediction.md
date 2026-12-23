@@ -100,7 +100,7 @@ reference `iupred2a_lib.py`.
 
 | Aspect | This dip heuristic | ANCHOR2 (`PredictAnchor2`) / MoRFchibi |
 |--------|--------------------|------------------------------------------|
-| Input features | Single composition scale (TOP-IDP) | Pairwise-energy model (ANCHOR2) / ML (MoRFchibi, not implemented) |
+| Input features | Single composition scale (TOP-IDP) | Pairwise-energy model (ANCHOR2) / CNN ensemble (MoRFchibi 2.0, `PredictMoRFchibi`, caller-supplied MC2 weights) |
 | Output | Dip coordinates + depth score | Per-residue MoRF propensity |
 | Accuracy | Coarse first-pass | Substantially higher [1] |
 
@@ -191,10 +191,10 @@ repository suffix tree is **not applicable** to this unit.
 
 **Not implemented:**
 
-- MoRF subtype classification (α/β/ι); **users should rely on:** structural data or dedicated predictors
-  (MoRFchibi, ANCHOR2).
-- Trained machine-learning MoRF propensity (MoRFchibi); ANCHOR2 is implemented (`PredictAnchor2`) given
-  the user's licensed IUPred2A tables.
+- MoRF subtype classification (α/β/ι); **users should rely on:** structural data.
+- Bundled trained weights: MoRFchibi 2.0 is implemented (`PredictMoRFchibi`, equal to the MC2 PyTorch reference to
+  4.8e-7) but reads the four `MM*.cnn` files and the `Stuff/*.tsv` tables of the caller's clone of NawarMalhis/MC2
+  (the repository has no licence); ANCHOR2 is implemented (`PredictAnchor2`) given the user's licensed IUPred2A tables.
 
 ### 5.4 Deviations and Assumptions (Optional)
 
@@ -256,3 +256,7 @@ score ≈ 0.399608), confirming score monotonicity in dip depth (INV-05).
 5. Oldfield CJ, Cheng Y, Cortese MS, Romero P, Uversky VN, Dunker AK. 2005. Coupled folding and binding with α-helix-forming molecular recognition elements. Biochemistry 44(37):12454–12470. https://pubmed.ncbi.nlm.nih.gov/16156658/
 6. Mészáros B, Erdős G, Dosztányi Z. 2018. IUPred2A: context-dependent prediction of protein disorder as a function of redox state and protein binding. Nucleic Acids Res 46(W1):W329–W337. https://doi.org/10.1093/nar/gky384 ; reference code github.com/doszilab/iupred2a (`iupred2a/iupred2a_lib.py`, academic licence).
 7. Dosztányi Z, Csizmók V, Tompa P, Simon I. 2005. The pairwise energy content estimated from amino acid composition discriminates between folded and intrinsically unstructured proteins. J Mol Biol 347:827–839.
+
+## MCP exposure
+
+`PredictAnchor2` / `PredictMoRFsAnchor2` are the MCP tools `predict_anchor2` / `predict_morfs_anchor2` (caller-supplied IUPred2A tables).

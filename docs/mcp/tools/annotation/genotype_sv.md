@@ -16,7 +16,7 @@ Genotype a structural variant from supporting-read counts.
 
 Genotypes with the Bayesian model of SVTyper (`bayes_gt`): probability of an alternate read 0.001 / 0.5 / 0.9
 for 0/0, 0/1, 1/1 (0.01 / 0.2 / 1/3 for duplications). `quality` is GQ = min(200, floor(10 x log10 likelihood
-difference between the two best genotypes)). `totalReads` = 0 or `refReads + altReads` = 0 gives `./.`.
+difference between the two best genotypes)). `refReads + altReads` = 0 gives `./.` (SVTyper); `totalReads` is informational.
 
 ## Core Documentation Reference
 
@@ -29,7 +29,7 @@ difference between the two best genotypes)). `totalReads` = 0 or `refReads + alt
 | `sv` | object | Yes | Structural variant to genotype |
 | `refReads` | integer | Yes | Reference-supporting reads (≥ 0) |
 | `altReads` | integer | Yes | Alternate-supporting reads (≥ 0) |
-| `totalReads` | integer | Yes | Total reads spanning the locus (≥ 0) |
+| `totalReads` | integer | No | Depth at the locus (≥ 0, default 0); not used by the genotype model |
 
 ## Output Schema
 

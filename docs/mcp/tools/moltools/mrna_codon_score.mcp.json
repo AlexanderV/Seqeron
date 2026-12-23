@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mrna_codon_score",
+  "serverName": "MolTools",
+  "version": "1.0.0",
+  "stability": "experimental",
+  "methodId": "MrnaCodonStructure.CalculateObjective",
+  "docRef": "Seqeron.Genomics.MolTools/MrnaCodonStructure.cs#L171",
+  "description": "Dangle-free Turner 2004 MFE, sum of ln w and CAI = exp(mean ln w) over ALL codons including Met, Trp and the stop (w = f / f_max within the synonymous family; differs from the Sharp-Li / CodonW CAI of cai_from_organism_table), and the objective MFE - lambda * sum ln w. At most 6000 nt, length a multiple of 3. Research-grade, alpha, not for clinical or diagnostic use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "coding_sequence": {
+        "type": "string",
+        "description": "Coding sequence (DNA or RNA; T read as U), length a multiple of 3, at most 6000 nt."
+      },
+      "target_organism": {
+        "type": "object",
+        "description": "Codon usage: preset id (EColiK12 | Yeast | Human) or inline custom table of all 64 RNA codons with positive frequencies."
+      },
+      "lambda": {
+        "type": "number",
+        "description": "Weight of the codon-adaptation term (finite; default 0)."
+      }
+    },
+    "required": [
+      "coding_sequence",
+      "target_organism"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "mfe": {
+        "type": "number",
+        "description": "Dangle-free MFE, kcal/mol."
+      },
+      "cai": {
+        "type": "number",
+        "description": "CAI over all codons."
+      },
+      "sumLogAdaptiveness": {
+        "type": "number",
+        "description": "Sum of ln w."
+      },
+      "objective": {
+        "type": "number",
+        "description": "mfe - lambda * sumLogAdaptiveness."
+      },
+      "lambda": {
+        "type": "number",
+        "description": "Echo of lambda."
+      },
+      "codons": {
+        "type": "integer",
+        "description": "Number of codons."
+      }
+    },
+    "required": [
+      "mfe",
+      "cai",
+      "sumLogAdaptiveness",
+      "objective",
+      "lambda",
+      "codons"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Coding sequence cannot be null or empty."
+    },
+    {
+      "code": 1002,
+      "message": "Length not a multiple of 3, an unknown codon, or a table that is not 64 positive codon frequencies."
+    },
+    {
+      "code": 1003,
+      "message": "lambda is not finite."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Score a coding sequence with the LinearDesign objective (MFE, CAI, MFE - lambda * sum ln w).",
+      "input": {
+        "coding_sequence": "AUGCCAAACACCCUGGCAUGCCCC",
+        "target_organism": {
+          "preset": "Human"
+        },
+        "lambda": 3.0
+      },
+      "output": {
+        "mfe": -6.0,
+        "cai": 0.9177,
+        "sumLogAdaptiveness": -0.6869,
+        "objective": -3.9393,
+        "lambda": 3.0,
+        "codons": 8
+      }
+    }
+  ]
+}

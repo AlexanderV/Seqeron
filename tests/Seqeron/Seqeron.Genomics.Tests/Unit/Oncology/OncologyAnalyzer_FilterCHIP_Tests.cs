@@ -12,6 +12,9 @@
 
 namespace Seqeron.Genomics.Tests.Unit.Oncology;
 
+using CfOrigin = Seqeron.Genomics.Oncology.OncologyAnalyzer.CfDnaOrigin;
+using CfSource = Seqeron.Genomics.Oncology.OncologyAnalyzer.CfDnaSource;
+
 [TestFixture]
 public class OncologyAnalyzer_FilterCHIP_Tests
 {
@@ -757,7 +760,7 @@ public class OncologyAnalyzer_FilterCHIP_Tests
     [TestCase(50, 199, 0, 1000, OncologyAnalyzer.CfDnaOrigin.LowDepth, 1.000000000000, 128.591133004926, 0)]
     [TestCase(50, 200, 0, 1000, OncologyAnalyzer.CfDnaOrigin.Somatic, 1.000000000000, 127.960784313725, 0)]
     [TestCase(900, 2000, 480, 1000, OncologyAnalyzer.CfDnaOrigin.Germline, 0.000000000000, 0.937552281329457, 21.8634008963653)]
-    [TestCase(900, 2000, 150, 999, OncologyAnalyzer.CfDnaOrigin.Germline, 0.994908650153, 2.97006644605526, 12.1666065848072)]
+    [TestCase(900, 2000, 150, 999, OncologyAnalyzer.CfDnaOrigin.GermlineAtypical, 0.994908650153, 2.97006644605526, 12.1666065848072)]
     [TestCase(1600, 4000, 300, 2500, OncologyAnalyzer.CfDnaOrigin.WbcMatchedRatio, 0.999999999620, 3.31738460215281, 17.2630601294531)]
     [TestCase(50, 2000, 0, 20, OncologyAnalyzer.CfDnaOrigin.Ambiguous, 0.234875834763, 0.311377245508982, 0)]
     [TestCase(30, 6000, 7, 6000, OncologyAnalyzer.CfDnaOrigin.WbcMatchedRatio, 0.975798346459, 3.55555555555556, 2.33333333333333)]
@@ -864,6 +867,196 @@ public class OncologyAnalyzer_FilterCHIP_Tests
             Assert.That(() => OncologyAnalyzer.CallCfDnaVariantOrigin(valid, new() { WbcNoiseRate = double.NaN }), NUnit.Framework.Throws.ArgumentException);
             Assert.That(() => OncologyAnalyzer.CfDnaExceedsWbcProbability(5, 4, 0, 1), NUnit.Framework.Throws.ArgumentException);
         });
+    }
+
+    // R6 — edge, depth, quality, synonymous, germline and biopsy labels: output of chip_razavi_labels_oracle.R (original
+    // update_filter and label_bio_source; the last column is the bio_source rule of the paper's analysis script).
+    [TestCase(250, 5000, 1, 5000, 100, true, false, false, true, 0, CfOrigin.ReadEdge, CfSource.Noise, CfSource.Noise)]
+    [TestCase(25, 100, 1, 5000, 100, true, false, false, true, 0, CfOrigin.ReadEdge, CfSource.Noise, CfSource.Noise)]
+    [TestCase(50, 199, 0, 1000, 10, false, false, false, true, 0, CfOrigin.LowDepth, CfSource.Noise, CfSource.Noise)]
+    [TestCase(250, 5000, 1, 5000, 59.9, false, false, false, true, 0, CfOrigin.LowQuality, CfSource.Noise, CfSource.Noise)]
+    [TestCase(250, 5000, 1, 5000, 60, false, false, false, true, 0, CfOrigin.Somatic, CfSource.UnknownSource, CfSource.UnknownSource)]
+    [TestCase(2500, 5000, 2500, 5000, 59, false, false, false, true, 0, CfOrigin.LowQuality, CfSource.Noise, CfSource.Noise)]
+    [TestCase(2500, 5000, 2500, 5000, 100, false, true, false, true, 0, CfOrigin.Germline, CfSource.Germline, CfSource.Germline)]
+    [TestCase(2500, 5000, 1500, 5000, 100, false, false, false, true, 0, CfOrigin.GermlineAtypical, CfSource.Germline, CfSource.Germline)]
+    [TestCase(5000, 5000, 4990, 5000, 100, false, false, false, true, 0, CfOrigin.Germline, CfSource.Germline, CfSource.Germline)]
+    [TestCase(250, 5000, 1, 5000, 100, false, true, false, true, 0, CfOrigin.Synonymous, CfSource.Other, CfSource.Other)]
+    [TestCase(250, 5000, 240, 5000, 100, false, true, false, true, 0, CfOrigin.Synonymous, CfSource.Other, CfSource.Other)]
+    [TestCase(250, 5000, 240, 5000, 100, false, false, true, true, 0, CfOrigin.WbcMatchedJoint, CfSource.WbcMatched, CfSource.BiopsyMatched)]
+    [TestCase(250, 5000, 1, 5000, 100, false, false, true, true, 9, CfOrigin.Somatic, CfSource.BiopsyMatched, CfSource.BiopsyMatched)]
+    [TestCase(250, 5000, 1, 5000, 100, false, false, true, false, 9, CfOrigin.Somatic, CfSource.BiopsyMatched, CfSource.BiopsyOnly)]
+    [TestCase(250, 5000, 1, 5000, 100, false, true, true, true, 0, CfOrigin.Synonymous, CfSource.BiopsyMatched, CfSource.BiopsyMatched)]
+    [TestCase(5, 3000, 0, 800, 100, false, false, true, true, 0, CfOrigin.Ambiguous, CfSource.BiopsyMatched, CfSource.BiopsyMatched)]
+    [TestCase(250, 5000, 1, 5000, 100, true, false, true, true, 0, CfOrigin.ReadEdge, CfSource.Noise, CfSource.BiopsyMatched)]
+    [TestCase(2500, 5000, 2500, 5000, 100, false, false, true, true, 0, CfOrigin.Germline, CfSource.Germline, CfSource.BiopsyMatched)]
+    [TestCase(250, 5000, 1, 5000, 100, false, false, false, true, 2, CfOrigin.Somatic, CfSource.UnknownSource, CfSource.UnknownSource)]
+    [TestCase(250, 5000, 1, 5000, 100, false, false, false, true, 3, CfOrigin.Somatic, CfSource.UnknownSource, CfSource.BiopsyReads)]
+    [TestCase(250, 5000, 240, 5000, 100, false, false, false, true, 3, CfOrigin.WbcMatchedJoint, CfSource.WbcMatched, CfSource.WbcMatched)]
+    [TestCase(250, 5000, 100, 5000, 100, false, false, false, true, 3, CfOrigin.WbcMatchedRatio, CfSource.WbcMatched, CfSource.WbcMatched)]
+    public void CallCfDnaVariantOrigin_WithAnnotation_MatchesOriginalRazaviCode(
+        int adCf, int dpCf, int adWbc, int dpWbc, double quality, bool readEdge, bool synonymous, bool inBiopsy, bool inCfDna, int biopsyAltReads,
+        CfOrigin origin, CfSource labelSource, CfSource analysisSource)
+    {
+        var annotation = new OncologyAnalyzer.CfDnaVariantAnnotation
+        {
+            Quality = quality,
+            IsReadEdge = readEdge,
+            IsSynonymous = synonymous,
+            CalledInBiopsy = inBiopsy,
+            CalledInCfDna = inCfDna,
+            BiopsyAltReads = biopsyAltReads,
+        };
+        var variants = new[] { Counts(adCf, dpCf, adWbc, dpWbc) with { Annotation = annotation } };
+
+        OncologyAnalyzer.CfDnaOriginCall analysis = OncologyAnalyzer.CallCfDnaVariantOrigin(variants)[0];
+        OncologyAnalyzer.CfDnaOriginCall label = OncologyAnalyzer.CallCfDnaVariantOrigin(
+            variants, new() { SourceRule = OncologyAnalyzer.CfDnaSourceRule.LabelBioSource })[0];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(analysis.Origin, Is.EqualTo(origin));
+            Assert.That(label.Origin, Is.EqualTo(origin));
+            Assert.That(analysis.Source, Is.EqualTo(analysisSource));
+            Assert.That(label.Source, Is.EqualTo(labelSource));
+        });
+    }
+
+    // R7 — cohort of 25 patients (same oracle): pooled germline statistic; a variant below the posterior threshold in > 5% of the
+    // patients is an artefact in all of them. P25 carries one variant of its own only.
+    [Test]
+    public void CallCfDnaCohortOrigin_MatchesOriginalRazaviCode()
+    {
+        (int Locus, string Patient, int AdCf, int DpCf, int AdWbc, int DpWbc, double Quality, bool Edge, bool Synonymous, bool Biopsy,
+            CfOrigin Origin, CfSource LabelSource, CfSource AnalysisSource, double Deviation, double Recurrence)[] rows =
+        [
+            (1, "P1", 250, 5000, 240, 5000, 100, false, false, false, CfOrigin.Artifact, CfSource.Noise, CfSource.Noise, 0.000955833590641003, 0.08),
+            (1, "P2", 100, 4000, 95, 4000, 100, false, false, true, CfOrigin.Artifact, CfSource.Noise, CfSource.BiopsyMatched, 0.000955833590641003, 0.08),
+            (1, "P3", 250, 5000, 1, 5000, 100, false, false, false, CfOrigin.Artifact, CfSource.Noise, CfSource.Noise, 0.000955833590641003, 0.08),
+            (2, "P1", 250, 5000, 240, 5000, 100, false, false, false, CfOrigin.WbcMatchedJoint, CfSource.WbcMatched, CfSource.WbcMatched, 0.00115178963055599, 0.04),
+            (2, "P4", 250, 5000, 1, 5000, 100, false, false, false, CfOrigin.Somatic, CfSource.UnknownSource, CfSource.UnknownSource, 0.00115178963055599, 0.04),
+            (3, "P5", 2500, 5000, 2400, 5000, 100, false, false, false, CfOrigin.Germline, CfSource.Germline, CfSource.Germline, 0.000300611541352281, 0.12),
+            (3, "P6", 2500, 5000, 2600, 5000, 100, false, false, false, CfOrigin.Germline, CfSource.Germline, CfSource.Germline, 0.000300611541352281, 0.12),
+            (3, "P7", 5000, 5000, 4950, 5000, 100, false, false, false, CfOrigin.Germline, CfSource.Germline, CfSource.Germline, 0.000300611541352281, 0.12),
+            (4, "P8", 2500, 5000, 2500, 5000, 100, false, false, false, CfOrigin.GermlineAtypical, CfSource.Germline, CfSource.Germline, 0.0200060010997201, 0.08),
+            (4, "P9", 2500, 5000, 1500, 5000, 100, false, false, false, CfOrigin.GermlineAtypical, CfSource.Germline, CfSource.Germline, 0.0200060010997201, 0.08),
+            (5, "P10", 2500, 5000, 2500, 5000, 100, false, false, false, CfOrigin.Germline, CfSource.Germline, CfSource.Germline, 0.00426848209422967, 0.24),
+            (5, "P11", 2500, 5000, 2500, 5000, 100, false, false, false, CfOrigin.Germline, CfSource.Germline, CfSource.Germline, 0.00426848209422967, 0.24),
+            (5, "P12", 2500, 5000, 2500, 5000, 100, false, false, false, CfOrigin.Germline, CfSource.Germline, CfSource.Germline, 0.00426848209422967, 0.24),
+            (5, "P13", 2500, 5000, 2500, 5000, 100, false, false, false, CfOrigin.Germline, CfSource.Germline, CfSource.Germline, 0.00426848209422967, 0.24),
+            (5, "P14", 2500, 5000, 2500, 5000, 100, false, false, false, CfOrigin.Germline, CfSource.Germline, CfSource.Germline, 0.00426848209422967, 0.24),
+            (5, "P15", 2500, 5000, 1700, 5000, 100, false, false, false, CfOrigin.Germline, CfSource.Germline, CfSource.Germline, 0.00426848209422967, 0.24),
+            (6, "P16", 250, 5000, 1, 5000, 100, false, false, false, CfOrigin.Somatic, CfSource.UnknownSource, CfSource.UnknownSource, 3.999200119984e-08, 0),
+            (6, "P17", 250, 5000, 1, 5000, 100, false, false, false, CfOrigin.Somatic, CfSource.UnknownSource, CfSource.UnknownSource, 3.999200119984e-08, 0),
+            (6, "P18", 250, 5000, 1, 5000, 100, false, false, false, CfOrigin.Somatic, CfSource.UnknownSource, CfSource.UnknownSource, 3.999200119984e-08, 0),
+            (7, "P19", 250, 5000, 240, 5000, 10, false, false, false, CfOrigin.LowQuality, CfSource.Noise, CfSource.Noise, 0.00153570617674092, 0.08),
+            (7, "P20", 250, 5000, 240, 5000, 100, true, false, false, CfOrigin.ReadEdge, CfSource.Noise, CfSource.Noise, 0.00153570617674092, 0.08),
+            (7, "P21", 250, 5000, 1, 5000, 100, false, true, false, CfOrigin.Artifact, CfSource.Noise, CfSource.Noise, 0.00153570617674092, 0.08),
+            (8, "P22", 2500, 5000, 2500, 5000, 100, false, false, false, CfOrigin.Germline, CfSource.Germline, CfSource.Germline, 8.33166691663611e-10, 0.12),
+            (8, "P23", 5, 3000, 0, 800, 100, false, false, false, CfOrigin.Artifact, CfSource.Noise, CfSource.Noise, 8.33166691663611e-10, 0.12),
+            (8, "P24", 5, 3000, 0, 800, 100, false, false, false, CfOrigin.Artifact, CfSource.Noise, CfSource.Noise, 8.33166691663611e-10, 0.12),
+        ];
+        OncologyAnalyzer.CfDnaCohortVariant[] cohort = PadCohort(25, rows.Select(r => new OncologyAnalyzer.CfDnaCohortVariant(
+            r.Patient,
+            Counts(r.AdCf, r.DpCf, r.AdWbc, r.DpWbc) with
+            {
+                Chromosome = r.Patient is "P1" ? "chr1" : "1",
+                Position = r.Locus,
+                Annotation = new() { Quality = r.Quality, IsReadEdge = r.Edge, IsSynonymous = r.Synonymous, CalledInBiopsy = r.Biopsy },
+            })));
+
+        IReadOnlyList<OncologyAnalyzer.CfDnaCohortCall> analysis = OncologyAnalyzer.CallCfDnaCohortOrigin(cohort);
+        IReadOnlyList<OncologyAnalyzer.CfDnaCohortCall> label = OncologyAnalyzer.CallCfDnaCohortOrigin(
+            cohort, new() { SourceRule = OncologyAnalyzer.CfDnaSourceRule.LabelBioSource });
+
+        Assert.That(analysis, Has.Count.EqualTo(cohort.Length));
+        Assert.Multiple(() =>
+        {
+            for (int i = 0; i < rows.Length; i++)
+            {
+                string row = $"locus {rows[i].Locus}, {rows[i].Patient}";
+                Assert.That(analysis[i].PatientId, Is.EqualTo(rows[i].Patient), row);
+                Assert.That(analysis[i].Call.Counts, Is.EqualTo(cohort[i].Counts), row);
+                Assert.That(analysis[i].Call.Origin, Is.EqualTo(rows[i].Origin), row);
+                Assert.That(label[i].Call.Origin, Is.EqualTo(rows[i].Origin), row);
+                Assert.That(analysis[i].Call.Source, Is.EqualTo(rows[i].AnalysisSource), row);
+                Assert.That(label[i].Call.Source, Is.EqualTo(rows[i].LabelSource), row);
+                Assert.That(analysis[i].GermlineDeviation, Is.EqualTo(rows[i].Deviation).Within(1e-12).Percent, row);
+                Assert.That(analysis[i].WbcFilteredRecurrence, Is.EqualTo(rows[i].Recurrence).Within(1e-14), row);
+            }
+        });
+    }
+
+    // R8 — the recurrence limit is strict (same oracle): 1 of 19 is an artefact, 1 of 20 and 2 of 40 are not.
+    [TestCase(19, 1, CfOrigin.Artifact)]
+    [TestCase(20, 1, CfOrigin.WbcMatchedJoint)]
+    [TestCase(40, 2, CfOrigin.WbcMatchedJoint)]
+    public void CallCfDnaCohortOrigin_RecurrenceBoundary(int patients, int carriers, CfOrigin expected)
+    {
+        OncologyAnalyzer.CfDnaCohortVariant[] cohort = PadCohort(patients, Enumerable.Range(1, carriers)
+            .Select(i => new OncologyAnalyzer.CfDnaCohortVariant($"P{i}", Counts(250, 5000, 240, 5000))));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OncologyAnalyzer.CallCfDnaCohortOrigin(cohort)[0].Call.Origin, Is.EqualTo(expected));
+            Assert.That(OncologyAnalyzer.CallCfDnaCohortOrigin(cohort, new() { MaxWbcFilteredRecurrence = 1 })[0].Call.Origin,
+                Is.EqualTo(CfOrigin.WbcMatchedJoint), "1 switches the rule off");
+        });
+    }
+
+    // R9 — without annotation nothing changes, and an unknown quality score is no low score.
+    [Test]
+    public void CallCfDnaVariantOrigin_EmptyAnnotation_EqualsNone()
+    {
+        foreach ((int adCf, int dpCf, int adWbc, int dpWbc) in new[] { (250, 5000, 1, 5000), (250, 5000, 240, 5000), (5, 3000, 0, 800), (50, 199, 0, 1000) })
+        {
+            OncologyAnalyzer.CfDnaWbcCounts counts = Counts(adCf, dpCf, adWbc, dpWbc);
+            OncologyAnalyzer.CfDnaOriginCall plain = OncologyAnalyzer.CallCfDnaVariantOrigin(new[] { counts })[0];
+            OncologyAnalyzer.CfDnaOriginCall annotated = OncologyAnalyzer.CallCfDnaVariantOrigin(new[] { counts with { Annotation = new() } })[0];
+            Assert.That((annotated.Origin, annotated.Source), Is.EqualTo((plain.Origin, plain.Source)));
+        }
+    }
+
+    [Test]
+    public void CallCfDnaCohortOrigin_InvalidArguments_Throw()
+    {
+        OncologyAnalyzer.CfDnaCohortVariant valid = new("P1", Counts(5, 3000, 0, 3000));
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => OncologyAnalyzer.CallCfDnaCohortOrigin(null!), NUnit.Framework.Throws.ArgumentNullException);
+            Assert.That(OncologyAnalyzer.CallCfDnaCohortOrigin([]), Is.Empty);
+            foreach (OncologyAnalyzer.CfDnaCohortVariant[] bad in new OncologyAnalyzer.CfDnaCohortVariant[][]
+            {
+                [valid, valid],
+                [valid with { PatientId = null! }],
+                [default],
+                [valid with { Counts = valid.Counts with { Chromosome = null! } }],
+                [valid with { Counts = Counts(2, 1, 0, 1) }],
+                [valid with { Counts = valid.Counts with { Annotation = new() { Quality = double.NaN } } }],
+                [valid with { Counts = valid.Counts with { Annotation = new() { BiopsyAltReads = -1 } } }],
+            })
+            {
+                Assert.That(() => OncologyAnalyzer.CallCfDnaCohortOrigin(bad), NUnit.Framework.Throws.ArgumentException);
+            }
+
+            foreach (OncologyAnalyzer.CfDnaOriginModel bad in new OncologyAnalyzer.CfDnaOriginModel[]
+            {
+                new() { MinQuality = double.NaN }, new() { MaxGermlineDeviation = double.NaN }, new() { MaxWbcFilteredRecurrence = double.NaN },
+                new() { BiopsyAltReadCutoff = -1 }, new() { SourceRule = (OncologyAnalyzer.CfDnaSourceRule)9 },
+            })
+            {
+                Assert.That(() => OncologyAnalyzer.CallCfDnaCohortOrigin([valid], bad), NUnit.Framework.Throws.ArgumentException);
+            }
+        });
+    }
+
+    // Adds patients with one variant of their own until the cohort has the given number of patients.
+    private static OncologyAnalyzer.CfDnaCohortVariant[] PadCohort(int patients, IEnumerable<OncologyAnalyzer.CfDnaCohortVariant> variants)
+    {
+        List<OncologyAnalyzer.CfDnaCohortVariant> cohort = variants.ToList();
+        HashSet<string> present = cohort.Select(v => v.PatientId).ToHashSet();
+        cohort.AddRange(Enumerable.Range(1, patients).Where(i => !present.Contains($"P{i}")).Select(i =>
+            new OncologyAnalyzer.CfDnaCohortVariant($"P{i}", Counts(250, 5000, 1, 5000) with { Position = 1000 + i })));
+        return cohort.ToArray();
     }
 
     #endregion

@@ -49,7 +49,13 @@ public static class MrnaModifiedNucleosides
         _ => throw new ArgumentOutOfRangeException(nameof(nucleoside)),
     };
 
-    private static string Normalize(string rna) => rna.ToUpperInvariant().Replace('T', 'U');
+    private static string Normalize(string rna)
+    {
+        string s = rna.ToUpperInvariant().Replace('T', 'U');
+        if (s.Contains('P'))
+            throw new ArgumentException("'P' is the ViennaRNA notation of pseudouridine, not a nucleotide: pass U and list the modification.", nameof(rna));
+        return s;
+    }
 
     /// <summary>
     /// Marks a fraction of the parent bases (all for 1.0, none for 0) with <paramref name="nucleoside"/>; count =
@@ -134,6 +140,8 @@ public static class MrnaModifiedNucleosides
                 case 'P': sb.Append('U'); mods.Add(new(i, ModifiedNucleoside.Pseudouridine)); break;
                 case '1': sb.Append('U'); mods.Add(new(i, ModifiedNucleoside.N1MethylPseudouridine)); break;
                 case '?': sb.Append('C'); mods.Add(new(i, ModifiedNucleoside.FiveMethylcytidine)); break;
+                case 'p':
+                    throw new ArgumentException("Lower-case 'p' is not a modified-base code; the ViennaRNA codes are P, 1 and ?.", nameof(text));
                 default: sb.Append(char.ToUpperInvariant(ch) == 'T' ? 'U' : char.ToUpperInvariant(ch)); break;
             }
         }
@@ -214,8 +222,9 @@ public static class MrnaModifiedNucleosides
 
     /// <summary>
     /// Free energy of a given structure with Psi: the Turner 2004 energy (Psi read as U, <see cref="RnaSecondaryStructure.CalculateFreeEnergy"/>)
-    /// plus the substitution of every stack that contains a Psi-A pair next to a Watson-Crick pair by its Table 3 value and of every
-    /// exterior-loop / multiloop helix end closed by a Psi-A pair by 0.31 instead of 0.45 (Hudson et al. 2013; the replacement
+    /// plus the substitution of every stack (and single-nucleotide bulge, whose Turner energy is the stack of its two pairs) that
+    /// contains a Psi-A pair next to a Watson-Crick pair by its Table 3 value and of every helix end closed by a Psi-A pair
+    /// (exterior loop, multiloop, hairpin, interior loop other than 1x1, bulge &gt; 1) by 0.31 instead of 0.45 (Hudson et al. 2013; the replacement
     /// ViennaRNA 2.8.0 performs). Un-parameterised Psi contexts keep the Turner value and are counted.
     /// </summary>
     /// <param name="temperature">Only 310.15 K (Table 3 is a 37 C table).</param>
@@ -226,7 +235,7 @@ public static class MrnaModifiedNucleosides
         ArgumentNullException.ThrowIfNull(rna);
         ArgumentNullException.ThrowIfNull(dotBracket);
         ArgumentNullException.ThrowIfNull(mods);
-        if (Math.Abs(temperature - BodyKelvin) > 1e-9)
+        if (double.IsNaN(temperature) || Math.Abs(temperature - BodyKelvin) > 1e-9)
             throw new ArgumentOutOfRangeException(nameof(temperature), "Hudson et al. 2013 Table 3 is a 37 C (310.15 K) table.");
         ValidateModifications(rna, mods);
         RequirePseudouridineOnly(mods);
@@ -280,18 +289,28 @@ public static class MrnaModifiedNucleosides
             if (partner[i] <= i) continue;
             int j = partner[i];
             var br = Branches(i, j);
-            if (br.Count == 1 && br[0].Item1 == i + 1 && br[0].Item2 == j - 1)
+            if (br.Count == 0)
             {
+                Terminal(i, j); // hairpin loop
+            }
+            else if (br.Count == 1 && (br[0].Item1 - i - 1) + (j - br[0].Item2 - 1) <= 1)
+            {
+                // stack, or single-nucleotide bulge (the Turner bulge-1 energy is the stack of the two pairs as if the bulge were absent)
                 var p1 = (c[i], c[j]);
-                var p2 = (c[i + 1], c[j - 1]);
+                var p2 = (c[br[0].Item1], c[br[0].Item2]);
                 if (!IsPsiPair(p1) && !IsPsiPair(p2)) continue;
                 double v = Doublet(p1, p2, out bool psi);
                 if (!psi) { unparam++; continue; }
                 delta += v - Doublet(Unmod(p1), Unmod(p2), out _);
                 stacks++;
             }
-            else if (br.Count >= 2)
+            else if (br.Count == 1 && br[0].Item1 - i == 2 && j - br[0].Item2 == 2)
             {
+                // 1x1 interior loop: its Turner energy is tabulated as a whole (int11) and ViennaRNA 2.8.0 does not touch the end term there
+            }
+            else
+            {
+                // interior loop, bulge > 1 or multiloop: every helix end facing the loop (closing pair and enclosed branches)
                 Terminal(i, j);
                 foreach (var (k, l) in br) Terminal(k, l);
             }

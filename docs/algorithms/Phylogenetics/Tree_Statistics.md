@@ -105,7 +105,11 @@ No traversal in `PhylogeneticAnalyzer` (statistics, Newick read/write, MRCA, pat
 
 **Not implemented:**
 
-- Branch-length depth (`Biopython depths()`); **users should rely on:** `PatristicDistance` / `CalculateTreeLength` for branch-length quantities.
+- (none) - the depth of every node by branch length (Biopython `depths()`) is `GetNodeDepths` (5.5).
+
+### 5.5 Depth of every node (R3-WP-D)
+
+`GetNodeDepths(root, unitBranchLengths = false)` lists every node in preorder with its parent's index and its depth as Biopython 1.89 `Bio.Phylo.BaseTree.TreeMixin.depths()`: the root's depth is its own `BranchLength` (usually 0), every other node's depth is its parent's depth plus its own branch length, or plus 1 with `unitBranchLengths` (the root keeps its own length, as Biopython). Iterative (no recursion). Oracle: `Tree.depths()` on 2,000 random trees (4-40 leaves, with and without branch lengths, polytomies): 78,308 node depths identical (1e-9); fixed values in `PhylogeneticAnalyzer_Consensus_Tests.GetNodeDepths_MatchesBiopython`. MCP: `node_depths`. `GetTreeDepth` stays the edge-count height.
 
 ### 5.4 Deviations and Assumptions (Optional)
 
@@ -125,7 +129,7 @@ No traversal in `PhylogeneticAnalyzer` (statistics, Newick read/write, MRCA, pat
 
 ### 6.2 Limitations
 
-`GetTreeDepth` is topological (edges), not patristic (branch-length) depth.
+`GetTreeDepth` is topological (edges), not patristic (branch-length) depth; use `GetNodeDepths` for the latter.
 
 ## 7. Examples and Related Material (Optional)
 

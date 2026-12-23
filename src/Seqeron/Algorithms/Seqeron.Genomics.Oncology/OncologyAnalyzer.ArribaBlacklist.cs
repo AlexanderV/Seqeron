@@ -392,8 +392,10 @@ public static partial class OncologyAnalyzer
         IReadOnlyList<ArribaFusionEvent> events, IEnumerable<string> blacklistLines, IReadOnlyDictionary<string, int> contigs,
         IReadOnlyDictionary<string, ArribaGene> genes, float evalueCutoff, int maxMateGap)
     {
-        ArgumentNullException.ThrowIfNull(events);
+        CheckArribaEvents(events);
         ArgumentNullException.ThrowIfNull(blacklistLines);
+        ArgumentNullException.ThrowIfNull(contigs);
+        ArgumentNullException.ThrowIfNull(genes);
         var byCoordinate = new Dictionary<(int, int), HashSet<ArribaFusionEvent>>();
         foreach (ArribaFusionEvent f in events)
         {
@@ -419,8 +421,13 @@ public static partial class OncologyAnalyzer
             }
         }
 
-        foreach (string line in blacklistLines)
+        foreach (string? line in blacklistLines)
         {
+            if (line is null)
+            {
+                throw new ArgumentException("A line is null.", nameof(blacklistLines));
+            }
+
             if (line.Length == 0 || line[0] == '#')
             {
                 continue;
@@ -477,12 +484,19 @@ public static partial class OncologyAnalyzer
         IReadOnlyList<ArribaFusionEvent> events, IEnumerable<string> knownFusionLines, IReadOnlyDictionary<string, int> contigs,
         IReadOnlyDictionary<string, ArribaGene> genes, IArribaCoverage coverage, int maxMateGap)
     {
-        ArgumentNullException.ThrowIfNull(events);
+        CheckArribaEvents(events);
         ArgumentNullException.ThrowIfNull(knownFusionLines);
+        ArgumentNullException.ThrowIfNull(contigs);
+        ArgumentNullException.ThrowIfNull(genes);
         ArgumentNullException.ThrowIfNull(coverage);
         var byCoordinate = new Dictionary<(int, int), List<(ArribaBlacklistItem First, ArribaBlacklistItem Second)>>();
-        foreach (string line in knownFusionLines)
+        foreach (string? line in knownFusionLines)
         {
+            if (line is null)
+            {
+                throw new ArgumentException("A line is null.", nameof(knownFusionLines));
+            }
+
             if (line.Length == 0 || line[0] == '#')
             {
                 continue;

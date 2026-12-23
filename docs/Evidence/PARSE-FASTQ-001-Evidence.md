@@ -169,3 +169,8 @@ GATTTGGGGTTCAAAGCAGTATCGATCAAATAGTAAATCCATTTGTTCAACTCACAGTTT
 4. Biopython 1.88 `Bio/SeqIO/QualityIO.py` (installed package source, read 2026-09-28).
 5. FastQC `PhredEncoding.java`, `PerBaseQualityScores.java` — https://raw.githubusercontent.com/s-andrews/FastQC/master/uk/ac/babraham/FastQC/Sequence/QualityEncoding/PhredEncoding.java
 6. cutadapt 5.2 (PyPI), run locally.
+
+## Compressed input (B20 R3-WP5, F131, F133)
+
+A gzip FASTQ threw on the magic bytes. pysam 0.24.1 `FastxFile` reads 4000 of 4000 records of a gzip FASTQ and
+raises on the file cut at half, 9 and 4 bytes before its end.

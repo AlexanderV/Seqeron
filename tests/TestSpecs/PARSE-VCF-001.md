@@ -269,3 +269,34 @@ Fixtures `TestData/Htslib` and expected values from htslib / bcftools 1.24 (pysa
 | `TabixIndex_Load_ReadsTabixAndCsiLayouts` | index layout, wrong index kinds, missing index |
 | `BgzfReader_...` (2) | virtual offsets, EOF marker, CRC, truncation, plain gzip rejected |
 
+## Audit R2-WP3 tests
+
+`VcfParser_HeaderValidation_Tests`: VCF 4.3 §1.4-1.5 header rules, verdicts checked with EBI vcf-validator 0.10.2.
+
+## Audit R2-WP4 tests
+
+`BinaryWriterTests` (BGZF blocks and EOF marker; TBI/CSI equal to htslib's; BCF bytes of `bcftools view`; unsorted, TBI-limit and undeclared-name errors); MCP `BinaryWriteToolTests`.
+
+## Audit R3-WP1: file and record rules of `Validate`
+
+`Unit/IO/VcfParser_FileRecordRules_Tests.cs` (verdicts from VCF 4.3 §1.2/§1.6 and EBI vcf-validator 0.10.2):
+empty file; missing final newline; lone CR and control characters (4.3+); BOM (UTF-8, gzip, UTF-16) and
+non-UTF-8 bytes through `ValidateFile`; unsorted POS and split CHROM blocks (`<1>` = `1`); repeated ALT, ALT =
+REF, repeated variant (symbolic alleles exempt); AF, GP, CNP in [0, 1] (GP not for 4.2); INFO CIGAR syntax.
+`Unit/Core/CigarTests.cs`: the SAM CIGAR grammar, 28-bit lengths, clip placement, query/reference lengths.
+
+
+## Audit R3-WP3: version-dependent rules of `Validate`
+
+`Unit/IO/VcfParser_VersionRules_Tests.cs`: reserved definitions of 4.1-4.4 and FORMAT Number P/LR/M; assembly /
+pedigreeDB URLs, META, SAMPLE, PEDIGREE, ALT subtype prefixes; VCF 4.4 SVLEN, SVCLAIM, intervals, tandem repeats,
+CICN and PSL/PSO. Verdicts equal EBI vcf-validator 0.10.2 except RUS alphabet, CIRB/CIPOS/CIEND bounds and PS with
+PSL, which the 4.4 text requires and that tool accepts.
+
+## Truncated input and reserved values (F131-F136)
+
+- `CompressedInput_Truncation_Tests`: every file reader (VCF, BCF, FASTA, FASTQ, GFF, BED, GenBank, EMBL, indexed
+  readers, tabix index, bigBed) reads whole gzip / BGZF input and raises `InvalidDataException` on cuts at several
+  offsets, a wrong CRC, trailing data and corrupt blocks.
+- `VcfParser_ReservedValueRules_Tests`: SVTYPE, SVLEN before 4.4, AA / INFO characters, END, VCF 4.5 definitions
+  and local alleles.

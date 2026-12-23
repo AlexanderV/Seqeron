@@ -18,7 +18,8 @@ public enum JobState
 /// <summary>Last accepted progress report (MCP progress notification: progress, optional total, optional message).</summary>
 public sealed record JobProgress(double Progress, double? Total, string? Message);
 
-/// <summary>Point-in-time view of a job.</summary>
+/// <summary>Point-in-time view of a job. <see cref="Outputs"/> is never null: a work function that returns null is
+/// recorded as having produced no handles.</summary>
 public sealed record JobSnapshot(string JobId, string Tool, JobState State, JobProgress? Progress,
     IReadOnlyList<FileHandle> Outputs, string? Error, DateTimeOffset CreatedAt, DateTimeOffset? FinishedAt);
 
@@ -136,7 +137,9 @@ public sealed class JobManager
         try
         {
             IReadOnlyList<FileHandle> outputs = await work(job, job.Token).ConfigureAwait(false);
-            job.Finish(JobState.Completed, outputs, null, _clock.GetUtcNow());
+            // JobSnapshot.Outputs is non-nullable and is serialized into a job_status payload, so a work function that
+            // returns null still leaves an empty list instead of a NullReferenceException in the consumer.
+            job.Finish(JobState.Completed, outputs ?? Array.Empty<FileHandle>(), null, _clock.GetUtcNow());
         }
         catch (OperationCanceledException) when (job.Token.IsCancellationRequested)
         {

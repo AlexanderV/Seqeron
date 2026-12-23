@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "vcf_query_region",
+  "serverName": "Parsers",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "IndexedVcfReader.Query",
+  "docRef": "Seqeron.Genomics.IO/IndexedVcfReader.cs#L12",
+  "description": "Records of a BGZF-compressed VCF (.tbi/.csi) or BCF (.csi) file that overlap a region, as bcftools view -r chrom:start-end (1-based, inclusive). A non-finite QUAL is returned as null.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "filePath": {
+        "description": "Path of the .vcf.gz or .bcf file",
+        "type": "string"
+      },
+      "chrom": {
+        "description": "Contig name; an unknown contig gives no records",
+        "type": "string"
+      },
+      "start": {
+        "description": "Region start, 1-based, inclusive (default 1)",
+        "type": "integer",
+        "default": 1
+      },
+      "end": {
+        "description": "Region end, inclusive (default: end of the contig)",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "indexPath": {
+        "description": "Index path; default: the .csi or .tbi file next to filePath",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "maxRecords": {
+        "description": "Maximum number of records returned (default 1000)",
+        "type": "integer",
+        "default": 1000
+      }
+    },
+    "required": [
+      "filePath",
+      "chrom"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "fileFormat": {
+        "type": "string",
+        "description": "##fileformat"
+      },
+      "sampleNames": {
+        "type": "array",
+        "description": "Sample names"
+      },
+      "records": {
+        "type": "array",
+        "description": "As vcf_parse records, plus format[] and samples[]"
+      },
+      "count": {
+        "type": "integer",
+        "description": "Records returned"
+      },
+      "truncated": {
+        "type": "boolean",
+        "description": "True when more records follow maxRecords"
+      }
+    },
+    "required": [
+      "fileFormat",
+      "sampleNames",
+      "records",
+      "count",
+      "truncated"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "File not found"
+    },
+    {
+      "code": 1002,
+      "message": "start must be at least 1"
+    },
+    {
+      "code": 1003,
+      "message": "end must not be before start"
+    },
+    {
+      "code": 1004,
+      "message": "No .csi or .tbi index found"
+    },
+    {
+      "code": 1005,
+      "message": "The index was not built for VCF"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example",
+      "input": {
+        "filePath": "/data/variants.vcf.gz",
+        "chrom": "chr1",
+        "start": 300,
+        "end": 450
+      },
+      "output": {
+        "fileFormat": "VCFv4.4",
+        "sampleNames": [
+          "NA1",
+          "NA2",
+          "NA3"
+        ],
+        "records": [
+          {
+            "chrom": "chr1",
+            "pos": 300,
+            "id": ".",
+            "ref": "C",
+            "alt": [
+              "."
+            ],
+            "qual": 0,
+            "filter": [],
+            "info": {
+              "DP": "."
+            },
+            "variantType": "Reference",
+            "format": [
+              "GT",
+              "DP"
+            ],
+            "samples": [
+              {
+                "GT": "0"
+              },
+              {
+                "GT": ".",
+                "DP": "."
+              },
+              {
+                "GT": "1"
+              }
+            ]
+          },
+          {
+            "chrom": "chr1",
+            "pos": 400,
+            "id": "del",
+            "ref": "N",
+            "alt": [
+              "<DEL>"
+            ],
+            "filter": [],
+            "info": {
+              "SVLEN": "-50000"
+            },
+            "variantType": "Symbolic",
+            "format": [
+              "GT"
+            ],
+            "samples": [
+              {
+                "GT": "0/1"
+              },
+              {
+                "GT": "0/0"
+              },
+              {
+                "GT": "0/0"
+              }
+            ]
+          }
+        ],
+        "count": 2,
+        "truncated": false
+      }
+    }
+  ]
+}
