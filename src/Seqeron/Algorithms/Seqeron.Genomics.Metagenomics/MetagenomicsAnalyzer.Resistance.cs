@@ -475,8 +475,9 @@ public static partial class MetagenomicsAnalyzer
     /// </summary>
     /// <remarks>
     /// The search is <see cref="BlastProteinSearch"/> (composition-based statistics <c>-comp_based_stats 2</c>,
-    /// no SEG filtering, up to 500 models per protein). ORF prediction from contigs and the optional
-    /// <c>--include_nudge</c> rules are not part of this method.
+    /// no SEG filtering, up to 500 models per protein). Variant, overexpression and rRNA models and
+    /// <c>--include_nudge</c>: <see cref="FindResistanceGenesByProteinModels"/> and
+    /// <see cref="FindResistanceGenesByRrnaModels"/>. ORF prediction from contigs is not part of this method.
     /// </remarks>
     /// <param name="proteins">Query proteins; a trailing stop '*' is ignored.</param>
     /// <param name="models">Protein homolog models; those with an empty sequence are ignored.</param>
@@ -496,53 +497,18 @@ public static partial class MetagenomicsAnalyzer
         if (!(maxEValue > 0))
             throw new ArgumentOutOfRangeException(nameof(maxEValue), maxEValue, "The E-value threshold must be positive.");
 
-        return Iterate();
-
-        IEnumerable<RgiHit> Iterate()
-        {
-            var usable = models.Where(m => !string.IsNullOrEmpty(m.ProteinSequence)).ToList();
-            var database = new BlastProteinSearch.Database(usable.Select(m => m.ProteinSequence).ToList());
-            var options = new BlastProteinSearch.Options { MaxEValue = maxEValue };
-
-            foreach (var (geneId, sequence) in proteins)
+        // The protein homolog part of the full RGI protein search (FindResistanceGenesByProteinModels).
+        var homologs = models.Select(m => new RgiModel(RgiModelType.ProteinHomolog,
+            m.Id, m.ProteinSequence, m.Name, m.AntibioticClass, m.BitScoreCutoff)).ToList();
+        return FindResistanceGenesByProteinModels(proteins, homologs, includeLoose, includeNudge: false, maxEValue)
+            .Select(h => new RgiHit(h.QueryId, h.ModelId, h.ResistanceGene, h.AntibioticClass, h.Category,
+                h.BitScore, h.EValue, h.PercentIdentity, h.Coverage)
             {
-                string query = SequenceCase.ToUpperAscii(sequence ?? string.Empty).Trim().TrimEnd('*');
-                if (query.Length == 0)
-                    continue;
-
-                var hits = new List<RgiHit>();
-                foreach (var hsp in database.Search(query, options))
-                {
-                    var model = usable[hsp.SubjectIndex];
-                    int length = model.ProteinSequence.Length;
-                    bool perfect = string.Equals(query, model.ProteinSequence, StringComparison.OrdinalIgnoreCase)
-                        || (hsp.Identities == hsp.Columns && hsp.Columns == length);
-                    var category = hsp.BitScore >= model.BitScoreCutoff ? RgiCategory.Strict : RgiCategory.Loose;
-                    if (perfect)
-                        category = RgiCategory.Perfect;
-
-                    hits.Add(new RgiHit(geneId, model.Id, model.Name, model.AntibioticClass, category,
-                        hsp.BitScore, hsp.EValue, hsp.Identities / (double)hsp.Columns,
-                        (hsp.SubjectEnd - hsp.SubjectStart + 1) / (double)length)
-                    {
-                        QueryStart = hsp.QueryStart + 1,
-                        QueryEnd = hsp.QueryEnd + 1,
-                        SubjectStart = hsp.SubjectStart + 1,
-                        SubjectEnd = hsp.SubjectEnd + 1,
-                    });
-                }
-
-                if (hits.Count == 0)
-                    continue;
-
-                var best = hits.Min(h => h.Category);
-                if (best == RgiCategory.Loose && !includeLoose)
-                    continue;
-
-                foreach (var hit in hits.Where(h => h.Category == best).OrderByDescending(h => h.BitScore))
-                    yield return hit;
-            }
-        }
+                QueryStart = h.QueryStart,
+                QueryEnd = h.QueryEnd,
+                SubjectStart = h.SubjectStart,
+                SubjectEnd = h.SubjectEnd,
+            });
     }
 
     #endregion

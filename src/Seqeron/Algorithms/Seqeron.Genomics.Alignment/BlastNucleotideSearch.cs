@@ -45,6 +45,13 @@ public static class BlastNucleotideSearch
         /// <summary><c>-perc_identity</c>: alignments below this percent identity are dropped before the
         /// containment culling (default 0).</summary>
         public double PercentIdentity { get; init; }
+
+        /// <summary>
+        /// Soft-masked query intervals (0-based, half-open, on the given query), as the query filter of <c>blastn</c>
+        /// (<c>-dust</c> with <c>-soft_masking true</c>) produces them: no seed word may overlap a masked base, while
+        /// the extensions run over the unmasked sequence. Null or empty (default, <c>-dust no</c>): no mask.
+        /// </summary>
+        public IReadOnlyList<(int Start, int End)>? QueryMask { get; init; }
     }
 
     /// <summary>One alignment. Positions are 0-based inclusive, the query ones on the given (forward) query.</summary>
@@ -62,7 +69,16 @@ public static class BlastNucleotideSearch
         int SubjectEnd,
         int Identities,
         int Gaps,
-        int Columns);
+        int Columns)
+    {
+        /// <summary>The query row of the alignment (gaps '-') on the forward query, as BLAST+ writes
+        /// <c>Hsp_qseq</c>.</summary>
+        public string AlignedQuery { get; init; } = string.Empty;
+
+        /// <summary>The subject row (gaps '-') in the query's orientation: reverse-complemented for a reverse-strand
+        /// hit, as BLAST+ writes <c>Hsp_hseq</c>.</summary>
+        public string AlignedSubject { get; init; } = string.Empty;
+    }
 
     /// <summary>Subjects indexed by their words.</summary>
     public sealed class Database
@@ -145,6 +161,8 @@ public static class BlastNucleotideSearch
                 }
             }
 
+            bool[][]? masked = MaskByStrand(options.QueryMask, query.Length);
+
             Statistics parameters = Statistics.Instance;
             // The subjects form the database of the statistics (effective lengths as BLAST+ computes them for -subject).
             long total = _subjects.Sum(x => (long)x.Length);
@@ -154,7 +172,7 @@ public static class BlastNucleotideSearch
             foreach (var (subject, found) in seeds)
             {
                 found.Sort();
-                var hits = SearchSubject(strands, _subjects[subject], subject, found, _wordSize, searchSpace, options, parameters);
+                var hits = SearchSubject(strands, _subjects[subject], subject, found, _wordSize, searchSpace, options, parameters, masked);
                 if (hits.Count > 0)
                     bySubject.Add(hits);
             }
@@ -166,6 +184,24 @@ public static class BlastNucleotideSearch
                 .SelectMany(h => h)
                 .ToList();
         }
+    }
+
+    // The query mask on the plus strand and mirrored on the minus strand.
+    private static bool[][]? MaskByStrand(IReadOnlyList<(int Start, int End)>? intervals, int length)
+    {
+        if (intervals is null || intervals.Count == 0)
+            return null;
+        var plus = new bool[length];
+        foreach (var (start, end) in intervals)
+        {
+            if (start < 0 || end > length || start > end)
+                throw new ArgumentOutOfRangeException(nameof(intervals), "Query mask intervals must lie in the query.");
+            plus.AsSpan(start, end - start).Fill(true);
+        }
+
+        var minus = (bool[])plus.Clone();
+        Array.Reverse(minus);
+        return [plus, minus];
     }
 
     private sealed class Statistics
@@ -193,7 +229,7 @@ public static class BlastNucleotideSearch
     // kept when the exact match reaches the word size (blast_nascan.c, na_ungapped.c). A long exact run therefore
     // offers several start points; the diagonal bookkeeping decides which of them are extended.
     private static IEnumerable<(int S, int Strand, int Q)> ScanHits(byte[][] strands, byte[] subject,
-        List<(int S, int Strand, int Q)> runs, int wordSize)
+        List<(int S, int Strand, int Q)> runs, int wordSize, bool[][]? masked)
     {
         int width = LookupWidth(wordSize, 2L * strands[0].Length);
         int step = wordSize - width + 1;
@@ -209,6 +245,18 @@ public static class BlastNucleotideSearch
             for (int scan = (start + step - 1) / step * step; scan + width <= start + length; scan += step)
             {
                 int s = Math.Max(start, scan - (wordSize - width));
+                if (masked is not null)
+                {
+                    // The word must be unmasked: the left extension stops at a masked base (s_IsSeedMasked).
+                    bool[] mask = masked[strand];
+                    int left = scan;
+                    while (left > s && !mask[q + left - 1 - start])
+                        left--;
+                    s = left;
+                    if (s + wordSize > start + length || mask.AsSpan(q + s - start, wordSize).Contains(true))
+                        continue;
+                }
+
                 if (s + wordSize <= start + length)
                     hits.Add((scan, strand, q + scan - start, s));
             }
@@ -238,7 +286,8 @@ public static class BlastNucleotideSearch
     }
 
     private static List<Hit> SearchSubject(byte[][] strands, byte[] subject, int subjectIndex,
-        List<(int S, int Strand, int Q)> seeds, int wordSize, double searchSpace, Options options, Statistics statistics)
+        List<(int S, int Strand, int Q)> seeds, int wordSize, double searchSpace, Options options, Statistics statistics,
+        bool[][]? masked)
     {
         int queryLength = strands[0].Length;
         var parameters = statistics.Gapped;
@@ -252,7 +301,7 @@ public static class BlastNucleotideSearch
         int mask = concatenated > 8000 ? -1 : (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)concatenated) - 1;
         var diagonalEnd = new Dictionary<int, int>();
         var ungapped = new List<Hsp>();
-        foreach (var (s, strand, q) in ScanHits(strands, subject, seeds, wordSize))
+        foreach (var (s, strand, q) in ScanHits(strands, subject, seeds, wordSize, masked))
         {
             int key = (s - q - strand * (queryLength + 1)) & mask;
             if (diagonalEnd.TryGetValue(key, out int end) && s < end)
@@ -335,11 +384,16 @@ public static class BlastNucleotideSearch
             if (hsp.EValue > options.MaxEValue)
                 continue;
             var (identities, gaps, columns) = Count(hsp, strands[hsp.Strand], subject);
+            var (queryRow, subjectRow) = AlignedRows(hsp, strands[hsp.Strand], subject);
             hits.Add(new Hit(subjectIndex, hsp.Strand == 1, hsp.Score,
                 BlastStatistics.BitScore(hsp.Score, parameters), hsp.EValue,
                 hsp.Strand == 0 ? hsp.QStart : queryLength - hsp.QEnd,
                 (hsp.Strand == 0 ? hsp.QEnd : queryLength - hsp.QStart) - 1,
-                hsp.SStart, hsp.SEnd - 1, identities, gaps, columns));
+                hsp.SStart, hsp.SEnd - 1, identities, gaps, columns)
+            {
+                AlignedQuery = queryRow,
+                AlignedSubject = subjectRow,
+            });
         }
 
         return hits;
@@ -688,6 +742,41 @@ public static class BlastNucleotideSearch
         }
 
         return (identities, gaps, columns);
+    }
+
+    // The two alignment rows; for a reverse-strand alignment both are reverse-complemented (forward query).
+    private static (string Query, string Subject) AlignedRows(Hsp hsp, byte[] query, byte[] subject)
+    {
+        const string Iupac = "-ACMGRSVTWYHKDBN"; // indexed by the A=1, C=2, G=4, T=8 bit set
+        var queryRow = new List<byte>();
+        var subjectRow = new List<byte>();
+        int q = hsp.QStart, s = hsp.SStart;
+        foreach (var (type, length) in hsp.Script)
+        {
+            for (int k = 0; k < length; k++)
+            {
+                queryRow.Add(type == GapInQuery ? (byte)0 : query[q++]);
+                subjectRow.Add(type == GapInSubject ? (byte)0 : subject[s++]);
+            }
+        }
+
+        string Text(List<byte> row)
+        {
+            if (hsp.Strand == 1)
+            {
+                row.Reverse();
+                for (int i = 0; i < row.Count; i++)
+                    row[i] = Complement(row[i]);
+            }
+
+            return string.Create(row.Count, row, static (span, values) =>
+            {
+                for (int i = 0; i < span.Length; i++)
+                    span[i] = Iupac[values[i]];
+            });
+        }
+
+        return (Text(queryRow), Text(subjectRow));
     }
 
     // na_ungapped.c s_NuclUngappedExtendExact.

@@ -23,6 +23,11 @@ Supply exactly one database:
 - `proteinModels` — CARD RGI protein homolog model on protein queries
   (`FindResistanceGenesByProteinHomology`): `blastp` with default settings (as RGI); every HSP is classified Perfect,
   Strict (bit score >= the model cut-off) or Loose, and all HSPs of the best category per query are reported.
+- `rgiModels` — CARD RGI models (`FindResistanceGenesByProteinModels` / `FindResistanceGenesByRrnaModels`): protein
+  homolog, protein variant (only HSPs carrying a curated SNP) and protein overexpression models on protein queries, or
+  rRNA gene variant models (`blastn`, DUST, 95 % identity) on nucleotide contigs; the two cannot be mixed in one call.
+  Best category per query and model type (rRNA: per model, as RGI files its results); `includeNudge` is
+  `--include_nudge`.
 
 ## Core Documentation Reference
 
@@ -33,15 +38,17 @@ Supply exactly one database:
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `genes` | GeneInput[] | Yes | Queries: nucleotide, or protein with `proteinModels`. |
-| `resistanceDatabase` | `{ motif, name, antibioticClass }`[] | one of three | Exact markers. |
-| `referenceGenes` | `{ geneId, sequence, name, antibioticClass }`[] | one of three | Resistance genes. |
-| `proteinModels` | `{ id, proteinSequence, name, antibioticClass, bitScoreCutoff }`[] | one of three | Protein models. |
+| `genes` | GeneInput[] | Yes | Queries: nucleotide, or protein with `proteinModels` / protein `rgiModels`. |
+| `resistanceDatabase` | `{ motif, name, antibioticClass }`[] | one of four | Exact markers. |
+| `referenceGenes` | `{ geneId, sequence, name, antibioticClass }`[] | one of four | Resistance genes. |
+| `proteinModels` | `{ id, proteinSequence, name, antibioticClass, bitScoreCutoff }`[] | one of four | Protein models. |
+| `rgiModels` | `{ modelType, id, sequence, name, antibioticClass, bitScoreCutoff, snps? }`[] | one of four | `modelType`: `protein_homolog`, `protein_variant`, `protein_overexpression`, `rrna_gene_variant`. Variant/overexpression/rRNA models without `snps` are ignored (as RGI). |
 | `identityThreshold` | number | No (0.90) | `referenceGenes` only. |
 | `coverageThreshold` | number | No (0.60) | `referenceGenes` only. |
 | `wordSize` | integer | No (28) | `referenceGenes` only; shorter genes cannot be hit. |
 | `allowedOverlap` | integer | No (30) | `referenceGenes` only. |
-| `includeLoose` | boolean | No (false) | `proteinModels` only. |
+| `includeLoose` | boolean | No (false) | `proteinModels` and `rgiModels`. |
+| `includeNudge` | boolean | No (false) | `rgiModels` only. |
 
 ## Output Schema
 
@@ -52,14 +59,15 @@ Supply exactly one database:
 | `items[].antibioticClass` | string | Antibiotic class. |
 | `items[].identity` | number | Identical columns / alignment columns (0–1). |
 | `items[].coverage` | number or null | Fraction of the reference covered. |
-| `items[].queryStart`, `queryEnd`, `referenceStart`, `referenceEnd` | or null | `referenceGenes` hits (nucleotides) and `proteinModels` HSPs (residues), 1-based inclusive. |
+| `items[].queryStart`, `queryEnd`, `referenceStart`, `referenceEnd` | or null | `referenceGenes` hits (nucleotides) and `proteinModels` / `rgiModels` HSPs, 1-based inclusive. |
 | `items[].reverseStrand` | or null | `referenceGenes` hits. |
 | `items[].referenceId` | string or null | Reference gene / model id. |
-| `items[].category`, `bitScore`, `eValue` | or null | `proteinModels` hits. |
+| `items[].category`, `bitScore`, `eValue` | or null | `proteinModels` and `rgiModels` hits. |
+| `items[].modelType`, `mutation`, `nudged` | or null | `rgiModels` hits; `mutation` is the curated SNP (e.g. S83L). |
 
 ## Errors
 
-Not exactly one database, a duplicate motif, a threshold outside [0, 1], `wordSize` < 1 or `allowedOverlap` < 0.
+Not exactly one database, an unknown `modelType` or unreadable SNP, rRNA mixed with protein models, a duplicate motif, a threshold outside [0, 1], `wordSize` < 1 or `allowedOverlap` < 0.
 
 ## Example
 

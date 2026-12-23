@@ -71,6 +71,24 @@ public class FindResistanceGenesTests
     }
 
     [Test]
+    public void FindResistanceGenes_RgiModels_ReportsVariantMutation()
+    {
+        const string reference = "YKNTARICGENSIPVEWIAHQKGPGDFYYRFFAAHHGGLMHVHGHPLANQGFKDMLYWAY";
+        const string mutant = "YKNTARICGENSIPVEWIAIQKGPGDFYYRFFAAHHGGLMHVHGHPLANQGFKDMLYWAY";
+        var model = new RgiModelEntry("protein_variant", "1", reference, "gyrA", "fluoroquinolone", 100, new[] { "H20I" });
+
+        var hit = MetagenomicsTools.FindResistanceGenes(
+            new[] { new GeneInput("q", mutant), new GeneInput("wild", reference) }, rgiModels: new[] { model }).Items.Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((hit.GeneId, hit.Category, hit.Mutation, hit.ModelType, hit.Nudged),
+                Is.EqualTo(("q", "Strict", "H20I", "protein_variant", (bool?)false)));
+            Assert.That(hit.BitScore, Is.EqualTo(126.331).Within(1e-3));
+        });
+    }
+
+    [Test]
     public void FindResistanceGenes_InvalidDatabaseArguments_Throw()
     {
         var genes = new[] { new GeneInput("g1", "ACGT") };

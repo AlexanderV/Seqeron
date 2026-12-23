@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "MetagenomicsAnalyzer.FindResistanceGenes",
   "docRef": "Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Resistance.cs",
-  "description": "Detect antibiotic-resistance genes. Supply exactly one of resistanceDatabase (exact marker motifs, either strand), referenceGenes (ResFinder acquired-gene search) or proteinModels (CARD RGI protein homolog model).",
+  "description": "Detect antibiotic-resistance genes. Supply exactly one of resistanceDatabase (exact marker motifs, either strand), referenceGenes (ResFinder acquired-gene search), proteinModels (CARD RGI protein homolog model) or rgiModels (CARD RGI homolog, protein variant, overexpression and rRNA gene variant models).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -128,6 +128,62 @@
       },
       "includeLoose": {
         "type": "boolean",
+        "default": false,
+        "description": "proteinModels and rgiModels: also report Loose hits."
+      },
+      "rgiModels": {
+        "type": "array",
+        "description": "CARD models. rrna_gene_variant cannot be mixed with protein types.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "modelType": {
+              "type": "string",
+              "enum": [
+                "protein_homolog",
+                "protein_variant",
+                "protein_overexpression",
+                "rrna_gene_variant"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "antibioticClass": {
+              "type": "string"
+            },
+            "bitScoreCutoff": {
+              "type": "number"
+            },
+            "snps": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "modelType",
+            "id",
+            "sequence",
+            "name",
+            "antibioticClass",
+            "bitScoreCutoff"
+          ]
+        }
+      },
+      "includeNudge": {
+        "type": "boolean",
+        "description": "rgiModels: RGI --include_nudge.",
         "default": false
       }
     },
@@ -214,6 +270,24 @@
             "eValue": {
               "type": [
                 "number",
+                "null"
+              ]
+            },
+            "modelType": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mutation": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "nudged": {
+              "type": [
+                "boolean",
                 "null"
               ]
             }

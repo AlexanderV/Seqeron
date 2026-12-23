@@ -53,7 +53,14 @@ public static class BlastProteinSearch
     /// <param name="Gaps">Gap columns.</param>
     /// <param name="Columns">Alignment length.</param>
     public sealed record Hit(int SubjectIndex, int Score, double BitScore, double EValue, int QueryStart, int QueryEnd,
-        int SubjectStart, int SubjectEnd, int Identities, int Positives, int Gaps, int Columns);
+        int SubjectStart, int SubjectEnd, int Identities, int Positives, int Gaps, int Columns)
+    {
+        /// <summary>The query row of the alignment (gaps '-'), as BLAST+ writes <c>Hsp_qseq</c>.</summary>
+        public string AlignedQuery { get; init; } = string.Empty;
+
+        /// <summary>The subject row of the alignment (gaps '-'), as BLAST+ writes <c>Hsp_hseq</c>.</summary>
+        public string AlignedSubject { get; init; } = string.Empty;
+    }
 
     /// <summary>
     /// Searches <paramref name="query"/> against every sequence of <paramref name="database"/>.
@@ -168,9 +175,14 @@ public static class BlastProteinSearch
                 void Add(BlastProteinExtension.Hsp h, int rawScore, double eValue)
                 {
                     BlastProteinExtension.Tally(h, queryCodes);
+                    var (alignedQuery, alignedSubject) = AlignedRows(query, subject, h);
                     hits.Add(new Hit(s, rawScore, BlastStatistics.BitScore(rawScore, gapped), eValue,
                         h.QStart, h.QEnd - 1, h.SStart, h.SEnd - 1, h.Identities, h.Positives,
-                        h.Script!.Where(o => o.Op != BlastProteinExtension.OpSub).Sum(o => o.Count), h.Columns));
+                        h.Script!.Where(o => o.Op != BlastProteinExtension.OpSub).Sum(o => o.Count), h.Columns)
+                    {
+                        AlignedQuery = alignedQuery,
+                        AlignedSubject = alignedSubject,
+                    });
                 }
             }
 
@@ -183,6 +195,23 @@ public static class BlastProteinSearch
                 return c != 0 ? c : y.Index.CompareTo(x.Index); // s_EvalueCompareHSPLists: larger oid first
             });
             return [.. subjects.Take(options.MaxTargetSequences).SelectMany(s => s.Hits)];
+        }
+
+        private static (string Query, string Subject) AlignedRows(string query, string subject, BlastProteinExtension.Hsp h)
+        {
+            var queryRow = new System.Text.StringBuilder(h.Columns);
+            var subjectRow = new System.Text.StringBuilder(h.Columns);
+            int q = h.QStart, s = h.SStart;
+            foreach (var (op, n) in h.Script!)
+            {
+                for (int k = 0; k < n; k++)
+                {
+                    queryRow.Append(op == BlastProteinExtension.OpDel ? '-' : char.ToUpperInvariant(query[q++]));
+                    subjectRow.Append(op == BlastProteinExtension.OpIns ? '-' : char.ToUpperInvariant(subject[s++]));
+                }
+            }
+
+            return (queryRow.ToString(), subjectRow.ToString());
         }
 
         private static void Validate(Options options)

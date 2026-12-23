@@ -64,6 +64,18 @@ Reference code (authoritative for the rules below): `cgecore` 2.0.1 `blaster.py`
 | M9b | Two HSPs of one model are both reported (154.836 and 78.9518 bits, coordinates) | RGI `HomologModel.py`, BLAST+ 2.12 |
 | S1 | invalid arguments, empty / all-N contig | exceptions / empty |
 
+### 4.x RGI variant, overexpression, rRNA models and nudge (B17 WP18b)
+
+`MetagenomicsAnalyzer_RgiModels_Tests`; expected values from arpcard/rgi 6.0.8 model classes + BLAST+ 2.12.0.
+
+| ID | Case | Expected |
+|----|------|----------|
+| RGI-M1 | Reference / H20I / 3-substitution proteins against variant, overexpression, homolog models | variant only with the SNP; overexpression Strict (never Perfect); homolog Perfect |
+| RGI-M2 | includeLoose; includeNudge | Loose listed; >= 95 % Loose hits become Strict (nudged) |
+| RGI-M3 | SNP on the first aligned reference residue; `Var` | not reported; any change reported |
+| RGI-M4 | rRNA SNP on forward and reverse contigs, wild type | two Strict hits, position/letters as RGI; wild type none |
+| RGI-M5 | Wrong model type, unreadable SNP, variant model without SNPs | ArgumentException; ignored |
+
 ## 5. Test Files
 
 - `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Metagenomics/MetagenomicsAnalyzer_FindAntibioticResistanceGenes_Tests.cs` (canonical)

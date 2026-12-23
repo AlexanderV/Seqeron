@@ -325,10 +325,10 @@ public partial class MetagenomicsTools
 
     /// <summary>
     /// Antibiotic-resistance detection: exact markers, ResFinder-style gene search, or CARD RGI protein
-    /// homolog model, depending on which database is supplied.
+    /// homolog / variant / overexpression / rRNA models, depending on which database is supplied.
     /// </summary>
     [McpServerTool(Name = "find_resistance_genes", Title = "Metagenomics — Resistance Gene Search", ReadOnly = true)]
-    [Description("Detect antibiotic-resistance genes. Supply exactly one of: resistanceDatabase (exact marker motifs in nucleotide genes, either strand); referenceGenes (ResFinder acquired-gene search of nucleotide contigs: blastn (megablast) alignment of both strands with E-value <= 10, identity/coverage thresholds, best hit per locus, split genes combined); proteinModels (CARD RGI protein homolog model on protein queries: blastp default search, every HSP classified Perfect / Strict (bit score >= model cut-off) / Loose, the best category per query reported).")]
+    [Description("Detect antibiotic-resistance genes. Supply exactly one of: resistanceDatabase (exact marker motifs in nucleotide genes, either strand); referenceGenes (ResFinder acquired-gene search of nucleotide contigs: blastn (megablast) alignment of both strands with E-value <= 10, identity/coverage thresholds, best hit per locus, split genes combined); proteinModels (CARD RGI protein homolog model on protein queries: blastp default search, every HSP classified Perfect / Strict (bit score >= model cut-off) / Loose, the best category per query reported); rgiModels (CARD RGI protein variant, overexpression, rRNA gene variant and homolog models: protein queries for the protein types, nucleotide contigs for rrna_gene_variant; optional --include_nudge).")]
     public static FindResistanceGenesResult FindResistanceGenes(
         [Description("Queries (gene/contig id + sequence): nucleotide, or protein with proteinModels.")] IReadOnlyList<GeneInput> genes,
         [Description("Exact marker entries (motif + name + antibiotic class).")] IReadOnlyList<ResistanceDatabaseEntry>? resistanceDatabase = null,
@@ -338,11 +338,14 @@ public partial class MetagenomicsTools
         [Description("referenceGenes: minimum reference coverage 0-1 (default 0.60).")] double coverageThreshold = MetagenomicsAnalyzer.DefaultResistanceCoverageThreshold,
         [Description("referenceGenes: exact seed length (default 28, megablast).")] int wordSize = MetagenomicsAnalyzer.DefaultResistanceWordSize,
         [Description("referenceGenes: overlap at which two hits compete (default 30, ResFinder acq_overlap).")] int allowedOverlap = MetagenomicsAnalyzer.DefaultResistanceAllowedOverlap,
-        [Description("proteinModels: also report Loose hits.")] bool includeLoose = false)
+        [Description("proteinModels and rgiModels: also report Loose hits.")] bool includeLoose = false,
+        [Description("CARD models (modelType protein_homolog | protein_variant | protein_overexpression | rrna_gene_variant, id, sequence, name, antibioticClass, bitScoreCutoff, snps such as S83L). rrna_gene_variant cannot be mixed with protein types.")] IReadOnlyList<RgiModelEntry>? rgiModels = null,
+        [Description("rgiModels: RGI --include_nudge (Loose hits with >= 95 % identity become Strict).")] bool includeNudge = false)
     {
-        int databases = (resistanceDatabase is null ? 0 : 1) + (referenceGenes is null ? 0 : 1) + (proteinModels is null ? 0 : 1);
+        int databases = (resistanceDatabase is null ? 0 : 1) + (referenceGenes is null ? 0 : 1) + (proteinModels is null ? 0 : 1)
+            + (rgiModels is null ? 0 : 1);
         if (databases != 1)
-            throw new ArgumentException("Supply exactly one of resistanceDatabase, referenceGenes or proteinModels.", nameof(resistanceDatabase));
+            throw new ArgumentException("Supply exactly one of resistanceDatabase, referenceGenes, proteinModels or rgiModels.", nameof(resistanceDatabase));
 
         var inputs = genes.Select(g => (g.GeneId, g.Sequence));
         IEnumerable<ResistanceGeneItem> items;
@@ -353,6 +356,10 @@ public partial class MetagenomicsTools
                     identityThreshold, coverageThreshold, wordSize, allowedOverlap)
                 .Select(h => new ResistanceGeneItem(h.ContigId, h.ResistanceGene, h.AntibioticClass, h.PercentIdentity,
                     h.Coverage, h.QueryStart, h.QueryEnd, h.ReferenceStart, h.ReferenceEnd, h.IsReverseStrand, h.ReferenceId));
+        }
+        else if (rgiModels is not null)
+        {
+            items = SearchRgiModels(inputs, rgiModels, includeLoose, includeNudge);
         }
         else if (proteinModels is not null)
         {
@@ -374,6 +381,38 @@ public partial class MetagenomicsTools
         }
 
         return new FindResistanceGenesResult(items.ToList());
+    }
+
+    private static MetagenomicsAnalyzer.RgiModelType ParseRgiModelType(string modelType) => modelType switch
+    {
+        "protein_homolog" => MetagenomicsAnalyzer.RgiModelType.ProteinHomolog,
+        "protein_variant" => MetagenomicsAnalyzer.RgiModelType.ProteinVariant,
+        "protein_overexpression" => MetagenomicsAnalyzer.RgiModelType.ProteinOverexpression,
+        "rrna_gene_variant" => MetagenomicsAnalyzer.RgiModelType.RrnaGeneVariant,
+        _ => throw new ArgumentException($"Unknown modelType '{modelType}'.", nameof(modelType)),
+    };
+
+    private static IEnumerable<ResistanceGeneItem> SearchRgiModels(
+        IEnumerable<(string, string)> queries, IReadOnlyList<RgiModelEntry> rgiModels, bool includeLoose, bool includeNudge)
+    {
+        var models = rgiModels.Select(e => new MetagenomicsAnalyzer.RgiModel(
+            ParseRgiModelType(e.ModelType),
+            e.Id, e.Sequence, e.Name, e.AntibioticClass, e.BitScoreCutoff)
+        {
+            Snps = e.Snps ?? [],
+        }).ToList();
+
+        var hits = models.Exists(m => m.ModelType == MetagenomicsAnalyzer.RgiModelType.RrnaGeneVariant)
+            ? MetagenomicsAnalyzer.FindResistanceGenesByRrnaModels(queries, models, includeLoose, includeNudge)
+            : MetagenomicsAnalyzer.FindResistanceGenesByProteinModels(queries, models, includeLoose, includeNudge);
+
+        return hits.Select(h => new ResistanceGeneItem(h.QueryId, h.ResistanceGene, h.AntibioticClass, h.PercentIdentity,
+            h.Coverage, h.QueryStart, h.QueryEnd, h.SubjectStart, h.SubjectEnd,
+            ReverseStrand: h.ModelType == MetagenomicsAnalyzer.RgiModelType.RrnaGeneVariant ? h.IsReverseStrand : null,
+            ReferenceId: h.ModelId, Category: h.Category.ToString(), BitScore: h.BitScore, EValue: h.EValue,
+            ModelType: rgiModels.First(e => e.Id == h.ModelId).ModelType,
+            Mutation: h.Mutation is { } m ? $"{m.Original}{m.ReferencePosition}{m.Change}" : null,
+            Nudged: h.Nudged));
     }
 
     /// <summary>

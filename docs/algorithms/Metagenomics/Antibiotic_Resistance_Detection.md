@@ -45,12 +45,33 @@ is identical over the whole reference; **Strict** — BLASTP bit score ≥ the m
 HSP; per protein only the best category present is kept (all of its HSPs); Loose only on request
 (`--include_loose`).
 
+### 2.3 RGI variant, overexpression, rRNA models and `--include_nudge`
+
+`app/{VariantModel,OverexpressionModel,RrnaModel,Database,Base}.py` [6]. One `blastp` database holds the homolog,
+variant and overexpression models (variant and overexpression models only if they list SNPs); each model type is then
+classified on its own.
+
+- **Protein variant** — a SNP (reference residue, 1-based reference position, variant; `Var` = any change) counts when
+  its position lies strictly after the first aligned reference residue and the aligned query residue is the variant;
+  one hit per HSP and SNP, Strict or Loose by the cut-off; never Perfect. The reported query position is counted from
+  the start of the alignment row (RGI's `query_snp`).
+- **Protein overexpression** — Strict (bit score ≥ cut-off; one hit per SNP present, else one without), else Loose.
+  RGI 6.0.8 never reports Perfect here (it compares the query with an empty string).
+- **rRNA gene variant** — the model gene is the `blastn` query (megablast, DUST soft masking, `-perc_identity 95`,
+  both strands), the contigs are the database; only HSPs carrying a SNP are hits. RGI keeps one Perfect/Strict/Loose
+  list per model over all contigs and stores the list itself under each contig, so which Loose hits appear depends on
+  the order of the contigs; this is reproduced (each hit reported once).
+- **`--include_nudge`** — when a result has no Perfect or Strict hit, Loose hits with ≥ 95 % identity become Strict and
+  the whole Loose set is returned. RGI's contig-only Perfect nudge needs its ORF prediction and does not apply.
+
 ## 3. Contract
 
 | Method | Inputs | Output |
 |--------|--------|--------|
 | `FindAntibioticResistanceGenes` | contigs, reference genes, identity 0.90, coverage 0.60, wordSize 28, allowedOverlap 30 | `ResistanceHit` (identity, coverage, 1-based contig/reference coordinates, strand, gaps, split flag) |
 | `FindResistanceGenesByProteinHomology` | proteins, `ResistanceModel`s, includeLoose false, maxEValue 10 | `RgiHit` per HSP (category, bit score, E-value, identity, coverage, 1-based query/model coordinates) |
+| `FindResistanceGenesByProteinModels` | proteins, `RgiModel`s (homolog, variant, overexpression), includeLoose, includeNudge | `RgiModelHit` (category, nudged, mutation, bit score, E-value, coordinates) |
+| `FindResistanceGenesByRrnaModels` | contigs, rRNA `RgiModel`s, includeLoose, includeNudge | `RgiModelHit` per HSP and SNP (contig and gene coordinates, strand) |
 | `FindResistanceGenes` | genes, motif → (name, class) | (gene, name, class, identity = 1) per motif that occurs exactly |
 
 Null arguments → `ArgumentNullException`; thresholds outside [0, 1], `wordSize` < 1, `allowedOverlap` < 0,
@@ -79,7 +100,8 @@ number of word hits).
 
 ## 5. Implementation Notes
 
-Location: `src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Resistance.cs`.
+Location: `src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/MetagenomicsAnalyzer.Resistance.cs` (ResFinder, markers, homolog entry point) and
+`MetagenomicsAnalyzer.Rgi.cs` (RGI models).
 The repository suffix tree is not used: seeds are fixed-length words of many references (hash lookup).
 
 ### 5.3 Conformance
@@ -89,7 +111,9 @@ cases identical in every hit (contig/reference coordinates, identity, coverage; 
 `blastn_oracle.py` (all HSPs, scores, coordinates, identities, gaps, bit scores, E-values): 3000 / 3000 random cases
 without tandem repeats or query ambiguity codes identical (8995 HSPs); with 15 % of the cases carrying tandem repeats and
 ambiguity codes 2994 / 3000 and 599 / 600. RGI rules over default `blastp`: 800 / 800 random cases identical (3635
-HSPs: model, category, bit score, coordinates).
+HSPs: model, category, bit score, coordinates). Variant, overexpression, rRNA and nudge:
+`rgi_models_oracle.py` runs RGI 6.0.8's own model classes on generated `card.json` fragments (hit set, category,
+nudge, SNP and query SNP, coordinates, scores).
 
 ### 5.4 Deviations
 
@@ -101,8 +125,8 @@ HSPs: model, category, bit score, coordinates).
 
 ## 6. Limitations
 
-Databases and cut-offs are caller-supplied. Not covered: PointFinder / RGI protein-variant, overexpression and rRNA
-models (chromosomal mutations), RGI ORF prediction from contigs and `--include_nudge`, read-based (KMA) ResFinder,
+Databases and cut-offs are caller-supplied. Not covered: PointFinder, RGI ORF prediction from contigs, RGI's protein
+knock-out / efflux meta-models, read-based (KMA) ResFinder,
 AMRFinderPlus curated HMM cut-offs, resistance-phenotype tables.
 
 ## 7. Example

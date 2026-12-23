@@ -96,8 +96,20 @@ public record FunctionalDiversityResult(
     double FunctionalDiversity,
     IReadOnlyList<PathwayCountItem> PathwayCounts);
 
+/// <summary>CARD detection model for find_resistance_genes: <c>ModelType</c> is protein_homolog, protein_variant,
+/// protein_overexpression or rrna_gene_variant; <c>Snps</c> are the curated mutations (e.g. S83L).</summary>
+public record RgiModelEntry(
+    string ModelType,
+    string Id,
+    string Sequence,
+    string Name,
+    string AntibioticClass,
+    double BitScoreCutoff,
+    IReadOnlyList<string>? Snps = null);
+
 /// <summary>One resistance-gene hit. <c>Coverage</c> and coordinates are set by the referenceGenes and
-/// proteinModels searches; <c>Category</c>, <c>BitScore</c> and <c>EValue</c> by the proteinModels search.</summary>
+/// proteinModels / rgiModels searches; <c>Category</c>, <c>BitScore</c> and <c>EValue</c> by proteinModels and rgiModels;
+/// <c>ModelType</c>, <c>Mutation</c> and <c>Nudged</c> by rgiModels.</summary>
 public record ResistanceGeneItem(
     string GeneId,
     string ResistanceGene,
@@ -112,7 +124,10 @@ public record ResistanceGeneItem(
     string? ReferenceId = null,
     string? Category = null,
     double? BitScore = null,
-    double? EValue = null);
+    double? EValue = null,
+    string? ModelType = null,
+    string? Mutation = null,
+    bool? Nudged = null);
 
 /// <summary>Result of find_resistance_genes.</summary>
 public record FindResistanceGenesResult(IReadOnlyList<ResistanceGeneItem> Items);
