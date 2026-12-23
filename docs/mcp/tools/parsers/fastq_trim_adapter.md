@@ -37,7 +37,7 @@ For 5', linked or anchored adapters use `trim_adapters` (Alignment server).
 | `adapter` | string | Yes | - | Adapter sequence (IUPAC) to remove |
 | `minOverlap` | integer | No | `5` | Minimum overlap length to consider a match |
 | `encoding` | string | No | `"auto"` | Quality encoding: `"phred33"`, `"phred64"`, `"solexa"` (Solexa+64; scores returned as Phred), or `"auto"` (never picks solexa) |
-| `errorRate` | number | No | `0.1` | Maximum error rate (cutadapt `-e`); a value >= 1 is a number of errors; `0` = exact |
+| `errorRate` | number | No | `0.1` | Maximum error rate (cutadapt `-e`); a value >= 1 is a number of errors (more than the adapter length counts as the adapter length); `0` = exact |
 | `indels` | boolean | No | `true` | Allow insertions/deletions (`false` = cutadapt `--no-indels`) |
 
 ## Output Schema

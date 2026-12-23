@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "workspace_describe",
+  "serverName": "Workspace",
+  "version": "1.0.0",
+  "stability": "stable",
+  "readOnly": true,
+  "methodId": "WorkspaceRoot.Describe",
+  "docRef": "Seqeron.Mcp.Workspace/WorkspaceRoot.cs#L228",
+  "description": "Return the handle of a workspace file: root-relative path, size in bytes and SHA-256 (64 lower-case hex, NIST FIPS 180-4, computed by streaming).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "handle": { "type": "string", "minLength": 1, "description": "Root-relative file handle with '/' separators (no '..', no absolute or drive paths, no backslash)." }
+    },
+    "required": ["handle"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "path": { "type": "string", "description": "The handle as supplied, root-relative and '/' separated" },
+      "size": { "type": "integer", "description": "File length in bytes" },
+      "sha256": { "type": "string", "description": "SHA-256 of the file content, 64 lower-case hex characters" }
+    },
+    "required": ["path", "size", "sha256"]
+  },
+  "errors": [
+    { "code": 1001, "message": "Invalid workspace handle: <reason> (<violation>)." },
+    { "code": 1001, "message": "No file at '<handle>'." },
+    { "code": 1001, "message": "The file '<handle>' cannot be read." }
+  ],
+  "examples": [
+    {
+      "name": "Digest of a three-byte file (FIPS 180-4 'abc')",
+      "input": { "handle": "notes/abc.txt" },
+      "output": {
+        "path": "notes/abc.txt",
+        "size": 3,
+        "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+      }
+    },
+    {
+      "name": "Empty file (NIST CAVP Len = 0)",
+      "input": { "handle": "notes/empty.txt" },
+      "output": {
+        "path": "notes/empty.txt",
+        "size": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  ]
+}

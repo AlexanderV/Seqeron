@@ -266,7 +266,7 @@ public class MrnaModifiedNucleosides_FreeEnergy_Tests
             new NucleosideModification(13, ModifiedNucleoside.N1MethylPseudouridine),
         };
 
-        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, mods), Throws.TypeOf<NotSupportedException>());
+        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, mods), NUnit.Framework.Throws.TypeOf<NotSupportedException>());
     }
 
     // S3 - m1Psi + m5C list from Substitute is accepted by the representation and refused by the thermodynamics
@@ -276,8 +276,8 @@ public class MrnaModifiedNucleosides_FreeEnergy_Tests
         var mods = MrnaModifiedNucleosides.Substitute(Hairpin, ModifiedNucleoside.N1MethylPseudouridine)
             .Concat(MrnaModifiedNucleosides.Substitute(Hairpin, ModifiedNucleoside.FiveMethylcytidine)).ToList();
 
-        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(Hairpin, mods), Throws.Nothing, "Andries 2015: m1Psi + m5C");
-        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, mods), Throws.TypeOf<NotSupportedException>(), "A7");
+        Assert.That(() => MrnaModifiedNucleosides.ValidateModifications(Hairpin, mods), NUnit.Framework.Throws.Nothing, "Andries 2015: m1Psi + m5C");
+        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, mods), NUnit.Framework.Throws.TypeOf<NotSupportedException>(), "A7");
     }
 
     // M17 - EvaluateMfeStructure refuses as well
@@ -285,7 +285,7 @@ public class MrnaModifiedNucleosides_FreeEnergy_Tests
     public void EvaluateMfeStructure_UnsupportedModification_ThrowsNotSupported()
     {
         Assert.That(() => MrnaModifiedNucleosides.EvaluateMfeStructure(Hairpin, [new NucleosideModification(3, ModifiedNucleoside.N1MethylPseudouridine)]),
-            Throws.TypeOf<NotSupportedException>(), "A7");
+            NUnit.Framework.Throws.TypeOf<NotSupportedException>(), "A7");
     }
 
     // M18 / A4 - only 310.15 K
@@ -295,7 +295,7 @@ public class MrnaModifiedNucleosides_FreeEnergy_Tests
     public void CalculateFreeEnergy_OtherTemperature_Throws(double temperature)
     {
         Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, Rows.PsiMods(3), temperature),
-            Throws.TypeOf<ArgumentOutOfRangeException>(), "A4: Table 3 is a 37 C table");
+            NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>(), "A4: Table 3 is a 37 C table");
     }
 
     [Test]
@@ -325,7 +325,9 @@ public class MrnaModifiedNucleosides_FreeEnergy_Tests
 
         Assert.That(r.Modified, Is.EqualTo(direct.Modified).Within(1e-9), "structure = RnaSecondaryStructure.CalculateMfeStructure(seq).DotBracket");
         Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "hand_nndb_exml")).Within(1e-9), "hand_nndb_exml");
-        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "dE_unmodstruct_engine")).Within(tol + 1e-9), "engine, unmodified MFE structure");
+        // The engine value dE_unmodstruct_engine also charges the terminal term at hairpin / interior-loop closing Psi-A pairs, which NNDB does
+        // not (A3, Evidence F2); the engine value with exactly that charge removed is hand_vienna_exml (same exterior/multiloop rule as the unit).
+        Assert.That(r.Delta, Is.EqualTo(Rows.Num(row, "hand_vienna_exml")).Within(tol + 1e-9), "engine rule restricted to exterior/multiloop ends (A3), unmodified MFE structure");
         Assert.That(r.Modified, Is.GreaterThanOrEqualTo(Rows.Num(row, "mfe_mod_engine") - tol - 1e-9),
             "INV-8: the energy of the unmodified-MFE structure under Psi is an upper bound of the modified MFE");
     }
@@ -370,19 +372,19 @@ public class MrnaModifiedNucleosides_FreeEnergy_Tests
     [Test]
     public void CalculateFreeEnergy_NullArguments_ThrowArgumentNull()
     {
-        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(null!, HairpinDb, []), Throws.TypeOf<ArgumentNullException>(), "rna");
-        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, null!, []), Throws.TypeOf<ArgumentNullException>(), "dot-bracket");
-        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, null!), Throws.TypeOf<ArgumentNullException>(), "modifications");
-        Assert.That(() => MrnaModifiedNucleosides.EvaluateMfeStructure(null!, []), Throws.TypeOf<ArgumentNullException>(), "mfe rna");
-        Assert.That(() => MrnaModifiedNucleosides.EvaluateMfeStructure(Hairpin, null!), Throws.TypeOf<ArgumentNullException>(), "mfe modifications");
+        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(null!, HairpinDb, []), NUnit.Framework.Throws.TypeOf<ArgumentNullException>(), "rna");
+        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, null!, []), NUnit.Framework.Throws.TypeOf<ArgumentNullException>(), "dot-bracket");
+        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, null!), NUnit.Framework.Throws.TypeOf<ArgumentNullException>(), "modifications");
+        Assert.That(() => MrnaModifiedNucleosides.EvaluateMfeStructure(null!, []), NUnit.Framework.Throws.TypeOf<ArgumentNullException>(), "mfe rna");
+        Assert.That(() => MrnaModifiedNucleosides.EvaluateMfeStructure(Hairpin, null!), NUnit.Framework.Throws.TypeOf<ArgumentNullException>(), "mfe modifications");
     }
 
     // M16 - validation is applied before any energy is computed
     [Test]
     public void CalculateFreeEnergy_PsiOnNonUridine_Throws()
     {
-        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, Rows.PsiMods(0)), Throws.InstanceOf<ArgumentException>(), "position 0 is G");
-        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, Rows.PsiMods(99)), Throws.TypeOf<ArgumentOutOfRangeException>(), "out of range");
+        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, Rows.PsiMods(0)), NUnit.Framework.Throws.InstanceOf<ArgumentException>(), "position 0 is G");
+        Assert.That(() => MrnaModifiedNucleosides.CalculateFreeEnergy(Hairpin, HairpinDb, Rows.PsiMods(99)), NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>(), "out of range");
     }
 
     // C2 / INV-9 - strand symmetry on the palindromic stem GUAUACG-GAAA-CGUAUAC: Psi 1 (5' strand) and Psi 13 (3' strand), Psi 3 and Psi 15

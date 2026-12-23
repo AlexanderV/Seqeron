@@ -90,6 +90,8 @@
 
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
+| S5 | Full COSMIC v3.6 map (F13) | all 101 SBS labels vs verbatim COSMIC proposed aetiology | each maps to its aetiology's process; "Unknown" aetiology -> Unknown | COSMIC SBS page 2026-12-23 |
+| S6 | Zero-exposure signature, cutoff 0 (F13) | {SBS2:0, SBS1:10}, cutoff 0 | APOBEC not active | deconstructSigs: zero weight = absent |
 | C1 | UV multi-subtype | SBS7a + SBS7b both present | both → UV process, summed | COSMIC SBS7a–d all UV |
 
 ---

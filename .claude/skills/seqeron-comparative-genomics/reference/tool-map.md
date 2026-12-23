@@ -20,14 +20,14 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `find_orthologs` | `ComparativeGenomics.FindOrthologs` | One-directional **best-hit** ortholog pairs by **5-mer Jaccard** similarity of gene sequences, kept above `minIdentity` (0.3) & `minCoverage` (0.5). → `{gene1Id,gene2Id,identity,coverage,alignmentLength}`. | `find_orthologs.md` |
-| `find_reciprocal_best_hits` | `ComparativeGenomics.FindReciprocalBestHits` | **RBH** — stricter: a pair is kept only if each gene is the other's best hit above `minIdentity` (0.3). RBH ⊆ best-hits. | `find_reciprocal_best_hits.md` |
+| `find_reciprocal_best_hits` | `ComparativeGenomics.FindReciprocalBestHits` | **RBH** — stricter: a pair is kept only if each gene is the other's best hit above `minIdentity` (0.3). `method: "protein_alignment"` = bit-score RBH of Moreno-Hagelsieb & Latimer on proteins. | `find_reciprocal_best_hits.md` |
 
 ## Synteny & rearrangements (gene-order level)
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `find_syntenic_blocks` | `ComparativeGenomics.FindSyntenicBlocks` | Collinear runs of orthologous genes from an **ortholog map** (`g1 id → g2 id`): adjacent (within `maxGap`=5) consistently ordered anchors chained; block needs ≥ `minBlockSize` (3). → `{genome1Id,start1,end1,genome2Id,start2,end2,isInverted,geneCount,identity}`. **Owns**: gene-order level. (Chromosome-scale `find_synteny_blocks`/`ChromosomeAnalyzer.FindSyntenyBlocks` → bio-chromosome.) | `find_syntenic_blocks.md` |
-| `detect_rearrangements` | `ComparativeGenomics.DetectRearrangements` | Breakpoints of the **signed gene-order permutation** (Bafna & Pevzner 1998) via `orthologMap`; every non-identity adjacency is one event, classified **Inversion** (sign flip) or **Transposition** (orientation-preserving discontinuity). **Owns**: gene-order level. (Chromosome-scale `detect_rearrangements`/`ChromosomeAnalyzer.DetectRearrangements`, which also calls del/dup/transloc from synteny blocks → bio-chromosome.) | `detect_rearrangements.md` |
+| `detect_rearrangements` | `ComparativeGenomics.DetectRearrangements` | Breakpoints of the **signed gene-order permutation** (Bafna & Pevzner 1998) via `orthologMap`; every non-identity adjacency is one event, classified **Inversion** (sign flip) or **Transposition** (orientation-preserving discontinuity); multichromosomal/circular genomes also **Translocation**; returns the Tannier distance n − a − e/2. **Owns**: gene-order level. (Chromosome-scale `detect_rearrangements`/`ChromosomeAnalyzer.DetectRearrangements`, which also calls del/dup/transloc from synteny blocks → bio-chromosome.) | `detect_rearrangements.md` |
 | `reversal_distance` | `ComparativeGenomics.CalculateReversalDistance` | **Lower bound** on reversal (inversion) distance of two equal-length permutations: `d = ⌈breakpoints/2⌉` (unsigned breakpoint bound). Identical orders → 0. Not the exact sorting distance. | `reversal_distance.md` |
 
 ## Clusters, dot-plot, pipeline

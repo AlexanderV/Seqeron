@@ -205,3 +205,7 @@ var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(new[]
 4. Schultz MD, Schmitz RJ, Ecker JR. 2012. 'Leveling' the playing field for analyses of single-base resolution DNA methylomes. Trends in Genetics 28(12):583–585. https://doi.org/10.1016/j.tig.2012.10.012
 5. Krueger F, Andrews SR. Bismark v0.24.2, `bismark` script, subroutine `methylation_call` (https://github.com/FelixKrueger/Bismark; opened via raw.githubusercontent.com).
 6. Benjamini Y, Hochberg Y. 1995. Controlling the false discovery rate. J R Stat Soc B 57(1):289–300; Schultz 2012 full text (PMC3523709, Box 1 and Figure 1).
+
+## MCP exposure
+
+MCP: `get_methylation_context`; `methylation_profile` accepts control reads (`controlReference`, `controlReads`, `controlContexts`).

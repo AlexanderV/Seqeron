@@ -22,7 +22,7 @@ default. Algorithm and deviations: [SV_Detection.md](../../../algorithms/Structu
 
 ## Core Documentation Reference
 
-- Source: [StructuralVariantAnalyzer.cs#L453](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L453)
+- Source: [StructuralVariantAnalyzer.cs#L480](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L480)
 
 ## Input Schema
 

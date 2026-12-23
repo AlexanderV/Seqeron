@@ -23,7 +23,7 @@ unknown mismatch base takes the maximum over A/C/G/U, and a non-canonical closin
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L953](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L953)
+- Source: [RnaSecondaryStructure.cs#L1048](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1048)
 
 ## Input Schema
 
@@ -43,9 +43,10 @@ unknown mismatch base takes the maximum over A/C/G/U, and a non-canonical closin
 
 ## Errors
 
-| Code | Message |
-|------|---------|
-| 1001 | Expected a single character (length-1 string) |
+| Code | Message | When |
+|------|---------|------|
+| 1001 | Expected a single character (length-1 string). | a single-base argument is null, empty or longer than one character |
+| 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
 
 ## Examples
 

@@ -12,7 +12,7 @@ Dual-mode recipes for the epigenetics / DNA-methylation family (annotation serve
 - `predict_imprinted_genes`: `minDifference` = 0.4; `hasDMR` when `|diff| > 0.5`.
 - `find_accessible_regions`: `threshold` = 0.5 · `minWidth` = 100 bp · `maxGap` = 50.
 - `predict_chromatin_state` / `annotate_histone_modifications`: presence threshold **0.5** (ChromHMM binarization).
-- `epigenetic_age`: `intercept` default 0.0; caller supplies the coefficient table (adult.age = 20).
+- `epigenetic_age`: `intercept` default 0.0; caller supplies the coefficient table (adult.age = 20); `normalizeBmiq` (default false) BMIQ-calibrates a whole-array profile first.
 - Coordinates 0-based; island `end` exclusive. Levels/β/signals are fractions 0..1.
 
 ## 1. CpG landscape of a sequence (sites → O/E → islands)

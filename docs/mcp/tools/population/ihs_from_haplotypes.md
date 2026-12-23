@@ -31,7 +31,8 @@ Tracks EHH outward from the focal SNP for the ancestral (`0`) and derived (`1`) 
 | `minEhh` | number | No | EHH cutoff (default 0.05) |
 | `includeEdges` | boolean | No | Integrate to the edge when EHH has not decayed (default false) |
 | `minMaf` | number | No | MAF must exceed this (default 0.05) |
-| `gapScale`, `maxGap` | number \| null | No | Voight gap rules (20000, 200000); null disables |
+| `gapScale` | number \| null | No | Gaps wider than this are rescaled (default 20000); null disables |
+| `maxGap` | number \| null | No | Null result when a gap wider than this is crossed (default 200000); null disables |
 | `mapPositions` | number[] \| null | No | Genetic-map positions to integrate over |
 | `missingAlleleHandling` | string | No | `assume_shared` (default) or `exclude_chromosome` |
 | `missingAlleles` | string | No | Missing characters (default `".?"`; not `0`/`1`) |

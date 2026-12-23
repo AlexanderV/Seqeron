@@ -61,6 +61,7 @@ Three boundaries to draw:
 | Cluster discordant pairs → SV candidates | `cluster_discordant_pairs` / `StructuralVariantAnalyzer.ClusterDiscordantPairs` |
 | Find split reads (soft-clip CIGAR) | `find_split_reads` / `StructuralVariantAnalyzer.FindSplitReads` |
 | Cluster split reads → breakpoints | `cluster_split_reads` / `StructuralVariantAnalyzer.ClusterSplitReads` |
+| Two-sided typed split-read breakpoints (DELLY) | `find_split_read_breakpoints` / `StructuralVariantAnalyzer.FindSplitReadBreakpoints` |
 | Assemble breakpoint-junction sequence | `assemble_breakpoint_sequence` / `StructuralVariantAnalyzer.AssembleBreakpointSequence` |
 | Microhomology at a junction | `find_microhomology` / `StructuralVariantAnalyzer.FindMicrohomology` |
 | Segment copy-number probes → log-ratio plateaus | `segment_copy_number` / `StructuralVariantAnalyzer.SegmentCopyNumber` |
@@ -80,7 +81,7 @@ Three boundaries to draw:
 ### (b) Split-read breakpoints → junction sequence + microhomology
 1. **[MCP]** `find_split_reads`(alignments, minClipLength=20) → split `reads[]`.
 2. **[MCP]** `cluster_split_reads`(splitReads, clusterDistance=10, minSupport=2) → `breakpoints[]` (single-base resolution).
-3. **[MCP]** `assemble_breakpoint_sequence`(splitReads, minOverlap=10) → junction `sequence` (longest-clip heuristic).
+3. **[MCP]** `assemble_breakpoint_sequence`(splitReads, minOverlap=10) → junction `sequence` (OLC of the clipped sequences).
 4. **[MCP]** `find_microhomology`(leftFlank, rightFlank, maxLength=20) → shared microhomology (MMBIR/MMEJ signature).
 - **[C# API]** `.FindSplitReads` → `.ClusterSplitReads` → `.AssembleBreakpointSequence` → `.FindMicrohomology`.
 
@@ -105,7 +106,7 @@ appear there) — so nothing throws a `SeqeronLimitationException` and there is 
 rule to fabricate**. Report the **model floors** instead: all three algorithms are
 Implementation-Status **Simplified** — signature-then-cluster heuristics, not exhaustive assembly
 or probabilistic segmentation; `segment_copy_number` is CBS-*like*, not statistical change-point;
-`assemble_breakpoint_sequence` is a longest-clip heuristic (no true overlap-layout); no purity/GC
+split-read calls are not re-aligned against the reference; no purity/GC
 model. The general `bio-rigor` envelope + alpha / not-for-clinical caveat still apply, and the STOP
 rule re-engages if a downstream chain reaches a genuinely guarded unit.
 

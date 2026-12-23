@@ -31,9 +31,9 @@ Groups individuals by identical 0/1/2 genotype strings from the focal SNP (selsc
 | `minEhh` | number | No | EHH cutoff (default 0.05) |
 | `includeEdges` | boolean | No | Integrate to the edge when EHH has not decayed (default false) |
 | `minMaf` | number | No | Minimum minor allele frequency (default 0.05) |
-| `gapScale` | number \| null | No | selscan gap rules (20000, 200000, 1000000); null disables |
-| `maxGap` | number \| null | No | selscan gap rules (20000, 200000, 1000000); null disables |
-| `maxExtend` | number \| null | No | selscan gap rules (20000, 200000, 1000000); null disables |
+| `gapScale` | number \| null | No | Gaps wider than this are rescaled (default 20000); null disables |
+| `maxGap` | number \| null | No | Null result when a gap wider than this is crossed (default 200000); null disables |
+| `maxExtend` | number \| null | No | Stop at the first marker at least this far from the core (default 1000000); null disables |
 | `mapPositions` | number[] \| null | No | Genetic-map positions to integrate over |
 
 ## Output Schema

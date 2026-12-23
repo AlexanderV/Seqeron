@@ -118,3 +118,11 @@ Total raw = 100. Per-process active contribution (sum of surviving signatures): 
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+
+---
+
+## Review 2026-12 addendum (campaign B23, F13)
+
+**Sources opened 2026-12-23:** COSMIC SBS page https://cancer.sanger.ac.uk/signatures/sbs/ (v3.6; all 101 "Proposed Aetiology" strings parsed; table locked verbatim in `GetMutationalProcess_EveryCosmicV36Signature_MatchesProposedAetiology`); deconstructSigs `R/whichSignatures.R` raw from GitHub (`weights <- w/sum(w)`; `weights[weights < signature.cutoff ] <- 0`; `unknown <- 1 - sum(weights)`; default `signature.cutoff = 0.06`).
+
+Key aetiologies verified: SBS10a/b "Polymerase epsilon exonuclease domain mutations"; SBS10c/d "Defective POLD1 proofreading"; SBS14 "Concurrent polymerase epsilon mutation and defective DNA mismatch repair"; SBS21/SBS44 "Defective DNA mismatch repair"; SBS38 "Indirect effect of ultraviolet light"; SBS18 "Damage by reactive oxygen species"; SBS3 "Defective homologous recombination DNA damage repair"; SBS84/85 AID; SBS30/36 BER (NTHL1/MUTYH); SBS27/43/45-60/95 "Artefact".

@@ -24,7 +24,7 @@ data/{691_xtrclust,dme_500,anolis_positive,anolis_negative_pred,positive,negativ
   (mean diff -121 cal/mol/K, 3/691 within 1 unit) -> ViennaRNA's DH tables are NOT UNAfold's. Not equivalent, no shortcut.
 - Way out: UNAfold source + DH tables are on GitHub (rcallahan/UNAFold src/energy.c, ct-energy.c; pelinakan/UBD unafold/*.DH; also
   LinearFold/RNAiFold/eFISHent data_tables/*.dh, mfold-3.1.2 dat/*.dh). A DH-table evaluator + UNAfold-style MFE would reproduce dS; the 1973 shipped dS values are the oracle.
-  Not tested here (est. 2-3 days; GPL code: port from text, licence owner decision). Note dS depends on UNAfold's own MFE structure, not RNAfold's.
+  Not tested here (est. 2-3 days; UNAfold 3.x is under the RPI academic non-commercial licence, NOT GPL: its code and *.DH tables must not be copied; clean-room from published Turner enthalpies only). Note dS depends on UNAfold's own MFE structure, not RNAfold's.
 ## (c) Turner 1999
 - ViennaRNA 2.8 + RNA.params_load_RNA_Turner1999(), default dangles: RNAfold MFE structure identical for 636/691 (92%); energy of the shipped
   structure equal for 653/691 (94.5%; rest differ by 0.1-1.3 kcal: 1.6.4/1.8.5 vs 2.8 parameter-file differences).
@@ -46,3 +46,6 @@ shipped 21-feature vectors within tolerance + same SVM labels on the 6 shipped *
 3. Triplet-SVM (F42) and MiPred (F47) are already done; HuntMi/miRBoost/MiRPara/DeepMir: no retrievable model found (not re-tried beyond F42/F49 list).
 Sources opened: SMIRP README, microPred.pl, melt.pl, format1.java, HuntMi micropred_features.py + results/data files above, GitHub code-search listings,
 CRAN miRNAss page/archive listing. Not opened: Gan/Pasquali/Schlick 2003, Fera 2004, RAG papers (not fetched), UNAfold *.DH contents, Bioconductor.
+
+## Outcome (2026-12-23, F58)
+Owner approved the port (separate assembly/licence is the owner's decision; the code is MIT clean-room). dF: the three residual classes of the table above were resolved (lone pair between (0,1)+(0,1) / (1,0)+(1,0) / (1,0)+(1,1) removed; outermost lone pair at position 0 kept; merged stems made only of lone pairs removed) -> 1973/1973 exact in C# (`MiRnaAnalyzer.CalculateMicroPredFiedlerValue`). dS / dS/L: NNDB Turner 1999 pages list ΔG only, so the library's Turner 2004 enthalpies (NNDB / Lu 2006, already in `TurnerModel`) were used, ΔH = temperature derivative of the rescaled energy; agreement with the shipped dS Pearson 0.929 (median relative 10 %), dS/L Pearson 0.39. No UNAfold material used. Details: B13.md F58.

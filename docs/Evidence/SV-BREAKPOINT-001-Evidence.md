@@ -132,3 +132,13 @@ The repository `SplitRead` record stores the junction directly: `PrimaryPosition
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+
+---
+
+## Review 2026-12-23: sources opened and cross-checks
+
+- dellytools/delly 2.8.5 (raw.githubusercontent.com/dellytools/delly/main/src/): `version.h`, `shortpe.h` (CIGAR walk, `_insertJunction`), `junction.h` (`selectDeletions/Duplications/Inversions/Insertions/Translocations`), `cluster.h`, `delly.h` (defaults -q 1, -c 25, -z 2, -m 25, -n 40).
+- samtools/hts-specs `SAMv1.tex` (CIGAR operations, clip placement).
+- Cross-checks: DELLY C++ functions compiled unchanged versus `FindSplitReadBreakpoints`, 9000 random scenarios, 12,679 calls, 0 differences (leading hard clip before a soft clip excluded: DELLY treats that `S` as trailing); pysam 0.24.1, 20,000 random CIGARs, 0 differences; brute-force microhomology, 20,000 cases, 0 differences.
+
+- Wang J et al. (2011) CREST, Nat Methods 8:652, https://doi.org/10.1038/nmeth.1628; the St. Jude CREST page (https://www.stjude.org/research/labs/zhang-lab/crest.html, read through web search) lists the CAP3 assembler and BLAT as required programs: soft-clipped reads are assembled.

@@ -1483,10 +1483,8 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Default number of independent NMF runs (random restarts) per candidate rank used by
-    /// <see cref="SelectRank"/>. Source: Brunet et al. (2004) build the consensus matrix as the average of the
-    /// connectivity matrices over "multiple runs"; SigProfilerExtractor uses partition clustering of replicate
-    /// factorizations (Islam et al. 2022). A modest default keeps deterministic tests fast; callers raise it for
-    /// production. Value = 20.
+    /// <see cref="SelectRank"/>. A library choice that keeps the cost moderate; SigProfilerExtractor's
+    /// <c>nmf_replicates</c> default is 100 (pass <c>runs: 100</c> to match it). Value = 20.
     /// </summary>
     public const int DefaultRankSelectionRuns = 20;
 
@@ -1498,75 +1496,131 @@ public static partial class OncologyAnalyzer
     public const double DefaultRankStabilityThreshold = 0.80;
 
     /// <summary>
-    /// Per-candidate-rank diagnostics produced by <see cref="SelectRank"/>, making the rank choice auditable
-    /// (Brunet et al. 2004; Alexandrov et al. 2013).
+    /// Sample-matrix normalisation applied to every NMF replicate of <see cref="SelectRank"/> (SigProfilerExtractor
+    /// <c>matrix_normalization</c>, <c>normalize_samples</c>). It limits the weight of hypermutated samples.
+    /// </summary>
+    public enum NmfMatrixNormalization
+    {
+        /// <summary>
+        /// SigProfilerExtractor default <c>"gmm"</c>: samples above a cutoff are scaled down to it. The cutoff is
+        /// mean + 2·SD of the sample totals left after repeatedly discarding the minority component of a
+        /// two-component Gaussian mixture, and never below 100 × channel count (<c>get_normalization_cutoff</c>).
+        /// </summary>
+        GaussianMixture = 0,
+
+        /// <summary>SigProfilerExtractor <c>"100X"</c>: samples above 100 × channel count are scaled down to it.</summary>
+        HundredTimesChannels = 1,
+
+        /// <summary>SigProfilerExtractor <c>"log2"</c>: every sample is rescaled to a total of log2(total).</summary>
+        Log2 = 2,
+
+        /// <summary>SigProfilerExtractor <c>"none"</c>: no normalisation.</summary>
+        None = 3,
+    }
+
+    /// <summary>
+    /// Per-candidate-rank diagnostics produced by <see cref="SelectRank"/>, making the rank choice auditable.
     /// </summary>
     /// <param name="Rank">The candidate rank k.</param>
     /// <param name="CopheneticCorrelation">
     /// The cophenetic correlation coefficient of the consensus matrix over the runs — the Pearson correlation
-    /// between the consensus-induced sample distances and their cophenetic distances from average-linkage
-    /// hierarchical clustering (Brunet et al. 2004). 1.0 = perfectly stable clustering; the first rank where it
-    /// "begins to fall" is the Brunet rank estimate.
+    /// between the consensus-induced sample distances (1 − consensus) and their cophenetic distances from
+    /// average-linkage hierarchical clustering (Brunet et al. 2004). 1.0 for a perfect (binary, constant)
+    /// consensus; <see cref="double.NaN"/> when all pairwise distances are equal but fractional (undefined).
+    /// Diagnostic only; it does not enter the rank choice.
     /// </param>
     /// <param name="AverageStability">
-    /// The mean over signatures of the per-signature average silhouette width across the runs (cosine distance
-    /// in signature space). Source: Alexandrov et al. (2013) / SigProfilerExtractor "silhouette value of the
-    /// cluster corresponding to that signature" (Islam et al. 2022); silhouette per Rousseeuw (1987).
+    /// The mean silhouette width (cosine distance) of the replicate signatures over their k partition clusters
+    /// (SigProfilerExtractor <c>avgStability</c>); 1.0 by convention at k = 1.
     /// </param>
-    /// <param name="MinimumStability">The minimum per-signature silhouette stability over the k clusters.</param>
+    /// <param name="MinimumStability">The smallest per-cluster mean silhouette width.</param>
     /// <param name="MeanReconstructionError">
-    /// The mean over runs of the final reconstruction error (selected objective; Frobenius residual ‖V−WH‖²_F or
-    /// KL divergence) — lower is a better data fit.
+    /// The mean over runs of the final NMF objective (‖V′−WH‖²_F or D(V′‖WH)) against the replicate matrix V′.
+    /// </param>
+    /// <param name="MedianSampleRelativeL2Error">
+    /// The median over samples of 100·‖v − S·e‖₂/‖v‖₂, where S are the consensus (cluster-mean) signatures and e
+    /// the non-negative least-squares exposures of the original sample v (SigProfilerExtractor <c>L2_Norm_%</c>).
+    /// </param>
+    /// <param name="RankSumPValue">
+    /// Wilcoxon rank-sum p-value of this rank's per-sample L2 errors against those of the largest stable rank,
+    /// when the selection walk compared them; otherwise <see cref="double.NaN"/>.
     /// </param>
     public readonly record struct RankStability(
         int Rank,
         double CopheneticCorrelation,
         double AverageStability,
         double MinimumStability,
-        double MeanReconstructionError);
+        double MeanReconstructionError,
+        double MedianSampleRelativeL2Error = double.NaN,
+        double RankSumPValue = double.NaN);
 
     /// <summary>
-    /// The result of automatic NMF rank selection over a candidate range (Brunet et al. 2004; Alexandrov et al.
-    /// 2013 / SigProfilerExtractor, Islam et al. 2022).
+    /// The result of automatic NMF rank selection over a candidate range (Islam et al. 2022,
+    /// SigProfilerExtractor).
     /// </summary>
-    /// <param name="SelectedRank">
-    /// The chosen number of signatures: the largest candidate rank whose average signature stability is at least
-    /// <c>stabilityThreshold</c> and whose minimum per-signature stability is at least <c>minStability</c>
-    /// (SigProfiler: "average stability above 0.80 with no individual signature having stability below 0.20").
-    /// If no rank meets the threshold, the rank with the highest average stability is returned.
-    /// </param>
-    /// <param name="PerRank">Per-candidate-rank diagnostics (cophenetic, stability, error), in ascending rank order.</param>
+    /// <param name="SelectedRank">The chosen number of signatures (see <see cref="SelectRank"/>).</param>
+    /// <param name="PerRank">Per-candidate-rank diagnostics, in ascending rank order.</param>
     public readonly record struct RankSelectionResult(
         int SelectedRank,
         IReadOnlyList<RankStability> PerRank);
 
+    /// <summary>Default minimum of (average + minimum stability) of a stable solution (SigProfilerExtractor <c>combined_stability</c>).</summary>
+    public const double DefaultCombinedStabilityThreshold = 1.0;
+
+    /// <summary>Significance level of the rank-sum test in the rank choice (SigProfilerExtractor, genome data).</summary>
+    private const double RankSumSignificance = 0.05;
+
+    /// <summary>Random restarts of the partition clustering (SigProfilerExtractor <c>cluster_converge_outerloop</c>).</summary>
+    private const int PartitionClusteringRestarts = 50;
+
+    /// <summary>Maximum re-clusterings per restart (SigProfilerExtractor <c>cluster_converge_innerloop</c>).</summary>
+    private const int PartitionClusteringMaxUpdates = 10;
+
+    /// <summary>Floor applied to every replicate-matrix cell (SigProfilerExtractor <c>prepare_replicate</c>).</summary>
+    private const double ReplicateCellFloor = 1e-4;
+
     /// <summary>
-    /// Automatically selects the number of de-novo signatures (NMF rank) for a mutation-count matrix by the
-    /// SigProfiler/Brunet model-stability approach. For each candidate rank k in <paramref name="minRank"/>..
-    /// <paramref name="maxRank"/>, NMF is run <paramref name="runs"/> times from a <b>fixed, deterministic seed
-    /// sequence</b>; the runs are summarised by (a) the cophenetic correlation coefficient of the consensus
-    /// matrix (Brunet et al. 2004), (b) the average signature <em>stability</em> measured as the per-signature
-    /// average silhouette width across runs (Alexandrov et al. 2013; Islam et al. 2022), and (c) the mean
-    /// reconstruction error. The selected rank is the largest k whose average stability is ≥
-    /// <paramref name="stabilityThreshold"/> and whose minimum per-signature stability is ≥
-    /// <paramref name="minStability"/> (SigProfiler default 0.80 / 0.20); if none qualifies, the highest-average-
-    /// stability rank is returned. All per-rank diagnostics are returned so the choice is auditable.
+    /// Automatically selects the number of de-novo signatures (NMF rank) for a mutation-count matrix with the
+    /// SigProfilerExtractor model-selection procedure (Islam et al. 2022; <c>pnmf</c>,
+    /// <c>cluster_converge_outerloop</c>, <c>stabVsRError</c>). For each candidate rank k:
+    /// <list type="number">
+    /// <item><paramref name="runs"/> replicates: multinomial bootstrap of every sample (if
+    /// <paramref name="resample"/>), cells floored at 1e-4, <paramref name="normalization"/>, then NMF.</item>
+    /// <item>The runs × k signatures are partitioned into k clusters (one signature per replicate and cluster,
+    /// Hungarian assignment on cosine distance to the centroids; best of 50 random restarts). Stability is the
+    /// silhouette width; the consensus signatures are the cluster means.</item>
+    /// <item>Every original sample is refitted to the consensus signatures by NNLS and its relative L2 error
+    /// recorded.</item>
+    /// </list>
+    /// A rank is stable when, on values rounded to 2 decimals, average stability ≥
+    /// <paramref name="stabilityThreshold"/>, minimum stability ≥ <paramref name="minStability"/> and their sum ≥
+    /// <paramref name="combinedStability"/>. Starting at the largest stable rank, the walk moves to smaller ranks
+    /// of at least equal average stability while their per-sample errors are not significantly worse (Wilcoxon
+    /// rank-sum p &lt; 0.05 and higher median) than those of the largest stable rank; the last rank before such a
+    /// worsening is selected. As in the reference, reaching <paramref name="minRank"/> itself selects the rank
+    /// above it. If no rank is stable, <paramref name="minRank"/> is returned. The cophenetic correlation of the
+    /// consensus matrix (Brunet et al. 2004) is reported as a diagnostic; use <paramref name="resample"/> =
+    /// <c>false</c> and <see cref="NmfMatrixNormalization.None"/> for Brunet's restarts-only consensus.
     /// </summary>
     /// <param name="countMatrix">Mutation-count matrix V (channels × samples); rows are channels.</param>
     /// <param name="minRank">Smallest candidate rank (≥ 1).</param>
     /// <param name="maxRank">Largest candidate rank (≥ <paramref name="minRank"/>, ≤ channel count).</param>
     /// <param name="objective">NMF objective for the per-run extractions.</param>
-    /// <param name="runs">Independent NMF runs per candidate rank (≥ 1).</param>
-    /// <param name="stabilityThreshold">Minimum acceptable average signature stability (default 0.80).</param>
-    /// <param name="minStability">Minimum acceptable per-signature stability (default 0.20).</param>
+    /// <param name="runs">NMF replicates per candidate rank (≥ 2 unless <paramref name="maxRank"/> is 1).</param>
+    /// <param name="stabilityThreshold">Minimum average signature stability (default 0.80).</param>
+    /// <param name="minStability">Minimum per-signature stability (default 0.20).</param>
     /// <param name="maxIterations">Maximum multiplicative-update iterations per run (&gt; 0).</param>
     /// <param name="tolerance">Relative-improvement convergence tolerance (≥ 0).</param>
-    /// <param name="seed">Base RNG seed; run r at rank k uses a deterministic derived seed for reproducibility.</param>
-    /// <returns>The selected rank plus per-rank stability/error diagnostics.</returns>
+    /// <param name="seed">Base RNG seed; all random streams are derived from it deterministically.</param>
+    /// <param name="resample">Bootstrap each replicate (SigProfilerExtractor default <c>true</c>).</param>
+    /// <param name="combinedStability">Minimum average + minimum stability (default 1.0).</param>
+    /// <param name="normalization">Replicate-matrix normalisation (default: the GMM cutoff).</param>
+    /// <returns>The selected rank plus per-rank diagnostics.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="countMatrix"/> or a row is null.</exception>
     /// <exception cref="ArgumentException">
-    /// Invalid matrix; minRank &lt; 1; maxRank &lt; minRank; maxRank &gt; channel count; runs &lt; 1; bad iteration
-    /// / tolerance; or a stability threshold outside [0, 1].
+    /// Invalid matrix; minRank &lt; 1; maxRank &lt; minRank; maxRank &gt; channel count; runs &lt; 1, or runs &lt; 2
+    /// with maxRank ≥ 2 (stability is undefined); bad iteration / tolerance; a stability threshold outside
+    /// [0, 1]; or combinedStability outside [0, 2].
     /// </exception>
     public static RankSelectionResult SelectRank(
         IReadOnlyList<IReadOnlyList<double>> countMatrix,
@@ -1578,7 +1632,10 @@ public static partial class OncologyAnalyzer
         double minStability = DefaultMinSignatureStability,
         int maxIterations = DefaultNmfMaxIterations,
         double tolerance = DefaultNmfTolerance,
-        int seed = DefaultNmfSeed)
+        int seed = DefaultNmfSeed,
+        bool resample = true,
+        double combinedStability = DefaultCombinedStabilityThreshold,
+        NmfMatrixNormalization normalization = NmfMatrixNormalization.GaussianMixture)
     {
         double[][] v = ValidateCountMatrix(countMatrix, out int channelCount, out int sampleCount);
 
@@ -1599,58 +1656,78 @@ public static partial class OncologyAnalyzer
                 $"maxRank ({maxRank}) cannot exceed the channel count ({channelCount}).", nameof(maxRank));
         }
 
-        if (runs < 1)
+        if (runs < 1 || (runs < 2 && maxRank > 1))
         {
-            throw new ArgumentException($"runs must be ≥ 1 (got {runs}).", nameof(runs));
+            throw new ArgumentException(
+                $"runs must be ≥ 2 to measure signature stability, or ≥ 1 when maxRank is 1 (got {runs}).",
+                nameof(runs));
         }
 
-        if (stabilityThreshold < 0.0 || stabilityThreshold > 1.0)
+        if (!(stabilityThreshold >= 0.0 && stabilityThreshold <= 1.0))
         {
             throw new ArgumentException(
                 $"stabilityThreshold must be in [0, 1] (got {stabilityThreshold}).", nameof(stabilityThreshold));
         }
 
-        if (minStability < 0.0 || minStability > 1.0)
+        if (!(minStability >= 0.0 && minStability <= 1.0))
         {
             throw new ArgumentException(
                 $"minStability must be in [0, 1] (got {minStability}).", nameof(minStability));
         }
 
+        if (!(combinedStability >= 0.0 && combinedStability <= 2.0))
+        {
+            throw new ArgumentException(
+                $"combinedStability must be in [0, 2] (got {combinedStability}).", nameof(combinedStability));
+        }
+
         ValidateRankAndStop(minRank, channelCount, maxIterations, tolerance);
 
+        // Replicate matrices. Replicate r uses the same matrix at every rank (SigProfilerExtractor gives every
+        // rank the same noise seed per replicate).
+        double cutoff = normalization switch
+        {
+            NmfMatrixNormalization.GaussianMixture => GaussianMixtureCutoff(v, channelCount, sampleCount),
+            NmfMatrixNormalization.HundredTimesChannels => 100.0 * channelCount,
+            _ => double.PositiveInfinity,
+        };
+        var replicates = new double[runs][][];
+        for (int r = 0; r < runs; r++)
+        {
+            Random? noise = resample ? new Random(DerivedSeed(seed, 0, r)) : null;
+            replicates[r] = PrepareReplicate(v, noise, normalization, cutoff, channelCount, sampleCount);
+        }
+
         var perRank = new List<RankStability>(maxRank - minRank + 1);
+        var sampleErrors = new List<double[]>(maxRank - minRank + 1);
         for (int k = minRank; k <= maxRank; k++)
         {
-            // Collect the signature sets and per-sample cluster assignments of all runs at this rank.
-            var runSignatures = new List<double[][]>(runs); // each: k signatures × channels
-            var connectivity = new double[sampleCount][];   // accumulated consensus (sum of connectivity)
+            var runSignatures = new double[runs * k][];
+            var consensus = new double[sampleCount][];
             for (int s = 0; s < sampleCount; s++)
             {
-                connectivity[s] = new double[sampleCount];
+                consensus[s] = new double[sampleCount];
             }
 
             double errorSum = 0.0;
             for (int r = 0; r < runs; r++)
             {
-                // Deterministic per-(rank, run) seed so the whole procedure is reproducible.
-                int runSeed = DerivedSeed(seed, k, r);
-                (double[][] w, double[][] h, double finalObjective, _, _) =
-                    RunNmf(v, k, objective, maxIterations, tolerance, runSeed, channelCount, sampleCount);
+                (double[][] w, double[][] h, double finalObjective, _, _) = RunNmf(
+                    replicates[r], k, objective, maxIterations, tolerance, DerivedSeed(seed, k, r),
+                    channelCount, sampleCount);
 
                 errorSum += finalObjective;
 
-                // Signatures of this run as k channel-vectors (column a of W).
-                var sigs = new double[k][];
                 for (int a = 0; a < k; a++)
                 {
-                    sigs[a] = new double[channelCount];
+                    var signature = new double[channelCount];
                     for (int c = 0; c < channelCount; c++)
                     {
-                        sigs[a][c] = w[c][a];
+                        signature[c] = w[c][a];
                     }
-                }
 
-                runSignatures.Add(sigs);
+                    runSignatures[(r * k) + a] = signature;
+                }
 
                 // Connectivity: samples assigned to the same metagene (argmax over H column) are connected.
                 int[] assignment = AssignSamplesToClusters(h, k, sampleCount);
@@ -1660,7 +1737,7 @@ public static partial class OncologyAnalyzer
                     {
                         if (assignment[i] == assignment[j])
                         {
-                            connectivity[i][j] += 1.0;
+                            consensus[i][j] += 1.0;
                         }
                     }
                 }
@@ -1671,18 +1748,25 @@ public static partial class OncologyAnalyzer
             {
                 for (int j = 0; j < sampleCount; j++)
                 {
-                    connectivity[i][j] /= runs;
+                    consensus[i][j] /= runs;
                 }
             }
 
-            double cophenetic = CopheneticCorrelation(connectivity, sampleCount);
-            (double avgStability, double minStab) = SignatureStability(runSignatures, k, channelCount);
-            double meanError = errorSum / runs;
+            (double[][] consensusSignatures, double[] stability) = PartitionSignatures(
+                runSignatures, k, runs, channelCount, seed);
+            double[] errors = RelativeL2Errors(consensusSignatures, v, channelCount, sampleCount);
+            sampleErrors.Add(errors);
 
-            perRank.Add(new RankStability(k, cophenetic, avgStability, minStab, meanError));
+            perRank.Add(new RankStability(
+                k,
+                CopheneticCorrelation(consensus, sampleCount),
+                stability.Average(),
+                stability.Min(),
+                errorSum / runs,
+                StatisticsHelper.Median(errors)));
         }
 
-        int selected = ChooseRank(perRank, stabilityThreshold, minStability);
+        int selected = ChooseRank(perRank, sampleErrors, stabilityThreshold, minStability, combinedStability);
         return new RankSelectionResult(selected, perRank);
     }
 
@@ -1737,10 +1821,11 @@ public static partial class OncologyAnalyzer
     /// <summary>
     /// The cophenetic correlation coefficient of the consensus matrix (Brunet et al. 2004): the Pearson
     /// correlation between the sample distances induced by the consensus matrix (distance = 1 − consensus) and
-    /// the cophenetic distances from average-linkage hierarchical clustering on those distances. Returns 1.0 when
-    /// every consensus entry equals 1 (perfectly stable clustering — e.g. rank 1), the value defined by Brunet.
+    /// the cophenetic distances from average-linkage hierarchical clustering on those distances. When every
+    /// pairwise distance is the same the correlation is 0/0: it is 1.0 for a perfect consensus (all distances 0,
+    /// e.g. rank 1, or all 1) and NaN for a constant fractional distance (R <c>cor</c> returns NA there).
     /// </summary>
-    private static double CopheneticCorrelation(double[][] consensus, int samples)
+    internal static double CopheneticCorrelation(double[][] consensus, int samples)
     {
         if (samples < 2)
         {
@@ -1760,64 +1845,75 @@ public static partial class OncologyAnalyzer
 
         double[][] cophenetic = AverageLinkageCopheneticDistances(distance, samples);
 
-        // Pearson correlation over the strictly-upper-triangular pairs (i < j).
-        double sumX = 0.0, sumY = 0.0, sumXY = 0.0, sumXX = 0.0, sumYY = 0.0;
+        // Strictly-upper-triangular pairs (i < j).
+        var x = new double[samples * (samples - 1) / 2];
+        var y = new double[x.Length];
         int n = 0;
         for (int i = 0; i < samples; i++)
         {
             for (int j = i + 1; j < samples; j++)
             {
-                double x = distance[i][j];
-                double y = cophenetic[i][j];
-                sumX += x;
-                sumY += y;
-                sumXY += x * y;
-                sumXX += x * x;
-                sumYY += y * y;
+                x[n] = distance[i][j];
+                y[n] = cophenetic[i][j];
                 n++;
             }
         }
 
-        double meanX = sumX / n;
-        double meanY = sumY / n;
-        double covXY = sumXY / n - meanX * meanY;
-        double varX = sumXX / n - meanX * meanX;
-        double varY = sumYY / n - meanY * meanY;
-
-        // Degenerate: a constant distance vector (e.g. all-ones consensus ⇒ all-zero distance) has zero
-        // variance; Brunet's "perfect consensus" case maps to cophenetic = 1.
-        if (varX <= NmfEpsilon || varY <= NmfEpsilon)
+        // Degenerate: a constant distance vector has zero variance (0/0). The canonical Pearson returns NaN there;
+        // the perfect-consensus convention (Brunet 2004: 1.0) is applied here, outside the helper.
+        if (StatisticsHelper.PopulationVariance(x) <= NmfEpsilon || StatisticsHelper.PopulationVariance(y) <= NmfEpsilon)
         {
-            return 1.0;
+            double meanX = x.Average();
+            bool binary = meanX <= NmfEpsilon || meanX >= 1.0 - NmfEpsilon;
+            return binary ? 1.0 : double.NaN;
         }
 
-        return covXY / Math.Sqrt(varX * varY);
+        return StatisticsHelper.PearsonCorrelation(x, y);
     }
 
     /// <summary>
-    /// Computes the cophenetic distance matrix from average-linkage (UPGMA) agglomerative clustering of the given
-    /// distance matrix. The cophenetic distance between two samples is the linkage distance at which their
-    /// clusters first merge (Brunet et al. 2004 use average linkage by default).
+    /// Cophenetic distance matrix of average-linkage (UPGMA) agglomerative clustering: the distance between two
+    /// samples is the height at which their clusters merge. A line-by-line port of R's <c>hclust</c>
+    /// (<c>stats/src/hclust.f</c>, F. Murtagh; <c>method = "average"</c>), the clustering behind the
+    /// cophenetic coefficient of the R NMF package (<c>hclust(as.dist(1 − consensus), "average")</c>). It keeps
+    /// the nearest-neighbour list and R's tie resolution (lowest index first), which matters because consensus
+    /// distances are heavily tied.
     /// </summary>
     private static double[][] AverageLinkageCopheneticDistances(double[][] distance, int samples)
     {
-        // Active clusters: each starts as a singleton {i}. clusterMembers holds the sample indices per cluster.
-        var members = new List<List<int>>(samples);
-        var active = new List<int>(samples);
+        var diss = new double[samples][];
         for (int i = 0; i < samples; i++)
         {
-            members.Add(new List<int> { i });
-            active.Add(i);
+            diss[i] = (double[])distance[i].Clone();
         }
 
-        // Pairwise average-linkage distances between active clusters, indexed by cluster id.
-        var clusterDistance = new Dictionary<(int, int), double>();
-        for (int a = 0; a < active.Count; a++)
+        var members = new int[samples];
+        var cluster = new List<int>[samples];
+        var active = new bool[samples];
+        var nearest = new int[samples];
+        var nearestDistance = new double[samples];
+        for (int i = 0; i < samples; i++)
         {
-            for (int b = a + 1; b < active.Count; b++)
+            members[i] = 1;
+            cluster[i] = new List<int> { i };
+            active[i] = true;
+        }
+
+        for (int i = 0; i < samples - 1; i++)
+        {
+            double minimum = double.PositiveInfinity;
+            int best = i + 1;
+            for (int j = i + 1; j < samples; j++)
             {
-                clusterDistance[(active[a], active[b])] = distance[active[a]][active[b]];
+                if (minimum > diss[i][j])
+                {
+                    minimum = diss[i][j];
+                    best = j;
+                }
             }
+
+            nearest[i] = best;
+            nearestDistance[i] = minimum;
         }
 
         var cophenetic = new double[samples][];
@@ -1826,255 +1922,627 @@ public static partial class OncologyAnalyzer
             cophenetic[i] = new double[samples];
         }
 
-        int nextId = samples;
-        while (active.Count > 1)
+        for (int remaining = samples; remaining > 1; remaining--)
         {
-            // Find the closest pair of active clusters.
-            double best = double.PositiveInfinity;
-            int bi = 0, bj = 1;
-            for (int a = 0; a < active.Count; a++)
+            double least = double.PositiveInfinity;
+            int im = 0, jm = 0;
+            for (int i = 0; i < samples - 1; i++)
             {
-                for (int b = a + 1; b < active.Count; b++)
+                if (active[i] && nearestDistance[i] < least)
                 {
-                    double d = clusterDistance[Key(active[a], active[b])];
-                    if (d < best)
-                    {
-                        best = d;
-                        bi = a;
-                        bj = b;
-                    }
+                    least = nearestDistance[i];
+                    im = i;
+                    jm = nearest[i];
                 }
             }
 
-            int ci = active[bi];
-            int cj = active[bj];
-
-            // The merge height 'best' is the cophenetic distance between every member of ci and every member of cj.
-            foreach (int p in members[ci])
+            int i2 = Math.Min(im, jm);
+            int j2 = Math.Max(im, jm);
+            foreach (int p in cluster[i2])
             {
-                foreach (int q in members[cj])
+                foreach (int q in cluster[j2])
                 {
-                    cophenetic[p][q] = best;
-                    cophenetic[q][p] = best;
+                    cophenetic[p][q] = least;
+                    cophenetic[q][p] = least;
                 }
             }
 
-            // Merge cj into a new cluster id; average-linkage distance to every other active cluster.
-            var merged = new List<int>(members[ci]);
-            merged.AddRange(members[cj]);
-            members.Add(merged);
-            int newId = nextId++;
-
-            foreach (int other in active)
+            active[j2] = false;
+            double nextMinimum = double.PositiveInfinity;
+            int nextNeighbour = 0;
+            for (int k = 0; k < samples; k++)
             {
-                if (other == ci || other == cj)
+                if (!active[k] || k == i2)
                 {
                     continue;
                 }
 
-                // Average linkage: mean over all member-pairs (size-weighted average of the two sub-distances).
-                double dCi = clusterDistance[Key(ci, other)];
-                double dCj = clusterDistance[Key(cj, other)];
-                double weighted = (members[ci].Count * dCi + members[cj].Count * dCj)
-                                  / (members[ci].Count + members[cj].Count);
-                clusterDistance[Key(newId, other)] = weighted;
+                double updated = ((members[i2] * diss[i2][k]) + (members[j2] * diss[j2][k]))
+                                 / (members[i2] + members[j2]);
+                diss[i2][k] = updated;
+                diss[k][i2] = updated;
+                if (i2 < k)
+                {
+                    if (updated < nextMinimum)
+                    {
+                        nextMinimum = updated;
+                        nextNeighbour = k;
+                    }
+                }
+                else if (updated < nearestDistance[k])
+                {
+                    nearestDistance[k] = updated;
+                    nearest[k] = i2;
+                }
             }
 
-            active.RemoveAt(bj);
-            active.RemoveAt(bi);
-            active.Add(newId);
+            members[i2] += members[j2];
+            cluster[i2].AddRange(cluster[j2]);
+            nearestDistance[i2] = nextMinimum;
+            nearest[i2] = nextNeighbour;
+
+            for (int i = 0; i < samples - 1; i++)
+            {
+                if (active[i] && (nearest[i] == i2 || nearest[i] == j2))
+                {
+                    double minimum = double.PositiveInfinity;
+                    int best = nearest[i];
+                    for (int j = i + 1; j < samples; j++)
+                    {
+                        if (active[j] && diss[i][j] < minimum)
+                        {
+                            minimum = diss[i][j];
+                            best = j;
+                        }
+                    }
+
+                    nearest[i] = best;
+                    nearestDistance[i] = minimum;
+                }
+            }
         }
 
         return cophenetic;
-
-        static (int, int) Key(int a, int b) => a < b ? (a, b) : (b, a);
     }
 
     /// <summary>
-    /// Computes signature stability across the NMF runs as the per-signature average silhouette width
-    /// (Alexandrov et al. 2013; Islam et al. 2022 "silhouette value of the cluster corresponding to that
-    /// signature"; silhouette per Rousseeuw 1987), clustering the <c>runs × k</c> extracted signatures into k
-    /// clusters by greedy cosine matching against the first run's signatures as the reference partition. Distance
-    /// is cosine distance (1 − cosine similarity). Returns (mean over signatures of average silhouette,
-    /// minimum over signatures). Each signature is L1-normalised, so cosine distance is well defined.
+    /// SigProfilerExtractor partition clustering of the replicate signatures (<c>reclustering</c> /
+    /// <c>cluster_converge_outerloop</c>). <paramref name="signatures"/> holds runs × k signatures, replicate by
+    /// replicate. From random centroids, each replicate's k signatures are assigned one-to-one to the centroids
+    /// (Hungarian, cosine distance), the centroids become the cluster means, until the average silhouette stops
+    /// changing (at most 10 updates); the restart with the highest average silhouette of 50 wins. Returns the
+    /// centroids (consensus signatures) and the mean silhouette of each cluster.
     /// </summary>
-    private static (double Average, double Minimum) SignatureStability(
-        IReadOnlyList<double[][]> runSignatures, int k, int channels)
+    internal static (double[][] Centroids, double[] Stability) PartitionSignatures(
+        double[][] signatures, int k, int runs, int channels, int seed)
     {
-        int runs = runSignatures.Count;
-        if (runs < 2 || k < 1)
+        int total = signatures.Length;
+        var distance = new double[total][];
+        for (int i = 0; i < total; i++)
         {
-            // With a single run there is no cross-run dispersion to measure; treat as perfectly stable.
-            return (1.0, 1.0);
+            distance[i] = new double[total];
         }
 
-        // Flatten all signatures and assign each to the cluster (reference signature of run 0) it is closest to
-        // by cosine, requiring a one-to-one match within each run (Hungarian reduced to greedy per run).
-        int total = runs * k;
-        var points = new double[total][];
-        var cluster = new int[total];
-        var reference = runSignatures[0];
-
-        int idx = 0;
-        for (int r = 0; r < runs; r++)
+        for (int i = 0; i < total; i++)
         {
-            double[][] sigs = runSignatures[r];
-            bool[] taken = new bool[k];
-            // Greedily assign each signature of this run to its best unused reference cluster.
-            for (int a = 0; a < k; a++)
+            for (int j = i + 1; j < total; j++)
             {
-                points[idx] = sigs[a];
-                int bestCluster = -1;
-                double bestSim = double.NegativeInfinity;
+                double d = 1.0 - CosineSimilarity(signatures[i], signatures[j]);
+                distance[i][j] = d;
+                distance[j][i] = d;
+            }
+        }
+
+        double[][] bestCentroids = Array.Empty<double[]>();
+        double[] bestStability = Array.Empty<double>();
+        double bestAverage = double.NegativeInfinity;
+        for (int restart = 0; restart < PartitionClusteringRestarts; restart++)
+        {
+            var rng = new Random(DerivedSeed(seed, -k, restart));
+            double[][] centroids = InitializeNonNegativeFactor(rng, k, channels);
+            var cluster = new int[total];
+            double[] stability;
+            double average;
+            double previous = 0.0;
+            int update = 0;
+            while (true)
+            {
+                for (int r = 0; r < runs; r++)
+                {
+                    var cost = new double[k][];
+                    for (int c = 0; c < k; c++)
+                    {
+                        cost[c] = new double[k];
+                        for (int a = 0; a < k; a++)
+                        {
+                            cost[c][a] = 1.0 - CosineSimilarity(centroids[c], signatures[(r * k) + a]);
+                        }
+                    }
+
+                    int[] assignment = SolveAssignment(cost);
+                    for (int c = 0; c < k; c++)
+                    {
+                        cluster[(r * k) + assignment[c]] = c;
+                    }
+                }
+
+                var next = new double[k][];
                 for (int c = 0; c < k; c++)
                 {
-                    if (taken[c])
+                    next[c] = new double[channels];
+                }
+
+                for (int i = 0; i < total; i++)
+                {
+                    for (int n = 0; n < channels; n++)
+                    {
+                        next[cluster[i]][n] += signatures[i][n] / runs;
+                    }
+                }
+
+                centroids = next;
+                stability = ClusterSilhouettes(distance, cluster, k, runs);
+                average = stability.Average(); // every cluster holds `runs` members
+                if (average == previous || update == PartitionClusteringMaxUpdates)
+                {
+                    break;
+                }
+
+                previous = average;
+                update++;
+            }
+
+            if (average > bestAverage)
+            {
+                bestAverage = average;
+                bestCentroids = centroids;
+                bestStability = stability;
+            }
+        }
+
+        return (bestCentroids, bestStability);
+    }
+
+    /// <summary>
+    /// Mean silhouette width (Rousseeuw 1987, s = (b − a)/max(a, b)) of each of the k clusters, every cluster
+    /// having <paramref name="size"/> members. With a single cluster the silhouette is undefined and reported as
+    /// 1.0 (SigProfilerExtractor <c>silhouette_stability</c> convention).
+    /// </summary>
+    internal static double[] ClusterSilhouettes(double[][] distance, int[] cluster, int k, int size)
+    {
+        var result = new double[k];
+        if (k == 1)
+        {
+            result[0] = 1.0;
+            return result;
+        }
+
+        var sums = new double[k];
+        for (int i = 0; i < cluster.Length; i++)
+        {
+            Array.Clear(sums);
+            for (int j = 0; j < cluster.Length; j++)
+            {
+                sums[cluster[j]] += distance[i][j]; // distance[i][i] = 0
+            }
+
+            int own = cluster[i];
+            double a = sums[own] / (size - 1);
+            double b = double.PositiveInfinity;
+            for (int c = 0; c < k; c++)
+            {
+                if (c != own)
+                {
+                    b = Math.Min(b, sums[c] / size);
+                }
+            }
+
+            double denominator = Math.Max(a, b);
+            result[own] += (denominator > 0.0 ? (b - a) / denominator : 0.0) / size;
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Minimum-cost square assignment (Kuhn 1955, Hungarian method, shortest-augmenting-path form).
+    /// Returns the column assigned to each row.
+    /// </summary>
+    internal static int[] SolveAssignment(double[][] cost)
+    {
+        int n = cost.Length;
+        var rowPotential = new double[n + 1];
+        var columnPotential = new double[n + 1];
+        var rowOfColumn = new int[n + 1]; // 1-based; 0 = free
+        var previousColumn = new int[n + 1];
+        for (int row = 1; row <= n; row++)
+        {
+            rowOfColumn[0] = row;
+            int column = 0;
+            var slack = new double[n + 1];
+            var used = new bool[n + 1];
+            Array.Fill(slack, double.PositiveInfinity);
+            do
+            {
+                used[column] = true;
+                int current = rowOfColumn[column];
+                double delta = double.PositiveInfinity;
+                int nextColumn = 0;
+                for (int j = 1; j <= n; j++)
+                {
+                    if (used[j])
                     {
                         continue;
                     }
 
-                    double sim = CosineSimilarity(sigs[a], reference[c]);
-                    if (sim > bestSim)
+                    double reduced = cost[current - 1][j - 1] - rowPotential[current] - columnPotential[j];
+                    if (reduced < slack[j])
                     {
-                        bestSim = sim;
-                        bestCluster = c;
+                        slack[j] = reduced;
+                        previousColumn[j] = column;
+                    }
+
+                    if (slack[j] < delta)
+                    {
+                        delta = slack[j];
+                        nextColumn = j;
                     }
                 }
 
-                taken[bestCluster] = true;
-                cluster[idx] = bestCluster;
-                idx++;
+                for (int j = 0; j <= n; j++)
+                {
+                    if (used[j])
+                    {
+                        rowPotential[rowOfColumn[j]] += delta;
+                        columnPotential[j] -= delta;
+                    }
+                    else
+                    {
+                        slack[j] -= delta;
+                    }
+                }
+
+                column = nextColumn;
+            }
+            while (rowOfColumn[column] != 0);
+
+            while (column != 0)
+            {
+                int previous = previousColumn[column];
+                rowOfColumn[column] = rowOfColumn[previous];
+                column = previous;
             }
         }
 
-        // Per-point silhouette with cosine distance.
-        var clusterSilhouetteSum = new double[k];
-        var clusterSize = new int[k];
-        for (int i = 0; i < total; i++)
+        var assignment = new int[n];
+        for (int j = 1; j <= n; j++)
         {
-            clusterSize[cluster[i]]++;
+            assignment[rowOfColumn[j] - 1] = j - 1;
         }
 
-        for (int i = 0; i < total; i++)
+        return assignment;
+    }
+
+    /// <summary>
+    /// Builds one replicate matrix (SigProfilerExtractor <c>prepare_replicate</c>): multinomial bootstrap of each
+    /// sample when <paramref name="noise"/> is given (<c>BootstrapCancerGenomes</c>), cells floored at 1e-4, then
+    /// the sample-wise normalisation (<c>normalize_samples</c>).
+    /// </summary>
+    internal static double[][] PrepareReplicate(
+        double[][] v, Random? noise, NmfMatrixNormalization normalization, double cutoff, int channels, int samples)
+    {
+        var result = new double[channels][];
+        for (int c = 0; c < channels; c++)
         {
-            int ci = cluster[i];
+            result[c] = new double[samples];
+        }
 
-            // a(i): mean intra-cluster distance.
-            double aSum = 0.0;
-            int aCount = 0;
-            // b(i): min over other clusters of mean distance to that cluster.
-            var otherSum = new double[k];
-            var otherCount = new int[k];
-            for (int j = 0; j < total; j++)
+        var column = new double[channels];
+        var drawn = new double[channels];
+        for (int s = 0; s < samples; s++)
+        {
+            for (int c = 0; c < channels; c++)
             {
-                if (j == i)
-                {
-                    continue;
-                }
-
-                double d = 1.0 - CosineSimilarity(points[i], points[j]);
-                if (cluster[j] == ci)
-                {
-                    aSum += d;
-                    aCount++;
-                }
-                else
-                {
-                    otherSum[cluster[j]] += d;
-                    otherCount[cluster[j]]++;
-                }
+                column[c] = v[c][s];
             }
 
-            double a = aCount > 0 ? aSum / aCount : 0.0;
-            double b = double.PositiveInfinity;
-            for (int c = 0; c < k; c++)
+            if (noise is not null)
             {
-                if (c == ci || otherCount[c] == 0)
-                {
-                    continue;
-                }
-
-                double mean = otherSum[c] / otherCount[c];
-                if (mean < b)
-                {
-                    b = mean;
-                }
-            }
-
-            double silhouette;
-            if (double.IsPositiveInfinity(b))
-            {
-                // Only one cluster present: silhouette is conventionally 0 (Rousseeuw 1987).
-                silhouette = 0.0;
+                MultinomialResample(column, (long)column.Sum(), noise, drawn);
             }
             else
             {
-                double denom = Math.Max(a, b);
-                silhouette = denom <= NmfEpsilon ? 0.0 : (b - a) / denom;
+                column.CopyTo(drawn, 0);
             }
 
-            clusterSilhouetteSum[ci] += silhouette;
+            double total = 0.0;
+            for (int c = 0; c < channels; c++)
+            {
+                drawn[c] = Math.Max(drawn[c], ReplicateCellFloor);
+                total += drawn[c];
+            }
+
+            double factor = 1.0;
+            if (normalization == NmfMatrixNormalization.Log2)
+            {
+                factor = Math.Log2(total) / total;
+            }
+            else if (total > cutoff)
+            {
+                factor = cutoff / total;
+            }
+
+            for (int c = 0; c < channels; c++)
+            {
+                result[c][s] = drawn[c] * factor;
+            }
         }
 
-        double avg = 0.0;
-        double min = double.PositiveInfinity;
-        int nonEmpty = 0;
-        for (int c = 0; c < k; c++)
+        // log2 of a total below 1 is negative; NMF needs a non-negative matrix.
+        if (normalization == NmfMatrixNormalization.Log2 && result.Any(row => row.Any(x => x < 0.0)))
         {
-            if (clusterSize[c] == 0)
+            throw new ArgumentException("Log2 normalisation requires every sample total to be at least 1.", nameof(normalization));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// SigProfilerExtractor <c>get_normalization_cutoff</c>: while a two-component Gaussian mixture of the sample
+    /// totals separates the component means by at least 4 SD of the larger component, keep only the larger
+    /// component; cutoff = ⌊mean + 2·SD⌋ of what remains, at least 100 × channel count.
+    /// </summary>
+    internal static double GaussianMixtureCutoff(double[][] v, int channels, int samples)
+    {
+        var totals = new double[samples];
+        for (int s = 0; s < samples; s++)
+        {
+            for (int c = 0; c < channels; c++)
+            {
+                totals[s] += v[c][s];
+            }
+        }
+
+        while (totals.Length >= 2)
+        {
+            int[] labels = TwoComponentGaussianMixture(totals);
+            double[] first = totals.Where((_, i) => labels[i] == 0).ToArray();
+            double[] second = totals.Where((_, i) => labels[i] == 1).ToArray();
+            if (first.Length == 0 || second.Length == 0)
+            {
+                break;
+            }
+
+            // Ties keep the first component for both roles, as numpy argmax/argmin do: the means then coincide.
+            double[] larger = second.Length > first.Length ? second : first;
+            double[] smaller = second.Length < first.Length ? second : first;
+            double mean = larger.Average();
+            double sd = Math.Sqrt(StatisticsHelper.PopulationVariance(larger));
+            if (Math.Abs(mean - smaller.Average()) < 4.0 * sd || larger.Length == smaller.Length)
+            {
+                break;
+            }
+
+            totals = larger;
+        }
+
+        double cutoff = Math.Truncate(totals.Average() + (2.0 * Math.Sqrt(StatisticsHelper.PopulationVariance(totals))));
+        return Math.Max(cutoff, 100.0 * channels);
+    }
+
+    /// <summary>
+    /// Hard labels of a one-dimensional two-component Gaussian mixture fitted by EM, initialised from the optimal
+    /// two-means split (scikit-learn <c>GaussianMixture</c> defaults: k-means initialisation, reg_covar 1e-6,
+    /// tolerance 1e-3 on the mean log-likelihood, at most 100 iterations).
+    /// </summary>
+    internal static int[] TwoComponentGaussianMixture(double[] values)
+    {
+        const double RegCovar = 1e-6;
+        int n = values.Length;
+        double[] sorted = values.OrderBy(x => x).ToArray();
+        double grandTotal = sorted.Sum();
+        double leftSum = 0.0;
+        double bestScore = double.NegativeInfinity;
+        double threshold = sorted[0];
+        for (int i = 1; i < n; i++)
+        {
+            // Maximising the between-group sum of squares minimises the two-means inertia.
+            leftSum += sorted[i - 1];
+            double rightSum = grandTotal - leftSum;
+            double score = (leftSum * leftSum / i) + (rightSum * rightSum / (n - i));
+            if (score > bestScore)
+            {
+                bestScore = score;
+                threshold = sorted[i - 1];
+            }
+        }
+
+        var responsibility = new double[n]; // of component 1
+        for (int i = 0; i < n; i++)
+        {
+            responsibility[i] = values[i] > threshold ? 1.0 : 0.0;
+        }
+
+        var weight = new double[2];
+        var mean = new double[2];
+        var variance = new double[2];
+        double previousBound = double.NegativeInfinity;
+        for (int iteration = 0; iteration < 100; iteration++)
+        {
+            for (int g = 0; g < 2; g++)
+            {
+                double mass = 1e-15, sum = 0.0;
+                for (int i = 0; i < n; i++)
+                {
+                    double p = g == 1 ? responsibility[i] : 1.0 - responsibility[i];
+                    mass += p;
+                    sum += p * values[i];
+                }
+
+                mean[g] = sum / mass;
+                double squared = 0.0;
+                for (int i = 0; i < n; i++)
+                {
+                    double p = g == 1 ? responsibility[i] : 1.0 - responsibility[i];
+                    squared += p * (values[i] - mean[g]) * (values[i] - mean[g]);
+                }
+
+                variance[g] = (squared / mass) + RegCovar;
+                weight[g] = mass / n;
+            }
+
+            double bound = 0.0;
+            for (int i = 0; i < n; i++)
+            {
+                double log0 = LogWeightedNormal(values[i], weight[0], mean[0], variance[0]);
+                double log1 = LogWeightedNormal(values[i], weight[1], mean[1], variance[1]);
+                double logTotal = StatisticsHelper.LogAddExp(log0, log1);
+                responsibility[i] = Math.Exp(log1 - logTotal);
+                bound += logTotal / n;
+            }
+
+            if (Math.Abs(bound - previousBound) < 1e-3)
+            {
+                break;
+            }
+
+            previousBound = bound;
+        }
+
+        return responsibility.Select(p => p > 0.5 ? 1 : 0).ToArray();
+
+        static double LogWeightedNormal(double x, double weight, double mean, double variance)
+            => Math.Log(weight) - (0.5 * (Math.Log(2.0 * Math.PI * variance) + ((x - mean) * (x - mean) / variance)));
+    }
+
+    /// <summary>
+    /// Per-sample relative L2 reconstruction error (percent) after refitting each original sample to the
+    /// consensus signatures: NNLS exposures rescaled to the sample's mutation count and rounded to integers
+    /// (SigProfilerAssignment <c>fit_signatures_pool</c>), then <c>calculate_similarities</c> <c>L2_Norm_%</c>.
+    /// </summary>
+    internal static double[] RelativeL2Errors(double[][] signatures, double[][] v, int channels, int samples)
+    {
+        int k = signatures.Length;
+        var errors = new double[samples];
+        var observed = new double[channels];
+        for (int s = 0; s < samples; s++)
+        {
+            double total = 0.0;
+            for (int c = 0; c < channels; c++)
+            {
+                observed[c] = v[c][s];
+                total += observed[c];
+            }
+
+            if (total == 0.0)
             {
                 continue;
             }
 
-            double clusterStability = clusterSilhouetteSum[c] / clusterSize[c];
-            avg += clusterStability;
-            min = Math.Min(min, clusterStability);
-            nonEmpty++;
+            double[] exposures = FitSignatures(observed, signatures).Exposures.ToArray();
+            double fitted = exposures.Sum();
+            if (fitted > 0.0)
+            {
+                int largest = 0;
+                for (int a = 0; a < k; a++)
+                {
+                    exposures[a] = exposures[a] / fitted * total;
+                    if (exposures[a] > exposures[largest])
+                    {
+                        largest = a;
+                    }
+                }
+
+                for (int a = 0; a < k; a++)
+                {
+                    exposures[a] = Math.Round(exposures[a]);
+                }
+
+                exposures[largest] += Math.Round(total) - exposures.Sum();
+            }
+
+            IReadOnlyList<double> reconstruction = ReconstructCatalog(signatures, exposures);
+            double residual = 0.0, norm = 0.0;
+            for (int c = 0; c < channels; c++)
+            {
+                double difference = observed[c] - reconstruction[c];
+                residual += difference * difference;
+                norm += observed[c] * observed[c];
+            }
+
+            errors[s] = Math.Round(Math.Round(Math.Sqrt(residual), 3) / Math.Sqrt(norm) * 100.0, 3);
         }
 
-        avg = nonEmpty > 0 ? avg / nonEmpty : 0.0;
-        if (double.IsPositiveInfinity(min))
-        {
-            min = 0.0;
-        }
-
-        return (avg, min);
+        return errors;
     }
 
     /// <summary>
-    /// Chooses the rank: the largest candidate whose average stability ≥ <paramref name="stabilityThreshold"/>
-    /// and minimum per-signature stability ≥ <paramref name="minStability"/> (SigProfiler 0.80 / 0.20); if none
-    /// qualifies, the rank with the highest average stability (Alexandrov 2013 stability/error trade-off).
+    /// Two-sided Wilcoxon rank-sum p-value, normal approximation without tie or continuity correction
+    /// (<c>scipy.stats.ranksums</c>, the test <c>stabVsRError</c> applies to per-sample errors).
     /// </summary>
-    private static int ChooseRank(
-        IReadOnlyList<RankStability> perRank, double stabilityThreshold, double minStability)
+    internal static double RankSumPValue(double[] x, double[] y)
     {
-        int selected = -1;
-        for (int i = 0; i < perRank.Count; i++)
+        // Midranks of the pooled sample in O(n log n); the rank sum is that of the first sample.
+        double[] ranks = StatisticsHelper.AverageRanks(x.Concat(y).ToArray());
+        double rankSum = 0.0;
+        for (int i = 0; i < x.Length; i++)
         {
-            RankStability rs = perRank[i];
-            if (rs.AverageStability >= stabilityThreshold && rs.MinimumStability >= minStability)
+            rankSum += ranks[i];
+        }
+
+        double n1 = x.Length, n2 = y.Length;
+        double z = (rankSum - (n1 * (n1 + n2 + 1) / 2.0)) / Math.Sqrt(n1 * n2 * (n1 + n2 + 1) / 12.0);
+        return StatisticsHelper.Erfc(Math.Abs(z) / Math.Sqrt(2.0));
+    }
+
+    /// <summary>
+    /// The SigProfilerExtractor <c>stabVsRError</c> solution choice (see <see cref="SelectRank"/>), ported
+    /// line by line. Records the rank-sum p-values of the ranks it compares in <paramref name="perRank"/>.
+    /// </summary>
+    internal static int ChooseRank(
+        List<RankStability> perRank, List<double[]> sampleErrors,
+        double stabilityThreshold, double minStability, double combinedStability)
+    {
+        var rounded = perRank.Select(r => (Average: Math.Round(r.AverageStability, 2), Minimum: Math.Round(r.MinimumStability, 2))).ToList();
+        List<int> pool = Enumerable.Range(0, perRank.Count)
+            .Where(i => rounded[i].Average >= stabilityThreshold && rounded[i].Minimum >= minStability
+                        && rounded[i].Average + rounded[i].Minimum >= combinedStability)
+            .ToList();
+
+        if (pool.Count == 0)
+        {
+            // The reference prints "no signature over the thresh-hold stability. We are selecting the lowest
+            // possible number of signatures." and then continues with a walk that can return a rank below the
+            // candidate range; the stated intent, the smallest candidate rank, is returned here.
+            return perRank[0].Rank;
+        }
+
+        int anchor = pool[^1];
+
+        List<int> byStability = pool.OrderByDescending(i => rounded[i].Average).ThenBy(i => i).ToList();
+        List<int> candidates = byStability.Take(byStability.IndexOf(anchor) + 1).Order().ToList();
+        if (candidates.Count == 1)
+        {
+            return perRank[anchor].Rank;
+        }
+
+        double[] reference = sampleErrors[anchor];
+        double referenceMedian = StatisticsHelper.Median(reference);
+        for (int position = candidates.Count - 1; position > 0; position--)
+        {
+            int smaller = candidates[position - 1];
+            double p = RankSumPValue(reference, sampleErrors[smaller]);
+            perRank[smaller] = perRank[smaller] with { RankSumPValue = p };
+            bool worse = p < RankSumSignificance && perRank[smaller].MedianSampleRelativeL2Error > referenceMedian;
+            if (worse || smaller == 0)
             {
-                selected = rs.Rank; // keep the largest qualifying rank
+                return perRank[candidates[position]].Rank;
             }
         }
 
-        if (selected >= 0)
-        {
-            return selected;
-        }
-
-        // Fallback: highest average stability (ties → smallest rank, the most parsimonious model).
-        RankStability best = perRank[0];
-        for (int i = 1; i < perRank.Count; i++)
-        {
-            if (perRank[i].AverageStability > best.AverageStability)
-            {
-                best = perRank[i];
-            }
-        }
-
-        return best.Rank;
+        // The reference indexes past the start of its list here (IndexError) when the smallest candidate is not
+        // the first rank; the smallest candidate is the natural end of the walk.
+        return perRank[candidates[0]].Rank;
     }
 
     // ---- COSMIC / reference matching by cosine similarity (Alexandrov 2013/2020; Islam et al. 2022) ----
@@ -2099,8 +2567,19 @@ public static partial class OncologyAnalyzer
     /// Matches each extracted (de-novo) signature to its closest reference signature by cosine similarity,
     /// labelling each extracted signature with the index of the best-matching reference and the cosine value
     /// (Alexandrov et al. 2013/2020; Islam et al. 2022). The reference set is <b>caller-supplied</b> (e.g. COSMIC
-    /// SBS profiles) — no profiles are hardcoded. This is the per-signature reduction of SigProfiler's Hungarian
-    /// "maximise total cosine" pairing: each extracted signature is labelled with its single nearest reference.
+    /// SBS profiles) — no profiles are hardcoded. Each extracted signature is labelled with its single nearest
+    /// reference (the first on ties), as MutationalPatterns <c>rename_nmf_signatures</c> does; that function
+    /// renames only when the cosine exceeds 0.85, so apply a cutoff to the returned value as needed. It is not a
+    /// one-to-one assignment (unless <paramref name="oneToOne"/> is set) and not SigProfilerExtractor's
+    /// decomposition into several references.
+    /// <para>
+    /// With <paramref name="oneToOne"/> the matching is the SigProfilerExtractor <c>subroutines.evaluation</c>
+    /// pairing: the cosine-distance matrix (<c>scipy.spatial.distance.cdist(…, "cosine")</c>) is solved by
+    /// <c>scipy.optimize.linear_sum_assignment</c> (Hungarian method) so that no reference is used twice and the
+    /// total cosine distance is minimal; when there are more extracted than reference signatures the surplus
+    /// extracted signatures stay unmatched (<see cref="SignatureMatch.ReferenceIndex"/> = −1, cosine NaN).
+    /// Among equal-cost assignments the one returned is solver-specific.
+    /// </para>
     /// </summary>
     /// <param name="extractedSignatures">
     /// The de-novo signatures to label (e.g. <see cref="SignatureExtractionResult.Signatures"/>); one channel
@@ -2110,14 +2589,19 @@ public static partial class OncologyAnalyzer
     /// The reference signatures to match against (e.g. COSMIC SBS); one channel vector per reference, each of the
     /// same channel count as the extracted signatures.
     /// </param>
+    /// <param name="oneToOne">
+    /// False (default): each extracted signature takes its nearest reference independently. True: minimum-total-
+    /// distance one-to-one assignment (see above).
+    /// </param>
     /// <returns>One <see cref="SignatureMatch"/> per extracted signature, in extracted order.</returns>
     /// <exception cref="ArgumentNullException">Any argument or signature vector is null.</exception>
     /// <exception cref="ArgumentException">
-    /// Either set is empty, signatures are ragged, or the extracted and reference channel counts differ.
+    /// Either set is empty, signatures are ragged, hold a non-finite value, or the channel counts differ.
     /// </exception>
     public static IReadOnlyList<SignatureMatch> MatchToReferenceSignatures(
         IReadOnlyList<IReadOnlyList<double>> extractedSignatures,
-        IReadOnlyList<IReadOnlyList<double>> referenceSignatures)
+        IReadOnlyList<IReadOnlyList<double>> referenceSignatures,
+        bool oneToOne = false)
     {
         int extractedChannels = ValidateSignatures(extractedSignatures);
         int referenceChannels = ValidateSignatures(referenceSignatures);
@@ -2127,6 +2611,16 @@ public static partial class OncologyAnalyzer
             throw new ArgumentException(
                 $"Extracted signatures have {extractedChannels} channels but reference signatures have "
                 + $"{referenceChannels}; they must match.", nameof(referenceSignatures));
+        }
+
+        if (extractedSignatures.Concat(referenceSignatures).Any(sig => sig.Any(x => !double.IsFinite(x))))
+        {
+            throw new ArgumentException("Signature values must be finite.", nameof(extractedSignatures));
+        }
+
+        if (oneToOne)
+        {
+            return MatchOneToOne(extractedSignatures, referenceSignatures);
         }
 
         var matches = new List<SignatureMatch>(extractedSignatures.Count);
@@ -2151,8 +2645,621 @@ public static partial class OncologyAnalyzer
         return matches;
     }
 
+    /// <summary>
+    /// Rectangular linear sum assignment on the cosine-distance matrix (1 − cosine), by padding to a square matrix
+    /// with a constant: the padded rows/columns add the same cost to every assignment, so the optimum of the
+    /// rectangular problem is preserved.
+    /// </summary>
+    private static List<SignatureMatch> MatchOneToOne(
+        IReadOnlyList<IReadOnlyList<double>> extracted, IReadOnlyList<IReadOnlyList<double>> reference)
+    {
+        int rows = extracted.Count, columns = reference.Count, size = Math.Max(rows, columns);
+        var cost = new double[size][];
+        for (int e = 0; e < size; e++)
+        {
+            cost[e] = new double[size];
+            for (int r = 0; r < size; r++)
+            {
+                cost[e][r] = e < rows && r < columns ? 1.0 - CosineSimilarity(extracted[e], reference[r]) : 0.0;
+            }
+        }
+
+        int[] assignment = SolveAssignment(cost);
+        var matches = new List<SignatureMatch>(rows);
+        for (int e = 0; e < rows; e++)
+        {
+            int r = assignment[e];
+            matches.Add(r < columns
+                ? new SignatureMatch(e, r, CosineSimilarity(extracted[e], reference[r]))
+                : new SignatureMatch(e, -1, double.NaN));
+        }
+
+        return matches;
+    }
+
     #endregion
 
+
+    #region Trinucleotide-frequency normalisation (deconstructSigs tri.counts.method)
+
+    /// <summary>
+    /// Trinucleotide-frequency normalisation of a mutation catalog before signature fitting, the
+    /// <c>tri.counts.method</c> argument of deconstructSigs <c>whichSignatures</c> / <c>getTriContextFraction</c>
+    /// (Rosenthal et al. 2016, Genome Biol 17:31; https://github.com/raerose01/deconstructSigs, R/normalize.data.R,
+    /// v1.9.0).
+    /// </summary>
+    public enum TrinucleotideNormalization
+    {
+        /// <summary><c>"default"</c>: the counts are only scaled to sum to 1.</summary>
+        Default = 0,
+
+        /// <summary><c>"exome"</c>: each channel is divided by the frequency of its trinucleotide in the exome
+        /// (<see cref="ExomeTrinucleotideCounts"/>), then scaled to sum to 1.</summary>
+        Exome = 1,
+
+        /// <summary><c>"genome"</c>: as <see cref="Exome"/> with the whole-genome frequencies
+        /// (<see cref="GenomeTrinucleotideCounts"/>).</summary>
+        Genome = 2,
+
+        /// <summary><c>"exome2genome"</c>: each channel is multiplied by genome/exome trinucleotide frequency.</summary>
+        ExomeToGenome = 3,
+
+        /// <summary><c>"genome2exome"</c>: each channel is multiplied by exome/genome trinucleotide frequency.</summary>
+        GenomeToExome = 4,
+    }
+
+    /// <summary>
+    /// Number of times each of the 32 pyrimidine-centred trinucleotides (5' base, reference base, 3' base) occurs in
+    /// the human exome as distributed with deconstructSigs 1.9.0 (<c>data/tri.counts.exome.rda</c>, object
+    /// <c>tri.counts.exome</c>, dumped with R; GPL ≥ 2 data table of sequence counts).
+    /// </summary>
+    public static IReadOnlyDictionary<string, long> ExomeTrinucleotideCounts { get; } = new Dictionary<string, long>
+    {
+            ["ACA"] = 1749730,
+            ["ACC"] = 1508395,
+            ["ACG"] = 547913,
+            ["ACT"] = 1401248,
+            ["ATA"] = 1037577,
+            ["ATC"] = 1274399,
+            ["ATG"] = 1642698,
+            ["ATT"] = 1433335,
+            ["CCA"] = 2322895,
+            ["CCC"] = 2085562,
+            ["CCG"] = 913559,
+            ["CCT"] = 2286274,
+            ["CTA"] = 846297,
+            ["CTC"] = 2067220,
+            ["CTG"] = 2788113,
+            ["CTT"] = 2003232,
+            ["GCA"] = 1835237,
+            ["GCC"] = 1986135,
+            ["GCG"] = 772325,
+            ["GCT"] = 1890595,
+            ["GTA"] = 961770,
+            ["GTC"] = 1255047,
+            ["GTG"] = 1762519,
+            ["GTT"] = 1226199,
+            ["TCA"] = 1877510,
+            ["TCC"] = 2021715,
+            ["TCG"] = 542569,
+            ["TCT"] = 2119281,
+            ["TTA"] = 1120093,
+            ["TTC"] = 1958262,
+            ["TTG"] = 1593181,
+            ["TTT"] = 2286246,
+    };
+
+    /// <summary>
+    /// Number of times each of the 32 pyrimidine-centred trinucleotides occurs in the human genome as distributed
+    /// with deconstructSigs 1.9.0 (<c>data/tri.counts.genome.rda</c>, object <c>tri.counts.genome</c>).
+    /// </summary>
+    public static IReadOnlyDictionary<string, long> GenomeTrinucleotideCounts { get; } = new Dictionary<string, long>
+    {
+            ["ACA"] = 115415924,
+            ["ACC"] = 66550070,
+            ["ACG"] = 14381094,
+            ["ACT"] = 92058521,
+            ["ATA"] = 117976329,
+            ["ATC"] = 76401029,
+            ["ATG"] = 105094288,
+            ["ATT"] = 142651503,
+            ["CCA"] = 105547494,
+            ["CCC"] = 75238490,
+            ["CCG"] = 15801067,
+            ["CCT"] = 101628641,
+            ["CTA"] = 73791042,
+            ["CTC"] = 96335416,
+            ["CTG"] = 115950255,
+            ["CTT"] = 114180747,
+            ["GCA"] = 82414099,
+            ["GCC"] = 68090507,
+            ["GCG"] = 13621251,
+            ["GCT"] = 80004082,
+            ["GTA"] = 64915540,
+            ["GTC"] = 54055728,
+            ["GTG"] = 86012414,
+            ["GTT"] = 83421918,
+            ["TCA"] = 112085858,
+            ["TCC"] = 88336615,
+            ["TCG"] = 12630597,
+            ["TCT"] = 126566213,
+            ["TTA"] = 119020255,
+            ["TTC"] = 112827451,
+            ["TTG"] = 108406418,
+            ["TTT"] = 219915599,
+    };
+
+    /// <summary>
+    /// Normalises a SBS-96 mutation catalog by trinucleotide frequency, as deconstructSigs
+    /// <c>getTriContextFraction</c> does for <c>tri.counts.method</c>: every channel <c>A[C&gt;A]G</c> is multiplied by
+    /// a per-trinucleotide factor (key = 5' base, reference base, 3' base, here <c>ACG</c>) and the row is divided
+    /// by its sum. Factors: Default 1; Exome 1/exome; Genome 1/genome; ExomeToGenome genome/exome; GenomeToExome
+    /// exome/genome. The result sums to 1 and is the fraction vector <c>whichSignatures</c> expects.
+    /// </summary>
+    /// <param name="catalog">Counts by SBS-96 channel label (e.g. from <see cref="Build96ContextCatalog"/>); every key must be a valid label.</param>
+    /// <param name="method">The normalisation.</param>
+    /// <returns>Fractions keyed by the input labels, summing to 1.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="catalog"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// A key is not an SBS-96 label (<c>N[C&gt;A]N</c>), a count is negative or non-finite, or the weighted total is
+    /// zero (deconstructSigs returns NaN there).
+    /// </exception>
+    public static IReadOnlyDictionary<string, double> NormalizeToTrinucleotideFrequencies(
+        IReadOnlyDictionary<string, double> catalog, TrinucleotideNormalization method = TrinucleotideNormalization.Default)
+    {
+        Func<string, double> factor = method switch
+        {
+            TrinucleotideNormalization.Default => _ => 1.0,
+            TrinucleotideNormalization.Exome => t => 1.0 / ExomeTrinucleotideCounts[t],
+            TrinucleotideNormalization.Genome => t => 1.0 / GenomeTrinucleotideCounts[t],
+            TrinucleotideNormalization.ExomeToGenome => t => (double)GenomeTrinucleotideCounts[t] / ExomeTrinucleotideCounts[t],
+            TrinucleotideNormalization.GenomeToExome => t => (double)ExomeTrinucleotideCounts[t] / GenomeTrinucleotideCounts[t],
+            _ => throw new ArgumentOutOfRangeException(nameof(method)),
+        };
+        return NormalizeByTrinucleotideFactor(catalog, factor);
+    }
+
+    /// <summary>
+    /// As <see cref="NormalizeToTrinucleotideFrequencies(IReadOnlyDictionary{string, double}, TrinucleotideNormalization)"/>
+    /// with a caller-supplied multiplicative factor per trinucleotide (deconstructSigs: <c>tri.counts.method</c> given as a data
+    /// frame, e.g. 1/counts of a custom target panel). Keys are the 32 pyrimidine-centred trinucleotides (<c>ACA</c> …).
+    /// </summary>
+    /// <param name="catalog">Counts by SBS-96 channel label.</param>
+    /// <param name="trinucleotideFactors">Positive finite factor for each trinucleotide occurring in the catalog.</param>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">As above; or a factor is missing, non-positive or non-finite.</exception>
+    public static IReadOnlyDictionary<string, double> NormalizeToTrinucleotideFrequencies(
+        IReadOnlyDictionary<string, double> catalog, IReadOnlyDictionary<string, double> trinucleotideFactors)
+    {
+        ArgumentNullException.ThrowIfNull(trinucleotideFactors);
+        return NormalizeByTrinucleotideFactor(catalog, t =>
+        {
+            if (!trinucleotideFactors.TryGetValue(t, out double f) || !double.IsFinite(f) || f <= 0.0)
+            {
+                throw new ArgumentException($"No positive finite factor for trinucleotide '{t}'.");
+            }
+
+            return f;
+        });
+    }
+
+    private static Dictionary<string, double> NormalizeByTrinucleotideFactor(
+        IReadOnlyDictionary<string, double> catalog, Func<string, double> factor)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        var weighted = new Dictionary<string, double>(catalog.Count);
+        double total = 0.0;
+        foreach (var (label, count) in catalog)
+        {
+            // deconstructSigs norm.it: trimer = chars 1, 3 and 7 of "A[C>A]G".
+            if (label is not { Length: 7 } || label[1] != '[' || label[3] != '>' || label[5] != ']'
+                || !"ACGT".Contains(label[0]) || !"CT".Contains(label[2]) || !"ACGT".Contains(label[4]) || !"ACGT".Contains(label[6])
+                || label[2] == label[4])
+            {
+                throw new ArgumentException($"'{label}' is not an SBS-96 channel label.", nameof(catalog));
+            }
+
+            if (!double.IsFinite(count) || count < 0.0)
+            {
+                throw new ArgumentException($"Count of '{label}' must be finite and non-negative.", nameof(catalog));
+            }
+
+            double w = count * factor(string.Concat(label[0], label[2], label[6]));
+            weighted[label] = w;
+            total += w;
+        }
+
+        if (!(total > 0.0))
+        {
+            throw new ArgumentException("The weighted catalog total is zero; the fractions are undefined.", nameof(catalog));
+        }
+
+        foreach (string label in weighted.Keys.ToList())
+        {
+            weighted[label] /= total;
+        }
+
+        return weighted;
+    }
+
+    #endregion
+
+    #region deconstructSigs whichSignatures (greedy forward selection)
+
+    /// <summary>
+    /// Result of <see cref="FitSignaturesGreedy(IReadOnlyList{double}, IReadOnlyList{IReadOnlyList{double}}, IReadOnlyList{int}?, int?, double)"/>,
+    /// the list returned by deconstructSigs <c>whichSignatures</c>.
+    /// </summary>
+    /// <param name="Weights">Weight of every input signature (in input order; signatures that were excluded, never selected
+    /// or fell below the cut-off are 0). They sum to <c>1 − Unknown</c>.</param>
+    /// <param name="Unknown">1 − Σ weights after the cut-off: the part of the sample not assigned to any signature.</param>
+    /// <param name="Product">Σ weightⱼ · signatureⱼ (R <c>weights %*% signatures</c>).</param>
+    /// <param name="Diff">tumor − product (R <c>diff</c>).</param>
+    /// <param name="Tumor">The sample fractions that were fitted (after optional trinucleotide normalisation).</param>
+    public readonly record struct GreedySignatureFitResult(
+        IReadOnlyList<double> Weights,
+        double Unknown,
+        IReadOnlyList<double> Product,
+        IReadOnlyList<double> Diff,
+        IReadOnlyList<double> Tumor);
+
+    /// <summary>Default <c>signature.cutoff</c> of deconstructSigs <c>whichSignatures</c> (weights below it are dropped).</summary>
+    public const double DefaultGreedySignatureCutoff = 0.06;
+
+    /// <summary>
+    /// deconstructSigs <c>whichSignatures</c> (Rosenthal et al. 2016, Genome Biol 17:31; https://github.com/raerose01/deconstructSigs,
+    /// R/whichSignatures.R, R/internal.scripts.R, R/golden_section_search.R, v1.9.0), ported statement by statement:
+    /// (1) signatures having a value ≥ 0.2 in a channel where the sample fraction is &lt; 0.01 are removed ("strong peak not seen in the
+    /// tumor"); (2) the seed is the single signature with the smallest squared error (first on ties) and starts with weight 10;
+    /// (3) repeatedly, for every signature a golden-section search (tolerance 1e-6, range [−wᵢ, 100]) finds the increment of wᵢ that
+    /// minimises the squared error of the normalised weights, and the best single increment is applied (only signatures already
+    /// present are tried once <paramref name="signaturesLimit"/> of them are non-zero), until the relative error decrease is ≤ 1e-3
+    /// or the error is 0; (4) weights are normalised to sum 1, those below <paramref name="signatureCutoff"/> are set to 0, and
+    /// <c>unknown = 1 − Σ weights</c> (the weights are not renormalised). This is a heuristic, not the NNLS optimum of
+    /// <see cref="FitSignatures"/>, which is unchanged.
+    /// </summary>
+    /// <param name="tumor">Sample fractions per channel, summing to 1 (R requires <c>round(sum, 1) == 1</c>).</param>
+    /// <param name="signatures">Reference signatures (rows) with the same channel order as <paramref name="tumor"/>.</param>
+    /// <param name="associated">Optional signature indices to restrict the search to (R <c>associated</c>, by name there).</param>
+    /// <param name="signaturesLimit">Maximum number of signatures that may be selected (R <c>signatures.limit</c>; default: all).</param>
+    /// <param name="signatureCutoff">R <c>signature.cutoff</c>, default 0.06.</param>
+    /// <returns>Weights, unknown fraction, product and difference.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">Shape mismatch, non-finite or negative values, <paramref name="tumor"/> not summing to ≈ 1,
+    /// an <paramref name="associated"/> index out of range, or a non-positive limit.</exception>
+    /// <exception cref="InvalidOperationException">No signature remains after the strong-peak and <paramref name="associated"/> filters
+    /// (R fails with an index error).</exception>
+    public static GreedySignatureFitResult FitSignaturesGreedy(
+        IReadOnlyList<double> tumor,
+        IReadOnlyList<IReadOnlyList<double>> signatures,
+        IReadOnlyList<int>? associated = null,
+        int? signaturesLimit = null,
+        double signatureCutoff = DefaultGreedySignatureCutoff)
+    {
+        ArgumentNullException.ThrowIfNull(tumor);
+        int channels = ValidateSignatures(signatures);
+        if (tumor.Count != channels)
+        {
+            throw new ArgumentException($"Tumor length ({tumor.Count}) must equal the signature channel count ({channels}).", nameof(tumor));
+        }
+
+        double tumorSum = 0.0;
+        for (int k = 0; k < channels; k++)
+        {
+            if (!double.IsFinite(tumor[k]) || tumor[k] < 0.0)
+            {
+                throw new ArgumentException($"Tumor value at channel {k} must be finite and non-negative.", nameof(tumor));
+            }
+
+            tumorSum += tumor[k];
+        }
+
+        // whichSignatures: round(rowSums(tumor), digits = 1) != 1 -> stop('... is not normalized')
+        if (Math.Round(tumorSum, 1, MidpointRounding.ToEven) != 1.0)
+        {
+            throw new ArgumentException($"Tumor fractions must sum to 1 (sum = {tumorSum}); normalise the counts first.", nameof(tumor));
+        }
+
+        for (int j = 0; j < signatures.Count; j++)
+        {
+            for (int k = 0; k < channels; k++)
+            {
+                if (!double.IsFinite(signatures[j][k]))
+                {
+                    throw new ArgumentException($"Signature {j} value at channel {k} is not finite.", nameof(signatures));
+                }
+            }
+        }
+
+        if (signaturesLimit is { } lim && lim < 1)
+        {
+            throw new ArgumentException("signaturesLimit must be at least 1.", nameof(signaturesLimit));
+        }
+
+        // signatures <- signatures[rownames(signatures) %in% associated,]
+        var candidates = new List<int>();
+        if (associated is null)
+        {
+            candidates.AddRange(Enumerable.Range(0, signatures.Count));
+        }
+        else
+        {
+            foreach (int a in associated)
+            {
+                if (a < 0 || a >= signatures.Count)
+                {
+                    throw new ArgumentException($"Associated signature index {a} is out of range.", nameof(associated));
+                }
+            }
+
+            var set = new HashSet<int>(associated);
+            candidates.AddRange(Enumerable.Range(0, signatures.Count).Where(set.Contains));
+        }
+
+        int limit = signaturesLimit ?? candidates.Count;
+
+        // Remove signatures with a "strong" (>= 0.2) peak in a channel that is < 0.01 in the tumor.
+        var kept = candidates
+            .Where(i =>
+            {
+                for (int k = 0; k < channels; k++)
+                {
+                    if (tumor[k] < 0.01 && signatures[i][k] >= 0.2)
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            })
+            .ToList();
+        if (kept.Count == 0)
+        {
+            throw new InvalidOperationException("No reference signature remains after the strong-peak filter.");
+        }
+
+        int n = kept.Count;
+        var sig = new double[n][];
+        for (int i = 0; i < n; i++)
+        {
+            sig[i] = signatures[kept[i]].ToArray();
+        }
+
+        double[] t = tumor.ToArray();
+        double[] w = new double[n];
+
+        // findSeed: first signature with minimal error (which(w0 == min(w0))[1])
+        int seed = 0;
+        double best = double.PositiveInfinity;
+        var unit = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            Array.Clear(unit);
+            unit[i] = 1.0;
+            double e = GreedyError(t, sig, unit);
+            if (e < best)
+            {
+                best = e;
+                seed = i;
+            }
+        }
+
+        w[seed] = 10.0;
+
+        double errorDiff = double.PositiveInfinity;
+        while (errorDiff > 1e-3)
+        {
+            double errorPre = GreedyError(t, sig, w);
+            if (errorPre == 0.0)
+            {
+                break;
+            }
+
+            GreedyUpdateWeights(t, sig, w, limit);
+            double errorPost = GreedyError(t, sig, w);
+            errorDiff = (errorPre - errorPost) / errorPre;
+        }
+
+        var totalSum = new LongDoubleSum();
+        foreach (double wj in w)
+        {
+            totalSum.Add(wj);
+        }
+
+        double total = totalSum.Value;
+        var weights = new double[signatures.Count];
+        double assigned = 0.0;
+        double[] product = new double[channels];
+        for (int i = 0; i < n; i++)
+        {
+            double wi = w[i] / total;
+            if (wi < signatureCutoff)
+            {
+                wi = 0.0;
+            }
+
+            weights[kept[i]] = wi;
+            assigned += wi;
+            for (int k = 0; k < channels; k++)
+            {
+                product[k] += wi * sig[i][k];
+            }
+        }
+
+        double[] diff = new double[channels];
+        for (int k = 0; k < channels; k++)
+        {
+            diff[k] = t[k] - product[k];
+        }
+
+        return new GreedySignatureFitResult(weights, 1.0 - assigned, product, diff, t);
+    }
+
+    /// <summary>
+    /// As <see cref="FitSignaturesGreedy(IReadOnlyList{double}, IReadOnlyList{IReadOnlyList{double}}, IReadOnlyList{int}?, int?, double)"/>
+    /// for raw SBS-96 mutation counts (<c>contexts.needed = TRUE</c>): the counts are normalised with
+    /// <see cref="NormalizeToTrinucleotideFrequencies(IReadOnlyDictionary{string, double}, TrinucleotideNormalization)"/> (<c>tri.counts.method</c>)
+    /// and fitted against signatures given in <see cref="EnumerateSbs96Channels"/> order.
+    /// </summary>
+    /// <param name="counts">Counts by SBS-96 channel label; all 96 channels must be present.</param>
+    /// <param name="signatures">Signatures with 96 channels in <see cref="EnumerateSbs96Channels"/> order.</param>
+    /// <param name="method">Trinucleotide normalisation (R <c>tri.counts.method</c>).</param>
+    /// <param name="associated">See the vector overload.</param>
+    /// <param name="signaturesLimit">See the vector overload.</param>
+    /// <param name="signatureCutoff">See the vector overload.</param>
+    public static GreedySignatureFitResult FitSignaturesGreedy(
+        IReadOnlyDictionary<string, double> counts,
+        IReadOnlyList<IReadOnlyList<double>> signatures,
+        TrinucleotideNormalization method = TrinucleotideNormalization.Default,
+        IReadOnlyList<int>? associated = null,
+        int? signaturesLimit = null,
+        double signatureCutoff = DefaultGreedySignatureCutoff)
+    {
+        ArgumentNullException.ThrowIfNull(counts);
+        IReadOnlyList<string> order = EnumerateSbs96Channels();
+        foreach (string label in order)
+        {
+            if (!counts.ContainsKey(label))
+            {
+                throw new ArgumentException($"Channel '{label}' is missing from the counts.", nameof(counts));
+            }
+        }
+
+        IReadOnlyDictionary<string, double> fractions = NormalizeToTrinucleotideFrequencies(counts, method);
+        double[] tumor = order.Select(l => fractions[l]).ToArray();
+        return FitSignaturesGreedy(tumor, signatures, associated, signaturesLimit, signatureCutoff);
+    }
+
+    /// <summary>
+    /// R <c>sum()</c>: accumulates in <c>long double</c> (80-bit x87 on x86-64) and rounds once to double. Emulated here with a
+    /// double-double accumulator (error-free TwoSum), which yields the same correctly rounded double in all but pathological cases.
+    /// The golden-section search compares objective values that differ in the last bits, so this matters for reproducing
+    /// the reference path exactly.
+    /// </summary>
+    private struct LongDoubleSum
+    {
+        private double hi;
+        private double lo;
+
+        public void Add(double x)
+        {
+            double s = hi + x;
+            double bb = s - hi;
+            double err = (hi - (s - bb)) + (x - bb);
+            hi = s;
+            lo += err;
+        }
+
+        public readonly double Value => hi + lo;
+    }
+
+    /// <summary>R <c>getError</c>: Σ (tumor − (w/Σw)·S)² (the "penalised" error multiplies negative residuals by 1).</summary>
+    private static double GreedyError(double[] tumor, double[][] sig, double[] w)
+    {
+        var totalSum = new LongDoubleSum();
+        for (int j = 0; j < w.Length; j++)
+        {
+            totalSum.Add(w[j]);
+        }
+
+        double total = totalSum.Value;
+        var wNorm = new double[w.Length];
+        for (int j = 0; j < w.Length; j++)
+        {
+            wNorm[j] = w[j] / total;
+        }
+
+        var sum = new LongDoubleSum();
+        for (int k = 0; k < tumor.Length; k++)
+        {
+            double product = 0.0;
+            for (int j = 0; j < w.Length; j++)
+            {
+                product += wNorm[j] * sig[j][k];
+            }
+
+            double e = tumor[k] - product;
+            sum.Add(e * e);
+        }
+
+        return sum.Value;
+    }
+
+    /// <summary>R <c>updateW_GR</c> (bound = 100): applies the single best golden-section weight increment, in place.</summary>
+    private static void GreedyUpdateWeights(double[] tumor, double[][] sig, double[] w, int signaturesLimit)
+    {
+        int n = w.Length;
+        double errorOld = GreedyError(tumor, sig, w);
+        var boo = new double[n];
+        var v = new double[n];
+        Array.Fill(boo, double.PositiveInfinity);
+        bool addNew = w.Count(x => x != 0.0) < signaturesLimit;
+        var trial = new double[n];
+
+        for (int i = 0; i < n; i++)
+        {
+            if (!addNew && w[i] == 0.0)
+            {
+                continue;
+            }
+
+            int idx = i;
+            double F(double x)
+            {
+                Array.Copy(w, trial, n);
+                trial[idx] += x;
+                return GreedyError(tumor, sig, trial);
+            }
+
+            v[i] = GoldenSectionSearch(F, -w[i], 100.0, 1e-6);
+            Array.Copy(w, trial, n);
+            trial[i] += v[i];
+            boo[i] = GreedyError(tumor, sig, trial);
+        }
+
+        int ind = 0;
+        for (int i = 1; i < n; i++)
+        {
+            if (boo[i] < boo[ind])
+            {
+                ind = i;
+            }
+        }
+
+        if (boo[ind] < errorOld)
+        {
+            w[ind] += v[ind];
+        }
+    }
+
+    /// <summary>R <c>golden.section.search</c> (both interior points re-evaluated each pass, as in the reference).</summary>
+    private static double GoldenSectionSearch(Func<double, double> f, double lower, double upper, double tol)
+    {
+        double goldenRatio = (Math.Sqrt(5.0) - 1.0) / 2.0;
+        double c = upper - goldenRatio * (upper - lower);
+        double d = lower + goldenRatio * (upper - lower);
+        while (Math.Abs(upper - lower) > tol)
+        {
+            double fc = f(c);
+            double fd = f(d);
+            if (fc < fd)
+            {
+                upper = d;
+                d = c;
+                c = upper - goldenRatio * (upper - lower);
+            }
+            else
+            {
+                lower = c;
+                c = d;
+                d = lower + goldenRatio * (upper - lower);
+            }
+        }
+
+        return (lower + upper) / 2.0;
+    }
+
+    #endregion
 
     #region Signature Exposure Bootstrap Confidence Intervals (ONCO-SIG-003)
 
@@ -2183,31 +3290,32 @@ public static partial class OncologyAnalyzer
 
     /// <summary>
     /// Selects how each bootstrap replicate of the mutational catalog is resampled in
-    /// <see cref="BootstrapExposures"/>. Both schemes are described by Senkin (2021), MSA
-    /// (<i>BMC Bioinformatics</i> 22:540, https://pmc.ncbi.nlm.nih.gov/articles/PMC8567580/), which notes that
-    /// "the conditional distribution of a vector of independent Poisson variables is equivalent to multinomial
-    /// distribution" — the two differ only in whether the total mutational burden N is held fixed.
+    /// <see cref="BootstrapExposures"/>. The schemes differ in whether the total mutational burden N = Σ catalog
+    /// is held fixed and in the per-channel variance. Samplers are ports of NumPy's
+    /// <c>random/src/distributions/distributions.c</c>.
     /// </summary>
     public enum BootstrapResampling
     {
         /// <summary>
-        /// Fixed-N multinomial resample: the observed total N = Σ catalog mutations is redistributed across
-        /// channels with probabilities pₖ = catalogₖ / N, so every replicate has exactly N mutations.
-        /// This is the sigminer <c>sig_fit_bootstrap</c> scheme,
-        /// <c>sample(K, total, replace=TRUE, prob=catalog/sum(catalog))</c>
-        /// (https://github.com/ShixiangWang/sigminer/blob/master/R/sig_fit_bootstrap.R). Default — preserves the
-        /// historical behaviour of <see cref="BootstrapExposures"/> byte-for-byte.
+        /// Default. Fixed-N multinomial resample: N mutations are redistributed across channels with probabilities
+        /// pₖ = catalogₖ / N (sigminer <c>sig_fit_bootstrap</c>,
+        /// <c>sample(K, total, replace=TRUE, prob=catalog/sum(catalog))</c>).
         /// </summary>
         Multinomial = 0,
 
         /// <summary>
-        /// Poisson resample (Senkin 2021, MSA): each channel count is drawn independently as
-        /// Poisson(observedₖ), so "for any given mutation category … the distribution of bootstrapped mutation
-        /// counts follows a Poisson distribution" and "the total mutational burden is no longer fixed". This is
-        /// the Poisson noise variant of the MSA parametric bootstrap, where the variance of each channel equals
-        /// its mean (the observed count).
+        /// Per-channel Poisson resample: channel k is drawn independently as Poisson(catalogₖ), so N is not fixed and
+        /// each channel has variance equal to its mean. This is the Poisson accumulation model that Senkin (2021),
+        /// MSA, assumes for mutation classes; MSA itself samples the <see cref="Binomial"/> scheme.
         /// </summary>
         Poisson = 1,
+
+        /// <summary>
+        /// Independent-binomial resample, the MSA default (Senkin 2021; <c>bin/run_NNLS.py</c>
+        /// <c>bootstrap_method='binomial'</c>: <c>np.random.binomial(N, p)</c>): channel k is drawn independently as
+        /// Binomial(N, catalogₖ / N). N is not fixed; the channel variance is catalogₖ·(1 − pₖ).
+        /// </summary>
+        Binomial = 2,
     }
 
     /// <summary>
@@ -2246,7 +3354,9 @@ public static partial class OncologyAnalyzer
     /// N = Σ catalog mutations from the multinomial distribution with per-channel probabilities
     /// pₖ = catalogₖ / N (fixed total N).</item>
     /// <item><see cref="BootstrapResampling.Poisson"/> — each channel count is drawn independently as
-    /// Poisson(observedₖ); the total burden is no longer fixed (Senkin 2021, MSA Poisson variant).</item>
+    /// Poisson(observedₖ); the total burden is not fixed.</item>
+    /// <item><see cref="BootstrapResampling.Binomial"/> — each channel count is drawn independently as
+    /// Binomial(N, pₖ); the total burden is not fixed (Senkin 2021, MSA default).</item>
     /// </list>
     /// <para>
     /// Sources: Huang X., Wojtowicz D., Przytycka T.M. (2018), <i>Bioinformatics</i> 34(2):330–337 — bootstrap
@@ -2270,8 +3380,8 @@ public static partial class OncologyAnalyzer
     /// <param name="confidence">Two-sided confidence level in (0, 1); default <see cref="DefaultBootstrapConfidence"/>.</param>
     /// <param name="seed">RNG seed for the resampling; fixed value makes results reproducible.</param>
     /// <param name="resampling">
-    /// The bootstrap resampling scheme; <see cref="BootstrapResampling.Multinomial"/> (the historical default,
-    /// fixed N) or <see cref="BootstrapResampling.Poisson"/> (Senkin 2021 Poisson variant).
+    /// The bootstrap resampling scheme: <see cref="BootstrapResampling.Multinomial"/> (default, fixed N),
+    /// <see cref="BootstrapResampling.Poisson"/> or <see cref="BootstrapResampling.Binomial"/>.
     /// </param>
     /// <returns>One <see cref="ExposureConfidenceInterval"/> per signature, in signature order.</returns>
     /// <exception cref="ArgumentNullException">Any argument (or a signature vector) is null.</exception>
@@ -2311,7 +3421,7 @@ public static partial class OncologyAnalyzer
                 nameof(confidence), confidence, "Confidence must be in the open interval (0, 1).");
         }
 
-        if (resampling != BootstrapResampling.Multinomial && resampling != BootstrapResampling.Poisson)
+        if (!Enum.IsDefined(resampling))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(resampling), resampling, "Unrecognised bootstrap resampling scheme.");
@@ -2348,13 +3458,17 @@ public static partial class OncologyAnalyzer
         var resampled = new double[channelCount];
         for (int rep = 0; rep < replicates; rep++)
         {
-            if (resampling == BootstrapResampling.Poisson)
+            switch (resampling)
             {
-                PoissonResample(observed, random, resampled);
-            }
-            else
-            {
-                MultinomialResample(observed, total, random, resampled);
+                case BootstrapResampling.Poisson:
+                    PoissonResample(observed, random, resampled);
+                    break;
+                case BootstrapResampling.Binomial:
+                    BinomialResample(observed, total, random, resampled);
+                    break;
+                default:
+                    MultinomialResample(observed, total, random, resampled);
+                    break;
             }
 
             IReadOnlyList<double> exposures = FitSignatures(resampled, signatures).Exposures;
@@ -2371,9 +3485,9 @@ public static partial class OncologyAnalyzer
         for (int j = 0; j < signatureCount; j++)
         {
             double[] distribution = replicateExposures[j];
-            double mean = Mean(distribution);
-            double lower = Percentile(distribution, lowerProbability);
-            double upper = Percentile(distribution, upperProbability);
+            double mean = distribution.Average();
+            double lower = StatisticsHelper.SampleQuantileType7(distribution, lowerProbability);
+            double upper = StatisticsHelper.SampleQuantileType7(distribution, upperProbability);
             intervals[j] = new ExposureConfidenceInterval(
                 pointEstimate[j], mean, lower, upper, confidence);
         }
@@ -2400,7 +3514,11 @@ public static partial class OncologyAnalyzer
         }
 
         long remaining = total;
-        double remainingProbabilityMass = total; // Σ observed = N (un-normalized probability mass).
+        double remainingProbabilityMass = observed.Sum(); // un-normalized mass; equals N for integer counts.
+
+        // As numpy random_multinomial, the last category takes what is left, so rounding of fractional weights
+        // cannot lose draws.
+        int lastPositive = Array.FindLastIndex(observed, w => w > 0.0);
 
         for (int k = 0; k < channelCount && remaining > 0; k++)
         {
@@ -2409,7 +3527,7 @@ public static partial class OncologyAnalyzer
             {
                 // Conditional probability of falling in channel k among the not-yet-assigned channels.
                 double p = remainingProbabilityMass > 0.0 ? weight / remainingProbabilityMass : 0.0;
-                if (p >= 1.0)
+                if (k == lastPositive || p >= 1.0)
                 {
                     // Last channel with any mass: it takes all remaining draws.
                     destination[k] = remaining;
@@ -2428,56 +3546,94 @@ public static partial class OncologyAnalyzer
     }
 
     /// <summary>
-    /// Draws one Poisson resample of the catalog: each channel k is independently assigned
-    /// Poisson(observedₖ) mutations, written into <paramref name="destination"/>. Implements the Senkin (2021)
-    /// MSA Poisson-noise variant — "for any given mutation category … the distribution of bootstrapped mutation
-    /// counts follows a Poisson distribution" with mean equal to the observed count (variance = mean) — so the
-    /// total mutational burden is not fixed across replicates. Source: Senkin S. (2021), MSA,
-    /// <i>BMC Bioinformatics</i> 22:540 (https://pmc.ncbi.nlm.nih.gov/articles/PMC8567580/). A channel whose
-    /// observed count is 0 has mean 0 and therefore always resamples to 0.
+    /// Draws one Poisson resample of the catalog: each channel k is independently assigned Poisson(observedₖ)
+    /// mutations. A channel with observed count 0 always resamples to 0.
     /// </summary>
     private static void PoissonResample(double[] observed, Random random, double[] destination)
     {
-        int channelCount = observed.Length;
-        for (int k = 0; k < channelCount; k++)
+        for (int k = 0; k < observed.Length; k++)
         {
             destination[k] = SamplePoisson(observed[k], random);
         }
     }
 
     /// <summary>
-    /// Samples a Poisson(lambda) variate by Knuth's multiplication-of-uniforms algorithm: draw uniforms until
-    /// their running product falls below e^(−lambda); the number of draws minus one is the variate. Source:
-    /// Knuth D.E., <i>The Art of Computer Programming</i>, Vol. 2 (Seminumerical Algorithms), §3.4.1 — the
-    /// standard exact algorithm for generating Poisson deviates. lambda ≤ 0 returns 0 (degenerate mean-0 case).
+    /// Draws one independent-binomial resample of the catalog (MSA <c>np.random.binomial(N, p)</c>): channel k is
+    /// assigned Binomial(N, observedₖ / N) mutations. When N = 0 the resample is all zeros.
     /// </summary>
-    private static long SamplePoisson(double lambda, Random random)
+    private static void BinomialResample(double[] observed, long total, Random random, double[] destination)
+    {
+        for (int k = 0; k < observed.Length; k++)
+        {
+            destination[k] = total == 0 ? 0 : SampleBinomial(total, observed[k] / total, random);
+        }
+    }
+
+    /// <summary>
+    /// Samples a Poisson(lambda) variate as NumPy <c>random_poisson</c>: the multiplication-of-uniforms method
+    /// (Knuth, TAOCP Vol. 2, §3.4.1) for lambda &lt; 10 and Hörmann's transformed rejection PTRS
+    /// (<i>Insurance: Mathematics and Economics</i> 12, 1993, 39–45) for lambda ≥ 10. The multiplication method
+    /// alone cannot be used for large means: e^(−lambda) underflows to 0 near lambda = 745 and the variate
+    /// saturates there. lambda ≤ 0 returns 0.
+    /// </summary>
+    internal static long SamplePoisson(double lambda, Random random)
     {
         if (lambda <= 0.0)
         {
             return 0;
         }
 
-        double limit = Math.Exp(-lambda);
-        long count = 0;
-        double product = random.NextDouble();
-        while (product > limit)
+        if (lambda < 10.0)
         {
-            count++;
-            product *= random.NextDouble();
+            double limit = Math.Exp(-lambda);
+            long count = 0;
+            double product = random.NextDouble();
+            while (product > limit)
+            {
+                count++;
+                product *= random.NextDouble();
+            }
+
+            return count;
         }
 
-        return count;
+        double b = 0.931 + (2.53 * Math.Sqrt(lambda));
+        double a = -0.059 + (0.02483 * b);
+        double inverseAlpha = 1.1239 + (1.1328 / (b - 3.4));
+        double vr = 0.9277 - (3.6224 / (b - 2));
+
+        while (true)
+        {
+            double u = random.NextDouble() - 0.5;
+            double v = random.NextDouble();
+            double us = 0.5 - Math.Abs(u);
+            long k = (long)Math.Floor((((2 * a / us) + b) * u) + lambda + 0.43);
+            if (us >= 0.07 && v <= vr)
+            {
+                return k;
+            }
+
+            if (k < 0 || (us < 0.013 && v > us))
+            {
+                continue;
+            }
+
+            if (Math.Log(v) + Math.Log(inverseAlpha) - Math.Log((a / (us * us)) + b)
+                <= StatisticsHelper.LogPoissonRangeProbability(k, k, lambda))
+            {
+                return k;
+            }
+        }
     }
 
     /// <summary>
-    /// Samples a Binomial(n, p) variate by summing n independent Bernoulli(p) trials. Exact for the
-    /// per-channel sample sizes encountered in mutational catalogs. Source: standard definition of the
-    /// Binomial distribution as the number of successes in n independent Bernoulli(p) trials.
+    /// Samples a Binomial(n, p) variate as NumPy <c>random_binomial</c>: inversion when n·min(p, 1 − p) ≤ 30,
+    /// otherwise the BTPE rejection algorithm (Kachitvichyanukul &amp; Schmeiser, <i>CACM</i> 31, 1988, 216–222).
+    /// The expected cost does not grow with n.
     /// </summary>
-    private static long SampleBinomial(long n, double p, Random random)
+    internal static long SampleBinomial(long n, double p, Random random)
     {
-        if (p <= 0.0)
+        if (n == 0 || p <= 0.0)
         {
             return 0;
         }
@@ -2487,60 +3643,174 @@ public static partial class OncologyAnalyzer
             return n;
         }
 
-        long successes = 0;
-        for (long i = 0; i < n; i++)
+        double r = p <= 0.5 ? p : 1.0 - p;
+        long y = r * n <= 30.0 ? SampleBinomialInversion(n, r, random) : SampleBinomialBtpe(n, r, random);
+        return p <= 0.5 ? y : n - y;
+    }
+
+    /// <summary>NumPy <c>random_binomial_inversion</c> (p ≤ 0.5, n·p ≤ 30): sequential search of the CDF.</summary>
+    private static long SampleBinomialInversion(long n, double p, Random random)
+    {
+        double q = 1.0 - p;
+        double qn = Math.Exp(n * StatisticsHelper.Log1P(-p));
+        double np = n * p;
+        long bound = (long)Math.Min(n, np + (10.0 * Math.Sqrt((np * q) + 1)));
+
+        long x = 0;
+        double px = qn;
+        double u = random.NextDouble();
+        while (u > px)
         {
-            if (random.NextDouble() < p)
+            x++;
+            if (x > bound)
             {
-                successes++;
+                x = 0;
+                px = qn;
+                u = random.NextDouble();
+            }
+            else
+            {
+                u -= px;
+                px = ((n - x + 1) * p * px) / (x * q);
             }
         }
 
-        return successes;
-    }
-
-    /// <summary>Arithmetic mean of a non-empty array.</summary>
-    private static double Mean(double[] values)
-    {
-        double sum = 0.0;
-        foreach (double value in values)
-        {
-            sum += value;
-        }
-
-        return sum / values.Length;
+        return x;
     }
 
     /// <summary>
-    /// Computes the empirical percentile (quantile) of <paramref name="values"/> at probability
-    /// <paramref name="probability"/> ∈ [0, 1] using linear interpolation between order statistics on the
-    /// 0-based rank h = probability·(n − 1) (the "linear interpolation of the modes for the order statistics"
-    /// /R type-7 / NumPy default convention): result = x₍⌊h⌋₎ + (h − ⌊h⌋)·(x₍⌊h⌋₊₁₎ − x₍⌊h⌋₎) over the sorted
-    /// values. Source: Hyndman R.J. &amp; Fan Y. (1996), <i>The American Statistician</i> 50(4):361–365
-    /// (sample-quantile type 7); used to realise the Efron (1979) percentile bootstrap interval.
+    /// NumPy <c>random_binomial_btpe</c> for r ≤ 0.5 and n·r &gt; 30: triangle / parallelogram / exponential-tail
+    /// envelope (steps 10–40) with squeeze and Stirling-corrected acceptance tests (steps 50–52).
     /// </summary>
-    private static double Percentile(double[] values, double probability)
+    private static long SampleBinomialBtpe(long n, double r, Random random)
     {
-        int n = values.Length;
-        if (n == 1)
+        double q = 1.0 - r;
+        double fm = (n * r) + r;
+        long m = (long)Math.Floor(fm);
+        double p1 = Math.Floor((2.195 * Math.Sqrt(n * r * q)) - (4.6 * q)) + 0.5;
+        double xm = m + 0.5;
+        double xl = xm - p1;
+        double xr = xm + p1;
+        double c = 0.134 + (20.5 / (15.3 + m));
+        double a = (fm - xl) / (fm - (xl * r));
+        double laml = a * (1.0 + (a / 2.0));
+        a = (xr - fm) / (xr * q);
+        double lamr = a * (1.0 + (a / 2.0));
+        double p2 = p1 * (1.0 + (2.0 * c));
+        double p3 = p2 + (c / laml);
+        double p4 = p3 + (c / lamr);
+        double nrq = n * r * q;
+
+        while (true)
         {
-            return values[0];
+            double u = random.NextDouble() * p4;
+            double v = random.NextDouble();
+            long y;
+            if (u <= p1)
+            {
+                return (long)Math.Floor(xm - (p1 * v) + u); // triangular region: immediate accept
+            }
+
+            if (u <= p2)
+            {
+                double x = xl + ((u - p1) / c);
+                v = (v * c) + 1.0 - (Math.Abs(m - x + 0.5) / p1);
+                if (v > 1.0)
+                {
+                    continue;
+                }
+
+                y = (long)Math.Floor(x);
+            }
+            else if (u <= p3)
+            {
+                if (v == 0.0)
+                {
+                    continue;
+                }
+
+                y = (long)Math.Floor(xl + (Math.Log(v) / laml));
+                if (y < 0)
+                {
+                    continue;
+                }
+
+                v = v * (u - p2) * laml;
+            }
+            else
+            {
+                if (v == 0.0)
+                {
+                    continue;
+                }
+
+                y = (long)Math.Floor(xr - (Math.Log(v) / lamr));
+                if (y > n)
+                {
+                    continue;
+                }
+
+                v = v * (u - p3) * lamr;
+            }
+
+            long k = Math.Abs(y - m);
+            if (k <= 20 || k >= (nrq / 2.0) - 1)
+            {
+                // Explicit evaluation of f(y)/f(m).
+                double s = r / q;
+                double g = s * (n + 1);
+                double f = 1.0;
+                for (long i = m + 1; i <= y; i++)
+                {
+                    f *= (g / i) - s;
+                }
+
+                for (long i = y + 1; i <= m; i++)
+                {
+                    f /= (g / i) - s;
+                }
+
+                if (v <= f)
+                {
+                    return y;
+                }
+
+                continue;
+            }
+
+            double rho = (k / nrq) * ((((k * ((k / 3.0) + 0.625)) + 0.16666666666666666) / nrq) + 0.5);
+            double t = -(double)k * k / (2 * nrq);
+            double logV = Math.Log(v);
+            if (logV < t - rho)
+            {
+                return y;
+            }
+
+            if (logV > t + rho)
+            {
+                continue;
+            }
+
+            double x1 = y + 1.0;
+            double f1 = m + 1.0;
+            double z = n + 1.0 - m;
+            double w = n - y + 1.0;
+            double bound = (xm * Math.Log(f1 / x1))
+                + ((n - m + 0.5) * Math.Log(z / w))
+                + ((y - m) * Math.Log(w * r / (x1 * q)))
+                + BtpeStirlingCorrection(f1) + BtpeStirlingCorrection(z)
+                - BtpeStirlingCorrection(x1) - BtpeStirlingCorrection(w); // signs as NumPy (corrects the 1988 paper)
+            if (logV <= bound)
+            {
+                return y;
+            }
         }
+    }
 
-        var sorted = (double[])values.Clone();
-        Array.Sort(sorted);
-
-        double rank = probability * (n - 1);
-        int lowerIndex = (int)Math.Floor(rank);
-        int upperIndex = (int)Math.Ceiling(rank);
-        double fraction = rank - lowerIndex;
-
-        if (lowerIndex == upperIndex)
-        {
-            return sorted[lowerIndex];
-        }
-
-        return sorted[lowerIndex] + fraction * (sorted[upperIndex] - sorted[lowerIndex]);
+    private static double BtpeStirlingCorrection(double x)
+    {
+        double x2 = x * x;
+        return (13860.0 - ((462.0 - ((132.0 - ((99.0 - (140.0 / x2)) / x2)) / x2)) / x2)) / x / 166320.0;
     }
 
     #endregion
@@ -2566,7 +3836,7 @@ public static partial class OncologyAnalyzer
     /// </summary>
     public enum MutationalProcess
     {
-        /// <summary>Signature label not mapped to any recognized COSMIC aetiology.</summary>
+        /// <summary>Signature label not mapped to any recognized COSMIC aetiology ("Unknown" proposed aetiology).</summary>
         Unknown = 0,
 
         /// <summary>
@@ -2581,44 +3851,136 @@ public static partial class OncologyAnalyzer
         /// </summary>
         Apobec,
 
-        /// <summary>Tobacco smoking. COSMIC SBS4 ("Tobacco smoking").</summary>
+        /// <summary>Tobacco smoking. COSMIC SBS4, SBS92, SBS100, SBS109 ("Tobacco smoking").</summary>
         TobaccoSmoking,
 
-        /// <summary>Ultraviolet light exposure. COSMIC SBS7a/7b/7c/7d ("Ultraviolet light exposure").</summary>
+        /// <summary>
+        /// Ultraviolet light exposure. COSMIC SBS7a/7b/7c/7d ("Ultraviolet light exposure") and SBS38
+        /// ("Indirect effect of ultraviolet light").
+        /// </summary>
         UltravioletLight,
 
         /// <summary>
-        /// Defective DNA mismatch repair. COSMIC SBS6, SBS15, SBS26 ("Defective DNA mismatch repair") and
+        /// Defective DNA mismatch repair. COSMIC SBS6, SBS15, SBS21, SBS26, SBS44 ("Defective DNA mismatch
+        /// repair"), SBS14 ("Concurrent polymerase epsilon mutation and defective DNA mismatch repair") and
         /// SBS20 ("Concurrent POLD1 mutations and defective DNA mismatch repair").
         /// </summary>
         MismatchRepairDeficiency,
+
+        // ---- Values below were appended (existing numeric values unchanged; ties order by enum value). ----
+
+        /// <summary>Defective homologous-recombination DNA damage repair. COSMIC SBS3.</summary>
+        HomologousRecombinationDeficiency,
+
+        /// <summary>
+        /// Polymerase proofreading (exonuclease-domain) defects. COSMIC SBS10a/10b ("Polymerase epsilon
+        /// exonuclease domain mutations") and SBS10c/10d ("Defective POLD1 proofreading").
+        /// </summary>
+        PolymeraseProofreadingDeficiency,
+
+        /// <summary>Polymerase eta somatic hypermutation activity. COSMIC SBS9.</summary>
+        PolymeraseEtaHypermutation,
+
+        /// <summary>Damage by reactive oxygen species. COSMIC SBS18.</summary>
+        ReactiveOxygenSpecies,
+
+        /// <summary>
+        /// Activation-induced cytidine deaminase (AID). COSMIC SBS84 ("Activity of activation-induced cytidine
+        /// deaminase (AID)") and SBS85 ("Indirect effects of activation-induced cytidine deaminase (AID)").
+        /// </summary>
+        ActivationInducedDeaminase,
+
+        /// <summary>
+        /// Defective DNA base-excision repair. COSMIC SBS30 (NTHL1 mutations) and SBS36 (MUTYH mutations).
+        /// </summary>
+        BaseExcisionRepairDeficiency,
+
+        /// <summary>Temozolomide treatment. COSMIC SBS11.</summary>
+        TemozolomideTreatment,
+
+        /// <summary>Platinum chemotherapy treatment. COSMIC SBS31 and SBS35.</summary>
+        PlatinumChemotherapy,
+
+        /// <summary>
+        /// Thiopurine-class treatment. COSMIC SBS32 ("Azathioprine treatment") and SBS87 ("Thiopurine
+        /// chemotherapy treatment").
+        /// </summary>
+        ThiopurineTreatment,
+
+        /// <summary>
+        /// Other chemotherapy / drug exposure. COSMIC SBS25 ("Chemotherapy treatment"), SBS86 ("Unknown
+        /// chemotherapy treatment"), SBS90 ("Duocarmycin exposure"), SBS99 ("Melphalan exposure") and SBS113
+        /// ("Ganciclovir exposure").
+        /// </summary>
+        OtherChemotherapyOrDrugExposure,
+
+        /// <summary>Aristolochic acid exposure. COSMIC SBS22a/22b/22c.</summary>
+        AristolochicAcid,
+
+        /// <summary>Aflatoxin exposure. COSMIC SBS24.</summary>
+        Aflatoxin,
+
+        /// <summary>Tobacco chewing. COSMIC SBS29.</summary>
+        TobaccoChewing,
+
+        /// <summary>Haloalkane exposure. COSMIC SBS42.</summary>
+        Haloalkane,
+
+        /// <summary>Colibactin exposure (E. coli carrying the pks island). COSMIC SBS88.</summary>
+        Colibactin,
+
+        /// <summary>
+        /// Possible sequencing artefact. COSMIC "Artefact" signatures SBS27, SBS43, SBS45–SBS60, SBS95.
+        /// </summary>
+        SequencingArtefact,
     }
 
     /// <summary>
-    /// COSMIC SBS signature label → mutational process map, taken verbatim from the COSMIC SBS catalogue
-    /// proposed-aetiology strings (https://cancer.sanger.ac.uk/signatures/sbs/; Alexandrov et al. 2020).
-    /// Only the five canonical processes named for ONCO-SIG-004 are mapped: Aging (SBS1, SBS5),
-    /// APOBEC (SBS2, SBS13), Tobacco smoking (SBS4), UV (SBS7a–d), MMR deficiency (SBS6, SBS15, SBS20, SBS26).
-    /// Labels are matched case-insensitively. Signatures outside this map resolve to
-    /// <see cref="MutationalProcess.Unknown"/>.
+    /// COSMIC SBS signature label → mutational process map, from the COSMIC v3.6 SBS catalogue
+    /// "Proposed Aetiology" strings (https://cancer.sanger.ac.uk/signatures/sbs/, opened 2026-12-23; Alexandrov
+    /// et al. 2020). Every COSMIC SBS signature whose proposed aetiology is not "Unknown" is mapped; signatures
+    /// whose aetiology is "Unknown" (SBS8, 12, 16, 17a/b, 19, 23, 28, 33, 34, 37, 39, 40a–c, 41, 89, 91, 93, 94,
+    /// 96–98, 101–108, 110–112) resolve to <see cref="MutationalProcess.Unknown"/>. Labels are matched
+    /// case-insensitively.
     /// </summary>
-    private static readonly IReadOnlyDictionary<string, MutationalProcess> SbsToProcess =
-        new Dictionary<string, MutationalProcess>(StringComparer.OrdinalIgnoreCase)
+    private static readonly IReadOnlyDictionary<string, MutationalProcess> SbsToProcess = BuildSbsToProcess();
+
+    private static IReadOnlyDictionary<string, MutationalProcess> BuildSbsToProcess()
+    {
+        var map = new Dictionary<string, MutationalProcess>(StringComparer.OrdinalIgnoreCase);
+        void Add(MutationalProcess process, params string[] labels)
         {
-            ["SBS1"] = MutationalProcess.Aging,
-            ["SBS5"] = MutationalProcess.Aging,
-            ["SBS2"] = MutationalProcess.Apobec,
-            ["SBS13"] = MutationalProcess.Apobec,
-            ["SBS4"] = MutationalProcess.TobaccoSmoking,
-            ["SBS7a"] = MutationalProcess.UltravioletLight,
-            ["SBS7b"] = MutationalProcess.UltravioletLight,
-            ["SBS7c"] = MutationalProcess.UltravioletLight,
-            ["SBS7d"] = MutationalProcess.UltravioletLight,
-            ["SBS6"] = MutationalProcess.MismatchRepairDeficiency,
-            ["SBS15"] = MutationalProcess.MismatchRepairDeficiency,
-            ["SBS20"] = MutationalProcess.MismatchRepairDeficiency,
-            ["SBS26"] = MutationalProcess.MismatchRepairDeficiency,
-        };
+            foreach (string label in labels)
+            {
+                map[label] = process;
+            }
+        }
+
+        Add(MutationalProcess.Aging, "SBS1", "SBS5");
+        Add(MutationalProcess.Apobec, "SBS2", "SBS13");
+        Add(MutationalProcess.TobaccoSmoking, "SBS4", "SBS92", "SBS100", "SBS109");
+        Add(MutationalProcess.UltravioletLight, "SBS7a", "SBS7b", "SBS7c", "SBS7d", "SBS38");
+        Add(MutationalProcess.MismatchRepairDeficiency, "SBS6", "SBS14", "SBS15", "SBS20", "SBS21", "SBS26", "SBS44");
+        Add(MutationalProcess.HomologousRecombinationDeficiency, "SBS3");
+        Add(MutationalProcess.PolymeraseProofreadingDeficiency, "SBS10a", "SBS10b", "SBS10c", "SBS10d");
+        Add(MutationalProcess.PolymeraseEtaHypermutation, "SBS9");
+        Add(MutationalProcess.ReactiveOxygenSpecies, "SBS18");
+        Add(MutationalProcess.ActivationInducedDeaminase, "SBS84", "SBS85");
+        Add(MutationalProcess.BaseExcisionRepairDeficiency, "SBS30", "SBS36");
+        Add(MutationalProcess.TemozolomideTreatment, "SBS11");
+        Add(MutationalProcess.PlatinumChemotherapy, "SBS31", "SBS35");
+        Add(MutationalProcess.ThiopurineTreatment, "SBS32", "SBS87");
+        Add(MutationalProcess.OtherChemotherapyOrDrugExposure, "SBS25", "SBS86", "SBS90", "SBS99", "SBS113");
+        Add(MutationalProcess.AristolochicAcid, "SBS22a", "SBS22b", "SBS22c");
+        Add(MutationalProcess.Aflatoxin, "SBS24");
+        Add(MutationalProcess.TobaccoChewing, "SBS29");
+        Add(MutationalProcess.Haloalkane, "SBS42");
+        Add(MutationalProcess.Colibactin, "SBS88");
+        Add(MutationalProcess.SequencingArtefact,
+            "SBS27", "SBS43", "SBS45", "SBS46", "SBS47", "SBS48", "SBS49", "SBS50", "SBS51", "SBS52", "SBS53",
+            "SBS54", "SBS55", "SBS56", "SBS57", "SBS58", "SBS59", "SBS60", "SBS95");
+        return map;
+    }
 
     /// <summary>
     /// Resolves a COSMIC SBS signature label (e.g. <c>"SBS2"</c>, <c>"SBS7a"</c>) to its mutational process
@@ -2737,9 +4099,11 @@ public static partial class OncologyAnalyzer
         foreach ((string signature, double exposure) in exposures)
         {
             double contribution = exposure / total;
-            if (contribution < contributionCutoff)
+            if (contribution < contributionCutoff || contribution <= 0.0)
             {
-                continue; // deconstructSigs: weights[weights < signature.cutoff] <- 0
+                // deconstructSigs: weights[weights < signature.cutoff] <- 0; a zero weight is an absent
+                // signature, so it never activates a process even when the cutoff is 0.
+                continue;
             }
 
             MutationalProcess process = GetMutationalProcess(signature);
@@ -2802,77 +4166,27 @@ public static partial class OncologyAnalyzer
     /// (https://docs.cbioportal.org/z-score-normalization-script/) — z = "(r - mu)/sigma where r is the raw
     /// expression value, and mu and sigma are the mean and standard deviation". The reference implementation
     /// <c>NormalizeExpressionLevels.java</c> (cbioportal-core) computes σ with divisor (n − 1)
-    /// (<c>std = std/(double)(v.length-1)</c>), i.e. the sample standard deviation, and aborts when σ = 0.
+    /// (<c>std = std/(double)(v.length-1)</c>), i.e. the sample standard deviation, skips missing reference values, and
+    /// reports NA when σ = 0. For z-scores over a cohort see <see cref="CalculateDiploidExpressionZScores"/> and
+    /// <see cref="CalculateAllSampleExpressionZScores"/>.
     /// </remarks>
     /// <param name="value">The sample expression value (raw <c>r</c>) on a normalization scale.</param>
-    /// <param name="referenceCohort">Reference expression values for this gene; at least two values required.</param>
+    /// <param name="referenceCohort">Reference expression values for this gene; NaN = missing (skipped), at least two values
+    /// required.</param>
     /// <returns>The z-score of <paramref name="value"/> relative to the cohort.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="referenceCohort"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// The cohort has fewer than two values (sample standard deviation is undefined), or the cohort has a
-    /// standard deviation of 0 (no defined z-score; mirrors the reference implementation's fatal error).
+    /// The cohort has no defined z-score (NA in the reference implementation): fewer than two values, a standard deviation
+    /// of 0, or an infinite value.
     /// </exception>
     public static double CalculateExpressionZScore(double value, IReadOnlyList<double> referenceCohort)
     {
         ArgumentNullException.ThrowIfNull(referenceCohort);
 
-        int n = referenceCohort.Count;
-
-        // Sample standard deviation (divisor n − 1) is undefined for fewer than two observations.
-        if (n < 2)
+        if (!TryGetExpressionReference(referenceCohort, populationDeviation: false, out double mean, out double sd))
         {
             throw new ArgumentException(
-                "Reference cohort must contain at least two values to compute a sample standard deviation.",
-                nameof(referenceCohort));
-        }
-
-        // Zero-spread (all values identical) is the documented σ = 0 error case
-        // (NormalizeExpressionLevels.java fatal error). Detect it robustly by the
-        // cohort's RANGE rather than from the computed SD: with a constant cohort,
-        // accumulating the mean incurs a ≤1-ULP rounding error, which leaves a tiny
-        // non-zero Σ(rᵢ − μ)² and an SD on the order of 1e-17 — the `sd == 0` test
-        // alone would then be bypassed and emit a spurious ~1e20 z-score. The
-        // max == min check is exact for a no-spread cohort and immune to that drift.
-        double first = referenceCohort[0];
-        bool anyDifferent = false;
-        for (int i = 1; i < n; i++)
-        {
-            if (referenceCohort[i] != first)
-            {
-                anyDifferent = true;
-                break;
-            }
-        }
-
-        if (!anyDifferent)
-        {
-            throw new ArgumentException(
-                "Cannot compute a z-score relative to a reference cohort with a standard deviation of 0.",
-                nameof(referenceCohort));
-        }
-
-        double mean = 0.0;
-        for (int i = 0; i < n; i++)
-        {
-            mean += referenceCohort[i];
-        }
-
-        mean /= n;
-
-        double sumSquaredDeviations = 0.0;
-        for (int i = 0; i < n; i++)
-        {
-            double d = referenceCohort[i] - mean;
-            sumSquaredDeviations += d * d;
-        }
-
-        // Sample standard deviation: divisor (n − 1) per NormalizeExpressionLevels.java std().
-        double sd = Math.Sqrt(sumSquaredDeviations / (n - 1));
-
-        if (sd == 0.0)
-        {
-            throw new ArgumentException(
-                "Cannot compute a z-score relative to a reference cohort with a standard deviation of 0.",
+                "Reference cohort must contain at least two different finite values (standard deviation > 0).",
                 nameof(referenceCohort));
         }
 
@@ -2887,15 +4201,17 @@ public static partial class OncologyAnalyzer
     /// Source: cBioPortal FAQ (https://docs.cbioportal.org/user-guide/faq/) — "samples with expression
     /// z-scores &gt;2 or &lt;-2 in any queried genes are considered altered." The default threshold is 2.0
     /// (<see cref="DefaultExpressionOutlierThreshold"/>); the comparison is strict, so |z| = threshold is not
-    /// reported as an outlier.
+    /// reported as an outlier. A gene whose z-score is NA (missing sample value, or a cohort with fewer than two values or no
+    /// spread) is not an outlier and does not affect the other genes, as in cBioPortal's
+    /// <c>NormalizeExpressionLevels.java</c>.
     /// </remarks>
     /// <param name="sampleExpression">The sample's expression value per gene.</param>
     /// <param name="referenceCohorts">Per-gene reference cohort values; must contain every gene in the sample.</param>
     /// <param name="threshold">Absolute z-score threshold (must be positive). Default 2.0.</param>
     /// <returns>The outlier genes, in the iteration order of <paramref name="sampleExpression"/>.</returns>
     /// <exception cref="ArgumentNullException">Either dictionary is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="threshold"/> is not positive.</exception>
-    /// <exception cref="ArgumentException">A sampled gene has no reference cohort, or a cohort is degenerate.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="threshold"/> is not positive, or NaN.</exception>
+    /// <exception cref="ArgumentException">A sampled gene has no entry in <paramref name="referenceCohorts"/>.</exception>
     public static IReadOnlyList<ExpressionOutlier> IdentifyOutlierGenes(
         IReadOnlyDictionary<string, double> sampleExpression,
         IReadOnlyDictionary<string, IReadOnlyList<double>> referenceCohorts,
@@ -2904,7 +4220,7 @@ public static partial class OncologyAnalyzer
         ArgumentNullException.ThrowIfNull(sampleExpression);
         ArgumentNullException.ThrowIfNull(referenceCohorts);
 
-        if (threshold <= 0.0)
+        if (!(threshold > 0.0))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(threshold), threshold, "Outlier threshold must be positive.");
@@ -2920,7 +4236,12 @@ public static partial class OncologyAnalyzer
                     $"No reference cohort supplied for gene '{entry.Key}'.", nameof(referenceCohorts));
             }
 
-            double z = CalculateExpressionZScore(entry.Value, cohort);
+            if (!TryGetExpressionReference(cohort, populationDeviation: false, out double mean, out double sd))
+            {
+                continue; // z = NA
+            }
+
+            double z = (entry.Value - mean) / sd;
 
             // Strict thresholds: z > +t ⇒ over, z < −t ⇒ under; |z| = t is not an outlier (cBioPortal FAQ).
             if (z > threshold)

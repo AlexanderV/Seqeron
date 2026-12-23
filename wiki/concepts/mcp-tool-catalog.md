@@ -8,7 +8,7 @@ sources:
   - docs/skills/_generated/tool-catalog.md
 source_commit: aa50668d71d2a17ac383bf4e32023b933d614ffb
 created: 2026-07-10
-updated: 2026-07-18
+updated: 2026-12-23
 graph:
   relationships:
     - predicate: relates_to
@@ -350,7 +350,7 @@ Unmapped (no confidently-matched concept), grouped by wrapped class:
 The unmapped tools cluster around a handful of library classes with no synthesizing concept page yet. The largest clusters — each a candidate for a future concept ingest — are:
 
 - `TranscriptomeAnalyzer` (Annotation) — 13 unmapped tools
-- `RnaSecondaryStructure` (Analysis) — 12 unmapped tools (the 7 new B12 tools `rna_structure_energy`, `rna_mfe_structure`, `rna_partition_function`, `rna_region_accessibility`, `rna_windowed_accessibility`, `rna_pseudoknot_structure`, `pseudoknot_orders` are mapped above; the generated catalog lists 26 RNA tools in total)
+- `RnaSecondaryStructure` (Analysis) — 12 unmapped tools (the 7 new B12 tools `rna_structure_energy`, `rna_mfe_structure`, `rna_partition_function`, `rna_region_accessibility`, `rna_windowed_accessibility`, `rna_pseudoknot_structure`, `pseudoknot_orders` are mapped above; the Analysis server has 31 `RnaSecondaryStructure` tools in total)
 - `GenomeAssemblyAnalyzer` (Chromosome) — 12 unmapped tools
 - `VcfParser` (Parsers) — 12 unmapped tools
 - `SequenceStatistics` (Analysis) — 10 unmapped tools
