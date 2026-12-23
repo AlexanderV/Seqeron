@@ -227,3 +227,10 @@ New class `OncologyAnalyzer_DetectFusions_MergeBlast_Tests` (Perl originals: STA
 `DetectFusions_MatchesPerlMergeAndBlastFilter_OnRandomCandidates` (30 random sets x 6 parameter sets = 180 ordered outputs),
 `MergeNeighboringNonRefSplice_UnionsReadSets_ScoresAndKeepsTopBreakpoints`, `..._BeyondDistance_NotMerged_UntilDistanceRaised` (5 vs 6, disabled), `..._WithoutReadIds_LeavesCandidatesUntouched` (documented deviation),
 `BlastFilter_AlternatePartner_RemovesLowerScoringParalogFusion_UnlessGenesOverlap`, `BlastFilter_AlternateFivePrimePartner_AndReversedPairOrder`. No existing test was changed.
+
+## Audit round 1, WP4 additions (F31-F33)
+
+New class `OncologyAnalyzer_DetectFusions_ReadAssignmentEm_Tests` (Perl originals: the real `FusionEM.pm`; `EM_assign_reads_and_penalize_multimaps`, `remove_minor_nonref_isoforms` and the merge/support/score/select/sort subs of `util/STAR-Fusion.filter`; the blast_filter.pl loop and promiscuity subs reading `est_J`/`est_S`; `compute_FFPM` of `incorporate_FFPM_into_final_report.pl`):
+`DetectFusions_MatchesPerlReadAssignmentEm_OnRandomCandidates` (25 random sets x 7 parameter sets = 175 outputs incl. est_J/est_S/FFPM; 3 DIED runs must not throw), `DetectFusions_SkipEm_ReportsNoEstimates_AndCountsAsBefore`,
+`ReadAssignmentEm_SharedReads_AreSplitByEmExpression`, `ReadAssignmentEm_ExactRoundingTie_FollowsSprintfHalfToEven` (1.125 -> 1.12), `RemoveMinorIsoforms_BelowTenPercentOfDominant_IsRemoved_AndEmIsRedone` (+ skip_EM and `MinAltPctJunction` variants), `ReadAssignmentEm_CandidatesWithoutReadIds_AreNotTouched` (documented deviation).
+Changed existing test: `OncologyAnalyzer_DetectFusions_MergeBlast_Tests.Run` now passes `ApplyReadAssignmentEm: false` -- its Perl oracle (WP3) ran the stages without the EM (`--skip_EM`), so that is the setting the locked expectations belong to; the EM has its own oracle.

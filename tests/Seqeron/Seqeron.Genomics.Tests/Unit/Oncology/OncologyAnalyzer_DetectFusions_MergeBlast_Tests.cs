@@ -1021,7 +1021,9 @@ public class OncologyAnalyzer_DetectFusions_MergeBlast_Tests
             ArePartnersParalogs: (a, b) => pairs.Contains(a + "--" + b),
             GeneSpanLookup: g => spans.TryGetValue(g, out var s) ? s : null,
             RequireLdas: p[3] == 1, SingleFusionPerBreakpoint: p[4] == 1,
-            ApplyAnnotationFilter: false, ApplyRtArtifactFilter: false, AggregateNovelJunctionDist: p[7]);
+            ApplyAnnotationFilter: false, ApplyRtArtifactFilter: false, AggregateNovelJunctionDist: p[7],
+            // This oracle (WP3) ran the Perl stages without the EM (STAR-Fusion --skip_EM); the EM stage has its own oracle (ReadAssignmentEm tests).
+            ApplyReadAssignmentEm: false);
         if (p[8] == 1)
         {
             // --exclude_loci_overlap_check: no overlap test (the loci re-count is not reached with MaxPromiscuity 1000).

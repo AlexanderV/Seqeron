@@ -42,6 +42,9 @@ public static partial class OncologyAnalyzer
     /// <summary>STAR-Fusion <c>$AGGREGATE_NOVEL_JUNCTION_DIST = 5</c>.</summary>
     public const int DefaultAggregateNovelJunctionDist = 5;
 
+    /// <summary>STAR-Fusion <c>$MIN_ALT_PCT_JUNCTION = 10</c>.</summary>
+    public const double DefaultMinAltPctJunction = 10;
+
     /// <summary>STAR-Fusion <c>$NON_REF_SPLICE_SCORE_PENALTY_FACTOR = 0.5</c>.</summary>
     public const double NonReferenceSpliceScorePenalty = 0.5;
 
@@ -202,6 +205,8 @@ public static partial class OncologyAnalyzer
     /// <param name="ApplyAnnotationFilter">STAR-Fusion default (<c>--no_annotation_filter</c> turns it off): <c>FusionFilter/util/filter_by_annotation_rules.pl</c> with the CTAT human <c>AnnotFilterRule::examine_fusion_prediction</c> (<see cref="ExamineFusionPrediction"/>). Without <see cref="FusionCandidate.Annotations"/> the name/breakpoint rules (chrM, HLA, IG pairs) still act.</param>
     /// <param name="ApplyRtArtifactFilter">STAR-Fusion default (<c>--no_RT_artifact_filter</c> turns it off): <c>util/filter_likely_RT_artifacts.pl</c>, see <see cref="FilterLikelyRtArtifacts"/>. Candidates without <see cref="FusionCandidate.LeftBreakDinuc"/>/<see cref="FusionCandidate.RightBreakDinuc"/> cannot be evaluated and are kept.</param>
     /// <param name="AggregateNovelJunctionDist">STAR-Fusion <c>--aggregate_novel_junction_dist</c> (default <see cref="DefaultAggregateNovelJunctionDist"/> = 5): non-reference-splice fusions of the same name whose left and right breakpoint coordinates are each within this distance are merged into one call (<c>merge_neighboring_nonref_splice</c>); needs <see cref="FusionCandidate.JunctionReadIds"/>/<see cref="FusionCandidate.SpanningFragmentIds"/>. A negative value disables the merge.</param>
+    /// <param name="ApplyReadAssignmentEm">STAR-Fusion default (<c>--skip_EM</c> turns it off): <c>FusionEM.pm</c> fractional assignment of shared junction reads / spanning fragments across fusion calls (<c>est_J</c>, <c>est_S</c>, used for the later scores, FFPM and promiscuity) followed by <c>remove_minor_nonref_isoforms</c>. Only candidates carrying <see cref="FusionCandidate.JunctionReadIds"/>/<see cref="FusionCandidate.SpanningFragmentIds"/> take part; without any such candidate the stage is skipped. The Perl tool's per-read multi-mapping counts (<c>parse_read_mapping_counts</c>) are read but never used, so no multi-mapping input exists.</param>
+    /// <param name="MinAltPctJunction">STAR-Fusion <c>--min_alt_pct_junction</c> (default <see cref="DefaultMinAltPctJunction"/> = 10): an isoform of the same fusion name whose <c>est_J</c> is below this percentage of the dominant isoform's <c>est_J</c> is removed.</param>
     public readonly record struct FusionFilterOptions(
         long TotalRnaSeqFragments = 0,
         double MinFfpm = DefaultMinFfpm,
@@ -217,13 +222,16 @@ public static partial class OncologyAnalyzer
         bool SingleFusionPerBreakpoint = true,
         bool ApplyAnnotationFilter = true,
         bool ApplyRtArtifactFilter = true,
-        int AggregateNovelJunctionDist = DefaultAggregateNovelJunctionDist)
+        int AggregateNovelJunctionDist = DefaultAggregateNovelJunctionDist,
+        bool ApplyReadAssignmentEm = true,
+        double MinAltPctJunction = DefaultMinAltPctJunction)
     {
         /// <summary>Default STAR-Fusion options (a struct's implicit default ctor would zero every field).</summary>
         public FusionFilterOptions()
             : this(0, DefaultMinFfpm, DefaultMaxPromiscuity, DefaultMinPctDominantPromiscuity,
                 MinNovelJunctionSupport: DefaultMinNovelJunctionSupport, RequireLdas: true, SingleFusionPerBreakpoint: true,
-                ApplyAnnotationFilter: true, ApplyRtArtifactFilter: true, AggregateNovelJunctionDist: DefaultAggregateNovelJunctionDist)
+                ApplyAnnotationFilter: true, ApplyRtArtifactFilter: true, AggregateNovelJunctionDist: DefaultAggregateNovelJunctionDist,
+                ApplyReadAssignmentEm: true, MinAltPctJunction: DefaultMinAltPctJunction)
         {
         }
     }
@@ -257,6 +265,8 @@ public static partial class OncologyAnalyzer
     /// <param name="IsReadThrough">Arriba read-through flag (<see cref="FusionBreakpointGeometry.IsReadThrough"/>); false without geometry.</param>
     /// <param name="LeftBreakpoint">Echo of <see cref="FusionCandidate.LeftBreakpoint"/>.</param>
     /// <param name="RightBreakpoint">Echo of <see cref="FusionCandidate.RightBreakpoint"/>.</param>
+    /// <param name="EstimatedJunctionReads"><c>est_J</c> of the read-assignment EM (2 decimals, as the tool writes it); NaN when the candidate did not take part (no read ids, or EM disabled). When set, <see cref="Score"/> and <see cref="Ffpm"/> use it.</param>
+    /// <param name="EstimatedSpanningFragments"><c>est_S</c> of the read-assignment EM; NaN as above.</param>
     public readonly record struct FusionCall(
         string Gene5Prime,
         string Gene3Prime,
@@ -268,7 +278,9 @@ public static partial class OncologyAnalyzer
         double Ffpm = double.NaN,
         bool IsReadThrough = false,
         string? LeftBreakpoint = null,
-        string? RightBreakpoint = null);
+        string? RightBreakpoint = null,
+        double EstimatedJunctionReads = double.NaN,
+        double EstimatedSpanningFragments = double.NaN);
 
     /// <summary>
     /// Total supporting reads for a candidate = split_reads1 + split_reads2 + discordant_mates.
@@ -525,6 +537,7 @@ public static partial class OncologyAnalyzer
     /// <item><description><c>J = 0 &amp;&amp; S &lt; min_spanning_frags_only</c> → filtered.</description></item>
     /// <item><description><c>S = 0 &amp;&amp; require_LDAS &amp;&amp; no long double anchor support</c> → filtered (<see cref="FusionFilterOptions.RequireLdas"/>, default on; a missing <see cref="FusionCandidate.LargeAnchorSupport"/> counts as "no support", as in the Perl tool).</description></item>
     /// <item><description><c>select_highest_scoring_fusion_per_breakpoint</c>: among fusions sharing <see cref="FusionCandidate.LeftBreakpoint"/>/<see cref="FusionCandidate.RightBreakpoint"/> only the best-scoring survives (<see cref="FusionFilterOptions.SingleFusionPerBreakpoint"/>).</description></item>
+    /// <item><description>Read-assignment EM (<c>FusionEM.pm</c>, <see cref="FusionFilterOptions.ApplyReadAssignmentEm"/>): candidates with read-id sets get <c>est_J</c>/<c>est_S</c> (2 decimals) that replace J and S in all later scores, sorts, promiscuity percentages and FFPM; then <c>sort_fusions</c> and <c>remove_minor_nonref_isoforms</c> (<see cref="FusionFilterOptions.MinAltPctJunction"/>, EM rerun on removal).</description></item>
     /// <item><description><c>blast_filter.pl</c> sort (4*J+S, J+S for non-reference splices; name), then the optional paralog oracle, then Arriba <c>min_support</c> / <c>marginal_read_through</c> when enabled.</description></item>
     /// <item><description><c>promiscuity_filter.pl</c> sort (4*J+S, name), then promiscuity: a gene with more than <c>max_promiscuity</c> distinct partners (re-counted by 100 kb loci when
     /// spans are available) loses the pairs whose <c>J+S</c> is below <c>min_pct_dom_promiscuity</c> % of the best partner support,
@@ -591,7 +604,7 @@ public static partial class OncologyAnalyzer
         sortedAll = MergeNeighboringNonRefSplice(sortedAll, o.AggregateNovelJunctionDist);
         sortedAll = SortFusions(sortedAll, c => (c, ScoreFusion(c, CallJ(c), c.DiscordantMates)));
 
-        var passing = new List<(FusionCandidate Candidate, int J, int S)>();
+        var passing = new List<(FusionCandidate Candidate, double J, double S)>();
         foreach (FusionCandidate candidate in sortedAll)
         {
             int j = CallJ(candidate);
@@ -607,6 +620,20 @@ public static partial class OncologyAnalyzer
             passing = SelectHighestScoringPerBreakpoint(passing);
         }
 
+        // STAR-Fusion.filter main: EM_assign_reads_and_penalize_multimaps -> sort_fusions -> remove_minor_nonref_isoforms
+        // (-> EM again when an isoform was removed; the list is not re-sorted).
+        var emParticipants = new HashSet<FusionCandidate>();
+        if (o.ApplyReadAssignmentEm && passing.Any(f => HasReadIds(f.Candidate)))
+        {
+            passing = AssignReadsByEm(passing, emParticipants);
+            passing = SortFusions(passing, f => (f.Candidate, ScoreFusion(f.Candidate, f.J, f.S)));
+            passing = RemoveMinorNonRefIsoforms(passing, o.MinAltPctJunction, out bool removed);
+            if (removed)
+            {
+                passing = AssignReadsByEm(passing, emParticipants);
+            }
+        }
+
         // blast_filter.pl: its own sort (4*J+S for reference splices, J+S otherwise; fusion name) precedes the paralog test.
         passing = ReverseSortByScoreThenName(passing, f => (f.Candidate.NonReferenceSplice ? 1 : 4) * f.J + f.S, f => f.Candidate);
 
@@ -615,7 +642,7 @@ public static partial class OncologyAnalyzer
             passing = BlastFilter(passing, pairs, o.GeneSpanLookup);
         }
 
-        var afterFilters = new List<(FusionCandidate Candidate, int J, int S)>();
+        var afterFilters = new List<(FusionCandidate Candidate, double J, double S)>();
         foreach (var (candidate, j, s) in passing)
         {
             if (o.ArribaMinSupport > 0 && !PassesArribaMinSupport(candidate, o.ArribaMinSupport))
@@ -638,7 +665,7 @@ public static partial class OncologyAnalyzer
 
         // STAR-Fusion driver: FFPM column, FusionAnnotator, annotation filter, RT-artifact filter, then min_FFPM.
         bool computeFfpm = o.TotalRnaSeqFragments > 0;
-        var rows = new List<(FusionCandidate Candidate, int J, int S, double Ffpm)>(kept.Count);
+        var rows = new List<(FusionCandidate Candidate, double J, double S, double Ffpm)>(kept.Count);
         foreach (var (candidate, j, s) in kept)
         {
             double ffpm = computeFfpm
@@ -657,7 +684,7 @@ public static partial class OncologyAnalyzer
         // Without any dinucleotide column the Perl script cannot run (DelimParser confesses); the stage is then skipped, order included.
         if (o.ApplyRtArtifactFilter && rows.Any(r => r.Candidate.LeftBreakDinuc is not null && r.Candidate.RightBreakDinuc is not null))
         {
-            rows = FilterLikelyRtArtifacts(rows, r => r.Candidate, r => r.J, o.JunctionReadsException);
+            rows = FilterLikelyRtArtifacts(rows, r => r.Candidate, r => CallJ(r.Candidate), o.JunctionReadsException);
         }
 
         var calls = new List<FusionCall>(rows.Count);
@@ -671,21 +698,251 @@ public static partial class OncologyAnalyzer
             calls.Add(new FusionCall(
                 candidate.Gene5Prime,
                 candidate.Gene3Prime,
-                j,
-                s,
+                CallJ(candidate),
+                candidate.DiscordantMates,
                 ComputeTotalSupport(candidate),
                 ResolveReadingFrame(candidate),
                 ScoreFusion(candidate, j, s),
                 ffpm,
                 candidate.Geometry is { IsReadThrough: true },
                 candidate.LeftBreakpoint,
-                candidate.RightBreakpoint));
+                candidate.RightBreakpoint,
+                emParticipants.Contains(candidate) ? j : double.NaN,
+                emParticipants.Contains(candidate) ? s : double.NaN));
         }
 
         return calls;
     }
 
     private static int CallJ(FusionCandidate c) => c.SplitReads5Prime + c.SplitReads3Prime;
+
+    private static bool HasReadIds(FusionCandidate c) => c.JunctionReadIds is not null || c.SpanningFragmentIds is not null;
+
+    // util/STAR-Fusion.filter :: EM_assign_reads_and_penalize_multimaps. Candidates with read ids are handed to FusionEM.pm and their J, S
+    // replaced by est_J, est_S (sprintf "%.2f"); the others keep their counts. The per-read multi-mapping counts the script parses are
+    // never consulted by it, so the assignment depends on the read-id sets alone.
+    private static List<(FusionCandidate Candidate, double J, double S)> AssignReadsByEm(
+        List<(FusionCandidate Candidate, double J, double S)> rows, HashSet<FusionCandidate> participants)
+    {
+        // Isoform name as in the Perl: fusion_name::geneA::brkptA::geneB::brkptB. Rows sharing a name pool their read ids.
+        string NameOf(FusionCandidate c)
+            => string.Join("::", c.Gene5Prime + "--" + c.Gene3Prime, c.Gene5Prime, c.LeftBreakpoint ?? string.Empty,
+                c.Gene3Prime, c.RightBreakpoint ?? string.Empty);
+
+        var isoforms = new Dictionary<string, (HashSet<string> Junction, HashSet<string> Spanning)>(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            if (!HasReadIds(row.Candidate))
+            {
+                continue;
+            }
+
+            string name = NameOf(row.Candidate);
+            if (!isoforms.TryGetValue(name, out var sets))
+            {
+                isoforms[name] = sets = (new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
+            }
+
+            foreach (string id in row.Candidate.JunctionReadIds ?? Array.Empty<string>())
+            {
+                if (id != ".")
+                {
+                    // `$junction_read =~ s|/[12]$||`
+                    sets.Junction.Add(id.Length >= 2 && id[^2] == '/' && (id[^1] == '1' || id[^1] == '2') ? id[..^2] : id);
+                }
+            }
+
+            foreach (string id in row.Candidate.SpanningFragmentIds ?? Array.Empty<string>())
+            {
+                if (id != ".")
+                {
+                    sets.Spanning.Add(id);
+                }
+            }
+        }
+
+        Dictionary<string, (double J, double S)> estimates = RunFusionEm(isoforms);
+        var result = new List<(FusionCandidate Candidate, double J, double S)>(rows.Count);
+        foreach (var row in rows)
+        {
+            if (HasReadIds(row.Candidate))
+            {
+                (double estJ, double estS) = estimates[NameOf(row.Candidate)];
+                participants.Add(row.Candidate);
+                result.Add((row.Candidate, PerlFixed(estJ, 2), PerlFixed(estS, 2)));
+            }
+            else
+            {
+                result.Add(row);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Compatibility classes of FusionEM.pm: the set of fusion isoforms a read supports, with its read count and read names.</summary>
+    private sealed class EmClass(string[] isoforms)
+    {
+        public string[] Isoforms { get; } = isoforms;
+        public List<string> Reads { get; } = new();
+    }
+
+    // PerlLib/FusionEM.pm :: run. EM over compatibility classes (kallisto formulation): start with each class' reads split 1/n,
+    // iterate expression = assigned counts / total reads until the log likelihood gains < 1e-4 (at most 1001 rounds), then every read is
+    // split over its class by the final relative expression and credited to est_J (read is a junction read of the isoform) or est_S.
+    // Perl visits classes/reads in hash order; they are visited in ordinal order here (differences are rounding noise of the sums).
+    private static Dictionary<string, (double J, double S)> RunFusionEm(
+        Dictionary<string, (HashSet<string> Junction, HashSet<string> Spanning)> isoforms)
+    {
+        const int MaxRounds = 1000;
+        var readToIsoforms = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+        foreach (var (name, sets) in isoforms)
+        {
+            foreach (string read in sets.Junction.Concat(sets.Spanning))
+            {
+                if (!readToIsoforms.TryGetValue(read, out var set))
+                {
+                    readToIsoforms[read] = set = new SortedSet<string>(StringComparer.Ordinal);
+                }
+
+                set.Add(name);
+            }
+        }
+
+        var classes = new SortedDictionary<string, EmClass>(StringComparer.Ordinal);
+        foreach (var (read, set) in readToIsoforms)
+        {
+            string key = string.Join("--SEP--", set);
+            if (!classes.TryGetValue(key, out var cls))
+            {
+                classes[key] = cls = new EmClass(set.ToArray());
+            }
+
+            cls.Reads.Add(read);
+        }
+
+        double total = classes.Values.Sum(c => (double)c.Reads.Count);
+        var expr = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var cls in classes.Values)
+        {
+            foreach (string iso in cls.Isoforms)
+            {
+                expr[iso] = (expr.TryGetValue(iso, out double v) ? v : 0) + cls.Reads.Count / (double)cls.Isoforms.Length;
+            }
+        }
+
+        foreach (string iso in expr.Keys.ToList())
+        {
+            expr[iso] /= total;
+        }
+
+        double LogLikelihood()
+        {
+            double ll = 0;
+            foreach (var cls in classes.Values)
+            {
+                double sum = 0;
+                foreach (string iso in cls.Isoforms)
+                {
+                    sum += expr[iso];
+                }
+
+                ll += cls.Reads.Count * Math.Log(sum);
+            }
+
+            return ll;
+        }
+
+        double loglikelihood = LogLikelihood();
+        int round = 0;
+        while (round <= MaxRounds)
+        {
+            round++;
+            double previous = loglikelihood;
+            var counts = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (var cls in classes.Values)
+            {
+                double sum = 0;
+                foreach (string iso in cls.Isoforms)
+                {
+                    sum += expr[iso];
+                }
+
+                foreach (string iso in cls.Isoforms)
+                {
+                    counts[iso] = (counts.TryGetValue(iso, out double v) ? v : 0) + cls.Reads.Count * (expr[iso] / sum);
+                }
+            }
+
+            expr = counts.ToDictionary(kv => kv.Key, kv => kv.Value / total, StringComparer.Ordinal);
+            loglikelihood = LogLikelihood();
+            if (loglikelihood - previous < 1e-4)
+            {
+                break;
+            }
+        }
+
+        var estimates = isoforms.Keys.ToDictionary(k => k, _ => (J: 0.0, S: 0.0), StringComparer.Ordinal);
+        foreach (var cls in classes.Values)
+        {
+            double sum = 0;
+            foreach (string iso in cls.Isoforms)
+            {
+                sum += expr[iso];
+            }
+
+            foreach (string read in cls.Reads)
+            {
+                foreach (string iso in cls.Isoforms)
+                {
+                    double rel = expr[iso] / sum;
+                    var (j, s) = estimates[iso];
+                    estimates[iso] = isoforms[iso].Junction.Contains(read) ? (j + rel, s) : (j, s + rel);
+                }
+            }
+        }
+
+        return estimates;
+    }
+
+    // util/STAR-Fusion.filter :: remove_minor_nonref_isoforms (applies to every isoform of a fusion name): in est_J, est_S descending order
+    // (`reverse sort`, ties in reverse input order) the first isoform of a name is dominant; later ones below `minAltPct` % of its est_J are removed.
+    // A dominant support of 0 is replaced by the next isoform seen (the Perl `else` branch).
+    private static List<(FusionCandidate Candidate, double J, double S)> RemoveMinorNonRefIsoforms(
+        List<(FusionCandidate Candidate, double J, double S)> rows, double minAltPct, out bool removedAny)
+    {
+        var comparer = Comparer<(FusionCandidate Candidate, double J, double S)>.Create((x, y) =>
+        {
+            int c = x.J.CompareTo(y.J);
+            return c != 0 ? c : x.S.CompareTo(y.S);
+        });
+        var ordered = rows.OrderBy(r => r, comparer).ToList();
+        ordered.Reverse();
+
+        var dominant = new Dictionary<string, double>(StringComparer.Ordinal);
+        var kept = new List<(FusionCandidate Candidate, double J, double S)>(ordered.Count);
+        removedAny = false;
+        foreach (var row in ordered)
+        {
+            string name = row.Candidate.Gene5Prime + "--" + row.Candidate.Gene3Prime;
+            if (dominant.TryGetValue(name, out double dom) && dom > 0)
+            {
+                if (row.J / dom * 100 < minAltPct)
+                {
+                    removedAny = true;
+                    continue;
+                }
+            }
+            else
+            {
+                dominant[name] = row.J;
+            }
+
+            kept.Add(row);
+        }
+
+        return kept;
+    }
 
     // util/STAR-Fusion.filter :: merge_neighboring_nonref_splice. Input is the sort_fusions order. Reference-splice fusions keep their
     // order; the non-reference ones are grouped by fusion name (groups in ordinal name order), each group re-sorted and merged greedily:
@@ -798,8 +1055,8 @@ public static partial class OncologyAnalyzer
     // FusionFilter util/blast_filter.pl main loop. `sorted` is already in blast_filter order. AtoB / BtoA record EVERY fusion examined
     // (kept or not); a gene pair already approved skips all checks; otherwise the pair itself, then paralogs of the partner among the
     // partners already seen with the same gene, are tested, unless those two genes overlap on the genome.
-    private static List<(FusionCandidate Candidate, int J, int S)> BlastFilter(
-        List<(FusionCandidate Candidate, int J, int S)> sorted,
+    private static List<(FusionCandidate Candidate, double J, double S)> BlastFilter(
+        List<(FusionCandidate Candidate, double J, double S)> sorted,
         Func<string, string, bool> pairPredicate,
         Func<string, GeneSpan?>? geneSpanLookup)
     {
@@ -820,7 +1077,7 @@ public static partial class OncologyAnalyzer
         var aToB = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var bToA = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var approved = new HashSet<(string, string)>();
-        var kept = new List<(FusionCandidate Candidate, int J, int S)>(sorted.Count);
+        var kept = new List<(FusionCandidate Candidate, double J, double S)>(sorted.Count);
 
         foreach (var f in sorted)
         {
@@ -1028,7 +1285,7 @@ public static partial class OncologyAnalyzer
     private static partial System.Text.RegularExpressions.Regex IghCrlf2Regex();
 
     // score_fusion: J*4 + S, multiplied by NON_REF_SPLICE_SCORE_PENALTY_FACTOR when SpliceType ne ONLY_REF_SPLICE.
-    private static double ScoreFusion(FusionCandidate candidate, int j, int s)
+    private static double ScoreFusion(FusionCandidate candidate, double j, double s)
         => (j * 4 + s) * (candidate.NonReferenceSplice ? NonReferenceSpliceScorePenalty : 1.0);
 
     // sort_fusions: `reverse sort { score <=> ; brkptA cmp ; brkptB cmp ; fusion_name (b cmp a) ; LeftGene (b cmp a) ; RightGene (b cmp a) }`
@@ -1059,11 +1316,11 @@ public static partial class OncologyAnalyzer
 
     // select_highest_scoring_fusion_per_breakpoint: input already sorted by score; first fusion per
     // brkptA^^^brkptB wins. Candidates without breakpoint strings are never collapsed.
-    private static List<(FusionCandidate Candidate, int J, int S)> SelectHighestScoringPerBreakpoint(
-        List<(FusionCandidate Candidate, int J, int S)> sorted)
+    private static List<(FusionCandidate Candidate, double J, double S)> SelectHighestScoringPerBreakpoint(
+        List<(FusionCandidate Candidate, double J, double S)> sorted)
     {
         var seen = new HashSet<(string, string)>();
-        var result = new List<(FusionCandidate Candidate, int J, int S)>(sorted.Count);
+        var result = new List<(FusionCandidate Candidate, double J, double S)>(sorted.Count);
         foreach (var f in sorted)
         {
             if (f.Candidate.LeftBreakpoint is { } left && f.Candidate.RightBreakpoint is { } right
@@ -1111,42 +1368,70 @@ public static partial class OncologyAnalyzer
     }
 
     // incorporate_FFPM_into_final_report.pl :: compute_FFPM  (sprintf "%.4f").
-    private static double ComputeFfpmTerm(int fragments, long totalFragments)
-        => double.Parse(
-            ((double)fragments / totalFragments * 1e6).ToString("F4", System.Globalization.CultureInfo.InvariantCulture),
+    private static double ComputeFfpmTerm(double fragments, long totalFragments)
+        => PerlFixed(fragments / totalFragments * 1e6, 4);
+
+    // Perl `sprintf("%.<decimals>f", x)` read back as a number. glibc rounds the exact binary value, ties (exactly representable
+    // x.xx5 values such as 0.125) to even; .NET's "F" format rounds such ties away from zero, so the exact expansion is rounded here.
+    private static double PerlFixed(double value, int decimals)
+    {
+        if (!double.IsFinite(value))
+        {
+            return value;
+        }
+
+        string exact = Math.Abs(value).ToString("F" + (decimals + 80), System.Globalization.CultureInfo.InvariantCulture);
+        int dot = exact.IndexOf('.');
+        string kept = exact.Substring(0, dot + 1 + decimals);
+        string rest = exact.Substring(dot + 1 + decimals);
+        bool up = rest[0] > '5' || (rest[0] == '5' && rest.AsSpan(1).IndexOfAnyExcept('0') >= 0);
+        if (rest[0] == '5' && !up)
+        {
+            // exact tie: round half to even on the last kept digit
+            up = (kept[^1] - '0') % 2 == 1;
+        }
+
+        decimal scaled = decimal.Parse(kept.Replace(".", string.Empty), System.Globalization.CultureInfo.InvariantCulture) + (up ? 1m : 0m);
+        decimal divisor = 1m;
+        for (int i = 0; i < decimals; i++)
+        {
+            divisor *= 10m;
+        }
+
+        double result = double.Parse((scaled / divisor).ToString(System.Globalization.CultureInfo.InvariantCulture),
             System.Globalization.CultureInfo.InvariantCulture);
+        return value < 0 ? -result : result;
+    }
 
     // FusionFilter util/promiscuity_filter.pl :: remove_promiscuous_fusions.
-    private static List<(FusionCandidate Candidate, int J, int S)> RemovePromiscuousFusions(
-        List<(FusionCandidate Candidate, int J, int S)> fusions, FusionFilterOptions o)
+    private static List<(FusionCandidate Candidate, double J, double S)> RemovePromiscuousFusions(
+        List<(FusionCandidate Candidate, double J, double S)> fusions, FusionFilterOptions o)
     {
         // Stage 1: filter_promiscuous_low_pct_prom_dom — partner counts and per-gene maximum support are
         // taken over the full input list, then low-percentage promiscuous pairs are dropped.
         Dictionary<string, HashSet<string>> partners = CountPartners(fusions);
-        var maxSupport = new Dictionary<string, int>(StringComparer.Ordinal);
+        var maxSupport = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (var f in fusions)
         {
-            int sum = f.J + f.S;
+            double sum = f.J + f.S;
             foreach (string gene in new[] { GeneKey(f.Candidate.Gene5Prime), GeneKey(f.Candidate.Gene3Prime) })
             {
-                if (!maxSupport.TryGetValue(gene, out int cur) || cur < sum)
+                if (!maxSupport.TryGetValue(gene, out double cur) || cur < sum)
                 {
                     maxSupport[gene] = sum;
                 }
             }
         }
 
-        var stage1 = new List<(FusionCandidate Candidate, int J, int S)>();
+        var stage1 = new List<(FusionCandidate Candidate, double J, double S)>();
         foreach (var f in fusions)
         {
             string a = GeneKey(f.Candidate.Gene5Prime);
             string b = GeneKey(f.Candidate.Gene3Prime);
             if (partners[a].Count > o.MaxPromiscuity || partners[b].Count > o.MaxPromiscuity)
             {
-                int maxPartnerSupport = Math.Max(maxSupport[a], maxSupport[b]);
-                double pct = double.Parse(
-                    ((double)(f.J + f.S) / maxPartnerSupport * 100).ToString("F1", System.Globalization.CultureInfo.InvariantCulture),
-                    System.Globalization.CultureInfo.InvariantCulture);
+                double maxPartnerSupport = Math.Max(maxSupport[a], maxSupport[b]);
+                double pct = PerlFixed((f.J + f.S) / maxPartnerSupport * 100, 1);
                 if (pct < o.MinPctDominantPromiscuity)
                 {
                     continue;
@@ -1159,7 +1444,7 @@ public static partial class OncologyAnalyzer
         // Stage 2: filter_remaining_promiscuous_fusions — partners re-counted on the survivors, optionally
         // re-assessed by chromosomal loci (100 kb bins of the gene midpoint), then any still-promiscuous pair is dropped.
         partners = CountPartners(stage1);
-        var result = new List<(FusionCandidate Candidate, int J, int S)>();
+        var result = new List<(FusionCandidate Candidate, double J, double S)>();
         foreach (var f in stage1)
         {
             string a = GeneKey(f.Candidate.Gene5Prime);
@@ -1191,7 +1476,7 @@ public static partial class OncologyAnalyzer
     }
 
     private static Dictionary<string, HashSet<string>> CountPartners(
-        List<(FusionCandidate Candidate, int J, int S)> fusions)
+        List<(FusionCandidate Candidate, double J, double S)> fusions)
     {
         var partners = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         foreach (var f in fusions)
