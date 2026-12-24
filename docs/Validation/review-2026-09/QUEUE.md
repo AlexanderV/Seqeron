@@ -75,6 +75,10 @@ retrieval (install a tool, run a command, grep, list file:line). And such a pass
 produces nothing. Under the superseding rule above this no longer blocks anything: it is the reason the 5-5 debt
 is simply recorded instead of chased.
 
+## State (2026-12-24) — B14 RESUMED by the owner 2026-12-24 23:45Z
+
+Resumed by scheduled task from the B14 pause note: audit loop, one duplication sweep, heavy tier once, `## Leftovers`. The TMHMM reference run stays an open owner request and is not waited for.
+
 ## State (2026-12-23) — wave 1 of the NEW batches B27-B34 launched on the owner's word ("Так. Згоден. По хвилях.")
 - B26 PAUSED by the owner 2026-12-23 about 18:50 UTC: done = six units with verdicts (F1-F27), audit round 1 worklist persisted and WP1/WP2/WP3/WP5/WP6 implemented (F28-F41), B24 `RMersenneTwister` dedup, last full fast tier 29331 passed / 0 failed at `28280ae30` (round-1 changes not yet through the full fast tier); open = A1-8 (default signature matrix = ABIS) and A1-9 (validation + deterministic order), then round-1 full fast tier, audit round 2.., duplication sweep, final audit, heavy tier; resume at = B26.md Leftovers. `EstimateInfiltration` now enforces `LimitationPolicy` ("ONCO-IMMUNE-001"): B34 must not add the planned guard.
 - B27 PAUSED by the owner 21:17 UTC: done = IO-FAIDX-001 complete (U1-U9) incl. U8 fixes (BGZF/.gzi, F1-F5), merged with B20's BgzfReader and pushed; build 0/0, targeted and Parsers MCP tests green, full fast tier on the merged state not completed (part Unit.Oncology+Annotation 8460/8460); open = that full fast tier and the 8 other units (not started); resume at = full fast tier, then QC-ADAPTER-001.
@@ -515,6 +519,7 @@ sentence, B05 D3 rationale.
 
 ## Requests to the owner (open)
 
+- (B14, 2026-12-24) PROTMOTIF-TM-001: a decoder for a user-supplied TMHMM 2.0 model needs a reference run on a machine that has the licensed `tmhmm-2.0c` package (steps and the files to return: `B14-TMHMM-handoff.md`). Will you run it? Default taken: not implemented.
 - (B19, 2026-12-23) B15 code `Infrastructure/StatisticsHelper.MultipleTesting.cs` names and mirrors internal functions of GPL limma (`fitFDist`, `fitFDistUnequalDF1`) and R `optimize.c` in this MIT repo. Please have its author state whether the GPL source was read; if so, rewrite it clean-room. Not compared by B19.
 - (B32, 2026-12-23) MRNA-CODON-STRUCT-001 implements the LinearDesign algorithm (Zhang et al. 2023, Nature 621:396) clean-room from the paper. The tool's README says Baidu Research filed a patent; its Zenodo licence allows academic/research use and forbids redistributing the code. Nothing of the tool's code or binary is committed. The oracle corpus holds the tool's two 64-row codon-frequency tables (human, yeast) as data; their provenance is not stated. Owner decision needed: accept research-grade use, or replace the tables with Kazusa-derived ones (oracle redo). Details: docs/Evidence/MRNA-CODON-STRUCT-001-Evidence.md.
 - (B31, 2026-12-23) ONCO-MHCII-001 (owner decision D1): may a small excerpt of the real IEDB MHC-II PSSM matrices (IEDB_MHC_II 3.1.12, licence Non-Profit OSL 3.0, no per-file notices) be committed as test data? Default taken: NO; the oracle commits tool outputs and seeded synthetic matrices only, the caller builds a real-allele pack with `onco_mhcii_oracle.py pack`. Also: MHCnuggets is under the JHU academic non-commercial licence (not MIT) and MixMHC2pred under a LICR academic licence, so neither is embedded.
