@@ -471,13 +471,14 @@ Of the 68 other HORs in Table S4, 47 have the same order of types and a number w
 ## Review 2026-12-23: monomer copies outside the tandem arrays (campaign B19, item BB8)
 
 `cent_candidates_oracle.py --fasta` adds the copies with edlib to the arrays of the original TRF; `FindCentromereCandidates` gives the same first
-candidates and the same values, except for a few hundred bases in regions of 1-10 % coverage.
+candidates and the same values, except for a few hundred bases in regions of 1-10 % coverage. A match lying half or more in an array is
+not counted (heavy-tier finding, 2026-12-24: such a match ran 25 bases past an array into random flank).
 
 | First candidate | Boundaries | Bases in arrays | With other copies |
 |-----------------|------------|-----------------|-------------------|
-| chr21 | 10,962,870-11,341,419 | 378,532 | 378,549 |
-| chrX | 57,640,534-61,120,908 | 3,383,741 | 3,384,090 |
-| chrY 0-28 Mb | 10,522,144-10,888,325 | 354,144 | 354,488 |
+| chr21 | 10,962,870-11,341,402 | 378,532 | 378,532 |
+| chrX | 57,640,534-61,120,908 | 3,383,741 | 3,384,070 |
+| chrY 0-28 Mb | 10,522,144-10,888,325 | 354,144 | 354,484 |
 
 Share of the annotated alpha satellite (hor, dhor, mon) inside TRF arrays, and with the BLASTN hits of CentroMiner's alpha-satellite monomers
 added: chr21 92.28 / 92.34 %, chrX 96.94 / 97.13 %, chrY 0-28 Mb 87.20 / 88.31 %.

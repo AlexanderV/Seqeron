@@ -189,7 +189,7 @@ public static partial class ChromosomeAnalyzer
     /// <item>Arrays of a family that are close together form a region.</item>
     /// <item>Copies of the family monomer outside the arrays are added in every region and up to
     /// <see cref="CentromereSearchParameters.MaxGap"/> beyond it, with the same identity limit: single copies, and tandem copies too
-    /// different from their neighbours for an array. CentroMiner searches the whole chromosome (BLASTN). Copies elsewhere are
+    /// different from their neighbours for an array. A match that lies half or more in an array is not such a copy. CentroMiner searches the whole chromosome (BLASTN). Copies elsewhere are
     /// not used and do not count as abundance: pieces of Alu also occur in short tandem arrays, and all their dispersed copies
     /// outnumber the centromeric satellite.</item>
     /// <item>Regions are ordered by the abundance of their family on all given chromosomes, then by the bases covered by
@@ -323,8 +323,13 @@ public static partial class ChromosomeAnalyzer
         {
             var (name, bases) = genome[chromosome.Key];
             var union = new IntervalUnion();
+            var arrayUnion = new IntervalUnion();
             foreach (var array in chromosome)
+            {
                 union.Add(array.Start, array.End);
+                arrayUnion.Add(array.Start, array.End);
+            }
+
             familyLength += union.Intervals.Sum(array => (long)(array.End - array.Start));
 
             foreach (var (regionStart, regionEnd, _) in Regions().ToList())
@@ -332,7 +337,12 @@ public static partial class ChromosomeAnalyzer
                 int from = Math.Max(0, regionStart - parameters.MaxGap);
                 int to = (int)Math.Min(bases.Length, (long)regionEnd + parameters.MaxGap);
                 foreach (var (start, end) in FindMonomerCopies(bases[from..to], monomer, MaxEdits(monomer, parameters)))
-                    union.Add(from + start, from + end);
+                {
+                    // A match that lies mostly in an array is the array's last or first copy run into the flank, not a copy
+                    // outside it (at the identity limit such a match can reach about a quarter of a monomer past the array).
+                    if (2 * arrayUnion.CoveredLength(from + start, from + end) < end - start)
+                        union.Add(from + start, from + end);
+                }
             }
 
             regions.AddRange(Regions().Select(region =>

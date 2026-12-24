@@ -94,10 +94,13 @@ def candidates(rows, a, bases=None):
         total = sum(e - s for s, e in parts)
         regions = merge(parts, a.gap, a.length)
         if bases and regions:
+            arrays_only = parts
             for start, end, _ in regions:
                 first = max(0, start - a.gap)
+                # a copy lying half or more in an array is the array's end run into the flank, not a copy outside it
                 parts = union(parts + [[first + s, first + e] for s, e in
-                                       copies(bases[first:end + a.gap], family[0][2], a.identity)])
+                                       copies(bases[first:end + a.gap], family[0][2], a.identity)
+                                       if 2 * covered(arrays_only, first + s, first + e) < e - s])
             regions = merge(parts, a.gap, a.length)
         out += [(total, repeat, start, end, len(family[0][2])) for start, end, repeat in regions]
     return sorted(out, reverse=True)

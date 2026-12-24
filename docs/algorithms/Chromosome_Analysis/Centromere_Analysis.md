@@ -120,7 +120,7 @@ Centromere-position nomenclature follows Levan et al. (1964) and is based on the
 |------|------------|--------|
 | Same array | At least 90 % of the span is covered by accepted repeats with a shorter consensus. | "we only retained the shortest repeat";[8] 90 % is the overlap of TRF's redundancy rule |
 | Same family | Lengths differ by at most `MaxPeriodDifference`, and the monomer occurs in two consecutive copies of the representative, on either strand, with at most `(1 - identity) x length` edits. | Clustering limits of CentroMiner;[9] duplicated target as in Melters et al., because the boundaries of a tandem repeat are arbitrary |
-| Copy outside the arrays | At most `(1 - identity) x length` edits to the family monomer, on either strand; of overlapping matches the best one. | Same limit as for the family; CentroMiner searches the monomers with BLASTN[9] |
+| Copy outside the arrays | At most `(1 - identity) x length` edits to the family monomer, on either strand; of overlapping matches the best one. A match lying half or more in an array is the array's own end run into the flank and is not counted. | Same limit as for the family; CentroMiner searches the monomers with BLASTN[9] |
 | Abundance | Bases inside arrays of the family, on all given chromosomes. | Genomic fraction in Melters et al.[8] |
 
 The same-array rule is applied before the period limits. A 42-bp satellite (HSat1A) is therefore not taken for its 126-bp multiple, and a higher-order repeat counts as its monomer.
@@ -171,7 +171,7 @@ Validated on CHM13v2.0 against the censat track: the first candidate contains th
 - CentroMiner searches the monomers in the whole chromosome with BLASTN. Here copies outside the TRF arrays count only in and next to a
   region, and never as abundance: some short arrays consist of pieces of dispersed elements such as Alu, and with all their copies three
   families (monomers of 181, 120 and 166 bp; 1.1-1.2 Mb each) would rank before the alpha satellite (1.0 Mb) of chr21.
-- These copies change little on CHM13: the first region of chr21, chrX and chrY 0-28 Mb gains 17, 349 and 344 bp. TRF arrays already cover
+- These copies change little on CHM13: the first region of chr21, chrX and chrY 0-28 Mb gains 0, 329 and 340 bp. TRF arrays already cover
   92.3, 96.9 and 87.2 % of the annotated alpha satellite; the hits of CentroMiner's own BLASTN search add 0.1, 0.2 and 1.1 points.
 - Regions of dispersed families grow by them: chrY 0-28 Mb has two of a 133-bp family with 8 and 11 % coverage. They rank last, and
   `AnalyzeCentromere` rejects them.
