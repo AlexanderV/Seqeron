@@ -10,6 +10,26 @@ internal static class HostMemory
 {
     /// <summary>Returns to the system what earlier tests left behind, so that the figure of the next build is the builder's and not their garbage.</summary>
     internal static void Settle() => GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+
+    /// <summary>
+    /// The managed heap once it has stopped changing, for a figure that is the difference of two readings. <c>GC.GetTotalMemory(true)</c> is content with a change under
+    /// 5 % of the heap, so what earlier tests left (objects with a finalizer above all) can be counted in the first reading and be gone at the second.
+    /// </summary>
+    internal static long SettledHeapBytes()
+    {
+        long previous = long.MaxValue, current = 0;
+        for (int pass = 0; pass < 10; pass++)
+        {
+            Settle();
+            GC.WaitForPendingFinalizers();
+            Settle();
+            current = GC.GetTotalMemory(forceFullCollection: false);
+            if (Math.Abs(current - previous) < 1024) break;
+            previous = current;
+        }
+
+        return current;
+    }
 }
 
 /// <summary>A build in a process of its own (the Bench, which builds through <c>EsaIndexBuilder.Build</c>), for a figure that reads the whole process.</summary>

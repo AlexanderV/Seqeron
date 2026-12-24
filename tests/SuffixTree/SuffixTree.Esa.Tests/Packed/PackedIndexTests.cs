@@ -233,10 +233,10 @@ public class PackedIndexTests
         const int n = 1_000_000;
         int blocks = LiveBlockCount.Settled();
         PackedDnaText packed = PackedOf(n);
-        long baseline = GC.GetTotalMemory(forceFullCollection: true); // the source string of PackedOf is garbage by now
+        long baseline = global::SuffixTree.Esa.Tests.External.HostMemory.SettledHeapBytes(); // the source string of PackedOf is garbage by now
         EsaIndex index = EsaIndex.Build(packed);
         packed.Dispose(); // the index keeps its own lease on the native text
-        long retained = GC.GetTotalMemory(forceFullCollection: true) - baseline;
+        long retained = global::SuffixTree.Esa.Tests.External.HostMemory.SettledHeapBytes() - baseline;
         long nativeText = index.TextView.Reader.Length * index.TextView.Reader.Bits / 8 + 64;
         GC.KeepAlive(index);
         Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(blocks + 1), "the text is still alive, owned by the index");

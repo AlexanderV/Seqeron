@@ -167,14 +167,14 @@ public class SeedStreamTests
             const int count = 200;
             var streams = new SeedStream[count];
             var retained = options with { ReseedFactor = reseed };
-            long heapBefore = GC.GetTotalMemory(true);
+            long heapBefore = global::SuffixTree.Esa.Tests.External.HostMemory.SettledHeapBytes();
             for (int i = 0; i < count; i++)
             {
                 streams[i] = SeedStream.Create(tree, retained);
                 streams[i].Feed(new string('a', 100_000), ref warm);
             }
 
-            double perStream = (GC.GetTotalMemory(true) - heapBefore) / (double)count;
+            double perStream = (global::SuffixTree.Esa.Tests.External.HostMemory.SettledHeapBytes() - heapBefore) / (double)count;
             TestContext.Out.WriteLine($"S35-REPORT definition=stream-retained-heap reseed={reseed} streams={count} matchInFlight=100000 bytesPerStream={perStream:F0}");
             GC.KeepAlive(streams);
             // the heap delta carries the noise of the collector (a few KB over the streams); a kept window of the query would be 200,000 bytes a stream
@@ -188,7 +188,7 @@ public class SeedStreamTests
             const int count = 20;
             var streams = new SeedStream[count];
             string query = new('a', repeat + (repeat / 4));
-            long heapBefore = GC.GetTotalMemory(true);
+            long heapBefore = global::SuffixTree.Esa.Tests.External.HostMemory.SettledHeapBytes();
             for (int i = 0; i < count; i++)
             {
                 streams[i] = SeedStream.Create(repeats, new SeedOptions(19) { ReseedFactor = 1.5 });
@@ -196,7 +196,7 @@ public class SeedStreamTests
                 streams[i].Feed(query, ref seeds);
             }
 
-            double perStream = (GC.GetTotalMemory(true) - heapBefore) / (double)count;
+            double perStream = (global::SuffixTree.Esa.Tests.External.HostMemory.SettledHeapBytes() - heapBefore) / (double)count;
             TestContext.Out.WriteLine($"S35-REPORT definition=stream-retained-pending repeat={repeat} streams={count} bytesPerStream={perStream:F0}");
             GC.KeepAlive(streams);
             Assert.That(perStream, Is.LessThan(8192 + (128.0 * repeat)), "at most one entry of 64 bytes per long seed that waits for its middle, in a ring that doubles");

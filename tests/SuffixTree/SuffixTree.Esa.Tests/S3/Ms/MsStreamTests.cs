@@ -157,14 +157,14 @@ public class MsStreamTests
         // The heap delta is the whole test host's: whatever else it keeps between the two readings (48 KB seen on CI) is divided by the number of streams.
         const int count = 400;
         var streams = new MatchingStatisticsStream[count];
-        long heapBefore = GC.GetTotalMemory(true);
+        long heapBefore = global::SuffixTree.Esa.Tests.External.HostMemory.SettledHeapBytes();
         for (int i = 0; i < count; i++)
         {
             streams[i] = MatchingStatisticsStream.Create(tree);
             streams[i].Feed(new string('a', 100_000), ref warm);
         }
 
-        double perStream = (GC.GetTotalMemory(true) - heapBefore) / (double)count;
+        double perStream = (global::SuffixTree.Esa.Tests.External.HostMemory.SettledHeapBytes() - heapBefore) / (double)count;
         TestContext.Out.WriteLine($"S34-REPORT definition=stream-retained-heap streams={count} matchInFlight=100000 bytesPerStream={perStream:F0}");
         GC.KeepAlive(streams);
         Assert.That(perStream, Is.LessThan(1024));
