@@ -1236,7 +1236,7 @@
     "server": "Analysis",
     "methodId": "ComparativeGenomics.GenerateDotPlot",
     "docPath": "docs/mcp/tools/analysis/generate_dot_plot.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1262"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs"
   },
   {
     "tool": "generate_dumb_consensus",
