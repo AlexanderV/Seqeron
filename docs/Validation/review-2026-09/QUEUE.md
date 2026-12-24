@@ -472,6 +472,10 @@ hold the batch back (user 2026-10-14 23:15).
 
 **B20 finished 2026-12-23** (I/O parsers and quality scores): F1-F140 (F70-F72 are B11's), audit rounds 1-5, one duplication sweep, heavy tier once (42,439 / 0 / 8 skipped; MCP Parsers 258 / 0); `## Leftovers` in `B20.md`: DOABLE none, BLOCKED none.
 
+**B19 finished 2026-12-24** (chromosome analysis and transcriptome): F1-F50, 58 audit items, one duplication sweep, heavy tier once (45,416 / 5 / 9 skipped; the 5 failures are B21's `Mc_*` annotation fuzz tests); `## Leftovers` in `B19.md`: DOABLE none.
+
+**For B21 (from B19, 2026-12-24):** `OncologyAnnotationFuzzTests` / `VariantAnnotationFuzzTests` `Mc_*` (5 tests) fail since 675b3168d: the reference-allele check rejects their variants.
+
 ## Requests to finished batches (register — orchestrator checks it on every check-in)
 | # | Target | File:line / test | Evidence | From | Status |
 |---|---|---|---|---|---|
