@@ -3429,10 +3429,8 @@ public partial class AnnotationTools
             throw new ArgumentException("backgroundGeneCount must be positive.", nameof(backgroundGeneCount));
 
         var deSet = new HashSet<string>(differentiallyExpressedGenes);
-        var pathwayInput = pathways.Select(p =>
-            (p.PathwayId, p.PathwayName, (IReadOnlySet<string>)new HashSet<string>(p.Genes)));
         var results = TranscriptomeAnalyzer
-            .PerformOverRepresentationAnalysis(deSet, pathwayInput, backgroundGeneCount)
+            .PerformOverRepresentationAnalysis(deSet, pathways.Select(ToGeneSet), backgroundGeneCount)
             .Select(r => new EnrichmentResultDto(
                 r.PathwayId, r.PathwayName, r.GenesInPathway, r.OverlappingGenes,
                 r.EnrichmentScore, r.PValue, r.Genes.ToList(), r.AdjustedPValue))
@@ -3594,8 +3592,7 @@ public partial class AnnotationTools
 
         var input = geneProfiles.Select(g => (g.GeneId, g.Expression));
         var clusters = TranscriptomeAnalyzer
-            .ClusterGenesByExpression(input, numClusters, correlationThreshold, functionalGeneSets?.Select(p =>
-                (p.PathwayId, p.PathwayName, (IReadOnlySet<string>)new HashSet<string>(p.Genes))))
+            .ClusterGenesByExpression(input, numClusters, correlationThreshold, functionalGeneSets?.Select(ToGeneSet))
             .Select(c => new CoExpressionClusterDto(
                 c.ClusterId,
                 c.Genes.ToList(),
@@ -3663,6 +3660,9 @@ public partial class AnnotationTools
     // ================================
     // TranscriptomeAnalyzer mapping helpers
     // ================================
+
+    private static (string Id, string Name, IReadOnlySet<string> Genes) ToGeneSet(PathwayInputDto p) =>
+        (p.PathwayId, p.PathwayName, new HashSet<string>(p.Genes));
 
     private static SplicingEventDto ToDto(TranscriptomeAnalyzer.SplicingEvent e) =>
         new(e.GeneId, e.EventType, e.Start, e.End, e.InclusionLevel, e.DeltaPSI);

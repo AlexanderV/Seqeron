@@ -42,7 +42,9 @@ public static partial class ChromosomeAnalyzer
     /// </remarks>
     /// <param name="syntenyBlocks">Blocks between two genomes, for example from <see cref="FindSyntenyBlocks"/>.</param>
     /// <param name="gapAsymmetryRatio">A distance between neighbouring blocks more than this many times that in the other genome is
-    /// a deletion or an insertion of the difference; at least 1. With infinity only when the other distance is zero.</param>
+    /// a deletion or an insertion of the difference; at least 1. With infinity only when the other distance is zero. Cutoffs of
+    /// 1.75-2.05 separate distances with equal and with unequal gene content best between the genomes of rice and sorghum;
+    /// genomes of very different size need more (Arabidopsis/grape 5-7), see docs/Evidence/CHROM-SYNT-001-Evidence.md.</param>
     /// <param name="reportDivergedRegions">Whether to report the remaining distances on both sides as <b>DivergedRegion</b>, the
     /// highly diverged region (HDR) of SyRI.</param>
     /// <param name="maxMergeDistance">Distance in bp from which translocated or duplicated blocks are not merged (SyRI:
@@ -115,9 +117,37 @@ public static partial class ChromosomeAnalyzer
         next.Start1 - previous.Start1 > CoordinateTolerance && next.End1 - previous.End1 > CoordinateTolerance
         && previous.Start2 - next.Start2 > CoordinateTolerance && previous.End2 - next.End2 > CoordinateTolerance;
 
-    private static List<OrientedBlock> Trace(List<OrientedBlock> items, int[] from, int last)
+    // Distances between neighbours of one chain in both genomes; negative when they overlap.
+    private static long Gap1(OrientedBlock previous, OrientedBlock next) => next.Start1 - previous.End1;
+
+    private static long Gap2(OrientedBlock previous, OrientedBlock next) =>
+        next.IsInverted ? previous.Start2 - next.End2 : next.Start2 - previous.End2;
+
+    // For every block the last block in place before it and the first one after it in both genomes; −1 and the number of blocks
+    // in place when there is none.
+    private static (int[] Left, int[] Right) NeighboursInPlace(List<OrientedBlock> blocks, List<OrientedBlock> inPlace) => (
+        blocks.Select(b => inPlace.FindLastIndex(p => Follows(p, b))).ToArray(),
+        blocks.Select(b => inPlace.FindIndex(p => Follows(b, p))).Select(k => k < 0 ? inPlace.Count : k).ToArray());
+
+    // Length covered by regions that are sorted by chromosome and start.
+    private static long CoveredLength(IEnumerable<Interval> sorted)
     {
-        var chain = new List<OrientedBlock>();
+        long length = 0, end = long.MinValue;
+        string? chromosome = null;
+        foreach (var region in sorted)
+        {
+            if (region.Chromosome != chromosome)
+                (chromosome, end) = (region.Chromosome, region.Start);
+            length += Math.Max(0, region.End - Math.Max(region.Start, end));
+            end = Math.Max(end, region.End);
+        }
+
+        return length;
+    }
+
+    private static List<T> Trace<T>(List<T> items, int[] from, int last)
+    {
+        var chain = new List<T>();
         for (int j = last; j >= 0; j = from[j])
             chain.Add(items[j]);
         chain.Reverse();
@@ -176,7 +206,7 @@ public static partial class ChromosomeAnalyzer
             var used2 = new HashSet<string>();
             var byCoverage = blocks
                 .GroupBy(b => (Name1: b.Species1Chromosome, Name2: b.Species2Chromosome))
-                .Select(g => (g.Key.Name1, g.Key.Name2, Length: CoveredLength(g)))
+                .Select(g => (g.Key.Name1, g.Key.Name2, Length: CoveredLength(g.Select(b => new Interval(b.Species1Chromosome, b.Species1Start, b.Species1End)))))
                 .OrderByDescending(p => p.Length)
                 .ThenBy(p => p.Name1, StringComparer.Ordinal).ThenBy(p => p.Name2, StringComparer.Ordinal);
             foreach (var (name1, name2, _) in byCoverage)
@@ -189,21 +219,6 @@ public static partial class ChromosomeAnalyzer
             }
 
             return paired;
-        }
-
-        // Length of the first genome covered by the blocks, which are sorted by start.
-        private static long CoveredLength(IEnumerable<SyntenyBlock> sorted)
-        {
-            long length = 0, end = long.MinValue;
-            foreach (var b in sorted)
-            {
-                if (b.Species1End <= end)
-                    continue;
-                length += b.Species1End - Math.Max(b.Species1Start, end);
-                end = b.Species1End;
-            }
-
-            return length;
         }
 
         private static List<OrientedBlock> Orient(List<SyntenyBlock> pair)
@@ -289,9 +304,7 @@ public static partial class ChromosomeAnalyzer
                 cumulative[k + 1] = cumulative[k] + syntenic[k].Score;
 
             // Syntenic blocks that lie before and after an inverted block in both genomes.
-            int[] left = inverted.Select(b => syntenic.FindLastIndex(s => Follows(s, b))).ToArray();
-            int[] right = inverted.Select(b => syntenic.FindIndex(s => Follows(b, s)))
-                .Select(k => k < 0 ? syntenic.Count : k).ToArray();
+            var (left, right) = NeighboursInPlace(inverted, syntenic);
 
             var candidates = new List<InversionCandidate>();
             for (int first = 0; first < inverted.Count; first++)
@@ -373,11 +386,7 @@ public static partial class ChromosomeAnalyzer
                 waiting.Enqueue(j, inverted[candidates[j].Last].End1);
             }
 
-            var chain = new List<InversionCandidate>();
-            for (int j = best; j >= 0; j = from[j])
-                chain.Add(candidates[j]);
-            chain.Reverse();
-            return chain;
+            return Trace(candidates, from, best);
 
             int Better(int a, int b)
             {
@@ -486,9 +495,7 @@ public static partial class ChromosomeAnalyzer
                 if (isSyntenic && HasRearrangementBetween(previous, next))
                     continue;
 
-                long gap1 = next.Start1 - previous.End1;
-                long gap2 = next.IsInverted ? previous.Start2 - next.End2 : next.Start2 - previous.End2;
-                CallGap(previous, next, gap1, gap2);
+                CallGap(previous, next, Gap1(previous, next), Gap2(previous, next));
             }
         }
 

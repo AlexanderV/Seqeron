@@ -419,6 +419,8 @@ public static partial class TranscriptomeAnalyzer
     {
         if (!Enum.IsDefined(alternative))
             throw new ArgumentOutOfRangeException(nameof(alternative), alternative, "Unknown alternative hypothesis.");
+        if (double.IsNaN(log2FoldChangeThreshold))
+            throw new ArgumentOutOfRangeException(nameof(log2FoldChangeThreshold), log2FoldChangeThreshold, "The threshold must be a number.");
         if (alternative == FoldChangeAlternative.NotZero) return;
         if (!(log2FoldChangeThreshold >= 0) || double.IsInfinity(log2FoldChangeThreshold))
             throw new ArgumentOutOfRangeException(
@@ -481,7 +483,7 @@ public static partial class TranscriptomeAnalyzer
         /// estimates; the others test against the threshold (<c>altHypothesis</c> of <c>results()</c> in DESeq2).</param>
         /// <returns>One result per gene in the order of the input.</returns>
         /// <exception cref="ArgumentException">The contrast belongs to another design.</exception>
-        /// <exception cref="ArgumentOutOfRangeException">Unknown alternative, or one that needs another threshold.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">Unknown alternative, one that needs another threshold, or a threshold of NaN.</exception>
         public IReadOnlyList<CountDifferentialExpression> WaldTest(
             CountModelContrast contrast, double alpha = 0.05, double log2FoldChangeThreshold = 0, bool independentFiltering = true,
             FoldChangeAlternative alternative = FoldChangeAlternative.NotZero)
@@ -517,7 +519,7 @@ public static partial class TranscriptomeAnalyzer
         // Love et al., "Composite null hypotheses". A null hypothesis with two sides is replaced by the two at its limits ±θ.
         private static double WaldPValue(double effect, double standardError, double threshold, FoldChangeAlternative alternative)
         {
-            double UpperTail(double distance) => StatisticsHelper.Erfc(distance / standardError / Math.Sqrt(2)) / 2;
+            double UpperTail(double distance) => StatisticsHelper.NormalUpperTail(distance / standardError);
             return alternative switch
             {
                 FoldChangeAlternative.NotZero => 2 * UpperTail(Math.Abs(effect)),

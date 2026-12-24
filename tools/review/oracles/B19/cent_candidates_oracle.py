@@ -6,7 +6,9 @@ TRF and quarTeT CentroMiner (MIT) are only run, no code of them is used.
 
   trf chr.fa 2 7 7 80 10 50 200 -l 3 -d -h
   curl 'https://api.genome.ucsc.edu/getData/track?genome=hs1;track=censat;chrom=chr21' -o chr21.json
-  python3 -I cent_candidates_oracle.py --censat chr21.json --offset 0 chr21.fa.*.dat
+  python3 -I cent_candidates_oracle.py --censat chr21.json --offset 0 --fasta chr21.fa chr21.fa.*.dat
+
+With --fasta, copies of the family monomer outside the arrays are added to the regions (edlib, best hit of every window).
 """
 import argparse
 import json
@@ -54,7 +56,30 @@ def same_family(monomer, representative, identity, delta):
                for m in (monomer, monomer.translate(RC)[::-1]))
 
 
-def candidates(rows, a):
+def copies(bases, monomer, identity):
+    """Union of the copies with at least this identity: the best infix match in windows of two monomers."""
+    size, out = len(monomer), []
+    edits = int((1 - identity) * size + 1e-9)
+    for pattern in (monomer, monomer.translate(RC)[::-1]):
+        for at in range(0, max(1, len(bases) - size), size // 4):
+            hit = edlib.align(pattern, bases[at:at + 2 * size], mode="HW", task="locations", k=edits)
+            if hit["editDistance"] >= 0:
+                start, end = hit["locations"][0]
+                out.append((at + start, at + end + 1))
+    return out
+
+
+def merge(parts, gap, length):
+    out = []
+    for start, end in parts:
+        if out and start - out[-1][1] <= gap:
+            out[-1][1:] = [end, out[-1][2] + end - start]
+        else:
+            out.append([start, end, end - start])
+    return [r for r in out if r[1] - r[0] >= length]
+
+
+def candidates(rows, a, bases=None):
     families = []
     for row in sorted(rows, key=lambda r: (r[0] - r[1], r[0])):
         for family in families:
@@ -67,14 +92,17 @@ def candidates(rows, a):
     for family in families:
         parts = union((s, e) for s, e, _ in family)
         total = sum(e - s for s, e in parts)
-        region = []
-        for part in parts + [[float("inf")] * 2]:
-            if region and part[0] - region[-1][1] > a.gap:
-                start, end = region[0][0], region[-1][1]
-                if end - start >= a.length:
-                    out.append((total, sum(e - s for s, e in region), start, end, len(family[0][2])))
-                region = []
-            region.append(part)
+        regions = merge(parts, a.gap, a.length)
+        if bases and regions:
+            arrays_only = parts
+            for start, end, _ in regions:
+                first = max(0, start - a.gap)
+                # a copy lying half or more in an array is the array's end run into the flank, not a copy outside it
+                parts = union(parts + [[first + s, first + e] for s, e in
+                                       copies(bases[first:end + a.gap], family[0][2], a.identity)
+                                       if 2 * covered(arrays_only, first + s, first + e) < e - s])
+            regions = merge(parts, a.gap, a.length)
+        out += [(total, repeat, start, end, len(family[0][2])) for start, end, repeat in regions]
     return sorted(out, reverse=True)
 
 
@@ -89,10 +117,12 @@ def main():
     p.add_argument("--delta", type=int, default=10)
     p.add_argument("--gap", type=int, default=50000)
     p.add_argument("--length", type=int, default=100000)
+    p.add_argument("--fasta", help="the sequence given to TRF")
     a = p.parse_args()
 
     track = json.load(open(a.censat))["censat"] if a.censat else []
-    for total, repeat, start, end, period in candidates(arrays(a.dat, a.min_period, a.max_period), a):
+    bases = "".join(line.strip() for line in open(a.fasta) if line[0] != ">").upper() if a.fasta else None
+    for total, repeat, start, end, period in candidates(arrays(a.dat, a.min_period, a.max_period), a, bases):
         start, end = start + a.offset, end + a.offset
         classes = {}
         for t in track:

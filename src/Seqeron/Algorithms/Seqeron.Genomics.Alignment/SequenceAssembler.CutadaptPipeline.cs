@@ -10,7 +10,10 @@ namespace Seqeron.Genomics.Alignment;
 // TooManyExpectedErrors, DiscardTrimmed, DiscardUntrimmed), modifiers.py (UnconditionalCutter, QualityTrimmer, NextseqQualityTrimmer, AdapterCutter, PairedAdapterCutter,
 // Shortener, NEndTrimmer). Oracle: tools/review/oracles/B10/cutadapt44_paired_oracle.py (real cutadapt 4.4, outputs and --json read counts).
 // Demultiplexing ({name}, {name1}/{name2}), the side outputs and --info-file/--rest-file/--wildcard-file: SequenceAssembler.CutadaptDemux.cs (B10 R25b).
-// Not ported: --poly-a (4.4 and 5.2 differ, see F1364), --revcomp for pairs (cutadapt refuses it), renaming.
+// R26b (F2451-F2453), from the text of cutadapt 5.2: --poly-a (modifiers.py PolyATrimmer, poly-T heads on read 2), --revcomp (ReverseComplementer and
+// PairedReverseComplementer), -x/-y (PrefixSuffixAdder), --rename (Renamer / PairedEndRenamer, tokenizer.py), the record-name check of paired input (dnaio 1.2.5
+// record_names_match) and the statistics report (SequenceAssembler.CutadaptReport.cs). cutadapt 4.4 differences are opt-in (Cutadapt44Scoring, Cutadapt44Index,
+// Cutadapt44PolyA). Oracle: tools/review/oracles/B10/cutadapt44_report_oracle.py.
 public static partial class SequenceAssembler
 {
     /// <summary>One sequencing read: name, bases and (for FASTQ) the quality characters.</summary>
@@ -89,9 +92,25 @@ public static partial class SequenceAssembler
         public bool DiscardUntrimmed { get; init; }
         /// <summary><c>--pair-filter</c> (default any).</summary>
         public CutadaptPairFilter PairFilter { get; init; } = CutadaptPairFilter.Any;
-        /// <summary>cutadapt's adapter index for more than five anchored adapters (<c>false</c> = <c>--no-index</c>). <c>null</c> (default): on when demultiplexing
-        /// (as the tool), off otherwise.</summary>
+        /// <summary>cutadapt's adapter index for anchored adapters (<c>false</c> = <c>--no-index</c>). <c>null</c> (default) = on, as the tool.</summary>
         public bool? AdapterIndex { get; init; }
+        /// <summary>Build the index as cutadapt 4.4 does (only above five anchored adapters, at most two errors, an ambiguous affix goes to the first adapter).</summary>
+        public bool Cutadapt44Index { get; init; }
+        /// <summary><c>--revcomp</c>: search the reverse complement too (single-end) or the swapped pair (paired) and keep the orientation with the higher total score.</summary>
+        public bool ReverseComplement { get; init; }
+        /// <summary><c>--poly-a</c>: trim poly-A tails after adapter removal; for pairs, poly-A tails of read 1 and poly-T heads of read 2.</summary>
+        public bool PolyA { get; init; }
+        /// <summary><c>--poly-a</c> as cutadapt 4.4: no minimum tail length of 3, and read 2 is trimmed like read 1.</summary>
+        public bool Cutadapt44PolyA { get; init; }
+        /// <summary><c>-x/--prefix</c>: added to the read name; <c>{name}</c> = name of the last adapter match or <c>no_adapter</c>.</summary>
+        public string? Prefix { get; init; }
+        /// <summary><c>-y/--suffix</c>: appended to the read name, same placeholders.</summary>
+        public string? Suffix { get; init; }
+        /// <summary><c>--rename</c> template (not with <see cref="Prefix"/>/<see cref="Suffix"/>): <c>{header} {id} {comment} {cut_prefix} {cut_suffix} {adapter_name}
+        /// {match_sequence} {rc}</c>; for pairs <c>{rn}</c> and <c>{r1.x}</c>/<c>{r2.x}</c> instead of <c>{rc}</c>.</summary>
+        public string? Rename { get; init; }
+        /// <summary><c>--gc-content</c> / 100, used for the expected counts of the report.</summary>
+        public double GcContent { get; init; } = 0.5;
         /// <summary>Score alignments as cutadapt 4.4 does (leading adapter deletions are not penalised) instead of the 5.x scoring of the port; this decides which of
         /// several adapters wins for anchored and non-internal 5' adapters with indels. Default false.</summary>
         public bool Cutadapt44Scoring { get; init; }
@@ -136,6 +155,9 @@ public static partial class SequenceAssembler
         public string? RestText { get; init; }
         /// <summary>The <c>--wildcard-file</c> text (<see cref="CutadaptPipelineOptions.WriteWildcards"/>).</summary>
         public string? WildcardText { get; init; }
+        /// <summary>The statistics of cutadapt's report (<see cref="CutadaptStatistics.FullReport"/>, <see cref="CutadaptStatistics.MinimalReport"/>,
+        /// <see cref="CutadaptStatistics.ToJson"/>).</summary>
+        public CutadaptStatistics Statistics { get; init; } = new();
     }
 
     /// <summary>
@@ -144,7 +166,7 @@ public static partial class SequenceAssembler
     /// <param name="reads1">Reads (read 1 of every pair).</param>
     /// <param name="reads2">Read 2 of every pair, same count and order, or null for single-end input.</param>
     /// <param name="options">Options; null = no processing.</param>
-    /// <exception cref="ArgumentException">Counts differ, <c>--pair-adapters</c> with unequal or no adapters / <c>--times</c> &gt; 1, read 2 options on single-end input, a bad cut specification, qualities missing for quality options, or a quality character below the base.</exception>
+    /// <exception cref="ArgumentException">Read names of a pair do not match, an invalid <c>--rename</c> template or <c>--rename</c> with <c>-x/-y</c>, <c>--revcomp</c> with <c>--pair-adapters</c>, counts differ, <c>--pair-adapters</c> with unequal or no adapters / <c>--times</c> &gt; 1, read 2 options on single-end input, a bad cut specification, qualities missing for quality options, or a quality character below the base.</exception>
     public static CutadaptPipelineResult RunCutadaptPipeline(IReadOnlyList<SequencingRead> reads1, IReadOnlyList<SequencingRead>? reads2, CutadaptPipelineOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(reads1);
@@ -167,33 +189,81 @@ public static partial class SequenceAssembler
         CheckCuts(o.Cut1);
         CheckCuts(o.Cut2);
         ArgumentOutOfRangeException.ThrowIfLessThan(o.Times, 1);
+        if (!(o.GcContent >= 0.0 && o.GcContent <= 1.0))
+            throw new ArgumentOutOfRangeException(nameof(options), "GC content must be between 0 and 1.");
+        if (o.ReverseComplement && o.PairAdapters)
+            throw new ArgumentException("Cannot use --revcomp with --pair-adapters", nameof(options));
+        var renamer = CutadaptRenamer.Create(o, paired);
         var sink = CutadaptSink.Create(o, paired);
-        bool useIndex = !o.PairAdapters && (o.AdapterIndex ?? sink.Demultiplexing);
-        var c1 = o.Adapters1.Count > 0 ? CompileAdapters(o.Adapters1, o.ErrorRate, o.MinOverlap, o.Indels, o.AdapterWildcards, o.ReadWildcards, o.KmerHeuristic, useIndex, o.Cutadapt44Scoring) : null;
-        var c2 = o.Adapters2.Count > 0 ? CompileAdapters(o.Adapters2, o.ErrorRate, o.MinOverlap, o.Indels, o.AdapterWildcards, o.ReadWildcards, o.KmerHeuristic, useIndex, o.Cutadapt44Scoring) : null;
+        bool useIndex = !o.PairAdapters && (o.AdapterIndex ?? true);
+        ICompiledAdapter[]? Compile(IReadOnlyList<IAdapterSpec> specs, bool index) => specs.Count == 0 ? null
+            : CompileAdapters(specs, o.ErrorRate, o.MinOverlap, o.Indels, o.AdapterWildcards, o.ReadWildcards, o.KmerHeuristic, index, o.Cutadapt44Scoring, o.Cutadapt44Index);
+        var c1 = Compile(o.Adapters1, useIndex);
+        var c2 = Compile(o.Adapters2, useIndex);
         if (!o.PairAdapters && o.Action is AdapterAction.Retain or AdapterAction.Crop && o.Times > 1)
             throw new ArgumentException("'retain' and 'crop' cannot be combined with times > 1");
-        var q1 = o.QualityCutoff1;
-        var q2 = o.QualityCutoff2 ?? (paired ? o.QualityCutoff1 : null);
+        // "-q 0" is no trimmer at all (cli.py make_quality_trimmers), which the report distinguishes
+        (int Front, int Back)? Effective((int Front, int Back)? q) => q is { Front: 0, Back: 0 } ? null : q;
+        var q1 = Effective(o.QualityCutoff1);
+        var q2 = Effective(o.QualityCutoff2 ?? (paired ? o.QualityCutoff1 : null));
 
         // cli.py: when only one read has adapters, --discard-untrimmed looks at the pair as "both reads untrimmed"
         var untrimmedMode = paired && (o.Adapters1.Count == 0 || o.Adapters2.Count == 0) && (o.DiscardUntrimmed || o.UntrimmedOutput is not null) ? CutadaptPairFilter.Both : o.PairFilter;
 
+        var (names1, names2) = CutadaptAdapterNames(o.Adapters1, o.Adapters2);
+        // statistics are per command-line adapter, not per entry of the regrouped search list
+        AdapterCollector[] Collectors(IReadOnlyList<IAdapterSpec> specs, IReadOnlyList<string> names)
+            => Compile(specs, false) is { } plain ? plain.Select((c, k) => new AdapterCollector(names[k], c)).ToArray() : Array.Empty<AdapterCollector>();
+        var collectors1 = Collectors(o.Adapters1, names1);
+        var collectors2 = Collectors(o.Adapters2, names2);
+
         int n = reads1.Count;
         var output = new List<(SequencingRead, SequencingRead?)>();
-        int with1 = 0, with2 = 0, tooShort = 0, tooLong = 0, tooManyN = 0, tooManyEe = 0, discTrimmed = 0, discUntrimmed = 0;
+        int with1 = 0, with2 = 0, tooShort = 0, tooLong = 0, tooManyN = 0, tooManyEe = 0, discTrimmed = 0, discUntrimmed = 0, reverseComplemented = 0, written = 0;
+        long bases1 = 0, bases2 = 0, written1 = 0, written2 = 0, qualityTrimmed1 = 0, qualityTrimmed2 = 0;
+        var polyA1 = o.PolyA ? new Dictionary<int, int>() : null;
+        var polyA2 = o.PolyA && paired ? new Dictionary<int, int>() : null;
+        bool hasQualities = n > 0 && reads1[0].Quality is not null;
+
+        void Count(AdapterCollector[] collectors, CutResult? cut, bool reversed, ref int with)
+        {
+            if (cut is not { Matches.Count: > 0 } c) return;
+            with++;
+            for (int m = 0; m < c.Matches.Count; m++)
+            {
+                var collector = collectors[c.Matches[m].AdapterIndex];
+                collector.Add(c.Matches[m], c.Searched[m]);
+                if (reversed) collector.ReverseComplemented++;
+            }
+        }
+
         for (int i = 0; i < n; i++)
         {
             var r1 = reads1[i];
             var r2 = paired ? reads2![i] : default;
-            List<AdapterMatch>? matches1 = null, matches2 = null;
+            ArgumentNullException.ThrowIfNull(r1.Name);
+            ArgumentNullException.ThrowIfNull(r1.Sequence);
+            if (paired)
+            {
+                ArgumentNullException.ThrowIfNull(r2.Name);
+                ArgumentNullException.ThrowIfNull(r2.Sequence);
+                // dnaio paired readers
+                if (!RecordNamesMatch(r1.Name, r2.Name))
+                    throw new ArgumentException($"Reads are improperly paired: '{r1.Name}' and '{r2.Name}'.", nameof(reads2));
+            }
+
+            bases1 += r1.Sequence.Length;
+            if (paired) bases2 += r2.Sequence.Length;
+            var info1 = new CutadaptReadInfo();
+            var info2 = new CutadaptReadInfo();
             var original1 = r1;
             // --action lowercase upper-cases the read object in place, which the info file sees when no earlier step made a copy of read 1
             if (o.Action == AdapterAction.Lowercase && !o.PairAdapters && c1 is not null && !o.Cut1.Any(c => c != 0) && o.NextSeqTrim is null && q1 is null)
                 original1 = r1 with { Sequence = SequenceCase.ToUpperAscii(r1.Sequence) };
             // modifiers in cutadapt order, each applied to read 1 then read 2
-            r1 = Cut(r1, o.Cut1);
-            if (paired) r2 = Cut(r2, o.Cut2);
+            r1 = Cut(r1, o.Cut1, info1);
+            if (paired) r2 = Cut(r2, o.Cut2, info2);
+            int before1 = r1.Sequence.Length, before2 = paired ? r2.Sequence.Length : 0;
             if (o.NextSeqTrim is int ns)
             {
                 r1 = NextSeq(r1, ns, o.QualityBase);
@@ -202,35 +272,106 @@ public static partial class SequenceAssembler
 
             if (q1 is { } qa) r1 = QualityTrim(r1, qa.Front, qa.Back, o.QualityBase);
             if (paired && q2 is { } qb) r2 = QualityTrim(r2, qb.Front, qb.Back, o.QualityBase);
+            qualityTrimmed1 += before1 - r1.Sequence.Length;
+            if (paired) qualityTrimmed2 += before2 - r2.Sequence.Length;
 
+            CutResult? cut1 = null, cut2 = null;
             if (o.PairAdapters)
             {
-                sink.Searched = r1.Sequence;
                 var best = BestAdapterPair(c1!, c2!, r1.Sequence, r2.Sequence);
                 if (best is { } bp)
                 {
                     if (o.Action == AdapterAction.Lowercase && !o.Cut1.Any(c => c != 0) && o.NextSeqTrim is null && q1 is null)
                         original1 = r1 with { Sequence = SequenceCase.ToUpperAscii(r1.Sequence) };
-                    r1 = ApplyOne(c1![bp], r1, o.Action, out matches1);
-                    r2 = ApplyOne(c2![bp], r2, o.Action, out matches2);
-                    with1++; with2++;
-                    for (int m = 0; m < matches1.Count; m++) matches1[m] = matches1[m] with { AdapterIndex = bp };
-                    for (int m = 0; m < matches2.Count; m++) matches2[m] = matches2[m] with { AdapterIndex = bp };
+                    cut1 = ApplyOne(c1![bp], bp, r1, o.Action);
+                    cut2 = ApplyOne(c2![bp], bp, r2, o.Action);
+                    r1 = cut1.Value.Read;
+                    r2 = cut2.Value.Read;
+                    Count(collectors1, cut1, false, ref with1);
+                    Count(collectors2, cut2, false, ref with2);
                 }
+            }
+            else if (o.ReverseComplement && (c1 is not null || c2 is not null))
+            {
+                bool reversed;
+                if (!paired)
+                {
+                    // modifiers.py ReverseComplementer
+                    var forward = AdapterCut(c1!, r1, o);
+                    var reverse = AdapterCut(c1!, ReverseComplementRead(r1), o);
+                    reversed = Score(reverse) > Score(forward);
+                    cut1 = reversed ? reverse : forward;
+                    r1 = cut1.Value.Read;
+                }
+                else
+                {
+                    // modifiers.py PairedReverseComplementer: the same adapters on the swapped pair
+                    CutResult? As(ICompiledAdapter[]? c, SequencingRead r) => c is null ? null : AdapterCut(c, r, o);
+                    var forward1 = As(c1, r1);
+                    var forward2 = As(c2, r2);
+                    var swapped1 = As(c1, r2);
+                    var swapped2 = As(c2, r1);
+                    reversed = Score(swapped1) + Score(swapped2) > Score(forward1) + Score(forward2);
+                    cut1 = reversed ? swapped1 : forward1;
+                    cut2 = reversed ? swapped2 : forward2;
+                    var (kept1, kept2) = reversed ? (r2, r1) : (r1, r2);
+                    r1 = cut1?.Read ?? kept1;
+                    r2 = cut2?.Read ?? kept2;
+                }
+
+                info1.IsReverseComplement = info2.IsReverseComplement = reversed;
+                if (reversed)
+                {
+                    reverseComplemented++;
+                    if (o.Rename is null)
+                    {
+                        r1 = r1 with { Name = r1.Name + " rc" };
+                        if (paired) r2 = r2 with { Name = r2.Name + " rc" };
+                    }
+                }
+
+                Count(collectors1, cut1, reversed, ref with1);
+                Count(collectors2, cut2, reversed, ref with2);
             }
             else
             {
                 if (c1 is not null)
                 {
-                    sink.Searched = r1.Sequence;
-                    r1 = AdapterCut(c1, r1, o, out matches1);
-                    if (matches1.Count > 0) with1++;
+                    cut1 = AdapterCut(c1, r1, o);
+                    r1 = cut1.Value.Read;
+                    Count(collectors1, cut1, false, ref with1);
                 }
 
-                if (paired && c2 is not null) { r2 = AdapterCut(c2, r2, o, out matches2); if (matches2.Count > 0) with2++; }
+                if (paired && c2 is not null)
+                {
+                    cut2 = AdapterCut(c2, r2, o);
+                    r2 = cut2.Value.Read;
+                    Count(collectors2, cut2, false, ref with2);
+                }
             }
 
+            info1.Take(cut1);
+            info2.Take(cut2);
+            var matches1 = info1.Matches;
+            var matches2 = info2.Matches;
             int m1 = matches1?.Count ?? 0, m2 = matches2?.Count ?? 0;
+
+            if (o.PolyA)
+            {
+                // modifiers.py PolyATrimmer: the histogram counts every read, also with length 0
+                int minLength = o.Cutadapt44PolyA ? 0 : PolyAMinLength;
+                int index = PolyATrimIndex(r1.Sequence, false, minLength);
+                polyA1![r1.Sequence.Length - index] = polyA1.GetValueOrDefault(r1.Sequence.Length - index) + 1;
+                r1 = SubRead(r1, 0, index);
+                if (paired)
+                {
+                    bool head = !o.Cutadapt44PolyA;
+                    index = PolyATrimIndex(r2.Sequence, head, minLength);
+                    int removed = head ? index : r2.Sequence.Length - index;
+                    polyA2![removed] = polyA2.GetValueOrDefault(removed) + 1;
+                    r2 = head ? SubRead(r2, index, r2.Sequence.Length) : SubRead(r2, 0, index);
+                }
+            }
 
             if (o.Length is int len)
             {
@@ -244,8 +385,17 @@ public static partial class SequenceAssembler
                 if (paired) r2 = TrimFlankingN(r2);
             }
 
+            if (!string.IsNullOrEmpty(o.Prefix) || !string.IsNullOrEmpty(o.Suffix))
+            {
+                r1 = AddPrefixSuffix(r1, o, info1, names1);
+                if (paired) r2 = AddPrefixSuffix(r2, o, info2, names2);
+            }
+
+            if (renamer is not null)
+                (r1, r2) = renamer.Apply(r1, r2, info1, info2, names1, names2);
+
             // --rest-file, --info-file, --wildcard-file see every read 1 before the filters
-            sink.Report(o, r1, original1, matches1);
+            sink.Report(o, r1, original1, matches1, info1);
 
             // filters (pipeline.py _set_output): -m, -M, --max-n, --max-ee, then the demultiplexer or --discard-trimmed / --discard-untrimmed / --untrimmed-output; the first one that fires consumes the pair
             if (Filtered(paired, o.PairFilter, o.MinLength1 is int a ? r1.Sequence.Length < a : null, paired && o.MinLength2 is int b ? r2.Sequence.Length < b : null))
@@ -262,19 +412,201 @@ public static partial class SequenceAssembler
                     if (untrimmedDiscarded) discUntrimmed++;
                     continue;
                 }
-
-                output.Add((r1, paired ? r2 : null));
-                continue;
+            }
+            else
+            {
+                if (o.DiscardTrimmed && Filtered(paired, o.PairFilter, m1 > 0, paired ? m2 > 0 : null)) { discTrimmed++; continue; }
+                if ((o.DiscardUntrimmed || o.UntrimmedOutput is not null) && Filtered(paired, untrimmedMode, m1 == 0, paired ? m2 == 0 : null))
+                { discUntrimmed++; sink.Write(o.UntrimmedOutput, o.UntrimmedPairedOutput, r1, r2); continue; }
+                sink.Write(o.Output, o.PairedOutput, r1, r2);
             }
 
-            if (o.DiscardTrimmed && Filtered(paired, o.PairFilter, m1 > 0, paired ? m2 > 0 : null)) { discTrimmed++; continue; }
-            if ((o.DiscardUntrimmed || o.UntrimmedOutput is not null) && Filtered(paired, untrimmedMode, m1 == 0, paired ? m2 == 0 : null))
-            { discUntrimmed++; sink.Write(o.UntrimmedOutput, o.UntrimmedPairedOutput, r1, r2); continue; }
             output.Add((r1, paired ? r2 : null));
-            sink.Write(o.Output, o.PairedOutput, r1, r2);
+            written++;
+            written1 += r1.Sequence.Length;
+            if (paired) written2 += r2.Sequence.Length;
         }
 
-        return sink.Result(new CutadaptPipelineResult(output, new CutadaptPipelineCounts(n, output.Count, with1, with2, tooShort, tooLong, tooManyN, tooManyEe, discTrimmed, discUntrimmed)));
+        var filtered = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (o.MinLength1 is not null || o.MinLength2 is not null) filtered["too_short"] = tooShort;
+        if (o.MaxLength1 is not null || o.MaxLength2 is not null) filtered["too_long"] = tooLong;
+        if (o.MaxN is not null) filtered["too_many_n"] = tooManyN;
+        if (o.MaxExpectedErrors is not null && hasQualities) filtered["too_many_expected_errors"] = tooManyEe;
+        if (o.DiscardTrimmed && !sink.Demultiplexing) filtered["discard_trimmed"] = discTrimmed;
+        // steps.py: the (non-combinatorial) demultiplexer is itself the "discarded as untrimmed" filter, also when it discards nothing
+        if (sink.Demultiplexing ? !sink.Combinatorial : o.DiscardUntrimmed || o.UntrimmedOutput is not null) filtered["discard_untrimmed"] = discUntrimmed;
+
+        bool quality1 = o.NextSeqTrim is not null || q1 is not null;
+        bool quality2 = paired && (o.NextSeqTrim is not null || q2 is not null);
+        var statistics = new CutadaptStatistics
+        {
+            Paired = paired, Reads = n, BasePairs1 = bases1, BasePairs2 = bases2,
+            WithAdapter1 = c1 is null ? null : with1,
+            WithAdapter2 = c2 is null || !paired ? null : with2,
+            ReverseComplemented = o.ReverseComplement && (c1 is not null || c2 is not null) ? reverseComplemented : null,
+            Filtered = filtered, Written = written, WrittenBasePairs1 = written1, WrittenBasePairs2 = written2,
+            QualityTrimmed1 = quality1 ? qualityTrimmed1 : null, QualityTrimmed2 = quality2 ? qualityTrimmed2 : null,
+            PolyATrimmedLengths1 = polyA1, PolyATrimmedLengths2 = polyA2,
+            Adapters1 = collectors1.Select(c => c.Build(n, o.GcContent)).ToArray(),
+            Adapters2 = collectors2.Select(c => c.Build(n, o.GcContent)).ToArray(),
+        };
+        var counts = new CutadaptPipelineCounts(n, output.Count, with1, with2, tooShort, tooLong, tooManyN, tooManyEe, discTrimmed, discUntrimmed);
+        return sink.Result(new CutadaptPipelineResult(output, counts) { Statistics = statistics });
+    }
+
+    /// <summary>What the modifiers record about one read for the later steps (cutadapt <c>ModificationInfo</c>).</summary>
+    private sealed class CutadaptReadInfo
+    {
+        public string CutPrefix = "", CutSuffix = "";
+        public bool? IsReverseComplement;
+        public List<AdapterMatch>? Matches;
+        public List<string>? Searched;
+
+        public void Take(CutResult? cut) => (Matches, Searched) = (cut?.Matches, cut?.Searched);
+    }
+
+    private readonly record struct CutResult(SequencingRead Read, List<AdapterMatch> Matches, List<string> Searched);
+
+    private static int Score(CutResult? cut) => cut?.Matches.Sum(m => m.Score) ?? 0;
+
+    // dnaio SequenceRecord.reverse_complement: the sequence as in TrimAdapters --revcomp, the qualities reversed
+    private static SequencingRead ReverseComplementRead(SequencingRead r)
+        => r with { Sequence = ReverseComplementKeepCase(r.Sequence), Quality = r.Quality is null ? null : string.Concat(r.Quality.Reverse()) };
+
+    // modifiers.py PrefixSuffixAdder
+    private static SequencingRead AddPrefixSuffix(SequencingRead r, CutadaptPipelineOptions o, CutadaptReadInfo info, IReadOnlyList<string> names)
+    {
+        string adapter = info.Matches is { Count: > 0 } m ? names[m[^1].AdapterIndex] : "no_adapter";
+        string Fill(string? t) => (t ?? "").Replace("{name}", adapter, StringComparison.Ordinal);
+        return r with { Name = Fill(o.Prefix) + r.Name + Fill(o.Suffix) };
+    }
+
+    // dnaio 1.2.5 _core.pyx record_names_match / record_ids_match: the ids (up to the first space or tab) are equal, a trailing 1, 2 or 3 of both ignored
+    private static bool RecordNamesMatch(string header1, string header2)
+    {
+        int id = header1.AsSpan().IndexOfAny(' ', '\t');
+        if (id < 0) id = header1.Length;
+        if (header2.Length < id || (header2.Length > id && header2[id] is not (' ' or '\t')))
+            return false;
+        if (id > 0 && header1[id - 1] is >= '1' and <= '3' && header2[id - 1] is >= '1' and <= '3')
+            id--;
+        return header1.AsSpan(0, id).SequenceEqual(header2.AsSpan(0, id));
+    }
+
+    /// <summary>modifiers.py <c>Renamer</c> / <c>PairedEndRenamer</c> (<c>--rename</c>).</summary>
+    private sealed class CutadaptRenamer
+    {
+        private static readonly string[] Variables = { "header", "id", "comment", "cut_prefix", "cut_suffix", "adapter_name", "rc", "match_sequence" };
+        private readonly List<(bool Variable, string Text)> _tokens;
+        private readonly bool _paired;
+
+        private CutadaptRenamer(List<(bool, string)> tokens, bool paired) => (_tokens, _paired) = (tokens, paired);
+
+        public static CutadaptRenamer? Create(CutadaptPipelineOptions o, bool paired)
+        {
+            if (string.IsNullOrEmpty(o.Rename)) return null;
+            if (!string.IsNullOrEmpty(o.Prefix) || !string.IsNullOrEmpty(o.Suffix))
+                throw new ArgumentException("Option --rename cannot be combined with --prefix (-x) or --suffix (-y)", nameof(o));
+            if (o.Rename == "{header}") return null;
+            string template = o.Rename.Replace("\\t", "\t", StringComparison.Ordinal);
+            var allowed = new HashSet<string>(Variables, StringComparer.Ordinal);
+            if (paired)
+            {
+                allowed.Remove("rc");
+                allowed.Add("rn");
+                foreach (string v in Variables.Where(v => v is not ("id" or "rc")))
+                {
+                    allowed.Add("r1." + v);
+                    allowed.Add("r2." + v);
+                }
+            }
+
+            // tokenizer.py tokenize_braces
+            var tokens = new List<(bool, string)>();
+            foreach (string part in Regex.Split(template, @"(\{[^}]*\})"))
+            {
+                if (part.Length == 0) continue;
+                bool variable = part.StartsWith('{') && part.EndsWith('}');
+                string value = variable ? part[1..^1] : part;
+                if (value.Contains('{') || value.Contains('}'))
+                    throw new ArgumentException($"Error in template '{template}': Unexpected '{(value.Contains('{') ? '{' : '}')}' encountered", nameof(o));
+                if (variable && !allowed.Contains(value))
+                    throw new ArgumentException($"Error in template: Variable '{value}' not recognized", nameof(o));
+                tokens.Add((variable, value));
+            }
+
+            return new CutadaptRenamer(tokens, paired);
+        }
+
+        public (SequencingRead, SequencingRead) Apply(SequencingRead r1, SequencingRead r2, CutadaptReadInfo info1, CutadaptReadInfo info2,
+            IReadOnlyList<string> names1, IReadOnlyList<string> names2)
+        {
+            if (!_paired)
+                return (r1 with { Name = Format(1, r1.Name, info1, names1, default) }, r2);
+            if (!RecordNamesMatch(r1.Name, r2.Name))
+                throw new ArgumentException($"Input read IDs not identical: '{r1.Name}' != '{r2.Name}'");
+            var both = (r1.Name, info1, names1, r2.Name, info2, names2);
+            string name1 = Format(1, r1.Name, info1, names1, both), name2 = Format(2, r2.Name, info2, names2, both);
+            if (!RecordNamesMatch(name1, name2))
+                throw new ArgumentException($"After renaming R1 and R2, their IDs are no longer identical: '{ParseName(name1).Id}' != '{ParseName(name2).Id}'. Original read ID: '{ParseName(r1.Name).Id}'.");
+            return (r1 with { Name = name1 }, r2 with { Name = name2 });
+        }
+
+        // str.split(maxsplit=1) on ASCII white space
+        private static (string Id, string Comment) ParseName(string name)
+        {
+            static bool Space(char c) => c is ' ' or (>= '\t' and <= '\r') or (>= '\u001c' and <= '\u001f');
+            int start = 0;
+            while (start < name.Length && Space(name[start])) start++;
+            int stop = start;
+            while (stop < name.Length && !Space(name[stop])) stop++;
+            int rest = stop;
+            while (rest < name.Length && Space(name[rest])) rest++;
+            return start < stop && rest < name.Length ? (name[start..stop], name[rest..]) : (name, "");
+        }
+
+        private static string Value(string variable, string header, CutadaptReadInfo info, IReadOnlyList<string> names)
+        {
+            var last = info.Matches is { Count: > 0 } m ? m[^1] : (AdapterMatch?)null;
+            return variable switch
+            {
+                "header" => header,
+                "id" => ParseName(header).Id,
+                "comment" => ParseName(header).Comment,
+                "cut_prefix" => info.CutPrefix,
+                "cut_suffix" => info.CutSuffix,
+                "adapter_name" => last is { } a ? names[a.AdapterIndex] : "no_adapter",
+                "rc" => info.IsReverseComplement == true ? "rc" : "",
+                _ => last is { } b ? MatchSequence(b, info.Searched![^1]) : "",
+            };
+        }
+
+        // adapters.py SingleMatch / LinkedMatch.match_sequence
+        private static string MatchSequence(AdapterMatch m, string searched)
+        {
+            if (m.Type != AdapterType.Linked)
+                return CutadaptSink.Slice(searched, m.ReadStart, m.ReadStop);
+            var front = m.Parts!.Where(p => p.Removed5Prime).Select(p => (AdapterMatch?)p).FirstOrDefault();
+            var back = m.Parts!.Where(p => !p.Removed5Prime).Select(p => (AdapterMatch?)p).FirstOrDefault();
+            string rest = front is { } f ? searched[f.ReadStop..] : searched;
+            return (front is { } x ? CutadaptSink.Slice(searched, x.ReadStart, x.ReadStop) : "") + "," + (back is { } y ? CutadaptSink.Slice(rest, y.ReadStart, y.ReadStop) : "");
+        }
+
+        private string Format(int readNumber, string header, CutadaptReadInfo info, IReadOnlyList<string> names,
+            (string Header1, CutadaptReadInfo Info1, IReadOnlyList<string> Names1, string Header2, CutadaptReadInfo Info2, IReadOnlyList<string> Names2) both)
+        {
+            var result = new System.Text.StringBuilder();
+            foreach (var (variable, text) in _tokens)
+            {
+                if (!variable) result.Append(text);
+                else if (text == "rn") result.Append(readNumber);
+                else if (text.StartsWith("r1.", StringComparison.Ordinal)) result.Append(Value(text[3..], both.Header1, both.Info1, both.Names1));
+                else if (text.StartsWith("r2.", StringComparison.Ordinal)) result.Append(Value(text[3..], both.Header2, both.Info2, both.Names2));
+                else result.Append(Value(text, header, info, names));
+            }
+
+            return result.ToString();
+        }
     }
 
     // steps.py PairedEndFilter: with both predicates 'any'/'both'/'first'; a missing predicate 2 (null) leaves the decision to read 1 and a missing predicate 1 to read 2.
@@ -297,12 +629,24 @@ public static partial class SequenceAssembler
         if (cuts.Count == 2 && (long)cuts[0] * cuts[1] > 0) throw new ArgumentException("You cannot remove bases from the same end twice.");
     }
 
-    private static SequencingRead Cut(SequencingRead r, IReadOnlyList<int> cuts)
+    // modifiers.py UnconditionalCutter (the removed part is remembered for --rename)
+    private static SequencingRead Cut(SequencingRead r, IReadOnlyList<int> cuts, CutadaptReadInfo info)
     {
         foreach (int c in cuts)
         {
-            if (c > 0) r = SubRead(r, Math.Min(c, r.Sequence.Length), r.Sequence.Length);
-            else if (c < 0) r = SubRead(r, 0, Math.Max(0, r.Sequence.Length + c));
+            int length = r.Sequence.Length;
+            if (c > 0)
+            {
+                int start = Math.Min(c, length);
+                info.CutPrefix = r.Sequence[..start];
+                r = SubRead(r, start, length);
+            }
+            else if (c < 0)
+            {
+                int stop = (int)Math.Max(0, (long)length + c);
+                info.CutSuffix = r.Sequence[stop..];
+                r = SubRead(r, 0, stop);
+            }
         }
 
         return r;
@@ -337,22 +681,22 @@ public static partial class SequenceAssembler
     private static SequencingRead Shorten(SequencingRead r, int length)
         => length >= 0 ? SubRead(r, 0, Math.Min(length, r.Sequence.Length)) : SubRead(r, Math.Max(0, r.Sequence.Length + length), r.Sequence.Length);
 
-    // modifiers.py NEndTrimmer: ^[Nn]+ and [Nn]+$
+    // modifiers.py NEndTrimmer: ^N+ and N+$ (case-sensitive: lower-case n stays)
     private static SequencingRead TrimFlankingN(SequencingRead r)
     {
         string s = r.Sequence;
         int start = 0, stop = s.Length;
-        while (start < stop && s[start] is 'N' or 'n') start++;
-        while (stop > start && s[stop - 1] is 'N' or 'n') stop--;
+        while (start < stop && s[start] == 'N') start++;
+        while (stop > start && s[stop - 1] == 'N') stop--;
         return SubRead(r, start, stop);
     }
 
-    private static SequencingRead AdapterCut(ICompiledAdapter[] adapters, SequencingRead r, CutadaptPipelineOptions o, out List<AdapterMatch> found)
+    private static CutResult AdapterCut(ICompiledAdapter[] adapters, SequencingRead r, CutadaptPipelineOptions o)
     {
-        var (sequence, matches, from, to) = RunRoundsWithInterval(adapters, r.Sequence, o.Times, o.Action);
-        found = matches;
+        var searched = new List<string>();
+        var (sequence, matches, from, to) = RunRoundsWithInterval(adapters, r.Sequence, o.Times, o.Action, searched);
         // lowercase upper-cases the whole read first; the length never changes there, so the interval is the whole read
-        return r with { Sequence = sequence, Quality = r.Quality is null ? null : r.Quality[from..to] };
+        return new CutResult(r with { Sequence = sequence, Quality = r.Quality is null ? null : r.Quality[from..to] }, matches, searched);
     }
 
     // modifiers.py PairedAdapterCutter._find_best_match_pair: the pair with the highest summed score, then the fewest summed errors, then the first
@@ -376,11 +720,12 @@ public static partial class SequenceAssembler
         return best;
     }
 
-    private static SequencingRead ApplyOne(ICompiledAdapter adapter, SequencingRead r, AdapterAction action, out List<AdapterMatch> found)
+    private static CutResult ApplyOne(ICompiledAdapter adapter, int index, SequencingRead r, AdapterAction action)
     {
-        var (sequence, matches, from, to) = RunRoundsWithInterval(new[] { adapter }, r.Sequence, 1, action);
-        found = matches;
-        return r with { Sequence = sequence, Quality = r.Quality is null ? null : r.Quality[from..to] };
+        var searched = new List<string>();
+        var (sequence, matches, from, to) = RunRoundsWithInterval(new[] { adapter }, r.Sequence, 1, action, searched);
+        for (int m = 0; m < matches.Count; m++) matches[m] = matches[m] with { AdapterIndex = index };
+        return new CutResult(r with { Sequence = sequence, Quality = r.Quality is null ? null : r.Quality[from..to] }, matches, searched);
     }
 
     // predicates.py TooManyN
@@ -402,7 +747,7 @@ public static partial class SequenceAssembler
 
     /// <summary>
     /// Splits an interleaved read list (cutadapt <c>--interleaved</c>: read 1 and read 2 of a pair follow each other) into the two read lists.
-    /// Names must match pairwise (dnaio <c>record_names_match</c>: the part before the first whitespace, a trailing <c>/1</c> or <c>/2</c> ignored).
+    /// Names must match pairwise (dnaio <c>record_names_match</c>: the part before the first space or tab, a trailing 1, 2 or 3 of both ignored).
     /// </summary>
     /// <exception cref="ArgumentException">Odd number of reads or names of a pair differ.</exception>
     public static (IReadOnlyList<SequencingRead> Reads1, IReadOnlyList<SequencingRead> Reads2) DeinterleaveReads(IReadOnlyList<SequencingRead> interleaved)
@@ -413,7 +758,7 @@ public static partial class SequenceAssembler
         var b = new List<SequencingRead>(interleaved.Count / 2);
         for (int i = 0; i < interleaved.Count; i += 2)
         {
-            if (PairBaseName(interleaved[i].Name) != PairBaseName(interleaved[i + 1].Name))
+            if (!RecordNamesMatch(interleaved[i].Name, interleaved[i + 1].Name))
                 throw new ArgumentException($"Reads are improperly paired: '{interleaved[i].Name}' and '{interleaved[i + 1].Name}'.", nameof(interleaved));
             a.Add(interleaved[i]);
             b.Add(interleaved[i + 1]);
@@ -431,12 +776,5 @@ public static partial class SequenceAssembler
         var result = new List<SequencingRead>(reads1.Count * 2);
         for (int i = 0; i < reads1.Count; i++) { result.Add(reads1[i]); result.Add(reads2[i]); }
         return result;
-    }
-
-    private static string PairBaseName(string name)
-    {
-        var m = Regex.Match(name, @"^\S*");
-        string w = m.Value;
-        return w.EndsWith("/1", StringComparison.Ordinal) || w.EndsWith("/2", StringComparison.Ordinal) ? w[..^2] : w;
     }
 }

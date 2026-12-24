@@ -63,7 +63,7 @@ owns the **chromosome / assembly scale**. Disambiguate by `Method ID` and inputs
 | Rearrangements = breakpoints of signed gene-order permutation | `detect_rearrangements` / `ComparativeGenomics.DetectRearrangements` |
 | Exact reversal (inversion) distance of two gene orders (unsigned, or signed) | `reversal_distance` / `ComparativeGenomics.CalculateReversalDistance` |
 | Conserved gene clusters (common intervals) across ≥2 genomes | `find_conserved_clusters` / `ComparativeGenomics.FindConservedClusters` |
-| Dot-plot: matching k-mer coordinates of two sequences | `generate_dot_plot` / `ComparativeGenomics.GenerateDotPlot` |
+| Dot-plot: matching k-mer coordinates (dottup) or windowed-score segments (dotmatcher) | `generate_dot_plot` (`windowSize` for the scored mode) / `ComparativeGenomics.GenerateDotPlot`, `.GenerateWindowedDotPlot` |
 | End-to-end two-genome comparison (RBH+synteny+rearrangements+core/dispensable) | `compare_genomes` / `ComparativeGenomics.CompareGenomes` |
 
 ## Canonical dual-mode pipelines

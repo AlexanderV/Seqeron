@@ -235,7 +235,7 @@ public partial class AnnotationTools
         ArgumentNullException.ThrowIfNull(geneSets);
         return new GeneSetEnrichmentAnalysisResult(TranscriptomeAnalyzer.PerformGeneSetEnrichmentAnalysis(
                 genes.Select(g => (g.GeneId, g.Metric)),
-                geneSets.Select(s => (s.PathwayId, s.PathwayName, (IReadOnlySet<string>)new HashSet<string>(s.Genes))),
+                geneSets.Select(ToGeneSet),
                 weight, permutations, minSize, maxSize, seed)
             .Select(r => new GeneSetEnrichmentDto(r.GeneSetId, r.GeneSetName, r.Size, r.EnrichmentScore,
                 r.NormalizedEnrichmentScore, r.PValue, r.AdjustedPValue, r.FdrQValue, r.LeadingEdge)).ToList());

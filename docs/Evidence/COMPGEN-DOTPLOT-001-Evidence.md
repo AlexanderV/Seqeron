@@ -78,13 +78,27 @@
 
 ---
 
+### EMBOSS source code and binary (opened 2026-12-23)
+
+**Retrieval:** `raw.githubusercontent.com/kimrutherford/EMBOSS/master/` `emboss/dottup.c`, `emboss/dotmatcher.c`, `nucleus/embword.c`, `ajax/core/ajseq.c`, `ajax/core/ajseqtype.c`; binaries `dottup` / `dotmatcher` 6.6.0 (Ubuntu package `emboss`), output with `-graph data`.
+
+1. `embWordGetTable` indexes no word containing the skip character: `'N'` when `ajSeqIsNuc`, else `'X'`; word comparison is case-insensitive (`ajCharCmpCaseLen`).
+2. `dotmatcher` defaults windowsize 10, threshold 23; `EDNAFULL` / `EBLOSUM62`; a window passes when its summed score ≥ threshold.
+3. `dotmatcher.c` quirks: run start inside a diagonal drawn one residue early; the two off-main diagonals of length exactly windowsize are not examined; the installed binary puts `bsequence` on x.
+4. Cross-check: word rule = `dottup` on 1093 random pairs; window definition plus the two quirks = `dotmatcher` on 858 random pairs.
+
+The Gibbs & McIntyre full text was not opened (paywalled).
+
+---
+
 ## Documented Corner Cases and Failure Modes
 
 ### From EMBOSS dottup / Wikipedia
 
 1. **Word longer than a sequence:** No word of length `wordSize` can be formed if a sequence is shorter than `wordSize`, so no dots are produced.
 2. **Random noise with small words:** Short words produce spurious off-diagonal dots (chance matches); this is the documented sensitivity/noise trade-off, not a defect.
-3. **Self-comparison:** Comparing a sequence with itself always yields the full main diagonal (every aligned position matches its own word).
+3. **Self-comparison:** Comparing a sequence with itself yields the main diagonal, except words holding unknown residues.
+4. **Unknown residues:** words containing `N` (nucleotide) / `X` (protein) are not matched.
 
 ---
 
@@ -157,3 +171,4 @@
 ## Change History
 
 - **2026-06-14**: Initial documentation.
+- **2026-12-23**: EMBOSS source and binary opened; unknown-residue rule; `dotmatcher` windowed plot.

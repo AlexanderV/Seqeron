@@ -395,98 +395,94 @@ public class ChromosomeAnalyzer_Karyotype_Tests
     #region DetectPloidy Tests
 
     [Test]
-    [Description("Diploid depth (ratio = 1.0) returns ploidy 2 with perfect confidence")]
+    [Description("Diploid depth (ratio = 1.0) returns ploidy 2")]
     public void DetectPloidy_WithDiploidDepth_ReturnsPloidy2()
     {
         // Arrange - Uniform depth at expected diploid level
         // ratio = 1.0, ratio×2 = 2.0, ploidy = round(2.0) = 2
-        // frac = |2.0 − 2| = 0, confidence = 1.0 − 0 = 1.0
         var depths = Enumerable.Repeat(1.0, 100);
 
         // Act
-        var (ploidy, confidence) = ChromosomeAnalyzer.DetectPloidy(depths);
+        var (ploidy, unrounded) = ChromosomeAnalyzer.DetectPloidy(depths);
 
         // Assert
         Assert.Multiple(() =>
         {
             Assert.That(ploidy, Is.EqualTo(2));
-            Assert.That(confidence, Is.EqualTo(1.0));
+            Assert.That(unrounded, Is.EqualTo(2.0));
         });
     }
 
     [Test]
-    [Description("Tetraploid depth (ratio = 2.0) returns ploidy 4 with perfect confidence")]
+    [Description("Tetraploid depth (ratio = 2.0) returns ploidy 4")]
     public void DetectPloidy_WithTetraploidDepth_ReturnsPloidy4()
     {
         // Arrange - Depth at 2x expected diploid level
         // ratio = 2.0, ratio×2 = 4.0, ploidy = round(4.0) = 4
-        // frac = |4.0 − 4| = 0, confidence = 1.0 − 0 = 1.0
         var depths = Enumerable.Repeat(2.0, 100);
 
         // Act
-        var (ploidy, confidence) = ChromosomeAnalyzer.DetectPloidy(depths);
+        var (ploidy, unrounded) = ChromosomeAnalyzer.DetectPloidy(depths);
 
         // Assert
         Assert.Multiple(() =>
         {
             Assert.That(ploidy, Is.EqualTo(4));
-            Assert.That(confidence, Is.EqualTo(1.0));
+            Assert.That(unrounded, Is.EqualTo(4.0));
         });
     }
 
     [Test]
-    [Description("Haploid depth (ratio = 0.5) returns ploidy 1 with perfect confidence")]
+    [Description("Haploid depth (ratio = 0.5) returns ploidy 1")]
     public void DetectPloidy_WithHaploidDepth_ReturnsPloidy1()
     {
         // Arrange - Depth at 0.5x expected diploid level
         // ratio = 0.5, ratio×2 = 1.0, ploidy = round(1.0) = 1
-        // frac = |1.0 − 1| = 0, confidence = 1.0 − 0 = 1.0
         var depths = Enumerable.Repeat(0.5, 100);
 
         // Act
-        var (ploidy, confidence) = ChromosomeAnalyzer.DetectPloidy(depths);
+        var (ploidy, unrounded) = ChromosomeAnalyzer.DetectPloidy(depths);
 
         // Assert
         Assert.Multiple(() =>
         {
             Assert.That(ploidy, Is.EqualTo(1));
-            Assert.That(confidence, Is.EqualTo(1.0));
+            Assert.That(unrounded, Is.EqualTo(1.0));
         });
     }
 
     [Test]
-    [Description("Triploid depth (ratio = 1.5) returns ploidy 3 with perfect confidence")]
+    [Description("Triploid depth (ratio = 1.5) returns ploidy 3")]
     public void DetectPloidy_WithTriploidDepth_ReturnsPloidy3()
     {
         // Arrange - Depth at 1.5x expected diploid level
         // ratio = 1.5, ratio×2 = 3.0, ploidy = round(3.0) = 3
-        // frac = |3.0 − 3| = 0, confidence = 1.0 − 0 = 1.0
         var depths = Enumerable.Repeat(1.5, 100);
 
         // Act
-        var (ploidy, confidence) = ChromosomeAnalyzer.DetectPloidy(depths);
+        var (ploidy, unrounded) = ChromosomeAnalyzer.DetectPloidy(depths);
 
         // Assert
         Assert.Multiple(() =>
         {
             Assert.That(ploidy, Is.EqualTo(3));
-            Assert.That(confidence, Is.EqualTo(1.0));
+            Assert.That(unrounded, Is.EqualTo(3.0));
         });
     }
 
     [Test]
-    [Description("Empty input returns default diploid with zero confidence")]
+    [Description("Empty input returns default diploid without a value")]
     public void DetectPloidy_EmptyInput_ReturnsDefault()
     {
         // Act
-        var (ploidy, confidence) = ChromosomeAnalyzer.DetectPloidy(
+        var (ploidy, unrounded) = ChromosomeAnalyzer.DetectPloidy(
             Enumerable.Empty<double>());
 
         // Assert
         Assert.Multiple(() =>
         {
             Assert.That(ploidy, Is.EqualTo(2), "Default ploidy should be diploid (2)");
-            Assert.That(confidence, Is.EqualTo(0), "Confidence should be 0 for empty input");
+            Assert.That(unrounded, Is.NaN);
         });
     }
 
@@ -499,14 +495,13 @@ public class ChromosomeAnalyzer_Karyotype_Tests
 
         // Act
         // ratio = 10.0, ratio×2 = 20.0, raw ploidy = 20 → clamped to 8
-        // frac = |20.0 − 8| = 12.0, confidence = max(0, 1.0 − 24.0) = 0
-        var (ploidy, confidence) = ChromosomeAnalyzer.DetectPloidy(depths);
+        var (ploidy, unrounded) = ChromosomeAnalyzer.DetectPloidy(depths);
 
         // Assert
         Assert.Multiple(() =>
         {
             Assert.That(ploidy, Is.EqualTo(8), "Ploidy should be clamped to 8");
-            Assert.That(confidence, Is.EqualTo(0), "Extreme depth gives zero confidence");
+            Assert.That(unrounded, Is.EqualTo(20.0), "The unrounded value shows the clamp");
         });
     }
 
@@ -519,42 +514,26 @@ public class ChromosomeAnalyzer_Karyotype_Tests
 
         // Act
         // ratio = 0.1, ratio×2 = 0.2, raw ploidy = 0 → clamped to 1
-        // frac = |0.2 − 1| = 0.8, confidence = max(0, 1.0 − 1.6) = 0
-        var (ploidy, confidence) = ChromosomeAnalyzer.DetectPloidy(depths);
+        var (ploidy, unrounded) = ChromosomeAnalyzer.DetectPloidy(depths);
 
         // Assert
         Assert.Multiple(() =>
         {
             Assert.That(ploidy, Is.EqualTo(1), "Ploidy should be clamped to 1");
-            Assert.That(confidence, Is.EqualTo(0), "Extreme depth gives zero confidence");
+            Assert.That(unrounded, Is.EqualTo(0.2), "The unrounded value shows the clamp");
         });
     }
 
     [Test]
-    [Description("Ratio between ploidy levels produces lower confidence than clean ratio")]
-    public void DetectPloidy_WithBetweenPloidyRatio_ReducedConfidence()
+    [Description("A depth between two ploidies is rounded; the unrounded value shows it")]
+    public void DetectPloidy_WithBetweenPloidyRatio_ReturnsUnroundedValue()
     {
-        // Arrange - Depth at 1.2× (between diploid 1.0× and triploid 1.5×)
-        // ratio = 1.2, ratio×2 = 2.4, ploidy = round(2.4) = 2
-        // frac = |2.4 − 2| = 0.4, confidence = 1.0 − 0.4×2 = 0.2
-        var betweenDepths = Enumerable.Repeat(1.2, 100);
+        var (ploidy, unrounded) = ChromosomeAnalyzer.DetectPloidy(Enumerable.Repeat(1.2, 100));
 
-        // Clean diploid for comparison (confidence = 1.0)
-        var cleanDepths = Enumerable.Repeat(1.0, 100);
-
-        // Act
-        var (betweenPloidy, betweenConfidence) = ChromosomeAnalyzer.DetectPloidy(betweenDepths);
-        var (cleanPloidy, cleanConfidence) = ChromosomeAnalyzer.DetectPloidy(cleanDepths);
-
-        // Assert
         Assert.Multiple(() =>
         {
-            Assert.That(betweenPloidy, Is.EqualTo(2), "Still classified as diploid");
-            Assert.That(betweenConfidence, Is.EqualTo(0.2).Within(1e-10),
-                "Between-ploidy ratio gives low confidence");
-            Assert.That(cleanConfidence, Is.EqualTo(1.0), "Clean ratio gives perfect confidence");
-            Assert.That(betweenConfidence, Is.LessThan(cleanConfidence),
-                "Between-ploidy confidence < clean confidence");
+            Assert.That(ploidy, Is.EqualTo(2), "Still classified as diploid");
+            Assert.That(unrounded, Is.EqualTo(2.4).Within(1e-12));
         });
     }
 
@@ -579,22 +558,22 @@ public class ChromosomeAnalyzer_Karyotype_Tests
     }
 
     [Test]
-    [Description("Invariant: Confidence is always in range [0, 1]")]
+    [Description("Invariant: PloidyLevel is the rounded and clamped UnroundedPloidy")]
     [TestCase(0.1)]
     [TestCase(0.5)]
     [TestCase(1.0)]
     [TestCase(1.25)]
     [TestCase(2.0)]
-    public void DetectPloidy_Invariant_ConfidenceAlwaysInValidRange(double depthValue)
+    public void DetectPloidy_Invariant_LevelIsRoundedValue(double depthValue)
     {
         // Arrange
         var depths = Enumerable.Repeat(depthValue, 100);
 
         // Act
-        var (_, confidence) = ChromosomeAnalyzer.DetectPloidy(depths);
+        var (ploidy, unrounded) = ChromosomeAnalyzer.DetectPloidy(depths);
 
         // Assert
-        Assert.That(confidence, Is.InRange(0, 1));
+        Assert.That(ploidy, Is.EqualTo(Math.Clamp(Math.Round(unrounded), 1, 8)));
     }
 
     [Test]
@@ -605,13 +584,13 @@ public class ChromosomeAnalyzer_Karyotype_Tests
         var depths = new[] { 1.0 };
 
         // Act
-        var (ploidy, confidence) = ChromosomeAnalyzer.DetectPloidy(depths);
+        var (ploidy, unrounded) = ChromosomeAnalyzer.DetectPloidy(depths);
 
-        // Assert — single value median = 1.0, ratio = 1.0 → ploidy 2, confidence 1.0
+        // Assert — single value median = 1.0, ratio = 1.0 → ploidy 2
         Assert.Multiple(() =>
         {
             Assert.That(ploidy, Is.EqualTo(2));
-            Assert.That(confidence, Is.EqualTo(1.0));
+            Assert.That(unrounded, Is.EqualTo(2.0));
         });
     }
 
@@ -624,13 +603,13 @@ public class ChromosomeAnalyzer_Karyotype_Tests
         double expectedDiploidDepth = 30.0;
 
         // Act
-        var (ploidy, confidence) = ChromosomeAnalyzer.DetectPloidy(depths, expectedDiploidDepth);
+        var (ploidy, unrounded) = ChromosomeAnalyzer.DetectPloidy(depths, expectedDiploidDepth);
 
-        // Assert — ratio = 60/30 = 2.0, ratio×2 = 4.0, ploidy = 4, confidence = 1.0
+        // Assert — ratio = 60/30 = 2.0, ratio×2 = 4.0, ploidy = 4
         Assert.Multiple(() =>
         {
             Assert.That(ploidy, Is.EqualTo(4));
-            Assert.That(confidence, Is.EqualTo(1.0));
+            Assert.That(unrounded, Is.EqualTo(4.0));
         });
     }
 
@@ -729,8 +708,8 @@ public class ChromosomeAnalyzer_Karyotype_Tests
     public void AnalyzeKaryotype_NonPositivePloidy_Throws(int ploidy)
         => Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.AnalyzeKaryotype(WithDisomicAutosome(), ploidy));
 
-    // A NaN depth used to sort first and shift the median: {1, 1, 2, 2, NaN} gave median 1 (ploidy 2, confidence 1);
-    // {2, 2, NaN, NaN, NaN} gave ploidy 1 with confidence NaN. Negative depth is impossible.
+    // A NaN depth used to sort first and shift the median: {1, 1, 2, 2, NaN} gave median 1 (ploidy 2);
+    // {2, 2, NaN, NaN, NaN} gave ploidy 1. Negative depth is impossible.
     [TestCase(double.NaN)]
     [TestCase(double.PositiveInfinity)]
     [TestCase(-0.5)]
@@ -744,17 +723,17 @@ public class ChromosomeAnalyzer_Karyotype_Tests
         => Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.DetectPloidy(new[] { 1.0 }, expected));
 
     // Reference: numpy.median / numpy.round (tools/review/oracles/B19/karyo_ploidy_oracle.py).
-    [TestCase(new[] { 2.0, 1.0, 2.0, 1.0 }, 3, 1.0)]
-    [TestCase(new[] { 1.2, 0.9, 3.1, 1.3 }, 2, 0.0)]
-    [TestCase(new[] { 1.25 }, 2, 0.0)]
-    [TestCase(new[] { 1.75 }, 4, 0.0)]
-    public void DetectPloidy_MatchesNumpyMedianAndRound(double[] depths, int ploidy, double confidence)
+    [TestCase(new[] { 2.0, 1.0, 2.0, 1.0 }, 3, 3.0)]
+    [TestCase(new[] { 1.2, 0.9, 3.1, 1.3 }, 2, 2.5)]
+    [TestCase(new[] { 1.25 }, 2, 2.5)]
+    [TestCase(new[] { 1.75 }, 4, 3.5)]
+    public void DetectPloidy_MatchesNumpyMedianAndRound(double[] depths, int ploidy, double unrounded)
     {
         var result = ChromosomeAnalyzer.DetectPloidy(depths);
         Assert.Multiple(() =>
         {
             Assert.That(result.PloidyLevel, Is.EqualTo(ploidy));
-            Assert.That(result.Confidence, Is.EqualTo(confidence).Within(1e-12));
+            Assert.That(result.UnroundedPloidy, Is.EqualTo(unrounded).Within(1e-12));
         });
     }
 
@@ -763,8 +742,8 @@ public class ChromosomeAnalyzer_Karyotype_Tests
     {
         Assert.Multiple(() =>
         {
-            Assert.That(ChromosomeAnalyzer.DetectPloidy(new[] { 6.0 }), Is.EqualTo((8, 0.0)));
-            Assert.That(ChromosomeAnalyzer.DetectPloidy(new[] { 6.0 }, maxPloidy: 12), Is.EqualTo((12, 1.0)));
+            Assert.That(ChromosomeAnalyzer.DetectPloidy(new[] { 6.0 }), Is.EqualTo((8, 12.0)));
+            Assert.That(ChromosomeAnalyzer.DetectPloidy(new[] { 6.0 }, maxPloidy: 12), Is.EqualTo((12, 12.0)));
             Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeAnalyzer.DetectPloidy(new[] { 6.0 }, maxPloidy: 0));
         });
     }

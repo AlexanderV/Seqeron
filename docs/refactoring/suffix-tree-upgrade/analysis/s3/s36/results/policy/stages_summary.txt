@@ -1,0 +1,25 @@
+S3.6 R11: the stages of the package-end list that ran, with the head each ran on (times are `date -u` of the logs, 2026-12-23).
+The head of the S3.6 code and tests is the same for all stages except one test helper (see "differential helper" below): between 9413c12b9 and f7dc30aa1 the only
+file of any SuffixTree project that changed is tests/SuffixTree/SuffixTree.Esa.Tests/S3/Collections/CollectionContainerTests.cs (git diff --name-only 9413c12b9 f7dc30aa1 | grep SuffixTree).
+
+stage            head       time (Z)           result
+python           6c716d7ec / 9413c12b9  17:56 / 18:42   rc 0 (Python tests of analysis/ci and of fasta_oracle: 18 + 35 tests OK)
+workflow         6c716d7ec / 9413c12b9  17:56 / 18:42   rc 0
+build (Release)  9413c12b9  18:42 - 18:42       rc 0, 0 warnings, 0 errors (incremental build of the product, the frozen S2 project and the test project)
+default          9413c12b9  18:42 - 19:05       Passed 15,495, Failed 0, Skipped 39 (all listed), 1,387 explicit not selected, 0 unlisted skips; 22 m 47 s; run alone
+                 S3.Collections: 60 results, the sum of their durations 51.8 s (<= 60 s: met; 7 of the 60 are the explicit ones, not executed)
+                 (first default run on 6c716d7ec: 15,495 passed, the sum was 72.2 s: trimmed in e1f9b6709, see the hand-off)
+persistent       f7dc30aa1  20:49 - 20:49       Passed 672, Failed 0
+emproto          f7dc30aa1  20:49 - 21:01       Passed 533, Failed 0, Skipped 3 (listed); 12 m 13 s
+exhaustive       9413c12b9  19:12 - 19:47       118 tests: Passed 117, FAILED 1 (35 m 20 s): TheHeadBuilder_EqualsTheFrozenS2Builder_On1000FastaAnd100TextInputs
+                 (a test-generator input that BOTH builders refuse: lower case with the fold off and NPolicy.Reject; the head refused it in the same words as the frozen S2 builder,
+                 the helper compared the bytes of a container that does not exist. Not a product defect. Fixed in 927f3cda1: if the frozen builder refuses, the head must refuse with
+                 the same message and leave no container.)
+exhaustive, the 4 S3.Collections tests again  f7dc30aa1  20:39 - 20:48   Passed 4, Failed 0 (6 m 49 s): the differential helper 35.9 s, DocumentOf 10^5 collections 101 s, Python parser 300 containers 17.6 s, Generated10000Collections_RoundTrip 255 s
+                 the other 114 tests of the exhaustive stage passed on 9413c12b9; the full stage was NOT re-run on f7dc30aa1 (paused by the owner; the command is in the hand-off)
+fuzz             9413c12b9  19:47 - 20:03       Passed 41, Failed 0 (16 m 21 s)
+harness          9413c12b9  20:03 - 20:20       seed 20261223: Passed 1; full differential fuzz 155,518 cases, 0 failures
+harness2         9413c12b9  20:20 - 20:34       seed 20261224: Passed 1; full differential fuzz 231,579 cases, 0 failures
+large            9413c12b9  19:12 - 20:28       126 units, 489 passed, 0 failed (large_summary.txt, large_units.tsv)
+checked          f7dc30aa1  21:01 - 21:30       build with EsaBounds: 0 warnings, 0 errors; Passed 15,514, Failed 0, Skipped 20 (all listed), 1,387 explicit not selected, 0 unlisted skips; 27 m 13 s; run alone
+                 S3.Collections in the checked run: 60 results, the sum of their durations 80.7 s (bounds checks on; the 60 s bound of R11 is for the default stage)

@@ -57,6 +57,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "find_tandem_repeats",
         "fit_genomescope_model",
         "gap_distribution",
+        "identify_arm_level_aneuploidy",
         "identify_whole_chromosome_aneuploidy",
         "length_distribution",
         "local_quality",

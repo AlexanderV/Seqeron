@@ -186,3 +186,8 @@ Compared with published SyRI output (SyRI itself not run): 920 of 961 and 953 of
 4. Tandem copies were one base short, and distances between blocks counted one base too many.
 
 MCScanX within one genome, its multiple alignment of blocks and its tandem pairs are available as `FindCollinearBlocksWithinGenome`, `AlignCollinearBlocks` and `FindTandemPairs`; the output equals MCScanX on both sample datasets (evidence file, 9.4).
+
+### Round 2 (campaign B19, item BB10)
+
+The default `gapAsymmetryRatio` of 2 is now supported by data: in rice/sorghum MCScanX blocks a cutoff of 1.75 to 2.4 separates gaps with equal gene
+numbers best from gaps with unequal ones; Arabidopsis/grape needs 5 to 7 (evidence file, section 11).

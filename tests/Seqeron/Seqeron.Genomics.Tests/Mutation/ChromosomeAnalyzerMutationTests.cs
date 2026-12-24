@@ -217,7 +217,7 @@ public class ChromosomeAnalyzerMutationTests
         states.Should().ContainSingle();
         states[0].CopyNumber.Should().Be(4);                 // round(2^1 × 2)
         states[0].LogRatio.Should().BeApproximately(1.0, 1e-9); // log2(200/100)
-        states[0].Confidence.Should().BeApproximately(1.0, 1e-9);
+        states[0].UnroundedCopyNumber.Should().BeApproximately(4.0, 1e-9);
     }
 
     [Test]

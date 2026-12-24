@@ -219,7 +219,7 @@
 | `predict_chou_fasman` | `SequenceStatistics.PredictSecondaryStructure` | [doc](../../mcp/tools/analysis/predict_chou_fasman.md) |
 | `predict_coiled_coils` | `ProteinMotifFinder.PredictCoiledCoils` | [doc](../../mcp/tools/analysis/predict_coiled_coils.md) |
 | `predict_disembl` | `DisorderPredictor.PredictDisEmbl` | [doc](../../mcp/tools/analysis/predict_disembl.md) |
-| `predict_disorder` | `DisorderPredictor.PredictDisorderRegions` | [doc](../../mcp/tools/analysis/predict_disorder.md) |
+| `predict_disorder` | `DisorderPredictor.PredictDisorder` | [doc](../../mcp/tools/analysis/predict_disorder.md) |
 | `predict_globplot` | `DisorderPredictor.PredictGlobPlot` | [doc](../../mcp/tools/analysis/predict_globplot.md) |
 | `predict_iupred1` | `DisorderPredictor.PredictIupred1` | [doc](../../mcp/tools/analysis/predict_iupred1.md) |
 | `predict_iupred2_glob` | `DisorderPredictor.PredictIupred2Glob` | [doc](../../mcp/tools/analysis/predict_iupred2_glob.md) |
@@ -458,7 +458,7 @@
 | `variant_statistics` | `VariantCaller.CalculateStatistics` | [doc](../../mcp/tools/annotation/variant_statistics.md) |
 | `variants_to_vcf` | `VariantCaller.ToVcfLines` | [doc](../../mcp/tools/annotation/variants_to_vcf.md) |
 
-## Chromosome (86 tools)
+## Chromosome (87 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -526,6 +526,7 @@
 | `format_delta` | `GenomeAssemblyAnalyzer.FormatDelta` | [doc](../../mcp/tools/chromosome/format_delta.md) |
 | `gap_distribution` | `GenomeAssemblyAnalyzer.AnalyzeGapDistribution` | [doc](../../mcp/tools/chromosome/gap_distribution.md) |
 | `genomescope_mixture_coefficients` | `GenomeAssemblyAnalyzer.GenomeScopeMixtureCoefficients` | [doc](../../mcp/tools/chromosome/genomescope_mixture_coefficients.md) |
+| `identify_arm_level_aneuploidy` | `ChromosomeAnalyzer.IdentifyArmLevelAneuploidy` | [doc](../../mcp/tools/chromosome/identify_arm_level_aneuploidy.md) |
 | `identify_whole_chromosome_aneuploidy` | `ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy` | [doc](../../mcp/tools/chromosome/identify_whole_chromosome_aneuploidy.md) |
 | `length_distribution` | `GenomeAssemblyAnalyzer.CalculateLengthDistribution` | [doc](../../mcp/tools/chromosome/length_distribution.md) |
 | `local_quality` | `GenomeAssemblyAnalyzer.CalculateLocalQuality` | [doc](../../mcp/tools/chromosome/local_quality.md) |

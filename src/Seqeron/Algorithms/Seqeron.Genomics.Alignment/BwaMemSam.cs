@@ -39,6 +39,16 @@ public sealed record BwaMemSamOptions
     /// <summary><c>-C</c>: append the read comment to every record.</summary>
     public bool AppendComment { get; init; }
 
+    /// <summary><c>-V</c>: the FASTA header comment of the reference sequence in an <c>XR</c> tag (tabs become spaces).</summary>
+    public bool ReferenceCommentTag { get; init; }
+
+    /// <summary><c>-H</c>: header lines to insert, one entry per <c>-H</c> argument (or per line of a <c>-H</c> file, see <see cref="ReadHeaderFile"/>). As in <c>bwa</c>, an entry not starting with
+    /// <c>@</c> is ignored, <c>\t \n \r \\</c> escapes are expanded, and when a line starts with <c>@SQ</c> the <c>@SQ</c> lines of the index are not written.</summary>
+    public IReadOnlyList<string>? HeaderLines { get; init; }
+
+    /// <summary>The lines of a <c>-H FILE</c>, for <see cref="HeaderLines"/>.</summary>
+    public static IReadOnlyList<string> ReadHeaderFile(string path) => File.ReadAllText(path).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
     /// <summary><c>-K</c>: bases per batch (10000000 = the default of one thread); the insert-size distribution of paired reads is estimated per batch.</summary>
     public long BatchBases { get; init; } = 10_000_000;
 
@@ -114,6 +124,8 @@ public sealed partial class BwaMemIndex
         public List<(int Length, int Op)> Cigar = new();   // 0 M, 1 I, 2 D, 3 S, 4 H
         public string Md = "";
         public string? Xa;
+        public bool IsAlt;
+        public int AltSc;
 
         public Aln Copy() => (Aln)MemberwiseClone();
     }
@@ -133,23 +145,61 @@ public sealed partial class BwaMemIndex
         return new Query(name, Encode(read.Sequence), string.IsNullOrEmpty(read.Quality) ? null : read.Quality, read.Comment);
     }
 
-    /// <summary>The <c>@SQ</c> header lines of the index, then the <c>@RG</c> line when given.</summary>
+    /// <summary>
+    /// The SAM header of <c>bwa mem</c> without <c>@PG</c> (<c>bwa_print_sam_hdr</c>): the <c>@SQ</c> lines of the index (<c>AH:*</c> for ALT contigs) unless <c>-H</c> gives <c>@SQ</c> lines, then the
+    /// <c>-H</c> lines, then the <c>@RG</c> line.
+    /// </summary>
     public IReadOnlyList<string> SamHeader(BwaMemSamOptions? samOptions = null)
     {
-        var lines = new List<string>(_names.Length + 1);
-        for (int i = 0; i < _names.Length; i++) lines.Add($"@SQ\tSN:{_names[i]}\tLN:{_lengths[i]}");
-        if (samOptions?.ReadGroupLine is { } rg) lines.Add(rg.Replace("\\t", "\t", StringComparison.Ordinal));
+        var inserted = new List<string>();
+        foreach (string h in samOptions?.HeaderLines ?? Array.Empty<string>())
+            if (h.StartsWith('@')) inserted.AddRange(Unescape(h).Split('\n'));
+        if (samOptions?.ReadGroupLine is { } rg) inserted.AddRange(Unescape(Unescape(rg)).Split('\n'));       // bwa_set_rg, then bwa_insert_header
+        var lines = new List<string>(_names.Length + inserted.Count);
+        if (!inserted.Exists(l => l.StartsWith("@SQ\t", StringComparison.Ordinal)))
+            for (int i = 0; i < _names.Length; i++) lines.Add($"@SQ\tSN:{_names[i]}\tLN:{_lengths[i]}{(_isAlt[i] ? "\tAH:*" : "")}");
+        lines.AddRange(inserted);
         return lines;
+    }
+
+    /// <summary><c>bwa_escape</c>: <c>\t</c>, <c>\n</c>, <c>\r</c> and <c>\\</c>; a backslash before any other character drops both.</summary>
+    private static string Unescape(string s)
+    {
+        if (!s.Contains('\\')) return s;
+        var sb = new StringBuilder(s.Length);
+        bool escaped = false;
+        foreach (char c in s)
+        {
+            if (escaped)
+            {
+                escaped = false;
+                if (c == 't') sb.Append('\t');
+                else if (c == 'n') sb.Append('\n');
+                else if (c == 'r') sb.Append('\r');
+                else if (c == '\\') sb.Append('\\');
+            }
+            else if (c == '\\')
+            {
+                escaped = true;
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+
+        return sb.ToString();
     }
 
     private static string? ReadGroupId(BwaMemSamOptions sam)
     {
         if (sam.ReadGroupLine == null) return null;
-        string line = sam.ReadGroupLine.Replace("\\t", "\t", StringComparison.Ordinal);
+        string line = Unescape(sam.ReadGroupLine);
         if (!line.StartsWith("@RG", StringComparison.Ordinal)) throw new ArgumentException("The read group line must start with @RG.");
-        foreach (string field in line.Split('\t'))
-            if (field.StartsWith("ID:", StringComparison.Ordinal)) return field[3..];
-        throw new ArgumentException("The @RG line has no ID field.");
+        int at = line.IndexOf("\tID:", StringComparison.Ordinal);
+        if (at < 0) throw new ArgumentException("The @RG line has no ID field.");
+        int end = line.IndexOfAny(new[] { '\t', '\n' }, at + 4);
+        return line[(at + 4)..(end < 0 ? line.Length : end)];
     }
 
     /// <summary>
@@ -166,16 +216,17 @@ public sealed partial class BwaMemIndex
         var mat = opt.GetMatrix();
         string? rg = ReadGroupId(sam);
         var result = new List<IReadOnlyList<BwaMemSamRecord>>(reads.Count);
-        for (int i = 0; i < reads.Count; i++)
-        {
-            var q = Prepare(reads[i]);
-            var regs = AlignCore(opt, mat, q.Seq);
-            MarkPrimary(opt, regs.Length, regs, i);
-            if (sam.PrimaryIsLeftmost) ReorderPrimary5(opt.MinOutputScore, regs);
-            result.Add(Reg2Sam(opt, sam, mat, rg, q, regs, 0, null));
-        }
-
+        for (int i = 0; i < reads.Count; i++) result.Add(AlignOne(opt, sam, mat, rg, Prepare(reads[i]), i));
         return result;
+    }
+
+    /// <summary>One single-end read with the read number <paramref name="id"/> (<c>worker2</c> without <c>MEM_F_PE</c>).</summary>
+    private List<BwaMemSamRecord> AlignOne(BwaMemOptions opt, BwaMemSamOptions sam, sbyte[] mat, string? rg, Query q, long id)
+    {
+        var regs = AlignCore(opt, mat, q.Seq);
+        MarkPrimary(opt, regs.Length, regs, id);
+        if (sam.PrimaryIsLeftmost) ReorderPrimary5(opt.MinOutputScore, regs);
+        return Reg2Sam(opt, sam, mat, rg, q, regs, 0, null);
     }
 
     /// <summary><c>mem_reorder_primary5</c>.</summary>
@@ -183,12 +234,12 @@ public sealed partial class BwaMemIndex
     {
         int nPri = 0, leftStart = int.MaxValue, leftK = -1;
         foreach (var p in a)
-            if (p.Secondary < 0 && p.Score >= t) ++nPri;
+            if (p.Secondary < 0 && !p.IsAlt && p.Score >= t) ++nPri;
         if (nPri <= 1) return;
         for (int k = 0; k < a.Count; ++k)
         {
             var p = a[k];
-            if (p.Secondary >= 0 || p.Score < t) continue;
+            if (p.Secondary >= 0 || p.IsAlt || p.Score < t) continue;
             if (p.Qb < leftStart) { leftStart = p.Qb; leftK = k; }
         }
 
@@ -356,6 +407,8 @@ public sealed partial class BwaMemIndex
         a.Pos = pos - _offsets[a.Rid];
         a.Score = ar.Score;
         a.Sub = ar.Sub > ar.Csub ? ar.Sub : ar.Csub;
+        a.IsAlt = ar.IsAlt;
+        a.AltSc = ar.AltSc;
         return a;
     }
 
@@ -370,19 +423,20 @@ public sealed partial class BwaMemIndex
     {
         var result = new string?[a.Count];
         var count = new int[a.Count];
+        var hasAlt = new bool[a.Count];
         int total = 0;
         double dropRatio = opt.XaDropRatio;
         for (int i = 0; i < a.Count; ++i)
         {
             int r = PrimaryIndex(dropRatio, a, i);
-            if (r >= 0) { ++count[r]; ++total; }
+            if (r >= 0) { ++count[r]; ++total; if (a[i].IsAlt) hasAlt[r] = true; }
         }
 
         if (total == 0) return result;
         for (int i = 0; i < a.Count; ++i)
         {
             int r = PrimaryIndex(dropRatio, a, i);
-            if (r < 0 || count[r] > opt.MaxXaHits) continue;
+            if (r < 0 || count[r] > opt.EffectiveMaxXaHitsAlt || (!hasAlt[r] && count[r] > opt.MaxXaHits)) continue;
             var t = Reg2Aln(opt, mat, query, a[i]);
             var sb = new StringBuilder(result[r]);
             sb.Append(_names[t.Rid]).Append(',').Append(t.IsRev ? '-' : '+').Append(t.Pos + 1).Append(',');
@@ -407,13 +461,13 @@ public sealed partial class BwaMemIndex
         return l;
     }
 
-    private static void AppendRecordCigar(StringBuilder sb, BwaMemSamOptions sam, List<(int Length, int Op)> cigar, int which)
+    private static void AppendRecordCigar(StringBuilder sb, BwaMemSamOptions sam, bool isAlt, List<(int Length, int Op)> cigar, int which)
     {
         if (cigar.Count == 0) { sb.Append('*'); return; }
         foreach (var (len, op) in cigar)
         {
             int c = op;
-            if (!sam.SoftClipSupplementary && (c == 3 || c == 4)) c = which != 0 ? 4 : 3;
+            if (!sam.SoftClipSupplementary && !isAlt && (c == 3 || c == 4)) c = which != 0 ? 4 : 3;
             sb.Append(len).Append("MIDSH"[c]);
         }
     }
@@ -428,14 +482,14 @@ public sealed partial class BwaMemIndex
         {
             var p = a[k];
             if (p.Score < opt.MinOutputScore) continue;
-            if (p.Secondary >= 0 && !sam.AllAlignments) continue;
+            if (p.Secondary >= 0 && (p.IsAlt || !sam.AllAlignments)) continue;
             if (p.Secondary >= 0 && p.Secondary < int.MaxValue && p.Score < a[p.Secondary].Score * opt.DropRatio) continue;
             var q = Reg2Aln(opt, mat, s.Seq, p);
             q.Xa = xa?[k];
             q.Flag |= extraFlag;
             if (p.Secondary >= 0) q.Sub = -1;
             if (l != 0 && p.Secondary < 0) q.Flag |= sam.MarkSplitAsSecondary ? FlagSplitAsSecondary : FlagSupplementary;
-            if (!(sam.KeepSupplementaryMapq || sam.PrimaryIsLeftmost) && l != 0 && q.MapQ > aa[0].MapQ) q.MapQ = aa[0].MapQ;
+            if (!(sam.KeepSupplementaryMapq || sam.PrimaryIsLeftmost) && l != 0 && !p.IsAlt && q.MapQ > aa[0].MapQ) q.MapQ = aa[0].MapQ;
             ++l;
             aa.Add(q);
         }
@@ -453,6 +507,16 @@ public sealed partial class BwaMemIndex
         }
 
         return records;
+    }
+
+    /// <summary><c>printf("%.3f")</c> of a non-negative value: an exact tie (a multiple of 1/16 with odd numerator) goes to the even digit.</summary>
+    private static string Fixed3(double v)
+    {
+        double sixteenths = v * 16;
+        bool tie = sixteenths == Math.Floor(sixteenths) && ((long)sixteenths & 1) == 1;
+        return tie
+            ? Math.Round((decimal)v, 3, MidpointRounding.ToEven).ToString("F3", CultureInfo.InvariantCulture)
+            : v.ToString("F3", CultureInfo.InvariantCulture);
     }
 
     /// <summary><c>mem_aln2sam</c>.</summary>
@@ -478,7 +542,7 @@ public sealed partial class BwaMemIndex
             rname = _names[p.Rid];
             position = p.Pos + 1;
             mapq = p.MapQ;
-            AppendRecordCigar(sb, sam, p.Cigar, which);
+            AppendRecordCigar(sb, sam, p.IsAlt, p.Cigar, which);
             cigar = sb.ToString();
         }
 
@@ -500,7 +564,7 @@ public sealed partial class BwaMemIndex
         if ((p.Flag & FlagSecondary) == 0)
         {
             int qb = 0, qe = s.Seq.Length;
-            if (p.Cigar.Count != 0 && which != 0 && !sam.SoftClipSupplementary)
+            if (p.Cigar.Count != 0 && which != 0 && !sam.SoftClipSupplementary && !p.IsAlt)
             {
                 var first = p.Cigar[0];
                 var last = p.Cigar[^1];
@@ -538,7 +602,7 @@ public sealed partial class BwaMemIndex
         if (m != null && m.Cigar.Count != 0)
         {
             sb.Clear().Append("MC:Z:");
-            AppendRecordCigar(sb, sam, m.Cigar, which);
+            AppendRecordCigar(sb, sam, m.IsAlt, m.Cigar, which);
             tags.Add(sb.ToString());
         }
 
@@ -560,10 +624,12 @@ public sealed partial class BwaMemIndex
             }
 
             if (any) tags.Add(sb.ToString());
+            if (p.AltSc > 0) tags.Add("pa:f:" + Fixed3((double)p.Score / p.AltSc));
         }
 
         if (p.Xa != null) tags.Add("XA:Z:" + p.Xa);
         if (sam.AppendComment && !string.IsNullOrEmpty(s.Comment)) tags.Add(s.Comment);
+        if (sam.ReferenceCommentTag && p.Rid >= 0 && _annotations[p.Rid].Length != 0) tags.Add("XR:Z:" + _annotations[p.Rid].Replace('\t', ' '));
         return new BwaMemSamRecord(s.Name, flag, rname, position, mapq, cigar, rnext, pnext, tlen, seq, qual, tags);
     }
 }

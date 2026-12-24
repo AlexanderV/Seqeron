@@ -6,11 +6,11 @@
 | Test Unit ID | COMPGEN-DOTPLOT-001 |
 | Related Projects | Seqeron.Genomics.Analysis, SuffixTree |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-14 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-A dot plot is a graphical method for comparing two biological sequences: one sequence is laid along the x-axis and the other along the y-axis, and a dot is drawn at every position pair where the sequences match. Regions of similarity appear as diagonal runs of dots, while insertions/deletions break the diagonal and repeats add extra diagonals [3]. This implementation produces a *word-match (k-tuple) dot plot* in the style of EMBOSS `dottup`: a dot at (x, y) marks an **exact** match of a length-`wordSize` word starting at `sequence1[x]` and `sequence2[y]` [2]. It is an exact, deterministic, specification-driven enumeration (no scoring matrix, no approximate matching).
+A dot plot is a graphical method for comparing two biological sequences: one sequence is laid along the x-axis and the other along the y-axis, and a dot is drawn at every position pair where the sequences match. Regions of similarity appear as diagonal runs of dots, while insertions/deletions break the diagonal and repeats add extra diagonals [3]. This implementation produces a *word-match (k-tuple) dot plot* in the style of EMBOSS `dottup`: a dot at (x, y) marks an **exact** match of a length-`wordSize` word starting at `sequence1[x]` and `sequence2[y]` [2]. It is an exact, deterministic enumeration. A second method, `GenerateWindowedDotPlot`, produces the windowed substitution-score plot of EMBOSS `dottup`'s companion `dotmatcher`.
 
 ## 2. Scientific / Formal Basis
 
@@ -24,14 +24,14 @@ Let A = sequence1 (length n) and B = sequence2 (length m), and let w = `wordSize
 
 > D = { (i, j) : A[i..i+w−1] = B[j..j+w−1] }, for 0 ≤ i ≤ n−w and 0 ≤ j ≤ m−w,
 
-where equality is character-by-character (case-insensitive). The dot plot is the set D. For w = 1 this reduces to the classic single-residue rule "place a dot at (i, j) iff X[i] == Y[j]" [5]. Using w > 1 (a *tuple*) suppresses random single-residue matches because the chance of w consecutive matches is much lower [3][2]. The implementation samples i in steps of `stepSize` along A.
+where equality is character-by-character (case-insensitive) and, as in `dottup`, a word containing the unknown-residue symbol (`N` for two nucleotide sequences, `X` otherwise) is excluded. The dot plot is the set D. For w = 1 this reduces to the classic single-residue rule "place a dot at (i, j) iff X[i] == Y[j]" [5]. Using w > 1 (a *tuple*) suppresses random single-residue matches because the chance of w consecutive matches is much lower [3][2]. The implementation samples i in steps of `stepSize` along A.
 
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
-| INV-01 | (x, y) ∈ output ⇔ A[x..x+w−1] = B[y..y+w−1] (case-insensitive) | Direct enumeration of the match relation D [2][5] |
-| INV-02 | Self-comparison (A = B) contains every (i, i), 0 ≤ i ≤ n−w (full main diagonal) | A word always matches itself; "the main diagonal represents the sequence's alignment with itself" [3] |
+| INV-01 | (x, y) ∈ output ⇔ A[x..x+w−1] = B[y..y+w−1] (case-insensitive) and the word holds no unknown residue (x a multiple of `stepSize`) | Direct enumeration of the match relation D [2][5] |
+| INV-02 | Self-comparison (A = B) contains every (i, i) whose word holds no unknown residue | A word always matches itself; "the main diagonal represents the sequence's alignment with itself" [3] |
 | INV-03 | Empty output when either sequence is null/empty or shorter than w | No length-w word can be formed [2][3-manpage] |
 | INV-04 | All overlapping occurrences are reported (every matching y per word), each x is a multiple of `stepSize` | `SuffixTree.FindAllOccurrences` returns all start positions; i advances by `stepSize` |
 
@@ -62,7 +62,7 @@ where equality is character-by-character (case-insensitive). The dot plot is the
 
 ### 3.3 Preconditions and Validation
 
-0-based indexing on both axes. Null/empty either input, or a sequence shorter than `wordSize`, yields an empty enumeration (no exception). Comparison is case-insensitive (both sequences are upper-cased before matching; T/U are not normalized). `wordSize ≤ 0` or `stepSize ≤ 0` throws `ArgumentOutOfRangeException` (a non-positive window is undefined for a word-match dot plot).
+0-based indexing on both axes. Null/empty either input, or a sequence shorter than `wordSize`, yields an empty enumeration (no exception). Comparison is case-insensitive (both sequences are upper-cased before matching; T/U are not normalized). Words containing `N` (both sequences made only of IUPAC nucleotide codes, `U`, `X`, gap characters; EMBOSS `ajSeqIsNuc`) or `X` (otherwise) produce no dot. `wordSize ≤ 0` or `stepSize ≤ 0` throws `ArgumentOutOfRangeException` (a non-positive window is undefined for a word-match dot plot).
 
 ## 4. Algorithm
 
@@ -70,8 +70,8 @@ where equality is character-by-character (case-insensitive). The dot plot is the
 
 1. Validate `wordSize > 0` and `stepSize > 0`.
 2. Return empty if either sequence is null/empty or shorter than `wordSize`.
-3. Build a suffix tree over upper-cased sequence2.
-4. For each start i = 0, stepSize, 2·stepSize, … ≤ n−w, extract the word A[i..i+w−1] and query the suffix tree for all occurrences j in B; yield (i, j) for each.
+3. Build a suffix tree over upper-cased sequence2; choose the unknown-residue symbol (`N` or `X`).
+4. For each start i = 0, stepSize, 2·stepSize, … ≤ n−w, extract the word A[i..i+w−1], skip it when it holds the unknown residue, else query the suffix tree for all occurrences j in B; yield (i, j) for each.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
@@ -90,7 +90,15 @@ where equality is character-by-character (case-insensitive). The dot plot is the
 
 **Implementation location:** [ComparativeGenomics.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs)
 
-- `ComparativeGenomics.GenerateDotPlot(sequence1, sequence2, wordSize = 10, stepSize = 1)`: enumerates exact word-match coordinates as `(x, y)` pairs.
+- `ComparativeGenomics.GenerateDotPlot(sequence1, sequence2, wordSize = 10, stepSize = 1)`: enumerates exact word-match coordinates as `(x, y)` pairs (`dottup`).
+- `ComparativeGenomics.GenerateWindowedDotPlot(sequence1, sequence2, windowSize = 10, threshold = 23, substitutionScore = null)`: `DotPlotSegment(X, Y, Length)` diagonal segments (`dotmatcher`).
+- MCP `generate_dot_plot`: word mode by default, windowed mode when `windowSize` is given.
+
+### 5.1.1 Windowed-score plot (`dotmatcher`)
+
+For every diagonal of length ≥ w = `windowSize`, S(p) = Σ_{k<w} s(A[x₀+p+k], B[y₀+p+k]). A maximal run p₁..p₂ of windows with S(p) ≥ `threshold` is one segment (x₀+p₁, y₀+p₁, p₂−p₁+w). s is `EDNAFULL` (both sequences nucleotide) or `EBLOSUM62` (otherwise), 0 for a symbol outside the matrix. O(n·m) time, sliding sums.
+
+EMBOSS 6.6.0 `dotmatcher.c` differs in two off-by-one places, not reproduced here: (1) a run starting inside a diagonal is drawn from one residue before its first passing window (`starti = i-windowsize` is evaluated before `i++`); (2) the loops `j < len2-windowsize` / `i < len1-windowsize` never examine the two off-main diagonals of length exactly `windowsize`. With these two effects modelled, the definition above reproduced the lines of the installed `dotmatcher` on 858 random DNA / protein pairs.
 
 ### 5.2 Current Behavior
 
@@ -107,12 +115,13 @@ The public method validates parameters eagerly, then delegates to a private iter
 
 **Intentionally simplified:**
 
-- Case folding: both inputs are upper-cased so matching is case-insensitive; consequence: lower-case soft-masked residues still participate in matches (the EMBOSS tools likewise compare uppercased sequence).
+- None in the two match rules.
 
 **Not implemented:**
 
-- Substitution-matrix scored windows with a threshold (the EMBOSS `dotmatcher` model); users needing scored similarity should rely on a scoring-based aligner — no current alternative in this class.
-- Rendering/plotting to an image; this method returns coordinates only.
+- Rendering/plotting to an image (including the line joining `dottup` draws); both methods return coordinates only.
+
+**Cross-check:** with the unknown-residue rule, the word set reproduced `dottup -graph data` (EMBOSS 6.6.0) on 1093 random DNA / protein pairs; a literal match (the previous behaviour) differed on 115 of them.
 
 ### 5.4 Deviations and Assumptions
 
@@ -128,13 +137,13 @@ The public method validates parameters eagerly, then delegates to a private iter
 |------|-------------------|-----------|
 | null / empty sequence | empty result | no words to compare (INV-03) |
 | sequence shorter than wordSize | empty result | no length-w word can start [2] |
-| identical sequences | full main diagonal + any internal-repeat diagonals | INV-02 [3] |
+| identical sequences | main diagonal (except words with unknown residues) + any internal-repeat diagonals | INV-02 [3] |
 | disjoint alphabets | empty result | dot only on exact match [5] |
 | wordSize ≤ 0 or stepSize ≤ 0 | ArgumentOutOfRangeException | window undefined |
 
 ### 6.2 Limitations
 
-Exact matching only — no mismatches, gaps, or scoring. Small `wordSize` produces off-diagonal chance dots (documented noise, not a defect [2]). Output size is O(n·m) in the worst case (highly repetitive input). T/U are not normalized, so an RNA word will not match its DNA counterpart.
+`GenerateDotPlot` matches exactly (scored comparison: `GenerateWindowedDotPlot`); neither handles gaps. Small `wordSize` produces off-diagonal chance dots (documented noise, not a defect [2]). Output size is O(n·m) in the worst case (highly repetitive input). T/U are not normalized, so an RNA word will not match its DNA counterpart.
 
 ## 7. Examples and Related Material
 

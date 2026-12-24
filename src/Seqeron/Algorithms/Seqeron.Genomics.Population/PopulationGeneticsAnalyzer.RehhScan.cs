@@ -653,7 +653,7 @@ public static partial class PopulationGeneticsAnalyzer
         return merged.Select(m =>
         {
             double z = (m.Log - center) / sd;
-            return new RehhCrossPopulationRow(m.Position, m.Log, z, double.IsFinite(z) ? TwoSidedNormalPValue(z) : double.NaN);
+            return new RehhCrossPopulationRow(m.Position, m.Log, z, double.IsFinite(z) ? StatisticsHelper.TwoSidedNormalPValue(z) : double.NaN);
         }).ToList();
     }
 

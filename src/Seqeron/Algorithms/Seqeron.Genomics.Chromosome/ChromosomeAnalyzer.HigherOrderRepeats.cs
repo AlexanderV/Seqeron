@@ -73,6 +73,24 @@ public static partial class ChromosomeAnalyzer
     private const double TypeSimilarityStepPercent = 0.5;
     private const int DefaultMaxUnitMonomers = 40;
 
+    /// <summary>Bases of the D1 consensus around the position where the annotation cuts monomers: before the last
+    /// <see cref="AnnotationStartLength"/> bases, where the alpha-satellite template published with HiCAT starts.</summary>
+    private const string AnnotationCutSite = "TTTGAAACACTCTTTTTGTAGAATCTGCAAGTGGA";
+    private const int AnnotationStartLength = 14;
+
+    /// <summary>The default reference, every monomer rotated to start at <see cref="AnnotationCutSite"/>.</summary>
+    private static readonly Lazy<IReadOnlyList<AlphaSatelliteReferenceMonomer>> AnnotationReference = new(() =>
+        [.. LoadSuprachromosomalFamilyReference().Select(monomer =>
+        {
+            string bases = monomer.Sequence;
+            var site = ApproximateMatcher.FindEditEndPositions(bases + bases, AnnotationCutSite, AnnotationCutSite.Length)
+                .Where(match => match.EndPosition >= AnnotationCutSite.Length)
+                .OrderBy(match => match.Distance).ThenByDescending(match => match.EndPosition)
+                .First();
+            int start = (site.EndPosition + 1 - AnnotationStartLength) % bases.Length;
+            return monomer with { Sequence = bases[start..] + bases[..start] };
+        })]);
+
     /// <summary>
     /// Finds every HOR of an alpha-satellite array, including HORs whose units contain tandem repeats themselves (local
     /// nesting) and minor HORs next to the dominant one. <see cref="DetectHigherOrderRepeat(string, int)"/> reports the
@@ -82,8 +100,9 @@ public static partial class ChromosomeAnalyzer
     /// <param name="typeSimilarityPercent">Two monomers are linked when they are more similar than this. Null (default) tries
     /// 94, 94.5, … 99.5 and keeps the threshold with the largest coverage by HORs.</param>
     /// <param name="maxUnitMonomers">Longest unit searched for, nested repeats counted once (default 40).</param>
-    /// <param name="reference">Reference monomers for the decomposition; defaults to
-    /// <see cref="LoadSuprachromosomalFamilyReference"/>.</param>
+    /// <param name="reference">Reference monomers for the decomposition; monomers are cut where these start. Defaults to
+    /// <see cref="LoadSuprachromosomalFamilyReference"/>, cut at the position where the template of the published method starts
+    /// (AATCTGCAAG…).</param>
     /// <returns>The annotation; without monomers when the sequence holds no alpha satellite.</returns>
     /// <remarks>
     /// <para>Hierarchical tandem repeat mining of Gao S, et al. (2023), "HiCAT: a tool for automatic annotation of centromere
@@ -92,6 +111,9 @@ public static partial class ChromosomeAnalyzer
     /// Louvain method (<see cref="LouvainCommunities"/>); tandem repeats of types are searched from unit length 1 upwards,
     /// each found repeat is compressed to one unit and the search starts again, so that a repeat inside a unit does not hide
     /// the longer repeat around it.</para>
+    /// <para>Where monomers are cut matters: a hybrid of two monomer types (chromosomes 5 and 9) is similar enough to one of its parents to be
+    /// merged with it when the cut leaves the exchanged part small. The blocks are therefore not those of
+    /// <see cref="DecomposeAlphaSatellite"/>.</para>
     /// <para>Repeats of one unit in different places are one HOR. Time grows with the square of the number of different
     /// monomers.</para>
     /// </remarks>
@@ -107,7 +129,7 @@ public static partial class ChromosomeAnalyzer
         if (typeSimilarityPercent is { } given && !(given is >= 50 and < 100))
             throw new ArgumentOutOfRangeException(nameof(typeSimilarityPercent), given, "The similarity must be in [50, 100).");
         ArgumentOutOfRangeException.ThrowIfLessThan(maxUnitMonomers, 1);
-        var references = ValidateReference(reference);
+        var references = reference is null ? AnnotationReference.Value : ValidateReference(reference);
 
         string upper = SequenceCase.ToUpperAscii(sequence ?? "");
         var array = upper.Length == 0 ? [] : AlphaSatelliteArray(Decompose(upper, references));
@@ -162,10 +184,7 @@ public static partial class ChromosomeAnalyzer
                 {
                     int longer = Math.Max(distinct[i].Length, distinct[j].Length);
                     int maxEdits = (int)Math.Floor(longer * (1 - lowestSimilarityPercent / 100) + 1e-9);
-
-                    // q-gram lemma: strings within e edits share at least longer − q + 1 − q·e q-grams.
-                    int required = longer - IdentityFilterKmer + 1 - IdentityFilterKmer * maxEdits;
-                    if (profiles[i] is { } a && profiles[j] is { } b && SharedKmers(a, b) < required)
+                    if (profiles[i] is { } a && profiles[j] is { } b && SharedKmers(a, b) < RequiredSharedKmers(longer, maxEdits))
                         continue;
                     double similarity = 100 * (1 - ApproximateMatcher.EditDistance(distinct[i], distinct[j]) / (double)longer);
                     if (similarity > lowestSimilarityPercent)
@@ -316,12 +335,10 @@ public static partial class ChromosomeAnalyzer
         runs.Sort((a, b) => a.Start.CompareTo(b.Start));
         int[] unit = Rotate(runs[0].Unit, SmallestRotation(runs[0].Unit));
 
-        int covered = 0, reached = 0;
+        var union = new IntervalUnion();
         foreach (var run in runs)
-        {
-            covered += Math.Max(0, run.End - Math.Max(run.Start, reached));
-            reached = Math.Max(reached, run.End);
-        }
+            union.Add(run.Start, run.End);
+        int covered = union.Intervals.Sum(i => i.End - i.Start);
 
         int copies = runs.Sum(r => r.Copies);
         return new HigherOrderRepeat(

@@ -201,7 +201,6 @@ public static partial class TranscriptomeAnalyzer
         int[] shared = Enumerable.Range(0, sample.Count).Where(g => sample[g] > 0 && reference[g] > 0).ToArray();
         (double Sample, double Reference)[] rates =
             Array.ConvertAll(shared, g => (sample[g] / sampleSize, reference[g] / referenceSize));
-        // The logarithm of the quotient, not the difference of logarithms: rounding would separate more tied genes.
         double[] logRatios = Array.ConvertAll(rates, r => Math.Log2(r.Sample / r.Reference));
         bool[] ratioKept = WithinTrimmedRanks(logRatios, logRatioTrim);
         bool[] sumKept = WithinTrimmedRanks(
@@ -222,11 +221,23 @@ public static partial class TranscriptomeAnalyzer
         return double.IsFinite(mean) ? mean : 0;
     }
 
-    // As R mean(x, trim): ⌊n·trim⌋ ranks are left out at each end.
+    // As R mean(x, trim): ⌊n·trim⌋ ranks are left out at each end. Genes with the same expression ratio must be tied: when rounding
+    // splits them into two groups, the average ranks of both can lie outside the limits, and no gene is left.
     private static bool[] WithinTrimmedRanks(double[] values, double trim)
     {
+        const double RoundingError = 1e-12;
         double cut = Math.Floor(values.Length * trim);
-        return Array.ConvertAll(StatisticsHelper.AverageRanks(values), rank => rank >= cut + 1 && rank <= values.Length - cut);
+        double[] tied = new double[values.Length];
+        double previous = double.NaN, representative = double.NaN;
+        foreach (int i in Enumerable.Range(0, values.Length).OrderBy(i => values[i]))
+        {
+            if (!(values[i] - previous <= RoundingError))
+                representative = values[i];
+            tied[i] = representative;
+            previous = values[i];
+        }
+
+        return Array.ConvertAll(StatisticsHelper.AverageRanks(tied), rank => rank >= cut + 1 && rank <= values.Length - cut);
     }
 
     private static int RequireCountMatrix(IReadOnlyList<IReadOnlyList<double>> samples)

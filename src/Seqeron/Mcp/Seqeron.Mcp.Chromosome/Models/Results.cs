@@ -39,7 +39,7 @@ public record KmerCount(string Kmer, int Count);
 
 #region Output DTOs (wrappers for tuples / scalars / nested-tuple records)
 
-public record PloidyResult(int PloidyLevel, double Confidence);
+public record PloidyResult(int PloidyLevel, double? UnroundedPloidy);
 
 public record TelomereLengthEstimate(double TelomereLength);
 
@@ -58,6 +58,10 @@ public record CopyNumberStatesResult(IReadOnlyList<SourceCa.CopyNumberState> Ite
 public record WholeChromosomeAneuploidy(string Chromosome, int CopyNumber, string Type);
 
 public record WholeChromosomeAneuploidiesResult(IReadOnlyList<WholeChromosomeAneuploidy> Items);
+
+public record CentromereInterval(int Start, int End);
+
+public record ArmLevelAneuploidiesResult(IReadOnlyList<SourceCa.ArmLevelAneuploidy> Items);
 
 public record ArmRatioResult(double ArmRatio);
 

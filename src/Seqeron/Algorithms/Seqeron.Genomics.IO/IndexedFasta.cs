@@ -16,8 +16,8 @@ namespace Seqeron.Genomics.IO;
 public sealed record FaiEntry(string Name, long Length, long Offset, int LineBases, int LineWidth, long? QualOffset);
 
 /// <summary>
-/// Random access to a plain-text FASTA or FASTQ file through a <c>.fai</c> index, following samtools / htslib
-/// <c>faidx</c>: index construction, <c>.fai</c> text write / read and region fetch.
+/// Random access to a FASTA or FASTQ file, plain or BGZF-compressed, through a <c>.fai</c> index, following samtools /
+/// htslib <c>faidx</c>: index construction, <c>.fai</c> text write / read and region fetch.
 /// </summary>
 /// <remarks>
 /// <para>Research-grade, alpha, not for clinical or diagnostic use.</para>
@@ -29,30 +29,50 @@ public sealed record FaiEntry(string Name, long Length, long Offset, int LineBas
 /// (<c>hts_parse_region</c>, <c>hts_parse_decimal</c>);
 /// <see href="https://raw.githubusercontent.com/samtools/samtools/1.19/faidx.c">samtools faidx.c</see>
 /// (reverse complement table). Evidence: <c>docs/Evidence/IO-FAIDX-001-Evidence.md</c>.</para>
-/// <para>BGZF-compressed input (<c>.gzi</c> block seek) is not supported: decompress first. The <c>.fai</c> offsets of a
-/// compressed file refer to the uncompressed text, so such an index can be used on the decompressed stream.</para>
+/// <para>BGZF input (<c>bgzip</c>) is read directly: the <c>.fai</c> offsets refer to the uncompressed text and the
+/// block holding a position is found through the <c>.gzi</c> index (<see cref="GziIndex"/>). Plain gzip has no blocks to
+/// seek to and is refused, as by samtools.</para>
 /// <para>An instance moves the position of its stream and is therefore not thread-safe. The stream is owned by the
 /// caller and is not disposed.</para>
 /// </remarks>
 public sealed class IndexedFasta
 {
-    /// <summary>Coordinate meaning "to the end of the sequence" (htslib <c>HTS_POS_MAX</c>).</summary>
-    private const long ToEnd = long.MaxValue;
+    /// <summary>
+    /// Coordinate meaning "to the end of the sequence": htslib <c>HTS_POS_MAX</c> = <c>(INT_MAX &lt;&lt; 32) | INT_MAX</c>.
+    /// </summary>
+    private const long ToEnd = ((long)int.MaxValue << 32) | int.MaxValue;
+
+    // Bytes read per call, and the first size of the result when the file length cannot bound it (BGZF).
+    private const int ReadBufferSize = 1 << 16;
+    private const int InitialCompressedCapacity = 1 << 20;
+
+    private const string PlainGzipMessage = "Cannot index files compressed with gzip, please use bgzip.";
+
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
 
     private const int FastaColumns = 4;
     private const int FastqColumns = 5;
 
     private readonly Stream _stream;
+    private readonly GziIndex? _gzi; // set exactly when the stream is BGZF
     private readonly Dictionary<string, FaiEntry> _entries = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Opens indexed access over <paramref name="stream"/>. Index offsets are byte positions from the start of the stream.
     /// </summary>
-    /// <param name="stream">Readable and seekable uncompressed FASTA / FASTQ bytes.</param>
+    /// <param name="stream">Readable and seekable FASTA / FASTQ bytes, plain or BGZF-compressed.</param>
     /// <param name="index">The index of that file; of two entries with the same name the first is used (htslib).</param>
+    /// <param name="gzi">
+    /// The <c>.gzi</c> index of a BGZF file; when omitted it is built by reading the whole file once, as samtools creates a
+    /// missing <c>.gzi</c>. Must be <c>null</c> for an uncompressed file.
+    /// </param>
     /// <exception cref="ArgumentNullException">An argument or an index entry is null.</exception>
-    /// <exception cref="ArgumentException">The stream cannot be read or cannot seek.</exception>
-    public IndexedFasta(Stream stream, IEnumerable<FaiEntry> index)
+    /// <exception cref="ArgumentException">
+    /// The stream cannot be read or cannot seek, is plain gzip, or a <paramref name="gzi"/> is given for an uncompressed file.
+    /// </exception>
+    /// <exception cref="InvalidDataException">The BGZF data is corrupt (only when the <c>.gzi</c> has to be built).</exception>
+    public IndexedFasta(Stream stream, IEnumerable<FaiEntry> index, GziIndex? gzi = null)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(index);
@@ -66,7 +86,33 @@ public sealed class IndexedFasta
                 throw new ArgumentNullException(nameof(index), "The index holds a null entry.");
             _entries.TryAdd(entry.Name, entry);
         }
+
+        _gzi = OpenGzi(stream, gzi);
     }
+
+    private static GziIndex? OpenGzi(Stream stream, GziIndex? gzi)
+    {
+        stream.Position = 0;
+        Span<byte> header = stackalloc byte[BgzfReader.BlockHeaderLength];
+        header = header[..stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false)];
+
+        if (!IsGzip(header))
+        {
+            return gzi is null
+                ? null
+                : throw new ArgumentException("A .gzi index was given for a file that is not BGZF.", nameof(gzi));
+        }
+
+        if (!BgzfReader.IsBlockHeader(header))
+            throw new ArgumentException(PlainGzipMessage, nameof(stream));
+        if (gzi is not null)
+            return gzi;
+
+        stream.Position = 0;
+        return GziIndex.Build(stream);
+    }
+
+    private static bool IsGzip(ReadOnlySpan<byte> header) => header.Length >= 2 && header[0] == 0x1f && header[1] == 0x8b;
 
     /// <summary>
     /// Builds the index of a FASTA or FASTQ text. Offsets and line widths are counted in the bytes of the UTF-8 encoding
@@ -86,20 +132,32 @@ public sealed class IndexedFasta
 
     /// <summary>
     /// Builds the index from file bytes, reading <paramref name="fasta"/> from its current position (offset 0 of the
-    /// index) to the end; the port of htslib <c>fai_build_core</c>. As in samtools, an empty record before another one is
+    /// index) to the end; the port of htslib <c>fai_build_core</c>. BGZF input is decompressed and the offsets refer to the
+    /// uncompressed text, as <c>samtools faidx</c> (build the matching <c>.gzi</c> with <see cref="GziIndex.Build"/>). As in samtools, an empty record before another one is
     /// left out, and of two records with the same name only the first is indexed.
     /// </summary>
-    /// <param name="fasta">Uncompressed FASTA or FASTQ bytes.</param>
+    /// <param name="fasta">FASTA or FASTQ bytes, plain or BGZF-compressed.</param>
     /// <returns>Index entries in file order.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="fasta"/> is null.</exception>
     /// <exception cref="FormatException">
     /// Uneven line lengths inside a record, a blank line inside a sequence, text outside a record, mixed '&gt;' and '@'
-    /// records, a quality string that does not match its sequence, or no indexable last record.
+    /// records, a quality string that does not match its sequence, a name that is not UTF-8, no indexable last record, or
+    /// plain gzip input.
     /// </exception>
+    /// <exception cref="InvalidDataException">A BGZF block is truncated or corrupt.</exception>
     public static IReadOnlyList<FaiEntry> BuildIndex(Stream fasta)
     {
         ArgumentNullException.ThrowIfNull(fasta);
-        return new IndexBuilder(fasta).Build();
+        var header = new byte[BgzfReader.BlockHeaderLength];
+        int read = fasta.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
+        var whole = new PrefixedStream(header.AsMemory(0, read), fasta);
+        if (!IsGzip(header.AsSpan(0, read)))
+            return new IndexBuilder(whole).Build();
+        if (!BgzfReader.IsBlockHeader(header.AsSpan(0, read)))
+            throw new FormatException(PlainGzipMessage);
+
+        using var bgzf = new BgzfReader(whole, leaveOpen: true) { AllowMissingEofMarker = true };
+        return new IndexBuilder(bgzf).Build();
     }
 
     /// <summary>
@@ -255,31 +313,74 @@ public sealed class IndexedFasta
         if (count == 0)
             return string.Empty;
 
-        // Every base takes at least one byte, so this bounds the allocation by the file size.
         Int128 position = entry.Offset + (Int128)(begin / entry.LineBases) * entry.LineWidth + begin % entry.LineBases;
-        if (position + count > _stream.Length)
+        // Every base takes at least one byte, so the length of an uncompressed file bounds the region.
+        if (position > long.MaxValue || (_gzi is null && position + count > _stream.Length))
             throw UnexpectedEndOfFile(entry);
         if (count > Array.MaxLength)
             throw new ArgumentOutOfRangeException(nameof(end), count, "The region is too long for one string.");
 
-        _stream.Position = (long)position;
-        var bases = new byte[count];
-        var buffer = new byte[(int)Math.Min(count + count / entry.LineBases + 1, 1 << 16)];
-        int filled = 0;
-        while (filled < bases.Length)
+        byte[] bases;
+        if (_gzi is null)
         {
-            int read = _stream.Read(buffer, 0, buffer.Length);
-            if (read == 0)
-                throw UnexpectedEndOfFile(entry);
-            for (int i = 0; i < read && filled < bases.Length; i++)
-            {
-                if (IsGraphic(buffer[i]))
-                    bases[filled++] = buffer[i];
-            }
+            _stream.Position = (long)position;
+            bases = ReadBases(_stream, (int)count, (int)count, entry);
+        }
+        else
+        {
+            using BgzfReader reader = SeekBgzf((long)position, entry);
+            bases = ReadBases(reader, (int)count, (int)Math.Min(count, InitialCompressedCapacity), entry);
         }
 
         string sequence = Encoding.ASCII.GetString(bases);
         return reverseComplement ? SequenceExtensions.ReverseComplementKeepingCase(sequence) : sequence;
+    }
+
+    /// <summary>
+    /// <c>bgzf_useek</c>: starts at the block the <c>.gzi</c> gives for the position and runs forward to it.
+    /// </summary>
+    private BgzfReader SeekBgzf(long position, FaiEntry entry)
+    {
+        GziEntry block = _gzi!.Locate(position);
+        _stream.Position = 0;
+        var reader = new BgzfReader(_stream, leaveOpen: true) { AllowMissingEofMarker = true };
+        reader.SeekVirtual(block.CompressedOffset << 16);
+
+        long remaining = position - block.UncompressedOffset;
+        var skipped = new byte[(int)Math.Min(remaining, ReadBufferSize)];
+        while (remaining > 0)
+        {
+            int read = reader.Read(skipped, 0, (int)Math.Min(remaining, skipped.Length));
+            if (read == 0)
+                throw UnexpectedEndOfFile(entry);
+            remaining -= read;
+        }
+
+        return reader;
+    }
+
+    /// <summary>The next <paramref name="count"/> graphic bytes of <paramref name="source"/> (<c>fai_retrieve</c>).</summary>
+    private static byte[] ReadBases(Stream source, int count, int capacity, FaiEntry entry)
+    {
+        var bases = new byte[capacity];
+        var buffer = new byte[(int)Math.Min(count + (long)count / entry.LineBases + 1, ReadBufferSize)];
+        int filled = 0;
+        while (filled < count)
+        {
+            int read = source.Read(buffer, 0, buffer.Length);
+            if (read == 0)
+                throw UnexpectedEndOfFile(entry);
+            for (int i = 0; i < read && filled < count; i++)
+            {
+                if (!IsGraphic(buffer[i]))
+                    continue;
+                if (filled == bases.Length)
+                    Array.Resize(ref bases, (int)Math.Min(count, 2L * bases.Length));
+                bases[filled++] = buffer[i];
+            }
+        }
+
+        return bases;
     }
 
     private static InvalidDataException UnexpectedEndOfFile(FaiEntry entry) =>
@@ -507,6 +608,39 @@ public sealed class IndexedFasta
 
     #region Index construction (htslib fai_build_core)
 
+    /// <summary>A stream whose first bytes were already read to detect compression; it need not be seekable.</summary>
+    private sealed class PrefixedStream(ReadOnlyMemory<byte> prefix, Stream rest) : Stream
+    {
+        private int _taken;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            if (_taken == prefix.Length)
+                return rest.Read(buffer);
+            int count = Math.Min(buffer.Length, prefix.Length - _taken);
+            prefix.Span.Slice(_taken, count).CopyTo(buffer);
+            _taken += count;
+            return count;
+        }
+
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     private enum ReadState
     {
         OutsideRecord,
@@ -651,7 +785,7 @@ public sealed class IndexedFasta
             }
             while ((c = Read()) >= 0);
 
-            _name = Encoding.UTF8.GetString([.. name]);
+            _name = DecodeName(name);
             if (c < 0)
                 throw Error($"The last record '{_name}' has no sequence");
             if (c != '\n')
@@ -661,6 +795,23 @@ public sealed class IndexedFasta
             _sequenceLength = _qualityLength = _lineBases = _lineBytes = 0;
             _sequenceOffset = _consumed;
             _lineNumber++;
+        }
+
+        /// <summary>
+        /// htslib keeps the name as a C string (a NUL ends it). Bytes that are not UTF-8 cannot be held in a string
+        /// unchanged, so they are refused.
+        /// </summary>
+        private string DecodeName(List<byte> name)
+        {
+            int nul = name.IndexOf(0);
+            try
+            {
+                return StrictUtf8.GetString([.. name], 0, nul < 0 ? name.Count : nul);
+            }
+            catch (DecoderFallbackException)
+            {
+                throw Error("A sequence name is not valid UTF-8");
+            }
         }
 
         /// <summary>Reads the rest of a line: bytes including the terminator (also at end of file) and graphic bytes.</summary>

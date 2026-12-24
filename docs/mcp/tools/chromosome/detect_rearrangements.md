@@ -35,14 +35,14 @@ unless the names are the same in both genomes.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.Rearrangements.cs#L56](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Rearrangements.cs#L56)
+- Source: [ChromosomeAnalyzer.Rearrangements.cs#L58](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Rearrangements.cs#L58)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `syntenyBlocks` | array | Yes | Synteny blocks (from `find_synteny_blocks`). Empty → no rearrangements. |
-| `gapAsymmetryRatio` | number | No | See Deletion and Insertion; default 2, at least 1. `1e300` gives SyRI's rule: only when the other distance is zero. |
+| `gapAsymmetryRatio` | number | No | See Deletion and Insertion; default 2, at least 1; use 5-7 for genomes of very different size. `1e300` gives SyRI's rule: only when the other distance is zero. |
 | `reportDivergedRegions` | boolean | No | Report `DivergedRegion` events; default false. |
 | `maxMergeDistance` | integer | No | Distance in bp from which blocks are not merged; default 500000. |
 
@@ -68,5 +68,5 @@ A single collinear forward block → `{ "items": [] }`.
 
 ## References
 
-- [ChromosomeAnalyzer.DetectRearrangements](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Rearrangements.cs#L56)
+- [ChromosomeAnalyzer.DetectRearrangements](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Rearrangements.cs#L58)
 - [find_synteny_blocks](find_synteny_blocks.md)

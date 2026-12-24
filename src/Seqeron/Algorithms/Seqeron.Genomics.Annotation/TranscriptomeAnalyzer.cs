@@ -845,30 +845,16 @@ public static partial class TranscriptomeAnalyzer
             double[] magnitudes = observed.Where(ofSign).Select(Math.Abs).Order().ToArray();
             if (magnitudes.Length == 0) continue;
 
-            // Index of the first of the ordered values that is not below the given one.
-            int LowerBound(double value)
-            {
-                int low = 0, high = magnitudes.Length;
-                while (low < high)
-                {
-                    int middle = (low + high) / 2;
-                    if (magnitudes[middle] < value) low = middle + 1;
-                    else high = middle;
-                }
-
-                return low;
-            }
-
             // reached[k]: null scores at least as large as exactly the k smallest observed ones.
             var reached = new long[magnitudes.Length + 1];
             foreach (double score in nullScores.SelectMany(s => s).Where(ofSign))
-                reached[LowerBound(Math.Abs(score) + ScoreRounding)]++;
+                reached[SortedSearch.LowerBound(magnitudes, Math.Abs(score) + ScoreRounding)]++;
             for (int k = magnitudes.Length - 1; k >= 0; k--) reached[k] += reached[k + 1];
 
             for (int s = 0; s < observed.Length; s++)
             {
                 if (!ofSign(observed[s])) continue;
-                int below = LowerBound(Math.Abs(observed[s]) - ScoreRounding);
+                int below = SortedSearch.LowerBound(magnitudes, Math.Abs(observed[s]) - ScoreRounding);
                 double nullFraction = reached[below + 1] / (double)reached[0];
                 double observedFraction = (magnitudes.Length - below) / (double)magnitudes.Length;
                 rates[s] = Math.Min(1, nullFraction / observedFraction);

@@ -16,9 +16,11 @@ public static partial class SequenceAssembler
         private readonly int[] _edges;
         private readonly BwaLrand48 _random;
         private readonly BwaMemOptions _options;
+        private readonly bool _skipSecondary;      // skip_secondary_: false for AlignmentMode::PacBio / Ont2D
 
-        public SpadesBwaMapper(SpadesDeGraph? g, BwaLrand48 random, BwaMemOptions? options = null)
+        public SpadesBwaMapper(SpadesDeGraph? g, BwaLrand48 random, BwaMemOptions? options = null, bool skipSecondary = true)
         {
+            _skipSecondary = skipSecondary;
             _g = g;
             _random = random;
             _options = options ?? BwaMemOptions.Default;
@@ -36,15 +38,19 @@ public static partial class SequenceAssembler
 
         /// <summary><c>BWAIndex::AlignSequence</c> (+ <c>GetMappingPath</c> with <c>skip_secondary_</c>): the mapping of a sequence as (edge, read k-mer range, edge k-mer range) in region order.</summary>
         public List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> AlignSequence(string seq, bool onlySimple = false)
+            => AlignSequenceWithQuality(seq, onlySimple).Select(m => (m.edge, m.initStart, m.initEnd, m.mapStart, m.mapEnd)).ToList();
+
+        /// <summary><see cref="AlignSequence"/> with the <c>MappingRange::quality</c> of each region (score per aligned read base).</summary>
+        public List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd, double quality)> AlignSequenceWithQuality(string seq, bool onlySimple = false)
         {
-            var result = new List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)>();
+            var result = new List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd, double quality)>();
             if (_index == null || _g == null) return result;
             var regions = _index.Align(seq, _options, _random.Next());
             int k = _g.K;
             bool isShort = seq.Length <= k;
             foreach (var a in regions)
             {
-                if (a.Secondary >= 0) continue;
+                if (_skipSecondary && a.Secondary >= 0) continue;
                 long qLen = a.QueryEnd - a.QueryBegin, rLen = a.ReferenceEnd - a.ReferenceBegin;
                 if (isShort)
                 {
@@ -76,15 +82,15 @@ public static partial class SequenceAssembler
                 if (MostlyInVertex(pos, pos + rLen, edgeLength, k)) continue;
                 if (!rev)
                 {
-                    result.Add((edge, a.QueryBegin, (int)initialEnd, (int)pos, (int)mappingEnd));
+                    result.Add((edge, a.QueryBegin, (int)initialEnd, (int)pos, (int)mappingEnd, (double)a.Score / (a.QueryEnd - a.QueryBegin)));
                 }
                 else
                 {
                     // Range(pos, mapping_end).Invert(edge length)
-                    result.Add((_g.Conj(edge), a.QueryBegin, (int)initialEnd, edgeLength - (int)mappingEnd, edgeLength - (int)pos));
+                    result.Add((_g.Conj(edge), a.QueryBegin, (int)initialEnd, edgeLength - (int)mappingEnd, edgeLength - (int)pos, (double)a.Score / (a.QueryEnd - a.QueryBegin)));
                 }
 
-                if (onlySimple && result.Count > 1) return new List<(int, int, int, int, int)>();
+                if (onlySimple && result.Count > 1) return new List<(int, int, int, int, int, double)>();
             }
 
             return result;

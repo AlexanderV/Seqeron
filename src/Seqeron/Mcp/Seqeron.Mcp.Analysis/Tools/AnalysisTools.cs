@@ -3235,17 +3235,28 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "generate_dot_plot", Title = "Comparative — Dot Plot", ReadOnly = true)]
-    [Description("Coordinates of matching k-mers between two sequences for dot-plot visualization.")]
+    [Description("Dot plot of two sequences. Default: word-match plot (EMBOSS dottup) - 0-based start pairs of exactly matching words, ignoring case; words with N (nucleotide) or X (protein) are skipped. With windowSize: windowed-score plot (EMBOSS dotmatcher, EDNAFULL / EBLOSUM62) - diagonal segments whose sliding-window score reaches the threshold; points is then empty.")]
     public static GenerateDotPlotResult GenerateDotPlot(
         [Description("Sequence 1.")] string sequence1,
         [Description("Sequence 2.")] string sequence2,
         [Description("Word size (default 10).")] int wordSize = 10,
-        [Description("Step size (default 1).")] int stepSize = 1)
+        [Description("Step size (default 1).")] int stepSize = 1,
+        [Description("Window length of the dotmatcher mode (dotmatcher default 10); omit for the word-match plot.")] int? windowSize = null,
+        [Description("Minimum window score in the dotmatcher mode (default 23).")] int threshold = 23)
     {
         if (string.IsNullOrEmpty(sequence1))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence1));
         if (string.IsNullOrEmpty(sequence2))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence2));
+
+        if (windowSize is int window)
+        {
+            var segments = global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .GenerateWindowedDotPlot(sequence1, sequence2, window, threshold)
+                .Select(s => new DotPlotSegmentItem(s.X, s.Y, s.Length))
+                .ToArray();
+            return new GenerateDotPlotResult([], segments);
+        }
 
         var points = global::Seqeron.Genomics.Analysis.ComparativeGenomics
             .GenerateDotPlot(sequence1, sequence2, wordSize, stepSize)

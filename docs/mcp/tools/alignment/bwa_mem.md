@@ -1,6 +1,6 @@
 # bwa_mem
 
-Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, NM, MD, AS, XS, SA, XA, supplementary and secondary records; give reads2 for paired-end mode (insert-size estimate mem_pestat, mate rescue mem_matesw, pairing mem_pair, pair MAPQ and flags, MC, TLEN). readType selects the -x presets pacbio, ont2d or intractg. Every record line was compared unchanged with the real binary on the frozen corpora (11,000 single reads, 300 long reads, 3,600 pairs; several option sets). No ALT contigs, no -p smart pairing. The index is built in memory on every call: intended for references up to a few megabases.
+Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, NM, MD, AS, XS, SA, XA, pa, XR, supplementary and secondary records; give reads2 for paired-end mode (insert-size estimate mem_pestat, mate rescue mem_matesw, pairing mem_pair, pair MAPQ and flags, MC, TLEN), or smartPairing (-p) for one interleaved read list. ALT contigs (altContigs or altFile, -j), header lines (-H, -R), reference comments (-V) and the files written by `bwa index` (indexPrefix) are supported. readType selects the -x presets pacbio, ont2d or intractg. Every record line was compared unchanged with the real binary on the frozen corpora. Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.
 
 ## Overview
 
@@ -14,7 +14,7 @@ Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and re
 
 ## Description
 
-Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, NM, MD, AS, XS, SA, XA, supplementary and secondary records; give reads2 for paired-end mode (insert-size estimate mem_pestat, mate rescue mem_matesw, pairing mem_pair, pair MAPQ and flags, MC, TLEN). readType selects the -x presets pacbio, ont2d or intractg. Every record line was compared unchanged with the real binary on the frozen corpora (11,000 single reads, 300 long reads, 3,600 pairs; several option sets). No ALT contigs, no -p smart pairing. The index is built in memory on every call: intended for references up to a few megabases.
+Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, NM, MD, AS, XS, SA, XA, pa, XR, supplementary and secondary records; give reads2 for paired-end mode (insert-size estimate mem_pestat, mate rescue mem_matesw, pairing mem_pair, pair MAPQ and flags, MC, TLEN), or smartPairing (-p) for one interleaved read list. ALT contigs (altContigs or altFile, -j), header lines (-H, -R), reference comments (-V) and the files written by `bwa index` (indexPrefix) are supported. readType selects the -x presets pacbio, ont2d or intractg. Every record line was compared unchanged with the real binary on the frozen corpora. Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.
 
 ## Core Documentation Reference
 
@@ -25,8 +25,8 @@ Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and re
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `referenceNames` | array | Yes | Reference names (SN), one per sequence. |
-| `referenceSequences` | array | Yes | Reference sequences. |
+| `referenceNames` | array | Yes | Reference names (SN), one per sequence; [] with indexPrefix. |
+| `referenceSequences` | array | Yes | Reference sequences; [] with indexPrefix. |
 | `reads` | array | Yes | Reads (mate 1 when reads2 is given). |
 | `reads2` | array | No | Mate 2 of each read (paired-end mode); omit for single-end. (default: null) |
 | `readNames` | array | No | Read names (a trailing /digit is removed); default read1, read2, ... (default: null) |
@@ -45,20 +45,33 @@ Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and re
 | `insertStandardDeviation` | number | No | -I standard deviation (10 % of the mean if omitted). (default: null) |
 | `batchBases` | integer | No | -K bases per batch for the insert-size estimate (default 10000000). (default: 10000000) |
 | `readGroupLine` | string | No | -R read group header line, e.g. '@RG\tID:x'. (default: null) |
+| `indexPrefix` | string | No | Prefix of an index written by `bwa index` (reads PREFIX.bwt .sa .pac .ann .amb .alt on the server); replaces referenceNames / referenceSequences. (default: null) |
+| `altContigs` | array | No | Names of the ALT contigs (in-memory index only). (default: null) |
+| `altFile` | string | No | Content of a bwa .alt file (SAM of the ALT contigs; in-memory index only). (default: null) |
+| `ignoreAlt` | boolean | No | -j: treat ALT contigs as part of the primary assembly (ignore .alt / altContigs). (default: false) |
+| `smartPairing` | boolean | No | -p smart pairing: adjacent reads with the same name in `reads` are pairs, the others single-end; needs readNames. (default: false) |
+| `headerLines` | array | No | -H header lines to insert, each starting with '@'; @SQ lines here replace the @SQ lines of the index. (default: null) |
+| `referenceCommentTag` | boolean | No | -V: the reference FASTA header comment in the XR tag. (default: false) |
+| `referenceComments` | array | No | FASTA header comment of each reference sequence (in-memory index only; an index on disk has its own). (default: null) |
+| `appendComment` | boolean | No | -C: append the read comment to every record. (default: false) |
+| `comments` | array | No | Read comments (text after the read name), for appendComment. (default: null) |
+| `comments2` | array | No | Comments of reads2. (default: null) |
+| `maxXaHits` | integer | No | -h INT: output all near-best hits in XA when there are at most this many (default 5). (default: null) |
+| `maxXaHitsAlt` | integer | No | -h INT,INT second value: the limit when the hits include an ALT contig (default 200; maxXaHits if that is given). (default: null) |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `header` | array | `@SQ` lines and the `@RG` line when given. |
-| `records` | array | One object per SAM record in bwa order: readIndex, mate (0 single end, 1 / 2), flag, referenceName, position, mapq, cigar, mateReferenceName, matePosition, templateLength, sequence, quality, editDistance, mismatchString, alignmentScore, suboptimalScore, sam (the whole line). |
+| `header` | array | `@SQ` lines (`AH:*` for ALT contigs), the `headerLines` and the `@RG` line; no `@PG`. |
+| `records` | array | One object per SAM record in bwa order: readIndex, mate (0 single end or a single read with smartPairing, 1 / 2), flag, referenceName, position, mapq, cigar, mateReferenceName, matePosition, templateLength, sequence, quality, editDistance, mismatchString, alignmentScore, suboptimalScore, sam (the whole line). |
 | `insertSizes` | array or null | Paired end: per batch the four orientations with failed, low, high, mean, standardDeviation. |
 
 ## Errors
 
 | Code | Message |
 |------|---------|
-| 4001 | Read names of a pair differ, quality length differs from the sequence, empty read, per-read arrays of a different length, or unknown readType |
+| 4001 | Read names of a pair differ, quality length differs from the sequence, empty read, per-read arrays of a different length, unknown readType, indexPrefix together with in-memory reference arguments, smartPairing with reads2 or without readNames, or unreadable / inconsistent index files |
 
 ## Examples
 

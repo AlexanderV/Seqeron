@@ -136,7 +136,24 @@ public static partial class StatisticsHelper
         return sd > 0 ? deviation / sd : 0;
     }
 
-    private static double TwoSidedNormalPValue(double z) => Erfc(Math.Abs(z) / Math.Sqrt(2));
+    /// <summary>P(|Z| ≥ |z|) of the standard normal distribution, accurate far into the tail.</summary>
+    public static double TwoSidedNormalPValue(double z) => Erfc(Math.Abs(z) / Math.Sqrt(2));
+
+    /// <summary>P(Z ≥ z) of the standard normal distribution, accurate far into the tail.</summary>
+    public static double NormalUpperTail(double z) => Erfc(z / Math.Sqrt(2)) / 2;
+
+    /// <summary>Scalar product of two vectors of equal length, summed in order.</summary>
+    /// <exception cref="ArgumentException">The lengths differ.</exception>
+    public static double DotProduct(double[] a, double[] b)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+        if (a.Length != b.Length)
+            throw new ArgumentException("The vectors must have the same length.", nameof(b));
+        double sum = 0;
+        for (int i = 0; i < a.Length; i++) sum += a[i] * b[i];
+        return sum;
+    }
 
     /// <summary>P(U ≥ u) for untied samples: the coefficients of the Gaussian binomial [n1+n2 choose n1].</summary>
     private static double MannWhitneyUpperTail(int u, int n1, int n2)

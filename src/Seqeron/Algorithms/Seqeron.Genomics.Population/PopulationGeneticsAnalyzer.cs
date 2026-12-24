@@ -688,7 +688,7 @@ public static partial class PopulationGeneticsAnalyzer
             ? 2 * lower
             : 2 * StatisticsHelper.RegularizedIncompleteBeta(Math.Clamp((dMax - d) / range, 0, 1), shapeA, shapeB);
 
-        return new TajimaTestResult(d, TwoSidedNormalPValue(d), pBeta);
+        return new TajimaTestResult(d, StatisticsHelper.TwoSidedNormalPValue(d), pBeta);
     }
 
     /// <summary>
@@ -3596,7 +3596,7 @@ public static partial class PopulationGeneticsAnalyzer
                     End: end,
                     Score: tajD,
                     TestType: "TajimasD",
-                    PValue: TwoSidedNormalPValue(tajD),
+                    PValue: StatisticsHelper.TwoSidedNormalPValue(tajD),
                     Interpretation: "Possible positive/purifying selection (excess rare variants)");
             }
 
@@ -3620,16 +3620,13 @@ public static partial class PopulationGeneticsAnalyzer
                     End: end,
                     Score: ihs,
                     TestType: "iHS",
-                    PValue: TwoSidedNormalPValue(ihs),
+                    PValue: StatisticsHelper.TwoSidedNormalPValue(ihs),
                     Interpretation: ihs > 0
                         ? "Positive selection on derived allele"
                         : "Positive selection on ancestral allele");
             }
         }
     }
-
-    /// <summary>Two-sided normal-tail P-value 2·Φ(−|z|) = erfc(|z|/√2), without cancellation in the tail.</summary>
-    private static double TwoSidedNormalPValue(double z) => StatisticsHelper.Erfc(Math.Abs(z) / Math.Sqrt(2));
 
     // ----- Canonical iHS pipeline (Voight et al. 2006; Sabeti et al. 2002; Szpiech & Hernandez 2014) -----
 

@@ -84,16 +84,16 @@
 **Purpose:** Detect ploidy level from normalized read depth data.
 
 **Algorithm Steps:**
-1. If empty input → return (2, 0) — default diploid, zero confidence
+1. If empty input → return (2, NaN) — default diploid, nothing measured
 2. Calculate **true median** from sorted depth values (average of two middle elements for even counts)
 3. Compute ratio: medianDepth / expectedDiploidDepth
 4. Estimate ploidy: round(ratio × 2)
 5. Clamp to [1, maxPloidy] (default 8)
-6. Calculate confidence: 1.0 − |ratio × 2 − ploidy| × 2
+6. Return ratio × 2 as `UnroundedPloidy`
 
 **Invariants:**
 - PloidyLevel ∈ [1, maxPloidy]
-- Confidence ∈ [0, 1]
+- PloidyLevel = clamp(round(UnroundedPloidy))
 - Diploid (ploidy=2): ratio ≈ 1.0
 - Tetraploid (ploidy=4): ratio ≈ 2.0
 
@@ -123,7 +123,7 @@
 | ID | Decision | Rationale |
 |----|----------|-----------|
 | DD1 | Empty chromosome input → empty karyotype, no aneuploidy | Graceful degradation for edge case |
-| DD2 | Empty depth input → (ploidy=2, confidence=0) | Diploid is most common default; zero confidence signals no data |
+| DD2 | Empty depth input → (ploidy=2, unrounded=NaN) | Diploid is most common default; NaN signals no data |
 | DD3 | Ploidy clamped to [1, maxPloidy], default 8 | Practical default, adjustable; higher ploidy exists in nature (plants, polytene chromosomes up to 1024-ploid per Wikipedia) but is outside typical analysis scope |
 | DD4 | Nullisomy (0 copies) needs `expectedAutosomes` | An absent chromosome can only be detected against a list of expected ones |
 | DD5 | Disomy (2 copies) is only aneuploidy in non-diploid contexts | In diploid organisms 2 copies is normal (never triggers); in polyploid contexts, 2 copies is correctly labeled Disomy per ISCN |
@@ -143,7 +143,7 @@
 
 ## Deviations and Assumptions
 
-- The confidence of `DetectPloidy` is a distance-to-integer score without a published source; it is documented as such.
+- The former confidence of `DetectPloidy`, a distance-to-integer score without a published source, was replaced by the unrounded value (2026-12).
 - Y without X (46,YY) is reported as `Nullisomy chrX`. Source: PMC9784364 (doi:10.2478/raon-2022-0038), full text read through Europe PMC
   2026-12-23: "46, YY embryos are presumed to be non-viable". The analogous rule for W without Z is an inference (the ZW
   homogametic parent always gives Z), not a quotation.

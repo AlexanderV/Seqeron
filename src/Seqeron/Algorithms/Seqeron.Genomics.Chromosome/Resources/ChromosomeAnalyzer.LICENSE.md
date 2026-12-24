@@ -21,7 +21,7 @@ nothing was copied from it.
 |--------|---------|----------|
 | quarTeT 1.3.1, https://github.com/aaranyue/quarTeT | MIT, Copyright (c) 2026 Yunzhi Lin | default limits of CentroMiner in `FindCentromereCandidates`; run for comparison |
 | teloscope 215ca96, https://github.com/vgl-hub/teloscope | MIT, Copyright (c) 2022 vgl-hub | documentation: minimum of four units in `FindInterstitialTelomericRepeats`; run for comparison |
-| Gao S et al. (2023), Genome Biol 24:58, doi:10.1186/s13059-023-02900-5, with Additional file 1 | CC BY 4.0 | method and pseudocode of `AnnotateHigherOrderRepeats`. The HiCAT program (GPL-2.0) was neither read nor run. |
+| Gao S et al. (2023), Genome Biol 24:58, doi:10.1186/s13059-023-02900-5, with Additional file 1 | CC BY 4.0 | method and pseudocode of `AnnotateHigherOrderRepeats`. The code of the HiCAT program (GPL-2.0) was not read; it was only run to compare results. |
 | Glunčić M et al. (2024), Int J Mol Sci 25:4395, doi:10.3390/ijms25084395 | CC BY 4.0 | definitions of variant and cascading copies; monomer order of Fig. S3 in a unit test |
 | Melters DP et al. (2013), Genome Biol 14:R10, doi:10.1186/gb-2013-14-1-r10 | CC BY 2.0 | ranking rule of `FindCentromereCandidates` |
 | Niimura Y, Gojobori T (2002), PNAS 99:797, PMC117385 | article, facts only | windows and mean GC contents of `PredictGBands` |

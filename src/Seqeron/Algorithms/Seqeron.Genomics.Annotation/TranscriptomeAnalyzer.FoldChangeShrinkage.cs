@@ -41,7 +41,7 @@ public static partial class TranscriptomeAnalyzer
 
     private static double FalseSignRate((double Mode, double Deviation) posterior) => posterior.Mode == 0
         ? 0.5
-        : StatisticsHelper.Erfc(Math.Abs(posterior.Mode / posterior.Deviation) / Math.Sqrt(2)) / 2;
+        : StatisticsHelper.NormalUpperTail(Math.Abs(posterior.Mode / posterior.Deviation));
 
     private static double[] SValues(double[] falseSignRates)
     {

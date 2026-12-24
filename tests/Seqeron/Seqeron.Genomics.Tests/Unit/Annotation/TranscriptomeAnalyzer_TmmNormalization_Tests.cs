@@ -81,4 +81,18 @@ public class TranscriptomeAnalyzer_TmmNormalization_Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => TranscriptomeAnalyzer.CalculateTmmFactors(samples, sumTrim: double.NaN));
         });
     }
+
+    [Test]
+    public void OneDominantGene_RoundingDoesNotSplitTheTiedLogRatios()
+    {
+        // All genes but one have the same count in both samples, so the effective library sizes are equal (Robinson and Oshlack 2010).
+        double[] reference = [.. Enumerable.Range(1, 20).Select(i => 37.0 * i)];
+        for (int extra = 1000; extra < 200_000; extra += 997)
+        {
+            double[] sample = [.. reference];
+            sample[7] += extra;
+            var factors = TranscriptomeAnalyzer.CalculateTmmFactors([reference, sample], referenceSample: 0);
+            Assert.That(factors[1] * sample.Sum() / (factors[0] * reference.Sum()), Is.EqualTo(1).Within(1e-9), $"{extra} more reads");
+        }
+    }
 }

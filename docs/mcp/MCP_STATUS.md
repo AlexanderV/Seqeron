@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 780 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 800 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 780 | 780 |
-| Schema+Binding tests | 780 | 780 |
-| Docs (.md + .mcp.json) | 780 | 780 |
+| Gold-standard binding | 800 | 800 |
+| Schema+Binding tests | 800 | 800 |
+| Docs (.md + .mcp.json) | 800 | 800 |
 
 ## Per-server summary
 
@@ -23,7 +23,7 @@
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 161 | 161/161 | 161/161 | 161/161 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 181 | 181/181 | 181/181 | 181/181 | ✅ done |
-| Chromosome | Seqeron.Mcp.Chromosome | 85 | 85/85 | 85/85 | 85/85 | ✅ done |
+| Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 29 | 29/29 | 29/29 | 29/29 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
@@ -595,7 +595,7 @@
 | 180 | `align_bisulfite_read_pairs` | ☑ | ☑ | ☑ |
 | 181 | `methylation_from_bisulfite_read_pairs` | ☑ | ☑ | ☑ |
 
-### Chromosome (Seqeron.Mcp.Chromosome) — 85 tools
+### Chromosome (Seqeron.Mcp.Chromosome) — 87 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -684,6 +684,8 @@
 | 83 | `find_collinear_blocks_within_genome` | ☑ | ☑ | ☑ |
 | 84 | `align_collinear_blocks` | ☑ | ☑ | ☑ |
 | 85 | `find_tandem_pairs` | ☑ | ☑ | ☑ |
+| 86 | `assess_busco_proteins_completeness` | ☑ | ☑ | ☑ |
+| 87 | `identify_arm_level_aneuploidy` | ☑ | ☑ | ☑ |
 
 ### Metagenomics (Seqeron.Mcp.Metagenomics) — 29 tools
 

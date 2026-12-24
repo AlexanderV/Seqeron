@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.AnnotateHigherOrderRepeats",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L101",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L123",
   "description": "Find every higher-order repeat (HOR) of an alpha-satellite array, best score first, including HORs with tandem repeats inside the unit and minor HORs (hierarchical tandem repeat mining, Gao et al. 2023). Near-identical monomers share a type number.",
   "inputSchema": {
     "type": "object",

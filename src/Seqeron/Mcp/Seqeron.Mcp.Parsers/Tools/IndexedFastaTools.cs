@@ -12,6 +12,7 @@ public partial class ParsersTools
 {
     private const string FaidxToolVersion = "1.0.0";
     private const string FaiSuffix = ".fai";
+    private const string GziSuffix = ".gzi";
     private const int DefaultMaxFaiEntries = 100;
     private const int MaxFaiEntriesLimit = 10_000;
 
@@ -20,13 +21,14 @@ public partial class ParsersTools
     private const int MaxRegionBasesLimit = WorkspaceTools.MaxReadBytesLimit;
 
     [McpServerTool(Name = "fasta_build_index", Title = "FASTA — Build .fai Index", ReadOnly = false)]
-    [Description("Index an uncompressed FASTA or FASTQ file of the workspace like 'samtools faidx' and write the .fai file into the workspace. Returns the handle of the .fai and the index entries (at most maxEntries). Refuses to replace an existing file unless overwrite is true. Research-grade, alpha, not for clinical or diagnostic use.")]
+    [Description("Index a FASTA or FASTQ file of the workspace (plain or BGZF-compressed by bgzip, not plain gzip) like 'samtools faidx' and write the .fai file, plus the .gzi block index of a BGZF file, into the workspace. Returns the handles and the index entries (at most maxEntries). Refuses to replace an existing file unless overwrite is true. Research-grade, alpha, not for clinical or diagnostic use.")]
     public static FastaIndexResult FastaBuildIndex(
         WorkspaceContext workspace,
-        [Description("Workspace handle (root-relative path, '/' separators) of the uncompressed FASTA or FASTQ file")] string fastaHandle,
+        [Description("Workspace handle (root-relative path, '/' separators) of the FASTA or FASTQ file, plain or BGZF-compressed")] string fastaHandle,
         [Description("Workspace handle of the .fai file to write; must end in '.fai' (default: fastaHandle + '.fai')")] string? faiHandle = null,
-        [Description("Replace the .fai file if it exists (default: false)")] bool overwrite = false,
-        [Description("Largest number of index entries to list in the result, 0 to 10000 (default: 100); the .fai file always holds all of them")] int maxEntries = DefaultMaxFaiEntries)
+        [Description("Replace the .fai and .gzi files if they exist (default: false)")] bool overwrite = false,
+        [Description("Largest number of index entries to list in the result, 0 to 10000 (default: 100); the .fai file always holds all of them")] int maxEntries = DefaultMaxFaiEntries,
+        [Description("BGZF input only: workspace handle of the .gzi file to write; must end in '.gzi' (default: fastaHandle + '.gzi')")] string? gziHandle = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentException.ThrowIfNullOrEmpty(fastaHandle);
@@ -35,25 +37,48 @@ public partial class ParsersTools
         string target = faiHandle ?? fastaHandle + FaiSuffix;
         if (!target.EndsWith(FaiSuffix, StringComparison.Ordinal) || string.Equals(target, fastaHandle, StringComparison.Ordinal))
             throw new ArgumentException($"faiHandle must end in '{FaiSuffix}' and differ from fastaHandle.", nameof(faiHandle));
+        string gziTarget = gziHandle ?? fastaHandle + GziSuffix;
+        if (!gziTarget.EndsWith(GziSuffix, StringComparison.Ordinal) || string.Equals(gziTarget, fastaHandle, StringComparison.Ordinal))
+            throw new ArgumentException($"gziHandle must end in '{GziSuffix}' and differ from fastaHandle.", nameof(gziHandle));
 
         return RecordCall(workspace, "fasta_build_index", call =>
         {
             FileHandle fasta = call.Input(fastaHandle);
             call.Param("faiHandle", target)
+                .Param("gziHandle", gziTarget)
                 .Param("overwrite", overwrite ? "true" : "false")
                 .Param("maxEntries", maxEntries.ToString(CultureInfo.InvariantCulture));
 
-            // A link could make the .fai name address the FASTA itself; never overwrite the input.
-            if (overwrite && FindFile(workspace, target) is { } existing && existing.Sha256 == fasta.Sha256)
-                throw new ArgumentException("faiHandle addresses a file with the content of the FASTA file.");
-
+            bool compressed = IsGzip(workspace, fastaHandle);
             IReadOnlyList<FaiEntry> index;
             using (Stream stream = workspace.Root.OpenRead(fastaHandle))
                 index = IndexedFasta.BuildIndex(stream);
 
+            // A link could make a target name address the FASTA itself; never overwrite the input. An existing .gzi is
+            // refused before the .fai is written, so a failed call leaves nothing behind.
+            foreach (string output in compressed ? new[] { target, gziTarget } : [target])
+            {
+                if (FindFile(workspace, output) is not { } existing)
+                    continue;
+                if (overwrite && existing.Sha256 == fasta.Sha256)
+                    throw new ArgumentException($"'{output}' addresses a file with the content of the FASTA file.");
+                if (!overwrite && output == gziTarget)
+                    throw new WorkspaceException(WorkspaceError.AlreadyExists, $"'{output}' already exists.");
+            }
+
             byte[] text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(IndexedFasta.WriteFai(index));
             FileHandle fai = workspace.Root.Write(target, text, overwrite);
             call.Output(fai.Path);
+
+            FileHandle? gzi = null;
+            if (compressed)
+            {
+                using var bytes = new MemoryStream();
+                using (Stream stream = workspace.Root.OpenRead(fastaHandle))
+                    GziIndex.Build(stream).Write(bytes);
+                gzi = workspace.Root.Write(gziTarget, bytes.ToArray(), overwrite);
+                call.Output(gzi.Value.Path);
+            }
 
             return new FastaIndexResult(
                 fasta,
@@ -62,19 +87,21 @@ public partial class ParsersTools
                 index.Count,
                 index.Sum(e => e.Length),
                 index.Take(maxEntries).ToList(),
-                index.Count > maxEntries);
+                index.Count > maxEntries,
+                gzi);
         });
     }
 
     [McpServerTool(Name = "fasta_fetch_region", Title = "FASTA — Fetch Region", ReadOnly = true)]
-    [Description("Fetch a region of an uncompressed FASTA or FASTQ file of the workspace like 'samtools faidx' (1-based, inclusive: name, name:start-end, name:start-, name:-end, {name}:start-end), optionally reverse complemented. Uses the .fai file if present, otherwise indexes in memory without writing. A region past the end is truncated; one starting past the end is empty. Research-grade, alpha, not for clinical or diagnostic use.")]
+    [Description("Fetch a region of a FASTA or FASTQ file of the workspace (plain or BGZF-compressed) like 'samtools faidx' (1-based, inclusive: name, name:start-end, name:start-, name:-end, {name}:start-end), optionally reverse complemented. Uses the .fai (and for BGZF the .gzi) file if present, otherwise indexes in memory without writing. A region past the end is truncated; one starting past the end is empty. Research-grade, alpha, not for clinical or diagnostic use.")]
     public static FastaRegionResult FastaFetchRegion(
         WorkspaceContext workspace,
-        [Description("Workspace handle (root-relative path, '/' separators) of the uncompressed FASTA or FASTQ file")] string fastaHandle,
+        [Description("Workspace handle (root-relative path, '/' separators) of the FASTA or FASTQ file, plain or BGZF-compressed")] string fastaHandle,
         [Description("samtools region string, e.g. 'chr1:1001-2000'; coordinates 1-based and inclusive")] string region,
         [Description("Return the reverse complement, as 'samtools faidx -i' (default: false)")] bool reverseComplement = false,
         [Description("Workspace handle of the .fai file (default: fastaHandle + '.fai' if it exists, else the index is built in memory)")] string? faiHandle = null,
-        [Description("Largest number of bases to return, 1 to 1048576 (default: 65536)")] int maxBases = DefaultMaxRegionBases)
+        [Description("Largest number of bases to return, 1 to 1048576 (default: 65536)")] int maxBases = DefaultMaxRegionBases,
+        [Description("BGZF input only: workspace handle of the .gzi file (default: fastaHandle + '.gzi' if it exists, else built in memory)")] string? gziHandle = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentException.ThrowIfNullOrEmpty(fastaHandle);
@@ -92,6 +119,11 @@ public partial class ParsersTools
             string? indexHandle = faiHandle
                 ?? (FindFile(workspace, fastaHandle + FaiSuffix) is null ? null : fastaHandle + FaiSuffix);
 
+            string? blockIndexHandle = gziHandle
+                ?? (IsGzip(workspace, fastaHandle) && FindFile(workspace, fastaHandle + GziSuffix) is not null
+                    ? fastaHandle + GziSuffix
+                    : null);
+
             using Stream stream = workspace.Root.OpenRead(fastaHandle);
             IReadOnlyList<FaiEntry> index;
             if (indexHandle is null)
@@ -105,7 +137,16 @@ public partial class ParsersTools
                 index = IndexedFasta.ReadFai(reader);
             }
 
-            string sequence = new IndexedFasta(stream, index).Fetch(region, reverseComplement);
+            GziIndex? gzi = null;
+            if (blockIndexHandle is not null)
+            {
+                call.Input(blockIndexHandle);
+                using Stream bytes = workspace.Root.OpenRead(blockIndexHandle);
+                gzi = GziIndex.Read(bytes);
+            }
+
+            // Without a .gzi the constructor builds the block offsets; plain gzip is refused there.
+            string sequence = new IndexedFasta(stream, index, gzi).Fetch(region, reverseComplement);
             bool truncated = sequence.Length > maxBases;
             return new FastaRegionResult(
                 region,
@@ -113,8 +154,15 @@ public partial class ParsersTools
                 sequence.Length,
                 truncated,
                 reverseComplement,
-                indexHandle);
+                indexHandle,
+                blockIndexHandle);
         });
+    }
+
+    private static bool IsGzip(WorkspaceContext workspace, string handle)
+    {
+        using Stream stream = workspace.Root.OpenRead(handle);
+        return stream.ReadByte() == 0x1f && stream.ReadByte() == 0x8b;
     }
 
     private static FileHandle? FindFile(WorkspaceContext workspace, string handle)
@@ -129,8 +177,8 @@ public partial class ParsersTools
         }
     }
 
-    // One provenance record per call. An unknown sequence name or an index that does not fit its file is an input
-    // error of the caller, so it is reported as ArgumentException (whose message reaches the MCP client).
+    // One provenance record per call. An unknown sequence name, an index that does not fit its file or a file that
+    // cannot be indexed is an input error of the caller, so it is reported as ArgumentException (whose message reaches the MCP client).
     private static T RecordCall<T>(WorkspaceContext workspace, string tool, Func<ToolCallScope, T> body)
     {
         using ToolCallScope call = workspace.BeginCall(tool, FaidxToolVersion);
@@ -143,7 +191,7 @@ public partial class ParsersTools
         catch (Exception e)
         {
             call.Fail(e);
-            if (e is KeyNotFoundException or InvalidDataException)
+            if (e is KeyNotFoundException or InvalidDataException or FormatException)
                 throw new ArgumentException(e.Message, e);
             throw;
         }
@@ -157,7 +205,8 @@ public record FastaIndexResult(
     int SequenceCount,
     long TotalLength,
     IReadOnlyList<FaiEntry> Entries,
-    bool EntriesTruncated);
+    bool EntriesTruncated,
+    FileHandle? Gzi = null);
 
 public record FastaRegionResult(
     string Region,
@@ -165,4 +214,5 @@ public record FastaRegionResult(
     int Length,
     bool Truncated,
     bool ReverseComplement,
-    string? IndexHandle);
+    string? IndexHandle,
+    string? GziHandle = null);

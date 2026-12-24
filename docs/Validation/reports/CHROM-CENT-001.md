@@ -183,6 +183,8 @@ family signals on worked examples plus a real negative case. No defect found; no
 - **Check.** On CHM13v2.0 chr21, chrX and chrY (0-28 Mb) the first candidate contains the live alpha-satellite array of the
   censat track. Details: [CHROM-CENT-001-Evidence.md](../../Evidence/CHROM-CENT-001-Evidence.md), "Review 2026-12".
 - **Limits.** The functional centromere is epigenetic; repeat-free centromeres and neocentromeres are not found.
+- **Item BB8.** Copies of the family monomer outside the tandem arrays belong to the regions (up to `MaxGap` beyond them); abundance
+  still counts the arrays. On chr21, chrX and chrY (0-28 Mb) the first candidates are the same and gain 0 to 340 bp.
 
 ## Historical note
 The prior round (2026-06-25, Levan focus) found and fully fixed a real defect in

@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.DetectPloidy",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L345",
-  "description": "Detect ploidy level from read depths on the scale of a known diploid depth; returns ploidy and a confidence in [0, 1].",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L346",
+  "description": "Detect ploidy level from read depths on the scale of a known diploid depth: round(2 * median / diploid depth). Returns the ploidy and the value before rounding (null for empty input). Depths normalized by their own mean always give 2.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -20,9 +20,9 @@
     "type": "object",
     "properties": {
       "ploidyLevel": { "type": "integer", "description": "round(median/expected * 2), rounded half-to-even, clamped to [1, maxPloidy]." },
-      "confidence": { "type": "number", "description": "1 - 2*|2*ratio - ploidy|, clamped at 0; a distance-to-integer score, not a probability." }
+      "unroundedPloidy": { "type": ["number", "null"], "description": "2 * median / expected; null for empty input." }
     },
-    "required": ["ploidyLevel", "confidence"]
+    "required": ["ploidyLevel", "unroundedPloidy"]
   },
   "errors": [
     { "code": 1001, "message": "Normalized depths cannot be null" },
@@ -31,7 +31,7 @@
     { "code": 1004, "message": "Depths must be finite and non-negative" }
   ],
   "examples": [
-    { "name": "Diploid", "input": { "normalizedDepths": [1.0, 1.0, 1.0], "expectedDiploidDepth": 1.0 }, "output": { "ploidyLevel": 2, "confidence": 1.0 } },
-    { "name": "Tetraploid", "input": { "normalizedDepths": [2.0, 2.0, 2.0], "expectedDiploidDepth": 1.0 }, "output": { "ploidyLevel": 4, "confidence": 1.0 } }
+    { "name": "Diploid", "input": { "normalizedDepths": [1.0, 1.0, 1.0], "expectedDiploidDepth": 1.0 }, "output": { "ploidyLevel": 2, "unroundedPloidy": 2.0 } },
+    { "name": "Tetraploid", "input": { "normalizedDepths": [2.0, 2.0, 2.0], "expectedDiploidDepth": 1.0 }, "output": { "ploidyLevel": 4, "unroundedPloidy": 4.0 } }
   ]
 }

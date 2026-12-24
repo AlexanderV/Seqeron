@@ -169,8 +169,8 @@ public static partial class TranscriptomeAnalyzer
                 ratio = Math.Abs(PsiDifference(best.X)) > threshold ? Math.Max(0, 2 * (best.Value - nullMaximum)) : 0;
             }
 
-            double sd1 = ReportedSd(Limit(best.X[A], MaxLogitSd).Value);
-            double b = Limit(best.X[B], MaxLogitSd).Value, d = Limit(best.X[D], MaxLogitSd).Value;
+            var (a, b, d) = Deviations(best.X);
+            double sd1 = ReportedSd(a);
             double sd2 = ReportedSd(Math.Sqrt(b * b + d * d));
             return new SplicingLikelihoodRatioResult(
                 _eventId,
@@ -232,6 +232,13 @@ public static partial class TranscriptomeAnalyzer
                 starts.Add((side, With(free, A, Math.CopySign(Math.Abs(free[A]) + gap, free[A]))));
             if (_variable2)
                 starts.Add((side, With(free, D, Math.CopySign(Math.Abs(free[D]) + gap, free[D]))));
+            // With pairs also by the largest variance and a correlation near ±1, a maximum that the other starts do not lead to.
+            foreach (double correlation in _correlated ? [-0.99, 0.99] : Array.Empty<double>())
+            {
+                starts.Add((side, [free[Mean1], free[Mean2], Math.Max(1, Math.Abs(free[A])), correlation * MaxLogitSd,
+                    Math.Sqrt(1 - correlation * correlation) * MaxLogitSd]));
+            }
+
             if (threshold > 0)
                 starts.Add((-side, free));
 
@@ -293,6 +300,16 @@ public static partial class TranscriptomeAnalyzer
             return (limit * t, 1 - t * t);
         }
 
+        /// <summary>
+        /// Standard deviations of the two conditions as (a) and (b, d), cut off at the largest one allowed. Beyond it the likelihood
+        /// is constant in the size but not in the ratio of b and d, so that the correlation can still be fitted there.
+        /// </summary>
+        private static (double A, double B, double D) Deviations(double[] x)
+        {
+            double factor = Math.Min(1, MaxLogitSd / Math.Sqrt(x[B] * x[B] + x[D] * x[D]));
+            return (Math.Clamp(x[A], -MaxLogitSd, MaxLogitSd), factor * x[B], factor * x[D]);
+        }
+
         /// <summary>Inverse of <see cref="Limit"/> for a group mean.</summary>
         private static double Unlimit(double mean) =>
             MaxLogitMean * Math.Atanh(Math.Clamp(mean / MaxLogitMean, -1 + 1e-9, 1 - 1e-9));
@@ -310,9 +327,7 @@ public static partial class TranscriptomeAnalyzer
         /// <summary>Log-likelihood at two group means and the (co)variance parameters of <paramref name="x"/>.</summary>
         private double LogLikelihood(double mean1, double mean2, double[] x, double[] gradient)
         {
-            var (a, da) = Limit(x[A], MaxLogitSd);
-            var (b, db) = Limit(x[B], MaxLogitSd);
-            var (d, dd) = Limit(x[D], MaxLogitSd);
+            var (a, b, d) = Deviations(x);
 
             Array.Clear(gradient);
             double value = 0;
@@ -329,9 +344,18 @@ public static partial class TranscriptomeAnalyzer
                     value += SingleLogLikelihood(counts, mean2, d, gradient, Mean2, D);
             }
 
-            gradient[A] *= _variable1 ? da : 0;
-            gradient[B] *= _correlated ? db : 0;
-            gradient[D] *= _variable2 ? dd : 0;
+            double sd2 = Math.Sqrt(x[B] * x[B] + x[D] * x[D]);
+            if (sd2 > MaxLogitSd)
+            {
+                // Only the part of the gradient across (b, d) is left.
+                double across = (x[D] * gradient[B] - x[B] * gradient[D]) * MaxLogitSd / (sd2 * sd2 * sd2);
+                gradient[B] = across * x[D];
+                gradient[D] = -across * x[B];
+            }
+
+            gradient[A] *= _variable1 && Math.Abs(x[A]) <= MaxLogitSd ? 1 : 0;
+            gradient[B] *= _correlated ? 1 : 0;
+            gradient[D] *= _variable2 ? 1 : 0;
             return value;
         }
 
@@ -347,8 +371,22 @@ public static partial class TranscriptomeAnalyzer
         private static double PairLogLikelihood(
             Counts first, Counts second, double mean1, double mean2, double a, double b, double d, double[] gradient)
         {
+            if (first.Total == 0 || second.Total == 0)
+            {
+                // Only the marginal distribution of the other replicate matters.
+                if (second.Total == 0)
+                    return SingleLogLikelihood(first, mean1, a, gradient, Mean1, A);
+                double sd = Math.Sqrt(b * b + d * d);
+                var m = Marginal(second, mean2, sd);
+                gradient[Mean2] += m.Slope;
+                gradient[B] += sd == 0 ? 0 : m.SdSlope * b / sd;
+                gradient[D] += sd == 0 ? 0 : m.SdSlope * d / sd;
+                return m.Value;
+            }
+
             var average = new double[ParameterCount];
-            var (value, total) = IntegrateNormal(Math.Max(Math.Abs(a), Math.Abs(b)), u =>
+            var nodes = new NodeScale(Center(first, mean1, a), Math.Abs(a), Center(second, mean2, b), Math.Abs(b));
+            var (value, total) = IntegrateNormal(nodes, u =>
             {
                 var one = first.LogLikelihood(mean1 + a * u);
                 var two = Marginal(second, mean2 + b * u, d);
@@ -367,6 +405,9 @@ public static partial class TranscriptomeAnalyzer
             return value;
         }
 
+        /// <summary>The u at which mean + sd·u is the logit PSI that the counts suggest.</summary>
+        private static double Center(Counts counts, double mean, double sd) => sd == 0 ? 0 : (counts.RoughLogit - mean) / sd;
+
         /// <summary>
         /// ln ∫ L(mean + sd·u) φ(u) du of one replicate, its first and second derivative in the mean, and its derivative in sd.
         /// </summary>
@@ -379,7 +420,7 @@ public static partial class TranscriptomeAnalyzer
             }
 
             double slope = 0, square = 0, sdSlope = 0;
-            var (value, total) = IntegrateNormal(Math.Abs(sd), u =>
+            var (value, total) = IntegrateNormal(new NodeScale(Center(counts, mean, sd), Math.Abs(sd)), u =>
             {
                 var l = counts.LogLikelihood(mean + sd * u);
                 return (l.Value, sd * l.Slope, sd * sd * l.Curvature, l.Slope, l.Curvature, 0);
@@ -395,62 +436,121 @@ public static partial class TranscriptomeAnalyzer
 
         /// <summary>
         /// ln ∫ exp(g(u)) φ(u) du for a concave g, by the trapezoidal rule around the maximum; <paramref name="visit"/> gets every
-        /// node with its weight; divided by the returned sum of the weights, the weights are those of the density. The rule converges exponentially for an analytic integrand that vanishes at both
-        /// ends, so a step of 0.85 times the width of the peak suffices, and of 0.5 on the logit scale, the length over
-        /// which the binomial likelihood varies.
+        /// node with its weight; divided by the returned sum of the weights, the weights are those of the density. The rule
+        /// converges exponentially for an analytic integrand that vanishes at both ends. The node positions follow
+        /// <see cref="NodeScale"/>, so that a large variance does not need many nodes.
         /// </summary>
-        /// <param name="scale">Logits per unit of u.</param>
+        /// <param name="nodes">Places at which g changes faster than the normal density.</param>
         /// <param name="evaluate">g, its first two derivatives, and values passed on to <paramref name="visit"/>.</param>
         private static (double Value, double TotalWeight) IntegrateNormal(
-            double scale,
+            NodeScale nodes,
             Func<double, (double Value, double Slope, double Curvature, double, double, double)> evaluate,
             Action<double, double, (double, double, double, double, double, double)> visit)
         {
             const double negligible = 32; // e⁻³² of the peak
 
-            // g(u) − u²/2 is strictly concave: Newton's method inside a bracket finds the maximum.
-            double low = double.NegativeInfinity, high = double.PositiveInfinity, mode = 0;
+            // The maximum solves u = g'(u). g' decreases, so u lies between 0 and g'(0): Newton's method inside this bracket,
+            // with a bisection whenever a step is not much smaller than the one before.
+            double mode = 0, previous = double.PositiveInfinity;
             var peak = evaluate(0);
-            for (int i = 0; i < 100; i++)
+            double low = Math.Min(0, peak.Slope), high = Math.Max(0, peak.Slope);
+            for (int i = 0; i < 200; i++)
             {
-                double slope = peak.Slope - mode;
+                double slope = peak.Slope - mode, width = 1 / Math.Sqrt(1 - peak.Curvature);
                 if (slope > 0) low = mode; else high = mode;
-                double next = mode + slope / (1 - peak.Curvature);
-                if (next <= low || next >= high)
-                    next = double.IsFinite(low) && double.IsFinite(high) ? (low + high) / 2 : mode + slope;
-                bool found = Math.Abs(next - mode) < 1e-3 / Math.Sqrt(1 - peak.Curvature);
+                double next = mode + slope * width * width;
+                if (!(next >= low && next <= high && Math.Abs(next - mode) <= previous / 2))
+                    next = (low + high) / 2;
+                previous = Math.Abs(next - mode);
                 mode = next;
                 peak = evaluate(mode);
-                if (found)
+                if (previous < 1e-3 * width)
                     break;
             }
 
-            double step = Math.Min(0.85 / Math.Sqrt(1 - peak.Curvature), 0.5 / scale);
+            nodes = nodes.ForPeak(1 / Math.Sqrt(1 - peak.Curvature));
             double height = peak.Value - mode * mode / 2;
-            double total = 1;
-            visit(mode, 1, peak);
+            double total = 1 / nodes.Slope(mode);
+            visit(mode, total, peak);
             foreach (int direction in new[] { -1, 1 })
             {
                 double drop = 0, u = mode;
                 while (drop <= negligible)
                 {
-                    u += direction * step;
+                    u = nodes.Next(u, direction);
                     var node = evaluate(u);
                     drop = height - (node.Value - u * u / 2);
-                    double weight = Math.Exp(-drop);
+                    double weight = Math.Exp(-drop) / nodes.Slope(u);
                     total += weight;
                     visit(u, weight, node);
                 }
             }
 
-            return (height + Math.Log(total * step / Math.Sqrt(2 * Math.PI)), total);
+            return (height + Math.Log(total / Math.Sqrt(2 * Math.PI)), total);
+        }
+
+        /// <summary>
+        /// Positions of integration nodes: neighbours differ by 1 in s(u) = Density·u + Σ NodesPerWidth·asinh(z), where z is the distance to
+        /// a centre in units of Width logits. At a centre, where a binomial likelihood changes over about one logit, the step is
+        /// 0.42 logits or less; far from it, where the likelihood is log-linear, the step grows to that of the normal density.
+        /// </summary>
+        /// <param name="Center1">First centre.</param>
+        /// <param name="Scale1">Logits per unit of u at the first centre.</param>
+        /// <param name="Center2">Second centre.</param>
+        /// <param name="Scale2">Logits per unit of u at the second centre; 0 without one.</param>
+        /// <param name="Density">Nodes per unit of u far from the centres.</param>
+        private readonly record struct NodeScale(double Center1, double Scale1, double Center2 = 0, double Scale2 = 0, double Density = 0)
+        {
+            private const double Width = 3, NodesPerWidth = Width / 0.42;
+
+            /// <summary>Steps of 0.7 times the width of the peak; a centre matters when such a step is too long for it.</summary>
+            public NodeScale ForPeak(double width)
+            {
+                double step = 0.7 * width, limit = Width / NodesPerWidth;
+                double Relevant(double scale) => scale * step > limit ? scale : 0;
+                return this with { Density = 1 / step, Scale1 = Relevant(Scale1), Scale2 = Relevant(Scale2) };
+            }
+
+            public double Slope(double u) => Density + Slope(u, Center1, Scale1) + Slope(u, Center2, Scale2);
+
+            private static double Slope(double u, double center, double scale)
+            {
+                if (scale == 0)
+                    return 0;
+                double z = (u - center) * scale / Width;
+                return NodesPerWidth * scale / Width / Math.Sqrt(1 + z * z);
+            }
+
+            private double Position(double u) => Density * u
+                + NodesPerWidth * (Math.Asinh((u - Center1) * Scale1 / Width) + Math.Asinh((u - Center2) * Scale2 / Width));
+
+            /// <summary>The node after <paramref name="u"/>, by Newton's method inside a bracket.</summary>
+            public double Next(double u, int direction)
+            {
+                if (Scale1 == 0 && Scale2 == 0)
+                    return u + direction / Density;
+                double target = Position(u) + direction, inner = u, outer = u + direction / Density;
+                double next = u + direction / Slope(u + direction / (2 * Slope(u)));
+                for (int i = 0; i < 100; i++)
+                {
+                    double error = Position(next) - target;
+                    if (error * direction > 0) outer = next; else inner = next;
+                    next -= error / Slope(next);
+                    if ((next - inner) * direction < 0 || (outer - next) * direction < 0)
+                        next = (inner + outer) / 2;
+                    else if (Math.Abs(error) < 1e-6) // the next error is of the order of its square
+                        break;
+                }
+
+                return next;
+            }
         }
 
         /// <summary>Quasi-Newton (BFGS) maximisation; the gradient is written to the second argument of the function.</summary>
         private static (double Value, double[] X) Maximize(Func<double[], double[], double> function, double[] start)
         {
             const int maximumIterations = 200;
-            const double gradientTolerance = 1e-7, valueTolerance = 1e-13, longestStep = 2;
+            const double gradientTolerance = 1e-7, valueTolerance = 1e-9, rounding = 1e-15, longestStep = 2;
 
             int n = start.Length;
             var x = (double[])start.Clone();
@@ -482,7 +582,7 @@ public static partial class TranscriptomeAnalyzer
                     nextValue = double.NegativeInfinity;
                 }
 
-                if (double.IsNegativeInfinity(nextValue) || nextValue - value <= valueTolerance * (1 + Math.Abs(value)))
+                if (double.IsNegativeInfinity(nextValue) || nextValue - value <= valueTolerance + rounding * Math.Abs(value))
                 {
                     if (nextValue > value)
                         (value, x, gradient) = (nextValue, next, nextGradient);
@@ -518,14 +618,6 @@ public static partial class TranscriptomeAnalyzer
             }
 
             return (value, x);
-        }
-
-        private static double Dot(double[] a, double[] b) => a.Zip(b, (p, q) => p * q).Sum();
-
-        private static double[] Multiply(double[,] matrix, double[] vector)
-        {
-            int n = vector.Length;
-            return Enumerable.Range(0, n).Select(i => Enumerable.Range(0, n).Sum(j => matrix[i, j] * vector[j])).ToArray();
         }
 
         /// <summary>Counts of one replicate; the offset is ln(inclusion length / skipping length).</summary>
