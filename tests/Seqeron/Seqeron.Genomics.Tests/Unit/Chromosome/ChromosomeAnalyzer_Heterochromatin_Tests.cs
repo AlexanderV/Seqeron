@@ -35,13 +35,51 @@ public class ChromosomeAnalyzer_Heterochromatin_Tests
                 (16529, 19454, HeterochromatinType.GammaSatellite),
                 (19785, 22179, HeterochromatinType.OtherCentromericSatellite),
                 // ct_1_7 (centromeric transition, no satellite) at 22400-25400 gives nothing.
-                (25638, 30601, HeterochromatinType.HumanSatellite1B),
+                (25638, 30596, HeterochromatinType.HumanSatellite1B),
                 (30805, 34893, HeterochromatinType.AlphaSatellite)
             }));
 
             // Equally good decompositions differ by single bases, which can bring a copy at 65 % identity in or out.
             int[] repeatLengths = [2949, 3069, 3006, 2885, 2500, 2925, 2394, 3976, 4088];
             Assert.That(regions.Select(r => r.RepeatLength), Is.EqualTo(repeatLengths).Within(200));
+        });
+    }
+
+    // One 3-kb slice per repeat; annotated name in brackets. Coordinates: heterochromatin_oracle.py regions.
+    [TestCase("censat_13_27", 293, 2887, 2373)] // SST1
+    [TestCase("censat_14_4", 33, 2977, 2944)]   // ULTRA_novelSat: Walusat
+    // NovelTandem: teucer. The oracle gives 2285: two 181-base copies have 65.02 % identity in the best-scoring alignment used
+    // here and 64.4 % in the minimum-edit alignment of the oracle.
+    [TestCase("censat_7_2", 146, 2917, 2647)]
+    [TestCase("censat_13_10", 0, 2934, 2402)]   // rnd-1_family-0: erinome
+    [TestCase("censat_1_19", 0, 3000, 3000)]    // rnd-6_family-4384: TIFr
+    [TestCase("censat_2_4", 0, 3000, 3000)]     // CCAAGCCAGn
+    [TestCase("censat_3_6", 96, 2889, 2711)]    // ACRO_Composite
+    [TestCase("censat_Y_1", 0, 3000, 3000)]     // GAP_chrX_61bp: kalyke
+    public void FindHeterochromatinRegions_OtherSatellitesOfChm13_AreFound(string slice, int start, int end, int repeatLength)
+    {
+        var region = FindHeterochromatinRegions(Slice(slice)).Single();
+
+        // Equally good decompositions differ by a few bases.
+        Assert.Multiple(() =>
+        {
+            Assert.That(region.Type, Is.EqualTo(HeterochromatinType.OtherCentromericSatellite));
+            Assert.That(region.Start, Is.EqualTo(start).Within(10));
+            Assert.That(region.End, Is.EqualTo(end).Within(10));
+            Assert.That(region.RepeatLength, Is.EqualTo(repeatLength).Within(200));
+        });
+    }
+
+    // CHM13 gamma satellite chr8:46497356-46500356 without its last 700 bases: 2.2 kb of copies.
+    [Test]
+    public void FindHeterochromatinRegions_DefaultMinimum_KeepsSmallGammaSatelliteArrays()
+    {
+        string array = Slice("gsat_8_6")[..2300];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(FindHeterochromatinRegions(array).Single().Type, Is.EqualTo(HeterochromatinType.GammaSatellite));
+            Assert.That(FindHeterochromatinRegions(array[..1900]), Is.Empty);
         });
     }
 

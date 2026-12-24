@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.FindAdapterMatch",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L341",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L345",
   "description": "Finds the best-matching adapter in one read without trimming (cutadapt MultipleAdapters.match_to): highest score, then fewest errors, then the first adapter; the match carries the adapter index, read/adapter coordinates, score and errors. Adapter notation, error rate (-e 0.1), minimum overlap (-O 3), indels and wildcards as in trim_adapters; null match = no adapter fits.",
   "inputSchema": {
     "type": "object",

@@ -5,8 +5,8 @@
     {
       Start: 11,
       End: 28,
-      RegionType: Proline-rich,
-      Confidence: 0.48014140153878154,
+      RegionType: ProlineRich,
+      ScoreMargin: 0.21990476190476194,
       MeanScore: 0.761904761904762
     }
   ]

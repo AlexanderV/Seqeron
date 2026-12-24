@@ -1,8 +1,8 @@
 #!/bin/bash
 # Runs the generators and the executed Arriba v2.5.1 code behind the arriba_*, eml4_alk_* and fusion_transcripts_* files of this directory and compares the result with the stored file (see README.md).
 # Usage: run_arriba_oracles.sh <checkout of suhrig/arriba at v2.5.1> <work directory> <oracle> ...
-# Oracles: low_entropy event_filters read_filters coverage_stages genomic_support find_fusions chain pipeline frames biopython transcripts pfam eml4_alk; the last two take the domain file of the Arriba release
-# from $PFAM_GFF3, pipeline takes the source directories of htslib 1.22.1 and hat-trie 0.6.0 from $HTSLIB and $HAT_TRIE.
+# Oracles: low_entropy event_filters read_filters coverage_stages genomic_support find_fusions chain pipeline output frames biopython transcripts pfam eml4_alk; the last two take the domain file of the Arriba release
+# from $PFAM_GFF3, pipeline and output take the source directories of htslib 1.22.1 and hat-trie 0.6.0 from $HTSLIB and $HAT_TRIE.
 set -e
 here=$(cd "$(dirname "$0")" && pwd); arriba=$(cd "$1" && pwd); mkdir -p "$2"; work=$(cd "$2" && pwd); shift 2; cd "$work"
 py() { python3 -I "$here/$1" "${@:2}"; }
@@ -15,11 +15,13 @@ harness() { local name; name=$(basename "$1" .cpp); g++ $F "$here/$1" "${@:2}" l
 # output_fusions.cpp with a replaceable pileup function; "by_id" also orders the isoform maps of get_transcripts by transcript id instead of by address
 transcript_objects() {
 	[ -f original.o ] || { g++ $F -Dpileup_chimeric_alignments=real_pileup_chimeric_alignments -c "$arriba/source/output_fusions.cpp" -o original.o; objcopy --weaken original.o; }
-	[ -f by_id.o ] || {
-		sed -E 's/^\tunordered_map<transcript_t,(unsigned int|bool)> (score|peak_score|is_coding_at_breakpoint|transcribed_utr_bases);/\tmap<transcript_t,\1,ById> \2;/
-			s/^void get_transcripts\(/struct ById { bool operator()(const transcript_t a, const transcript_t b) const { return a->id < b->id; } };\n&/' "$arriba/source/output_fusions.cpp" > by_id.cpp
-		[ "$(grep -c ',ById> ' by_id.cpp)" = 4 ]
-		g++ $F -Dpileup_chimeric_alignments=real_pileup_chimeric_alignments -c by_id.cpp -o by_id.o; objcopy --weaken by_id.o; }
+	[ -f by_id.o ] || { by_id_source; g++ $F -Dpileup_chimeric_alignments=real_pileup_chimeric_alignments -c by_id.cpp -o by_id.o; objcopy --weaken by_id.o; }
+}
+
+by_id_source() {
+	sed -E 's/^\tunordered_map<transcript_t,(unsigned int|bool)> (score|peak_score|is_coding_at_breakpoint|transcribed_utr_bases);/\tmap<transcript_t,\1,ById> \2;/
+		s/^void get_transcripts\(/struct ById { bool operator()(const transcript_t a, const transcript_t b) const { return a->id < b->id; } };\n&/' "$arriba/source/output_fusions.cpp" > by_id.cpp
+	[ "$(grep -c ',ById> ' by_id.cpp)" = 4 ]
 }
 
 compare() { # <stored file>: the text, not the gzip container
@@ -52,6 +54,13 @@ for oracle in "$@"; do case "$oracle" in
 		(for range in "0 1000" "2944 1" "1000000 1"; do "$here/run18.sh" "$arriba" "${HTSLIB:?source directory of htslib 1.22.1}" "${HAT_TRIE:?source directory of hat-trie 0.6.0}" lib18 $range; done) | py select18.py arriba_pipeline_oracle.txt.gz \
 			63 165 167 177 179 198 206 238 263 292 325 359 360 372 399 477 519 535 606 622 738 798 821 872 907 962 982 994 2944 1000000
 		compare arriba_pipeline_oracle.txt.gz ;;
+	output) # the output files; the second run visits the isoforms by transcript id
+		: "${HTSLIB:?source directory of htslib 1.22.1}" "${HAT_TRIE:?source directory of hat-trie 0.6.0}"; by_id_source
+		g++ -std=c++11 -O2 -w -I"$HTSLIB/htslib" -I"$HTSLIB" -I"$HAT_TRIE/include/tsl" -I"$arriba/source" -c by_id.cpp -o by_id19.o
+		known="63 165 167 177 179 198 206 238 263 292 325 359 360 372 399 477 519 535 606 622 738 821 907 962 982 994 2944 1000000 2002104"
+		ranges() { for n in $known; do echo "$n 1"; done; for n in 2000000 2001000 2002000; do echo "$n 400"; done; }
+		(ranges | while read -r range; do "$here/run18.sh" "$arriba" "$HTSLIB" "$HAT_TRIE" lib18 $range rows; OUTPUT_FUSIONS="$work/by_id19.o" "$here/run18.sh" "$arriba" "$HTSLIB" "$HAT_TRIE" lib19 $range rows; done) | py select19.py arriba_output_oracle.txt.gz $known
+		compare arriba_output_oracle.txt.gz ;;
 	frames) # vectors in OncologyAnalyzer_ArribaFrameOracle_Tests.cs
 		transcript_objects; harness harness5.cpp original.o
 		for seed in 3 4 5; do py gen5.py $seed 4000 frames$seed; ./harness5 frames$seed > frames$seed/out.tsv; done

@@ -23,6 +23,9 @@ Checks: 66 sequences and 511 terminal tracts equal to compiled seqtk; 180 inters
 edges that differ by partial units only; 400 random sequences equal to a definition-based oracle
 (`tools/review/oracles/B19/telo_interstitial_oracle.py`). About 50 bp lost per division: Levy et al. 1992.
 
+Round 2 (item BB10): `minTelomereLength` defaults to 300 as in teloscope (500 had no source); `criticalLength` 3000 is the limit for short telomeres
+in HT Q-FISH studies of human blood; `referenceRatio` and `referenceLength` are required, because 7000 bp was a placeholder.
+
 ---
 
 *Earlier report (2026-06-24), superseded:*

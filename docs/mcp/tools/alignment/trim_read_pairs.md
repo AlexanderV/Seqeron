@@ -18,7 +18,7 @@ The cutadapt 4.4 read-processing pipeline for single-end and paired-end reads in
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.CutadaptPipeline.cs#L148](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.CutadaptPipeline.cs#L148)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.CutadaptPipeline.cs#L170](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.CutadaptPipeline.cs#L170)
 - Algorithm: [Quality Trimming](../../../algorithms/Assembly/Quality_Trimming.md)
 
 ## Input Schema
@@ -80,6 +80,7 @@ The cutadapt 4.4 read-processing pipeline for single-end and paired-end reads in
 | `infoText` | string | `--info-file` text (with infoFile). |
 | `restText` | string | `--rest-file` text (with restFile). |
 | `wildcardText` | string | `--wildcard-file` text (with wildcardFile). |
+| `reportText` | string | With report: cutadapt's statistics report (full text, minimal two lines, or the statistics part of the JSON report). |
 
 
 ## Errors

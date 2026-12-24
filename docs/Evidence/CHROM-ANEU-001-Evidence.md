@@ -83,8 +83,7 @@ Classification requires dominant copy number across chromosome (default ≥80% o
 
 From implementation analysis:
 - Copy number capped at `maxCopyNumber` (default 10; repository choice, CNVkit has no cap)
-- Confidence = 1 - min(1, |implied - observed|)
-  - where implied = (p·copyNumber + (1−p)·x)/ploidy (= copyNumber/2 by default), observed = 2^logRatio
+- `UnroundedCopyNumber` = the value before rounding and capping, as `cnvlib/call.py` computes it (`absolute_clonal`, rounded only at the end)
 - minFraction = 0.8: arm-level cutoff of Taylor et al. 2018 (see §9)
 
 ---
@@ -116,7 +115,7 @@ From implementation analysis:
 | Invariant | Source |
 |-----------|--------|
 | CopyNumber ∈ [0, maxCopyNumber] | Implementation (capped) |
-| Confidence ∈ [0, 1] | Implementation |
+| CopyNumber = min(round(UnroundedCopyNumber), maxCopyNumber) | CNVkit `call.py`; cap: implementation |
 | LogRatio = log2(depth/medianDepth) | Mathematical definition |
 | Output bins are ordered | Implementation (OrderBy) |
 
@@ -128,17 +127,11 @@ From implementation analysis:
 | Requires minFraction of consistent CN | Implementation |
 | Type names match standard terminology | Wikipedia |
 
-### 5.3 Confidence at Exact Boundaries
+### 5.3 Copy Number at Exact Ratios
 
-| Depth Ratio | CN | Expected | Observed | Confidence |
-|-------------|-----|----------|----------|------------|
-| 0.0 | 0 | 0.0 | 0.0 | 1.0 |
-| 0.5 | 1 | 0.5 | 0.5 | 1.0 |
-| 1.0 | 2 | 1.0 | 1.0 | 1.0 |
-| 1.5 | 3 | 1.5 | 1.5 | 1.0 |
-| 2.0 | 4 | 2.0 | 2.0 | 1.0 |
-
-All exact CN boundary ratios yield confidence = 1.0 (verified in S1 test).
+| Depth ratio | 0.0 | 0.5 | 1.0 | 1.5 | 2.0 |
+|---|---|---|---|---|---|
+| CopyNumber = UnroundedCopyNumber | 0 | 1 | 2 | 3 | 4 |
 
 ---
 
@@ -156,6 +149,7 @@ Not applicable - sufficient authoritative sources found.
 2. **Partial aneuploidy**: Wikipedia mentions partial monosomy/trisomy from translocations.
    - Implementation detects regional CN changes at bin level.
    - Whole chromosome classification requires consistent CN across ≥80% of bins.
+   - `IdentifyArmLevelAneuploidy` classifies arm-level and partial changes (section 11).
 
 ---
 
@@ -210,3 +204,27 @@ CNVkit always treats chrY as haploid in its reference (log2 0 = one copy). The b
 | 299 (1 copy) | 0.458 | 14.302 | −1.137117597154 | −1.146531647029 |
 
 Bins with the true copy number: 260 of 300 without correction, 299 with it (the remaining bin has depth 0 by construction). The library agrees with R within 1e-9.
+
+---
+
+## 11. Arm-level events (review batch B19, round 2)
+
+Source: Taylor et al. 2018, STAR Methods (text through the NCBI BioC API, PMC6028190). Segments of ABSOLUTE are amplified, deleted or
+neutral against the sample ploidy rounded to an integer. Segments are joined until the joined one covers the whole chromosome or more than 20 %
+of its length is not altered in the same direction. The longest joined segments of the tumours of a type are clustered by start, end and
+fraction of the arm; clusters with a mean of at least 80 % are aneuploid, those below 20 % are not, the others get no call.
+
+The method applies the two limits to the sample's own fraction and calls 20-80 % partial. The oracle
+(`tools/review/oracles/B19/aneu_arm_oracle.py tcga`) did this with the open-access ABSOLUTE segments of the GDC (PanCanAtlas publication
+page) and was compared with the published arm calls of 10,522 tumours, 410,358 arms:
+
+| Published \ here | gain | loss | none | partial |
+|---|---|---|---|---|
+| gain | 42078 | 0 | 1045 | 1406 |
+| loss | 0 | 57580 | 951 | 2302 |
+| none | 1146 | 2396 | 252796 | 2567 |
+| no call | 1626 | 2714 | 1664 | 40087 |
+
+95.7 % are equal; 98.5 % of the arms that have a call on both sides. The rest is the missing clustering step.
+The C# method equals the oracle, which tries all pairs of altered segments, on 60 random chromosomes
+(`tests/Seqeron/Seqeron.Genomics.Tests/TestData/Aneuploidy/arm_level_cases.txt`).

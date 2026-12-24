@@ -4152,6 +4152,12 @@ public static partial class SequenceAssembler
     public static int PolyATrimIndex(string sequence, bool revcomp = false)
     {
         ArgumentNullException.ThrowIfNull(sequence);
+        return PolyATrimIndex(sequence, revcomp, PolyAMinLength);
+    }
+
+    // cutadapt 4.4 has no minimum tail length (the pipeline option Cutadapt44PolyA passes 0)
+    private static int PolyATrimIndex(string sequence, bool revcomp, int minLength)
+    {
 
         int n = sequence.Length;
         int bestScore = 0;
@@ -4181,7 +4187,7 @@ public static partial class SequenceAssembler
                 }
             }
 
-            return bestIndex < PolyAMinLength ? 0 : bestIndex;
+            return bestIndex < minLength ? 0 : bestIndex;
         }
 
         bestIndex = n;
@@ -4204,7 +4210,7 @@ public static partial class SequenceAssembler
             }
         }
 
-        return bestIndex > n - PolyAMinLength ? n : bestIndex;
+        return bestIndex > n - minLength ? n : bestIndex;
     }
 
     /// <summary>

@@ -161,7 +161,7 @@ public class EpigeneticsAnalyzer_PeakCalling_Tests
     {
         var one = new[] { new ReadInterval("chr1", 0, 36) };
         var nomodel = new PeakCallingOptions { NoModel = true };
-        Assert.Throws<ArgumentNullException>(() => EpigeneticsAnalyzer.CallPeaks(null!));
+        Assert.Throws<ArgumentNullException>(() => EpigeneticsAnalyzer.CallPeaks((IEnumerable<ReadInterval>)null!));
         Assert.Throws<ArgumentException>(() => EpigeneticsAnalyzer.CallPeaks(Array.Empty<ReadInterval>()));
         Assert.Throws<ArgumentException>(() => EpigeneticsAnalyzer.CallPeaks(one, Array.Empty<ReadInterval>(), nomodel));
         Assert.Throws<ArgumentException>(() => EpigeneticsAnalyzer.CallPeaks(new[] { new ReadInterval("chr1", 10, 10) }));

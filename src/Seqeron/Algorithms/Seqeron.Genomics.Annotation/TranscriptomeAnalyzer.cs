@@ -114,9 +114,6 @@ public static partial class TranscriptomeAnalyzer
     // Source: RSEM manual page (rsem-calculate-expression, 'effective_length').
     private const double MinEffectiveLength = 1.0;
 
-    // Observed values needed before a sample with gaps defines a quantile function (limma refuses fewer).
-    private const int MinObservedValuesWithGaps = 2;
-
     /// <summary>
     /// Value given to equal values of one sample by <see cref="QuantileNormalize"/>.
     /// The two rules differ only for three or more tied values (or two when values are missing).
@@ -302,95 +299,9 @@ public static partial class TranscriptomeAnalyzer
             throw new ArgumentOutOfRangeException(nameof(tieMethod), tieMethod, "Unknown tie method.");
 
         var values = samples.Select(s => s.ToArray()).ToList();
-        if (values.Count == 0 || values.All(v => v.Length == 0))
-            return Enumerable.Empty<IReadOnlyList<double>>();
-
-        int geneCount = values[0].Length;
-        if (values.Any(v => v.Length != geneCount))
-            throw new ArgumentException("All samples must have the same length.", nameof(samples));
-
-        // A single sample is its own reference (limma returns it unchanged as well).
-        if (values.Count == 1)
-            return new IReadOnlyList<double>[] { values[0] };
-
-        // Observed positions of each sample in ascending order of their value.
-        var orders = values.Select(ObservedPositionsByValue).ToList();
-        if (orders.Any(o => o.Length < geneCount && o.Length < MinObservedValuesWithGaps))
-            throw new ArgumentException(
-                $"A sample with missing values needs at least {MinObservedValuesWithGaps} observed values.",
-                nameof(samples));
-
-        var reference = new double[geneCount];
-        for (int s = 0; s < values.Count; s++)
-        {
-            var sorted = Array.ConvertAll(orders[s], position => values[s][position]);
-            for (int rank = 0; rank < geneCount; rank++)
-                reference[rank] += InterpolateAt(sorted, RescaleRank(rank, geneCount, sorted.Length));
-        }
-        for (int rank = 0; rank < geneCount; rank++)
-            reference[rank] /= values.Count;
-
-        return values
-            .Select((v, s) => (IReadOnlyList<double>)AssignReferenceQuantiles(v, orders[s], reference, tieMethod))
-            .ToList();
-    }
-
-    private static int[] ObservedPositionsByValue(double[] sample) =>
-        Enumerable.Range(0, sample.Length)
-            .Where(position => !double.IsNaN(sample[position]))
-            .OrderBy(position => sample[position])
-            .ToArray();
-
-    private static double[] AssignReferenceQuantiles(
-        double[] sample, int[] order, double[] reference, QuantileTieMethod tieMethod)
-    {
-        double QuantileAtRank(double rank) =>
-            InterpolateAt(reference, RescaleRank(rank, order.Length, reference.Length));
-
-        var normalized = new double[sample.Length];
-        Array.Fill(normalized, double.NaN);
-
-        int first = 0;
-        while (first < order.Length)
-        {
-            int last = first;
-            while (last + 1 < order.Length && sample[order[last + 1]] == sample[order[first]])
-                last++;
-
-            double quantile;
-            if (tieMethod == QuantileTieMethod.QuantileAtMeanRank)
-            {
-                quantile = QuantileAtRank((first + last) / 2.0);
-            }
-            else
-            {
-                double sum = 0;
-                for (int rank = first; rank <= last; rank++)
-                    sum += QuantileAtRank(rank);
-                quantile = sum / (last - first + 1);
-            }
-
-            for (int rank = first; rank <= last; rank++)
-                normalized[order[rank]] = quantile;
-
-            first = last + 1;
-        }
-
-        return normalized;
-    }
-
-    /// <summary>Maps a 0-based rank among <paramref name="fromCount"/> values onto the ranks of <paramref name="toCount"/> values.</summary>
-    private static double RescaleRank(double rank, int fromCount, int toCount) =>
-        fromCount == toCount ? rank : rank * (toCount - 1) / (fromCount - 1);
-
-    /// <summary>Linear interpolation of <paramref name="values"/> at a fractional index.</summary>
-    private static double InterpolateAt(double[] values, double index)
-    {
-        int lower = (int)index;
-        double fraction = index - lower;
-        return fraction == 0
-            ? values[lower]
-            : (1 - fraction) * values[lower] + fraction * values[lower + 1];
+        return values.Count == 0 || values.All(v => v.Length == 0)
+            ? Enumerable.Empty<IReadOnlyList<double>>()
+            : QuantileNormalization.Normalize(values, averageTiedQuantiles: tieMethod == QuantileTieMethod.MeanOfQuantiles);
     }
 
     /// <summary>
@@ -515,10 +426,14 @@ public static partial class TranscriptomeAnalyzer
     /// </summary>
     /// <param name="genes">Per-gene replicate values on the log2 scale (for example from <see cref="Log2Transform"/>).</param>
     /// <param name="alpha">A significant gene has a Benjamini-Hochberg adjusted p-value below this.</param>
-    /// <param name="log2FoldChangeThreshold">Minimum |log2 fold change| of a significant gene.</param>
+    /// <param name="log2FoldChangeThreshold">Minimum |log2 fold change| of a significant gene; the limit of the null hypothesis with
+    /// <paramref name="testAgainstThreshold"/>.</param>
     /// <param name="meanVarianceTrend">Let the prior variance depend on the mean log2 value of the gene ("limma-trend"; limma
     /// <c>eBayes(trend = TRUE)</c>). For log2 counts per million, whose variance falls with the expression, when the library
     /// sizes are similar.</param>
+    /// <param name="testAgainstThreshold">Test |β| ≤ τ for the threshold τ instead of β = 0 (TREAT, McCarthy &amp; Smyth 2009; limma
+    /// <c>treat</c>). Without it the threshold only filters the estimates, and the adjusted p-value does not control the rate of genes
+    /// with a smaller true change.</param>
     /// <returns>One result per gene in input order; the log2 fold change is mean(condition 2) − mean(condition 1).</returns>
     /// <remarks>
     /// Smyth (2004), Stat Appl Genet Mol Biol 3:3, sections 3 and 6.2: with the pooled variance s² on d degrees of freedom,
@@ -532,16 +447,23 @@ public static partial class TranscriptomeAnalyzer
     /// mean log2 value A over all samples, so s₀² depends on A, and var(e) is the residual variance of that regression. The
     /// spline is a natural cubic one with 4 degrees of freedom, 3 for fewer than 30 genes and 2 (a line) for fewer than 6; its
     /// inner knots are quantiles of A. With an infinite d₀, s̃² = exp(ē). Fewer than 3 genes give no trend.</para>
+    /// <para>With <paramref name="testAgainstThreshold"/> p = P(T &gt; (|β̂| − τ)/se) + P(T &gt; (|β̂| + τ)/se) with the same standard error
+    /// and degrees of freedom (McCarthy &amp; Smyth 2009, Bioinformatics 25:765, section 2.2).</para>
     /// </remarks>
     /// <exception cref="ArgumentException">A value is not finite, a gene lacks values in a group, or no gene has a
     /// replicate.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The tested threshold is negative or not finite.</exception>
     public static IReadOnlyList<DifferentialExpression> FindDifferentiallyExpressedModerated(
         IEnumerable<(string GeneId, IReadOnlyList<double> Condition1, IReadOnlyList<double> Condition2)> genes,
         double alpha = 0.05,
         double log2FoldChangeThreshold = 1.0,
-        bool meanVarianceTrend = false)
+        bool meanVarianceTrend = false,
+        bool testAgainstThreshold = false)
     {
         ArgumentNullException.ThrowIfNull(genes);
+        FoldChangeAlternative alternative = testAgainstThreshold ? FoldChangeAlternative.GreaterAbsolute : FoldChangeAlternative.NotZero;
+        RequireThreshold(log2FoldChangeThreshold, alternative);
+        double testedThreshold = testAgainstThreshold ? log2FoldChangeThreshold : 0;
         var fits = genes.Select(g => FitTwoGroups(g.GeneId, g.Condition1, g.Condition2)).ToList();
         if (fits.Count == 0) return [];
 
@@ -554,17 +476,22 @@ public static partial class TranscriptomeAnalyzer
             double variance = double.IsPositiveInfinity(priorDf)
                 ? priorVariance(f.MeanValue)
                 : (priorDf * priorVariance(f.MeanValue) + f.Df * f.Variance) / (priorDf + f.Df);
-            double t = f.Log2FoldChange / Math.Sqrt(variance * f.UnscaledVariance);
+            double standardError = Math.Sqrt(variance * f.UnscaledVariance);
             double df = Math.Min(priorDf + f.Df, pooledDf);
-            // Without any variance t is 0/0 or ±∞: the same limits as in the Welch test.
-            double p = double.IsNaN(t) ? 1.0 : 2 * StatisticsHelper.StudentTCdf(-Math.Abs(t), df);
+            double UpperTail(double distance) => StatisticsHelper.StudentTCdf(-distance / standardError, df);
+            double change = Math.Abs(f.Log2FoldChange);
+            // Without any variance the distance is 0/0 or ±∞: the same limits as in the Welch test.
+            double p = standardError == 0 && change == testedThreshold
+                ? 1.0
+                : UpperTail(change - testedThreshold) + UpperTail(change + testedThreshold);
             return (f.GeneId, f.Log2FoldChange, p);
         }).ToList();
-        return SummarizeTests(tests, alpha, log2FoldChangeThreshold);
+        return SummarizeTests(tests, alpha, log2FoldChangeThreshold, alternative);
     }
 
     private static List<DifferentialExpression> SummarizeTests(
-        List<(string GeneId, double Log2FoldChange, double PValue)> tests, double alpha, double log2FoldChangeThreshold)
+        List<(string GeneId, double Log2FoldChange, double PValue)> tests, double alpha, double log2FoldChangeThreshold,
+        FoldChangeAlternative alternative = FoldChangeAlternative.NotZero)
     {
         double[] adjusted = StatisticsHelper.BenjaminiHochbergAdjust(tests.Select(t => t.PValue).ToList(), ignoreNaN: true);
         return tests.Select((t, i) => new DifferentialExpression(
@@ -572,7 +499,7 @@ public static partial class TranscriptomeAnalyzer
             Log2FoldChange: t.Log2FoldChange,
             PValue: t.PValue,
             AdjustedPValue: adjusted[i],
-            IsSignificant: Math.Abs(t.Log2FoldChange) >= log2FoldChangeThreshold && adjusted[i] < alpha,
+            IsSignificant: IsSignificant(t.Log2FoldChange, adjusted[i], alpha, log2FoldChangeThreshold, alternative),
             Regulation: RegulationOf(t.Log2FoldChange))).ToList();
     }
 
@@ -918,30 +845,16 @@ public static partial class TranscriptomeAnalyzer
             double[] magnitudes = observed.Where(ofSign).Select(Math.Abs).Order().ToArray();
             if (magnitudes.Length == 0) continue;
 
-            // Index of the first of the ordered values that is not below the given one.
-            int LowerBound(double value)
-            {
-                int low = 0, high = magnitudes.Length;
-                while (low < high)
-                {
-                    int middle = (low + high) / 2;
-                    if (magnitudes[middle] < value) low = middle + 1;
-                    else high = middle;
-                }
-
-                return low;
-            }
-
             // reached[k]: null scores at least as large as exactly the k smallest observed ones.
             var reached = new long[magnitudes.Length + 1];
             foreach (double score in nullScores.SelectMany(s => s).Where(ofSign))
-                reached[LowerBound(Math.Abs(score) + ScoreRounding)]++;
+                reached[SortedSearch.LowerBound(magnitudes, Math.Abs(score) + ScoreRounding)]++;
             for (int k = magnitudes.Length - 1; k >= 0; k--) reached[k] += reached[k + 1];
 
             for (int s = 0; s < observed.Length; s++)
             {
                 if (!ofSign(observed[s])) continue;
-                int below = LowerBound(Math.Abs(observed[s]) - ScoreRounding);
+                int below = SortedSearch.LowerBound(magnitudes, Math.Abs(observed[s]) - ScoreRounding);
                 double nullFraction = reached[below + 1] / (double)reached[0];
                 double observedFraction = (magnitudes.Length - below) / (double)magnitudes.Length;
                 rates[s] = Math.Min(1, nullFraction / observedFraction);

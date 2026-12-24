@@ -676,17 +676,39 @@ public static partial class ComparativeGenomics
     }
 
     /// <summary>Maximum-scoring ungapped segment on the diagonal <c>queryPosition − targetPosition = diagonal</c>.</summary>
-    private static int BestSegmentScore(string query, string target, int diagonal)
+    private static int BestSegmentScore(string query, string target, int diagonal) =>
+        BestSegment(query, target, diagonal).Score;
+
+    /// <summary>
+    /// <see cref="BestSegmentScore"/> with the segment's query start (inclusive) and end (exclusive) under
+    /// <see cref="SequenceAligner.BlastDna"/>. With <paramref name="xDrop"/> a segment also ends where its running
+    /// score falls more than that below its maximum (the BLAST ungapped X-drop rule), so a segment never bridges a
+    /// deeper dip.
+    /// </summary>
+    private static (int Score, int QueryStart, int QueryEnd) BestSegment(
+        string query, string target, int diagonal, int xDrop = int.MaxValue, Func<char, char, int>? columnScore = null)
     {
         var scoring = SequenceAligner.BlastDna;
-        int best = 0, running = 0;
+        int best = 0, running = 0, runMax = 0, runStart = 0, bestStart = 0, bestEnd = 0;
         for (int i = Math.Max(0, diagonal); i < query.Length && i - diagonal < target.Length; i++)
         {
-            running = Math.Max(0, running + (query[i] == target[i - diagonal] ? scoring.Match : scoring.Mismatch));
-            best = Math.Max(best, running);
+            if (running == 0)
+                runStart = i;
+            char q = query[i], t = target[i - diagonal];
+            int column = columnScore?.Invoke(q, t) ?? (q == t ? scoring.Match : scoring.Mismatch);
+            running = Math.Max(0, running + column);
+            runMax = Math.Max(runMax, running);
+            if (running == 0 || runMax - running > xDrop)
+                running = runMax = 0;
+            if (running > best)
+            {
+                best = running;
+                bestStart = runStart;
+                bestEnd = i + 1;
+            }
         }
 
-        return best;
+        return (best, bestStart, bestEnd);
     }
 
     private static bool IsNucleotideSequence(string sequence)
@@ -1691,213 +1713,6 @@ public static partial class ComparativeGenomics
             .OrderBy(c => c.Count)
             .ThenBy(c => string.Join("\u0001", c), StringComparer.Ordinal)
             .ToList<IReadOnlyList<string>>();
-
-    // --- Average Nucleotide Identity (ANI) — Goris et al. 2007 (ANIb) ---
-    // ANI of two genomes is the mean nucleotide identity of the conserved (alignable) genomic
-    // fragments. The query genome is cut into consecutive non-overlapping fragments of a fixed
-    // length, each fragment is aligned to the reference genome, and the per-fragment identity is
-    // computed over the fragment length. Fragments whose best alignment passes the identity and
-    // alignable-region cut-offs contribute to the mean; the rest are discarded.
-    // Source: Goris J, Konstantinidis KT, Klappenbach JA, Coenye T, Vandamme P, Tiedje JM (2007).
-    //   "DNA-DNA hybridization values and their relationship to whole-genome sequence similarities."
-    //   Int J Syst Evol Microbiol 57:81-91. DOI:10.1099/ijs.0.64483-0 (Methods, ANI calculation).
-
-    // Goris et al. 2007 cut the query genome into consecutive 1020 nt fragments to mirror the
-    // ~1 kb fragmentation of genomic DNA in DDH experiments ("cut into consecutive 1020 nt
-    // fragments").
-    private const int DefaultAniFragmentLength = 1020;
-
-    // Goris et al. 2007: a BLASTN match contributes to ANI only when it shows "more than 30 %
-    // overall sequence identity (recalculated to an identity along the entire sequence)".
-    private const double DefaultAniMinIdentity = 0.30;
-
-    // Goris et al. 2007: the match must span "an alignable region of at least 70 % of their
-    // length" (i.e. 70 % of the fragment length).
-    private const double DefaultAniMinAlignableFraction = 0.70;
-
-    // Per-fragment identity and ANI are fractions in [0, 1].
-    private const double MaxIdentity = 1.0;
-
-    /// <summary>
-    /// Calculates the Average Nucleotide Identity (ANI) between two genomes following the ANIb
-    /// definition of Goris et al. (2007, <i>Int J Syst Evol Microbiol</i> 57:81-91). The
-    /// <paramref name="querySequence"/> is cut into consecutive non-overlapping fragments of
-    /// <paramref name="fragmentLength"/> nucleotides; each fragment is locally aligned (ungapped)
-    /// to <paramref name="referenceSequence"/> to find its best match. The match contributes to
-    /// ANI only when its identity recalculated over the whole fragment exceeds
-    /// <paramref name="minIdentity"/> and its alignable region covers at least
-    /// <paramref name="minAlignableFraction"/> of the fragment. ANI is the mean of the qualifying
-    /// fragments' identities. ANI ≈ 95 % corresponds to the 70 % DDH species boundary.
-    /// </summary>
-    /// <param name="querySequence">Query genome nucleotide sequence (the one that is fragmented).</param>
-    /// <param name="referenceSequence">Reference genome nucleotide sequence searched against.</param>
-    /// <param name="fragmentLength">Fragment length in nucleotides; Goris et al. use 1020.</param>
-    /// <param name="minIdentity">Minimum per-fragment identity (over the fragment length) to keep a match; Goris et al. use 0.30.</param>
-    /// <param name="minAlignableFraction">Minimum fraction of the fragment that must align; Goris et al. use 0.70.</param>
-    /// <param name="gapped">
-    /// When <see langword="true"/> each fragment is placed by a <b>gapped</b> Smith-Waterman local
-    /// alignment against the reference (as Goris et al. use gapped BLASTN), so insertions/deletions
-    /// between query and reference are recovered. When <see langword="false"/> (default) the faster
-    /// ungapped best-offset placement is used, which is exact for substitution-only divergence.
-    /// </param>
-    /// <returns>
-    /// ANI as a fraction in [0, 1] (mean identity of qualifying fragments), or 0 when either
-    /// sequence is null/empty, no fragment of the requested length fits, or no fragment qualifies.
-    /// </returns>
-    public static double CalculateANI(
-        string querySequence,
-        string referenceSequence,
-        int fragmentLength = DefaultAniFragmentLength,
-        double minIdentity = DefaultAniMinIdentity,
-        double minAlignableFraction = DefaultAniMinAlignableFraction,
-        bool gapped = false)
-    {
-        if (string.IsNullOrEmpty(querySequence) || string.IsNullOrEmpty(referenceSequence))
-            return 0;
-        if (fragmentLength <= 0)
-            throw new ArgumentOutOfRangeException(nameof(fragmentLength), "Fragment length must be positive.");
-
-        string query = querySequence.ToUpperInvariant();
-        string reference = referenceSequence.ToUpperInvariant();
-
-        // Goris et al. 2007: consecutive (non-overlapping) fragments of the query genome.
-        var qualifyingIdentities = new List<double>();
-        for (int start = 0; start + fragmentLength <= query.Length; start += fragmentLength)
-        {
-            (double identity, double alignableFraction) = gapped
-                ? BestGappedFragmentMatch(query.Substring(start, fragmentLength), reference)
-                : BestUngappedFragmentMatch(query.AsSpan(start, fragmentLength), reference);
-
-            // Keep only matches passing BOTH the identity and the alignable-region cut-offs.
-            if (identity > minIdentity && alignableFraction >= minAlignableFraction)
-                qualifyingIdentities.Add(identity);
-        }
-
-        return qualifyingIdentities.Count > 0 ? qualifyingIdentities.Average() : 0;
-    }
-
-    /// <summary>
-    /// Calculates the <b>reciprocal (bidirectional)</b> Average Nucleotide Identity between two
-    /// genomes as the mean of the two single-direction ANIb values, ANI(A&#8594;B) and ANI(B&#8594;A).
-    /// Goris et al. (2007) perform the BLASTN search in both directions ("reverse searching, i.e.
-    /// in which the reference genome is used as the query, was also performed to provide reciprocal
-    /// values"); averaging the two directions yields a symmetric ANI. The parameters are passed
-    /// through to <see cref="CalculateANI"/> for each direction.
-    /// </summary>
-    /// <param name="genomeA">First genome nucleotide sequence.</param>
-    /// <param name="genomeB">Second genome nucleotide sequence.</param>
-    /// <param name="fragmentLength">Fragment length in nucleotides; Goris et al. use 1020.</param>
-    /// <param name="minIdentity">Minimum per-fragment identity to keep a match; Goris et al. use 0.30.</param>
-    /// <param name="minAlignableFraction">Minimum fraction of the fragment that must align; Goris et al. use 0.70.</param>
-    /// <param name="gapped">Whether to use gapped fragment placement (see <see cref="CalculateANI"/>).</param>
-    /// <returns>
-    /// The symmetric reciprocal ANI as a fraction in [0, 1] — the arithmetic mean of the two
-    /// directional ANI values — or 0 when either sequence is null/empty.
-    /// </returns>
-    public static double CalculateReciprocalAni(
-        string genomeA,
-        string genomeB,
-        int fragmentLength = DefaultAniFragmentLength,
-        double minIdentity = DefaultAniMinIdentity,
-        double minAlignableFraction = DefaultAniMinAlignableFraction,
-        bool gapped = false)
-    {
-        if (string.IsNullOrEmpty(genomeA) || string.IsNullOrEmpty(genomeB))
-            return 0;
-        if (fragmentLength <= 0)
-            throw new ArgumentOutOfRangeException(nameof(fragmentLength), "Fragment length must be positive.");
-
-        double forward = CalculateANI(genomeA, genomeB, fragmentLength, minIdentity, minAlignableFraction, gapped);
-        double reverse = CalculateANI(genomeB, genomeA, fragmentLength, minIdentity, minAlignableFraction, gapped);
-
-        // Goris et al. 2007 reciprocal value: mean of the two directional ANIs (the only operands).
-        return (forward + reverse) / 2.0;
-    }
-
-    /// <summary>
-    /// Finds the best ungapped local placement of <paramref name="fragment"/> within
-    /// <paramref name="reference"/> and returns (identity over the fragment length, alignable
-    /// fraction). Identity is the number of matching bases at the best offset divided by the
-    /// fragment length ("recalculated to an identity along the entire sequence", Goris et al. 2007).
-    /// For ungapped full-length placement the alignable region equals the fragment, so the alignable
-    /// fraction is 1.0 whenever any placement fits; it is 0 only when the reference is shorter than
-    /// the fragment (no placement of the full fragment exists).
-    /// </summary>
-    private static (double identity, double alignableFraction) BestUngappedFragmentMatch(
-        ReadOnlySpan<char> fragment, string reference)
-    {
-        int fragLen = fragment.Length;
-        if (reference.Length < fragLen)
-            return (0.0, 0.0);
-
-        int bestMatches = 0;
-        ReadOnlySpan<char> refSpan = reference.AsSpan();
-        for (int offset = 0; offset + fragLen <= refSpan.Length; offset++)
-        {
-            int matches = 0;
-            for (int k = 0; k < fragLen; k++)
-            {
-                if (fragment[k] == refSpan[offset + k])
-                    matches++;
-            }
-            if (matches > bestMatches)
-            {
-                bestMatches = matches;
-                if (bestMatches == fragLen)
-                    break; // Perfect placement; cannot improve.
-            }
-        }
-
-        double identity = Math.Min((double)bestMatches / fragLen, MaxIdentity);
-        return (identity, MaxIdentity);
-    }
-
-    /// <summary>
-    /// Finds the best <b>gapped</b> local (Smith-Waterman) placement of <paramref name="fragment"/>
-    /// within <paramref name="reference"/> and returns (identity recalculated over the fragment
-    /// length, alignable fraction over the fragment length). This mirrors Goris et al. (2007), whose
-    /// best BLASTN match is gapped: per-fragment identity = identical aligned columns / fragment
-    /// length (pyani: <c>ani_pid = ani_alnids / qlen</c>); alignable fraction = ungapped aligned
-    /// columns / fragment length (pyani: <c>ani_alnlen = blast_alnlen - blast_gaps</c>,
-    /// <c>ani_coverage = ani_alnlen / qlen</c>). Reuses <see cref="SequenceAligner"/> for the
-    /// alignment so the gapped dynamic-programming logic is shared with the rest of the library.
-    /// </summary>
-    private static (double identity, double alignableFraction) BestGappedFragmentMatch(
-        string fragment, string reference)
-    {
-        int fragLen = fragment.Length;
-        if (fragLen == 0 || reference.Length == 0)
-            return (0.0, 0.0);
-
-        AlignmentResult result = SequenceAligner.LocalAlign(fragment, reference, SequenceAligner.BlastDna);
-
-        string a1 = result.AlignedSequence1; // fragment side, may contain '-'
-        string a2 = result.AlignedSequence2; // reference side, may contain '-'
-        if (a1.Length == 0)
-            return (0.0, 0.0);
-
-        int identicalColumns = 0;   // aligned columns where both bases are equal (and not gaps)
-        int ungappedColumns = 0;    // aligned columns with no gap on either side (alnlen - gaps)
-        for (int i = 0; i < a1.Length; i++)
-        {
-            char c1 = a1[i];
-            char c2 = a2[i];
-            if (c1 == AlignmentGap || c2 == AlignmentGap)
-                continue;
-            ungappedColumns++;
-            if (c1 == c2)
-                identicalColumns++;
-        }
-
-        // Goris/pyani: identity and coverage are BOTH recalculated over the full fragment length.
-        double identity = Math.Min((double)identicalColumns / fragLen, MaxIdentity);
-        double alignableFraction = Math.Min((double)ungappedColumns / fragLen, MaxIdentity);
-        return (identity, alignableFraction);
-    }
-
-    // Gap character used by SequenceAligner in its aligned output strings.
-    private const char AlignmentGap = '-';
-
     // Default word (tuple) size for the word-match dot plot. EMBOSS dottup uses a default
     // wordsize of 10 (Rice, Longden & Bleasby 2000; EMBOSS dottup manual). A dot is drawn
     // wherever an exact word of this length is shared by both sequences (Gibbs & McIntyre 1970).
@@ -1908,11 +1723,12 @@ public static partial class ComparativeGenomics
     private const int DefaultDotPlotStepSize = 1;
 
     /// <summary>
-    /// Generates a word-match (k-tuple) dot plot of two sequences in the style of EMBOSS
-    /// <c>dottup</c>: it reports every position pair (x, y) at which an exact word of length
-    /// <paramref name="wordSize"/> starting at <c>sequence1[x]</c> equals the word starting at
-    /// <c>sequence2[y]</c>. Plotting the returned coordinates yields the classic dot matrix in
-    /// which regions of similarity appear as diagonal runs (Gibbs &amp; McIntyre 1970; Rice et al. 2000).
+    /// Generates a word-match (k-tuple) dot plot of two sequences as EMBOSS <c>dottup</c> does (Gibbs &amp; McIntyre 1970;
+    /// Rice et al. 2000): every position pair (x, y) at which the word of length <paramref name="wordSize"/> starting at
+    /// <c>sequence1[x]</c> equals the word starting at <c>sequence2[y]</c>, ignoring case. As in <c>dottup</c>
+    /// (<c>embWordGetTable</c>), a word containing the unknown-residue symbol takes no part: <c>N</c> when both sequences
+    /// are nucleotide (only IUPAC codes, <c>U</c>, <c>X</c> or gap characters), <c>X</c> otherwise, so runs of unknown
+    /// bases (assembly gaps) do not fill the plot. All other symbols, IUPAC ambiguity codes included, match literally.
     /// </summary>
     /// <param name="sequence1">First sequence; positions map to the x coordinate (0-based).</param>
     /// <param name="sequence2">Second sequence; positions map to the y coordinate (0-based).</param>
@@ -1921,11 +1737,11 @@ public static partial class ComparativeGenomics
     /// sensitive; shorter words are more sensitive but noisier (EMBOSS dottup). Must be positive.
     /// </param>
     /// <param name="stepSize">
-    /// Sampling step along <paramref name="sequence1"/>; 1 examines every start position. Must be positive.
+    /// Sampling step along <paramref name="sequence1"/>; 1 examines every start position (dottup). Must be positive.
     /// </param>
     /// <returns>
-    /// Lazily yielded (x, y) coordinate pairs of exact word matches; empty when either sequence is
-    /// null/empty or shorter than <paramref name="wordSize"/>. Comparison is case-insensitive.
+    /// Lazily yielded (x, y) word-start pairs; empty when either sequence is null/empty or shorter than
+    /// <paramref name="wordSize"/>. <c>dottup</c> draws each maximal diagonal run of these pairs as one line.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="wordSize"/> or <paramref name="stepSize"/> is not positive.
@@ -1958,15 +1774,150 @@ public static partial class ComparativeGenomics
         // Build a SuffixTree on sequence2: after O(n) construction every wordSize-length query is
         // located in O(wordSize + occurrences), giving exact word-match enumeration (dottup-style).
         var suffixTree = global::SuffixTree.SuffixTree.Build(sequence2.ToUpperInvariant());
+        string upper1 = sequence1.ToUpperInvariant();
+
+        // dottup's word table skips words holding the unknown residue (embWordGetTable skipchar).
+        char unknown = IsNucleotideDotPlotInput(sequence1) && IsNucleotideDotPlotInput(sequence2) ? 'N' : 'X';
 
         // Slide an exact word along sequence1 and report each occurrence found in sequence2.
-        for (int i = 0; i <= sequence1.Length - wordSize; i += stepSize)
+        for (int i = 0; i <= upper1.Length - wordSize; i += stepSize)
         {
-            string word = sequence1.Substring(i, wordSize).ToUpperInvariant();
+            string word = upper1.Substring(i, wordSize);
+            if (word.Contains(unknown))
+                continue;
+
             foreach (int j in suffixTree.FindAllOccurrences(word))
             {
                 yield return (i, j);
             }
         }
     }
+
+    // EMBOSS dotmatcher ACD defaults: -windowsize 10, -threshold 23.
+    private const int DefaultDotPlotWindowSize = 10;
+    private const int DefaultDotPlotThreshold = 23;
+
+    /// <summary>
+    /// A diagonal stretch of a windowed (threshold) dot plot: residues <c>sequence1[X + k]</c> and
+    /// <c>sequence2[Y + k]</c>, <c>0 ≤ k &lt; Length</c> (0-based).
+    /// </summary>
+    public readonly record struct DotPlotSegment(int X, int Y, int Length);
+
+    /// <summary>
+    /// Generates the windowed-score (threshold) dot plot of EMBOSS <c>dotmatcher</c>: a window of
+    /// <paramref name="windowSize"/> residue pairs is moved along every diagonal, the substitution scores inside it are
+    /// summed, and a window reaching <paramref name="threshold"/> is plotted. Each returned segment covers a maximal run
+    /// of consecutive passing windows on one diagonal (first window start to last window end), the line
+    /// <c>dotmatcher</c> draws. Two off-by-one errors of EMBOSS 6.6.0 are not reproduced: it starts a run that begins
+    /// inside a diagonal one residue before its first passing window, and it never examines the two off-main diagonals
+    /// whose length is exactly <paramref name="windowSize"/>.
+    /// </summary>
+    /// <param name="sequence1">First sequence (x).</param>
+    /// <param name="sequence2">Second sequence (y).</param>
+    /// <param name="windowSize">Window length (<c>-windowsize</c>, default 10). Must be positive.</param>
+    /// <param name="threshold">Minimum window score (<c>-threshold</c>, default 23).</param>
+    /// <param name="substitutionScore">
+    /// Residue-pair score. Null = the <c>dotmatcher</c> default matrix, <c>EDNAFULL</c> when both sequences are nucleotide
+    /// and <c>EBLOSUM62</c> otherwise, case-insensitive, with 0 for a symbol outside the matrix.
+    /// </param>
+    /// <returns>
+    /// Segments in ascending order of diagonal (x − y), then position; empty when either sequence is null/empty or shorter
+    /// than <paramref name="windowSize"/>. Time O(n·m), memory O(1) besides the output.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> is not positive.</exception>
+    public static IEnumerable<DotPlotSegment> GenerateWindowedDotPlot(
+        string sequence1,
+        string sequence2,
+        int windowSize = DefaultDotPlotWindowSize,
+        int threshold = DefaultDotPlotThreshold,
+        Func<char, char, int>? substitutionScore = null)
+    {
+        if (windowSize <= 0)
+            throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be positive.");
+
+        return GenerateWindowedDotPlotIterator(sequence1, sequence2, windowSize, threshold, substitutionScore);
+    }
+
+    private static IEnumerable<DotPlotSegment> GenerateWindowedDotPlotIterator(
+        string sequence1,
+        string sequence2,
+        int windowSize,
+        int threshold,
+        Func<char, char, int>? substitutionScore)
+    {
+        if (string.IsNullOrEmpty(sequence1) || string.IsNullOrEmpty(sequence2))
+            yield break;
+        int n = sequence1.Length, m = sequence2.Length;
+        if (n < windowSize || m < windowSize)
+            yield break;
+
+        var score = substitutionScore ??
+            (IsNucleotideDotPlotInput(sequence1) && IsNucleotideDotPlotInput(sequence2)
+                ? DotMatcherNucleotideScore
+                : (Func<char, char, int>)DotMatcherProteinScore);
+
+        for (int diagonal = windowSize - m; diagonal <= n - windowSize; diagonal++)
+        {
+            int x0 = Math.Max(0, diagonal);
+            int y0 = x0 - diagonal;
+            int length = Math.Min(n - x0, m - y0);
+
+            long total = 0;
+            for (int k = 0; k < windowSize; k++)
+                total += score(sequence1[x0 + k], sequence2[y0 + k]);
+
+            int first = -1;
+            for (int p = 0; p <= length - windowSize; p++)
+            {
+                // Slide the window: add the pair entering it, drop the pair leaving it.
+                if (p > 0)
+                {
+                    total += score(sequence1[x0 + p + windowSize - 1], sequence2[y0 + p + windowSize - 1])
+                        - score(sequence1[x0 + p - 1], sequence2[y0 + p - 1]);
+                }
+
+                if (total >= threshold)
+                {
+                    if (first < 0)
+                        first = p;
+                }
+                else if (first >= 0)
+                {
+                    yield return new DotPlotSegment(x0 + first, y0 + first, p - 1 - first + windowSize);
+                    first = -1;
+                }
+            }
+
+            if (first >= 0)
+                yield return new DotPlotSegment(x0 + first, y0 + first, length - first);
+        }
+    }
+
+    // Autodetection of EMBOSS ajSeqIsNuc: IUPAC nucleotide codes, U, X and gap characters only.
+    private static bool IsNucleotideDotPlotInput(string sequence)
+    {
+        foreach (char c in sequence)
+        {
+            char u = char.ToUpperInvariant(c);
+            if (!IupacHelper.IsNucleotideCode(u) && u is not ('U' or 'X' or '-' or '.'))
+                return false;
+        }
+
+        return true;
+    }
+
+    // dotmatcher converts residues to matrix codes; a symbol outside the matrix gets code 0, which scores 0.
+    private static int DotMatcherNucleotideScore(char a, char b)
+    {
+        a = char.ToUpperInvariant(a);
+        b = char.ToUpperInvariant(b);
+        return OverlapAlignment.EdnaFullAlphabet.Contains(a) && OverlapAlignment.EdnaFullAlphabet.Contains(b)
+            ? OverlapAlignment.EdnaFullMatrixScore(a, b)
+            : 0;
+    }
+
+    private static int DotMatcherProteinScore(char a, char b) =>
+        ProteinAligner.Labels.Contains(char.ToUpperInvariant(a)) && ProteinAligner.Labels.Contains(char.ToUpperInvariant(b))
+            ? ProteinAligner.Score(a, b)
+            : 0;
 }

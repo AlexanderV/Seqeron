@@ -1190,3 +1190,38 @@ Reference numbers: `CnyUnifiedSeq` (time stamp zeroed) and `.names` equal on 177
 **Real-binary results** (`tools/review/oracles/B10/spades_single_real.py`, `spades_r24b_{single,nread}_real.jsonl.gz`): single-read and mixed rows 252/253 equal (214 rows with `-s` / `-1 -2 -s`, 42 of them without `--only-assembler`, i.e. with BayesHammer; 39 rows `--hqmp1-* -s`), compared on `contigs.fasta` and `scaffolds.fasta` (orientation-insensitive; 251 also byte-equal in order and strand at generation). The one difference (seed 1197, two haplotypes) is already in `before_rr.fasta` (graph-stage bulge tie, not repeat resolution). N rows 122/122 equal. `--careful` rows are taken from the last K directory, before the separate `corrector` program of `spades.py`. Uncapped scratch corpora of the same generator: 279/280 single and 38/38 mixed, 173/173 N.
 
 **Not ported.** A dataset of mate-pair libraries only, without a single unpaired read (`HasOnlyMP`: the mates are mapped as single reads): `NotSupportedException` (`disableRepeatResolution` assembles it). Two separate single-read libraries (`--s1 --s2`) are merged into one.
+
+## R26c (2026-12-23): ALT contigs, `-p`, `-H`, `-V`, on-disk index (F2480-F2486; real bwa 0.7.17-r1188)
+
+Sources read as text (never built): https://raw.githubusercontent.com/lh3/bwa/v0.7.17/ `bwamem.c` (`mem_mark_primary_se`, `mem_reg2sam`, `mem_aln2sam`, `mem_process_seqs`), `bwamem_pair.c` (`mem_matesw`, `mem_pair`,
+`mem_sam_pe`), `bwamem_extra.c` (`mem_gen_alt`), `bwa.c` (`bseq_read`, `bseq_classify`, `bwa_print_sam_hdr`, `bwa_set_rg`, `bwa_insert_header`, `bwa_idx_load`), `bntseq.c` (`add1`, `bns_dump`, `bns_restore`),
+`bwt.c` (`bwt_restore_bwt`, `bwt_restore_sa`, `bwt_sa`, `bwt_occ4`), `bwtindex.c` (`bwt_bwtupdate_core`), `kseq.h`, `fastmap.c`.
+
+Oracle `tools/review/oracles/B10/bwa_mem_r26c_oracle.py SEED ROWS UNITS OUT MODE` (apt `bwa index` / `bwa mem -t 1`):
+
+| Corpus (seed, rows, units) | Records | Content |
+|----------------------------|---------|---------|
+| `bwa_mem_r26c_alt` (1, 170, 16) | 5,213 (612 with `pa`, 1,504 with `XA`) | ALT contigs; 69 single, 68 paired, 33 `-p` rows; 11 `-j` |
+| `bwa_mem_r26c_smart` (2, 60, 24) | 2,407 | `-p` |
+| `bwa_mem_r26c_hdr` (3, 110, 8) | 1,035 (293 with `XR`) | `-H -R -V -C`; 83 rows with a non-default index build |
+
+0 different record or header lines, with the index loaded from the files and with the index built in memory. Additional unfrozen run with seeds 101-103 (1,500 + 500 + 900 rows, 75,188 records): 0 differences.
+
+## R26a (2026-12-23): SPAdes `--pacbio`, `--nanopore`, `--sanger`, `--untrusted-contigs` (F2400-F2405; real spades.py 3.15.5)
+
+Sources read as text (curl, `User-Agent: Seqeron-review/1.0`; nothing downloaded was built or run), ablab/spades tag v3.15.5 `assembler/`: `src/projects/spades/{hybrid_aligning.cpp,hybrid_gap_closer.hpp,gap_closing.hpp,pipeline.cpp}`, `src/common/modules/alignment/{pacbio/{pac_index.hpp,g_aligner.{hpp,cpp},gap_filler.{hpp,cpp},gap_dijkstra.{hpp,cpp},pacbio_read_structures.hpp},gap_info.hpp,bwa_index.cpp,long_read_storage.hpp}`, `src/common/assembly_graph/{paths/path_processor.hpp,construction/debruijn_graph_constructor.hpp}`, `src/common/modules/{path_extend/{extension_chooser.hpp,path_extender.hpp,path_extenders.cpp,pipeline/{extenders_logic.{hpp,cpp},launcher.cpp,launch_support.cpp}},simplification/compressor.hpp}`, `src/common/{pipeline/library.hpp,sequence/{range,sequence,rtseq}.hpp,io/reads/wrapper_collection.hpp,utils/kmer_mph/{kmer_index,kmer_index_builder}.hpp}`, `ext/{src,include}/ConsensusCore/Poa/*`, `ext/include/{boomphf/BooPHF.h,xxh/xxhash.h}`; the installed `spades_pipeline` scripts and `configs/debruijn/{config,pe_params,isolate_mode}.info`.
+
+Facts used: `GapClosingConfig.run_dijkstra` is false and `restore_ends` is false in the pipeline, so only the brute-force gap filler runs; `PoaConfig::GLOBAL_ALIGNMENT` resolves to `PoaConfig(false)` (3 / -5 / -4 / -4); `Sequence::operator<` is per base then length; the hybrid stage runs before `ContigOutput` writes `before_rr.fasta`, and only at the last k; `MakePBScaffoldingExtenders` passes `check_sink = false`.
+
+Oracles: `tools/review/oracles/B10/spades_longlib_real.py SEED N OUT MODE untrusted` and the new `spades_longreads_real.py SEED N OUT clean|subst|indel|holes|mixed` (long reads with per-base substitution / insertion / deletion, holes in the paired reads that only long reads cover; `SPADES_EXTRA` for `--sc` / `--isolate`), `spades.py --only-assembler -t 1`. Every row compares `before_rr.fasta`, `contigs.fasta`, `scaffolds.fasta`. `XXH3_128bits` was checked against the system `libxxhash` 0.8.2 (16 vectors of 8, 16, 24, 32 bytes equal). Frozen corpus `spades_r26a_galigner_real.jsonl.gz` (27 rows, `spades_r26a_corpus.py` lists seeds and the selected rows).
+
+| Rows (seed) | Content | Equal |
+|---|---|---|
+| untrusted 2601-2606, 9101-9106 | exact / substituted / holes / N runs / conflicting / two-library contigs | 400 of 400 |
+| long reads 2611-2615, 9201-9202 | clean, 1-3 % substitutions, indels, holes (POA), two libraries plus contigs | 240 of 240 (the gap closer closed 431 gaps in the 50 rows of seed 2614) |
+| `--sc` 9301 and 9304, `--isolate` 9303 | long reads / untrusted contigs | 55 of 55 |
+| trusted 9401-9404 (regression of F2404) | conflicting, holes, two libraries, N runs | 130 of 130 (and the 26 R19a corpus rows) |
+
+`--careful` rows (seed 9302) are not comparable: `spades.py --careful` runs the separate BWA-based mismatch corrector after `spades-core`, which also changes runs without any long library (3 of 5 such rows differ); that post-processing tool is outside this unit.
+
+Defects found during the port by these rows (each then locked by a corpus row): vertex processing order of the hybrid `CompressAllVertices` (ordinal k-mers gave reversed merged edges; holes rows), split / tip vertices taking free vertex ids with the allocation cursor, and `check_sink` of the long-read scaffolding extender (untrusted conflict rows: 13 of 40 wrong with the value the trusted-contig port used; the trusted-contig rows, 136 of 136 equal with either value, do not distinguish it: that part of F2404 rests on the source).

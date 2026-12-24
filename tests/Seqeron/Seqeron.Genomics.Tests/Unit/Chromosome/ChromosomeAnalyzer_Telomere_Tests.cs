@@ -197,6 +197,20 @@ public class ChromosomeAnalyzer_Telomere_Tests
     /// Source: API contract - minTelomereLength parameter
     /// </summary>
     [Test]
+    [Description("The default threshold is the 300 bp of teloscope --min-block-length")]
+    public void AnalyzeTelomeres_DefaultThreshold_Is300()
+    {
+        var atThreshold = ChromosomeAnalyzer.AnalyzeTelomeres("c", string.Concat(Enumerable.Repeat("TTAGGG", 50)));
+        var below = ChromosomeAnalyzer.AnalyzeTelomeres("c", string.Concat(Enumerable.Repeat("TTAGGG", 50))[1..]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((atThreshold.TelomereLength3Prime, atThreshold.Has3PrimeTelomere), Is.EqualTo((300, true)));
+            Assert.That((below.TelomereLength3Prime, below.Has3PrimeTelomere), Is.EqualTo((299, false)));
+        });
+    }
+
+    [Test]
     public void AnalyzeTelomeres_BelowMinThreshold_HasTelomereFalse()
     {
         // Arrange: 50 repeats = 300 bp, threshold = 500 bp

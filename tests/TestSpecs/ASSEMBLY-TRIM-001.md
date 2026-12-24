@@ -265,6 +265,17 @@ MCP (`Seqeron.Mcp.Alignment.Tests`): `TrimReadPairsToolTests` (`TrimReadPairs_Pa
 | Test | Checks |
 |------|--------|
 | `SequenceAssembler_CutadaptDemuxReal_R25b_Tests.RunCutadaptPipeline_DemultiplexAndSideOutputs_EqualRealCutadapt` | 330 real cutadapt 4.4 runs: every file, info / rest / wildcard text, counts, refusals |
-| `...AdapterIndex_ChangesAmbiguousAssignments_AndIsOffByDefaultOutsideDemultiplexing` | the index gives the first adapter; on by default only when demultiplexing |
+| `...AdapterIndex_IsOnByDefault_AndCutadapt44IndexKeepsTheFirstAdapter` | index on by default (5.2: more matches wins); 4.4: first adapter; `AdapterIndex = false` |
 | `...AdapterNames_NumberUnnamedAdaptersAcrossBothReads` | cutadapt's adapter numbering |
-| `R25bToolsTests.TrimReadPairs_Demultiplexes_AndReturnsFilesAndInfoText`, `...TrimAdapters_AdapterIndex_...` | MCP wrappers |
+| `R25bToolsTests.TrimReadPairs_Demultiplexes_AndReturnsFilesAndInfoText`, `...TrimAdapters_AdapterIndex_IsOnByDefault`, `...TrimReadPairs_RenamePolyAAndReport_AsCutadapt52` | MCP wrappers |
+
+## R26b: default adapter index, report, rename, prefix/suffix, poly-A, revcomp (F2450-F2454)
+
+| Test (`SequenceAssembler_CutadaptReportReal_R26b_Tests`) | Checks |
+|------|--------|
+| `RunCutadaptPipeline_ReportRenamePolyA_EqualRealCutadapt` | 600 real cutadapt 4.4 runs (4.4 options): output files, info file, full / minimal report, `--json` statistics, `--rename`, `-x/-y`, `--poly-a`, `--revcomp`, refusals |
+| `RunCutadaptPipeline_DefaultIndex_EqualsCutadapt52IndexRules` | 400 runs of cutadapt 4.4 with the 5.2 index rules patched in: default index |
+| `PolyA_AsCutadapt52_KeepsShortTails_TrimsPolyTHeadsOfRead2_AndReportsHistograms` | 5.2 minimum tail 3, poly-T heads on read 2, poly-A histogram; 4.4 option |
+| `ReverseComplement_SingleAndPaired_KeepsTheBetterOrientation` | `--revcomp` single and paired (swap), `rc` suffix, info rc column, report |
+| `Rename_PairNames_AndTrimN_FollowTheSources` | `{comment}` alone, paired name check, `--trim-n` case-sensitive, refusals |
+| `DefaultIndex_AppliesToTrimAdaptersAndFindAdapterMatch` | ambiguous affix not trimmed by default; `adapterIndex: false` / `cutadapt44Index: true` |

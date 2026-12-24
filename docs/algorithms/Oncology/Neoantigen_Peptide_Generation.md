@@ -6,7 +6,7 @@
 | Test Unit ID | ONCO-NEO-001 |
 | Related Projects | Seqeron.Genomics.Oncology |
 | Implementation Status | Framework |
-| Last Reviewed | 2026-09-28 |
+| Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
@@ -78,8 +78,8 @@ these two peptides [5].
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| wildTypeProtein | string | required | Wild-type protein, one-letter AA codes | non-null, non-empty |
-| mutantResidue | char | required | Substituted (mutant) amino acid | must differ from WT residue at the position |
+| wildTypeProtein | string | required | Wild-type protein, one-letter AA codes (upper case) | non-null, non-empty; non-standard residues are trimmed / drop the length (§4.1) |
+| mutantResidue | char | required | Substituted (mutant) amino acid, or `'*'` for a stop-gain | one of `ACDEFGHIKLMNPQRSTVWY` or `*`; must differ from WT residue at the position |
 | mutationPosition | int | required | 1-based position of the substitution | 1 ≤ position ≤ length |
 | minLength | int | 8 | Minimum peptide length | ≥ 1 |
 | maxLength | int | 14 | Maximum peptide length | ≥ minLength |
@@ -98,24 +98,38 @@ these two peptides [5].
 
 ### 3.3 Preconditions and Validation
 
-1-based protein coordinates. Null protein → `ArgumentNullException`. Empty protein, `mutantResidue` equal to
-the wild-type residue (not a substitution), `minLength < 1`, or `maxLength < minLength` → `ArgumentException`.
-`mutationPosition` outside [1, length] → `ArgumentOutOfRangeException`. A requested length `k > L` is skipped
-(no window fits); if no length yields a window the result is empty. A stop-gain (`mutantResidue == '*'`)
-yields an empty result: translation ends at the mutated codon, so no residue exists at `p` and no window can
-span it (pVACseq truncates the mutant sequence at the stop and skips the variant [6]). Sequences are treated as opaque
-one-letter-code strings (no alphabet validation; case preserved).
+1-based protein coordinates. Null protein → `ArgumentNullException`. Empty protein, `mutantResidue` that is neither
+one of the 20 upper-case standard amino acids nor `'*'` (`X`, `U`, `B`, `Z`, `J`, `O`, lower case, digit, space, …),
+`mutantResidue` equal to the wild-type residue (not a substitution), `minLength < 1`, or `maxLength < minLength` →
+`ArgumentException`. `mutationPosition` outside [1, length] → `ArgumentOutOfRangeException`. A requested length `k > L`
+is skipped (no window fits; `maxLength` up to `int.MaxValue` is safe); if no length yields a window the result is empty.
+A stop-gain (`mutantResidue == '*'`) yields an empty result: translation ends at the mutated codon, so no residue exists at
+`p` and no window can span it (pVACseq truncates the mutant sequence at the stop and skips the variant [6]). The
+wild-type protein is **not** rejected for non-standard residues: they are handled like pVACseq does (§4.1 step 4): one at
+each window end is trimmed, one left inside drops that length, and no returned peptide contains one.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. Validate inputs; confirm a genuine substitution at `mutationPosition`.
+1. Validate inputs (`mutantResidue` ∈ 20 standard residues ∪ {`*`}); confirm a genuine substitution at
+   `mutationPosition`; a stop-gain returns the empty list.
 2. Build the mutant protein `P'` by copying `P` and replacing the residue at the mutation position.
-3. For each length `k` in [minLength, maxLength] (skip if `k > L`): compute the spanning start range
-   `s ∈ [max(0, p0−k+1), min(p0, L−k)]` (0-based, `p0 = p−1`).
-4. For each start, emit the mutant and wild-type k-mers and the mutation offset.
-5. Return all peptides ordered by length then start.
+3. For each length `k` in [minLength, min(maxLength, L)] — pVACseq runs once per epitope length with
+   `flanking_sequence_length = k − 1` (`pipeline.py` l.277-288):
+   1. *Window* (`get_wildtype_subsequence`, `fasta_generator.py` l.70-96): `n = min(2k−1, L)` residues; the protein prefix if
+      `p0 < k−1`, the protein suffix if `L−1−p0 < k−1`, otherwise `[p0−k+1, p0+k−1]` (0-based, `p0 = p−1`). The mutant
+      window is the same coordinates of `P'`.
+   2. *Supported residues* (l.272-286, `run_utils.supported_amino_acids()`): cut one non-standard residue at the start
+      and one at the end of the wild-type window and, separately, of the mutant window; if a non-standard residue remains
+      in either window, skip this length.
+   3. *No novel epitope* (l.288-292): if every k-mer of the trimmed mutant window is a substring of the trimmed
+      wild-type window, skip this length (only low-complexity repeats; whole length, not single windows). A trimmed
+      window shorter than k is skipped too (l.297-298).
+   4. *Reported rows* (`output_parser.py` l.564-583, 1031): the spanning start range
+      `s ∈ [max(0, p0−k+1), min(p0, L−k)]`, restricted to the trimmed windows; emit the mutant and wild-type k-mers and
+      the mutation offset.
+4. Return all peptides ordered by length then start.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
@@ -124,12 +138,15 @@ one-letter-code strings (no alphabet validation; case preserved).
 | Default MHC class I min length | 8 | Hundal et al. (2020) [1]; NetMHCpan-4.1 [4] |
 | Default MHC class I max length | 14 | NetMHCpan-4.1 class I window [4]; pVACseq default is 11 [1][6] (pass `maxLength: 11`) |
 | Window-spanning rule | start ∈ [max(1,p−k+1), min(p,L−k+1)] | ProGeo-neo 21-mer ±10-flank [2] |
+| Local window | min(2k−1, L) residues, flank k−1, clamped at the protein ends | pVACseq `get_wildtype_subsequence` [6] |
+| Supported residues | the 20 upper-case standard amino acids (`ProteinSequence.StandardAminoAcids`) | pVACseq `supported_amino_acids()` [6] |
+| No-novel-epitope drop | every mutant k-mer of the trimmed window ∈ trimmed wild-type window → length skipped | pVACseq `fasta_generator.py` l.288-292 [6] |
 
 ### 4.3 Complexity
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
-| GenerateNeoantigenPeptides | O(Σ_k k²) ≈ O((max−min+1)·k_max²) | O(total peptide chars) | per length, ≤ k windows each of k chars; constant for fixed 8–14 range |
+| GenerateNeoantigenPeptides | O(Σ_k k²) ≈ O((max−min+1)·k_max²) | O(total peptide chars) | per length: the (2k−1) window, ≤ k k-mers searched in it (early exit at the first novel one, so typically O(k) work) and ≤ k emitted windows of k chars; constant for the fixed 8–14 range; lengths above L are never visited |
 
 ## 5. Implementation Notes
 
@@ -143,9 +160,11 @@ one-letter-code strings (no alphabet validation; case preserved).
 
 ### 5.2 Current Behavior
 
-The mutant protein is materialised once per call; each length's windows are extracted by `Substring`. Output
-order is length-ascending then start-ascending. No suffix tree is used (see 5.4). Sequences are not
-alphabet-validated — any one-letter codes are accepted and case is preserved.
+The mutant protein is materialised once per call; for each length the (2k−1) windows are trimmed and checked in place and
+the emitted windows are extracted by `Substring`. Output order is length-ascending then start-ascending. No suffix tree is
+used (see 5.4). Only `mutantResidue` is alphabet-validated; the wild-type protein follows pVACseq's trimming rules, and
+the alphabet is the canonical `ProteinSequence.StandardAminoAcids` (not a private copy;
+`MhcflurryAffinityPredictor.IsSupportedPeptide` is a different contract: 5–15 residues, either case).
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -153,19 +172,24 @@ alphabet-validated — any one-letter codes are accepted and case is preserved.
 
 - Enumeration of every length-k window spanning the substituted residue, for k = 8–14 by default [1][2].
 - Wild-type/mutant agretope pairing at identical coordinates [2][5].
+- pVACseq's per-length (2k−1) window, supported-residue trimming and no-novel-epitope drop [6] (audit A1-7).
 
-**Reference cross-check:** the pVACseq missense windowing (per length k: flank k−1, `get_wildtype_subsequence`,
-`determine_neoepitopes`, keep MT ≠ WT) was re-executed from the pVACtools source [6] on 3 000 random
-protein/mutation/length-range cases and matched this implementation window-for-window (start, MT, WT).
+**Reference cross-check:** the pVACseq missense logic (per length k: flank k−1, `get_wildtype_subsequence`, the
+supported-residue trimming, `determine_neoepitopes`, keep MT ≠ WT) was re-executed from the pVACtools source [6]
+(pvactools 7.1.7 = GitHub master, 2026-12-23) by `tools/review/oracles/B26/pvacseq_windows.py` on 3 000 random
+protein/mutation/length-range cases in the first review and on a further 6 000-case corpus that includes low-complexity
+repeats, non-standard residues and stop-gains (see the Evidence); the C# method matches it row for row (start, MT, WT,
+offset).
 
 **Intentionally simplified:**
 
 - (none)
 
-**Divergence (documented):** pVACseq additionally drops a whole variant when *every* mutant k-mer of its local
-(2k−1) window already occurs in the local wild-type window ("does not result in any novel epitopes") — only
-possible in low-complexity repeats (e.g. `AGGGGGGGGAGGG`, A10G, k=8). This unit returns the spanning windows;
-self-similarity filtering is a downstream step.
+**Divergences from pVACseq (documented; non-standard input only):** (a) a mutant `X` is rejected with
+`ArgumentException`, pVACseq treats it like a stop; (b) when the wild-type residue AT the substitution is itself
+non-standard and sits at the window end (protein position 1 or L) pVACseq's own output parser fails or mis-pairs, here
+no peptide is returned; (c) a stop-gain at residue 1 makes pVACseq raise `IndexError`, here the result is empty.
+Self-similarity filtering against the proteome is a separate step (NEO-SELF-001).
 
 **Not implemented:**
 
@@ -191,17 +215,29 @@ self-similarity filtering is a downstream step.
 | Requested length > protein length | That length skipped; shorter lengths still returned | no window of that length fits |
 | mutantResidue == wild-type residue | ArgumentException | not a missense substitution [1] |
 | mutantResidue == '*' (stop-gain) | Empty result | protein truncated before `p`; pVACseq emits 0 epitopes [6] |
+| mutantResidue not a standard residue or `*` (`X`, `U`, lower case, digit, space …) | `ArgumentException` | pVACseq's alphabet is the 20 upper-case residues [6] |
+| Every mutant k-mer of the local window occurs in the wild-type window (repeats) | That length yields nothing | pVACseq "does not result in any novel epitopes" [6] |
+| Non-standard residue at a window end | One trimmed; windows containing it are not returned | pVACseq trims one per end [6] |
+| Non-standard residue inside the window | That length yields nothing | pVACseq "unsupported amino acid … Skipping entry" [6] |
 | Single length range (min==max) | Only that length returned | range respected |
 
 ### 6.2 Limitations
 
-Single-residue missense substitutions only. No binding prediction, no proteasomal cleavage / TAP transport
-modelling, no expression/VAF filtering, no alphabet validation. Output is the candidate set, not ranked or
-filtered neoantigens.
+Single-residue missense substitutions only (frameshift, in-frame indel, fusion and `downstream_sequence_length` are
+NEO-FRAMESHIFT-001 / NEO-INFRAME-001 / NEO-FUSION-001). No binding prediction, no proteasomal cleavage / TAP transport
+modelling, no expression/VAF filtering. Output is the candidate set, not ranked or filtered neoantigens.
 
 ## 7. Examples and Related Material
 
 ### 7.1 Worked Example
+
+**pVACseq repeat rule (oracle values):**
+
+```csharp
+// AGGGGGGGGAGGG, A10G: every mutant 8-mer already occurs in the wild type, so k = 8 yields nothing (pVACseq: "does not
+// result in any novel epitopes"); k = 9 yields 4 windows (starts 2..5, mutant GGGGGGGGG), k = 13 one (start 1).
+var rows = OncologyAnalyzer.GenerateNeoantigenPeptides("AGGGGGGGGAGGG", 'G', 10, 8, 13);   // 14 peptides, none of length 8
+```
 
 **API usage example:**
 

@@ -14,29 +14,43 @@ Bismark-style alignment of single-end bisulfite reads.
 
 ## Description
 
-Aligns single-end bisulfite reads the way Bismark v0.24.2 `--bowtie2` does (Krueger & Andrews 2011): the reference and each read are converted C->T (and G->A) in silico, every read is aligned end-to-end with the library's Bowtie 2 port (`--score_min L,0,-0.2`, read and reference gaps 5+3n, mismatch 6, `--ignore-quals`, default `--sensitive`) to the strand instances of the library (`Directional`: original top OT and bottom OB; `NonDirectional`: also CTOT and CTOB; `Pbat`: CTOT and CTOB only) and the unique best hit is kept by a port of Bismark's `check_results_single_end` (alignments keyed by position, `AS == XS` is ambiguous, the second-best score rule, ties of the best two candidates are ambiguous). A read whose reference context is cut by a chromosome end (fewer than 2 bases) is `ContextUnavailable` and dropped, as Bismark does. The MAPQ is Bismark's `calc_mapq`. The library is checked against Bismark v0.24.2 with bowtie2 2.5.2 on a 50 kb two-chromosome genome and 714 simulated reads in the directional, non-directional and PBAT modes: chromosome, position, strand, CIGAR, AS, XS and MAPQ agree for every read. Scope: single-end reads only (paired-end alignment is not provided); the Bowtie 2 index is rebuilt for every read and instance, so keep the reference to a few hundred kb.
+Align single-end bisulfite reads like bismark --bowtie2 (Krueger & Andrews 2011): reads and the reference are converted C->T / G->A in silico, aligned with the library's Bowtie 2 port to the four strands (OT, OB; with library NonDirectional also CTOT, CTOB; Pbat = CTOT/CTOB only) and the unique best hit is kept (Bismark check_results_single_end; defaults --score_min L,0,-0.2, gaps 5+3n, mismatch 6, --ignore-quals; local=true is --local with --score_min G,20,8 and Bismark's local MAPQ table). Returns per read status (Unique / Unaligned / Ambiguous / ContextUnavailable), chromosome, 0-based position, strand, CIGAR, alignment score, second-best score, Bismark MAPQ and the --non_bs_mm count, optionally the --ambig_bam record of ambiguous reads, plus the mapping-report counts and the --un / --ambiguous read routing. Bowtie 2 parameters -L -N -D -R, --rdg and --rfg and --phred64-quals are exposed. The index is rebuilt per read and instance, so keep the reference to a few hundred kb.
 
 See also: [methylation_from_bisulfite_reads](methylation_from_bisulfite_reads.md) (alignment followed by the methylation call).
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.BisulfiteAlignment.cs#L257](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L257)
+- Source: [EpigeneticsAnalyzer.BisulfiteAlignment.cs#L339](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L339)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `chromosomes` | array | Yes | Reference chromosomes (unique names) |
-| `reads` | array | Yes | Single-end reads (name, sequence, optional Phred+33 qualities) |
-| `library` | string | No (default Directional) | Directional, NonDirectional or Pbat |
-| `scoreMinIntercept` | number | No (default 0) | Bismark --score_min intercept of L,intercept,slope |
-| `scoreMinSlope` | number | No (default -0.2) | Bismark --score_min slope (minimum score -0.2 x read length) |
+| `reads` | array | Yes | Single-end reads (name, sequence, optional Phred+33 qualities; Phred+64 with phred64) |
+| `library` | string | No (default Directional) | Library: Directional (default), NonDirectional or Pbat |
+| `scoreMinIntercept` | number | No | Bismark --score_min intercept (L,intercept,slope end-to-end; G,intercept,slope local); default 0 end-to-end, 20 local |
+| `scoreMinSlope` | number | No | Bismark --score_min slope; default -0.2 end-to-end (minimum score -0.2 x read length), 8 local (20 + 8 ln length) |
+| `local` | boolean | No (default false) | Bismark --local: soft-clipped local alignment |
+| `phred64` | boolean | No (default false) | Bismark --phred64-quals: the qualities are Phred+64 |
+| `seedLength` | integer | No | Bismark -L: seed length 1..32; default 22 (end-to-end) / 20 (local) |
+| `seedMismatches` | integer | No (default 0) | Bismark -N: seed mismatches 0 or 1; default 0 |
+| `maxDpFailures` | integer | No (default 15) | Bismark -D: consecutive seed extension failures; default 15 |
+| `reseeds` | integer | No (default 2) | Bismark -R: re-seeding rounds; default 2 |
+| `readGapOpen` | integer | No (default 5) | Bismark --rdg open: read gap open penalty; default 5 |
+| `readGapExtend` | integer | No (default 3) | Bismark --rdg extend; default 3 |
+| `referenceGapOpen` | integer | No (default 5) | Bismark --rfg open: reference gap open penalty; default 5 |
+| `referenceGapExtend` | integer | No (default 3) | Bismark --rfg extend; default 3 |
+| `includeAmbiguousRecords` | boolean | No (default false) | Return the --ambig_bam record (Bowtie 2 line) of reads ambiguous within one instance |
+| `writeUnmapped` | boolean | No (default false) | Bismark --un: route unaligned (and, without writeAmbiguous, ambiguous) reads to the unmapped list |
+| `writeAmbiguous` | boolean | No (default false) | Bismark --ambiguous: route ambiguous reads to the ambiguous list |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `alignments[]` | object | `readName`, `status` (Unique / Unaligned / Ambiguous / ContextUnavailable), `chromosome`, `position` (0-based), `referenceEnd` (exclusive), `strand` (OT / OB / CTOT / CTOB), `cigar`, `score` (AS), `secondBestScore` (XS), `mapq`; the alignment fields are null unless the read is unique |
+| `alignments[]` | object | `readName`, `status` (Unique / Unaligned / Ambiguous / ContextUnavailable), `chromosome`, `position` (0-based), `referenceEnd` (exclusive), `strand` (OT / OB / CTOT / CTOB), `cigar`, `score` (AS), `secondBestScore` (XS), `mapq`, `nonBisulfiteMismatches` (--non_bs_mm XA; null in local mode or with a soft clip), `ambiguousRecord` (--ambig_bam record, only with `includeAmbiguousRecords`); the alignment fields are null unless the read is unique |
+| `routing` | object | `unmapped` and `ambiguous` read names (--un / --ambiguous, input order) |
 | `report` | object | Bismark mapping-report counts: `sequences`, `uniqueBest`, `unaligned`, `ambiguous`, `contextUnavailable` and the unique reads per strand (`originalTop`, `originalBottom`, `complementaryToOriginalTop`, `complementaryToOriginalBottom`) |
 
 ## Errors

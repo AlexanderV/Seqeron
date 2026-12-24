@@ -18,7 +18,7 @@ Finds the best-matching adapter in one read without trimming (cutadapt MultipleA
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L341](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L341)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L345](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L345)
 - Algorithm: [Quality Trimming](../../../algorithms/Assembly/Quality_Trimming.md)
 
 ## Input Schema

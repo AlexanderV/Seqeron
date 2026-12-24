@@ -4,7 +4,7 @@
 **Area:** Oncology
 **Algorithm:** MHCflurry Pan-Allele NN Binding Affinity
 **Status:** ☑ Validated (Stage A ✅ PASS-WITH-NOTES / Stage B ✅ PASS after fixes / FIXED) — 2026-12-23
-**Last Updated:** 2026-12-23
+**Last Updated:** 2026-12-23 (audit round 1, A1-10: percent rank added)
 
 > Re-reviewed end to end in the B26 full-review campaign (2026-12-23) against the MHCflurry source (2.0.6,
 > 2.1.5 and 2.5.45 sdists), the real `models_class1_pan.selected.20200610` archive (all ten networks, Keras
@@ -25,16 +25,19 @@
 | 3 | openvax/mhcflurry (Apache-2.0) 2.0.6 / 2.1.5 / 2.5.45 sdists (PyPI): `amino_acid.py`, `encodable_sequences.py`, `allele_encoding.py`, `regression_target.py`, `ensemble_centrality.py`, `class1_neural_network.py` (`make_network`, `predict`, `supported_peptide_lengths`), `class1_affinity_predictor.py` (`predict_to_dataframe`, `supported_peptide_lengths`) |
 | 4 | `models_class1_pan.selected.20200610.tar.bz2` (github.com/openvax/mhcflurry releases `pre-2.0`, sha256 `8ad0f8ca...c1aac61`): `manifest.csv` + Keras `network_json` graphs, ten `weights_*.npz`, `allele_sequences.csv` |
 | 5 | Live `Class1AffinityPredictor.predict` (mhcflurry 2.5.45, torch 2.16 CPU) on the release above: 49 (peptide, allele) pairs × 10 networks, plus the input-contract probes of §3 |
+| 6 | MHCflurry percent rank (audit round 1, A1-10): `percent_rank_transform.py` (2.0.6 / 2.1.5), `histogram_percent_rank_transform.py` + `percentile_calibration.py` (2.5.45 / master), `class1_affinity_predictor.py` (`load`, `percentile_ranks`, `percent_rank_calibrated_allele`, `predict_to_dataframe`, `calibrate_percentile_ranks`); release file `models.combined/percent_ranks.csv` (83 090 609 B, 6 417 allele columns); live `percentile_ranks` / `predict_to_dataframe` `prediction_percentile` (mhcflurry 2.5.45); Evidence items 17-24 |
 
 ## 2. Canonical Method(s)
 
 `EncodePeptide`, `EncodePseudosequence`, `GetPseudosequence`, `GetAllelePseudosequences`, `IsSupportedPeptide`,
 `ToIc50`, `LoadWeightPack`, `Network.ForwardRaw`, `Network.PredictIc50`, `PredictIc50(ensemble)`,
-`PredictIc50WithPseudosequence`, `PredictAndClassify`.
+`PredictIc50WithPseudosequence`, `PredictAndClassify`, and (A1-10) `LoadPercentRankTable`, `PredictPercentRank`,
+`TryPredictPercentRank`, `PredictIc50AndPercentRank` — thin entry points over the single transform implementation
+`PercentRankTable` (MHC-WEIGHTS-001; no second copy of the transform).
 
 - **Source file:** `src/Seqeron/Algorithms/Seqeron.Genomics.Oncology/MhcflurryAffinityPredictor.cs`
 - **Test fixture:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Oncology/MhcflurryAffinityPredictor_PredictIc50_Tests.cs`
-  (152 test cases — 28 before the 2026-12-23 review — plus 9 opt-in `[Explicit]` real-ensemble cases: unit, 49-case oracle parity, input contract, loader robustness, thresholds, concurrency)
+  (238 test cases = 152 + 86 new percent-rank cases (A1-10; 28 before the 2026-12-23 review), plus 10 opt-in `[Explicit]` real-ensemble cases (9 + the HLA-A*24:02 donor case; each now also asserts `prediction_percentile`): unit, 49-case oracle parity, input contract, loader robustness, thresholds, concurrency, percent rank — counted from the source; the NUnit run of the final tree was not obtained, see the report)
 - **Other tiers:** `Fuzzing/OncologyMhcNnFuzzTests.cs` (19), `Properties/OncologyProperties.cs` (MHC-NN-001 region, 3),
   `Metamorphic/OncologyMetamorphicTests.cs` (MHC-NN-001 region, 2), `Combinatorial/OncologyCombinatorialTests.cs`
   (MHC-NN-001 region, 25), `Algebraic/OncologyAlgebraicTests.cs` (`ToIc50`, 3)
@@ -66,7 +69,20 @@
   (gzip / network streams) work; trailing bytes after the last network are ignored (MHC-WEIGHTS-001 checksum trailer).
 - R (classification): `PredictAndClassify` = `predict → OncologyAnalyzer.ClassifyBindingAffinity`, strict `<` 50 / 500 nM; the IC50 is
   always inside [1, 50000] nM for finite weights.
-- D: deterministic; the networks and the pseudosequence table are immutable (read-only dictionary), so concurrent use is safe.
+- R (percent rank, A1-10; `histogram_percent_rank_transform.py` / `percent_rank_transform.py` + `percentile_ranks`): `prediction_percentile =
+  min(cdf[numpy.searchsorted(bin_edges, ic50)], 100)` of the **ensemble** (geometric-mean) IC50, with `searchsorted` left insertion
+  (an IC50 equal to an edge takes the interval below it), NaN → NaN, ±inf/0/negatives by the same rule (−inf, 0, negative → 0; +inf → the
+  last cumulative value). `searchsorted` returns at most `len(edges)`, i.e. `cdf[-2]`; `cdf[-1] = 100` is an unreachable sentinel (the
+  brief's "above the last edge reads cdf[-1]" is imprecise); at exactly the last edge the value *before* the last bin is returned. A stored
+  value above 100 (float noise, up to 100.00000000000017 in the release) is clipped to 100, one below 100 (99.99999999999996 for
+  `HLA-B*07:02`) is kept. Allele = exact key; without a column the first (sorted, 2.5.45) allele with the identical pseudosequence that has
+  one is used (`HLA-A*24:02` → `HLA-A*24:01`); none → `KeyNotFoundException` (`ValueError`, `throw=True`), `TryPredictPercentRank` →
+  false + NaN (`throw=False`). `LoadPercentRankTable` reads the release's `percent_ranks.csv` (header `bin,<alleles>`, 1 000 edges + the two
+  empty-`bin` rows) and rejects with `InvalidDataException` an empty/foreign/duplicate-column/truncated/short-row/extra-field/non-numeric/
+  non-finite/non-increasing-edge/quoted file; short reads, gzip, BOM and CRLF load identically; the caller's stream stays open.
+  Not read: `percent_ranks.json` / `CompactPercentRankTransform` (mhcflurry ≥ 2.5, release 2.3.0 = pack v2) and mhcflurry's load-time
+  allele aliases (9 HLA columns).
+- D: deterministic; the networks, the pseudosequence table and the percent-rank table (read-only `Edges`, thread-safe donor cache) are immutable after loading, so concurrent use is safe.
 
 ## 4. Cross-check / Differential Oracle
 
@@ -82,6 +98,21 @@
   5852.063545861; GILGFVFTL/A*02:01 65.002151210 vs 120.037090136; NLVPMVATV/A*02:01 62.240954714 vs 119.186182852;
   SIINFEKL/B*07:02 2523.378460593 vs 14525.826053128), BLOSUM62 441 cells, layouts for lengths 5..15, pseudosequence table sha256.
   The full 10-network ensemble check is an opt-in `[Explicit]` test (`SEQERON_MHCFLURRY_WEIGHT_PACK`).
+- **Percent rank (A1-10; oracle `tools/review/oracles/B26/mhc_percent_rank_oracle.py`, numpy only, `--mhcflurry` for the live cross-checks):**
+  numpy transform vs the loaded `HistogramPercentRankTransform` of mhcflurry 2.5.45 — 5 825 alleles × 357 values (every edge, NaN, ±inf, 0,
+  negatives, 50000, 1.0), 2 079 525 values, worst |diff| 0; vs `Class1AffinityPredictor.percentile_ranks` — 80 HLA alleles × 200 values,
+  worst |diff| 0; synthetic table — 94 probes (incl. donor), worst |diff| 0. Real ensemble, `predict_to_dataframe` `prediction_percentile`
+  (mhcflurry 2.5.45): SIINFEKL/HLA-A*02:01 6.296000000000002, GILGFVFTL/A*02:01 0.09700000000000007, NLVPMVATV/A*02:01
+  0.06075000000000004, ELAGIGILTV/A*02:01 0.5357499999999995, SIINFEKL/B*07:02 23.987000000000002, GILGF/A*02:01 15.249750000000002,
+  GILGFVFTLTVPSER/A*02:01 71.24887500000001, FLRGRAYGL/B*08:01 0.004625, YFYFYFYFY/B*40:01 18.679374999999997, SIINFEKL/A*24:02
+  (donor A*24:01) 9.652375; every case ≥ 1.06e-3 relative from a bin edge (200 × the 5e-6 IC50 tolerance), so numpy and float32 give the same step.
+- **Locked in CI (percent rank):** synthetic 6-edge / 5-column CSV (`HLA-A*02:01` cdf 10/30/60/85/100, `HLA-B*07:02` ending 100.00000000000001,
+  `HLA-C*07:02` ending 99.99999999999999, `A*24:05`, `A*24:116`): 54 numpy-pinned probes, left insertion at every edge (+ next double),
+  last edge vs above, clip-from-above only, NaN/±inf/0/negative, monotone sweep, donor (`A*24:02` → `A*24:05`, own column wins),
+  no-transform alleles, null arguments, ensemble [single, skip] ranks (4 cases), identity with `PredictIc50` + `PredictPercentRank`,
+  15 malformed-file cases, header-only huge header, short-read/gzip/BOM/CRLF, read-only `Edges`, parallel use on a fresh table.
+  Opt-in `[Explicit]` (`SEQERON_MHCFLURRY_WEIGHT_PACK` + `SEQERON_MHCFLURRY_PERCENT_RANKS`): the 10 real-ensemble IC50 + `prediction_percentile` cases above
+  (weights 80 MB; `percent_ranks.csv` 83 MB — data, never committed).
 
 ## 5. Validation Checklist
 
@@ -98,4 +129,12 @@
 - `GetAllelePseudosequences()` now returns a genuinely read-only dictionary.
 - Documented boundary: the full 10-network ensemble is caller-supplied via `LoadWeightPack` (≈ 80 MB, not embedded). Single-member
   parity, skip-topology parity with real weights (local), and the geometric-mean combiner with distinct networks are verified.
+- **Percent rank (A1-10):** implemented once. `PercentRankTable` (MHC-WEIGHTS-001) already held the transform, the CSV reader, the donor
+  rule and the cache; MHC-NN-001 adds the weight-pack-path entry points on top of it (README rule 3, no duplication) instead of a second
+  `PercentRankTransform` type. `percent_ranks.csv` is data (83 MB) and is supplied by the caller; only synthetic inline fixtures are committed.
+  Requests to the owner of `PercentRankTable.cs` (not edited here): (a) validate the CDF (finite is already checked; monotone with mhcflurry's 1e-10 tolerance —
+  the real file has steps down to −1.7e-13 at the sentinel; range 0..100) as `HistogramPercentRankTransform.from_dict` (JSON path) does — the CSV path
+  `from_series` does not validate either, so this is hardening, not a parity gap; a probe run accepted a CDF 80 → 30, −5 and 1000; (b) strictly increasing
+  edges are stricter than numpy (non-decreasing); (c) check that exactly the first and last data rows have an empty `bin` cell (row count alone
+  lets a missing middle edge plus a filled last cell pass); (d) quoted fields; (e) mhcflurry's alias renaming of 9 HLA columns (`HLA-C*02:01` → `C*02:02` …).
 - Supported peptide length for this release is 5–15 (verified live: `supported_peptide_lengths == (5, 15)`), not 8–15.

@@ -96,3 +96,10 @@ Duplication: `CopyNumberMath.Log2RatioToAbsolute` and `GetAneuploidyTerm` replac
 
 New opt-in GC correction (`binGcContent`, `gcSpan`; `CalculateBinGcContent`): LOWESS of ln depth on GC fraction, checked against R
 `lowess` within 1e-9 (`tools/review/oracles/B19/aneu_gc_oracle.R`). Without `binGcContent` the results are unchanged.
+
+## Round 2 (campaign B19, item BB9)
+
+- New `IdentifyArmLevelAneuploidy` (MCP `identify_arm_level_aneuploidy`): complete and partial gains and losses of arms, Taylor et al. 2018. Its oracle
+  gives 95.7 % of 410,358 published TCGA arm calls and never a gain for a loss; the C# method equals the oracle on 60 random chromosomes.
+- `CopyNumberState.Confidence`, an unsourced score, is replaced by `UnroundedCopyNumber`, the value CNVkit computes before rounding.
+  The confidence statements above are superseded.

@@ -1095,14 +1095,6 @@ public static partial class PopulationGeneticsAnalyzer
             return (state, logLikelihood, maxIterations, false);
         }
 
-        private static double Dot(double[] a, double[] b)
-        {
-            double sum = 0;
-            for (int i = 0; i < a.Length; i++)
-                sum += a[i] * b[i];
-            return sum;
-        }
-
         private static double[]? Extrapolate(double[] x, double[] x1, List<double[]> u, List<double[]> v)
         {
             int n = u.Count;
@@ -1112,8 +1104,8 @@ public static partial class PopulationGeneticsAnalyzer
             for (int i = 0; i < n; i++)
             {
                 for (int j = 0; j < n; j++)
-                    system[i, j] = Dot(u[i], u[j]) - Dot(u[i], v[j]);
-                rhs[i] = Dot(u[i], residual);
+                    system[i, j] = StatisticsHelper.DotProduct(u[i], u[j]) - StatisticsHelper.DotProduct(u[i], v[j]);
+                rhs[i] = StatisticsHelper.DotProduct(u[i], residual);
             }
 
             double[] coefficients;

@@ -1,0 +1,3 @@
+A	H3K27ac	A_k27ac.bed	A_ctl.bed
+B	H3K9me3	A_k9me3.bed	A_ctl.bed
+B	H3K4me3	B_k4me3.bed	A_ctl.bed

@@ -52,6 +52,7 @@ SEG), `ProteinMotifFinder.*` (signal peptide / TM / coiled-coil / domains / moti
 | `find_protein_motifs` | `ProteinMotifFinder.FindCommonMotifs` | Common protein sequence motifs. | `find_protein_motifs.md` |
 | `fuzzpro` | X | EMBOSS fuzzpro (PROSITE-like exact protein pattern search) | `GenomicAnalyzer.FindProteinPatternHits` |
 | `scan_prosite_database` | `ProteinMotifFinder.FindPrositeEntryMatches` | All patterns and profiles of a local `prosite.dat` (`databasePath`; `skipFrequent=true` leaves out unspecific motifs; `accessions` selects entries; `scanProfiles=false` leaves out the profiles). | `scan_prosite_database.md` |
+| `scan_prosite_profile` | `ProteinMotifFinder.ReadPrositeProfile` | One caller-supplied generalized profile: `pfsearch` / `pfscan` matches, no post-processing |
 | `find_motif_by_prosite` | `ProteinMotifFinder.FindMotifByProsite` | Scan a PROSITE pattern in a protein (`prositePattern`, `motifName`). | `find_motif_by_prosite.md` |
 | `prosite_to_regex` | `ProteinMotifFinder.ConvertPrositeToRegex` | Compile a PROSITE pattern to a regex (inspect before scanning); `matchAmbiguityCodes=true` gives the regex the scan uses. | `prosite_to_regex.md` |
 | `prosite_expected_matches` | `ProteinMotifFinder.ExpectedRandomMatches` | Expected random matches of a pattern in `residueCount` residues (default 50 M, as ScanProsite). | `prosite_expected_matches.md` |

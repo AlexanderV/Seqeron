@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **170 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **181 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Annotation
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Annotation"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (170)
+## Tools (181)
 
 | Tool | Description |
 |------|-------------|
@@ -155,7 +155,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `fisher_exact_test` | Fisher's exact test of a 2x2 count table [[a, b], [c, d]] (e.g. methylated/unmethylated reads of two samples): the hypergeometric probability of the observed table and the two-sided p-value (as R fisher.test). |
 | `get_methylation_context` | Methylation context (CpG, CHG or CHH; Bismark rules) of the cytosine at a 0-based position, on the supplied strand or (reverseStrand) on the opposite strand, where index is the position of the G. null when it is not a cytosine or the context is incomplete or contains non-ACGT letters. |
 | `merge_methylation_strands` | Pool the read counts of the two strands of every CpG (optionally CHG) site into one unit at the top-strand C (Schultz 2012; Bismark coverage2cytosine --merge_CpG; methylKit destrand). With maxStrandDiscordance, discordant pairs are not merged but returned separately. |
-| `calculate_size_factors` | Median-of-ratios size factor of every sample. |
+| `calculate_size_factors` | Size factor of every sample: median of ratios, or `poscounts` for sparse data. |
 | `calculate_tmm_factors` | TMM normalisation factor of every sample. |
 | `count_model_wald_test` | Differential expression from raw counts with any design (Wald test). |
 | `count_model_likelihood_ratio_test` | Likelihood-ratio test of a count model against a reduced design. |

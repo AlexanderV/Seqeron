@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using NUnit.Framework;
 using Seqeron.Genomics.Alignment;
+using PythonRandom = Seqeron.Genomics.Alignment.PythonRandom;
 
 namespace Seqeron.Genomics.Tests.Unit.Alignment;
 

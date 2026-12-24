@@ -188,7 +188,7 @@ public class FastaSeparatorTests
         using var dir = new TempDir();
         var inputs = new List<(string Name, byte[] Data)>();
         int i = 0;
-        foreach (string[] docs in CollectionSupport.Collections(S3Seeds.Default, 400, 80))
+        foreach (string[] docs in CollectionSupport.Collections(S3Seeds.Default, 520, 80))
         {
             string[] mutated = [.. docs];
             if (i % 4 == 3 && mutated.Length > 0 && mutated.Any(d => d.Length > 0))
@@ -215,7 +215,7 @@ public class FastaSeparatorTests
         inputs.Add(("h004.fa", Encoding.ASCII.GetBytes(">a\n#\n")));
         inputs.Add(("h005.fa", Encoding.ASCII.GetBytes(">#a\nAC\n>b\nGT\n")));
         foreach ((string name, byte[] data) in inputs) File.WriteAllBytes(dir.File(name), data);
-        Assert.That(inputs.Count, Is.GreaterThanOrEqualTo(406));
+        Assert.That(inputs.Count, Is.GreaterThanOrEqualTo(526));
 
         foreach ((string label, string[] flags, FastaOptions options) in new (string, string[], FastaOptions)[]
         {

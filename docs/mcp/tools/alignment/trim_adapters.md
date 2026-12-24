@@ -18,7 +18,7 @@ cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, m
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L208](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L208)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L210](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L210)
 - Algorithm: [Quality Trimming](../../../algorithms/Assembly/Quality_Trimming.md)
 
 ## Input Schema

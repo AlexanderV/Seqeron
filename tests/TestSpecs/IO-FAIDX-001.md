@@ -116,6 +116,11 @@ Oracle file: `OracleData.ReadRows("samtools_faidx_oracle.jsonl")` (rows `row="ca
 | M19 | Reverse complement of regions | every ok rc fetch row of M13's cases | equal oracle (`chr1:1-1/rc` -> `T`, `chr2:1-15` rc -> `GTTTTCCGGGGAAAA`, `m:1-4` rc -> `acgt` ...) | samtools; INV-3 |
 | M20 | Case, N, IUPAC preserved | `case_iupac` forward fetch | `acgtNNNNnnACGTRYKMSWbdhvBDHVu` | oracle |
 | M21 | CRLF never leaks | fetch of `crlf` rows has no `\r`; LineWidth = LineBases + 2 | equal oracle | faidx.c (`isgraph`); INV-6 |
+| M23 | `.fai` of BGZF input | five BGZF oracle cases | equal samtools `.fai` | faidx.c `fai_build3_core`; oracle `bgzf` rows |
+| M24 | `.gzi` build / read / write | same cases | bytes equal samtools; entries `3, 16, 29, 39` for `split_records` | bgzf.c `bgzf_index_dump_hfile`; oracle |
+| M25 | Fetch from BGZF, with and without `.gzi` | block-crossing regions | equal samtools | bgzf.c `bgzf_useek`; oracle |
+| M26 | plain gzip | `plain_gzip` | refused, message names bgzip | faidx.c; oracle `gzip` row |
+| M27 | coordinate limit | start at / above `HTS_POS_MAX` | empty / `ArgumentException` | hts.h; samtools 1.19.2 |
 | M22 | null / empty arguments | `BuildIndex(null)`, `Fetch(null,...)`, `ReadFai(null)` | `ArgumentNullException` | .NET convention in sibling IO classes (ASSUMPTION A1) |
 
 ### 4.2 SHOULD Tests (Important edge cases)
@@ -127,7 +132,7 @@ Oracle file: `OracleData.ReadRows("samtools_faidx_oracle.jsonl")` (rows `row="ca
 | S3 | Fetch on truncated file | index claims more bases than the stream has | `InvalidDataException` | `fai_retrieve` "unexpected end of file" |
 | S4 | Start 0 / negative start | `chr1:0-5`, `Fetch("chr1",0,5)` | `ArgumentOutOfRangeException` | ASSUMPTION A2 (deviation from tool quirk) |
 | S5 | FASTQ fetch | `r1:3-7` -> `GTACG` via sequence offsets | equal oracle | oracle `fastq_basic` |
-| S6 | bgzip case | `.fai` of `bgzf_basic` equals that of the text; text-stream Fetch uses it | equal oracle rows | oracle; ASSUMPTION A5 |
+| S6 | bgzip case | `.fai` of `bgzf_basic` equals that of the text; text-stream Fetch uses it | equal oracle rows | oracle |
 | S7 | INV-1..INV-3 on all oracle cases | substring law over every (a,b) of a 23-base record | equal | invariants |
 | S8 | Mixed `>` / `@` | `>a`, `AC`, blank line, `@b` FASTQ record (the blank line matters: a `@` line directly after a sequence line is read as sequence) | `FormatException` | faidx.c point 8 |
 | S9 | Stream reuse | two successive fetches give independent results | equal | determinism |
@@ -135,6 +140,12 @@ Oracle file: `OracleData.ReadRows("samtools_faidx_oracle.jsonl")` (rows `row="ca
 | S11 | Six-column line in a FASTA index | first line 5 columns, a later one 6 | accepted, sixth column ignored | faidx.c `fai_read` (`sscanf` reads 4 for FASTA); samtools 1.19.2 |
 | S12 | `hts_parse_decimal` number forms | `s:1e1`, `s:2-0.005k`, `s:1k`, `s:`, `s:-0` | equal samtools 1.19.2 | hts.c |
 | S13 | Malformed range text | `chr1:2-3x`, `chr1:abc`, `chr1:5-abc`, `{chr1` | `FormatException` | hts.c `hts_parse_region` |
+| S14 | malformed `.gzi` | short, impossible count, out of range, descending | `InvalidDataException` | bgzf.c `bgzf_index_load_hfile` |
+| S15 | sparse `.gzi` | no entries for a multi-block file | equal samtools | deviation 5 of the algorithm doc |
+| S16 | partial reads | one byte per `Read` | equal samtools | Stream contract |
+| S17 | BGZF errors | `.gzi` for plain text, truncated block, index past end | typed exceptions | bgzf.c, faidx.c |
+| S18 | NUL in name | `>a\0x` then `>a` | `a 4 5 4 5` | samtools 1.19.2 |
+| S19 | non-UTF-8 name | bytes 0x80, 0x81 | `FormatException` | ASSUMPTION A8 |
 
 ### 4.3 COULD Tests (Nice to have)
 
@@ -157,11 +168,12 @@ New unit. No existing test file touches `.fai` or indexed FASTA (grep `faidx|\.f
 
 | Area / Test Case ID | Status | Notes |
 |---------------------|--------|-------|
-| M1-M22, S1-S13, C1-C4 | ✅ Covered | written in U4 (red), green in U5; S10-S13 added in U5 |
+| M1-M27, S1-S19, C1-C4 | ✅ Covered | written in U4 (red), green in U5; S10-S13 added in U5; M23-M27, S14-S19 in the independent review (red first) |
 
 ### 5.3 Consolidation Plan
 
 - **Canonical files:** `Unit/IO/IndexedFasta_BuildIndex_Tests.cs` (M1-M10, M22, S8, C2, C3), `Unit/IO/IndexedFasta_Fai_Tests.cs` (M11, M12, S1, S2), `Unit/IO/IndexedFasta_Fetch_Tests.cs` (M13-M21, S3-S7, S9, C1, C4).
+- **Review addition:** `Unit/IO/IndexedFasta_Bgzf_Tests.cs` (M23-M27, S14-S19).
 - **Remove:** nothing.
 
 ### 5.4 Final State After Consolidation
@@ -171,6 +183,7 @@ New unit. No existing test file touches `.fai` or indexed FASTA (grep `faidx|\.f
 | IndexedFasta_BuildIndex_Tests.cs | build/refusals | 25 test cases |
 | IndexedFasta_Fai_Tests.cs | write/read | 11 test cases |
 | IndexedFasta_Fetch_Tests.cs | region fetch + rc | 40 test cases |
+| IndexedFasta_Bgzf_Tests.cs | BGZF, .gzi, limits | 34 test cases |
 
 ### 5.5 Phase 7 Work Queue
 
@@ -197,7 +210,7 @@ In addition (not a committed test) a seeded differential run in U5 compared `Bui
 | A1 | C# API names, `ArgumentNullException` for null (the sources define no C# API) | M22, section 2 |
 | A2 | start < 1 rejected (htslib 1.19 returns an empty sequence for `chr:0-N` and `chr:-`, and the whole sequence for `chr:0`) | S4 |
 | A3 | empty middle record omitted / empty last record refused, mirroring htslib 1.19 and the bundled 1.24 | M7, M8 |
-| A5 | BGZF/.gzi random access not implemented; text streams only | S6 |
+| A8 | names that are not UTF-8 are refused | S19 |
 | A4 | beyond-the-end gives empty string without exception (tool exit 0) | M14 |
 
 ---
@@ -206,5 +219,5 @@ In addition (not a committed test) a seeded differential run in U5 compared `Bui
 
 1. Exact exception types for refused regions are our choice (`FormatException` for malformed index/region syntax, `KeyNotFoundException` unknown name, `ArgumentException` for start > end, `ArgumentOutOfRangeException` for start < 1); the oracle only fixes success vs failure.
 2. If the owner prefers permissive indexing of empty records (index them with LENGTH 0) instead of mirroring samtools (A3), M7/M8 change; the default here is byte-compatibility with samtools.
-3. BGZF support (`.gzi` block seek) is not in this unit; it would need an inflate-with-seek layer and a sourced `.gzi` format (not opened here).
-4. MCP binding (U7): a `fasta_fetch_region` style tool takes a workspace handle for the FASTA (MCP-WORKSPACE-001, B34); WAITING ON that if absent.
+3. BGZF support (`.gzi` block seek) is part of the unit since the independent review (bgzf.c).
+4. MCP binding (U7): done with workspace handles (`fasta_build_index`, `fasta_fetch_region`).

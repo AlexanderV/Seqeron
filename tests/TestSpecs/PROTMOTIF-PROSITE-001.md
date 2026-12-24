@@ -167,6 +167,8 @@ the two example profiles of the freely copyable syntax document, and 17 syntheti
 | G3 | `FindBestMatch_PromoterLinker_ScoresAsTabulated` (15–21 bp) | linker scores 1, 6, 14, 6, 1, 1, 1 of Section 4.1 of the syntax document |
 | G4 | `FindBestMatch_SeveralNormalizations_PriorityDecides`, `FindMatches_ScoreAtCutOff_FollowsSinglePrecisionOfPfscan`, `_MissingLevel_UsesTheNearest`, `_RawCutOff_ReplacesTheLevel` | cut-off and normalization rules of `pfscan` |
 | G5 | `FindMatches_NoSequence_ReturnsNothing`, `FindBestMatch_NoPossibleAlignment_IsNull`, `FindMatches_MatchWithoutProtectedResidue_Terminates`, `FindMatches_CircularProfile_JoinsTandemRepeats` | as named |
+| G9 | `FindMatches_RandomProfiles_EqualPfsearch` (63 chosen random linear and circular profiles) | raw score, positions and alignment of every match of `pfsearch` (`prosite_profile_pfsearch_random_oracle.py`) |
+| G10 | `ReadPrositeProfile_SingleEntry_ReadsProfileAndRejectsOthers` | one `.prf` entry; `FormatException` for none, two, a `PATTERN` entry or no `MA` line |
 | G6 | `Parse_SyntaxExamples_ReadsHeader`, `Parse_Malformed_Throws`, `Parse_Null_Throws`, `Parse_AdjacentInsertBlocks_ImplyDefaultMatchPosition` | fields of the document; `FormatException` naming the fault |
 | G7 | `FindPrositeProfileMatches_EqualsPsScan` (levels 0 / −1, with and without `--nopp`) | hits, levels and level tags of `ps_scan.pl` |
 | G8 | `FindPrositeProfileMatches_FromEntries_AppliesSelection`, `LoadPrositeProfiles_MalformedProfile_NamesTheEntry` | selection by accession and skip flag; the accession in the message |
@@ -233,7 +235,7 @@ The former `*`-rejection tests were replaced by P1/P2 (ps_scan supports `*`); `?
 |------|------|------------|
 | `ProteinMotifFinder_PrositePattern_Tests.cs` | Canonical PROSITE tests | 35 |
 | `ProteinMotifFinder_PrositeDatabase_Tests.cs` | PROSITE data file (§4.5) | 104 |
-| `ProteinMotifFinder_PrositeProfile_Tests.cs` | Generalized profiles (§4.6) | 67 |
+| `ProteinMotifFinder_PrositeProfile_Tests.cs` | Generalized profiles (§4.6) | 73 |
 
 ---
 

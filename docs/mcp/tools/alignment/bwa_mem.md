@@ -50,15 +50,15 @@ Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and re
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `header` | array | `@SQ` lines and the `@RG` line when given. |
-| `records` | array | One object per SAM record in bwa order: readIndex, mate (0 single end, 1 / 2), flag, referenceName, position, mapq, cigar, mateReferenceName, matePosition, templateLength, sequence, quality, editDistance, mismatchString, alignmentScore, suboptimalScore, sam (the whole line). |
+| `header` | array | `@SQ` lines (`AH:*` for ALT contigs), the `headerLines` and the `@RG` line; no `@PG`. |
+| `records` | array | One object per SAM record in bwa order: readIndex, mate (0 single end or a single read with smartPairing, 1 / 2), flag, referenceName, position, mapq, cigar, mateReferenceName, matePosition, templateLength, sequence, quality, editDistance, mismatchString, alignmentScore, suboptimalScore, sam (the whole line). |
 | `insertSizes` | array or null | Paired end: per batch the four orientations with failed, low, high, mean, standardDeviation. |
 
 ## Errors
 
 | Code | Message |
 |------|---------|
-| 4001 | Read names of a pair differ, quality length differs from the sequence, empty read, per-read arrays of a different length, or unknown readType |
+| 4001 | Read names of a pair differ, quality length differs from the sequence, empty read, per-read arrays of a different length, unknown readType, indexPrefix together with in-memory reference arguments, smartPairing with reads2 or without readNames, or unreadable / inconsistent index files |
 
 ## Examples
 

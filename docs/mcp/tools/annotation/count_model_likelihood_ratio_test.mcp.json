@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.CountModel.LikelihoodRatioTest",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L352",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.CountDesigns.cs#L543",
   "description": "Test all coefficients that a reduced design leaves out at once, for example any difference between more than two groups or over time: likelihood-ratio test of the negative binomial model of raw read counts (DESeq2 nbinomLRT).",
   "inputSchema": {
     "type": "object",
@@ -23,6 +23,26 @@
               "items": {
                 "type": "number"
               }
+            },
+            "weights": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "number"
+              },
+              "default": null
+            },
+            "normalizationFactors": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "number"
+              },
+              "default": null
             }
           },
           "required": [
@@ -30,7 +50,7 @@
             "counts"
           ]
         },
-        "description": "{ geneId, counts }: raw (not normalised) read counts, in the order of the samples of the design. Give all genes, since they share the dispersion trend.",
+        "description": "{ geneId, counts, weights?, normalizationFactors? }: raw (not normalised) read counts, in the order of the samples of the design. Give all genes, since they share the dispersion trend. weights: weight of every count in the likelihood (>= 0; only the ratios within a gene matter). normalizationFactors: factor of every sample for this gene, used instead of size factors. Both for all genes or for none.",
         "minItems": 1
       },
       "design": {
@@ -214,6 +234,26 @@
         "type": "boolean",
         "default": true,
         "description": "Detect count outliers by Cook's distance; needs groups of three or more replicates (default true)."
+      },
+      "sizeFactorMethod": {
+        "type": "string",
+        "enum": [
+          "medianOfRatios",
+          "poscounts"
+        ],
+        "default": "medianOfRatios",
+        "description": "Estimation of the size factors: medianOfRatios (default; genes with reads in every sample) or poscounts (all genes; for sparse data)."
+      },
+      "sizeFactors": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "number"
+        },
+        "default": null,
+        "description": "Known size factor of every sample, used instead of estimated ones."
       }
     },
     "required": [
@@ -319,6 +359,14 @@
     {
       "code": 1005,
       "message": "The reduced design is not nested in the full design"
+    },
+    {
+      "code": 1006,
+      "message": "Unknown size-factor method; a size factor is not positive and finite, or their number differs from the samples; sizeFactors and normalizationFactors are both given; every gene has a sample without reads (use poscounts)"
+    },
+    {
+      "code": 1007,
+      "message": "weights or normalizationFactors are given for some genes only, have the wrong length, or are negative (factors: or 0) or not finite"
     }
   ],
   "examples": [

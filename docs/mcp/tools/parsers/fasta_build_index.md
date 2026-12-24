@@ -1,6 +1,6 @@
 # fasta_build_index
 
-Index an uncompressed FASTA or FASTQ file of the workspace like 'samtools faidx' and write the .fai file into the workspace.
+Index a FASTA or FASTQ file of the workspace (plain or BGZF) like 'samtools faidx' and write the .fai file (and for BGZF the .gzi) into the workspace.
 
 ## Overview
 
@@ -14,13 +14,13 @@ Index an uncompressed FASTA or FASTQ file of the workspace like 'samtools faidx'
 
 ## Description
 
-Builds the five-column (FASTA) or six-column (FASTQ) `.fai` index of htslib `faidx.5` and writes it byte for byte as `samtools faidx` / `samtools fqidx` does. An empty record before another one is left out and of duplicate names only the first is indexed, as in samtools. BGZF / gzip input is not supported: decompress first. An existing file is replaced only with `overwrite`, and the indexed file itself is never a target.
+Builds the five-column (FASTA) or six-column (FASTQ) `.fai` index of htslib `faidx.5` and writes it byte for byte as `samtools faidx` / `samtools fqidx` does. An empty record before another one is left out and of duplicate names only the first is indexed, as in samtools. A BGZF file (`bgzip`) is indexed by the offsets of its uncompressed text and its `.gzi` block index is written too; plain gzip is refused (use bgzip). An existing file is replaced only with `overwrite`, and the indexed file itself is never a target.
 
 Research-grade, alpha, not for clinical or diagnostic use.
 
 ## Core Documentation Reference
 
-- Source: [IndexedFasta.cs#L99](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/IndexedFasta.cs#L99)
+- Source: [IndexedFasta.cs#L148](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/IndexedFasta.cs#L148)
 - Algorithm: [Indexed_FASTA_Access.md](../../../algorithms/FileIO/Indexed_FASTA_Access.md)
 
 ## Workspace
@@ -42,10 +42,11 @@ acgtNNRY
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `fastaHandle` | string | Yes | Workspace handle of the uncompressed FASTA or FASTQ file |
+| `fastaHandle` | string | Yes | Workspace handle of the FASTA or FASTQ file, plain or BGZF-compressed |
 | `faiHandle` | string? | No | Handle of the .fai to write; must end in '.fai' (default: fastaHandle + '.fai') |
 | `overwrite` | boolean | No | Replace the .fai file if it exists |
 | `maxEntries` | integer | No | Largest number of entries listed in the result |
+| `gziHandle` | string? | No | BGZF only: handle of the .gzi to write (default: fastaHandle + '.gzi') |
 
 ## Output Schema
 
@@ -53,6 +54,7 @@ acgtNNRY
 |-------|------|-------------|
 | `fasta` | object | Handle of the indexed file |
 | `fai` | object | Handle of the written .fai file |
+| `gzi` | object? | BGZF only: handle of the written .gzi file |
 | `format` | string | File format |
 | `sequenceCount` | integer | Number of indexed sequences |
 | `totalLength` | integer | Sum of sequence lengths |
@@ -66,7 +68,7 @@ acgtNNRY
 | 1001 | faiHandle must end in '.fai' and differ from fastaHandle. |
 | 1002 | '<handle>' already exists. |
 | 1003 | Invalid workspace handle / No file at '<handle>'. |
-| 2001 | The file cannot be indexed (uneven line lengths, blank line inside a sequence, mixed records, no record). |
+| 2001 | The file cannot be indexed (uneven line lengths, blank line inside a sequence, mixed records, no record, plain gzip, corrupt BGZF). |
 
 ## Examples
 

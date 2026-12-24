@@ -520,14 +520,6 @@ public static partial class TranscriptomeAnalyzer
             return (value, x);
         }
 
-        private static double Dot(double[] a, double[] b) => a.Zip(b, (p, q) => p * q).Sum();
-
-        private static double[] Multiply(double[,] matrix, double[] vector)
-        {
-            int n = vector.Length;
-            return Enumerable.Range(0, n).Select(i => Enumerable.Range(0, n).Sum(j => matrix[i, j] * vector[j])).ToArray();
-        }
-
         /// <summary>Counts of one replicate; the offset is ln(inclusion length / skipping length).</summary>
         private readonly record struct Counts(int Inclusion, int Skipping, double Offset)
         {

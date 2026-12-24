@@ -7,12 +7,12 @@ Research-grade, alpha, not for clinical or diagnostic use.
 | Algorithm Group | FileIO |
 | Test Unit ID | IO-FAIDX-001 |
 | Related Projects | Seqeron.Genomics.IO, Seqeron.Mcp.Parsers |
-| Implementation Status | Simplified |
+| Implementation Status | Production |
 | Last Reviewed | 2026-12-23 |
 
 ## 1. Overview
 
-A `.fai` index records, for every sequence of an uncompressed FASTA or FASTQ file, where its first base is and how its lines are laid out, so that any region can be read by one seek instead of a scan of the file. The unit builds, writes and reads that index and fetches regions as `samtools faidx` does.[1][2] It is exact and specification-driven: the format is defined by htslib `faidx.5`, the region grammar and refusal behaviour by the htslib and samtools sources.[1][3][4][5] BGZF random access is not included.
+A `.fai` index records, for every sequence of a FASTA or FASTQ file (plain or BGZF-compressed), where its first base is and how its lines are laid out, so that any region can be read by one seek instead of a scan of the file. The unit builds, writes and reads that index and fetches regions as `samtools faidx` does.[1][2] It is exact and specification-driven: the format is defined by htslib `faidx.5`, the region grammar and refusal behaviour by the htslib and samtools sources.[1][3][4][5] BGZF input is read through the `.gzi` block index of htslib.[6]
 
 ## 2. Scientific / Formal Basis
 
@@ -42,13 +42,18 @@ Region strings are 1-based and inclusive: `name`, `name:a-b`, `name:a` and `name
 | INV-04 | The result has `max(0, min(b, Length) - a + 1)` bases | clamping of `fai_get_val`[3] |
 | INV-05 | `ReadFai(WriteFai(x))` equals `x` for FASTA and FASTQ indexes | `fai_save` / `fai_read` use the same columns[3] |
 
+### 2.5 BGZF and the .gzi Index
+
+A BGZF file is a series of gzip members of at most 64 KiB, so a block can be decompressed on its own. The `.fai` of a BGZF file holds offsets in the uncompressed text; the `.gzi` maps those to blocks. It is the number of entries followed by the pair (compressed offset, uncompressed offset) of each, all unsigned 64-bit little-endian; the first block (0, 0) is implied and empty blocks are not listed.[6] A position `u` is read from the last listed block whose uncompressed offset is at most `u`, after `u - that offset` bytes.[6]
+
 ## 3. Contract
 
 ### 3.1 Inputs and Parameters
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `fasta` / `fastaText` | `Stream` / `string` | required | file bytes or content | uncompressed FASTA or FASTQ |
+| `fasta` / `fastaText` | `Stream` / `string` | required | file bytes or content | FASTA or FASTQ; the stream may be BGZF |
+| `gzi` | `GziIndex?` | `null` | block index of a BGZF stream | built from the stream when omitted; `null` for plain text |
 | `index` | `IEnumerable<FaiEntry>` | required | index of the stream | first entry of a name wins |
 | `name`, `start`, `end` | `string`, `long`, `long` | required | region | 1-based inclusive, `1 <= start <= end` |
 | `region` | `string` | required | samtools region string | grammar of 2.2 |
@@ -66,10 +71,12 @@ Region strings are 1-based and inclusive: `name`, `name:a-b`, `name:a` and `name
 ### 3.3 Preconditions and Validation
 
 - `null` arguments: `ArgumentNullException`; a stream that cannot read and seek: `ArgumentException`.
-- Input that samtools refuses to index (uneven line lengths, blank line inside a sequence, text outside a record, mixed `>` / `@` records, quality length mismatch, no indexable last record): `FormatException`.
+- Plain gzip: `FormatException` from `BuildIndex`, `ArgumentException` from the constructor ("please use bgzip").[3] A `.gzi` given for plain text: `ArgumentException`. Corrupt or truncated BGZF or `.gzi`: `InvalidDataException`.
+- Input that samtools refuses to index (uneven line lengths, blank line inside a sequence, text outside a record, mixed `>` / `@` records, quality length mismatch, no indexable last record, a name that is not UTF-8): `FormatException`.
 - Unknown name: `KeyNotFoundException`. `start < 1`: `ArgumentOutOfRangeException`. `start > end`: `ArgumentException`. Malformed or ambiguous region: `FormatException`.
 - An end past the sequence is truncated; a start past the end gives an empty string.[3]
 - An index that does not fit the file (for example a truncated file): `InvalidDataException`.
+- A start beyond htslib's coordinate limit `HTS_POS_MAX` = 9223372034707292159 is refused (`ArgumentException`), as samtools does.[4]
 - Instances move the stream position and are not thread-safe; the caller owns the stream.
 
 ## 4. Algorithm
@@ -86,7 +93,8 @@ Region strings are 1-based and inclusive: `name`, `name:a-b`, `name:a` and `name
 |-----------|------|-------|-------|
 | Build index | O(n) | O(s) | n file bytes, s sequences |
 | Read / write index | O(s) | O(s) | |
-| Fetch | O(r) | O(r) | r bases in the region; one seek |
+| Fetch | O(r) | O(r) | r bases in the region; one seek (BGZF: plus at most one block) |
+| Build `.gzi` | O(n) | O(b) | b blocks; decompresses the file once |
 
 ## 5. Implementation Notes
 
@@ -98,6 +106,7 @@ Region strings are 1-based and inclusive: `name`, `name:a-b`, `name:a` and `name
 - `IndexedFasta.WriteFai(...)` / `ReadFai(...)`: `.fai` text.
 - `IndexedFasta.Fetch(name, start, end, reverseComplement)` / `Fetch(region, reverseComplement)`: region fetch.
 - `FaiEntry`: one index line.
+- [GziIndex.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/GziIndex.cs): `Build`, `Read`, `Write` of the `.gzi`; blocks are read with the existing [BgzfReader](../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/BgzfReader.cs).
 
 **MCP tools** (Parsers server, over workspace file handles of [Workspace_Helper.md](../Mcp/Workspace_Helper.md)): [`fasta_build_index`](../../mcp/tools/parsers/fasta_build_index.md) and [`fasta_fetch_region`](../../mcp/tools/parsers/fasta_fetch_region.md) ([IndexedFastaTools.cs](../../../src/Seqeron/Mcp/Seqeron.Mcp.Parsers/Tools/IndexedFastaTools.cs)).
 
@@ -107,22 +116,23 @@ Region strings are 1-based and inclusive: `name`, `name:a-b`, `name:a` and `name
 - `ReadFai` decides FASTA or FASTQ from the first line (htslib is told by its caller) and refuses negative numbers and trailing characters in a numeric column, which `sscanf` would accept.
 - The reverse complement is delegated to `SequenceExtensions.ReverseComplementKeepingCase`.
 - `FastaParser` is not used: it has no byte offsets and does not keep the line structure. The suffix tree is not used either: access is by coordinate, not by pattern.
-- `fasta_fetch_region` uses `<fasta>.fai` if it exists and otherwise indexes in memory without writing; it returns at most `maxBases` bases (default 65,536, at most 1,048,576) and flags truncation. `fasta_build_index` does not replace an existing file unless asked.
+- A NUL byte ends a name, as in htslib (names are C strings).
+- `fasta_fetch_region` uses `<fasta>.fai` (and `<fasta>.gzi` for BGZF) if it exists and otherwise indexes in memory without writing; it returns at most `maxBases` bases (default 65,536, at most 1,048,576) and flags truncation. `fasta_build_index` also writes the `.gzi` of a BGZF file and does not replace an existing file unless asked.
 
 ### 5.3 Conformance to Theory / Spec
 
 **Implemented (verbatim from the cited theory/spec):**
 
 - The five / six column format, the seek formula, clamping, the region grammar with braces and number forms, and the reverse-complement table.[1][3][4][5]
+- BGZF input and the `.gzi` format, written byte for byte as samtools / `bgzip -r` do.[6]
 - The refusals of `fai_build_core`, including omission of an empty record before another one and first-wins for duplicate names.[3]
 
 **Intentionally simplified:**
 
-- Compressed input: only plain text is read; **consequence:** a BGZF or gzip file must be decompressed first (the offsets of its `.fai` then apply to the decompressed text).
+- None.
 
 **Not implemented:**
 
-- BGZF block seek with `.gzi`; **users should rely on:** `samtools faidx`.
 - samtools output formatting (FASTA wrapping of results, `/rc` name suffix, FASTQ quality output, region files); **users should rely on:** `samtools faidx` / `fqidx`.
 
 ### 5.4 Deviations and Assumptions
@@ -131,6 +141,9 @@ Region strings are 1-based and inclusive: `name`, `name:a-b`, `name:a` and `name
 |---|------|------|--------|--------|-------|
 | 1 | A start below 1 is refused | Deviation | samtools 1.19 returns an empty sequence for `name:0-N` and `name:-`, and the whole sequence for `name:0` | accepted | Evidence, assumption A2 |
 | 2 | An empty last record is refused, an empty middle record omitted | Assumption | such records cannot be fetched | accepted | mirrors htslib 1.19; assumption A3 |
+| 3 | A name that is not valid UTF-8 is refused | Deviation | samtools indexes such names as bytes; a .NET string cannot hold them unchanged | accepted | Evidence, assumption A8 |
+| 4 | A number too large for 64 bits saturates | Deviation | htslib overflows a signed integer (undefined behaviour) | accepted | such a start is refused |
+| 5 | A sparse `.gzi` is read forward from the listed block | Deviation | htslib refuses an offset past the block | accepted | same bytes |
 
 ## 6. Edge Cases and Limitations
 
@@ -143,6 +156,8 @@ Region strings are 1-based and inclusive: `name`, `name:a-b`, `name:a` and `name
 | Region past the end / starting past the end | truncated / empty | `fai_get_val`[3] |
 | `name` and `name:1-2` both in the index | the unbraced form is refused as ambiguous | [4] |
 | Duplicate names | the first record is used | [2] |
+| BGZF without the end-of-file block, or with empty blocks | read | htslib warns and reads[6] |
+| Plain gzip | refused | [3] |
 
 ### 6.2 Limitations
 
@@ -163,7 +178,7 @@ string window = new IndexedFasta(stream, index).Fetch("one:31-40");
 
 ### 7.3 Related Tests, Evidence, or Documents
 
-- Tests: [IndexedFasta_BuildIndex_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/IndexedFasta_BuildIndex_Tests.cs), [IndexedFasta_Fai_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/IndexedFasta_Fai_Tests.cs), [IndexedFasta_Fetch_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/IndexedFasta_Fetch_Tests.cs), [IndexedFastaToolTests.cs](../../../tests/Seqeron/Seqeron.Mcp.Parsers.Tests/IndexedFastaToolTests.cs)
+- Tests: [IndexedFasta_BuildIndex_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/IndexedFasta_BuildIndex_Tests.cs), [IndexedFasta_Fai_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/IndexedFasta_Fai_Tests.cs), [IndexedFasta_Fetch_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/IndexedFasta_Fetch_Tests.cs), [IndexedFasta_Bgzf_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/IO/IndexedFasta_Bgzf_Tests.cs), [IndexedFastaToolTests.cs](../../../tests/Seqeron/Seqeron.Mcp.Parsers.Tests/IndexedFastaToolTests.cs)
 - Evidence: [IO-FAIDX-001-Evidence.md](../../../docs/Evidence/IO-FAIDX-001-Evidence.md)
 - Related algorithms: [FASTA_Parsing](FASTA_Parsing.md), [FASTQ_Parsing](FASTQ_Parsing.md)
 
@@ -174,3 +189,4 @@ string window = new IndexedFasta(stream, index).Fetch("one:31-40");
 3. samtools/htslib. 2023. faidx.c (htslib 1.19). https://raw.githubusercontent.com/samtools/htslib/1.19/faidx.c
 4. samtools/htslib. 2023. hts.c, `hts_parse_region` (htslib 1.19). https://raw.githubusercontent.com/samtools/htslib/1.19/hts.c
 5. samtools. 2023. faidx.c, reverse-complement table (samtools 1.19). https://raw.githubusercontent.com/samtools/samtools/1.19/faidx.c
+6. samtools/htslib. 2023. bgzf.c (htslib 1.19). https://raw.githubusercontent.com/samtools/htslib/1.19/bgzf.c

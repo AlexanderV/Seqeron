@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.PredictImprintedGenes",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1372",
-  "description": "Flag candidate imprinted genes from maternal/paternal-allele methylation fractions (0..1) by a published allelic-DMR criterion: Akbari2022Delta (default, |Δ| > 0.20), Court2014 (|Δ| > 0.30 over >= 3 probes; probeCount required) or Legacy (|Δ| >= minDifference, library policy 0.4, unsourced relative score). imprintingScore is |Δ| and hasDMR true for the published criteria. parentalOrigin names the parent whose allele is the more methylated one.",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1277",
+  "description": "Flag candidate imprinted genes from maternal/paternal-allele methylation fractions (0..1) by a published allelic-DMR criterion: Akbari2022Delta (default, |Δ| > 0.20) or Court2014 (|Δ| > 0.30 over >= 3 probes; probeCount required). imprintingScore is |Δ| and hasDMR true for the published criteria. parentalOrigin names the parent whose allele is the more methylated one.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -27,8 +27,7 @@
           "required": ["geneId", "start", "end", "maternalMethylation", "paternalMethylation"]
         }
       },
-      "minDifference": { "type": "number", "description": "Minimum methylation difference between alleles, in (0, 1]; used only by criterion Legacy", "default": 0.4 },
-      "criterion": { "type": "string", "enum": ["Akbari2022Delta", "Court2014", "Legacy"], "default": "Akbari2022Delta", "description": "Allelic-DMR criterion" }
+      "criterion": { "type": "string", "enum": ["Akbari2022Delta", "Court2014"], "default": "Akbari2022Delta", "description": "Allelic-DMR criterion" }
     },
     "required": ["genes"]
   },
@@ -43,9 +42,9 @@
             "geneId": { "type": "string" },
             "start": { "type": "integer" },
             "end": { "type": "integer" },
-            "imprintingScore": { "type": "number", "description": "|maternal - paternal| (published criteria); Legacy: diff / (maternal + paternal + 0.01), capped at 1" },
+            "imprintingScore": { "type": "number", "description": "|maternal - paternal|" },
             "parentalOrigin": { "type": "string", "description": "Maternal (higher maternal) or Paternal" },
-            "hasDMR": { "type": "boolean", "description": "true when the gene passed the criterion (Legacy: |diff| > 0.5)" }
+            "hasDMR": { "type": "boolean", "description": "true when the gene passed the criterion" }
           },
           "required": ["geneId", "start", "end", "imprintingScore", "parentalOrigin", "hasDMR"]
         }

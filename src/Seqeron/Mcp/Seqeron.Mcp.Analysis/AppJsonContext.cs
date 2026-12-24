@@ -160,6 +160,9 @@ namespace Seqeron.Mcp.Analysis;
 [JsonSerializable(typeof(PrositeProfileHitItem))]
 [JsonSerializable(typeof(PrositeProfileHitItem[]))]
 [JsonSerializable(typeof(ScanPrositeDatabaseResult))]
+[JsonSerializable(typeof(PrositeProfileMatchItem))]
+[JsonSerializable(typeof(PrositeProfileMatchItem[]))]
+[JsonSerializable(typeof(ScanPrositeProfileResult))]
 [JsonSerializable(typeof(PrositeRegexResult))]
 [JsonSerializable(typeof(PrositeExpectedMatchesResult))]
 [JsonSerializable(typeof(SignalPeptideResult))]
@@ -234,6 +237,8 @@ namespace Seqeron.Mcp.Analysis;
 [JsonSerializable(typeof(DotPlotPoint))]
 [JsonSerializable(typeof(DotPlotPoint[]))]
 [JsonSerializable(typeof(GenerateDotPlotResult))]
+[JsonSerializable(typeof(DotPlotSegmentItem))]
+[JsonSerializable(typeof(DotPlotSegmentItem[]))]
 
 // DisorderPredictor
 [JsonSerializable(typeof(DisorderResiduePredictionItem))]

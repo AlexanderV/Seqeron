@@ -5,13 +5,13 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.DetectRearrangements",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Rearrangements.cs#L56",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Rearrangements.cs#L58",
   "description": "Rearrangements of genome 2 relative to genome 1 from synteny blocks, following SyRI: Inversion, Translocation, Duplication, Deletion, Insertion, optionally DivergedRegion. Position1 is the start of the region; position2 is its end, or its start on chromosome2 when that is given.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "syntenyBlocks": { "type": "array", "items": { "type": "object", "description": "SyntenyBlock, typically from find_synteny_blocks." } },
-      "gapAsymmetryRatio": { "type": "number", "minimum": 1, "default": 2, "description": "A distance between neighbouring blocks more than this many times that in the other genome is a deletion or insertion. 1e300 gives SyRI's rule: only when the other distance is zero." },
+      "gapAsymmetryRatio": { "type": "number", "minimum": 1, "default": 2, "description": "A distance between neighbouring blocks more than this many times that in the other genome is a deletion or insertion; use 5-7 for genomes of very different size. 1e300 gives SyRI's rule: only when the other distance is zero." },
       "reportDivergedRegions": { "type": "boolean", "default": false, "description": "Report the remaining distances on both sides as DivergedRegion (SyRI: HDR)." },
       "maxMergeDistance": { "type": "integer", "minimum": 0, "default": 500000, "description": "Distance in bp from which translocated or duplicated blocks are not merged into one event." }
     },

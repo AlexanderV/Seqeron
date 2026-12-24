@@ -2436,6 +2436,15 @@ public partial class AlignmentTools
         return new global::Seqeron.Genomics.Alignment.SpadesPairedLibrary(insertSize, deviation, o, pairs, t);
     }
 
+    private static string SpadesContigLibraryName(global::Seqeron.Genomics.Alignment.SpadesContigLibraryType type) => type switch
+    {
+        global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.Trusted => "trusted-contigs",
+        global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.Untrusted => "untrusted-contigs",
+        global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.PacBio => "pacbio",
+        global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.Nanopore => "nanopore",
+        _ => "sanger",
+    };
+
     private static List<global::Seqeron.Genomics.Alignment.SpadesContigLibrary>? ToContigLibraries(SpadesContigLibraryInput[]? libraries)
     {
         if (libraries is null) return null;
@@ -2447,7 +2456,10 @@ public partial class AlignmentTools
             {
                 "trusted-contigs" or "trusted" => global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.Trusted,
                 "untrusted-contigs" or "untrusted" => global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.Untrusted,
-                _ => throw new ArgumentException("The contig library type must be trusted-contigs or untrusted-contigs.", nameof(libraries))
+                "pacbio" => global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.PacBio,
+                "nanopore" => global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.Nanopore,
+                "sanger" => global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.Sanger,
+                _ => throw new ArgumentException("The contig library type must be trusted-contigs, untrusted-contigs, pacbio, nanopore or sanger.", nameof(libraries))
             };
             result.Add(new global::Seqeron.Genomics.Alignment.SpadesContigLibrary(l.Contigs, t));
         }
@@ -2476,7 +2488,7 @@ public partial class AlignmentTools
         [Description("de.rounding_threshold (default 0 = no rounding).")] double roundingThreshold = 0.0,
         [Description("spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value).")] string? mode = null,
         [Description("spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold.")] string? coverageCutoff = null,
-        [Description("Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; with mode sc (scaffolding_mode old) only the trusted-contig extender runs: no long-read scaffolding, no unique-edge storage (99 of 100 real spades 3.15.5 rows equal).")] SpadesContigLibraryInput[]? contigLibraries = null)
+        [Description("Contig and long-read libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger (contigs = the sequences, also for long reads). Contigs are split at runs of 10 N (other non-ACGT characters become A). Trusted contigs join the graph of every k and are mapped on the final graph. The other kinds are aligned by the SPAdes GAligner (BWA-mem seeds, chains, graph gap filling) before the paired-read mapping; gaps of the graph are closed with the first contig sequence (untrusted) or a partial-order-alignment consensus of at least two reads (long reads), and their alignment paths drive a long-read extender and a long-read scaffolding extender. With mode sc (scaffolding_mode old) no long-read scaffolding runs. spades.py needs at least one unpaired, paired-end or high-quality mate-pair read library besides them.")] SpadesContigLibraryInput[]? contigLibraries = null)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
@@ -2529,8 +2541,8 @@ public partial class AlignmentTools
                 l.RawIndex.Select(p => new SpadesRawPairedPointDto(p.First, p.Second, p.Distance, p.Weight)).ToArray())).ToArray())
         {
             ContigLibraries = r.ContigLibraries.Count == 0 ? null : r.ContigLibraries.Select(c => new SpadesContigLibraryPathsDto(
-                c.Library, c.Type == global::Seqeron.Genomics.Alignment.SpadesContigLibraryType.Trusted ? "trusted-contigs" : "untrusted-contigs",
-                c.Paths.Select(p => new SpadesContigPathDto(p.Edges.ToArray(), p.Gaps.ToArray(), p.GapSequences.ToArray())).ToArray())).ToArray(),
+                c.Library, SpadesContigLibraryName(c.Type),
+                c.Paths.Select(p => new SpadesContigPathDto(p.Edges.ToArray(), p.Gaps.ToArray(), p.GapSequences.ToArray()) { Weight = p.Weight }).ToArray())).ToArray(),
         };
 
     [McpServerTool(Name = "estimate_spades_distances", Title = "Assembly — SPAdes DistanceEstimation (Clustered + Scaffolding Paired Index)", ReadOnly = true)]
@@ -2564,7 +2576,7 @@ public partial class AlignmentTools
         [Description("ade.min_peak_points (default 3): a scaffolding cluster needs more points than this.")] int smoothingMinPeakPoints = 3,
         [Description("spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value).")] string? mode = null,
         [Description("spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold.")] string? coverageCutoff = null,
-        [Description("Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; with mode sc (scaffolding_mode old) only the trusted-contig extender runs: no long-read scaffolding, no unique-edge storage (99 of 100 real spades 3.15.5 rows equal).")] SpadesContigLibraryInput[]? contigLibraries = null)
+        [Description("Contig and long-read libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger (contigs = the sequences, also for long reads). Contigs are split at runs of 10 N (other non-ACGT characters become A). Trusted contigs join the graph of every k and are mapped on the final graph. The other kinds are aligned by the SPAdes GAligner (BWA-mem seeds, chains, graph gap filling) before the paired-read mapping; gaps of the graph are closed with the first contig sequence (untrusted) or a partial-order-alignment consensus of at least two reads (long reads), and their alignment paths drive a long-read extender and a long-read scaffolding extender. With mode sc (scaffolding_mode old) no long-read scaffolding runs. spades.py needs at least one unpaired, paired-end or high-quality mate-pair read library besides them.")] SpadesContigLibraryInput[]? contigLibraries = null)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
@@ -2670,7 +2682,7 @@ public partial class AlignmentTools
         [Description("spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value).")] string? mode = null,
         [Description("spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold.")] string? coverageCutoff = null,
         [Description("spades.py --disable-rr (rr_enable false): no pair info / distance estimation / path extension; the contigs are before_rr.fasta (the canonical simplified graph edges, one single-edge path each) and there are no scaffolds.")] bool disableRepeatResolution = false,
-        [Description("Contig libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, --pacbio, --nanopore and --sanger libraries are aligned by the BWA-mem based sensitive aligner of SPAdes and are not supported)}: --trusted-contigs. The contigs are split at runs of 10 N (other non-ACGT characters become A), their (k+1)-mers join the graph of every k without coverage, they are mapped on the final graph (HybridLibrariesAligning) and drive the long-read extender and the long-read scaffolding extender of the path extension; with mode sc (scaffolding_mode old) only the trusted-contig extender runs: no long-read scaffolding, no unique-edge storage (99 of 100 real spades 3.15.5 rows equal).")] SpadesContigLibraryInput[]? contigLibraries = null,
+        [Description("Contig and long-read libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger (contigs = the sequences, also for long reads). Contigs are split at runs of 10 N (other non-ACGT characters become A). Trusted contigs join the graph of every k and are mapped on the final graph. The other kinds are aligned by the SPAdes GAligner (BWA-mem seeds, chains, graph gap filling) before the paired-read mapping; gaps of the graph are closed with the first contig sequence (untrusted) or a partial-order-alignment consensus of at least two reads (long reads), and their alignment paths drive a long-read extender and a long-read scaffolding extender. With mode sc (scaffolding_mode old) no long-read scaffolding runs. spades.py needs at least one unpaired, paired-end or high-quality mate-pair read library besides them.")] SpadesContigLibraryInput[]? contigLibraries = null,
         [Description("pe_params.info use_coordinated_coverage (default false in every shipped config): appends the coordinated-coverage extender of library 0 (CoverageAwareIdealInfoProvider + IdealBasedExtensionChooser joined with the CoordinatedCoverageExtensionChooser) after all other extenders: a path longer than coordinatedCoverageMinPathLength with coverage above 10 leaves a repeat component of short edges through the single long coverage-compatible edge. Real spades 3.15.5 changes the output on 59 of 220 generated rows (repeat between flanks of different coverage).")] bool useCoordinatedCoverage = false,
         [Description("coordinated_coverage.max_edge_length_repeat (default 300).")] int coordinatedCoverageMaxEdgeLength = 300,
         [Description("coordinated_coverage.delta (default 0.5).")] double coordinatedCoverageDelta = 0.5,
@@ -3528,7 +3540,9 @@ public partial class AlignmentTools
         [Description("Interpret IUPAC codes in the reads (default false).")] bool readWildcards = false,
         [Description("cutadapt option strings '-a SPEC', '-g SPEC' or '-b SPEC' as in trim_adapters; appended after 'adapters'.")] string[]? cutadaptAdapters = null,
         [Description("FASTA texts for the 'file:' notation: {path, content}.")] AdapterFileInput[]? adapterFiles = null,
-        [Description("cutadapt's k-mer pre-filter (default true = the real tool: a read in which none of the required adapter k-mers occurs is not aligned; it also skips a few alignable reads, e.g. a read lying completely inside a -b adapter). false = plain aligner.")] bool kmerHeuristic = true)
+        [Description("cutadapt's k-mer pre-filter (default true = the real tool: a read in which none of the required adapter k-mers occurs is not aligned; it also skips a few alignable reads, e.g. a read lying completely inside a -b adapter). false = plain aligner.")] bool kmerHeuristic = true,
+        [Description("cutadapt's adapter index for two or more anchored 5' (or 3') adapters without wildcards and with at most 3 errors (default true, as the tool; false = --no-index). It changes results: the score is the number of matching bases and an affix that two adapters claim equally well is not matched.")] bool adapterIndex = true,
+        [Description("Build the index as cutadapt 4.4 does (only above five anchored adapters, at most 2 errors, an ambiguous affix goes to the first adapter). Default false.")] bool cutadapt44Index = false)
     {
         if (read is null)
             throw new ArgumentException("Read cannot be null", nameof(read));
@@ -3536,7 +3550,7 @@ public partial class AlignmentTools
             throw new ArgumentException("Adapters cannot be null", nameof(adapters));
         var specs = BuildAdapterSpecs(adapters, cutadaptAdapters, adapterFiles);
         var m = global::Seqeron.Genomics.Alignment.SequenceAssembler.FindAdapterMatch(
-            read, specs, errorRate, minOverlap, indels, adapterWildcards, readWildcards, kmerHeuristic);
+            read, specs, errorRate, minOverlap, indels, adapterWildcards, readWildcards, kmerHeuristic, adapterIndex, cutadapt44Index);
         return new FindAdapterMatchResult(m is { } mm ? ToMatchDto(mm) : null);
     }
 
@@ -3556,7 +3570,8 @@ public partial class AlignmentTools
         [Description("FASTA texts for the 'file:' notation: {path, content} where path is the NAME used after 'file:' (no file system access).")] AdapterFileInput[]? adapterFiles = null,
         [Description("cutadapt --revcomp: also search the reverse-complemented read; when it matches better (higher total score) it is trimmed and returned (reverseComplemented = true).")] bool revcomp = false,
         [Description("cutadapt's k-mer pre-filter (default true = the real tool: an adapter whose required k-mers do not occur in the read is not aligned; it also skips a few alignable reads, e.g. a read lying completely inside a -b adapter or a 5' insertion shifting the second chunk out of its window). false = plain aligner.")] bool kmerHeuristic = true,
-        [Description("cutadapt's index for more than five anchored adapters without wildcards and with at most 2 errors (the tool's default unless --no-index; it changes results: the first adapter whose neighbourhood holds the read affix wins). Default false = --no-index.")] bool adapterIndex = false)
+        [Description("cutadapt's adapter index for two or more anchored 5' (or 3') adapters without wildcards and with at most 3 errors (default true, as the tool; false = --no-index). It changes results: the score is the number of matching bases, an affix that two adapters claim equally well is not trimmed, indexed adapters are searched last.")] bool adapterIndex = true,
+        [Description("Build the index as cutadapt 4.4 does (only above five anchored adapters, at most 2 errors, an ambiguous affix goes to the first adapter). Default false.")] bool cutadapt44Index = false)
     {
         if (reads is null)
             throw new ArgumentException("Reads cannot be null", nameof(reads));
@@ -3575,13 +3590,13 @@ public partial class AlignmentTools
             _ => throw new ArgumentException("action must be 'trim', 'retain', 'mask', 'lowercase', 'crop' or 'none'.", nameof(action)),
         };
         var trimmed = global::Seqeron.Genomics.Alignment.SequenceAssembler.TrimAdapters(
-            reads, specs, errorRate, minOverlap, times, indels, adapterWildcards, readWildcards, act, revcomp, kmerHeuristic, adapterIndex);
+            reads, specs, errorRate, minOverlap, times, indels, adapterWildcards, readWildcards, act, revcomp, kmerHeuristic, adapterIndex, cutadapt44Index);
         var dtos = trimmed.Select(t => new AdapterTrimmedReadDto(t.Sequence, t.Matches.Select(ToMatchDto).ToArray(), t.ReverseComplemented)).ToArray();
         return new TrimAdaptersResult(dtos, dtos.Count(d => d.Matches.Length > 0), dtos.Count(d => d.ReverseComplemented));
     }
 
     [McpServerTool(Name = "trim_read_pairs", Title = "Reads — cutadapt Pipeline, Single/Paired-end (-a/-A -g/-G -b/-B, filters)", ReadOnly = true)]
-    [Description("The cutadapt 4.4 read-processing pipeline for single-end and paired-end reads in cutadapt's order: -u/-U cuts, --nextseq-trim, -q/-Q quality trimming, adapter removal (read 1: -a/-g/-b, read 2: -A/-G/-B, or --pair-adapters: the i-th adapters of both reads must match together), -l, --trim-n, then the filters -m, -M (LEN or LEN1:LEN2), --max-n, --max-ee, --discard-trimmed, --discard-untrimmed with --pair-filter any|both|first (when only one read has adapters, --discard-untrimmed uses 'both'). interleaved = true reads one list of alternating read 1 / read 2 (names must pair up) and writes the surviving pairs interleaved. Returns the surviving reads and cutadapt's read counts (too_short, too_long, too_many_n, ..., read1/read2_with_adapter). Single-end input leaves reads2 null. Not part of the pipeline: --poly-a, --revcomp for pairs (cutadapt refuses it), renaming. Demultiplexing as cutadapt does it: output (and pairedOutput) with {name} (adapter of read 1; untrimmed reads go to 'unknown' or untrimmedOutput) or with {name1} and {name2} (combinatorial); adapter names are the name= / FASTA names, else 1, 2, ... over read 1 then read 2 adapters. The side outputs untrimmedOutput, tooShortOutput, tooLongOutput (with their paired variants) and infoFile / restFile / wildcardFile are returned as 'files' (path = the given name, nothing is written to disk) and texts. Validated against cutadapt 4.4: 201 pipeline runs and 330 demultiplexing / side-output runs, 0 differences.")]
+    [Description("The cutadapt read-processing pipeline (5.2 reference; 4.4 behaviours opt-in) for single-end and paired-end reads in cutadapt's order: -u/-U cuts, --nextseq-trim, -q/-Q quality trimming, adapter removal (read 1: -a/-g/-b, read 2: -A/-G/-B, or --pair-adapters: the i-th adapters of both reads must match together), -l, --trim-n, then the filters -m, -M (LEN or LEN1:LEN2), --max-n, --max-ee, --discard-trimmed, --discard-untrimmed with --pair-filter any|both|first (when only one read has adapters, --discard-untrimmed uses 'both'). interleaved = true reads one list of alternating read 1 / read 2 (names must pair up) and writes the surviving pairs interleaved. Returns the surviving reads and cutadapt's read counts (too_short, too_long, too_many_n, ..., read1/read2_with_adapter). Single-end input leaves reads2 null. Also as cutadapt 5.2: --revcomp (single-end: the reverse complement; paired: the swapped pair), --poly-a (after adapter removal; paired: poly-A tails of read 1, poly-T heads of read 2), -x/-y read name prefix/suffix, --rename templates, the check that the read names of a pair match, and the statistics report (report = full | minimal | json, returned as reportText). The adapter index for anchored adapters is on by default (--no-index: adapterIndex = false). Demultiplexing as cutadapt does it: output (and pairedOutput) with {name} (adapter of read 1; untrimmed reads go to 'unknown' or untrimmedOutput) or with {name1} and {name2} (combinatorial); adapter names are the name= / FASTA names, else 1, 2, ... over read 1 then read 2 adapters. The side outputs untrimmedOutput, tooShortOutput, tooLongOutput (with their paired variants) and infoFile / restFile / wildcardFile are returned as 'files' (path = the given name, nothing is written to disk) and texts. Validated against cutadapt 4.4: 201 pipeline runs, 330 demultiplexing / side-output runs and 600 report / rename / poly-a runs, 0 differences.")]
     public static TrimReadPairsResult TrimReadPairs(
         [Description("Reads of read 1 (or the interleaved list read1, read2, read1, read2, ... when interleaved = true), each {name, sequence, quality?}; quality is required for -q/-Q, --nextseq-trim and --max-ee.")] SequencingReadDto[] reads1,
         [Description("Reads of read 2, same count and order as reads1; omit for single-end (or interleaved) input.")] SequencingReadDto[]? reads2 = null,
@@ -3613,7 +3628,7 @@ public partial class AlignmentTools
         [Description("cutadapt --discard-trimmed.")] bool discardTrimmed = false,
         [Description("cutadapt --discard-untrimmed.")] bool discardUntrimmed = false,
         [Description("cutadapt --pair-filter: 'any' (default), 'both' or 'first'.")] string? pairFilter = null,
-        [Description("cutadapt's adapter index for more than five anchored adapters (false = --no-index). Omitted: on when demultiplexing, off otherwise.")] bool? adapterIndex = null,
+        [Description("cutadapt's adapter index for two or more anchored adapters of a kind (false = --no-index). Omitted: on, as the tool.")] bool? adapterIndex = null,
         [Description("cutadapt -o: output name or demultiplexing template ({name}, or {name1} and {name2}).")] string? output = null,
         [Description("cutadapt -p: output name or template of read 2.")] string? pairedOutput = null,
         [Description("cutadapt --untrimmed-output.")] string? untrimmedOutput = null,
@@ -3625,7 +3640,16 @@ public partial class AlignmentTools
         [Description("cutadapt --info-file: return its text (read 1 of pairs).")] bool infoFile = false,
         [Description("cutadapt --rest-file: return its text.")] bool restFile = false,
         [Description("cutadapt --wildcard-file: return its text.")] bool wildcardFile = false,
-        [Description("Score alignments as cutadapt 4.4 does (leading adapter deletions cost an error but no score); 5.x scoring otherwise. Decides which adapter wins for anchored / non-internal 5' adapters with indels. Default false.")] bool cutadapt44Scoring = false)
+        [Description("Score alignments as cutadapt 4.4 does (leading adapter deletions cost an error but no score); 5.x scoring otherwise. Decides which adapter wins for anchored / non-internal 5' adapters with indels. Default false.")] bool cutadapt44Scoring = false,
+        [Description("Build the adapter index as cutadapt 4.4 does (only above five anchored adapters, at most 2 errors, an ambiguous affix goes to the first adapter). Default false.")] bool cutadapt44Index = false,
+        [Description("cutadapt --revcomp (not with pairAdapters): keep the orientation with the higher total adapter score; renamed reads get ' rc' unless rename is used.")] bool revcomp = false,
+        [Description("cutadapt --poly-a.")] bool polyA = false,
+        [Description("--poly-a as cutadapt 4.4: no minimum tail length of 3 and read 2 trimmed like read 1. Default false.")] bool cutadapt44PolyA = false,
+        [Description("cutadapt -x: read name prefix; {name} = adapter name or no_adapter.")] string? prefix = null,
+        [Description("cutadapt -y: read name suffix; {name} as for prefix.")] string? suffix = null,
+        [Description("cutadapt --rename template (not with prefix/suffix): {header} {id} {comment} {cut_prefix} {cut_suffix} {adapter_name} {match_sequence} {rc}; paired input: {rn} and {r1.X}/{r2.X}, no {rc}. \\t = tab.")] string? rename = null,
+        [Description("Return cutadapt's statistics report as reportText: 'full', 'minimal' or 'json' (read_counts, basepair_counts, adapter and poly-A histograms). Omitted: no report.")] string? report = null,
+        [Description("cutadapt --gc-content in percent, for the expected counts of the report (default 50).")] double gcContent = 50)
     {
         if (reads1 is null)
             throw new ArgumentException("reads1 cannot be null", nameof(reads1));
@@ -3697,6 +3721,8 @@ public partial class AlignmentTools
             Output = output, PairedOutput = pairedOutput, UntrimmedOutput = untrimmedOutput, UntrimmedPairedOutput = untrimmedPairedOutput,
             TooShortOutput = tooShortOutput, TooShortPairedOutput = tooShortPairedOutput, TooLongOutput = tooLongOutput, TooLongPairedOutput = tooLongPairedOutput,
             WriteInfo = infoFile, WriteRest = restFile, WriteWildcards = wildcardFile, Cutadapt44Scoring = cutadapt44Scoring,
+            Cutadapt44Index = cutadapt44Index, ReverseComplement = revcomp, PolyA = polyA, Cutadapt44PolyA = cutadapt44PolyA, Prefix = prefix, Suffix = suffix, Rename = rename,
+            GcContent = gcContent / 100.0,
             Cut1 = cut1 ?? Array.Empty<int>(), Cut2 = cut2 ?? Array.Empty<int>(), NextSeqTrim = nextSeqTrim,
             QualityCutoff1 = Cutoffs(qualityCutoff1),
             QualityCutoff2 = Cutoffs(qualityCutoff2),
@@ -3711,12 +3737,22 @@ public partial class AlignmentTools
                 _ => throw new ArgumentException("pairFilter must be 'any', 'both' or 'first'.", nameof(pairFilter)),
             },
         };
+        string? reportKind = report?.Trim().ToLowerInvariant();
+        if (reportKind is not (null or "" or "full" or "minimal" or "json"))
+            throw new ArgumentException("report must be 'full', 'minimal' or 'json'.", nameof(report));
         var res = global::Seqeron.Genomics.Alignment.SequenceAssembler.RunCutadaptPipeline(in1, paired ? in2 : null, options);
+        string? reportText = reportKind switch
+        {
+            "full" => res.Statistics.FullReport(),
+            "minimal" => res.Statistics.MinimalReport(),
+            "json" => res.Statistics.ToJson(),
+            _ => null,
+        };
         SequencingReadDto Dto(global::Seqeron.Genomics.Alignment.SequenceAssembler.SequencingRead r) => new(r.Name, r.Sequence, r.Quality);
         var c = res.Counts;
         var counts = new TrimReadPairsCounts(c.Input, c.Output, c.WithAdapter1, c.WithAdapter2, c.TooShort, c.TooLong, c.TooManyN, c.TooManyExpectedErrors, c.DiscardedTrimmed, c.DiscardedUntrimmed);
         var files = res.Files.Count == 0 ? null : res.Files.Select(f => new CutadaptFileDto(f.Key, f.Value.Select(Dto).ToArray())).ToArray();
-        TrimReadPairsResult Result(SequencingReadDto[] out1, SequencingReadDto[]? out2) => new(out1, out2, counts, files, res.InfoText, res.RestText, res.WildcardText);
+        TrimReadPairsResult Result(SequencingReadDto[] out1, SequencingReadDto[]? out2) => new(out1, out2, counts, files, res.InfoText, res.RestText, res.WildcardText, reportText);
         if (interleaved)
         {
             var merged = global::Seqeron.Genomics.Alignment.SequenceAssembler.InterleaveReads(res.Reads.Select(x => x.Read1).ToList(), res.Reads.Select(x => x.Read2!.Value).ToList());

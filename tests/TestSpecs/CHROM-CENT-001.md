@@ -122,10 +122,6 @@ period; AT > 0.50; CENP-B box `YTTCGTTGGAARCGGGA`, Y=C/T, R=A/G).
 | 16-bp input to FindCenpBBoxes | 16 bp | empty (shorter than 17-bp box) | ✅ |
 | Mixed-case input | lower vs upper | identical result | ✅ |
 
-### Residual / out of scope (before the 2026-06-24 HOR fix)
-Higher-order repeat (HOR) structure was not modelled; `DetectAlphaSatellite` detects the monomer-level
-(171-bp tandem + AT + CENP-B) signal only.
-
 ## Higher-Order Repeat (HOR) Structure Detection (added 2026-06-24)
 
 Tests in `ChromosomeAnalyzer_HigherOrderRepeat_Tests.cs`, verifying
@@ -168,16 +164,14 @@ Alkan 2007.)
 ### HOR Invariants
 
 1. **MonomersPerUnit ≥ 1; HasHigherOrderStructure ⇔ MonomersPerUnit ≥ 2** ✅
-2. **HorUnitLengthBp = MonomersPerUnit × monomerLength** ✅
+2. **HorUnitLengthBp = MonomersPerUnit × monomerLength for an array cut into fixed pieces; the median distance between the starts of monomers one period apart for decomposed alpha satellite** (e.g. 1022 bp for the 6-mer D7Z1) ✅
 3. **HorCopyNumber = ⌊MonomerCount / MonomersPerUnit⌋** ✅
 4. **Detected HOR: MeanInterHorIdentity ≥ 95% and > MeanIntraHorIdentity** ✅ (M-HOR-1, M-HOR-5)
 5. **Deterministic / case-insensitive** ✅
 
-### Residual after this fix (honest, data-blocked)
-**Suprachromosomal-family / specific α-satellite family (J1/J2/W/…) assignment** remains out of scope:
-it requires curated reference HOR libraries (chromosome-specific consensus HORs) the library does not
-embed. The HOR *structure* (period, copy number, inter-/intra-HOR identity) is detected; the family
-*label* is not. Cascading/nested HOR decomposition is likewise out of scope.
+### Specified elsewhere
+- Families of the monomers and the array (`AssignSuprachromosomalFamily`): next section and [CHROM-ALPHASAT-001.md](CHROM-ALPHASAT-001.md).
+- Arrays cut at monomer boundaries, nested HORs and variant copies (`AnnotateHigherOrderRepeats`): [CHROM-HOR-001.md](CHROM-HOR-001.md).
 
 ## Suprachromosomal-Family (SF) Assignment (added 2026-06-25 — bundled CC0 reference)
 
@@ -241,13 +235,10 @@ sequences and the sourced A/B rule.
 3. **MonomersPerUnit ≥ 1; BoxTypePattern length = min(period, monomerCount)** ✅
 4. **Deterministic / case-insensitive / additive (existing detectors unchanged)** ✅
 
-### Residual after this fix (sharpened — honest, data-blocked)
-SF3 (pentameric, period multiple of 5), SF4 (monomeric A-type) and SF5 (irregular A/B) are assigned,
-and dimeric arrays are narrowed to {SF1, SF2}. **SF1 vs SF2** (both dimeric, identical A→B box
-pattern) and SF3 arrays whose period is not a multiple of 5 (e.g. dodecameric DXZ1) are **not**
-resolved from the CC0 reference — they need the SF-resolved consensus monomer library
-(J1/J2/D1/D2/W1–W5/M1/R1/R2), which is not CC0/redistributable (only in unlicensed third-party HMM
-repos). Callers may pass their own `reference`.
+### Current state
+Since 2026-12 the bundled reference has 37 consensus monomers for SF1–SF17, SF01 and SF02, every monomer gets the class of its closest one,
+and SF1 and SF2 are separated. The cases above that expect a family from A/B types alone hold only for a reference without families;
+the current cases are in [CHROM-ALPHASAT-001.md](CHROM-ALPHASAT-001.md). Open: SF18.
 
 ## Review 2026-09 additions (campaign B19)
 
@@ -258,3 +249,5 @@ R-CENT-1 to R-CENT-5 locked the window heuristic that was replaced in 2026-12; t
 | R-CENT-6 | A tiny windowSize terminates; windowSize ≤ 0 throws `ArgumentOutOfRangeException` | Unknown / throws | — |
 | R-SF-1 | Period-2 A·A dimer is not SF1/SF2 | Family = Unknown | McNulty & Sullivan 2018 (J1=A·J2=B, D1=B·D2=A) |
 | R-SF-2 | Monomeric B-only array | Family = Unknown | SF4 = A-type M1; SF5 = R1/R2 mix |
+| R-CENT-7 | Copies of the family monomer between and next to two arrays, on both strands | in the region when 90 % identical, not when 65 % identical; `FamilyLength` counts the arrays only | CentroMiner (BLASTN of the monomers); Melters et al. 2013 (abundance of tandem repeats) |
+| R-CENT-8 | 100 dispersed copies of a repeat that also has one short array | its family stays behind the larger satellite; no region of dispersed copies | same |

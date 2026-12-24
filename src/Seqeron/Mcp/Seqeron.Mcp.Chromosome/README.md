@@ -2,7 +2,7 @@
 
 MCP server — **Chromosome-level analysis: karyotype, telomeres, centromere, assembly stats, synteny.**
 
-Exposes **86 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **87 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/chromosome/`](../../../../docs/mcp/tools/chromosome). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Chromosome
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Chromosome"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (86)
+## Tools (87)
 
 | Tool | Description |
 |------|-------------|
@@ -49,6 +49,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_synteny_blocks` | Identify collinear synteny blocks between two genomes from a list of ortholog gene pairs. |
 | `find_tandem_repeats` | Identify tandem repeats; |
 | `gap_distribution` | Summarize a list of gaps: count, mean, sample median, max length, and counts by gap-length type. |
+| `identify_arm_level_aneuploidy` | Gains and losses of chromosome arms and whole chromosomes, complete or partial (Taylor et al. 2018). |
 | `identify_whole_chromosome_aneuploidy` | Identify whole-chromosome aneuploidies (Monosomy/Trisomy/Tetrasomy/etc.) from per-bin copy-number states. |
 | `length_distribution` | Bucket sequence lengths into bins (default: 100..1,000,000 powers). |
 | `local_quality` | Compute per-window local quality metrics (GC content, N count, linguistic complexity). |

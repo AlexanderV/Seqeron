@@ -263,3 +263,13 @@ strand merging (Bismark `coverage2cytosine --merge_CpG` oracle). Oracle data: `T
   quality filter, invalid input.
 - A18: `methylatedConversionRate` (over-conversion). Tests: end points, draw contract, binomial band (scipy), range check.
 - Tests: `EpigeneticsAnalyzer_BisulfiteExtraction_Tests`; MCP `SequencingReadToolsTests`.
+
+## 10. Audit R2-A5 (B15): paired-end, local and Bismark options
+
+Oracle: Bismark v0.24.2 + bowtie2 2.5.2 (data under `TestData/Epigenetics`, see the Evidence file). Tests:
+
+- `EpigeneticsAnalyzer_BisulfitePairedAlignment_Tests` (11): `AlignBisulfiteReadPairs` equals Bismark for 359 pairs in the directional / non-directional / PBAT modes (status, chromosome, both positions, strand, CIGARs, AS1/AS2, second-best sum, MAPQ); strand counts; corpus guard; chromosome-end grid (mate 1 `> 0`, mate 2 `>= 0` quirk); methylation calls equal `bismark_methylation_extractor -p` (default, 5'/3' trimming per mate, `--include_overlap`), gapped mates included.
+- `EpigeneticsAnalyzer_BisulfiteAlignmentOptions_Tests` (27): `--local` single-end and paired (alignment and calls, 3 library modes each), local corpus guard, `--non_bs_mm` XA/XB, `--ambig_bam` records (single-end, paired), `--un`/`--ambiguous` routing, `--phred64-quals` (single-end, paired, invalid quality), `--score_min` function type per mode, fragment-limit validation.
+- `EpigeneticsAnalyzer_BisulfiteAlignment_Tests`: the former "gapped mate in paired calling is rejected" case is replaced by an all-match-CIGAR equality case (the restriction was lifted with the extractor oracle).
+- MCP `BisulfiteAlignmentToolsTests` (+6): paired alignment / calling, `-I/-X`, local, phred64, `--non_bs_mm` and routing, invalid arguments; `ToolRegistrationContractTests` lists `align_bisulfite_read_pairs` and `methylation_from_bisulfite_read_pairs`.
+

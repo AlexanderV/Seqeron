@@ -1,12 +1,16 @@
 namespace Seqeron.Genomics.Alignment;
 
-// ASSEMBLY-TRIM-001 (B10 R25b, F2340) - cutadapt's adapter index for many anchored adapters (cutadapt 4.4 modifiers.py AdapterCutter._regroup_into_indexed_adapters,
-// adapters.py IndexedAdapters / IndexedPrefixAdapters / IndexedSuffixAdapters, _align.pyx edit_environment / hamming_sphere), read as text from the installed apt package.
-// The index is not only a speed-up: it assigns every read affix to the FIRST adapter (in command-line order) whose edit (or Hamming) neighbourhood contains it, scores a
-// match by its number of matching bases, and moves the indexed adapters behind the others, so its results differ from --no-index.
+// ASSEMBLY-TRIM-001 (B10 R25b, F2340; R26b, F2450) - cutadapt's adapter index for anchored adapters, as cutadapt 5.2 (the port's reference) builds it:
+// modifiers.py AdapterCutter._regroup_into_indexed_adapters (indexed as soon as there are two anchored 5' or two anchored 3' adapters), adapters.py AdapterIndex
+// (at most three errors; affixes that two adapters claim with the same number of matches are removed, so such reads are not trimmed), IndexedPrefixAdapters /
+// IndexedSuffixAdapters, _align.pyx edit_environment / hamming_sphere. cutadapt 4.4 (opt-in cutadapt44Index): indexed only above five anchored adapters, at most
+// two errors, an ambiguous affix goes to the first adapter. Sources read as text.
+// The index is not only a speed-up: it scores a match by its number of matching bases and moves the indexed adapters behind the others, so its results differ from --no-index.
 public static partial class SequenceAssembler
 {
-    private const int CutadaptIndexingThreshold = 5;
+    private const int Cutadapt44IndexingThreshold = 5;
+    private const int AdapterIndexMaxStrings = 10_000_000;
+    private const string AdapterIndexTooLarge = "The adapter index would hold more than 10 million strings; set AdapterIndex = false (cutadapt --no-index).";
 
     /// <summary>A compiled adapter at another place of the search list than its index in the input list (cutadapt's regrouping).</summary>
     private sealed class ReindexedAdapter : ICompiledAdapter
@@ -20,19 +24,21 @@ public static partial class SequenceAssembler
     }
 
     // modifiers.py AdapterCutter._regroup_into_indexed_adapters
-    private static ICompiledAdapter[] RegroupIntoIndexedAdapters(IReadOnlyList<IAdapterSpec> specs, ICompiledAdapter[] compiled)
+    private static ICompiledAdapter[] RegroupIntoIndexedAdapters(ICompiledAdapter[] compiled, bool cutadapt44Index)
     {
         var prefix = new List<int>();
         var suffix = new List<int>();
         var other = new List<int>();
+        int maxErrors = cutadapt44Index ? 2 : 3;
+        int threshold = cutadapt44Index ? Cutadapt44IndexingThreshold : 1;
         for (int i = 0; i < compiled.Length; i++)
         {
-            if (compiled[i] is CompiledAdapter a && a.IsIndexable(AdapterType.AnchoredFront)) prefix.Add(i);
-            else if (compiled[i] is CompiledAdapter b && b.IsIndexable(AdapterType.AnchoredBack)) suffix.Add(i);
+            if (compiled[i] is CompiledAdapter a && a.IsIndexable(AdapterType.AnchoredFront, maxErrors)) prefix.Add(i);
+            else if (compiled[i] is CompiledAdapter b && b.IsIndexable(AdapterType.AnchoredBack, maxErrors)) suffix.Add(i);
             else other.Add(i);
         }
 
-        if (prefix.Count <= CutadaptIndexingThreshold && suffix.Count <= CutadaptIndexingThreshold)
+        if (prefix.Count <= threshold && suffix.Count <= threshold)
             return compiled;
 
         var result = new List<ICompiledAdapter>();
@@ -40,7 +46,7 @@ public static partial class SequenceAssembler
         foreach (var (group, isPrefix) in new[] { (prefix, true), (suffix, false) })
         {
             if (group.Count > 1)
-                result.Add(new CompiledAdapterIndex(group.Select(i => ((CompiledAdapter)compiled[i], i)).ToList(), isPrefix));
+                result.Add(new CompiledAdapterIndex(group.Select(i => ((CompiledAdapter)compiled[i], i)).ToList(), isPrefix, cutadapt44Index));
             else
                 foreach (int i in group) result.Add(new ReindexedAdapter(compiled[i], i));
         }
@@ -55,11 +61,12 @@ public static partial class SequenceAssembler
         private readonly int[] _lengths;
         private readonly bool _prefix;
 
-        public CompiledAdapterIndex(IReadOnlyList<(CompiledAdapter Adapter, int Index)> adapters, bool prefix)
+        public CompiledAdapterIndex(IReadOnlyList<(CompiledAdapter Adapter, int Index)> adapters, bool prefix, bool cutadapt44Index)
         {
             _prefix = prefix;
             var lengths = new HashSet<int>();
-            long budget = 4_000_000;
+            var ambiguous = new HashSet<string>(StringComparer.Ordinal);
+            long budget = AdapterIndexMaxStrings;
             foreach (var (adapter, position) in adapters)
             {
                 string sequence = adapter.Sequence;
@@ -68,20 +75,21 @@ public static partial class SequenceAssembler
                 foreach (var (s, errors, matches) in environment)
                 {
                     if (--budget < 0)
-                        throw new ArgumentException("The adapter index would hold more than 4 million strings; set AdapterIndex = false.");
-                    if (_index.TryGetValue(s, out var old))
-                    {
-                        if (matches < old.Matches) continue;
-                    }
-                    else
-                    {
+                        throw new ArgumentException(AdapterIndexTooLarge);
+                    bool present = _index.TryGetValue(s, out var old);
+                    if (present && matches < old.Matches)
+                        continue;
+                    // 5.2: a tie makes the affix ambiguous and the later entry replaces the earlier one; 4.4: the first entry stays
+                    if (present && !cutadapt44Index && matches == old.Matches)
+                        ambiguous.Add(s);
+                    if (!present || !cutadapt44Index)
                         _index[s] = (adapter, position, errors, matches);
-                    }
-
                     lengths.Add(s.Length);
                 }
             }
 
+            foreach (string s in ambiguous)
+                _index.Remove(s);
             _lengths = lengths.OrderByDescending(x => x).ToArray();
         }
 
@@ -130,7 +138,8 @@ public static partial class SequenceAssembler
                         (best, bestLength, bestMatches, bestErrors) = (h, length, h.Matches, h.Errors);
                 }
 
-                if (best is null) return null;
+                // adapters.py: "if best_m == -1: return None" (an N lookup can score -1 or less)
+                if (best is null || bestMatches == -1) return null;
             }
 
             var (position, adapter, _, _) = best.Value;
@@ -149,30 +158,38 @@ public static partial class SequenceAssembler
         }
     }
 
-    // _align.pyx hamming_sphere for every distance 0..k (k <= 2 for an indexable adapter)
+    // _align.pyx hamming_sphere for every distance 0..k (k <= 3 for an indexable adapter)
     private static IEnumerable<(string S, int Errors, int Matches)> HammingEnvironment(string s, int k)
     {
-        const string Acgt = "ACGT";
-        int n = s.Length;
-        yield return (s, 0, n);
-        static string With(string source, int position, char c) => string.Concat(source.AsSpan(0, position), [c], source.AsSpan(position + 1));
-        if (k >= 1)
-            for (int i = 0; i < n; i++)
-                foreach (char c in Acgt)
-                    if (s[i] != c)
-                        yield return (With(s, i, c), 1, n - 1);
+        var buffer = s.ToCharArray();
+        for (int e = 0; e <= Math.Min(k, s.Length); e++)
+            foreach (var t in HammingSphere(buffer, 0, e))
+                yield return (t, e, s.Length - e);
+    }
 
-        if (k >= 2)
-            for (int i = 0; i < n; i++)
-                foreach (char c1 in Acgt)
-                {
-                    if (s[i] == c1) continue;
-                    string first = With(s, i, c1);
-                    for (int j = i + 1; j < n; j++)
-                        foreach (char c2 in Acgt)
-                            if (s[j] != c2)
-                                yield return (With(first, j, c2), 2, n - 2);
-                }
+    // every string that differs from buffer in exactly k positions at or after 'from' (alphabet ACGT)
+    private static IEnumerable<string> HammingSphere(char[] buffer, int from, int k)
+    {
+        if (k == 0)
+        {
+            yield return new string(buffer);
+            yield break;
+        }
+
+        for (int i = from; i <= buffer.Length - k; i++)
+        {
+            char original = buffer[i];
+            foreach (char c in "ACGT")
+            {
+                if (c == original)
+                    continue;
+                buffer[i] = c;
+                foreach (var t in HammingSphere(buffer, i + 1, k - 1))
+                    yield return t;
+            }
+
+            buffer[i] = original;
+        }
     }
 
     // _align.pyx edit_environment: every string within edit distance k of t with the matches of the alignment the DP picks (diagonal, then left, then up)
@@ -198,8 +215,8 @@ public static partial class SequenceAssembler
             if (costs[i][n] <= k)
             {
                 result.Add((new string(chars, 0, i), costs[i][n], matches[i][n]));
-                if (result.Count > 4_000_000)
-                    throw new ArgumentException("The adapter index would hold more than 4 million strings; set AdapterIndex = false.");
+                if (result.Count > AdapterIndexMaxStrings)
+                    throw new ArgumentException(AdapterIndexTooLarge);
             }
 
             if (minCost > k || i >= n + k) return;

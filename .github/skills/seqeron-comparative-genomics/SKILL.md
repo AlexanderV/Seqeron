@@ -63,18 +63,18 @@ owns the **chromosome / assembly scale**. Disambiguate by `Method ID` and inputs
 | Rearrangements = breakpoints of signed gene-order permutation | `detect_rearrangements` / `ComparativeGenomics.DetectRearrangements` |
 | Exact reversal (inversion) distance of two gene orders (unsigned, or signed) | `reversal_distance` / `ComparativeGenomics.CalculateReversalDistance` |
 | Conserved gene clusters (common intervals) across ≥2 genomes | `find_conserved_clusters` / `ComparativeGenomics.FindConservedClusters` |
-| Dot-plot: matching k-mer coordinates of two sequences | `generate_dot_plot` / `ComparativeGenomics.GenerateDotPlot` |
+| Dot-plot: matching k-mer coordinates (dottup) or windowed-score segments (dotmatcher) | `generate_dot_plot` (`windowSize` for the scored mode) / `ComparativeGenomics.GenerateDotPlot`, `.GenerateWindowedDotPlot` |
 | End-to-end two-genome comparison (RBH+synteny+rearrangements+core/dispensable) | `compare_genomes` / `ComparativeGenomics.CompareGenomes` |
 
 ## Canonical dual-mode pipelines
 
 ### (a) Genome identity — ANI + dot-plot cross-check
-1. **[MCP]** `calculate_ani`(genome1Sequence, genome2Sequence, fragmentSize?=1000, minFragmentIdentity?=0.7) → `ani` (fraction in [0,1]; ~0.95 = 70% DDH species boundary; 0 if nothing qualifies).
+1. **[MCP]** `calculate_ani`(genome1Sequence, genome2Sequence, fragmentSize?=1020, minFragmentIdentity?=0.3) → `ani` (fraction in [0,1]; ~0.95 = 70% DDH species boundary; 0 if nothing qualifies).
 2. **[MCP]** corroborate visually: `generate_dot_plot`(sequence1, sequence2, wordSize?=10, stepSize?=1) → `points`; a strong main diagonal is consistent with high ANI.
 - **[C# API]** `ComparativeGenomics.CalculateANI(...)` · `.GenerateDotPlot(...)`.
 ```
 Provenance
-1) calculate_ani(g1,g2,fragmentSize=1000,minFragmentIdentity=0.7) → ani (ANIb, Goris 2007)
+1) calculate_ani(g1,g2,fragmentSize=1020,minFragmentIdentity=0.3) → ani (ANIb, Goris 2007)
 2) generate_dot_plot(g1,g2,wordSize=10,stepSize=1) → points (diagonal consistent w/ ani)
 Caveat: alpha — not for clinical use; validate before relying on any call.
 ```
@@ -118,7 +118,7 @@ Caveat: alpha — validate before use.
 
 No comparative-genomics unit is **guarded** in `docs/Validation/LIMITATIONS.md` (nothing throws
 below a `MinimumMode`) — no per-call STOP rule; the standard `bio-rigor` envelope applies. Report the
-**model floors**: ANI is **ANIb** (ungapped fragment placement, ≥70% fragment coverage); orthology is
+**model floors**: ANI is **ANIb** (BLASTN-style fragment search, ≥70% fragment coverage); orthology is
 **5-mer Jaccard**, not full alignment; `reversal_distance` is exact (unsigned NP-hard search, or signed; no sorting scenario
 bound), not the exact sorting distance; `detect_rearrangements` here labels breakpoints **Inversion /
 Transposition** (plus **Translocation** across chromosomes; `genomeId` = chromosome) and does not report
@@ -128,13 +128,13 @@ del/dup (→ `bio-chromosome`).
 
 **Task.** Given two bacterial genomes (raw sequence + called genes), decide whether they are the
 same species and describe how their gene order rearranged.
-1. `calculate_ani`(g1, g2, fragmentSize=1000) → `ani`; is it ≥ ~0.95? (`ComparativeGenomics.CalculateANI`)
+1. `calculate_ani`(g1, g2, fragmentSize=1020) → `ani`; is it ≥ ~0.95? (`ComparativeGenomics.CalculateANI`)
 2. `find_reciprocal_best_hits`(g1Genes, g2Genes, minIdentity=0.3) → RBH pairs; build `orthologMap`. (`.FindReciprocalBestHits`)
 3. `find_syntenic_blocks`(g1Genes, g2Genes, orthologMap) → collinear blocks + `isInverted`. (`.FindSyntenicBlocks`)
 4. `detect_rearrangements`(g1Genes, g2Genes, orthologMap) → Inversion/Transposition breakpoints; then `reversal_distance`(perm1, perm2) → exact reversal count. (`.DetectRearrangements` → `.CalculateReversalDistance`)
 ```
 Provenance
-1) calculate_ani(g1,g2,fragmentSize=1000) → ani (ANIb; ~0.95 species boundary)
+1) calculate_ani(g1,g2,fragmentSize=1020) → ani (ANIb; ~0.95 species boundary)
 2) find_reciprocal_best_hits(g1Genes,g2Genes,minIdentity=0.3) → RBH → orthologMap
 3) find_syntenic_blocks(...,orthologMap) → blocks (isInverted flags)
 4) detect_rearrangements(...,orthologMap) → Inversion/Transposition; reversal_distance(perm1,perm2) → exact reversal count

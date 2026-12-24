@@ -5,12 +5,13 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CallPeaks",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L151",
-  "description": "Call ATAC-/ChIP-seq narrow peaks from aligned reads with the MACS3 3.1.0 callpeak algorithm (Zhang 2008): duplicate filtering, paired-peak fragment-size model (needs >= 100 paired peaks; otherwise use noModel or fixBimodal) or fixed extension, pileup, local lambda from control, Poisson -log10 p and Benjamini-Hochberg q scores. Broad peaks and summit splitting are not provided.",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L229",
+  "description": "Call ATAC-/ChIP-seq narrow peaks from aligned reads with the MACS3 3.1.0 callpeak algorithm (Zhang 2008): duplicate filtering, paired-peak fragment-size model (needs >= 100 paired peaks; otherwise use noModel or fixBimodal) or fixed extension, pileup, local lambda from control, Poisson -log10 p and Benjamini-Hochberg q scores. Optional --call-summits (sub-peaks a, b, ...), --broad (bdgbroadcall: broadPeak/gappedPeak regions, --broad-cutoff), --cutoff-analysis table and --down-sample with --seed (numpy RandomState parity); verified against macs3 3.1.0 output files. Not provided: --ratio, --SPMR, ELAND/Bowtie/FRAG/BAM input (use parse_alignment_reads for BED/BEDPE/SAM text).",
   "inputSchema": {
     "type": "object",
     "properties": {
       "treatment": {
+        "description": "Treatment reads (0-based half-open, with strand) or, with pairedEnd, fragments",
         "type": "array",
         "items": {
           "type": "object",
@@ -34,19 +35,25 @@
             "start",
             "end"
           ]
-        },
-        "description": "Treatment reads (0-based half-open, with strand) or, with pairedEnd, fragments"
+        }
       },
       "control": {
+        "description": "Control (input) reads or fragments; omit for no control",
         "type": [
           "array",
           "null"
         ],
         "items": {
-          "type": "object",
+          "type": [
+            "object",
+            "null"
+          ],
           "properties": {
             "chromosome": {
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "start": {
               "type": "integer"
@@ -65,130 +72,167 @@
             "end"
           ]
         },
-        "description": "Control (input) reads or fragments; omit for no control"
+        "default": null
       },
       "effectiveGenomeSize": {
+        "description": "Effective genome size (-g); default 2913022398 (hs)",
         "type": "number",
-        "default": 2913022398,
-        "description": "Effective genome size (-g); default 2913022398 (hs)"
+        "default": 2913022398
       },
       "pairedEnd": {
+        "description": "The intervals are sequenced fragments (-f BEDPE); default false",
         "type": "boolean",
-        "default": false,
-        "description": "The intervals are sequenced fragments (-f BEDPE); default false"
+        "default": false
       },
       "noModel": {
+        "description": "Skip the fragment-size model and extend reads to extensionSize (--nomodel); default false",
         "type": "boolean",
-        "default": false,
-        "description": "Skip the fragment-size model and extend reads to extensionSize (--nomodel); default false"
+        "default": false
       },
       "extensionSize": {
+        "description": "Fragment length for noModel / fixBimodal (--extsize); default 200",
         "type": "integer",
-        "default": 200,
-        "description": "Fragment length for noModel / fixBimodal (--extsize); default 200"
+        "default": 200
       },
       "shift": {
+        "description": "Shift of the 5' ends (--shift); default 0",
         "type": "integer",
-        "default": 0,
-        "description": "Shift of the 5' ends (--shift); default 0"
+        "default": 0
       },
       "fixBimodal": {
+        "description": "Fall back to extensionSize when the model cannot be built (--fix-bimodal); default false",
         "type": "boolean",
-        "default": false,
-        "description": "Fall back to extensionSize when the model cannot be built (--fix-bimodal); default false"
+        "default": false
       },
       "modelFoldLower": {
+        "description": "Lower fold-enrichment bound of model peaks (-m); default 5",
         "type": "integer",
-        "default": 5,
-        "description": "Lower fold-enrichment bound of model peaks (-m); default 5"
+        "default": 5
       },
       "modelFoldUpper": {
+        "description": "Upper fold-enrichment bound of model peaks (-m); default 50",
         "type": "integer",
-        "default": 50,
-        "description": "Upper fold-enrichment bound of model peaks (-m); default 50"
+        "default": 50
       },
       "bandWidth": {
+        "description": "Model band width (--bw); default 300",
         "type": "integer",
-        "default": 300,
-        "description": "Model band width (--bw); default 300"
+        "default": 300
       },
       "qValueCutoff": {
+        "description": "q-value cutoff (-q); default 0.05",
         "type": "number",
-        "default": 0.05,
-        "description": "q-value cutoff (-q); default 0.05"
+        "default": 0.05
       },
       "pValueCutoff": {
+        "description": "p-value cutoff (-p); when given, replaces the q-value cutoff",
         "type": [
           "number",
           "null"
         ],
-        "description": "p-value cutoff (-p); when given, replaces the q-value cutoff"
+        "default": null
       },
       "keepDuplicates": {
+        "description": "Duplicates kept per position and strand (--keep-dup N); default 1",
         "type": "integer",
-        "default": 1,
-        "description": "Duplicates kept per position and strand (--keep-dup N); default 1"
+        "default": 1
       },
       "keepAllDuplicates": {
+        "description": "Keep all duplicates (--keep-dup all); default false",
         "type": "boolean",
-        "default": false,
-        "description": "Keep all duplicates (--keep-dup all); default false"
+        "default": false
       },
       "autoKeepDuplicates": {
+        "description": "Choose the duplicate limit by the binomial rule (--keep-dup auto); default false",
         "type": "boolean",
-        "default": false,
-        "description": "Choose the duplicate limit by the binomial rule (--keep-dup auto); default false"
+        "default": false
       },
       "tagSize": {
+        "description": "Tag size (-s); default: mean length of the first 10 treatment reads",
         "type": [
           "integer",
           "null"
         ],
-        "description": "Tag size (-s); default: mean length of the first 10 treatment reads"
+        "default": null
       },
       "minLength": {
+        "description": "Minimum peak length (--min-length); default the fragment size",
         "type": [
           "integer",
           "null"
         ],
-        "description": "Minimum peak length (--min-length); default the fragment size"
+        "default": null
       },
       "maxGap": {
+        "description": "Maximum gap merged inside a peak (--max-gap); default the tag size",
         "type": [
           "integer",
           "null"
         ],
-        "description": "Maximum gap merged inside a peak (--max-gap); default the tag size"
+        "default": null
       },
       "smallLocal": {
+        "description": "Small local lambda window (--slocal); default 1000, 0 = off",
         "type": "integer",
-        "default": 1000,
-        "description": "Small local lambda window (--slocal); default 1000, 0 = off"
+        "default": 1000
       },
       "largeLocal": {
+        "description": "Large local lambda window (--llocal); default 10000, 0 = off",
         "type": "integer",
-        "default": 10000,
-        "description": "Large local lambda window (--llocal); default 10000, 0 = off"
+        "default": 10000
       },
       "noLambda": {
+        "description": "Use the background lambda only (--nolambda); default false",
         "type": "boolean",
-        "default": false,
-        "description": "Use the background lambda only (--nolambda); default false"
+        "default": false
       },
       "scaleToLarge": {
+        "description": "Scale the smaller dataset to the larger (--scale-to large); default false",
         "type": "boolean",
-        "default": false,
-        "description": "Scale the smaller dataset to the larger (--scale-to large); default false"
+        "default": false
       },
       "foldEnrichmentCutoff": {
+        "description": "Minimum fold enrichment (--fe-cutoff); default 1.0",
         "type": "number",
-        "default": 1.0,
-        "description": "Minimum fold enrichment (--fe-cutoff); default 1.0"
+        "default": 1
       },
       "includeTrack": {
+        "description": "Also return the pileup, lambda, p and q score tracks; default false",
         "type": "boolean",
-        "default": false,
-        "description": "Also return the pileup, lambda, p and q score tracks; default false"
+        "default": false
+      },
+      "callSummits": {
+        "description": "Split regions at their pileup sub-summits (--call-summits); not with broad; default false",
+        "type": "boolean",
+        "default": false
+      },
+      "broad": {
+        "description": "Call broad regions (--broad: strong regions linked through weak ones; broadPeak and gappedPeak fields); default false",
+        "type": "boolean",
+        "default": false
+      },
+      "broadCutoff": {
+        "description": "Weak-region cutoff of broad calling (--broad-cutoff, a q-value, or p-value when pValueCutoff is given); default 0.1",
+        "type": "number",
+        "default": 0.1
+      },
+      "cutoffAnalysis": {
+        "description": "Return the cutoff analysis table (--cutoff-analysis); default false",
+        "type": "boolean",
+        "default": false
+      },
+      "downSample": {
+        "description": "Down-sample the larger library to the size of the smaller (--down-sample; needs a control); default false",
+        "type": "boolean",
+        "default": false
+      },
+      "seed": {
+        "description": "Random seed of the down-sampling (--seed); default none (0)",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
       }
     },
     "required": [
@@ -226,6 +270,12 @@
             },
             "qValueScore": {
               "type": "number"
+            },
+            "peakId": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           }
         }
@@ -279,6 +329,94 @@
             }
           }
         }
+      },
+      "broadPeaks": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "peakNumber": {
+              "type": "integer"
+            },
+            "pileup": {
+              "type": "number"
+            },
+            "foldEnrichment": {
+              "type": "number"
+            },
+            "pValueScore": {
+              "type": "number"
+            },
+            "qValueScore": {
+              "type": "number"
+            },
+            "score": {
+              "type": "integer"
+            },
+            "thickStart": {
+              "type": "integer"
+            },
+            "thickEnd": {
+              "type": "integer"
+            },
+            "blockSizes": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "blockStarts": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "cutoffAnalysis": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "pValueScore": {
+              "type": "number"
+            },
+            "qValueScore": {
+              "type": "number"
+            },
+            "peakCount": {
+              "type": "integer"
+            },
+            "totalLength": {
+              "type": "integer"
+            },
+            "averageLength": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "usedTreatmentTotal": {
+        "type": "integer"
+      },
+      "usedControlTotal": {
+        "type": "integer"
       }
     },
     "required": [
@@ -341,7 +479,8 @@
             "pileup": 3,
             "foldEnrichment": 3.6363637447357178,
             "pValueScore": 5.414899826049805,
-            "qValueScore": 2.373507022857666
+            "qValueScore": 2.373507022857666,
+            "peakId": "1"
           }
         ],
         "fragmentSize": 100,
@@ -349,7 +488,71 @@
         "treatmentTotal": 3,
         "controlTotal": 0,
         "alternativeFragmentSizes": [],
-        "track": null
+        "usedTreatmentTotal": 3,
+        "usedControlTotal": 0
+      }
+    },
+    {
+      "name": "Broad calling (three identical reads, no model)",
+      "input": {
+        "treatment": [
+          {
+            "chromosome": "chr1",
+            "start": 1000,
+            "end": 1036,
+            "reverseStrand": false
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1000,
+            "end": 1036,
+            "reverseStrand": false
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1000,
+            "end": 1036,
+            "reverseStrand": false
+          }
+        ],
+        "effectiveGenomeSize": 3000,
+        "noModel": true,
+        "extensionSize": 100,
+        "noLambda": true,
+        "keepAllDuplicates": true,
+        "broad": true,
+        "broadCutoff": 0.5
+      },
+      "output": {
+        "peaks": [],
+        "fragmentSize": 100,
+        "tagSize": 36,
+        "treatmentTotal": 3,
+        "controlTotal": 0,
+        "alternativeFragmentSizes": [],
+        "broadPeaks": [
+          {
+            "chromosome": "chr1",
+            "start": 1000,
+            "end": 1100,
+            "peakNumber": 1,
+            "pileup": 3,
+            "foldEnrichment": 3.6363635063171387,
+            "pValueScore": 5.414899826049805,
+            "qValueScore": 2.373507022857666,
+            "score": 23,
+            "thickStart": 1000,
+            "thickEnd": 1100,
+            "blockSizes": [
+              100
+            ],
+            "blockStarts": [
+              0
+            ]
+          }
+        ],
+        "usedTreatmentTotal": 3,
+        "usedControlTotal": 0
       }
     }
   ]

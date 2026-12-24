@@ -25,7 +25,7 @@ VEP-like annotation (Ensembl VEP consequence rules): consequence, impact, codon/
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `variant` | object | Yes | `{ chromosome, position, reference, alternate, type, quality?, id? }` (1-based position) |
-| `transcripts` | array | Yes | Transcript models `{ transcriptId, geneId, geneName, chromosome, start, end, strand, exons[], codingExons[], cdsStart?, cdsEnd?, cdsPhase?, cdsStartNotFound?, cdsEndNotFound? }` (min 1). `cdsStart`/`cdsEnd` must lie in exons (or both be null); `cdsPhase` is the GFF3 phase of the first CDS segment in transcript order |
+| `transcripts` | array | Yes | Transcript models `{ transcriptId, geneId, geneName, chromosome, start, end, strand, exons[], codingExons[], cdsStart?, cdsEnd?, cdsPhase?, cdsStartNotFound?, cdsEndNotFound?, biotype?, matureMirnaRegions? }` (min 1). `biotype` `nonsense_mediated_decay` adds NMD_transcript_variant; `miRNA` with `matureMirnaRegions` (genomic intervals) gives mature_miRNA_variant. `cdsStart`/`cdsEnd` must lie in exons (or both be null); `cdsPhase` is the GFF3 phase of the first CDS segment in transcript order |
 | `referenceSequence` | string | No | Reference sequence used for codon/AA change prediction |
 | `populationFrequencies` | object | No | Map of population frequency labels to values |
 

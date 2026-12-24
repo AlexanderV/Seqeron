@@ -21,6 +21,10 @@ public class ChromosomeAnalyzer_HigherOrderRepeatAnnotation_Tests
         ['A'] = "W1", ['B'] = "W2", ['C'] = "W3", ['D'] = "W4", ['E'] = "W5", ['F'] = "J1", ['G'] = "J2", ['H'] = "Ka"
     };
 
+    /// <summary>Monomers cut where the consensus sequences of the synthetic arrays start.</summary>
+    private static readonly IReadOnlyList<ChromosomeAnalyzer.AlphaSatelliteReferenceMonomer> Reference =
+        ChromosomeAnalyzer.LoadSuprachromosomalFamilyReference();
+
     private static string Array(string letters) =>
         string.Concat(letters.Where(char.IsLetter).Select(c => AlphaSatelliteSlices.Consensus(Classes[c])));
 
@@ -33,21 +37,21 @@ public class ChromosomeAnalyzer_HigherOrderRepeatAnnotation_Tests
     }
 
     // Threshold, number of types, unit length, repeats, score: hor_mining_oracle.py.
-    [TestCase("D7Z1", 94.0, 5, 6, 4, 1.0)]
-    [TestCase("D11Z1", 94.0, 6, 5, 4, 0.8)]
-    [TestCase("D17Z1", 94.0, 17, 16, 2, 2.0 / 3)]
-    [TestCase("D22Z1", 94.0, 10, 8, 2, 0.64)]
-    [TestCase("DXZ1", 94.0, 13, 12, 2, 2.0 / 3)]
-    [TestCase("DYZ3", 94.0, 34, 34, 2, 68.0 / 70)]
+    [TestCase("D7Z1", 94.0, 7, 6, 3, 18.0 / 24)]
+    [TestCase("D11Z1", 94.0, 7, 5, 4, 20.0 / 25)]
+    [TestCase("D17Z1", 94.0, 17, 16, 2, 32.0 / 48)]
+    [TestCase("D22Z1", 94.0, 9, 8, 2, 16.0 / 24)]
+    [TestCase("DXZ1", 94.0, 12, 12, 2, 24.0 / 35)]
+    [TestCase("DYZ3", 94.0, 36, 34, 2, 68.0 / 70)]
     [TestCase("hor_4_3", 94.0, 15, 15, 2, 30.0 / 41)]
-    [TestCase("hor_10_4", 94.0, 14, 18, 2, 36.0 / 38)]
-    [TestCase("hor_11_5", 94.0, 14, 12, 2, 24.0 / 29)]
-    [TestCase("hor_19_13", 94.0, 3, 2, 9, 0.9)]
-    [TestCase("hor_20_10", 94.0, 14, 18, 2, 36.0 / 37)]
-    [TestCase("hor_22_3", 94.0, 20, 20, 2, 40.0 / 43)]
-    [TestCase("hor_5_1", 94.0, 16, 16, 2, 32.0 / 34)]
-    [TestCase("cascade_15", 96.0, 13, 15, 6, 90.0 / 105)]
-    [TestCase("island_22", 94.0, 120, 16, 4, 64.0 / 171)]
+    [TestCase("hor_10_4", 94.0, 15, 18, 2, 36.0 / 38)]
+    [TestCase("hor_11_5", 94.0, 12, 12, 2, 24.0 / 28)]
+    [TestCase("hor_19_13", 94.0, 3, 2, 9, 18.0 / 20)]
+    [TestCase("hor_20_10", 94.0, 15, 18, 2, 36.0 / 38)]
+    [TestCase("hor_22_3", 94.0, 22, 20, 2, 40.0 / 44)]
+    [TestCase("hor_5_1", 94.0, 17, 16, 2, 32.0 / 35)]
+    [TestCase("cascade_15", 95.5, 13, 15, 6, 90.0 / 104)]
+    [TestCase("island_22", 94.0, 121, 16, 4, 64.0 / 172)]
     public void Annotate_Chm13Array_MatchesIndependentImplementation(
         string slice, double threshold, int types, int unitLength, int repeats, double score)
     {
@@ -66,6 +70,28 @@ public class ChromosomeAnalyzer_HigherOrderRepeatAnnotation_Tests
         });
     }
 
+    // The template published with HiCAT (AlphaSat.fa) starts with AATCTGCAAG, the consensus monomers of the library with CATTCTCAG.
+    [Test]
+    public void Annotate_DefaultReference_CutsMonomersAsThePublishedTemplate()
+    {
+        string sequence = AlphaSatelliteSlices.Get("D17Z1");
+
+        var published = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(sequence);
+        var library = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(sequence, reference: Reference);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(CommonStart(published), Is.EqualTo("AATCTGCAAG"));
+            Assert.That(CommonStart(library), Is.EqualTo("CATTCTCAGA"));
+        });
+
+        string CommonStart(ChromosomeAnalyzer.HigherOrderRepeatAnnotation annotation) => annotation.Monomers
+            .Select(m => m.IsReverseStrand
+                ? DnaSequence.GetReverseComplementString(sequence[m.Start..m.End])
+                : sequence[m.Start..m.End])
+            .GroupBy(m => m[..10]).MaxBy(g => g.Count())!.Key;
+    }
+
     [TestCase("mon_5_1")]
     [TestCase("mon_16_1_sf8")]
     [TestCase("dhor_6_1")]
@@ -80,10 +106,11 @@ public class ChromosomeAnalyzer_HigherOrderRepeatAnnotation_Tests
     // CHM13 chr15:16851194-16869071. Supplementary Fig. S3 of Glunčić et al. lists here, in the order of the assembly,
     // a a c a' a a a e: a = canonical 15-mer with recurring types (1234 12567 389 234), a' = 11-mer without its first row,
     // e = 1234. Their c is as long as a 15-mer, with one monomer left untyped.
+    // Their monomers start where those of the library do.
     [Test]
     public void Copies_CascadingHorOfChromosome15_MatchPublishedAnnotation()
     {
-        var annotation = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(AlphaSatelliteSlices.Get("cascade_15"));
+        var annotation = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(AlphaSatelliteSlices.Get("cascade_15"), reference: Reference);
 
         var copies = ChromosomeAnalyzer.FindHigherOrderRepeatCopies(annotation, annotation.Repeats[0]);
 
@@ -104,7 +131,7 @@ public class ChromosomeAnalyzer_HigherOrderRepeatAnnotation_Tests
         // ABCDE x 6, with BC doubled or tripled in two units: no period of 5 runs through the array.
         const string letters = "ABCDE ABCDE ABCBCDE ABCDE ABCBCBCDE ABCDE";
 
-        var annotation = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(Array(letters));
+        var annotation = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(Array(letters), reference: Reference);
 
         var hor = annotation.Repeats[0];
         Assert.Multiple(() =>
@@ -132,7 +159,7 @@ public class ChromosomeAnalyzer_HigherOrderRepeatAnnotation_Tests
     [Test]
     public void Copies_OneDuplication_StaysInItsCopy()
     {
-        var annotation = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(Array("ABCDE ABCDE ABCBCDE ABCDE"));
+        var annotation = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(Array("ABCDE ABCDE ABCBCDE ABCDE"), reference: Reference);
 
         var copies = ChromosomeAnalyzer.FindHigherOrderRepeatCopies(annotation, annotation.Repeats[0]);
 
@@ -147,7 +174,7 @@ public class ChromosomeAnalyzer_HigherOrderRepeatAnnotation_Tests
     public void Copies_SameDuplicationTwice_PhaseWithMostCanonicalCopies()
     {
         const string letters = "ABCDE ABCDE ABCBCDE ABCDE ABCBCBCDE ABCDE";
-        var annotation = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(Array(letters));
+        var annotation = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(Array(letters), reference: Reference);
 
         var copies = ChromosomeAnalyzer.FindHigherOrderRepeatCopies(annotation, annotation.Repeats[0]);
 
@@ -161,7 +188,7 @@ public class ChromosomeAnalyzer_HigherOrderRepeatAnnotation_Tests
     {
         const string letters = "ABABCDE ABABCDE ABCDE ABABCDE ABABCDE";
 
-        var annotation = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(Array(letters));
+        var annotation = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(Array(letters), reference: Reference);
 
         var hor = annotation.Repeats[0];
         Assert.Multiple(() =>
@@ -178,7 +205,7 @@ public class ChromosomeAnalyzer_HigherOrderRepeatAnnotation_Tests
     {
         const string letters = "ABCDE ABCDE ABDE ABCDE ABCHDE CDE ABCDE ABCDE";
 
-        var annotation = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(Array(letters));
+        var annotation = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(Array(letters), reference: Reference);
         var copies = ChromosomeAnalyzer.FindHigherOrderRepeatCopies(annotation, annotation.Repeats[0]);
 
         Assert.Multiple(() =>
@@ -201,7 +228,7 @@ public class ChromosomeAnalyzer_HigherOrderRepeatAnnotation_Tests
     {
         const string letters = "ABCABCABCABC HDEFGDEFGDEFG";
 
-        var annotation = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(Array(letters));
+        var annotation = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(Array(letters), reference: Reference);
 
         Assert.That(annotation.Repeats.Select(h => (Letters(letters, annotation, h.Unit), h.RepeatCount)),
             Is.EqualTo(new[] { ("ABC", 4), ("DEFG", 3) }));
@@ -214,7 +241,7 @@ public class ChromosomeAnalyzer_HigherOrderRepeatAnnotation_Tests
     {
         const string letters = "ABCABCAB DEFGH ABCABC";
 
-        var annotation = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(Array(letters));
+        var annotation = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(Array(letters), reference: Reference);
         var copies = ChromosomeAnalyzer.FindHigherOrderRepeatCopies(annotation, annotation.Repeats[0]);
 
         Assert.That(copies.Select(c => (c.FirstMonomer, c.MonomerTypes.Count)),
@@ -225,10 +252,10 @@ public class ChromosomeAnalyzer_HigherOrderRepeatAnnotation_Tests
     public void Annotate_ReverseStrand_GivesTheSameUnitAndMirroredCoordinates()
     {
         string sequence = Array("ABCDE ABCDE ABCBCDE ABCDE");
-        var forward = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(sequence);
+        var forward = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(sequence, reference: Reference);
 
         var reverse = ChromosomeAnalyzer.AnnotateHigherOrderRepeats(
-            DnaSequence.GetReverseComplementString(sequence).ToLowerInvariant());
+            DnaSequence.GetReverseComplementString(sequence).ToLowerInvariant(), reference: Reference);
 
         Assert.Multiple(() =>
         {
@@ -247,9 +274,9 @@ public class ChromosomeAnalyzer_HigherOrderRepeatAnnotation_Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(ChromosomeAnalyzer.AnnotateHigherOrderRepeats(sequence, 97.25).TypeSimilarityPercent, Is.EqualTo(97.25));
-            Assert.That(ChromosomeAnalyzer.AnnotateHigherOrderRepeats(sequence, maxUnitMonomers: 4).Repeats, Is.Empty);
-            Assert.That(ChromosomeAnalyzer.AnnotateHigherOrderRepeats(sequence, maxUnitMonomers: 5).Repeats, Has.Count.EqualTo(1));
+            Assert.That(ChromosomeAnalyzer.AnnotateHigherOrderRepeats(sequence, 97.25, reference: Reference).TypeSimilarityPercent, Is.EqualTo(97.25));
+            Assert.That(ChromosomeAnalyzer.AnnotateHigherOrderRepeats(sequence, maxUnitMonomers: 4, reference: Reference).Repeats, Is.Empty);
+            Assert.That(ChromosomeAnalyzer.AnnotateHigherOrderRepeats(sequence, maxUnitMonomers: 5, reference: Reference).Repeats, Has.Count.EqualTo(1));
         });
     }
 

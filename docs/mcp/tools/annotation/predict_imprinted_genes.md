@@ -24,8 +24,8 @@ Flags candidate imprinted genes from allele-specific methylation (maternal- and 
   PMC3975056). Requires `probeCount` for every gene; an optional `normalMethylation` applies the paper's further conditions
   (normal-tissue β between the two parental values and within 0.25–0.75). Its Limma P < 0.05 leg needs per-probe data and is not
   evaluated.
-- `Legacy` — |Δ| >= `minDifference` (default 0.4; library policy, stricter than both published values) with the previous
-  unsourced relative score and `hasDMR = |Δ| > 0.5`.
+
+The former `Legacy` criterion (|Δ| >= `minDifference` 0.4, relative score, `hasDMR = |Δ| > 0.5`; all library policy, unsourced) was **retired** from the tool (R2-A7.2); the C# `EpigeneticsAnalyzer.PredictImprintedGenes` now is the Akbari 2022 call and the old formulas survive only as the `[Obsolete]` `PredictImprintedGenesLegacy`.
 
 For the published criteria `imprintingScore` is |Δ| and `hasDMR` is `true` (the gene passed the criterion);
 `parentalOrigin` is **Maternal** when the maternal allele is the more methylated one, otherwise **Paternal** (the methylated
@@ -34,15 +34,14 @@ models whose parameters are not published and are not implemented.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1372](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1372)
+- Source: [EpigeneticsAnalyzer.cs#L1277](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1277)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `genes` | array | Yes | Per-gene `{ geneId, start, end, maternalMethylation, paternalMethylation, probeCount?, normalMethylation? }` (`probeCount` required for `Court2014`) |
-| `minDifference` | number | No | Used only by `Legacy`: minimum allele methylation difference, in (0, 1] (default 0.4) |
-| `criterion` | string | No | `Akbari2022Delta` (default), `Court2014` or `Legacy` |
+| `criterion` | string | No | `Akbari2022Delta` (default) or `Court2014` |
 
 ## Output Schema
 
@@ -51,16 +50,16 @@ models whose parameters are not published and are not implemented.
 | `imprinted[].geneId` | string | Gene identifier |
 | `imprinted[].start` | integer | Gene start |
 | `imprinted[].end` | integer | Gene end |
-| `imprinted[].imprintingScore` | number | \|Δ\| (published criteria); `Legacy`: diff / (maternal + paternal + 0.01), capped at 1 |
+| `imprinted[].imprintingScore` | number | \|Δ\| |
 | `imprinted[].parentalOrigin` | string | `Maternal` or `Paternal` |
-| `imprinted[].hasDMR` | boolean | true when the gene passed the criterion (`Legacy`: \|diff\| > 0.5) |
+| `imprinted[].hasDMR` | boolean | true when the gene passed the criterion |
 
 ## Errors
 
 | Code | Message |
 |------|---------|
 | 1001 | genes cannot be null |
-| — | a methylation fraction outside [0, 1] / not finite, or `minDifference` not in (0, 1] (`ArgumentOutOfRangeException`) |
+| — | a methylation fraction outside [0, 1] / not finite (`ArgumentOutOfRangeException`) |
 | — | unknown `criterion`, or `Court2014` without `probeCount` (`ArgumentException`) |
 
 ## Examples

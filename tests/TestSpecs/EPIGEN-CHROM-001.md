@@ -47,13 +47,13 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `PredictChromatinState(h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, presenceThreshold, method)` | EpigeneticsAnalyzer | Canonical | Binary marks → ChromatinState; `method` = `Roadmap18` (default, published 18-state ChromHMM model argmax, stationary prior), `Roadmap15`, or the legacy `SignatureTable` (39/64 agreement with Roadmap18) |
+| `PredictChromatinState(h3k4me3, h3k4me1, h3k27ac, h3k36me3, h3k27me3, h3k9me3, presenceThreshold, method)` | EpigeneticsAnalyzer | Canonical | Binary marks → ChromatinState; `method` = `Roadmap18` (default, published 18-state ChromHMM model argmax, stationary prior), `Roadmap15` (the unsourced `SignatureTable` was retired in R2-A7.3) |
 | `AnnotateHistoneModifications(modifications, presenceThreshold, method)` | EpigeneticsAnalyzer | Delegate | Per-region single mark → state: the mark vector is decoded by the chosen `ChromatinStateMethod` (marks outside the model → LowSignal) |
 | `FindAccessibleRegions(signal, threshold, minWidth, maxGap[, binWidth])` | EpigeneticsAnalyzer | Canonical | MACS3 `bdgpeakcall` narrow-peak calling over a score track (verified against `macs3 bdgpeakcall` 3.1.0) |
 | `ChromHmmModel` (`Parse`, `Roadmap15CoreMarks`, `Roadmap18CoreK27ac`, `Posterior`, `DecodeStates`, `LocusPosterior`, `StationaryDistribution`) | EpigeneticsAnalyzer | Canonical | The published ChromHMM HMM with the Roadmap 15/18-state models embedded; verified against `ChromHMM.jar` v1.28 `MakeSegmentation` |
 | `SegmentChromatinStates`, `PredictRoadmapChromatinState`, `CollapseRoadmap18Mnemonic` | EpigeneticsAnalyzer | Canonical | ChromHMM segmentation (max-posterior) / single-locus Roadmap 18-state call |
 | `BinarizeReadCounts` | EpigeneticsAnalyzer | Canonical | ChromHMM Poisson-background binarization (`BinarizeSignal`), verified against `ChromHMM.jar` |
-| `PredictImprintedGenesByCriterion` (Court2014 / Akbari2022Delta), `PredictImprintedGenesFromAlleleCounts` | EpigeneticsAnalyzer | Canonical | Published allelic-DMR criteria (score = \|Δ\|, HasDMR = criterion passed) / Fisher + BH test (Akbari 2022); the legacy `PredictImprintedGenes` (0.4, relative score) is declared library policy |
+| `PredictImprintedGenesByCriterion` (Court2014 / Akbari2022Delta), `PredictImprintedGenesFromAlleleCounts` | EpigeneticsAnalyzer | Canonical | Published allelic-DMR criteria (score = \|Δ\|, HasDMR = criterion passed) / Fisher + BH test (Akbari 2022); `PredictImprintedGenes(genes)` is the Akbari 2022 Δ call (R2-A7.2); the old 0.4 / relative-score / `HasDMR = |Δ| > 0.5` formulas are only the `[Obsolete]` `PredictImprintedGenesLegacy` |
 | `FindAccessibleRegions(..., genes)` | EpigeneticsAnalyzer | Delegate | `PeakType` = `narrowPeak`; `NearbyGenes` = overlapping feature ids (`AnnotateDMRs` overlap rule) |
 
 ---
@@ -109,11 +109,11 @@
 | R2 | `DecodeStates` / `Posterior` / `SegmentChromatinStates` on 2 × 500 simulated bins (3 % missing) | state per bin and segments identical to `*_statebyline.txt` / `*_segments.bed`; posteriors within the 4-decimal print precision | `ChromHMM.jar` v1.28 `MakeSegmentation -printposterior -printstatebyline` |
 | R3 | `BinarizeReadCounts` – 34 mark columns (no control, control w/u, `-p`, `-strictthresh`, `-f`, `-g`, missing = -1, all-zero mark, λ ≈ 1e-4) | identical 0/1/2 calls | `ChromHMM.jar` v1.28 `BinarizeSignal` |
 | R4 | `PredictRoadmapChromatinState` for 10 signatures | model argmax mnemonic + collapsed class | independent numpy evaluation of the emission table |
-| R5 | Signature table vs 18-state model over all 64 patterns | agree on 39, differ on 25 (declared); K9me3-only posterior ZNF/Rpts 0.4412 vs Het 0.4156 | numpy |
+| R5 | K9me3-only posterior (the retired signature table agreed with Roadmap18 on 39/64 patterns; test removed with the table, R2-A7.3) | ZNF/Rpts 0.4412 vs Het 0.4156 | numpy |
 | R6 | `FindAccessibleRegions` – 900-sample track, 10 (cutoff, min length, max gap) sets | peaks (start, end, summit) identical | `macs3 bdgpeakcall` 3.1.0 |
 | R7 | MACS boundaries (gap = maxGap, length = minWidth, cutoff inclusive), tied-maximum summit, `binWidth` = 1-bp expansion, eager validation | exact | MACS3 `BedGraph.call_peaks` source |
 | R8 | `PredictImprintedGenesFromAlleleCounts` – six tables | Fisher p, BH q, origin, selection | `scipy.stats.fisher_exact` + BH |
-| R9 | `PredictImprintedGenes` input-domain contract | fractions in [0,1], minDifference in (0,1] | contract |
+| R9 | `PredictImprintedGenes` (Akbari Δ > 0.20; score = \|Δ\|, HasDMR true) input-domain contract; `PredictImprintedGenesLegacy` minDifference in (0,1] | fractions in [0,1] | contract |
 | R10 | `AnnotateHistoneModifications`: single-mark label = collapsed 18-state call (5 marks), K9me3 near tie, NaN signal absent, null mark/input, ASCII case fold | exact | numpy evaluation of the model; contract |
 
 Files: `EpigeneticsAnalyzer_ChromHmm_Tests.cs` (32), `EpigeneticsAnalyzer_AccessibleRegions_Tests.cs` (15), `EpigeneticsAnalyzer_Imprinting_Tests.cs` (6), `EpigeneticsAnalyzer_HistoneAnnotation_Tests.cs` (11); oracles in `TestData/Epigenetics/chromhmm_*_oracle.tsv`, `macs3_bdgpeakcall_oracle.tsv`.
@@ -229,11 +229,11 @@ Files: `EpigeneticsAnalyzer_ChromHmm_Tests.cs` (32), `EpigeneticsAnalyzer_Access
 Tests: `EpigeneticsAnalyzer_PolicyValues_Tests` (Unit/Annotation). Oracles: independent numpy decode of the embedded Roadmap model files
 (stationary prior = leading left eigenvector of the transition matrix, Bernoulli emissions) over **all 64** six-mark patterns
 (`Roadmap18_AllSixtyFourPatterns_…`) and **all 32** five-mark patterns (`Roadmap15_AllThirtyTwoPatterns_…`, H3K27ac must not matter),
-single-locus posteriors (15-state Het 0.742221, Quies 0.7264289318774744), the legacy-table agreement (39/64), and per-method single-mark
+single-locus posteriors (15-state Het 0.742221, Quies 0.7264289318774744), and per-method single-mark
 labels (`AnnotateHistoneModifications_SingleMark_ByMethod`). Court 2014 (≥ 3 probes, |Δ| > 0.3, normal β conditions) and Akbari 2022 Δ > 0.20
 criteria are locked with exactly representable fractions; `PeakType = narrowPeak`; `NearbyGenes` overlap boundaries (A,B,C overlap; D, E do not).
 Existing tests that locked the legacy table (K9me3 → Heterochromatin, H3K9ac → ActivePromoter, `Strong` peak label) were re-pointed to
-`method: SignatureTable` or to the sourced values (K9me3 alone → ZnfRepeats under the default; H3K9ac → LowSignal under Roadmap models).
+the sourced values (R2-A7.3: the `SignatureTable` decoder was deleted) (K9me3 alone → ZnfRepeats under the default; H3K9ac → LowSignal under Roadmap models).
 
 ---
 
@@ -258,6 +258,38 @@ Tests: `EpigeneticsAnalyzer_ChromHmmLearn_Tests` (Unit/Annotation) and `ChromHmm
   alternative d, treatment/lambda tracks of 3 cases). Plus Poisson tail (scipy), duplicate default, invalid input.
 - Tests: `EpigeneticsAnalyzer_PeakCalling_Tests`, `EpigeneticsAnalyzer_AccessibleRegions_Tests`; MCP `SequencingReadToolsTests`.
 
+## 10b. Audit R2-A3 (B15): remaining `callpeak` modes, parsers, `bdgcmp`, `refinepeak`
+
+| Method | Class | Oracle / locked value |
+|--------|-------|-----------------------|
+| `CallPeaks` `CallSummits` | Canonical | `macs3_callpeak_modes_oracle.tsv.gz` `cs_*` (10 runs): narrowPeak lines incl. sub-peak names/summits; tag totals |
+| `CallPeaks` `Broad`, `BroadCutoff` | Canonical | `br_*` (7 runs): broadPeak and gappedPeak files field by field (thick range, blocks) |
+| `CallPeaks` `CutoffAnalysis` | Canonical | `ca_*` (4 runs): cutoff_analysis table (p, q, npeaks, length, avelen to 0.0051); narrow peaks unchanged |
+| `CallPeaks` `DownSample`, `Seed` | Canonical | `ds_*` (6 runs, single/paired, control larger/smaller, `ds_pe_control_padded`): peaks and kept tags; same seed reproducible |
+| `NumPyRandom.Shuffle` | Canonical | numpy `RandomState(7/0/123).shuffle`, `MT19937(SeedSequence(5))` |
+| `ParseBedReads`/`ParseBedpeFragments`/`ParseSamReads`, `CallPeaks(ParsedReads, ...)` | Canonical | `macs3_callpeak_parsers_oracle.tsv.gz` (6 runs): peaks and tag size; strands, header, CIGAR, `.fa` suffix, errors |
+| `ParseBedGraph`, `CompareBedGraphs` (8 methods) | Canonical | `macs3_bdgcmp_oracle.jsonl.gz` (7 pairs, 40 outputs); hand-computed FE/logFE/subtract/max/logLR/ppois |
+| `RefinePeakSummits`, `ParsePeakRegions` | Canonical | `macs3_refinepeak_oracle.jsonl.gz` (4 sets); errors |
+
+- Tests: `EpigeneticsAnalyzer_PeakCallingModes_Tests` (16), `EpigeneticsAnalyzer_BedGraphTools_Tests` (5), `NumPyRandom_Tests.Shuffle_*`; MCP `SequencingReadToolsTests` (call_peaks modes, `parse_alignment_reads`, `compare_bedgraphs`, `refine_peak_summits`).
+- Documented deviations: empty lines ignored by the parsers; BED end <= start is a `FormatException`; MACS3 3.1.0 SAM reverse-read `TypeError` is not reproduced.
+
+## 10c. Audit R2-A3.6 (B15): `macs3 hmmratac` (HMMRATAC)
+
+| Method | Class | Oracle / locked value |
+|--------|-------|-----------------------|
+| `CallHmmRatac` (BEDPE) defaults, `SkipFragmentEm`, `PileupShort`, `RemoveDuplicates`, `Blacklist`, `BinSize` + `OpenRegionMinLength`, `DecodingSteps`, `Poisson`, `RandomSeed`, `TrainingRegions`, `Model` | Canonical | `macs3_hmmratac_oracle.tsv.gz` cases a1-a11 (macs3 3.1.0 + hmmlearn 0.3.3 + scikit-learn 1.10): narrowPeak, states.bed, open/nuc/bg bedGraphs (`%.5f`), training regions, cutoff analysis table, model JSON (rel. 1e-8); a1, a3 also the four digested bedGraphs |
+| `CallHmmRatac` (FRAG) defaults, `Barcodes` + `MaxCount` + `Blacklist`, `PileupShort` + `SkipFragmentEm` | Canonical | cases f1-f3, including tiny chromosomes whose 10 % sample size is a tie (round half to even); `ParseFragFragments` |
+| `HmmRatacCutoffAnalysis` | Canonical | cases a12 (`--cutoff-analysis-max 20 --cutoff-analysis-steps 50`) and f4 |
+| `FormatHmmRatacNarrowPeak` | Canonical | `MACS_peak_N`, `int(10 x score)`, `summit - start`; hand-derived |
+| `HmmRatacModel.ToJson` / `FromJson` | Canonical | round trip; model run equals trained run; unknown `hmm_type` and missing fields are `FormatException` |
+| `KMeansClustering`, `GaussianHmm`, `PoissonHmm`, `PythonRandom`, `NumPyRandom` (`Shuffle` of a Generator, `Dirichlet`, `Gamma`) | Canonical | scikit-learn / hmmlearn / CPython / numpy values on one 60 x 2 data set (`BaumWelchHmm_Tests`); the oracle cases above run them end to end |
+| Invalid options | Edge | null, `PrescanCutoff` <= 1, lower > upper, four means, `BinSize` 0, `MinFragmentProbability` 1, no training region, `RemoveDuplicates` with FRAG (MACS3 has no `filter_dup` on `PETrackII`) |
+
+- Tests: `EpigeneticsAnalyzer_HmmRatac_Tests` (23), `BaumWelchHmm_Tests` (6), `NumPyRandom_Tests.Shuffle_*` (assertion for Generator updated); MCP `SequencingReadToolsTests` (`call_hmmratac` delegation, cutoff-only, FRAG, errors).
+- Quirks of MACS3 locked by the oracle: `exclude` never tests the last fragment of a chromosome; `--pileup-short` divides the short signal in place before the HMM reads it; decoding chunks walk chromosomes in reverse order; the last accessible region is not written; probabilities pass through `%f` before the argmax; `merge_overlap` takes the later region's end, not the maximum.
+- Not provided: binary BAM input (B27 IO-BAM).
+
 ## 11. Audit R2-A1 (B15): AIMER allele-specific methylated regions
 
 Source: Luo et al. 2024 Comput Struct Biotechnol J 23:566–576 (Methods 2.3–2.5, Supplementary Fig. S1); AIMER 0.1.1 `examples/` (shipped
@@ -277,3 +309,23 @@ Source: Luo et al. 2024 Comput Struct Biotechnol J 23:566–576 (Methods 2.3–2
 
 Not locked (declared in the Evidence and the algorithm doc): the get_amr coefficients (caller-supplied), the window/read assignment of
 `get_bin`, the shipped chr6/chr8/chr13 regions of `extended.bed` (boundary-bin rule of the reference package not stated in the paper).
+
+## 12. Audit R2-A4 (B15): ChromHMM BinarizeBed/Bam, MergeBinary, ConvertGeneTable, StatePruning, EvalSubset
+
+Source: ChromHMM v1.28 (`Preprocessing.java`, `ConvertGeneTable.java`, `StateAnalysis.java`, `NestedEliminateInitialize.java`); oracle the unmodified jar on
+`TestData/Epigenetics/ChromHmmPrep` (`jar_oracle.txt`, `jar_commands.txt`). Tests: `EpigeneticsAnalyzer_ChromHmmPrep_Tests` (Unit/Annotation, 86 cases), `ChromHmmPreprocessingToolsTests` (MCP Annotation).
+
+| ID | Test case | Expected | Oracle |
+|----|-----------|----------|--------|
+| CP1 | `BinarizeReads` 23 BED scenarios (control none/single/matched/partial, `-b -n -s -e -p -f -g -strictthresh -w -u -center -peaks -addchr -stacked -colfields -splitcols -splitrows`, peak row splits) | binary, signal and control files byte-equal | jar |
+| CP2 | 12 SAM scenarios (single, paired, mixed, control, center, peaks, offsets) | byte-equal | jar `BinarizeBam` |
+| CP3 | hand-computed Poisson call, Java integer division of negative coordinates, last partial bin, CIGAR reference length | exact | Poisson tail (scipy), Java semantics |
+| CP4 | `MergeBinary` binary / signal / row split; hand-computed column order and missing set | byte-equal / exact | jar |
+| CP5 | `ConvertGeneTable` 6 variants; hand-computed strands, clipping, duplicates | byte-equal / exact | jar |
+| CP6 | `StatePruning` Euclidean, correlation, single model; probability sums; hand-computed removal | byte-equal / exact | jar |
+| CP7 | `EvalSubset` 4 masks x states / segments / posterior; hand-computed independent bins | byte-equal / exact | jar |
+| CP8 | `JavaDoubleString`, confusion rounding (`NumberFormat`) | exact | java |
+| CP9 | invalid input (strand, missing file, option combinations, mask, models) | exceptions | construction |
+| CP10 | MCP `binarize_chromatin_reads`, `merge_chromatin_binary`, `convert_gene_table`, `prune_chromatin_states`, `eval_chromatin_subset` | delegation, 1-based state numbers, errors | library |
+
+Not provided: gzip and directory handling (caller), `EvalSubset -many/-scalebeta/-lowmem` (numerical switches of the jar's engine), binary BAM (IO-BAM).

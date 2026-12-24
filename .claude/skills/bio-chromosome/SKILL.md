@@ -20,7 +20,7 @@ allowed-tools: Read, Bash, Grep, Glob
 
 # bio-chromosome — karyotype, centromere/telomere, assembly QC, synteny/SV, composition
 
-Routing + orchestration skill for the **Chromosome** server (85 tools:
+Routing + orchestration skill for the **Chromosome** server (87 tools:
 `ChromosomeAnalyzer.*` + `GenomeAssemblyAnalyzer.*`). It picks the right tool for a
 chromosome- or assembly-scale question and gives a **dual-mode** recipe (MCP tool calls
 **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
@@ -52,6 +52,7 @@ chromosome- or assembly-scale question and gives a **dual-mode** recipe (MCP too
 |---|---|
 | Karyotype from chromosome descriptors → aneuploidy flags | `analyze_karyotype` / `ChromosomeAnalyzer.AnalyzeKaryotype` |
 | **Whole-chromosome** aneuploidy from read depth | `identify_whole_chromosome_aneuploidy` / `…IdentifyWholeChromosomeAneuploidy` |
+| **Arm-level or partial** gain / loss from read depth | `identify_arm_level_aneuploidy` / `…IdentifyArmLevelAneuploidy` |
 | Per-bin copy number / aneuploidy from depth | `detect_aneuploidy` / `ChromosomeAnalyzer.DetectAneuploidy` |
 | Overall ploidy from normalized depth | `detect_ploidy` / `ChromosomeAnalyzer.DetectPloidy` |
 | Ploidy without a diploid reference depth (segmented bins) | `estimate_ploidy_from_segmented_depth` / `…EstimatePloidyFromSegmentedDepth` |
@@ -100,9 +101,10 @@ Envelope: none of these guarded. Caveat: alpha — validate before decision use.
 ```
 
 ### (b) Read depth → whole-chromosome aneuploidy / ploidy
-1. **[MCP]** `detect_aneuploidy`(depthData=[{chromosome,position,depth}], medianDepth, binSize?=1000000, ploidy?=2, purity?=1, expectedCopyNumbers?, maxCopyNumber?=10) → per-bin `copyNumber`, `logRatio`, `confidence`.
+1. **[MCP]** `detect_aneuploidy`(depthData=[{chromosome,position,depth}], medianDepth, binSize?=1000000, ploidy?=2, purity?=1, expectedCopyNumbers?, maxCopyNumber?=10) → per-bin `copyNumber`, `logRatio`, `unroundedCopyNumber`.
 2. **[MCP]** `identify_whole_chromosome_aneuploidy`(copyNumberStates=step 1 `items`, minFraction?=0.8, expectedPloidyLevel?=2, expectedCopyNumbers?) → chromosomes whose dominant CN differs from the expected one. For a male pass `expectedCopyNumbers={"chrX":1,"chrY":1}`, for a female `{"chrY":0}`.
-3. **[MCP]** (genome-wide) `detect_ploidy`(normalizedDepths, expectedDiploidDepth) → overall `ploidy`.
+3. **[MCP]** `identify_arm_level_aneuploidy`(copyNumberStates=step 1 `items`, centromeres?={"chr3":{"start","end"}}, expectedPloidyLevel?=2, expectedCopyNumbers?) → gains and losses of arms, complete or partial; without a centromere only the whole chromosome.
+4. **[MCP]** (genome-wide) `detect_ploidy`(normalizedDepths, expectedDiploidDepth) → overall `ploidy`.
 - **[C# API]** `ChromosomeAnalyzer.DetectAneuploidy(...)` → `.IdentifyWholeChromosomeAneuploidy(...)` → `.DetectPloidy(...)`.
 - Descriptor-only alternative (no depth): `analyze_karyotype`(chromosomes=[{name,length,isSexChromosome}], expectedPloidyLevel?=2) → `abnormalities`.
 

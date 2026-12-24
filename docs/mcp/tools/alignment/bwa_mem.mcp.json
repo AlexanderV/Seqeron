@@ -235,7 +235,7 @@
   "errors": [
     {
       "code": 4001,
-      "message": "Read names of a pair differ, quality length differs from the sequence, empty read, per-read arrays of a different length, or unknown readType"
+      "message": "Read names of a pair differ, quality length differs from the sequence, empty read, per-read arrays of a different length, unknown readType, indexPrefix together with in-memory reference arguments, smartPairing with reads2 or without readNames, or unreadable / inconsistent index files"
     }
   ],
   "examples": [

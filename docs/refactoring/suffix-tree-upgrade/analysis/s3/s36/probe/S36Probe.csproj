@@ -4,7 +4,7 @@
     S3.6, rows R4 - R6: a plain console program (not a test host) that runs the measurement code of the package outside the test project: the build cost of a collection against the separator-free build, RssAnon of the build,
     of the open at the Structure level and of 10^6 document queries (the sampler allocates nothing), and the time of DocumentOf. The measurement code is the file CollectionProbe.cs of the test project, compiled here by link.
       dotnet build -c Release S36Probe.csproj -o <out dir>
-      SEQERON_BENCH_DIR=<dir> dotnet <out dir>/S36Probe.dll memory --n 100000000 --r 100000       (modes: memory, cost, docof; also --level Sections for the open phase, S36_WORK for the directory of the containers)
+      SEQERON_BENCH_DIR=<dir> dotnet <out dir>/S36Probe.dll memory (the options n, r and level as in Program.cs; modes: memory, cost, docof; S36_WORK names the directory of the containers)
   -->
 
   <PropertyGroup>

@@ -13,6 +13,8 @@ Sources: Saksouk et al. 2015 (PMC4363358), Altemose et al. 2022 (PMC9233505), CH
 | Group | Expected | Basis |
 |-------|----------|-------|
 | Ten CHM13 slices: every satellite class and one transition region | class of the annotation, borders; nothing for the transition region | annotation; `heterochromatin_oracle.py regions` |
+| Eight CHM13 slices of SST1, Walusat, teucer, erinome, TIFr, (CCAAGCCAG)n, ACRO composite, kalyke | `OtherCentromericSatellite`, borders | annotation; `heterochromatin_oracle.py regions` |
+| Gamma satellite with 2.2 kb and 1.9 kb | found / not found with the default minimum | calibrated default of 2 kb |
 | Same array at the start, middle and end | same class | the class is not positional |
 | Reverse strand, lower case | same class | contract |
 | Telomeres | only terminal and in the right orientation | `AnalyzeTelomeres` |

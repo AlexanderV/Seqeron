@@ -184,15 +184,17 @@ public class SequenceAssembler_DeBruijnSpadesR19a_Tests
     }
 
     [Test]
-    public void ContigLibraries_Untrusted_AreRejected_AndSingleCellTrustedIsAccepted()
+    public void ContigLibraries_UntrustedAndSingleCell_AreAccepted_UnknownTypeIsRejected()
     {
         var row = R11.ResourceRows("spades_r19a_longlib_real.jsonl").First();
         var reads = Reads(row);
         var contigs = Contigs(row);
-        Assert.Throws<NotSupportedException>(() => AssembleDeBruijnSpadesPairInfo(reads, R11.Ks(row), Libs(row), null, null, false, KmerIndexOptions, contigLibraries: new[] { new SpadesContigLibrary(contigs, SpadesContigLibraryType.Untrusted) }));
-        // R22b (F1843): --sc with a trusted-contig library is ported (scaffolding_mode old); an untrusted library is still rejected
+        // R26a (F2400): --untrusted-contigs is ported (GAligner); it does not change the graph construction, so the contig paths are alignment paths of weight >= 1
+        var untrusted = AssembleDeBruijnSpadesPairInfo(reads, R11.Ks(row), Libs(row), null, null, false, KmerIndexOptions, contigLibraries: new[] { new SpadesContigLibrary(contigs, SpadesContigLibraryType.Untrusted) });
+        Assert.That(untrusted.ContigLibraries.Single().Type, Is.EqualTo(SpadesContigLibraryType.Untrusted));
+        Assert.That(untrusted.ContigLibraries.Single().Paths, Is.Not.Empty.And.All.Matches<SpadesContigPath>(p => p.Weight >= 1 && p.Gaps.All(g => g == 0)));
         Assert.DoesNotThrow(() => AssembleDeBruijnSpadesPathExtend(reads, R11.Ks(row), Libs(row), null, null, false, KmerIndexOptions, mode: SpadesAssemblyMode.SingleCell, contigLibraries: new[] { new SpadesContigLibrary(contigs) }));
-        Assert.Throws<NotSupportedException>(() => AssembleDeBruijnSpadesPathExtend(reads, R11.Ks(row), Libs(row), null, null, false, KmerIndexOptions, mode: SpadesAssemblyMode.SingleCell, contigLibraries: new[] { new SpadesContigLibrary(contigs, SpadesContigLibraryType.Untrusted) }));
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpadesPathExtend(reads, R11.Ks(row), Libs(row), null, null, false, KmerIndexOptions, mode: SpadesAssemblyMode.SingleCell, contigLibraries: new[] { new SpadesContigLibrary(contigs, SpadesContigLibraryType.Untrusted) }));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpadesPairInfo(reads, R11.Ks(row), Libs(row), null, null, false, KmerIndexOptions, contigLibraries: new[] { new SpadesContigLibrary(contigs, (SpadesContigLibraryType)9) }));
     }
 

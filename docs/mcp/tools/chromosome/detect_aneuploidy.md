@@ -18,8 +18,8 @@ Groups depth samples by chromosome, bins them by `position / binSize`, and for e
 `logRatio = log2(meanDepth / medianDepth)` and `copyNumber = round(ploidy × 2^logRatio)`, capped at
 `maxCopyNumber` (`cnvkit call -m clonal`). With `purity` p < 1 the copy number is that of the aberrant
 cells: `max(0, (ploidy × 2^logRatio − x × (1 − p)) / p)`, where x is the copy number of the normal cells
-(`expectedCopyNumbers`, else `ploidy`). `confidence` = 1 − |ratio implied by the call − observed ratio|
-is a distance score, not a probability.
+(`expectedCopyNumbers`, else `ploidy`). `unroundedCopyNumber` is the
+value before rounding and capping.
 
 Zero depth gives copy number 0 and `logRatio` `"-Infinity"` (a JSON string), so leave out positions in
 assembly gaps. Correct mappability bias beforehand.
@@ -30,7 +30,7 @@ one chromosome the curve follows the copy number itself.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L740](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L740)
+- Source: [ChromosomeAnalyzer.cs#L743](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L743)
 
 ## Input Schema
 
@@ -50,7 +50,7 @@ one chromosome the curve follows the copy number itself.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `items[]` | array | `{ chromosome, start, end, copyNumber, logRatio, confidence }`. |
+| `items[]` | array | `{ chromosome, start, end, copyNumber, logRatio, unroundedCopyNumber }`. |
 
 ## Errors
 
@@ -66,11 +66,12 @@ one chromosome the curve follows the copy number itself.
 ## Example
 
 Five positions in bin 0 all at depth 30 with `medianDepth = 30` →
-`{ start: 0, end: 999999, copyNumber: 2, logRatio: 0.0, confidence: 1.0 }`.
+`{ start: 0, end: 999999, copyNumber: 2, logRatio: 0.0, unroundedCopyNumber: 2.0 }`.
 
 Depth 34.5 with `purity = 0.3` (trisomy in 30 % of the cells) → `copyNumber: 3`; without `purity` it is 2.
 
 ## References
 
-- [ChromosomeAnalyzer.DetectAneuploidy](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L740)
+- [ChromosomeAnalyzer.DetectAneuploidy](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L743)
 - [identify_whole_chromosome_aneuploidy](identify_whole_chromosome_aneuploidy.md)
+- [identify_arm_level_aneuploidy](identify_arm_level_aneuploidy.md)

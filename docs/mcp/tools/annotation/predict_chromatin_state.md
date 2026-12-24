@@ -24,17 +24,16 @@ then the state is called by the selected `method`:
   Het → Heterochromatin, TssBiv → BivalentPromoter, EnhBiv → BivalentEnhancer, ReprPC/ReprPCWk → Repressed, Quies →
   LowSignal). Verified over all 64 binary patterns against an independent numpy decode of the model file.
 - `Roadmap15` — the same decoding with the 15-state core-marks model (five marks; `h3k27ac` is ignored).
-- `SignatureTable` — the **legacy** hand-written priority rule (bivalent → promoter → enhancer → transcribed → repressed →
-  heterochromatin → low signal). It is not a published decoder: it agrees with the 18-state model on only 39 of the 64
-  binary patterns (it cannot return ZnfRepeats, and e.g. H3K9me3 alone is Heterochromatin there but ZNF/Rpts, posterior
-  0.4412 vs Het 0.4156, in the model).
+
+The unsourced hand-written `SignatureTable` rule (39/64 agreement with the 18-state model) was **retired** (R2-A7.3); it is no longer accepted.
+H3K9me3 alone is ZNF/Rpts in the 18-state model (posterior 0.4412 vs Het 0.4156).
 
 Read-count tracks should be binarised with the ChromHMM Poisson rules first (C# `BinarizeReadCounts`); the 0/1 calls can then
 be passed as signals. Whole-chromosome decoding with the transition matrix is `SegmentChromatinStates` (C# API).
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L1002PredictChromatinState](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L1002)
+- Source: [EpigeneticsAnalyzer.cs#L992PredictChromatinState](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L992)
 
 ## Input Schema
 
@@ -46,7 +45,7 @@ be passed as signals. Whole-chromosome decoding with the transition matrix is `S
 | `h3k36me3` | number | Yes | H3K36me3 signal (0..1) |
 | `h3k27me3` | number | Yes | H3K27me3 signal (0..1) |
 | `h3k9me3` | number | Yes | H3K9me3 signal (0..1) |
-| `method` | string | No | `Roadmap18` (default), `Roadmap15` or `SignatureTable` (legacy) |
+| `method` | string | No | `Roadmap18` (default) or `Roadmap15` |
 
 ## Output Schema
 
@@ -59,7 +58,7 @@ be passed as signals. Whole-chromosome decoding with the transition matrix is `S
 | Code | Message |
 |------|---------|
 | 1001 | Histone signal must be in [0, 1] (ArgumentOutOfRangeException) |
-| — | `method` is not `Roadmap18` / `Roadmap15` / `SignatureTable` (`ArgumentException`) |
+| — | `method` is not `Roadmap18` / `Roadmap15` (`ArgumentException`) |
 
 ## Examples
 

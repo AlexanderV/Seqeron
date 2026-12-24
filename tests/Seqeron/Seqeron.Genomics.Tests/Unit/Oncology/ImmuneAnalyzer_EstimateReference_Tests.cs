@@ -280,4 +280,160 @@ public class ImmuneAnalyzer_EstimateReference_Tests
             Assert.That(immune[2], Is.EqualTo("FYB"));
         });
     }
+
+    // ---- purity: one cosine, NaN (never 0) where it is negative, no upper clamp, Affymetrix only (A1-6) -----------------------
+    //
+    // Reference: ESTIMATE estimateScore(platform) and tidyestimate 1.1.1 estimate_score(df, is_affymetrix): purity = cos(0.6049872018 +
+    // 0.0001467884 * ESTIMATE), set to NA when < 0, computed only for Affymetrix data. A score can only leave the neighbourhood of 0 when N is
+    // large (|score| <= about N), so the cosine's two ends need profiles of 4200 ... 16000 genes: tools/review/oracles/B26/estimate_purity_cases.py
+    // builds them (141 + 141 signature genes with current HGNC symbols, signature value +-(1000000 + j), fillers F00000.. = i; all values
+    // distinct) and scores them with estimate_oracle.R. The numbers below are its output.
+
+    /// <summary>The N-gene profile of estimate_purity_cases.py: all signature genes above (top) or below (bottom) all fillers.</summary>
+    private static Dictionary<string, double> PurityEndsProfile(int n, bool top)
+    {
+        var profile = new Dictionary<string, double>(n);
+        int j = 0;
+        foreach (string gene in ImmuneCurrent.Concat(StromalCurrent))
+        {
+            profile[gene] = top ? 1000000.0 + j : -1000000.0 - j;
+            j++;
+        }
+        for (int i = 0; i < n - 282; i++)
+            profile[$"F{i:00000}"] = i;
+        return profile;
+    }
+
+    /// <summary>R output for one (N, side); Purity = NaN stands for R's NA.</summary>
+    public readonly record struct PurityEndRef(int N, bool Top, double Stromal, double Immune, double Estimate, double Purity);
+
+    private static readonly PurityEndRef[] PurityEnds =
+    {
+        // ESTIMATE score -4044.4: just right of the cosine's maximum (1 at -4121.49) - the upper end, no clamp needed
+        new(4200, false, -2092.3248481521873, -1952.1117329493054, -4044.4365811014927, 0.99993603327646230),
+        // ESTIMATE score 6055.9: inside the domain, small positive purity
+        new(6200, true, 3100.0675653455364, 2955.7879215911057, 6055.8554869366417, 0.076804076794839485),
+        // ESTIMATE score -6046.1: a large negative score is fine
+        new(6200, false, -3092.3248481521873, -2953.7285028567458, -6046.0533510089335, 0.96036062784798026),
+        // ESTIMATE score 7856.6 > 6579.60: cos < 0 -> NA (the superseded code returned exactly 0)
+        new(8000, true, 4000.0522284975586, 3856.5234628272060, 7856.5756913247642, double.NaN),
+        new(8000, false, -3992.3248481521873, -3854.4800262247145, -7846.8048743769014, 0.85417573435518634),
+        // ESTIMATE score -15848.1 < -14822.58: cos < 0 -> NA, the lower end
+        new(16000, false, -7992.3248481521860, -7855.7561274463196, -15848.080975598506, double.NaN),
+        new(16000, true, 8000.0259992457459, 7857.7726214898985, 15857.798620735644, double.NaN),
+    };
+
+    private static IEnumerable<TestCaseData> PurityEndCases() =>
+        PurityEnds.Select(r => new TestCaseData(r).SetName($"EstimateInfiltration_N{r.N}_{(r.Top ? "SignatureOnTop" : "SignatureOnBottom")}_MatchesRPurity"));
+
+    [TestCaseSource(nameof(PurityEndCases))]
+    public void EstimateInfiltration_PurityAtTheEndsOfTheCosine_MatchesR(PurityEndRef expected)
+    {
+        var r = ImmuneAnalyzer.EstimateInfiltration(PurityEndsProfile(expected.N, expected.Top));
+        double scale(double x) => 1e-11 * Math.Max(1.0, Math.Abs(x));
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.StromalScore, Is.EqualTo(expected.Stromal).Within(scale(expected.Stromal)), "stromal score");
+            Assert.That(r.ImmuneScore, Is.EqualTo(expected.Immune).Within(scale(expected.Immune)), "immune score");
+            Assert.That(r.EstimateScore, Is.EqualTo(expected.Estimate).Within(scale(expected.Estimate)), "ESTIMATE score");
+            if (double.IsNaN(expected.Purity))
+            {
+                Assert.That(double.IsNaN(r.TumorPurity), Is.True, "R: NA where cos(a + b·score) < 0 (not 0, not clamped)");
+                Assert.That(Math.Cos(ImmuneAnalyzer.EstimatePurityCoefficientA + ImmuneAnalyzer.EstimatePurityCoefficientB * r.EstimateScore), Is.LessThan(0.0));
+            }
+            else
+            {
+                Assert.That(r.TumorPurity, Is.EqualTo(expected.Purity).Within(1e-11), "purity");
+                Assert.That(r.TumorPurity, Is.InRange(0.0, 1.0), "the cosine cannot exceed 1: no upper clamp is needed");
+            }
+            Assert.That(r.OverlappingImmuneGenes, Is.EqualTo(141));
+            Assert.That(r.OverlappingStromalGenes, Is.EqualTo(141));
+        });
+    }
+
+    [Test]
+    public void EstimateInfiltration_TumorPurity_IsExactlyEstimateTumorPurityOfTheEstimateScore()
+    {
+        // One cosine, not two: the result field is the value of the public transform (bit-identical, NaN included).
+        var profiles = new[]
+        {
+            Sample("S1_immune_high"), Sample("S2_stromal_high"), Sample("S3_flat"),
+            PurityEndsProfile(4200, false), PurityEndsProfile(8000, true), PurityEndsProfile(16000, false),
+            new Dictionary<string, double>(),
+        };
+        foreach (var profile in profiles)
+        {
+            var r = ImmuneAnalyzer.EstimateInfiltration(profile);
+            Assert.That(BitConverter.DoubleToInt64Bits(r.TumorPurity),
+                Is.EqualTo(BitConverter.DoubleToInt64Bits(ImmuneAnalyzer.EstimateTumorPurity(r.EstimateScore))),
+                $"N = {profile.Count}, score {r.EstimateScore}");
+        }
+    }
+
+    [Test]
+    public void EstimateTumorPurity_ReferenceScores_AreTheCosineWithoutAnyClamp()
+    {
+        // ESTIMATE score of the 8000-gene profile (R above): cos(0.6049872018 + 0.0001467884 * 7856.5756913247642) = cos(1.7583) = -0.187 < 0 -> NA
+        Assert.Multiple(() =>
+        {
+            Assert.That(ImmuneAnalyzer.EstimateTumorPurity(7856.5756913247642), Is.NaN);
+            Assert.That(ImmuneAnalyzer.EstimateTumorPurity(-15848.080975598506), Is.NaN);
+            Assert.That(ImmuneAnalyzer.EstimateTumorPurity(-4044.4365811014927), Is.EqualTo(0.99993603327646230).Within(1e-12));
+            Assert.That(ImmuneAnalyzer.EstimateTumorPurity(-4121.491901267403), Is.EqualTo(1.0).Within(1e-12), "the cosine peaks at 1 at -a/b");
+        });
+    }
+
+    [Test]
+    public void EstimateInfiltration_IsAffymetrixFalse_KeepsTheScoresAndLeavesPurityUndefined()
+    {
+        // tidyestimate estimate_score(df, is_affymetrix = FALSE): the three scores, no purity column.
+        foreach (string name in new[] { "S1_immune_high", "S2_stromal_high", "S3_flat" })
+        {
+            var profile = Sample(name);
+            var affy = ImmuneAnalyzer.EstimateInfiltration(profile, isAffymetrix: true);
+            var other = ImmuneAnalyzer.EstimateInfiltration(profile, isAffymetrix: false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(other.ImmuneScore, Is.EqualTo(affy.ImmuneScore), name);
+                Assert.That(other.StromalScore, Is.EqualTo(affy.StromalScore), name);
+                Assert.That(other.EstimateScore, Is.EqualTo(affy.EstimateScore), name);
+                Assert.That(other.OverlappingImmuneGenes, Is.EqualTo(affy.OverlappingImmuneGenes), name);
+                Assert.That(other.OverlappingStromalGenes, Is.EqualTo(affy.OverlappingStromalGenes), name);
+                Assert.That(affy.TumorPurity, Is.Not.NaN, name);
+                Assert.That(other.TumorPurity, Is.NaN, name);
+            });
+        }
+    }
+
+    [Test]
+    public void EstimateInfiltration_IsAffymetrixTrue_EqualsTheOverloadsWithoutThePlatformArgument()
+    {
+        var profile = Sample("S2_stromal_high");
+        var common = ImmuneCurrent.Concat(StromalCurrent).Concat(Enumerable.Range(0, 300).Select(i => $"F{i:0000}")).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(ImmuneAnalyzer.EstimateInfiltration(profile, isAffymetrix: true), Is.EqualTo(ImmuneAnalyzer.EstimateInfiltration(profile)));
+            Assert.That(ImmuneAnalyzer.EstimateInfiltration(profile, true, ImmuneCurrent, StromalCurrent),
+                Is.EqualTo(ImmuneAnalyzer.EstimateInfiltration(profile, ImmuneCurrent, StromalCurrent)));
+            Assert.That(ImmuneAnalyzer.EstimateInfiltration(profile, true, null, null, common),
+                Is.EqualTo(ImmuneAnalyzer.EstimateInfiltration(profile, null, null, common)));
+            // the common-gene scores equal R's (Common table above) in both platform modes; only the purity differs
+            Assert.That(ImmuneAnalyzer.EstimateInfiltration(profile, false, null, null, common).EstimateScore, Is.EqualTo(Common[1].Estimate).Within(Tight));
+        });
+    }
+
+    [Test]
+    public void EstimateInfiltration_IsAffymetrixOverload_EmptyAndNullProfile()
+    {
+        var empty = new Dictionary<string, double>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(ImmuneAnalyzer.EstimateInfiltration(empty, true).TumorPurity,
+                Is.EqualTo(Math.Cos(ImmuneAnalyzer.EstimatePurityCoefficientA)).Within(1e-15), "documented: no ranked gene scores 0, purity = cos(a)");
+            Assert.That(ImmuneAnalyzer.EstimateInfiltration(empty, false).TumorPurity, Is.NaN);
+            Assert.That(ImmuneAnalyzer.EstimateInfiltration(empty, false).EstimateScore, Is.EqualTo(0.0));
+            Assert.Throws<ArgumentNullException>(() => ImmuneAnalyzer.EstimateInfiltration(null!, true));
+            Assert.Throws<ArgumentNullException>(() => ImmuneAnalyzer.EstimateInfiltration(null!, false));
+        });
+    }
 }

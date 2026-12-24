@@ -165,6 +165,13 @@ Test derivations: scipy `binom.ppf([5e-5, 0.99995], 20000, p)` = [148, 257] (p =
 - The Bowtie 2 engine is the library's own port (`SequenceAssembler.AlignRead`), itself validated against bowtie2 (B10); no alignment algorithm is re-implemented here.
 - Network: only raw.githubusercontent.com and PyPI/apt were used; no personal data was sent.
 
+## Audit R2-A5 (B15) — paired-end, local and Bismark options
+
+- Bismark v0.24.2 `bismark` (raw.githubusercontent.com/FelixKrueger/Bismark/v0.24.2/bismark) opened for `check_results_paired_end`, the paired `calc_mapq` (sum of both mates' `score_min`), the local MAPQ table, `--non_bs_mm` (XA/XB), `--ambig_bam` (first / strictly better ambiguous record), `--un`/`--ambiguous` routing, `--phred64-quals`, and the paired context extraction (mate 1 `pos-2 > 0`, mate 2 `>= 0` for bottom-strand fragments). Run as oracle (Perl, bowtie2 2.5.2, samtools) with only SAM tags added (ZA/ZB/ZC/ZD = AS, second best, mates' AS) and the extractor without its `sleep` calls.
+- Oracle data: `bismark_pairs_*` (359 pairs x nd/d/pb; alignment and calls incl. trimming and `--include_overlap`), `bismark_local_*` (single-end `--local`, 300 reads), `bismark_pairs_local_*`, `bismark_options_oracle.tsv` (`--un`, XA/XB, ambig BAM records, phred64). Sources of the data: `bismark_pairs_simulate.py`.
+- C# equals Bismark: pairs 236/166/70 unique, 29/21/8 ambiguous (nd/d/pb); local single 210/144/91; local pairs 271/191/97; gapped mates in the extractor, 0 differences.
+- Network: raw.githubusercontent.com and PyPI only; no personal data sent.
+
 ---
 
 ## Change History
@@ -172,3 +179,4 @@ Test derivations: scipy `binom.ppf([5e-5, 0.99995], 20000, p)` = [148, 257] (p =
 - **2026-06-13**: Initial documentation.
 - **2026-12-23**: Campaign review B15 — Bismark/methylpy oracles, bottom strand, contexts, non-conversion estimate, strand merging, seeded simulation.
 - **2026-12-23**: Audit A17 (B15) — Bismark read alignment (single-end), gapped-read calling, MCP `align_bisulfite_reads` / `methylation_from_bisulfite_reads`.
+- **2026-12-23**: Audit R2-A5 (B15) — paired-end Bismark alignment, local mode and further Bismark options (oracle data `bismark_pairs_*`, `bismark_local_*`, `bismark_options_oracle.tsv`).

@@ -3,19 +3,30 @@ using static Seqeron.Genomics.Alignment.SequenceAssembler.PeExtend;
 
 namespace Seqeron.Genomics.Alignment;
 
-/// <summary>The kind of a contig library of <c>spades.py</c> (<c>--trusted-contigs</c>, <c>--untrusted-contigs</c>).</summary>
+/// <summary>The kind of a contig or long-read library of <c>spades.py</c>.</summary>
 public enum SpadesContigLibraryType
 {
     /// <summary><c>--trusted-contigs</c> (<c>io::LibraryType::TrustedContigs</c>): the contigs add their k-mers to the graph of every k (without coverage), are mapped on the final graph by <c>BasicSequenceMapper</c> (<c>LongReadMapper</c>,
     /// <c>GappedPathExtractorForTrustedContigs</c>) and drive a <c>SimpleExtender</c> with the <c>TrustedContigsExtensionChooser</c> and a long-read scaffolding extender.</summary>
     Trusted = 0,
 
-    /// <summary><c>--untrusted-contigs</c>: aligned by the BWA-mem based <c>sensitive_aligner::GAligner</c> (not part of this class: <see cref="NotSupportedException"/>).</summary>
+    /// <summary><c>--untrusted-contigs</c>: aligned by the BWA-mem based <c>sensitive_aligner::GAligner</c> (<c>Ont2D</c> options), gaps closed with the gap sequence of the first contig (<c>TrivialConsenus</c>),
+    /// then a <c>LongReadsExtensionChooser</c> extender (after the paired-end ones) and a long-read scaffolding extender.</summary>
     Untrusted = 1,
+
+    /// <summary><c>--pacbio</c>: long reads aligned by <c>GAligner</c>, gaps closed with the partial-order-alignment consensus of at least two reads (<c>ConsensusCore::PoaConsensus</c>).</summary>
+    PacBio = 2,
+
+    /// <summary><c>--nanopore</c>: as <see cref="PacBio"/> (<c>spades-core</c> 3.15.5 runs the same code and the same option values for both).</summary>
+    Nanopore = 3,
+
+    /// <summary><c>--sanger</c>: as <see cref="PacBio"/>.</summary>
+    Sanger = 4,
 }
 
-/// <summary>A contig library (<c>--trusted-contigs</c> / <c>--untrusted-contigs</c>): a set of sequences, not reads (they are not part of the k-mer counting, the insert size estimation or the read-length based parameters).</summary>
-/// <param name="Contigs">The contig sequences (<c>spades.py</c> splits a contig at runs of at least 10 N and turns every other N into A: PreprocessContig).</param>
+/// <summary>A contig or long-read library (<c>--trusted-contigs</c> / <c>--untrusted-contigs</c> / <c>--pacbio</c> / <c>--nanopore</c> / <c>--sanger</c>): a set of sequences that is not part of the k-mer counting, the insert size
+/// estimation or the read-length based parameters. <c>spades.py</c> refuses a dataset of such libraries alone.</summary>
+/// <param name="Contigs">The sequences (contigs or long reads). <c>spades.py</c> splits a contig at runs of at least 10 N and turns every other N into A (<c>PreprocessContig</c>); in a long read a non-nucleotide at position i becomes "ACGT"[i mod 4] (<c>FixingWrapper</c>).</param>
 /// <param name="Type">Library kind.</param>
 public sealed record SpadesContigLibrary(IReadOnlyList<string> Contigs, SpadesContigLibraryType Type = SpadesContigLibraryType.Trusted);
 
@@ -23,7 +34,11 @@ public sealed record SpadesContigLibrary(IReadOnlyList<string> Contigs, SpadesCo
 /// <param name="Edges">Edge ids of <see cref="SpadesGraphEdge"/>.</param>
 /// <param name="Gaps">Gap before each edge (<c>Gap::gap</c>; 0 for adjacent edges and for the first edge).</param>
 /// <param name="GapSequences">Filling sequence of the gap before each edge or null.</param>
-public sealed record SpadesContigPath(IReadOnlyList<int> Edges, IReadOnlyList<int> Gaps, IReadOnlyList<string?> GapSequences);
+public sealed record SpadesContigPath(IReadOnlyList<int> Edges, IReadOnlyList<int> Gaps, IReadOnlyList<string?> GapSequences)
+{
+    /// <summary>Weight of the path: 1 for a gapped contig path of a trusted library, the number of alignments with these edges for a library of the <c>GAligner</c> (<c>PathInfo::weight</c>).</summary>
+    public long Weight { get; init; } = 1;
+}
 
 /// <summary>The paths of one contig library on the final graph, in the order of the contigs.</summary>
 /// <param name="Library">Index of the library in the list that was passed.</param>
@@ -77,8 +92,7 @@ public static partial class SequenceAssembler
             ArgumentNullException.ThrowIfNull(lib);
             ArgumentNullException.ThrowIfNull(lib.Contigs);
             if (!Enum.IsDefined(lib.Type)) throw new ArgumentOutOfRangeException(nameof(contigLibraries), lib.Type, "Unknown contig library type.");
-            if (lib.Type == SpadesContigLibraryType.Untrusted)
-                throw new NotSupportedException("--untrusted-contigs (and --pacbio / --nanopore / --sanger) libraries are aligned by sensitive_aligner::GAligner, which is built on a modified BWA-mem index (hybrid_aligning.cpp PacbioAlignLibrary); only --trusted-contigs libraries are ported.");
+            if (lib.Type != SpadesContigLibraryType.Trusted) continue;        // only trusted contigs take part in the graph construction
             foreach (string c in lib.Contigs)
                 trusted.AddRange(PreprocessContig(c));
         }

@@ -1,0 +1,12 @@
+# ChromHMM.jar v1.28 commands that produced jar_oracle.txt (inputs: the files of this directory; chromlengths.txt = chromosome-length file)
+# java -jar ChromHMM.jar BinarizeBed|BinarizeBam [flags] -t <sig> -o <ctl> chromlengths.txt <indir> <table> <bin>      (flags per scenario, see the test)
+#   scenarios (jar flags): s1 none | s2 none (single control) | s3 none (matched controls) | s4 -b 100 -n 50 -s 1 -e 2 -p 0.001 -f 2.5 -g 4 -strictthresh
+#   s5 -w 3 -u 2 -p 0.01 -f 1.5 | s5b -w 2 -u 0 -p 0.05 -g 3 -strictthresh | s6 -colfields 0,1,2,3 | s7 -center | s8 -peaks | s8b -peaks -b 150 -s 3 -e 5
+#   s9 -addchr | s10 none | s11 -stacked | s12 -splitcols -k 1 -m 2 (output under SET2/) | s13 -center -colfields 0,1,2
+#   t1..t4 none | t5 -splitrows -j 7 | t6/t7/t8 -peaks -i 0|1|2 -splitrows -j 20
+#   m1 none | m2 none (control) | m3 -center -s 1 -e 2 | m4 -peaks | m5 -n 40 -b 150 -p 0.001 | m6 -addchr | m7 -paired | m8 -paired -w 2 -u 3
+#   m9 -mixed | m10 -mixed -center | m11 -mixed -peaks | m12 -paired -s 2 -e 3
+# MergeBinary [-t signal] [-splitrows -gzip -j 9] <sets> <out>   (sets = three BinarizeBed runs of one mark each; one file removed from s2)
+# ConvertGeneTable [-nobin -noheader|-biggenepred [-noheader]] [-w N] -l chromlengths.txt -u <coord> -v <anchor> <table> pre asm
+# StatePruning [-correlation] <dir of model_N.txt> <out>      (models: LearnModel -noimage -nobrowser -noenrich -nobed on 8-mark synthetic data, N = 3..7)
+# MakeSegmentation -printposterior -printstatebyline model_6.txt <data> <seg>; EvalSubset -noimage [-readstatesbyline|-readposterior] model_6.txt <data> <seg> <out> <bits>

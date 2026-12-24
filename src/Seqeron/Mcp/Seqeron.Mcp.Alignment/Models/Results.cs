@@ -297,15 +297,19 @@ public record SpadesLibraryPairInfoDto(
 public record SpadesPairInfoResultDto(
     AssemblyResultDto Assembly, SpadesGraphEdgeDto[] Edges, int MinEdgeLengthForEstimation, SpadesLibraryPairInfoDto[] Libraries)
 {
-    /// <summary>The contig libraries (<c>--trusted-contigs</c>) mapped on the final graph; null without a contig library.</summary>
+    /// <summary>The contig and long-read libraries as paths on the final graph; null without such a library.</summary>
     public SpadesContigLibraryPathsDto[]? ContigLibraries { get; init; }
 }
 
-/// <summary>A contig library of <c>spades.py</c>: the contigs and the kind (<c>trusted-contigs</c> default; <c>untrusted-contigs</c> is not supported).</summary>
+/// <summary>A contig or long-read library of <c>spades.py</c>: the sequences and the kind (<c>trusted-contigs</c> default, <c>untrusted-contigs</c>, <c>pacbio</c>, <c>nanopore</c>, <c>sanger</c>).</summary>
 public record SpadesContigLibraryInput(string[] Contigs, string? Type = "trusted-contigs");
 
 /// <summary>A contig mapped on the final graph: edge ids, the gap before each edge (0 for adjacent edges) and the filling sequence of a gap (<c>Gap::gap_seq</c>) or null.</summary>
-public record SpadesContigPathDto(int[] Edges, int[] Gaps, string?[] GapSequences);
+public record SpadesContigPathDto(int[] Edges, int[] Gaps, string?[] GapSequences)
+{
+    /// <summary>Weight of the path: 1 for a trusted contig path, otherwise the number of alignments with these edges.</summary>
+    public long Weight { get; init; } = 1;
+}
 
 /// <summary>The paths of one contig library (library index = after the paired libraries).</summary>
 public record SpadesContigLibraryPathsDto(int Library, string Type, SpadesContigPathDto[] Paths);
@@ -826,7 +830,7 @@ public record TrimReadPairsCounts(int Input, int Output, int WithAdapter1, int W
 
 /// <summary>Surviving reads of <c>trim_read_pairs</c>: <c>Reads1</c> (read 1, or the interleaved output for interleaved input), <c>Reads2</c> (read 2; null for single-end or interleaved input) and the counts.</summary>
 public record TrimReadPairsResult(SequencingReadDto[] Reads1, SequencingReadDto[]? Reads2, TrimReadPairsCounts Counts,
-    CutadaptFileDto[]? Files = null, string? InfoText = null, string? RestText = null, string? WildcardText = null);
+    CutadaptFileDto[]? Files = null, string? InfoText = null, string? RestText = null, string? WildcardText = null, string? ReportText = null);
 
 /// <summary>One file cutadapt would write (demultiplexing and side outputs of <c>trim_read_pairs</c>): its name and records.</summary>
 public record CutadaptFileDto(string Path, SequencingReadDto[] Reads);

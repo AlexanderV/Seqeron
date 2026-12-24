@@ -1,0 +1,307 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "call_hmmratac",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.CallHmmRatac",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.HmmRatac.cs#L316",
+  "description": "MACS3 hmmratac (HMMRATAC, Tarbell & Liu 2019) on paired-end ATAC-seq fragments: EM estimate of the mono-/di-/tri-nucleosomal fragment-length means and stddevs, four digested fragment-size signals, fold-change training regions (lower..upper), a 3-state Gaussian (full covariance) or Poisson HMM trained with Baum-Welch (hmmlearn parity, seeded), posterior decoding of the candidate regions, and the nucleosome-open-nucleosome accessible regions refined on the fold-change signal. Input: BEDPE (chrom left right) or FRAG (chrom left right barcode count) text. Optional: --model JSON of an earlier run (skips training), -t training regions, -e blacklist, --remove-dup (BEDPE only), --pileup-short, --no-fragem, --barcodes / --max-count (FRAG), --cutoff-analysis-only. Reproduces every macs3 3.1.0 output file value for value (narrowPeak, states, likelihoods, model JSON, cutoff analysis); the last accessible region of the file is not reported, as in MACS3. BAM input is not parsed here.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "fragments": {
+        "description": "Fragment file text (BEDPE or FRAG)",
+        "type": "string"
+      },
+      "format": {
+        "description": "Format: BEDPE (default) or FRAG",
+        "type": "string",
+        "default": "BEDPE"
+      },
+      "lowerCutoff": {
+        "description": "Lower fold-change cutoff of the training regions (-l); default 10",
+        "type": "number",
+        "default": 10
+      },
+      "upperCutoff": {
+        "description": "Upper fold-change cutoff of the training regions (-u); default 20",
+        "type": "number",
+        "default": 20
+      },
+      "fragmentMeans": {
+        "description": "Four initial fragment-length means (--means); default 50 200 400 600",
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "fragmentStandardDeviations": {
+        "description": "Four initial fragment-length stddevs (--stddevs); default 20 20 20 20",
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "skipFragmentEm": {
+        "description": "Skip the fragment-length EM (--no-fragem); default false",
+        "type": "boolean",
+        "default": false
+      },
+      "minFragmentProbability": {
+        "description": "Minimum fragment probability (--min-frag-p); default 0.001",
+        "type": "number",
+        "default": 0.001
+      },
+      "emJump": {
+        "description": "EM jump factor (--jump); default 0.5",
+        "type": "number",
+        "default": 0.5
+      },
+      "binSize": {
+        "description": "HMM bin size (--binsize); default 10",
+        "type": "integer",
+        "default": 10
+      },
+      "maxTrainingRegions": {
+        "description": "At most this many training regions, picked with Python random seeded by randomSeed (--maxTrain); default 1000",
+        "type": "integer",
+        "default": 1000
+      },
+      "trainingFlanking": {
+        "description": "Flanking added to the training and candidate regions, also the gap joining peaks (--training-flanking); default 1000",
+        "type": "integer",
+        "default": 1000
+      },
+      "hmmType": {
+        "description": "Emission model: gaussian (default) or poisson (--hmm-type)",
+        "type": "string",
+        "default": "gaussian"
+      },
+      "prescanCutoff": {
+        "description": "Fold-change cutoff of the pre-scan for candidate regions (-c), > 1; default 1.2",
+        "type": "number",
+        "default": 1.2
+      },
+      "openRegionMinLength": {
+        "description": "Minimum length of an accessible region (--minlen); default 100",
+        "type": "integer",
+        "default": 100
+      },
+      "pileupShort": {
+        "description": "Use the short-fragment signal only for the fold-change track (--pileup-short); default false",
+        "type": "boolean",
+        "default": false
+      },
+      "randomSeed": {
+        "description": "Random seed of the EM sample, the training pick and the HMM (--randomSeed); default 10151",
+        "type": "integer",
+        "default": 10151
+      },
+      "decodingSteps": {
+        "description": "Candidate regions decoded together (--decoding-steps); default 5000",
+        "type": "integer",
+        "default": 5000
+      },
+      "removeDuplicates": {
+        "description": "Remove duplicate fragments (--remove-dup, BEDPE only); default false",
+        "type": "boolean",
+        "default": false
+      },
+      "trainingRegions": {
+        "description": "Training regions as 'chrom start end' lines (-t); used as given, no flanking",
+        "type": "string"
+      },
+      "blacklist": {
+        "description": "Blacklist as 'chrom start end' lines (-e)",
+        "type": "string"
+      },
+      "modelJson": {
+        "description": "Model JSON of a previous run (--model); training is skipped",
+        "type": "string"
+      },
+      "barcodes": {
+        "description": "FRAG: keep only these barcodes (--barcodes)",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "maxCount": {
+        "description": "FRAG: cap on the count column (--max-count); default 0 = none",
+        "type": "integer",
+        "default": 0
+      },
+      "cutoffAnalysisMax": {
+        "description": "Cutoff analysis range maximum (--cutoff-analysis-max); default 100",
+        "type": "number",
+        "default": 100
+      },
+      "cutoffAnalysisSteps": {
+        "description": "Cutoff analysis steps (--cutoff-analysis-steps); default 100",
+        "type": "integer",
+        "default": 100
+      },
+      "cutoffAnalysisOnly": {
+        "description": "Return only the cutoff analysis table (--cutoff-analysis-only); default false",
+        "type": "boolean",
+        "default": false
+      },
+      "includeLikelihoods": {
+        "description": "Also return the posterior probability bedGraphs of the three states; default false",
+        "type": "boolean",
+        "default": false
+      },
+      "includeBackgroundStates": {
+        "description": "Also return the background state runs in states; default false (MACS3 writes open and nuc only)",
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "fragments"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "cutoffAnalysis": {
+        "type": "string"
+      },
+      "fragmentMeans": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "fragmentStandardDeviations": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "fragmentCount": {
+        "type": "integer"
+      },
+      "modelJson": {
+        "type": "string"
+      },
+      "modelConverged": {
+        "type": "boolean"
+      },
+      "states": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "state": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "accessibleRegions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "summit": {
+              "type": "integer"
+            },
+            "score": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "narrowPeak": {
+        "type": "string"
+      },
+      "trainingRegions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "state": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "likelihoods": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "array"
+          },
+          "nucleosomal": {
+            "type": "array"
+          },
+          "background": {
+            "type": "array"
+          }
+        }
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "fragments is null or has no fragment"
+    },
+    {
+      "code": 1003,
+      "message": "format is not BEDPE or FRAG, hmmType is not gaussian or poisson, an option is out of range (prescanCutoff <= 1, lowerCutoff > upperCutoff, binSize <= 0, ...), removeDuplicates with FRAG, or no training region found"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Cutoff analysis of ten fragments",
+      "input": {
+        "fragments": "chr1\t100\t150\nchr1\t120\t310\nchr1\t130\t320\nchr1\t140\t330\nchr1\t300\t690\nchr1\t320\t350\nchr1\t800\t990\nchr1\t810\t860\nchr1\t820\t1000\nchr1\t830\t870\n",
+        "cutoffAnalysisOnly": true,
+        "cutoffAnalysisSteps": 5
+      },
+      "output": {
+        "cutoffAnalysis": "score\tnpeaks\tlpeaks\tavelpeak\n2.13\t1\t720\t720.00\n1.60\t1\t740\t740.00\n1.07\t1\t870\t870.00\n0.53\t1\t900\t900.00\n0.00\t1\t900\t900.00\n",
+        "fragmentMeans": null,
+        "fragmentStandardDeviations": null,
+        "fragmentCount": 0,
+        "modelJson": null,
+        "modelConverged": null,
+        "states": null,
+        "accessibleRegions": null,
+        "narrowPeak": null,
+        "trainingRegions": null,
+        "likelihoods": null
+      }
+    }
+  ]
+}

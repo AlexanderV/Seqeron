@@ -28,6 +28,10 @@ public class SatelliteToolsTests
 
     private static string Array(string letters) => string.Concat(letters.Select(c => Consensus(Classes[c])));
 
+    /// <summary>The bundled monomers as a client passes them. <see cref="Array"/> starts where they start, not at the default cut.</summary>
+    private static List<AlphaSatelliteReferenceInput> LibraryReference() => ChromosomeAnalyzer.LoadSuprachromosomalFamilyReference()
+        .Select(m => new AlphaSatelliteReferenceInput(m.Name, m.Sequence, m.BoxType.ToString(), m.Family.ToString())).ToList();
+
     private static string Random(int length, int seed)
     {
         var random = new Random(seed);
@@ -222,7 +226,7 @@ public class SatelliteToolsTests
     public void AnnotateHigherOrderRepeats_Binding_InvokesSuccessfully()
     {
         // ABCDE x 6 with BC doubled or tripled in two units (equations 2-4 of Gao et al. 2023: 30/36).
-        var result = ChromosomeTools.AnnotateHigherOrderRepeats(Array("ABCDEABCDEABCBCDEABCDEABCBCBCDEABCDE"));
+        var result = ChromosomeTools.AnnotateHigherOrderRepeats(Array("ABCDEABCDEABCBCDEABCDEABCBCBCDEABCDE"), reference: LibraryReference());
 
         Assert.That(result.Monomers, Has.Count.EqualTo(36));
         Assert.That(result.MonomerTypes, Has.Count.EqualTo(36));
@@ -248,7 +252,7 @@ public class SatelliteToolsTests
     [Test]
     public void FindHigherOrderRepeatCopies_Binding_InvokesSuccessfully()
     {
-        var annotation = ChromosomeTools.AnnotateHigherOrderRepeats(Array("ABCDEABCDEABCBCDEABCDE"));
+        var annotation = ChromosomeTools.AnnotateHigherOrderRepeats(Array("ABCDEABCDEABCBCDEABCDE"), reference: LibraryReference());
 
         var copies = ChromosomeTools.FindHigherOrderRepeatCopies(
             annotation.Monomers.Select(m => new MonomerSpan(m.Start, m.End)).ToList(),

@@ -83,16 +83,16 @@ EXPECTED_COUNTS = {
     "embosssequenceformats": 47,
     "overrepresentedwords": 3,
     "oligothermodynamics": 11,
-    "analysis": 190,
-    "annotation": 170,
-    "chromosome": 86,
+    "analysis": 191,
+    "annotation": 181,
+    "chromosome": 87,
     "metagenomics": 19,
     "moltools": 83,
     "phylogenetics": 18,
     "population": 37,
     "workspace": 10,
 }
-EXPECTED_TOTAL = 1027
+EXPECTED_TOTAL = 1040
 
 BEGIN_MARK = "<!-- BEGIN generated: do not edit by hand -->"
 END_MARK = "<!-- END generated -->"

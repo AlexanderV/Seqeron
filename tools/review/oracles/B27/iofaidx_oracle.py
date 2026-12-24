@@ -3,7 +3,7 @@
 
 What it computes, per constructed input (uneven last line, exact-multiple last line, CRLF, empty sequence, lower case,
 N / IUPAC, long name with description, no final newline, duplicate names, inconsistent line widths, blank line inside a
-record, FASTQ, bgzip-compressed): the `.fai` text written by `samtools faidx` (columns NAME LENGTH OFFSET LINEBASES
+record, FASTQ, bgzip-compressed; plus, rows "bgzf"/"gzip", multi-block BGZF files with their .gzi and a plain gzip file): the `.fai` text written by `samtools faidx` (columns NAME LENGTH OFFSET LINEBASES
 LINEWIDTH, plus QUALOFFSET for FASTQ), and, for a list of regions, the sequence returned by `samtools faidx [-i]`
 (unwrapped with -n 0; header line recorded too), cross-checked in the same run against pysam.FastaFile.fetch
 (0-based half-open and region-string forms). Inputs the tool refuses are recorded as status "error" with samtools'
@@ -19,11 +19,16 @@ tool versions), then gzip it losslessly with tools/review/oracles/B10/gzip_corpo
 usage:  python3 -I iofaidx_oracle.py OUT.jsonl
         python3 -I ../B10/gzip_corpora.py DIR_OF_OUT   # then commit the .jsonl.gz only
 """
+import base64
+import gzip
 import json
 import os
+import random
+import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 
 import pysam
 
@@ -144,6 +149,83 @@ def pysam_seq(path, region):
         return None
 
 
+# --- BGZF + .gzi (row "bgzf") ----------------------------------------------------------------------------------------
+# BGZF blocks are written here (SAM specification section 4.1: gzip member with a 'BC' extra subfield holding the block
+# size minus 1, raw deflate, CRC32, ISIZE) so that block boundaries, empty blocks and record splits are chosen by the
+# test; one input is written by `bgzip` itself. In both cases samtools/htslib builds the .fai and .gzi and fetches.
+def bgzf_block(data):
+    comp = zlib.compressobj(6, zlib.DEFLATED, -15)
+    body = comp.compress(data) + comp.flush()
+    return (b"\x1f\x8b\x08\x04\x00\x00\x00\x00\x00\xff\x06\x00BC\x02\x00" + struct.pack("<H", len(body) + 25)
+            + body + struct.pack("<II", zlib.crc32(data), len(data)))
+
+
+BGZF_EOF = bgzf_block(b"")
+
+
+def big_fasta():
+    rng = random.Random(27)
+    out = []
+    for i, n in enumerate((70000, 40000, 55001)):
+        seq = "".join(rng.choice("ACGT") for _ in range(n))
+        out.append(">big%d\n" % (i + 1) + "".join(seq[j:j + 70] + "\n" for j in range(0, n, 70)))
+    return "".join(out).encode()
+
+
+def bgzf_cases():
+    tiny = [b">a\n", b"ACGTACGTAC\nGT", b"ACGTACGT\nACG\n", b">b\nTTTT\nGG", b"\n"]
+    return [
+        # id, blocks (None = compress `raw` with bgzip), eof marker, raw, regions
+        ("split_records", tiny, True, None, ["a", "a:1-10", "a:10-13", "a:11-23", "a:23-23", "a:20-99", "b", "b:4-5"]),
+        ("empty_blocks", [b"", b">a\nAC", b"", b"", b"GT\nAC\n", b"", b">b\nTT\n"], True, None, ["a", "a:2-5", "b"]),
+        ("no_eof_marker", [b">a\nACGT", b"\n"], False, None, ["a", "a:3-4"]),
+        ("fastq_split", [b"@r1\nACGTAC", b"GTAC\n+\nIIII", b"IHHHHH\n@r2\nAC", b"G\n+\n#!5\n"], True, None,
+         ["r1", "r1:3-7", "r2"]),
+        ("bgzip_multiblock", None, True, big_fasta(),
+         ["big1:1-10", "big1:65270-65290", "big1:69990-70000", "big2", "big2:39990-40000", "big3:1-1",
+          "big3:54990-55001", "big1:60001-70000"]),
+    ]
+
+
+def bgzf_rows():
+    rows = []
+    for cid, blocks, eof, raw, regions in bgzf_cases():
+        kind = "fastq" if cid.startswith("fastq") else "fasta"
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "x.fq.gz" if kind == "fastq" else "x.fa.gz")
+            if blocks is None:
+                data = subprocess.run(["bgzip", "-c"], input=raw, capture_output=True, check=True).stdout
+            else:
+                raw = b"".join(blocks)
+                data = b"".join(bgzf_block(b) for b in blocks) + (BGZF_EOF if eof else b"")
+            with open(path, "wb") as fh:
+                fh.write(data)
+            status, err, fai, _ = build(path, kind, True)
+            if status != "ok":
+                raise SystemExit(f"samtools refused {cid}: {err}")
+            gzi = open(path + ".gzi", "rb").read()
+            fetches = []
+            for r in regions:
+                f = fetch(path, r, False, kind)
+                if f["status"] != "ok":
+                    raise SystemExit(f"fetch failed {cid} {r}: {f}")
+                fetches.append(dict(region=r, seq=f["seq"]))
+            os.remove(path + ".gzi")
+            subprocess.run(["bgzip", "-r", path], check=True)  # second writer of the same format
+            rows.append(dict(row="bgzf", id=cid, kind=kind, data=base64.b64encode(data).decode(), fai=fai,
+                             gzi=base64.b64encode(gzi).decode(), reindex_same=open(path + ".gzi", "rb").read() == gzi,
+                             raw_length=len(raw), fetches=fetches))
+    with tempfile.TemporaryDirectory() as d:  # plain gzip is refused
+        path = os.path.join(d, "x.fa.gz")
+        data = gzip.compress(b">a\nACGT\n", mtime=0)
+        with open(path, "wb") as fh:
+            fh.write(data)
+        status, err, _, _ = build(path, "fasta", False)
+        rows.append(dict(row="gzip", id="plain_gzip", data=base64.b64encode(data).decode(), status=status,
+                         stderr=err.replace(d, "<dir>")))
+    return rows
+
+
 def main(out_path):
     rows = [dict(row="meta", samtools=samtools_version(), pysam=pysam.__version__, pysam_samtools=pysam.__samtools_version__,
                  note="coordinates in `region` are 1-based inclusive (samtools); header is what samtools prints after '>'")]
@@ -184,6 +266,7 @@ def main(out_path):
                         fetches.append(f)
                 row["fetches"] = fetches
             rows.append(row)
+    rows.extend(bgzf_rows())
     with open(out_path, "w") as fh:
         for r in rows:
             fh.write(json.dumps(r, sort_keys=True) + "\n")

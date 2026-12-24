@@ -8,33 +8,129 @@ public static partial class TranscriptomeAnalyzer
     private const double DefaultLogRatioTrim = 0.3;
     private const double DefaultSumTrim = 0.05;
 
+    /// <summary>Genes and geometric means used by <see cref="CalculateSizeFactors"/>.</summary>
+    public enum SizeFactorMethod
+    {
+        /// <summary>Median of ratios (Anders &amp; Huber 2010), over the genes counted in every sample.</summary>
+        MedianOfRatios,
+
+        /// <summary>For data in which few or no genes are counted in every sample (metagenomes, single cells); type <c>poscounts</c> of
+        /// DESeq2. The mean of a gene is the n-th root of the product of its positive counts, n being the number of all samples, and
+        /// the median of a sample is over the genes counted in it. The factors are scaled to the geometric mean 1.</summary>
+        PositiveCounts,
+    }
+
     /// <summary>
     /// Size factors by the median-of-ratios method (Anders &amp; Huber 2010; DESeq2): for every sample the median over genes of
-    /// count / geometric mean of the gene, using the genes counted in every sample.
+    /// count / geometric mean of the gene, by default over the genes counted in every sample.
     /// </summary>
     /// <remarks>Divide the counts of a sample by its size factor. See <see cref="CalculateTmmFactors"/> for the alternative of
     /// edgeR.</remarks>
     /// <param name="samples">Raw counts, one list per sample, genes in the same order.</param>
-    /// <exception cref="ArgumentException">Samples of different lengths, a negative or non-finite count, or no gene with
-    /// reads in every sample.</exception>
-    public static IReadOnlyList<double> CalculateSizeFactors(IReadOnlyList<IReadOnlyList<double>> samples)
+    /// <param name="method">Treatment of the genes without reads in some samples.</param>
+    /// <exception cref="ArgumentException">Samples of different lengths, a negative or non-finite count, no gene with reads in every
+    /// sample, or for <see cref="SizeFactorMethod.PositiveCounts"/> a sample without reads.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Unknown method.</exception>
+    public static IReadOnlyList<double> CalculateSizeFactors(
+        IReadOnlyList<IReadOnlyList<double>> samples, SizeFactorMethod method = SizeFactorMethod.MedianOfRatios)
     {
         ArgumentNullException.ThrowIfNull(samples);
+        if (!Enum.IsDefined(method))
+            throw new ArgumentOutOfRangeException(nameof(method), method, "Unknown method for size factors.");
         if (samples.Count == 0) return [];
         int geneCount = RequireCountMatrix(samples);
 
-        var ratios = samples.Select(_ => new List<double>()).ToArray();
+        bool allowZeros = method == SizeFactorMethod.PositiveCounts;
+        var logRatios = samples.Select(_ => new List<double>()).ToArray();
         for (int g = 0; g < geneCount; g++)
         {
-            if (samples.Any(s => s[g] == 0)) continue;
-            double logGeometricMean = samples.Average(s => Math.Log(s[g]));
+            if (!allowZeros && samples.Any(s => s[g] == 0)) continue;
+            double logGeometricMean = samples.Average(s => s[g] == 0 ? 0 : Math.Log(s[g]));
             for (int j = 0; j < samples.Count; j++)
-                ratios[j].Add(Math.Log(samples[j][g]) - logGeometricMean);
+            {
+                if (samples[j][g] > 0) logRatios[j].Add(Math.Log(samples[j][g]) - logGeometricMean);
+            }
         }
 
-        if (ratios[0].Count == 0)
-            throw new ArgumentException("Every gene has a sample without reads, so no size factor can be computed.", nameof(samples));
-        return ratios.Select(r => Math.Exp(StatisticsHelper.Median(r))).ToList();
+        if (logRatios.Any(r => r.Count == 0))
+        {
+            throw new ArgumentException(
+                allowZeros
+                    ? "A sample without reads has no size factor."
+                    : "Every gene has a sample without reads, so no size factor can be computed; use the method for positive counts.",
+                nameof(samples));
+        }
+
+        double[] logFactors = logRatios.Select(StatisticsHelper.Median).ToArray();
+        double centre = allowZeros ? logFactors.Average() : 0;
+        return logFactors.Select(f => Math.Exp(f - centre)).ToList();
+    }
+
+    /// <summary>
+    /// Factors <c>s</c> that make the counts of different samples comparable in a count model: the expected count of gene i in sample j
+    /// is <c>s_ij·q_ij</c>, where the design describes <c>q</c>.
+    /// </summary>
+    public sealed class CountNormalization
+    {
+        private readonly Func<IReadOnlyList<IReadOnlyList<double>>, IReadOnlyList<double[]>> _factors;
+
+        private CountNormalization(Func<IReadOnlyList<IReadOnlyList<double>>, IReadOnlyList<double[]>> factors) => _factors = factors;
+
+        /// <summary>Size factors estimated from the genes counted in every sample.</summary>
+        public static CountNormalization MedianOfRatios { get; } = Estimated(SizeFactorMethod.MedianOfRatios);
+
+        /// <summary>Size factors for data in which few or no genes are counted in every sample, see
+        /// <see cref="SizeFactorMethod.PositiveCounts"/>.</summary>
+        public static CountNormalization PositiveCounts { get; } = Estimated(SizeFactorMethod.PositiveCounts);
+
+        /// <summary>Known size factors, for example from spike-ins, or library sizes times <see cref="CalculateTmmFactors"/> divided by
+        /// their geometric mean. They are used as they are; the mean of the normalised counts has the scale of the reads only when their
+        /// geometric mean is near 1.</summary>
+        /// <param name="sizeFactors">One positive factor per sample.</param>
+        /// <exception cref="ArgumentException">A factor is not positive and finite.</exception>
+        public static CountNormalization FromSizeFactors(IReadOnlyList<double> sizeFactors)
+        {
+            ArgumentNullException.ThrowIfNull(sizeFactors);
+            double[] factors = PositiveFactors(sizeFactors, nameof(sizeFactors));
+            return new CountNormalization(genes => genes.Select(_ => factors).ToList());
+        }
+
+        /// <summary>Factors for every gene and sample, for biases that differ between genes (GC content, transcript length;
+        /// <c>normalizationFactors</c> of DESeq2). They replace the size factors, so they must include the sequencing depth, and the
+        /// geometric mean of the factors of a gene should be near 1.</summary>
+        /// <param name="factors">One list per gene in the order of the genes, with a positive factor per sample.</param>
+        /// <exception cref="ArgumentException">A factor is not positive and finite.</exception>
+        public static CountNormalization FromGeneFactors(IReadOnlyList<IReadOnlyList<double>> factors)
+        {
+            ArgumentNullException.ThrowIfNull(factors);
+            var rows = factors.Select(row => PositiveFactors(row ?? [], nameof(factors))).ToList();
+            return new CountNormalization(_ => rows);
+        }
+
+        /// <summary>The factors of every gene.</summary>
+        internal IReadOnlyList<double[]> FactorsOf(IReadOnlyList<IReadOnlyList<double>> genes, int sampleCount)
+        {
+            var factors = _factors(genes);
+            if (factors.Count != genes.Count || factors.Any(row => row.Length != sampleCount))
+                throw new ArgumentException("The normalisation needs a factor for every sample, or for every gene and sample.");
+            return factors;
+        }
+
+        private static CountNormalization Estimated(SizeFactorMethod method) => new(genes =>
+        {
+            if (genes.Count == 0) return [];
+            var samples = Enumerable.Range(0, genes[0].Count)
+                .Select(j => (IReadOnlyList<double>)genes.Select(g => g[j]).ToArray()).ToList();
+            double[] factors = CalculateSizeFactors(samples, method).ToArray();
+            return genes.Select(_ => factors).ToList();
+        });
+
+        private static double[] PositiveFactors(IReadOnlyList<double> factors, string parameterName)
+        {
+            return factors.All(f => f > 0 && double.IsFinite(f))
+                ? factors.ToArray()
+                : throw new ArgumentException("Normalisation factors must be positive and finite.", parameterName);
+        }
     }
 
     /// <summary>

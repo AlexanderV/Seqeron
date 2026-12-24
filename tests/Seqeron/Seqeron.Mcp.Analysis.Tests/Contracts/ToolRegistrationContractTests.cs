@@ -188,6 +188,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "run_mummer1",
         "run_mummer3",
         "scan_prosite_database",
+        "scan_prosite_profile",
         "scan_with_alphabet_pwm",
         "scan_with_pwm",
         "scan_with_pwm_both_strands",
