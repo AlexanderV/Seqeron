@@ -776,6 +776,31 @@ public record ScanPrositeDatabaseResult(
     int ProfilesScanned,
     PrositeProfileHitItem[] ProfileHits);
 
+/// <summary>
+/// A match of <c>scan_prosite_profile</c>; <c>Start</c> and <c>End</c> are 0-based inclusive, profile positions 1-based.
+/// <c>Level</c> is the highest cut-off level reached, <c>null</c> when the match reaches none (possible with <c>rawCutOff</c>).
+/// </summary>
+public record PrositeProfileMatchItem(
+    int Start,
+    int End,
+    string Sequence,
+    int RawScore,
+    double? NormalizedScore,
+    int? Level,
+    string LevelText,
+    int ProfileStart,
+    int ProfileEnd,
+    string Alignment);
+
+/// <summary>Result of <c>scan_prosite_profile</c>: the profile that was read and its matches by position.</summary>
+public record ScanPrositeProfileResult(
+    string Accession,
+    string Id,
+    string Description,
+    int ProfileLength,
+    bool Circular,
+    PrositeProfileMatchItem[] Matches);
+
 /// <summary>Result of <c>prosite_to_regex</c>.</summary>
 public record PrositeRegexResult(string Regex);
 
@@ -1035,8 +1060,11 @@ public record AniResult(double Ani);
 /// <summary>A dot-plot match coordinate.</summary>
 public record DotPlotPoint(int X, int Y);
 
-/// <summary>Result of <c>generate_dot_plot</c>.</summary>
-public record GenerateDotPlotResult(DotPlotPoint[] Points);
+/// <summary>A diagonal segment of a windowed-score dot plot (0-based start pair and length).</summary>
+public record DotPlotSegmentItem(int X, int Y, int Length);
+
+/// <summary>Result of <c>generate_dot_plot</c>; <c>Segments</c> is set only in the windowed-score mode.</summary>
+public record GenerateDotPlotResult(DotPlotPoint[] Points, DotPlotSegmentItem[]? Segments = null);
 
 // ================================
 // DisorderPredictor Results
@@ -1046,7 +1074,7 @@ public record GenerateDotPlotResult(DotPlotPoint[] Points);
 public record DisorderResiduePredictionItem(int Position, char Residue, double DisorderScore, bool IsDisordered);
 
 /// <summary>Contiguous disordered region.</summary>
-public record DisorderRegionItem(int Start, int End, double MeanScore, double? Confidence, string RegionType, double ScoreMargin = 0, string Flavor = "");
+public record DisorderRegionItem(int Start, int End, double MeanScore, string RegionType, double ScoreMargin = 0, string Flavor = "");
 
 /// <summary>Result of <c>predict_disorder</c>.</summary>
 public record PredictDisorderResult(

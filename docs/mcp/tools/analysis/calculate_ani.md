@@ -14,29 +14,30 @@ Average Nucleotide Identity (ANI) between two genomes.
 
 ## Description
 
-Computes the Average Nucleotide Identity (ANI) between two genome sequences using
-the ANIb definition of Goris et al. (2007). The first genome is cut into consecutive
-non-overlapping fragments of `fragmentSize` nt; each fragment is placed by its best
-ungapped local match against genome 2. A fragment contributes only if its identity
-(recalculated over the whole fragment length) exceeds `minFragmentIdentity` **and**
-its alignable region covers at least 70% of the fragment. ANI is the mean identity
-of the qualifying fragments, returned as a fraction in `[0, 1]`. ANI ≈ 0.95
-corresponds to the 70% DDH species boundary. Returns 0 when either sequence is empty,
-no full fragment fits, or no fragment qualifies.
+Average Nucleotide Identity, ANIb (Goris et al. 2007), computed as pyani does. Genome 1 is cut into consecutive
+fragments of `fragmentSize` nt (the trailing remainder is its own fragment). Each fragment is searched in genome 2
+with a BLASTN-style search (`-task blastn`: both strands, 11-mer seeds, +2/-3, gap 5+2k, E <= 1e-15). A match counts
+when identities / fragment length exceeds `minFragmentIdentity` and (alignment columns - gaps) / fragment length is
+at least `minAlignableFraction`. ANI is the mean BLAST identity (identities / columns) of those matches, a fraction
+in `[0, 1]`. ANI of about 0.95 corresponds to the 70% DDH species boundary. Returns 0 when no fragment has a
+qualifying match, which includes all sequences too short to give a significant hit (a few dozen nt).
 
 ## Core Documentation Reference
 
-- Source: [ComparativeGenomics.cs#L1076](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1076)
+- Source: [ComparativeGenomics.Ani.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.Ani.cs)
 - Evidence: `docs/Evidence/COMPGEN-ANI-001-Evidence.md`
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `genome1Sequence` | string | Yes | Query genome (fragmented) — min length 1 |
-| `genome2Sequence` | string | Yes | Reference genome — min length 1 |
-| `fragmentSize` | integer | No | Fragment length in nt (default 1000, > 0) |
-| `minFragmentIdentity` | number | No | Minimum per-fragment identity to keep a match (default 0.7) |
+| `genome1Sequence` | string | Yes | Query genome (fragmented), min length 1 |
+| `genome2Sequence` | string | Yes | Reference genome, min length 1 |
+| `fragmentSize` | integer | No | Fragment length in nt (default 1020, > 0) |
+| `minFragmentIdentity` | number | No | Identity over the fragment length a match must exceed (default 0.3) |
+| `minAlignableFraction` | number | No | Minimum aligned fraction of the fragment (default 0.7) |
+| `gapped` | boolean | No | Gapped search (default true); false = ungapped BLASTN |
+| `reciprocal` | boolean | No | Mean of both directions (default false) |
 
 ## Output Schema
 
@@ -53,56 +54,13 @@ no full fragment fits, or no fragment qualifies.
 
 ## Examples
 
-### Example 1: Identical genomes
-
-**User Prompt:**
-> ANI of "AAAACCCCGGGGTTTT" against itself with 4-nt fragments.
-
-**Expected Tool Call:**
-```json
-{
-  "tool": "calculate_ani",
-  "arguments": {
-    "genome1Sequence": "AAAACCCCGGGGTTTT",
-    "genome2Sequence": "AAAACCCCGGGGTTTT",
-    "fragmentSize": 4
-  }
-}
-```
-
-**Response:**
-```json
-{ "ani": 1.0 }
-```
-Every 4-nt fragment is a perfect substring ⇒ mean identity 1.0.
-
-### Example 2: One substitution
-
-**User Prompt:**
-> ANI of "AAAACCCCGGGGTTTA" vs "AAAACCCCGGGGTTTT", 4-nt fragments.
-
-**Expected Tool Call:**
-```json
-{
-  "tool": "calculate_ani",
-  "arguments": {
-    "genome1Sequence": "AAAACCCCGGGGTTTA",
-    "genome2Sequence": "AAAACCCCGGGGTTTT",
-    "fragmentSize": 4
-  }
-}
-```
-
-**Response:**
-```json
-{ "ani": 0.9375 }
-```
-Last fragment `TTTA` matches `TTTT` 3/4 = 0.75; ANI = (1+1+1+0.75)/4 = 0.9375.
+The two 100-nt examples in `calculate_ani.mcp.json` give 1.0 (identical sequences) and 0.99 (one substitution in
+the middle: BLAST identity 99/100), with `fragmentSize` 100.
 
 ## Performance
 
-- **Time Complexity:** O(|query|/fragmentSize · |reference|) for ungapped placement.
-- **Space Complexity:** O(qualifying fragments).
+- **Time:** seeding is linear in the sequence lengths; each match adds an X-drop alignment (a band around it). A
+  1 Mb pair takes about 12 s per direction; exact tandem repeats and homopolymers are much slower.
 
 ## See Also
 

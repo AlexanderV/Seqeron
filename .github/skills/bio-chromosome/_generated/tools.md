@@ -18,6 +18,7 @@
 | `arm_ratio` | Chromosome | `ChromosomeAnalyzer.CalculateArmRatio` | [doc](../../../../docs/mcp/tools/chromosome/arm_ratio.md) |
 | `assembly_statistics` | Chromosome | `GenomeAssemblyAnalyzer.CalculateStatistics` | [doc](../../../../docs/mcp/tools/chromosome/assembly_statistics.md) |
 | `assess_busco_genome_completeness` | Chromosome | `GenomeAssemblyAnalyzer.AssessBuscoGenomeCompleteness` | [doc](../../../../docs/mcp/tools/chromosome/assess_busco_genome_completeness.md) |
+| `assess_busco_proteins_completeness` | Chromosome | `GenomeAssemblyAnalyzer.AssessProfileProteinCompleteness` | [doc](../../../../docs/mcp/tools/chromosome/assess_busco_proteins_completeness.md) |
 | `assess_completeness` | Chromosome | `GenomeAssemblyAnalyzer.AssessCompleteness` | [doc](../../../../docs/mcp/tools/chromosome/assess_completeness.md) |
 | `assess_profile_completeness` | Chromosome | `GenomeAssemblyAnalyzer.AssessProfileCompleteness` | [doc](../../../../docs/mcp/tools/chromosome/assess_profile_completeness.md) |
 | `assess_protein_completeness` | Chromosome | `GenomeAssemblyAnalyzer.AssessProteinCompleteness` | [doc](../../../../docs/mcp/tools/chromosome/assess_protein_completeness.md) |
@@ -69,6 +70,7 @@
 | `format_delta` | Chromosome | `GenomeAssemblyAnalyzer.FormatDelta` | [doc](../../../../docs/mcp/tools/chromosome/format_delta.md) |
 | `gap_distribution` | Chromosome | `GenomeAssemblyAnalyzer.AnalyzeGapDistribution` | [doc](../../../../docs/mcp/tools/chromosome/gap_distribution.md) |
 | `genomescope_mixture_coefficients` | Chromosome | `GenomeAssemblyAnalyzer.GenomeScopeMixtureCoefficients` | [doc](../../../../docs/mcp/tools/chromosome/genomescope_mixture_coefficients.md) |
+| `identify_arm_level_aneuploidy` | Chromosome | `ChromosomeAnalyzer.IdentifyArmLevelAneuploidy` | [doc](../../../../docs/mcp/tools/chromosome/identify_arm_level_aneuploidy.md) |
 | `identify_whole_chromosome_aneuploidy` | Chromosome | `ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy` | [doc](../../../../docs/mcp/tools/chromosome/identify_whole_chromosome_aneuploidy.md) |
 | `length_distribution` | Chromosome | `GenomeAssemblyAnalyzer.CalculateLengthDistribution` | [doc](../../../../docs/mcp/tools/chromosome/length_distribution.md) |
 | `local_quality` | Chromosome | `GenomeAssemblyAnalyzer.CalculateLocalQuality` | [doc](../../../../docs/mcp/tools/chromosome/local_quality.md) |

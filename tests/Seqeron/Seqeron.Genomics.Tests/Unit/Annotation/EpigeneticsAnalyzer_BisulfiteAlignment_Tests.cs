@@ -458,11 +458,16 @@ public class EpigeneticsAnalyzer_BisulfiteAlignment_Tests
         Assert.Throws<ArgumentException>(() => EpigeneticsAnalyzer.CalculateMethylationFromBisulfite("ATCGACTTTGG", [read]).ToList());
     }
 
+    // R2-A5 (F82): gapped mates are called like Bismark's extractor does (equal to `bismark_methylation_extractor -p` in the paired oracle tests);
+    // an all-match CIGAR is the ungapped read, and a malformed CIGAR still throws.
     [Test]
-    public void GappedRead_InPairedEndCalling_IsRejected()
+    public void GappedRead_InPairedEndCalling_AllMatchCigarEqualsTheUngappedPair()
     {
-        var read = new BisulfiteRead("ATCACTTT", 0) { Cigar = "8M" };
-        var pair = new EpigeneticsAnalyzer.BisulfiteReadPair(read, new BisulfiteRead("ATCACTTT", 0, ReverseStrand: false) { Cigar = "8M" });
-        Assert.Throws<ArgumentException>(() => EpigeneticsAnalyzer.CalculateMethylationFromBisulfitePairs("ATCGACTTTGG", [pair]).ToList());
+        var plain = new EpigeneticsAnalyzer.BisulfiteReadPair(new BisulfiteRead("ATCACTTT", 0), new BisulfiteRead("ATCACTTT", 0, ReverseStrand: false));
+        var cigar = new EpigeneticsAnalyzer.BisulfiteReadPair(new BisulfiteRead("ATCACTTT", 0) { Cigar = "8M" }, new BisulfiteRead("ATCACTTT", 0, ReverseStrand: false) { Cigar = "8M" });
+        var expected = EpigeneticsAnalyzer.CalculateMethylationFromBisulfitePairs("ATCGACTTTGG", [plain]).ToList();
+        Assert.That(EpigeneticsAnalyzer.CalculateMethylationFromBisulfitePairs("ATCGACTTTGG", [cigar]).ToList(), Is.EqualTo(expected));
+        var bad = new EpigeneticsAnalyzer.BisulfiteReadPair(new BisulfiteRead("ATCACTTT", 0) { Cigar = "3M1D4M" }, new BisulfiteRead("ATCACTTT", 0, ReverseStrand: false));
+        Assert.Throws<ArgumentException>(() => EpigeneticsAnalyzer.CalculateMethylationFromBisulfitePairs("ATCGACTTTGG", [bad]).ToList());
     }
 }

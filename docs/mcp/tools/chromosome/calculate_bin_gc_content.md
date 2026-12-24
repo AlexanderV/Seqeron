@@ -19,7 +19,7 @@ GC bases divided by all A, C, G, T and U bases of every bin. The list is the val
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L799](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L799)
+- Source: [ChromosomeAnalyzer.cs#L802](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L802)
 
 ## Input Schema
 
@@ -58,5 +58,5 @@ The third bin holds only N; the last one is 2 bp long.
 
 ## References
 
-- [ChromosomeAnalyzer.CalculateBinGcContent](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L799)
+- [ChromosomeAnalyzer.CalculateBinGcContent](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L802)
 - [Aneuploidy_Detection.md](../../../algorithms/Chromosome_Analysis/Aneuploidy_Detection.md)

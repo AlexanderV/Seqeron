@@ -1,0 +1,2 @@
+A	H3K27ac	S_k27ac.sam	S_ctl.sam
+A	H3K4me3	S_k4me3.sam	S_ctl.sam

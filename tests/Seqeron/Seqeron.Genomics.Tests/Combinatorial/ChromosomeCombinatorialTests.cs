@@ -208,7 +208,7 @@ public class ChromosomeCombinatorialTests
             int bin = s.Start / AneuBinSize;
             int expectedCn = copyLevel != 2 && bin < 7 ? copyLevel : 2;
             s.CopyNumber.Should().Be(expectedCn, "bin CN follows round(2·depth/median)");
-            s.Confidence.Should().BeInRange(0.0, 1.0);
+            s.UnroundedCopyNumber.Should().BeApproximately(expectedCn, 1e-9);
         }
 
         var calls = ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy(states, threshold).ToList();

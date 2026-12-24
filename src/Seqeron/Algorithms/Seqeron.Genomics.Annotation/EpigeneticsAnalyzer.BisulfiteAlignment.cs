@@ -58,6 +58,16 @@ public static partial class EpigeneticsAnalyzer
         ContextUnavailable,
     }
 
+    /// <summary>Encoding of the read qualities (Bismark <c>--phred33-quals</c> default, <c>--phred64-quals</c>).</summary>
+    public enum BisulfiteQualityEncoding
+    {
+        /// <summary>Phred+33 (Sanger / Illumina 1.8+).</summary>
+        Phred33,
+
+        /// <summary>Phred+64 (Illumina 1.3-1.7): converted to Phred+33 before the alignment, as Bowtie 2 does when it parses the read.</summary>
+        Phred64,
+    }
+
     /// <summary>A read to align (single-end).</summary>
     /// <param name="Name">Read name; spaces and tabs become underscores, as Bismark does. It also seeds Bowtie 2's pseudo-random tie breaking.</param>
     /// <param name="Sequence">Read bases (case-insensitive).</param>
@@ -70,9 +80,9 @@ public static partial class EpigeneticsAnalyzer
     /// </summary>
     public sealed class BisulfiteGenome
     {
-        // Separator between chromosomes in the joined reference. A run of N is removed from the Bowtie 2 index text (so no seed or exact hit can cross it) and every column over it
+        // Default separator between chromosomes in the joined reference. A run of N is removed from the Bowtie 2 index text (so no seed or exact hit can cross it) and every column over it
         // costs --np 1 against the --n-ceil budget, which an alignment cannot afford for this length.
-        private const int SpacerLength = 1000;
+        private const int DefaultSpacerLength = 1000;
 
         private readonly string[] _names;
         private readonly string[] _sequences;
@@ -80,11 +90,16 @@ public static partial class EpigeneticsAnalyzer
 
         /// <summary>Builds the converted references.</summary>
         /// <param name="chromosomes">Named chromosomes (names must be unique; empty sequences are skipped, as Bismark does). Case-insensitive; any character other than A, C, G, T acts as N.</param>
+        /// <param name="spacerLength">Length of the N run joining two chromosomes (default 1000). Paired-end alignment needs a spacer longer than the maximum fragment length
+        /// (<see cref="BisulfiteAlignmentOptions.MaxFragmentLength"/>, <c>-X</c>), so that no pair can span two chromosomes; build the genome with a larger spacer for a larger <c>-X</c>.</param>
         /// <exception cref="ArgumentNullException"><paramref name="chromosomes"/> is null.</exception>
         /// <exception cref="ArgumentException">A name is empty or duplicated, or no chromosome has bases.</exception>
-        public BisulfiteGenome(IEnumerable<KeyValuePair<string, string>> chromosomes)
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="spacerLength"/> is not positive.</exception>
+        public BisulfiteGenome(IEnumerable<KeyValuePair<string, string>> chromosomes, int spacerLength = DefaultSpacerLength)
         {
             ArgumentNullException.ThrowIfNull(chromosomes);
+            ArgumentOutOfRangeException.ThrowIfLessThan(spacerLength, 1);
+            SpacerLength = spacerLength;
             var names = new List<string>();
             var sequences = new List<string>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -127,6 +142,9 @@ public static partial class EpigeneticsAnalyzer
         {
         }
 
+        /// <summary>Length of the N run between two chromosomes of the joined reference.</summary>
+        public int SpacerLength { get; }
+
         /// <summary>Chromosome names in input order.</summary>
         public IReadOnlyList<string> ChromosomeNames => _names;
 
@@ -167,10 +185,28 @@ public static partial class EpigeneticsAnalyzer
         public BisulfiteLibrary Library { get; init; } = BisulfiteLibrary.Directional;
 
         /// <summary>
-        /// Bismark <c>--score_min</c>: the minimum alignment score as a linear function of the read length (the end-to-end form <c>L,intercept,slope</c> only, as Bismark requires).
-        /// Default <c>L,0,-0.2</c>.
+        /// Bismark <c>--score_min</c>: the minimum alignment score as a function of the read length. End-to-end alignment takes the linear form <c>L,intercept,slope</c> only,
+        /// <see cref="Local"/> alignment the logarithmic form <c>G,intercept,slope</c> only, as Bismark requires. <c>null</c> = Bismark's default for the mode:
+        /// <c>L,0,-0.2</c> end-to-end, <c>G,20,8</c> local.
         /// </summary>
-        public SequenceAssembler.BowtieFunction ScoreMin { get; init; } = new('L', 0.0, -0.2);
+        public SequenceAssembler.BowtieFunction? ScoreMin { get; init; }
+
+        /// <summary>
+        /// Bismark <c>--local</c>: Bowtie 2 local alignment (<c>--ma 2</c>, soft-clipped ends, <c>--score_min G,20,8</c>) instead of end-to-end, with Bismark's local-mode MAPQ table.
+        /// Available for single-end reads and for pairs (<see cref="AlignBisulfiteReadPairs"/>, Bowtie 2 pair mode with local scoring).
+        /// </summary>
+        public bool Local { get; init; }
+
+        internal SequenceAssembler.BowtieFunction EffectiveScoreMin => ScoreMin ?? (Local ? new('G', 20.0, 8.0) : new('L', 0.0, -0.2));
+
+        internal void ValidateScoreMin()
+        {
+            char type = EffectiveScoreMin.Type;
+            if (Local ? type != 'G' : type != 'L')
+                throw new ArgumentException(Local
+                    ? "In --local mode Bismark requires a score function of the form G,intercept,slope."
+                    : "Bismark requires an end-to-end score function of the form L,intercept,slope.");
+        }
 
         /// <summary>
         /// Bowtie 2 search parameters (<c>-L</c>, <c>-N</c>, <c>-D</c>, <c>-R</c>, <c>-i</c>; Bismark <c>-L</c>/<c>-N</c>/<c>-D</c>/<c>-R</c>); <c>null</c> = the <c>--sensitive</c> defaults Bismark runs with.
@@ -183,6 +219,24 @@ public static partial class EpigeneticsAnalyzer
 
         /// <summary>Bismark <c>--rfg</c> (reference gap open, extend); default 5,3.</summary>
         public (int Open, int Extend) ReferenceGap { get; init; } = (5, 3);
+
+        /// <summary>Quality encoding of the supplied qualities (<c>--phred33-quals</c> default, <c>--phred64-quals</c>).</summary>
+        public BisulfiteQualityEncoding QualityEncoding { get; init; } = BisulfiteQualityEncoding.Phred33;
+
+        /// <summary>Bismark <c>-I/--minins</c>: minimum fragment length of a valid pair (paired-end only); default 0.</summary>
+        public int MinFragmentLength { get; init; }
+
+        /// <summary>
+        /// Bismark <c>-X/--maxins</c>: maximum fragment length of a valid pair (paired-end only); default 500. It must be smaller than the spacer of the
+        /// <see cref="BisulfiteGenome"/> (<see cref="BisulfiteGenome.SpacerLength"/>), so that no pair can span two chromosomes.
+        /// </summary>
+        public int MaxFragmentLength { get; init; } = 500;
+
+        /// <summary>
+        /// Bowtie 2 <c>--dovetail</c> (paired-end only): a mate may extend past the start of the other. Bismark turns it on unless <c>--no_dovetail</c> is given, so the default is
+        /// <c>true</c> (5'-trimmed and PBAT libraries produce such pairs).
+        /// </summary>
+        public bool Dovetail { get; init; } = true;
     }
 
     /// <summary>The alignment of one read, with Bismark's decision.</summary>
@@ -197,6 +251,11 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="SecondBestScore">Bismark's second-best score (<c>XS:i</c> of the best alignment, or the score of the runner-up instance when that is higher); <c>null</c> when none.</param>
     /// <param name="Mapq">Bismark's mapping quality (<c>calc_mapq</c>).</param>
     /// <param name="Read">The read in forward-reference orientation, ready for <see cref="CalculateMethylationFromBisulfite(string,IEnumerable{BisulfiteRead},IReadOnlySet{MethylationType},BisulfiteCallingOptions)"/>.</param>
+    /// <param name="NonBisulfiteMismatches">Bismark <c>--non_bs_mm</c> (<c>XA:Z</c>): the number of non-bisulfite mismatches, from the alignment score with the gap penalties removed
+    /// (<c>int(x / 6) + x % 6</c>, so an <c>N</c> counts one); <c>null</c> without a unique alignment, in <see cref="BisulfiteAlignmentOptions.Local"/> mode and for an alignment with a soft clip
+    /// (Bismark stops with an error there).</param>
+    /// <param name="FirstAmbiguousAlignment">The record Bismark's <c>--ambig_bam</c> writes for a read that is ambiguous within one Bowtie 2 instance (<see cref="BisulfiteAlignmentStatus.Ambiguous"/>
+    /// with an instance whose best score equals its second best); <c>null</c> otherwise (reads that tie across positions are not written).</param>
     public sealed record BisulfiteReadAlignment(
         string ReadName,
         BisulfiteAlignmentStatus Status,
@@ -208,7 +267,31 @@ public static partial class EpigeneticsAnalyzer
         int Score,
         int? SecondBestScore,
         int Mapq,
-        BisulfiteRead? Read);
+        BisulfiteRead? Read,
+        int? NonBisulfiteMismatches = null,
+        BisulfiteAmbiguousRecord? FirstAmbiguousAlignment = null);
+
+    /// <summary>
+    /// A Bowtie 2 alignment record as Bismark copies it into the <c>--ambig_bam</c> file: the raw Bowtie 2 line of the first ambiguous alignment, with the converted read as sequence
+    /// and the Bowtie 2 mapping quality (no Bismark tags).
+    /// </summary>
+    /// <param name="Flag">SAM FLAG as Bowtie 2 writes it (single-end 0 / 16; pairs 99 / 147 / 83 / 163 ...).</param>
+    /// <param name="Position">0-based position of the first aligned base.</param>
+    /// <param name="Mapq">Bowtie 2's own mapping quality (<c>BowtieMapq2</c>), not Bismark's.</param>
+    /// <param name="Cigar">SAM CIGAR.</param>
+    /// <param name="TemplateLength">SAM TLEN (0 for a single-end read).</param>
+    /// <param name="Sequence">The read as Bowtie 2 saw it: C→T or G→A converted, reverse-complemented when the flag has 0x10.</param>
+    /// <param name="Qualities">Qualities in Phred+33 in the same orientation (<c>I</c> for a read without qualities, as Bowtie 2 gives FASTA reads).</param>
+    /// <param name="Score"><c>AS:i</c>.</param>
+    /// <param name="SecondBestScore"><c>XS:i</c>, or <c>null</c> when Bowtie 2 prints none.</param>
+    public sealed record BisulfiteBowtieRecord(
+        int Flag, int Position, int Mapq, string Cigar, int TemplateLength, string Sequence, string Qualities, int Score, int? SecondBestScore);
+
+    /// <summary>The <c>--ambig_bam</c> record of an ambiguous read or pair.</summary>
+    /// <param name="Chromosome">Chromosome name.</param>
+    /// <param name="Mate1">The alignment (single-end) or mate 1.</param>
+    /// <param name="Mate2">Mate 2 of a pair; <c>null</c> for a single-end read.</param>
+    public sealed record BisulfiteAmbiguousRecord(string Chromosome, BisulfiteBowtieRecord Mate1, BisulfiteBowtieRecord? Mate2 = null);
 
     /// <summary>Counts of Bismark's mapping report ("Final Alignment report").</summary>
     /// <param name="Sequences">Reads analysed.</param>
@@ -246,8 +329,7 @@ public static partial class EpigeneticsAnalyzer
     /// of a chromosome end is discarded (<see cref="BisulfiteAlignmentStatus.ContextUnavailable"/>). MAPQ is Bismark's own <c>calc_mapq</c>.
     /// </para>
     /// <para>
-    /// <b>Scope.</b> Single-end reads. Paired-end alignment (Bowtie 2 pair mode, <c>-I/-X</c>) is not implemented; paired reads can still be called with
-    /// <see cref="CalculateMethylationFromBisulfitePairs"/> once aligned. The Bowtie 2 port builds its index per call, so the cost is proportional to the genome length per read and
+    /// <b>Scope.</b> Single-end reads; paired-end reads (Bowtie 2 pair mode, <c>-I/-X</c>) are aligned by <see cref="AlignBisulfiteReadPairs"/>. The Bowtie 2 port builds its index per call, so the cost is proportional to the genome length per read and
     /// instance; the engine is meant for genomes up to a few hundred kilobases (a spike-in control, a locus, a bacterial plasmid), not for a vertebrate genome. Reads are aligned in
     /// parallel; the result does not depend on the schedule.
     /// </para>
@@ -262,8 +344,7 @@ public static partial class EpigeneticsAnalyzer
         ArgumentNullException.ThrowIfNull(genome);
         ArgumentNullException.ThrowIfNull(reads);
         options ??= new BisulfiteAlignmentOptions();
-        if (options.ScoreMin.Type != 'L')
-            throw new ArgumentException("Bismark requires an end-to-end score function of the form L,intercept,slope.", nameof(options));
+        options.ValidateScoreMin();
 
         var input = reads.ToList();
         foreach (var read in input)
@@ -272,16 +353,18 @@ public static partial class EpigeneticsAnalyzer
                 throw new ArgumentException("A read needs a name and a sequence.", nameof(reads));
             if (read.Qualities is { } q && q.Length != read.Sequence.Length)
                 throw new ArgumentException("A read's quality string must have the length of its sequence.", nameof(reads));
+            _ = ToPhred33(read.Qualities, options.QualityEncoding); // rejects a Phred+64 quality below '@' before the parallel loop
         }
 
         var placement = new SequenceAssembler.ReadPlacementOptions
         {
+            Mode = options.Local ? SequenceAssembler.PlacementMode.Local : SequenceAssembler.PlacementMode.EndToEnd,
             ReadGapOpen = options.ReadGap.Open,
             ReadGapExtend = options.ReadGap.Extend,
             RefGapOpen = options.ReferenceGap.Open,
             RefGapExtend = options.ReferenceGap.Extend,
             IgnoreQualities = true,
-            ScoreMin = options.ScoreMin,
+            ScoreMin = options.EffectiveScoreMin,
         };
 
         var results = new BisulfiteReadAlignment[input.Count];
@@ -319,14 +402,56 @@ public static partial class EpigeneticsAnalyzer
         return new BisulfiteAlignmentReport(total, unique, unaligned, ambiguous, noContext, strands);
     }
 
+    /// <summary>The reads (or pairs) Bismark writes to its <c>--un</c> and <c>--ambiguous</c> files, as indices into the list of alignments.</summary>
+    /// <param name="Unmapped">Indices written to the <c>_unmapped_reads</c> file.</param>
+    /// <param name="Ambiguous">Indices written to the <c>_ambiguous_reads</c> file.</param>
+    public sealed record BisulfiteReadRouting(IReadOnlyList<int> Unmapped, IReadOnlyList<int> Ambiguous);
+
+    /// <summary>
+    /// Bismark's <c>--un</c> / <c>--ambiguous</c> read routing: an unaligned read goes to the unmapped file (with <c>--un</c>); an ambiguous read goes to the ambiguous file with
+    /// <c>--ambiguous</c>, else to the unmapped file with <c>--un</c>; a unique read, and a read whose genomic context cannot be extracted, go to neither.
+    /// </summary>
+    /// <param name="alignments">Alignments from <see cref="AlignBisulfiteReads"/>.</param>
+    /// <param name="unmapped"><c>--un</c>.</param>
+    /// <param name="ambiguous"><c>--ambiguous</c>.</param>
+    public static BisulfiteReadRouting RouteBisulfiteAlignments(IEnumerable<BisulfiteReadAlignment> alignments, bool unmapped, bool ambiguous)
+    {
+        ArgumentNullException.ThrowIfNull(alignments);
+        return RouteStatuses(alignments.Select(a => a.Status), unmapped, ambiguous);
+    }
+
+    /// <summary>The paired-end form of <see cref="RouteBisulfiteAlignments"/> (Bismark writes both mates of a routed pair to the <c>_1</c> / <c>_2</c> files).</summary>
+    public static BisulfiteReadRouting RouteBisulfitePairAlignments(IEnumerable<BisulfitePairAlignment> alignments, bool unmapped, bool ambiguous)
+    {
+        ArgumentNullException.ThrowIfNull(alignments);
+        return RouteStatuses(alignments.Select(a => a.Status), unmapped, ambiguous);
+    }
+
+    private static BisulfiteReadRouting RouteStatuses(IEnumerable<BisulfiteAlignmentStatus> statuses, bool unmapped, bool ambiguous)
+    {
+        var un = new List<int>();
+        var amb = new List<int>();
+        int i = 0;
+        foreach (var status in statuses)
+        {
+            if (status == BisulfiteAlignmentStatus.Ambiguous && ambiguous)
+                amb.Add(i);
+            else if (status is BisulfiteAlignmentStatus.Ambiguous or BisulfiteAlignmentStatus.Unaligned && unmapped)
+                un.Add(i);
+            i++;
+        }
+        return new BisulfiteReadRouting(un, amb);
+    }
+
     private readonly record struct InstanceHit(
-        int Index, int Chromosome, int Local, int End, bool Reverse, string Cigar, int Score, int? Second);
+        int Index, int Chromosome, int Local, int End, bool Reverse, string Cigar, int Score, int? Second, BisulfiteBowtieRecord Record);
 
     private static BisulfiteReadAlignment AlignOneRead(
         BisulfiteGenome genome, BisulfiteReadInput input, BisulfiteAlignmentOptions options, SequenceAssembler.ReadPlacementOptions placement)
     {
         string name = Regex.Replace(input.Name, "[ \t]+", "_");
         string read = SequenceExtensions.ToUpperAscii(input.Sequence);
+        string? quality = ToPhred33(input.Qualities, options.QualityEncoding);
         string ctRead = read.Replace('C', 'T');
         string gaRead = read.Replace('G', 'A');
         var baseSearch = options.Search ?? new SequenceAssembler.Bowtie2SearchOptions();
@@ -349,24 +474,30 @@ public static partial class EpigeneticsAnalyzer
                 ctRd ? ctRead : gaRead,
                 instanceOptions,
                 includeReverseComplement: !forwardOnly,
-                quality: input.Qualities,
+                quality: quality,
                 readName: name);
             if (hit is not { } h)
                 continue;
 
             var (chromosome, local) = genome.Locate(h.Position);
-            instances.Add(new InstanceHit(index, chromosome, local, local + (h.ReferenceEnd - h.Position), h.Reverse, h.Cigar, h.Score, h.SecondBestScore));
+            string converted = ctRd ? ctRead : gaRead;
+            var record = new BisulfiteBowtieRecord(
+                h.Reverse ? 16 : 0, local, h.Mapq, h.Cigar, 0,
+                h.Reverse ? SequenceExtensions.ReverseComplementAcgt(converted, null, foldCase: true) : converted,
+                OrientedQualities(quality, converted.Length, h.Reverse), h.Score, h.SecondBestScore);
+            instances.Add(new InstanceHit(index, chromosome, local, local + (h.ReferenceEnd - h.Position), h.Reverse, h.Cigar, h.Score, h.SecondBestScore, record));
         }
 
-        return DecideBismark(genome, input, read, instances, options);
+        return DecideBismark(genome, input, read, quality, instances, options);
     }
 
     // check_results_single_end (v0.24.2): the instances are visited in index order; "alignments" is keyed by chromosome:position.
     private static BisulfiteReadAlignment DecideBismark(
-        BisulfiteGenome genome, BisulfiteReadInput input, string read, List<InstanceHit> instances, BisulfiteAlignmentOptions options)
+        BisulfiteGenome genome, BisulfiteReadInput input, string read, string? quality, List<InstanceHit> instances, BisulfiteAlignmentOptions options)
     {
         int? bestSoFar = null;
         bool ambiguousSameThread = false;
+        InstanceHit? firstAmbiguous = null; // --ambig_bam: the Bowtie 2 line of the instance that set the best score (first, or a strictly better one)
         var alignments = new Dictionary<(int Chromosome, int Local), InstanceHit>();
         foreach (var hit in instances)
         {
@@ -375,12 +506,16 @@ public static partial class EpigeneticsAnalyzer
             {
                 bestSoFar = hit.Score;
                 overwrite = true;
+                firstAmbiguous = hit;
             }
             else if (hit.Score >= bestSoFar)
             {
                 overwrite = true;
                 if (hit.Score > bestSoFar)
+                {
                     ambiguousSameThread = false;
+                    firstAmbiguous = hit;
+                }
                 bestSoFar = hit.Score;
             }
 
@@ -396,7 +531,10 @@ public static partial class EpigeneticsAnalyzer
         }
 
         if (ambiguousSameThread)
-            return NoDecision(input, BisulfiteAlignmentStatus.Ambiguous);
+            return NoDecision(input, BisulfiteAlignmentStatus.Ambiguous) with
+            {
+                FirstAmbiguousAlignment = new BisulfiteAmbiguousRecord(genome.ChromosomeNames[firstAmbiguous!.Value.Chromosome], firstAmbiguous.Value.Record),
+            };
         if (alignments.Count == 0)
             return NoDecision(input, BisulfiteAlignmentStatus.Unaligned);
 
@@ -421,10 +559,10 @@ public static partial class EpigeneticsAnalyzer
         int length = genome.Length(best.Chromosome);
         // Bismark extracts 2 context bases beyond the alignment (after it for OT/CTOT, before it for OB/CTOB) and drops the read when they do not exist.
         bool contextAvailable = bottom ? best.Local - 2 >= 0 : length >= best.End + 2;
-        int mapq = BismarkMapq(read.Length, best.Score, secondBest, options.ScoreMin.Constant, options.ScoreMin.Coefficient);
+        int mapq = BismarkMapq(BismarkMinScore(options, read.Length), best.Score, secondBest, options.Local);
 
         string orientedRead = best.Reverse ? SequenceExtensions.ReverseComplementAcgt(read, null, foldCase: true) : read;
-        string? orientedQuality = best.Reverse && input.Qualities is not null ? new string(input.Qualities.Reverse().ToArray()) : input.Qualities;
+        string? orientedQuality = best.Reverse && quality is not null ? new string(quality.Reverse().ToArray()) : quality;
         var bisulfiteRead = new BisulfiteRead(orientedRead, best.Local, ReverseStrand: bottom)
         {
             ComplementaryStrand = strand is BisulfiteStrand.CTOT or BisulfiteStrand.CTOB,
@@ -443,16 +581,63 @@ public static partial class EpigeneticsAnalyzer
             best.Score,
             secondBest,
             mapq,
-            bisulfiteRead);
+            bisulfiteRead,
+            NonBisulfiteMismatches(best.Score, best.Cigar, options));
+    }
+
+    // Qualities of the Bowtie 2 record: the read's Phred+33 qualities ('I' for a read without), reversed with the sequence.
+    private static string OrientedQualities(string? quality, int length, bool reverse)
+    {
+        string q = quality ?? new string('I', length);
+        return reverse ? new string(q.Reverse().ToArray()) : q;
+    }
+
+    // Bismark --non_bs_mm (XA:Z / XB:Z): the alignment score without the gap penalties, expressed as mismatches (6 per mismatch, 1 per N).
+    private static int? NonBisulfiteMismatches(int score, string cigar, BisulfiteAlignmentOptions options)
+    {
+        if (options.Local)
+            return null;
+        int x = -score;
+        int count = 0;
+        foreach (char c in cigar)
+        {
+            if (c is >= '0' and <= '9')
+            {
+                count = count * 10 + (c - '0');
+                continue;
+            }
+            switch (c)
+            {
+                case 'I':
+                    x -= options.ReferenceGap.Open + count * options.ReferenceGap.Extend;
+                    break;
+                case 'D':
+                    x -= options.ReadGap.Open + count * options.ReadGap.Extend;
+                    break;
+                case 'S':
+                    return null;
+            }
+            count = 0;
+        }
+        return x / 6 + x % 6;
     }
 
     private static BisulfiteReadAlignment NoDecision(BisulfiteReadInput input, BisulfiteAlignmentStatus status) =>
         new(input.Name, status, null, 0, 0, null, null, 0, null, 0, null);
 
-    // Bismark calc_mapq (v0.24.2, end-to-end branch): score_min intercept + slope * length is used unrounded.
-    private static int BismarkMapq(int readLength, int best, int? secondBest, double intercept, double slope)
+    // Bismark calc_mapq (v0.24.2, end-to-end branch): score_min intercept + slope * length is used unrounded (summed over both mates for a pair).
+    // Bismark's score_min of one read: intercept + slope * length (end-to-end) or intercept + slope * ln(length) (local), unrounded.
+    private static double BismarkMinScore(BisulfiteAlignmentOptions options, int readLength)
     {
-        double scMin = intercept + slope * readLength;
+        var f = options.EffectiveScoreMin;
+        return f.Constant + f.Coefficient * (options.Local ? Math.Log(readLength) : readLength);
+    }
+
+    // scMin is the minimum alignment score of the read (single-end) or the sum over both mates (pairs), unrounded.
+    private static int BismarkMapq(double scMin, int best, int? secondBest, bool local = false)
+    {
+        if (local)
+            return BismarkMapqLocal(scMin, best, secondBest);
         double diff = Math.Abs(scMin);
         double bestOver = best - scMin;
 
@@ -487,6 +672,44 @@ public static partial class EpigeneticsAnalyzer
         if (bestDiff >= diff * 0.1) return Tier(30, 0.88, 12, 0.67, 7, 0);
         if (bestDiff > 0) return bestOver >= diff * 0.67 ? 6 : 2;
         return bestOver >= diff * 0.67 ? 1 : 0;
+    }
+
+
+    // Bismark calc_mapq, local branch (v0.24.2).
+    private static int BismarkMapqLocal(double scMin, int best, int? secondBest)
+    {
+        double diff = Math.Abs(scMin);
+        double bestOver = best - scMin;
+        if (secondBest is not { } second)
+        {
+            if (bestOver >= diff * 0.8) return 44;
+            if (bestOver >= diff * 0.7) return 42;
+            if (bestOver >= diff * 0.6) return 41;
+            if (bestOver >= diff * 0.5) return 36;
+            if (bestOver >= diff * 0.4) return 28;
+            if (bestOver >= diff * 0.3) return 24;
+            return 22;
+        }
+
+        double bestDiff = Math.Abs(Math.Abs((double)best) - Math.Abs((double)second));
+        bool perfect = bestOver == diff;
+        int Tier(int whenPerfect, int half, int otherwise)
+        {
+            if (perfect) return whenPerfect;
+            return bestOver >= diff * 0.5 ? half : otherwise;
+        }
+
+        if (bestDiff >= diff * 0.9) return 40;
+        if (bestDiff >= diff * 0.8) return 39;
+        if (bestDiff >= diff * 0.7) return 38;
+        if (bestDiff >= diff * 0.6) return 37;
+        if (bestDiff >= diff * 0.5) return Tier(35, 25, 20);
+        if (bestDiff >= diff * 0.4) return Tier(34, 21, 19);
+        if (bestDiff >= diff * 0.3) return Tier(33, 18, 16);
+        if (bestDiff >= diff * 0.2) return Tier(32, 17, 12);
+        if (bestDiff >= diff * 0.1) return Tier(31, 14, 9);
+        if (bestDiff > 0) return bestOver >= diff * 0.5 ? 11 : 2;
+        return bestOver >= diff * 0.5 ? 1 : 0;
     }
 
     #endregion

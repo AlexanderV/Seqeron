@@ -378,6 +378,24 @@ public static partial class ProteinMotifFinder
             }
         }
 
+        /// <summary>The profile of a single entry given on its own: <c>ID</c> and <c>AC</c> are optional. Null when the
+        /// block has no <c>MA</c> line, as a file header.</summary>
+        public PrositeEntry? BuildProfile()
+        {
+            if (_matrix.Length == 0)
+                return _id.Length == 0 ? null : throw new FormatException($"PROSITE entry {Label} has no MA line.");
+            if (_type.Length > 0 && _type != "MATRIX")
+                throw new FormatException($"PROSITE entry {Label} is a {_type}, not a MATRIX (profile) entry.");
+            return Create(PrositeEntryType.Profile, "");
+        }
+
+        private PrositeEntry Create(PrositeEntryType type, string pattern) =>
+            new(_accession, _id, type, string.Join(' ', _description), pattern, _documentation, _skipFlag, _taxonomicRange)
+            {
+                Matrix = _matrix.ToString(),
+                PostProcessing = string.Join('\n', _postProcessing),
+            };
+
         /// <summary>The entry closed at <paramref name="lineNumber"/>, or null for the file header.</summary>
         public PrositeEntry? Build(int lineNumber)
         {
@@ -403,12 +421,7 @@ public static partial class ProteinMotifFinder
             if (type == PrositeEntryType.Profile && _matrix.Length == 0)
                 throw Missing("MA line");
 
-            return new PrositeEntry(_accession, _id, type, string.Join(' ', _description), pattern,
-                _documentation, _skipFlag, _taxonomicRange)
-            {
-                Matrix = _matrix.ToString(),
-                PostProcessing = string.Join('\n', _postProcessing),
-            };
+            return Create(type, pattern);
 
             FormatException Missing(string what) =>
                 new(string.Create(CultureInfo.InvariantCulture, $"PROSITE entry {Label} that ends at line {lineNumber} has no {what}."));

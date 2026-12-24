@@ -314,11 +314,9 @@ public sealed class EpigeneticChromatinFuzzTests
         PredictChromatinState(0, 0, 0, 0, 0.9, 0)
             .Should().Be(ChromatinState.Repressed);
 
-        // H3K9me3 alone → ZNF/Rpts under the default Roadmap18 model (posterior 0.4412 vs Het 0.4156); legacy table: Het.
+        // H3K9me3 alone → ZNF/Rpts under the default Roadmap18 model (posterior 0.4412 vs Het 0.4156).
         PredictChromatinState(0, 0, 0, 0, 0, 0.9)
             .Should().Be(ChromatinState.ZnfRepeats);
-        PredictChromatinState(0, 0, 0, 0, 0, 0.9, method: EpigeneticsAnalyzer.ChromatinStateMethod.SignatureTable)
-            .Should().Be(ChromatinState.Heterochromatin);
 
         // H3K4me3 + H3K27me3 → BivalentPromoter (TssBiv) — INV-03 override.
         PredictChromatinState(0.9, 0, 0, 0, 0.9, 0)

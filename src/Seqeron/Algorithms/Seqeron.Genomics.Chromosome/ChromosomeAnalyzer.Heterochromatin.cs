@@ -31,8 +31,8 @@ public static partial class ChromosomeAnalyzer
         /// <summary>Gamma satellite, 220 bp.</summary>
         GammaSatellite,
 
-        /// <summary>Other satellites of human centromeres and acrocentric short arms: Dfam HSAT4, HSAT5, CER, D20S16, ACRO1,
-        /// SATR1, SATR2.</summary>
+        /// <summary>Other human satellites: Dfam HSAT4, HSAT5, CER, D20S16, ACRO1, SATR1, SATR2, SST1 and the families found in
+        /// CHM13 (Hoyt et al. 2022, Science 376:eabk3112), and the 125-bp satellite DYZ19 of chromosome Y.</summary>
         OtherCentromericSatellite,
 
         /// <summary>Telomeric repeat at a sequence end.</summary>
@@ -61,9 +61,9 @@ public static partial class ChromosomeAnalyzer
 
     /// <summary>
     /// Minimum percent identity for satellite 1A. Higher than <see cref="MinReferenceIdentityPercent"/>, because the AT-rich
-    /// part of the satellite 1B unit is 65-70 % identical to it.
+    /// part of the satellite 1B unit is 65-72 % identical to it.
     /// </summary>
-    private const double MinSatellite1AIdentityPercent = 70.0;
+    private const double MinSatellite1AIdentityPercent = 72.5;
 
     /// <summary>
     /// Minimum fraction of a region inside its copies. In the satellite 1B unit (3.6 kb) and in some satellite 3 arrays single
@@ -96,7 +96,7 @@ public static partial class ChromosomeAnalyzer
     /// <item>The sequence is split into copies of the alpha-satellite monomers
     /// (<see cref="LoadSuprachromosomalFamilyReference"/>) and the Dfam consensus sequences of the other satellites, on
     /// either strand, by the string decomposition behind <see cref="DecomposeAlphaSatellite"/>. Copies of at least 65 % identity
-    /// (70 % for satellite 1A) count.</item>
+    /// (72.5 % for satellite 1A) count.</item>
     /// <item>Copies of one class up to <paramref name="maxGap"/> apart form a region. Regions with less than 30 % in copies are
     /// dropped.</item>
     /// <item>The telomeres are those of <see cref="AnalyzeTelomeres"/> with its default settings.</item>
@@ -104,18 +104,18 @@ public static partial class ChromosomeAnalyzer
     /// rest of the sequence is a region too
     /// (<see cref="RepeatFinder.FindApproximateTandemRepeats(string, TandemRepeatsFinderParameters, int)"/>).</item>
     /// </list>
-    /// <para>Against the T2T annotation of CHM13 chromosomes 9, 19, 21, 22 and Y, sensitivity and precision per base are at least 95 %
-    /// and 97 % for alpha and beta satellite and satellites 1A, 1B, 2 and 3, 80 % and 97 % for gamma satellite, and 26 % and 90 % for
-    /// the other centromeric satellites.</para>
+    /// <para>Against the T2T annotation of the 19 CHM13 chromosomes that were not used to choose the limits, sensitivity and precision
+    /// per base are at least 94 % and 98 % for alpha, beta and gamma satellite and satellites 1A, 2 and 3, 98 % and 91 % for satellite
+    /// 1B, and 84 % and 80 % for the other satellites.</para>
     /// <para>Heterochromatin is a chromatin state. This method finds the DNA that carries constitutive heterochromatin; facultative
     /// heterochromatin and silenced transposons are not visible in a sequence, and the kinetochore part of an alpha-satellite
     /// array is not heterochromatic. For histone marks see <c>EpigeneticsAnalyzer</c>.</para>
     /// <para>Time grows with the sequence length: several minutes for a human chromosome.</para>
     /// </remarks>
     /// <param name="sequence">DNA sequence (case-insensitive). Null or empty → no regions.</param>
-    /// <param name="minRepeatLength">Minimum bases inside repeat copies of a region; telomeres have their own minimum. The default 3 kb
-    /// is calibrated on CHM13: short (CATTC)n and satellite 1B islands of chromosome arms stay below it. Lower it for single small
-    /// arrays, such as gamma satellite.</param>
+    /// <param name="minRepeatLength">Minimum bases inside repeat copies of a region; telomeres have their own minimum. The default 2 kb
+    /// is calibrated on CHM13: it keeps the small gamma-satellite arrays, while most (CATTC)n and satellite 1B islands of chromosome
+    /// arms stay below it.</param>
     /// <param name="maxGap">Largest distance in bp between neighbouring copies of a region. The default 5 kb is the merging distance
     /// of the T2T annotation of satellites 2 and 3.</param>
     /// <param name="minUnclassifiedLength">Also report tandem arrays of unknown families of at least this length in bp. Use it for
@@ -125,7 +125,7 @@ public static partial class ChromosomeAnalyzer
     /// <paramref name="minUnclassifiedLength"/> &lt; 1, or <paramref name="maxGap"/> &lt; 0.</exception>
     public static IReadOnlyList<HeterochromatinRegion> FindHeterochromatinRegions(
         string sequence,
-        int minRepeatLength = 3_000,
+        int minRepeatLength = 2_000,
         int maxGap = 5_000,
         int? minUnclassifiedLength = null)
     {
@@ -164,10 +164,17 @@ public static partial class ChromosomeAnalyzer
             int offset = chunk * chunkLength;
             string piece = upperSequence.Substring(offset, Math.Min(chunkLength, upperSequence.Length - offset));
             return MonomerDecomposer.Decompose(piece, references)
-                .Where(b => PercentIdentity(Oriented(piece, b.Start, b.End, b.IsReverseStrand), references[b.Monomer])
-                    >= (types[b.Monomer] == HeterochromatinType.HumanSatellite1A ? MinSatellite1AIdentityPercent : MinReferenceIdentityPercent))
+                .Where(b => IsSatelliteCopy(Oriented(piece, b.Start, b.End, b.IsReverseStrand), references[b.Monomer], types[b.Monomer]))
                 .Select(b => (offset + b.Start, offset + b.End, types[b.Monomer]));
         });
+    }
+
+    private static bool IsSatelliteCopy(string copy, string reference, HeterochromatinType type)
+    {
+        double minIdentity = type == HeterochromatinType.HumanSatellite1A ? MinSatellite1AIdentityPercent : MinReferenceIdentityPercent;
+
+        // Undetermined bases match nothing, also not those of a consensus.
+        return copy.Count(c => c == 'N') <= (1 - minIdentity / 100) * copy.Length && PercentIdentity(copy, reference) >= minIdentity;
     }
 
     private static IEnumerable<HeterochromatinRegion> MergeCopies(

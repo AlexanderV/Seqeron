@@ -7,7 +7,7 @@ Rigor (tool-only, provenance, cross-check, alpha caveat) is delegated to
 
 ## Parameter defaults (verify per tool doc)
 
-- `calculate_ani`: `fragmentSize` = 1000 nt (> 0) · `minFragmentIdentity` = 0.7. ANI is a
+- `calculate_ani`: `fragmentSize` = 1020 nt (> 0) · `minFragmentIdentity` = 0.3. ANI is a
   **fraction**; ~0.95 ≈ 70% DDH species boundary; returns **0** on empty / no qualifying fragment.
 - `find_orthologs`: `minIdentity` = 0.3 · `minCoverage` = 0.5 (5-mer Jaccard).
 - `find_reciprocal_best_hits`: `minIdentity` = 0.3, `minCoverage` = 0.5, `method` = `kmer` (or `protein_alignment` for amino-acid sequences, `maxEValue` = 1e-6).
@@ -15,7 +15,7 @@ Rigor (tool-only, provenance, cross-check, alpha caveat) is delegated to
 - `reversal_distance`: two **equal-length** integer permutations; result = the exact reversal distance (`signed` for stranded gene ids).
 - `find_conserved_clusters`: `minClusterSize` = 3 (≥ 2) · `maxGap` = 0 (common intervals; > 0 → gene teams).
   Needs ≥ 2 genomes.
-- `generate_dot_plot`: `wordSize` = 10 (≥ 1) · `stepSize` = 1 (≥ 1).
+- `generate_dot_plot`: `wordSize` = 10 (≥ 1) · `stepSize` = 1 (≥ 1) · `windowSize` = none (set, e.g. 10, for the scored mode) · `threshold` = 23.
 - `compare_genomes`: `minOrthologIdentity` = 0.3 · `minSyntenicBlockSize` = 5.
 - A `Gene` = `{ id, genomeId, start, end, strand, sequence? }`; `start`/`end` **0-based**.
   `sequence` is **required** for `find_orthologs` / `find_reciprocal_best_hits` / `compare_genomes`.
@@ -39,7 +39,7 @@ when chromosomes / assemblies / SV types (del/dup/transloc) are in play.
 
 **Goal.** Quantify how similar two genome sequences are and sanity-check the number visually.
 
-1. **[MCP]** `calculate_ani`(genome1Sequence, genome2Sequence, fragmentSize=1000, minFragmentIdentity=0.7)
+1. **[MCP]** `calculate_ani`(genome1Sequence, genome2Sequence, fragmentSize=1020, minFragmentIdentity=0.3)
    → `ani` (fraction). Interpret: ≥ ~0.95 → same species; lower → below the boundary.
 2. **[MCP]** `generate_dot_plot`(sequence1, sequence2, wordSize=10, stepSize=1) → `points`. A strong
    unbroken main diagonal corroborates high ANI; broken/off-diagonal runs hint at rearrangement.
@@ -49,9 +49,9 @@ when chromosomes / assemblies / SV types (del/dup/transloc) are in play.
 
 ```
 Provenance
-1) calculate_ani(g1,g2,fragmentSize=1000,minFragmentIdentity=0.7) → ani (ANIb, Goris 2007)
+1) calculate_ani(g1,g2,fragmentSize=1020,minFragmentIdentity=0.3) → ani (ANIb, Goris 2007)
 2) generate_dot_plot(g1,g2,wordSize=10,stepSize=1) → points (diagonal ↔ ani)
-Model floor: ANIb = ungapped fragment placement, ≥70% fragment coverage; fraction not percent.
+Model floor: ANIb = BLASTN-style fragment search, ≥70% fragment coverage; fraction not percent.
 Caveat: alpha — not for clinical use.
 ```
 

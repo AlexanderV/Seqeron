@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.FindHigherOrderRepeatCopies",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L392",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L414",
   "description": "Split an array into the copies of one higher-order repeat and show how each differs from the canonical unit: monomers deleted, duplicated in tandem or foreign to the unit. Takes monomers, monomerTypes and the canonicalUnit of one repeat from annotate_higher_order_repeats.",
   "inputSchema": {
     "type": "object",

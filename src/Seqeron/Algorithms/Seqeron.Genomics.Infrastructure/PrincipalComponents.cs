@@ -50,7 +50,7 @@ public static class PrincipalComponents
         double[][] vectors = Centre(observations, n, p, byRow);
         double[][] rotation = Orthogonalise(vectors);
 
-        double[] singular = vectors.Select(v => Math.Sqrt(Dot(v, v))).ToArray();
+        double[] singular = vectors.Select(v => Math.Sqrt(StatisticsHelper.DotProduct(v, v))).ToArray();
         int[] order = Enumerable.Range(0, singular.Length).OrderByDescending(k => singular[k]).ToArray();
         double total = singular.Sum(s => s * s);
         double negligible = Math.Max(n, p) * 2.220446049250313e-16 * singular.DefaultIfEmpty(0).Max();
@@ -102,7 +102,7 @@ public static class PrincipalComponents
     {
         int m = vectors.Length;
         var rotation = Enumerable.Range(0, m).Select(k => { var row = new double[m]; row[k] = 1; return row; }).ToArray();
-        double noise = 1e-30 * vectors.Sum(v => Dot(v, v));
+        double noise = 1e-30 * vectors.Sum(v => StatisticsHelper.DotProduct(v, v));
 
         bool rotated = true;
         for (int sweep = 0; rotated && sweep < MaxSweeps; sweep++)
@@ -112,8 +112,8 @@ public static class PrincipalComponents
             {
                 for (int b = a + 1; b < m; b++)
                 {
-                    double normA = Dot(vectors[a], vectors[a]), normB = Dot(vectors[b], vectors[b]);
-                    double inner = Dot(vectors[a], vectors[b]);
+                    double normA = StatisticsHelper.DotProduct(vectors[a], vectors[a]), normB = StatisticsHelper.DotProduct(vectors[b], vectors[b]);
+                    double inner = StatisticsHelper.DotProduct(vectors[a], vectors[b]);
                     if (normA <= noise || normB <= noise || Math.Abs(inner) <= RotationTolerance * Math.Sqrt(normA * normB))
                         continue;
 
@@ -142,12 +142,5 @@ public static class PrincipalComponents
     {
         double largest = loading.Max(Math.Abs);
         return loading.First(v => Math.Abs(v) >= largest * (1 - 1e-9)) < 0 ? -1 : 1;
-    }
-
-    private static double Dot(double[] a, double[] b)
-    {
-        double sum = 0;
-        for (int i = 0; i < a.Length; i++) sum += a[i] * b[i];
-        return sum;
     }
 }

@@ -360,7 +360,7 @@ public class IndexedFasta_Fetch_Tests
         });
     }
 
-    // S6 - the .fai of a BGZF file indexes the uncompressed text (ASSUMPTION A5: text streams only).
+    // S6 - the .fai of a BGZF file indexes the uncompressed text (the offsets are those of the text).
     [Test]
     public void Fetch_BgzfIndexOnDecompressedText_EqualsSamtools()
     {

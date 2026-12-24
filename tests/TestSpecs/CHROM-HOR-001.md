@@ -50,6 +50,7 @@
 | Group | Expected | Basis |
 |-------|----------|-------|
 | 15 CHM13 arrays | threshold, number of types, unit length, repeats, score | `hor_mining_oracle.py` (networkx, edlib) |
+| Default reference against a caller's reference | monomers start at AATCTGCAAG, the start of the published template; with `reference` at its own start | HiCAT `AlphaSat.fa` |
 | Monomeric and diverged arrays | no HOR | same script |
 | chr15 cascading 15-mer, 17.9 kb | 6 canonical copies, the 11-mer and the 4-mer variant | Glunčić et al. 2024, Fig. S3 |
 | Repeat inside some or most units | HOR found; nested repeat reported; canonical unit written out | Gao et al. 2023, eq. 2-4; hand-derived |

@@ -25,7 +25,7 @@ length, and the list of abnormalities.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.cs#L188](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L188)
+- Source: [ChromosomeAnalyzer.cs#L189](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L189)
 
 ## Input Schema
 
@@ -88,5 +88,5 @@ Three copies of `chr21` where diploid is expected.
 
 ## References
 
-- [ChromosomeAnalyzer.AnalyzeKaryotype](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L188)
+- [ChromosomeAnalyzer.AnalyzeKaryotype](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L189)
 - Aneuploidy terms by copy count (Wikipedia: Aneuploidy); sex-chromosome aneuploidies: PMC10491423.

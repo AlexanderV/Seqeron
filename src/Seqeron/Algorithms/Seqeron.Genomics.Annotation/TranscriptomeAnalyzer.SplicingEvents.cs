@@ -276,28 +276,13 @@ public static partial class TranscriptomeAnalyzer
     /// <summary>Index of the first entry with the value closest to <paramref name="value"/>; the smaller value wins a tie.</summary>
     private static int ClosestIndex(double[] sorted, double value)
     {
-        int next = LowerBound(sorted, value);
+        int next = SortedSearch.LowerBound(sorted, value);
         if (next == 0)
             return 0;
         double closest = next < sorted.Length && sorted[next] - value < value - sorted[next - 1]
             ? sorted[next]
             : sorted[next - 1];
-        return LowerBound(sorted, closest);
-    }
-
-    private static int LowerBound(double[] sorted, double value)
-    {
-        int low = 0, high = sorted.Length;
-        while (low < high)
-        {
-            int middle = low + (high - low) / 2;
-            if (sorted[middle] < value)
-                low = middle + 1;
-            else
-                high = middle;
-        }
-
-        return low;
+        return SortedSearch.LowerBound(sorted, closest);
     }
 
     private static double SumExpression(IReadOnlyList<string> transcripts, IReadOnlyDictionary<string, double> expression)

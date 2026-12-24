@@ -141,7 +141,8 @@ public static partial class ChromosomeAnalyzer
     /// <param name="End">Bin end (inclusive).</param>
     /// <param name="CopyNumber">Integer copy number.</param>
     /// <param name="LogRatio">log2(depth / baseline); −∞ for a bin without coverage.</param>
-    /// <param name="Confidence">Agreement of the observed depth ratio with the called copy number, 0–1.</param>
+    /// <param name="UnroundedCopyNumber">Copy number before rounding and capping (CNVkit <c>absolute_clonal</c>). Its distance
+    /// from <paramref name="CopyNumber"/> shows how well the bin fits the call.</param>
     public readonly record struct CopyNumberState(
         string Chromosome,
         int Start,
@@ -149,7 +150,7 @@ public static partial class ChromosomeAnalyzer
         int CopyNumber,
         // −∞ (a bin with zero depth) is written as the JSON literal "-Infinity" instead of failing serialization.
         [property: System.Text.Json.Serialization.JsonNumberHandling(System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals)] double LogRatio,
-        double Confidence);
+        double UnroundedCopyNumber);
 
     #endregion
 
@@ -332,17 +333,17 @@ public static partial class ChromosomeAnalyzer
     /// <remarks>
     /// The depths must keep the scale of <paramref name="expectedDiploidDepth"/>. Depths divided by their own mean or
     /// median carry no absolute scale and always give 2; use <see cref="EstimatePloidyFromSegmentedDepth"/> for those.
-    /// <c>Confidence</c> = max(0, 1 − 2·|2·ratio − ploidy|) is a linear distance-to-integer score (1 at an integer copy
-    /// number, 0 half-way between two or beyond the clamp). It is not a probability.
+    /// <c>UnroundedPloidy</c> is <c>2 · ratio</c> itself: near an integer the depth fits one ploidy, half-way between two it
+    /// fits neither, and a value beyond <paramref name="maxPloidy"/> shows that the call was clamped.
     /// </remarks>
-    /// <param name="normalizedDepths">Depths (finite, ≥ 0). Empty → (2, 0).</param>
+    /// <param name="normalizedDepths">Depths (finite, ≥ 0). Empty → (2, NaN).</param>
     /// <param name="expectedDiploidDepth">Depth of a diploid locus on the same scale (finite, &gt; 0).</param>
     /// <param name="maxPloidy">Upper clamp (≥ 1), default 8. Raise it for higher polyploids.</param>
     /// <exception cref="ArgumentNullException"><paramref name="normalizedDepths"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="expectedDiploidDepth"/> is not finite positive, or
     /// <paramref name="maxPloidy"/> &lt; 1.</exception>
     /// <exception cref="ArgumentException">A depth is NaN, infinite or negative (remove bins without data first).</exception>
-    public static (int PloidyLevel, double Confidence) DetectPloidy(
+    public static (int PloidyLevel, double UnroundedPloidy) DetectPloidy(
         IEnumerable<double> normalizedDepths,
         double expectedDiploidDepth = 1.0,
         int maxPloidy = 8)
@@ -356,13 +357,12 @@ public static partial class ChromosomeAnalyzer
         var depths = ToValidatedDepths(normalizedDepths, nameof(normalizedDepths));
 
         if (depths.Count == 0)
-            return (2, 0);
+            return (2, double.NaN);
 
         double copies = StatisticsHelper.Median(depths) / expectedDiploidDepth * 2;
         int ploidy = (int)Math.Clamp(Math.Round(copies), 1, maxPloidy);
-        double confidence = Math.Max(0, 1.0 - Math.Abs(copies - ploidy) * 2);
 
-        return (ploidy, confidence);
+        return (ploidy, copies);
     }
 
     private static List<double> ToValidatedDepths(IEnumerable<double> depths, string paramName)
@@ -485,14 +485,18 @@ public static partial class ChromosomeAnalyzer
     /// The 3' scan does not enter an accepted 5' tract (seqtk's <c>st</c>).</para>
     /// <para>Seqeron extensions (not in seqtk): the scan is additionally confined to
     /// <paramref name="searchLength"/> bases from each end; presence is gated by the tract length
-    /// (<paramref name="minTelomereLength"/>) instead of seqtk's min score (default 300);
+    /// (<paramref name="minTelomereLength"/>, 300 bp as in teloscope <c>--min-block-length</c>) instead of seqtk's min score
+    /// (also 300);
     /// <c>RepeatPurity</c> = motif hits / scored positions inside the reported tract (derived from the
     /// same score profile: purity = (maxScore + p·scored) / ((1 + p)·scored)); rotations of the
     /// <paramref name="variantRepeats"/> can count as hits too. The proximal part of human telomeres contains TCAGGG,
     /// TGAGGG and TTGGGG units (Baird et al. 1995, EMBO J 14:5433), which seqtk scores as misses.</para>
     /// <para><c>IsCriticallyShort</c> looks at every measured tract, also one below
     /// <paramref name="minTelomereLength"/>, because the shortest telomere decides (Hemann et al. 2001, Cell 107:67). An
-    /// end without any tract is not assessed: the sequence may simply not reach the chromosome end.</para>
+    /// end without any tract is not assessed: the sequence may simply not reach the chromosome end. The default 3000 bp is the
+    /// limit below which HT Q-FISH studies of human blood count a telomere as short (e.g. Sanchez-Vazquez et al. 2021, Aging
+    /// 13:1); it is no limit of function: telomeres that had fused kept at most 12.8 repeats (Capper et al. 2007, Genes Dev
+    /// 21:2495).</para>
     /// </remarks>
     /// <param name="chromosomeName">Name copied to the result.</param>
     /// <param name="sequence">Chromosome sequence (5'→3', top strand). Null/empty → no telomeres.</param>
@@ -512,7 +516,7 @@ public static partial class ChromosomeAnalyzer
         string sequence,
         string telomereRepeat = "TTAGGG",
         int searchLength = 10000,
-        int minTelomereLength = 500,
+        int minTelomereLength = 300,
         int criticalLength = 3000,
         int penalty = 1,
         int maxDrop = 2000,
@@ -529,62 +533,17 @@ public static partial class ChromosomeAnalyzer
         if (penalty < 0) penalty = -penalty; // seqtk: if (penalty < 0) penalty = -penalty
         sequence = SequenceCase.ToUpperAscii(sequence);
         int n = sequence.Length;
-        int k = telomereRepeat.Length;
         int window = Math.Min(Math.Max(searchLength, 0), n);
 
         var rotations3 = Rotations(units);
         var rotations5 = Rotations(units.Select(DnaSequence.GetReverseComplementString));
 
-        // 5' end: k-mer ending at i vs rotations of RC(motif) (CCCTAA for TTAGGG).
-        long score = 0, max = 0;
-        int maxI = -1, run = 0, hits = 0, hitsAtMax = 0;
-        for (int i = 0; i < window; i++)
-        {
-            bool hit = false;
-            if (IsAcgt(sequence[i]))
-            {
-                if (++run >= k && rotations5.Contains(sequence.Substring(i - k + 1, k)))
-                    hit = true;
-            }
-            else run = 0;
-
-            if (i >= k)
-            {
-                score += hit ? 1 : -penalty;
-                if (hit) hits++;
-            }
-            if (score > max) { max = score; maxI = i; hitsAtMax = hits; }
-            else if (max - score > maxDrop) break;
-        }
-        int length5 = max > 0 ? maxI + 1 : 0;
-        int scored5 = max > 0 ? maxI - k + 1 : 0;
-        double purity5 = scored5 > 0 ? hitsAtMax / (double)scored5 : 0;
+        var (length5, purity5) = ScanTelomere(sequence, rotations5, fromStart: true, window, penalty, maxDrop);
         bool has5Prime = length5 >= minTelomereLength && length5 > 0;
 
-        // 3' end: k-mer starting at i vs rotations of the motif; do not enter an accepted 5' tract.
+        // The scan from the 3' end does not enter an accepted 5' tract.
         int stop = Math.Max(has5Prime ? length5 : 0, n - window);
-        score = 0; max = 0; maxI = -1; run = 0; hits = 0; hitsAtMax = 0;
-        for (int i = n - 1; i >= stop; i--)
-        {
-            bool hit = false;
-            if (IsAcgt(sequence[i]))
-            {
-                if (++run >= k && rotations3.Contains(sequence.Substring(i, k)))
-                    hit = true;
-            }
-            else run = 0;
-
-            if (n - i >= k)
-            {
-                score += hit ? 1 : -penalty;
-                if (hit) hits++;
-            }
-            if (score > max) { max = score; maxI = i; hitsAtMax = hits; }
-            else if (max - score > maxDrop) break;
-        }
-        int length3 = max > 0 ? n - maxI : 0;
-        int scored3 = max > 0 ? n - maxI - k + 1 : 0;
-        double purity3 = scored3 > 0 ? hitsAtMax / (double)scored3 : 0;
+        var (length3, purity3) = ScanTelomere(sequence, rotations3, fromStart: false, n - stop, penalty, maxDrop);
         bool has3Prime = length3 >= minTelomereLength && length3 > 0;
 
         bool isCritical = (length5 > 0 && length5 < criticalLength) ||
@@ -596,6 +555,33 @@ public static partial class ChromosomeAnalyzer
             has3Prime, length3,
             purity5, purity3,
             isCritical);
+    }
+
+    // Best-scoring tract at one end, and the fraction of its scored k-mers that are repeats. A k-mer is scored where its base
+    // farthest from the end is reached; as in seqtk, the outermost k-mer is scored at the 3' end only.
+    private static (int Length, double Purity) ScanTelomere(
+        string sequence, HashSet<string> rotations, bool fromStart, int count, int penalty, int maxDrop)
+    {
+        int k = rotations.First().Length;
+        int firstScored = fromStart ? k : k - 1;
+        long score = 0, max = 0;
+        int best = -1, run = 0, hits = 0, hitsAtBest = 0;
+        for (int distance = 0; distance < count; distance++)
+        {
+            int i = fromStart ? distance : sequence.Length - 1 - distance;
+            run = IsAcgt(sequence[i]) ? run + 1 : 0;
+            bool hit = run >= k && rotations.Contains(sequence.Substring(fromStart ? i - k + 1 : i, k));
+            if (distance >= firstScored)
+            {
+                score += hit ? 1 : -penalty;
+                if (hit) hits++;
+            }
+
+            if (score > max) (max, best, hitsAtBest) = (score, distance, hits);
+            else if (max - score > maxDrop) break;
+        }
+
+        return max > 0 ? (best + 1, hitsAtBest / (double)(best - firstScored + 1)) : (0, 0);
     }
 
     private static bool IsAcgt(char c) => c is 'A' or 'C' or 'G' or 'T';
@@ -639,14 +625,13 @@ public static partial class ChromosomeAnalyzer
     /// <see cref="EstimateTelomereLengthFromCalibration"/> for those.
     /// </remarks>
     /// <param name="tsRatio">T/S ratio of the sample (finite, ≥ 0).</param>
-    /// <param name="referenceRatio">T/S ratio of the reference DNA (finite, &gt; 0).</param>
-    /// <param name="referenceLength">Telomere length of the reference DNA in bp (finite, &gt; 0). The default 7000 is only a
-    /// placeholder; use the length measured for the reference DNA of the assay.</param>
+    /// <param name="referenceRatio">T/S ratio of the reference DNA (finite, &gt; 0); 1 when the ratios are relative to it.</param>
+    /// <param name="referenceLength">Telomere length measured for the reference DNA of the assay, in bp (finite, &gt; 0).</param>
     /// <exception cref="ArgumentOutOfRangeException">An argument is out of range.</exception>
     public static double EstimateTelomereLengthFromTSRatio(
         double tsRatio,
-        double referenceRatio = 1.0,
-        double referenceLength = 7000)
+        double referenceRatio,
+        double referenceLength)
     {
         RequireTsRatio(tsRatio);
         RequireFinitePositive(referenceRatio, nameof(referenceRatio));
@@ -713,7 +698,7 @@ public static partial class ChromosomeAnalyzer
     /// curve follow the copy number itself.</para>
     /// <para>Bins are called independently. Mappability bias is not corrected; leave out positions in assembly gaps
     /// beforehand, because zero depth is called as copy number 0. A bin or chromosome without observations gives no state.
-    /// <c>Confidence</c> = 1 − min(1, |ratio implied by the call − 2^v|) is a distance score, not a probability.</para>
+    /// The unrounded copy number is returned with every call, as CNVkit computes it.</para>
     /// </remarks>
     /// <param name="depthData">Depth observations; position ≥ 0, depth finite and ≥ 0. Empty → no states.</param>
     /// <param name="medianDepth">Depth at which a chromosome has <paramref name="ploidy"/> copies, usually the median depth
@@ -871,17 +856,13 @@ public static partial class ChromosomeAnalyzer
             double copies = CopyNumberMath.Log2RatioToAbsolute(logRatio, ploidy, normalCopies, purity);
             int copyNumber = (int)Math.Min(Math.Round(copies), maxCopyNumber);
 
-            double impliedRatio = (purity * copyNumber + (1.0 - purity) * normalCopies) / ploidy;
-            double observedRatio = Math.Pow(2, logRatio);
-            double confidence = 1.0 - Math.Min(1.0, Math.Abs(impliedRatio - observedRatio));
-
             yield return new CopyNumberState(
                 chromosome,
                 index * binSize,
                 (int)Math.Min((index + 1L) * binSize - 1, int.MaxValue),
                 copyNumber,
                 logRatio,
-                confidence);
+                copies);
         }
     }
 

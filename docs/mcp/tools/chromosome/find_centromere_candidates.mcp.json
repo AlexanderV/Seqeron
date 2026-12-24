@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ChromosomeAnalyzer.FindCentromereCandidates",
-  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Centromere.cs#L201",
+  "docRef": "Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Centromere.cs#L206",
   "description": "Candidate centromeric regions of one or more chromosomes, best first: the arrays of the most abundant tandem repeats (Melters et al. 2013; limits of quarTeT CentroMiner). Give all chromosomes of a genome together, since repeats are ranked by their abundance in the whole input. Takes minutes for tens of megabases.",
   "inputSchema": {
     "type": "object",
@@ -115,7 +115,7 @@
             "repeatCoverage"
           ]
         },
-        "description": "{ chromosome, start, end, monomer, repeatLength, familyLength, length, repeatCoverage }: 0-based, end exclusive; repeatLength bases of the region inside arrays, familyLength bases of the family in the whole input."
+        "description": "{ chromosome, start, end, monomer, repeatLength, familyLength, length, repeatCoverage }: 0-based, end exclusive; repeatLength bases of the region inside arrays and other copies of the monomer, familyLength bases inside arrays of the family in the whole input."
       }
     },
     "required": [

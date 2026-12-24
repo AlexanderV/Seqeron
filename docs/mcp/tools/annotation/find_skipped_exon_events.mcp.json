@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "TranscriptomeAnalyzer.FindSkippedExonEvents",
-  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1079",
+  "docRef": "Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1008",
   "description": "Compute Percent Spliced In (PSI) of skipped-exon events from inclusion and skipping read counts: I/(I+S), or the rMATS length-normalized (I/lI)/(I/lI+S/lS) for exons that carry both effective lengths. Exons without reads are left out.",
   "inputSchema": {
     "type": "object",

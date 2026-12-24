@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "VariantAnnotator.AnnotateRegulatoryElements",
   "docRef": "Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1287",
-  "description": "Find regulatory regions overlapping a variant.",
+  "description": "Find regulatory regions overlapping a variant, with Ensembl VEP regulatory / motif consequence terms.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -31,7 +31,7 @@
             "chromosome": { "type": "string" },
             "start": { "type": "integer" },
             "end": { "type": "integer" },
-            "type": { "type": "string", "description": "promoter/enhancer/silencer/etc." },
+            "type": { "type": "string", "description": "promoter/enhancer/silencer/etc.; motif_feature, MotifFeature or TFBS for a TF motif" },
             "cellType": { "type": ["string", "null"] },
             "score": { "type": ["number", "null"] },
             "transcriptionFactors": { "type": "array", "items": { "type": "string" } }
@@ -56,7 +56,8 @@
             "featureType": { "type": "string" },
             "cellType": { "type": ["string", "null"] },
             "score": { "type": ["number", "null"] },
-            "transcriptionFactors": { "type": "array", "items": { "type": "string" } }
+            "transcriptionFactors": { "type": "array", "items": { "type": "string" } },
+            "consequences": { "type": "array", "items": { "type": "string" } }
           },
           "required": ["chromosome", "start", "end", "featureType", "transcriptionFactors"]
         }
@@ -78,7 +79,7 @@
           { "chromosome": "chr1", "start": 200, "end": 300, "type": "enhancer", "transcriptionFactors": [] }
         ]
       },
-      "output": { "annotations": [ { "chromosome": "chr1", "start": 50, "end": 150, "featureType": "promoter" } ] }
+      "output": { "annotations": [ { "chromosome": "chr1", "start": 50, "end": 150, "featureType": "promoter", "consequences": ["RegulatoryRegionVariant"] } ] }
     },
     {
       "name": "No overlap",

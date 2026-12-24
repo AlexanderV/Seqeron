@@ -88,6 +88,27 @@ public static partial class EpigeneticsAnalyzer
 
         /// <summary>Also return the pileup, lambda and score track (<c>-B</c> plus <c>bdgcmp -m ppois qpois</c>).</summary>
         public bool IncludeTrack { get; init; }
+
+        /// <summary>Split every peak at its sub-peak summits (<c>--call-summits</c>); the smoothing length is the minimum peak length.</summary>
+        public bool CallSummits { get; init; }
+
+        /// <summary>
+        /// Call broad regions (<c>--broad</c>): strong regions (the <see cref="QValueCutoff"/> / <see cref="PValueCutoff"/>) linked through weak
+        /// regions (<see cref="BroadCutoff"/>) across gaps up to four times <see cref="MaxGap"/>. Not combinable with <see cref="CallSummits"/>.
+        /// </summary>
+        public bool Broad { get; init; }
+
+        /// <summary>Cut-off of the weak regions (<c>--broad-cutoff</c>): a q-value, or a p-value when <see cref="PValueCutoff"/> is set.</summary>
+        public double BroadCutoff { get; init; } = 0.1;
+
+        /// <summary>Also return the cut-off analysis table (<c>--cutoff-analysis</c>).</summary>
+        public bool CutoffAnalysis { get; init; }
+
+        /// <summary>Balance the libraries by random sampling instead of scaling (<c>--down-sample</c>); needs a control.</summary>
+        public bool DownSample { get; init; }
+
+        /// <summary>Seed of <see cref="DownSample"/> (<c>--seed</c>, ≥ 0); <c>null</c> draws a random one (MACS3: not reproducible).</summary>
+        public int? Seed { get; init; }
     }
 
     /// <summary>A narrow peak (MACS3 narrowPeak record); scores are single precision as in MACS3.</summary>
@@ -100,7 +121,49 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="PValueScore">−log10 Poisson p-value at the summit.</param>
     /// <param name="QValueScore">−log10 q-value at the summit.</param>
     public readonly record struct CalledPeak(
-        string Chromosome, int Start, int End, int Summit, float Pileup, float FoldEnrichment, float PValueScore, float QValueScore);
+        string Chromosome, int Start, int End, int Summit, float Pileup, float FoldEnrichment, float PValueScore, float QValueScore)
+    {
+        /// <summary>The narrowPeak number (1-based over the whole result): the summits of one region (equal end) share it.</summary>
+        public int PeakNumber { get; init; }
+
+        /// <summary>Letters of a summit of a multi-summit region (<c>a</c>, <c>b</c>, …, <c>aa</c>); empty for a region with one summit.</summary>
+        public string SubpeakLetters { get => field ?? ""; init; }
+
+        /// <summary>The narrowPeak name suffix of MACS3: <c>"{PeakNumber}{SubpeakLetters}"</c>, e.g. <c>4a</c>.</summary>
+        public string PeakId => PeakNumber.ToString(System.Globalization.CultureInfo.InvariantCulture) + SubpeakLetters;
+    }
+
+    /// <summary>A broad region (MACS3 broadPeak / gappedPeak record); scores are the length-weighted means over the region.</summary>
+    /// <param name="Chromosome">Sequence name.</param>
+    /// <param name="Start">0-based start (of the weak region).</param>
+    /// <param name="End">0-based exclusive end.</param>
+    /// <param name="Pileup">Mean treatment pileup.</param>
+    /// <param name="FoldEnrichment">Mean (pileup + 1) / (lambda + 1).</param>
+    /// <param name="PValueScore">Mean −log10 p-value.</param>
+    /// <param name="QValueScore">Mean −log10 q-value (also the region score).</param>
+    /// <param name="ThickStart">Start of the strong part (the first strong region, or <see cref="Start"/> when none or flush).</param>
+    /// <param name="ThickEnd">End of the strong part.</param>
+    /// <param name="BlockSizes">gappedPeak block sizes: the strong regions plus 1-bp blocks that anchor the weak region.</param>
+    /// <param name="BlockStarts">gappedPeak block starts relative to <see cref="Start"/>.</param>
+    public sealed record BroadPeak(
+        string Chromosome, int Start, int End, float Pileup, float FoldEnrichment, float PValueScore, float QValueScore,
+        int ThickStart, int ThickEnd, IReadOnlyList<int> BlockSizes, IReadOnlyList<int> BlockStarts)
+    {
+        /// <summary>The broadPeak number (1-based over the whole result).</summary>
+        public int PeakNumber { get; init; }
+
+        /// <summary>The narrowPeak/broadPeak score column for the q-value score: <c>int(10 × q-score)</c>.</summary>
+        public int Score => (int)(10.0 * QValueScore);
+    }
+
+    /// <summary>One row of the cut-off analysis (<c>--cutoff-analysis</c>): peaks that a −log10 p cut-off would call.</summary>
+    /// <param name="PValueScore">The −log10 p-value cut-off (0.3 … 9.9 in steps of 0.3).</param>
+    /// <param name="QValueScore">The q-score of that p-score.</param>
+    /// <param name="PeakCount">Number of regions (≥ minimum length, gaps ≤ the maximum gap) over all chromosomes.</param>
+    /// <param name="TotalLength">Their total length in bp.</param>
+    /// <param name="AverageLength">Mean region length.</param>
+    public readonly record struct CutoffAnalysisRow(
+        double PValueScore, float QValueScore, long PeakCount, long TotalLength, double AverageLength);
 
     /// <summary>One segment of the treatment / control-lambda track with its scores.</summary>
     public readonly record struct PeakTrackSegment(
@@ -121,7 +184,20 @@ public static partial class EpigeneticsAnalyzer
         long TreatmentTotal,
         long ControlTotal,
         IReadOnlyList<int> AlternativeFragmentSizes,
-        IReadOnlyList<PeakTrackSegment> Track);
+        IReadOnlyList<PeakTrackSegment> Track)
+    {
+        /// <summary>Broad regions of <see cref="PeakCallingOptions.Broad"/> mode (then <see cref="Peaks"/> is empty), ordered as MACS3 writes them.</summary>
+        public IReadOnlyList<BroadPeak> BroadPeaks { get; init; } = Array.Empty<BroadPeak>();
+
+        /// <summary>The cut-off analysis table when <see cref="PeakCallingOptions.CutoffAnalysis"/> is set; only cut-offs that call a region are listed.</summary>
+        public IReadOnlyList<CutoffAnalysisRow> CutoffAnalysis { get; init; } = Array.Empty<CutoffAnalysisRow>();
+
+        /// <summary>Treatment reads (fragments) that entered the scoring (after <see cref="PeakCallingOptions.DownSample"/>); equals <see cref="TreatmentTotal"/> otherwise.</summary>
+        public long UsedTreatmentTotal { get; init; }
+
+        /// <summary>Control reads (fragments) that entered the scoring.</summary>
+        public long UsedControlTotal { get; init; }
+    }
 
     // Per chromosome: single-end = sorted 5' ends per strand; paired-end = sorted fragments (Plus = starts, Minus = ends, paired by index).
     private sealed record TagSet(int[] Plus, int[] Minus);
@@ -142,8 +218,10 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="control">Control reads, or <c>null</c>. With a control only chromosomes present in both are processed (MACS).</param>
     /// <param name="options">Options; <c>null</c> = MACS defaults.</param>
     /// <remarks>
-    /// Matches <c>macs3 callpeak</c> 3.1.0 with BED / BEDPE input (narrow peaks). Not covered: <c>--broad</c>, <c>--call-summits</c>,
-    /// <c>--down-sample</c> and file formats (parse alignments first).
+    /// Matches <c>macs3 callpeak</c> 3.1.0 with BED / BEDPE input, including <c>--call-summits</c> (sub-peak summits by Savitzky–Golay
+    /// smoothing), <c>--broad</c> (strong regions linked through weak ones), <c>--cutoff-analysis</c> and <c>--down-sample --seed</c>
+    /// (<see cref="PeakCallingOptions"/>). Alignment files are parsed by <see cref="ParseBedReads"/>, <see cref="ParseBedpeFragments"/> and
+    /// <see cref="ParseSamReads"/>. Not covered: <c>--ratio</c>, <c>--SPMR</c>, ELAND/Bowtie/FRAG formats; BAM is parsed elsewhere.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="treatment"/> is null.</exception>
     /// <exception cref="ArgumentException">No treatment or control reads, an invalid interval, or windows inconsistent with d.</exception>
@@ -185,7 +263,14 @@ public static partial class EpigeneticsAnalyzer
         else
             d = ModelFragmentSize(treat, treatTotal, tagSize, options, out alternatives);
 
-        var (treatScale, lambdaBg, controlWindows) = LambdaWindows(treat, ctrl, treatTotal, controlTotal, d, options);
+        // --down-sample: the larger library is sampled down after the model is built; MACS then scales to the treatment (tocontrol = False).
+        bool sampled = options.DownSample && ctrl is not null;
+        if (sampled)
+            DownSampleLibraries(treat, ctrl!, treatTotal, controlTotal, options);
+        long usedTreatTotal = TagTotal(treat, options.PairedEnd);
+        long usedControlTotal = ctrl is null ? 0 : TagTotal(ctrl, options.PairedEnd);
+
+        var (treatScale, lambdaBg, controlWindows) = LambdaWindows(treat, ctrl, usedTreatTotal, usedControlTotal, d, options, sampled);
 
         var chromosomes = treat.Keys
             .Where(c => ctrl is null || ctrl.ContainsKey(c))
@@ -235,6 +320,12 @@ public static partial class EpigeneticsAnalyzer
             }
             pScores.Add(scores);
         }
+        // __pre_computes (--cutoff-analysis) enters its cut-offs into the length table (with length 0) before the q-values are ranked.
+        if (options.CutoffAnalysis)
+        {
+            foreach (float cutoffScore in CutoffAnalysisScores)
+                lengths.TryAdd(cutoffScore, 0);
+        }
         var qTable = QScoreTableOf(lengths);
 
         bool useP = options.PValueCutoff is not null;
@@ -242,46 +333,72 @@ public static partial class EpigeneticsAnalyzer
         int minLength = options.MinLength ?? (int)d;
         int maxGap = options.MaxGap is > 0 ? options.MaxGap.Value : tagSize;
 
-        var peaks = new List<CalledPeak>();
         var segments = new List<PeakTrackSegment>();
-        for (int c = 0; c < tracks.Count; c++)
+        if (options.IncludeTrack)
         {
-            var (chromosome, ends, treatValues, lambdaValues) = tracks[c];
-            var p = pScores[c];
-            var above = new List<int>();
-            for (int i = 0; i < ends.Length; i++)
+            for (int c = 0; c < tracks.Count; c++)
             {
-                if ((useP ? p[i] : qTable[p[i]]) > cutoff)
-                    above.Add(i);
-                if (options.IncludeTrack)
-                    segments.Add(new PeakTrackSegment(chromosome, i == 0 ? 0 : ends[i - 1], ends[i], treatValues[i], lambdaValues[i], p[i], qTable[p[i]]));
-            }
-
-            int group = 0;
-            for (int k = 1; k <= above.Count; k++)
-            {
-                if (k < above.Count && ends[above[k] - 1] - ends[above[k - 1]] <= maxGap)
-                    continue;
-
-                int first = above[group];
-                int start = first > 0 ? ends[first - 1] : 0;
-                int end = ends[above[k - 1]];
-                if (end - start >= minLength)
+                var (chromosome, ends, treatValues, lambdaValues) = tracks[c];
+                for (int i = 0; i < ends.Length; i++)
                 {
-                    int summit = SummitSegment(treatValues, above, group, k);
-                    int summitStart = summit > 0 ? ends[summit - 1] : 0;
-                    float fold = (float)((treatValues[summit] + 1.0) / (lambdaValues[summit] + 1.0));
-                    if (fold >= (float)options.FoldEnrichmentCutoff)
-                    {
-                        peaks.Add(new CalledPeak(chromosome, start, end, (int)(((long)summitStart + ends[summit]) / 2),
-                            treatValues[summit], fold, p[summit], qTable[p[summit]]));
-                    }
+                    int segmentStart = i == 0 ? 0 : ends[i - 1];
+                    segments.Add(new PeakTrackSegment(chromosome, segmentStart, ends[i], treatValues[i], lambdaValues[i], pScores[c][i], qTable[pScores[c][i]]));
                 }
-                group = k;
             }
         }
 
-        return new PeakCallingResult(peaks, d, tagSize, treatTotal, controlTotal, alternatives, segments);
+        IReadOnlyList<CutoffAnalysisRow> analysis = Array.Empty<CutoffAnalysisRow>();
+        if (options.CutoffAnalysis)
+            analysis = AnalyseCutoffs(tracks.Select(t => t.Ends).ToList(), pScores, qTable, options.Broad ? maxGap * 4 : maxGap, minLength);
+
+        var peaks = new List<CalledPeak>();
+        var broadPeaks = new List<BroadPeak>();
+        if (options.Broad)
+        {
+            float weakCutoff = (float)-(Math.Log(options.BroadCutoff) / Math.Log(10));
+            broadPeaks = CallBroadRegions(tracks, pScores, qTable, useP, cutoff, weakCutoff, minLength, maxGap, options.FoldEnrichmentCutoff);
+        }
+        else
+        {
+            for (int c = 0; c < tracks.Count; c++)
+            {
+                var (chromosome, ends, treatValues, lambdaValues) = tracks[c];
+                var p = pScores[c];
+                var above = new List<int>();
+                for (int i = 0; i < ends.Length; i++)
+                {
+                    if ((useP ? p[i] : qTable[p[i]]) > cutoff)
+                        above.Add(i);
+                }
+
+                int group = 0;
+                for (int k = 1; k <= above.Count; k++)
+                {
+                    if (k < above.Count && ends[above[k] - 1] - ends[above[k - 1]] <= maxGap)
+                        continue;
+
+                    var content = new List<RegionSegment>(k - group);
+                    for (int g = group; g < k; g++)
+                    {
+                        int ti = above[g];
+                        content.Add(new RegionSegment(ti > 0 ? ends[ti - 1] : 0, ends[ti], treatValues[ti], lambdaValues[ti], ti));
+                    }
+                    CloseNarrowRegion(peaks, chromosome, content, p, qTable, minLength, options.CallSummits);
+                    group = k;
+                }
+            }
+
+            float feCutoff = (float)options.FoldEnrichmentCutoff;
+            peaks = NumberNarrowPeaks(peaks.Where(x => x.FoldEnrichment >= feCutoff));
+        }
+
+        return new PeakCallingResult(peaks, d, tagSize, treatTotal, controlTotal, alternatives, segments)
+        {
+            BroadPeaks = broadPeaks,
+            CutoffAnalysis = analysis,
+            UsedTreatmentTotal = usedTreatTotal,
+            UsedControlTotal = usedControlTotal,
+        };
     }
 
     private static void ValidatePeakOptions(PeakCallingOptions o)
@@ -301,6 +418,12 @@ public static partial class EpigeneticsAnalyzer
             throw new ArgumentOutOfRangeException(nameof(o), "KeepDuplicates and TagSize must be >= 1; MinLength and MaxGap >= 0.");
         if (o.PairedEnd && o.Shift != 0)
             throw new ArgumentException("A shift cannot be applied to paired-end fragments.", nameof(o));
+        if (o.Broad && o.CallSummits)
+            throw new ArgumentException("Broad cannot be combined with CallSummits (macs3: --broad can't be combined with --call-summits).", nameof(o));
+        if (!(o.BroadCutoff > 0))
+            throw new ArgumentOutOfRangeException(nameof(o), "BroadCutoff must be positive.");
+        if (o.Seed is < 0)
+            throw new ArgumentOutOfRangeException(nameof(o), "Seed must be >= 0 (or null).");
     }
 
     private static Dictionary<string, TagSet> BuildTags(List<ReadInterval> reads, bool pairedEnd, string parameterName)
@@ -394,7 +517,8 @@ public static partial class EpigeneticsAnalyzer
         long treatTotal,
         long controlTotal,
         double d,
-        PeakCallingOptions o)
+        PeakCallingOptions o,
+        bool scaleToTreatment)
     {
         var windows = new List<(double, float)>();
         double fragmentLength = o.PairedEnd ? treat.Values.Sum(t => t.Plus.Zip(t.Minus).Sum(p => (long)p.Second - p.First)) : 0;
@@ -418,7 +542,7 @@ public static partial class EpigeneticsAnalyzer
         // MACS keeps the control sum in an integer (`control_sum: cython.long`): the paired-end product is truncated.
         double controlSum = o.PairedEnd ? Math.Floor(controlReads * (double)(float)(fragmentLength / treatTotal)) : controlTotal * d;
         double ratio = treatSum / controlSum;
-        bool toControl = o.ScaleToLarge ? treatTotal <= controlReads : treatTotal > controlReads;
+        bool toControl = !scaleToTreatment && (o.ScaleToLarge ? treatTotal <= controlReads : treatTotal > controlReads);
 
         float lambdaBg = (float)((toControl ? controlSum : treatSum) / o.EffectiveGenomeSize);
         float treatScale = toControl ? (float)(1 / ratio) : 1f;
@@ -606,7 +730,8 @@ public static partial class EpigeneticsAnalyzer
     }
 
     // __cal_pvalue_qvalue_table: q = p + log10(rank) - log10(N) over the length-weighted p-scores, monotone, floored at 0; float32.
-    private static Dictionary<float, float> QScoreTableOf(Dictionary<float, long> lengths)
+    // singlePrecisionRank: ScoreTrackII.make_pq_table (bdgcmp) holds the rank in a float32, CallerFromAlignments in a long.
+    private static Dictionary<float, float> QScoreTableOf(Dictionary<float, long> lengths, bool singlePrecisionRank = false)
     {
         var table = new Dictionary<float, float>(lengths.Count);
         var scores = lengths.Keys.OrderByDescending(p => p).ToArray();
@@ -614,11 +739,12 @@ public static partial class EpigeneticsAnalyzer
         float f = (float)-Math.Log10(total);
         float previous = 2147483647f;
         long rank = 1;
+        float rankSingle = 1f;
         int i = 0;
         for (; i < scores.Length - 1; i++)
         {
             float v = scores[i];
-            float q = (float)(v + (Math.Log10(rank) + f));
+            float q = (float)(v + (Math.Log10(singlePrecisionRank ? rankSingle : rank) + f));
             if (q > previous)
                 q = previous;
             if (q <= 0)
@@ -626,33 +752,12 @@ public static partial class EpigeneticsAnalyzer
             table[v] = q;
             previous = q;
             rank += lengths[v];
+            rankSingle += (float)lengths[v];
         }
         // MACS sets the remaining scores — always including the lowest — to 0.
         for (; i < scores.Length; i++)
             table[scores[i]] = 0f;
         return table;
-    }
-
-    // __close_peak_region: the lower middle one of the above-cut-off segments tied for the maximum pileup.
-    private static int SummitSegment(float[] treat, List<int> above, int from, int to)
-    {
-        float maximum = 0;
-        var tied = new List<int>();
-        for (int k = from; k < to; k++)
-        {
-            float value = treat[above[k]];
-            if (maximum == 0 || maximum < value)
-            {
-                tied.Clear();
-                tied.Add(above[k]);
-                maximum = value;
-            }
-            else if (maximum == value)
-            {
-                tied.Add(above[k]);
-            }
-        }
-        return tied[(tied.Count + 1) / 2 - 1];
     }
 
     #endregion

@@ -15,12 +15,16 @@
     <EmbeddedResource Include="TestData\Profile\*.jsonl.gz" />
     <!-- PROTMOTIF-PROSITE-001: prosite.dat excerpt (attribution in the file) and the ps_scan.pl hits on it. -->
     <EmbeddedResource Include="TestData\Prosite\*" />
+    <!-- PROTMOTIF-SP-001: EMBOSS sigcleave 6.6.0 reports on short upstream sequences (tools/review/oracles/B14/signal_peptide_sigcleave_oracle.py). -->
+    <EmbeddedResource Include="TestData\SignalPeptide\sigcleave_truncated_windows.tsv" />
     <!-- NEO-PROTEIN-001 (B30): varcode/pyensembl oracle corpora; tools/review/oracles/B30/neo_protein_oracle.py. -->
     <EmbeddedResource Include="TestData\NeoProteinOracle\*.jsonl.gz" />
     <!-- CHROM-ALPHASAT-001 / CHROM-HOR-001 (B19): CC0 T2T-CHM13v2.0 slices; expected values: tools/review/oracles/B19/alpha_satellite_oracle.py. -->
     <EmbeddedResource Include="TestData\AlphaSatellite\chm13_v2_censat_slices.fasta" />
     <!-- CHROM-GBAND-001 (B19): GC content of the 10-kb steps of GRCh38 chr18; expected values: tools/review/oracles/B19/gband_profile.py. -->
     <EmbeddedResource Include="TestData\Cytobands\grch38_chr18_gc.txt" />
+    <!-- CHROM-ANEU-001 (B19): random arm-level cases; tools/review/oracles/B19/aneu_arm_oracle.py cases. -->
+    <EmbeddedResource Include="TestData\Aneuploidy\arm_level_cases.txt" />
     <!-- Published SyRI output from plotsr (MIT, notice in the file). -->
     <EmbeddedResource Include="TestData\Syri\plotsr_col_ler_chr5.tsv" />
     <EmbeddedResource Include="TestData\Azimuth\nopos_oracle.csv" />
@@ -45,6 +49,15 @@
     <EmbeddedResource Include="TestData\Epigenetics\bismark_aligner_reads.fq" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_aligner_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_aligner_calls_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_pairs_reads_1.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_pairs_reads_2.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_pairs_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_pairs_calls_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_local_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_local_calls_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_pairs_local_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_pairs_local_calls_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_options_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\methylpy_non_conversion_oracle.tsv" />
     <!-- EPIGEN-AGE-001 (B15 A12): 450K beta values of GEO sample GSM4137709 (GSE139307) on the 21,368 BMIQ gold-standard probes, 6 dp. -->
     <EmbeddedResource Include="TestData\Epigenetics\bmiq_gse139307_gsm4137709.csv.gz" />
@@ -58,9 +71,15 @@
     <!-- EPIGEN-CHROM-001 (B15 A9/A10): inputs and unmodified ChromHMM.jar v1.28 outputs of LearnModel, MakeSegmentation,
          OverlapEnrichment, NeighborhoodEnrichment, CompareModels, Reorder and MakeBrowserFiles. -->
     <EmbeddedResource Include="TestData\Epigenetics\ChromHmmLearn\*" />
+    <EmbeddedResource Include="TestData\Epigenetics\ChromHmmPrep\*" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgpeakcall_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgpeakcall_float32_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_modes_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_hmmratac_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_parsers_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgcmp_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_refinepeak_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_em_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_example_bin.bed" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_example_extended.bed" />
@@ -513,12 +532,17 @@
     <EmbeddedResource Include="TestData\Oncology\arriba_coverage_stages_oracle.tsv.gz" />
     <!-- ONCO-FUSION-001 (B23 WP12): executed Arriba v2.5.1 filter_genomic_support.cpp (parser, genomic_support, confidence) and filter_mismappers.cpp; see the file header. -->
     <EmbeddedResource Include="TestData\Oncology\arriba_genomic_support_mismappers_oracle.tsv.gz" />
+    <!-- ONCO-IMMUNE-001 (B26 A1-5): the 60 harsh near-collinear and 280 random NNLS systems with the scipy.optimize.nnls 1.18.1 solution and
+         residual (17 significant digits); tools/review/oracles/B26/nnls_testdata.py (deterministic, sha256 in the Evidence file). -->
+    <EmbeddedResource Include="TestData\Oncology\nnls_scipy_harsh_systems.txt.gz" />
+    <EmbeddedResource Include="TestData\Oncology\nnls_scipy_random_systems.txt.gz" />
     <!-- ONCO-FUSION-001 (B23 WP15): executed Arriba v2.5.1, all stages of main() chained on one state (run15.sh, harness15.cpp, select15.py); see the file header. -->
     <EmbeddedResource Include="TestData\Oncology\arriba_chain_oracle.txt.gz" />
     <!-- ONCO-FUSION-001 (B23 WP17): executed Arriba v2.5.1 from GTF file and chimeric alignments to events (run17.sh, harness17.cpp, select17.py); see the file header. -->
     <EmbeddedResource Include="TestData\Oncology\arriba_find_fusions_oracle.txt.gz" />
     <!-- ONCO-FUSION-001 (B23 WP18): the whole program Arriba v2.5.1 on random SAM files (run18.sh, harness18.cpp, select18.py); see the file header. -->
     <EmbeddedResource Include="TestData\Oncology\arriba_pipeline_oracle.txt.gz" />
+    <EmbeddedResource Include="TestData\Oncology\arriba_output_oracle.txt.gz" />
     <!-- ONCO-FUSION-001 (B23 WP16): the final table of the unmodified STAR-Fusion / FusionFilter scripts (gen_starfusion_table.py). -->
     <EmbeddedResource Include="TestData\Oncology\starfusion_table_oracle.tsv.gz" />
     <!-- ONCO-FUSION-003 (B23 WP13): executed Arriba v2.5.1 get_transcripts / peptide / reading_frame / protein domains and AGFusion 1.5.0 isoform pairs; see the file headers. -->
@@ -560,6 +584,7 @@
 
     <!-- DATA-RESOURCES-001: checksum-format and RFC 9110 range oracle tables
          (tools/review/oracles/B29/data_resources_oracle.py). -->
+    <EmbeddedResource Include="TestData\RnaStructure\*.gz" />
     <EmbeddedResource Include="TestData\Resources\data_resources_checksum_formats.jsonl.gz" />
     <EmbeddedResource Include="TestData\Resources\data_resources_http_range_tables.jsonl.gz" />
     <!-- NEO-TCR-001 (B31): IEDB Class I Immunogenicity tool 3.0 output (tools/review/oracles/B31/neo_tcr_oracle.py). -->

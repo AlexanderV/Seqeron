@@ -95,4 +95,27 @@ public class PredictSignalPeptideTests
     internal const string Rnas7 =
         "MAPARAGFCPLLLLLLLGLWVAEIPVSAKPKGMTSSQWFKIQHMQPSPQACNSAMKNINKHTKRCKDLNTFLHEPFSSVAATCQTPKIACKNGDKNCHQSHGAVSL" +
         "TMCKLTSGKHPNCRYKEKRQNKSYVVACKPPQKKDSQQFHLVPVHLDRVL";
+
+    // OmpA: sigcleave -prokaryote scores 17.007 at mature start 22 (ProteinMotifFinder_PredictSignalPeptide_Tests M15);
+    // the default eukaryotic matrix gives another score, so the flag must reach the library.
+    [Test]
+    public void PredictSignalPeptide_ForwardsProkaryote()
+    {
+        const string ompA = "MKKTAIAIAVALAGFATVAQAAPKDNTWYTGAKLGWSQYHDTGFINNNGPTHENQLGAGA";
+
+        var prokaryotic = AnalysisTools.PredictSignalPeptide(ompA, prokaryote: true, minWeight: 7.5, searchLength: 40);
+        var eukaryotic = AnalysisTools.PredictSignalPeptide(ompA, minWeight: 7.5, searchLength: 40);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(prokaryotic.CleavagePosition, Is.EqualTo(22));
+            Assert.That(prokaryotic.Score, Is.EqualTo(17.006909194440748).Within(1e-9));
+            Assert.That(eukaryotic.Score, Is.Not.EqualTo(prokaryotic.Score).Within(0.5));
+        });
+    }
+
+    [Test]
+    public void PredictSignalPeptide_NaNMinWeight_IsRejected() =>
+        Assert.That(() => AnalysisTools.PredictSignalPeptide(Ach2Drome, minWeight: double.NaN),
+            Throws.InstanceOf<ArgumentOutOfRangeException>());
 }

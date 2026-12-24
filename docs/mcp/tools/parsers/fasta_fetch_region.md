@@ -1,6 +1,6 @@
 # fasta_fetch_region
 
-Fetch a region of an uncompressed FASTA or FASTQ file of the workspace like 'samtools faidx' (1-based, inclusive), optionally reverse complemented.
+Fetch a region of a FASTA or FASTQ file (plain or BGZF) of the workspace like 'samtools faidx' (1-based, inclusive), optionally reverse complemented.
 
 ## Overview
 
@@ -20,7 +20,7 @@ Research-grade, alpha, not for clinical or diagnostic use.
 
 ## Core Documentation Reference
 
-- Source: [IndexedFasta.cs#L233](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/IndexedFasta.cs#L233)
+- Source: [IndexedFasta.cs#L291](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.IO/IndexedFasta.cs#L291)
 - Algorithm: [Indexed_FASTA_Access.md](../../../algorithms/FileIO/Indexed_FASTA_Access.md)
 
 ## Workspace
@@ -42,11 +42,12 @@ acgtNNRY
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `fastaHandle` | string | Yes | Workspace handle of the uncompressed FASTA or FASTQ file |
+| `fastaHandle` | string | Yes | Workspace handle of the FASTA or FASTQ file (plain or BGZF) |
 | `region` | string | Yes | samtools region: name, name:start-end, name:start-, name:-end, {name}:start-end |
 | `reverseComplement` | boolean | No | Return the reverse complement, as samtools faidx -i |
 | `faiHandle` | string? | No | Handle of the .fai (default: fastaHandle + '.fai' if it exists, else indexed in memory) |
 | `maxBases` | integer | No | Largest number of bases returned |
+| `gziHandle` | string? | No | BGZF only: handle of the .gzi (default: fastaHandle + '.gzi' if present, else built in memory) |
 
 ## Output Schema
 
@@ -58,6 +59,7 @@ acgtNNRY
 | `truncated` | boolean | True if sequence holds only the first maxBases bases |
 | `reverseComplement` | boolean | Whether the sequence is reverse complemented |
 | `indexHandle` | string? | Handle of the .fai used; omitted if the file was indexed in memory |
+| `gziHandle` | string? | BGZF only: handle of the .gzi used |
 
 ## Errors
 

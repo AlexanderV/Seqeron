@@ -246,3 +246,25 @@ All three are degenerate-input conventions; none changes any non-degenerate (N�
 | `Counts_MatchDESeq2` (3 against 3 with outliers in the trend; 2 against 2 with a wide prior) | DESeq2 1.42.0, `diff_deseq2_oracle.R` |
 | `Counts_LargeDispersion_HasTheMaximumLikelihoodFoldChange` | ratio of the group means |
 | `DifferentialExpression_BothMethodsGiveTheSameResults`, `FoldChange_Pseudocount` | definition |
+
+## 9. Additions of 2026-12-23 (trend genes, thresholds, apeglm)
+
+| Test | Expected values from |
+|------|----------------------|
+| `Counts_MatchDESeq2` with `NearPoisson`; for all data sets standard error, ln p, and the density at the dispersion | DESeq2 1.42.0, `diff_near_poisson_oracle.R`, `diff_deseq2_oracle.R` |
+| `Wald_AgainstAThreshold_MatchesDESeq2` (four alternatives), `Wald_ThresholdZero_GivesTheTestsAgainstZero`, `Wald_GeneEmptiedByTheOutlierTreatment_IsNeverSignificant`, `TwoGroups_ThresholdTest_IsStricterThanTheFilter` | DESeq2 1.42.0, `diff_threshold_oracle.R` |
+| `Moderated_AgainstAThreshold_MatchesLimmaTreat`, `Moderated_AgainstAThresholdWithTrend_MatchesLimmaTreat`, `Moderated_AgainstAThreshold_LimitCases` | limma 3.58.1 `treat`, `diff_threshold_oracle.R` |
+| `CauchyShrinkage_MatchesApeglm` | apeglm 1.24.0, `diff_apeglm_oracle.R` |
+
+## 10. Additions of 2026-12-23 (weights, factors per gene, shrunken contrasts)
+
+`Unit/Annotation/TranscriptomeAnalyzer_CountWeights_Tests.cs`.
+
+| Test | Expected values from |
+|------|----------------------|
+| `ObservationWeights_MatchDESeq2`, `FactorsPerGene_MatchDESeq2`, `PositiveCounts_MatchDESeq2` | DESeq2 1.42.0, `diff_weights_oracle.R` |
+| `ShrunkenContrasts_MatchDESeq2AndApeglm` | DESeq2 1.42.0, apeglm 1.24.0, `diff_weights_oracle.R` |
+| `ShrunkenContrasts_DoNotDependOnTheReferenceLevel`, `ShrunkenContrasts_OfWeights_AreThoseOfTheSameComparison` | definition; direct maximisation with scipy for the tolerance |
+| `ObservationWeights_OnlyTheirRatiosWithinAGeneMatter`, `…_AnOutlierWithoutWeight_IsNone`, `…_ThatLeaveALevelWithoutCounts_GiveNoResult` | definition |
+| `PositiveCounts_AreMediansOverTheGenesOfTheSample` | calculation by hand |
+| `FactorsPerGene_EqualInAllGenes_AreSizeFactors`, `TwoGroups_UseTheGivenNormalization`, `InvalidFactorsAndWeights_Throw` | contract |

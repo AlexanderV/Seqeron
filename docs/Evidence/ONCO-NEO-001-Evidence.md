@@ -123,12 +123,92 @@ description.
 4. **Default lengths:** `--class-i-epitope-length` default `[8,9,10,11]` ("Typical epitope lengths vary
    between 8-15").
 5. **Variant-level self filter:** a variant is dropped when every mutant k-mer of the local window occurs in the
-   local WT window (low-complexity repeats only) — not reproduced here (documented divergence).
+   local WT window (low-complexity repeats only) — reproduced since audit A1-7 (see the next section).
 
 **Numerical cross-check:** the above logic re-executed in Python on 3 000 random (protein, missense, length
 range) cases matched `GenerateNeoantigenPeptides` window-for-window (0 differences). Locked values:
 Y5C lengths 8–11 → 20; E18K k=9 → starts 10–13 (`RSTVWLNDK`…`VWLNDKFGH` / `RSTVWLNDE`…`VWLNDEFGH`);
 Y5*, V13*, H21* → 0.
+
+### pVACtools `fasta_generator.py` — the remaining rules (audit A1-7, 2026-12-23)
+
+**What was opened.** `pvactools/lib/fasta_generator.py` (26 164 bytes), `run_utils.py` (12 107 bytes), `pipeline.py`
+(41 905 bytes) and `output_parser.py`, from `https://raw.githubusercontent.com/griffithlab/pVACtools/master/pvactools/lib/…`
+(neutral User-Agent `Seqeron-review/1.0`). The first three are byte-identical (`cmp`) to the PyPI wheel
+`pvactools-7.1.7-py3-none-any.whl` (https://files.pythonhosted.org, uploaded 2026-12-03, sha256
+`25c2c33cb48a0d769e402674e5dc967ddcac5774288aa8994e98dae072fd9593`), so **pvactools 7.1.7** is the citable version
+(the GitHub API is not reachable from this sandbox, so no commit sha could be read). Lines below are those files.
+
+| Rule | Source lines | Behaviour |
+|------|--------------|-----------|
+| One FASTA per epitope length | `pipeline.py` l.277-288 | `flanking_sequence_length = epitope_length - 1`; the generator runs once per k |
+| Window | `fasta_generator.py` l.70-96 | `peptide_sequence_length = min(2*flank + wildtype_amino_acid_length, len(protein))`; near the N-terminus the prefix, near the C-terminus the suffix, else centred (`distance_from_start/_end < flank`) |
+| Missense mutant | l.184-209, 254-270 | `position = protein_position - 1`, `wildtype_amino_acid_length = 1`; mutant = `wt[:pos] + mutant + wt[pos+1:]`; a `*` (or `X`) in the mutant amino acid sets `stop_codon_added` and the mutant becomes `wt[:pos] + mutant.split('*')[0]` |
+| Supported residues | `run_utils.py` l.172-173; `fasta_generator.py` l.272-286 | `supported_amino_acids()` = `A R N D C E Q G H I L K M F P S T W Y V` (20, upper case); if `seq[0]` is unsupported it is cut, if `seq[-1]` is unsupported it is cut (once each, separately for the wild-type and the mutant sub-sequence); if any residue is still unsupported: "Warning. Wildtype/Mutant sequence contains unsupported amino acid U. Skipping entry" |
+| No novel epitope | l.288-292 | `neoepitopes = determine_neoepitopes(mutant_subsequence, k).values()`; `if all([n in wildtype_subsequence for n in neoepitopes]): continue` ("This variant does not result in any novel epitopes") |
+| Too short | l.297-298 | `len(wildtype_subsequence) < k or len(mutant_subsequence) < k` → skipped |
+| Reported rows | `output_parser.py` l.564-583, 1031 | the WT epitope at the same index of the (trimmed) WT sub-sequence is the match; a row is kept only if `mt_epitope_seq != wt_epitope_seq` |
+
+**Implemented (`GenerateNeoantigenPeptides`, per length k).**
+
+1. The (2k−1)-residue windows exactly as `get_wildtype_subsequence` builds them (3 000/3 000 random cases equal, first
+   review; 6 000 further cases below).
+2. One non-standard residue is trimmed at each end of the wild-type and of the mutant window; a residue left inside either
+   window drops the length (the wild-type/mutant "unsupported amino acid" skip). The alphabet is the canonical
+   `ProteinSequence.StandardAminoAcids` (Core), the same 20 letters as `supported_amino_acids()`;
+   `MhcflurryAffinityPredictor.IsSupportedPeptide` was considered and **not** used: it gates the length to 5–15 (a
+   (2k−1)-residue window is up to 27 residues at k = 14, and k is unbounded) and it accepts lower case (mhcflurry
+   upper-cases peptides), whereas pVACseq's list is case-sensitive.
+3. If every k-mer of the trimmed mutant window occurs in the trimmed wild-type window the length yields nothing (l.288-292);
+   it is all-or-nothing per length, so for `AGGGGGGGGAGGG` A10G only k = 8 disappears (k = 9…13 keep 4+4+3+2+1 = 14 rows) and
+   for the period-2 reversion `AGACACACACACACACAC` G2C every length 8…15 disappears while k = 16 keeps two rows.
+4. The reported windows are the spanning ones inside both trimmed windows, paired with the wild-type k-mer at the same
+   protein coordinates.
+5. `mutantResidue` must be one of the 20 standard residues or `*` (`ArgumentException`, parameter `mutantResidue`).
+
+**Documented divergences (all for non-standard input only).**
+
+- *Mutant `X`.* pVACseq (l.195-197) treats an `X` in the mutant amino acid like `*` (truncation, no epitopes). Here `X` (like
+  `U`, `B`, `Z`, `J`, `O`, lower case, digits, space, `\0`) is **rejected** with `ArgumentException`: an unknown residue is not
+  a substitution one can build peptides for, and silently returning "nothing" would hide the caller's mistake. A caller who
+  means a truncation passes `'*'`. (The oracle prints pVACseq's answer for `X`: 0 epitopes.)
+- *Wild-type residue at the substitution is itself non-standard and at the window end* (protein position 1 or L only):
+  pVACseq trims only the wild-type window, so the two windows' indexes disagree; `output_parser.py` l.568-571 then raises into
+  `pdb.set_trace()` (the oracle reproduces the `KeyError`: `XKTAYIAKQRSTVWLNDEFGH`, X1C, k = 8 → MT epitope 8 has no WT epitope) or
+  pairs shifted k-mers. Here a pair is taken at identical protein coordinates and is emitted only if both peptides are made of
+  the 20 standard residues, so these variants yield no peptide (an agretope containing `X` cannot be scored).
+- *Stop-gain at residue 1.* pVACseq raises `IndexError` (the empty mutant sub-sequence is indexed at l.280; the oracle reports
+  `crash:IndexError`); here the documented stop-gain result, an empty list, is returned.
+- *Case.* `pipeline.py` l.545-550 (`PvacbindPipeline.create_per_length_fasta_and_process_stops`) upper-cases the FASTA of pVACbind (a different tool), but `fasta_generator.py` (pVACseq) does
+  not: lower-case residues in the wild-type protein are unsupported there and so here (`mKTAY…`: the leading `m` is trimmed,
+  a lower-case residue inside the window drops the length). Callers must pass upper-case proteins.
+
+**Oracle and numbers.** `tools/review/oracles/B26/pvacseq_windows.py` (standard library only, deterministic) is a line-by-line
+copy of the lines above. `python3 -I pvacseq_windows.py` prints, for the named cases, pVACseq's status and rows (`ok`,
+`no_novel_epitope`, `unsupported_wt`, `unsupported_mt`, `too_short`, `crash:*`); `--testcases` writes the `[TestCase]` lines of
+the unit test; `--dump N SEED` writes a randomised corpus (random 20-letter proteins, low-complexity repeats `AG`, `AC`, `ACG`,
+`AAAC`, proteins with sprinkled `X U *`, repeats with `X` at the ends, stop-gains, length ranges from 1).
+
+| Quantity (oracle) | Value |
+|-------------------|-------|
+| Y5C, k = 8–11 | 20 rows (unchanged); E18K k = 9 → starts 10–13 (unchanged) |
+| `AGGGGGGGGAGGG`, A10G, k = 8…13 | k = 8 `no_novel_epitope`; rows 4 (k=9), 4 (10), 3 (11), 2 (12), 1 (13) |
+| `AGACACACACACACACAC`, G2C, k = 8…16 | k = 8…15 `no_novel_epitope`; k = 16: `ACACACACACACACAC` (start 1, offset 1), `CACACACACACACACA` (start 2, offset 0) |
+| `MKTAYXAKQRSTVWLNDEFGH`, Y5C, k = 8…10 | `unsupported_wt` for every k (X at index 5 is inside the 15/17/19-residue windows) |
+| `MKTAYIAKQRSTVWLNDEFGHXKA`, Y5C, k = 8…14 | k = 8…11 rows (20), k = 12…14 dropped (their window reaches the X) |
+| `UKTAYIAKQRSTVWLNDEFGH`, Y5C, k = 8 | U trimmed: starts 2…5 only (the window starting at 1 holds the U) |
+| `MKTAYIAKQRSTVWLNDEFGH*`, G20C, k = 8 | trailing `*` trimmed: starts 13 and 14 only |
+| 5 999 random cases (6 000 drawn, one skipped as a non-substitution), 27 038 (case, k) pairs | `ok` 15 503, `no_novel_epitope` 737, `unsupported_wt` 7 852, `too_short` 2, pVACseq `crash:IndexError` 68, k > L 2 876; 7 of the `ok` pairs hold a mis-aligned WT row (the wild-type-X-at-the-mutation corner) |
+
+**C# versus oracle (2026-12-23).** The method (the region of `OncologyAnalyzer.Neoantigen.cs`, compiled verbatim in a stand-alone
+console project against the built `Seqeron.Genomics.Core.dll`) was run on `pvacseq_windows.py --dump 6000 20261223` (5 999 cases,
+3 776 with a non-empty result) and on `--dump 20000 S` for S = 1, 2, 3 (19 991 / 19 990 / 19 988 cases, 12 455 / 12 198 / 12 338
+non-empty): **0 differences** in 65 968 cases (start, mutant k-mer, wild-type k-mer, offset, order). The method as it was before
+this audit (`git show HEAD:...`) differs from the oracle in 1 921 of the 5 999 cases (non-standard residues were emitted, repeats
+were not dropped), so the corpus exercises the new rules. The same comparison is available in the test project as the opt-in
+`GenerateNeoantigenPeptides_RandomCasesFile_MatchesTheOracle` (env `SEQERON_PVACSEQ_CASES=<file written by --dump>`), which was
+run against the built test assembly on the 5 999-case and the 19 991-case file: passed, 0 differences. The 18 named cases of
+`--testcases` are locked as ordinary unit tests.
 
 ---
 
@@ -225,3 +305,4 @@ mutation offset 0. (Only one window spans a terminal residue per length.)
 
 - **2026-06-14**: Initial documentation.
 - **2026-09-28**: Added pVACtools source cross-check; stop-gain (`'*'`) → empty result; default max length is 14 (NetMHCpan-4.1 window), pVACseq default 8–11 via `maxLength: 11`.
+- **2026-12-23 (audit A1-7)**: reproduced pVACseq's per-length "no novel epitope" drop and its supported-residue trimming; `mutantResidue` is validated (20 standard residues or `*`); `maxLength = int.MaxValue` no longer loops; oracle `tools/review/oracles/B26/pvacseq_windows.py`.

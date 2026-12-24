@@ -26,7 +26,7 @@ the same sign, and the p-value is `(1 + null scores at least as extreme) / (1 + 
 
 ## Core Documentation Reference
 
-- Source: [TranscriptomeAnalyzer.cs#L788](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L788)
+- Source: [TranscriptomeAnalyzer.cs#L717](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L717)
 
 ## Input Schema
 

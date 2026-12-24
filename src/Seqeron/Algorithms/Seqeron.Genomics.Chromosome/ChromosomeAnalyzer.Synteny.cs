@@ -222,22 +222,7 @@ public static partial class ChromosomeAnalyzer
         bool IsInterrupted(List<int[]> others, int rankA, int rankB)
         {
             int low = Math.Min(rankA, rankB), high = Math.Max(rankA, rankB);
-            return high - low > minPairs && others.Any(ranks => CountBelow(ranks, high) - CountBelow(ranks, low + 1) >= minPairs);
-        }
-
-        static int CountBelow(int[] sorted, int value)
-        {
-            int low = 0, high = sorted.Length;
-            while (low < high)
-            {
-                int middle = (low + high) / 2;
-                if (sorted[middle] < value)
-                    low = middle + 1;
-                else
-                    high = middle;
-            }
-
-            return low;
+            return high - low > minPairs && others.Any(ranks => SortedSearch.LowerBound(ranks, high) - SortedSearch.LowerBound(ranks, low + 1) >= minPairs);
         }
     }
 

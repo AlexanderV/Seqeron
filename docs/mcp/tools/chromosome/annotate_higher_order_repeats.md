@@ -19,11 +19,14 @@ and tandem repeats of type sequences are found from short to long, each replaced
 Without `typeSimilarityPercent` the thresholds 94, 94.5, ... 99.5 are tried and the one with the largest coverage is kept. Types are numbered from 1
 in the order of appearance.
 
+Monomers are cut where the template published with that method starts (`AATCTGCAAG...`), so their coordinates differ from
+`decompose_alpha_satellite`. With `reference` they are cut where its sequences start.
+
 Pass `monomers`, `monomerTypes` and the `canonicalUnit` of a repeat to `find_higher_order_repeat_copies` to see the copies.
 
 ## Core Documentation Reference
 
-- Source: [ChromosomeAnalyzer.HigherOrderRepeats.cs#L101](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L101)
+- Source: [ChromosomeAnalyzer.HigherOrderRepeats.cs#L123](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L123)
 
 ## Input Schema
 
@@ -98,5 +101,5 @@ Three units of three 20-bp monomers:
 
 ## References
 
-- [ChromosomeAnalyzer.AnnotateHigherOrderRepeats](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L101)
+- [ChromosomeAnalyzer.AnnotateHigherOrderRepeats](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.HigherOrderRepeats.cs#L123)
 - [Centromere_Analysis.md](../../../algorithms/Chromosome_Analysis/Centromere_Analysis.md)

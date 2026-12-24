@@ -1,6 +1,6 @@
 # generate_dot_plot
 
-Matching k-mer coordinates between two sequences (dot plot).
+Dot plot of two sequences: exact word matches (EMBOSS `dottup`) or windowed substitution scores (EMBOSS `dotmatcher`).
 
 ## Overview
 
@@ -19,9 +19,17 @@ Generates the coordinates for a **dot plot**: for every shared `wordSize`-mer, a
 2. Words are slid along sequence 1 by `stepSize` and located in sequence 2 via a suffix
 tree. Diagonal runs of points reveal collinear similarity.
 
+Matching ignores case. As in `dottup`, a word containing `N` (both sequences nucleotide) or `X`
+(otherwise) produces no point.
+
+With `windowSize` set the tool runs the `dotmatcher` plot instead: `segments` holds the diagonal
+stretches `{ x, y, length }` covered by windows of `windowSize` residue pairs whose `EDNAFULL`
+(nucleotide) or `EBLOSUM62` (protein) score reaches `threshold`; `points` is empty. `wordSize`
+and `stepSize` are not used in this mode.
+
 ## Core Documentation Reference
 
-- Source: [ComparativeGenomics.cs#L1262](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L1262)
+- Source: [ComparativeGenomics.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs) (`GenerateDotPlot`, `GenerateWindowedDotPlot`)
 
 ## Input Schema
 
@@ -31,12 +39,15 @@ tree. Diagonal runs of points reveal collinear similarity.
 | `sequence2` | string | Yes | Sequence 2 (min length 1) |
 | `wordSize` | integer | No | Word size (default 10, ≥ 1) |
 | `stepSize` | integer | No | Step size (default 1, ≥ 1) |
+| `windowSize` | integer | No | Window length; selects the windowed-score mode (dotmatcher default 10, ≥ 1) |
+| `threshold` | integer | No | Minimum window score in that mode (default 23) |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `points` | array | Match coordinates `{ x, y }` |
+| `points` | array | Match coordinates `{ x, y }` (word-match mode; empty otherwise) |
+| `segments` | array or null | Windowed-score segments `{ x, y, length }`; null in word-match mode |
 
 ## Errors
 
@@ -82,6 +93,22 @@ ATGC occurs at offsets 0 and 4 in both sequences.
 ```json
 { "points": [] }
 ```
+
+### Example 3: Windowed score (dotmatcher)
+
+**Expected Tool Call:**
+```json
+{
+  "tool": "generate_dot_plot",
+  "arguments": { "sequence1": "ACGTTGCA", "sequence2": "TTTTTTACGTTGCA", "windowSize": 4, "threshold": 20 }
+}
+```
+
+**Response:**
+```json
+{ "points": [], "segments": [ { "x": 0, "y": 6, "length": 8 } ] }
+```
+Threshold 20 = four identical bases (EDNAFULL match 5) in a window of 4.
 
 ## Performance
 

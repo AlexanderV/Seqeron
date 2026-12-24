@@ -6,8 +6,13 @@ namespace Seqeron.Mcp.Annotation.Tools;
 
 #region Count model
 
-/// <summary>Raw read counts of a gene in every sample.</summary>
-public record GeneCountsInputDto(string GeneId, IReadOnlyList<double> Counts);
+/// <summary>Raw read counts of a gene in every sample, optionally with the weight of every count in the likelihood and a normalisation
+/// factor for every sample. Either all genes have these or none.</summary>
+public record GeneCountsInputDto(
+    string GeneId,
+    IReadOnlyList<double> Counts,
+    IReadOnlyList<double>? Weights = null,
+    IReadOnlyList<double>? NormalizationFactors = null);
 
 /// <summary>Variable of a design: a factor (<c>Levels</c>, optional <c>Reference</c>) or a numeric covariate (<c>Values</c>).</summary>
 public record CountModelVariableDto(

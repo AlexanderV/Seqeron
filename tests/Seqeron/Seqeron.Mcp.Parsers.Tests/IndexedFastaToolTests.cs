@@ -151,4 +151,67 @@ public class IndexedFastaToolTests
 
         Assert.Throws<ArgumentException>(() => ParsersTools.FastaFetchRegion(_workspace, "ref.fa", "chr1", faiHandle: "bad.fai"));
     }
+
+    // ref.fa as two BGZF blocks (30 bytes + the rest) plus the EOF block; .gzi and .fai as samtools faidx 1.19.2 wrote them.
+    private const string BgzfFasta =
+        "H4sIBAAAAAAA/wYAQkMCADUAs0vOKDJUKEktLlEAsvJz84vzc1O5HJ3dQ0AYAFLKQ84eAAAAH4sIBAAAAAAA/wYAQkMCADgAc3TmcgcCZyBwdOQKAQIu" +
+        "u+SMIiOuxOT0Ej+/oEguAP2Vy3ciAAAAH4sIBAAAAAAA/wYAQkMCABsAAwAAAAAAAAAAAA==";
+
+    private static readonly byte[] SamtoolsGzi = [1, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, 0, 0, 0, 0, 30, 0, 0, 0, 0, 0, 0, 0];
+
+    private void WriteBytes(string handle, byte[] bytes) => File.WriteAllBytes(Path.Combine(_directory.FullName, handle), bytes);
+
+    [Test]
+    public void FastaBuildIndex_Bgzf_WritesTheSamtoolsFaiAndGzi()
+    {
+        WriteBytes("ref.fa.gz", Convert.FromBase64String(BgzfFasta));
+
+        FastaIndexResult result = ParsersTools.FastaBuildIndex(_workspace, "ref.fa.gz");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ReadFile("ref.fa.gz.fai"), Is.EqualTo(SamtoolsFai));
+            Assert.That(File.ReadAllBytes(Path.Combine(_directory.FullName, "ref.fa.gz.gzi")), Is.EqualTo(SamtoolsGzi));
+            Assert.That(result.Gzi?.Path, Is.EqualTo("ref.fa.gz.gzi"));
+            Assert.That(_workspace.Provenance.Read()[^1].Outputs.Select(h => h.Path),
+                Is.EqualTo(new[] { "ref.fa.gz.fai", "ref.fa.gz.gzi" }));
+        });
+    }
+
+    [Test]
+    public void FastaFetchRegion_Bgzf_EqualsSamtools_WithAndWithoutIndexFiles()
+    {
+        WriteBytes("ref.fa.gz", Convert.FromBase64String(BgzfFasta));
+
+        FastaRegionResult inMemory = ParsersTools.FastaFetchRegion(_workspace, "ref.fa.gz", "chr1:8-13");
+        ParsersTools.FastaBuildIndex(_workspace, "ref.fa.gz");
+        FastaRegionResult indexed = ParsersTools.FastaFetchRegion(_workspace, "ref.fa.gz", "chr2");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(inMemory, Is.EqualTo(new FastaRegionResult("chr1:8-13", "TACGGG", 6, false, false, null)));
+            Assert.That(indexed, Is.EqualTo(new FastaRegionResult("chr2", "acgtNNRY", 8, false, false, "ref.fa.gz.fai", "ref.fa.gz.gzi")));
+            Assert.That(_workspace.Provenance.Read()[^1].Inputs.Select(h => h.Path),
+                Is.EqualTo(new[] { "ref.fa.gz", "ref.fa.gz.fai", "ref.fa.gz.gzi" }));
+        });
+    }
+
+    [Test]
+    public void PlainGzip_IsRefusedWithAHint()
+    {
+        using (var file = File.Create(Path.Combine(_directory.FullName, "plain.fa.gz")))
+        using (var gzip = new System.IO.Compression.GZipStream(file, System.IO.Compression.CompressionMode.Compress))
+            gzip.Write(System.Text.Encoding.ASCII.GetBytes(Fasta));
+
+        var build = Assert.Throws<ArgumentException>(() => ParsersTools.FastaBuildIndex(_workspace, "plain.fa.gz"));
+        var fetch = Assert.Throws<ArgumentException>(() => ParsersTools.FastaFetchRegion(_workspace, "plain.fa.gz", "chr1"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(build!.Message, Does.Contain("bgzip"));
+            Assert.That(fetch!.Message, Does.Contain("bgzip"));
+            Assert.That(File.Exists(Path.Combine(_directory.FullName, "plain.fa.gz.fai")), Is.False);
+        });
+    }
+
 }

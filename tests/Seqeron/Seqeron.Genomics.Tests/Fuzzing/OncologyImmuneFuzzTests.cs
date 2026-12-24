@@ -27,7 +27,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   • a KeyNotFoundException / NullReference when a signature gene is absent from
 ///     the expression profile (an "unknown gene");
 ///   • a log(0) / -inf or negative-mass crash on all-zero or negative expression;
-///   • a TumorPurity escaping the documented [0, 1] clamp.
+///   • a TumorPurity outside the documented range (cosine value in [0, 1]; NaN only where the cosine is negative, i.e. N ≳ 6580 ranked genes).
 /// — docs/ADVANCED_TESTING_CHECKLIST.md §8 "Fuzzing".
 ///
 /// ───────────────────────────────────────────────────────────────────────────
@@ -45,7 +45,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// ───────────────────────────────────────────────────────────────────────────
 /// ESTIMATE-style scoring (docs/algorithms/Oncology/Immune_Infiltration_Estimation.md):
 ///   • EstimateScore = ImmuneScore + StromalScore                      (INV-ESTIMATE-01, §2.A)
-///   • TumorPurity = clamp(cos(a + b·EstimateScore), 0, 1),
+///   • TumorPurity = cos(a + b·EstimateScore), NaN where negative (ESTIMATE/tidyestimate NA; no clamp; ≤ 1 by construction),
 ///       a = 0.6049872018, b = 0.0001467884                            (INV-ESTIMATE-02, §2.A)
 ///   • An empty effective hit set (no overlap, or an empty supplied gene
 ///       set) yields a ZERO enrichment contribution from that set       (INV-ESTIMATE-03, §6.1)
@@ -75,7 +75,9 @@ public sealed class OncologyImmuneFuzzTests
     // ── Well-formed-result assertion helper ──────────────────────────────────
     // Pins the documented numeric contract on EVERY result: all four scores must
     // be FINITE (no NaN / Infinity leaking out), TumorPurity must sit inside the
-    // documented [0, 1] clamp, EstimateScore must equal the sum of the two
+    // documented [0, 1] range (these profiles have N ≪ 6580 genes, so the cosine is positive and
+    // the NaN branch of the purity cannot occur; it is covered in ImmuneAnalyzer_EstimateReference_Tests),
+    // EstimateScore must equal the sum of the two
     // component scores, and the overlap counts must be non-negative. This is what
     // stops a fuzz test from rubber-stamping a NaN-corrupted result green.
     private static void AssertWellFormedInfiltration(InfiltrationResult r)
@@ -93,7 +95,7 @@ public sealed class OncologyImmuneFuzzTests
         // INV-ESTIMATE-01: EstimateScore = ImmuneScore + StromalScore.
         r.EstimateScore.Should().BeApproximately(r.ImmuneScore + r.StromalScore, 1e-9);
 
-        // INV-ESTIMATE-02: documented [0, 1] purity clamp.
+        // INV-ESTIMATE-02: documented [0, 1] purity range (cosine value).
         r.TumorPurity.Should().BeGreaterThanOrEqualTo(0.0);
         r.TumorPurity.Should().BeLessThanOrEqualTo(1.0);
 
@@ -101,8 +103,12 @@ public sealed class OncologyImmuneFuzzTests
         r.OverlappingStromalGenes.Should().BeGreaterThanOrEqualTo(0);
     }
 
-    private static double ExpectedPurity(double estimateScore) =>
-        Math.Clamp(Math.Cos(EstimatePurityCoefA + EstimatePurityCoefB * estimateScore), 0.0, 1.0);
+    private static double ExpectedPurity(double estimateScore)
+    {
+        // Reference: purity = cos(a + b·score), NA where negative (ESTIMATE estimateScore(), tidyestimate estimate_score()); no clamp.
+        double cosine = Math.Cos(EstimatePurityCoefA + EstimatePurityCoefB * estimateScore);
+        return cosine < 0.0 ? double.NaN : cosine;
+    }
 
     #region ONCO-IMMUNE-001 — Immune infiltration estimation
 

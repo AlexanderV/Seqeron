@@ -440,3 +440,8 @@ Bit-identity: 175 108 loops of five random 22 x 62 duplexes (all outer/inner can
 identical (`f3db99d31b6333dd`); test `LoopEvaluator_EqualsCalculateLoopEnergy_OnEveryLoopOfRandomSequences` compares all loops of 40 sequences x 2 temperatures
 by double bits. Timing (Release): that scan 200 ms (old call) -> 66 ms (evaluator), i.e. 1.14 -> 0.38 us/loop. B13 call: create `new RnaSecondaryStructure.LoopEvaluator(s)`
 once per `FoldMiRnaDuplex` and use `.Energy(outer.MiRnaIndex, lm + outer.TargetIndex, inner.MiRnaIndex, lm + inner.TargetIndex)`.
+
+## Turner 1999 and parameter-file models (B12 request 3c, 2026-12-23)
+
+`CalculateLoopEnergy` / `LoopEvaluator` with an `RnaEnergyParameters` argument. Sources, licence decision, oracle and
+limits: [RNA-STRUCT-001-Evidence.md](RNA-STRUCT-001-Evidence.md) §13.

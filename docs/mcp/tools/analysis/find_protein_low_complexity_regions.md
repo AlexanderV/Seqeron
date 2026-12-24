@@ -31,7 +31,7 @@ To get the regions of the stand-alone `seg` program instead, pass `compatibility
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L1338](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1338)
+- Source: [ProteinMotifFinder.cs#L1444](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L1444)
 
 ## Input Schema
 
@@ -111,5 +111,8 @@ All 20 residues distinct ⇒ maximal complexity, no region.
 
 ## See Also
 
-- [predict_low_complexity_seg](predict_low_complexity_seg.md) — DisorderPredictor approximation of SEG
+- [predict_low_complexity_seg](predict_low_complexity_seg.md) — the same SEG algorithm with the settings of the stand-alone
+  `seg` program (ncbi-seg: trim limit 100, no limit on non-standard residues). This tool defaults to the BLAST+ settings
+  (50 and 2), so the two can report different regions; `maxTrim: 100`, `maxNonStandardResidues: -1`,
+  `compatibility: "seg"` gives those of `predict_low_complexity_seg`
 - [find_low_complexity_regions](find_low_complexity_regions.md) — DNA low-complexity regions

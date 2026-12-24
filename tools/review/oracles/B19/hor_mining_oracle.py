@@ -101,9 +101,18 @@ def annotate(types):
     return coverage, sorted(rows, key=lambda r: -r[0])
 
 
+def cut_as_hicat(monomer):
+    """The monomer rotated to the start of the alpha-satellite template published with HiCAT (AATCTGCAAGTGGACATTTGG...).
+    The site is matched with the 21 bases before it, as in the D1 consensus of the library."""
+    import edlib
+    ends = edlib.align("TTTGAAACACTCTTTTTGTAGAATCTGCAAGTGGA", monomer * 2, mode="HW")["locations"]
+    start = max(e for _, e in ends) + 1 - 14
+    return (monomer * 2)[start % len(monomer):][:len(monomer)]
+
+
 def slices(reference, fasta):
     from monomer_decomposition import aai, decompose, rc, read_fasta
-    ref = read_fasta(reference)
+    ref = [(name, cut_as_hicat(monomer)) for name, monomer in read_fasta(reference)]
     seqs = dict(ref)
     for name, s in read_fasta(fasta):
         mons = []

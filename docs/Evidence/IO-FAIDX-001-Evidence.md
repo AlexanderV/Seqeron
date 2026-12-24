@@ -139,7 +139,25 @@ Scope note: research-grade, alpha, not for clinical or diagnostic use. There is 
 ### Unreachable / not used
 
 - en.wikipedia.org, ncbi.nlm.nih.gov, europepmc (blocked by the network policy). No GitHub-hosted htslib `docs/` pages beyond the files above were needed.
-- The `.gzi` BGZF block-index binary format: only the existence and size of the file are recorded by the oracle (8 bytes for the single-block test input); its internal layout was NOT sourced and is out of scope of this unit (BGZF-compressed FASTA is a documented non-goal, see ASSUMPTION A5).
+- None for BGZF / `.gzi` (sourced below, 2026-12-23 review).
+
+### htslib `bgzf.c`, `bgzip.c`, `hts.h` (tag 1.19) - BGZF, `.gzi`, coordinate limit (added by the independent review)
+
+**URL:** https://raw.githubusercontent.com/samtools/htslib/1.19/bgzf.c (also `bgzip.c`, `htslib/bgzf.h`, `htslib/hts.h`)
+**Retrieved by:** curl (`Seqeron-review/1.0`), raw.githubusercontent.com
+**Accessed:** 2026-12-23
+**Authority rank:** 3 (reference implementation)
+
+**Key Extracted Points:**
+
+1. `bgzf_index_dump_hfile`: writes `noffs - 1` as uint64, then for entries 1..noffs-1 `caddr`, `uaddr` as uint64 (little-endian; `ed_is_big` swaps). `bgzf_index_load_hfile` restores entry 0 as (0, 0).
+2. `bgzf_read_block`: empty blocks are skipped (`if (count) break;`) before `bgzf_index_add_block`, so only non-empty blocks are listed.
+3. `bgzf_useek`: binary search for the last entry with `uaddr <= uoffset`, seek to its `caddr`, read the block, `offset = uoffset - uaddr`; an offset past the block is an error.
+4. `faidx.c fai_build3_core`: a compressed input gets a `.gzi` next to the `.fai`; a plain-gzip input fails with "Cannot index files compressed with gzip, please use bgzip". `fai_load3_core`: a BGZF file needs the `.gzi` (created when missing).
+5. `hts.h`: `#define HTS_POS_MAX ((((int64_t)INT_MAX)<<32)|INT_MAX)` = 9223372034707292159. `hts.c`: the default end is `HTS_POS_MAX` and `if (*beg >= *end) return NULL`, so a larger open-ended start is refused (confirmed with samtools 1.19.2: `s:9223372034707292159` exit 0, `...160` exit 1). `push_digit` is `10 * i + digit` without an overflow check.
+6. `bgzf.c check_header`: a BGZF block is gzip with FEXTRA whose subfield at offset 12 is `BC`.
+
+**Oracle (rows `bgzf`, `gzip` of `samtools_faidx_oracle.jsonl.gz`):** five BGZF files (records split across blocks, empty and leading empty blocks, no EOF block, FASTQ, a `bgzip` multi-block file) with the `.fai`, `.gzi` (equal to the `bgzip -r` output) and fetched regions of samtools 1.19.2, and the refusal of a plain gzip file. Independent differential run (not committed): 1200 random BGZF files, `.fai` and `.gzi` byte-identical and 12000 regions equal.
 
 ---
 
@@ -203,7 +221,9 @@ Every fetch row stores region string, `rc` flag, status, the printed header and 
 2. **ASSUMPTION A2: region start 0 and other non-positive starts** - htslib 1.19 returns an empty sequence with a warning for `chr:0-N` (an accident of `beg = -1` pass-through, contradicting its own "Coordinates must be > 0" message). We reject start < 1 with `ArgumentOutOfRangeException` (deliberate, documented deviation; the tool's own message states the intended contract).
 3. **ASSUMPTION A3: empty record handling** - the library mirrors htslib 1.19 (and the newer bundled 1.24): an empty record in the middle is not indexed, an empty last record fails. This is the behaviour of the reference tool, not a documented specification statement; it is kept to stay byte-compatible with `.fai` files that samtools writes.
 4. **ASSUMPTION A4: region beyond the end** - samtools returns an empty sequence (exit 0, warning); this unit returns an empty string for a start beyond the end and truncates a crossing end (same, from `fai_get_val`). No exception, because the tool does not fail; a warning channel is not part of the API.
-5. **ASSUMPTION A5: scope of compression** - BGZF/`.gzi` random access (block seek) is NOT implemented; only plain text FASTA/FASTQ. Documented as a limitation; the `.fai` of a BGZF file equals the `.fai` of its text (oracle `bgzf_basic`) so a `.fai` produced by samtools for a `.fa.gz` can still be READ and used on the decompressed stream.
+5. **A5 (retired)** - BGZF/`.gzi` random access was first left out; the independent review implemented it from `bgzf.c`.
+
+8. **ASSUMPTION A8: non-UTF-8 names** - htslib treats names as bytes. A .NET `string` cannot hold invalid UTF-8 unchanged (two such names would collapse into one), so `BuildIndex` refuses them. A NUL byte ends a name, as for a C string.
 6. **ASSUMPTION A6: `--mark-strand` variants** (`sign`, `custom`) and `-r` region files are CLI conveniences; the API offers a boolean reverse-complement flag and a string/coordinate fetch. The header suffix `/rc` is the CLI's presentation concern, not the library's.
 7. **ASSUMPTION A7: very long sequences** - the `.fai` integers are unsigned 64-bit (LENGTH, OFFSET) and 32-bit (LINEBASES, LINEWIDTH) per `sscanf` formats in `fai_load3_format`; the library uses `long`/`int` and rejects larger values.
 
@@ -245,3 +265,4 @@ Every fetch row stores region string, `rc` flag, status, the printed header and 
 ## Change History
 
 - **2026-12-23**: Initial documentation (B27, U1/U2).
+- **2026-12-23**: Independent review (U8): BGZF / `.gzi` added; `HTS_POS_MAX`, NUL and non-UTF-8 names.

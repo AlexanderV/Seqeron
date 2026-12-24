@@ -62,6 +62,8 @@ N = sequence length, L = hit length. It is the expected number of random occurre
 
 The remaining difference is the Swiss-Prot release behind the composition, which ScanProsite does not state.
 
+The length distribution is streamed one length at a time, so the time is linear in the longest possible match (≤ `residues`) times the number of elements for any repetition range; `*` needs constant memory, and a bounded repetition longer than `MaxExpectedMatchRepeat` (10⁸) that fits in the text raises `ArgumentOutOfRangeException`.
+
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |

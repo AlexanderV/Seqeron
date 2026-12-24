@@ -155,7 +155,7 @@ Distances count the bases between the blocks. Merged translocations are treated 
 | # | Item | Reason / Impact |
 |---|------|-----------------|
 | 1 | Large groups of overlapping candidates are sampled with a fixed seed. | SyRI's samples differ from run to run, so such groups can be resolved differently. |
-| 2 | The default ratio of 2 for deletions and insertions is not from SyRI. | SyRI labels every distance on both sides as highly diverged. Between gene-based blocks that would be nearly every distance, so only clearly unequal ones are called. Both rules are available. |
+| 2 | The default ratio of 2 for deletions and insertions is measured, not from SyRI. | SyRI labels every distance on both sides as highly diverged. Between gene-based blocks that would be nearly every distance, so only clearly unequal ones are called. In rice/sorghum blocks a ratio of 1.75 to 2.4 separates gaps with equal gene numbers best from gaps with unequal ones; for Arabidopsis/grape, whose genomes differ in size, it is 5 to 7. Data: [evidence file](../../Evidence/CHROM-SYNT-001-Evidence.md), section 11. SyRI's rule is available. |
 | 3 | Groups with too many sets, or more than 1000 candidates, have a bound on the work instead of on wall-clock time. | The result does not depend on the machine. |
 
 ## 6. Edge Cases and Limitations

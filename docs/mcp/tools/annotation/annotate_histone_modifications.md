@@ -25,9 +25,8 @@ presence threshold (`0.5`, ChromHMM present/absent binarization; Ernst & Kellis 
   with Het, 0.4412 vs 0.4156). A mark that is not in the model (e.g. H3K9ac) carries no information → `LowSignal`.
 - `Roadmap15` — the 15-state core-marks model: H3K4me3 → TssA, H3K4me1 → Enh, H3K36me3 → Tx, H3K27me3 → ReprPC,
   H3K9me3 → Het; H3K27ac is not a mark of this model → `LowSignal`.
-- `SignatureTable` — the **legacy** single-mark table (H3K4me3 → ActivePromoter, H3K4me1 → WeakEnhancer, H3K27ac →
-  ActiveEnhancer, H3K36me3 → Transcribed, H3K27me3 → Repressed, H3K9me3 → Heterochromatin, H3K9ac → ActivePromoter; Wang 2008),
-  not a published decoder.
+
+The unsourced single-mark `SignatureTable` (incl. H3K9ac → ActivePromoter) was **retired** (R2-A7.3); it is no longer accepted.
 
 ## Core Documentation Reference
 
@@ -38,7 +37,7 @@ presence threshold (`0.5`, ChromHMM present/absent binarization; Ernst & Kellis 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `modifications` | array | Yes | List of `{ start, end, mark, signal }` intervals |
-| `method` | string | No | `Roadmap18` (default), `Roadmap15` or `SignatureTable` (legacy) |
+| `method` | string | No | `Roadmap18` (default) or `Roadmap15` |
 
 ## Output Schema
 
@@ -51,7 +50,7 @@ presence threshold (`0.5`, ChromHMM present/absent binarization; Ernst & Kellis 
 | Code | Message |
 |------|---------|
 | 1001 | modifications cannot be null |
-| — | `method` is not `Roadmap18` / `Roadmap15` / `SignatureTable` (`ArgumentException`) |
+| — | `method` is not `Roadmap18` / `Roadmap15` (`ArgumentException`) |
 
 ## Examples
 

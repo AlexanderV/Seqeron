@@ -332,7 +332,7 @@ Supersedes the detection rule, the HOR period search and the SF rules above.
 | Check | Result |
 |-------|--------|
 | Decomposition vs StringDecomposer on its test read (DXZ1, 12 monomers) | 557 of 557 blocks with the same monomer and strand; same total score 83967; 514 with the same coordinates, others shifted by at most 3 bp between equal-scoring alignments |
-| Identity of non-alpha DNA (7611 blocks) to the closest monomer | maximum 62.3 %, 99.9th percentile 61.0 % |
+| Identity of non-alpha DNA (7580 blocks) to the closest monomer | maximum 62.8 % |
 | 211 CHM13 slices (12-20 kb): other satellites and transition regions called alpha satellite | none |
 | HOR arrays S1-S6 with one annotated family | all assigned to it |
 | HOR periods | D7Z1 6, D11Z1 5, D17Z1 16, D22Z1 8, DXZ1 12, DYZ3 34 |
@@ -404,6 +404,8 @@ First candidate, 0-based half-open:
 | chr15 25-mer, 26-mer: canonical | 46, 14 (published 51, 14 copies) |
 | chr15 minor array | 20-mer (published 18-mer): 188 of 204 monomer pairs 20 apart are more than 94 % similar, no peak at 18 |
 
+The two lists below and the chr15 numbers are superseded by "Review 2026-12-23: monomer phase" at the end of this file.
+
 First HOR of the 23 live arrays, units found (HiCAT Table S4):
 
 chr1 2-mer 8895 (8916); chr2 4-mer 2210 (2261); chr3 17-mer 259 (254); chr4 19-mer 624 (618); chr6 18-mer 652 (647);
@@ -414,3 +416,72 @@ chr19 2-mer 10940 (11039); chr20 16-mer 721 (726); chr21 11-mer 161 (157); chr22
 Different: chr5 (4-mer 2454; published 12-mer 607 and 4-mer 1377), chr9 (11-mer 385; published 717, and 4-mer 1881; published 1055),
 chr17 (15-mer 1277 with 16 monomers per canonical copy; published 14-mer 1282 with nested duplicates). On chr5 the coverage rule selects
 the 94 % threshold; a 12-mer appears from 96 %. Lower-ranked HORs differ more often.
+
+## Review 2026-12-23: monomer phase of the HOR annotation (campaign B19, item BB7)
+
+### Sources
+
+| Source | Opened | Used for |
+|--------|--------|----------|
+| Gao et al. 2023, doi:10.1186/s13059-023-02900-5 (CC BY 4.0) | full text | the threshold with "the largest coverage" is used |
+| Result files and test template of github.com/xjtu-omics/HiCAT (`HiCAT_manuscript_results/human/*/sort_statistics.xls`, `pattern_static.xls`, `AlphaSat.fa`) | yes | coverage per threshold, start of the template |
+| HiCAT program (GPL-2.0) | run as a black box on chr21, code not read | same output as the published files |
+
+### Threshold rule
+
+The published run uses 96 % on chr5 (coverage 0.921; 0.912 at 94 %), 94.5 % on chr9 (0.911) and 94 % on chr17 (0.987): each has the largest
+coverage. The rule in the library is the same.
+
+### Phase
+
+First HOR at 94 %, library code with the published template as the only reference monomer, rotated by 0-160 bases:
+
+| Rotation | chr5 (12-mer ×607) | chr9 (11-mer ×717) | chr17 (14-mer ×1282) |
+|----------|--------------------|--------------------|-----------------------|
+| 0 | 12-mer ×646 | 11-mer ×784 | 14-mer ×1286 |
+| 20-80 | 10-, 8-, 6- or 4-mer | 4-mer | 15- or 16-mer |
+| 100 | 4-mer ×2462 | 4-mer ×1930 | 15-mer ×1277 |
+| 120 | 4-mer ×1565 | 11-mer ×807 | 16-mer ×1132 |
+| 140 | 4-mer ×2382 | 11-mer ×797 | 15-mer ×1275 |
+| 160 | 12-mer ×654 | 11-mer ×793 | 15-mer ×1266 |
+
+Only the published start gives the published first HOR in all three arrays.
+
+### First HOR of the 23 live arrays with the default reference cut there
+
+Units found (Table S4): chr1 2-mer 8924 (8916); chr2 4-mer 2381 (2261); chr3 17-mer 258 (254); chr4 19-mer 628 (618); chr5 12-mer 647 (607);
+chr6 18-mer 651 (647); chr7 6-mer 3044 (2973); chr8 15-mer 270 (253); chr9 11-mer 785 (717); chr10 6-mer 972 (944); chr11 5-mer 3919 (3915);
+chr12 8-mer 1503 (1434); chr13 7-mer 1015 (1015); chr14 8-mer 1895 (1891); chr16 10-mer 1000 (989); chr17 14-mer 1286 (1282);
+chr18 12-mer 1571 (1554, other order of types); chr19 2-mer 11095 (11039); chr20 16-mer 727 (726); chr21 11-mer 161 (157);
+chr22 8-mer 2093 (2091); chrX 12-mer 1475 (1474). Different: chr15 15-mer 273 at 95.5 % (11-mer 305; at 94 % 11-mer 343).
+
+Of the 68 other HORs in Table S4, 47 have the same order of types and a number within 10 % (or 2); before the change 21.
+
+### Published annotation of chr15 (Glunčić et al. 2024)
+
+| Check | Result |
+|-------|--------|
+| Types of single monomers, Figs. S2, S3, S4 | 97.0 % of 1589, 99.5 % of 5600, 94.6 % of 3280 agree |
+| 15-mer: copies / canonical | 446 / 283 (published 429 / 279) |
+| 20-mer: copies / canonical | 168 / 160 (published 164 copies) |
+| 25-mer, 26-mer: canonical | 44, 12 (published 51, 14 copies) |
+
+`hor_mining_oracle.py` (networkx, edlib) with the same cut gives the expected values of the 15 test slices.
+
+## Review 2026-12-23: monomer copies outside the tandem arrays (campaign B19, item BB8)
+
+`cent_candidates_oracle.py --fasta` adds the copies with edlib to the arrays of the original TRF; `FindCentromereCandidates` gives the same first
+candidates and the same values, except for a few hundred bases in regions of 1-10 % coverage. A match lying half or more in an array is
+not counted (heavy-tier finding, 2026-12-24: such a match ran 25 bases past an array into random flank).
+
+| First candidate | Boundaries | Bases in arrays | With other copies |
+|-----------------|------------|-----------------|-------------------|
+| chr21 | 10,962,870-11,341,402 | 378,532 | 378,532 |
+| chrX | 57,640,534-61,120,908 | 3,383,741 | 3,384,070 |
+| chrY 0-28 Mb | 10,522,144-10,888,325 | 354,144 | 354,484 |
+
+Share of the annotated alpha satellite (hor, dhor, mon) inside TRF arrays, and with the BLASTN hits of CentroMiner's alpha-satellite monomers
+added: chr21 92.28 / 92.34 %, chrX 96.94 / 97.13 %, chrY 0-28 Mb 87.20 / 88.31 %.
+
+Copies in the whole chromosome are not used: on chr21 three families of short arrays (monomers of 181, 120 and 166 bp; the first two are
+89-90 % identical to Alu) have 1.22, 1.15 and 1.11 Mb of copies, more than the alpha satellite (1.00 Mb).

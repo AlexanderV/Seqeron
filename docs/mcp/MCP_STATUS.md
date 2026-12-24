@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 776 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 788 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 776 | 776 |
-| Schema+Binding tests | 776 | 776 |
-| Docs (.md + .mcp.json) | 776 | 776 |
+| Gold-standard binding | 790 | 790 |
+| Schema+Binding tests | 790 | 790 |
+| Docs (.md + .mcp.json) | 790 | 790 |
 
 ## Per-server summary
 
@@ -21,9 +21,9 @@
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
-| Analysis | Seqeron.Mcp.Analysis | 160 | 160/160 | 160/160 | 160/160 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 170 | 170/170 | 170/170 | 170/170 | ✅ done |
-| Chromosome | Seqeron.Mcp.Chromosome | 85 | 85/85 | 85/85 | 85/85 | ✅ done |
+| Analysis | Seqeron.Mcp.Analysis | 161 | 161/161 | 161/161 | 161/161 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 181 | 181/181 | 181/181 | 181/181 | ✅ done |
+| Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
@@ -243,7 +243,7 @@
 | 78 | `abyss_contiguity_stats` | ☑ | ☑ | ☑ |
 | 79 | `abyss_distance_est` | ☑ | ☑ | ☑ |
 
-### Analysis (Seqeron.Mcp.Analysis) — 160 tools
+### Analysis (Seqeron.Mcp.Analysis) — 161 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -407,7 +407,9 @@
 | 158 | `predict_iupred1` | ☑ | ☑ | ☑ |
 | 159 | `predict_disembl` | ☑ | ☑ | ☑ |
 | 160 | `predict_mobidb_lite_consensus` | ☑ | ☑ | ☑ |
-### Annotation (Seqeron.Mcp.Annotation) — 170 tools
+| 161 | `scan_prosite_profile` | ☑ | ☑ | ☑ |
+
+### Annotation (Seqeron.Mcp.Annotation) — 181 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -581,8 +583,19 @@
 | 156 | `aimer_get_bin` | ☑ | ☑ | ☑ |
 | 157 | `aimer_bin_extension` | ☑ | ☑ | ☑ |
 | 158 | `aimer_get_amr` | ☑ | ☑ | ☑ |
+| 171 | `parse_alignment_reads` | ☑ | ☑ | ☑ |
+| 172 | `compare_bedgraphs` | ☑ | ☑ | ☑ |
+| 173 | `refine_peak_summits` | ☑ | ☑ | ☑ |
+| 174 | `call_hmmratac` | ☑ | ☑ | ☑ |
+| 175 | `binarize_chromatin_reads` | ☑ | ☑ | ☑ |
+| 176 | `merge_chromatin_binary` | ☑ | ☑ | ☑ |
+| 177 | `convert_gene_table` | ☑ | ☑ | ☑ |
+| 178 | `prune_chromatin_states` | ☑ | ☑ | ☑ |
+| 179 | `eval_chromatin_subset` | ☑ | ☑ | ☑ |
+| 180 | `align_bisulfite_read_pairs` | ☑ | ☑ | ☑ |
+| 181 | `methylation_from_bisulfite_read_pairs` | ☑ | ☑ | ☑ |
 
-### Chromosome (Seqeron.Mcp.Chromosome) — 85 tools
+### Chromosome (Seqeron.Mcp.Chromosome) — 87 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -671,6 +684,8 @@
 | 83 | `find_collinear_blocks_within_genome` | ☑ | ☑ | ☑ |
 | 84 | `align_collinear_blocks` | ☑ | ☑ | ☑ |
 | 85 | `find_tandem_pairs` | ☑ | ☑ | ☑ |
+| 86 | `assess_busco_proteins_completeness` | ☑ | ☑ | ☑ |
+| 87 | `identify_arm_level_aneuploidy` | ☑ | ☑ | ☑ |
 
 ### Metagenomics (Seqeron.Mcp.Metagenomics) — 19 tools
 

@@ -11,7 +11,7 @@ namespace Seqeron.Mcp.Chromosome.Tests;
 /// <summary>
 /// Tests for <c>detect_aneuploidy</c>. ChromosomeAnalyzer.DetectAneuploidy
 /// bins depth by position; per bin: logRatio = log2(mean/median), copyNumber = round(2^logRatio * 2).
-/// A bin at exactly the median depth gives logRatio 0, copyNumber 2, confidence 1.
+/// A bin at exactly the median depth gives logRatio 0 and copyNumber 2.
 /// </summary>
 [TestFixture]
 public class DetectAneuploidyTests
@@ -44,7 +44,7 @@ public class DetectAneuploidyTests
             Assert.That(s.End, Is.EqualTo(999999));
             Assert.That(s.CopyNumber, Is.EqualTo(2));
             Assert.That(s.LogRatio, Is.EqualTo(0.0).Within(1e-9));
-            Assert.That(s.Confidence, Is.EqualTo(1.0).Within(1e-9));
+            Assert.That(s.UnroundedCopyNumber, Is.EqualTo(2.0).Within(1e-9));
         });
     }
 
@@ -112,6 +112,10 @@ public class DetectAneuploidyTests
 
     [TestCase("detect_aneuploidy")]
     [TestCase("identify_whole_chromosome_aneuploidy")]
+    [TestCase("identify_arm_level_aneuploidy")]
+    [TestCase("detect_ploidy")]
+    [TestCase("analyze_telomeres")]
+    [TestCase("estimate_telomere_length_from_ts_ratio")]
     [TestCase("find_synteny_blocks")]
     [TestCase("detect_rearrangements")]
     public void ToolDoc_MatchesAdvertisedSchema(string tool)

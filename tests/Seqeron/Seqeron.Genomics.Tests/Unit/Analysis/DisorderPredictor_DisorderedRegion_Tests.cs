@@ -1,3 +1,7 @@
+// R2-A7.1: RegionType / Confidence below are the retired legacy library conventions (0.25-cut-off labels, rescaled margin); they are
+// produced only by the obsolete PredictDisorderLegacyHeuristics. The default API (flavor labels, NaN confidence) is locked at the end.
+#pragma warning disable CS0618
+
 namespace Seqeron.Genomics.Tests.Unit.Analysis;
 
 /// <summary>
@@ -30,7 +34,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
         // W: propensity −0.884, normalized 0.0 — most order-promoting
         string allOrdered = new string('W', 30);
 
-        var result = DisorderPredictor.PredictDisorder(allOrdered, minRegionLength: 5);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(allOrdered, minRegionLength: 5);
 
         Assert.That(result.DisorderedRegions, Is.Empty,
             "30×W (normalized score 0.0) must produce zero disordered regions");
@@ -47,7 +51,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
         // P: propensity 0.987, normalized 1.0 — most disorder-promoting
         string allDisordered = new string('P', 30);
 
-        var result = DisorderPredictor.PredictDisorder(allDisordered, minRegionLength: 5);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(allDisordered, minRegionLength: 5);
 
         Assert.Multiple(() =>
         {
@@ -69,7 +73,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
         // E: propensity 0.736, normalized = (0.736+0.884)/1.871 ≈ 0.866 → all disordered
         string sequence = new string('E', 30);
 
-        var result = DisorderPredictor.PredictDisorder(sequence, minRegionLength: 5);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(sequence, minRegionLength: 5);
 
         Assert.That(result.DisorderedRegions, Has.Count.EqualTo(1),
             "30×E (normalized ≈ 0.866) must produce exactly one region");
@@ -92,7 +96,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
     {
         string sequence = new string('P', 30);
 
-        var result = DisorderPredictor.PredictDisorder(sequence, minRegionLength: 31);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(sequence, minRegionLength: 31);
 
         Assert.That(result.DisorderedRegions, Is.Empty,
             "Region of 30 residues must be excluded when minRegionLength=31");
@@ -111,7 +115,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
         // W×10 (ordered) + P×20 (disordered) = 30 residues
         string sequence = new string('W', 10) + new string('P', 20);
 
-        var result = DisorderPredictor.PredictDisorder(sequence, minRegionLength: 5);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(sequence, minRegionLength: 5);
 
         Assert.That(result.DisorderedRegions, Has.Count.EqualTo(1),
             "W10+P20 must produce exactly one trailing region");
@@ -138,7 +142,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
     {
         string sequence = new string('P', 30);
 
-        var result = DisorderPredictor.PredictDisorder(sequence, minRegionLength: 5);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(sequence, minRegionLength: 5);
 
         Assert.That(result.DisorderedRegions, Is.Not.Empty);
         Assert.That(result.DisorderedRegions[0].RegionType, Is.EqualTo("Proline-rich"),
@@ -156,7 +160,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
         // E: propensity 0.736, normalized ≈ 0.866, all disordered
         string sequence = new string('E', 30);
 
-        var result = DisorderPredictor.PredictDisorder(sequence, minRegionLength: 5);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(sequence, minRegionLength: 5);
 
         Assert.That(result.DisorderedRegions, Has.Count.EqualTo(1),
             "30×E (normalized ≈ 0.866) must produce exactly one region");
@@ -175,7 +179,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
     {
         string sequence = new string('K', 30);
 
-        var result = DisorderPredictor.PredictDisorder(sequence, minRegionLength: 5);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(sequence, minRegionLength: 5);
 
         Assert.That(result.DisorderedRegions, Has.Count.EqualTo(1),
             "30×K (normalized ≈ 0.786) must produce exactly one region");
@@ -194,7 +198,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
     {
         string sequence = new string('S', 30);
 
-        var result = DisorderPredictor.PredictDisorder(sequence, minRegionLength: 5);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(sequence, minRegionLength: 5);
 
         Assert.That(result.DisorderedRegions, Has.Count.EqualTo(1),
             "30×S (normalized ≈ 0.655) must produce exactly one region");
@@ -216,7 +220,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
         string sequence = string.Concat(Enumerable.Repeat("EKQSP", 8));
         Assert.That(sequence.Length, Is.EqualTo(40), "Precondition: sequence length");
 
-        var result = DisorderPredictor.PredictDisorder(sequence, minRegionLength: 5);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(sequence, minRegionLength: 5);
 
         Assert.That(result.DisorderedRegions, Has.Count.EqualTo(1),
             "All residues disordered (avg ≈ 0.79) → exactly one region");
@@ -241,7 +245,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
         string sequence = string.Concat(Enumerable.Repeat("EKQSP", 4));
         Assert.That(sequence.Length, Is.EqualTo(20), "Precondition: sequence length");
 
-        var result = DisorderPredictor.PredictDisorder(sequence, minRegionLength: 5);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(sequence, minRegionLength: 5);
 
         Assert.That(result.DisorderedRegions, Has.Count.EqualTo(1),
             "All residues disordered → exactly one region");
@@ -277,7 +281,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
 
         foreach (string seq in sequences)
         {
-            var result = DisorderPredictor.PredictDisorder(seq, minRegionLength: 5);
+            var result = DisorderPredictor.PredictDisorderLegacyHeuristics(seq, minRegionLength: 5);
             foreach (var region in result.DisorderedRegions)
             {
                 Assert.That(region.Confidence, Is.InRange(0.0, 1.0),
@@ -301,7 +305,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
                         + new string('W', 15);
         Assert.That(sequence.Length, Is.EqualTo(85), "Precondition: sequence length");
 
-        var result = DisorderPredictor.PredictDisorder(sequence, minRegionLength: 5);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(sequence, minRegionLength: 5);
 
         Assert.That(result.DisorderedRegions.Count, Is.EqualTo(2),
             "Two separated P blocks must produce exactly two regions");
@@ -336,7 +340,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
     {
         string sequence = new string('P', 20) + new string('W', 30);
 
-        var result = DisorderPredictor.PredictDisorder(sequence, minRegionLength: 5);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(sequence, minRegionLength: 5);
 
         Assert.That(result.DisorderedRegions, Has.Count.EqualTo(1),
             "Leading P block must produce exactly one region");
@@ -359,7 +363,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
     {
         string sequence = new string('P', 5);
 
-        var result = DisorderPredictor.PredictDisorder(sequence, minRegionLength: 5);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(sequence, minRegionLength: 5);
 
         Assert.That(result.DisorderedRegions, Has.Count.EqualTo(1),
             "Region of exactly minRegionLength=5 must be included");
@@ -375,7 +379,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
     {
         string sequence = new string('P', 4);
 
-        var result = DisorderPredictor.PredictDisorder(sequence, minRegionLength: 5);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(sequence, minRegionLength: 5);
 
         Assert.That(result.DisorderedRegions, Is.Empty,
             "Region of 4 residues must be excluded when minRegionLength=5");
@@ -395,7 +399,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
         string sequence = new string('W', 15) + new string('P', 20) + new string('W', 15);
         Assert.That(sequence.Length, Is.EqualTo(50), "Precondition: sequence length");
 
-        var result = DisorderPredictor.PredictDisorder(sequence, minRegionLength: 5);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(sequence, minRegionLength: 5);
 
         Assert.That(result.DisorderedRegions, Has.Count.EqualTo(1),
             "Central P block flanked by W must produce exactly one region");
@@ -423,7 +427,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
         // 15P + 15E = 30 chars: P fraction = 0.5, E/D fraction = 0.5 → both > 0.25
         string sequence = new string('P', 15) + new string('E', 15);
 
-        var result = DisorderPredictor.PredictDisorder(sequence, minRegionLength: 5);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(sequence, minRegionLength: 5);
 
         Assert.That(result.DisorderedRegions, Has.Count.EqualTo(1));
         Assert.That(result.DisorderedRegions[0].RegionType, Is.EqualTo("Proline-rich"),
@@ -437,7 +441,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
     [Test]
     public void IdentifyDisorderedRegions_EmptySequence_NoRegions()
     {
-        var result = DisorderPredictor.PredictDisorder("");
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics("");
 
         Assert.That(result.DisorderedRegions, Is.Empty,
             "Empty sequence must produce zero disordered regions");
@@ -456,7 +460,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
         // 15E + 15K = 30 chars: E/D fraction = 0.5, K/R fraction = 0.5 → both > 0.25
         string sequence = new string('E', 15) + new string('K', 15);
 
-        var result = DisorderPredictor.PredictDisorder(sequence, minRegionLength: 5);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(sequence, minRegionLength: 5);
 
         Assert.That(result.DisorderedRegions, Has.Count.EqualTo(1));
         Assert.That(result.DisorderedRegions[0].RegionType, Is.EqualTo("Acidic"),
@@ -477,22 +481,22 @@ public class DisorderPredictor_DisorderedRegion_Tests
     public void IdentifyDisorderedRegions_MeanScoreExactValues()
     {
         // P: propensity 0.987 → normalized 1.0
-        var pResult = DisorderPredictor.PredictDisorder(new string('P', 30), minRegionLength: 5);
+        var pResult = DisorderPredictor.PredictDisorderLegacyHeuristics(new string('P', 30), minRegionLength: 5);
         Assert.That(pResult.DisorderedRegions[0].MeanScore, Is.EqualTo(1.0).Within(0.001),
             "30×P MeanScore must equal 1.0");
 
         // E: propensity 0.736 → normalized (0.736+0.884)/1.871 ≈ 0.866
-        var eResult = DisorderPredictor.PredictDisorder(new string('E', 30), minRegionLength: 5);
+        var eResult = DisorderPredictor.PredictDisorderLegacyHeuristics(new string('E', 30), minRegionLength: 5);
         Assert.That(eResult.DisorderedRegions[0].MeanScore, Is.EqualTo(0.866).Within(0.01),
             "30×E MeanScore must equal (0.736+0.884)/1.871");
 
         // K: propensity 0.586 → normalized (0.586+0.884)/1.871 ≈ 0.786
-        var kResult = DisorderPredictor.PredictDisorder(new string('K', 30), minRegionLength: 5);
+        var kResult = DisorderPredictor.PredictDisorderLegacyHeuristics(new string('K', 30), minRegionLength: 5);
         Assert.That(kResult.DisorderedRegions[0].MeanScore, Is.EqualTo(0.786).Within(0.01),
             "30×K MeanScore must equal (0.586+0.884)/1.871");
 
         // S: propensity 0.341 → normalized (0.341+0.884)/1.871 ≈ 0.655
-        var sResult = DisorderPredictor.PredictDisorder(new string('S', 30), minRegionLength: 5);
+        var sResult = DisorderPredictor.PredictDisorderLegacyHeuristics(new string('S', 30), minRegionLength: 5);
         Assert.That(sResult.DisorderedRegions[0].MeanScore, Is.EqualTo(0.655).Within(0.01),
             "30×S MeanScore must equal (0.341+0.884)/1.871");
     }
@@ -518,7 +522,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
 
         foreach (string seq in inputs)
         {
-            var result = DisorderPredictor.PredictDisorder(seq, minRegionLength: 5);
+            var result = DisorderPredictor.PredictDisorderLegacyHeuristics(seq, minRegionLength: 5);
             foreach (var region in result.DisorderedRegions)
             {
                 Assert.Multiple(() =>
@@ -546,7 +550,7 @@ public class DisorderPredictor_DisorderedRegion_Tests
                         + new string('W', 15) + new string('P', 20)
                         + new string('W', 15);
 
-        var result = DisorderPredictor.PredictDisorder(sequence, minRegionLength: minLen);
+        var result = DisorderPredictor.PredictDisorderLegacyHeuristics(sequence, minRegionLength: minLen);
 
         foreach (var region in result.DisorderedRegions)
         {
@@ -566,9 +570,9 @@ public class DisorderPredictor_DisorderedRegion_Tests
     public void CalculateConfidence_LowerScoreRegion_LowerConfidence()
     {
         // 30×P has the highest possible score (P = 0.987 on TOP-IDP)
-        var highScoreResult = DisorderPredictor.PredictDisorder(new string('P', 30), minRegionLength: 5);
+        var highScoreResult = DisorderPredictor.PredictDisorderLegacyHeuristics(new string('P', 30), minRegionLength: 5);
         // 30×S has a moderate disorder score (S = 0.341 propensity, normalized ≈ 0.655)
-        var lowerScoreResult = DisorderPredictor.PredictDisorder(new string('S', 30), minRegionLength: 5);
+        var lowerScoreResult = DisorderPredictor.PredictDisorderLegacyHeuristics(new string('S', 30), minRegionLength: 5);
 
         Assert.That(highScoreResult.DisorderedRegions, Has.Count.EqualTo(1));
         Assert.That(lowerScoreResult.DisorderedRegions, Has.Count.EqualTo(1));
@@ -587,34 +591,58 @@ public class DisorderPredictor_DisorderedRegion_Tests
 
     #endregion
 
-    #region PredictDisorderRegions — boundaries without confidence (real protein)
+    #region PredictDisorder (default) — sourced attributes only (R2-A7.1)
+
+    private const string AlphaSynuclein =
+        "MDVFMKGLSKAKEGVVAAAEKTKQGVAEAAGKTKEGVLYVGSKTKEGVVHGVATVAEKTKEQVTNVGGAVVTGVTAVAQKTVEGAGSIAAATGFVKKDQLGKNEEGAPQEGILEDMPVDPDNEAYEMPSEEGYQDYEPEA";
 
     /// <summary>
     /// α-synuclein (UniProt P37840). Region boundaries and mean scores recomputed by an independent
     /// Python implementation of Campen et al. (2008) (Table 2 scale normalised by (x+0.884)/1.871,
-    /// centred window 21 truncated at termini, cutoff ≥ 0.542, runs ≥ 5). Region labels follow the
-    /// declared internal rule (spec D1/D2): 10–43 has no group &gt; 0.25 and 34 &gt; 30 residues → Long IDR;
-    /// 47–66 → Standard IDR; 94–139 has E+D = 15/46 = 0.326 &gt; 0.25 → Acidic.
+    /// centred window 21 truncated at termini, cutoff ≥ 0.542, runs ≥ 5). RegionType is the MobiDB-lite flavor name
+    /// (MobiDB-lite consensus.py/states.py rule, recomputed independently in Python).
     /// </summary>
     [Test]
-    public void PredictDisorderRegions_AlphaSynuclein_MatchesIndependentReference()
+    public void PredictDisorder_AlphaSynuclein_BoundariesAndFlavorNames_MatchIndependentReference()
     {
-        const string aSyn =
-            "MDVFMKGLSKAKEGVVAAAEKTKQGVAEAAGKTKEGVLYVGSKTKEGVVHGVATVAEKTKEQVTNVGGAVVTGVTAVAQKTVEGAGSIAAATGFVKKDQLGKNEEGAPQEGILEDMPVDPDNEAYEMPSEEGYQDYEPEA";
-        var regions = DisorderPredictor.PredictDisorderRegions(aSyn).DisorderedRegions;
+        var regions = DisorderPredictor.PredictDisorder(AlphaSynuclein).DisorderedRegions;
 
         Assert.Multiple(() =>
         {
-            Assert.That(regions.Select(r => (r.Start, r.End, r.RegionType)), Is.EqualTo(new[]
-            {
-                (10, 43, "Long IDR"), (47, 66, "Standard IDR"), (94, 139, "Acidic")
-            }));
+            Assert.That(regions.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (10, 43), (47, 66), (94, 139) }));
+            Assert.That(regions.Select(r => r.RegionType), Is.EqualTo(new[] { "WeaklyCharged", "WeaklyCharged", "Polyampholyte" }));
+            Assert.That(regions.Select(r => r.RegionType), Is.EqualTo(regions.Select(r => r.Flavor.ToString())));
             Assert.That(regions[0].MeanScore, Is.EqualTo(0.5851639426481442).Within(1e-12));
             Assert.That(regions[1].MeanScore, Is.EqualTo(0.5699485887353337).Within(1e-12));
             Assert.That(regions[2].MeanScore, Is.EqualTo(0.6185213382503114).Within(1e-12));
             Assert.That(regions.All(r => double.IsNaN(r.Confidence)), Is.True,
-                "PredictDisorderRegions withholds the uncalibrated confidence");
+                "the default result carries no unsourced confidence");
         });
+    }
+
+    /// <summary>The default result is identical to PredictDisorderRegions and is valid under Strict (no DISORDER-REGION-001 guard).</summary>
+    [Test]
+    public void PredictDisorder_Default_NeverThrowsUnderStrict_AndEqualsPredictDisorderRegions()
+    {
+        DisorderPredictor.DisorderPredictionResult strict;
+        using (LimitationPolicy.UseStrict())
+            strict = DisorderPredictor.PredictDisorder(AlphaSynuclein);
+        var regionsApi = DisorderPredictor.PredictDisorderRegions(AlphaSynuclein);
+        Assert.That(strict.DisorderedRegions, Is.EqualTo(regionsApi.DisorderedRegions));
+    }
+
+    /// <summary>The legacy overload keeps the old boundaries but still honours the guard (Strict throws).</summary>
+    [Test]
+    public void PredictDisorderLegacyHeuristics_SameBoundaries_GuardedStrict()
+    {
+        var legacy = DisorderPredictor.PredictDisorderLegacyHeuristics(AlphaSynuclein);
+        var def = DisorderPredictor.PredictDisorder(AlphaSynuclein);
+        Assert.That(legacy.DisorderedRegions.Select(r => (r.Start, r.End, r.MeanScore)),
+            Is.EqualTo(def.DisorderedRegions.Select(r => (r.Start, r.End, r.MeanScore))));
+        Assert.That(legacy.DisorderedRegions.Select(r => r.RegionType), Is.EqualTo(new[] { "Long IDR", "Standard IDR", "Acidic" }));
+        Assert.That(legacy.DisorderedRegions.All(r => r.Confidence is >= 0 and <= 1), Is.True);
+        using (LimitationPolicy.UseStrict())
+            Assert.Throws<SeqeronLimitationException>(() => DisorderPredictor.PredictDisorderLegacyHeuristics(AlphaSynuclein));
     }
 
     #endregion

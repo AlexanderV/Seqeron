@@ -62,6 +62,7 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | Classify C into CpG / CHG / CHH context (sequence-only) | `find_methylation_sites` / `EpigeneticsAnalyzer.FindMethylationSites` |
 | Forward-simulate bisulfite conversion of a strand | `simulate_bisulfite_conversion` / `EpigeneticsAnalyzer.SimulateBisulfiteConversion` |
 | Call per-CpG methylation level from bisulfite reads | `methylation_from_bisulfite` / `EpigeneticsAnalyzer.CalculateMethylationFromBisulfite` |
+| Align raw paired-end bisulfite reads (Bismark -1/-2, also --local) and call methylation from them | `align_bisulfite_read_pairs`, `methylation_from_bisulfite_read_pairs` / `EpigeneticsAnalyzer.AlignBisulfiteReadPairs`, `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReadPairs` |
 | Align raw bisulfite reads (Bismark scheme) and call methylation from them | `align_bisulfite_reads`, `methylation_from_bisulfite_reads` / `EpigeneticsAnalyzer.AlignBisulfiteReads`, `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads` |
 | Read-position methylation bias (M-bias) of bisulfite reads | `bisulfite_mbias` / `EpigeneticsAnalyzer.ComputeMBias` |
 | Imprinting-like allele-specific methylated regions from bisulfite reads (AIMER: per-bin EM, bin extension, scoring) | `aimer_get_bin`, `aimer_bin_extension`, `aimer_get_amr` / `EpigeneticsAnalyzer.CallAimerBin`, `EpigeneticsAnalyzer.ExtendAimerBins`, `EpigeneticsAnalyzer.ScoreAimerRegions` |
@@ -73,7 +74,13 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | Chromatin state from six histone marks | `predict_chromatin_state` / `EpigeneticsAnalyzer.PredictChromatinState` |
 | Per-interval state from a single histone mark | `annotate_histone_modifications` / `EpigeneticsAnalyzer.AnnotateHistoneModifications` |
 | Accessible (ATAC-seq-like) chromatin peaks | `find_accessible_regions` / `EpigeneticsAnalyzer.FindAccessibleRegions` |
-| Call ATAC/ChIP-seq peaks from aligned reads (MACS3 callpeak) | `call_peaks` / `EpigeneticsAnalyzer.CallPeaks` |
+| Call ATAC/ChIP-seq peaks from aligned reads (MACS3 callpeak; summits, broad, cutoff analysis, down-sample) | `call_peaks` / `EpigeneticsAnalyzer.CallPeaks` |
+| Read BED / BEDPE / SAM text for `call_peaks` | `parse_alignment_reads` / `EpigeneticsAnalyzer.ParseBedReads` |
+| Compare two bedGraphs (MACS3 bdgcmp) | `compare_bedgraphs` / `EpigeneticsAnalyzer.CompareBedGraphs` |
+| Refine peak summits (MACS3 refinepeak) | `refine_peak_summits` / `EpigeneticsAnalyzer.RefinePeakSummits` |
+| ATAC-seq accessible regions from paired-end fragments (MACS3 hmmratac, HMMRATAC) | `call_hmmratac` / `EpigeneticsAnalyzer.CallHmmRatac` |
+| Binarize aligned reads (BED / SAM) for ChromHMM; merge binarized marks; gene table to TSS/TES/exon annotations | `binarize_chromatin_reads` / `merge_chromatin_binary` / `convert_gene_table` |
+| Prune chromatin states of the largest model; evaluate a mark subset against the full model | `prune_chromatin_states` / `eval_chromatin_subset` |
 | Imprinted genes from allele-specific methylation | `predict_imprinted_genes` / `EpigeneticsAnalyzer.PredictImprintedGenes` |
 
 > Coordinates 0-based; island `end` is exclusive. Methylation levels & β-values are fractions

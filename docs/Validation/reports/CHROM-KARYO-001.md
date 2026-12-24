@@ -89,3 +89,8 @@ None.
 
 46,YY was reported as normal because only the total number of sex chromosomes was judged. A Y without an X (W without a Z) now adds
 `Nullisomy chrX` (`chrZ`) for ploidy 2 or more. Source: PMC9784364, "46, YY embryos are presumed to be non-viable".
+
+## Round 2 (campaign B19, item BB9)
+
+`DetectPloidy` returns `UnroundedPloidy` (twice the depth ratio; NaN for empty input) instead of the unsourced confidence. The confidence
+statements above are superseded.

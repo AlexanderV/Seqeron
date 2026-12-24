@@ -259,4 +259,15 @@ public class ProteinMotifFinder_PredictTransmembraneHelices_Tests
     }
 
     #endregion
+
+    // Every comparison with NaN is false: the cut-off is rejected at the call instead of giving a silent empty result.
+    [Test]
+    public void PredictTransmembraneHelices_NaNThreshold_Throws() =>
+        Assert.That(() => ProteinMotifFinder.PredictTransmembraneHelices(new string('L', 30), threshold: double.NaN),
+            NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("threshold"));
+
+    [Test]
+    public void PredictDisorderedRegions_NaNThreshold_Throws() =>
+        Assert.That(() => ProteinMotifFinder.PredictDisorderedRegions(new string('P', 30), threshold: double.NaN),
+            NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("threshold"));
 }

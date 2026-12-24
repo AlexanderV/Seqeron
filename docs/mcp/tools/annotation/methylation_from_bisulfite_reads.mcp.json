@@ -5,12 +5,13 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L535",
-  "description": "The Bismark chain for single-end reads: align_bisulfite_reads, then the methylation_call and methylation-extractor stages of methylation_from_bisulfite on the uniquely aligned reads, per chromosome (top and bottom strand, contexts default CpG, ignoreFivePrime / ignoreThreePrime end trimming, minBaseQuality). Gapped alignments are called on Bismark's read-aligned context (deleted reference bases omitted, inserted and soft-clipped read bases shown as X), so a cytosine whose gapped reads see a different context is reported once per context, as Bismark's context files do. The calls of the chain (5,565 cytosines / 6,623 calls non-directional, 3,942 / 4,400 directional, 2,101 / 2,241 PBAT, over the 714 simulated reads) are identical to bismark + bismark_methylation_extractor v0.24.2. Scope as for align_bisulfite_reads (single-end, small references).",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L758",
+  "description": "The Bismark chain for single-end reads: align_bisulfite_reads, then methylation_call + methylation extractor on the uniquely aligned reads (per-cytosine methylated / unmethylated calls on both strands, per chromosome, with optional M-bias end trimming and a base-quality filter). Gapped alignments are called on Bismark's read-aligned context; a cytosine whose gapped reads see a different context is reported once per context, as Bismark's context files do. The alignment options of align_bisulfite_reads (local, phred64, -L -N -D -R, gap penalties) apply.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "chromosomes": {
+        "description": "Reference chromosomes (unique names)",
         "type": "array",
         "items": {
           "type": "object",
@@ -26,11 +27,10 @@
             "name",
             "sequence"
           ]
-        },
-        "minItems": 1,
-        "description": "Reference chromosomes (unique names)"
+        }
       },
       "reads": {
+        "description": "Single-end reads (name, sequence, optional Phred+33 qualities; Phred+64 with phred64)",
         "type": "array",
         "items": {
           "type": "object",
@@ -46,63 +46,117 @@
                 "string",
                 "null"
               ],
-              "description": "Phred+33 qualities"
+              "default": null
             }
           },
           "required": [
             "name",
             "sequence"
           ]
-        },
-        "description": "Single-end reads (name, sequence, optional Phred+33 qualities)"
+        }
       },
       "library": {
+        "description": "Library: Directional (default), NonDirectional or Pbat",
         "type": "string",
-        "default": "Directional",
-        "enum": [
-          "Directional",
-          "NonDirectional",
-          "Pbat"
-        ],
-        "description": "Library: Directional (default), NonDirectional or Pbat"
+        "default": "Directional"
       },
       "contexts": {
+        "description": "Contexts to report: any of CpG, CHG, CHH (case-insensitive); default [\"CpG\"]",
         "type": [
           "array",
           "null"
         ],
         "items": {
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         },
-        "description": "Contexts to report: any of CpG, CHG, CHH (case-insensitive); default [\"CpG\"]"
+        "default": null
       },
       "scoreMinIntercept": {
-        "type": "number",
-        "default": 0.0,
-        "description": "Bismark --score_min intercept of L,intercept,slope; default 0"
+        "description": "Bismark --score_min intercept; default 0 end-to-end, 20 local",
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null
       },
       "scoreMinSlope": {
-        "type": "number",
-        "default": -0.2,
-        "description": "Bismark --score_min slope; default -0.2 (minimum score -0.2 x read length)"
+        "description": "Bismark --score_min slope; default -0.2 end-to-end, 8 local",
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null
       },
       "ignoreFivePrime": {
+        "description": "Bases ignored at the 5' end of every read (Bismark --ignore); default 0",
         "type": "integer",
-        "default": 0,
-        "minimum": 0,
-        "description": "Bases ignored at the 5' end of every read (Bismark --ignore); default 0"
+        "default": 0
       },
       "ignoreThreePrime": {
+        "description": "Bases ignored at the 3' end of every read (Bismark --ignore_3prime); default 0",
         "type": "integer",
-        "default": 0,
-        "minimum": 0,
-        "description": "Bases ignored at the 3' end of every read (Bismark --ignore_3prime); default 0"
+        "default": 0
       },
       "minBaseQuality": {
+        "description": "Skip calls of bases with Phred quality below this value (needs qualities on every read); default 0 = off",
         "type": "integer",
-        "default": 0,
-        "minimum": 0,
-        "description": "Skip calls of bases with Phred quality below this value (needs qualities on every read); default 0 = off"
+        "default": 0
+      },
+      "local": {
+        "description": "Bismark --local",
+        "type": "boolean",
+        "default": false
+      },
+      "phred64": {
+        "description": "Bismark --phred64-quals",
+        "type": "boolean",
+        "default": false
+      },
+      "seedLength": {
+        "description": "Bismark -L; default 22 / 20 local",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "seedMismatches": {
+        "description": "Bismark -N; default 0",
+        "type": "integer",
+        "default": 0
+      },
+      "maxDpFailures": {
+        "description": "Bismark -D; default 15",
+        "type": "integer",
+        "default": 15
+      },
+      "reseeds": {
+        "description": "Bismark -R; default 2",
+        "type": "integer",
+        "default": 2
+      },
+      "readGapOpen": {
+        "description": "Bismark --rdg open; default 5",
+        "type": "integer",
+        "default": 5
+      },
+      "readGapExtend": {
+        "description": "Bismark --rdg extend; default 3",
+        "type": "integer",
+        "default": 3
+      },
+      "referenceGapOpen": {
+        "description": "Bismark --rfg open; default 5",
+        "type": "integer",
+        "default": 5
+      },
+      "referenceGapExtend": {
+        "description": "Bismark --rfg extend; default 3",
+        "type": "integer",
+        "default": 3
       }
     },
     "required": [

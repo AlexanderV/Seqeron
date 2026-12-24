@@ -1,5 +1,6 @@
 # Validation Report: COMPGEN-DOTPLOT-001 — Dot Plot Generation (word-match / k-tuple dot matrix)
 
+- **Superseded** by `docs/Validation/review-2026-09/B18.md` (F41-F42): the Stage B "no implementation defect" verdict missed the dottup unknown-residue rule.
 - **Validated:** 2026-06-16   **Area:** Comparative
 - **Canonical method(s):** `ComparativeGenomics.GenerateDotPlot(string sequence1, string sequence2, int wordSize = 10, int stepSize = 1)`
 - **Stage A verdict:** PASS
