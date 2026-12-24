@@ -467,7 +467,8 @@ and the papers, and the file can be supplied by the caller. UNAfold `*.DH` files
 ### Oracle
 `tools/review/oracles/B12/gen_turner1999_oracle.py` → `TestData/RnaStructure/turner1999_oracle.jsonl.gz`: ViennaRNA
 2.8.0, `dangles = 2`, `noLP = 0`, 37 °C, with (a) the built-in file and (b) a seeded random perturbation of it
-(`turner1999_synthetic.par.gz`, exercises every table of the reader): 2 400 + 800 MFE folds, 1 266 structure evaluations.
+(`turner1999_synthetic.par.gz`, exercises every table of the reader): 2 400 + 800 MFE folds, 1 266 structure evaluations, and 300 + 300 folds of input with N / R / Y and lower-case letters
+(added 2026-12-24; DNA `T` is left out because ViennaRNA's special-hairpin lookup does not read it as U).
 
 ### NNDB 1999 worked examples
 Loop-term examples are reproduced to the 0.1 kcal/mol precision of the 1999 tables (tests T99-003, T99-004). Examples

@@ -306,7 +306,7 @@ MCP: `tests/Seqeron/Seqeron.Mcp.Analysis.Tests/RnaEnergyModelArgumentTests.cs`.
 
 | ID | Level | Requirement |
 |----|-------|-------------|
-| T99-001 | MUST | MFE energy equals ViennaRNA 2.8.0 with the same parameter file (built-in 2 400, synthetic 800 sequences); another structure only as an equal-energy alternative |
+| T99-001 | MUST | MFE energy equals ViennaRNA 2.8.0 with the same parameter file (built-in 2 400, synthetic 800 sequences, plus 300 + 300 with N / IUPAC / lower-case input); another structure only as an equal-energy alternative |
 | T99-002 | MUST | `CalculateFreeEnergy` equals `eval_structure` on sampled structures and every listed special hairpin |
 | T99-003 | MUST | NNDB 1999 hairpin examples |
 | T99-004 | MUST | NNDB 1999 bulge and internal-loop examples (sum of loop terms) |
