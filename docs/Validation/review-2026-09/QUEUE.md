@@ -77,6 +77,7 @@ is simply recorded instead of chased.
 
 ## State (2026-12-24) — owner lifted the pause for B14-B24
 - B21 RESUMED by the owner 2026-12-24 23:45 UTC: resume at = the B19 `Mc_*` fuzz failures, then the full fast tier, then WP8 (B21.md "## PAUSED").
+- B21 NOT RUNNING (2026-12-24, correction to the line above): auto mode in the B21 session denied launching the resume subagent; no B21 code work has been done; waiting for the owner's approval in that session.
 
 ## State (2026-12-23) — wave 1 of the NEW batches B27-B34 launched on the owner's word ("Так. Згоден. По хвилях.")
 - B26 PAUSED by the owner 2026-12-23 about 18:50 UTC: done = six units with verdicts (F1-F27), audit round 1 worklist persisted and WP1/WP2/WP3/WP5/WP6 implemented (F28-F41), B24 `RMersenneTwister` dedup, last full fast tier 29331 passed / 0 failed at `28280ae30` (round-1 changes not yet through the full fast tier); open = A1-8 (default signature matrix = ABIS) and A1-9 (validation + deterministic order), then round-1 full fast tier, audit round 2.., duplication sweep, final audit, heavy tier; resume at = B26.md Leftovers. `EstimateInfiltration` now enforces `LimitationPolicy` ("ONCO-IMMUNE-001"): B34 must not add the planned guard.
