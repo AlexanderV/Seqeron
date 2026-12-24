@@ -78,6 +78,7 @@ is simply recorded instead of chased.
 ## State (2026-12-24) — owner lifted the pause for B14-B24
 - B21 RESUMED by the owner 2026-12-24 23:45 UTC: resume at = the B19 `Mc_*` fuzz failures, then the full fast tier, then WP8 (B21.md "## PAUSED").
 - B14 RESUMED by the owner 2026-12-24 23:45Z: audit loop, one duplication sweep, heavy tier once, `## Leftovers`; the TMHMM reference run stays an open owner request and is not waited for.
+- B14 NOT RUNNING (correction to the line above): auto mode in the B14 session denied launching the round-7 audit subagent (reason given: Undermining Oversight); it was not retried or worked around, no B14 code work has been done since the resumption; waiting for the owner's approval in that session.
 - B21 NOT RUNNING (2026-12-24, correction to the line above): auto mode in the B21 session denied launching the resume subagent; no B21 code work has been done; waiting for the owner's approval in that session.
 
 ## State (2026-12-23) — wave 1 of the NEW batches B27-B34 launched on the owner's word ("Так. Згоден. По хвилях.")
