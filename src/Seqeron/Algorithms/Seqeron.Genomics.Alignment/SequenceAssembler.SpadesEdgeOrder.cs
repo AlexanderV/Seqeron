@@ -153,6 +153,133 @@ public static partial class SequenceAssembler
             return (int)Math.BigMul(Xxh3_64(bytes), (ulong)segments, out _);
         }
 
+        /// <summary><c>XXH3_128bits</c> (seed 0, default secret) of 4..128 bytes (<c>XXH3_len_4to8_128b</c>, <c>XXH3_len_9to16_128b</c>, <c>XXH3_len_17to128_128b</c>), as (high64, low64).</summary>
+        internal static (ulong High, ulong Low) Xxh3_128(ReadOnlySpan<byte> input)
+        {
+            const ulong prime64Two = 0xC2B2AE3D27D4EB4FUL, prime64Four = 0x85EBCA77C2B2AE63UL, prime32TwoMinusOne = 0x85EBCA76UL;
+            int len = input.Length;
+            if (len < 4 || len > 128)
+                throw new ArgumentOutOfRangeException(nameof(input), "Only 4..128 bytes are supported (k-mers of at most 128 nucleotides).");
+
+            if (len <= 8)
+            {
+                ulong input64 = Read32(input, 0) + ((ulong)Read32(input, len - 4) << 32);
+                ulong keyed = input64 ^ (Read64(Secret, 16) ^ Read64(Secret, 24));
+                ulong high = Math.BigMul(keyed, Prime64One + ((ulong)len << 2), out ulong low);
+                high += low << 1;
+                low ^= high >> 3;
+                low ^= low >> 35;
+                low *= 0x9FB21C651E98DF25UL;
+                low ^= low >> 28;
+                return (Avalanche(high), low);
+            }
+
+            if (len <= 16)
+            {
+                ulong flipLow = Read64(Secret, 32) ^ Read64(Secret, 40), flipHigh = Read64(Secret, 48) ^ Read64(Secret, 56);
+                ulong inputLow = Read64(input, 0), inputHigh = Read64(input, len - 8);
+                ulong high = Math.BigMul(inputLow ^ inputHigh ^ flipLow, Prime64One, out ulong low);
+                low += (ulong)(len - 1) << 54;
+                inputHigh ^= flipHigh;
+                high += inputHigh + (inputHigh & 0xFFFFFFFFUL) * prime32TwoMinusOne;
+                low ^= BinaryPrimitives.ReverseEndianness(high);
+                ulong productHigh = Math.BigMul(low, prime64Two, out ulong productLow);
+                productHigh += high * prime64Two;
+                return (Avalanche(productHigh), Avalanche(productLow));
+            }
+
+            ulong accLow = (ulong)len * Prime64One, accHigh = 0;
+            if (len > 32)
+            {
+                if (len > 64)
+                {
+                    if (len > 96) Mix32(ref accLow, ref accHigh, input, 48, len - 64, 96);
+                    Mix32(ref accLow, ref accHigh, input, 32, len - 48, 64);
+                }
+
+                Mix32(ref accLow, ref accHigh, input, 16, len - 32, 32);
+            }
+
+            Mix32(ref accLow, ref accHigh, input, 0, len - 16, 0);
+            ulong sumLow = accLow + accHigh;
+            ulong sumHigh = accLow * Prime64One + accHigh * prime64Four + (ulong)len * prime64Two;
+            return (0UL - Avalanche(sumHigh), Avalanche(sumLow));
+        }
+
+        /// <summary><c>XXH128_mix32B</c>.</summary>
+        private static void Mix32(ref ulong low, ref ulong high, ReadOnlySpan<byte> input, int first, int second, int secret)
+        {
+            low += Mix16(input, first, secret);
+            low ^= Read64(input, second) + Read64(input, second + 8);
+            high += Mix16(input, second, secret + 16);
+            high ^= Read64(input, first) + Read64(input, first + 8);
+        }
+
+        /// <summary>
+        /// The position of every key in the <c>boomphf::mphf</c> of one index segment (<c>BooPHF.h</c>, gamma 4, 25 levels, the hash of level 0 / 1 the high / low half of <c>XXH3_128bits</c> and then
+        /// <c>XorshiftHashFunctors::next</c>) as the (level, bit) it is placed in; the ranks, and so the k-mer indexes within the segment, increase in this order.
+        /// </summary>
+        internal static Dictionary<string, (int Level, ulong Bit)> MphfPositions(IReadOnlyCollection<string> keys)
+        {
+            const int levels = 25;
+            const double gamma = 4.0;
+            var result = new Dictionary<string, (int, ulong)>(keys.Count, StringComparer.Ordinal);
+            long n = keys.Count;
+            if (n == 0) return result;
+            ulong domain = (ulong)Math.Ceiling(n * gamma);
+            double collision = 1.0 - Math.Pow((gamma * n - 1) / (gamma * n), n - 1);
+            var pending = new List<(string Key, ulong S0, ulong S1, ulong Hash)>(keys.Count);
+            var bytes = new byte[32];
+            foreach (string key in keys)
+            {
+                var words = Words(key);
+                for (int i = 0; i < words.Length; i++) BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(i * 8), words[i]);
+                var (high, low) = Xxh3_128(bytes.AsSpan(0, words.Length * 8));
+                pending.Add((key, high, low, high));
+            }
+
+            for (int level = 0; level < levels - 1 && pending.Count > 0; level++)
+            {
+                ulong size = ((ulong)(domain * Math.Pow(collision, level)) + 63) / 64 * 64;
+                if (size == 0) size = 64;
+                for (int i = 0; i < pending.Count; i++)
+                {
+                    var p = pending[i];
+                    if (level == 1) p.Hash = p.S1;
+                    else if (level > 1)
+                    {
+                        ulong s1 = p.S0, s0 = p.S1;
+                        p.S0 = s0;
+                        s1 ^= s1 << 23;
+                        p.S1 = s1 ^ s0 ^ (s1 >> 17) ^ (s0 >> 26);
+                        p.Hash = p.S1 + s0;
+                    }
+
+                    pending[i] = p;
+                }
+
+                var hits = new Dictionary<ulong, int>();
+                foreach (var p in pending)
+                {
+                    ulong bit = Math.BigMul(p.Hash, size, out _);
+                    hits[bit] = hits.GetValueOrDefault(bit) + 1;
+                }
+
+                var next = new List<(string, ulong, ulong, ulong)>();
+                foreach (var p in pending)
+                {
+                    ulong bit = Math.BigMul(p.Hash, size, out _);
+                    if (hits[bit] == 1) result[p.Key] = (level, bit);
+                    else next.Add(p);
+                }
+
+                pending = next;
+            }
+
+            foreach (var p in pending) result[p.Key] = (levels, 0);       // the final hash (not reached in practice)
+            return result;
+        }
+
         internal static (int Segment, ulong[] Words) Key(string kmer, int segments)
         {
             if (kmer.Length > MaxK) throw new ArgumentOutOfRangeException(nameof(kmer));

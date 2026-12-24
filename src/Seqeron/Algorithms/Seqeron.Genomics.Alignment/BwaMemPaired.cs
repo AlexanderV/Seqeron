@@ -14,6 +14,9 @@ public sealed record BwaMemInsertSizeStats(string Orientation, bool Failed, int 
 /// <summary>The SAM records of one read pair.</summary>
 public sealed record BwaMemPairRecords(IReadOnlyList<BwaMemSamRecord> First, IReadOnlyList<BwaMemSamRecord> Second);
 
+/// <summary>The result of <c>bwa mem -p</c>: the records of every read in input order, whether the read was aligned as a mate of a pair, and the insert-size distributions of every batch that has pairs.</summary>
+public sealed record BwaMemSmartPairingResult(IReadOnlyList<IReadOnlyList<BwaMemSamRecord>> Reads, IReadOnlyList<bool> Paired, IReadOnlyList<IReadOnlyList<BwaMemInsertSizeStats>> BatchStatistics);
+
 /// <summary>The result of paired-end <c>bwa mem</c>: the records of every pair in input order and, per batch, the four insert-size distributions.</summary>
 public sealed record BwaMemPairedResult(IReadOnlyList<BwaMemPairRecords> Pairs, IReadOnlyList<IReadOnlyList<BwaMemInsertSizeStats>> BatchStatistics);
 
@@ -65,18 +68,87 @@ public sealed partial class BwaMemIndex
                 ++end;
             }
 
-            var regs = new List<Reg>[queries.Count];
-            for (int i = 0; i < queries.Count; i++) regs[i] = new List<Reg>(AlignCore(opt, mat, queries[i].Seq));
-            var pes = sam.InsertSize is { } given ? FixedStatistics(given) : EstimateInsertSizes(opt, regs);
-            statistics.Add(Enumerable.Range(0, 4).Select(d => new BwaMemInsertSizeStats(
-                new string(new[] { "FR"[d >> 1], "FR"[d & 1] }), pes[d].Failed, pes[d].Low, pes[d].High, pes[d].Avg, pes[d].Std)).ToArray());
-            for (int i = 0; i < queries.Count >> 1; i++)
-                results.Add(SamPair(opt, sam, mat, rg, pes, (processed >> 1) + i, queries[i << 1], queries[i << 1 | 1], regs[i << 1], regs[i << 1 | 1]));
+            results.AddRange(AlignPairBatch(opt, sam, mat, rg, queries, processed, statistics));
             processed += queries.Count;
             start = end;
         }
 
         return new BwaMemPairedResult(results, statistics);
+    }
+
+    /// <summary><c>mem_process_seqs</c> of a batch of pairs (ends interleaved): the regions of all reads, the insert-size distribution, then every pair.</summary>
+    private List<BwaMemPairRecords> AlignPairBatch(BwaMemOptions opt, BwaMemSamOptions sam, sbyte[] mat, string? rg, List<Query> queries, long processed,
+        List<IReadOnlyList<BwaMemInsertSizeStats>> statistics)
+    {
+        var regs = new List<Reg>[queries.Count];
+        for (int i = 0; i < queries.Count; i++) regs[i] = new List<Reg>(AlignCore(opt, mat, queries[i].Seq));
+        var pes = sam.InsertSize is { } given ? FixedStatistics(given) : EstimateInsertSizes(opt, regs);
+        statistics.Add(Enumerable.Range(0, 4).Select(d => new BwaMemInsertSizeStats(
+            new string(new[] { "FR"[d >> 1], "FR"[d & 1] }), pes[d].Failed, pes[d].Low, pes[d].High, pes[d].Avg, pes[d].Std)).ToArray());
+        var results = new List<BwaMemPairRecords>(queries.Count >> 1);
+        for (int i = 0; i < queries.Count >> 1; i++)
+            results.Add(SamPair(opt, sam, mat, rg, pes, (processed >> 1) + i, queries[i << 1], queries[i << 1 | 1], regs[i << 1], regs[i << 1 | 1]));
+        return results;
+    }
+
+    /// <summary>
+    /// <c>bwa mem -p</c> (smart pairing) over one interleaved input: per batch, consecutive reads with the same name form a pair (<c>bseq_classify</c>); the other reads are aligned single-end.
+    /// The single reads of a batch are numbered before its pairs; the insert-size distribution comes from the pairs of the batch. Records are returned per read in input order.
+    /// </summary>
+    /// <param name="reads">The reads.</param>
+    /// <param name="options">Alignment options (<c>null</c> = defaults).</param>
+    /// <param name="samOptions">Output switches; a batch ends at an even number of reads with at least <see cref="BwaMemSamOptions.BatchBases"/> bases.</param>
+    public BwaMemSmartPairingResult AlignSmartPairing(IReadOnlyList<BwaMemRead> reads, BwaMemOptions? options = null, BwaMemSamOptions? samOptions = null)
+    {
+        ArgumentNullException.ThrowIfNull(reads);
+        var opt = options ?? BwaMemOptions.Default;
+        var sam = samOptions ?? BwaMemSamOptions.Default;
+        if (sam.BatchBases < 1) throw new ArgumentOutOfRangeException(nameof(samOptions), "BatchBases must be positive.");
+        var mat = opt.GetMatrix();
+        string? rg = ReadGroupId(sam);
+        var results = new IReadOnlyList<BwaMemSamRecord>[reads.Count];
+        var paired = new bool[reads.Count];
+        var statistics = new List<IReadOnlyList<BwaMemInsertSizeStats>>();
+        int start = 0;
+        while (start < reads.Count)
+        {
+            var batch = new List<Query>();
+            long size = 0;
+            while (start + batch.Count < reads.Count)
+            {
+                var q = Prepare(reads[start + batch.Count]);
+                batch.Add(q);
+                size += q.Seq.Length;
+                if (size >= sam.BatchBases && (batch.Count & 1) == 0) break;
+            }
+
+            var single = new List<int>();
+            var pairs = new List<int>();
+            int next = 0;
+            while (next < batch.Count)
+            {
+                if (next + 1 < batch.Count && batch[next].Name == batch[next + 1].Name) { pairs.Add(next++); pairs.Add(next++); }
+                else single.Add(next++);
+            }
+
+            for (int k = 0; k < single.Count; k++)
+                results[start + single[k]] = AlignOne(opt, sam, mat, rg, batch[single[k]], (long)start + k);
+            if (pairs.Count != 0)
+            {
+                var records = AlignPairBatch(opt, sam, mat, rg, pairs.Select(i => batch[i]).ToList(), (long)start + single.Count, statistics);
+                for (int k = 0; k < records.Count; k++)
+                {
+                    int i = start + pairs[k << 1], j = start + pairs[k << 1 | 1];
+                    results[i] = records[k].First;
+                    results[j] = records[k].Second;
+                    paired[i] = paired[j] = true;
+                }
+            }
+
+            start += batch.Count;
+        }
+
+        return new BwaMemSmartPairingResult(results, paired, statistics);
     }
 
     private static PeStat[] FixedStatistics(BwaMemInsertSize given)
@@ -237,6 +309,7 @@ public sealed partial class BwaMemIndex
                         Score = aln.Score,
                         Csub = aln.SecondScore,
                         Secondary = -1,
+                        IsAlt = _isAlt[anchorRid],
                     };
                     b.Seedcov = (int)((b.Re - b.Rb < b.Qe - b.Qb ? b.Re - b.Rb : b.Qe - b.Qb) >> 1);
                     int at;
@@ -261,13 +334,13 @@ public sealed partial class BwaMemIndex
     private static int RawMapq(int diff, int a) => (int)(6.02 * diff / a + .499);
 
     /// <summary><c>mem_pair</c>: the best proper pair of primary hits and the second-best pair score.</summary>
-    private int Pair(BwaMemOptions opt, PeStat[] pes, List<Reg>[] a, long id, out int sub, out int nSub, int[] z)
+    private int Pair(BwaMemOptions opt, PeStat[] pes, List<Reg>[] a, int[] nPri, long id, out int sub, out int nSub, int[] z)
     {
         var v = new List<(ulong X, ulong Y)>();
         var u = new List<(ulong X, ulong Y)>();
         for (int r = 0; r < 2; ++r)
         {
-            for (int i = 0; i < a[r].Count; ++i)
+            for (int i = 0; i < nPri[r]; ++i)
             {
                 var e = a[r][i];
                 ulong x = (ulong)(e.Rb < _lPac ? e.Rb : (_lPac << 1) - 1 - e.Rb);
@@ -342,23 +415,24 @@ public sealed partial class BwaMemIndex
                     MateRescue(opt, mat, pes, anchors[i][j].Rb, anchors[i][j].Rid, s[1 - i].Seq, a[1 - i]);
         }
 
+        var nPri = new int[2];
         for (int i = 0; i < 2; ++i)
         {
             var arr = a[i].ToArray();
-            MarkPrimary(opt, arr.Length, arr, id << 1 | (uint)i);
+            nPri[i] = MarkPrimary(opt, arr.Length, arr, id << 1 | (uint)i);
             if (sam.PrimaryIsLeftmost) ReorderPrimary5(opt.MinOutputScore, arr);
             a[i] = new List<Reg>(arr);
         }
 
         var h = new Aln[2];
         var z = new int[2];
-        if (!sam.NoPairing && a[0].Count != 0 && a[1].Count != 0)
+        if (!sam.NoPairing && nPri[0] != 0 && nPri[1] != 0)
         {
-            int o = Pair(opt, pes, a, id, out int subo, out int nSub, z);
+            int o = Pair(opt, pes, a, nPri, id, out int subo, out int nSub, z);
             bool multi = false;
             for (int i = 0; i < 2 && o > 0; ++i)
             {
-                for (int j = 1; j < a[i].Count; ++j)
+                for (int j = 1; j < nPri[i]; ++j)
                     if (a[i][j].Secondary < 0 && a[i][j].Score >= opt.MinOutputScore) { multi = true; break; }
             }
 
@@ -405,7 +479,7 @@ public sealed partial class BwaMemIndex
                 for (int i = 0; i < 2; ++i)
                 {
                     int k = a[i][z[i]].SecondaryAll;
-                    if (k >= 0)
+                    if (k >= 0 && k < nPri[i])       // switch secondary and primary if both are non-ALT
                     {
                         for (int j = 0; j < a[i].Count; ++j)
                             if (a[i][j].SecondaryAll == k || j == k) a[i][j].SecondaryAll = z[i];
@@ -417,22 +491,44 @@ public sealed partial class BwaMemIndex
                 var xa = new string?[2][];
                 for (int i = 0; i < 2; ++i)
                     if (!sam.AllAlignments) xa[i] = GenerateAlternativeHits(opt, mat, s[i].Seq, a[i]);
+                var written = new[] { new List<Aln>(2), new List<Aln>(2) };
                 for (int i = 0; i < 2; ++i)
                 {
                     h[i] = Reg2Aln(opt, mat, s[i].Seq, a[i][z[i]]);
                     h[i].MapQ = qSe[i];
                     h[i].Flag |= 0x40 << i | extraFlag;
                     h[i].Xa = xa[i]?[z[i]];
+                    written[i].Add(h[i]);
+                    if (nPri[i] < a[i].Count)       // the read has ALT hits: the best one is written as a supplementary record
+                    {
+                        var p = a[i][nPri[i]];
+                        if (p.Score < opt.MinOutputScore || p.Secondary >= 0 || !p.IsAlt) continue;
+                        var g = Reg2Aln(opt, mat, s[i].Seq, p);
+                        g.Flag |= FlagSupplementary | 0x40 << i | extraFlag;
+                        g.Xa = xa[i]?[nPri[i]];
+                        written[i].Add(g);
+                    }
                 }
 
-                for (int i = 0; i < 2; ++i) records[i] = new List<BwaMemSamRecord> { ToRecord(sam, rg, s[i], new[] { h[i] }, 0, h[1 - i]) };
+                for (int i = 0; i < 2; ++i)
+                {
+                    records[i] = new List<BwaMemSamRecord>(written[i].Count);
+                    for (int k = 0; k < written[i].Count; ++k) records[i].Add(ToRecord(sam, rg, s[i], written[i], k, h[1 - i]));
+                }
+
                 return new BwaMemPairRecords(records[0], records[1]);
             }
         }
 
         for (int i = 0; i < 2; ++i)
         {
-            Reg? which = a[i].Count != 0 && a[i][0].Score >= opt.MinOutputScore ? a[i][0] : null;
+            Reg? which = null;
+            if (a[i].Count != 0)
+            {
+                if (a[i][0].Score >= opt.MinOutputScore) which = a[i][0];
+                else if (nPri[i] < a[i].Count && a[i][nPri[i]].Score >= opt.MinOutputScore) which = a[i][nPri[i]];
+            }
+
             h[i] = Reg2Aln(opt, mat, s[i].Seq, which);
         }
 

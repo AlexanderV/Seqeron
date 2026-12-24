@@ -910,6 +910,7 @@ public static partial class SequenceAssembler
             foreach (string c in trusted)
                 for (int i = 0; i + k + 1 <= c.Length; i++)
                     cnt.TryAdd(CanonicalKmer(c.AsSpan(i, k + 1)), 0);
+            var indexedKPlusOneMers = cnt.Keys.ToList();        // the k-mers of the extension index (the early tip clipper removes links, not k-mers)
             if (earlyTipBound.HasValue)
                 cnt = EarlyTipClip(cnt, k, earlyTipBound.Value, kmerIndexSegments);
 
@@ -1021,6 +1022,8 @@ public static partial class SequenceAssembler
             }
 
             var g = new SpadesGraph(k);
+            g._kmerIndexSegments = kmerIndexSegments;
+            g._indexedKPlusOneMers = indexedKPlusOneMers;
             var done = new HashSet<string>(StringComparer.Ordinal);
             if (faithful)
             {
@@ -1059,6 +1062,7 @@ public static partial class SequenceAssembler
 
                 g._nextId = 2 * list.Count;
                 g.InitIdReclaiming(list.Count);
+                g._constructionVertices = g._out.Keys.Concat(g._in.Keys).Where(v => string.CompareOrdinal(v, ReverseComplement(v)) <= 0).Distinct(StringComparer.Ordinal).ToList();
                 return g;
             }
 
@@ -1282,6 +1286,7 @@ public static partial class SequenceAssembler
                 if (!toDelete.Contains(Conj(path[i]))) toDelete.Add(path[i]);
             foreach (int e in toDelete) FireDelete(e);
             FireAdd(n);
+            _mergeObserver?.Invoke(path, n);
             foreach (int e in toDelete) HiddenDeletePair(e);
         }
 
@@ -1290,11 +1295,18 @@ public static partial class SequenceAssembler
         /// unique-way vertices that contains it (<c>Compressor::CompressWithoutChecks</c>: walk backwards, then collect forwards, one <c>MergePath</c>), not edge pair by edge pair. The reference visits the vertices
         /// in the order of its vertex ids; the port visits the ordinal vertex strings (a declared deviation that only changes the order of independent merges).
         /// </summary>
-        public void CompressAllVertices()
+        public void CompressAllVertices() => CompressVertices(_out.Keys.Concat(_in.Keys).Distinct()
+            .Where(v => string.CompareOrdinal(v, ReverseComplement(v)) <= 0).OrderBy(x => x, StringComparer.Ordinal).ToList());
+
+        private int _kmerIndexSegments;      // 0: edge ids are not the reference ids
+        private IReadOnlyList<string> _indexedKPlusOneMers = Array.Empty<string>();
+        private IReadOnlyList<string> _constructionVertices = Array.Empty<string>();      // canonical vertex k-mers of the constructed graph
+
+        private void CompressVertices(IReadOnlyList<string> order)
         {
-            foreach (string v in _out.Keys.Concat(_in.Keys).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList())
+            foreach (string v in order)
             {
-                if (string.CompareOrdinal(v, ReverseComplement(v)) > 0 || !CanCompress(v)) continue;
+                if (!CanCompress(v)) continue;
                 CompressLongestPath(v);
             }
         }
