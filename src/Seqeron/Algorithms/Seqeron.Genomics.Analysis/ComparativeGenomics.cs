@@ -1723,11 +1723,12 @@ public static partial class ComparativeGenomics
     private const int DefaultDotPlotStepSize = 1;
 
     /// <summary>
-    /// Generates a word-match (k-tuple) dot plot of two sequences in the style of EMBOSS
-    /// <c>dottup</c>: it reports every position pair (x, y) at which an exact word of length
-    /// <paramref name="wordSize"/> starting at <c>sequence1[x]</c> equals the word starting at
-    /// <c>sequence2[y]</c>. Plotting the returned coordinates yields the classic dot matrix in
-    /// which regions of similarity appear as diagonal runs (Gibbs &amp; McIntyre 1970; Rice et al. 2000).
+    /// Generates a word-match (k-tuple) dot plot of two sequences as EMBOSS <c>dottup</c> does (Gibbs &amp; McIntyre 1970;
+    /// Rice et al. 2000): every position pair (x, y) at which the word of length <paramref name="wordSize"/> starting at
+    /// <c>sequence1[x]</c> equals the word starting at <c>sequence2[y]</c>, ignoring case. As in <c>dottup</c>
+    /// (<c>embWordGetTable</c>), a word containing the unknown-residue symbol takes no part: <c>N</c> when both sequences
+    /// are nucleotide (only IUPAC codes, <c>U</c>, <c>X</c> or gap characters), <c>X</c> otherwise, so runs of unknown
+    /// bases (assembly gaps) do not fill the plot. All other symbols, IUPAC ambiguity codes included, match literally.
     /// </summary>
     /// <param name="sequence1">First sequence; positions map to the x coordinate (0-based).</param>
     /// <param name="sequence2">Second sequence; positions map to the y coordinate (0-based).</param>
@@ -1736,11 +1737,11 @@ public static partial class ComparativeGenomics
     /// sensitive; shorter words are more sensitive but noisier (EMBOSS dottup). Must be positive.
     /// </param>
     /// <param name="stepSize">
-    /// Sampling step along <paramref name="sequence1"/>; 1 examines every start position. Must be positive.
+    /// Sampling step along <paramref name="sequence1"/>; 1 examines every start position (dottup). Must be positive.
     /// </param>
     /// <returns>
-    /// Lazily yielded (x, y) coordinate pairs of exact word matches; empty when either sequence is
-    /// null/empty or shorter than <paramref name="wordSize"/>. Comparison is case-insensitive.
+    /// Lazily yielded (x, y) word-start pairs; empty when either sequence is null/empty or shorter than
+    /// <paramref name="wordSize"/>. <c>dottup</c> draws each maximal diagonal run of these pairs as one line.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <paramref name="wordSize"/> or <paramref name="stepSize"/> is not positive.
@@ -1773,15 +1774,150 @@ public static partial class ComparativeGenomics
         // Build a SuffixTree on sequence2: after O(n) construction every wordSize-length query is
         // located in O(wordSize + occurrences), giving exact word-match enumeration (dottup-style).
         var suffixTree = global::SuffixTree.SuffixTree.Build(sequence2.ToUpperInvariant());
+        string upper1 = sequence1.ToUpperInvariant();
+
+        // dottup's word table skips words holding the unknown residue (embWordGetTable skipchar).
+        char unknown = IsNucleotideDotPlotInput(sequence1) && IsNucleotideDotPlotInput(sequence2) ? 'N' : 'X';
 
         // Slide an exact word along sequence1 and report each occurrence found in sequence2.
-        for (int i = 0; i <= sequence1.Length - wordSize; i += stepSize)
+        for (int i = 0; i <= upper1.Length - wordSize; i += stepSize)
         {
-            string word = sequence1.Substring(i, wordSize).ToUpperInvariant();
+            string word = upper1.Substring(i, wordSize);
+            if (word.Contains(unknown))
+                continue;
+
             foreach (int j in suffixTree.FindAllOccurrences(word))
             {
                 yield return (i, j);
             }
         }
     }
+
+    // EMBOSS dotmatcher ACD defaults: -windowsize 10, -threshold 23.
+    private const int DefaultDotPlotWindowSize = 10;
+    private const int DefaultDotPlotThreshold = 23;
+
+    /// <summary>
+    /// A diagonal stretch of a windowed (threshold) dot plot: residues <c>sequence1[X + k]</c> and
+    /// <c>sequence2[Y + k]</c>, <c>0 ≤ k &lt; Length</c> (0-based).
+    /// </summary>
+    public readonly record struct DotPlotSegment(int X, int Y, int Length);
+
+    /// <summary>
+    /// Generates the windowed-score (threshold) dot plot of EMBOSS <c>dotmatcher</c>: a window of
+    /// <paramref name="windowSize"/> residue pairs is moved along every diagonal, the substitution scores inside it are
+    /// summed, and a window reaching <paramref name="threshold"/> is plotted. Each returned segment covers a maximal run
+    /// of consecutive passing windows on one diagonal (first window start to last window end), the line
+    /// <c>dotmatcher</c> draws. Two off-by-one errors of EMBOSS 6.6.0 are not reproduced: it starts a run that begins
+    /// inside a diagonal one residue before its first passing window, and it never examines the two off-main diagonals
+    /// whose length is exactly <paramref name="windowSize"/>.
+    /// </summary>
+    /// <param name="sequence1">First sequence (x).</param>
+    /// <param name="sequence2">Second sequence (y).</param>
+    /// <param name="windowSize">Window length (<c>-windowsize</c>, default 10). Must be positive.</param>
+    /// <param name="threshold">Minimum window score (<c>-threshold</c>, default 23).</param>
+    /// <param name="substitutionScore">
+    /// Residue-pair score. Null = the <c>dotmatcher</c> default matrix, <c>EDNAFULL</c> when both sequences are nucleotide
+    /// and <c>EBLOSUM62</c> otherwise, case-insensitive, with 0 for a symbol outside the matrix.
+    /// </param>
+    /// <returns>
+    /// Segments in ascending order of diagonal (x − y), then position; empty when either sequence is null/empty or shorter
+    /// than <paramref name="windowSize"/>. Time O(n·m), memory O(1) besides the output.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> is not positive.</exception>
+    public static IEnumerable<DotPlotSegment> GenerateWindowedDotPlot(
+        string sequence1,
+        string sequence2,
+        int windowSize = DefaultDotPlotWindowSize,
+        int threshold = DefaultDotPlotThreshold,
+        Func<char, char, int>? substitutionScore = null)
+    {
+        if (windowSize <= 0)
+            throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be positive.");
+
+        return GenerateWindowedDotPlotIterator(sequence1, sequence2, windowSize, threshold, substitutionScore);
+    }
+
+    private static IEnumerable<DotPlotSegment> GenerateWindowedDotPlotIterator(
+        string sequence1,
+        string sequence2,
+        int windowSize,
+        int threshold,
+        Func<char, char, int>? substitutionScore)
+    {
+        if (string.IsNullOrEmpty(sequence1) || string.IsNullOrEmpty(sequence2))
+            yield break;
+        int n = sequence1.Length, m = sequence2.Length;
+        if (n < windowSize || m < windowSize)
+            yield break;
+
+        var score = substitutionScore ??
+            (IsNucleotideDotPlotInput(sequence1) && IsNucleotideDotPlotInput(sequence2)
+                ? DotMatcherNucleotideScore
+                : (Func<char, char, int>)DotMatcherProteinScore);
+
+        for (int diagonal = windowSize - m; diagonal <= n - windowSize; diagonal++)
+        {
+            int x0 = Math.Max(0, diagonal);
+            int y0 = x0 - diagonal;
+            int length = Math.Min(n - x0, m - y0);
+
+            long total = 0;
+            for (int k = 0; k < windowSize; k++)
+                total += score(sequence1[x0 + k], sequence2[y0 + k]);
+
+            int first = -1;
+            for (int p = 0; p <= length - windowSize; p++)
+            {
+                // Slide the window: add the pair entering it, drop the pair leaving it.
+                if (p > 0)
+                {
+                    total += score(sequence1[x0 + p + windowSize - 1], sequence2[y0 + p + windowSize - 1])
+                        - score(sequence1[x0 + p - 1], sequence2[y0 + p - 1]);
+                }
+
+                if (total >= threshold)
+                {
+                    if (first < 0)
+                        first = p;
+                }
+                else if (first >= 0)
+                {
+                    yield return new DotPlotSegment(x0 + first, y0 + first, p - 1 - first + windowSize);
+                    first = -1;
+                }
+            }
+
+            if (first >= 0)
+                yield return new DotPlotSegment(x0 + first, y0 + first, length - first);
+        }
+    }
+
+    // Autodetection of EMBOSS ajSeqIsNuc: IUPAC nucleotide codes, U, X and gap characters only.
+    private static bool IsNucleotideDotPlotInput(string sequence)
+    {
+        foreach (char c in sequence)
+        {
+            char u = char.ToUpperInvariant(c);
+            if (!IupacHelper.IsNucleotideCode(u) && u is not ('U' or 'X' or '-' or '.'))
+                return false;
+        }
+
+        return true;
+    }
+
+    // dotmatcher converts residues to matrix codes; a symbol outside the matrix gets code 0, which scores 0.
+    private static int DotMatcherNucleotideScore(char a, char b)
+    {
+        a = char.ToUpperInvariant(a);
+        b = char.ToUpperInvariant(b);
+        return OverlapAlignment.EdnaFullAlphabet.Contains(a) && OverlapAlignment.EdnaFullAlphabet.Contains(b)
+            ? OverlapAlignment.EdnaFullMatrixScore(a, b)
+            : 0;
+    }
+
+    private static int DotMatcherProteinScore(char a, char b) =>
+        ProteinAligner.Labels.Contains(char.ToUpperInvariant(a)) && ProteinAligner.Labels.Contains(char.ToUpperInvariant(b))
+            ? ProteinAligner.Score(a, b)
+            : 0;
 }

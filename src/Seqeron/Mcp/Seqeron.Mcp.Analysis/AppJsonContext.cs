@@ -232,6 +232,8 @@ namespace Seqeron.Mcp.Analysis;
 [JsonSerializable(typeof(DotPlotPoint))]
 [JsonSerializable(typeof(DotPlotPoint[]))]
 [JsonSerializable(typeof(GenerateDotPlotResult))]
+[JsonSerializable(typeof(DotPlotSegmentItem))]
+[JsonSerializable(typeof(DotPlotSegmentItem[]))]
 
 // DisorderPredictor
 [JsonSerializable(typeof(DisorderResiduePredictionItem))]
