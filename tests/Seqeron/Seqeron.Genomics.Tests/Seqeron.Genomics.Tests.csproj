@@ -122,6 +122,10 @@
     <EmbeddedResource Include="TestData\Coverage\gapped_cover_oracle.jsonl.gz" />
     <!-- ASSEMBLY-CORRECT-001 (B10 R1-WP21b, A9-6): Quake q-mer corrector oracle rows (tools/review/oracles/B10/quake_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\quake_correct_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r26a_galigner_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\bwa_mem_r26c_alt.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\bwa_mem_r26c_smart.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\bwa_mem_r26c_hdr.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_distanceest_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_fac_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_mergecontigs_real_oracle.jsonl.gz" />
@@ -187,6 +191,8 @@
     <EmbeddedResource Include="TestData\Assembly\seqtk_trimfq_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\cutadapt44_paired_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\cutadapt44_demux_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\cutadapt44_report_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\cutadapt52_index_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\sspace_tab_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\velvet_binary_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_hammer_libs_real.jsonl.gz" />

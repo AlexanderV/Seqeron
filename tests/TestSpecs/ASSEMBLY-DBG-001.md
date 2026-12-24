@@ -937,3 +937,28 @@ Changed: `velvetGraph: false` throw assertions removed with the parameter; `Rock
 | `LongestValidRead_IsTheLongestAcgtStretch`, `ReadsWithN_AssembleLikeTheirLongestStretches` | F2221 |
 
 Changed expectations: `AssembleDeBruijnSpades` returns `contigs.fasta` by default, so the tests that compare with `before_rr.fasta` or the graph-stage transcription pass `disableRepeatResolution: true` (R4-R22 SPAdes classes, `BayesHammerLibrariesReal`, `AssemblersRealBinary`, MCP `SpadesAssemblyTests`).
+
+## R26c (2026-12-23): the rest of `bwa mem` (F2480-F2486)
+
+| Test | Checks |
+|------|--------|
+| `BwaMem_AltIndex_Tests.AltContigs_EveryHeaderAndRecordLine_MatchesRealBwaMem` | ALT contigs, single / paired / `-p`, `-j`, `pa`, `XA` with ALT hits, `AH:*`: 170 real runs, 5,213 records; index read from `bwa index` files and built in memory |
+| `BwaMem_AltIndex_Tests.SmartPairing_EveryRecordLine_MatchesRealBwaMem` | `-p`: 60 real runs, 2,407 records; pairs split by `-K` batches, repeated names |
+| `BwaMem_AltIndex_Tests.HeaderCommentAndIndexVariants_MatchRealBwaMem` | `-H`, `-R`, `-V`, `-C`, `.64` / `bwtsw` indexes, `bwt2sa -i`: 110 real runs, header lines and 1,035 records |
+| `BwaMem_AltIndex_Tests.ParseAltFile_ReadsTheFirstFieldAsBwaDoes` | the reader of `bns_restore` (`@` lines, CRLF, unterminated last field) |
+| `BwaMem_AltIndex_Tests.ApiAndLoadErrors` | names / lengths after `Load`, comment normalisation, corrupted or missing files |
+| `BwaMemToolTests.AltContig_SmartPairing_AndHeaderOptions_AreThoseOfTheLibrary` (MCP) | `altContigs` / `altFile` / `ignoreAlt`, `pa:f:0.950` = 95/100, `headerLines`, `referenceCommentTag`, `smartPairing` |
+| `BwaMemToolTests.IndexPrefix_ReadsTheFilesOfBwaIndex` (MCP) | `indexPrefix` on files written by `bwa index` 0.7.17 |
+
+## R26a tests (2026-12-23): SPAdes long reads and untrusted contigs (F2400-F2405; real spades 3.15.5 as oracle)
+
+| Test | Asserts |
+|---|---|
+| `SequenceAssembler_DeBruijnSpadesR26a_Tests.GAlignerLibraries_RealBinaryRows_BeforeRrContigsAndScaffoldsEqual` | 27 real rows: `--pacbio`, `--nanopore`, `--sanger`, `--untrusted-contigs`, `--trusted-contigs` mixes, `--sc`, `--isolate`: `before_rr`, `contigs`, `scaffolds` equal; the libraries change the result in at least 18 rows |
+| `...PoaConsensus_HandDerivedCases` | `ConsensusCore` POA: chain, majority, tie keeps the first read, negative tail cut, empty input rejected |
+| `...FixingWrapper_NonNucleotidesBecomeTheNucleotideOfTheirPositionModulo4` | read preprocessing of the long-read libraries |
+| `...LongLibrariesWithoutReads_AreRefusedAsBySpadesPy` | `ArgumentException` with the `spades.py` text |
+| `...SingleEndReadsWithPacBio_ALibraryOfReadsShorterThanKChangesNothing` | no alignment below k |
+| `SpadesAssemblyTests.EstimateSpadesPairInfo_*` (MCP) | the five library types are delegated and named back; `weight`; unknown type rejected |
+
+Changed expectations: `SequenceAssembler_DeBruijnSpadesR19a_Tests.ContigLibraries_UntrustedAndSingleCell_AreAccepted_UnknownTypeIsRejected` (was `..._Untrusted_AreRejected_...`: `NotSupportedException` removed). Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R26a).

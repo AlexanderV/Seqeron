@@ -33,18 +33,57 @@ public class R25bToolsTests
     }
 
     [Test]
-    public void TrimAdapters_AdapterIndex_LetsTheFirstAdapterWinAnAmbiguousAffix()
+    public void TrimAdapters_AdapterIndex_IsOnByDefault()
     {
         var adapters = new[] { "AAAAAA", "AAAAAC", "GGGGGG", "TTTTTT", "CCCCCC", "GTGTGT" }.Select(s => new AdapterInput(s, "anchored_front")).ToArray();
 
-        var plain = AlignmentTools.TrimAdapters(new[] { "AAAAACGTGTAC" }, adapters, errorRate: 0.2, indels: false);
-        var indexed = AlignmentTools.TrimAdapters(new[] { "AAAAACGTGTAC" }, adapters, errorRate: 0.2, indels: false, adapterIndex: true);
+        var standard = AlignmentTools.TrimAdapters(new[] { "AAAAACGTGTAC" }, adapters, errorRate: 0.2, indels: false);
+        var legacy = AlignmentTools.TrimAdapters(new[] { "AAAAACGTGTAC" }, adapters, errorRate: 0.2, indels: false, cutadapt44Index: true);
+        var noIndex = AlignmentTools.TrimAdapters(new[] { "AAAAACGTGTAC" }, adapters, errorRate: 0.2, indels: false, adapterIndex: false);
+        // CCCCCC and CCCCCA share the affix CCCCCG with five matches each: cutadapt 5.2 does not trim it, without the index the first adapter wins
+        var pair = new[] { new AdapterInput("CCCCCC", "anchored_front"), new AdapterInput("CCCCCA", "anchored_front") };
+        var ambiguous = AlignmentTools.TrimAdapters(new[] { "CCCCCGTTTT" }, pair, errorRate: 0.2, indels: false);
+        var ambiguousNoIndex = AlignmentTools.TrimAdapters(new[] { "CCCCCGTTTT" }, pair, errorRate: 0.2, indels: false, adapterIndex: false);
+        var found = AlignmentTools.FindAdapterMatch("CCCCCGTTTT", pair, errorRate: 0.2, indels: false);
 
         Assert.Multiple(() =>
         {
-            Assert.That(plain.Reads[0].Matches[0].AdapterIndex, Is.EqualTo(1));
-            Assert.That(indexed.Reads[0].Matches[0].AdapterIndex, Is.EqualTo(0));
+            Assert.That(standard.Reads[0].Matches[0].AdapterIndex, Is.EqualTo(1));
+            Assert.That(legacy.Reads[0].Matches[0].AdapterIndex, Is.EqualTo(0));
+            Assert.That(noIndex.Reads[0].Matches[0].AdapterIndex, Is.EqualTo(1));
+            Assert.That(ambiguous.Reads[0].Sequence, Is.EqualTo("CCCCCGTTTT"));
+            Assert.That(ambiguousNoIndex.Reads[0].Sequence, Is.EqualTo("TTTT"));
+            Assert.That(found.Match, Is.Null);
         });
+    }
+
+    [Test]
+    public void TrimReadPairs_RenamePolyAAndReport_AsCutadapt52()
+    {
+        var reads1 = new[] { new SequencingReadDto("r1 c1", "GGGGACGTACAAAAA", new string('I', 15)) };
+        var reads2 = new[] { new SequencingReadDto("r1 c2", "TTTTTCCCCGGGG", new string('I', 13)) };
+
+        var r = AlignmentTools.TrimReadPairs(reads1, reads2, adapters1: new[] { "-a x=ACGTAC" }, polyA: true,
+            rename: "{id} {rn} {adapter_name} {r1.match_sequence}", report: "minimal");
+        var affixed = AlignmentTools.TrimReadPairs(reads1, reads2, adapters1: new[] { "-a x=ACGTAC" }, prefix: "{name}:", suffix: "/s");
+
+        Assert.Multiple(() =>
+        {
+            // the adapter removes ACGTAC and the tail; poly-a then finds no tail of 3 in read 1 and removes the poly-T head of read 2
+            Assert.That(r.Reads1[0].Sequence, Is.EqualTo("GGGG"));
+            Assert.That(r.Reads2![0].Sequence, Is.EqualTo("CCCCGGGG"));
+            Assert.That(r.Reads1[0].Name, Is.EqualTo("r1 1 x ACGTAC"));
+            Assert.That(r.Reads2![0].Name, Is.EqualTo("r1 2 no_adapter ACGTAC"));
+            Assert.That(r.ReportText, Is.EqualTo(
+                "status\tin_reads\tin_bp\ttoo_short\ttoo_long\ttoo_many_n\tout_reads\tw/adapters\tqualtrim_bp\tout_bp\tw/adapters2\tqualtrim2_bp\tout2_bp\n"
+                + "OK\t1\t28\t0\t0\t0\t1\t1\t0\t4\t0\t0\t8"));
+            Assert.That(affixed.Reads1[0].Name, Is.EqualTo("x:r1 c1/s"));
+            Assert.That(affixed.Reads2![0].Name, Is.EqualTo("no_adapter:r1 c2/s"));
+            Assert.That(affixed.ReportText, Is.Null);
+        });
+        Assert.Throws<ArgumentException>(() => AlignmentTools.TrimReadPairs(reads1, reads2, rename: "{id} {rc}"));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.TrimReadPairs(reads1, rename: "{id}", suffix: "x"));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.TrimReadPairs(reads1, report: "html"));
     }
 
     [Test]

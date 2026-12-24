@@ -1,5 +1,7 @@
 # B10 R20a hand-off: SPAdes `GAligner` (`--pacbio`, `--nanopore`, `--sanger`, `--untrusted-contigs`), F1800-F1829
 
+**Closed in R26a (F2400-F2405).** All five steps are ported and equal to real `spades.py` 3.15.5 (`docs/Evidence/ASSEMBLY-DBG-001-Evidence.md`, R26a). The text below is the history.
+
 Status: **not started as code in R20a** (the F1403 edge-id work took the round). Nothing is blocked by the environment: every source file below is readable on `raw.githubusercontent.com/ablab/spades/v3.15.5/assembler/src/` (opened as text in R20a: sizes below are the fetched line counts), the real `spades.py` 3.15.5 (apt) runs `--pacbio` / `--nanopore` / `--sanger` / `--untrusted-contigs`, and the BWA-MEM port with the SPAdes modes exists. The port is a chain of five ports whose intermediate results are not observable in the real binary, so each stage can only be checked end to end (real `before_rr.fasta`, `contigs.fasta`, `scaffolds.fasta`); that is why the work was not started as a half-verified fragment.
 
 ## Pipeline (`projects/spades/hybrid_aligning.cpp`, 405 lines, stage `HybridLibrariesAligning`)

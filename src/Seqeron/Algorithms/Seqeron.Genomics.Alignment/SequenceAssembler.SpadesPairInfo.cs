@@ -121,10 +121,10 @@ public static partial class SequenceAssembler
     /// <param name="pairOptions">Pair info options; <c>null</c> = SPAdes defaults of <paramref name="mode"/> (<see cref="SpadesPairInfoOptions.ForMode"/>).</param>
     /// <param name="mode">See <see cref="AssembleDeBruijnSpades"/> (<c>--sc</c> / <c>--isolate</c>).</param>
     /// <param name="coverageCutoff">See <see cref="AssembleDeBruijnSpades"/> (<c>--cov-cutoff</c>).</param>
-    /// <param name="contigLibraries"><c>--trusted-contigs</c> libraries (opt-in): their k-mers join the graph of every k and the contigs are mapped on the final graph (<see cref="SpadesPairInfoResult.ContigLibraries"/>); <c>--untrusted-contigs</c> throws <see cref="NotSupportedException"/>.</param>
+    /// <param name="contigLibraries"><c>--trusted-contigs</c> libraries (opt-in): their k-mers join the graph of every k and the contigs are mapped on the final graph (<see cref="SpadesPairInfoResult.ContigLibraries"/>); <c>--untrusted-contigs</c>, <c>--pacbio</c>, <c>--nanopore</c> and <c>--sanger</c> libraries are aligned by the <c>GAligner</c> and may close gaps of the graph before the read mapping.</param>
     /// <exception cref="ArgumentNullException"><paramref name="libraries"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Invalid k sizes, libraries or options.</exception>
-    /// <exception cref="NotSupportedException">A contig library of type <see cref="SpadesContigLibraryType.Untrusted"/> (the sensitive aligner is not ported).</exception>
+    /// <exception cref="ArgumentException">A contig or long-read library without any read (<c>spades.py</c> refuses a dataset without a graph-constructable read library).</exception>
     public static SpadesPairInfoResult AssembleDeBruijnSpadesPairInfo(
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, IReadOnlyList<SpadesPairedLibrary> libraries,
         double? coverageBound = null, double? meanCoverage = null, bool careful = false,
@@ -139,23 +139,35 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.MaxDistanceCoefficient);
         ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.RoundingCoefficient);
         ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.RoundingThreshold);
+        if (contigLibraries is { Count: > 0 } && reads is { Count: 0 })
+            throw new ArgumentException("spades.py: you should specify at least one unpaired, paired-end, or high-quality mate-pairs library (contig and long-read libraries alone are refused).", nameof(reads));
         var (assembly, run) = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList(), mode, coverageCutoff, contigLibraries);
         if (run == null)
             return new SpadesPairInfoResult(assembly, Array.Empty<SpadesGraphEdge>(), 0, Array.Empty<SpadesLibraryPairInfo>());
 
         var graph = run.Graph!;
+        var random = new BwaLrand48();       // the lrand48 stream of the process: one value per read the BWA-mem mapper aligns
+        // HybridLibrariesAligning: the GAligner libraries close gaps of the graph before anything is mapped on it
+        var hybrid = graph.AlignHybridLibraries(contigLibraries ?? Array.Empty<SpadesContigLibrary>(), random);
         var edges = graph.PairInfoEdges();
         int threshold = Math.Max(pairOptions.MinEdgeLengthForInsertSize, graph.NxEdgeLength(50));
         var infos = new List<SpadesLibraryPairInfo>();
-        var random = new BwaLrand48();       // the lrand48 stream of the process: one value per read the BWA-mem mapper aligns
         var bwa = new Lazy<SpadesBwaMapper>(() => new SpadesBwaMapper(edges.Count == 0 ? null : new SpadesDeGraph(edges), random));        // the BWAIndex of ChooseProperMapper
         for (int li = 0; li < libraries.Count; li++)
             infos.Add(graph.CountPairInfo(li, libraries[li], run.ReadPairs![li], threshold, pairOptions, bwa));
         SpadesSingleReadLibrary? singles = run.SingleReads.Count == 0 ? null : graph.MapSingleReads(run.SingleReads);
         var contigPaths = new List<SpadesContigLibraryPaths>();
         for (int ci = 0; contigLibraries != null && ci < contigLibraries.Count; ci++)
-            contigPaths.Add(new SpadesContigLibraryPaths(libraries.Count + ci, contigLibraries[ci].Type,
-                graph.MapTrustedContigs(contigLibraries[ci].Contigs.SelectMany(PreprocessContig).ToList())));
+        {
+            var library = contigLibraries[ci];
+            IReadOnlyList<SpadesContigPath> paths = Array.Empty<SpadesContigPath>();
+            if (library.Type == SpadesContigLibraryType.Trusted)
+                paths = graph.MapTrustedContigs(library.Contigs.SelectMany(PreprocessContig).ToList());
+            else if (hybrid.TryGetValue(ci, out var storage))
+                paths = storage.Paths.Select(p => new SpadesContigPath(p.Path, new int[p.Path.Length], new string?[p.Path.Length]) { Weight = p.Weight }).ToList();
+            contigPaths.Add(new SpadesContigLibraryPaths(libraries.Count + ci, library.Type, paths));
+        }
+
         return new SpadesPairInfoResult(assembly, edges, threshold, infos) { ContigLibraries = contigPaths, SingleReads = singles };
     }
 

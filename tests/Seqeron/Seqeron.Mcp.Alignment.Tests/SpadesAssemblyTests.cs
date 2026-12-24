@@ -449,10 +449,12 @@ public class SpadesAssemblyTests
         Assert.That(lib.Paths.Select(p => p.Edges), Is.EqualTo(core.ContigLibraries.Single().Paths.Select(p => p.Edges.ToArray())));
         Assert.That(lib.Paths, Is.Not.Empty);
         Assert.That(AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0).ContigLibraries, Is.Null);
-        // the type is parsed; untrusted contigs and pacbio-like libraries are aligned by the sensitive aligner (not ported)
-        Assert.That(AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0, contigLibraries: [new SpadesContigLibraryInput([contig], "trusted")]).ContigLibraries, Is.Not.Null);
-        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0, contigLibraries: [new SpadesContigLibraryInput([contig], "untrusted-contigs")]));
-        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0, contigLibraries: [new SpadesContigLibraryInput([contig], "pacbio")]));
+        // every library kind is parsed, delegated to the core and named back
+        foreach (var (given, name) in new[] { ("trusted", "trusted-contigs"), ("untrusted-contigs", "untrusted-contigs"), ("PacBio", "pacbio"), ("nanopore", "nanopore"), ("sanger", "sanger") })
+            Assert.That(AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0, contigLibraries: [new SpadesContigLibraryInput([contig], given)]).ContigLibraries!.Single().Type, Is.EqualTo(name), given);
+        var aligned = AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0, contigLibraries: [new SpadesContigLibraryInput([contig], "untrusted")]).ContigLibraries!.Single();
+        Assert.That(aligned.Paths, Is.Not.Empty.And.All.Matches<SpadesContigPathDto>(p => p.Weight >= 1));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateSpadesPairInfo(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0, contigLibraries: [new SpadesContigLibraryInput([contig], "illumina")]));
         // paths: the contig library adds the long-read unique-edge storage
         var paths = AlignmentTools.EstimateSpadesPaths(arr, [21], [new SpadesLibraryInput(300, 10)], 0.0, 0.0, contigLibraries: [new SpadesContigLibraryInput([contig])]);
         Assert.That(paths.UniqueEdgeStorages, Has.Length.EqualTo(2));

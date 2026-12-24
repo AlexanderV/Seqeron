@@ -135,6 +135,9 @@ public sealed record SpadesPathExtendOptions
     /// <summary><c>long_reads.contigs</c> of <c>pe_params.info</c> (trusted contigs): <c>filtering</c> 0.0, <c>weight_priority</c> 1.5, <c>unique_edge_priority</c> 2.0, <c>min_significant_overlap</c> 0.</summary>
     public SpadesLongReadsOptions ContigsLongReads { get; init; } = new(0.0, 1.5, 2.0, 0);
 
+    /// <summary><c>long_reads.pacbio_reads</c> of <c>pe_params.info</c> (<c>--pacbio</c>, <c>--nanopore</c>, <c>--sanger</c>): <c>filtering</c> 2.5, <c>weight_priority</c> 1.2, <c>unique_edge_priority</c> 5.0, <c>min_significant_overlap</c> 0.</summary>
+    public SpadesLongReadsOptions PacBioLongReads { get; init; } = new(2.5, 1.2, 5.0, 0);
+
     /// <summary><c>long_reads.single_reads</c> of <c>pe_params.info</c> (the single-read library, <c>-s</c>): <c>filtering</c> 1.25, <c>weight_priority</c> 5.0, <c>unique_edge_priority</c> 10000, <c>min_significant_overlap</c> 0.</summary>
     public SpadesLongReadsOptions SingleReadsLongReads { get; init; } = new(1.25, 5.0, 10000.0, 0);
 
@@ -230,7 +233,7 @@ public static partial class SequenceAssembler
         bool hasMatePairs = pairInfo.Libraries.Any(l => IsSpadesMatePair(l.Type));
         if (hasMatePairs && pairInfo.SingleReads == null && !pairInfo.Libraries.Any(l => l.Type == SpadesLibraryType.PairedEnd))
             throw new NotSupportedException("A dataset of mate-pair libraries only (no paired-end library, no unpaired read): SPAdes then maps the mates as single reads and adds the long-read extender (HasOnlyMP), which is not ported; --disable-rr (disableRepeatResolution) assembles it.");
-        var contigLibs = pairInfo.ContigLibraries.Where(l => l.Type == SpadesContigLibraryType.Trusted).ToList();
+        var contigLibs = pairInfo.ContigLibraries.OrderBy(l => SpadesExtenderPriority(l.Type)).ThenBy(l => l.Library).ToList();        // ExtenderTriplet order
         var singles = pairInfo.SingleReads;
         if (pairInfo.Edges.Count == 0)
             return new SpadesPathExtendResult(distances, Array.Empty<SpadesPathExtendPath>(), Array.Empty<SpadesPathExtendPath>());
@@ -343,19 +346,34 @@ public static partial class SequenceAssembler
             }
         }
 
-        // contig libraries (--trusted-contigs): FillLongReadsCoverageMaps, MakeLongReadsExtender (basic extenders, before the paired-end ones: GetPriority), FillPBUniqueEdgeStorages + MakePBScaffoldingExtenders (after the basic, scaffolding and loop extenders)
+        // contig and long-read libraries: FillLongReadsCoverageMaps, MakeLongReadsExtender (basic extenders, ordered by ExtenderTriplet::GetPriority: --sanger, --pacbio, --nanopore, --trusted-contigs before the
+        // paired-end ones, --untrusted-contigs after them), FillPBUniqueEdgeStorages + MakePBScaffoldingExtenders (after the basic, scaffolding and loop extenders)
         var longBasic = new List<LoopDetectingExtender>();
+        var untrustedBasic = new List<LoopDetectingExtender>();
         var longScaffolding = new List<LoopDetectingExtender>();
         if (contigLibs.Count > 0)
         {
             var longMaps = new List<PeCoverMap>();
             foreach (var lib in contigLibs)
             {
-                var (_, lmap) = PeLong.BuildLibrary(g, lib);
+                PeCoverMap lmap;
+                if (lib.Type == SpadesContigLibraryType.Trusted)
+                {
+                    (_, lmap) = PeLong.BuildLibrary(g, lib);
+                    var lr = options.ContigsLongReads;
+                    var tc = new PeLong.TrustedContigsChooser(g, lmap, lr.Filtering, lr.WeightPriority, lr.UniqueEdgePriority, lr.MinSignificantOverlap, options.MaxRepeatLength, options.UnevenDepth);
+                    longBasic.Add(new PeLong.TrustedContigsExtender(g, map, tc, true, 10000));
+                }
+                else
+                {
+                    // PathStorage -> PathContainer (paths of at least two edges, with their weight, and their conjugates) -> LongReadsExtensionChooser
+                    lmap = PeSingle.BuildCoverageMap(g, new SpadesSingleReadLibrary(lib.Paths.Select(p => new SpadesReadPath(p.Edges, (int)p.Weight)).ToList(), 0, 0));
+                    bool untrusted = lib.Type == SpadesContigLibraryType.Untrusted;
+                    var chooser = new PeSingle.LongReadsChooser(g, lmap, untrusted ? options.ContigsLongReads : options.PacBioLongReads, options.MaxRepeatLength, options.UnevenDepth);
+                    (untrusted ? untrustedBasic : longBasic).Add(new SimpleExtender(g, map, chooser, true, 10000, 0.0, false));
+                }
+
                 longMaps.Add(lmap);
-                var lr = options.ContigsLongReads;
-                var tc = new PeLong.TrustedContigsChooser(g, lmap, lr.Filtering, lr.WeightPriority, lr.UniqueEdgePriority, lr.MinSignificantOverlap, options.MaxRepeatLength, options.UnevenDepth);
-                longBasic.Add(new PeLong.TrustedContigsExtender(g, map, tc, true, 10000));
             }
 
             // ScaffoldingUniqueEdgeAnalyzer(gp, 500, 0.5).FillUniqueEdgeStorage (not uneven depth); sm_old: "Will not use new long read scaffolding algorithm in this mode" (no PB storage, no scaffolder)
@@ -365,13 +383,8 @@ public static partial class SequenceAssembler
             {
                 var condition = new PeLong.LongReadsLibConnectionCondition(2, longMaps[ci]);
                 var chooser = new PeMate.ExtensionChooser2015(g, condition, pbStorage, options.RelativeWeightCutoff, true);
-                var joiners = new List<SpadesGapAnalyzers.IGapAnalyzer>();
-                if (options.UseLocalAlignmentGapJoiner)
-                    joiners.Add(new SpadesGapAnalyzers.LaGapAnalyzer(g, options.MinOverlapLength, options.FlankMultiplicationCoefficient, options.FlankAdditionCoefficient));
-                joiners.Add(new SpadesGapAnalyzers.HammingGapAnalyzer(g, options.MinGapScore, options.ShortOverlap, (int)options.BasicOverlapCoefficient * datasetReadLength));
-                var gap = new SpadesGapAnalyzers.CompositeGapAnalyzer(joiners, (int)XMath.Round(options.MaxCanOverlap * 1000.0),
-                    (int)XMath.Round(-options.VarianceCoefficient * 1000.0), options.ArtificialGap);
-                longScaffolding.Add(new ScaffoldingExtender(g, map, chooser, gap, 10000, false, options.AvoidReverseComplementConnections));
+                // MakePBScaffoldingExtenders: "jump only from tips" is off (check_sink false), so the estimated distance is the gap and no gap analyzer is used
+                longScaffolding.Add(new ScaffoldingExtender(g, map, chooser, null, 10000, false, options.AvoidReverseComplementConnections, false));
             }
         }
 
@@ -397,7 +410,7 @@ public static partial class SequenceAssembler
         }
 
         var used = new PeMate.UsedUniqueStorage(mainStorage, g);
-        var all = longBasic.Concat(singleBasic).Concat(basic).Concat(scaff).Concat(loops).Concat(longScaffolding).Concat(mate).Concat(coordinated).ToList();
+        var all = longBasic.Concat(singleBasic).Concat(basic).Concat(untrustedBasic).Concat(scaff).Concat(loops).Concat(longScaffolding).Concat(mate).Concat(coordinated).ToList();
         foreach (var ex in all) ex.Used = used;
         var composite = new CompositeExtender(map, all, used);
         var paths = new PeContainer();
@@ -467,6 +480,16 @@ public static partial class SequenceAssembler
     }
 
     /// <summary><c>before_rr.fasta</c>: one single-edge path per canonical edge.</summary>
+    /// <summary><c>ExtenderTriplet::GetPriority</c> of a contig / long-read library (the smaller value extends first; paired-end libraries lie between trusted and untrusted contigs).</summary>
+    private static int SpadesExtenderPriority(SpadesContigLibraryType type) => type switch
+    {
+        SpadesContigLibraryType.Sanger => 0,
+        SpadesContigLibraryType.PacBio => 1,
+        SpadesContigLibraryType.Nanopore => 2,
+        SpadesContigLibraryType.Trusted => 3,
+        _ => 4,
+    };
+
     private static List<SpadesPathExtendPath> BeforeRepeatResolutionContigs(SpadesPairInfoResult info)
         => info.Edges.Where(e => e.Id <= e.Conjugate)
             .Select(e => new SpadesPathExtendPath(new[] { e.Id }, new[] { 0 }, e.Sequence, e.Coverage)).ToList();
