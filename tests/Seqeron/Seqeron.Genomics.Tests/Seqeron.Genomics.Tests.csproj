@@ -23,6 +23,8 @@
     <EmbeddedResource Include="TestData\AlphaSatellite\chm13_v2_censat_slices.fasta" />
     <!-- CHROM-GBAND-001 (B19): GC content of the 10-kb steps of GRCh38 chr18; expected values: tools/review/oracles/B19/gband_profile.py. -->
     <EmbeddedResource Include="TestData\Cytobands\grch38_chr18_gc.txt" />
+    <!-- CHROM-ANEU-001 (B19): random arm-level cases; tools/review/oracles/B19/aneu_arm_oracle.py cases. -->
+    <EmbeddedResource Include="TestData\Aneuploidy\arm_level_cases.txt" />
     <!-- Published SyRI output from plotsr (MIT, notice in the file). -->
     <EmbeddedResource Include="TestData\Syri\plotsr_col_ler_chr5.tsv" />
     <EmbeddedResource Include="TestData\Azimuth\nopos_oracle.csv" />

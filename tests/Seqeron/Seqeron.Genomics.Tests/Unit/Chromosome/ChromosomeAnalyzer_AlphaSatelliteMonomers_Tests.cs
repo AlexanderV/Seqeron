@@ -79,6 +79,9 @@ public class ChromosomeAnalyzer_AlphaSatelliteMonomers_Tests
             Assert.That(DecomposeAlphaSatellite(null!), Is.Empty);
             Assert.Throws<ArgumentException>(() => DecomposeAlphaSatellite("ACGT", []));
             Assert.Throws<ArgumentException>(() => DecomposeAlphaSatellite("ACGT", [Monomer("X", "")]));
+            // The decomposition keeps scores in 16-bit lanes: at most 16 000 bases per reference monomer.
+            Assert.Throws<ArgumentException>(() => DecomposeAlphaSatellite("ACGT", [Monomer("X", new string('A', 16_001))]));
+            Assert.DoesNotThrow(() => DecomposeAlphaSatellite("ACGT", [Monomer("X", new string('A', 16_000))]));
             Assert.Throws<ArgumentOutOfRangeException>(() => DecomposeAlphaSatellite("ACGT", null, -1));
             Assert.Throws<ArgumentOutOfRangeException>(() => DecomposeAlphaSatellite("ACGT", null, 101));
             Assert.Throws<ArgumentOutOfRangeException>(() => DecomposeAlphaSatellite("ACGT", null, double.NaN));

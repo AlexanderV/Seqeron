@@ -2,7 +2,7 @@
 
 MCP server — **Chromosome-level analysis: karyotype, telomeres, centromere, assembly stats, synteny.**
 
-Exposes **85 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **87 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/chromosome/`](../../../../docs/mcp/tools/chromosome). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -49,6 +49,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_synteny_blocks` | Identify collinear synteny blocks between two genomes from a list of ortholog gene pairs. |
 | `find_tandem_repeats` | Identify tandem repeats; |
 | `gap_distribution` | Summarize a list of gaps: count, mean, sample median, max length, and counts by gap-length type. |
+| `identify_arm_level_aneuploidy` | Gains and losses of chromosome arms and whole chromosomes, complete or partial (Taylor et al. 2018). |
 | `identify_whole_chromosome_aneuploidy` | Identify whole-chromosome aneuploidies (Monosomy/Trisomy/Tetrasomy/etc.) from per-bin copy-number states. |
 | `length_distribution` | Bucket sequence lengths into bins (default: 100..1,000,000 powers). |
 | `local_quality` | Compute per-window local quality metrics (GC content, N count, linguistic complexity). |
@@ -69,6 +70,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `windowmasker_counts` | NCBI WindowMasker unit-counts database of a genome (`windowmasker -mk_counts`; ascii / oascii text, binary / obinary base64), byte-identical to BLAST+ 2.12.0. |
 | `convert_windowmasker_counts` | `windowmasker -convert`: rewrite a counts file in another format (ascii, binary, oascii, obinary). |
 | `assess_busco_genome_completeness` | BUSCO genome-mode completeness with BUSCO's default eukaryote pipeline (BUSCO >= 5.7: |
+| `assess_busco_proteins_completeness` | BUSCO protein-mode completeness (busco -m proteins): every lineage profile HMM is searched against the given proteins with the hmmsearch-parity pipeline (filter cascade, null2, degenerate residues X/B/Z/J/U/O, Z = number of proteins) and the domain tables are classified by a port of BUSCO hmmer.py. |
 | `assess_profile_completeness` | Assess assembly completeness with BUSCO profile HMMs (HMMER3 text, one model per entry; |
 | `assess_protein_completeness` | Assess assembly completeness with protein marker genes searched in the six-frame translation of the assembly (tblastn-style: |
 | `assess_spliced_protein_completeness` | Assess assembly completeness with protein marker genes aligned with splicing (see find_spliced_protein_hits): |

@@ -94,7 +94,7 @@
 - Null handling → implementation-specific
 
 ### Minimum Telomere Length Thresholds
-- Configurable detection threshold (default 500 bp)
+- Configurable detection threshold (default 300 bp: teloscope `-l/--min-block-length`, "shortest telomere kept, start to end", docs/parameters.md; seqtk telo has a minimum score of 300)
 - Lower thresholds increase sensitivity; higher thresholds reduce false positives
 
 ### Repeat Purity
@@ -166,4 +166,7 @@ None — all test rationale and implementation decisions are verified against ci
 - Telomere repeat sequences: Wikipedia telomere table; Meyne et al. (1989)
 - T/S ratio proportionality: Cawthon (2002) — r² = 0.677 correlation with Southern blot TRF
 - 5'/3' orientation: Wikipedia chromosome structure
-- Configurable parameters (criticalLength, minTelomereLength, searchLength, referenceLength) are implementation defaults, not biological constants
+- `minTelomereLength` = 300: teloscope (see above); 500 before 2026-12 had no source
+- `criticalLength` = 3000: "short telomeres (ie … less than 3 kb)", Sanchez-Vazquez et al. 2021, Aging 13:1-15, doi:10.18632/aging.202463 (PMC7835063), HT Q-FISH of human blood cells. It is a convention, not a limit of function: Capper et al. 2007, Genes Dev 21:2495-2508, doi:10.1101/gad.439107, found no canonical repeats at the fusion point of half of the fused telomeres, and at most 12.8
+- `referenceRatio`, `referenceLength`: required; they belong to the reference DNA of the assay (the former default of 7000 bp had no source)
+- `searchLength` = 10000 is an implementation default

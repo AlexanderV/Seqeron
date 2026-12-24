@@ -1444,7 +1444,7 @@
   {
     "tool": "predict_disorder",
     "server": "Analysis",
-    "methodId": "DisorderPredictor.PredictDisorderRegions",
+    "methodId": "DisorderPredictor.PredictDisorder",
     "docPath": "docs/mcp/tools/analysis/predict_disorder.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L238"
   },
@@ -3105,7 +3105,7 @@
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.AnalyzeKaryotype",
     "docPath": "docs/mcp/tools/chromosome/analyze_karyotype.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L188"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L189"
   },
   {
     "tool": "analyze_reference_alignments",
@@ -3126,7 +3126,7 @@
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.AnalyzeTelomeres",
     "docPath": "docs/mcp/tools/chromosome/analyze_telomeres.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L510"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L514"
   },
   {
     "tool": "annotate_higher_order_repeats",
@@ -3140,7 +3140,7 @@
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.CalculateArmRatio",
     "docPath": "docs/mcp/tools/chromosome/arm_ratio.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L977"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L976"
   },
   {
     "tool": "assembly_statistics",
@@ -3210,14 +3210,14 @@
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.CalculateBinGcContent",
     "docPath": "docs/mcp/tools/chromosome/calculate_bin_gc_content.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L799"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L802"
   },
   {
     "tool": "classify_chromosome_by_arm_ratio",
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.ClassifyChromosomeByArmRatio",
     "docPath": "docs/mcp/tools/chromosome/classify_chromosome_by_arm_ratio.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1000"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L999"
   },
   {
     "tool": "classify_profile_domain_rows",
@@ -3273,7 +3273,7 @@
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.DetectAneuploidy",
     "docPath": "docs/mcp/tools/chromosome/detect_aneuploidy.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L740"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L743"
   },
   {
     "tool": "detect_higher_order_repeat",
@@ -3287,14 +3287,14 @@
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.DetectPloidy",
     "docPath": "docs/mcp/tools/chromosome/detect_ploidy.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L345"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L346"
   },
   {
     "tool": "detect_rearrangements",
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.DetectRearrangements",
     "docPath": "docs/mcp/tools/chromosome/detect_rearrangements.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Rearrangements.cs#L56"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Rearrangements.cs#L58"
   },
   {
     "tool": "dnadiff_assemblies",
@@ -3308,7 +3308,7 @@
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength",
     "docPath": "docs/mcp/tools/chromosome/estimate_cell_divisions_from_telomere_length.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1035"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L1034"
   },
   {
     "tool": "estimate_completeness_from_kmers",
@@ -3329,7 +3329,7 @@
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.EstimateTelomereLengthFromTSRatio",
     "docPath": "docs/mcp/tools/chromosome/estimate_telomere_length_from_ts_ratio.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L646"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L649"
   },
   {
     "tool": "evaluate_assembly_reference",
@@ -3521,11 +3521,18 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L264"
   },
   {
+    "tool": "identify_arm_level_aneuploidy",
+    "server": "Chromosome",
+    "methodId": "ChromosomeAnalyzer.IdentifyArmLevelAneuploidy",
+    "docPath": "docs/mcp/tools/chromosome/identify_arm_level_aneuploidy.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.ArmLevelAneuploidy.cs#L58"
+  },
+  {
     "tool": "identify_whole_chromosome_aneuploidy",
     "server": "Chromosome",
     "methodId": "ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy",
     "docPath": "docs/mcp/tools/chromosome/identify_whole_chromosome_aneuploidy.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L918"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs#L917"
   },
   {
     "tool": "length_distribution",

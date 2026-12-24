@@ -10,7 +10,7 @@
 
 ## 1. Overview
 
-Telomere analysis detects telomeric repeat tracts at chromosome ends and provides a separate helper for converting qPCR T/S ratios into approximate telomere length. In this repository, `AnalyzeTelomeres` is a port of Heng Li's `seqtk telo` maximal-scoring-segment scan:[6] it scans the 5' and 3' ends of a supplied sequence for motif-rotation hits, reports end-specific tract lengths and repeat purities, and flags critically short telomeres based on configurable thresholds. `EstimateTelomereLengthFromTSRatio` applies the proportional T/S-ratio relationship described in the cited qPCR literature.[3] The sequence-based detection is heuristic and end-focused, so it is appropriate for approximate repeat-end assessment rather than complete telomere biology inference.[1][2]
+Telomere analysis detects telomeric repeat tracts at chromosome ends and provides a separate helper for converting qPCR T/S ratios into approximate telomere length. In this repository, `AnalyzeTelomeres` is a port of Heng Li's `seqtk telo` maximal-scoring-segment scan:[6] it scans the 5' and 3' ends of a supplied sequence for motif-rotation hits, reports end-specific tract lengths and repeat purities, and flags critically short telomeres based on configurable thresholds, and can count variant units (`variantRepeats`); `FindInterstitialTelomericRepeats` finds arrays away from the ends. `EstimateTelomereLengthFromTSRatio` applies the proportional T/S-ratio relationship described in the cited qPCR literature.[3] The sequence-based detection is heuristic and end-focused, so it is appropriate for approximate repeat-end assessment rather than complete telomere biology inference.[1][2]
 
 ## 2. Scientific / Formal Basis
 
@@ -82,14 +82,14 @@ Interstitial telomeric repeats are arrays of the unit away from the chromosome e
 | `[AnalyzeTelomeres] sequence` | `string` | required | DNA sequence whose ends are scanned for telomeric repeats. | Empty or `null` input returns no telomeres. |
 | `[AnalyzeTelomeres] telomereRepeat` | `string` | `"TTAGGG"` | Repeat unit used for the 3' scan. | The 5' scan uses its reverse complement; must be non-empty A/C/G/T (case-insensitive), else `ArgumentException`. |
 | `[AnalyzeTelomeres] searchLength` | `int` | `10000` | Maximum distance from each chromosome end to inspect. | Effective scan length is `min(searchLength, sequence.Length)` on each end. |
-| `[AnalyzeTelomeres] minTelomereLength` | `int` | `500` | Minimum measured repeat length required for `Has*Telomere` to be true. | Applied independently to the 5' and 3' ends. |
-| `[AnalyzeTelomeres] criticalLength` | `int` | `3000` | Threshold of the `IsCriticallyShort` flag. | Applied to every measured tract (length > 0), also below `minTelomereLength`. |
+| `[AnalyzeTelomeres] minTelomereLength` | `int` | `300` | Minimum measured repeat length required for `Has*Telomere` to be true; default of teloscope `--min-block-length`.[9] | Applied independently to the 5' and 3' ends. |
+| `[AnalyzeTelomeres] criticalLength` | `int` | `3000` | Threshold of the `IsCriticallyShort` flag: telomeres below 3 kb are the "short telomeres" of HT Q-FISH studies of human blood.[13] | Applied to every measured tract (length > 0), also below `minTelomereLength`. |
 | `[AnalyzeTelomeres] penalty` | `int` | `1` | Score for a non-hit position is `-penalty` (seqtk `-p`). | Sign ignored, as in seqtk. |
 | `[AnalyzeTelomeres] maxDrop` | `int` | `2000` | X-drop: stop scanning when the score falls more than this below the maximum (seqtk `-d`). | `>= 0` |
 | `[AnalyzeTelomeres] variantRepeats` | `IReadOnlyCollection<string>?` | `null` | Variant units that count as hits, e.g. `HumanTelomereVariantRepeats` (TCAGGG, TGAGGG, TTGGGG).[10] | A/C/G/T, as long as `telomereRepeat`. |
 | `[EstimateTelomereLengthFromTSRatio] tsRatio` | `double` | required | Observed T/S ratio. | Finite, `>= 0`. |
-| `[EstimateTelomereLengthFromTSRatio] referenceRatio` | `double` | `1.0` | Reference-sample T/S ratio. | Finite, `> 0`. |
-| `[EstimateTelomereLengthFromTSRatio] referenceLength` | `double` | `7000` | Reference-sample telomere length in base pairs. | Finite, `> 0`. The default is a placeholder, not a constant. |
+| `[EstimateTelomereLengthFromTSRatio] referenceRatio` | `double` | required | T/S ratio of the reference DNA (1 when the ratios are relative to it). | Finite, `> 0`. |
+| `[EstimateTelomereLengthFromTSRatio] referenceLength` | `double` | required | Telomere length measured for the reference DNA, in bp. | Finite, `> 0`. |
 | `[EstimateTelomereLengthFromCalibration] tsRatio, slope, intercept` | `double` | required | Linear calibration of the assay. | Finite; `tsRatio >= 0`, `slope > 0`. |
 | `[FindInterstitialTelomericRepeats] minRepeats` | `int` | `4` | Minimum number of exact units. | `>= 1` |
 | `[FindInterstitialTelomericRepeats] penalty` | `int` | `1` | As in `AnalyzeTelomeres`. | `>= 1` |
@@ -160,7 +160,7 @@ The qPCR helper uses the proportional T/S-ratio formula from Section 2.2.[3]
 
 ### 5.2 Current Behavior
 
-The implementation is a line-by-line port of `stk_telo` (seqtk 1.5-r133), including its scoring offsets (5' positions scored from i ≥ k, so a single 5' unit yields no tract, while one 3' unit yields 6). Lengths are base-resolution and may include a terminal partial unit. Seqeron extensions: the `searchLength` window, presence gated by tract length (`minTelomereLength`) instead of seqtk's min score (default 300), and the purity statistic. `IsCriticallyShort` is true when a measured tract is below `criticalLength`, also when it is too short to count as a present telomere: the shortest telomere decides.[12] A sequence without any tract (also an empty one) gives false, because it may not reach the chromosome end; a unit that ends a sequence by chance counts as a tract.
+The implementation is a line-by-line port of `stk_telo` (seqtk 1.5-r133), including its scoring offsets (5' positions scored from i ≥ k, so a single 5' unit yields no tract, while one 3' unit yields 6). Lengths are base-resolution and may include a terminal partial unit. Seqeron extensions: the `searchLength` window, presence gated by tract length (`minTelomereLength`) instead of seqtk's min score (also 300 by default), and the purity statistic. `IsCriticallyShort` is true when a measured tract is below `criticalLength`, also when it is too short to count as a present telomere: the shortest telomere decides.[12] A sequence without any tract (also an empty one) gives false, because it may not reach the chromosome end; a unit that ends a sequence by chance counts as a tract. `criticalLength` is a convention of human studies, not a limit of function: half of the telomeres that had fused in human fibroblasts had no canonical repeat left at the fusion point, and the longest had 12.8.[14] Set it for other species and tissues.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -169,15 +169,15 @@ The implementation is a line-by-line port of `stk_telo` (seqtk 1.5-r133), includ
 - Vertebrate-style `TTAGGG`/`CCCTAA` orientation at chromosome ends is modeled explicitly.[1][2]
 - The T/S-ratio helper uses the proportional relationship `referenceLength * (tsRatio / referenceRatio)`.[3]
 
-**Intentionally simplified:**
+**Set by the caller (the defaults are those of seqtk telo, for human sequence):**
 
-- By default only rotations of the unit are hits, as in seqtk telo; **consequence:** proximal tracts rich in variant repeats score lower or are truncated unless `variantRepeats` is given.
-- Only the first and last `searchLength` bases are examined; **consequence:** end-distal or truncated sequence context can hide telomeric sequence outside the scanned windows.
-- The default repeat and threshold values are configurable but not species-specific; **consequence:** non-vertebrate use cases require callers to supply an appropriate repeat motif and interpretability remains heuristic.
+- Variant units count as misses unless `variantRepeats` is given; proximal tracts rich in them are then shorter or cut.
+- A tract longer than `searchLength` is reported with that length; raise the value for long telomeres (mouse). Arrays away from the ends: `FindInterstitialTelomericRepeats`.
+- `telomereRepeat`, `minTelomereLength` and `criticalLength` must suit the species. Tracts of irregular repeats, as in budding yeast (TG1-3), have no fixed unit and are not found.
 
 **Not implemented:**
 
-- Population normalization or clinical interpretation of the T/S estimate; **users should rely on:** no current alternative.
+- Comparison of a T/S estimate with a reference population by age.
 
 ## 6. Edge Cases and Limitations
 
@@ -219,3 +219,5 @@ The repository implementation is an end-focused repeat scanner. It does not mode
 10. Baird DM, Jeffreys AJ, Royle NJ. 1995. Mechanisms underlying telomere repeat turnover, revealed by hypervariable variant repeat distribution patterns in the human Xp/Yp telomere. EMBO J 14:5433-5443.
 11. Levy MZ, Allsopp RC, Futcher AB, Greider CW, Harley CB. 1992. Telomere end-replication problem and cell aging. J Mol Biol 225:951-960.
 12. Hemann MT, Strong MA, Hao LY, Greider CW. 2001. The shortest telomere, not average telomere length, is critical for cell viability and chromosome stability. Cell 107:67-77.
+13. Sanchez-Vazquez R, Guío-Carrión A, Zapatero-Gaviria A, Martínez P, Blasco MA. 2021. Shorter telomere lengths in patients with severe COVID-19 disease. Aging 13:1-15. doi:10.18632/aging.202463
+14. Capper R, et al. 2007. The nature of telomere fusion and a definition of the critical telomere length in human cells. Genes Dev 21:2495-2508. doi:10.1101/gad.439107

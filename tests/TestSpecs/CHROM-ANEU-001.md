@@ -19,7 +19,7 @@
 
 ### 1.2 Supporting Types
 
-- `CopyNumberState` record: Chromosome, Start, End, CopyNumber, LogRatio, Confidence
+- `CopyNumberState` record: Chromosome, Start, End, CopyNumber, LogRatio, UnroundedCopyNumber
 
 ---
 
@@ -63,12 +63,16 @@
 | M32 | DetectAneuploidy_InvalidGcInput_Throws | Missing bin, percent instead of fraction, too few bins per fit | Contract |
 | M33 | CalculateBinGcContent_CountsBasesOfEachBin | N, short last bin, case | Contract |
 | M34 | (MCP) DetectAneuploidy_GcContent_IsForwarded | Wrapper | Contract |
+| M35 | IdentifyArmLevelAneuploidy_Examples: part of an arm, joining over exactly 20 % and over 25 %, exactly 80 % of an arm, whole chromosome with a split centromere bin, isochromosome, euploid | Locked events | Taylor 2018; `tools/review/oracles/B19/aneu_arm_oracle.py` |
+| M36 | IdentifyArmLevelAneuploidy_RandomCases_MatchExhaustiveSearch | 60 random chromosomes with missing bins | same oracle, all pairs of segments |
+| M37 | IdentifyArmLevelAneuploidy_FromDepth, _ExpectedCopies_DecideWhatIsAltered, _Fractions_AreApplied, _Segments_CountByLength, _InvalidInput_Throws | Pipeline, sex chromosomes and ploidy, parameters, unequal segments up to `int.MaxValue`, validation | Contract |
+| M38 | (MCP) IdentifyArmLevelAneuploidy_Schema / _Binding | Wrapper | Contract |
 
 ### 2.2 SHOULD Tests (Recommended)
 
 | ID | Test Name | Rationale |
 |----|-----------|-----------|
-| S1 | DetectAneuploidy_Confidence_InRangeZeroToOne | Output invariant |
+| S1 | DetectAneuploidy_UnroundedCopyNumber_EqualsCallForExactRatios | Output invariant |
 | S2 | DetectAneuploidy_LogRatio_MatchesFormula | Mathematical correctness |
 | S3 | DetectAneuploidy_OutputOrdered_ByPosition | Ordering invariant |
 | S4 | IdentifyWholeChromosomeAneuploidy_HighCopyNumber_FormatsCorrectly | CN > 5 → "Polysomy (N copies)", as in CHROM-KARYO-001 |
@@ -127,7 +131,7 @@ Nullisomy (CN=0): depth = 0.0     (ratio = 0.0)
 ```csharp
 Assert.Multiple(() => {
     Assert.That(result.CopyNumber, Is.InRange(0, 10));
-    Assert.That(result.Confidence, Is.InRange(0.0, 1.0));
+    Assert.That(result.CopyNumber, Is.EqualTo(Math.Min(10, Math.Round(result.UnroundedCopyNumber))));
     Assert.That(result.Start, Is.LessThan(result.End));
 });
 ```
@@ -168,7 +172,7 @@ Assert.Multiple(() => {
 | 12 | `DetectAneuploidy_BinAggregation_AveragesDepth` | M9 | ✅ |
 | 13 | `DetectAneuploidy_SingleDataPoint_WorksCorrectly` | Edge | ✅ |
 | 14 | `DetectAneuploidy_LargeBinSize_ReducesOutput` | C1 | ✅ |
-| 15 | `DetectAneuploidy_Confidence_ExactForBoundaryRatios` | S1 | ✅ |
+| 15 | `DetectAneuploidy_UnroundedCopyNumber_EqualsCallForExactRatios` | S1 | ✅ |
 | 16 | `DetectAneuploidy_OutputPositions_StartLessThanEnd` | Inv | ✅ |
 | 17 | `DetectAneuploidy_LogRatio_MatchesFormula` | S2 | ✅ |
 | 18 | `DetectAneuploidy_OutputOrdered_ByPosition` | S3 | ✅ |
@@ -193,9 +197,9 @@ Assert.Multiple(() => {
 
 ### 6.4 Classification Summary
 
-- ✅ Covered: 31 tests listed above plus M18–M34 (2026-12-23)
+- ✅ Covered: 31 tests listed above plus M18–M38 (2026-12-23)
 - ❌ Missing: 0
-- ⚠ Weak: 0 (M1–M3, M6–M7: LogRatio + Confidence assertions added; S1: exact values; VeryLowDepth: exact CN)
+- ⚠ Weak: 0 (M1–M3, M6–M7: LogRatio + UnroundedCopyNumber assertions added; S1: exact values; VeryLowDepth: exact CN)
 - 🔁 Duplicate: 0 (`CopyNumber_AlwaysInValidRange` removed — subsumed by M10 + VeryLowDepth)
 
 ---
@@ -216,7 +220,7 @@ Assert.Multiple(() => {
 | Limitation | Source | Impact |
 |------------|--------|--------|
 | Sex of the sample must be stated (`expectedCopyNumbers`) | Wikipedia (males: 1 copy X/Y is normal) | Without it a male X/Y is flagged as monosomy |
-| Partial aneuploidy | Wikipedia (translocations) | Detected at bin level, not classified as partial monosomy/trisomy |
+| One sample has no clusters of tumours | Taylor 2018 | The arm limits apply to the sample's own fraction; 95.7 % of the published calls are the same |
 
 ---
 
@@ -226,10 +230,9 @@ Assert.Multiple(() => {
 - [x] All SHOULD tests (S1–S4) implemented
 - [x] COULD tests (C1, C2) implemented
 - [x] Edge cases documented and tested (empty, zero/negative median, single point, large bin)
-- [x] Invariants verified (Start < End, output ordered, confidence = 1.0 at boundaries)
+- [x] Invariants verified (Start < End, output ordered, unrounded = called copy number at exact ratios)
 - [x] CN detection formula: CN = round(ploidy × depth/median), checked against CNVkit
 - [x] LogRatio values verified against mathematical log₂ identities
-- [x] Confidence formula verified: 1 − min(1, |implied ratio − ratio|); implied = CN/2 for ploidy 2, purity 1
 - [x] Classification names match Wikipedia (Nullisomy, Monosomy, Trisomy, Tetrasomy, Pentasomy)
 - [x] Threshold boundary (≥ 0.8) tested at exact boundary and below
 - [x] No assumptions — all behaviors sourced from Wikipedia or mathematical definitions

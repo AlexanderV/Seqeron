@@ -44,6 +44,7 @@
 | M7 | Length_MatchesRepeatCount | Measured length = repeats × 6 | Algorithm definition |
 | M8 | Purity_HighForPerfectRepeats | Perfect repeats → purity > 0.95 | Algorithm definition |
 | M9 | MinThreshold_Respected | Telomere below min threshold → HasTelomere = false, but critically short | API contract; Hemann (2001) |
+| M9b | AnalyzeTelomeres_DefaultThreshold_Is300 | 300 bp present, 299 bp not | teloscope `--min-block-length` |
 
 #### EstimateTelomereLengthFromTSRatio
 
@@ -152,4 +153,4 @@ Otherwise none — implementation and tests verified against external sources:
 - **5'/3' orientation:** Wikipedia chromosome structure; CCCTAA at 5' end confirmed via `GetReverseComplementString`
 - **T/S ratio formula:** Cawthon (2002) — proportionality relationship `length = refLen × (tsRatio / refRatio)`
 - **Species repeats:** Wikipedia (Arabidopsis TTTAGGG, Tetrahymena TTGGGG, Bombyx mori TTAGG)
-- **Configurable parameters** (criticalLength, minTelomereLength, referenceLength) are implementation defaults, not biological constants
+- **Defaults:** `minTelomereLength` 300 (teloscope), `criticalLength` 3000 (short telomeres in HT Q-FISH studies of human blood); sources in the [evidence file](../../docs/Evidence/CHROM-TELO-001-Evidence.md). The reference ratio and length of the T/S estimate have no default; the MCP tool rejects a call with neither `referenceLength` nor a calibration.

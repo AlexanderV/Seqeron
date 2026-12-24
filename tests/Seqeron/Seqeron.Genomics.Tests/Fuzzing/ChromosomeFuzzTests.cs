@@ -43,7 +43,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///       string sequence,
 ///       string telomereRepeat = "TTAGGG",
 ///       int searchLength       = 10000,
-///       int minTelomereLength  = 500,
+///       int minTelomereLength  = 300,
 ///       int criticalLength     = 3000)
 ///   (src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs
 ///    lines 250–288). It returns an EAGER value (the TelomereResult readonly
@@ -199,7 +199,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   exception or hang surfaces only when the result is *enumerated* — every fuzz
 ///   case below forces evaluation with `.ToList()`, otherwise the guard and the
 ///   per-bin arithmetic would never run. It emits one `CopyNumberState`
-///   (Chromosome, Start, End, CopyNumber, LogRatio, Confidence) per chromosome/bin.
+///   (Chromosome, Start, End, CopyNumber, LogRatio, UnroundedCopyNumber) per chromosome/bin.
 ///
 /// Copy number is a read-depth RATIO against a diploid baseline (Aneuploidy_
 /// Detection.md §2.2, §4.2): per bin
@@ -232,7 +232,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///
 /// Invariants asserted (Aneuploidy_Detection.md §2.4):
 ///   • INV-01: every emitted CopyNumber is an integer in [0, 10] (round + clamp).
-///   • INV-02: Confidence ∈ [0, 1] (invalid depths are rejected, so NaN cannot occur).
+///   • INV-02: CopyNumber = min(cap, round(UnroundedCopyNumber)) (invalid depths are rejected, so NaN cannot occur).
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// Citations
@@ -472,7 +472,7 @@ public class ChromosomeFuzzTests
     /// BE: a pseudo-random non-telomeric sequence must likewise never mis-detect a
     /// full telomere and never crash. We assert only the well-formedness invariants
     /// (INV-01..INV-03): non-negative lengths that are multiples of 6, purities in
-    /// [0,1], and Has*Telomere consistent with the default minTelomereLength = 500.
+    /// [0,1], and Has*Telomere consistent with the default minTelomereLength = 300.
     /// Deterministic seed keeps this reproducible.
     /// </summary>
     [Test]
@@ -491,8 +491,8 @@ public class ChromosomeFuzzTests
         (result.TelomereLength3Prime % RepeatLen).Should().Be(0, "measured length is always a multiple of the 6-bp repeat");
         result.RepeatPurity5Prime.Should().BeInRange(0, 1);
         result.RepeatPurity3Prime.Should().BeInRange(0, 1);
-        result.Has5PrimeTelomere.Should().Be(result.TelomereLength5Prime >= 500);
-        result.Has3PrimeTelomere.Should().Be(result.TelomereLength3Prime >= 500);
+        result.Has5PrimeTelomere.Should().Be(result.TelomereLength5Prime >= 300);
+        result.Has3PrimeTelomere.Should().Be(result.TelomereLength3Prime >= 300);
     }
 
     #endregion
@@ -503,13 +503,13 @@ public class ChromosomeFuzzTests
     /// BE (KEY positive): a sequence that is ONLY the telomeric repeat. A pure tract
     /// of N copies of TTAGGG must be detected at the 3' end with the correct measured
     /// length = 6 × N (every window is a perfect TTAGGG match, every position a motif-rotation hit),
-    /// repeat purity exactly 1.0, and Has3PrimeTelomere true when 6·N ≥ 500. This is
+    /// repeat purity exactly 1.0, and Has3PrimeTelomere true when 6·N ≥ 300. This is
     /// the core "only TTAGGG ⇒ telomere with correct repeat count (length/6)" check.
     /// </summary>
     [Test]
     public void AnalyzeTelomeres_PureTtagggTract_DetectedWithCorrectLengthAndPurity()
     {
-        const int copies = 100;               // 100 × 6 = 600 bp ≥ minTelomereLength (500)
+        const int copies = 100;               // 100 × 6 = 600 bp ≥ minTelomereLength (300)
         string sequence = PureTelomere(copies);
 
         var result = ChromosomeAnalyzer.AnalyzeTelomeres("chrPure", sequence);
@@ -521,7 +521,7 @@ public class ChromosomeFuzzTests
         result.RepeatPurity3Prime.Should().Be(1.0,
             "every counted window is a perfect TTAGGG match, so purity is exactly 1.0");
         result.Has3PrimeTelomere.Should().BeTrue(
-            "600 bp of pure repeat clears the default minTelomereLength of 500");
+            "600 bp of pure repeat clears the default minTelomereLength of 300");
     }
 
     /// <summary>
@@ -534,7 +534,7 @@ public class ChromosomeFuzzTests
     [Test]
     public void AnalyzeTelomeres_ShortPureTract_MeasuredButBelowPresenceThreshold()
     {
-        const int copies = 10;                // 10 × 6 = 60 bp < minTelomereLength (500)
+        const int copies = 10;                // 10 × 6 = 60 bp < minTelomereLength (300)
         string sequence = PureTelomere(copies);
 
         var result = ChromosomeAnalyzer.AnalyzeTelomeres("chrShortPure", sequence);
@@ -542,7 +542,7 @@ public class ChromosomeFuzzTests
         result.TelomereLength3Prime.Should().Be(copies * RepeatLen,
             "the short tract is still measured at its true length 6 × copies");
         result.Has3PrimeTelomere.Should().BeFalse(
-            "60 bp is below the default minTelomereLength of 500, so presence is false");
+            "60 bp is below the default minTelomereLength of 300, so presence is false");
         result.IsCriticallyShort.Should().BeTrue("a measured tract of 60 bp is below the critical 3000 bp");
     }
 
@@ -623,7 +623,7 @@ public class ChromosomeFuzzTests
             "the detected 3' repeat count must equal the planted number of TTAGGG copies");
         result.TelomereLength3Prime.Should().Be(copies * RepeatLen);
         result.RepeatPurity3Prime.Should().Be(1.0, "a perfect planted tract has purity 1.0");
-        result.Has3PrimeTelomere.Should().Be(copies * RepeatLen >= 500);
+        result.Has3PrimeTelomere.Should().Be(copies * RepeatLen >= 300);
     }
 
     #endregion
@@ -1243,7 +1243,7 @@ public class ChromosomeFuzzTests
     /// `round((2^logRatio) * 2)` is enormous, but the copy number is CLAMPED to 10
     /// (line 860), so the emitted state is a finite, in-range integer — no overflow,
     /// no Infinity in the reported CopyNumber. (§6.1 "Very high depth ratios ⇒ capped
-    /// at 10".) LogRatio is a large finite double; Confidence stays in [0, 1].
+    /// at 10".) LogRatio and UnroundedCopyNumber are large finite doubles.
     /// </summary>
     [Test]
     public void DetectAneuploidy_ExtremelyHighDepth_CopyNumberClampedToTen()
@@ -1261,8 +1261,8 @@ public class ChromosomeFuzzTests
             "an extreme depth ratio is capped at the maximum copy number 10");
         result.Should().OnlyContain(s => double.IsFinite(s.LogRatio),
             "log2 of a large finite ratio is a large finite double, never Infinity or NaN");
-        result.Should().OnlyContain(s => s.Confidence >= 0.0 && s.Confidence <= 1.0,
-            "INV-02: confidence stays in [0, 1] for finite depth");
+        result.Should().OnlyContain(s => Math.Abs(s.UnroundedCopyNumber - 2_000_000.0) < 1e-3,
+            "INV-02: the unrounded value shows what was capped");
     }
 
     /// <summary>
