@@ -165,9 +165,18 @@ public static partial class ChromosomeAnalyzer
             string piece = upperSequence.Substring(offset, Math.Min(chunkLength, upperSequence.Length - offset));
             return MonomerDecomposer.Decompose(piece, references)
                 .Where(b => IsSatelliteCopy(Oriented(piece, b.Start, b.End, b.IsReverseStrand), references[b.Monomer], types[b.Monomer]))
-                .Select(b => (offset + b.Start, offset + b.End, types[b.Monomer]));
+                .Select(b =>
+                {
+                    // At a gap of the assembly a copy also covers some undetermined bases; they are not part of the repeat.
+                    int start = b.Start, end = b.End;
+                    while (start < end && !IsDetermined(piece[start])) start++;
+                    while (start < end && !IsDetermined(piece[end - 1])) end--;
+                    return (offset + start, offset + end, types[b.Monomer]);
+                });
         });
     }
+
+    private static bool IsDetermined(char upperBase) => upperBase is 'A' or 'C' or 'G' or 'T';
 
     private static bool IsSatelliteCopy(string copy, string reference, HeterochromatinType type)
     {

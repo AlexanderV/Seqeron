@@ -156,6 +156,42 @@ public class TranscriptomeAnalyzer_SplicingLikelihoodRatio_Tests
     }
 
     [Test]
+    public void Unpaired_VeryDifferentReplicates_EqualsIndependentImplementation()
+    {
+        var result = Test(new("e", [20, 2, 12], [1, 18, 7], [0, 14, 3], [15, 0, 9], 100, 200), 0.1); // splice_lrt_oracle.py unpaired
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.PSI1, Is.EqualTo(0.755062975).Within(1e-6));
+            Assert.That(result.PSI2, Is.EqualTo(0.542261952).Within(1e-6));
+            Assert.That(result.LikelihoodRatio, Is.EqualTo(0.010440183).Within(1e-6));
+            Assert.That(result.PValue, Is.EqualTo(0.918616013).Within(1e-5));
+        });
+    }
+
+    [Test]
+    public void Paired_OppositeReplicates_HaveAResultWithinTheLimits()
+    {
+        // One form only in some replicates: the best standard deviation of condition 2 is the largest one allowed.
+        var results = TestDifferentialSplicingByLikelihoodRatio(
+        [
+            new("a", [388, 513], [605, 54], [490, 0], [0, 629], 289.4, 11.85),
+            new("b", [4, 9], [6, 1], [8, 0], [0, 11], 207, 296),
+        ], 0, paired: true);
+        Assert.That(results.Select(r => r.PValue), Is.All.InRange(0, 1));
+        Assert.That(results.SelectMany(r => new[] { r.StandardDeviation1, r.StandardDeviation2 }), Is.All.InRange(0, 25));
+        Assert.That(results[1].LikelihoodRatio, Is.EqualTo(0.01197835).Within(1e-5));
+    }
+
+    [Test]
+    public void Paired_OneFormOnlyInOneCondition_FindsTheMaximumOfTheNullHypothesis()
+    {
+        // The null hypothesis is best met by the largest variance and a perfect correlation, a maximum away from the others: the
+        // value is that of this model with 20 starting points and 600 iterations each.
+        var result = Test(new("e", [193, 80, 159, 101], [6, 29, 60, 38], [110, 114, 178, 80], [0, 0, 0, 0], 150, 100), 0, paired: true);
+        Assert.That(result.LikelihoodRatio, Is.EqualTo(3.8021).Within(0.001));
+    }
+
+    [Test]
     public void InvalidInput_Throws()
     {
         void Throws<T>(SplicingReadCounts counts, double threshold = 0, bool paired = false) where T : Exception =>

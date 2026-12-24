@@ -29,7 +29,7 @@ public class ChromosomeAnalyzer_Heterochromatin_Tests
             {
                 (0, 2949, HeterochromatinType.HumanSatellite1A),
                 (3289, 6605, HeterochromatinType.AlphaSatellite),
-                (6904, 9910, HeterochromatinType.HumanSatellite2),
+                (6904, 9900, HeterochromatinType.HumanSatellite2),
                 (10105, 12990, HeterochromatinType.HumanSatellite3),
                 (13388, 16210, HeterochromatinType.BetaSatellite),
                 (16529, 19454, HeterochromatinType.GammaSatellite),
@@ -174,6 +174,21 @@ public class ChromosomeAnalyzer_Heterochromatin_Tests
             Assert.That(regions[0], Is.EqualTo(new HeterochromatinRegion(500, 6500, HeterochromatinType.UnclassifiedTandemRepeat, 6000)));
             Assert.That(FindHeterochromatinRegions(sequence, 2500, minUnclassifiedLength: 6001), Has.Count.EqualTo(1));
         });
+    }
+
+    // The best division into copies lets a copy at a gap reach into it, because up to 35 % of a copy may differ from the consensus.
+    [Test]
+    public void FindHeterochromatinRegions_AtAnAssemblyGap_EndWithTheDeterminedBases()
+    {
+        foreach (string slice in new[] { "bsat_8_1", "gsat_8_6", "hsat1A_14_1", "D7Z1" })
+        {
+            for (int length = 2500; length <= 2700; length += 50)
+            {
+                string gap = new('N', 300);
+                var region = FindHeterochromatinRegions(gap + Slice(slice)[..length] + gap, minRepeatLength: 1000).Single();
+                Assert.That((region.Start, region.End), Is.EqualTo((Math.Max(300, region.Start), Math.Min(300 + length, region.End))), $"{slice} {length}");
+            }
+        }
     }
 
     // Repetitive, but no satellite: the former k-mer density called these heterochromatin.

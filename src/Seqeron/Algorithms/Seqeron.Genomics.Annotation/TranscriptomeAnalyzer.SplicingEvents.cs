@@ -90,10 +90,11 @@ public static partial class TranscriptomeAnalyzer
     /// retained intron by the intron only: an exon of another transcript must contain it, wherever that exon starts and ends.
     /// Then each event also takes the transcripts of the other events whose flanking sites (second splice site of an alternative
     /// site, both sites of an intron, sites around a skipped or exclusive exon, outer ends and shared site of terminal exons) lie
-    /// within the tolerance and whose remaining coordinates are equal. A transcript that so gets into both forms counts as
-    /// inclusion. Events keep their own identifiers, so similar events appear side by side.</para>
+    /// within the tolerance and whose remaining coordinates are equal. Events keep their own identifiers, so similar events appear side by side.</para>
     /// <para>Only direct neighbours are merged. SUPPA extends its lists while it walks through them, so its result can also hold
     /// transcripts of neighbours of neighbours, depending on the order of the transcripts.</para>
+    /// <para>A transcript that shows both forms of an event, after a merge or because its own exons overlap, counts as inclusion, as in
+    /// the PSI of SUPPA, whose denominator holds every transcript of the event once.</para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">An expression value is negative, NaN or infinite, or the tolerance is
     /// negative.</exception>
@@ -412,7 +413,9 @@ public static partial class TranscriptomeAnalyzer
                     e => $"{left}-{e.Start}:{e.End}", (a, b) => ($"{a.Start}:{b.Start}", [left, a.End, b.End]));
             if (_variable && _tolerance > 0)
                 MergeSimilarEvents();
-            return _events.Values;
+            foreach (var found in _events.Values)
+                found.Exclusion.ExceptWith(found.Inclusion);
+            return _events.Values.Where(found => found.Exclusion.Count > 0);
         }
 
         private void FindVariableBoundaryEvents(int transcript, List<(int Start, int End)> exons)
@@ -465,8 +468,6 @@ public static partial class TranscriptomeAnalyzer
                             target.Exclusion.UnionWith(exclusion);
                         }
                     }
-
-                    target.Exclusion.ExceptWith(target.Inclusion);
                 }
             }
         }

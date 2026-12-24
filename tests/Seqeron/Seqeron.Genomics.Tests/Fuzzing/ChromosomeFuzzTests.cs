@@ -155,8 +155,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     TotalGenomeSize / TotalChromosomes for non-empty input (both computed
 ///     directly from the materialized list).
 ///   • INV-03: HasAneuploidy is true exactly when the Abnormalities list is
-///     non-empty — set only when an autosome group count differs from
-///     expectedPloidyLevel.
+///     non-empty — set when an autosome group or the sex chromosomes differ from the
+///     expected number.
 /// A large set (100+ chromosomes) must COMPLETE in O(n) and satisfy all three; the
 /// summary stats must be internally consistent with the input, never overflow into a
 /// malformed karyotype.
@@ -266,35 +266,26 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///                     string Chr2, int Start2, int End2, string Gene2)&gt; orthologPairs,
 ///        int minGenes = 3,
 ///        int maxGap   = 10)`
-///   (src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.cs
-///    lines 643–716). It is a LAZY iterator (`yield`), so any exception or hang
+///   (src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/ChromosomeAnalyzer.Synteny.cs). It is a LAZY iterator (`yield`), so any exception or hang
 ///    surfaces only when the result is *enumerated* — every fuzz case below forces
-///    evaluation with `.ToList()`, otherwise the `pairs.Count < minGenes` guard and
-///    the collinear-run scan would never run.
+///    evaluation with `.ToList()`, otherwise the search would never run.
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// The synteny-detection contract under test
 /// ───────────────────────────────────────────────────────────────────────────
 /// Synteny analysis finds conserved gene-order (collinear) blocks between two
-/// genomes from ortholog ANCHOR pairs. The algorithm (Synteny_Analysis.md §4.1;
-/// ChromosomeAnalyzer.cs lines 649–715):
-///   • Materializes the pairs; if the TOTAL pair count is below `minGenes`, returns
-///     no blocks (line 651, `yield break`).
-///   • Groups pairs by chromosome pair (Chr1, Chr2), sorts each group by the
-///     first-genome start, and tracks collinear runs: orientation is set from the
-///     direction of movement in the SECOND genome (`curr.Start2 > prev.End2` ⇒
-///     forward), a run continues while orientation is consistent and BOTH gaps are
-///     ≤ `maxGap × 1 000 000`, and a `SyntenyBlock` is emitted when a run ends with
-///     ≥ `minGenes` genes (lines 666–708).
-///   • Each emitted block's Species1Start/End come from the first/last gene in the
-///     first genome; Species2Start/End are Min/Max over the run in the second genome;
-///     Strand is '+' (forward) or '-' (reverse); GeneCount is the run length;
-///     SequenceIdentity is `double.NaN` (INV-03 — not computable from coordinates).
+/// genomes from ortholog ANCHOR pairs. The algorithm (Synteny_Analysis.md §4.1) is the
+/// chaining of MCScanX (Wang et al. 2012; CollinearityChainer): +50 per pair, −1 per
+/// intervening gene, forward and inverted chains, with the cutoffs in pairs
+/// (`minGenes`) and in distance (`maxGap` × 1 000 000 bp between neighbours, in both
+/// genomes). Single pairs out of order do not break a block. Block coordinates are the
+/// lowest gene start and the highest gene end in each genome; Strand is '+' or '-';
+/// GeneCount is the number of pairs; SequenceIdentity is `double.NaN` (INV-03 — not
+/// computable from coordinates).
 ///
 /// What the three checklist boundaries actually do (Synteny_Analysis.md §6.1;
-/// ChromosomeAnalyzer.cs lines 649–715):
-///   • 0 ORTHOLOG PAIRS → the materialized list is empty, count 0 &lt; minGenes 3 →
-///     `yield break` → a defined EMPTY result (no synteny blocks), never a crash.
+/// ChromosomeAnalyzer.Synteny.cs):
+///   • 0 ORTHOLOG PAIRS → a defined EMPTY result (no synteny blocks), never a crash.
 ///     This is the empty-anchor boundary: no anchors ⇒ no conserved blocks.
 ///   • EMPTY GENOMES → there is no separate "genome" argument; a genome with no
 ///     genes contributes no ortholog pairs, so the empty-genome case reduces to the
@@ -304,9 +295,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   • SELF-COMPARISON (genome vs itself under an IDENTITY ortholog map) — the KEY
 ///     positive boundary. Each gene maps to itself: pair
 ///     (chr, s, e, g, chr, s, e, g). For N ≥ minGenes genes in ascending order on a
-///     single chromosome, every step is forward (`curr.Start2 = curr.Start1 >
-///     prev.End2 = prev.End1` for non-overlapping ascending genes) with zero-to-small
-///     gaps, so the whole genome is ONE maximal collinear forward run → exactly ONE
+///     single chromosome, every step is forward with zero-to-small gaps, so the whole genome is ONE maximal collinear forward run → exactly ONE
 ///     SyntenyBlock covering the whole genome: Strand '+', GeneCount = N,
 ///     Species1Chromosome == Species2Chromosome, and the block's coordinates in BOTH
 ///     genomes equal the genome's own span (identical order ⇒ perfect synteny). This
@@ -442,7 +431,7 @@ public class ChromosomeFuzzTests
     #region BE — Boundary: no TTAGGG in sequence
 
     /// <summary>
-    /// BE: a sequence with NO telomeric repeat. No 6-bp window on either end is
+    /// BE: a sequence with NO telomeric repeat. No k-mer on either end is
     /// any motif-rotation hit, so both lengths are 0, both Has*Telomere = false, and
     /// IsCriticallyShort = false for non-empty input (§6.1, §5.2). A poly-A tract is
     /// the cleanest "no motif" input: it shares at most one base with TTAGGG/CCCTAA
@@ -471,9 +460,10 @@ public class ChromosomeFuzzTests
     /// <summary>
     /// BE: a pseudo-random non-telomeric sequence must likewise never mis-detect a
     /// full telomere and never crash. We assert only the well-formedness invariants
-    /// (INV-01..INV-03): non-negative lengths that are multiples of 6, purities in
-    /// [0,1], and Has*Telomere consistent with the default minTelomereLength = 300.
-    /// Deterministic seed keeps this reproducible.
+    /// (INV-01..INV-03): a tract is 0 or at least one k-mer long (lengths are counted
+    /// per base, so they need not be multiples of 6), its purity is above 0.5 because a
+    /// tract has more hits than misses (penalty 1), and Has*Telomere is consistent with
+    /// the default minTelomereLength = 300. Deterministic seed keeps this reproducible.
     /// </summary>
     [Test]
     public void AnalyzeTelomeres_RandomSequence_ProducesOnlyWellFormedResult()
@@ -485,12 +475,21 @@ public class ChromosomeFuzzTests
 
         var result = ChromosomeAnalyzer.AnalyzeTelomeres("chrRand", sequence);
 
-        result.TelomereLength5Prime.Should().BeGreaterThanOrEqualTo(0);
-        result.TelomereLength3Prime.Should().BeGreaterThanOrEqualTo(0);
-        (result.TelomereLength5Prime % RepeatLen).Should().Be(0, "measured length is always a multiple of the 6-bp repeat");
-        (result.TelomereLength3Prime % RepeatLen).Should().Be(0, "measured length is always a multiple of the 6-bp repeat");
-        result.RepeatPurity5Prime.Should().BeInRange(0, 1);
-        result.RepeatPurity3Prime.Should().BeInRange(0, 1);
+        foreach (var (length, purity) in new[]
+        {
+            (result.TelomereLength5Prime, result.RepeatPurity5Prime), (result.TelomereLength3Prime, result.RepeatPurity3Prime)
+        })
+        {
+            if (length == 0)
+            {
+                purity.Should().Be(0, "there is no tract");
+                continue;
+            }
+
+            length.Should().BeInRange(RepeatLen, sequence.Length);
+            purity.Should().BeGreaterThan(0.5).And.BeLessThanOrEqualTo(1);
+        }
+
         result.Has5PrimeTelomere.Should().Be(result.TelomereLength5Prime >= 300);
         result.Has3PrimeTelomere.Should().Be(result.TelomereLength3Prime >= 300);
     }
