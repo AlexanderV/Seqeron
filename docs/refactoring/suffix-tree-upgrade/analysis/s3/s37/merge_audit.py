@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""S3.7, row R9: merges the tables of the mutation audit into one table with a verdict for every mutant: the first run (attempt 1) and the second run (attempt 2: the survivors, the mutants that did not build, the repaired ones, after the tests that were added for the survivors).
+"""S3.7, row R9: merges the tables of the mutation audit into one table with a verdict for every mutant: the first run (attempt 1: every mutant, in two halves), the later runs (attempts 2 and 3: the survivors, the mutants that did not build and the repaired ones, after the tests that were added for the survivors; attempt 4: the stage of the Exhaustive fixtures for the survivors that need it): the latest row of a mutant is its verdict.
 A mutant of the list that has no row in any table is reported. The verdict: killed (a test fails or the run hangs), EQUIVALENT (survived, with the argument of equivalent_s37.tsv: the answers of the code cannot differ), SURVIVED (no argument: a failure of the row), BUILD-FAIL (never counted).
-usage: python3 -I merge_audit.py <out dir with attempt1*.tsv and attempt2*.tsv> > mutants_table.tsv"""
+usage: python3 -I merge_audit.py <out dir with attempt1*.tsv ... attempt4*.tsv> > mutants_table.tsv"""
 import glob
 import os
 import sys
@@ -21,7 +21,7 @@ def rows(pattern):
     return out
 
 
-first, second = rows('attempt1*.tsv'), rows('attempt2*.tsv')
+attempts = {n: rows(f'attempt{n}*.tsv') for n in range(1, 10)}
 arguments = {}
 path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'equivalent_s37.tsv')
 for line in open(path, encoding='utf-8'):
@@ -32,7 +32,10 @@ print('id\twhat\tfile\tverdict\tattempt\tstage\tkilled by an oracle comparison\t
 counts = {}
 missing = []
 for mid, what, path, *_ in MUTANTS:
-    row, attempt = (second.get(mid), 2) if mid in second else (first.get(mid), 1)
+    row, attempt = None, 0
+    for n in range(1, 10):
+        if mid in attempts[n]:
+            row, attempt = attempts[n][mid], n
     if row is None:
         missing.append(mid)
         continue
