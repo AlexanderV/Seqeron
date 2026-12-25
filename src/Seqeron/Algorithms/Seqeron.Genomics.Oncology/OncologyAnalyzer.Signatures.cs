@@ -3416,6 +3416,37 @@ public static partial class OncologyAnalyzer
         /// Binomial(N, catalogₖ / N). N is not fixed; the channel variance is catalogₖ·(1 − pₖ).
         /// </summary>
         Binomial = 2,
+
+        /// <summary>
+        /// MSA <c>bootstrap_method='poisson'</c>: every channel count is multiplied by its own Poisson(1) weight
+        /// (<c>d * np.random.poisson(1, size)</c>). Not <see cref="Poisson"/>: a channel is dropped with probability
+        /// e⁻¹ or counted several times over, so its variance is catalogₖ² instead of catalogₖ. It resamples channels,
+        /// not mutations.
+        /// </summary>
+        PoissonWeights = 3,
+
+        /// <summary>
+        /// MSA <c>bootstrap_method='multinomial_weight'</c>: the n channel counts are repeated Multinomial(n, 1/n) times
+        /// and the result is shuffled over the channels. This has the distribution of <see cref="Channels"/> (n counts
+        /// drawn with replacement, in random order), from other random numbers.
+        /// </summary>
+        MultinomialWeights = 4,
+
+        /// <summary>
+        /// MSA <c>bootstrap_method='classic'</c>: channel k receives the count of a channel drawn uniformly with
+        /// replacement (<c>np.random.choice(n, n)</c>). The channels lose their identity, which presumes that they are
+        /// exchangeable. Those of a mutational catalog are not: the expected replicate is a flat catalog, whatever the
+        /// observed one looks like, so its exposures do not describe the uncertainty of the observed fit.
+        /// </summary>
+        Channels = 5,
+
+        /// <summary>
+        /// MSA <c>bootstrap_method='bootstrap_residuals'</c>: the fit of the observed catalog plus its residuals, drawn
+        /// for every channel uniformly with replacement from all channels, negative counts set to 0. Needs a fit, so
+        /// <see cref="ResampleCatalogs(IReadOnlyList{int}, int, int, BootstrapResampling, RandomStream)"/> refuses it;
+        /// <see cref="ResampleResiduals"/> takes the fitted counts.
+        /// </summary>
+        Residuals = 6,
     }
 
     /// <summary>
@@ -3457,6 +3488,8 @@ public static partial class OncologyAnalyzer
     /// Poisson(observedₖ); the total burden is not fixed.</item>
     /// <item><see cref="BootstrapResampling.Binomial"/> — each channel count is drawn independently as
     /// Binomial(N, pₖ); the total burden is not fixed (Senkin 2021, MSA default).</item>
+    /// <item>The other schemes of MSA resample channels or residuals instead of mutations, see
+    /// <see cref="BootstrapResampling"/>.</item>
     /// </list>
     /// <para>
     /// Sources: Huang X., Wojtowicz D., Przytycka T.M. (2018), <i>Bioinformatics</i> 34(2):330–337 — bootstrap
@@ -3481,7 +3514,8 @@ public static partial class OncologyAnalyzer
     /// <param name="seed">RNG seed for the resampling; fixed value makes results reproducible.</param>
     /// <param name="resampling">
     /// The bootstrap resampling scheme: <see cref="BootstrapResampling.Multinomial"/> (default, fixed N),
-    /// <see cref="BootstrapResampling.Poisson"/> or <see cref="BootstrapResampling.Binomial"/>.
+    /// <see cref="BootstrapResampling.Poisson"/>, <see cref="BootstrapResampling.Binomial"/> or one of the further
+    /// schemes of MSA.
     /// </param>
     /// <param name="stream">
     /// Random stream of the resampling, see <see cref="ResampleCatalogs"/>. With

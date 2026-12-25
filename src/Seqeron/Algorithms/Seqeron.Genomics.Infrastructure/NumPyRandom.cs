@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Seqeron.Genomics.Infrastructure;
 
 /// <summary>Random stream of a seeded sampler. The NumPy streams give the numbers NumPy gives for the same seed.</summary>
@@ -256,6 +258,91 @@ public sealed class NumPyRandom
         var counts = new long[probabilities.Count];
         NumPyDistributions.Multinomial(n, probabilities as double[] ?? probabilities.ToArray(), counts, _uniform, _legacy);
         return counts;
+    }
+
+    /// <summary>
+    /// <c>Generator.integers(0, high)</c> / <c>RandomState.randint(0, high)</c> with 64-bit integers: a uniform integer in
+    /// [0, <paramref name="high"/>). <c>Generator</c> multiplies and rejects (Lemire 2019), <c>RandomState</c> masks and
+    /// rejects; both take 32-bit words while <c>high</c> ≤ 2³² and nothing at all for <c>high</c> = 1.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="high"/> is below 1.</exception>
+    public long NextInteger(long high)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(high, 1);
+        ulong range = (ulong)high - 1; // inclusive
+        if (range == 0)
+        {
+            return 0;
+        }
+
+        if (range == uint.MaxValue)
+        {
+            return _bits.NextUInt32();
+        }
+
+        return (long)(_legacy ? BoundedByMask(range) : BoundedByMultiplication(range));
+    }
+
+    /// <summary><c>choice(n, size=count)</c>: <paramref name="count"/> indices below n, drawn uniformly with replacement.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="n"/> is below 1 or <paramref name="count"/> is negative.
+    /// </exception>
+    public int[] Choice(int n, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(n, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        var indices = new int[count];
+        for (int i = 0; i < count; i++)
+        {
+            indices[i] = (int)NextInteger(n);
+        }
+
+        return indices;
+    }
+
+    // buffered_bounded_masked_uint32 / bounded_masked_uint64.
+    private ulong BoundedByMask(ulong range)
+    {
+        ulong mask = ulong.MaxValue >> BitOperations.LeadingZeroCount(range);
+        ulong value;
+        do
+        {
+            value = (range <= uint.MaxValue ? _bits.NextUInt32() : _bits.NextUInt64()) & mask;
+        }
+        while (value > range);
+
+        return value;
+    }
+
+    // buffered_bounded_lemire_uint32 / bounded_lemire_uint64: the high word of draw × size, unless the low word is
+    // among the first 2^w mod size values, which would favour some results.
+    private ulong BoundedByMultiplication(ulong range)
+    {
+        ulong size = range + 1;
+        if (range < uint.MaxValue)
+        {
+            uint size32 = (uint)size;
+            uint threshold32 = unchecked(0u - size32) % size32;
+            ulong product32;
+            do
+            {
+                product32 = _bits.NextUInt32() * size;
+            }
+            while ((uint)product32 < threshold32);
+
+            return product32 >> 32;
+        }
+
+        ulong threshold = unchecked(0ul - size) % size;
+        ulong low;
+        ulong high;
+        do
+        {
+            high = Math.BigMul(_bits.NextUInt64(), size, out low);
+        }
+        while (low < threshold);
+
+        return high;
     }
 
     /// <summary>
