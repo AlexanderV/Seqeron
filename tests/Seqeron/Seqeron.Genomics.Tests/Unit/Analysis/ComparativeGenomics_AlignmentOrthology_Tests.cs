@@ -287,4 +287,41 @@ public class ComparativeGenomics_AlignmentOrthology_Tests
 
         Assert.That((pair.Identity, pair.Coverage), Is.EqualTo((1.0, 1.0)));
     }
+
+    // BLAST+ 2.12.0: "expect value or cutoff score must be greater than zero"; identity and coverage cutoffs are fractions.
+    [Test]
+    public void Cutoffs_OutOfRange_Throw()
+    {
+        var one = new[] { Protein("a", P1) };
+        var none = Array.Empty<HomologyHit>();
+        Assert.Multiple(() =>
+        {
+            foreach (double e in new[] { 0, -1, double.NaN })
+            {
+                Assert.Throws<ArgumentOutOfRangeException>(() => SearchProteinHits(one, one, e));
+                Assert.Throws<ArgumentOutOfRangeException>(() => SearchNucleotideHits(one, one, e));
+                Assert.Throws<ArgumentOutOfRangeException>(() => FindOrthologsByAlignment(one, one, e));
+                Assert.Throws<ArgumentOutOfRangeException>(() => FindOrthologsByNucleotideAlignment(one, one, e));
+                Assert.Throws<ArgumentOutOfRangeException>(() => FindOrthologsFromHits(none, none, e));
+            }
+
+            foreach (double f in new[] { -0.1, 1.5, double.NaN })
+            {
+                Assert.Throws<ArgumentOutOfRangeException>(() => FindOrthologsByAlignment(one, one, minCoverage: f));
+                Assert.Throws<ArgumentOutOfRangeException>(() => FindOrthologsFromHits(none, none, minCoverage: f));
+                Assert.Throws<ArgumentOutOfRangeException>(() => FindReciprocalBestHits(one, one, f));
+                Assert.Throws<ArgumentOutOfRangeException>(() => FindReciprocalBestHits(one, one, 0.3, f));
+                Assert.Throws<ArgumentOutOfRangeException>(() => FindParalogs(one, f));
+                Assert.Throws<ArgumentOutOfRangeException>(() => CompareGenomes(one, one, f));
+                Assert.Throws<ArgumentOutOfRangeException>(() => CalculateANI("ACGT", "ACGT", minIdentity: f));
+                Assert.Throws<ArgumentOutOfRangeException>(() => CalculateReciprocalAni("", "", minAlignableFraction: f));
+                Assert.Throws<ArgumentOutOfRangeException>(() => FindInParanoidGroups(
+                    one, one, new InParanoidOptions { SequenceOverlapCutoff = f }));
+            }
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => FindInParanoidGroupsFromHits(
+                new[] { "a" }, new[] { "b" }, none, none, none, none, new InParanoidOptions { BitScoreCutoff = double.NaN }));
+        });
+    }
+
 }

@@ -585,4 +585,28 @@ public class PanGenomeAnalyzer_ClusterGenes_Tests
     }
 
     #endregion
+
+    // cd-hit rejects -c above 1.0 ("invalid clstr threshold"); NaN and negative fractions are no thresholds either.
+    // The check is made at the call, also for empty input and before the result is enumerated.
+    [TestCase(double.NaN)]
+    [TestCase(-0.1)]
+    [TestCase(1.0001)]
+    [TestCase(5)]
+    public void PanGenomeCutoffs_OutOfRange_Throw(double cutoff)
+    {
+        var genomes = Genomes(("g1", new[] { ("a", S) }));
+        var empty = Genomes();
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => PanGenomeAnalyzer.ClusterGenes(genomes, cutoff));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PanGenomeAnalyzer.ConstructPanGenome(genomes, cutoff));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PanGenomeAnalyzer.ConstructPanGenome(empty, 0.9, cutoff));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PanGenomeAnalyzer.FitHeapsLaw(empty, cutoff));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PanGenomeAnalyzer.FitExponentialDecay(empty, cutoff));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => PanGenomeAnalyzer.GetCoreGeneClusters(Array.Empty<PanGenomeAnalyzer.GeneCluster>(), 3, cutoff));
+        });
+    }
+
 }
