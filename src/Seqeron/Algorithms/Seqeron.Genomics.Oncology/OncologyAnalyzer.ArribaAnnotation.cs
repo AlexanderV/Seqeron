@@ -496,8 +496,8 @@ public static partial class OncologyAnalyzer
     /// </summary>
     /// <param name="annotation">Gene models.</param>
     /// <param name="contigNames">
-    /// Contig names in the order of their ids, i.e. the order of the assembly (<c>chr1</c> and <c>1</c>, <c>chrM</c> and <c>MT</c> are the same contig). Contigs of genes that the list lacks get the next ids in
-    /// the order of the genes and are added to <see cref="ArribaGeneAnnotation.Contigs"/>.
+    /// Contig names in the order of their ids, i.e. the order of the assembly (<c>chr1</c> and <c>1</c>, <c>chrM</c> and <c>MT</c> are the same contig). Contigs of the annotation that the list lacks get the
+    /// next ids in the order of the first line that names a gene on them, also for genes that are left out, and are added to <see cref="ArribaGeneAnnotation.Contigs"/>.
     /// </param>
     /// <param name="assembly">Contig id to reference sequence, to leave out genes beyond the end of a contig; <c>null</c>: no such check.</param>
     /// <exception cref="ArgumentException">A contig name is <c>null</c> or occurs twice, or a gene has a coordinate beyond the 32 bits of Arriba.</exception>
@@ -517,16 +517,15 @@ public static partial class OncologyAnalyzer
             }
         }
 
+        foreach (string name in annotation.Contigs.Where(name => contigIds.TryAdd(name, contigs.Count)))
+        {
+            contigs.Add(name);
+        }
+
         var models = new List<(FusionGene Gene, int Contig)>();
         foreach (FusionGene gene in annotation.Genes)
         {
-            string name = NormalizeContig(gene.Chromosome);
-            if (!contigIds.TryGetValue(name, out int contig))
-            {
-                contigIds[name] = contig = contigs.Count;
-                contigs.Add(name);
-            }
-
+            int contig = contigIds[NormalizeContig(gene.Chromosome)];
             if (gene.AnnotatedEnd > int.MaxValue || gene.Start < 1)
             {
                 throw new ArgumentException($"Gene {gene.GeneId} has coordinates outside 1..{int.MaxValue}.", nameof(annotation));

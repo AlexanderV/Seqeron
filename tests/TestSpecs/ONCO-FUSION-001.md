@@ -191,7 +191,7 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Input is candidate-level supporting-read counts (Arriba schema), not raw BAM | Method signature / M1–M7 |
+| 1 | Input of `DetectFusions` is candidate-level supporting-read counts (Arriba schema); `PredictStarFusionCandidates` and `RunArriba` start from the reads | Method signature / M1–M7 |
 | 2 | `IsInFrame` tests the codon phase only; `DetectFusions` applies the full rule (peptide, or sites and coding bases). A stop codon created by the junction itself needs the peptide | IsInFrame / M8–M10, S4 |
 
 ---
@@ -199,7 +199,7 @@
 ## 7. Open Questions / Decisions
 
 1. Class placement: the session prompt mandates class `OncologyAnalyzer` (the Registry names a future `FusionDetector` class; per the prompt's hard requirement the methods are added to `OncologyAnalyzer`, consistent with the area's existing analyzer). Recorded.
-2. `FindChimericReads(bamFile)` and `ValidateFusion(fusion, refGenome)` (Registry "Read extraction"/"Validation" rows) are out of the canonical-threshold scope of this unit and are not implemented here; the count-based decision rule is the formally defined, source-backed core.
+2. `FindChimericReads(bamFile)` and `ValidateFusion(fusion, refGenome)` (Registry "Read extraction"/"Validation" rows) are not implemented under these names. Reads are extracted by `ReadArribaChimericAlignments` (SAM records; whole pipeline `RunArriba`) and `ReadStarChimericJunctions` with `PredictStarFusionCandidates` (`Chimeric.out.junction`); the filters of both programs validate the events.
 
 
 ## Review 2026-09 (B23) additions
@@ -387,3 +387,14 @@ Sensitivity: 18 single changes (one round) in the rule for the isoforms, the sen
 
 Sensitivity: 19 single changes (one round) in the new overload, the shared isoform loop, the shared translation of the reference, `ParseCigar` and the complement. 17 were found at once. Two were not: `ThreePrimeTranscript` taken from the best isoforms instead of the reported pair, and the site of the gene instead of the site of the isoform in a pair without junction.
 Assertions for both were added to `ResolveFusionTranscripts_ReportsIsoformsFrameAndDomainsOfExecutedArriba` and `ResolveFusionTranscripts_WithTranscribedStrands_EqualsExecutedArriba`.
+
+## Audit round 3, WP28 additions (F139-F145)
+
+- `Mismatches_RandomSequence_IsDiscardedFromTheGenomeSizeOfTheOriginalOn`, `Mismatches_CoefficientOverflows_KeepsTheRead` (F139): executed limits for lengths 63 to 300, both directions of the former difference.
+- `BuildFusionGeneAnnotation_TranscriptOfMoreThan3Mb_IsRemovedLikeInArriba`, `ResolveFusionTranscripts_IsoformWithExonsInTwoGenes_SiteOutsideOfTheGeneIsIntergenic` (F140); `BuildFusionGeneAnnotation_GtfAttribute_IsTheFirstWhoseNameEndsWithTheTag`, `BuildFusionGeneAnnotation_Gff3Attribute_IsMatchedAsAWhole`, `GeneSymbol_IsTheFirstAttributeThatEndsWithGeneName` (F142), `BuildArribaGeneAnnotation_FurtherContigs_HaveTheOrderOfTheirFirstLine` (F141), `GetFusionGeneSpans_IdentifierOnTwoContigs_HasTheContigOfTheLastExonRecord`: executed annotation readers of both programs.
+- `DetectFusions_OptionOutOfRange_Throws`, `DetectFusions_NegativeThreshold_Throws`, `DetectFusions_ValuesOfTheOriginal_AreAccepted`, `DetectFusions_InvalidCandidate_Throws`, `NullElements_Throw`, `MatchesArribaBlacklistItem_InvalidArguments_Throw` (F144). Two fuzz tests expected that `DetectFusions` accepts null symbols; they now expect the exception.
+- `MatchesArribaBlacklistItem_EveryTypeAtBothBreakpoints_EqualsArriba` (F144): `harness18 blacklist`, all types at both breakpoints.
+- `OutputFiles_EqualArriba`: four further whole-program cases (4000060, 4000085, 4001327, 4001587); the code of before differs in each of them. The lines counted by `GetRetainedProteinDomains_WithPredictedStrands_EqualsArriba` and `ResolveFusionTranscripts_WithPredictedStrands_EqualsArriba` grow from 635 to 731 and from 61 to 77; both still have no line that differs. Whole-program cases exist for reads that only the old code discarded. The opposite, reads that only the original discards, needs an aligned length of at most 69 bases in genomes below 3.2e9 bases; it is stored as the executed limits of `test_mismatch_probability` for 63 and 64 bases.
+
+Sensitivity: 24 single changes (one round) in the new code, among them the code of before for F139 to F143. 19 were found by the first version of the direct tests and one (a splice site outside of the gene) by the whole-program cases only. The direct tests missed four others, which were not run against the whole-program cases: the size limit for a gene with one exon record, the size of a gene taken after the removal of its transcripts, the order of the contigs, and the contig of the first instead of the last exon record.
+Tests with executed values were added for them. With the library of before, 64 of the 1 230 tests of these classes fail.

@@ -408,6 +408,38 @@ public class OncologyAnalyzer_ArribaReadFilters_Tests
         Assert.That(zero.Filter, Is.EqualTo(Flt.None));
     }
 
+    // The smallest genome at which test_mismatch_probability (filter_mismatches.cpp, x86-64 with 80-bit long double, executed for every size around the limit) discards an alignment with the P-value cut-off 0, i.e. by its last term,
+    // 1 - pow(1 - genome / 4^matches, binomial coefficient) > 0.01. Double precision gave 1 for the first five (the original keeps these reads in smaller genomes) and 3108, 48475 and 532 for the next three (it discards them in smaller ones).
+    [TestCase(77, 37, 32769)]
+    [TestCase(77, 43, 9)]
+    [TestCase(100, 60, 32769)]
+    [TestCase(150, 110, 32769)]
+    [TestCase(300, 260, 32769)]
+    [TestCase(63, 25, 2049)]
+    [TestCase(64, 24, 32769)]
+    [TestCase(63, 26, 513)]
+    public void Mismatches_RandomSequence_IsDiscardedFromTheGenomeSizeOfTheOriginalOn(int length, int mismatches, int genome)
+    {
+        Assert.That(Discards(length, mismatches, genome - 1), Is.False, "one base less");
+        Assert.That(Discards(length, mismatches, genome), Is.True);
+    }
+
+    // From 131 mismatches in 300 bases on the product in calculate_binomial_coefficient is infinite, so that the binomial probability is infinite or NaN and below no cut-off, and 1 - genome / 4^169 is 1 in the original: it keeps such
+    // reads with the default cut-off (executed). Double precision discarded them in a genome of any size.
+    [TestCase(300, 130, true)]
+    [TestCase(300, 131, false)]
+    [TestCase(300, 200, false)]
+    [TestCase(250, 138, false)]
+    public void Mismatches_CoefficientOverflows_KeepsTheRead(int length, int mismatches, bool discarded) =>
+        Assert.That(Discards(length, mismatches, 100_000, OncologyAnalyzer.DefaultArribaMismatchPvalueCutoff), Is.EqualTo(discarded));
+
+    private static bool Discards(int length, int mismatches, int genome, float cutoff = 0)
+    {
+        string reference = new('A', length);
+        Frag read = F("r", A(0, 0, length - 1, true, length + "M", new string('C', mismatches) + new string('A', length - mismatches)), A(0, 0, length - 1, false, length + "M", reference));
+        return OncologyAnalyzer.FilterArribaMismatches([read], new Dictionary<int, string> { [0] = reference, [1] = new string('A', genome) }, [false, true], pvalueCutoff: cutoff) == 0;
+    }
+
     [Test]
     public void Multimappers_BestScoringAlignmentSurvives_EventLosingAllReadsIsDiscarded()
     {

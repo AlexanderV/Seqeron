@@ -26,10 +26,10 @@ public class OncologyAnalyzer_ArribaOutput_Tests
         Assert.Multiple(() =>
         {
             Assert.That(cases.SelectMany(c => c.Differences).Take(20), Is.Empty);
-            Assert.That(cases, Has.Count.EqualTo(21));
+            Assert.That(cases, Has.Count.EqualTo(25));
             Assert.That(cases.SelectMany(c => c.Comparisons).GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.Sum(c => c.Value)), Is.EquivalentTo(new Dictionary<string, int>
             {
-                ["ABORT"] = 1, ["DROW"] = 1047, ["ERROR"] = 20, ["LENGTH"] = 20, ["MAPPED"] = 20, ["ROW"] = 96, ["STAGE"] = 1566, ["STRANDED"] = 16, ["VIRAL"] = 163, ["WARNINGS"] = 40
+                ["ABORT"] = 1, ["DROW"] = 1153, ["ERROR"] = 24, ["LENGTH"] = 24, ["MAPPED"] = 24, ["ROW"] = 110, ["STAGE"] = 1892, ["STRANDED"] = 19, ["VIRAL"] = 200, ["WARNINGS"] = 48
             }));
         });
     }
@@ -103,10 +103,10 @@ public class OncologyAnalyzer_ArribaOutput_Tests
         Assert.Multiple(() =>
         {
             Assert.That(mismatches, Is.Empty);
-            Assert.That(rows, Is.EqualTo(635));
-            Assert.That(differences.Count(d => d.Row.Event.PredictedStrandsAmbiguous && d.Row.RetainedProteinDomains == "."), Is.EqualTo(37));
-            Assert.That(differences.Count(d => !d.Row.Event.PredictedStrandsAmbiguous && d.Row.Event.IsReadThrough && d.Row.Event.SplitReads1 + d.Row.Event.SplitReads2 == 0), Is.EqualTo(36));
-            Assert.That(differences, Has.Count.EqualTo(37 + 36));
+            Assert.That(rows, Is.EqualTo(731));
+            Assert.That(differences.Count(d => d.Row.Event.PredictedStrandsAmbiguous && d.Row.RetainedProteinDomains == "."), Is.EqualTo(50));
+            Assert.That(differences.Count(d => !d.Row.Event.PredictedStrandsAmbiguous && d.Row.Event.IsReadThrough && d.Row.Event.SplitReads1 + d.Row.Event.SplitReads2 == 0), Is.EqualTo(37));
+            Assert.That(differences, Has.Count.EqualTo(50 + 37));
         });
     }
 
@@ -175,7 +175,7 @@ public class OncologyAnalyzer_ArribaOutput_Tests
         Assert.Multiple(() =>
         {
             Assert.That(mismatches, Is.Empty);
-            Assert.That((unknown, other, withIsoform, wrongWithoutStrand, nonTemplateBasesFirst, framesOfTheFarEnd), Is.EqualTo((57, 4, 4, 53, 4, 2)));
+            Assert.That((unknown, other, withIsoform, wrongWithoutStrand, nonTemplateBasesFirst, framesOfTheFarEnd), Is.EqualTo((73, 4, 4, 68, 4, 2)));
         });
     }
 

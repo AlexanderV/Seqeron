@@ -240,3 +240,8 @@ All expected values are outputs of the executed originals unless noted.
 ## Review 2026-12 (B23 WP26)
 - F128: `ResolveFusionTranscripts` with `FusionTranscribedStrand` (T13, T14). F129: `FusionTranscriptResolution.ThreePrimeTranscript` (T13, T15). Tests: `ResolveFusionTranscripts_WithTranscribedStrands_EqualsExecutedArriba`, `ResolveFusionTranscripts_StrandAgainstTheSideOfTheBreakpoint_NamesIsoformsWithoutJunction`,
   `OncologyAnalyzer_ArribaOutput_Tests.ResolveFusionTranscripts_WithPredictedStrands_EqualsArriba`. The overload without strands gives the results of before (T1 to T12 unchanged).
+
+## Review 2026-12 (B23 WP28)
+- F143: `HasPrematureStop` was true for every stop codon, also for the regular one at the end of the chimeric CDS, and was described as Arriba's `stop-codon`. It now means that the first stop codon is not the last whole codon; Arriba's value is `Effect` = StopCodon (a stop codon before the junction). Three expected values of `OncologyAnalyzer_AnalyzeBreakpoint_Tests`,
+  the Biopython comparison and the property test follow the definition; new test `PredictFusionProtein_StopCodon_IsPrematureOnlyBeforeTheLastCodon`. M9 is unchanged: its stop codon is followed by `GGT`.
+- F144: `AnalyzeBreakpoint` refuses a site that is no value of `BreakpointSite` (`AnalyzeBreakpoint_UndefinedSite_Throws`).
