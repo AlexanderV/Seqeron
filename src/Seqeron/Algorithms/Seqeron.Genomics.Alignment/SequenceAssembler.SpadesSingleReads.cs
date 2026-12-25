@@ -29,7 +29,11 @@ public static partial class SequenceAssembler
         for (int li = 0; li < libraries.Count; li++)
         {
             var library = libraries[li];
-            if (library.Pairs == null)
+            if (library.Type == SpadesLibraryType.SingleReads)
+            {
+                // the reads of an --s<i> library are listed only
+            }
+            else if (library.Pairs == null)
             {
                 for (int i = 0; i + 1 < folded.Count; i += 2) used[i] = used[i + 1] = true;
             }
@@ -61,7 +65,7 @@ public static partial class SequenceAssembler
         /// (<c>long_read_mapper.cpp</c>): consecutive equal edges are merged, gaps between non-adjacent edges are closed by the first path of at most 70 bases, and a read whose path stays
         /// disconnected is dropped. Equal paths are one entry whose weight is the number of reads.
         /// </summary>
-        public SpadesSingleReadLibrary MapSingleReads(IReadOnlyList<string> reads)
+        public SpadesSingleReadLibrary MapSingleReads(IReadOnlyList<string> reads, SpadesBwaMapper? bwa = null)
         {
             long total = reads.Sum(r => (long)r.Length);
             int longest = reads.Count == 0 ? 0 : reads.Max(r => r.Length);
@@ -78,7 +82,7 @@ public static partial class SequenceAssembler
                 var path = new List<int>();
                 bool contiguous = true;
                 int previous = -1;
-                foreach (var m in MapSequence(read, k1, index))
+                foreach (var m in bwa == null ? MapSequence(read, k1, index) : bwa.AlignSequence(read))       // ChooseProperMapper: BWA-mem for --mp libraries
                 {
                     if (m.edge == previous) continue;
                     previous = m.edge;

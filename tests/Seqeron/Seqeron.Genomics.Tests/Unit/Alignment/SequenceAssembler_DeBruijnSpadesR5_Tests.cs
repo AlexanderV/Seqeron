@@ -56,7 +56,7 @@ public class SequenceAssembler_DeBruijnSpadesR5_Tests
         var reads = c.GetProperty("reads").EnumerateArray().Select(x => x.GetString()!).ToList();
         var ks = c.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToList();
         return AssembleDeBruijnSpades(reads, ks, NullableDouble(c, "ecBound"), NullableDouble(c, "meanCoverage"),
-            c.GetProperty("careful").GetBoolean(), 0, options ?? Options(c.GetProperty("options")), disableRepeatResolution: true);
+            c.GetProperty("careful").GetBoolean(), 0, options ?? Options(c.GetProperty("options")), disableRepeatResolution: true, mismatchCorrection: false);
     }
 
     private static string[] Expected(JsonElement c) => c.GetProperty("expected").EnumerateArray().Select(x => x.GetString()!).ToArray();

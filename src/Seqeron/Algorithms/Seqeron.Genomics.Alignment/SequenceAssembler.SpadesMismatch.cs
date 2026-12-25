@@ -154,10 +154,19 @@ public static partial class SequenceAssembler
                 }
             }
 
-            // MismatchShallNotPass::CorrectAllEdges: one edge per conjugate pair (SPAdes: first in vertex order, here the lower id)
+            // MismatchShallNotPass::CorrectAllEdges: one edge of every conjugate pair, the first one ConstEdgeBegin meets (the vertices in id order, then their outgoing edges). The strand matters:
+            // FindMismatches scans it forwards and skips k positions after a correction. Without reference vertex ids the lower edge id is taken.
+            var positions = ReferenceVertexPositions();
             foreach (int e in EdgeIds.ToList())
             {
-                if (!_edges.TryGetValue(e, out var edge) || e > edge.Conj) continue;
+                if (!_edges.TryGetValue(e, out var edge)) continue;
+                if (edge.Conj != e)
+                {
+                    int own = positions?.GetValueOrDefault(edge.Start, int.MaxValue) ?? int.MaxValue;
+                    int other = positions?.GetValueOrDefault(_edges[edge.Conj].Start, int.MaxValue) ?? int.MaxValue;
+                    if (own == other ? e > edge.Conj : own > other) continue;
+                }
+
                 if (!stats.TryGetValue(e, out var perEdge) || Related(edge.Start, edge.End)) continue;
                 var chars = edge.Seq.ToCharArray();
                 int length = Length(e);
@@ -186,6 +195,11 @@ public static partial class SequenceAssembler
             }
 
         }
+
+        /// <summary>
+        /// The id of every vertex of the graph, i.e. its position in the reference graph's vertex iteration (vertex ids ascending). Null without reference ids (<see cref="SpadesEdgeIdOrder.SortedSequence"/>).
+        /// </summary>
+        public Dictionary<string, int>? ReferenceVertexPositions() => _vertexSlots == null ? null : new Dictionary<string, int>(_vertexIds, StringComparer.Ordinal);
 
         /// <summary><c>BasicSequenceMapper::MapSequence</c> (optimization on): the ranges (edge, read k-mer range, edge k-mer range) of one read.</summary>
         private List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> MapSequence(
