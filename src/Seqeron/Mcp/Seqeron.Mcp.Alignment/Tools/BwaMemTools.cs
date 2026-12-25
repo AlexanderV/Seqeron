@@ -20,11 +20,11 @@ public record BwaMemResult(string[] Header, BwaMemRecordDto[] Records, BwaMemIns
 public partial class AlignmentTools
 {
     [McpServerTool(Name = "bwa_mem", Title = "Reads — BWA-MEM (bwa 0.7.17 mem), single and paired end SAM", ReadOnly = true)]
-    [Description("Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, NM, MD, AS, XS, SA, XA, pa, XR, supplementary and secondary records; give reads2 for paired-end mode (insert-size estimate mem_pestat, mate rescue mem_matesw, pairing mem_pair, pair MAPQ and flags, MC, TLEN), or smartPairing (-p) for one interleaved read list. ALT contigs (altContigs or altFile, -j), header lines (-H, -R), reference comments (-V) and the files written by `bwa index` (indexPrefix) are supported. readType selects the -x presets pacbio, ont2d or intractg. Every record line was compared unchanged with the real binary on the frozen corpora. Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.")]
+    [Description("Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and returns SAM records: FLAG, position, MAPQ, CIGAR, NM, MD, AS, XS, SA, XA, pa, XR, supplementary and secondary records; give reads2 for paired-end mode (insert-size estimate mem_pestat, mate rescue mem_matesw, pairing mem_pair, pair MAPQ and flags, MC, TLEN), or smartPairing (-p) for one interleaved read list. ALT contigs (altContigs or altFile, -j), header lines (-H, -R), reference comments (-V) and the files written by `bwa index` (indexPrefix) are supported. readType selects the -x presets pacbio, ont2d or intractg. Every record line was compared unchanged with the real binary on the frozen corpora. Reference and reads can be given inline or as files (referenceFasta, readsFile, reads2File: FASTA or FASTQ, plain or gzip). The header ends with the @PG line of bwa (CL only when commandLine is given). Without indexPrefix the index is built in memory on every call: intended for references up to a few megabases.")]
     public static BwaMemResult BwaMem(
         [Description("Reference names (SN), one per sequence; [] with indexPrefix.")] string[] referenceNames,
         [Description("Reference sequences; [] with indexPrefix.")] string[] referenceSequences,
-        [Description("Reads (mate 1 when reads2 is given).")] string[] reads,
+        [Description("Reads (mate 1 when reads2 is given); omit with readsFile.")] string[]? reads = null,
         [Description("Mate 2 of each read (paired-end mode); omit for single-end.")] string[]? reads2 = null,
         [Description("Read names (a trailing /digit is removed); default read1, read2, ...")] string[]? readNames = null,
         [Description("Phred+33 qualities of the reads; omit for FASTA input (QUAL *).")] string[]? qualities = null,
@@ -54,8 +54,15 @@ public partial class AlignmentTools
         [Description("Read comments (text after the read name), for appendComment.")] string[]? comments = null,
         [Description("Comments of reads2.")] string[]? comments2 = null,
         [Description("-h INT: output all near-best hits in XA when there are at most this many (default 5).")] int? maxXaHits = null,
-        [Description("-h INT,INT second value: the limit when the hits include an ALT contig (default 200; maxXaHits if that is given).")] int? maxXaHitsAlt = null)
+        [Description("-h INT,INT second value: the limit when the hits include an ALT contig (default 200; maxXaHits if that is given).")] int? maxXaHitsAlt = null,
+        [Description("FASTA file of the reference on the server (plain or gzip); replaces referenceNames / referenceSequences / referenceComments.")] string? referenceFasta = null,
+        [Description("FASTA or FASTQ file of the reads on the server (plain or gzip); replaces reads, readNames, qualities and comments.")] string? readsFile = null,
+        [Description("FASTA or FASTQ file of mate 2; replaces reads2, qualities2 and comments2.")] string? reads2File = null,
+        [Description("The CL field of the @PG header line, e.g. 'bwa mem ref.fa reads.fq'; omit for no CL field.")] string? commandLine = null)
     {
+        ReadBwaFile(readsFile, nameof(readsFile), ref reads, ref readNames, ref qualities, ref comments);
+        string[]? names2 = null;
+        ReadBwaFile(reads2File, nameof(reads2File), ref reads2, ref names2, ref qualities2, ref comments2);
         ArgumentNullException.ThrowIfNull(reads);
         if (reads.Any(string.IsNullOrEmpty) || (reads2?.Any(string.IsNullOrEmpty) ?? false))
             throw new ArgumentException("Reads must not be empty.", nameof(reads));
@@ -89,8 +96,9 @@ public partial class AlignmentTools
             HeaderLines = headerLines,
             ReferenceCommentTag = referenceCommentTag,
             AppendComment = appendComment,
+            CommandLine = commandLine,
         };
-        var index = BuildBwaIndex(referenceNames, referenceSequences, indexPrefix, altContigs, altFile, ignoreAlt, referenceComments);
+        var index = BuildBwaIndex(referenceNames, referenceSequences, indexPrefix, altContigs, altFile, ignoreAlt, referenceComments, referenceFasta);
         BwaMemRead Read(string[] seqs, string[]? quals, string[]? notes, int i) => new(readNames?[i] ?? $"read{i + 1}", seqs[i], quals?[i], notes?[i]);
         var records = new List<BwaMemRecordDto>();
         BwaMemInsertSizeDto[]? inserts = null;
@@ -126,13 +134,37 @@ public partial class AlignmentTools
         return new BwaMemResult(index.SamHeader(sam).ToArray(), records.ToArray(), inserts);
     }
 
-    private static BwaMemIndex BuildBwaIndex(string[]? names, string[]? sequences, string? indexPrefix, string[]? altContigs, string? altFile, bool ignoreAlt, string[]? referenceComments)
+    /// <summary>Replaces the inline read arrays by the content of a FASTA / FASTQ file.</summary>
+    private static void ReadBwaFile(string? path, string parameter, ref string[]? reads, ref string[]? names, ref string[]? qualities, ref string[]? comments)
+    {
+        if (string.IsNullOrEmpty(path)) return;
+        if (reads is not null || names is not null || qualities is not null || comments is not null)
+            throw new ArgumentException($"{parameter} replaces the inline reads, names, qualities and comments.", parameter);
+        var records = BwaMemIndex.ReadReads(path);
+        reads = records.Select(r => r.Sequence).ToArray();
+        names = records.Select(r => r.Name).ToArray();
+        qualities = records.Any(r => r.Quality is null) ? null : records.Select(r => r.Quality!).ToArray();
+        comments = records.Select(r => r.Comment ?? "").ToArray();
+    }
+
+    private static BwaMemIndex BuildBwaIndex(string[]? names, string[]? sequences, string? indexPrefix, string[]? altContigs, string? altFile, bool ignoreAlt, string[]? referenceComments,
+        string? referenceFasta = null)
     {
         if (!string.IsNullOrEmpty(indexPrefix))
         {
-            if (names is { Length: > 0 } || sequences is { Length: > 0 } || altContigs is not null || altFile is not null || referenceComments is not null)
-                throw new ArgumentException("indexPrefix replaces referenceNames, referenceSequences, referenceComments, altContigs and altFile.", nameof(indexPrefix));
+            if (names is { Length: > 0 } || sequences is { Length: > 0 } || altContigs is not null || altFile is not null || referenceComments is not null || referenceFasta is not null)
+                throw new ArgumentException("indexPrefix replaces referenceNames, referenceSequences, referenceComments, referenceFasta, altContigs and altFile.", nameof(indexPrefix));
             return BwaMemIndex.Load(indexPrefix, ignoreAlt);
+        }
+
+        if (!string.IsNullOrEmpty(referenceFasta))
+        {
+            if (names is { Length: > 0 } || sequences is { Length: > 0 } || referenceComments is not null)
+                throw new ArgumentException("referenceFasta replaces referenceNames, referenceSequences and referenceComments.", nameof(referenceFasta));
+            IEnumerable<string>? fileAlt = null;
+            if (!ignoreAlt && (altContigs is not null || altFile is not null))
+                fileAlt = (altContigs ?? Array.Empty<string>()).Concat(altFile is null ? Array.Empty<string>() : BwaMemIndex.ParseAltFile(altFile));
+            return BwaMemIndex.FromFasta(referenceFasta, fileAlt);
         }
 
         ArgumentNullException.ThrowIfNull(names);
