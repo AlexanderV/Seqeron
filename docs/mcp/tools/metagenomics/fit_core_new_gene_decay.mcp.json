@@ -1,0 +1,266 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fit_core_new_gene_decay",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PanGenomeAnalyzer.FitExponentialDecay",
+  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L77",
+  "description": "Extrapolate the core genome and the new genes per added genome (Tettelin et al. 2005): F(n) = Amplitude·exp(−n/DecayConstant) + Asymptote fitted by least squares to the mean counts over all genome combinations (core: n = 1..G, needs >= 3 genomes; new genes: n = 2..G, needs >= 4). Asymptote is the core-genome size, or the new genes per genome tg(θ). Converged is false (parameters null) when the data have no finite exponential fit.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "genomes": {
+        "type": "array",
+        "description": "Genomes (id + ordered list of genes).",
+        "items": {
+          "type": "object",
+          "properties": {
+            "genomeId": {
+              "type": "string"
+            },
+            "genes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "geneId": {
+                    "type": "string"
+                  },
+                  "sequence": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "geneId",
+                  "sequence"
+                ]
+              }
+            }
+          },
+          "required": [
+            "genomeId",
+            "genes"
+          ]
+        }
+      },
+      "identityThreshold": {
+        "type": "number",
+        "description": "Ortholog-clustering identity threshold (default 0.9).",
+        "default": 0.9
+      }
+    },
+    "required": [
+      "genomes"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "coreGenes": {
+        "type": "object",
+        "properties": {
+          "amplitude": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "κ"
+          },
+          "decayConstant": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "τ, genomes"
+          },
+          "asymptote": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Ω or tg(θ)"
+          },
+          "amplitudeStandardError": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "SE of κ"
+          },
+          "decayConstantStandardError": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "SE of τ"
+          },
+          "asymptoteStandardError": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "SE of the asymptote"
+          },
+          "rSquared": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "r² on the means"
+          },
+          "converged": {
+            "type": "boolean"
+          },
+          "firstGenomeCount": {
+            "type": "integer"
+          },
+          "meanCurve": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "converged",
+          "firstGenomeCount",
+          "meanCurve"
+        ]
+      },
+      "newGenes": {
+        "type": "object",
+        "properties": {
+          "amplitude": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "κ"
+          },
+          "decayConstant": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "τ, genomes"
+          },
+          "asymptote": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Ω or tg(θ)"
+          },
+          "amplitudeStandardError": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "SE of κ"
+          },
+          "decayConstantStandardError": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "SE of τ"
+          },
+          "asymptoteStandardError": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "SE of the asymptote"
+          },
+          "rSquared": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "r² on the means"
+          },
+          "converged": {
+            "type": "boolean"
+          },
+          "firstGenomeCount": {
+            "type": "integer"
+          },
+          "meanCurve": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "converged",
+          "firstGenomeCount",
+          "meanCurve"
+        ]
+      }
+    },
+    "required": [
+      "coreGenes",
+      "newGenes"
+    ]
+  },
+  "errors": [],
+  "examples": [
+    {
+      "name": "Four genomes, clusters in 4, 2 and 1 genomes",
+      "input": {
+        "genomes": [
+          {
+            "genomeId": "g1",
+            "genes": [
+              {
+                "geneId": "g1_0",
+                "sequence": "ATGCGATCGATCGATCGATCGATCGATCGA"
+              },
+              {
+                "geneId": "g1_1",
+                "sequence": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              }
+            ]
+          },
+          {
+            "genomeId": "g2",
+            "genes": [
+              {
+                "geneId": "g2_0",
+                "sequence": "ATGCGATCGATCGATCGATCGATCGATCGA"
+              },
+              {
+                "geneId": "g2_1",
+                "sequence": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              }
+            ]
+          },
+          {
+            "genomeId": "g3",
+            "genes": [
+              {
+                "geneId": "g3_0",
+                "sequence": "ATGCGATCGATCGATCGATCGATCGATCGA"
+              },
+              {
+                "geneId": "g3_1",
+                "sequence": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+              }
+            ]
+          },
+          {
+            "genomeId": "g4",
+            "genes": [
+              {
+                "geneId": "g4_0",
+                "sequence": "ATGCGATCGATCGATCGATCGATCGATCGA"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

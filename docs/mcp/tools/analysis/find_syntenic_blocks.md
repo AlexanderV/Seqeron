@@ -21,9 +21,12 @@ intervening genes), chains scoring ≥ 50×`minBlockSize` are kept if their coll
 `maxEValue`. `genomeId` names the chromosome; genes are ordered by `start`, and real coordinates are required
 by the E-value. With the defaults an isolated, perfectly collinear run needs 7 gene pairs (E = 4.6e-6).
 
+For duplicated segments inside one genome (MCScanX `-b 1`) use `find_collinear_blocks_within_genome`
+(Chromosome server).
+
 ## Core Documentation Reference
 
-- Source: [ComparativeGenomics.cs#L129](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L129)
+- Source: [ComparativeGenomics.cs#L192](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ComparativeGenomics.cs#L192)
 
 ## Input Schema
 
@@ -42,7 +45,7 @@ A Gene is `{ id, genomeId, start, end, strand, sequence? }`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `items` | array | Blocks `{ genome1Id, start1, end1, genome2Id, start2, end2, isInverted, geneCount, identity, score, eValue }` (`identity` is a constant 1.0 placeholder) |
+| `items` | array | Blocks `{ genome1Id, start1, end1, genome2Id, start2, end2, isInverted, geneCount, identity, score, eValue }` (`identity` is null: an ortholog map carries no identities) |
 
 ## Errors
 
@@ -50,7 +53,7 @@ None (empty inputs yield an empty result).
 
 ## Examples
 
-### Example 1: Five collinear anchors
+### Example 1: Seven collinear anchors
 
 **User Prompt:**
 > Find syntenic blocks for 7 genes g0..g6 mapping 1:1 to h0..h6 in the same order.
@@ -77,5 +80,6 @@ Seven adjacent collinear anchors form one forward block (MCScanX reports the sam
 ## See Also
 
 - [find_orthologs](find_orthologs.md)
+- `find_collinear_blocks_within_genome` (Chromosome server) — duplicated segments inside one genome
 - [detect_rearrangements](detect_rearrangements.md)
 - [reversal_distance](reversal_distance.md)

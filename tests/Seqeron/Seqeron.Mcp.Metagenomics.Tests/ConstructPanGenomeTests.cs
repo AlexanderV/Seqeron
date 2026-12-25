@@ -13,7 +13,7 @@ public class ConstructPanGenomeTests
     private const string SeqShared2 = "TTACGGCATTACGGCATTACGGCATTACGG";
     private const string SeqU1 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     private const string SeqU2 = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
-    private const string SeqU3 = "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGG";
+    private const string SeqU3 = "TAGCGCAGGATTTACCCGTGTCTACTCGTG"; // SeqU1..SeqU3 are pairwise unrelated on both strands (cd-hit-est -r 1: poly-G would join poly-C).
 
     private static GenomeInput Genome(string id, params (string GeneId, string Seq)[] genes)
         => new(id, genes.Select(g => new GeneInput(g.GeneId, g.Seq)).ToList());

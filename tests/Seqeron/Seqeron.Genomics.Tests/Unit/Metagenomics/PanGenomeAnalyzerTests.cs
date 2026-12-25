@@ -32,7 +32,7 @@ public class PanGenomeAnalyzerTests
         var genomes = new Dictionary<string, IReadOnlyList<(string GeneId, string Sequence)>>
         {
             ["g1"] = new List<(string, string)> { ("gene1", "AAAAAAAAAAAAAAAAAAAAAA") },
-            ["g2"] = new List<(string, string)> { ("gene2", "TTTTTTTTTTTTTTTTTTTTTT") }
+            ["g2"] = new List<(string, string)> { ("gene2", "CCCCCCCCCCCCCCCCCCCCCC") }
         };
 
         var clusters = PanGenomeAnalyzer.ClusterGenes(genomes, identityThreshold: 0.9).ToList();

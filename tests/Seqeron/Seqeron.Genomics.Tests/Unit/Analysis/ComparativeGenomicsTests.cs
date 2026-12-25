@@ -220,6 +220,8 @@ public class ComparativeGenomicsTests
         Assert.That(types, Contains.Item(ComparativeGenomics.RearrangementType.Insertion));
         Assert.That(types, Contains.Item(ComparativeGenomics.RearrangementType.Duplication));
         Assert.That(types, Contains.Item(ComparativeGenomics.RearrangementType.Transposition));
+        Assert.That(types, Contains.Item(ComparativeGenomics.RearrangementType.Fusion));
+        Assert.That(types, Contains.Item(ComparativeGenomics.RearrangementType.Fission));
     }
 
     #endregion

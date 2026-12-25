@@ -8,7 +8,7 @@ namespace Seqeron.Genomics.Alignment;
 /// Every preliminary HSP is realigned from its gapped start with the composition-adjusted matrix (scaled by 32, gap costs scaled) on the
 /// SEG-filtered subject window, replacing the plain traceback of <see cref="BlastProteinExtension.Traceback"/>.
 /// </summary>
-public static class BlastCompositionRedo
+public static partial class BlastCompositionRedo
 {
     /// <summary><c>SCALING_FACTOR</c> of kappa.</summary>
     public const int ScalingFactor = 32;

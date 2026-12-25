@@ -20,7 +20,7 @@ are omitted from the output.
 
 ## Core Documentation Reference
 
-- Source: [PanGenomeAnalyzer.cs#L870](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L870)
+- Source: [PanGenomeAnalyzer.cs#L1765](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.cs#L1765)
 
 ## Input Schema
 

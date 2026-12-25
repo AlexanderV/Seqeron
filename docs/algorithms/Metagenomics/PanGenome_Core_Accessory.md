@@ -83,7 +83,7 @@ where `U_k`, `U_l` are the numbers of gene families found only in genome `k` and
 
 ### 3.3 Preconditions and Validation
 
-`null` or empty `genomes` returns an all-empty `PanGenomeResult` (no exception). Sequences are clustered by the CD-HIT greedy model in `ClusterGenes` (PANGEN-CLUSTER-001); case and alphabet are taken as-is. With `N < 3` the open/closed exponent is not estimable and the result is `Closed`. With `N < 2` there are no genome pairs and fluidity is 0.
+`null` or empty `genomes` returns an all-empty `PanGenomeResult` (no exception). Sequences are clustered by the CD-HIT greedy model in `ClusterGenes` (PANGEN-CLUSTER-001); case is ignored, the alphabet is detected and nucleotide genes are compared on both strands (cd-hit-est `-r 1`). With `N < 3` the open/closed exponent is not estimable and the result is `Closed`. With `N < 2` there are no genome pairs and fluidity is 0.
 
 ## 4. Algorithm
 

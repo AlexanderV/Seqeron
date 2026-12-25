@@ -60,4 +60,28 @@ public class ClusterGenesTests
                 "The representative (longest) member is listed first.");
         });
     }
+
+    // cd-hit-est 4.8.1: a reverse-complemented copy joins with -r 1 ("-/100.00%"), not with -r 0.
+    [Test]
+    public void ClusterGenes_StrandAndAlphabetOptions_AreForwarded()
+    {
+        const string gene = "GCTAAAGACAATTACATAACATACACGTCAGCACGAAACTTGTTGGCCCAGTGTGAATCG";
+        const string reverse = "CGATTCACACTGGGCCAACAAGTTTCGTGCTGACGTGTATGTTATGTAATTGTCTTTAGC";
+        var genomes = new[] { Genome("g1", ("a", gene)), Genome("g2", ("b", reverse)) };
+
+        var both = MetagenomicsTools.ClusterGenes(genomes);
+        var plusOnly = MetagenomicsTools.ClusterGenes(genomes, compareBothStrands: false);
+        var emulated = MetagenomicsTools.ClusterGenes(genomes, sequenceType: "Nucleotide", emulateCdHitWordFilter: true);
+        var protein = MetagenomicsTools.ClusterGenes(genomes, sequenceType: "protein");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(both.Items, Has.Count.EqualTo(1));
+            Assert.That(both.Items[0].GeneStrands, Is.EqualTo(new[] { '+', '-' }));
+            Assert.That(plusOnly.Items, Has.Count.EqualTo(2));
+            Assert.That(emulated.Items, Has.Count.EqualTo(1));
+            Assert.That(protein.Items, Has.Count.EqualTo(2), "proteins have no reverse strand");
+            Assert.Throws<ArgumentException>(() => MetagenomicsTools.ClusterGenes(genomes, sequenceType: "rna"));
+        });
+    }
 }

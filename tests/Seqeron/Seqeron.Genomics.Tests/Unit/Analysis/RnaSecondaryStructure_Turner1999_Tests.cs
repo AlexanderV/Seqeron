@@ -37,12 +37,15 @@ public class RnaSecondaryStructure_Turner1999_Tests
 
     // T99-001: MFE equals ViennaRNA 2.8.0 (-d2, noLP off, 37 °C) loaded with the same parameter file. A different
     // structure is accepted only as an equal-energy alternative (both structures evaluate to the MFE).
-    [TestCase("nndb", 2400)]
-    [TestCase("synthetic", 800)]
-    public void Mfe_EqualsViennaRnaWithTheSameParameters(string model, int expectedRows)
+    // The "mfe_other" rows hold N / IUPAC and lower-case input (those bases never pair).
+    [TestCase("nndb", "mfe", 2400)]
+    [TestCase("synthetic", "mfe", 800)]
+    [TestCase("nndb", "mfe_other", 300)]
+    [TestCase("synthetic", "mfe_other", 300)]
+    public void Mfe_EqualsViennaRnaWithTheSameParameters(string model, string kind, int expectedRows)
     {
         var parameters = Model(model);
-        var rows = Oracle(model, "mfe");
+        var rows = Oracle(model, kind);
         Assert.That(rows, Has.Count.EqualTo(expectedRows));
         var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
 

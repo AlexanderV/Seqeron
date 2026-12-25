@@ -73,6 +73,41 @@ public class DetectRearrangementsTests
     }
 
     [Test]
+    public void DetectRearrangements_IncludeUnsharedGenes_AppendsDeletionSegment()
+    {
+        var g1 = new[] { G("A", '+', 0), G("B", '+', 20), G("C", '+', 40) };
+        var g2 = new[] { new GeneInput("A", "G2", 0, 10, '+'), new GeneInput("C", "G2", 20, 30, '+') };
+        var map = new Dictionary<string, string> { ["A"] = "A", ["C"] = "C" };
+
+        var without = AnalysisTools.DetectRearrangements(g1, g2, map);
+        var with = AnalysisTools.DetectRearrangements(g1, g2, map, includeUnsharedGenes: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(without.Items, Is.Empty);
+            Assert.That(with.BreakpointDistance, Is.Zero);
+            Assert.That(with.Items.Select(i => (i.Type, i.GenomeId, i.Position, i.Length, i.TargetPosition)),
+                Is.EqualTo(new[] { ("Deletion", "G1", 20, 1, "A_h|C_t") }));
+        });
+    }
+
+    [Test]
+    public void DetectRearrangements_ChromosomeSplit_IsFission()
+    {
+        var g1 = new[] { G("A", '+', 0), G("B", '+', 20) };
+        var g2 = new[] { new GeneInput("A", "c1", 0, 10, '+'), new GeneInput("B", "c2", 0, 10, '+') };
+        var map = new Dictionary<string, string> { ["A"] = "A", ["B"] = "B" };
+
+        var result = AnalysisTools.DetectRearrangements(g1, g2, map);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Items.Select(i => i.Type), Is.EqualTo(new[] { "Fission" }));
+            Assert.That(result.BreakpointDistance, Is.EqualTo(1.0));
+        });
+    }
+
+    [Test]
     public void DetectRearrangements_CircularChromosomes_RotationIsNoBreakpoint()
     {
         var g1 = new[] { G("B", '+', 0), G("C", '+', 20), G("A", '+', 40) };

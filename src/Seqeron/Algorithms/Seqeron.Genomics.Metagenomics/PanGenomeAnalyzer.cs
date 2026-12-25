@@ -5,7 +5,7 @@ namespace Seqeron.Genomics.Metagenomics;
 /// <summary>
 /// Provides algorithms for pan-genome analysis.
 /// </summary>
-public static class PanGenomeAnalyzer
+public static partial class PanGenomeAnalyzer
 {
     #region Records and Types
 
@@ -50,7 +50,17 @@ public static class PanGenomeAnalyzer
         IReadOnlyList<string> GenomeIds,
         int GenomeCount,
         double AverageIdentity,
-        string ConsensusSequence);
+        string ConsensusSequence)
+    {
+        /// <summary>
+        /// Strand on which each member of <see cref="GeneIds"/> (same order) matched the
+        /// representative: <c>'+'</c> as given, <c>'-'</c> its reverse complement (the
+        /// <c>+/</c> and <c>-/</c> of a cd-hit-est <c>.clstr</c> line; the representative and
+        /// every protein gene are <c>'+'</c>). Set by <see cref="ClusterGenes(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double)"/>;
+        /// null (all members read as given) for clusters built by the caller.
+        /// </summary>
+        public IReadOnlyList<char>? GeneStrands { get; init; }
+    }
 
     /// <summary>
     /// Represents a gene presence/absence matrix entry.
@@ -214,7 +224,7 @@ public static class PanGenomeAnalyzer
 
         /// <summary>
         /// Nucleotide genes: CD-HIT-EST scoring (match 2, mismatch −2, gap opening −6, extension −1;
-        /// 4-mer band search; word length 10), forward strand only (cd-hit-est <c>-r 0</c>).
+        /// 4-mer band search; word length 10), both strands by default (cd-hit-est <c>-r 1</c>).
         /// </summary>
         Nucleotide,
 
@@ -266,10 +276,18 @@ public static class PanGenomeAnalyzer
     /// the first that passes wins). CD-HIT's short-word filter (word-table counts,
     /// <c>required_aan</c>/<c>required_aas</c>) and its word-hit order of candidates are reproduced
     /// only by the <c>emulateCdHitWordFilter</c> overload; the filter is a speed device that also
-    /// skips some pairs passing the alignment test. Genes are taken in coding orientation
-    /// (cd-hit-est <c>-r 0</c>; no reverse-strand pass). As in CD-HIT the identity is compared in
+    /// skips some pairs passing the alignment test. As in CD-HIT the identity is compared in
     /// single precision (<c>tiden_pc</c> is a float), so 9/10 does not reach a cutoff of 0.9 while
     /// 7/8 reaches 0.875.
+    /// </para>
+    /// <para>
+    /// Nucleotide genes are compared on both strands, as by cd-hit-est's default <c>-r 1</c>
+    /// (<c>CheckOneEST</c>): after the pass with the gene as given, its reverse complement
+    /// (A-T, C-G, U read as T, other letters stay N) is compared, and it takes the gene only
+    /// when it matches a representative of an earlier cluster than the one found on the plus
+    /// strand (or no plus match exists), so at equal cluster the plus strand is kept.
+    /// <see cref="GeneCluster.GeneStrands"/> reports the matched strand. Protein genes have no
+    /// strand. The overload with <c>compareBothStrands: false</c> is cd-hit-est <c>-r 0</c>.
     /// </para>
     /// </summary>
     /// <param name="genomes">Genome id → list of (gene id, sequence) entries.</param>
@@ -287,7 +305,7 @@ public static class PanGenomeAnalyzer
     /// <summary>
     /// <see cref="ClusterGenes(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double, GeneSequenceType)"/>
     /// with an option to reproduce the CD-HIT program run itself (<c>cd-hit</c>, or
-    /// <c>cd-hit-est -r 0</c>, single thread, default options): with
+    /// <c>cd-hit-est</c> with its default <c>-r 1</c>, single thread, default options): with
     /// <paramref name="emulateCdHitWordFilter"/> the representatives are indexed by their
     /// words (length 10 for nucleotides; 5 for proteins, or the longest of 4..2 that CD-HIT's
     /// <c>Options::Validate</c> accepts for the cutoff), a query is compared only with the
@@ -312,6 +330,28 @@ public static class PanGenomeAnalyzer
         double identityThreshold,
         GeneSequenceType sequenceType,
         bool emulateCdHitWordFilter)
+        => ClusterGenes(genomes, identityThreshold, sequenceType, emulateCdHitWordFilter, compareBothStrands: true);
+
+    /// <summary>
+    /// <see cref="ClusterGenes(IReadOnlyDictionary{string, IReadOnlyList{ValueTuple{string, string}}}, double, GeneSequenceType, bool)"/>
+    /// with cd-hit-est's strand option <c>-r</c>.
+    /// </summary>
+    /// <param name="genomes">Genome id → list of (gene id, sequence) entries.</param>
+    /// <param name="identityThreshold">Global sequence-identity cutoff (CD-HIT -c).</param>
+    /// <param name="sequenceType">Alphabet (CD-HIT vs CD-HIT-EST); see <see cref="GeneSequenceType"/>.</param>
+    /// <param name="emulateCdHitWordFilter">CD-HIT's word index, short-word filter and candidate order.</param>
+    /// <param name="compareBothStrands">
+    /// Nucleotide genes only: <c>true</c> (the default of the other overloads, cd-hit-est
+    /// <c>-r 1</c>) also compares each gene's reverse complement; <c>false</c> (<c>-r 0</c>)
+    /// compares the given strand only, e.g. for coding sequences known to be in coding orientation.
+    /// Ignored for proteins.
+    /// </param>
+    public static IEnumerable<GeneCluster> ClusterGenes(
+        IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
+        double identityThreshold,
+        GeneSequenceType sequenceType,
+        bool emulateCdHitWordFilter,
+        bool compareBothStrands)
     {
         if (genomes == null)
             yield break;
@@ -351,6 +391,8 @@ public static class PanGenomeAnalyzer
         // Each cluster keeps its representative's index plus its accumulated members.
         var representatives = new List<int>();
         var members = new List<List<int>>();
+        var strands = new char[allGenes.Count]; // matched strand of each gene
+        bool bothStrands = nucleotide && compareBothStrands;
 
         foreach (int idx in order)
         {
@@ -372,6 +414,31 @@ public static class PanGenomeAnalyzer
                 {
                     joined = c;
                     break;
+                }
+            }
+
+            strands[idx] = '+';
+
+            // CheckOneEST, comp = 1 (-r 1): the reverse complement may only move the query to
+            // an earlier cluster than the plus-strand match ("rep->cluster_id >=
+            // seq->cluster_id ... continue"), again the first candidate passing wins.
+            if (bothStrands)
+            {
+                int[] reverse = CdHitReverseComplement(query);
+                int earlier = joined >= 0 ? joined : representatives.Count;
+                IEnumerable<int> reverseCandidates = words != null
+                    ? CdHitCandidates(CdHitComplementWords(words, ctx.WordLength), wordTable!, required.Aan)
+                        .Where(c => c < earlier)
+                    : Enumerable.Range(0, earlier);
+
+                foreach (int c in reverseCandidates)
+                {
+                    if (IsCdHitRedundant(reverse, encoded[representatives[c]], ctx, required, words != null))
+                    {
+                        joined = c;
+                        strands[idx] = '-';
+                        break;
+                    }
                 }
             }
 
@@ -406,7 +473,11 @@ public static class PanGenomeAnalyzer
                 {
                     for (int b = a + 1; b < clusterMembers.Count; b++)
                     {
-                        sum += CdHitGlobalIdentity(encoded[clusterMembers[b]], encoded[clusterMembers[a]], ctx);
+                        // Members on opposite strands are compared in the matched orientation.
+                        int[] later = encoded[clusterMembers[b]];
+                        if (strands[clusterMembers[a]] != strands[clusterMembers[b]])
+                            later = CdHitReverseComplement(later);
+                        sum += CdHitGlobalIdentity(later, encoded[clusterMembers[a]], ctx);
                         pairs++;
                     }
                 }
@@ -422,7 +493,10 @@ public static class PanGenomeAnalyzer
                 GenomeIds: genomeIds,
                 GenomeCount: genomeIds.Count,
                 AverageIdentity: avgIdentity,
-                ConsensusSequence: consensus);
+                ConsensusSequence: consensus)
+            {
+                GeneStrands = clusterMembers.Select(m => strands[m]).ToList(),
+            };
         }
     }
 
@@ -513,6 +587,42 @@ public static class PanGenomeAnalyzer
                 codes.Add(table[char.ToUpperInvariant(ch) - 'A']);
         }
         return codes.ToArray();
+    }
+
+    // make_comp_iseq (cdhit-common.c++): c = {3,2,1,0,4,5} over the reversed na2idx codes.
+    private static int[] CdHitReverseComplement(int[] seq)
+    {
+        var reverse = new int[seq.Length];
+        for (int i = 0; i < seq.Length; i++)
+        {
+            int c = seq[seq.Length - 1 - i];
+            reverse[i] = c < 4 ? 3 - c : c;
+        }
+        return reverse;
+    }
+
+    /// <summary>
+    /// CheckOneEST's reverse-strand word list: every word of the sorted forward list is replaced
+    /// by its reverse complement (<c>aan_list_comp[j] = Comp_AAN_idx[word_encodes[j]]</c>; N words
+    /// stay −1). The list is not re-sorted, so CountWords visits the words in forward order.
+    /// </summary>
+    private static CdHitWords CdHitComplementWords(CdHitWords words, int naa)
+    {
+        var codes = new long[words.Sorted.Length];
+        for (int j = 0; j < codes.Length; j++)
+        {
+            long code = words.Sorted[j];
+            if (code < 0)
+            {
+                codes[j] = code;
+                continue;
+            }
+            long complement = 0;
+            for (int t = 0; t < naa; t++, code /= 32)
+                complement = complement * 32 + (3 - code % 32);
+            codes[j] = complement;
+        }
+        return words with { Sorted = codes };
     }
 
     // naa_stat[1] (cdhit-common.c++, "cover 0.95" block = default tolerance -t 2): per cutoff
@@ -1365,6 +1475,17 @@ public static class PanGenomeAnalyzer
     }
 
     /// <summary>
+    /// Element k is the number of clusters present in exactly k of the G genomes (k = 0..G).
+    /// </summary>
+    private static int[] ClustersByOccupancy(bool[][] presence)
+    {
+        var counts = new int[presence.Length + 1];
+        for (int c = 0; c < presence[0].Length; c++)
+            counts[presence.Count(row => row[c])]++;
+        return counts;
+    }
+
+    /// <summary>
     /// Mean number of new clusters at positions N = 2..G over all G! genome orderings.
     /// A cluster present in k of G genomes first appears at position N with probability
     /// C(G−N, k−1)/C(G, k) = [Π_{i=0}^{N−2} (G−k−i)/(G−i)] · k/(G−N+1).
@@ -1372,9 +1493,7 @@ public static class PanGenomeAnalyzer
     private static double[] ExpectedNewGeneCurve(bool[][] presence)
     {
         int genomeCount = presence.Length;
-        var clustersByOccupancy = new int[genomeCount + 1];
-        for (int c = 0; c < presence[0].Length; c++)
-            clustersByOccupancy[presence.Count(row => row[c])]++;
+        var clustersByOccupancy = ClustersByOccupancy(presence);
 
         var expected = new double[genomeCount - 1];
         for (int k = 1; k <= genomeCount; k++)
@@ -1941,7 +2060,8 @@ public static class PanGenomeAnalyzer
     // order; null when the cluster has paralogs or a gene id cannot be identified. An id that
     // occurs in one genome only identifies itself; an id shared by several genomes is read from
     // cluster.GenomeIds at the same position (ClusterGenes lists the two in parallel for
-    // single-copy clusters).
+    // single-copy clusters). A member on the '-' strand (cluster.GeneStrands) is returned as its
+    // reverse complement, so that the members are aligned in one orientation.
     private static List<(string GenomeId, string Sequence)>? ResolveSingleCopyMembers(
         GeneCluster cluster,
         Dictionary<string, Dictionary<string, string>> index,
@@ -1962,10 +2082,21 @@ public static class PanGenomeAnalyzer
 
             if (!index.TryGetValue(genomeId, out var genes) || !genes.TryGetValue(geneIds[i], out var sequence))
                 return null;
+            if (cluster.GeneStrands is { } strands && i < strands.Count && strands[i] == '-')
+                sequence = ReverseStrand(sequence);
             members.Add((genomeId, sequence));
         }
 
         return members;
+    }
+
+    // The other strand of a gene that matched as '-' (RNA input stays RNA).
+    private static string ReverseStrand(string sequence)
+    {
+        string reverse = SequenceExtensions.ReverseComplementKeepingCase(sequence);
+        return sequence.AsSpan().IndexOfAny('U', 'u') >= 0
+            ? reverse.Replace('T', 'U').Replace('t', 'u')
+            : reverse;
     }
 
     // Gene id → the genomes that have a gene with that id.

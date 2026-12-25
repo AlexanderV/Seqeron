@@ -52,6 +52,9 @@ Method families: `MetagenomicsAnalyzer` (10) and `PanGenomeAnalyzer` (9).
 | [`find_genome_specific_genes`](../../../../docs/mcp/tools/metagenomics/find_genome_specific_genes.md) | `PanGenomeAnalyzer.FindGenomeSpecificGenes` | List cluster ids unique to each genome. |
 | [`select_phylogenetic_markers`](../../../../docs/mcp/tools/metagenomics/select_phylogenetic_markers.md) | `PanGenomeAnalyzer.SelectPhylogeneticMarkers` | Select single-copy core clusters as phylogenetic markers. |
 | [`fit_heaps_law`](../../../../docs/mcp/tools/metagenomics/fit_heaps_law.md) | `PanGenomeAnalyzer.FitHeapsLaw` | Fit Heaps' law to the pan-genome new-gene-discovery curve (open vs closed pan-genome). |
+| [`fit_core_new_gene_decay`](../../../../docs/mcp/tools/metagenomics/fit_core_new_gene_decay.md) | `PanGenomeAnalyzer.FitExponentialDecay` | Tettelin 2005 exponential fits of core genome and new genes. |
+| [`chao_pan_genome_size`](../../../../docs/mcp/tools/metagenomics/chao_pan_genome_size.md) | `PanGenomeAnalyzer.EstimatePanGenomeSizeChao` | Chao lower bound of the pan-genome size. |
+| [`binomial_mixture_estimate`](../../../../docs/mcp/tools/metagenomics/binomial_mixture_estimate.md) | `PanGenomeAnalyzer.EstimateBinomialMixture` | Binomial mixture pan-/core-genome size estimates. |
 
 > For pairwise/MSA alignment of markers use **`bio-alignment`**; for phylogenetic tree building from
 > selected markers use **`bio-phylo-popgen`**. This skill owns the metagenomics/community subset above.

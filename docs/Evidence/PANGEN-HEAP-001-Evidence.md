@@ -132,6 +132,17 @@ Best fit `K·x^(−alpha) ≡ 1` → **alpha = 0**, **K = 1**, J = 0. alpha < 1 
 
 ---
 
+## Size estimators (2026-12-25, review B18 WP4)
+
+Sources opened: Tettelin 2005 main text and Figs. 2-3 (https://pmc.ncbi.nlm.nih.gov/articles/PMC1216834/;
+Supporting Text with Eqs. 1-2 not obtainable: browser check on the PMC supplement, PNAS 403, Europe
+PMC "not open access"); micropan 2.1 (CRAN tarball) `R/powerlaw.R` `chao()`, `R/binomix.R`; R 4.3.3
+`constrOptim`. References run: scipy `curve_fit`, micropan in R. Results: see
+[Pan_Genome_Growth_Model.md §9](../algorithms/PanGenome/Pan_Genome_Growth_Model.md).
+
+Per-n averages read from the figures (pixel positions, about ±5 genes): core n=1..8 = 2198, 2025,
+1956, 1913, 1880, 1851, 1826, 1815; new n=2..8 = 162, 93, 69, 54, 45, 37, 31.
+
 ## Change History
 
 - **2026-12-23 (review B18 F6/F7)**: default fit is the mean new-gene curve over all genome orderings

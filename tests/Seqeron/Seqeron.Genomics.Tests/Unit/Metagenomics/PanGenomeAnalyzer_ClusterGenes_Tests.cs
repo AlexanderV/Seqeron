@@ -496,4 +496,93 @@ public class PanGenomeAnalyzer_ClusterGenes_Tests
     }
 
     #endregion
+
+    #region Both strands (cd-hit-est -r)
+
+    // Oracle: cd-hit-est 4.8.1, -c 0.9 -n 10 -d 0, with -r 1 (its default) and -r 0.
+    private const string StrandQ = "GCTAAAGACAATTACATAACATACACGTCAGCACGAAACTTGTTGGCCCAGTGTGAATCGCTTAAGGGTTAAGTAAGTGTGATGCATACGCCTTTACTTG";
+    // rc(Q with 7 substitutions) + 1 nt (101 nt).
+    private const string StrandA = "CAAGTAAAGGCGTATGCATCACACTTACTTAACCCTTAAGCGATTCACACTGGGCCAACAAGTTTCGTGCTGACGTGTATGTTTGCGTTGTGTCTTTAGCG";
+    // Q with 7 other substitutions (100 nt).
+    private const string StrandB = "GCTAAAGACAATTACATAACATACACGTCAGCACGAAACTTGTTGGCCCAGTGTGAATCGGAACCTTGTTAAGTAAGTGTGATGCATACGCCTTTACTTG";
+
+    private static string Rc(string sequence) => DnaSequence.GetReverseComplementString(sequence);
+
+    // A reverse-complemented copy: -r 1 "1 100nt, >r... at -/100.00%"; -r 0 two clusters.
+    [Test]
+    public void ClusterGenes_ReverseComplementCopy_JoinsOnMinusStrandAsCdHitEst()
+    {
+        var genomes = Genomes(("g1", new[] { ("g", StrandQ) }), ("g2", new[] { ("r", Rc(StrandQ)) }));
+
+        var both = PanGenomeAnalyzer.ClusterGenes(genomes, 0.9).ToList();
+        var plusOnly = PanGenomeAnalyzer.ClusterGenes(
+            genomes, 0.9, PanGenomeAnalyzer.GeneSequenceType.Auto,
+            emulateCdHitWordFilter: false, compareBothStrands: false).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(both.Select(c => c.GeneIds), Is.EqualTo(new[] { new[] { "g", "r" } }));
+            Assert.That(both[0].GeneStrands, Is.EqualTo(new[] { '+', '-' }));
+            Assert.That(both[0].AverageIdentity, Is.EqualTo(1.0).Within(1e-12));
+            Assert.That(plusOnly.Select(c => c.GeneIds), Is.EqualTo(new[] { new[] { "g" }, new[] { "r" } }));
+            Assert.That(plusOnly[1].GeneStrands, Is.EqualTo(new[] { '+' }));
+        });
+    }
+
+    // q matches B (second cluster) on the plus strand at 93 % and A (first cluster) on the minus
+    // strand at 96 %. cd-hit-est -r 1: q in Cluster 0 "at -/96.00%"; -r 0: in Cluster 1 "+/93.00%".
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ClusterGenes_MinusStrandMatchToEarlierCluster_WinsOverPlusMatch(bool emulate)
+    {
+        var genomes = Genomes(("g1", new[] { ("A", StrandA), ("B", StrandB), ("q", StrandQ) }));
+
+        var both = PanGenomeAnalyzer.ClusterGenes(
+            genomes, 0.9, PanGenomeAnalyzer.GeneSequenceType.Nucleotide, emulate, compareBothStrands: true).ToList();
+        var plusOnly = PanGenomeAnalyzer.ClusterGenes(
+            genomes, 0.9, PanGenomeAnalyzer.GeneSequenceType.Nucleotide, emulate, compareBothStrands: false).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(both.Select(c => c.GeneIds), Is.EqualTo(new[] { new[] { "A", "q" }, new[] { "B" } }));
+            Assert.That(both[0].GeneStrands, Is.EqualTo(new[] { '+', '-' }));
+            Assert.That(both[0].AverageIdentity, Is.EqualTo(0.96).Within(1e-12));
+            Assert.That(plusOnly.Select(c => c.GeneIds), Is.EqualTo(new[] { new[] { "A" }, new[] { "B", "q" } }));
+            Assert.That(plusOnly[1].AverageIdentity, Is.EqualTo(0.93).Within(1e-12));
+        });
+    }
+
+    // Both strands of a reverse-complement palindrome match the same representative: the plus
+    // strand is kept (cd-hit-est -r 1: "at +/100.00%").
+    [Test]
+    public void ClusterGenes_SameClusterOnBothStrands_ReportsPlus()
+    {
+        string palindrome = StrandQ[..40] + Rc(StrandQ[..40]);
+        var genomes = Genomes(("g1", new[] { ("p", palindrome) }), ("g2", new[] { ("p2", palindrome) }));
+
+        var clusters = PanGenomeAnalyzer.ClusterGenes(genomes, 0.9).ToList();
+
+        Assert.That(clusters.Single().GeneStrands, Is.EqualTo(new[] { '+', '+' }));
+    }
+
+    // Members on the minus strand are reverse-complemented before the columns are compared.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void CreateCoreGenomeAlignments_MinusStrandMember_IsOrientedLikeTheRepresentative(bool rna)
+    {
+        string gene = rna ? StrandQ.Replace('T', 'U') : StrandQ;
+        string other = rna ? Rc(StrandQ).Replace('T', 'U') : Rc(StrandQ);
+        var genomes = Genomes(("g1", new[] { ("g", gene) }), ("g2", new[] { ("r", other) }));
+        var clusters = PanGenomeAnalyzer.ClusterGenes(genomes, 0.9).ToList();
+
+        var rows = PanGenomeAnalyzer.CreateCoreGenomeAlignments(genomes, clusters);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rows["g1"], Is.EqualTo(gene));
+            Assert.That(rows["g2"], Is.EqualTo(gene));
+        });
+    }
+
+    #endregion
 }

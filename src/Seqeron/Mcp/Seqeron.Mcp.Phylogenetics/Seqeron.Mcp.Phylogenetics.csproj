@@ -32,6 +32,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- one copy of the call-tool error filter (B16 F49), shared as in Seqeron.Mcp.Parsers (B04 for B16: the identical private copy was removed) -->
+    <Compile Include="..\Seqeron.Mcp.Population\ToolErrorMessages.cs" Link="ToolErrorMessages.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Seqeron.Genomics.Core" />
     <Using Include="Seqeron.Genomics.Infrastructure" />
     <Using Include="Seqeron.Genomics.IO" />
