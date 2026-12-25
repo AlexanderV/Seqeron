@@ -206,6 +206,29 @@ public class RnaSecondaryStructure_Turner1999_Tests
     }
 
     // T99-010: malformed files and null arguments are rejected.
+    // ViennaRNA 2.7.2 distributes rna_turner2004.par without lxc on the Misc line, and dna_mathews2004.par with a
+    // comment line before the first section that ends in "/*"; its reader accepts both.
+    [Test]
+    public void Parser_AcceptsTheShapesOfViennaRnaDistributedFiles()
+    {
+        string text = SyntheticText();
+        var reference = RnaEnergyParameters.ParseViennaRnaParameterFile(text);
+        var noLxc = System.Text.RegularExpressions.Regex.Replace(text, @"(# Misc\s*\n(?:\s*-?\d+){4})[^\n]*", "$1");
+        Assert.That(noLxc, Is.Not.EqualTo(text));
+        var commented = text.Replace("# stack\n", "/* stacking enthalpies not symmetric in SOURCE!!! /*\n\n# stack\n");
+        Assert.That(commented, Is.Not.EqualTo(text));
+
+        const string seq = "GGGGAAAACCCCAUAUGGGAAACCCAUAUAGCGCAAUUGCGC";
+        double expected = CalculateMinimumFreeEnergy(seq, reference);
+        Assert.Multiple(() =>
+        {
+            Assert.That(CalculateMinimumFreeEnergy(seq,
+                RnaEnergyParameters.ParseViennaRnaParameterFile(noLxc)), Is.EqualTo(expected));
+            Assert.That(CalculateMinimumFreeEnergy(seq,
+                RnaEnergyParameters.ParseViennaRnaParameterFile(commented)), Is.EqualTo(expected));
+        });
+    }
+
     [Test]
     public void Parser_RejectsMalformedFiles()
     {
