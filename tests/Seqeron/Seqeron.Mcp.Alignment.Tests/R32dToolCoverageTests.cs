@@ -60,11 +60,11 @@ public class R32dToolCoverageTests
     {
         var (_, reads) = Pairs(2, 300);
         var qualities = reads.Select(r => new string('I', r.Length)).ToArray();
-        var viaTool = AlignmentTools.AssembleDeBruijnSpades(reads, new[] { 21, 33 }, pairedInsertSize: 300, qualities: qualities);
+        var viaTool = AlignmentTools.AssembleDeBruijnSpades(reads, new[] { 21, 33 }, pairedInsertSize: 300, qualities: qualities, qualityOffset: 33);
         var left = reads.Where((_, i) => i % 2 == 0).ToArray();
         var right = reads.Where((_, i) => i % 2 == 1).ToArray();
         var q = left.Select(r => (string?)new string('I', r.Length)).ToArray();
-        var core = SequenceAssembler.AssembleDeBruijnSpadesCorrectedPaired(left, q, right, q, new[] { 21, 33 }, new SpadesPairedLibrary(300));
+        var core = SequenceAssembler.AssembleDeBruijnSpadesCorrectedPaired(left, q, right, q, new[] { 21, 33 }, new SpadesPairedLibrary(300), hammerOptions: new BayesHammerOptions { QualityOffset = 33 });
         Assert.That(viaTool.Contigs, Is.Not.Empty);
         Assert.That(viaTool.Contigs, Is.EqualTo(core.Contigs));
     }

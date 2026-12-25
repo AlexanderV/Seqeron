@@ -35,7 +35,7 @@ public class SequenceAssembler_Bowtie2ReferenceIndex_R32d_Tests
     {
         var rng = new System.Random(32);
         string reference = Random(rng, 3000);
-        reference = reference + reference.Substring(100, 300);
+        reference = string.Concat(reference, reference.AsSpan(100, 300));
         var index = new Bowtie2ReferenceIndex(reference);
         var k = ReadPlacementOptions.EndToEnd with { Heuristic = new Bowtie2SearchOptions { ReportAll = true } };
         for (int i = 0; i < 40; i++)
