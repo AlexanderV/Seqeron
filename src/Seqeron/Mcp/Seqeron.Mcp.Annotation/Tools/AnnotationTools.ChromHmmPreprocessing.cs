@@ -37,7 +37,7 @@ public record ChromatinSubsetSequenceDto(
 
 /// <summary>Result of eval_chromatin_subset.</summary>
 public record EvalChromatinSubsetResult(
-    string IncludeMarks, IReadOnlyList<string> Marks, double[][] Confusion, double[][] Normalized, string Text);
+    string IncludeMarks, IReadOnlyList<string> Marks, double[][] Confusion, double?[][] Normalized, string Text);
 
 /// <summary>
 /// MCP tools for the ChromHMM pre-processing and model-selection commands (BinarizeBed/BinarizeBam, MergeBinary,
@@ -176,7 +176,8 @@ public partial class AnnotationTools
             };
         }).ToList();
         var result = EpigeneticsAnalyzer.EvalSubset(parsed, converted, includeMarks);
-        return new EvalChromatinSubsetResult(result.IncludeMarks, result.MarkNames, result.Confusion, result.Normalized,
+        return new EvalChromatinSubsetResult(result.IncludeMarks, result.MarkNames, result.Confusion,
+            result.Normalized.Select(r => r.Select(v => double.IsNaN(v) ? (double?)null : v).ToArray()).ToArray(),
             result.ToText(stateLabel[0]));
     }
 

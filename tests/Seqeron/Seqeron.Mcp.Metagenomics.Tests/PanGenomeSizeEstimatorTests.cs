@@ -3,7 +3,7 @@ using Seqeron.Mcp.Metagenomics.Tools;
 
 namespace Seqeron.Mcp.Metagenomics.Tests;
 
-// fit_core_new_gene_decay, chao_pan_genome_size, binomial_mixture_estimate wrap PanGenomeAnalyzer
+// fit_core_new_gene_decay, chao_pan_genome_size, binomial_mixture_estimate, genome_fluidity, fit_pan_genome_power_law wrap PanGenomeAnalyzer
 // (reference values of the estimators: PanGenomeAnalyzer_SizeEstimators_Tests).
 [TestFixture]
 public class PanGenomeSizeEstimatorTests
@@ -50,5 +50,32 @@ public class PanGenomeSizeEstimatorTests
 
         Assert.That(result.Models.Select(m => m.ComponentCount), Is.EqualTo(new[] { 2, 3 }));
         Assert.That(result.Best.Bic, Is.EqualTo(result.Models.Min(m => m.Bic)));
+    }
+
+    [Test]
+    public void GenomeFluidity_Binding_ReturnsJackknifeVariance()
+    {
+        // Gene sets {Core,A}, {Core,A}, {Core,B}, {Core}: pair terms 0, 1/2, 1/3, 1/2, 1/3, 1/3 -> φ = 1/3.
+        // leftOut: the mean over the three pairs that remain without g1, g2, g3, g4.
+        var result = MetagenomicsTools.GenomeFluidity(Genomes());
+
+        double[] leftOut = { (0.5 + (1.0 / 3) + (1.0 / 3)) / 3, (0.5 + (1.0 / 3) + (1.0 / 3)) / 3,
+            (0 + (1.0 / 3) + (1.0 / 3)) / 3, (0 + 0.5 + 0.5) / 3 };
+        double variance = 0.75 * leftOut.Sum(v => (v - (1.0 / 3)) * (v - (1.0 / 3)));
+        Assert.That(result.Fluidity, Is.EqualTo(1.0 / 3).Within(1e-15));
+        Assert.That(result.Variance, Is.EqualTo(variance).Within(1e-15));
+        Assert.That(result.StandardError, Is.EqualTo(System.Math.Sqrt(variance)).Within(1e-15));
+        Assert.That(MetagenomicsTools.GenomeFluidity(Genomes().Take(2).ToArray()).Variance, Is.Null);
+    }
+
+    [Test]
+    public void FitPanGenomePowerLaw_Binding_ReturnsMedianCurve()
+    {
+        var result = MetagenomicsTools.FitPanGenomePowerLaw(Genomes());
+
+        // Pan sizes: N=1 {2,2,2,1}; N=2 {2,3,2,3,2,2}; N=3 {3,2,3,3}; N=4 {3}.
+        Assert.That(result.MedianCurve, Is.EqualTo(new[] { 2.0, 2, 3, 3 }));
+        Assert.That(result.Converged && result.IsOpen, Is.True);
+        Assert.That(MetagenomicsTools.FitPanGenomePowerLaw(System.Array.Empty<GenomeInput>()).Gamma, Is.Null);
     }
 }

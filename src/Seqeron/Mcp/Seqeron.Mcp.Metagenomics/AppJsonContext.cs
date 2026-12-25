@@ -95,6 +95,8 @@ namespace Seqeron.Mcp.Metagenomics;
 [JsonSerializable(typeof(HeapsLawFitDto))]
 [JsonSerializable(typeof(ExponentialDecayModelDto))]
 [JsonSerializable(typeof(ChaoPanGenomeSizeResult))]
+[JsonSerializable(typeof(GenomeFluidityDto))]
+[JsonSerializable(typeof(PanGenomePowerLawDto))]
 [JsonSerializable(typeof(BinomialMixtureResultDto))]
 [JsonSerializable(typeof(CoreGeneClustersResult))]
 [JsonSerializable(typeof(CoreGenomeAlignmentResult))]

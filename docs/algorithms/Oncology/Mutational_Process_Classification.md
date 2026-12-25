@@ -18,6 +18,12 @@ are mapped to their processes and aggregated, and the process with the largest a
 dominant process. It is a deterministic, threshold-driven classification built on the deconstructSigs
 presence rule [1] and the COSMIC SBS→aetiology map [3].
 
+Signature labels of older COSMIC releases are accepted as well: `SBS7`, `SBS10` and `SBS22` (the v3.0-v3.3
+labels that were later split, whose children all carry one aetiology) and the v2 `Signature.N` labels
+(`Signature 7`, `Signature_7`, `Signature.7` are the same label), but only for the v2 signatures for which the
+COSMIC v2 catalogue states an aetiology — the v2 numbering and the SBS numbering are not one to one
+(`OncologyAnalyzer.SignatureLabelAliases`, with the quoted source per entry).
+
 ## 2. Scientific / Formal Basis
 
 ### 2.1 Domain Context

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.FisherExactProbability",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L956",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L980",
   "description": "Fisher's exact test of a 2x2 count table [[a, b], [c, d]] (e.g. methylated/unmethylated reads of two samples): the hypergeometric probability of the observed table and the two-sided p-value (as R fisher.test).",
   "inputSchema": {
     "type": "object",

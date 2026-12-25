@@ -349,6 +349,12 @@ public record ExponentialDecayModelDto(ExponentialDecayFitDto CoreGenes, Exponen
 /// <summary>Result of chao_pan_genome_size.</summary>
 public record ChaoPanGenomeSizeResult(int PanGenomeSize);
 
+public record GenomeFluidityDto(double Fluidity, double? Variance, double? StandardError, int GenomeCount);
+
+public record PanGenomePowerLawDto(
+    double? Kappa, double? Gamma, double? KappaStandardError, double? GammaStandardError, double? RSquared,
+    bool IsOpen, bool Converged, IReadOnlyList<double> MedianCurve);
+
 /// <summary>Result of binomial_mixture_estimate.</summary>
 public record BinomialMixtureResultDto(
     IReadOnlyList<global::Seqeron.Genomics.Metagenomics.PanGenomeAnalyzer.BinomialMixtureModel> Models,

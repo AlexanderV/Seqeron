@@ -51,6 +51,8 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "find_significant_taxa",
         "fit_core_new_gene_decay",
         "fit_heaps_law",
+        "genome_fluidity",
+        "fit_pan_genome_power_law",
         "functional_diversity",
         "gene_presence_absence_matrix",
         "mann_whitney_u",

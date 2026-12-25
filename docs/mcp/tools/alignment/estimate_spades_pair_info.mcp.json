@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnSpadesPairInfo",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPairInfo.cs#L128",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPairInfo.cs#L138",
   "description": "The PairInfoCount stage of SPAdes (late_pair_info_count) on the final graph of assemble_de_bruijn_spades: per paired-end library both mates are mapped on the edges (BasicSequenceMapper), the insert size is estimated from the pairs lying on one edge >= max(min_edge_length_for_is_count, N50 of the edges) (mean/deviation, median/MAD, 80 % interval, histogram = final.lib_data) and the raw paired index (read distance = mean insert size - |read2| + end2 - start1 + mapped1.start - mapped2.end, filtered by raw_filter_threshold, stored with the conjugate points) is returned. Verified against the insert size block of real spades 3.15.5.",
   "inputSchema": {
     "type": "object",

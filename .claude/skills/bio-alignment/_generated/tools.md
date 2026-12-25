@@ -18,7 +18,7 @@
 | `abyss_overlap` | Alignment | `SequenceAssembler.AbyssOverlap` | [doc](../../../../docs/mcp/tools/alignment/abyss_overlap.md) |
 | `abyss_path_consensus` | Alignment | `SequenceAssembler.AbyssPathConsensus` | [doc](../../../../docs/mcp/tools/alignment/abyss_path_consensus.md) |
 | `abyss_path_overlap` | Alignment | `SequenceAssembler.AbyssPathOverlap` | [doc](../../../../docs/mcp/tools/alignment/abyss_path_overlap.md) |
-| `abyss_pe` | Alignment | `SequenceAssembler.AbyssPe` | [doc](../../../../docs/mcp/tools/alignment/abyss_pe.md) |
+| `abyss_pe` | Alignment | `SequenceAssembler.AbyssPeWithLibraries` | [doc](../../../../docs/mcp/tools/alignment/abyss_pe.md) |
 | `abyss_pop_bubbles` | Alignment | `SequenceAssembler.AbyssPopBubbles` | [doc](../../../../docs/mcp/tools/alignment/abyss_pop_bubbles.md) |
 | `abyss_scaffold` | Alignment | `SequenceAssembler.AbyssScaffold` | [doc](../../../../docs/mcp/tools/alignment/abyss_scaffold.md) |
 | `abyss_simple_graph` | Alignment | `SequenceAssembler.AbyssSimpleGraph` | [doc](../../../../docs/mcp/tools/alignment/abyss_simple_graph.md) |

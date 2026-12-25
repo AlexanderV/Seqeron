@@ -147,4 +147,108 @@ public class PanGenomeAnalyzer_SizeEstimators_Tests
         Assert.Throws<ArgumentOutOfRangeException>(
             () => PanGenomeAnalyzer.EstimateBinomialMixture(Rows(Matrix), coreDetectionProbability: 0));
     }
+
+    // Kislyuk et al. 2011, Eqs. 1-3, by hand: A={c1,c2,c3}, B={c1,c2,c4}, C={c1,c5,c6}. Pairs AB 2/6, AC 4/6, BC 4/6,
+    // φ = 5/9; without A: BC = 2/3, without B: AC = 2/3, without C: AB = 1/3; σ² = 2/3·(1/81 + 1/81 + 4/81) = 4/81.
+    [Test]
+    public void EstimateGenomeFluidity_JackknifeVariance_MatchesKislyukEquations()
+    {
+        var estimate = PanGenomeAnalyzer.EstimateGenomeFluidity(Rows("111000", "110100", "100011"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(estimate.Fluidity, Is.EqualTo(5.0 / 9).Within(1e-15));
+            Assert.That(estimate.Variance, Is.EqualTo(4.0 / 81).Within(1e-15));
+            Assert.That(estimate.StandardError, Is.EqualTo(2.0 / 9).Within(1e-15));
+            Assert.That(estimate.GenomeCount, Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public void EstimateGenomeFluidity_UndefinedCases()
+    {
+        var two = PanGenomeAnalyzer.EstimateGenomeFluidity(Rows("10", "11"));
+        var one = PanGenomeAnalyzer.EstimateGenomeFluidity(Rows("11"));
+        // Without the third genome no pair has a gene, so that leave-one-out fluidity is undefined.
+        var empties = PanGenomeAnalyzer.EstimateGenomeFluidity(Rows("00", "00", "11"));
+        var none = PanGenomeAnalyzer.EstimateGenomeFluidity(
+            (IEnumerable<PanGenomeAnalyzer.GenePresenceRow>)null!);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(two.Fluidity, Is.EqualTo(1.0 / 3).Within(1e-15));
+            Assert.That(two.Variance, Is.NaN);
+            Assert.That(one.Fluidity, Is.EqualTo(0.0));
+            Assert.That(one.Variance, Is.NaN);
+            Assert.That(empties.Fluidity, Is.EqualTo(1.0));
+            Assert.That(empties.Variance, Is.NaN);
+            Assert.That(none.GenomeCount, Is.EqualTo(0));
+        });
+    }
+
+    // Medians over all combinations 6, 8, 9, 10, 10; scipy.optimize.curve_fit of κ·N^γ on them.
+    private static readonly string[] PowerLawMatrix =
+        { "1111110000", "1111001100", "1110100011", "1101010101", "1011001010" };
+
+    [Test]
+    public void FitPanGenomePowerLaw_MatchesBruteForceMediansAndScipy()
+    {
+        var rows = Rows(PowerLawMatrix);
+        var fit = PanGenomeAnalyzer.FitPanGenomePowerLaw(rows);
+        var reversed = PanGenomeAnalyzer.FitPanGenomePowerLaw(Enumerable.Reverse(rows));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(fit.MedianCurve, Is.EqualTo(new[] { 6.0, 8, 9, 10, 10 }));
+            Assert.That(fit.Kappa, Is.EqualTo(6.273407893057768).Within(1e-6));
+            Assert.That(fit.Gamma, Is.EqualTo(0.31382649020668524).Within(1e-7));
+            Assert.That(fit.KappaStandardError, Is.EqualTo(0.28977989358824047).Within(1e-6));
+            Assert.That(fit.GammaStandardError, Is.EqualTo(0.037278939839349504).Within(1e-7));
+            Assert.That(fit.RSquared, Is.EqualTo(0.9654061516867188).Within(1e-9));
+            Assert.That(fit.IsOpen, Is.True);
+            Assert.That(fit.Converged, Is.True);
+            Assert.That(fit.Predict(1), Is.EqualTo(fit.Kappa));
+            Assert.That(reversed.Gamma, Is.EqualTo(fit.Gamma));
+        });
+    }
+
+    // Above the limit the combinations are drawn at random: with a fixed seed and genomes ordered by id the
+    // fit does not depend on the row order, and N = G still has its single combination.
+    [Test]
+    public void FitPanGenomePowerLaw_SampledCombinations_AreReproducible()
+    {
+        var rows = Rows(Matrix);
+        var first = PanGenomeAnalyzer.FitPanGenomePowerLaw(rows, maxCombinations: 10);
+        var second = PanGenomeAnalyzer.FitPanGenomePowerLaw(Enumerable.Reverse(rows), maxCombinations: 10);
+        var exact = PanGenomeAnalyzer.FitPanGenomePowerLaw(rows);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(second.MedianCurve, Is.EqualTo(first.MedianCurve));
+            Assert.That(second.Gamma, Is.EqualTo(first.Gamma));
+            Assert.That(first.MedianCurve[^1], Is.EqualTo(exact.MedianCurve[^1]));
+            Assert.That(exact.MedianCurve, Is.Ordered);
+        });
+    }
+
+    [Test]
+    public void FitPanGenomePowerLaw_ConstantAndDegenerateData()
+    {
+        var closed = PanGenomeAnalyzer.FitPanGenomePowerLaw(Rows("111", "111", "111"));
+        var single = PanGenomeAnalyzer.FitPanGenomePowerLaw(Rows("111"));
+        var empty = PanGenomeAnalyzer.FitPanGenomePowerLaw(Rows("", ""));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(closed.Kappa, Is.EqualTo(3.0));
+            Assert.That(closed.Gamma, Is.EqualTo(0.0));
+            Assert.That(closed.IsOpen, Is.False);
+            Assert.That(closed.Converged, Is.True);
+            Assert.That(single.Converged, Is.False);
+            Assert.That(single.Gamma, Is.NaN);
+            Assert.That(empty.Converged, Is.False);
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => PanGenomeAnalyzer.FitPanGenomePowerLaw(Rows("1", "1"), maxCombinations: 0));
+        });
+    }
 }

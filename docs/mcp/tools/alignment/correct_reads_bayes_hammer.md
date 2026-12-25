@@ -22,7 +22,7 @@ The result lists the trimmed corrected reads (the real files pad the trimmed end
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L118](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L118)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L133](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L133)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.5)
 
 ## Input Schema

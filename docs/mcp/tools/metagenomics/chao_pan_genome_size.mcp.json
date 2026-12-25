@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "PanGenomeAnalyzer.EstimatePanGenomeSizeChao",
-  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L254",
+  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L578",
   "description": "Chao lower-bound estimate of the pan-genome size, round(S + y1²/(2·y2)) (micropan chao(); S = observed gene clusters, yk = clusters in exactly k genomes). Fails when no cluster is in exactly 2 genomes.",
   "inputSchema": {
     "type": "object",

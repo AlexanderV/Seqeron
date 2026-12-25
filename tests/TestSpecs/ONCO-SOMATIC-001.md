@@ -233,3 +233,20 @@ Tests: `OncologyAnalyzer_CallStrelkaSomaticIndel_Tests`.
 | STI-08 | A9 homopolymer; interrupted homopolymer 15; CAG repeat | error rates, Repeat / iHpol flags, RU / RC / IC |
 | STI-09 | Complex and breakpoint alleles | length-1 maximum error rate, no repeat unit |
 | STI-10 | Invalid allele, reads, options, nulls | argument exceptions |
+
+## VarScan 2 somatic comparison (2026-12)
+
+Source: Koboldt et al. 2012; VarScan v2.4.6 source (see the algorithm doc §5.8).
+Tests: `OncologyAnalyzer_CallSomaticVarScan_Tests`.
+
+| ID | Case | Expected |
+|----|------|----------|
+| VS-01 | 300 sites run through the compiled VarScan v2.4.6 (all statuses, indels, several alleles, options) | status, allele, counts, genotypes, p-values, strand flag equal |
+| VS-02 | `CalculateVarScanPValue` on 50 tables; tail choice; zero and negative counts | VarScan `getSignificance` / scipy |
+| VS-03 | Defaults; worked somatic example with score | VarScan defaults; Somatic, SSC from p 2.18e-4 |
+| VS-04 | Coverage below minimum; depth override | no call |
+| VS-05 | Tumor purity lowers the frequency cut-off | Reference -> Somatic |
+| VS-06 | Batch omits no-calls, keeps order | |
+| VS-07 | Invalid reference, allele keys, counts, options, nulls | argument exceptions |
+| VS-08 | Strand filter with and without strand counts | flagged / not flagged |
+

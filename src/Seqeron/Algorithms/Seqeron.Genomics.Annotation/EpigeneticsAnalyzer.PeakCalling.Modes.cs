@@ -157,11 +157,8 @@ public static partial class EpigeneticsAnalyzer
         for (int i = 0; i < half; i++)
             padded[half + n + i] = signal[n - 1] + MathF.Abs(signal[n - 2 - i] - signal[n - 1]);
 
-        // numpy.linalg.pinv([[1, k, k^2]])[1] = k / Σ k²  (the columns 1, k are orthogonal to k, k²)
-        double sumSquares = half * (half + 1.0) * (2.0 * half + 1.0) / 3.0;
-        var weight = new double[windowSize];
-        for (int i = 0; i < windowSize; i++)
-            weight[i] = (i - half) / sumSquares;
+        // First-derivative weights of the 2nd-order fit (numpy.linalg.pinv([[1, k, k^2]])[1] = k / Σ k²), from the canonical solver.
+        double[] weight = StatisticsHelper.SavitzkyGolayWeights(half, half, 2, 1);
 
         var sign = new sbyte[n];
         for (int j = 0; j < n; j++)

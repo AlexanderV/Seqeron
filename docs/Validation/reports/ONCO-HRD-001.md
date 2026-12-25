@@ -1,7 +1,7 @@
 # Validation Report: ONCO-HRD-001 — Homologous Recombination Deficiency (HRD) composite genomic-scar score
 
 - **Validated:** 2026-06-24   **Area:** Oncology
-- **Canonical method(s):** `OncologyAnalyzer.CalculateHRDScore(int,int,int)`, `ClassifyHRDStatus(int)`, `DetectHRD(HrdComponents)`, `DetectHRD(IEnumerable<AlleleSpecificSegment>, int tai, int lst)`, `CalculateHrdTaiScore(IEnumerable<AlleleSpecificSegment>, ReferenceGenome)`, `CalculateHrdLstScore(IEnumerable<AlleleSpecificSegment>, ReferenceGenome)`, `DetectHRD(IEnumerable<AlleleSpecificSegment>, ReferenceGenome)` (all-derived). Plus embedded `GRCh38Centromeres`/`GRCh37Centromeres` tables and helpers.
+- **Canonical method(s):** `OncologyAnalyzer.CalculateHRDScore(int,int,int)`, `ClassifyHRDStatus(int)`, `DetectHRD(HrdComponents)`, `DetectHRD(IEnumerable<AlleleSpecificSegment>, int tai, int lst)`, `CalculateHrdTaiScore(IEnumerable<AlleleSpecificSegment>, ReferenceGenome)`, `CalculateHrdLstScore(IEnumerable<AlleleSpecificSegment>, ReferenceGenome)`, `DetectHRD(IEnumerable<AlleleSpecificSegment>, ReferenceGenome)` (all-derived). Plus the centromere bounds and helpers (2026-09 duplication sweep: the former embedded `GRCh38Centromeres`/`GRCh37Centromeres` tables, identical in all 46 rows, were replaced by `GetChromosomeArmLengths`).
 - **Stage A verdict:** PASS
 - **Stage B verdict:** PASS **[Superseded 2026-12-23 — see "2026-09 campaign review (B22)" below.]**
 - **End-state:** CLEAN (one by-design residual documented: odd-ploidy TAI branch)

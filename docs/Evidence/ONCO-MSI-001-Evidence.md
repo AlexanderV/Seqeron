@@ -164,3 +164,8 @@ MSIsensor-pro (Jia et al. 2020) is a different tumor-only method and belongs to 
 - **2026-06-14**: Initial documentation (ONCO-MSI-001).
 - **2026-12-23**: MSIsensor paired test implemented; Bethesda large-panel fraction rule corrected.
 - **2026-12-23**: MSIsensor tumor-only entropy mode implemented and cross-checked against the compiled source.
+
+## Addendum 2026-12: MANTIS (final audit)
+
+Sources opened (raw.githubusercontent.com/OSU-SRLab/MANTIS/master): `mantis.py` (defaults mlc 30, mrr 3, sd 3.0, DIF 0.4, EUC 0.187, COS 0.07), `kmer_count_filter.py` (outlier window, support filter, coverage), `calculate_instability.py` (DIF / EUC / COS, means, status), `helpers.py`. The paper was not opened. Oracle: those scripts run unmodified except the removed Python 3.11 `'Ur'` mode, driven through their classes for full-precision values.
+

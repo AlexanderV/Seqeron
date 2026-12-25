@@ -172,6 +172,10 @@ The continuous `ClassifyMSIStatus` returns only MSI_High or MSS (no MSI_Low band
 | 2 | Tumor-only result has no status unless a cut-off is supplied | Source behaviour | caller chooses the cut-off | accepted | MSIsensor reports only the score; no tumor-only cut-off was found in its source or README |
 | 3 | No evaluable locus throws (MSIsensor prints 0.00) | Deviation | same as the paired path | accepted | score undefined |
 
+### 5.5 MANTIS (Kautto et al. 2017)
+
+`DetectMSIMantis(loci, options)` takes the same repeat-length histograms as `DetectMSIFromLengthDistributions` and follows OSU-SRLab/MANTIS (`kmer_count_filter.py`, `calculate_instability.py`, `mantis.py` defaults). Per locus: repeat counts outside [floor(mu - s*sigma), ceil(mu + s*sigma)] of the sample's read distribution (population sigma, s = 3, normal and tumor separately) are dropped; a repeat count with fewer than 3 reads in both samples is dropped; the locus is dropped unless both samples keep at least 30 reads. The kept counts become fractions n_k, t_k, and the locus gets DIF = sum |t_k - n_k| (step-wise difference), EUC = sqrt(sum (t_k - n_k)^2) and COS = 1 - n.t / (|n||t|). The sample values are the means over loci and the sample is unstable when a mean is at least its threshold: DIF 0.4 (the authors' recommended metric, giving `Status`), EUC 0.187, COS 0.07. If no locus passes the filters the metrics are undefined and the method throws. Verification: the two Python scripts on 100 random locus sets (18 locked in tests), metrics equal to 1e-12. Read extraction from BAM files is the caller's. The `kmer_count_filter.py` command-line defaults (30/5 -> 20/5) differ from `mantis.py`; the latter, which is what a MANTIS run uses, is followed.
+
 ## 6. Edge Cases and Limitations
 
 ### 6.1 Edge Cases
@@ -227,3 +231,4 @@ var s = OncologyAnalyzer.ClassifyBethesdaPanel(2, 5); // MsiStatus.MSI_High
 4. niu-lab/msisensor (ding-lab/msisensor), source `homo.cpp`, `chi.cpp`, `sample.cpp`, `param.cpp`, `window.cpp`. https://github.com/niu-lab/msisensor
 5. Umar A, Boland CR, Terdiman JP, et al. 2004. Revised Bethesda Guidelines for HNPCC (Lynch syndrome) and microsatellite instability. J Natl Cancer Inst 96(4):261-268. https://pmc.ncbi.nlm.nih.gov/articles/PMC2933058
 6. Br J Cancer article sj.bjc.6602534 (NCI 1998 rule: MSI-H at 30% or more of tested loci). https://www.nature.com/articles/6602534
+7. Kautto EA, Bonneville R, Miya J, Yu L, Krook MA, Reeser JW, Roychowdhury S. 2017. Performance evaluation for rapid detection of pan-cancer microsatellite instability with MANTIS. Oncotarget 8(5):7452-7463. https://doi.org/10.18632/oncotarget.13918; source https://github.com/OSU-SRLab/MANTIS (raw.githubusercontent.com: mantis.py, kmer_count_filter.py, calculate_instability.py, helpers.py).

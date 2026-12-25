@@ -179,7 +179,8 @@ internal static class ArribaPipelineOracle
             string outcome;
             try
             {
-                outcome = OutputLines(RunArriba(input.Assembly, input.Annotation, input.Records, input.ChimericRecords, input.Options), true).Length + " lines";
+                ArribaRun written = RunArriba(input.Assembly, input.Annotation, input.Records, input.ChimericRecords, input.Options);
+                outcome = OutputLines(written, false).Length + OutputLines(written, true).Length + " lines"; // the original can stop in either file
             }
             catch (ArgumentException e)
             {

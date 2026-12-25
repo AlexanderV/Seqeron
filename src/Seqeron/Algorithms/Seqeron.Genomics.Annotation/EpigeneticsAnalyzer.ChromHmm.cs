@@ -333,6 +333,8 @@ public static partial class EpigeneticsAnalyzer
             if (len == 0)
                 return post;
             var emit = new double[len][];
+            var emitLog = new double[len];
+            var order = new int[len];
             for (int t = 0; t < len; t++)
             {
                 emit[t] = new double[n];
@@ -340,55 +342,14 @@ public static partial class EpigeneticsAnalyzer
                 for (int s = 0; s < n; s++) lg[s] = LogEmission(s, bins[t]);
                 double mx = lg.Max();
                 for (int s = 0; s < n; s++) emit[t][s] = Math.Exp(lg[s] - mx);   // per-bin scaling cancels in the posterior
+                emitLog[t] = mx;
+                order[t] = t;
             }
 
-            var alpha = new double[len][];
-            var scale = new double[len];
-            alpha[0] = new double[n];
-            for (int s = 0; s < n; s++) alpha[0][s] = _initial[s] * emit[0][s];
-            scale[0] = alpha[0].Sum();
-            for (int s = 0; s < n; s++) alpha[0][s] /= scale[0];
-            for (int t = 1; t < len; t++)
-            {
-                alpha[t] = new double[n];
-                for (int j = 0; j < n; j++)
-                {
-                    double a = 0;
-                    for (int i = 0; i < n; i++) a += alpha[t - 1][i] * _transition[i, j];
-                    alpha[t][j] = a * emit[t][j];
-                }
-
-                scale[t] = alpha[t].Sum();
-                for (int j = 0; j < n; j++) alpha[t][j] /= scale[t];
-            }
-
-            var beta = new double[n];
-            Array.Fill(beta, 1.0);
-            post[len - 1] = Normalize(alpha[len - 1], beta);
-            for (int t = len - 2; t >= 0; t--)
-            {
-                var nb = new double[n];
-                for (int i = 0; i < n; i++)
-                {
-                    double b = 0;
-                    for (int j = 0; j < n; j++) b += _transition[i, j] * emit[t + 1][j] * beta[j];
-                    nb[i] = b / scale[t + 1];
-                }
-
-                beta = nb;
-                post[t] = Normalize(alpha[t], beta);
-            }
-
+            // The recursion LearnModel uses (ExpectationStep) with -scalebeta and the emission clamps off.
+            ScaledForwardBackward(_initial, _transition, order, emit, emitLog, new double[len, n], new double[len],
+                scaleBeta: false, scaleEmissions: true, onGamma: (t, gamma) => post[t] = (double[])gamma.Clone(), xiSum: null);
             return post;
-
-            static double[] Normalize(double[] a, double[] b)
-            {
-                var r = new double[a.Length];
-                double sum = 0;
-                for (int i = 0; i < r.Length; i++) { r[i] = a[i] * b[i]; sum += r[i]; }
-                for (int i = 0; i < r.Length; i++) r[i] /= sum;
-                return r;
-            }
         }
 
         /// <summary>

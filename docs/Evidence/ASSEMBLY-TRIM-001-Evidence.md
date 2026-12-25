@@ -279,3 +279,19 @@ Oracles (both run the distro package, `/usr/bin/python3.12 -I`):
 Not run against a 5.2 binary (no distro package): the 5.2-only paths (poly-A histogram and minimum length, paired `--revcomp`, `{comment}` alone) are locked with values derived from the 5.2 sources.
 
 Defects found by these oracles and fixed: `--trim-n` also removed lower-case `n` (`NEndTrimmer` is `^N+` / `N+$`); index lookup with several lengths returned a match of score -1 (`if best_m == -1: return None`); 4.4 scoring option still advanced the first DP row's score; `DeinterleaveReads` compared names with another rule than dnaio `record_names_match`; two-file paired input was not name-checked.
+
+## R27b addendum: remaining read-processing options (F2550-F2557)
+
+Sources opened as text, nothing built or run from them (raw.githubusercontent.com, tag v5.2): `cli.py` (`get_argument_parser`, `make_pipeline_from_args`, `make_shortener`, `modifiers_applying_to_both_ends_if_paired`, `determine_paired`), `modifiers.py` (`LengthTagModifier`, `SuffixRemover`, `ZeroCapper`, `Shortener`, `PairedReverseComplementer`), `predicates.py` (`TooHighAverageErrorRate`, `CasavaFiltered`), `steps.py` (`InfoFileWriter`, `PairedInfoFileWriter`), `report.py` (`FILTERS`), `qualtrim.pyx`, `expected_errors.h`; installed apt cutadapt 4.4 text for comparison.
+
+Oracle `cutadapt_r27b_oracle.py 2550 600` -> `TestData/Assembly/cutadapt_r27b_real_oracle.jsonl.gz` (distro cutadapt 4.4, `/usr/bin/python3.12 -I`):
+- 300 direct real runs (`--length-tag`, `--strip-suffix`, `-z`, `--discard-casava`; with trimming, quality trimming, `-x/-y`, filters): records, info file and `--json` filter counts equal.
+- 100 `-L` rows: 4.4 has no `-L`; reference = two single-end runs with their own `-l`.
+- 100 `--info-file-paired` rows: read 1 info from the paired run, read 2 info from a single-end run of read 2 with the same adapter.
+- 100 `--max-aer` rows: 4.4 has no `--max-aer`; reference = real run without the filter plus a transcription of the predicate and of the four-accumulator sum; 24 rows with a single read length are additionally checked against real `--max-ee` (= rate x length).
+
+Not run against a 5.2 binary (no distro package).
+
+Numbers: ten Q10 bases: four-accumulator sum 1.0 (left-to-right 0.9999999999999999); `--quality-base 64 -q 10` on qualities `hh;;` (`;` = -5) keeps 2 bases.
+
+Defects found and fixed: quality trimming (`-q`, `--nextseq-trim`) refused characters below the quality base (`qualtrim.pyx` accepts negative qualities); `--max-ee` summed with `Math.Pow` left to right instead of the 5.2 table and summation order; `--too-short-output` / `--too-long-output` without `-m` / `-M` were silently ignored (cutadapt refuses); with `--action lowercase` the info file of `--revcomp` pairs did not see the upper-casing when only read 2 had adapters.

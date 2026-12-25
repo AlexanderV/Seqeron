@@ -104,6 +104,19 @@ public class ComparativeGenomics_CalculateANI_Tests
         });
     }
 
+    // A 36-letter exact match (raw score 72) of a 50-letter query at the -evalue 1e-15 boundary. BLAST+ 2.12.0
+    // blastn -task blastn -ungapped -dust no lists it against the 3929-letter record (E = 9.77e-16) and not against the
+    // 4129-letter one (E = 1.03e-15); the ungapped length adjustment uses beta = -2 for reward 2 / penalty -3.
+    [TestCase(3929, 1.0)]
+    [TestCase(4129, 0.0)]
+    public void CalculateANI_UngappedEValueBoundary_AsBlastn(int referenceLength, double expected)
+    {
+        const string query = "GCTAAAGACAATTACATAACATACACGTCAGCACGAAACTTGTTGGCCCA";
+        string reference = query[..36] + "C" + new string('G', referenceLength - 37);
+
+        Assert.That(Ani(query, reference, gapped: false), Is.EqualTo(expected).Within(Tolerance));
+    }
+
     // pyani keeps the trailing 500-nt remainder as a fragment: identities 1 and 475/500.
     [Test]
     public void CalculateANI_TrailingPartialFragment_IsAFragmentOfItsOwn()

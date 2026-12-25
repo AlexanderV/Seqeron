@@ -91,7 +91,7 @@ public class SequenceAssembler_DeBruijnSpadesR7_Tests
     {
         var reads = c.GetProperty("reads").EnumerateArray().Select(x => x.GetString()!).ToList();
         var ks = c.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToList();
-        return AssembleDeBruijnSpades(reads, ks, NullableDouble(c, "ecBound"), NullableDouble(c, "meanCoverage"), c.GetProperty("careful").GetBoolean(), 0, options, disableRepeatResolution: true);
+        return AssembleDeBruijnSpades(reads, ks, NullableDouble(c, "ecBound"), NullableDouble(c, "meanCoverage"), c.GetProperty("careful").GetBoolean(), 0, options, disableRepeatResolution: true, mismatchCorrection: false);
     }
 
     private static string[] Strings(JsonElement c, string name) => c.GetProperty(name).EnumerateArray().Select(x => x.GetString()!).ToArray();

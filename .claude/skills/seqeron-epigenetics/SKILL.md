@@ -69,7 +69,7 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | Aggregate sites → weighted global/CpG/CHG/CHH profile | `methylation_profile` / `EpigeneticsAnalyzer.GenerateMethylationProfile` |
 | DMRs between two samples (hyper/hypomethylated) | `find_dmrs` / `EpigeneticsAnalyzer.FindDMRs` |
 | Epigenetic (DNAm) age from clock CpGs | `epigenetic_age` / `EpigeneticsAnalyzer.CalculateEpigeneticAge` |
-| Clinical Phenotypic Age, clock imputation, BMIQ | `phenotypic_age`, `hybrid_impute_clock_matrix`, `bmiq_calibrate`, `horvath_anti_transform` / `EpigeneticsAnalyzer` |
+| Clinical Phenotypic Age, clock imputation, BMIQ | `phenotypic_age`, `hybrid_impute_clock_matrix`, `bmiq_calibrate`, `impute_knn`, `epigenetic_age_cohort`, `horvath_anti_transform` / `EpigeneticsAnalyzer` |
 | ChromHMM binarization, segmentation, single-locus state | `binarize_read_counts`, `segment_chromatin_states`, `predict_roadmap_chromatin_state` / `EpigeneticsAnalyzer` |
 | Chromatin state from six histone marks | `predict_chromatin_state` / `EpigeneticsAnalyzer.PredictChromatinState` |
 | Per-interval state from a single histone mark | `annotate_histone_modifications` / `EpigeneticsAnalyzer.AnnotateHistoneModifications` |

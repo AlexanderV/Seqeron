@@ -109,7 +109,7 @@ Envelope: none guarded on this path. Caveat: alpha — validate before decision 
 - Marker-based quality (⚠ META-BIN-001): predicted proteins of the bins → `.AssignBinQuality(bins, genes, markerSets, hmms)` (C#) or `estimate_bin_quality` per bin.
 
 ### (e) Multi-genome set → pan-genome (core / accessory / markers)
-1. **[MCP]** `construct_pangenome`(genomes) → clusters. 2. `core_gene_clusters` → core set; `accessory_genes` → accessory summary. 3. `select_phylogenetic_markers` → single-copy core markers; `fit_heaps_law` → openness of the pan-genome. Pan-genome tools take `sequenceType` / `compareBothStrands`; the size estimators also accept a `presenceAbsence` matrix.
+1. **[MCP]** `construct_pangenome`(genomes) → clusters. 2. `core_gene_clusters` → core set; `accessory_genes` → accessory summary. 3. `select_phylogenetic_markers` → single-copy core markers; `fit_heaps_law` → openness of the pan-genome; `fit_pan_genome_power_law` → size power law κ·N^γ; `genome_fluidity` → fluidity with jackknife variance. Pan-genome tools take `sequenceType` / `compareBothStrands`; the size estimators also accept a `presenceAbsence` matrix.
 - **[C# API]** `PanGenomeAnalyzer.ConstructPanGenome` → `.GetCoreGeneClusters` / `.AnalyzeAccessoryGenes` / `.SelectPhylogeneticMarkers` / `.FitHeapsLaw`.
 - Full tool list + Method IDs: [`reference/tool-map.md`](reference/tool-map.md).
 

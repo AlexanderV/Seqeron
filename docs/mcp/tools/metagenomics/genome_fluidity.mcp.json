@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "genome_fluidity",
+  "serverName": "Metagenomics",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "PanGenomeAnalyzer.EstimateGenomeFluidity",
+  "docRef": "Seqeron.Genomics.Metagenomics/PanGenomeAnalyzer.SizeEstimators.cs#L231",
+  "description": "Genome fluidity (Kislyuk et al. 2011): mean over genome pairs of the unique gene families divided by all gene families of the pair, with the jackknife (leave-one-genome-out) variance and standard error (null with fewer than 3 genomes).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "genomes": {
+        "description": "Genomes (id + ordered list of genes).",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "genomeId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "genes": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "geneId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "sequence": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "geneId",
+                  "sequence"
+                ]
+              }
+            }
+          },
+          "required": [
+            "genomeId",
+            "genes"
+          ]
+        },
+        "default": null
+      },
+      "identityThreshold": {
+        "description": "Sequence-identity threshold for ortholog clustering (default 0.9).",
+        "type": "number",
+        "default": 0.9
+      },
+      "sequenceType": {
+        "description": "Gene alphabet of the clustering: 'auto' (default), 'nucleotide' (cd-hit-est) or 'protein' (cd-hit).",
+        "type": "string",
+        "default": "auto"
+      },
+      "emulateCdHitWordFilter": {
+        "description": "Reproduce the CD-HIT program's short-word filter and candidate order (default false).",
+        "type": "boolean",
+        "default": false
+      },
+      "compareBothStrands": {
+        "description": "Nucleotide genes: also compare the reverse complement (cd-hit-est -r 1, default true).",
+        "type": "boolean",
+        "default": true
+      },
+      "presenceAbsence": {
+        "description": "Presence/absence rows (one per genome) to use instead of genomes, e.g. from gene_presence_absence_matrix or another pan-genome tool; the clustering options then do not apply.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "genomeId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "genePresence": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "clusterId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "present": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "clusterId",
+                  "present"
+                ]
+              }
+            }
+          },
+          "required": [
+            "genomeId",
+            "genePresence"
+          ]
+        },
+        "default": null
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "fluidity": {
+        "type": "number",
+        "description": "Genome fluidity φ."
+      },
+      "variance": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Jackknife variance; null with fewer than 3 genomes."
+      },
+      "standardError": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Square root of the variance."
+      },
+      "genomeCount": {
+        "type": "integer",
+        "description": "N."
+      }
+    },
+    "required": [
+      "fluidity",
+      "variance",
+      "standardError",
+      "genomeCount"
+    ]
+  },
+  "errors": [
+    "Invalid input (both or neither of `genomes` / `presenceAbsence`, `identityThreshold` outside [0, 1]) is rejected."
+  ],
+  "examples": [
+    {
+      "name": "Four genomes",
+      "input": {
+        "genomes": [
+          {
+            "genomeId": "g1",
+            "genes": [
+              {
+                "geneId": "g1_0",
+                "sequence": "ATGCGATCGATCGATCGATCGATCGATCGA"
+              },
+              {
+                "geneId": "g1_1",
+                "sequence": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              }
+            ]
+          },
+          {
+            "genomeId": "g2",
+            "genes": [
+              {
+                "geneId": "g2_0",
+                "sequence": "ATGCGATCGATCGATCGATCGATCGATCGA"
+              },
+              {
+                "geneId": "g2_1",
+                "sequence": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+              }
+            ]
+          },
+          {
+            "genomeId": "g3",
+            "genes": [
+              {
+                "geneId": "g3_0",
+                "sequence": "ATGCGATCGATCGATCGATCGATCGATCGA"
+              },
+              {
+                "geneId": "g3_1",
+                "sequence": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+              }
+            ]
+          },
+          {
+            "genomeId": "g4",
+            "genes": [
+              {
+                "geneId": "g4_0",
+                "sequence": "ATGCGATCGATCGATCGATCGATCGATCGA"
+              }
+            ]
+          }
+        ]
+      },
+      "output": {
+        "fluidity": 0.3333333333333333,
+        "variance": 0.013888888888888888,
+        "standardError": 0.11785113019775792,
+        "genomeCount": 4
+      }
+    }
+  ]
+}

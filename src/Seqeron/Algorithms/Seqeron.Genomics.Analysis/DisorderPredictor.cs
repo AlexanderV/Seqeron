@@ -6,22 +6,23 @@ namespace Seqeron.Genomics.Analysis;
 /// Classification: Dunker et al. (2001) PMID 11381529.
 /// </summary>
 /// <remarks>
-/// <para><b>Scope and limitations.</b>
-/// This is a single-feature heuristic toolkit, not a competitive disorder predictor.
-/// All components rely exclusively on amino-acid composition (TOP-IDP propensity,
-/// Kyte-Doolittle hydropathy, Shannon entropy). No evolutionary information
-/// (PSI-BLAST profiles), predicted secondary structure, or machine-learning models
-/// are used.</para>
+/// <para><b>Scope.</b>
+/// <see cref="DisorderPredictor"/> is a toolkit of published disorder methods, each a separate entry point:
+/// the single-residue TOP-IDP scale averaged over a sliding window (<see cref="PredictDisorder"/>, Campen et al. 2008),
+/// the IUPred2A / IUPred3 pairwise-energy models and ANCHOR2 (<see cref="PredictIupred2Long"/>, <see cref="PredictIupred3"/>,
+/// <see cref="PredictAnchor2"/>), the MoRFchibi 2.0 ensemble of convolutional networks (<see cref="PredictMoRFchibi"/>),
+/// the DisEMBL neural networks (<see cref="PredictDisEmbl"/>) and the MobiDB-lite consensus
+/// (<see cref="PredictMobiDbLiteConsensus"/>). The composition-only members (TOP-IDP window, Kyte-Doolittle hydropathy,
+/// Shannon entropy) use no evolutionary information; the model-based members run the published parameters,
+/// which for IUPred2A/3 and MoRFchibi are the caller's licensed copies (not bundled).</para>
 ///
 /// <para><b>Expected accuracy.</b>
 /// TOP-IDP is a single-residue scale: Campen et al. (2008, PMC2676888) report an area-ratio value
 /// (ARV) of 0.761 for order/disorder discrimination on 21-residue windows, against 0.687 for the
-/// best of 517 previously published scales (the paper reports no AUC). For comparison:
-/// IUPred2A (Mészáros et al. 2018, NAR 46:W315-W320, PMID 29860432) — AUC ≈ 0.75-0.80;
-/// flDPnn (Hu et al. 2021, NAR 49:e80, PMID 34023900) — AUC ≈ 0.85-0.90;
-/// Critical Assessment of Intrinsic Disorder (CAID) benchmark
-/// (Necci et al. 2021, Nat Methods 18:472-481, PMID 33875884) provides
-/// community-wide accuracy comparisons.</para>
+/// best of 517 previously published scales (the paper reports no AUC). No AUC range is quoted here for the other
+/// predictors: the community-wide comparison (CAID, Necci et al. 2021, Nat Methods 18:472-481, PMID 33875884)
+/// gives its AUC and Fmax values in figures only, per benchmark data set (DisProt, DisProt-PDB, DisProt-Binding),
+/// and they are not reproduced in this library.</para>
 ///
 /// <para><b>Low complexity (SEG).</b>
 /// <see cref="PredictLowComplexityRegions"/> is the full SEG algorithm of Wootton &amp; Federhen (1993, 1996):
@@ -52,11 +53,10 @@ namespace Seqeron.Genomics.Analysis;
 /// are supplied by the caller.</para>
 ///
 /// <para><b>Recommended use.</b>
-/// Suitable for educational purposes, demonstration, and coarse first-pass screening.
-/// For publication-grade or clinical annotation, use IUPred2A, MobiDB-lite
-/// (Necci et al. 2017, Bioinformatics 33:1765-1767, PMID 28130230), or an
-/// ML model trained and validated on DisProt (Hatos et al. 2020, NAR 48:D269-D276,
-/// PMID 31713636).</para>
+/// The TOP-IDP window and the composition profiles are coarse first-pass screens. For publication-grade or clinical
+/// annotation use the model-based members with the original parameters, the MobiDB-lite consensus
+/// (Necci et al. 2017, Bioinformatics 33:1765-1767, PMID 28130230), or curated DisProt annotations
+/// (Hatos et al. 2020, NAR 48:D269-D276, PMID 31713636).</para>
 /// </remarks>
 public static partial class DisorderPredictor
 {
@@ -947,22 +947,57 @@ public static partial class DisorderPredictor
     {
         ArgumentNullException.ThrowIfNull(sequence);
         ArgumentOutOfRangeException.ThrowIfLessThan(triggerWindow, 1);
-        return PredictLowComplexityRegionsCore(sequence, triggerWindow, triggerThreshold, extensionThreshold, minLength);
+        return PredictLowComplexityRegions(sequence, Seqeron.Genomics.Alignment.SegOptions.NcbiSeg with
+        {
+            Window = triggerWindow,
+            Locut = triggerThreshold,
+            Hicut = extensionThreshold,
+        }, minLength);
     }
 
-    private static IEnumerable<(int Start, int End, string Type)> PredictLowComplexityRegionsCore(
-        string sequence, int triggerWindow, double triggerThreshold, double extensionThreshold, int minLength)
+    /// <summary>
+    /// SEG low-complexity regions of a protein with every setting of the segmentation exposed
+    /// (<see cref="Seqeron.Genomics.Alignment.SegOptions"/>): window, K1, K2, trim limit (<c>seg -t</c>), the limit on non-standard
+    /// residues, the minimum high-complexity length (<c>seg -m</c>), overlap merging (<c>seg -o</c> when off) and the program to
+    /// reproduce (<see cref="Seqeron.Genomics.Alignment.SegCompatibility"/>).
+    /// </summary>
+    /// <remarks>
+    /// <para>Same segmentation core as <see cref="PredictLowComplexityRegions(string, int, double, double, int)"/>
+    /// (<see cref="Seqeron.Genomics.Alignment.BlastSeg.FindSegments(byte[], Seqeron.Genomics.Alignment.SegOptions)"/>), which equals this
+    /// overload with <see cref="Seqeron.Genomics.Alignment.SegOptions.NcbiSeg"/> (the settings and arithmetic of the original
+    /// <c>seg</c>); <c>ProteinMotifFinder.FindLowComplexityRegions(string, SegOptions)</c> runs the same algorithm with the BLAST+
+    /// <c>segmasker</c> defaults (the defaults of <see cref="Seqeron.Genomics.Alignment.SegOptions"/> itself) and reports each region's
+    /// entropy instead of its dominant-residue label. With <c>MergeOverlaps = false</c> the raw segments may overlap; they are ordered by start.</para>
+    /// Source: Wootton &amp; Federhen (1993, 1996); <c>seg.c</c>/<c>genwin.c</c> (ncbi-seg 0.0.20000620, options <c>-t -m -o</c>);
+    ///         <c>blast_seg.c</c> (NCBI BLAST+).
+    /// </remarks>
+    /// <param name="sequence">Protein sequence (ASCII case-insensitive).</param>
+    /// <param name="options">SEG settings; <see cref="Seqeron.Genomics.Alignment.SegOptions.NcbiSeg"/> reproduces the overload with window, K1, K2.</param>
+    /// <param name="minLength">Report only segments of at least this length (default 1 = all SEG segments).</param>
+    /// <returns>(Start, End, Type) segments ordered by start, 0-based inclusive coordinates.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> or <paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A setting of <paramref name="options"/> is out of range.</exception>
+    public static IEnumerable<(int Start, int End, string Type)> PredictLowComplexityRegions(
+        string sequence,
+        Seqeron.Genomics.Alignment.SegOptions options,
+        int minLength = 1)
     {
-        sequence = SequenceCase.ToUpperAscii(sequence);
-        var segments = Seqeron.Genomics.Alignment.BlastSeg.FindSegmentsNcbiSeg(
-            Seqeron.Genomics.Alignment.BlastCompositionAdjustment.Encode(sequence),
-            triggerWindow, triggerThreshold, extensionThreshold);
+        ArgumentNullException.ThrowIfNull(sequence);
+        ArgumentNullException.ThrowIfNull(options);
+        string upper = SequenceCase.ToUpperAscii(sequence);
+        var segments = Seqeron.Genomics.Alignment.BlastSeg.FindSegments(
+            Seqeron.Genomics.Alignment.BlastCompositionAdjustment.Encode(upper), options);
+        return ClassifySegments(upper, segments, minLength);
+    }
 
+    private static IEnumerable<(int Start, int End, string Type)> ClassifySegments(
+        string upper, List<(int Begin, int End)> segments, int minLength)
+    {
         foreach (var (start, end) in segments)
         {
             int length = end - start + 1;
             if (length >= minLength)
-                yield return (start, end, ClassifyLowComplexityType(sequence, start, length));
+                yield return (start, end, ClassifyLowComplexityType(upper, start, length));
         }
     }
 
@@ -1926,91 +1961,17 @@ public static partial class DisorderPredictor
         _ => scores
     };
 
-    // Hat matrices of the least-squares polynomial fit over a window, keyed by (window, order).
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int, int), double[,]> SavgolHatCache = new();
-
     /// <summary>
-    /// <c>scipy.signal.savgol_filter(x, window, order)</c> with the default <c>mode='interp'</c> and <c>deriv=0</c>:
-    /// the fitted polynomial value at the centre of each full window, and for the half-window at each end the value of one
-    /// polynomial fitted to the first / last <paramref name="window"/> points.
+    /// <c>scipy.signal.savgol_filter(x, window, order)</c> (default <c>mode='interp'</c>, <c>deriv=0</c>), through the canonical
+    /// <see cref="StatisticsHelper.SavitzkyGolayFilter"/>.
     /// </summary>
     private static double[] SavitzkyGolay(double[] x, int window, int order)
     {
-        int n = x.Length;
-        if (n < window)
+        if (x.Length < window)
             throw new ArgumentException(
-                $"Savitzky–Golay smoothing (IUPred3 'medium') needs at least {window} residues, got {n} " +
+                $"Savitzky–Golay smoothing (IUPred3 'medium') needs at least {window} residues, got {x.Length} " +
                 "(scipy: 'window_length must be less than or equal to the size of x').", nameof(x));
-
-        var hat = SavgolHatCache.GetOrAdd((window, order), key => BuildPolynomialHatMatrix(key.Item1, key.Item2));
-        int half = window / 2;
-        var y = new double[n];
-        for (int i = half; i < n - half; i++)
-        {
-            double sum = 0;
-            for (int k = 0; k < window; k++)
-                sum += hat[half, k] * x[i - half + k];
-            y[i] = sum;
-        }
-        for (int i = 0; i < half; i++)
-        {
-            double left = 0, right = 0;
-            for (int k = 0; k < window; k++)
-            {
-                left += hat[i, k] * x[k];
-                right += hat[window - half + i, k] * x[n - window + k];
-            }
-            y[i] = left;
-            y[n - half + i] = right;
-        }
-        return y;
-    }
-
-    /// <summary>
-    /// Projection matrix H = Q·Qᵀ of the least-squares polynomial fit of degree <paramref name="order"/> to
-    /// <paramref name="window"/> equally spaced points (row i = coefficients of the fitted value at point i); Q from a
-    /// twice-orthogonalised Gram–Schmidt of the scaled Vandermonde matrix.
-    /// </summary>
-    private static double[,] BuildPolynomialHatMatrix(int window, int order)
-    {
-        int cols = order + 1;
-        var q = new double[window, cols];
-        double centre = (window - 1) / 2.0;
-        for (int i = 0; i < window; i++)
-        {
-            double t = (i - centre) / centre;
-            double power = 1;
-            for (int j = 0; j < cols; j++)
-            {
-                q[i, j] = power;
-                power *= t;
-            }
-        }
-        for (int j = 0; j < cols; j++)
-        {
-            for (int pass = 0; pass < 2; pass++)
-            {
-                for (int m = 0; m < j; m++)
-                {
-                    double dot = 0;
-                    for (int i = 0; i < window; i++) dot += q[i, j] * q[i, m];
-                    for (int i = 0; i < window; i++) q[i, j] -= dot * q[i, m];
-                }
-            }
-            double norm = 0;
-            for (int i = 0; i < window; i++) norm += q[i, j] * q[i, j];
-            norm = Math.Sqrt(norm);
-            for (int i = 0; i < window; i++) q[i, j] /= norm;
-        }
-        var hat = new double[window, window];
-        for (int i = 0; i < window; i++)
-            for (int k = 0; k < window; k++)
-            {
-                double sum = 0;
-                for (int j = 0; j < cols; j++) sum += q[i, j] * q[k, j];
-                hat[i, k] = sum;
-            }
-        return hat;
+        return StatisticsHelper.SavitzkyGolayFilter(x, window / 2, window / 2, order, 0, SavitzkyGolayEdgeMode.Interp);
     }
 
     #endregion
