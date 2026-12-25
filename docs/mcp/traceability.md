@@ -121,6 +121,8 @@
 | fold_mirna_duplex | Annotation | MiRnaAnalyzer.FoldMiRnaDuplex | Annotation/MiRnaAnalyzer.cs#L673 | 5/5 | ✓ | ✓ | Ready |
 | predict_drosha_dicer_cleavage | Annotation | MiRnaAnalyzer.PredictDroshaDicerCleavage | Annotation/MiRnaAnalyzer.cs#L3094 | 5/5 | ✓ | ✓ | Ready |
 | find_centered_sites | Annotation | MiRnaAnalyzer.FindCenteredSites | Annotation/MiRnaAnalyzer.GrimsonContext.cs#L170 | 4/4 | ✓ | ✓ | Ready |
+| find_three_prime_compensatory_sites | Annotation | MiRnaAnalyzer.FindThreePrimeCompensatorySites | Annotation/MiRnaAnalyzer.GrimsonContext.cs#L303 | 4/4 | ✓ | ✓ | Ready |
+| analyze_hairpindex | Annotation | MiRnaAnalyzer.AnalyzeHairpIndex | Annotation/MiRnaAnalyzer.HairpIndex.cs#L101 | 3/3 | ✓ | ✓ | Ready |
 | score_target_site_grimson | Annotation | MiRnaAnalyzer.ScoreTargetSiteGrimson | Annotation/MiRnaAnalyzer.GrimsonContext.cs#L75 | 9/9 | ✓ | ✓ | Ready |
 | score_target_site_context_plus_plus | Annotation | MiRnaAnalyzer.ScoreTargetSiteContextPlusPlus | Annotation/MiRnaAnalyzer.cs#L1122 | 10/10 | ✓ | ✓ | Ready |
 | compute_ta_3utr | Annotation | MiRnaAnalyzer.ComputeTa3Utr | Annotation/MiRnaAnalyzer.cs#L1343 | 4/4 | ✓ | ✓ | Ready |

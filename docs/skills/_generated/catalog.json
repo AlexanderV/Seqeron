@@ -1883,6 +1883,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L448"
   },
   {
+    "tool": "analyze_hairpindex",
+    "server": "Annotation",
+    "methodId": "MiRnaAnalyzer.AnalyzeHairpIndex",
+    "docPath": "docs/mcp/tools/annotation/analyze_hairpindex.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.HairpIndex.cs#L101"
+  },
+  {
     "tool": "analyze_target_context",
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.AnalyzeTargetContext",
@@ -2602,6 +2609,13 @@
     "methodId": "MiRnaAnalyzer.FindTargetScanSiteGroups",
     "docPath": "docs/mcp/tools/annotation/find_targetscan_site_groups.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.TargetScanConservation.cs#L140"
+  },
+  {
+    "tool": "find_three_prime_compensatory_sites",
+    "server": "Annotation",
+    "methodId": "MiRnaAnalyzer.FindThreePrimeCompensatorySites",
+    "docPath": "docs/mcp/tools/annotation/find_three_prime_compensatory_sites.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.GrimsonContext.cs#L303"
   },
   {
     "tool": "fisher_exact_test",
