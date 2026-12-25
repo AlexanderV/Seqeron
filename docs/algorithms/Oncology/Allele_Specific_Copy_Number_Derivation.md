@@ -344,7 +344,7 @@ mirrored about 0.5 (ascat.aspcf `ifelse(b > 0.5, b, 1 − b)`) during segmentati
 - `OncologyAnalyzer.EvaluatePurityPloidy(...)`: ASCAT rho_manual/psi_manual path.
 - `OncologyAnalyzer.FitPurityPloidyFromAspcf(...)` / `TryFitPurityPloidyFromAspcf(...)` / `EvaluatePurityPloidyFromAspcf(...)`: runASCAT on a germline-aware `AspcfSegmentation` (homozygous segments, all-probe ploidy; B24 F37).
 - `AscatSexModel` / `AscatGender` + an `AscatSexModel` overload of each of the six fit entry points above: runASCAT `gender` / `X_nonPAR` (B24 F38).
-- `AscatMaleXGenotyping(sexModel, seed?, germlineBaf?)` with `SegmentAlleleSpecificAspcf(loci, germlineHeterozygous, maleX, penalty)` and `AsMultiPcfOptions.MaleXGenotyping`: the male `X_nonPAR` germline re-genotyping of `ascat.aspcf` / `ascat.asmultipcf` (`set.seed(seed)`; `rank(DIST, ties.method = "random")` with germline BAF, `sample()` without), reusing the private `RMersenneTwister` (B24 F58). `SegmentAlleleSpecificAspcfSamples(samples, seed?, penalty)` (`AspcfSampleInput`: loci, genotypes, per-sample `SexModel` / `GermlineBaf`): `ascat.aspcf` over several samples after one `set.seed`, the re-genotyping draws continuing on one R stream from male sample to male sample (B24 F65).
+- `AscatMaleXGenotyping(sexModel, seed?, germlineBaf?)` with `SegmentAlleleSpecificAspcf(loci, germlineHeterozygous, maleX, penalty)` and `AsMultiPcfOptions.MaleXGenotyping`: the male `X_nonPAR` germline re-genotyping of `ascat.aspcf` / `ascat.asmultipcf` (`set.seed(seed)`; `rank(DIST, ties.method = "random")` with germline BAF, `sample()` without), reusing the private `RDefaultRandom` (B24 F58). `SegmentAlleleSpecificAspcfSamples(samples, seed?, penalty)` (`AspcfSampleInput`: loci, genotypes, per-sample `SexModel` / `GermlineBaf`): `ascat.aspcf` over several samples after one `set.seed`, the re-genotyping draws continuing on one R stream from male sample to male sample (B24 F65).
 - `OncologyAnalyzer.DeriveMultiplicity(...)`: McGranahan multiplicity (rounded, clamped).
 - `OncologyAnalyzer.FitSubclonalCopyNumber(...)`: Battenberg `determine_copynumber` (nearest edge, τ, maxdist).
 - `OncologyAnalyzer.FitSubclonalCopyNumberWithSnpTest(SubclonalSegmentSnpBafs[], ρ, ψ, γ, siglevel = 0.05, maxdist = 0.01)` →
@@ -356,7 +356,7 @@ mirrored about 0.5 (ascat.aspcf `ifelse(b > 0.5, b, 1 − b)`) during segmentati
   `OncologyAnalyzer.BuildBattenbergSegments(rows, LogRProbe[])` → `SubclonalSegmentSnpBafs[]` (B24 F40).
 - `OncologyAnalyzer.FitSubclonalCopyNumberWithBootstrap(SubclonalSegmentSnpBafs[], ρ, ψ, seed, γ, siglevel, maxdist,
   permutations = 1000)` → `BattenbergSegmentCall` (Fit = solution A, pval, BAF l, ntot, `BattenbergSubclonalSolution` A–F
-  with SDfrac / SDfrac_BS / frac1_0.025 / frac1_0.975); private `RMersenneTwister` = R's default RNG (B24 F41).
+  with SDfrac / SDfrac_BS / frac1_0.025 / frac1_0.975); private `RDefaultRandom` = R's default RNG (B24 F41).
 - `OncologyAnalyzer.MergeBattenbergSegments(calls, rows, LogRProbe[], ρ, ψ, γ, bafOption)` → `BattenbergSegmentMerge`
   (`BattenbergMergedSegment` rows + updated `BAFsegmented`) and `OncologyAnalyzer.MaskHighCopyNumberSegments(calls, rows,
   maxAllowedState = 250)` → `BattenbergHighCopyNumberMask` (`BattenbergSegmentCall.IsMasked`, masked rows,

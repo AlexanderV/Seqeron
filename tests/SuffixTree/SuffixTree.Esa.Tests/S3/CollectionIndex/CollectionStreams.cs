@@ -8,7 +8,7 @@ namespace SuffixTree.Esa.Tests.S3.CollectionQueries;
 internal static class CollectionStreams
 {
     /// <summary>Every <c>containerEvery</c>-th case is also run over an opened container (0: none).</summary>
-    internal const int ContainerEveryDefault = 25;
+    internal const int ContainerEveryDefault = 50;
 
     /// <summary>The patterns that the stream of S3.1 does not give: a palindrome, a one-letter pattern, a window of the first non-empty document, a letter that is in no text and a pattern that holds the separator.</summary>
     internal static string[] ExtraPatterns(IReadOnlyList<string> docs, int kind)
@@ -148,6 +148,47 @@ internal static class CollectionStreams
     }
 
     /// <summary>The legacy container: count and locate through the border filter against the oracle (the hits of each document scanned alone, the occurrences of the concatenation that lie inside one document, the twin that scans each document).</summary>
+    /// <summary>Row R17: the containers of both kinds (separated: built with the separator; legacy: no separator) answer like the in-memory form: count, locate, listing and counting of the documents, and for the separated ones the k-common substrings, on <paramref name="cases"/> collections of each kind (small ones: the cost is the build of the container).</summary>
+    internal static void ContainersOfBothKinds(int cases, ulong seed, string stage)
+    {
+        var separated = new Tally();
+        var legacy = new Tally();
+        using var dir = new TempDir();
+        int separatedBuilt = 0, legacyBuilt = 0;
+        foreach (CollectionCase c in S3Cases.CollectionCases(seed, cases * 3, 24))
+        {
+            if (separatedBuilt >= cases && legacyBuilt >= cases) break;
+            int kind = (int)(c.Index % CollectionAlphabets.Kinds);
+            string[] docs = CollectionAlphabets.Convert(c.Documents, kind, c.Index);
+            if (!docs.Any(d => d.Length > 0)) continue;
+            string[] patterns = [.. CollectionAlphabets.Convert(c.Patterns, kind, c.Index).Take(6), .. ExtraPatterns(docs, kind).Take(2)];
+            if (separatedBuilt < cases)
+            {
+                using ContainerCollection cc = ContainerCollection.Of(dir, docs, '#', (int)c.Index, "ob" + c.Index);
+                CollectionChecks.CountAndLocate(separated, cc.Index, cc.Layout, patterns, kind, c + " [separated container]");
+                if (separatedBuilt % 4 == 0) CollectionChecks.ListingAndCounting(separated, cc.Index, cc.Layout, patterns, kind, c + " [separated container]");
+                if (separatedBuilt % 20 == 0) CollectionChecks.KCommon(separated, cc.Index, docs, againstCore: true, c + " [separated container]");
+                separatedBuilt++;
+            }
+
+            if (legacyBuilt < cases)
+            {
+                using ContainerCollection lc = ContainerCollection.Of(dir, docs, null, (int)c.Index, "ol" + c.Index);
+                Assert.That(lc.Index.IsLegacy, Is.True);
+                string[] plain = [.. patterns.Where(p => !p.Contains('#'))];
+                CollectionChecks.CountAndLocate(legacy, lc.Index, lc.Layout, plain, kind, c + " [legacy container]");
+                if (legacyBuilt % 4 == 0) CollectionChecks.ListingAndCounting(legacy, lc.Index, lc.Layout, plain, kind, c + " [legacy container]");
+                legacyBuilt++;
+            }
+        }
+
+        TestContext.Out.WriteLine($"S37-REPORT definition=ContainersOfBothKinds stage={stage} separated_collections={separatedBuilt} legacy_collections={legacyBuilt}");
+        CollectionChecks.Report("ContainersOfBothKinds", stage, "separated", separated);
+        CollectionChecks.Report("ContainersOfBothKinds", stage, "legacy", legacy);
+        Assert.That(separated.Differences + legacy.Differences, Is.Zero, separated.First ?? legacy.First);
+        Assert.That((separatedBuilt, legacyBuilt), Is.EqualTo((cases, cases)), "the generator gave enough collections with a letter in them");
+    }
+
     internal static void LegacyCountLocate(int cases, ulong seed, string stage, int containerEvery)
     {
         var memory = new Tally();
