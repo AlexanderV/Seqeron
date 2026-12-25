@@ -571,4 +571,89 @@ public class CollectionIndexEdgeTests
 
         for (long q = 1; q <= 3; q++) Assert.That(k.Length(q), Is.GreaterThanOrEqualTo(0), $"q = {q} is in range");
     }
+
+    [Test]
+    public void APatternLongerThanTheLastDocument_IsCountedInALegacyCollection_WhereTheSliceIsLargerThanTheBorderZones()
+    {
+        // the slice of AAAA (10 occurrences) is larger than the zones (3 letters of the one border), so the count subtracts the occurrences that cross the border; the zone reaches
+        // the end of the text, where the pattern would run past it
+        string[] docs = [new string('A', 10), "AA"];
+        using MemoryCollection legacy = MemoryCollection.Of(docs, null);
+        foreach (string pattern in new[] { "AAAA", "AAAAA", "AAAAAAAAAAAAA", "AAC", "AAAAAAAAAAAAAAAA", "A", "AA" })
+        {
+            var expected = new List<(long Document, long Offset)>();
+            for (int d = 0; d < docs.Length; d++)
+            {
+                for (int at = 0; at + pattern.Length <= docs[d].Length; at++)
+                {
+                    if (string.CompareOrdinal(docs[d], at, pattern, 0, pattern.Length) == 0) expected.Add((d, at));
+                }
+            }
+
+            Assert.That(legacy.Index.LongCount(pattern, StrandMode.Forward, Dna), Is.EqualTo(expected.Count), pattern);
+            List<CollectionHit> located = CollectionChecks.LocateAll(legacy.Index, pattern, StrandMode.Forward, Dna, 3);
+            Assert.That(located.Select(h => (h.Document, h.Offset)).Order().ToArray(), Is.EqualTo(expected.ToArray()), pattern);
+        }
+
+        Assert.That(legacy.Index.LongCount("AAAA", StrandMode.Forward, Dna), Is.EqualTo(7), "a document of 10 letters holds 7 and the one of 2 letters none");
+    }
+
+    [Test]
+    public void TheStringsOfKCommon_AreOrderedOrdinally_AndTwoStringsThatDifferInTheCaseAreTwoStrings()
+    {
+        using MemoryCollection mc = MemoryCollection.Of(["abZAB", "ABYab"], '#');
+        KCommonSubstrings k = mc.Index.KCommon();
+        Assert.That(k.Length(2), Is.EqualTo(2));
+        Assert.That(k.Substrings(2), Is.EqualTo(new[] { "AB", "ab" }), "ordinal order: the capitals come first, and both strings are kept");
+    }
+
+    [Test]
+    public void AQueryWithALetterThatHasNoComplement_IsRefusedByName_BeforeALegacyContainerIsRefusedTheWalk()
+    {
+        using MemoryCollection legacy = MemoryCollection.Of(["ACGT", "GGA"], null);
+        var ms = new MsStrandListSink([]);
+        var sink = new MatchCountSink();
+        foreach (StrandMode mode in new[] { StrandMode.Reverse, StrandMode.Both })
+        {
+            Assert.That(Assert.Throws<ArgumentException>(() => legacy.Index.StreamMatchingStatistics("ACZT", mode, Dna, ref ms))!.ParamName, Is.EqualTo("query"), $"{mode}: the argument is refused before the container is");
+            Assert.That(Assert.Throws<ArgumentException>(() => legacy.Index.FindMaximalExactMatches("ACZT", 1, mode, Dna, ref sink))!.ParamName, Is.EqualTo("query"), $"{mode}");
+            Assert.That(Assert.Throws<ArgumentException>(() => legacy.Index.FindMaximalUniqueMatches("ACZT", 1, mode, Dna, MumUniqueness.Both, ref sink))!.ParamName, Is.EqualTo("query"), $"{mode}");
+        }
+
+        Assert.Throws<NotSupportedException>(() => legacy.Index.StreamMatchingStatistics("ACZT", StrandMode.Forward, Dna, ref ms), "Forward needs no complement: the container is what is refused");
+        Assert.Throws<NotSupportedException>(() => legacy.Index.StreamMatchingStatistics("ACGT", StrandMode.Both, Dna, ref ms));
+        Assert.Throws<NotSupportedException>(() => legacy.Index.FindMaximalExactMatches("ACGT", 1, StrandMode.Both, Dna, ref sink));
+        Assert.Throws<NotSupportedException>(() => legacy.Index.FindMaximalUniqueMatches("ACGT", 1, StrandMode.Both, Dna, MumUniqueness.Both, ref sink));
+    }
+
+    [Test]
+    public void AStructSinkThatHoldsItsStateInItself_ReceivesTheMatches_OfTheMemWalkAndOfTheMumWalk()
+    {
+        var rng = new SplitMix64(0x5337_2003UL);
+        string[] docs = [S3Random.Word(rng, "ACGT", 300), S3Random.Word(rng, "ACGT", 200), S3Random.Word(rng, "ACGT", 250)];
+        using MemoryCollection mc = MemoryCollection.Of(docs, '#');
+        string query = string.Concat(docs[1].AsSpan(20, 40), "TTTT", docs[2].AsSpan(100, 30));
+        string reverse = new([.. query.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' })]);
+        foreach (StrandMode mode in CollectionChecks.Modes)
+        {
+            string q = mode == StrandMode.Reverse ? reverse : query;
+            var mems = new List<CollectionMatch>();
+            var memList = new MatchListSink(mems);
+            mc.Index.FindMaximalExactMatches(q, 12, mode, Dna, ref memList);
+            var memValue = new MatchCountSink();
+            mc.Index.FindMaximalExactMatches(q, 12, mode, Dna, ref memValue);
+            Assert.That(mems.Count, Is.GreaterThan(0), $"{mode}: the query holds a stretch of document 1 and one of document 2");
+            Assert.That((memValue.Matches, memValue.Sum), Is.EqualTo(((long)mems.Count, mems.Sum(m => m.Length + m.Document + m.Offset))), $"{mode}: the MEM sink");
+            foreach (MumUniqueness uniqueness in new[] { MumUniqueness.Both, MumUniqueness.Reference })
+            {
+                var mums = new List<CollectionMatch>();
+                var mumList = new MatchListSink(mums);
+                mc.Index.FindMaximalUniqueMatches(q, 12, mode, Dna, uniqueness, ref mumList);
+                var mumValue = new MatchCountSink();
+                mc.Index.FindMaximalUniqueMatches(q, 12, mode, Dna, uniqueness, ref mumValue);
+                Assert.That(mums.Count, Is.GreaterThan(0), $"{mode} {uniqueness}: a stretch of 40 random letters is unique");
+                Assert.That((mumValue.Matches, mumValue.Sum), Is.EqualTo(((long)mums.Count, mums.Sum(m => m.Length + m.Document + m.Offset))), $"{mode} {uniqueness}: the MUM sink");
+            }
+        }
+    }
 }
