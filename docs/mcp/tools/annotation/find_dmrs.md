@@ -56,6 +56,11 @@ windows every q is ≈ 0); use `BH` for small inputs.
 | `minSamplesPerGroup` | integer | No | Replicates: `min.per.group` (default all samples) |
 | `covariates` | array of arrays | No | Replicates: numeric covariates, one row per sample, controls first |
 | `context` | string | No | `none` (default, all sites), `CpG`, `CHG` or `CHH`: keep only sites of that type (methylKit `methRead(context=)`) before de-duplication, strand pooling and tiling |
+| `minCoverage` | number | No | methylKit `filterByCoverage` `lo.count`, per sample before tiling: drop sites with coverage below this (default off) |
+| `lowCoveragePercentile` | number | No | `lo.perc` in [0,100] (overrides `minCoverage`; R `quantile` type 7) |
+| `maxCoverage` | number | No | `hi.count`: drop sites with coverage at or above this (exclusive) |
+| `highCoveragePercentile` | number | No | `hi.perc` in [0,100], e.g. 99.9 (overrides `maxCoverage`) |
+| `normalizeCoverage` | string | No | methylKit `normalizeCoverage` across samples after the filter: `none` (default), `median`, `mean` |
 
 ## Output Schema
 

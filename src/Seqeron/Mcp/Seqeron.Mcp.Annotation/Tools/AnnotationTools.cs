@@ -1295,7 +1295,7 @@ public partial class AnnotationTools
 
     /// <summary>Identify differentially methylated regions between two groups of samples.</summary>
     [McpServerTool(Name = "find_dmrs", Title = "Epigenetics — Find DMRs", ReadOnly = true)]
-    [Description("Identify differentially methylated regions (DMRs) with the methylKit pipeline: tiling windows (optionally overlapping, stepSize) of pooled read counts per sample, then for one sample per group two-sided Fisher's exact test (or mid-p), and with replicates (additionalControlSamples / additionalTreatmentSamples) logistic regression with optional covariates and overdispersion correction; optionally restricted to one cytosine context (CpG/CHG/CHH, methRead context); p-values are adjusted (SLIM default) and windows filtered by q-value, methylation difference and direction.")]
+    [Description("Identify differentially methylated regions (DMRs) with the methylKit pipeline: tiling windows (optionally overlapping, stepSize) of pooled read counts per sample, then for one sample per group two-sided Fisher's exact test (or mid-p), and with replicates (additionalControlSamples / additionalTreatmentSamples) logistic regression with optional covariates and overdispersion correction; optionally restricted to one cytosine context (CpG/CHG/CHH, methRead context) and pre-processed per sample with methylKit filterByCoverage (minCoverage / lowCoveragePercentile / maxCoverage / highCoveragePercentile) and normalizeCoverage (median / mean) before tiling; p-values are adjusted (SLIM default) and windows filtered by q-value, methylation difference and direction.")]
     public static FindDmrsResult FindDmrs(
         [Description("Methylation sites for sample 1 (control)")] IReadOnlyList<MethylationSiteDto> sample1,
         [Description("Methylation sites for sample 2 (treatment)")] IReadOnlyList<MethylationSiteDto> sample2,
@@ -1315,7 +1315,12 @@ public partial class AnnotationTools
         [Description("Replicates: definition of the difference, 'wmean' (default), 'mean' or 'predicted'")] string effect = "wmean",
         [Description("Replicates: minimum samples per group covering a window (methylKit min.per.group); omit to require all")] int? minSamplesPerGroup = null,
         [Description("Replicates: numeric covariates, one row per sample, all control samples first")] IReadOnlyList<IReadOnlyList<double>>? covariates = null,
-        [Description("Cytosine context to analyse (methylKit methRead context): 'CpG', 'CHG' or 'CHH' keeps only sites of that type; 'none' (default) keeps all")] string context = "none")
+        [Description("Cytosine context to analyse (methylKit methRead context): 'CpG', 'CHG' or 'CHH' keeps only sites of that type; 'none' (default) keeps all")] string context = "none",
+        [Description("methylKit filterByCoverage lo.count, per sample before tiling: drop sites with coverage below this; omit = off")] double? minCoverage = null,
+        [Description("methylKit filterByCoverage lo.perc in [0,100] (overrides minCoverage); omit = off")] double? lowCoveragePercentile = null,
+        [Description("methylKit filterByCoverage hi.count: drop sites with coverage at or above this; omit = off")] double? maxCoverage = null,
+        [Description("methylKit filterByCoverage hi.perc in [0,100] (e.g. 99.9; overrides maxCoverage); omit = off")] double? highCoveragePercentile = null,
+        [Description("methylKit normalizeCoverage across samples after the filter: 'none' (default), 'median' or 'mean'")] string normalizeCoverage = "none")
     {
         ArgumentNullException.ThrowIfNull(sample1);
         ArgumentNullException.ThrowIfNull(sample2);
@@ -1361,6 +1366,14 @@ public partial class AnnotationTools
                 ("predicted", EpigeneticsAnalyzer.DmrEffect.Predicted)),
             MinSamplesPerGroup = minSamplesPerGroup,
             Covariates = covariates,
+            MinCoverage = minCoverage,
+            LowCoveragePercentile = lowCoveragePercentile,
+            HighCoverage = maxCoverage,
+            HighCoveragePercentile = highCoveragePercentile,
+            CoverageNormalization = ParseDmrChoice(normalizeCoverage, nameof(normalizeCoverage),
+                ("none", EpigeneticsAnalyzer.CoverageNormalization.None),
+                ("median", EpigeneticsAnalyzer.CoverageNormalization.Median),
+                ("mean", EpigeneticsAnalyzer.CoverageNormalization.Mean)),
             Context = ParseDmrChoice<EpigeneticsAnalyzer.MethylationType?>(context, nameof(context),
                 ("none", null),
                 ("CpG", EpigeneticsAnalyzer.MethylationType.CpG),

@@ -216,3 +216,8 @@
 
 **In-scope cases:** 25 | **✅:** 25
 
+## 9. Addendum 2026-12-25 (B23 WP24, WP27): chain test
+
+| Test | Part of this unit that it covers | Expected value from |
+|------|----------------------------------|---------------------|
+| `Chain_FromVariantsToTheActiveProcesses_IsThatOfTheReferenceTools` in `OncologyAnalyzer_SignatureChainOracle_Tests` (12 stored cases of `signature_chain_oracle.jsonl.gz`; row M-CH1 of ONCO-SIG-002) | steps 1 and 2 of the chain: called variants to the SBS96 catalog with `total_analyzed`, and the exome-to-genome normalisation of the catalog. The catalog is the input of the extraction, the refit and the bootstrap in the same test | SigProfilerMatrixGenerator 1.6.0 and deconstructSigs 1.9.0, executed |
