@@ -1,0 +1,7 @@
+id	what	file	result	stage	killed by an oracle comparison	failing tests (first three)	seconds
+K22	a compaction that is not done after the first 1024 candidates	CollectionIndex.KCommon.cs	SURVIVED	3	-		157
+K24	an interval of one document is a candidate	CollectionIndex.KCommon.cs	SURVIVED	3	-		136
+K26	the position of a candidate is the right border of the interval	CollectionIndex.KCommon.cs	SURVIVED	3	-		132
+K34	a depth that does not exceed the parent is a candidate	CollectionIndex.KCommon.cs	SURVIVED	3	-		135
+R05	the interval is reported with its own value as its parent	DocumentCounts.cs	SURVIVED	3	-		132
+R06	the interval is reported with the parent that is the next value only	DocumentCounts.cs	SURVIVED	3	-		120

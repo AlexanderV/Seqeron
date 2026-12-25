@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L258",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L263",
   "description": "By default the result is SPAdes contigs.fasta (spades.py): the simplified graph followed by repeat resolution (PathExtend) - of the paired libraries, and for reads of no library the single-read extension of spades.py -s; disableRepeatResolution = true returns before_rr.fasta. SPAdes-style k iteration (previous contigs as coverage-free trusted contigs) with the SPAdes graph simplification defaults: k-mer coverage model (cb auto, mean coverage), tip clipper, buffered parallel bulge remover, erroneous-connection remover, init cleaning, post simplification (self-conjugate disruptor, isolated edges, optional rcec / trusted bound) an optional early tip clipper and, by default, the MismatchCorrection stage after the last k (spades.py turns it off for the other k) (KmerMapper filled by the bulge-remover glue events, reads mapped by the BasicSequenceMapper, MismatchShallNotPass(2)); opt-in topology removers (tec, trec, thorn, multiplicity counting, mfec, ttc), final_tc, dead_end, red, complex tip clipper, relative-coverage component remover (rcc) and complex bulge remover (cbr); with a paired-end library (pairedInsertSize) the SPAdes GapClosing stage (early_gapcloser before the initial cleaning, late_gapcloser after the simplification, for the last k and k >= 55 as spades.py configures it; several libraries run one after the other) closes short gaps between dead-end tips; returns the contigs of the simplified graph of the last k.",
   "inputSchema": {
     "type": "object",
@@ -34,7 +34,7 @@
       },
       "careful": {
         "type": "boolean",
-        "description": "SPAdes --careful configuration: bulge max_relative_coverage 0.5 (default false).",
+        "description": "spades.py --careful; default false: the careful configuration (bulge max_relative_coverage 0.5, init cleaning off on the main iteration) and then the mismatch corrector of spades.py (spades-corrector-core on a bwa mem alignment of all reads to the contigs: substitutions, insertions and deletions are repaired by majority and read-linked votes).",
         "default": false
       },
       "minContigLength": {
@@ -433,14 +433,15 @@
             },
             "type": {
               "type": "string",
-              "description": "paired-end (default) or hq-mate-pairs (--hqmp: raw index not filtered or rounded, not estimated by DistanceEstimation, not used by the gap closer, mate-pair scaffolding in estimate_spades_paths; needs a paired-end library as well)"
+              "description": "paired-end (default) or hq-mate-pairs (--hqmp: raw index not filtered or rounded, not estimated by DistanceEstimation, not used by the gap closer, mate-pair scaffolding in estimate_spades_paths; needs a paired-end library as well) or single (--s1, --s2, ...: readIndices are the reads of this library of its own; insertSize is ignored; paired libraries then need readIndices)"
+            },
+            "separateSingleReads": {
+              "type": "boolean",
+              "description": "The reads of no library are a single-read library of their own (spades.py --s1 next to this paired library) instead of its single reads (-s)."
             }
-          },
-          "required": [
-            "insertSize"
-          ]
+          }
         },
-        "description": "Further paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr|rf|ff|rr), readIndices?} (--pe2, --pe3, ...); the gap closer runs once per library in order. Needs pairedInsertSize. With BayesHammer on, the libraries are corrected jointly and must not share a read (give readIndices)."
+        "description": "Further libraries {insertSize, insertSizeDeviation?, orientation? (fr|rf|ff|rr), readIndices?, type?, separateSingleReads?} after the first (--pe2, ..., hq-mate-pairs, mate-pairs, single = --s1, --s2, ...); the gap closer runs once per paired-end library in order. Needs pairedInsertSize unless every entry is single. With BayesHammer on, the libraries are corrected jointly and must not share a read (give readIndices)."
       },
       "driverIterationSettings": {
         "type": "boolean",
@@ -478,6 +479,16 @@
         "type": "boolean",
         "default": false,
         "description": "spades.py --disable-rr (default false): skip repeat resolution (pair info, distance estimation, PathExtend) and return the simplified graph edges (before_rr.fasta) instead of contigs.fasta."
+      },
+      "pairedSeparateSingleReads": {
+        "type": "boolean",
+        "description": "The reads of no library are a single-read library of their own (spades.py --s1 next to --pe1) instead of the single reads of the first paired-end library (-s, the default).",
+        "default": false
+      },
+      "systemNloptStopRule": {
+        "type": "boolean",
+        "description": "Link the k-mer coverage model against NLopt 2.7.1 x-tolerance (Debian/Ubuntu spades 3.15.5 build) instead of the NLopt bundled with the SPAdes sources (default false); on flat likelihoods the fitted coverage bound can differ.",
+        "default": false
       }
     },
     "required": [

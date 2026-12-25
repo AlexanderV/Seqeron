@@ -179,6 +179,11 @@ public class CollectionLimitsTests
         var documents = new long[4];
         Assert.That(index.ListDocuments("A", StrandMode.Forward, StrandAlphabet.Dna, 0, documents), Is.EqualTo(1), "a collection of exactly 2^23 documents is listed");
         Assert.That(documents[0], Is.EqualTo(0));
+
+        // more than 4,194,304 documents: the lookups go through the map's own search (no locator); position 1 of the text is the separator after document 0 (starts 0, 2, 4, ...), which no hit can be: the map gives it no document
+        InvalidDataException listing = Assert.Throws<InvalidDataException>(() => index.ListDocuments("C", StrandMode.Forward, StrandAlphabet.Dna, 0, documents))!;
+        Assert.That(listing.Message, Does.Contain("text position 1 is not a letter of a document").And.Contain("damaged"), "the map says document -1 for a separator position: " + listing.Message);
+        Assert.Throws<InvalidDataException>(() => index.Locate("C", StrandMode.Forward, StrandAlphabet.Dna, 0, new CollectionHit[2]));
     }
 
     [Test]

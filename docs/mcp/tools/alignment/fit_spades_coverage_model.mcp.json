@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.FitSpadesKmerCoverageModel",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesCoverageModel.cs#L69",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesCoverageModel.cs#L80",
   "description": "SPAdes k-mer coverage model (KMerCoverageModel::Fit + GenomicInfoFiller): EM fit of the (k+1)-mer coverage histogram with a Nelder-Mead M step; returns the erroneous-connection bound ec_bound, the fitted mean coverage, the low threshold and the genome size.",
   "inputSchema": {
     "type": "object",

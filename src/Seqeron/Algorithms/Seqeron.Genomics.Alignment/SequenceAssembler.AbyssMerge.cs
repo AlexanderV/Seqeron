@@ -280,11 +280,49 @@ public static partial class SequenceAssembler
         a[next + 1] = val;
     }
 
-    /// <summary>
-    /// std::partial_sort fallback of the introsort when the depth limit is exhausted; unreachable for the windows MergeContigs sorts (k − 1 &lt; 64
-    /// elements split by the median-of-three pivot), replaced by a plain insertion sort of the range.
-    /// </summary>
-    private static void AbyssHeapSort(int[] a, int first, int last, Func<int, int, bool> comp) => AbyssInsertionSort(a, first, last, comp);
+    /// <summary>The fallback of libstdc++ <c>std::sort</c> when the depth limit is exhausted: <c>make_heap</c> then <c>sort_heap</c>.</summary>
+    private static void AbyssHeapSort(int[] a, int first, int last, Func<int, int, bool> comp)
+    {
+        int length = last - first;
+        for (int parent = (length - 2) / 2; parent >= 0; parent--) AbyssAdjustHeap(a, first, parent, length, a[first + parent], comp);
+        while (last - first > 1)
+        {
+            last--;
+            int value = a[last];
+            a[last] = a[first];
+            AbyssAdjustHeap(a, first, 0, last - first, value, comp);
+        }
+    }
+
+    /// <summary>libstdc++ <c>__adjust_heap</c> and <c>__push_heap</c>.</summary>
+    private static void AbyssAdjustHeap(int[] a, int first, int hole, int length, int value, Func<int, int, bool> comp)
+    {
+        int top = hole, child = hole;
+        while (child < (length - 1) / 2)
+        {
+            child = 2 * (child + 1);
+            if (comp(a[first + child], a[first + child - 1])) child--;
+            a[first + hole] = a[first + child];
+            hole = child;
+        }
+
+        if ((length & 1) == 0 && child == (length - 2) / 2)
+        {
+            child = 2 * (child + 1);
+            a[first + hole] = a[first + child - 1];
+            hole = child - 1;
+        }
+
+        int up = (hole - 1) / 2;
+        while (hole > top && comp(a[first + up], value))
+        {
+            a[first + hole] = a[first + up];
+            hole = up;
+            up = (hole - 1) / 2;
+        }
+
+        a[first + hole] = value;
+    }
 
     // ---------------------------------------------------------------- MergeContigs.cpp mergeContigs
 

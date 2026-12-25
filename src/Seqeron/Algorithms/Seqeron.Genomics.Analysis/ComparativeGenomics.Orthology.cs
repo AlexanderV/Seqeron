@@ -315,8 +315,9 @@ public static partial class ComparativeGenomics
     /// the port of the BLAST procedure that also computes ANIb (<see cref="CalculateANI"/>): query lookup table, scan and
     /// ungapped extension, preliminary and traceback gapped extension over the packed record, containment and endpoint
     /// culling. Residual differences from BLAST+ 2.12.0 (docs/algorithms/Comparative_Genomics/Average_Nucleotide_Identity.md):
-    /// on tandem repeats some additional alignments are reported that BLAST+ does not report (cause not identified), and
-    /// records longer than BLAST+'s chunk size (several million letters) are not split into chunks (not compared).
+    /// a query with ambiguity codes other than N keeps the ungapped λ and K of an unambiguous query (BLAST+ computes them
+    /// from the query composition), and records longer than BLAST+'s chunk size (several million letters) are not split
+    /// into chunks (not compared).
     /// </summary>
     /// <param name="queries">Genes to search (<see cref="Gene.Sequence"/> = nucleotides; genes without a sequence are skipped).</param>
     /// <param name="database">Genes searched.</param>

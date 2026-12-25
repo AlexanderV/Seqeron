@@ -71,8 +71,8 @@ public class SequenceAssembler_DeBruijnSpadesR24b_Tests
         Assert.That(rows.Count(r => Strings(r, "r1").Length > 0), Is.GreaterThanOrEqualTo(20), "corpus guard: -1 -2 -s rows");
         Assert.That(rows.Count(r => r.TryGetProperty("hq", out _)), Is.GreaterThanOrEqualTo(30), "corpus guard: --hqmp with -s rows (two libraries: single-read and mate-pair extenders)");
 
-        // seed 1197: before_rr.fasta itself differs (a bulge tie between two haplotypes in the graph stages, not repeat resolution)
-        Assert.That(Mismatches(rows), Is.EqualTo(new[] { 1197 }));
+        // seed 1197 (two haplotypes) differed until R27a: MismatchCorrection now scans the strand of an edge pair that the reference meets first (lower vertex id)
+        Assert.That(Mismatches(rows), Is.Empty);
     }
 
     [Test]
@@ -141,13 +141,15 @@ public class SequenceAssembler_DeBruijnSpadesR24b_Tests
     }
 
     [Test]
-    public void MatePairsOnly_RepeatResolutionIsNotPorted_DisableRepeatResolutionAssembles()
+    public void MatePairsOnly_TheMatesAreAlsoSingleReads_AndTheGenomeIsAssembled()
     {
-        var reads = Tiled(Random(9, 300), 60, 3);
+        string genome = Random(9, 300);
+        var reads = Tiled(genome, 60, 3);
         if (reads.Count % 2 != 0) reads.RemoveAt(0);
         var library = new SpadesPairedLibrary(200, 20, SpadesLibraryOrientation.ForwardReverse, null, SpadesLibraryType.HighQualityMatePairs);
 
-        Assert.Throws<NotSupportedException>(() => AssembleDeBruijnSpades(reads, new[] { 21 }, pairedLibrary: library));
+        // R27a: spades.py accepts --hqmp1-* alone (HasOnlyMP); the real-binary rows are in SequenceAssembler_DeBruijnSpadesR27a_Tests
+        Assert.That(CanonicalSorted(AssembleDeBruijnSpades(reads, new[] { 21 }, pairedLibrary: library).Contigs), Is.EqualTo(CanonicalSorted(new[] { genome })));
         Assert.That(AssembleDeBruijnSpades(reads, new[] { 21 }, pairedLibrary: library, disableRepeatResolution: true).Contigs, Is.Not.Empty);
     }
 
