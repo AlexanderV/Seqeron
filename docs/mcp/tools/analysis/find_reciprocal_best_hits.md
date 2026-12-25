@@ -24,6 +24,9 @@ unique within a genome.
 - `method: "protein_alignment"`: Moreno-Hagelsieb & Latimer (2008) on amino-acid sequences
   (Smith-Waterman BLOSUM62 as `blastp -use_sw_tback`, with composition-based statistics
   `compositionBasedStatistics`, default 2; best hit by bit score then E-value; `maxEValue`, `minCoverage`).
+  `searchAlgorithm`: `blastp_sw_tback` (default) selects subjects with the word-seeded `blastp` search and aligns them by
+  Smith-Waterman (`blastp -use_sw_tback`); `blastp` uses the X-drop traceback; `exhaustive` aligns every pair (slow).
+  Soft masking (`-seg yes -soft_masking true`, also recommended by the paper) is not offered by the search.
 - `method: "nucleotide_alignment"`: the same rules on nucleotide sequences aligned as `blastn -task blastn`
   (+2/−3, gap 5/2, 11-mer words, both strands, DUST soft masking `dust`); `maxEValue`, `minCoverage`.
 
@@ -47,6 +50,7 @@ unique within a genome.
 | `dust` | boolean | No | BLASTN DUST filtering of the query (soft mask), method 'nucleotide_alignment' only (default true, as blastn). |
 | `hits1To2` | object[] | No | Precomputed hits of genome-1 queries against genome 2, method 'hits' only. |
 | `hits2To1` | object[] | No | Precomputed hits of genome-2 queries against genome 1, method 'hits' only. |
+| `searchAlgorithm` | string | No | Protein search, method 'protein_alignment' only: 'blastp_sw_tback' (default; word-seeded blastp with Smith-Waterman final alignment), 'blastp' (X-drop) or 'exhaustive'. |
 
 A Gene is `{ id, genomeId, start, end, strand, sequence }`.
 

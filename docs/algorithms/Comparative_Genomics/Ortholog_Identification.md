@@ -135,8 +135,9 @@ Null gene lists throw `ArgumentNullException`. Genes whose `Sequence` is null/em
   group; repeated as B1: A1 against A2). They do not say whether the two alignments are resampled jointly (by the column of
   the shared sequence) or independently, how an equal score counts, how a gap unit is scored in a sample, or how many
   samples are drawn. These change the value: see the numbers in [COMPGEN-ORTHO-001-Evidence.md](../../../docs/Evidence/COMPGEN-ORTHO-001-Evidence.md).
-- Further HSPs of a protein pair: the built-in search keeps the best local alignment, whereas InParanoid adds up the
-  non-overlapping HSPs of a pair. Pass BLASTP hits to `FindInParanoidGroupsFromHits` to use them.
+- Soft masking of the query (SEG in the word lookup only; `-seg yes -soft_masking true`, legacy `-F "m S"`): recommended
+  by Moreno-Hagelsieb & Latimer [3] and used by InParanoid's first pass [4], not offered by `BlastProteinSearch` (measured
+  effect in §5.5).
 
 ### 5.4 Deviations and Assumptions
 
@@ -160,12 +161,22 @@ Null gene lists throw `ArgumentNullException`. Genes whose `Sequence` is null/em
 
 ### 6.2 Limitations
 
-Pairwise only (two genomes). The k-mer methods are a heuristic proxy for similarity and never qualify sequences shorter than 5 nt. The alignment methods take amino-acid sequences (translate CDS first) and are exhaustive: cost O(n·m·L²) for n×m proteins of length L (BLAST's seeding heuristics are not used). blastp's results can depend on its seeding: it computes further HSPs of a pair only when seeding found several, and its near-identity test uses the preliminary HSP.
+Pairwise only (two genomes). The k-mer methods are a heuristic proxy for similarity and never qualify sequences shorter than 5 nt. The alignment methods take amino-acid sequences (translate CDS first). Their default search is word-seeded like `blastp`, so it can miss pairs an exhaustive search finds (`ProteinSearchAlgorithm.Exhaustive`, cost O(n·m·L²)).
 
 ### 5.5 Alignment-based methods (added 2026-12-23)
 
-**Search** (`SearchProteinHits`): `blastp -use_sw_tback -comp_based_stats m` (BLOSUM62, gap 11 + k; m = 0..3, default 2 as
-blastp) without the seeding heuristics, for every query-subject pair (`BlastCompositionRedo.ProteinQuery`, a port of
+**Search** (`SearchProteinHits`, `ProteinSearchAlgorithm`; BLOSUM62, gap 11 + k, `-comp_based_stats m` = 0..3, default 2):
+
+| Algorithm | Subjects examined | Alignment | HSPs per pair | blastp analogue |
+|-----------|-------------------|-----------|---------------|-----------------|
+| `BlastpSmithWaterman` (default) | word-seeded search `BlastProteinSearch` (two-hit, gapped X-drop) | Smith-Waterman | all significant non-overlapping ones when seeding found several, else one | `-use_sw_tback` |
+| `Blastp` | the same | X-drop traceback | every HSP | `blastp` |
+| `Exhaustive` (explicit) | every pair | Smith-Waterman | all significant non-overlapping ones | full search |
+
+`BlastpSmithWaterman` is the default because [3] recommends soft filtering with a Smith-Waterman final alignment
+(`-F "m S" -s T`, i.e. `-seg yes -soft_masking true -use_sw_tback`). Soft masking changes only the seeding (alignments use
+the unmasked query) and is not offered, so the query is not filtered (`-seg no`); hard filtering (`-seg yes` alone) is not
+used. `-max_target_seqs` is not applied. Smith-Waterman alignment of a pair (`BlastCompositionRedo.ProteinQuery`, a port of
 `Blast_RedoOneMatchSmithWaterman`, `redo_alignment.c` / `blast_kappa.c` / `smith_waterman.c` [7]):
 
 1. Plain BLOSUM62 Smith-Waterman (BLAST+ table `sm_blosum62.c`; U scored as C, query O as X). Pairs whose Spouge E-value
@@ -189,8 +200,28 @@ score differs from ours, because other preliminary HSPs changed blastp's SEG dec
 aligned span covers ≥ 50 % of at least one of the two proteins [3].
 
 **InParanoid search** [4]: InParanoid 4.1 `do_blast_2pass` (default, `InParanoidOptions.TwoPassBlast`): pass 1 `-C3 -F"m S"`
-selects pairs of at least 40 bits, pass 2 `-C0 -FF` gives their scores and lengths. Off: `do_blast_1pass` (BLASTP default
-`-C2`). Differences from InParanoid's own run: legacy `blastall` heuristics and the summing of HSPs are not reproduced.
+selects, per query, the sequences with at least 40 bits; pass 2 `-C0 -FF` searches those and gives scores and lengths. Off:
+`do_blast_1pass` (BLASTP default `-C2`). As in the script: database size 5,000,000 (`-z`), every subject kept (`-v`, `-b`), and
+`blast_parser.pl` adds up the HSPs of a pair that overlap by at most 5 % of the shorter segment and keep the same order on
+both sequences (`CombineHighScoringPairs`: bit score summed, cut at 40, printed with one decimal; match span = first to last
+HSP; match length = sum). The search is `Blastp` by default (`InParanoidOptions.SearchAlgorithm`). Differences from
+InParanoid's own run: `BlastProteinSearch` follows BLAST+, not legacy `blastall`, and pass 1 is not soft-masked.
+`FindInParanoidGroupsFromHits` combines HSP-level hits that carry `QueryStart` / `SubjectStart` the same way.
+
+**Comparison with blastp 2.12.0** (`tools/review/oracles/B18/protein_search_oracle.py`, 8 random proteome pairs of about
+150 proteins with paralogs, shared domains, long insertions and low complexity; not InParanoid's program):
+
+| Ours vs blastp | pairs (E <= 10) missed / extra | HSPs equal (score, extent, identities) | RBH pairs blastp / found / extra |
+|----------------|-------------------------------|----------------------------------------|----------------------------------|
+| `Blastp` vs `blastp` | 0 / 0 | 5950 of 5950 | 446 / 446 / 1 |
+| `BlastpSmithWaterman` vs `-use_sw_tback` | 0 / 0 | 6449 of 6455 | 440 / 440 / 1 |
+| `Exhaustive` vs `-use_sw_tback` | 0 / 2800 | 6455 of 6455 | 440 / 440 / 1 |
+| `BlastpSmithWaterman` vs `-seg yes -soft_masking true -use_sw_tback` | 0 / 526 | 5885 of 5888 | 438 / 438 / 3 |
+
+The extra RBH pair against unmasked `blastp` is one BLAST+ reports at `-evalue 10` but not at `-evalue 1e-6` (its E-value is
+2e-7): the preliminary stage of BLAST+ drops it, that of `BlastProteinSearch` does not. InParanoid groups built from `blastp`
+hits (the two passes above, soft-masked first pass, combined by an independent transcription of the parser rule) and by
+`FindInParanoidGroups`: 442 and 447 groups, 442 with the same members, 441 with the same score and confidences.
 
 **InParanoid clustering** (rules and defaults of InParanoid 4.1): hits need ≥ 40 bits, match span ≥ 50 % and aligned segments
 ≥ 25 % of both sequences; A→B and B→A scores are averaged (a missing direction counts as 40); seed orthologs are mutual best

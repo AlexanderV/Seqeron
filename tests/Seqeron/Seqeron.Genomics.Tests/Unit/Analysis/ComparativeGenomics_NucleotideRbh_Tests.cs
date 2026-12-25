@@ -137,7 +137,11 @@ public class ComparativeGenomics_NucleotideRbh_Tests
             // g1-h1 has E 4.64e-59 / 2.26e-59, g2-h2 E 4.08e-65 / 2.02e-65.
             Assert.That(FindOrthologsByNucleotideAlignment(Genome1, Genome2, maxEValue: 1e-60)
                 .Select(p => p.Gene1Id), Is.EqualTo(new[] { "g2" }));
-            Assert.That(FindOrthologsByNucleotideAlignment(Genome1, Genome2, minCoverage: 1.01), Is.Empty);
+            // blast_rbh.py accepts a coverage of 0-100 % only; at 1 only fully covered pairs stay.
+            Assert.That(FindOrthologsByNucleotideAlignment(Genome1, Genome2, minCoverage: 1),
+                Is.EqualTo(FindOrthologsByNucleotideAlignment(Genome1, Genome2).Where(p => p.Coverage >= 1)));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => FindOrthologsByNucleotideAlignment(Genome1, Genome2, minCoverage: 1.01));
             Assert.That(FindOrthologsByNucleotideAlignment(Genome1, []), Is.Empty);
         });
     }

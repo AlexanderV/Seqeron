@@ -1,5 +1,7 @@
 using Seqeron.Genomics.Alignment;
 
+using Seqeron.Genomics.Infrastructure;
+
 namespace Seqeron.Genomics.Analysis;
 
 /// <summary>
@@ -64,7 +66,8 @@ public static partial class ComparativeGenomics
     /// search (<c>blastn -ungapped</c>), a variant that ends every match at the first insertion or deletion.
     /// </param>
     /// <returns>ANI as a fraction in [0, 1]; 0 when an input is null/empty or no fragment has a qualifying hit.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="fragmentLength"/> is not positive.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="fragmentLength"/> is not positive, or a cut-off is
+    /// outside [0, 1] or NaN (all ANI methods).</exception>
     public static double CalculateANI(
         string querySequence,
         string referenceSequence,
@@ -73,6 +76,8 @@ public static partial class ComparativeGenomics
         double minAlignableFraction = DefaultAniMinAlignableFraction,
         bool gapped = true)
     {
+        ArgumentGuard.ThrowIfNotFraction(minIdentity);
+        ArgumentGuard.ThrowIfNotFraction(minAlignableFraction);
         if (string.IsNullOrEmpty(querySequence) || string.IsNullOrEmpty(referenceSequence))
             return 0;
 
@@ -101,6 +106,8 @@ public static partial class ComparativeGenomics
         double minAlignableFraction = DefaultAniMinAlignableFraction,
         bool gapped = true)
     {
+        ArgumentGuard.ThrowIfNotFraction(minIdentity);
+        ArgumentGuard.ThrowIfNotFraction(minAlignableFraction);
         ArgumentNullException.ThrowIfNull(querySequences);
         ArgumentNullException.ThrowIfNull(referenceSequences);
         if (fragmentLength <= 0)
@@ -158,6 +165,8 @@ public static partial class ComparativeGenomics
         double minAlignableFraction = DefaultAniMinAlignableFraction,
         bool gapped = true)
     {
+        ArgumentGuard.ThrowIfNotFraction(minIdentity);
+        ArgumentGuard.ThrowIfNotFraction(minAlignableFraction);
         if (string.IsNullOrEmpty(genomeA) || string.IsNullOrEmpty(genomeB))
             return 0;
 
@@ -188,6 +197,8 @@ public static partial class ComparativeGenomics
         double minAlignableFraction = DefaultAniMinAlignableFraction,
         bool gapped = true)
     {
+        ArgumentGuard.ThrowIfNotFraction(minIdentity);
+        ArgumentGuard.ThrowIfNotFraction(minAlignableFraction);
         ArgumentNullException.ThrowIfNull(contigsA);
         ArgumentNullException.ThrowIfNull(contigsB);
         if (contigsA.All(string.IsNullOrEmpty) || contigsB.All(string.IsNullOrEmpty))

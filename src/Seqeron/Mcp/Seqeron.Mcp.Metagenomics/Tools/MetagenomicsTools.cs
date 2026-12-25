@@ -849,13 +849,8 @@ public partial class MetagenomicsTools
             return rows;
         }
 
-        var dict = ToGenomesDict(genomes!);
-        if (dict.Count == 0)
-            return Array.Empty<PanGenomeAnalyzer.GenePresenceRow>();
-        var clusters = PanGenomeAnalyzer
-            .ClusterGenes(dict, identityThreshold, type, emulateCdHitWordFilter, compareBothStrands)
-            .ToList();
-        return PanGenomeAnalyzer.CreatePresenceAbsenceMatrix(dict, clusters).ToList();
+        return PanGenomeAnalyzer.ClusterPresenceAbsence(
+            ToGenomesDict(genomes!), identityThreshold, type, emulateCdHitWordFilter, compareBothStrands);
     }
 
     private static Seqeron.Genomics.Metagenomics.TaxonomyTree ToTaxonomyTree(

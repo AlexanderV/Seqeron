@@ -585,4 +585,59 @@ public class PanGenomeAnalyzer_ClusterGenes_Tests
     }
 
     #endregion
+
+    // cd-hit rejects -c above 1.0 ("invalid clstr threshold"); NaN and negative fractions are no thresholds either.
+    // The check is made at the call, also for empty input and before the result is enumerated.
+    [TestCase(double.NaN)]
+    [TestCase(-0.1)]
+    [TestCase(1.0001)]
+    [TestCase(5)]
+    public void PanGenomeCutoffs_OutOfRange_Throw(double cutoff)
+    {
+        var genomes = Genomes(("g1", new[] { ("a", S) }));
+        var empty = Genomes();
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => PanGenomeAnalyzer.ClusterGenes(genomes, cutoff));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PanGenomeAnalyzer.ConstructPanGenome(genomes, cutoff));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PanGenomeAnalyzer.ConstructPanGenome(empty, 0.9, cutoff));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PanGenomeAnalyzer.FitHeapsLaw(empty, cutoff));
+            Assert.Throws<ArgumentOutOfRangeException>(() => PanGenomeAnalyzer.FitExponentialDecay(empty, cutoff));
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => PanGenomeAnalyzer.GetCoreGeneClusters(Array.Empty<PanGenomeAnalyzer.GeneCluster>(), 3, cutoff));
+        });
+    }
+
+    // Repeated sequences are aligned once, but every pair still counts: pairs (A,A), (A,B), (A,B) with B one
+    // substitution (15/16) from A give (1 + 2 * 15/16) / 3.
+    [Test]
+    public void ClusterGenes_RepeatedMembers_AverageIdentityCountsEveryPair()
+    {
+        const string a = "ACGTTGCAGGCTAACG";
+        const string b = "ACGTTGCAGGCTAACT";
+        var genomes = Genomes(("g1", new[] { ("a1", a), ("b", b) }), ("g2", new[] { ("a2", a) }));
+
+        var cluster = PanGenomeAnalyzer.ClusterGenes(genomes, 0.9).Single();
+
+        Assert.That(cluster.AverageIdentity, Is.EqualTo((1.0 + 2 * 15.0 / 16) / 3).Within(1e-12));
+    }
+
+    [Test]
+    public void ClusterPresenceAbsence_EqualsMatrixOfClusterGenes()
+    {
+        var genomes = Genomes(("g1", new[] { ("a", S), ("d", Diff) }), ("g2", new[] { ("b", S1Sub) }));
+        var expected = PanGenomeAnalyzer.CreatePresenceAbsenceMatrix(
+            genomes, PanGenomeAnalyzer.ClusterGenes(genomes, 0.8).ToList()).ToList();
+
+        var rows = PanGenomeAnalyzer.ClusterPresenceAbsence(genomes, 0.8);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rows.Select(r => r.GenomeId), Is.EqualTo(expected.Select(r => r.GenomeId)));
+            for (int i = 0; i < expected.Count; i++)
+                Assert.That(rows[i].GenePresence, Is.EquivalentTo(expected[i].GenePresence));
+            Assert.That(PanGenomeAnalyzer.ClusterPresenceAbsence(Genomes()), Is.Empty);
+        });
+    }
 }
