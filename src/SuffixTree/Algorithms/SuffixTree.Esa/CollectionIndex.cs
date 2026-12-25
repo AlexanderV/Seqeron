@@ -316,7 +316,8 @@ public sealed partial class CollectionIndex
         long total = hi - lo + 1;
         long m = searched.Length;
         if (m <= 1) return total;
-        long zone = (m - 1) * Math.Max(_documentCount - 1, 0);
+        long borders = Math.Max(_documentCount - 1, 0);
+        long zone = borders > long.MaxValue / (m - 1) ? long.MaxValue : (m - 1) * borders;
         if (total > zone) return total - CrossingOccurrences(searched);
         DocumentLocator? locator = Locator();
         Span<long> chunk = stackalloc long[(int)Math.Min(Chunk, hi - lo + 1)];

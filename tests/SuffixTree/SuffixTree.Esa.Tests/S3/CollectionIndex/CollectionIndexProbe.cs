@@ -2,6 +2,7 @@
 // analysis/s3/s37/probe (the figures of rows R3, R4 and R18 are read in a process that is not a test host). It reuses the input maker, the cell and the peak sampler of the probe of S3.6.
 using System.Diagnostics;
 using System.Globalization;
+using ProductMatch = SuffixTree.Esa.StrandMatch;
 using SuffixTree.Esa.Tests.S3.Collections;
 using SuffixTree.Esa.Tests.TestSupport;
 using SuffixTree.Indexing;
@@ -142,5 +143,75 @@ internal static class CountingProbe
         }
 
         return (seconds / n * 1e9, above);
+    }
+}
+
+/// <summary>Row R18: the walks per document keep the cost of the walks: the MEM walk through <see cref="CollectionIndex"/> against the same walk of the strand layer (A the member, B the collection, A' the null: alternating, 2 warm-ups and 5 timed rounds), and the bytes allocated per call of each.</summary>
+internal static class WalkCostProbe
+{
+    private struct StrandCount : IStrandMatchSink
+    {
+        internal long Matches;
+
+        public void Add(in ProductMatch match) => Matches += match.Length;
+    }
+
+    private struct CollectionCount : ICollectionMatchSink
+    {
+        internal long Matches;
+
+        public void Add(in CollectionMatch match) => Matches += match.Length + match.Document;
+    }
+
+    internal static double Run(long n, long records, Action<string> log)
+    {
+        using var cell = new CollectionCell(n, records, "walk37");
+        _ = cell.Build("w", '#');
+        (string target, _) = cell.Paths("w");
+        using EsaSuffixTree tree = SuffixIndexFactory.OpenIndex(target, new EsaOpenOptions { Validation = EsaValidationLevel.Header });
+        CollectionIndex index = CollectionIndex.Open(tree);
+        var rng = new SplitMix64(0x5337_3003UL);
+        const int QueryLength = 100_000;
+        var query = new char[QueryLength];
+        ((ISuffixIndex)tree).Text.CopyTo((long)(rng.Next() % (ulong)(n - QueryLength - 1)), query);
+        for (int i = 0; i < query.Length; i++)
+        {
+            if (query[i] == '#') query[i] = 'A';
+            else if (rng.NextInt(100) == 0) query[i] = "ACGT"[rng.NextInt(4)];
+        }
+
+        const int MinLength = 19;
+        var a = new List<double>();
+        var b = new List<double>();
+        var nul = new List<double>();
+        long sinkA = 0, sinkB = 0;
+        for (int round = 0; round < 7; round++)
+        {
+            long t0 = Stopwatch.GetTimestamp();
+            var sa = new StrandCount();
+            tree.FindMaximalExactMatches(query, MinLength, StrandMode.Both, StrandAlphabet.Dna, ref sa);
+            double ta = Stopwatch.GetElapsedTime(t0).TotalSeconds;
+            t0 = Stopwatch.GetTimestamp();
+            var sb = new CollectionCount();
+            index.FindMaximalExactMatches(query, MinLength, StrandMode.Both, StrandAlphabet.Dna, ref sb);
+            double tb = Stopwatch.GetElapsedTime(t0).TotalSeconds;
+            t0 = Stopwatch.GetTimestamp();
+            var sn = new StrandCount();
+            tree.FindMaximalExactMatches(query, MinLength, StrandMode.Both, StrandAlphabet.Dna, ref sn);
+            double tn = Stopwatch.GetElapsedTime(t0).TotalSeconds;
+            sinkA += sa.Matches + sn.Matches;
+            sinkB += sb.Matches;
+            if (round < 2) continue;
+            a.Add(ta);
+            b.Add(tb);
+            nul.Add(tn);
+        }
+
+        a.Sort();
+        b.Sort();
+        nul.Sort();
+        double ratio = b[b.Count / 2] / a[a.Count / 2];
+        log(string.Create(CultureInfo.InvariantCulture, $"S37-WALK n={n} r={records} query={QueryLength} min={MinLength} member_s={a[a.Count / 2]:F4} collection_s={b[b.Count / 2]:F4} null_s={nul[nul.Count / 2]:F4} ratio={ratio:F3} null_ratio={nul[nul.Count / 2] / a[a.Count / 2]:F3} sinks={sinkA}/{sinkB}"));
+        return ratio;
     }
 }

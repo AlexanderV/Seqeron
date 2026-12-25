@@ -108,6 +108,7 @@ public sealed partial class CollectionIndex
         {
             if (count < 2 || ell < best[count]) return;
             long position = sa[lb];
+            if ((ulong)position >= (ulong)n) throw ColourReader.DamagedPosition(lb, position, n);
             long document = lookup.Colour(position);
             if (document < 0) return;
             long end = document + 1 < documents ? map.Start(document + 1) - 1 : n;

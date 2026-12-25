@@ -173,6 +173,10 @@ internal sealed class ColourReader
         Array.Fill(_last, -1);
     }
 
+    /// <summary>The refusal of a suffix array that holds a number that is no position of the text.</summary>
+    internal static InvalidDataException DamagedPosition(long rank, long position, long n)
+        => new(string.Create(CultureInfo.InvariantCulture, $"the suffix array holds {position} at rank {rank}, which is no position of a text of {n} symbols: the file is damaged"));
+
     /// <summary>Fills <paramref name="block"/> with the next ranks; false when there are none left.</summary>
     internal bool Fill(ColourBlock block)
     {
@@ -183,7 +187,9 @@ internal sealed class ColourReader
         for (int j = 0; j < real; j++) block.Values[j] = _lcp.Get(start + j);
         for (int j = 0; j < real; j++)
         {
-            long colour = _lookup.Colour(_positions[j]);
+            long position = _positions[j];
+            if ((ulong)position >= (ulong)_n) throw DamagedPosition(start + j, position, _n);
+            long colour = _lookup.Colour(position);
             _colours[j] = colour < 0 ? _none : colour;
         }
 

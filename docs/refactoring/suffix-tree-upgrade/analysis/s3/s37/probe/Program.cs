@@ -10,7 +10,7 @@ internal static class Program
     {
         if (args.Length == 0)
         {
-            Console.WriteLine("usage: S37Probe <list|count|memory> --n <letters> --r <records>");
+            Console.WriteLine("usage: S37Probe <list|count|memory|walk> --n <letters> --r <records>");
             return 2;
         }
 
@@ -44,6 +44,13 @@ internal static class Program
                     (_, double above) = CountingProbe.Run(n, r, Console.WriteLine, alsoKCommon: true);
                     Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"S37-MEM-VERDICT n={n} r={r} peak_above_open_mb={above:F1} {(above <= 320.0 ? "met" : "NOT MET")}"));
                     return above <= 320.0 ? 0 : 1;
+                }
+
+            case "walk":
+                {
+                    double ratio = WalkCostProbe.Run(n, r, Console.WriteLine);
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"S37-WALK-VERDICT n={n} r={r} ratio={ratio:F3} {(ratio <= 1.10 ? "met" : "NOT MET")}"));
+                    return ratio <= 1.10 ? 0 : 1;
                 }
 
             default:
