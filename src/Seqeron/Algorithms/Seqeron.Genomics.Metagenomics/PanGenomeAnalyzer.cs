@@ -1,5 +1,7 @@
 using System.Text;
 
+using Seqeron.Genomics.Infrastructure;
+
 namespace Seqeron.Genomics.Metagenomics;
 
 /// <summary>
@@ -118,6 +120,7 @@ public static partial class PanGenomeAnalyzer
     /// <param name="genomes">Genome id → list of (gene id, sequence). Null/empty → empty result.</param>
     /// <param name="identityThreshold">CD-HIT global identity cutoff for clustering (default 0.9).</param>
     /// <param name="coreFraction">Minimum occupancy fraction for a core cluster (Roary -cd, default 0.99).</param>
+    /// <exception cref="ArgumentOutOfRangeException">A cutoff is outside [0,1] or NaN.</exception>
     public static PanGenomeResult ConstructPanGenome(
         IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
         double identityThreshold = 0.9,
@@ -145,6 +148,9 @@ public static partial class PanGenomeAnalyzer
         bool emulateCdHitWordFilter,
         bool compareBothStrands)
     {
+        ArgumentGuard.ThrowIfNotFraction(identityThreshold);
+        ArgumentGuard.ThrowIfNotFraction(coreFraction);
+
         if (genomes == null || genomes.Count == 0)
         {
             return new PanGenomeResult(
@@ -269,6 +275,8 @@ public static partial class PanGenomeAnalyzer
     /// Global sequence-identity cutoff in [0,1]; a gene joins a cluster only when its
     /// identity to that cluster's representative is &gt;= this value (CD-HIT -c, default 0.9).
     /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="identityThreshold"/> is outside [0,1] or NaN
+    /// (checked by every overload). CD-HIT itself accepts 0.4-1.0 and cd-hit-est 0.8-1.0.</exception>
     public static IEnumerable<GeneCluster> ClusterGenes(
         IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
         double identityThreshold = DefaultIdentityThreshold)
@@ -370,6 +378,17 @@ public static partial class PanGenomeAnalyzer
     /// Ignored for proteins.
     /// </param>
     public static IEnumerable<GeneCluster> ClusterGenes(
+        IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
+        double identityThreshold,
+        GeneSequenceType sequenceType,
+        bool emulateCdHitWordFilter,
+        bool compareBothStrands)
+    {
+        ArgumentGuard.ThrowIfNotFraction(identityThreshold); // at the call, not at the first MoveNext
+        return ClusterGenesIterator(genomes, identityThreshold, sequenceType, emulateCdHitWordFilter, compareBothStrands);
+    }
+
+    private static IEnumerable<GeneCluster> ClusterGenesIterator(
         IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
         double identityThreshold,
         GeneSequenceType sequenceType,
@@ -1471,6 +1490,7 @@ public static partial class PanGenomeAnalyzer
         double identityThreshold = DefaultIdentityThreshold,
         int permutations = AllGenomeOrderings)
     {
+        ArgumentGuard.ThrowIfNotFraction(identityThreshold);
         if (genomes == null || genomes.Count == 0)
             return EmptyHeapsFit();
 
@@ -1684,11 +1704,13 @@ public static partial class PanGenomeAnalyzer
     /// (Roary core: "a gene being in at least 99% of samples"; Page et al., 2015). Same rule
     /// as the core partition of <see cref="ConstructPanGenome"/>. totalGenomes &lt;= 0 → none.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="threshold"/> is outside [0,1] or NaN.</exception>
     public static IEnumerable<GeneCluster> GetCoreGeneClusters(
         IEnumerable<GeneCluster> clusters,
         int totalGenomes,
         double threshold = 0.99)
     {
+        ArgumentGuard.ThrowIfNotFraction(threshold);
         // Roary core definition (Page et al., 2015): present in at least `threshold` of the
         // genomes, i.e. occupancy/totalGenomes >= threshold (a fractional test, not
         // floor(threshold*totalGenomes)).

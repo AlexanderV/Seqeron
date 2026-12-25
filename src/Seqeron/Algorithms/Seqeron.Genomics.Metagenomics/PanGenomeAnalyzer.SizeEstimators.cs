@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Infrastructure;
+
 namespace Seqeron.Genomics.Metagenomics;
 
 /// <summary>
@@ -104,6 +106,7 @@ public static partial class PanGenomeAnalyzer
         IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
         double identityThreshold)
     {
+        ArgumentGuard.ThrowIfNotFraction(identityThreshold);
         if (genomes == null || genomes.Count == 0)
             return Array.Empty<GenePresenceRow>();
 

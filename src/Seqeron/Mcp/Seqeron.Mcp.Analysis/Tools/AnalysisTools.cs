@@ -3097,7 +3097,7 @@ public class AnalysisTools
             .ToArray());
 
     [McpServerTool(Name = "search_homology_hits", Title = "Comparative — Homology Search (All Hits)", ReadOnly = true)]
-    [Description("Exhaustive search of every query gene against a database of genes, returning all hits (bit score, E-value, lengths, spans, identities, columns). method 'protein' (default): as blastp -use_sw_tback without seeding (BLOSUM62, 11+k gaps, composition-based statistics). 'nucleotide': as blastn -task blastn (+2/-3, gap 5/2, both strands, DUST). The hits feed find_reciprocal_best_hits (method 'hits') and find_inparanoid_groups.")]
+    [Description("Search of every query gene against a database of genes, returning all hits (bit score, E-value, lengths, spans, identities, columns). method 'protein' (default): exhaustive (every pair is aligned), as blastp -use_sw_tback without seeding (BLOSUM62, 11+k gaps, composition-based statistics). 'nucleotide': heuristic, word-seeded (11-mers), as blastn -task blastn (+2/-3, gap 5/2, both strands, DUST). The hits feed find_reciprocal_best_hits (method 'hits') and find_inparanoid_groups.")]
     public static SearchHomologyHitsResult SearchHomologyHits(
         [Description("Query genes (with sequence).")] GeneInput[] queries,
         [Description("Database genes (with sequence).")] GeneInput[] database,

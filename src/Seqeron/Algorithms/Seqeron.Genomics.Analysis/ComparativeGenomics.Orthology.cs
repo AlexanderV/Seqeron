@@ -1,5 +1,7 @@
 using Seqeron.Genomics.Alignment;
 
+using Seqeron.Genomics.Infrastructure;
+
 namespace Seqeron.Genomics.Analysis;
 
 // Alignment-based orthology (COMPGEN-ORTHO-001): protein (Moreno-Hagelsieb & Latimer 2008) and BLASTN reciprocal
@@ -62,13 +64,15 @@ public static partial class ComparativeGenomics
     /// <param name="compositionBasedStatistics"><c>-comp_based_stats</c> (default 2; None = plain BLOSUM62).</param>
     /// <returns>The hits, grouped by query in input order and sorted by decreasing bit score (ties: database order).</returns>
     /// <exception cref="ArgumentNullException">A list is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Unknown composition-based statistics mode.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Unknown composition-based statistics mode, or
+    /// <paramref name="maxEValue"/> not greater than 0 (BLAST's rule for <c>-evalue</c>).</exception>
     public static IReadOnlyList<HomologyHit> SearchProteinHits(
         IReadOnlyList<Gene> queries,
         IReadOnlyList<Gene> database,
         double maxEValue = DefaultSearchMaxEValue,
         BlastCompositionAdjustment.Mode compositionBasedStatistics = DefaultProteinCompositionBasedStats)
     {
+        ArgumentGuard.ThrowIfNotPositive(maxEValue);
         ArgumentNullException.ThrowIfNull(queries);
         ArgumentNullException.ThrowIfNull(database);
         ThrowIfUnknownMode(compositionBasedStatistics);
@@ -131,9 +135,12 @@ public static partial class ComparativeGenomics
     /// scoring (+2/−3, gap 5 + 2·k), 11-mer words, both strands, X-drops 20/30/100 bits and DUST soft masking
     /// (<c>-dust "20 64 1" -soft_masking true</c>). Every HSP with E ≤ <paramref name="maxEValue"/> is returned, the
     /// database size being the total length of the genes searched. IUPAC ambiguity codes score as in BLASTN and do not
-    /// seed; U is read as T, any other symbol as N. The engine is the port of the BLAST procedure that also computes
-    /// ANIb (<see cref="CalculateANI"/>), not NCBI's code: the word lookup and the preliminary extension over the packed
-    /// subject are not reproduced, so on repetitive or ambiguity-rich input an HSP may differ by a few columns.
+    /// seed; U is read as T, any other symbol as N. The search is heuristic (word-seeded), not exhaustive. The engine is
+    /// the port of the BLAST procedure that also computes ANIb (<see cref="CalculateANI"/>): query lookup table, scan and
+    /// ungapped extension, preliminary and traceback gapped extension over the packed record, containment and endpoint
+    /// culling. Residual differences from BLAST+ 2.12.0 (docs/algorithms/Comparative_Genomics/Average_Nucleotide_Identity.md):
+    /// on tandem repeats some additional alignments are reported that BLAST+ does not report (cause not identified), and
+    /// records longer than BLAST+'s chunk size (several million letters) are not split into chunks (not compared).
     /// </summary>
     /// <param name="queries">Genes to search (<see cref="Gene.Sequence"/> = nucleotides; genes without a sequence are skipped).</param>
     /// <param name="database">Genes searched.</param>
@@ -142,12 +149,14 @@ public static partial class ComparativeGenomics
     /// <returns>The hits, grouped by query in input order and sorted by decreasing bit score (ties: database order);
     /// match spans and lengths are the query / subject extents of the HSP on either strand.</returns>
     /// <exception cref="ArgumentNullException">A list is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxEValue"/> is not greater than 0.</exception>
     public static IReadOnlyList<HomologyHit> SearchNucleotideHits(
         IReadOnlyList<Gene> queries,
         IReadOnlyList<Gene> database,
         double maxEValue = DefaultSearchMaxEValue,
         bool dust = true)
     {
+        ArgumentGuard.ThrowIfNotPositive(maxEValue);
         ArgumentNullException.ThrowIfNull(queries);
         ArgumentNullException.ThrowIfNull(database);
 
@@ -195,6 +204,8 @@ public static partial class ComparativeGenomics
     /// Coverage = the larger of the two aligned fractions.</returns>
     /// <exception cref="ArgumentNullException">A list is null.</exception>
     /// <exception cref="ArgumentException">Two genes with a sequence in one genome have the same id.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxEValue"/> is not greater than 0, or
+    /// <paramref name="minCoverage"/> is outside [0, 1].</exception>
     public static IEnumerable<OrthologPair> FindOrthologsByNucleotideAlignment(
         IReadOnlyList<Gene> genome1Genes,
         IReadOnlyList<Gene> genome2Genes,
@@ -202,6 +213,8 @@ public static partial class ComparativeGenomics
         double minCoverage = DefaultMinCoverage,
         bool dust = true)
     {
+        ArgumentGuard.ThrowIfNotPositive(maxEValue);
+        ArgumentGuard.ThrowIfNotFraction(minCoverage);
         ArgumentNullException.ThrowIfNull(genome1Genes);
         ArgumentNullException.ThrowIfNull(genome2Genes);
         ThrowIfRepeatedGeneId(genome1Genes.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList(), nameof(genome1Genes));
@@ -235,6 +248,8 @@ public static partial class ComparativeGenomics
     /// Coverage = the larger of the two aligned fractions.</returns>
     /// <exception cref="ArgumentNullException">A list is null.</exception>
     /// <exception cref="ArgumentException">Two genes with a sequence in one genome have the same id.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxEValue"/> is not greater than 0, or
+    /// <paramref name="minCoverage"/> is outside [0, 1].</exception>
     public static IEnumerable<OrthologPair> FindOrthologsByAlignment(
         IReadOnlyList<Gene> genome1Genes,
         IReadOnlyList<Gene> genome2Genes,
@@ -242,6 +257,8 @@ public static partial class ComparativeGenomics
         double minCoverage = DefaultMinCoverage,
         BlastCompositionAdjustment.Mode compositionBasedStatistics = DefaultProteinCompositionBasedStats)
     {
+        ArgumentGuard.ThrowIfNotPositive(maxEValue);
+        ArgumentGuard.ThrowIfNotFraction(minCoverage);
         ArgumentNullException.ThrowIfNull(genome1Genes);
         ArgumentNullException.ThrowIfNull(genome2Genes);
         ThrowIfRepeatedGeneId(genome1Genes.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList(), nameof(genome1Genes));
@@ -265,12 +282,16 @@ public static partial class ComparativeGenomics
     /// <param name="maxEValue">Maximum E-value.</param>
     /// <param name="minCoverage">Minimum aligned fraction (match span / length) of at least one of the two proteins.</param>
     /// <exception cref="ArgumentNullException">A list is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxEValue"/> is not greater than 0, or
+    /// <paramref name="minCoverage"/> is outside [0, 1].</exception>
     public static IEnumerable<OrthologPair> FindOrthologsFromHits(
         IReadOnlyList<HomologyHit> hits1To2,
         IReadOnlyList<HomologyHit> hits2To1,
         double maxEValue = DefaultRbhMaxEValue,
         double minCoverage = DefaultMinCoverage)
     {
+        ArgumentGuard.ThrowIfNotPositive(maxEValue);
+        ArgumentGuard.ThrowIfNotFraction(minCoverage);
         ArgumentNullException.ThrowIfNull(hits1To2);
         ArgumentNullException.ThrowIfNull(hits2To1);
 
@@ -340,6 +361,18 @@ public static partial class ComparativeGenomics
         /// lengths. Off = InParanoid's one-pass search (BLASTP default <c>-C2</c>). Not used for precomputed hits.
         /// </summary>
         public bool TwoPassBlast { get; init; } = true;
+
+        /// <summary>Throws for a negative or NaN score and for a fraction outside [0, 1].</summary>
+        internal void Validate()
+        {
+            ArgumentGuard.ThrowIfNotNonNegative(BitScoreCutoff);
+            ArgumentGuard.ThrowIfNotFraction(SequenceOverlapCutoff);
+            ArgumentGuard.ThrowIfNotFraction(SegmentCoverageCutoff);
+            ArgumentGuard.ThrowIfNotFraction(ConfidenceCutoff);
+            ArgumentGuard.ThrowIfNotFraction(GroupOverlapCutoff);
+            ArgumentGuard.ThrowIfNotNonNegative(GreyZone);
+            ArgumentGuard.ThrowIfNotNonNegative(OutgroupCutoff);
+        }
     }
 
     /// <summary>A member of an InParanoid group.</summary>
@@ -386,6 +419,7 @@ public static partial class ComparativeGenomics
         var b = speciesB.Where(g => !string.IsNullOrEmpty(g.Sequence)).ToList();
 
         options ??= new InParanoidOptions();
+        options.Validate();
 
         IReadOnlyList<HomologyHit> Search(IReadOnlyList<Gene> queries, IReadOnlyList<Gene> database) =>
             InParanoidSearch(queries, database, options);
@@ -462,6 +496,7 @@ public static partial class ComparativeGenomics
         ArgumentNullException.ThrowIfNull(hitsAA);
         ArgumentNullException.ThrowIfNull(hitsBB);
         options ??= new InParanoidOptions();
+        options.Validate();
 
         var indexA = IndexIds(idsA, nameof(idsA));
         var indexB = IndexIds(idsB, nameof(idsB));
