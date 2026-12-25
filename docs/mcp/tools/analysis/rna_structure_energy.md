@@ -35,7 +35,7 @@ rules).
 | `rnaSequence` | string | Yes | RNA sequence (T read as U, case-insensitive) |
 | `dotBracket` | string | Yes | Structure of the same length using only `(`, `)` and `.` |
 | `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); every parameter of the selected set is rescaled with its enthalpy, dG(T) = dH - (dH - dG37)*T/310.15 (ViennaRNA md.temperature); must be positive |
-| `model` | string | No | Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 free energies from the NNDB with ViennaRNA 2.x loop rules; close to, but not identical with, ViennaRNA's rna_turner1999 set). |
+| `model` | string | No | Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 as in ViennaRNA's rna_turner1999.par, bundled under the ViennaRNA licence; ViennaRNA 2.x loop rules). |
 
 ## Output Schema
 
