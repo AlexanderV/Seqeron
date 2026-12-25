@@ -465,7 +465,7 @@ public static partial class SequenceAssembler
     // ---- cutadapt adapters.py (SingleAdapter and subclasses) ----------------------------------------------------
     // The kernel (match tables, Aligner.locate, k-mer pre-filter) is the canonical Infrastructure port (CutadaptAlignment.cs).
     //
-    // k-mer pre-filter (`kmer_heuristic.py` + `_kmer_finder.pyx`, identical in cutadapt 4.4 and 5.2; A23-7): every SingleAdapter first
+    // k-mer pre-filter (`kmer_heuristic.py`, same in cutadapt 4.4 and 5.2, + `_kmer_finder.pyx`, not the same: see CutadaptKmerFilter; A23-7): every SingleAdapter first
     // asks `kmer_finder.kmers_present(read)` and returns "no match" when no required k-mer occurs at its position. The filter is NOT
     // exact: a read lying completely inside a -b / ;anywhere adapter, or an alignment whose indel shifts the second chunk out of its
     // search window (e.g. `-g XADAPTER` with an insertion at the 5' end), is accepted by the aligner but rejected by the filter, so real
