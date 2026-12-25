@@ -227,10 +227,17 @@ public class OncologyAnalyzer_SelectRank_Tests
             + "by construction (Brunet 2004 perfect consensus).");
     }
 
-    // M-RS3 — Reconstruction error decreases (or stays flat) as rank increases on factorable data: a richer
-    // model fits at least as well (Alexandrov 2013 reconstruction-error component).
+    // M-RS3 — The reconstruction errors of a rank are the two quantities SigProfilerExtractor reports for the
+    // solution of that rank (subroutines.py `export_information`, B23 review F108): `Matrix Frobenius%` is
+    // 100·‖V − S·E‖_F/‖V‖_F of the returned consensus signatures and exposures against the original matrix, and
+    // `L2_Norm_%` is 100·‖v − S·e‖₂/‖v‖₂ per sample, of which `Mean Sample L2%` is the median (the name says mean).
+    // This replaces an assertion that the MEAN REPLICATE OBJECTIVE does not increase with the rank: no source
+    // states that. Lee & Seung (2001) prove monotonicity along the iterations of ONE factorisation, not across
+    // ranks; only the *optimum* of rank k+1 cannot be worse than that of rank k (a rank-k factorisation extended
+    // by a zero column is feasible), while `MeanReconstructionError` averages the results of a non-convex
+    // heuristic started at random and stopped at a tolerance, over resampled replicate matrices.
     [Test]
-    public void SelectRank_IncreasingRank_DoesNotIncreaseMeanReconstructionError()
+    public void SelectRank_ErrorsOfEveryRank_AreTheQuantitiesOfSigProfilerExtractor()
     {
         double[][] v = BuildPlantedV();
 
@@ -239,11 +246,55 @@ public class OncologyAnalyzer_SelectRank_Tests
             objective: OncologyAnalyzer.NmfObjective.Frobenius,
             runs: 5, maxIterations: 3_000, tolerance: 1e-9, seed: 7);
 
-        double err1 = result.PerRank.Single(p => p.Rank == 1).MeanReconstructionError;
-        double err2 = result.PerRank.Single(p => p.Rank == 2).MeanReconstructionError;
+        double MatrixNorm(Func<int, int, double> entry, int rows, int columns)
+        {
+            double sum = 0.0;
+            for (int i = 0; i < rows; i++)
+            {
+                for (int j = 0; j < columns; j++)
+                {
+                    sum += entry(i, j) * entry(i, j);
+                }
+            }
 
-        Assert.That(err2, Is.LessThanOrEqualTo(err1 + 1e-6),
-            "Rank 2 must fit the planted rank-2 data at least as well as rank 1 (lower/equal Frobenius error).");
+            return Math.Sqrt(sum);
+        }
+
+        Assert.Multiple(() =>
+        {
+            foreach (var solution in result.Solutions)
+            {
+                int channels = v.Length, samples = v[0].Length;
+                double Reconstructed(int channel, int sample) => Enumerable.Range(0, solution.Rank)
+                    .Sum(j => solution.Signatures[j][channel] * solution.Exposures[j][sample]);
+
+                double relative = 100.0
+                    * MatrixNorm((c, s) => v[c][s] - Reconstructed(c, s), channels, samples)
+                    / MatrixNorm((c, s) => v[c][s], channels, samples);
+                var stability = result.PerRank.Single(p => p.Rank == solution.Rank);
+
+                Assert.That(stability.RelativeFrobeniusError, Is.EqualTo(relative).Within(1e-9),
+                    $"Matrix Frobenius% of rank {solution.Rank} is 100·‖V − S·E‖_F/‖V‖_F of its own solution.");
+                for (int s = 0; s < samples; s++)
+                {
+                    int sample = s;
+                    // calculate_similarities rounds the residual norm to 3 decimals before it divides, and the
+                    // percentage again, so the stored L2_Norm_% of the reference has at most 3 decimals.
+                    double error = Math.Round(
+                        Math.Round(MatrixNorm((c, _) => v[c][sample] - Reconstructed(c, sample), channels, 1), 3)
+                        / MatrixNorm((c, _) => v[c][sample], channels, 1) * 100.0, 3);
+                    Assert.That(solution.SampleRelativeL2Errors[s], Is.EqualTo(error).Within(1e-12),
+                        $"L2_Norm_% of sample {s} at rank {solution.Rank} is 100·‖v − S·e‖₂/‖v‖₂, rounded as the reference rounds it.");
+                }
+
+                double[] sorted = [.. solution.SampleRelativeL2Errors.Order()];
+                double median = sorted.Length % 2 == 1
+                    ? sorted[sorted.Length / 2]
+                    : 0.5 * (sorted[(sorted.Length / 2) - 1] + sorted[sorted.Length / 2]);
+                Assert.That(stability.MedianSampleRelativeL2Error, Is.EqualTo(median).Within(1e-12),
+                    $"Mean Sample L2% of rank {solution.Rank} is the median of the per-sample L2_Norm_%.");
+            }
+        });
     }
 
     // M-RS4 — Determinism: same seed -> identical selection report (fixed derived seed sequence).

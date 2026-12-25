@@ -130,6 +130,29 @@ Two runs write the same bytes. The arguments after the output file are the first
 functions and the lines of a case. `round` returns its argument, so the stored exposures have all digits. The cases after the 200 first ones reach rare branches: another round of the stepwise search (1005, 9001), 12 and 13 present signatures (1201, 1089), a set with a member to spare (1190), signatures without weight (1643, 9002, 9003).
 Two kinds of lines come from a changed sigminer: `LOOP` (other similarity limits of `auto_reduce`) and `EXACT` (costs of the stepwise search rounded to 9 decimals).
 
+## The whole chain of the signature units
+
+    R_LIBS=<library> python3 -I signature_chain_oracle.py <SigProfilerMatrixGenerator site> <SigProfilerExtractor site> <MSA>/bin <deconstructSigs> <sigminer> <work>/signature_chain_oracle.jsonl.gz 0 12
+
+The two sites are the ones of the two SigProfiler sections above, `<library>` the one of the sigminer section (the R part runs through `signature_chain_oracle.R`, which needs
+nnls and quadprog). It runs the originals of every step of the chain one after the other on the same input, in this order, and writes one JSON object per case (12 cases take about a minute; two runs write the same content — the gzip header keeps the name of the output file, so the bytes differ when it is written under another name):
+
+1. `convertVCF`, `catalogue_generator_single` and `matrix_generator` of SigProfilerMatrixGenerator 1.6.0 turn the variants of every sample into its SBS96 catalog (through `sigprofiler_sbs96_oracle.py`, which the script imports, so the reference files are made the same way).
+2. `getTriContextFraction(..., "exome2genome")` of deconstructSigs 1.9.0 normalises the catalog of sample 0.
+3. `sigProfilerExtractor()` 1.6.1 extracts the signatures of every candidate rank and selects one (through `sigprofiler_selectrank_oracle.py`, for its stand-ins and its NMF factors).
+4. `cos_sim` of SigProfilerExtractor labels every signature of the selected rank with the closest of five COSMIC v3.4 signatures (SBS1, SBS2, SBS5, SBS13, SBS10a of `../Cosmic/COSMIC_v3.4_SBS_GRCh37.txt`).
+5. scipy `nnls` and `sig_fit(method = "QP")` of sigminer 2.4.1 refit the catalog of sample 0 to those five signatures.
+6. `bootstrap_attributions()` of MSA with `--bootstrap_method binomial` and the seeds of `run_NNLS.py --seed` resamples and refits that catalog; `numpy.percentile` gives the 2.5 % and 97.5 % bounds.
+7. The presence rule of deconstructSigs (`weights / sum`, `weights[weights < 0.06] <- 0`) on the exposures of step 5 names the signatures that are present.
+
+- Keys of a case: `case`, `reference` (contig → bases), `variants` (per sample, `"contig position ref alt"` in input order), `catalog` (per sample, the 96 counts in file order), `analyzed`
+  (`total_analyzed` per sample), `channels`, `norm` (step 2), `names` and the steps `w` (the NMF factors per rank, run and signature), `ranks` (signatures, exposures, stabilities, `L2_Norm_%`,
+  `Stability`, `avgStability`, `Matrix Frobenius%` of every rank), `solution`, `unstable`, `p`, `match`, `nnls`, `qp`, `boot`, `ci`, `present`, plus `min`, `max`, `runs`, `seed`, `replicates`.
+- A sample of a case is a variant list of its own over the contigs of the case; the two mutational processes of a case (a preferred substitution each) are mixed per sample, so that the
+  extraction has something to find. About 5 % of the variants are ones the original rejects (an indel, a two-base allele, a lower-case base).
+- Cases in which the rank walk of `stabVsRError` leaves its list with an `IndexError` are left out (none of the 12 stored ones); a case without a stable rank is marked `unstable`, and the
+  library then returns the smallest candidate rank (declared deviation F39).
+
 ## NumPy and R random numbers
 
     python3 -I numpy_random_oracle.py <work>/numpy_random_oracle.txt

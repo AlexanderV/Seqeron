@@ -574,6 +574,9 @@
     <EmbeddedResource Include="TestData\Oncology\msa_bootstrap_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Oncology\sigminer_fits_oracle.txt.gz" />
     <EmbeddedResource Include="TestData\Oncology\numpy_random_oracle.txt" />
+    <!-- ONCO-SIG-001..004 (B23 WP24): the whole signature chain through SigProfilerMatrixGenerator 1.6.0, deconstructSigs 1.9.0,
+         SigProfilerExtractor 1.6.1, scipy, sigminer 2.4.1 and MSA, run in that order; see the README of the directory. -->
+    <EmbeddedResource Include="TestData\Oncology\signature_chain_oracle.jsonl.gz" />
     <!-- ONCO-FUSION-003 (B23 WP13): executed Arriba v2.5.1 get_transcripts / peptide / reading_frame / protein domains and AGFusion 1.5.0 isoform pairs; see the file headers. -->
     <EmbeddedResource Include="TestData\Oncology\fusion_transcripts_arriba_agfusion_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Oncology\eml4_alk_ensembl116_arriba_oracle.tsv.gz" />
