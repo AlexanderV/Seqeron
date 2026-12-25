@@ -144,6 +144,32 @@ public class OncologyAnalyzer_NmfRankSelectionReference_Tests
         Assert.That(assignment, Is.EqualTo(AssignmentExpected[index]));
     }
 
+    // Matrices with several optimal assignments: the one of scipy.optimize.linear_sum_assignment 1.18.1, executed.
+    private static readonly (double[][] Costs, int[] Expected)[] TiedAssignments =
+    [
+        ([[1, 2, 3], [1, 0, 3], [1, 3, 2], [1, 2, 3]], [0, 1, 2, -1]),
+        ([[2, 2], [2, 2], [3, 2], [0, 1]], [-1, 1, -1, 0]),
+        ([[1], [3], [1]], [0, -1, -1]),
+        ([[3, 2], [2, 2], [2, 3], [2, 2], [1, 3], [1, 2]], [1, -1, -1, -1, 0, -1]),
+        ([[3, 0, 3, 0], [3, 2, 3, 3], [1, 3, 3, 0]], [1, 2, 3]),
+        ([[1, 3], [1, 3], [3, 0]], [0, -1, 1]),
+        ([[2, 1, 2, 2, 0], [1, 2, 1, 2, 0]], [1, 4]),
+        ([[5, 5, 5], [5, 5, 5], [5, 5, 5]], [0, 1, 2]),
+    ];
+
+    [Test]
+    public void SolveAssignment_EqualCosts_GivesTheAssignmentOfScipy()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach ((double[][] costs, int[] expected) in TiedAssignments)
+            {
+                Assert.That(OncologyAnalyzer.SolveAssignment(costs), Is.EqualTo(expected),
+                    string.Join(" / ", costs.Select(row => string.Join(' ', row))));
+            }
+        });
+    }
+
     #endregion
 
     #region Partition clustering and silhouette stability (SigProfilerExtractor)
@@ -178,7 +204,7 @@ public class OncologyAnalyzer_NmfRankSelectionReference_Tests
     };
         double[] expectedStability = new[] { 0.9764671307264632, 0.9435620592878338, 0.8848163846231047 };
 
-        (double[][] centroids, double[] stability) =
+        (double[][] centroids, double[] stability, _) =
             OncologyAnalyzer.PartitionSignatures(
                 ReplicateSignatures, 3, 4, 8, new OncologyAnalyzer.NmfRandomStreams(5, RandomStream.DotNet, 3, 3));
 
@@ -365,7 +391,7 @@ public class OncologyAnalyzer_NmfRankSelectionReference_Tests
         new[] { 3.0, 10.0, 7.0, 177.10163111668757, 33.0, 124.16750489703001, 3.0 }
     };
         AssertMatrix(OncologyAnalyzer.PrepareReplicate(NormalizationInput, null,
-            OncologyAnalyzer.NmfMatrixNormalization.HundredTimesChannels, 600.0, 6, 7), expected);
+            OncologyAnalyzer.NmfMatrixNormalization.HundredTimesChannels, 600.0, 6, 7).Matrix, expected);
     }
 
     [Test]
@@ -381,7 +407,7 @@ public class OncologyAnalyzer_NmfRankSelectionReference_Tests
         new[] { 0.15819602665203966, 0.7902410118609203, 0.5183977525395528, 3.435309973357915, 1.3493344812493555, 2.9397192165212718, 0.23938407904470013 }
     };
         AssertMatrix(OncologyAnalyzer.PrepareReplicate(NormalizationInput, null,
-            OncologyAnalyzer.NmfMatrixNormalization.Log2, double.PositiveInfinity, 6, 7), expected);
+            OncologyAnalyzer.NmfMatrixNormalization.Log2, double.PositiveInfinity, 6, 7).Matrix, expected);
     }
 
     [Test]
@@ -397,7 +423,7 @@ public class OncologyAnalyzer_NmfRankSelectionReference_Tests
         new[] { 3.0, 10.0, 7.0, 88.55081555834379, 33.0, 62.08375244851501, 3.0 }
     };
         AssertMatrix(OncologyAnalyzer.PrepareReplicate(NormalizationInput, null,
-            OncologyAnalyzer.NmfMatrixNormalization.GaussianMixture, 300.0, 6, 7), expected);
+            OncologyAnalyzer.NmfMatrixNormalization.GaussianMixture, 300.0, 6, 7).Matrix, expected);
     }
 
     [Test]
@@ -405,7 +431,7 @@ public class OncologyAnalyzer_NmfRankSelectionReference_Tests
     {
         double[][] v = { new[] { 0.0, 5.0 }, new[] { 3.0, 0.0 } };
         double[][] r = OncologyAnalyzer.PrepareReplicate(v, null, OncologyAnalyzer.NmfMatrixNormalization.None,
-            double.PositiveInfinity, 2, 2);
+            double.PositiveInfinity, 2, 2).Matrix;
         Assert.That(r, Is.EqualTo(new[] { new[] { 1e-4, 5.0 }, new[] { 3.0, 1e-4 } }));
     }
 
@@ -610,6 +636,52 @@ public class OncologyAnalyzer_NmfRankSelectionReference_Tests
             {
                 Assert.That(matches[i].ReferenceIndex, Is.EqualTo(expectedIndex[i]));
                 Assert.That(matches[i].CosineSimilarity, Is.EqualTo(expectedCosine[i]).Within(1e-12));
+            }
+        });
+    }
+
+    // MutationalPatterns rename_nmf_signatures, executed with cutoff 0 on the same matrices: equal cosines go to the first
+    // reference, also when a reference with a lower cosine precedes them and when the vectors differ.
+    [Test]
+    public void MatchToReferenceSignatures_EqualCosines_NamesTheReferenceOfMutationalPatterns()
+    {
+        double[][] scaled = [[1, 0, 3, 0], [2, 1, 4, 3], [4, 2, 8, 6], [2, 1, 4, 3]];
+        double[][] symmetric = [[0, 1, 1, 0], [1, 0, 1, 0], [1, 1, 0, 0], [2, 2, 2, 0], [1, 1, 1, 0]];
+        int Nearest(double[] extracted, params double[][] references)
+            => OncologyAnalyzer.MatchToReferenceSignatures([extracted], references)[0].ReferenceIndex;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Nearest([2, 1, 4, 3], scaled), Is.EqualTo(1));
+            Assert.That(Nearest([1, 3, 2, 4], scaled), Is.EqualTo(1));
+            Assert.That(Nearest([1, 1, 1, 0], symmetric[..3]), Is.Zero);
+            Assert.That(Nearest([1, 1, 1, 0], symmetric), Is.EqualTo(3));
+        });
+    }
+
+    // SigProfilerExtractor evaluation (cdist and linear_sum_assignment), executed: which of several equal signatures is
+    // paired with which.
+    [Test]
+    public void MatchToReferenceSignatures_OneToOne_EqualSignatures_ArePairedAsInTheReference()
+    {
+        double[] a = [1, 0, 3], b = [0, 2, 1], c = [4, 1, 1];
+        (double[][] Extracted, double[][] References, int[] Expected)[] cases =
+        [
+            ([a], [b, a, a], [1]),
+            ([a, a], [a, b, a], [0, 2]),
+            ([a, b], [b, a, a, b], [1, 0]),
+            ([a, a, a], [a, a], [0, 1, -1]),
+            ([b, a, a], [a, c], [-1, 0, 1]),
+            ([a, a, b, b], [b, a], [1, -1, 0, -1]),
+            ([a, b, c], [c, c, c], [0, 1, 2]),
+        ];
+        Assert.Multiple(() =>
+        {
+            for (int i = 0; i < cases.Length; i++)
+            {
+                Assert.That(
+                    OncologyAnalyzer.MatchToReferenceSignatures(cases[i].Extracted, cases[i].References, oneToOne: true).Select(m => m.ReferenceIndex),
+                    Is.EqualTo(cases[i].Expected), $"case {i}");
             }
         });
     }

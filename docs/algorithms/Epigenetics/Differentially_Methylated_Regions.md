@@ -156,6 +156,8 @@ The window methylation difference is methylKit's `meth.diff` of the pooled count
 
 **Context stratification (audit R2-A9):** methylKit selects the cytosine context when the data are read (`methRead(context = "CpG"/"CHG"/"CHH")`, which keeps only the rows of that context; `processBismarkAln(read.context = "none")` keeps all); the whole pipeline then runs on that single-context object. `DmrOptions.Context` (`MethylationType?`, default `null` = `"none"`, every site) does the same: sites whose `Type` differs are dropped before de-duplication, strand pooling and tiling, so DMRs of the three contexts are obtained by three calls. Verified against the methylKit functions on a mixed-context dataset (`methylkit_dmr_context_*.tsv`, generator `methylkit_dmr_context_simulate.R`; p, q, meth.diff ≤ 1e-9 relative).
 
+**Coverage pre-processing (audit R3-A6):** the methylKit steps that precede tiling are available as options (default off = previous behaviour) and as public methods. `filterByCoverage(lo.count, lo.perc, hi.count, hi.perc)` = `FilterByCoverage` / `DmrOptions.MinCoverage`, `LowCoveragePercentile`, `HighCoverage`, `HighCoveragePercentile`: per sample, a percentile (R `quantile(coverage, perc/100)`, type 7, over the covered bases) replaces the count cut-off of its side; a base is kept when `coverage >= lo` and `coverage < hi` (exclusive upper bound). `normalizeCoverage(method)` = `NormalizeCoverage` / `DmrOptions.CoverageNormalization` (`Median` | `Mean`): `sc.fac = max(x)/x` over the samples' median (mean) coverage, `coverage' = round(sc.fac * coverage)`, `numCs' = round(coverage' * numCs/coverage)`, `numTs' = round(coverage' * numTs/coverage)`, R round-half-to-even. Order inside the pipeline: context, de-duplication, filter (per sample), normalise (across all samples), destrand, tile. A normalised site carries `Coverage = numCs' + numTs'` because tiling sums the two counts (methylKit's own `coverage` column differs only at rounding ties and is never read downstream). Verified against the transcribed methylKit 1.40.0 function bodies in R 4.3.3 (`methylkit_coverage_*.tsv`, generator `methylkit_coverage_simulate.R`): filter 8 configurations x 3 samples, normalise median/mean for 3 samples plus a rounding-tie set, and the full filter -> normalise -> tile -> unite -> Fisher -> BH pipeline (40 windows, p/q/meth.diff to 1e-9/1e-11/1e-12).
+
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
@@ -216,4 +218,4 @@ var dmrs = EpigeneticsAnalyzer.FindDMRs(control, treatment).ToList();
 
 ## MCP exposure
 
-MCP: `annotate_dmrs`, `fisher_exact_test` (besides `find_dmrs`).
+MCP: `annotate_dmrs`, `fisher_exact_test` (besides `find_dmrs`, whose `minCoverage`, `lowCoveragePercentile`, `maxCoverage`, `highCoveragePercentile`, `normalizeCoverage` parameters wire the pre-processing), `filter_methylation_by_coverage`, `normalize_methylation_coverage`.

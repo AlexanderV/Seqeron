@@ -404,16 +404,37 @@ Existing cophenetic tests (R `hclust`/`cor`, 1e-12) pass unchanged with the shar
 ## Review 2026-12 (B23, WP21) - the solutions of SelectRank
 
 Class `OncologyAnalyzer_SigProfilerSolutions_Tests`. The oracle is `sigProfilerExtractor()` of SigProfilerExtractor 1.6.1, executed on random matrices by
-`TestData/Oncology/sigprofiler_selectrank_oracle.py` (48 stored cases, 87 ranks; what is replaced is listed in the header of the script).
+`TestData/Oncology/sigprofiler_selectrank_oracle.py` (48 stored cases, 87 ranks; 57 and 111 since WP27; what is replaced is listed in the header of the script).
 
 | Test | Expected value from |
 |------|---------------------|
-| `SelectRank_ReturnsTheSolutionsOfSigProfilerExtractor` (48 cases) | oracle: samples kept, ranks evaluated, matrix given to the NMF, and per rank the signatures (1e-12), exposures, total mutations, stabilities, `L2_Norm_%`, `avgStability`, `Stability`, `Matrix Frobenius%` |
-| `SelectRank_SelectsTheRankOfSigProfilerExtractor` (48 cases) | oracle: solution and `P-value`; without a stable rank (5 cases) the smallest rank, a declared deviation |
-| `Oracle_CoversTheBranches` | counts of the stored cases: samples without mutations 16, range lowered 31, both limits lowered 19, manual cutoff 12, no stable rank 5 |
+| `SelectRank_ReturnsTheSolutionsOfSigProfilerExtractor` (all stored cases) | oracle: samples kept, ranks evaluated, matrix given to the NMF, and per rank the signatures (1e-12), exposures, total mutations, stabilities, `L2_Norm_%`, `avgStability`, `Stability`, `Matrix Frobenius%` |
+| `SelectRank_SelectsTheRankOfSigProfilerExtractor` (all stored cases) | oracle: solution and `P-value`; without a stable rank (6 cases) the smallest rank, a declared deviation |
+| `Oracle_CoversTheBranches` | counts of the stored cases: samples without mutations 20, range lowered 36, both limits lowered 19, manual cutoff 15, no stable rank 6, another rank for exomes 6, another rank with the stability drop 2 |
 | `SelectRank_SampleWithoutMutations_IsLeftOut`, `SelectRank_MinRankAboveTheSamples_EvaluatesTheNumberOfSamples`, `SelectRank_OneReplicate_NeedsAnAnalysisOfRankOneOnly` | `sigpro.py` `check_input_samples`, `startProcess`, `endProcess` |
 | `SelectRank_NoMutationsOrLog2BelowOne_NamesTheMatrix` | contract |
 | `SelectRank_Normalization_IsCheckedAsInSigProfilerExtractor`, `SelectRank_ManualCutoff_IsUsedInsteadOfTheMixtureCutoff` | `check_matrix_normalization`; `100X` = 100 x channels |
 | `SelectRank_ReconstructionErrors_AreTwoQuantities` | by hand: exact two-signature matrix, replicate objectives 1, 2, 6 |
 | `RefitSamples_FewMutationsOnManySignatures_LargestExposureTakesTheDifference_AsInTheReference` | executed `fit_signatures_pool`: -3 and nine times 1 |
 | `GetSelectedSolution_ResultWithoutSolutions_Throws`, `ExtractSignatures_ToleranceNotANumber_Throws`, `ExtractSignatures_LargestIterationLimit_DoesNotReserveMemory` | contract |
+
+## Review 2026-12 (B23, WP27) - exome and stability drop, standard errors, replicate fits, equal costs
+
+The oracle of WP21 now also stores H, the standard errors, the convergence table and the rank choice under the four settings of the two options (57 cases, 111 ranks).
+
+| Test (class `OncologyAnalyzer_SigProfilerSolutions_Tests`) | Expected value from |
+|------|---------------------|
+| `SelectRank_ExomeAndStabilityDrop_SelectTheRankOfSigProfilerExtractor` (57 cases) | oracle: solution and `P-value` for `exome`, `allow_stability_drop` and both |
+| `SelectRank_ExomeAndStabilityDrop_ArePassedToTheRankChoice` | the public method against `ChooseRank` on a matrix with rank 3 by default, 4 for exomes and 2 with the stability drop |
+| `SelectRank_StandardErrorsAndReplicateFits_AreThoseOfSigProfilerExtractor` (57 cases) | oracle: `reclustering`, `replicate_diagnostics` |
+| `SelectRank_EightSignatures_AverageStabilityIsThatOfNumPy` | oracle, case 10191: `avgStability` 0.29; the plain sum gives 0.30 |
+| `MeasureReplicate_UndefinedAndInfiniteValues_AsInReplicateDiagnostics` | executed `replicate_diagnostics` |
+| `SelectRank_OneReplicate_HasNoStandardErrors` | `scipy.stats.sem` of one value |
+| `SelectRank_ConvergenceIterations_AreZeroWhenTheLimitEndsTheReplicate` | `nmf_cpu.py`: the index is set on convergence only |
+| the matrix given to the NMF is now compared exactly (was 1e-12 percent) | oracle |
+
+| Test (class `OncologyAnalyzer_NmfRankSelectionReference_Tests`) | Expected value from |
+|------|---------------------|
+| `SolveAssignment_EqualCosts_GivesTheAssignmentOfScipy` (8 matrices) | executed `scipy.optimize.linear_sum_assignment` 1.18.1 |
+| `MatchToReferenceSignatures_OneToOne_EqualSignatures_ArePairedAsInTheReference` (7 cases) | executed `cdist(cosine)` and `linear_sum_assignment` |
+| `MatchToReferenceSignatures_EqualCosines_NamesTheReferenceOfMutationalPatterns` | executed `rename_nmf_signatures` |

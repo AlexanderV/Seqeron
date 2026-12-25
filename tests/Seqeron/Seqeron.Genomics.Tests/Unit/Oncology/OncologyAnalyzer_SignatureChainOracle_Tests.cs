@@ -130,7 +130,7 @@ public class OncologyAnalyzer_SignatureChainOracle_Tests
             {
                 double[][] signatures = c.W[rank - c.Ranks[0].Rank][run];
                 double[][] w = [.. replicate.Select((_, channel) => signatures.Select(s => s[channel]).ToArray())];
-                return (w, [.. signatures.Select(_ => new double[replicate[0].Length])], 0.0);
+                return (w, [.. signatures.Select(_ => new double[replicate[0].Length])], 0.0, 0);
             });
 
         Assert.Multiple(() =>

@@ -30,6 +30,8 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "fisher_exact_test",
         "get_methylation_context",
         "merge_methylation_strands",
+        "filter_methylation_by_coverage",
+        "normalize_methylation_coverage",
         "aimer_get_bin",
         "aimer_bin_extension",
         "aimer_get_amr",

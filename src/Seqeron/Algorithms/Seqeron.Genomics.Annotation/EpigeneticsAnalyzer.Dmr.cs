@@ -103,6 +103,24 @@ public static partial class EpigeneticsAnalyzer
         /// </summary>
         public MethylationType? Context { get; init; }
 
+        /// <summary>
+        /// <c>filterByCoverage(lo.count)</c> per sample before tiling: sites with coverage below this are dropped
+        /// (see <see cref="FilterByCoverage"/>); <c>null</c> = off.
+        /// </summary>
+        public double? MinCoverage { get; init; }
+
+        /// <summary><c>filterByCoverage(lo.perc)</c> in [0, 100]; overrides <see cref="MinCoverage"/>; <c>null</c> = off.</summary>
+        public double? LowCoveragePercentile { get; init; }
+
+        /// <summary><c>filterByCoverage(hi.count)</c>: sites with coverage at or above this are dropped (exclusive); <c>null</c> = off.</summary>
+        public double? HighCoverage { get; init; }
+
+        /// <summary><c>filterByCoverage(hi.perc)</c> in [0, 100] (PCR-duplicate filter, e.g. 99.9); overrides <see cref="HighCoverage"/>; <c>null</c> = off.</summary>
+        public double? HighCoveragePercentile { get; init; }
+
+        /// <summary><c>normalizeCoverage(method)</c> across all samples, after the coverage filter and before tiling (<see cref="NormalizeCoverage"/>); default none.</summary>
+        public CoverageNormalization CoverageNormalization { get; init; } = CoverageNormalization.None;
+
         /// <summary>Tiling window width in bp (<c>win.size</c>).</summary>
         public int WindowSize { get; init; } = DefaultWindowSize;
 
@@ -317,6 +335,12 @@ public static partial class EpigeneticsAnalyzer
         Require(Enum.IsDefined(options.QValueMethod) && Enum.IsDefined(options.Direction) && Enum.IsDefined(options.PairTest)
             && Enum.IsDefined(options.Overdispersion) && Enum.IsDefined(options.DispersionTest) && Enum.IsDefined(options.Effect),
             "Unknown option value.");
+        Require(Enum.IsDefined(options.CoverageNormalization), "Unknown coverage normalisation.");
+        Require((options.MinCoverage is not { } lc || double.IsFinite(lc)) && (options.HighCoverage is not { } hc || double.IsFinite(hc)),
+            "Coverage cut-offs must be finite.");
+        Require((options.LowCoveragePercentile is not { } lp || (lp >= 0.0 && lp <= 100.0))
+            && (options.HighCoveragePercentile is not { } hp || (hp >= 0.0 && hp <= 100.0)),
+            "Coverage percentiles must lie in [0, 100].");
         int smallestGroup = Math.Min(controlCount, samples.Length - controlCount);
         Require(options.MinSamplesPerGroup is not { } minimum || (minimum >= 1 && minimum <= smallestGroup),
             "Minimum samples per group must be between 1 and the size of the smallest group.");
@@ -408,14 +432,21 @@ public static partial class EpigeneticsAnalyzer
         int step,
         DmrOptions options)
     {
-        var tiles = samples.Select(sample =>
+        // methRead (context, one record per position, the last wins) -> filterByCoverage (per sample) -> normalizeCoverage (across samples).
+        var prepared = samples.Select(sample =>
         {
-            // One record per position, the last wins.
             var byPosition = new Dictionary<int, MethylationSite>();
             foreach (var s in sample)
                 if (options.Context is not { } context || s.Type == context)
                     byPosition[s.Position] = s;
-            IReadOnlyCollection<MethylationSite> sites = byPosition.Values;
+            return ApplyCoverageFilter(byPosition.Values.ToList(), options.MinCoverage, options.LowCoveragePercentile,
+                options.HighCoverage, options.HighCoveragePercentile);
+        }).ToList();
+        prepared = ApplyCoverageNormalization(prepared, options.CoverageNormalization);
+
+        var tiles = prepared.Select(sample =>
+        {
+            IReadOnlyCollection<MethylationSite> sites = sample;
             if (options.Destrand)
                 sites = MergeStrands(sites);
             return TileSample(sites, options.WindowSize, step, options.MinCpGCount);
