@@ -208,8 +208,8 @@ methylation fractions: `Court2014` (average |Δβ| > 0.3 over ≥ 3 informative 
 β between the parental values and within 0.25–0.75; Court et al. 2014, Genome Res 24:554, Methods, PMC3975056 — the Limma
 P < 0.05 leg needs per-probe data and is not evaluated) or `Akbari2022Delta` (|Δ| > 0.20; the p < 0.001 leg needs read
 counts, see below). `ImprintingScore` is |Δ| and `HasDMR` the criterion outcome. `PredictImprintedGenes(genes)` is the `Akbari2022Delta` call
-(R2-A7.2); the former default (`minDifference` 0.4, relative score, `HasDMR = |Δ| > 0.5`; library policy) survives only as the `[Obsolete]`
-`PredictImprintedGenesLegacy`. `PredictImprintedGenesFromAlleleCounts` adds the statistical version (Fisher exact +
+(R2-A7.2); the former default (`minDifference` 0.4, relative score, `HasDMR = |Δ| > 0.5`; library policy) and its `[Obsolete]`
+`PredictImprintedGenesLegacy` were deleted (R3-A8.1). `PredictImprintedGenesFromAlleleCounts` adds the statistical version (Fisher exact +
 Benjamini–Hochberg, Akbari 2022 defaults). Sequence-feature imprint classifiers (Luedi 2005/2007) are not implemented: the
 final models are RBF-kernel SVMs/SMLR models whose support vectors, kernel width, intercept and feature scaling are not published
 (only the feature-selection weights, Supplemental Tables 4–5, are) and their inputs need a genome-scale RepeatMasker/RGSiteScan

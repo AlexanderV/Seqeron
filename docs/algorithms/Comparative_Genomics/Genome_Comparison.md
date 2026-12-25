@@ -107,9 +107,18 @@ of 50% sequence conservation over 50% of the protein/gene length". The method ap
 - no E-value filter beyond the programs' own reporting limit; the paper states no program options;
 - "sequence conservation" is not defined in the paper: percent identity is used (`minPercentIdentity` is adjustable).
 
-The searches are external: FASTA's scoring heuristics, frameshift translation alignment and fitted E-value statistics are
-not ported. `ssearch36 -m 8 A.faa B.faa`, `fasta36 -m 8 A.genes.fna B.genome.fna`, `tfasty36 -m 8 A.faa B.genome.fna`
-(tested with FASTA 36.3.8i; the paper used 3.4, whose results can differ).
+Search (i) can be run in the library: `SearchProteinsSsearch` (`ComparativeGenomics.Ssearch.cs`, or
+`otherProteins` of the method) is a port of `ssearch36` of FASTA 36.3.8i (Apache-2.0): Smith-Waterman, BLOSUM50, gap cost
+10 + 2k, E() ≤ 10, further non-overlapping alignments of a sequence, and the `-m 8` columns. E() comes from the regression
+of the library scores on ln(length) (500 sequences or more) or from 500 shuffles (fewer). In FASTA 36.3.8i all shuffles are
+of the last library sequence, and they are seeded from the clock; the port keeps the former and takes a fixed seed
+(`SsearchOptions.ShuffleSeed`), so for small libraries its E() and bit scores are one of the values `ssearch36` can print.
+Not offered: other matrices, `-S`, libraries above 60,000 sequences; gap penalties without FASTA parameters are rejected
+when the statistics need them.
+
+Searches (ii) and (iii) are external: FASTA's `fasta` / `tfasty` heuristics, frameshift translation alignment and
+statistics are not ported. `ssearch36 -m 8 A.faa B.faa`, `fasta36 -m 8 A.genes.fna B.genome.fna`,
+`tfasty36 -m 8 A.faa B.genome.fna` (tested with FASTA 36.3.8i; the paper used 3.4, whose results can differ).
 
 ## 5. Implementation Notes
 
@@ -120,6 +129,7 @@ not ported. `ssearch36 -m 8 A.faa B.faa`, `fasta36 -m 8 A.genes.fna B.genome.fna
 - `ComparativeGenomics.CompareGenomes(...)`: aggregator producing the core/dispensable partition, OverallSynteny, orthologs, blocks, and rearrangements. Second overload: same analysis on supplied ortholog pairs.
 - MCP `compare_genomes`: `orthologMethod` `kmer` (default) or `alignment` (proteins); `circularChromosomes`.
 - `ComparativeGenomics.FindConservedGenesFromAlignments` / `ParseFastaTabularAlignments` (§4.4, `ComparativeGenomics.Tettelin.cs`); MCP `find_conserved_genes`.
+- `ComparativeGenomics.SearchProteinsSsearch` (`ComparativeGenomics.Ssearch.cs`, `.FastaLocalAlignment.cs`, `.FastaStatistics.cs`).
 - Delegates to `FindReciprocalBestHits`, `FindSyntenicBlocks`, `DetectRearrangements`.
 
 ### 5.2 Current Behavior
@@ -140,7 +150,7 @@ With the default overload the conserved set is the k-mer RBH matching. `GenomeSp
 
 **Not implemented:**
 
-- Running Tettelin's three FASTA searches [1] in-library (their decision rule is implemented, §4.4; the alignments are supplied by the caller).
+- Running Tettelin's `fasta` and `tfasty` searches [1] in-library (`ssearch` is ported, §4.4; the decision rule is implemented).
 - Multi-genome (≥3) pan-genome: see `PanGenomeAnalyzer`; this method is strictly pairwise.
 
 ### 5.4 Deviations and Assumptions

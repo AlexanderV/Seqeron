@@ -21,8 +21,8 @@ content. A residue is disordered when its normalized score exceeds `disorderThre
 a region must be at least `minRegionLength` residues.
 
 > Note: only sourced attributes are returned (R2-A7.1): the Campen 2008 TOP-IDP boundaries, `scoreMargin` and the MobiDB-lite
-> flavor. The former uncalibrated per-region `confidence` (a rescaled margin) and the 0.25-cut-off composition labels were retired
-> (C# `PredictDisorderLegacyHeuristics`, `[Obsolete]`, is their only remaining producer); the tool works under every limitation mode.
+> flavor. The former uncalibrated per-region `confidence` (a rescaled margin) and the 0.25-cut-off composition labels were deleted
+> (C# `PredictDisorderLegacyHeuristics`, `DisorderedRegion.Confidence` removed, R3-A8.2); the tool works under every limitation mode.
 
 ## Core Documentation Reference
 
