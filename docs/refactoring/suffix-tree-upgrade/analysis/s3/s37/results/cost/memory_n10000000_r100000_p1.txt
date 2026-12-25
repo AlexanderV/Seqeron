@@ -1,0 +1,5 @@
+S37-COUNT-INPUT n=10000000 r=100000 fasta_bytes=11009608 after_open_rssanon_mb=19.7 counting_bytes=23378204 max_r_at_n=30927724
+S37-COUNT n=10000000 r=100000 pass_seconds=0.42 ns_per_symbol=41.7 peak_rssanon_mb=43.2 peak_above_open_mb=23.6 samples=42
+S37-COUNT-READ n=10000000 r=100000 reads=100000 ns_per_read=1471 sink=213566899
+S37-KCOMMON n=10000000 r=100000 seconds=0.34 ns_per_symbol=33.8 peak_rssanon_mb=54.6 peak_above_open_mb=34.9 l_1=1141 l_r=0
+S37-MEM-VERDICT n=10000000 r=100000 peak_above_open_mb=23.6 met

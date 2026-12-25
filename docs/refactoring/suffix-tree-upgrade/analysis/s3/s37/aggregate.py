@@ -45,11 +45,13 @@ for _, line in lines("memory_"):
         cell = (int(d["n"]), int(d["r"]))
         count.setdefault(cell, []).append(float(d["ns_per_symbol"]))
         above.setdefault(cell, []).append(float(d["peak_above_open_mb"]))
-    if line.startswith("S37-KCOMMON "):
-        d = kv(line)
-        kcommon.setdefault((int(d["n"]), int(d["r"])), []).append((float(d["ns_per_symbol"]), float(d["peak_above_open_mb"])))
+
 table("R4 (a) the colour-counting pass: ns per symbol (limit 40 at n = 10^8)", {f"n={c[0]} r={c[1]}": v for c, v in count.items()}, None, None, 40.0, "ns per symbol")
 table("R4 (b) the colour-counting pass: peak RssAnon beyond the open index (limit 320 MB)", {f"n={c[0]} r={c[1]}": v for c, v in above.items()}, None, None, 320.0, "MB")
+for _, line in lines("kcommon_"):
+    if line.startswith("S37-KCOMMON ") and "ns_per_symbol" in line:
+        d = kv(line)
+        kcommon.setdefault((int(d["n"]), int(d["r"])), []).append((float(d["ns_per_symbol"]), float(d["peak_above_open_mb"])))
 table("R4 (d) the k-common pass: ns per symbol (reported)", {f"n={c[0]} r={c[1]}": [x[0] for x in v] for c, v in kcommon.items()}, None, None, None, "ns per symbol")
 table("R4 (d) the k-common pass: peak RssAnon beyond the open index (reported)", {f"n={c[0]} r={c[1]}": [x[1] for x in v] for c, v in kcommon.items()}, None, None, None, "MB")
 

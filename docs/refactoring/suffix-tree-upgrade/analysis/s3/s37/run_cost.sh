@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ST-S3 work package S3.7, rows R3, R4 and R18: one cell of the plain probe (analysis/s3/s37/probe) in fresh processes, a result file per process (a finished file is skipped, so that the run resumes after a restart of the machine).
-#   modes: list (listing per occurrence, row R3), memory (the colour-counting pass per symbol and RssAnon beyond the open index, the k-common pass beside it: rows R4 (a) and (b)), walk (the MEM walk of the collection against the member of the strand layer: row R18)
-#   usage: run_cost.sh <results dir> <list|memory|walk> <n> <r> [processes (default 3)]
+#   modes: list (listing per occurrence, row R3), memory (the colour-counting pass per symbol and RssAnon beyond the open index: rows R4 (a) and (b)), kcommon (the k-common pass alone: row R4 (d)); the first runs of the memory cells also timed the k-common pass in the same process after the counting pass, with the counts of the instance still held: those S37-KCOMMON lines of the memory_ files are superseded by the kcommon_ files, walk (the MEM walk of the collection against the member of the strand layer: row R18)
+#   usage: run_cost.sh <results dir> <list|memory|kcommon|walk> <n> <r> [processes (default 3)]
 # Needs SEQERON_BENCH_DIR with data/dna_10m.txt, dna_100m.txt, the probe built (build_probe.sh), S36_WORK on a disk with room, and nothing else of the machine running beside it.
 set -u
 export PATH="$PATH:${DOTNET_ROOT:-$HOME/.dotnet}" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_gcServer=0

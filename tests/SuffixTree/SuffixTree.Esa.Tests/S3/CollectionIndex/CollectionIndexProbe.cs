@@ -144,6 +144,26 @@ internal static class CountingProbe
 
         return (seconds / n * 1e9, above);
     }
+
+    /// <summary>Row R4 (d): the k-common pass alone in a fresh process (no counting pass before it: an instance keeps its counts, which the figure must not include): the time per symbol and the peak of RssAnon above the RssAnon after the open.</summary>
+    internal static (double NsPerSymbol, double PeakAboveOpenMb) RunKCommon(long n, long records, Action<string> log)
+    {
+        using var cell = new CollectionCell(n, records, "count37");
+        _ = cell.Build("c", '#');
+        (string target, _) = cell.Paths("c");
+        using var sampler = new CollectionPeakSampler();
+        using EsaSuffixTree tree = SuffixIndexFactory.OpenIndex(target, new EsaOpenOptions { Validation = EsaValidationLevel.Header });
+        CollectionIndex index = CollectionIndex.Open(tree);
+        GC.Collect();
+        double afterOpen = sampler.ReadKb() * 1024.0 / 1e6;
+        sampler.Start();
+        long k0 = Stopwatch.GetTimestamp();
+        KCommonSubstrings k = index.KCommon();
+        double seconds = Stopwatch.GetElapsedTime(k0).TotalSeconds;
+        (double peak, long samples) = sampler.Stop();
+        log(string.Create(CultureInfo.InvariantCulture, $"S37-KCOMMON n={n} r={records} seconds={seconds:F2} ns_per_symbol={seconds / n * 1e9:F1} peak_rssanon_mb={peak:F1} peak_above_open_mb={peak - afterOpen:F1} samples={samples} l_1={k.Length(1)} l_r={k.Length(records)}"));
+        return (seconds / n * 1e9, peak - afterOpen);
+    }
 }
 
 /// <summary>Row R18: the walks per document keep the cost of the walks: the MEM walk through <see cref="CollectionIndex"/> against the same walk of the strand layer (A the member, B the collection, A' the null: alternating, 2 warm-ups and 5 timed rounds), and the bytes allocated per call of each.</summary>

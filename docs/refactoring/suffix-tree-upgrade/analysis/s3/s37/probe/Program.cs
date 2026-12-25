@@ -1,4 +1,4 @@
-// S3.7, rows R3 and R4: the plain console program of the package (see S37Probe.csproj). It prints the lines of the measurement code (S37-LIST, S37-COUNT, S37-KCOMMON) and nothing that names this machine.
+// S3.7, rows R3 and R4: the plain console program of the package (see S37Probe.csproj). It prints the lines of the measurement code (S37-LIST, S37-COUNT, S37-KCOMMON, S37-WALK) and nothing that names this machine.
 using System.Globalization;
 using SuffixTree.Esa.Tests.S3.CollectionQueries;
 
@@ -10,7 +10,7 @@ internal static class Program
     {
         if (args.Length == 0)
         {
-            Console.WriteLine("usage: S37Probe <list|count|memory|walk> --n <letters> --r <records>");
+            Console.WriteLine("usage: S37Probe <list|count|memory|kcommon|walk> --n <letters> --r <records>");
             return 2;
         }
 
@@ -44,6 +44,13 @@ internal static class Program
                     (_, double above) = CountingProbe.Run(n, r, Console.WriteLine, alsoKCommon: true);
                     Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"S37-MEM-VERDICT n={n} r={r} peak_above_open_mb={above:F1} {(above <= 320.0 ? "met" : "NOT MET")}"));
                     return above <= 320.0 ? 0 : 1;
+                }
+
+            case "kcommon":
+                {
+                    (double ns, double above) = CountingProbe.RunKCommon(n, r, Console.WriteLine);
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"S37-KCOMMON-VERDICT n={n} r={r} ns_per_symbol={ns:F1} peak_above_open_mb={above:F1} reported"));
+                    return 0;
                 }
 
             case "walk":
