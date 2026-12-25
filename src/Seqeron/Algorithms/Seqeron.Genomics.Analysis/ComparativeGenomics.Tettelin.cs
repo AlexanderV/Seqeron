@@ -12,9 +12,9 @@ namespace Seqeron.Genomics.Analysis;
 // program (version 3.4)". "A gene was considered conserved if at least one of these three methods produced an alignment
 // with a minimum of 50% sequence conservation over 50% of the protein/gene length."
 //
-// The decision rule is implemented here, exactly, on the alignments the FASTA programs report. The three searches
-// themselves (FASTA's ssearch / fasta / tfasty scoring, heuristics and E-value statistics) are not ported: the caller runs
-// them and passes their tabular (-m 8) output.
+// The decision rule is implemented here, exactly, on the alignments the FASTA programs report. Search (i) can be run
+// here (SearchProteinsSsearch, ComparativeGenomics.Ssearch.cs: ssearch36 of FASTA 36.3.8i); searches (ii) and (iii)
+// (FASTA's fasta / tfasty heuristics) are not ported: the caller runs them and passes their tabular (-m 8) output.
 public static partial class ComparativeGenomics
 {
     /// <summary>The searches of Tettelin et al. (2005) that found a gene conserved.</summary>
@@ -112,7 +112,9 @@ public static partial class ComparativeGenomics
     /// output carries) is used.
     /// </summary>
     /// <remarks>
-    /// The searches are run by the caller for one strain pair, A against B (FASTA 36 syntax; the paper used FASTA 3.4 and
+    /// Search (i) is either supplied in <paramref name="proteinVsProteins"/> or run here by passing
+    /// <paramref name="otherProteins"/> (<see cref="SearchProteinsSsearch"/>, whose alignments are added to any supplied).
+    /// Externally, the searches are run for one strain pair, A against B (FASTA 36 syntax; the paper used FASTA 3.4 and
     /// states no options):
     /// <c>ssearch36 -m 8 A.faa B.faa</c>, <c>fasta36 -m 8 A.genes.fna B.genome.fna</c>,
     /// <c>tfasty36 -m 8 A.faa B.genome.fna</c>. The programs report alignments up to their E-value limit (default 10); no
@@ -127,10 +129,14 @@ public static partial class ComparativeGenomics
     /// <param name="proteinVsGenome">Search (iii) alignments.</param>
     /// <param name="minPercentIdentity">Minimum percent identity (0-100).</param>
     /// <param name="minCoverage">Minimum covered fraction of the query (0-1).</param>
+    /// <param name="otherProteins">Predicted proteins of strain B; when not null, search (i) is run natively with
+    /// <paramref name="proteins"/> (without their trailing <c>*</c>) as queries.</param>
+    /// <param name="ssearchOptions">Options of the native search (only with <paramref name="otherProteins"/>).</param>
     /// <returns>One result per gene id, in the order of <paramref name="proteins"/> then ids only in <paramref name="genes"/>.</returns>
     /// <exception cref="ArgumentNullException">A list is null.</exception>
     /// <exception cref="ArgumentException">A repeated or empty-sequence query, an alignment whose query is not in the query
-    /// list of its search, or query coordinates outside the query.</exception>
+    /// list of its search, or query coordinates outside the query; <paramref name="ssearchOptions"/> without
+    /// <paramref name="otherProteins"/>; or a sequence <see cref="SearchProteinsSsearch"/> rejects.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A threshold is outside its range.</exception>
     public static IReadOnlyList<GeneConservation> FindConservedGenesFromAlignments(
         IReadOnlyList<Gene> proteins,
@@ -139,7 +145,9 @@ public static partial class ComparativeGenomics
         IReadOnlyList<FastaAlignment> geneVsGenome,
         IReadOnlyList<FastaAlignment> proteinVsGenome,
         double minPercentIdentity = TettelinMinPercentIdentity,
-        double minCoverage = TettelinMinCoverage)
+        double minCoverage = TettelinMinCoverage,
+        IReadOnlyList<Gene>? otherProteins = null,
+        SsearchOptions? ssearchOptions = null)
     {
         ArgumentNullException.ThrowIfNull(proteins);
         ArgumentNullException.ThrowIfNull(genes);
@@ -149,6 +157,8 @@ public static partial class ComparativeGenomics
         if (!(minPercentIdentity >= 0 && minPercentIdentity <= 100))
             throw new ArgumentOutOfRangeException(nameof(minPercentIdentity));
         ArgumentGuard.ThrowIfNotFraction(minCoverage);
+        if (otherProteins is null && ssearchOptions is not null)
+            throw new ArgumentException("Search options are used with otherProteins only.", nameof(ssearchOptions));
 
         var order = new List<string>();
         var found = new Dictionary<string, ConservationSearches>(StringComparer.Ordinal);
@@ -190,6 +200,14 @@ public static partial class ComparativeGenomics
         }
 
         Apply(proteinVsProteins, proteinLengths, ConservationSearches.ProteinVsProteins, nameof(proteinVsProteins));
+        if (otherProteins is not null)
+        {
+            var queries = proteins.Select(p => p with { Sequence = p.Sequence!.TrimEnd('*') }).ToList(); // validated by Lengths()
+            var native = SearchProteinsSsearch(queries, otherProteins, ssearchOptions)
+                .Select(a => a.ToFastaAlignment()).ToList();
+            Apply(native, proteinLengths, ConservationSearches.ProteinVsProteins, nameof(otherProteins));
+        }
+
         Apply(geneVsGenome, geneLengths, ConservationSearches.GeneVsGenome, nameof(geneVsGenome));
         Apply(proteinVsGenome, proteinLengths, ConservationSearches.ProteinVsGenome, nameof(proteinVsGenome));
 

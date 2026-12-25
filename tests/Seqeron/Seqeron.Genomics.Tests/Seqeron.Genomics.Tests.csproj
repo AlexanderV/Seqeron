@@ -36,6 +36,7 @@
     <EmbeddedResource Include="TestData\Azimuth\nopos_oracle.csv" />
     <!-- DISORDER-LC-001: segments reported by the original SEG program (ncbi-seg). -->
     <EmbeddedResource Include="TestData\Disorder\ncbi_seg_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\ncbi_seg_options_oracle.tsv" />
     <EmbeddedResource Include="TestData\Disorder\iupred_synth_oracle.tsv" />
     <EmbeddedResource Include="TestData\Disorder\mdb_flavor_v3v4.tsv" />
     <EmbeddedResource Include="TestData\Disorder\iupred1_oracle.tsv" />
@@ -89,6 +90,7 @@
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgcmp_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_refinepeak_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_em_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\impute_knn_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_example_bin.bed" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_example_extended.bed" />
     <EmbeddedResource Include="TestData\Azimuth\full_oracle.csv" />
@@ -548,6 +550,7 @@
          (SigProfilerAssignment/data/Reference_Signatures/GRCh37/COSMIC_v3.4_SBS_GRCh37.txt). Used to cross-check
          FitSignatures (NNLS refit to the full COSMIC set) against scipy.optimize.nnls. -->
     <EmbeddedResource Include="TestData\Cosmic\COSMIC_v3.4_SBS_GRCh37.txt" />
+    <EmbeddedResource Include="TestData\Oncology\sigprofiler_sbs96_oracle.txt.gz" />
     <EmbeddedResource Include="TestData\Oncology\deconstructsigs_whichsignatures_oracle.tsv" />
     <EmbeddedResource Include="TestData\Oncology\deconstructsigs_signatures_cosmic_v2.tsv" />
     <!-- ONCO-FUSION-001 (B23 WP8): executed Arriba v2.5.1 event filters (homologs, select_best, merge_adjacent, relative_support/e-value, ...); see the file header. -->
@@ -573,6 +576,15 @@
     <!-- ONCO-FUSION-001 (B23 WP16): the final table of the unmodified STAR-Fusion / FusionFilter scripts (gen_starfusion_table.py). -->
     <EmbeddedResource Include="TestData\Oncology\starfusion_table_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Oncology\starfusion_predict_oracle.txt.gz" />
+    <EmbeddedResource Include="TestData\Oncology\sigprofiler_selectrank_oracle.jsonl.gz" />
+    <!-- ONCO-SIG-003 (B23 WP23): the unmodified bootstrap functions of MSA run_NNLS.py, sig_fit / sig_fit_bootstrap of sigminer 2.4.1, and
+         NumPy 2.5.3 / R 4.3.3 random numbers; see the README of the directory. -->
+    <EmbeddedResource Include="TestData\Oncology\msa_bootstrap_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Oncology\sigminer_fits_oracle.txt.gz" />
+    <EmbeddedResource Include="TestData\Oncology\numpy_random_oracle.txt" />
+    <!-- ONCO-SIG-001..004 (B23 WP24): the whole signature chain through SigProfilerMatrixGenerator 1.6.0, deconstructSigs 1.9.0,
+         SigProfilerExtractor 1.6.1, scipy, sigminer 2.4.1 and MSA, run in that order; see the README of the directory. -->
+    <EmbeddedResource Include="TestData\Oncology\signature_chain_oracle.jsonl.gz" />
     <!-- ONCO-FUSION-003 (B23 WP13): executed Arriba v2.5.1 get_transcripts / peptide / reading_frame / protein domains and AGFusion 1.5.0 isoform pairs; see the file headers. -->
     <EmbeddedResource Include="TestData\Oncology\fusion_transcripts_arriba_agfusion_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Oncology\eml4_alk_ensembl116_arriba_oracle.tsv.gz" />

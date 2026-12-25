@@ -179,7 +179,7 @@ of 0.3-step p-score cut-offs (`CutoffAnalysisRow`). `DownSample` + `Seed` scale 
 (`NumPyRandom.Shuffle`; single-end uses `RandomState(seed)`, paired-end `RandomState(MT19937(SeedSequence(seed)))`, including MACS3's
 zero-padding when the doubled control is the larger library). `ParseBedReads`, `ParseBedpeFragments` and `ParseSamReads` read the
 text formats (tag size from the first 10 reads). Verified against 27 `macs3 callpeak` runs (narrowPeak, broadPeak, gappedPeak,
-cutoff_analysis files) and 6 parser runs. Not provided for `callpeak`: `--ratio`, `--SPMR`, ELAND/Bowtie/FRAG input and binary BAM (B27).
+cutoff_analysis files) and 6 parser runs. Not provided for `callpeak`: `--ratio`, `--SPMR`, ELAND/Bowtie input and binary BAM (B27); fragment files (`-f FRAG`) are read by `ParseFragFragments` (hmmratac, below).
 
 *Sibling sub-commands.* `CompareBedGraphs` is `macs3 bdgcmp` (ppois, qpois, subtract, logFE, FE, logLR, slogLR, max; pseudocount and
 scaling factor; float32) and `RefinePeakSummits` is `macs3 refinepeak` (SPP strand-balance summit). Both are checked row by row
@@ -208,8 +208,8 @@ methylation fractions: `Court2014` (average |Δβ| > 0.3 over ≥ 3 informative 
 β between the parental values and within 0.25–0.75; Court et al. 2014, Genome Res 24:554, Methods, PMC3975056 — the Limma
 P < 0.05 leg needs per-probe data and is not evaluated) or `Akbari2022Delta` (|Δ| > 0.20; the p < 0.001 leg needs read
 counts, see below). `ImprintingScore` is |Δ| and `HasDMR` the criterion outcome. `PredictImprintedGenes(genes)` is the `Akbari2022Delta` call
-(R2-A7.2); the former default (`minDifference` 0.4, relative score, `HasDMR = |Δ| > 0.5`; library policy) survives only as the `[Obsolete]`
-`PredictImprintedGenesLegacy`. `PredictImprintedGenesFromAlleleCounts` adds the statistical version (Fisher exact +
+(R2-A7.2); the former default (`minDifference` 0.4, relative score, `HasDMR = |Δ| > 0.5`; library policy) and its `[Obsolete]`
+`PredictImprintedGenesLegacy` were deleted (R3-A8.1). `PredictImprintedGenesFromAlleleCounts` adds the statistical version (Fisher exact +
 Benjamini–Hochberg, Akbari 2022 defaults). Sequence-feature imprint classifiers (Luedi 2005/2007) are not implemented: the
 final models are RBF-kernel SVMs/SMLR models whose support vectors, kernel width, intercept and feature scaling are not published
 (only the feature-selection weights, Supplemental Tables 4–5, are) and their inputs need a genome-scale RepeatMasker/RGSiteScan
@@ -274,7 +274,7 @@ read counts (`BinarizeReadCounts`: present iff count ≥ max{t : P(X ≥ t) ≥ 
 
 **Declared differences from the jar (none changes a result):** gzip input/output and directory walking stay with the caller (files are passed as
 named text; model files for `StatePruning` in list order, which is the jar's directory-listing order); `EvalSubset` does not offer `-many`,
-`-scalebeta`, `-lowmem` (numerical-stability and memory switches of the jar's linear-domain forward-backward; the log-domain posterior used here needs
+`-scalebeta`, `-lowmem` (numerical-stability and memory switches of the jar's linear-domain forward-backward; the posterior used here is the scaled forward-backward of `LearnModel`, `ScaledForwardBackward`, with per-bin emission scaling and both options off, so it needs
 none); the jar's plain-text `MergeBinary -splitrows` writes only the first row of every split (data loss, verified) while its `-gzip` branch writes all rows,
 and the library writes all rows; the jar keeps `bpresentcontrol` from the previous cell when a cell has no control row, the library resets it per cell;
 with `-splitcols` and `-t` the jar writes the signal files to the wrong directory; its tokenizer misreads empty gene-table fields, which are rejected here.

@@ -24,7 +24,7 @@ combination counts, so the value is an upper bound for the number of hits report
 
 ## Core Documentation Reference
 
-- Source: [ProteinMotifFinder.cs#L467](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L467)
+- Source: [ProteinMotifFinder.cs#L471](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L471)
 
 ## Input Schema
 

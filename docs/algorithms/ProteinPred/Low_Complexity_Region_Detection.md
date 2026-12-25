@@ -59,6 +59,7 @@ The detector applies three parameters [3][4]: trigger window length `W`, trigger
 | triggerThreshold | double | 2.2 | Trigger complexity K1 (bits/residue) | |
 | extensionThreshold | double | 2.5 | Extension complexity K2 (bits/residue) | raised to K1 when smaller, as in `seg` [5] |
 | minLength | int | 1 | Report only segments at least this long (repository filter) | |
+| options (overload) | SegOptions | `SegOptions.NcbiSeg` | window, K1, K2, `MaxTrim` (`-t`), `MaxNonStandardResidues`, `MinHighComplexityLength` (`-m`), `MergeOverlaps` (`-o` when false), `Compatibility`; replaces triggerWindow/K1/K2 | validated on call |
 
 ### 3.2 Output / Return Value
 
@@ -103,7 +104,7 @@ A statistic over window compositions, not a substring search, so the repository 
 
 ### 5.3 Conformance to Theory / Spec
 
-Implemented: trigger, extension, P0 trim, left recursion and merging of `seg.c`/`genwin.c` [5]. Checked numerically against the compiled `ncbi-seg` 0.0.20000620: 8000 random sequences (default and non-default W, K1, K2, maxtrim, non-standard residues) and one 82,857-residue sequence, no mismatch; 300 of the cases are locked in the test suite. Not exposed by this method: the program's reporting options (`-m` minimum high-complexity length, `-o` overlapping segments).
+Implemented: trigger, extension, P0 trim, left recursion and merging of `seg.c`/`genwin.c` [5]. Checked numerically against the compiled `ncbi-seg` 0.0.20000620: 8000 random sequences (default and non-default W, K1, K2, maxtrim, non-standard residues) and one 82,857-residue sequence, no mismatch; 300 of the cases are locked in the test suite. The program's options `-t` (maxtrim), `-m` (minimum high-complexity length) and `-o` (overlapping segments) are exposed by the overload `PredictLowComplexityRegions(sequence, SegOptions, minLength)` (core `BlastSeg.FindSegments(codes, options)`; `SegOptions.NcbiSeg` = the settings of `seg`): the same 300 sequences were run with `-o` (100 runs) and `-m 1/5/20/50` (200 merge runs) and are locked in `ncbi_seg_options_oracle.tsv`, no mismatch. `ProteinMotifFinder.FindLowComplexityRegions(string, SegOptions)` (MCP `find_protein_low_complexity_regions`) is the other entry point of the same algorithm (BLAST+ defaults, entropy per region instead of a type label).
 
 ### 5.4 Deviations and Assumptions
 

@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "ComparativeGenomics.FindConservedGenesFromAlignments",
   "docRef": "Seqeron.Genomics.Analysis/ComparativeGenomics.Tettelin.cs",
-  "description": "Tettelin et al. (2005) gene conservation of strain A in strain B from the three FASTA searches the caller ran (ssearch, fasta, tfasty, -m 8).",
+  "description": "Tettelin et al. (2005) gene conservation of strain A in strain B from the three FASTA searches (ssearch, fasta, tfasty, -m 8); ssearch can be run natively (otherProteins).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -50,6 +50,17 @@
         "minimum": 0,
         "maximum": 1,
         "default": 0.5
+      },
+      "otherProteins": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "description": "Predicted proteins of strain B: run the ssearch search natively and add its alignments",
+        "items": {
+          "$ref": "#/$defs/gene"
+        },
+        "default": null
       }
     },
     "required": [

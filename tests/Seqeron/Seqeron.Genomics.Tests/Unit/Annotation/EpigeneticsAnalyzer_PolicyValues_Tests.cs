@@ -79,7 +79,7 @@ public class EpigeneticsAnalyzer_PolicyValues_Tests
     }
 
     [Test]
-    public void Default_IsTheAkbariCriterion_AndLegacyOverloadKeepsDeclaredPolicyFormulas()
+    public void Default_IsTheAkbariCriterion()
     {
         var genes = new[] { ("G", 0, 10, 0.9, 0.1), ("H", 0, 10, 0.6, 0.35), ("I", 0, 10, 0.6, 0.45) };
         var def = EpigeneticsAnalyzer.PredictImprintedGenes(genes).ToList();
@@ -88,12 +88,6 @@ public class EpigeneticsAnalyzer_PolicyValues_Tests
         Assert.That(def.Select(x => x.GeneId), Is.EqualTo(new[] { "G", "H" }), "|Δ| 0.8 and 0.25 exceed 0.20; 0.15 does not");
         Assert.That(def.Select(x => x.ImprintingScore), Is.EqualTo(new[] { 0.8, 0.25 }).Within(1e-12));
         Assert.That(def.All(x => x.HasDMR), Is.True);
-
-#pragma warning disable CS0618
-        var g = EpigeneticsAnalyzer.PredictImprintedGenesLegacy(new[] { ("G", 0, 10, 0.9, 0.1) }).Single();
-#pragma warning restore CS0618
-        Assert.That(g.ImprintingScore, Is.EqualTo(0.8 / 1.01).Within(1e-12));   // legacy relative score
-        Assert.That(g.HasDMR, Is.True);
     }
 
     #endregion

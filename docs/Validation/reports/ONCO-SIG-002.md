@@ -175,5 +175,61 @@ Finding numbers refer to `docs/Validation/review-2026-09/B23.md`.
   - **Rank selection (F4–F6, F9):** port of SigProfilerExtractor 1.6.1; UPGMA tie order from R `hclust`.
   - **Matching (F8, F38):** nearest reference by default; optional one-to-one assignment (`oneToOne`) as `subroutines.py::evaluation`.
   - **Added:** `FitSignaturesGreedy` (F41, 249 fits executed in R, 1e-9) and trinucleotide normalisation (F40, 1e-15).
-- Declared deviations: `ChooseRank` never returns a rank outside the candidate range (the reference can, or raises `IndexError`; F39); perfect consensus gives cophenetic 1.0 (R gives NA; F6); the default of 20 runs is a library choice (SigProfilerExtractor: 100).
 - COSMIC reference signatures are not bundled: the COSMIC terms require a licence for commercial use (checked 2026-12-23, https://cancer.sanger.ac.uk/cosmic/license). The caller supplies them.
+
+## Round 2 of the B23 review (2026-12-25) — WP21 and WP24
+
+- `SelectRank` returns the solution of every rank: consensus signatures, whole-number exposures of the original
+  samples, the stability of every signature and the per-sample L2 errors (`RankSolution`, `SampleIndices`,
+  `GetSelectedSolution()`; F103). Samples without mutations are left out and both rank limits are lowered to the
+  number of samples left (F104); cluster silhouettes are rounded to 3 decimals before mean and minimum, as
+  `subroutines.py` does (F105); an explicit `matrix_normalization` cutoff can be passed (`manualCutoff`, F106); a
+  NaN tolerance and an iteration limit of `int.MaxValue` no longer break the extraction (F107);
+  `RelativeFrobeniusError` is the reference's `Matrix Frobenius%` while `MeanReconstructionError` keeps its own
+  meaning, the mean replicate objective (F108); the rank-sum p-value calls `StatisticsHelper.TwoSidedNormalPValue`
+  (F109).
+- Oracle: the unmodified `sigProfilerExtractor()` 1.6.1 from its input check to `stabVsRError` on 900 random cases
+  (1 735 ranks): 0 differences in the samples kept, the ranks evaluated, 27 371 exposures, the stabilities, 9 911
+  L2 errors, the Frobenius errors and the p-values; signatures within 2.3e-16 (48 cases stored,
+  `OncologyAnalyzer_SigProfilerSolutions_Tests`).
+- **Deviation list, current (each one documented in `Mutational_Signature_Extraction_NMF.md` §5.3; 1, 2, 3, 5, 6 and 7
+  are locked by a test, 4 — the order of equal totals — is not):**
+  1. The default random stream is .NET `Random`; `RandomStream.NumPyPcg64Dxsm` reproduces the draws of
+     SigProfilerExtractor for a root seed. The factorisations themselves are not bit-identical, because the
+     reference runs them in PyTorch (single precision by default), so every test that compares solutions gives
+     both sides the same factors.
+  2. `ChooseRank` never returns a rank outside the candidate range: where the reference walks past its list it
+     returns the smallest candidate (no stable rank), or raises `IndexError` (F39).
+  3. The cophenetic correlation of a perfect consensus is 1.0 (Brunet); R `cor` gives NA (F6).
+  4. Signatures with the same number of mutations keep the order of their clusters; `np.argsort` leaves it open.
+  5. Rejected input the reference accepts or fails on differently: a matrix without any mutation, `Log2` with a
+     sample total below 1, and a maximum rank above the channel count.
+  6. Defaults that are library choices, not the reference's: 20 NMF replicates (SigProfilerExtractor: 100) and the
+     Frobenius objective of `ExtractSignatures` (`SelectRank` uses KL, as SigProfiler does).
+  7. Reproduced, not deviating: the largest exposure of a sample takes up the rounding difference and can become
+     negative with few mutations on many signatures, as in `fit_signatures_pool` (F110).
+- Not implemented (and named as such in the document): standard errors of signatures and activities, the replicate
+  convergence table, `exome=True` and `allow_stability_drop=True` of the rank choice.
+- **Chain test (A2-40 c, F125):** `OncologyAnalyzer_SignatureChainOracle_Tests` runs variants → SBS96 catalog →
+  trinucleotide normalisation → extraction and rank choice → reference matching → NNLS and sum-constrained refit →
+  bootstrap interval → presence rule on 12 stored cases (4 508 variants, 48 sample catalogs, 36 ranks) against
+  SigProfilerMatrixGenerator 1.6.0, deconstructSigs 1.9.0, SigProfilerExtractor 1.6.1, scipy, sigminer 2.4.1 and MSA,
+  executed in that order on the same input (`TestData/Oncology/signature_chain_oracle.py`,
+  `signature_chain_oracle.R`). What is chained in the test: the catalog of step 1 is the input of steps 2, 3, 5 and 6,
+  the signatures of step 3 are the input of step 4 and the exposures of step 5 are the input of step 7. What is not
+  chained: the refit and the bootstrap use the five fixed COSMIC references, not the matched ones, so that they do
+  not depend on the labelling; the normalised catalog of step 2 is compared but not fitted (the reference pipelines
+  fit the raw counts); the NMF factors come from the stand-in of `sigprofiler_selectrank_oracle.py` (deviation 1),
+  and the argmax of step 4 and the 0.06 cut-off of step 7 are in the generator, taken from `cos_sim` and
+  `whichSignatures.R` but not executed from them.
+- 18 of 23 mutants of the steps of the chain fail the chain test: the direction of the exome-to-genome factor and the
+  missing division by the total, the two roundings of `L2_Norm_%`, the exposure rounding and the sample that takes the
+  rounding difference, the silhouette rounding, the signature order, the presence cut-off, the burden in the
+  sum-constrained matrix, the position limit, the duplicate rule and the channel order of the catalog, the purine
+  folding of the context, the squares in the cosine, the one-sided percentile interval, the replicate mean and the
+  variance of the rank-sum statistic (that last one only after the p-value column was added to the test, which the
+  mutant found missing). The 4 survivors are branches the 12 stored cases do not reach: which of two equal cosines
+  wins (deviation 4), a catalog total below 1, a fit that is all zero, and the 2-decimal rounding of the stabilities
+  in the rank choice (locked by the 900-case oracle of this report instead). One mutant did not compile.
+- **Stage A: PASS. Stage B: PASS** (after the fixes of F1–F9, F38–F41, F103–F110; evidence: the oracle tests of this
+  section and the chain test, 719 oncology signature tests green on 2026-12-25).

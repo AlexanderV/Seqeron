@@ -107,8 +107,8 @@ public static partial class EpigeneticsAnalyzer
             return null;
 
         // remove the maxima that fall into the padding (np.searchsorted, side = left)
-        int from = LowerBound(offsets, startBoundary);
-        int to = LowerBound(offsets, peakLength + startBoundary);
+        int from = SortedSearch.LowerBound<int>(offsets, startBoundary);
+        int to = SortedSearch.LowerBound<int>(offsets, peakLength + startBoundary);
         offsets = offsets[from..to];
         offsets = EnforcePeakiness(data, offsets);
         if (offsets.Length == 0)
@@ -122,20 +122,6 @@ public static partial class EpigeneticsAnalyzer
                 result.Add((start + offset, content[index[offset]]));
         }
         return result.Count == 0 ? null : result;
-    }
-
-    private static int LowerBound(int[] sorted, int value)
-    {
-        int lo = 0, hi = sorted.Length;
-        while (lo < hi)
-        {
-            int mid = (lo + hi) >>> 1;
-            if (sorted[mid] < value)
-                lo = mid + 1;
-            else
-                hi = mid;
-        }
-        return lo;
     }
 
     // SignalProcessing.maxima: first derivative of a 2nd-order Savitzky-Golay filter over a window of (size // 2 * 2 + 1) points,
@@ -157,11 +143,8 @@ public static partial class EpigeneticsAnalyzer
         for (int i = 0; i < half; i++)
             padded[half + n + i] = signal[n - 1] + MathF.Abs(signal[n - 2 - i] - signal[n - 1]);
 
-        // numpy.linalg.pinv([[1, k, k^2]])[1] = k / Σ k²  (the columns 1, k are orthogonal to k, k²)
-        double sumSquares = half * (half + 1.0) * (2.0 * half + 1.0) / 3.0;
-        var weight = new double[windowSize];
-        for (int i = 0; i < windowSize; i++)
-            weight[i] = (i - half) / sumSquares;
+        // First-derivative weights of the 2nd-order fit (numpy.linalg.pinv([[1, k, k^2]])[1] = k / Σ k²), from the canonical solver.
+        double[] weight = StatisticsHelper.SavitzkyGolayWeights(half, half, 2, 1);
 
         var sign = new sbyte[n];
         for (int j = 0; j < n; j++)
@@ -503,7 +486,7 @@ public static partial class EpigeneticsAnalyzer
             if (o.PairedEnd)
             {
                 var pairs = t.Plus.Zip(t.Minus).ToArray();
-                int keep = (int)RoundToFiveDecimals(pairs.Length * percent);
+                int keep = (int)StatisticsHelper.PythonRoundFiveDecimals(pairs.Length * percent);
                 rng.Shuffle(pairs);
                 Array.Resize(ref pairs, keep);
                 Array.Sort(pairs);
@@ -519,7 +502,7 @@ public static partial class EpigeneticsAnalyzer
     private static int[] SampleStrand(int[] positions, double percent, NumPyRandom rng)
     {
         var copy = (int[])positions.Clone();
-        int keep = (int)RoundToFiveDecimals(copy.Length * percent);
+        int keep = (int)StatisticsHelper.PythonRoundFiveDecimals(copy.Length * percent);
         rng.Shuffle(copy);
         Array.Resize(ref copy, keep);
         Array.Sort(copy);
