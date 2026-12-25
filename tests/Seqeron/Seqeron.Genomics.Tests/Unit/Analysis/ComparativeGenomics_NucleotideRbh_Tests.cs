@@ -175,6 +175,25 @@ public class ComparativeGenomics_NucleotideRbh_Tests
             Is.EqualTo(new[] { (80, 105, 102, 104), (101, 148, 142, 142) }), string.Join("; ", hits.Select(h => $"{h.BitScore} {h.EValue}")));
     }
 
+    // Low-complexity input without DUST: every diagonal is a candidate. BLAST+ 2.12.0 blastn -task blastn -dust no
+    // lists 799 HSPs for 20,000 A against itself; min_diag_separation 50 keeps the alignments 50 diagonals apart.
+    [Test]
+    [CancelAfter(120_000)]
+    public void SearchNucleotideHits_LongHomopolymerAgainstItself_EqualsBlastn()
+    {
+        var gene = new Gene("a", "a", 0, 20_000, '+', new string('A', 20_000));
+
+        var hits = SearchNucleotideHits([gene], [gene], dust: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hits, Has.Count.EqualTo(799));
+            Assert.That(hits.Take(3).Select(h => (h.Identities, h.AlignmentColumns)),
+                Is.EqualTo(new[] { (20_000, 20_000), (19_950, 19_950), (19_950, 19_950) }));
+            Assert.That(hits.All(h => h.Identities == h.AlignmentColumns), Is.True);
+        });
+    }
+
     [Test]
     public void FindOrthologsByNucleotideAlignment_InvalidInput_Throws()
     {

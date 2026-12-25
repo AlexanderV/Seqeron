@@ -200,8 +200,8 @@ public static partial class PanGenomeAnalyzer
         int totalGenes = clusters.Count;
         double coreFrac = totalGenes > 0 ? (double)coreGenes.Count / totalGenes : 0;
 
-        // Calculate genome fluidity
-        double fluidity = CalculateGenomeFluidity(genomes, clusters);
+        // Genome fluidity (Kislyuk et al., 2011) of the clusters' presence/absence matrix
+        double fluidity = EstimateGenomeFluidity(CreatePresenceAbsenceMatrix(genomes, clusters)).Fluidity;
 
         // Determine if pan-genome is open or closed
         var type = DeterminePanGenomeType(genomes, clusters);
@@ -1370,66 +1370,6 @@ public static partial class PanGenomeAnalyzer
 
     #region Pan-Genome Statistics
 
-    /// <summary>
-    /// Genome fluidity (Kislyuk et al., 2011):
-    /// <c>φ = [2/(N(N−1))]·Σ_{k&lt;l} (U_k + U_l)/(M_k + M_l)</c>, where U_k is the number of
-    /// gene clusters of genome k absent from genome l and M_k the number of clusters in k.
-    /// A pair of two empty genomes (M_k + M_l = 0) has an undefined term (micropan
-    /// <c>fluidity()</c> would yield NaN); such pairs are excluded from the average, which is
-    /// then taken over the defined pairs only. N &lt; 2 (no pairs) gives 0.
-    /// </summary>
-    private static double CalculateGenomeFluidity(
-        IReadOnlyDictionary<string, IReadOnlyList<(string GeneId, string Sequence)>> genomes,
-        IEnumerable<GeneCluster> clusters)
-    {
-        var genomeList = genomes.Keys.ToList();
-        if (genomeList.Count < 2)
-            return 0;
-
-        var clusterList = clusters.ToList();
-
-        // Build genome to cluster map
-        var genomeToClusterIds = new Dictionary<string, HashSet<string>>();
-        foreach (var genomeId in genomeList)
-        {
-            genomeToClusterIds[genomeId] = new HashSet<string>();
-        }
-
-        foreach (var cluster in clusterList)
-        {
-            foreach (var genomeId in cluster.GenomeIds)
-            {
-                if (genomeToClusterIds.TryGetValue(genomeId, out HashSet<string>? value))
-                {
-                    value.Add(cluster.ClusterId);
-                }
-            }
-        }
-
-        double totalFluidity = 0;
-        int pairCount = 0;
-
-        for (int i = 0; i < genomeList.Count; i++)
-        {
-            for (int j = i + 1; j < genomeList.Count; j++)
-            {
-                var set1 = genomeToClusterIds[genomeList[i]];
-                var set2 = genomeToClusterIds[genomeList[j]];
-
-                int unique = set1.Except(set2).Count() + set2.Except(set1).Count();
-                int total = set1.Count + set2.Count;
-
-                if (total > 0)
-                {
-                    totalFluidity += (double)unique / total;
-                    pairCount++;
-                }
-            }
-        }
-
-        return pairCount > 0 ? totalFluidity / pairCount : 0;
-    }
-
     // The Heaps decay exponent is only identifiable when the pooled new-gene curve has at
     // least two distinct abscissae N = 2, 3 (micropan heaps() fits x = 2:ng). With fewer
     // than 3 genomes every point sits at N = 2, so n(2) = K·2^(-alpha) fixes only the
@@ -1672,12 +1612,17 @@ public static partial class PanGenomeAnalyzer
 
     /// <summary>
     /// Fits n(N) = K · N^(-alpha) to the (N, new-gene-count) points with micropan's
-    /// <c>heaps()</c> objective, bounds and start values.
+    /// <c>heaps()</c> objective, bounds, start values and optimiser:
+    /// <c>optim(p0, J, method = "L-BFGS-B", lower = c(0, 0), upper = c(10000, 2))</c> with R's default control
+    /// (<see cref="StatisticsHelper.MinimizeLbfgsb(Func{double[], double}, IReadOnlyList{double}, IReadOnlyList{double}, IReadOnlyList{double}, StatisticsHelper.LbfgsbOptions?, double)"/>).
+    /// The result is where that search stops (factr 1e7, difference step 1e-3), as micropan reports it, which
+    /// need not be the exact minimum of J.
     /// </summary>
     private static HeapsLawFit FitHeapsCurve(List<double> x, List<double> y, int genomeCount)
     {
         // micropan start values: p0 = c(mean(y at x==2), 1).
-        double meanAtFirst = y.Where((_, i) => x[i] == HeapsFirstFittedIndex).Average();
+        double[] first = y.Where((_, i) => x[i] == HeapsFirstFittedIndex).ToArray();
+        double meanAtFirst = StatisticsHelper.ExtendedPrecisionSum(first) / first.Length;
         double intercept, alpha;
 
         if (genomeCount == HeapsFirstFittedIndex || y.All(v => v == 0))
@@ -1689,7 +1634,12 @@ public static partial class PanGenomeAnalyzer
         }
         else
         {
-            (intercept, alpha) = MinimizeHeapsObjective(x, y, meanAtFirst, HeapsAlphaStart);
+            double[] fit = StatisticsHelper.MinimizeLbfgsb(
+                p => HeapsObjective(x, y, p[0], p[1]),
+                [meanAtFirst, HeapsAlphaStart],
+                [HeapsInterceptLowerBound, HeapsAlphaLowerBound],
+                [HeapsInterceptUpperBound, HeapsAlphaUpperBound]).Parameters;
+            (intercept, alpha) = (fit[0], fit[1]);
         }
 
         bool isOpen = alpha < HeapsAlphaOpenThreshold;
@@ -1705,65 +1655,19 @@ public static partial class PanGenomeAnalyzer
     }
 
     /// <summary>
-    /// Heaps' law least-squares objective from micropan heaps():
-    /// <c>J(K, alpha) = sqrt(Σ (y − K·x^(−alpha))²) / |x|</c>.
+    /// Heaps' law objective of micropan <c>heaps()</c>:
+    /// <c>J(K, alpha) = sqrt(Σ (y − K·x^(−alpha))²) / |x|</c> (the sum accumulated as R <c>sum</c>).
     /// </summary>
     private static double HeapsObjective(IReadOnlyList<double> x, IReadOnlyList<double> y,
         double k, double alpha)
     {
-        double ss = 0;
+        var squares = new double[x.Count];
         for (int i = 0; i < x.Count; i++)
         {
-            double yHat = k * Math.Pow(x[i], -alpha);
-            double r = y[i] - yHat;
-            ss += r * r;
+            double r = y[i] - (k * Math.Pow(x[i], -alpha));
+            squares[i] = r * r;
         }
-        return Math.Sqrt(ss) / x.Count;
-    }
-
-    /// <summary>
-    /// Bounded minimization of the Heaps' law objective over K ∈ [0,10000], alpha ∈ [0,2]
-    /// (the micropan optim() bounds). Deterministic coordinate descent with geometric
-    /// step refinement from the micropan start point; for data lying exactly on a power
-    /// curve within the bounds it recovers the analytic (K, alpha) to machine precision.
-    /// </summary>
-    private static (double K, double Alpha) MinimizeHeapsObjective(
-        IReadOnlyList<double> x, IReadOnlyList<double> y, double k0, double alpha0)
-    {
-        double k = Math.Clamp(k0, HeapsInterceptLowerBound, HeapsInterceptUpperBound);
-        double alpha = Math.Clamp(alpha0, HeapsAlphaLowerBound, HeapsAlphaUpperBound);
-        double best = HeapsObjective(x, y, k, alpha);
-
-        double kStep = Math.Max(k, 1.0);
-        double alphaStep = HeapsAlphaUpperBound;
-        const double minStep = 1e-12;
-        const int maxIterations = 200_000;
-
-        int iterations = 0;
-        while ((kStep > minStep || alphaStep > minStep) && iterations < maxIterations)
-        {
-            bool improved = false;
-            foreach (double dk in new[] { kStep, -kStep })
-            {
-                double nk = Math.Clamp(k + dk, HeapsInterceptLowerBound, HeapsInterceptUpperBound);
-                double j = HeapsObjective(x, y, nk, alpha);
-                if (j < best) { best = j; k = nk; improved = true; }
-            }
-            foreach (double da in new[] { alphaStep, -alphaStep })
-            {
-                double na = Math.Clamp(alpha + da, HeapsAlphaLowerBound, HeapsAlphaUpperBound);
-                double j = HeapsObjective(x, y, k, na);
-                if (j < best) { best = j; alpha = na; improved = true; }
-            }
-            if (!improved)
-            {
-                kStep *= 0.5;
-                alphaStep *= 0.5;
-            }
-            iterations++;
-        }
-
-        return (k, alpha);
+        return Math.Sqrt(StatisticsHelper.ExtendedPrecisionSum(squares)) / x.Count;
     }
 
     #endregion

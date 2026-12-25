@@ -117,8 +117,9 @@ shared 11-mer) give 0.
 ### 4.3 Complexity
 
 Each record is indexed once per word width (every 4th position for fragments); a fragment then costs its 2 x 1020
-lookups plus the word hits and the banded X-drop DP. Exact tandem repeats or homopolymers produce many hits per
-fragment and are much slower.
+lookups plus the word hits and the banded X-drop DP. Exact tandem repeats or homopolymers produce many hits and many
+alignments per fragment (as in BLAST+): 1020 nt poly-A against 8 kb poly-A has 7019 HSPs and takes about 6 s with DUST
+off (blastn 2.12.0: 3 s).
 
 ## 5. Implementation Notes
 

@@ -268,25 +268,25 @@ public static partial class ComparativeGenomics
             return hits;
 
         var positions = subject.Scan(query.LutWidth, query.Step);
-        var offsets = new List<(int Subject, int Order, int Query)>();
+        // The scan reports the hits in subject order, those of one position in the order of the table chain. A position
+        // holds one word, so sorting the positions is enough (low-complexity input has far more hits than positions).
+        var scanned = new List<(int Subject, List<int> Query)>();
         foreach (var (word, queryOffsets) in query.Words)
         {
             if (!positions.TryGetValue(word, out var subjectOffsets))
                 continue;
 
             foreach (int subjectOffset in subjectOffsets)
-            {
-                for (int k = 0; k < queryOffsets.Count; k++)
-                    offsets.Add((subjectOffset, k, queryOffsets[k]));
-            }
+                scanned.Add((subjectOffset, queryOffsets));
         }
 
-        offsets.Sort();
+        scanned.Sort(static (a, b) => a.Subject.CompareTo(b.Subject));
         IBlastnDiagonals diagonals = query.Length > BlastnHashContainerQueryLength
             ? new BlastnDiagonalHash()
             : new BlastnDiagonalArray(query.Length);
 
-        foreach (var (subjectOffset, _, queryOffset) in offsets)
+        foreach (var (subjectOffset, queryOffsets) in scanned)
+        foreach (int queryOffset in queryOffsets)
         {
             int q = queryOffset, t = subjectOffset;
             if (!ExtendBlastnSeed(query, s, ref q, ref t))
@@ -564,34 +564,49 @@ public static partial class ComparativeGenomics
         private readonly int[] _backbone = new int[BlastnDiagHashBuckets];
         private readonly List<(int Diagonal, int Level, int Next)> _chain = [default];
 
+        // For each diagonal, its first entry from the head of its chain (the one a walk of the chain would find):
+        // the chains of repetitive input hold hundreds of live diagonals and are read for every word hit.
+        private readonly Dictionary<int, int> _first = [];
+
         private static int Bucket(int diagonal) =>
             (int)(unchecked((uint)diagonal * 0x9E370001u) % BlastnDiagHashBuckets);
 
-        public int LastHit(int diagonal)
-        {
-            for (int i = _backbone[Bucket(diagonal)]; i != 0; i = _chain[i].Next)
-            {
-                if (_chain[i].Diagonal == diagonal)
-                    return _chain[i].Level;
-            }
-
-            return 0;
-        }
+        public int LastHit(int diagonal) => _first.TryGetValue(diagonal, out int i) ? _chain[i].Level : 0;
 
         public void Update(int diagonal, int lastHit, int hitStart)
         {
             int bucket = Bucket(diagonal);
             for (int i = _backbone[bucket]; i != 0; i = _chain[i].Next)
             {
-                if (_chain[i].Diagonal == diagonal || hitStart - _chain[i].Level > StaleLimit)
-                {
-                    _chain[i] = (diagonal, lastHit, _chain[i].Next);
-                    return;
-                }
+                var entry = _chain[i];
+                if (entry.Diagonal != diagonal && hitStart - entry.Level <= StaleLimit)
+                    continue;
+
+                _chain[i] = (diagonal, lastHit, entry.Next);
+                _first[diagonal] = i; // nothing before i holds this diagonal
+                if (entry.Diagonal != diagonal && _first.GetValueOrDefault(entry.Diagonal) == i)
+                    Forget(entry.Diagonal, entry.Next);
+                return;
             }
 
             _chain.Add((diagonal, lastHit, _backbone[bucket]));
             _backbone[bucket] = _chain.Count - 1;
+            _first[diagonal] = _chain.Count - 1;
+        }
+
+        /// <summary>The first entry of an evicted diagonal is gone; a later one of the chain may still hold it.</summary>
+        private void Forget(int diagonal, int from)
+        {
+            for (int i = from; i != 0; i = _chain[i].Next)
+            {
+                if (_chain[i].Diagonal == diagonal)
+                {
+                    _first[diagonal] = i;
+                    return;
+                }
+            }
+
+            _first.Remove(diagonal);
         }
     }
 }

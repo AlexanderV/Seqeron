@@ -31,6 +31,8 @@
     <EmbeddedResource Include="TestData\Aneuploidy\arm_level_cases.txt" />
     <!-- Published SyRI output from plotsr (MIT, notice in the file). -->
     <EmbeddedResource Include="TestData\Syri\plotsr_col_ler_chr5.tsv" />
+    <!-- EPIGEN-CPG-001 (B15 R2-A8): EMBOSS newcpgreport 6.6.0 output and the cpg_lh (UCSC cpgIslandExt) transcription oracle. -->
+    <EmbeddedResource Include="TestData\CpGIslands\*.tsv" />
     <EmbeddedResource Include="TestData\Azimuth\nopos_oracle.csv" />
     <!-- DISORDER-LC-001: segments reported by the original SEG program (ncbi-seg). -->
     <EmbeddedResource Include="TestData\Disorder\ncbi_seg_oracle.tsv" />
