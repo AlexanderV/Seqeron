@@ -14,7 +14,7 @@
       "genome2Genes": { "type": "array", "description": "Genes of genome 2", "minItems": 1, "items": { "$ref": "#/$defs/gene" } },
       "minOrthologIdentity": { "type": "number", "description": "Minimum 5-mer Jaccard similarity of a kmer hit", "default": 0.3 },
       "minSyntenicBlockSize": { "type": "integer", "description": "MCScanX MATCH_SIZE for synteny blocks; blocks also need E-value < 1e-5", "default": 5 },
-      "orthologMethod": { "type": "string", "enum": ["kmer", "alignment"], "description": "kmer: alignment-free RBH (nucleotide); alignment: Smith-Waterman bit-score RBH (protein)", "default": "kmer" },
+      "orthologMethod": { "type": "string", "enum": ["kmer", "alignment", "nucleotide_alignment"], "description": "kmer: alignment-free RBH (nucleotide); alignment: Smith-Waterman bit-score RBH (protein); nucleotide_alignment: BLASTN bit-score RBH", "default": "kmer" },
       "circularChromosomes": { "type": ["array", "null"], "items": { "type": "string" }, "description": "genomeId values of circular chromosomes" },
       "compositionBasedStatistics": { "type": "integer", "minimum": 0, "maximum": 3, "description": "BLASTP -comp_based_stats, orthologMethod alignment only", "default": 2 }
     },

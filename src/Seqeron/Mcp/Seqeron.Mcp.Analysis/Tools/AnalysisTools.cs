@@ -3076,15 +3076,16 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "find_reciprocal_best_hits", Title = "Comparative — Reciprocal Best Hits", ReadOnly = true)]
-    [Description("Reciprocal best hits (RBH) between two genomes: a pair is returned only when each gene is the other's best hit. method 'kmer' (default): alignment-free 5-mer Jaccard ranking, for closely related coding sequences. method 'protein_alignment': Moreno-Hagelsieb & Latimer (2008) - amino-acid sequences, Smith-Waterman BLOSUM62, best hit by bit score then E-value, E-value and coverage filters. Requires Gene.sequence populated; gene ids unique within a genome.")]
+    [Description("Reciprocal best hits (RBH) between two genomes: a pair is returned only when each gene is the other's best hit. method 'kmer' (default): alignment-free 5-mer Jaccard ranking, for closely related coding sequences. method 'protein_alignment': Moreno-Hagelsieb & Latimer (2008) - amino-acid sequences, Smith-Waterman BLOSUM62, best hit by bit score then E-value, E-value and coverage filters. method 'nucleotide_alignment': the same rules on nucleotide sequences aligned as BLASTN (-task blastn, +2/-3, gap 5/2, both strands, DUST). Requires Gene.sequence populated; gene ids unique within a genome.")]
     public static FindReciprocalBestHitsResult FindReciprocalBestHits(
         [Description("Genes of genome 1 (with sequence).")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2 (with sequence).")] GeneInput[] genome2Genes,
         [Description("Minimum 5-mer Jaccard identity, method 'kmer' only (default 0.3).")] double minIdentity = 0.3,
         [Description("Minimum coverage of at least one of the two sequences (default 0.5).")] double minCoverage = 0.5,
-        [Description("'kmer' (default) or 'protein_alignment'.")] string method = "kmer",
-        [Description("Maximum E-value, method 'protein_alignment' only (default 1e-6).")] double maxEValue = 1e-6,
-        [Description("BLASTP -comp_based_stats of the protein search, method 'protein_alignment' only: 0 plain BLOSUM62, 1 composition-based statistics, 2 conditional compositional matrix adjustment (default, as blastp), 3 unconditional adjustment.")] int compositionBasedStatistics = 2)
+        [Description("'kmer' (default), 'protein_alignment' or 'nucleotide_alignment'.")] string method = "kmer",
+        [Description("Maximum E-value, alignment methods only (default 1e-6).")] double maxEValue = 1e-6,
+        [Description("BLASTP -comp_based_stats of the protein search, method 'protein_alignment' only: 0 plain BLOSUM62, 1 composition-based statistics, 2 conditional compositional matrix adjustment (default, as blastp), 3 unconditional adjustment.")] int compositionBasedStatistics = 2,
+        [Description("BLASTN DUST filtering of the query (soft mask), method 'nucleotide_alignment' only (default true, as blastn).")] bool dust = true)
     {
         var genes1 = ToGenes(genome1Genes);
         var genes2 = ToGenes(genome2Genes);
@@ -3095,7 +3096,10 @@ public class AnalysisTools
             "protein_alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
                 .FindOrthologsByAlignment(genes1, genes2, maxEValue, minCoverage,
                     (global::Seqeron.Genomics.Alignment.BlastCompositionAdjustment.Mode)compositionBasedStatistics),
-            _ => throw new ArgumentException($"Unknown method '{method}': expected 'kmer' or 'protein_alignment'.", nameof(method)),
+            "nucleotide_alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindOrthologsByNucleotideAlignment(genes1, genes2, maxEValue, minCoverage, dust),
+            _ => throw new ArgumentException(
+                $"Unknown method '{method}': expected 'kmer', 'protein_alignment' or 'nucleotide_alignment'.", nameof(method)),
         };
         return new FindReciprocalBestHitsResult(pairs.Select(MapOrtholog).ToArray());
     }
@@ -3133,13 +3137,13 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "compare_genomes", Title = "Comparative — Full Comparison", ReadOnly = true)]
-    [Description("Two-genome comparison: ortholog pairs, MCScanX syntenic blocks, breakpoint rearrangements, core/genome-specific gene counts (Tettelin) and the fraction of collinear genes. Block identity is the mean identity of its ortholog pairs (5-mer Jaccard for 'kmer', alignment identity for 'alignment').")]
+    [Description("Two-genome comparison: ortholog pairs, MCScanX syntenic blocks, breakpoint rearrangements, core/genome-specific gene counts (Tettelin) and the fraction of collinear genes. Block identity is the mean identity of its ortholog pairs (5-mer Jaccard for 'kmer', alignment identity for the alignment methods).")]
     public static CompareGenomesResult CompareGenomes(
         [Description("Genes of genome 1.")] GeneInput[] genome1Genes,
         [Description("Genes of genome 2.")] GeneInput[] genome2Genes,
         [Description("Minimum 5-mer Jaccard similarity of a 'kmer' reciprocal best hit (default 0.3); not used by the other methods.")] double minOrthologIdentity = 0.3,
         [Description("MCScanX MATCH_SIZE for synteny blocks (default 5); blocks also need E-value < 1e-5.")] int minSyntenicBlockSize = 5,
-        [Description("Ortholog detection: 'kmer' (default; alignment-free RBH, closely related nucleotide genes), 'alignment' (protein sequences: Smith-Waterman bit-score RBH).")] string orthologMethod = "kmer",
+        [Description("Ortholog detection: 'kmer' (default; alignment-free RBH, closely related nucleotide genes), 'alignment' (protein sequences: Smith-Waterman bit-score RBH) or 'nucleotide_alignment' (nucleotide sequences: BLASTN bit-score RBH, E <= 1e-6, DUST).")] string orthologMethod = "kmer",
         [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null,
         [Description("BLASTP -comp_based_stats of the protein search, orthologMethod 'alignment' only: 0 plain BLOSUM62, 1 composition-based statistics, 2 conditional compositional matrix adjustment (default, as blastp), 3 unconditional adjustment.")] int compositionBasedStatistics = 2)
     {
@@ -3157,8 +3161,10 @@ public class AnalysisTools
             "alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
                 .FindOrthologsByAlignment(genes1, genes2, compositionBasedStatistics:
                     (global::Seqeron.Genomics.Alignment.BlastCompositionAdjustment.Mode)compositionBasedStatistics),
+            "nucleotide_alignment" => global::Seqeron.Genomics.Analysis.ComparativeGenomics
+                .FindOrthologsByNucleotideAlignment(genes1, genes2),
             _ => throw new ArgumentException(
-                "orthologMethod must be 'kmer' or 'alignment'", nameof(orthologMethod))
+                "orthologMethod must be 'kmer', 'alignment' or 'nucleotide_alignment'", nameof(orthologMethod))
         };
 
         var r = global::Seqeron.Genomics.Analysis.ComparativeGenomics

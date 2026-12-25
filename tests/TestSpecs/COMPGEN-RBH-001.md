@@ -181,6 +181,21 @@ Count of ✅ = 10 distinct in-scope cases (M1–M6, S1–S3, C1); all covered.
 
 ---
 
+## 5.7 Nucleotide alignment RBH (2026-12-25)
+
+Tests: `ComparativeGenomics_NucleotideRbh_Tests` (expected HSPs are BLAST+ 2.12.0 `blastn -task blastn` output).
+
+| ID | Case | Status |
+|----|------|--------|
+| N1 | gapped and reverse-strand HSPs equal BLASTN (bit score, E, identities, spans) | Covered |
+| N2 | reciprocal best hits with identity, coverage, length | Covered |
+| N3 | E-value and coverage filters, empty genome | Covered |
+| N4 | DUST soft mask: low-complexity words do not seed; `dust: false` = `-dust no` | Covered |
+| N5 | alignments sharing an end point are cut and re-scored as BLAST does | Covered |
+| N6 | null input, repeated gene id | Covered |
+
+---
+
 ## 7. Open Questions / Decisions
 
 1. **Decision:** `FindReciprocalBestHits` and `FindOrthologs` implement the identical RBH criterion. To prevent divergence, `FindOrthologs` now delegates to `FindReciprocalBestHits`. Deep ortholog/paralog tests stay under COMPGEN-ORTHO-001; this unit owns the dedicated RBH entry point.

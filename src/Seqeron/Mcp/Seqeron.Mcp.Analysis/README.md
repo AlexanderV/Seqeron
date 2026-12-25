@@ -76,7 +76,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_protein_domains_hmm` | SH3, PDZ and WD40 domains by the bundled Pfam profile HMMs (hmmsearch --cut_ga), with E-values. |
 | `find_protein_low_complexity_regions` | Low-complexity regions in a protein via the SEG algorithm (Wootton & Federhen 1993): sliding-window Shannon entropy in bits/residue, two-… |
 | `find_protein_motifs` | Scan a protein sequence against the built-in PROSITE-style motif catalog (N-glycosylation, kinase phosphorylation sites, ATP/GTP P-loop,… |
-| `find_reciprocal_best_hits` | Reciprocal best hits (RBH) by 5-mer similarity or protein alignment bit score. |
+| `find_reciprocal_best_hits` | Reciprocal best hits (RBH) by 5-mer similarity, or by protein or nucleotide (BLASTN) alignment bit score. |
 | `find_regulatory_elements` | Scan for built-in regulatory motifs (TATA, CAAT, GC-box, Kozak, Shine-Dalgarno, poly(A), E-box, AP-1, NF-κB, CREB). |
 | `find_regulatory_elements_both_strands` | Strand-annotated scan of the built-in regulatory library: every element on the given strand, plus the orientation-independent elements (CAA… |
 | `find_repeats` | All repeated substrings of length >= minLength in a DNA sequence, with their positions. |

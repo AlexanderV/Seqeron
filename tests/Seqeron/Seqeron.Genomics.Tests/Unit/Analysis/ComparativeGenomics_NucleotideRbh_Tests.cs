@@ -1,0 +1,158 @@
+using Seqeron.Genomics.Analysis;
+using static Seqeron.Genomics.Analysis.ComparativeGenomics;
+
+namespace Seqeron.Genomics.Tests.Unit.Analysis;
+
+/// <summary>
+/// Nucleotide (BLASTN) reciprocal best hits, COMPGEN-RBH-001. Every expected HSP is the output of NCBI BLAST+ 2.12.0
+/// <c>makeblastdb -dbtype nucl</c> + <c>blastn -task blastn -evalue 1e-6 -outfmt "6 qseqid sseqid score bitscore
+/// evalue nident length qstart qend sstart send"</c> (DUST on unless stated).
+/// </summary>
+[TestFixture]
+public class ComparativeGenomics_NucleotideRbh_Tests
+{
+    private const string G1 =
+        "TCATACGGAGGTATATGTACATGAAAAGCGATTGGTACATGACTGATATTTTGACGTCTACACTATTGACGACATTTTGACTTAAATACCTACTAAATAG" +
+        "CTGGCCTAGCCCAGAAAATGGTATCCCGTATCCTTTCTTTTTCGTGGCTCGGGCAGACTATGGGAAGGGTCATAGGTAGA";
+    private const string G2 =
+        "CGTAGACTTAAATATTTTGTGGAGTCGACGTCCAGTCGGAGAGTCGCGAGTACAAGTGCCATCGCAACCGGGTTGTGCTTCTCTAGTCTGAACTGGTCAC" +
+        "TACCCATCTACAGGCAGATCGCAAGCCGTGGGTAGGGATTCTAGAAGGCA";
+    private const string H1 =
+        "TCATACGGTGATATATGTAAGTGAAAAGCGATTGGTACATGACCGATATTTTGACGTCTCCACTATTGACCACAGTCTCACTTTAATACCTATTATATAG" +
+        "CTGGCCCAGCCCAGAAAATGGTATCCCGTCTCCTTTCTGTTACGCACGGGCACACTTTGGGTGGGGTCATAGGTAGA";
+    private const string H1Paralog =
+        "TAATACTGAGGTAAAACTACATGAAACGCAATAGATGAAGGATATATTAACGTATTCCACATTGGCGGCATTTTGACCCACATACCTACTACACAGATGG" +
+        "CCTAGCGAAGAATATTGTGGCCCATATCCTTTGTCTTTTGTGGCTCGGGCGGACTTTGGGAAGAGTCATAGGTAGA";
+    private const string H2ReverseStrand =
+        "TGCTTTCTAGGATCCCTACCCACGGCTTGAGATCTGCCTGTAGAGGGGTAGTGTCTAGTTCAGACTAGAGAAGCACAACCCGGTAGCGATGGCACTTGTA" +
+        "CTCGCGACTCTCCGACTGGTCGTCGACTCAACAAAATATTTAAGTCTACG";
+    private const string Unrelated =
+        "GAGACCGCGAAGTCACCCAGAAATGAGCCGCCACCGTGATCCGCTCAATTCTCAGCAGTTGCGTTTAATAGGGCCTGTCAACTACACCCCTACCCCAGCT" +
+        "GTCAAGGCAGCTTTTCTTCTGATAGTCAGCGTCCCCATCCACATTTACTATTCACAAGACCTGGGTAACA";
+    private const string L1 =
+        "GAGTTGTGTAAGCTGCCTTAATGCCAGGCTCAGCGTGCGACGATATCTGAAAAGCGCTTGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGC" +
+        "AGCAGCAGCAGCAGGAGAAGGACAAGCGTGACGATCGAGACCGTTCTGCTCCACAAGTAAACCTGGCTAAATAC";
+    private const string L2 =
+        "TTCGCGTTTCAGAAGTGCCCAAATGAGCGTGGATACAATGCATGTGAGTGGATGGGGTACCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGC" +
+        "AGCAGCAGCAGCAGTATTGCTATTAACCGAATGTCCGGCTGACCGCATATGAAGGTCCCCAGGGAATGAGTCGT";
+    private const string A02 =
+        "ATTTAGTTGATAGCATATATGACTGTTCTGTACTGGTAAAAATTGGATTCACCTTACATTTTTTAGTTAGACAAAATCAGATAGGCCGCTCGCCCGTTCA" +
+        "TAATATGAATTTGATCGTCAAGAGACGTCAGTACCAGTTTCTTGGTGGAATCTAGTTAGCATTGATCAATTAAGTCAATATCCAGGCATCTTTCAGAAAA" +
+        "ACTGTAATGCTGTTATTAAGTAAGTGTAGCCTTGCACTTTATGATAAGTCGAGATTCTGGTATTTCGTCGGACAGAACGTATCAACTGATACATATTCCT" +
+        "AGTCGATATCACTTTTGCTTCACAATC";
+    private const string B02 =
+        "GATTGTGAAACAAACGCAACTCATACTGCCTAGGCCTCGGCTACCAGCAGCTTGGCGGCTTTTTGTCGGACGACTCAGAATGACCTTGCATGAGGTGCAT" +
+        "AGATACTTGCTCATAACATTATTGCTATAGTGCAAGAAGGAGGGATCTTGACTTAATGGACTTATGAGAATAACCCCAGAGATTTGTACTGACTTCTCGG" +
+        "GTATCAATGGCATATGGCAGGAACGGGCGAGCGGGGGACCTGATTATCTCGTACCAATGTAATGTTAAATCTACTTTTACGACTACGGCACAGTCTGGAC" +
+        "ACTCTCTGATGCAATT";
+    private const string B03 =
+        "TTATATTGCAAAGTATATATGAGAGCAGTGTCCTAGTAGCAAAAATGGGGTTCACCTGACCTTTTCTACTTAGACAAAATCAGATTTTCCGCTTGCCTAT" +
+        "TCATAATTAAATTTGGAAATATCCGTCTGAGGGACCCCTGTGGCTCCGGAGGTTTGCGCGCTTGAATAAACTCAGGATGCAGGCATCTTTCAGGTATAAT" +
+        "GATATATTAATTACGTGTAGTATCGCACTGTGTGAACACGTTAAGTCGAGAATCTCATGCCTTGCCCGACTGAACGTAGGCACTGCAACCTTTTCTTAGT" +
+        "CGAGATTCTCTTTCGTCAGAAAC";
+
+    private static Gene G(string id, string sequence) => new(id, "g", 0, sequence.Length, '+', sequence);
+
+    private static readonly Gene[] Genome1 = [G("g1", G1), G("g2", G2)];
+
+    private static readonly Gene[] Genome2 =
+        [G("h1p", H1Paralog), G("h1", H1), G("h2", H2ReverseStrand), G("x", Unrelated)];
+
+    private static void AssertHit(HomologyHit hit, string query, string subject, double bits, double eValue,
+        int identities, int columns, int querySpan, int subjectSpan)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That((hit.QueryId, hit.SubjectId), Is.EqualTo((query, subject)));
+            // BLAST+ prints bit scores of 100 and more as integers.
+            Assert.That(hit.BitScore, Is.EqualTo(bits).Within(bits > 99.9 ? 1.0 : 0.05));
+            Assert.That(hit.EValue, Is.EqualTo(eValue).Within(eValue * 0.005));
+            Assert.That((hit.Identities, hit.AlignmentColumns), Is.EqualTo((identities, columns)));
+            Assert.That((hit.QueryMatchSpan, hit.SubjectMatchSpan), Is.EqualTo((querySpan, subjectSpan)));
+            Assert.That((hit.QueryMatchLength, hit.SubjectMatchLength), Is.EqualTo((querySpan, subjectSpan)));
+        });
+    }
+
+    [Test]
+    public void SearchNucleotideHits_GappedAndReverseStrandHits_EqualBlastn()
+    {
+        var hits = SearchNucleotideHits(Genome1, Genome2, 1e-6);
+
+        Assert.That(hits, Has.Count.EqualTo(3));
+        AssertHit(hits[0], "g1", "h1", 211, 4.64e-59, 155, 180, 180, 177);
+        AssertHit(hits[1], "g1", "h1p", 136, 8.40e-37, 137, 178, 178, 174);
+        AssertHit(hits[2], "g2", "h2", 231, 4.08e-65, 141, 150, 150, 150);
+        Assert.That((hits[0].QueryLength, hits[0].SubjectLength), Is.EqualTo((G1.Length, H1.Length)));
+    }
+
+    [Test]
+    public void FindOrthologsByNucleotideAlignment_ReturnsReciprocalBestHitsOfBlastn()
+    {
+        var pairs = FindOrthologsByNucleotideAlignment(Genome1, Genome2).OrderBy(p => p.Gene1Id).ToList();
+
+        Assert.That(pairs.Select(p => (p.Gene1Id, p.Gene2Id)), Is.EqualTo(new[] { ("g1", "h1"), ("g2", "h2") }));
+        Assert.Multiple(() =>
+        {
+            Assert.That(pairs[0].Identity, Is.EqualTo(155.0 / 180).Within(1e-12));
+            Assert.That(pairs[0].AlignmentLength, Is.EqualTo(180));
+            Assert.That(pairs[0].Coverage, Is.EqualTo(180.0 / G1.Length).Within(1e-12).Or
+                .EqualTo(177.0 / H1.Length).Within(1e-12));
+            Assert.That(pairs[1].Identity, Is.EqualTo(141.0 / 150).Within(1e-12));
+            Assert.That(pairs[1].Coverage, Is.EqualTo(1.0));
+        });
+    }
+
+    [Test]
+    public void FindOrthologsByNucleotideAlignment_EValueAndCoverageFilters()
+    {
+        Assert.Multiple(() =>
+        {
+            // g1-h1 has E 4.64e-59 / 2.26e-59, g2-h2 E 4.08e-65 / 2.02e-65.
+            Assert.That(FindOrthologsByNucleotideAlignment(Genome1, Genome2, maxEValue: 1e-60)
+                .Select(p => p.Gene1Id), Is.EqualTo(new[] { "g2" }));
+            Assert.That(FindOrthologsByNucleotideAlignment(Genome1, Genome2, minCoverage: 1.01), Is.Empty);
+            Assert.That(FindOrthologsByNucleotideAlignment(Genome1, []), Is.Empty);
+        });
+    }
+
+    [Test]
+    public void SearchNucleotideHits_DustSoftMasking_LowComplexityWordsDoNotSeed()
+    {
+        var query = new[] { G("l1", L1) };
+        var database = new[] { G("l2", L2) };
+
+        var unfiltered = SearchNucleotideHits(query, database, 1e-6, dust: false);
+
+        Assert.That(unfiltered, Has.Count.EqualTo(4));
+        AssertHit(unfiltered[0], "l1", "l2", 98.7, 5.41e-26, 54, 54, 54, 54);
+        AssertHit(unfiltered[1], "l1", "l2", 95.1, 6.59e-25, 52, 52, 52, 52);
+        AssertHit(unfiltered[2], "l1", "l2", 94.2, 2.30e-24, 53, 54, 54, 54);
+        AssertHit(unfiltered[3], "l1", "l2", 89.7, 2.80e-23, 52, 54, 54, 54);
+        Assert.That(SearchNucleotideHits(query, database, 1e-6), Is.Empty);
+    }
+
+    // Two HSPs of the pair: of the alignments BLAST traces back, those sharing an end point with a better one are cut
+    // and re-scored, so no third alignment is reported.
+    [Test]
+    public void SearchNucleotideHits_HspsOfADivergedPair_EqualBlastn()
+    {
+        var hits = SearchNucleotideHits([G("a02", A02)], [G("b02", B02), G("b03", B03)], 1e-6)
+            .Where(h => h.SubjectId == "b03").ToList();
+
+        Assert.That(hits, Has.Count.EqualTo(2));
+        Assert.That(hits.Select(h => (h.Identities, h.AlignmentColumns, h.QueryMatchSpan, h.SubjectMatchSpan)),
+            Is.EqualTo(new[] { (80, 105, 102, 104), (101, 148, 142, 142) }), string.Join("; ", hits.Select(h => $"{h.BitScore} {h.EValue}")));
+    }
+
+    [Test]
+    public void FindOrthologsByNucleotideAlignment_InvalidInput_Throws()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => FindOrthologsByNucleotideAlignment(null!, Genome2));
+            Assert.Throws<ArgumentNullException>(() => SearchNucleotideHits(Genome1, null!));
+            Assert.Throws<ArgumentException>(
+                () => FindOrthologsByNucleotideAlignment([G("g1", G1), G("g1", G2)], Genome2));
+        });
+    }
+}

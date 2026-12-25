@@ -20,7 +20,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `find_orthologs` | `ComparativeGenomics.FindOrthologs` | One-directional **best-hit** ortholog pairs by **5-mer Jaccard** similarity of gene sequences, kept above `minIdentity` (0.3) & `minCoverage` (0.5). → `{gene1Id,gene2Id,identity,coverage,alignmentLength}`. | `find_orthologs.md` |
-| `find_reciprocal_best_hits` | `ComparativeGenomics.FindReciprocalBestHits` | **RBH** — stricter: a pair is kept only if each gene is the other's best hit above `minIdentity` (0.3). `method: "protein_alignment"` = bit-score RBH of Moreno-Hagelsieb & Latimer on proteins. | `find_reciprocal_best_hits.md` |
+| `find_reciprocal_best_hits` | `ComparativeGenomics.FindReciprocalBestHits` | **RBH** — stricter: a pair is kept only if each gene is the other's best hit above `minIdentity` (0.3). `method: "protein_alignment"` = bit-score RBH of Moreno-Hagelsieb & Latimer on proteins; `"nucleotide_alignment"` = the same rules on BLASTN alignments of nucleotide genes. | `find_reciprocal_best_hits.md` |
 
 ## Synteny & rearrangements (gene-order level)
 
